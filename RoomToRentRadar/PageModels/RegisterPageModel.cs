@@ -1,14 +1,18 @@
-using System.Net;
+using System.ComponentModel;
 using System.Text.RegularExpressions;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using RoomToRentRadar.Client.Adapters.Abstractions;
+using RoomToRentRadar.PageModels.Base;
 using RoomToRentRadar.Ports.Contracts.Requests.Auth;
+using RoomToRentRadar.Resources.Strings;
 using RoomToRentRadar.Services.Navigation.Core;
 
 namespace RoomToRentRadar.PageModels;
 
+#if !UNIT_TESTS
 [QueryProperty(nameof(Role), "role")]
+#endif
 public partial class RegisterPageModel : ObservableObject
 {
     private static readonly Regex EmailRegex = new(@"^[^@\s]+@[^@\s]+\.[^@\s]+$", RegexOptions.Compiled | RegexOptions.IgnoreCase);
@@ -29,7 +33,7 @@ public partial class RegisterPageModel : ObservableObject
     public partial bool IsLandlord { get; set; } = false;
 
     [ObservableProperty]
-    public partial string RoleDisplayName { get; set; } = "Student";
+    public partial string RoleDisplayName { get; set; } = AppResources.GetString("Auth_Role_Student");
 
     [ObservableProperty]
     public partial string FullName { get; set; } = string.Empty;
@@ -88,6 +92,7 @@ public partial class RegisterPageModel : ObservableObject
         _sessionStore = sessionStore ?? throw new ArgumentNullException(nameof(sessionStore));
         _navigation = navigation ?? throw new ArgumentNullException(nameof(navigation));
         UpdateRoleState();
+        _ = new WeakLocalizationSubscription(this);
     }
 
     partial void OnRoleChanged(string value)
@@ -99,7 +104,7 @@ public partial class RegisterPageModel : ObservableObject
     {
         IsStudent = !string.Equals(Role, "Landlord", StringComparison.OrdinalIgnoreCase);
         IsLandlord = !IsStudent;
-        RoleDisplayName = IsStudent ? "Student" : "Landlord";
+        RoleDisplayName = AppResources.GetString(IsStudent ? "Auth_Role_Student" : "Auth_Role_Landlord");
     }
 
     [RelayCommand]
@@ -113,7 +118,6 @@ public partial class RegisterPageModel : ObservableObject
     {
         if (IsBusy) return;
 
-        // Reset errors
         FullNameError = string.Empty;
         EmailError = string.Empty;
         StudentCodeError = string.Empty;
@@ -127,18 +131,18 @@ public partial class RegisterPageModel : ObservableObject
 
         if (string.IsNullOrWhiteSpace(FullName) || FullName.Trim().Length < 2)
         {
-            FullNameError = "Full name must be at least 2 characters.";
+            FullNameError = AppResources.GetString("Auth_FullNameMinLength");
             isValid = false;
         }
 
         if (string.IsNullOrWhiteSpace(Email))
         {
-            EmailError = "Please enter your email address.";
+            EmailError = AppResources.GetString("Auth_EmailRequired");
             isValid = false;
         }
         else if (!EmailRegex.IsMatch(Email.Trim()))
         {
-            EmailError = "Invalid email address format.";
+            EmailError = AppResources.GetString("Auth_EmailInvalid");
             isValid = false;
         }
 
@@ -146,12 +150,12 @@ public partial class RegisterPageModel : ObservableObject
         {
             if (string.IsNullOrWhiteSpace(PhoneNumber))
             {
-                PhoneNumberError = "Phone number is required for landlords.";
+                PhoneNumberError = AppResources.GetString("Auth_PhoneRequiredForLandlord");
                 isValid = false;
             }
             else if (!PhoneRegex.IsMatch(PhoneNumber.Trim()))
             {
-                PhoneNumberError = "Please enter a valid Vietnamese phone number (e.g. 0912345678 or +84912345678).";
+                PhoneNumberError = AppResources.GetString("Auth_PhoneInvalidVi");
                 isValid = false;
             }
         }
@@ -159,34 +163,34 @@ public partial class RegisterPageModel : ObservableObject
         // BR-AUTH-05: Password 8–128 chars with >= 1 upper, >= 1 lower, >= 1 digit
         if (string.IsNullOrWhiteSpace(Password))
         {
-            PasswordError = "Password is required.";
+            PasswordError = AppResources.GetString("Auth_PasswordRequired");
             isValid = false;
         }
         else if (Password.Length < 8 || Password.Length > 128)
         {
-            PasswordError = "Password must be between 8 and 128 characters.";
+            PasswordError = AppResources.GetString("Auth_PasswordLength");
             isValid = false;
         }
         else if (!Password.Any(char.IsUpper) || !Password.Any(char.IsLower) || !Password.Any(char.IsDigit))
         {
-            PasswordError = "Password must include at least one uppercase letter, one lowercase letter, and one number.";
+            PasswordError = AppResources.GetString("Auth_PasswordComplexity");
             isValid = false;
         }
 
         if (string.IsNullOrWhiteSpace(ConfirmPassword))
         {
-            ConfirmPasswordError = "Please confirm your password.";
+            ConfirmPasswordError = AppResources.GetString("Auth_ConfirmPasswordRequired");
             isValid = false;
         }
         else if (Password != ConfirmPassword)
         {
-            ConfirmPasswordError = "Passwords do not match.";
+            ConfirmPasswordError = AppResources.GetString("Auth_PasswordsDoNotMatch");
             isValid = false;
         }
 
         if (!IsAgreedToTerms)
         {
-            GeneralError = "You must agree to the Terms of Service & Privacy Policy.";
+            GeneralError = AppResources.GetString("Auth_TermsRequired");
             HasGeneralError = true;
             isValid = false;
         }
@@ -215,7 +219,7 @@ public partial class RegisterPageModel : ObservableObject
                 var saved = await _sessionStore.SaveSessionAsync(response);
                 if (!saved)
                 {
-                    GeneralError = "Registration succeeded, but failed to securely store your session.";
+                    GeneralError = AppResources.GetString("Auth_SessionSaveFailed");
                     HasGeneralError = true;
                     return;
                 }
@@ -226,29 +230,29 @@ public partial class RegisterPageModel : ObservableObject
                 }
                 catch (Exception)
                 {
-                    GeneralError = "Registration succeeded, but navigation to home screen failed.";
+                    GeneralError = AppResources.GetString("Auth_NavigationFailed");
                     HasGeneralError = true;
                 }
             }
             else
             {
-                GeneralError = "Registration failed. Please check your details.";
+                GeneralError = AppResources.GetString("Auth_RegisterFailed");
                 HasGeneralError = true;
             }
         }
         catch (ApiException apiEx)
         {
-            GeneralError = MapRegisterErrorCodeToMessage(apiEx.ErrorCode, apiEx.StatusCode, apiEx.Message);
+            GeneralError = ErrorMessageMapper.Map(apiEx, null);
             HasGeneralError = true;
         }
         catch (HttpRequestException)
         {
-            GeneralError = "Unable to connect to the server. Please check your internet connection.";
+            GeneralError = AppResources.GetString("Error_NETWORK_ERROR");
             HasGeneralError = true;
         }
         catch (Exception)
         {
-            GeneralError = "An unexpected error occurred during registration. Please try again.";
+            GeneralError = AppResources.GetString("Error_Unexpected");
             HasGeneralError = true;
         }
         finally
@@ -263,26 +267,22 @@ public partial class RegisterPageModel : ObservableObject
         await _navigation.GoToAsync("//" + AppRoutes.Login);
     }
 
-    private static string MapRegisterErrorCodeToMessage(string? errorCode, HttpStatusCode statusCode, string defaultMessage)
+    private sealed class WeakLocalizationSubscription
     {
-        if (!string.IsNullOrWhiteSpace(errorCode))
+        private readonly WeakReference<RegisterPageModel> _target;
+
+        public WeakLocalizationSubscription(RegisterPageModel target)
         {
-            return errorCode switch
-            {
-                "EMAIL_TAKEN" or "USER_EMAIL_EXISTS" or "AUTH_EMAIL_EXISTS"
-                    => "This email address is already in use. Please sign in.",
-                "INVALID_STUDENT_CODE" => "The provided student ID is invalid.",
-                "INVALID_PHONE_NUMBER" => "Please enter a valid Vietnamese phone number.",
-                "INVALID_ROLE" => "Invalid user role selected.",
-                _ => !string.IsNullOrWhiteSpace(defaultMessage) ? defaultMessage : "Registration failed. Please verify your details."
-            };
+            _target = new WeakReference<RegisterPageModel>(target);
+            LocalizedStrings.Instance.PropertyChanged += OnPropertyChanged;
         }
 
-        return statusCode switch
+        private void OnPropertyChanged(object? sender, PropertyChangedEventArgs e)
         {
-            HttpStatusCode.Conflict => "This email address is already in use. Please sign in.",
-            HttpStatusCode.BadRequest => "Please check the submitted registration information.",
-            _ => !string.IsNullOrWhiteSpace(defaultMessage) ? defaultMessage : "Registration failed. Please verify your details."
-        };
+            if (_target.TryGetTarget(out var target))
+                target.UpdateRoleState();
+            else
+                LocalizedStrings.Instance.PropertyChanged -= OnPropertyChanged;
+        }
     }
 }

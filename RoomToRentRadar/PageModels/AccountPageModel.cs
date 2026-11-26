@@ -1,3 +1,5 @@
+using System.ComponentModel;
+using System.Diagnostics;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using RoomToRentRadar.Client.Adapters.Abstractions;
@@ -26,7 +28,7 @@ public partial class AccountPageModel : ObservableObject
     public partial string Email { get; set; } = string.Empty;
 
     [ObservableProperty]
-    public partial string RoleBadgeText { get; set; } = "Guest · not signed in";
+    public partial string RoleBadgeText { get; set; } = AppResources.GetString("Role_Guest");
 
     [ObservableProperty]
     public partial string CampusName { get; set; } = "ICTU";
@@ -35,10 +37,15 @@ public partial class AccountPageModel : ObservableObject
     public partial string LanguageName { get; set; } = "English";
 
     [ObservableProperty]
-    public partial int SavedSearchesCount { get; set; } = 3;
+    [NotifyPropertyChangedFor(nameof(HasSavedSearches))]
+    public partial int SavedSearchesCount { get; set; } = 0;
 
     [ObservableProperty]
-    public partial string NotificationsCount { get; set; } = "2 new";
+    [NotifyPropertyChangedFor(nameof(HasNotifications))]
+    public partial string NotificationsCount { get; set; } = string.Empty;
+
+    public bool HasSavedSearches => SavedSearchesCount > 0;
+    public bool HasNotifications => !string.IsNullOrWhiteSpace(NotificationsCount);
 
     [ObservableProperty]
     public partial bool IsPushNotificationsEnabled { get; set; } = true;
@@ -92,23 +99,25 @@ public partial class AccountPageModel : ObservableObject
             RefreshCampusName();
         }
 
-        LocalizedStrings.Instance.PropertyChanged += (_, _) =>
-        {
-            OnPropertyChanged(nameof(TitleText));
-            OnPropertyChanged(nameof(GuestWelcomeTitleText));
-            OnPropertyChanged(nameof(GuestWelcomeMessageText));
-            OnPropertyChanged(nameof(GuestSignInText));
-            OnPropertyChanged(nameof(GuestRegisterText));
-            OnPropertyChanged(nameof(ItemMyCampusText));
-            OnPropertyChanged(nameof(ItemLanguageText));
-            OnPropertyChanged(nameof(ItemPersonalDetailsText));
-            OnPropertyChanged(nameof(ItemSavedSearchesText));
-            OnPropertyChanged(nameof(ItemNotificationsText));
-            OnPropertyChanged(nameof(ItemHelpText));
-            OnPropertyChanged(nameof(ItemPushNotificationsText));
-            OnPropertyChanged(nameof(ItemSignOutText));
-            OnPropertyChanged(nameof(FooterCopyrightText));
-        };
+        _ = new WeakLocalizationSubscription(this);
+    }
+
+    private void OnLocalizationChanged()
+    {
+        OnPropertyChanged(nameof(TitleText));
+        OnPropertyChanged(nameof(GuestWelcomeTitleText));
+        OnPropertyChanged(nameof(GuestWelcomeMessageText));
+        OnPropertyChanged(nameof(GuestSignInText));
+        OnPropertyChanged(nameof(GuestRegisterText));
+        OnPropertyChanged(nameof(ItemMyCampusText));
+        OnPropertyChanged(nameof(ItemLanguageText));
+        OnPropertyChanged(nameof(ItemPersonalDetailsText));
+        OnPropertyChanged(nameof(ItemSavedSearchesText));
+        OnPropertyChanged(nameof(ItemNotificationsText));
+        OnPropertyChanged(nameof(ItemHelpText));
+        OnPropertyChanged(nameof(ItemPushNotificationsText));
+        OnPropertyChanged(nameof(ItemSignOutText));
+        OnPropertyChanged(nameof(FooterCopyrightText));
     }
 
     public async Task InitializeAsync()
@@ -122,7 +131,7 @@ public partial class AccountPageModel : ObservableObject
         else
         {
             IsGuest = true;
-            RoleBadgeText = "Guest · not signed in";
+            RoleBadgeText = AppResources.GetString("Role_Guest");
         }
 
         // 2. Refresh asynchronously from Backend API /api/auth/me if online
@@ -138,9 +147,10 @@ public partial class AccountPageModel : ObservableObject
                 }
             }
         }
-        catch
+        catch (Exception ex)
         {
             // Offline or network error: gracefully keep cached profile
+            Trace.TraceWarning("Account profile refresh failed: {0}", ex.Message);
         }
 
         await LoadCampusAsync();
@@ -159,9 +169,10 @@ public partial class AccountPageModel : ObservableObject
             await _campusSelection.SynchronizeAsync();
             await _campusSelection.GetCampusesAsync();
         }
-        catch
+        catch (Exception ex)
         {
             // Offline: the stored campus id is still shown.
+            Trace.TraceWarning("Campus refresh failed: {0}", ex.Message);
         }
 
         RefreshCampusName();
@@ -236,9 +247,7 @@ public partial class AccountPageModel : ObservableObject
             DisplayName = string.Empty;
             Email = string.Empty;
             Initials = "ST";
-            RoleBadgeText = LanguageName.Equals("Tiếng Việt", StringComparison.OrdinalIgnoreCase)
-                ? "Khách · chưa đăng nhập"
-                : "Guest · not signed in";
+            RoleBadgeText = AppResources.GetString("Role_Guest", new System.Globalization.CultureInfo(GetCurrentLanguageCode()));
             IsBusy = false;
 
             // 4. Return to the guest tab set (T00.15 AC-4: //explore)
@@ -274,8 +283,8 @@ public partial class AccountPageModel : ObservableObject
     [RelayCommand]
     private async Task NavigateLanguageAsync()
     {
-        const string title = "Select Language / Chọn ngôn ngữ";
-        const string cancel = "Cancel / Hủy";
+        var title = AppResources.GetString("Account_Language_PromptTitle");
+        var cancel = AppResources.GetString("Common_Cancel");
         const string optEn = "English (en-US)";
         const string optVi = "Tiếng Việt (vi-VN)";
 
@@ -309,9 +318,7 @@ public partial class AccountPageModel : ObservableObject
 
         if (IsGuest)
         {
-            RoleBadgeText = cultureCode.StartsWith("vi", StringComparison.OrdinalIgnoreCase)
-                ? "Khách · chưa đăng nhập"
-                : "Guest · not signed in";
+            RoleBadgeText = AppResources.GetString("Role_Guest", culture);
         }
         else
         {
@@ -414,6 +421,25 @@ public partial class AccountPageModel : ObservableObject
                 target.RefreshCampusName();
             else
                 _service.SelectedCampusChanged -= OnSelectedCampusChanged;
+        }
+    }
+
+    private sealed class WeakLocalizationSubscription
+    {
+        private readonly WeakReference<AccountPageModel> _target;
+
+        public WeakLocalizationSubscription(AccountPageModel target)
+        {
+            _target = new WeakReference<AccountPageModel>(target);
+            LocalizedStrings.Instance.PropertyChanged += OnPropertyChanged;
+        }
+
+        private void OnPropertyChanged(object? sender, PropertyChangedEventArgs e)
+        {
+            if (_target.TryGetTarget(out var target))
+                target.OnLocalizationChanged();
+            else
+                LocalizedStrings.Instance.PropertyChanged -= OnPropertyChanged;
         }
     }
 }

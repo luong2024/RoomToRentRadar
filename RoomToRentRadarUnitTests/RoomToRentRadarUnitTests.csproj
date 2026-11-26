@@ -39,6 +39,8 @@
     <Compile Include="..\RoomToRentRadar\Pages\Controls\RoomDetail\Models\RoomDetailModels.cs" Link="Pages\Controls\RoomDetail\Models\RoomDetailModels.cs" />
     <Compile Include="..\RoomToRentRadar\PageModels\RoomDetailPageModel.cs" Link="PageModels\RoomDetailPageModel.cs" />
     <Compile Include="..\RoomToRentRadar\PageModels\AccountPageModel.cs" Link="PageModels\AccountPageModel.cs" />
+    <Compile Include="..\RoomToRentRadar\PageModels\LoginPageModel.cs" Link="PageModels\LoginPageModel.cs" />
+    <Compile Include="..\RoomToRentRadar\PageModels\RegisterPageModel.cs" Link="PageModels\RegisterPageModel.cs" />
     <Compile Include="..\RoomToRentRadar\Resources\Strings\AppResources.cs" Link="Resources\Strings\AppResources.cs" />
     <Compile Include="..\RoomToRentRadar\Resources\Strings\LocalizedStrings.cs" Link="Resources\Strings\LocalizedStrings.cs" />
     <Compile Include="..\RoomToRentRadar\Services\Navigation\Core\*.cs" Link="Services\Navigation\Core\%(Filename)%(Extension)" />

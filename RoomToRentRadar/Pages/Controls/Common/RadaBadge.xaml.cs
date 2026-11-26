@@ -1,3 +1,5 @@
+using RoomToRentRadar.Resources.Strings;
+
 namespace RoomToRentRadar.Pages.Controls.Common;
 
 public enum RadaBadgeType
@@ -11,9 +13,11 @@ public enum RadaBadgeType
 
 public partial class RadaBadge : ContentView
 {
+    private bool _hasExplicitText;
+
     public static readonly BindableProperty TextProperty =
         BindableProperty.Create(nameof(Text), typeof(string), typeof(RadaBadge), string.Empty,
-            propertyChanged: (b, o, n) => ((RadaBadge)b).OnTextChanged());
+            propertyChanged: (b, o, n) => ((RadaBadge)b).OnTextChanged((string?)n));
 
     public static readonly BindableProperty TypeProperty =
         BindableProperty.Create(nameof(Type), typeof(RadaBadgeType), typeof(RadaBadge), RadaBadgeType.Verified,
@@ -55,9 +59,12 @@ public partial class RadaBadge : ContentView
         ApplyBadgeType();
     }
 
-    private void OnTextChanged()
+    private void OnTextChanged(string? newValue)
     {
-        // Manual text override
+        if (!string.IsNullOrEmpty(newValue) && newValue != DefaultTextForType(Type))
+        {
+            _hasExplicitText = true;
+        }
     }
 
     private void ApplyBadgeType()
@@ -67,34 +74,39 @@ public partial class RadaBadge : ContentView
             case RadaBadgeType.Verified:
                 SetDynamicResource(BadgeColorProperty, "ActionAccentLight");
                 SetDynamicResource(BadgeTextColorProperty, "ActionPrimaryLight");
-                if (string.IsNullOrEmpty(Text) || Text == "Verified" || Text == "Available" || Text == "Almost Full" || Text == "Full")
-                    Text = "Verified";
                 break;
 
             case RadaBadgeType.Available:
                 SetDynamicResource(BadgeColorProperty, "SurfaceSubtleLight");
                 SetDynamicResource(BadgeTextColorProperty, "StatusSuccessTextLight");
-                if (string.IsNullOrEmpty(Text) || Text.Contains("Verified") || Text.Contains("xác thực") || Text.Contains("Full") || Text.Contains("hết"))
-                    Text = "Available";
                 break;
 
             case RadaBadgeType.AlmostFull:
                 SetDynamicResource(BadgeColorProperty, "SurfaceSubtleLight");
                 SetDynamicResource(BadgeTextColorProperty, "StatusWarningTextLight");
-                if (string.IsNullOrEmpty(Text) || Text.Contains("Verified") || Text.Contains("Available") || Text.Contains("Full"))
-                    Text = "Almost Full";
                 break;
 
             case RadaBadgeType.Full:
                 SetDynamicResource(BadgeColorProperty, "SurfaceSubtleLight");
                 SetDynamicResource(BadgeTextColorProperty, "StatusDangerLight");
-                if (string.IsNullOrEmpty(Text) || Text.Contains("Verified") || Text.Contains("Available") || Text.Contains("Almost"))
-                    Text = "Full";
                 break;
 
             case RadaBadgeType.Custom:
-                // Retain custom BadgeColor and BadgeTextColor
-                break;
+                return;
+        }
+
+        if (!_hasExplicitText || string.IsNullOrEmpty(Text))
+        {
+            Text = DefaultTextForType(Type);
         }
     }
+
+    private static string DefaultTextForType(RadaBadgeType type) => type switch
+    {
+        RadaBadgeType.Verified => AppResources.GetString("Badge_Verified"),
+        RadaBadgeType.Available => AppResources.GetString("Badge_Available"),
+        RadaBadgeType.AlmostFull => AppResources.GetString("Badge_AlmostFull"),
+        RadaBadgeType.Full => AppResources.GetString("Badge_Full"),
+        _ => string.Empty
+    };
 }

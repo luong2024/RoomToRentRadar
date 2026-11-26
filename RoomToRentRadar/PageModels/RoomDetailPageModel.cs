@@ -1,11 +1,13 @@
 using System.Collections.ObjectModel;
 using System.ComponentModel;
+using System.Diagnostics;
 using System.Globalization;
 using System.Net;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using Fonts;
 using RoomToRentRadar.Client.Adapters.Abstractions;
+using RoomToRentRadar.Client.Adapters.Abstractions.Rooms;
 using RoomToRentRadar.Converters;
 using RoomToRentRadar.Domain.Enums;
 using RoomToRentRadar.PageModels.Base;
@@ -30,7 +32,8 @@ public partial class RoomDetailPageModel : ObservableObject, IDisposable
 {
     private const int RelativeDateLimitDays = 7;
 
-    private readonly IRoomGateway _roomGateway;
+    private readonly IRoomDetailGateway _roomDetailGateway;
+    private readonly IRoomTravelTimesGateway _roomTravelTimesGateway;
     private readonly ISessionStore _sessionStore;
     private readonly IFavouriteGateway? _favouriteGateway;
     private readonly PropertyChangedEventHandler _cultureChangedHandler;
@@ -323,11 +326,13 @@ public partial class RoomDetailPageModel : ObservableObject, IDisposable
     #endregion
 
     public RoomDetailPageModel(
-        IRoomGateway roomGateway,
+        IRoomDetailGateway roomDetailGateway,
+        IRoomTravelTimesGateway roomTravelTimesGateway,
         ISessionStore sessionStore,
         IFavouriteGateway? favouriteGateway = null)
     {
-        _roomGateway = roomGateway ?? throw new ArgumentNullException(nameof(roomGateway));
+        _roomDetailGateway = roomDetailGateway ?? throw new ArgumentNullException(nameof(roomDetailGateway));
+        _roomTravelTimesGateway = roomTravelTimesGateway ?? throw new ArgumentNullException(nameof(roomTravelTimesGateway));
         _sessionStore = sessionStore ?? throw new ArgumentNullException(nameof(sessionStore));
         _favouriteGateway = favouriteGateway;
 
@@ -371,8 +376,8 @@ public partial class RoomDetailPageModel : ObservableObject, IDisposable
             // Check authentication state for BR-AUTH-07 / BR-CNT-01
             IsSignedIn = await _sessionStore.HasValidTokenAsync();
 
-            // Load full room details via IRoomGateway
-            var detail = await _roomGateway.GetRoomDetailAsync(RoomId, CampusId);
+            // Load full room details via IRoomDetailGateway
+            var detail = await _roomDetailGateway.GetRoomDetailAsync(RoomId, CampusId);
             Room = detail;
 
             // Populate UI sections
@@ -496,7 +501,7 @@ public partial class RoomDetailPageModel : ObservableObject, IDisposable
         Is360Available = orderedPhotos.Any(p => p.Kind == PhotoKind.Panorama);
 
         // Resolve campus label before building Key Facts and Commute sections (BR-CMP-02)
-        CampusName = !string.IsNullOrWhiteSpace(CampusId) ? CampusId : "ICTU";
+        CampusName = NormalizeCampusName(CampusId);
 
         // Key Facts Grid (2x3)
         PopulateKeyFacts(detail);
@@ -884,7 +889,7 @@ public partial class RoomDetailPageModel : ObservableObject, IDisposable
         try
         {
             SimilarRooms.Clear();
-            var similar = await _roomGateway.GetSimilarRoomsAsync(RoomId, CampusId);
+            var similar = await _roomDetailGateway.GetSimilarRoomsAsync(RoomId, CampusId);
             foreach (var card in similar)
             {
                 SimilarRooms.Add(new SimilarRoomDisplayModel(
@@ -896,8 +901,9 @@ public partial class RoomDetailPageModel : ObservableObject, IDisposable
             }
             HasSimilarRooms = SimilarRooms.Count > 0;
         }
-        catch
+        catch (Exception ex) when (ex is not OperationCanceledException)
         {
+            Trace.TraceWarning("Failed to load similar rooms for '{0}': {1}", RoomId, ex.Message);
             HasSimilarRooms = false;
         }
     }
@@ -906,12 +912,13 @@ public partial class RoomDetailPageModel : ObservableObject, IDisposable
     {
         try
         {
-            var travel = await _roomGateway.GetRoomTravelTimesAsync(RoomId, CampusId);
+            var travel = await _roomTravelTimesGateway.GetRoomTravelTimesAsync(RoomId, CampusId);
             _lastTravelTimes = travel;
             ApplyTravelTimes(travel);
         }
-        catch
+        catch (Exception ex) when (ex is not OperationCanceledException)
         {
+            Trace.TraceWarning("Failed to load travel times for '{0}': {1}", RoomId, ex.Message);
             _lastTravelTimes = null;
             ApplyTravelTimeFallback();
         }
@@ -927,7 +934,7 @@ public partial class RoomDetailPageModel : ObservableObject, IDisposable
 
         if (!string.IsNullOrWhiteSpace(travel.CampusId))
         {
-            CampusName = travel.CampusId;
+            CampusName = NormalizeCampusName(travel.CampusId);
         }
 
         UpdateCommuteNotices(travel.StraightLineDistanceKm);
@@ -962,6 +969,7 @@ public partial class RoomDetailPageModel : ObservableObject, IDisposable
 
     private void ApplyTravelTimeFallback()
     {
+        CampusName = NormalizeCampusName(CampusId);
         CommuteTimes.Clear();
         HasTravelTimes = false;
         IsCommuteFallback = true;
@@ -970,6 +978,9 @@ public partial class RoomDetailPageModel : ObservableObject, IDisposable
             UpdateCommuteNotices(Room.DistanceKm);
         }
     }
+
+    private static string NormalizeCampusName(string? campusId) =>
+        string.IsNullOrWhiteSpace(campusId) ? "ICTU" : campusId.Trim().ToUpperInvariant();
 
     private void UpdateCommuteNotices(double straightLineDistanceKm)
     {
@@ -1046,9 +1057,9 @@ public partial class RoomDetailPageModel : ObservableObject, IDisposable
                 else
                     await _favouriteGateway.RemoveFavouriteAsync(Room.Id);
             }
-            catch
+            catch (Exception ex) when (ex is not OperationCanceledException)
             {
-                // Silently rollback on gateway failure
+                Trace.TraceWarning("Failed to toggle favourite for '{0}': {1}", Room.Id, ex.Message);
                 IsFavourite = !IsFavourite;
             }
         }
@@ -1114,9 +1125,9 @@ public partial class RoomDetailPageModel : ObservableObject, IDisposable
                 await Launcher.Default.OpenAsync($"tel:{LandlordPhoneNumber}");
             }
         }
-        catch
+        catch (Exception ex) when (ex is not OperationCanceledException)
         {
-            // Fallback if dialer fails
+            Trace.TraceWarning("Failed to open phone dialer: {0}", ex.Message);
         }
 #endif
     }
@@ -1141,9 +1152,9 @@ public partial class RoomDetailPageModel : ObservableObject, IDisposable
         {
             await Launcher.Default.OpenAsync(LandlordZaloUrl);
         }
-        catch
+        catch (Exception ex) when (ex is not OperationCanceledException)
         {
-            // Fallback
+            Trace.TraceWarning("Failed to open Zalo URL: {0}", ex.Message);
         }
 #endif
     }
