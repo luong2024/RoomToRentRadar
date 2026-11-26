@@ -39,8 +39,18 @@ namespace RoomToRentRadar.Features.Home
             _errorHandler = errorHandler;
         }
 
-        [RelayCommand]
+   [RelayCommand]
+private async Task OpenRoomDetailAsync(RoomListing? room)
+{
+    if (room == null || room.Id <= 0)
+        return;
+
+    await Shell.Current.GoToAsync(
+        $"{Constants.Routes.RoomDetail}?roomId={room.Id}");
+}
+    [RelayCommand]
         public async Task AppearingAsync()
+
         {
             if (IsBusy)
                 return;
@@ -64,6 +74,14 @@ namespace RoomToRentRadar.Features.Home
             {
                 IsBusy = false;
             }
+
+        }
+
+        private static string DisplayOrFallback(string? value)
+        {
+            return string.IsNullOrWhiteSpace(value) || value.Trim() == "..."
+                ? "Chưa cập nhật"
+                : value.Trim();
         }
     }
 }

@@ -165,6 +165,73 @@
                         TextColor="#555555" />
                 </VerticalStackLayout>
             </Border>
+            <!-- Nội quy phòng -->
+<Border
+    BackgroundColor="White"
+    Stroke="#E5E5E5"
+    StrokeThickness="1"
+    Padding="16"
+    StrokeShape="RoundRectangle 12">
+
+    <VerticalStackLayout Spacing="12">
+
+        <Label
+            Text="Nội quy phòng"
+            FontSize="18"
+            FontAttributes="Bold"
+            TextColor="#202820" />
+
+        <VerticalStackLayout Spacing="4">
+            <Label
+                Text="Giờ yên tĩnh"
+                FontSize="12"
+                TextColor="#888888" />
+            <Label
+                Text="{Binding QuietHoursText}"
+                FontSize="14"
+                TextColor="#333333" />
+        </VerticalStackLayout>
+
+        <VerticalStackLayout Spacing="4">
+            <Label
+                Text="Quy định khách đến chơi"
+                FontSize="12"
+                TextColor="#888888" />
+            <Label
+                Text="{Binding GuestPolicyText}"
+                FontSize="14"
+                TextColor="#333333" />
+        </VerticalStackLayout>
+
+        <VerticalStackLayout Spacing="4">
+            <Label
+                Text="Quy định nấu ăn"
+                FontSize="12"
+                TextColor="#888888" />
+            <Label
+                Text="{Binding CookingRulesText}"
+                FontSize="14"
+                TextColor="#333333" />
+        </VerticalStackLayout>
+
+        <VerticalStackLayout Spacing="4">
+            <Label
+                Text="Quy định gửi xe"
+                FontSize="12"
+                TextColor="#888888" />
+            <Label
+                Text="{Binding ParkingRulesText}"
+                FontSize="14"
+                TextColor="#333333" />
+        </VerticalStackLayout>
+
+        <Label
+            Text="{Binding UpdatedAtText}"
+            FontSize="11"
+            TextColor="#999999" />
+
+        </VerticalStackLayout>
+        </Border>
 
             <!-- Chủ phòng -->
             <Border

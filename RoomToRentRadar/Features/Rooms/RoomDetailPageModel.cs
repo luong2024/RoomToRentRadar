@@ -1,4 +1,4 @@
-
+﻿
 using System.Globalization;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
@@ -41,6 +41,20 @@ namespace RoomToRentRadar.Features.Rooms
 
         [ObservableProperty]
         public partial string VerifiedText { get; set; } = string.Empty;
+        [ObservableProperty]
+        public partial string QuietHoursText { get; set; } = string.Empty;
+
+        [ObservableProperty]
+        public partial string GuestPolicyText { get; set; } = string.Empty;
+
+        [ObservableProperty]
+        public partial string CookingRulesText { get; set; } = string.Empty;
+
+         [ObservableProperty]
+        public partial string ParkingRulesText { get; set; } = string.Empty;
+
+        [ObservableProperty]
+        public partial string UpdatedAtText { get; set; } = string.Empty;
 
         [ObservableProperty]
         public partial string StatusColor { get; set; } = "#808080";
@@ -60,7 +74,7 @@ namespace RoomToRentRadar.Features.Rooms
             }
             else
             {
-                ErrorMessage = "Không tìm thấy mã phòng hợp lệ.";
+                ErrorMessage = "KhĂ´ng tĂ¬m tháº¥y mĂ£ phĂ²ng há»£p lá»‡.";
             }
         }
 
@@ -79,7 +93,7 @@ namespace RoomToRentRadar.Features.Rooms
 
                 if (Room == null)
                 {
-                    ErrorMessage = "Không tìm thấy thông tin phòng.";
+                    ErrorMessage = "KhĂ´ng tĂ¬m tháº¥y thĂ´ng tin phĂ²ng.";
                     return;
                 }
 
@@ -87,7 +101,7 @@ namespace RoomToRentRadar.Features.Rooms
             }
             catch (Exception ex)
             {
-                ErrorMessage = $"Không thể tải thông tin phòng: {ex.Message}";
+                ErrorMessage = $"KhĂ´ng thá»ƒ táº£i thĂ´ng tin phĂ²ng: {ex.Message}";
             }
             finally
             {
@@ -102,40 +116,53 @@ namespace RoomToRentRadar.Features.Rooms
 
             var culture = new CultureInfo("vi-VN");
 
-            MonthlyRentText = Room.MonthlyRent.ToString("N0", culture) + " đ/tháng";
-            DepositText = Room.Deposit.ToString("N0", culture) + " đ";
-            AreaText = Room.Area.ToString("0.##", culture) + " m²";
+            MonthlyRentText = Room.MonthlyRent.ToString("N0", culture) + " Ä‘/thĂ¡ng";
+            DepositText = Room.Deposit.ToString("N0", culture) + " Ä‘";
+            AreaText = Room.Area.ToString("0.##", culture) + " mÂ²";
 
             AmenitiesText = string.IsNullOrWhiteSpace(Room.AmenitiesCsv)
-                ? "Chưa cập nhật tiện ích"
-                : Room.AmenitiesCsv.Replace(",", " • ");
+                ? "ChÆ°a cáº­p nháº­t tiá»‡n Ă­ch"
+                : Room.AmenitiesCsv.Replace(",", " â€¢ ");
 
-            DistanceText = Room.DistanceToCampusKm.ToString("0.##", culture) + " km đến ICTU";
+            DistanceText = Room.DistanceToCampusKm.ToString("0.##", culture) + " km Ä‘áº¿n ICTU";
 
-            VerifiedText = Room.IsVerified ? "Đã xác minh" : "Chưa xác minh";
+            VerifiedText = Room.IsVerified ? "ÄĂ£ xĂ¡c minh" : "ChÆ°a xĂ¡c minh";
+            QuietHoursText = DisplayOrFallback(Room.QuietHours);
+            GuestPolicyText = DisplayOrFallback(Room.GuestPolicy);
+            CookingRulesText = DisplayOrFallback(Room.CookingRules);
+            ParkingRulesText = DisplayOrFallback(Room.ParkingRules);
+                UpdatedAtText = string.IsNullOrWhiteSpace(Room.UpdatedAt)
+                    ? "ChÆ°a cáº­p nháº­t"
+                    : $"Cáº­p nháº­t láº§n cuá»‘i: {Room.UpdatedAt}";
 
             switch (Room.Status)
             {
                 case "Available":
-                    StatusText = "Đang cho thuê";
+                    StatusText = "Äang cho thuĂª";
                     StatusColor = "#2E9D62";
                     break;
 
                 case "PendingReview":
-                    StatusText = "Đang chờ duyệt";
+                    StatusText = "Äang chá» duyá»‡t";
                     StatusColor = "#E5A000";
                     break;
 
                 case "Unavailable":
-                    StatusText = "Đã hết phòng";
+                    StatusText = "ÄĂ£ háº¿t phĂ²ng";
                     StatusColor = "#D9534F";
                     break;
 
                 default:
-                    StatusText = "Chưa xác định";
+                    StatusText = "ChÆ°a xĂ¡c Ä‘á»‹nh";
                     StatusColor = "#808080";
                     break;
             }
+        }
+        private static string DisplayOrFallback(string? value)
+        {
+            return string.IsNullOrWhiteSpace(value) || value.Trim() == "..."
+                ? "Chưa cập nhật"
+                : value.Trim();
         }
     }
 }
