@@ -1,5 +1,6 @@
 using Microsoft.Extensions.DependencyInjection;
 using RoomToRentRadar.Client.Adapters.Abstractions;
+using RoomToRentRadar.Client.Adapters.Abstractions.Rooms;
 using RoomToRentRadar.Client.Adapters.Http;
 using RoomToRentRadar.Client.Adapters.Mocks;
 
@@ -10,6 +11,10 @@ public static partial class DependencyInjection
     private static void AddFeatureGateways(IServiceCollection services, ApiOptions options)
     {
         AddGateway<IRoomGateway, HttpRoomGateway, MockRoomGateway>(services, options);
+        services.AddTransient<IRoomSearchGateway>(sp => (IRoomSearchGateway)sp.GetRequiredService<IRoomGateway>());
+        services.AddTransient<IRoomDetailGateway>(sp => (IRoomDetailGateway)sp.GetRequiredService<IRoomGateway>());
+        services.AddTransient<IRoomComparisonGateway>(sp => (IRoomComparisonGateway)sp.GetRequiredService<IRoomGateway>());
+        services.AddTransient<IRoomTravelTimesGateway>(sp => (IRoomTravelTimesGateway)sp.GetRequiredService<IRoomGateway>());
         AddGateway<ICampusGateway, HttpCampusGateway, MockCampusGateway>(services, options);
         AddApiHttpClient<IFavouriteGateway, HttpFavouriteGateway>(services, options);
         AddApiHttpClient<ISavedSearchGateway, HttpSavedSearchGateway>(services, options);

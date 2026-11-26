@@ -28,25 +28,29 @@ public sealed class UpdateListingUseCase : IUpdateListingUseCase
     private readonly IUnitOfWork _unitOfWork;
     private readonly IPhotoStoragePort _storage;
     private readonly ITravelTimeCacheRepository _travelTimeCacheRepository;
+    private readonly IClock _clock;
 
     public UpdateListingUseCase(
         IRoomRepository roomRepository,
         IRoomPhotoRepository photoRepository,
         IUnitOfWork unitOfWork,
         IPhotoStoragePort storage,
-        ITravelTimeCacheRepository travelTimeCacheRepository)
+        ITravelTimeCacheRepository travelTimeCacheRepository,
+        IClock clock)
     {
         ArgumentNullException.ThrowIfNull(roomRepository);
         ArgumentNullException.ThrowIfNull(photoRepository);
         ArgumentNullException.ThrowIfNull(unitOfWork);
         ArgumentNullException.ThrowIfNull(storage);
         ArgumentNullException.ThrowIfNull(travelTimeCacheRepository);
+        ArgumentNullException.ThrowIfNull(clock);
 
         _roomRepository = roomRepository;
         _photoRepository = photoRepository;
         _unitOfWork = unitOfWork;
         _storage = storage;
         _travelTimeCacheRepository = travelTimeCacheRepository;
+        _clock = clock;
     }
 
     public async Task<MyListingDetailDto> ExecuteAsync(UpdateListingCommand command, CancellationToken ct = default)
@@ -85,7 +89,7 @@ public sealed class UpdateListingUseCase : IUpdateListingUseCase
                 $"If-Match '\"{expectedVersion}\"' does not match the current listing version {room.Version}.");
         }
 
-        var utcNow = DateTime.UtcNow;
+        var utcNow = _clock.UtcNow;
         var photos = await ListingPhotoValidator
             .ValidateAsync(listing.PhotoIds, command.LandlordId, room.Id, _photoRepository, utcNow, ct)
             .ConfigureAwait(false);

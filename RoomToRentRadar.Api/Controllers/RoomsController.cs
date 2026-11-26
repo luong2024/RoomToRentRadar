@@ -15,10 +15,10 @@ namespace RoomToRentRadar.Api.Controllers;
 [Route("api/[controller]")]
 public sealed class RoomsController : ControllerBase
 {
-    private readonly ISearchRoomsUseCase? _searchRoomsUseCase;
-    private readonly IGetRoomDetailUseCase? _getRoomDetailUseCase;
-    private readonly IGetSimilarRoomsUseCase? _getSimilarRoomsUseCase;
-    private readonly IGetRoomTravelTimesUseCase? _getRoomTravelTimesUseCase;
+    private readonly ISearchRoomsUseCase _searchRoomsUseCase;
+    private readonly IGetRoomDetailUseCase _getRoomDetailUseCase;
+    private readonly IGetSimilarRoomsUseCase _getSimilarRoomsUseCase;
+    private readonly IGetRoomTravelTimesUseCase _getRoomTravelTimesUseCase;
 
     [ActivatorUtilitiesConstructor]
     public RoomsController(
@@ -37,44 +37,6 @@ public sealed class RoomsController : ControllerBase
         _getRoomTravelTimesUseCase = getRoomTravelTimesUseCase;
     }
 
-    /// <summary>
-    /// Test helper constructor for SearchRooms test suite (T01.1/T04.1).
-    /// </summary>
-    public RoomsController(ISearchRoomsUseCase searchRoomsUseCase)
-    {
-        ArgumentNullException.ThrowIfNull(searchRoomsUseCase);
-        _searchRoomsUseCase = searchRoomsUseCase;
-        _getRoomDetailUseCase = null;
-        _getSimilarRoomsUseCase = null;
-        _getRoomTravelTimesUseCase = null;
-    }
-
-    /// <summary>
-    /// Test helper constructor for RoomDetail test suite.
-    /// </summary>
-    public RoomsController(
-        IGetRoomDetailUseCase getRoomDetailUseCase,
-        IGetSimilarRoomsUseCase? getSimilarRoomsUseCase = null)
-    {
-        ArgumentNullException.ThrowIfNull(getRoomDetailUseCase);
-        _searchRoomsUseCase = null;
-        _getRoomDetailUseCase = getRoomDetailUseCase;
-        _getSimilarRoomsUseCase = getSimilarRoomsUseCase;
-        _getRoomTravelTimesUseCase = null;
-    }
-
-    /// <summary>
-    /// Test helper constructor for TravelTimes test suite (T09.1).
-    /// </summary>
-    public RoomsController(IGetRoomTravelTimesUseCase getRoomTravelTimesUseCase)
-    {
-        ArgumentNullException.ThrowIfNull(getRoomTravelTimesUseCase);
-        _searchRoomsUseCase = null;
-        _getRoomDetailUseCase = null;
-        _getSimilarRoomsUseCase = null;
-        _getRoomTravelTimesUseCase = getRoomTravelTimesUseCase;
-    }
-
     // [AllowAnonymous] đặt trên action thay vì class: mọi action ghi sau này vẫn mặc định yêu cầu xác thực.
     [HttpGet]
     [AllowAnonymous]
@@ -84,10 +46,6 @@ public sealed class RoomsController : ControllerBase
         [FromQuery] RoomSearchRequest request,
         CancellationToken ct)
     {
-        if (_searchRoomsUseCase == null)
-        {
-            return StatusCode(StatusCodes.Status501NotImplemented);
-        }
 
         var clampedPageSize = Math.Clamp(request.PageSize, 1, RoomSearchRequest.MaxPageSize);
         var safePage = Math.Max(request.PageNumber, 1);
@@ -134,11 +92,6 @@ public sealed class RoomsController : ControllerBase
             };
             invalidProblem.Extensions["errorCode"] = "VALIDATION_FAILED";
             return BadRequest(invalidProblem);
-        }
-
-        if (_getRoomDetailUseCase == null)
-        {
-            return StatusCode(StatusCodes.Status501NotImplemented);
         }
 
         var result = await _getRoomDetailUseCase.ExecuteAsync(roomId, campusId, ct);
@@ -231,11 +184,6 @@ public sealed class RoomsController : ControllerBase
             return BadRequest(invalidProblem);
         }
 
-        if (_getSimilarRoomsUseCase == null)
-        {
-            return StatusCode(StatusCodes.Status501NotImplemented);
-        }
-
         var similarRooms = await _getSimilarRoomsUseCase.ExecuteAsync(roomId, campusId, ct);
         if (similarRooms == null)
         {
@@ -275,11 +223,6 @@ public sealed class RoomsController : ControllerBase
             };
             invalidProblem.Extensions["errorCode"] = ProblemCodes.ValidationFailed;
             return BadRequest(invalidProblem);
-        }
-
-        if (_getRoomTravelTimesUseCase == null)
-        {
-            return StatusCode(StatusCodes.Status501NotImplemented);
         }
 
         var result = await _getRoomTravelTimesUseCase.ExecuteAsync(roomId, campusId, ct);

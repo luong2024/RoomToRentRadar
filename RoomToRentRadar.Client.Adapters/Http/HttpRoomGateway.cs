@@ -1,6 +1,7 @@
 using System.Globalization;
 using Microsoft.Extensions.Logging;
 using RoomToRentRadar.Client.Adapters.Abstractions;
+using RoomToRentRadar.Client.Adapters.Abstractions.Rooms;
 using RoomToRentRadar.Client.Adapters.Utilities;
 using RoomToRentRadar.Ports.Contracts.Common;
 using RoomToRentRadar.Ports.Contracts.Requests.Rooms;
@@ -8,7 +9,12 @@ using RoomToRentRadar.Ports.Contracts.Responses.Rooms;
 
 namespace RoomToRentRadar.Client.Adapters.Http;
 
-public sealed class HttpRoomGateway : IRoomGateway
+public sealed class HttpRoomGateway :
+    IRoomGateway,
+    IRoomSearchGateway,
+    IRoomDetailGateway,
+    IRoomComparisonGateway,
+    IRoomTravelTimesGateway
 {
     private readonly HttpClient _httpClient;
     private readonly ILogger<HttpRoomGateway>? _logger;

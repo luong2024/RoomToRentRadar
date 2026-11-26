@@ -16,6 +16,7 @@ public class LoginUserUseCaseTests
     private IPasswordHasherPort _passwordHasher = null!;
     private IJwtTokenServicePort _jwtTokenService = null!;
     private ISecurityAuditLoggerPort _auditLogger = null!;
+    private IClock _clock = null!;
     private LoginUserUseCase _sut = null!;
 
     [SetUp]
@@ -25,6 +26,8 @@ public class LoginUserUseCaseTests
         _passwordHasher = Substitute.For<IPasswordHasherPort>();
         _jwtTokenService = Substitute.For<IJwtTokenServicePort>();
         _auditLogger = Substitute.For<ISecurityAuditLoggerPort>();
+        _clock = Substitute.For<IClock>();
+        _clock.UtcNow.Returns(_ => DateTime.UtcNow);
 
         _jwtTokenService.RefreshTokenLifetime.Returns(TimeSpan.FromDays(7));
         _jwtTokenService.GenerateRawRefreshToken().Returns("raw-refresh-token");
@@ -32,7 +35,7 @@ public class LoginUserUseCaseTests
         _jwtTokenService.GenerateAccessToken(Arg.Any<User>(), Arg.Any<DateTime>())
             .Returns(ci => new GeneratedAccessToken("jwt-access-token", "jti-002", ci.Arg<DateTime>().AddMinutes(30)));
 
-        _sut = new LoginUserUseCase(_userRepository, _passwordHasher, _jwtTokenService, _auditLogger);
+        _sut = new LoginUserUseCase(_userRepository, _passwordHasher, _jwtTokenService, _auditLogger, _clock);
     }
 
     [Test]

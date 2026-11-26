@@ -5,6 +5,7 @@ using RoomToRentRadar.Domain.Enums;
 using RoomToRentRadar.Domain.Exceptions;
 using RoomToRentRadar.Ports.Contracts.Requests.Landlord;
 using RoomToRentRadar.Ports.Contracts.Requests.Listings;
+using RoomToRentRadar.Ports.Outbound.ExternalServices;
 using RoomToRentRadar.Ports.Outbound.Repositories;
 
 namespace RoomToRentRadarUnitTests.Application.Landlord;
@@ -22,6 +23,7 @@ public class UpdateListingUseCaseTests
     private InlineUnitOfWork _unitOfWork = null!;
     private FakePhotoStorage _storage = null!;
     private ITravelTimeCacheRepository _travelTimeCache = null!;
+    private IClock _clock = null!;
     private UpdateListingUseCase _useCase = null!;
     private readonly Dictionary<string, RoomPhoto> _photosById = new(StringComparer.Ordinal);
     private Room _room = null!;
@@ -36,7 +38,9 @@ public class UpdateListingUseCaseTests
         _unitOfWork = new InlineUnitOfWork();
         _storage = new FakePhotoStorage();
         _travelTimeCache = Substitute.For<ITravelTimeCacheRepository>();
-        _useCase = new UpdateListingUseCase(_rooms, _photos, _unitOfWork, _storage, _travelTimeCache);
+        _clock = Substitute.For<IClock>();
+        _clock.UtcNow.Returns(_ => DateTime.UtcNow);
+        _useCase = new UpdateListingUseCase(_rooms, _photos, _unitOfWork, _storage, _travelTimeCache, _clock);
 
         _room = AppTestData.NewRoom("room-1", status: ListingStatus.Available, version: 3);
         _photosById.Clear();

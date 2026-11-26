@@ -15,6 +15,7 @@ public class RevokeTokenUseCaseTests
     private IUserRepository _userRepository = null!;
     private IJwtTokenServicePort _jwtTokenService = null!;
     private ISecurityAuditLoggerPort _auditLogger = null!;
+    private IClock _clock = null!;
     private RevokeTokenUseCase _sut = null!;
 
     [SetUp]
@@ -23,9 +24,11 @@ public class RevokeTokenUseCaseTests
         _userRepository = Substitute.For<IUserRepository>();
         _jwtTokenService = Substitute.For<IJwtTokenServicePort>();
         _auditLogger = Substitute.For<ISecurityAuditLoggerPort>();
+        _clock = Substitute.For<IClock>();
+        _clock.UtcNow.Returns(_ => DateTime.UtcNow);
 
         _jwtTokenService.ComputeTokenHash(Arg.Any<string>()).Returns(ci => $"hash:{ci.Arg<string>()}");
-        _sut = new RevokeTokenUseCase(_userRepository, _jwtTokenService, _auditLogger);
+        _sut = new RevokeTokenUseCase(_userRepository, _jwtTokenService, _auditLogger, _clock);
     }
 
     [Test]

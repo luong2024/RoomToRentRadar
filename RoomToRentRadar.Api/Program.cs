@@ -120,7 +120,13 @@ if (!useMockRouting && string.IsNullOrWhiteSpace(routingSettings.OpenRouteServic
 
 if (!useMockRouting)
 {
-    builder.Services.AddHttpClient<ITravelTimePort, OpenRouteServiceTravelTimeAdapter>();
+    var timeoutSeconds = routingSettings.TimeoutSeconds > 0
+        ? routingSettings.TimeoutSeconds
+        : RoutingSettings.DefaultTimeoutSeconds;
+    builder.Services.AddHttpClient<ITravelTimePort, OpenRouteServiceTravelTimeAdapter>(client =>
+    {
+        client.Timeout = TimeSpan.FromSeconds(timeoutSeconds + 2);
+    });
 }
 
 builder.Services.AddInfrastructure(

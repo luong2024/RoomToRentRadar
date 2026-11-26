@@ -16,6 +16,7 @@ public class RefreshTokenUseCaseTests
     private IUserRepository _userRepository = null!;
     private IJwtTokenServicePort _jwtTokenService = null!;
     private ISecurityAuditLoggerPort _auditLogger = null!;
+    private IClock _clock = null!;
     private RefreshTokenUseCase _sut = null!;
 
     [SetUp]
@@ -24,6 +25,8 @@ public class RefreshTokenUseCaseTests
         _userRepository = Substitute.For<IUserRepository>();
         _jwtTokenService = Substitute.For<IJwtTokenServicePort>();
         _auditLogger = Substitute.For<ISecurityAuditLoggerPort>();
+        _clock = Substitute.For<IClock>();
+        _clock.UtcNow.Returns(_ => DateTime.UtcNow);
 
         _jwtTokenService.RefreshTokenLifetime.Returns(TimeSpan.FromDays(7));
         _jwtTokenService.ComputeTokenHash(Arg.Any<string>()).Returns(ci => $"hash:{ci.Arg<string>()}");
@@ -31,7 +34,7 @@ public class RefreshTokenUseCaseTests
         _jwtTokenService.GenerateAccessToken(Arg.Any<User>(), Arg.Any<DateTime>())
             .Returns(ci => new GeneratedAccessToken("new-jwt-access-token", "new-jti", ci.Arg<DateTime>().AddMinutes(30)));
 
-        _sut = new RefreshTokenUseCase(_userRepository, _jwtTokenService, _auditLogger);
+        _sut = new RefreshTokenUseCase(_userRepository, _jwtTokenService, _auditLogger, _clock);
     }
 
     [Test]
