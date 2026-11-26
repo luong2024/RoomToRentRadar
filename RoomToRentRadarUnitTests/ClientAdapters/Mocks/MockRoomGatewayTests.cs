@@ -295,12 +295,13 @@ public class MockRoomGatewayTests
     }
 
     [Test]
-    public void GetSimilarRoomsAsync_UnknownRoom_ThrowsApiExceptionRoomNotFound()
+    public async Task GetSimilarRoomsAsync_UnknownRoom_ThrowsApiExceptionRoomNotFound()
     {
-        var ex = Assert.ThrowsAsync<ApiException>(async () => await _gateway.GetSimilarRoomsAsync("does-not-exist"));
-
-        Assert.That(ex!.StatusCode, Is.EqualTo(HttpStatusCode.NotFound));
-        Assert.That(ex.ErrorCode, Is.EqualTo(ProblemCodes.RoomNotFound));
+        await Assert.ThatAsync(
+            async () => await _gateway.GetSimilarRoomsAsync("does-not-exist"),
+            Throws.TypeOf<ApiException>()
+                .With.Property(nameof(ApiException.StatusCode)).EqualTo(HttpStatusCode.NotFound)
+                .And.Property(nameof(ApiException.ErrorCode)).EqualTo(ProblemCodes.RoomNotFound));
     }
 
     [Test]
@@ -315,13 +316,13 @@ public class MockRoomGatewayTests
     }
 
     [Test]
-    public void CompareRoomsAsync_UnknownRoom_ThrowsApiExceptionRoomNotFound()
+    public async Task CompareRoomsAsync_UnknownRoom_ThrowsApiExceptionRoomNotFound()
     {
-        var ex = Assert.ThrowsAsync<ApiException>(async () =>
-            await _gateway.CompareRoomsAsync(new[] { "seed-z115", "does-not-exist" }));
-
-        Assert.That(ex!.StatusCode, Is.EqualTo(HttpStatusCode.NotFound));
-        Assert.That(ex.ErrorCode, Is.EqualTo(ProblemCodes.RoomNotFound));
+        await Assert.ThatAsync(
+            async () => await _gateway.CompareRoomsAsync(new[] { "seed-z115", "does-not-exist" }),
+            Throws.TypeOf<ApiException>()
+                .With.Property(nameof(ApiException.StatusCode)).EqualTo(HttpStatusCode.NotFound)
+                .And.Property(nameof(ApiException.ErrorCode)).EqualTo(ProblemCodes.RoomNotFound));
     }
 
     [Test]
@@ -348,11 +349,21 @@ public class MockRoomGatewayTests
     }
 
     [Test]
-    public void GetRoomTravelTimesAsync_UnknownRoom_ThrowsApiExceptionRoomNotFound()
+    public async Task GetRoomTravelTimesAsync_UnknownRoom_ThrowsApiExceptionRoomNotFound()
     {
-        var ex = Assert.ThrowsAsync<ApiException>(async () => await _gateway.GetRoomTravelTimesAsync("does-not-exist"));
+        await Assert.ThatAsync(
+            async () => await _gateway.GetRoomTravelTimesAsync("does-not-exist"),
+            Throws.TypeOf<ApiException>()
+                .With.Property(nameof(ApiException.StatusCode)).EqualTo(HttpStatusCode.NotFound)
+                .And.Property(nameof(ApiException.ErrorCode)).EqualTo(ProblemCodes.RoomNotFound));
+    }
 
-        Assert.That(ex!.StatusCode, Is.EqualTo(HttpStatusCode.NotFound));
-        Assert.That(ex.ErrorCode, Is.EqualTo(ProblemCodes.RoomNotFound));
+    [TestCase("")]
+    [TestCase("   ")]
+    public async Task GetRoomTravelTimesAsync_BlankRoomId_ThrowsArgumentException(string blankRoomId)
+    {
+        await Assert.ThatAsync(
+            async () => await _gateway.GetRoomTravelTimesAsync(blankRoomId),
+            Throws.InstanceOf<ArgumentException>());
     }
 }

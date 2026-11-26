@@ -1181,7 +1181,8 @@ public class RoomDetailPageModelTests
             Assert.That(_sut.HasTravelTimes, Is.False);
             Assert.That(_sut.IsCommuteFallback, Is.True);
             Assert.That(_sut.CommuteTimes, Is.Empty);
-            Assert.That(_sut.StraightLineNotice, Is.EqualTo("Straight-line distance: 1.4 km to ictu · travel times are unavailable right now"));
+            Assert.That(_sut.CampusName, Is.EqualTo("ICTU"));
+            Assert.That(_sut.StraightLineNotice, Is.EqualTo("Straight-line distance: 1.4 km to ICTU · travel times are unavailable right now"));
         });
     }
 

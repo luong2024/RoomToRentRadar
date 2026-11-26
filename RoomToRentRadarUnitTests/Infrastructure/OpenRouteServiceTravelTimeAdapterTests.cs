@@ -145,7 +145,7 @@ public class OpenRouteServiceTravelTimeAdapterTests
     }
 
     [Test]
-    public void GetRoutesAsync_CallerCancelled_PropagatesOperationCanceledException()
+    public async Task GetRoutesAsync_CallerCancelled_PropagatesOperationCanceledException()
     {
         using var cts = new CancellationTokenSource();
         cts.Cancel();
@@ -162,8 +162,9 @@ public class OpenRouteServiceTravelTimeAdapterTests
             TimeoutSeconds = 3
         });
 
-        Assert.ThrowsAsync<OperationCanceledException>(async () =>
-            await sut.GetRoutesAsync(21.5875, 105.8080, 21.5851, 105.8066, cts.Token));
+        await Assert.ThatAsync(
+            async () => await sut.GetRoutesAsync(21.5875, 105.8080, 21.5851, 105.8066, cts.Token),
+            Throws.InstanceOf<OperationCanceledException>());
     }
 
     [Test]

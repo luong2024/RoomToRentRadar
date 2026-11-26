@@ -256,9 +256,9 @@ public class HttpAuthGatewayTests
         var client = new HttpClient(handler) { BaseAddress = new Uri("http://localhost:5000") };
         var gateway = new HttpAuthGateway(client);
 
-        Assert.ThrowsAsync<ArgumentNullException>(async () =>
-            await gateway.RevokeTokenAsync(null!));
-        await Task.CompletedTask;
+        await Assert.ThatAsync(
+            async () => await gateway.RevokeTokenAsync(null!),
+            Throws.TypeOf<ArgumentNullException>());
     }
 
     [Test]
@@ -284,13 +284,11 @@ public class HttpAuthGatewayTests
         var client = new HttpClient(handler) { BaseAddress = new Uri("http://localhost:5000") };
         var gateway = new HttpAuthGateway(client);
 
-        var ex = Assert.ThrowsAsync<ApiException>(async () =>
-            await gateway.RevokeTokenAsync(new RevokeTokenRequest("invalid-refresh-token"), bearerToken: "expired-token"));
-        await Task.CompletedTask;
-
-        Assert.That(ex, Is.Not.Null);
-        Assert.That(ex!.StatusCode, Is.EqualTo(HttpStatusCode.Unauthorized));
-        Assert.That(ex.ErrorCode, Is.EqualTo("UNAUTHORIZED"));
+        await Assert.ThatAsync(
+            async () => await gateway.RevokeTokenAsync(new RevokeTokenRequest("invalid-refresh-token"), bearerToken: "expired-token"),
+            Throws.TypeOf<ApiException>()
+                .With.Property(nameof(ApiException.StatusCode)).EqualTo(HttpStatusCode.Unauthorized)
+                .And.Property(nameof(ApiException.ErrorCode)).EqualTo("UNAUTHORIZED"));
     }
 
     [Test]
