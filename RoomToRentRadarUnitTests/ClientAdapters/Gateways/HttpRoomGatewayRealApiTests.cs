@@ -7,6 +7,7 @@ using RoomToRentRadar.Client.Adapters.Abstractions;
 using RoomToRentRadar.Client.Adapters.Mocks;
 using RoomToRentRadar.Ports.Contracts.Common;
 using RoomToRentRadar.Ports.Contracts.Requests.Rooms;
+using RoomToRentRadar.Ports.Contracts.Responses.Rooms;
 
 namespace RoomToRentRadarUnitTests.ClientAdapters.Gateways;
 
@@ -78,6 +79,35 @@ public class HttpRoomGatewayRealApiTests
         Assert.That(ex!.StatusCode, Is.EqualTo(HttpStatusCode.BadRequest));
         Assert.That(ex.ErrorCode, Is.EqualTo(ProblemCodes.CampusNotFound));
     }
+
+    [Test]
+    [CancelAfter(30000)]
+    public async Task SearchRoomsInAreaAsync_AgainstRealApi_ReturnsTheSeedRoomsInsideTheArea()
+    {
+        // A square around ICTU holding three Available seed rooms.
+        var result = await _gateway.SearchRoomsInAreaAsync(Area(
+            new(21.575, 105.795), new(21.575, 105.815), new(21.595, 105.815), new(21.595, 105.795)));
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(result.Items.Select(c => c.Id), Is.EqualTo(new[] { "seed-z115", "seed-thao-nguyen", "seed-tan-thinh" }));
+            Assert.That(result.TotalCount, Is.EqualTo(3));
+            Assert.That(result.Truncated, Is.False);
+        });
+    }
+
+    [Test]
+    [CancelAfter(30000)]
+    public void SearchRoomsInAreaAsync_CrossingArea_ThrowsApiException_ValidationFailed()
+    {
+        var ex = Assert.ThrowsAsync<ApiException>(async () => await _gateway.SearchRoomsInAreaAsync(Area(
+            new(21.575, 105.795), new(21.595, 105.815), new(21.575, 105.815), new(21.595, 105.795))));
+
+        Assert.That(ex!.ErrorCode, Is.EqualTo(ProblemCodes.ValidationFailed));
+    }
+
+    private static AreaSearchRequest Area(params GeoPointDto[] points) =>
+        new("ICTU", null, null, null, null, null, null, "distance", points);
 
     [Test]
     [CancelAfter(30000)]

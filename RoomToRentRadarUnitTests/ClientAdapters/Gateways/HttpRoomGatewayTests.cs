@@ -292,6 +292,61 @@ public class HttpRoomGatewayTests
         Assert.ThrowsAsync<ArgumentException>(async () => await gateway.GetSimilarRoomsAsync(invalidId));
     }
 
+    // T05.1: searchRoomsInArea (US05).
+
+    [Test]
+    public async Task SearchRoomsInAreaAsync_PostsTheRequestAsContractJson()
+    {
+        var (gateway, stub) = CreateGateway(_ => JsonResponse(HttpStatusCode.OK, new AreaSearchResultDto([Card()], 1, false)));
+
+        var result = await gateway.SearchRoomsInAreaAsync(AreaRequest());
+
+        var recorded = stub.Requests.Single();
+        using var body = JsonDocument.Parse(recorded.BodyAsString!);
+        var root = body.RootElement;
+        Assert.Multiple(() =>
+        {
+            Assert.That(recorded.Method, Is.EqualTo(HttpMethod.Post));
+            Assert.That(recorded.Path, Is.EqualTo("/api/rooms/area-search"));
+            Assert.That(recorded.ContentType, Does.StartWith("application/json"));
+            Assert.That(root.GetProperty("campusId").GetString(), Is.EqualTo("ICTU"));
+            Assert.That(root.GetProperty("sort").GetString(), Is.EqualTo("price_asc"));
+            Assert.That(root.GetProperty("minRentVnd").GetInt64(), Is.EqualTo(1_000_000));
+            Assert.That(root.GetProperty("roomTypes")[0].GetString(), Is.EqualTo("BoardingRoom"));
+            Assert.That(root.GetProperty("polygon").GetArrayLength(), Is.EqualTo(3));
+            Assert.That(root.GetProperty("polygon")[0].GetProperty("latitude").GetDouble(), Is.EqualTo(21.57));
+            Assert.That(root.GetProperty("polygon")[0].GetProperty("longitude").GetDouble(), Is.EqualTo(105.79));
+            Assert.That(result.TotalCount, Is.EqualTo(1));
+            Assert.That(result.Items.Single().Id, Is.EqualTo("room-1"));
+        });
+    }
+
+    [Test]
+    public async Task SearchRoomsInAreaAsync_CoverOnLocalhost_IsRewrittenToTheApiHost()
+    {
+        var card = Card() with { CoverThumbUrl = "http://localhost:5000/media/rooms/1/thumb.jpg" };
+        var stub = new StubHttpMessageHandler(_ => JsonResponse(HttpStatusCode.OK, new AreaSearchResultDto([card], 1, false)));
+        var gateway = new HttpRoomGateway(new HttpClient(stub) { BaseAddress = new Uri("http://10.0.2.2:5000") });
+
+        var result = await gateway.SearchRoomsInAreaAsync(AreaRequest());
+
+        Assert.That(result.Items.Single().CoverThumbUrl, Is.EqualTo("http://10.0.2.2:5000/media/rooms/1/thumb.jpg"));
+    }
+
+    [Test]
+    public void SearchRoomsInAreaAsync_BadRequest_ThrowsApiExceptionWithTheErrorCode()
+    {
+        var (gateway, _) = CreateGateway(_ => Problem(HttpStatusCode.BadRequest, ProblemCodes.ValidationFailed));
+
+        var exception = Assert.ThrowsAsync<ApiException>(() => gateway.SearchRoomsInAreaAsync(AreaRequest()));
+
+        Assert.That(exception!.ErrorCode, Is.EqualTo(ProblemCodes.ValidationFailed));
+    }
+
+    private static AreaSearchRequest AreaRequest() => new(
+        "ICTU", 1_000_000, null, null, null, [RoomType.BoardingRoom], null, "price_asc",
+        [new GeoPointDto(21.57, 105.79), new GeoPointDto(21.57, 105.82), new GeoPointDto(21.60, 105.80)]);
+
     private static (HttpRoomGateway Gateway, StubHttpMessageHandler Stub) CreateGateway(
         Func<HttpRequestMessage, HttpResponseMessage> responder)
     {

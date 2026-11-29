@@ -65,6 +65,8 @@
     <!-- Basic Constants -->
     <Color x:Key="White">#FFFFFF</Color>
     <Color x:Key="Black">#000000</Color>
+    <!-- Half-transparent Slate900 that dims what is behind a sheet. -->
+    <Color x:Key="Scrim">#800F172A</Color>
     <Color x:Key="Transparent">Transparent</Color>
 
     <!-- ========================================================================= -->

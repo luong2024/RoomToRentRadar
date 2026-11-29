@@ -8,10 +8,12 @@ using RoomToRentRadar.Client.Adapters.Caching;
 using RoomToRentRadar.Client.Adapters.Session;
 using RoomToRentRadar.DeviceAdapters;
 using RoomToRentRadar.Services;
+using RoomToRentRadar.Services.Maps.Core;
 using RoomToRentRadar.Services.Media.Core;
 using RoomToRentRadar.Services.Navigation;
 using RoomToRentRadar.Services.Navigation.Core;
 using RoomToRentRadar.Services.Search.Core;
+using SkiaSharp.Views.Maui.Controls.Hosting;
 using Syncfusion.Maui.Toolkit.Hosting;
 #if DEBUG
 using RoomToRentRadar.Services.Media;
@@ -28,6 +30,7 @@ namespace RoomToRentRadar
                 .UseMauiApp<App>()
                 .UseMauiCommunityToolkit()
                 .ConfigureSyncfusionToolkit()
+                .UseSkiaSharp()
                 .ConfigureMauiHandlers(handlers =>
                 {
 #if WINDOWS
@@ -61,6 +64,7 @@ namespace RoomToRentRadar
             builder.Services.AddSingleton<IPreferencesStore, MauiPreferencesStore>();
             builder.Services.AddSingleton<ICampusSelectionService, CampusSelectionService>();
             builder.Services.AddSingleton<CampusSearchBridge>();
+            builder.Services.AddSingleton<ILocationService, MauiLocationService>();
 
             // Media gallery (US03 / T03.2): disk-backed photo cache + device orientation sensor.
             builder.Services.AddSingleton<IPhotoContentCache>(_ =>

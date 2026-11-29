@@ -37,7 +37,7 @@ public class HttpGatewayStubsTests
         GatewayInterfaces.SelectMany(t => t.GetMethods()).ToArray();
 
     private static readonly string[] RealOperationIds =
-        ["searchRooms", "listCampuses", "getRoomDetail", "getSimilarRooms", "getRoomTravelTimes", "updateMyProfile"];
+        ["searchRooms", "searchRoomsInArea", "listCampuses", "getRoomDetail", "getSimilarRooms", "getRoomTravelTimes", "updateMyProfile"];
 
     private static IEnumerable<TestCaseData> StubCases() =>
         GatewayMethods
@@ -75,7 +75,7 @@ public class HttpGatewayStubsTests
     {
         var stubMethods = GatewayMethods.Where(m => !RealOperationIds.Contains(OperationId(m))).ToArray();
         Assert.That(GatewayMethods, Has.Length.EqualTo(50));
-        Assert.That(stubMethods, Has.Length.EqualTo(44));
+        Assert.That(stubMethods, Has.Length.EqualTo(43));
         foreach (var method in stubMethods)
         {
             var task = InvokeWithDefaultArgs(method);
@@ -87,6 +87,7 @@ public class HttpGatewayStubsTests
         var stub = new StubHttpMessageHandler(request => request.RequestUri!.AbsolutePath switch
         {
             "/api/rooms" => Json(new PagedResult<RoomCardDto>([], 0, 1, 20)),
+            "/api/rooms/area-search" => Json(new AreaSearchResultDto([], 0, false)),
             "/api/campuses" => Json(Array.Empty<CampusDto>()),
             "/api/rooms/room-1" => Json(SampleRoomDetail()),
             "/api/rooms/room-1/similar" => Json(Array.Empty<RoomCardDto>()),
@@ -97,6 +98,8 @@ public class HttpGatewayStubsTests
         using var client = new HttpClient(stub) { BaseAddress = new Uri("http://localhost") };
 
         var page = await new HttpRoomGateway(client).SearchRoomsAsync(new RoomSearchRequest());
+        var area = await new HttpRoomGateway(client).SearchRoomsInAreaAsync(new AreaSearchRequest(
+            "ICTU", null, null, null, null, null, null, "distance", []));
         var campuses = await new HttpCampusGateway(client).ListCampusesAsync();
         var detail = await new HttpRoomGateway(client).GetRoomDetailAsync("room-1");
         var similar = await new HttpRoomGateway(client).GetSimilarRoomsAsync("room-1");
@@ -105,6 +108,7 @@ public class HttpGatewayStubsTests
             .UpdateMyProfileAsync(new UpdateMyProfileRequest(null, null, "ICTU", null));
 
         Assert.That(page.TotalCount, Is.EqualTo(0));
+        Assert.That(area.TotalCount, Is.EqualTo(0));
         Assert.That(campuses, Is.Empty);
         Assert.That(detail.Id, Is.EqualTo("room-1"));
         Assert.That(similar, Is.Empty);
@@ -113,6 +117,7 @@ public class HttpGatewayStubsTests
         Assert.That(stub.CountForPath("/api/me/profile"), Is.EqualTo(1));
         Assert.That(stub.CountForPath("/api/rooms"), Is.EqualTo(1));
         Assert.That(stub.CountForPath("/api/campuses"), Is.EqualTo(1));
+        Assert.That(stub.CountForPath("/api/rooms/area-search"), Is.EqualTo(1));
         Assert.That(stub.CountForPath("/api/rooms/room-1"), Is.EqualTo(1));
         Assert.That(stub.CountForPath("/api/rooms/room-1/similar"), Is.EqualTo(1));
         Assert.That(stub.CountForPath("/api/rooms/room-1/travel-times"), Is.EqualTo(1));

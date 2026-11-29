@@ -1,0 +1,614 @@
+<?xml version="1.0" encoding="utf-8" ?>
+<ContentPage xmlns="http://schemas.microsoft.com/dotnet/2021/maui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2009/xaml"
+             xmlns:vm="clr-namespace:RoomToRentRadar.PageModels"
+             xmlns:controls="clr-namespace:RoomToRentRadar.Pages.Controls"
+             xmlns:nav="clr-namespace:RoomToRentRadar.Pages.Controls.Navigation"
+             xmlns:strings="clr-namespace:RoomToRentRadar.Resources.Strings"
+             xmlns:fonts="clr-namespace:Fonts"
+             xmlns:maps="clr-namespace:RoomToRentRadar.Services.Maps.Core"
+             x:Class="RoomToRentRadar.Pages.MapPage"
+             x:DataType="vm:MapPageModel"
+             Shell.NavBarIsVisible="False"
+             BackgroundColor="{AppThemeBinding Light={StaticResource SurfaceCanvasLight}, Dark={StaticResource SurfaceCanvasDark}}">
+
+    <ContentPage.Resources>
+        <ResourceDictionary>
+            <!-- White card floating over the map. -->
+            <Style x:Key="MapCard" TargetType="Border">
+                <Setter Property="StrokeShape" Value="RoundRectangle 16" />
+                <Setter Property="StrokeThickness" Value="0" />
+                <Setter Property="Padding" Value="{StaticResource PaddingMd}" />
+                <Setter Property="BackgroundColor" Value="{AppThemeBinding Light={StaticResource SurfaceCardLight}, Dark={StaticResource SurfaceCardDark}}" />
+                <Setter Property="Shadow" Value="{StaticResource Elevation2Shadow}" />
+            </Style>
+            <Style x:Key="MapNavyCard" TargetType="Border" BasedOn="{StaticResource MapCard}">
+                <Setter Property="BackgroundColor" Value="{AppThemeBinding Light={StaticResource ActionPrimaryLight}, Dark={StaticResource ActionPrimaryDark}}" />
+            </Style>
+            <!-- Rounded button floating over the map. -->
+            <Style x:Key="MapPillButton" TargetType="Button" BasedOn="{StaticResource BaseButton}">
+                <Setter Property="CornerRadius" Value="24" />
+                <Setter Property="BackgroundColor" Value="{AppThemeBinding Light={StaticResource SurfaceCardLight}, Dark={StaticResource SurfaceElevatedDark}}" />
+                <Setter Property="TextColor" Value="{AppThemeBinding Light={StaticResource TextPrimaryLight}, Dark={StaticResource TextPrimaryDark}}" />
+                <!-- A small shadow: a large one is visibly cut off by the scrolling chip row. -->
+                <Setter Property="Shadow" Value="{StaticResource Elevation1Shadow}" />
+            </Style>
+            <Style x:Key="MapBrandOutlineButton" TargetType="Button" BasedOn="{StaticResource OutlineButton}">
+                <Setter Property="BorderColor" Value="{AppThemeBinding Light={StaticResource ActionPrimaryLight}, Dark={StaticResource ActionPrimaryDark}}" />
+                <Setter Property="TextColor" Value="{AppThemeBinding Light={StaticResource TextBrandLight}, Dark={StaticResource TextBrandDark}}" />
+            </Style>
+            <Style x:Key="MapText" TargetType="Label" BasedOn="{StaticResource TextBodyMedium}">
+                <Setter Property="VerticalOptions" Value="Center" />
+            </Style>
+            <Style x:Key="MapStrongText" TargetType="Label" BasedOn="{StaticResource MapText}">
+                <Setter Property="FontFamily" Value="{StaticResource FontFamilySemibold}" />
+                <Setter Property="TextColor" Value="{AppThemeBinding Light={StaticResource TextPrimaryLight}, Dark={StaticResource TextPrimaryDark}}" />
+            </Style>
+            <Style x:Key="MapIcon" TargetType="Label">
+                <Setter Property="FontFamily" Value="{x:Static fonts:FluentUI.FontFamily}" />
+                <Setter Property="FontSize" Value="20" />
+                <Setter Property="VerticalOptions" Value="Center" />
+                <Setter Property="HorizontalTextAlignment" Value="Center" />
+                <Setter Property="AutomationProperties.IsInAccessibleTree" Value="False" />
+                <Setter Property="TextColor" Value="{AppThemeBinding Light={StaticResource TextBrandLight}, Dark={StaticResource TextBrandDark}}" />
+            </Style>
+            <!-- Rounded square behind a large icon. -->
+            <Style x:Key="MapIconTile" TargetType="Border">
+                <Setter Property="StrokeShape" Value="RoundRectangle 14" />
+                <Setter Property="StrokeThickness" Value="0" />
+                <Setter Property="WidthRequest" Value="{StaticResource Space48}" />
+                <Setter Property="HeightRequest" Value="{StaticResource Space48}" />
+                <Setter Property="VerticalOptions" Value="Start" />
+                <Setter Property="BackgroundColor" Value="{AppThemeBinding Light={StaticResource SurfaceSubtleLight}, Dark={StaticResource SurfaceSubtleDark}}" />
+            </Style>
+        </ResourceDictionary>
+    </ContentPage.Resources>
+
+    <!-- SCR-MAP-01: design row 8 of the approved canvas (MapHome and related cards). -->
+    <Grid RowDefinitions="*, Auto">
+        <controls:RoomMap Grid.Row="0"
+                          Scene="{Binding Scene}"
+                          Camera="{Binding Camera}"
+                          TapCommand="{Binding TapMapCommand}"
+                          ViewportCommand="{Binding ViewportChangedCommand}"
+                          SemanticProperties.Description="{strings:LocalizedStrings Key=Map_Title}" />
+
+        <!-- Top controls. Empty parts of the overlay let touches reach the map. -->
+        <VerticalStackLayout Grid.Row="0"
+                             VerticalOptions="Start"
+                             Padding="{StaticResource PaddingMd}"
+                             Spacing="{StaticResource Space8}"
+                             InputTransparent="True"
+                             CascadeInputTransparent="False">
+
+            <Grid ColumnDefinitions="*, Auto"
+                  ColumnSpacing="{StaticResource Space8}"
+                  IsVisible="{Binding ShowControls}">
+                <Border Style="{StaticResource MapCard}"
+                        Padding="14,0"
+                        HeightRequest="{StaticResource Space48}"
+                        SemanticProperties.Description="{Binding CampusChipDescription}">
+                    <Border.GestureRecognizers>
+                        <TapGestureRecognizer Command="{Binding OpenCampusCommand}" />
+                    </Border.GestureRecognizers>
+                    <Grid ColumnDefinitions="Auto, Auto, Auto, *" ColumnSpacing="{StaticResource Space8}">
+                        <Label Style="{StaticResource MapIcon}"
+                               Text="{x:Static fonts:FluentUI.location_20_regular}" />
+                        <Label Grid.Column="1"
+                               Style="{StaticResource MapStrongText}"
+                               Text="{Binding CampusChipText}"
+                               LineBreakMode="TailTruncation"
+                               AutomationProperties.IsInAccessibleTree="False" />
+                        <Label Grid.Column="2"
+                               Style="{StaticResource MapIcon}"
+                               FontSize="16"
+                               Text="{x:Static fonts:FluentUI.chevron_down_16_regular}" />
+                    </Grid>
+                </Border>
+
+                <Grid Grid.Column="1">
+                    <Button Style="{StaticResource MapPillButton}"
+                            WidthRequest="{StaticResource Space48}"
+                            CornerRadius="16"
+                            Padding="0"
+                            Command="{Binding OpenFiltersCommand}"
+                            SemanticProperties.Description="{Binding FiltersDescription}">
+                        <Button.ImageSource>
+                            <FontImageSource FontFamily="{x:Static fonts:FluentUI.FontFamily}"
+                                             Glyph="{x:Static fonts:FluentUI.options_20_regular}"
+                                             Size="20"
+                                             Color="{AppThemeBinding Light={StaticResource TextBrandLight}, Dark={StaticResource TextBrandDark}}" />
+                        </Button.ImageSource>
+                    </Button>
+                    <Border HorizontalOptions="End"
+                            VerticalOptions="Start"
+                            MinimumWidthRequest="20"
+                            HeightRequest="20"
+                            Padding="6,0"
+                            StrokeThickness="0"
+                            StrokeShape="RoundRectangle 10"
+                            ZIndex="1"
+                            InputTransparent="True"
+                            IsVisible="{Binding HasActiveFilters}"
+                            BackgroundColor="{AppThemeBinding Light={StaticResource ActionAccentLight}, Dark={StaticResource ActionAccentDark}}">
+                        <Label Text="{Binding ActiveFilterCount}"
+                               FontFamily="{StaticResource FontFamilySemibold}"
+                               FontSize="{StaticResource FontSizeBadge}"
+                               HorizontalTextAlignment="Center"
+                               VerticalTextAlignment="Center"
+                               AutomationProperties.IsInAccessibleTree="False"
+                               TextColor="{StaticResource Slate950}" />
+                    </Border>
+                </Grid>
+            </Grid>
+
+            <!-- Quick radius around the campus (BR-SRCH-09). -->
+            <ScrollView Orientation="Horizontal"
+                        HorizontalScrollBarVisibility="Never"
+                        IsVisible="{Binding ShowControls}">
+                <HorizontalStackLayout Spacing="{StaticResource Space8}" Padding="0,0,0,4">
+                    <Button Style="{StaticResource MapPillButton}"
+                            Text="{strings:LocalizedStrings Key=Map_Draw}"
+                            TextColor="{AppThemeBinding Light={StaticResource TextBrandLight}, Dark={StaticResource TextBrandDark}}"
+                            ContentLayout="Left, 6"
+                            Command="{Binding StartDrawingCommand}">
+                        <Button.ImageSource>
+                            <FontImageSource FontFamily="{x:Static fonts:FluentUI.FontFamily}"
+                                             Glyph="{x:Static fonts:FluentUI.edit_20_regular}"
+                                             Size="18"
+                                             Color="{AppThemeBinding Light={StaticResource TextBrandLight}, Dark={StaticResource TextBrandDark}}" />
+                        </Button.ImageSource>
+                    </Button>
+                    <HorizontalStackLayout Spacing="{StaticResource Space8}"
+                                           BindableLayout.ItemsSource="{Binding RadiusChips}">
+                        <BindableLayout.ItemTemplate>
+                            <DataTemplate x:DataType="vm:RadiusChip">
+                                <Button Style="{StaticResource MapPillButton}"
+                                        Text="{Binding Label}"
+                                        ContentLayout="Right, 6"
+                                        SemanticProperties.Description="{Binding Description}"
+                                        Command="{Binding Source={RelativeSource AncestorType={x:Type vm:MapPageModel}}, Path=SelectRadiusCommand, x:DataType=vm:MapPageModel}"
+                                        CommandParameter="{Binding .}">
+                                    <Button.Triggers>
+                                        <DataTrigger TargetType="Button" Binding="{Binding IsSelected}" Value="True">
+                                            <Setter Property="BackgroundColor" Value="{AppThemeBinding Light={StaticResource ActionPrimaryLight}, Dark={StaticResource ActionPrimaryDark}}" />
+                                            <Setter Property="TextColor" Value="{StaticResource White}" />
+                                            <Setter Property="ImageSource">
+                                                <FontImageSource FontFamily="{x:Static fonts:FluentUI.FontFamily}"
+                                                                 Glyph="{x:Static fonts:FluentUI.dismiss_16_regular}"
+                                                                 Size="14"
+                                                                 Color="{StaticResource White}" />
+                                            </Setter>
+                                        </DataTrigger>
+                                    </Button.Triggers>
+                                </Button>
+                            </DataTemplate>
+                        </BindableLayout.ItemTemplate>
+                    </HorizontalStackLayout>
+                </HorizontalStackLayout>
+            </ScrollView>
+
+            <!-- Drawing instructions (BR-SRCH-07). -->
+            <Border Style="{StaticResource MapNavyCard}" IsVisible="{Binding IsDrawing}">
+                <Grid ColumnDefinitions="Auto, *, Auto" ColumnSpacing="{StaticResource Space12}">
+                    <Label Style="{StaticResource MapIcon}"
+                           Text="{x:Static fonts:FluentUI.edit_20_regular}"
+                           TextColor="{StaticResource Teal400}" />
+                    <VerticalStackLayout Grid.Column="1">
+                        <Label Text="{strings:LocalizedStrings Key=Map_Draw_Title}"
+                               Style="{StaticResource MapStrongText}"
+                               TextColor="{StaticResource White}"
+                               SemanticProperties.HeadingLevel="Level1" />
+                        <Label Text="{strings:LocalizedStrings Key=Map_Draw_Hint}"
+                               Style="{StaticResource MapText}"
+                               TextColor="{StaticResource White}" />
+                    </VerticalStackLayout>
+                    <Button Grid.Column="2"
+                            Style="{StaticResource GhostButton}"
+                            WidthRequest="{StaticResource Space48}"
+                            Padding="0"
+                            VerticalOptions="Center"
+                            Command="{Binding CancelDrawingCommand}"
+                            SemanticProperties.Description="{strings:LocalizedStrings Key=Map_Draw_Cancel}">
+                        <Button.ImageSource>
+                            <FontImageSource FontFamily="{x:Static fonts:FluentUI.FontFamily}"
+                                             Glyph="{x:Static fonts:FluentUI.dismiss_20_regular}"
+                                             Size="20"
+                                             Color="{StaticResource White}" />
+                        </Button.ImageSource>
+                    </Button>
+                </Grid>
+            </Border>
+
+            <Border Style="{StaticResource MapCard}"
+                    HorizontalOptions="Start"
+                    IsVisible="{Binding IsDrawing}">
+                <Label Style="{StaticResource MapStrongText}"
+                       Text="{Binding DrawStatusText}"
+                       SemanticProperties.Description="{Binding DrawStatusText}" />
+            </Border>
+
+            <Border Style="{StaticResource MapCard}"
+                    StrokeThickness="1"
+                    Stroke="{AppThemeBinding Light={StaticResource StatusDangerBorderLight}, Dark={StaticResource StatusDangerBorderDark}}"
+                    IsVisible="{Binding HasDrawError}">
+                <Grid ColumnDefinitions="Auto, *" ColumnSpacing="{StaticResource Space12}">
+                    <Label Style="{StaticResource MapIcon}"
+                           Text="{x:Static fonts:FluentUI.error_circle_20_regular}"
+                           TextColor="{AppThemeBinding Light={StaticResource StatusDangerLight}, Dark={StaticResource StatusDangerDark}}" />
+                    <Label Grid.Column="1"
+                           Style="{StaticResource MapStrongText}"
+                           Text="{Binding DrawErrorText}"
+                           SemanticProperties.Description="{Binding DrawErrorText}" />
+                </Grid>
+            </Border>
+
+            <Button Style="{StaticResource MapPillButton}"
+                    HorizontalOptions="Center"
+                    BackgroundColor="{AppThemeBinding Light={StaticResource ActionPrimaryLight}, Dark={StaticResource ActionPrimaryDark}}"
+                    TextColor="{StaticResource White}"
+                    ContentLayout="Left, 8"
+                    Text="{Binding SearchThisAreaText}"
+                    IsEnabled="{Binding CanSearchThisArea}"
+                    IsVisible="{Binding ShowSearchThisArea}"
+                    Command="{Binding SearchThisAreaCommand}">
+                <Button.ImageSource>
+                    <FontImageSource FontFamily="{x:Static fonts:FluentUI.FontFamily}"
+                                     Glyph="{x:Static fonts:FluentUI.search_20_regular}"
+                                     Size="18"
+                                     Color="{StaticResource White}" />
+                </Button.ImageSource>
+            </Button>
+
+            <Border Style="{StaticResource MapCard}"
+                    HorizontalOptions="Center"
+                    InputTransparent="True"
+                    IsVisible="{Binding IsSearching}">
+                <HorizontalStackLayout Spacing="{StaticResource Space8}">
+                    <ActivityIndicator IsRunning="{Binding IsSearching}"
+                                       WidthRequest="20"
+                                       HeightRequest="20"
+                                       VerticalOptions="Center"
+                                       Color="{AppThemeBinding Light={StaticResource ActionSecondaryLight}, Dark={StaticResource ActionAccentDark}}" />
+                    <Label Style="{StaticResource MapStrongText}"
+                           Text="{strings:LocalizedStrings Key=Map_Loading}" />
+                </HorizontalStackLayout>
+            </Border>
+
+            <Border Style="{StaticResource MapNavyCard}"
+                    InputTransparent="True"
+                    IsVisible="{Binding IsTruncated}">
+                <Grid ColumnDefinitions="Auto, *" ColumnSpacing="{StaticResource Space12}">
+                    <Label Style="{StaticResource MapIcon}"
+                           Text="{x:Static fonts:FluentUI.info_20_regular}"
+                           TextColor="{StaticResource Teal400}" />
+                    <Label Grid.Column="1"
+                           Style="{StaticResource MapText}"
+                           TextColor="{StaticResource White}"
+                           Text="{strings:LocalizedStrings Key=Map_Truncated}" />
+                </Grid>
+            </Border>
+
+            <Border Style="{StaticResource MapCard}" IsVisible="{Binding ShowLocationOff}">
+                <Grid ColumnDefinitions="Auto, *, Auto" ColumnSpacing="{StaticResource Space12}">
+                    <Label Style="{StaticResource MapIcon}"
+                           Text="{x:Static fonts:FluentUI.location_off_20_regular}" />
+                    <Label Grid.Column="1"
+                           Style="{StaticResource MapStrongText}"
+                           Text="{Binding LocationOffText}" />
+                    <Button Grid.Column="2"
+                            Style="{StaticResource MapBrandOutlineButton}"
+                            VerticalOptions="Center"
+                            Text="{strings:LocalizedStrings Key=Map_LocationTurnOn}"
+                            Command="{Binding TurnOnLocationCommand}" />
+                </Grid>
+            </Border>
+        </VerticalStackLayout>
+
+        <!-- Bottom cards. The padding below them keeps the map attribution visible (ADR-006). -->
+        <VerticalStackLayout Grid.Row="0"
+                             VerticalOptions="End"
+                             Padding="12,0,12,28"
+                             Spacing="{StaticResource Space8}"
+                             InputTransparent="True"
+                             CascadeInputTransparent="False">
+
+            <Border Style="{StaticResource MapCard}" IsVisible="{Binding HasError}">
+                <Grid ColumnDefinitions="Auto, *, Auto" ColumnSpacing="{StaticResource Space12}">
+                    <Label Style="{StaticResource MapIcon}"
+                           Text="{x:Static fonts:FluentUI.error_circle_20_regular}">
+                        <Label.Triggers>
+                            <DataTrigger TargetType="Label" Binding="{Binding IsOffline}" Value="True">
+                                <Setter Property="Text" Value="{x:Static fonts:FluentUI.wifi_off_20_regular}" />
+                            </DataTrigger>
+                        </Label.Triggers>
+                    </Label>
+                    <VerticalStackLayout Grid.Column="1" VerticalOptions="Center">
+                        <Label Style="{StaticResource MapStrongText}" Text="{Binding ErrorText}" />
+                        <Label Style="{StaticResource MapText}"
+                               Text="{strings:LocalizedStrings Key=Map_AreaKept}"
+                               IsVisible="{Binding ShowAreaKept}" />
+                    </VerticalStackLayout>
+                    <Button Grid.Column="2"
+                            Style="{StaticResource PrimaryButton}"
+                            VerticalOptions="Center"
+                            Text="{strings:LocalizedStrings Key=Map_Retry}"
+                            Command="{Binding RetrySearchCommand}" />
+                </Grid>
+            </Border>
+
+            <Border Style="{StaticResource MapCard}" IsVisible="{Binding ShowEmptyResult}">
+                <Grid ColumnDefinitions="*, Auto" ColumnSpacing="{StaticResource Space12}">
+                    <Label Style="{StaticResource MapStrongText}"
+                           Text="{strings:LocalizedStrings Key=Map_NoResults}" />
+                    <Button Grid.Column="1"
+                            Style="{StaticResource MapBrandOutlineButton}"
+                            VerticalOptions="Center"
+                            Text="{strings:LocalizedStrings Key=Map_ClearArea}"
+                            IsVisible="{Binding ShowClearInEmptyState}"
+                            Command="{Binding ClearAreaCommand}" />
+                </Grid>
+            </Border>
+
+            <Border Style="{StaticResource MapCard}"
+                    Padding="{StaticResource PaddingDefault}"
+                    IsVisible="{Binding ShowNoRoomsNearby}">
+                <VerticalStackLayout Spacing="{StaticResource Space12}">
+                    <Grid ColumnDefinitions="Auto, *" ColumnSpacing="{StaticResource Space12}">
+                        <Border Style="{StaticResource MapIconTile}">
+                            <Label Style="{StaticResource MapIcon}"
+                                   Text="{x:Static fonts:FluentUI.search_20_regular}" />
+                        </Border>
+                        <Label Grid.Column="1"
+                               Style="{StaticResource TextH3}"
+                               VerticalOptions="Center"
+                               Text="{strings:LocalizedStrings Key=Map_NoNearbyTitle}"
+                               SemanticProperties.HeadingLevel="Level1" />
+                    </Grid>
+                    <Label Style="{StaticResource MapText}" Text="{Binding NoRoomsNearbyText}" />
+                    <Button Style="{StaticResource PrimaryButton}"
+                            ContentLayout="Left, 8"
+                            Text="{Binding ShowCampusRoomsText}"
+                            Command="{Binding ShowCampusRoomsCommand}">
+                        <Button.ImageSource>
+                            <FontImageSource FontFamily="{x:Static fonts:FluentUI.FontFamily}"
+                                             Glyph="{x:Static fonts:FluentUI.hat_graduation_20_regular}"
+                                             Size="18"
+                                             Color="{StaticResource Teal400}" />
+                        </Button.ImageSource>
+                    </Button>
+                    <Button Style="{StaticResource GhostButton}"
+                            Text="{strings:LocalizedStrings Key=Map_NoNearbyChange}"
+                            LineBreakMode="WordWrap"
+                            Command="{Binding OpenCampusCommand}" />
+                </VerticalStackLayout>
+            </Border>
+
+            <Grid ColumnDefinitions="*, Auto"
+                  InputTransparent="True"
+                  CascadeInputTransparent="False">
+                <Border Style="{StaticResource MapCard}"
+                        HorizontalOptions="Start"
+                        VerticalOptions="End"
+                        IsVisible="{Binding ShowResultChip}">
+                    <Label Style="{StaticResource MapStrongText}" Text="{Binding ResultText}" />
+                </Border>
+                <Button Grid.Column="1"
+                        Style="{StaticResource MapPillButton}"
+                        WidthRequest="{StaticResource Space48}"
+                        Padding="0"
+                        IsVisible="{Binding ShowLocateButton}"
+                        Command="{Binding LocateCommand}"
+                        SemanticProperties.Description="{strings:LocalizedStrings Key=Map_Locate}">
+                    <Button.ImageSource>
+                        <FontImageSource FontFamily="{x:Static fonts:FluentUI.FontFamily}"
+                                         Glyph="{x:Static fonts:FluentUI.my_location_20_regular}"
+                                         Size="20"
+                                         Color="{AppThemeBinding Light={StaticResource ActionSecondaryLight}, Dark={StaticResource ActionAccentDark}}" />
+                    </Button.ImageSource>
+                </Button>
+            </Grid>
+
+            <!-- Radius or drawn area. Saving an area belongs to US07, so it is shown locked. -->
+            <Border Style="{StaticResource MapCard}"
+                    Padding="{StaticResource PaddingDefault}"
+                    IsVisible="{Binding ShowAreaCard}">
+                <VerticalStackLayout Spacing="{StaticResource Space12}">
+                    <VerticalStackLayout>
+                        <Label Style="{StaticResource TextH3}" Text="{Binding ResultText}" />
+                        <Label Style="{StaticResource MapText}" Text="{Binding ResultSubtitle}" />
+                    </VerticalStackLayout>
+                    <Grid ColumnDefinitions="*, *" ColumnSpacing="{StaticResource Space8}">
+                        <Button Style="{StaticResource MapBrandOutlineButton}"
+                                Text="{strings:LocalizedStrings Key=Map_ClearArea}"
+                                Command="{Binding ClearAreaCommand}" />
+                        <!-- Not a button yet: it stays readable, which a disabled button is not. -->
+                        <Border Grid.Column="1"
+                                HeightRequest="{StaticResource Space48}"
+                                StrokeThickness="0"
+                                StrokeShape="RoundRectangle 8"
+                                Padding="{StaticResource PaddingSm}"
+                                BackgroundColor="{AppThemeBinding Light={StaticResource SurfaceSubtleLight}, Dark={StaticResource SurfaceSubtleDark}}"
+                                SemanticProperties.Description="{strings:LocalizedStrings Key=Map_SaveAreaLocked}">
+                            <HorizontalStackLayout Spacing="{StaticResource Space8}" HorizontalOptions="Center">
+                                <Label Style="{StaticResource MapIcon}"
+                                       Text="{x:Static fonts:FluentUI.lock_closed_20_regular}"
+                                       TextColor="{AppThemeBinding Light={StaticResource TextSecondaryLight}, Dark={StaticResource TextSecondaryDark}}" />
+                                <Label Style="{StaticResource MapText}"
+                                       FontFamily="{StaticResource FontFamilySemibold}"
+                                       Text="{strings:LocalizedStrings Key=Map_SaveArea}"
+                                       AutomationProperties.IsInAccessibleTree="False" />
+                            </HorizontalStackLayout>
+                        </Border>
+                    </Grid>
+                </VerticalStackLayout>
+            </Border>
+
+            <Grid ColumnDefinitions="*, *, Auto"
+                  ColumnSpacing="{StaticResource Space8}"
+                  IsVisible="{Binding IsDrawing}">
+                <Button Style="{StaticResource MapPillButton}"
+                        ContentLayout="Left, 6"
+                        Text="{strings:LocalizedStrings Key=Map_Undo}"
+                        IsEnabled="{Binding CanUndo}"
+                        Command="{Binding UndoPointCommand}">
+                    <Button.ImageSource>
+                        <FontImageSource FontFamily="{x:Static fonts:FluentUI.FontFamily}"
+                                         Glyph="{x:Static fonts:FluentUI.arrow_undo_20_regular}"
+                                         Size="18"
+                                         Color="{AppThemeBinding Light={StaticResource TextPrimaryLight}, Dark={StaticResource TextPrimaryDark}}" />
+                    </Button.ImageSource>
+                </Button>
+                <Button Grid.Column="1"
+                        Style="{StaticResource MapPillButton}"
+                        ContentLayout="Left, 6"
+                        Text="{strings:LocalizedStrings Key=Map_Clear}"
+                        IsEnabled="{Binding CanUndo}"
+                        Command="{Binding ClearDrawingCommand}">
+                    <Button.ImageSource>
+                        <FontImageSource FontFamily="{x:Static fonts:FluentUI.FontFamily}"
+                                         Glyph="{x:Static fonts:FluentUI.dismiss_20_regular}"
+                                         Size="18"
+                                         Color="{AppThemeBinding Light={StaticResource TextPrimaryLight}, Dark={StaticResource TextPrimaryDark}}" />
+                    </Button.ImageSource>
+                </Button>
+                <Button Grid.Column="2"
+                        Style="{StaticResource AccentButton}"
+                        CornerRadius="24"
+                        ContentLayout="Left, 6"
+                        Text="{strings:LocalizedStrings Key=Map_ShowRooms}"
+                        IsEnabled="{Binding CanShowRooms}"
+                        Command="{Binding ShowRoomsCommand}">
+                    <Button.ImageSource>
+                        <FontImageSource FontFamily="{x:Static fonts:FluentUI.FontFamily}"
+                                         Glyph="{x:Static fonts:FluentUI.checkmark_20_regular}"
+                                         Size="18"
+                                         Color="{AppThemeBinding Light={StaticResource ActionPrimaryLight}, Dark={StaticResource Slate950}}" />
+                    </Button.ImageSource>
+                </Button>
+            </Grid>
+        </VerticalStackLayout>
+
+        <nav:BottomNavBarControl Grid.Row="1" ActiveRoute="map" />
+
+        <!-- BR-LOC-01: explain before the system asks. -->
+        <Grid Grid.RowSpan="2"
+              RowDefinitions="*, Auto"
+              Padding="{StaticResource PaddingLg}"
+              RowSpacing="{StaticResource Space12}"
+              IsVisible="{Binding ShowLocationPrompt}"
+              BackgroundColor="{AppThemeBinding Light={StaticResource SurfaceCanvasLight}, Dark={StaticResource SurfaceCanvasDark}}">
+            <ScrollView>
+                <VerticalStackLayout Spacing="{StaticResource Space16}" MaximumWidthRequest="640">
+                    <Border StrokeShape="RoundRectangle 20"
+                            StrokeThickness="1"
+                            Padding="0"
+                            Stroke="{AppThemeBinding Light={StaticResource BorderSubtleLight}, Dark={StaticResource BorderSubtleDark}}"
+                            HorizontalOptions="Center"
+                            AutomationProperties.IsInAccessibleTree="False">
+                        <Image Source="map_location_illustration.png"
+                               Aspect="AspectFill"
+                               MaximumHeightRequest="232"
+                               AutomationProperties.IsInAccessibleTree="False" />
+                    </Border>
+                    <Label Style="{StaticResource TextH1}"
+                           Text="{strings:LocalizedStrings Key=Map_LocationPromptTitle}"
+                           SemanticProperties.HeadingLevel="Level1" />
+                    <Label Style="{StaticResource TextBodyLarge}"
+                           Text="{strings:LocalizedStrings Key=Map_LocationPromptMessage}" />
+                    <Grid ColumnDefinitions="Auto, *" ColumnSpacing="{StaticResource Space16}">
+                        <Border Style="{StaticResource MapIconTile}">
+                            <Label Style="{StaticResource MapIcon}"
+                                   Text="{x:Static fonts:FluentUI.location_20_regular}" />
+                        </Border>
+                        <VerticalStackLayout Grid.Column="1">
+                            <Label Style="{StaticResource MapStrongText}"
+                                   Text="{strings:LocalizedStrings Key=Map_LocationPromptStartTitle}" />
+                            <Label Style="{StaticResource MapText}"
+                                   Text="{strings:LocalizedStrings Key=Map_LocationPromptStartBody}" />
+                        </VerticalStackLayout>
+                    </Grid>
+                    <Grid ColumnDefinitions="Auto, *" ColumnSpacing="{StaticResource Space16}">
+                        <Border Style="{StaticResource MapIconTile}">
+                            <Label Style="{StaticResource MapIcon}"
+                                   Text="{x:Static fonts:FluentUI.lock_closed_20_regular}" />
+                        </Border>
+                        <VerticalStackLayout Grid.Column="1">
+                            <Label Style="{StaticResource MapStrongText}"
+                                   Text="{strings:LocalizedStrings Key=Map_LocationPromptPrivacyTitle}" />
+                            <Label Style="{StaticResource MapText}"
+                                   Text="{strings:LocalizedStrings Key=Map_LocationPromptPrivacyBody}" />
+                        </VerticalStackLayout>
+                    </Grid>
+                </VerticalStackLayout>
+            </ScrollView>
+            <VerticalStackLayout Grid.Row="1" Spacing="{StaticResource Space4}" MaximumWidthRequest="640">
+                <Button Style="{StaticResource PrimaryButton}"
+                        HeightRequest="{StaticResource ButtonHeightLg}"
+                        Text="{strings:LocalizedStrings Key=Map_LocationAllow}"
+                        Command="{Binding AllowLocationCommand}" />
+                <Button Style="{StaticResource GhostButton}"
+                        Text="{strings:LocalizedStrings Key=Map_LocationNotNow}"
+                        TextColor="{AppThemeBinding Light={StaticResource TextSecondaryLight}, Dark={StaticResource TextSecondaryDark}}"
+                        Command="{Binding SkipLocationCommand}" />
+            </VerticalStackLayout>
+        </Grid>
+
+        <!-- BR-AUTH-07: the map is for signed-in users. The scrim dims the map behind the sheet. -->
+        <!-- BackgroundColor, not Color: the app-wide BoxView style paints an opaque background. -->
+        <BoxView Grid.RowSpan="2"
+                 IsVisible="{Binding IsGuest}"
+                 BackgroundColor="{StaticResource Scrim}" />
+        <!-- Covers the whole map, so touches never reach it; scrolls when the screen is short. -->
+        <ScrollView Grid.RowSpan="2" IsVisible="{Binding IsGuest}">
+            <VerticalStackLayout VerticalOptions="End" Spacing="{StaticResource Space4}">
+                <!-- The sheet hides the map's own attribution, which the tile policy requires (ADR-006). -->
+                <Border HorizontalOptions="End"
+                        Margin="{StaticResource PaddingXs}"
+                        Padding="{StaticResource PaddingXs}"
+                        StrokeThickness="0"
+                        StrokeShape="RoundRectangle 4"
+                        BackgroundColor="{AppThemeBinding Light={StaticResource SurfaceCardLight}, Dark={StaticResource SurfaceCardDark}}">
+                    <Label Style="{StaticResource TextCaption}"
+                           Text="{x:Static maps:MapTileSettings.Attribution}" />
+                </Border>
+                <Border StrokeThickness="0"
+                        Padding="{StaticResource PaddingLg}"
+                        BackgroundColor="{AppThemeBinding Light={StaticResource SurfaceCardLight}, Dark={StaticResource SurfaceCardDark}}">
+                    <Border.StrokeShape>
+                        <RoundRectangle CornerRadius="24,24,0,0" />
+                    </Border.StrokeShape>
+                    <VerticalStackLayout Spacing="{StaticResource Space12}" MaximumWidthRequest="640">
+                        <Border Style="{StaticResource MapIconTile}"
+                                WidthRequest="{StaticResource Space64}"
+                                HeightRequest="{StaticResource Space64}"
+                                HorizontalOptions="Center">
+                            <Label Style="{StaticResource MapIcon}"
+                                   FontSize="28"
+                                   Text="{x:Static fonts:FluentUI.map_24_regular}" />
+                        </Border>
+                        <Label Style="{StaticResource TextH2}"
+                               HorizontalTextAlignment="Center"
+                               Text="{strings:LocalizedStrings Key=Map_GuestTitle}"
+                               SemanticProperties.HeadingLevel="Level1" />
+                        <Label Style="{StaticResource TextBodyLarge}"
+                               HorizontalTextAlignment="Center"
+                               Text="{strings:LocalizedStrings Key=Map_GuestMessage}" />
+                        <Button Style="{StaticResource PrimaryButton}"
+                                HeightRequest="{StaticResource ButtonHeightLg}"
+                                Text="{strings:LocalizedStrings Key=Map_GuestSignIn}"
+                                Command="{Binding SignInCommand}" />
+                        <Button Style="{StaticResource MapBrandOutlineButton}"
+                                HeightRequest="{StaticResource ButtonHeightLg}"
+                                Text="{strings:LocalizedStrings Key=Map_GuestCreate}"
+                                Command="{Binding CreateAccountCommand}" />
+                        <Button Style="{StaticResource GhostButton}"
+                                Text="{strings:LocalizedStrings Key=Map_GuestBack}"
+                                TextColor="{AppThemeBinding Light={StaticResource TextSecondaryLight}, Dark={StaticResource TextSecondaryDark}}"
+                                Command="{Binding BackToListCommand}" />
+                    </VerticalStackLayout>
+                </Border>
+            </VerticalStackLayout>
+        </ScrollView>
+    </Grid>
+</ContentPage>
