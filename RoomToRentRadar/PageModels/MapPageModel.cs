@@ -501,23 +501,40 @@ public partial class MapPageModel : BasePageModel
 
     private Task<bool> TryApplyPendingSavedAreaAsync()
     {
-        if (_savedSearchDraftStore?.ConsumePendingMapArea() is not { Count: >= 3 } polygon)
+        if (_savedSearchDraftStore?.ConsumePendingMapArea() is not { Polygon.Count: >= 3 } pending)
         {
             return Task.FromResult(false);
         }
 
-        var points = polygon.Select(p => new GeoPoint(p.Latitude, p.Longitude)).ToArray();
+        if (!string.IsNullOrWhiteSpace(pending.CampusId))
+        {
+            var campus = _campusSelection.CachedCampuses?.FirstOrDefault(
+                c => string.Equals(c.Id, pending.CampusId, StringComparison.Ordinal));
+            _campusId = pending.CampusId;
+            if (campus is not null)
+            {
+                _campusPosition = new GeoPoint(campus.Latitude, campus.Longitude);
+            }
+
+            CampusName = !string.IsNullOrWhiteSpace(campus?.ShortName)
+                ? campus.ShortName
+                : (string.IsNullOrWhiteSpace(pending.CampusDisplayName) ? _campusId : pending.CampusDisplayName);
+        }
+
+        var points = pending.Polygon.Select(p => new GeoPoint(p.Latitude, p.Longitude)).ToArray();
         ShowLocationPrompt = false;
         CancelSearches();
         SelectChip(null);
         Mode = MapMode.Area;
         Scene = Scene with
         {
+            Campus = new MapMarker(_campusPosition, CampusName),
             AreaPoints = points,
             IsAreaClosed = true,
             ShowAreaPoints = false,
             IsAreaInvalid = false
         };
+        UpdateTexts();
         var centerLat = points.Average(p => p.Latitude);
         var centerLng = points.Average(p => p.Longitude);
         MoveCamera(new GeoPoint(centerLat, centerLng), 3500);

@@ -3,7 +3,6 @@
              xmlns:x="http://schemas.microsoft.com/winfx/2009/xaml"
              xmlns:vm="clr-namespace:RoomToRentRadar.PageModels"
              xmlns:feedback="clr-namespace:RoomToRentRadar.Pages.Controls.Feedback"
-             xmlns:common="clr-namespace:RoomToRentRadar.Pages.Controls.Common"
              xmlns:fonts="clr-namespace:Fonts"
              x:Class="RoomToRentRadar.Pages.SavedSearchesPage"
              x:DataType="vm:SavedSearchesPageModel"
@@ -19,8 +18,8 @@
               ColumnDefinitions="48, *, 48"
               BackgroundColor="{AppThemeBinding Light={StaticResource SurfaceCardLight}, Dark={StaticResource SurfaceCardDark}}">
             <Grid Grid.Column="0"
-                  WidthRequest="48"
-                  HeightRequest="48"
+                  WidthRequest="{StaticResource Space48}"
+                  HeightRequest="{StaticResource Space48}"
                   SemanticProperties.Description="{Binding BackDescription}">
                 <Grid.GestureRecognizers>
                     <TapGestureRecognizer Command="{Binding CloseCommand}" />
@@ -34,19 +33,19 @@
                        TextColor="{AppThemeBinding Light={StaticResource TextPrimaryLight}, Dark={StaticResource TextPrimaryDark}}" />
             </Grid>
 
-            <VerticalStackLayout Grid.Column="1" VerticalOptions="Center" Spacing="2">
+            <VerticalStackLayout Grid.Column="1" VerticalOptions="Center" Spacing="{StaticResource Space2}">
                 <Label Text="{Binding TitleText}"
                        Style="{StaticResource TextH3}"
                        SemanticProperties.HeadingLevel="Level1" />
                 <Label Text="{Binding SubtitleText}"
-                       FontSize="12"
+                       FontSize="{StaticResource FontSizeCaption}"
                        LineBreakMode="TailTruncation"
                        TextColor="{AppThemeBinding Light={StaticResource TextSecondaryLight}, Dark={StaticResource TextSecondaryDark}}" />
             </VerticalStackLayout>
 
             <Grid Grid.Column="2"
-                  WidthRequest="48"
-                  HeightRequest="48"
+                  WidthRequest="{StaticResource Space48}"
+                  HeightRequest="{StaticResource Space48}"
                   SemanticProperties.Description="{Binding SaveCurrentButtonText}">
                 <Grid.GestureRecognizers>
                     <TapGestureRecognizer Command="{Binding OpenSaveCurrentSheetCommand}" />
@@ -72,14 +71,24 @@
                 <Border Grid.Row="0"
                         IsVisible="{Binding HasBannerMessage}"
                         Margin="16,12,16,0"
-                        Padding="12,10"
+                        Padding="{StaticResource PaddingMd}"
                         StrokeThickness="1"
                         StrokeShape="RoundRectangle 12"
                         Stroke="{AppThemeBinding Light={StaticResource StatusDangerBorderLight}, Dark={StaticResource StatusDangerBorderDark}}"
                         BackgroundColor="{AppThemeBinding Light={StaticResource StatusDangerSubtleLight}, Dark={StaticResource StatusDangerSubtleDark}}">
-                    <Label Text="{Binding BannerMessage}"
-                           FontSize="13"
-                           TextColor="{AppThemeBinding Light={StaticResource StatusDangerLight}, Dark={StaticResource StatusDangerDark}}" />
+                    <HorizontalStackLayout Spacing="{StaticResource Space8}" VerticalOptions="Center">
+                        <Label Text="{x:Static fonts:FluentUI.warning_20_regular}"
+                               FontFamily="{x:Static fonts:FluentUI.FontFamily}"
+                               FontSize="18"
+                               VerticalOptions="Center"
+                               AutomationProperties.IsInAccessibleTree="False"
+                               TextColor="{AppThemeBinding Light={StaticResource StatusDangerLight}, Dark={StaticResource StatusDangerDark}}" />
+                        <Label Text="{Binding BannerMessage}"
+                               FontSize="{StaticResource FontSizeBodyMedium}"
+                               LineBreakMode="WordWrap"
+                               VerticalOptions="Center"
+                               TextColor="{AppThemeBinding Light={StaticResource TextPrimaryLight}, Dark={StaticResource TextPrimaryDark}}" />
+                    </HorizontalStackLayout>
                 </Border>
 
                 <feedback:StateView Grid.Row="1"
@@ -99,13 +108,13 @@
                                             SelectionMode="None"
                                             Margin="16,12,16,24">
                                 <CollectionView.ItemsLayout>
-                                    <LinearItemsLayout Orientation="Vertical" ItemSpacing="12" />
+                                    <LinearItemsLayout Orientation="Vertical" ItemSpacing="{StaticResource Space12}" />
                                 </CollectionView.ItemsLayout>
                                 <CollectionView.ItemTemplate>
                                     <DataTemplate x:DataType="vm:SavedSearchRowItem">
                                         <Border StrokeThickness="1"
-                                                StrokeShape="RoundRectangle 16"
-                                                Padding="16,14"
+                                                StrokeShape="RoundRectangle 12"
+                                                Padding="{StaticResource PaddingDefault}"
                                                 Stroke="{AppThemeBinding Light={StaticResource BorderSubtleLight}, Dark={StaticResource BorderSubtleDark}}"
                                                 BackgroundColor="{AppThemeBinding Light={StaticResource SurfaceCardLight}, Dark={StaticResource SurfaceCardDark}}"
                                                 Shadow="{StaticResource Elevation1Shadow}">
@@ -114,20 +123,21 @@
                                                                       CommandParameter="{Binding .}" />
                                             </Border.GestureRecognizers>
 
-                                            <Grid RowDefinitions="Auto, Auto, Auto" ColumnDefinitions="*, Auto" RowSpacing="8" ColumnSpacing="8">
+                                            <Grid RowDefinitions="Auto, Auto, Auto"
+                                                  ColumnDefinitions="*, Auto"
+                                                  RowSpacing="{StaticResource Space8}"
+                                                  ColumnSpacing="{StaticResource Space8}">
                                                 <Label Grid.Row="0"
                                                        Grid.Column="0"
                                                        Text="{Binding Name}"
-                                                       FontFamily="{StaticResource FontFamilySemibold}"
-                                                       FontSize="16"
+                                                       Style="{StaticResource TextH3}"
                                                        LineBreakMode="TailTruncation"
-                                                       VerticalOptions="Center"
-                                                       TextColor="{AppThemeBinding Light={StaticResource TextPrimaryLight}, Dark={StaticResource TextPrimaryDark}}" />
+                                                       VerticalOptions="Center" />
 
                                                 <Grid Grid.Row="0"
                                                       Grid.Column="1"
-                                                      WidthRequest="48"
-                                                      HeightRequest="48"
+                                                      WidthRequest="{StaticResource Space48}"
+                                                      HeightRequest="{StaticResource Space48}"
                                                       Margin="0,-8,-10,-8"
                                                       SemanticProperties.Description="{Binding MoreDescription}">
                                                     <Grid.GestureRecognizers>
@@ -146,15 +156,14 @@
                                                 <Label Grid.Row="1"
                                                        Grid.ColumnSpan="2"
                                                        Text="{Binding Summary}"
-                                                       FontSize="13"
-                                                       LineBreakMode="WordWrap"
-                                                       TextColor="{AppThemeBinding Light={StaticResource TextSecondaryLight}, Dark={StaticResource TextSecondaryDark}}" />
+                                                       Style="{StaticResource TextBodyMedium}"
+                                                       LineBreakMode="WordWrap" />
 
                                                 <!-- Alert status chip (tap to cycle Active -> Paused -> Off) -->
                                                 <Border Grid.Row="2"
                                                         Grid.ColumnSpan="2"
                                                         HorizontalOptions="Start"
-                                                        HeightRequest="48"
+                                                        HeightRequest="{StaticResource Space48}"
                                                         Padding="12,0"
                                                         StrokeThickness="1"
                                                         StrokeShape="RoundRectangle 12"
@@ -164,7 +173,7 @@
                                                         <TapGestureRecognizer Command="{Binding Source={RelativeSource AncestorType={x:Type vm:SavedSearchesPageModel}}, Path=CycleAlertStateCommand}"
                                                                               CommandParameter="{Binding .}" />
                                                     </Border.GestureRecognizers>
-                                                    <HorizontalStackLayout Spacing="8" VerticalOptions="Center">
+                                                    <HorizontalStackLayout Spacing="{StaticResource Space8}" VerticalOptions="Center">
                                                         <Label Text="{Binding AlertIconGlyph}"
                                                                FontFamily="{x:Static fonts:FluentUI.FontFamily}"
                                                                FontSize="18"
@@ -173,7 +182,7 @@
                                                                TextColor="{AppThemeBinding Light={StaticResource TextBrandLight}, Dark={StaticResource TextBrandDark}}" />
                                                         <Label Text="{Binding AlertBadgeText}"
                                                                FontFamily="{StaticResource FontFamilySemibold}"
-                                                               FontSize="13"
+                                                               FontSize="{StaticResource FontSizeBodyMedium}"
                                                                VerticalOptions="Center"
                                                                TextColor="{AppThemeBinding Light={StaticResource TextPrimaryLight}, Dark={StaticResource TextPrimaryDark}}" />
                                                     </HorizontalStackLayout>
@@ -190,7 +199,7 @@
 
             <!-- Save / Rename Bottom Sheet Overlay -->
             <Grid IsVisible="{Binding IsSheetOpen}"
-                  BackgroundColor="#80000000">
+                  BackgroundColor="{StaticResource Scrim}">
                 <Grid.GestureRecognizers>
                     <TapGestureRecognizer Command="{Binding CancelSheetCommand}" />
                 </Grid.GestureRecognizers>
@@ -198,7 +207,7 @@
                 <Border VerticalOptions="End"
                         MaximumWidthRequest="640"
                         StrokeThickness="0"
-                        StrokeShape="RoundRectangle 20,20,0,0"
+                        StrokeShape="RoundRectangle 16,16,0,0"
                         Padding="20,20,20,28"
                         BackgroundColor="{AppThemeBinding Light={StaticResource SurfaceCardLight}, Dark={StaticResource SurfaceCardDark}}"
                         Shadow="{StaticResource Elevation2Shadow}">
@@ -206,18 +215,17 @@
                         <TapGestureRecognizer />
                     </Border.GestureRecognizers>
 
-                    <VerticalStackLayout Spacing="16">
+                    <VerticalStackLayout Spacing="{StaticResource Space16}">
                         <Label Text="{Binding SheetTitleText}"
                                Style="{StaticResource TextH3}" />
 
                         <Label Text="{Binding SheetSummary}"
-                               FontSize="13"
-                               TextColor="{AppThemeBinding Light={StaticResource TextSecondaryLight}, Dark={StaticResource TextSecondaryDark}}" />
+                               Style="{StaticResource TextBodyMedium}" />
 
-                        <VerticalStackLayout Spacing="6">
+                        <VerticalStackLayout Spacing="{StaticResource Space8}">
                             <Label Text="{Binding SheetNameLabelText}"
                                    FontFamily="{StaticResource FontFamilySemibold}"
-                                   FontSize="13"
+                                   FontSize="{StaticResource FontSizeBodyMedium}"
                                    TextColor="{AppThemeBinding Light={StaticResource TextPrimaryLight}, Dark={StaticResource TextPrimaryDark}}" />
                             <Border HeightRequest="{StaticResource InputHeight}"
                                     Padding="12,0"
@@ -228,44 +236,44 @@
                                 <Entry Text="{Binding SheetName}"
                                        MaxLength="50"
                                        Placeholder="{Binding SheetNamePlaceholderText}"
-                                       FontSize="15"
+                                       FontSize="{StaticResource FontSizeBodyLarge}"
                                        TextColor="{AppThemeBinding Light={StaticResource TextPrimaryLight}, Dark={StaticResource TextPrimaryDark}}"
                                        PlaceholderColor="{AppThemeBinding Light={StaticResource TextPlaceholderLight}, Dark={StaticResource TextPlaceholderDark}}"
                                        VerticalOptions="Center" />
                             </Border>
                         </VerticalStackLayout>
 
-                        <VerticalStackLayout IsVisible="{Binding ShowAlertToggle}" Spacing="6">
-                            <Grid ColumnDefinitions="*, Auto" ColumnSpacing="12">
+                        <VerticalStackLayout IsVisible="{Binding ShowAlertToggle}" Spacing="{StaticResource Space8}">
+                            <Grid ColumnDefinitions="*, Auto" ColumnSpacing="{StaticResource Space12}">
                                 <Label Grid.Column="0"
                                        Text="{Binding SheetGetAlertsText}"
-                                       FontSize="14"
+                                       FontSize="{StaticResource FontSizeBodyMedium}"
                                        VerticalOptions="Center"
                                        TextColor="{AppThemeBinding Light={StaticResource TextPrimaryLight}, Dark={StaticResource TextPrimaryDark}}" />
                                 <Switch Grid.Column="1"
                                         IsToggled="{Binding SheetAlertsEnabled}"
-                                        OnColor="{StaticResource ActionPrimaryLight}"
+                                        OnColor="{AppThemeBinding Light={StaticResource ActionPrimaryLight}, Dark={StaticResource ActionPrimaryDark}}"
                                         VerticalOptions="Center" />
                             </Grid>
                             <Label Text="{Binding SheetAlertCapHintText}"
-                                   FontSize="12"
+                                   Style="{StaticResource TextCaption}"
                                    TextColor="{AppThemeBinding Light={StaticResource TextSecondaryLight}, Dark={StaticResource TextSecondaryDark}}" />
                         </VerticalStackLayout>
 
                         <Label IsVisible="{Binding HasSheetError}"
                                Text="{Binding SheetError}"
-                               FontSize="13"
+                               FontSize="{StaticResource FontSizeBodyMedium}"
                                TextColor="{AppThemeBinding Light={StaticResource StatusDangerLight}, Dark={StaticResource StatusDangerDark}}" />
 
-                        <Grid ColumnDefinitions="*, *" ColumnSpacing="12">
+                        <Grid ColumnDefinitions="*, *" ColumnSpacing="{StaticResource Space12}">
                             <Button Grid.Column="0"
                                     Style="{StaticResource OutlineButton}"
-                                    HeightRequest="48"
+                                    HeightRequest="{StaticResource Space48}"
                                     Text="{Binding SheetCancelActionText}"
                                     Command="{Binding CancelSheetCommand}" />
                             <Button Grid.Column="1"
                                     Style="{StaticResource PrimaryButton}"
-                                    HeightRequest="48"
+                                    HeightRequest="{StaticResource Space48}"
                                     IsEnabled="{Binding CanSaveSheet}"
                                     Text="{Binding SheetSaveActionText}"
                                     Command="{Binding SubmitSheetCommand}" />

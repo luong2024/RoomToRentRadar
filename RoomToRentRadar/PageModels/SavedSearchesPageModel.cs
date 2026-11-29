@@ -20,10 +20,15 @@ namespace RoomToRentRadar.PageModels;
 /// <summary>Row view-model for <c>SCR-SAVED-01</c> (US05 AC4, US07 AC1/AC3).</summary>
 public sealed partial class SavedSearchRowItem : ObservableObject
 {
-    public SavedSearchRowItem(SavedSearchDto dto)
+    private readonly string _campusDisplayName;
+
+    public SavedSearchRowItem(SavedSearchDto dto, string? campusDisplayName = null)
     {
         ArgumentNullException.ThrowIfNull(dto);
         Dto = dto;
+        _campusDisplayName = string.IsNullOrWhiteSpace(campusDisplayName)
+            ? dto.Criteria.CampusId
+            : campusDisplayName.Trim();
         AlertState = dto.AlertState;
     }
 
@@ -32,7 +37,8 @@ public sealed partial class SavedSearchRowItem : ObservableObject
     public string Id => Dto.Id;
     public string Name => Dto.Name;
     public SearchCriteriaDto Criteria => Dto.Criteria;
-    public string Summary => SavedSearchHelper.BuildSummary(Dto.Criteria);
+    public string CampusDisplayName => _campusDisplayName;
+    public string Summary => SavedSearchHelper.BuildSummary(Dto.Criteria, _campusDisplayName);
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(AlertBadgeText))]
@@ -132,6 +138,12 @@ public partial class SavedSearchesPageModel : BasePageModel
     public bool HasSheetError => !string.IsNullOrWhiteSpace(SheetError);
     public bool HasBannerMessage => !string.IsNullOrWhiteSpace(BannerMessage);
     public bool ShowAlertToggle => !IsRenameMode;
+
+    /// <summary>Optional test hook replacing <c>Shell.Current.DisplayActionSheetAsync</c>.</summary>
+    public Func<string, string, string, string[], Task<string?>>? ActionSheetRequested { get; set; }
+
+    /// <summary>Optional test hook replacing <c>Shell.Current.DisplayAlertAsync</c>.</summary>
+    public Func<string, string, string, string, Task<bool>>? ConfirmDialogRequested { get; set; }
 
     public string TitleText => AppResources.GetString("SavedSearches_Title");
     public string SubtitleText => AppResources.GetString("SavedSearches_Subtitle");
@@ -245,7 +257,7 @@ public partial class SavedSearchesPageModel : BasePageModel
                 var created = await _gateway.CreateSavedSearchAsync(
                     new CreateSavedSearchRequest(trimmedName, _sheetCriteria, alertState));
 
-                Items.Insert(0, new SavedSearchRowItem(created));
+                Items.Insert(0, CreateRowItem(created));
                 HasContent = Items.Count > 0;
                 State = HasContent ? ViewState.Content : ViewState.Empty;
             }
@@ -287,7 +299,7 @@ public partial class SavedSearchesPageModel : BasePageModel
     [RelayCommand]
     private async Task ShowRowActionsAsync(SavedSearchRowItem? row)
     {
-        if (row is null || Shell.Current is null)
+        if (row is null || ActionSheetRequested is null)
         {
             return;
         }
@@ -305,11 +317,7 @@ public partial class SavedSearchesPageModel : BasePageModel
         if (row.AlertState != AlertState.Off) actions.Add(turnOff);
         actions.Add(rename);
 
-        var chosen = await Shell.Current.DisplayActionSheetAsync(
-            row.Name,
-            cancel,
-            delete,
-            actions.ToArray());
+        var chosen = await ActionSheetRequested(row.Name, cancel, delete, actions.ToArray());
 
         if (string.IsNullOrEmpty(chosen) || chosen == cancel)
         {
@@ -353,12 +361,13 @@ public partial class SavedSearchesPageModel : BasePageModel
             return;
         }
 
-        var criteria = SavedSearchHelper.ToRoomSearchCriteria(row.Criteria, row.Criteria.CampusId);
+        var campusDisplay = ResolveCampusDisplayName(row.Criteria.CampusId);
+        var criteria = SavedSearchHelper.ToRoomSearchCriteria(row.Criteria, campusDisplay);
         _criteriaStore.Apply(criteria);
 
         if (row.Criteria.Polygon is { Count: >= 3 } polygon)
         {
-            _draftStore.SetPendingMapArea(polygon);
+            _draftStore.SetPendingMapArea(new PendingMapAreaDraft(row.Criteria.CampusId, campusDisplay, polygon));
             await _navigation.GoToTabAsync(AppRoutes.Map);
             return;
         }
@@ -395,11 +404,26 @@ public partial class SavedSearchesPageModel : BasePageModel
             Items.Clear();
             foreach (var dto in list)
             {
-                Items.Add(new SavedSearchRowItem(dto));
+                Items.Add(CreateRowItem(dto));
             }
 
             return Items.Count > 0;
         }, isRefresh);
+
+    private SavedSearchRowItem CreateRowItem(SavedSearchDto dto) =>
+        new(dto, ResolveCampusDisplayName(dto.Criteria.CampusId));
+
+    private string ResolveCampusDisplayName(string campusId)
+    {
+        if (string.IsNullOrWhiteSpace(campusId))
+        {
+            return campusId;
+        }
+
+        var match = _campusSelection.CachedCampuses?.FirstOrDefault(
+            c => string.Equals(c.Id, campusId, StringComparison.Ordinal));
+        return string.IsNullOrWhiteSpace(match?.ShortName) ? campusId : match.ShortName;
+    }
 
     private void OpenSaveSheet(SearchCriteriaDto criteria, string campusDisplayName)
     {
@@ -408,7 +432,7 @@ public partial class SavedSearchesPageModel : BasePageModel
         _renamingSavedSearchId = null;
         _sheetCriteria = criteria;
         SheetName = SavedSearchHelper.SuggestDefaultName(criteria, campusDisplayName);
-        SheetSummary = SavedSearchHelper.BuildSummary(criteria);
+        SheetSummary = SavedSearchHelper.BuildSummary(criteria, campusDisplayName);
         SheetAlertsEnabled = true;
         SheetError = string.Empty;
         IsSheetOpen = true;
@@ -436,7 +460,7 @@ public partial class SavedSearchesPageModel : BasePageModel
 
     private async Task ConfirmAndDeleteAsync(SavedSearchRowItem row)
     {
-        if (Shell.Current is null)
+        if (ConfirmDialogRequested is null)
         {
             return;
         }
@@ -449,7 +473,7 @@ public partial class SavedSearchesPageModel : BasePageModel
         var deleteText = AppResources.GetString("SavedSearches_Action_Delete");
         var cancelText = AppResources.GetString("SavedSearches_Sheet_CancelAction");
 
-        var confirmed = await Shell.Current.DisplayAlertAsync(confirmTitle, confirmMessage, deleteText, cancelText);
+        var confirmed = await ConfirmDialogRequested(confirmTitle, confirmMessage, deleteText, cancelText);
         if (!confirmed)
         {
             return;

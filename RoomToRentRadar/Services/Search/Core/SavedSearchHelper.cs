@@ -13,29 +13,40 @@ public sealed record SavedSearchDraft(
     string CampusDisplayName,
     bool IsAreaSearch);
 
+public sealed record PendingMapAreaDraft(
+    string CampusId,
+    string CampusDisplayName,
+    IReadOnlyList<GeoPointDto> Polygon);
+
 public interface ISavedSearchDraftStore
 {
-    void SetPendingDraft(SavedSearchDraft draft);
+    void SetPendingDraft(SavedSearchDraft draft, bool resumeAfterSignIn = false);
 
     SavedSearchDraft? ConsumePendingDraft();
 
-    void SetPendingMapArea(IReadOnlyList<GeoPointDto> polygon);
+    bool ConsumeResumeAfterSignIn();
 
-    IReadOnlyList<GeoPointDto>? ConsumePendingMapArea();
+    void ClearResumeAfterSignIn();
+
+    void SetPendingMapArea(PendingMapAreaDraft area);
+
+    PendingMapAreaDraft? ConsumePendingMapArea();
 }
 
 public sealed class SavedSearchDraftStore : ISavedSearchDraftStore
 {
     private readonly object _gate = new();
     private SavedSearchDraft? _pendingDraft;
-    private IReadOnlyList<GeoPointDto>? _pendingMapArea;
+    private bool _resumeAfterSignIn;
+    private PendingMapAreaDraft? _pendingMapArea;
 
-    public void SetPendingDraft(SavedSearchDraft draft)
+    public void SetPendingDraft(SavedSearchDraft draft, bool resumeAfterSignIn = false)
     {
         ArgumentNullException.ThrowIfNull(draft);
         lock (_gate)
         {
             _pendingDraft = draft;
+            _resumeAfterSignIn = resumeAfterSignIn;
         }
     }
 
@@ -45,20 +56,39 @@ public sealed class SavedSearchDraftStore : ISavedSearchDraftStore
         {
             var draft = _pendingDraft;
             _pendingDraft = null;
+            _resumeAfterSignIn = false;
             return draft;
         }
     }
 
-    public void SetPendingMapArea(IReadOnlyList<GeoPointDto> polygon)
+    public bool ConsumeResumeAfterSignIn()
     {
-        ArgumentNullException.ThrowIfNull(polygon);
         lock (_gate)
         {
-            _pendingMapArea = polygon.ToArray();
+            var resume = _resumeAfterSignIn;
+            _resumeAfterSignIn = false;
+            return resume;
         }
     }
 
-    public IReadOnlyList<GeoPointDto>? ConsumePendingMapArea()
+    public void ClearResumeAfterSignIn()
+    {
+        lock (_gate)
+        {
+            _resumeAfterSignIn = false;
+        }
+    }
+
+    public void SetPendingMapArea(PendingMapAreaDraft area)
+    {
+        ArgumentNullException.ThrowIfNull(area);
+        lock (_gate)
+        {
+            _pendingMapArea = area with { Polygon = area.Polygon.ToArray() };
+        }
+    }
+
+    public PendingMapAreaDraft? ConsumePendingMapArea()
     {
         lock (_gate)
         {
@@ -129,11 +159,12 @@ public static class SavedSearchHelper
     }
 
     /// <summary>Formats e.g. "&lt; 3M · Boarding room · ≤ 2 km · Drawn area" using current culture.</summary>
-    public static string BuildSummary(SearchCriteriaDto criteria)
+    public static string BuildSummary(SearchCriteriaDto criteria, string? campusDisplayName = null)
     {
         ArgumentNullException.ThrowIfNull(criteria);
 
-        var searchCriteria = ToRoomSearchCriteria(criteria, criteria.CampusId);
+        var campusLabel = string.IsNullOrWhiteSpace(campusDisplayName) ? criteria.CampusId : campusDisplayName.Trim();
+        var searchCriteria = ToRoomSearchCriteria(criteria, campusLabel);
         var parts = ActiveFilterChipBuilder.Build(searchCriteria)
             .Select(chip => chip.Label)
             .ToList();
@@ -148,7 +179,7 @@ public static class SavedSearchHelper
             parts.Add(string.Format(
                 CultureInfo.CurrentCulture,
                 AppResources.GetString("SavedSearches_Summary_AllNear"),
-                criteria.CampusId));
+                campusLabel));
         }
 
         return string.Join(" · ", parts);

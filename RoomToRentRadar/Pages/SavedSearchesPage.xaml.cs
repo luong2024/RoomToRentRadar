@@ -10,6 +10,14 @@ public partial class SavedSearchesPage : ContentPage
     {
         InitializeComponent();
         BindingContext = _viewModel = viewModel;
+        _viewModel.ActionSheetRequested = (title, cancel, destruction, buttons) =>
+            Shell.Current is null
+                ? Task.FromResult<string?>(null)
+                : Shell.Current.DisplayActionSheetAsync(title, cancel, destruction, buttons);
+        _viewModel.ConfirmDialogRequested = (title, message, accept, cancel) =>
+            Shell.Current is null
+                ? Task.FromResult(false)
+                : Shell.Current.DisplayAlertAsync(title, message, accept, cancel);
     }
 
     protected override async void OnAppearing()
