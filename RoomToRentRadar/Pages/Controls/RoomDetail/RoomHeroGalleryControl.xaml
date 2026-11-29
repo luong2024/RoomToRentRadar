@@ -17,16 +17,19 @@
                       HorizontalOptions="Fill"
                       VerticalOptions="Fill"
                       IsVisible="{Binding HasPhotos}">
-            <CarouselView.GestureRecognizers>
-                <TapGestureRecognizer Command="{Binding OpenGalleryCommand}" />
-            </CarouselView.GestureRecognizers>
             <CarouselView.ItemTemplate>
                 <DataTemplate x:DataType="photos:PhotoDto">
-                    <Image Source="{Binding MediumUrl}"
-                           Aspect="AspectFill"
-                           HeightRequest="260"
-                           HorizontalOptions="Fill"
-                           VerticalOptions="Fill" />
+                    <!-- Tap lives on the item: Android's inner list swallows a gesture set on the CarouselView itself. -->
+                    <Grid>
+                        <Grid.GestureRecognizers>
+                            <TapGestureRecognizer Command="{Binding Source={RelativeSource AncestorType={x:Type vm:RoomDetailPageModel}}, Path=OpenGalleryCommand}" />
+                        </Grid.GestureRecognizers>
+                        <Image Source="{Binding MediumUrl}"
+                               Aspect="AspectFill"
+                               HeightRequest="260"
+                               HorizontalOptions="Fill"
+                               VerticalOptions="Fill" />
+                    </Grid>
                 </DataTemplate>
             </CarouselView.ItemTemplate>
         </CarouselView>
