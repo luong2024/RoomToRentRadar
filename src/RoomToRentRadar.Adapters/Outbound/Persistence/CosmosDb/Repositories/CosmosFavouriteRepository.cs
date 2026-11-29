@@ -207,26 +207,29 @@ public sealed class CosmosFavouriteRepository : IFavouriteRepository
         string partitionKey,
         CancellationToken cancellationToken)
     {
-        IReadOnlyList<FavouriteDocument> docs;
-        if (_dbContext.Favourites is InMemoryCosmosContainer<FavouriteDocument> inMemory)
-        {
-            docs = await inMemory.QueryAsync(
-                f => string.Equals(f.UserId, partitionKey, StringComparison.OrdinalIgnoreCase),
-                cancellationToken);
-        }
-        else
-        {
-            var query = new QueryDefinition(
-                "SELECT * FROM c WHERE c.userId = @userId ORDER BY c.createdAtUtc DESC, c.roomId ASC")
-                .WithParameter("@userId", partitionKey);
-
-            docs = await _dbContext.Favourites.QueryAsync(query, cancellationToken);
-        }
-
+        var query = CreateByUserIdQuery(partitionKey);
+        var docs = await _dbContext.Favourites.QueryAsync(query, cancellationToken);
         var counterId = BuildQuotaCounterId(partitionKey);
         return docs.Where(doc => doc.Id != counterId).ToList();
     }
 
+    private static CosmosReadQuery<FavouriteDocument> CreateByUserIdQuery(string partitionKey)
+    {
+        var definition = new QueryDefinition(
+            "SELECT * FROM c WHERE c.userId = @userId ORDER BY c.createdAtUtc DESC, c.roomId ASC")
+            .WithParameter("@userId", partitionKey);
+
+        return new CosmosReadQuery<FavouriteDocument>(
+            definition,
+            docs => docs
+                .Where(doc => CosmosRawJson.EqualsString(doc, "userId", partitionKey))
+                .OrderByDescending(doc => CosmosRawJson.GetDateTimeOffsetSortKey(doc, "createdAtUtc").PresenceRank)
+                .ThenByDescending(doc => CosmosRawJson.GetDateTimeOffsetSortKey(doc, "createdAtUtc").Value)
+                .ThenBy(doc => CosmosRawJson.GetStringSortKey(doc, "roomId").PresenceRank)
+                .ThenBy(doc => CosmosRawJson.GetStringSortKey(doc, "roomId").Value, StringComparer.Ordinal)
+                .ToList(),
+            partitionKey);
+    }
     private static string BuildQuotaCounterId(string partitionKey) => $"favourite-count:{partitionKey}";
 
     private static CosmosBatchOperation<FavouriteDocument> ChangeCounter(

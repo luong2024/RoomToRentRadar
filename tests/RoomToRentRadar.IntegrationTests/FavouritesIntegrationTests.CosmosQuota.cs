@@ -286,10 +286,7 @@ public partial class FavouritesIntegrationTests
             await inner.ExecuteTransactionalBatchAsync(partitionKey, operations, token);
         }
 
-        public Task<IReadOnlyList<FavouriteDocument>> QueryAsync(QueryDefinition query, CancellationToken token) =>
+        public Task<IReadOnlyList<FavouriteDocument>> QueryAsync(CosmosReadQuery<FavouriteDocument> query, CancellationToken token) =>
             inner.QueryAsync(query, token);
-
-        public Task<IReadOnlyList<FavouriteDocument>> QueryAsync(Func<FavouriteDocument, bool> predicate, CancellationToken token) =>
-            inner.QueryAsync(predicate, token);
     }
 }

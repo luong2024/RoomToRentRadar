@@ -203,8 +203,8 @@ public class FavouritePersistenceTests
         var proxy = new Mock<ICosmosContainer<FavouriteDocument>>(MockBehavior.Strict);
         proxy.Setup(c => c.ReadItemAsync(It.IsAny<string>(), partitionKey, It.IsAny<CancellationToken>()))
             .Returns((string id, string key, CancellationToken token) => container.ReadItemAsync(id, key, token));
-        proxy.Setup(c => c.QueryAsync(It.IsAny<QueryDefinition>(), It.IsAny<CancellationToken>()))
-            .Returns((QueryDefinition _, CancellationToken token) => container.QueryAsync(doc => doc.UserId == partitionKey, token));
+        proxy.Setup(c => c.QueryAsync(It.IsAny<CosmosReadQuery<FavouriteDocument>>(), It.IsAny<CancellationToken>()))
+            .Returns((CosmosReadQuery<FavouriteDocument> query, CancellationToken token) => container.QueryAsync(query, token));
         var loseAcknowledgement = true;
         proxy.Setup(c => c.ExecuteTransactionalBatchAsync(partitionKey,
                 It.IsAny<IReadOnlyList<CosmosBatchOperation<FavouriteDocument>>>(), It.IsAny<CancellationToken>()))

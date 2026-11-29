@@ -506,9 +506,15 @@ public partial class FavouritesIntegrationTests
             var results = await Task.WhenAll(tasks);
             var verifyRepo = new CosmosFavouriteRepository(dbContext);
             var stored = await verifyRepo.GetByUserIdAsync(userId);
-            var counters = await dbContext.Favourites.QueryAsync(new QueryDefinition(
-                    "SELECT * FROM c WHERE c.userId = @userId AND IS_DEFINED(c.quotaCount)")
-                .WithParameter("@userId", partitionKey));
+            var counters = await dbContext.Favourites.QueryAsync(new CosmosReadQuery<FavouriteDocument>(
+                new QueryDefinition(
+                        "SELECT * FROM c WHERE c.userId = @userId AND IS_DEFINED(c.quotaCount)")
+                    .WithParameter("@userId", partitionKey),
+                docs => docs.Where(doc =>
+                    string.Equals((string?)doc["userId"], partitionKey, StringComparison.Ordinal) &&
+                    doc.TryGetValue("quotaCount", StringComparison.Ordinal, out _))
+                    .ToList(),
+                partitionKey));
 
             Assert.Multiple(() =>
             {

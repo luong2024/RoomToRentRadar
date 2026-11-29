@@ -404,23 +404,7 @@ public sealed class CosmosRoomPhotoRepository : IRoomPhotoRepository
 
         await _dbContext.EnsureRoomPhotosContainerAsync(cancellationToken);
         var normalizedRoomId = roomId.Trim();
-
-        if (_dbContext.RoomPhotos is InMemoryCosmosContainer<RoomPhotoDocument> inMemory)
-        {
-            var pending = await inMemory.QueryAsync(
-                p => p.IsDeleted &&
-                     !string.Equals(p.DocumentType, RoomPhotoDocument.GalleryStateDocumentType, StringComparison.OrdinalIgnoreCase) &&
-                     string.Equals(p.RoomId, normalizedRoomId, StringComparison.OrdinalIgnoreCase),
-                cancellationToken);
-
-            return pending.Select(p => p.ToDomain()).ToList();
-        }
-
-        var query = new QueryDefinition(
-            "SELECT * FROM c WHERE c.roomId = @roomId AND c.isDeleted = true AND (NOT IS_DEFINED(c.documentType) OR c.documentType = @docType)")
-            .WithParameter("@roomId", normalizedRoomId)
-            .WithParameter("@docType", RoomPhotoDocument.PhotoDocumentType);
-
+        var query = CreatePendingDeletionQuery(normalizedRoomId);
         var docs = await _dbContext.RoomPhotos.QueryAsync(query, cancellationToken);
         return docs.Select(p => p.ToDomain()).ToList();
     }
@@ -452,30 +436,50 @@ public sealed class CosmosRoomPhotoRepository : IRoomPhotoRepository
         string normalizedRoomId,
         CancellationToken cancellationToken)
     {
-        if (_dbContext.RoomPhotos is InMemoryCosmosContainer<RoomPhotoDocument> inMemory)
-        {
-            var matched = await inMemory.QueryAsync(
-                p => !p.IsDeleted &&
-                     !string.Equals(p.DocumentType, RoomPhotoDocument.GalleryStateDocumentType, StringComparison.OrdinalIgnoreCase) &&
-                     string.Equals(p.RoomId, normalizedRoomId, StringComparison.OrdinalIgnoreCase),
-                cancellationToken);
-
-            return matched
-                .OrderBy(p => p.DisplayOrder)
-                .ThenBy(p => p.UploadedAtUtc)
-                .ToList();
-        }
-
-        var query = new QueryDefinition(
-            "SELECT * FROM c WHERE c.roomId = @roomId AND (NOT IS_DEFINED(c.isDeleted) OR c.isDeleted = false) AND (NOT IS_DEFINED(c.documentType) OR c.documentType = @docType) ORDER BY c.displayOrder ASC")
-            .WithParameter("@roomId", normalizedRoomId)
-            .WithParameter("@docType", RoomPhotoDocument.PhotoDocumentType);
-
+        var query = CreateActivePhotosQuery(normalizedRoomId);
         var docs = await _dbContext.RoomPhotos.QueryAsync(query, cancellationToken);
         return docs
             .OrderBy(p => p.DisplayOrder)
             .ThenBy(p => p.UploadedAtUtc)
             .ToList();
+    }
+
+    private static CosmosReadQuery<RoomPhotoDocument> CreatePendingDeletionQuery(string normalizedRoomId)
+    {
+        var definition = new QueryDefinition(
+            "SELECT * FROM c WHERE c.roomId = @roomId AND c.isDeleted = true AND (NOT IS_DEFINED(c.documentType) OR c.documentType = @docType)")
+            .WithParameter("@roomId", normalizedRoomId)
+            .WithParameter("@docType", RoomPhotoDocument.PhotoDocumentType);
+
+        return new CosmosReadQuery<RoomPhotoDocument>(
+            definition,
+            docs => docs
+                .Where(doc =>
+                    CosmosRawJson.EqualsString(doc, "roomId", normalizedRoomId) &&
+                    CosmosRawJson.EqualsBoolean(doc, "isDeleted", true) &&
+                    CosmosRawJson.IsMissingOrString(doc, "documentType", RoomPhotoDocument.PhotoDocumentType))
+                .ToList(),
+            normalizedRoomId);
+    }
+
+    private static CosmosReadQuery<RoomPhotoDocument> CreateActivePhotosQuery(string normalizedRoomId)
+    {
+        var definition = new QueryDefinition(
+            "SELECT * FROM c WHERE c.roomId = @roomId AND (NOT IS_DEFINED(c.isDeleted) OR c.isDeleted = false) AND (NOT IS_DEFINED(c.documentType) OR c.documentType = @docType) ORDER BY c.displayOrder ASC")
+            .WithParameter("@roomId", normalizedRoomId)
+            .WithParameter("@docType", RoomPhotoDocument.PhotoDocumentType);
+
+        return new CosmosReadQuery<RoomPhotoDocument>(
+            definition,
+            docs => docs
+                .Where(doc =>
+                    CosmosRawJson.EqualsString(doc, "roomId", normalizedRoomId) &&
+                    CosmosRawJson.IsMissingOrBoolean(doc, "isDeleted", false) &&
+                    CosmosRawJson.IsMissingOrString(doc, "documentType", RoomPhotoDocument.PhotoDocumentType))
+                .OrderBy(doc => CosmosRawJson.GetNumberSortKey(doc, "displayOrder").PresenceRank)
+                .ThenBy(doc => CosmosRawJson.GetNumberSortKey(doc, "displayOrder").Value)
+                .ToList(),
+            normalizedRoomId);
     }
 
     private static bool IsRetryableConcurrencyStatus(HttpStatusCode statusCode) =>
