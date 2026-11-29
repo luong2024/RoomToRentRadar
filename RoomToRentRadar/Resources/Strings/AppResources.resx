@@ -1087,4 +1087,118 @@
   <data name="RoomDetail_RelativeOnDate" xml:space="preserve">
     <value>on {0}</value>
   </data>
+  <data name="Map_Draw" xml:space="preserve">
+    <value>Draw</value>
+  </data>
+  <data name="Map_Draw_Title" xml:space="preserve">
+    <value>Draw your area</value>
+  </data>
+  <data name="Map_Draw_Hint" xml:space="preserve">
+    <value>Tap the map to add points. Tap the first point to finish.</value>
+  </data>
+  <data name="Map_Draw_Cancel" xml:space="preserve">
+    <value>Cancel drawing</value>
+  </data>
+  <data name="Map_Draw_Points" xml:space="preserve">
+    <value>{0} of {1} points</value>
+  </data>
+  <data name="Map_Draw_InsideOne" xml:space="preserve">
+    <value>1 room inside</value>
+  </data>
+  <data name="Map_Draw_InsideMany" xml:space="preserve">
+    <value>{0} rooms inside</value>
+  </data>
+  <data name="Map_Undo" xml:space="preserve">
+    <value>Undo</value>
+  </data>
+  <data name="Map_Clear" xml:space="preserve">
+    <value>Clear</value>
+  </data>
+  <data name="Map_ShowRooms" xml:space="preserve">
+    <value>Show rooms</value>
+  </data>
+  <data name="Map_SearchThisArea" xml:space="preserve">
+    <value>Search this area</value>
+  </data>
+  <data name="Map_ZoomToSearch" xml:space="preserve">
+    <value>Zoom in to search</value>
+  </data>
+  <data name="Map_RoomsOne" xml:space="preserve">
+    <value>1 room on the map</value>
+  </data>
+  <data name="Map_RoomsMany" xml:space="preserve">
+    <value>{0} rooms on the map</value>
+  </data>
+  <data name="Map_RadiusOne" xml:space="preserve">
+    <value>1 room within {1}</value>
+  </data>
+  <data name="Map_RadiusMany" xml:space="preserve">
+    <value>{0} rooms within {1}</value>
+  </data>
+  <data name="Map_RadiusFrom" xml:space="preserve">
+    <value>Measured from {0}, your campus</value>
+  </data>
+  <data name="Map_AreaOne" xml:space="preserve">
+    <value>1 room in this area</value>
+  </data>
+  <data name="Map_AreaMany" xml:space="preserve">
+    <value>{0} rooms in this area</value>
+  </data>
+  <data name="Map_AreaDrawn" xml:space="preserve">
+    <value>Inside the area you drew</value>
+  </data>
+  <data name="Map_ClearArea" xml:space="preserve">
+    <value>Clear area</value>
+  </data>
+  <data name="Map_SaveArea" xml:space="preserve">
+    <value>Save area</value>
+  </data>
+  <data name="Map_SaveAreaLocked" xml:space="preserve">
+    <value>Save area, available soon</value>
+  </data>
+  <data name="Map_Loading" xml:space="preserve">
+    <value>Finding rooms…</value>
+  </data>
+  <data name="Map_Truncated" xml:space="preserve">
+    <value>Showing the 200 nearest rooms. Zoom in to see more.</value>
+  </data>
+  <data name="Map_NoResults" xml:space="preserve">
+    <value>No rooms here yet. Try a bigger area or clear filters.</value>
+  </data>
+  <data name="Map_Retry" xml:space="preserve">
+    <value>Retry</value>
+  </data>
+  <data name="Map_IssueVertexCount" xml:space="preserve">
+    <value>Use 3 to 20 points.</value>
+  </data>
+  <data name="Map_IssueDuplicate" xml:space="preserve">
+    <value>Points can't be repeated.</value>
+  </data>
+  <data name="Map_IssueCrossing" xml:space="preserve">
+    <value>Edges can't cross. Undo the last point.</value>
+  </data>
+  <data name="Map_IssueArea" xml:space="preserve">
+    <value>This area is larger than 100 km².</value>
+  </data>
+  <data name="Map_RadiusChipDescription" xml:space="preserve">
+    <value>Show rooms within {0} of {1}</value>
+  </data>
+  <data name="Map_FiltersDescription" xml:space="preserve">
+    <value>Open filters, {0} active</value>
+  </data>
+  <data name="Map_GuestTitle" xml:space="preserve">
+    <value>Sign in to use the map</value>
+  </data>
+  <data name="Map_GuestMessage" xml:space="preserve">
+    <value>See rooms around you and draw your own search area. It's free and takes a minute.</value>
+  </data>
+  <data name="Map_GuestSignIn" xml:space="preserve">
+    <value>Sign in</value>
+  </data>
+  <data name="Map_GuestCreate" xml:space="preserve">
+    <value>Create account</value>
+  </data>
+  <data name="Map_GuestBack" xml:space="preserve">
+    <value>Back to the list</value>
+  </data>
 </root>

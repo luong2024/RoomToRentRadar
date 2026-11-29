@@ -1,20 +1,114 @@
+using System.Collections.ObjectModel;
+using System.Globalization;
 using CommunityToolkit.Mvvm.ComponentModel;
+using CommunityToolkit.Mvvm.Input;
 using RoomToRentRadar.Client.Adapters.Abstractions;
+using RoomToRentRadar.Domain.Enums;
 using RoomToRentRadar.Domain.ValueObjects;
 using RoomToRentRadar.PageModels.Base;
+using RoomToRentRadar.Ports.Contracts.Responses.Rooms;
+using RoomToRentRadar.Resources.Strings;
 using RoomToRentRadar.Services.Maps.Core;
+using RoomToRentRadar.Services.Navigation.Core;
+using RoomToRentRadar.Services.Search.Core;
 
 namespace RoomToRentRadar.PageModels;
 
-/// <summary>SCR-MAP-01 / UC-06 (US05).</summary>
+/// <summary>Which area the map is showing rooms for.</summary>
+public enum MapMode
+{
+    /// <summary>Whatever was on screen at the last search.</summary>
+    Browse,
+    Drawing,
+    Radius,
+    Area
+}
+
+public sealed partial class RadiusChip : ObservableObject
+{
+    public RadiusChip(int meters)
+    {
+        Meters = meters;
+        Label = Format(meters);
+    }
+
+    public int Meters { get; }
+
+    /// <summary>"300 m" or "2 km"; the units read the same in both languages.</summary>
+    public string Label { get; }
+
+    [ObservableProperty]
+    public partial bool IsSelected { get; set; }
+
+    [ObservableProperty]
+    public partial string Description { get; set; } = string.Empty;
+
+    public static string Format(int meters) => meters < 1000
+        ? string.Create(CultureInfo.CurrentCulture, $"{meters} m")
+        : string.Create(CultureInfo.CurrentCulture, $"{meters / 1000} km");
+}
+
+/// <summary>
+/// SCR-MAP-01 / UC-06 (US05): the map shows rooms for the visible area, a quick radius around the
+/// campus (BR-SRCH-09) or a drawn polygon (BR-SRCH-07), always with the shared search filters.
+/// </summary>
 public partial class MapPageModel : BasePageModel
 {
-    private readonly ICampusSelectionService _campusSelection;
+    // BR-CMP-01: used until the campus list is available.
+    private static readonly GeoPoint DefaultCampusPosition = new(21.5851, 105.8066);
 
-    public MapPageModel(ICampusSelectionService campusSelection)
+    private const double CampusViewWidthMeters = 1500;
+    // Leaves room around a radius circle on a narrow screen.
+    private const double RadiusViewFactor = 2.6;
+
+    private readonly IRoomGateway _rooms;
+    private readonly ICampusSelectionService _campusSelection;
+    private readonly ISearchCriteriaStore _criteria;
+    private readonly IAppSession _session;
+    private readonly INavigationService _navigation;
+    private readonly TimeSpan _liveCountDelay;
+
+    private bool _initialized;
+    private bool _searchScreenWhenReady;
+    private string _campusId = ICampusSelectionService.DefaultCampusId;
+    private GeoPoint _campusPosition = DefaultCampusPosition;
+    private long _cameraVersion;
+    private MapViewport? _screen;
+    private MapViewport? _searchedScreen;
+    private IReadOnlyList<GeoPoint>? _searchedArea;
+    private MapDrawing _drawing = MapDrawing.Empty;
+    private int _radiusMeters;
+    private int? _resultCount;
+    private int? _drawingCount;
+    private PolygonIssue? _drawingIssue;
+    private Exception? _searchError;
+    private CancellationTokenSource? _search;
+    private CancellationTokenSource? _liveCount;
+
+    public MapPageModel(
+        IRoomGateway rooms,
+        ICampusSelectionService campusSelection,
+        ISearchCriteriaStore criteria,
+        IAppSession session,
+        INavigationService navigation,
+        TimeSpan? liveCountDelay = null)
     {
+        _rooms = rooms ?? throw new ArgumentNullException(nameof(rooms));
         _campusSelection = campusSelection ?? throw new ArgumentNullException(nameof(campusSelection));
+        _criteria = criteria ?? throw new ArgumentNullException(nameof(criteria));
+        _session = session ?? throw new ArgumentNullException(nameof(session));
+        _navigation = navigation ?? throw new ArgumentNullException(nameof(navigation));
+        // Waits for the user to stop tapping before counting the rooms inside.
+        _liveCountDelay = liveCountDelay ?? TimeSpan.FromMilliseconds(500);
+
+        RadiusChips = new ObservableCollection<RadiusChip>(
+            MapGeometry.RadiusOptionsMeters.Select(meters => new RadiusChip(meters)));
+        ActiveFilterCount = _criteria.Current.ActiveFilterCount;
+        UpdateTexts();
+        _ = new WeakCriteriaSubscription(this, _criteria);
     }
+
+    public ObservableCollection<RadiusChip> RadiusChips { get; }
 
     [ObservableProperty]
     public partial MapScene Scene { get; set; } = MapScene.Empty;
@@ -22,17 +116,628 @@ public partial class MapPageModel : BasePageModel
     [ObservableProperty]
     public partial MapCamera? Camera { get; set; }
 
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(IsBrowsing), nameof(IsDrawing), nameof(ShowControls), nameof(ShowResultChip), nameof(ShowAreaCard))]
+    public partial MapMode Mode { get; set; }
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(IsBrowsing), nameof(ShowControls), nameof(ShowResultChip), nameof(ShowAreaCard))]
+    public partial bool IsGuest { get; set; }
+
+    [ObservableProperty]
+    public partial bool IsSearching { get; set; }
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(ShowResultChip), nameof(ShowAreaCard))]
+    public partial bool HasResult { get; set; }
+
+    [ObservableProperty]
+    public partial string ResultText { get; set; } = string.Empty;
+
+    [ObservableProperty]
+    public partial string ResultSubtitle { get; set; } = string.Empty;
+
+    [ObservableProperty]
+    public partial bool IsEmptyResult { get; set; }
+
+    [ObservableProperty]
+    public partial bool IsTruncated { get; set; }
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(HasError))]
+    public partial string ErrorText { get; set; } = string.Empty;
+
+    [ObservableProperty]
+    public partial bool IsOffline { get; set; }
+
+    [ObservableProperty]
+    public partial bool ShowSearchThisArea { get; set; }
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(SearchThisAreaText))]
+    public partial bool CanSearchThisArea { get; set; } = true;
+
+    [ObservableProperty]
+    public partial string DrawStatusText { get; set; } = string.Empty;
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(HasDrawError))]
+    public partial string DrawErrorText { get; set; } = string.Empty;
+
+    [ObservableProperty]
+    public partial bool CanUndo { get; set; }
+
+    [ObservableProperty]
+    public partial bool CanShowRooms { get; set; }
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(CampusChipDescription))]
+    public partial string CampusName { get; set; } = ICampusSelectionService.DefaultCampusId;
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(FiltersDescription), nameof(HasActiveFilters))]
+    public partial int ActiveFilterCount { get; set; }
+
+    public bool IsBrowsing => Mode == MapMode.Browse && !IsGuest;
+
+    public bool IsDrawing => Mode == MapMode.Drawing;
+
+    /// <summary>The campus chip, filters and quick radius row; drawing replaces them with its own bar.</summary>
+    public bool ShowControls => !IsGuest && Mode != MapMode.Drawing;
+
+    public bool ShowResultChip => IsBrowsing && HasResult;
+
+    public bool ShowAreaCard => !IsGuest && Mode is MapMode.Radius or MapMode.Area && HasResult;
+
+    public bool HasError => ErrorText.Length > 0;
+
+    public bool HasDrawError => DrawErrorText.Length > 0;
+
+    public bool HasActiveFilters => ActiveFilterCount > 0;
+
+    public string SearchThisAreaText => AppResources.GetString(
+        CanSearchThisArea ? "Map_SearchThisArea" : "Map_ZoomToSearch");
+
+    public string CampusChipDescription => string.Format(
+        CultureInfo.CurrentCulture, AppResources.GetString("Explore_CampusChipDescription"), CampusName);
+
+    public string FiltersDescription => string.Format(
+        CultureInfo.CurrentCulture, AppResources.GetString("Map_FiltersDescription"), ActiveFilterCount);
+
+    /// <summary>Called each time the page appears, so signing in or out takes effect.</summary>
     public async Task InitializeAsync()
     {
-        await _campusSelection.GetCampusesAsync();
-        var campus = _campusSelection.SelectedCampus;
-        if (campus is null)
+        if (_session.CurrentRole is null)
+        {
+            EnterGuest();
+            return;
+        }
+
+        IsGuest = false;
+        if (_initialized && _campusSelection.SelectedCampus is not null)
         {
             return;
         }
 
-        var position = new GeoPoint(campus.Latitude, campus.Longitude);
-        Scene = Scene with { Campus = new MapMarker(position, campus.ShortName) };
-        Camera = new MapCamera(position, 1500, 1);
+        try
+        {
+            await _campusSelection.GetCampusesAsync();
+        }
+        catch (Exception exception) when (exception is ApiException or HttpRequestException or OperationCanceledException)
+        {
+            // The map still opens at the default campus; the next appearance tries again.
+        }
+
+        if (_initialized)
+        {
+            ApplyCampus(moveCamera: false);
+            return;
+        }
+
+        _initialized = true;
+        _searchScreenWhenReady = true;
+        ApplyCampus(moveCamera: true);
+        if (_screen is not null)
+        {
+            await OnScreenChangedAsync(_screen);
+        }
+    }
+
+    [RelayCommand(AllowConcurrentExecutions = true)]
+    private Task ViewportChangedAsync(MapViewport screen)
+    {
+        _screen = screen;
+        return IsGuest || !_initialized ? Task.CompletedTask : OnScreenChangedAsync(screen);
+    }
+
+    [RelayCommand(AllowConcurrentExecutions = true)]
+    private Task SearchThisAreaAsync() =>
+        IsBrowsing && _screen is not null && MapGeometry.ViewportArea(_screen) is not null
+            ? SearchScreenAsync(_screen)
+            : Task.CompletedTask;
+
+    [RelayCommand(AllowConcurrentExecutions = true)]
+    private Task SelectRadiusAsync(RadiusChip chip)
+    {
+        if (IsGuest || !_initialized)
+        {
+            return Task.CompletedTask;
+        }
+
+        if (Mode == MapMode.Radius && _radiusMeters == chip.Meters)
+        {
+            return ClearAreaAsync();
+        }
+
+        Mode = MapMode.Radius;
+        return SearchRadiusAsync(chip.Meters);
+    }
+
+    [RelayCommand(AllowConcurrentExecutions = true)]
+    private Task ClearAreaAsync()
+    {
+        if (IsGuest)
+        {
+            return Task.CompletedTask;
+        }
+
+        Mode = MapMode.Browse;
+        _drawing = MapDrawing.Empty;
+        SelectChip(null);
+        Scene = Scene with { AreaPoints = [], IsAreaClosed = false, ShowAreaPoints = false, IsAreaInvalid = false };
+        HideResult();
+
+        if (_screen is not null && MapGeometry.ViewportArea(_screen) is not null)
+        {
+            return SearchScreenAsync(_screen);
+        }
+
+        _searchScreenWhenReady = true;
+        return Task.CompletedTask;
+    }
+
+    [RelayCommand]
+    private void StartDrawing()
+    {
+        if (IsGuest || !_initialized)
+        {
+            return;
+        }
+
+        CancelSearches();
+        HideResult();
+        _searchScreenWhenReady = false;
+        ShowSearchThisArea = false;
+        SelectChip(null);
+        _drawing = MapDrawing.Empty;
+        Mode = MapMode.Drawing;
+        _ = RefreshDrawingAsync();
+    }
+
+    [RelayCommand]
+    private Task CancelDrawingAsync()
+    {
+        CancelSearches();
+        DrawErrorText = string.Empty;
+        return ClearAreaAsync();
+    }
+
+    [RelayCommand(AllowConcurrentExecutions = true)]
+    private Task TapMapAsync(MapTap tap)
+    {
+        if (Mode != MapMode.Drawing)
+        {
+            return Task.CompletedTask;
+        }
+
+        _drawing = _drawing.Tap(tap.Position, tap.ToleranceMeters, out var result);
+        switch (result)
+        {
+            case DrawingTap.Closed:
+                return SearchDrawingAsync();
+            case DrawingTap.Added:
+                return RefreshDrawingAsync();
+            case DrawingTap.LimitReached:
+                ShowDrawingIssue(PolygonIssue.VertexCount);
+                break;
+            case DrawingTap.CannotClose:
+                ShowDrawingIssue(_drawing.Issue);
+                break;
+        }
+
+        return Task.CompletedTask;
+    }
+
+    [RelayCommand(AllowConcurrentExecutions = true)]
+    private Task UndoPointAsync()
+    {
+        _drawing = _drawing.Undo();
+        return Mode == MapMode.Drawing ? RefreshDrawingAsync() : Task.CompletedTask;
+    }
+
+    [RelayCommand(AllowConcurrentExecutions = true)]
+    private Task ClearDrawingAsync()
+    {
+        _drawing = MapDrawing.Empty;
+        return Mode == MapMode.Drawing ? RefreshDrawingAsync() : Task.CompletedTask;
+    }
+
+    [RelayCommand(AllowConcurrentExecutions = true)]
+    private Task ShowRoomsAsync()
+    {
+        if (Mode != MapMode.Drawing)
+        {
+            return Task.CompletedTask;
+        }
+
+        _drawing = _drawing.Close();
+        return _drawing.IsClosed ? SearchDrawingAsync() : Task.CompletedTask;
+    }
+
+    [RelayCommand(AllowConcurrentExecutions = true)]
+    private Task RetrySearchAsync() =>
+        !IsGuest && _searchedArea is not null ? SearchAsync(_searchedArea) : Task.CompletedTask;
+
+    [RelayCommand]
+    private Task OpenFiltersAsync() => _navigation.GoToAsync(AppRoutes.SearchFilters);
+
+    [RelayCommand]
+    private Task OpenCampusAsync() => _navigation.GoToAsync(AppRoutes.AccountCampus);
+
+    [RelayCommand]
+    private Task SignInAsync() => _navigation.RequireSignInAsync("//" + AppRoutes.Map);
+
+    [RelayCommand]
+    private Task CreateAccountAsync() => _navigation.GoToAsync(AppRoutes.RoleSelection);
+
+    [RelayCommand]
+    private Task BackToListAsync() => _navigation.GoToTabAsync(AppRoutes.Explore);
+
+    protected override void OnLanguageChanged() => UpdateTexts();
+
+    // ------------------------------------------------------------------ campus and screen
+
+    private void EnterGuest()
+    {
+        CancelSearches();
+        IsGuest = true;
+        Mode = MapMode.Browse;
+        _initialized = false;
+        _searchScreenWhenReady = false;
+        _searchedArea = null;
+        _searchedScreen = null;
+        _drawing = MapDrawing.Empty;
+        SelectChip(null);
+        ShowSearchThisArea = false;
+        HideResult();
+        Scene = Scene with { AreaPoints = [], IsAreaClosed = false, ShowAreaPoints = false, IsAreaInvalid = false };
+        ApplyCampus(moveCamera: true);
+    }
+
+    private void ApplyCampus(bool moveCamera)
+    {
+        var campus = _campusSelection.SelectedCampus;
+        _campusId = _campusSelection.SelectedCampusId ?? ICampusSelectionService.DefaultCampusId;
+        _campusPosition = campus is null
+            ? DefaultCampusPosition
+            : new GeoPoint(campus.Latitude, campus.Longitude);
+        CampusName = campus?.ShortName ?? _campusId;
+        Scene = Scene with { Campus = new MapMarker(_campusPosition, CampusName) };
+        UpdateTexts();
+
+        if (moveCamera)
+        {
+            MoveCamera(_campusPosition, CampusViewWidthMeters);
+        }
+    }
+
+    private void MoveCamera(GeoPoint center, double widthMeters) =>
+        Camera = new MapCamera(center, widthMeters, ++_cameraVersion);
+
+    private Task OnScreenChangedAsync(MapViewport screen)
+    {
+        if (_searchScreenWhenReady)
+        {
+            // The map may still report where it was before the camera moved.
+            if (Camera is { } camera && Contains(screen, camera.Center) && MapGeometry.ViewportArea(screen) is not null)
+            {
+                _searchScreenWhenReady = false;
+                return SearchScreenAsync(screen);
+            }
+
+            return Task.CompletedTask;
+        }
+
+        ShowSearchThisArea = IsBrowsing && _searchedScreen is not null &&
+                             MapGeometry.HasMovedFrom(_searchedScreen, screen);
+        CanSearchThisArea = MapGeometry.ViewportArea(screen) is not null;
+        return Task.CompletedTask;
+    }
+
+    private static bool Contains(MapViewport screen, GeoPoint point) =>
+        point.Latitude >= screen.SouthWest.Latitude && point.Latitude <= screen.NorthEast.Latitude &&
+        point.Longitude >= screen.SouthWest.Longitude && point.Longitude <= screen.NorthEast.Longitude;
+
+    private void OnCriteriaChanged(RoomSearchCriteria criteria)
+    {
+        ActiveFilterCount = criteria.ActiveFilterCount;
+        if (IsGuest || !_initialized)
+        {
+            return;
+        }
+
+        // A new campus reaches this page through the criteria too (CampusSearchBridge), so one search
+        // covers both kinds of change.
+        var campusChanged = !string.Equals(
+            _campusSelection.SelectedCampusId, _campusId, StringComparison.Ordinal);
+        if (campusChanged)
+        {
+            ApplyCampus(moveCamera: false);
+        }
+
+        switch (Mode)
+        {
+            case MapMode.Drawing:
+                _ = RefreshDrawingAsync();
+                break;
+            case MapMode.Radius when campusChanged:
+                _ = SearchRadiusAsync(_radiusMeters);
+                break;
+            case MapMode.Browse when campusChanged:
+                CancelSearches();
+                HideResult();
+                ShowSearchThisArea = false;
+                _searchScreenWhenReady = true;
+                MoveCamera(_campusPosition, CampusViewWidthMeters);
+                break;
+            default:
+                if (_searchedArea is not null)
+                {
+                    _ = SearchAsync(_searchedArea);
+                }
+
+                break;
+        }
+    }
+
+    // ------------------------------------------------------------------ searching
+
+    private Task SearchScreenAsync(MapViewport screen)
+    {
+        _searchedScreen = screen;
+        ShowSearchThisArea = false;
+        return SearchAsync(MapGeometry.ViewportArea(screen)!);
+    }
+
+    private Task SearchRadiusAsync(int meters)
+    {
+        _radiusMeters = meters;
+        SelectChip(meters);
+        _drawing = MapDrawing.Empty;
+        _searchScreenWhenReady = false;
+        ShowSearchThisArea = false;
+        var circle = MapGeometry.CircleAround(_campusPosition, meters);
+        Scene = Scene with { AreaPoints = circle, IsAreaClosed = true, ShowAreaPoints = false, IsAreaInvalid = false };
+        MoveCamera(_campusPosition, meters * RadiusViewFactor);
+        return SearchAsync(circle);
+    }
+
+    private Task SearchDrawingAsync()
+    {
+        CancelLiveCount();
+        DrawErrorText = string.Empty;
+        Mode = MapMode.Area;
+        Scene = Scene with
+        {
+            AreaPoints = _drawing.Points, IsAreaClosed = true, ShowAreaPoints = false, IsAreaInvalid = false
+        };
+        return SearchAsync(_drawing.Points);
+    }
+
+    private async Task SearchAsync(IReadOnlyList<GeoPoint> area)
+    {
+        _search?.Cancel();
+        var search = _search = new CancellationTokenSource();
+        _searchedArea = area;
+        _searchError = null;
+        ErrorText = string.Empty;
+        IsOffline = false;
+        HideResult();
+        IsSearching = true;
+
+        try
+        {
+            var result = await _rooms.SearchRoomsInAreaAsync(
+                AreaSearchRequestFactory.Create(_criteria.Current, _campusId, area), search.Token);
+
+            // A newer search replaced this one: its answer is the only one that counts.
+            if (search == _search)
+            {
+                ShowResultOf(result);
+            }
+        }
+        catch (Exception) when (search != _search || search.IsCancellationRequested)
+        {
+        }
+        catch (Exception exception)
+        {
+            _searchError = exception;
+            IsOffline = exception is ApiException { IsNetworkError: true };
+            ErrorText = ErrorMessageMapper.Map(exception, null);
+        }
+        finally
+        {
+            if (search == _search)
+            {
+                IsSearching = false;
+            }
+        }
+    }
+
+    private void ShowResultOf(AreaSearchResultDto result)
+    {
+        _resultCount = result.TotalCount;
+        IsEmptyResult = result.TotalCount == 0;
+        IsTruncated = result.Truncated;
+        UpdateTexts();
+        HasResult = true;
+    }
+
+    private void HideResult()
+    {
+        _resultCount = null;
+        HasResult = false;
+        IsEmptyResult = false;
+        IsTruncated = false;
+        IsSearching = false;
+        _searchError = null;
+        ErrorText = string.Empty;
+        IsOffline = false;
+    }
+
+    private void CancelSearches()
+    {
+        _search?.Cancel();
+        _search = null;
+        CancelLiveCount();
+    }
+
+    private void CancelLiveCount()
+    {
+        _liveCount?.Cancel();
+        _liveCount = null;
+    }
+
+    // ------------------------------------------------------------------ drawing
+
+    private async Task RefreshDrawingAsync()
+    {
+        CancelLiveCount();
+        _drawingCount = null;
+        var points = _drawing.Points;
+        var issue = points.Count >= GeoPolygon.MinVertices ? _drawing.Issue : null;
+        CanUndo = points.Count > 0;
+        CanShowRooms = _drawing.Issue is null;
+        Scene = Scene with
+        {
+            AreaPoints = points,
+            IsAreaClosed = points.Count >= GeoPolygon.MinVertices,
+            ShowAreaPoints = true,
+            IsAreaInvalid = issue is not null
+        };
+        ShowDrawingIssue(issue);
+        UpdateTexts();
+
+        if (!CanShowRooms)
+        {
+            return;
+        }
+
+        var count = _liveCount = new CancellationTokenSource();
+        try
+        {
+            await Task.Delay(_liveCountDelay, count.Token);
+            var result = await _rooms.SearchRoomsInAreaAsync(
+                AreaSearchRequestFactory.Create(_criteria.Current, _campusId, points), count.Token);
+            if (count == _liveCount)
+            {
+                _drawingCount = result.TotalCount;
+                UpdateTexts();
+            }
+        }
+        catch (Exception exception) when (exception is ApiException or HttpRequestException or OperationCanceledException)
+        {
+            // The count is a preview only; "Show rooms" reports any real failure.
+        }
+    }
+
+    private void ShowDrawingIssue(PolygonIssue? issue)
+    {
+        _drawingIssue = issue;
+        DrawErrorText = issue switch
+        {
+            null => string.Empty,
+            PolygonIssue.VertexCount => AppResources.GetString("Map_IssueVertexCount"),
+            PolygonIssue.DuplicateVertex => AppResources.GetString("Map_IssueDuplicate"),
+            PolygonIssue.SelfIntersecting => AppResources.GetString("Map_IssueCrossing"),
+            _ => AppResources.GetString("Map_IssueArea")
+        };
+    }
+
+    private void SelectChip(int? meters)
+    {
+        foreach (var chip in RadiusChips)
+        {
+            chip.IsSelected = chip.Meters == meters;
+        }
+    }
+
+    // ------------------------------------------------------------------ texts
+
+    private void UpdateTexts()
+    {
+        var radius = RadiusChip.Format(_radiusMeters);
+
+        if (_resultCount is { } count)
+        {
+            (ResultText, ResultSubtitle) = Mode switch
+            {
+                MapMode.Radius => (Counted("Map_Radius", count, radius), Text("Map_RadiusFrom", CampusName)),
+                MapMode.Area => (Counted("Map_Area", count), Text("Map_AreaDrawn")),
+                _ => (Counted("Map_Rooms", count), string.Empty)
+            };
+        }
+
+        var status = Text("Map_Draw_Points", _drawing.Points.Count, GeoPolygon.MaxVertices);
+        DrawStatusText = _drawingCount is { } inside
+            ? $"{status} · {Counted("Map_Draw_Inside", inside)}"
+            : status;
+
+        ShowDrawingIssue(_drawingIssue);
+        if (_searchError is not null)
+        {
+            ErrorText = ErrorMessageMapper.Map(_searchError, null);
+        }
+
+        foreach (var chip in RadiusChips)
+        {
+            chip.Description = Text("Map_RadiusChipDescription", chip.Label, CampusName);
+        }
+
+        OnPropertyChanged(nameof(SearchThisAreaText));
+        OnPropertyChanged(nameof(CampusChipDescription));
+        OnPropertyChanged(nameof(FiltersDescription));
+    }
+
+    // English needs its own singular; Vietnamese uses the same words for both keys.
+    private static string Counted(string key, int count, params object[] rest) =>
+        Text(key + (count == 1 ? "One" : "Many"), [count, .. rest]);
+
+    private static string Text(string key, params object[] arguments) => string.Format(
+        CultureInfo.CurrentCulture, AppResources.GetString(key), arguments);
+
+    /// <summary>Keeps the singleton store from rooting the PageModel (US04 memory-leak guard).</summary>
+    private sealed class WeakCriteriaSubscription
+    {
+        private readonly WeakReference<MapPageModel> _target;
+        private readonly ISearchCriteriaStore _store;
+
+        public WeakCriteriaSubscription(MapPageModel target, ISearchCriteriaStore store)
+        {
+            _target = new WeakReference<MapPageModel>(target);
+            _store = store;
+            _store.CriteriaChanged += OnChanged;
+        }
+
+        private void OnChanged(object? sender, RoomSearchCriteria criteria)
+        {
+            if (_target.TryGetTarget(out var target))
+            {
+                target.OnCriteriaChanged(criteria);
+                return;
+            }
+
+            _store.CriteriaChanged -= OnChanged;
+        }
     }
 }

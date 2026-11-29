@@ -1088,4 +1088,118 @@
   <data name="RoomDetail_RelativeOnDate" xml:space="preserve">
     <value>ngày {0}</value>
   </data>
+  <data name="Map_Draw" xml:space="preserve">
+    <value>Vẽ vùng</value>
+  </data>
+  <data name="Map_Draw_Title" xml:space="preserve">
+    <value>Vẽ vùng tìm phòng</value>
+  </data>
+  <data name="Map_Draw_Hint" xml:space="preserve">
+    <value>Chạm bản đồ để thêm điểm. Chạm điểm đầu tiên để hoàn tất.</value>
+  </data>
+  <data name="Map_Draw_Cancel" xml:space="preserve">
+    <value>Huỷ vẽ</value>
+  </data>
+  <data name="Map_Draw_Points" xml:space="preserve">
+    <value>{0}/{1} điểm</value>
+  </data>
+  <data name="Map_Draw_InsideOne" xml:space="preserve">
+    <value>1 phòng bên trong</value>
+  </data>
+  <data name="Map_Draw_InsideMany" xml:space="preserve">
+    <value>{0} phòng bên trong</value>
+  </data>
+  <data name="Map_Undo" xml:space="preserve">
+    <value>Hoàn tác</value>
+  </data>
+  <data name="Map_Clear" xml:space="preserve">
+    <value>Xoá</value>
+  </data>
+  <data name="Map_ShowRooms" xml:space="preserve">
+    <value>Xem phòng</value>
+  </data>
+  <data name="Map_SearchThisArea" xml:space="preserve">
+    <value>Tìm trong khu vực này</value>
+  </data>
+  <data name="Map_ZoomToSearch" xml:space="preserve">
+    <value>Phóng to để tìm</value>
+  </data>
+  <data name="Map_RoomsOne" xml:space="preserve">
+    <value>1 phòng trên bản đồ</value>
+  </data>
+  <data name="Map_RoomsMany" xml:space="preserve">
+    <value>{0} phòng trên bản đồ</value>
+  </data>
+  <data name="Map_RadiusOne" xml:space="preserve">
+    <value>1 phòng trong bán kính {1}</value>
+  </data>
+  <data name="Map_RadiusMany" xml:space="preserve">
+    <value>{0} phòng trong bán kính {1}</value>
+  </data>
+  <data name="Map_RadiusFrom" xml:space="preserve">
+    <value>Tính từ {0}, trường bạn chọn</value>
+  </data>
+  <data name="Map_AreaOne" xml:space="preserve">
+    <value>1 phòng trong vùng này</value>
+  </data>
+  <data name="Map_AreaMany" xml:space="preserve">
+    <value>{0} phòng trong vùng này</value>
+  </data>
+  <data name="Map_AreaDrawn" xml:space="preserve">
+    <value>Trong vùng bạn vẽ</value>
+  </data>
+  <data name="Map_ClearArea" xml:space="preserve">
+    <value>Xoá vùng</value>
+  </data>
+  <data name="Map_SaveArea" xml:space="preserve">
+    <value>Lưu vùng</value>
+  </data>
+  <data name="Map_SaveAreaLocked" xml:space="preserve">
+    <value>Lưu vùng, sắp có</value>
+  </data>
+  <data name="Map_Loading" xml:space="preserve">
+    <value>Đang tìm phòng…</value>
+  </data>
+  <data name="Map_Truncated" xml:space="preserve">
+    <value>Đang hiện 200 phòng gần nhất. Phóng to để xem thêm.</value>
+  </data>
+  <data name="Map_NoResults" xml:space="preserve">
+    <value>Chưa có phòng ở đây. Thử vùng rộng hơn hoặc xoá bộ lọc.</value>
+  </data>
+  <data name="Map_Retry" xml:space="preserve">
+    <value>Thử lại</value>
+  </data>
+  <data name="Map_IssueVertexCount" xml:space="preserve">
+    <value>Cần từ 3 đến 20 điểm.</value>
+  </data>
+  <data name="Map_IssueDuplicate" xml:space="preserve">
+    <value>Các điểm không được trùng nhau.</value>
+  </data>
+  <data name="Map_IssueCrossing" xml:space="preserve">
+    <value>Các cạnh không được cắt nhau. Hãy hoàn tác điểm cuối.</value>
+  </data>
+  <data name="Map_IssueArea" xml:space="preserve">
+    <value>Vùng này lớn hơn 100 km².</value>
+  </data>
+  <data name="Map_RadiusChipDescription" xml:space="preserve">
+    <value>Xem phòng trong bán kính {0} quanh {1}</value>
+  </data>
+  <data name="Map_FiltersDescription" xml:space="preserve">
+    <value>Mở bộ lọc, {0} đang áp dụng</value>
+  </data>
+  <data name="Map_GuestTitle" xml:space="preserve">
+    <value>Đăng nhập để dùng bản đồ</value>
+  </data>
+  <data name="Map_GuestMessage" xml:space="preserve">
+    <value>Xem phòng quanh bạn và tự vẽ vùng tìm kiếm. Miễn phí và chỉ mất một phút.</value>
+  </data>
+  <data name="Map_GuestSignIn" xml:space="preserve">
+    <value>Đăng nhập</value>
+  </data>
+  <data name="Map_GuestCreate" xml:space="preserve">
+    <value>Tạo tài khoản</value>
+  </data>
+  <data name="Map_GuestBack" xml:space="preserve">
+    <value>Quay lại danh sách</value>
+  </data>
 </root>
