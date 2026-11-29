@@ -1252,4 +1252,55 @@
   <data name="Map_AreaKept" xml:space="preserve">
     <value>Your drawn area is kept.</value>
   </data>
+  <data name="Map_ListRoomsOne" xml:space="preserve">
+    <value>{0} room</value>
+  </data>
+  <data name="Map_ListRoomsMany" xml:space="preserve">
+    <value>{0} rooms</value>
+  </data>
+  <data name="Map_ListHereOne" xml:space="preserve">
+    <value>{0} room at this place</value>
+  </data>
+  <data name="Map_ListHereMany" xml:space="preserve">
+    <value>{0} rooms at this place</value>
+  </data>
+  <data name="Map_SortedDistance" xml:space="preserve">
+    <value>Sorted by distance</value>
+  </data>
+  <data name="Map_SortedPriceAsc" xml:space="preserve">
+    <value>Price: low to high</value>
+  </data>
+  <data name="Map_SortedPriceDesc" xml:space="preserve">
+    <value>Price: high to low</value>
+  </data>
+  <data name="Map_ShowList" xml:space="preserve">
+    <value>Show the list</value>
+  </data>
+  <data name="Map_BackToMap" xml:space="preserve">
+    <value>Back to the map</value>
+  </data>
+  <data name="Map_CloseRoom" xml:space="preserve">
+    <value>Close</value>
+  </data>
+  <data name="Map_ShrinkRoom" xml:space="preserve">
+    <value>Show less</value>
+  </data>
+  <data name="Map_ExpandRoom" xml:space="preserve">
+    <value>Show more</value>
+  </data>
+  <data name="Map_Share" xml:space="preserve">
+    <value>Share</value>
+  </data>
+  <data name="Map_Save" xml:space="preserve">
+    <value>Save</value>
+  </data>
+  <data name="Map_SaveSoon" xml:space="preserve">
+    <value>Save · soon</value>
+  </data>
+  <data name="Map_SaveLocked" xml:space="preserve">
+    <value>Saving rooms is not available yet</value>
+  </data>
+  <data name="Map_Contact" xml:space="preserve">
+    <value>Contact</value>
+  </data>
 </root>

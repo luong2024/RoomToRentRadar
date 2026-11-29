@@ -16,7 +16,7 @@ namespace RoomToRentRadarUnitTests.PageModels;
 
 /// <summary>SCR-MAP-01 / UC-06 (US05): what the map page searches and shows.</summary>
 [TestFixture]
-public class MapPageModelTests
+public partial class MapPageModelTests
 {
     private static readonly CampusDto Ictu = new("ICTU", "ICT University", "ICTU", 21.5851, 105.8066, true);
     private static readonly CampusDto Tnut = new("TNUT", "Industrial University", "TNUT", 21.54954, 105.84350, false);
@@ -31,6 +31,8 @@ public class MapPageModelTests
     private List<AreaSearchRequest> _requests = null!;
     private Func<AreaSearchRequest, Task<AreaSearchResultDto>> _answer = null!;
     private MapPageModel _model = null!;
+    private IShareService _share = null!;
+    private ISessionStore _sessionStore = null!;
 
     [SetUp]
     public void SetUp()
@@ -61,6 +63,8 @@ public class MapPageModelTests
         // By default the user chose "Not now" earlier, so the map opens at the campus without asking.
         _preferences = new MemoryPreferences();
         _preferences.SetString("map.locationExplained", "1");
+        _share = Substitute.For<IShareService>();
+        _sessionStore = Substitute.For<ISessionStore>();
         _model = CreateModel();
     }
 
@@ -1027,7 +1031,8 @@ public class MapPageModelTests
     // ----------------------------------------------------------------- helpers
 
     private MapPageModel CreateModel() => new(
-        _rooms, _campus, _criteria, _session, _navigation, _location, _preferences, TimeSpan.Zero);
+        _rooms, _campus, _criteria, _session, _navigation, _location, _preferences, _share,
+        () => new RoomDetailPageModel(_rooms, _sessionStore), TimeSpan.Zero);
 
     private void Grant(GeoPoint position)
     {
