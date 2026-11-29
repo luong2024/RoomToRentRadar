@@ -4,6 +4,7 @@ using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.Extensions.DependencyInjection;
+using RoomToRentRadar.Api.Middlewares;
 using RoomToRentRadar.Ports.Contracts.Common;
 using RoomToRentRadar.Ports.Contracts.Requests.Rooms;
 using RoomToRentRadar.Ports.Contracts.Responses.Rooms;
@@ -115,9 +116,11 @@ public sealed class RoomsController : ControllerBase
 
     /// <summary>
     /// searchRoomsInArea: rooms inside a polygon drawn on the map (US05, UC-06, BR-SRCH-07). It is a
-    /// POST only because the polygon travels in the body; it changes nothing.
+    /// POST only because the polygon travels in the body; it changes nothing, so it is not audited.
+    /// An audit write per search would queue on SQLite and break NFR-02 under parallel searches.
     /// </summary>
     [HttpPost("area-search")]
+    [ReadOnlyEndpoint]
     [AllowAnonymous]
     [ProducesResponseType(typeof(AreaSearchResultDto), StatusCodes.Status200OK)]
     [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status400BadRequest)]

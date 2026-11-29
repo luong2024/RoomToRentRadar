@@ -3,6 +3,9 @@ using System.Text;
 using System.Text.Json;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Mvc.Testing;
+using Microsoft.Extensions.DependencyInjection;
+using RoomToRentRadar.Ports.Contracts.Requests.Audit;
+using RoomToRentRadar.Ports.Outbound.Repositories;
 
 namespace RoomToRentRadarUnitTests.Api;
 
@@ -118,6 +121,25 @@ public class AreaSearchEndpointIntegrationTests
         });
     }
 
+    [Test]
+    public async Task PostAreaSearch_ChangesNothing_WritesNoAuditEntry()
+    {
+        var before = await CountAuditEntriesAsync();
+
+        using var found = await PostOkAsync(Body());
+        var rejected = await PostAsync(Body(campus: "\"NOPE\""));
+
+        Assert.That(rejected.StatusCode, Is.EqualTo(HttpStatusCode.BadRequest));
+        Assert.That(await CountAuditEntriesAsync(), Is.EqualTo(before));
+
+        // Control: a request that is a security event is still audited (BR-AUD-01).
+        await _client.PostAsync("/api/auth/login", new StringContent(
+            """{"email":"nobody@example.invalid","password":"Wrong-password-1"}""",
+            Encoding.UTF8,
+            "application/json"));
+        Assert.That(await CountAuditEntriesAsync(), Is.GreaterThan(before));
+    }
+
     private static IEnumerable<TestCaseData> BadBodies()
     {
         var point = """{"latitude":21.58,"longitude":105.80}""";
@@ -201,6 +223,14 @@ public class AreaSearchEndpointIntegrationTests
 
         Assert.That(response.StatusCode, Is.EqualTo(HttpStatusCode.OK), text);
         return JsonDocument.Parse(text);
+    }
+
+    private async Task<int> CountAuditEntriesAsync()
+    {
+        using var scope = _factory.Services.CreateScope();
+        var repository = scope.ServiceProvider.GetRequiredService<IAuditLogRepository>();
+
+        return (await repository.QueryAsync(new AuditLogQueryRequest())).TotalCount;
     }
 
     private static string[] Ids(JsonElement root) =>
