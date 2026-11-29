@@ -1,6 +1,6 @@
 # ADR-006: Mapsui with OpenStreetMap tiles + in-process spatial filtering
 
-- **Status:** Accepted (revised 2026-11-29: map library changed from .NET MAUI Maps)
+- **Status:** Accepted (revised 2026-11-29: map library changed from .NET MAUI Maps; overlapping price pins are grouped on the client)
 - **Date:** 2026-11-11
 - **Related:** US05, US08 (pin drop), BR-SRCH-03, BR-SRCH-07, BR-SRCH-09, BR-SRCH-10, BR-LOC-01, BR-LOC-02, ADR-002, ADR-007
 
@@ -32,7 +32,7 @@ The first version of this ADR chose .NET MAUI Maps (Google Maps on Android). On 
 - **Location** (BR-LOC-01..02): Android "while in use" permission, asked when a signed-in user first opens the map, used to centre the map and for directions (ADR-007), never stored.
 - **Pin-drop for landlords** instead of paid geocoding: map opens at campus, landlord drags the pin to the house; address text typed manually.
 - **Server spatial search:** `SELECT … WHERE Status='Available' AND Latitude BETWEEN … AND Longitude BETWEEN …` (bbox of polygon or of the distance circle), then Domain services `HaversineDistanceCalculator` and `PolygonContainment` (ray casting) do the exact filtering and distance sort. A short-lived (30 s) in-memory read cache of Available room cards in the API keeps search p95 < 300 ms.
-- Client-side clustering is not needed at ≤ 200 pins (BR-SRCH-07); price-label pins.
+- **Pins** show the short price. Price pins are wide, so pins that would overlap at the current zoom are grouped on the client into a count bubble (`Services/Maps/Core/PinClusterer`, pure C#, no clustering library; at most 200 rooms, BR-SRCH-07). Tapping a bubble zooms in; a bubble whose rooms lie within 20 m of each other lists them instead. The selected room keeps its own pin. The server does not cluster.
 
 ## Consequences
 - Positive: free, with no key or billing; price-label pins and dashed outlines are drawn directly; zero spatial infrastructure; fully unit-testable geometry.
