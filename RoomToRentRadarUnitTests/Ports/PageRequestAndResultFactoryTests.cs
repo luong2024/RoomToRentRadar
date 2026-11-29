@@ -112,4 +112,37 @@ public class PageRequestAndResultFactoryTests
         Assert.Throws<ArgumentOutOfRangeException>(() =>
             PagedResultFactory.Create(Array.Empty<string>(), totalCount: -1, page));
     }
+
+    [Test]
+    public void Skip_WhenPageNumberIsIntMaxValue_DoesNotOverflow()
+    {
+        var page = PageRequest.Validate(pageNumber: int.MaxValue, pageSize: PageRequest.MaxPageSize);
+
+        var expectedSkip = ((long)int.MaxValue - 1) * PageRequest.MaxPageSize;
+        Assert.That(page.Skip, Is.EqualTo(expectedSkip));
+        Assert.That(page.Skip, Is.GreaterThan(0L));
+    }
+
+    [Test]
+    public void PagedResultFactory_Create_WhenItemsIsNull_ThrowsArgumentNullException()
+    {
+        var page = PageRequest.Normalize();
+
+        Assert.Throws<ArgumentNullException>(() =>
+            PagedResultFactory.Create<string>(null!, totalCount: 0, page));
+    }
+
+    [Test]
+    public void PagedResultFactory_Create_WhenPageIsNull_ThrowsArgumentNullException()
+    {
+        Assert.Throws<ArgumentNullException>(() =>
+            PagedResultFactory.Create(Array.Empty<string>(), totalCount: 0, page: null!));
+    }
+
+    [Test]
+    public void PagedResultFactory_Empty_WhenPageIsNull_ThrowsArgumentNullException()
+    {
+        Assert.Throws<ArgumentNullException>(() =>
+            PagedResultFactory.Empty<string>(null!));
+    }
 }

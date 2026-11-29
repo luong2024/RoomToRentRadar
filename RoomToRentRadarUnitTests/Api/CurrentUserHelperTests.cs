@@ -92,6 +92,45 @@ public class CurrentUserHelperTests
         Assert.That(CurrentUserHelper.GetRole(anonymous), Is.Null);
     }
 
+    [Test]
+    public void IsAuthenticated_CoversNullAnonymousAndAuthenticatedPrincipals()
+    {
+        var anonymous = new ClaimsPrincipal(new ClaimsIdentity());
+        var authenticated = CreatePrincipal(authenticated: true, new Claim(JwtRegisteredClaimNames.Sub, "u-1"));
+
+        Assert.That(CurrentUserHelper.IsAuthenticated(null), Is.False);
+        Assert.That(CurrentUserHelper.IsAuthenticated(anonymous), Is.False);
+        Assert.That(CurrentUserHelper.IsAuthenticated(authenticated), Is.True);
+    }
+
+    [Test]
+    public void GetRequiredUserId_WhenAuthenticatedWithoutSubjectClaim_ThrowsInvalidTokenException()
+    {
+        var principal = CreatePrincipal(authenticated: true);
+
+        Assert.Throws<InvalidTokenException>(() => CurrentUserHelper.GetRequiredUserId(principal));
+    }
+
+    [Test]
+    public void GetOptionalUserId_WhenAuthenticatedWithoutOrBlankSubjectClaim_ReturnsNull()
+    {
+        var missingClaim = CreatePrincipal(authenticated: true);
+        var blankClaim = CreatePrincipal(authenticated: true, new Claim(JwtRegisteredClaimNames.Sub, "   "));
+
+        Assert.That(CurrentUserHelper.GetOptionalUserId(missingClaim), Is.Null);
+        Assert.That(CurrentUserHelper.GetOptionalUserId(blankClaim), Is.Null);
+    }
+
+    [Test]
+    public void GetRole_WhenAuthenticatedWithoutOrBlankRoleClaim_ReturnsNull()
+    {
+        var missingRole = CreatePrincipal(authenticated: true, new Claim(JwtRegisteredClaimNames.Sub, "u-1"));
+        var blankRole = CreatePrincipal(authenticated: true, new Claim(ClaimTypes.Role, "   "));
+
+        Assert.That(CurrentUserHelper.GetRole(missingRole), Is.Null);
+        Assert.That(CurrentUserHelper.GetRole(blankRole), Is.Null);
+    }
+
     private static ClaimsPrincipal CreatePrincipal(bool authenticated, params Claim[] claims)
     {
         var identity = authenticated
