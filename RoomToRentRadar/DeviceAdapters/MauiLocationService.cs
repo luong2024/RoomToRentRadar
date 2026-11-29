@@ -28,13 +28,13 @@ public sealed class MauiLocationService : ILocationService
     public event EventHandler<GeoPoint>? PositionChanged;
 
     public Task<bool> IsGrantedAsync() => MainThread.InvokeOnMainThreadAsync(async () =>
-        await Permissions.CheckStatusAsync<Permissions.LocationWhenInUse>() == PermissionStatus.Granted);
+        IsUsable(await Permissions.CheckStatusAsync<Permissions.LocationWhenInUse>()));
 
     public Task<bool> RequestAsync() => MainThread.InvokeOnMainThreadAsync(async () =>
     {
         try
         {
-            return await Permissions.RequestAsync<Permissions.LocationWhenInUse>() == PermissionStatus.Granted;
+            return IsUsable(await Permissions.RequestAsync<Permissions.LocationWhenInUse>());
         }
         catch (Exception exception)
         {
@@ -127,6 +127,11 @@ public sealed class MauiLocationService : ILocationService
             MainThread.BeginInvokeOnMainThread(() => PositionChanged?.Invoke(this, position));
         }
     }
+
+    // Android reports Restricted when only the approximate location was allowed, which is enough here.
+    private static bool IsUsable(PermissionStatus status) =>
+        status == PermissionStatus.Granted ||
+        (status == PermissionStatus.Restricted && DeviceInfo.Current.Platform == DevicePlatform.Android);
 
     private static GeoPoint ToPoint(Location location) => new(location.Latitude, location.Longitude);
 }

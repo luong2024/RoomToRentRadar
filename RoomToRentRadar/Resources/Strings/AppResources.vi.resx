@@ -1247,4 +1247,10 @@
   <data name="Map_NoNearbyChange" xml:space="preserve">
     <value>Học trường khác? Đổi trường</value>
   </data>
+  <data name="Map_Near" xml:space="preserve">
+    <value>Gần {0}</value>
+  </data>
+  <data name="Map_AreaKept" xml:space="preserve">
+    <value>Vùng bạn vẽ vẫn được giữ.</value>
+  </data>
 </root>

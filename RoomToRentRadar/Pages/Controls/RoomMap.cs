@@ -228,18 +228,28 @@ public sealed class RoomMap : ContentView
         }).ToArray();
         var factory = new GeometryFactory();
 
-        if (scene.IsAreaClosed && coordinates.Length >= 3)
+        var closed = scene.IsAreaClosed && coordinates.Length >= 3;
+        if (closed)
         {
             var ring = factory.CreatePolygon([.. coordinates, coordinates[0]]);
             yield return Shape(ring, new VectorStyle
             {
                 Fill = new MapBrush(new MapColor(teal.R, teal.G, teal.B, 46)),
-                Outline = new Pen(line, 2.5) { PenStyle = PenStyle.Dash }
+                // While drawing, the edges are drawn below so that only the closing one is dashed.
+                Outline = scene.ShowAreaPoints ? null : new Pen(line, 2.5) { PenStyle = PenStyle.Dash }
             });
         }
-        else if (coordinates.Length >= 2)
+
+        if (coordinates.Length >= 2 && (!closed || scene.ShowAreaPoints))
         {
-            yield return Shape(factory.CreateLineString(coordinates), new VectorStyle { Line = new Pen(line, 2.5) });
+            yield return Shape(factory.CreateLineString(coordinates), Stroke(new Pen(line, 2.5)));
+        }
+
+        if (closed && scene.ShowAreaPoints)
+        {
+            yield return Shape(
+                factory.CreateLineString([coordinates[^1], coordinates[0]]),
+                Stroke(new Pen(line, 2.0) { PenStyle = PenStyle.Dash }));
         }
 
         if (!scene.ShowAreaPoints)
@@ -308,6 +318,9 @@ public sealed class RoomMap : ContentView
             });
         }
     }
+
+    // Without a null outline the library draws a grey border around every line.
+    private static VectorStyle Stroke(Pen pen) => new() { Line = pen, Outline = null };
 
     private static GeometryFeature Shape(Geometry geometry, IStyle style)
     {

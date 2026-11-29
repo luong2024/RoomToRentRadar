@@ -133,16 +133,18 @@ public partial class MapPageModel : BasePageModel
     public partial MapCamera? Camera { get; set; }
 
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(IsBrowsing), nameof(IsDrawing), nameof(ShowControls), nameof(ShowResultChip), nameof(ShowAreaCard), nameof(ShowLocationOff))]
+    [NotifyPropertyChangedFor(nameof(IsBrowsing), nameof(IsDrawing), nameof(ShowControls), nameof(ShowResultChip), nameof(ShowAreaCard), nameof(ShowLocationOff),
+        nameof(ShowLocateButton), nameof(ShowClearInEmptyState), nameof(ShowAreaKept))]
     public partial MapMode Mode { get; set; }
 
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(IsBrowsing), nameof(ShowControls), nameof(ShowResultChip), nameof(ShowAreaCard), nameof(ShowLocationOff))]
+    [NotifyPropertyChangedFor(nameof(IsBrowsing), nameof(ShowControls), nameof(ShowResultChip), nameof(ShowAreaCard), nameof(ShowLocationOff),
+        nameof(ShowLocateButton))]
     public partial bool IsGuest { get; set; }
 
     /// <summary>The explanation shown before the system asks (BR-LOC-01).</summary>
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(ShowLocationOff))]
+    [NotifyPropertyChangedFor(nameof(ShowLocationOff), nameof(ShowControls), nameof(ShowLocateButton))]
     public partial bool ShowLocationPrompt { get; set; }
 
     [ObservableProperty]
@@ -153,7 +155,7 @@ public partial class MapPageModel : BasePageModel
     public partial string LocationOffText { get; set; } = string.Empty;
 
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(ShowEmptyResult))]
+    [NotifyPropertyChangedFor(nameof(ShowEmptyResult), nameof(ShowClearInEmptyState), nameof(ShowLocateButton))]
     public partial bool ShowNoRoomsNearby { get; set; }
 
     [ObservableProperty]
@@ -176,14 +178,15 @@ public partial class MapPageModel : BasePageModel
     public partial string ResultSubtitle { get; set; } = string.Empty;
 
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(ShowEmptyResult))]
+    [NotifyPropertyChangedFor(
+        nameof(ShowEmptyResult), nameof(ShowClearInEmptyState), nameof(ShowResultChip), nameof(ShowAreaCard))]
     public partial bool IsEmptyResult { get; set; }
 
     [ObservableProperty]
     public partial bool IsTruncated { get; set; }
 
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(HasError))]
+    [NotifyPropertyChangedFor(nameof(HasError), nameof(ShowAreaKept))]
     public partial string ErrorText { get; set; } = string.Empty;
 
     [ObservableProperty]
@@ -210,7 +213,7 @@ public partial class MapPageModel : BasePageModel
     public partial bool CanShowRooms { get; set; }
 
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(CampusChipDescription))]
+    [NotifyPropertyChangedFor(nameof(CampusChipDescription), nameof(CampusChipText))]
     public partial string CampusName { get; set; } = ICampusSelectionService.DefaultCampusId;
 
     [ObservableProperty]
@@ -222,16 +225,27 @@ public partial class MapPageModel : BasePageModel
     public bool IsDrawing => Mode == MapMode.Drawing;
 
     /// <summary>The campus chip, filters and quick radius row; drawing replaces them with its own bar.</summary>
-    public bool ShowControls => !IsGuest && Mode != MapMode.Drawing;
+    public bool ShowControls => !IsGuest && !ShowLocationPrompt && Mode != MapMode.Drawing;
 
-    public bool ShowResultChip => IsBrowsing && HasResult;
+    // An empty result has its own card, so the chip and the area card give way to it.
+    public bool ShowResultChip => IsBrowsing && HasResult && !IsEmptyResult;
 
-    public bool ShowAreaCard => !IsGuest && Mode is MapMode.Radius or MapMode.Area && HasResult;
+    public bool ShowAreaCard =>
+        !IsGuest && Mode is MapMode.Radius or MapMode.Area && HasResult && !IsEmptyResult;
+
+    public bool ShowLocateButton => IsBrowsing && !ShowLocationPrompt && !ShowNoRoomsNearby;
 
     public bool ShowLocationOff => IsBrowsing && IsLocationOff && !ShowLocationPrompt;
 
     /// <summary>The ordinary "no rooms here" state; the "nothing near you" card replaces it.</summary>
     public bool ShowEmptyResult => IsEmptyResult && !ShowNoRoomsNearby;
+
+    public bool ShowClearInEmptyState => ShowEmptyResult && !IsBrowsing;
+
+    /// <summary>A failed search keeps a drawn area, and says so.</summary>
+    public bool ShowAreaKept => HasError && Mode == MapMode.Area;
+
+    public string CampusChipText => Text("Map_Near", CampusName);
 
     public bool HasError => ErrorText.Length > 0;
 
@@ -986,6 +1000,7 @@ public partial class MapPageModel : BasePageModel
 
         OnPropertyChanged(nameof(SearchThisAreaText));
         OnPropertyChanged(nameof(CampusChipDescription));
+        OnPropertyChanged(nameof(CampusChipText));
         OnPropertyChanged(nameof(FiltersDescription));
     }
 

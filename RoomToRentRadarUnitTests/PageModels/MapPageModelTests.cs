@@ -863,6 +863,24 @@ public class MapPageModelTests
     }
 
     [Test]
+    public async Task EmptyArea_ShowsOneCardWithAWayOut()
+    {
+        await OpenAsync();
+        Assert.That(_model.ShowClearInEmptyState, Is.False);
+        _answer = _ => Task.FromResult(Result(0));
+
+        await _model.SelectRadiusCommand.ExecuteAsync(_model.RadiusChips[1]);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(_model.ShowEmptyResult, Is.True);
+            Assert.That(_model.ShowClearInEmptyState, Is.True);
+            Assert.That(_model.ShowAreaCard, Is.False);
+            Assert.That(_model.ShowResultChip, Is.False);
+        });
+    }
+
+    [Test]
     public async Task ServerError_ShowsTheMappedMessage()
     {
         _answer = _ => throw new ApiException(
@@ -892,6 +910,7 @@ public class MapPageModelTests
             Assert.That(_model.IsOffline, Is.True);
             Assert.That(_model.ErrorText, Is.EqualTo("No internet connection."));
             Assert.That(_model.Scene.AreaPoints, Has.Count.EqualTo(3));
+            Assert.That(_model.ShowAreaKept, Is.True);
         });
 
         _answer = _ => Task.FromResult(Result(2));

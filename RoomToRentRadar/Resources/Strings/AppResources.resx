@@ -1246,4 +1246,10 @@
   <data name="Map_NoNearbyChange" xml:space="preserve">
     <value>Study somewhere else? Change campus</value>
   </data>
+  <data name="Map_Near" xml:space="preserve">
+    <value>Near {0}</value>
+  </data>
+  <data name="Map_AreaKept" xml:space="preserve">
+    <value>Your drawn area is kept.</value>
+  </data>
 </root>
