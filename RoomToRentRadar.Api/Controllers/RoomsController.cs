@@ -19,22 +19,26 @@ public sealed class RoomsController : ControllerBase
     private readonly IGetRoomDetailUseCase? _getRoomDetailUseCase;
     private readonly IGetSimilarRoomsUseCase? _getSimilarRoomsUseCase;
     private readonly IGetRoomTravelTimesUseCase? _getRoomTravelTimesUseCase;
+    private readonly ISearchRoomsInAreaUseCase? _searchRoomsInAreaUseCase;
 
     [ActivatorUtilitiesConstructor]
     public RoomsController(
         ISearchRoomsUseCase searchRoomsUseCase,
         IGetRoomDetailUseCase getRoomDetailUseCase,
         IGetSimilarRoomsUseCase getSimilarRoomsUseCase,
-        IGetRoomTravelTimesUseCase getRoomTravelTimesUseCase)
+        IGetRoomTravelTimesUseCase getRoomTravelTimesUseCase,
+        ISearchRoomsInAreaUseCase searchRoomsInAreaUseCase)
     {
         ArgumentNullException.ThrowIfNull(searchRoomsUseCase);
         ArgumentNullException.ThrowIfNull(getRoomDetailUseCase);
         ArgumentNullException.ThrowIfNull(getSimilarRoomsUseCase);
         ArgumentNullException.ThrowIfNull(getRoomTravelTimesUseCase);
+        ArgumentNullException.ThrowIfNull(searchRoomsInAreaUseCase);
         _searchRoomsUseCase = searchRoomsUseCase;
         _getRoomDetailUseCase = getRoomDetailUseCase;
         _getSimilarRoomsUseCase = getSimilarRoomsUseCase;
         _getRoomTravelTimesUseCase = getRoomTravelTimesUseCase;
+        _searchRoomsInAreaUseCase = searchRoomsInAreaUseCase;
     }
 
     /// <summary>
@@ -106,6 +110,27 @@ public sealed class RoomsController : ControllerBase
         }
 
         var result = await _searchRoomsUseCase.ExecuteAsync(safeRequest, ct);
+        return Ok(result);
+    }
+
+    /// <summary>
+    /// searchRoomsInArea: rooms inside a polygon drawn on the map (US05, UC-06, BR-SRCH-07). It is a
+    /// POST only because the polygon travels in the body; it changes nothing.
+    /// </summary>
+    [HttpPost("area-search")]
+    [AllowAnonymous]
+    [ProducesResponseType(typeof(AreaSearchResultDto), StatusCodes.Status200OK)]
+    [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status400BadRequest)]
+    public async Task<ActionResult<AreaSearchResultDto>> SearchRoomsInArea(
+        [FromBody] AreaSearchRequest request,
+        CancellationToken ct)
+    {
+        if (_searchRoomsInAreaUseCase == null)
+        {
+            return StatusCode(StatusCodes.Status501NotImplemented);
+        }
+
+        var result = await _searchRoomsInAreaUseCase.ExecuteAsync(request, ct);
         return Ok(result);
     }
 
