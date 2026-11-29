@@ -23,6 +23,11 @@ public sealed record MapScene
     public bool ShowAreaPoints { get; init; }
 
     public bool IsAreaInvalid { get; init; }
+
+    /// <summary>The rooms found by the shown search.</summary>
+    public IReadOnlyList<MapPin> Pins { get; init; } = [];
+
+    public string? SelectedRoomId { get; init; }
 }
 
 public sealed record MapMarker(GeoPoint Position, string Label);

@@ -18,10 +18,17 @@ public static class MapGeometry
 
     public static double DistanceMeters(GeoPoint a, GeoPoint b)
     {
+        var (east, north) = OffsetMeters(a, b);
+        return double.Hypot(east, north);
+    }
+
+    /// <summary>How far apart two points are along each direction, both as positive distances.</summary>
+    public static (double East, double North) OffsetMeters(GeoPoint a, GeoPoint b)
+    {
         var meanLatitude = (a.Latitude + b.Latitude) / 2.0;
-        return double.Hypot(
-            (b.Longitude - a.Longitude) * MetersPerDegreeLongitude(meanLatitude),
-            (b.Latitude - a.Latitude) * MetersPerDegreeLatitude);
+        return (
+            Math.Abs(b.Longitude - a.Longitude) * MetersPerDegreeLongitude(meanLatitude),
+            Math.Abs(b.Latitude - a.Latitude) * MetersPerDegreeLatitude);
     }
 
     /// <summary>BR-SRCH-09: a circle as a 20-point polygon, the most BR-SRCH-07 allows.</summary>

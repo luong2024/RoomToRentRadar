@@ -213,12 +213,16 @@ Content: rent range slider (0–10M, step 100k) + quick chips (*Under 1.5M*, *Un
 └──────────────────────────────────────────┘
 Draw mode: "Draw your area. Tap the map to add points. Tap the first point to finish."
            "4 of 20 points · 2 rooms inside"   [undo] Undo  [x] Clear  [check] Show rooms
-Radius:    dashed circle · "3 rooms within 500 m"  [list] List  [lock] Save area
+Radius:    dashed circle · "3 rooms within 500 m"  [x] Clear area  [lock] Save area
 ```
 - **Guest:** sign-in sheet over the dimmed map (*Sign in* / *Create account* / *Back to the list*); no search and no location request (BR-AUTH-07).
 - **First open when signed in:** full screen explaining location use (*Allow location* / *Not now, start at my campus*), then the system dialog (BR-LOC-01).
 - The map starts at the user, otherwise at the selected campus; changing the campus chip moves the map and redraws the radius.
-- **Pin tap:** preview card at the bottom (photo, price, title, area · type, distance to campus, verified; *Directions*, *Save* locked until US06, share). **Card tap:** details sheet over the map, half then full height, with the SCR-ROOM-01 content and an action row (*Directions*, *Save* locked, *Share*, *Contact*); closing returns to the same map position. No page change.
+- **Pins:** each room shows its short price (§6). Pins that would overlap at the current zoom share a count bubble; tapping it zooms in, and rooms closer than 20 m to each other are listed instead.
+- **Pin tap:** preview card at the bottom (photo, price, title, area · type, distance to campus, verified; *View details*, *Save* locked until US06, share). The card uses the search result only (`BR-SRCH-07`), so travel times appear in the sheet.
+- **Card tap, *View details* or drag up:** details sheet over the map, half then full height, without a page change. Half: title, rent, deposit, verified, area · type, distance, actions (*Show more*, *Save* locked, *Share*, *Contact*) and photos. Full: the SCR-ROOM-01 content with its contact bar, over the tab bar. Closing returns to the same map position; *Back* closes one layer at a time (full → half → card → map).
+- **List:** the list button shows the same results; choosing a room moves the map to it and opens its half sheet.
+- *Directions* joins the card and the sheet with task T05.4.
 - Sort comes from the filter sheet (`distance`, `price_asc`, `price_desc`; `newest` is sent as `distance`); the list view shows that order. *Save area* is shown locked until saved searches ship (UC-07).
 - **States:** loading "Finding rooms…"; truncated "Showing the 200 nearest rooms. Zoom in to see more."; invalid area ("Use 3 to 20 points." / "Edges can't cross." / "This area is larger than 100 km².") with *Show rooms* disabled; empty "No rooms here yet" + *Clear area*; offline banner + *Retry*, drawn area kept; location off banner + *Turn on*; no rooms around the user: "No rooms near you yet" + *Show rooms around ICTU* / change campus; visible area above 100 km²: *Search this area* disabled, "Zoom in to search".
 - API: `searchRoomsInArea`, `createSavedSearch`. US05. Tasks: T05.1 (map, drawing, radius, location, states), T05.3 (pins, preview, sheet, list, saved areas).

@@ -1,0 +1,81 @@
+<?xml version="1.0" encoding="utf-8" ?>
+<ContentView xmlns="http://schemas.microsoft.com/dotnet/2021/maui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2009/xaml"
+             xmlns:cards="clr-namespace:RoomToRentRadar.Pages.Controls.Cards.Models"
+             xmlns:fonts="clr-namespace:Fonts"
+             x:Class="RoomToRentRadar.Pages.Controls.MapPanels.RoomRowView"
+             x:DataType="cards:RoomCardDisplayModel">
+
+    <!-- Photo and facts of one room: the map's preview card and list (design card "MapPreview"). -->
+    <Grid ColumnDefinitions="Auto, *"
+          ColumnSpacing="{StaticResource Space12}"
+          SemanticProperties.Description="{Binding AccessibilityText}">
+        <Border WidthRequest="96"
+                HeightRequest="96"
+                VerticalOptions="Start"
+                Padding="0"
+                StrokeThickness="0"
+                StrokeShape="RoundRectangle 12">
+            <Grid>
+                <!-- The placeholder stays underneath while loading, on failure and without a photo (BR-MED-05). -->
+                <Image Source="room_placeholder.png"
+                       Aspect="AspectFill"
+                       AutomationProperties.IsInAccessibleTree="False" />
+                <Image Aspect="AspectFill"
+                       AutomationProperties.IsInAccessibleTree="False">
+                    <Image.Source>
+                        <!-- ADR-004: thumbnails are cached for seven days. -->
+                        <UriImageSource Uri="{Binding ThumbnailUri}"
+                                        CacheValidity="7.00:00:00" />
+                    </Image.Source>
+                </Image>
+            </Grid>
+        </Border>
+
+        <VerticalStackLayout Grid.Column="1" Spacing="{StaticResource Space2}">
+            <Grid ColumnDefinitions="*, Auto" ColumnSpacing="{StaticResource Space8}">
+                <Label Style="{StaticResource TextH2}"
+                       Text="{Binding PriceText}"
+                       AutomationProperties.IsInAccessibleTree="False" />
+                <Border Grid.Column="1"
+                        VerticalOptions="Center"
+                        Padding="8,2"
+                        StrokeThickness="0"
+                        StrokeShape="RoundRectangle 999"
+                        IsVisible="{Binding IsVerified}"
+                        BackgroundColor="{AppThemeBinding Light={StaticResource ActionAccentSubtleLight}, Dark={StaticResource ActionAccentSubtleDark}}">
+                    <HorizontalStackLayout Spacing="{StaticResource Space4}">
+                        <Label Text="{x:Static fonts:FluentUI.shield_checkmark_16_regular}"
+                               FontFamily="{x:Static fonts:FluentUI.FontFamily}"
+                               FontSize="14"
+                               VerticalOptions="Center"
+                               AutomationProperties.IsInAccessibleTree="False"
+                               TextColor="{AppThemeBinding Light={StaticResource StatusSuccessTextLight}, Dark={StaticResource StatusSuccessDark}}" />
+                        <Label Style="{StaticResource TextCaption}"
+                               FontFamily="{StaticResource FontFamilySemibold}"
+                               Text="{Binding VerifiedText}"
+                               VerticalOptions="Center"
+                               AutomationProperties.IsInAccessibleTree="False"
+                               TextColor="{AppThemeBinding Light={StaticResource StatusSuccessTextLight}, Dark={StaticResource StatusSuccessDark}}" />
+                    </HorizontalStackLayout>
+                </Border>
+            </Grid>
+            <Label Style="{StaticResource TextBodyMedium}"
+                   FontFamily="{StaticResource FontFamilySemibold}"
+                   TextColor="{AppThemeBinding Light={StaticResource TextPrimaryLight}, Dark={StaticResource TextPrimaryDark}}"
+                   Text="{Binding Title}"
+                   LineHeight="1.2"
+                   MaxLines="2"
+                   LineBreakMode="TailTruncation"
+                   AutomationProperties.IsInAccessibleTree="False" />
+            <Label Style="{StaticResource TextCaption}"
+                   TextColor="{AppThemeBinding Light={StaticResource TextSecondaryLight}, Dark={StaticResource TextSecondaryDark}}"
+                   Text="{Binding MetaText}"
+                   AutomationProperties.IsInAccessibleTree="False" />
+            <Label Style="{StaticResource TextCaption}"
+                   TextColor="{AppThemeBinding Light={StaticResource TextSecondaryLight}, Dark={StaticResource TextSecondaryDark}}"
+                   Text="{Binding DistanceText}"
+                   AutomationProperties.IsInAccessibleTree="False" />
+        </VerticalStackLayout>
+    </Grid>
+</ContentView>
