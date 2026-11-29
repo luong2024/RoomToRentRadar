@@ -532,6 +532,73 @@ public class MapPageModelTests
         Assert.That(_requests, Is.Empty);
     }
 
+    // The camera can jump while the user is dragging, so the first report may be somewhere else.
+
+    [Test]
+    public async Task MovingTheMapBeforeTheCameraArrives_OffersToSearchThere()
+    {
+        await _model.InitializeAsync();
+
+        await _model.ViewportChangedCommand.ExecuteAsync(Screen(21.62, 105.84));
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(_requests, Is.Empty);
+            Assert.That(_model.ShowSearchThisArea, Is.True);
+            Assert.That(_model.CanSearchThisArea, Is.True);
+        });
+
+        await _model.SearchThisAreaCommand.ExecuteAsync(null);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(_requests.Single().Polygon[0].Latitude, Is.EqualTo(21.61).Within(1e-9));
+            Assert.That(_model.ShowSearchThisArea, Is.False);
+        });
+
+        // The user chose this view: passing over the old destination starts nothing by itself.
+        await _model.ViewportChangedCommand.ExecuteAsync(Screen(Ictu));
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(_requests, Has.Count.EqualTo(1));
+            Assert.That(_model.ShowSearchThisArea, Is.True);
+        });
+    }
+
+    [TestCase(21.59, 105.81)]
+    [TestCase(21.90, 106.20)]
+    public async Task ZoomingOutBeforeTheCameraArrives_SaysToZoomIn(double latitude, double longitude)
+    {
+        await _model.InitializeAsync();
+
+        await _model.ViewportChangedCommand.ExecuteAsync(new MapViewport(
+            new(latitude - 0.09, longitude - 0.07), new(latitude + 0.09, longitude + 0.07)));
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(_requests, Is.Empty);
+            Assert.That(_model.ShowSearchThisArea, Is.True);
+            Assert.That(_model.CanSearchThisArea, Is.False);
+            Assert.That(_model.SearchThisAreaText, Is.EqualTo("Zoom in to search"));
+        });
+    }
+
+    [Test]
+    public async Task TheCameraArrivingAfterAnotherReport_SearchesAndRemovesTheOffer()
+    {
+        await _model.InitializeAsync();
+        await _model.ViewportChangedCommand.ExecuteAsync(Screen(21.02, 105.83));
+
+        await _model.ViewportChangedCommand.ExecuteAsync(Screen(Ictu));
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(_requests, Has.Count.EqualTo(1));
+            Assert.That(_model.ShowSearchThisArea, Is.False);
+        });
+    }
+
     [Test]
     public async Task ReturningToThePage_DoesNotSearchAgain()
     {

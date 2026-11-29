@@ -394,10 +394,17 @@ public partial class MapPageModel : BasePageModel
     }
 
     [RelayCommand(AllowConcurrentExecutions = true)]
-    private Task SearchThisAreaAsync() =>
-        IsBrowsing && _screen is not null && MapGeometry.ViewportArea(_screen) is not null
-            ? SearchScreenAsync(_screen)
-            : Task.CompletedTask;
+    private Task SearchThisAreaAsync()
+    {
+        if (!IsBrowsing || _screen is null || MapGeometry.ViewportArea(_screen) is null)
+        {
+            return Task.CompletedTask;
+        }
+
+        // The user chose this view over wherever the camera was still heading.
+        _searchScreenWhenReady = false;
+        return SearchScreenAsync(_screen);
+    }
 
     [RelayCommand(AllowConcurrentExecutions = true)]
     private Task SelectRadiusAsync(RadiusChip chip)
@@ -749,8 +756,9 @@ public partial class MapPageModel : BasePageModel
     {
         if (_searchScreenWhenReady)
         {
+            var searchable = MapGeometry.ViewportArea(screen) is not null;
             // The map may still report where it was before the camera moved.
-            if (Camera is { } camera && Contains(screen, camera.Center) && MapGeometry.ViewportArea(screen) is not null)
+            if (Camera is { } camera && Contains(screen, camera.Center) && searchable)
             {
                 _searchScreenWhenReady = false;
                 var aroundUser = _aroundUser;
@@ -758,6 +766,9 @@ public partial class MapPageModel : BasePageModel
                 return aroundUser ? SearchAroundUserAsync(screen, camera.Center) : SearchScreenAsync(screen);
             }
 
+            // Or the user moved the map first and it never arrives: offer to search what is shown.
+            ShowSearchThisArea = IsBrowsing;
+            CanSearchThisArea = searchable;
             return Task.CompletedTask;
         }
 
