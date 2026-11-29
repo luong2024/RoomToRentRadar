@@ -76,6 +76,8 @@ public partial class MapPageModel : BasePageModel
     private readonly TimeSpan _liveCountDelay;
 
     private bool _initialized;
+    // Set from whichever thread reports a session change; acted on when the page appears.
+    private volatile bool _visitorChanged;
     private bool _searchScreenWhenReady;
     // The pending first search is around the user, so finding nothing gets its own message.
     private bool _aroundUser;
@@ -123,7 +125,7 @@ public partial class MapPageModel : BasePageModel
         UpdateTexts();
         _ = new WeakCriteriaSubscription(this, _criteria);
         // Both live as long as the app, so there is nothing to unsubscribe.
-        _session.RoleChanged += (_, _) => Reset();
+        _session.RoleChanged += (_, _) => _visitorChanged = true;
     }
 
     public ObservableCollection<RadiusChip> RadiusChips { get; }
@@ -270,6 +272,12 @@ public partial class MapPageModel : BasePageModel
     /// </summary>
     public async Task InitializeAsync()
     {
+        if (_visitorChanged)
+        {
+            _visitorChanged = false;
+            Reset();
+        }
+
         if (_session.CurrentRole is null)
         {
             EnterGuest();
@@ -326,9 +334,7 @@ public partial class MapPageModel : BasePageModel
             return;
         }
 
-        var west = new GeoPoint(screen.Center.Latitude, screen.SouthWest.Longitude);
-        var east = new GeoPoint(screen.Center.Latitude, screen.NorthEast.Longitude);
-        MoveCamera(screen.Center, MapGeometry.DistanceMeters(west, east));
+        MoveCamera(screen.Center, MapGeometry.WidthMeters(screen));
     }
 
     [RelayCommand]
@@ -965,7 +971,7 @@ public partial class MapPageModel : BasePageModel
                 UpdateTexts();
             }
         }
-        catch (Exception exception) when (exception is ApiException or HttpRequestException or OperationCanceledException)
+        catch (Exception)
         {
             // The count is a preview only; "Show rooms" reports any real failure.
         }

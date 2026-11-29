@@ -110,10 +110,18 @@ public sealed class MauiLocationService : ILocationService
 #if ANDROID
         if (deviceLocation)
         {
-            var intent = new Android.Content.Intent(Android.Provider.Settings.ActionLocationSourceSettings);
-            intent.AddFlags(Android.Content.ActivityFlags.NewTask);
-            Android.App.Application.Context.StartActivity(intent);
-            return;
+            try
+            {
+                var intent = new Android.Content.Intent(Android.Provider.Settings.ActionLocationSourceSettings);
+                intent.AddFlags(Android.Content.ActivityFlags.NewTask);
+                Android.App.Application.Context.StartActivity(intent);
+                return;
+            }
+            catch (Android.Content.ActivityNotFoundException exception)
+            {
+                // Some devices have no such screen; the app settings are the next best place.
+                _logger.LogWarning(exception, "The location settings could not be opened.");
+            }
         }
 #endif
         AppInfo.Current.ShowSettingsUI();

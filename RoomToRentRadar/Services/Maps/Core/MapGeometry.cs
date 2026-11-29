@@ -57,6 +57,11 @@ public static class MapGeometry
                Math.Abs(currentWidth - width) > ZoomShare * width;
     }
 
+    /// <summary>Ground width of the screen; correct even when it spans more than half the world.</summary>
+    public static double WidthMeters(MapViewport screen) =>
+        (screen.NorthEast.Longitude - screen.SouthWest.Longitude) *
+        MetersPerDegreeLongitude(screen.Center.Latitude);
+
     private static double MetersPerDegreeLongitude(double latitude) =>
         MetersPerDegreeLongitudeAtEquator * Math.Cos(latitude * Math.PI / 180.0);
 }

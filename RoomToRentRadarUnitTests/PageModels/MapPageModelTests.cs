@@ -147,6 +147,7 @@ public class MapPageModelTests
         await _model.ShowRoomsCommand.ExecuteAsync(null);
 
         _session.RoleChanged += Raise.Event();
+        await _model.InitializeAsync();
 
         Assert.Multiple(() =>
         {

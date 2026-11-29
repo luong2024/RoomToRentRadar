@@ -96,4 +96,12 @@ public class MapGeometryTests
                 Math.Pow(Math.Sin(Radians(b.Longitude - a.Longitude) / 2), 2);
         return 2 * 6_371_000 * Math.Asin(Math.Sqrt(h));
     }
+
+    [Test]
+    public void WidthMeters_OfAWorldWideScreen_IsNotTheShortWayRound()
+    {
+        var world = new MapViewport(new GeoPoint(-60, -170), new GeoPoint(60, 170));
+
+        Assert.That(MapGeometry.WidthMeters(world), Is.GreaterThan(30_000_000));
+    }
 }
