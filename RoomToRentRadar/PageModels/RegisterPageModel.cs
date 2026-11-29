@@ -1,4 +1,3 @@
-using System.ComponentModel;
 using System.Text.RegularExpressions;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
@@ -92,7 +91,7 @@ public partial class RegisterPageModel : ObservableObject
         _sessionStore = sessionStore ?? throw new ArgumentNullException(nameof(sessionStore));
         _navigation = navigation ?? throw new ArgumentNullException(nameof(navigation));
         UpdateRoleState();
-        _ = new WeakLocalizationSubscription(this);
+        _ = new WeakLocalizationSubscription<RegisterPageModel>(this, static vm => vm.UpdateRoleState());
     }
 
     partial void OnRoleChanged(string value)
@@ -265,24 +264,5 @@ public partial class RegisterPageModel : ObservableObject
     private async Task NavigateToLoginAsync()
     {
         await _navigation.GoToAsync("//" + AppRoutes.Login);
-    }
-
-    private sealed class WeakLocalizationSubscription
-    {
-        private readonly WeakReference<RegisterPageModel> _target;
-
-        public WeakLocalizationSubscription(RegisterPageModel target)
-        {
-            _target = new WeakReference<RegisterPageModel>(target);
-            LocalizedStrings.Instance.PropertyChanged += OnPropertyChanged;
-        }
-
-        private void OnPropertyChanged(object? sender, PropertyChangedEventArgs e)
-        {
-            if (_target.TryGetTarget(out var target))
-                target.UpdateRoleState();
-            else
-                LocalizedStrings.Instance.PropertyChanged -= OnPropertyChanged;
-        }
     }
 }

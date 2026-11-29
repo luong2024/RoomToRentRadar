@@ -1,4 +1,3 @@
-using System.ComponentModel;
 using System.Text.RegularExpressions;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
@@ -64,7 +63,7 @@ public partial class LoginPageModel : ObservableObject
         _sessionStore = sessionStore ?? throw new ArgumentNullException(nameof(sessionStore));
         _navigation = navigation ?? throw new ArgumentNullException(nameof(navigation));
 
-        _ = new WeakLocalizationSubscription(this);
+        _ = new WeakLocalizationSubscription<LoginPageModel>(this, static vm => vm.OnLocalizationChanged());
     }
 
     private void OnLocalizationChanged()
@@ -269,24 +268,5 @@ public partial class LoginPageModel : ObservableObject
 #else
         return "UnitTestDevice";
 #endif
-    }
-
-    private sealed class WeakLocalizationSubscription
-    {
-        private readonly WeakReference<LoginPageModel> _target;
-
-        public WeakLocalizationSubscription(LoginPageModel target)
-        {
-            _target = new WeakReference<LoginPageModel>(target);
-            LocalizedStrings.Instance.PropertyChanged += OnPropertyChanged;
-        }
-
-        private void OnPropertyChanged(object? sender, PropertyChangedEventArgs e)
-        {
-            if (_target.TryGetTarget(out var target))
-                target.OnLocalizationChanged();
-            else
-                LocalizedStrings.Instance.PropertyChanged -= OnPropertyChanged;
-        }
     }
 }

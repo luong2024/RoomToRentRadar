@@ -1,3 +1,4 @@
+using RoomToRentRadar.PageModels.Base;
 using RoomToRentRadar.Resources.Strings;
 
 namespace RoomToRentRadar.Pages.Controls.Common;
@@ -57,6 +58,7 @@ public partial class RadaBadge : ContentView
     {
         InitializeComponent();
         ApplyBadgeType();
+        _ = new WeakLocalizationSubscription<RadaBadge>(this, static badge => badge.RefreshDefaultText());
     }
 
     private void OnTextChanged(string? newValue)
@@ -95,7 +97,12 @@ public partial class RadaBadge : ContentView
                 return;
         }
 
-        if (!_hasExplicitText || string.IsNullOrEmpty(Text))
+        RefreshDefaultText();
+    }
+
+    private void RefreshDefaultText()
+    {
+        if (Type != RadaBadgeType.Custom && (!_hasExplicitText || string.IsNullOrEmpty(Text)))
         {
             Text = DefaultTextForType(Type);
         }

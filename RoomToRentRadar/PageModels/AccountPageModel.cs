@@ -1,9 +1,9 @@
-using System.ComponentModel;
 using System.Diagnostics;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using RoomToRentRadar.Client.Adapters.Abstractions;
 using RoomToRentRadar.Client.Adapters.Utilities;
+using RoomToRentRadar.PageModels.Base;
 using RoomToRentRadar.Ports.Contracts.Requests.Auth;
 using RoomToRentRadar.Ports.Contracts.Responses.Auth;
 using RoomToRentRadar.Resources.Strings;
@@ -34,7 +34,8 @@ public partial class AccountPageModel : ObservableObject
     public partial string CampusName { get; set; } = "ICTU";
 
     [ObservableProperty]
-    public partial string LanguageName { get; set; } = "English";
+    public partial string LanguageName { get; set; } =
+        GetLanguageDisplayName(AppResources.Culture ?? System.Globalization.CultureInfo.CurrentUICulture);
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(HasSavedSearches))]
@@ -99,7 +100,7 @@ public partial class AccountPageModel : ObservableObject
             RefreshCampusName();
         }
 
-        _ = new WeakLocalizationSubscription(this);
+        _ = new WeakLocalizationSubscription<AccountPageModel>(this, static vm => vm.OnLocalizationChanged());
     }
 
     private void OnLocalizationChanged()
@@ -323,7 +324,7 @@ public partial class AccountPageModel : ObservableObject
     private void ApplyCultureMetadata(System.Globalization.CultureInfo culture)
     {
         var cultureCode = culture.Name;
-        LanguageName = cultureCode.StartsWith("vi", StringComparison.OrdinalIgnoreCase) ? "Tiếng Việt" : "English";
+        LanguageName = GetLanguageDisplayName(culture);
 
         if (IsGuest)
         {
@@ -334,6 +335,9 @@ public partial class AccountPageModel : ObservableObject
             RoleBadgeText = FormatRoleBadge(_currentUserRole, _currentUserIsVerified, _currentUserAuthProvider, cultureCode);
         }
     }
+
+    private static string GetLanguageDisplayName(System.Globalization.CultureInfo culture) =>
+        culture.Name.StartsWith("vi", StringComparison.OrdinalIgnoreCase) ? "Tiếng Việt" : "English";
 
     [RelayCommand]
     private async Task NavigatePersonalDetailsAsync()
@@ -431,25 +435,6 @@ public partial class AccountPageModel : ObservableObject
                 target.RefreshCampusName();
             else
                 _service.SelectedCampusChanged -= OnSelectedCampusChanged;
-        }
-    }
-
-    private sealed class WeakLocalizationSubscription
-    {
-        private readonly WeakReference<AccountPageModel> _target;
-
-        public WeakLocalizationSubscription(AccountPageModel target)
-        {
-            _target = new WeakReference<AccountPageModel>(target);
-            LocalizedStrings.Instance.PropertyChanged += OnPropertyChanged;
-        }
-
-        private void OnPropertyChanged(object? sender, PropertyChangedEventArgs e)
-        {
-            if (_target.TryGetTarget(out var target))
-                target.OnLocalizationChanged();
-            else
-                LocalizedStrings.Instance.PropertyChanged -= OnPropertyChanged;
         }
     }
 }
