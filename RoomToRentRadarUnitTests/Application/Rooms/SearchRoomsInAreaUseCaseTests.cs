@@ -354,6 +354,18 @@ public class SearchRoomsInAreaUseCaseTests
         await _readModel.DidNotReceiveWithAnyArgs().QueryCandidatesAsync(default!, default);
     }
 
+    [Test]
+    public void ExecuteAsync_HugeUnknownCampusId_IsNotEchoedInTheError()
+    {
+        // The audit log stores the exception message, and anyone can call this endpoint.
+        var huge = new string('x', 100_000);
+
+        var exception = Assert.ThrowsAsync<DomainValidationException>(
+            () => _sut.ExecuteAsync(Request() with { CampusId = huge }));
+
+        Assert.That(exception!.Message, Has.Length.LessThan(100));
+    }
+
     // ----------------------------------------------------------------- helpers
 
     private async Task AssertRejectedAsync(AreaSearchRequest request, string? expectedCode)

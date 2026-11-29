@@ -178,8 +178,8 @@ public sealed class SearchRoomsInAreaUseCase : ISearchRoomsInAreaUseCase
             ? null
             : await _campusRepository.GetByIdAsync(trimmedId, ct).ConfigureAwait(false);
 
-        return campus ?? throw new DomainValidationException(
-            $"Campus with ID '{trimmedId}' not found.", ProblemCodes.CampusNotFound);
+        // The id is not echoed: the audit log stores this message and the body has no useful size limit.
+        return campus ?? throw new DomainValidationException("Campus not found.", ProblemCodes.CampusNotFound);
     }
 
     /// <summary>BR-SRCH-04: primary key per sort option, ties always broken by <c>Id</c> (ordinal).</summary>
