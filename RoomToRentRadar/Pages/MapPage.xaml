@@ -534,7 +534,8 @@
 
         <!-- UC-06 steps 5-6: the card of a tapped pin, its sheet and the list. The card keeps the map
              attribution visible below it; the sheet moves the attribution above itself (ADR-006). -->
-        <panels:LazyView Grid.Row="0"
+        <panels:LazyView x:Name="PreviewPanel"
+                         Grid.Row="0"
                          VerticalOptions="End"
                          Margin="12,0,12,28"
                          IsActive="{Binding ShowPreview}">
@@ -554,7 +555,7 @@
                 </DataTemplate>
             </panels:LazyView.ContentTemplate>
         </panels:LazyView>
-        <panels:LazyView Grid.Row="0" IsActive="{Binding ShowList}">
+        <panels:LazyView x:Name="ListPanel" Grid.Row="0" IsActive="{Binding ShowList}">
             <panels:LazyView.ContentTemplate>
                 <DataTemplate x:DataType="vm:MapPageModel">
                     <panels:RoomListPanel />
@@ -565,7 +566,7 @@
         <nav:BottomNavBarControl Grid.Row="1" ActiveRoute="map" />
 
         <!-- The full sheet covers the tab bar as well. -->
-        <panels:LazyView Grid.RowSpan="2" IsActive="{Binding ShowFullDetails}">
+        <panels:LazyView x:Name="FullPanel" Grid.RowSpan="2" IsActive="{Binding ShowFullDetails}">
             <panels:LazyView.ContentTemplate>
                 <DataTemplate x:DataType="vm:MapPageModel">
                     <panels:RoomFullSheet />

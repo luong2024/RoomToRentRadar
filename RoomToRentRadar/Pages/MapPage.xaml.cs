@@ -6,11 +6,13 @@ public partial class MapPage : ContentPage
 {
     private readonly PageModels.MapPageModel _viewModel;
     private Window? _watchedWindow;
+    private readonly LazyView[] _panels;
 
     public MapPage(PageModels.MapPageModel viewModel)
     {
         InitializeComponent();
         BindingContext = _viewModel = viewModel;
+        _panels = [PreviewPanel, HalfPanel, ListPanel, FullPanel];
         Map.SizeChanged += (_, _) => MakeRoomForSheet();
         HalfPanel.SizeChanged += (_, _) => MakeRoomForSheet();
         HalfPanel.PropertyChanged += (_, e) =>
@@ -40,6 +42,11 @@ public partial class MapPage : ContentPage
     {
         base.OnAppearing();
         WatchWindow(Window ?? Application.Current?.Windows.FirstOrDefault());
+        foreach (var panel in _panels)
+        {
+            panel.Resume();
+        }
+
         await _viewModel.InitializeAsync();
     }
 
@@ -47,6 +54,11 @@ public partial class MapPage : ContentPage
     {
         base.OnDisappearing();
         WatchWindow(null);
+        foreach (var panel in _panels)
+        {
+            panel.Suspend();
+        }
+
         _viewModel.StopLocationUpdates();
         _viewModel.RememberView();
     }
