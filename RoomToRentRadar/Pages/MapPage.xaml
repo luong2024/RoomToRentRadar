@@ -34,6 +34,93 @@
                 <!-- A small shadow: a large one is visibly cut off by the scrolling chip row. -->
                 <Setter Property="Shadow" Value="{StaticResource Elevation1Shadow}" />
             </Style>
+            <Style x:Key="MapActionPillButton" TargetType="Button" BasedOn="{StaticResource MapPillButton}">
+                <Setter Property="VisualStateManager.VisualStateGroups">
+                    <VisualStateGroupList>
+                        <VisualStateGroup x:Name="CommonStates">
+                            <VisualState x:Name="Normal">
+                                <VisualState.Setters>
+                                    <Setter Property="BackgroundColor" Value="{AppThemeBinding Light={StaticResource SurfaceCardLight}, Dark={StaticResource SurfaceElevatedDark}}" />
+                                    <Setter Property="TextColor" Value="{AppThemeBinding Light={StaticResource TextPrimaryLight}, Dark={StaticResource TextPrimaryDark}}" />
+                                    <Setter Property="Shadow" Value="{StaticResource Elevation1Shadow}" />
+                                    <Setter Property="Opacity" Value="1" />
+                                </VisualState.Setters>
+                            </VisualState>
+                            <VisualState x:Name="Pressed">
+                                <VisualState.Setters>
+                                    <Setter Property="Opacity" Value="0.85" />
+                                </VisualState.Setters>
+                            </VisualState>
+                            <VisualState x:Name="Disabled">
+                                <VisualState.Setters>
+                                    <Setter Property="BackgroundColor" Value="{AppThemeBinding Light={StaticResource ActionDisabledLight}, Dark={StaticResource ActionDisabledDark}}" />
+                                    <Setter Property="TextColor" Value="{AppThemeBinding Light={StaticResource TextSecondaryLight}, Dark={StaticResource TextSecondaryDark}}" />
+                                    <Setter Property="Shadow" Value="{x:Null}" />
+                                </VisualState.Setters>
+                            </VisualState>
+                        </VisualStateGroup>
+                    </VisualStateGroupList>
+                </Setter>
+            </Style>
+            <Style x:Key="MapPrimaryPillButton" TargetType="Button" BasedOn="{StaticResource MapPillButton}">
+                <Setter Property="BackgroundColor" Value="{AppThemeBinding Light={StaticResource ActionPrimaryLight}, Dark={StaticResource ActionPrimaryDark}}" />
+                <Setter Property="TextColor" Value="{StaticResource White}" />
+                <Setter Property="VisualStateManager.VisualStateGroups">
+                    <VisualStateGroupList>
+                        <VisualStateGroup x:Name="CommonStates">
+                            <VisualState x:Name="Normal">
+                                <VisualState.Setters>
+                                    <Setter Property="BackgroundColor" Value="{AppThemeBinding Light={StaticResource ActionPrimaryLight}, Dark={StaticResource ActionPrimaryDark}}" />
+                                    <Setter Property="TextColor" Value="{StaticResource White}" />
+                                    <Setter Property="Shadow" Value="{StaticResource Elevation1Shadow}" />
+                                    <Setter Property="Opacity" Value="1" />
+                                </VisualState.Setters>
+                            </VisualState>
+                            <VisualState x:Name="Pressed">
+                                <VisualState.Setters>
+                                    <Setter Property="Opacity" Value="0.85" />
+                                </VisualState.Setters>
+                            </VisualState>
+                            <VisualState x:Name="Disabled">
+                                <VisualState.Setters>
+                                    <Setter Property="BackgroundColor" Value="{AppThemeBinding Light={StaticResource ActionDisabledLight}, Dark={StaticResource ActionDisabledDark}}" />
+                                    <Setter Property="TextColor" Value="{AppThemeBinding Light={StaticResource TextSecondaryLight}, Dark={StaticResource TextSecondaryDark}}" />
+                                    <Setter Property="Shadow" Value="{x:Null}" />
+                                </VisualState.Setters>
+                            </VisualState>
+                        </VisualStateGroup>
+                    </VisualStateGroupList>
+                </Setter>
+            </Style>
+            <Style x:Key="MapAccentPillButton" TargetType="Button" BasedOn="{StaticResource AccentButton}">
+                <Setter Property="CornerRadius" Value="24" />
+                <Setter Property="VisualStateManager.VisualStateGroups">
+                    <VisualStateGroupList>
+                        <VisualStateGroup x:Name="CommonStates">
+                            <VisualState x:Name="Normal">
+                                <VisualState.Setters>
+                                    <Setter Property="BackgroundColor" Value="{AppThemeBinding Light={StaticResource ActionAccentLight}, Dark={StaticResource ActionAccentDark}}" />
+                                    <Setter Property="TextColor" Value="{AppThemeBinding Light={StaticResource ActionPrimaryLight}, Dark={StaticResource Slate950}}" />
+                                    <Setter Property="Shadow" Value="{x:Null}" />
+                                    <Setter Property="Opacity" Value="1" />
+                                </VisualState.Setters>
+                            </VisualState>
+                            <VisualState x:Name="Pressed">
+                                <VisualState.Setters>
+                                    <Setter Property="Opacity" Value="0.8" />
+                                </VisualState.Setters>
+                            </VisualState>
+                            <VisualState x:Name="Disabled">
+                                <VisualState.Setters>
+                                    <Setter Property="BackgroundColor" Value="{AppThemeBinding Light={StaticResource ActionDisabledLight}, Dark={StaticResource ActionDisabledDark}}" />
+                                    <Setter Property="TextColor" Value="{AppThemeBinding Light={StaticResource TextSecondaryLight}, Dark={StaticResource TextSecondaryDark}}" />
+                                    <Setter Property="Shadow" Value="{x:Null}" />
+                                </VisualState.Setters>
+                            </VisualState>
+                        </VisualStateGroup>
+                    </VisualStateGroupList>
+                </Setter>
+            </Style>
             <Style x:Key="MapBrandOutlineButton" TargetType="Button" BasedOn="{StaticResource OutlineButton}">
                 <Setter Property="BorderColor" Value="{AppThemeBinding Light={StaticResource ActionPrimaryLight}, Dark={StaticResource ActionPrimaryDark}}" />
                 <Setter Property="TextColor" Value="{AppThemeBinding Light={StaticResource TextBrandLight}, Dark={StaticResource TextBrandDark}}" />
@@ -284,10 +371,8 @@
                     </Grid>
                 </Border>
 
-                <Button Style="{StaticResource MapPillButton}"
+                <Button Style="{StaticResource MapPrimaryPillButton}"
                         HorizontalOptions="Center"
-                        BackgroundColor="{AppThemeBinding Light={StaticResource ActionPrimaryLight}, Dark={StaticResource ActionPrimaryDark}}"
-                        TextColor="{StaticResource White}"
                         ContentLayout="Left, 8"
                         Text="{Binding SearchThisAreaText}"
                         IsEnabled="{Binding CanSearchThisArea}"
@@ -299,6 +384,16 @@
                                          Size="18"
                                          Color="{StaticResource White}" />
                     </Button.ImageSource>
+                    <Button.Triggers>
+                        <Trigger TargetType="Button" Property="IsEnabled" Value="False">
+                            <Setter Property="ImageSource">
+                                <FontImageSource FontFamily="{x:Static fonts:FluentUI.FontFamily}"
+                                                 Glyph="{x:Static fonts:FluentUI.search_20_regular}"
+                                                 Size="18"
+                                                 Color="{AppThemeBinding Light={StaticResource TextSecondaryLight}, Dark={StaticResource TextSecondaryDark}}" />
+                            </Setter>
+                        </Trigger>
+                    </Button.Triggers>
                 </Button>
 
                 <Border Style="{StaticResource MapNavyCard}"
@@ -490,7 +585,7 @@
             <Grid ColumnDefinitions="*, *, Auto"
                   ColumnSpacing="{StaticResource Space8}"
                   IsVisible="{Binding IsDrawing}">
-                <Button Style="{StaticResource MapPillButton}"
+                <Button Style="{StaticResource MapActionPillButton}"
                         ContentLayout="Left, 6"
                         Text="{strings:LocalizedStrings Key=Map_Undo}"
                         IsEnabled="{Binding CanUndo}"
@@ -501,9 +596,19 @@
                                          Size="18"
                                          Color="{AppThemeBinding Light={StaticResource TextPrimaryLight}, Dark={StaticResource TextPrimaryDark}}" />
                     </Button.ImageSource>
+                    <Button.Triggers>
+                        <Trigger TargetType="Button" Property="IsEnabled" Value="False">
+                            <Setter Property="ImageSource">
+                                <FontImageSource FontFamily="{x:Static fonts:FluentUI.FontFamily}"
+                                                 Glyph="{x:Static fonts:FluentUI.arrow_undo_20_regular}"
+                                                 Size="18"
+                                                 Color="{AppThemeBinding Light={StaticResource TextSecondaryLight}, Dark={StaticResource TextSecondaryDark}}" />
+                            </Setter>
+                        </Trigger>
+                    </Button.Triggers>
                 </Button>
                 <Button Grid.Column="1"
-                        Style="{StaticResource MapPillButton}"
+                        Style="{StaticResource MapActionPillButton}"
                         ContentLayout="Left, 6"
                         Text="{strings:LocalizedStrings Key=Map_Clear}"
                         IsEnabled="{Binding CanUndo}"
@@ -514,10 +619,19 @@
                                          Size="18"
                                          Color="{AppThemeBinding Light={StaticResource TextPrimaryLight}, Dark={StaticResource TextPrimaryDark}}" />
                     </Button.ImageSource>
+                    <Button.Triggers>
+                        <Trigger TargetType="Button" Property="IsEnabled" Value="False">
+                            <Setter Property="ImageSource">
+                                <FontImageSource FontFamily="{x:Static fonts:FluentUI.FontFamily}"
+                                                 Glyph="{x:Static fonts:FluentUI.dismiss_20_regular}"
+                                                 Size="18"
+                                                 Color="{AppThemeBinding Light={StaticResource TextSecondaryLight}, Dark={StaticResource TextSecondaryDark}}" />
+                            </Setter>
+                        </Trigger>
+                    </Button.Triggers>
                 </Button>
                 <Button Grid.Column="2"
-                        Style="{StaticResource AccentButton}"
-                        CornerRadius="24"
+                        Style="{StaticResource MapAccentPillButton}"
                         ContentLayout="Left, 6"
                         Text="{strings:LocalizedStrings Key=Map_ShowRooms}"
                         IsEnabled="{Binding CanShowRooms}"
@@ -528,6 +642,16 @@
                                          Size="18"
                                          Color="{AppThemeBinding Light={StaticResource ActionPrimaryLight}, Dark={StaticResource Slate950}}" />
                     </Button.ImageSource>
+                    <Button.Triggers>
+                        <Trigger TargetType="Button" Property="IsEnabled" Value="False">
+                            <Setter Property="ImageSource">
+                                <FontImageSource FontFamily="{x:Static fonts:FluentUI.FontFamily}"
+                                                 Glyph="{x:Static fonts:FluentUI.checkmark_20_regular}"
+                                                 Size="18"
+                                                 Color="{AppThemeBinding Light={StaticResource TextSecondaryLight}, Dark={StaticResource TextSecondaryDark}}" />
+                            </Setter>
+                        </Trigger>
+                    </Button.Triggers>
                 </Button>
             </Grid>
         </VerticalStackLayout>
@@ -653,6 +777,7 @@
                         StrokeShape="RoundRectangle 4"
                         BackgroundColor="{AppThemeBinding Light={StaticResource SurfaceCardLight}, Dark={StaticResource SurfaceCardDark}}">
                     <Label Style="{StaticResource TextCaption}"
+                           TextColor="{AppThemeBinding Light={StaticResource TextSecondaryLight}, Dark={StaticResource TextSecondaryDark}}"
                            Text="{x:Static maps:MapTileSettings.Attribution}" />
                 </Border>
                 <Border StrokeThickness="0"
