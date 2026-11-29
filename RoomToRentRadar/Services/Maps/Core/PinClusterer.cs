@@ -49,8 +49,8 @@ public sealed record PinCluster(IReadOnlyList<MapPin> Pins, bool IsSelected = fa
 public static class PinClusterer
 {
     // The screen space a price pin covers.
-    public const double PinWidthDips = 64;
-    public const double PinHeightDips = 44;
+    public const double PinWidthDips = 68;
+    public const double PinHeightDips = 40;
 
     /// <summary>
     /// Groups pins in the order given. The selected room always keeps its own pin and comes last, so
