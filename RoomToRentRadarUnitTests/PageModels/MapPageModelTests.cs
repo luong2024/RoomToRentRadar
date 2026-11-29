@@ -26,6 +26,8 @@ public class MapPageModelTests
     private IAppSession _session = null!;
     private INavigationService _navigation = null!;
     private SearchCriteriaStore _criteria = null!;
+    private ILocationService _location = null!;
+    private MemoryPreferences _preferences = null!;
     private List<AreaSearchRequest> _requests = null!;
     private Func<AreaSearchRequest, Task<AreaSearchResultDto>> _answer = null!;
     private MapPageModel _model = null!;
@@ -54,7 +56,12 @@ public class MapPageModelTests
                 _requests.Add(request);
                 return _answer(request);
             });
-        _model = new MapPageModel(_rooms, _campus, _criteria, _session, _navigation, TimeSpan.Zero);
+        _location = Substitute.For<ILocationService>();
+        _location.GetCurrentAsync(Arg.Any<CancellationToken>()).Returns(new LocationReading(null));
+        // By default the user chose "Not now" earlier, so the map opens at the campus without asking.
+        _preferences = new MemoryPreferences();
+        _preferences.SetString("map.locationExplained", "1");
+        _model = CreateModel();
     }
 
     [TearDown]
@@ -77,8 +84,11 @@ public class MapPageModelTests
         {
             Assert.That(_model.IsGuest, Is.True);
             Assert.That(_model.IsDrawing, Is.False);
+            Assert.That(_model.ShowLocationPrompt, Is.False);
             Assert.That(_requests, Is.Empty);
         });
+        await _location.DidNotReceive().IsGrantedAsync();
+        await _location.DidNotReceive().RequestAsync();
     }
 
     [Test]
@@ -126,6 +136,296 @@ public class MapPageModelTests
             Assert.That(_model.IsGuest, Is.True);
             Assert.That(_model.ShowResultChip, Is.False);
             Assert.That(_model.Scene.AreaPoints, Is.Empty);
+        });
+    }
+
+    // ----------------------------------------------------------------- location (BR-LOC-01, -02)
+
+    [Test]
+    public async Task FirstOpen_ExplainsBeforeAsking()
+    {
+        _preferences.Remove("map.locationExplained");
+
+        await _model.InitializeAsync();
+        await _model.ViewportChangedCommand.ExecuteAsync(Screen(Ictu));
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(_model.ShowLocationPrompt, Is.True);
+            Assert.That(_requests, Is.Empty);
+        });
+        await _location.DidNotReceive().RequestAsync();
+    }
+
+    [Test]
+    public async Task Allow_AsksTheSystemAndStartsAtTheUser()
+    {
+        _preferences.Remove("map.locationExplained");
+        await _model.InitializeAsync();
+        var here = new GeoPoint(21.5700, 105.8100);
+        _location.RequestAsync().Returns(_ =>
+        {
+            Grant(here);
+            return Task.FromResult(true);
+        });
+
+        await _model.AllowLocationCommand.ExecuteAsync(null);
+        await _model.ViewportChangedCommand.ExecuteAsync(Screen(here.Latitude, here.Longitude));
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(_model.ShowLocationPrompt, Is.False);
+            Assert.That(_model.Camera!.Center, Is.EqualTo(here));
+            Assert.That(_model.Scene.UserPosition, Is.EqualTo(here));
+            Assert.That(_requests, Has.Count.EqualTo(1));
+            Assert.That(_model.ShowLocationOff, Is.False);
+        });
+        await _location.Received(1).RequestAsync();
+        await _location.Received(1).StartWatchingAsync();
+    }
+
+    [Test]
+    public async Task Allow_Refused_StartsAtTheCampusAndSaysSo()
+    {
+        _preferences.Remove("map.locationExplained");
+        await _model.InitializeAsync();
+        _location.RequestAsync().Returns(false);
+
+        await _model.AllowLocationCommand.ExecuteAsync(null);
+        await _model.ViewportChangedCommand.ExecuteAsync(Screen(Ictu));
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(_model.Camera!.Center, Is.EqualTo(new GeoPoint(Ictu.Latitude, Ictu.Longitude)));
+            Assert.That(_model.ShowLocationOff, Is.True);
+            Assert.That(_model.LocationOffText, Is.EqualTo("Location is off. Showing rooms around ICTU."));
+            Assert.That(_requests, Has.Count.EqualTo(1));
+        });
+    }
+
+    [Test]
+    public async Task NotNow_StartsAtTheCampusAndIsNotAskedAgain()
+    {
+        _preferences.Remove("map.locationExplained");
+        await _model.InitializeAsync();
+
+        await _model.SkipLocationCommand.ExecuteAsync(null);
+        await _model.ViewportChangedCommand.ExecuteAsync(Screen(Ictu));
+        var next = CreateModel();
+        await next.InitializeAsync();
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(_requests, Has.Count.EqualTo(1));
+            Assert.That(_model.ShowLocationOff, Is.False);
+            Assert.That(next.ShowLocationPrompt, Is.False);
+        });
+        await _location.DidNotReceive().RequestAsync();
+    }
+
+    [Test]
+    public async Task AlreadyAllowed_StartsAtTheUserWithoutAsking()
+    {
+        _preferences.Remove("map.locationExplained");
+        var here = new GeoPoint(21.5900, 105.8000);
+        Grant(here);
+
+        await _model.InitializeAsync();
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(_model.ShowLocationPrompt, Is.False);
+            Assert.That(_model.Camera!.Center, Is.EqualTo(here));
+        });
+        await _location.DidNotReceive().RequestAsync();
+    }
+
+    [Test]
+    public async Task NoRoomsAroundTheUser_OffersTheCampus()
+    {
+        var hanoi = new GeoPoint(21.0285, 105.8542);
+        Grant(hanoi);
+        _answer = _ => Task.FromResult(Result(0));
+        await _model.InitializeAsync();
+
+        await _model.ViewportChangedCommand.ExecuteAsync(Screen(hanoi.Latitude, hanoi.Longitude));
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(_model.ShowNoRoomsNearby, Is.True);
+            Assert.That(_model.ShowEmptyResult, Is.False, "one message, not two");
+            Assert.That(_model.NoRoomsNearbyText, Does.StartWith("You are about 62 km from ICTU."));
+            Assert.That(_model.ShowCampusRoomsText, Is.EqualTo("Show rooms around ICTU"));
+        });
+
+        _answer = _ => Task.FromResult(Result(7));
+        _model.ShowCampusRoomsCommand.Execute(null);
+        await _model.ViewportChangedCommand.ExecuteAsync(Screen(Ictu));
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(_model.ShowNoRoomsNearby, Is.False);
+            Assert.That(_model.ResultText, Is.EqualTo("7 rooms on the map"));
+            Assert.That(_requests.Last().Polygon[0].Latitude, Is.EqualTo(Ictu.Latitude - 0.01).Within(1e-9));
+        });
+    }
+
+    [Test]
+    public async Task NoRoomsAtTheCampus_IsAnOrdinaryEmptyState()
+    {
+        _answer = _ => Task.FromResult(Result(0));
+
+        await OpenAsync();
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(_model.ShowNoRoomsNearby, Is.False);
+            Assert.That(_model.ShowEmptyResult, Is.True);
+        });
+    }
+
+    [Test]
+    public async Task NoRoomsWithTheCampusOnScreen_DoesNotOfferToGoThere()
+    {
+        var nearby = new GeoPoint(Ictu.Latitude + 0.003, Ictu.Longitude);
+        Grant(nearby);
+        _answer = _ => Task.FromResult(Result(0));
+        await _model.InitializeAsync();
+
+        await _model.ViewportChangedCommand.ExecuteAsync(Screen(nearby.Latitude, nearby.Longitude));
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(_model.ShowNoRoomsNearby, Is.False);
+            Assert.That(_model.ShowEmptyResult, Is.True);
+        });
+    }
+
+    [Test]
+    public async Task LeavingThePageWhileThePositionIsRead_DoesNotStartWatching()
+    {
+        var position = new TaskCompletionSource<LocationReading>();
+        _location.IsGrantedAsync().Returns(true);
+        _location.GetCurrentAsync(Arg.Any<CancellationToken>()).Returns(position.Task);
+        var opening = _model.InitializeAsync();
+
+        _model.StopLocationUpdates();
+        position.SetResult(new LocationReading(new GeoPoint(21.5900, 105.8000)));
+        await opening;
+
+        await _location.DidNotReceive().StartWatchingAsync();
+    }
+
+    [TestCase(false, false, false, LocateAction.Ask)]
+    [TestCase(false, true, true, LocateAction.Ask)]
+    [TestCase(false, true, false, LocateAction.OpenAppSettings)]
+    [TestCase(true, true, false, LocateAction.Center)]
+    public void LocateDecision_FollowsThePermissionState(bool granted, bool asked, bool rationale, LocateAction expected)
+    {
+        Assert.That(LocationPermissionFlow.Decide(granted, asked, rationale), Is.EqualTo(expected));
+    }
+
+    [Test]
+    public async Task Locate_Allowed_CentresOnTheUser()
+    {
+        await OpenAsync();
+        var here = new GeoPoint(21.5600, 105.8200);
+        Grant(here);
+
+        await _model.LocateCommand.ExecuteAsync(null);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(_model.Camera!.Center, Is.EqualTo(here));
+            Assert.That(_model.Scene.UserPosition, Is.EqualTo(here));
+        });
+    }
+
+    [Test]
+    public async Task Locate_NeverAsked_AsksTheSystem()
+    {
+        await OpenAsync();
+        _location.RequestAsync().Returns(false);
+
+        await _model.LocateCommand.ExecuteAsync(null);
+
+        await _location.Received(1).RequestAsync();
+        _location.DidNotReceive().OpenSettings(Arg.Any<bool>());
+        Assert.That(_model.ShowLocationOff, Is.True);
+    }
+
+    [Test]
+    public async Task Locate_RefusedForGood_OpensTheAppSettings()
+    {
+        await OpenAsync();
+        _preferences.SetString("map.locationAsked", "1");
+        _location.ShouldShowRationale().Returns(false);
+
+        await _model.LocateCommand.ExecuteAsync(null);
+
+        _location.Received(1).OpenSettings(false);
+        await _location.DidNotReceive().RequestAsync();
+    }
+
+    [Test]
+    public async Task DeviceLocationOff_ShowsTheBannerAndOpensDeviceSettings()
+    {
+        _location.IsGrantedAsync().Returns(true);
+        _location.GetCurrentAsync(Arg.Any<CancellationToken>()).Returns(new LocationReading(null, ServicesOff: true));
+        await OpenAsync();
+        Assert.That(_model.ShowLocationOff, Is.True);
+
+        await _model.TurnOnLocationCommand.ExecuteAsync(null);
+
+        _location.Received(1).OpenSettings(true);
+    }
+
+    [Test]
+    public async Task Watching_MovesTheDotUntilThePageIsLeft()
+    {
+        Grant(new GeoPoint(21.5900, 105.8000));
+        await OpenAsync();
+        var next = new GeoPoint(21.5910, 105.8010);
+
+        _location.PositionChanged += Raise.Event<EventHandler<GeoPoint>>(_location, next);
+        Assert.That(_model.Scene.UserPosition, Is.EqualTo(next));
+
+        _model.StopLocationUpdates();
+        _location.PositionChanged += Raise.Event<EventHandler<GeoPoint>>(_location, new GeoPoint(21.6, 105.9));
+
+        Assert.That(_model.Scene.UserPosition, Is.EqualTo(next));
+        _location.Received().StopWatching();
+    }
+
+    [Test]
+    public async Task ReturningAfterPermissionWasTakenAway_RemovesTheDot()
+    {
+        Grant(new GeoPoint(21.5900, 105.8000));
+        await OpenAsync();
+        _location.IsGrantedAsync().Returns(false);
+
+        await _model.InitializeAsync();
+
+        Assert.That(_model.Scene.UserPosition, Is.Null);
+    }
+
+    [Test]
+    public async Task SlowPosition_DoesNotOverrideWhatTheUserStartedDoing()
+    {
+        var position = new TaskCompletionSource<LocationReading>();
+        _location.IsGrantedAsync().Returns(true);
+        _location.GetCurrentAsync(Arg.Any<CancellationToken>()).Returns(position.Task);
+        var opening = _model.InitializeAsync();
+        await _model.SelectRadiusCommand.ExecuteAsync(_model.RadiusChips[1]);
+
+        position.SetResult(new LocationReading(new GeoPoint(21.0285, 105.8542)));
+        await opening;
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(_model.Camera!.Center, Is.EqualTo(new GeoPoint(Ictu.Latitude, Ictu.Longitude)));
+            Assert.That(_model.Mode, Is.EqualTo(MapMode.Radius));
+            Assert.That(_requests, Has.Count.EqualTo(1));
         });
     }
 
@@ -636,6 +936,26 @@ public class MapPageModelTests
     }
 
     // ----------------------------------------------------------------- helpers
+
+    private MapPageModel CreateModel() => new(
+        _rooms, _campus, _criteria, _session, _navigation, _location, _preferences, TimeSpan.Zero);
+
+    private void Grant(GeoPoint position)
+    {
+        _location.IsGrantedAsync().Returns(true);
+        _location.GetCurrentAsync(Arg.Any<CancellationToken>()).Returns(new LocationReading(position));
+    }
+
+    private sealed class MemoryPreferences : IPreferencesStore
+    {
+        private readonly Dictionary<string, string> _values = [];
+
+        public string? GetString(string key) => _values.GetValueOrDefault(key);
+
+        public void SetString(string key, string value) => _values[key] = value;
+
+        public void Remove(string key) => _values.Remove(key);
+    }
 
     private async Task OpenAsync()
     {

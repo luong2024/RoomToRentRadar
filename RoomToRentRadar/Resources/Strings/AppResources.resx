@@ -1201,4 +1201,49 @@
   <data name="Map_GuestBack" xml:space="preserve">
     <value>Back to the list</value>
   </data>
+  <data name="Map_Locate" xml:space="preserve">
+    <value>Show my location</value>
+  </data>
+  <data name="Map_LocationPromptTitle" xml:space="preserve">
+    <value>See rooms around you</value>
+  </data>
+  <data name="Map_LocationPromptMessage" xml:space="preserve">
+    <value>Allow location so the map starts where you are.</value>
+  </data>
+  <data name="Map_LocationPromptStartTitle" xml:space="preserve">
+    <value>Start the map where you are</value>
+  </data>
+  <data name="Map_LocationPromptStartBody" xml:space="preserve">
+    <value>Distances on cards still count from your campus.</value>
+  </data>
+  <data name="Map_LocationPromptPrivacyTitle" xml:space="preserve">
+    <value>Never stored</value>
+  </data>
+  <data name="Map_LocationPromptPrivacyBody" xml:space="preserve">
+    <value>Used only while the app is open. We keep no location history.</value>
+  </data>
+  <data name="Map_LocationAllow" xml:space="preserve">
+    <value>Allow location</value>
+  </data>
+  <data name="Map_LocationNotNow" xml:space="preserve">
+    <value>Not now, start at my campus</value>
+  </data>
+  <data name="Map_LocationOff" xml:space="preserve">
+    <value>Location is off. Showing rooms around {0}.</value>
+  </data>
+  <data name="Map_LocationTurnOn" xml:space="preserve">
+    <value>Turn on</value>
+  </data>
+  <data name="Map_NoNearbyTitle" xml:space="preserve">
+    <value>No rooms near you yet</value>
+  </data>
+  <data name="Map_NoNearbyMessage" xml:space="preserve">
+    <value>You are about {0} km from {1}. Rooms are listed around the Thái Nguyên University campuses.</value>
+  </data>
+  <data name="Map_NoNearbyShow" xml:space="preserve">
+    <value>Show rooms around {0}</value>
+  </data>
+  <data name="Map_NoNearbyChange" xml:space="preserve">
+    <value>Study somewhere else? Change campus</value>
+  </data>
 </root>

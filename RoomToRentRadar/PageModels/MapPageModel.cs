@@ -4,6 +4,7 @@ using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using RoomToRentRadar.Client.Adapters.Abstractions;
 using RoomToRentRadar.Domain.Enums;
+using RoomToRentRadar.Domain.Services;
 using RoomToRentRadar.Domain.ValueObjects;
 using RoomToRentRadar.PageModels.Base;
 using RoomToRentRadar.Ports.Contracts.Responses.Rooms;
@@ -61,15 +62,26 @@ public partial class MapPageModel : BasePageModel
     // Leaves room around a radius circle on a narrow screen.
     private const double RadiusViewFactor = 2.6;
 
+    // BR-LOC-01: whether the explanation was shown and whether the system was ever asked.
+    private const string LocationExplainedKey = "map.locationExplained";
+    private const string LocationAskedKey = "map.locationAsked";
+
     private readonly IRoomGateway _rooms;
     private readonly ICampusSelectionService _campusSelection;
     private readonly ISearchCriteriaStore _criteria;
     private readonly IAppSession _session;
     private readonly INavigationService _navigation;
+    private readonly ILocationService _location;
+    private readonly IPreferencesStore _preferences;
     private readonly TimeSpan _liveCountDelay;
 
     private bool _initialized;
     private bool _searchScreenWhenReady;
+    // The pending first search is around the user, so finding nothing gets its own message.
+    private bool _aroundUser;
+    private double _distanceToCampusKm;
+    // Changes whenever watching stops, so a slow read cannot start it again behind the user's back.
+    private int _watchEpoch;
     private string _campusId = ICampusSelectionService.DefaultCampusId;
     private GeoPoint _campusPosition = DefaultCampusPosition;
     private long _cameraVersion;
@@ -91,6 +103,8 @@ public partial class MapPageModel : BasePageModel
         ISearchCriteriaStore criteria,
         IAppSession session,
         INavigationService navigation,
+        ILocationService location,
+        IPreferencesStore preferences,
         TimeSpan? liveCountDelay = null)
     {
         _rooms = rooms ?? throw new ArgumentNullException(nameof(rooms));
@@ -98,6 +112,8 @@ public partial class MapPageModel : BasePageModel
         _criteria = criteria ?? throw new ArgumentNullException(nameof(criteria));
         _session = session ?? throw new ArgumentNullException(nameof(session));
         _navigation = navigation ?? throw new ArgumentNullException(nameof(navigation));
+        _location = location ?? throw new ArgumentNullException(nameof(location));
+        _preferences = preferences ?? throw new ArgumentNullException(nameof(preferences));
         // Waits for the user to stop tapping before counting the rooms inside.
         _liveCountDelay = liveCountDelay ?? TimeSpan.FromMilliseconds(500);
 
@@ -117,12 +133,34 @@ public partial class MapPageModel : BasePageModel
     public partial MapCamera? Camera { get; set; }
 
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(IsBrowsing), nameof(IsDrawing), nameof(ShowControls), nameof(ShowResultChip), nameof(ShowAreaCard))]
+    [NotifyPropertyChangedFor(nameof(IsBrowsing), nameof(IsDrawing), nameof(ShowControls), nameof(ShowResultChip), nameof(ShowAreaCard), nameof(ShowLocationOff))]
     public partial MapMode Mode { get; set; }
 
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(IsBrowsing), nameof(ShowControls), nameof(ShowResultChip), nameof(ShowAreaCard))]
+    [NotifyPropertyChangedFor(nameof(IsBrowsing), nameof(ShowControls), nameof(ShowResultChip), nameof(ShowAreaCard), nameof(ShowLocationOff))]
     public partial bool IsGuest { get; set; }
+
+    /// <summary>The explanation shown before the system asks (BR-LOC-01).</summary>
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(ShowLocationOff))]
+    public partial bool ShowLocationPrompt { get; set; }
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(ShowLocationOff))]
+    public partial bool IsLocationOff { get; set; }
+
+    [ObservableProperty]
+    public partial string LocationOffText { get; set; } = string.Empty;
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(ShowEmptyResult))]
+    public partial bool ShowNoRoomsNearby { get; set; }
+
+    [ObservableProperty]
+    public partial string NoRoomsNearbyText { get; set; } = string.Empty;
+
+    [ObservableProperty]
+    public partial string ShowCampusRoomsText { get; set; } = string.Empty;
 
     [ObservableProperty]
     public partial bool IsSearching { get; set; }
@@ -138,6 +176,7 @@ public partial class MapPageModel : BasePageModel
     public partial string ResultSubtitle { get; set; } = string.Empty;
 
     [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(ShowEmptyResult))]
     public partial bool IsEmptyResult { get; set; }
 
     [ObservableProperty]
@@ -189,6 +228,11 @@ public partial class MapPageModel : BasePageModel
 
     public bool ShowAreaCard => !IsGuest && Mode is MapMode.Radius or MapMode.Area && HasResult;
 
+    public bool ShowLocationOff => IsBrowsing && IsLocationOff && !ShowLocationPrompt;
+
+    /// <summary>The ordinary "no rooms here" state; the "nothing near you" card replaces it.</summary>
+    public bool ShowEmptyResult => IsEmptyResult && !ShowNoRoomsNearby;
+
     public bool HasError => ErrorText.Length > 0;
 
     public bool HasDrawError => DrawErrorText.Length > 0;
@@ -204,7 +248,10 @@ public partial class MapPageModel : BasePageModel
     public string FiltersDescription => string.Format(
         CultureInfo.CurrentCulture, AppResources.GetString("Map_FiltersDescription"), ActiveFilterCount);
 
-    /// <summary>Called each time the page appears, so signing in or out takes effect.</summary>
+    /// <summary>
+    /// Called each time the page appears or the app returns to it, so that signing in or out and
+    /// changes made in the system settings take effect.
+    /// </summary>
     public async Task InitializeAsync()
     {
         if (_session.CurrentRole is null)
@@ -214,33 +261,88 @@ public partial class MapPageModel : BasePageModel
         }
 
         IsGuest = false;
-        if (_initialized && _campusSelection.SelectedCampus is not null)
-        {
-            return;
-        }
-
-        try
-        {
-            await _campusSelection.GetCampusesAsync();
-        }
-        catch (Exception exception) when (exception is ApiException or HttpRequestException or OperationCanceledException)
-        {
-            // The map still opens at the default campus; the next appearance tries again.
-        }
-
         if (_initialized)
         {
-            ApplyCampus(moveCamera: false);
+            if (_campusSelection.SelectedCampus is null)
+            {
+                await LoadCampusesAsync();
+                ApplyCampus(moveCamera: false);
+            }
+
+            if (!ShowLocationPrompt)
+            {
+                await ResumeLocationAsync();
+            }
+
             return;
         }
 
+        await LoadCampusesAsync();
         _initialized = true;
-        _searchScreenWhenReady = true;
         ApplyCampus(moveCamera: true);
-        if (_screen is not null)
+
+        if (!await _location.IsGrantedAsync() && _preferences.GetString(LocationExplainedKey) is null)
         {
-            await OnScreenChangedAsync(_screen);
+            ShowLocationPrompt = true;
+            return;
         }
+
+        await StartMapAsync();
+    }
+
+    /// <summary>Called when the page is left: the position is only used on screen (BR-LOC-02).</summary>
+    public void StopLocationUpdates()
+    {
+        _watchEpoch++;
+        _location.PositionChanged -= OnPositionChanged;
+        _location.StopWatching();
+    }
+
+    [RelayCommand]
+    private async Task AllowLocationAsync()
+    {
+        ShowLocationPrompt = false;
+        _preferences.SetString(LocationExplainedKey, "1");
+        _preferences.SetString(LocationAskedKey, "1");
+        IsLocationOff = !await _location.RequestAsync();
+        await StartMapAsync();
+    }
+
+    [RelayCommand]
+    private Task SkipLocationAsync()
+    {
+        ShowLocationPrompt = false;
+        _preferences.SetString(LocationExplainedKey, "1");
+        return StartMapAsync();
+    }
+
+    /// <summary>The "my location" button.</summary>
+    [RelayCommand]
+    private Task LocateAsync() => GoToUserAsync();
+
+    /// <summary>The button of the "location is off" banner.</summary>
+    [RelayCommand]
+    private async Task TurnOnLocationAsync()
+    {
+        if (IsLocationOff && await _location.IsGrantedAsync())
+        {
+            // The app may read the position, so it is the device setting that is off.
+            _location.OpenSettings(deviceLocation: true);
+            return;
+        }
+
+        await GoToUserAsync();
+    }
+
+    [RelayCommand]
+    private void ShowCampusRooms()
+    {
+        if (IsGuest || !_initialized)
+        {
+            return;
+        }
+
+        SearchAroundCampus();
     }
 
     [RelayCommand(AllowConcurrentExecutions = true)]
@@ -293,6 +395,7 @@ public partial class MapPageModel : BasePageModel
         }
 
         _searchScreenWhenReady = true;
+        _aroundUser = false;
         return Task.CompletedTask;
     }
 
@@ -404,15 +507,154 @@ public partial class MapPageModel : BasePageModel
         Mode = MapMode.Browse;
         _initialized = false;
         _searchScreenWhenReady = false;
+        _aroundUser = false;
+        ShowLocationPrompt = false;
+        IsLocationOff = false;
+        StopLocationUpdates();
         _searchedArea = null;
         _searchedScreen = null;
         _drawing = MapDrawing.Empty;
         SelectChip(null);
         ShowSearchThisArea = false;
         HideResult();
-        Scene = Scene with { AreaPoints = [], IsAreaClosed = false, ShowAreaPoints = false, IsAreaInvalid = false };
+        Scene = Scene with
+        {
+            AreaPoints = [], IsAreaClosed = false, ShowAreaPoints = false, IsAreaInvalid = false, UserPosition = null
+        };
         ApplyCampus(moveCamera: true);
     }
+
+    private async Task LoadCampusesAsync()
+    {
+        try
+        {
+            await _campusSelection.GetCampusesAsync();
+        }
+        catch (Exception exception) when (exception is ApiException or HttpRequestException or OperationCanceledException)
+        {
+            // The map still opens at the default campus; the next appearance tries again.
+        }
+    }
+
+    // ------------------------------------------------------------------ location
+
+    /// <summary>The first view: around the user when the position is known, otherwise the campus.</summary>
+    private async Task StartMapAsync()
+    {
+        var epoch = _watchEpoch;
+        var position = await _location.IsGrantedAsync() ? await ReadPositionAsync() : null;
+        if (IsGuest)
+        {
+            return;
+        }
+
+        if (position is not null)
+        {
+            await WatchPositionAsync(epoch);
+        }
+
+        // Reading the position can take seconds: never undo what the user started meanwhile.
+        if (Mode != MapMode.Browse || _searchedArea is not null)
+        {
+            return;
+        }
+
+        _aroundUser = position is not null;
+        _searchScreenWhenReady = true;
+        MoveCamera(position ?? _campusPosition, CampusViewWidthMeters);
+    }
+
+    private async Task ResumeLocationAsync()
+    {
+        var epoch = _watchEpoch;
+        if (!await _location.IsGrantedAsync())
+        {
+            // "Only this time" ran out, or the permission was removed in the settings.
+            StopLocationUpdates();
+            Scene = Scene with { UserPosition = null };
+            return;
+        }
+
+        if (Scene.UserPosition is null || IsLocationOff)
+        {
+            await ReadPositionAsync();
+        }
+
+        await WatchPositionAsync(epoch);
+    }
+
+    private async Task GoToUserAsync()
+    {
+        if (IsGuest || !_initialized)
+        {
+            return;
+        }
+
+        var epoch = _watchEpoch;
+        var granted = await _location.IsGrantedAsync();
+        var asked = _preferences.GetString(LocationAskedKey) is not null;
+        switch (LocationPermissionFlow.Decide(granted, asked, _location.ShouldShowRationale()))
+        {
+            case LocateAction.OpenAppSettings:
+                _location.OpenSettings(deviceLocation: false);
+                return;
+            case LocateAction.Ask:
+                _preferences.SetString(LocationAskedKey, "1");
+                if (!await _location.RequestAsync())
+                {
+                    IsLocationOff = true;
+                    return;
+                }
+
+                break;
+        }
+
+        if (await ReadPositionAsync() is { } position && !IsGuest)
+        {
+            await WatchPositionAsync(epoch);
+            MoveCamera(position, CampusViewWidthMeters);
+        }
+    }
+
+    private async Task<GeoPoint?> ReadPositionAsync()
+    {
+        var reading = await _location.GetCurrentAsync();
+        if (IsGuest)
+        {
+            return null;
+        }
+
+        IsLocationOff = reading.ServicesOff;
+        if (reading.Position is { } position)
+        {
+            Scene = Scene with { UserPosition = position };
+        }
+
+        return reading.Position;
+    }
+
+    private Task WatchPositionAsync(int epoch)
+    {
+        if (epoch != _watchEpoch)
+        {
+            return Task.CompletedTask;
+        }
+
+        _location.PositionChanged -= OnPositionChanged;
+        _location.PositionChanged += OnPositionChanged;
+        return _location.StartWatchingAsync();
+    }
+
+    private void OnPositionChanged(object? sender, GeoPoint position)
+    {
+        if (!IsGuest)
+        {
+            IsLocationOff = false;
+            Scene = Scene with { UserPosition = position };
+        }
+    }
+
+    // ------------------------------------------------------------------ campus view
 
     private void ApplyCampus(bool moveCamera)
     {
@@ -442,7 +684,9 @@ public partial class MapPageModel : BasePageModel
             if (Camera is { } camera && Contains(screen, camera.Center) && MapGeometry.ViewportArea(screen) is not null)
             {
                 _searchScreenWhenReady = false;
-                return SearchScreenAsync(screen);
+                var aroundUser = _aroundUser;
+                _aroundUser = false;
+                return aroundUser ? SearchAroundUserAsync(screen, camera.Center) : SearchScreenAsync(screen);
             }
 
             return Task.CompletedTask;
@@ -466,6 +710,13 @@ public partial class MapPageModel : BasePageModel
             return;
         }
 
+        if (ShowLocationPrompt)
+        {
+            // Nothing is searched until the user answered; only the marker follows the campus.
+            ApplyCampus(moveCamera: false);
+            return;
+        }
+
         // A new campus reaches this page through the criteria too (CampusSearchBridge), so one search
         // covers both kinds of change.
         var campusChanged = !string.Equals(
@@ -484,11 +735,7 @@ public partial class MapPageModel : BasePageModel
                 _ = SearchRadiusAsync(_radiusMeters);
                 break;
             case MapMode.Browse when campusChanged:
-                CancelSearches();
-                HideResult();
-                ShowSearchThisArea = false;
-                _searchScreenWhenReady = true;
-                MoveCamera(_campusPosition, CampusViewWidthMeters);
+                SearchAroundCampus();
                 break;
             default:
                 if (_searchedArea is not null)
@@ -507,6 +754,31 @@ public partial class MapPageModel : BasePageModel
         _searchedScreen = screen;
         ShowSearchThisArea = false;
         return SearchAsync(MapGeometry.ViewportArea(screen)!);
+    }
+
+    /// <summary>Moves to the campus and searches what is on screen once the map is there.</summary>
+    private void SearchAroundCampus()
+    {
+        CancelSearches();
+        HideResult();
+        ShowSearchThisArea = false;
+        _aroundUser = false;
+        _searchScreenWhenReady = true;
+        MoveCamera(_campusPosition, CampusViewWidthMeters);
+    }
+
+    private async Task SearchAroundUserAsync(MapViewport screen, GeoPoint user)
+    {
+        await SearchScreenAsync(screen);
+
+        // Only when that search is still the one shown, found nothing, and the campus is elsewhere.
+        if (IsBrowsing && _searchedScreen == screen && IsEmptyResult && !Contains(screen, _campusPosition))
+        {
+            _distanceToCampusKm = HaversineDistanceCalculator.CalculateDistanceKm(
+                user.Latitude, user.Longitude, _campusPosition.Latitude, _campusPosition.Longitude);
+            UpdateTexts();
+            ShowNoRoomsNearby = true;
+        }
     }
 
     private Task SearchRadiusAsync(int meters)
@@ -589,6 +861,7 @@ public partial class MapPageModel : BasePageModel
         HasResult = false;
         IsEmptyResult = false;
         IsTruncated = false;
+        ShowNoRoomsNearby = false;
         IsSearching = false;
         _searchError = null;
         ErrorText = string.Empty;
@@ -703,6 +976,13 @@ public partial class MapPageModel : BasePageModel
         {
             chip.Description = Text("Map_RadiusChipDescription", chip.Label, CampusName);
         }
+
+        LocationOffText = Text("Map_LocationOff", CampusName);
+        ShowCampusRoomsText = Text("Map_NoNearbyShow", CampusName);
+        NoRoomsNearbyText = Text(
+            "Map_NoNearbyMessage",
+            _distanceToCampusKm.ToString(_distanceToCampusKm < 10 ? "N1" : "N0", CultureInfo.CurrentCulture),
+            CampusName);
 
         OnPropertyChanged(nameof(SearchThisAreaText));
         OnPropertyChanged(nameof(CampusChipDescription));
