@@ -17,6 +17,9 @@ public sealed class FavouriteDocument
     [JsonProperty("createdAtUtc")]
     public DateTimeOffset CreatedAtUtc { get; set; }
 
+    [JsonProperty("quotaCount", NullValueHandling = NullValueHandling.Ignore)]
+    internal int? QuotaCount { get; init; }
+
     [JsonProperty("_etag", NullValueHandling = NullValueHandling.Ignore)]
     public string? ETag { get; set; }
 
