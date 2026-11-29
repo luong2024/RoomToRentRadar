@@ -1,11 +1,11 @@
-using RoomToRentRadar.Pages.Controls.RoomDetail.Models;
+using RoomToRentRadar.Services.Device.Core;
 
 namespace RoomToRentRadar.DeviceAdapters;
 
 /// <summary>
-/// MAUI implementation of <see cref="IRoomDetailDeviceActions"/>.
+/// MAUI implementation of <see cref="IDeviceActions"/>.
 /// </summary>
-public sealed class MauiRoomDetailDeviceActions : IRoomDetailDeviceActions
+public sealed class MauiDeviceActions : IDeviceActions
 {
     public Task ShareTextAsync(string title, string text) =>
         Share.Default.RequestAsync(new ShareTextRequest

@@ -11,6 +11,7 @@ using RoomToRentRadar.Ports.Contracts.Responses.Auth;
 using RoomToRentRadar.Ports.Contracts.Responses.Photos;
 using RoomToRentRadar.Ports.Contracts.Responses.Rooms;
 using RoomToRentRadar.Resources.Strings;
+using RoomToRentRadar.Services.Device.Core;
 using RoomToRentRadar.Services.Navigation.Core;
 
 namespace RoomToRentRadarUnitTests.PageModels;
@@ -21,7 +22,7 @@ public class RoomDetailPageModelTests
     private IRoomGateway _roomGateway = null!;
     private ISessionStore _sessionStore = null!;
     private INavigationService _navigation = null!;
-    private IRoomDetailDeviceActions _deviceActions = null!;
+    private IDeviceActions _deviceActions = null!;
     private IFavouriteGateway _favouriteGateway = null!;
     private RoomDetailPageModel _sut = null!;
 
@@ -33,7 +34,7 @@ public class RoomDetailPageModelTests
         _roomGateway = Substitute.For<IRoomGateway>();
         _sessionStore = Substitute.For<ISessionStore>();
         _navigation = Substitute.For<INavigationService>();
-        _deviceActions = Substitute.For<IRoomDetailDeviceActions>();
+        _deviceActions = Substitute.For<IDeviceActions>();
         _favouriteGateway = Substitute.For<IFavouriteGateway>();
 
         _sessionStore.HasValidTokenAsync().Returns(false);
@@ -543,7 +544,7 @@ public class RoomDetailPageModelTests
     }
 
     [Test]
-    public async Task ReportListingAsync_NavigatesToReportRoute()
+    public async Task ReportListingAsync_WhenTapped_DisplaysComingSoonToast()
     {
         // Arrange
         var testRoom = CreateSampleRoom(
@@ -565,7 +566,92 @@ public class RoomDetailPageModelTests
         await _sut.ReportListingAsync();
 
         // Assert
-        await _navigation.Received(1).GoToAsync("report?roomId=room-test-1");
+        await _deviceActions.Received(1).DisplayToastAsync(AppResources.GetString("RoomDetail_ReportComingSoon"));
+        await _navigation.DidNotReceive().GoToAsync(Arg.Any<string>(), Arg.Any<IDictionary<string, object>?>());
+    }
+
+    [Test]
+    public async Task InitializeAsync_WhenTravelTimesThrowsTaskCanceledException_ShowsStraightLineFallbackWithoutPageError()
+    {
+        var testRoom = CreateSampleRoom(
+            status: ListingStatus.Available,
+            isVerified: true,
+            monthlyRent: 2500000,
+            deposit: 2500000,
+            areaM2: 25.0,
+            maxOccupants: 2,
+            furnishing: Furnishing.Full,
+            availableFrom: null,
+            distanceKm: 1.2,
+            landlordPhone: null);
+
+        _roomGateway.GetRoomDetailAsync("room-test-1", "ictu").Returns(testRoom);
+        _roomGateway.GetRoomTravelTimesAsync("room-test-1", "ictu").Throws(new TaskCanceledException("Body read timed out"));
+
+        await _sut.InitializeAsync();
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(_sut.HasError, Is.False);
+            Assert.That(_sut.IsContentVisible, Is.True);
+            Assert.That(_sut.HasTravelTimes, Is.False);
+            Assert.That(_sut.IsCommuteFallback, Is.True);
+            Assert.That(_sut.StraightLineNotice, Does.Contain("1.2 km"));
+        });
+    }
+
+    [Test]
+    public async Task InitializeAsync_WhenSimilarRoomsThrowsTaskCanceledException_StillLoadsTravelTimesWithoutPageError()
+    {
+        var rentedRoom = CreateSampleRoom(
+            status: ListingStatus.Rented,
+            isVerified: true,
+            monthlyRent: 2500000,
+            deposit: 2500000,
+            areaM2: 25.0,
+            maxOccupants: 2,
+            furnishing: Furnishing.Full,
+            availableFrom: null,
+            distanceKm: 0.8,
+            landlordPhone: null);
+
+        _roomGateway.GetRoomDetailAsync("room-test-1", "ictu").Returns(rentedRoom);
+        _roomGateway.GetSimilarRoomsAsync("room-test-1", "ictu").Throws(new TaskCanceledException("Body read timed out"));
+        _roomGateway.GetRoomTravelTimesAsync("room-test-1", "ictu").Returns(CreateSampleTravelTimes("ICTU", 0.8));
+
+        await _sut.InitializeAsync();
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(_sut.HasError, Is.False);
+            Assert.That(_sut.IsContentVisible, Is.True);
+            Assert.That(_sut.HasSimilarRooms, Is.False);
+            Assert.That(_sut.HasTravelTimes, Is.True);
+        });
+    }
+
+    [Test]
+    public async Task ToggleFavouriteAsync_WhenGatewayThrowsTaskCanceledException_RollsBackWithoutThrowing()
+    {
+        _sessionStore.HasValidTokenAsync().Returns(true);
+        var testRoom = CreateSampleRoom(
+            status: ListingStatus.Available,
+            isVerified: true,
+            monthlyRent: 2500000,
+            deposit: 2500000,
+            areaM2: 25.0,
+            maxOccupants: 2,
+            furnishing: Furnishing.Full,
+            availableFrom: null,
+            distanceKm: 1.0,
+            landlordPhone: null);
+
+        _roomGateway.GetRoomDetailAsync("room-test-1", "ictu").Returns(testRoom);
+        _favouriteGateway.AddFavouriteAsync("room-test-1").Throws(new TaskCanceledException("Timed out"));
+        await _sut.InitializeAsync();
+
+        Assert.DoesNotThrowAsync(() => _sut.ToggleFavouriteAsync());
+        Assert.That(_sut.IsFavourite, Is.False);
     }
 
     [Test]

@@ -1,9 +1,10 @@
-namespace RoomToRentRadar.Pages.Controls.RoomDetail.Models;
+namespace RoomToRentRadar.Services.Device.Core;
 
 /// <summary>
-/// Platform and UI dialog abstraction for <c>RoomDetailPageModel</c> (DIP: decouples PageModel from MAUI static singletons).
+/// Platform and UI dialog abstraction so PageModels never call MAUI static singletons directly (DIP).
+/// Implemented by <c>MauiDeviceActions</c>; kept pure C# here for unit testing.
 /// </summary>
-public interface IRoomDetailDeviceActions
+public interface IDeviceActions
 {
     Task ShareTextAsync(string title, string text);
 

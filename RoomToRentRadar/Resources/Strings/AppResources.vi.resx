@@ -1100,4 +1100,7 @@
   <data name="RoomDetail_RelativeOnDate" xml:space="preserve">
     <value>ngày {0}</value>
   </data>
+  <data name="RoomDetail_ReportComingSoon" xml:space="preserve">
+    <value>Tính năng báo cáo tin đăng sắp ra mắt.</value>
+  </data>
 </root>

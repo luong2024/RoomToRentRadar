@@ -1099,4 +1099,7 @@
   <data name="RoomDetail_RelativeOnDate" xml:space="preserve">
     <value>on {0}</value>
   </data>
+  <data name="RoomDetail_ReportComingSoon" xml:space="preserve">
+    <value>Listing report feature is coming soon.</value>
+  </data>
 </root>

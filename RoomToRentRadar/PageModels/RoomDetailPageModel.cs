@@ -15,6 +15,7 @@ using RoomToRentRadar.Ports.Contracts.Common;
 using RoomToRentRadar.Ports.Contracts.Responses.Photos;
 using RoomToRentRadar.Ports.Contracts.Responses.Rooms;
 using RoomToRentRadar.Resources.Strings;
+using RoomToRentRadar.Services.Device.Core;
 using RoomToRentRadar.Services.Navigation.Core;
 
 namespace RoomToRentRadar.PageModels;
@@ -34,7 +35,7 @@ public partial class RoomDetailPageModel : ObservableObject, IDisposable
     private readonly IRoomGateway _roomGateway;
     private readonly ISessionStore _sessionStore;
     private readonly INavigationService _navigation;
-    private readonly IRoomDetailDeviceActions _deviceActions;
+    private readonly IDeviceActions _deviceActions;
     private readonly IFavouriteGateway? _favouriteGateway;
     private readonly ILogger<RoomDetailPageModel>? _logger;
     private readonly PropertyChangedEventHandler _cultureChangedHandler;
@@ -330,7 +331,7 @@ public partial class RoomDetailPageModel : ObservableObject, IDisposable
         IRoomGateway roomGateway,
         ISessionStore sessionStore,
         INavigationService navigation,
-        IRoomDetailDeviceActions deviceActions,
+        IDeviceActions deviceActions,
         IFavouriteGateway? favouriteGateway = null,
         ILogger<RoomDetailPageModel>? logger = null)
     {
@@ -654,10 +655,6 @@ public partial class RoomDetailPageModel : ObservableObject, IDisposable
             }
             HasSimilarRooms = SimilarRooms.Count > 0;
         }
-        catch (OperationCanceledException)
-        {
-            throw;
-        }
         catch (Exception ex)
         {
             _logger?.LogWarning(ex, "Failed to load similar rooms for room {RoomId}", RoomId);
@@ -672,10 +669,6 @@ public partial class RoomDetailPageModel : ObservableObject, IDisposable
             var travel = await _roomGateway.GetRoomTravelTimesAsync(RoomId, CampusId);
             _lastTravelTimes = travel;
             ApplyTravelTimes(travel);
-        }
-        catch (OperationCanceledException)
-        {
-            throw;
         }
         catch (Exception ex)
         {
@@ -766,11 +759,6 @@ public partial class RoomDetailPageModel : ObservableObject, IDisposable
                 else
                     await _favouriteGateway.RemoveFavouriteAsync(Room.Id);
             }
-            catch (OperationCanceledException)
-            {
-                IsFavourite = !IsFavourite;
-                throw;
-            }
             catch (Exception ex)
             {
                 // Silently rollback on gateway failure
@@ -813,10 +801,6 @@ public partial class RoomDetailPageModel : ObservableObject, IDisposable
         {
             await _deviceActions.DialPhoneAsync(LandlordPhoneNumber);
         }
-        catch (OperationCanceledException)
-        {
-            throw;
-        }
         catch (Exception ex)
         {
             _logger?.LogWarning(ex, "Failed to open phone dialer for room {RoomId}", Room?.Id);
@@ -835,10 +819,6 @@ public partial class RoomDetailPageModel : ObservableObject, IDisposable
         try
         {
             await _deviceActions.OpenUriAsync(LandlordZaloUrl);
-        }
-        catch (OperationCanceledException)
-        {
-            throw;
         }
         catch (Exception ex)
         {
@@ -868,7 +848,7 @@ public partial class RoomDetailPageModel : ObservableObject, IDisposable
     public Task ReportListingAsync()
     {
         if (Room == null) return Task.CompletedTask;
-        return _navigation.GoToAsync($"report?roomId={Room.Id}");
+        return _deviceActions.DisplayToastAsync(AppResources.GetString("RoomDetail_ReportComingSoon"));
     }
 
     [RelayCommand]
