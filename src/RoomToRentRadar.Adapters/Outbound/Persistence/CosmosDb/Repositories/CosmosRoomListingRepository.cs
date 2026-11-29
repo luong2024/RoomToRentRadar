@@ -17,7 +17,7 @@ using RoomToRentRadar.Domain.ValueObjects;
 using RoomToRentRadar.Application.DTOs;
 using ListingRoomStatus = RoomToRentRadar.Domain.Enums.RoomStatus;
 
-public sealed class CosmosRoomListingRepository : IRoomListingRepository, IRoomListingVisibilityWriter
+public sealed class CosmosRoomListingRepository : IRoomListingRepository, IRoomListingSpatialSearch, IRoomListingVisibilityWriter
 {
     private const int MaxWriteAttempts = 3;
     private const string UpsertOperation = "upsert";
