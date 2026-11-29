@@ -1,6 +1,7 @@
 using System.Globalization;
 using System.Security.Cryptography;
 using System.Text.Json;
+using System.Text.Json.Serialization;
 using Microsoft.AspNetCore.Http;
 using RoomToRentRadar.Domain.Exceptions;
 
@@ -16,6 +17,9 @@ public static class EtagHelper
     private const string IfMatchHeaderName = "If-Match";
     private const string IfNoneMatchHeaderName = "If-None-Match";
     private const string WeakPrefix = "W/";
+
+    // Matches Program.cs MVC JSON options (camelCase + string enums) per ADR-012.
+    private static readonly JsonSerializerOptions DefaultJsonOptions = CreateDefaultJsonOptions();
 
     public static string FormatStrongEtag(long version)
     {
@@ -93,7 +97,7 @@ public static class EtagHelper
     {
         ArgumentNullException.ThrowIfNull(payload);
 
-        var jsonBytes = JsonSerializer.SerializeToUtf8Bytes(payload, options);
+        var jsonBytes = JsonSerializer.SerializeToUtf8Bytes(payload, options ?? DefaultJsonOptions);
         var hash = Convert.ToHexString(SHA256.HashData(jsonBytes)).ToLowerInvariant();
         return $"{WeakPrefix}\"{hash}\"";
     }
@@ -102,6 +106,11 @@ public static class EtagHelper
     {
         ArgumentNullException.ThrowIfNull(request);
         ArgumentException.ThrowIfNullOrWhiteSpace(currentEtag);
+
+        if (!TryUnquoteTag(currentEtag, out var currentToken))
+        {
+            throw new ArgumentException("ETag must be a non-empty quoted entity-tag.", nameof(currentEtag));
+        }
 
         if (!request.Headers.TryGetValue(IfNoneMatchHeaderName, out var headerValues))
         {
@@ -120,12 +129,12 @@ public static class EtagHelper
             return true;
         }
 
-        var currentToken = UnquoteTag(currentEtag);
         var tags = trimmed.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
 
         foreach (var tag in tags)
         {
-            if (string.Equals(UnquoteTag(tag), currentToken, StringComparison.OrdinalIgnoreCase))
+            if (TryUnquoteTag(tag, out var candidateToken) &&
+                string.Equals(candidateToken, currentToken, StringComparison.OrdinalIgnoreCase))
             {
                 return true;
             }
@@ -146,7 +155,7 @@ public static class EtagHelper
         httpContext.Response.Headers.CacheControl = "private, no-cache";
         if (varyByAuthorization)
         {
-            httpContext.Response.Headers.Vary = "Authorization";
+            AppendVaryHeader(httpContext.Response.Headers, "Authorization");
         }
 
         httpContext.Response.Headers.ETag = etag;
@@ -160,14 +169,51 @@ public static class EtagHelper
         return false;
     }
 
-    private static string UnquoteTag(string tag)
+    private static JsonSerializerOptions CreateDefaultJsonOptions()
     {
+        var options = new JsonSerializerOptions(JsonSerializerDefaults.Web);
+        options.Converters.Add(new JsonStringEnumConverter());
+        return options;
+    }
+
+    private static void AppendVaryHeader(IHeaderDictionary headers, string value)
+    {
+        var existing = headers.Vary
+            .SelectMany(v => (v ?? string.Empty).Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
+            .Any(token => string.Equals(token, value, StringComparison.OrdinalIgnoreCase));
+
+        if (!existing)
+        {
+            headers.Append("Vary", value);
+        }
+    }
+
+    private static bool TryUnquoteTag(string tag, out string unquoted)
+    {
+        unquoted = string.Empty;
+        if (string.IsNullOrWhiteSpace(tag))
+        {
+            return false;
+        }
+
         var value = tag.Trim();
         if (value.StartsWith(WeakPrefix, StringComparison.OrdinalIgnoreCase))
         {
-            value = value[WeakPrefix.Length..].Trim();
+            value = value[WeakPrefix.Length..];
         }
 
-        return value.Trim('"');
+        if (value.Length < 3 || value[0] != '"' || value[^1] != '"')
+        {
+            return false;
+        }
+
+        var inner = value[1..^1];
+        if (string.IsNullOrWhiteSpace(inner))
+        {
+            return false;
+        }
+
+        unquoted = inner;
+        return true;
     }
 }
