@@ -364,6 +364,29 @@ paths:
             application/json:
               schema: { $ref: '#/components/schemas/TravelTimesDto' }
         '404': { $ref: '#/components/responses/NotFound' }
+  /api/rooms/{roomId}/directions:
+    post:
+      tags: [Rooms]
+      operationId: getRoomDirections
+      summary: Turn-by-turn directions from user location to room (US05; UC-18; BR-DIR-03..04)
+      security: [ { bearerAuth: [] } ]
+      parameters:
+        - $ref: '#/components/parameters/RoomId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/DirectionsRequest' }
+      responses:
+        '200':
+          description: Routed directions or straight-line fallback
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/DirectionsDto' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '429': { $ref: '#/components/responses/TooManyRequests' }
   /api/rooms/{roomId}/reports:
     post:
       tags: [Rooms]
