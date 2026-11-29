@@ -1,0 +1,57 @@
+<?xml version="1.0" encoding="utf-8" ?>
+<ContentView xmlns="http://schemas.microsoft.com/dotnet/2021/maui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2009/xaml"
+             xmlns:fonts="clr-namespace:Fonts"
+             xmlns:loc="clr-namespace:RoomToRentRadar.Resources.Strings"
+             x:Class="RoomToRentRadar.Pages.Controls.Gallery.ZoomablePhotoView">
+
+    <!-- SCR-ROOM-02: progressive photo (thumb under medium) with pinch/double-tap zoom. -->
+    <Grid x:Name="Root"
+          BackgroundColor="{StaticResource SurfaceCanvasDark}"
+          IsClippedToBounds="True"
+          SemanticProperties.Description="{loc:LocalizedStrings Gallery_StandardPhotoDescription}">
+
+        <Grid.GestureRecognizers>
+            <PinchGestureRecognizer PinchUpdated="OnPinchUpdated" />
+            <TapGestureRecognizer NumberOfTapsRequired="2" Tapped="OnDoubleTapped" />
+            <SwipeGestureRecognizer Direction="Left" Swiped="OnSwipedLeft" />
+            <SwipeGestureRecognizer Direction="Right" Swiped="OnSwipedRight" />
+        </Grid.GestureRecognizers>
+
+        <!-- Placeholder stays visible while a photo is blank or failed to load. -->
+        <VerticalStackLayout Spacing="8"
+                             InputTransparent="True"
+                             AutomationProperties.IsInAccessibleTree="False"
+                             HorizontalOptions="Center"
+                             VerticalOptions="Center">
+            <Image WidthRequest="48"
+                   HeightRequest="48"
+                   HorizontalOptions="Center">
+                <Image.Source>
+                    <FontImageSource Glyph="{x:Static fonts:FluentUI.image_48_regular}"
+                                     FontFamily="{x:Static fonts:FluentUI.FontFamily}"
+                                     Size="48"
+                                     Color="{StaticResource TextMutedDark}" />
+                </Image.Source>
+            </Image>
+            <Label Text="{loc:LocalizedStrings Gallery_ImageLoadError}"
+                   FontFamily="{StaticResource FontFamilySemibold}"
+                   FontSize="{StaticResource FontSizeCaption}"
+                   TextColor="{StaticResource TextSecondaryDark}"
+                   HorizontalTextAlignment="Center" />
+        </VerticalStackLayout>
+
+        <Grid x:Name="ImageHost" InputTransparent="True">
+            <!-- Progressive loading (BR-MED-04): thumbnail first, medium rendition on top. -->
+            <Image x:Name="ThumbImage"
+                   Aspect="AspectFill"
+                   HorizontalOptions="Fill"
+                   VerticalOptions="Fill" />
+
+            <Image x:Name="PhotoImage"
+                   Aspect="AspectFill"
+                   HorizontalOptions="Fill"
+                   VerticalOptions="Fill" />
+        </Grid>
+    </Grid>
+</ContentView>
