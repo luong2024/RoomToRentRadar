@@ -29,6 +29,7 @@ public static class DependencyInjection
         services.AddScoped<IApproveLandlordUseCase, ApproveLandlordUseCase>();
         services.AddScoped<IGetAuditLogsUseCase, GetAuditLogsUseCase>();
         services.AddScoped<ISearchRoomsUseCase, SearchRoomsUseCase>();
+        services.AddScoped<ISearchRoomsInAreaUseCase, SearchRoomsInAreaUseCase>();
         services.AddScoped<IGetRoomDetailUseCase, GetRoomDetailUseCase>();
         services.AddScoped<IGetSimilarRoomsUseCase, GetSimilarRoomsUseCase>();
         services.AddScoped<IGetRoomTravelTimesUseCase, GetRoomTravelTimesUseCase>();

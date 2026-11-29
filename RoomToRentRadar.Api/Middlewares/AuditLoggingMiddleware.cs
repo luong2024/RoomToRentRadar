@@ -28,7 +28,8 @@ public sealed class AuditLoggingMiddleware
         ArgumentNullException.ThrowIfNull(context);
         ArgumentNullException.ThrowIfNull(auditLogRepository);
 
-        if (!MutatingMethods.Contains(context.Request.Method))
+        if (!MutatingMethods.Contains(context.Request.Method) ||
+            context.GetEndpoint()?.Metadata.GetMetadata<ReadOnlyEndpointAttribute>() is not null)
         {
             await _next(context);
             return;
