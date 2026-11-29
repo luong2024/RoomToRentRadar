@@ -44,12 +44,12 @@
         <Grid x:Name="ImageHost" InputTransparent="True">
             <!-- Progressive loading (BR-MED-04): thumbnail first, medium rendition on top. -->
             <Image x:Name="ThumbImage"
-                   Aspect="AspectFill"
+                   Aspect="AspectFit"
                    HorizontalOptions="Fill"
                    VerticalOptions="Fill" />
 
             <Image x:Name="PhotoImage"
-                   Aspect="AspectFill"
+                   Aspect="AspectFit"
                    HorizontalOptions="Fill"
                    VerticalOptions="Fill" />
         </Grid>
