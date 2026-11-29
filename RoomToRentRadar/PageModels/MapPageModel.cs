@@ -81,6 +81,8 @@ public partial class MapPageModel : BasePageModel
     // Set from whichever thread reports a session change; acted on when the page appears.
     private volatile bool _visitorChanged;
     private bool _searchScreenWhenReady;
+    // An area was cleared on a view too large to search: the first view that fits is searched.
+    private bool _searchWhenZoomedIn;
     // The pending first search is around the user, so finding nothing gets its own message.
     private bool _aroundUser;
     private double _distanceToCampusKm;
@@ -402,10 +404,17 @@ public partial class MapPageModel : BasePageModel
     }
 
     [RelayCommand(AllowConcurrentExecutions = true)]
-    private Task SearchThisAreaAsync() =>
-        IsBrowsing && _screen is not null && MapGeometry.ViewportArea(_screen) is not null
-            ? SearchScreenAsync(_screen)
-            : Task.CompletedTask;
+    private Task SearchThisAreaAsync()
+    {
+        if (!IsBrowsing || _screen is null || MapGeometry.ViewportArea(_screen) is null)
+        {
+            return Task.CompletedTask;
+        }
+
+        // The user chose this view over wherever the camera was still heading.
+        _searchScreenWhenReady = false;
+        return SearchScreenAsync(_screen);
+    }
 
     [RelayCommand(AllowConcurrentExecutions = true)]
     private Task SelectRadiusAsync(RadiusChip chip)
@@ -432,19 +441,33 @@ public partial class MapPageModel : BasePageModel
             return Task.CompletedTask;
         }
 
+        // An answer still on its way belongs to the cleared area, and so would a retry.
+        CancelSearches();
+        _searchedArea = null;
+        _searchedScreen = null;
         Mode = MapMode.Browse;
         _drawing = MapDrawing.Empty;
         SelectChip(null);
         Scene = Scene with { AreaPoints = [], IsAreaClosed = false, ShowAreaPoints = false, IsAreaInvalid = false };
         HideResult();
 
-        if (_screen is not null && MapGeometry.ViewportArea(_screen) is not null)
+        if (_screen is null)
+        {
+            _searchScreenWhenReady = true;
+            _aroundUser = false;
+            return Task.CompletedTask;
+        }
+
+        if (MapGeometry.ViewportArea(_screen) is not null)
         {
             return SearchScreenAsync(_screen);
         }
 
-        _searchScreenWhenReady = true;
-        _aroundUser = false;
+        // BR-SRCH-10: say that this view cannot be searched, until one can.
+        _searchScreenWhenReady = false;
+        _searchWhenZoomedIn = true;
+        CanSearchThisArea = false;
+        ShowSearchThisArea = true;
         return Task.CompletedTask;
     }
 
@@ -624,7 +647,7 @@ public partial class MapPageModel : BasePageModel
         }
 
         // Reading the position can take seconds: never undo what the user started meanwhile.
-        if (Mode != MapMode.Browse || _searchedArea is not null)
+        if (Mode != MapMode.Browse || _searchedArea is not null || _searchWhenZoomedIn)
         {
             return;
         }
@@ -756,8 +779,9 @@ public partial class MapPageModel : BasePageModel
     {
         if (_searchScreenWhenReady)
         {
+            var searchable = MapGeometry.ViewportArea(screen) is not null;
             // The map may still report where it was before the camera moved.
-            if (Camera is { } camera && Contains(screen, camera.Center) && MapGeometry.ViewportArea(screen) is not null)
+            if (Camera is { } camera && Contains(screen, camera.Center) && searchable)
             {
                 _searchScreenWhenReady = false;
                 var aroundUser = _aroundUser;
@@ -765,7 +789,21 @@ public partial class MapPageModel : BasePageModel
                 return aroundUser ? SearchAroundUserAsync(screen, camera.Center) : SearchScreenAsync(screen);
             }
 
+            // Or the user moved the map first and it never arrives: offer to search what is shown.
+            ShowSearchThisArea = IsBrowsing;
+            CanSearchThisArea = searchable;
             return Task.CompletedTask;
+        }
+
+        if (_searchWhenZoomedIn)
+        {
+            if (MapGeometry.ViewportArea(screen) is null)
+            {
+                return Task.CompletedTask;
+            }
+
+            CanSearchThisArea = true;
+            return SearchScreenAsync(screen);
         }
 
         ShowSearchThisArea = IsBrowsing && _searchedScreen is not null &&
@@ -887,6 +925,7 @@ public partial class MapPageModel : BasePageModel
 
     private async Task SearchAsync(IReadOnlyList<GeoPoint> area)
     {
+        _searchWhenZoomedIn = false;
         _search?.Cancel();
         var search = _search = new CancellationTokenSource();
         _searchedArea = area;
@@ -954,6 +993,7 @@ public partial class MapPageModel : BasePageModel
 
     private void CancelSearches()
     {
+        _searchWhenZoomedIn = false;
         _search?.Cancel();
         _search = null;
         CancelLiveCount();

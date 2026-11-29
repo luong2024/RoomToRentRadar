@@ -536,6 +536,73 @@ public partial class MapPageModelTests
         Assert.That(_requests, Is.Empty);
     }
 
+    // The camera can jump while the user is dragging, so the first report may be somewhere else.
+
+    [Test]
+    public async Task MovingTheMapBeforeTheCameraArrives_OffersToSearchThere()
+    {
+        await _model.InitializeAsync();
+
+        await _model.ViewportChangedCommand.ExecuteAsync(Screen(21.62, 105.84));
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(_requests, Is.Empty);
+            Assert.That(_model.ShowSearchThisArea, Is.True);
+            Assert.That(_model.CanSearchThisArea, Is.True);
+        });
+
+        await _model.SearchThisAreaCommand.ExecuteAsync(null);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(_requests.Single().Polygon[0].Latitude, Is.EqualTo(21.61).Within(1e-9));
+            Assert.That(_model.ShowSearchThisArea, Is.False);
+        });
+
+        // The user chose this view: passing over the old destination starts nothing by itself.
+        await _model.ViewportChangedCommand.ExecuteAsync(Screen(Ictu));
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(_requests, Has.Count.EqualTo(1));
+            Assert.That(_model.ShowSearchThisArea, Is.True);
+        });
+    }
+
+    [TestCase(21.59, 105.81)]
+    [TestCase(21.90, 106.20)]
+    public async Task ZoomingOutBeforeTheCameraArrives_SaysToZoomIn(double latitude, double longitude)
+    {
+        await _model.InitializeAsync();
+
+        await _model.ViewportChangedCommand.ExecuteAsync(new MapViewport(
+            new(latitude - 0.09, longitude - 0.07), new(latitude + 0.09, longitude + 0.07)));
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(_requests, Is.Empty);
+            Assert.That(_model.ShowSearchThisArea, Is.True);
+            Assert.That(_model.CanSearchThisArea, Is.False);
+            Assert.That(_model.SearchThisAreaText, Is.EqualTo("Zoom in to search"));
+        });
+    }
+
+    [Test]
+    public async Task TheCameraArrivingAfterAnotherReport_SearchesAndRemovesTheOffer()
+    {
+        await _model.InitializeAsync();
+        await _model.ViewportChangedCommand.ExecuteAsync(Screen(21.02, 105.83));
+
+        await _model.ViewportChangedCommand.ExecuteAsync(Screen(Ictu));
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(_requests, Has.Count.EqualTo(1));
+            Assert.That(_model.ShowSearchThisArea, Is.False);
+        });
+    }
+
     [Test]
     public async Task ReturningToThePage_DoesNotSearchAgain()
     {
@@ -861,6 +928,156 @@ public partial class MapPageModelTests
         });
     }
 
+    // UC-06 A1 with BR-SRCH-10: the view left behind is larger than 100 km².
+
+    [Test]
+    public async Task ClearAreaWhileZoomedOut_SaysToZoomInAndSearchesTheFirstViewThatCanBe()
+    {
+        await ClearTriangleWhileZoomedOutAsync();
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(_model.ShowSearchThisArea, Is.True);
+            Assert.That(_model.CanSearchThisArea, Is.False);
+            Assert.That(_model.SearchThisAreaText, Is.EqualTo("Zoom in to search"));
+        });
+        var before = _requests.Count;
+
+        // Still too large, then zoomed in away from where the map was sent last.
+        await _model.ViewportChangedCommand.ExecuteAsync(ZoomedOut);
+        await _model.ViewportChangedCommand.ExecuteAsync(Screen(21.62, 105.84));
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(_requests, Has.Count.EqualTo(before + 1));
+            Assert.That(_requests[^1].Polygon, Has.Count.EqualTo(4));
+            Assert.That(_requests[^1].Polygon[0].Latitude, Is.EqualTo(21.61).Within(1e-9));
+            Assert.That(_model.ShowSearchThisArea, Is.False);
+            Assert.That(_model.CanSearchThisArea, Is.True);
+            Assert.That(_model.ResultText, Is.EqualTo("7 rooms on the map"));
+        });
+
+        // From here on the map behaves as usual: a move offers a search instead of starting one.
+        await _model.ViewportChangedCommand.ExecuteAsync(Screen(21.66, 105.80));
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(_requests, Has.Count.EqualTo(before + 1));
+            Assert.That(_model.ShowSearchThisArea, Is.True);
+        });
+    }
+
+    [Test]
+    public async Task ClearAreaWhileZoomedOut_ForgetsTheClearedArea()
+    {
+        await ClearTriangleWhileZoomedOutAsync();
+        var before = _requests.Count;
+
+        _criteria.Apply(_criteria.Current with { MaxRentVnd = 3_000_000 });
+        await _model.RetrySearchCommand.ExecuteAsync(null);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(_requests, Has.Count.EqualTo(before));
+            Assert.That(_model.HasResult, Is.False);
+        });
+
+        await _model.ViewportChangedCommand.ExecuteAsync(Screen(21.62, 105.84));
+
+        Assert.That(_requests[^1].MaxRentVnd, Is.EqualTo(3_000_000));
+    }
+
+    [Test]
+    public async Task ClearAreaWhileZoomedOut_IgnoresAnAnswerStillOnItsWay()
+    {
+        await OpenAsync();
+        var slow = new TaskCompletionSource<AreaSearchResultDto>();
+        _answer = _ => slow.Task;
+        var radius = _model.SelectRadiusCommand.ExecuteAsync(_model.RadiusChips[1]);
+        await _model.ViewportChangedCommand.ExecuteAsync(ZoomedOut);
+
+        await _model.ClearAreaCommand.ExecuteAsync(null);
+        slow.SetResult(Result(3));
+        await radius;
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(_model.HasResult, Is.False);
+            Assert.That(_model.IsSearching, Is.False);
+        });
+    }
+
+    [TestCase(true)]
+    [TestCase(false)]
+    public async Task ClearAreaWhileZoomedOut_ThenAnotherMode_DoesNotSearchTheViewOnZoom(bool radius)
+    {
+        await ClearTriangleWhileZoomedOutAsync();
+        if (radius)
+        {
+            await _model.SelectRadiusCommand.ExecuteAsync(_model.RadiusChips[1]);
+        }
+        else
+        {
+            _model.StartDrawingCommand.Execute(null);
+        }
+
+        var before = _requests.Count;
+
+        await _model.ViewportChangedCommand.ExecuteAsync(Screen(21.62, 105.84));
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(_requests, Has.Count.EqualTo(before));
+            Assert.That(_model.ShowSearchThisArea, Is.False);
+            Assert.That(_model.Mode, Is.EqualTo(radius ? MapMode.Radius : MapMode.Drawing));
+        });
+    }
+
+    [Test]
+    public async Task CancelDrawingBeforeAnySearch_OnATooLargeView_DisablesSearchThisArea()
+    {
+        // The first report is too large, so the pending first search never looks at it.
+        await _model.InitializeAsync();
+        await _model.ViewportChangedCommand.ExecuteAsync(ZoomedOut);
+        _model.StartDrawingCommand.Execute(null);
+
+        await _model.CancelDrawingCommand.ExecuteAsync(null);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(_model.ShowSearchThisArea, Is.True);
+            Assert.That(_model.CanSearchThisArea, Is.False);
+            Assert.That(_requests, Is.Empty);
+        });
+    }
+
+    [Test]
+    public async Task ClearAreaWhileZoomedOut_KeepsThatViewWhenThePageIsLeft()
+    {
+        await ClearTriangleWhileZoomedOutAsync();
+
+        _model.RememberView();
+
+        Assert.That(_model.Camera!.Center, Is.EqualTo(ZoomedOut.Center));
+    }
+
+    [Test]
+    public async Task SlowPosition_AfterADrawingIsCancelledZoomedOut_DoesNotMoveTheMap()
+    {
+        var position = new TaskCompletionSource<LocationReading>();
+        _location.IsGrantedAsync().Returns(true);
+        _location.GetCurrentAsync(Arg.Any<CancellationToken>()).Returns(position.Task);
+        var opening = _model.InitializeAsync();
+        await _model.ViewportChangedCommand.ExecuteAsync(ZoomedOut);
+        _model.StartDrawingCommand.Execute(null);
+        await _model.CancelDrawingCommand.ExecuteAsync(null);
+
+        position.SetResult(new LocationReading(new GeoPoint(21.0285, 105.8542)));
+        await opening;
+
+        Assert.That(_model.Camera!.Center, Is.EqualTo(new GeoPoint(Ictu.Latitude, Ictu.Longitude)));
+    }
+
     // ----------------------------------------------------------------- results and failures
 
     [Test]
@@ -1063,6 +1280,18 @@ public partial class MapPageModelTests
         await _model.TapMapCommand.ExecuteAsync(Tap(21.580, 105.800));
         await _model.TapMapCommand.ExecuteAsync(Tap(21.580, 105.810));
         await _model.TapMapCommand.ExecuteAsync(Tap(21.590, 105.810));
+    }
+
+    // About 270 km² around ICTU: too large to search.
+    private static MapViewport ZoomedOut => new(new GeoPoint(21.50, 105.74), new GeoPoint(21.67, 105.88));
+
+    private async Task ClearTriangleWhileZoomedOutAsync()
+    {
+        await OpenAsync();
+        await DrawTriangleAsync();
+        await _model.ShowRoomsCommand.ExecuteAsync(null);
+        await _model.ViewportChangedCommand.ExecuteAsync(ZoomedOut);
+        await _model.ClearAreaCommand.ExecuteAsync(null);
     }
 
     private void Select(CampusDto campus)
