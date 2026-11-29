@@ -139,6 +139,55 @@ public class MapPageModelTests
         });
     }
 
+    [Test]
+    public async Task AnotherSignIn_ForgetsThePreviousVisitorsMap()
+    {
+        await OpenAsync();
+        await DrawTriangleAsync();
+        await _model.ShowRoomsCommand.ExecuteAsync(null);
+
+        _session.RoleChanged += Raise.Event();
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(_model.Scene.AreaPoints, Is.Empty);
+            Assert.That(_model.Mode, Is.EqualTo(MapMode.Browse));
+            Assert.That(_model.ShowAreaCard, Is.False);
+        });
+    }
+
+    // ----------------------------------------------------------------- leaving and returning
+
+    [Test]
+    public async Task LeavingThePage_KeepsTheViewForTheNextVisit()
+    {
+        await OpenAsync();
+        await _model.ViewportChangedCommand.ExecuteAsync(Screen(21.60, 105.83));
+        var before = _model.Camera!.Version;
+
+        _model.RememberView();
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(_model.Camera!.Version, Is.GreaterThan(before));
+            Assert.That(_model.Camera.Center.Latitude, Is.EqualTo(21.60).Within(1e-9));
+            // The screen is 0.014 degrees of longitude wide, about 1.45 km at this latitude.
+            Assert.That(_model.Camera.WidthMeters, Is.EqualTo(1450).Within(20));
+        });
+    }
+
+    [Test]
+    public async Task LeavingWhileTheMapIsStillMoving_KeepsTheDestination()
+    {
+        await _model.InitializeAsync();
+        await _model.ViewportChangedCommand.ExecuteAsync(Screen(21.02, 105.83));
+        var destination = _model.Camera;
+
+        _model.RememberView();
+
+        Assert.That(_model.Camera, Is.SameAs(destination));
+    }
+
     // ----------------------------------------------------------------- location (BR-LOC-01, -02)
 
     [Test]

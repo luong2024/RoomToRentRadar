@@ -23,6 +23,7 @@ public partial class MapPage : ContentPage
         base.OnDisappearing();
         WatchWindow(null);
         _viewModel.StopLocationUpdates();
+        _viewModel.RememberView();
     }
 
     // Leaving the app and coming back (for example from the system settings) does not make the page

@@ -122,6 +122,8 @@ public partial class MapPageModel : BasePageModel
         ActiveFilterCount = _criteria.Current.ActiveFilterCount;
         UpdateTexts();
         _ = new WeakCriteriaSubscription(this, _criteria);
+        // Both live as long as the app, so there is nothing to unsubscribe.
+        _session.RoleChanged += (_, _) => Reset();
     }
 
     public ObservableCollection<RadiusChip> RadiusChips { get; }
@@ -310,6 +312,23 @@ public partial class MapPageModel : BasePageModel
         _watchEpoch++;
         _location.PositionChanged -= OnPositionChanged;
         _location.StopWatching();
+    }
+
+    /// <summary>
+    /// Called when the page is left. Each visit to the tab builds a new page, which then opens on the
+    /// view the user left.
+    /// </summary>
+    public void RememberView()
+    {
+        // A pending camera move wins: the map has not arrived there yet.
+        if (!_initialized || _searchScreenWhenReady || _screen is not { } screen)
+        {
+            return;
+        }
+
+        var west = new GeoPoint(screen.Center.Latitude, screen.SouthWest.Longitude);
+        var east = new GeoPoint(screen.Center.Latitude, screen.NorthEast.Longitude);
+        MoveCamera(screen.Center, MapGeometry.DistanceMeters(west, east));
     }
 
     [RelayCommand]
@@ -516,8 +535,15 @@ public partial class MapPageModel : BasePageModel
 
     private void EnterGuest()
     {
-        CancelSearches();
+        Reset();
         IsGuest = true;
+        ApplyCampus(moveCamera: true);
+    }
+
+    /// <summary>Forgets what the previous visitor searched, drew and where they were.</summary>
+    private void Reset()
+    {
+        CancelSearches();
         Mode = MapMode.Browse;
         _initialized = false;
         _searchScreenWhenReady = false;
@@ -525,9 +551,11 @@ public partial class MapPageModel : BasePageModel
         ShowLocationPrompt = false;
         IsLocationOff = false;
         StopLocationUpdates();
+        _screen = null;
         _searchedArea = null;
         _searchedScreen = null;
         _drawing = MapDrawing.Empty;
+        DrawErrorText = string.Empty;
         SelectChip(null);
         ShowSearchThisArea = false;
         HideResult();
@@ -535,7 +563,6 @@ public partial class MapPageModel : BasePageModel
         {
             AreaPoints = [], IsAreaClosed = false, ShowAreaPoints = false, IsAreaInvalid = false, UserPosition = null
         };
-        ApplyCampus(moveCamera: true);
     }
 
     private async Task LoadCampusesAsync()
@@ -557,7 +584,7 @@ public partial class MapPageModel : BasePageModel
     {
         var epoch = _watchEpoch;
         var position = await _location.IsGrantedAsync() ? await ReadPositionAsync() : null;
-        if (IsGuest)
+        if (IsGuest || !_initialized)
         {
             return;
         }

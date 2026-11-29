@@ -154,8 +154,9 @@ public sealed class RoomMap : ContentView
 
     private void ReportViewport()
     {
+        // A map that is no longer shown must not report a screen to the page model it still binds to.
         var viewport = _control.Map.Navigator.Viewport;
-        if (viewport.Width <= 0 || viewport.Height <= 0 || viewport.Resolution <= 0)
+        if (!IsLoaded || viewport.Width <= 0 || viewport.Height <= 0 || viewport.Resolution <= 0)
         {
             return;
         }

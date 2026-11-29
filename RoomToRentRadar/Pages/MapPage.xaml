@@ -124,7 +124,7 @@
                             VerticalOptions="Start"
                             MinimumWidthRequest="20"
                             HeightRequest="20"
-                            Padding="{StaticResource PaddingXs}"
+                            Padding="6,0"
                             StrokeThickness="0"
                             StrokeShape="RoundRectangle 10"
                             ZIndex="1"
