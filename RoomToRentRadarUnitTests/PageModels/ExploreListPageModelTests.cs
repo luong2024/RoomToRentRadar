@@ -399,4 +399,25 @@ public class ExploreListPageModelTests
         await _navigation.Received(signedIn ? 1 : 0).GoToAsync(AppRoutes.Notifications, null);
         await _navigation.Received(signedIn ? 1 : 0).GoToAsync(AppRoutes.SavedSearches, null);
     }
+
+    [Test]
+    public async Task SaveSearch_SignedIn_StagesCurrentCriteriaDraft()
+    {
+        _navigation.RequireSignInAsync("//explore").Returns(true);
+        _store.Apply(new RoomSearchCriteria { CampusId = "ICTU", CampusDisplayName = "ICTU", MaxRentVnd = 2_500_000 });
+        var draftStore = new SavedSearchDraftStore();
+        var model = new MainLandingPageModel(_gateway, _navigation, _store, draftStore);
+
+        await model.SaveSearchCommand.ExecuteAsync(null);
+
+        var draft = draftStore.ConsumePendingDraft();
+        Assert.Multiple(() =>
+        {
+            Assert.That(draft, Is.Not.Null);
+            Assert.That(draft!.IsAreaSearch, Is.False);
+            Assert.That(draft.Criteria.MaxRentVnd, Is.EqualTo(2_500_000));
+            Assert.That(draft.Criteria.Polygon, Is.Null);
+        });
+        await _navigation.Received(1).GoToAsync(AppRoutes.SavedSearches, null);
+    }
 }

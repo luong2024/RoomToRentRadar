@@ -1245,6 +1245,54 @@ public partial class MapPageModelTests
         });
     }
 
+    [Test]
+    public async Task SaveArea_WithDrawnArea_StagesPolygonDraftAndNavigates()
+    {
+        var draftStore = new SavedSearchDraftStore();
+        _model = new MapPageModel(
+            _rooms, _campus, _criteria, _session, _navigation, _location, _preferences, _share,
+            () => new RoomDetailPageModel(_rooms, _sessionStore), TimeSpan.Zero, draftStore);
+
+        await OpenAsync();
+        await DrawTriangleAsync();
+        await _model.ShowRoomsCommand.ExecuteAsync(null);
+
+        await _model.SaveAreaCommand.ExecuteAsync(null);
+
+        var draft = draftStore.ConsumePendingDraft();
+        Assert.Multiple(() =>
+        {
+            Assert.That(draft, Is.Not.Null);
+            Assert.That(draft!.IsAreaSearch, Is.True);
+            Assert.That(draft.Criteria.Polygon, Has.Count.EqualTo(3));
+        });
+        await _navigation.Received(1).GoToAsync(AppRoutes.SavedSearches, null);
+    }
+
+    [Test]
+    public async Task Initialize_WithPendingSavedArea_LoadsAndSearchesPolygon()
+    {
+        var draftStore = new SavedSearchDraftStore();
+        draftStore.SetPendingMapArea(
+        [
+            new GeoPointDto(21.580, 105.800),
+            new GeoPointDto(21.580, 105.810),
+            new GeoPointDto(21.590, 105.810)
+        ]);
+        _model = new MapPageModel(
+            _rooms, _campus, _criteria, _session, _navigation, _location, _preferences, _share,
+            () => new RoomDetailPageModel(_rooms, _sessionStore), TimeSpan.Zero, draftStore);
+
+        await _model.InitializeAsync();
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(_model.Mode, Is.EqualTo(MapMode.Area));
+            Assert.That(_model.Scene.AreaPoints, Has.Count.EqualTo(3));
+            Assert.That(_requests, Has.Count.EqualTo(1));
+        });
+    }
+
     // ----------------------------------------------------------------- helpers
 
     private MapPageModel CreateModel() => new(

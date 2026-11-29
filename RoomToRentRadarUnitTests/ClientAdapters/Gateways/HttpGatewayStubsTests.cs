@@ -9,10 +9,12 @@ using RoomToRentRadar.Domain.Enums;
 using RoomToRentRadar.Ports.Contracts.Common;
 using RoomToRentRadar.Ports.Contracts.Requests.Profile;
 using RoomToRentRadar.Ports.Contracts.Requests.Rooms;
+using RoomToRentRadar.Ports.Contracts.Requests.SavedSearches;
 using RoomToRentRadar.Ports.Contracts.Responses.Auth;
 using RoomToRentRadar.Ports.Contracts.Responses.Campuses;
 using RoomToRentRadar.Ports.Contracts.Responses.Photos;
 using RoomToRentRadar.Ports.Contracts.Responses.Rooms;
+using RoomToRentRadar.Ports.Contracts.Responses.SavedSearches;
 
 namespace RoomToRentRadarUnitTests.ClientAdapters.Gateways;
 
@@ -37,7 +39,11 @@ public class HttpGatewayStubsTests
         GatewayInterfaces.SelectMany(t => t.GetMethods()).ToArray();
 
     private static readonly string[] RealOperationIds =
-        ["searchRooms", "searchRoomsInArea", "listCampuses", "getRoomDetail", "getSimilarRooms", "getRoomTravelTimes", "updateMyProfile"];
+    [
+        "searchRooms", "searchRoomsInArea", "listCampuses", "getRoomDetail", "getSimilarRooms", "getRoomTravelTimes",
+        "updateMyProfile",
+        "listMySavedSearches", "createSavedSearch", "updateSavedSearch", "deleteSavedSearch", "setSavedSearchAlert"
+    ];
 
     private static IEnumerable<TestCaseData> StubCases() =>
         GatewayMethods
@@ -75,7 +81,7 @@ public class HttpGatewayStubsTests
     {
         var stubMethods = GatewayMethods.Where(m => !RealOperationIds.Contains(OperationId(m))).ToArray();
         Assert.That(GatewayMethods, Has.Length.EqualTo(50));
-        Assert.That(stubMethods, Has.Length.EqualTo(43));
+        Assert.That(stubMethods, Has.Length.EqualTo(38));
         foreach (var method in stubMethods)
         {
             var task = InvokeWithDefaultArgs(method);
@@ -93,6 +99,14 @@ public class HttpGatewayStubsTests
             "/api/rooms/room-1/similar" => Json(Array.Empty<RoomCardDto>()),
             "/api/rooms/room-1/travel-times" => Json(new TravelTimesDto("ICTU", 0.5, false, [])),
             "/api/me/profile" => Json(SampleProfile()),
+            "/api/me/saved-searches" when request.Method == HttpMethod.Get => Json(Array.Empty<SavedSearchDto>()),
+            "/api/me/saved-searches" => new HttpResponseMessage(HttpStatusCode.Created)
+            {
+                Content = Json(SampleSavedSearch()).Content
+            },
+            "/api/me/saved-searches/ss-1" when request.Method == HttpMethod.Delete => new HttpResponseMessage(HttpStatusCode.NoContent),
+            "/api/me/saved-searches/ss-1" => Json(SampleSavedSearch()),
+            "/api/me/saved-searches/ss-1/alert" => Json(SampleSavedSearch()),
             _ => new HttpResponseMessage(HttpStatusCode.NotFound)
         });
         using var client = new HttpClient(stub) { BaseAddress = new Uri("http://localhost") };
@@ -106,6 +120,13 @@ public class HttpGatewayStubsTests
         var travelTimes = await new HttpRoomGateway(client).GetRoomTravelTimesAsync("room-1");
         var profile = await new HttpProfileGateway(client)
             .UpdateMyProfileAsync(new UpdateMyProfileRequest(null, null, "ICTU", null));
+        var savedSearchGateway = new HttpSavedSearchGateway(client);
+        var savedList = await savedSearchGateway.ListMySavedSearchesAsync();
+        var savedCriteria = new SearchCriteriaDto("ICTU", null, null, null, null, null, null, "distance", null);
+        var savedCreated = await savedSearchGateway.CreateSavedSearchAsync(new CreateSavedSearchRequest("Test", savedCriteria, AlertState.Active));
+        var savedUpdated = await savedSearchGateway.UpdateSavedSearchAsync("ss-1", new UpdateSavedSearchRequest("Test", savedCriteria));
+        var savedAlert = await savedSearchGateway.SetSavedSearchAlertAsync("ss-1", new SetAlertStateRequest(AlertState.Paused));
+        await savedSearchGateway.DeleteSavedSearchAsync("ss-1");
 
         Assert.That(page.TotalCount, Is.EqualTo(0));
         Assert.That(area.TotalCount, Is.EqualTo(0));
@@ -114,10 +135,17 @@ public class HttpGatewayStubsTests
         Assert.That(similar, Is.Empty);
         Assert.That(travelTimes.CampusId, Is.EqualTo("ICTU"));
         Assert.That(profile.Id, Is.EqualTo("user-1"));
+        Assert.That(savedList, Is.Empty);
+        Assert.That(savedCreated.Id, Is.EqualTo("ss-1"));
+        Assert.That(savedUpdated.Id, Is.EqualTo("ss-1"));
+        Assert.That(savedAlert.Id, Is.EqualTo("ss-1"));
         Assert.That(stub.CountForPath("/api/me/profile"), Is.EqualTo(1));
         Assert.That(stub.CountForPath("/api/rooms"), Is.EqualTo(1));
         Assert.That(stub.CountForPath("/api/campuses"), Is.EqualTo(1));
         Assert.That(stub.CountForPath("/api/rooms/area-search"), Is.EqualTo(1));
+        Assert.That(stub.CountForPath("/api/me/saved-searches"), Is.EqualTo(2));
+        Assert.That(stub.CountForPath("/api/me/saved-searches/ss-1"), Is.EqualTo(2));
+        Assert.That(stub.CountForPath("/api/me/saved-searches/ss-1/alert"), Is.EqualTo(1));
         Assert.That(stub.CountForPath("/api/rooms/room-1"), Is.EqualTo(1));
         Assert.That(stub.CountForPath("/api/rooms/room-1/similar"), Is.EqualTo(1));
         Assert.That(stub.CountForPath("/api/rooms/room-1/travel-times"), Is.EqualTo(1));
@@ -226,6 +254,14 @@ public class HttpGatewayStubsTests
     private static UserProfileDto SampleProfile() => new(
         "user-1", "student@ictu.edu.vn", "Student", "Student", "Local", null, null, true,
         new DateTime(2026, 11, 1, 0, 0, 0, DateTimeKind.Utc), "ICTU", "en");
+
+    private static SavedSearchDto SampleSavedSearch() => new(
+        "ss-1",
+        "Near ICTU",
+        new SearchCriteriaDto("ICTU", null, null, null, null, null, null, "distance", null),
+        AlertState.Active,
+        new DateTime(2026, 11, 15, 0, 0, 0, DateTimeKind.Utc),
+        new DateTime(2026, 11, 15, 0, 0, 0, DateTimeKind.Utc));
 
     private static RoomDetailDto SampleRoomDetail() => new(
         "room-1", "Phòng trọ test", "Mô tả", RoomType.BoardingRoom, ListingStatus.Available, true,
