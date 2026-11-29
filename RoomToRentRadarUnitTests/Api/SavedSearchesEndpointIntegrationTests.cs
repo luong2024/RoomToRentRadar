@@ -166,6 +166,10 @@ public class SavedSearchesEndpointIntegrationTests
             token,
             new CreateSavedSearchRequest("Search 11", ValidCriteria(), AlertState.Off)));
         Assert.That(eleventh.StatusCode, Is.EqualTo(HttpStatusCode.Conflict));
+        using (var eleventhJson = JsonDocument.Parse(await eleventh.Content.ReadAsStringAsync()))
+        {
+            Assert.That(eleventhJson.RootElement.GetProperty("errorCode").GetString(), Is.EqualTo("LIMIT_EXCEEDED"));
+        }
 
         var token2 = await RegisterAndGetTokenAsync("dup@ictu.edu.vn");
         await _client.SendAsync(AuthRequest(HttpMethod.Post, "/api/me/saved-searches", token2,
@@ -173,5 +177,98 @@ public class SavedSearchesEndpointIntegrationTests
         var dup = await _client.SendAsync(AuthRequest(HttpMethod.Post, "/api/me/saved-searches", token2,
             new CreateSavedSearchRequest("Dup", ValidCriteria(), AlertState.Off)));
         Assert.That(dup.StatusCode, Is.EqualTo(HttpStatusCode.Conflict));
+        using (var dupJson = JsonDocument.Parse(await dup.Content.ReadAsStringAsync()))
+        {
+            Assert.That(dupJson.RootElement.GetProperty("errorCode").GetString(), Is.EqualTo("CONCURRENCY_CONFLICT"));
+        }
+    }
+
+    [Test]
+    public async Task UpdateAndDelete_StudentFlow_SupportsUpdateAndEnforcesAntiIdorAndConflicts()
+    {
+        var studentA = await RegisterAndGetTokenAsync("updatea@ictu.edu.vn");
+        var studentB = await RegisterAndGetTokenAsync("updateb@ictu.edu.vn");
+
+        var create1 = await _client.SendAsync(AuthRequest(
+            HttpMethod.Post,
+            "/api/me/saved-searches",
+            studentA,
+            new CreateSavedSearchRequest("First Search", ValidCriteria(), AlertState.Active)));
+        var first = await create1.Content.ReadFromJsonAsync<SavedSearchDto>(ApiResponseReader.JsonOptions);
+
+        await _client.SendAsync(AuthRequest(
+            HttpMethod.Post,
+            "/api/me/saved-searches",
+            studentA,
+            new CreateSavedSearchRequest("Second Search", ValidCriteria(), AlertState.Off)));
+
+        // Owner updates name and criteria -> 200 OK
+        var updatedCriteria = new SearchCriteriaDto("TUAF", 1_500_000, 3_500_000, null, null, null, 3.0, "price_asc", null);
+        var updateRes = await _client.SendAsync(AuthRequest(
+            HttpMethod.Put,
+            $"/api/me/saved-searches/{first!.Id}",
+            studentA,
+            new UpdateSavedSearchRequest("Renamed Search", updatedCriteria)));
+        Assert.That(updateRes.StatusCode, Is.EqualTo(HttpStatusCode.OK));
+        var updated = await updateRes.Content.ReadFromJsonAsync<SavedSearchDto>(ApiResponseReader.JsonOptions);
+        Assert.Multiple(() =>
+        {
+            Assert.That(updated!.Name, Is.EqualTo("Renamed Search"));
+            Assert.That(updated.Criteria.CampusId, Is.EqualTo("TUAF"));
+            Assert.That(updated.Criteria.Sort, Is.EqualTo("price_asc"));
+        });
+
+        // Duplicate name on update -> 409 CONCURRENCY_CONFLICT
+        var dupUpdate = await _client.SendAsync(AuthRequest(
+            HttpMethod.Put,
+            $"/api/me/saved-searches/{first.Id}",
+            studentA,
+            new UpdateSavedSearchRequest("Second Search", updatedCriteria)));
+        Assert.That(dupUpdate.StatusCode, Is.EqualTo(HttpStatusCode.Conflict));
+        using (var dupJson = JsonDocument.Parse(await dupUpdate.Content.ReadAsStringAsync()))
+        {
+            Assert.That(dupJson.RootElement.GetProperty("errorCode").GetString(), Is.EqualTo("CONCURRENCY_CONFLICT"));
+        }
+
+        // Anti-IDOR on PUT and DELETE -> 404 NOT_FOUND
+        var idorUpdate = await _client.SendAsync(AuthRequest(
+            HttpMethod.Put,
+            $"/api/me/saved-searches/{first.Id}",
+            studentB,
+            new UpdateSavedSearchRequest("Hijack", updatedCriteria)));
+        Assert.That(idorUpdate.StatusCode, Is.EqualTo(HttpStatusCode.NotFound));
+
+        var idorDelete = await _client.SendAsync(AuthRequest(
+            HttpMethod.Delete,
+            $"/api/me/saved-searches/{first.Id}",
+            studentB));
+        Assert.That(idorDelete.StatusCode, Is.EqualTo(HttpStatusCode.NotFound));
+    }
+
+    [Test]
+    public async Task Create_InvalidCriteriaOrEmptyPolygon_Returns400WithExpectedErrorCode()
+    {
+        var token = await RegisterAndGetTokenAsync("invalid@ictu.edu.vn");
+
+        var cases = new (CreateSavedSearchRequest Request, string ExpectedCode)[]
+        {
+            (new("", ValidCriteria(), AlertState.Off), "VALIDATION_FAILED"),
+            (new("Bad Rent", ValidCriteria() with { MinRentVnd = 4_000_000, MaxRentVnd = 2_000_000 }, AlertState.Off), "INVALID_PRICE_RANGE"),
+            (new("Bad Area", ValidCriteria() with { MinAreaM2 = 30, MaxAreaM2 = 15 }, AlertState.Off), "INVALID_AREA_RANGE"),
+            (new("Bad Dist", ValidCriteria() with { MaxDistanceKm = 0.05 }, AlertState.Off), "INVALID_DISTANCE_RANGE"),
+            (new("Bad Sort", ValidCriteria() with { Sort = "newest" }, AlertState.Off), "INVALID_SORT_OPTION"),
+            (new("Bad Campus", ValidCriteria() with { CampusId = "UNKNOWN" }, AlertState.Off), "CAMPUS_NOT_FOUND"),
+            (new("Empty Polygon", ValidCriteria() with { Polygon = Array.Empty<GeoPointDto>() }, AlertState.Off), "VALIDATION_FAILED")
+        };
+
+        foreach (var (request, expectedCode) in cases)
+        {
+            var response = await _client.SendAsync(AuthRequest(HttpMethod.Post, "/api/me/saved-searches", token, request));
+            Assert.That(response.StatusCode, Is.EqualTo(HttpStatusCode.BadRequest), expectedCode);
+            Assert.That(response.Content.Headers.ContentType?.MediaType, Is.EqualTo("application/problem+json"));
+
+            using var json = JsonDocument.Parse(await response.Content.ReadAsStringAsync());
+            Assert.That(json.RootElement.GetProperty("errorCode").GetString(), Is.EqualTo(expectedCode));
+        }
     }
 }

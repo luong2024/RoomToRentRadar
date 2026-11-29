@@ -87,15 +87,30 @@ public class SavedSearchHelperTests
     {
         var store = new SavedSearchDraftStore();
         var dto = new SearchCriteriaDto("ICTU", null, null, null, null, null, null, "distance", null);
-        store.SetPendingDraft(new SavedSearchDraft(dto, "ICTU", false));
-        store.SetPendingMapArea(new[] { new GeoPointDto(21.58, 105.80) });
+        store.SetPendingDraft(new SavedSearchDraft(dto, "ICTU", false), resumeAfterSignIn: true);
+        store.SetPendingMapArea(new PendingMapAreaDraft("TUAF", "TUAF", [new GeoPointDto(21.58, 105.80)]));
 
         Assert.Multiple(() =>
         {
+            Assert.That(store.ConsumeResumeAfterSignIn(), Is.True);
+            Assert.That(store.ConsumeResumeAfterSignIn(), Is.False);
             Assert.That(store.ConsumePendingDraft(), Is.Not.Null);
             Assert.That(store.ConsumePendingDraft(), Is.Null);
-            Assert.That(store.ConsumePendingMapArea(), Has.Count.EqualTo(1));
+            var area = store.ConsumePendingMapArea();
+            Assert.That(area, Is.Not.Null);
+            Assert.That(area!.CampusId, Is.EqualTo("TUAF"));
+            Assert.That(area.Polygon, Has.Count.EqualTo(1));
             Assert.That(store.ConsumePendingMapArea(), Is.Null);
         });
+    }
+
+    [Test]
+    public void BuildSummary_NoFilters_UsesCampusDisplayName()
+    {
+        var dto = new SearchCriteriaDto("tuaf-id", null, null, null, null, null, null, "distance", null);
+
+        var summary = SavedSearchHelper.BuildSummary(dto, "TUAF");
+
+        Assert.That(summary, Is.EqualTo("All rooms near TUAF"));
     }
 }

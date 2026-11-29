@@ -1273,12 +1273,14 @@ public partial class MapPageModelTests
     public async Task Initialize_WithPendingSavedArea_LoadsAndSearchesPolygon()
     {
         var draftStore = new SavedSearchDraftStore();
-        draftStore.SetPendingMapArea(
-        [
-            new GeoPointDto(21.580, 105.800),
-            new GeoPointDto(21.580, 105.810),
-            new GeoPointDto(21.590, 105.810)
-        ]);
+        draftStore.SetPendingMapArea(new PendingMapAreaDraft(
+            "ICTU",
+            "ICTU",
+            [
+                new GeoPointDto(21.580, 105.800),
+                new GeoPointDto(21.580, 105.810),
+                new GeoPointDto(21.590, 105.810)
+            ]));
         _model = new MapPageModel(
             _rooms, _campus, _criteria, _session, _navigation, _location, _preferences, _share,
             () => new RoomDetailPageModel(_rooms, _sessionStore), TimeSpan.Zero, draftStore);
@@ -1290,6 +1292,35 @@ public partial class MapPageModelTests
             Assert.That(_model.Mode, Is.EqualTo(MapMode.Area));
             Assert.That(_model.Scene.AreaPoints, Has.Count.EqualTo(3));
             Assert.That(_requests, Has.Count.EqualTo(1));
+        });
+    }
+
+    [Test]
+    public async Task Initialize_WithPendingSavedAreaForDifferentCampus_UsesSavedSearchCampus()
+    {
+        Select(Ictu);
+        _campus.CachedCampuses.Returns([Ictu, Tnut]);
+        var draftStore = new SavedSearchDraftStore();
+        draftStore.SetPendingMapArea(new PendingMapAreaDraft(
+            "TNUT",
+            "TNUT",
+            [
+                new GeoPointDto(21.545, 105.840),
+                new GeoPointDto(21.545, 105.850),
+                new GeoPointDto(21.555, 105.850)
+            ]));
+        _model = new MapPageModel(
+            _rooms, _campus, _criteria, _session, _navigation, _location, _preferences, _share,
+            () => new RoomDetailPageModel(_rooms, _sessionStore), TimeSpan.Zero, draftStore);
+
+        await _model.InitializeAsync();
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(_requests, Has.Count.EqualTo(1));
+            Assert.That(_requests[0].CampusId, Is.EqualTo("TNUT"));
+            Assert.That(_model.CampusName, Is.EqualTo("TNUT"));
+            Assert.That(_model.Scene.Campus?.Label, Is.EqualTo("TNUT"));
         });
     }
 

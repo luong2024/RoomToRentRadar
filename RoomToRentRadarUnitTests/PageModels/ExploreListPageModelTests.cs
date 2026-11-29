@@ -420,4 +420,28 @@ public class ExploreListPageModelTests
         });
         await _navigation.Received(1).GoToAsync(AppRoutes.SavedSearches, null);
     }
+
+    [Test]
+    public async Task SaveSearch_GuestThenSignsIn_ResumesSavedSearchesWithDraft()
+    {
+        var session = Substitute.For<IAppSession>();
+        session.CurrentRole.Returns((string?)null);
+        _navigation.RequireSignInAsync("//explore").Returns(false);
+        _store.Apply(new RoomSearchCriteria { CampusId = "ICTU", CampusDisplayName = "ICTU", MaxRentVnd = 2_000_000 });
+        var draftStore = new SavedSearchDraftStore();
+        var model = new MainLandingPageModel(_gateway, _navigation, _store, draftStore, session);
+
+        // Guest taps Save search -> redirected to login, draft staged for resume
+        await model.SaveSearchCommand.ExecuteAsync(null);
+        await _navigation.DidNotReceive().GoToAsync(AppRoutes.SavedSearches, null);
+
+        // User signs in and Explore initializes again -> auto-opens SavedSearches
+        session.CurrentRole.Returns("Student");
+        await model.InitializeAsync();
+
+        await _navigation.Received(1).GoToAsync(AppRoutes.SavedSearches, null);
+        var resumedDraft = draftStore.ConsumePendingDraft();
+        Assert.That(resumedDraft, Is.Not.Null);
+        Assert.That(resumedDraft!.Criteria.MaxRentVnd, Is.EqualTo(2_000_000));
+    }
 }

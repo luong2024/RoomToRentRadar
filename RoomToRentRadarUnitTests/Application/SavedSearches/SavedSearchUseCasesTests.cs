@@ -165,4 +165,19 @@ public class SavedSearchUseCasesTests
 
         Assert.That(ex!.ErrorCode, Is.EqualTo(ProblemCodes.NotFound));
     }
+
+    [Test]
+    public async Task Create_EmptyPolygonArray_ThrowsValidationFailed()
+    {
+        var useCase = new CreateSavedSearchUseCase(_repository, _campusRepository, _clock);
+        var criteriaWithEmptyPolygon = ValidCriteriaDto(polygon: Array.Empty<GeoPointDto>());
+
+        var ex = Assert.ThrowsAsync<DomainValidationException>(async () =>
+            await useCase.ExecuteAsync(
+                "user-1",
+                new CreateSavedSearchRequest("Empty Poly", criteriaWithEmptyPolygon, AlertState.Off)));
+
+        Assert.That(ex!.ErrorCode, Is.EqualTo(ProblemCodes.ValidationFailed));
+        await Task.CompletedTask;
+    }
 }
