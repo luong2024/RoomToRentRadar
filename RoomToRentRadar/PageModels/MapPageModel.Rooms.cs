@@ -73,6 +73,8 @@ public partial class MapPageModel
 
     public bool ShowListEmpty => ListRooms.Count == 0 && !IsSearching && !HasError;
 
+    public bool ShowListTruncated => IsTruncated && _listOnly is null;
+
     public string ListEmptyText => AppResources.GetString(
         !CanSearchThisArea && _listOnly is null ? "Map_ZoomToSearch" : "Map_NoResults");
 
@@ -203,6 +205,7 @@ public partial class MapPageModel
     private void CloseList()
     {
         _listOnly = null;
+        OnPropertyChanged(nameof(ShowListTruncated));
         Panel = _selected is null ? MapPanel.None : MapPanel.Preview;
     }
 
@@ -215,6 +218,7 @@ public partial class MapPageModel
         }
 
         _listOnly = null;
+        OnPropertyChanged(nameof(ShowListTruncated));
         ShowAboveSheet(_selected!);
         return OpenDetailsAsync();
     }
@@ -353,6 +357,7 @@ public partial class MapPageModel
         });
         OnPropertyChanged(nameof(ShowListEmpty));
         OnPropertyChanged(nameof(ListEmptyText));
+        OnPropertyChanged(nameof(ShowListTruncated));
     }
 
     private RoomCardDisplayModel ToCard(RoomCardDto room) => new()

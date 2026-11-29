@@ -420,6 +420,27 @@ public partial class MapPageModelTests
     }
 
     [Test]
+    public async Task TruncatedList_HidesNoticeAtOnePlaceAndShowsItAgainInFullList()
+    {
+        _answer = _ => Task.FromResult(new AreaSearchResultDto(
+            [Room("a", 2_500_000), Room("b", 950_000), Room("c", 3_000_000, 21.60, 105.82)],
+            350,
+            Truncated: true));
+        await OpenAsync();
+
+        _model.ShowRoomListCommand.Execute(null);
+        Assert.That(_model.ShowListTruncated, Is.True);
+
+        _model.HandleBack();
+        await _model.TapPinCommand.ExecuteAsync(Cluster(Pin("c"), Pin("a")));
+        Assert.That(_model.ShowListTruncated, Is.False);
+
+        _model.HandleBack();
+        _model.ShowRoomListCommand.Execute(null);
+        Assert.That(_model.ShowListTruncated, Is.True);
+    }
+
+    [Test]
     public async Task ClosingTheList_ReturnsToTheCardThatWasOpen()
     {
         await OpenWithRoomsAsync();

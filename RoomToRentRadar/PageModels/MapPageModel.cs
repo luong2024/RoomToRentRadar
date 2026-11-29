@@ -199,6 +199,7 @@ public partial class MapPageModel : BasePageModel
     public partial bool IsEmptyResult { get; set; }
 
     [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(ShowListTruncated))]
     public partial bool IsTruncated { get; set; }
 
     [ObservableProperty]
