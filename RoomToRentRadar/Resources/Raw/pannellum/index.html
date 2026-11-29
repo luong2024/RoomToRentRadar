@@ -1,0 +1,165 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no" />
+<title>360 view</title>
+<link rel="stylesheet" href="./pannellum.css" />
+<style>
+    html, body {
+        height: 100%;
+        margin: 0;
+        overflow: hidden;
+        background: #0B131E;
+    }
+
+    #panorama {
+        position: fixed;
+        inset: 0;
+        width: 100%;
+        height: 100%;
+    }
+</style>
+<script src="./pannellum.js"></script>
+<script src="/_framework/hybridwebview.js"></script>
+</head>
+<body>
+<div id="panorama"></div>
+<script>
+    (function () {
+        'use strict';
+
+        var CACHE_PREFIX = '/__panorama_cache__/';
+        var READY_RETRY_MS = 50;
+        var READY_RETRIES = 40;
+
+        var viewer = null;
+        var readyAttempts = 0;
+
+        function send(message) {
+            var bridge = window.HybridWebView;
+            if (!bridge || typeof bridge.SendRawMessage !== 'function') {
+                return false;
+            }
+
+            bridge.SendRawMessage(JSON.stringify(message));
+            return true;
+        }
+
+        function destroyViewer() {
+            if (viewer) {
+                try {
+                    viewer.destroy();
+                } catch (err) {
+                    // The WebGL context may already be gone after a page unload.
+                }
+                viewer = null;
+            }
+
+            var container = document.getElementById('panorama');
+            if (container) {
+                container.innerHTML = '';
+            }
+        }
+
+        function loadPanorama(key) {
+            destroyViewer();
+
+            var container = document.getElementById('panorama');
+            if (!container || typeof window.pannellum === 'undefined') {
+                send({ type: 'error', message: 'Pannellum is not available' });
+                return;
+            }
+
+            try {
+                viewer = window.pannellum.viewer('panorama', {
+                    type: 'equirectangular',
+                    panorama: CACHE_PREFIX + encodeURIComponent(key),
+                    autoLoad: true,
+                    showControls: false,
+                    showFullscreenCtrl: false,
+                    showZoomCtrl: false,
+                    compass: false,
+                    hfov: 100,
+                    pitch: 0,
+                    yaw: 0
+                });
+
+                viewer.on('load', function () {
+                    send({ type: 'loaded' });
+                });
+
+                viewer.on('error', function (message) {
+                    send({ type: 'error', message: String(message || 'Panorama failed to load') });
+                });
+            } catch (err) {
+                viewer = null;
+                send({ type: 'error', message: String((err && err.message) || err) });
+            }
+        }
+
+        function applyMotion(message) {
+            if (!viewer) {
+                return;
+            }
+
+            try {
+                viewer.setYaw(Number(message.yaw) || 0, 0);
+                viewer.setPitch(Number(message.pitch) || 0, 0);
+            } catch (err) {
+                // Ignore a reading that arrives while the viewer is being destroyed.
+            }
+        }
+
+        function handleMessage(rawMessage) {
+            var message;
+            try {
+                message = JSON.parse(rawMessage);
+            } catch (err) {
+                return;
+            }
+
+            if (!message || typeof message.type !== 'string') {
+                return;
+            }
+
+            switch (message.type) {
+                case 'load':
+                    if (typeof message.key === 'string' && message.key.length > 0) {
+                        loadPanorama(message.key);
+                    }
+                    break;
+
+                case 'motion':
+                    applyMotion(message);
+                    break;
+
+                case 'clear':
+                case 'dispose':
+                    destroyViewer();
+                    break;
+            }
+        }
+
+        function announceReady() {
+            if (send({ type: 'ready' })) {
+                return;
+            }
+
+            readyAttempts++;
+            if (readyAttempts < READY_RETRIES) {
+                setTimeout(announceReady, READY_RETRY_MS);
+            }
+        }
+
+        window.addEventListener('HybridWebViewMessageReceived', function (event) {
+            if (event && event.detail) {
+                handleMessage(event.detail.message);
+            }
+        });
+
+        announceReady();
+    })();
+</script>
+</body>
+</html>
