@@ -747,6 +747,53 @@ public partial class MapPageModelTests
         });
     }
 
+    [Test]
+    public async Task ChangingCampus_WithDrawnArea_ClearsAreaMovesToCampusAndSearches()
+    {
+        await OpenAsync();
+        await DrawTriangleAsync();
+        await _model.ShowRoomsCommand.ExecuteAsync(null);
+        var before = _requests.Count;
+
+        Select(Tnut);
+        _criteria.SetCampus("TNUT", "TNUT");
+        await _model.ViewportChangedCommand.ExecuteAsync(Screen(Tnut));
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(_model.Mode, Is.EqualTo(MapMode.Browse));
+            Assert.That(_model.Scene.AreaPoints, Is.Empty);
+            Assert.That(_model.Scene.IsAreaClosed, Is.False);
+            Assert.That(_model.ShowAreaCard, Is.False);
+            Assert.That(_model.Camera!.Center.Latitude, Is.EqualTo(Tnut.Latitude));
+            Assert.That(_model.Scene.Campus!.Label, Is.EqualTo("TNUT"));
+            Assert.That(_requests, Has.Count.EqualTo(before + 1));
+            Assert.That(_requests.Last().CampusId, Is.EqualTo("TNUT"));
+            Assert.That(_requests.Last().Polygon[0].Latitude, Is.LessThan(Tnut.Latitude));
+        });
+    }
+
+    [Test]
+    public async Task ChangingCampus_WhileDrawing_KeepsVerticesAndCamera()
+    {
+        await OpenAsync();
+        await DrawTriangleAsync();
+        var cameraBefore = _model.Camera;
+        var requestsBefore = _requests.Count;
+
+        Select(Tnut);
+        _criteria.SetCampus("TNUT", "TNUT");
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(_model.Mode, Is.EqualTo(MapMode.Drawing));
+            Assert.That(_model.Scene.AreaPoints, Has.Count.EqualTo(3));
+            Assert.That(_model.Camera, Is.EqualTo(cameraBefore));
+            Assert.That(_model.Scene.Campus!.Label, Is.EqualTo("TNUT"));
+            Assert.That(_requests.Count, Is.GreaterThanOrEqualTo(requestsBefore));
+        });
+    }
+
     // ----------------------------------------------------------------- filters (US05 AC2)
 
     [Test]

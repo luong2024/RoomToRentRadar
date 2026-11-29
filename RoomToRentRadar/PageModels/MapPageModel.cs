@@ -443,12 +443,7 @@ public partial class MapPageModel : BasePageModel
 
         // An answer still on its way belongs to the cleared area, and so would a retry.
         CancelSearches();
-        _searchedArea = null;
-        _searchedScreen = null;
-        Mode = MapMode.Browse;
-        _drawing = MapDrawing.Empty;
-        SelectChip(null);
-        Scene = Scene with { AreaPoints = [], IsAreaClosed = false, ShowAreaPoints = false, IsAreaInvalid = false };
+        ResetDrawnAreaState();
         HideResult();
 
         if (_screen is null)
@@ -850,6 +845,11 @@ public partial class MapPageModel : BasePageModel
             case MapMode.Radius when campusChanged:
                 _ = SearchRadiusAsync(_radiusMeters);
                 break;
+            case MapMode.Area when campusChanged:
+                // D8: changing campus after closing an area clears it and searches the new campus.
+                ResetDrawnAreaState();
+                SearchAroundCampus();
+                break;
             case MapMode.Browse when campusChanged:
                 SearchAroundCampus();
                 break;
@@ -861,6 +861,17 @@ public partial class MapPageModel : BasePageModel
 
                 break;
         }
+    }
+
+    private void ResetDrawnAreaState()
+    {
+        _searchedArea = null;
+        _searchedScreen = null;
+        _searchWhenZoomedIn = false;
+        Mode = MapMode.Browse;
+        _drawing = MapDrawing.Empty;
+        SelectChip(null);
+        Scene = Scene with { AreaPoints = [], IsAreaClosed = false, ShowAreaPoints = false, IsAreaInvalid = false };
     }
 
     // ------------------------------------------------------------------ searching
