@@ -90,4 +90,54 @@ public class RegisterPageModelTests
 
         Assert.That(weakRef.IsAlive, Is.False, "RegisterPageModel must not leak via LocalizedStrings.PropertyChanged.");
     }
+
+    [Test]
+    public async Task RegisterAsync_WhenApiReturnsForbiddenRole_MapsLocalizedRegisterFailed()
+    {
+        LocalizedStrings.Instance.SetCulture(new CultureInfo("vi-VN"));
+        _authGateway.RegisterAsync(Arg.Any<RegisterUserRequest>(), Arg.Any<CancellationToken>())
+            .ThrowsAsync(new ApiException("Forbidden role", HttpStatusCode.Forbidden, "FORBIDDEN_ROLE"));
+
+        var sut = new RegisterPageModel(_authGateway, _sessionStore, _navigation)
+        {
+            FullName = "Nguyễn Văn An",
+            Email = "student@ictu.edu.vn",
+            Password = "Password123",
+            ConfirmPassword = "Password123",
+            IsAgreedToTerms = true
+        };
+
+        await sut.RegisterCommand.ExecuteAsync(null);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(sut.HasGeneralError, Is.True);
+            Assert.That(sut.GeneralError, Is.EqualTo(AppResources.GetString("Auth_RegisterFailed", new CultureInfo("vi-VN"))));
+            Assert.That(sut.IsBusy, Is.False);
+        });
+    }
+
+    [Test]
+    public async Task RegisterAsync_WhenApiReturnsInternalServerError_MapsUnexpectedError()
+    {
+        _authGateway.RegisterAsync(Arg.Any<RegisterUserRequest>(), Arg.Any<CancellationToken>())
+            .ThrowsAsync(new ApiException("Boom", HttpStatusCode.InternalServerError, "INTERNAL_ERROR"));
+
+        var sut = new RegisterPageModel(_authGateway, _sessionStore, _navigation)
+        {
+            FullName = "Nguyễn Văn An",
+            Email = "student@ictu.edu.vn",
+            Password = "Password123",
+            ConfirmPassword = "Password123",
+            IsAgreedToTerms = true
+        };
+
+        await sut.RegisterCommand.ExecuteAsync(null);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(sut.HasGeneralError, Is.True);
+            Assert.That(sut.GeneralError, Is.EqualTo(AppResources.GetString("Error_Unexpected", new CultureInfo("en-US"))));
+        });
+    }
 }

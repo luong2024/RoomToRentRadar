@@ -116,4 +116,44 @@ public class LoginPageModelTests
 
         Assert.That(weakRef.IsAlive, Is.False, "LoginPageModel must not leak via LocalizedStrings.PropertyChanged.");
     }
+
+    [Test]
+    public async Task LoginWithIctuSsoAsync_WhenApiReturnsInvalidToken_MapsLocalizedSsoFailed()
+    {
+        LocalizedStrings.Instance.SetCulture(new CultureInfo("vi-VN"));
+        _authGateway.LoginWithIctuSsoAsync(Arg.Any<IctuSsoLoginRequest>(), Arg.Any<CancellationToken>())
+            .ThrowsAsync(new ApiException("Invalid SSO token", HttpStatusCode.Unauthorized, "INVALID_TOKEN"));
+
+        var sut = new LoginPageModel(_authGateway, _sessionStore, _navigation);
+
+        await sut.LoginWithIctuSsoCommand.ExecuteAsync(null);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(sut.HasGeneralError, Is.True);
+            Assert.That(sut.GeneralError, Is.EqualTo(AppResources.GetString("Auth_SsoFailed", new CultureInfo("vi-VN"))));
+            Assert.That(sut.IsBusy, Is.False);
+        });
+    }
+
+    [Test]
+    public async Task LoginAsync_WhenApiReturnsUnauthorizedWithoutMappedCode_MapsLocalizedSignInFailed()
+    {
+        _authGateway.LoginAsync(Arg.Any<LoginRequest>(), Arg.Any<CancellationToken>())
+            .ThrowsAsync(new ApiException("Unauthorized", HttpStatusCode.Unauthorized, "UNAUTHORIZED"));
+
+        var sut = new LoginPageModel(_authGateway, _sessionStore, _navigation)
+        {
+            Email = "student@ictu.edu.vn",
+            Password = "Password123"
+        };
+
+        await sut.LoginCommand.ExecuteAsync(null);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(sut.HasGeneralError, Is.True);
+            Assert.That(sut.GeneralError, Is.EqualTo(AppResources.GetString("Auth_SignInFailed", new CultureInfo("en-US"))));
+        });
+    }
 }

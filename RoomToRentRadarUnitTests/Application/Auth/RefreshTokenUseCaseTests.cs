@@ -81,7 +81,7 @@ public class RefreshTokenUseCaseTests
     }
 
     [Test]
-    public void ExecuteAsync_ExpiredOrRevokedRefreshToken_ThrowsInvalidTokenException()
+    public async Task ExecuteAsync_ExpiredOrRevokedRefreshToken_ThrowsInvalidTokenException()
     {
         var utcNow = DateTime.UtcNow;
         var expiredToken = new RefreshTokenSession(
@@ -110,8 +110,9 @@ public class RefreshTokenUseCaseTests
         _userRepository.GetByRefreshTokenHashAsync("hash:expired-token", Arg.Any<CancellationToken>())
             .Returns(user);
 
-        Assert.ThrowsAsync<InvalidTokenException>(
-            async () => await _sut.ExecuteAsync(new RefreshTokenRequest("expired-token")));
+        await Assert.ThatAsync(
+            async () => await _sut.ExecuteAsync(new RefreshTokenRequest("expired-token")),
+            Throws.TypeOf<InvalidTokenException>());
     }
 
     [Test]
@@ -147,8 +148,9 @@ public class RefreshTokenUseCaseTests
         _userRepository.UpdateAsync(user, Arg.Any<CancellationToken>())
             .Returns(Task.FromException(new ConcurrencyConflictException("Conflict")));
 
-        Assert.ThrowsAsync<InvalidTokenException>(
-            async () => await _sut.ExecuteAsync(new RefreshTokenRequest("concurrent-token")));
+        await Assert.ThatAsync(
+            async () => await _sut.ExecuteAsync(new RefreshTokenRequest("concurrent-token")),
+            Throws.TypeOf<InvalidTokenException>());
 
         _auditLogger.Received(1).LogTokenRevoked("user-concurrent", Arg.Is<string>(s => s.Contains("concurrency conflict")));
     }

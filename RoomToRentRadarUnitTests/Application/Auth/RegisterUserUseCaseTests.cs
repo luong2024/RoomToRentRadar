@@ -110,12 +110,13 @@ public class RegisterUserUseCaseTests
             FullName: "Duplicate User",
             Role: "Student");
 
-        Assert.ThrowsAsync<DuplicateEmailException>(
-            async () => await _sut.ExecuteAsync(request));
+        await Assert.ThatAsync(
+            async () => await _sut.ExecuteAsync(request),
+            Throws.TypeOf<DuplicateEmailException>());
     }
 
     [Test]
-    public void ExecuteAsync_AdminRoleSelfRegistration_ThrowsForbiddenRoleException()
+    public async Task ExecuteAsync_AdminRoleSelfRegistration_ThrowsForbiddenRoleException()
     {
         var request = new RegisterUserRequest(
             Email: "hacker@ictu.edu.vn",
@@ -123,12 +124,13 @@ public class RegisterUserUseCaseTests
             FullName: "Fake Admin",
             Role: "Admin");
 
-        Assert.ThrowsAsync<ForbiddenRoleException>(
-            async () => await _sut.ExecuteAsync(request));
+        await Assert.ThatAsync(
+            async () => await _sut.ExecuteAsync(request),
+            Throws.TypeOf<ForbiddenRoleException>());
     }
 
     [Test]
-    public void ExecuteAsync_InvalidRoleIntegerString_ThrowsDomainValidationException()
+    public async Task ExecuteAsync_InvalidRoleIntegerString_ThrowsDomainValidationException()
     {
         var request = new RegisterUserRequest(
             Email: "attacker@ictu.edu.vn",
@@ -136,12 +138,13 @@ public class RegisterUserUseCaseTests
             FullName: "Attacker",
             Role: "999");
 
-        Assert.ThrowsAsync<DomainValidationException>(
-            async () => await _sut.ExecuteAsync(request));
+        await Assert.ThatAsync(
+            async () => await _sut.ExecuteAsync(request),
+            Throws.TypeOf<DomainValidationException>());
     }
 
     [Test]
-    public void ExecuteAsync_LandlordMissingPhoneNumber_ThrowsDomainValidationException()
+    public async Task ExecuteAsync_LandlordMissingPhoneNumber_ThrowsDomainValidationException()
     {
         _userRepository.ExistsByEmailAsync("landlord@gmail.com", Arg.Any<CancellationToken>()).Returns(false);
         _passwordHasher.HashPassword("StrongPass123").Returns("pbkdf2-hashed-password");
@@ -153,8 +156,9 @@ public class RegisterUserUseCaseTests
             Role: "Landlord",
             PhoneNumber: null);
 
-        Assert.ThrowsAsync<DomainValidationException>(
-            async () => await _sut.ExecuteAsync(request));
+        await Assert.ThatAsync(
+            async () => await _sut.ExecuteAsync(request),
+            Throws.TypeOf<DomainValidationException>());
     }
 }
 

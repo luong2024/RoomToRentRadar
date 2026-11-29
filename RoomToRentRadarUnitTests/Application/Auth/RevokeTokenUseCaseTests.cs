@@ -89,8 +89,9 @@ public class RevokeTokenUseCaseTests
 
         _userRepository.GetByIdAsync("user-1", Arg.Any<CancellationToken>()).Returns(user);
 
-        Assert.ThrowsAsync<InvalidTokenException>(
-            async () => await _sut.ExecuteAsync("user-1", new RevokeTokenRequest("non-existent-token")));
+        await Assert.ThatAsync(
+            async () => await _sut.ExecuteAsync("user-1", new RevokeTokenRequest("non-existent-token")),
+            Throws.TypeOf<InvalidTokenException>());
     }
 }
 

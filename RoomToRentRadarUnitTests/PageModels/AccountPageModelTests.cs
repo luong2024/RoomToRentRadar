@@ -390,4 +390,16 @@ public class AccountPageModelTests
 
         Assert.That(weakRef.IsAlive, Is.False, "AccountPageModel must not leak via LocalizedStrings.PropertyChanged.");
     }
+
+    [Test]
+    public void CultureChange_WhenGuest_UpdatesRoleBadgeText()
+    {
+        var model = new AccountPageModel(_authGateway, _sessionStore);
+
+        RoomToRentRadar.Resources.Strings.LocalizedStrings.Instance.SetCulture(new System.Globalization.CultureInfo("vi-VN"));
+
+        Assert.That(
+            model.RoleBadgeText,
+            Is.EqualTo(RoomToRentRadar.Resources.Strings.AppResources.GetString("Role_Guest", new System.Globalization.CultureInfo("vi-VN"))));
+    }
 }

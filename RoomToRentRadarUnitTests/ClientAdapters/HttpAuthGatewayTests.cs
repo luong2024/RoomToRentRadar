@@ -98,14 +98,12 @@ public class HttpAuthGatewayTests
         var gateway = new HttpAuthGateway(client);
 
         // Act & Assert
-        var ex = Assert.ThrowsAsync<ApiException>(async () =>
-            await gateway.LoginAsync(new LoginRequest("wrong@ictu.edu.vn", "WrongPassword!")));
-        await Task.CompletedTask;
-
-        Assert.That(ex, Is.Not.Null);
-        Assert.That(ex!.StatusCode, Is.EqualTo(HttpStatusCode.Unauthorized));
-        Assert.That(ex.ErrorCode, Is.EqualTo("INVALID_CREDENTIALS"));
-        Assert.That(ex.Message, Is.EqualTo("Email hoặc mật khẩu không chính xác."));
+        await Assert.ThatAsync(
+            async () => await gateway.LoginAsync(new LoginRequest("wrong@ictu.edu.vn", "WrongPassword!")),
+            Throws.TypeOf<ApiException>()
+                .With.Property(nameof(ApiException.StatusCode)).EqualTo(HttpStatusCode.Unauthorized)
+                .And.Property(nameof(ApiException.ErrorCode)).EqualTo("INVALID_CREDENTIALS")
+                .And.Property(nameof(ApiException.Message)).EqualTo("Email hoặc mật khẩu không chính xác."));
     }
 
     [Test]
@@ -127,13 +125,11 @@ public class HttpAuthGatewayTests
         var gateway = new HttpAuthGateway(client);
 
         // Act & Assert
-        var ex = Assert.ThrowsAsync<ApiException>(async () =>
-            await gateway.LoginAsync(new LoginRequest("test@ictu.edu.vn", "WrongPassword!")));
-        await Task.CompletedTask;
-
-        Assert.That(ex, Is.Not.Null);
-        Assert.That(ex!.ErrorCode, Is.EqualTo("INVALID_CREDENTIALS"));
-        Assert.That(ex.StatusCode, Is.EqualTo(HttpStatusCode.Unauthorized));
+        await Assert.ThatAsync(
+            async () => await gateway.LoginAsync(new LoginRequest("test@ictu.edu.vn", "WrongPassword!")),
+            Throws.TypeOf<ApiException>()
+                .With.Property(nameof(ApiException.ErrorCode)).EqualTo("INVALID_CREDENTIALS")
+                .And.Property(nameof(ApiException.StatusCode)).EqualTo(HttpStatusCode.Unauthorized));
     }
 
     [Test]
@@ -210,20 +206,18 @@ public class HttpAuthGatewayTests
         var gateway = new HttpAuthGateway(client);
 
         // Act & Assert
-        var ex = Assert.ThrowsAsync<ApiException>(async () =>
-            await gateway.RegisterAsync(new RegisterUserRequest(
+        await Assert.ThatAsync(
+            async () => await gateway.RegisterAsync(new RegisterUserRequest(
                 Email: "existing@ictu.edu.vn",
                 Password: "Password123!",
                 FullName: "Đã Tồn Tại",
                 Role: "Student",
                 PhoneNumber: null,
                 StudentCode: null
-            )));
-        await Task.CompletedTask;
-
-        Assert.That(ex, Is.Not.Null);
-        Assert.That(ex!.StatusCode, Is.EqualTo(HttpStatusCode.Conflict));
-        Assert.That(ex.ErrorCode, Is.EqualTo("EMAIL_TAKEN"));
+            )),
+            Throws.TypeOf<ApiException>()
+                .With.Property(nameof(ApiException.StatusCode)).EqualTo(HttpStatusCode.Conflict)
+                .And.Property(nameof(ApiException.ErrorCode)).EqualTo("EMAIL_TAKEN"));
     }
 
     [Test]
@@ -359,13 +353,11 @@ public class HttpAuthGatewayTests
         var gateway = new HttpAuthGateway(client);
 
         // Act & Assert
-        var ex = Assert.ThrowsAsync<ApiException>(async () =>
-            await gateway.LoginWithIctuSsoAsync(new IctuSsoLoginRequest("invalid-token", "Device")));
-        await Task.CompletedTask;
-
-        Assert.That(ex, Is.Not.Null);
-        Assert.That(ex!.StatusCode, Is.EqualTo(HttpStatusCode.Unauthorized));
-        Assert.That(ex.ErrorCode, Is.EqualTo("INVALID_SSO_TOKEN"));
+        await Assert.ThatAsync(
+            async () => await gateway.LoginWithIctuSsoAsync(new IctuSsoLoginRequest("invalid-token", "Device")),
+            Throws.TypeOf<ApiException>()
+                .With.Property(nameof(ApiException.StatusCode)).EqualTo(HttpStatusCode.Unauthorized)
+                .And.Property(nameof(ApiException.ErrorCode)).EqualTo("INVALID_SSO_TOKEN"));
     }
 
     [Test]
@@ -434,12 +426,11 @@ public class HttpAuthGatewayTests
         var gateway = new HttpAuthGateway(client);
 
         // Act & Assert
-        var ex = Assert.ThrowsAsync<ApiException>(async () =>
-            await gateway.RefreshTokenAsync(new RefreshTokenRequest("expired-token")));
-        await Task.CompletedTask;
-
-        Assert.That(ex!.StatusCode, Is.EqualTo(HttpStatusCode.Unauthorized));
-        Assert.That(ex.ErrorCode, Is.EqualTo("REFRESH_TOKEN_EXPIRED"));
+        await Assert.ThatAsync(
+            async () => await gateway.RefreshTokenAsync(new RefreshTokenRequest("expired-token")),
+            Throws.TypeOf<ApiException>()
+                .With.Property(nameof(ApiException.StatusCode)).EqualTo(HttpStatusCode.Unauthorized)
+                .And.Property(nameof(ApiException.ErrorCode)).EqualTo("REFRESH_TOKEN_EXPIRED"));
     }
 
     [Test]
@@ -494,10 +485,9 @@ public class HttpAuthGatewayTests
         var gateway = new HttpAuthGateway(client);
 
         // Act & Assert
-        var ex = Assert.ThrowsAsync<ApiException>(async () =>
-            await gateway.GetCurrentUserProfileAsync("expired-or-missing-token"));
-        await Task.CompletedTask;
-
-        Assert.That(ex!.StatusCode, Is.EqualTo(HttpStatusCode.Unauthorized));
+        await Assert.ThatAsync(
+            async () => await gateway.GetCurrentUserProfileAsync("expired-or-missing-token"),
+            Throws.TypeOf<ApiException>()
+                .With.Property(nameof(ApiException.StatusCode)).EqualTo(HttpStatusCode.Unauthorized));
     }
 }

@@ -112,8 +112,9 @@ public class LoginWithIctuSsoUseCaseTests
                 FullName: "Outsider",
                 SubjectId: "sub-999"));
 
-        Assert.ThrowsAsync<DomainValidationException>(
-            async () => await _sut.ExecuteAsync(new IctuSsoLoginRequest("gmail-oidc-token")));
+        await Assert.ThatAsync(
+            async () => await _sut.ExecuteAsync(new IctuSsoLoginRequest("gmail-oidc-token")),
+            Throws.TypeOf<DomainValidationException>());
     }
 }
 
