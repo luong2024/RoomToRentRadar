@@ -182,18 +182,6 @@
   <data name="Map_Title" xml:space="preserve">
     <value>Map Explorer</value>
   </data>
-  <data name="Map_Subtitle" xml:space="preserve">
-    <value>Interactive Rental Map near ICTU</value>
-  </data>
-  <data name="Map_EmptyTitle" xml:space="preserve">
-    <value>Interactive Map</value>
-  </data>
-  <data name="Map_EmptyMessage" xml:space="preserve">
-    <value>Search rooms on an interactive map with walking and driving distances to ICTU. Map integration is coming in Sprint Task T01.3.</value>
-  </data>
-  <data name="Map_EmptyAction" xml:space="preserve">
-    <value>Explore Listings</value>
-  </data>
 
   <!-- Messages Screen -->
   <data name="Messages_Title" xml:space="preserve">

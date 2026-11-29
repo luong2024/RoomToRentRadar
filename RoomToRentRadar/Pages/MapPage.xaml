@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="utf-8" ?>
+<ContentPage xmlns="http://schemas.microsoft.com/dotnet/2021/maui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2009/xaml"
+             xmlns:vm="clr-namespace:RoomToRentRadar.PageModels"
+             xmlns:controls="clr-namespace:RoomToRentRadar.Pages.Controls"
+             xmlns:nav="clr-namespace:RoomToRentRadar.Pages.Controls.Navigation"
+             xmlns:strings="clr-namespace:RoomToRentRadar.Resources.Strings"
+             x:Class="RoomToRentRadar.Pages.MapPage"
+             x:DataType="vm:MapPageModel"
+             Shell.NavBarIsVisible="False"
+             BackgroundColor="{AppThemeBinding Light={StaticResource SurfaceCanvasLight}, Dark={StaticResource SurfaceCanvasDark}}">
+
+    <!-- SCR-MAP-01: design row 8 of the approved canvas (MapHome and related cards). -->
+    <Grid RowDefinitions="*, Auto">
+        <controls:RoomMap Grid.Row="0"
+                          Scene="{Binding Scene}"
+                          Camera="{Binding Camera}"
+                          SemanticProperties.Description="{strings:LocalizedStrings Key=Map_Title}" />
+
+        <nav:BottomNavBarControl Grid.Row="1" ActiveRoute="map" />
+    </Grid>
+</ContentPage>

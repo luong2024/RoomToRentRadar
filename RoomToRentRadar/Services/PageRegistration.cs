@@ -22,7 +22,7 @@ public static class PageRegistration
     {
         services.AddPage<MainLandingPage, MainLandingPageModel>();
         services.AddPage<AccountPlaceholderPage, AccountPageModel>();
-        services.AddTransient<MapPlaceholderPage>();
+        services.AddPage<MapPage, MapPageModel>();
         services.AddPage<SavedPlaceholderPage, SavedPageModel>();
         services.AddPage<MessagesPlaceholderPage, MessagesPageModel>();
 

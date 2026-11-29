@@ -9,6 +9,7 @@ using RoomToRentRadar.Services;
 using RoomToRentRadar.Services.Navigation;
 using RoomToRentRadar.Services.Navigation.Core;
 using RoomToRentRadar.Services.Search.Core;
+using SkiaSharp.Views.Maui.Controls.Hosting;
 using Syncfusion.Maui.Toolkit.Hosting;
 
 namespace RoomToRentRadar
@@ -22,6 +23,7 @@ namespace RoomToRentRadar
                 .UseMauiApp<App>()
                 .UseMauiCommunityToolkit()
                 .ConfigureSyncfusionToolkit()
+                .UseSkiaSharp()
                 .ConfigureMauiHandlers(handlers =>
                 {
 #if WINDOWS
