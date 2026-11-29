@@ -121,6 +121,7 @@ if (!useMockRouting && string.IsNullOrWhiteSpace(routingSettings.OpenRouteServic
 if (!useMockRouting)
 {
     builder.Services.AddHttpClient<ITravelTimePort, OpenRouteServiceTravelTimeAdapter>();
+    builder.Services.AddHttpClient<IDirectionsPort, OpenRouteServiceDirectionsAdapter>();
 }
 
 builder.Services.AddInfrastructure(
