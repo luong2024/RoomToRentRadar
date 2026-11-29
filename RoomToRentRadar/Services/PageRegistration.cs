@@ -36,6 +36,9 @@ public static class PageRegistration
         // Room Detail Screen (US02 / T02.2)
         services.AddPage<RoomDetailPage, RoomDetailPageModel>();
 
+        // Photo Gallery & 360° Viewer (US03 / T03.2)
+        services.AddPage<RoomGalleryPage, RoomGalleryPageModel>();
+
         // Filters panel (US04 / T04.2)
         services.AddPage<FiltersPage, FiltersPageModel>();
 

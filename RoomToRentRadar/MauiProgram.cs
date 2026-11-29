@@ -1,15 +1,21 @@
 using CommunityToolkit.Maui;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
+using Microsoft.Maui.Storage;
 using RoomToRentRadar.Client.Adapters;
 using RoomToRentRadar.Client.Adapters.Abstractions;
+using RoomToRentRadar.Client.Adapters.Caching;
 using RoomToRentRadar.Client.Adapters.Session;
 using RoomToRentRadar.DeviceAdapters;
 using RoomToRentRadar.Services;
+using RoomToRentRadar.Services.Media.Core;
 using RoomToRentRadar.Services.Navigation;
 using RoomToRentRadar.Services.Navigation.Core;
 using RoomToRentRadar.Services.Search.Core;
 using Syncfusion.Maui.Toolkit.Hosting;
+#if DEBUG
+using RoomToRentRadar.Services.Media;
+#endif
 
 namespace RoomToRentRadar
 {
@@ -55,6 +61,17 @@ namespace RoomToRentRadar
             builder.Services.AddSingleton<IPreferencesStore, MauiPreferencesStore>();
             builder.Services.AddSingleton<ICampusSelectionService, CampusSelectionService>();
             builder.Services.AddSingleton<CampusSearchBridge>();
+
+            // Media gallery (US03 / T03.2): disk-backed photo cache + device orientation sensor.
+            builder.Services.AddSingleton<IPhotoContentCache>(_ =>
+                new DiskPhotoContentCache(
+                    new HttpClient { Timeout = TimeSpan.FromSeconds(30) },
+                    Path.Combine(FileSystem.CacheDirectory, "photo-content"),
+                    allowLocalFiles: ClientBuildInfo.IsDebugBuild));
+            builder.Services.AddSingleton<IDeviceMotionService, MauiDeviceMotionService>();
+#if DEBUG
+            builder.Services.AddSingleton<IDebugGalleryRoomSource, DebugRoomGallerySource>();
+#endif
 
             builder.Services.AddAppPages();
 

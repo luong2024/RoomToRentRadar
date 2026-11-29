@@ -883,13 +883,13 @@ public class RoomDetailPageModelTests
     }
 
     [Test]
-    public async Task Open360ViewAsync_WhenTapped_InvokesToastOverride()
+    public async Task Open360ViewAsync_WhenTapped_NavigatesToGalleryInPanoramaMode()
     {
         // Arrange
-        string? toastMessage = null;
-        _sut.ToastOverride = msg =>
+        string? route = null;
+        _sut.NavigateOverride = target =>
         {
-            toastMessage = msg;
+            route = target;
             return Task.CompletedTask;
         };
 
@@ -897,7 +897,25 @@ public class RoomDetailPageModelTests
         await _sut.Open360ViewAsync();
 
         // Assert
-        Assert.That(toastMessage, Is.EqualTo(AppResources.GetString("RoomDetail_360View")));
+        Assert.That(route, Is.EqualTo("room/gallery?roomId=room-test-1&campusId=ictu&mode=panorama"));
+    }
+
+    [Test]
+    public async Task OpenGalleryAsync_WhenTapped_NavigatesToGalleryAtCurrentPhoto()
+    {
+        // Arrange
+        string? route = null;
+        _sut.NavigateOverride = target =>
+        {
+            route = target;
+            return Task.CompletedTask;
+        };
+
+        // Act
+        await _sut.OpenGalleryAsync();
+
+        // Assert
+        Assert.That(route, Is.EqualTo("room/gallery?roomId=room-test-1&campusId=ictu&index=1"));
     }
 
     [Test]
