@@ -1,8 +1,8 @@
 namespace RoomToRentRadar.Application.Ports.Outbound;
 
+using RoomToRentRadar.Application.DTOs;
 using RoomToRentRadar.Domain.Entities;
 using RoomToRentRadar.Domain.ValueObjects;
-using RoomToRentRadar.Application.DTOs;
 
 /// <summary>
 /// Outbound port for accessing and querying room listings.
@@ -33,17 +33,4 @@ public interface IRoomListingRepository
         string roomId,
         string campusId,
         CancellationToken cancellationToken = default);
-
-    /// <summary>
-    /// Searches for verified and available room listings within a geographic polygon boundary (US05 / T05.2).
-    /// </summary>
-    Task<PagedResult<RoomListing>> SearchByPolygonAsync(
-        GeoPolygon polygon,
-        RoomSearchFilter filter,
-        int pageIndex,
-        int pageSize,
-        CancellationToken cancellationToken = default)
-    {
-        return Task.FromResult(new PagedResult<RoomListing>([], pageIndex, pageSize, 0));
-    }
 }

@@ -193,36 +193,12 @@ public class SearchRoomsInPolygonUseCaseTests
         });
     }
 
-    private sealed class FakeSpatialRoomListingRepository : IRoomListingRepository
+    private sealed class FakeSpatialRoomListingRepository : IRoomListingSpatialSearch
     {
         private readonly List<RoomListing> _items = [];
         public RoomSearchFilter? LastFilter { get; private set; }
 
         public void SeedItems(IEnumerable<RoomListing> items) => _items.AddRange(items);
-
-        public Task<PagedResult<RoomListing>> GetAvailableVerifiedRoomsByCampusAsync(
-            string campusId,
-            GeoLocation campusLocation,
-            int page,
-            int pageSize,
-            string sortBy,
-            bool descending,
-            CancellationToken cancellationToken = default)
-        {
-            return Task.FromResult(new PagedResult<RoomListing>([], page, pageSize, 0));
-        }
-
-        public Task AddAsync(RoomListing roomListing, CancellationToken cancellationToken = default)
-        {
-            _items.Add(roomListing);
-            return Task.CompletedTask;
-        }
-
-        public Task DeleteAsync(string roomId, string campusId, CancellationToken cancellationToken = default)
-        {
-            _items.RemoveAll(i => i.Id == roomId && i.CampusId == campusId);
-            return Task.CompletedTask;
-        }
 
         public Task<PagedResult<RoomListing>> SearchByPolygonAsync(
             GeoPolygon polygon,
