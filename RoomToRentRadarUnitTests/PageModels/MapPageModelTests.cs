@@ -316,13 +316,16 @@ public class MapPageModelTests
         await _location.DidNotReceive().StartWatchingAsync();
     }
 
-    [TestCase(false, false, false, LocateAction.Ask)]
-    [TestCase(false, true, true, LocateAction.Ask)]
-    [TestCase(false, true, false, LocateAction.OpenAppSettings)]
-    [TestCase(true, true, false, LocateAction.Center)]
-    public void LocateDecision_FollowsThePermissionState(bool granted, bool asked, bool rationale, LocateAction expected)
+    [TestCase(false, false, false, false, TestName = "NeedsSettings_FirstRequestDismissed_No")]
+    [TestCase(true, true, false, false, TestName = "NeedsSettings_SecondRefusalInTheDialog_No")]
+    [TestCase(true, false, true, false, TestName = "NeedsSettings_RefusedAfterOnlyThisTime_No")]
+    [TestCase(true, false, false, true, TestName = "NeedsSettings_NoDialogShown_Yes")]
+    public void NeedsSettings_FollowsThePermissionState(
+        bool askedBefore, bool rationaleBefore, bool rationaleAfter, bool expected)
     {
-        Assert.That(LocationPermissionFlow.Decide(granted, asked, rationale), Is.EqualTo(expected));
+        Assert.That(
+            LocationPermissionFlow.NeedsSettings(askedBefore, rationaleBefore, rationaleAfter),
+            Is.EqualTo(expected));
     }
 
     [Test]
@@ -359,12 +362,29 @@ public class MapPageModelTests
     {
         await OpenAsync();
         _preferences.SetString("map.locationAsked", "1");
-        _location.ShouldShowRationale().Returns(false);
+        _location.RequestAsync().Returns(false);
 
         await _model.LocateCommand.ExecuteAsync(null);
 
         _location.Received(1).OpenSettings(false);
-        await _location.DidNotReceive().RequestAsync();
+    }
+
+    [Test]
+    public async Task Locate_AfterOnlyThisTimeRanOut_AsksAgainInsteadOfOpeningSettings()
+    {
+        await OpenAsync();
+        _preferences.SetString("map.locationAsked", "1");
+        var here = new GeoPoint(21.5600, 105.8200);
+        _location.RequestAsync().Returns(_ =>
+        {
+            Grant(here);
+            return Task.FromResult(true);
+        });
+
+        await _model.LocateCommand.ExecuteAsync(null);
+
+        Assert.That(_model.Camera!.Center, Is.EqualTo(here));
+        _location.DidNotReceive().OpenSettings(Arg.Any<bool>());
     }
 
     [Test]

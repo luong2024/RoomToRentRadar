@@ -605,22 +605,9 @@ public partial class MapPageModel : BasePageModel
         }
 
         var epoch = _watchEpoch;
-        var granted = await _location.IsGrantedAsync();
-        var asked = _preferences.GetString(LocationAskedKey) is not null;
-        switch (LocationPermissionFlow.Decide(granted, asked, _location.ShouldShowRationale()))
+        if (!await _location.IsGrantedAsync() && !await AskAgainAsync())
         {
-            case LocateAction.OpenAppSettings:
-                _location.OpenSettings(deviceLocation: false);
-                return;
-            case LocateAction.Ask:
-                _preferences.SetString(LocationAskedKey, "1");
-                if (!await _location.RequestAsync())
-                {
-                    IsLocationOff = true;
-                    return;
-                }
-
-                break;
+            return;
         }
 
         if (await ReadPositionAsync() is { } position && !IsGuest)
@@ -628,6 +615,25 @@ public partial class MapPageModel : BasePageModel
             await WatchPositionAsync(epoch);
             MoveCamera(position, CampusViewWidthMeters);
         }
+    }
+
+    private async Task<bool> AskAgainAsync()
+    {
+        var askedBefore = _preferences.GetString(LocationAskedKey) is not null;
+        var rationaleBefore = _location.ShouldShowRationale();
+        _preferences.SetString(LocationAskedKey, "1");
+        if (await _location.RequestAsync())
+        {
+            return true;
+        }
+
+        IsLocationOff = true;
+        if (LocationPermissionFlow.NeedsSettings(askedBefore, rationaleBefore, _location.ShouldShowRationale()))
+        {
+            _location.OpenSettings(deviceLocation: false);
+        }
+
+        return false;
     }
 
     private async Task<GeoPoint?> ReadPositionAsync()

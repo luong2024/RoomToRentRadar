@@ -32,27 +32,13 @@ public interface ILocationService
     void OpenSettings(bool deviceLocation);
 }
 
-/// <summary>What the "my location" button should do.</summary>
-public enum LocateAction
-{
-    Center,
-    Ask,
-    OpenAppSettings
-}
-
 public static class LocationPermissionFlow
 {
     /// <summary>
-    /// BR-LOC-01. <paramref name="rationale"/> alone cannot tell "never asked" from "refused for good",
-    /// so the app remembers whether it has asked.
+    /// BR-LOC-01: after a refused request, true when the system did not even show its dialog, so only
+    /// the app settings can change the permission. The rationale flag alone cannot tell this: it is
+    /// false before the first request, after "only this time" ran out, and once refused for good.
     /// </summary>
-    public static LocateAction Decide(bool granted, bool askedBefore, bool rationale)
-    {
-        if (granted)
-        {
-            return LocateAction.Center;
-        }
-
-        return !askedBefore || rationale ? LocateAction.Ask : LocateAction.OpenAppSettings;
-    }
+    public static bool NeedsSettings(bool askedBefore, bool rationaleBefore, bool rationaleAfter) =>
+        askedBefore && !rationaleBefore && !rationaleAfter;
 }
