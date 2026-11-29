@@ -51,7 +51,12 @@ public sealed class RoomMap : ContentView
         nameof(AttributionOffset), typeof(double), typeof(RoomMap), 0.0,
         propertyChanged: (view, _, _) => ((RoomMap)view).PlaceAttribution());
 
+    // Each visit to the tab builds a new page and the platform keeps the old one around, so a new map
+    // releases the tiles and drawing surface of the one before it.
+    private static WeakReference<RoomMap>? _latest;
+
     private readonly MapControl _control = new();
+    private bool _released;
     private readonly TileLayer _tiles;
     // Style = null: a MemoryLayer would otherwise paint its default white style over the tiles.
     private readonly MemoryLayer _areaLayer = new("area") { Style = null };
@@ -84,6 +89,26 @@ public sealed class RoomMap : ContentView
         Content = _control;
         Unloaded += (_, _) => _viewportTimer?.Stop();
         Loaded += (_, _) => ScheduleViewportReport();
+
+        if (_latest?.TryGetTarget(out var previous) == true)
+        {
+            previous.Release();
+        }
+
+        _latest = new WeakReference<RoomMap>(this);
+    }
+
+    private void Release()
+    {
+        _released = true;
+        _viewportTimer?.Stop();
+        var map = _control.Map;
+        map.Tapped -= OnMapTapped;
+        map.Navigator.ViewportChanged -= OnViewportChanged;
+        Content = null;
+        _control.Handler?.DisconnectHandler();
+        _control.Dispose();
+        map.Dispose();
     }
 
     public MapScene Scene
@@ -181,7 +206,7 @@ public sealed class RoomMap : ContentView
 
     private void MoveCamera()
     {
-        if (Camera is not { } camera)
+        if (_released || Camera is not { } camera)
         {
             return;
         }
@@ -198,12 +223,22 @@ public sealed class RoomMap : ContentView
 
     private void PlaceAttribution()
     {
+        if (_released)
+        {
+            return;
+        }
+
         _tiles.Attribution.Margin = new MRect(2, 2, 2, AttributionOffset + 2);
         _control.Map.RefreshGraphics();
     }
 
     private void DrawScene()
     {
+        if (_released)
+        {
+            return;
+        }
+
         var scene = Scene ?? MapScene.Empty;
         _areaLayer.Features = AreaFeatures(scene).ToArray();
         _areaLayer.DataHasChanged();
