@@ -1,5 +1,6 @@
 using System.Net;
 using System.Net.Http.Headers;
+using System.Text;
 using RoomToRentRadar.Client.Adapters.Caching;
 using RoomToRentRadarUnitTests.ClientAdapters;
 
@@ -79,7 +80,7 @@ public class DiskPhotoContentCacheTests
     public async Task GetAsync_WhenResponseHasNoUrlExtension_UsesContentTypeExtension()
     {
         // Arrange
-        var handler = new StubHttpMessageHandler(_ => ImageResponse(new byte[] { 1, 2, 3 }, "image/png"));
+        var handler = new StubHttpMessageHandler(_ => ImageResponse(PngBytes(), "image/png"));
         var cache = new DiskPhotoContentCache(new HttpClient(handler), _cacheDirectory);
 
         // Act
@@ -88,6 +89,76 @@ public class DiskPhotoContentCacheTests
         // Assert
         Assert.That(result.FilePath, Is.EqualTo(Path.Combine(_cacheDirectory, result.CacheKey + ".png")));
         Assert.That(result.ContentType, Is.EqualTo("image/png"));
+    }
+
+    [Test]
+    public async Task GetAsync_WhenResponseIsHtml_CachesNothingAndThrowsInvalidDataException()
+    {
+        // Arrange
+        var html = Encoding.UTF8.GetBytes("<!doctype html><html><body>Wi-Fi sign-in</body></html>");
+        var handler = new StubHttpMessageHandler(_ => ImageResponse(html, "text/html"));
+        var cache = new DiskPhotoContentCache(new HttpClient(handler), _cacheDirectory);
+
+        // Act & Assert
+        await Assert.ThatAsync(
+            async () => await cache.GetAsync("https://media.test/rooms/photo-1.jpg"),
+            Throws.TypeOf<InvalidDataException>());
+        Assert.That(Directory.GetFiles(_cacheDirectory), Is.Empty, "A captive-portal page must never be cached.");
+    }
+
+    [Test]
+    public async Task GetAsync_WhenImageBytesAreTruncated_StillCachesOnlyWhatTheServerSent()
+    {
+        // Arrange
+        var truncatedJpeg = new byte[] { 0xFF, 0xD8, 0xFF, 0xE0, 0x00 };
+        var handler = new StubHttpMessageHandler(_ => ImageResponse(truncatedJpeg, "image/jpeg"));
+        var cache = new DiskPhotoContentCache(new HttpClient(handler), _cacheDirectory);
+
+        // Act - the signature is valid, so the bytes are cached; the viewer invalidates on a decode failure.
+        var result = await cache.GetAsync("https://media.test/rooms/photo-1.jpg");
+
+        // Assert
+        Assert.That(File.Exists(result.FilePath), Is.True);
+    }
+
+    [Test]
+    public async Task Invalidate_WhenPhotoIsCached_DeletesItAndNextGetDownloadsAgain()
+    {
+        // Arrange
+        int requestCount = 0;
+        var handler = new StubHttpMessageHandler(_ =>
+        {
+            requestCount++;
+            return ImageResponse(new byte[] { 0xFF, 0xD8, 0xFF, 0xE0, 0x01 }, "image/jpeg");
+        });
+        var cache = new DiskPhotoContentCache(new HttpClient(handler), _cacheDirectory);
+        var first = await cache.GetAsync("https://media.test/rooms/photo-1.jpg");
+        Assert.That(File.Exists(first.FilePath), Is.True);
+
+        // Act
+        cache.Invalidate("https://media.test/rooms/photo-1.jpg");
+
+        // Assert
+        Assert.That(File.Exists(first.FilePath), Is.False);
+        Assert.That(requestCount, Is.EqualTo(1));
+
+        // Act - a new request must download again
+        var second = await cache.GetAsync("https://media.test/rooms/photo-1.jpg");
+
+        // Assert
+        Assert.That(requestCount, Is.EqualTo(2));
+        Assert.That(File.Exists(second.FilePath), Is.True);
+    }
+
+    [Test]
+    public void Invalidate_WhenPhotoIsNotCached_DoesNotThrow()
+    {
+        // Arrange
+        var handler = new StubHttpMessageHandler(_ => ImageResponse([0xFF, 0xD8, 0xFF], "image/jpeg"));
+        var cache = new DiskPhotoContentCache(new HttpClient(handler), _cacheDirectory);
+
+        // Act & Assert
+        Assert.DoesNotThrow(() => cache.Invalidate("https://media.test/rooms/missing.jpg"));
     }
 
     [Test]
@@ -198,7 +269,7 @@ public class DiskPhotoContentCacheTests
     public async Task GetAsync_WhenSameUrlRequested_ProducesStableKeyPerUrl()
     {
         // Arrange
-        var handler = new StubHttpMessageHandler(_ => ImageResponse([1, 2, 3], "image/jpeg"));
+        var handler = new StubHttpMessageHandler(_ => ImageResponse([0xFF, 0xD8, 0xFF], "image/jpeg"));
         var cache = new DiskPhotoContentCache(new HttpClient(handler), _cacheDirectory);
 
         // Act
@@ -210,6 +281,9 @@ public class DiskPhotoContentCacheTests
         Assert.That(firstAgain.CacheKey, Is.EqualTo(first.CacheKey));
         Assert.That(second.CacheKey, Is.Not.EqualTo(first.CacheKey));
     }
+
+    private static byte[] PngBytes() =>
+        [0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A, 0x00, 0x00, 0x00, 0x0D];
 
     private static HttpResponseMessage ImageResponse(byte[] bytes, string mediaType)
     {

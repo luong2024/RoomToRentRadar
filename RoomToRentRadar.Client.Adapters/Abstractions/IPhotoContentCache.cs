@@ -9,4 +9,7 @@ public sealed record PhotoCacheResult(string CacheKey, string FilePath, string C
 public interface IPhotoContentCache
 {
     Task<PhotoCacheResult> GetAsync(string url, CancellationToken cancellationToken = default);
+
+    /// <summary>Deletes the cached copy of <paramref name="url"/> so the next call downloads it again.</summary>
+    void Invalidate(string url);
 }

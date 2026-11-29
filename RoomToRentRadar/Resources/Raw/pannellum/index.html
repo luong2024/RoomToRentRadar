@@ -32,9 +32,12 @@
         var CACHE_PREFIX = '/__panorama_cache__/';
         var READY_RETRY_MS = 50;
         var READY_RETRIES = 40;
+        var PROBE_TIMEOUT_MS = 15000;
+        var RENDER_TIMEOUT_MS = 15000;
 
         var viewer = null;
         var readyAttempts = 0;
+        var loadToken = 0;
 
         function send(message) {
             var bridge = window.HybridWebView;
@@ -62,19 +65,17 @@
             }
         }
 
-        function loadPanorama(key) {
-            destroyViewer();
-
-            var container = document.getElementById('panorama');
-            if (!container || typeof window.pannellum === 'undefined') {
-                send({ type: 'error', message: 'Pannellum is not available' });
+        function createViewer(url, token) {
+            if (token !== loadToken) {
                 return;
             }
+
+            var renderTimer = null;
 
             try {
                 viewer = window.pannellum.viewer('panorama', {
                     type: 'equirectangular',
-                    panorama: CACHE_PREFIX + encodeURIComponent(key),
+                    panorama: url,
                     autoLoad: true,
                     showControls: false,
                     showFullscreenCtrl: false,
@@ -86,16 +87,77 @@
                 });
 
                 viewer.on('load', function () {
-                    send({ type: 'loaded' });
+                    if (token === loadToken) {
+                        clearTimeout(renderTimer);
+                        send({ type: 'loaded' });
+                    }
                 });
 
                 viewer.on('error', function (message) {
-                    send({ type: 'error', message: String(message || 'Panorama failed to load') });
+                    if (token === loadToken) {
+                        clearTimeout(renderTimer);
+                        send({ type: 'error', message: String(message || 'Panorama failed to load') });
+                    }
                 });
+
+                // Pannellum can stay silent when the texture never completes, so never leave the host loading.
+                renderTimer = setTimeout(function () {
+                    if (token === loadToken) {
+                        send({ type: 'error', message: 'Panorama rendering timed out' });
+                    }
+                }, RENDER_TIMEOUT_MS);
             } catch (err) {
                 viewer = null;
                 send({ type: 'error', message: String((err && err.message) || err) });
             }
+        }
+
+        function loadPanorama(key) {
+            destroyViewer();
+
+            var container = document.getElementById('panorama');
+            if (!container || typeof window.pannellum === 'undefined') {
+                send({ type: 'error', message: 'Pannellum is not available' });
+                return;
+            }
+
+            var token = ++loadToken;
+            var url = CACHE_PREFIX + encodeURIComponent(key);
+            var probe = new Image();
+            var settled = false;
+
+            function settle(isImage) {
+                if (settled || token !== loadToken) {
+                    return;
+                }
+
+                settled = true;
+                clearTimeout(probeTimer);
+                probe.onload = null;
+                probe.onerror = null;
+
+                if (isImage) {
+                    createViewer(url, token);
+                } else {
+                    send({ type: 'error', message: 'Panorama image could not be loaded' });
+                }
+            }
+
+            // Pannellum 2.5.6 never reports decode failures, so prove the bytes are an image first.
+            var probeTimer = setTimeout(function () {
+                settle(false);
+                probe.src = '';
+            }, PROBE_TIMEOUT_MS);
+
+            probe.onload = function () {
+                settle(true);
+            };
+
+            probe.onerror = function () {
+                settle(false);
+            };
+
+            probe.src = url;
         }
 
         function applyMotion(message) {
@@ -136,6 +198,7 @@
 
                 case 'clear':
                 case 'dispose':
+                    loadToken++;
                     destroyViewer();
                     break;
             }

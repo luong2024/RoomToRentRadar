@@ -379,6 +379,8 @@ public partial class RoomGalleryPageModel : ObservableObject, IDisposable
             return;
         }
 
+        // A decodable-looking file can still be corrupt; drop it so the next visit re-downloads.
+        _photoCache.Invalidate(panorama.OriginalUrl);
         panorama.IsPanoramaFallback = true;
         StopMotion();
         IsPanoramaLoading = false;

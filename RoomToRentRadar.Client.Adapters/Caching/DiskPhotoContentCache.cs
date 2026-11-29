@@ -102,6 +102,12 @@ public sealed class DiskPhotoContentCache : IPhotoContentCache
                 throw new InvalidDataException($"The photo response for '{url}' was empty.");
             }
 
+            // Captive portals and proxies answer 200 with HTML; never cache bytes the viewer cannot decode.
+            if (!IsSupportedImage(bytes))
+            {
+                throw new InvalidDataException($"The photo response for '{url}' is not a supported image.");
+            }
+
             var extension = ExtensionFromPath(uri.AbsolutePath) ?? ExtensionFromContentType(response.Content.Headers.ContentType?.MediaType);
             var contentType = response.Content.Headers.ContentType?.MediaType ?? ContentTypeFromExtension(extension);
             var finalPath = Path.Combine(_cacheDirectory, cacheKey + extension);
@@ -130,6 +136,29 @@ public sealed class DiskPhotoContentCache : IPhotoContentCache
         }
     }
 
+    public void Invalidate(string url)
+    {
+        if (string.IsNullOrWhiteSpace(url))
+        {
+            return;
+        }
+
+        var cachedPath = TryFindCachedFile(ToCacheKey(url));
+        if (cachedPath == null)
+        {
+            return;
+        }
+
+        try
+        {
+            File.Delete(cachedPath);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            // Best effort: a locked cache file must not break the caller's fallback path.
+        }
+    }
+
     private string? TryFindCachedFile(string cacheKey)
     {
         foreach (var extension in ContentTypesByExtension.Keys.Append(FallbackExtension))
@@ -149,6 +178,25 @@ public sealed class DiskPhotoContentCache : IPhotoContentCache
         var hash = SHA256.HashData(Encoding.UTF8.GetBytes(url));
         return Convert.ToHexString(hash).ToLowerInvariant();
     }
+
+    private static bool IsSupportedImage(ReadOnlySpan<byte> bytes) =>
+        IsJpeg(bytes) || IsPng(bytes) || IsBmp(bytes) || IsWebP(bytes);
+
+    private static bool IsJpeg(ReadOnlySpan<byte> bytes) =>
+        bytes.Length >= 3 && bytes[0] == 0xFF && bytes[1] == 0xD8 && bytes[2] == 0xFF;
+
+    private static bool IsPng(ReadOnlySpan<byte> bytes) =>
+        bytes.Length >= 8 &&
+        bytes[0] == 0x89 && bytes[1] == 0x50 && bytes[2] == 0x4E && bytes[3] == 0x47 &&
+        bytes[4] == 0x0D && bytes[5] == 0x0A && bytes[6] == 0x1A && bytes[7] == 0x0A;
+
+    private static bool IsBmp(ReadOnlySpan<byte> bytes) =>
+        bytes.Length >= 2 && bytes[0] == 0x42 && bytes[1] == 0x4D;
+
+    private static bool IsWebP(ReadOnlySpan<byte> bytes) =>
+        bytes.Length >= 12 &&
+        bytes[0] == 0x52 && bytes[1] == 0x49 && bytes[2] == 0x46 && bytes[3] == 0x46 &&
+        bytes[8] == 0x57 && bytes[9] == 0x45 && bytes[10] == 0x42 && bytes[11] == 0x50;
 
     private static string? ExtensionFromPath(string path)
     {

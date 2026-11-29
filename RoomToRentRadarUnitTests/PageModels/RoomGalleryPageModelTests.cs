@@ -219,6 +219,7 @@ public class RoomGalleryPageModelTests
         Assert.That(_sut.IsPanoramaSelected, Is.False);
         Assert.That(_sut.IsPanoramaLoading, Is.False);
         Assert.That(_toasts, Does.Contain(AppResources.GetString("Gallery_PanoramaFallbackToast")));
+        _photoCache.Received(1).Invalidate("https://media.test/photo-0/original.jpg");
     }
 
     [Test]
