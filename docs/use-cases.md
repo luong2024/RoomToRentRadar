@@ -168,12 +168,15 @@ Each UC: **Actor · Story/AC · Preconditions · Main flow · Alternatives (A) �
 - **Rules:** BR-CHT-01..07.
 
 #### UC-18 Get directions to a room (team addition, task T05.4)
-- **Actor:** Student, Admin · **Story:** US05
-- **Pre:** a room is selected on the map.
-- **Main:** 1) User taps *Directions* on the preview card or the details sheet. 2) SCR-MAP-02 shows the route from the user's position with motorbike (estimate) and walking, distance and duration. 3) *Start* → the next turn, the following turn, remaining distance, duration and arrival time update while the user moves; leaving the route requests a new one. 4) *End* returns to the map.
-- **A1:** no location → route preview from the selected campus, no live guidance.
-- **E1:** routing unavailable → message with the straight-line distance.
-- **Rules:** BR-DIR-01..02, BR-LOC-02. **API:** added to `openapi.yaml` in T05.4.
+- **Actor:** Student, Landlord, Admin (signed in) · **Story:** US05
+- **Pre:** signed in; a room is selected on the map.
+- **Main:** 1) User taps *Directions* on the preview card, half sheet, or full sheet header. 2) SCR-MAP-02 calls `getRoomDirections` for motorbike (estimate) and walking from the user's precise location and shows the route line, duration, distance, and route summary. 3) *Start* → the next turn, the following turn, remaining distance, duration and arrival time update while the user moves (`BR-DIR-04`); moving off-route requests a new route. 4) Reaching the room (≤ 30 m) shows the arrival state; *End* returns to the map.
+- **A1:** no location or approximate (coarse) location only → route preview from the selected campus, *Start* disabled, and *Turn on precise location* button shown.
+- **A2:** off-route reroute fails (network/routing error or rate limit) → keep the existing route on screen and show a non-blocking status message.
+- **E1:** routing unavailable or straight-line distance > 50 km (`BR-DIR-03`) → `isFallback = true` → message with the straight-line distance.
+- **E2:** rate limit exceeded → `429 RATE_LIMITED` → message asking to try again shortly.
+- **E3:** unauthenticated → `401` → sign-in prompt (`BR-AUTH-07`).
+- **Rules:** BR-DIR-01..04, BR-LOC-02, BR-AUTH-07. **API:** `getRoomDirections` (added to `openapi.yaml` in T05.4).
 
 ### 3.3 Accounts (US13 — backend implemented)
 
@@ -260,7 +263,7 @@ Each UC: **Actor · Story/AC · Preconditions · Main flow · Alternatives (A) �
 | US02 | UC-03, UC-16 | SCR-ROOM-01 | `getRoomDetail`, `getSimilarRooms` |
 | US03 | UC-04 | SCR-ROOM-02, SCR-ROOM-03 | `getRoomDetail` (photos), static `/media/*` |
 | US04 | UC-05 | SCR-SRCH-01, SCR-HOME-01 | `searchRooms` |
-| US05 | UC-06, UC-07, UC-18 | SCR-MAP-01, SCR-MAP-02, SCR-SAVED-01 | `searchRoomsInArea`, `createSavedSearch` |
+| US05 | UC-06, UC-07, UC-18 | SCR-MAP-01, SCR-MAP-02, SCR-SAVED-01 | `searchRoomsInArea`, `createSavedSearch`, `getRoomDirections` |
 | US06 | UC-10, UC-11 | SCR-FAV-01 | `listMyFavourites`, `addFavourite`, `removeFavourite` |
 | US07 | UC-07, UC-08, UC-09 | SCR-SAVED-01, SCR-NOTI-01 | `listMySavedSearches`, `createSavedSearch`, `updateSavedSearch`, `deleteSavedSearch`, `setSavedSearchAlert`, `registerDevice`, `unregisterDevice`, `listMyNotifications`, `markNotificationsRead` |
 | US08 | UC-30…UC-33, UC-41 | SCR-LL-01, SCR-LL-02, SCR-ADM-02 | `uploadPhoto`, `deletePhoto`, `createListing`, `listMyListings`, `getMyListing`, `updateListing`, `markListingRented`, `markListingAvailable`, `unpublishListing`, `republishListing`, `resubmitListing`, `listModerationRooms`, `getModerationRoom`, `approveListing`, `rejectListing`, `suspendListing`, `acknowledgeListingChanges` |
