@@ -8,14 +8,14 @@ namespace RoomToRentRadar.Application.UseCases.Favourites;
 public sealed class GetMyFavouritesUseCase : IGetMyFavouritesUseCase
 {
     private readonly IFavouriteRepository _favouriteRepository;
-    private readonly IRoomRepository _roomRepository;
+    private readonly IRoomReader _roomReader;
 
     public GetMyFavouritesUseCase(
         IFavouriteRepository favouriteRepository,
-        IRoomRepository roomRepository)
+        IRoomReader roomReader)
     {
         _favouriteRepository = favouriteRepository ?? throw new ArgumentNullException(nameof(favouriteRepository));
-        _roomRepository = roomRepository ?? throw new ArgumentNullException(nameof(roomRepository));
+        _roomReader = roomReader ?? throw new ArgumentNullException(nameof(roomReader));
     }
 
     public async Task<FavouriteListResultDto> ExecuteAsync(
@@ -28,7 +28,7 @@ public sealed class GetMyFavouritesUseCase : IGetMyFavouritesUseCase
         }
 
         var favourites = await _favouriteRepository.GetByUserIdAsync(userId, cancellationToken);
-        var items = await FavouriteRoomListProjection.ProjectAsync(favourites, _roomRepository, cancellationToken);
+        var items = await FavouriteRoomListProjection.ProjectAsync(favourites, _roomReader, cancellationToken);
 
         return new FavouriteListResultDto(items, items.Count);
     }

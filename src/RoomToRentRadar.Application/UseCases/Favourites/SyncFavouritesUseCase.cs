@@ -12,16 +12,16 @@ public sealed class SyncFavouritesUseCase : ISyncFavouritesUseCase
     public const int MaxFavouritesPerUser = AddFavouriteUseCase.MaxFavouritesPerUser;
 
     private readonly IFavouriteRepository _favouriteRepository;
-    private readonly IRoomRepository _roomRepository;
+    private readonly IRoomReader _roomReader;
     private readonly TimeProvider _timeProvider;
 
     public SyncFavouritesUseCase(
         IFavouriteRepository favouriteRepository,
-        IRoomRepository roomRepository,
+        IRoomReader roomReader,
         TimeProvider? timeProvider = null)
     {
         _favouriteRepository = favouriteRepository ?? throw new ArgumentNullException(nameof(favouriteRepository));
-        _roomRepository = roomRepository ?? throw new ArgumentNullException(nameof(roomRepository));
+        _roomReader = roomReader ?? throw new ArgumentNullException(nameof(roomReader));
         _timeProvider = timeProvider ?? TimeProvider.System;
     }
 
@@ -86,7 +86,7 @@ public sealed class SyncFavouritesUseCase : ISyncFavouritesUseCase
 
         if (newCandidateIds.Count > 0)
         {
-            var candidateRooms = await _roomRepository.GetByIdsAsync(newCandidateIds, cancellationToken);
+            var candidateRooms = await _roomReader.GetByIdsAsync(newCandidateIds, cancellationToken);
             var candidateRoomsById = candidateRooms
                 .GroupBy(r => r.Id, StringComparer.OrdinalIgnoreCase)
                 .ToDictionary(g => g.Key, g => g.First(), StringComparer.OrdinalIgnoreCase);
@@ -128,7 +128,7 @@ public sealed class SyncFavouritesUseCase : ISyncFavouritesUseCase
         }
 
         var finalFavourites = await _favouriteRepository.GetByUserIdAsync(userId, cancellationToken);
-        var favouriteDtos = await FavouriteRoomListProjection.ProjectAsync(finalFavourites, _roomRepository, cancellationToken);
+        var favouriteDtos = await FavouriteRoomListProjection.ProjectAsync(finalFavourites, _roomReader, cancellationToken);
 
         return new SyncFavouritesResultDto(
             AddedCount: addedCount,

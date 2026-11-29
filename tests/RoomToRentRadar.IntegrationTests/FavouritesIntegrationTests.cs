@@ -44,6 +44,16 @@ public partial class FavouritesIntegrationTests
     }
 
     [Test]
+    public void RoomReaderResolution_UsesIntegrationFactoryRepositoryOverride()
+    {
+        using var scope = _factory.Services.CreateScope();
+        var reader = scope.ServiceProvider.GetRequiredService<IRoomReader>();
+
+        Assert.That(reader, Is.SameAs(_factory.RoomRepository));
+        Assert.That(reader, Is.SameAs(scope.ServiceProvider.GetRequiredService<IRoomRepository>()));
+    }
+
+    [Test]
     public async Task AllFavouritesEndpoints_WithoutAuthToken_ShouldReturn401Unauthorized()
     {
         var getResponse = await _client.GetAsync("/api/v1/favourites");

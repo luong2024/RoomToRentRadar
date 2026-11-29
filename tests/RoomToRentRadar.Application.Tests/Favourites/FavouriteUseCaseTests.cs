@@ -1,5 +1,4 @@
 using System.Text.Json;
-using RoomToRentRadar.Application.DTOs;
 using RoomToRentRadar.Application.Exceptions;
 using RoomToRentRadar.Application.Ports.Outbound;
 using RoomToRentRadar.Application.UseCases.Favourites;
@@ -11,7 +10,7 @@ namespace RoomToRentRadar.Application.Tests.Favourites;
 public class FavouriteUseCaseTests
 {
     private FakeFavouriteRepository _favouriteRepository = null!;
-    private FakeRoomRepository _roomRepository = null!;
+    private FakeRoomReader _roomRepository = null!;
     private FakeTimeProvider _timeProvider = null!;
 
     private GetMyFavouritesUseCase _getMyFavouritesUseCase = null!;
@@ -24,7 +23,7 @@ public class FavouriteUseCaseTests
     public void SetUp()
     {
         _favouriteRepository = new FakeFavouriteRepository();
-        _roomRepository = new FakeRoomRepository();
+        _roomRepository = new FakeRoomReader();
         _timeProvider = new FakeTimeProvider(new DateTimeOffset(2026, 11, 18, 9, 0, 0, TimeSpan.Zero));
 
         _getMyFavouritesUseCase = new GetMyFavouritesUseCase(_favouriteRepository, _roomRepository);
@@ -490,9 +489,103 @@ public class FavouriteUseCaseTests
         }
     }
 
-    private sealed class FakeRoomRepository : IRoomRepository
+    [Test]
+    public async Task RoomReader_DefaultBatch_TrimsAndDeduplicatesIdsAndForwardsCancellation()
+    {
+        using var cancellation = new CancellationTokenSource();
+        var token = cancellation.Token;
+        var reader = new PointReadOnlyReader();
+        IRoomReader port = reader;
+
+        var empty = await port.GetByIdsAsync([], token);
+        Assert.That(empty, Is.Empty);
+        Assert.That(reader.Reads, Is.Empty);
+
+        var rooms = await port.GetByIdsAsync([" ", " room-a ", "ROOM-A", "missing"], token);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(rooms.Select(room => room.Id), Is.EqualTo(new[] { "Room-A" }));
+            Assert.That(reader.Reads, Is.EqualTo(new[] { ("room-a", token), ("missing", token) }));
+        });
+    }
+
+    [Test]
+    public async Task RoomRepository_InheritsRoomReaderContractAndDefaultBatchWithoutRedeclaration()
+    {
+        using var cancellation = new CancellationTokenSource();
+        var token = cancellation.Token;
+        var repository = new MinimalPointRoomRepository();
+        IRoomRepository repositoryPort = repository;
+
+        var rooms = await repositoryPort.GetByIdsAsync([" room-a ", "ROOM-A", "missing"], token);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(typeof(IRoomRepository).GetInterfaces(), Does.Contain(typeof(IRoomReader)));
+            Assert.That(typeof(IRoomRepository).GetMethod(nameof(IRoomReader.GetByIdAsync)), Is.Null);
+            Assert.That(typeof(IRoomRepository).GetMethod(nameof(IRoomReader.GetByIdsAsync)), Is.Null);
+            Assert.That(typeof(FakeRoomReader).GetInterfaces(), Is.EqualTo(new[] { typeof(IRoomReader) }));
+            Assert.That(rooms.Select(room => room.Id), Is.EqualTo(new[] { "Room-A" }));
+            Assert.That(repository.Reads, Is.EqualTo(new[] { ("room-a", token), ("missing", token) }));
+        });
+    }
+
+    [Test]
+    public async Task AddFavourite_ForwardsCancellationTokenToRoomReader()
+    {
+        var userId = Guid.NewGuid();
+        using var cancellation = new CancellationTokenSource();
+        var token = cancellation.Token;
+        _roomRepository.Seed(CreateSampleRoom("Room-Token-01", RoomStatus.Available, isVerified: true));
+
+        await _addFavouriteUseCase.ExecuteAsync(userId, "room-token-01", token);
+        await _addFavouriteUseCase.ExecuteAsync(userId, "ROOM-TOKEN-01", token);
+
+        Assert.That(_roomRepository.PointReads, Is.EqualTo(new[]
+        {
+            ("room-token-01", token),
+            ("Room-Token-01", token)
+        }));
+    }
+
+    private sealed class PointReadOnlyReader : IRoomReader
+    {
+        public List<(string Id, CancellationToken Token)> Reads { get; } = [];
+
+        public Task<Room?> GetByIdAsync(string id, CancellationToken cancellationToken = default)
+        {
+            Reads.Add((id, cancellationToken));
+            return Task.FromResult<Room?>(id.Equals("room-a", StringComparison.OrdinalIgnoreCase)
+                ? new Room { Id = "Room-A" }
+                : null);
+        }
+    }
+
+    private sealed class MinimalPointRoomRepository : IRoomRepository
+    {
+        public List<(string Id, CancellationToken Token)> Reads { get; } = [];
+
+        public Task<Room?> GetByIdAsync(string id, CancellationToken cancellationToken = default)
+        {
+            Reads.Add((id, cancellationToken));
+            return Task.FromResult<Room?>(id.Equals("room-a", StringComparison.OrdinalIgnoreCase)
+                ? new Room { Id = "Room-A" }
+                : null);
+        }
+
+        public Task<IReadOnlyList<Room>> GetSimilarRoomsAsync(string roomId, decimal price, double area, CancellationToken cancellationToken = default) =>
+            Task.FromResult<IReadOnlyList<Room>>([]);
+
+        public Task<(IReadOnlyList<Room> Items, int TotalCount)> SearchAsync(DTOs.SearchRoomsQuery query, CancellationToken ct = default) =>
+            Task.FromResult<(IReadOnlyList<Room>, int)>(([], 0));
+    }
+
+    private sealed class FakeRoomReader : IRoomReader
     {
         private readonly Dictionary<string, Room> _rooms = new(StringComparer.OrdinalIgnoreCase);
+
+        public List<(string Id, CancellationToken Token)> PointReads { get; } = [];
 
         public List<(string[] RoomIds, CancellationToken Token)> BatchReads { get; } = [];
 
@@ -500,6 +593,7 @@ public class FavouriteUseCaseTests
 
         public Task<Room?> GetByIdAsync(string id, CancellationToken cancellationToken = default)
         {
+            PointReads.Add((id, cancellationToken));
             _rooms.TryGetValue(id.Trim(), out var room);
             return Task.FromResult(room);
         }
@@ -517,10 +611,5 @@ public class FavouriteUseCaseTests
             return Task.FromResult<IReadOnlyList<Room>>(matched);
         }
 
-        public Task<IReadOnlyList<Room>> GetSimilarRoomsAsync(string roomId, decimal price, double area, CancellationToken cancellationToken = default) =>
-            Task.FromResult<IReadOnlyList<Room>>(Array.Empty<Room>());
-
-        public Task<(IReadOnlyList<Room> Items, int TotalCount)> SearchAsync(SearchRoomsQuery query, CancellationToken ct = default) =>
-            Task.FromResult<(IReadOnlyList<Room> Items, int TotalCount)>((Array.Empty<Room>(), 0));
     }
 }

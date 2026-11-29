@@ -8,7 +8,7 @@ internal static class FavouriteRoomListProjection
 {
     internal static async Task<IReadOnlyList<FavouriteRoomItemDto>> ProjectAsync(
         IReadOnlyList<FavouriteRoom> favourites,
-        IRoomRepository roomRepository,
+        IRoomReader roomReader,
         CancellationToken cancellationToken)
     {
         if (favourites.Count == 0)
@@ -26,7 +26,7 @@ internal static class FavouriteRoomListProjection
             .Distinct(StringComparer.OrdinalIgnoreCase)
             .ToList();
 
-        var rooms = await roomRepository.GetByIdsAsync(roomIds, cancellationToken);
+        var rooms = await roomReader.GetByIdsAsync(roomIds, cancellationToken);
         var roomsById = rooms
             .GroupBy(r => r.Id, StringComparer.OrdinalIgnoreCase)
             .ToDictionary(g => g.Key, g => g.First(), StringComparer.OrdinalIgnoreCase);
