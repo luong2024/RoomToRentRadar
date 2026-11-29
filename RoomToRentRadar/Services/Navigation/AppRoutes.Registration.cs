@@ -13,6 +13,7 @@ public static partial class AppRoutes
     {
         RoomDetail,    // US02 / T02.2
         SearchFilters, // US04 / T04.2
+        SavedSearches, // US07 / T07.1
         AccountCampus  // US01 / T13.4
     };
 

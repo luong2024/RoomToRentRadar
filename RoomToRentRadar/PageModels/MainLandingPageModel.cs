@@ -51,6 +51,7 @@ public partial class MainLandingPageModel : BasePageModel
     private readonly IRoomGateway _roomGateway;
     private readonly INavigationService _navigation;
     private readonly ISearchCriteriaStore _searchCriteriaStore;
+    private readonly ISavedSearchDraftStore? _savedSearchDraftStore;
 
     // The loaded results, kept so cards can be rebuilt in another language (US15).
     private readonly List<RoomCardDto> _loadedRooms = [];
@@ -169,11 +170,13 @@ public partial class MainLandingPageModel : BasePageModel
     public MainLandingPageModel(
         IRoomGateway roomGateway,
         INavigationService navigation,
-        ISearchCriteriaStore? searchCriteriaStore = null)
+        ISearchCriteriaStore? searchCriteriaStore = null,
+        ISavedSearchDraftStore? savedSearchDraftStore = null)
     {
         _roomGateway = roomGateway ?? throw new ArgumentNullException(nameof(roomGateway));
         _navigation = navigation ?? throw new ArgumentNullException(nameof(navigation));
         _searchCriteriaStore = searchCriteriaStore ?? new SearchCriteriaStore();
+        _savedSearchDraftStore = savedSearchDraftStore;
         _ = new WeakCriteriaSubscription(this, _searchCriteriaStore);
         RefreshFilterState();
     }
@@ -345,7 +348,17 @@ public partial class MainLandingPageModel : BasePageModel
     private Task OpenNotificationsAsync() => OpenForSignedInUserAsync(AppRoutes.Notifications);
 
     [RelayCommand]
-    private Task SaveSearchAsync() => OpenForSignedInUserAsync(AppRoutes.SavedSearches);
+    private async Task SaveSearchAsync()
+    {
+        if (await _navigation.RequireSignInAsync("//" + AppRoutes.Explore))
+        {
+            var criteria = _searchCriteriaStore.Current;
+            var dto = SavedSearchHelper.ToSearchCriteriaDto(criteria, ICampusSelectionService.DefaultCampusId);
+            _savedSearchDraftStore?.SetPendingDraft(
+                new SavedSearchDraft(dto, criteria.CampusDisplayName, IsAreaSearch: false));
+            await _navigation.GoToAsync(AppRoutes.SavedSearches);
+        }
+    }
 
     [RelayCommand]
     private Task OpenMapAsync() => _navigation.GoToTabAsync(AppRoutes.Map);

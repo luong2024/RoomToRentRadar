@@ -55,6 +55,7 @@ namespace RoomToRentRadar
             builder.Services.AddSingleton<IAppSession, AppSession>();
             builder.Services.AddSingleton<INavigationService, NavigationService>();
             builder.Services.AddSingleton<ISearchCriteriaStore, SearchCriteriaStore>();
+            builder.Services.AddSingleton<ISavedSearchDraftStore, SavedSearchDraftStore>();
             builder.Services.AddSingleton<IPreferencesStore, MauiPreferencesStore>();
             builder.Services.AddSingleton<ICampusSelectionService, CampusSelectionService>();
             builder.Services.AddSingleton<CampusSearchBridge>();

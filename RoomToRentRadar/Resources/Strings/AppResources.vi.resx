@@ -1310,4 +1310,98 @@
   <data name="Map_ListToMap" xml:space="preserve">
     <value>Bản đồ</value>
   </data>
+  <!-- Saved Searches & Alerts (US07 / T07.1 / SCR-SAVED-01) -->
+  <data name="SavedSearches_Title" xml:space="preserve">
+    <value>Tìm kiếm đã lưu</value>
+  </data>
+  <data name="SavedSearches_Subtitle" xml:space="preserve">
+    <value>Quản lý bộ lọc và thông báo phòng mới</value>
+  </data>
+  <data name="SavedSearches_EmptyTitle" xml:space="preserve">
+    <value>Chưa có tìm kiếm đã lưu</value>
+  </data>
+  <data name="SavedSearches_EmptyMessage" xml:space="preserve">
+    <value>Lưu bộ lọc từ Khám phá hoặc vẽ vùng trên Bản đồ để nhận thông báo khi có phòng mới phù hợp.</value>
+  </data>
+  <data name="SavedSearches_SaveCurrentButton" xml:space="preserve">
+    <value>Lưu tìm kiếm hiện tại</value>
+  </data>
+  <data name="SavedSearches_Alert_Active" xml:space="preserve">
+    <value>Đang bật thông báo</value>
+  </data>
+  <data name="SavedSearches_Alert_Paused" xml:space="preserve">
+    <value>Đã tạm dừng</value>
+  </data>
+  <data name="SavedSearches_Alert_Off" xml:space="preserve">
+    <value>Đã tắt thông báo</value>
+  </data>
+  <data name="SavedSearches_Summary_DrawnArea" xml:space="preserve">
+    <value>Vùng đã vẽ</value>
+  </data>
+  <data name="SavedSearches_Summary_AllNear" xml:space="preserve">
+    <value>Tất cả phòng gần {0}</value>
+  </data>
+  <data name="SavedSearches_DefaultName_Near" xml:space="preserve">
+    <value>Gần {0}</value>
+  </data>
+  <data name="SavedSearches_DefaultName_Area" xml:space="preserve">
+    <value>Khu vực gần {0}</value>
+  </data>
+  <data name="SavedSearches_Sheet_SaveTitle" xml:space="preserve">
+    <value>Lưu tìm kiếm</value>
+  </data>
+  <data name="SavedSearches_Sheet_RenameTitle" xml:space="preserve">
+    <value>Đổi tên tìm kiếm</value>
+  </data>
+  <data name="SavedSearches_Sheet_NameLabel" xml:space="preserve">
+    <value>Tên tìm kiếm</value>
+  </data>
+  <data name="SavedSearches_Sheet_NamePlaceholder" xml:space="preserve">
+    <value>VD: Gần ICTU &lt; 2 tr</value>
+  </data>
+  <data name="SavedSearches_Sheet_GetAlerts" xml:space="preserve">
+    <value>Nhận thông báo khi có phòng mới phù hợp</value>
+  </data>
+  <data name="SavedSearches_Sheet_AlertCapHint" xml:space="preserve">
+    <value>Tối đa 3 thông báo đẩy mỗi tìm kiếm mỗi ngày; tin thêm được lưu trong hộp thư.</value>
+  </data>
+  <data name="SavedSearches_Sheet_SaveAction" xml:space="preserve">
+    <value>Lưu</value>
+  </data>
+  <data name="SavedSearches_Sheet_CancelAction" xml:space="preserve">
+    <value>Huỷ</value>
+  </data>
+  <data name="SavedSearches_Action_TurnOn" xml:space="preserve">
+    <value>Bật thông báo</value>
+  </data>
+  <data name="SavedSearches_Action_Pause" xml:space="preserve">
+    <value>Tạm dừng thông báo</value>
+  </data>
+  <data name="SavedSearches_Action_TurnOff" xml:space="preserve">
+    <value>Tắt thông báo</value>
+  </data>
+  <data name="SavedSearches_Action_Rename" xml:space="preserve">
+    <value>Đổi tên</value>
+  </data>
+  <data name="SavedSearches_Action_Delete" xml:space="preserve">
+    <value>Xoá</value>
+  </data>
+  <data name="SavedSearches_DeleteConfirmTitle" xml:space="preserve">
+    <value>Xoá tìm kiếm đã lưu?</value>
+  </data>
+  <data name="SavedSearches_DeleteConfirmMessage" xml:space="preserve">
+    <value>Xoá "{0}" và dừng thông báo của tìm kiếm này?</value>
+  </data>
+  <data name="SavedSearches_NameRequiredError" xml:space="preserve">
+    <value>Vui lòng nhập tên (1–50 ký tự).</value>
+  </data>
+  <data name="SavedSearches_MoreDescription" xml:space="preserve">
+    <value>Tuỳ chọn cho {0}</value>
+  </data>
+  <data name="SavedSearches_BackDescription" xml:space="preserve">
+    <value>Quay lại</value>
+  </data>
+  <data name="SavedSearches_OfflineNotice" xml:space="preserve">
+    <value>Đang ngoại tuyến — không thể cập nhật tìm kiếm lúc này.</value>
+  </data>
 </root>

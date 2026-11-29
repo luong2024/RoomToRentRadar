@@ -75,6 +75,7 @@ public partial class MapPageModel : BasePageModel
     private readonly IPreferencesStore _preferences;
     private readonly IShareService _share;
     private readonly Func<RoomDetailPageModel> _detailFactory;
+    private readonly ISavedSearchDraftStore? _savedSearchDraftStore;
     private readonly TimeSpan _liveCountDelay;
 
     private bool _initialized;
@@ -113,7 +114,8 @@ public partial class MapPageModel : BasePageModel
         IPreferencesStore preferences,
         IShareService share,
         Func<RoomDetailPageModel> detailFactory,
-        TimeSpan? liveCountDelay = null)
+        TimeSpan? liveCountDelay = null,
+        ISavedSearchDraftStore? savedSearchDraftStore = null)
     {
         _rooms = rooms ?? throw new ArgumentNullException(nameof(rooms));
         _campusSelection = campusSelection ?? throw new ArgumentNullException(nameof(campusSelection));
@@ -124,6 +126,7 @@ public partial class MapPageModel : BasePageModel
         _preferences = preferences ?? throw new ArgumentNullException(nameof(preferences));
         _share = share ?? throw new ArgumentNullException(nameof(share));
         _detailFactory = detailFactory ?? throw new ArgumentNullException(nameof(detailFactory));
+        _savedSearchDraftStore = savedSearchDraftStore;
         // Waits for the user to stop tapping before counting the rooms inside.
         _liveCountDelay = liveCountDelay ?? TimeSpan.FromMilliseconds(500);
 
@@ -305,6 +308,11 @@ public partial class MapPageModel : BasePageModel
                 ApplyCampus(moveCamera: false);
             }
 
+            if (await TryApplyPendingSavedAreaAsync())
+            {
+                return;
+            }
+
             if (!ShowLocationPrompt)
             {
                 await ResumeLocationAsync();
@@ -316,6 +324,11 @@ public partial class MapPageModel : BasePageModel
         await LoadCampusesAsync();
         _initialized = true;
         ApplyCampus(moveCamera: true);
+
+        if (await TryApplyPendingSavedAreaAsync())
+        {
+            return;
+        }
 
         if (!await _location.IsGrantedAsync() && _preferences.GetString(LocationExplainedKey) is null)
         {
@@ -469,6 +482,52 @@ public partial class MapPageModel : BasePageModel
         CanSearchThisArea = false;
         ShowSearchThisArea = true;
         return Task.CompletedTask;
+    }
+
+    [RelayCommand]
+    private async Task SaveAreaAsync()
+    {
+        if (IsGuest || _searchedArea is not { Count: >= 3 } area)
+        {
+            return;
+        }
+
+        var criteria = _criteria.Current;
+        var dto = SavedSearchHelper.ToSearchCriteriaDto(criteria, _campusId, area);
+        var campusDisplay = string.IsNullOrWhiteSpace(CampusName) ? _campusId : CampusName;
+        _savedSearchDraftStore?.SetPendingDraft(new SavedSearchDraft(dto, campusDisplay, IsAreaSearch: true));
+        await _navigation.GoToAsync(AppRoutes.SavedSearches);
+    }
+
+    private Task<bool> TryApplyPendingSavedAreaAsync()
+    {
+        if (_savedSearchDraftStore?.ConsumePendingMapArea() is not { Count: >= 3 } polygon)
+        {
+            return Task.FromResult(false);
+        }
+
+        var points = polygon.Select(p => new GeoPoint(p.Latitude, p.Longitude)).ToArray();
+        ShowLocationPrompt = false;
+        CancelSearches();
+        SelectChip(null);
+        Mode = MapMode.Area;
+        Scene = Scene with
+        {
+            AreaPoints = points,
+            IsAreaClosed = true,
+            ShowAreaPoints = false,
+            IsAreaInvalid = false
+        };
+        var centerLat = points.Average(p => p.Latitude);
+        var centerLng = points.Average(p => p.Longitude);
+        MoveCamera(new GeoPoint(centerLat, centerLng), 3500);
+        return ApplyAndReturnTrueAsync(points);
+    }
+
+    private async Task<bool> ApplyAndReturnTrueAsync(IReadOnlyList<GeoPoint> points)
+    {
+        await SearchAsync(points);
+        return true;
     }
 
     [RelayCommand]
