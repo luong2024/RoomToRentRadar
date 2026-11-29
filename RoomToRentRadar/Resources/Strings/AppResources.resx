@@ -1309,4 +1309,124 @@
   <data name="Map_ListToMap" xml:space="preserve">
     <value>Map</value>
   </data>
+  <data name="Dir_DurationMinutes" xml:space="preserve">
+    <value>{0} min</value>
+  </data>
+  <data name="Dir_DurationHours" xml:space="preserve">
+    <value>{0} h</value>
+  </data>
+  <data name="Dir_DurationHoursMinutes" xml:space="preserve">
+    <value>{0} h {1} min</value>
+  </data>
+  <data name="Dir_DistanceMeters" xml:space="preserve">
+    <value>{0} m</value>
+  </data>
+  <data name="Dir_DistanceKilometers" xml:space="preserve">
+    <value>{0} km</value>
+  </data>
+  <data name="Dir_SummaryFastest" xml:space="preserve">
+    <value>Fastest route</value>
+  </data>
+  <data name="Dir_SummaryViaOne" xml:space="preserve">
+    <value>Fastest route, via {0}</value>
+  </data>
+  <data name="Dir_SummaryViaTwo" xml:space="preserve">
+    <value>Fastest route, via {0} and {1}</value>
+  </data>
+  <data name="Dir_Step_TurnLeft" xml:space="preserve">
+    <value>Turn left</value>
+  </data>
+  <data name="Dir_Step_TurnLeftOn" xml:space="preserve">
+    <value>Turn left onto {0}</value>
+  </data>
+  <data name="Dir_Step_TurnRight" xml:space="preserve">
+    <value>Turn right</value>
+  </data>
+  <data name="Dir_Step_TurnRightOn" xml:space="preserve">
+    <value>Turn right onto {0}</value>
+  </data>
+  <data name="Dir_Step_SharpLeft" xml:space="preserve">
+    <value>Turn sharp left</value>
+  </data>
+  <data name="Dir_Step_SharpLeftOn" xml:space="preserve">
+    <value>Turn sharp left onto {0}</value>
+  </data>
+  <data name="Dir_Step_SharpRight" xml:space="preserve">
+    <value>Turn sharp right</value>
+  </data>
+  <data name="Dir_Step_SharpRightOn" xml:space="preserve">
+    <value>Turn sharp right onto {0}</value>
+  </data>
+  <data name="Dir_Step_SlightLeft" xml:space="preserve">
+    <value>Turn slight left</value>
+  </data>
+  <data name="Dir_Step_SlightLeftOn" xml:space="preserve">
+    <value>Turn slight left onto {0}</value>
+  </data>
+  <data name="Dir_Step_SlightRight" xml:space="preserve">
+    <value>Turn slight right</value>
+  </data>
+  <data name="Dir_Step_SlightRightOn" xml:space="preserve">
+    <value>Turn slight right onto {0}</value>
+  </data>
+  <data name="Dir_Step_Continue" xml:space="preserve">
+    <value>Continue straight</value>
+  </data>
+  <data name="Dir_Step_ContinueOn" xml:space="preserve">
+    <value>Continue onto {0}</value>
+  </data>
+  <data name="Dir_Step_EnterRoundabout" xml:space="preserve">
+    <value>Enter the roundabout</value>
+  </data>
+  <data name="Dir_Step_EnterRoundaboutOn" xml:space="preserve">
+    <value>Enter the roundabout onto {0}</value>
+  </data>
+  <data name="Dir_Step_EnterRoundaboutExit" xml:space="preserve">
+    <value>At the roundabout, take exit {0}</value>
+  </data>
+  <data name="Dir_Step_EnterRoundaboutExitOn" xml:space="preserve">
+    <value>At the roundabout, take exit {0} onto {1}</value>
+  </data>
+  <data name="Dir_Step_ExitRoundabout" xml:space="preserve">
+    <value>Exit the roundabout</value>
+  </data>
+  <data name="Dir_Step_ExitRoundaboutOn" xml:space="preserve">
+    <value>Exit the roundabout onto {0}</value>
+  </data>
+  <data name="Dir_Step_UTurn" xml:space="preserve">
+    <value>Make a U-turn</value>
+  </data>
+  <data name="Dir_Step_UTurnOn" xml:space="preserve">
+    <value>Make a U-turn onto {0}</value>
+  </data>
+  <data name="Dir_Step_Depart" xml:space="preserve">
+    <value>Start on route</value>
+  </data>
+  <data name="Dir_Step_DepartOn" xml:space="preserve">
+    <value>Head onto {0}</value>
+  </data>
+  <data name="Dir_Step_KeepLeft" xml:space="preserve">
+    <value>Keep left</value>
+  </data>
+  <data name="Dir_Step_KeepLeftOn" xml:space="preserve">
+    <value>Keep left onto {0}</value>
+  </data>
+  <data name="Dir_Step_KeepRight" xml:space="preserve">
+    <value>Keep right</value>
+  </data>
+  <data name="Dir_Step_KeepRightOn" xml:space="preserve">
+    <value>Keep right onto {0}</value>
+  </data>
+  <data name="Dir_Step_Arrive" xml:space="preserve">
+    <value>You have arrived at the room</value>
+  </data>
+  <data name="Dir_ThenArriveClause" xml:space="preserve">
+    <value>arrive at the room</value>
+  </data>
+  <data name="Dir_ThenFormat" xml:space="preserve">
+    <value>Then {0} in {1}</value>
+  </data>
+  <data name="Dir_ArriveAt" xml:space="preserve">
+    <value>Arrive {0}</value>
+  </data>
 </root>
