@@ -142,7 +142,7 @@ public class ProblemDetailsMiddlewareTests
     }
 
     [Test]
-    public void Invoke_ResponseAlreadyStarted_Rethrows()
+    public async Task Invoke_ResponseAlreadyStarted_Rethrows()
     {
         var exception = new InvalidCredentialsException();
         var logger = new CapturingLogger<ProblemDetailsMiddleware>();
@@ -150,18 +150,19 @@ public class ProblemDetailsMiddlewareTests
         var context = CreateContext();
         context.Features.Set<IHttpResponseFeature>(new StartedHttpResponseFeature());
 
-        var ex = Assert.ThrowsAsync<InvalidCredentialsException>(async () => await middleware.InvokeAsync(context));
+        await Assert.ThatAsync(
+            async () => await middleware.InvokeAsync(context),
+            Throws.TypeOf<InvalidCredentialsException>().And.SameAs(exception));
 
         Assert.Multiple(() =>
         {
-            Assert.That(ex, Is.SameAs(exception));
             Assert.That(((MemoryStream)context.Response.Body).Length, Is.EqualTo(0));
             Assert.That(logger.Entries, Is.Empty);
         });
     }
 
     [Test]
-    public void Invoke_RequestAbortedCancellation_Rethrows()
+    public async Task Invoke_RequestAbortedCancellation_Rethrows()
     {
         using var cts = new CancellationTokenSource();
         cts.Cancel();
@@ -171,11 +172,12 @@ public class ProblemDetailsMiddlewareTests
         var context = CreateContext();
         context.RequestAborted = cts.Token;
 
-        var ex = Assert.ThrowsAsync<OperationCanceledException>(async () => await middleware.InvokeAsync(context));
+        await Assert.ThatAsync(
+            async () => await middleware.InvokeAsync(context),
+            Throws.TypeOf<OperationCanceledException>().And.SameAs(exception));
 
         Assert.Multiple(() =>
         {
-            Assert.That(ex, Is.SameAs(exception));
             Assert.That(((MemoryStream)context.Response.Body).Length, Is.EqualTo(0));
             Assert.That(logger.Entries, Is.Empty);
         });
@@ -200,18 +202,19 @@ public class ProblemDetailsMiddlewareTests
     }
 
     [Test]
-    public void Invoke_BadHttpRequestException_Rethrows()
+    public async Task Invoke_BadHttpRequestException_Rethrows()
     {
         var exception = new BadHttpRequestException("bad body", StatusCodes.Status400BadRequest);
         var logger = new CapturingLogger<ProblemDetailsMiddleware>();
         var middleware = new ProblemDetailsMiddleware(_ => throw exception, logger);
         var context = CreateContext();
 
-        var ex = Assert.ThrowsAsync<BadHttpRequestException>(async () => await middleware.InvokeAsync(context));
+        await Assert.ThatAsync(
+            async () => await middleware.InvokeAsync(context),
+            Throws.TypeOf<BadHttpRequestException>().And.SameAs(exception));
 
         Assert.Multiple(() =>
         {
-            Assert.That(ex, Is.SameAs(exception));
             Assert.That(((MemoryStream)context.Response.Body).Length, Is.EqualTo(0));
             Assert.That(logger.Entries, Is.Empty);
         });

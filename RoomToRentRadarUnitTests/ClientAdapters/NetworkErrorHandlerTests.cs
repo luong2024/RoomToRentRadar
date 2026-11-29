@@ -12,35 +12,35 @@ public class NetworkErrorHandlerTests
     private const string TestUrl = "http://localhost:5000/api/rooms";
 
     [Test]
-    public void Send_InnerThrowsHttpRequestException_ThrowsApiExceptionNetworkError()
+    public async Task Send_InnerThrowsHttpRequestException_ThrowsApiExceptionNetworkError()
     {
         var inner = new HttpRequestException("connection refused");
         var invoker = CreateInvoker(new StubHttpMessageHandler(_ => throw inner));
 
-        var ex = Assert.ThrowsAsync<ApiException>(async () =>
-            await invoker.SendAsync(new HttpRequestMessage(HttpMethod.Get, TestUrl), CancellationToken.None));
-
-        Assert.That(ex!.IsNetworkError, Is.True);
-        Assert.That(ex.StatusCode, Is.EqualTo((HttpStatusCode)0));
-        Assert.That(ex.InnerException, Is.SameAs(inner));
-        Assert.That(ex.Message, Is.EqualTo("Unable to connect to the server. Please check your internet connection."));
+        await Assert.ThatAsync(
+            async () => await invoker.SendAsync(new HttpRequestMessage(HttpMethod.Get, TestUrl), CancellationToken.None),
+            Throws.TypeOf<ApiException>()
+                .With.Property(nameof(ApiException.IsNetworkError)).True
+                .And.Property(nameof(ApiException.StatusCode)).EqualTo((HttpStatusCode)0)
+                .And.Property(nameof(ApiException.InnerException)).SameAs(inner)
+                .And.Property(nameof(ApiException.Message)).EqualTo("Unable to connect to the server. Please check your internet connection."));
     }
 
     [Test]
-    public void Send_InnerThrowsSocketExceptionWrapped_ThrowsNetworkError()
+    public async Task Send_InnerThrowsSocketExceptionWrapped_ThrowsNetworkError()
     {
         var inner = new HttpRequestException("socket failure", new SocketException(10061));
         var invoker = CreateInvoker(new StubHttpMessageHandler(_ => throw inner));
 
-        var ex = Assert.ThrowsAsync<ApiException>(async () =>
-            await invoker.SendAsync(new HttpRequestMessage(HttpMethod.Get, TestUrl), CancellationToken.None));
-
-        Assert.That(ex!.IsNetworkError, Is.True);
-        Assert.That(ex.InnerException, Is.SameAs(inner));
+        await Assert.ThatAsync(
+            async () => await invoker.SendAsync(new HttpRequestMessage(HttpMethod.Get, TestUrl), CancellationToken.None),
+            Throws.TypeOf<ApiException>()
+                .With.Property(nameof(ApiException.IsNetworkError)).True
+                .And.Property(nameof(ApiException.InnerException)).SameAs(inner));
     }
 
     [Test]
-    public void Send_InnerNeverCompletesTimeoutElapsed_ThrowsNetworkError()
+    public async Task Send_InnerNeverCompletesTimeoutElapsed_ThrowsNetworkError()
     {
         var stub = new StubHttpMessageHandler(async (_, ct) =>
         {
@@ -49,12 +49,12 @@ public class NetworkErrorHandlerTests
         });
         var invoker = CreateInvoker(stub, TimeSpan.FromMilliseconds(50));
 
-        var ex = Assert.ThrowsAsync<ApiException>(async () =>
-            await invoker.SendAsync(new HttpRequestMessage(HttpMethod.Get, TestUrl), CancellationToken.None));
-
-        Assert.That(ex!.IsNetworkError, Is.True);
-        Assert.That(ex.StatusCode, Is.EqualTo((HttpStatusCode)0));
-        Assert.That(ex.InnerException, Is.InstanceOf<TimeoutException>());
+        await Assert.ThatAsync(
+            async () => await invoker.SendAsync(new HttpRequestMessage(HttpMethod.Get, TestUrl), CancellationToken.None),
+            Throws.TypeOf<ApiException>()
+                .With.Property(nameof(ApiException.IsNetworkError)).True
+                .And.Property(nameof(ApiException.StatusCode)).EqualTo((HttpStatusCode)0)
+                .And.Property(nameof(ApiException.InnerException)).InstanceOf<TimeoutException>());
     }
 
     [Test]

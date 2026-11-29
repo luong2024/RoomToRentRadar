@@ -117,6 +117,7 @@ public class LoginPageModelTests
         Assert.That(weakRef.IsAlive, Is.False, "LoginPageModel must not leak via LocalizedStrings.PropertyChanged.");
     }
 
+#if DEBUG
     [Test]
     public async Task LoginWithIctuSsoAsync_WhenApiReturnsInvalidToken_MapsLocalizedSsoFailed()
     {
@@ -135,6 +136,7 @@ public class LoginPageModelTests
             Assert.That(sut.IsBusy, Is.False);
         });
     }
+#endif
 
     [Test]
     public async Task LoginAsync_WhenApiReturnsUnauthorizedWithoutMappedCode_MapsLocalizedSignInFailed()

@@ -51,19 +51,20 @@ public class GatewayRegistrationTests
     }
 
     [Test]
-    public void RoomGateway_NetworkDown_ThrowsApiExceptionNetworkError()
+    public async Task RoomGateway_NetworkDown_ThrowsApiExceptionNetworkError()
     {
         var stub = new StubHttpMessageHandler(_ => throw new HttpRequestException("connection refused"));
         var store = new InMemorySessionStore();
-        store.SaveSessionAsync(Tokens("a1", "r1")).GetAwaiter().GetResult();
+        await store.SaveSessionAsync(Tokens("a1", "r1"));
         using var provider = BuildProvider(stub, store);
         var gateway = provider.GetRequiredService<IRoomGateway>();
 
-        var ex = Assert.ThrowsAsync<ApiException>(async () => await gateway.SearchRoomsAsync(new RoomSearchRequest()));
-
-        Assert.That(ex!.IsNetworkError, Is.True);
-        Assert.That(ex.StatusCode, Is.EqualTo((HttpStatusCode)0));
-        Assert.That(ex.InnerException, Is.InstanceOf<HttpRequestException>());
+        await Assert.ThatAsync(
+            async () => await gateway.SearchRoomsAsync(new RoomSearchRequest()),
+            Throws.TypeOf<ApiException>()
+                .With.Property(nameof(ApiException.IsNetworkError)).True
+                .And.Property(nameof(ApiException.StatusCode)).EqualTo((HttpStatusCode)0)
+                .And.Property(nameof(ApiException.InnerException)).InstanceOf<HttpRequestException>());
     }
 
     [Test]

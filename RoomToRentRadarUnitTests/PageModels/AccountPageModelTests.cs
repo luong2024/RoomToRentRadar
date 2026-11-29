@@ -402,4 +402,28 @@ public class AccountPageModelTests
             model.RoleBadgeText,
             Is.EqualTo(RoomToRentRadar.Resources.Strings.AppResources.GetString("Role_Guest", new System.Globalization.CultureInfo("vi-VN"))));
     }
+
+    [Test]
+    public void Construct_WhenCurrentCultureIsVietnamese_InitializesLanguageNameAndAppliesUserProfileInVietnamese()
+    {
+        RoomToRentRadar.Resources.Strings.LocalizedStrings.Instance.SetCulture(new System.Globalization.CultureInfo("vi-VN"));
+
+        var model = new AccountPageModel(_authGateway, _sessionStore);
+        model.ApplyUserProfile(new RoomToRentRadar.Ports.Contracts.Responses.Auth.UserProfileDto(
+            "u-1",
+            "student@ictu.edu.vn",
+            "Nguyễn Văn A",
+            "Student",
+            "IctuSso",
+            null,
+            "DTC123",
+            true,
+            DateTime.UtcNow));
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(model.LanguageName, Is.EqualTo("Tiếng Việt"));
+            Assert.That(model.RoleBadgeText, Is.EqualTo(RoomToRentRadar.Resources.Strings.AppResources.GetString("Role_Student_IctuSso", new System.Globalization.CultureInfo("vi-VN"))));
+        });
+    }
 }
