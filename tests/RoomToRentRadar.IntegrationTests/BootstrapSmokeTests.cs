@@ -1,3 +1,4 @@
+using Microsoft.Azure.Cosmos;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Options;
@@ -5,10 +6,50 @@ using RoomToRentRadar.Adapters.Outbound.Authentication;
 using RoomToRentRadar.Adapters.Outbound.Routing;
 using RoomToRentRadar.Bootstrap.DependencyInjection;
 
+using RoomToRentRadar.Adapters.Outbound.Persistence.CosmosDb.Configurations;
+using RoomToRentRadar.Adapters.Outbound.Persistence.CosmosDb.Context;
+using RoomToRentRadar.Application.Ports.Outbound;
+
 namespace RoomToRentRadar.IntegrationTests;
 
 public class BootstrapSmokeTests
 {
+    [TestCase(false)]
+    [TestCase(true)]
+    public void RoomReaderResolution_ReusesRepositoryInstanceAndPreservesLifetime(bool useCosmos)
+    {
+        const string gateway = "https://localhost:8081";
+        var key = Convert.ToBase64String(new byte[64]);
+        using var client = useCosmos ? new CosmosClient(gateway, key) : null;
+        using var context = client is null ? null : new CosmosDbContext(
+            new CosmosDbOptions { AccountEndpoint = gateway, AuthKey = key }, client);
+        var configuration = new ConfigurationBuilder()
+            .AddInMemoryCollection(new Dictionary<string, string?>
+            {
+                ["CosmosDb:AccountEndpoint"] = useCosmos ? gateway : "in-memory"
+            })
+            .Build();
+        var services = new ServiceCollection();
+        if (context is not null)
+        {
+            services.AddSingleton<ICosmosDbContext>(context);
+        }
+        services.AddRoomDetailServices(configuration);
+
+        using var provider = services.BuildServiceProvider(new ServiceProviderOptions { ValidateScopes = true });
+        using var firstScope = provider.CreateScope();
+        using var secondScope = provider.CreateScope();
+        var firstReader = firstScope.ServiceProvider.GetRequiredService<IRoomReader>();
+        var secondReader = secondScope.ServiceProvider.GetRequiredService<IRoomReader>();
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(firstReader, Is.SameAs(firstScope.ServiceProvider.GetRequiredService<IRoomRepository>()));
+            Assert.That(secondReader, Is.SameAs(secondScope.ServiceProvider.GetRequiredService<IRoomRepository>()));
+            Assert.That(ReferenceEquals(firstReader, secondReader), Is.EqualTo(!useCosmos));
+        });
+    }
+
     [Test]
     public void ProgramType_ShouldBeAccessibleForIntegrationTesting()
     {
