@@ -108,6 +108,222 @@ public class FavouritePersistenceTests
     }
 
     [Test]
+    public async Task TryAddWithQuotaAsync_WhenWritersCompeteForLastSlot_ShouldCommitOnlyOneFavourite()
+    {
+        var userId = Guid.NewGuid();
+        const int maxQuota = 2;
+        await _repository.TryAddWithQuotaAsync(FavouriteRoom.Create(userId, "initial-room", FixedNow), maxQuota);
+        var first = FavouriteRoom.Create(userId, "first-writer", FixedNow.AddSeconds(2));
+        var second = FavouriteRoom.Create(userId, "second-writer", FixedNow.AddSeconds(1));
+        var independentRepository = new CosmosFavouriteRepository(_dbContext);
+        var container = (InMemoryCosmosContainer<FavouriteDocument>)_dbContext.Favourites;
+        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(10));
+        var firstReady = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var secondReady = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var releaseFirst = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var releaseSecond = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        container.OnBeforeBatchAsync = async operations =>
+        {
+            if (operations.Any(operation => operation.Id == first.Id))
+            {
+                firstReady.TrySetResult();
+                await releaseFirst.Task.WaitAsync(timeout.Token);
+            }
+
+            if (operations.Any(operation => operation.Id == second.Id))
+            {
+                secondReady.TrySetResult();
+                await releaseSecond.Task.WaitAsync(timeout.Token);
+            }
+        };
+
+        var firstWrite = _repository.TryAddWithQuotaAsync(first, maxQuota, timeout.Token);
+        var secondWrite = independentRepository.TryAddWithQuotaAsync(second, maxQuota, timeout.Token);
+        await Task.WhenAll(firstReady.Task, secondReady.Task).WaitAsync(timeout.Token);
+        releaseFirst.SetResult();
+        var firstResult = await firstWrite;
+        releaseSecond.SetResult();
+        var secondResult = await secondWrite;
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(firstResult.Status, Is.EqualTo(FavouriteAddStatus.Created));
+            Assert.That(secondResult.Status, Is.EqualTo(FavouriteAddStatus.QuotaExceeded));
+            Assert.That(secondResult.Favourite, Is.Null);
+        });
+        Assert.That((await _repository.GetByUserIdAsync(userId)).Select(favourite => favourite.Id),
+            Is.EquivalentTo(new[] { FavouriteRoom.BuildId(userId, "initial-room"), first.Id }));
+    }
+
+    [Test]
+    public async Task TryAddWithQuotaAsync_WhenTakingOverLegacyRows_ShouldPreserveDuplicatesAndTrackAllWriters()
+    {
+        var userId = Guid.NewGuid();
+        var partitionKey = userId.ToString("D");
+        var legacy = FavouriteRoom.Create(userId, "Legacy-Room", FixedNow);
+        await _dbContext.Favourites.CreateItemAsync(FavouriteDocument.FromDomain(legacy), partitionKey);
+        var oldGuardId = $"quota:{partitionKey}";
+        await _dbContext.Favourites.CreateItemAsync(new FavouriteDocument
+        {
+            Id = oldGuardId,
+            UserId = oldGuardId,
+            RoomId = "__quota_guard__",
+            CreatedAtUtc = FixedNow
+        }, oldGuardId);
+        var candidate = FavouriteRoom.Create(userId, "new-room", FixedNow.AddMinutes(1));
+
+        var full = await _repository.TryAddWithQuotaAsync(candidate, maxQuota: 1);
+        var duplicate = await _repository.TryAddWithQuotaAsync(
+            FavouriteRoom.Create(userId, "legacy-room", FixedNow.AddMinutes(5)), maxQuota: 1);
+        await _repository.RemoveAsync(userId, "LEGACY-ROOM");
+        await _repository.RemoveAsync(userId, "legacy-room");
+        var unrestricted = await _repository.AddIfNotExistsAsync(candidate);
+        var blocked = await _repository.TryAddWithQuotaAsync(
+            FavouriteRoom.Create(userId, "other-room", FixedNow), maxQuota: 1);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(full.Status, Is.EqualTo(FavouriteAddStatus.QuotaExceeded));
+            Assert.That(duplicate.Status, Is.EqualTo(FavouriteAddStatus.AlreadyExists));
+            Assert.That(duplicate.Favourite?.CreatedAtUtc, Is.EqualTo(FixedNow));
+            Assert.That(duplicate.Favourite?.RoomId, Is.EqualTo("Legacy-Room"));
+            Assert.That(unrestricted.WasCreated, Is.True);
+            Assert.That(blocked.Status, Is.EqualTo(FavouriteAddStatus.QuotaExceeded));
+        });
+        Assert.That((await _repository.GetByUserIdAsync(userId)).Select(favourite => favourite.Id),
+            Is.EqualTo(new[] { candidate.Id }));
+    }
+
+    [Test]
+    public async Task TryAddWithQuotaAsync_WhenBatchCommitsBeforeTimeout_ShouldReplayWithoutCountingTwice()
+    {
+        var userId = Guid.NewGuid();
+        var partitionKey = userId.ToString("D");
+        var container = (InMemoryCosmosContainer<FavouriteDocument>)_dbContext.Favourites;
+        var proxy = new Mock<ICosmosContainer<FavouriteDocument>>(MockBehavior.Strict);
+        proxy.Setup(c => c.ReadItemAsync(It.IsAny<string>(), partitionKey, It.IsAny<CancellationToken>()))
+            .Returns((string id, string key, CancellationToken token) => container.ReadItemAsync(id, key, token));
+        proxy.Setup(c => c.QueryAsync(It.IsAny<QueryDefinition>(), It.IsAny<CancellationToken>()))
+            .Returns((QueryDefinition _, CancellationToken token) => container.QueryAsync(doc => doc.UserId == partitionKey, token));
+        var loseAcknowledgement = true;
+        proxy.Setup(c => c.ExecuteTransactionalBatchAsync(partitionKey,
+                It.IsAny<IReadOnlyList<CosmosBatchOperation<FavouriteDocument>>>(), It.IsAny<CancellationToken>()))
+            .Returns(async (string key, IReadOnlyList<CosmosBatchOperation<FavouriteDocument>> operations, CancellationToken token) =>
+            {
+                await container.ExecuteTransactionalBatchAsync(key, operations, token);
+                if (loseAcknowledgement)
+                {
+                    loseAcknowledgement = false;
+                    throw new CosmosException("Commit acknowledgement timed out.", HttpStatusCode.RequestTimeout, 0, "test", 0);
+                }
+            });
+        var context = new Mock<ICosmosDbContext>();
+        context.SetupGet(c => c.Favourites).Returns(proxy.Object);
+        context.Setup(c => c.EnsureFavouritesContainerAsync(It.IsAny<CancellationToken>())).Returns(Task.CompletedTask);
+        var repo = new CosmosFavouriteRepository(context.Object);
+        var first = FavouriteRoom.Create(userId, "first-room", FixedNow);
+
+        var timeout = Assert.ThrowsAsync<CosmosException>(async () => await repo.TryAddWithQuotaAsync(first, 2));
+        Assert.That(timeout?.StatusCode, Is.EqualTo(HttpStatusCode.RequestTimeout));
+        var replay = await repo.TryAddWithQuotaAsync(FavouriteRoom.Create(userId, "FIRST-ROOM", FixedNow.AddMinutes(1)), 2);
+        var second = await repo.TryAddWithQuotaAsync(FavouriteRoom.Create(userId, "second-room", FixedNow), 2);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(replay.Status, Is.EqualTo(FavouriteAddStatus.AlreadyExists));
+            Assert.That(replay.Favourite?.CreatedAtUtc, Is.EqualTo(FixedNow));
+            Assert.That(second.Status, Is.EqualTo(FavouriteAddStatus.Created));
+        });
+        Assert.That(await repo.CountByUserIdAsync(userId), Is.EqualTo(2));
+    }
+
+    [Test]
+    public async Task TryAddWithQuotaAsync_WhenBatchIsCancelled_ShouldLeaveSlotAvailableForRetry()
+    {
+        var userId = Guid.NewGuid();
+        var favourite = FavouriteRoom.Create(userId, "cancelled-room", FixedNow);
+        var container = (InMemoryCosmosContainer<FavouriteDocument>)_dbContext.Favourites;
+        using var cancellation = new CancellationTokenSource();
+        container.OnBeforeBatchAsync = _ =>
+        {
+            cancellation.Cancel();
+            return Task.FromCanceled(cancellation.Token);
+        };
+
+        Assert.CatchAsync<OperationCanceledException>(async () =>
+            await _repository.TryAddWithQuotaAsync(favourite, 1, cancellation.Token));
+        Assert.That(await _repository.CountByUserIdAsync(userId), Is.Zero);
+
+        container.OnBeforeBatchAsync = null;
+        var retry = await _repository.TryAddWithQuotaAsync(favourite, 1);
+
+        Assert.That(retry.Status, Is.EqualTo(FavouriteAddStatus.Created));
+        Assert.That(await _repository.CountByUserIdAsync(userId), Is.EqualTo(1));
+    }
+
+    [Test]
+    public async Task TryAddWithQuotaAsync_WhenRemovalWinsCounterInitialization_ShouldRetryAndUseFreedSlot()
+    {
+        var userId = Guid.NewGuid();
+        var legacy = FavouriteRoom.Create(userId, "legacy-room", FixedNow);
+        var candidate = FavouriteRoom.Create(userId, "new-room", FixedNow);
+        var container = (InMemoryCosmosContainer<FavouriteDocument>)_dbContext.Favourites;
+        await container.CreateItemAsync(FavouriteDocument.FromDomain(legacy), userId.ToString("D"));
+        var independentRepository = new CosmosFavouriteRepository(_dbContext);
+        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(10));
+        var fullCheckReady = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var releaseFullCheck = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        container.OnBeforeBatchAsync = async operations =>
+        {
+            if (operations.Count == 1)
+            {
+                fullCheckReady.TrySetResult();
+                await releaseFullCheck.Task.WaitAsync(timeout.Token);
+            }
+        };
+
+        var pendingAdd = _repository.TryAddWithQuotaAsync(candidate, 1, timeout.Token);
+        await fullCheckReady.Task.WaitAsync(timeout.Token);
+        await independentRepository.RemoveAsync(userId, legacy.RoomId, timeout.Token);
+        releaseFullCheck.SetResult();
+        var result = await pendingAdd;
+
+        Assert.That(result.Status, Is.EqualTo(FavouriteAddStatus.Created));
+        Assert.That((await _repository.GetByUserIdAsync(userId)).Select(favourite => favourite.Id),
+            Is.EqualTo(new[] { candidate.Id }));
+        var counters = await container.QueryAsync(doc => doc.UserId == userId.ToString("D") && doc.QuotaCount.HasValue);
+        Assert.That(counters.Select(doc => doc.QuotaCount), Is.EqualTo(new[] { 1 }));
+    }
+
+    [Test]
+    public async Task TryAddWithQuotaAsync_WhenConflictsExhaustRetries_ShouldPropagatePersistenceFailure()
+    {
+        var userId = Guid.NewGuid();
+        var favourite = FavouriteRoom.Create(userId, "room-id", FixedNow);
+        var container = (InMemoryCosmosContainer<FavouriteDocument>)_dbContext.Favourites;
+        container.OnBeforeBatchAsync = _ => throw new CosmosException(
+            "Concurrent version change.", HttpStatusCode.PreconditionFailed, 0, "test", 0);
+        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(10));
+
+        var error = Assert.ThrowsAsync<CosmosException>(async () =>
+            await _repository.TryAddWithQuotaAsync(favourite, 1, timeout.Token));
+
+        Assert.That(error?.StatusCode, Is.EqualTo(HttpStatusCode.PreconditionFailed));
+        Assert.That(await _repository.CountByUserIdAsync(userId), Is.Zero);
+    }
+
+    [Test]
+    public void TryAddWithQuotaAsync_WhenQuotaIsNotPositive_ShouldRejectTheInput()
+    {
+        var favourite = FavouriteRoom.Create(Guid.NewGuid(), "room-id", FixedNow);
+
+        var error = Assert.ThrowsAsync<ArgumentOutOfRangeException>(async () =>
+            await _repository.TryAddWithQuotaAsync(favourite, 0));
+
+        Assert.That(error?.ParamName, Is.EqualTo("maxQuota"));
+    }
+
+    [Test]
     public async Task EnsureFavouritesContainerAsync_ShouldBeInvokedDynamicallyOnRepositoryOperations()
     {
         var userId = Guid.NewGuid();
