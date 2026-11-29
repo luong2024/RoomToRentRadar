@@ -212,8 +212,16 @@ public partial class MapPageModel : BasePageModel
     public partial bool ShowSearchThisArea { get; set; }
 
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(SearchThisAreaText))]
+    [NotifyPropertyChangedFor(nameof(SearchThisAreaText), nameof(ListEmptyText))]
     public partial bool CanSearchThisArea { get; set; } = true;
+
+    partial void OnCanSearchThisAreaChanged(bool value)
+    {
+        if (Panel == MapPanel.List)
+        {
+            RefreshList();
+        }
+    }
 
     [ObservableProperty]
     public partial string DrawStatusText { get; set; } = string.Empty;
@@ -1120,6 +1128,7 @@ public partial class MapPageModel : BasePageModel
             CampusName);
 
         OnPropertyChanged(nameof(SearchThisAreaText));
+        OnPropertyChanged(nameof(ListEmptyText));
         OnPropertyChanged(nameof(CampusChipDescription));
         OnPropertyChanged(nameof(CampusChipText));
         OnPropertyChanged(nameof(FiltersDescription));

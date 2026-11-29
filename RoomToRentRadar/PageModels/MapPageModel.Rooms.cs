@@ -73,6 +73,9 @@ public partial class MapPageModel
 
     public bool ShowListEmpty => ListRooms.Count == 0 && !IsSearching && !HasError;
 
+    public string ListEmptyText => AppResources.GetString(
+        !CanSearchThisArea && _listOnly is null ? "Map_ZoomToSearch" : "Map_NoResults");
+
     /// <summary>
     /// The Back button: closes the top layer. False means nothing was open, so the app handles it.
     /// </summary>
@@ -338,7 +341,9 @@ public partial class MapPageModel
             .Select(ToCard)
             .ToArray();
         ListTitle = _listOnly is null
-            ? Counted("Map_ListRooms", ListRooms.Count)
+            ? !CanSearchThisArea && ListRooms.Count == 0
+                ? AppResources.GetString("Map_ZoomToSearch")
+                : Counted("Map_ListRooms", ListRooms.Count)
             : Counted("Map_ListHere", ListRooms.Count);
         ListSortText = AppResources.GetString(_resultSort switch
         {
@@ -347,6 +352,7 @@ public partial class MapPageModel
             _ => "Map_SortedDistance"
         });
         OnPropertyChanged(nameof(ShowListEmpty));
+        OnPropertyChanged(nameof(ListEmptyText));
     }
 
     private RoomCardDisplayModel ToCard(RoomCardDto room) => new()

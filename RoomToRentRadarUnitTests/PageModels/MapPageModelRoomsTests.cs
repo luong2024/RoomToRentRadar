@@ -389,6 +389,33 @@ public partial class MapPageModelTests
         {
             Assert.That(_model.ListRooms, Is.Empty);
             Assert.That(_model.ShowListEmpty, Is.True);
+            Assert.That(_model.ListTitle, Is.EqualTo("0 rooms"));
+            Assert.That(_model.ListEmptyText, Is.EqualTo(AppResources.GetString("Map_NoResults")));
+        });
+    }
+
+    [Test]
+    public async Task List_WhenViewTooLargeToSearch_AsksToZoomIn()
+    {
+        _answer = _ => Task.FromResult(Result(0));
+        await ClearTriangleWhileZoomedOutAsync();
+
+        _model.ShowRoomListCommand.Execute(null);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(_model.ShowList, Is.True);
+            Assert.That(_model.ShowListEmpty, Is.True);
+            Assert.That(_model.ListTitle, Is.EqualTo("Zoom in to search"));
+            Assert.That(_model.ListEmptyText, Is.EqualTo("Zoom in to search"));
+        });
+
+        LocalizedStrings.Instance.SetCulture(new CultureInfo("vi-VN"));
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(_model.ListTitle, Is.EqualTo("Phóng to để tìm"));
+            Assert.That(_model.ListEmptyText, Is.EqualTo("Phóng to để tìm"));
         });
     }
 
