@@ -1304,4 +1304,10 @@
   <data name="Map_Contact" xml:space="preserve">
     <value>Liên hệ</value>
   </data>
+  <data name="Map_ViewDetails" xml:space="preserve">
+    <value>Xem chi tiết</value>
+  </data>
+  <data name="Map_ListToMap" xml:space="preserve">
+    <value>Bản đồ</value>
+  </data>
 </root>

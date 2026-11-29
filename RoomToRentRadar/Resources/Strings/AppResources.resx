@@ -1303,4 +1303,10 @@
   <data name="Map_Contact" xml:space="preserve">
     <value>Contact</value>
   </data>
+  <data name="Map_ViewDetails" xml:space="preserve">
+    <value>View details</value>
+  </data>
+  <data name="Map_ListToMap" xml:space="preserve">
+    <value>Map</value>
+  </data>
 </root>

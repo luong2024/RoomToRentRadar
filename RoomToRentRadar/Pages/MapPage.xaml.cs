@@ -1,3 +1,5 @@
+using RoomToRentRadar.Pages.Controls.MapPanels;
+
 namespace RoomToRentRadar.Pages;
 
 public partial class MapPage : ContentPage
@@ -9,6 +11,29 @@ public partial class MapPage : ContentPage
     {
         InitializeComponent();
         BindingContext = _viewModel = viewModel;
+        Map.SizeChanged += (_, _) => MakeRoomForSheet();
+        HalfPanel.SizeChanged += (_, _) => MakeRoomForSheet();
+        HalfPanel.PropertyChanged += (_, e) =>
+        {
+            if (e.PropertyName == nameof(IsVisible))
+            {
+                MakeRoomForSheet();
+            }
+        };
+    }
+
+    // The Android Back button closes the open card, sheet or list before it leaves the app.
+    protected override bool OnBackButtonPressed() => _viewModel.HandleBack() || base.OnBackButtonPressed();
+
+    // The half sheet fits the map's height, and the tile attribution moves above it (ADR-006).
+    private void MakeRoomForSheet()
+    {
+        if (HalfPanel.Content is RoomHalfSheet sheet)
+        {
+            sheet.AvailableHeight = Map.Height;
+        }
+
+        Map.AttributionOffset = HalfPanel.IsVisible ? Math.Max(0, HalfPanel.Height) : 0;
     }
 
     protected override async void OnAppearing()

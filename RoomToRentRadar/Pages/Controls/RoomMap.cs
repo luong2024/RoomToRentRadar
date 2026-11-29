@@ -237,7 +237,8 @@ public sealed partial class RoomMap : ContentView
             return;
         }
 
-        _tiles.Attribution.Margin = new MRect(2, 2, 2, AttributionOffset + 2);
+        // The library reads the lower margin of a bottom widget from the rectangle's minimum Y.
+        _tiles.Attribution.Margin = new MRect(2, AttributionOffset + 2, 2, AttributionOffset + 2);
         _control.Map.RefreshGraphics();
     }
 
