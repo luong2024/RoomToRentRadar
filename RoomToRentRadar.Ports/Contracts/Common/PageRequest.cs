@@ -14,7 +14,7 @@ public sealed record PageRequest
     public int PageNumber { get; }
     public int PageSize { get; }
 
-    public int Skip => (PageNumber - 1) * PageSize;
+    public long Skip => ((long)PageNumber - 1) * PageSize;
     public int Take => PageSize;
 
     private PageRequest(int pageNumber, int pageSize)
