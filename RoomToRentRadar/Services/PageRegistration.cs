@@ -22,7 +22,9 @@ public static class PageRegistration
     {
         services.AddPage<MainLandingPage, MainLandingPageModel>();
         services.AddPage<AccountPlaceholderPage, AccountPageModel>();
-        services.AddTransient<MapPlaceholderPage>();
+        // The map keeps its drawn area and position while the user visits other tabs (US05).
+        services.AddSingleton<MapPageModel>();
+        services.AddTransient<MapPage>();
         services.AddPage<SavedPlaceholderPage, SavedPageModel>();
         services.AddPage<MessagesPlaceholderPage, MessagesPageModel>();
 
