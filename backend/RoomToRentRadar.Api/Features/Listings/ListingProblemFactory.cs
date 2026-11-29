@@ -1,5 +1,4 @@
 using Microsoft.AspNetCore.Mvc;
-using RoomToRentRadar.Ports.Models.Listings;
 
 namespace RoomToRentRadar.Api.Features.Listings;
 
@@ -7,9 +6,9 @@ public static class ListingProblemFactory
 {
     public const string InvalidLimit = "invalid_limit";
     public const string InvalidSort = "invalid_sort";
-    public const string InvalidCursor = ListingErrorCodes.InvalidCursor;
-    public const string CursorSortMismatch = ListingErrorCodes.CursorSortMismatch;
-    public const string CursorFilterMismatch = ListingErrorCodes.CursorFilterMismatch;
+    public const string InvalidCursor = "invalid_cursor";
+    public const string CursorSortMismatch = "cursor_sort_mismatch";
+    public const string CursorFilterMismatch = "cursor_filter_mismatch";
     public const string InvalidPriceRange = "invalid_price_range";
     public const string InvalidAreaRange = "invalid_area_range";
     public const string InvalidRoomType = "invalid_room_type";
@@ -18,7 +17,7 @@ public static class ListingProblemFactory
     public const string InvalidDistanceRange = "invalid_distance_range";
     public const string InvalidBedrooms = "invalid_bedrooms";
     public const string InvalidParameterFormat = "invalid_parameter_format";
-    public const string ListingNotFound = ListingErrorCodes.NotFound;
+    public const string ListingNotFound = "listing_not_found";
     public const string ListingUnavailable = "listing_unavailable";
 
     public static ProblemDetails InvalidQuery(string code, string detail)

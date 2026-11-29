@@ -27,18 +27,16 @@ public sealed class ListingsController(
             return ToProblem(validationProblem!);
         }
 
-        var cursorResolution = ListingCursorResolver.Resolve(query);
-        if (!cursorResolution.IsSuccess)
+        if (!TryResolveCursor(
+                query,
+                ListingFilterFingerprint.Compute(query.Filters),
+                out var cursor,
+                out var cursorProblem))
         {
-            return ToProblem(ListingProblemFactory.InvalidQuery(
-                cursorResolution.ErrorCode!,
-                cursorResolution.ErrorDetail!));
+            return ToProblem(cursorProblem!);
         }
 
-        var page = await listingsUseCase.GetPageAsync(
-            query,
-            cursorResolution.Cursor,
-            cancellationToken);
+        var page = await listingsUseCase.GetPageAsync(query, cursor, cancellationToken);
         return Ok(page);
     }
 
@@ -153,6 +151,51 @@ public sealed class ListingsController(
 
         var result = await areaSearchUseCase.SearchAsync(search, cancellationToken);
         return result.IsSuccess ? Ok(result.Page) : ToProblem(ToAreaProblem(result.Error!));
+    }
+
+    private static bool TryResolveCursor(
+        ListingQuery query,
+        string filterFingerprint,
+        out ListingCursor? cursor,
+        out ProblemDetails? problem)
+    {
+        cursor = null;
+        problem = null;
+
+        if (query.Cursor is null)
+        {
+            return true;
+        }
+
+        if (!ListingCursorCodec.TryDecode(query.Cursor, out var decoded))
+        {
+            problem = ListingProblemFactory.InvalidQuery(
+                ListingProblemFactory.InvalidCursor,
+                "cursor is not a valid listings cursor.");
+            return false;
+        }
+
+        if (decoded.Sort != query.Sort)
+        {
+            problem = ListingProblemFactory.InvalidQuery(
+                ListingProblemFactory.CursorSortMismatch,
+                "cursor does not belong to the requested sort.");
+            return false;
+        }
+
+        if (!string.Equals(
+                decoded.FilterFingerprint,
+                filterFingerprint,
+                StringComparison.Ordinal))
+        {
+            problem = ListingProblemFactory.InvalidQuery(
+                ListingProblemFactory.CursorFilterMismatch,
+                "cursor does not belong to the requested filters.");
+            return false;
+        }
+
+        cursor = decoded;
+        return true;
     }
 
     private static ProblemDetails ToAreaProblem(AreaSearchError error) => error.Code switch

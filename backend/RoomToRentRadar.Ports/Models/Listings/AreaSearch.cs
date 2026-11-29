@@ -34,7 +34,7 @@ public sealed record AreaSearchResult(
 public static class AreaSearchErrorCodes
 {
     public const string InvalidOrigin = "invalid_origin";
-    public const string InvalidCursor = ListingErrorCodes.InvalidCursor;
-    public const string CursorSortMismatch = ListingErrorCodes.CursorSortMismatch;
-    public const string CursorFilterMismatch = ListingErrorCodes.CursorFilterMismatch;
+    public const string InvalidCursor = "invalid_cursor";
+    public const string CursorSortMismatch = "cursor_sort_mismatch";
+    public const string CursorFilterMismatch = "cursor_filter_mismatch";
 }

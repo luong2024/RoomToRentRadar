@@ -36,12 +36,9 @@ public sealed class AreaSearchService(
         var filterFingerprint = ListingFilterFingerprint.ComputeForArea(
             search.Query.Filters, area, originLat, originLng);
 
-        var cursorResolution = ListingCursorResolver.Resolve(search.Query, filterFingerprint);
-        if (!cursorResolution.IsSuccess)
+        if (!TryResolveCursor(search.Query, filterFingerprint, out var cursor, out var cursorFailure))
         {
-            return AreaSearchResult.Failure(
-                cursorResolution.ErrorCode!,
-                cursorResolution.ErrorDetail!);
+            return cursorFailure!;
         }
 
         var candidates = await repository.GetAreaCandidatesAsync(
@@ -60,7 +57,7 @@ public sealed class AreaSearchService(
         var page = await candidatePageBuilder.BuildAsync(
             matches,
             search.Query,
-            cursorResolution.Cursor,
+            cursor,
             filterFingerprint,
             cancellationToken);
 
@@ -106,6 +103,48 @@ public sealed class AreaSearchService(
 
         lat = providedLat;
         lng = providedLng;
+        return true;
+    }
+
+    private static bool TryResolveCursor(
+        ListingQuery query,
+        string filterFingerprint,
+        out ListingCursor? cursor,
+        out AreaSearchResult? failure)
+    {
+        cursor = null;
+        failure = null;
+
+        if (query.Cursor is null)
+        {
+            return true;
+        }
+
+        if (!ListingCursorCodec.TryDecode(query.Cursor, out var decoded))
+        {
+            failure = AreaSearchResult.Failure(
+                AreaSearchErrorCodes.InvalidCursor,
+                "cursor is not a valid listings cursor.");
+            return false;
+        }
+
+        if (decoded.Sort != query.Sort)
+        {
+            failure = AreaSearchResult.Failure(
+                AreaSearchErrorCodes.CursorSortMismatch,
+                "cursor does not belong to the requested sort.");
+            return false;
+        }
+
+        if (!string.Equals(decoded.FilterFingerprint, filterFingerprint, StringComparison.Ordinal))
+        {
+            failure = AreaSearchResult.Failure(
+                AreaSearchErrorCodes.CursorFilterMismatch,
+                "cursor does not belong to the requested filters.");
+            return false;
+        }
+
+        cursor = decoded;
         return true;
     }
 }
