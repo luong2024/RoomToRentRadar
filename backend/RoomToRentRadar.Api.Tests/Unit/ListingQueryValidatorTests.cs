@@ -16,7 +16,7 @@ public sealed class ListingQueryValidatorTests
         Assert.Multiple(() =>
         {
             Assert.That(problem, Is.Null);
-            Assert.That(query.Limit, Is.EqualTo(ListingQueryValidator.DefaultLimit));
+            Assert.That(query.Limit, Is.EqualTo(ListingLimits.DefaultPageLimit));
             Assert.That(query.Sort, Is.EqualTo(ListingSort.Newest));
             Assert.That(query.Cursor, Is.Null);
             Assert.That(query.Filters.MinPrice, Is.Null);
@@ -214,11 +214,11 @@ public sealed class ListingQueryValidatorTests
         {
             CampusLat = 10.7,
             CampusLng = 106.7,
-            MaxDistanceKm = ListingQueryValidator.MaxDistanceKm
+            MaxDistanceKm = ListingLimits.MaximumDistanceKm
         };
 
         Assert.That(ListingQueryValidator.TryCreate(parameters, out var query, out _), Is.True);
-        Assert.That(query.Filters.Campus!.MaxDistanceKm, Is.EqualTo(ListingQueryValidator.MaxDistanceKm));
+        Assert.That(query.Filters.Campus!.MaxDistanceKm, Is.EqualTo(ListingLimits.MaximumDistanceKm));
     }
 
     [TestCase(90d, 180d)]
