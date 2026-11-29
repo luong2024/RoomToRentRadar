@@ -104,6 +104,9 @@ public partial class AccountPageModel : ObservableObject
 
     private void OnLocalizationChanged()
     {
+        var culture = AppResources.Culture ?? System.Globalization.CultureInfo.CurrentUICulture;
+        ApplyCultureMetadata(culture);
+
         OnPropertyChanged(nameof(TitleText));
         OnPropertyChanged(nameof(GuestWelcomeTitleText));
         OnPropertyChanged(nameof(GuestWelcomeMessageText));
@@ -314,6 +317,12 @@ public partial class AccountPageModel : ObservableObject
     {
         var culture = new System.Globalization.CultureInfo(cultureCode);
         RoomToRentRadar.Resources.Strings.LocalizedStrings.Instance.SetCulture(culture);
+        ApplyCultureMetadata(culture);
+    }
+
+    private void ApplyCultureMetadata(System.Globalization.CultureInfo culture)
+    {
+        var cultureCode = culture.Name;
         LanguageName = cultureCode.StartsWith("vi", StringComparison.OrdinalIgnoreCase) ? "Tiếng Việt" : "English";
 
         if (IsGuest)
@@ -366,8 +375,9 @@ public partial class AccountPageModel : ObservableObject
                 ? value
                 : fallback;
         }
-        catch
+        catch (Exception ex)
         {
+            Trace.TraceWarning("Localized string lookup failed for key '{0}': {1}", key, ex.Message);
             return fallback;
         }
     }

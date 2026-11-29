@@ -139,7 +139,7 @@ public partial class LoginPageModel : ObservableObject
         }
         catch (ApiException apiEx)
         {
-            GeneralError = ErrorMessageMapper.Map(apiEx, null);
+            GeneralError = AuthErrorMessageMapper.Map(apiEx, "Auth_SignInFailed");
             HasGeneralError = true;
         }
         catch (HttpRequestException)
@@ -204,7 +204,7 @@ public partial class LoginPageModel : ObservableObject
         }
         catch (ApiException apiEx)
         {
-            GeneralError = ErrorMessageMapper.Map(apiEx, null);
+            GeneralError = AuthErrorMessageMapper.Map(apiEx, "Auth_SsoFailed");
             HasGeneralError = true;
         }
         catch (HttpRequestException)

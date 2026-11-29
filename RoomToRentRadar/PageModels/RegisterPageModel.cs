@@ -242,7 +242,7 @@ public partial class RegisterPageModel : ObservableObject
         }
         catch (ApiException apiEx)
         {
-            GeneralError = ErrorMessageMapper.Map(apiEx, null);
+            GeneralError = AuthErrorMessageMapper.Map(apiEx, "Auth_RegisterFailed");
             HasGeneralError = true;
         }
         catch (HttpRequestException)
