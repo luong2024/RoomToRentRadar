@@ -3,9 +3,11 @@ using System.Net.Http.Headers;
 using System.Net.Http.Json;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.Azure.Cosmos;
+using Microsoft.Extensions.DependencyInjection;
 using RoomToRentRadar.Adapters.Inbound.WebApi.Contracts;
 using RoomToRentRadar.Adapters.Outbound.Persistence.CosmosDb.Configurations;
 using RoomToRentRadar.Adapters.Outbound.Persistence.CosmosDb.Context;
+using RoomToRentRadar.Adapters.Outbound.Persistence.CosmosDb.Documents;
 using RoomToRentRadar.Adapters.Outbound.Persistence.CosmosDb.Repositories;
 using RoomToRentRadar.Application.DTOs;
 using RoomToRentRadar.Application.Ports.Outbound;
@@ -16,8 +18,11 @@ using RoomDetailsStatus = RoomToRentRadar.Domain.Entities.RoomStatus;
 namespace RoomToRentRadar.IntegrationTests;
 
 [TestFixture]
-public class FavouritesIntegrationTests
+public partial class FavouritesIntegrationTests
 {
+    private const string LocalCosmosEmulatorEndpoint = "https://localhost:8081";
+    private const string LocalCosmosEmulatorKey = "C2y6yDjf5/R+ob0N8A7Cgv30VRDJIWEHLM+4QDU5DE2nQ9nDuVTqobD4b8mGGyPMbIZnqyMsEcaGQy67XIw/Jw==";
+
     private AuthWebApplicationFactory _factory = null!;
     private HttpClient _client = null!;
 
@@ -292,21 +297,39 @@ public class FavouritesIntegrationTests
             Assert.That(r2.StatusCode, Is.EqualTo(HttpStatusCode.OK));
         }
 
-        // Fire 20 concurrent PUT requests for distinct rooms (196..215) at the same time
-        var concurrentTasks = Enumerable.Range(196, concurrentExtraCount).Select(async i =>
+        using var secondHost = _factory.WithWebHostBuilder(_ => { });
+        using var syncClient = secondHost.CreateClient();
+        Assert.That(secondHost.Services.GetRequiredService<IFavouriteRepository>(),
+            Is.Not.SameAs(_factory.Services.GetRequiredService<IFavouriteRepository>()));
+
+        var start = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var concurrentTasks = Enumerable.Range(initialCount + 1, concurrentExtraCount).Select(async i =>
         {
-            using var req = CreateAuthorizedRequest(HttpMethod.Put, $"/api/v1/favourites/room-quota-{i:D3}", token);
-            return await _client.SendAsync(req);
+            await start.Task;
+            var roomId = $"room-quota-{i:D3}";
+            if (i % 2 == 0)
+            {
+                using var request = CreateAuthorizedRequest(HttpMethod.Put, $"/api/v1/favourites/{roomId}", token);
+                using var response = await _client.SendAsync(request);
+                return (Created: response.StatusCode == HttpStatusCode.OK,
+                    QuotaRejected: response.StatusCode == HttpStatusCode.BadRequest);
+            }
+
+            using var syncRequest = CreateAuthorizedRequest(HttpMethod.Post, "/api/v1/favourites/sync", token);
+            syncRequest.Content = JsonContent.Create(new SyncFavouritesRequest([roomId]));
+            using var syncResponse = await syncClient.SendAsync(syncRequest);
+            if (syncResponse.StatusCode != HttpStatusCode.OK)
+            {
+                return (Created: false, QuotaRejected: false);
+            }
+
+            var result = await syncResponse.Content.ReadFromJsonAsync<SyncFavouritesResultDto>();
+            return (Created: result is { AddedCount: 1, SkippedRoomIds.Count: 0 },
+                QuotaRejected: result is { AddedCount: 0 } && result.SkippedRoomIds.SequenceEqual([roomId]));
         }).ToArray();
 
-        var responses = await Task.WhenAll(concurrentTasks);
-        var okCount = responses.Count(r => r.StatusCode == HttpStatusCode.OK);
-        var badRequestCount = responses.Count(r => r.StatusCode == HttpStatusCode.BadRequest);
-
-        foreach (var resp in responses)
-        {
-            resp.Dispose();
-        }
+        start.SetResult();
+        var results = await Task.WhenAll(concurrentTasks);
 
         using var getIdsReq = CreateAuthorizedRequest(HttpMethod.Get, "/api/v1/favourites/ids", token);
         var getIdsRes = await _client.SendAsync(getIdsReq);
@@ -314,8 +337,8 @@ public class FavouritesIntegrationTests
 
         Assert.Multiple(() =>
         {
-            Assert.That(okCount, Is.EqualTo(5), "Exactly 5 concurrent requests should succeed to reach the 200 limit.");
-            Assert.That(badRequestCount, Is.EqualTo(15), "Remaining 15 concurrent requests must be rejected with 400 Bad Request.");
+            Assert.That(results.Count(result => result.Created), Is.EqualTo(maxQuota - initialCount));
+            Assert.That(results.Count(result => result.QuotaRejected), Is.EqualTo(concurrentExtraCount - (maxQuota - initialCount)));
             Assert.That(idsDto!.TotalCount, Is.EqualTo(maxQuota), "Total favourites count must never exceed 200.");
             Assert.That(idsDto.RoomIds, Has.Count.EqualTo(maxQuota));
         });
@@ -371,8 +394,8 @@ public class FavouritesIntegrationTests
     [Test]
     public async Task LiveCosmosEmulator_CaseInsensitiveRoomLookupAndMultiInstanceQuota_ShouldSucceed()
     {
-        const string endpoint = "https://localhost:8081";
-        const string authKey = "C2y6yDjf5/R+ob0N8A7Cgv30VRDJIWEHLM+4QDU5DE2nQ9nDuVTqobD4b8mGGyPMbIZnqyMsEcaGQy67XIw/Jw==";
+        const string endpoint = LocalCosmosEmulatorEndpoint;
+        const string authKey = LocalCosmosEmulatorKey;
         var dbName = $"RoomToRentRadarDb_FavTest_{Guid.NewGuid():N}"[..36];
 
         var options = new CosmosDbOptions
@@ -439,27 +462,56 @@ public class FavouritesIntegrationTests
                 Assert.That(batchRooms.Select(r => r.Id), Is.EquivalentTo(new[] { "Room-Cosmos-001", "Room-Cosmos-002" }));
             });
 
-            // 2. Verify [P2] on real Cosmos DB: multi-instance concurrent quota enforcement
             var userId = Guid.NewGuid();
-            const int maxQuota = 5;
+            const int maxQuota = AddFavouriteUseCase.MaxFavouritesPerUser;
+            const int contenderCount = 12;
             var now = DateTimeOffset.UtcNow;
-
-            var tasks = Enumerable.Range(1, 12).Select(i => Task.Run(async () =>
+            var partitionKey = userId.ToString("D");
+            var legacyFavourites = Enumerable.Range(1, maxQuota - 1)
+                .Select(i => FavouriteRoom.Create(userId, $"legacy-cosmos-{i:D3}", now.AddDays(-1)))
+                .Select(favourite => CosmosBatchOperation<FavouriteDocument>.Create(
+                    favourite.Id, FavouriteDocument.FromDomain(favourite)));
+            foreach (var batch in legacyFavourites.Chunk(80))
             {
-                var repoInstance = new CosmosFavouriteRepository(dbContext);
-                var fav = FavouriteRoom.Create(userId, $"Room-Cosmos-Quota-{i:D2}", now.AddMilliseconds(i));
-                return await repoInstance.TryAddWithQuotaAsync(fav, maxQuota);
-            })).ToArray();
+                await dbContext.Favourites.ExecuteTransactionalBatchAsync(partitionKey, batch);
+            }
 
+            using var writerContextA = new CosmosDbContext(options);
+            using var writerContextB = new CosmosDbContext(options);
+            await writerContextA.EnsureFavouritesContainerAsync();
+            await writerContextB.EnsureFavouritesContainerAsync();
+            var repositoryA = new CosmosFavouriteRepository(writerContextA);
+            var repositoryB = new CosmosFavouriteRepository(writerContextB);
+            var start = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+
+            var tasks = Enumerable.Range(1, contenderCount).Select(async i =>
+            {
+                await start.Task;
+                var repository = i % 2 == 0 ? repositoryA : repositoryB;
+                var favourite = FavouriteRoom.Create(userId, $"Room-Cosmos-Quota-{i:D2}", now.AddMilliseconds(i));
+                return await repository.TryAddWithQuotaAsync(favourite, maxQuota);
+            }).ToArray();
+
+            start.SetResult();
             var results = await Task.WhenAll(tasks);
             var verifyRepo = new CosmosFavouriteRepository(dbContext);
             var stored = await verifyRepo.GetByUserIdAsync(userId);
+            var counters = await dbContext.Favourites.QueryAsync(new CosmosReadQuery<FavouriteDocument>(
+                new QueryDefinition(
+                        "SELECT * FROM c WHERE c.userId = @userId AND IS_DEFINED(c.quotaCount)")
+                    .WithParameter("@userId", partitionKey),
+                docs => docs.Where(doc =>
+                    string.Equals((string?)doc["userId"], partitionKey, StringComparison.Ordinal) &&
+                    doc.TryGetValue("quotaCount", StringComparison.Ordinal, out _))
+                    .ToList(),
+                partitionKey));
 
             Assert.Multiple(() =>
             {
-                Assert.That(results.Count(r => r.Status == FavouriteAddStatus.Created), Is.EqualTo(maxQuota));
-                Assert.That(results.Count(r => r.Status == FavouriteAddStatus.QuotaExceeded), Is.EqualTo(12 - maxQuota));
+                Assert.That(results.Count(r => r.Status == FavouriteAddStatus.Created), Is.EqualTo(1));
+                Assert.That(results.Count(r => r.Status == FavouriteAddStatus.QuotaExceeded), Is.EqualTo(contenderCount - 1));
                 Assert.That(stored, Has.Count.EqualTo(maxQuota));
+                Assert.That(counters, Has.Count.EqualTo(1));
             });
         }
         finally
