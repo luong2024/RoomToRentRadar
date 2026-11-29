@@ -23,10 +23,10 @@ Constraints from earlier decisions: SQLite file + local-disk media + in-process 
 |---|---|---|---|---|
 | **Development** | `dotnet run --launch-profile http` (`http://localhost:5000`) | local `roomtorentradar.db` + `media/` (git-ignored), dev seed | emulator → `http://10.0.2.2:5000` | mocks allowed only in `appsettings.Development.json` |
 | **CI** | build + unit tests | in-memory SQLite | Android build | mocks |
-| **Demo** (instructor review, final presentation) | one team laptop, same command, mocks **off** | demo seed DB on that laptop | emulator on the laptop; physical team phones reach the API through a **Microsoft Dev Tunnels** HTTPS URL (free, persistent tunnel) | real Google sign-in, Maps, ORS, FCM keys from user-secrets / environment variables (never in git) |
+| **Demo** (instructor review, final presentation) | one team laptop, same command, mocks **off** | demo seed DB on that laptop | emulator on the laptop; physical team phones reach the API through a **Microsoft Dev Tunnels** HTTPS URL (free, persistent tunnel) | real Google sign-in, ORS and FCM keys from user-secrets / environment variables (never in git); map tiles need no key (ADR-006) |
 
 - **Android only** (NFR-09). The app is installed on team phones directly from Visual Studio / `dotnet build -t:Install` (debug or locally signed build). No APK distribution service.
-- Google sign-in and the Maps key are restricted to the app's package name + the **SHA-1 of each developer's debug keystore** (several fingerprints can be registered), or one shared debug keystore kept outside git.
+- Google sign-in is restricted to the app's package name + the **SHA-1 of each developer's debug keystore** (several fingerprints can be registered), or one shared debug keystore kept outside git.
 - A Development-only setting lets the app use the Dev Tunnels URL instead of `10.0.2.2` (no rebuild for each tunnel).
 - Backups: copy the demo `roomtorentradar.db` + `media/` before each demo.
 

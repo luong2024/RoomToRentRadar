@@ -29,7 +29,8 @@ public class RoomsControllerTests
             _useCase,
             Substitute.For<IGetRoomDetailUseCase>(),
             Substitute.For<IGetSimilarRoomsUseCase>(),
-            Substitute.For<IGetRoomTravelTimesUseCase>());
+            Substitute.For<IGetRoomTravelTimesUseCase>(),
+            Substitute.For<ISearchRoomsInAreaUseCase>());
         _capturedRequest = null;
     }
 

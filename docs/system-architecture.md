@@ -23,7 +23,7 @@ flowchart LR
   Landlord([Landlord]) -->|uses| App
   Admin([Admin]) -->|uses| App
   App -->|HTTPS REST + SignalR| API[RoomToRentRadar API<br/>ASP.NET Core 10]
-  App -->|tiles/SDK| Maps[Google Maps SDK / Apple MapKit]
+  App -->|map tiles| Tiles[OpenStreetMap tile server]
   App -->|OIDC login| SSO[ICTU SSO<br/>Google OIDC, domain ictu.edu.vn]
   API -->|push| FCM[Firebase Cloud Messaging]
   FCM -->|notifications| App
@@ -35,7 +35,7 @@ flowchart LR
 
 | Container | Technology | Responsibility |
 |---|---|---|
-| Mobile app | .NET MAUI 10, CommunityToolkit.Mvvm, MAUI Maps, SQLite cache | UI, navigation, offline cache, device features (secure storage, share, dialer, push token). |
+| Mobile app | .NET MAUI 10, CommunityToolkit.Mvvm, Mapsui, SQLite cache | UI, navigation, offline cache, device features (secure storage, share, dialer, location, push token). |
 | API | ASP.NET Core 10 controllers, JWT bearer, SignalR hub, BackgroundServices | Business use cases, auth/RBAC, moderation, search, alerts, chat, media serving. |
 | Database | SQLite file (`roomtorentradar.db`, WAL) | All server data ([erd.md](erd.md)). |
 | Media store | Local disk folder behind `IPhotoStoragePort` | Photo originals (MVP); renditions deferred ([ADR-008](adr/adr-008-media-storage-and-360-viewer.md) amendment). |
@@ -161,6 +161,7 @@ builder.Services.AddTransientWithShellRoute<RoomDetailPage, RoomDetailPageModel>
 | Secure token storage | `SecureStorage` | ADR-005 |
 | Preferences (guest campus, app language, seen house rules) | `Preferences` | BR-CMP-02, BR-I18N-02 |
 | Connectivity | `Connectivity.ConnectivityChanged` | ADR-004 |
+| Location (while in use) | `Permissions.LocationWhenInUse`, `Geolocation` | UC-06, UC-18, BR-LOC-01..02 |
 | Dialer / Zalo | `PhoneDialer`, `Launcher.OpenAsync("https://zalo.me/…")` | UC-16 |
 | Share image | `VisualElement.CaptureAsync()` + `Share.RequestAsync(ShareFileRequest)` | US10 AC3 |
 | Photo picking | `MediaPicker` (multi-select where supported) | US08 |

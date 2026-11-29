@@ -31,7 +31,7 @@ CONTEXT NOTE — read this first in a new session (last updated 2026-11-12).
 
 | Area | Choice |
 |---|---|
-| Client | .NET MAUI 10 (Android first), CommunityToolkit.Mvvm, MAUI Maps, SQLite cache |
+| Client | .NET MAUI 10 (Android first), CommunityToolkit.Mvvm, Mapsui with OpenStreetMap tiles (ADR-006), SQLite cache |
 | Server | ASP.NET Core 10 controllers, JWT bearer, SignalR, `BackgroundService` |
 | Data | **SQLite only** (`Datastore.Sqlite`); `Datastore.CosmosDb` is frozen (ADR-002) |
 | External | Google OIDC (ICTU SSO), FCM push, OpenRouteService routing — each behind a port with a mock |
@@ -65,7 +65,7 @@ RoomToRentRadar.slnx
 ├─ RoomToRentRadar.Infrastructure/    Adapters/{Security,Routing,Push,Media,Mocks}
 ├─ RoomToRentRadar.Api/               Controllers, Hubs, BackgroundJobs, Middlewares, Authorization, Program.cs
 ├─ RoomToRentRadar.Client.Adapters/   client gateways (ADR-003): Abstractions, Http, Session, Mocks (+ Caching, Realtime planned)
-├─ RoomToRentRadar/                   MAUI app: Pages, PageModels, Pages/Controls, Resources/Styles, DeviceAdapters
+├─ RoomToRentRadar/                   MAUI app: Pages, PageModels, Pages/Controls, Services (Maps/Core = map logic), Resources/Styles, DeviceAdapters
 ├─ RoomToRentRadarUnitTests/          Architecture, Domain, Application, Infrastructure, Api
 ├─ RoomToRentRadarUIAppiumTests/      Journeys/
 ├─ docs/                              PRD, BA, use cases, ERD, architecture, UI/UX, api/openapi.yaml, adr/

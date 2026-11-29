@@ -1,0 +1,229 @@
+<?xml version="1.0" encoding="utf-8" ?>
+<ContentView xmlns="http://schemas.microsoft.com/dotnet/2021/maui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2009/xaml"
+             xmlns:vm="clr-namespace:RoomToRentRadar.PageModels"
+             xmlns:panels="clr-namespace:RoomToRentRadar.Pages.Controls.MapPanels"
+             xmlns:photos="clr-namespace:RoomToRentRadar.Ports.Contracts.Responses.Photos;assembly=RoomToRentRadar.Ports"
+             xmlns:strings="clr-namespace:RoomToRentRadar.Resources.Strings"
+             xmlns:fonts="clr-namespace:Fonts"
+             x:Class="RoomToRentRadar.Pages.Controls.MapPanels.RoomHalfSheet"
+             x:DataType="vm:MapPageModel">
+
+    <ContentView.Resources>
+        <ResourceDictionary>
+            <!-- Round action with its name underneath (design card "MapSheetHalf"). -->
+            <Style x:Key="SheetAction" TargetType="Button" BasedOn="{StaticResource BaseButton}">
+                <Setter Property="WidthRequest" Value="{StaticResource Space48}" />
+                <Setter Property="CornerRadius" Value="24" />
+                <Setter Property="Padding" Value="0" />
+                <Setter Property="HorizontalOptions" Value="Center" />
+                <Setter Property="BackgroundColor" Value="{AppThemeBinding Light={StaticResource SurfaceSubtleLight}, Dark={StaticResource SurfaceSubtleDark}}" />
+            </Style>
+            <Style x:Key="SheetActionName" TargetType="Label" BasedOn="{StaticResource TextCaption}">
+                <Setter Property="FontFamily" Value="{StaticResource FontFamilySemibold}" />
+                <Setter Property="HorizontalTextAlignment" Value="Center" />
+                <Setter Property="TextColor" Value="{AppThemeBinding Light={StaticResource TextBrandLight}, Dark={StaticResource TextBrandDark}}" />
+                <Setter Property="AutomationProperties.IsInAccessibleTree" Value="False" />
+            </Style>
+        </ResourceDictionary>
+    </ContentView.Resources>
+
+    <!-- SCR-MAP-01: the room sheet at half height; the map stays visible and usable above it. -->
+    <Border x:Name="Sheet"
+            Padding="0"
+            StrokeThickness="0"
+            Shadow="{StaticResource Elevation2Shadow}"
+            BackgroundColor="{AppThemeBinding Light={StaticResource SurfaceCardLight}, Dark={StaticResource SurfaceCardDark}}">
+        <Border.StrokeShape>
+            <RoundRectangle CornerRadius="24,24,0,0" />
+        </Border.StrokeShape>
+        <Grid RowDefinitions="Auto, Auto">
+            <!-- Outside the scroll view, which would otherwise take the drag. -->
+            <panels:SheetDragView x:Name="Header"
+                                  Target="{x:Reference Sheet}"
+                                  UpCommand="{Binding DragSheetUpCommand}"
+                                  DownCommand="{Binding DragSheetDownCommand}">
+                <VerticalStackLayout Padding="16,8,16,8" Spacing="{StaticResource Space4}">
+                    <BoxView WidthRequest="40"
+                             HeightRequest="4"
+                             CornerRadius="2"
+                             HorizontalOptions="Center"
+                             AutomationProperties.IsInAccessibleTree="False"
+                             BackgroundColor="{AppThemeBinding Light={StaticResource BorderSubtleLight}, Dark={StaticResource BorderSubtleDark}}" />
+                    <Grid ColumnDefinitions="*, Auto" ColumnSpacing="{StaticResource Space8}">
+                        <Label Style="{StaticResource TextH2}"
+                               VerticalOptions="Center"
+                               Text="{Binding SelectedRoom.Title}"
+                               MaxLines="2"
+                               LineBreakMode="TailTruncation"
+                               SemanticProperties.HeadingLevel="Level1" />
+                        <Button Grid.Column="1"
+                                Style="{StaticResource SheetAction}"
+                                VerticalOptions="Start"
+                                Command="{Binding CloseRoomCommand}"
+                                SemanticProperties.Description="{strings:LocalizedStrings Key=Map_CloseRoom}">
+                            <Button.ImageSource>
+                                <FontImageSource FontFamily="{x:Static fonts:FluentUI.FontFamily}"
+                                                 Glyph="{x:Static fonts:FluentUI.dismiss_20_regular}"
+                                                 Size="20"
+                                                 Color="{AppThemeBinding Light={StaticResource TextPrimaryLight}, Dark={StaticResource TextPrimaryDark}}" />
+                            </Button.ImageSource>
+                        </Button>
+                    </Grid>
+                </VerticalStackLayout>
+            </panels:SheetDragView>
+
+            <ScrollView x:Name="Scroller" Grid.Row="1">
+                <!-- Start: the content keeps its own height, which sizes the sheet. -->
+                <VerticalStackLayout x:Name="Body"
+                                     Padding="16,0,16,16"
+                                     VerticalOptions="Start"
+                                     Spacing="{StaticResource Space12}">
+                    <VerticalStackLayout Spacing="{StaticResource Space4}">
+                        <HorizontalStackLayout Spacing="{StaticResource Space8}">
+                            <Label Style="{StaticResource TextH3}"
+                                   VerticalOptions="Center"
+                                   Text="{Binding SelectedRoom.PriceText}" />
+                            <Label Style="{StaticResource TextBodyMedium}"
+                                   VerticalOptions="Center"
+                                   Text="{Binding Detail.DepositShortFormatted}"
+                                   IsVisible="{Binding Detail.IsContentVisible}" />
+                        </HorizontalStackLayout>
+                        <Border HorizontalOptions="Start"
+                                Padding="10,4"
+                                StrokeThickness="0"
+                                StrokeShape="RoundRectangle 999"
+                                IsVisible="{Binding SelectedRoom.IsVerified}"
+                                BackgroundColor="{AppThemeBinding Light={StaticResource ActionAccentSubtleLight}, Dark={StaticResource ActionAccentSubtleDark}}">
+                            <HorizontalStackLayout Spacing="{StaticResource Space4}">
+                                <Label Text="{x:Static fonts:FluentUI.shield_checkmark_16_regular}"
+                                       FontFamily="{x:Static fonts:FluentUI.FontFamily}"
+                                       FontSize="14"
+                                       VerticalOptions="Center"
+                                       AutomationProperties.IsInAccessibleTree="False"
+                                       TextColor="{AppThemeBinding Light={StaticResource StatusSuccessTextLight}, Dark={StaticResource StatusSuccessDark}}" />
+                                <Label Style="{StaticResource TextCaption}"
+                                       FontFamily="{StaticResource FontFamilySemibold}"
+                                       VerticalOptions="Center"
+                                       Text="{Binding SelectedRoom.VerifiedText}"
+                                       TextColor="{AppThemeBinding Light={StaticResource StatusSuccessTextLight}, Dark={StaticResource StatusSuccessDark}}" />
+                            </HorizontalStackLayout>
+                        </Border>
+                        <Label Style="{StaticResource TextBodyMedium}" Text="{Binding SelectedRoom.MetaText}" />
+                        <Label Style="{StaticResource TextBodyMedium}" Text="{Binding SelectedRoom.DistanceText}" />
+                    </VerticalStackLayout>
+
+                    <!-- Directions joins this row with T05.4. -->
+                    <Grid ColumnDefinitions="*, *, *, *" ColumnSpacing="{StaticResource Space8}">
+                        <VerticalStackLayout Spacing="{StaticResource Space4}">
+                            <Button Style="{StaticResource SheetAction}"
+                                    BackgroundColor="{AppThemeBinding Light={StaticResource ActionPrimaryLight}, Dark={StaticResource ActionPrimaryDark}}"
+                                    Command="{Binding DragSheetUpCommand}"
+                                    SemanticProperties.Description="{strings:LocalizedStrings Key=Map_ExpandRoom}">
+                                <Button.ImageSource>
+                                    <FontImageSource FontFamily="{x:Static fonts:FluentUI.FontFamily}"
+                                                     Glyph="{x:Static fonts:FluentUI.chevron_up_20_regular}"
+                                                     Size="20"
+                                                     Color="{StaticResource White}" />
+                                </Button.ImageSource>
+                            </Button>
+                            <Label Style="{StaticResource SheetActionName}"
+                                   Text="{strings:LocalizedStrings Key=Map_ExpandRoom}" />
+                        </VerticalStackLayout>
+                        <VerticalStackLayout Grid.Column="1"
+                                             Spacing="{StaticResource Space4}"
+                                             SemanticProperties.Description="{strings:LocalizedStrings Key=Map_SaveLocked}">
+                            <Border WidthRequest="{StaticResource Space48}"
+                                    HeightRequest="{StaticResource Space48}"
+                                    HorizontalOptions="Center"
+                                    Padding="0"
+                                    StrokeThickness="0"
+                                    StrokeShape="RoundRectangle 24"
+                                    BackgroundColor="{AppThemeBinding Light={StaticResource SurfaceSubtleLight}, Dark={StaticResource SurfaceSubtleDark}}">
+                                <Label Text="{x:Static fonts:FluentUI.lock_closed_20_regular}"
+                                       FontFamily="{x:Static fonts:FluentUI.FontFamily}"
+                                       FontSize="20"
+                                       HorizontalOptions="Center"
+                                       VerticalOptions="Center"
+                                       AutomationProperties.IsInAccessibleTree="False"
+                                       TextColor="{AppThemeBinding Light={StaticResource TextSecondaryLight}, Dark={StaticResource TextSecondaryDark}}" />
+                            </Border>
+                            <Label Style="{StaticResource SheetActionName}"
+                                   TextColor="{AppThemeBinding Light={StaticResource TextSecondaryLight}, Dark={StaticResource TextSecondaryDark}}"
+                                   Text="{strings:LocalizedStrings Key=Map_SaveSoon}" />
+                        </VerticalStackLayout>
+                        <VerticalStackLayout Grid.Column="2" Spacing="{StaticResource Space4}">
+                            <Button Style="{StaticResource SheetAction}"
+                                    Command="{Binding ShareRoomCommand}"
+                                    SemanticProperties.Description="{strings:LocalizedStrings Key=Map_Share}">
+                                <Button.ImageSource>
+                                    <FontImageSource FontFamily="{x:Static fonts:FluentUI.FontFamily}"
+                                                     Glyph="{x:Static fonts:FluentUI.share_20_regular}"
+                                                     Size="20"
+                                                     Color="{AppThemeBinding Light={StaticResource TextBrandLight}, Dark={StaticResource TextBrandDark}}" />
+                                </Button.ImageSource>
+                            </Button>
+                            <Label Style="{StaticResource SheetActionName}"
+                                   Text="{strings:LocalizedStrings Key=Map_Share}" />
+                        </VerticalStackLayout>
+                        <!-- The contact buttons sit at the bottom of the full sheet. -->
+                        <VerticalStackLayout Grid.Column="3" Spacing="{StaticResource Space4}">
+                            <Button Style="{StaticResource SheetAction}"
+                                    Command="{Binding DragSheetUpCommand}"
+                                    SemanticProperties.Description="{strings:LocalizedStrings Key=Map_Contact}">
+                                <Button.ImageSource>
+                                    <FontImageSource FontFamily="{x:Static fonts:FluentUI.FontFamily}"
+                                                     Glyph="{x:Static fonts:FluentUI.chat_20_regular}"
+                                                     Size="20"
+                                                     Color="{AppThemeBinding Light={StaticResource TextBrandLight}, Dark={StaticResource TextBrandDark}}" />
+                                </Button.ImageSource>
+                            </Button>
+                            <Label Style="{StaticResource SheetActionName}"
+                                   Text="{strings:LocalizedStrings Key=Map_Contact}" />
+                        </VerticalStackLayout>
+                    </Grid>
+
+                    <ActivityIndicator IsRunning="{Binding Detail.IsLoading}"
+                                       IsVisible="{Binding Detail.IsLoading}"
+                                       Color="{AppThemeBinding Light={StaticResource ActionSecondaryLight}, Dark={StaticResource ActionAccentDark}}" />
+                    <Grid ColumnDefinitions="*, Auto"
+                          ColumnSpacing="{StaticResource Space12}"
+                          IsVisible="{Binding Detail.HasError}">
+                        <Label Style="{StaticResource TextBodyMedium}"
+                               VerticalOptions="Center"
+                               Text="{Binding Detail.ErrorMessage}" />
+                        <Button Grid.Column="1"
+                                Style="{StaticResource PrimaryButton}"
+                                Text="{strings:LocalizedStrings Key=Map_Retry}"
+                                Command="{Binding Detail.InitializeCommand}" />
+                    </Grid>
+                    <Label Style="{StaticResource TextBodyMedium}"
+                           Text="{Binding Detail.ErrorMessage}"
+                           IsVisible="{Binding Detail.IsNotFound}" />
+
+                    <ScrollView Orientation="Horizontal"
+                                HorizontalScrollBarVisibility="Never"
+                                IsVisible="{Binding Detail.IsContentVisible}">
+                        <HorizontalStackLayout Spacing="{StaticResource Space8}"
+                                               BindableLayout.ItemsSource="{Binding Detail.Photos}">
+                            <BindableLayout.ItemTemplate>
+                                <DataTemplate x:DataType="photos:PhotoDto">
+                                    <Border WidthRequest="150"
+                                            HeightRequest="104"
+                                            Padding="0"
+                                            StrokeThickness="0"
+                                            StrokeShape="RoundRectangle 12"
+                                            AutomationProperties.IsInAccessibleTree="False">
+                                        <Image Source="{Binding ThumbUrl}"
+                                               Aspect="AspectFill"
+                                               AutomationProperties.IsInAccessibleTree="False" />
+                                    </Border>
+                                </DataTemplate>
+                            </BindableLayout.ItemTemplate>
+                        </HorizontalStackLayout>
+                    </ScrollView>
+                </VerticalStackLayout>
+            </ScrollView>
+        </Grid>
+    </Border>
+</ContentView>

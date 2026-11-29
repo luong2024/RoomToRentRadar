@@ -25,7 +25,7 @@ Icons in the canvas are stroke placeholders — the app uses Fluent System Icons
 4. **Thumb zone:** primary actions in the bottom third (sticky bars, FAB-style buttons); touch targets ≥ 48 dp.
 5. **Recognition over recall:** active filters as chips, saved searches named automatically, campus always shown.
 6. **Never a blank screen:** skeletons for loading, helpful empty states, error with *Retry*, offline banner with cached data (ADR-004).
-7. **Respect the guest:** browsing, details, map, compare work without an account; sign-in is requested only at the moment of a protected action, then the action resumes.
+7. **Respect the guest:** browsing, details and compare work without an account; sign-in is requested only at the moment of a protected action (opening the map is one), then the action resumes.
 
 ## 2. Information architecture & navigation
 
@@ -34,14 +34,14 @@ Icons in the canvas are stroke placeholders — the app uses Fluent System Icons
 | Tab (route) | Guest | Student | Landlord | Admin |
 |---|---|---|---|---|
 | Explore (`explore`) — list | ✓ | ✓ | ✓ | ✓ |
-| Map (`map`) | ✓ | ✓ | – | ✓ |
+| Map (`map`) | ✓ (sign-in prompt) | ✓ | – | ✓ |
 | Saved (`saved`) — rooms / searches | ✓ (sign-in prompt) | ✓ | – | ✓ |
 | My listings (`my-listings`) | – | – | ✓ | – |
 | Messages (`messages`) | ✓ (sign-in prompt) | ✓ | ✓ | ✓ |
 | Moderation (`moderation`) | – | – | – | ✓ |
 | Account (`account`) | ✓ (sign in / register) | ✓ | ✓ | ✓ |
 
-Max 5 tabs visible: Landlord = Explore, My listings, Messages, Account; Admin = Explore, Map, Moderation, Messages, Account (Admin reaches *Saved* from Account). Tabs are rebuilt after sign-in/out.
+Max 5 tabs visible: Landlord = Explore, My listings, Messages, Account; Admin = Explore, Map, Moderation, Messages, Account (Admin reaches *Saved* from Account). Tabs are rebuilt after sign-in/out. Landlords have no Map tab; the map button on *Explore* still opens the map.
 
 ### 2.2 Flow map
 
@@ -51,7 +51,8 @@ flowchart LR
   HOME -. campus chip .-> CAMPUS[SCR-ACC-02 Campus picker] --> HOME
   HOME --> FILTER[SCR-SRCH-01 Filters] --> HOME
   HOME --> ROOM[SCR-ROOM-01 Room detail]
-  MAP[SCR-MAP-01 Map] --> ROOM
+  MAP[SCR-MAP-01 Map] --> SHEET[Room details sheet over the map]
+  SHEET --> DIR[SCR-MAP-02 Directions]
   ROOM --> GAL[SCR-ROOM-02 Gallery] --> PANO[SCR-ROOM-03 360°]
   ROOM --> REPORT[SCR-ROOM-04 Report sheet]
   ROOM --> CHAT[SCR-CHAT-02 Conversation]
@@ -202,18 +203,35 @@ Content: rent range slider (0–10M, step 100k) + quick chips (*Under 1.5M*, *Un
 ### SCR-MAP-01 Map search
 ```
 ┌──────────────────────────────────────────┐
-│ [pin] Near ICTU v  [filter] (2)  [list]   │
-│                                          │
+│ [pin] Near ICTU v        [filter] [list]  │
+│ [pen] Draw  300 m  500 m  1 km  2 km  3 km│
+│          [search] Search this area        │  after the map moves
 │      (2.5M)    (1.8M)                     │  price-label pins
-│   <ICTU>  ·····polygon·····               │  campus marker
-│      (3.2M)                               │
-│                                          │
-│ ┌ preview: photo · 2.5M · 25 m² · 1.2 km ┐│  on pin tap
-│ [ [pen] Draw area ]   [ [star] Save ]     │
+│   <ICTU>        (user position)           │
+│ 7 rooms on the map              [locate]  │
+│                © OpenStreetMap contributors
 └──────────────────────────────────────────┘
-Draw mode: "Tap to add points (3–20)"  [undo] Undo  [x] Clear  [check] Done
+Draw mode: "Draw your area. Tap the map to add points. Tap the first point to finish."
+           "4 of 20 points · 2 rooms inside"   [undo] Undo  [x] Clear  [check] Show rooms
+Radius:    dashed circle · "3 rooms within 500 m"  [x] Clear area  [lock] Save area
 ```
-Primary: *Draw area* → *Done*. Sort toggle *Price / Distance* in list view. States: truncated hint "Zoom in to see more"; invalid polygon message; no location permission required. API: `searchRoomsInArea`, `createSavedSearch`. US05.
+- **Guest:** sign-in sheet over the dimmed map (*Sign in* / *Create account* / *Back to the list*); no search and no location request (BR-AUTH-07).
+- **First open when signed in:** full screen explaining location use (*Allow location* / *Not now, start at my campus*), then the system dialog (BR-LOC-01).
+- The map starts at the user, otherwise at the selected campus; changing the campus chip moves the map and redraws the radius.
+- **Pins:** each room shows its short price (§6). Pins that would overlap at the current zoom share a count bubble; tapping it zooms in, and rooms closer than 20 m to each other are listed instead.
+- **Pin tap:** preview card at the bottom (photo, price, title, area · type, distance to campus, verified; *View details*, *Save* locked until US06, share). The card uses the search result only (`BR-SRCH-07`), so travel times appear in the sheet.
+- **Card tap, *View details* or drag up:** details sheet over the map, half then full height, without a page change. Half: title, rent, deposit, verified, area · type, distance, actions (*Show more*, *Save* locked, *Share*, *Contact*) and photos. Full: the SCR-ROOM-01 content with its contact bar, over the tab bar. Closing returns to the same map position; *Back* closes one layer at a time (full → half → card → map).
+- **List:** the list button shows the same results; choosing a room moves the map to it and opens its half sheet.
+- *Directions* joins the card and the sheet with task T05.4.
+- Sort comes from the filter sheet (`distance`, `price_asc`, `price_desc`; `newest` is sent as `distance`); the list view shows that order. *Save area* is shown locked until saved searches ship (UC-07).
+- **States:** loading "Finding rooms…"; truncated "Showing the 200 nearest rooms. Zoom in to see more."; invalid area ("Use 3 to 20 points." / "Edges can't cross." / "This area is larger than 100 km².") with *Show rooms* disabled; empty "No rooms here yet" + *Clear area*; offline banner + *Retry*, drawn area kept; location off banner + *Turn on*; no rooms around the user: "No rooms near you yet" + *Show rooms around ICTU* / change campus; visible area above 100 km²: *Search this area* disabled, "Zoom in to search".
+- API: `searchRoomsInArea`, `createSavedSearch`. US05. Tasks: T05.1 (map, drawing, radius, location, states), T05.3 (pins, preview, sheet, list, saved areas).
+
+### SCR-MAP-02 Directions (team addition, task T05.4)
+- **Preview:** from / to bar, *Motorbike* (estimate) and *Walking* tabs with durations, route line, duration and distance, *Start*, *Steps*.
+- **Navigating:** next turn with its distance and the following turn; bottom bar with remaining duration, distance and arrival time; *Re-centre*, *All steps*, *End*.
+- **States:** no location → preview from the campus; off route → finding a new route; routing unavailable → straight-line distance message.
+- Shows the routing attribution (ADR-007). API: added to `openapi.yaml` in T05.4. US05; BR-DIR-01..02.
 
 ### SCR-ROOM-01 Room detail
 Order (inverted pyramid, US11 AC2 rules before contact):

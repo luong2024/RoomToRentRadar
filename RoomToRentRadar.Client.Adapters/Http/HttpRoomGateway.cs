@@ -1,4 +1,5 @@
 using System.Globalization;
+using System.Net.Http.Json;
 using Microsoft.Extensions.Logging;
 using RoomToRentRadar.Client.Adapters.Abstractions;
 using RoomToRentRadar.Client.Adapters.Abstractions.Rooms;
@@ -34,8 +35,15 @@ public sealed class HttpRoomGateway :
         return page with { Items = ReachableCovers(page.Items) };
     }
 
-    public Task<AreaSearchResultDto> SearchRoomsInAreaAsync(AreaSearchRequest request, CancellationToken ct = default) =>
-        Pending.For<AreaSearchResultDto>("T05.1", "searchRoomsInArea");
+    public async Task<AreaSearchResultDto> SearchRoomsInAreaAsync(AreaSearchRequest request, CancellationToken ct = default)
+    {
+        ArgumentNullException.ThrowIfNull(request);
+        // The area travels in the body; enums go as names, as the contract says.
+        using var response = await _httpClient.PostAsJsonAsync(
+            "/api/rooms/area-search", request, ApiResponseReader.JsonOptions, ct);
+        var result = await ApiResponseReader.ReadAsync<AreaSearchResultDto>(response, _logger, ct);
+        return result with { Items = ReachableCovers(result.Items) };
+    }
 
     public Task<ComparisonDto> CompareRoomsAsync(IReadOnlyList<string> roomIds, string? campusId = null, CancellationToken ct = default) =>
         Pending.For<ComparisonDto>("T10.1", "compareRooms");
