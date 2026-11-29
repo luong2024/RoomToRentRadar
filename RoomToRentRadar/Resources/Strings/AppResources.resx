@@ -182,18 +182,6 @@
   <data name="Map_Title" xml:space="preserve">
     <value>Map Explorer</value>
   </data>
-  <data name="Map_Subtitle" xml:space="preserve">
-    <value>Interactive Rental Map near ICTU</value>
-  </data>
-  <data name="Map_EmptyTitle" xml:space="preserve">
-    <value>Interactive Map</value>
-  </data>
-  <data name="Map_EmptyMessage" xml:space="preserve">
-    <value>Search rooms on an interactive map with walking and driving distances to ICTU. Map integration is coming in Sprint Task T01.3.</value>
-  </data>
-  <data name="Map_EmptyAction" xml:space="preserve">
-    <value>Explore Listings</value>
-  </data>
 
   <!-- Messages Screen -->
   <data name="Messages_Title" xml:space="preserve">
@@ -1104,5 +1092,170 @@
   </data>
   <data name="RoomDetail_RelativeOnDate" xml:space="preserve">
     <value>on {0}</value>
+  </data>
+  <data name="Map_Draw" xml:space="preserve">
+    <value>Draw</value>
+  </data>
+  <data name="Map_Draw_Title" xml:space="preserve">
+    <value>Draw your area</value>
+  </data>
+  <data name="Map_Draw_Hint" xml:space="preserve">
+    <value>Tap the map to add points. Tap the first point to finish.</value>
+  </data>
+  <data name="Map_Draw_Cancel" xml:space="preserve">
+    <value>Cancel drawing</value>
+  </data>
+  <data name="Map_Draw_Points" xml:space="preserve">
+    <value>{0} of {1} points</value>
+  </data>
+  <data name="Map_Draw_InsideOne" xml:space="preserve">
+    <value>1 room inside</value>
+  </data>
+  <data name="Map_Draw_InsideMany" xml:space="preserve">
+    <value>{0} rooms inside</value>
+  </data>
+  <data name="Map_Undo" xml:space="preserve">
+    <value>Undo</value>
+  </data>
+  <data name="Map_Clear" xml:space="preserve">
+    <value>Clear</value>
+  </data>
+  <data name="Map_ShowRooms" xml:space="preserve">
+    <value>Show rooms</value>
+  </data>
+  <data name="Map_SearchThisArea" xml:space="preserve">
+    <value>Search this area</value>
+  </data>
+  <data name="Map_ZoomToSearch" xml:space="preserve">
+    <value>Zoom in to search</value>
+  </data>
+  <data name="Map_RoomsOne" xml:space="preserve">
+    <value>1 room on the map</value>
+  </data>
+  <data name="Map_RoomsMany" xml:space="preserve">
+    <value>{0} rooms on the map</value>
+  </data>
+  <data name="Map_RadiusOne" xml:space="preserve">
+    <value>1 room within {1}</value>
+  </data>
+  <data name="Map_RadiusMany" xml:space="preserve">
+    <value>{0} rooms within {1}</value>
+  </data>
+  <data name="Map_RadiusFrom" xml:space="preserve">
+    <value>Measured from {0}, your campus</value>
+  </data>
+  <data name="Map_AreaOne" xml:space="preserve">
+    <value>1 room in this area</value>
+  </data>
+  <data name="Map_AreaMany" xml:space="preserve">
+    <value>{0} rooms in this area</value>
+  </data>
+  <data name="Map_AreaDrawn" xml:space="preserve">
+    <value>Inside the area you drew</value>
+  </data>
+  <data name="Map_ClearArea" xml:space="preserve">
+    <value>Clear area</value>
+  </data>
+  <data name="Map_SaveArea" xml:space="preserve">
+    <value>Save area</value>
+  </data>
+  <data name="Map_SaveAreaLocked" xml:space="preserve">
+    <value>Save area, available soon</value>
+  </data>
+  <data name="Map_Loading" xml:space="preserve">
+    <value>Finding rooms…</value>
+  </data>
+  <data name="Map_Truncated" xml:space="preserve">
+    <value>Showing the 200 nearest rooms. Zoom in to see more.</value>
+  </data>
+  <data name="Map_NoResults" xml:space="preserve">
+    <value>No rooms here yet. Try a bigger area or clear filters.</value>
+  </data>
+  <data name="Map_Retry" xml:space="preserve">
+    <value>Retry</value>
+  </data>
+  <data name="Map_IssueVertexCount" xml:space="preserve">
+    <value>Use 3 to 20 points.</value>
+  </data>
+  <data name="Map_IssueDuplicate" xml:space="preserve">
+    <value>Points can't be repeated.</value>
+  </data>
+  <data name="Map_IssueCrossing" xml:space="preserve">
+    <value>Edges can't cross. Undo the last point.</value>
+  </data>
+  <data name="Map_IssueArea" xml:space="preserve">
+    <value>This area is larger than 100 km².</value>
+  </data>
+  <data name="Map_RadiusChipDescription" xml:space="preserve">
+    <value>Show rooms within {0} of {1}</value>
+  </data>
+  <data name="Map_FiltersDescription" xml:space="preserve">
+    <value>Open filters, {0} active</value>
+  </data>
+  <data name="Map_GuestTitle" xml:space="preserve">
+    <value>Sign in to use the map</value>
+  </data>
+  <data name="Map_GuestMessage" xml:space="preserve">
+    <value>See rooms around you and draw your own search area. It's free and takes a minute.</value>
+  </data>
+  <data name="Map_GuestSignIn" xml:space="preserve">
+    <value>Sign in</value>
+  </data>
+  <data name="Map_GuestCreate" xml:space="preserve">
+    <value>Create account</value>
+  </data>
+  <data name="Map_GuestBack" xml:space="preserve">
+    <value>Back to the list</value>
+  </data>
+  <data name="Map_Locate" xml:space="preserve">
+    <value>Show my location</value>
+  </data>
+  <data name="Map_LocationPromptTitle" xml:space="preserve">
+    <value>See rooms around you</value>
+  </data>
+  <data name="Map_LocationPromptMessage" xml:space="preserve">
+    <value>Allow location so the map starts where you are.</value>
+  </data>
+  <data name="Map_LocationPromptStartTitle" xml:space="preserve">
+    <value>Start the map where you are</value>
+  </data>
+  <data name="Map_LocationPromptStartBody" xml:space="preserve">
+    <value>Distances on cards still count from your campus.</value>
+  </data>
+  <data name="Map_LocationPromptPrivacyTitle" xml:space="preserve">
+    <value>Never stored</value>
+  </data>
+  <data name="Map_LocationPromptPrivacyBody" xml:space="preserve">
+    <value>Used only while the app is open. We keep no location history.</value>
+  </data>
+  <data name="Map_LocationAllow" xml:space="preserve">
+    <value>Allow location</value>
+  </data>
+  <data name="Map_LocationNotNow" xml:space="preserve">
+    <value>Not now, start at my campus</value>
+  </data>
+  <data name="Map_LocationOff" xml:space="preserve">
+    <value>Location is off. Showing rooms around {0}.</value>
+  </data>
+  <data name="Map_LocationTurnOn" xml:space="preserve">
+    <value>Turn on</value>
+  </data>
+  <data name="Map_NoNearbyTitle" xml:space="preserve">
+    <value>No rooms near you yet</value>
+  </data>
+  <data name="Map_NoNearbyMessage" xml:space="preserve">
+    <value>You are about {0} km from {1}. Rooms are listed around the Thái Nguyên University campuses.</value>
+  </data>
+  <data name="Map_NoNearbyShow" xml:space="preserve">
+    <value>Show rooms around {0}</value>
+  </data>
+  <data name="Map_NoNearbyChange" xml:space="preserve">
+    <value>Study somewhere else? Change campus</value>
+  </data>
+  <data name="Map_Near" xml:space="preserve">
+    <value>Near {0}</value>
+  </data>
+  <data name="Map_AreaKept" xml:space="preserve">
+    <value>Your drawn area is kept.</value>
   </data>
 </root>
