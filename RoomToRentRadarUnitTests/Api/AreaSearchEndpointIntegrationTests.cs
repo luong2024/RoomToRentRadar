@@ -136,7 +136,12 @@ public class AreaSearchEndpointIntegrationTests
         yield return Case("latitude overflows", Body(polygon: $$"""[{"latitude":1e400,"longitude":105.8},{{point}},{{other}}]"""));
         yield return Case("latitude NaN", Body(polygon: $$"""[{"latitude":"NaN","longitude":105.8},{{point}},{{other}}]"""));
         yield return Case("latitude out of range", Body(polygon: $$"""[{"latitude":91,"longitude":105.8},{{point}},{{other}}]"""));
-        yield return Case("latitude not given", Body(polygon: $$"""[{"longitude":105.8},{{point}},{{other}}]"""));
+        // The other points sit next to latitude 0 or longitude 0, so a missing coordinate read as 0
+        // would give a small valid area and a 200.
+        yield return Case("latitude not given", Body(polygon:
+            """[{"longitude":105.805},{"latitude":0.01,"longitude":105.80},{"latitude":0.01,"longitude":105.81}]"""));
+        yield return Case("longitude not given", Body(polygon:
+            """[{"latitude":21.585},{"latitude":21.58,"longitude":0.01},{"latitude":21.59,"longitude":0.01}]"""));
         yield return Case("crossing edges", Body(polygon:
             """[{"latitude":21.575,"longitude":105.795},{"latitude":21.595,"longitude":105.815},{"latitude":21.575,"longitude":105.815},{"latitude":21.595,"longitude":105.795}]"""));
         yield return Case("area over 100 km2", Body(polygon:
