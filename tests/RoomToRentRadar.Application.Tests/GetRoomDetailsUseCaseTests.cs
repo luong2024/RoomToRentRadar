@@ -24,6 +24,22 @@ public class GetRoomDetailsUseCaseTests
             await _useCase.ExecuteAsync("non-existent", isUserVerified: true));
     }
 
+    [TestCase(RoomStatus.Available, true, true)]
+    [TestCase(RoomStatus.Available, false, false)]
+    [TestCase(RoomStatus.Rented, true, false)]
+    public async Task ExecuteAsync_CoordinatesAreVisibleOnlyForAvailableVerifiedRooms(RoomStatus status, bool verified, bool expectedVisible)
+    {
+        _roomRepository.Add(new Room { Id = "coordinate-room", Status = status, IsVerified = verified, Latitude = 21.5, Longitude = 105.8 });
+
+        var result = await _useCase.ExecuteAsync("coordinate-room", isUserVerified: false);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(result.Latitude, Is.EqualTo(expectedVisible ? 21.5 : null));
+            Assert.That(result.Longitude, Is.EqualTo(expectedVisible ? 105.8 : null));
+        });
+    }
+
     [Test]
     public async Task ExecuteAsync_WhenRoomIsAvailableAndUserVerified_ShouldReturnActualPhoneAndFullDetails()
     {
@@ -122,6 +138,25 @@ public class GetRoomDetailsUseCaseTests
             Assert.That(result.SimilarRooms, Has.Count.EqualTo(1));
             Assert.That(result.SimilarRooms[0].Id, Is.EqualTo("room-04"));
             Assert.That(result.SimilarRooms[0].ThumbnailUrl, Is.EqualTo("https://cdn.example.test/room-04.jpg"));
+        });
+    }
+
+    [TestCase(RoomStatus.Available, true, true)]
+    [TestCase(RoomStatus.Available, false, false)]
+    [TestCase(RoomStatus.Pending, true, false)]
+    [TestCase(RoomStatus.Rented, true, false)]
+    public async Task Details_CoordinatesFollowPublicVisibility(RoomStatus status, bool isVerified, bool expectCoordinates)
+    {
+        _roomRepository.Add(new Room
+        {
+            Id = "room-with-location", Status = status, IsVerified = isVerified, Latitude = 21.5944, Longitude = 105.8482
+        });
+
+        var details = await _useCase.ExecuteAsync("room-with-location", isUserVerified: true);
+        Assert.Multiple(() =>
+        {
+            Assert.That(details.Latitude, Is.EqualTo(expectCoordinates ? 21.5944 : (double?)null));
+            Assert.That(details.Longitude, Is.EqualTo(expectCoordinates ? 105.8482 : (double?)null));
         });
     }
 

@@ -9,12 +9,135 @@ using RoomToRentRadar.Domain.Enums;
 using RoomToRentRadar.Domain.ValueObjects;
 using ListingRoomStatus = RoomToRentRadar.Domain.Enums.RoomStatus;
 using RoomToRentRadar.Application.DTOs;
+using RoomToRentRadar.Application.Ports.Outbound;
 
 namespace RoomToRentRadar.Adapters.Tests.Persistence;
 
 [TestFixture]
 public class CosmosRoomListingRepositoryTests
 {
+    [Test]
+    public async Task HideAsync_PatchesVisibilityInEachCampusWithoutRewritingDetails()
+    {
+        var listingsContainer = new Mock<Container>();
+        var roomsContainer = new Mock<Container>(MockBehavior.Strict);
+        var response = new Mock<FeedResponse<string>>();
+        response.Setup(item => item.GetEnumerator()).Returns(() =>
+            new List<string> { "campus-a", "campus-b" }.GetEnumerator());
+        var iterator = new Mock<FeedIterator<string>>();
+        iterator.SetupSequence(item => item.HasMoreResults).Returns(true).Returns(false);
+        iterator.Setup(item => item.ReadNextAsync(It.IsAny<CancellationToken>())).ReturnsAsync(response.Object);
+        QueryDefinition? capturedQuery = null;
+        listingsContainer
+            .Setup(container => container.GetItemQueryIterator<string>(It.IsAny<QueryDefinition>(), null, null))
+            .Callback<QueryDefinition, string, QueryRequestOptions>((query, _, _) => capturedQuery = query)
+            .Returns(iterator.Object);
+        listingsContainer
+            .Setup(container => container.PatchItemAsync<RoomListingDocument>(
+                "room-1", It.IsAny<PartitionKey>(), It.IsAny<IReadOnlyList<PatchOperation>>(),
+                It.IsAny<PatchItemRequestOptions>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new Mock<ItemResponse<RoomListingDocument>>().Object);
+
+        var repository = new CosmosRoomListingRepository(
+            listingsContainer.Object, roomsContainer.Object, new Mock<Container>(MockBehavior.Strict).Object);
+
+        var result = await repository.HideAsync("room-1");
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(result, Is.EquivalentTo(new[] { "campus-a", "campus-b" }));
+            Assert.That(capturedQuery!.QueryText, Does.Contain("c.id = @id"));
+            Assert.That(capturedQuery.GetQueryParameters().Single(parameter => parameter.Name == "@id").Value, Is.EqualTo("room-1"));
+        });
+
+        foreach (var campusId in result)
+        {
+            listingsContainer.Verify(container => container.PatchItemAsync<RoomListingDocument>(
+                "room-1", new PartitionKey(campusId),
+                It.Is<IReadOnlyList<PatchOperation>>(patch => patch.Select(operation => operation.Path)
+                    .SequenceEqual(new[] { "/status", "/verificationStatus" })),
+                It.Is<PatchItemRequestOptions>(options => options.FilterPredicate!.Contains("c.isDeleted = false")),
+                It.IsAny<CancellationToken>()), Times.Once);
+        }
+        roomsContainer.VerifyNoOtherCalls();
+    }
+
+    [TestCase(false)]
+    [TestCase(true)]
+    public async Task ReconcilePendingVisibilityAsync_ReplaysDurableIntentAfterProjectionOrCacheFailure(bool cacheFails)
+    {
+        var listings = new Mock<Container>();
+        var rooms = new Mock<Container>();
+        var outbox = new Mock<Container>(MockBehavior.Strict);
+        var roomId = "room-1";
+        var intent = Guid.NewGuid();
+        var pending = new RoomDocument { Id = roomId, ProjectionVersion = 42, PendingVisibilitySyncId = intent };
+        var invalidatedCampuses = new List<string>();
+        var failureActive = true;
+        var cache = new Mock<IRoomListingCacheInvalidator>();
+        cache.Setup(item => item.InvalidateCampusAsync(It.IsAny<string>(), It.IsAny<CancellationToken>()))
+            .Returns((string campusId, CancellationToken _) =>
+            {
+                if (failureActive && cacheFails && campusId == "campus-b")
+                {
+                    return Task.FromException(new IOException("Cache unavailable."));
+                }
+                invalidatedCampuses.Add(campusId);
+                return Task.CompletedTask;
+            });
+        rooms.Setup(container => container.GetItemQueryIterator<RoomDocument>(
+                It.Is<QueryDefinition>(query => query.QueryText.Contains("IS_STRING(c.pendingVisibilitySyncId)")),
+                null, It.IsAny<QueryRequestOptions>()))
+            .Returns(() => VisibilityFeed(pending));
+        listings.Setup(container => container.GetItemQueryIterator<string>(It.IsAny<QueryDefinition>(), null, null))
+            .Returns(() => VisibilityFeed("campus-a", "campus-b"));
+        listings.Setup(container => container.PatchItemAsync<RoomListingDocument>(
+                roomId, It.IsAny<PartitionKey>(), It.IsAny<IReadOnlyList<PatchOperation>>(),
+                It.Is<PatchItemRequestOptions>(options => options.FilterPredicate!.Contains("c.projectionVersion <= 42")),
+                It.IsAny<CancellationToken>()))
+            .Returns((string _, PartitionKey campus, IReadOnlyList<PatchOperation> _, PatchItemRequestOptions _, CancellationToken _) =>
+                failureActive && !cacheFails && campus == new PartitionKey("campus-b")
+                    ? Task.FromException<ItemResponse<RoomListingDocument>>(new CosmosException("Unavailable.", HttpStatusCode.ServiceUnavailable, 0, "test", 0))
+                    : Task.FromResult(new Mock<ItemResponse<RoomListingDocument>>().Object));
+        rooms.Setup(container => container.PatchItemAsync<RoomDocument>(
+                roomId, new PartitionKey(roomId),
+                It.Is<IReadOnlyList<PatchOperation>>(patch => patch.Single().Path == "/pendingVisibilitySyncId"),
+                It.Is<PatchItemRequestOptions>(options => options.FilterPredicate!.Contains(intent.ToString("D"))),
+                It.IsAny<CancellationToken>()))
+            .Callback(() =>
+            {
+                Assert.That(invalidatedCampuses, Is.EquivalentTo(new[] { "campus-a", "campus-b" }));
+                pending.PendingVisibilitySyncId = null;
+            })
+            .ReturnsAsync(new Mock<ItemResponse<RoomDocument>>().Object);
+
+        await new CosmosRoomListingRepository(listings.Object, rooms.Object, outbox.Object)
+            .ReconcilePendingVisibilityAsync(cache.Object);
+
+        Assert.That(pending.PendingVisibilitySyncId, Is.EqualTo(intent));
+        rooms.Verify(container => container.PatchItemAsync<RoomDocument>(
+            It.IsAny<string>(), It.IsAny<PartitionKey>(), It.IsAny<IReadOnlyList<PatchOperation>>(),
+            It.IsAny<PatchItemRequestOptions>(), It.IsAny<CancellationToken>()), Times.Never);
+
+        failureActive = false;
+        invalidatedCampuses.Clear();
+        await new CosmosRoomListingRepository(listings.Object, rooms.Object, outbox.Object)
+            .ReconcilePendingVisibilityAsync(cache.Object);
+
+        Assert.That(pending.PendingVisibilitySyncId, Is.Null);
+        Assert.That(invalidatedCampuses, Is.EquivalentTo(new[] { "campus-a", "campus-b" }));
+    }
+
+    private static FeedIterator<T> VisibilityFeed<T>(params T[] items)
+    {
+        var response = new Mock<FeedResponse<T>>();
+        response.Setup(item => item.GetEnumerator()).Returns(() => ((IEnumerable<T>)items).GetEnumerator());
+        var iterator = new Mock<FeedIterator<T>>();
+        iterator.SetupSequence(item => item.HasMoreResults).Returns(true).Returns(false);
+        iterator.Setup(item => item.ReadNextAsync(It.IsAny<CancellationToken>())).ReturnsAsync(response.Object);
+        return iterator.Object;
+    }
+
     [Test]
     public async Task AddAsync_UpsertsListingAndCurrentDetailProjection()
     {
@@ -645,18 +768,23 @@ public class CosmosRoomListingRepositoryTests
         verificationStatus: VerificationStatus.Verified,
         campusId: campusId);
 
-    [Test]
-    public async Task SearchByPolygonAsync_QueriesListingsContainerWithSpatialFilterAndReturnsPagedResults()
+    [TestCase(false, false)]
+    [TestCase(true, false)]
+    [TestCase(false, true)]
+    public async Task SearchByPolygonAsync_QueriesListingsContainerWithSpatialFilterAndReturnsPagedResults(bool crossed, bool hasHole)
     {
         var listingsContainer = new Mock<Container>();
         var roomsContainer = new Mock<Container>();
         var outboxContainer = CreateOutboxContainer();
 
-        var polygon = new GeoPolygon([
+        var polygon = hasHole
+            ? new GeoPolygon([new(0, 0), new(0, .04), new(.04, .04), new(.04, 0),
+                new(0, 0), new(.01, .02), new(.02, .01)])
+            : new GeoPolygon([
             new GeoLocation(21.585, 105.807),
-            new GeoLocation(21.586, 105.807),
-            new GeoLocation(21.586, 105.808),
-            new GeoLocation(21.585, 105.808)
+            new GeoLocation(21.586, crossed ? 105.808 : 105.807),
+            new GeoLocation(crossed ? 21.585 : 21.586, 105.808),
+            new GeoLocation(crossed ? 21.586 : 21.585, crossed ? 105.807 : 105.808)
         ]);
 
         var countResponse = new Mock<FeedResponse<int>>();
@@ -721,6 +849,14 @@ public class CosmosRoomListingRepositoryTests
             Assert.That(capturedItemsQuery, Is.Not.Null);
             Assert.That(capturedItemsQuery!.QueryText, Does.Contain("ST_WITHIN(c.location, @polygon)"));
             Assert.That(capturedItemsQuery.QueryText, Does.Contain("ORDER BY c.monthlyRentAmount"));
+            if (crossed || hasHole)
+            {
+                var secondCondition = hasHole ? "AND NOT ST_WITHIN" : "OR ST_WITHIN";
+                Assert.That(capturedCountQuery.QueryText, Does.Contain($"{secondCondition}(c.location, @secondPolygon)"));
+                Assert.That(capturedItemsQuery.QueryText, Does.Contain($"{secondCondition}(c.location, @secondPolygon)"));
+                Assert.That(capturedCountQuery.GetQueryParameters().Select(parameter => parameter.Name), Does.Contain("@secondPolygon"));
+                Assert.That(capturedItemsQuery.GetQueryParameters().Select(parameter => parameter.Name), Does.Contain("@secondPolygon"));
+            }
             Assert.That(repository.LastRequestCharge, Is.EqualTo(6.5));
         });
     }

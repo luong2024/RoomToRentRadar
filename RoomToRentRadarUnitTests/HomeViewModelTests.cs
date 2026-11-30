@@ -10,23 +10,19 @@ public class HomeViewModelTests
     [Test]
     public async Task NavigateToAuthAsync_UsesTheUniqueAuthenticationShellRoute()
     {
-        string? navigatedRoute = null;
-        var viewModel = new HomeViewModel(route =>
-        {
-            navigatedRoute = route;
-            return Task.CompletedTask;
-        });
+        var navigation = new FakeNavigationService();
+        var viewModel = new HomeViewModel(navigation);
 
         await viewModel.NavigateToAuthAsync();
 
-        Assert.That(navigatedRoute, Is.EqualTo("//auth/login"));
+        Assert.That(navigation.LastRoute, Is.EqualTo("//auth/login"));
     }
 
     [Test]
     public void InitialState_WhenUnauthenticated_IsNotAuthenticatedIsTrueAndIsAuthenticatedIsFalse()
     {
         var session = new FakeSessionService(user: null);
-        var viewModel = new HomeViewModel(navigateAsync: null, sessionService: session);
+        var viewModel = new HomeViewModel(new FakeNavigationService(), sessionService: session);
 
         Assert.That(viewModel.IsNotAuthenticated, Is.True);
         Assert.That(viewModel.IsAuthenticated, Is.False);
@@ -37,7 +33,7 @@ public class HomeViewModelTests
     {
         var user = CreateTestUser();
         var session = new FakeSessionService(user);
-        var viewModel = new HomeViewModel(navigateAsync: null, sessionService: session);
+        var viewModel = new HomeViewModel(new FakeNavigationService(), sessionService: session);
 
         Assert.That(viewModel.IsNotAuthenticated, Is.False);
         Assert.That(viewModel.IsAuthenticated, Is.True);
@@ -47,7 +43,7 @@ public class HomeViewModelTests
     public async Task SessionState_WhenUserLogsIn_UpdatesAuthenticationProperties()
     {
         var session = new FakeSessionService(user: null);
-        var viewModel = new HomeViewModel(navigateAsync: null, sessionService: session);
+        var viewModel = new HomeViewModel(new FakeNavigationService(), sessionService: session);
 
         Assert.That(viewModel.IsNotAuthenticated, Is.True);
         Assert.That(viewModel.IsAuthenticated, Is.False);
@@ -64,7 +60,7 @@ public class HomeViewModelTests
     {
         var user = CreateTestUser();
         var session = new FakeSessionService(user);
-        var viewModel = new HomeViewModel(navigateAsync: null, sessionService: session);
+        var viewModel = new HomeViewModel(new FakeNavigationService(), sessionService: session);
 
         Assert.That(viewModel.IsNotAuthenticated, Is.False);
         Assert.That(viewModel.IsAuthenticated, Is.True);
@@ -81,6 +77,23 @@ public class HomeViewModelTests
         Role: "Student",
         Provider: "Local",
         IsActive: true);
+
+    private sealed class FakeNavigationService : INavigationService
+    {
+        public string? LastRoute { get; private set; }
+
+        public Task GoToAsync(string route)
+        {
+            LastRoute = route;
+            return Task.CompletedTask;
+        }
+
+        public Task GoToAsync(string route, IDictionary<string, object> parameters) => GoToAsync(route);
+
+        public void OpenFlyout()
+        {
+        }
+    }
 
     private sealed class FakeSessionService(AuthUser? user) : IAuthenticationSessionService
     {

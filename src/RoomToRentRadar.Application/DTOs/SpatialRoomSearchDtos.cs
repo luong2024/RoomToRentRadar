@@ -70,7 +70,7 @@ public sealed record RoomSearchFilter(
 
 /// <summary>
 /// Room summary result dto returned by spatial polygon search.
-/// Includes exact coordinates for map pin visualization (T05.3).
+/// Includes exact coordinates for map pin visualization.
 /// </summary>
 public sealed record SpatialRoomSearchResultDto(
     string Id,

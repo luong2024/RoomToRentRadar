@@ -62,7 +62,7 @@ public sealed class RoomListingsController : ControllerBase
     }
 
     /// <summary>
-    /// Searches for verified room listings within a drawn geographic polygon boundary (US05 / T05.2).
+    /// Searches for verified room listings within a drawn geographic polygon boundary.
     /// </summary>
     /// <param name="request">Polygon boundary coordinates and optional price/room filters.</param>
     /// <param name="cancellationToken">Cancellation token.</param>

@@ -1,5 +1,6 @@
 namespace RoomToRentRadar.Adapters.Outbound.Persistence.CosmosDb.Repositories;
 
+using System.Net;
 using Microsoft.Azure.Cosmos;
 using Microsoft.Azure.Cosmos.Spatial;
 using Microsoft.Extensions.DependencyInjection;
@@ -16,7 +17,7 @@ using RoomToRentRadar.Domain.ValueObjects;
 using RoomToRentRadar.Application.DTOs;
 using ListingRoomStatus = RoomToRentRadar.Domain.Enums.RoomStatus;
 
-public sealed class CosmosRoomListingRepository : IRoomListingRepository
+public sealed class CosmosRoomListingRepository : IRoomListingRepository, IRoomListingSpatialSearch, IRoomListingVisibilityWriter
 {
     private const int MaxWriteAttempts = 3;
     private const string UpsertOperation = "upsert";
@@ -137,6 +138,120 @@ public sealed class CosmosRoomListingRepository : IRoomListingRepository
         return new PagedResult<RoomListing>(results, page, pageSize, totalCount);
     }
 
+    public Task<IReadOnlyList<string>> HideAsync(string roomId, CancellationToken cancellationToken = default) =>
+        HideAsync(roomId, maximumProjectionVersion: null, cancellationToken);
+
+    private async Task<IReadOnlyList<string>> HideAsync(
+        string roomId, long? maximumProjectionVersion, CancellationToken cancellationToken)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(roomId);
+        const string activeProjection = "(NOT IS_DEFINED(c.isDeleted) OR c.isDeleted = false)";
+        var patchFilter = $"FROM c WHERE {activeProjection}";
+        if (maximumProjectionVersion is long version)
+        {
+            patchFilter += FormattableString.Invariant(
+                $" AND (NOT IS_DEFINED(c.projectionVersion) OR c.projectionVersion <= {version})");
+        }
+        var query = new QueryDefinition($"SELECT VALUE c.campusId FROM c WHERE c.id = @id AND {activeProjection}")
+            .WithParameter("@id", roomId);
+        var campusIds = new HashSet<string>(StringComparer.Ordinal);
+        using var iterator = _listingsContainer.GetItemQueryIterator<string>(query);
+
+        while (iterator.HasMoreResults)
+        {
+            var page = await iterator.ReadNextAsync(cancellationToken);
+            campusIds.UnionWith(page);
+        }
+
+        var patch = new[]
+        {
+            PatchOperation.Set("/status", (int)ListingRoomStatus.Hidden),
+            PatchOperation.Set("/verificationStatus", (int)VerificationStatus.Unverified)
+        };
+
+        foreach (var campusId in campusIds)
+        {
+            try
+            {
+                await ExecuteWriteAsync(roomId, "hide-listing-projection", () =>
+                    _listingsContainer.PatchItemAsync<RoomListingDocument>(
+                        roomId, new PartitionKey(campusId), patch,
+                        new PatchItemRequestOptions
+                        {
+                            FilterPredicate = patchFilter,
+                            EnableContentResponseOnWrite = false
+                        },
+                        cancellationToken), cancellationToken);
+            }
+            catch (CosmosException ex) when (ex.StatusCode is HttpStatusCode.NotFound or HttpStatusCode.PreconditionFailed)
+            {
+                // A missing, deleted or newer projection doesn't need to be hidden by this request.
+            }
+        }
+
+        return campusIds.ToList();
+    }
+
+    public async Task ReconcilePendingVisibilityAsync(
+        IRoomListingCacheInvalidator cacheInvalidator, CancellationToken cancellationToken = default)
+    {
+        var query = new QueryDefinition(
+                "SELECT c.id, c.projectionVersion, c.pendingVisibilitySyncId FROM c " +
+                "WHERE IS_STRING(c.pendingVisibilitySyncId) AND c.status = @pending AND c.isVerified = false " +
+                "AND (NOT IS_DEFINED(c.isDeleted) OR c.isDeleted = false)")
+            .WithParameter("@pending", (int)RoomToRentRadar.Domain.Entities.RoomStatus.Pending);
+        using var iterator = _roomsContainer.GetItemQueryIterator<RoomDocument>(
+            query, requestOptions: new QueryRequestOptions { MaxItemCount = 100 });
+
+        while (iterator.HasMoreResults)
+        {
+            var page = await iterator.ReadNextAsync(cancellationToken);
+            foreach (var room in page)
+            {
+                if (room.PendingVisibilitySyncId is not Guid syncId)
+                {
+                    continue;
+                }
+
+                try
+                {
+                    var campusIds = await HideAsync(room.Id, room.ProjectionVersion, cancellationToken);
+                    foreach (var campusId in campusIds)
+                    {
+                        await cacheInvalidator.InvalidateCampusAsync(campusId, cancellationToken);
+                    }
+
+                    await CompleteVisibilitySyncAsync(room.Id, syncId, cancellationToken);
+                }
+                catch (Exception ex) when (!cancellationToken.IsCancellationRequested)
+                {
+                    _logger.LogWarning(ex, "Could not synchronize visibility for room {RoomId}; it will be retried.", room.Id);
+                }
+            }
+        }
+    }
+
+    private async Task CompleteVisibilitySyncAsync(string roomId, Guid syncId, CancellationToken cancellationToken)
+    {
+        try
+        {
+            await ExecuteWriteAsync(roomId, "complete-visibility-sync", () =>
+                _roomsContainer.PatchItemAsync<RoomDocument>(
+                    roomId, new PartitionKey(roomId), [PatchOperation.Remove("/pendingVisibilitySyncId")],
+                    new PatchItemRequestOptions
+                    {
+                        // A concurrent save may have queued a different visibility change.
+                        FilterPredicate = $"FROM c WHERE c.pendingVisibilitySyncId = \"{syncId:D}\"",
+                        EnableContentResponseOnWrite = false
+                    },
+                    cancellationToken), cancellationToken);
+        }
+        catch (CosmosException ex) when (ex.StatusCode is HttpStatusCode.NotFound or HttpStatusCode.PreconditionFailed)
+        {
+            // The detail was removed or this intent was superseded.
+        }
+    }
+
     public async Task<PagedResult<RoomListing>> SearchByPolygonAsync(
         GeoPolygon polygon,
         RoomSearchFilter filter,
@@ -148,13 +263,21 @@ public sealed class CosmosRoomListingRepository : IRoomListingRepository
         ArgumentNullException.ThrowIfNull(filter);
 
         var totalRu = 0.0;
-        var positions = polygon.Vertices.Select(v => new Position(v.Longitude, v.Latitude)).ToList();
-        var linearRing = new LinearRing(positions);
-        var cosmosPolygon = new Microsoft.Azure.Cosmos.Spatial.Polygon([linearRing]);
+        var spatialPolygons = polygon.SearchRings.Select(ring =>
+        {
+            var positions = ring.Select(point => new Position(point.Longitude, point.Latitude)).ToList();
+            return new Microsoft.Azure.Cosmos.Spatial.Polygon([new LinearRing(positions)]);
+        }).ToList();
+        var spatialFilter = (spatialPolygons.Count, polygon.HasHole) switch
+        {
+            (1, _) => "ST_WITHIN(c.location, @polygon)",
+            (_, true) => "(ST_WITHIN(c.location, @polygon) AND NOT ST_WITHIN(c.location, @secondPolygon))",
+            _ => "(ST_WITHIN(c.location, @polygon) OR ST_WITHIN(c.location, @secondPolygon))"
+        };
 
         var whereClauses = new List<string>
         {
-            "ST_WITHIN(c.location, @polygon)",
+            spatialFilter,
             "c.status = @status",
             "c.verificationStatus = @verificationStatus",
             "(NOT IS_DEFINED(c.isDeleted) OR c.isDeleted = false)"
@@ -193,9 +316,12 @@ public sealed class CosmosRoomListingRepository : IRoomListingRepository
 
         // 1. Cross-partition count query
         var countDefinition = new QueryDefinition($"SELECT VALUE COUNT(1) FROM c WHERE {whereSql}")
-            .WithParameter("@polygon", cosmosPolygon)
+            .WithParameter("@polygon", spatialPolygons[0])
             .WithParameter("@status", (int)ListingRoomStatus.Available)
             .WithParameter("@verificationStatus", (int)VerificationStatus.Verified);
+
+        if (spatialPolygons.Count > 1)
+            countDefinition.WithParameter("@secondPolygon", spatialPolygons[1]);
 
         if (filter.MinPrice.HasValue)
         {
@@ -247,11 +373,14 @@ public sealed class CosmosRoomListingRepository : IRoomListingRepository
 
         var offset = checked((long)(pageIndex - 1) * pageSize);
         var itemsDefinition = new QueryDefinition($"SELECT * FROM c WHERE {whereSql} {orderByClause} OFFSET @offset LIMIT @limit")
-            .WithParameter("@polygon", cosmosPolygon)
+            .WithParameter("@polygon", spatialPolygons[0])
             .WithParameter("@status", (int)ListingRoomStatus.Available)
             .WithParameter("@verificationStatus", (int)VerificationStatus.Verified)
             .WithParameter("@offset", offset)
             .WithParameter("@limit", pageSize);
+
+        if (spatialPolygons.Count > 1)
+            itemsDefinition.WithParameter("@secondPolygon", spatialPolygons[1]);
 
         if (filter.MinPrice.HasValue)
         {

@@ -36,6 +36,8 @@ public sealed class CosmosDbOptions
 
     public string HouseRulesContainerName { get; set; } = "RoomHouseRules";
 
+    public string RoomPhotosContainerName { get; set; } = "RoomPhotos";
+
     private string _roomsContainerName = "Rooms";
     private string? _containerName;
 

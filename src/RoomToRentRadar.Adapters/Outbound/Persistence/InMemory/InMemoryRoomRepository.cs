@@ -1,7 +1,9 @@
 using System.Collections.Concurrent;
 using RoomToRentRadar.Application.DTOs;
+using RoomToRentRadar.Application.Exceptions;
 using RoomToRentRadar.Application.Ports.Outbound;
 using RoomToRentRadar.Domain.Entities;
+using RoomToRentRadar.Domain.ValueObjects;
 
 namespace RoomToRentRadar.Adapters.Outbound.Persistence.InMemory;
 
@@ -37,15 +39,36 @@ public class InMemoryRoomRepository : IRoomRepository
         return _rooms.TryRemove(id.Trim(), out _);
     }
 
-    public Task<bool> AssignLandlordAsync(string roomId, Guid landlordId, CancellationToken cancellationToken = default)
+    public Task<Room> CreateAsync(Room room, CancellationToken cancellationToken = default)
     {
-        if (string.IsNullOrWhiteSpace(roomId) || !_rooms.TryGetValue(roomId.Trim(), out var room))
+        ArgumentNullException.ThrowIfNull(room);
+        _ = GeoLocation.FromOptional(room.Latitude, room.Longitude);
+        if (!_rooms.TryAdd(room.Id, room))
         {
-            return Task.FromResult(false);
+            throw new InvalidOperationException($"A room with id '{room.Id}' already exists.");
+        }
+        return Task.FromResult(room);
+    }
+
+    public Task UpdateAsync(Room room, GeoLocation? locationUpdate = null, CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(room);
+        if (!_rooms.TryGetValue(room.Id, out var existing))
+        {
+            throw new NotFoundException($"Room '{room.Id}' was not found.");
+        }
+        if (locationUpdate is { } location)
+        {
+            room.SetLocation(location);
+        }
+        else
+        {
+            room.Latitude = existing.Latitude;
+            room.Longitude = existing.Longitude;
         }
 
-        room.LandlordId = landlordId;
-        return Task.FromResult(true);
+        _rooms[room.Id] = room;
+        return Task.CompletedTask;
     }
 
     public Task<Room?> GetByIdAsync(string id, CancellationToken cancellationToken = default)
@@ -57,6 +80,22 @@ public class InMemoryRoomRepository : IRoomRepository
 
         _rooms.TryGetValue(id.Trim(), out var room);
         return Task.FromResult(room);
+    }
+
+    public Task<bool> AssignLandlordAsync(string roomId, Guid landlordId, CancellationToken cancellationToken = default)
+    {
+        if (string.IsNullOrWhiteSpace(roomId) || landlordId == Guid.Empty)
+        {
+            return Task.FromResult(false);
+        }
+
+        if (!_rooms.TryGetValue(roomId.Trim(), out var room))
+        {
+            return Task.FromResult(false);
+        }
+
+        room.LandlordId = landlordId;
+        return Task.FromResult(true);
     }
 
     public Task<IReadOnlyList<Room>> GetByIdsAsync(IReadOnlyCollection<string> ids, CancellationToken cancellationToken = default)
