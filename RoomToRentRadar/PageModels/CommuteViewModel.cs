@@ -1,5 +1,4 @@
 using System;
-using System.Collections.Generic;
 using System.Collections.ObjectModel;
 using System.Globalization;
 using System.Linq;
@@ -36,18 +35,14 @@ public partial class CommuteViewModel : ObservableObject
 
     public CommuteViewModel(ICommuteService commuteService)
     {
+        ArgumentNullException.ThrowIfNull(commuteService);
         _commuteService = commuteService;
 
-        var destinations = _commuteService.GetCampusDestinations();
-        foreach (var campus in destinations)
-        {
-            Campuses.Add(campus);
-        }
-
+        Campuses = new ObservableCollection<CampusDestinationOption>(_commuteService.GetCampusDestinations());
         _selectedCampus = Campuses.FirstOrDefault();
     }
 
-    public ObservableCollection<CampusDestinationOption> Campuses { get; } = [];
+    public ObservableCollection<CampusDestinationOption> Campuses { get; }
 
     public CampusDestinationOption? SelectedCampus
     {

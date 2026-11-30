@@ -26,6 +26,7 @@ public partial class PhotoGalleryViewModel : ObservableObject
         IPhotoGalleryService photoGalleryService,
         INavigationService? navigationService = null)
     {
+        ArgumentNullException.ThrowIfNull(photoGalleryService);
         _photoGalleryService = photoGalleryService;
         _navigationService = navigationService;
     }
