@@ -35,6 +35,8 @@
     <Compile Include="..\RoomToRentRadar\PageModels\RoomListViewModel.cs" Link="Linked\RoomListViewModel.cs" />
     <Compile Include="..\RoomToRentRadar\Models\Contracts\SpatialSearchContracts.cs" Link="Linked\Models\Contracts\SpatialSearchContracts.cs" />
     <Compile Include="..\RoomToRentRadar\Utilities\GeoPolygonHelper.cs" Link="Linked\Utilities\GeoPolygonHelper.cs" />
+    <Compile Include="..\RoomToRentRadar\Models\MapSearchModels.cs" Link="Linked\Models\MapSearchModels.cs" />
+    <Compile Include="..\RoomToRentRadar\Utilities\MapSearchHelper.cs" Link="Linked\Utilities\MapSearchHelper.cs" />
     <Compile Include="..\RoomToRentRadar\Services\ISpatialSearchService.cs" Link="Linked\Services\ISpatialSearchService.cs" />
     <Compile Include="..\RoomToRentRadar\Services\MockSpatialSearchService.cs" Link="Linked\Services\MockSpatialSearchService.cs" />
     <Compile Include="..\RoomToRentRadar\PageModels\MapSearchViewModel.cs" Link="Linked\PageModels\MapSearchViewModel.cs" />
