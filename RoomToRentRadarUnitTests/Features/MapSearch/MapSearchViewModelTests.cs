@@ -643,6 +643,78 @@ public class MapSearchViewModelTests
     }
 
     [Test]
+    public async Task SynchronizeSession_LogoutClearsSavedAreaAndPreviewBeforeAnotherAccountReturns()
+    {
+        _viewModel.SynchronizeSession(_accountId, 1);
+        var room = CreateRoom("first-account");
+        StubSearch((_, _) => Task.FromResult(new PagedResponse<MapSearchRoom>([room], 1, 50, 1)));
+        await _viewModel.OpenSavedAreaAsync(new SavedMapArea(Guid.NewGuid(), "Campus", ValidBoundary()));
+        _viewModel.SelectedRoom = room;
+
+        bool clearedOnLogout = _viewModel.SynchronizeSession(null, 2);
+        _viewModel.SynchronizeSession(_otherAccountId, 3);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(clearedOnLogout, Is.True);
+            Assert.That(_viewModel.PolygonCoordinates, Is.Empty);
+            Assert.That(_viewModel.HasDrawnPolygon, Is.False);
+            Assert.That(_viewModel.Rooms, Is.Empty);
+            Assert.That(_viewModel.SelectedRoom, Is.Null);
+            Assert.That(_viewModel.IsAreaConfirmed, Is.False);
+            Assert.That(_viewModel.SearchMessage, Is.Null);
+        });
+    }
+
+    [TestCase(false)]
+    [TestCase(true)]
+    public async Task SynchronizeSession_NewSignedInSessionCancelsAnOldSearch(bool sameAccount)
+    {
+        _viewModel.SynchronizeSession(_accountId, 1);
+        var response = new TaskCompletionSource<PagedResponse<MapSearchRoom>>(TaskCreationOptions.RunContinuationsAsynchronously);
+        var oldToken = CancellationToken.None;
+        StubSearch((_, token) =>
+        {
+            oldToken = token;
+            return response.Task;
+        });
+        var search = _viewModel.OpenSavedAreaAsync(new SavedMapArea(Guid.NewGuid(), "Campus", ValidBoundary()));
+
+        bool cleared = _viewModel.SynchronizeSession(sameAccount ? _accountId : _otherAccountId, 2);
+        response.SetResult(new PagedResponse<MapSearchRoom>([CreateRoom("old-session")], 1, 50, 1));
+        await search;
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(cleared, Is.True);
+            Assert.That(oldToken.IsCancellationRequested, Is.True);
+            Assert.That(_viewModel.PolygonCoordinates, Is.Empty);
+            Assert.That(_viewModel.Rooms, Is.Empty);
+            Assert.That(_viewModel.IsSearching, Is.False);
+        });
+    }
+
+    [Test]
+    public async Task SynchronizeSession_FirstSignInAndTokenRefreshKeepTheGuestDraft()
+    {
+        _viewModel.SynchronizeSession(null, 0);
+        _viewModel.CompleteDrawing(ValidBoundary());
+        var draft = _viewModel.PolygonCoordinates.ToArray();
+        await _viewModel.ConfirmAreaAsync();
+
+        bool clearedOnSignIn = _viewModel.SynchronizeSession(_accountId, 1);
+        bool clearedOnRefresh = _viewModel.SynchronizeSession(_accountId, 1);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(clearedOnSignIn, Is.False);
+            Assert.That(clearedOnRefresh, Is.False);
+            Assert.That(_viewModel.PolygonCoordinates, Is.EqualTo(draft));
+            Assert.That(_viewModel.IsAreaConfirmed, Is.True);
+        });
+    }
+
+    [Test]
     public async Task CancelEdit_RestoresConfirmedBoundaryAndResults()
     {
         var room = CreateRoom("first");

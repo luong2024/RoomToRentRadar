@@ -11,6 +11,8 @@ public partial class MapSearchViewModel
     private readonly IMapRoomSearchService _roomSearch;
     private readonly SavedMapAreaStore _savedAreas;
     private CancellationTokenSource? _searchCancellation;
+    private Guid? _activeAccountId;
+    private long _activeSessionEpoch;
 
     public MapSearchViewModel(IMapRoomSearchService roomSearch, SavedMapAreaStore savedAreas)
     {
@@ -38,6 +40,19 @@ public partial class MapSearchViewModel
 
     public bool HasSelectedRoom => SelectedRoom is not null;
     public bool HasSearchMessage => SearchMessage is not null;
+
+    internal bool SynchronizeSession(Guid? accountId, long sessionEpoch)
+    {
+        bool endedSignedInSession = _activeAccountId.HasValue &&
+            (_activeAccountId != accountId || _activeSessionEpoch != sessionEpoch);
+
+        _activeAccountId = accountId;
+        _activeSessionEpoch = sessionEpoch;
+        if (endedSignedInSession)
+            ClearPolygon();
+
+        return endedSignedInSession;
+    }
 
     [RelayCommand(AllowConcurrentExecutions = true)]
     public async Task ConfirmAreaAsync()

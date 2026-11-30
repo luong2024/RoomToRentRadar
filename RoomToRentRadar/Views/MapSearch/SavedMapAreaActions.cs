@@ -11,36 +11,41 @@ internal sealed class SavedMapAreaActions(
     Page page,
     MapSearchViewModel viewModel,
     IAuthenticationSessionService authenticationSession,
-    Action<IReadOnlyList<GeoCoordinate>> moveToBoundary)
+    Action<IReadOnlyList<GeoCoordinate>> moveToBoundary,
+    Action synchronizeMapSession)
 {
-    private Func<Guid, Task>? _pendingAction;
+    private readonly record struct SavedAreaSession(Guid AccountId, long Epoch);
+
+    private Func<SavedAreaSession, Task>? _pendingAction;
     private bool _isRunning;
+
+    public void DiscardPendingAction() => _pendingAction = null;
 
     public Task ResumeAsync(bool returnedFromSignIn)
     {
         var action = _pendingAction;
-        _pendingAction = null;
+        DiscardPendingAction();
         return action is not null && returnedFromSignIn && authenticationSession.IsAuthenticated
             ? RunAsync(action)
             : Task.CompletedTask;
     }
 
     public Task SaveAsync() =>
-        RunAsync(async accountId =>
+        RunAsync(async session =>
         {
             var name = await page.DisplayPromptAsync("Save area", "Name this search area.", "Save", maxLength: 60);
-            if (!string.IsNullOrWhiteSpace(name) && CanAccessSavedAreas(accountId) &&
-                await viewModel.SaveCurrentAreaAsync(accountId, name))
+            if (!string.IsNullOrWhiteSpace(name) && IsCurrent(session) &&
+                await viewModel.SaveCurrentAreaAsync(session.AccountId, name) && IsCurrent(session))
             {
                 await page.DisplayAlertAsync("Area saved", name.Trim(), "OK");
             }
         });
 
     public Task ManageAsync() =>
-        RunAsync(async accountId =>
+        RunAsync(async session =>
         {
-            var areas = await viewModel.GetSavedAreasAsync(accountId);
-            if (!CanAccessSavedAreas(accountId))
+            var areas = await viewModel.GetSavedAreasAsync(session.AccountId);
+            if (!IsCurrent(session))
                 return;
 
             if (areas.Count == 0)
@@ -52,12 +57,12 @@ internal sealed class SavedMapAreaActions(
             var labels = areas.Select((area, index) => $"{index + 1}. {area.Name}").ToArray();
             var selection = await page.DisplayActionSheetAsync("Saved areas", "Cancel", null, labels);
             int index = Array.IndexOf(labels, selection);
-            if (index < 0 || !CanAccessSavedAreas(accountId))
+            if (index < 0 || !IsCurrent(session))
                 return;
 
             var area = areas[index];
             var action = await page.DisplayActionSheetAsync(area.Name, "Cancel", "Delete", "Open", "Rename");
-            if (!CanAccessSavedAreas(accountId))
+            if (!IsCurrent(session))
                 return;
 
             switch (action)
@@ -70,21 +75,23 @@ internal sealed class SavedMapAreaActions(
                 case "Rename":
                     var name = await page.DisplayPromptAsync("Rename area", "Enter a new name.", "Save",
                         maxLength: 60, initialValue: area.Name);
-                    if (!string.IsNullOrWhiteSpace(name) && CanAccessSavedAreas(accountId))
-                        await viewModel.RenameSavedAreaAsync(accountId, area.Id, name);
+                    if (!string.IsNullOrWhiteSpace(name) && IsCurrent(session))
+                        await viewModel.RenameSavedAreaAsync(session.AccountId, area.Id, name);
                     break;
                 case "Delete":
                     if (await page.DisplayAlertAsync("Delete saved area?", area.Name, "Delete", "Cancel") &&
-                        CanAccessSavedAreas(accountId))
-                        await viewModel.DeleteSavedAreaAsync(accountId, area.Id);
+                        IsCurrent(session))
+                        await viewModel.DeleteSavedAreaAsync(session.AccountId, area.Id);
                     break;
             }
         });
 
-    private bool CanAccessSavedAreas(Guid accountId) =>
-        authenticationSession.IsAuthenticated && authenticationSession.CurrentUser?.Id == accountId;
+    private bool IsCurrent(SavedAreaSession session) =>
+        authenticationSession.IsAuthenticated &&
+        authenticationSession.CurrentUser?.Id == session.AccountId &&
+        authenticationSession.SessionEpoch == session.Epoch;
 
-    private async Task RunAsync(Func<Guid, Task> action)
+    private async Task RunAsync(Func<SavedAreaSession, Task> action)
     {
         if (_isRunning)
             return;
@@ -93,7 +100,10 @@ internal sealed class SavedMapAreaActions(
         try
         {
             await authenticationSession.EnsureInitializedAsync();
-            if (authenticationSession.CurrentUser is not { } user || !CanAccessSavedAreas(user.Id))
+            synchronizeMapSession();
+            var epoch = authenticationSession.SessionEpoch;
+            if (authenticationSession.CurrentUser is not { } user ||
+                !IsCurrent(new SavedAreaSession(user.Id, epoch)))
             {
                 if (Shell.Current is not { } shell)
                     return;
@@ -105,13 +115,13 @@ internal sealed class SavedMapAreaActions(
                 }
                 catch
                 {
-                    _pendingAction = null;
+                    DiscardPendingAction();
                     throw;
                 }
                 return;
             }
 
-            await action(user.Id);
+            await action(new SavedAreaSession(user.Id, epoch));
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or JsonException or InvalidDataException)
         {

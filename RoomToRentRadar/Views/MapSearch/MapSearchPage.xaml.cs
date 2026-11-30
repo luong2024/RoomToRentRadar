@@ -1,8 +1,11 @@
 using System.ComponentModel;
+using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Maui.Controls.Maps;
 using Microsoft.Maui.Maps;
 using RoomToRentRadar.Core.Constants;
 using RoomToRentRadar.Core.Interfaces;
+using RoomToRentRadar.Core.Models.Authentication;
 using RoomToRentRadar.Models.MapSearch;
 using RoomToRentRadar.ViewModels.MapSearch;
 using RoomToRentRadar.Views.Authentication;
@@ -20,19 +23,41 @@ public partial class MapSearchPage : ContentPage
     private int _draggedAnchorIndex = -1;
     private readonly MapSearchViewModel _viewModel;
     private readonly SavedMapAreaActions _savedAreaActions;
+    private readonly IAuthenticationSessionService _authenticationSession;
+    private readonly ILogger<MapSearchPage> _logger;
     private bool _openingRoomDetail;
 #if ANDROID
     private GoogleMap? _lightMap;
 #endif
 
+    // Shell can create this page through its XAML DataTemplate.
+    public MapSearchPage() : this(
+        Application.Current?.Handler?.MauiContext?.Services
+        ?? IPlatformApplication.Current?.Services
+        ?? throw new InvalidOperationException("Map Search services are unavailable."))
+    {
+    }
+
+    private MapSearchPage(IServiceProvider services) : this(
+        services.GetRequiredService<MapSearchViewModel>(),
+        services.GetRequiredService<IAuthenticationSessionService>(),
+        services.GetRequiredService<IErrorHandler>(),
+        services.GetService<ILogger<MapSearchPage>>())
+    {
+    }
+
     public MapSearchPage(
         MapSearchViewModel viewModel,
         IAuthenticationSessionService authenticationSession,
-        IErrorHandler errorHandler)
+        IErrorHandler errorHandler,
+        ILogger<MapSearchPage>? logger = null)
     {
         InitializeComponent();
         _viewModel = viewModel;
-        _savedAreaActions = new SavedMapAreaActions(this, viewModel, authenticationSession, MoveToSavedBoundary);
+        _authenticationSession = authenticationSession;
+        _logger = logger ?? NullLogger<MapSearchPage>.Instance;
+        _savedAreaActions = new SavedMapAreaActions(
+            this, viewModel, authenticationSession, MoveToSavedBoundary, SynchronizeMapSession);
         BindingContext = viewModel;
 
         viewModel.OnNavigateBackRequested = async () =>
@@ -59,9 +84,18 @@ public partial class MapSearchPage : ContentPage
         viewModel.PropertyChanged += OnViewModelPropertyChanged;
     }
 
+    protected override void OnAppearing()
+    {
+        _authenticationSession.CurrentUserChanged -= OnCurrentUserChanged;
+        _authenticationSession.CurrentUserChanged += OnCurrentUserChanged;
+        SynchronizeMapSession();
+        base.OnAppearing();
+    }
+
     protected override async void OnNavigatedTo(NavigatedToEventArgs args)
     {
         base.OnNavigatedTo(args);
+        SynchronizeMapSession();
         await _savedAreaActions.ResumeAsync(args.PreviousPage is AuthPage);
     }
 
@@ -74,27 +108,43 @@ public partial class MapSearchPage : ContentPage
 
     protected override void OnDisappearing()
     {
+        _authenticationSession.CurrentUserChanged -= OnCurrentUserChanged;
         base.OnDisappearing();
         _viewModel.CancelSearch();
         if (_viewModel.IsInteractingMode)
             _viewModel.CancelDrawing();
     }
 
+    private void OnCurrentUserChanged(object? sender, AuthUser? user) =>
+        MainThread.BeginInvokeOnMainThread(SynchronizeMapSession);
+
+    private void SynchronizeMapSession()
+    {
+        var accountId = _authenticationSession.IsAuthenticated ? _authenticationSession.CurrentUser?.Id : null;
+        if (_viewModel.SynchronizeSession(accountId, _authenticationSession.SessionEpoch))
+        {
+            _savedAreaActions.DiscardPendingAction();
+            MoveToDefaultRegion();
+        }
+    }
+
     private void OnSearchMapLoaded(object? sender, EventArgs e)
     {
+        SynchronizeMapSession();
         if (_viewModel.HasDrawnPolygon)
         {
             MoveToSavedBoundary(_viewModel.PolygonCoordinates);
             return;
         }
 
-        var initialSpan = MapSpan.FromCenterAndRadius(
-            new Location(MapSearchViewModel.DefaultLatitude, MapSearchViewModel.DefaultLongitude),
-            Distance.FromKilometers(MapSearchViewModel.DefaultDistanceKm));
-        SearchMap.MoveToRegion(initialSpan);
-
+        MoveToDefaultRegion();
         _ = InitializeUserLocationAsync();
     }
+
+    private void MoveToDefaultRegion() =>
+        SearchMap.MoveToRegion(MapSpan.FromCenterAndRadius(
+            new Location(MapSearchViewModel.DefaultLatitude, MapSearchViewModel.DefaultLongitude),
+            Distance.FromKilometers(MapSearchViewModel.DefaultDistanceKm)));
 
     private async Task InitializeUserLocationAsync()
     {
@@ -164,7 +214,8 @@ public partial class MapSearchPage : ContentPage
         pin.MarkerClicked += (_, args) =>
         {
             args.HideInfoWindow = true;
-            _viewModel.SelectedRoom = room;
+            if (_viewModel.Rooms.Contains(room))
+                _viewModel.SelectedRoom = room;
         };
         return pin;
     }
@@ -173,6 +224,7 @@ public partial class MapSearchPage : ContentPage
 
     private async void OnRoomPreviewTapped(object? sender, TappedEventArgs e)
     {
+        SynchronizeMapSession();
         if (_openingRoomDetail || _viewModel.SelectedRoom is not { } room || Shell.Current is not { } shell)
             return;
 
@@ -180,6 +232,18 @@ public partial class MapSearchPage : ContentPage
         try
         {
             await shell.GoToAsync($"{AppRoutes.RoomDetail}?id={Uri.EscapeDataString(room.Id)}");
+        }
+        catch (Exception ex)
+        {
+            _logger.LogError(ex, "Could not open room details for {RoomId} from Map Search.", room.Id);
+            try
+            {
+                await DisplayAlertAsync("Navigation error", "Could not open room details. Please try again.", "OK");
+            }
+            catch (Exception alertError)
+            {
+                _logger.LogWarning(alertError, "Could not show the Map Search navigation error.");
+            }
         }
         finally
         {
