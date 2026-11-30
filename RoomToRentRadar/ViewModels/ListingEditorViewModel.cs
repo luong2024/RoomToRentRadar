@@ -19,8 +19,8 @@ namespace RoomToRentRadar.ViewModels;
 
 public partial class ListingEditorViewModel(IListingManagementClient client, AuthService auth,
     INavigationService navigation, IAlertPrompt alerts,
-    IDeviceLocationService? locationService = null,
-    IListingPhotoPicker? photoPicker = null) : ObservableObject, IQueryAttributable
+    IListingPhotoPicker photoPicker,
+    IDeviceLocationService? locationService = null) : ObservableObject, IQueryAttributable
 {
     private const string LocatingProgressMessage = "Đang lấy vị trí GPS chính xác…";
     private Guid? _listingId;
@@ -84,7 +84,8 @@ public partial class ListingEditorViewModel(IListingManagementClient client, Aut
     public bool CanDelete => IsEditMode && _loaded;
     public bool CanDeleteWhenIdle => IsNotBusy && CanDelete;
     public string PageTitle => _listingId is null ? "Đăng tin cho thuê" : "Chỉnh sửa tin";
-    public string PhotoCountText => $"{ExistingPhotos.Count + SelectedPhotos.Count} ảnh · cần ít nhất 3 ảnh";
+    public string PhotoCountText =>
+        $"{ExistingPhotos.Count + SelectedPhotos.Count} ảnh · cần ít nhất {ListingPhotoRules.MinimumPhotosPerListing} ảnh";
     public const int HouseRulesMaxLength = 300;
     public string HouseRulesVersionText => HouseRulesVersion is { } version
         ? HouseRulesUpdatedAt is { } updatedAt
@@ -136,11 +137,7 @@ public partial class ListingEditorViewModel(IListingManagementClient client, Aut
     private async Task PickPhotosAsync(CancellationToken cancellationToken)
     {
         if (_released || _confirming) return;
-        if (photoPicker is null)
-        {
-            PhotoError = "Không thể chọn ảnh trên thiết bị này.";
-            return;
-        }
+        cancellationToken.ThrowIfCancellationRequested();
 
         IsBusy = true;
         PhotoError = string.Empty;
@@ -149,13 +146,14 @@ public partial class ListingEditorViewModel(IListingManagementClient client, Aut
             var result = await photoPicker.PickAsync(
                 ExistingPhotos.Count + SelectedPhotos.Count,
                 cancellationToken);
-            if (_released)
+            if (_released || cancellationToken.IsCancellationRequested)
             {
                 foreach (var picked in result.Photos)
                 {
-                    TryDelete(picked.Path);
+                    TemporaryFile.TryDelete(picked.Path);
                 }
 
+                cancellationToken.ThrowIfCancellationRequested();
                 return;
             }
 
@@ -166,7 +164,7 @@ public partial class ListingEditorViewModel(IListingManagementClient client, Aut
                 {
                     if (IsBusy || photo is null) return;
                     SelectedPhotos.Remove(photo);
-                    TryDelete(picked.Path);
+                    TemporaryFile.TryDelete(picked.Path);
                     OnPropertyChanged(nameof(PhotoCountText));
                 }));
                 SelectedPhotos.Add(photo);
@@ -575,12 +573,6 @@ public partial class ListingEditorViewModel(IListingManagementClient client, Aut
         DeleteCommand.NotifyCanExecuteChanged();
     }
 
-    private static void TryDelete(string path)
-    {
-        try { File.Delete(path); }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
-    }
-
     public void ReleaseSelectedPhotos()
     {
         _released = true;
@@ -603,7 +595,7 @@ public partial class ListingEditorViewModel(IListingManagementClient client, Aut
 
     private void ClearSelectedPhotos()
     {
-        foreach (var photo in SelectedPhotos) TryDelete(photo.Path);
+        foreach (var photo in SelectedPhotos) TemporaryFile.TryDelete(photo.Path);
         SelectedPhotos.Clear();
     }
 }

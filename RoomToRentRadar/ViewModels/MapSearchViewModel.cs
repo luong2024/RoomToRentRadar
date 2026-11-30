@@ -60,7 +60,7 @@ public partial class MapSearchViewModel : ObservableObject
 
     public ObservableCollection<MapListingItem> Listings { get; } = [];
 
-    public ObservableCollection<SavedAreaSearch> SavedAreas => _savedAreas.Items;
+    public ReadOnlyObservableCollection<SavedAreaSearch> SavedAreas => _savedAreas.Items;
 
     public ObservableCollection<MapNotificationItem> Notifications { get; } = [];
 
@@ -485,13 +485,11 @@ public partial class MapSearchViewModel : ObservableObject
             return;
         }
 
-        var areas = SavedAreas.Append(saved).ToArray();
-        if (!_savedAreas.TryReplaceAll(areas))
+        if (!_savedAreas.TryAdd(saved))
         {
             StatusMessage = "Không thể lưu khu vực. Dữ liệu hiện có được giữ nguyên; hãy thử lại.";
             return;
         }
-        SavedAreas.Add(saved);
         SelectedSavedArea = saved;
         NewAreaName = "";
         StatusMessage = $"Đã lưu khu vực “{name}”.";
@@ -548,15 +546,13 @@ public partial class MapSearchViewModel : ObservableObject
             }
         }
 
-        var remaining = SavedAreas.Where(area => area.Id != saved.Id).ToArray();
         if (!TryLoadSavedAreas())
             return;
-        if (!_savedAreas.TryReplaceAll(remaining))
+        if (!_savedAreas.TryRemove(saved))
         {
             StatusMessage = "Không thể xóa khu vực. Dữ liệu hiện có được giữ nguyên; hãy thử lại.";
             return;
         }
-        SavedAreas.Remove(saved);
         SelectedSavedArea = SavedAreas.FirstOrDefault();
         StatusMessage = $"Đã xóa khu vực “{saved.Name}”.";
         OnPropertyChanged(nameof(HasSavedAreas));
@@ -591,11 +587,8 @@ public partial class MapSearchViewModel : ObservableObject
                 AlertState = updated.AlertState
             };
 
-            var areas = SavedAreas
-                .Select(candidate => candidate.Id == updatedArea.Id ? updatedArea : candidate)
-                .ToArray();
             var localSaveFailed = false;
-            if (!_savedAreas.TryReplaceAll(areas))
+            if (!_savedAreas.TryReplace(updatedArea))
             {
                 if (createdOnServer)
                 {
@@ -605,9 +598,10 @@ public partial class MapSearchViewModel : ObservableObject
                 }
 
                 localSaveFailed = true;
+                _savedAreas.ApplyServerState(updatedArea);
             }
 
-            ReplaceSavedArea(updatedArea);
+            SelectSavedArea(updatedArea);
             StatusMessage = localSaveFailed
                 ? "Đã đổi thông báo trên máy chủ nhưng chưa lưu được trên thiết bị."
                 : updatedArea.AlertState switch
@@ -679,9 +673,8 @@ public partial class MapSearchViewModel : ObservableObject
         }
     }
 
-    private void ReplaceSavedArea(SavedAreaSearch updatedArea)
+    private void SelectSavedArea(SavedAreaSearch updatedArea)
     {
-        _savedAreas.Replace(updatedArea);
         SelectedSavedArea = updatedArea;
         OnPropertyChanged(nameof(AlertToggleText));
         OnPropertyChanged(nameof(AlertStateText));

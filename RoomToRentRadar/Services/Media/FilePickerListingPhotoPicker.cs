@@ -1,16 +1,16 @@
+using RoomToRentRadar.Shared.Listings;
 using RoomToRentRadar.Validations;
 
 namespace RoomToRentRadar.Services.Media;
 
 public sealed class FilePickerListingPhotoPicker : IListingPhotoPicker
 {
-    public const int MaxNewPhotosPerPick = 10;
-    public const int MaxPhotosPerListing = 20;
-
     public async Task<ListingPhotoPickResult> PickAsync(
         int existingPhotoCount,
         CancellationToken cancellationToken = default)
     {
+        cancellationToken.ThrowIfCancellationRequested();
+
         var files = await FilePicker.Default.PickMultipleAsync(new PickOptions
         {
             PickerTitle = "Chọn ảnh JPG hoặc PNG",
@@ -22,6 +22,7 @@ public sealed class FilePickerListingPhotoPicker : IListingPhotoPicker
                 [DevicePlatform.WinUI] = [".jpg", ".jpeg", ".png"]
             })
         });
+        cancellationToken.ThrowIfCancellationRequested();
         if (files is null)
         {
             return new ListingPhotoPickResult([], string.Empty);
@@ -40,10 +41,11 @@ public sealed class FilePickerListingPhotoPicker : IListingPhotoPicker
                     continue;
                 }
 
-                if (photos.Count >= MaxNewPhotosPerPick
-                    || existingPhotoCount + photos.Count >= MaxPhotosPerListing)
+                if (photos.Count >= ListingPhotoRules.MaxNewPhotosPerPick
+                    || existingPhotoCount + photos.Count >= ListingPhotoRules.MaxPhotosPerListing)
                 {
-                    error = "Chọn tối đa 10 ảnh mới mỗi lần lưu, tổng cộng tối đa 20 ảnh.";
+                    error = $"Chọn tối đa {ListingPhotoRules.MaxNewPhotosPerPick} ảnh mới mỗi lần lưu, "
+                        + $"tổng cộng tối đa {ListingPhotoRules.MaxPhotosPerListing} ảnh.";
                     break;
                 }
 
@@ -53,23 +55,23 @@ public sealed class FilePickerListingPhotoPicker : IListingPhotoPicker
                 try
                 {
                     string contentType;
-                    await using (var input = await file.OpenReadAsync())
+                    await using (var input = await file.OpenReadAsync().ConfigureAwait(false))
                     await using (var output = File.Create(path))
                     {
                         contentType = await ListingPhotoSelectionValidator.CopyValidatedAsync(
-                            fileName, input, output, cancellationToken);
+                            fileName, input, output, cancellationToken).ConfigureAwait(false);
                     }
 
                     photos.Add(new PickedListingPhoto(fileName, contentType, path));
                 }
                 catch (OperationCanceledException)
                 {
-                    TryDelete(path);
+                    TemporaryFile.TryDelete(path);
                     throw;
                 }
                 catch (Exception ex) when (ex is InvalidDataException or IOException or UnauthorizedAccessException)
                 {
-                    TryDelete(path);
+                    TemporaryFile.TryDelete(path);
                     error = $"{fileName}: {ex.Message}";
                 }
             }
@@ -78,23 +80,12 @@ public sealed class FilePickerListingPhotoPicker : IListingPhotoPicker
         {
             foreach (var photo in photos)
             {
-                TryDelete(photo.Path);
+                TemporaryFile.TryDelete(photo.Path);
             }
 
             throw;
         }
 
         return new ListingPhotoPickResult(photos, error);
-    }
-
-    private static void TryDelete(string path)
-    {
-        try
-        {
-            File.Delete(path);
-        }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
-        {
-        }
     }
 }

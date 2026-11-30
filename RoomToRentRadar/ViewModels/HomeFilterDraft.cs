@@ -9,7 +9,7 @@ namespace RoomToRentRadar.ViewModels;
 /// the bound text properties; this type owns the non-text selections and turns
 /// the whole draft into an API filter DTO.
 /// </summary>
-public sealed class HomeFilterDraft
+internal sealed class HomeFilterDraft
 {
     private static readonly CultureInfo Vietnamese = CultureInfo.GetCultureInfo("vi-VN");
 

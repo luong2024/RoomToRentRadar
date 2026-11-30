@@ -297,7 +297,11 @@ public sealed class ModerationActionsService(
         public bool IsSuccess => AuditLog is not null;
 
         public static ReportActionStep Failed(ModerationActionOutcome error)
-            => new(error, null);
+            => error == ModerationActionOutcome.Success
+                ? throw new ArgumentOutOfRangeException(
+                    nameof(error),
+                    "A failed report action cannot report success.")
+                : new(error, null);
 
         public static ReportActionStep Completed(ModerationAuditLog auditLog)
             => new(null, auditLog ?? throw new ArgumentNullException(nameof(auditLog)));

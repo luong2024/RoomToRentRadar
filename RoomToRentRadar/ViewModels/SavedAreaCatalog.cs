@@ -10,13 +10,20 @@ namespace RoomToRentRadar.ViewModels;
 /// Owns the saved-area collection and the local store contract, keeping
 /// persistence and wire mapping out of the map view model.
 /// </summary>
-internal sealed class SavedAreaCatalog(ISavedAreaSearchStore store)
+internal sealed class SavedAreaCatalog
 {
+    private readonly ISavedAreaSearchStore _store;
+    private readonly ObservableCollection<SavedAreaSearch> _items = [];
+    private readonly ReadOnlyObservableCollection<SavedAreaSearch> _readOnlyItems;
     private bool _loaded;
 
-    public ObservableCollection<SavedAreaSearch> Items { get; } = [];
+    public SavedAreaCatalog(ISavedAreaSearchStore store)
+    {
+        _store = store;
+        _readOnlyItems = new ReadOnlyObservableCollection<SavedAreaSearch>(_items);
+    }
 
-    public bool HasItems => Items.Count > 0;
+    public ReadOnlyObservableCollection<SavedAreaSearch> Items => _readOnlyItems;
 
     public bool TryLoad(out string error)
     {
@@ -28,13 +35,7 @@ internal sealed class SavedAreaCatalog(ISavedAreaSearchStore store)
 
         try
         {
-            var areas = store.GetAll();
-            Items.Clear();
-            foreach (var area in areas)
-            {
-                Items.Add(area);
-            }
-
+            ReplaceItems(_store.GetAll());
             _loaded = true;
             error = string.Empty;
             return true;
@@ -46,32 +47,21 @@ internal sealed class SavedAreaCatalog(ISavedAreaSearchStore store)
         }
     }
 
-    public bool TryReplaceAll(IEnumerable<SavedAreaSearch> areas)
-    {
-        try
-        {
-            store.ReplaceAll(areas.ToArray());
-            return true;
-        }
-        catch (Exception ex) when (IsStorageFailure(ex))
-        {
-            return false;
-        }
-    }
+    public bool TryAdd(SavedAreaSearch area)
+        => TryReplaceAll(_items.Append(area));
 
-    public void Replace(SavedAreaSearch area)
-    {
-        for (var index = 0; index < Items.Count; index++)
-        {
-            if (Items[index].Id != area.Id)
-            {
-                continue;
-            }
+    public bool TryRemove(SavedAreaSearch area)
+        => TryReplaceAll(_items.Where(item => item.Id != area.Id));
 
-            Items[index] = area;
-            return;
-        }
-    }
+    public bool TryReplace(SavedAreaSearch area)
+        => TryReplaceAll(_items.Select(item => item.Id == area.Id ? area : item));
+
+    /// <summary>
+    /// Mirrors a server-accepted change in the UI when local persistence failed.
+    /// The caller must surface the unsaved-device state to the user.
+    /// </summary>
+    public void ApplyServerState(SavedAreaSearch area)
+        => ReplaceItems(_items.Select(item => item.Id == area.Id ? area : item));
 
     public static CreateSavedSearchRequest BuildCreateRequest(
         SavedAreaSearch area,
@@ -83,10 +73,36 @@ internal sealed class SavedAreaCatalog(ISavedAreaSearchStore store)
             Area = ToAreaPolygon(area)
         };
 
-    private static bool IsStorageFailure(Exception ex)
-        => ex is IOException or UnauthorizedAccessException or InvalidOperationException or InvalidDataException;
+    private bool TryReplaceAll(IEnumerable<SavedAreaSearch> areas)
+    {
+        var snapshot = areas.ToArray();
+        try
+        {
+            _store.ReplaceAll(snapshot);
+        }
+        catch (Exception ex) when (IsStorageFailure(ex))
+        {
+            return false;
+        }
 
-    public static AreaPolygon ToAreaPolygon(SavedAreaSearch area)
+        ReplaceItems(snapshot);
+        return true;
+    }
+
+    private void ReplaceItems(IEnumerable<SavedAreaSearch> areas)
+    {
+        var snapshot = areas.ToArray();
+        _items.Clear();
+        foreach (var area in snapshot)
+        {
+            _items.Add(area);
+        }
+    }
+
+    private static bool IsStorageFailure(Exception ex)
+        => ex is IOException or UnauthorizedAccessException or InvalidDataException;
+
+    private static AreaPolygon ToAreaPolygon(SavedAreaSearch area)
     {
         var vertices = area.Vertices;
         var ring = vertices

@@ -194,9 +194,11 @@ root (`AddDataAccess`, `AddUseCases`, `AddInfrastructure`).
   `AddUseCases`; `ManagedListingMapper` is a static mapper and is not registered.
 - Validation limits (max lengths, upload caps) live once in `Ports/Models/<Area>` (for example
   `ListingLimits`, `PhotoUploadLimits`) and are shared by API validators and EF configurations.
-  `Shared/Auth/AccountRules` is the deliberate exception: the mobile client cannot reference
-  `Ports`, so every registration limit (email/display name/password lengths, OTP length, lifetime,
-  attempts and the hash/salt column lengths) lives in `Shared` and is shared by the API validator,
+  Photo limits shared with the mobile client live in `Shared/Listings/ListingPhotoRules`; both
+  `PhotoUploadLimits` and the mobile validators read from it. `Shared/Auth/AccountRules` is the
+  deliberate exception: the mobile client cannot reference `Ports`, so every registration limit
+  (email/display name/password lengths, OTP length, lifetime, attempts and the hash/salt column
+  lengths) lives in `Shared` and is shared by the API validator,
   EF configurations and the mobile form.
 - Multi-write operations use `IUnitOfWork.BeginTransactionAsync`; the port exposes
   `CommitAsync` and async disposal so use cases stay storage-agnostic.
@@ -285,7 +287,8 @@ root (`AddDataAccess`, `AddUseCases`, `AddInfrastructure`).
 - NUnit 4 with `NUnit3TestAdapter` in all test projects. Do not add xUnit.
 - Test method names: `Method_Scenario_ExpectedBehavior`.
 - Arrange/Act/Assert in every test.
-- Mobile ViewModel tests use fakes for `IApiClient` / `IErrorHandler`; no Moq unless approved.
+- Mobile ViewModel tests use fakes for the API interfaces they need (often `IApiClient`) and
+  `IErrorHandler`; no Moq unless approved.
 - API tests use `WebApplicationFactory<Program>` with SQLite in-memory; never mock `DbContext`.
 - Every behavior change needs a test. Run the relevant suite before handing work over.
 
