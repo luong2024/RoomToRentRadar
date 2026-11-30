@@ -29,24 +29,7 @@ public sealed class CosmosRefreshTokenRepository : IRefreshTokenRepository
             return tracked;
         }
 
-        if (_dbContext.RefreshTokens is InMemoryCosmosContainer<RefreshTokenDocument> inMemory)
-        {
-            var match = await inMemory.QueryAsync(
-                t => string.Equals(t.TokenHash, tokenHash, StringComparison.Ordinal),
-                cancellationToken);
-            var first = match.FirstOrDefault();
-            if (first is null)
-            {
-                return null;
-            }
-
-            _unitOfWork.TrackRefreshTokenLoaded(first.Id, first.ETag);
-            return MapToDomain(first);
-        }
-
-        var query = new QueryDefinition("SELECT * FROM c WHERE c.tokenHash = @tokenHash")
-            .WithParameter("@tokenHash", tokenHash);
-
+        var query = CreateByTokenHashQuery(tokenHash);
         var results = await _dbContext.RefreshTokens.QueryAsync(query, cancellationToken);
         var doc = results.FirstOrDefault();
         if (doc is null)
@@ -63,22 +46,8 @@ public sealed class CosmosRefreshTokenRepository : IRefreshTokenRepository
         CancellationToken cancellationToken = default)
     {
         var familyString = tokenFamily.ToString();
-
-        IReadOnlyList<RefreshTokenDocument> docs;
-
-        if (_dbContext.RefreshTokens is InMemoryCosmosContainer<RefreshTokenDocument> inMemory)
-        {
-            docs = await inMemory.QueryAsync(
-                t => string.Equals(t.TokenFamily, familyString, StringComparison.OrdinalIgnoreCase),
-                cancellationToken);
-        }
-        else
-        {
-            var query = new QueryDefinition("SELECT * FROM c WHERE c.tokenFamily = @tokenFamily")
-                .WithParameter("@tokenFamily", familyString);
-
-            docs = await _dbContext.RefreshTokens.QueryAsync(query, cancellationToken);
-        }
+        var query = CreateByFamilyQuery(familyString);
+        var docs = await _dbContext.RefreshTokens.QueryAsync(query, cancellationToken);
 
         foreach (var doc in docs)
         {
@@ -102,6 +71,30 @@ public sealed class CosmosRefreshTokenRepository : IRefreshTokenRepository
         }
 
         return combined.Values.ToList();
+    }
+
+    private static CosmosReadQuery<RefreshTokenDocument> CreateByTokenHashQuery(string tokenHash)
+    {
+        var definition = new QueryDefinition("SELECT * FROM c WHERE c.tokenHash = @tokenHash")
+            .WithParameter("@tokenHash", tokenHash);
+
+        return new CosmosReadQuery<RefreshTokenDocument>(
+            definition,
+            docs => docs
+                .Where(doc => CosmosRawJson.EqualsString(doc, "tokenHash", tokenHash))
+                .ToList());
+    }
+
+    private static CosmosReadQuery<RefreshTokenDocument> CreateByFamilyQuery(string familyString)
+    {
+        var definition = new QueryDefinition("SELECT * FROM c WHERE c.tokenFamily = @tokenFamily")
+            .WithParameter("@tokenFamily", familyString);
+
+        return new CosmosReadQuery<RefreshTokenDocument>(
+            definition,
+            docs => docs
+                .Where(doc => CosmosRawJson.EqualsString(doc, "tokenFamily", familyString))
+                .ToList());
     }
 
     public Task AddAsync(RefreshToken refreshToken, CancellationToken cancellationToken = default)

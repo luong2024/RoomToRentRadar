@@ -96,7 +96,7 @@ public sealed class UpdateTenantProfileUseCase : IUpdateTenantProfileUseCase
             await _repository.UpdateAsync(profile, cancellationToken);
         }
 
-        return GetMyProfileUseCase.MapToDto(profile);
+        return await GetMyProfileUseCase.MapToDtoAsync(profile, cancellationToken: cancellationToken);
     }
 
     private static T? ResolveOptional<T>(T? value, bool isSpecified, T? existingValue)

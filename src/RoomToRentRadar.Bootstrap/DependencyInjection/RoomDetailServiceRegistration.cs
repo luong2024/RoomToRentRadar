@@ -29,6 +29,7 @@ public static class RoomDetailServiceRegistration
         services.TryAddScoped<IGetHouseRulesHistoryUseCase, GetHouseRulesHistoryUseCase>();
         services.TryAddScoped<IUpdateRoomHouseRulesUseCase, UpdateRoomHouseRulesUseCase>();
         services.TryAddScoped<IAssignRoomLandlordUseCase, AssignRoomLandlordUseCase>();
+        services.TryAddScoped<IRoomReader>(sp => sp.GetRequiredService<IRoomRepository>());
 
         if (string.Equals(endpoint, "in-memory", StringComparison.OrdinalIgnoreCase))
         {

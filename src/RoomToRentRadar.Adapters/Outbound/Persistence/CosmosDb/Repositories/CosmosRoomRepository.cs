@@ -2,8 +2,10 @@ using System.Net;
 using Microsoft.Azure.Cosmos;
 using RoomToRentRadar.Adapters.Outbound.Persistence.CosmosDb.Documents;
 using RoomToRentRadar.Application.DTOs;
+using RoomToRentRadar.Application.Exceptions;
 using RoomToRentRadar.Application.Ports.Outbound;
 using RoomToRentRadar.Domain.Entities;
+using RoomToRentRadar.Domain.ValueObjects;
 
 namespace RoomToRentRadar.Adapters.Outbound.Persistence.CosmosDb.Repositories;
 
@@ -19,9 +21,112 @@ public class CosmosRoomRepository : IRoomRepository
     public async Task<Room> CreateAsync(Room room, CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(room);
+        _ = GeoLocation.FromOptional(room.Latitude, room.Longitude);
         var document = RoomDocument.FromDomain(room);
         var response = await _container.CreateItemAsync(document, new PartitionKey(document.Id), cancellationToken: cancellationToken);
         return response.Resource.ToDomain();
+    }
+
+    public async Task UpdateAsync(Room room, GeoLocation? locationUpdate = null, CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(room);
+        if (string.IsNullOrWhiteSpace(room.ConcurrencyToken))
+        {
+            throw new ConcurrencyConflictException("The listing version is missing. Reload it and retry.");
+        }
+
+        var existing = await ReadDocumentOrNullAsync(room.Id, cancellationToken);
+        if (existing is null || existing.IsDeleted)
+        {
+            throw new NotFoundException($"Room '{room.Id}' was not found.");
+        }
+
+        var document = RoomDocument.FromDomain(room);
+        if (locationUpdate is { } location)
+        {
+            document.SetLocation(location);
+        }
+        else
+        {
+            // A no-op must retain the stored values, including legacy disagreement with GeoJSON.
+            document.Latitude = existing.Latitude;
+            document.Longitude = existing.Longitude;
+            document.Location = existing.Location;
+        }
+
+        document.ProjectionVersion = existing.ProjectionVersion;
+        if (room.Status == RoomStatus.Pending && !room.IsVerified &&
+            room.LandlordId is Guid landlordId && landlordId != Guid.Empty)
+        {
+            // Store the visibility intent atomically with the landlord's edit or unpublish.
+            document.PendingVisibilitySyncId = Guid.NewGuid();
+        }
+        try
+        {
+            await _container.ReplaceItemAsync(
+                document,
+                document.Id,
+                new PartitionKey(document.Id),
+                new ItemRequestOptions { IfMatchEtag = room.ConcurrencyToken },
+                cancellationToken);
+        }
+        catch (CosmosException ex) when (ex.StatusCode == HttpStatusCode.PreconditionFailed)
+        {
+            throw new ConcurrencyConflictException("The listing was changed by another request. Reload it and retry.", ex);
+        }
+    }
+
+    private async Task<RoomDocument?> ReadDocumentOrNullAsync(string id, CancellationToken cancellationToken)
+    {
+        try
+        {
+            var response = await _container.ReadItemAsync<RoomDocument>(id, new PartitionKey(id), cancellationToken: cancellationToken);
+            return response.Resource;
+        }
+        catch (CosmosException ex) when (ex.StatusCode == HttpStatusCode.NotFound)
+        {
+            return null;
+        }
+    }
+
+    public async Task<bool> AssignLandlordAsync(string roomId, Guid landlordId, CancellationToken cancellationToken = default)
+    {
+        if (string.IsNullOrWhiteSpace(roomId) || landlordId == Guid.Empty)
+        {
+            return false;
+        }
+
+        var trimmedId = roomId.Trim();
+        try
+        {
+            var response = await _container.ReadItemAsync<RoomDocument>(
+                id: trimmedId,
+                partitionKey: new PartitionKey(trimmedId),
+                cancellationToken: cancellationToken);
+
+            var document = response.Resource;
+            if (document is null || document.IsDeleted)
+            {
+                return false;
+            }
+
+            document.LandlordId = landlordId;
+            var requestOptions = !string.IsNullOrWhiteSpace(document.ETag)
+                ? new ItemRequestOptions { IfMatchEtag = document.ETag }
+                : null;
+
+            await _container.ReplaceItemAsync(
+                document,
+                trimmedId,
+                new PartitionKey(trimmedId),
+                requestOptions,
+                cancellationToken);
+            return true;
+        }
+        catch (CosmosException ex) when (ex.StatusCode == HttpStatusCode.NotFound)
+        {
+            return false;
+        }
     }
 
     public async Task<Room?> GetByIdAsync(string id, CancellationToken cancellationToken = default)
@@ -42,7 +147,9 @@ public class CosmosRoomRepository : IRoomRepository
 
             if (response?.Resource is { IsDeleted: false } document)
             {
-                return document.ToDomain();
+                var room = document.ToDomain();
+                room.ConcurrencyToken = response.ETag ?? document.ETag;
+                return room;
             }
 
             if (response?.Resource is { IsDeleted: true })
@@ -335,43 +442,6 @@ public class CosmosRoomRepository : IRoomRepository
         }
 
         return (items, totalCount);
-    }
-
-    public async Task<bool> AssignLandlordAsync(string roomId, Guid landlordId, CancellationToken cancellationToken = default)
-    {
-        if (string.IsNullOrWhiteSpace(roomId))
-        {
-            return false;
-        }
-
-        var trimmedId = roomId.Trim();
-        try
-        {
-            var response = await _container.ReadItemAsync<RoomDocument>(
-                id: trimmedId,
-                partitionKey: new PartitionKey(trimmedId),
-                cancellationToken: cancellationToken);
-
-            var document = response.Resource;
-            if (document is null || document.IsDeleted)
-            {
-                return false;
-            }
-
-            document.LandlordId = landlordId;
-            await _container.ReplaceItemAsync(
-                document,
-                document.Id,
-                new PartitionKey(document.Id),
-                new ItemRequestOptions { IfMatchEtag = document.ETag },
-                cancellationToken);
-
-            return true;
-        }
-        catch (CosmosException ex) when (ex.StatusCode == HttpStatusCode.NotFound)
-        {
-            return false;
-        }
     }
 
     private static QueryDefinition BindParameters(QueryDefinition queryDef, SearchRoomsQuery query)

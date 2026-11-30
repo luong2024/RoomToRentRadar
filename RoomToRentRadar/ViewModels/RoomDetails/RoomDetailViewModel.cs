@@ -1,9 +1,14 @@
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
+using System.Globalization;
 using RoomToRentRadar.Core.Constants;
 using RoomToRentRadar.Core.Interfaces;
 using RoomToRentRadar.Models.RoomDetails;
 using RoomToRentRadar.Services.RoomDetails;
+using RoomToRentRadar.Services.RoomGallery;
+using RoomToRentRadar.Services.RoomListings;
+using RoomToRentRadar.Shared.Services;
+using RoomToRentRadar.ViewModels.RoomGallery;
 
 namespace RoomToRentRadar.ViewModels.RoomDetails;
 
@@ -14,12 +19,47 @@ public partial class RoomDetailViewModel : ObservableObject, IQueryAttributable
     private readonly IAuthenticationSessionService _sessionService;
     private readonly Func<string, Task>? _navigateAsync;
     private readonly Func<string, string, string, string?, Task<bool>>? _displayAlertAsync;
+    private readonly IFavouritesService? _favouritesService;
+    private readonly IFavoriteFeedbackService? _favoriteFeedbackService;
+    private readonly IListingReportService? _listingReportService;
+    private readonly Func<string, string, Task<ReportListingDialogResult?>>? _openReportDialogAsync;
     private CancellationTokenSource? _loadCts;
+    private CancellationTokenSource? _travelCts;
+    private readonly ITravelTimeService? _travelTimeService;
+    private bool _travelPageActive = true;
+
+    public RoomGalleryViewModel Gallery { get; }
+
+    [ObservableProperty] public partial string DestinationLatitude { get; set; } = string.Empty;
+    [ObservableProperty] public partial string DestinationLongitude { get; set; } = string.Empty;
+    [ObservableProperty] public partial bool IsTravelInfoLoading { get; set; }
+    [ObservableProperty] public partial string TravelInfoMessage { get; set; } = "Choose a destination to calculate travel information.";
+    [ObservableProperty] public partial string DistanceText { get; set; } = string.Empty;
+    [ObservableProperty] public partial string TravelTimeText { get; set; } = string.Empty;
+
+    partial void OnDestinationLatitudeChanged(string value) => CancelTravelInfo();
+    partial void OnDestinationLongitudeChanged(string value) => CancelTravelInfo();
+
+    public string DestinationCoordinates =>
+        string.IsNullOrEmpty(DestinationLatitude) || string.IsNullOrEmpty(DestinationLongitude)
+            ? "No destination selected"
+            : $"Destination: {DestinationLatitude}, {DestinationLongitude}";
+
+    public async Task SelectDestinationAsync(double latitude, double longitude)
+    {
+        DestinationLatitude = latitude.ToString("F6", CultureInfo.InvariantCulture);
+        DestinationLongitude = longitude.ToString("F6", CultureInfo.InvariantCulture);
+        OnPropertyChanged(nameof(DestinationCoordinates));
+        await LoadTravelInfoAsync();
+    }
+    private (string RoomId, long SessionEpoch, Guid? UserId)? _loadedFavoriteStatus;
 
     [ObservableProperty]
     public partial string Title { get; set; } = "Room details";
 
     [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(CanToggleFavorite))]
+    [NotifyPropertyChangedFor(nameof(CanReportListing))]
     public partial bool IsBusy { get; set; }
 
     [ObservableProperty]
@@ -35,7 +75,40 @@ public partial class RoomDetailViewModel : ObservableObject, IQueryAttributable
     public partial string RoomId { get; set; } = string.Empty;
 
     [ObservableProperty]
+    public partial bool IsFavorite { get; set; }
+
+    [ObservableProperty]
+    public partial bool IsFavoriteBusy { get; set; }
+
+    [ObservableProperty]
+    public partial string FavoriteErrorMessage { get; set; } = string.Empty;
+
+    public bool CanToggleFavorite =>
+        !IsBusy && !IsFavoriteBusy && _favouritesService is not null && Room is { } room &&
+        (!_sessionService.IsAuthenticated || HasCurrentFavoriteStatus(room.Id));
+    public bool HasFavoriteError => !string.IsNullOrWhiteSpace(FavoriteErrorMessage);
+    public string FavoriteAccessibilityText => IsFavorite ? "Remove room from favorites" : "Add room to favorites";
+
+    partial void OnIsFavoriteChanged(bool value) => OnPropertyChanged(nameof(FavoriteAccessibilityText));
+    partial void OnIsFavoriteBusyChanged(bool value) => OnPropertyChanged(nameof(CanToggleFavorite));
+    partial void OnFavoriteErrorMessageChanged(string value) => OnPropertyChanged(nameof(HasFavoriteError));
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(CanToggleFavorite))]
+    [NotifyPropertyChangedFor(nameof(CanReportListing))]
     public partial RoomDetailModel? Room { get; set; }
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(CanReportListing))]
+    public partial bool IsReportSubmitting { get; set; }
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(CanReportListing))]
+    public partial bool HasSubmittedReport { get; set; }
+
+    public bool CanReportListing => !IsBusy && !IsReportSubmitting && !HasSubmittedReport && Room is not null;
+
+    internal Func<string, string, Task<ReportListingDialogResult?>>? ReportDialogHandler { get; set; }
 
     [ObservableProperty]
     public partial List<SimilarRoomModel> SimilarRooms { get; set; } = [];
@@ -69,13 +142,97 @@ public partial class RoomDetailViewModel : ObservableObject, IQueryAttributable
         IErrorHandler errorHandler,
         IAuthenticationSessionService sessionService,
         Func<string, Task>? navigateAsync = null,
-        Func<string, string, string, string?, Task<bool>>? displayAlertAsync = null)
+        Func<string, string, string, string?, Task<bool>>? displayAlertAsync = null,
+        IFavouritesService? favouritesService = null,
+        IFavoriteFeedbackService? favoriteFeedbackService = null,
+        IListingReportService? listingReportService = null,
+        Func<string, string, Task<ReportListingDialogResult?>>? openReportDialogAsync = null,
+        ITravelTimeService? travelTimeService = null,
+        IRoomGalleryService? roomGalleryService = null,
+        INavigationService? navigationService = null,
+        RoomGalleryViewModel? galleryViewModel = null)
     {
         _roomDetailService = roomDetailService ?? throw new ArgumentNullException(nameof(roomDetailService));
         _errorHandler = errorHandler ?? throw new ArgumentNullException(nameof(errorHandler));
         _sessionService = sessionService ?? throw new ArgumentNullException(nameof(sessionService));
         _navigateAsync = navigateAsync;
         _displayAlertAsync = displayAlertAsync;
+        _favouritesService = favouritesService;
+        _favoriteFeedbackService = favoriteFeedbackService;
+        _listingReportService = listingReportService;
+        _openReportDialogAsync = openReportDialogAsync;
+        _travelTimeService = travelTimeService;
+        Gallery = galleryViewModel ?? new RoomGalleryViewModel(
+            navigationService ?? new ShellNavigationService(),
+            roomGalleryService);
+    }
+
+    public void CancelTravelInfo()
+    {
+        var previous = Interlocked.Exchange(ref _travelCts, null);
+        previous?.Cancel();
+        IsTravelInfoLoading = false;
+        DistanceText = string.Empty;
+        TravelTimeText = string.Empty;
+        TravelInfoMessage = "Choose a destination on the map.";
+    }
+
+    public void PauseTravelInfo()
+    {
+        _travelPageActive = false;
+        CancelTravelInfo();
+    }
+
+    public void ResumeTravelInfo() => _travelPageActive = true;
+
+    [RelayCommand(AllowConcurrentExecutions = true)]
+    public async Task LoadTravelInfoAsync()
+    {
+        CancelTravelInfo();
+        var room = Room;
+        if (room is null || _travelTimeService is null ||
+            !double.TryParse(DestinationLatitude, NumberStyles.Float, CultureInfo.InvariantCulture, out var lat) ||
+            !double.TryParse(DestinationLongitude, NumberStyles.Float, CultureInfo.InvariantCulture, out var lon))
+        {
+            TravelInfoMessage = "Choose a destination on the map.";
+            return;
+        }
+
+        var current = new CancellationTokenSource();
+        _travelCts = current;
+        IsTravelInfoLoading = true;
+        TravelInfoMessage = "Calculating travel time...";
+        try
+        {
+            var info = await _travelTimeService.GetAsync(room.Id, room.Latitude, room.Longitude, lat, lon, current.Token);
+            if (current.IsCancellationRequested || !ReferenceEquals(_travelCts, current) || !ReferenceEquals(Room, room)) return;
+            if (info is null)
+            {
+                TravelInfoMessage = "Location unavailable. Unable to calculate distance.";
+                return;
+            }
+            DistanceText = $"{info.DistanceKm:0.0} km";
+            TravelTimeText = info.IsFallback ? "Travel time unavailable" : $"~{info.DurationMinutes} min driving";
+            TravelInfoMessage = info.IsFallback ? "Straight-line distance" : "Driving route distance";
+        }
+        catch (OperationCanceledException) when (current.IsCancellationRequested) { }
+        catch (Exception ex)
+        {
+            if (ReferenceEquals(_travelCts, current))
+            {
+                TravelInfoMessage = "Unable to calculate travel information.";
+                _errorHandler.HandleError(ex);
+            }
+        }
+        finally
+        {
+            if (ReferenceEquals(_travelCts, current))
+            {
+                _travelCts = null;
+                IsTravelInfoLoading = false;
+            }
+            current.Dispose();
+        }
     }
 
     public void ApplyQueryAttributes(IDictionary<string, object> query)
@@ -102,9 +259,11 @@ public partial class RoomDetailViewModel : ObservableObject, IQueryAttributable
     [RelayCommand(AllowConcurrentExecutions = true)]
     public async Task LoadRoomDetailsAsync()
     {
+        CancelTravelInfo();
         var currentCts = new CancellationTokenSource();
         var previousCts = Interlocked.Exchange(ref _loadCts, currentCts);
         previousCts?.Cancel();
+        _loadedFavoriteStatus = null;
 
         if (string.IsNullOrWhiteSpace(RoomId))
         {
@@ -130,6 +289,7 @@ public partial class RoomDetailViewModel : ObservableObject, IQueryAttributable
         {
             IsBusy = true;
             Room = null;
+            Gallery.Reset();
             IsNotFound = false;
             HasLoadError = false;
             StatusMessage = string.Empty;
@@ -156,6 +316,42 @@ public partial class RoomDetailViewModel : ObservableObject, IQueryAttributable
 
             Room = room;
             Title = room.Title;
+            IsFavorite = false;
+            FavoriteErrorMessage = string.Empty;
+            HasSubmittedReport = false;
+            if (_sessionService.IsAuthenticated && _favouritesService is not null)
+            {
+                var sessionEpoch = _sessionService.SessionEpoch;
+                var userId = _sessionService.CurrentUser?.Id;
+                try
+                {
+                    var favouriteIds = await _favouritesService.GetMyFavouriteIdsAsync(token);
+                    token.ThrowIfCancellationRequested();
+                    if (!ReferenceEquals(_loadCts, currentCts) || RoomId != roomId || !ReferenceEquals(Room, room))
+                    {
+                        return;
+                    }
+
+                    if (IsCurrentFavoriteSession(sessionEpoch, userId) && !HasCurrentFavoriteStatus(room.Id))
+                    {
+                        SetFavoriteStatus(room.Id, sessionEpoch, userId, favouriteIds.Contains(room.Id));
+                    }
+                }
+                catch (Exception ex) when (!token.IsCancellationRequested)
+                {
+                    if (ReferenceEquals(_loadCts, currentCts) && RoomId == roomId && ReferenceEquals(Room, room) &&
+                        IsCurrentFavoriteSession(sessionEpoch, userId) && !HasCurrentFavoriteStatus(room.Id))
+                    {
+                        FavoriteErrorMessage = "Unable to load favorite status. Reopen this room to try again.";
+                        _errorHandler.HandleError(ex);
+                    }
+                }
+
+                if (_sessionService.IsAuthenticated && !IsCurrentFavoriteSession(sessionEpoch, userId) && !HasCurrentFavoriteStatus(room.Id))
+                {
+                    FavoriteErrorMessage = "Sign-in session changed. Reopen this room to load favorite status.";
+                }
+            }
             IsNotFound = false;
             HasLoadError = false;
 
@@ -164,6 +360,9 @@ public partial class RoomDetailViewModel : ObservableObject, IQueryAttributable
 
             // Similar rooms are included in the detail response. An empty list is a valid API result.
             SimilarRooms = room.SimilarRooms ?? [];
+
+            await Gallery.LoadAsync(room.Id, IsAvailable, room.ImageUrls, room.Title, token);
+            if (_travelPageActive) await LoadTravelInfoAsync();
         }
         catch (OperationCanceledException) when (token.IsCancellationRequested)
         {
@@ -194,6 +393,119 @@ public partial class RoomDetailViewModel : ObservableObject, IQueryAttributable
         }
     }
 
+    [RelayCommand(AllowConcurrentExecutions = false)]
+    public async Task ToggleFavoriteAsync()
+    {
+        if (!CanToggleFavorite || Room is not { } room || _favouritesService is null)
+        {
+            return;
+        }
+        if (!_sessionService.IsAuthenticated)
+        {
+            FavoriteErrorMessage = "Sign in to save favorite rooms.";
+            return;
+        }
+        var sessionEpoch = _sessionService.SessionEpoch;
+        var userId = _sessionService.CurrentUser?.Id;
+        FavoriteErrorMessage = string.Empty;
+        IsFavoriteBusy = true;
+        try
+        {
+            if (IsFavorite)
+            {
+                await _favouritesService.RemoveFavouriteAsync(room.Id);
+                if (!IsCurrentFavoriteSession(sessionEpoch, userId))
+                {
+                    return;
+                }
+
+                if (Room?.Id == room.Id)
+                {
+                    IsFavorite = false;
+                }
+
+                if (_favoriteFeedbackService is not null && userId is Guid removedByUserId)
+                {
+                    await _favoriteFeedbackService.ShowUndoAsync(
+                        $"Removed {room.Title} from favorites",
+                        "Undo",
+                        () => RestoreFavouriteAsync(room, sessionEpoch, removedByUserId));
+                }
+            }
+            else
+            {
+                await _favouritesService.AddFavouriteAsync(room.Id);
+                if (IsCurrentFavoriteSession(sessionEpoch, userId) && Room?.Id == room.Id)
+                {
+                    IsFavorite = true;
+                }
+            }
+        }
+        catch (Exception ex)
+        {
+            FavoriteErrorMessage = "Unable to update favorites. Please try again.";
+            _errorHandler.HandleError(ex);
+        }
+        finally
+        {
+            IsFavoriteBusy = false;
+        }
+    }
+
+    private bool IsCurrentFavoriteSession(long sessionEpoch, Guid? userId) =>
+        _sessionService.IsAuthenticated
+        && _sessionService.SessionEpoch == sessionEpoch
+        && _sessionService.CurrentUser?.Id == userId;
+
+    private bool HasCurrentFavoriteStatus(string roomId) =>
+        _loadedFavoriteStatus is { } status &&
+        status.RoomId == roomId &&
+        IsCurrentFavoriteSession(status.SessionEpoch, status.UserId);
+
+    private void SetFavoriteStatus(string roomId, long sessionEpoch, Guid? userId, bool isFavorite)
+    {
+        _loadedFavoriteStatus = (roomId, sessionEpoch, userId);
+        IsFavorite = isFavorite;
+        OnPropertyChanged(nameof(CanToggleFavorite));
+    }
+
+    private async Task RestoreFavouriteAsync(RoomDetailModel room, long sessionEpoch, Guid userId)
+    {
+        if (_favouritesService is null || !IsCurrentFavoriteSession(sessionEpoch, userId) || IsFavoriteBusy)
+        {
+            return;
+        }
+        IsFavoriteBusy = true;
+        try
+        {
+            await _favouritesService.AddFavouriteAsync(room.Id);
+            if (!IsCurrentFavoriteSession(sessionEpoch, userId))
+            {
+                return;
+            }
+
+            if (Room?.Id == room.Id)
+            {
+                SetFavoriteStatus(room.Id, sessionEpoch, userId, true);
+                FavoriteErrorMessage = string.Empty;
+            }
+
+            if (_favoriteFeedbackService is not null)
+            {
+                await _favoriteFeedbackService.ShowMessageAsync($"Restored {room.Title} to favorites");
+            }
+        }
+        catch (Exception ex)
+        {
+            FavoriteErrorMessage = "Unable to restore this favorite. Please try again.";
+            _errorHandler.HandleError(ex);
+        }
+        finally
+        {
+            IsFavoriteBusy = false;
+        }
+    }
+
     [RelayCommand]
     public async Task SelectSimilarRoomAsync(SimilarRoomModel similarRoom)
     {
@@ -204,7 +516,7 @@ public partial class RoomDetailViewModel : ObservableObject, IQueryAttributable
     }
 
     /// <summary>
-    /// Placeholder action for scheduling a viewing (US02 scope covers room details & listing status).
+    /// Placeholder action for scheduling a viewing (US02 scope covers room details and listing status).
     /// Full appointment booking workflow is scheduled for the viewing management user story.
     /// </summary>
     [RelayCommand]
@@ -266,6 +578,101 @@ public partial class RoomDetailViewModel : ObservableObject, IQueryAttributable
         {
             PhoneDialer.Default.Open(phoneNumber);
         }
+    }
+
+    [RelayCommand(AllowConcurrentExecutions = false)]
+    public async Task ReportListingAsync()
+    {
+        if (Room is not { } room || IsBusy || IsReportSubmitting || HasSubmittedReport)
+        {
+            return;
+        }
+
+        if (!_sessionService.IsAuthenticated)
+        {
+            var signIn = await DisplayAlertAsync(
+                "Sign in required",
+                "Please sign in to report this listing.",
+                "Sign in",
+                "Cancel");
+            if (signIn)
+            {
+                await NavigateAsync($"//{AppRoutes.Login}");
+            }
+
+            return;
+        }
+
+        var dialogHandler = _openReportDialogAsync ?? ReportDialogHandler;
+        if (dialogHandler is null)
+        {
+            return;
+        }
+
+        ReportListingDialogResult? dialogResult;
+        try
+        {
+            dialogResult = await dialogHandler(room.Id, room.Title);
+        }
+        catch (Exception ex)
+        {
+            _errorHandler.HandleError(ex);
+            return;
+        }
+
+        if (dialogResult is null || _listingReportService is null)
+        {
+            return;
+        }
+
+        IsReportSubmitting = true;
+        try
+        {
+            var result = await _listingReportService.SubmitReportAsync(
+                room.Id,
+                dialogResult.Reason,
+                dialogResult.Note);
+
+            if (result.IsSuccess)
+            {
+                HasSubmittedReport = true;
+                await ShowFeedbackAsync(
+                    "Report submitted",
+                    "Thank you. Your report has been submitted for moderation review.");
+                return;
+            }
+
+            if (result.IsDuplicate)
+            {
+                HasSubmittedReport = true;
+            }
+
+            await ShowFeedbackAsync(
+                "Report could not be submitted",
+                result.ErrorMessage ?? "Unable to submit report right now. Please try again.");
+        }
+        catch (Exception ex)
+        {
+            _errorHandler.HandleError(ex);
+            await ShowFeedbackAsync(
+                "Report could not be submitted",
+                "Unable to submit report right now. Please try again.");
+        }
+        finally
+        {
+            IsReportSubmitting = false;
+        }
+    }
+
+    private async Task ShowFeedbackAsync(string title, string message)
+    {
+        if (_favoriteFeedbackService is not null)
+        {
+            await _favoriteFeedbackService.ShowMessageAsync(message);
+            return;
+        }
+
+        await DisplayAlertAsync(title, message, "OK", null);
     }
 
     [RelayCommand]
