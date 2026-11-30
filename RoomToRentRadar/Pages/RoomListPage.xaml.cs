@@ -16,7 +16,11 @@ public partial class RoomListPage : ContentPage
     protected override async void OnAppearing()
     {
         base.OnAppearing();
-        if (_viewModel.Listings.Count > 0)
+        if (_viewModel.Listings.Count == 0 && !_viewModel.IsLoading)
+        {
+            await _viewModel.LoadInitialListingsAsync();
+        }
+        else if (_viewModel.Listings.Count > 0)
         {
             await _viewModel.SyncFavouriteStatesAsync();
         }

@@ -27,6 +27,7 @@
   </ItemGroup>
 
   <ItemGroup>
+    <Compile Include="..\RoomToRentRadar\Services\INavigationService.cs" Link="Linked\Services\INavigationService.cs" />
     <Compile Include="..\RoomToRentRadar\Models\Contracts\ListingContracts.cs" Link="Linked\ListingContracts.cs" />
     <Compile Include="..\RoomToRentRadar\Models\RoomListingItemModel.cs" Link="Linked\RoomListingItemModel.cs" />
     <Compile Include="..\RoomToRentRadar\Services\IListingsService.cs" Link="Linked\IListingsService.cs" />
@@ -37,6 +38,11 @@
     <Compile Include="..\RoomToRentRadar\Services\ISpatialSearchService.cs" Link="Linked\Services\ISpatialSearchService.cs" />
     <Compile Include="..\RoomToRentRadar\Services\MockSpatialSearchService.cs" Link="Linked\Services\MockSpatialSearchService.cs" />
     <Compile Include="..\RoomToRentRadar\PageModels\MapSearchViewModel.cs" Link="Linked\PageModels\MapSearchViewModel.cs" />
+    <Compile Include="..\RoomToRentRadar\Models\Contracts\PhotoGalleryContracts.cs" Link="Linked\Models\Contracts\PhotoGalleryContracts.cs" />
+    <Compile Include="..\RoomToRentRadar\Models\PhotoGalleryItemModel.cs" Link="Linked\Models\PhotoGalleryItemModel.cs" />
+    <Compile Include="..\RoomToRentRadar\Services\IPhotoGalleryService.cs" Link="Linked\Services\IPhotoGalleryService.cs" />
+    <Compile Include="..\RoomToRentRadar\Services\MockPhotoGalleryService.cs" Link="Linked\Services\MockPhotoGalleryService.cs" />
+    <Compile Include="..\RoomToRentRadar\PageModels\PhotoGalleryViewModel.cs" Link="Linked\PageModels\PhotoGalleryViewModel.cs" />
     <Compile Include="..\RoomToRentRadar\Models\Contracts\RoomDetailAndSearchContracts.cs" Link="Linked\Models\Contracts\RoomDetailAndSearchContracts.cs" />
     <Compile Include="..\RoomToRentRadar\Services\IAppNavigationService.cs" Link="Linked\Services\IAppNavigationService.cs" />
     <Compile Include="..\RoomToRentRadar\Services\IRoomDetailService.cs" Link="Linked\Services\IRoomDetailService.cs" />
