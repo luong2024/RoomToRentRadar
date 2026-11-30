@@ -209,7 +209,7 @@
                         StrokeThickness="0"
                         StrokeShape="RoundRectangle 16,16,0,0"
                         Padding="20,20,20,28"
-                        BackgroundColor="{AppThemeBinding Light={StaticResource SurfaceCardLight}, Dark={StaticResource SurfaceCardDark}}"
+                        BackgroundColor="{AppThemeBinding Light={StaticResource SurfaceElevatedLight}, Dark={StaticResource SurfaceElevatedDark}}"
                         Shadow="{StaticResource Elevation2Shadow}">
                     <Border.GestureRecognizers>
                         <TapGestureRecognizer />
@@ -260,10 +260,28 @@
                                    TextColor="{AppThemeBinding Light={StaticResource TextSecondaryLight}, Dark={StaticResource TextSecondaryDark}}" />
                         </VerticalStackLayout>
 
-                        <Label IsVisible="{Binding HasSheetError}"
-                               Text="{Binding SheetError}"
-                               FontSize="{StaticResource FontSizeBodyMedium}"
-                               TextColor="{AppThemeBinding Light={StaticResource StatusDangerLight}, Dark={StaticResource StatusDangerDark}}" />
+                        <Border IsVisible="{Binding HasSheetError}"
+                                Padding="{StaticResource PaddingMd}"
+                                StrokeThickness="1"
+                                StrokeShape="RoundRectangle 12"
+                                Stroke="{AppThemeBinding Light={StaticResource StatusDangerBorderLight}, Dark={StaticResource StatusDangerBorderDark}}"
+                                BackgroundColor="{AppThemeBinding Light={StaticResource StatusDangerSubtleLight}, Dark={StaticResource StatusDangerSubtleDark}}">
+                            <Grid ColumnDefinitions="Auto, *" ColumnSpacing="{StaticResource Space8}">
+                                <Label Grid.Column="0"
+                                       Text="{x:Static fonts:FluentUI.warning_20_regular}"
+                                       FontFamily="{x:Static fonts:FluentUI.FontFamily}"
+                                       FontSize="18"
+                                       VerticalOptions="Center"
+                                       AutomationProperties.IsInAccessibleTree="False"
+                                       TextColor="{AppThemeBinding Light={StaticResource StatusDangerLight}, Dark={StaticResource StatusDangerDark}}" />
+                                <Label Grid.Column="1"
+                                       Text="{Binding SheetError}"
+                                       FontSize="{StaticResource FontSizeBodyMedium}"
+                                       LineBreakMode="WordWrap"
+                                       VerticalOptions="Center"
+                                       TextColor="{AppThemeBinding Light={StaticResource TextPrimaryLight}, Dark={StaticResource TextPrimaryDark}}" />
+                            </Grid>
+                        </Border>
 
                         <Grid ColumnDefinitions="*, *" ColumnSpacing="{StaticResource Space12}">
                             <Button Grid.Column="0"

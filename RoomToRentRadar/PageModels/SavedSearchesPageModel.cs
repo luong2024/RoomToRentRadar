@@ -99,6 +99,7 @@ public partial class SavedSearchesPageModel : BasePageModel
     private readonly ISavedSearchDraftStore _draftStore;
     private readonly ICampusSelectionService _campusSelection;
     private readonly INavigationService _navigation;
+    private readonly INotificationPermissionService? _notificationPermission;
 
     private SearchCriteriaDto? _sheetCriteria;
     private string? _renamingSavedSearchId;
@@ -165,13 +166,15 @@ public partial class SavedSearchesPageModel : BasePageModel
         ISearchCriteriaStore criteriaStore,
         ISavedSearchDraftStore draftStore,
         ICampusSelectionService campusSelection,
-        INavigationService navigation)
+        INavigationService navigation,
+        INotificationPermissionService? notificationPermission = null)
     {
         _gateway = gateway ?? throw new ArgumentNullException(nameof(gateway));
         _criteriaStore = criteriaStore ?? throw new ArgumentNullException(nameof(criteriaStore));
         _draftStore = draftStore ?? throw new ArgumentNullException(nameof(draftStore));
         _campusSelection = campusSelection ?? throw new ArgumentNullException(nameof(campusSelection));
         _navigation = navigation ?? throw new ArgumentNullException(nameof(navigation));
+        _notificationPermission = notificationPermission;
     }
 
     public Task AppearAsync()
@@ -260,6 +263,10 @@ public partial class SavedSearchesPageModel : BasePageModel
                 Items.Insert(0, CreateRowItem(created));
                 HasContent = Items.Count > 0;
                 State = HasContent ? ViewState.Content : ViewState.Empty;
+                if (alertState == AlertState.Active)
+                {
+                    await EnsureNotificationPermissionAsync();
+                }
             }
 
             CancelSheet();
@@ -447,6 +454,10 @@ public partial class SavedSearchesPageModel : BasePageModel
                 row.Id,
                 new SetAlertStateRequest(targetState));
             row.UpdateFrom(updated);
+            if (targetState == AlertState.Active)
+            {
+                await EnsureNotificationPermissionAsync();
+            }
         }
         catch (ApiException ex) when (ex.IsNetworkError)
         {
@@ -455,6 +466,20 @@ public partial class SavedSearchesPageModel : BasePageModel
         catch (Exception ex)
         {
             BannerMessage = ErrorMessageMapper.Map(ex, null);
+        }
+    }
+
+    private async Task EnsureNotificationPermissionAsync()
+    {
+        if (_notificationPermission is null)
+        {
+            return;
+        }
+
+        if (!await _notificationPermission.IsGrantedAsync())
+        {
+            // UC-07 A2, BR-ALR-06: ask on enable; if denied, keep alert active for inbox-only delivery.
+            await _notificationPermission.RequestAsync();
         }
     }
 
