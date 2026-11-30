@@ -203,29 +203,59 @@ public partial class RoomListingsViewModel : SearchRoomsViewModel
         set => SetProperty(ref _exploreErrorMessage, value, nameof(ErrorMessage));
     }
 
-    public string ErrorMessage => IsFavoritesTabSelected ? FavoriteErrorMessage : ExploreErrorMessage;
+    private readonly record struct TabPresentationState(
+        string ErrorMessage,
+        bool IsLoading,
+        bool HasError,
+        bool CanShowEmpty,
+        bool CanShowContent,
+        bool IsRefreshing);
+
+    private TabPresentationState CurrentTabPresentation
+    {
+        get
+        {
+            var canShowEmpty = SelectedBottomTab switch
+            {
+                FavoritesTabKey => !IsLoadingFavorites && string.IsNullOrEmpty(FavoriteErrorMessage),
+                "explore" => !IsLoading && !HasError && HasCompletedInitialLoad,
+                _ => HasCompletedInitialLoad
+            };
+
+            if (IsFavoritesTabSelected)
+            {
+                return new(FavoriteErrorMessage, IsLoadingFavorites,
+                    !IsLoadingFavorites && !string.IsNullOrEmpty(FavoriteErrorMessage),
+                    canShowEmpty, true, _isRefreshingFavorites);
+            }
+
+            if (IsExploreTabSelected)
+            {
+                return new(ExploreErrorMessage, IsLoading,
+                    !IsLoading && HasError,
+                    canShowEmpty, !IsLoading && !HasError, _isRefreshingExplore);
+            }
+
+            return new(ExploreErrorMessage, false, false, canShowEmpty, false, false);
+        }
+    }
+
+    public string ErrorMessage => CurrentTabPresentation.ErrorMessage;
 
     [ObservableProperty]
     public partial bool HasCompletedInitialLoad { get; set; }
 
-    public bool ShowLoadingState => Rooms.Count == 0 && (IsFavoritesTabSelected ? IsLoadingFavorites : IsExploreTabSelected && IsLoading);
+    public bool ShowLoadingState => Rooms.Count == 0 && CurrentTabPresentation.IsLoading;
 
-    public bool ShowErrorState => Rooms.Count == 0 && (IsFavoritesTabSelected
-        ? !IsLoadingFavorites && !string.IsNullOrEmpty(FavoriteErrorMessage)
-        : IsExploreTabSelected && !IsLoading && HasError);
+    public bool ShowErrorState => Rooms.Count == 0 && CurrentTabPresentation.HasError;
 
-    public bool ShowEmptyState => Rooms.Count == 0 && (SelectedBottomTab switch
-    {
-        FavoritesTabKey => !IsLoadingFavorites && string.IsNullOrEmpty(FavoriteErrorMessage),
-        "explore" => !IsLoading && !HasError && HasCompletedInitialLoad,
-        _ => HasCompletedInitialLoad
-    });
+    public bool ShowEmptyState => Rooms.Count == 0 && CurrentTabPresentation.CanShowEmpty;
 
-    public bool ShowContentState => Rooms.Count > 0 && (IsFavoritesTabSelected || (IsExploreTabSelected && !IsLoading && !HasError));
+    public bool ShowContentState => Rooms.Count > 0 && CurrentTabPresentation.CanShowContent;
 
     public bool IsRefreshing
     {
-        get => IsFavoritesTabSelected ? _isRefreshingFavorites : IsExploreTabSelected && _isRefreshingExplore;
+        get => CurrentTabPresentation.IsRefreshing;
         set
         {
             if (IsFavoritesTabSelected)

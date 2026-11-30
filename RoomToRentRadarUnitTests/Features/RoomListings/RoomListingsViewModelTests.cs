@@ -906,6 +906,26 @@ public class RoomListingsViewModelTests
         });
     }
 
+    [TestCase("messages")]
+    [TestCase("profile")]
+    public void PresentationState_OnOtherTabs_PreservesEmptyStateWithoutExploreOrFavoriteFlags(string tab)
+    {
+        var vm = CreateViewModel(pageSize: 2);
+        vm.HasCompletedInitialLoad = true;
+        vm.SelectedBottomTab = tab;
+        vm.IsLoadingFavorites = true;
+        vm.FavoriteErrorMessage = "Favorite error";
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(vm.ShowLoadingState, Is.False);
+            Assert.That(vm.ShowErrorState, Is.False);
+            Assert.That(vm.ShowEmptyState, Is.True);
+            Assert.That(vm.ShowContentState, Is.False);
+            Assert.That(vm.IsRefreshing, Is.False);
+        });
+    }
+
     [Test]
     public async Task ErrorState_WhenInitialLoadThrowsHttpRequestException_ShowsOnlyErrorStateAndSetsMessage()
     {
