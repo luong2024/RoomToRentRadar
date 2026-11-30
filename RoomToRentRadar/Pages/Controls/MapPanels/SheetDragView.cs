@@ -29,7 +29,7 @@ public sealed class SheetDragView : ContentView
     public SheetDragView()
     {
         var pan = new PanGestureRecognizer();
-        pan.PanUpdated += OnPanUpdated;
+        pan.PanUpdated += (_, e) => Drag(e);
         GestureRecognizers.Add(pan);
         var tap = new TapGestureRecognizer();
         tap.Tapped += (_, _) => Run(TapCommand);
@@ -60,7 +60,8 @@ public sealed class SheetDragView : ContentView
         set => SetValue(TapCommandProperty, value);
     }
 
-    private void OnPanUpdated(object? sender, PanUpdatedEventArgs e)
+    /// <summary>Follows a drag, also one that a child such as the grip reports.</summary>
+    internal void Drag(PanUpdatedEventArgs e)
     {
         var moving = Target ?? this;
         switch (e.StatusType)
