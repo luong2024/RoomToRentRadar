@@ -1,5 +1,6 @@
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
+using RoomToRentRadar.Api.Configuration;
 using RoomToRentRadar.Ports.Inbound;
 using RoomToRentRadar.Ports.Models.Listings;
 using RoomToRentRadar.Shared.Listings;
@@ -24,7 +25,7 @@ public sealed class ListingsController(
     {
         if (!ListingQueryValidator.TryCreate(parameters, out var query, out var validationProblem))
         {
-            return ToProblem(validationProblem!);
+            return this.ToProblemResult(validationProblem!);
         }
 
         if (!TryResolveCursor(
@@ -33,7 +34,7 @@ public sealed class ListingsController(
                 out var cursor,
                 out var cursorProblem))
         {
-            return ToProblem(cursorProblem!);
+            return this.ToProblemResult(cursorProblem!);
         }
 
         var page = await listingsUseCase.GetPageAsync(query, cursor, cancellationToken);
@@ -56,9 +57,9 @@ public sealed class ListingsController(
             case ListingDetailOutcome.Found:
                 return Ok(result.Detail);
             case ListingDetailOutcome.Unavailable:
-                return ToProblem(ListingProblemFactory.Unavailable());
+                return this.ToProblemResult(ListingProblemFactory.Unavailable());
             default:
-                return ToProblem(ListingProblemFactory.NotFound());
+                return this.ToProblemResult(ListingProblemFactory.NotFound());
         }
     }
 
@@ -80,9 +81,9 @@ public sealed class ListingsController(
             case ListingDetailOutcome.Found:
                 return Ok(result.Contact);
             case ListingDetailOutcome.Unavailable:
-                return ToProblem(ListingProblemFactory.Unavailable());
+                return this.ToProblemResult(ListingProblemFactory.Unavailable());
             default:
-                return ToProblem(ListingProblemFactory.NotFound());
+                return this.ToProblemResult(ListingProblemFactory.NotFound());
         }
     }
 
@@ -98,7 +99,7 @@ public sealed class ListingsController(
     {
         if (limit is < 1 or > 10)
         {
-            return ToProblem(ListingProblemFactory.InvalidQuery(
+            return this.ToProblemResult(ListingProblemFactory.InvalidQuery(
                 ListingProblemFactory.InvalidLimit,
                 "limit must be between 1 and 10."));
         }
@@ -106,7 +107,7 @@ public sealed class ListingsController(
         var similar = await listingsUseCase.GetSimilarAsync(id, limit, cancellationToken);
         if (similar is null)
         {
-            return ToProblem(ListingProblemFactory.NotFound());
+            return this.ToProblemResult(ListingProblemFactory.NotFound());
         }
 
         return Ok(similar);
@@ -139,7 +140,7 @@ public sealed class ListingsController(
                 out var validationProblem,
                 allowDistanceSort: true))
         {
-            return ToProblem(validationProblem!);
+            return this.ToProblemResult(validationProblem!);
         }
 
         var search = new AreaSearchQuery(
@@ -150,7 +151,7 @@ public sealed class ListingsController(
                 : new AreaSearchOriginInput(request.Origin.Lat, request.Origin.Lng));
 
         var result = await areaSearchUseCase.SearchAsync(search, cancellationToken);
-        return result.IsSuccess ? Ok(result.Page) : ToProblem(ToAreaProblem(result.Error!));
+        return result.IsSuccess ? Ok(result.Page) : this.ToProblemResult(ToAreaProblem(result.Error!));
     }
 
     private static bool TryResolveCursor(
@@ -208,12 +209,4 @@ public sealed class ListingsController(
         _ => AreaSearchProblemFactory.InvalidArea(
             new AreaValidationError(error.Code, error.Field ?? GeoSearch.AreaField, error.Detail))
     };
-
-    private ObjectResult ToProblem(ProblemDetails problem)
-        => Problem(
-            statusCode: problem.Status,
-            title: problem.Title,
-            detail: problem.Detail,
-            type: problem.Type,
-            extensions: problem.Extensions);
 }

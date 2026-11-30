@@ -1,7 +1,7 @@
-using System.Security.Claims;
 using System.ComponentModel.DataAnnotations;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
+using RoomToRentRadar.Api.Configuration;
 using RoomToRentRadar.Api.Features.Auth;
 using RoomToRentRadar.Ports.Inbound;
 using RoomToRentRadar.Ports.Models.Listings;
@@ -49,7 +49,7 @@ public sealed class ListingManagementController(
                 out var input,
                 out var validationProblem))
         {
-            return ToProblem(validationProblem!);
+            return this.ToProblemResult(validationProblem!);
         }
 
         var command = ToCommand(input);
@@ -87,7 +87,7 @@ public sealed class ListingManagementController(
             cancellationToken);
 
         return listing is null
-            ? ToProblem(ListingWriteProblemFactory.NotFoundProblem())
+            ? this.ToProblemResult(ListingWriteProblemFactory.NotFoundProblem())
             : Ok(listing);
     }
 
@@ -115,7 +115,7 @@ public sealed class ListingManagementController(
                 out var input,
                 out var validationProblem))
         {
-            return ToProblem(validationProblem!);
+            return this.ToProblemResult(validationProblem!);
         }
 
         var command = ToCommand(input);
@@ -238,14 +238,12 @@ public sealed class ListingManagementController(
         }
     }
 
-    private Guid CurrentUserId
-        => Guid.Parse(User.FindFirst(ClaimTypes.NameIdentifier)!.Value);
+    private Guid CurrentUserId => User.GetUserId();
 
-    private string CurrentUserName
-        => User.FindFirstValue(ClaimTypes.Name) ?? string.Empty;
+    private string CurrentUserName => User.GetDisplayName();
 
     private ObjectResult ToProblem(ListingWriteError error)
-        => ToProblem(ToProblemDetails(error));
+        => this.ToProblemResult(ToProblemDetails(error));
 
     private static ProblemDetails ToProblemDetails(ListingWriteError error) => error.Code switch
     {
@@ -259,12 +257,4 @@ public sealed class ListingManagementController(
             error.ValidationErrors!),
         _ => throw new InvalidOperationException($"Unmapped listing write error code '{error.Code}'.")
     };
-
-    private ObjectResult ToProblem(ProblemDetails problem)
-        => Problem(
-            statusCode: problem.Status,
-            title: problem.Title,
-            detail: problem.Detail,
-            type: problem.Type,
-            extensions: problem.Extensions);
 }

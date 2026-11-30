@@ -29,6 +29,7 @@ public static class UseCaseServiceCollectionExtensions
         services.AddScoped<IListingsUseCase, ListingsQueryService>();
         services.AddScoped<IAreaSearchUseCase, AreaSearchService>();
         services.AddScoped<IListingManagementUseCase, ListingManagementService>();
+        services.AddScoped<IListingPhotoWriter, ListingPhotoWriter>();
         services.AddScoped<IHouseRulesUseCase, HouseRulesService>();
         services.AddScoped<ListingCandidatePageBuilder>();
 

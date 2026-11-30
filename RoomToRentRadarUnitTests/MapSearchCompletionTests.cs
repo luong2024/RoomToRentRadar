@@ -179,7 +179,7 @@ public class MapSearchCompletionTests
     }
 
     private static MapSearchViewModel Create(QueueApiClient api)
-        => new(api, new MemoryStore(), new RecordingErrors());
+        => new(api, api, api, new MemoryStore(), new RecordingErrors());
 
     private static void Draw(MapSearchViewModel model)
     {

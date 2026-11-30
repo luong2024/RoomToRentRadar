@@ -5,6 +5,7 @@ using RoomToRentRadar.Services;
 using RoomToRentRadar.Services.Auth;
 using RoomToRentRadar.Services.ErrorHandling;
 using RoomToRentRadar.Services.Interactions;
+using RoomToRentRadar.Services.Media;
 using RoomToRentRadar.Services.Navigation;
 using RoomToRentRadar.Services.Storage;
 using RoomToRentRadar.Models;
@@ -623,17 +624,65 @@ public class ListingEditorViewModelTests
         });
     }
 
+    [Test]
+    public async Task PickPhotosCommand_AddsPickedPhotoAndReleaseDeletesIt()
+    {
+        var path = Path.GetTempFileName();
+        _temporaryPhotos.Add(path);
+        var picker = new FakeListingPhotoPicker
+        {
+            Result = new ListingPhotoPickResult(
+                [new PickedListingPhoto("room.png", "image/png", path)],
+                string.Empty)
+        };
+        var viewModel = CreateViewModel(new FakeClient(), photoPicker: picker);
+
+        await viewModel.PickPhotosCommand.ExecuteAsync(null);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(picker.Calls, Is.EqualTo(1));
+            Assert.That(viewModel.SelectedPhotos, Has.Count.EqualTo(1));
+            Assert.That(viewModel.PhotoCountText, Does.Contain("1 ảnh"));
+        });
+
+        viewModel.ReleaseSelectedPhotos();
+
+        Assert.That(File.Exists(path), Is.False);
+    }
+
+    [Test]
+    public async Task PickPhotosCommand_Cancel_StopsPendingPickAndAddsNothing()
+    {
+        var pending = new TaskCompletionSource<ListingPhotoPickResult>(
+            TaskCreationOptions.RunContinuationsAsynchronously);
+        var picker = new FakeListingPhotoPicker { Pending = pending };
+        var viewModel = CreateViewModel(new FakeClient(), photoPicker: picker);
+
+        var execution = viewModel.PickPhotosCommand.ExecuteAsync(null);
+        Assert.That(viewModel.IsBusy, Is.True);
+
+        viewModel.ReleaseSelectedPhotos();
+
+        Assert.That(picker.LastToken.IsCancellationRequested, Is.True);
+        Assert.CatchAsync<OperationCanceledException>(async () => await execution!);
+        Assert.That(viewModel.SelectedPhotos, Is.Empty);
+        Assert.That(viewModel.IsBusy, Is.False);
+    }
+
     private static ListingEditorViewModel CreateViewModel(
         FakeClient client,
         bool signedIn = true,
         FakeAlertPrompt? alerts = null,
         FakeNavigationService? navigation = null,
-        FakeDeviceLocationService? locationService = null)
+        FakeDeviceLocationService? locationService = null,
+        FakeListingPhotoPicker? photoPicker = null)
         => new(
             client,
             new AuthService(null!, new FakeTokenStore(signedIn)),
             navigation ?? new FakeNavigationService(),
             alerts ?? new FakeAlertPrompt(),
+            photoPicker ?? new FakeListingPhotoPicker(),
             locationService);
 
     private static void PopulateForm(ListingEditorViewModel viewModel)
@@ -655,6 +704,32 @@ public class ListingEditorViewModelTests
             var path = Path.GetTempFileName();
             _temporaryPhotos.Add(path);
             viewModel.SelectedPhotos.Add(new SelectedListingPhoto($"room-{index}.png", "image/png", path, new RelayCommand(() => { })));
+        }
+    }
+
+    private sealed class FakeListingPhotoPicker : IListingPhotoPicker
+    {
+        public ListingPhotoPickResult Result { get; init; } = new([], string.Empty);
+
+        public TaskCompletionSource<ListingPhotoPickResult>? Pending { get; init; }
+
+        public int Calls { get; private set; }
+
+        public CancellationToken LastToken { get; private set; }
+
+        public Task<ListingPhotoPickResult> PickAsync(
+            int existingPhotoCount,
+            CancellationToken cancellationToken = default)
+        {
+            Calls++;
+            LastToken = cancellationToken;
+            if (Pending is null)
+            {
+                return Task.FromResult(Result);
+            }
+
+            cancellationToken.Register(() => Pending.TrySetCanceled(cancellationToken));
+            return Pending.Task;
         }
     }
 

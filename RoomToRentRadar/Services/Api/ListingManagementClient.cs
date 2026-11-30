@@ -1,7 +1,6 @@
 using System.Globalization;
 using System.Net.Http.Headers;
 using System.Net.Http.Json;
-using System.Text.Json;
 using RoomToRentRadar.Shared.Listings;
 using RoomToRentRadar.Shared.Serialization;
 
@@ -111,36 +110,15 @@ public sealed class ListingManagementClient(HttpClient httpClient) : IListingMan
 
     private static async Task ThrowProblemAsync(HttpResponseMessage response, CancellationToken cancellationToken)
     {
-        string? detail = null, code = null;
-        var errors = new Dictionary<string, string[]>();
-        try
-        {
-            await using var stream = await response.Content.ReadAsStreamAsync(cancellationToken);
-            using var document = await JsonDocument.ParseAsync(stream, cancellationToken: cancellationToken);
-            var root = document.RootElement;
-            if (root.ValueKind == JsonValueKind.Object)
-            {
-                detail = ReadString(root, "detail") ?? ReadString(root, "title");
-                code = ReadString(root, "code");
-                if (root.TryGetProperty("errors", out var fields) && fields.ValueKind == JsonValueKind.Object)
-                {
-                    foreach (var field in fields.EnumerateObject())
-                    {
-                        if (field.Value.ValueKind == JsonValueKind.Array)
-                            errors[field.Name] = field.Value.EnumerateArray()
-                                .Where(x => x.ValueKind == JsonValueKind.String)
-                                .Select(x => x.GetString()!).ToArray();
-                    }
-                }
-            }
-        }
-        catch (JsonException) { }
+        var problem = await ApiProblemReader.ReadAsync(
+            response,
+            cancellationToken,
+            $"Không thể thực hiện yêu cầu ({(int)response.StatusCode}).");
 
-        throw new ListingManagementException(response.StatusCode,
-            detail ?? $"Không thể thực hiện yêu cầu ({(int)response.StatusCode}).", code, errors);
+        throw new ListingManagementException(
+            problem.StatusCode,
+            problem.Message,
+            problem.Code,
+            problem.Errors ?? new Dictionary<string, string[]>());
     }
-
-    private static string? ReadString(JsonElement element, string name)
-        => element.TryGetProperty(name, out var value) && value.ValueKind == JsonValueKind.String
-            ? value.GetString() : null;
 }

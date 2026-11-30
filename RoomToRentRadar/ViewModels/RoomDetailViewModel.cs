@@ -66,7 +66,7 @@ public partial class RoomDetailViewModel : ObservableObject, IQueryAttributable
             [AmenityCode.PetAllowed] = "Cho nuôi thú cưng"
         };
 
-    private readonly IApiClient _apiClient;
+    private readonly IListingsApiClient _apiClient;
     private readonly IErrorHandler _errorHandler;
     private readonly INavigationService _navigationService;
     private readonly IFavouritesService _favouritesService;
@@ -158,7 +158,7 @@ public partial class RoomDetailViewModel : ObservableObject, IQueryAttributable
     public partial string SecurityDisplayText { get; set; } = string.Empty;
 
     public RoomDetailViewModel(
-        IApiClient apiClient,
+        IListingsApiClient apiClient,
         IErrorHandler errorHandler,
         INavigationService navigationService,
         IFavouritesService favouritesService,

@@ -22,8 +22,10 @@ public static class ListingFormValidator
         if (fields.RoomType is null || !Enum.IsDefined(fields.RoomType.Value)) errors["room_type"] = "Chọn loại phòng.";
         if (!TryNumber(fields.Latitude, out var latitude) || latitude is < -90 or > 90) errors["lat"] = "Chọn vị trí trên bản đồ hoặc nhập vĩ độ hợp lệ.";
         if (!TryNumber(fields.Longitude, out var longitude) || longitude is < -180 or > 180) errors["lng"] = "Chọn vị trí trên bản đồ hoặc nhập kinh độ hợp lệ.";
-        if (photoCount < 3) errors["photos"] = "Cần ít nhất 3 ảnh hợp lệ.";
-        if (photoCount > 20) errors["photos"] = "Mỗi tin có tối đa 20 ảnh.";
+        if (photoCount < ListingPhotoRules.MinimumPhotosPerListing)
+            errors["photos"] = $"Cần ít nhất {ListingPhotoRules.MinimumPhotosPerListing} ảnh hợp lệ.";
+        if (photoCount > ListingPhotoRules.MaxPhotosPerListing)
+            errors["photos"] = $"Mỗi tin có tối đa {ListingPhotoRules.MaxPhotosPerListing} ảnh.";
         return errors;
     }
 

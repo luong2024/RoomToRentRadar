@@ -1,6 +1,7 @@
-using System.Security.Claims;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
+using RoomToRentRadar.Api.Configuration;
+using RoomToRentRadar.Api.Features.Auth;
 using RoomToRentRadar.Api.Features.Listings;
 using RoomToRentRadar.Ports.Inbound;
 using RoomToRentRadar.Shared.Favourites;
@@ -26,7 +27,9 @@ public sealed class FavouritesController(IFavouritesUseCase favouritesUseCase) :
     public async Task<IActionResult> AddFavourite(Guid listingId, CancellationToken cancellationToken)
     {
         var listingExists = await favouritesUseCase.AddAsync(CurrentUserId, listingId, cancellationToken);
-        return listingExists ? NoContent() : ToProblem(ListingProblemFactory.NotFound());
+        return listingExists
+            ? NoContent()
+            : this.ToProblemResult(ListingProblemFactory.NotFound());
     }
 
     [HttpDelete("{listingId:guid}")]
@@ -38,14 +41,5 @@ public sealed class FavouritesController(IFavouritesUseCase favouritesUseCase) :
         return NoContent();
     }
 
-    private Guid CurrentUserId
-        => Guid.Parse(User.FindFirst(ClaimTypes.NameIdentifier)!.Value);
-
-    private ObjectResult ToProblem(ProblemDetails problem)
-        => Problem(
-            statusCode: problem.Status,
-            title: problem.Title,
-            detail: problem.Detail,
-            type: problem.Type,
-            extensions: problem.Extensions);
+    private Guid CurrentUserId => User.GetUserId();
 }

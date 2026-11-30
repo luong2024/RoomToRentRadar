@@ -1,11 +1,13 @@
+using RoomToRentRadar.Shared.Listings;
+
 namespace RoomToRentRadar.Ports.Models.Photos;
 
 public static class PhotoUploadLimits
 {
-    public const int MinimumPhotosPerListing = 3;
-    public const int MaxFilesPerRequest = 10;
-    public const long MaxFileBytes = 10L * 1024 * 1024;
-    public const int MaxPhotosPerListing = 20;
+    public const int MinimumPhotosPerListing = ListingPhotoRules.MinimumPhotosPerListing;
+    public const int MaxFilesPerRequest = ListingPhotoRules.MaxNewPhotosPerPick;
+    public const long MaxFileBytes = ListingPhotoRules.MaxFileBytes;
+    public const int MaxPhotosPerListing = ListingPhotoRules.MaxPhotosPerListing;
     public const int MaxPixels = 40_000_000;
     public const int MaxThumbnailEdge = 480;
     public const int OriginalJpegQuality = 85;

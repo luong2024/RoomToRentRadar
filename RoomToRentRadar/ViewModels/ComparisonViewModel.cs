@@ -40,7 +40,7 @@ public partial class ComparisonViewModel : ObservableObject
         };
 
     private readonly IRoomComparisonStore _store;
-    private readonly IApiClient _apiClient;
+    private readonly IListingsApiClient _apiClient;
     private readonly ITravelEstimatesClient _travelClient;
     private readonly ICampusSelectionStore _campusStore;
     private readonly IErrorHandler _errorHandler;
@@ -72,7 +72,7 @@ public partial class ComparisonViewModel : ObservableObject
 
     public ComparisonViewModel(
         IRoomComparisonStore store,
-        IApiClient apiClient,
+        IListingsApiClient apiClient,
         ITravelEstimatesClient travelClient,
         ICampusSelectionStore campusStore,
         IErrorHandler errorHandler,

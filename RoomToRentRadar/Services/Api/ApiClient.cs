@@ -2,7 +2,6 @@ using System.Globalization;
 using System.Net;
 using System.Net.Http.Json;
 using System.Text;
-using System.Text.Json;
 using RoomToRentRadar.Shared.Auth;
 using RoomToRentRadar.Shared.Listings;
 using RoomToRentRadar.Shared.Notifications;
@@ -350,42 +349,7 @@ public sealed class ApiClient(HttpClient httpClient) : IApiClient
         HttpResponseMessage response,
         CancellationToken cancellationToken)
     {
-        string? title = null;
-        string? detail = null;
-        string? code = null;
-        int? attemptsRemaining = null;
-
-        try
-        {
-            await using var stream = await response.Content.ReadAsStreamAsync(cancellationToken);
-            using var document = await JsonDocument.ParseAsync(stream, cancellationToken: cancellationToken);
-            var root = document.RootElement;
-            if (root.ValueKind == JsonValueKind.Object)
-            {
-                title = ReadString(root, "title");
-                detail = ReadString(root, "detail");
-                code = ReadString(root, "code");
-                if (root.TryGetProperty("attempts_remaining", out var attempts)
-                    && attempts.ValueKind == JsonValueKind.Number
-                    && attempts.TryGetInt32(out var value))
-                {
-                    attemptsRemaining = value;
-                }
-            }
-        }
-        catch (JsonException)
-        {
-        }
-
-        return new ApiException(
-            response.StatusCode,
-            detail ?? title ?? $"The API returned status {(int)response.StatusCode}.",
-            code,
-            attemptsRemaining);
+        var problem = await ApiProblemReader.ReadAsync(response, cancellationToken);
+        return new ApiException(problem.StatusCode, problem.Message, problem.Code, problem.AttemptsRemaining);
     }
-
-    private static string? ReadString(JsonElement element, string propertyName)
-        => element.TryGetProperty(propertyName, out var value) && value.ValueKind == JsonValueKind.String
-            ? value.GetString()
-            : null;
 }

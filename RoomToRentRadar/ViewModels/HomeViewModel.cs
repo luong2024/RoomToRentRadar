@@ -1,4 +1,5 @@
 using System.Collections.ObjectModel;
+using System.ComponentModel;
 using System.Globalization;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
@@ -15,26 +16,15 @@ namespace RoomToRentRadar.ViewModels;
 
 public partial class HomeViewModel : ObservableObject
 {
-    private const int PageSize = 12;
-
     private static readonly CultureInfo Vietnamese = CultureInfo.GetCultureInfo("vi-VN");
 
-    private readonly IApiClient _apiClient;
     private readonly IErrorHandler _errorHandler;
     private readonly INavigationService _navigationService;
-    private readonly IRoomComparisonStore _comparisonStore;
-    private readonly AuthService? _authService;
-    private readonly SynchronizationContext? _uiContext;
-    private bool _isAuthSubscribed;
-    private CancellationTokenSource? _searchCancellation;
-    private CancellationTokenSource? _compareHintCancellation;
-    private readonly HashSet<Guid> _listingIds = new();
-    private string? _nextCursor;
-    private int _generation;
+    private readonly HomeListingFeed _feed;
+    private readonly HomeComparisonState _comparison;
+    private readonly HomeAuthSession _authSession;
     private ActiveListingFiltersDto? _appliedFilters;
-    private RoomType? _draftRoomType;
-    private CampusOption? _draftCampus;
-    private int _draftDistanceKm = HomeFilterOptions.DefaultDistanceKm;
+    private readonly HomeFilterDraft _filterDraft = new();
     private bool _hasLoaded;
 
     [ObservableProperty]
@@ -44,25 +34,7 @@ public partial class HomeViewModel : ObservableObject
     public partial string SearchQuery { get; set; } = string.Empty;
 
     [ObservableProperty]
-    public partial bool IsBusy { get; set; }
-
-    [ObservableProperty]
     public partial bool IsRefreshing { get; set; }
-
-    [ObservableProperty]
-    public partial bool IsLoadingMore { get; set; }
-
-    [ObservableProperty]
-    public partial bool HasMore { get; set; }
-
-    [ObservableProperty]
-    public partial string ResultsText { get; set; }
-
-    [ObservableProperty]
-    public partial string EmptyMessage { get; set; }
-
-    [ObservableProperty]
-    public partial string ErrorMessage { get; set; }
 
     [ObservableProperty]
     public partial HomeListingItem? SelectedListing { get; set; }
@@ -85,41 +57,21 @@ public partial class HomeViewModel : ObservableObject
     [ObservableProperty]
     public partial string FilterError { get; set; }
 
-    [ObservableProperty]
-    public partial int TotalCount { get; set; }
-
-    [ObservableProperty]
-    public partial bool IsTotalCountCapped { get; set; }
-
-    [ObservableProperty]
-    public partial string CompareHint { get; set; } = string.Empty;
-
-    [ObservableProperty]
-    public partial bool IsSignedIn { get; set; }
-
-    [ObservableProperty]
-    public partial string SignedInBadgeText { get; set; } = string.Empty;
-
     public HomeViewModel(
-        IApiClient apiClient,
+        IListingsApiClient apiClient,
         IErrorHandler errorHandler,
         INavigationService navigationService,
         IRoomComparisonStore comparisonStore,
         AuthService? authService = null)
     {
-        _apiClient = apiClient;
         _errorHandler = errorHandler;
         _navigationService = navigationService;
-        _comparisonStore = comparisonStore;
-        _authService = authService;
-        _uiContext = SynchronizationContext.Current;
-        if (_authService is not null)
-        {
-            AttachAuthSession();
-        }
-        ResultsText = "Đang tải phòng trọ…";
-        EmptyMessage = "Đang tải phòng trọ…";
-        ErrorMessage = string.Empty;
+        _feed = new HomeListingFeed(apiClient, errorHandler, comparisonStore);
+        _feed.PropertyChanged += OnFeedPropertyChanged;
+        _comparison = new HomeComparisonState(comparisonStore);
+        _comparison.PropertyChanged += OnComparisonPropertyChanged;
+        _authSession = new HomeAuthSession(authService);
+        _authSession.PropertyChanged += OnAuthPropertyChanged;
         FilterError = string.Empty;
         PriceMinText = string.Empty;
         PriceMaxText = string.Empty;
@@ -162,7 +114,29 @@ public partial class HomeViewModel : ObservableObject
         PriceChips.Add(new FilterChip("Từ 5 triệu", ("5", ""), SelectPriceChip));
     }
 
-    public ObservableCollection<HomeListingItem> Listings { get; } = new();
+    public ObservableCollection<HomeListingItem> Listings => _feed.Listings;
+
+    public bool IsBusy => _feed.IsBusy;
+
+    public bool IsLoadingMore => _feed.IsLoadingMore;
+
+    public bool HasMore => _feed.HasMore;
+
+    public string ResultsText => _feed.ResultsText;
+
+    public string EmptyMessage => _feed.EmptyMessage;
+
+    public string ErrorMessage => _feed.ErrorMessage;
+
+    public int TotalCount => _feed.TotalCount;
+
+    public bool IsTotalCountCapped => _feed.IsTotalCountCapped;
+
+    public string CompareHint => _comparison.CompareHint;
+
+    public bool IsSignedIn => _authSession.IsSignedIn;
+
+    public string SignedInBadgeText => _authSession.SignedInBadgeText;
 
     public ObservableCollection<FilterSummaryChip> ActiveFilterChips { get; } = new();
 
@@ -190,68 +164,99 @@ public partial class HomeViewModel : ObservableObject
 
     public bool HasNoSuggestions => CampusSuggestions.Count == 0;
 
-    public bool HasListings => Listings.Count > 0;
+    public bool HasListings => _feed.HasListings;
 
-    public bool ShowLoadingState => IsBusy && Listings.Count == 0;
+    public bool ShowLoadingState => _feed.ShowLoadingState;
 
-    public bool ShowEmptyState => !IsBusy && !HasError && Listings.Count == 0;
+    public bool ShowEmptyState => _feed.ShowEmptyState;
 
     public bool CanApplyFilters => !IsBusy;
 
     public bool HasActiveFilters => ActiveFilterChips.Count > 0;
 
-    public bool IsDistanceEnabled => _draftCampus is not null;
+    public bool IsDistanceEnabled => _filterDraft.Campus is not null;
 
     public bool HasFilterError => !string.IsNullOrEmpty(FilterError);
 
-    public bool HasError => !string.IsNullOrEmpty(ErrorMessage);
+    public bool HasError => _feed.HasError;
 
-    public int ComparisonCount => _comparisonStore.Rooms.Count;
+    public int ComparisonCount => _comparison.ComparisonCount;
 
-    public bool HasComparison => ComparisonCount > 0;
+    public bool HasComparison => _comparison.HasComparison;
 
     public bool ShowComparisonBar => HasComparison && !IsSearchOpen;
 
     public string ComparisonBarText => $"So sánh ({ComparisonCount})";
 
-    public bool HasCompareHint => !string.IsNullOrEmpty(CompareHint);
+    public bool HasCompareHint => _comparison.HasCompareHint;
 
-    public bool CanLoadMore => HasMore
-        && _nextCursor is not null
-        && !IsBusy
-        && !IsLoadingMore
-        && !HasError
-        && Listings.Count > 0;
-
-    partial void OnIsLoadingMoreChanged(bool value) => OnPropertyChanged(nameof(CanLoadMore));
+    public bool CanLoadMore => _feed.CanLoadMore;
 
     partial void OnIsSearchOpenChanged(bool value) => OnPropertyChanged(nameof(ShowComparisonBar));
 
-    partial void OnCompareHintChanged(string value) => OnPropertyChanged(nameof(HasCompareHint));
-
-    partial void OnIsBusyChanged(bool value)
-    {
-        OnPropertyChanged(nameof(CanLoadMore));
-        OnPropertyChanged(nameof(ShowLoadingState));
-        OnPropertyChanged(nameof(ShowEmptyState));
-        OnPropertyChanged(nameof(CanApplyFilters));
-        ApplyFiltersCommand.NotifyCanExecuteChanged();
-        ClearFiltersCommand.NotifyCanExecuteChanged();
-        foreach (var chip in ActiveFilterChips)
-            (chip.RemoveCommand as IAsyncRelayCommand)?.NotifyCanExecuteChanged();
-    }
-
-
-    partial void OnHasMoreChanged(bool value) => OnPropertyChanged(nameof(CanLoadMore));
-
-    partial void OnErrorMessageChanged(string value)
-    {
-        OnPropertyChanged(nameof(HasError));
-        OnPropertyChanged(nameof(CanLoadMore));
-        OnPropertyChanged(nameof(ShowEmptyState));
-    }
-
     partial void OnFilterErrorChanged(string value) => OnPropertyChanged(nameof(HasFilterError));
+
+    private void OnFeedPropertyChanged(object? sender, PropertyChangedEventArgs e)
+    {
+        switch (e.PropertyName)
+        {
+            case nameof(HomeListingFeed.IsBusy):
+                OnPropertyChanged(nameof(IsBusy));
+                OnPropertyChanged(nameof(ShowLoadingState));
+                OnPropertyChanged(nameof(ShowEmptyState));
+                OnPropertyChanged(nameof(CanApplyFilters));
+                ApplyFiltersCommand.NotifyCanExecuteChanged();
+                ClearFiltersCommand.NotifyCanExecuteChanged();
+                foreach (var chip in ActiveFilterChips)
+                    (chip.RemoveCommand as IAsyncRelayCommand)?.NotifyCanExecuteChanged();
+                break;
+            case nameof(HomeListingFeed.IsLoadingMore):
+            case nameof(HomeListingFeed.HasMore):
+                OnPropertyChanged(nameof(IsLoadingMore));
+                OnPropertyChanged(nameof(HasMore));
+                OnPropertyChanged(nameof(CanLoadMore));
+                break;
+            case nameof(HomeListingFeed.HasError):
+                OnPropertyChanged(nameof(ErrorMessage));
+                OnPropertyChanged(nameof(HasError));
+                OnPropertyChanged(nameof(ShowEmptyState));
+                OnPropertyChanged(nameof(CanLoadMore));
+                break;
+            case nameof(HomeListingFeed.HasListings):
+            case nameof(HomeListingFeed.ShowEmptyState):
+            case nameof(HomeListingFeed.ShowLoadingState):
+            case nameof(HomeListingFeed.CanLoadMore):
+                OnPropertyChanged(e.PropertyName);
+                break;
+            default:
+                OnPropertyChanged(e.PropertyName);
+                break;
+        }
+    }
+
+    private void OnComparisonPropertyChanged(object? sender, PropertyChangedEventArgs e)
+    {
+        switch (e.PropertyName)
+        {
+            case nameof(HomeComparisonState.ComparisonCount):
+            case nameof(HomeComparisonState.HasComparison):
+                OnPropertyChanged(nameof(ComparisonCount));
+                OnPropertyChanged(nameof(HasComparison));
+                OnPropertyChanged(nameof(ShowComparisonBar));
+                OnPropertyChanged(nameof(ComparisonBarText));
+                break;
+            case nameof(HomeComparisonState.HasCompareHint):
+                OnPropertyChanged(nameof(CompareHint));
+                OnPropertyChanged(nameof(HasCompareHint));
+                break;
+            default:
+                OnPropertyChanged(e.PropertyName);
+                break;
+        }
+    }
+
+    private void OnAuthPropertyChanged(object? sender, PropertyChangedEventArgs e)
+        => OnPropertyChanged(e.PropertyName);
 
     partial void OnSearchQueryChanged(string value)
     {
@@ -374,44 +379,7 @@ public partial class HomeViewModel : ObservableObject
         if (IsBusy || IsLoadingMore || !CanLoadMore)
             return;
 
-        var generation = _generation;
-        using var linkedCancellation = CancellationTokenSource.CreateLinkedTokenSource(
-            cancellationToken, _searchCancellation?.Token ?? CancellationToken.None);
-        var requestToken = linkedCancellation.Token;
-        IsLoadingMore = true;
-        try
-        {
-            var page = await _apiClient.GetListingsAsync(
-                PageSize,
-                _nextCursor,
-                _appliedFilters,
-                requestToken);
-            if (generation != _generation)
-                return;
-
-            Append(page.Data);
-            _nextCursor = page.Pagination.NextCursor;
-            HasMore = page.Pagination.HasMore;
-            TotalCount = page.TotalCount;
-            IsTotalCountCapped = page.TotalCountCapped;
-            UpdateResultsText();
-        }
-        catch (OperationCanceledException) when (requestToken.IsCancellationRequested)
-        {
-        }
-        catch (Exception ex)
-        {
-            if (generation != _generation)
-                return;
-
-            ErrorMessage = "Không thể tải thêm phòng. Vui lòng thử lại.";
-            _errorHandler.HandleError(ex);
-        }
-        finally
-        {
-            if (generation == _generation)
-                IsLoadingMore = false;
-        }
+        await _feed.LoadMoreAsync(_appliedFilters, cancellationToken);
     }
 
     [RelayCommand(AllowConcurrentExecutions = false)]
@@ -459,27 +427,7 @@ public partial class HomeViewModel : ObservableObject
             return;
         }
 
-        if (_comparisonStore.Contains(listing.Id))
-        {
-            _comparisonStore.Remove(listing.Id);
-        }
-        else
-        {
-            var candidate = new ComparisonCandidate(
-                listing.Id,
-                listing.Title,
-                listing.CoverPhotoUrl,
-                listing.Price,
-                listing.AreaM2);
-            if (_comparisonStore.TryAdd(candidate) == RoomComparisonAddResult.LimitReached)
-            {
-                ShowCompareHint($"Chỉ so sánh được tối đa {_comparisonStore.MaxRooms} phòng.");
-                return;
-            }
-        }
-
-        listing.IsCompared = _comparisonStore.Contains(listing.Id);
-        NotifyComparisonState();
+        _comparison.Toggle(listing);
     }
 
     [RelayCommand]
@@ -500,7 +448,7 @@ public partial class HomeViewModel : ObservableObject
     {
         try
         {
-            if (_authService is null || !_authService.IsSignedIn)
+            if (!_authSession.IsSignedIn)
             {
                 await _navigationService.GoToLoginAsync();
                 return;
@@ -514,108 +462,13 @@ public partial class HomeViewModel : ObservableObject
         }
     }
 
-    public void AttachAuthSession()
-    {
-        if (_authService is null)
-        {
-            return;
-        }
+    public void AttachAuthSession() => _authSession.Attach();
 
-        if (!_isAuthSubscribed)
-        {
-            _authService.SessionChanged += OnAuthSessionChanged;
-            _isAuthSubscribed = true;
-        }
+    public void DetachAuthSession() => _authSession.Detach();
 
-        SyncAuthState();
-    }
+    public void SyncAuthState() => _authSession.Sync();
 
-    public void DetachAuthSession()
-    {
-        if (_authService is null || !_isAuthSubscribed)
-        {
-            return;
-        }
-
-        _authService.SessionChanged -= OnAuthSessionChanged;
-        _isAuthSubscribed = false;
-    }
-
-    private void OnAuthSessionChanged(object? sender, EventArgs e)
-    {
-        if (_uiContext is not null && SynchronizationContext.Current != _uiContext)
-        {
-            _uiContext.Post(_ => SyncAuthState(), null);
-            return;
-        }
-
-        SyncAuthState();
-    }
-
-    public void SyncAuthState()
-    {
-        if (_authService is null || !_authService.IsSignedIn)
-        {
-            IsSignedIn = false;
-            SignedInBadgeText = string.Empty;
-            return;
-        }
-
-        IsSignedIn = true;
-        SignedInBadgeText = string.IsNullOrWhiteSpace(_authService.CurrentDisplayName)
-            ? FormatRoleLabel(_authService.CurrentRole)
-            : _authService.CurrentDisplayName;
-    }
-
-    private static string FormatRoleLabel(AppUserRole? role) => role switch
-    {
-        AppUserRole.Landlord => "Chủ phòng",
-        AppUserRole.Moderator => "Kiểm duyệt viên",
-        AppUserRole.Admin => "Quản trị viên",
-        _ => "Sinh viên"
-    };
-
-    public void RefreshComparisonState()
-    {
-        foreach (var listing in Listings)
-        {
-            listing.IsCompared = _comparisonStore.Contains(listing.Id);
-        }
-
-        NotifyComparisonState();
-    }
-
-    private void NotifyComparisonState()
-    {
-        OnPropertyChanged(nameof(ComparisonCount));
-        OnPropertyChanged(nameof(HasComparison));
-        OnPropertyChanged(nameof(ShowComparisonBar));
-        OnPropertyChanged(nameof(ComparisonBarText));
-    }
-
-    private void ShowCompareHint(string message)
-    {
-        CompareHint = message;
-        _compareHintCancellation?.Cancel();
-        _compareHintCancellation?.Dispose();
-        var cancellation = new CancellationTokenSource();
-        _compareHintCancellation = cancellation;
-        _ = ClearCompareHintAsync(cancellation.Token);
-    }
-
-    private async Task ClearCompareHintAsync(CancellationToken token)
-    {
-        try
-        {
-            await Task.Delay(2500, token);
-        }
-        catch (OperationCanceledException)
-        {
-            return;
-        }
-
-        CompareHint = string.Empty;
-    }
+    public void RefreshComparisonState() => _comparison.Refresh(Listings);
 
     [RelayCommand]
     private void ToggleFilterPanel()
@@ -670,133 +523,18 @@ public partial class HomeViewModel : ObservableObject
 
     private async Task LoadFirstPageAsync(CancellationToken cancellationToken)
     {
-        var generation = ++_generation;
         _hasLoaded = true;
-        _searchCancellation?.Cancel();
-        _searchCancellation?.Dispose();
-        var requestCancellation = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
-        _searchCancellation = requestCancellation;
-        var requestToken = requestCancellation.Token;
-        IsBusy = true;
-        IsLoadingMore = false;
-        _nextCursor = null;
-        HasMore = false;
-        TotalCount = 0;
-        IsTotalCountCapped = false;
-        Reset(Array.Empty<ListingSummaryDto>());
-        ResultsText = "Đang cập nhật số phòng…";
-        ErrorMessage = string.Empty;
-        EmptyMessage = "Đang tải phòng trọ…";
-        try
-        {
-            var page = await _apiClient.GetListingsAsync(
-                PageSize,
-                cursor: null,
-                _appliedFilters,
-                requestToken);
-            if (generation != _generation)
-                return;
-
-            Reset(page.Data);
-            _nextCursor = page.Pagination.NextCursor;
-            HasMore = page.Pagination.HasMore;
-            TotalCount = page.TotalCount;
-            IsTotalCountCapped = page.TotalCountCapped;
-            UpdateResultsText();
-            EmptyMessage = HasActiveFilters
-                ? "Không tìm thấy phòng phù hợp. Hãy thử nới lỏng bộ lọc."
-                : "Hiện chưa có phòng nào được đăng.";
-        }
-        catch (OperationCanceledException) when (requestToken.IsCancellationRequested)
-        {
-            if (generation == _generation)
-            {
-                ResultsText = "Đã dừng tải phòng.";
-                EmptyMessage = "Đã dừng tải phòng. Hãy tải lại để tiếp tục.";
-            }
-        }
-        catch (Exception ex)
-        {
-            if (generation != _generation)
-                return;
-
-            Reset(Array.Empty<ListingSummaryDto>());
-            _nextCursor = null;
-            HasMore = false;
-            TotalCount = 0;
-            IsTotalCountCapped = false;
-            ResultsText = "Chưa tải được phòng trọ.";
-            EmptyMessage = "Chưa tải được phòng trọ.";
-            ErrorMessage = "Không thể tải danh sách phòng. Vui lòng thử lại.";
-            _errorHandler.HandleError(ex);
-        }
-        finally
-        {
-            if (generation == _generation)
-            {
-                IsBusy = false;
-                IsRefreshing = false;
-            }
-        }
+        await _feed.LoadFirstPageAsync(_appliedFilters, cancellationToken);
     }
 
     private bool TryBuildFilters(out ActiveListingFiltersDto? filters, out string error)
-    {
-        filters = null;
-
-        if (!TryParsePrice(PriceMinText, out var minPrice, out error)
-            || !TryParsePrice(PriceMaxText, out var maxPrice, out error)
-            || !TryParseArea(AreaMinText, out var minArea, out error)
-            || !TryParseArea(AreaMaxText, out var maxArea, out error))
-        {
-            return false;
-        }
-
-        if (minPrice is { } lowestPrice && maxPrice is { } highestPrice && lowestPrice > highestPrice)
-        {
-            error = "Giá tối thiểu không được lớn hơn giá tối đa.";
-            return false;
-        }
-
-        if (minArea is { } smallestArea && maxArea is { } largestArea && smallestArea > largestArea)
-        {
-            error = "Diện tích tối thiểu không được lớn hơn diện tích tối đa.";
-            return false;
-        }
-
-        double? campusLat = null;
-        double? campusLng = null;
-        double? maxDistanceKm = null;
-        if (_draftCampus is { } campus)
-        {
-            campusLat = campus.Lat;
-            campusLng = campus.Lng;
-            maxDistanceKm = _draftDistanceKm;
-        }
-
-        var hasFilters = minPrice is not null
-            || maxPrice is not null
-            || minArea is not null
-            || maxArea is not null
-            || _draftRoomType is not null
-            || _draftCampus is not null;
-
-        if (hasFilters)
-        {
-            filters = new ActiveListingFiltersDto(
-                minPrice,
-                maxPrice,
-                minArea,
-                maxArea,
-                null,
-                _draftRoomType,
-                campusLat,
-                campusLng,
-                maxDistanceKm);
-        }
-
-        return true;
-    }
+        => _filterDraft.TryBuild(
+            PriceMinText,
+            PriceMaxText,
+            AreaMinText,
+            AreaMaxText,
+            out filters,
+            out error);
 
     private void SyncDraftWithAppliedFilters()
     {
@@ -806,20 +544,21 @@ public partial class HomeViewModel : ObservableObject
             return;
         }
 
-        PriceMinText = filters.MinPrice is { } minPrice ? FormatMillions(minPrice) : string.Empty;
-        PriceMaxText = filters.MaxPrice is { } maxPrice ? FormatMillions(maxPrice) : string.Empty;
-        AreaMinText = filters.MinAreaM2 is { } minArea ? FormatNumber(minArea) : string.Empty;
-        AreaMaxText = filters.MaxAreaM2 is { } maxArea ? FormatNumber(maxArea) : string.Empty;
+        PriceMinText = filters.MinPrice is { } minPrice
+            ? HomeFilterDraft.FormatMillions(minPrice)
+            : string.Empty;
+        PriceMaxText = filters.MaxPrice is { } maxPrice
+            ? HomeFilterDraft.FormatMillions(maxPrice)
+            : string.Empty;
+        AreaMinText = filters.MinAreaM2 is { } minArea
+            ? HomeFilterDraft.FormatNumber(minArea)
+            : string.Empty;
+        AreaMaxText = filters.MaxAreaM2 is { } maxArea
+            ? HomeFilterDraft.FormatNumber(maxArea)
+            : string.Empty;
 
-        SelectRoomTypeChip(filters.RoomType);
-
-        var campus = filters.CampusLat is { } lat && filters.CampusLng is { } lng
-            ? HomeFilterOptions.Campuses.FirstOrDefault(option => option.Lat == lat && option.Lng == lng)
-            : null;
-        SelectCampusChip(campus);
-        SelectDistanceChip(filters.MaxDistanceKm is { } kilometres
-            ? (int)kilometres
-            : HomeFilterOptions.DefaultDistanceKm);
+        _filterDraft.SyncFrom(filters);
+        ApplyDraftSelectionsToChips();
     }
 
     private void ResetFilterDraft()
@@ -828,9 +567,15 @@ public partial class HomeViewModel : ObservableObject
         PriceMaxText = string.Empty;
         AreaMinText = string.Empty;
         AreaMaxText = string.Empty;
-        SelectRoomTypeChip(null);
-        SelectCampusChip(null);
-        SelectDistanceChip(HomeFilterOptions.DefaultDistanceKm);
+        _filterDraft.Reset();
+        ApplyDraftSelectionsToChips();
+    }
+
+    private void ApplyDraftSelectionsToChips()
+    {
+        SelectRoomTypeChip(_filterDraft.RoomType);
+        SelectCampusChip(_filterDraft.Campus);
+        SelectDistanceChip(_filterDraft.DistanceKm);
     }
 
     private void RebuildActiveFilterChips()
@@ -839,10 +584,10 @@ public partial class HomeViewModel : ObservableObject
 
         if (_appliedFilters is { } filters)
         {
-            if (DescribePrice(filters.MinPrice, filters.MaxPrice) is { } price)
+            if (HomeFilterDraft.DescribePrice(filters.MinPrice, filters.MaxPrice) is { } price)
                 ActiveFilterChips.Add(CreateSummaryChip(price, "price"));
 
-            if (DescribeArea(filters.MinAreaM2, filters.MaxAreaM2) is { } area)
+            if (HomeFilterDraft.DescribeArea(filters.MinAreaM2, filters.MaxAreaM2) is { } area)
                 ActiveFilterChips.Add(CreateSummaryChip(area, "area"));
 
             if (filters.RoomType is { } roomType)
@@ -861,7 +606,7 @@ public partial class HomeViewModel : ObservableObject
                 var campus = HomeFilterOptions.Campuses
                     .FirstOrDefault(option => option.Lat == lat && option.Lng == lng);
                 var name = campus?.Name ?? "Trường";
-                ActiveFilterChips.Add(CreateSummaryChip($"{name} · {FormatNumber(maxDistanceKm)} km", "campus"));
+                ActiveFilterChips.Add(CreateSummaryChip($"{name} · {HomeFilterDraft.FormatNumber(maxDistanceKm)} km", "campus"));
             }
         }
 
@@ -899,14 +644,14 @@ public partial class HomeViewModel : ObservableObject
 
     private void SelectRoomTypeChip(RoomType? roomType)
     {
-        _draftRoomType = roomType;
+        _filterDraft.SelectRoomType(roomType);
         foreach (var chip in RoomTypeChips)
             chip.IsSelected = Equals(chip.Value, roomType);
     }
 
     private void SelectCampusChip(CampusOption? campus)
     {
-        _draftCampus = campus;
+        _filterDraft.SelectCampus(campus);
         foreach (var chip in CampusChips)
             chip.IsSelected = Equals(chip.Value, campus);
 
@@ -915,127 +660,9 @@ public partial class HomeViewModel : ObservableObject
 
     private void SelectDistanceChip(int kilometres)
     {
-        _draftDistanceKm = kilometres;
+        _filterDraft.SelectDistance(kilometres);
         foreach (var chip in DistanceChips)
             chip.IsSelected = Equals(chip.Value, kilometres);
     }
 
-    private void UpdateResultsText()
-    {
-        if (TotalCount == 0)
-        {
-            ResultsText = HasActiveFilters ? "0 phòng phù hợp." : "Chưa có phòng nào.";
-            return;
-        }
-
-        ResultsText = IsTotalCountCapped
-            ? $"{SearchLimits.TotalCountLimit.ToString("N0", Vietnamese)}+ phòng phù hợp"
-            : $"{TotalCount.ToString("N0", Vietnamese)} phòng phù hợp";
-    }
-
-    private static bool TryParsePrice(string? text, out long? value, out string error)
-    {
-        value = null;
-        error = string.Empty;
-        if (string.IsNullOrWhiteSpace(text))
-            return true;
-
-        if (!TryParseNumber(text, out var millions) || millions < 0)
-        {
-            error = "Giá thuê phải là số không âm (triệu đồng).";
-            return false;
-        }
-
-        var wholeVnd = millions * 1_000_000d;
-        // long.MaxValue rounds to 2^63 as a double; reject that exclusive bound
-        // before converting so a large valid-looking input cannot wrap negative.
-        if (!double.IsFinite(wholeVnd) || wholeVnd >= 9223372036854775808d)
-        {
-            error = "Giá thuê quá lớn.";
-            return false;
-        }
-
-        value = (long)Math.Round(wholeVnd, MidpointRounding.AwayFromZero);
-        return true;
-    }
-
-    private static bool TryParseArea(string? text, out double? value, out string error)
-    {
-        value = null;
-        error = string.Empty;
-        if (string.IsNullOrWhiteSpace(text))
-            return true;
-
-        if (!TryParseNumber(text, out var area) || area < 0)
-        {
-            error = "Diện tích phải là số không âm (m²).";
-            return false;
-        }
-
-        value = area;
-        return true;
-    }
-
-    private static bool TryParseNumber(string text, out double value)
-    {
-        var normalized = text.Trim().Replace(',', '.');
-        return double.TryParse(normalized, NumberStyles.Float, CultureInfo.InvariantCulture, out value)
-            && double.IsFinite(value);
-    }
-
-    private static string? DescribePrice(long? min, long? max)
-    {
-        if (min is null && max is null)
-            return null;
-
-        if (min is { } lowest && max is { } highest)
-            return $"Giá {FormatMillions(lowest)} – {FormatMillions(highest)} triệu";
-
-        if (min is { } onlyMin)
-            return $"Giá từ {FormatMillions(onlyMin)} triệu";
-
-        return max is { } onlyMax ? $"Giá tối đa {FormatMillions(onlyMax)} triệu" : null;
-    }
-
-    private static string? DescribeArea(double? min, double? max)
-    {
-        if (min is null && max is null)
-            return null;
-
-        if (min is { } smallest && max is { } largest)
-            return $"DT {FormatNumber(smallest)} – {FormatNumber(largest)} m²";
-
-        if (min is { } onlyMin)
-            return $"DT từ {FormatNumber(onlyMin)} m²";
-
-        return max is { } onlyMax ? $"DT tối đa {FormatNumber(onlyMax)} m²" : null;
-    }
-
-    private static string FormatMillions(long vnd) => FormatNumber(vnd / 1_000_000d);
-
-    private static string FormatNumber(double value) => value.ToString("0.##", Vietnamese);
-
-    private void Reset(IReadOnlyList<ListingSummaryDto> listings)
-    {
-        _listingIds.Clear();
-        Listings.Clear();
-        Append(listings);
-    }
-
-    private void Append(IEnumerable<ListingSummaryDto> listings)
-    {
-        foreach (var listing in listings)
-        {
-            if (_listingIds.Add(listing.Id))
-            {
-                var item = HomeListingItem.FromDto(listing);
-                item.IsCompared = _comparisonStore.Contains(item.Id);
-                Listings.Add(item);
-            }
-        }
-        OnPropertyChanged(nameof(CanLoadMore));
-        OnPropertyChanged(nameof(ShowEmptyState));
-        OnPropertyChanged(nameof(ShowLoadingState));
-        OnPropertyChanged(nameof(HasListings));
-    }
 }
