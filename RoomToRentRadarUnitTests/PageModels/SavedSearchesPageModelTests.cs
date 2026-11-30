@@ -28,6 +28,7 @@ public class SavedSearchesPageModelTests
     private SavedSearchDraftStore _draftStore = null!;
     private ICampusSelectionService _campusSelection = null!;
     private INavigationService _navigation = null!;
+    private INotificationPermissionService _notificationPermission = null!;
 
     [SetUp]
     public void SetUp()
@@ -40,6 +41,8 @@ public class SavedSearchesPageModelTests
         _campusSelection.SelectedCampusId.Returns("ICTU");
         _campusSelection.CachedCampuses.Returns([Ictu, Tuaf]);
         _navigation = Substitute.For<INavigationService>();
+        _notificationPermission = Substitute.For<INotificationPermissionService>();
+        _notificationPermission.IsGrantedAsync().Returns(true);
     }
 
     [TearDown]
@@ -50,7 +53,8 @@ public class SavedSearchesPageModelTests
         _criteriaStore,
         _draftStore,
         _campusSelection,
-        _navigation);
+        _navigation,
+        _notificationPermission);
 
     private static SavedSearchDto SampleDto(
         string id = "ss-1",
@@ -298,5 +302,71 @@ public class SavedSearchesPageModelTests
             Assert.That(model.TitleText, Is.EqualTo(AppResources.GetString("SavedSearches_Title")));
             Assert.That(model.Items[0].AlertBadgeText, Is.EqualTo(AppResources.GetString("SavedSearches_Alert_Active")));
         });
+    }
+
+    [Test]
+    public async Task SubmitSheetAsync_CreateWithAlertsEnabledAndPermissionDenied_RequestsPermissionAndStillCreates()
+    {
+        _notificationPermission.IsGrantedAsync().Returns(false);
+        _notificationPermission.RequestAsync().Returns(false);
+        _gateway.ListMySavedSearchesAsync(Arg.Any<CancellationToken>())
+            .Returns(Array.Empty<SavedSearchDto>());
+        _gateway.CreateSavedSearchAsync(Arg.Any<CreateSavedSearchRequest>(), Arg.Any<CancellationToken>())
+            .Returns(SampleDto("ss-new", "Alerts On", "ICTU", AlertState.Active));
+        var model = CreateModel();
+        await model.AppearAsync();
+        model.OpenSaveCurrentSheetCommand.Execute(null);
+        model.SheetName = "Alerts On";
+        model.SheetAlertsEnabled = true;
+
+        await model.SubmitSheetCommand.ExecuteAsync(null);
+
+        await _notificationPermission.Received(1).RequestAsync();
+        await _gateway.Received(1).CreateSavedSearchAsync(
+            Arg.Is<CreateSavedSearchRequest>(r => r.AlertState == AlertState.Active),
+            Arg.Any<CancellationToken>());
+        Assert.That(model.IsSheetOpen, Is.False);
+    }
+
+    [Test]
+    public async Task SubmitSheetAsync_CreateWithAlertsDisabled_DoesNotRequestNotificationPermission()
+    {
+        _notificationPermission.IsGrantedAsync().Returns(false);
+        _gateway.ListMySavedSearchesAsync(Arg.Any<CancellationToken>())
+            .Returns(Array.Empty<SavedSearchDto>());
+        _gateway.CreateSavedSearchAsync(Arg.Any<CreateSavedSearchRequest>(), Arg.Any<CancellationToken>())
+            .Returns(SampleDto("ss-new", "Alerts Off", "ICTU", AlertState.Off));
+        var model = CreateModel();
+        await model.AppearAsync();
+        model.OpenSaveCurrentSheetCommand.Execute(null);
+        model.SheetName = "Alerts Off";
+        model.SheetAlertsEnabled = false;
+
+        await model.SubmitSheetCommand.ExecuteAsync(null);
+
+        await _notificationPermission.DidNotReceive().RequestAsync();
+    }
+
+    [Test]
+    public async Task CycleAlertStateAsync_TransitionToActive_RequestsNotificationPermission()
+    {
+        _notificationPermission.IsGrantedAsync().Returns(false);
+        _notificationPermission.RequestAsync().Returns(true);
+        _gateway.ListMySavedSearchesAsync(Arg.Any<CancellationToken>())
+            .Returns([SampleDto(alertState: AlertState.Off)]);
+        _gateway.SetSavedSearchAlertAsync("ss-1", Arg.Is<SetAlertStateRequest>(r => r.AlertState == AlertState.Active), Arg.Any<CancellationToken>())
+            .Returns(SampleDto(alertState: AlertState.Active));
+        _gateway.SetSavedSearchAlertAsync("ss-1", Arg.Is<SetAlertStateRequest>(r => r.AlertState == AlertState.Paused), Arg.Any<CancellationToken>())
+            .Returns(SampleDto(alertState: AlertState.Paused));
+        var model = CreateModel();
+        await model.AppearAsync();
+
+        // Off -> Active requests permission
+        await model.CycleAlertStateCommand.ExecuteAsync(model.Items[0]);
+        await _notificationPermission.Received(1).RequestAsync();
+
+        // Active -> Paused does not request permission again
+        await model.CycleAlertStateCommand.ExecuteAsync(model.Items[0]);
+        await _notificationPermission.Received(1).RequestAsync();
     }
 }

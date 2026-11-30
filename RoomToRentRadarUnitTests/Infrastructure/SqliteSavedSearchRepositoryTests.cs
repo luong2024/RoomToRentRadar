@@ -97,10 +97,13 @@ public class SqliteSavedSearchRepositoryTests
     {
         await _repository.AddAsync(BuildSavedSearch("ss-1", "user-1", "Mine"));
 
-        Assert.Multiple(async () =>
+        var owned = await _repository.GetOwnedByIdAsync("ss-1", "user-1");
+        var other = await _repository.GetOwnedByIdAsync("ss-1", "user-2");
+
+        Assert.Multiple(() =>
         {
-            Assert.That(await _repository.GetOwnedByIdAsync("ss-1", "user-1"), Is.Not.Null);
-            Assert.That(await _repository.GetOwnedByIdAsync("ss-1", "user-2"), Is.Null);
+            Assert.That(owned, Is.Not.Null);
+            Assert.That(other, Is.Null);
         });
     }
 
@@ -130,8 +133,31 @@ public class SqliteSavedSearchRepositoryTests
         var saved = BuildSavedSearch("ss-1", "user-1", "ToDelete");
         await _repository.AddAsync(saved);
 
+        var conn = _dbContext.CreateOpenConnection();
+        using (var cmd = conn.CreateCommand())
+        {
+            cmd.CommandText = """
+                INSERT INTO Rooms (
+                    Id, LandlordId, Title, RoomType, MonthlyRentVnd, DepositVnd, AreaM2,
+                    AddressLine, Ward, District, Latitude, Longitude, Status, LastUpdatedAtUtc, CreatedAtUtc
+                ) VALUES (
+                    'room-1', 'user-2', 'Phòng test', 'BoardingRoom', 1800000, 1800000, 20.0,
+                    'Ngõ 1', 'Tân Thịnh', 'TP. Thái Nguyên', 21.585, 105.807, 'Available',
+                    '2026-11-20T08:00:00.0000000Z', '2026-11-20T08:00:00.0000000Z'
+                );
+                INSERT INTO SavedSearchAlertLogs (SavedSearchId, RoomId, WasPushed, LocalDate, CreatedAtUtc)
+                VALUES ('ss-1', 'room-1', 1, '2026-11-20', '2026-11-20T08:00:00.0000000Z');
+                """;
+            cmd.ExecuteNonQuery();
+        }
+
         Assert.That(await _repository.DeleteOwnedAsync("ss-1", "user-2"), Is.False);
         Assert.That(await _repository.DeleteOwnedAsync("ss-1", "user-1"), Is.True);
         Assert.That(await _repository.GetOwnedByIdAsync("ss-1", "user-1"), Is.Null);
+
+        using var checkCmd = conn.CreateCommand();
+        checkCmd.CommandText = "SELECT COUNT(1) FROM SavedSearchAlertLogs WHERE SavedSearchId = 'ss-1';";
+        var remainingLogs = Convert.ToInt64(checkCmd.ExecuteScalar(), System.Globalization.CultureInfo.InvariantCulture);
+        Assert.That(remainingLogs, Is.Zero);
     }
 }
