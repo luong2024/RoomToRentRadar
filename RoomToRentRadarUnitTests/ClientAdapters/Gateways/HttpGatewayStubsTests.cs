@@ -8,10 +8,12 @@ using RoomToRentRadar.Client.Adapters.Http;
 using RoomToRentRadar.Domain.Enums;
 using RoomToRentRadar.Ports.Contracts.Common;
 using RoomToRentRadar.Ports.Contracts.Requests.Profile;
+using RoomToRentRadar.Ports.Contracts.Requests.Reports;
 using RoomToRentRadar.Ports.Contracts.Requests.Rooms;
 using RoomToRentRadar.Ports.Contracts.Responses.Auth;
 using RoomToRentRadar.Ports.Contracts.Responses.Campuses;
 using RoomToRentRadar.Ports.Contracts.Responses.Photos;
+using RoomToRentRadar.Ports.Contracts.Responses.Reports;
 using RoomToRentRadar.Ports.Contracts.Responses.Rooms;
 
 namespace RoomToRentRadarUnitTests.ClientAdapters.Gateways;
@@ -37,7 +39,7 @@ public class HttpGatewayStubsTests
         GatewayInterfaces.SelectMany(t => t.GetMethods()).ToArray();
 
     private static readonly string[] RealOperationIds =
-        ["searchRooms", "searchRoomsInArea", "listCampuses", "getRoomDetail", "getSimilarRooms", "getRoomTravelTimes", "updateMyProfile"];
+        ["searchRooms", "searchRoomsInArea", "listCampuses", "getRoomDetail", "getSimilarRooms", "getRoomTravelTimes", "updateMyProfile", "reportRoom"];
 
     private static IEnumerable<TestCaseData> StubCases() =>
         GatewayMethods
@@ -75,7 +77,7 @@ public class HttpGatewayStubsTests
     {
         var stubMethods = GatewayMethods.Where(m => !RealOperationIds.Contains(OperationId(m))).ToArray();
         Assert.That(GatewayMethods, Has.Length.EqualTo(50));
-        Assert.That(stubMethods, Has.Length.EqualTo(43));
+        Assert.That(stubMethods, Has.Length.EqualTo(42));
         foreach (var method in stubMethods)
         {
             var task = InvokeWithDefaultArgs(method);
@@ -93,6 +95,8 @@ public class HttpGatewayStubsTests
             "/api/rooms/room-1/similar" => Json(Array.Empty<RoomCardDto>()),
             "/api/rooms/room-1/travel-times" => Json(new TravelTimesDto("ICTU", 0.5, false, [])),
             "/api/me/profile" => Json(SampleProfile()),
+            "/api/rooms/room-1/reports" => Json(new ReportCreatedDto(
+                "rpt-1", ReportStatus.Open, new DateTime(2026, 11, 30, 8, 0, 0, DateTimeKind.Utc)), HttpStatusCode.Created),
             _ => new HttpResponseMessage(HttpStatusCode.NotFound)
         });
         using var client = new HttpClient(stub) { BaseAddress = new Uri("http://localhost") };
@@ -106,6 +110,8 @@ public class HttpGatewayStubsTests
         var travelTimes = await new HttpRoomGateway(client).GetRoomTravelTimesAsync("room-1");
         var profile = await new HttpProfileGateway(client)
             .UpdateMyProfileAsync(new UpdateMyProfileRequest(null, null, "ICTU", null));
+        var report = await new HttpReportGateway(client)
+            .ReportRoomAsync("room-1", new CreateReportRequest(ReportReason.Scam, null));
 
         Assert.That(page.TotalCount, Is.EqualTo(0));
         Assert.That(area.TotalCount, Is.EqualTo(0));
@@ -114,6 +120,7 @@ public class HttpGatewayStubsTests
         Assert.That(similar, Is.Empty);
         Assert.That(travelTimes.CampusId, Is.EqualTo("ICTU"));
         Assert.That(profile.Id, Is.EqualTo("user-1"));
+        Assert.That(report.Id, Is.EqualTo("rpt-1"));
         Assert.That(stub.CountForPath("/api/me/profile"), Is.EqualTo(1));
         Assert.That(stub.CountForPath("/api/rooms"), Is.EqualTo(1));
         Assert.That(stub.CountForPath("/api/campuses"), Is.EqualTo(1));
@@ -121,6 +128,7 @@ public class HttpGatewayStubsTests
         Assert.That(stub.CountForPath("/api/rooms/room-1"), Is.EqualTo(1));
         Assert.That(stub.CountForPath("/api/rooms/room-1/similar"), Is.EqualTo(1));
         Assert.That(stub.CountForPath("/api/rooms/room-1/travel-times"), Is.EqualTo(1));
+        Assert.That(stub.CountForPath("/api/rooms/room-1/reports"), Is.EqualTo(1));
     }
 
     [Test]
@@ -216,8 +224,8 @@ public class HttpGatewayStubsTests
         return map;
     }
 
-    private static HttpResponseMessage Json(object body) =>
-        new(HttpStatusCode.OK)
+    private static HttpResponseMessage Json(object body, HttpStatusCode status = HttpStatusCode.OK) =>
+        new(status)
         {
             Content = new StringContent(
                 JsonSerializer.Serialize(body, ApiResponseReader.JsonOptions), Encoding.UTF8, "application/json")
