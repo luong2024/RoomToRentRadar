@@ -24,6 +24,7 @@ public static class ServiceCollectionExtensions
     public static IServiceCollection AddMobileInfrastructure(this IServiceCollection services)
     {
         services.AddSingleton<IErrorHandler, ModalErrorHandler>();
+        services.AddSingleton<INavigationService, ShellNavigationService>();
         // Secure storage abstraction for token persistence
         services.AddSingleton<ISecureStorage>(SecureStorage.Default);
         services.AddSingleton<ISecureStorageService, MauiSecureStorageService>();
@@ -74,7 +75,15 @@ public static class ServiceCollectionExtensions
         services.AddTransient<HomePage>();
         services.AddTransient<AuthViewModel>();
         services.AddTransient<AuthPage>();
+#if DEBUG
+        services.AddTransient<RoomListingsService>();
+        services.AddSingleton<MockRoomListingsService>();
+        services.AddTransient<IRoomListingsService>(sp => new FallbackRoomListingsService(
+            sp.GetRequiredService<RoomListingsService>(),
+            sp.GetRequiredService<MockRoomListingsService>()));
+#else
         services.AddTransient<IRoomListingsService, RoomListingsService>();
+#endif
         services.AddTransient<IFavouritesService, FavouritesService>();
         services.AddTransient<IFavoriteFeedbackService, FavoriteFeedbackService>();
         services.AddTransient<RoomListingsViewModel>();

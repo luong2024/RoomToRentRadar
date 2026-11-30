@@ -37,7 +37,7 @@ public class RoomListingsServiceTests
             return expectedResponse;
         });
 
-        var service = new RoomListingsService(fakeApiClient, enableDebugFallback: false);
+        var service = new RoomListingsService(fakeApiClient);
 
         // Act
         var result = await service.GetRoomListingsAsync(2, 6, RoomSortOption.PriceAsc);
@@ -60,7 +60,9 @@ public class RoomListingsServiceTests
     {
         // Arrange
         var fakeApiClient = new FakeApiClient(_ => throw new HttpRequestException("Backend offline"));
-        var service = new RoomListingsService(fakeApiClient, enableDebugFallback: true);
+        var service = new FallbackRoomListingsService(
+            new RoomListingsService(fakeApiClient),
+            new MockRoomListingsService());
 
         // Act
         var page1 = await service.GetRoomListingsAsync(1, 5, RoomSortOption.PriceAsc);
@@ -82,7 +84,7 @@ public class RoomListingsServiceTests
     {
         // Arrange
         var fakeApiClient = new FakeApiClient(_ => throw new HttpRequestException("Backend offline"));
-        var service = new RoomListingsService(fakeApiClient, enableDebugFallback: false);
+        var service = new RoomListingsService(fakeApiClient);
 
         // Act & Assert
         Assert.ThrowsAsync<HttpRequestException>(() =>
@@ -94,7 +96,9 @@ public class RoomListingsServiceTests
     {
         // Arrange
         var fakeApiClient = new FakeApiClient(_ => throw new HttpRequestException("Backend offline"));
-        var service = new RoomListingsService(fakeApiClient, enableDebugFallback: true);
+        var service = new FallbackRoomListingsService(
+            new RoomListingsService(fakeApiClient),
+            new MockRoomListingsService());
 
         // Act
         var room = await service.GetRoomByIdAsync("room-ictu-001");
@@ -113,7 +117,9 @@ public class RoomListingsServiceTests
     {
         // Arrange
         var fakeApiClient = new FakeApiClient(_ => throw new HttpRequestException("Backend offline"));
-        var service = new RoomListingsService(fakeApiClient, enableDebugFallback: true);
+        var service = new FallbackRoomListingsService(
+            new RoomListingsService(fakeApiClient),
+            new MockRoomListingsService());
 
         // Act
         var page = await service.GetRoomListingsAsync(1, 50, RoomSortOption.DistanceAsc);
@@ -136,7 +142,7 @@ public class RoomListingsServiceTests
             capturedEndpoint = endpoint;
             return new PagedResponse<RoomListingApiDto>([], 1, 6, 0);
         });
-        var service = new RoomListingsService(fakeApiClient, enableDebugFallback: false);
+        var service = new RoomListingsService(fakeApiClient);
 
         // Act
         await service.GetRoomListingsAsync(1, 6, RoomSortOption.DistanceAsc, search: "  air conditioner & loft  ");
@@ -158,7 +164,7 @@ public class RoomListingsServiceTests
             capturedEndpoint = endpoint;
             return new PagedResponse<RoomListingApiDto>([], 1, 6, 0);
         });
-        var service = new RoomListingsService(fakeApiClient, enableDebugFallback: false);
+        var service = new RoomListingsService(fakeApiClient);
 
         // Act
         await service.GetRoomListingsAsync(1, 6, RoomSortOption.DistanceAsc, search);
@@ -172,7 +178,9 @@ public class RoomListingsServiceTests
     {
         // Arrange
         var fakeApiClient = new FakeApiClient(_ => throw new HttpRequestException("Backend offline"));
-        var service = new RoomListingsService(fakeApiClient, enableDebugFallback: true);
+        var service = new FallbackRoomListingsService(
+            new RoomListingsService(fakeApiClient),
+            new MockRoomListingsService());
 
         // Act: page size 1 forces matches beyond the first page to be reachable only via paging
         var page1 = await service.GetRoomListingsAsync(1, 1, RoomSortOption.DistanceAsc, "Air conditioner");
@@ -210,7 +218,7 @@ public class RoomListingsServiceTests
                 PageSize: 6,
                 TotalCount: 2);
         });
-        var service = new RoomListingsService(fakeApiClient, enableDebugFallback: false);
+        var service = new RoomListingsService(fakeApiClient);
         var filter = new RoomFilterCriteria
         {
             MinPrice = 1_000_000m,
@@ -238,7 +246,9 @@ public class RoomListingsServiceTests
     {
         // Arrange
         var fakeApiClient = new FakeApiClient(_ => throw new HttpRequestException("Backend offline"));
-        var service = new RoomListingsService(fakeApiClient, enableDebugFallback: true);
+        var service = new FallbackRoomListingsService(
+            new RoomListingsService(fakeApiClient),
+            new MockRoomListingsService());
         var filter = new RoomFilterCriteria
         {
             MinPrice = 1_000_000m,
@@ -279,7 +289,7 @@ public class RoomListingsServiceTests
             capturedEndpoint = endpoint;
             return new PagedResponse<RoomListingApiDto>([], 1, 6, 0);
         });
-        var service = new RoomListingsService(fakeApiClient, enableDebugFallback: false);
+        var service = new RoomListingsService(fakeApiClient);
 
         // Act
         await service.GetRoomListingsAsync(1, 6, sortOption);
@@ -313,7 +323,7 @@ public class RoomListingsServiceTests
             capturedEndpoint = endpoint;
             return dto;
         });
-        var service = new RoomListingsService(fakeApiClient, enableDebugFallback: false);
+        var service = new RoomListingsService(fakeApiClient);
 
         // Act
         var result = await service.GetRoomByIdAsync("room-v1-99");
