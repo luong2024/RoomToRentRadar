@@ -690,10 +690,19 @@ public class SearchRoomsViewModelTests
     #endregion
 
     private RoomListingsViewModel CreateViewModel(int pageSize = 10) =>
-        new(_fakeService, _fakeErrorHandler)
+        new(_fakeService, _fakeErrorHandler, new FakeNavigationService())
         {
             PageSize = pageSize
         };
+
+    private sealed class FakeNavigationService : INavigationService
+    {
+        public Task GoToAsync(string route) => Task.CompletedTask;
+
+        public void OpenFlyout()
+        {
+        }
+    }
 
     private sealed class FakeRoomSearchService : IRoomListingsService
     {

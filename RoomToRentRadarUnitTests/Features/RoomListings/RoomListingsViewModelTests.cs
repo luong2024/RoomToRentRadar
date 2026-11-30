@@ -15,7 +15,8 @@ public class RoomListingsViewModelTests
 {
     private FakeRoomListingsService _fakeService = null!;
     private FakeErrorHandler _fakeErrorHandler = null!;
-    private List<string> _navigatedRoutes = null!;
+    private FakeNavigationService _fakeNavigationService = null!;
+    private List<string> _navigatedRoutes => _fakeNavigationService.NavigatedRoutes;
     private CultureInfo _initialCulture = null!;
 
     [SetUp]
@@ -25,7 +26,7 @@ public class RoomListingsViewModelTests
         LocalizationResourceManager.Instance.SetCulture(new CultureInfo("vi"));
         _fakeService = new FakeRoomListingsService();
         _fakeErrorHandler = new FakeErrorHandler();
-        _navigatedRoutes = [];
+        _fakeNavigationService = new FakeNavigationService();
     }
 
     [TearDown]
@@ -127,7 +128,7 @@ public class RoomListingsViewModelTests
         session.SetupGet(item => item.IsAuthenticated).Returns(true);
         session.SetupGet(item => item.IsInitialized).Returns(true);
         session.SetupGet(item => item.SessionEpoch).Returns(1);
-        var vm = new RoomListingsViewModel(_fakeService, _fakeErrorHandler, session.Object, favourites, feedback);
+        var vm = new RoomListingsViewModel(_fakeService, _fakeErrorHandler, _fakeNavigationService, session.Object, favourites, feedback);
         await vm.InitializeAsync();
         await vm.ToggleFavoriteCommand.ExecuteAsync(room);
         Assert.That(favourites.RemovedRoomIds, Is.EqualTo(new[] { room.Id }));
@@ -457,7 +458,7 @@ public class RoomListingsViewModelTests
         session.SetupGet(item => item.SessionEpoch).Returns(1);
         var favoriteResponse = new TaskCompletionSource<IReadOnlyList<RoomListItemModel>>();
         var favourites = new FakeFavouritesService { Handler = _ => favoriteResponse.Task };
-        var vm = new RoomListingsViewModel(_fakeService, _fakeErrorHandler, session.Object, favourites);
+        var vm = new RoomListingsViewModel(_fakeService, _fakeErrorHandler, _fakeNavigationService, session.Object, favourites);
 
         var selectTask = vm.SelectBottomTab("favorites");
         session.SetupGet(item => item.IsAuthenticated).Returns(false);
@@ -1049,7 +1050,7 @@ public class RoomListingsViewModelTests
         var landlord = new AuthUser(Guid.NewGuid(), "landlord@example.com", UserRoleConstants.Landlord, "LOCAL", true);
         mockSessionService.Setup(s => s.CurrentUser).Returns(landlord);
 
-        var vm = new RoomListingsViewModel(_fakeService, _fakeErrorHandler, mockSessionService.Object);
+        var vm = new RoomListingsViewModel(_fakeService, _fakeErrorHandler, _fakeNavigationService, mockSessionService.Object);
 
         Assert.That(vm.IsLandlord, Is.True);
     }
@@ -1061,7 +1062,7 @@ public class RoomListingsViewModelTests
         var student = new AuthUser(Guid.NewGuid(), "student@example.com", UserRoleConstants.Student, "LOCAL", true);
         mockSessionService.Setup(s => s.CurrentUser).Returns(student);
 
-        var vm = new RoomListingsViewModel(_fakeService, _fakeErrorHandler, mockSessionService.Object);
+        var vm = new RoomListingsViewModel(_fakeService, _fakeErrorHandler, _fakeNavigationService, mockSessionService.Object);
 
         Assert.That(vm.IsLandlord, Is.False);
     }
@@ -1072,7 +1073,7 @@ public class RoomListingsViewModelTests
         var mockSessionService = new Mock<IAuthenticationSessionService>();
         mockSessionService.Setup(s => s.CurrentUser).Returns((AuthUser?)null);
 
-        var vm = new RoomListingsViewModel(_fakeService, _fakeErrorHandler, mockSessionService.Object);
+        var vm = new RoomListingsViewModel(_fakeService, _fakeErrorHandler, _fakeNavigationService, mockSessionService.Object);
         Assert.That(vm.IsLandlord, Is.False);
 
         var landlord = new AuthUser(Guid.NewGuid(), "landlord@example.com", UserRoleConstants.Landlord, "LOCAL", true);
@@ -1088,7 +1089,7 @@ public class RoomListingsViewModelTests
         var landlord = new AuthUser(Guid.NewGuid(), "landlord@example.com", UserRoleConstants.Landlord, "LOCAL", true);
         mockSessionService.Setup(s => s.CurrentUser).Returns(landlord);
 
-        var vm = new RoomListingsViewModel(_fakeService, _fakeErrorHandler, mockSessionService.Object);
+        var vm = new RoomListingsViewModel(_fakeService, _fakeErrorHandler, _fakeNavigationService, mockSessionService.Object);
         Assert.That(vm.IsLandlord, Is.True);
 
         mockSessionService.Raise(s => s.CurrentUserChanged += null, mockSessionService.Object, null!);
@@ -1097,11 +1098,7 @@ public class RoomListingsViewModelTests
     }
 
     private RoomListingsViewModel CreateViewModel(int pageSize) =>
-        new(_fakeService, _fakeErrorHandler, route =>
-        {
-            _navigatedRoutes.Add(route);
-            return Task.CompletedTask;
-        })
+        new(_fakeService, _fakeErrorHandler, _fakeNavigationService)
         {
             PageSize = pageSize
         };
@@ -1115,7 +1112,7 @@ public class RoomListingsViewModelTests
         session.SetupGet(item => item.IsInitialized).Returns(true);
         session.SetupGet(item => item.CurrentUser)
             .Returns(new AuthUser(Guid.NewGuid(), "student@example.com", UserRoleConstants.Student, "LOCAL", true));
-        return new RoomListingsViewModel(_fakeService, _fakeErrorHandler, session.Object, favourites, feedback ?? new FakeFavoriteFeedbackService());
+        return new RoomListingsViewModel(_fakeService, _fakeErrorHandler, _fakeNavigationService, session.Object, favourites, feedback ?? new FakeFavoriteFeedbackService());
     }
 
     private static List<RoomListItemModel> CreateRooms(int startIndex, int count) =>
@@ -1232,5 +1229,20 @@ public class RoomListingsViewModelTests
             return Task.CompletedTask;
         }
         public Task InvokeUndoAsync() => _undo?.Invoke() ?? Task.CompletedTask;
+    }
+
+    private sealed class FakeNavigationService : INavigationService
+    {
+        public List<string> NavigatedRoutes { get; } = [];
+
+        public int FlyoutOpenedCount { get; private set; }
+
+        public Task GoToAsync(string route)
+        {
+            NavigatedRoutes.Add(route);
+            return Task.CompletedTask;
+        }
+
+        public void OpenFlyout() => FlyoutOpenedCount++;
     }
 }
