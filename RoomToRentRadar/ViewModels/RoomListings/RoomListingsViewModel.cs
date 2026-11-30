@@ -27,16 +27,13 @@ public partial class RoomListingsViewModel : SearchRoomsViewModel
     private readonly IRoomListingsService _roomListingsService;
     private readonly IErrorHandler _errorHandler;
     private readonly IAuthenticationSessionService _sessionService;
-    private readonly IFavouritesService _favouritesService;
     private readonly IFavoriteFeedbackService _favoriteFeedbackService;
     private readonly IFavouritesCoordinator _favouritesCoordinator;
+    private readonly FavouritesListStore _favouritesListStore;
     private readonly FavouritesCache _favoritesCache;
     private readonly INavigationService _navigationService;
     private readonly List<RoomListItemModel> _exploreSnapshot = [];
     private CancellationTokenSource? _paginationCts;
-    private CancellationTokenSource? _favoriteLoadCts;
-    private Task? _favoritesLoadTask;
-    private long _favoriteSessionGeneration;
     private string? _lastErrorResourceKey;
     private string _exploreErrorMessage = string.Empty;
     private bool _isInitialized;
@@ -44,7 +41,6 @@ public partial class RoomListingsViewModel : SearchRoomsViewModel
     private bool _isRefreshingExplore;
     private bool _isRefreshingFavorites;
     private bool _suppressAutoSortReload;
-    private bool _favoritesLoaded;
 
     [ObservableProperty]
     public partial bool IsLandlord { get; set; }
@@ -54,10 +50,9 @@ public partial class RoomListingsViewModel : SearchRoomsViewModel
         IErrorHandler errorHandler,
         INavigationService navigationService,
         IAuthenticationSessionService sessionService,
-        IFavouritesService favouritesService,
         IFavoriteFeedbackService favoriteFeedbackService,
         IFavouritesCoordinator favouritesCoordinator,
-        FavouritesCache favoritesCache)
+        FavouritesListStore favouritesListStore)
         : base(roomListingsService)
     {
         ArgumentNullException.ThrowIfNull(roomListingsService);
@@ -68,10 +63,10 @@ public partial class RoomListingsViewModel : SearchRoomsViewModel
         _errorHandler = errorHandler;
         _navigationService = navigationService;
         _sessionService = sessionService ?? throw new ArgumentNullException(nameof(sessionService));
-        _favouritesService = favouritesService ?? throw new ArgumentNullException(nameof(favouritesService));
         _favoriteFeedbackService = favoriteFeedbackService ?? throw new ArgumentNullException(nameof(favoriteFeedbackService));
         _favouritesCoordinator = favouritesCoordinator ?? throw new ArgumentNullException(nameof(favouritesCoordinator));
-        _favoritesCache = favoritesCache ?? throw new ArgumentNullException(nameof(favoritesCache));
+        _favouritesListStore = favouritesListStore ?? throw new ArgumentNullException(nameof(favouritesListStore));
+        _favoritesCache = favouritesListStore.Cache;
         SortOptions = RoomSortOptionItem.CreateDefaults();
         PrimarySortOptions = SortOptions
             .Where(o => o.Category == RoomSortCategory.Primary)
@@ -125,16 +120,11 @@ public partial class RoomListingsViewModel : SearchRoomsViewModel
 
     private void OnCurrentUserChanged(object? sender, AuthUser? user)
     {
-        _favoriteSessionGeneration++;
-        _favoriteLoadCts?.Cancel();
-        _favoriteLoadCts = null;
-        _favoritesLoadTask = null;
+        _favouritesListStore.Reset();
         IsLoadingFavorites = false;
         FavoriteErrorMessage = string.Empty;
         IsLandlord = string.Equals(user?.Role, UserRoleConstants.Landlord, StringComparison.OrdinalIgnoreCase)
                      || string.Equals(user?.Role, UserRoleConstants.Admin, StringComparison.OrdinalIgnoreCase);
-        _favoritesLoaded = false;
-        _favoritesCache.Clear();
         foreach (var room in _exploreSnapshot)
         {
             room.IsFavorite = false;
@@ -604,94 +594,38 @@ public partial class RoomListingsViewModel : SearchRoomsViewModel
         }
     }
 
-    private Task LoadFavoritesAsync(bool forceRefresh = false)
+    private async Task LoadFavoritesAsync(bool forceRefresh = false)
     {
-        if (!forceRefresh && _favoritesLoaded)
+        var joinedInFlightRequest = _favouritesListStore.IsLoading;
+        var loadTask = _favouritesListStore.LoadAsync(forceRefresh);
+        if (_favouritesListStore.IsLoading)
         {
-            return Task.CompletedTask;
-        }
-        if (_favoritesLoadTask is { IsCompleted: false } inFlightTask)
-        {
-            return inFlightTask;
-        }
-        if (!_sessionService.IsAuthenticated)
-        {
-            _favoritesCache.Clear();
-            _favoritesLoaded = true;
-            return Task.CompletedTask;
+            IsLoadingFavorites = true;
+            FavoriteErrorMessage = string.Empty;
         }
 
-        var requestCts = new CancellationTokenSource();
-        var sessionGeneration = _favoriteSessionGeneration;
-        var sessionEpoch = _sessionService.SessionEpoch;
-        var userId = _sessionService.CurrentUser?.Id;
-        _favoriteLoadCts = requestCts;
-        IsLoadingFavorites = true;
-        FavoriteErrorMessage = string.Empty;
-        _favoritesLoadTask = LoadFavoritesCoreAsync(requestCts, sessionGeneration, sessionEpoch, userId);
-        return _favoritesLoadTask;
-    }
-
-    private async Task LoadFavoritesCoreAsync(
-        CancellationTokenSource requestCts,
-        long sessionGeneration,
-        long sessionEpoch,
-        Guid? userId)
-    {
-        try
+        var result = await loadTask;
+        IsLoadingFavorites = _favouritesListStore.IsLoading;
+        if (joinedInFlightRequest)
         {
-            IReadOnlyList<RoomListItemModel> favourites;
-            long mutationVersion;
-            do
-            {
-                mutationVersion = _favoritesCache.MutationVersion;
-                favourites = await _favouritesService.GetMyFavouritesAsync(requestCts.Token);
-                if (!IsCurrentFavoriteRequest(sessionGeneration, sessionEpoch, userId, requestCts))
-                {
-                    return;
-                }
-            }
-            while (mutationVersion != _favoritesCache.MutationVersion);
-
-            _favoritesCache.Replace(favourites);
-
+            return;
+        }
+        if (result.Loaded)
+        {
             foreach (var room in _exploreSnapshot)
             {
                 ApplyCachedFavoriteState(room);
             }
-            _favoritesLoaded = true;
             FavoriteErrorMessage = string.Empty;
             OnPropertyChanged(nameof(FavoriteCount));
             OnPropertyChanged(nameof(HasFavorites));
         }
-        catch (Exception ex)
+        else if (result.Error is { } error)
         {
-            if (IsCurrentFavoriteRequest(sessionGeneration, sessionEpoch, userId, requestCts))
-            {
-                FavoriteErrorMessage = "Unable to load favorite rooms. Please try again.";
-                _errorHandler.HandleError(ex);
-            }
-        }
-        finally
-        {
-            if (ReferenceEquals(_favoriteLoadCts, requestCts))
-            {
-                _favoriteLoadCts = null;
-                _favoritesLoadTask = null;
-                IsLoadingFavorites = false;
-            }
-            requestCts.Dispose();
+            FavoriteErrorMessage = "Unable to load favorite rooms. Please try again.";
+            _errorHandler.HandleError(error);
         }
     }
-
-    private bool IsCurrentFavoriteRequest(
-        long sessionGeneration,
-        long sessionEpoch,
-        Guid? userId,
-        CancellationTokenSource requestCts) =>
-        !requestCts.IsCancellationRequested
-        && sessionGeneration == _favoriteSessionGeneration
-        && _favouritesCoordinator.IsCurrentSession(new FavouriteSessionStamp(sessionEpoch, userId));
 
     private void PopulateExploreTab()
     {

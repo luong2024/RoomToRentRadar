@@ -107,7 +107,8 @@ public class RoomListingsViewModelTests
         var favourites = new FakeFavouritesService { UpdateRoomsOnMutation = true };
         var coordinator = CreateCoordinator(session.Object, favourites);
         var listings = new RoomListingsViewModel(_fakeService, _fakeErrorHandler, _fakeNavigationService,
-            session.Object, favourites, new FakeFavoriteFeedbackService(), coordinator, new FavouritesCache());
+            session.Object, new FakeFavoriteFeedbackService(), coordinator,
+            new FavouritesListStore(favourites, session.Object, coordinator, new FavouritesCache()));
         var detailService = new Mock<IRoomDetailService>();
         detailService.Setup(item => item.GetRoomDetailAsync(room.Id, It.IsAny<CancellationToken>()))
             .ReturnsAsync(new RoomDetailModel { Id = room.Id, Title = room.Title, Status = ListingStatus.Available });
@@ -166,7 +167,8 @@ public class RoomListingsViewModelTests
         session.SetupGet(item => item.IsAuthenticated).Returns(true);
         session.SetupGet(item => item.IsInitialized).Returns(true);
         session.SetupGet(item => item.SessionEpoch).Returns(1);
-        var vm = new RoomListingsViewModel(_fakeService, _fakeErrorHandler, _fakeNavigationService, session.Object, favourites, feedback, CreateCoordinator(session.Object, favourites), new FavouritesCache());
+        var vm = new RoomListingsViewModel(_fakeService, _fakeErrorHandler, _fakeNavigationService, session.Object,
+            feedback, CreateCoordinator(session.Object, favourites), CreateListStore(session.Object, favourites));
         await vm.InitializeAsync();
         await vm.ToggleFavoriteCommand.ExecuteAsync(room);
         Assert.That(favourites.RemovedRoomIds, Is.EqualTo(new[] { room.Id }));
@@ -540,7 +542,8 @@ public class RoomListingsViewModelTests
         session.SetupGet(item => item.SessionEpoch).Returns(1);
         var favoriteResponse = new TaskCompletionSource<IReadOnlyList<RoomListItemModel>>();
         var favourites = new FakeFavouritesService { Handler = _ => favoriteResponse.Task };
-        var vm = new RoomListingsViewModel(_fakeService, _fakeErrorHandler, _fakeNavigationService, session.Object, favourites, new FakeFavoriteFeedbackService(), CreateCoordinator(session.Object, favourites), new FavouritesCache());
+        var vm = new RoomListingsViewModel(_fakeService, _fakeErrorHandler, _fakeNavigationService, session.Object,
+            new FakeFavoriteFeedbackService(), CreateCoordinator(session.Object, favourites), CreateListStore(session.Object, favourites));
 
         var selectTask = vm.SelectBottomTab("favorites");
         session.SetupGet(item => item.IsAuthenticated).Returns(false);
@@ -1184,7 +1187,7 @@ public class RoomListingsViewModelTests
         var session = Mock.Of<IAuthenticationSessionService>();
         var favourites = new FakeFavouritesService();
         return new RoomListingsViewModel(_fakeService, _fakeErrorHandler, _fakeNavigationService, session,
-            favourites, new FakeFavoriteFeedbackService(), CreateCoordinator(session, favourites), new FavouritesCache())
+            new FakeFavoriteFeedbackService(), CreateCoordinator(session, favourites), CreateListStore(session, favourites))
         {
             PageSize = pageSize
         };
@@ -1194,11 +1197,14 @@ public class RoomListingsViewModelTests
     {
         var favourites = new FakeFavouritesService();
         return new RoomListingsViewModel(_fakeService, _fakeErrorHandler, _fakeNavigationService, session,
-            favourites, new FakeFavoriteFeedbackService(), CreateCoordinator(session, favourites), new FavouritesCache());
+            new FakeFavoriteFeedbackService(), CreateCoordinator(session, favourites), CreateListStore(session, favourites));
     }
 
     private static IFavouritesCoordinator CreateCoordinator(IAuthenticationSessionService session, IFavouritesService favourites) =>
         new FavouritesCoordinator(favourites, session);
+
+    private static FavouritesListStore CreateListStore(IAuthenticationSessionService session, IFavouritesService favourites) =>
+        new(favourites, session, CreateCoordinator(session, favourites), new FavouritesCache());
 
     private RoomListingsViewModel CreateAuthenticatedViewModel(
         FakeFavouritesService favourites,
@@ -1209,8 +1215,8 @@ public class RoomListingsViewModelTests
         session.SetupGet(item => item.IsInitialized).Returns(true);
         session.SetupGet(item => item.CurrentUser)
             .Returns(new AuthUser(Guid.NewGuid(), "student@example.com", UserRoleConstants.Student, "LOCAL", true));
-        return new RoomListingsViewModel(_fakeService, _fakeErrorHandler, _fakeNavigationService, session.Object, favourites,
-            feedback ?? new FakeFavoriteFeedbackService(), CreateCoordinator(session.Object, favourites), new FavouritesCache());
+        return new RoomListingsViewModel(_fakeService, _fakeErrorHandler, _fakeNavigationService, session.Object,
+            feedback ?? new FakeFavoriteFeedbackService(), CreateCoordinator(session.Object, favourites), CreateListStore(session.Object, favourites));
     }
 
     private static List<RoomListItemModel> CreateRooms(int startIndex, int count) =>

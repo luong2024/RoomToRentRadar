@@ -694,8 +694,10 @@ public class SearchRoomsViewModelTests
     {
         var session = Mock.Of<IAuthenticationSessionService>();
         var favourites = Mock.Of<IFavouritesService>();
+        var coordinator = new FavouritesCoordinator(favourites, session);
         return new(_fakeService, _fakeErrorHandler, new FakeNavigationService(), session,
-            favourites, Mock.Of<IFavoriteFeedbackService>(), new FavouritesCoordinator(favourites, session), new FavouritesCache())
+            Mock.Of<IFavoriteFeedbackService>(), coordinator,
+            new FavouritesListStore(favourites, session, coordinator, new FavouritesCache()))
         {
             PageSize = pageSize
         };
