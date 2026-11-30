@@ -1,23 +1,20 @@
 using System.Text.Json;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
-using RoomToRentRadar.Infrastructure.Api;
 using RoomToRentRadar.Models.MapSearch;
-using RoomToRentRadar.Models.RoomListings;
 using RoomToRentRadar.Services.MapSearch;
 
 namespace RoomToRentRadar.ViewModels.MapSearch;
 
 public partial class MapSearchViewModel
 {
-    private const int SearchPageSize = 50;
-    private readonly IApiClient _apiClient;
+    private readonly IMapRoomSearchService _roomSearch;
     private readonly SavedMapAreaStore _savedAreas;
     private CancellationTokenSource? _searchCancellation;
 
-    public MapSearchViewModel(IApiClient apiClient, SavedMapAreaStore savedAreas)
+    public MapSearchViewModel(IMapRoomSearchService roomSearch, SavedMapAreaStore savedAreas)
     {
-        _apiClient = apiClient;
+        _roomSearch = roomSearch;
         _savedAreas = savedAreas;
         PolygonCoordinates = new(_polygonCoordinates);
     }
@@ -72,28 +69,8 @@ public partial class MapSearchViewModel
 
         try
         {
-            var rooms = new List<MapSearchRoom>();
-            var roomIds = new HashSet<string>(StringComparer.Ordinal);
-            for (int page = 1; ; page++)
-            {
-                var result = await _apiClient.PostAsync<MapSearchRequest, PagedResponse<MapSearchRoom>>(
-                    "api/v1/rooms/spatial-search", new MapSearchRequest(boundary, page, SearchPageSize),
-                    cancellation.Token);
-
-                cancellation.Token.ThrowIfCancellationRequested();
-                if (result is null || result.Page != page || result.PageSize <= 0 || result.Items is null)
-                    throw new InvalidDataException("The spatial search response did not contain the requested page.");
-
-                foreach (var room in result.Items)
-                {
-                    if (roomIds.Add(room.Id))
-                        rooms.Add(room);
-                }
-
-                if (!result.HasMorePages)
-                    break;
-            }
-
+            var rooms = await _roomSearch.SearchAsync(boundary, cancellation.Token);
+            cancellation.Token.ThrowIfCancellationRequested();
             Rooms = rooms;
             SearchMessage = rooms.Count == 0
                 ? "No rooms found in this area."

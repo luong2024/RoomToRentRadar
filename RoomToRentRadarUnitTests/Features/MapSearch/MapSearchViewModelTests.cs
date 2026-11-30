@@ -67,7 +67,7 @@ public class MapSearchViewModelTests
 
         _viewModel.FinishEditing();
         Assert.That(_viewModel.IsEditingMode, Is.True);
-        _viewModel.HandleBack();
+        await _viewModel.HandleBackAsync();
 
         Assert.That(_viewModel.IsEditingMode, Is.False);
         Assert.That(_viewModel.IsAreaConfirmed, Is.True);
@@ -155,7 +155,7 @@ public class MapSearchViewModelTests
         StubSearch((request, _) => Task.FromResult(new PagedResponse<MapSearchRoom>(
             [], request.PageIndex, request.PageSize, 0)));
         _savedAreasPath = Path.Combine(Path.GetTempPath(), $"map-areas-{Guid.NewGuid():N}.json");
-        _viewModel = new MapSearchViewModel(_api.Object, new SavedMapAreaStore(_savedAreasPath));
+        _viewModel = new MapSearchViewModel(new MapRoomSearchService(_api.Object), new SavedMapAreaStore(_savedAreasPath));
     }
 
     [TearDown]
@@ -388,15 +388,19 @@ public class MapSearchViewModelTests
     }
 
     [Test]
-    public void HandleBack_WhenDrawing_ShouldExitDrawingModeOnly()
+    public async Task HandleBack_WhenDrawing_ShouldExitDrawingModeOnly()
     {
         // Arrange
         bool navigationInvoked = false;
-        _viewModel.OnNavigateBackRequested = () => navigationInvoked = true;
+        _viewModel.OnNavigateBackRequested = () =>
+        {
+            navigationInvoked = true;
+            return Task.CompletedTask;
+        };
         _viewModel.StartDrawing();
 
         // Act
-        _viewModel.HandleBackCommand.Execute(null);
+        await _viewModel.HandleBackCommand.ExecuteAsync(null);
 
         // Assert
         Assert.That(_viewModel.IsDrawingMode, Is.False);
@@ -404,11 +408,15 @@ public class MapSearchViewModelTests
     }
 
     [Test]
-    public void HandleBack_WhenEditing_ShouldExitEditingModeOnly()
+    public async Task HandleBack_WhenEditing_ShouldExitEditingModeOnly()
     {
         // Arrange
         bool navigationInvoked = false;
-        _viewModel.OnNavigateBackRequested = () => navigationInvoked = true;
+        _viewModel.OnNavigateBackRequested = () =>
+        {
+            navigationInvoked = true;
+            return Task.CompletedTask;
+        };
         var testPoints = new List<GeoCoordinate>
         {
             new(21.5855, 105.8075),
@@ -420,7 +428,7 @@ public class MapSearchViewModelTests
         _viewModel.StartEditing();
 
         // Act
-        _viewModel.HandleBackCommand.Execute(null);
+        await _viewModel.HandleBackCommand.ExecuteAsync(null);
 
         // Assert
         Assert.That(_viewModel.IsEditingMode, Is.False);
@@ -428,17 +436,16 @@ public class MapSearchViewModelTests
     }
 
     [Test]
-    public void HandleBack_WhenIdle_ShouldInvokeNavigationCallback()
+    public async Task HandleBack_WhenIdle_AwaitsNavigationCallback()
     {
-        // Arrange
-        bool navigationInvoked = false;
-        _viewModel.OnNavigateBackRequested = () => navigationInvoked = true;
+        var navigation = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        _viewModel.OnNavigateBackRequested = () => navigation.Task;
 
-        // Act
-        _viewModel.HandleBackCommand.Execute(null);
+        var command = _viewModel.HandleBackCommand.ExecuteAsync(null);
 
-        // Assert
-        Assert.That(navigationInvoked, Is.True);
+        Assert.That(command.IsCompleted, Is.False);
+        navigation.SetResult();
+        await command;
     }
 
     [Test]
@@ -689,7 +696,7 @@ public class MapSearchViewModelTests
         await _viewModel.ConfirmAreaAsync();
         Assert.That(await _viewModel.SaveCurrentAreaAsync(_accountId, "  Near campus  "), Is.True);
 
-        var reloaded = new MapSearchViewModel(_api.Object, new SavedMapAreaStore(_savedAreasPath));
+        var reloaded = new MapSearchViewModel(new MapRoomSearchService(_api.Object), new SavedMapAreaStore(_savedAreasPath));
         var saved = (await reloaded.GetSavedAreasAsync(_accountId)).Single();
         Assert.That(saved.Name, Is.EqualTo("Near campus"));
         Assert.That(saved.Boundary, Is.EqualTo(boundary));

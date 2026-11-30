@@ -89,6 +89,7 @@ public static class ServiceCollectionExtensions
         services.AddTransient<RoomDetailPage>();
         services.AddSingleton(_ => new SavedMapAreaStore(
             Path.Combine(FileSystem.AppDataDirectory, "saved-map-areas.json")));
+        services.AddTransient<IMapRoomSearchService, MapRoomSearchService>();
         services.AddTransient<RoomToRentRadar.ViewModels.MapSearch.MapSearchViewModel>();
         // Shell owns the Map Search page so its draft survives the sign-in round trip.
         services.AddTransient<ICreateListingService, CreateListingService>();

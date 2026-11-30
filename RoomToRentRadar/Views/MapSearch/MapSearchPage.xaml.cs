@@ -1,10 +1,8 @@
 using System.ComponentModel;
-using System.Text.Json;
 using Microsoft.Maui.Controls.Maps;
 using Microsoft.Maui.Maps;
 using RoomToRentRadar.Core.Constants;
 using RoomToRentRadar.Core.Interfaces;
-using RoomToRentRadar.Infrastructure.Services;
 using RoomToRentRadar.Models.MapSearch;
 using RoomToRentRadar.ViewModels.MapSearch;
 using RoomToRentRadar.Views.Authentication;
@@ -21,26 +19,34 @@ public partial class MapSearchPage : ContentPage
     private readonly DrawingCanvasDrawable _drawable = new();
     private int _draggedAnchorIndex = -1;
     private readonly MapSearchViewModel _viewModel;
-    private readonly IAuthenticationSessionService _authenticationSession;
-    private Func<Guid, Task>? _pendingSavedAreaAction;
-    private bool _managingSavedAreas;
+    private readonly SavedMapAreaActions _savedAreaActions;
     private bool _openingRoomDetail;
 #if ANDROID
     private GoogleMap? _lightMap;
 #endif
 
-    public MapSearchPage(MapSearchViewModel viewModel, IAuthenticationSessionService authenticationSession)
+    public MapSearchPage(
+        MapSearchViewModel viewModel,
+        IAuthenticationSessionService authenticationSession,
+        IErrorHandler errorHandler)
     {
         InitializeComponent();
         _viewModel = viewModel;
-        _authenticationSession = authenticationSession;
+        _savedAreaActions = new SavedMapAreaActions(this, viewModel, authenticationSession, MoveToSavedBoundary);
         BindingContext = viewModel;
 
         viewModel.OnNavigateBackRequested = async () =>
         {
-            if (Shell.Current is not null)
+            if (Shell.Current is not { } shell)
+                return;
+
+            try
             {
-                await Shell.Current.GoToAsync("//home");
+                await shell.GoToAsync($"//{AppRoutes.Home}");
+            }
+            catch (Exception ex)
+            {
+                errorHandler.HandleError(ex);
             }
         };
 
@@ -56,15 +62,13 @@ public partial class MapSearchPage : ContentPage
     protected override async void OnNavigatedTo(NavigatedToEventArgs args)
     {
         base.OnNavigatedTo(args);
-        var action = _pendingSavedAreaAction;
-        _pendingSavedAreaAction = null;
-        if (action is not null && args.PreviousPage is AuthPage && _authenticationSession.IsAuthenticated)
-            await RunSavedAreaActionAsync(action);
+        await _savedAreaActions.ResumeAsync(args.PreviousPage is AuthPage);
     }
 
     protected override bool OnBackButtonPressed()
     {
-        _viewModel.HandleBack();
+        if (_viewModel.HandleBackCommand.CanExecute(null))
+            _viewModel.HandleBackCommand.Execute(null);
         return true;
     }
 
@@ -184,102 +188,10 @@ public partial class MapSearchPage : ContentPage
     }
 
     private async void OnSaveAreaClicked(object? sender, EventArgs e) =>
-        await RunSavedAreaActionAsync(async accountId =>
-        {
-            var name = await DisplayPromptAsync("Save area", "Name this search area.", "Save", maxLength: 60);
-            if (!string.IsNullOrWhiteSpace(name) && CanAccessSavedAreas(accountId) &&
-                await _viewModel.SaveCurrentAreaAsync(accountId, name))
-            {
-                await DisplayAlertAsync("Area saved", name.Trim(), "OK");
-            }
-        });
+        await _savedAreaActions.SaveAsync();
 
     private async void OnSavedAreasClicked(object? sender, EventArgs e) =>
-        await RunSavedAreaActionAsync(async accountId =>
-        {
-            var areas = await _viewModel.GetSavedAreasAsync(accountId);
-            if (!CanAccessSavedAreas(accountId))
-                return;
-
-            if (areas.Count == 0)
-            {
-                await DisplayAlertAsync("Saved areas", "Save a confirmed area to search it again later.", "OK");
-                return;
-            }
-
-            var labels = areas.Select((area, index) => $"{index + 1}. {area.Name}").ToArray();
-            var selection = await DisplayActionSheetAsync("Saved areas", "Cancel", null, labels);
-            int index = Array.IndexOf(labels, selection);
-            if (index < 0 || !CanAccessSavedAreas(accountId))
-                return;
-
-            var area = areas[index];
-            var action = await DisplayActionSheetAsync(area.Name, "Cancel", "Delete", "Open", "Rename");
-            if (!CanAccessSavedAreas(accountId))
-                return;
-
-            switch (action)
-            {
-                case "Open":
-                    var search = _viewModel.OpenSavedAreaAsync(area);
-                    MoveToSavedBoundary(area.Boundary);
-                    await search;
-                    break;
-                case "Rename":
-                    var name = await DisplayPromptAsync("Rename area", "Enter a new name.", "Save",
-                        maxLength: 60, initialValue: area.Name);
-                    if (!string.IsNullOrWhiteSpace(name) && CanAccessSavedAreas(accountId))
-                        await _viewModel.RenameSavedAreaAsync(accountId, area.Id, name);
-                    break;
-                case "Delete":
-                    if (await DisplayAlertAsync("Delete saved area?", area.Name, "Delete", "Cancel") &&
-                        CanAccessSavedAreas(accountId))
-                        await _viewModel.DeleteSavedAreaAsync(accountId, area.Id);
-                    break;
-            }
-        });
-
-    private bool CanAccessSavedAreas(Guid accountId) =>
-        _authenticationSession.IsAuthenticated && _authenticationSession.CurrentUser?.Id == accountId;
-
-    private async Task RunSavedAreaActionAsync(Func<Guid, Task> action)
-    {
-        if (_managingSavedAreas)
-            return;
-
-        _managingSavedAreas = true;
-        try
-        {
-            await _authenticationSession.EnsureInitializedAsync();
-            if (_authenticationSession.CurrentUser is not { } user || !CanAccessSavedAreas(user.Id))
-            {
-                if (Shell.Current is not { } shell)
-                    return;
-
-                _pendingSavedAreaAction = action;
-                try
-                {
-                    await shell.GoToAsync(RouteGuardService.BuildLoginRedirectRoute($"//{AppRoutes.MapSearch}"));
-                }
-                catch
-                {
-                    _pendingSavedAreaAction = null;
-                    throw;
-                }
-                return;
-            }
-
-            await action(user.Id);
-        }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or JsonException or InvalidDataException)
-        {
-            await DisplayAlertAsync("Saved areas", "Couldn’t complete the action. Try again.", "OK");
-        }
-        finally
-        {
-            _managingSavedAreas = false;
-        }
-    }
+        await _savedAreaActions.ManageAsync();
 
     private void MoveToSavedBoundary(IReadOnlyList<GeoCoordinate> boundary)
     {
@@ -468,124 +380,35 @@ public partial class MapSearchPage : ContentPage
         return boundary;
     }
 #else
+    private MapViewportProjection? GetViewportProjection() =>
+        MapViewportProjection.Create(SearchMap.VisibleRegion, CanvasView.Width, CanvasView.Height);
+
     private List<GeoCoordinate> ConvertScreenPointsToGeoLocations(IReadOnlyList<PointF> screenPoints)
     {
-        var geoPoints = new List<GeoCoordinate>();
-        if (SearchMap.VisibleRegion is null || CanvasView.Width <= 0 || CanvasView.Height <= 0)
-            return geoPoints;
+        if (GetViewportProjection() is not { } projection)
+            return [];
 
-        var region = SearchMap.VisibleRegion;
-        double centerLat = region.Center.Latitude;
-        double centerLon = region.Center.Longitude;
-        double latSpan = region.LatitudeDegrees;
-        double lonSpan = region.LongitudeDegrees;
+        var coordinates = new List<GeoCoordinate>(screenPoints.Count);
+        foreach (var point in screenPoints)
+            coordinates.Add(projection.ToGeoCoordinate(point));
 
-        if (latSpan <= 0.0000001 || lonSpan <= 0.0000001)
-            return geoPoints;
-
-        double width = CanvasView.Width;
-        double height = CanvasView.Height;
-
-        double topLat = centerLat + (latSpan / 2.0);
-        double bottomLat = centerLat - (latSpan / 2.0);
-        double topMercatorY = MapBoundaryGeometry.LatitudeToMercatorY(topLat);
-        double bottomMercatorY = MapBoundaryGeometry.LatitudeToMercatorY(bottomLat);
-        double mercatorSpanY = topMercatorY - bottomMercatorY;
-
-        if (Math.Abs(mercatorSpanY) <= 0.0000001)
-            return geoPoints;
-
-        foreach (var pt in screenPoints)
-        {
-            double relX = (pt.X / width) - 0.5;
-            double tY = pt.Y / height;
-
-            double mercatorY = topMercatorY - (tY * mercatorSpanY);
-            double lat = MapBoundaryGeometry.MercatorYToLatitude(mercatorY);
-            double lon = centerLon + (relX * lonSpan);
-
-            lat = Math.Clamp(lat, -85.0511, 85.0511);
-            lon = Math.Clamp(lon, -179.9999, 179.9999);
-
-            geoPoints.Add(new GeoCoordinate(lat, lon));
-        }
-
-        return geoPoints;
+        return coordinates;
     }
 
-    private GeoCoordinate? ConvertSingleScreenPointToGeo(PointF pt)
+    private GeoCoordinate? ConvertSingleScreenPointToGeo(PointF point) =>
+        GetViewportProjection()?.ToGeoCoordinate(point);
+
+    private List<PointF> ConvertGeoLocationsToScreenPoints(IEnumerable<GeoCoordinate> coordinates)
     {
-        if (SearchMap.VisibleRegion is null || CanvasView.Width <= 0 || CanvasView.Height <= 0)
-            return null;
+        if (GetViewportProjection() is not { } projection)
+            return [];
 
-        var region = SearchMap.VisibleRegion;
-        if (region.LatitudeDegrees <= 0.0000001 || region.LongitudeDegrees <= 0.0000001)
-            return null;
-
-        double width = CanvasView.Width;
-        double height = CanvasView.Height;
-
-        double topLat = region.Center.Latitude + (region.LatitudeDegrees / 2.0);
-        double bottomLat = region.Center.Latitude - (region.LatitudeDegrees / 2.0);
-        double topMercatorY = MapBoundaryGeometry.LatitudeToMercatorY(topLat);
-        double bottomMercatorY = MapBoundaryGeometry.LatitudeToMercatorY(bottomLat);
-        double mercatorSpanY = topMercatorY - bottomMercatorY;
-        if (Math.Abs(mercatorSpanY) <= 0.0000001)
-            return null;
-
-        double relX = (pt.X / width) - 0.5;
-        double tY = pt.Y / height;
-
-        double mercatorY = topMercatorY - (tY * mercatorSpanY);
-        double lat = MapBoundaryGeometry.MercatorYToLatitude(mercatorY);
-        double lon = region.Center.Longitude + (relX * region.LongitudeDegrees);
-
-        lat = Math.Clamp(lat, -85.0511, 85.0511);
-        lon = Math.Clamp(lon, -179.9999, 179.9999);
-
-        return new GeoCoordinate(lat, lon);
-    }
-
-    private List<PointF> ConvertGeoLocationsToScreenPoints(IEnumerable<GeoCoordinate> coords)
-    {
         var screenPoints = new List<PointF>();
-        if (SearchMap.VisibleRegion is null || CanvasView.Width <= 0 || CanvasView.Height <= 0)
-            return screenPoints;
-
-        var region = SearchMap.VisibleRegion;
-        double centerLat = region.Center.Latitude;
-        double centerLon = region.Center.Longitude;
-        double latSpan = region.LatitudeDegrees;
-        double lonSpan = region.LongitudeDegrees;
-
-        if (latSpan <= 0.0000001 || lonSpan <= 0.0000001)
-            return screenPoints;
-
-        double width = CanvasView.Width;
-        double height = CanvasView.Height;
-
-        double topLat = centerLat + (latSpan / 2.0);
-        double bottomLat = centerLat - (latSpan / 2.0);
-        double topMercatorY = MapBoundaryGeometry.LatitudeToMercatorY(topLat);
-        double bottomMercatorY = MapBoundaryGeometry.LatitudeToMercatorY(bottomLat);
-        double mercatorSpanY = topMercatorY - bottomMercatorY;
-
-        if (Math.Abs(mercatorSpanY) <= 0.0000001)
-            return screenPoints;
-
-        foreach (var c in coords)
+        foreach (var coordinate in coordinates)
         {
-            double pointMercatorY = MapBoundaryGeometry.LatitudeToMercatorY(c.Latitude);
-            double tY = (topMercatorY - pointMercatorY) / mercatorSpanY;
-            double relX = (c.Longitude - centerLon) / lonSpan;
-
-            float x = (float)((relX + 0.5) * width);
-            float y = (float)(tY * height);
-
-            if (!float.IsNaN(x) && !float.IsNaN(y))
-            {
-                screenPoints.Add(new PointF(x, y));
-            }
+            var point = projection.ToCanvasPoint(coordinate);
+            if (!float.IsNaN(point.X) && !float.IsNaN(point.Y))
+                screenPoints.Add(point);
         }
 
         return screenPoints;

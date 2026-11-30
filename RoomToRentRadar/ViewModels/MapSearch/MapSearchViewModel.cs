@@ -66,7 +66,7 @@ public partial class MapSearchViewModel : ObservableObject
 
     public ObservableCollection<EditableAnchorPin> EditAnchorPins { get; } = new();
 
-    public Action? OnNavigateBackRequested { get; set; }
+    public Func<Task>? OnNavigateBackRequested { get; set; }
 
     [RelayCommand]
     public void StartDrawing()
@@ -114,7 +114,7 @@ public partial class MapSearchViewModel : ObservableObject
     }
 
     [RelayCommand]
-    public void HandleBack()
+    public async Task HandleBackAsync()
     {
         if (IsDrawingMode)
         {
@@ -124,9 +124,9 @@ public partial class MapSearchViewModel : ObservableObject
         {
             CancelDrawing();
         }
-        else
+        else if (OnNavigateBackRequested is { } navigateBack)
         {
-            OnNavigateBackRequested?.Invoke();
+            await navigateBack();
         }
     }
 
