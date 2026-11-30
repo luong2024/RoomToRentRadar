@@ -115,14 +115,69 @@ public class ReportListingPageModelTests
     }
 
     [Test]
-    public async Task SignInAsync_WhenGuest_CallsRequireSignInWithReportReturnRoute()
+    public async Task SignInAsync_WhenGuest_PopsGuestPageThenCallsRequireSignInWithReportReturnRoute()
     {
         _sessionStore.HasValidTokenAsync(Arg.Any<CancellationToken>()).Returns(false);
+        _navigation.RequireSignInAsync(Arg.Any<string>()).Returns(false);
         await _sut.InitializeAsync();
 
         await _sut.SignInAsync();
 
-        await _navigation.Received(1).RequireSignInAsync("//explore/report?roomId=room-123");
+        Received.InOrder(() =>
+        {
+            _navigation.GoBackAsync();
+            _navigation.RequireSignInAsync("//explore/report?roomId=room-123");
+        });
+    }
+
+    [Test]
+    public async Task SignInAsync_WhenAlreadySignedIn_SwitchesToFormWithoutNavigatingToLogin()
+    {
+        _sessionStore.HasValidTokenAsync(Arg.Any<CancellationToken>()).Returns(false);
+        await _sut.InitializeAsync();
+        Assert.That(_sut.IsGuest, Is.True);
+
+        // Session became valid before tapping Sign in again (e.g. token refreshed or returned from login).
+        _sessionStore.HasValidTokenAsync(Arg.Any<CancellationToken>()).Returns(true);
+
+        await _sut.SignInAsync();
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(_sut.IsGuest, Is.False);
+            Assert.That(_sut.IsFormVisible, Is.True);
+        });
+        await _navigation.DidNotReceive().GoBackAsync();
+        await _navigation.DidNotReceiveWithAnyArgs().RequireSignInAsync(default!);
+    }
+
+    [Test]
+    public async Task SignInAsync_WhenRequireSignInReturnsTrue_ReinitializesToForm()
+    {
+        _sessionStore.HasValidTokenAsync(Arg.Any<CancellationToken>()).Returns(false, false, true);
+        _navigation.RequireSignInAsync(Arg.Any<string>()).Returns(true);
+        await _sut.InitializeAsync();
+        Assert.That(_sut.IsGuest, Is.True);
+
+        await _sut.SignInAsync();
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(_sut.IsGuest, Is.False);
+            Assert.That(_sut.IsFormVisible, Is.True);
+        });
+    }
+
+    [Test]
+    public async Task RoomIdChanged_AfterBlankInitialize_ClearsInvalidRoomState()
+    {
+        _sut.RoomId = string.Empty;
+        await _sut.InitializeAsync();
+        Assert.That(_sut.IsInvalidRoom, Is.True);
+
+        _sut.RoomId = "room-456";
+
+        Assert.That(_sut.IsInvalidRoom, Is.False);
     }
 
     [Test]

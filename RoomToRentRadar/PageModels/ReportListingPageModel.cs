@@ -158,6 +158,14 @@ public sealed partial class ReportListingPageModel : ObservableObject, IDisposab
         ResumeCultureUpdates();
     }
 
+    partial void OnRoomIdChanged(string value)
+    {
+        if (!string.IsNullOrWhiteSpace(value) && IsInvalidRoom)
+        {
+            IsInvalidRoom = false;
+        }
+    }
+
     partial void OnNoteChanged(string value)
     {
         var safeValue = value ?? string.Empty;
@@ -293,13 +301,29 @@ public sealed partial class ReportListingPageModel : ObservableObject, IDisposab
     }
 
     [RelayCommand]
-    public Task SignInAsync()
+    public async Task SignInAsync()
     {
+        // If the session is already valid (e.g. restored or refreshed), switch straight to the form
+        // instead of leaving the Sign in CTA unresponsive.
+        if (await _sessionStore.HasValidTokenAsync())
+        {
+            await InitializeAsync();
+            return;
+        }
+
         var returnRoute = string.IsNullOrWhiteSpace(RoomId)
             ? "//" + AppRoutes.Explore
             : $"//{AppRoutes.Explore}/{AppRoutes.RoomReport}?roomId={Uri.EscapeDataString(RoomId.Trim())}";
 
-        return _navigation.RequireSignInAsync(returnRoute);
+        // Pop this guest ReportListingPage off the current tab stack before navigating to //login so
+        // CompleteSignInAsync pushes a fresh authenticated page on Android Shell instead of reusing
+        // the stale guest Fragment (which kept IsGuest=true and dropped top status-bar insets).
+        await _navigation.GoBackAsync();
+
+        if (await _navigation.RequireSignInAsync(returnRoute))
+        {
+            await InitializeAsync();
+        }
     }
 
     [RelayCommand]

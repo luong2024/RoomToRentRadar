@@ -13,10 +13,11 @@
              BackgroundColor="{AppThemeBinding Light={StaticResource SurfaceCardLight}, Dark={StaticResource SurfaceCardDark}}">
 
     <!-- SCR-ROOM-04: Report listing & Confirmation (US12 / T12.2, UC-15, BR-RPT-01..03, BR-AUTH-07, US15) -->
-    <Grid RowDefinitions="Auto, *">
+    <Grid x:Name="RootGrid" RowDefinitions="Auto, *">
 
         <!-- Shared Header: Title + Close (48dp touch target) -->
-        <Grid Grid.Row="0"
+        <Grid x:Name="HeaderGrid"
+              Grid.Row="0"
               Padding="20,10,8,10"
               ColumnDefinitions="*, 48"
               BackgroundColor="{AppThemeBinding Light={StaticResource SurfaceCardLight}, Dark={StaticResource SurfaceCardDark}}">
