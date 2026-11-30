@@ -35,6 +35,9 @@ namespace RoomToRentRadar
             Routing.RegisterRoute(AppRoutes.RoomDetail, typeof(Pages.RoomDetailPage));
             Routing.RegisterRoute("roomdetail", typeof(Pages.RoomDetailPage));
 
+            // Register real ReportListingPage (US12 / T12.2, SCR-ROOM-04)
+            Routing.RegisterRoute(AppRoutes.RoomReport, typeof(Pages.ReportListingPage));
+
             if (_appSession != null)
             {
                 _appSession.SessionEnded += OnSessionEnded;

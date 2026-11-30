@@ -1,0 +1,370 @@
+<?xml version="1.0" encoding="utf-8" ?>
+<ContentPage xmlns="http://schemas.microsoft.com/dotnet/2021/maui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2009/xaml"
+             xmlns:vm="clr-namespace:RoomToRentRadar.PageModels"
+             xmlns:search="clr-namespace:RoomToRentRadar.Pages.Controls.Search"
+             xmlns:feedback="clr-namespace:RoomToRentRadar.Pages.Controls.Feedback"
+             xmlns:fonts="clr-namespace:Fonts"
+             xmlns:loc="clr-namespace:RoomToRentRadar.Resources.Strings"
+             x:Class="RoomToRentRadar.Pages.ReportListingPage"
+             x:DataType="vm:ReportListingPageModel"
+             Shell.NavBarIsVisible="False"
+             Shell.TabBarIsVisible="False"
+             BackgroundColor="{AppThemeBinding Light={StaticResource SurfaceCardLight}, Dark={StaticResource SurfaceCardDark}}">
+
+    <!-- SCR-ROOM-04: Report listing & Confirmation (US12 / T12.2, UC-15, BR-RPT-01..03, BR-AUTH-07, US15) -->
+    <Grid RowDefinitions="Auto, *">
+
+        <!-- Shared Header: Title + Close (48dp touch target) -->
+        <Grid Grid.Row="0"
+              Padding="20,10,8,10"
+              ColumnDefinitions="*, 48"
+              BackgroundColor="{AppThemeBinding Light={StaticResource SurfaceCardLight}, Dark={StaticResource SurfaceCardDark}}">
+            <Label Grid.Column="0"
+                   Text="{loc:LocalizedStrings Key=Report_Title}"
+                   Style="{StaticResource TextH2}"
+                   VerticalTextAlignment="Center"
+                   LineBreakMode="WordWrap"
+                   SemanticProperties.HeadingLevel="Level1" />
+
+            <Grid Grid.Column="1"
+                  WidthRequest="48"
+                  HeightRequest="48"
+                  SemanticProperties.Description="{loc:LocalizedStrings Key=Report_Close_Description}">
+                <Grid.GestureRecognizers>
+                    <TapGestureRecognizer Command="{Binding CloseCommand}" />
+                </Grid.GestureRecognizers>
+                <Label Text="{x:Static fonts:FluentUI.dismiss_24_regular}"
+                       FontFamily="{x:Static fonts:FluentUI.FontFamily}"
+                       FontSize="22"
+                       HorizontalOptions="Center"
+                       VerticalOptions="Center"
+                       AutomationProperties.IsInAccessibleTree="False"
+                       TextColor="{AppThemeBinding Light={StaticResource TextPrimaryLight}, Dark={StaticResource TextPrimaryDark}}" />
+            </Grid>
+        </Grid>
+
+        <!-- Header Bottom Divider -->
+        <BoxView Grid.Row="0"
+                 VerticalOptions="End"
+                 HeightRequest="1"
+                 Color="{AppThemeBinding Light={StaticResource BorderSubtleLight}, Dark={StaticResource BorderSubtleDark}}" />
+
+        <!-- 1. REPORT FORM STATE (Authenticated, not yet submitted) -->
+        <Grid Grid.Row="1"
+              RowDefinitions="*, Auto"
+              IsVisible="{Binding IsFormVisible}">
+
+            <ScrollView Grid.Row="0">
+                <VerticalStackLayout Padding="20,8,20,20"
+                                     Spacing="16"
+                                     MaximumWidthRequest="640"
+                                     HorizontalOptions="Fill">
+
+                    <!-- Reason Radio List (BR-RPT-01: 6 whitelisted reasons) -->
+                    <VerticalStackLayout BindableLayout.ItemsSource="{Binding Reasons}"
+                                         Spacing="0">
+                        <BindableLayout.ItemTemplate>
+                            <DataTemplate x:DataType="vm:ReportReasonOption">
+                                <Grid MinimumHeightRequest="52"
+                                      SemanticProperties.Description="{Binding AccessibilityText}">
+                                    <Grid.GestureRecognizers>
+                                        <TapGestureRecognizer Command="{Binding Source={RelativeSource AncestorType={x:Type vm:ReportListingPageModel}}, Path=SelectReasonCommand, x:DataType=vm:ReportListingPageModel}"
+                                                              CommandParameter="{Binding .}" />
+                                    </Grid.GestureRecognizers>
+
+                                    <Grid ColumnDefinitions="20, *"
+                                          ColumnSpacing="14"
+                                          Padding="0,14">
+                                        <search:RadioIndicatorControl Grid.Column="0"
+                                                                      IsSelected="{Binding IsSelected}"
+                                                                      VerticalOptions="Center"
+                                                                      AutomationProperties.IsInAccessibleTree="False"
+                                                                      RingColor="{AppThemeBinding Light={StaticResource TextPlaceholderLight}, Dark={StaticResource TextPlaceholderDark}}"
+                                                                      SelectedColor="{AppThemeBinding Light={StaticResource ActionPrimaryLight}, Dark={StaticResource ActionAccentDark}}"
+                                                                      HoleColor="{AppThemeBinding Light={StaticResource SurfaceCardLight}, Dark={StaticResource SurfaceCardDark}}" />
+
+                                        <Label Grid.Column="1"
+                                               Text="{Binding Label}"
+                                               FontFamily="{StaticResource FontFamilyRegular}"
+                                               FontSize="15"
+                                               LineBreakMode="WordWrap"
+                                               VerticalTextAlignment="Center"
+                                               AutomationProperties.IsInAccessibleTree="False"
+                                               TextColor="{AppThemeBinding Light={StaticResource TextPrimaryLight}, Dark={StaticResource TextPrimaryDark}}" />
+                                    </Grid>
+
+                                    <BoxView IsVisible="{Binding ShowDivider}"
+                                             HeightRequest="1"
+                                             VerticalOptions="End"
+                                             Color="{AppThemeBinding Light={StaticResource BorderSubtleLight}, Dark={StaticResource BorderSubtleDark}}" />
+                                </Grid>
+                            </DataTemplate>
+                        </BindableLayout.ItemTemplate>
+                    </VerticalStackLayout>
+
+                    <!-- Note Field (Optional by default; Required when Other is selected — BR-RPT-01, UC-15 E2) -->
+                    <VerticalStackLayout Spacing="8">
+                        <Grid ColumnDefinitions="*, Auto" ColumnSpacing="8">
+                            <Label Grid.Column="0"
+                                   Text="{Binding NoteLabelText}"
+                                   FontFamily="{StaticResource FontFamilySemibold}"
+                                   FontSize="{StaticResource FontSizeBodyMedium}"
+                                   FontAttributes="Bold"
+                                   LineBreakMode="WordWrap"
+                                   TextColor="{AppThemeBinding Light={StaticResource TextPrimaryLight}, Dark={StaticResource TextPrimaryDark}}" />
+
+                            <Label Grid.Column="1"
+                                   Text="{Binding NoteLengthText}"
+                                   FontFamily="{StaticResource FontFamilyRegular}"
+                                   FontSize="{StaticResource FontSizeCaption}"
+                                   VerticalTextAlignment="Center"
+                                   TextColor="{AppThemeBinding Light={StaticResource TextSecondaryLight}, Dark={StaticResource TextSecondaryDark}}">
+                                <Label.Triggers>
+                                    <DataTrigger TargetType="Label" Binding="{Binding IsNoteOverLimit}" Value="True">
+                                        <Setter Property="TextColor" Value="{AppThemeBinding Light={StaticResource StatusDangerLight}, Dark={StaticResource StatusDangerDark}}" />
+                                    </DataTrigger>
+                                </Label.Triggers>
+                            </Label>
+                        </Grid>
+
+                        <Border StrokeThickness="1"
+                                Padding="12,10"
+                                Stroke="{AppThemeBinding Light={StaticResource BorderInputLight}, Dark={StaticResource BorderInputDark}}"
+                                BackgroundColor="{AppThemeBinding Light={StaticResource SurfaceCardLight}, Dark={StaticResource SurfaceCardDark}}">
+                            <Border.StrokeShape>
+                                <RoundRectangle CornerRadius="{StaticResource CornerRadiusLg}" />
+                            </Border.StrokeShape>
+                            <Border.Triggers>
+                                <DataTrigger TargetType="Border" Binding="{Binding HasNoteError}" Value="True">
+                                    <Setter Property="Stroke" Value="{AppThemeBinding Light={StaticResource StatusDangerLight}, Dark={StaticResource StatusDangerDark}}" />
+                                </DataTrigger>
+                            </Border.Triggers>
+
+                            <Editor Text="{Binding Note, Mode=TwoWay}"
+                                    Placeholder="{Binding NotePlaceholderText}"
+                                    SemanticProperties.Description="{Binding NoteLabelText}"
+                                    FontFamily="{StaticResource FontFamilyRegular}"
+                                    FontSize="15"
+                                    MinimumHeightRequest="112"
+                                    AutoSize="TextChanges"
+                                    MaxLength="500"
+                                    IsEnabled="{Binding IsNotSubmitting}"
+                                    BackgroundColor="Transparent"
+                                    TextColor="{AppThemeBinding Light={StaticResource TextPrimaryLight}, Dark={StaticResource TextPrimaryDark}}"
+                                    PlaceholderColor="{AppThemeBinding Light={StaticResource TextPlaceholderLight}, Dark={StaticResource TextPlaceholderDark}}" />
+                        </Border>
+
+                        <!-- Inline Note Validation Error (UC-15 E2) -->
+                        <Label IsVisible="{Binding HasNoteError}"
+                               Text="{Binding NoteErrorMessage}"
+                               FontFamily="{StaticResource FontFamilyRegular}"
+                               FontSize="{StaticResource FontSizeCaption}"
+                               LineBreakMode="WordWrap"
+                               TextColor="{AppThemeBinding Light={StaticResource StatusDangerLight}, Dark={StaticResource StatusDangerDark}}" />
+                    </VerticalStackLayout>
+                </VerticalStackLayout>
+            </ScrollView>
+
+            <!-- Sticky Footer: API Error Banner + Send Report CTA + 24h Review Promise -->
+            <VerticalStackLayout Grid.Row="1"
+                                 Padding="20,12,20,20"
+                                 Spacing="10"
+                                 MaximumWidthRequest="640"
+                                 HorizontalOptions="Fill"
+                                 BackgroundColor="{AppThemeBinding Light={StaticResource SurfaceCardLight}, Dark={StaticResource SurfaceCardDark}}">
+
+                <!-- Inline API Error Card (UC-15 E1 ALREADY_REPORTED, E3 RATE_LIMITED, 404, Offline) -->
+                <Border IsVisible="{Binding HasSubmitError}"
+                        StrokeThickness="1"
+                        Padding="{StaticResource PaddingMd}"
+                        Stroke="{AppThemeBinding Light={StaticResource StatusDangerBorderLight}, Dark={StaticResource StatusDangerBorderDark}}"
+                        BackgroundColor="{AppThemeBinding Light={StaticResource SurfaceCardLight}, Dark={StaticResource SurfaceElevatedDark}}">
+                    <Border.StrokeShape>
+                        <RoundRectangle CornerRadius="{StaticResource CornerRadiusLg}" />
+                    </Border.StrokeShape>
+                    <Grid ColumnDefinitions="Auto, *" ColumnSpacing="10">
+                        <Label Text="{x:Static fonts:FluentUI.warning_24_regular}"
+                               FontFamily="{x:Static fonts:FluentUI.FontFamily}"
+                               FontSize="20"
+                               VerticalOptions="Center"
+                               AutomationProperties.IsInAccessibleTree="False"
+                               TextColor="{AppThemeBinding Light={StaticResource StatusDangerLight}, Dark={StaticResource StatusDangerDark}}" />
+                        <Label Grid.Column="1"
+                               Text="{Binding SubmitErrorMessage}"
+                               FontFamily="{StaticResource FontFamilyRegular}"
+                               FontSize="{StaticResource FontSizeBodyMedium}"
+                               LineBreakMode="WordWrap"
+                               VerticalOptions="Center"
+                               TextColor="{AppThemeBinding Light={StaticResource TextPrimaryLight}, Dark={StaticResource TextPrimaryDark}}" />
+                    </Grid>
+                </Border>
+
+                <!-- Primary Send Report Button with Loading Overlay -->
+                <Grid>
+                    <Button Style="{StaticResource PrimaryButton}"
+                            HeightRequest="52"
+                            CornerRadius="{StaticResource RadiusLg}"
+                            FontSize="{StaticResource FontSizeBodyLarge}"
+                            Text="{Binding SubmitButtonText}"
+                            SemanticProperties.Description="{loc:LocalizedStrings Key=Report_SendButton}"
+                            IsEnabled="{Binding CanSubmit}"
+                            Command="{Binding SubmitCommand}" />
+
+                    <ActivityIndicator IsRunning="{Binding IsSubmitting}"
+                                       IsVisible="{Binding IsSubmitting}"
+                                       Color="{AppThemeBinding Light={StaticResource ActionPrimaryLight}, Dark={StaticResource TextPrimaryDark}}"
+                                       WidthRequest="24"
+                                       HeightRequest="24"
+                                       HorizontalOptions="Center"
+                                       VerticalOptions="Center"
+                                       InputTransparent="True" />
+                </Grid>
+
+                <Label Text="{loc:LocalizedStrings Key=Report_ReviewPromise}"
+                       FontFamily="{StaticResource FontFamilyRegular}"
+                       FontSize="13"
+                       LineBreakMode="WordWrap"
+                       HorizontalTextAlignment="Center"
+                       TextColor="{AppThemeBinding Light={StaticResource TextSecondaryLight}, Dark={StaticResource TextSecondaryDark}}" />
+            </VerticalStackLayout>
+        </Grid>
+
+        <!-- 2. CONFIRMATION STATE (US12 AC3, UC-15 step 4) -->
+        <Grid Grid.Row="1"
+              RowDefinitions="*, Auto"
+              Padding="24,32,24,24"
+              IsVisible="{Binding IsSubmitted}">
+
+            <VerticalStackLayout Grid.Row="0"
+                                 VerticalOptions="Center"
+                                 HorizontalOptions="Center"
+                                 MaximumWidthRequest="480"
+                                 Spacing="16">
+
+                <Border WidthRequest="80"
+                        HeightRequest="80"
+                        StrokeThickness="0"
+                        StrokeShape="RoundRectangle 40"
+                        HorizontalOptions="Center"
+                        BackgroundColor="{AppThemeBinding Light={StaticResource ActionAccentSubtleLight}, Dark={StaticResource ActionAccentSubtleDark}}"
+                        AutomationProperties.IsInAccessibleTree="False">
+                    <Label Text="{x:Static fonts:FluentUI.checkmark_circle_48_regular}"
+                           FontFamily="{x:Static fonts:FluentUI.FontFamily}"
+                           FontSize="44"
+                           HorizontalOptions="Center"
+                           VerticalOptions="Center"
+                           TextColor="{AppThemeBinding Light={StaticResource StatusSuccessTextLight}, Dark={StaticResource StatusSuccessDark}}" />
+                </Border>
+
+                <Label Text="{loc:LocalizedStrings Key=Report_Confirmation_Title}"
+                       Style="{StaticResource TextH2}"
+                       HorizontalTextAlignment="Center"
+                       LineBreakMode="WordWrap"
+                       SemanticProperties.HeadingLevel="Level2" />
+
+                <Label Text="{loc:LocalizedStrings Key=Report_Confirmation_Message}"
+                       Style="{StaticResource TextBodyLarge}"
+                       HorizontalTextAlignment="Center"
+                       LineBreakMode="WordWrap"
+                       TextColor="{AppThemeBinding Light={StaticResource TextSecondaryLight}, Dark={StaticResource TextSecondaryDark}}" />
+
+                <Border StrokeThickness="1"
+                        StrokeShape="RoundRectangle 12"
+                        Padding="14,10"
+                        HorizontalOptions="Center"
+                        Stroke="{AppThemeBinding Light={StaticResource BorderSubtleLight}, Dark={StaticResource BorderSubtleDark}}"
+                        BackgroundColor="{AppThemeBinding Light={StaticResource SurfaceCanvasLight}, Dark={StaticResource SurfaceSubtleDark}}">
+                    <Label Text="{Binding SubmittedReasonText}"
+                           FontFamily="{StaticResource FontFamilySemibold}"
+                           FontSize="{StaticResource FontSizeBodyMedium}"
+                           HorizontalTextAlignment="Center"
+                           LineBreakMode="WordWrap"
+                           TextColor="{AppThemeBinding Light={StaticResource TextPrimaryLight}, Dark={StaticResource TextPrimaryDark}}" />
+                </Border>
+            </VerticalStackLayout>
+
+            <Button Grid.Row="1"
+                    Style="{StaticResource PrimaryButton}"
+                    HeightRequest="52"
+                    CornerRadius="{StaticResource RadiusLg}"
+                    FontSize="{StaticResource FontSizeBodyLarge}"
+                    MaximumWidthRequest="640"
+                    HorizontalOptions="Fill"
+                    Text="{loc:LocalizedStrings Key=Report_Confirmation_Done}"
+                    Command="{Binding DoneCommand}" />
+        </Grid>
+
+        <!-- 3. GUEST SIGN-IN PROMPT STATE (BR-AUTH-07, UC-15 A1) -->
+        <ScrollView Grid.Row="1" IsVisible="{Binding IsGuest}">
+            <VerticalStackLayout Padding="24,32,24,24"
+                                 Spacing="16"
+                                 VerticalOptions="Center"
+                                 MaximumWidthRequest="480"
+                                 HorizontalOptions="Fill">
+
+                <Border WidthRequest="64"
+                        HeightRequest="64"
+                        StrokeThickness="0"
+                        StrokeShape="RoundRectangle 16"
+                        HorizontalOptions="Center"
+                        BackgroundColor="{AppThemeBinding Light={StaticResource SurfaceSubtleLight}, Dark={StaticResource SurfaceSubtleDark}}"
+                        AutomationProperties.IsInAccessibleTree="False">
+                    <Label Text="{x:Static fonts:FluentUI.flag_24_regular}"
+                           FontFamily="{x:Static fonts:FluentUI.FontFamily}"
+                           FontSize="28"
+                           HorizontalOptions="Center"
+                           VerticalOptions="Center"
+                           TextColor="{AppThemeBinding Light={StaticResource TextBrandLight}, Dark={StaticResource TextBrandDark}}" />
+                </Border>
+
+                <Label Text="{loc:LocalizedStrings Key=Report_Guest_Title}"
+                       Style="{StaticResource TextH2}"
+                       HorizontalTextAlignment="Center"
+                       LineBreakMode="WordWrap"
+                       SemanticProperties.HeadingLevel="Level2" />
+
+                <Label Text="{loc:LocalizedStrings Key=Report_Guest_Message}"
+                       Style="{StaticResource TextBodyLarge}"
+                       HorizontalTextAlignment="Center"
+                       LineBreakMode="WordWrap"
+                       TextColor="{AppThemeBinding Light={StaticResource TextSecondaryLight}, Dark={StaticResource TextSecondaryDark}}" />
+
+                <VerticalStackLayout Spacing="10" Margin="0,8,0,0">
+                    <Button Style="{StaticResource PrimaryButton}"
+                            HeightRequest="52"
+                            CornerRadius="{StaticResource RadiusLg}"
+                            FontSize="{StaticResource FontSizeBodyLarge}"
+                            Text="{loc:LocalizedStrings Key=Prompt_SignIn_Button}"
+                            Command="{Binding SignInCommand}" />
+
+                    <Button Style="{StaticResource OutlineButton}"
+                            HeightRequest="52"
+                            CornerRadius="{StaticResource RadiusLg}"
+                            FontSize="{StaticResource FontSizeBodyLarge}"
+                            BorderColor="{AppThemeBinding Light={StaticResource ActionPrimaryLight}, Dark={StaticResource ActionPrimaryDark}}"
+                            TextColor="{AppThemeBinding Light={StaticResource TextBrandLight}, Dark={StaticResource TextBrandDark}}"
+                            Text="{loc:LocalizedStrings Key=Report_Guest_CreateAccount}"
+                            Command="{Binding CreateAccountCommand}" />
+
+                    <Button Style="{StaticResource GhostButton}"
+                            HeightRequest="48"
+                            TextColor="{AppThemeBinding Light={StaticResource TextSecondaryLight}, Dark={StaticResource TextSecondaryDark}}"
+                            Text="{loc:LocalizedStrings Key=Prompt_SignIn_NotNow}"
+                            Command="{Binding CloseCommand}" />
+                </VerticalStackLayout>
+            </VerticalStackLayout>
+        </ScrollView>
+
+        <!-- 4. INVALID ROOM STATE (Defensive empty-route guard) -->
+        <feedback:EmptyStateView Grid.Row="1"
+                                 IsVisible="{Binding IsInvalidRoom}"
+                                 IconGlyph="{x:Static fonts:FluentUI.warning_24_regular}"
+                                 Title="{loc:LocalizedStrings Key=Report_InvalidRoom_Title}"
+                                 Message="{loc:LocalizedStrings Key=Report_InvalidRoom_Message}"
+                                 ActionText="{loc:LocalizedStrings Key=Report_Back}"
+                                 ActionCommand="{Binding CloseCommand}"
+                                 VerticalOptions="Center"
+                                 HorizontalOptions="Center" />
+    </Grid>
+</ContentPage>

@@ -97,6 +97,7 @@ public sealed partial class ReportListingPageModel : ObservableObject, IDisposab
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(IsNotSubmitting))]
     [NotifyPropertyChangedFor(nameof(CanSubmit))]
+    [NotifyPropertyChangedFor(nameof(SubmitButtonText))]
     public partial bool IsSubmitting { get; set; }
 
     [ObservableProperty]
@@ -128,6 +129,7 @@ public sealed partial class ReportListingPageModel : ObservableObject, IDisposab
     public string NoteLengthText => $"{Note.Length} / {MaxNoteLength}";
     public string NoteLabelText => AppResources.GetString(IsOtherSelected ? "Report_NoteRequired" : "Report_NoteOptional");
     public string NotePlaceholderText => AppResources.GetString("Report_NotePlaceholder");
+    public string SubmitButtonText => IsSubmitting ? string.Empty : AppResources.GetString("Report_SendButton");
 
     public string SubmittedReasonText => SelectedReason.HasValue
         ? string.Format(
@@ -341,6 +343,7 @@ public sealed partial class ReportListingPageModel : ObservableObject, IDisposab
 
         OnPropertyChanged(nameof(NoteLabelText));
         OnPropertyChanged(nameof(NotePlaceholderText));
+        OnPropertyChanged(nameof(SubmitButtonText));
         OnPropertyChanged(nameof(SubmittedReasonText));
 
         if (_noteErrorKey is not null)
