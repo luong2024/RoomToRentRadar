@@ -9,6 +9,7 @@ using RoomToRentRadar.Adapters.Outbound.Persistence.InMemory;
 using RoomToRentRadar.Application.Ports.Inbound;
 using RoomToRentRadar.Application.Ports.Outbound;
 using RoomToRentRadar.Application.UseCases;
+using RoomToRentRadar.Application.UseCases.HouseRules;
 
 namespace RoomToRentRadar.Bootstrap.DependencyInjection;
 
@@ -23,6 +24,11 @@ public static class RoomDetailServiceRegistration
             ? cosmosOptions.AccountEndpoint
             : configuration["CosmosDb:AccountEndpoint"];
 
+        services.AddScoped<IHouseRulesRepository, CosmosHouseRulesRepository>();
+        services.TryAddScoped<IGetRoomHouseRulesUseCase, GetRoomHouseRulesUseCase>();
+        services.TryAddScoped<IGetHouseRulesHistoryUseCase, GetHouseRulesHistoryUseCase>();
+        services.TryAddScoped<IUpdateRoomHouseRulesUseCase, UpdateRoomHouseRulesUseCase>();
+        services.TryAddScoped<IAssignRoomLandlordUseCase, AssignRoomLandlordUseCase>();
         services.TryAddScoped<IRoomReader>(sp => sp.GetRequiredService<IRoomRepository>());
 
         if (string.Equals(endpoint, "in-memory", StringComparison.OrdinalIgnoreCase))

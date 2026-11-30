@@ -303,8 +303,103 @@ public sealed class InMemoryCosmosContainer<T> : ICosmosContainer<T> where T : c
         CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(queryDefinition);
-        throw new NotSupportedException(
-            $"Raw SQL QueryDefinition '{queryDefinition.QueryText}' is not supported by InMemoryCosmosContainer<{typeof(T).Name}> without an explicit in-memory evaluator.");
+        lock (_syncRoot)
+        {
+            var items = _storage.Values
+                .Select(entry =>
+                {
+                    var doc = JsonConvert.DeserializeObject<T>(entry.Json)!;
+                    SetItemETag(doc, entry.ETag);
+                    return doc;
+                })
+                .ToList();
+
+            var queryText = queryDefinition.QueryText;
+
+            if (typeof(T) == typeof(UserDocument))
+            {
+                var userItems = items.Cast<UserDocument>();
+                if (queryText.Contains("normalizedEmail", StringComparison.OrdinalIgnoreCase))
+                {
+                    var emailParam = GetQueryParameter(queryDefinition, "@email");
+                    if (emailParam is not null)
+                    {
+                        var filtered = userItems
+                            .Where(u => string.Equals(u.NormalizedEmail, emailParam.ToString(), StringComparison.OrdinalIgnoreCase))
+                            .Cast<T>()
+                            .ToList();
+                        return Task.FromResult<IReadOnlyList<T>>(filtered);
+                    }
+                }
+            }
+            else if (typeof(T) == typeof(RefreshTokenDocument))
+            {
+                var tokenItems = items.Cast<RefreshTokenDocument>();
+                if (queryText.Contains("tokenHash", StringComparison.OrdinalIgnoreCase))
+                {
+                    var hashParam = GetQueryParameter(queryDefinition, "@tokenHash");
+                    if (hashParam is not null)
+                    {
+                        var filtered = tokenItems
+                            .Where(t => string.Equals(t.TokenHash, hashParam.ToString(), StringComparison.Ordinal))
+                            .Cast<T>()
+                            .ToList();
+                        return Task.FromResult<IReadOnlyList<T>>(filtered);
+                    }
+                }
+                else if (queryText.Contains("tokenFamily", StringComparison.OrdinalIgnoreCase))
+                {
+                    var familyParam = GetQueryParameter(queryDefinition, "@tokenFamily");
+                    if (familyParam is not null)
+                    {
+                        var filtered = tokenItems
+                            .Where(t => string.Equals(t.TokenFamily, familyParam.ToString(), StringComparison.OrdinalIgnoreCase))
+                            .Cast<T>()
+                            .ToList();
+                        return Task.FromResult<IReadOnlyList<T>>(filtered);
+                    }
+                }
+            }
+            else if (typeof(T) == typeof(FavouriteDocument))
+            {
+                var favItems = items.Cast<FavouriteDocument>();
+                if (queryText.Contains("userId", StringComparison.OrdinalIgnoreCase))
+                {
+                    var userIdParam = GetQueryParameter(queryDefinition, "@userId");
+                    if (userIdParam is not null)
+                    {
+                        var filtered = favItems
+                            .Where(f => string.Equals(f.UserId, userIdParam.ToString(), StringComparison.OrdinalIgnoreCase))
+                            .OrderByDescending(f => f.CreatedAtUtc)
+                            .ThenBy(f => f.RoomId, StringComparer.Ordinal)
+                            .Cast<T>()
+                            .ToList();
+                        return Task.FromResult<IReadOnlyList<T>>(filtered);
+                    }
+                }
+            }
+            else if (typeof(T) == typeof(RoomHouseRulesDocument))
+            {
+                var rulesItems = items.Cast<RoomHouseRulesDocument>();
+                var roomIdParam = GetQueryParameter(queryDefinition, "@roomId")?.ToString();
+                var docTypeParam = GetQueryParameter(queryDefinition, "@documentType")?.ToString();
+
+                if (roomIdParam is not null)
+                {
+                    rulesItems = rulesItems.Where(r => string.Equals(r.RoomId, roomIdParam, StringComparison.Ordinal));
+                }
+
+                if (docTypeParam is not null)
+                {
+                    rulesItems = rulesItems.Where(r => string.Equals(r.DocumentType, docTypeParam, StringComparison.Ordinal));
+                }
+
+                return Task.FromResult<IReadOnlyList<T>>(rulesItems.Cast<T>().ToList());
+            }
+
+            throw new NotSupportedException(
+                $"Raw SQL QueryDefinition '{queryDefinition.QueryText}' is not supported by InMemoryCosmosContainer<{typeof(T).Name}> without an explicit in-memory evaluator.");
+        }
     }
 
     public Task<IReadOnlyList<T>> QueryAsync(
@@ -327,6 +422,91 @@ public sealed class InMemoryCosmosContainer<T> : ICosmosContainer<T> where T : c
                 .ToList();
 
             return Task.FromResult<IReadOnlyList<T>>(items);
+        }
+    }
+
+    public Task ExecuteBatchAsync(
+        string partitionKey,
+        IReadOnlyList<CosmosBatchOperation<T>> operations,
+        CancellationToken cancellationToken = default)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(partitionKey);
+        ArgumentNullException.ThrowIfNull(operations);
+
+        if (operations.Count == 0)
+        {
+            return Task.CompletedTask;
+        }
+
+        lock (_syncRoot)
+        {
+            var staged = new Dictionary<string, StoredEntry>(_storage, StringComparer.Ordinal);
+            var stagedItems = new List<(T Item, string Id, string NewEtag)>(operations.Count);
+
+            foreach (var op in operations)
+            {
+                ArgumentNullException.ThrowIfNull(op.Item);
+                var id = string.IsNullOrWhiteSpace(op.Id) ? GetItemId(op.Item) : op.Id;
+
+                switch (op.Type)
+                {
+                    case CosmosBatchOperationType.Create:
+                        if (staged.ContainsKey(id))
+                        {
+                            throw CreateConflictException($"Document with id '{id}' already exists.");
+                        }
+
+                        ValidateUniqueConstraints(op.Item);
+                        break;
+
+                    case CosmosBatchOperationType.Upsert:
+                        ValidateUniqueConstraints(op.Item, id);
+                        break;
+
+                    case CosmosBatchOperationType.Replace:
+                        if (!staged.TryGetValue(id, out var existing))
+                        {
+                            throw new CosmosException(
+                                $"Document with id '{id}' was not found.",
+                                HttpStatusCode.NotFound,
+                                0,
+                                Guid.NewGuid().ToString("N"),
+                                1.0);
+                        }
+
+                        if (op.IfMatchEtag is not null &&
+                            !string.Equals(existing.ETag, op.IfMatchEtag, StringComparison.Ordinal))
+                        {
+                            throw new CosmosException(
+                                $"Precondition failed: ETag '{op.IfMatchEtag}' does not match current document ETag '{existing.ETag}'.",
+                                HttpStatusCode.PreconditionFailed,
+                                0,
+                                Guid.NewGuid().ToString("N"),
+                                1.0);
+                        }
+
+                        ValidateUniqueConstraints(op.Item, id);
+                        break;
+
+                    default:
+                        throw new ArgumentOutOfRangeException(nameof(operations), op.Type, "Unsupported batch operation type.");
+                }
+
+                var newEtag = Guid.NewGuid().ToString("N");
+                var clone = Clone(op.Item);
+                SetItemETag(clone, newEtag);
+                var json = JsonConvert.SerializeObject(clone);
+                staged[id] = new StoredEntry(json, newEtag, partitionKey);
+                stagedItems.Add((op.Item, id, newEtag));
+            }
+
+            foreach (var (item, id, newEtag) in stagedItems)
+            {
+                SetItemETag(item, newEtag);
+                _storage[id] = staged[id];
+            }
+
+            return Task.CompletedTask;
         }
     }
 
@@ -394,6 +574,19 @@ public sealed class InMemoryCosmosContainer<T> : ICosmosContainer<T> where T : c
         {
             etagProp.SetValue(item, etag);
         }
+    }
+
+    private static object? GetQueryParameter(QueryDefinition query, string name)
+    {
+        foreach (var (paramName, paramValue) in query.GetQueryParameters())
+        {
+            if (string.Equals(paramName, name, StringComparison.OrdinalIgnoreCase))
+            {
+                return paramValue;
+            }
+        }
+
+        return null;
     }
 
     private static CosmosException CreateConflictException(string message)
