@@ -701,7 +701,7 @@
         <!-- UC-06 A5: takes the place of the tab bar at the same height, so the map does not move. -->
         <Border Grid.Row="1"
                 HeightRequest="64"
-                Padding="12,8"
+                Padding="12,7"
                 StrokeThickness="1"
                 StrokeShape="Rectangle"
                 IsVisible="{Binding IsEditing}"
