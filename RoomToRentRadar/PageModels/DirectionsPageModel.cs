@@ -287,7 +287,7 @@ public partial class DirectionsPageModel : ObservableObject
         _campusPosition = campusPosition;
         _campusName = campusName;
 
-        if (!IsOpen || OriginIsUserLocation)
+        if (!IsOpen || OriginIsUserLocation || IsNavigating || IsArrived)
         {
             return;
         }
@@ -309,7 +309,9 @@ public partial class DirectionsPageModel : ObservableObject
             return;
         }
 
-        if ((IsPreview || HasError) && !HasPreciseLocation && await _location.IsPreciseGrantedAsync())
+        if ((IsPreview || HasError) && !HasPreciseLocation && await _location.IsPreciseGrantedAsync() &&
+            // Asking takes a moment, in which the screen may have been closed.
+            (IsPreview || HasError))
         {
             await LoadRoutesFromBestOriginAsync();
         }
@@ -425,7 +427,7 @@ public partial class DirectionsPageModel : ObservableObject
     [RelayCommand]
     private async Task SelectModeAsync(TravelMode mode)
     {
-        if (mode == TravelMode.Bus || SelectedMode == mode)
+        if (!IsPreview || mode == TravelMode.Bus || SelectedMode == mode)
         {
             return;
         }
@@ -438,10 +440,7 @@ public partial class DirectionsPageModel : ObservableObject
             return;
         }
 
-        if (IsPreview || HasError)
-        {
-            await LoadRoutesFromBestOriginAsync();
-        }
+        await LoadRoutesFromBestOriginAsync();
     }
 
     [RelayCommand]
@@ -480,7 +479,7 @@ public partial class DirectionsPageModel : ObservableObject
     [RelayCommand]
     private void OpenSteps()
     {
-        if (IsDrivable(_activeRoute))
+        if ((IsPreview || IsNavigating) && IsDrivable(_activeRoute))
         {
             IsStepsOpen = true;
         }
@@ -519,11 +518,16 @@ public partial class DirectionsPageModel : ObservableObject
     }
 
     [RelayCommand]
-    private Task RetryAsync() => LoadRoutesFromBestOriginAsync();
+    private Task RetryAsync() => HasError ? LoadRoutesFromBestOriginAsync() : Task.CompletedTask;
 
     [RelayCommand]
     private async Task TurnOnPreciseLocationAsync()
     {
+        if (!NeedsPreciseLocation)
+        {
+            return;
+        }
+
         if (ServicesOff)
         {
             _location.OpenSettings(deviceLocation: true);
@@ -534,8 +538,14 @@ public partial class DirectionsPageModel : ObservableObject
         var rationaleBefore = _location.ShouldShowRationale();
         _preferences.SetString(LocationAskedKey, "1");
         await _location.RequestAsync();
+        var precise = await _location.IsPreciseGrantedAsync();
+        // Closed meanwhile, or already reloading because the app came back with the permission.
+        if (!NeedsPreciseLocation)
+        {
+            return;
+        }
 
-        if (await _location.IsPreciseGrantedAsync())
+        if (precise)
         {
             await LoadRoutesFromBestOriginAsync();
             return;
@@ -575,6 +585,7 @@ public partial class DirectionsPageModel : ObservableObject
     private async Task LoadRoutesFromBestOriginAsync()
     {
         var epoch = ++_loadEpoch;
+        IsStepsOpen = false;
         State = DirectionsState.Loading;
         ErrorText = string.Empty;
         IsOffline = false;

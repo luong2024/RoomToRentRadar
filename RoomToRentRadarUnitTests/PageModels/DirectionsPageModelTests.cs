@@ -707,6 +707,70 @@ public class DirectionsPageModelTests
         });
     }
 
+    [Test]
+    public async Task CommandsThatArriveAfterClosing_DoNotReopenDirections()
+    {
+        _location.IsPreciseGrantedAsync().Returns(false);
+        await OpenMapWithSelectionAsync(MapPanel.Preview);
+        await _map.StartDirectionsCommand.ExecuteAsync(null);
+        var dialog = new TaskCompletionSource<bool>();
+        _location.RequestAsync().Returns(dialog.Task);
+        var asking = _map.Directions.TurnOnPreciseLocationCommand.ExecuteAsync(null);
+
+        _map.HandleBack();
+        _location.IsPreciseGrantedAsync().Returns(true);
+        dialog.SetResult(true);
+        await asking;
+        await _map.Directions.RetryCommand.ExecuteAsync(null);
+        await _map.Directions.SelectModeCommand.ExecuteAsync(TravelMode.Walking);
+        _map.Directions.OpenStepsCommand.Execute(null);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(_map.Directions.IsOpen, Is.False);
+            Assert.That(_map.Directions.IsStepsOpen, Is.False);
+            Assert.That(_map.Scene.Route, Is.Null);
+            Assert.That(_map.ShowTabBar, Is.True);
+        });
+    }
+
+    [Test]
+    public async Task ModeSwitch_DuringGuidance_ChangesNothing()
+    {
+        await OpenMapWithSelectionAsync(MapPanel.Preview);
+        await _map.StartDirectionsCommand.ExecuteAsync(null);
+        await _map.Directions.StartGuidanceCommand.ExecuteAsync(null);
+
+        await _map.Directions.SelectModeCommand.ExecuteAsync(TravelMode.Walking);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(_map.Directions.IsNavigating, Is.True);
+            Assert.That(_map.Directions.SelectedMode, Is.EqualTo(TravelMode.Motorbike));
+        });
+    }
+
+    [Test]
+    public async Task Reload_ClosesTheStepList()
+    {
+        _location.IsPreciseGrantedAsync().Returns(false);
+        await OpenMapWithSelectionAsync(MapPanel.Preview);
+        await _map.StartDirectionsCommand.ExecuteAsync(null);
+        _map.Directions.OpenStepsCommand.Execute(null);
+        GrantPrecise(OffsetMeters(0, 0));
+        _directionsGateway.GetRoomDirectionsAsync(
+                Arg.Any<string>(), Arg.Any<DirectionsRequest>(), Arg.Any<CancellationToken>())
+            .Returns(Task.FromException<DirectionsDto>(new ApiException("net", 0, ApiErrorCodes.NetworkError)));
+
+        await _map.InitializeAsync();
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(_map.Directions.HasError, Is.True);
+            Assert.That(_map.Directions.IsStepsOpen, Is.False);
+        });
+    }
+
     private MapPageModel CreateMap() => new(
         _rooms, _campus, _criteria, _session, _navigation, _location, _preferences, _share,
         () => new RoomDetailPageModel(_rooms, _sessionStore),
