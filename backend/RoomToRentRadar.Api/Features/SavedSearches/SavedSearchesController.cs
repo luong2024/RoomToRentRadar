@@ -1,6 +1,7 @@
-using System.Security.Claims;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
+using RoomToRentRadar.Api.Configuration;
+using RoomToRentRadar.Api.Features.Auth;
 using RoomToRentRadar.Api.Features.Listings;
 using RoomToRentRadar.Ports.Models.SavedSearches;
 using RoomToRentRadar.Ports.Inbound;
@@ -26,24 +27,24 @@ public sealed class SavedSearchesController(ISavedSearchesUseCase savedSearchesU
         var name = request.Name?.Trim();
         if (string.IsNullOrEmpty(name))
         {
-            return ToProblem(SavedSearchProblemFactory.InvalidNameProblem("name is required."));
+            return this.ToProblemResult(SavedSearchProblemFactory.InvalidNameProblem("name is required."));
         }
 
         if (name.Length > SavedSearchLimits.MaximumNameLength)
         {
-            return ToProblem(SavedSearchProblemFactory.InvalidNameProblem(
+            return this.ToProblemResult(SavedSearchProblemFactory.InvalidNameProblem(
                 $"name must contain at most {SavedSearchLimits.MaximumNameLength} characters."));
         }
 
         if (!Enum.IsDefined(request.AlertState))
         {
-            return ToProblem(SavedSearchProblemFactory.InvalidAlertStateProblem(
+            return this.ToProblemResult(SavedSearchProblemFactory.InvalidAlertStateProblem(
                 "alert_state must be off, active or paused."));
         }
 
         if (!GeoSearch.TryCreateSearchArea(request.Area, out _, out var areaError))
         {
-            return ToProblem(AreaSearchProblemFactory.InvalidArea(areaError!));
+            return this.ToProblemResult(AreaSearchProblemFactory.InvalidArea(areaError!));
         }
 
         var savedSearch = await savedSearchesUseCase.CreateAsync(
@@ -67,7 +68,7 @@ public sealed class SavedSearchesController(ISavedSearchesUseCase savedSearchesU
     {
         if (!Enum.IsDefined(request.AlertState))
         {
-            return ToProblem(SavedSearchProblemFactory.InvalidAlertStateProblem(
+            return this.ToProblemResult(SavedSearchProblemFactory.InvalidAlertStateProblem(
                 "alert_state must be off, active or paused."));
         }
 
@@ -77,7 +78,7 @@ public sealed class SavedSearchesController(ISavedSearchesUseCase savedSearchesU
             request.AlertState,
             cancellationToken);
         return savedSearch is null
-            ? ToProblem(SavedSearchProblemFactory.NotFoundProblem())
+            ? this.ToProblemResult(SavedSearchProblemFactory.NotFoundProblem())
             : Ok(savedSearch);
     }
 
@@ -88,17 +89,10 @@ public sealed class SavedSearchesController(ISavedSearchesUseCase savedSearchesU
     public async Task<IActionResult> DeleteSavedSearch(Guid id, CancellationToken cancellationToken)
     {
         var deleted = await savedSearchesUseCase.DeleteAsync(CurrentUserId, id, cancellationToken);
-        return deleted ? NoContent() : ToProblem(SavedSearchProblemFactory.NotFoundProblem());
+        return deleted
+            ? NoContent()
+            : this.ToProblemResult(SavedSearchProblemFactory.NotFoundProblem());
     }
 
-    private Guid CurrentUserId
-        => Guid.Parse(User.FindFirst(ClaimTypes.NameIdentifier)!.Value);
-
-    private ObjectResult ToProblem(ProblemDetails problem)
-        => Problem(
-            statusCode: problem.Status,
-            title: problem.Title,
-            detail: problem.Detail,
-            type: problem.Type,
-            extensions: problem.Extensions);
+    private Guid CurrentUserId => User.GetUserId();
 }

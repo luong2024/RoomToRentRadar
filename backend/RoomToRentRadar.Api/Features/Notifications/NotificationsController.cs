@@ -1,6 +1,7 @@
-using System.Security.Claims;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
+using RoomToRentRadar.Api.Configuration;
+using RoomToRentRadar.Api.Features.Auth;
 using RoomToRentRadar.Ports.Inbound;
 using RoomToRentRadar.Shared.Notifications;
 
@@ -21,7 +22,7 @@ public sealed class NotificationsController(INotificationsUseCase notificationsU
     {
         if (limit is < 1 or > 50)
         {
-            return ToProblem(NotificationProblemFactory.InvalidLimitProblem());
+            return this.ToProblemResult(NotificationProblemFactory.InvalidLimitProblem());
         }
 
         var notifications = await notificationsUseCase.GetRecentAsync(
@@ -31,14 +32,5 @@ public sealed class NotificationsController(INotificationsUseCase notificationsU
         return Ok(notifications);
     }
 
-    private Guid CurrentUserId
-        => Guid.Parse(User.FindFirst(ClaimTypes.NameIdentifier)!.Value);
-
-    private ObjectResult ToProblem(ProblemDetails problem)
-        => Problem(
-            statusCode: problem.Status,
-            title: problem.Title,
-            detail: problem.Detail,
-            type: problem.Type,
-            extensions: problem.Extensions);
+    private Guid CurrentUserId => User.GetUserId();
 }

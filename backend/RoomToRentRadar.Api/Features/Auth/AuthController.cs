@@ -1,8 +1,8 @@
-using System.Security.Claims;
 using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.RateLimiting;
+using RoomToRentRadar.Api.Configuration;
 using RoomToRentRadar.Ports.Inbound;
 using RoomToRentRadar.Ports.Models.Auth;
 using RoomToRentRadar.Shared.Auth;
@@ -51,18 +51,18 @@ public sealed class AuthController(
     {
         if (!RegistrationValidator.TryCreate(request, out var command, out var validationProblem))
         {
-            return ToProblem(validationProblem!);
+            return this.ToProblemResult(validationProblem!);
         }
 
         var result = await authUseCase.BeginRegistrationAsync(command, cancellationToken);
         return result.Outcome switch
         {
             BeginRegistrationOutcome.EmailAlreadyRegistered
-                => ToProblem(AuthProblemFactory.EmailAlreadyRegisteredProblem()),
+                => this.ToProblemResult(AuthProblemFactory.EmailAlreadyRegisteredProblem()),
             BeginRegistrationOutcome.RoleNotAllowed
-                => ToProblem(AuthProblemFactory.InvalidRoleProblem()),
+                => this.ToProblemResult(AuthProblemFactory.InvalidRoleProblem()),
             BeginRegistrationOutcome.EmailDeliveryFailed
-                => ToProblem(AuthProblemFactory.EmailDeliveryFailedProblem()),
+                => this.ToProblemResult(AuthProblemFactory.EmailDeliveryFailedProblem()),
             _ => Accepted(result.Response)
         };
     }
@@ -79,7 +79,7 @@ public sealed class AuthController(
     {
         if (!RegistrationValidator.TryCreate(request, out var command, out var validationProblem))
         {
-            return ToProblem(validationProblem!);
+            return this.ToProblemResult(validationProblem!);
         }
 
         var result = await authUseCase.VerifyRegistrationAsync(command, cancellationToken);
@@ -96,7 +96,7 @@ public sealed class AuthController(
             VerifyRegistrationOutcome.EmailAlreadyRegistered => AuthProblemFactory.EmailAlreadyRegisteredProblem(),
             _ => AuthProblemFactory.InvalidOtpChallengeProblem()
         };
-        return ToProblem(problem);
+        return this.ToProblemResult(problem);
     }
 
     [HttpPost("login")]
@@ -114,13 +114,13 @@ public sealed class AuthController(
             || string.IsNullOrWhiteSpace(request.Password)
             || request.Password.Length > AccountRules.PasswordMaxLength)
         {
-            return ToProblem(AuthProblemFactory.InvalidLoginRequestProblem());
+            return this.ToProblemResult(AuthProblemFactory.InvalidLoginRequestProblem());
         }
 
         var response = await authUseCase.LoginAsync(request.Email, request.Password, cancellationToken);
         if (response is null)
         {
-            return ToProblem(AuthProblemFactory.InvalidCredentialsProblem());
+            return this.ToProblemResult(AuthProblemFactory.InvalidCredentialsProblem());
         }
 
         return Ok(response);
@@ -135,7 +135,7 @@ public sealed class AuthController(
     {
         var profile = await authUseCase.GetProfileAsync(CurrentUserId, cancellationToken);
         return profile is null
-            ? ToProblem(AuthProblemFactory.ProfileNotFoundProblem())
+            ? this.ToProblemResult(AuthProblemFactory.ProfileNotFoundProblem())
             : Ok(profile);
     }
 
@@ -152,7 +152,7 @@ public sealed class AuthController(
         var displayName = request.DisplayName?.Trim() ?? string.Empty;
         if (!AccountRules.IsDisplayNameValid(displayName))
         {
-            return ToProblem(AuthProblemFactory.InvalidDisplayNameProblem(
+            return this.ToProblemResult(AuthProblemFactory.InvalidDisplayNameProblem(
                 $"display_name is required and must contain at most {AccountRules.DisplayNameMaxLength} characters."));
         }
 
@@ -161,7 +161,7 @@ public sealed class AuthController(
             displayName,
             cancellationToken);
         return profile is null
-            ? ToProblem(AuthProblemFactory.ProfileNotFoundProblem())
+            ? this.ToProblemResult(AuthProblemFactory.ProfileNotFoundProblem())
             : Ok(profile);
     }
 
@@ -180,13 +180,5 @@ public sealed class AuthController(
         return NoContent();
     }
 
-    private ObjectResult ToProblem(ProblemDetails problem)
-        => Problem(
-            statusCode: problem.Status,
-            title: problem.Title,
-            detail: problem.Detail,
-            type: problem.Type,
-            extensions: problem.Extensions);
-
-    private Guid CurrentUserId => Guid.Parse(User.FindFirst(ClaimTypes.NameIdentifier)!.Value);
+    private Guid CurrentUserId => User.GetUserId();
 }

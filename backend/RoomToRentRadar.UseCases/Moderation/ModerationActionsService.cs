@@ -19,219 +19,181 @@ public sealed class ModerationActionsService(
 {
     public static readonly TimeSpan ClaimDuration = TimeSpan.FromMinutes(15);
 
-    public async Task<ModerationActionOutcome> ClaimAsync(
+    public Task<ModerationActionOutcome> ClaimAsync(
         Guid reportId,
         Guid actorId,
         CancellationToken cancellationToken)
-    {
-        var now = DateTime.UtcNow;
-        await using var transaction = await unitOfWork.BeginTransactionAsync(cancellationToken);
+        => ExecuteReportActionAsync(
+            ct => actionRepository.FindActiveReportListingIdAsync(reportId, ct),
+            async (listingId, now) =>
+            {
+                if (await actionRepository.HasActiveClaimByOtherAsync(
+                        listingId, actorId, now, cancellationToken))
+                {
+                    return ReportActionStep.Failed(ModerationActionOutcome.ClaimConflict);
+                }
 
-        var listingId = await actionRepository.FindActiveReportListingIdAsync(
-            reportId, cancellationToken);
-        if (listingId is null)
-        {
-            return ModerationActionOutcome.ReportNotFound;
-        }
+                var expectedReports = await actionRepository.CountActiveReportsAsync(
+                    listingId, cancellationToken);
+                var updated = await actionRepository.ClaimActiveReportsAsync(
+                    listingId,
+                    actorId,
+                    now,
+                    now.Add(ClaimDuration),
+                    cancellationToken);
+                if (updated != expectedReports)
+                {
+                    return ReportActionStep.Failed(ModerationActionOutcome.ClaimConflict);
+                }
 
-        if (await actionRepository.HasActiveClaimByOtherAsync(
-                listingId.Value, actorId, now, cancellationToken))
-        {
-            return ModerationActionOutcome.ClaimConflict;
-        }
+                return ReportActionStep.Completed(
+                    CreateAuditLog(actorId, ModerationAuditAction.Claim, listingId, reportId, now));
+            },
+            cancellationToken);
 
-        var expectedReports = await actionRepository.CountActiveReportsAsync(
-            listingId.Value, cancellationToken);
-        var claimedUntil = now.Add(ClaimDuration);
-
-        var updated = await actionRepository.ClaimActiveReportsAsync(
-            listingId.Value, actorId, now, claimedUntil, cancellationToken);
-        if (updated != expectedReports)
-        {
-            return ModerationActionOutcome.ClaimConflict;
-        }
-
-        actionRepository.AddAuditLog(new ModerationAuditLog
-        {
-            Id = Guid.NewGuid(),
-            ActorUserId = actorId,
-            Action = ModerationAuditAction.Claim,
-            ListingId = listingId.Value,
-            ReportId = reportId,
-            CreatedAt = now
-        });
-        await unitOfWork.SaveChangesAsync(cancellationToken);
-        await transaction.CommitAsync(cancellationToken);
-        return ModerationActionOutcome.Success;
-    }
-
-    public async Task<ModerationActionOutcome> ReleaseAsync(
+    public Task<ModerationActionOutcome> ReleaseAsync(
         Guid reportId,
         Guid actorId,
         bool isAdmin,
         CancellationToken cancellationToken)
-    {
-        var now = DateTime.UtcNow;
-        await using var transaction = await unitOfWork.BeginTransactionAsync(cancellationToken);
+        => ExecuteReportActionAsync(
+            ct => actionRepository.FindActiveReportListingIdAsync(reportId, ct),
+            async (listingId, now) =>
+            {
+                var claimOwners = await actionRepository.GetActiveClaimOwnersAsync(
+                    listingId, now, cancellationToken);
+                if (claimOwners.Count == 0)
+                {
+                    return ReportActionStep.Failed(ModerationActionOutcome.ClaimConflict);
+                }
 
-        var listingId = await actionRepository.FindActiveReportListingIdAsync(
-            reportId, cancellationToken);
-        if (listingId is null)
-        {
-            return ModerationActionOutcome.ReportNotFound;
-        }
+                if (!isAdmin && claimOwners.Any(owner => owner != actorId))
+                {
+                    return ReportActionStep.Failed(ModerationActionOutcome.NotClaimOwner);
+                }
 
-        var claimOwners = await actionRepository.GetActiveClaimOwnersAsync(
-            listingId.Value, now, cancellationToken);
-        if (claimOwners.Count == 0)
-        {
-            return ModerationActionOutcome.ClaimConflict;
-        }
+                var released = await actionRepository.ReleaseActiveReportsAsync(
+                    listingId, actorId, isAdmin, now, cancellationToken);
+                if (released == 0)
+                {
+                    return ReportActionStep.Failed(ModerationActionOutcome.ClaimConflict);
+                }
 
-        if (!isAdmin && claimOwners.Any(owner => owner != actorId))
-        {
-            return ModerationActionOutcome.NotClaimOwner;
-        }
+                return ReportActionStep.Completed(
+                    CreateAuditLog(actorId, ModerationAuditAction.Release, listingId, reportId, now));
+            },
+            cancellationToken);
 
-        var released = await actionRepository.ReleaseActiveReportsAsync(
-            listingId.Value, actorId, isAdmin, now, cancellationToken);
-        if (released == 0)
-        {
-            return ModerationActionOutcome.ClaimConflict;
-        }
-
-        actionRepository.AddAuditLog(new ModerationAuditLog
-        {
-            Id = Guid.NewGuid(),
-            ActorUserId = actorId,
-            Action = ModerationAuditAction.Release,
-            ListingId = listingId.Value,
-            ReportId = reportId,
-            CreatedAt = now
-        });
-        await unitOfWork.SaveChangesAsync(cancellationToken);
-        await transaction.CommitAsync(cancellationToken);
-        return ModerationActionOutcome.Success;
-    }
-
-    public async Task<ModerationActionOutcome> ResolveAsync(
+    public Task<ModerationActionOutcome> ResolveAsync(
         Guid reportId,
         Guid actorId,
         bool isAdmin,
         ModerationResolutionAction action,
         string note,
         CancellationToken cancellationToken)
-    {
-        var now = DateTime.UtcNow;
-        await using var transaction = await unitOfWork.BeginTransactionAsync(cancellationToken);
-
-        var listingId = await actionRepository.FindReportListingIdAsync(
-            reportId, cancellationToken);
-        if (listingId is null)
-        {
-            return ModerationActionOutcome.ReportNotFound;
-        }
-
-        var activeStatuses = await actionRepository.GetActiveReportStatusesAsync(
-            listingId.Value, cancellationToken);
-        if (activeStatuses.Count == 0)
-        {
-            return ModerationActionOutcome.InvalidReportState;
-        }
-
-        // A single status identifies the group's state; a mix of open and
-        // in-review reports has no single previous status to record.
-        ListingReportStatus? previousReportStatus = activeStatuses.Count == 1
-            ? activeStatuses[0]
-            : null;
-
-        var claimOwners = await actionRepository.GetActiveClaimOwnersAsync(
-            listingId.Value, now, cancellationToken);
-        if (!isAdmin)
-        {
-            if (claimOwners.Count == 0)
+        => ExecuteReportActionAsync(
+            ct => actionRepository.FindReportListingIdAsync(reportId, ct),
+            async (listingId, now) =>
             {
-                return ModerationActionOutcome.ClaimConflict;
-            }
-
-            if (claimOwners.Any(owner => owner != actorId))
-            {
-                return ModerationActionOutcome.NotClaimOwner;
-            }
-        }
-
-        var listing = await actionRepository.GetListingStateAsync(
-            listingId.Value, cancellationToken);
-        if (listing is null)
-        {
-            return ModerationActionOutcome.ReportNotFound;
-        }
-
-        ListingStatus? nextListingStatus = null;
-        switch (action)
-        {
-            case ModerationResolutionAction.HideListing:
-                if (listing.Status == ListingStatus.Removed)
+                var activeStatuses = await actionRepository.GetActiveReportStatusesAsync(
+                    listingId, cancellationToken);
+                if (activeStatuses.Count == 0)
                 {
-                    return ModerationActionOutcome.InvalidListingTransition;
+                    return ReportActionStep.Failed(ModerationActionOutcome.InvalidReportState);
                 }
 
-                if (listing.Status != ListingStatus.Hidden)
+                // A single status identifies the group's state; a mix of open and
+                // in-review reports has no single previous status to record.
+                ListingReportStatus? previousReportStatus = activeStatuses.Count == 1
+                    ? activeStatuses[0]
+                    : null;
+
+                var claimOwners = await actionRepository.GetActiveClaimOwnersAsync(
+                    listingId, now, cancellationToken);
+                if (!isAdmin)
                 {
-                    nextListingStatus = ListingStatus.Hidden;
+                    if (claimOwners.Count == 0)
+                    {
+                        return ReportActionStep.Failed(ModerationActionOutcome.ClaimConflict);
+                    }
+
+                    if (claimOwners.Any(owner => owner != actorId))
+                    {
+                        return ReportActionStep.Failed(ModerationActionOutcome.NotClaimOwner);
+                    }
                 }
 
-                break;
-            case ModerationResolutionAction.RemoveListing:
-                if (listing.Status != ListingStatus.Removed)
+                var listing = await actionRepository.GetListingStateAsync(
+                    listingId, cancellationToken);
+                if (listing is null)
                 {
-                    nextListingStatus = ListingStatus.Removed;
+                    return ReportActionStep.Failed(ModerationActionOutcome.ReportNotFound);
                 }
 
-                break;
-        }
+                ListingStatus? nextListingStatus = null;
+                switch (action)
+                {
+                    case ModerationResolutionAction.HideListing:
+                        if (listing.Status == ListingStatus.Removed)
+                        {
+                            return ReportActionStep.Failed(ModerationActionOutcome.InvalidListingTransition);
+                        }
 
-        // Only a real status change touches the listing, and it must win the
-        // version check; dismiss, warn_owner and no-op transitions leave the
-        // listing untouched.
-        if (nextListingStatus is { } status)
-        {
-            var listingUpdated = await actionRepository.TransitionListingAsync(
-                listingId.Value, listing.Version, status, now, cancellationToken);
-            if (listingUpdated == 0)
-            {
-                return ModerationActionOutcome.ResolutionConflict;
-            }
-        }
+                        if (listing.Status != ListingStatus.Hidden)
+                        {
+                            nextListingStatus = ListingStatus.Hidden;
+                        }
 
-        var nextReportStatus = action == ModerationResolutionAction.Dismiss
-            ? ListingReportStatus.Dismissed
-            : ListingReportStatus.Resolved;
+                        break;
+                    case ModerationResolutionAction.RemoveListing:
+                        if (listing.Status != ListingStatus.Removed)
+                        {
+                            nextListingStatus = ListingStatus.Removed;
+                        }
 
-        var resolvedReports = await actionRepository.ResolveActiveReportsAsync(
-            listingId.Value, nextReportStatus, cancellationToken);
-        if (resolvedReports == 0)
-        {
-            return ModerationActionOutcome.ResolutionConflict;
-        }
+                        break;
+                }
 
-        actionRepository.AddAuditLog(new ModerationAuditLog
-        {
-            Id = Guid.NewGuid(),
-            ActorUserId = actorId,
-            Action = ModerationAuditAction.Resolve,
-            ResolutionAction = action,
-            ListingId = listingId.Value,
-            ReportId = reportId,
-            PreviousReportStatus = previousReportStatus,
-            NextReportStatus = nextReportStatus,
-            Note = note,
-            CreatedAt = now
-        });
-        await unitOfWork.SaveChangesAsync(cancellationToken);
-        await transaction.CommitAsync(cancellationToken);
-        return ModerationActionOutcome.Success;
-    }
+                // Only a real status change touches the listing, and it must win the
+                // version check; dismiss, warn_owner and no-op transitions leave the
+                // listing untouched.
+                if (nextListingStatus is { } status)
+                {
+                    var listingUpdated = await actionRepository.TransitionListingAsync(
+                        listingId, listing.Version, status, now, cancellationToken);
+                    if (listingUpdated == 0)
+                    {
+                        return ReportActionStep.Failed(ModerationActionOutcome.ResolutionConflict);
+                    }
+                }
+
+                var nextReportStatus = action == ModerationResolutionAction.Dismiss
+                    ? ListingReportStatus.Dismissed
+                    : ListingReportStatus.Resolved;
+
+                var resolvedReports = await actionRepository.ResolveActiveReportsAsync(
+                    listingId, nextReportStatus, cancellationToken);
+                if (resolvedReports == 0)
+                {
+                    return ReportActionStep.Failed(ModerationActionOutcome.ResolutionConflict);
+                }
+
+                var auditLog = new ModerationAuditLog
+                {
+                    Id = Guid.NewGuid(),
+                    ActorUserId = actorId,
+                    Action = ModerationAuditAction.Resolve,
+                    ResolutionAction = action,
+                    ListingId = listingId,
+                    ReportId = reportId,
+                    PreviousReportStatus = previousReportStatus,
+                    NextReportStatus = nextReportStatus,
+                    Note = note,
+                    CreatedAt = now
+                };
+                return ReportActionStep.Completed(auditLog);
+            },
+            cancellationToken);
 
     public async Task<ModerationActionOutcome> ApproveListingAsync(
         Guid listingId,
@@ -275,5 +237,69 @@ public sealed class ModerationActionsService(
         await unitOfWork.SaveChangesAsync(cancellationToken);
         await transaction.CommitAsync(cancellationToken);
         return ModerationActionOutcome.Success;
+    }
+
+    private async Task<ModerationActionOutcome> ExecuteReportActionAsync(
+        Func<CancellationToken, Task<Guid?>> findListingIdAsync,
+        Func<Guid, DateTime, Task<ReportActionStep>> operation,
+        CancellationToken cancellationToken)
+    {
+        var now = DateTime.UtcNow;
+        await using var transaction = await unitOfWork.BeginTransactionAsync(cancellationToken);
+
+        var listingId = await findListingIdAsync(cancellationToken);
+        if (listingId is null)
+        {
+            return ModerationActionOutcome.ReportNotFound;
+        }
+
+        var step = await operation(listingId.Value, now);
+        if (!step.IsSuccess)
+        {
+            return step.Error
+                ?? throw new InvalidOperationException("A failed report action must provide an outcome.");
+        }
+
+        actionRepository.AddAuditLog(step.AuditLog!);
+        await unitOfWork.SaveChangesAsync(cancellationToken);
+        await transaction.CommitAsync(cancellationToken);
+        return ModerationActionOutcome.Success;
+    }
+
+    private static ModerationAuditLog CreateAuditLog(
+        Guid actorId,
+        ModerationAuditAction action,
+        Guid listingId,
+        Guid reportId,
+        DateTime now)
+        => new()
+        {
+            Id = Guid.NewGuid(),
+            ActorUserId = actorId,
+            Action = action,
+            ListingId = listingId,
+            ReportId = reportId,
+            CreatedAt = now
+        };
+
+    private readonly struct ReportActionStep
+    {
+        private ReportActionStep(ModerationActionOutcome? error, ModerationAuditLog? auditLog)
+        {
+            Error = error;
+            AuditLog = auditLog;
+        }
+
+        public ModerationActionOutcome? Error { get; }
+
+        public ModerationAuditLog? AuditLog { get; }
+
+        public bool IsSuccess => AuditLog is not null;
+
+        public static ReportActionStep Failed(ModerationActionOutcome error)
+            => new(error, null);
+
+        public static ReportActionStep Completed(ModerationAuditLog auditLog)
+            => new(null, auditLog ?? throw new ArgumentNullException(nameof(auditLog)));
     }
 }

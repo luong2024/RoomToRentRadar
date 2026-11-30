@@ -7,6 +7,7 @@ using RoomToRentRadar.Services;
 using RoomToRentRadar.Services.Auth;
 using RoomToRentRadar.Services.ErrorHandling;
 using RoomToRentRadar.Services.Interactions;
+using RoomToRentRadar.Services.Media;
 using RoomToRentRadar.Services.Navigation;
 using RoomToRentRadar.Services.Storage;
 using RoomToRentRadar.Models;
@@ -18,7 +19,8 @@ namespace RoomToRentRadar.ViewModels;
 
 public partial class ListingEditorViewModel(IListingManagementClient client, AuthService auth,
     INavigationService navigation, IAlertPrompt alerts,
-    IDeviceLocationService? locationService = null) : ObservableObject, IQueryAttributable
+    IDeviceLocationService? locationService = null,
+    IListingPhotoPicker? photoPicker = null) : ObservableObject, IQueryAttributable
 {
     private const string LocatingProgressMessage = "Đang lấy vị trí GPS chính xác…";
     private Guid? _listingId;
@@ -131,64 +133,63 @@ public partial class ListingEditorViewModel(IListingManagementClient client, Aut
     }
 
     [RelayCommand(CanExecute = nameof(IsNotBusy), AllowConcurrentExecutions = false)]
-    private async Task PickPhotosAsync()
+    private async Task PickPhotosAsync(CancellationToken cancellationToken)
     {
         if (_released || _confirming) return;
+        if (photoPicker is null)
+        {
+            PhotoError = "Không thể chọn ảnh trên thiết bị này.";
+            return;
+        }
+
         IsBusy = true;
         PhotoError = string.Empty;
         try
         {
-            var files = await FilePicker.Default.PickMultipleAsync(new PickOptions
+            var result = await photoPicker.PickAsync(
+                ExistingPhotos.Count + SelectedPhotos.Count,
+                cancellationToken);
+            if (_released)
             {
-                PickerTitle = "Chọn ảnh JPG hoặc PNG",
-                FileTypes = new FilePickerFileType(new Dictionary<DevicePlatform, IEnumerable<string>>
+                foreach (var picked in result.Photos)
                 {
-                    [DevicePlatform.Android] = ["image/jpeg", "image/png"],
-                    [DevicePlatform.iOS] = ["public.jpeg", "public.png"],
-                    [DevicePlatform.MacCatalyst] = ["public.jpeg", "public.png"],
-                    [DevicePlatform.WinUI] = [".jpg", ".jpeg", ".png"]
-                })
-            });
-            if (files is null || _released) return;
-            foreach (var file in files)
-            {
-                if (_released) break;
-                if (file is null) continue;
-                if (SelectedPhotos.Count >= 10 || ExistingPhotos.Count + SelectedPhotos.Count >= 20)
-                {
-                    PhotoError = "Chọn tối đa 10 ảnh mới mỗi lần lưu, tổng cộng tối đa 20 ảnh.";
-                    break;
+                    TryDelete(picked.Path);
                 }
-                var fileName = file.FileName ?? string.Empty;
-                var extension = Path.GetExtension(fileName);
-                var path = Path.Combine(FileSystem.CacheDirectory, $"listing-{Guid.NewGuid():N}{extension}");
-                try
+
+                return;
+            }
+
+            foreach (var picked in result.Photos)
+            {
+                SelectedListingPhoto? photo = null;
+                photo = new SelectedListingPhoto(picked.FileName, picked.ContentType, picked.Path, new RelayCommand(() =>
                 {
-                    string contentType;
-                    await using (var input = await file.OpenReadAsync())
-                    await using (var output = File.Create(path))
-                        contentType = await ListingPhotoSelectionValidator.CopyValidatedAsync(fileName, input, output);
-                    SelectedListingPhoto? photo = null;
-                    photo = new SelectedListingPhoto(fileName, contentType, path, new RelayCommand(() =>
-                    {
-                        if (IsBusy || photo is null) return;
-                        SelectedPhotos.Remove(photo);
-                        TryDelete(path);
-                        OnPropertyChanged(nameof(PhotoCountText));
-                    }));
-                    SelectedPhotos.Add(photo);
+                    if (IsBusy || photo is null) return;
+                    SelectedPhotos.Remove(photo);
+                    TryDelete(picked.Path);
                     OnPropertyChanged(nameof(PhotoCountText));
-                }
-                catch (Exception ex) when (ex is InvalidDataException or IOException or UnauthorizedAccessException)
-                {
-                    TryDelete(path);
-                    PhotoError = $"{file.FileName}: {ex.Message}";
-                }
+                }));
+                SelectedPhotos.Add(photo);
+            }
+
+            if (result.Photos.Count > 0)
+            {
+                OnPropertyChanged(nameof(PhotoCountText));
+            }
+
+            if (!string.IsNullOrEmpty(result.Error))
+            {
+                PhotoError = result.Error;
             }
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
-        { PhotoError = "Không thể chọn ảnh. Kiểm tra quyền truy cập và thử lại."; }
-        finally { FinishOperation(); }
+        {
+            PhotoError = "Không thể chọn ảnh. Kiểm tra quyền truy cập và thử lại.";
+        }
+        finally
+        {
+            FinishOperation();
+        }
     }
 
     [RelayCommand(CanExecute = nameof(CanSaveListing), AllowConcurrentExecutions = false)]
@@ -584,6 +585,7 @@ public partial class ListingEditorViewModel(IListingManagementClient client, Aut
     {
         _released = true;
         LoadCommand.Cancel();
+        PickPhotosCommand.Cancel();
         SaveCommand.Cancel();
         SaveHouseRulesCommand.Cancel();
         UnpublishCommand.Cancel();

@@ -19,7 +19,7 @@ public partial class HomeViewModel : ObservableObject
 
     private static readonly CultureInfo Vietnamese = CultureInfo.GetCultureInfo("vi-VN");
 
-    private readonly IApiClient _apiClient;
+    private readonly IListingsApiClient _apiClient;
     private readonly IErrorHandler _errorHandler;
     private readonly INavigationService _navigationService;
     private readonly IRoomComparisonStore _comparisonStore;
@@ -32,9 +32,7 @@ public partial class HomeViewModel : ObservableObject
     private string? _nextCursor;
     private int _generation;
     private ActiveListingFiltersDto? _appliedFilters;
-    private RoomType? _draftRoomType;
-    private CampusOption? _draftCampus;
-    private int _draftDistanceKm = HomeFilterOptions.DefaultDistanceKm;
+    private readonly HomeFilterDraft _filterDraft = new();
     private bool _hasLoaded;
 
     [ObservableProperty]
@@ -101,7 +99,7 @@ public partial class HomeViewModel : ObservableObject
     public partial string SignedInBadgeText { get; set; } = string.Empty;
 
     public HomeViewModel(
-        IApiClient apiClient,
+        IListingsApiClient apiClient,
         IErrorHandler errorHandler,
         INavigationService navigationService,
         IRoomComparisonStore comparisonStore,
@@ -200,7 +198,7 @@ public partial class HomeViewModel : ObservableObject
 
     public bool HasActiveFilters => ActiveFilterChips.Count > 0;
 
-    public bool IsDistanceEnabled => _draftCampus is not null;
+    public bool IsDistanceEnabled => _filterDraft.Campus is not null;
 
     public bool HasFilterError => !string.IsNullOrEmpty(FilterError);
 
@@ -741,62 +739,13 @@ public partial class HomeViewModel : ObservableObject
     }
 
     private bool TryBuildFilters(out ActiveListingFiltersDto? filters, out string error)
-    {
-        filters = null;
-
-        if (!TryParsePrice(PriceMinText, out var minPrice, out error)
-            || !TryParsePrice(PriceMaxText, out var maxPrice, out error)
-            || !TryParseArea(AreaMinText, out var minArea, out error)
-            || !TryParseArea(AreaMaxText, out var maxArea, out error))
-        {
-            return false;
-        }
-
-        if (minPrice is { } lowestPrice && maxPrice is { } highestPrice && lowestPrice > highestPrice)
-        {
-            error = "Giá tối thiểu không được lớn hơn giá tối đa.";
-            return false;
-        }
-
-        if (minArea is { } smallestArea && maxArea is { } largestArea && smallestArea > largestArea)
-        {
-            error = "Diện tích tối thiểu không được lớn hơn diện tích tối đa.";
-            return false;
-        }
-
-        double? campusLat = null;
-        double? campusLng = null;
-        double? maxDistanceKm = null;
-        if (_draftCampus is { } campus)
-        {
-            campusLat = campus.Lat;
-            campusLng = campus.Lng;
-            maxDistanceKm = _draftDistanceKm;
-        }
-
-        var hasFilters = minPrice is not null
-            || maxPrice is not null
-            || minArea is not null
-            || maxArea is not null
-            || _draftRoomType is not null
-            || _draftCampus is not null;
-
-        if (hasFilters)
-        {
-            filters = new ActiveListingFiltersDto(
-                minPrice,
-                maxPrice,
-                minArea,
-                maxArea,
-                null,
-                _draftRoomType,
-                campusLat,
-                campusLng,
-                maxDistanceKm);
-        }
-
-        return true;
-    }
+        => _filterDraft.TryBuild(
+            PriceMinText,
+            PriceMaxText,
+            AreaMinText,
+            AreaMaxText,
+            out filters,
+            out error);
 
     private void SyncDraftWithAppliedFilters()
     {
@@ -806,20 +755,21 @@ public partial class HomeViewModel : ObservableObject
             return;
         }
 
-        PriceMinText = filters.MinPrice is { } minPrice ? FormatMillions(minPrice) : string.Empty;
-        PriceMaxText = filters.MaxPrice is { } maxPrice ? FormatMillions(maxPrice) : string.Empty;
-        AreaMinText = filters.MinAreaM2 is { } minArea ? FormatNumber(minArea) : string.Empty;
-        AreaMaxText = filters.MaxAreaM2 is { } maxArea ? FormatNumber(maxArea) : string.Empty;
+        PriceMinText = filters.MinPrice is { } minPrice
+            ? HomeFilterDraft.FormatMillions(minPrice)
+            : string.Empty;
+        PriceMaxText = filters.MaxPrice is { } maxPrice
+            ? HomeFilterDraft.FormatMillions(maxPrice)
+            : string.Empty;
+        AreaMinText = filters.MinAreaM2 is { } minArea
+            ? HomeFilterDraft.FormatNumber(minArea)
+            : string.Empty;
+        AreaMaxText = filters.MaxAreaM2 is { } maxArea
+            ? HomeFilterDraft.FormatNumber(maxArea)
+            : string.Empty;
 
-        SelectRoomTypeChip(filters.RoomType);
-
-        var campus = filters.CampusLat is { } lat && filters.CampusLng is { } lng
-            ? HomeFilterOptions.Campuses.FirstOrDefault(option => option.Lat == lat && option.Lng == lng)
-            : null;
-        SelectCampusChip(campus);
-        SelectDistanceChip(filters.MaxDistanceKm is { } kilometres
-            ? (int)kilometres
-            : HomeFilterOptions.DefaultDistanceKm);
+        _filterDraft.SyncFrom(filters);
+        ApplyDraftSelectionsToChips();
     }
 
     private void ResetFilterDraft()
@@ -828,9 +778,15 @@ public partial class HomeViewModel : ObservableObject
         PriceMaxText = string.Empty;
         AreaMinText = string.Empty;
         AreaMaxText = string.Empty;
-        SelectRoomTypeChip(null);
-        SelectCampusChip(null);
-        SelectDistanceChip(HomeFilterOptions.DefaultDistanceKm);
+        _filterDraft.Reset();
+        ApplyDraftSelectionsToChips();
+    }
+
+    private void ApplyDraftSelectionsToChips()
+    {
+        SelectRoomTypeChip(_filterDraft.RoomType);
+        SelectCampusChip(_filterDraft.Campus);
+        SelectDistanceChip(_filterDraft.DistanceKm);
     }
 
     private void RebuildActiveFilterChips()
@@ -839,10 +795,10 @@ public partial class HomeViewModel : ObservableObject
 
         if (_appliedFilters is { } filters)
         {
-            if (DescribePrice(filters.MinPrice, filters.MaxPrice) is { } price)
+            if (HomeFilterDraft.DescribePrice(filters.MinPrice, filters.MaxPrice) is { } price)
                 ActiveFilterChips.Add(CreateSummaryChip(price, "price"));
 
-            if (DescribeArea(filters.MinAreaM2, filters.MaxAreaM2) is { } area)
+            if (HomeFilterDraft.DescribeArea(filters.MinAreaM2, filters.MaxAreaM2) is { } area)
                 ActiveFilterChips.Add(CreateSummaryChip(area, "area"));
 
             if (filters.RoomType is { } roomType)
@@ -861,7 +817,7 @@ public partial class HomeViewModel : ObservableObject
                 var campus = HomeFilterOptions.Campuses
                     .FirstOrDefault(option => option.Lat == lat && option.Lng == lng);
                 var name = campus?.Name ?? "Trường";
-                ActiveFilterChips.Add(CreateSummaryChip($"{name} · {FormatNumber(maxDistanceKm)} km", "campus"));
+                ActiveFilterChips.Add(CreateSummaryChip($"{name} · {HomeFilterDraft.FormatNumber(maxDistanceKm)} km", "campus"));
             }
         }
 
@@ -899,14 +855,14 @@ public partial class HomeViewModel : ObservableObject
 
     private void SelectRoomTypeChip(RoomType? roomType)
     {
-        _draftRoomType = roomType;
+        _filterDraft.SelectRoomType(roomType);
         foreach (var chip in RoomTypeChips)
             chip.IsSelected = Equals(chip.Value, roomType);
     }
 
     private void SelectCampusChip(CampusOption? campus)
     {
-        _draftCampus = campus;
+        _filterDraft.SelectCampus(campus);
         foreach (var chip in CampusChips)
             chip.IsSelected = Equals(chip.Value, campus);
 
@@ -915,7 +871,7 @@ public partial class HomeViewModel : ObservableObject
 
     private void SelectDistanceChip(int kilometres)
     {
-        _draftDistanceKm = kilometres;
+        _filterDraft.SelectDistance(kilometres);
         foreach (var chip in DistanceChips)
             chip.IsSelected = Equals(chip.Value, kilometres);
     }
@@ -932,88 +888,6 @@ public partial class HomeViewModel : ObservableObject
             ? $"{SearchLimits.TotalCountLimit.ToString("N0", Vietnamese)}+ phòng phù hợp"
             : $"{TotalCount.ToString("N0", Vietnamese)} phòng phù hợp";
     }
-
-    private static bool TryParsePrice(string? text, out long? value, out string error)
-    {
-        value = null;
-        error = string.Empty;
-        if (string.IsNullOrWhiteSpace(text))
-            return true;
-
-        if (!TryParseNumber(text, out var millions) || millions < 0)
-        {
-            error = "Giá thuê phải là số không âm (triệu đồng).";
-            return false;
-        }
-
-        var wholeVnd = millions * 1_000_000d;
-        // long.MaxValue rounds to 2^63 as a double; reject that exclusive bound
-        // before converting so a large valid-looking input cannot wrap negative.
-        if (!double.IsFinite(wholeVnd) || wholeVnd >= 9223372036854775808d)
-        {
-            error = "Giá thuê quá lớn.";
-            return false;
-        }
-
-        value = (long)Math.Round(wholeVnd, MidpointRounding.AwayFromZero);
-        return true;
-    }
-
-    private static bool TryParseArea(string? text, out double? value, out string error)
-    {
-        value = null;
-        error = string.Empty;
-        if (string.IsNullOrWhiteSpace(text))
-            return true;
-
-        if (!TryParseNumber(text, out var area) || area < 0)
-        {
-            error = "Diện tích phải là số không âm (m²).";
-            return false;
-        }
-
-        value = area;
-        return true;
-    }
-
-    private static bool TryParseNumber(string text, out double value)
-    {
-        var normalized = text.Trim().Replace(',', '.');
-        return double.TryParse(normalized, NumberStyles.Float, CultureInfo.InvariantCulture, out value)
-            && double.IsFinite(value);
-    }
-
-    private static string? DescribePrice(long? min, long? max)
-    {
-        if (min is null && max is null)
-            return null;
-
-        if (min is { } lowest && max is { } highest)
-            return $"Giá {FormatMillions(lowest)} – {FormatMillions(highest)} triệu";
-
-        if (min is { } onlyMin)
-            return $"Giá từ {FormatMillions(onlyMin)} triệu";
-
-        return max is { } onlyMax ? $"Giá tối đa {FormatMillions(onlyMax)} triệu" : null;
-    }
-
-    private static string? DescribeArea(double? min, double? max)
-    {
-        if (min is null && max is null)
-            return null;
-
-        if (min is { } smallest && max is { } largest)
-            return $"DT {FormatNumber(smallest)} – {FormatNumber(largest)} m²";
-
-        if (min is { } onlyMin)
-            return $"DT từ {FormatNumber(onlyMin)} m²";
-
-        return max is { } onlyMax ? $"DT tối đa {FormatNumber(onlyMax)} m²" : null;
-    }
-
-    private static string FormatMillions(long vnd) => FormatNumber(vnd / 1_000_000d);
-
-    private static string FormatNumber(double value) => value.ToString("0.##", Vietnamese);
 
     private void Reset(IReadOnlyList<ListingSummaryDto> listings)
     {

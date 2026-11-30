@@ -5,7 +5,7 @@ using RoomToRentRadar.Shared.Auth;
 
 namespace RoomToRentRadar.Services.Auth;
 
-public sealed class AuthService(IApiClient apiClient, ITokenStore tokenStore)
+public sealed class AuthService(IAuthApiClient apiClient, ITokenStore tokenStore)
 {
     public AppUserRole? CurrentRole { get; private set; }
 

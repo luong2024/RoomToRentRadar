@@ -42,7 +42,7 @@ Do not move projects into `src/` / `tests/` without updating the solution and CI
 ```text
 RoomToRentRadar/
 ├── Constants/            API endpoints and Shell routes
-├── Controls/             Reusable XAML controls
+├── Controls/             Reusable XAML controls (state feedback, skeletons, backdrop)
 ├── Extensions/           IServiceCollection composition (AddMobileInfrastructure/AddMobileFeatures)
 ├── Helpers/              Stateless helpers (media URLs, directions URLs)
 ├── Models/               App-only models (not API DTOs)
@@ -51,7 +51,7 @@ RoomToRentRadar/
 │   ├── Auth/             Authentication, token store, HTTP handler
 │   ├── ErrorHandling/    IErrorHandler implementations
 │   ├── Interactions/     Alerts, snackbars, undo
-│   ├── Media/            Device media picking (profile avatar)
+│   ├── Media/            Device media picking (profile avatar, listing photos)
 │   ├── Navigation/       Shell navigation abstraction
 │   ├── Profile/          Session-scoped profile details store
 │   ├── Storage/          Local preference stores
@@ -70,6 +70,9 @@ Create a folder only when it contains code. Do not add empty layers.
   `.cs` files for a page; move logic to the ViewModel or a helper instead.
 - The ViewModels folder is flat; keep feature prefixes in type names (`HomeViewModel`,
   `ListingEditorViewModel`) instead of nested feature folders.
+- Small view-model collaborators (for example `HomeFilterDraft`, `SavedAreaCatalog`) live beside
+  the view models; they hold UI state, formatting, or local persistence/mapping logic and never
+  call MAUI static APIs.
 
 ### 3.2 MVVM rules
 
@@ -128,6 +131,9 @@ Create a folder only when it contains code. Do not add empty layers.
 - Base address: `http://localhost:5080` on Windows/iOS/Mac Catalyst, `http://10.0.2.2:5080` on the
   Android emulator. Android debug builds allow cleartext traffic for local development.
 - Request/response types come from `RoomToRentRadar.Shared`.
+- `IApiClient` is the aggregate client. Prefer the feature interfaces `IListingsApiClient`,
+  `IAuthApiClient`, `ISavedSearchesApiClient` and `INotificationsApiClient` for the areas a view
+  model actually uses; the composition root maps them to the same `ApiClient` singleton.
 - Failures are reported through `IErrorHandler`; do not show alerts from ViewModels.
 - `AuthService` owns the session: it stores the token and role through `ITokenStore`
   (`AppUserRole`), exposes `CurrentRole` and `CurrentDisplayName`, and raises `SessionChanged`. ViewModels
@@ -173,11 +179,19 @@ root (`AddDataAccess`, `AddUseCases`, `AddInfrastructure`).
 
 - `Program.cs` stays a composition root; keep feature registration in the extension methods above.
 - Never return EF entities from endpoints. Use DTOs from `RoomToRentRadar.Shared`.
+- Controllers that require a caller read it with `User.GetUserId()` / `User.GetDisplayName()`
+  from `Features/Auth/ClaimsPrincipalExtensions`; optional-auth endpoints validate the claim
+  themselves. Map failures with `ToProblemResult()` from
+  `Configuration/ProblemDetailsResultExtensions`; feature-specific problem factories stay in
+  `Features/<Feature>`.
 - HTTP-only types (`ProblemDetails`, `IFormFile`, status codes) stay in the API. Use cases report
   failure with `UseCaseResult<T>`/`ApplicationError` or a feature result record carrying a stable
   error code; the controller maps that code to the same `ProblemDetails` contract as before.
 - Business rules (ownership checks, status transitions, paging decisions) live in `UseCases`.
   Repositories own EF queries, `ExecuteUpdateAsync` conditional updates and include graphs.
+- Use-case services stay orchestrators; focused collaborators such as `ListingPhotoWriter` and
+  `ManagedListingMapper` live in `UseCases`. The writer is registered as `IListingPhotoWriter` in
+  `AddUseCases`; `ManagedListingMapper` is a static mapper and is not registered.
 - Validation limits (max lengths, upload caps) live once in `Ports/Models/<Area>` (for example
   `ListingLimits`, `PhotoUploadLimits`) and are shared by API validators and EF configurations.
   `Shared/Auth/AccountRules` is the deliberate exception: the mobile client cannot reference

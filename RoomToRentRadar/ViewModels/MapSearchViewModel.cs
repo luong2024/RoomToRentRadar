@@ -20,24 +20,30 @@ public partial class MapSearchViewModel : ObservableObject
 {
     public const int ResultLimit = 100;
 
-    private readonly IApiClient _apiClient;
-    private readonly ISavedAreaSearchStore _savedAreaStore;
+    private readonly IListingsApiClient _listingsApiClient;
+    private readonly ISavedSearchesApiClient _savedSearchesApiClient;
+    private readonly INotificationsApiClient _notificationsApiClient;
+    private readonly SavedAreaCatalog _savedAreas;
     private readonly IErrorHandler _errorHandler;
     private CancellationTokenSource? _searchCts;
     private readonly INavigationService? _navigationService;
     private string? _nextCursor;
     private readonly HashSet<Guid> _listingIds = [];
     private bool _restoringArea;
-    private bool _savedAreasLoaded;
     private bool _areaRejected;
 
     public MapSearchViewModel(
-        IApiClient apiClient,
+        IListingsApiClient listingsApiClient,
+        ISavedSearchesApiClient savedSearchesApiClient,
+        INotificationsApiClient notificationsApiClient,
         ISavedAreaSearchStore savedAreaStore,
-        IErrorHandler errorHandler, INavigationService? navigationService = null)
+        IErrorHandler errorHandler,
+        INavigationService? navigationService = null)
     {
-        _apiClient = apiClient;
-        _savedAreaStore = savedAreaStore;
+        _listingsApiClient = listingsApiClient;
+        _savedSearchesApiClient = savedSearchesApiClient;
+        _notificationsApiClient = notificationsApiClient;
+        _savedAreas = new SavedAreaCatalog(savedAreaStore);
         _errorHandler = errorHandler;
         _navigationService = navigationService;
 
@@ -54,7 +60,7 @@ public partial class MapSearchViewModel : ObservableObject
 
     public ObservableCollection<MapListingItem> Listings { get; } = [];
 
-    public ObservableCollection<SavedAreaSearch> SavedAreas { get; } = [];
+    public ObservableCollection<SavedAreaSearch> SavedAreas => _savedAreas.Items;
 
     public ObservableCollection<MapNotificationItem> Notifications { get; } = [];
 
@@ -363,7 +369,7 @@ public partial class MapSearchViewModel : ObservableObject
                 Cursor = cursor
             };
 
-            var result = await _apiClient.SearchByAreaAsync(request, cts.Token);
+            var result = await _listingsApiClient.SearchByAreaAsync(request, cts.Token);
             if (cts.IsCancellationRequested)
                 return;
 
@@ -480,8 +486,7 @@ public partial class MapSearchViewModel : ObservableObject
         }
 
         var areas = SavedAreas.Append(saved).ToArray();
-        try { _savedAreaStore.ReplaceAll(areas); }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidOperationException)
+        if (!_savedAreas.TryReplaceAll(areas))
         {
             StatusMessage = "Không thể lưu khu vực. Dữ liệu hiện có được giữ nguyên; hãy thử lại.";
             return;
@@ -533,7 +538,7 @@ public partial class MapSearchViewModel : ObservableObject
         {
             try
             {
-                await _apiClient.DeleteSavedSearchAsync(remoteId);
+                await _savedSearchesApiClient.DeleteSavedSearchAsync(remoteId);
             }
             catch (Exception ex)
             {
@@ -544,13 +549,9 @@ public partial class MapSearchViewModel : ObservableObject
         }
 
         var remaining = SavedAreas.Where(area => area.Id != saved.Id).ToArray();
-        try
-        {
-            if (!TryLoadSavedAreas())
-                return;
-            _savedAreaStore.ReplaceAll(remaining);
-        }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidOperationException)
+        if (!TryLoadSavedAreas())
+            return;
+        if (!_savedAreas.TryReplaceAll(remaining))
         {
             StatusMessage = "Không thể xóa khu vực. Dữ liệu hiện có được giữ nguyên; hãy thử lại.";
             return;
@@ -575,13 +576,14 @@ public partial class MapSearchViewModel : ObservableObject
                 : SavedSearchAlertState.Active;
 
             SavedSearchDto? updated = area.RemoteId is { } remoteId
-                ? await _apiClient.SetSavedSearchAlertAsync(remoteId, nextState)
+                ? await _savedSearchesApiClient.SetSavedSearchAlertAsync(remoteId, nextState)
                 : null;
 
             // The server row may have been removed (or never created); recreate it
             // with the state the user asked for so the local copy stays authoritative.
             var createdOnServer = updated is null;
-            updated ??= await _apiClient.CreateSavedSearchAsync(BuildCreateRequest(area, nextState));
+            updated ??= await _savedSearchesApiClient.CreateSavedSearchAsync(
+                SavedAreaCatalog.BuildCreateRequest(area, nextState));
 
             var updatedArea = area with
             {
@@ -593,11 +595,7 @@ public partial class MapSearchViewModel : ObservableObject
                 .Select(candidate => candidate.Id == updatedArea.Id ? updatedArea : candidate)
                 .ToArray();
             var localSaveFailed = false;
-            try
-            {
-                _savedAreaStore.ReplaceAll(areas);
-            }
-            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidOperationException)
+            if (!_savedAreas.TryReplaceAll(areas))
             {
                 if (createdOnServer)
                 {
@@ -663,7 +661,7 @@ public partial class MapSearchViewModel : ObservableObject
         IsNotificationsBusy = true;
         try
         {
-            var notifications = await _apiClient.GetNotificationsAsync();
+            var notifications = await _notificationsApiClient.GetNotificationsAsync();
             Notifications.Clear();
             foreach (var notification in notifications)
                 Notifications.Add(new MapNotificationItem(notification));
@@ -683,15 +681,7 @@ public partial class MapSearchViewModel : ObservableObject
 
     private void ReplaceSavedArea(SavedAreaSearch updatedArea)
     {
-        for (var index = 0; index < SavedAreas.Count; index++)
-        {
-            if (SavedAreas[index].Id != updatedArea.Id)
-                continue;
-
-            SavedAreas[index] = updatedArea;
-            break;
-        }
-
+        _savedAreas.Replace(updatedArea);
         SelectedSavedArea = updatedArea;
         OnPropertyChanged(nameof(AlertToggleText));
         OnPropertyChanged(nameof(AlertStateText));
@@ -702,7 +692,7 @@ public partial class MapSearchViewModel : ObservableObject
     {
         try
         {
-            await _apiClient.DeleteSavedSearchAsync(remoteId);
+            await _savedSearchesApiClient.DeleteSavedSearchAsync(remoteId);
         }
         catch (Exception)
         {
@@ -712,49 +702,16 @@ public partial class MapSearchViewModel : ObservableObject
         }
     }
 
-    private static CreateSavedSearchRequest BuildCreateRequest(
-        SavedAreaSearch area,
-        SavedSearchAlertState alertState)
-        => new()
-        {
-            Name = area.Name,
-            AlertState = alertState,
-            Area = ToAreaPolygon(area)
-        };
-
-    private static AreaPolygon ToAreaPolygon(SavedAreaSearch area)
-    {
-        var vertices = area.Vertices;
-        var ring = vertices
-            .Select(vertex => new[] { vertex.Lng, vertex.Lat })
-            .Append(new[] { vertices[0].Lng, vertices[0].Lat })
-            .ToArray();
-        return new AreaPolygon
-        {
-            Type = "Polygon",
-            Coordinates = [ring]
-        };
-    }
-
     private bool TryLoadSavedAreas()
     {
-        if (_savedAreasLoaded)
-            return true;
-        try
+        if (!_savedAreas.TryLoad(out var error))
         {
-            var areas = _savedAreaStore.GetAll();
-            SavedAreas.Clear();
-            foreach (var area in areas)
-                SavedAreas.Add(area);
-            _savedAreasLoaded = true;
-            OnPropertyChanged(nameof(HasSavedAreas));
-            return true;
-        }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidOperationException)
-        {
-            StatusMessage = "Không thể đọc khu vực đã lưu. Dữ liệu hiện có được giữ nguyên; hãy thử lại.";
+            StatusMessage = error;
             return false;
         }
+
+        OnPropertyChanged(nameof(HasSavedAreas));
+        return true;
     }
 
     private void NotifyDraftChanged()

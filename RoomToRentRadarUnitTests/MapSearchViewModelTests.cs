@@ -150,6 +150,21 @@ public partial class MapSearchViewModelTests
     }
 
     [Test]
+    public void CorruptSavedAreaSnapshot_DoesNotCrashTheMap()
+    {
+        var store = new FakeSavedAreaStore([]) { FailReadsWithInvalidData = true };
+        var api = new FakeApiClient();
+
+        MapSearchViewModel? model = null;
+        Assert.DoesNotThrow(() => model = new MapSearchViewModel(
+            api, api, api, store, new FakeErrorHandler()));
+
+        Assert.That(model, Is.Not.Null);
+        Assert.That(model!.SavedAreas, Is.Empty);
+        Assert.That(model.StatusMessage, Does.Contain("Không thể đọc khu vực đã lưu"));
+    }
+
+    [Test]
     public void DeleteSavedArea_RemovesItFromTheStore()
     {
         var saved = new SavedAreaSearch("area-1", "Quận 1", [A, B, C], DateTime.UtcNow);
@@ -237,7 +252,7 @@ public partial class MapSearchViewModelTests
         var first = Listing("Cũ", 10.1, 106.1);
         var newest = Listing("Mới", 10.2, 106.2);
         var api = new QueuedApiClient();
-        var model = new MapSearchViewModel(api, new FakeSavedAreaStore([]), new FakeErrorHandler());
+        var model = new MapSearchViewModel(api, api, api, new FakeSavedAreaStore([]), new FakeErrorHandler());
         DrawTriangle(model);
 
         model.FinishDrawingCommand.Execute(null);
@@ -372,7 +387,7 @@ public partial class MapSearchViewModelTests
         var area = SavedArea("Vùng C", Guid.NewGuid(), SavedSearchAlertState.Paused);
         var api = new FakeApiClient { AlertUpdateReturnsMissing = true };
         var store = new FakeSavedAreaStore([area]);
-        var model = new MapSearchViewModel(api, store, new FakeErrorHandler());
+        var model = new MapSearchViewModel(api, api, api, store, new FakeErrorHandler());
         model.SelectedSavedArea = model.SavedAreas[0];
 
         await model.ToggleSavedAreaAlertCommand.ExecuteAsync(null);
@@ -392,7 +407,7 @@ public partial class MapSearchViewModelTests
         var api = new FakeApiClient { SavedSearchException = exception };
         var store = new FakeSavedAreaStore([area]);
         var errors = new FakeErrorHandler();
-        var model = new MapSearchViewModel(api, store, errors);
+        var model = new MapSearchViewModel(api, api, api, store, errors);
         model.SelectedSavedArea = model.SavedAreas[0];
 
         await model.ToggleSavedAreaAlertCommand.ExecuteAsync(null);
@@ -415,7 +430,7 @@ public partial class MapSearchViewModelTests
         var area = SavedArea("Vùng G", remoteId, SavedSearchAlertState.Active);
         var api = new FakeApiClient();
         var store = new FakeSavedAreaStore([area]) { FailWrites = true };
-        var model = new MapSearchViewModel(api, store, new FakeErrorHandler());
+        var model = new MapSearchViewModel(api, api, api, store, new FakeErrorHandler());
         model.SelectedSavedArea = model.SavedAreas[0];
 
         await model.ToggleSavedAreaAlertCommand.ExecuteAsync(null);
@@ -454,7 +469,7 @@ public partial class MapSearchViewModelTests
         var api = new FakeApiClient { SavedSearchException = exception };
         var store = new FakeSavedAreaStore([SavedArea("Vùng F", Guid.NewGuid(), SavedSearchAlertState.Active)]);
         var errors = new FakeErrorHandler();
-        var model = new MapSearchViewModel(api, store, errors);
+        var model = new MapSearchViewModel(api, api, api, store, errors);
         model.SelectedSavedArea = model.SavedAreas[0];
 
         await model.DeleteSavedAreaCommand.ExecuteAsync(null);
@@ -605,7 +620,7 @@ public partial class MapSearchViewModelTests
         };
         store = new FakeSavedAreaStore(storeAreas ?? []);
         errors = new FakeErrorHandler();
-        return new MapSearchViewModel(apiClient, store, errors);
+        return new MapSearchViewModel(apiClient, apiClient, apiClient, store, errors);
     }
 
     private sealed class FakeApiClient : IApiClient
@@ -824,7 +839,15 @@ public partial class MapSearchViewModelTests
 
         public bool FailWrites { get; init; }
 
-        public IReadOnlyList<SavedAreaSearch> GetAll() => Stored;
+        public bool FailReadsWithInvalidData { get; init; }
+
+        public IReadOnlyList<SavedAreaSearch> GetAll()
+        {
+            if (FailReadsWithInvalidData)
+                throw new InvalidDataException("Saved area snapshot is corrupt.");
+
+            return Stored;
+        }
 
         public void ReplaceAll(IReadOnlyList<SavedAreaSearch> areas)
         {
