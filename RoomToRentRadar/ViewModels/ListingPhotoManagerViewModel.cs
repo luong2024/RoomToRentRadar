@@ -13,10 +13,6 @@ public partial class ListingPhotoManagerViewModel(
     IListingPhotoPicker photoPicker,
     INavigationService navigation) : ObservableObject, IQueryAttributable
 {
-    // Mirrors PhotoUploadLimits on the backend; the API re-validates every request.
-    private const int MaxFilesPerUpload = 10;
-    private const int MaxPhotosPerListing = 20;
-
     private Guid? _listingId;
 
     public ObservableCollection<GalleryPhotoItem> Photos { get; } = [];
@@ -44,13 +40,14 @@ public partial class ListingPhotoManagerViewModel(
 
     public bool HasStatus => !string.IsNullOrEmpty(StatusMessage);
 
-    public bool CanUpload => !IsUploading && Photos.Count < MaxPhotosPerListing;
+    public bool CanUpload => !IsUploading && Photos.Count < ListingPhotoRules.MaxPhotosPerListing;
 
-    public string PhotoCountText => $"{Photos.Count}/{MaxPhotosPerListing} ảnh";
+    public string PhotoCountText => $"{Photos.Count}/{ListingPhotoRules.MaxPhotosPerListing} ảnh";
 
     public string UploadHintText =>
-        $"Ảnh JPG hoặc PNG, tối đa 10 MB mỗi ảnh. Mỗi lần tải lên tối đa {MaxFilesPerUpload} ảnh, " +
-        $"mỗi tin tối đa {MaxPhotosPerListing} ảnh.";
+        $"Ảnh JPG hoặc PNG, tối đa {ListingPhotoRules.MaxFileBytes / (1024 * 1024)} MB mỗi ảnh. " +
+        $"Mỗi lần chọn tối đa {ListingPhotoRules.MaxNewPhotosPerPick} ảnh, " +
+        $"mỗi tin tối đa {ListingPhotoRules.MaxPhotosPerListing} ảnh.";
 
     public void ApplyQueryAttributes(IDictionary<string, object> query)
     {
@@ -114,11 +111,11 @@ public partial class ListingPhotoManagerViewModel(
 
     [RelayCommand(CanExecute = nameof(CanUpload), AllowConcurrentExecutions = false)]
     private Task PickPhotosAsync(CancellationToken cancellationToken)
-        => PickAndUploadAsync(ListingPhotoKind.Photo, "Chọn ảnh thường", cancellationToken);
+        => PickAndUploadAsync(ListingPhotoKind.Photo, cancellationToken);
 
     [RelayCommand(CanExecute = nameof(CanUpload), AllowConcurrentExecutions = false)]
     private Task PickPanoramaAsync(CancellationToken cancellationToken)
-        => PickAndUploadAsync(ListingPhotoKind.Panorama, "Chọn ảnh 360°", cancellationToken);
+        => PickAndUploadAsync(ListingPhotoKind.Panorama, cancellationToken);
 
     [RelayCommand]
     private void OpenPhoto(GalleryPhotoItem? photo)
@@ -135,27 +132,21 @@ public partial class ListingPhotoManagerViewModel(
 
     private async Task PickAndUploadAsync(
         ListingPhotoKind kind,
-        string pickerTitle,
         CancellationToken cancellationToken)
     {
-        if (_listingId is not { } listingId || IsUploading)
+        if (_listingId is not { } listingId || !CanUpload)
             return;
 
         ErrorMessage = string.Empty;
         StatusMessage = string.Empty;
 
-        IReadOnlyList<PickedListingPhoto>? picked;
+        ListingPhotoPickResult picked;
         try
         {
-            picked = await photoPicker.PickPhotosAsync(pickerTitle, cancellationToken);
+            picked = await photoPicker.PickAsync(Photos.Count, cancellationToken);
         }
         catch (OperationCanceledException)
         {
-            return;
-        }
-        catch (InvalidDataException ex)
-        {
-            ErrorMessage = ex.Message;
             return;
         }
         catch (Exception)
@@ -164,26 +155,21 @@ public partial class ListingPhotoManagerViewModel(
             return;
         }
 
-        if (picked is null || picked.Count == 0)
-            return;
-
-        var remaining = MaxPhotosPerListing - Photos.Count;
-        var accepted = picked
-            .Take(Math.Min(MaxFilesPerUpload, Math.Max(remaining, 0)))
-            .ToList();
-        var skipped = picked.Count - accepted.Count;
-
         try
         {
-            if (accepted.Count == 0)
+            if (picked.Photos.Count == 0)
             {
-                ErrorMessage = $"Tin đăng đã đạt tối đa {MaxPhotosPerListing} ảnh.";
+                if (!string.IsNullOrEmpty(picked.Error))
+                {
+                    ErrorMessage = picked.Error;
+                }
+
                 return;
             }
 
             IsUploading = true;
 
-            var files = accepted
+            var files = picked.Photos
                 .Select(photo => new ListingPhotoUpload(
                     photo.FileName,
                     photo.ContentType,
@@ -211,9 +197,9 @@ public partial class ListingPhotoManagerViewModel(
                 ? $"Đã tải lên {result.Photos.Count} ảnh 360°."
                 : $"Đã tải lên {result.Photos.Count} ảnh.";
 
-            if (skipped > 0)
+            if (!string.IsNullOrEmpty(picked.Error))
             {
-                StatusMessage += $" Bỏ qua {skipped} ảnh vượt giới hạn {MaxPhotosPerListing} ảnh mỗi tin.";
+                StatusMessage += $" {picked.Error}";
             }
 
             RefreshPhotoState();
@@ -227,9 +213,9 @@ public partial class ListingPhotoManagerViewModel(
         }
         finally
         {
-            foreach (var photo in picked)
+            foreach (var photo in picked.Photos)
             {
-                TryDelete(photo.Path);
+                TemporaryFile.TryDelete(photo.Path);
             }
 
             IsUploading = false;
@@ -256,28 +242,12 @@ public partial class ListingPhotoManagerViewModel(
         ListingPhotosUploadOutcome.ListingNotFound => "Không tìm thấy tin đăng hoặc bạn không phải chủ tin.",
         ListingPhotosUploadOutcome.ListingUnavailable => "Tin đăng hiện không còn khả dụng.",
         ListingPhotosUploadOutcome.InvalidPhoto => "Ảnh không hợp lệ. Chỉ nhận ảnh JPG hoặc PNG nguyên khung hình.",
-        ListingPhotosUploadOutcome.PhotoLimitExceeded => $"Tin đăng đã đạt tối đa {MaxPhotosPerListing} ảnh.",
+        ListingPhotosUploadOutcome.PhotoLimitExceeded =>
+            $"Tin đăng đã đạt tối đa {ListingPhotoRules.MaxPhotosPerListing} ảnh.",
         ListingPhotosUploadOutcome.PhotoTooLarge => "Mỗi ảnh chỉ được tối đa 10 MB.",
         ListingPhotosUploadOutcome.UnsupportedType => "Chỉ hỗ trợ ảnh JPG hoặc PNG.",
         _ => "Tải ảnh thất bại. Vui lòng thử lại."
     };
-
-    private static void TryDelete(string path)
-    {
-        try
-        {
-            if (File.Exists(path))
-            {
-                File.Delete(path);
-            }
-        }
-        catch (IOException)
-        {
-        }
-        catch (UnauthorizedAccessException)
-        {
-        }
-    }
 
     partial void OnErrorMessageChanged(string value) => OnPropertyChanged(nameof(HasError));
 

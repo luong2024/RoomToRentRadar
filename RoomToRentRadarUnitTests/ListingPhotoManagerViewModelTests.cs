@@ -136,7 +136,7 @@ public class ListingPhotoManagerViewModelTests
     }
 
     [Test]
-    public async Task PickPhotosAsync_WhenTheSelectionExceedsTheLimit_UploadsOnlyTheRemainingSlots()
+    public async Task PickPhotosAsync_WhenThePickerReportsAPartialError_UploadsThePickedPhotosAndShowsTheError()
     {
         var client = new FakePhotosApiClient();
         client.FetchResult = new ListingPhotosFetchResult(
@@ -144,9 +144,11 @@ public class ListingPhotoManagerViewModelTests
             Enumerable.Range(0, 18).Select(_ => CreatePhoto(ListingPhotoKind.Photo)).ToList());
         client.UploadResult = new ListingPhotosUploadResult(ListingPhotosUploadOutcome.Uploaded,
             [CreatePhoto(ListingPhotoKind.Panorama), CreatePhoto(ListingPhotoKind.Panorama)]);
-        var picker = new FakePhotoPicker(Enumerable.Range(0, 4)
-            .Select(index => new PickedListingPhoto($"pano-{index}.jpg", "image/jpeg", CreateStagedFile()))
-            .ToList());
+        var picker = new FakePhotoPicker(
+            Enumerable.Range(0, 2)
+                .Select(index => new PickedListingPhoto($"pano-{index}.jpg", "image/jpeg", CreateStagedFile()))
+                .ToList(),
+            "Chỉ chọn thêm được 2 ảnh.");
         var viewModel = CreateViewModel(client, picker);
         ApplyListingId(viewModel);
         await viewModel.LoadCommand.ExecuteAsync(null);
@@ -155,11 +157,32 @@ public class ListingPhotoManagerViewModelTests
 
         Assert.Multiple(() =>
         {
+            Assert.That(picker.LastExistingPhotoCount, Is.EqualTo(18));
             Assert.That(client.Uploads, Has.Count.EqualTo(1));
             Assert.That(client.Uploads[0].Files, Has.Count.EqualTo(2));
             Assert.That(viewModel.Photos, Has.Count.EqualTo(20));
-            Assert.That(viewModel.StatusMessage, Does.Contain("Bỏ qua 2 ảnh"));
+            Assert.That(viewModel.StatusMessage, Does.Contain("Chỉ chọn thêm được 2 ảnh."));
             Assert.That(viewModel.CanUpload, Is.False);
+        });
+    }
+
+    [Test]
+    public async Task PickPhotosAsync_WhenThePickerRejectsThePick_ShowsThePickerError()
+    {
+        var client = new FakePhotosApiClient();
+        var picker = new FakePhotoPicker(
+            [],
+            "Chọn tối đa 10 ảnh mới mỗi lần lưu, tổng cộng tối đa 20 ảnh.");
+        var viewModel = CreateViewModel(client, picker);
+        ApplyListingId(viewModel);
+        await viewModel.LoadCommand.ExecuteAsync(null);
+
+        await viewModel.PickPhotosCommand.ExecuteAsync(null);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(client.Uploads, Is.Empty);
+            Assert.That(viewModel.ErrorMessage, Does.Contain("tối đa"));
         });
     }
 
@@ -229,16 +252,21 @@ public class ListingPhotoManagerViewModelTests
             0,
             isCover);
 
-    private sealed class FakePhotoPicker(IReadOnlyList<PickedListingPhoto> photos) : IListingPhotoPicker
+    private sealed class FakePhotoPicker(
+        IReadOnlyList<PickedListingPhoto> photos,
+        string error = "") : IListingPhotoPicker
     {
         public int CallCount { get; private set; }
 
-        public Task<IReadOnlyList<PickedListingPhoto>?> PickPhotosAsync(
-            string title,
+        public int? LastExistingPhotoCount { get; private set; }
+
+        public Task<ListingPhotoPickResult> PickAsync(
+            int existingPhotoCount,
             CancellationToken cancellationToken = default)
         {
             CallCount++;
-            return Task.FromResult<IReadOnlyList<PickedListingPhoto>?>(photos);
+            LastExistingPhotoCount = existingPhotoCount;
+            return Task.FromResult(new ListingPhotoPickResult(photos, error));
         }
     }
 

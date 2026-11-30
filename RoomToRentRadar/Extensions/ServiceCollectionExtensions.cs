@@ -22,88 +22,31 @@ public static class ServiceCollectionExtensions
     {
         services.AddSingleton<ITokenStore, SecureTokenStore>();
         services.AddTransient<AuthenticatedHttpMessageHandler>();
-        services.AddSingleton<IApiClient>(serviceProvider =>
-        {
-            var handler = serviceProvider.GetRequiredService<AuthenticatedHttpMessageHandler>();
-            return new ApiClient(new HttpClient(handler)
-            {
-                BaseAddress = new Uri(ApiConstants.BaseAddress),
-                Timeout = TimeSpan.FromSeconds(15)
-            });
-        });
-        services.AddSingleton<IFavouritesApiClient>(serviceProvider =>
-        {
-            var handler = serviceProvider.GetRequiredService<AuthenticatedHttpMessageHandler>();
-            return new FavouritesApiClient(new HttpClient(handler)
-            {
-                BaseAddress = new Uri(ApiConstants.BaseAddress),
-                Timeout = TimeSpan.FromSeconds(15)
-            });
-        });
-        services.AddSingleton<IPhotosApiClient>(serviceProvider =>
-        {
-            var handler = serviceProvider.GetRequiredService<AuthenticatedHttpMessageHandler>();
-            return new PhotosApiClient(new HttpClient(handler)
-            {
-                BaseAddress = new Uri(ApiConstants.BaseAddress),
-                Timeout = TimeSpan.FromSeconds(15)
-            });
-        });
+        services.AddApiClient<IApiClient, ApiClient>(TimeSpan.FromSeconds(15));
+        services.AddSingleton<IListingsApiClient>(provider => provider.GetRequiredService<IApiClient>());
+        services.AddSingleton<IAuthApiClient>(provider => provider.GetRequiredService<IApiClient>());
+        services.AddSingleton<ISavedSearchesApiClient>(provider => provider.GetRequiredService<IApiClient>());
+        services.AddSingleton<INotificationsApiClient>(provider => provider.GetRequiredService<IApiClient>());
+        services.AddApiClient<IFavouritesApiClient, FavouritesApiClient>(TimeSpan.FromSeconds(15));
+        services.AddApiClient<IPhotosApiClient, PhotosApiClient>(TimeSpan.FromSeconds(15));
         services.AddSingleton<IFavouritesService, FavouritesService>();
         services.AddSingleton<IUndoPrompt, SnackbarUndoPrompt>();
         services.AddSingleton<IAlertPrompt, ShellAlertPrompt>();
         services.AddSingleton<IDeviceLocationService, MauiDeviceLocationService>();
         services.AddSingleton<IUndoService, UndoService>();
         services.AddSingleton<AuthService>();
-        services.AddSingleton<IListingManagementClient>(provider => new ListingManagementClient(new HttpClient(
-            provider.GetRequiredService<AuthenticatedHttpMessageHandler>())
-        {
-            BaseAddress = new Uri(ApiConstants.BaseAddress),
-            Timeout = TimeSpan.FromMinutes(3)
-        }));
-        services.AddSingleton<IListingReportsClient>(serviceProvider =>
-        {
-            var handler = serviceProvider.GetRequiredService<AuthenticatedHttpMessageHandler>();
-            return new ListingReportsClient(new HttpClient(handler)
-            {
-                BaseAddress = new Uri(ApiConstants.BaseAddress),
-                Timeout = TimeSpan.FromSeconds(15)
-            });
-        });
-        services.AddSingleton<IModerationClient>(serviceProvider =>
-        {
-            var handler = serviceProvider.GetRequiredService<AuthenticatedHttpMessageHandler>();
-            return new ModerationClient(new HttpClient(handler)
-            {
-                BaseAddress = new Uri(ApiConstants.BaseAddress),
-                Timeout = TimeSpan.FromSeconds(15)
-            });
-        });
-        services.AddSingleton<IProfileClient>(serviceProvider =>
-        {
-            var handler = serviceProvider.GetRequiredService<AuthenticatedHttpMessageHandler>();
-            return new ProfileClient(new HttpClient(handler)
-            {
-                BaseAddress = new Uri(ApiConstants.BaseAddress),
-                Timeout = TimeSpan.FromSeconds(15)
-            });
-        });
+        services.AddApiClient<IListingManagementClient, ListingManagementClient>(TimeSpan.FromMinutes(3));
+        services.AddApiClient<IListingReportsClient, ListingReportsClient>(TimeSpan.FromSeconds(15));
+        services.AddApiClient<IModerationClient, ModerationClient>(TimeSpan.FromSeconds(15));
+        services.AddApiClient<IProfileClient, ProfileClient>(TimeSpan.FromSeconds(15));
         services.AddSingleton<IProfileDetailsStore, InMemoryProfileDetailsStore>();
         services.AddSingleton<IAvatarPicker, MediaPickerAvatarPicker>();
-        services.AddSingleton<IListingPhotoPicker, ListingPhotoPicker>();
+        services.AddSingleton<IListingPhotoPicker, FilePickerListingPhotoPicker>();
         services.AddSingleton<IErrorHandler, ModalErrorHandler>();
         services.AddSingleton<IPreferences>(Preferences.Default);
         services.AddSingleton<ICampusSelectionStore, PreferencesCampusSelectionStore>();
         services.AddSingleton<IRoomComparisonStore, RoomComparisonStore>();
-        services.AddSingleton<ITravelEstimatesClient>(serviceProvider =>
-        {
-            var handler = serviceProvider.GetRequiredService<AuthenticatedHttpMessageHandler>();
-            return new TravelEstimatesClient(new HttpClient(handler)
-            {
-                BaseAddress = new Uri(ApiConstants.BaseAddress),
-                Timeout = TimeSpan.FromSeconds(15)
-            });
-        });
+        services.AddApiClient<ITravelEstimatesClient, TravelEstimatesClient>(TimeSpan.FromSeconds(15));
         services.AddSingleton<ISavedAreaSearchStore>(provider => new FileSavedAreaSearchStore(
             FileSystem.AppDataDirectory, provider.GetRequiredService<IPreferences>()));
         services.AddSingleton<INavigationService, ShellNavigationService>();
@@ -147,5 +90,23 @@ public static class ServiceCollectionExtensions
         services.AddTransient<MapSearchViewModel>();
         services.AddTransient<MapSearchPage>();
         return services;
+    }
+
+    private static void AddApiClient<TInterface, TClient>(
+        this IServiceCollection services,
+        TimeSpan timeout)
+        where TInterface : class
+        where TClient : class, TInterface
+    {
+        services.AddSingleton<TInterface>(serviceProvider =>
+        {
+            var handler = serviceProvider.GetRequiredService<AuthenticatedHttpMessageHandler>();
+            var httpClient = new HttpClient(handler)
+            {
+                BaseAddress = new Uri(ApiConstants.BaseAddress),
+                Timeout = timeout
+            };
+            return ActivatorUtilities.CreateInstance<TClient>(serviceProvider, httpClient);
+        });
     }
 }

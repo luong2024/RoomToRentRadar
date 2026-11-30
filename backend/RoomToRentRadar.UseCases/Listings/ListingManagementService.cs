@@ -3,16 +3,14 @@ using RoomToRentRadar.Ports.Inbound;
 using RoomToRentRadar.Ports.Models.Listings;
 using RoomToRentRadar.Ports.Models.Photos;
 using RoomToRentRadar.Ports.Outbound.Repositories;
-using RoomToRentRadar.Ports.Outbound.Services;
 using RoomToRentRadar.Shared.Listings;
 
 namespace RoomToRentRadar.UseCases.Listings;
 
-public sealed class ListingManagementService(
+internal sealed class ListingManagementService(
     IListingManagementRepository repository,
     IUnitOfWork unitOfWork,
-    IPhotoStorage photoStorage,
-    IPhotoProcessor photoProcessor) : IListingManagementUseCase
+    IListingPhotoWriter photoWriter) : IListingManagementUseCase
 {
     public async Task<IReadOnlyList<ManagedListingDto>> GetMineAsync(
         Guid ownerId,
@@ -21,7 +19,7 @@ public sealed class ListingManagementService(
         CancellationToken cancellationToken)
     {
         var listings = await repository.GetMineAsync(ownerId, limit, offset, cancellationToken);
-        return listings.Select(ToManaged).ToList();
+        return listings.Select(ManagedListingMapper.ToManaged).ToList();
     }
 
     public async Task<ListingWriteResult<ManagedListingDto>> CreateAsync(
@@ -33,7 +31,7 @@ public sealed class ListingManagementService(
         var listingId = Guid.NewGuid();
         var now = DateTime.UtcNow;
 
-        var write = await WritePhotosAsync(
+        var write = await photoWriter.WriteAsync(
             listingId,
             command.Photos,
             startSortOrder: 0,
@@ -73,11 +71,11 @@ public sealed class ListingManagementService(
             await unitOfWork.SaveChangesAsync(cancellationToken);
             await transaction.CommitAsync(cancellationToken);
 
-            return ListingWriteResult<ManagedListingDto>.Success(ToManaged(listing));
+            return ListingWriteResult<ManagedListingDto>.Success(ManagedListingMapper.ToManaged(listing));
         }
         catch
         {
-            DeleteWritten(listingId, write.WrittenPhotoIds);
+            photoWriter.DeleteWritten(listingId, write.WrittenPhotoIds);
             throw;
         }
     }
@@ -116,7 +114,7 @@ public sealed class ListingManagementService(
         var hasCover = listing.Photos.Any(photo => photo.IsCover);
         var nextSortOrder = listing.Photos.Count == 0 ? 0 : listing.Photos.Max(photo => photo.SortOrder) + 1;
 
-        var write = await WritePhotosAsync(
+        var write = await photoWriter.WriteAsync(
             listingId,
             command.Photos,
             nextSortOrder,
@@ -147,11 +145,11 @@ public sealed class ListingManagementService(
             await unitOfWork.SaveChangesAsync(cancellationToken);
             await transaction.CommitAsync(cancellationToken);
 
-            return ListingWriteResult<ManagedListingDto>.Success(ToManaged(listing));
+            return ListingWriteResult<ManagedListingDto>.Success(ManagedListingMapper.ToManaged(listing));
         }
         catch
         {
-            DeleteWritten(listingId, write.WrittenPhotoIds);
+            photoWriter.DeleteWritten(listingId, write.WrittenPhotoIds);
             throw;
         }
     }
@@ -182,7 +180,7 @@ public sealed class ListingManagementService(
             await unitOfWork.SaveChangesAsync(cancellationToken);
         }
 
-        return ListingWriteResult<ManagedListingDto>.Success(ToManaged(listing));
+        return ListingWriteResult<ManagedListingDto>.Success(ManagedListingMapper.ToManaged(listing));
     }
 
     public async Task<ListingWriteResult<ManagedListingDto>> UnpublishAsync(
@@ -211,7 +209,7 @@ public sealed class ListingManagementService(
             await unitOfWork.SaveChangesAsync(cancellationToken);
         }
 
-        return ListingWriteResult<ManagedListingDto>.Success(ToManaged(listing));
+        return ListingWriteResult<ManagedListingDto>.Success(ManagedListingMapper.ToManaged(listing));
     }
 
     public async Task<ListingWriteError?> DeleteAsync(
@@ -252,7 +250,7 @@ public sealed class ListingManagementService(
             await transaction.CommitAsync(cancellationToken);
         }
 
-        DeleteWritten(listingId, photoIds);
+        photoWriter.DeleteWritten(listingId, photoIds);
 
         return null;
     }
@@ -263,80 +261,7 @@ public sealed class ListingManagementService(
         CancellationToken cancellationToken)
     {
         var listing = await repository.GetManagedAsync(ownerId, listingId, cancellationToken);
-        return listing is null ? null : ToManaged(listing);
-    }
-
-    private sealed record PhotoWriteResult(
-        bool Succeeded,
-        IReadOnlyList<ListingPhoto> Photos,
-        IReadOnlyList<Guid> WrittenPhotoIds);
-
-    private async Task<PhotoWriteResult> WritePhotosAsync(
-        Guid listingId,
-        IReadOnlyList<PhotoUpload> files,
-        int startSortOrder,
-        bool hasCover,
-        CancellationToken cancellationToken)
-    {
-        var photos = new List<ListingPhoto>(files.Count);
-        var writtenPhotoIds = new List<Guid>(files.Count);
-
-        try
-        {
-            for (var index = 0; index < files.Count; index++)
-            {
-                var content = await ReadAsync(files[index], cancellationToken);
-                if (!photoProcessor.TryProcess(content, out var processed))
-                {
-                    DeleteWritten(listingId, writtenPhotoIds);
-                    return new PhotoWriteResult(false, [], []);
-                }
-
-                var photoId = Guid.NewGuid();
-                await photoStorage.SaveAsync(
-                    listingId,
-                    photoId,
-                    processed!.Original,
-                    processed.Thumbnail,
-                    cancellationToken);
-                writtenPhotoIds.Add(photoId);
-
-                photos.Add(new ListingPhoto
-                {
-                    Id = photoId,
-                    ListingId = listingId,
-                    Url = photoStorage.GetOriginalUrl(listingId, photoId),
-                    ThumbUrl = photoStorage.GetThumbnailUrl(listingId, photoId),
-                    Width = processed.Width,
-                    Height = processed.Height,
-                    Kind = ListingPhotoKind.Photo,
-                    SortOrder = startSortOrder + index,
-                    IsCover = !hasCover && index == 0
-                });
-            }
-        }
-        catch
-        {
-            DeleteWritten(listingId, writtenPhotoIds);
-            throw;
-        }
-
-        return new PhotoWriteResult(true, photos, writtenPhotoIds);
-    }
-
-    private void DeleteWritten(Guid listingId, IReadOnlyList<Guid> writtenPhotoIds)
-    {
-        foreach (var photoId in writtenPhotoIds)
-        {
-            photoStorage.Delete(listingId, photoId);
-        }
-    }
-
-    private static async Task<byte[]> ReadAsync(PhotoUpload file, CancellationToken cancellationToken)
-    {
-        using var buffer = new MemoryStream();
-        await file.Content.CopyToAsync(buffer, cancellationToken);
-        return buffer.ToArray();
+        return listing is null ? null : ManagedListingMapper.ToManaged(listing);
     }
 
     private static void ApplyDetails(Listing listing, ListingWriteCommand command)
@@ -362,56 +287,4 @@ public sealed class ListingManagementService(
             listing.Status = ListingStatus.PendingReview;
         }
     }
-
-    private static ManagedListingDto ToManaged(Listing listing) => new(
-        listing.Id,
-        listing.Title,
-        listing.Description,
-        listing.Price,
-        listing.Deposit,
-        listing.AreaM2,
-        listing.RoomType,
-        listing.Bedrooms,
-        listing.Address,
-        listing.Lat,
-        listing.Lng,
-        listing.Status,
-        listing.CreatedAt,
-        listing.UpdatedAt,
-        listing.Amenities
-            .OrderBy(amenity => amenity.SortOrder)
-            .ThenBy(amenity => amenity.Id)
-            .Select(amenity => amenity.Code)
-            .ToList(),
-        listing.Rules
-            .OrderBy(rule => rule.SortOrder)
-            .ThenBy(rule => rule.Id)
-            .Select(rule => rule.Text)
-            .ToList(),
-        listing.LandlordName,
-        listing.Photos
-            .OrderByDescending(photo => photo.IsCover)
-            .ThenBy(photo => photo.SortOrder)
-            .ThenBy(photo => photo.Id)
-            .Select(photo => new ListingPhotoDto(
-                photo.Id,
-                photo.ListingId,
-                photo.Url,
-                photo.ThumbUrl,
-                photo.Width,
-                photo.Height,
-                photo.Kind,
-                photo.Alt,
-                photo.SortOrder,
-                photo.IsCover))
-            .ToList(),
-        listing.HouseRules is null
-            ? null
-            : new HouseRulesDto(
-                listing.HouseRules.QuietHours,
-                listing.HouseRules.GuestPolicy,
-                listing.HouseRules.CookingRules,
-                listing.HouseRules.ParkingRules,
-                listing.HouseRules.Version,
-                listing.HouseRules.UpdatedAt));
 }

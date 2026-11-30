@@ -1,5 +1,6 @@
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.RateLimiting;
+using RoomToRentRadar.Api.Configuration;
 using RoomToRentRadar.Api.Features.Listings;
 using RoomToRentRadar.Ports.Inbound;
 using RoomToRentRadar.Ports.Models.Listings;
@@ -28,7 +29,7 @@ public sealed class ListingTravelController(ITravelUseCase travelUseCase) : Cont
                 out var campus,
                 out var problem))
         {
-            return ToProblem(problem!);
+            return this.ToProblemResult(problem!);
         }
 
         var result = await travelUseCase.GetEstimatesAsync(
@@ -44,15 +45,7 @@ public sealed class ListingTravelController(ITravelUseCase travelUseCase) : Cont
         }
 
         return result.Error!.Code == ListingErrorCodes.NotFound
-            ? ToProblem(ListingProblemFactory.NotFound())
+            ? this.ToProblemResult(ListingProblemFactory.NotFound())
             : Problem(statusCode: StatusCodes.Status500InternalServerError);
     }
-
-    private ObjectResult ToProblem(ProblemDetails problem)
-        => Problem(
-            statusCode: problem.Status,
-            title: problem.Title,
-            detail: problem.Detail,
-            type: problem.Type,
-            extensions: problem.Extensions);
 }

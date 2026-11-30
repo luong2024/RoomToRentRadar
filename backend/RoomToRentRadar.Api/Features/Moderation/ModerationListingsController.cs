@@ -1,6 +1,6 @@
-using System.Security.Claims;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
+using RoomToRentRadar.Api.Configuration;
 using RoomToRentRadar.Api.Features.Auth;
 using RoomToRentRadar.Ports.Inbound;
 using RoomToRentRadar.Ports.Models.Moderation;
@@ -28,7 +28,7 @@ public sealed class ModerationListingsController(
     {
         if (!ModerationListingQueueQueryValidator.TryCreate(parameters, out var query, out var problem))
         {
-            return ToProblem(problem!);
+            return this.ToProblemResult(problem!);
         }
 
         ModerationListingQueueCursor? cursor = null;
@@ -36,14 +36,14 @@ public sealed class ModerationListingsController(
         {
             if (!ModerationListingQueueCursorCodec.TryDecode(query.Cursor, out var decoded))
             {
-                return ToProblem(ModerationProblemFactory.InvalidQuery(
+                return this.ToProblemResult(ModerationProblemFactory.InvalidQuery(
                     ModerationProblemFactory.InvalidCursor,
                     "cursor is not a valid moderation listing queue cursor."));
             }
 
             if (decoded.Status != query.Status)
             {
-                return ToProblem(ModerationProblemFactory.InvalidQuery(
+                return this.ToProblemResult(ModerationProblemFactory.InvalidQuery(
                     ModerationProblemFactory.InvalidCursor,
                     "cursor does not match the requested status."));
             }
@@ -73,21 +73,12 @@ public sealed class ModerationListingsController(
         {
             ModerationActionOutcome.Success => NoContent(),
             ModerationActionOutcome.ListingNotFound =>
-                ToProblem(ModerationProblemFactory.ListingNotFoundProblem()),
+                this.ToProblemResult(ModerationProblemFactory.ListingNotFoundProblem()),
             ModerationActionOutcome.InvalidListingTransition =>
-                ToProblem(ModerationProblemFactory.InvalidApprovalTransitionProblem()),
-            _ => ToProblem(ModerationProblemFactory.ApprovalConflictProblem())
+                this.ToProblemResult(ModerationProblemFactory.InvalidApprovalTransitionProblem()),
+            _ => this.ToProblemResult(ModerationProblemFactory.ApprovalConflictProblem())
         };
     }
 
-    private Guid CurrentUserId
-        => Guid.Parse(User.FindFirst(ClaimTypes.NameIdentifier)!.Value);
-
-    private ObjectResult ToProblem(ProblemDetails problem)
-        => Problem(
-            statusCode: problem.Status,
-            title: problem.Title,
-            detail: problem.Detail,
-            type: problem.Type,
-            extensions: problem.Extensions);
+    private Guid CurrentUserId => User.GetUserId();
 }

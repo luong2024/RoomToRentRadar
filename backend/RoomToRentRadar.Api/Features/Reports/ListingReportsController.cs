@@ -1,6 +1,7 @@
-using System.Security.Claims;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
+using RoomToRentRadar.Api.Configuration;
+using RoomToRentRadar.Api.Features.Auth;
 using RoomToRentRadar.Api.Features.Listings;
 using RoomToRentRadar.Ports.Inbound;
 using RoomToRentRadar.Ports.Models.Reports;
@@ -30,12 +31,12 @@ public sealed class ListingReportsController(IListingReportsUseCase listingRepor
     {
         if (!ListingReportReasonWire.TryParse(request.Reason?.Trim(), out var reason))
         {
-            return ToProblem(ReportProblemFactory.InvalidReasonProblem());
+            return this.ToProblemResult(ReportProblemFactory.InvalidReasonProblem());
         }
 
         if (request.Details is { Length: > ReportDetailsSanitizer.MaximumInputLength })
         {
-            return ToProblem(ReportProblemFactory.InvalidDetailsProblem(
+            return this.ToProblemResult(ReportProblemFactory.InvalidDetailsProblem(
                 $"details must contain at most {ReportDetailsSanitizer.MaximumInputLength} characters "
                 + "before HTML and control characters are removed."));
         }
@@ -43,7 +44,7 @@ public sealed class ListingReportsController(IListingReportsUseCase listingRepor
         var details = ReportDetailsSanitizer.Sanitize(request.Details);
         if (details is { Length: > ReportDetailsSanitizer.MaximumLength })
         {
-            return ToProblem(ReportProblemFactory.InvalidDetailsProblem(
+            return this.ToProblemResult(ReportProblemFactory.InvalidDetailsProblem(
                 $"details must contain at most {ReportDetailsSanitizer.MaximumLength} characters "
                 + "after HTML and control characters are removed."));
         }
@@ -62,31 +63,22 @@ public sealed class ListingReportsController(IListingReportsUseCase listingRepor
                     $"/api/v1/moderation/reports/{result.ReportId}",
                     new CreateListingReportResponse(result.ReportId)),
             ListingReportOutcome.ListingNotFound =>
-                ToProblem(ListingProblemFactory.NotFound()),
+                this.ToProblemResult(ListingProblemFactory.NotFound()),
             ListingReportOutcome.OwnListing =>
-                ToProblem(ReportProblemFactory.CannotReportOwnListingProblem()),
+                this.ToProblemResult(ReportProblemFactory.CannotReportOwnListingProblem()),
             ListingReportOutcome.DuplicateOpenReport =>
-                ToProblem(ReportProblemFactory.DuplicateOpenReportProblem()),
+                this.ToProblemResult(ReportProblemFactory.DuplicateOpenReportProblem()),
             _ => RateLimited(result.RetryAfter)
         };
     }
 
-    private Guid CurrentUserId
-        => Guid.Parse(User.FindFirst(ClaimTypes.NameIdentifier)!.Value);
+    private Guid CurrentUserId => User.GetUserId();
 
     private ObjectResult RateLimited(TimeSpan retryAfter)
     {
         var problem = ReportProblemFactory.RateLimitedProblem(retryAfter);
         Response.Headers.RetryAfter =
             ((int)Math.Ceiling(retryAfter.TotalSeconds)).ToString(System.Globalization.CultureInfo.InvariantCulture);
-        return ToProblem(problem);
+        return this.ToProblemResult(problem);
     }
-
-    private ObjectResult ToProblem(ProblemDetails problem)
-        => Problem(
-            statusCode: problem.Status,
-            title: problem.Title,
-            detail: problem.Detail,
-            type: problem.Type,
-            extensions: problem.Extensions);
 }

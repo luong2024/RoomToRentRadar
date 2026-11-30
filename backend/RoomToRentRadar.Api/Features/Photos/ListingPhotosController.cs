@@ -1,6 +1,7 @@
 using System.Security.Claims;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
+using RoomToRentRadar.Api.Configuration;
 using RoomToRentRadar.Api.Features.Auth;
 using RoomToRentRadar.Ports.Inbound;
 using RoomToRentRadar.Ports.Models.Common;
@@ -50,7 +51,7 @@ public sealed class ListingPhotosController(IListingPhotosUseCase listingPhotosU
     {
         if (!PhotoUploadValidator.TryValidate(files, kind, out var photoKind, out var validationProblem))
         {
-            return ToProblem(validationProblem!);
+            return this.ToProblemResult(validationProblem!);
         }
 
         var uploads = files!
@@ -90,17 +91,8 @@ public sealed class ListingPhotosController(IListingPhotosUseCase listingPhotosU
                 ? userId
                 : null;
 
-    private Guid CurrentUserId
-        => Guid.Parse(User.FindFirst(ClaimTypes.NameIdentifier)!.Value);
+    private Guid CurrentUserId => User.GetUserId();
 
     private ObjectResult ToProblem(ApplicationError error)
-        => ToProblem(PhotoProblemFactory.FromError(error));
-
-    private ObjectResult ToProblem(ProblemDetails problem)
-        => Problem(
-            statusCode: problem.Status,
-            title: problem.Title,
-            detail: problem.Detail,
-            type: problem.Type,
-            extensions: problem.Extensions);
+        => this.ToProblemResult(PhotoProblemFactory.FromError(error));
 }

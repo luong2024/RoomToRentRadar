@@ -1,7 +1,7 @@
-using System.Security.Claims;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using RoomToRentRadar.Domain.Entities;
+using RoomToRentRadar.Api.Configuration;
 using RoomToRentRadar.Api.Features.Auth;
 using RoomToRentRadar.Ports.Inbound;
 using RoomToRentRadar.Ports.Models.Moderation;
@@ -30,7 +30,7 @@ public sealed class ModerationReportsController(
     {
         if (!ModerationQueueQueryValidator.TryCreate(parameters, out var query, out var problem))
         {
-            return ToProblem(problem!);
+            return this.ToProblemResult(problem!);
         }
 
         ModerationQueueCursor? cursor = null;
@@ -38,7 +38,7 @@ public sealed class ModerationReportsController(
         {
             if (!ModerationQueueCursorCodec.TryDecode(query.Cursor, out var decoded))
             {
-                return ToProblem(ModerationProblemFactory.InvalidQuery(
+                return this.ToProblemResult(ModerationProblemFactory.InvalidQuery(
                     ModerationProblemFactory.InvalidCursor,
                     "cursor is not a valid moderation queue cursor."));
             }
@@ -62,7 +62,7 @@ public sealed class ModerationReportsController(
     {
         var report = await moderationQueueUseCase.GetReportAsync(id, cancellationToken);
         return report is null
-            ? ToProblem(ModerationProblemFactory.ReportNotFoundProblem())
+            ? this.ToProblemResult(ModerationProblemFactory.ReportNotFoundProblem())
             : Ok(report);
     }
 
@@ -81,8 +81,8 @@ public sealed class ModerationReportsController(
         return outcome switch
         {
             ModerationActionOutcome.Success => NoContent(),
-            ModerationActionOutcome.ReportNotFound => ToProblem(ModerationProblemFactory.ReportNotFoundProblem()),
-            _ => ToProblem(ModerationProblemFactory.ClaimConflictProblem(
+            ModerationActionOutcome.ReportNotFound => this.ToProblemResult(ModerationProblemFactory.ReportNotFoundProblem()),
+            _ => this.ToProblemResult(ModerationProblemFactory.ClaimConflictProblem(
                 "The report group is already claimed by another moderator."))
         };
     }
@@ -103,9 +103,9 @@ public sealed class ModerationReportsController(
         return outcome switch
         {
             ModerationActionOutcome.Success => NoContent(),
-            ModerationActionOutcome.ReportNotFound => ToProblem(ModerationProblemFactory.ReportNotFoundProblem()),
-            ModerationActionOutcome.NotClaimOwner => ToProblem(ModerationProblemFactory.NotClaimOwnerProblem()),
-            _ => ToProblem(ModerationProblemFactory.ClaimConflictProblem(
+            ModerationActionOutcome.ReportNotFound => this.ToProblemResult(ModerationProblemFactory.ReportNotFoundProblem()),
+            ModerationActionOutcome.NotClaimOwner => this.ToProblemResult(ModerationProblemFactory.NotClaimOwnerProblem()),
+            _ => this.ToProblemResult(ModerationProblemFactory.ClaimConflictProblem(
                 "The report group is not currently claimed or the claim has expired."))
         };
     }
@@ -125,18 +125,18 @@ public sealed class ModerationReportsController(
     {
         if (!ModerationResolutionActionWire.TryParse(request.Action?.Trim(), out var action))
         {
-            return ToProblem(ModerationProblemFactory.InvalidResolutionActionProblem());
+            return this.ToProblemResult(ModerationProblemFactory.InvalidResolutionActionProblem());
         }
 
         var note = request.Note?.Trim();
         if (string.IsNullOrEmpty(note))
         {
-            return ToProblem(ModerationProblemFactory.InvalidNoteProblem("note is required."));
+            return this.ToProblemResult(ModerationProblemFactory.InvalidNoteProblem("note is required."));
         }
 
         if (note.Length > ModerationLimits.MaximumNoteLength)
         {
-            return ToProblem(ModerationProblemFactory.InvalidNoteProblem(
+            return this.ToProblemResult(ModerationProblemFactory.InvalidNoteProblem(
                 $"note must contain at most {ModerationLimits.MaximumNoteLength} characters."));
         }
 
@@ -145,29 +145,20 @@ public sealed class ModerationReportsController(
         return outcome switch
         {
             ModerationActionOutcome.Success => NoContent(),
-            ModerationActionOutcome.ReportNotFound => ToProblem(ModerationProblemFactory.ReportNotFoundProblem()),
-            ModerationActionOutcome.NotClaimOwner => ToProblem(ModerationProblemFactory.NotClaimOwnerProblem()),
-            ModerationActionOutcome.ClaimConflict => ToProblem(ModerationProblemFactory.ClaimConflictProblem(
+            ModerationActionOutcome.ReportNotFound => this.ToProblemResult(ModerationProblemFactory.ReportNotFoundProblem()),
+            ModerationActionOutcome.NotClaimOwner => this.ToProblemResult(ModerationProblemFactory.NotClaimOwnerProblem()),
+            ModerationActionOutcome.ClaimConflict => this.ToProblemResult(ModerationProblemFactory.ClaimConflictProblem(
                 "Claim the report group before resolving it.")),
-            ModerationActionOutcome.InvalidReportState => ToProblem(ModerationProblemFactory.InvalidReportStateProblem(
+            ModerationActionOutcome.InvalidReportState => this.ToProblemResult(ModerationProblemFactory.InvalidReportStateProblem(
                 "The report group has no open or in-review reports.")),
             ModerationActionOutcome.InvalidListingTransition =>
-                ToProblem(ModerationProblemFactory.InvalidListingTransitionProblem()),
-            _ => ToProblem(ModerationProblemFactory.ResolutionConflictProblem())
+                this.ToProblemResult(ModerationProblemFactory.InvalidListingTransitionProblem()),
+            _ => this.ToProblemResult(ModerationProblemFactory.ResolutionConflictProblem())
         };
     }
 
-    private Guid CurrentUserId
-        => Guid.Parse(User.FindFirst(ClaimTypes.NameIdentifier)!.Value);
+    private Guid CurrentUserId => User.GetUserId();
 
     private bool IsAdmin
         => User.IsInRole(UserRoleWire.Admin);
-
-    private ObjectResult ToProblem(ProblemDetails problem)
-        => Problem(
-            statusCode: problem.Status,
-            title: problem.Title,
-            detail: problem.Detail,
-            type: problem.Type,
-            extensions: problem.Extensions);
 }

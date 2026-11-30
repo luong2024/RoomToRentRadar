@@ -27,6 +27,18 @@ public sealed class ListingsQueryRepository(AppDbContext dbContext) : IListingsQ
                 .Select(photo => photo.ThumbUrl ?? photo.Url)
                 .FirstOrDefault());
 
+    private static readonly Expression<Func<Listing, ListingCandidate>> CandidateProjection =
+        x => new ListingCandidate(
+            x.Id,
+            x.Title,
+            x.Price,
+            x.AreaM2,
+            x.Bedrooms,
+            x.Address,
+            x.Lat,
+            x.Lng,
+            x.CreatedAt);
+
     public async Task<int> CountPublishedAsync(
         ListingFilters filters,
         int cap,
@@ -62,16 +74,7 @@ public sealed class ListingsQueryRepository(AppDbContext dbContext) : IListingsQ
                     && x.Lng >= box.MinLng
                     && x.Lng <= box.MaxLng),
                 filters)
-            .Select(x => new ListingCandidate(
-                x.Id,
-                x.Title,
-                x.Price,
-                x.AreaM2,
-                x.Bedrooms,
-                x.Address,
-                x.Lat,
-                x.Lng,
-                x.CreatedAt))
+            .Select(CandidateProjection)
             .ToListAsync(cancellationToken);
 
     public async Task<IReadOnlyList<ListingCandidate>> GetAreaCandidatesAsync(
@@ -84,16 +87,7 @@ public sealed class ListingsQueryRepository(AppDbContext dbContext) : IListingsQ
                     && x.Lng >= bounds.MinLng
                     && x.Lng <= bounds.MaxLng),
                 filters)
-            .Select(x => new ListingCandidate(
-                x.Id,
-                x.Title,
-                x.Price,
-                x.AreaM2,
-                x.Bedrooms,
-                x.Address,
-                x.Lat,
-                x.Lng,
-                x.CreatedAt))
+            .Select(CandidateProjection)
             .ToListAsync(cancellationToken);
 
     public async Task<IReadOnlyDictionary<Guid, string>> GetCoverPhotoUrlsAsync(
