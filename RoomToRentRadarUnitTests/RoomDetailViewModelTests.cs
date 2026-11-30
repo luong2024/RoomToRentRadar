@@ -104,10 +104,10 @@ public class RoomDetailViewModelTests
     public async Task LoadRoomDetailsAsync_WhenUserHasFavourite_RestoresFavouriteButtonState()
     {
         _sessionServiceMock.SetupGet(session => session.IsAuthenticated).Returns(true);
-        var favourites = new Mock<IFavouritesService>();
+        var favourites = new Mock<IFavouriteIdsReader>();
         favourites.Setup(service => service.GetMyFavouriteIdsAsync(It.IsAny<CancellationToken>()))
             .ReturnsAsync((IReadOnlySet<string>)new HashSet<string>(["room-01"], StringComparer.Ordinal));
-        _viewModel = new RoomDetailViewModel(_serviceMock.Object, _errorHandlerMock.Object, _sessionServiceMock.Object, CreateCoordinator(favourites.Object), favouritesService: favourites.Object);
+        _viewModel = new RoomDetailViewModel(_serviceMock.Object, _errorHandlerMock.Object, _sessionServiceMock.Object, CreateCoordinator(), favouritesService: favourites.Object);
         _serviceMock.Setup(service => service.GetRoomDetailAsync("room-01", It.IsAny<CancellationToken>()))
             .ReturnsAsync(new RoomDetailModel { Id = "room-01", Status = ListingStatus.Available });
         _viewModel.RoomId = "room-01";

@@ -29,6 +29,8 @@ public sealed class FavouritesDependencyInjectionTests
                 Is.EqualTo(ServiceLifetime.Transient));
             Assert.That(services.Single(item => item.ServiceType == typeof(IFavouritesService)).ImplementationType,
                 Is.EqualTo(typeof(FavouritesService)));
+            Assert.That(services.Single(item => item.ServiceType == typeof(IFavouriteIdsReader)).Lifetime,
+                Is.EqualTo(ServiceLifetime.Transient));
         });
     }
 

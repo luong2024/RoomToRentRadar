@@ -88,6 +88,7 @@ public static class ServiceCollectionExtensions
         services.AddTransient<IRoomListingsService, RoomListingsService>();
 #endif
         services.AddTransient<IFavouritesService, FavouritesService>();
+        services.AddTransient<IFavouriteIdsReader>(provider => provider.GetRequiredService<IFavouritesService>());
         services.AddSingleton<IFavouritesCoordinator, FavouritesCoordinator>();
         services.AddTransient<FavouritesCache>();
         services.AddTransient<FavouritesListStore>();

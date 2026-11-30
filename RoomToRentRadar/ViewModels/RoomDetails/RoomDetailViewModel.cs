@@ -16,7 +16,7 @@ public partial class RoomDetailViewModel : ObservableObject, IQueryAttributable
     private readonly IAuthenticationSessionService _sessionService;
     private readonly Func<string, Task>? _navigateAsync;
     private readonly Func<string, string, string, string?, Task<bool>>? _displayAlertAsync;
-    private readonly IFavouritesService _favouritesService;
+    private readonly IFavouriteIdsReader _favouriteIdsReader;
     private readonly IFavoriteFeedbackService? _favoriteFeedbackService;
     private readonly IFavouritesCoordinator _favouritesCoordinator;
     private readonly IListingReportService? _listingReportService;
@@ -138,7 +138,7 @@ public partial class RoomDetailViewModel : ObservableObject, IQueryAttributable
         IErrorHandler errorHandler,
         IAuthenticationSessionService sessionService,
         IFavouritesCoordinator favouritesCoordinator,
-        IFavouritesService favouritesService,
+        IFavouriteIdsReader favouritesService,
         Func<string, Task>? navigateAsync = null,
         Func<string, string, string, string?, Task<bool>>? displayAlertAsync = null,
         IFavoriteFeedbackService? favoriteFeedbackService = null,
@@ -152,7 +152,7 @@ public partial class RoomDetailViewModel : ObservableObject, IQueryAttributable
         _favouritesCoordinator = favouritesCoordinator ?? throw new ArgumentNullException(nameof(favouritesCoordinator));
         _navigateAsync = navigateAsync;
         _displayAlertAsync = displayAlertAsync;
-        _favouritesService = favouritesService ?? throw new ArgumentNullException(nameof(favouritesService));
+        _favouriteIdsReader = favouritesService ?? throw new ArgumentNullException(nameof(favouritesService));
         _favoriteFeedbackService = favoriteFeedbackService;
         _listingReportService = listingReportService;
         _openReportDialogAsync = openReportDialogAsync;
@@ -316,7 +316,7 @@ public partial class RoomDetailViewModel : ObservableObject, IQueryAttributable
                 var userId = _sessionService.CurrentUser?.Id;
                 try
                 {
-                    var favouriteIds = await _favouritesService.GetMyFavouriteIdsAsync(token);
+                    var favouriteIds = await _favouriteIdsReader.GetMyFavouriteIdsAsync(token);
                     token.ThrowIfCancellationRequested();
                     if (!ReferenceEquals(_loadCts, currentCts) || RoomId != roomId || !ReferenceEquals(Room, room))
                     {
