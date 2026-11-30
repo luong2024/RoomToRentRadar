@@ -119,7 +119,11 @@ Put new code only where this map (and `docs/system-architecture.md` §3) says. N
 - **MUST NOT add `Co-Authored-By`, "Generated with …" or any AI attribution** to commits or PR descriptions. Commits carry only the user's git identity.
 - One logical change per commit; never commit secrets, `*.db`, `google-services.json`, `bin/`, `obj/`, personal tool files.
 
-**PR description:** story/task, UC/SCR/`operationId` links, what changed, docs updated (yes/no), evidence (build, test count, UI screenshots), known limitations with follow-up task IDs.
+**PR description (MUST):**
+- Written in **Vietnamese**; keep IDs, code names, file names and commands as they are.
+- Open with what the PR does, clear and easy to understand without reading the code, in **≤ 70 words**.
+- Then, briefly: story/task, UC/SCR/`operationId` links, what changed, docs updated (yes/no), evidence (build, test count, UI screenshots), known limitations with follow-up task IDs.
+- The whole description is **≤ 250 words** (words are separated by spaces).
 
 ## 8. Boundaries
 
