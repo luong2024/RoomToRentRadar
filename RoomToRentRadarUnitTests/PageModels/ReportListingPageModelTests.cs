@@ -553,5 +553,52 @@ public class ReportListingPageModelTests
         Assert.That(_sut.Reasons[0].Label, Is.EqualTo("Scam or fraud"));
     }
 
+    [Test]
+    public async Task Note_SetToNullByPlatformBinding_DoesNotThrowAndResetsLengthToZero()
+    {
+        await _sut.InitializeAsync();
+        _sut.SelectReason(_sut.Reasons.Single(r => r.Reason == ReportReason.Other));
+        _sut.Note = new string('a', 501);
+        await _sut.SubmitAsync();
+        Assert.That(_sut.HasNoteError, Is.True);
+
+        Assert.DoesNotThrow(() => _sut.Note = null!);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(_sut.NoteLength, Is.EqualTo(0));
+            Assert.That(_sut.NoteLengthText, Is.EqualTo("0 / 500"));
+            Assert.That(_sut.IsNoteOverLimit, Is.False);
+            Assert.That(_sut.HasNoteError, Is.False);
+        });
+    }
+
+    [Test]
+    public async Task SelectReason_UpdatesAccessibilityTextWithSelectedState_AndUpdatesOnCultureChange()
+    {
+        await _sut.InitializeAsync();
+        var option = _sut.Reasons[1]; // IncorrectInformation
+        Assert.That(option.AccessibilityText, Is.EqualTo("Incorrect information"));
+
+        _sut.SelectReason(option);
+        Assert.That(option.AccessibilityText, Is.EqualTo("Incorrect information, selected"));
+
+        LocalizedStrings.Instance.SetCulture(new CultureInfo("vi-VN"));
+        Assert.That(option.AccessibilityText, Does.StartWith("Thông tin không chính xác,"));
+    }
+
+    [Test]
+    public async Task PauseAndResumeCultureUpdates_DetachesWhileHiddenAndReattachesWhenReturning()
+    {
+        await _sut.InitializeAsync();
+        _sut.PauseCultureUpdates();
+
+        LocalizedStrings.Instance.SetCulture(new CultureInfo("vi-VN"));
+        Assert.That(_sut.Reasons[0].Label, Is.EqualTo("Scam or fraud"));
+
+        _sut.ResumeCultureUpdates();
+        Assert.That(_sut.Reasons[0].Label, Is.EqualTo("Lừa đảo hoặc gian lận"));
+    }
+
     #endregion
 }

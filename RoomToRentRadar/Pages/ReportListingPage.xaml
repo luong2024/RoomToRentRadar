@@ -141,7 +141,8 @@
                                 </DataTrigger>
                             </Border.Triggers>
 
-                            <Editor Text="{Binding Note, Mode=TwoWay}"
+                            <Editor x:Name="NoteEditor"
+                                    Text="{Binding Note, Mode=TwoWay}"
                                     Placeholder="{Binding NotePlaceholderText}"
                                     SemanticProperties.Description="{Binding NoteLabelText}"
                                     FontFamily="{StaticResource FontFamilyRegular}"

@@ -29,7 +29,9 @@ public sealed partial class ReportReasonOption : ObservableObject
     [NotifyPropertyChangedFor(nameof(AccessibilityText))]
     public partial bool IsSelected { get; set; }
 
-    public string AccessibilityText => Label;
+    public string AccessibilityText => IsSelected
+        ? $"{Label}, {AppResources.GetString("Campus_Row_Selected")}"
+        : Label;
 
     public ReportReasonOption(ReportReason reason, string label, bool showDivider)
     {
@@ -37,6 +39,8 @@ public sealed partial class ReportReasonOption : ObservableObject
         Label = label;
         ShowDivider = showDivider;
     }
+
+    public void RefreshLocalizedText() => OnPropertyChanged(nameof(AccessibilityText));
 }
 
 /// <summary>
@@ -66,6 +70,7 @@ public sealed partial class ReportListingPageModel : ObservableObject, IDisposab
 
     private string? _noteErrorKey;
     private Exception? _lastSubmitException;
+    private bool _cultureSubscribed;
     private bool _disposed;
 
     [ObservableProperty]
@@ -124,9 +129,9 @@ public sealed partial class ReportListingPageModel : ObservableObject, IDisposab
     public bool IsOtherSelected => SelectedReason == ReportReason.Other;
     public bool HasNoteError => !string.IsNullOrWhiteSpace(NoteErrorMessage);
     public bool HasSubmitError => !string.IsNullOrWhiteSpace(SubmitErrorMessage);
-    public int NoteLength => Note.Length;
-    public bool IsNoteOverLimit => Note.Trim().Length > MaxNoteLength;
-    public string NoteLengthText => $"{Note.Length} / {MaxNoteLength}";
+    public int NoteLength => (Note ?? string.Empty).Length;
+    public bool IsNoteOverLimit => (Note ?? string.Empty).Trim().Length > MaxNoteLength;
+    public string NoteLengthText => $"{NoteLength} / {MaxNoteLength}";
     public string NoteLabelText => AppResources.GetString(IsOtherSelected ? "Report_NoteRequired" : "Report_NoteOptional");
     public string NotePlaceholderText => AppResources.GetString("Report_NotePlaceholder");
     public string SubmitButtonText => IsSubmitting ? string.Empty : AppResources.GetString("Report_SendButton");
@@ -150,23 +155,25 @@ public sealed partial class ReportListingPageModel : ObservableObject, IDisposab
         PopulateReasons();
 
         _cultureChangedHandler = (_, _) => OnCultureChanged();
-        LocalizedStrings.Instance.PropertyChanged += _cultureChangedHandler;
+        ResumeCultureUpdates();
     }
 
     partial void OnNoteChanged(string value)
     {
+        var safeValue = value ?? string.Empty;
+
         if (_lastSubmitException is not null)
         {
             _lastSubmitException = null;
             SubmitErrorMessage = string.Empty;
         }
 
-        if (_noteErrorKey == "Report_NoteRequiredError" && !string.IsNullOrWhiteSpace(value))
+        if (_noteErrorKey == "Report_NoteRequiredError" && !string.IsNullOrWhiteSpace(safeValue))
         {
             _noteErrorKey = null;
             NoteErrorMessage = string.Empty;
         }
-        else if (_noteErrorKey == "Report_NoteTooLongError" && value.Trim().Length <= MaxNoteLength)
+        else if (_noteErrorKey == "Report_NoteTooLongError" && safeValue.Trim().Length <= MaxNoteLength)
         {
             _noteErrorKey = null;
             NoteErrorMessage = string.Empty;
@@ -304,6 +311,34 @@ public sealed partial class ReportListingPageModel : ObservableObject, IDisposab
     [RelayCommand]
     public Task DoneAsync() => _navigation.GoBackAsync();
 
+    /// <summary>Subscribes to live language changes while the page is visible and refreshes displayed strings.</summary>
+    public void ResumeCultureUpdates()
+    {
+        if (_disposed)
+        {
+            return;
+        }
+
+        if (!_cultureSubscribed)
+        {
+            LocalizedStrings.Instance.PropertyChanged += _cultureChangedHandler;
+            _cultureSubscribed = true;
+            OnCultureChanged();
+        }
+    }
+
+    /// <summary>Detaches from language change notifications while the page is hidden to avoid memory leaks.</summary>
+    public void PauseCultureUpdates()
+    {
+        if (!_cultureSubscribed)
+        {
+            return;
+        }
+
+        LocalizedStrings.Instance.PropertyChanged -= _cultureChangedHandler;
+        _cultureSubscribed = false;
+    }
+
     public void Dispose()
     {
         if (_disposed)
@@ -311,7 +346,7 @@ public sealed partial class ReportListingPageModel : ObservableObject, IDisposab
             return;
         }
 
-        LocalizedStrings.Instance.PropertyChanged -= _cultureChangedHandler;
+        PauseCultureUpdates();
         _disposed = true;
     }
 
@@ -339,6 +374,7 @@ public sealed partial class ReportListingPageModel : ObservableObject, IDisposab
         foreach (var item in Reasons)
         {
             item.Label = GetReasonLabel(item.Reason);
+            item.RefreshLocalizedText();
         }
 
         OnPropertyChanged(nameof(NoteLabelText));
