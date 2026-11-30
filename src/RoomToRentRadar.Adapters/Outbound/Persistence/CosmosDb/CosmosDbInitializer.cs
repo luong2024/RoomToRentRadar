@@ -870,6 +870,7 @@ public sealed class CosmosDbInitializer
         if (detail.Status != listing.Status) return true;
         if (detail.Latitude != listing.Latitude) return true;
         if (detail.Longitude != listing.Longitude) return true;
+        if (detail.LandlordId is null && listing.LandlordId is not null) return true;
 
         return false;
     }

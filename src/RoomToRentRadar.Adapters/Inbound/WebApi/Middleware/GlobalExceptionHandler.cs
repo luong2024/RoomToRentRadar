@@ -199,6 +199,17 @@ public sealed class GlobalExceptionHandler : IExceptionHandler
                 StatusCodes.Status403Forbidden,
                 "Conversation Access Denied",
                 chatAccessEx.Message,
+
+            HouseRulesOwnershipException houseRulesOwnershipEx => (
+                StatusCodes.Status403Forbidden,
+                "Forbidden",
+                houseRulesOwnershipEx.Message,
+                null),
+
+            HouseRulesDomainException houseRulesDomainEx => (
+                StatusCodes.Status400BadRequest,
+                "House Rules Validation Error",
+                houseRulesDomainEx.Message,
                 null),
 
             InvalidRoomPhotoException invalidPhotoEx => (

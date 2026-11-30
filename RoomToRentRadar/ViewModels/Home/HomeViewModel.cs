@@ -87,8 +87,9 @@ public partial class HomeViewModel : ObservableObject
     }
 
     [RelayCommand]
-    public void OpenProfile()
+    public async Task OpenProfile()
     {
+        await NavigateToRouteAsync($"//{AppRoutes.Profile}");
     }
 
     [RelayCommand]

@@ -822,7 +822,8 @@ public partial class RoomListingsViewModel : SearchRoomsViewModel
     [RelayCommand]
     public async Task OpenProfile()
     {
-        await SelectBottomTab("profile");
+        IsPriceMenuOpen = false;
+        await _navigationService.GoToAsync($"//{AppRoutes.Profile}");
     }
 
     [RelayCommand]
