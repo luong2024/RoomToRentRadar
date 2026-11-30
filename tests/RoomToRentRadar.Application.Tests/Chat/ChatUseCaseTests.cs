@@ -1,0 +1,223 @@
+using RoomToRentRadar.Application.DTOs;
+using RoomToRentRadar.Application.Exceptions;
+using RoomToRentRadar.Application.Ports.Outbound;
+using RoomToRentRadar.Application.UseCases.Chat;
+using RoomToRentRadar.Domain.Entities;
+using RoomToRentRadar.Domain.Exceptions;
+
+namespace RoomToRentRadar.Application.Tests.Chat;
+
+[TestFixture]
+public sealed class ChatUseCaseTests
+{
+    private readonly DateTimeOffset _now = new(2026, 11, 30, 10, 0, 0, TimeSpan.Zero);
+    private FakeChatRepository _repository = null!;
+    private FakeRoomReader _roomReader = null!;
+    private RecordingRealtimeService _realtime = null!;
+    private FakeTimeProvider _timeProvider = null!;
+
+    [SetUp]
+    public void SetUp()
+    {
+        _repository = new FakeChatRepository();
+        _roomReader = new FakeRoomReader();
+        _realtime = new RecordingRealtimeService();
+        _timeProvider = new FakeTimeProvider(_now);
+    }
+
+    [Test]
+    public async Task CreateConversation_WhenRoomIsAvailable_ShouldUseRoomLandlordAndReturnExistingConversationOnReplay()
+    {
+        var tenantId = Guid.NewGuid();
+        var landlordId = Guid.NewGuid();
+        _roomReader.Room = CreateRoom("room-001", landlordId, RoomStatus.Available, isVerified: true);
+        var useCase = new CreateConversationUseCase(_repository, _roomReader, _timeProvider);
+
+        var created = await useCase.ExecuteAsync(tenantId, "room-001");
+        _timeProvider.Advance(TimeSpan.FromMinutes(1));
+        var replay = await useCase.ExecuteAsync(tenantId, "room-001");
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(created.TenantId, Is.EqualTo(tenantId));
+            Assert.That(created.LandlordId, Is.EqualTo(landlordId));
+            Assert.That(replay.Id, Is.EqualTo(created.Id));
+            Assert.That(_repository.Conversations, Has.Count.EqualTo(1));
+        });
+    }
+
+    [Test]
+    public void CreateConversation_WhenRoomIsUnavailable_ShouldRejectNewConversation()
+    {
+        _roomReader.Room = CreateRoom("room-001", Guid.NewGuid(), RoomStatus.Rented, isVerified: true);
+        var useCase = new CreateConversationUseCase(_repository, _roomReader, _timeProvider);
+
+        Assert.ThrowsAsync<ConcurrencyConflictException>(() => useCase.ExecuteAsync(Guid.NewGuid(), "room-001"));
+    }
+
+    [Test]
+    public async Task SendMessage_WhenClientRetriesSameId_ShouldReturnExistingMessageAndNotifyOnlyOnFirstPersist()
+    {
+        var conversation = await SeedConversationAsync();
+        var useCase = new SendMessageUseCase(_repository, _repository, _realtime, _timeProvider);
+
+        var first = await useCase.ExecuteAsync(conversation.TenantId, conversation.Id, "client-001", "Hello");
+        var replay = await useCase.ExecuteAsync(conversation.TenantId, conversation.Id, "client-001", "Hello");
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(replay.Id, Is.EqualTo(first.Id));
+            Assert.That(_repository.Messages[conversation.Id], Has.Count.EqualTo(1));
+            Assert.That(_realtime.Messages, Has.Count.EqualTo(1));
+        });
+    }
+
+    [Test]
+    public async Task GetMessagesAndMarkAsRead_WhenUserIsParticipant_ShouldUseCursorAndPublishReadPosition()
+    {
+        var conversation = await SeedConversationAsync();
+        await AppendAsync(conversation, conversation.TenantId, "client-1", "one", 1);
+        await AppendAsync(conversation, conversation.LandlordId, "client-2", "two", 2);
+        await AppendAsync(conversation, conversation.TenantId, "client-3", "three", 3);
+        var getMessages = new GetMessagesUseCase(_repository, _repository);
+        var markRead = new MarkConversationAsReadUseCase(_repository, _realtime, _timeProvider);
+
+        var page = await getMessages.ExecuteAsync(conversation.LandlordId, conversation.Id, 2, beforeSequence: 3);
+        var updated = await markRead.ExecuteAsync(conversation.LandlordId, conversation.Id, 3);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(page.Items.Select(message => message.Sequence), Is.EqualTo(new long[] { 2, 1 }));
+            Assert.That(updated.LandlordLastReadSequence, Is.EqualTo(3));
+            Assert.That(_realtime.ReadEvents, Has.Count.EqualTo(1));
+        });
+    }
+
+    [Test]
+    public async Task GetConversationDetail_WhenUserIsNotParticipant_ShouldDenyAccess()
+    {
+        var conversation = await SeedConversationAsync();
+        var useCase = new GetConversationDetailUseCase(_repository);
+
+        Assert.ThrowsAsync<ConversationAccessDeniedException>(() => useCase.ExecuteAsync(Guid.NewGuid(), conversation.Id));
+    }
+
+    private async Task<Conversation> SeedConversationAsync()
+    {
+        var conversation = Conversation.Create("room-001", Guid.NewGuid(), Guid.NewGuid(), _timeProvider.GetUtcNow());
+        return await _repository.CreateIfNotExistsAsync(conversation);
+    }
+
+    private async Task AppendAsync(Conversation conversation, Guid senderId, string clientMessageId, string content, long sequence)
+    {
+        var message = Message.Create(conversation.Id, senderId, clientMessageId, content, sequence, _timeProvider.GetUtcNow());
+        conversation.UpdateLastMessage(message, _timeProvider.GetUtcNow());
+        await _repository.AppendAsync(conversation, message);
+    }
+
+    private static Room CreateRoom(string id, Guid landlordId, RoomStatus status, bool isVerified) => new()
+    {
+        Id = id,
+        LandlordId = landlordId,
+        Status = status,
+        IsVerified = isVerified
+    };
+
+    private sealed class FakeTimeProvider(DateTimeOffset now) : TimeProvider
+    {
+        private DateTimeOffset _now = now;
+        public override DateTimeOffset GetUtcNow() => _now;
+        public void Advance(TimeSpan interval) => _now = _now.Add(interval);
+    }
+
+    private sealed class FakeRoomReader : IRoomReader
+    {
+        public Room? Room { get; set; }
+        public Task<Room?> GetByIdAsync(string id, CancellationToken cancellationToken = default) =>
+            Task.FromResult(Room?.Id == id ? Room : null);
+    }
+
+    private sealed class RecordingRealtimeService : IChatRealtimeService
+    {
+        public List<MessageResponse> Messages { get; } = [];
+        public List<(string ConversationId, Guid ReaderId, long Sequence)> ReadEvents { get; } = [];
+
+        public Task NotifyMessageReceivedAsync(Guid tenantId, Guid landlordId, MessageResponse message, CancellationToken cancellationToken = default)
+        {
+            Messages.Add(message);
+            return Task.CompletedTask;
+        }
+
+        public Task NotifyMessagesReadAsync(Guid tenantId, Guid landlordId, string conversationId, Guid readerId, long lastReadSequence, CancellationToken cancellationToken = default)
+        {
+            ReadEvents.Add((conversationId, readerId, lastReadSequence));
+            return Task.CompletedTask;
+        }
+    }
+
+    private sealed class FakeChatRepository : IConversationRepository, IMessageRepository
+    {
+        public Dictionary<string, Conversation> Conversations { get; } = new(StringComparer.Ordinal);
+        public Dictionary<string, List<Message>> Messages { get; } = new(StringComparer.Ordinal);
+
+        public Task<Conversation?> GetByIdAsync(string conversationId, CancellationToken cancellationToken = default) =>
+            Task.FromResult(Conversations.GetValueOrDefault(conversationId));
+
+        public Task<Conversation?> FindAsync(string roomId, Guid tenantId, Guid landlordId, CancellationToken cancellationToken = default) =>
+            Task.FromResult(Conversations.GetValueOrDefault(Conversation.BuildId(roomId, tenantId, landlordId)));
+
+        public Task<Conversation> CreateIfNotExistsAsync(Conversation conversation, CancellationToken cancellationToken = default)
+        {
+            if (!Conversations.TryGetValue(conversation.Id, out var existing))
+            {
+                Conversations.Add(conversation.Id, conversation);
+                Messages.Add(conversation.Id, []);
+                existing = conversation;
+            }
+
+            return Task.FromResult(existing);
+        }
+
+        public Task<IReadOnlyList<Conversation>> GetByParticipantAsync(Guid userId, int limit, DateTimeOffset? beforeUpdatedAt, CancellationToken cancellationToken = default) =>
+            Task.FromResult<IReadOnlyList<Conversation>>(Conversations.Values
+                .Where(conversation => conversation.IsParticipant(userId))
+                .Where(conversation => beforeUpdatedAt is null || conversation.UpdatedAt < beforeUpdatedAt.Value)
+                .OrderByDescending(conversation => conversation.UpdatedAt)
+                .Take(limit)
+                .ToList());
+
+        public Task<Conversation> UpdateReadPositionAsync(string conversationId, Guid userId, long sequence, DateTimeOffset utcNow, CancellationToken cancellationToken = default)
+        {
+            var conversation = Conversations[conversationId];
+            conversation.MarkAsRead(userId, sequence, utcNow);
+            return Task.FromResult(conversation);
+        }
+
+        public Task<Message?> FindByClientMessageIdAsync(string conversationId, Guid senderId, string clientMessageId, CancellationToken cancellationToken = default) =>
+            Task.FromResult(Messages.GetValueOrDefault(conversationId)?.SingleOrDefault(message =>
+                message.SenderId == senderId && message.ClientMessageId == clientMessageId));
+
+        public Task<Message> AppendAsync(Conversation updatedConversation, Message message, CancellationToken cancellationToken = default)
+        {
+            var messages = Messages[message.ConversationId];
+            var existing = messages.SingleOrDefault(item => item.SenderId == message.SenderId && item.ClientMessageId == message.ClientMessageId);
+            if (existing is not null)
+            {
+                return Task.FromResult(existing);
+            }
+
+            messages.Add(message);
+            return Task.FromResult(message);
+        }
+
+        public Task<IReadOnlyList<Message>> GetByConversationAsync(string conversationId, int limit, long? beforeSequence, CancellationToken cancellationToken = default) =>
+            Task.FromResult<IReadOnlyList<Message>>(Messages.GetValueOrDefault(conversationId, [])
+                .Where(message => beforeSequence is null || message.Sequence < beforeSequence.Value)
+                .OrderByDescending(message => message.Sequence)
+                .Take(limit)
+                .ToList());
+
+        public Task<int> CountUnreadAsync(string conversationId, Guid userId, long lastReadSequence, CancellationToken cancellationToken = default) =>
+            Task.FromResult(Messages.GetValueOrDefault(conversationId, []).Count(message => message.Sequence > lastReadSequence && message.SenderId != userId));
+    }
+}
