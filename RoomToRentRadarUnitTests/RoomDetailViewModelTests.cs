@@ -27,6 +27,47 @@ public class RoomDetailViewModelTests
     }
 
     [Test]
+    public async Task SelectDestinationAsync_UsesRoomAsOriginAndDisplaysSelectedCoordinates()
+    {
+        var travel = new Mock<ITravelTimeService>();
+        travel.Setup(s => s.GetAsync("room-01", 21.5, 105.8, 21.6, 105.9, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new TravelInfo(3.4, 10, false));
+        _viewModel = new RoomDetailViewModel(_serviceMock.Object, _errorHandlerMock.Object, _sessionServiceMock.Object, travelTimeService: travel.Object)
+        {
+            Room = new RoomDetailModel { Id = "room-01", Latitude = 21.5, Longitude = 105.8 }
+        };
+
+        await _viewModel.SelectDestinationAsync(21.6, 105.9);
+
+        Assert.That(_viewModel.DestinationCoordinates, Is.EqualTo("Destination: 21.600000, 105.900000"));
+        Assert.That(_viewModel.DistanceText, Is.EqualTo("3.4 km"));
+        Assert.That(_viewModel.TravelTimeText, Is.EqualTo("~10 min driving"));
+        travel.VerifyAll();
+    }
+
+    [Test]
+    public async Task SelectDestinationAsync_OlderRequestCompletesLast_KeepsNewestResult()
+    {
+        var first = new TaskCompletionSource<TravelInfo?>(TaskCreationOptions.RunContinuationsAsynchronously);
+        var travel = new Mock<ITravelTimeService>();
+        travel.Setup(s => s.GetAsync("room-01", 21.5, 105.8, 21.6, 105.9, It.IsAny<CancellationToken>())).Returns(first.Task);
+        travel.Setup(s => s.GetAsync("room-01", 21.5, 105.8, 21.7, 105.9, It.IsAny<CancellationToken>())).ReturnsAsync(new TravelInfo(5, null, true));
+        _viewModel = new RoomDetailViewModel(_serviceMock.Object, _errorHandlerMock.Object, _sessionServiceMock.Object, travelTimeService: travel.Object)
+        {
+            Room = new RoomDetailModel { Id = "room-01", Latitude = 21.5, Longitude = 105.8 }
+        };
+
+        var oldRequest = _viewModel.SelectDestinationAsync(21.6, 105.9);
+        await _viewModel.SelectDestinationAsync(21.7, 105.9);
+        first.SetResult(new TravelInfo(3.4, 10, false));
+        await oldRequest;
+
+        Assert.That(_viewModel.DestinationCoordinates, Is.EqualTo("Destination: 21.700000, 105.900000"));
+        Assert.That(_viewModel.DistanceText, Is.EqualTo("5.0 km"));
+        Assert.That(_viewModel.TravelTimeText, Is.EqualTo("Travel time unavailable"));
+    }
+
+    [Test]
     public async Task AC1_LoadRoomDetails_ShouldPopulateAllFields()
     {
         // Arrange
@@ -688,5 +729,119 @@ public class RoomDetailViewModelTests
             Assert.That(alerts[0].Accept, Is.EqualTo("OK"));
             Assert.That(alerts[0].Cancel, Is.Null);
         });
+    }
+
+    [Test]
+    public async Task ReportListingAsync_WhenUnauthenticated_PromptsAndNavigatesToAuth()
+    {
+        var navigatedRoutes = new List<string>();
+        _sessionServiceMock.SetupGet(session => session.IsAuthenticated).Returns(false);
+
+        _viewModel = new RoomDetailViewModel(
+            _serviceMock.Object,
+            _errorHandlerMock.Object,
+            _sessionServiceMock.Object,
+            navigateAsync: route =>
+            {
+                navigatedRoutes.Add(route);
+                return Task.CompletedTask;
+            },
+            displayAlertAsync: (_, _, _, _) => Task.FromResult(true))
+        {
+            Room = new RoomDetailModel { Id = "room-01", Title = "Cozy Studio", Status = ListingStatus.Available }
+        };
+
+        await _viewModel.ReportListingAsync();
+
+        Assert.That(navigatedRoutes, Is.EqualTo(new[] { $"//{RoomToRentRadar.Core.Constants.AppRoutes.Login}" }));
+    }
+
+    [Test]
+    public async Task ReportListingAsync_WhenDialogCancelled_DoesNotSubmitReport()
+    {
+        _sessionServiceMock.SetupGet(session => session.IsAuthenticated).Returns(true);
+        var reportService = new Mock<IListingReportService>();
+
+        _viewModel = new RoomDetailViewModel(
+            _serviceMock.Object,
+            _errorHandlerMock.Object,
+            _sessionServiceMock.Object,
+            listingReportService: reportService.Object,
+            openReportDialogAsync: (_, _) => Task.FromResult<ReportListingDialogResult?>(null))
+        {
+            Room = new RoomDetailModel { Id = "room-01", Title = "Cozy Studio", Status = ListingStatus.Available }
+        };
+
+        await _viewModel.ReportListingAsync();
+
+        reportService.Verify(
+            s => s.SubmitReportAsync(It.IsAny<string>(), It.IsAny<ReportReasonCode>(), It.IsAny<string?>(), It.IsAny<CancellationToken>()),
+            Times.Never);
+        Assert.That(_viewModel.HasSubmittedReport, Is.False);
+    }
+
+    [Test]
+    public async Task ReportListingAsync_WhenSubmittedSuccessfully_MarksReportedAndShowsConfirmationToast()
+    {
+        _sessionServiceMock.SetupGet(session => session.IsAuthenticated).Returns(true);
+        var reportService = new Mock<IListingReportService>();
+        reportService
+            .Setup(s => s.SubmitReportAsync("room-01", ReportReasonCode.InaccurateInfo, "Wrong price", It.IsAny<CancellationToken>()))
+            .ReturnsAsync(SubmitListingReportResult.Success("rep-01", "Pending", DateTimeOffset.UtcNow));
+
+        var feedback = new Mock<IFavoriteFeedbackService>();
+
+        _viewModel = new RoomDetailViewModel(
+            _serviceMock.Object,
+            _errorHandlerMock.Object,
+            _sessionServiceMock.Object,
+            favoriteFeedbackService: feedback.Object,
+            listingReportService: reportService.Object,
+            openReportDialogAsync: (_, _) => Task.FromResult<ReportListingDialogResult?>(
+                new ReportListingDialogResult(ReportReasonCode.InaccurateInfo, "Wrong price")))
+        {
+            Room = new RoomDetailModel { Id = "room-01", Title = "Cozy Studio", Status = ListingStatus.Available }
+        };
+
+        await _viewModel.ReportListingAsync();
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(_viewModel.HasSubmittedReport, Is.True);
+            Assert.That(_viewModel.CanReportListing, Is.False);
+            Assert.That(_viewModel.IsReportSubmitting, Is.False);
+        });
+        feedback.Verify(
+            f => f.ShowMessageAsync("Thank you. Your report has been submitted for moderation review."),
+            Times.Once);
+    }
+
+    [Test]
+    public async Task ReportListingAsync_WhenDuplicate_MarksReportedAndShowsDuplicateFeedback()
+    {
+        _sessionServiceMock.SetupGet(session => session.IsAuthenticated).Returns(true);
+        var reportService = new Mock<IListingReportService>();
+        reportService
+            .Setup(s => s.SubmitReportAsync("room-01", ReportReasonCode.DuplicateListing, null, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(SubmitListingReportResult.Failure("You have already reported this listing.", isDuplicate: true));
+
+        var feedback = new Mock<IFavoriteFeedbackService>();
+
+        _viewModel = new RoomDetailViewModel(
+            _serviceMock.Object,
+            _errorHandlerMock.Object,
+            _sessionServiceMock.Object,
+            favoriteFeedbackService: feedback.Object,
+            listingReportService: reportService.Object,
+            openReportDialogAsync: (_, _) => Task.FromResult<ReportListingDialogResult?>(
+                new ReportListingDialogResult(ReportReasonCode.DuplicateListing, null)))
+        {
+            Room = new RoomDetailModel { Id = "room-01", Title = "Cozy Studio", Status = ListingStatus.Available }
+        };
+
+        await _viewModel.ReportListingAsync();
+
+        Assert.That(_viewModel.HasSubmittedReport, Is.True);
+        feedback.Verify(f => f.ShowMessageAsync("You have already reported this listing."), Times.Once);
     }
 }

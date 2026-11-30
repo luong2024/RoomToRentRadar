@@ -32,6 +32,8 @@ public sealed class AuthWebApplicationFactory : WebApplicationFactory<Program>
 
     public InMemoryRoomListingRepository RoomListingRepository { get; } = new();
 
+    public StubRoomListingSpatialSearch SpatialSearch { get; } = new();
+
     public StubRoutingProvider RoutingProvider { get; } = new();
 
     public FakeListingImageStorageService ListingImageStorage { get; } = new();
@@ -81,6 +83,8 @@ public sealed class AuthWebApplicationFactory : WebApplicationFactory<Program>
 
             services.RemoveAll<IRoomListingRepository>();
             services.AddSingleton<IRoomListingRepository>(RoomListingRepository);
+            services.RemoveAll<IRoomListingSpatialSearch>();
+            services.AddSingleton<IRoomListingSpatialSearch>(SpatialSearch);
             services.RemoveAll<IRoomListingVisibilityWriter>();
             services.AddSingleton<IRoomListingVisibilityWriter>(RoomListingRepository);
             services.RemoveAll<ICampusRepository>();
@@ -151,6 +155,22 @@ public sealed class InMemoryRoomListingRepository : IRoomListingRepository, IRoo
             .Where(listing => listing.CampusId == campusId && listing.IsDisplayable)
             .ToList();
         return Task.FromResult(new PagedResult<RoomListing>(matching, page, pageSize, matching.Count));
+    }
+}
+
+public sealed class StubRoomListingSpatialSearch : IRoomListingSpatialSearch
+{
+    public int TotalCount { get; set; }
+
+    public Task<PagedResult<RoomListing>> SearchByPolygonAsync(
+        GeoPolygon polygon,
+        RoomSearchFilter filter,
+        int pageIndex,
+        int pageSize,
+        CancellationToken cancellationToken = default)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+        return Task.FromResult(new PagedResult<RoomListing>([], pageIndex, pageSize, TotalCount));
     }
 }
 

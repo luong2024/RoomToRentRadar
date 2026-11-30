@@ -10,11 +10,11 @@ using RoomToRentRadar.Domain.ValueObjects;
 
 public sealed class SearchRoomsInPolygonUseCase : ISearchRoomsInPolygonUseCase
 {
-    private readonly IRoomListingRepository _roomListingRepository;
+    private readonly IRoomListingSpatialSearch _spatialSearch;
 
-    public SearchRoomsInPolygonUseCase(IRoomListingRepository roomListingRepository)
+    public SearchRoomsInPolygonUseCase(IRoomListingSpatialSearch spatialSearch)
     {
-        _roomListingRepository = roomListingRepository ?? throw new ArgumentNullException(nameof(roomListingRepository));
+        _spatialSearch = spatialSearch ?? throw new ArgumentNullException(nameof(spatialSearch));
     }
 
     public async Task<PagedResult<SpatialRoomSearchResultDto>> ExecuteAsync(
@@ -49,7 +49,7 @@ public sealed class SearchRoomsInPolygonUseCase : ISearchRoomsInPolygonUseCase
             Descending: request.Descending);
 
         // 4. Query persistence via outbound port
-        var pagedListings = await _roomListingRepository.SearchByPolygonAsync(
+        var pagedListings = await _spatialSearch.SearchByPolygonAsync(
             polygon,
             filter,
             request.PageIndex,
