@@ -1,20 +1,18 @@
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using RoomToRentRadar.Core.Constants;
+using RoomToRentRadar.Core.Interfaces;
 
 namespace RoomToRentRadar.Features.Home.ViewModels;
 
 public partial class HomeViewModel : ObservableObject
 {
-    private readonly Func<string, Task>? _navigateAsync;
+    private readonly INavigationService _navigationService;
 
-    public HomeViewModel() : this(null)
+    public HomeViewModel(INavigationService navigationService)
     {
-    }
-
-    internal HomeViewModel(Func<string, Task>? navigateAsync)
-    {
-        _navigateAsync = navigateAsync;
+        ArgumentNullException.ThrowIfNull(navigationService);
+        _navigationService = navigationService;
     }
 
     [ObservableProperty]
@@ -46,22 +44,6 @@ public partial class HomeViewModel : ObservableObject
             ? $"//{AppRoutes.RoomListings}"
             : $"//{AppRoutes.RoomListings}?search={Uri.EscapeDataString(trimmed)}";
 
-        await NavigateToRouteAsync(route);
-    }
-
-    private async Task NavigateToRouteAsync(string route)
-    {
-        if (_navigateAsync is not null)
-        {
-            await _navigateAsync(route);
-            return;
-        }
-
-#if ANDROID || IOS || MACCATALYST || WINDOWS
-        if (Shell.Current is not null)
-        {
-            await Shell.Current.GoToAsync(route);
-        }
-#endif
+        await _navigationService.GoToAsync(route);
     }
 }

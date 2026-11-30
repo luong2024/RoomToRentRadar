@@ -21,7 +21,7 @@ public partial class RoomListingsViewModel : ObservableObject
 
     private readonly IRoomListingsService _roomListingsService;
     private readonly IErrorHandler _errorHandler;
-    private readonly Func<string, Task>? _navigateAsync;
+    private readonly INavigationService _navigationService;
     private CancellationTokenSource? _paginationCts;
     private bool _isInitialized;
     private bool _suppressAutoSortReload;
@@ -29,20 +29,21 @@ public partial class RoomListingsViewModel : ObservableObject
     public RoomListingsViewModel(
         IRoomListingsService roomListingsService,
         IErrorHandler errorHandler,
-        Func<string, Task>? navigateAsync = null)
+        INavigationService navigationService)
     {
         ArgumentNullException.ThrowIfNull(roomListingsService);
         ArgumentNullException.ThrowIfNull(errorHandler);
+        ArgumentNullException.ThrowIfNull(navigationService);
 
         _roomListingsService = roomListingsService;
         _errorHandler = errorHandler;
-        _navigateAsync = navigateAsync;
+        _navigationService = navigationService;
         SortOptions = RoomSortOptionItem.CreateDefaults();
         PrimarySortOptions = SortOptions
-            .Where(o => o.Option is RoomSortOption.Newest or RoomSortOption.DistanceAsc)
+            .Where(o => o.Category == RoomSortCategory.Primary)
             .ToArray();
         PriceSortOptions = SortOptions
-            .Where(o => o.Option is RoomSortOption.PriceAsc or RoomSortOption.PriceDesc)
+            .Where(o => o.Category == RoomSortCategory.Price)
             .ToArray();
         SelectedSortOptionItem = SortOptions[0];
     }
@@ -91,7 +92,7 @@ public partial class RoomListingsViewModel : ObservableObject
     public partial bool IsPriceMenuOpen { get; set; }
 
     public bool IsPriceSortSelected =>
-        SelectedSortOptionItem.Option is RoomSortOption.PriceAsc or RoomSortOption.PriceDesc;
+        SelectedSortOptionItem.Category == RoomSortCategory.Price;
 
     public string PriceSortLabel =>
         IsPriceSortSelected ? SelectedSortOptionItem.DisplayName : "Giá";
@@ -299,18 +300,7 @@ public partial class RoomListingsViewModel : ObservableObject
 
         try
         {
-            if (_navigateAsync is not null)
-            {
-                await _navigateAsync(targetRoute);
-                return;
-            }
-
-#if ANDROID || IOS || MACCATALYST || WINDOWS
-            if (Microsoft.Maui.Controls.Shell.Current is not null)
-            {
-                await Microsoft.Maui.Controls.Shell.Current.GoToAsync(targetRoute);
-            }
-#endif
+            await _navigationService.GoToAsync(targetRoute);
         }
         catch (Exception ex)
         {

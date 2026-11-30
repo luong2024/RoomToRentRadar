@@ -10,14 +10,15 @@ public class RoomListingsViewModelTests
 {
     private FakeRoomListingsService _fakeService = null!;
     private FakeErrorHandler _fakeErrorHandler = null!;
-    private List<string> _navigatedRoutes = null!;
+    private FakeNavigationService _fakeNavigationService = null!;
+    private List<string> _navigatedRoutes => _fakeNavigationService.NavigatedRoutes;
 
     [SetUp]
     public void SetUp()
     {
         _fakeService = new FakeRoomListingsService();
         _fakeErrorHandler = new FakeErrorHandler();
-        _navigatedRoutes = [];
+        _fakeNavigationService = new FakeNavigationService();
     }
 
     [Test]
@@ -343,11 +344,7 @@ public class RoomListingsViewModelTests
     }
 
     private RoomListingsViewModel CreateViewModel(int pageSize) =>
-        new(_fakeService, _fakeErrorHandler, route =>
-        {
-            _navigatedRoutes.Add(route);
-            return Task.CompletedTask;
-        })
+        new(_fakeService, _fakeErrorHandler, _fakeNavigationService)
         {
             PageSize = pageSize
         };
@@ -418,5 +415,16 @@ public class RoomListingsViewModelTests
         public List<Exception> HandledExceptions { get; } = [];
 
         public void HandleError(Exception ex) => HandledExceptions.Add(ex);
+    }
+
+    private sealed class FakeNavigationService : INavigationService
+    {
+        public List<string> NavigatedRoutes { get; } = [];
+
+        public Task GoToAsync(string route)
+        {
+            NavigatedRoutes.Add(route);
+            return Task.CompletedTask;
+        }
     }
 }

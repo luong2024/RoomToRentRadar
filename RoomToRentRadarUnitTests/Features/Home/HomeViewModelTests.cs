@@ -1,4 +1,5 @@
 using RoomToRentRadar.Core.Constants;
+using RoomToRentRadar.Core.Interfaces;
 using RoomToRentRadar.Features.Home.ViewModels;
 
 namespace RoomToRentRadarUnitTests.Features.Home;
@@ -10,30 +11,22 @@ public class HomeViewModelTests
     public async Task ExploreRoomsCommand_WhenExecuted_NavigatesToRoomsRoute()
     {
         // Arrange
-        var navigatedRoutes = new List<string>();
-        var vm = new HomeViewModel(route =>
-        {
-            navigatedRoutes.Add(route);
-            return Task.CompletedTask;
-        });
+        var navigationService = new FakeNavigationService();
+        var vm = new HomeViewModel(navigationService);
 
         // Act
         await vm.ExploreRoomsCommand.ExecuteAsync(null);
 
         // Assert
-        Assert.That(navigatedRoutes, Is.EqualTo(new[] { $"//{AppRoutes.RoomListings}" }));
+        Assert.That(navigationService.NavigatedRoutes, Is.EqualTo(new[] { $"//{AppRoutes.RoomListings}" }));
     }
 
     [Test]
     public async Task ExploreRoomsCommand_WhenQuickSearchTextEntered_ForwardsEncodedKeywordToRoomsRoute()
     {
         // Arrange
-        var navigatedRoutes = new List<string>();
-        var vm = new HomeViewModel(route =>
-        {
-            navigatedRoutes.Add(route);
-            return Task.CompletedTask;
-        })
+        var navigationService = new FakeNavigationService();
+        var vm = new HomeViewModel(navigationService)
         {
             QuickSearchText = "  Điều hòa Z115  "
         };
@@ -44,16 +37,27 @@ public class HomeViewModelTests
 
         // Assert
         var expectedRoute = $"//{AppRoutes.RoomListings}?search={Uri.EscapeDataString("Điều hòa Z115")}";
-        Assert.That(navigatedRoutes, Is.EqualTo(new[] { expectedRoute, expectedRoute }));
+        Assert.That(navigationService.NavigatedRoutes, Is.EqualTo(new[] { expectedRoute, expectedRoute }));
     }
 
     [Test]
     public void Subtitle_ByDefault_MentionsIctuWelcomeHeading()
     {
         // Arrange
-        var vm = new HomeViewModel();
+        var vm = new HomeViewModel(new FakeNavigationService());
 
         // Assert
         Assert.That(vm.Subtitle, Is.EqualTo("Tìm phòng trọ lý tưởng quanh ĐH CNTT&TT (ICTU)"));
+    }
+
+    private sealed class FakeNavigationService : INavigationService
+    {
+        public List<string> NavigatedRoutes { get; } = [];
+
+        public Task GoToAsync(string route)
+        {
+            NavigatedRoutes.Add(route);
+            return Task.CompletedTask;
+        }
     }
 }

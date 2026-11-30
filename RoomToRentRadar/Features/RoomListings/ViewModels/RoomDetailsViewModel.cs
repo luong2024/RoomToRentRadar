@@ -16,20 +16,21 @@ public partial class RoomDetailsViewModel : ObservableObject
 {
     private readonly IRoomListingsService _roomListingsService;
     private readonly IErrorHandler _errorHandler;
-    private readonly Func<string, Task>? _navigateAsync;
+    private readonly INavigationService _navigationService;
     private CancellationTokenSource? _loadCts;
 
     public RoomDetailsViewModel(
         IRoomListingsService roomListingsService,
         IErrorHandler errorHandler,
-        Func<string, Task>? navigateAsync = null)
+        INavigationService navigationService)
     {
         ArgumentNullException.ThrowIfNull(roomListingsService);
         ArgumentNullException.ThrowIfNull(errorHandler);
+        ArgumentNullException.ThrowIfNull(navigationService);
 
         _roomListingsService = roomListingsService;
         _errorHandler = errorHandler;
-        _navigateAsync = navigateAsync;
+        _navigationService = navigationService;
     }
 
     [ObservableProperty]
@@ -137,18 +138,7 @@ public partial class RoomDetailsViewModel : ObservableObject
     {
         try
         {
-            if (_navigateAsync is not null)
-            {
-                await _navigateAsync("..");
-                return;
-            }
-
-#if ANDROID || IOS || MACCATALYST || WINDOWS
-            if (Microsoft.Maui.Controls.Shell.Current is not null)
-            {
-                await Microsoft.Maui.Controls.Shell.Current.GoToAsync("..");
-            }
-#endif
+            await _navigationService.GoToAsync("..");
         }
         catch (Exception ex)
         {
