@@ -947,7 +947,8 @@
 
                         <CollectionView.ItemTemplate>
                             <DataTemplate x:DataType="models:RoomListItemModel">
-                                <views:RoomCardView>
+                                <views:RoomCardView
+                                    FavoriteCommand="{Binding Source={RelativeSource AncestorType={x:Type vm:RoomListingsViewModel}}, Path=ToggleFavoriteCommand, x:DataType=vm:RoomListingsViewModel}">
                                     <views:RoomCardView.GestureRecognizers>
                                         <TapGestureRecognizer
                                             Command="{Binding Source={RelativeSource AncestorType={x:Type vm:RoomListingsViewModel}}, Path=OpenRoomDetailsCommand, x:DataType=vm:RoomListingsViewModel}"
