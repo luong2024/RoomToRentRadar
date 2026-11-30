@@ -201,6 +201,142 @@ public class MapDrawingTests
         Assert.That(MapDrawing.Empty.Undo().Points, Is.Empty);
     }
 
+    // ---------------------------------------------------------------- moving points (UC-06 A5)
+
+    // East of B and C: moving a corner here keeps the area valid.
+    private static readonly GeoPoint East = new(21.585, 105.815);
+
+    [Test]
+    public void Move_ReplacesOnePointKeepingTheOrderAndTheOriginal()
+    {
+        var drawing = Draw(A, B, C);
+
+        var moved = drawing.Move(1, East);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(moved.Points, Is.EqualTo(new[] { A, East, C }));
+            Assert.That(drawing.Points, Is.EqualTo(new[] { A, B, C }));
+            Assert.That(moved.Issue, Is.Null);
+        });
+    }
+
+    [Test]
+    public void Move_IntoACrossingShape_ReportsIt()
+    {
+        // A B C D is a square; putting B beyond the C-D side crosses it.
+        var moved = Draw(A, B, C, D).Move(1, new GeoPoint(21.595, 105.805));
+
+        Assert.That(moved.Issue, Is.EqualTo(PolygonIssue.SelfIntersecting));
+    }
+
+    [Test]
+    public void Move_OntoAnotherPoint_ReportsIt()
+    {
+        var moved = Draw(A, B, C).Move(1, A);
+
+        Assert.That(moved.Issue, Is.EqualTo(PolygonIssue.DuplicateVertex));
+    }
+
+    [Test]
+    public void Move_BeyondTheAreaLimit_ReportsIt()
+    {
+        var moved = Draw(A, B, C).Move(1, new GeoPoint(21.580, 108.0));
+
+        Assert.That(moved.Issue, Is.EqualTo(PolygonIssue.AreaOutOfRange));
+    }
+
+    [TestCase(-1)]
+    [TestCase(3)]
+    public void Move_APointThatDoesNotExist_ChangesNothing(int index)
+    {
+        var drawing = Draw(A, B, C);
+
+        Assert.That(drawing.Move(index, East), Is.SameAs(drawing));
+    }
+
+    [Test]
+    public void Move_ToTheSamePlace_IsNotAChange()
+    {
+        var drawing = Draw(A, B, C);
+
+        Assert.That(drawing.Move(1, new GeoPoint(B.Latitude, B.Longitude)), Is.SameAs(drawing));
+    }
+
+    [Test]
+    public void Move_ReopensAClosedArea()
+    {
+        Assert.That(Draw(A, B, C).Close().Move(1, East).IsClosed, Is.False);
+    }
+
+    [Test]
+    public void Undo_AfterAMove_PutsThePointBack()
+    {
+        var undone = Draw(A, B, C).Move(1, East).Undo();
+
+        Assert.That(undone.Points, Is.EqualTo(new[] { A, B, C }));
+    }
+
+    [Test]
+    public void Undo_StepsBackOneChangeAtATime()
+    {
+        var changed = Draw(A, B).Move(0, D).Tap(C, Tolerance, out _).Move(1, East);
+
+        var first = changed.Undo();
+        var second = first.Undo();
+        var third = second.Undo();
+        var fourth = third.Undo();
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(first.Points, Is.EqualTo(new[] { D, B, C }));
+            Assert.That(second.Points, Is.EqualTo(new[] { D, B }));
+            Assert.That(third.Points, Is.EqualTo(new[] { A, B }));
+            Assert.That(fourth.Points, Is.EqualTo(new[] { A }));
+        });
+    }
+
+    [Test]
+    public void CanUndo_FollowsTheChanges()
+    {
+        var one = Draw(A);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(MapDrawing.Empty.CanUndo, Is.False);
+            Assert.That(one.CanUndo, Is.True);
+            Assert.That(one.Undo().CanUndo, Is.False);
+        });
+    }
+
+    [Test]
+    public void StartEditing_ReopensTheAreaWithNothingToUndo()
+    {
+        var editing = Draw(A, B, C).Close().StartEditing();
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(editing.IsClosed, Is.False);
+            Assert.That(editing.Points, Is.EqualTo(new[] { A, B, C }));
+            Assert.That(editing.CanUndo, Is.False);
+            Assert.That(editing.Undo(), Is.SameAs(editing));
+        });
+    }
+
+    [Test]
+    public void Undo_WhileEditing_StopsAtTheAreaThatWasOpened()
+    {
+        var editing = Draw(A, B, C).Close().StartEditing().Move(1, East);
+
+        var undone = editing.Undo();
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(undone.Points, Is.EqualTo(new[] { A, B, C }));
+            Assert.That(undone.CanUndo, Is.False);
+        });
+    }
+
     private static MapDrawing Draw(params GeoPoint[] points)
     {
         var drawing = MapDrawing.Empty;
