@@ -29,19 +29,12 @@ internal static class SavedSearchCriteriaBuilder
         GeoPolygon? polygon = null;
         if (dto.Polygon is not null)
         {
-            if (dto.Polygon.Count is < GeoPolygon.MinVertices or > GeoPolygon.MaxVertices)
-            {
-                throw new DomainValidationException(
-                    $"A search area needs between {GeoPolygon.MinVertices} and {GeoPolygon.MaxVertices} points.",
-                    ProblemCodes.ValidationFailed);
-            }
-
-            var points = dto.Polygon
+            var coords = dto.Polygon
                 .Select(p => p is null
                     ? throw new DomainValidationException("Polygon point cannot be null.", ProblemCodes.ValidationFailed)
-                    : new GeoPoint(p.Latitude, p.Longitude))
+                    : (p.Latitude, p.Longitude))
                 .ToArray();
-            polygon = new GeoPolygon(points);
+            polygon = GeoPolygon.FromCoordinates(coords);
         }
 
         var criteria = new SavedSearchCriteria(
