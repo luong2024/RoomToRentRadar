@@ -31,7 +31,7 @@ public sealed class GetRoomHouseRulesUseCase : IGetRoomHouseRulesUseCase
 
         var houseRules = await _houseRulesRepository.GetByRoomIdAsync(room.Id, cancellationToken);
         return houseRules is not null
-            ? houseRules.ToDto()
+            ? houseRules.ToDto(room.LandlordId)
             : HouseRulesMappingExtensions.CreateLegacyFallbackDto(room);
     }
 }

@@ -11,14 +11,14 @@ namespace RoomToRentRadar.Application.UseCases;
 public class GetRoomDetailsUseCase : IGetRoomDetailsUseCase
 {
     private readonly IRoomRepository _roomRepository;
-    private readonly IHouseRulesRepository? _houseRulesRepository;
+    private readonly IHouseRulesRepository _houseRulesRepository;
 
     public GetRoomDetailsUseCase(
         IRoomRepository roomRepository,
-        IHouseRulesRepository? houseRulesRepository = null)
+        IHouseRulesRepository houseRulesRepository)
     {
         _roomRepository = roomRepository ?? throw new ArgumentNullException(nameof(roomRepository));
-        _houseRulesRepository = houseRulesRepository;
+        _houseRulesRepository = houseRulesRepository ?? throw new ArgumentNullException(nameof(houseRulesRepository));
     }
 
     public async Task<RoomDetailsDto> ExecuteAsync(string roomId, bool isUserVerified, CancellationToken cancellationToken = default)
@@ -66,18 +66,15 @@ public class GetRoomDetailsUseCase : IGetRoomDetailsUseCase
             UnavailableMessage = isAvailable ? null : "Phòng này hiện không khả dụng."
         };
 
-        if (_houseRulesRepository is not null)
+        var structuredRules = await _houseRulesRepository.GetByRoomIdAsync(room.Id, cancellationToken);
+        if (structuredRules is not null)
         {
-            var structuredRules = await _houseRulesRepository.GetByRoomIdAsync(room.Id, cancellationToken);
-            if (structuredRules is not null)
-            {
-                dto.StructuredHouseRules = structuredRules.ToDto();
-                dto.HouseRules = structuredRules.CurrentPolicy.ToSummaryLines().ToList();
-            }
-            else
-            {
-                dto.StructuredHouseRules = HouseRulesMappingExtensions.CreateLegacyFallbackDto(room);
-            }
+            dto.StructuredHouseRules = structuredRules.ToDto(room.LandlordId);
+            dto.HouseRules = structuredRules.CurrentPolicy.ToSummaryLines().ToList();
+        }
+        else
+        {
+            dto.StructuredHouseRules = HouseRulesMappingExtensions.CreateLegacyFallbackDto(room);
         }
 
         if (isAvailable && !isUserVerified)

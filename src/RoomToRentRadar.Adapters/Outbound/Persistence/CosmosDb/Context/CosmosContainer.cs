@@ -1,4 +1,5 @@
 using System.Net;
+using System.Reflection;
 using Microsoft.Azure.Cosmos;
 
 namespace RoomToRentRadar.Adapters.Outbound.Persistence.CosmosDb.Context;
@@ -185,6 +186,7 @@ public sealed class CosmosContainer<T> : ICosmosContainer<T> where T : class
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(partitionKey);
         ArgumentNullException.ThrowIfNull(operations);
+        cancellationToken.ThrowIfCancellationRequested();
 
         if (operations.Count == 0)
         {
@@ -195,13 +197,33 @@ public sealed class CosmosContainer<T> : ICosmosContainer<T> where T : class
         foreach (var op in operations)
         {
             ArgumentNullException.ThrowIfNull(op.Item);
+            var docId = GetItemId(op.Item);
+
+            if (!string.IsNullOrWhiteSpace(op.Id) &&
+                !string.IsNullOrWhiteSpace(docId) &&
+                !string.Equals(op.Id, docId, StringComparison.Ordinal))
+            {
+                throw new ArgumentException(
+                    $"Batch operation id '{op.Id}' does not match document id '{docId}'.",
+                    nameof(operations));
+            }
 
             switch (op.Type)
             {
                 case CosmosBatchOperationType.Create:
+                    if (string.IsNullOrWhiteSpace(op.Id) && string.IsNullOrWhiteSpace(docId))
+                    {
+                        throw new ArgumentException("Item id is required for a create batch operation.", nameof(operations));
+                    }
+
                     batch.CreateItem(op.Item);
                     break;
                 case CosmosBatchOperationType.Upsert:
+                    if (string.IsNullOrWhiteSpace(op.Id) && string.IsNullOrWhiteSpace(docId))
+                    {
+                        throw new ArgumentException("Item id is required for an upsert batch operation.", nameof(operations));
+                    }
+
                     batch.UpsertItem(op.Item);
                     break;
                 case CosmosBatchOperationType.Replace:
@@ -231,6 +253,31 @@ public sealed class CosmosContainer<T> : ICosmosContainer<T> where T : class
                 0,
                 response.ActivityId,
                 response.RequestCharge);
+        }
+
+        for (var i = 0; i < operations.Count; i++)
+        {
+            var result = response.GetOperationResultAtIndex<T>(i);
+            if (!string.IsNullOrWhiteSpace(result?.ETag) && operations[i].Item is { } item)
+            {
+                SetItemETag(item, result.ETag);
+            }
+        }
+    }
+
+    private static string? GetItemId(T item)
+    {
+        var idProp = typeof(T).GetProperty("Id", BindingFlags.Public | BindingFlags.Instance);
+        var val = idProp?.GetValue(item)?.ToString();
+        return string.IsNullOrWhiteSpace(val) ? null : val;
+    }
+
+    private static void SetItemETag(T item, string etag)
+    {
+        var etagProp = typeof(T).GetProperty("ETag", BindingFlags.Public | BindingFlags.Instance);
+        if (etagProp?.CanWrite == true)
+        {
+            etagProp.SetValue(item, etag);
         }
     }
 }
