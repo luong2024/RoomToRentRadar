@@ -342,6 +342,68 @@ public class RoomListingsServiceTests
         });
     }
 
+    [TestCase(true, 0)]
+    [TestCase(false, 1)]
+    public async Task SearchRoomsAsync_WhenPrimaryThrowsTaskCanceledException_DistinguishesCancellationFromTimeout(
+        bool isCallerCanceled,
+        int expectedFallbackCalls)
+    {
+        // Arrange
+        using var cts = new CancellationTokenSource();
+        if (isCallerCanceled)
+        {
+            cts.Cancel();
+        }
+
+        var fakeApiClient = new FakeApiClient(_ => throw new TaskCanceledException("Simulated timeout or cancel"));
+        var primary = new RoomListingsService(fakeApiClient);
+        var fallbackSpy = new CountingFallbackRoomListingsService(new MockRoomListingsService());
+        var service = new FallbackRoomListingsService(primary, fallbackSpy);
+        var criteria = new RoomSearchCriteria { Keyword = "Air conditioner", PageNumber = 1, PageSize = 5 };
+
+        // Act & Assert
+        if (isCallerCanceled)
+        {
+            Assert.ThrowsAsync<TaskCanceledException>(() => service.SearchRoomsAsync(criteria, cts.Token));
+            Assert.That(fallbackSpy.SearchCalls, Is.EqualTo(expectedFallbackCalls));
+        }
+        else
+        {
+            var result = await service.SearchRoomsAsync(criteria, cts.Token);
+            Assert.Multiple(() =>
+            {
+                Assert.That(fallbackSpy.SearchCalls, Is.EqualTo(expectedFallbackCalls));
+                Assert.That(result.TotalCount, Is.GreaterThan(0));
+                Assert.That(result.Items, Is.Not.Empty);
+            });
+        }
+    }
+
+    private sealed class CountingFallbackRoomListingsService(IRoomListingsService inner) : IRoomListingsService
+    {
+        public int SearchCalls { get; private set; }
+
+        public Task<PagedResponse<RoomListItemModel>> GetRoomListingsAsync(
+            int page,
+            int pageSize,
+            RoomSortOption sortBy = RoomSortOption.DistanceAsc,
+            string? search = null,
+            RoomFilterCriteria? filter = null,
+            CancellationToken cancellationToken = default) =>
+            inner.GetRoomListingsAsync(page, pageSize, sortBy, search, filter, cancellationToken);
+
+        public Task<RoomListItemModel?> GetRoomByIdAsync(string roomId, CancellationToken cancellationToken = default) =>
+            inner.GetRoomByIdAsync(roomId, cancellationToken);
+
+        public Task<SearchRoomsResult> SearchRoomsAsync(
+            RoomSearchCriteria criteria,
+            CancellationToken cancellationToken = default)
+        {
+            SearchCalls++;
+            return inner.SearchRoomsAsync(criteria, cancellationToken);
+        }
+    }
+
     private sealed class FakeApiClient(Func<string, object?> handler) : IApiClient
     {
         public Task<TResponse?> GetAsync<TResponse>(string endpoint, CancellationToken cancellationToken = default)

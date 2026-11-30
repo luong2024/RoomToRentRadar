@@ -28,15 +28,6 @@ public enum RoomSortCategory
 /// </summary>
 public static class RoomSortOptionExtensions
 {
-    public static string ToApiQueryValue(this RoomSortOption sortBy) =>
-        sortBy switch
-        {
-            RoomSortOption.PriceAsc => "price_asc",
-            RoomSortOption.PriceDesc => "price_desc",
-            RoomSortOption.Newest => "newest",
-            _ => "distance_asc"
-        };
-
     public static (string SortBy, string SortOrder) ToApiSortParameters(this RoomSortOption sortBy) =>
         sortBy switch
         {
@@ -84,7 +75,6 @@ public sealed partial class RoomSortOptionItem : ObservableObject
         Option = option;
         DisplayName = displayName;
         Category = category;
-        ApiQueryValue = option.ToApiQueryValue();
         IsSelected = isSelected;
     }
 
@@ -94,8 +84,6 @@ public sealed partial class RoomSortOptionItem : ObservableObject
     public partial string DisplayName { get; set; }
 
     public RoomSortCategory Category { get; }
-
-    public string ApiQueryValue { get; }
 
     [ObservableProperty]
     public partial bool IsSelected { get; set; }

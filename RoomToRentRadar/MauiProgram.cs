@@ -19,7 +19,7 @@ namespace RoomToRentRadar
 #endif
                 .UseMauiMaps()
                 .ConfigureSyncfusionToolkit()
-                .ConfigureMauiHandlers(_ =>
+                .ConfigureMauiHandlers(handlers =>
                 {
 #if WINDOWS
                     Platforms.Windows.WindowsMauiHandlerConfigurator.Configure();
