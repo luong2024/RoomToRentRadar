@@ -116,6 +116,21 @@ public class MapDrawingTests
         });
     }
 
+    // A point is something to drag: a touch on it never puts a second point beside it.
+    [Test]
+    public void Tap_OnAPointInTheMiddle_IsIgnored()
+    {
+        var drawing = Draw(A, B, C, D);
+
+        var after = drawing.Tap(new GeoPoint(21.5801, 105.810), Tolerance, out var result);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(result, Is.EqualTo(DrawingTap.TooClose));
+            Assert.That(after, Is.SameAs(drawing));
+        });
+    }
+
     [Test]
     public void Tap_TheTwentyFirstPoint_IsRefused()
     {

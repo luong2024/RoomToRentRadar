@@ -47,8 +47,8 @@ public sealed class MapDrawing
         : GeoPolygon.FindIssue(Points);
 
     /// <summary>
-    /// Handles a tap. Tapping the first point (from three points on) closes the area; a tap on the
-    /// first or last point is otherwise treated as a repeated touch.
+    /// Handles a tap. Tapping the first point (from three points on) closes the area; a tap on any
+    /// other point adds nothing, because points are there to be dragged.
     /// </summary>
     public MapDrawing Tap(GeoPoint point, double toleranceMeters, out DrawingTap result)
     {
@@ -68,7 +68,7 @@ public sealed class MapDrawing
             return closed;
         }
 
-        if (onFirst || (Points.Count > 0 && MapGeometry.DistanceMeters(point, Points[^1]) <= toleranceMeters))
+        if (Points.Any(existing => MapGeometry.DistanceMeters(point, existing) <= toleranceMeters))
         {
             result = DrawingTap.TooClose;
             return this;
