@@ -113,7 +113,11 @@ public partial class MapPageModel : BasePageModel
         IPreferencesStore preferences,
         IShareService share,
         Func<RoomDetailPageModel> detailFactory,
-        TimeSpan? liveCountDelay = null)
+        IDirectionsGateway directions,
+        IScreenService screen,
+        TimeSpan? liveCountDelay = null,
+        TimeSpan? rerouteCooldown = null,
+        Func<DateTimeOffset>? clock = null)
     {
         _rooms = rooms ?? throw new ArgumentNullException(nameof(rooms));
         _campusSelection = campusSelection ?? throw new ArgumentNullException(nameof(campusSelection));
@@ -126,6 +130,10 @@ public partial class MapPageModel : BasePageModel
         _detailFactory = detailFactory ?? throw new ArgumentNullException(nameof(detailFactory));
         // Waits for the user to stop tapping before counting the rooms inside.
         _liveCountDelay = liveCountDelay ?? TimeSpan.FromMilliseconds(500);
+
+        Directions = new DirectionsPageModel(
+            directions, _location, screen, _preferences, SyncDirectionsScene, OnDirectionsClosed,
+            () => SignInAsync(), rerouteCooldown, clock);
 
         RadiusChips = new ObservableCollection<RadiusChip>(
             MapGeometry.RadiusOptionsMeters.Select(meters => new RadiusChip(meters)));
@@ -250,25 +258,25 @@ public partial class MapPageModel : BasePageModel
     public bool IsDrawing => Mode == MapMode.Drawing;
 
     /// <summary>The campus chip, filters and quick radius row; drawing replaces them with its own bar.</summary>
-    public bool ShowControls => !IsGuest && !ShowLocationPrompt && Mode != MapMode.Drawing;
+    public bool ShowControls => !IsDirecting && !IsGuest && !ShowLocationPrompt && Mode != MapMode.Drawing;
 
     // An empty result has its own card, so the chip and the area card give way to it.
-    public bool ShowResultChip => IsBrowsing && HasResult && !IsEmptyResult;
+    public bool ShowResultChip => !IsDirecting && IsBrowsing && HasResult && !IsEmptyResult;
 
     public bool ShowAreaCard =>
-        !IsGuest && Mode is MapMode.Radius or MapMode.Area && HasResult && !IsEmptyResult;
+        !IsDirecting && !IsGuest && Mode is MapMode.Radius or MapMode.Area && HasResult && !IsEmptyResult;
 
-    public bool ShowLocateButton => IsBrowsing && !ShowLocationPrompt && !ShowNoRoomsNearby;
+    public bool ShowLocateButton => !IsDirecting && IsBrowsing && !ShowLocationPrompt && !ShowNoRoomsNearby;
 
-    public bool ShowLocationOff => IsBrowsing && IsLocationOff && !ShowLocationPrompt;
+    public bool ShowLocationOff => !IsDirecting && IsBrowsing && IsLocationOff && !ShowLocationPrompt;
 
     /// <summary>The ordinary "no rooms here" state; the "nothing near you" card replaces it.</summary>
-    public bool ShowEmptyResult => IsEmptyResult && !ShowNoRoomsNearby;
+    public bool ShowEmptyResult => !IsDirecting && IsEmptyResult && !ShowNoRoomsNearby;
 
     public bool ShowClearInEmptyState => ShowEmptyResult && !IsBrowsing;
 
     /// <summary>A failed search keeps a drawn area, and says so.</summary>
-    public bool ShowAreaKept => HasError && Mode == MapMode.Area;
+    public bool ShowAreaKept => !IsDirecting && HasError && Mode == MapMode.Area;
 
     public string CampusChipText => Text("Map_Near", CampusName);
 
@@ -314,7 +322,12 @@ public partial class MapPageModel : BasePageModel
                 ApplyCampus(moveCamera: false);
             }
 
-            if (!ShowLocationPrompt)
+            if (IsDirecting)
+            {
+                // Guidance watches the position itself (BR-DIR-04).
+                await Directions.ResumeAsync();
+            }
+            else if (!ShowLocationPrompt)
             {
                 await ResumeLocationAsync();
             }
@@ -341,6 +354,7 @@ public partial class MapPageModel : BasePageModel
         _watchEpoch++;
         _location.PositionChanged -= OnPositionChanged;
         _location.StopWatching();
+        Directions.Pause();
     }
 
     /// <summary>
@@ -505,6 +519,11 @@ public partial class MapPageModel : BasePageModel
     [RelayCommand(AllowConcurrentExecutions = true)]
     private Task TapMapAsync(MapTap tap)
     {
+        if (IsDirecting)
+        {
+            return Task.CompletedTask;
+        }
+
         if (Mode != MapMode.Drawing)
         {
             // A tap beside the pins puts the open card away.
@@ -583,6 +602,7 @@ public partial class MapPageModel : BasePageModel
     {
         UpdateTexts();
         RefreshRooms();
+        Directions.RefreshLanguage();
     }
 
     // ------------------------------------------------------------------ campus and screen
@@ -597,17 +617,22 @@ public partial class MapPageModel : BasePageModel
     /// <summary>Forgets what the previous visitor searched, drew and where they were.</summary>
     private void Reset()
     {
+        // First: closing directions must not resume anything for the visitor who is leaving.
+        _initialized = false;
+        _criteriaChangedDuringDirections = false;
+        Directions.Close();
         CancelSearches();
         _listOnly = null;
         CloseRoom();
         Mode = MapMode.Browse;
-        _initialized = false;
         _searchScreenWhenReady = false;
         _aroundUser = false;
         ShowLocationPrompt = false;
         IsLocationOff = false;
         StopLocationUpdates();
         _screen = null;
+        _screenBeforeDirections = null;
+        _browseUserPosition = null;
         _searchedArea = null;
         _searchedScreen = null;
         _drawing = MapDrawing.Empty;
@@ -668,6 +693,7 @@ public partial class MapPageModel : BasePageModel
         {
             // "Only this time" ran out, or the permission was removed in the settings.
             StopLocationUpdates();
+            _browseUserPosition = null;
             Scene = Scene with { UserPosition = null };
             return;
         }
@@ -730,7 +756,7 @@ public partial class MapPageModel : BasePageModel
         IsLocationOff = reading.ServicesOff;
         if (reading.Position is { } position)
         {
-            Scene = Scene with { UserPosition = position };
+            ShowUserPosition(position);
         }
 
         return reading.Position;
@@ -753,6 +779,16 @@ public partial class MapPageModel : BasePageModel
         if (!IsGuest)
         {
             IsLocationOff = false;
+            ShowUserPosition(position);
+        }
+    }
+
+    private void ShowUserPosition(GeoPoint position)
+    {
+        _browseUserPosition = position;
+        // Directions draw the position they guide from.
+        if (!IsDirecting)
+        {
             Scene = Scene with { UserPosition = position };
         }
     }
@@ -781,6 +817,12 @@ public partial class MapPageModel : BasePageModel
 
     private Task OnScreenChangedAsync(MapViewport screen)
     {
+        // The camera follows the route now; nothing on screen asks for a search.
+        if (IsDirecting)
+        {
+            return Task.CompletedTask;
+        }
+
         if (_searchScreenWhenReady)
         {
             var searchable = MapGeometry.ViewportArea(screen) is not null;
@@ -825,6 +867,12 @@ public partial class MapPageModel : BasePageModel
         ActiveFilterCount = criteria.ActiveFilterCount;
         if (IsGuest || !_initialized)
         {
+            return;
+        }
+
+        if (IsDirecting)
+        {
+            OnCriteriaChangedWhileDirecting();
             return;
         }
 

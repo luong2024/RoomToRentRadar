@@ -1430,4 +1430,70 @@
   <data name="Dir_ArriveAt" xml:space="preserve">
     <value>Đến lúc {0}</value>
   </data>
+  <data name="Dir_YourLocation" xml:space="preserve">
+    <value>Vị trí của bạn</value>
+  </data>
+  <data name="Dir_Motorbike" xml:space="preserve">
+    <value>Xe máy</value>
+  </data>
+  <data name="Dir_Walking" xml:space="preserve">
+    <value>Đi bộ</value>
+  </data>
+  <data name="Dir_MotorbikeEstimate" xml:space="preserve">
+    <value>Thời gian đi xe máy được ước lượng theo tuyến ô tô.</value>
+  </data>
+  <data name="Dir_Start" xml:space="preserve">
+    <value>Bắt đầu</value>
+  </data>
+  <data name="Dir_Steps" xml:space="preserve">
+    <value>Các bước</value>
+  </data>
+  <data name="Dir_AllSteps" xml:space="preserve">
+    <value>Tất cả bước đi</value>
+  </data>
+  <data name="Dir_End" xml:space="preserve">
+    <value>Kết thúc</value>
+  </data>
+  <data name="Dir_Done" xml:space="preserve">
+    <value>Xong</value>
+  </data>
+  <data name="Dir_ReCentre" xml:space="preserve">
+    <value>Về vị trí tôi</value>
+  </data>
+  <data name="Dir_OffRouteRerouting" xml:space="preserve">
+    <value>Lệch đường, đang tìm tuyến mới…</value>
+  </data>
+  <data name="Dir_RerouteFailed" xml:space="preserve">
+    <value>Không cập nhật được tuyến. Đang giữ lộ trình cũ.</value>
+  </data>
+  <data name="Dir_FallbackRoute" xml:space="preserve">
+    <value>Hiện không tìm được đường đi. Khoảng cách đường thẳng là {0}.</value>
+  </data>
+  <data name="Dir_ArrivedTitle" xml:space="preserve">
+    <value>Bạn đã đến nơi</value>
+  </data>
+  <data name="Dir_ArrivedSubtitle" xml:space="preserve">
+    <value>Phòng trọ ở ngay gần đây.</value>
+  </data>
+  <data name="Dir_RemainingStats" xml:space="preserve">
+    <value>Còn {0} · {1}</value>
+  </data>
+  <data name="Dir_NeedPreciseLocation" xml:space="preserve">
+    <value>Đang xem đường từ trường bạn chọn. Bật vị trí chính xác để bắt đầu chỉ đường.</value>
+  </data>
+  <data name="Dir_TurnOnPreciseLocation" xml:space="preserve">
+    <value>Bật vị trí chính xác</value>
+  </data>
+  <data name="Dir_Loading" xml:space="preserve">
+    <value>Đang tìm đường…</value>
+  </data>
+  <data name="Dir_Directions" xml:space="preserve">
+    <value>Chỉ đường</value>
+  </data>
+  <data name="Dir_Back" xml:space="preserve">
+    <value>Quay lại</value>
+  </data>
+  <data name="Dir_Step_ArriveAhead" xml:space="preserve">
+    <value>Đến phòng trọ</value>
+  </data>
 </root>

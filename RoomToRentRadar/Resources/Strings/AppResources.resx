@@ -1429,4 +1429,70 @@
   <data name="Dir_ArriveAt" xml:space="preserve">
     <value>Arrive {0}</value>
   </data>
+  <data name="Dir_YourLocation" xml:space="preserve">
+    <value>Your location</value>
+  </data>
+  <data name="Dir_Motorbike" xml:space="preserve">
+    <value>Motorbike</value>
+  </data>
+  <data name="Dir_Walking" xml:space="preserve">
+    <value>Walking</value>
+  </data>
+  <data name="Dir_MotorbikeEstimate" xml:space="preserve">
+    <value>Motorbike time is estimated from the car route.</value>
+  </data>
+  <data name="Dir_Start" xml:space="preserve">
+    <value>Start</value>
+  </data>
+  <data name="Dir_Steps" xml:space="preserve">
+    <value>Steps</value>
+  </data>
+  <data name="Dir_AllSteps" xml:space="preserve">
+    <value>All steps</value>
+  </data>
+  <data name="Dir_End" xml:space="preserve">
+    <value>End</value>
+  </data>
+  <data name="Dir_Done" xml:space="preserve">
+    <value>Done</value>
+  </data>
+  <data name="Dir_ReCentre" xml:space="preserve">
+    <value>Re-centre</value>
+  </data>
+  <data name="Dir_OffRouteRerouting" xml:space="preserve">
+    <value>Off route, finding a new one…</value>
+  </data>
+  <data name="Dir_RerouteFailed" xml:space="preserve">
+    <value>Couldn't update the route. Keeping the current one.</value>
+  </data>
+  <data name="Dir_FallbackRoute" xml:space="preserve">
+    <value>Can't get directions now. {0} in a straight line.</value>
+  </data>
+  <data name="Dir_ArrivedTitle" xml:space="preserve">
+    <value>You've arrived</value>
+  </data>
+  <data name="Dir_ArrivedSubtitle" xml:space="preserve">
+    <value>The room is right nearby.</value>
+  </data>
+  <data name="Dir_RemainingStats" xml:space="preserve">
+    <value>{0} left · {1}</value>
+  </data>
+  <data name="Dir_NeedPreciseLocation" xml:space="preserve">
+    <value>Showing route from your campus. Turn on precise location to start guidance.</value>
+  </data>
+  <data name="Dir_TurnOnPreciseLocation" xml:space="preserve">
+    <value>Turn on precise location</value>
+  </data>
+  <data name="Dir_Loading" xml:space="preserve">
+    <value>Finding route…</value>
+  </data>
+  <data name="Dir_Directions" xml:space="preserve">
+    <value>Directions</value>
+  </data>
+  <data name="Dir_Back" xml:space="preserve">
+    <value>Back</value>
+  </data>
+  <data name="Dir_Step_ArriveAhead" xml:space="preserve">
+    <value>Arrive at the room</value>
+  </data>
 </root>

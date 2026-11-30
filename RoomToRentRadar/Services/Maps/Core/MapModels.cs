@@ -28,7 +28,22 @@ public sealed record MapScene
     public IReadOnlyList<MapPin> Pins { get; init; } = [];
 
     public string? SelectedRoomId { get; init; }
+
+    /// <summary>Active turn-by-turn or route-preview overlay (SCR-MAP-02, T05.4).</summary>
+    public MapRouteScene? Route { get; init; }
 }
+
+public sealed record MapRouteScene(
+    IReadOnlyList<GeoPoint> Path,
+    int TraversedSegmentIndex,
+    GeoPoint? TraversedSplitPoint,
+    GeoPoint Destination,
+    string DestinationLabel,
+    bool IsFallback,
+    bool IsNavigating,
+    double? HeadingDegrees,
+    bool FollowUser,
+    long CameraFitVersion);
 
 public sealed record MapMarker(GeoPoint Position, string Label);
 
