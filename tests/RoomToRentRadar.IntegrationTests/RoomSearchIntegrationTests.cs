@@ -388,7 +388,7 @@ public class RoomSearchIntegrationTests
     [Test]
     public async Task SearchRooms_WithCombinedFilters_ShouldReturnFilteredPagedResultAndActiveFilters()
     {
-        // Arrange
+        // Arrange: 1 matching fixture + 5 negative fixtures where each violates exactly ONE filter criterion
         var repo = _factory.RoomRepository;
         repo.Upsert(new Room
         {
@@ -405,6 +405,7 @@ public class RoomSearchIntegrationTests
             Amenities = ["wifi", "aircon"],
             ThumbnailUrl = "https://cdn.example.com/t043-match.jpg"
         });
+        // 1. Violates Price (outside 2,000,000..3,000,000)
         repo.Upsert(new Room
         {
             Id = "t043-wrong-price",
@@ -419,10 +420,70 @@ public class RoomSearchIntegrationTests
             RoomType = "studio",
             Amenities = ["wifi", "aircon"]
         });
+        // 2. Violates Area (outside 20..30)
+        repo.Upsert(new Room
+        {
+            Id = "t043-wrong-area",
+            Title = "Phòng Studio Quá Nhỏ",
+            Price = 2_500_000m,
+            Area = 15.0,
+            Address = "Đường Z115, Thái Nguyên",
+            Latitude = 21.5860,
+            Longitude = 105.8080,
+            Status = RoomStatus.Available,
+            IsVerified = true,
+            RoomType = "studio",
+            Amenities = ["wifi", "aircon"]
+        });
+        // 3. Violates RoomType (not "studio")
+        repo.Upsert(new Room
+        {
+            Id = "t043-wrong-type",
+            Title = "Phòng Khép Kín T04.3",
+            Price = 2_500_000m,
+            Area = 25.0,
+            Address = "Đường Z115, Thái Nguyên",
+            Latitude = 21.5860,
+            Longitude = 105.8080,
+            Status = RoomStatus.Available,
+            IsVerified = true,
+            RoomType = "private",
+            Amenities = ["wifi", "aircon"]
+        });
+        // 4. Violates Amenities (missing "aircon")
+        repo.Upsert(new Room
+        {
+            Id = "t043-wrong-amenities",
+            Title = "Phòng Studio Thiếu Điều Hòa",
+            Price = 2_500_000m,
+            Area = 25.0,
+            Address = "Đường Z115, Thái Nguyên",
+            Latitude = 21.5860,
+            Longitude = 105.8080,
+            Status = RoomStatus.Available,
+            IsVerified = true,
+            RoomType = "studio",
+            Amenities = ["wifi"]
+        });
+        // 5. Violates Distance (> 3 km from 21.5852, 105.8073)
+        repo.Upsert(new Room
+        {
+            Id = "t043-wrong-distance",
+            Title = "Phòng Studio Quá Xa",
+            Price = 2_500_000m,
+            Area = 25.0,
+            Address = "Đường Z115, Thái Nguyên",
+            Latitude = 21.6500,
+            Longitude = 105.8080,
+            Status = RoomStatus.Available,
+            IsVerified = true,
+            RoomType = "studio",
+            Amenities = ["wifi", "aircon"]
+        });
 
         // Act
         var response = await _client.GetAsync(
-            "/api/rooms?minPrice=2000000&maxPrice=3000000&minArea=20&roomType=studio&amenities=wifi&amenities=aircon&latitude=21.5852&longitude=105.8073&radiusInKm=3&sortBy=price_asc&pageNumber=1&pageSize=10");
+            "/api/rooms?minPrice=2000000&maxPrice=3000000&minArea=20&maxArea=30&roomType=studio&amenities=wifi&amenities=aircon&latitude=21.5852&longitude=105.8073&radiusInKm=3&sortBy=price_asc&pageNumber=1&pageSize=10");
 
         // Assert
         Assert.That(response.StatusCode, Is.EqualTo(HttpStatusCode.OK));
@@ -431,8 +492,7 @@ public class RoomSearchIntegrationTests
         Assert.Multiple(() =>
         {
             Assert.That(result!.TotalCount, Is.EqualTo(1));
-            Assert.That(result.Items, Has.Count.EqualTo(1));
-            Assert.That(result.Items[0].Id, Is.EqualTo("t043-match"));
+            Assert.That(result.Items.Select(x => x.Id).ToArray(), Is.EqualTo(new[] { "t043-match" }));
             Assert.That(result.Items[0].Price, Is.EqualTo(2_500_000m));
             Assert.That(result.Items[0].RoomType, Is.EqualTo("studio"));
             Assert.That(result.Items[0].Amenities, Does.Contain("wifi").And.Contain("aircon"));
@@ -467,8 +527,13 @@ public class RoomSearchIntegrationTests
         });
     }
 
+    /// <summary>
+    /// HTTP Integration Pipeline Benchmark (ASP.NET Core TestServer + InMemoryRoomRepository).
+    /// Measures GET /api/rooms (US04 AC2 &lt;= 2000 ms) overhead across 500 in-memory listings.
+    /// Does NOT measure Azure Cosmos DB network/RU latency and does NOT replace production Cosmos DB SLA.
+    /// </summary>
     [Test]
-    public async Task SearchRooms_HttpApiBenchmark_500RoomsWithCombinedFilters_Under2000ms()
+    public async Task SearchRooms_HttpApiBenchmark_InMemory_500RoomsWithCombinedFilters_Under2000ms()
     {
         // Arrange: Seed 500 rooms into InMemoryRoomRepository behind ASP.NET Core HTTP pipeline
         var repo = _factory.RoomRepository;
@@ -498,22 +563,58 @@ public class RoomSearchIntegrationTests
         var warmup = await _client.GetAsync(url);
         Assert.That(warmup.StatusCode, Is.EqualTo(HttpStatusCode.OK));
 
-        // Measure 10 HTTP requests
+        // Measure 10 HTTP requests (Stopwatch wraps ONLY the HTTP call, never deserialization or assertions)
         var timingsMs = new List<double>(10);
+        var responses = new List<HttpResponseMessage>(10);
         var sw = new System.Diagnostics.Stopwatch();
         for (var r = 0; r < 10; r++)
         {
             sw.Restart();
             var res = await _client.GetAsync(url);
             sw.Stop();
-            Assert.That(res.StatusCode, Is.EqualTo(HttpStatusCode.OK));
             timingsMs.Add(sw.Elapsed.TotalMilliseconds);
+            responses.Add(res);
         }
 
         timingsMs.Sort();
         var p95 = timingsMs[(int)Math.Ceiling(timingsMs.Count * 0.95) - 1];
-        TestContext.Out.WriteLine($"HTTP GET /api/rooms (500 rooms, In-Memory): Min={timingsMs[0]:F2}ms, Avg={timingsMs.Average():F2}ms, Max={timingsMs[^1]:F2}ms, P95={p95:F2}ms");
+        TestContext.Out.WriteLine($"HTTP Integration Benchmark GET /api/rooms (500 rooms, InMemoryRoomRepository): Min={timingsMs[0]:F2}ms, Avg={timingsMs.Average():F2}ms, Max={timingsMs[^1]:F2}ms, P95={p95:F2}ms");
 
-        Assert.That(p95, Is.LessThanOrEqualTo(2000.0));
+        Assert.That(p95, Is.LessThanOrEqualTo(2000.0), "US04 AC2: GET /api/rooms P95 exceeded 2000 ms.");
+
+        // Post-benchmark correctness assertions outside timed loop
+        foreach (var res in responses)
+        {
+            Assert.That(res.StatusCode, Is.EqualTo(HttpStatusCode.OK));
+        }
+
+        var result = await responses[^1].Content.ReadFromJsonAsync<SearchRoomsResult>();
+        Assert.That(result, Is.Not.Null);
+        Assert.Multiple(() =>
+        {
+            Assert.That(result!.TotalCount, Is.GreaterThan(0));
+            Assert.That(result.Items, Is.Not.Empty);
+            Assert.That(result.Items.Count, Is.LessThanOrEqualTo(20));
+            Assert.That(result.CurrentPage, Is.EqualTo(1));
+            Assert.That(result.TotalPages, Is.GreaterThanOrEqualTo(1));
+            Assert.That(result.ActiveFilters, Is.Not.Empty);
+
+            for (var i = 0; i < result.Items.Count; i++)
+            {
+                var item = result.Items[i];
+                Assert.That(item.Price, Is.InRange(1_800_000m, 3_500_000m));
+                Assert.That(item.Area, Is.InRange(20.0, 35.0));
+                Assert.That(item.Amenities, Does.Contain("wifi"));
+                if (item.DistanceInKm.HasValue)
+                {
+                    Assert.That(item.DistanceInKm.Value, Is.LessThanOrEqualTo(5.0));
+                }
+
+                if (i > 0)
+                {
+                    Assert.That(result.Items[i - 1].Price, Is.LessThanOrEqualTo(item.Price));
+                }
+            }
+        });
     }
 }

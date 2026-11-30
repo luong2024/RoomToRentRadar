@@ -3,8 +3,8 @@ namespace RoomToRentRadar.Adapters.Tests;
 using System.Diagnostics;
 using NUnit.Framework;
 using RoomToRentRadar.Adapters.Outbound.Persistence.InMemory;
+using RoomToRentRadar.Adapters.Tests.Fakes;
 using RoomToRentRadar.Application.DTOs;
-using RoomToRentRadar.Application.Ports.Outbound;
 using RoomToRentRadar.Application.UseCases;
 using RoomToRentRadar.Application.UseCases.RoomListings;
 using RoomToRentRadar.Domain.Entities;
@@ -14,8 +14,17 @@ using ListingRoomStatus = RoomToRentRadar.Domain.Enums.RoomStatus;
 using RoomEntityStatus = RoomToRentRadar.Domain.Entities.RoomStatus;
 
 /// <summary>
-/// Task T04.3 - Search Performance Benchmark Suite.
-/// Measures response times of GET /api/v1/rooms across 500 listings against AC2 (<= 2s) and US01 AC3 (<= 3s).
+/// Task T04.3 - Application-Layer InMemory &amp; Fake Repository Benchmark Suite.
+/// <para>
+/// Scope: Measures Application use-case orchestration and in-memory filtering overhead across 500 listings
+/// using <see cref="InMemoryRoomRepository"/>, <see cref="FakeRoomListingRepository"/>, and <see cref="FakeCacheService"/>.
+/// This benchmark does NOT measure Azure Cosmos DB network/RU latency and does NOT replace production Cosmos DB SLA verification.
+/// </para>
+/// <para>
+/// Endpoints &amp; SLAs covered:
+/// - US01 AC3 Browse (<c>GET /api/v1/rooms</c> via <see cref="GetRoomListingsUseCase"/>): P95 &lt;= 3000 ms.
+/// - US04 AC2 Search &amp; Filter (<c>GET /api/rooms</c> via <see cref="SearchRoomsUseCase"/>): P95 &lt;= 2000 ms.
+/// </para>
 /// </summary>
 [TestFixture]
 public class SearchPerformanceBenchmarkTests
@@ -138,28 +147,59 @@ public class SearchPerformanceBenchmarkTests
     }
 
     [Test]
-    public async Task Benchmark_AllScenarios_MustMeetAC2_Under2000ms()
+    public async Task Benchmark_ApplicationInMemory_BrowseAndSearchScenarios_MustMeetRespectiveSLAs()
     {
-        // 1. Warm-up phase (10 iterations)
-        for (var w = 0; w < 10; w++)
+        var browseQuery = new GetRoomListingsQuery(CampusId: "campus-ictu", Page: 1, PageSize: 20);
+
+        // 1. Warm up JIT using a distinct query so Default Browse Cold-Cache starts with a true cache miss
+        for (var w = 0; w < 5; w++)
         {
-            await _getRoomListingsUseCase.ExecuteAsync(new GetRoomListingsQuery(CampusId: "campus-ictu", Page: 1, PageSize: 20));
+            await _getRoomListingsUseCase.ExecuteAsync(new GetRoomListingsQuery(CampusId: "campus-ictu", Page: 2, PageSize: 10));
+            await _searchRoomsUseCase.ExecuteAsync(new SearchRoomsQuery(keyword: "warmup", pageNumber: 1, pageSize: 10));
         }
 
-        // 2. Define 7 scenarios against original T01.1 (Browse) and T04.1 (Search) use cases
-        var scenarios = new (string Name, Func<Task<int>> Action, bool ExpectNonEmpty)[]
-        {
-            ("1. Default Browse (No Filter)", async () => (await _getRoomListingsUseCase.ExecuteAsync(new GetRoomListingsQuery(
-                CampusId: "campus-ictu",
-                Page: 1,
-                PageSize: 20))).TotalCount, true),
+        _cacheService.Clear();
 
-            ("2. Keyword Search", async () => (await _searchRoomsUseCase.ExecuteAsync(new SearchRoomsQuery(
+        // 2. Define scenarios with explicit endpoint, cache behavior, and SLA threshold:
+        //    - US01 Browse (GET /api/v1/rooms): <= 3000 ms
+        //    - US04 Search/Filter (GET /api/rooms): <= 2000 ms
+        var scenarios = new (string Name, double SlaMs, Func<Task<int>> Action, bool ExpectNonEmpty)[]
+        {
+            ("1a. Browse Cold-Cache (GET /api/v1/rooms)", 3000.0, async () =>
+            {
+                _cacheService.Clear();
+                var callsBefore = _roomListingRepository.QueryCallCount;
+                var result = await _getRoomListingsUseCase.ExecuteAsync(browseQuery);
+                Assert.That(
+                    _roomListingRepository.QueryCallCount,
+                    Is.GreaterThan(callsBefore),
+                    "Cold-cache Browse must miss cache and query the underlying repository.");
+                return result.TotalCount;
+            }, true),
+
+            ("1b. Browse Warm-Cache (GET /api/v1/rooms)", 3000.0, async () =>
+            {
+                // Ensure the exact browse query is populated in cache before measuring warm hits
+                if (_cacheService.Count == 0)
+                {
+                    await _getRoomListingsUseCase.ExecuteAsync(browseQuery);
+                }
+
+                var callsBefore = _roomListingRepository.QueryCallCount;
+                var result = await _getRoomListingsUseCase.ExecuteAsync(browseQuery);
+                Assert.That(
+                    _roomListingRepository.QueryCallCount,
+                    Is.EqualTo(callsBefore),
+                    "Warm-cache Browse must be served from cache without hitting the repository.");
+                return result.TotalCount;
+            }, true),
+
+            ("2. Keyword Search (GET /api/rooms)", 2000.0, async () => (await _searchRoomsUseCase.ExecuteAsync(new SearchRoomsQuery(
                 keyword: "ICTU",
                 pageNumber: 1,
                 pageSize: 20))).TotalCount, true),
 
-            ("3. Price + Area Filter", async () => (await _searchRoomsUseCase.ExecuteAsync(new SearchRoomsQuery(
+            ("3. Price + Area Filter (GET /api/rooms)", 2000.0, async () => (await _searchRoomsUseCase.ExecuteAsync(new SearchRoomsQuery(
                 minPrice: 1_500_000m,
                 maxPrice: 3_000_000m,
                 minArea: 20.0,
@@ -167,7 +207,7 @@ public class SearchPerformanceBenchmarkTests
                 pageNumber: 1,
                 pageSize: 20))).TotalCount, true),
 
-            ("4. Price + Area + Distance Filter", async () => (await _searchRoomsUseCase.ExecuteAsync(new SearchRoomsQuery(
+            ("4. Price + Area + Distance (GET /api/rooms)", 2000.0, async () => (await _searchRoomsUseCase.ExecuteAsync(new SearchRoomsQuery(
                 minPrice: 1_500_000m,
                 maxPrice: 3_000_000m,
                 minArea: 20.0,
@@ -177,7 +217,7 @@ public class SearchPerformanceBenchmarkTests
                 pageNumber: 1,
                 pageSize: 20))).TotalCount, true),
 
-            ("5. Full Filters", async () => (await _searchRoomsUseCase.ExecuteAsync(new SearchRoomsQuery(
+            ("5. Full Filters (GET /api/rooms)", 2000.0, async () => (await _searchRoomsUseCase.ExecuteAsync(new SearchRoomsQuery(
                 keyword: "ICTU",
                 minPrice: 1_200_000m,
                 maxPrice: 3_500_000m,
@@ -191,7 +231,7 @@ public class SearchPerformanceBenchmarkTests
                 pageNumber: 1,
                 pageSize: 20))).TotalCount, true),
 
-            ("6. Full Filter + Sort + Pagination", async () => (await _searchRoomsUseCase.ExecuteAsync(new SearchRoomsQuery(
+            ("6. Full Filter+Sort+Page (GET /api/rooms)", 2000.0, async () => (await _searchRoomsUseCase.ExecuteAsync(new SearchRoomsQuery(
                 minPrice: 1_200_000m,
                 maxPrice: 3_500_000m,
                 minArea: 15.0,
@@ -205,21 +245,22 @@ public class SearchPerformanceBenchmarkTests
                 pageNumber: 2,
                 pageSize: 15))).TotalCount, true),
 
-            ("7. Zero Results (Strict Boundaries)", async () => (await _searchRoomsUseCase.ExecuteAsync(new SearchRoomsQuery(
+            ("7. Zero Results (GET /api/rooms)", 2000.0, async () => (await _searchRoomsUseCase.ExecuteAsync(new SearchRoomsQuery(
                 minPrice: 50_000_000m,
                 pageNumber: 1,
                 pageSize: 20))).TotalCount, false)
         };
 
-        TestContext.Out.WriteLine("==========================================================================================");
-        TestContext.Out.WriteLine($"  SEARCH PERFORMANCE BENCHMARK REPORT (Dataset: {TotalSeedCount} listings, {IterationCount} runs)");
-        TestContext.Out.WriteLine("==========================================================================================");
-        TestContext.Out.WriteLine($"{"Scenario",-38} | {"Min (ms)",-8} | {"Avg (ms)",-8} | {"Max (ms)",-8} | {"P95 (ms)",-8} | {"Status",-8}");
-        TestContext.Out.WriteLine("------------------------------------------------------------------------------------------");
+        TestContext.Out.WriteLine("======================================================================================================");
+        TestContext.Out.WriteLine($"  APPLICATION IN-MEMORY / FAKE REPO BENCHMARK (Dataset: {TotalSeedCount} listings, {IterationCount} runs)");
+        TestContext.Out.WriteLine("  Note: Measures Application + InMemory overhead only; not a substitute for Cosmos DB production SLA.");
+        TestContext.Out.WriteLine("======================================================================================================");
+        TestContext.Out.WriteLine($"{"Scenario",-43} | {"Min (ms)",-8} | {"Avg (ms)",-8} | {"Max (ms)",-8} | {"P95 (ms)",-8} | {"SLA (ms)",-8} | {"Status",-6}");
+        TestContext.Out.WriteLine("------------------------------------------------------------------------------------------------------");
 
         var sw = new Stopwatch();
 
-        foreach (var (name, action, expectNonEmpty) in scenarios)
+        foreach (var (name, slaMs, action, expectNonEmpty) in scenarios)
         {
             var durations = new List<double>(IterationCount);
 
@@ -236,6 +277,7 @@ public class SearchPerformanceBenchmarkTests
                 {
                     Assert.That(totalCount, Is.EqualTo(0), $"Scenario '{name}' expected zero results.");
                 }
+
                 durations.Add(sw.Elapsed.TotalMilliseconds);
             }
 
@@ -246,98 +288,14 @@ public class SearchPerformanceBenchmarkTests
             var p95Index = (int)Math.Ceiling(durations.Count * 0.95) - 1;
             var p95 = durations[Math.Clamp(p95Index, 0, durations.Count - 1)];
 
-            var passed = p95 <= 2000.0;
+            var passed = p95 <= slaMs;
             var status = passed ? "PASSED" : "FAILED";
 
-            TestContext.Out.WriteLine($"{name,-38} | {min,8:F2} | {avg,8:F2} | {max,8:F2} | {p95,8:F2} | {status,-8}");
+            TestContext.Out.WriteLine($"{name,-43} | {min,8:F2} | {avg,8:F2} | {max,8:F2} | {p95,8:F2} | {slaMs,8:F0} | {status,-6}");
 
-            // AC2: Must be <= 2000 ms (2.0s)
-            Assert.That(p95, Is.LessThanOrEqualTo(2000.0), $"Scenario '{name}' exceeded 2000 ms SLA threshold at P95.");
-            // AC3: 500 listings browse must be <= 3000 ms
-            Assert.That(p95, Is.LessThanOrEqualTo(3000.0));
+            Assert.That(p95, Is.LessThanOrEqualTo(slaMs), $"Scenario '{name}' exceeded {slaMs:F0} ms SLA threshold at P95.");
         }
 
-        TestContext.Out.WriteLine("==========================================================================================");
+        TestContext.Out.WriteLine("======================================================================================================");
     }
-
-    #region Helper Fakes
-
-    private sealed class FakeCampusRepository : ICampusRepository
-    {
-        private readonly Dictionary<string, Campus> _campuses = [];
-
-        public Task<Campus?> GetByIdAsync(string campusId, CancellationToken cancellationToken = default)
-        {
-            _campuses.TryGetValue(campusId, out var campus);
-            return Task.FromResult(campus);
-        }
-
-        public Task AddAsync(Campus campus, CancellationToken cancellationToken = default)
-        {
-            _campuses[campus.Id] = campus;
-            return Task.CompletedTask;
-        }
-    }
-
-    private sealed class FakeCacheService : ICacheService
-    {
-        private readonly Dictionary<string, object> _cache = [];
-
-        public Task<T?> GetAsync<T>(string key, CancellationToken cancellationToken = default)
-        {
-            if (_cache.TryGetValue(key, out var val) && val is T typed)
-            {
-                return Task.FromResult<T?>(typed);
-            }
-            return Task.FromResult<T?>(default);
-        }
-
-        public Task SetAsync<T>(string key, T value, TimeSpan? expiration = null, CancellationToken cancellationToken = default)
-        {
-            if (value is not null)
-            {
-                _cache[key] = value;
-            }
-            return Task.CompletedTask;
-        }
-
-        public Task RemoveAsync(string key, CancellationToken cancellationToken = default)
-        {
-            _cache.Remove(key);
-            return Task.CompletedTask;
-        }
-    }
-
-    private sealed class FakeRoomListingRepository : IRoomListingRepository
-    {
-        private readonly List<RoomListing> _items = [];
-
-        public Task<PagedResult<RoomListing>> GetAvailableVerifiedRoomsByCampusAsync(
-            string campusId, GeoLocation campusLocation, int page, int pageSize, string sortBy, bool descending, CancellationToken cancellationToken = default)
-        {
-            var results = _items.Where(r => r.CampusId == campusId && r.Status == ListingRoomStatus.Available && r.VerificationStatus == VerificationStatus.Verified);
-            results = sortBy switch
-            {
-                "price" => descending ? results.OrderByDescending(r => r.MonthlyRent.Amount).ThenBy(r => r.Id) : results.OrderBy(r => r.MonthlyRent.Amount).ThenBy(r => r.Id),
-                "area" => descending ? results.OrderByDescending(r => r.AreaSquareMeters).ThenBy(r => r.Id) : results.OrderBy(r => r.AreaSquareMeters).ThenBy(r => r.Id),
-                _ => descending ? results.OrderByDescending(r => r.Location.ExactDistanceToKm(campusLocation)).ThenBy(r => r.Id) : results.OrderBy(r => r.Location.ExactDistanceToKm(campusLocation)).ThenBy(r => r.Id)
-            };
-            var list = results.ToList();
-            return Task.FromResult(new PagedResult<RoomListing>(list.Skip((page - 1) * pageSize).Take(pageSize).ToList(), page, pageSize, list.Count));
-        }
-
-        public Task AddAsync(RoomListing roomListing, CancellationToken cancellationToken = default)
-        {
-            _items.Add(roomListing);
-            return Task.CompletedTask;
-        }
-
-        public Task DeleteAsync(string roomId, string campusId, CancellationToken cancellationToken = default)
-        {
-            _items.RemoveAll(item => item.Id == roomId && item.CampusId == campusId);
-            return Task.CompletedTask;
-        }
-    }
-
-    #endregion
 }
