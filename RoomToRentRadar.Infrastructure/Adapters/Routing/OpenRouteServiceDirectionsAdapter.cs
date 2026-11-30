@@ -115,7 +115,8 @@ public sealed class OpenRouteServiceDirectionsAdapter : IDirectionsPort
             Trace.TraceWarning("OpenRouteService directions HTTP request failed ({0}); falling back to straight-line distance.", ex.Message);
             return null;
         }
-        catch (JsonException ex)
+        // InvalidOperationException: valid JSON whose values are of the wrong kind (UC-18 E1).
+        catch (Exception ex) when (ex is JsonException or InvalidOperationException)
         {
             Trace.TraceWarning("OpenRouteService directions JSON parse failed ({0}); falling back to straight-line distance.", ex.Message);
             return null;

@@ -199,6 +199,10 @@ public class OpenRouteServiceDirectionsAdapterTests
 
     [TestCase("{bad-json")]
     [TestCase("""{"features":[]}""")]
+    [TestCase("[]")]
+    [TestCase("""{"features":[null]}""")]
+    [TestCase("""{"features":[{"properties":{"summary":{"distance":"far","duration":10},"segments":[]},"geometry":{"coordinates":[[105.80,21.58],[105.81,21.59]]}}]}""")]
+    [TestCase("""{"features":[{"properties":{"summary":{"distance":100,"duration":10},"segments":[{"steps":[{"type":"left","distance":100,"duration":10,"way_points":[0,1]}]}]},"geometry":{"coordinates":[[105.80,21.58],[105.81,21.59]]}}]}""")]
     [TestCase("""{"features":[{"properties":{"summary":{"distance":100,"duration":10},"segments":[]},"geometry":{"coordinates":[]}}]}""")]
     public async Task GetDirectionsAsync_MalformedOrEmptyResponse_ReturnsNull(string payload)
     {
