@@ -68,6 +68,7 @@ public sealed class PanoramaViewerHtmlBuilder : IPanoramaViewerHtmlBuilder
 </head>
 <body>
 <canvas id="glcanvas"></canvas>
+<canvas id="canvas2d" style="display:none;"></canvas>
 <div id="overlay">
   <div id="loader" style="display:flex;flex-direction:column;align-items:center;gap:10px;">
     <div class="spinner"></div>
@@ -85,7 +86,8 @@ public sealed class PanoramaViewerHtmlBuilder : IPanoramaViewerHtmlBuilder
 (function () {
   const IMAGE_URL = {{safeUrlJson}};
   const CAPTION = {{safeCaptionJson}};
-  const canvas = document.getElementById('glcanvas');
+  const glCanvas = document.getElementById('glcanvas');
+  const canvas2d = document.getElementById('canvas2d');
   const overlay = document.getElementById('overlay');
   const loader = document.getElementById('loader');
   const errorBox = document.getElementById('errorBox');
@@ -100,13 +102,29 @@ public sealed class PanoramaViewerHtmlBuilder : IPanoramaViewerHtmlBuilder
   const MIN_FOV = 35;
   const MAX_FOV = 105;
 
-  const gl = canvas.getContext('webgl') || canvas.getContext('experimental-webgl');
+  const gl = glCanvas.getContext('webgl') || glCanvas.getContext('experimental-webgl');
   let useCanvas2D = !gl;
   let ctx2d = null;
   let loadedImg = null;
   let program = null;
   let texture = null;
   let uYaw, uPitch, uFov, uAspect;
+
+  function showError() {
+    loader.style.display = 'none';
+    errorBox.style.display = 'block';
+    overlay.classList.remove('hidden');
+  }
+
+  function activateCanvas2D() {
+    useCanvas2D = true;
+    glCanvas.style.display = 'none';
+    canvas2d.style.display = 'block';
+    if (!ctx2d) {
+      ctx2d = canvas2d.getContext('2d');
+    }
+    return Boolean(ctx2d);
+  }
 
   function initWebGL() {
     const vsSrc = `
@@ -134,19 +152,34 @@ public sealed class PanoramaViewerHtmlBuilder : IPanoramaViewerHtmlBuilder
         vec3 wDir = vec3(pDir.x * cy + pDir.z * sy, pDir.y, -pDir.x * sy + pDir.z * cy);
         float lon = atan(wDir.x, wDir.z);
         float lat = asin(clamp(wDir.y, -1.0, 1.0));
-        vec2 texCoord = vec2(0.5 + lon / (2.0 * PI), 0.5 - lat / PI);
+        vec2 texCoord = vec2(fract(0.5 + lon / (2.0 * PI)), clamp(0.5 - lat / PI, 0.0, 1.0));
         gl_FragColor = texture2D(uTex, texCoord);
       }`;
     function compile(type, src) {
       const s = gl.createShader(type);
+      if (!s) return null;
       gl.shaderSource(s, src);
       gl.compileShader(s);
+      if (!gl.getShaderParameter(s, gl.COMPILE_STATUS)) {
+        gl.deleteShader(s);
+        return null;
+      }
       return s;
     }
+    const vs = compile(gl.VERTEX_SHADER, vsSrc);
+    const fs = compile(gl.FRAGMENT_SHADER, fsSrc);
+    if (!vs || !fs) return false;
+
     program = gl.createProgram();
-    gl.attachShader(program, compile(gl.VERTEX_SHADER, vsSrc));
-    gl.attachShader(program, compile(gl.FRAGMENT_SHADER, fsSrc));
+    if (!program) return false;
+    gl.attachShader(program, vs);
+    gl.attachShader(program, fs);
     gl.linkProgram(program);
+    if (!gl.getProgramParameter(program, gl.LINK_STATUS)) {
+      gl.deleteProgram(program);
+      program = null;
+      return false;
+    }
     gl.useProgram(program);
 
     const buf = gl.createBuffer();
@@ -160,40 +193,42 @@ public sealed class PanoramaViewerHtmlBuilder : IPanoramaViewerHtmlBuilder
     uPitch = gl.getUniformLocation(program, 'uPitch');
     uFov = gl.getUniformLocation(program, 'uFov');
     uAspect = gl.getUniformLocation(program, 'uAspect');
+    return gl.getError() === gl.NO_ERROR;
   }
 
-  if (!useCanvas2D) {
-    initWebGL();
-  } else {
-    ctx2d = canvas.getContext('2d');
+  if (useCanvas2D || !initWebGL()) {
+    activateCanvas2D();
   }
 
   function resize() {
     const dpr = Math.min(window.devicePixelRatio || 1, 2);
-    canvas.width = Math.max(1, Math.floor(window.innerWidth * dpr));
-    canvas.height = Math.max(1, Math.floor(window.innerHeight * dpr));
-    if (!useCanvas2D) {
-      gl.viewport(0, 0, canvas.width, canvas.height);
+    const width = Math.max(1, Math.floor(window.innerWidth * dpr));
+    const height = Math.max(1, Math.floor(window.innerHeight * dpr));
+    const activeCanvas = useCanvas2D ? canvas2d : glCanvas;
+    activeCanvas.width = width;
+    activeCanvas.height = height;
+    if (!useCanvas2D && gl) {
+      gl.viewport(0, 0, width, height);
     }
     render();
   }
 
   function render() {
     if (!loadedImg) return;
-    if (!useCanvas2D && texture) {
+    if (!useCanvas2D && gl && texture) {
       gl.uniform1f(uYaw, yaw);
       gl.uniform1f(uPitch, pitch);
       gl.uniform1f(uFov, fov);
-      gl.uniform1f(uAspect, canvas.width / Math.max(1, canvas.height));
+      gl.uniform1f(uAspect, glCanvas.width / Math.max(1, glCanvas.height));
       gl.drawArrays(gl.TRIANGLES, 0, 6);
     } else if (ctx2d) {
       const zoom = 75 / fov;
-      const w = canvas.width * zoom * 2;
-      const h = canvas.height * zoom;
+      const w = canvas2d.width * zoom * 2;
+      const h = canvas2d.height * zoom;
       const offsetX = ((-yaw / (Math.PI * 2)) % 1 + 1) % 1;
       const drawX = -offsetX * w;
-      const drawY = (canvas.height - h) / 2 + (pitch / (Math.PI / 2)) * (h * 0.35);
-      ctx2d.clearRect(0, 0, canvas.width, canvas.height);
+      const drawY = (canvas2d.height - h) / 2 + (pitch / (Math.PI / 2)) * (h * 0.35);
+      ctx2d.clearRect(0, 0, canvas2d.width, canvas2d.height);
       ctx2d.drawImage(loadedImg, drawX, drawY, w, h);
       ctx2d.drawImage(loadedImg, drawX + w, drawY, w, h);
     }
@@ -212,28 +247,41 @@ public sealed class PanoramaViewerHtmlBuilder : IPanoramaViewerHtmlBuilder
     img.crossOrigin = 'anonymous';
     img.onload = function () {
       loadedImg = img;
-      if (!useCanvas2D) {
+      let rendererReady = false;
+
+      if (!useCanvas2D && gl) {
         try {
+          while (gl.getError() !== gl.NO_ERROR) { /* clear previous errors */ }
           if (texture) gl.deleteTexture(texture);
           texture = gl.createTexture();
           gl.bindTexture(gl.TEXTURE_2D, texture);
-          gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.REPEAT);
+          gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
           gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
           gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
           gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
           gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, img);
+          rendererReady = Boolean(texture) && gl.getError() === gl.NO_ERROR;
         } catch (e) {
-          useCanvas2D = true;
-          ctx2d = canvas.getContext('2d');
+          rendererReady = false;
         }
+
+        if (!rendererReady) {
+          rendererReady = activateCanvas2D();
+        }
+      } else {
+        rendererReady = activateCanvas2D();
       }
+
+      if (!rendererReady) {
+        showError();
+        return;
+      }
+
       overlay.classList.add('hidden');
       resize();
     };
     img.onerror = function () {
-      loader.style.display = 'none';
-      errorBox.style.display = 'block';
-      overlay.classList.remove('hidden');
+      showError();
     };
     img.src = IMAGE_URL;
   };
@@ -243,51 +291,56 @@ public sealed class PanoramaViewerHtmlBuilder : IPanoramaViewerHtmlBuilder
   let pinchStartDist = 0;
   let pinchStartFov = fov;
 
-  canvas.addEventListener('pointerdown', (e) => {
-    dragging = true;
-    lastX = e.clientX;
-    lastY = e.clientY;
-    canvas.setPointerCapture(e.pointerId);
-  });
-  canvas.addEventListener('pointermove', (e) => {
-    if (!dragging) return;
-    const dx = e.clientX - lastX;
-    const dy = e.clientY - lastY;
-    lastX = e.clientX;
-    lastY = e.clientY;
-    const sensitivity = (fov / 75) * 0.0055;
-    yaw -= dx * sensitivity;
-    pitch = Math.max(-1.42, Math.min(1.42, pitch + dy * sensitivity));
-    render();
-  });
-  canvas.addEventListener('pointerup', () => { dragging = false; });
-  canvas.addEventListener('pointercancel', () => { dragging = false; });
-
-  canvas.addEventListener('wheel', (e) => {
-    e.preventDefault();
-    fov = Math.max(MIN_FOV, Math.min(MAX_FOV, fov + (e.deltaY > 0 ? 5 : -5)));
-    render();
-  }, { passive: false });
-
-  canvas.addEventListener('touchstart', (e) => {
-    if (e.touches.length === 2) {
-      dragging = false;
-      const dx = e.touches[0].clientX - e.touches[1].clientX;
-      const dy = e.touches[0].clientY - e.touches[1].clientY;
-      pinchStartDist = Math.hypot(dx, dy);
-      pinchStartFov = fov;
-    }
-  }, { passive: true });
-  canvas.addEventListener('touchmove', (e) => {
-    if (e.touches.length === 2 && pinchStartDist > 0) {
-      const dx = e.touches[0].clientX - e.touches[1].clientX;
-      const dy = e.touches[0].clientY - e.touches[1].clientY;
-      const dist = Math.hypot(dx, dy);
-      const scale = pinchStartDist / Math.max(1, dist);
-      fov = Math.max(MIN_FOV, Math.min(MAX_FOV, pinchStartFov * scale));
+  function bindInteraction(target) {
+    target.addEventListener('pointerdown', (e) => {
+      dragging = true;
+      lastX = e.clientX;
+      lastY = e.clientY;
+      target.setPointerCapture(e.pointerId);
+    });
+    target.addEventListener('pointermove', (e) => {
+      if (!dragging) return;
+      const dx = e.clientX - lastX;
+      const dy = e.clientY - lastY;
+      lastX = e.clientX;
+      lastY = e.clientY;
+      const sensitivity = (fov / 75) * 0.0055;
+      yaw -= dx * sensitivity;
+      pitch = Math.max(-1.42, Math.min(1.42, pitch + dy * sensitivity));
       render();
-    }
-  }, { passive: true });
+    });
+    target.addEventListener('pointerup', () => { dragging = false; });
+    target.addEventListener('pointercancel', () => { dragging = false; });
+
+    target.addEventListener('wheel', (e) => {
+      e.preventDefault();
+      fov = Math.max(MIN_FOV, Math.min(MAX_FOV, fov + (e.deltaY > 0 ? 5 : -5)));
+      render();
+    }, { passive: false });
+
+    target.addEventListener('touchstart', (e) => {
+      if (e.touches.length === 2) {
+        dragging = false;
+        const dx = e.touches[0].clientX - e.touches[1].clientX;
+        const dy = e.touches[0].clientY - e.touches[1].clientY;
+        pinchStartDist = Math.hypot(dx, dy);
+        pinchStartFov = fov;
+      }
+    }, { passive: true });
+    target.addEventListener('touchmove', (e) => {
+      if (e.touches.length === 2 && pinchStartDist > 0) {
+        const dx = e.touches[0].clientX - e.touches[1].clientX;
+        const dy = e.touches[0].clientY - e.touches[1].clientY;
+        const dist = Math.hypot(dx, dy);
+        const scale = pinchStartDist / Math.max(1, dist);
+        fov = Math.max(MIN_FOV, Math.min(MAX_FOV, pinchStartFov * scale));
+        render();
+      }
+    }, { passive: true });
+  }
+
+  bindInteraction(glCanvas);
+  bindInteraction(canvas2d);
 
   window.addEventListener('resize', resize);
   loadTexture();

@@ -149,7 +149,8 @@ public partial class RoomDetailViewModel : ObservableObject, IQueryAttributable
         Func<string, string, Task<ReportListingDialogResult?>>? openReportDialogAsync = null,
         ITravelTimeService? travelTimeService = null,
         IRoomGalleryService? roomGalleryService = null,
-        INavigationService? navigationService = null)
+        INavigationService? navigationService = null,
+        RoomGalleryViewModel? galleryViewModel = null)
     {
         _roomDetailService = roomDetailService ?? throw new ArgumentNullException(nameof(roomDetailService));
         _errorHandler = errorHandler ?? throw new ArgumentNullException(nameof(errorHandler));
@@ -161,7 +162,7 @@ public partial class RoomDetailViewModel : ObservableObject, IQueryAttributable
         _listingReportService = listingReportService;
         _openReportDialogAsync = openReportDialogAsync;
         _travelTimeService = travelTimeService;
-        Gallery = new RoomGalleryViewModel(
+        Gallery = galleryViewModel ?? new RoomGalleryViewModel(
             navigationService ?? new ShellNavigationService(),
             roomGalleryService);
     }

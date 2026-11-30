@@ -96,6 +96,8 @@
                 x:Name="PanoramaWebView"
                 IsVisible="{Binding IsViewerVisible}"
                 HorizontalOptions="Fill"
+                Navigated="OnWebViewNavigated"
+                Navigating="OnWebViewNavigating"
                 VerticalOptions="Fill">
                 <WebView.Source>
                     <HtmlWebViewSource Html="{Binding ViewerHtml}" />
@@ -139,6 +141,7 @@
             Padding="16,12"
             BackgroundColor="#CC0F172A"
             HorizontalOptions="Center"
+            IsEnabled="{Binding IsControlsEnabled}"
             Spacing="12">
             <Border
                 Padding="12,8"

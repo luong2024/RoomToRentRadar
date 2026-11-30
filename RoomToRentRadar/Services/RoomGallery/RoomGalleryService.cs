@@ -1,4 +1,3 @@
-using System.Collections.Concurrent;
 using System.Net;
 using System.Net.Http.Json;
 using RoomToRentRadar.Models.RoomGallery;
@@ -7,12 +6,15 @@ namespace RoomToRentRadar.Services.RoomGallery;
 
 /// <summary>
 /// Fetches room gallery metadata from GET api/v1/rooms/{roomId}/gallery and caches responses
-/// by ETag using HTTP If-None-Match / 304 Not Modified (AC3).
+/// by ETag using HTTP If-None-Match / 304 Not Modified (AC3), with race-safe cache versioning.
 /// </summary>
 public sealed class RoomGalleryService : IRoomGalleryService
 {
     private readonly HttpClient _httpClient;
-    private readonly ConcurrentDictionary<string, CachedGalleryEntry> _cache = new(StringComparer.OrdinalIgnoreCase);
+    private readonly object _cacheLock = new();
+    private readonly Dictionary<string, CachedGalleryEntry> _cache = new(StringComparer.OrdinalIgnoreCase);
+    private readonly Dictionary<string, long> _invalidationVersions = new(StringComparer.OrdinalIgnoreCase);
+    private long _nextRequestSequence;
 
     public RoomGalleryService(HttpClient httpClient)
     {
@@ -32,26 +34,59 @@ public sealed class RoomGalleryService : IRoomGalleryService
         var normalizedId = roomId.Trim();
         var endpoint = $"api/v1/rooms/{Uri.EscapeDataString(normalizedId)}/gallery";
 
-        using var request = new HttpRequestMessage(HttpMethod.Get, endpoint);
+        CachedGalleryEntry? sentSnapshot = null;
+        long startInvalidationVersion;
+        long requestSequence;
 
-        if (!forceRefresh &&
-            _cache.TryGetValue(normalizedId, out var cached) &&
-            !string.IsNullOrWhiteSpace(cached.ETag))
+        lock (_cacheLock)
         {
-            request.Headers.TryAddWithoutValidation("If-None-Match", cached.ETag);
+            requestSequence = ++_nextRequestSequence;
+            _invalidationVersions.TryGetValue(normalizedId, out startInvalidationVersion);
+
+            if (!forceRefresh &&
+                _cache.TryGetValue(normalizedId, out var existing) &&
+                !string.IsNullOrWhiteSpace(existing.ETag))
+            {
+                sentSnapshot = existing;
+            }
+        }
+
+        using var request = new HttpRequestMessage(HttpMethod.Get, endpoint);
+        if (sentSnapshot is not null)
+        {
+            request.Headers.TryAddWithoutValidation("If-None-Match", sentSnapshot.ETag);
         }
 
         using var response = await _httpClient.SendAsync(request, cancellationToken);
 
-        if (response.StatusCode == HttpStatusCode.NotModified &&
-            _cache.TryGetValue(normalizedId, out var cachedEntry))
+        if (response.StatusCode == HttpStatusCode.NotModified)
         {
-            return RoomGalleryMapper.Clone(cachedEntry.Gallery);
+            bool stillValid;
+            lock (_cacheLock)
+            {
+                _invalidationVersions.TryGetValue(normalizedId, out var currentInvalidationVersion);
+                stillValid = currentInvalidationVersion == startInvalidationVersion;
+            }
+
+            if (stillValid && sentSnapshot is not null)
+            {
+                return RoomGalleryMapper.Clone(sentSnapshot.Gallery);
+            }
+
+            // Cache was invalidated while the conditional request was in flight; re-fetch unconditionally.
+            return await GetGalleryAsync(normalizedId, forceRefresh: true, cancellationToken);
         }
 
         if (response.StatusCode == HttpStatusCode.NotFound)
         {
-            _cache.TryRemove(normalizedId, out _);
+            lock (_cacheLock)
+            {
+                if (_cache.TryGetValue(normalizedId, out var current) && current.RequestSequence <= requestSequence)
+                {
+                    _cache.Remove(normalizedId);
+                }
+            }
+
             return RoomGalleryModel.Empty(normalizedId);
         }
 
@@ -59,20 +94,39 @@ public sealed class RoomGalleryService : IRoomGalleryService
 
         var dto = await response.Content.ReadFromJsonAsync<RoomGalleryApiDto>(cancellationToken: cancellationToken);
         var model = dto is null ? RoomGalleryModel.Empty(normalizedId) : RoomGalleryMapper.ToModel(dto);
-
         var etag = response.Headers.ETag?.ToString();
-        _cache[normalizedId] = new CachedGalleryEntry(model, etag);
+
+        lock (_cacheLock)
+        {
+            _invalidationVersions.TryGetValue(normalizedId, out var currentInvalidationVersion);
+            var wasInvalidated = currentInvalidationVersion != startInvalidationVersion;
+            var hasNewerEntry = _cache.TryGetValue(normalizedId, out var current) && current.RequestSequence > requestSequence;
+
+            if (!wasInvalidated && !hasNewerEntry)
+            {
+                _cache[normalizedId] = new CachedGalleryEntry(model, etag, requestSequence);
+            }
+        }
 
         return RoomGalleryMapper.Clone(model);
     }
 
     public void InvalidateCache(string roomId)
     {
-        if (!string.IsNullOrWhiteSpace(roomId))
+        if (string.IsNullOrWhiteSpace(roomId))
         {
-            _cache.TryRemove(roomId.Trim(), out _);
+            return;
+        }
+
+        var normalizedId = roomId.Trim();
+        lock (_cacheLock)
+        {
+            _cache.Remove(normalizedId);
+            _invalidationVersions[normalizedId] = _invalidationVersions.TryGetValue(normalizedId, out var version)
+                ? version + 1
+                : 1;
         }
     }
 
-    private sealed record CachedGalleryEntry(RoomGalleryModel Gallery, string? ETag);
+    private sealed record CachedGalleryEntry(RoomGalleryModel Gallery, string? ETag, long RequestSequence);
 }

@@ -99,6 +99,7 @@ public static class ServiceCollectionExtensions
         services.AddTransient<ProfileViewModel>();
         services.AddTransient<ProfilePage>();
 
+        services.AddTransient<RoomGalleryViewModel>();
         services.AddTransient<RoomDetailViewModel>();
         services.AddTransient<RoomDetailPage>();
         services.AddTransient<PhotoGalleryViewerViewModel>();

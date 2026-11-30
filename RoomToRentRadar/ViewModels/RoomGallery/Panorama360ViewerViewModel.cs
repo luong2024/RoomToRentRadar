@@ -35,9 +35,17 @@ public partial class Panorama360ViewerViewModel : ObservableObject, IQueryAttrib
     public partial bool HasError { get; set; }
 
     [ObservableProperty]
+    public partial bool IsControlsEnabled { get; set; }
+
+    [ObservableProperty]
     public partial string ErrorMessage { get; set; } = string.Empty;
 
     public bool IsViewerVisible => !HasError;
+
+    public void SetViewerReady(bool isReady)
+    {
+        IsControlsEnabled = isReady && !HasError;
+    }
 
     public bool HasMultiplePanoramas => PanoramaPhotos.Count > 1;
     public bool CanGoPrevious => CurrentIndex > 0;
@@ -121,6 +129,8 @@ public partial class Panorama360ViewerViewModel : ObservableObject, IQueryAttrib
 
     public void LoadCurrentPanorama()
     {
+        IsControlsEnabled = false;
+
         if (PanoramaPhotos.Count == 0)
         {
             HasError = true;

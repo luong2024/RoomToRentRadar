@@ -21,6 +21,7 @@ public partial class RoomGalleryViewModel : ObservableObject
 
     private readonly IRoomGalleryService? _galleryService;
     private readonly INavigationService _navigationService;
+    private long _loadVersion;
     private string _roomTitle = string.Empty;
 
     public ObservableCollection<RoomPhotoModel> Photos { get; } = [];
@@ -75,6 +76,7 @@ public partial class RoomGalleryViewModel : ObservableObject
 
     public void Reset()
     {
+        Interlocked.Increment(ref _loadVersion);
         Photos.Clear();
         SelectedIndex = 0;
         SelectedPhoto = null;
@@ -90,6 +92,7 @@ public partial class RoomGalleryViewModel : ObservableObject
         string? roomTitle = null,
         CancellationToken cancellationToken = default)
     {
+        var requestVersion = Interlocked.Increment(ref _loadVersion);
         _roomTitle = roomTitle ?? string.Empty;
 
         if (!isRoomAvailable)
@@ -109,28 +112,27 @@ public partial class RoomGalleryViewModel : ObservableObject
         try
         {
             IReadOnlyList<RoomPhotoModel> resolvedPhotos = [];
+            var allowFallback = _galleryService is null || string.IsNullOrWhiteSpace(roomId);
 
-            if (_galleryService is not null && !string.IsNullOrWhiteSpace(roomId))
+            if (!allowFallback)
             {
                 try
                 {
-                    var gallery = await _galleryService.GetGalleryAsync(roomId, cancellationToken: cancellationToken);
-                    if (gallery.HasPhotos)
-                    {
-                        resolvedPhotos = gallery.Photos;
-                    }
+                    var gallery = await _galleryService!.GetGalleryAsync(roomId, cancellationToken: cancellationToken);
+                    resolvedPhotos = gallery.Photos;
                 }
-                catch (OperationCanceledException)
+                catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
                 {
                     throw;
                 }
                 catch
                 {
-                    // Fall back to RoomDetail ImageUrls if gallery endpoint is temporarily unavailable.
+                    // Fall back to RoomDetail ImageUrls only when the gallery endpoint fails or times out.
+                    allowFallback = true;
                 }
             }
 
-            if (resolvedPhotos.Count == 0 && fallbackImageUrls is { Count: > 0 })
+            if (allowFallback && fallbackImageUrls is { Count: > 0 })
             {
                 resolvedPhotos = fallbackImageUrls
                     .Where(url => !string.IsNullOrWhiteSpace(url))
@@ -147,7 +149,7 @@ public partial class RoomGalleryViewModel : ObservableObject
                     .ToList();
             }
 
-            if (cancellationToken.IsCancellationRequested)
+            if (cancellationToken.IsCancellationRequested || requestVersion != Volatile.Read(ref _loadVersion))
             {
                 return;
             }
@@ -172,8 +174,11 @@ public partial class RoomGalleryViewModel : ObservableObject
         }
         finally
         {
-            IsLoading = false;
-            NotifyCollectionStateChanged();
+            if (requestVersion == Volatile.Read(ref _loadVersion))
+            {
+                IsLoading = false;
+                NotifyCollectionStateChanged();
+            }
         }
     }
 

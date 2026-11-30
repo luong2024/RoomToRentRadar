@@ -1,8 +1,11 @@
 using Moq;
 using RoomToRentRadar.Core.Constants;
 using RoomToRentRadar.Core.Interfaces;
+using RoomToRentRadar.Models.RoomDetails;
 using RoomToRentRadar.Models.RoomGallery;
+using RoomToRentRadar.Services.RoomDetails;
 using RoomToRentRadar.Services.RoomGallery;
+using RoomToRentRadar.ViewModels.RoomDetails;
 using RoomToRentRadar.ViewModels.RoomGallery;
 
 namespace RoomToRentRadarUnitTests.RoomGallery;
@@ -62,6 +65,41 @@ public class RoomGalleryViewModelTests
     }
 
     [Test]
+    public async Task OpenFullScreenAsync_WhenOpenedAtSpecificPhoto_PassesExactStartIndex()
+    {
+        var navigation = new FakeNavigationService();
+        var serviceMock = new Mock<IRoomGalleryService>();
+        serviceMock
+            .Setup(s => s.GetGalleryAsync("room-001", false, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new RoomGalleryModel
+            {
+                RoomId = "room-001",
+                TotalCount = 3,
+                HasPhotos = true,
+                Has360Photos = false,
+                Photos =
+                [
+                    new RoomPhotoModel { Id = "p0", Url = "https://cdn.test/p0.jpg" },
+                    new RoomPhotoModel { Id = "p1", Url = "https://cdn.test/p1.jpg" },
+                    new RoomPhotoModel { Id = "p2", Url = "https://cdn.test/p2.jpg" }
+                ]
+            });
+
+        var vm = new RoomGalleryViewModel(navigation, serviceMock.Object);
+        await vm.LoadAsync("room-001", isRoomAvailable: true, roomTitle: "ICTU Room");
+
+        await vm.OpenFullScreenCommand.ExecuteAsync(vm.Photos[2]);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(navigation.LastRoute, Is.EqualTo(AppRoutes.PhotoViewer));
+            Assert.That(navigation.LastParameters, Is.Not.Null);
+            Assert.That(navigation.LastParameters![RoomGalleryViewModel.StartIndexQueryKey], Is.EqualTo(2));
+            Assert.That(navigation.LastParameters![RoomGalleryViewModel.RoomTitleQueryKey], Is.EqualTo("ICTU Room"));
+        });
+    }
+
+    [Test]
     public async Task Open360ViewerAsync_AC2_NavigatesToPanoramaViewerWith360Photos()
     {
         var navigation = new FakeNavigationService();
@@ -117,6 +155,28 @@ public class RoomGalleryViewModelTests
     }
 
     [Test]
+    public async Task LoadAsync_WhenGalleryApiReturnsValidEmptyList_DoesNotFallbackToStaleRoomDetailImageUrls()
+    {
+        var serviceMock = new Mock<IRoomGalleryService>();
+        serviceMock
+            .Setup(s => s.GetGalleryAsync("room-empty", false, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(RoomGalleryModel.Empty("room-empty"));
+
+        var vm = new RoomGalleryViewModel(new FakeNavigationService(), serviceMock.Object);
+        await vm.LoadAsync(
+            "room-empty",
+            isRoomAvailable: true,
+            fallbackImageUrls: ["https://cdn.test/deleted-or-hidden.jpg"]);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(vm.Photos, Is.Empty);
+            Assert.That(vm.HasPhotos, Is.False);
+            Assert.That(vm.ShowPlaceholder, Is.True);
+        });
+    }
+
+    [Test]
     public async Task LoadAsync_WhenRoomIsUnavailable_HidesPhotosAndShowsUnavailableMessage()
     {
         var serviceMock = new Mock<IRoomGalleryService>();
@@ -149,6 +209,102 @@ public class RoomGalleryViewModelTests
             Assert.That(vm.Photos, Has.Count.EqualTo(2));
             Assert.That(vm.HasPhotos, Is.True);
             Assert.That(vm.PhotoCounterText, Is.EqualTo("1 / 2"));
+        });
+    }
+
+    [Test]
+    public async Task LoadRoomDetailsAsync_WhenGalleryTimesOutWithTaskCanceledException_PreservesRoomDetailAndFallsBack()
+    {
+        var detailServiceMock = new Mock<IRoomDetailService>();
+        detailServiceMock
+            .Setup(s => s.GetRoomDetailAsync("room-001", It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new RoomDetailModel
+            {
+                Id = "room-001",
+                Title = "Phòng gần ICTU",
+                Status = ListingStatus.Available,
+                ImageUrls = ["https://cdn.test/detail-fallback.jpg"]
+            });
+
+        var galleryServiceMock = new Mock<IRoomGalleryService>();
+        galleryServiceMock
+            .Setup(s => s.GetGalleryAsync("room-001", false, It.IsAny<CancellationToken>()))
+            .ThrowsAsync(new TaskCanceledException("HttpClient timeout"));
+
+        var sessionMock = new Mock<IAuthenticationSessionService>();
+        sessionMock.SetupGet(s => s.IsAuthenticated).Returns(false);
+
+        var errorHandlerMock = new Mock<IErrorHandler>();
+        var galleryVm = new RoomGalleryViewModel(new FakeNavigationService(), galleryServiceMock.Object);
+        var detailVm = new RoomDetailViewModel(
+            detailServiceMock.Object,
+            errorHandlerMock.Object,
+            sessionMock.Object,
+            galleryViewModel: galleryVm)
+        {
+            RoomId = "room-001"
+        };
+
+        await detailVm.LoadRoomDetailsAsync();
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(detailVm.Room, Is.Not.Null);
+            Assert.That(detailVm.HasLoadError, Is.False);
+            Assert.That(detailVm.Gallery.Photos, Has.Count.EqualTo(1));
+            Assert.That(detailVm.Gallery.Photos[0].Url, Is.EqualTo("https://cdn.test/detail-fallback.jpg"));
+        });
+    }
+
+    [Test]
+    public async Task LoadAsync_WhenSupersededByNewerRequest_KeepsIsLoadingTrueUntilNewerRequestCompletes()
+    {
+        var firstTcs = new TaskCompletionSource<RoomGalleryModel>(TaskCreationOptions.RunContinuationsAsynchronously);
+        var secondTcs = new TaskCompletionSource<RoomGalleryModel>(TaskCreationOptions.RunContinuationsAsynchronously);
+
+        var serviceMock = new Mock<IRoomGalleryService>();
+        serviceMock
+            .Setup(s => s.GetGalleryAsync("room-old", false, It.IsAny<CancellationToken>()))
+            .Returns(firstTcs.Task);
+        serviceMock
+            .Setup(s => s.GetGalleryAsync("room-new", false, It.IsAny<CancellationToken>()))
+            .Returns(secondTcs.Task);
+
+        var vm = new RoomGalleryViewModel(new FakeNavigationService(), serviceMock.Object);
+
+        var firstLoad = vm.LoadAsync("room-old", isRoomAvailable: true);
+        var secondLoad = vm.LoadAsync("room-new", isRoomAvailable: true);
+
+        firstTcs.SetResult(new RoomGalleryModel
+        {
+            RoomId = "room-old",
+            TotalCount = 1,
+            HasPhotos = true,
+            Photos = [new RoomPhotoModel { Id = "old-photo", Url = "https://cdn.test/old.jpg" }]
+        });
+        await firstLoad;
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(vm.IsLoading, Is.True);
+            Assert.That(vm.ShowPlaceholder, Is.False);
+            Assert.That(vm.Photos, Is.Empty);
+        });
+
+        secondTcs.SetResult(new RoomGalleryModel
+        {
+            RoomId = "room-new",
+            TotalCount = 1,
+            HasPhotos = true,
+            Photos = [new RoomPhotoModel { Id = "new-photo", Url = "https://cdn.test/new.jpg" }]
+        });
+        await secondLoad;
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(vm.IsLoading, Is.False);
+            Assert.That(vm.Photos, Has.Count.EqualTo(1));
+            Assert.That(vm.Photos[0].Id, Is.EqualTo("new-photo"));
         });
     }
 
