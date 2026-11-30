@@ -45,7 +45,7 @@ public static class ServiceCollectionExtensions
         services.AddSingleton<IAuthenticationPort, HttpAuthAdapter>();
 
         // ApiClient with AuthenticationHeaderHandler for authorized API requests
-        services.AddSingleton<IApiClient>(sp =>
+        services.AddSingleton<ApiClient>(sp =>
         {
             var handler = sp.GetRequiredService<AuthenticationHeaderHandler>();
             var httpClient = new HttpClient(handler)
@@ -55,6 +55,8 @@ public static class ServiceCollectionExtensions
             };
             return new ApiClient(httpClient);
         });
+        services.AddSingleton<IApiClient>(sp => sp.GetRequiredService<ApiClient>());
+        services.AddSingleton<IDeleteApiClient>(sp => sp.GetRequiredService<ApiClient>());
 
         // Route guard service
         services.AddSingleton<IRouteGuardService, RouteGuardService>();
