@@ -19,6 +19,7 @@ public partial class MapSearchViewModel
     {
         _apiClient = apiClient;
         _savedAreas = savedAreas;
+        PolygonCoordinates = new(_polygonCoordinates);
     }
 
     [ObservableProperty]
@@ -160,14 +161,13 @@ public partial class MapSearchViewModel
     public Task OpenSavedAreaAsync(SavedMapArea area)
     {
         if (area.Boundary is not { Length: >= 3 } || area.Boundary.Any(point => point is null) ||
-            !TryMeasureBoundary(area.Boundary.ToList(), out double size, out _) || size < MinimumPolygonAreaSquareMeters)
+            !MapBoundaryGeometry.IsValidBoundary(area.Boundary))
             throw new InvalidDataException("The saved area has an invalid boundary.");
 
         ClearPolygon();
         foreach (var point in area.Boundary)
         {
-            PolygonCoordinates.Add(point);
-            CurrentArea.Vertices.Add(point);
+            _polygonCoordinates.Add(point);
         }
         VertexCount = PolygonCoordinates.Count;
         HasDrawnPolygon = true;

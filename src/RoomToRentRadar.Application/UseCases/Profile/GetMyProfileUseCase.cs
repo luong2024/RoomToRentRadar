@@ -120,6 +120,4 @@ public sealed class GetMyProfileUseCase : IGetMyProfileUseCase
             adminDto);
     }
 
-    public static UserProfileDto MapToDto(UserProfile p) =>
-        MapToDtoAsync(p).GetAwaiter().GetResult();
 }

@@ -23,6 +23,8 @@ public static class RoomDetailServiceRegistration
             ? cosmosOptions.AccountEndpoint
             : configuration["CosmosDb:AccountEndpoint"];
 
+        services.TryAddScoped<IRoomReader>(sp => sp.GetRequiredService<IRoomRepository>());
+
         if (string.Equals(endpoint, "in-memory", StringComparison.OrdinalIgnoreCase))
         {
             services.AddSingleton<InMemoryRoomRepository>();
