@@ -201,11 +201,6 @@ public partial class RoomDetailViewModel : ObservableObject, IQueryAttributable
                 return false;
             }
 
-            if (string.Equals(user.Role, UserRoleConstants.Admin, StringComparison.OrdinalIgnoreCase))
-            {
-                return true;
-            }
-
             return string.Equals(user.Role, UserRoleConstants.Landlord, StringComparison.OrdinalIgnoreCase)
                 && HouseRules?.LandlordId is Guid landlordId
                 && landlordId != Guid.Empty

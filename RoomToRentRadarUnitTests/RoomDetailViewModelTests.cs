@@ -767,7 +767,7 @@ public class RoomDetailViewModelTests
     }
 
     [Test]
-    public void CanEditHouseRules_ShouldBeTrueOnlyForOwnerLandlordOrAdmin()
+    public void CanEditHouseRules_ShouldBeTrueOnlyForOwnerLandlord()
     {
         var ownerId = Guid.NewGuid();
         var otherId = Guid.NewGuid();
@@ -785,7 +785,7 @@ public class RoomDetailViewModelTests
         Assert.That(_viewModel.CanEditHouseRules, Is.True);
 
         _sessionServiceMock.SetupGet(s => s.CurrentUser).Returns(new RoomToRentRadar.Core.Models.Authentication.AuthUser(otherId, "admin@ictu.edu.vn", "ADMIN", "local", true));
-        Assert.That(_viewModel.CanEditHouseRules, Is.True);
+        Assert.That(_viewModel.CanEditHouseRules, Is.False);
     }
 
     [Test]
