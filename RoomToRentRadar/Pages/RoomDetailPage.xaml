@@ -2,6 +2,7 @@
 <ContentPage xmlns="http://schemas.microsoft.com/dotnet/2021/maui"
              xmlns:x="http://schemas.microsoft.com/winfx/2009/xaml"
              xmlns:controls="clr-namespace:RoomToRentRadar.Pages.Controls"
+             xmlns:models="clr-namespace:RoomToRentRadar.Models"
              xmlns:pageModels="clr-namespace:RoomToRentRadar.PageModels"
              x:Class="RoomToRentRadar.Pages.RoomDetailPage"
              x:DataType="pageModels:RoomDetailViewModel"
@@ -127,7 +128,7 @@
                                                ItemSpacing="10" />
                         </CollectionView.ItemsLayout>
                         <CollectionView.ItemTemplate>
-                            <DataTemplate x:DataType="pageModels:RoomPhotoItem">
+                            <DataTemplate x:DataType="models:RoomPhotoItem">
                                 <Border WidthRequest="96"
                                         HeightRequest="62"
                                         BackgroundColor="#312E81"
@@ -237,7 +238,7 @@
                                                        ItemSpacing="12" />
                                 </CollectionView.ItemsLayout>
                                 <CollectionView.ItemTemplate>
-                                    <DataTemplate x:DataType="pageModels:SimilarRoomItemDto">
+                                    <DataTemplate x:DataType="models:SimilarRoomItemDto">
                                         <Border WidthRequest="265"
                                                 BackgroundColor="{AppThemeBinding Light={StaticResource White}, Dark=#1E1E26}"
                                                 Stroke="{AppThemeBinding Light=#E5E7EB, Dark=#32323E}"
@@ -555,7 +556,7 @@
                                         JustifyContent="Start"
                                         AlignItems="Center">
                                 <BindableLayout.ItemTemplate>
-                                    <DataTemplate x:DataType="pageModels:AmenityChipItem">
+                                    <DataTemplate x:DataType="models:AmenityChipItem">
                                         <Border BackgroundColor="{AppThemeBinding Light=#F3F4F6, Dark=#282834}"
                                                 Stroke="{AppThemeBinding Light=#E5E7EB, Dark=#383846}"
                                                 StrokeThickness="1"

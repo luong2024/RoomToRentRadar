@@ -31,7 +31,7 @@ public class HouseRulesSectionViewModelTests
     [Test]
     public void Constructor_InitializesVersionTwoAndSeedsVersionOneHistory()
     {
-        var vm = new HouseRulesSectionViewModel();
+        var vm = new HouseRulesSectionViewModel(new MockHouseRulesService());
 
         Assert.Multiple(() =>
         {
@@ -48,7 +48,7 @@ public class HouseRulesSectionViewModelTests
     [Test]
     public void ToggleEditModeCommand_EntersEditModeAndCopiesCurrentRulesToDrafts()
     {
-        var vm = new HouseRulesSectionViewModel();
+        var vm = new HouseRulesSectionViewModel(new MockHouseRulesService());
 
         vm.ToggleEditModeCommand.Execute(null);
 
@@ -67,7 +67,7 @@ public class HouseRulesSectionViewModelTests
     [Test]
     public void CancelEditCommand_DiscardsDraftChangesAndExitsEditMode()
     {
-        var vm = new HouseRulesSectionViewModel();
+        var vm = new HouseRulesSectionViewModel(new MockHouseRulesService());
         var originalQuietHours = vm.QuietHours;
         vm.ToggleEditModeCommand.Execute(null);
         vm.DraftQuietHours = "21:00 - 06:00";
@@ -86,7 +86,7 @@ public class HouseRulesSectionViewModelTests
     [Test]
     public async Task SaveRulesCommand_EmptyField_SetsValidationErrorAndDoesNotIncrementVersion()
     {
-        var vm = new HouseRulesSectionViewModel();
+        var vm = new HouseRulesSectionViewModel(new MockHouseRulesService());
         vm.ToggleEditModeCommand.Execute(null);
         vm.DraftCookingRules = "   ";
 
@@ -166,7 +166,7 @@ public class HouseRulesSectionViewModelTests
     [Test]
     public void ToggleHistoryCommand_TogglesHistoryAccordion()
     {
-        var vm = new HouseRulesSectionViewModel();
+        var vm = new HouseRulesSectionViewModel(new MockHouseRulesService());
 
         Assert.That(vm.IsHistoryExpanded, Is.False);
         vm.ToggleHistoryCommand.Execute(null);
@@ -194,5 +194,11 @@ public class HouseRulesSectionViewModelTests
             Assert.That(vm.VersionHistory, Has.Count.EqualTo(2));
             Assert.That(vm.VersionHistory[0].Version, Is.EqualTo(2));
         });
+    }
+
+    [Test]
+    public void HouseRulesSectionViewModel_NullService_ThrowsArgumentNullException()
+    {
+        Assert.Throws<ArgumentNullException>(() => new HouseRulesSectionViewModel(null!));
     }
 }

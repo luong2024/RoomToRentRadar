@@ -64,6 +64,13 @@
     <Compile Include="..\RoomToRentRadar\Services\ICommuteService.cs" Link="Linked\Services\ICommuteService.cs" />
     <Compile Include="..\RoomToRentRadar\Services\MockCommuteService.cs" Link="Linked\Services\MockCommuteService.cs" />
     <Compile Include="..\RoomToRentRadar\PageModels\CommuteViewModel.cs" Link="Linked\PageModels\CommuteViewModel.cs" />
+    <Compile Include="..\RoomToRentRadar\Utilities\RoomPhotoFallbackProvider.cs" Link="Linked\Utilities\RoomPhotoFallbackProvider.cs" />
+    <Compile Include="..\RoomToRentRadar\Utilities\CreateListingValidator.cs" Link="Linked\Utilities\CreateListingValidator.cs" />
+    <Compile Include="..\RoomToRentRadar\Utilities\CreateListingDefaults.cs" Link="Linked\Utilities\CreateListingDefaults.cs" />
+    <Compile Include="..\RoomToRentRadar\Utilities\RoomDetailMapper.cs" Link="Linked\Utilities\RoomDetailMapper.cs" />
+    <Compile Include="..\RoomToRentRadar\Models\CreateListingDraftModels.cs" Link="Linked\Models\CreateListingDraftModels.cs" />
+    <Compile Include="..\RoomToRentRadar\Models\RoomDetailUiModels.cs" Link="Linked\Models\RoomDetailUiModels.cs" />
+    <Compile Include="..\RoomToRentRadar\Models\SearchFilterUiModels.cs" Link="Linked\Models\SearchFilterUiModels.cs" />
   </ItemGroup>
 
 </Project>

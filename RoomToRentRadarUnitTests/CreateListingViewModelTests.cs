@@ -39,7 +39,7 @@ public class CreateListingViewModelTests
 
     private static CreateListingViewModel CreateValidViewModel(ILandlordListingService? service = null)
     {
-        var vm = new CreateListingViewModel(service);
+        var vm = new CreateListingViewModel(service ?? new MockLandlordListingService());
         vm.Title = "Phòng khép kín ban công thoáng cách ICTU 350m";
         vm.Description = "Phòng mới xây sạch đẹp, có điều hòa, nóng lạnh, khóa vân tay 24/7 và chỗ để xe riêng.";
         vm.RentText = "1800000";
@@ -55,7 +55,7 @@ public class CreateListingViewModelTests
     [Test]
     public void ValidateForm_EmptyRequiredFields_ReturnsFalseAndSetsFieldErrors()
     {
-        var vm = new CreateListingViewModel();
+        var vm = new CreateListingViewModel(new MockLandlordListingService());
 
         var isValid = vm.ValidateForm();
 
@@ -77,7 +77,7 @@ public class CreateListingViewModelTests
     [Test]
     public void TryAddPhoto_NonJpgOrPngFormat_RejectsFileAndSetsError()
     {
-        var vm = new CreateListingViewModel();
+        var vm = new CreateListingViewModel(new MockLandlordListingService());
 
         var (success, error) = vm.TryAddPhoto("phong_tro.gif", "image/gif", 500_000, "/tmp/phong_tro.gif");
 
@@ -93,7 +93,7 @@ public class CreateListingViewModelTests
     [Test]
     public void TryAddPhoto_ExceedsTenMegabytes_RejectsFileAndSetsError()
     {
-        var vm = new CreateListingViewModel();
+        var vm = new CreateListingViewModel(new MockLandlordListingService());
         long elevenMb = 11L * 1024L * 1024L;
 
         var (success, error) = vm.TryAddPhoto("anh_lon.jpg", "image/jpeg", elevenMb, "/tmp/anh_lon.jpg");
@@ -110,7 +110,7 @@ public class CreateListingViewModelTests
     [Test]
     public void TryAddPhoto_ValidJpgAndPngWithinLimit_AddsAndRenumbersPhotos()
     {
-        var vm = new CreateListingViewModel();
+        var vm = new CreateListingViewModel(new MockLandlordListingService());
 
         var r1 = vm.TryAddPhoto("anh1.jpg", "image/jpeg", 1_200_000, "/tmp/anh1.jpg");
         var r2 = vm.TryAddPhoto("anh2.png", "image/png", 2_400_000, "/tmp/anh2.png", is360: true);
@@ -244,5 +244,11 @@ public class CreateListingViewModelTests
             Assert.That(vm.Photos, Is.Empty);
             Assert.That(vm.HasFormErrorSummary, Is.False);
         });
+    }
+
+    [Test]
+    public void CreateListingViewModel_NullService_ThrowsArgumentNullException()
+    {
+        Assert.Throws<ArgumentNullException>(() => new CreateListingViewModel(null!));
     }
 }
