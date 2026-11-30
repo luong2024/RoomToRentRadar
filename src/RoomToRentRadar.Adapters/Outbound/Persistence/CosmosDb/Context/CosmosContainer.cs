@@ -132,10 +132,17 @@ public sealed class CosmosContainer<T> : ICosmosContainer<T> where T : class
     }
 
     public async Task<IReadOnlyList<T>> QueryAsync(
-        QueryDefinition queryDefinition,
+        CosmosReadQuery<T> query,
         CancellationToken cancellationToken = default)
     {
-        using var iterator = _container.GetItemQueryIterator<T>(queryDefinition);
+        ArgumentNullException.ThrowIfNull(query);
+        cancellationToken.ThrowIfCancellationRequested();
+
+        var requestOptions = query.PartitionKey is not null
+            ? new QueryRequestOptions { PartitionKey = new PartitionKey(query.PartitionKey) }
+            : null;
+
+        using var iterator = _container.GetItemQueryIterator<T>(query.Definition, requestOptions: requestOptions);
         var results = new List<T>();
         while (iterator.HasMoreResults)
         {
@@ -144,12 +151,5 @@ public sealed class CosmosContainer<T> : ICosmosContainer<T> where T : class
         }
 
         return results;
-    }
-
-    public Task<IReadOnlyList<T>> QueryAsync(
-        Func<T, bool> predicate,
-        CancellationToken cancellationToken = default)
-    {
-        throw new NotSupportedException("In-memory predicates are for the in-memory test container. Use QueryDefinition for Cosmos DB.");
     }
 }
