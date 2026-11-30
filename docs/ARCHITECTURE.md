@@ -70,9 +70,10 @@ Create a folder only when it contains code. Do not add empty layers.
   `.cs` files for a page; move logic to the ViewModel or a helper instead.
 - The ViewModels folder is flat; keep feature prefixes in type names (`HomeViewModel`,
   `ListingEditorViewModel`) instead of nested feature folders.
-- Small view-model collaborators (for example `HomeFilterDraft`, `SavedAreaCatalog`) live beside
-  the view models; they hold UI state, formatting, or local persistence/mapping logic and never
-  call MAUI static APIs.
+- View-model collaborators live beside the view models; they hold UI state, paging/API
+  orchestration, formatting, or local persistence/mapping logic and never call MAUI static APIs.
+  Examples: `HomeFilterDraft`, `HomeListingFeed`, `HomeComparisonState`, `HomeAuthSession`,
+  `SavedAreaCatalog`, `MapSavedAreaController`, `MapNotificationsController`.
 
 ### 3.2 MVVM rules
 
