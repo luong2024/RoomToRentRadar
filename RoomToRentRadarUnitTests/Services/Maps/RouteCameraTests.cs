@@ -35,6 +35,26 @@ public class RouteCameraTests
     }
 
     [Test]
+    public void Fit_UnderATallerSheet_KeepsTheRouteHigher()
+    {
+        GeoPoint[] route = [Offset(0, 0), Offset(100, 1000)];
+
+        var (center, width) = RouteCamera.Fit(route, Aspect, RouteCamera.TallSheetShare);
+
+        var height = width * Aspect;
+        var top = center.Latitude + height / 2 / MetersPerDegreeLatitude;
+        Assert.Multiple(() =>
+        {
+            foreach (var point in route)
+            {
+                var fromTop = (top - point.Latitude) * MetersPerDegreeLatitude / height;
+                // 0.46 of the screen is under the taller sheet.
+                Assert.That(fromTop, Is.InRange(0.24, 0.54));
+            }
+        });
+    }
+
+    [Test]
     public void Fit_ARouteOfAFewMetres_KeepsAUsableZoom()
     {
         var (_, width) = RouteCamera.Fit([Offset(0, 0), Offset(3, 3)], Aspect);

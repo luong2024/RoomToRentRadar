@@ -90,7 +90,10 @@ public partial class MapPageModel
         if (route.Path.Count >= 2 && route.CameraFitVersion != _fittedRouteVersion)
         {
             _fittedRouteVersion = route.CameraFitVersion;
-            var (center, width) = RouteCamera.Fit(route.Path, ScreenAspect(_screenBeforeDirections));
+            var (center, width) = RouteCamera.Fit(
+                route.Path,
+                ScreenAspect(_screenBeforeDirections),
+                Directions.NeedsPreciseLocation ? RouteCamera.TallSheetShare : RouteCamera.SheetShare);
             MoveCamera(center, width);
         }
     }

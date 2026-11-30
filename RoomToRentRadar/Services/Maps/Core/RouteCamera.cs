@@ -11,15 +11,22 @@ public static class RouteCamera
     private const double MinimumWidthMeters = 200;
     private const double SideMargin = 1.3;
 
-    // Shares of the map height covered by the from/to bar with its chips, and by the bottom sheet.
+    // Share of the map height covered by the from/to bar with its chips.
     private const double TopShare = 0.24;
-    private const double BottomShare = 0.34;
+
+    /// <summary>Share of the map height under the bottom sheet and the route credit above it.</summary>
+    public const double SheetShare = 0.34;
+
+    /// <summary>The same for the taller sheet that also asks for precise location.</summary>
+    public const double TallSheetShare = 0.46;
 
     private const double MetersPerDegreeLatitude = 110_574.0;
 
     /// <param name="points">At least one point.</param>
     /// <param name="aspect">Map height divided by map width.</param>
-    public static (GeoPoint Center, double WidthMeters) Fit(IReadOnlyList<GeoPoint> points, double aspect)
+    /// <param name="bottomShare">Share of the map height the bottom sheet covers.</param>
+    public static (GeoPoint Center, double WidthMeters) Fit(
+        IReadOnlyList<GeoPoint> points, double aspect, double bottomShare = SheetShare)
     {
         ArgumentNullException.ThrowIfNull(points);
         if (points.Count == 0)
@@ -36,7 +43,7 @@ public static class RouteCamera
         var (widthMeters, _) = MapGeometry.OffsetMeters(new(middle.Latitude, west), new(middle.Latitude, east));
         var (_, heightMeters) = MapGeometry.OffsetMeters(new(south, middle.Longitude), new(north, middle.Longitude));
 
-        var visibleShare = 1.0 - TopShare - BottomShare;
+        var visibleShare = 1.0 - TopShare - bottomShare;
         var cameraWidth = Math.Max(
             MinimumWidthMeters,
             Math.Max(
