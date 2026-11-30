@@ -52,24 +52,7 @@ public sealed class CosmosUserRepository : IUserRepository
             return tracked;
         }
 
-        if (_dbContext.Users is InMemoryCosmosContainer<UserDocument> inMemory)
-        {
-            var match = await inMemory.QueryAsync(
-                u => string.Equals(u.NormalizedEmail, normalized, StringComparison.OrdinalIgnoreCase),
-                cancellationToken);
-            var first = match.FirstOrDefault();
-            if (first is null)
-            {
-                return null;
-            }
-
-            _unitOfWork.TrackUserLoaded(first.Id, first.ETag);
-            return MapToDomain(first);
-        }
-
-        var query = new QueryDefinition("SELECT * FROM c WHERE c.normalizedEmail = @email")
-            .WithParameter("@email", normalized);
-
+        var query = CreateByEmailQuery(normalized);
         var results = await _dbContext.Users.QueryAsync(query, cancellationToken);
         var doc = results.FirstOrDefault();
         if (doc is null)
@@ -103,29 +86,7 @@ public sealed class CosmosUserRepository : IUserRepository
             return await GetByIdAsync(indexedUserId, cancellationToken);
         }
 
-        if (_dbContext.Users is InMemoryCosmosContainer<UserDocument> inMemory)
-        {
-            var match = await inMemory.QueryAsync(
-                u => u.ExternalLogins.Any(el =>
-                    string.Equals(el.Provider, normalizedProvider, StringComparison.OrdinalIgnoreCase) &&
-                    string.Equals(el.ProviderSubject, normalizedSubject, StringComparison.Ordinal)),
-                cancellationToken);
-
-            var first = match.FirstOrDefault();
-            if (first is null)
-            {
-                return null;
-            }
-
-            _unitOfWork.TrackUserLoaded(first.Id, first.ETag);
-            return MapToDomain(first);
-        }
-
-        var query = new QueryDefinition(
-            "SELECT * FROM c WHERE ARRAY_CONTAINS(c.externalLogins, { \"provider\": @provider, \"providerSubject\": @providerSubject }, true)")
-            .WithParameter("@provider", normalizedProvider)
-            .WithParameter("@providerSubject", normalizedSubject);
-
+        var query = CreateByExternalLoginQuery(normalizedProvider, normalizedSubject);
         var results = await _dbContext.Users.QueryAsync(query, cancellationToken);
         var doc = results.FirstOrDefault();
         if (doc is null)
@@ -135,6 +96,39 @@ public sealed class CosmosUserRepository : IUserRepository
 
         _unitOfWork.TrackUserLoaded(doc.Id, doc.ETag);
         return MapToDomain(doc);
+    }
+
+    private static CosmosReadQuery<UserDocument> CreateByEmailQuery(string normalizedEmail)
+    {
+        var definition = new QueryDefinition("SELECT * FROM c WHERE c.normalizedEmail = @email")
+            .WithParameter("@email", normalizedEmail);
+
+        return new CosmosReadQuery<UserDocument>(
+            definition,
+            docs => docs
+                .Where(doc => CosmosRawJson.EqualsString(doc, "normalizedEmail", normalizedEmail))
+                .ToList());
+    }
+
+    private static CosmosReadQuery<UserDocument> CreateByExternalLoginQuery(
+        string normalizedProvider,
+        string normalizedSubject)
+    {
+        var definition = new QueryDefinition(
+            "SELECT * FROM c WHERE ARRAY_CONTAINS(c.externalLogins, { \"provider\": @provider, \"providerSubject\": @providerSubject }, true)")
+            .WithParameter("@provider", normalizedProvider)
+            .WithParameter("@providerSubject", normalizedSubject);
+
+        return new CosmosReadQuery<UserDocument>(
+            definition,
+            docs => docs
+                .Where(doc => CosmosRawJson.ArrayContainsPartialObject(
+                    doc,
+                    "externalLogins",
+                    element =>
+                        CosmosRawJson.EqualsString(element, "provider", normalizedProvider) &&
+                        CosmosRawJson.EqualsString(element, "providerSubject", normalizedSubject)))
+                .ToList());
     }
 
     public async Task<bool> ExistsByEmailAsync(EmailAddress email, CancellationToken cancellationToken = default)

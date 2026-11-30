@@ -11,16 +11,16 @@ public sealed class AddFavouriteUseCase : IAddFavouriteUseCase
     public const int MaxFavouritesPerUser = 200;
 
     private readonly IFavouriteRepository _favouriteRepository;
-    private readonly IRoomRepository _roomRepository;
+    private readonly IRoomReader _roomReader;
     private readonly TimeProvider _timeProvider;
 
     public AddFavouriteUseCase(
         IFavouriteRepository favouriteRepository,
-        IRoomRepository roomRepository,
+        IRoomReader roomReader,
         TimeProvider? timeProvider = null)
     {
         _favouriteRepository = favouriteRepository ?? throw new ArgumentNullException(nameof(favouriteRepository));
-        _roomRepository = roomRepository ?? throw new ArgumentNullException(nameof(roomRepository));
+        _roomReader = roomReader ?? throw new ArgumentNullException(nameof(roomReader));
         _timeProvider = timeProvider ?? TimeProvider.System;
     }
 
@@ -43,12 +43,12 @@ public sealed class AddFavouriteUseCase : IAddFavouriteUseCase
         var existing = await _favouriteRepository.GetByUserAndRoomIdAsync(userId, trimmedRoomId, cancellationToken);
         if (existing is not null)
         {
-            var existingRoom = await _roomRepository.GetByIdAsync(existing.RoomId, cancellationToken);
+            var existingRoom = await _roomReader.GetByIdAsync(existing.RoomId, cancellationToken);
             return FavouriteRoomMapper.ToDto(existing, existingRoom);
         }
 
         // 2. Verify room existence and verification state
-        var room = await _roomRepository.GetByIdAsync(trimmedRoomId, cancellationToken);
+        var room = await _roomReader.GetByIdAsync(trimmedRoomId, cancellationToken);
         if (room is null)
         {
             throw new NotFoundException($"Room with ID '{trimmedRoomId}' was not found.");

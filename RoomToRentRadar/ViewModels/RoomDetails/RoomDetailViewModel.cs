@@ -5,7 +5,10 @@ using RoomToRentRadar.Core.Constants;
 using RoomToRentRadar.Core.Interfaces;
 using RoomToRentRadar.Models.RoomDetails;
 using RoomToRentRadar.Services.RoomDetails;
+using RoomToRentRadar.Services.RoomGallery;
 using RoomToRentRadar.Services.RoomListings;
+using RoomToRentRadar.Shared.Services;
+using RoomToRentRadar.ViewModels.RoomGallery;
 
 namespace RoomToRentRadar.ViewModels.RoomDetails;
 
@@ -18,10 +21,14 @@ public partial class RoomDetailViewModel : ObservableObject, IQueryAttributable
     private readonly Func<string, string, string, string?, Task<bool>>? _displayAlertAsync;
     private readonly IFavouritesService? _favouritesService;
     private readonly IFavoriteFeedbackService? _favoriteFeedbackService;
+    private readonly IListingReportService? _listingReportService;
+    private readonly Func<string, string, Task<ReportListingDialogResult?>>? _openReportDialogAsync;
     private CancellationTokenSource? _loadCts;
     private CancellationTokenSource? _travelCts;
     private readonly ITravelTimeService? _travelTimeService;
     private bool _travelPageActive = true;
+
+    public RoomGalleryViewModel Gallery { get; }
 
     [ObservableProperty] public partial string DestinationLatitude { get; set; } = string.Empty;
     [ObservableProperty] public partial string DestinationLongitude { get; set; } = string.Empty;
@@ -52,6 +59,7 @@ public partial class RoomDetailViewModel : ObservableObject, IQueryAttributable
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(CanToggleFavorite))]
+    [NotifyPropertyChangedFor(nameof(CanReportListing))]
     public partial bool IsBusy { get; set; }
 
     [ObservableProperty]
@@ -87,7 +95,20 @@ public partial class RoomDetailViewModel : ObservableObject, IQueryAttributable
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(CanToggleFavorite))]
+    [NotifyPropertyChangedFor(nameof(CanReportListing))]
     public partial RoomDetailModel? Room { get; set; }
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(CanReportListing))]
+    public partial bool IsReportSubmitting { get; set; }
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(CanReportListing))]
+    public partial bool HasSubmittedReport { get; set; }
+
+    public bool CanReportListing => !IsBusy && !IsReportSubmitting && !HasSubmittedReport && Room is not null;
+
+    internal Func<string, string, Task<ReportListingDialogResult?>>? ReportDialogHandler { get; set; }
 
     [ObservableProperty]
     public partial List<SimilarRoomModel> SimilarRooms { get; set; } = [];
@@ -124,7 +145,12 @@ public partial class RoomDetailViewModel : ObservableObject, IQueryAttributable
         Func<string, string, string, string?, Task<bool>>? displayAlertAsync = null,
         IFavouritesService? favouritesService = null,
         IFavoriteFeedbackService? favoriteFeedbackService = null,
-        ITravelTimeService? travelTimeService = null)
+        IListingReportService? listingReportService = null,
+        Func<string, string, Task<ReportListingDialogResult?>>? openReportDialogAsync = null,
+        ITravelTimeService? travelTimeService = null,
+        IRoomGalleryService? roomGalleryService = null,
+        INavigationService? navigationService = null,
+        RoomGalleryViewModel? galleryViewModel = null)
     {
         _roomDetailService = roomDetailService ?? throw new ArgumentNullException(nameof(roomDetailService));
         _errorHandler = errorHandler ?? throw new ArgumentNullException(nameof(errorHandler));
@@ -133,7 +159,12 @@ public partial class RoomDetailViewModel : ObservableObject, IQueryAttributable
         _displayAlertAsync = displayAlertAsync;
         _favouritesService = favouritesService;
         _favoriteFeedbackService = favoriteFeedbackService;
+        _listingReportService = listingReportService;
+        _openReportDialogAsync = openReportDialogAsync;
         _travelTimeService = travelTimeService;
+        Gallery = galleryViewModel ?? new RoomGalleryViewModel(
+            navigationService ?? new ShellNavigationService(),
+            roomGalleryService);
     }
 
     public void CancelTravelInfo()
@@ -258,6 +289,7 @@ public partial class RoomDetailViewModel : ObservableObject, IQueryAttributable
         {
             IsBusy = true;
             Room = null;
+            Gallery.Reset();
             IsNotFound = false;
             HasLoadError = false;
             StatusMessage = string.Empty;
@@ -286,6 +318,7 @@ public partial class RoomDetailViewModel : ObservableObject, IQueryAttributable
             Title = room.Title;
             IsFavorite = false;
             FavoriteErrorMessage = string.Empty;
+            HasSubmittedReport = false;
             if (_sessionService.IsAuthenticated && _favouritesService is not null)
             {
                 var sessionEpoch = _sessionService.SessionEpoch;
@@ -327,6 +360,8 @@ public partial class RoomDetailViewModel : ObservableObject, IQueryAttributable
 
             // Similar rooms are included in the detail response. An empty list is a valid API result.
             SimilarRooms = room.SimilarRooms ?? [];
+
+            await Gallery.LoadAsync(room.Id, IsAvailable, room.ImageUrls, room.Title, token);
             if (_travelPageActive) await LoadTravelInfoAsync();
         }
         catch (OperationCanceledException) when (token.IsCancellationRequested)
@@ -543,6 +578,101 @@ public partial class RoomDetailViewModel : ObservableObject, IQueryAttributable
         {
             PhoneDialer.Default.Open(phoneNumber);
         }
+    }
+
+    [RelayCommand(AllowConcurrentExecutions = false)]
+    public async Task ReportListingAsync()
+    {
+        if (Room is not { } room || IsBusy || IsReportSubmitting || HasSubmittedReport)
+        {
+            return;
+        }
+
+        if (!_sessionService.IsAuthenticated)
+        {
+            var signIn = await DisplayAlertAsync(
+                "Sign in required",
+                "Please sign in to report this listing.",
+                "Sign in",
+                "Cancel");
+            if (signIn)
+            {
+                await NavigateAsync($"//{AppRoutes.Login}");
+            }
+
+            return;
+        }
+
+        var dialogHandler = _openReportDialogAsync ?? ReportDialogHandler;
+        if (dialogHandler is null)
+        {
+            return;
+        }
+
+        ReportListingDialogResult? dialogResult;
+        try
+        {
+            dialogResult = await dialogHandler(room.Id, room.Title);
+        }
+        catch (Exception ex)
+        {
+            _errorHandler.HandleError(ex);
+            return;
+        }
+
+        if (dialogResult is null || _listingReportService is null)
+        {
+            return;
+        }
+
+        IsReportSubmitting = true;
+        try
+        {
+            var result = await _listingReportService.SubmitReportAsync(
+                room.Id,
+                dialogResult.Reason,
+                dialogResult.Note);
+
+            if (result.IsSuccess)
+            {
+                HasSubmittedReport = true;
+                await ShowFeedbackAsync(
+                    "Report submitted",
+                    "Thank you. Your report has been submitted for moderation review.");
+                return;
+            }
+
+            if (result.IsDuplicate)
+            {
+                HasSubmittedReport = true;
+            }
+
+            await ShowFeedbackAsync(
+                "Report could not be submitted",
+                result.ErrorMessage ?? "Unable to submit report right now. Please try again.");
+        }
+        catch (Exception ex)
+        {
+            _errorHandler.HandleError(ex);
+            await ShowFeedbackAsync(
+                "Report could not be submitted",
+                "Unable to submit report right now. Please try again.");
+        }
+        finally
+        {
+            IsReportSubmitting = false;
+        }
+    }
+
+    private async Task ShowFeedbackAsync(string title, string message)
+    {
+        if (_favoriteFeedbackService is not null)
+        {
+            await _favoriteFeedbackService.ShowMessageAsync(message);
+            return;
+        }
+
+        await DisplayAlertAsync(title, message, "OK", null);
     }
 
     [RelayCommand]

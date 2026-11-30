@@ -1,0 +1,118 @@
+<?xml version="1.0" encoding="utf-8" ?>
+<ContentPage
+    x:Class="RoomToRentRadar.Views.RoomGallery.PhotoGalleryViewerPage"
+    xmlns="http://schemas.microsoft.com/dotnet/2021/maui"
+    xmlns:x="http://schemas.microsoft.com/winfx/2009/xaml"
+    xmlns:f="clr-namespace:Fonts"
+    xmlns:models="clr-namespace:RoomToRentRadar.Models.RoomGallery"
+    xmlns:vm="clr-namespace:RoomToRentRadar.ViewModels.RoomGallery"
+    x:DataType="vm:PhotoGalleryViewerViewModel"
+    BackgroundColor="#0B1120"
+    Shell.NavBarIsVisible="False">
+
+    <Grid RowDefinitions="Auto,*,Auto">
+
+        <!-- Top Bar -->
+        <Grid
+            Grid.Row="0"
+            Padding="16,12"
+            ColumnDefinitions="Auto,*,Auto"
+            ColumnSpacing="12"
+            BackgroundColor="#CC0F172A">
+            <Border
+                Grid.Column="0"
+                Padding="10,6"
+                BackgroundColor="#33FFFFFF"
+                StrokeShape="RoundRectangle 10"
+                StrokeThickness="0">
+                <Border.GestureRecognizers>
+                    <TapGestureRecognizer Command="{Binding CloseCommand}" />
+                </Border.GestureRecognizers>
+                <Label
+                    FontFamily="{x:Static f:FluentUI.FontFamily}"
+                    FontSize="20"
+                    Text="{x:Static f:FluentUI.dismiss_24_regular}"
+                    TextColor="White"
+                    VerticalOptions="Center" />
+            </Border>
+
+            <VerticalStackLayout Grid.Column="1" VerticalOptions="Center">
+                <Label
+                    FontAttributes="Bold"
+                    FontSize="15"
+                    HorizontalTextAlignment="Center"
+                    LineBreakMode="TailTruncation"
+                    MaxLines="1"
+                    Text="{Binding RoomTitle}"
+                    TextColor="White" />
+                <Label
+                    FontSize="12"
+                    HorizontalTextAlignment="Center"
+                    Text="{Binding CounterText}"
+                    TextColor="#94A3B8" />
+            </VerticalStackLayout>
+
+            <!-- Quick switch to 360° Viewer when current photo is 360° -->
+            <Border
+                Grid.Column="2"
+                Padding="10,6"
+                BackgroundColor="#2563EB"
+                IsVisible="{Binding IsCurrentPhoto360}"
+                StrokeShape="RoundRectangle 10"
+                StrokeThickness="0"
+                VerticalOptions="Center">
+                <Border.GestureRecognizers>
+                    <TapGestureRecognizer Command="{Binding Open360ViewerCommand}" />
+                </Border.GestureRecognizers>
+                <HorizontalStackLayout Spacing="4" VerticalOptions="Center">
+                    <Label
+                        FontFamily="{x:Static f:FluentUI.FontFamily}"
+                        FontSize="15"
+                        Text="{x:Static f:FluentUI.image_globe_24_regular}"
+                        TextColor="White"
+                        VerticalOptions="Center" />
+                    <Label
+                        FontAttributes="Bold"
+                        FontSize="12"
+                        Text="360°"
+                        TextColor="White"
+                        VerticalOptions="Center" />
+                </HorizontalStackLayout>
+            </Border>
+        </Grid>
+
+        <!-- Fullscreen Carousel -->
+        <CarouselView
+            Grid.Row="1"
+            ItemsSource="{Binding Photos}"
+            Position="{Binding CurrentIndex, Mode=TwoWay}"
+            Loop="False">
+            <CarouselView.ItemTemplate>
+                <DataTemplate x:DataType="models:RoomPhotoModel">
+                    <Grid Padding="8">
+                        <Image
+                            Aspect="AspectFit"
+                            Source="{Binding CachedThumbnailSource}" />
+                        <Image
+                            Aspect="AspectFit"
+                            Source="{Binding CachedImageSource}" />
+                    </Grid>
+                </DataTemplate>
+            </CarouselView.ItemTemplate>
+        </CarouselView>
+
+        <!-- Caption Footer -->
+        <Border
+            Grid.Row="2"
+            Padding="18,12"
+            BackgroundColor="#CC0F172A"
+            IsVisible="{Binding HasCaption}"
+            StrokeThickness="0">
+            <Label
+                FontSize="13"
+                HorizontalTextAlignment="Center"
+                Text="{Binding CurrentCaption}"
+                TextColor="#E2E8F0" />
+        </Border>
+    </Grid>
+</ContentPage>

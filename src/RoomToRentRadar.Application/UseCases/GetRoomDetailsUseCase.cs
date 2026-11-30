@@ -29,6 +29,7 @@ public class GetRoomDetailsUseCase : IGetRoomDetailsUseCase
         }
 
         var isAvailable = room.Status == RoomStatus.Available;
+        var location = room.IsDisplayable ? room.GetLocation() : null;
 
         var dto = new RoomDetailsDto
         {
@@ -42,8 +43,6 @@ public class GetRoomDetailsUseCase : IGetRoomDetailsUseCase
             Area = room.Area,
             FormattedArea = $"{room.Area} m²",
             Address = isAvailable ? room.Address : string.Empty,
-            Latitude = isAvailable && room.IsVerified ? room.Latitude : null,
-            Longitude = isAvailable && room.IsVerified ? room.Longitude : null,
             ThumbnailUrl = isAvailable ? room.ThumbnailUrl : null,
             ImageUrls = isAvailable ? room.ImageUrls ?? [] : [],
             RoomType = room.RoomType,
@@ -53,6 +52,8 @@ public class GetRoomDetailsUseCase : IGetRoomDetailsUseCase
             HouseRules = room.HouseRules ?? [],
             LandlordPhone = isAvailable ? room.LandlordPhone : string.Empty,
             LastUpdatedDate = room.LastUpdatedDate,
+            Latitude = location?.Latitude,
+            Longitude = location?.Longitude,
             IsVerified = room.IsVerified,
             Status = room.Status.ToString(),
             IsAvailable = isAvailable,
