@@ -213,13 +213,15 @@ Content: rent range slider (0–10M, step 100k) + quick chips (*Under 1.5M*, *Un
 │ 7 rooms on the map              [locate]  │
 │                © OpenStreetMap contributors
 └──────────────────────────────────────────┘
-Draw mode: "Draw your area. Tap the map to add points. Tap the first point to finish."
+Draw mode: "Draw your area. Tap to add points, drag to move them. Tap the first point to finish."
            "4 of 20 points · 2 rooms inside"   [undo] Undo  [x] Clear  [check] Show rooms
 Radius:    dashed circle · "3 rooms within 500 m"  [x] Clear area  [lock] Save area
 ```
 - **Guest:** sign-in sheet over the dimmed map (*Sign in* / *Create account* / *Back to the list*); no search and no location request (BR-AUTH-07).
 - **First open when signed in:** full screen explaining location use (*Allow location* / *Not now, start at my campus*), then the system dialog (BR-LOC-01).
 - The map starts at the user, otherwise at the selected campus; changing the campus chip moves the map and redraws the radius. If an area was already drawn, changing the campus clears that area, moves the map to the new campus and searches around it; while actively drawing vertices, the vertices and camera stay unchanged (UC-06 A4).
+- **Moving points (US05 AC1):** a touch that starts within 24 dp of a point and moves more than 8 dp drags that point; a smaller movement stays a tap, and a drag elsewhere pans the map. The shape turns red while it breaks a rule. *Undo* goes back one change (an added or a moved point).
+- **Editing a searched area:** a drawn area shows its points, and the card says it can be dragged. The first drag opens *Edit your area*: price pins and search controls are hidden, the count follows each change, and the bar shows *Undo*, *Cancel* and *Done* (disabled while the area is invalid). *Done* searches the new area; *Cancel* or *Back* restores the old area and results. Points cannot be dragged while a card, sheet, list or directions are open. Quick radius areas have no points.
 - **Pins:** each room shows its short price (§6). Pins that would overlap at the current zoom share a count bubble; tapping it zooms in, and rooms closer than 20 m to each other are listed instead.
 - **Pin tap:** preview card at the bottom (photo, price, title, area · type, distance to campus, verified; primary *Directions*, locked *Save*, *Share*). The card uses the search result only (`BR-SRCH-07`), so travel times appear in the sheet.
 - **Card tap or drag up:** details sheet over the map, half then full height, without a page change. Half: drag handle is an accessible expand button (≥ 48 dp, TalkBack label), title, rent, deposit, verified, area · type, distance, actions (*Directions*, *Save · soon* locked, *Share*, *Contact*) and photos. Full: header has Back/collapse, title, *Directions* icon button and *Share* icon button, followed by the SCR-ROOM-01 content with its contact bar, over the tab bar. Closing returns to the same map position; *Back* closes one layer at a time (full → half → card → map).
