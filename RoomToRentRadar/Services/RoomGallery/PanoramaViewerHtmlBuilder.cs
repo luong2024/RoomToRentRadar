@@ -6,9 +6,9 @@ namespace RoomToRentRadar.Services.RoomGallery;
 /// Builds a self-contained HTML5 + WebGL equirectangular 360° panorama viewer document
 /// with zero external CDN dependencies and strict URL validation/escaping (AC2).
 /// </summary>
-public static class PanoramaViewerHtmlBuilder
+public sealed class PanoramaViewerHtmlBuilder : IPanoramaViewerHtmlBuilder
 {
-    public static bool IsValidImageUrl(string? imageUrl)
+    public bool IsValidImageUrl(string? imageUrl)
     {
         if (string.IsNullOrWhiteSpace(imageUrl))
         {
@@ -19,7 +19,7 @@ public static class PanoramaViewerHtmlBuilder
                (uri.Scheme == Uri.UriSchemeHttp || uri.Scheme == Uri.UriSchemeHttps);
     }
 
-    public static string Build(string imageUrl, string? caption = null)
+    public string Build(string imageUrl, string? caption = null)
     {
         if (!IsValidImageUrl(imageUrl))
         {

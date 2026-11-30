@@ -1,6 +1,7 @@
 using System.Collections.ObjectModel;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
+using RoomToRentRadar.Core.Interfaces;
 using RoomToRentRadar.Models.RoomGallery;
 using RoomToRentRadar.Services.RoomGallery;
 
@@ -8,11 +9,12 @@ namespace RoomToRentRadar.ViewModels.RoomGallery;
 
 /// <summary>
 /// Interactive 360° panorama viewer ViewModel (AC2).
-/// Delegates HTML5/WebGL document construction to PanoramaViewerHtmlBuilder (SRP).
+/// Delegates HTML5/WebGL document construction to <see cref="IPanoramaViewerHtmlBuilder"/> (SRP/DIP).
 /// </summary>
 public partial class Panorama360ViewerViewModel : ObservableObject, IQueryAttributable
 {
-    private readonly Func<string, Task>? _navigateBackAsync;
+    private readonly IPanoramaViewerHtmlBuilder _htmlBuilder;
+    private readonly INavigationService _navigationService;
 
     public ObservableCollection<RoomPhotoModel> PanoramaPhotos { get; } = [];
 
@@ -42,9 +44,15 @@ public partial class Panorama360ViewerViewModel : ObservableObject, IQueryAttrib
     public bool CanGoNext => CurrentIndex < PanoramaPhotos.Count - 1;
     public string CounterText => PanoramaPhotos.Count == 0 ? "0 / 0" : $"360° ({CurrentIndex + 1} / {PanoramaPhotos.Count})";
 
-    public Panorama360ViewerViewModel(Func<string, Task>? navigateBackAsync = null)
+    public Panorama360ViewerViewModel(
+        IPanoramaViewerHtmlBuilder htmlBuilder,
+        INavigationService navigationService)
     {
-        _navigateBackAsync = navigateBackAsync;
+        ArgumentNullException.ThrowIfNull(htmlBuilder);
+        ArgumentNullException.ThrowIfNull(navigationService);
+
+        _htmlBuilder = htmlBuilder;
+        _navigationService = navigationService;
     }
 
     public void ApplyQueryAttributes(IDictionary<string, object> query)
@@ -109,19 +117,7 @@ public partial class Panorama360ViewerViewModel : ObservableObject, IQueryAttrib
     public void RetryLoad() => LoadCurrentPanorama();
 
     [RelayCommand]
-    public async Task CloseAsync()
-    {
-        if (_navigateBackAsync is not null)
-        {
-            await _navigateBackAsync("..");
-            return;
-        }
-
-        if (Shell.Current is not null)
-        {
-            await Shell.Current.GoToAsync("..");
-        }
-    }
+    public Task CloseAsync() => _navigationService.GoToAsync("..");
 
     public void LoadCurrentPanorama()
     {
@@ -134,7 +130,7 @@ public partial class Panorama360ViewerViewModel : ObservableObject, IQueryAttrib
         }
 
         var current = PanoramaPhotos[Math.Clamp(CurrentIndex, 0, PanoramaPhotos.Count - 1)];
-        if (!PanoramaViewerHtmlBuilder.IsValidImageUrl(current.Url))
+        if (!_htmlBuilder.IsValidImageUrl(current.Url))
         {
             HasError = true;
             ErrorMessage = "The 360° panorama URL is invalid or unsupported.";
@@ -144,6 +140,6 @@ public partial class Panorama360ViewerViewModel : ObservableObject, IQueryAttrib
 
         HasError = false;
         ErrorMessage = string.Empty;
-        ViewerHtml = PanoramaViewerHtmlBuilder.Build(current.Url, current.Caption);
+        ViewerHtml = _htmlBuilder.Build(current.Url, current.Caption);
     }
 }

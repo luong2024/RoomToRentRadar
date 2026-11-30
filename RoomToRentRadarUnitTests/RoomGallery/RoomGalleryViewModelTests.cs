@@ -1,5 +1,6 @@
 using Moq;
 using RoomToRentRadar.Core.Constants;
+using RoomToRentRadar.Core.Interfaces;
 using RoomToRentRadar.Models.RoomGallery;
 using RoomToRentRadar.Services.RoomGallery;
 using RoomToRentRadar.ViewModels.RoomGallery;
@@ -35,7 +36,7 @@ public class RoomGalleryViewModelTests
                 Photos = photos
             });
 
-        var vm = new RoomGalleryViewModel(serviceMock.Object);
+        var vm = new RoomGalleryViewModel(new FakeNavigationService(), serviceMock.Object);
         await vm.LoadAsync("room-001", isRoomAvailable: true, roomTitle: "ICTU Studio");
 
         Assert.Multiple(() =>
@@ -63,9 +64,7 @@ public class RoomGalleryViewModelTests
     [Test]
     public async Task Open360ViewerAsync_AC2_NavigatesToPanoramaViewerWith360Photos()
     {
-        string? navigatedRoute = null;
-        IDictionary<string, object>? navigatedParams = null;
-
+        var navigation = new FakeNavigationService();
         var serviceMock = new Mock<IRoomGalleryService>();
         serviceMock
             .Setup(s => s.GetGalleryAsync("room-001", false, It.IsAny<CancellationToken>()))
@@ -82,21 +81,16 @@ public class RoomGalleryViewModelTests
                 ]
             });
 
-        var vm = new RoomGalleryViewModel(serviceMock.Object, (route, parameters) =>
-        {
-            navigatedRoute = route;
-            navigatedParams = parameters;
-            return Task.CompletedTask;
-        });
+        var vm = new RoomGalleryViewModel(navigation, serviceMock.Object);
 
         await vm.LoadAsync("room-001", isRoomAvailable: true, roomTitle: "Panorama Room");
         await vm.Open360ViewerCommand.ExecuteAsync(null);
 
         Assert.Multiple(() =>
         {
-            Assert.That(navigatedRoute, Is.EqualTo(AppRoutes.PanoramaViewer));
-            Assert.That(navigatedParams, Is.Not.Null);
-            var passedPanoramas = navigatedParams![RoomGalleryViewModel.PhotosQueryKey] as List<RoomPhotoModel>;
+            Assert.That(navigation.LastRoute, Is.EqualTo(AppRoutes.PanoramaViewer));
+            Assert.That(navigation.LastParameters, Is.Not.Null);
+            var passedPanoramas = navigation.LastParameters![RoomGalleryViewModel.PhotosQueryKey] as List<RoomPhotoModel>;
             Assert.That(passedPanoramas, Has.Count.EqualTo(1));
             Assert.That(passedPanoramas![0].Id, Is.EqualTo("pano"));
         });
@@ -110,7 +104,7 @@ public class RoomGalleryViewModelTests
             .Setup(s => s.GetGalleryAsync("room-empty", false, It.IsAny<CancellationToken>()))
             .ReturnsAsync(RoomGalleryModel.Empty("room-empty"));
 
-        var vm = new RoomGalleryViewModel(serviceMock.Object);
+        var vm = new RoomGalleryViewModel(new FakeNavigationService(), serviceMock.Object);
         await vm.LoadAsync("room-empty", isRoomAvailable: true);
 
         Assert.Multiple(() =>
@@ -126,7 +120,7 @@ public class RoomGalleryViewModelTests
     public async Task LoadAsync_WhenRoomIsUnavailable_HidesPhotosAndShowsUnavailableMessage()
     {
         var serviceMock = new Mock<IRoomGalleryService>();
-        var vm = new RoomGalleryViewModel(serviceMock.Object);
+        var vm = new RoomGalleryViewModel(new FakeNavigationService(), serviceMock.Object);
 
         await vm.LoadAsync("room-rented", isRoomAvailable: false, fallbackImageUrls: ["https://cdn.test/old.jpg"]);
 
@@ -147,7 +141,7 @@ public class RoomGalleryViewModelTests
             .Setup(s => s.GetGalleryAsync("room-001", false, It.IsAny<CancellationToken>()))
             .ThrowsAsync(new HttpRequestException("Offline"));
 
-        var vm = new RoomGalleryViewModel(serviceMock.Object);
+        var vm = new RoomGalleryViewModel(new FakeNavigationService(), serviceMock.Object);
         await vm.LoadAsync("room-001", isRoomAvailable: true, fallbackImageUrls: ["https://cdn.test/fallback1.jpg", "https://cdn.test/fallback2.jpg"]);
 
         Assert.Multiple(() =>
@@ -156,5 +150,30 @@ public class RoomGalleryViewModelTests
             Assert.That(vm.HasPhotos, Is.True);
             Assert.That(vm.PhotoCounterText, Is.EqualTo("1 / 2"));
         });
+    }
+
+    private sealed class FakeNavigationService : INavigationService
+    {
+        public string? LastRoute { get; private set; }
+
+        public IDictionary<string, object>? LastParameters { get; private set; }
+
+        public Task GoToAsync(string route)
+        {
+            LastRoute = route;
+            LastParameters = null;
+            return Task.CompletedTask;
+        }
+
+        public Task GoToAsync(string route, IDictionary<string, object> parameters)
+        {
+            LastRoute = route;
+            LastParameters = parameters;
+            return Task.CompletedTask;
+        }
+
+        public void OpenFlyout()
+        {
+        }
     }
 }

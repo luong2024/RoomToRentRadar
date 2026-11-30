@@ -1,6 +1,5 @@
 using System.Collections.Concurrent;
 using System.Net;
-using System.Net.Http.Headers;
 using System.Net.Http.Json;
 using RoomToRentRadar.Models.RoomGallery;
 
@@ -47,7 +46,7 @@ public sealed class RoomGalleryService : IRoomGalleryService
         if (response.StatusCode == HttpStatusCode.NotModified &&
             _cache.TryGetValue(normalizedId, out var cachedEntry))
         {
-            return CloneGallery(cachedEntry.Gallery);
+            return RoomGalleryMapper.Clone(cachedEntry.Gallery);
         }
 
         if (response.StatusCode == HttpStatusCode.NotFound)
@@ -59,12 +58,12 @@ public sealed class RoomGalleryService : IRoomGalleryService
         response.EnsureSuccessStatusCode();
 
         var dto = await response.Content.ReadFromJsonAsync<RoomGalleryApiDto>(cancellationToken: cancellationToken);
-        var model = dto is null ? RoomGalleryModel.Empty(normalizedId) : MapDtoToModel(dto);
+        var model = dto is null ? RoomGalleryModel.Empty(normalizedId) : RoomGalleryMapper.ToModel(dto);
 
         var etag = response.Headers.ETag?.ToString();
         _cache[normalizedId] = new CachedGalleryEntry(model, etag);
 
-        return CloneGallery(model);
+        return RoomGalleryMapper.Clone(model);
     }
 
     public void InvalidateCache(string roomId)
@@ -73,65 +72,6 @@ public sealed class RoomGalleryService : IRoomGalleryService
         {
             _cache.TryRemove(roomId.Trim(), out _);
         }
-    }
-
-    private static RoomGalleryModel MapDtoToModel(RoomGalleryApiDto dto)
-    {
-        var photos = (dto.Photos ?? [])
-            .Where(p => !string.IsNullOrWhiteSpace(p.Url))
-            .OrderBy(p => p.DisplayOrder)
-            .ThenBy(p => p.UploadedAtUtc)
-            .Select(p => new RoomPhotoModel
-            {
-                Id = p.Id,
-                RoomId = string.IsNullOrWhiteSpace(p.RoomId) ? dto.RoomId : p.RoomId,
-                Url = p.Url.Trim(),
-                ThumbnailUrl = string.IsNullOrWhiteSpace(p.ThumbnailUrl) ? p.Url.Trim() : p.ThumbnailUrl.Trim(),
-                Is360 = p.Is360,
-                IsCover = p.IsCover,
-                DisplayOrder = p.DisplayOrder,
-                Width = p.Width,
-                Height = p.Height,
-                Caption = string.IsNullOrWhiteSpace(p.Caption) ? null : p.Caption.Trim(),
-                UploadedAtUtc = p.UploadedAtUtc
-            })
-            .ToList();
-
-        return new RoomGalleryModel
-        {
-            RoomId = dto.RoomId,
-            TotalCount = photos.Count,
-            HasPhotos = photos.Count > 0,
-            Has360Photos = photos.Any(p => p.Is360),
-            Photos = photos
-        };
-    }
-
-    private static RoomGalleryModel CloneGallery(RoomGalleryModel source)
-    {
-        var clonedPhotos = source.Photos.Select(p => new RoomPhotoModel
-        {
-            Id = p.Id,
-            RoomId = p.RoomId,
-            Url = p.Url,
-            ThumbnailUrl = p.ThumbnailUrl,
-            Is360 = p.Is360,
-            IsCover = p.IsCover,
-            DisplayOrder = p.DisplayOrder,
-            Width = p.Width,
-            Height = p.Height,
-            Caption = p.Caption,
-            UploadedAtUtc = p.UploadedAtUtc
-        }).ToList();
-
-        return new RoomGalleryModel
-        {
-            RoomId = source.RoomId,
-            TotalCount = clonedPhotos.Count,
-            HasPhotos = clonedPhotos.Count > 0,
-            Has360Photos = clonedPhotos.Any(p => p.Is360),
-            Photos = clonedPhotos
-        };
     }
 
     private sealed record CachedGalleryEntry(RoomGalleryModel Gallery, string? ETag);

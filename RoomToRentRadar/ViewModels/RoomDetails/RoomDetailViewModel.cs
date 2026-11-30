@@ -7,6 +7,7 @@ using RoomToRentRadar.Models.RoomDetails;
 using RoomToRentRadar.Services.RoomDetails;
 using RoomToRentRadar.Services.RoomGallery;
 using RoomToRentRadar.Services.RoomListings;
+using RoomToRentRadar.Shared.Services;
 using RoomToRentRadar.ViewModels.RoomGallery;
 
 namespace RoomToRentRadar.ViewModels.RoomDetails;
@@ -116,7 +117,8 @@ public partial class RoomDetailViewModel : ObservableObject, IQueryAttributable
         IFavouritesService? favouritesService = null,
         IFavoriteFeedbackService? favoriteFeedbackService = null,
         ITravelTimeService? travelTimeService = null,
-        IRoomGalleryService? roomGalleryService = null)
+        IRoomGalleryService? roomGalleryService = null,
+        INavigationService? navigationService = null)
     {
         _roomDetailService = roomDetailService ?? throw new ArgumentNullException(nameof(roomDetailService));
         _errorHandler = errorHandler ?? throw new ArgumentNullException(nameof(errorHandler));
@@ -127,8 +129,8 @@ public partial class RoomDetailViewModel : ObservableObject, IQueryAttributable
         _favoriteFeedbackService = favoriteFeedbackService;
         _travelTimeService = travelTimeService;
         Gallery = new RoomGalleryViewModel(
-            roomGalleryService,
-            navigateAsync is not null ? (route, _) => navigateAsync(route) : null);
+            navigationService ?? new ShellNavigationService(),
+            roomGalleryService);
     }
 
     public void CancelTravelInfo()

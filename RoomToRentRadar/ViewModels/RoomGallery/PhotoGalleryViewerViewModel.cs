@@ -2,6 +2,7 @@ using System.Collections.ObjectModel;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using RoomToRentRadar.Core.Constants;
+using RoomToRentRadar.Core.Interfaces;
 using RoomToRentRadar.Models.RoomGallery;
 
 namespace RoomToRentRadar.ViewModels.RoomGallery;
@@ -11,7 +12,7 @@ namespace RoomToRentRadar.ViewModels.RoomGallery;
 /// </summary>
 public partial class PhotoGalleryViewerViewModel : ObservableObject, IQueryAttributable
 {
-    private readonly Func<string, IDictionary<string, object>?, Task>? _navigateAsync;
+    private readonly INavigationService _navigationService;
 
     public ObservableCollection<RoomPhotoModel> Photos { get; } = [];
 
@@ -33,9 +34,10 @@ public partial class PhotoGalleryViewerViewModel : ObservableObject, IQueryAttri
     public bool HasCaption => !string.IsNullOrWhiteSpace(CurrentCaption);
     public bool IsCurrentPhoto360 => CurrentPhoto?.Is360 == true;
 
-    public PhotoGalleryViewerViewModel(Func<string, IDictionary<string, object>?, Task>? navigateAsync = null)
+    public PhotoGalleryViewerViewModel(INavigationService navigationService)
     {
-        _navigateAsync = navigateAsync;
+        ArgumentNullException.ThrowIfNull(navigationService);
+        _navigationService = navigationService;
     }
 
     public void ApplyQueryAttributes(IDictionary<string, object> query)
@@ -89,32 +91,11 @@ public partial class PhotoGalleryViewerViewModel : ObservableObject, IQueryAttri
             [RoomGalleryViewModel.RoomTitleQueryKey] = RoomTitle
         };
 
-        if (_navigateAsync is not null)
-        {
-            await _navigateAsync(AppRoutes.PanoramaViewer, parameters);
-            return;
-        }
-
-        if (Shell.Current is not null)
-        {
-            await Shell.Current.GoToAsync(AppRoutes.PanoramaViewer, parameters);
-        }
+        await _navigationService.GoToAsync(AppRoutes.PanoramaViewer, parameters);
     }
 
     [RelayCommand]
-    public async Task CloseAsync()
-    {
-        if (_navigateAsync is not null)
-        {
-            await _navigateAsync("..", null);
-            return;
-        }
-
-        if (Shell.Current is not null)
-        {
-            await Shell.Current.GoToAsync("..");
-        }
-    }
+    public Task CloseAsync() => _navigationService.GoToAsync("..");
 
     private void SyncCurrentPhoto()
     {

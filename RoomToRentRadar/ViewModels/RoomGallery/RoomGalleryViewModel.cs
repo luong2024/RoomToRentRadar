@@ -2,6 +2,7 @@ using System.Collections.ObjectModel;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using RoomToRentRadar.Core.Constants;
+using RoomToRentRadar.Core.Interfaces;
 using RoomToRentRadar.Models.RoomGallery;
 using RoomToRentRadar.Services.RoomGallery;
 
@@ -19,7 +20,7 @@ public partial class RoomGalleryViewModel : ObservableObject
     public const string RoomTitleQueryKey = "RoomTitle";
 
     private readonly IRoomGalleryService? _galleryService;
-    private readonly Func<string, IDictionary<string, object>?, Task>? _navigateAsync;
+    private readonly INavigationService _navigationService;
     private string _roomTitle = string.Empty;
 
     public ObservableCollection<RoomPhotoModel> Photos { get; } = [];
@@ -47,11 +48,12 @@ public partial class RoomGalleryViewModel : ObservableObject
     public string PhotoCounterText => Photos.Count == 0 ? string.Empty : $"{SelectedIndex + 1} / {Photos.Count}";
 
     public RoomGalleryViewModel(
-        IRoomGalleryService? galleryService = null,
-        Func<string, IDictionary<string, object>?, Task>? navigateAsync = null)
+        INavigationService navigationService,
+        IRoomGalleryService? galleryService = null)
     {
+        ArgumentNullException.ThrowIfNull(navigationService);
+        _navigationService = navigationService;
         _galleryService = galleryService;
-        _navigateAsync = navigateAsync;
     }
 
     partial void OnSelectedIndexChanged(int value)
@@ -235,19 +237,8 @@ public partial class RoomGalleryViewModel : ObservableObject
         await NavigateAsync(AppRoutes.PanoramaViewer, parameters);
     }
 
-    private async Task NavigateAsync(string route, IDictionary<string, object> parameters)
-    {
-        if (_navigateAsync is not null)
-        {
-            await _navigateAsync(route, parameters);
-            return;
-        }
-
-        if (Shell.Current is not null)
-        {
-            await Shell.Current.GoToAsync(route, parameters);
-        }
-    }
+    private Task NavigateAsync(string route, IDictionary<string, object> parameters) =>
+        _navigationService.GoToAsync(route, parameters);
 
     private void NotifyCollectionStateChanged()
     {
