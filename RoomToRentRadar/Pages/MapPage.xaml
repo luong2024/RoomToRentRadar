@@ -161,6 +161,7 @@
                           TapCommand="{Binding TapMapCommand}"
                           PinCommand="{Binding TapPinCommand}"
                           ViewportCommand="{Binding ViewportChangedCommand}"
+                          UserMoveCommand="{Binding MapMovedByUserCommand}"
                           SemanticProperties.Description="{strings:LocalizedStrings Key=Map_Title}" />
 
         <!-- Top controls. Empty parts of the overlay let touches reach the map. -->
@@ -687,7 +688,16 @@
             </panels:LazyView.ContentTemplate>
         </panels:LazyView>
 
-        <nav:BottomNavBarControl Grid.Row="1" ActiveRoute="map" />
+        <nav:BottomNavBarControl Grid.Row="1" ActiveRoute="map" IsVisible="{Binding ShowTabBar}" />
+
+        <!-- SCR-MAP-02: directions take the whole screen, including the place of the tab bar. -->
+        <panels:LazyView x:Name="DirectionsHost" Grid.RowSpan="2" IsActive="{Binding Directions.IsOpen}">
+            <panels:LazyView.ContentTemplate>
+                <DataTemplate x:DataType="vm:MapPageModel">
+                    <panels:DirectionsPanel BindingContext="{Binding Directions}" />
+                </DataTemplate>
+            </panels:LazyView.ContentTemplate>
+        </panels:LazyView>
 
         <!-- The full sheet covers the tab bar as well. -->
         <panels:LazyView x:Name="FullPanel" Grid.RowSpan="2" IsActive="{Binding ShowFullDetails}">

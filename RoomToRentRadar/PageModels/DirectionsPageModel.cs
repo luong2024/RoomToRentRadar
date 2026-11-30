@@ -55,11 +55,11 @@ public partial class DirectionsPageModel : ObservableObject
 
     private string _roomId = string.Empty;
     private string _roomTitle = string.Empty;
-    private GeoPoint _destination;
+    private GeoPoint _destination = null!;
     private string _destinationLabel = string.Empty;
     private string _campusName = string.Empty;
-    private GeoPoint _campusPosition;
-    private GeoPoint _originPoint;
+    private GeoPoint _campusPosition = null!;
+    private GeoPoint _originPoint = null!;
     private GeoPoint? _currentPosition;
     private GeoPoint? _previousMovementPoint;
 
@@ -103,7 +103,7 @@ public partial class DirectionsPageModel : ObservableObject
         nameof(IsOpen), nameof(IsLoading), nameof(IsPreview), nameof(IsNavigating), nameof(IsRerouting),
         nameof(IsArrived), nameof(HasError), nameof(CanStart), nameof(ShowReCentre),
         nameof(ShowEstimateNote), nameof(ShowFallbackBanner), nameof(ShowRouteBanner), nameof(ShowBottomBar))]
-    [NotifyPropertyChangedFor(nameof(ShowRouteDetails), nameof(NeedsPreciseLocation))]
+    [NotifyPropertyChangedFor(nameof(ShowRouteDetails), nameof(NeedsPreciseLocation), nameof(ShowTripCard))]
     public partial DirectionsState State { get; set; } = DirectionsState.Closed;
 
     [ObservableProperty]
@@ -127,9 +127,11 @@ public partial class DirectionsPageModel : ObservableObject
     public partial string DestinationText { get; set; } = string.Empty;
 
     [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(MotorbikeChipDescription))]
     public partial string MotorbikeDurationText { get; set; } = string.Empty;
 
     [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(WalkingChipDescription))]
     public partial string WalkingDurationText { get; set; } = string.Empty;
 
     [ObservableProperty]
@@ -154,9 +156,11 @@ public partial class DirectionsPageModel : ObservableObject
     public partial string RemainingStatsText { get; set; } = string.Empty;
 
     [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(NextTurnDescription))]
     public partial string DistanceToTurnText { get; set; } = string.Empty;
 
     [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(NextTurnDescription))]
     public partial string NextTurnInstruction { get; set; } = string.Empty;
 
     [ObservableProperty]
@@ -213,6 +217,15 @@ public partial class DirectionsPageModel : ObservableObject
     public bool IsArrived => State == DirectionsState.Arrived;
 
     public bool HasError => State == DirectionsState.Error;
+
+    /// <summary>The from/to bar gives way to the turn banner while guidance runs.</summary>
+    public bool ShowTripCard => IsLoading || IsPreview || HasError;
+
+    public string MotorbikeChipDescription => $"{AppResources.GetString("Dir_Motorbike", Culture)}, {MotorbikeDurationText}";
+
+    public string WalkingChipDescription => $"{AppResources.GetString("Dir_Walking", Culture)}, {WalkingDurationText}";
+
+    public string NextTurnDescription => $"{DistanceToTurnText}, {NextTurnInstruction}";
 
     public bool IsMotorbike => SelectedMode == TravelMode.Motorbike;
 
@@ -441,6 +454,11 @@ public partial class DirectionsPageModel : ObservableObject
 
         _tracker = new RouteTracker(route, _destination);
         _lastProgress = _tracker.Update(_currentPosition ?? _originPoint);
+        _previousMovementPoint = _currentPosition ?? _originPoint;
+        // Until the user has moved, the arrow points along the first stretch of the route.
+        HeadingDegrees = ComputeBearingDegrees(
+            new(route.Path[0].Latitude, route.Path[0].Longitude),
+            new(route.Path[1].Latitude, route.Path[1].Longitude));
         _rerouteFailedNotice = false;
         RouteBannerText = string.Empty;
         FollowUser = true;
@@ -470,6 +488,10 @@ public partial class DirectionsPageModel : ObservableObject
 
     [RelayCommand]
     private void CloseSteps() => IsStepsOpen = false;
+
+    /// <summary>The arrow of the from/to bar does what the Back button does.</summary>
+    [RelayCommand]
+    private void Back() => HandleBack();
 
     [RelayCommand]
     private void EndGuidance() => Close();
@@ -583,7 +605,6 @@ public partial class DirectionsPageModel : ObservableObject
             OriginIsUserLocation = true;
             _originPoint = userPos;
             _currentPosition = userPos;
-            HeadingDegrees = reading.CourseDegrees;
         }
         else
         {
@@ -712,16 +733,7 @@ public partial class DirectionsPageModel : ObservableObject
             return;
         }
 
-        if (reading.CourseDegrees is >= 0 and < 360 and var course)
-        {
-            HeadingDegrees = course;
-        }
-        else if (_previousMovementPoint is { } prev && MapGeometry.DistanceMeters(prev, position) >= MinBearingStepMeters)
-        {
-            HeadingDegrees = ComputeBearingDegrees(prev, position);
-        }
-
-        _previousMovementPoint = position;
+        TurnTheArrow(position);
         _currentPosition = position;
         _lastProgress = progress;
 
@@ -747,6 +759,21 @@ public partial class DirectionsPageModel : ObservableObject
 
         UpdateActiveTexts(progress);
         _onSceneInvalidated();
+    }
+
+    // The direction actually travelled. The platform's course stays at zero on some devices, and
+    // means nothing while the user stands still; short jitters are ignored.
+    private void TurnTheArrow(GeoPoint position)
+    {
+        if (_previousMovementPoint is not { } previous)
+        {
+            _previousMovementPoint = position;
+        }
+        else if (MapGeometry.DistanceMeters(previous, position) >= MinBearingStepMeters)
+        {
+            HeadingDegrees = ComputeBearingDegrees(previous, position);
+            _previousMovementPoint = position;
+        }
     }
 
     private async Task RerouteAsync(GeoPoint origin, int epoch)

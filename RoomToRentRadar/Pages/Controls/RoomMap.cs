@@ -80,6 +80,7 @@ public sealed partial class RoomMap : ContentView
 
         map.Layers.Add(_tiles);
         map.Layers.Add(_areaLayer);
+        map.Layers.Add(_routeLayer);
         map.Layers.Add(_markerLayer);
         map.Layers.Add(_pinLayer);
         // Drawing and "search this area" assume north is always up.
@@ -168,7 +169,11 @@ public sealed partial class RoomMap : ContentView
         }
     }
 
-    private void OnViewportChanged(object? sender, ViewportChangedEventArgs e) => ScheduleViewportReport();
+    private void OnViewportChanged(object? sender, ViewportChangedEventArgs e)
+    {
+        NoticeUserMove();
+        ScheduleViewportReport();
+    }
 
     private void ScheduleViewportReport() => Dispatcher.Dispatch(() =>
     {
@@ -226,7 +231,16 @@ public sealed partial class RoomMap : ContentView
         // Mercator metres are longer than ground metres away from the equator.
         var groundToMap = 1.0 / Math.Cos(camera.Center.Latitude * Math.PI / 180.0);
         var resolution = camera.WidthMeters * groundToMap / Math.Max(width, 1.0);
-        _control.Map.Navigator.CenterOnAndZoomTo(ToWorld(camera.Center), resolution);
+        _movingCamera = true;
+        try
+        {
+            _control.Map.Navigator.CenterOnAndZoomTo(ToWorld(camera.Center), resolution);
+        }
+        finally
+        {
+            _movingCamera = false;
+        }
+
         ScheduleViewportReport();
     }
 
@@ -254,6 +268,7 @@ public sealed partial class RoomMap : ContentView
         _areaLayer.DataHasChanged();
         _markerLayer.Features = MarkerFeatures(scene).ToArray();
         _markerLayer.DataHasChanged();
+        DrawRoute();
         DrawPins();
         _control.Map.RefreshGraphics();
     }
@@ -344,7 +359,11 @@ public sealed partial class RoomMap : ContentView
             yield return feature;
         }
 
-        if (scene.UserPosition is { } user)
+        if (scene.UserPosition is { } guided && scene.Route is { IsNavigating: true } route)
+        {
+            yield return HeadingArrow(guided, route.HeadingDegrees);
+        }
+        else if (scene.UserPosition is { } user)
         {
             var ocean = Token("Ocean600", "#256D85");
             var world = ToWorld(user);

@@ -52,9 +52,12 @@ public sealed partial class RoomMap
     {
         var scene = Scene ?? MapScene.Empty;
         _groupedMetersPerDip = MetersPerDip();
-        _pinLayer.Features = PinClusterer.Group(scene.Pins, _groupedMetersPerDip, scene.SelectedRoomId)
-            .Select(PinFeature)
-            .ToArray();
+        // Directions show their destination only, whatever the search underneath holds.
+        _pinLayer.Features = scene.Route is { } route
+            ? [PinFeature(new PinCluster([new MapPin(string.Empty, route.Destination, route.DestinationLabel)], true))]
+            : PinClusterer.Group(scene.Pins, _groupedMetersPerDip, scene.SelectedRoomId)
+                .Select(PinFeature)
+                .ToArray();
         _pinLayer.DataHasChanged();
     }
 

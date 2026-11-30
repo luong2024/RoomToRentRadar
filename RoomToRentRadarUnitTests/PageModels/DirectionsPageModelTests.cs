@@ -683,6 +683,30 @@ public class DirectionsPageModelTests
         _location.Received(opensSettings ? 1 : 0).OpenSettings(false);
     }
 
+    [Test]
+    public async Task Arrow_FollowsTheDirectionTravelledNotTheDeviceCourse()
+    {
+        await OpenMapWithSelectionAsync(MapPanel.Preview);
+        await _map.StartDirectionsCommand.ExecuteAsync(null);
+        await _map.Directions.StartGuidanceCommand.ExecuteAsync(null);
+        var atStart = _map.Scene.Route!.HeadingDegrees;
+
+        // East along the second leg, while the device keeps reporting north.
+        RaiseReading(OffsetMeters(20, 200), course: 0);
+        RaiseReading(OffsetMeters(60, 200), course: 0);
+        var moving = _map.Scene.Route!.HeadingDegrees;
+        // A metre of jitter backwards turns nothing.
+        RaiseReading(OffsetMeters(59, 200), course: 0);
+
+        Assert.Multiple(() =>
+        {
+            // The first leg of the test route runs north.
+            Assert.That(Math.Min(atStart!.Value, 360 - atStart.Value), Is.LessThan(0.5));
+            Assert.That(moving, Is.EqualTo(90).Within(0.5));
+            Assert.That(_map.Scene.Route!.HeadingDegrees, Is.EqualTo(moving));
+        });
+    }
+
     private MapPageModel CreateMap() => new(
         _rooms, _campus, _criteria, _session, _navigation, _location, _preferences, _share,
         () => new RoomDetailPageModel(_rooms, _sessionStore),
