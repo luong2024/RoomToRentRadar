@@ -1,3 +1,4 @@
+using System.Net;
 using Moq;
 using RoomToRentRadar.Infrastructure.Api;
 using RoomToRentRadar.Services.RoomListings;
@@ -45,13 +46,20 @@ public sealed class FavouritesServiceTests
     [Test]
     public async Task RemoveFavouriteAsync_DeletesEscapedRoomIdFromExistingApiRoute()
     {
-        var apiClient = new Mock<IDeleteApiClient>();
-        apiClient.Setup(client => client.DeleteAsync("api/v1/favourites/room%20%2F%201", It.IsAny<CancellationToken>()))
-            .Returns(Task.CompletedTask);
+        HttpMethod? method = null;
+        string? path = null;
+        using var httpClient = new HttpClient(new RespondingHandler(request =>
+        {
+            method = request.Method;
+            path = request.RequestUri?.PathAndQuery;
+            return new HttpResponseMessage(HttpStatusCode.NoContent);
+        })) { BaseAddress = new Uri("https://example.test/") };
+        var apiClient = new ApiClient(httpClient);
 
-        await new FavouritesService(Mock.Of<IApiClient>(), apiClient.Object).RemoveFavouriteAsync("room / 1");
+        await new FavouritesService(apiClient, apiClient).RemoveFavouriteAsync("room / 1");
 
-        apiClient.Verify(client => client.DeleteAsync("api/v1/favourites/room%20%2F%201", It.IsAny<CancellationToken>()), Times.Once);
+        Assert.That(method, Is.EqualTo(HttpMethod.Delete));
+        Assert.That(path, Is.EqualTo("/api/v1/favourites/room%20%2F%201"));
     }
 
     [Test]
@@ -64,5 +72,12 @@ public sealed class FavouritesServiceTests
 
         Assert.That(async () => await service.RemoveFavouriteAsync("room-1"),
             Throws.TypeOf<HttpRequestException>());
+    }
+
+    private sealed class RespondingHandler(Func<HttpRequestMessage, HttpResponseMessage> respond) : HttpMessageHandler
+    {
+        protected override Task<HttpResponseMessage> SendAsync(
+            HttpRequestMessage request, CancellationToken cancellationToken) =>
+            Task.FromResult(respond(request));
     }
 }
