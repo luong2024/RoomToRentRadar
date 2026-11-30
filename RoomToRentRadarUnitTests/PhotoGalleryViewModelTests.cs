@@ -100,9 +100,20 @@ public class PhotoGalleryViewModelTests
 
         await vm.OpenRoomDetailCommand.ExecuteAsync(room);
 
-        NUnit.Framework.Assert.That(nav.LastRoute, NUnit.Framework.Is.EqualTo("room-detail-view"));
+        NUnit.Framework.Assert.That(nav.LastRoute, NUnit.Framework.Is.EqualTo("roomdetail"));
         NUnit.Framework.Assert.That(nav.LastParameters, NUnit.Framework.Is.Not.Null);
         NUnit.Framework.Assert.That(nav.LastParameters!["id"], NUnit.Framework.Is.EqualTo("room-ictu-001"));
+    }
+
+    [NUnit.Framework.Test]
+    public async Task RoomListViewModel_OpenFilterCommand_NavigatesToFilterSearch()
+    {
+        var nav = new FakeNavigationService();
+        var vm = new RoomListViewModel(new MockListingsService(), nav);
+
+        await vm.OpenFilterCommand.ExecuteAsync(null);
+
+        NUnit.Framework.Assert.That(nav.LastRoute, NUnit.Framework.Is.EqualTo("//filter-search"));
     }
 
     [NUnit.Framework.Test]
@@ -118,7 +129,7 @@ public class PhotoGalleryViewModelTests
 
         await vm.OpenRoomDetailCommand.ExecuteAsync(pin);
 
-        NUnit.Framework.Assert.That(nav.LastRoute, NUnit.Framework.Is.EqualTo("room-detail-view"));
+        NUnit.Framework.Assert.That(nav.LastRoute, NUnit.Framework.Is.EqualTo("roomdetail"));
         NUnit.Framework.Assert.That(nav.LastParameters, NUnit.Framework.Is.Not.Null);
         NUnit.Framework.Assert.That(nav.LastParameters!["id"], NUnit.Framework.Is.EqualTo("room-map-001"));
     }

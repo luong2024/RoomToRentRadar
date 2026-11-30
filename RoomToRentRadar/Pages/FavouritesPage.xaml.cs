@@ -37,7 +37,7 @@ public partial class FavouritesPage : ContentPage
 
         if (Shell.Current is not null)
         {
-            await Shell.Current.GoToAsync("//room-detail", new Dictionary<string, object>
+            await Shell.Current.GoToAsync("roomdetail", new Dictionary<string, object>
             {
                 ["id"] = selected.Id
             });

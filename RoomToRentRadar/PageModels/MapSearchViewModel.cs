@@ -619,7 +619,7 @@ public partial class MapSearchViewModel : ObservableObject
         if (room is null || _navigationService is null)
             return;
 
-        await _navigationService.GoToAsync("room-detail-view", new Dictionary<string, object>
+        await _navigationService.GoToAsync("roomdetail", new Dictionary<string, object>
         {
             ["id"] = room.Id
         });

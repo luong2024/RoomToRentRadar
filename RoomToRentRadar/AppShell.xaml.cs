@@ -9,7 +9,6 @@ namespace RoomToRentRadar
         public AppShell()
         {
             InitializeComponent();
-            Routing.RegisterRoute("room-detail-view", typeof(RoomDetailPage));
             Routing.RegisterRoute("photo-gallery", typeof(PhotoGalleryModal));
             Routing.RegisterRoute("viewer-360", typeof(Viewer360Page));
             var currentTheme = Application.Current!.RequestedTheme;
