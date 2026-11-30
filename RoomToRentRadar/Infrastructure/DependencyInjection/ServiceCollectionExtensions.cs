@@ -4,8 +4,11 @@ using RoomToRentRadar.Views.Authentication;
 using RoomToRentRadar.ViewModels.Home;
 using RoomToRentRadar.Views.Home;
 using RoomToRentRadar.Services.RoomDetails;
+using RoomToRentRadar.Services.RoomGallery;
 using RoomToRentRadar.ViewModels.RoomDetails;
+using RoomToRentRadar.ViewModels.RoomGallery;
 using RoomToRentRadar.Views.RoomDetails;
+using RoomToRentRadar.Views.RoomGallery;
 using RoomToRentRadar.Services.RoomListings;
 using RoomToRentRadar.Services.MapSearch;
 using RoomToRentRadar.ViewModels.RoomListings;
@@ -65,6 +68,8 @@ public static class ServiceCollectionExtensions
         services.AddSingleton<IProfileService, ProfileService>();
         services.AddSingleton<IProfileUiThreadDispatcher, MauiProfileUiThreadDispatcher>();
         services.AddSingleton<IRoomDetailService, RoomDetailService>();
+        services.AddSingleton<IRoomGalleryService, RoomGalleryService>();
+        services.AddSingleton<IPanoramaViewerHtmlBuilder, PanoramaViewerHtmlBuilder>();
         services.AddSingleton<IListingReportService, ListingReportService>();
         services.AddSingleton<ITravelTimeService, TravelTimeService>();
         services.AddSingleton<IMediaPickerService, MediaPickerService>();
@@ -100,8 +105,13 @@ public static class ServiceCollectionExtensions
         services.AddTransient<ProfileViewModel>();
         services.AddTransient<ProfilePage>();
 
+        services.AddTransient<RoomGalleryViewModel>();
         services.AddTransient<RoomDetailViewModel>();
         services.AddTransient<RoomDetailPage>();
+        services.AddTransient<PhotoGalleryViewerViewModel>();
+        services.AddTransient<PhotoGalleryViewerPage>();
+        services.AddTransient<Panorama360ViewerViewModel>();
+        services.AddTransient<Panorama360ViewerPage>();
         services.AddSingleton(_ => new SavedMapAreaStore(
             Path.Combine(FileSystem.AppDataDirectory, "saved-map-areas.json")));
         services.AddTransient<IMapRoomSearchService, MapRoomSearchService>();

@@ -707,6 +707,8 @@ public class SearchRoomsViewModelTests
     {
         public Task GoToAsync(string route) => Task.CompletedTask;
 
+        public Task GoToAsync(string route, IDictionary<string, object> parameters) => Task.CompletedTask;
+
         public void OpenFlyout()
         {
         }

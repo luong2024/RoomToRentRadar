@@ -106,6 +106,8 @@ public class RoomDetailsViewModelTests
             return Task.CompletedTask;
         }
 
+        public Task GoToAsync(string route, IDictionary<string, object> parameters) => GoToAsync(route);
+
         public void OpenFlyout()
         {
         }
