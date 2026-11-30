@@ -13,8 +13,4 @@ public interface IPhotosApiClient
         IReadOnlyList<ListingPhotoUpload> files,
         ListingPhotoKind kind,
         CancellationToken cancellationToken = default);
-
-    Task<byte[]?> GetMediaBytesAsync(
-        string absoluteUrl,
-        CancellationToken cancellationToken = default);
 }

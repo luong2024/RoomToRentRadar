@@ -1,5 +1,4 @@
-using System.Text.Json;
-using RoomToRentRadar.Services.Api;
+using RoomToRentRadar.Services.Media;
 using RoomToRentRadar.ViewModels;
 
 namespace RoomToRentRadar.Controls;
@@ -13,9 +12,6 @@ public partial class Panorama360View : ContentView
 {
     private const string ViewerRoot = "wwwroot";
     private const string ViewerPage = "pannellum/viewer.html";
-    private const string BridgeViewerReadyType = "viewer-ready";
-    private const string BridgeReadyType = "ready";
-    private const string BridgeErrorType = "error";
 
     private static readonly TimeSpan HandshakeTimeout = TimeSpan.FromSeconds(8);
     private static readonly TimeSpan LayoutPollInterval = TimeSpan.FromMilliseconds(50);
@@ -28,7 +24,7 @@ public partial class Panorama360View : ContentView
         defaultBindingMode: BindingMode.OneWay,
         propertyChanged: OnPhotoPropertyChanged);
 
-    private IPhotosApiClient? _photosApiClient;
+    private IPanoramaImageCache? _panoramaCache;
     private HybridWebView? _webView;
     private TaskCompletionSource<bool>? _viewerReadySignal;
     private TaskCompletionSource<bool>? _panoramaSignal;
@@ -89,10 +85,10 @@ public partial class Panorama360View : ContentView
         base.OnHandlerChanged();
 
         // A ContentView is created by XAML, so constructor injection is not possible.
-        // The photos client is resolved from the handler's MauiContext instead; it is
+        // The panorama cache is resolved from the handler's MauiContext instead; it is
         // registered as a singleton, so holding the reference is safe.
-        if (_photosApiClient is null && Handler?.MauiContext?.Services is { } services)
-            _photosApiClient = services.GetService<IPhotosApiClient>();
+        if (_panoramaCache is null && Handler?.MauiContext?.Services is { } services)
+            _panoramaCache = services.GetService<IPanoramaImageCache>();
     }
 
     private static void OnPhotoPropertyChanged(BindableObject bindable, object? oldValue, object? newValue)
@@ -217,33 +213,17 @@ public partial class Panorama360View : ContentView
 
     private void HandleBridgeMessage(string? message)
     {
-        if (message is not { Length: > 0 })
-            return;
-
-        string? type;
-        try
+        switch (PanoramaBridgeProtocol.Parse(message))
         {
-            using var document = JsonDocument.Parse(message);
-            type = document.RootElement.TryGetProperty("type", out var typeProperty)
-                ? typeProperty.GetString()
-                : null;
-        }
-        catch (JsonException)
-        {
-            return;
-        }
-
-        switch (type)
-        {
-            case BridgeViewerReadyType:
+            case PanoramaBridgeMessage.ViewerReady:
                 _viewerReadySignal?.TrySetResult(true);
                 break;
 
-            case BridgeReadyType:
+            case PanoramaBridgeMessage.Ready:
                 _panoramaSignal?.TrySetResult(true);
                 break;
 
-            case BridgeErrorType:
+            case PanoramaBridgeMessage.Error:
                 _panoramaSignal?.TrySetResult(false);
                 break;
         }
@@ -282,50 +262,15 @@ public partial class Panorama360View : ContentView
 
     private async Task<string> BuildDataUrlAsync(GalleryPhotoItem photo, CancellationToken cancellationToken)
     {
-        var bytes = await ReadPanoramaBytesAsync(photo, cancellationToken)
-            ?? throw new InvalidOperationException("The panorama image could not be downloaded.");
+        var cache = _panoramaCache ??= Handler?.MauiContext?.Services?.GetService<IPanoramaImageCache>();
+        var bytes = cache is null
+            ? null
+            : await cache.GetBytesAsync(photo.Id, photo.FullUrl, cancellationToken);
 
-        if (bytes.Length == 0)
-            throw new InvalidOperationException("The panorama image was empty.");
+        if (bytes is null || bytes.Length == 0)
+            throw new InvalidOperationException("The panorama image could not be downloaded.");
 
         return $"data:image/jpeg;base64,{Convert.ToBase64String(bytes)}";
-    }
-
-    private async Task<byte[]?> ReadPanoramaBytesAsync(
-        GalleryPhotoItem photo,
-        CancellationToken cancellationToken)
-    {
-        var cacheDirectory = Path.Combine(FileSystem.CacheDirectory, "panoramas");
-        Directory.CreateDirectory(cacheDirectory);
-        var cachePath = Path.Combine(cacheDirectory, $"{photo.Id:N}.jpg");
-
-        if (File.Exists(cachePath))
-        {
-            var cached = await File.ReadAllBytesAsync(cachePath, cancellationToken);
-            if (cached.Length > 0)
-                return cached;
-        }
-
-        var client = _photosApiClient ??= Handler?.MauiContext?.Services?.GetService<IPhotosApiClient>();
-        if (client is null)
-            return null;
-
-        var bytes = await client.GetMediaBytesAsync(photo.FullUrl, cancellationToken);
-        if (bytes is null || bytes.Length == 0)
-            return null;
-
-        cancellationToken.ThrowIfCancellationRequested();
-
-        try
-        {
-            await File.WriteAllBytesAsync(cachePath, bytes, cancellationToken);
-        }
-        catch (Exception)
-        {
-            // Caching is best effort; the downloaded bytes are still usable.
-        }
-
-        return bytes;
     }
 
     private void CancelPendingLoad()

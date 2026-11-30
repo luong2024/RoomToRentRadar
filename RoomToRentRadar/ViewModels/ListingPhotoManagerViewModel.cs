@@ -118,14 +118,7 @@ public partial class ListingPhotoManagerViewModel(
         => PickAndUploadAsync(ListingPhotoKind.Panorama, cancellationToken);
 
     [RelayCommand]
-    private void OpenPhoto(GalleryPhotoItem? photo)
-    {
-        if (Photos.Count == 0)
-            return;
-
-        var index = photo is null ? 0 : Photos.IndexOf(photo);
-        Lightbox.OpenCommand.Execute(index < 0 ? 0 : index);
-    }
+    private void OpenPhoto(GalleryPhotoItem? photo) => Lightbox.OpenPhoto(photo);
 
     [RelayCommand]
     private Task GoBackAsync() => navigation.GoBackAsync();

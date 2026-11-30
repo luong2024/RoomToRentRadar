@@ -28,7 +28,12 @@ public static class ServiceCollectionExtensions
         services.AddSingleton<ISavedSearchesApiClient>(provider => provider.GetRequiredService<IApiClient>());
         services.AddSingleton<INotificationsApiClient>(provider => provider.GetRequiredService<IApiClient>());
         services.AddApiClient<IFavouritesApiClient, FavouritesApiClient>(TimeSpan.FromSeconds(15));
-        services.AddApiClient<IPhotosApiClient, PhotosApiClient>(TimeSpan.FromSeconds(15));
+        services.AddApiClient<PhotosApiClient, PhotosApiClient>(TimeSpan.FromSeconds(15));
+        services.AddSingleton<IPhotosApiClient>(provider => provider.GetRequiredService<PhotosApiClient>());
+        services.AddSingleton<IMediaBytesClient>(provider => provider.GetRequiredService<PhotosApiClient>());
+        services.AddSingleton<IPanoramaImageCache>(provider => new PanoramaImageCache(
+            provider.GetRequiredService<IMediaBytesClient>(),
+            Path.Combine(FileSystem.CacheDirectory, "panoramas")));
         services.AddSingleton<IFavouritesService, FavouritesService>();
         services.AddSingleton<IUndoPrompt, SnackbarUndoPrompt>();
         services.AddSingleton<IAlertPrompt, ShellAlertPrompt>();

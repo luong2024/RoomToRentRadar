@@ -294,11 +294,6 @@ public class ListingPhotoManagerViewModelTests
             Uploads.Add((listingId, files, kind));
             return Task.FromResult(UploadResult);
         }
-
-        public Task<byte[]?> GetMediaBytesAsync(
-            string absoluteUrl,
-            CancellationToken cancellationToken = default)
-            => Task.FromResult<byte[]?>(null);
     }
 
     private sealed class FakeNavigationService : INavigationService

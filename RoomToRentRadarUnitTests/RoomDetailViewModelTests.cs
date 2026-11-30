@@ -1308,12 +1308,6 @@ public class RoomDetailViewModelTests
 
         public List<Guid> RequestedIds { get; } = new();
 
-        public List<string> RequestedMediaUrls { get; } = new();
-
-        public byte[]? MediaBytes { get; set; }
-
-        public Exception? MediaException { get; set; }
-
         public Task<ListingPhotosFetchResult> GetPhotosAsync(
             Guid listingId,
             CancellationToken cancellationToken = default)
@@ -1331,17 +1325,6 @@ public class RoomDetailViewModelTests
             ListingPhotoKind kind,
             CancellationToken cancellationToken = default)
             => throw new NotSupportedException("The room detail screen does not upload photos.");
-
-        public Task<byte[]?> GetMediaBytesAsync(
-            string absoluteUrl,
-            CancellationToken cancellationToken = default)
-        {
-            RequestedMediaUrls.Add(absoluteUrl);
-
-            return MediaException is { } exception
-                ? Task.FromException<byte[]?>(exception)
-                : Task.FromResult(MediaBytes);
-        }
     }
 
     private sealed class FakeFavouritesService : IFavouritesService

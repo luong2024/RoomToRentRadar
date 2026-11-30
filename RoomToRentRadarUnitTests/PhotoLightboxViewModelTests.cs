@@ -298,6 +298,68 @@ public class PhotoLightboxViewModelTests
         });
     }
 
+    [Test]
+    public void OpenPhoto_WhenThePhotoBelongsToTheGallery_OpensOnItsSlide()
+    {
+        var lightbox = new PhotoLightboxViewModel();
+        var photos = CreatePhotos(3);
+        lightbox.SetPhotos(photos);
+
+        lightbox.OpenPhoto(photos[2]);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(lightbox.IsOpen, Is.True);
+            Assert.That(lightbox.CurrentIndex, Is.EqualTo(2));
+            Assert.That(lightbox.CurrentPhoto, Is.SameAs(photos[2]));
+        });
+    }
+
+    [Test]
+    public void OpenPhoto_WhenThePhotoIsNull_OpensOnTheFirstSlide()
+    {
+        var lightbox = new PhotoLightboxViewModel();
+        var photos = CreatePhotos(3);
+        lightbox.SetPhotos(photos);
+
+        lightbox.OpenPhoto(null);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(lightbox.IsOpen, Is.True);
+            Assert.That(lightbox.CurrentIndex, Is.Zero);
+            Assert.That(lightbox.CurrentPhoto, Is.SameAs(photos[0]));
+        });
+    }
+
+    [Test]
+    public void OpenPhoto_WhenThePhotoIsNotInTheGallery_OpensOnTheFirstSlide()
+    {
+        var lightbox = new PhotoLightboxViewModel();
+        var photos = CreatePhotos(3);
+        lightbox.SetPhotos(photos);
+        var foreignPhoto = CreatePhoto(9);
+
+        lightbox.OpenPhoto(foreignPhoto);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(lightbox.IsOpen, Is.True);
+            Assert.That(lightbox.CurrentIndex, Is.Zero);
+            Assert.That(lightbox.CurrentPhoto, Is.SameAs(photos[0]));
+        });
+    }
+
+    [Test]
+    public void OpenPhoto_WhenThereAreNoPhotos_DoesNothing()
+    {
+        var lightbox = new PhotoLightboxViewModel();
+
+        lightbox.OpenPhoto(null);
+
+        Assert.That(lightbox.IsOpen, Is.False);
+    }
+
     private static GalleryPhotoItem[] CreatePhotos(int count, int panoramaIndex = -1)
         => Enumerable.Range(0, count)
             .Select(index => CreatePhoto(index, index == panoramaIndex ? ListingPhotoKind.Panorama : ListingPhotoKind.Photo))

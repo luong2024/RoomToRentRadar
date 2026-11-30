@@ -51,6 +51,21 @@ public partial class PhotoLightboxViewModel : ObservableObject
         IsOpen = true;
     }
 
+    /// <summary>
+    /// Opens the lightbox on the slide that shows <paramref name="photo"/>, falling
+    /// back to the first slide when the photo is unknown.
+    /// </summary>
+    public void OpenPhoto(GalleryPhotoItem? photo)
+    {
+        if (Photos.Count == 0)
+        {
+            return;
+        }
+
+        var index = photo is null ? 0 : Photos.IndexOf(photo);
+        OpenCommand.Execute(index < 0 ? 0 : index);
+    }
+
     [RelayCommand]
     private void Close() => IsOpen = false;
 

@@ -316,7 +316,6 @@ public partial class RoomDetailViewModel : ObservableObject, IQueryAttributable
                         ?? throw new InvalidOperationException("The listing detail response was empty.");
                     ShowDetail(detail);
                     State = RoomDetailState.Content;
-                    await LoadCoverPhotoAsync(listingId, cancellationToken);
                     await RefreshFavouriteStateAsync(listingId, cancellationToken);
                     await RefreshContactAsync(cancellationToken);
                     await LoadGalleryAsync(listingId, cancellationToken);
@@ -438,14 +437,7 @@ public partial class RoomDetailViewModel : ObservableObject, IQueryAttributable
     }
 
     [RelayCommand]
-    private void OpenGallery(GalleryPhotoItem? photo)
-    {
-        if (Photos.Count == 0)
-            return;
-
-        var index = photo is null ? 0 : Photos.IndexOf(photo);
-        Lightbox.OpenCommand.Execute(index < 0 ? 0 : index);
-    }
+    private void OpenGallery(GalleryPhotoItem? photo) => Lightbox.OpenPhoto(photo);
 
     private async Task LoadGalleryAsync(Guid listingId, CancellationToken cancellationToken)
     {
@@ -486,6 +478,13 @@ public partial class RoomDetailViewModel : ObservableObject, IQueryAttributable
     {
         Lightbox.SetPhotos(Photos.ToList());
         CoverPhoto = Photos.Count > 0 ? Photos[0] : null;
+
+        if (CoverPhoto is not null)
+        {
+            // The gallery and the hero image share one fetch of the photos endpoint.
+            PhotoSource = CoverPhoto.FullUrl;
+        }
+
         PreviewThumbs = Photos.Skip(1).Take(4).ToList();
         GalleryCountText = Photos.Count == 1 ? "1 ảnh" : $"{Photos.Count} ảnh";
         ViewAllText = Photos.Count == 0 ? "Xem tất cả ảnh" : $"Xem tất cả {Photos.Count} ảnh";
@@ -549,24 +548,6 @@ public partial class RoomDetailViewModel : ObservableObject, IQueryAttributable
         Rules = detail.Rules.ToList();
         HouseRules = detail.HouseRules;
         LandlordPhone = string.Empty;
-    }
-
-    private async Task LoadCoverPhotoAsync(Guid listingId, CancellationToken cancellationToken)
-    {
-        try
-        {
-            var photos = await _apiClient.GetListingPhotosAsync(listingId, cancellationToken);
-            var cover = photos.FirstOrDefault(photo => photo.IsCover) ?? photos.FirstOrDefault();
-            var resolved = Helpers.MediaUrlResolver.Resolve(cover?.Url ?? cover?.ThumbUrl);
-            if (!string.IsNullOrWhiteSpace(resolved))
-            {
-                PhotoSource = resolved;
-            }
-        }
-        catch (Exception)
-        {
-            // Keep the bundled illustration fallback if photo metadata cannot be loaded.
-        }
     }
 
     private async Task RefreshFavouriteStateAsync(Guid listingId, CancellationToken cancellationToken)

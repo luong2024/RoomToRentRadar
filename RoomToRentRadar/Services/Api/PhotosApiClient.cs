@@ -6,7 +6,7 @@ using RoomToRentRadar.Shared.Serialization;
 
 namespace RoomToRentRadar.Services.Api;
 
-public sealed class PhotosApiClient(HttpClient httpClient) : IPhotosApiClient
+public sealed class PhotosApiClient(HttpClient httpClient) : IPhotosApiClient, IMediaBytesClient
 {
     public async Task<ListingPhotosFetchResult> GetPhotosAsync(
         Guid listingId,
