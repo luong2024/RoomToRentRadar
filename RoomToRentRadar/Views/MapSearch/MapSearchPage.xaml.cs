@@ -12,21 +12,12 @@ public partial class MapSearchPage : ContentPage
     private int _draggedAnchorIndex = -1;
     private MapSearchViewModel? _viewModel;
 
-    /// <summary>
-    /// Parameterless constructor for Shell / DataTemplate instantiation with DI service resolution fallback.
-    /// </summary>
-    public MapSearchPage() : this(
-        Application.Current?.Handler?.MauiContext?.Services?.GetService<MapSearchViewModel>()
-        ?? IPlatformApplication.Current?.Services?.GetService<MapSearchViewModel>()
-        ?? new MapSearchViewModel())
-    {
-    }
-
     public MapSearchPage(MapSearchViewModel viewModel)
     {
         InitializeComponent();
         _viewModel = viewModel;
         BindingContext = viewModel;
+        viewModel.AlertHandler = DisplayAlertAsync;
 
         viewModel.OnNavigateBackRequested = async () =>
         {
@@ -230,8 +221,8 @@ public partial class MapSearchPage : ContentPage
 
         double topLat = centerLat + (latSpan / 2.0);
         double bottomLat = centerLat - (latSpan / 2.0);
-        double topMercatorY = MapSearchViewModel.LatitudeToMercatorY(topLat);
-        double bottomMercatorY = MapSearchViewModel.LatitudeToMercatorY(bottomLat);
+        double topMercatorY = MapBoundaryGeometry.LatitudeToMercatorY(topLat);
+        double bottomMercatorY = MapBoundaryGeometry.LatitudeToMercatorY(bottomLat);
         double mercatorSpanY = topMercatorY - bottomMercatorY;
 
         if (Math.Abs(mercatorSpanY) <= 0.0000001)
@@ -243,7 +234,7 @@ public partial class MapSearchPage : ContentPage
             double tY = pt.Y / height;
 
             double mercatorY = topMercatorY - (tY * mercatorSpanY);
-            double lat = MapSearchViewModel.MercatorYToLatitude(mercatorY);
+            double lat = MapBoundaryGeometry.MercatorYToLatitude(mercatorY);
             double lon = centerLon + (relX * lonSpan);
 
             lat = Math.Clamp(lat, -85.0511, 85.0511);
@@ -269,15 +260,15 @@ public partial class MapSearchPage : ContentPage
 
         double topLat = region.Center.Latitude + (region.LatitudeDegrees / 2.0);
         double bottomLat = region.Center.Latitude - (region.LatitudeDegrees / 2.0);
-        double topMercatorY = MapSearchViewModel.LatitudeToMercatorY(topLat);
-        double bottomMercatorY = MapSearchViewModel.LatitudeToMercatorY(bottomLat);
+        double topMercatorY = MapBoundaryGeometry.LatitudeToMercatorY(topLat);
+        double bottomMercatorY = MapBoundaryGeometry.LatitudeToMercatorY(bottomLat);
         double mercatorSpanY = topMercatorY - bottomMercatorY;
 
         double relX = (pt.X / width) - 0.5;
         double tY = pt.Y / height;
 
         double mercatorY = topMercatorY - (tY * mercatorSpanY);
-        double lat = MapSearchViewModel.MercatorYToLatitude(mercatorY);
+        double lat = MapBoundaryGeometry.MercatorYToLatitude(mercatorY);
         double lon = region.Center.Longitude + (relX * region.LongitudeDegrees);
 
         lat = Math.Clamp(lat, -85.0511, 85.0511);
@@ -306,8 +297,8 @@ public partial class MapSearchPage : ContentPage
 
         double topLat = centerLat + (latSpan / 2.0);
         double bottomLat = centerLat - (latSpan / 2.0);
-        double topMercatorY = MapSearchViewModel.LatitudeToMercatorY(topLat);
-        double bottomMercatorY = MapSearchViewModel.LatitudeToMercatorY(bottomLat);
+        double topMercatorY = MapBoundaryGeometry.LatitudeToMercatorY(topLat);
+        double bottomMercatorY = MapBoundaryGeometry.LatitudeToMercatorY(bottomLat);
         double mercatorSpanY = topMercatorY - bottomMercatorY;
 
         if (Math.Abs(mercatorSpanY) <= 0.0000001)
@@ -315,7 +306,7 @@ public partial class MapSearchPage : ContentPage
 
         foreach (var c in coords)
         {
-            double pointMercatorY = MapSearchViewModel.LatitudeToMercatorY(c.Latitude);
+            double pointMercatorY = MapBoundaryGeometry.LatitudeToMercatorY(c.Latitude);
             double tY = (topMercatorY - pointMercatorY) / mercatorSpanY;
             double relX = (c.Longitude - centerLon) / lonSpan;
 

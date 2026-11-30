@@ -9,6 +9,19 @@ public class MapSearchViewModelTests
 {
     private MapSearchViewModel _viewModel = null!;
 
+    // Same closed outlines as Constructor_WithClosedOutlineNearMinimumArea in the domain tests.
+    [TestCase(.000179, false)]
+    [TestCase(.000181, true)]
+    public void CompleteDrawing_WithClosedOutlineNearMinimumArea_EnforcesThreshold(double side, bool accepted)
+    {
+        GeoCoordinate[] outline = [new(0, 0), new(0, side), new(side, side), new(side, 0), new(0, 0)];
+
+        _viewModel.CompleteDrawing(outline);
+
+        Assert.That(_viewModel.HasDrawnPolygon, Is.EqualTo(accepted));
+        Assert.That(_viewModel.PolygonCoordinates, Has.Count.EqualTo(accepted ? 4 : 0));
+    }
+
     [TestCase(.01, true)]
     [TestCase(1.0, true)]
     [TestCase(.000102, false)]
@@ -51,7 +64,6 @@ public class MapSearchViewModelTests
         Assert.That(_viewModel.IsEditingMode, Is.False);
         Assert.That(_viewModel.IsAreaConfirmed, Is.True);
         Assert.That(_viewModel.PolygonCoordinates, Is.EqualTo(original));
-        Assert.That(_viewModel.CurrentArea.Vertices, Is.EqualTo(original));
     }
 
     [Test]
@@ -92,7 +104,7 @@ public class MapSearchViewModelTests
             new(0, 0), new(0, .000003), new(.000020, .000015),
             new(.000020, .0000025), new(.00000025, .0000015), new(.000010, .0000015)
         };
-        Assert.That(MapSearchViewModel.IsSelfIntersecting(points), Is.False);
+        Assert.That(MapBoundaryGeometry.IsSelfIntersecting(points), Is.False);
     }
 
     [Test]
@@ -106,7 +118,7 @@ public class MapSearchViewModelTests
 
         Assert.That(_viewModel.HasDrawnPolygon, Is.True);
         Assert.That(_viewModel.VertexCount, Is.LessThanOrEqualTo(10));
-        Assert.That(MapSearchViewModel.CalculatePolygonAreaSquareMeters(_viewModel.PolygonCoordinates),
+        Assert.That(MapBoundaryGeometry.CalculatePolygonAreaSquareMeters(_viewModel.PolygonCoordinates),
             Is.GreaterThanOrEqualTo(400));
     }
     [Test]
@@ -124,7 +136,7 @@ public class MapSearchViewModelTests
             new(-.01, .01), new(-.01, -.01)
         });
         Assert.That(_viewModel.IsDrawingMode, Is.False);
-        Assert.That(MapSearchViewModel.IsSelfIntersecting(_viewModel.PolygonCoordinates), Is.True);
+        Assert.That(MapBoundaryGeometry.IsSelfIntersecting(_viewModel.PolygonCoordinates), Is.True);
         _viewModel.ClearPolygon();
         Assert.That(_viewModel.PolygonCoordinates, Is.Empty);
     }
@@ -184,7 +196,6 @@ public class MapSearchViewModelTests
         Assert.That(_viewModel.HasDrawnPolygon, Is.True);
         Assert.That(_viewModel.VertexCount, Is.GreaterThanOrEqualTo(3));
         Assert.That(_viewModel.PolygonCoordinates.Count, Is.GreaterThanOrEqualTo(3));
-        Assert.That(_viewModel.CurrentArea.IsValid, Is.True);
         Assert.That(_viewModel.BackButtonText, Is.EqualTo("Home"));
         Assert.That(_viewModel.ShowCompletedToolbar, Is.True);
     }
@@ -205,7 +216,7 @@ public class MapSearchViewModelTests
         // Assert
         Assert.That(_viewModel.HasDrawnPolygon, Is.False);
         Assert.That(_viewModel.VertexCount, Is.EqualTo(0));
-        Assert.That(_viewModel.CurrentArea.IsValid, Is.False);
+        Assert.That(_viewModel.PolygonCoordinates, Is.Empty);
         Assert.That(_viewModel.ShowCompletedToolbar, Is.False);
     }
 
@@ -247,7 +258,6 @@ public class MapSearchViewModelTests
         // Assert
         Assert.That(_viewModel.HasDrawnPolygon, Is.False);
         Assert.That(_viewModel.PolygonCoordinates, Is.Empty);
-        Assert.That(_viewModel.CurrentArea.Vertices, Is.Empty);
         Assert.That(_viewModel.EditAnchorPins, Is.Empty);
         Assert.That(_viewModel.VertexCount, Is.EqualTo(0));
         Assert.That(_viewModel.CanStartDrawing, Is.True);
@@ -324,7 +334,7 @@ public class MapSearchViewModelTests
     }
 
     [Test]
-    public void UpdateAnchorPosition_ShouldUpdatePolygonCoordinatesAndAreaVertices()
+    public void UpdateAnchorPosition_ShouldUpdatePolygonCoordinatesAndEditPin()
     {
         // Arrange
         var testPoints = new List<GeoCoordinate>
@@ -344,7 +354,6 @@ public class MapSearchViewModelTests
 
         // Assert
         Assert.That(_viewModel.PolygonCoordinates[1], Is.EqualTo(updatedCoord));
-        Assert.That(_viewModel.CurrentArea.Vertices[1], Is.EqualTo(updatedCoord));
         Assert.That(_viewModel.EditAnchorPins[1].Latitude, Is.EqualTo(updatedCoord.Latitude));
         Assert.That(_viewModel.EditAnchorPins[1].Longitude, Is.EqualTo(updatedCoord.Longitude));
     }
@@ -421,7 +430,7 @@ public class MapSearchViewModelTests
         {
             alertCalled = true;
             Assert.That(title, Does.Contain("Confirmed"));
-            Assert.That(message, Does.Contain("T05.2"));
+            Assert.That(message, Is.EqualTo("Search boundary with 3 vertices has been recorded."));
             return Task.CompletedTask;
         };
 
@@ -466,7 +475,7 @@ public class MapSearchViewModelTests
         };
 
         // Act
-        var result = MapSearchViewModel.RamerDouglasPeucker(points, 0.001);
+        var result = MapBoundaryGeometry.RamerDouglasPeucker(points, 0.001);
 
         // Assert: Collinear points should simplify to just start and end (2 points)
         Assert.That(result.Count, Is.EqualTo(2));
@@ -487,7 +496,7 @@ public class MapSearchViewModelTests
         };
 
         // Act
-        var result = MapSearchViewModel.DeduplicatePoints(points);
+        var result = MapBoundaryGeometry.DeduplicatePoints(points);
 
         // Assert
         Assert.That(result.Count, Is.EqualTo(2));
@@ -506,7 +515,7 @@ public class MapSearchViewModelTests
         };
 
         // Act
-        double area = MapSearchViewModel.CalculatePolygonArea(triangle);
+        double area = MapBoundaryGeometry.CalculatePolygonArea(triangle);
 
         // Assert
         Assert.That(area, Is.EqualTo(6182.0).Within(50.0));
@@ -529,8 +538,7 @@ public class MapSearchViewModelTests
         {
             alertCalled = true;
             Assert.That(title, Is.EqualTo("Search Area Confirmed"));
-            Assert.That(message, Does.Contain("3 vertices"));
-            Assert.That(message, Does.Contain("T05.2"));
+            Assert.That(message, Is.EqualTo("Search boundary with 3 vertices has been recorded."));
             return Task.CompletedTask;
         };
 
@@ -567,7 +575,7 @@ public class MapSearchViewModelTests
     public void LatitudeToMercatorY_AtEquator_ShouldReturnZero()
     {
         // Act
-        double y = MapSearchViewModel.LatitudeToMercatorY(0.0);
+        double y = MapBoundaryGeometry.LatitudeToMercatorY(0.0);
 
         // Assert
         Assert.That(y, Is.EqualTo(0.0).Within(1e-9));
@@ -581,8 +589,8 @@ public class MapSearchViewModelTests
     public void MercatorProjection_RoundTrip_ShouldPreserveLatitude(double inputLat)
     {
         // Act
-        double mercatorY = MapSearchViewModel.LatitudeToMercatorY(inputLat);
-        double roundTripLat = MapSearchViewModel.MercatorYToLatitude(mercatorY);
+        double mercatorY = MapBoundaryGeometry.LatitudeToMercatorY(inputLat);
+        double roundTripLat = MapBoundaryGeometry.MercatorYToLatitude(mercatorY);
 
         // Assert
         Assert.That(roundTripLat, Is.EqualTo(inputLat).Within(1e-7));
@@ -592,9 +600,9 @@ public class MapSearchViewModelTests
     public void LatitudeToMercatorY_HigherLatitude_ShouldStretchNonLinearly()
     {
         // In Mercator projection, distance from 0 to 30 deg is smaller than 30 to 60 deg
-        double y0 = MapSearchViewModel.LatitudeToMercatorY(0.0);
-        double y30 = MapSearchViewModel.LatitudeToMercatorY(30.0);
-        double y60 = MapSearchViewModel.LatitudeToMercatorY(60.0);
+        double y0 = MapBoundaryGeometry.LatitudeToMercatorY(0.0);
+        double y30 = MapBoundaryGeometry.LatitudeToMercatorY(30.0);
+        double y60 = MapBoundaryGeometry.LatitudeToMercatorY(60.0);
 
         double delta1 = y30 - y0;
         double delta2 = y60 - y30;
@@ -679,7 +687,7 @@ public class MapSearchViewModelTests
         };
 
         // Act
-        var normalized = MapSearchViewModel.NormalizePolygonPoints(points);
+        var normalized = MapBoundaryGeometry.NormalizePolygonPoints(points);
 
         // Assert
         Assert.That(normalized.Count, Is.EqualTo(3));
@@ -700,7 +708,7 @@ public class MapSearchViewModelTests
         };
 
         // Act
-        var distinct = MapSearchViewModel.GetDistinctVertices(points, 1e-6);
+        var distinct = MapBoundaryGeometry.GetDistinctVertices(points, 1e-6);
 
         // Assert
         Assert.That(distinct.Count, Is.EqualTo(3));
@@ -719,7 +727,7 @@ public class MapSearchViewModelTests
         };
 
         // Act
-        bool isSelfIntersecting = MapSearchViewModel.IsSelfIntersecting(bowTie);
+        bool isSelfIntersecting = MapBoundaryGeometry.IsSelfIntersecting(bowTie);
 
         // Assert
         Assert.That(isSelfIntersecting, Is.True);
@@ -742,7 +750,7 @@ public class MapSearchViewModelTests
 
         // Assert
         Assert.That(_viewModel.HasDrawnPolygon, Is.True);
-        Assert.That(MapSearchViewModel.IsSelfIntersecting(_viewModel.PolygonCoordinates), Is.True);
+        Assert.That(MapBoundaryGeometry.IsSelfIntersecting(_viewModel.PolygonCoordinates), Is.True);
         Assert.That(_viewModel.PolygonCoordinates, Is.EqualTo(bowTie));
     }
 
@@ -765,14 +773,14 @@ public class MapSearchViewModelTests
         }
 
         // Act
-        var simplified = MapSearchViewModel.SimplifyPolygon(circlePoints, targetMaxCount: 16);
+        var simplified = MapBoundaryGeometry.SimplifyPolygon(circlePoints, targetMaxCount: 16);
 
         // Assert
         Assert.That(simplified.Count, Is.GreaterThanOrEqualTo(3));
         Assert.That(simplified.Count, Is.LessThanOrEqualTo(16));
 
         // Enclosed area of simplified polygon should still be substantial (~100,000+ m²)
-        double area = MapSearchViewModel.CalculatePolygonAreaSquareMeters(simplified);
+        double area = MapBoundaryGeometry.CalculatePolygonAreaSquareMeters(simplified);
         Assert.That(area, Is.GreaterThan(50000.0));
     }
 
@@ -791,11 +799,11 @@ public class MapSearchViewModelTests
         };
 
         // Act
-        var simplified = MapSearchViewModel.SimplifyPolygon(lShape, targetMaxCount: 16);
+        var simplified = MapBoundaryGeometry.SimplifyPolygon(lShape, targetMaxCount: 16);
 
         // Assert: All 6 key vertices should be preserved
         Assert.That(simplified.Count, Is.EqualTo(6));
-        Assert.That(simplified.Any(p => MapSearchViewModel.IsSameLocation(p, new GeoCoordinate(21.5850, 105.8050), 1e-4)), Is.True);
+        Assert.That(simplified.Any(p => MapBoundaryGeometry.IsSameLocation(p, new GeoCoordinate(21.5850, 105.8050), 1e-4)), Is.True);
     }
 
     [Test]
@@ -812,10 +820,10 @@ public class MapSearchViewModelTests
         };
 
         // Act
-        var simplified = MapSearchViewModel.SimplifyClosedPolygonRDP(points, epsilon: 0.0001);
+        var simplified = MapBoundaryGeometry.SimplifyClosedPolygonRDP(points, epsilon: 0.0001);
 
         // Assert: The prominent spike on closing contour should NOT be flattened
         Assert.That(simplified.Count, Is.EqualTo(5));
-        Assert.That(simplified.Any(p => MapSearchViewModel.IsSameLocation(p, new GeoCoordinate(21.5750, 105.8050), 1e-4)), Is.True);
+        Assert.That(simplified.Any(p => MapBoundaryGeometry.IsSameLocation(p, new GeoCoordinate(21.5750, 105.8050), 1e-4)), Is.True);
     }
 }

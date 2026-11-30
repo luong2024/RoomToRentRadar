@@ -12,6 +12,25 @@ public class GeoPolygonTests
     private static readonly GeoLocation PointC = new(21.5860, 105.8080);
     private static readonly GeoLocation PointD = new(21.5850, 105.8080);
 
+    // Same closed outlines as CompleteDrawing_WithClosedOutlineNearMinimumArea in the MAUI tests.
+    [TestCase(.000179, false)]
+    [TestCase(.000181, true)]
+    public void Constructor_WithClosedOutlineNearMinimumArea_EnforcesThreshold(double side, bool accepted)
+    {
+        GeoLocation[] outline = [new(0, 0), new(0, side), new(side, side), new(side, 0), new(0, 0)];
+
+        if (accepted)
+        {
+            var polygon = new GeoPolygon(outline);
+            Assert.That(polygon.DistinctVertices, Has.Count.EqualTo(4));
+        }
+        else
+        {
+            var exception = Assert.Throws<InvalidPolygonException>(() => new GeoPolygon(outline));
+            Assert.That(exception!.Message, Does.Contain("area is too small"));
+        }
+    }
+
     [TestCase(false)]
     [TestCase(true)]
     public void Constructor_WithNestedLoops_StoresOuterRingFirstAndSubtractsHole(bool reverse)
