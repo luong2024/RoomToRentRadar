@@ -5,7 +5,9 @@ using RoomToRentRadar.Core.Constants;
 using RoomToRentRadar.Core.Interfaces;
 using RoomToRentRadar.Models.RoomDetails;
 using RoomToRentRadar.Services.RoomDetails;
+using RoomToRentRadar.Services.RoomGallery;
 using RoomToRentRadar.Services.RoomListings;
+using RoomToRentRadar.ViewModels.RoomGallery;
 
 namespace RoomToRentRadar.ViewModels.RoomDetails;
 
@@ -22,6 +24,8 @@ public partial class RoomDetailViewModel : ObservableObject, IQueryAttributable
     private CancellationTokenSource? _travelCts;
     private readonly ITravelTimeService? _travelTimeService;
     private bool _travelPageActive = true;
+
+    public RoomGalleryViewModel Gallery { get; }
 
     [ObservableProperty] public partial string DestinationLatitude { get; set; } = "21.5852";
     [ObservableProperty] public partial string DestinationLongitude { get; set; } = "105.8073";
@@ -111,7 +115,8 @@ public partial class RoomDetailViewModel : ObservableObject, IQueryAttributable
         Func<string, string, string, string?, Task<bool>>? displayAlertAsync = null,
         IFavouritesService? favouritesService = null,
         IFavoriteFeedbackService? favoriteFeedbackService = null,
-        ITravelTimeService? travelTimeService = null)
+        ITravelTimeService? travelTimeService = null,
+        IRoomGalleryService? roomGalleryService = null)
     {
         _roomDetailService = roomDetailService ?? throw new ArgumentNullException(nameof(roomDetailService));
         _errorHandler = errorHandler ?? throw new ArgumentNullException(nameof(errorHandler));
@@ -121,6 +126,9 @@ public partial class RoomDetailViewModel : ObservableObject, IQueryAttributable
         _favouritesService = favouritesService;
         _favoriteFeedbackService = favoriteFeedbackService;
         _travelTimeService = travelTimeService;
+        Gallery = new RoomGalleryViewModel(
+            roomGalleryService,
+            navigateAsync is not null ? (route, _) => navigateAsync(route) : null);
     }
 
     public void CancelTravelInfo()
@@ -237,6 +245,7 @@ public partial class RoomDetailViewModel : ObservableObject, IQueryAttributable
         {
             IsBusy = true;
             Room = null;
+            Gallery.Reset();
             IsNotFound = false;
             HasLoadError = false;
             StatusMessage = string.Empty;
@@ -306,6 +315,8 @@ public partial class RoomDetailViewModel : ObservableObject, IQueryAttributable
 
             // Similar rooms are included in the detail response. An empty list is a valid API result.
             SimilarRooms = room.SimilarRooms ?? [];
+
+            await Gallery.LoadAsync(room.Id, IsAvailable, room.ImageUrls, room.Title, token);
             if (_travelPageActive) await LoadTravelInfoAsync();
         }
         catch (OperationCanceledException) when (token.IsCancellationRequested)

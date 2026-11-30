@@ -4,8 +4,11 @@ using RoomToRentRadar.Views.Authentication;
 using RoomToRentRadar.ViewModels.Home;
 using RoomToRentRadar.Views.Home;
 using RoomToRentRadar.Services.RoomDetails;
+using RoomToRentRadar.Services.RoomGallery;
 using RoomToRentRadar.ViewModels.RoomDetails;
+using RoomToRentRadar.ViewModels.RoomGallery;
 using RoomToRentRadar.Views.RoomDetails;
+using RoomToRentRadar.Views.RoomGallery;
 using RoomToRentRadar.Services.RoomListings;
 using RoomToRentRadar.ViewModels.RoomListings;
 using RoomToRentRadar.Views.RoomListings;
@@ -61,6 +64,7 @@ public static class ServiceCollectionExtensions
         services.AddSingleton<IProfileService, ProfileService>();
         services.AddSingleton<IProfileUiThreadDispatcher, MauiProfileUiThreadDispatcher>();
         services.AddSingleton<IRoomDetailService, RoomDetailService>();
+        services.AddSingleton<IRoomGalleryService, RoomGalleryService>();
         services.AddSingleton<ITravelTimeService, TravelTimeService>();
         services.AddSingleton<IMediaPickerService, MediaPickerService>();
         return services;
@@ -85,6 +89,10 @@ public static class ServiceCollectionExtensions
 
         services.AddTransient<RoomDetailViewModel>();
         services.AddTransient<RoomDetailPage>();
+        services.AddTransient<PhotoGalleryViewerViewModel>();
+        services.AddTransient<PhotoGalleryViewerPage>();
+        services.AddTransient<Panorama360ViewerViewModel>();
+        services.AddTransient<Panorama360ViewerPage>();
         services.AddTransient<RoomToRentRadar.ViewModels.MapSearch.MapSearchViewModel>();
         services.AddTransient<RoomToRentRadar.Views.MapSearch.MapSearchPage>();
         services.AddTransient<ICreateListingService, CreateListingService>();

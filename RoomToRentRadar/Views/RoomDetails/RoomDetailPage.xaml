@@ -4,6 +4,7 @@
     xmlns="http://schemas.microsoft.com/dotnet/2021/maui"
     xmlns:x="http://schemas.microsoft.com/winfx/2009/xaml"
     xmlns:f="clr-namespace:Fonts"
+    xmlns:galleryModels="clr-namespace:RoomToRentRadar.Models.RoomGallery"
     xmlns:models="clr-namespace:RoomToRentRadar.Models.RoomDetails"
     xmlns:vm="clr-namespace:RoomToRentRadar.ViewModels.RoomDetails"
     Title="{Binding Title}"
@@ -130,52 +131,151 @@
                 <!-- Room Detail Container -->
                 <VerticalStackLayout IsVisible="{Binding HasRoom}" Spacing="16">
 
-                    <!-- Image Gallery / Carousel Card -->
-                    <Border
-                        Padding="0"
-                        BackgroundColor="{AppThemeBinding Light={StaticResource SurfaceSubtle}, Dark={StaticResource SurfaceSubtleDark}}"
-                        HeightRequest="{OnIdiom Phone='240', Tablet='340', Desktop='380'}"
-                        StrokeShape="RoundRectangle 18"
-                        StrokeThickness="0">
-                        <Grid>
-                            <!-- Image Carousel -->
-                            <CarouselView
-                                ItemsSource="{Binding Room.ImageUrls}"
-                                IsVisible="{Binding Room.HasImages}"
-                                Loop="True">
-                                <CarouselView.ItemTemplate>
-                                    <DataTemplate x:DataType="x:String">
-                                        <Image Aspect="AspectFill" Source="{Binding .}" />
-                                    </DataTemplate>
-                                </CarouselView.ItemTemplate>
-                            </CarouselView>
+                    <!-- Image Gallery / Carousel Card (US03 / T03.2) -->
+                    <VerticalStackLayout Spacing="10">
+                        <Border
+                            Padding="0"
+                            BackgroundColor="{AppThemeBinding Light={StaticResource SurfaceSubtle}, Dark={StaticResource SurfaceSubtleDark}}"
+                            HeightRequest="{OnIdiom Phone='240', Tablet='340', Desktop='380'}"
+                            StrokeShape="RoundRectangle 18"
+                            StrokeThickness="0">
+                            <Grid>
+                                <!-- Progressive Cached Image Carousel (AC1, AC3) -->
+                                <CarouselView
+                                    x:Name="RoomGalleryCarousel"
+                                    ItemsSource="{Binding Gallery.Photos}"
+                                    Position="{Binding Gallery.SelectedIndex, Mode=TwoWay}"
+                                    IsVisible="{Binding Gallery.HasPhotos}"
+                                    Loop="False">
+                                    <CarouselView.ItemTemplate>
+                                        <DataTemplate x:DataType="galleryModels:RoomPhotoModel">
+                                            <Grid>
+                                                <!-- Progressive thumbnail underlay loads fast while full image decodes -->
+                                                <Image
+                                                    Aspect="AspectFill"
+                                                    Source="{Binding CachedThumbnailSource}" />
+                                                <Image
+                                                    Aspect="AspectFill"
+                                                    Source="{Binding CachedImageSource}" />
+                                                <Grid.GestureRecognizers>
+                                                    <TapGestureRecognizer
+                                                        Command="{Binding Source={RelativeSource AncestorType={x:Type vm:RoomDetailViewModel}}, Path=Gallery.OpenFullScreenCommand}"
+                                                        CommandParameter="{Binding .}" />
+                                                </Grid.GestureRecognizers>
+                                            </Grid>
+                                        </DataTemplate>
+                                    </CarouselView.ItemTemplate>
+                                </CarouselView>
 
-                            <Label
-                                FontAttributes="Bold"
-                                FontSize="14"
-                                HorizontalOptions="Center"
-                                IsVisible="False"
-                                Text="No photos available"
-                                TextColor="{AppThemeBinding Light={StaticResource TextMutedSlate}, Dark={StaticResource TextMutedSlateDark}}"
-                                VerticalOptions="Center">
-                                <Label.Triggers>
-                                    <DataTrigger Binding="{Binding Room.HasImages}" TargetType="Label" Value="False">
-                                        <Setter Property="IsVisible" Value="True" />
-                                    </DataTrigger>
-                                </Label.Triggers>
-                            </Label>
+                                <!-- Loading overlay while fetching gallery -->
+                                <ActivityIndicator
+                                    HorizontalOptions="Center"
+                                    IsRunning="{Binding Gallery.IsLoading}"
+                                    IsVisible="{Binding Gallery.IsLoading}"
+                                    VerticalOptions="Center"
+                                    Color="{StaticResource PrimaryBrand}" />
 
-                            <!-- Scrim Overlay for Top Badges -->
-                            <BoxView HeightRequest="72" VerticalOptions="Start">
-                                <BoxView.Background>
-                                    <LinearGradientBrush StartPoint="0,0" EndPoint="0,1">
-                                        <GradientStop Offset="0.0" Color="{StaticResource ScrimStart}" />
-                                        <GradientStop Offset="1.0" Color="{StaticResource ScrimEnd}" />
-                                    </LinearGradientBrush>
-                                </BoxView.Background>
-                            </BoxView>
+                                <!-- Placeholder when listing has no photo or is unavailable (AC4) -->
+                                <VerticalStackLayout
+                                    HorizontalOptions="Center"
+                                    IsVisible="{Binding Gallery.ShowPlaceholder}"
+                                    Padding="24"
+                                    Spacing="8"
+                                    VerticalOptions="Center">
+                                    <Label
+                                        FontFamily="{x:Static f:FluentUI.FontFamily}"
+                                        FontSize="42"
+                                        HorizontalOptions="Center"
+                                        Text="{x:Static f:FluentUI.image_off_24_regular}"
+                                        TextColor="{AppThemeBinding Light={StaticResource TextMutedSlate}, Dark={StaticResource TextMutedSlateDark}}" />
+                                    <Label
+                                        FontAttributes="Bold"
+                                        FontSize="14"
+                                        HorizontalTextAlignment="Center"
+                                        Text="{Binding Gallery.EmptyMessage}"
+                                        TextColor="{AppThemeBinding Light={StaticResource TextMutedSlate}, Dark={StaticResource TextMutedSlateDark}}" />
+                                </VerticalStackLayout>
 
-                            <!-- Top Badges Overlay -->
+                                <!-- Scrim Overlay for Top Badges -->
+                                <BoxView HeightRequest="72" InputTransparent="True" VerticalOptions="Start">
+                                    <BoxView.Background>
+                                        <LinearGradientBrush StartPoint="0,0" EndPoint="0,1">
+                                            <GradientStop Offset="0.0" Color="{StaticResource ScrimStart}" />
+                                            <GradientStop Offset="1.0" Color="{StaticResource ScrimEnd}" />
+                                        </LinearGradientBrush>
+                                    </BoxView.Background>
+                                </BoxView>
+
+                                <!-- Bottom Action Bar: 360° Interactive Viewer Button (AC2) & Counter / Fullscreen -->
+                                <Grid
+                                    Padding="14"
+                                    ColumnDefinitions="Auto,*,Auto"
+                                    IsVisible="{Binding Gallery.HasPhotos}"
+                                    VerticalOptions="End">
+                                    <!-- 360° Interactive Viewer CTA -->
+                                    <Border
+                                        Grid.Column="0"
+                                        Padding="12,6"
+                                        BackgroundColor="#CC0F172A"
+                                        IsVisible="{Binding Gallery.Has360Photos}"
+                                        Stroke="#60A5FA"
+                                        StrokeShape="RoundRectangle 20"
+                                        StrokeThickness="1">
+                                        <Border.GestureRecognizers>
+                                            <TapGestureRecognizer Command="{Binding Gallery.Open360ViewerCommand}" />
+                                        </Border.GestureRecognizers>
+                                        <HorizontalStackLayout Spacing="6" VerticalOptions="Center">
+                                            <Label
+                                                FontFamily="{x:Static f:FluentUI.FontFamily}"
+                                                FontSize="16"
+                                                Text="{x:Static f:FluentUI.image_globe_24_regular}"
+                                                TextColor="#60A5FA"
+                                                VerticalOptions="Center" />
+                                            <Label
+                                                FontAttributes="Bold"
+                                                FontSize="12"
+                                                Text="360° View"
+                                                TextColor="White"
+                                                VerticalOptions="Center" />
+                                        </HorizontalStackLayout>
+                                    </Border>
+
+                                    <!-- Photo Counter & Fullscreen Button -->
+                                    <HorizontalStackLayout
+                                        Grid.Column="2"
+                                        Spacing="8"
+                                        VerticalOptions="Center">
+                                        <Border
+                                            Padding="10,5"
+                                            BackgroundColor="#B30F172A"
+                                            StrokeShape="RoundRectangle 14"
+                                            StrokeThickness="0">
+                                            <Label
+                                                FontAttributes="Bold"
+                                                FontSize="12"
+                                                Text="{Binding Gallery.PhotoCounterText}"
+                                                TextColor="White"
+                                                VerticalOptions="Center" />
+                                        </Border>
+                                        <Border
+                                            Padding="8,5"
+                                            BackgroundColor="#B30F172A"
+                                            StrokeShape="RoundRectangle 14"
+                                            StrokeThickness="0">
+                                            <Border.GestureRecognizers>
+                                                <TapGestureRecognizer Command="{Binding Gallery.OpenFullScreenCommand}" />
+                                            </Border.GestureRecognizers>
+                                            <Label
+                                                FontFamily="{x:Static f:FluentUI.FontFamily}"
+                                                FontSize="16"
+                                                Text="{x:Static f:FluentUI.full_screen_maximize_24_regular}"
+                                                TextColor="White"
+                                                VerticalOptions="Center" />
+                                        </Border>
+                                    </HorizontalStackLayout>
+                                </Grid>
+
+                                <!-- Top Badges Overlay -->
                             <Grid
                                 Padding="14"
                                 ColumnDefinitions="Auto,*,Auto"
@@ -244,6 +344,59 @@
                             </Grid>
                         </Grid>
                     </Border>
+
+                    <!-- Horizontal Thumbnail Strip (AC1, AC3) -->
+                    <CollectionView
+                        HeightRequest="68"
+                        IsVisible="{Binding Gallery.HasMultiplePhotos}"
+                        ItemsSource="{Binding Gallery.Photos}"
+                        ItemsLayout="HorizontalList"
+                        SelectionMode="None">
+                        <CollectionView.ItemTemplate>
+                            <DataTemplate x:DataType="galleryModels:RoomPhotoModel">
+                                <Border
+                                    Margin="0,0,8,0"
+                                    Padding="0"
+                                    HeightRequest="64"
+                                    StrokeShape="RoundRectangle 10"
+                                    StrokeThickness="2"
+                                    WidthRequest="84">
+                                    <Border.Triggers>
+                                        <DataTrigger Binding="{Binding IsSelected}" TargetType="Border" Value="True">
+                                            <Setter Property="Stroke" Value="{StaticResource PrimaryBrand}" />
+                                        </DataTrigger>
+                                        <DataTrigger Binding="{Binding IsSelected}" TargetType="Border" Value="False">
+                                            <Setter Property="Stroke" Value="Transparent" />
+                                        </DataTrigger>
+                                    </Border.Triggers>
+                                    <Border.GestureRecognizers>
+                                        <TapGestureRecognizer
+                                            Command="{Binding Source={RelativeSource AncestorType={x:Type vm:RoomDetailViewModel}}, Path=Gallery.SelectPhotoCommand}"
+                                            CommandParameter="{Binding .}" />
+                                    </Border.GestureRecognizers>
+                                    <Grid>
+                                        <Image Aspect="AspectFill" Source="{Binding CachedThumbnailSource}" />
+                                        <Border
+                                            Margin="4"
+                                            Padding="5,2"
+                                            BackgroundColor="#CC0F172A"
+                                            HorizontalOptions="Start"
+                                            IsVisible="{Binding Is360}"
+                                            StrokeShape="RoundRectangle 6"
+                                            StrokeThickness="0"
+                                            VerticalOptions="Start">
+                                            <Label
+                                                FontAttributes="Bold"
+                                                FontSize="9"
+                                                Text="360°"
+                                                TextColor="#60A5FA" />
+                                        </Border>
+                                    </Grid>
+                                </Border>
+                            </DataTemplate>
+                        </CollectionView.ItemTemplate>
+                    </CollectionView>
+                    </VerticalStackLayout>
 
                     <!-- Unavailable Listing Warning Alert (AC3) -->
                     <Border

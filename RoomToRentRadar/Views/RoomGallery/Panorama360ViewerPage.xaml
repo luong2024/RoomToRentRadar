@@ -1,0 +1,198 @@
+<?xml version="1.0" encoding="utf-8" ?>
+<ContentPage
+    x:Class="RoomToRentRadar.Views.RoomGallery.Panorama360ViewerPage"
+    xmlns="http://schemas.microsoft.com/dotnet/2021/maui"
+    xmlns:x="http://schemas.microsoft.com/winfx/2009/xaml"
+    xmlns:f="clr-namespace:Fonts"
+    xmlns:vm="clr-namespace:RoomToRentRadar.ViewModels.RoomGallery"
+    x:DataType="vm:Panorama360ViewerViewModel"
+    BackgroundColor="#0B1120"
+    Shell.NavBarIsVisible="False">
+
+    <Grid RowDefinitions="Auto,*,Auto">
+
+        <!-- Top Header -->
+        <Grid
+            Grid.Row="0"
+            Padding="16,12"
+            ColumnDefinitions="Auto,*,Auto"
+            ColumnSpacing="12"
+            BackgroundColor="#CC0F172A">
+            <Border
+                Grid.Column="0"
+                Padding="10,6"
+                BackgroundColor="#33FFFFFF"
+                StrokeShape="RoundRectangle 10"
+                StrokeThickness="0">
+                <Border.GestureRecognizers>
+                    <TapGestureRecognizer Command="{Binding CloseCommand}" />
+                </Border.GestureRecognizers>
+                <Label
+                    FontFamily="{x:Static f:FluentUI.FontFamily}"
+                    FontSize="20"
+                    Text="{x:Static f:FluentUI.dismiss_24_regular}"
+                    TextColor="White"
+                    VerticalOptions="Center" />
+            </Border>
+
+            <VerticalStackLayout Grid.Column="1" VerticalOptions="Center">
+                <Label
+                    FontAttributes="Bold"
+                    FontSize="15"
+                    HorizontalTextAlignment="Center"
+                    LineBreakMode="TailTruncation"
+                    MaxLines="1"
+                    Text="{Binding RoomTitle}"
+                    TextColor="White" />
+                <Label
+                    FontSize="12"
+                    HorizontalTextAlignment="Center"
+                    Text="{Binding CounterText}"
+                    TextColor="#60A5FA" />
+            </VerticalStackLayout>
+
+            <!-- Multi-360 Switcher -->
+            <HorizontalStackLayout
+                Grid.Column="2"
+                IsVisible="{Binding HasMultiplePanoramas}"
+                Spacing="6"
+                VerticalOptions="Center">
+                <Border
+                    Padding="8,6"
+                    BackgroundColor="#33FFFFFF"
+                    IsEnabled="{Binding CanGoPrevious}"
+                    StrokeShape="RoundRectangle 8"
+                    StrokeThickness="0">
+                    <Border.GestureRecognizers>
+                        <TapGestureRecognizer Command="{Binding PreviousPanoramaCommand}" />
+                    </Border.GestureRecognizers>
+                    <Label
+                        FontFamily="{x:Static f:FluentUI.FontFamily}"
+                        FontSize="18"
+                        Text="{x:Static f:FluentUI.chevron_left_24_regular}"
+                        TextColor="White" />
+                </Border>
+                <Border
+                    Padding="8,6"
+                    BackgroundColor="#33FFFFFF"
+                    IsEnabled="{Binding CanGoNext}"
+                    StrokeShape="RoundRectangle 8"
+                    StrokeThickness="0">
+                    <Border.GestureRecognizers>
+                        <TapGestureRecognizer Command="{Binding NextPanoramaCommand}" />
+                    </Border.GestureRecognizers>
+                    <Label
+                        FontFamily="{x:Static f:FluentUI.FontFamily}"
+                        FontSize="18"
+                        Text="{x:Static f:FluentUI.chevron_right_24_regular}"
+                        TextColor="White" />
+                </Border>
+            </HorizontalStackLayout>
+        </Grid>
+
+        <!-- Interactive 360° WebView -->
+        <Grid Grid.Row="1">
+            <WebView
+                x:Name="PanoramaWebView"
+                IsVisible="{Binding IsViewerVisible}"
+                HorizontalOptions="Fill"
+                VerticalOptions="Fill">
+                <WebView.Source>
+                    <HtmlWebViewSource Html="{Binding ViewerHtml}" />
+                </WebView.Source>
+            </WebView>
+
+            <!-- Error Fallback -->
+            <VerticalStackLayout
+                HorizontalOptions="Center"
+                IsVisible="{Binding HasError}"
+                Padding="24"
+                Spacing="12"
+                VerticalOptions="Center">
+                <Label
+                    FontFamily="{x:Static f:FluentUI.FontFamily}"
+                    FontSize="44"
+                    HorizontalOptions="Center"
+                    Text="{x:Static f:FluentUI.image_off_24_regular}"
+                    TextColor="#94A3B8" />
+                <Label
+                    FontAttributes="Bold"
+                    FontSize="15"
+                    HorizontalTextAlignment="Center"
+                    Text="{Binding ErrorMessage}"
+                    TextColor="White" />
+                <Button
+                    BackgroundColor="#2563EB"
+                    Command="{Binding RetryLoadCommand}"
+                    CornerRadius="10"
+                    FontAttributes="Bold"
+                    HorizontalOptions="Center"
+                    Padding="20,10"
+                    Text="Retry"
+                    TextColor="White" />
+            </VerticalStackLayout>
+        </Grid>
+
+        <!-- Bottom Controls: Zoom In, Zoom Out, Reset View -->
+        <HorizontalStackLayout
+            Grid.Row="2"
+            Padding="16,12"
+            BackgroundColor="#CC0F172A"
+            HorizontalOptions="Center"
+            Spacing="12">
+            <Border
+                Padding="12,8"
+                BackgroundColor="#33FFFFFF"
+                StrokeShape="RoundRectangle 10"
+                StrokeThickness="0">
+                <Border.GestureRecognizers>
+                    <TapGestureRecognizer Tapped="OnZoomOutTapped" />
+                </Border.GestureRecognizers>
+                <Label
+                    FontFamily="{x:Static f:FluentUI.FontFamily}"
+                    FontSize="20"
+                    Text="{x:Static f:FluentUI.zoom_out_24_regular}"
+                    TextColor="White" />
+            </Border>
+
+            <Border
+                Padding="16,8"
+                BackgroundColor="#2563EB"
+                StrokeShape="RoundRectangle 10"
+                StrokeThickness="0">
+                <Border.GestureRecognizers>
+                    <TapGestureRecognizer Tapped="OnResetViewTapped" />
+                </Border.GestureRecognizers>
+                <HorizontalStackLayout Spacing="6" VerticalOptions="Center">
+                    <Label
+                        FontFamily="{x:Static f:FluentUI.FontFamily}"
+                        FontSize="18"
+                        Text="{x:Static f:FluentUI.arrow_reset_24_regular}"
+                        TextColor="White"
+                        VerticalOptions="Center" />
+                    <Label
+                        FontAttributes="Bold"
+                        FontSize="13"
+                        Text="Reset View"
+                        TextColor="White"
+                        VerticalOptions="Center" />
+                </HorizontalStackLayout>
+            </Border>
+
+            <Border
+                Padding="12,8"
+                BackgroundColor="#33FFFFFF"
+                StrokeShape="RoundRectangle 10"
+                StrokeThickness="0">
+                <Border.GestureRecognizers>
+                    <TapGestureRecognizer Tapped="OnZoomInTapped" />
+                </Border.GestureRecognizers>
+                <Label
+                    FontFamily="{x:Static f:FluentUI.FontFamily}"
+                    FontSize="20"
+                    Text="{x:Static f:FluentUI.zoom_in_24_regular}"
+                    TextColor="White" />
+            </Border>
+        </HorizontalStackLayout>
+    </Grid>
+</ContentPage>
