@@ -183,6 +183,24 @@ public sealed class GlobalExceptionHandler : IExceptionHandler
                 profileDomainEx.Message,
                 null),
 
+            InvalidConversationException conversationEx => (
+                StatusCodes.Status400BadRequest,
+                "Invalid Conversation",
+                conversationEx.Message,
+                null),
+
+            InvalidMessageException messageEx => (
+                StatusCodes.Status400BadRequest,
+                "Invalid Message",
+                messageEx.Message,
+                null),
+
+            ConversationAccessDeniedException chatAccessEx => (
+                StatusCodes.Status403Forbidden,
+                "Conversation Access Denied",
+                chatAccessEx.Message,
+                null),
+
             InvalidRoomPhotoException invalidPhotoEx => (
                 StatusCodes.Status400BadRequest,
                 "Invalid Room Photo",

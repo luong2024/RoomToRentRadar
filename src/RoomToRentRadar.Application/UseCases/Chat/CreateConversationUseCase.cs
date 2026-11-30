@@ -10,12 +10,18 @@ public sealed class CreateConversationUseCase : ICreateConversationUseCase
 {
     private readonly IConversationRepository _conversationRepository;
     private readonly IRoomReader _roomReader;
+    private readonly IChatRealtimeService _realtimeService;
     private readonly TimeProvider _timeProvider;
 
-    public CreateConversationUseCase(IConversationRepository conversationRepository, IRoomReader roomReader, TimeProvider timeProvider)
+    public CreateConversationUseCase(
+        IConversationRepository conversationRepository,
+        IRoomReader roomReader,
+        IChatRealtimeService realtimeService,
+        TimeProvider timeProvider)
     {
         _conversationRepository = conversationRepository ?? throw new ArgumentNullException(nameof(conversationRepository));
         _roomReader = roomReader ?? throw new ArgumentNullException(nameof(roomReader));
+        _realtimeService = realtimeService ?? throw new ArgumentNullException(nameof(realtimeService));
         _timeProvider = timeProvider ?? throw new ArgumentNullException(nameof(timeProvider));
     }
 
@@ -34,7 +40,17 @@ public sealed class CreateConversationUseCase : ICreateConversationUseCase
         }
 
         var conversation = Conversation.Create(room.Id, tenantId, landlordId, _timeProvider.GetUtcNow());
-        var saved = await _conversationRepository.CreateIfNotExistsAsync(conversation, cancellationToken);
-        return ChatDtoMapper.ToResponse(saved);
+        var creation = await _conversationRepository.CreateIfNotExistsAsync(conversation, cancellationToken);
+        var response = ChatDtoMapper.ToResponse(creation.Conversation);
+        if (creation.WasCreated)
+        {
+            await _realtimeService.NotifyConversationCreatedAsync(
+                creation.Conversation.TenantId,
+                creation.Conversation.LandlordId,
+                response,
+                cancellationToken);
+        }
+
+        return response;
     }
 }

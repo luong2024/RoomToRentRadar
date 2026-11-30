@@ -35,8 +35,10 @@ public sealed class CosmosChatRepositoryTests
 
         Assert.Multiple(() =>
         {
-            Assert.That(replay.Id, Is.EqualTo(created.Id));
-            Assert.That(replay.CreatedAt, Is.EqualTo(FixedNow));
+            Assert.That(created.WasCreated, Is.True);
+            Assert.That(replay.WasCreated, Is.False);
+            Assert.That(replay.Conversation.Id, Is.EqualTo(created.Conversation.Id));
+            Assert.That(replay.Conversation.CreatedAt, Is.EqualTo(FixedNow));
             Assert.That(conversations, Has.Count.EqualTo(1));
         });
     }
@@ -83,7 +85,7 @@ public sealed class CosmosChatRepositoryTests
     private async Task<Conversation> CreateConversationAsync()
     {
         var conversation = Conversation.Create("room-001", Guid.NewGuid(), Guid.NewGuid(), FixedNow);
-        return await _repository.CreateIfNotExistsAsync(conversation);
+        return (await _repository.CreateIfNotExistsAsync(conversation)).Conversation;
     }
 
     private async Task AppendAsync(Conversation conversation, Guid senderId, string clientMessageId, string content, long sequence)

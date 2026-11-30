@@ -18,11 +18,13 @@ using RoomToRentRadar.Adapters.Outbound.Persistence.CosmosDb.Context;
 using RoomToRentRadar.Adapters.Outbound.Persistence.CosmosDb.Repositories;
 using RoomToRentRadar.Adapters.Outbound.Routing;
 using RoomToRentRadar.Adapters.Outbound.Storage;
+using RoomToRentRadar.Adapters.Outbound.Realtime;
 using RoomToRentRadar.Application.Ports.Outbound;
 using RoomToRentRadar.Application.UseCases;
 using RoomToRentRadar.Application.UseCases.Authentication;
 using RoomToRentRadar.Application.Ports.Inbound;
 using RoomToRentRadar.Application.UseCases.RoomListings;
+using RoomToRentRadar.Application.UseCases.Chat;
 
 namespace RoomToRentRadar.Bootstrap.DependencyInjection;
 
@@ -51,6 +53,13 @@ public static class ServiceCollectionExtensions
         services.AddScoped<IRefreshSessionUseCase, RefreshSessionUseCase>();
         services.AddScoped<ILogoutUseCase, LogoutUseCase>();
         services.AddScoped<IAccountSecurityValidator, AccountSecurityValidator>();
+        services.AddScoped<ICreateConversationUseCase, CreateConversationUseCase>();
+        services.AddScoped<IGetConversationsUseCase, GetConversationsUseCase>();
+        services.AddScoped<IGetConversationDetailUseCase, GetConversationDetailUseCase>();
+        services.AddScoped<IGetMessagesUseCase, GetMessagesUseCase>();
+        services.AddScoped<ISendMessageUseCase, SendMessageUseCase>();
+        services.AddScoped<IMarkConversationAsReadUseCase, MarkConversationAsReadUseCase>();
+        services.AddScoped<IGetUnreadCountUseCase, GetUnreadCountUseCase>();
         return services;
     }
 
@@ -98,6 +107,7 @@ public static class ServiceCollectionExtensions
         services.AddSingleton<IPasswordHasher, BcryptPasswordHasher>();
         services.AddSingleton<IGoogleIdentityVerifier, GoogleIdentityVerifier>();
         services.AddSingleton<ITokenService, JwtTokenService>();
+        services.AddScoped<IChatRealtimeService, SignalRChatRealtimeService>();
         return services;
     }
 
@@ -106,6 +116,7 @@ public static class ServiceCollectionExtensions
         IConfiguration? configuration = null)
     {
         services.AddProblemDetails();
+        services.AddSignalR();
         services.AddExceptionHandler<GlobalExceptionHandler>();
 
         if (configuration is not null)
@@ -201,6 +212,27 @@ public static class ServiceCollectionExtensions
                         Window = TimeSpan.FromSeconds(windowSeconds),
                         QueueProcessingOrder = QueueProcessingOrder.OldestFirst,
                         QueueLimit = 0,
+                        AutoReplenishment = true
+                    });
+            });
+
+            limiterOptions.AddPolicy(RateLimitingPolicies.Chat, httpContext =>
+            {
+                var rateOptions = httpContext.RequestServices
+                    .GetRequiredService<IOptions<RateLimitingOptions>>()
+                    .Value;
+                var permitLimit = rateOptions.ChatPermitLimit > 0 ? rateOptions.ChatPermitLimit : 30;
+                var windowSeconds = rateOptions.ChatWindowSeconds > 0 ? rateOptions.ChatWindowSeconds : 60;
+                var partitionKey = httpContext.Connection.RemoteIpAddress?.ToString() ?? "local-client";
+
+                return RateLimitPartition.GetFixedWindowLimiter(
+                    partitionKey,
+                    _ => new FixedWindowRateLimiterOptions
+                    {
+                        PermitLimit = permitLimit,
+                        QueueProcessingOrder = QueueProcessingOrder.OldestFirst,
+                        QueueLimit = 0,
+                        Window = TimeSpan.FromSeconds(windowSeconds),
                         AutoReplenishment = true
                     });
             });

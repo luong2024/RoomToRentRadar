@@ -4,6 +4,8 @@ namespace RoomToRentRadar.Application.Ports.Outbound;
 
 public interface IChatRealtimeService
 {
+    Task NotifyConversationCreatedAsync(Guid tenantId, Guid landlordId, ConversationResponse conversation, CancellationToken cancellationToken = default);
+
     Task NotifyMessageReceivedAsync(Guid tenantId, Guid landlordId, MessageResponse message, CancellationToken cancellationToken = default);
 
     Task NotifyMessagesReadAsync(

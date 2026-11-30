@@ -243,6 +243,7 @@ public partial class FavouritesIntegrationTests
         public ICosmosContainer<UserProfileDocument> UserProfiles => inner.UserProfiles;
         public ICosmosContainer<FavouriteDocument> Favourites => favourites;
         public ICosmosContainer<RoomPhotoDocument> RoomPhotos => inner.RoomPhotos;
+        public ICosmosContainer<ChatDocument> Chat => inner.Chat;
         public Container? RoomsContainer => inner.RoomsContainer;
         public Task EnsureDatabaseAndContainersAsync(CancellationToken token = default) => inner.EnsureDatabaseAndContainersAsync(token);
         public Task EnsureFavouritesContainerAsync(CancellationToken token = default) => inner.EnsureFavouritesContainerAsync(token);

@@ -8,7 +8,7 @@ public interface IConversationRepository
 
     Task<Conversation?> FindAsync(string roomId, Guid tenantId, Guid landlordId, CancellationToken cancellationToken = default);
 
-    Task<Conversation> CreateIfNotExistsAsync(Conversation conversation, CancellationToken cancellationToken = default);
+    Task<ConversationCreateResult> CreateIfNotExistsAsync(Conversation conversation, CancellationToken cancellationToken = default);
 
     Task<IReadOnlyList<Conversation>> GetByParticipantAsync(
         Guid userId,
@@ -23,3 +23,5 @@ public interface IConversationRepository
         DateTimeOffset utcNow,
         CancellationToken cancellationToken = default);
 }
+
+public sealed record ConversationCreateResult(Conversation Conversation, bool WasCreated);

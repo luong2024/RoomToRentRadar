@@ -31,7 +31,7 @@ public sealed class ChatUseCaseTests
         var tenantId = Guid.NewGuid();
         var landlordId = Guid.NewGuid();
         _roomReader.Room = CreateRoom("room-001", landlordId, RoomStatus.Available, isVerified: true);
-        var useCase = new CreateConversationUseCase(_repository, _roomReader, _timeProvider);
+        var useCase = new CreateConversationUseCase(_repository, _roomReader, _realtime, _timeProvider);
 
         var created = await useCase.ExecuteAsync(tenantId, "room-001");
         _timeProvider.Advance(TimeSpan.FromMinutes(1));
@@ -43,6 +43,7 @@ public sealed class ChatUseCaseTests
             Assert.That(created.LandlordId, Is.EqualTo(landlordId));
             Assert.That(replay.Id, Is.EqualTo(created.Id));
             Assert.That(_repository.Conversations, Has.Count.EqualTo(1));
+            Assert.That(_realtime.CreatedConversations, Has.Count.EqualTo(1));
         });
     }
 
@@ -50,7 +51,7 @@ public sealed class ChatUseCaseTests
     public void CreateConversation_WhenRoomIsUnavailable_ShouldRejectNewConversation()
     {
         _roomReader.Room = CreateRoom("room-001", Guid.NewGuid(), RoomStatus.Rented, isVerified: true);
-        var useCase = new CreateConversationUseCase(_repository, _roomReader, _timeProvider);
+        var useCase = new CreateConversationUseCase(_repository, _roomReader, _realtime, _timeProvider);
 
         Assert.ThrowsAsync<ConcurrencyConflictException>(() => useCase.ExecuteAsync(Guid.NewGuid(), "room-001"));
     }
@@ -105,7 +106,7 @@ public sealed class ChatUseCaseTests
     private async Task<Conversation> SeedConversationAsync()
     {
         var conversation = Conversation.Create("room-001", Guid.NewGuid(), Guid.NewGuid(), _timeProvider.GetUtcNow());
-        return await _repository.CreateIfNotExistsAsync(conversation);
+        return (await _repository.CreateIfNotExistsAsync(conversation)).Conversation;
     }
 
     private async Task AppendAsync(Conversation conversation, Guid senderId, string clientMessageId, string content, long sequence)
@@ -140,7 +141,14 @@ public sealed class ChatUseCaseTests
     private sealed class RecordingRealtimeService : IChatRealtimeService
     {
         public List<MessageResponse> Messages { get; } = [];
+        public List<ConversationResponse> CreatedConversations { get; } = [];
         public List<(string ConversationId, Guid ReaderId, long Sequence)> ReadEvents { get; } = [];
+
+        public Task NotifyConversationCreatedAsync(Guid tenantId, Guid landlordId, ConversationResponse conversation, CancellationToken cancellationToken = default)
+        {
+            CreatedConversations.Add(conversation);
+            return Task.CompletedTask;
+        }
 
         public Task NotifyMessageReceivedAsync(Guid tenantId, Guid landlordId, MessageResponse message, CancellationToken cancellationToken = default)
         {
@@ -166,16 +174,18 @@ public sealed class ChatUseCaseTests
         public Task<Conversation?> FindAsync(string roomId, Guid tenantId, Guid landlordId, CancellationToken cancellationToken = default) =>
             Task.FromResult(Conversations.GetValueOrDefault(Conversation.BuildId(roomId, tenantId, landlordId)));
 
-        public Task<Conversation> CreateIfNotExistsAsync(Conversation conversation, CancellationToken cancellationToken = default)
+        public Task<ConversationCreateResult> CreateIfNotExistsAsync(Conversation conversation, CancellationToken cancellationToken = default)
         {
+            var wasCreated = false;
             if (!Conversations.TryGetValue(conversation.Id, out var existing))
             {
                 Conversations.Add(conversation.Id, conversation);
                 Messages.Add(conversation.Id, []);
                 existing = conversation;
+                wasCreated = true;
             }
 
-            return Task.FromResult(existing);
+            return Task.FromResult(new ConversationCreateResult(existing, wasCreated));
         }
 
         public Task<IReadOnlyList<Conversation>> GetByParticipantAsync(Guid userId, int limit, DateTimeOffset? beforeUpdatedAt, CancellationToken cancellationToken = default) =>
@@ -221,3 +231,4 @@ public sealed class ChatUseCaseTests
             Task.FromResult(Messages.GetValueOrDefault(conversationId, []).Count(message => message.Sequence > lastReadSequence && message.SenderId != userId));
     }
 }
+

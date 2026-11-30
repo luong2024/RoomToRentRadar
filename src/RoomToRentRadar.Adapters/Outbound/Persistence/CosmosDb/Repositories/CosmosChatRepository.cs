@@ -36,7 +36,7 @@ public sealed class CosmosChatRepository : IConversationRepository, IMessageRepo
     public Task<Conversation?> FindAsync(string roomId, Guid tenantId, Guid landlordId, CancellationToken cancellationToken = default) =>
         GetByIdAsync(Conversation.BuildId(roomId, tenantId, landlordId), cancellationToken);
 
-    public async Task<Conversation> CreateIfNotExistsAsync(Conversation conversation, CancellationToken cancellationToken = default)
+    public async Task<ConversationCreateResult> CreateIfNotExistsAsync(Conversation conversation, CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(conversation);
         await _dbContext.EnsureDatabaseAndContainersAsync(cancellationToken);
@@ -44,12 +44,13 @@ public sealed class CosmosChatRepository : IConversationRepository, IMessageRepo
         try
         {
             var created = await _dbContext.Chat.CreateItemAsync(ChatDocument.FromConversation(conversation), conversation.Id, cancellationToken);
-            return created.ToConversation();
+            return new ConversationCreateResult(created.ToConversation(), WasCreated: true);
         }
         catch (CosmosException ex) when (ex.StatusCode == HttpStatusCode.Conflict)
         {
-            return await GetByIdAsync(conversation.Id, cancellationToken)
+            var existing = await GetByIdAsync(conversation.Id, cancellationToken)
                 ?? throw new ConcurrencyConflictException("The conversation was created concurrently but could not be read.", ex);
+            return new ConversationCreateResult(existing, WasCreated: false);
         }
     }
 
