@@ -62,6 +62,7 @@ public static class CosmosServiceCollectionExtensions
             serviceProvider.GetRequiredService<IOptions<CosmosDbOptions>>(),
             serviceProvider.GetRequiredService<ILogger<CosmosRoomListingRepository>>()));
         services.AddScoped<IRoomListingRepository>(serviceProvider => serviceProvider.GetRequiredService<CosmosRoomListingRepository>());
+        services.AddScoped<IRoomListingSpatialSearch>(serviceProvider => serviceProvider.GetRequiredService<CosmosRoomListingRepository>());
         services.AddScoped<ICampusRepository, CosmosCampusRepository>();
         services.AddScoped<CosmosDbInitializer>();
         if (string.Equals(configuration["CosmosDb:AccountEndpoint"], "in-memory", StringComparison.OrdinalIgnoreCase))

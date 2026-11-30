@@ -27,7 +27,7 @@ public partial class RoomListingsViewModel : SearchRoomsViewModel
     private readonly IAuthenticationSessionService? _sessionService;
     private readonly IFavouritesService? _favouritesService;
     private readonly IFavoriteFeedbackService? _favoriteFeedbackService;
-    private readonly Func<string, Task>? _navigateAsync;
+    private readonly INavigationService _navigationService;
     private readonly Dictionary<string, RoomListItemModel> _favoriteRoomsById = new(StringComparer.Ordinal);
     private readonly HashSet<string> _favoriteMutationsInFlight = new(StringComparer.Ordinal);
     private readonly List<RoomListItemModel> _exploreSnapshot = [];
@@ -51,44 +51,28 @@ public partial class RoomListingsViewModel : SearchRoomsViewModel
     public RoomListingsViewModel(
         IRoomListingsService roomListingsService,
         IErrorHandler errorHandler,
-        Func<string, Task>? navigateAsync = null)
-        : this(roomListingsService, errorHandler, null, navigateAsync)
-    {
-    }
-
-    public RoomListingsViewModel(
-        IRoomListingsService roomListingsService,
-        IErrorHandler errorHandler,
-        IAuthenticationSessionService? sessionService,
-        Func<string, Task>? navigateAsync = null)
-        : this(roomListingsService, errorHandler, sessionService, null, null, navigateAsync)
-    {
-    }
-
-    public RoomListingsViewModel(
-        IRoomListingsService roomListingsService,
-        IErrorHandler errorHandler,
-        IAuthenticationSessionService? sessionService,
-        IFavouritesService? favouritesService,
-        IFavoriteFeedbackService? favoriteFeedbackService = null,
-        Func<string, Task>? navigateAsync = null)
+        INavigationService navigationService,
+        IAuthenticationSessionService? sessionService = null,
+        IFavouritesService? favouritesService = null,
+        IFavoriteFeedbackService? favoriteFeedbackService = null)
         : base(roomListingsService)
     {
         ArgumentNullException.ThrowIfNull(roomListingsService);
         ArgumentNullException.ThrowIfNull(errorHandler);
+        ArgumentNullException.ThrowIfNull(navigationService);
 
         _roomListingsService = roomListingsService;
         _errorHandler = errorHandler;
+        _navigationService = navigationService;
         _sessionService = sessionService;
         _favouritesService = favouritesService;
         _favoriteFeedbackService = favoriteFeedbackService;
-        _navigateAsync = navigateAsync;
         SortOptions = RoomSortOptionItem.CreateDefaults();
         PrimarySortOptions = SortOptions
-            .Where(o => o.Option is RoomSortOption.DistanceAsc)
+            .Where(o => o.Category == RoomSortCategory.Primary)
             .ToArray();
         PriceSortOptions = SortOptions
-            .Where(o => o.Option is RoomSortOption.PriceAsc or RoomSortOption.PriceDesc)
+            .Where(o => o.Category == RoomSortCategory.Price)
             .ToArray();
         SelectedSortOptionItem = SortOptions[0];
         Rooms.CollectionChanged += (_, _) => NotifyStateProperties();
@@ -324,7 +308,7 @@ public partial class RoomListingsViewModel : SearchRoomsViewModel
     public bool HasFavorites => FavoriteCount > 0;
 
     public bool IsPriceSortSelected =>
-        SelectedSortOptionItem.Option is RoomSortOption.PriceAsc or RoomSortOption.PriceDesc;
+        SelectedSortOptionItem.Category == RoomSortCategory.Price;
 
     public string PriceSortLabel =>
         IsPriceSortSelected ? SelectedSortOptionItem.DisplayName : LocalizationResourceManager.Instance["Sort_Price"];
@@ -826,12 +810,7 @@ public partial class RoomListingsViewModel : SearchRoomsViewModel
     [RelayCommand]
     public void OpenMenu()
     {
-#if ANDROID || IOS || MACCATALYST || WINDOWS
-        if (Microsoft.Maui.Controls.Shell.Current is not null)
-        {
-            Microsoft.Maui.Controls.Shell.Current.FlyoutIsPresented = true;
-        }
-#endif
+        _navigationService.OpenFlyout();
     }
 
     [RelayCommand]
@@ -849,16 +828,13 @@ public partial class RoomListingsViewModel : SearchRoomsViewModel
     [RelayCommand]
     public async Task OpenCreateListingAsync()
     {
-        if (Shell.Current != null)
+        try
         {
-            try
-            {
-                await Shell.Current.GoToAsync(Core.Constants.AppRoutes.CreateListing);
-            }
-            catch
-            {
-                await Shell.Current.GoToAsync("//create-listing");
-            }
+            await _navigationService.GoToAsync(Core.Constants.AppRoutes.CreateListing);
+        }
+        catch
+        {
+            await _navigationService.GoToAsync("//create-listing");
         }
     }
 
@@ -1119,18 +1095,7 @@ public partial class RoomListingsViewModel : SearchRoomsViewModel
 
         try
         {
-            if (_navigateAsync is not null)
-            {
-                await _navigateAsync(targetRoute);
-                return;
-            }
-
-#if ANDROID || IOS || MACCATALYST || WINDOWS
-            if (Microsoft.Maui.Controls.Shell.Current is not null)
-            {
-                await Microsoft.Maui.Controls.Shell.Current.GoToAsync(targetRoute);
-            }
-#endif
+            await _navigationService.GoToAsync(targetRoute);
         }
         catch (Exception ex)
         {

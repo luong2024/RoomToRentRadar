@@ -10,6 +10,7 @@ using RoomToRentRadar.ViewModels.RoomGallery;
 using RoomToRentRadar.Views.RoomDetails;
 using RoomToRentRadar.Views.RoomGallery;
 using RoomToRentRadar.Services.RoomListings;
+using RoomToRentRadar.Services.MapSearch;
 using RoomToRentRadar.ViewModels.RoomListings;
 using RoomToRentRadar.Views.RoomListings;
 using RoomToRentRadar.Services.Profile;
@@ -67,6 +68,7 @@ public static class ServiceCollectionExtensions
         services.AddSingleton<IRoomDetailService, RoomDetailService>();
         services.AddSingleton<IRoomGalleryService, RoomGalleryService>();
         services.AddSingleton<IPanoramaViewerHtmlBuilder, PanoramaViewerHtmlBuilder>();
+        services.AddSingleton<IListingReportService, ListingReportService>();
         services.AddSingleton<ITravelTimeService, TravelTimeService>();
         services.AddSingleton<IMediaPickerService, MediaPickerService>();
         return services;
@@ -79,7 +81,15 @@ public static class ServiceCollectionExtensions
         services.AddTransient<HomePage>();
         services.AddTransient<AuthViewModel>();
         services.AddTransient<AuthPage>();
+#if DEBUG
+        services.AddTransient<RoomListingsService>();
+        services.AddSingleton<MockRoomListingsService>();
+        services.AddTransient<IRoomListingsService>(sp => new FallbackRoomListingsService(
+            sp.GetRequiredService<RoomListingsService>(),
+            sp.GetRequiredService<MockRoomListingsService>()));
+#else
         services.AddTransient<IRoomListingsService, RoomListingsService>();
+#endif
         services.AddTransient<IFavouritesService, FavouritesService>();
         services.AddTransient<IFavoriteFeedbackService, FavoriteFeedbackService>();
         services.AddTransient<RoomListingsViewModel>();
@@ -95,8 +105,11 @@ public static class ServiceCollectionExtensions
         services.AddTransient<PhotoGalleryViewerPage>();
         services.AddTransient<Panorama360ViewerViewModel>();
         services.AddTransient<Panorama360ViewerPage>();
+        services.AddSingleton(_ => new SavedMapAreaStore(
+            Path.Combine(FileSystem.AppDataDirectory, "saved-map-areas.json")));
+        services.AddTransient<IMapRoomSearchService, MapRoomSearchService>();
         services.AddTransient<RoomToRentRadar.ViewModels.MapSearch.MapSearchViewModel>();
-        services.AddTransient<RoomToRentRadar.Views.MapSearch.MapSearchPage>();
+        // Shell owns the Map Search page so its draft survives the sign-in round trip.
         services.AddTransient<ICreateListingService, CreateListingService>();
         services.AddTransient<CreateListingViewModel>();
         services.AddTransient<CreateListingPage>();

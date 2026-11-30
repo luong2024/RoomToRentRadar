@@ -21,6 +21,8 @@ public partial class RoomDetailViewModel : ObservableObject, IQueryAttributable
     private readonly Func<string, string, string, string?, Task<bool>>? _displayAlertAsync;
     private readonly IFavouritesService? _favouritesService;
     private readonly IFavoriteFeedbackService? _favoriteFeedbackService;
+    private readonly IListingReportService? _listingReportService;
+    private readonly Func<string, string, Task<ReportListingDialogResult?>>? _openReportDialogAsync;
     private CancellationTokenSource? _loadCts;
     private CancellationTokenSource? _travelCts;
     private readonly ITravelTimeService? _travelTimeService;
@@ -28,8 +30,8 @@ public partial class RoomDetailViewModel : ObservableObject, IQueryAttributable
 
     public RoomGalleryViewModel Gallery { get; }
 
-    [ObservableProperty] public partial string DestinationLatitude { get; set; } = "21.5852";
-    [ObservableProperty] public partial string DestinationLongitude { get; set; } = "105.8073";
+    [ObservableProperty] public partial string DestinationLatitude { get; set; } = string.Empty;
+    [ObservableProperty] public partial string DestinationLongitude { get; set; } = string.Empty;
     [ObservableProperty] public partial bool IsTravelInfoLoading { get; set; }
     [ObservableProperty] public partial string TravelInfoMessage { get; set; } = "Choose a destination to calculate travel information.";
     [ObservableProperty] public partial string DistanceText { get; set; } = string.Empty;
@@ -37,6 +39,19 @@ public partial class RoomDetailViewModel : ObservableObject, IQueryAttributable
 
     partial void OnDestinationLatitudeChanged(string value) => CancelTravelInfo();
     partial void OnDestinationLongitudeChanged(string value) => CancelTravelInfo();
+
+    public string DestinationCoordinates =>
+        string.IsNullOrEmpty(DestinationLatitude) || string.IsNullOrEmpty(DestinationLongitude)
+            ? "No destination selected"
+            : $"Destination: {DestinationLatitude}, {DestinationLongitude}";
+
+    public async Task SelectDestinationAsync(double latitude, double longitude)
+    {
+        DestinationLatitude = latitude.ToString("F6", CultureInfo.InvariantCulture);
+        DestinationLongitude = longitude.ToString("F6", CultureInfo.InvariantCulture);
+        OnPropertyChanged(nameof(DestinationCoordinates));
+        await LoadTravelInfoAsync();
+    }
     private (string RoomId, long SessionEpoch, Guid? UserId)? _loadedFavoriteStatus;
 
     [ObservableProperty]
@@ -44,6 +59,7 @@ public partial class RoomDetailViewModel : ObservableObject, IQueryAttributable
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(CanToggleFavorite))]
+    [NotifyPropertyChangedFor(nameof(CanReportListing))]
     public partial bool IsBusy { get; set; }
 
     [ObservableProperty]
@@ -79,7 +95,20 @@ public partial class RoomDetailViewModel : ObservableObject, IQueryAttributable
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(CanToggleFavorite))]
+    [NotifyPropertyChangedFor(nameof(CanReportListing))]
     public partial RoomDetailModel? Room { get; set; }
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(CanReportListing))]
+    public partial bool IsReportSubmitting { get; set; }
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(CanReportListing))]
+    public partial bool HasSubmittedReport { get; set; }
+
+    public bool CanReportListing => !IsBusy && !IsReportSubmitting && !HasSubmittedReport && Room is not null;
+
+    internal Func<string, string, Task<ReportListingDialogResult?>>? ReportDialogHandler { get; set; }
 
     [ObservableProperty]
     public partial List<SimilarRoomModel> SimilarRooms { get; set; } = [];
@@ -116,6 +145,8 @@ public partial class RoomDetailViewModel : ObservableObject, IQueryAttributable
         Func<string, string, string, string?, Task<bool>>? displayAlertAsync = null,
         IFavouritesService? favouritesService = null,
         IFavoriteFeedbackService? favoriteFeedbackService = null,
+        IListingReportService? listingReportService = null,
+        Func<string, string, Task<ReportListingDialogResult?>>? openReportDialogAsync = null,
         ITravelTimeService? travelTimeService = null,
         IRoomGalleryService? roomGalleryService = null,
         INavigationService? navigationService = null)
@@ -127,6 +158,8 @@ public partial class RoomDetailViewModel : ObservableObject, IQueryAttributable
         _displayAlertAsync = displayAlertAsync;
         _favouritesService = favouritesService;
         _favoriteFeedbackService = favoriteFeedbackService;
+        _listingReportService = listingReportService;
+        _openReportDialogAsync = openReportDialogAsync;
         _travelTimeService = travelTimeService;
         Gallery = new RoomGalleryViewModel(
             navigationService ?? new ShellNavigationService(),
@@ -140,7 +173,7 @@ public partial class RoomDetailViewModel : ObservableObject, IQueryAttributable
         IsTravelInfoLoading = false;
         DistanceText = string.Empty;
         TravelTimeText = string.Empty;
-        TravelInfoMessage = "Select Calculate to update travel information.";
+        TravelInfoMessage = "Choose a destination on the map.";
     }
 
     public void PauseTravelInfo()
@@ -160,7 +193,7 @@ public partial class RoomDetailViewModel : ObservableObject, IQueryAttributable
             !double.TryParse(DestinationLatitude, NumberStyles.Float, CultureInfo.InvariantCulture, out var lat) ||
             !double.TryParse(DestinationLongitude, NumberStyles.Float, CultureInfo.InvariantCulture, out var lon))
         {
-            TravelInfoMessage = "Location unavailable. Enter valid destination coordinates.";
+            TravelInfoMessage = "Choose a destination on the map.";
             return;
         }
 
@@ -182,6 +215,14 @@ public partial class RoomDetailViewModel : ObservableObject, IQueryAttributable
             TravelInfoMessage = info.IsFallback ? "Straight-line distance" : "Driving route distance";
         }
         catch (OperationCanceledException) when (current.IsCancellationRequested) { }
+        catch (Exception ex)
+        {
+            if (ReferenceEquals(_travelCts, current))
+            {
+                TravelInfoMessage = "Unable to calculate travel information.";
+                _errorHandler.HandleError(ex);
+            }
+        }
         finally
         {
             if (ReferenceEquals(_travelCts, current))
@@ -276,6 +317,7 @@ public partial class RoomDetailViewModel : ObservableObject, IQueryAttributable
             Title = room.Title;
             IsFavorite = false;
             FavoriteErrorMessage = string.Empty;
+            HasSubmittedReport = false;
             if (_sessionService.IsAuthenticated && _favouritesService is not null)
             {
                 var sessionEpoch = _sessionService.SessionEpoch;
@@ -535,6 +577,101 @@ public partial class RoomDetailViewModel : ObservableObject, IQueryAttributable
         {
             PhoneDialer.Default.Open(phoneNumber);
         }
+    }
+
+    [RelayCommand(AllowConcurrentExecutions = false)]
+    public async Task ReportListingAsync()
+    {
+        if (Room is not { } room || IsBusy || IsReportSubmitting || HasSubmittedReport)
+        {
+            return;
+        }
+
+        if (!_sessionService.IsAuthenticated)
+        {
+            var signIn = await DisplayAlertAsync(
+                "Sign in required",
+                "Please sign in to report this listing.",
+                "Sign in",
+                "Cancel");
+            if (signIn)
+            {
+                await NavigateAsync($"//{AppRoutes.Login}");
+            }
+
+            return;
+        }
+
+        var dialogHandler = _openReportDialogAsync ?? ReportDialogHandler;
+        if (dialogHandler is null)
+        {
+            return;
+        }
+
+        ReportListingDialogResult? dialogResult;
+        try
+        {
+            dialogResult = await dialogHandler(room.Id, room.Title);
+        }
+        catch (Exception ex)
+        {
+            _errorHandler.HandleError(ex);
+            return;
+        }
+
+        if (dialogResult is null || _listingReportService is null)
+        {
+            return;
+        }
+
+        IsReportSubmitting = true;
+        try
+        {
+            var result = await _listingReportService.SubmitReportAsync(
+                room.Id,
+                dialogResult.Reason,
+                dialogResult.Note);
+
+            if (result.IsSuccess)
+            {
+                HasSubmittedReport = true;
+                await ShowFeedbackAsync(
+                    "Report submitted",
+                    "Thank you. Your report has been submitted for moderation review.");
+                return;
+            }
+
+            if (result.IsDuplicate)
+            {
+                HasSubmittedReport = true;
+            }
+
+            await ShowFeedbackAsync(
+                "Report could not be submitted",
+                result.ErrorMessage ?? "Unable to submit report right now. Please try again.");
+        }
+        catch (Exception ex)
+        {
+            _errorHandler.HandleError(ex);
+            await ShowFeedbackAsync(
+                "Report could not be submitted",
+                "Unable to submit report right now. Please try again.");
+        }
+        finally
+        {
+            IsReportSubmitting = false;
+        }
+    }
+
+    private async Task ShowFeedbackAsync(string title, string message)
+    {
+        if (_favoriteFeedbackService is not null)
+        {
+            await _favoriteFeedbackService.ShowMessageAsync(message);
+            return;
+        }
+
+        await DisplayAlertAsync(title, message, "OK", null);
     }
 
     [RelayCommand]
