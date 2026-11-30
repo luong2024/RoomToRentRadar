@@ -37,6 +37,8 @@ namespace RoomToRentRadar
             _routeGuardService = routeGuardService;
             UpdateAuthVisibility();
             Routing.RegisterRoute(AppRoutes.RoomDetail, typeof(RoomToRentRadar.Views.RoomDetails.RoomDetailPage));
+            Routing.RegisterRoute(AppRoutes.PhotoViewer, typeof(RoomToRentRadar.Views.RoomGallery.PhotoGalleryViewerPage));
+            Routing.RegisterRoute(AppRoutes.PanoramaViewer, typeof(RoomToRentRadar.Views.RoomGallery.Panorama360ViewerPage));
             Routing.RegisterRoute(AppRoutes.RoomDetails, typeof(RoomDetailsPage));
             Routing.RegisterRoute(AppRoutes.CreateListing, typeof(CreateListingPage));
 
@@ -67,6 +69,8 @@ namespace RoomToRentRadar
             ProfileShellContent.Content = profilePage;
 
             Routing.RegisterRoute(AppRoutes.RoomDetail, typeof(RoomToRentRadar.Views.RoomDetails.RoomDetailPage));
+            Routing.RegisterRoute(AppRoutes.PhotoViewer, typeof(RoomToRentRadar.Views.RoomGallery.PhotoGalleryViewerPage));
+            Routing.RegisterRoute(AppRoutes.PanoramaViewer, typeof(RoomToRentRadar.Views.RoomGallery.Panorama360ViewerPage));
             Routing.RegisterRoute(AppRoutes.RoomDetails, typeof(RoomDetailsPage));
             Routing.RegisterRoute(AppRoutes.CreateListing, typeof(CreateListingPage));
 

@@ -1243,6 +1243,8 @@ public class RoomListingsViewModelTests
             return Task.CompletedTask;
         }
 
+        public Task GoToAsync(string route, IDictionary<string, object> parameters) => GoToAsync(route);
+
         public void OpenFlyout() => FlyoutOpenedCount++;
     }
 }
