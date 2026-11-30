@@ -92,6 +92,9 @@ public static class ServiceCollectionExtensions
         services.AddScoped<IUnitOfWork>(sp => sp.GetRequiredService<CosmosUnitOfWork>());
         services.AddScoped<IUserRepository, CosmosUserRepository>();
         services.AddScoped<IRefreshTokenRepository, CosmosRefreshTokenRepository>();
+        services.AddScoped<CosmosChatRepository>();
+        services.AddScoped<IConversationRepository>(sp => sp.GetRequiredService<CosmosChatRepository>());
+        services.AddScoped<IMessageRepository>(sp => sp.GetRequiredService<CosmosChatRepository>());
         services.AddSingleton<IPasswordHasher, BcryptPasswordHasher>();
         services.AddSingleton<IGoogleIdentityVerifier, GoogleIdentityVerifier>();
         services.AddSingleton<ITokenService, JwtTokenService>();

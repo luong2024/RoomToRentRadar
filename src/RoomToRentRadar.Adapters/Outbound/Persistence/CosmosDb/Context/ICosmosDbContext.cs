@@ -19,6 +19,8 @@ public interface ICosmosDbContext : IDisposable
 
     ICosmosContainer<RoomPhotoDocument> RoomPhotos { get; }
 
+    ICosmosContainer<ChatDocument> Chat { get; }
+
     Container? RoomsContainer { get; }
 
     Task EnsureDatabaseAndContainersAsync(CancellationToken cancellationToken = default);
