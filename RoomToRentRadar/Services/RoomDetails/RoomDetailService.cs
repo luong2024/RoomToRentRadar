@@ -59,6 +59,7 @@ public sealed class RoomDetailService : IRoomDetailService
         ImageUrls = dto.ImageUrls ?? [],
         LandlordPhone = dto.LandlordPhone,
         HouseRules = dto.HouseRules ?? [],
+        StructuredHouseRules = dto.StructuredHouseRules?.ToModel(),
         Amenities = (dto.Amenities ?? []).Select(amenity => new RoomAmenityModel
         {
             Name = amenity,

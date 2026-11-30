@@ -13,6 +13,7 @@ namespace RoomToRentRadarUnitTests;
 public class RoomDetailViewModelTests
 {
     private Mock<IRoomDetailService> _serviceMock = null!;
+    private Mock<IHouseRulesService> _houseRulesServiceMock = null!;
     private Mock<IErrorHandler> _errorHandlerMock = null!;
     private Mock<IAuthenticationSessionService> _sessionServiceMock = null!;
     private RoomDetailViewModel _viewModel = null!;
@@ -21,9 +22,14 @@ public class RoomDetailViewModelTests
     public void SetUp()
     {
         _serviceMock = new Mock<IRoomDetailService>();
+        _houseRulesServiceMock = new Mock<IHouseRulesService>();
         _errorHandlerMock = new Mock<IErrorHandler>();
         _sessionServiceMock = new Mock<IAuthenticationSessionService>();
-        _viewModel = new RoomDetailViewModel(_serviceMock.Object, _errorHandlerMock.Object, _sessionServiceMock.Object);
+        _viewModel = new RoomDetailViewModel(
+            _serviceMock.Object,
+            _errorHandlerMock.Object,
+            _sessionServiceMock.Object,
+            houseRulesService: _houseRulesServiceMock.Object);
     }
 
     [Test]
@@ -802,5 +808,226 @@ public class RoomDetailViewModelTests
 
         Assert.That(_viewModel.HasSubmittedReport, Is.True);
         feedback.Verify(f => f.ShowMessageAsync("You have already reported this listing."), Times.Once);
+    }
+
+    [Test]
+    public async Task ReportListingAsync_UsesInjectedDialogService_WhenProvided()
+    {
+        _sessionServiceMock.SetupGet(session => session.IsAuthenticated).Returns(true);
+        var dialogService = new Mock<IReportListingDialogService>();
+        dialogService
+            .Setup(d => d.ShowAsync("room-01", "Cozy Studio", It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new ReportListingDialogResult(ReportReasonCode.SuspectedScam, "Fake deposit"));
+
+        var reportService = new Mock<IListingReportService>();
+        reportService
+            .Setup(s => s.SubmitReportAsync("room-01", ReportReasonCode.SuspectedScam, "Fake deposit", It.IsAny<CancellationToken>()))
+            .ReturnsAsync(SubmitListingReportResult.Success("rep-02", "Pending", DateTimeOffset.UtcNow));
+
+        _viewModel = new RoomDetailViewModel(
+            _serviceMock.Object,
+            _errorHandlerMock.Object,
+            _sessionServiceMock.Object,
+            listingReportService: reportService.Object,
+            reportDialogService: dialogService.Object)
+        {
+            Room = new RoomDetailModel { Id = "room-01", Title = "Cozy Studio", Status = ListingStatus.Available }
+        };
+
+        await _viewModel.ReportListingAsync();
+
+        dialogService.Verify(d => d.ShowAsync("room-01", "Cozy Studio", It.IsAny<CancellationToken>()), Times.Once);
+        Assert.That(_viewModel.HasSubmittedReport, Is.True);
+    }
+
+    [Test]
+    public async Task LoadRoomDetails_WithStructuredHouseRules_ShouldPopulateRulesAndVersion()
+    {
+        var ownerId = Guid.NewGuid();
+        var fakeRoom = new RoomDetailModel
+        {
+            Id = "room-11",
+            Title = "Phòng trọ mới",
+            Status = ListingStatus.Available,
+            StructuredHouseRules = new RoomHouseRulesModel
+            {
+                RoomId = "room-11",
+                LandlordId = ownerId,
+                Version = 2,
+                QuietHours = "22:00 - 06:00",
+                GuestPolicy = "No overnight guests",
+                CookingRules = "Electric cooker only",
+                ParkingRules = "1 motorbike included",
+                AdditionalRules = ["No pets"],
+                IsLegacyFallback = false
+            }
+        };
+        _serviceMock.Setup(s => s.GetRoomDetailAsync("room-11", It.IsAny<CancellationToken>())).ReturnsAsync(fakeRoom);
+
+        _viewModel.RoomId = "room-11";
+        await _viewModel.LoadRoomDetailsAsync();
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(_viewModel.HouseRulesSection.HasStructuredHouseRules, Is.True);
+            Assert.That(_viewModel.HouseRulesSection.HouseRulesVersionText, Is.EqualTo("v2"));
+            Assert.That(_viewModel.HouseRulesSection.HouseRules!.QuietHours, Is.EqualTo("22:00 - 06:00"));
+        });
+    }
+
+    [Test]
+    public void CanEditHouseRules_ShouldBeTrueOnlyForOwnerLandlordOrAdmin()
+    {
+        var ownerId = Guid.NewGuid();
+        var otherId = Guid.NewGuid();
+
+        _viewModel.Room = new RoomDetailModel { Id = "room-11", Status = ListingStatus.Available };
+        _viewModel.HouseRulesSection.HouseRules = new RoomHouseRulesModel { RoomId = "room-11", LandlordId = ownerId, Version = 1 };
+
+        _sessionServiceMock.SetupGet(s => s.CurrentUser).Returns(new RoomToRentRadar.Core.Models.Authentication.AuthUser(ownerId, "s@ictu.edu.vn", "STUDENT", "local", true));
+        Assert.That(_viewModel.HouseRulesSection.CanEditHouseRules, Is.False);
+
+        _sessionServiceMock.SetupGet(s => s.CurrentUser).Returns(new RoomToRentRadar.Core.Models.Authentication.AuthUser(otherId, "l2@ictu.edu.vn", "LANDLORD", "local", true));
+        Assert.That(_viewModel.HouseRulesSection.CanEditHouseRules, Is.False);
+
+        _sessionServiceMock.SetupGet(s => s.CurrentUser).Returns(new RoomToRentRadar.Core.Models.Authentication.AuthUser(ownerId, "l1@ictu.edu.vn", "LANDLORD", "local", true));
+        Assert.That(_viewModel.HouseRulesSection.CanEditHouseRules, Is.True);
+
+        _sessionServiceMock.SetupGet(s => s.CurrentUser).Returns(new RoomToRentRadar.Core.Models.Authentication.AuthUser(otherId, "admin@ictu.edu.vn", "ADMIN", "local", true));
+        Assert.That(_viewModel.HouseRulesSection.CanEditHouseRules, Is.True);
+    }
+
+    [Test]
+    public async Task SaveHouseRules_WhenMissingRequiredField_ShouldSetErrorWithoutCallingService()
+    {
+        var ownerId = Guid.NewGuid();
+        _sessionServiceMock.SetupGet(s => s.CurrentUser).Returns(new RoomToRentRadar.Core.Models.Authentication.AuthUser(ownerId, "l@ictu.edu.vn", "LANDLORD", "local", true));
+        _viewModel.Room = new RoomDetailModel { Id = "room-11", Status = ListingStatus.Available };
+        _viewModel.HouseRulesSection.HouseRules = new RoomHouseRulesModel { RoomId = "room-11", LandlordId = ownerId, Version = 1 };
+
+        _viewModel.HouseRulesSection.EditQuietHours = "";
+        _viewModel.HouseRulesSection.EditGuestPolicy = "Allowed";
+        _viewModel.HouseRulesSection.EditCookingRules = "Allowed";
+        _viewModel.HouseRulesSection.EditParkingRules = "1 bike";
+
+        await _viewModel.HouseRulesSection.SaveHouseRulesAsync();
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(_viewModel.HouseRulesSection.HasHouseRulesEditError, Is.True);
+            _houseRulesServiceMock.Verify(s => s.UpdateHouseRulesAsync(It.IsAny<string>(), It.IsAny<UpdateHouseRulesApiRequest>(), It.IsAny<CancellationToken>()), Times.Never);
+        });
+    }
+
+    [Test]
+    public async Task SaveHouseRules_WhenValid_ShouldUpdateHouseRulesAndVersion()
+    {
+        var ownerId = Guid.NewGuid();
+        _sessionServiceMock.SetupGet(s => s.CurrentUser).Returns(new RoomToRentRadar.Core.Models.Authentication.AuthUser(ownerId, "l@ictu.edu.vn", "LANDLORD", "local", true));
+
+        var vm = new RoomDetailViewModel(
+            _serviceMock.Object,
+            _errorHandlerMock.Object,
+            _sessionServiceMock.Object,
+            displayAlertAsync: (_, _, _, _) => Task.FromResult(true),
+            houseRulesService: _houseRulesServiceMock.Object)
+        {
+            Room = new RoomDetailModel { Id = "room-11", Status = ListingStatus.Available }
+        };
+        vm.HouseRulesSection.HouseRules = new RoomHouseRulesModel { RoomId = "room-11", LandlordId = ownerId, Version = 1 };
+
+        vm.HouseRulesSection.EditQuietHours = "23:00 - 06:00";
+        vm.HouseRulesSection.EditGuestPolicy = "Until 22:00";
+        vm.HouseRulesSection.EditCookingRules = "Electric only";
+        vm.HouseRulesSection.EditParkingRules = "1 bike";
+        vm.HouseRulesSection.EditAdditionalRulesText = "No pets";
+        vm.HouseRulesSection.EditChangeNote = "Updated quiet hours";
+
+        var updatedModel = new RoomHouseRulesModel
+        {
+            RoomId = "room-11",
+            LandlordId = ownerId,
+            Version = 2,
+            QuietHours = "23:00 - 06:00",
+            GuestPolicy = "Until 22:00",
+            CookingRules = "Electric only",
+            ParkingRules = "1 bike",
+            AdditionalRules = ["No pets"],
+            IsLegacyFallback = false
+        };
+
+        _houseRulesServiceMock
+            .Setup(s => s.UpdateHouseRulesAsync("room-11", It.Is<UpdateHouseRulesApiRequest>(r => r.ExpectedVersion == 1), It.IsAny<CancellationToken>()))
+            .ReturnsAsync(updatedModel);
+
+        await vm.HouseRulesSection.SaveHouseRulesAsync();
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(vm.HouseRulesSection.HouseRules!.Version, Is.EqualTo(2));
+            Assert.That(vm.HouseRulesSection.HouseRulesVersionText, Is.EqualTo("v2"));
+            Assert.That(vm.HouseRulesSection.IsEditHouseRulesVisible, Is.False);
+        });
+    }
+
+    [Test]
+    public async Task OpenHouseRulesHistory_ShouldLoadVersions()
+    {
+        _viewModel.Room = new RoomDetailModel { Id = "room-11", Status = ListingStatus.Available };
+        _houseRulesServiceMock.Setup(s => s.GetHouseRulesHistoryAsync("room-11", It.IsAny<CancellationToken>()))
+            .ReturnsAsync([
+                new HouseRulesVersionModel { RoomId = "room-11", Version = 2, QuietHours = "23:00" },
+                new HouseRulesVersionModel { RoomId = "room-11", Version = 1, QuietHours = "22:00" }
+            ]);
+
+        await _viewModel.HouseRulesSection.OpenHouseRulesHistoryAsync();
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(_viewModel.HouseRulesSection.IsHouseRulesHistoryVisible, Is.True);
+            Assert.That(_viewModel.HouseRulesSection.HasHouseRulesHistory, Is.True);
+            Assert.That(_viewModel.HouseRulesSection.HouseRulesHistory, Has.Count.EqualTo(2));
+        });
+    }
+
+    [Test]
+    public void CurrentUserChanged_ShouldNotifyCanEditHouseRules()
+    {
+        var changedProps = new List<string?>();
+        _viewModel.HouseRulesSection.PropertyChanged += (_, e) => changedProps.Add(e.PropertyName);
+
+        _sessionServiceMock.Raise(
+            s => s.CurrentUserChanged += null,
+            _sessionServiceMock.Object,
+            new RoomToRentRadar.Core.Models.Authentication.AuthUser(Guid.NewGuid(), "l@ictu.edu.vn", "LANDLORD", "local", true));
+
+        Assert.That(changedProps, Does.Contain(nameof(HouseRulesSectionViewModel.CanEditHouseRules)));
+    }
+
+    [Test]
+    public async Task SaveHouseRules_WhenConflict409Occurs_ShouldShowFriendlyErrorWithoutDoublePopup()
+    {
+        var ownerId = Guid.NewGuid();
+        _sessionServiceMock.SetupGet(s => s.CurrentUser).Returns(new RoomToRentRadar.Core.Models.Authentication.AuthUser(ownerId, "l@ictu.edu.vn", "LANDLORD", "local", true));
+        _viewModel.Room = new RoomDetailModel { Id = "room-11", Status = ListingStatus.Available };
+        _viewModel.HouseRulesSection.HouseRules = new RoomHouseRulesModel { RoomId = "room-11", LandlordId = ownerId, Version = 1 };
+
+        _viewModel.HouseRulesSection.EditQuietHours = "23:00";
+        _viewModel.HouseRulesSection.EditGuestPolicy = "Allowed";
+        _viewModel.HouseRulesSection.EditCookingRules = "Allowed";
+        _viewModel.HouseRulesSection.EditParkingRules = "1 bike";
+
+        _houseRulesServiceMock
+            .Setup(s => s.UpdateHouseRulesAsync("room-11", It.IsAny<UpdateHouseRulesApiRequest>(), It.IsAny<CancellationToken>()))
+            .ThrowsAsync(new HttpRequestException("409 Conflict"));
+
+        await _viewModel.HouseRulesSection.SaveHouseRulesAsync();
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(_viewModel.HouseRulesSection.HasHouseRulesEditError, Is.True);
+            Assert.That(_viewModel.HouseRulesSection.HouseRulesEditError, Does.Contain("another session"));
+            _errorHandlerMock.Verify(e => e.HandleError(It.IsAny<Exception>()), Times.Never);
+        });
     }
 }

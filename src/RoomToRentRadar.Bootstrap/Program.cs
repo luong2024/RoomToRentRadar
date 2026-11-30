@@ -14,7 +14,8 @@ builder.Services
     .AddInboundAdapters(builder.Configuration)
     .AddProfileFeature()
     .AddFavouritesFeature()
-    .AddRoomGalleryFeature(builder.Configuration, builder.Environment);
+    .AddRoomGalleryFeature(builder.Configuration, builder.Environment)
+    .AddListingReportServices();
 
 var app = builder.Build();
 

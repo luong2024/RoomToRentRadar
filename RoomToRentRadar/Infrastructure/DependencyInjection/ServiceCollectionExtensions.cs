@@ -61,7 +61,9 @@ public static class ServiceCollectionExtensions
         services.AddSingleton<IProfileService, ProfileService>();
         services.AddSingleton<IProfileUiThreadDispatcher, MauiProfileUiThreadDispatcher>();
         services.AddSingleton<IRoomDetailService, RoomDetailService>();
+        services.AddSingleton<IHouseRulesService, HouseRulesService>();
         services.AddSingleton<IListingReportService, ListingReportService>();
+        services.AddSingleton<IReportListingDialogService, MauiReportListingDialogService>();
         services.AddSingleton<ITravelTimeService, TravelTimeService>();
         services.AddSingleton<IMediaPickerService, MediaPickerService>();
         return services;

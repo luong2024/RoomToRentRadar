@@ -10,11 +10,12 @@ public partial class ReportListingPopup : Popup
     private readonly TaskCompletionSource<ReportListingDialogResult?> _tcs = new();
 
     public ReportListingPopup(
-        string roomTitle,
+        ReportListingPopupViewModel viewModel,
         double? maxWidth = null,
         double? maxHeight = null,
         int columnCount = 1)
     {
+        ArgumentNullException.ThrowIfNull(viewModel);
         InitializeComponent();
 
         if (maxWidth is > 0)
@@ -30,7 +31,7 @@ public partial class ReportListingPopup : Popup
 
         ReasonsLayout.Span = Math.Max(1, columnCount);
 
-        _viewModel = new ReportListingPopupViewModel(roomTitle);
+        _viewModel = viewModel;
         BindingContext = _viewModel;
         Closed += OnPopupClosed;
     }

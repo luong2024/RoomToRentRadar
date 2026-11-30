@@ -213,6 +213,30 @@ public sealed class GlobalExceptionHandler : IExceptionHandler
                 storageNotConfiguredEx.Message,
                 null),
 
+            HouseRulesOwnershipException houseRulesOwnershipEx => (
+                StatusCodes.Status403Forbidden,
+                "Forbidden",
+                houseRulesOwnershipEx.Message,
+                null),
+
+            HouseRulesDomainException houseRulesDomainEx => (
+                StatusCodes.Status400BadRequest,
+                "House Rules Validation Error",
+                houseRulesDomainEx.Message,
+                null),
+
+            ReportDomainException reportDomainEx => (
+                StatusCodes.Status400BadRequest,
+                "Listing Report Validation Error",
+                reportDomainEx.Message,
+                null),
+
+            DuplicateReportException duplicateReportEx => (
+                StatusCodes.Status409Conflict,
+                "Duplicate Listing Report",
+                duplicateReportEx.Message,
+                null),
+
             RateLimitExceededException rateLimitEx => (
                 StatusCodes.Status429TooManyRequests,
                 "Rate Limit Exceeded",

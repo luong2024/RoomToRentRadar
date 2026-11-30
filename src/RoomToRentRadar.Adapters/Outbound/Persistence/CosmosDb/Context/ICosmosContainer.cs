@@ -5,6 +5,7 @@ namespace RoomToRentRadar.Adapters.Outbound.Persistence.CosmosDb.Context;
 public enum CosmosBatchOperationType
 {
     Create,
+    Upsert,
     Replace,
     Delete
 }
@@ -15,8 +16,20 @@ public sealed record CosmosBatchOperation<T>(
     T? Item = null,
     string? IfMatchEtag = null) where T : class
 {
+    public CosmosBatchOperation(
+        CosmosBatchOperationType type,
+        T item,
+        string? id = null,
+        string? ifMatchEtag = null)
+        : this(type, id ?? string.Empty, item, ifMatchEtag)
+    {
+    }
+
     public static CosmosBatchOperation<T> Create(string id, T item) =>
         new(CosmosBatchOperationType.Create, id, item);
+
+    public static CosmosBatchOperation<T> Upsert(string id, T item) =>
+        new(CosmosBatchOperationType.Upsert, id, item);
 
     public static CosmosBatchOperation<T> Replace(string id, T item, string? ifMatchEtag = null) =>
         new(CosmosBatchOperationType.Replace, id, item, ifMatchEtag);
@@ -50,4 +63,9 @@ public interface ICosmosContainer<T> where T : class
     Task<IReadOnlyList<T>> QueryAsync(QueryDefinition queryDefinition, CancellationToken cancellationToken = default);
 
     Task<IReadOnlyList<T>> QueryAsync(Func<T, bool> predicate, CancellationToken cancellationToken = default);
+
+    Task ExecuteBatchAsync(
+        string partitionKey,
+        IReadOnlyList<CosmosBatchOperation<T>> operations,
+        CancellationToken cancellationToken = default);
 }

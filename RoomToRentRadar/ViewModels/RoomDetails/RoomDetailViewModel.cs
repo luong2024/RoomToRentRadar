@@ -3,6 +3,7 @@ using CommunityToolkit.Mvvm.Input;
 using System.Globalization;
 using RoomToRentRadar.Core.Constants;
 using RoomToRentRadar.Core.Interfaces;
+using RoomToRentRadar.Core.Models.Authentication;
 using RoomToRentRadar.Models.RoomDetails;
 using RoomToRentRadar.Services.RoomDetails;
 using RoomToRentRadar.Services.RoomListings;
@@ -19,6 +20,7 @@ public partial class RoomDetailViewModel : ObservableObject, IQueryAttributable
     private readonly IFavouritesService? _favouritesService;
     private readonly IFavoriteFeedbackService? _favoriteFeedbackService;
     private readonly IListingReportService? _listingReportService;
+    private readonly IReportListingDialogService? _reportDialogService;
     private readonly Func<string, string, Task<ReportListingDialogResult?>>? _openReportDialogAsync;
     private CancellationTokenSource? _loadCts;
     private CancellationTokenSource? _travelCts;
@@ -80,6 +82,8 @@ public partial class RoomDetailViewModel : ObservableObject, IQueryAttributable
     [NotifyPropertyChangedFor(nameof(CanReportListing))]
     public partial RoomDetailModel? Room { get; set; }
 
+    partial void OnRoomChanged(RoomDetailModel? value) => HouseRulesSection.AttachRoom(value);
+
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(CanReportListing))]
     public partial bool IsReportSubmitting { get; set; }
@@ -90,10 +94,10 @@ public partial class RoomDetailViewModel : ObservableObject, IQueryAttributable
 
     public bool CanReportListing => !IsBusy && !IsReportSubmitting && !HasSubmittedReport && Room is not null;
 
-    internal Func<string, string, Task<ReportListingDialogResult?>>? ReportDialogHandler { get; set; }
-
     [ObservableProperty]
     public partial List<SimilarRoomModel> SimilarRooms { get; set; } = [];
+
+    public HouseRulesSectionViewModel HouseRulesSection { get; }
 
     public bool HasRoom => Room is not null;
     public bool IsLoadStateVisible => IsNotFound || HasLoadError;
@@ -129,7 +133,9 @@ public partial class RoomDetailViewModel : ObservableObject, IQueryAttributable
         IFavoriteFeedbackService? favoriteFeedbackService = null,
         IListingReportService? listingReportService = null,
         Func<string, string, Task<ReportListingDialogResult?>>? openReportDialogAsync = null,
-        ITravelTimeService? travelTimeService = null)
+        ITravelTimeService? travelTimeService = null,
+        IHouseRulesService? houseRulesService = null,
+        IReportListingDialogService? reportDialogService = null)
     {
         _roomDetailService = roomDetailService ?? throw new ArgumentNullException(nameof(roomDetailService));
         _errorHandler = errorHandler ?? throw new ArgumentNullException(nameof(errorHandler));
@@ -139,8 +145,14 @@ public partial class RoomDetailViewModel : ObservableObject, IQueryAttributable
         _favouritesService = favouritesService;
         _favoriteFeedbackService = favoriteFeedbackService;
         _listingReportService = listingReportService;
+        _reportDialogService = reportDialogService;
         _openReportDialogAsync = openReportDialogAsync;
         _travelTimeService = travelTimeService;
+        HouseRulesSection = new HouseRulesSectionViewModel(
+            houseRulesService,
+            _sessionService,
+            _errorHandler,
+            _displayAlertAsync);
     }
 
     public void CancelTravelInfo()
@@ -257,6 +269,7 @@ public partial class RoomDetailViewModel : ObservableObject, IQueryAttributable
         {
             IsBusy = true;
             Room = null;
+            HouseRulesSection.Reset();
             IsNotFound = false;
             HasLoadError = false;
             StatusMessage = string.Empty;
@@ -321,6 +334,8 @@ public partial class RoomDetailViewModel : ObservableObject, IQueryAttributable
             }
             IsNotFound = false;
             HasLoadError = false;
+
+            await HouseRulesSection.LoadForRoomAsync(room, token);
 
             // Refresh computed properties
             NotifyStatusPropertiesChanged();
@@ -568,8 +583,7 @@ public partial class RoomDetailViewModel : ObservableObject, IQueryAttributable
             return;
         }
 
-        var dialogHandler = _openReportDialogAsync ?? ReportDialogHandler;
-        if (dialogHandler is null)
+        if (_reportDialogService is null && _openReportDialogAsync is null)
         {
             return;
         }
@@ -577,7 +591,9 @@ public partial class RoomDetailViewModel : ObservableObject, IQueryAttributable
         ReportListingDialogResult? dialogResult;
         try
         {
-            dialogResult = await dialogHandler(room.Id, room.Title);
+            dialogResult = _reportDialogService is not null
+                ? await _reportDialogService.ShowAsync(room.Id, room.Title)
+                : await _openReportDialogAsync!(room.Id, room.Title);
         }
         catch (Exception ex)
         {
