@@ -158,6 +158,67 @@ public class RoomGalleryServiceTests
         });
     }
 
+    [Test]
+    public async Task GetGalleryAsync_WhenOlder200CompletesAfterNewer404_DoesNotRepopulateDeletedCache()
+    {
+        var firstRequestStarted = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var releaseFirstRequest = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        string? thirdRequestIfNoneMatch = null;
+
+        var handler = new AsyncStubHttpMessageHandler(async (request, callCount, _) =>
+        {
+            if (callCount == 1)
+            {
+                firstRequestStarted.TrySetResult();
+                await releaseFirstRequest.Task;
+                return CreateGalleryResponse("room-001", "etag-stale",
+                    CreatePhotoDto("p-stale", "room-001", is360: false, isCover: true, order: 0));
+            }
+
+            if (callCount == 2)
+            {
+                return new HttpResponseMessage(HttpStatusCode.NotFound);
+            }
+
+            thirdRequestIfNoneMatch = request.Headers.IfNoneMatch.ToString();
+            return new HttpResponseMessage(HttpStatusCode.NotFound);
+        });
+
+        using var httpClient = new HttpClient(handler) { BaseAddress = new Uri("http://localhost:49966/") };
+        var service = new RoomGalleryService(httpClient);
+
+        var firstTask = service.GetGalleryAsync("room-001", forceRefresh: true);
+        await firstRequestStarted.Task;
+
+        // Newer request B receives 404 and clears cache.
+        var secondResult = await service.GetGalleryAsync("room-001", forceRefresh: true);
+        Assert.That(secondResult.HasPhotos, Is.False);
+
+        // Older request A finishes later with 200; it must NOT repopulate cache.
+        releaseFirstRequest.TrySetResult();
+        await firstTask;
+
+        await service.GetGalleryAsync("room-001");
+
+        Assert.That(thirdRequestIfNoneMatch, Is.Empty);
+    }
+
+    [Test]
+    public void GetGalleryAsync_WhenServerReturnsRepeated304_CapsRetryAtOneAndThrowsHttpRequestException()
+    {
+        var handler = new StubHttpMessageHandler((_, _) => new HttpResponseMessage(HttpStatusCode.NotModified));
+        using var httpClient = new HttpClient(handler) { BaseAddress = new Uri("http://localhost:49966/") };
+        var service = new RoomGalleryService(httpClient);
+
+        var ex = Assert.ThrowsAsync<HttpRequestException>(() => service.GetGalleryAsync("room-001"));
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(ex?.StatusCode, Is.EqualTo(HttpStatusCode.NotModified));
+            Assert.That(handler.CallCount, Is.EqualTo(2));
+        });
+    }
+
     private static RoomPhotoApiDto CreatePhotoDto(string id, string roomId, bool is360, bool isCover, int order) =>
         new()
         {

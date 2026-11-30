@@ -15,6 +15,8 @@ public partial class Panorama360ViewerViewModel : ObservableObject, IQueryAttrib
 {
     private readonly IPanoramaViewerHtmlBuilder _htmlBuilder;
     private readonly INavigationService _navigationService;
+    private bool _isPageActive = true;
+    private bool _isDocumentReady;
 
     public ObservableCollection<RoomPhotoModel> PanoramaPhotos { get; } = [];
 
@@ -42,9 +44,21 @@ public partial class Panorama360ViewerViewModel : ObservableObject, IQueryAttrib
 
     public bool IsViewerVisible => !HasError;
 
-    public void SetViewerReady(bool isReady)
+    public void SetPageActive(bool isActive)
     {
-        IsControlsEnabled = isReady && !HasError;
+        _isPageActive = isActive;
+        UpdateControlsEnabled();
+    }
+
+    public void SetDocumentReady(bool isReady)
+    {
+        _isDocumentReady = isReady;
+        UpdateControlsEnabled();
+    }
+
+    private void UpdateControlsEnabled()
+    {
+        IsControlsEnabled = _isPageActive && _isDocumentReady && !HasError;
     }
 
     public bool HasMultiplePanoramas => PanoramaPhotos.Count > 1;
@@ -129,13 +143,15 @@ public partial class Panorama360ViewerViewModel : ObservableObject, IQueryAttrib
 
     public void LoadCurrentPanorama()
     {
-        IsControlsEnabled = false;
+        _isDocumentReady = false;
+        UpdateControlsEnabled();
 
         if (PanoramaPhotos.Count == 0)
         {
             HasError = true;
             ErrorMessage = "No 360° panorama photo is available for this room.";
             ViewerHtml = string.Empty;
+            UpdateControlsEnabled();
             return;
         }
 
@@ -145,11 +161,13 @@ public partial class Panorama360ViewerViewModel : ObservableObject, IQueryAttrib
             HasError = true;
             ErrorMessage = "The 360° panorama URL is invalid or unsupported.";
             ViewerHtml = string.Empty;
+            UpdateControlsEnabled();
             return;
         }
 
         HasError = false;
         ErrorMessage = string.Empty;
         ViewerHtml = _htmlBuilder.Build(current.Url, current.Caption);
+        UpdateControlsEnabled();
     }
 }

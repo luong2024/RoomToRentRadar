@@ -5,8 +5,6 @@ namespace RoomToRentRadar.Views.RoomGallery;
 public partial class Panorama360ViewerPage : ContentPage
 {
     private readonly Panorama360ViewerViewModel _viewModel;
-    private bool _isWebViewReady;
-    private bool _isPageActive;
 
     public Panorama360ViewerPage(Panorama360ViewerViewModel viewModel)
     {
@@ -18,27 +16,23 @@ public partial class Panorama360ViewerPage : ContentPage
     protected override void OnAppearing()
     {
         base.OnAppearing();
-        _isPageActive = true;
+        _viewModel.SetPageActive(true);
     }
 
     protected override void OnDisappearing()
     {
         base.OnDisappearing();
-        _isPageActive = false;
-        _isWebViewReady = false;
-        _viewModel.SetViewerReady(false);
+        _viewModel.SetPageActive(false);
     }
 
     private void OnWebViewNavigating(object? sender, WebNavigatingEventArgs e)
     {
-        _isWebViewReady = false;
-        _viewModel.SetViewerReady(false);
+        _viewModel.SetDocumentReady(false);
     }
 
     private void OnWebViewNavigated(object? sender, WebNavigatedEventArgs e)
     {
-        _isWebViewReady = _isPageActive && e.Result == WebNavigationResult.Success && !_viewModel.HasError;
-        _viewModel.SetViewerReady(_isWebViewReady);
+        _viewModel.SetDocumentReady(e.Result == WebNavigationResult.Success);
     }
 
     private async void OnZoomInTapped(object? sender, TappedEventArgs e)
@@ -58,10 +52,7 @@ public partial class Panorama360ViewerPage : ContentPage
 
     internal async Task<bool> TryEvaluateViewerScriptAsync(string script)
     {
-        if (!_isPageActive ||
-            !_isWebViewReady ||
-            !_viewModel.IsControlsEnabled ||
-            PanoramaWebView?.Handler is null)
+        if (!_viewModel.IsControlsEnabled || PanoramaWebView?.Handler is null)
         {
             return false;
         }

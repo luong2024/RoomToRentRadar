@@ -37,7 +37,7 @@ public class Panorama360ViewerViewModelTests
             Assert.That(vm.IsControlsEnabled, Is.False);
         });
 
-        vm.SetViewerReady(true);
+        vm.SetDocumentReady(true);
         Assert.That(vm.IsControlsEnabled, Is.True);
 
         vm.NextPanoramaCommand.Execute(null);
@@ -66,7 +66,7 @@ public class Panorama360ViewerViewModelTests
             [RoomGalleryViewModel.StartIndexQueryKey] = 0
         });
 
-        vm.SetViewerReady(true);
+        vm.SetDocumentReady(true);
 
         Assert.Multiple(() =>
         {
@@ -75,6 +75,32 @@ public class Panorama360ViewerViewModelTests
             Assert.That(vm.IsControlsEnabled, Is.False);
             Assert.That(vm.ViewerHtml, Is.Empty);
         });
+    }
+
+    [Test]
+    public void SetPageActive_WhenPageDisappearsAndReappearsWithoutReloadingDocument_RestoresControlsEnabled()
+    {
+        var vm = new Panorama360ViewerViewModel(new PanoramaViewerHtmlBuilder(), new FakeNavigationService());
+        vm.ApplyQueryAttributes(new Dictionary<string, object>
+        {
+            [RoomGalleryViewModel.PhotosQueryKey] = new List<RoomPhotoModel>
+            {
+                new() { Id = "p1", Url = "https://cdn.test/pano1.jpg", Is360 = true }
+            },
+            [RoomGalleryViewModel.StartIndexQueryKey] = 0
+        });
+
+        // Document finishes loading while page is active.
+        vm.SetDocumentReady(true);
+        Assert.That(vm.IsControlsEnabled, Is.True);
+
+        // Page disappears (controls disabled, document readiness preserved).
+        vm.SetPageActive(false);
+        Assert.That(vm.IsControlsEnabled, Is.False);
+
+        // Page reappears without WebView reloading the document (controls restored).
+        vm.SetPageActive(true);
+        Assert.That(vm.IsControlsEnabled, Is.True);
     }
 
     [Test]

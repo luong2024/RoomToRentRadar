@@ -14,6 +14,7 @@ public sealed class RoomGalleryService : IRoomGalleryService
     private readonly object _cacheLock = new();
     private readonly Dictionary<string, CachedGalleryEntry> _cache = new(StringComparer.OrdinalIgnoreCase);
     private readonly Dictionary<string, long> _invalidationVersions = new(StringComparer.OrdinalIgnoreCase);
+    private readonly Dictionary<string, long> _latestCompletedSequences = new(StringComparer.OrdinalIgnoreCase);
     private long _nextRequestSequence;
 
     public RoomGalleryService(HttpClient httpClient)
@@ -61,6 +62,14 @@ public sealed class RoomGalleryService : IRoomGalleryService
 
         if (response.StatusCode == HttpStatusCode.NotModified)
         {
+            if (forceRefresh)
+            {
+                throw new HttpRequestException(
+                    "Unexpected HTTP 304 Not Modified response for unconditional room gallery request.",
+                    inner: null,
+                    statusCode: HttpStatusCode.NotModified);
+            }
+
             bool stillValid;
             lock (_cacheLock)
             {
@@ -73,7 +82,7 @@ public sealed class RoomGalleryService : IRoomGalleryService
                 return RoomGalleryMapper.Clone(sentSnapshot.Gallery);
             }
 
-            // Cache was invalidated while the conditional request was in flight; re-fetch unconditionally.
+            // Cache was invalidated while the conditional request was in flight; re-fetch unconditionally at most once.
             return await GetGalleryAsync(normalizedId, forceRefresh: true, cancellationToken);
         }
 
@@ -81,8 +90,10 @@ public sealed class RoomGalleryService : IRoomGalleryService
         {
             lock (_cacheLock)
             {
-                if (_cache.TryGetValue(normalizedId, out var current) && current.RequestSequence <= requestSequence)
+                _latestCompletedSequences.TryGetValue(normalizedId, out var latestSequence);
+                if (requestSequence >= latestSequence)
                 {
+                    _latestCompletedSequences[normalizedId] = requestSequence;
                     _cache.Remove(normalizedId);
                 }
             }
@@ -99,12 +110,14 @@ public sealed class RoomGalleryService : IRoomGalleryService
         lock (_cacheLock)
         {
             _invalidationVersions.TryGetValue(normalizedId, out var currentInvalidationVersion);
+            _latestCompletedSequences.TryGetValue(normalizedId, out var latestSequence);
             var wasInvalidated = currentInvalidationVersion != startInvalidationVersion;
-            var hasNewerEntry = _cache.TryGetValue(normalizedId, out var current) && current.RequestSequence > requestSequence;
+            var isStale = requestSequence < latestSequence;
 
-            if (!wasInvalidated && !hasNewerEntry)
+            if (!wasInvalidated && !isStale)
             {
-                _cache[normalizedId] = new CachedGalleryEntry(model, etag, requestSequence);
+                _latestCompletedSequences[normalizedId] = requestSequence;
+                _cache[normalizedId] = new CachedGalleryEntry(model, etag);
             }
         }
 
@@ -128,5 +141,5 @@ public sealed class RoomGalleryService : IRoomGalleryService
         }
     }
 
-    private sealed record CachedGalleryEntry(RoomGalleryModel Gallery, string? ETag, long RequestSequence);
+    private sealed record CachedGalleryEntry(RoomGalleryModel Gallery, string? ETag);
 }
