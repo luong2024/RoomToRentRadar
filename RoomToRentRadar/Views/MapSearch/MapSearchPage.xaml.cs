@@ -1,8 +1,19 @@
 using System.ComponentModel;
+using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Maui.Controls.Maps;
 using Microsoft.Maui.Maps;
+using RoomToRentRadar.Core.Constants;
+using RoomToRentRadar.Core.Interfaces;
+using RoomToRentRadar.Core.Models.Authentication;
 using RoomToRentRadar.Models.MapSearch;
 using RoomToRentRadar.ViewModels.MapSearch;
+using RoomToRentRadar.Views.Authentication;
+#if ANDROID
+using Android.Gms.Maps;
+using Android.Gms.Maps.Model;
+using Microsoft.Maui.Maps.Handlers;
+#endif
 
 namespace RoomToRentRadar.Views.MapSearch;
 
@@ -10,20 +21,57 @@ public partial class MapSearchPage : ContentPage
 {
     private readonly DrawingCanvasDrawable _drawable = new();
     private int _draggedAnchorIndex = -1;
-    private MapSearchViewModel? _viewModel;
+    private readonly MapSearchViewModel _viewModel;
+    private readonly SavedMapAreaActions _savedAreaActions;
+    private readonly IAuthenticationSessionService _authenticationSession;
+    private readonly ILogger<MapSearchPage> _logger;
+    private bool _openingRoomDetail;
+#if ANDROID
+    private GoogleMap? _lightMap;
+#endif
 
-    public MapSearchPage(MapSearchViewModel viewModel)
+    // Shell can create this page through its XAML DataTemplate.
+    public MapSearchPage() : this(
+        Application.Current?.Handler?.MauiContext?.Services
+        ?? IPlatformApplication.Current?.Services
+        ?? throw new InvalidOperationException("Map Search services are unavailable."))
+    {
+    }
+
+    private MapSearchPage(IServiceProvider services) : this(
+        services.GetRequiredService<MapSearchViewModel>(),
+        services.GetRequiredService<IAuthenticationSessionService>(),
+        services.GetRequiredService<IErrorHandler>(),
+        services.GetService<ILogger<MapSearchPage>>())
+    {
+    }
+
+    public MapSearchPage(
+        MapSearchViewModel viewModel,
+        IAuthenticationSessionService authenticationSession,
+        IErrorHandler errorHandler,
+        ILogger<MapSearchPage>? logger = null)
     {
         InitializeComponent();
         _viewModel = viewModel;
+        _authenticationSession = authenticationSession;
+        _logger = logger ?? NullLogger<MapSearchPage>.Instance;
+        _savedAreaActions = new SavedMapAreaActions(
+            this, viewModel, authenticationSession, MoveToSavedBoundary, SynchronizeMapSession);
         BindingContext = viewModel;
-        viewModel.AlertHandler = DisplayAlertAsync;
 
         viewModel.OnNavigateBackRequested = async () =>
         {
-            if (Shell.Current is not null)
+            if (Shell.Current is not { } shell)
+                return;
+
+            try
             {
-                await Shell.Current.GoToAsync("//home");
+                await shell.GoToAsync($"//{AppRoutes.Home}");
+            }
+            catch (Exception ex)
+            {
+                errorHandler.HandleError(ex);
             }
         };
 
@@ -36,28 +84,67 @@ public partial class MapSearchPage : ContentPage
         viewModel.PropertyChanged += OnViewModelPropertyChanged;
     }
 
+    protected override void OnAppearing()
+    {
+        _authenticationSession.CurrentUserChanged -= OnCurrentUserChanged;
+        _authenticationSession.CurrentUserChanged += OnCurrentUserChanged;
+        SynchronizeMapSession();
+        base.OnAppearing();
+    }
+
+    protected override async void OnNavigatedTo(NavigatedToEventArgs args)
+    {
+        base.OnNavigatedTo(args);
+        SynchronizeMapSession();
+        await _savedAreaActions.ResumeAsync(args.PreviousPage is AuthPage);
+    }
+
+    protected override bool OnBackButtonPressed()
+    {
+        if (_viewModel.HandleBackCommand.CanExecute(null))
+            _viewModel.HandleBackCommand.Execute(null);
+        return true;
+    }
+
     protected override void OnDisappearing()
     {
+        _authenticationSession.CurrentUserChanged -= OnCurrentUserChanged;
         base.OnDisappearing();
-        // Cancel active interactions when navigating away
-        if (_viewModel is not null)
+        _viewModel.CancelSearch();
+        if (_viewModel.IsInteractingMode)
+            _viewModel.CancelDrawing();
+    }
+
+    private void OnCurrentUserChanged(object? sender, AuthUser? user) =>
+        MainThread.BeginInvokeOnMainThread(SynchronizeMapSession);
+
+    private void SynchronizeMapSession()
+    {
+        var accountId = _authenticationSession.IsAuthenticated ? _authenticationSession.CurrentUser?.Id : null;
+        if (_viewModel.SynchronizeSession(accountId, _authenticationSession.SessionEpoch))
         {
-            if (_viewModel.IsDrawingMode || _viewModel.IsEditingMode)
-            {
-                _viewModel.CancelDrawingCommand.Execute(null);
-            }
+            _savedAreaActions.DiscardPendingAction();
+            MoveToDefaultRegion();
         }
     }
 
     private void OnSearchMapLoaded(object? sender, EventArgs e)
     {
-        var initialSpan = MapSpan.FromCenterAndRadius(
-            new Location(MapSearchViewModel.DefaultLatitude, MapSearchViewModel.DefaultLongitude),
-            Distance.FromKilometers(MapSearchViewModel.DefaultDistanceKm));
-        SearchMap.MoveToRegion(initialSpan);
+        SynchronizeMapSession();
+        if (_viewModel.HasDrawnPolygon)
+        {
+            MoveToSavedBoundary(_viewModel.PolygonCoordinates);
+            return;
+        }
 
+        MoveToDefaultRegion();
         _ = InitializeUserLocationAsync();
     }
+
+    private void MoveToDefaultRegion() =>
+        SearchMap.MoveToRegion(MapSpan.FromCenterAndRadius(
+            new Location(MapSearchViewModel.DefaultLatitude, MapSearchViewModel.DefaultLongitude),
+            Distance.FromKilometers(MapSearchViewModel.DefaultDistanceKm)));
 
     private async Task InitializeUserLocationAsync()
     {
@@ -80,7 +167,8 @@ public partial class MapSearchPage : ContentPage
                         var userSpan = MapSpan.FromCenterAndRadius(
                             location,
                             Distance.FromKilometers(MapSearchViewModel.DefaultDistanceKm));
-                        SearchMap.MoveToRegion(userSpan);
+                        if (!_viewModel.HasDrawnPolygon && !_viewModel.IsInteractingMode)
+                            SearchMap.MoveToRegion(userSpan);
                     });
                 }
             }
@@ -93,6 +181,9 @@ public partial class MapSearchPage : ContentPage
 
     private void OnViewModelPropertyChanged(object? sender, PropertyChangedEventArgs e)
     {
+        if (e.PropertyName is nameof(MapSearchViewModel.Rooms) or nameof(MapSearchViewModel.IsInteractingMode))
+            RefreshRoomPins();
+
         if (e.PropertyName is nameof(MapSearchViewModel.IsDrawingMode) or
             nameof(MapSearchViewModel.IsEditingMode) or nameof(MapSearchViewModel.HasDrawnPolygon))
         {
@@ -106,10 +197,89 @@ public partial class MapSearchPage : ContentPage
         }
     }
 
+    private void RefreshRoomPins() =>
+        SearchMap.ReplacePins(_viewModel.IsInteractingMode ? [] : _viewModel.Rooms.Select(CreateRoomPin));
+
+    private Pin CreateRoomPin(MapSearchRoom room)
+    {
+#if ANDROID
+        Pin pin = new RoomPricePin(room.PriceTag);
+#else
+        var pin = new Pin();
+#endif
+        pin.Type = PinType.SearchResult;
+        pin.Label = room.Title;
+        pin.Address = room.Address;
+        pin.Location = new Location(room.Latitude, room.Longitude);
+        pin.MarkerClicked += (_, args) =>
+        {
+            args.HideInfoWindow = true;
+            if (_viewModel.Rooms.Contains(room))
+                _viewModel.SelectedRoom = room;
+        };
+        return pin;
+    }
+
+    private void OnClosePreviewClicked(object? sender, EventArgs e) => _viewModel.SelectedRoom = null;
+
+    private async void OnRoomPreviewTapped(object? sender, TappedEventArgs e)
+    {
+        SynchronizeMapSession();
+        if (_openingRoomDetail || _viewModel.SelectedRoom is not { } room || Shell.Current is not { } shell)
+            return;
+
+        _openingRoomDetail = true;
+        try
+        {
+            await shell.GoToAsync($"{AppRoutes.RoomDetail}?id={Uri.EscapeDataString(room.Id)}");
+        }
+        catch (Exception ex)
+        {
+            _logger.LogError(ex, "Could not open room details for {RoomId} from Map Search.", room.Id);
+            try
+            {
+                await DisplayAlertAsync("Navigation error", "Could not open room details. Please try again.", "OK");
+            }
+            catch (Exception alertError)
+            {
+                _logger.LogWarning(alertError, "Could not show the Map Search navigation error.");
+            }
+        }
+        finally
+        {
+            _openingRoomDetail = false;
+        }
+    }
+
+    private async void OnSaveAreaClicked(object? sender, EventArgs e) =>
+        await _savedAreaActions.SaveAsync();
+
+    private async void OnSavedAreasClicked(object? sender, EventArgs e) =>
+        await _savedAreaActions.ManageAsync();
+
+    private void MoveToSavedBoundary(IReadOnlyList<GeoCoordinate> boundary)
+    {
+        double south = boundary.Min(point => point.Latitude);
+        double north = boundary.Max(point => point.Latitude);
+        double west = boundary.Min(point => point.Longitude);
+        double east = boundary.Max(point => point.Longitude);
+        var center = new Location((south + north) / 2, (west + east) / 2);
+        SearchMap.MoveToRegion(new MapSpan(center, (north - south) * 1.5, (east - west) * 1.5));
+    }
+
     private void OnMapPropertyChanged(object? sender, PropertyChangedEventArgs e)
     {
         if (e.PropertyName == nameof(SearchMap.VisibleRegion))
+        {
+#if ANDROID
+            if (SearchMap.Handler is MapHandler { Map: { } map } && !ReferenceEquals(map, _lightMap))
+            {
+                _lightMap = map;
+                map.MapColorScheme = MapColorScheme.Light;
+            }
+#endif
             RefreshBoundary();
+        }
     }
 
     private void RefreshBoundary()
@@ -160,10 +330,11 @@ public partial class MapSearchPage : ContentPage
 
         if (_viewModel.IsEditingMode && _draggedAnchorIndex >= 0)
         {
+            if (ConvertSingleScreenPointToGeo(pt) is not { } newGeo)
+                return;
+
             _drawable.UpdateAnchor(_draggedAnchorIndex, pt);
             CanvasView.Invalidate();
-
-            var newGeo = ConvertSingleScreenPointToGeo(pt);
             _viewModel.UpdateAnchorPosition(_draggedAnchorIndex, newGeo);
         }
         else if (_viewModel.IsDrawingMode)
@@ -201,124 +372,110 @@ public partial class MapSearchPage : ContentPage
         }
     }
 
+#if ANDROID
+    private (Projection Projection, MapCanvasTransform Transform)? GetAndroidProjection()
+    {
+        if (SearchMap.Handler is not MapHandler { Map: { } map, PlatformView: { Width: > 0, Height: > 0 } mapView } ||
+            CanvasView.Handler?.PlatformView is not global::Android.Views.View canvas ||
+            canvas.Resources?.DisplayMetrics?.Density is not float density || density <= 0f)
+            return null;
+
+        var mapOrigin = new int[2];
+        var canvasOrigin = new int[2];
+        mapView.GetLocationInWindow(mapOrigin);
+        canvas.GetLocationInWindow(canvasOrigin);
+
+        return (map.Projection,
+            new MapCanvasTransform(density, canvasOrigin[0] - mapOrigin[0], canvasOrigin[1] - mapOrigin[1]));
+    }
+
+    private static GeoCoordinate? ProjectCanvasPoint(Projection projection, MapCanvasTransform transform, PointF point)
+    {
+        var (x, y) = transform.ToMapPixels(point);
+        using var pixels = new global::Android.Graphics.Point(x, y);
+        using var location = projection.FromScreenLocation(pixels);
+        return location is null ? null : new GeoCoordinate(location.Latitude, location.Longitude);
+    }
+
     private List<GeoCoordinate> ConvertScreenPointsToGeoLocations(IReadOnlyList<PointF> screenPoints)
     {
-        var geoPoints = new List<GeoCoordinate>();
-        if (SearchMap.VisibleRegion is null || CanvasView.Width <= 0 || CanvasView.Height <= 0)
-            return geoPoints;
+        if (GetAndroidProjection() is not { } native)
+            return [];
 
-        var region = SearchMap.VisibleRegion;
-        double centerLat = region.Center.Latitude;
-        double centerLon = region.Center.Longitude;
-        double latSpan = region.LatitudeDegrees;
-        double lonSpan = region.LongitudeDegrees;
-
-        if (latSpan <= 0.0000001 || lonSpan <= 0.0000001)
-            return geoPoints;
-
-        double width = CanvasView.Width;
-        double height = CanvasView.Height;
-
-        double topLat = centerLat + (latSpan / 2.0);
-        double bottomLat = centerLat - (latSpan / 2.0);
-        double topMercatorY = MapBoundaryGeometry.LatitudeToMercatorY(topLat);
-        double bottomMercatorY = MapBoundaryGeometry.LatitudeToMercatorY(bottomLat);
-        double mercatorSpanY = topMercatorY - bottomMercatorY;
-
-        if (Math.Abs(mercatorSpanY) <= 0.0000001)
-            return geoPoints;
-
-        foreach (var pt in screenPoints)
+        using var projection = native.Projection;
+        var boundary = new List<GeoCoordinate>(screenPoints.Count);
+        foreach (var point in screenPoints)
         {
-            double relX = (pt.X / width) - 0.5;
-            double tY = pt.Y / height;
+            if (ProjectCanvasPoint(projection, native.Transform, point) is not { } coordinate)
+                return [];
 
-            double mercatorY = topMercatorY - (tY * mercatorSpanY);
-            double lat = MapBoundaryGeometry.MercatorYToLatitude(mercatorY);
-            double lon = centerLon + (relX * lonSpan);
-
-            lat = Math.Clamp(lat, -85.0511, 85.0511);
-            lon = Math.Clamp(lon, -179.9999, 179.9999);
-
-            geoPoints.Add(new GeoCoordinate(lat, lon));
+            boundary.Add(coordinate);
         }
 
-        return geoPoints;
+        return boundary;
     }
 
-    private GeoCoordinate ConvertSingleScreenPointToGeo(PointF pt)
+    private GeoCoordinate? ConvertSingleScreenPointToGeo(PointF point)
     {
-        if (SearchMap.VisibleRegion is null || CanvasView.Width <= 0 || CanvasView.Height <= 0)
-            return new GeoCoordinate(MapSearchViewModel.DefaultLatitude, MapSearchViewModel.DefaultLongitude);
+        if (GetAndroidProjection() is not { } native)
+            return null;
 
-        var region = SearchMap.VisibleRegion;
-        if (region.LatitudeDegrees <= 0.0000001 || region.LongitudeDegrees <= 0.0000001)
-            return new GeoCoordinate(region.Center.Latitude, region.Center.Longitude);
-
-        double width = CanvasView.Width;
-        double height = CanvasView.Height;
-
-        double topLat = region.Center.Latitude + (region.LatitudeDegrees / 2.0);
-        double bottomLat = region.Center.Latitude - (region.LatitudeDegrees / 2.0);
-        double topMercatorY = MapBoundaryGeometry.LatitudeToMercatorY(topLat);
-        double bottomMercatorY = MapBoundaryGeometry.LatitudeToMercatorY(bottomLat);
-        double mercatorSpanY = topMercatorY - bottomMercatorY;
-
-        double relX = (pt.X / width) - 0.5;
-        double tY = pt.Y / height;
-
-        double mercatorY = topMercatorY - (tY * mercatorSpanY);
-        double lat = MapBoundaryGeometry.MercatorYToLatitude(mercatorY);
-        double lon = region.Center.Longitude + (relX * region.LongitudeDegrees);
-
-        lat = Math.Clamp(lat, -85.0511, 85.0511);
-        lon = Math.Clamp(lon, -179.9999, 179.9999);
-
-        return new GeoCoordinate(lat, lon);
+        using var projection = native.Projection;
+        return ProjectCanvasPoint(projection, native.Transform, point);
     }
 
-    private List<PointF> ConvertGeoLocationsToScreenPoints(IEnumerable<GeoCoordinate> coords)
+    private List<PointF> ConvertGeoLocationsToScreenPoints(IEnumerable<GeoCoordinate> coordinates)
     {
-        var screenPoints = new List<PointF>();
-        if (SearchMap.VisibleRegion is null || CanvasView.Width <= 0 || CanvasView.Height <= 0)
-            return screenPoints;
+        if (GetAndroidProjection() is not { } native)
+            return [];
 
-        var region = SearchMap.VisibleRegion;
-        double centerLat = region.Center.Latitude;
-        double centerLon = region.Center.Longitude;
-        double latSpan = region.LatitudeDegrees;
-        double lonSpan = region.LongitudeDegrees;
-
-        if (latSpan <= 0.0000001 || lonSpan <= 0.0000001)
-            return screenPoints;
-
-        double width = CanvasView.Width;
-        double height = CanvasView.Height;
-
-        double topLat = centerLat + (latSpan / 2.0);
-        double bottomLat = centerLat - (latSpan / 2.0);
-        double topMercatorY = MapBoundaryGeometry.LatitudeToMercatorY(topLat);
-        double bottomMercatorY = MapBoundaryGeometry.LatitudeToMercatorY(bottomLat);
-        double mercatorSpanY = topMercatorY - bottomMercatorY;
-
-        if (Math.Abs(mercatorSpanY) <= 0.0000001)
-            return screenPoints;
-
-        foreach (var c in coords)
+        using var projection = native.Projection;
+        var boundary = new List<PointF>();
+        foreach (var coordinate in coordinates)
         {
-            double pointMercatorY = MapBoundaryGeometry.LatitudeToMercatorY(c.Latitude);
-            double tY = (topMercatorY - pointMercatorY) / mercatorSpanY;
-            double relX = (c.Longitude - centerLon) / lonSpan;
+            using var location = new LatLng(coordinate.Latitude, coordinate.Longitude);
+            using var pixels = projection.ToScreenLocation(location);
+            if (pixels is null)
+                return [];
 
-            float x = (float)((relX + 0.5) * width);
-            float y = (float)(tY * height);
+            boundary.Add(native.Transform.ToCanvasPoint(pixels.X, pixels.Y));
+        }
 
-            if (!float.IsNaN(x) && !float.IsNaN(y))
-            {
-                screenPoints.Add(new PointF(x, y));
-            }
+        return boundary;
+    }
+#else
+    private MapViewportProjection? GetViewportProjection() =>
+        MapViewportProjection.Create(SearchMap.VisibleRegion, CanvasView.Width, CanvasView.Height);
+
+    private List<GeoCoordinate> ConvertScreenPointsToGeoLocations(IReadOnlyList<PointF> screenPoints)
+    {
+        if (GetViewportProjection() is not { } projection)
+            return [];
+
+        var coordinates = new List<GeoCoordinate>(screenPoints.Count);
+        foreach (var point in screenPoints)
+            coordinates.Add(projection.ToGeoCoordinate(point));
+
+        return coordinates;
+    }
+
+    private GeoCoordinate? ConvertSingleScreenPointToGeo(PointF point) =>
+        GetViewportProjection()?.ToGeoCoordinate(point);
+
+    private List<PointF> ConvertGeoLocationsToScreenPoints(IEnumerable<GeoCoordinate> coordinates)
+    {
+        if (GetViewportProjection() is not { } projection)
+            return [];
+
+        var screenPoints = new List<PointF>();
+        foreach (var coordinate in coordinates)
+        {
+            var point = projection.ToCanvasPoint(coordinate);
+            if (!float.IsNaN(point.X) && !float.IsNaN(point.Y))
+                screenPoints.Add(point);
         }
 
         return screenPoints;
     }
+#endif
 }
