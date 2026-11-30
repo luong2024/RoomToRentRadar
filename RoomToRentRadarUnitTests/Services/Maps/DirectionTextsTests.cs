@@ -35,6 +35,8 @@ public class DirectionTextsTests
             Assert.That(DirectionTexts.FormatDistance(2100, En), Is.EqualTo("2.1 km"));
             Assert.That(DirectionTexts.FormatDistance(2100, Vi), Is.EqualTo("2,1 km"));
             Assert.That(DirectionTexts.FormatDistance(45, En), Is.EqualTo("45 m"));
+            Assert.That(DirectionTexts.FormatDistance(998, En), Is.EqualTo("1 km"));
+            Assert.That(DirectionTexts.FormatDistance(62_400, En), Is.EqualTo("62.4 km"));
         });
     }
 

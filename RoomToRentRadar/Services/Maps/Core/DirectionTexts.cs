@@ -33,15 +33,12 @@ public static class DirectionTexts
     {
         var effective = EffectiveCulture(culture);
         var meters = Math.Max(0, distanceMeters);
-        if (meters < 1000)
-        {
-            var rounded = meters < 100 ? meters : (int)(Math.Round(meters / 10.0) * 10);
-            return Format("Dir_DistanceMeters", effective, rounded);
-        }
-
-        var km = meters / 1000.0;
-        var formatted = km >= 10.0 ? Math.Round(km).ToString("0", effective) : km.ToString("0.#", effective);
-        return Format("Dir_DistanceKilometers", effective, formatted);
+        // Rounded first, so that 998 m reads as 1 km and not as 1000 m.
+        var rounded = meters < 100 ? meters : (int)(Math.Round(meters / 10.0) * 10);
+        // docs/ui-ux-spec.md §6, route distance: metres under 1 km, otherwise kilometres with 1 decimal.
+        return rounded < 1000
+            ? Format("Dir_DistanceMeters", effective, rounded)
+            : Format("Dir_DistanceKilometers", effective, (meters / 1000.0).ToString("0.#", effective));
     }
 
     public static string FormatSummary(IReadOnlyList<DirectionStepDto> steps, CultureInfo? culture = null)
