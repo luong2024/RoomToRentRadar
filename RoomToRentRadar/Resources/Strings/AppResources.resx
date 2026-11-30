@@ -1094,7 +1094,7 @@
     <value>Draw your area</value>
   </data>
   <data name="Map_Draw_Hint" xml:space="preserve">
-    <value>Tap the map to add points. Tap the first point to finish.</value>
+    <value>Tap to add points, drag to move them. Tap the first point to finish.</value>
   </data>
   <data name="Map_Draw_Cancel" xml:space="preserve">
     <value>Cancel drawing</value>
@@ -1175,7 +1175,7 @@
     <value>Points can't be repeated.</value>
   </data>
   <data name="Map_IssueCrossing" xml:space="preserve">
-    <value>Edges can't cross. Undo the last point.</value>
+    <value>Edges can't cross. Move a point or undo.</value>
   </data>
   <data name="Map_IssueArea" xml:space="preserve">
     <value>This area is larger than 100 km².</value>

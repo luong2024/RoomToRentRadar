@@ -89,6 +89,7 @@ public sealed partial class RoomMap : ContentView
         map.Navigator.ViewportChanged += OnViewportChanged;
 
         Content = _control;
+        WatchDragging();
         Unloaded += (_, _) => _viewportTimer?.Stop();
         Loaded += (_, _) => ScheduleViewportReport();
 
@@ -107,6 +108,7 @@ public sealed partial class RoomMap : ContentView
         var map = _control.Map;
         map.Tapped -= OnMapTapped;
         map.Navigator.ViewportChanged -= OnViewportChanged;
+        UnwatchDragging();
         Content = null;
         _control.Handler?.DisconnectHandler();
         _control.Dispose();
@@ -148,6 +150,11 @@ public sealed partial class RoomMap : ContentView
 
     private void OnMapTapped(object? sender, MapEventArgs e)
     {
+        if (SwallowTapAfterDrag(e))
+        {
+            return;
+        }
+
         // A double tap zooms; only a single tap means "here".
         if (e.GestureType != GestureType.SingleTap)
         {
@@ -171,6 +178,7 @@ public sealed partial class RoomMap : ContentView
 
     private void OnViewportChanged(object? sender, ViewportChangedEventArgs e)
     {
+        CancelDragAfterZoom();
         NoticeUserMove();
         ScheduleViewportReport();
     }
@@ -264,8 +272,7 @@ public sealed partial class RoomMap : ContentView
         }
 
         var scene = Scene ?? MapScene.Empty;
-        _areaLayer.Features = AreaFeatures(scene).ToArray();
-        _areaLayer.DataHasChanged();
+        DrawArea(scene);
         _markerLayer.Features = MarkerFeatures(scene).ToArray();
         _markerLayer.DataHasChanged();
         DrawRoute();
@@ -273,7 +280,7 @@ public sealed partial class RoomMap : ContentView
         _control.Map.RefreshGraphics();
     }
 
-    private static IEnumerable<IFeature> AreaFeatures(MapScene scene)
+    private static IEnumerable<IFeature> AreaFeatures(MapScene scene, int? draggedPoint = null)
     {
         if (scene.AreaPoints.Count == 0)
         {
@@ -317,6 +324,18 @@ public sealed partial class RoomMap : ContentView
         if (!scene.ShowAreaPoints)
         {
             yield break;
+        }
+
+        // A ring around the point under the finger, which hides the point itself.
+        if (draggedPoint is { } held && held < coordinates.Length)
+        {
+            yield return Shape(factory.CreatePoint(coordinates[held]), new SymbolStyle
+            {
+                SymbolType = SymbolType.Ellipse,
+                SymbolScale = 1.7,
+                Fill = new MapBrush(new MapColor(teal.R, teal.G, teal.B, 70)),
+                Outline = new Pen(line, 1.5)
+            });
         }
 
         for (var i = 0; i < coordinates.Length; i++)

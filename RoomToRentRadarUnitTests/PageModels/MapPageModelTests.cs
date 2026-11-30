@@ -876,7 +876,7 @@ public partial class MapPageModelTests
         Assert.Multiple(() =>
         {
             Assert.That(_requests, Has.Count.EqualTo(before));
-            Assert.That(_model.DrawErrorText, Is.EqualTo("Edges can't cross. Undo the last point."));
+            Assert.That(_model.DrawErrorText, Is.EqualTo("Edges can't cross. Move a point or undo."));
             Assert.That(_model.HasDrawError, Is.True);
             Assert.That(_model.CanShowRooms, Is.False);
             Assert.That(_model.Scene.IsAreaInvalid, Is.True);

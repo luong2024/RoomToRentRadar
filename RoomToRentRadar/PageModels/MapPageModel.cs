@@ -556,8 +556,13 @@ public partial class MapPageModel : BasePageModel
     [RelayCommand(AllowConcurrentExecutions = true)]
     private Task UndoPointAsync()
     {
+        if (Mode != MapMode.Drawing)
+        {
+            return Task.CompletedTask;
+        }
+
         _drawing = _drawing.Undo();
-        return Mode == MapMode.Drawing ? RefreshDrawingAsync() : Task.CompletedTask;
+        return RefreshDrawingAsync();
     }
 
     [RelayCommand(AllowConcurrentExecutions = true)]
@@ -1081,7 +1086,7 @@ public partial class MapPageModel : BasePageModel
         _drawingCount = null;
         var points = _drawing.Points;
         var issue = points.Count >= GeoPolygon.MinVertices ? _drawing.Issue : null;
-        CanUndo = points.Count > 0;
+        CanUndo = _drawing.CanUndo;
         CanShowRooms = _drawing.Issue is null;
         Scene = Scene with
         {

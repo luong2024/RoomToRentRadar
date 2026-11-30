@@ -159,6 +159,7 @@
                           Scene="{Binding Scene}"
                           Camera="{Binding Camera}"
                           TapCommand="{Binding TapMapCommand}"
+                          PointMovedCommand="{Binding MovePointCommand}"
                           PinCommand="{Binding TapPinCommand}"
                           ViewportCommand="{Binding ViewportChangedCommand}"
                           UserMoveCommand="{Binding MapMovedByUserCommand}"

@@ -1095,7 +1095,7 @@
     <value>Vẽ vùng tìm phòng</value>
   </data>
   <data name="Map_Draw_Hint" xml:space="preserve">
-    <value>Chạm bản đồ để thêm điểm. Chạm điểm đầu tiên để hoàn tất.</value>
+    <value>Chạm để thêm điểm, kéo để dời điểm. Chạm điểm đầu tiên để hoàn tất.</value>
   </data>
   <data name="Map_Draw_Cancel" xml:space="preserve">
     <value>Huỷ vẽ</value>
@@ -1176,7 +1176,7 @@
     <value>Các điểm không được trùng nhau.</value>
   </data>
   <data name="Map_IssueCrossing" xml:space="preserve">
-    <value>Các cạnh không được cắt nhau. Hãy hoàn tác điểm cuối.</value>
+    <value>Các cạnh không được cắt nhau. Hãy dời điểm hoặc hoàn tác.</value>
   </data>
   <data name="Map_IssueArea" xml:space="preserve">
     <value>Vùng này lớn hơn 100 km².</value>
