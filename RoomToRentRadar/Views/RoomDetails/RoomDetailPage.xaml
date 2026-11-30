@@ -4,6 +4,7 @@
     xmlns="http://schemas.microsoft.com/dotnet/2021/maui"
     xmlns:x="http://schemas.microsoft.com/winfx/2009/xaml"
     xmlns:f="clr-namespace:Fonts"
+    xmlns:loc="clr-namespace:RoomToRentRadar.Core.Localization"
     xmlns:models="clr-namespace:RoomToRentRadar.Models.RoomDetails"
     xmlns:vm="clr-namespace:RoomToRentRadar.ViewModels.RoomDetails"
     Title="{Binding Title}"
@@ -443,11 +444,11 @@
                                 IsEnabled="{Binding CanToggleFavorite}"
                                 MinimumHeightRequest="48"
                                 SemanticProperties.Description="{Binding FavoriteAccessibilityText}"
-                                Text="Save to favorites"
+                                Text="{loc:Translate Favorite_ButtonSave}"
                                 TextColor="{AppThemeBinding Light={StaticResource TextPrimarySlate}, Dark={StaticResource TextPrimarySlateDark}}">
                                 <Button.Triggers>
                                     <DataTrigger Binding="{Binding IsFavorite}" TargetType="Button" Value="True">
-                                        <Setter Property="Text" Value="Remove from favorites" />
+                                        <Setter Property="Text" Value="{loc:Translate Favorite_ButtonRemove}" />
                                         <Setter Property="TextColor" Value="{AppThemeBinding Light={StaticResource FavoriteHeartActive}, Dark={StaticResource FavoriteHeartActiveDark}}" />
                                     </DataTrigger>
                                 </Button.Triggers>

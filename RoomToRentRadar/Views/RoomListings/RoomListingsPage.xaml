@@ -235,8 +235,8 @@
                             CornerRadius="11"
                             FontAttributes="Bold"
                             FontSize="13"
-                            SemanticProperties.Description="Show my favorite rooms"
-                            Text="{Binding FavoriteCount, StringFormat='Favorites ({0})'}"
+                            SemanticProperties.Description="{loc:Translate Favorite_TabDescription}"
+                            Text="{Binding FavoriteTabText}"
                             TextColor="{AppThemeBinding Light={StaticResource TextSecondarySlate}, Dark={StaticResource TextSecondarySlateDark}}">
                             <Button.Triggers>
                                 <DataTrigger Binding="{Binding IsFavoritesTabSelected}" TargetType="Button" Value="True">

@@ -135,6 +135,7 @@ public partial class RoomListingsViewModel : SearchRoomsViewModel
             Rooms.Clear();
         }
         OnPropertyChanged(nameof(FavoriteCount));
+        OnPropertyChanged(nameof(FavoriteTabText));
         OnPropertyChanged(nameof(HasFavorites));
     }
 
@@ -148,6 +149,7 @@ public partial class RoomListingsViewModel : SearchRoomsViewModel
     private void UpdateLocalizedStrings()
     {
         Title = LocalizationResourceManager.Instance["Title_ExploreRooms"];
+        OnPropertyChanged(nameof(FavoriteTabText));
 
         if (HasError && !string.IsNullOrEmpty(_lastErrorResourceKey))
         {
@@ -324,6 +326,11 @@ public partial class RoomListingsViewModel : SearchRoomsViewModel
 
     public int FavoriteCount => _favoritesCache.Count;
 
+    public string FavoriteTabText => string.Format(
+        LocalizationResourceManager.Instance.CurrentCulture,
+        LocalizationResourceManager.Instance["Favorite_TabCount_Format"],
+        FavoriteCount);
+
     public bool HasFavorites => FavoriteCount > 0;
 
     public bool IsPriceSortSelected =>
@@ -479,7 +486,7 @@ public partial class RoomListingsViewModel : SearchRoomsViewModel
 
         if (!_sessionService.IsAuthenticated)
         {
-            FavoriteErrorMessage = "Sign in to save favorite rooms.";
+            FavoriteErrorMessage = LocalizationResourceManager.Instance["Favorite_SignIn"];
             await ShowFavoriteMessageAsync(FavoriteErrorMessage);
             return;
         }
@@ -515,7 +522,7 @@ public partial class RoomListingsViewModel : SearchRoomsViewModel
         }
         catch (Exception ex)
         {
-            FavoriteErrorMessage = "Unable to update favorites. Please try again.";
+            FavoriteErrorMessage = LocalizationResourceManager.Instance["Favorite_UpdateError"];
             await ShowFavoriteMessageAsync(FavoriteErrorMessage);
             _errorHandler.HandleError(ex);
         }
@@ -618,11 +625,12 @@ public partial class RoomListingsViewModel : SearchRoomsViewModel
             }
             FavoriteErrorMessage = string.Empty;
             OnPropertyChanged(nameof(FavoriteCount));
+            OnPropertyChanged(nameof(FavoriteTabText));
             OnPropertyChanged(nameof(HasFavorites));
         }
         else if (result.Error is { } error)
         {
-            FavoriteErrorMessage = "Unable to load favorite rooms. Please try again.";
+            FavoriteErrorMessage = LocalizationResourceManager.Instance["Favorite_LoadError"];
             _errorHandler.HandleError(error);
         }
     }
@@ -647,7 +655,7 @@ public partial class RoomListingsViewModel : SearchRoomsViewModel
             Rooms.Add(favourite);
         }
         EmptyStateMessage = Rooms.Count == 0
-            ? "No favorite rooms yet. Tap the heart icon on any room card to save it!"
+            ? LocalizationResourceManager.Instance["Favorite_Empty"]
             : string.Empty;
     }
 
@@ -673,11 +681,12 @@ public partial class RoomListingsViewModel : SearchRoomsViewModel
             {
                 Rooms.Remove(displayedRoom);
                 EmptyStateMessage = Rooms.Count == 0
-                    ? "No favorite rooms yet. Tap the heart icon on any room card to save it!"
+                    ? LocalizationResourceManager.Instance["Favorite_Empty"]
                     : string.Empty;
             }
         }
         OnPropertyChanged(nameof(FavoriteCount));
+        OnPropertyChanged(nameof(FavoriteTabText));
         OnPropertyChanged(nameof(HasFavorites));
     }
 
@@ -693,8 +702,9 @@ public partial class RoomListingsViewModel : SearchRoomsViewModel
     private async Task ShowUndoSnackbarAsync(RoomListItemModel room, FavouriteSessionStamp session)
     {
         await _favoriteFeedbackService.ShowUndoAsync(
-            $"Removed {room.Title} from favorites",
-            "Undo",
+            string.Format(LocalizationResourceManager.Instance.CurrentCulture,
+                LocalizationResourceManager.Instance["Favorite_Removed_Format"], room.Title),
+            LocalizationResourceManager.Instance["Favorite_Undo"],
             () => RestoreFavouriteAsync(room, session));
     }
 
@@ -713,11 +723,12 @@ public partial class RoomListingsViewModel : SearchRoomsViewModel
             }
 
             ApplyFavoriteState(room, true);
-            await ShowFavoriteMessageAsync($"Restored {room.Title} to favorites");
+            await ShowFavoriteMessageAsync(string.Format(LocalizationResourceManager.Instance.CurrentCulture,
+                LocalizationResourceManager.Instance["Favorite_Restored_Format"], room.Title));
         }
         catch (Exception ex)
         {
-            FavoriteErrorMessage = "Unable to restore this favorite. Please try again.";
+            FavoriteErrorMessage = LocalizationResourceManager.Instance["Favorite_RestoreError"];
             await ShowFavoriteMessageAsync(FavoriteErrorMessage);
             _errorHandler.HandleError(ex);
         }
