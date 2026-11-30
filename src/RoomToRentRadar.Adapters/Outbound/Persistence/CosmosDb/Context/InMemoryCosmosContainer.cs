@@ -3,13 +3,16 @@ using System.Net;
 using System.Reflection;
 using Microsoft.Azure.Cosmos;
 using Newtonsoft.Json;
+using Newtonsoft.Json.Linq;
 using RoomToRentRadar.Adapters.Outbound.Persistence.CosmosDb.Documents;
 
 namespace RoomToRentRadar.Adapters.Outbound.Persistence.CosmosDb.Context;
 
 public sealed class InMemoryCosmosContainer<T> : ICosmosContainer<T> where T : class
 {
-    private readonly ConcurrentDictionary<string, (string Json, string ETag)> _storage = new(StringComparer.Ordinal);
+    private sealed record StoredEntry(string Json, string ETag, string? PartitionKey);
+
+    private readonly ConcurrentDictionary<string, StoredEntry> _storage = new(StringComparer.Ordinal);
     private readonly object _syncRoot = new();
 
     /// <summary>
@@ -42,7 +45,7 @@ public sealed class InMemoryCosmosContainer<T> : ICosmosContainer<T> where T : c
             SetItemETag(item, etag);
 
             var json = JsonConvert.SerializeObject(item);
-            _storage[id] = (json, etag);
+            _storage[id] = new StoredEntry(json, etag, partitionKey);
             return Task.FromResult(Clone(item));
         }
     }
@@ -60,7 +63,7 @@ public sealed class InMemoryCosmosContainer<T> : ICosmosContainer<T> where T : c
             SetItemETag(item, etag);
 
             var json = JsonConvert.SerializeObject(item);
-            _storage[id] = (json, etag);
+            _storage[id] = new StoredEntry(json, etag, partitionKey);
             return Task.FromResult(Clone(item));
         }
     }
@@ -102,7 +105,7 @@ public sealed class InMemoryCosmosContainer<T> : ICosmosContainer<T> where T : c
             SetItemETag(item, newEtag);
 
             var json = JsonConvert.SerializeObject(item);
-            _storage[id] = (json, newEtag);
+            _storage[id] = new StoredEntry(json, newEtag, partitionKey);
             return Task.FromResult(Clone(item));
         }
     }
@@ -161,7 +164,7 @@ public sealed class InMemoryCosmosContainer<T> : ICosmosContainer<T> where T : c
         lock (_syncRoot)
         {
             // Stage all mutations against a copy so any failure leaves _storage completely untouched.
-            var staged = new Dictionary<string, (string Json, string ETag)>(_storage, StringComparer.Ordinal);
+            var staged = new Dictionary<string, StoredEntry>(_storage, StringComparer.Ordinal);
             var stagedItemsToUpdateETag = new List<(T Item, string ETag)>();
 
             foreach (var op in operations)
@@ -179,7 +182,7 @@ public sealed class InMemoryCosmosContainer<T> : ICosmosContainer<T> where T : c
 
                         var newEtag = Guid.NewGuid().ToString("N");
                         SetItemETag(item, newEtag);
-                        staged[id] = (JsonConvert.SerializeObject(item), newEtag);
+                        staged[id] = new StoredEntry(JsonConvert.SerializeObject(item), newEtag, partitionKey);
                         stagedItemsToUpdateETag.Add((item, newEtag));
                         break;
                     }
@@ -208,7 +211,7 @@ public sealed class InMemoryCosmosContainer<T> : ICosmosContainer<T> where T : c
 
                         var newEtag = Guid.NewGuid().ToString("N");
                         SetItemETag(item, newEtag);
-                        staged[op.Id] = (JsonConvert.SerializeObject(item), newEtag);
+                        staged[op.Id] = new StoredEntry(JsonConvert.SerializeObject(item), newEtag, partitionKey);
                         stagedItemsToUpdateETag.Add((item, newEtag));
                         break;
                     }
@@ -252,9 +255,54 @@ public sealed class InMemoryCosmosContainer<T> : ICosmosContainer<T> where T : c
     }
 
     public Task<IReadOnlyList<T>> QueryAsync(
+        CosmosReadQuery<T> query,
+        CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(query);
+        cancellationToken.ThrowIfCancellationRequested();
+
+        List<(JObject Document, string ETag)> entries;
+        lock (_syncRoot)
+        {
+            entries = _storage.Values
+                .Where(entry =>
+                    query.PartitionKey is null ||
+                    entry.PartitionKey is null ||
+                    string.Equals(entry.PartitionKey, query.PartitionKey, StringComparison.Ordinal))
+                .Select(entry => (Document: JObject.Parse(entry.Json), entry.ETag))
+                .ToList();
+        }
+
+        var rawDocuments = entries.Select(entry => entry.Document).ToList();
+        var etagsByDocument = new Dictionary<JObject, string>(entries.Count, ReferenceEqualityComparer.Instance);
+        foreach (var entry in entries)
+        {
+            etagsByDocument[entry.Document] = entry.ETag;
+        }
+
+        var matched = query.EvaluateInMemory(rawDocuments);
+        var results = new List<T>(matched.Count);
+        foreach (var raw in matched)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            var doc = raw.ToObject<T>()
+                ?? throw new InvalidOperationException($"Failed to deserialize query result into '{typeof(T).Name}'.");
+            if (etagsByDocument.TryGetValue(raw, out var etag))
+            {
+                SetItemETag(doc, etag);
+            }
+
+            results.Add(doc);
+        }
+
+        return Task.FromResult<IReadOnlyList<T>>(results);
+    }
+
+    public Task<IReadOnlyList<T>> QueryAsync(
         QueryDefinition queryDefinition,
         CancellationToken cancellationToken = default)
     {
+        ArgumentNullException.ThrowIfNull(queryDefinition);
         lock (_syncRoot)
         {
             var items = _storage.Values
@@ -382,7 +430,8 @@ public sealed class InMemoryCosmosContainer<T> : ICosmosContainer<T> where T : c
                 return Task.FromResult<IReadOnlyList<T>>(reportItems.Cast<T>().ToList());
             }
 
-            return Task.FromResult<IReadOnlyList<T>>(items);
+            throw new NotSupportedException(
+                $"Raw SQL QueryDefinition '{queryDefinition.QueryText}' is not supported by InMemoryCosmosContainer<{typeof(T).Name}> without an explicit in-memory evaluator.");
         }
     }
 
@@ -390,6 +439,9 @@ public sealed class InMemoryCosmosContainer<T> : ICosmosContainer<T> where T : c
         Func<T, bool> predicate,
         CancellationToken cancellationToken = default)
     {
+        ArgumentNullException.ThrowIfNull(predicate);
+        cancellationToken.ThrowIfCancellationRequested();
+
         lock (_syncRoot)
         {
             var items = _storage.Values
@@ -421,7 +473,7 @@ public sealed class InMemoryCosmosContainer<T> : ICosmosContainer<T> where T : c
 
         lock (_syncRoot)
         {
-            var staged = new Dictionary<string, (string Json, string ETag)>(_storage, StringComparer.Ordinal);
+            var staged = new Dictionary<string, StoredEntry>(_storage, StringComparer.Ordinal);
             var stagedItems = new List<(T Item, string Id, string NewEtag)>(operations.Count);
 
             foreach (var op in operations)
@@ -477,7 +529,7 @@ public sealed class InMemoryCosmosContainer<T> : ICosmosContainer<T> where T : c
                 var clone = Clone(op.Item);
                 SetItemETag(clone, newEtag);
                 var json = JsonConvert.SerializeObject(clone);
-                staged[id] = (json, newEtag);
+                staged[id] = new StoredEntry(json, newEtag, partitionKey);
                 stagedItems.Add((op.Item, id, newEtag));
             }
 
@@ -488,6 +540,17 @@ public sealed class InMemoryCosmosContainer<T> : ICosmosContainer<T> where T : c
             }
 
             return Task.CompletedTask;
+        }
+    }
+
+    public void SeedRawJson(string id, string partitionKey, string rawJson, string? etag = null)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(id);
+        ArgumentException.ThrowIfNullOrWhiteSpace(rawJson);
+
+        lock (_syncRoot)
+        {
+            _storage[id] = new StoredEntry(rawJson, etag ?? Guid.NewGuid().ToString("N"), partitionKey);
         }
     }
 

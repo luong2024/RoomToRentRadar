@@ -135,7 +135,32 @@ public sealed class CosmosContainer<T> : ICosmosContainer<T> where T : class
         QueryDefinition queryDefinition,
         CancellationToken cancellationToken = default)
     {
+        ArgumentNullException.ThrowIfNull(queryDefinition);
+        cancellationToken.ThrowIfCancellationRequested();
+
         using var iterator = _container.GetItemQueryIterator<T>(queryDefinition);
+        var results = new List<T>();
+        while (iterator.HasMoreResults)
+        {
+            var page = await iterator.ReadNextAsync(cancellationToken);
+            results.AddRange(page);
+        }
+
+        return results;
+    }
+
+    public async Task<IReadOnlyList<T>> QueryAsync(
+        CosmosReadQuery<T> query,
+        CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(query);
+        cancellationToken.ThrowIfCancellationRequested();
+
+        var requestOptions = query.PartitionKey is not null
+            ? new QueryRequestOptions { PartitionKey = new PartitionKey(query.PartitionKey) }
+            : null;
+
+        using var iterator = _container.GetItemQueryIterator<T>(query.Definition, requestOptions: requestOptions);
         var results = new List<T>();
         while (iterator.HasMoreResults)
         {

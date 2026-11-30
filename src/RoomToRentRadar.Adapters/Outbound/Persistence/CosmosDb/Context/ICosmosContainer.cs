@@ -68,4 +68,6 @@ public interface ICosmosContainer<T> where T : class
         string partitionKey,
         IReadOnlyList<CosmosBatchOperation<T>> operations,
         CancellationToken cancellationToken = default);
+
+    Task<IReadOnlyList<T>> QueryAsync(CosmosReadQuery<T> query, CancellationToken cancellationToken = default);
 }

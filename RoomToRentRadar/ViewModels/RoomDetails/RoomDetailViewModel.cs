@@ -6,7 +6,10 @@ using RoomToRentRadar.Core.Interfaces;
 using RoomToRentRadar.Core.Models.Authentication;
 using RoomToRentRadar.Models.RoomDetails;
 using RoomToRentRadar.Services.RoomDetails;
+using RoomToRentRadar.Services.RoomGallery;
 using RoomToRentRadar.Services.RoomListings;
+using RoomToRentRadar.Shared.Services;
+using RoomToRentRadar.ViewModels.RoomGallery;
 
 namespace RoomToRentRadar.ViewModels.RoomDetails;
 
@@ -27,8 +30,10 @@ public partial class RoomDetailViewModel : ObservableObject, IQueryAttributable
     private readonly ITravelTimeService? _travelTimeService;
     private bool _travelPageActive = true;
 
-    [ObservableProperty] public partial string DestinationLatitude { get; set; } = "21.5852";
-    [ObservableProperty] public partial string DestinationLongitude { get; set; } = "105.8073";
+    public RoomGalleryViewModel Gallery { get; }
+
+    [ObservableProperty] public partial string DestinationLatitude { get; set; } = string.Empty;
+    [ObservableProperty] public partial string DestinationLongitude { get; set; } = string.Empty;
     [ObservableProperty] public partial bool IsTravelInfoLoading { get; set; }
     [ObservableProperty] public partial string TravelInfoMessage { get; set; } = "Choose a destination to calculate travel information.";
     [ObservableProperty] public partial string DistanceText { get; set; } = string.Empty;
@@ -36,6 +41,19 @@ public partial class RoomDetailViewModel : ObservableObject, IQueryAttributable
 
     partial void OnDestinationLatitudeChanged(string value) => CancelTravelInfo();
     partial void OnDestinationLongitudeChanged(string value) => CancelTravelInfo();
+
+    public string DestinationCoordinates =>
+        string.IsNullOrEmpty(DestinationLatitude) || string.IsNullOrEmpty(DestinationLongitude)
+            ? "No destination selected"
+            : $"Destination: {DestinationLatitude}, {DestinationLongitude}";
+
+    public async Task SelectDestinationAsync(double latitude, double longitude)
+    {
+        DestinationLatitude = latitude.ToString("F6", CultureInfo.InvariantCulture);
+        DestinationLongitude = longitude.ToString("F6", CultureInfo.InvariantCulture);
+        OnPropertyChanged(nameof(DestinationCoordinates));
+        await LoadTravelInfoAsync();
+    }
     private (string RoomId, long SessionEpoch, Guid? UserId)? _loadedFavoriteStatus;
 
     [ObservableProperty]
@@ -135,7 +153,10 @@ public partial class RoomDetailViewModel : ObservableObject, IQueryAttributable
         Func<string, string, Task<ReportListingDialogResult?>>? openReportDialogAsync = null,
         ITravelTimeService? travelTimeService = null,
         IHouseRulesService? houseRulesService = null,
-        IReportListingDialogService? reportDialogService = null)
+        IReportListingDialogService? reportDialogService = null,
+        IRoomGalleryService? roomGalleryService = null,
+        INavigationService? navigationService = null,
+        RoomGalleryViewModel? galleryViewModel = null)
     {
         _roomDetailService = roomDetailService ?? throw new ArgumentNullException(nameof(roomDetailService));
         _errorHandler = errorHandler ?? throw new ArgumentNullException(nameof(errorHandler));
@@ -153,6 +174,9 @@ public partial class RoomDetailViewModel : ObservableObject, IQueryAttributable
             _sessionService,
             _errorHandler,
             _displayAlertAsync);
+        Gallery = galleryViewModel ?? new RoomGalleryViewModel(
+            navigationService ?? new ShellNavigationService(),
+            roomGalleryService);
     }
 
     public void CancelTravelInfo()
@@ -162,7 +186,7 @@ public partial class RoomDetailViewModel : ObservableObject, IQueryAttributable
         IsTravelInfoLoading = false;
         DistanceText = string.Empty;
         TravelTimeText = string.Empty;
-        TravelInfoMessage = "Select Calculate to update travel information.";
+        TravelInfoMessage = "Choose a destination on the map.";
     }
 
     public void PauseTravelInfo()
@@ -182,7 +206,7 @@ public partial class RoomDetailViewModel : ObservableObject, IQueryAttributable
             !double.TryParse(DestinationLatitude, NumberStyles.Float, CultureInfo.InvariantCulture, out var lat) ||
             !double.TryParse(DestinationLongitude, NumberStyles.Float, CultureInfo.InvariantCulture, out var lon))
         {
-            TravelInfoMessage = "Location unavailable. Enter valid destination coordinates.";
+            TravelInfoMessage = "Choose a destination on the map.";
             return;
         }
 
@@ -204,6 +228,14 @@ public partial class RoomDetailViewModel : ObservableObject, IQueryAttributable
             TravelInfoMessage = info.IsFallback ? "Straight-line distance" : "Driving route distance";
         }
         catch (OperationCanceledException) when (current.IsCancellationRequested) { }
+        catch (Exception ex)
+        {
+            if (ReferenceEquals(_travelCts, current))
+            {
+                TravelInfoMessage = "Unable to calculate travel information.";
+                _errorHandler.HandleError(ex);
+            }
+        }
         finally
         {
             if (ReferenceEquals(_travelCts, current))
@@ -270,6 +302,7 @@ public partial class RoomDetailViewModel : ObservableObject, IQueryAttributable
             IsBusy = true;
             Room = null;
             HouseRulesSection.Reset();
+            Gallery.Reset();
             IsNotFound = false;
             HasLoadError = false;
             StatusMessage = string.Empty;
@@ -342,6 +375,8 @@ public partial class RoomDetailViewModel : ObservableObject, IQueryAttributable
 
             // Similar rooms are included in the detail response. An empty list is a valid API result.
             SimilarRooms = room.SimilarRooms ?? [];
+
+            await Gallery.LoadAsync(room.Id, IsAvailable, room.ImageUrls, room.Title, token);
             if (_travelPageActive) await LoadTravelInfoAsync();
         }
         catch (OperationCanceledException) when (token.IsCancellationRequested)
