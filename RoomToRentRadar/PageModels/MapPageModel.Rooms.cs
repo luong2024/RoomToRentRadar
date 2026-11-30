@@ -75,8 +75,12 @@ public partial class MapPageModel
 
     public bool ShowListTruncated => IsTruncated && _listOnly is null;
 
+    /// <summary>Nothing was searched because the view is too large, which is not "no rooms" (BR-SRCH-10).</summary>
+    private bool CannotSearchThisView =>
+        _listOnly is null && _resultCount is null && !CanSearchThisArea && Mode == MapMode.Browse;
+
     public string ListEmptyText => AppResources.GetString(
-        !CanSearchThisArea && _listOnly is null ? "Map_ZoomToSearch" : "Map_NoResults");
+        CannotSearchThisView ? "Map_ZoomToSearch" : "Map_NoResults");
 
     /// <summary>
     /// The Back button: closes the top layer. False means nothing was open, so the app handles it.
@@ -344,11 +348,9 @@ public partial class MapPageModel
             .Where(room => _listOnly?.Contains(room.Id) != false)
             .Select(ToCard)
             .ToArray();
-        ListTitle = _listOnly is null
-            ? !CanSearchThisArea && ListRooms.Count == 0
-                ? AppResources.GetString("Map_ZoomToSearch")
-                : Counted("Map_ListRooms", ListRooms.Count)
-            : Counted("Map_ListHere", ListRooms.Count);
+        ListTitle = CannotSearchThisView
+            ? AppResources.GetString("Map_ZoomToSearch")
+            : Counted(_listOnly is null ? "Map_ListRooms" : "Map_ListHere", ListRooms.Count);
         ListSortText = AppResources.GetString(_resultSort switch
         {
             "price_asc" => "Map_SortedPriceAsc",

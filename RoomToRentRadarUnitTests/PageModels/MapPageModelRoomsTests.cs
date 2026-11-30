@@ -420,6 +420,24 @@ public partial class MapPageModelTests
     }
 
     [Test]
+    public async Task List_OfAnEmptyRadiusViewedFromFarAway_StillSaysThereAreNoRooms()
+    {
+        _answer = _ => Task.FromResult(Result(0));
+        await OpenAsync();
+        await _model.SelectRadiusCommand.ExecuteAsync(_model.RadiusChips[1]);
+        await _model.ViewportChangedCommand.ExecuteAsync(ZoomedOut);
+
+        _model.ShowRoomListCommand.Execute(null);
+
+        // The radius was searched and holds nothing; the size of the view has nothing to do with it.
+        Assert.Multiple(() =>
+        {
+            Assert.That(_model.ListTitle, Is.EqualTo("0 rooms"));
+            Assert.That(_model.ListEmptyText, Does.StartWith("No rooms here yet"));
+        });
+    }
+
+    [Test]
     public async Task TruncatedList_HidesNoticeAtOnePlaceAndShowsItAgainInFullList()
     {
         _answer = _ => Task.FromResult(new AreaSearchResultDto(
