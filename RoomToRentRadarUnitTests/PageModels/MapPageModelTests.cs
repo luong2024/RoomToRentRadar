@@ -915,7 +915,7 @@ public partial class MapPageModelTests
         {
             Assert.That(_model.IsDrawing, Is.False);
             Assert.That(_model.ResultText, Is.EqualTo("7 rooms in this area"));
-            Assert.That(_model.ResultSubtitle, Is.EqualTo("Inside the area you drew"));
+            Assert.That(_model.ResultSubtitle, Is.EqualTo("Inside the area you drew · drag a point to edit"));
         });
     }
 

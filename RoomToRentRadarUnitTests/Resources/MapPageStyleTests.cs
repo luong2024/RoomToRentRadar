@@ -13,12 +13,23 @@ public class MapPageStyleTests
     [TestCase("{Binding UndoPointCommand}")]
     [TestCase("{Binding ClearDrawingCommand}")]
     [TestCase("{Binding ShowRoomsCommand}")]
+    [TestCase("{Binding FinishEditingCommand}")]
     public void MapActionButton_UsesStyleWithLegibleDisabledVisualState_AndSwapsIconColor(string commandBinding)
     {
         var doc = LoadMapPageXaml();
-        var button = doc.Descendants(MauiNs + "Button")
-            .Single(b => (string?)b.Attribute("Command") == commandBinding);
+        var buttons = doc.Descendants(MauiNs + "Button")
+            .Where(b => (string?)b.Attribute("Command") == commandBinding)
+            .ToList();
 
+        Assert.That(buttons, Is.Not.Empty);
+        foreach (var button in buttons)
+        {
+            AssertLegibleWhenDisabled(doc, button, commandBinding);
+        }
+    }
+
+    private static void AssertLegibleWhenDisabled(XDocument doc, XElement button, string commandBinding)
+    {
         var styleAttr = (string?)button.Attribute("Style");
         Assert.That(styleAttr, Does.StartWith("{StaticResource "), $"{commandBinding} must reference a local or app Style.");
         var styleKey = styleAttr!["{StaticResource ".Length..^1];

@@ -298,6 +298,8 @@ public sealed partial class RoomMap : ContentView
         var factory = new GeometryFactory();
 
         var closed = scene.IsAreaClosed && coordinates.Length >= 3;
+        // A searched area is dashed; solid while it is being reshaped.
+        var outline = scene.IsEditingArea ? PenStyle.Solid : PenStyle.Dash;
         if (closed)
         {
             var ring = factory.CreatePolygon([.. coordinates, coordinates[0]]);
@@ -305,7 +307,7 @@ public sealed partial class RoomMap : ContentView
             {
                 Fill = new MapBrush(new MapColor(teal.R, teal.G, teal.B, 46)),
                 // While drawing, the edges are drawn below so that only the closing one is dashed.
-                Outline = scene.ShowAreaPoints ? null : new Pen(line, 2.5) { PenStyle = PenStyle.Dash }
+                Outline = scene.ShowAreaPoints ? null : new Pen(line, 2.5) { PenStyle = outline }
             });
         }
 
@@ -321,7 +323,8 @@ public sealed partial class RoomMap : ContentView
                 Stroke(new Pen(line, 2.0) { PenStyle = PenStyle.Dash }));
         }
 
-        if (!scene.ShowAreaPoints)
+        // Points that can be dragged are shown, also on an area that is already searched.
+        if (!scene.ShowAreaPoints && !scene.CanDragPoints)
         {
             yield break;
         }
@@ -340,13 +343,15 @@ public sealed partial class RoomMap : ContentView
 
         for (var i = 0; i < coordinates.Length; i++)
         {
-            // The first point is larger because tapping it closes the area.
-            var first = i == 0;
+            // While drawing, the first point is larger because tapping it closes the area, and the
+            // newest one is filled.
+            var first = scene.ShowAreaPoints && i == 0;
+            var newest = scene.ShowAreaPoints && i > 0 && i == coordinates.Length - 1;
             yield return Shape(factory.CreatePoint(coordinates[i]), new SymbolStyle
             {
                 SymbolType = SymbolType.Ellipse,
                 SymbolScale = first ? 0.6 : 0.45,
-                Fill = new MapBrush(i == coordinates.Length - 1 && !first ? teal : MapColor.White),
+                Fill = new MapBrush(newest ? teal : MapColor.White),
                 Outline = new Pen(line, first ? 3.5 : 3)
             });
         }

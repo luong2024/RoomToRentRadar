@@ -25,6 +25,9 @@ public sealed record MapScene
     /// <summary>A touch that starts on a point of the area drags that point, not the map (UC-06 A5).</summary>
     public bool CanDragPoints { get; init; }
 
+    /// <summary>A searched area is being reshaped: the price pins make way until the user is done.</summary>
+    public bool IsEditingArea { get; init; }
+
     public bool IsAreaInvalid { get; init; }
 
     /// <summary>The rooms found by the shown search.</summary>

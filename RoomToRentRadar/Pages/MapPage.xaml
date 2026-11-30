@@ -318,26 +318,28 @@
                     </HorizontalStackLayout>
                 </ScrollView>
 
-                <!-- Drawing instructions (BR-SRCH-07). -->
-                <Border Style="{StaticResource MapNavyCard}" IsVisible="{Binding IsDrawing}">
+                <!-- Instructions while drawing or editing an area (BR-SRCH-07, UC-06 A5). -->
+                <Border Style="{StaticResource MapNavyCard}" IsVisible="{Binding IsShapingArea}">
                     <Grid ColumnDefinitions="Auto, *, Auto" ColumnSpacing="{StaticResource Space12}">
                         <Label Style="{StaticResource MapIcon}"
                                Text="{x:Static fonts:FluentUI.edit_20_regular}"
                                TextColor="{StaticResource Teal400}" />
                         <VerticalStackLayout Grid.Column="1">
-                            <Label Text="{strings:LocalizedStrings Key=Map_Draw_Title}"
+                            <Label Text="{Binding DrawTitleText}"
                                    Style="{StaticResource MapStrongText}"
                                    TextColor="{StaticResource White}"
                                    SemanticProperties.HeadingLevel="Level1" />
-                            <Label Text="{strings:LocalizedStrings Key=Map_Draw_Hint}"
+                            <Label Text="{Binding DrawHintText}"
                                    Style="{StaticResource MapText}"
                                    TextColor="{StaticResource White}" />
                         </VerticalStackLayout>
+                        <!-- Editing is left with its own Cancel button, below. -->
                         <Button Grid.Column="2"
                                 Style="{StaticResource GhostButton}"
                                 WidthRequest="{StaticResource Space48}"
                                 Padding="0"
                                 VerticalOptions="Center"
+                                IsVisible="{Binding IsDrawing}"
                                 Command="{Binding CancelDrawingCommand}"
                                 SemanticProperties.Description="{strings:LocalizedStrings Key=Map_Draw_Cancel}">
                             <Button.ImageSource>
@@ -352,7 +354,7 @@
 
                 <Border Style="{StaticResource MapCard}"
                         HorizontalOptions="Start"
-                        IsVisible="{Binding IsDrawing}">
+                        IsVisible="{Binding ShowDrawStatus}">
                     <Label Style="{StaticResource MapStrongText}"
                            Text="{Binding DrawStatusText}"
                            SemanticProperties.Description="{Binding DrawStatusText}" />
@@ -400,7 +402,7 @@
 
                 <Border Style="{StaticResource MapNavyCard}"
                         InputTransparent="True"
-                        IsVisible="{Binding IsTruncated}">
+                        IsVisible="{Binding ShowTruncated}">
                     <Grid ColumnDefinitions="Auto, *" ColumnSpacing="{StaticResource Space12}">
                         <Label Style="{StaticResource MapIcon}"
                                Text="{x:Static fonts:FluentUI.info_20_regular}"
@@ -431,7 +433,7 @@
             <Border Style="{StaticResource MapCard}"
                     HorizontalOptions="Center"
                     InputTransparent="True"
-                    IsVisible="{Binding IsSearching}">
+                    IsVisible="{Binding ShowSearching}">
                 <HorizontalStackLayout Spacing="{StaticResource Space8}">
                     <ActivityIndicator IsRunning="{Binding IsSearching}"
                                        WidthRequest="20"
@@ -453,7 +455,7 @@
                              InputTransparent="True"
                              CascadeInputTransparent="False">
 
-            <Border Style="{StaticResource MapCard}" IsVisible="{Binding HasError}">
+            <Border Style="{StaticResource MapCard}" IsVisible="{Binding ShowErrorCard}">
                 <Grid ColumnDefinitions="Auto, *, Auto" ColumnSpacing="{StaticResource Space12}">
                     <Label Style="{StaticResource MapIcon}"
                            Text="{x:Static fonts:FluentUI.error_circle_20_regular}">
@@ -479,8 +481,13 @@
 
             <Border Style="{StaticResource MapCard}" IsVisible="{Binding ShowEmptyResult}">
                 <Grid ColumnDefinitions="*, Auto" ColumnSpacing="{StaticResource Space12}">
-                    <Label Style="{StaticResource MapStrongText}"
-                           Text="{strings:LocalizedStrings Key=Map_NoResults}" />
+                    <VerticalStackLayout VerticalOptions="Center">
+                        <Label Style="{StaticResource MapStrongText}"
+                               Text="{strings:LocalizedStrings Key=Map_NoResults}" />
+                        <Label Style="{StaticResource MapText}"
+                               Text="{strings:LocalizedStrings Key=Map_DragHint}"
+                               IsVisible="{Binding ShowDragHint}" />
+                    </VerticalStackLayout>
                     <Button Grid.Column="1"
                             Style="{StaticResource MapBrandOutlineButton}"
                             VerticalOptions="Center"
@@ -690,6 +697,76 @@
         </panels:LazyView>
 
         <nav:BottomNavBarControl Grid.Row="1" ActiveRoute="map" IsVisible="{Binding ShowTabBar}" />
+
+        <!-- UC-06 A5: takes the place of the tab bar at the same height, so the map does not move. -->
+        <Border Grid.Row="1"
+                HeightRequest="64"
+                Padding="12,8"
+                StrokeThickness="1"
+                StrokeShape="Rectangle"
+                IsVisible="{Binding IsEditing}"
+                Stroke="{AppThemeBinding Light={StaticResource BorderSubtleLight}, Dark={StaticResource BorderSubtleDark}}"
+                BackgroundColor="{AppThemeBinding Light={StaticResource SurfaceCanvasLight}, Dark={StaticResource SurfaceCanvasDark}}">
+            <Grid ColumnDefinitions="*, *, *" ColumnSpacing="{StaticResource Space8}">
+                <Button Style="{StaticResource MapActionPillButton}"
+                        ContentLayout="Left, 6"
+                        Text="{strings:LocalizedStrings Key=Map_Undo}"
+                        IsEnabled="{Binding CanUndo}"
+                        Command="{Binding UndoPointCommand}">
+                    <Button.ImageSource>
+                        <FontImageSource FontFamily="{x:Static fonts:FluentUI.FontFamily}"
+                                         Glyph="{x:Static fonts:FluentUI.arrow_undo_20_regular}"
+                                         Size="18"
+                                         Color="{AppThemeBinding Light={StaticResource TextPrimaryLight}, Dark={StaticResource TextPrimaryDark}}" />
+                    </Button.ImageSource>
+                    <Button.Triggers>
+                        <Trigger TargetType="Button" Property="IsEnabled" Value="False">
+                            <Setter Property="ImageSource">
+                                <FontImageSource FontFamily="{x:Static fonts:FluentUI.FontFamily}"
+                                                 Glyph="{x:Static fonts:FluentUI.arrow_undo_20_regular}"
+                                                 Size="18"
+                                                 Color="{AppThemeBinding Light={StaticResource TextSecondaryLight}, Dark={StaticResource TextSecondaryDark}}" />
+                            </Setter>
+                        </Trigger>
+                    </Button.Triggers>
+                </Button>
+                <Button Grid.Column="1"
+                        Style="{StaticResource MapActionPillButton}"
+                        ContentLayout="Left, 6"
+                        Text="{strings:LocalizedStrings Key=Map_Edit_Cancel}"
+                        Command="{Binding CancelEditingCommand}">
+                    <Button.ImageSource>
+                        <FontImageSource FontFamily="{x:Static fonts:FluentUI.FontFamily}"
+                                         Glyph="{x:Static fonts:FluentUI.dismiss_20_regular}"
+                                         Size="18"
+                                         Color="{AppThemeBinding Light={StaticResource TextPrimaryLight}, Dark={StaticResource TextPrimaryDark}}" />
+                    </Button.ImageSource>
+                </Button>
+                <Button Grid.Column="2"
+                        Style="{StaticResource MapAccentPillButton}"
+                        ContentLayout="Left, 6"
+                        Text="{strings:LocalizedStrings Key=Map_Edit_Done}"
+                        IsEnabled="{Binding CanShowRooms}"
+                        Command="{Binding FinishEditingCommand}">
+                    <Button.ImageSource>
+                        <FontImageSource FontFamily="{x:Static fonts:FluentUI.FontFamily}"
+                                         Glyph="{x:Static fonts:FluentUI.checkmark_20_regular}"
+                                         Size="18"
+                                         Color="{AppThemeBinding Light={StaticResource ActionPrimaryLight}, Dark={StaticResource Slate950}}" />
+                    </Button.ImageSource>
+                    <Button.Triggers>
+                        <Trigger TargetType="Button" Property="IsEnabled" Value="False">
+                            <Setter Property="ImageSource">
+                                <FontImageSource FontFamily="{x:Static fonts:FluentUI.FontFamily}"
+                                                 Glyph="{x:Static fonts:FluentUI.checkmark_20_regular}"
+                                                 Size="18"
+                                                 Color="{AppThemeBinding Light={StaticResource TextSecondaryLight}, Dark={StaticResource TextSecondaryDark}}" />
+                            </Setter>
+                        </Trigger>
+                    </Button.Triggers>
+                </Button>
+            </Grid>
+        </Border>
 
         <!-- SCR-MAP-02: directions take the whole screen, including the place of the tab bar. -->
         <panels:LazyView x:Name="DirectionsHost" Grid.RowSpan="2" IsActive="{Binding Directions.IsOpen}">

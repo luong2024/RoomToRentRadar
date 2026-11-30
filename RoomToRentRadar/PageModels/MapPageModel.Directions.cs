@@ -24,8 +24,11 @@ public partial class MapPageModel
 
     private bool IsDirecting => Directions.IsOpen;
 
-    /// <summary>Directions use the whole screen, including the place of the tab bar.</summary>
-    public bool ShowTabBar => !IsDirecting;
+    /// <summary>
+    /// Directions use the whole screen, including the place of the tab bar; editing an area puts its own
+    /// bar there.
+    /// </summary>
+    public bool ShowTabBar => !IsDirecting && !IsEditing;
 
     [RelayCommand(AllowConcurrentExecutions = true)]
     private async Task StartDirectionsAsync()
@@ -170,5 +173,7 @@ public partial class MapPageModel
         OnPropertyChanged(nameof(ShowLocateButton));
         OnPropertyChanged(nameof(ShowLocationOff));
         OnPropertyChanged(nameof(ShowAreaKept));
+        OnPropertyChanged(nameof(ShowDragHint));
+        SyncAreaInteraction();
     }
 }

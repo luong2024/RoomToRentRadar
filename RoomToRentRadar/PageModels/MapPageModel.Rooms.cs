@@ -92,6 +92,12 @@ public partial class MapPageModel
             return Directions.HandleBack();
         }
 
+        if (IsEditing)
+        {
+            _ = CancelEditingAsync();
+            return true;
+        }
+
         switch (Panel)
         {
             case MapPanel.FullDetails:
@@ -114,7 +120,7 @@ public partial class MapPageModel
     [RelayCommand(AllowConcurrentExecutions = true)]
     private Task TapPinAsync(PinCluster cluster)
     {
-        if (IsGuest || !_initialized || IsDirecting || Mode == MapMode.Drawing)
+        if (IsGuest || !_initialized || IsDirecting || IsShapingArea)
         {
             return Task.CompletedTask;
         }
@@ -204,7 +210,7 @@ public partial class MapPageModel
     [RelayCommand]
     private void ShowRoomList()
     {
-        if (!IsGuest && _initialized && !IsDirecting && Mode != MapMode.Drawing)
+        if (!IsGuest && _initialized && !IsDirecting && !IsShapingArea)
         {
             OpenList(null);
         }

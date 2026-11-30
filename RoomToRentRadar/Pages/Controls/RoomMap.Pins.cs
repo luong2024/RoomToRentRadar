@@ -52,10 +52,11 @@ public sealed partial class RoomMap
     {
         var scene = Scene ?? MapScene.Empty;
         _groupedMetersPerDip = MetersPerDip();
-        // Directions show their destination only, whatever the search underneath holds.
+        // Directions show their destination only, whatever the search underneath holds. An area being
+        // reshaped shows no pins, so none gets between the finger and a point.
         _pinLayer.Features = scene.Route is { } route
             ? [PinFeature(new PinCluster([new MapPin(string.Empty, route.Destination, route.DestinationLabel)], true))]
-            : PinClusterer.Group(scene.Pins, _groupedMetersPerDip, scene.SelectedRoomId)
+            : PinClusterer.Group(scene.IsEditingArea ? [] : scene.Pins, _groupedMetersPerDip, scene.SelectedRoomId)
                 .Select(PinFeature)
                 .ToArray();
         _pinLayer.DataHasChanged();
