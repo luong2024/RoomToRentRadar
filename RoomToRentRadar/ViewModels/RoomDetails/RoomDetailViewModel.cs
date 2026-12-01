@@ -29,6 +29,8 @@ public partial class RoomDetailViewModel : ObservableObject, IQueryAttributable
     private readonly Func<string, string, Task<ReportListingDialogResult?>>? _openReportDialogAsync;
     private CancellationTokenSource? _loadCts;
     private CancellationTokenSource? _travelCts;
+    private CancellationTokenSource? _houseRulesHistoryCts;
+    private CancellationTokenSource? _houseRulesSaveCts;
     private readonly ITravelTimeService? _travelTimeService;
     private bool _travelPageActive = true;
 
@@ -371,6 +373,8 @@ public partial class RoomDetailViewModel : ObservableObject, IQueryAttributable
     public async Task LoadRoomDetailsAsync()
     {
         CancelTravelInfo();
+        CancelPendingHouseRulesOperations();
+        ResetHouseRulesUiState();
         var currentCts = new CancellationTokenSource();
         var previousCts = Interlocked.Exchange(ref _loadCts, currentCts);
         previousCts?.Cancel();
@@ -835,10 +839,15 @@ public partial class RoomDetailViewModel : ObservableObject, IQueryAttributable
     [RelayCommand]
     public async Task OpenHouseRulesHistoryAsync()
     {
-        if (Room is null || string.IsNullOrWhiteSpace(Room.Id))
+        var room = Room;
+        if (room is null || string.IsNullOrWhiteSpace(room.Id))
         {
             return;
         }
+
+        var roomId = RoomId;
+        var currentCts = new CancellationTokenSource();
+        Interlocked.Exchange(ref _houseRulesHistoryCts, currentCts)?.Cancel();
 
         IsHouseRulesHistoryVisible = true;
         IsLoadingHistory = true;
@@ -846,16 +855,37 @@ public partial class RoomDetailViewModel : ObservableObject, IQueryAttributable
 
         try
         {
-            HouseRulesHistory = await _roomDetailService.GetHouseRulesHistoryAsync(Room.Id);
+            var history = await _roomDetailService.GetHouseRulesHistoryAsync(room.Id, currentCts.Token);
+            if (currentCts.IsCancellationRequested ||
+                !ReferenceEquals(_houseRulesHistoryCts, currentCts) ||
+                !IsSameRoomContext(room, roomId))
+            {
+                return;
+            }
+
+            HouseRulesHistory = history;
             OnPropertyChanged(nameof(HasHouseRulesHistory));
+        }
+        catch (OperationCanceledException) when (currentCts.IsCancellationRequested)
+        {
+            // Superseded by room switch or a newer history request.
         }
         catch (Exception ex)
         {
-            _errorHandler.HandleError(ex);
+            if (ReferenceEquals(_houseRulesHistoryCts, currentCts) && IsSameRoomContext(room, roomId))
+            {
+                _errorHandler.HandleError(ex);
+            }
         }
         finally
         {
-            IsLoadingHistory = false;
+            if (ReferenceEquals(_houseRulesHistoryCts, currentCts))
+            {
+                _houseRulesHistoryCts = null;
+                IsLoadingHistory = false;
+            }
+
+            currentCts.Dispose();
         }
     }
 
@@ -910,7 +940,8 @@ public partial class RoomDetailViewModel : ObservableObject, IQueryAttributable
     [RelayCommand]
     public async Task SaveHouseRulesAsync()
     {
-        if (IsSavingHouseRules || Room is null || !CanEditHouseRules)
+        var room = Room;
+        if (IsSavingHouseRules || room is null || !CanEditHouseRules)
         {
             return;
         }
@@ -924,6 +955,10 @@ public partial class RoomDetailViewModel : ObservableObject, IQueryAttributable
             OnPropertyChanged(nameof(HasHouseRulesEditError));
             return;
         }
+
+        var roomId = RoomId;
+        var currentCts = new CancellationTokenSource();
+        Interlocked.Exchange(ref _houseRulesSaveCts, currentCts)?.Cancel();
 
         IsSavingHouseRules = true;
         HouseRulesEditError = string.Empty;
@@ -948,7 +983,14 @@ public partial class RoomDetailViewModel : ObservableObject, IQueryAttributable
                 ChangeNote: string.IsNullOrWhiteSpace(EditChangeNote) ? null : EditChangeNote.Trim(),
                 ExpectedVersion: expectedVersion);
 
-            var updated = await _roomDetailService.UpdateHouseRulesAsync(Room.Id, request);
+            var updated = await _roomDetailService.UpdateHouseRulesAsync(room.Id, request, currentCts.Token);
+            if (currentCts.IsCancellationRequested ||
+                !ReferenceEquals(_houseRulesSaveCts, currentCts) ||
+                !IsSameRoomContext(room, roomId))
+            {
+                return;
+            }
+
             if (updated is null)
             {
                 HouseRulesEditError = "Unable to confirm house rules update. Please try again.";
@@ -957,8 +999,8 @@ public partial class RoomDetailViewModel : ObservableObject, IQueryAttributable
             }
 
             HouseRules = updated;
-            Room.StructuredHouseRules = updated;
-            Room.HouseRules =
+            room.StructuredHouseRules = updated;
+            room.HouseRules =
             [
                 $"Quiet hours: {updated.QuietHours}",
                 $"Guest policy: {updated.GuestPolicy}",
@@ -975,20 +1017,55 @@ public partial class RoomDetailViewModel : ObservableObject, IQueryAttributable
                 "OK",
                 null);
         }
+        catch (OperationCanceledException) when (currentCts.IsCancellationRequested)
+        {
+            // Superseded by room switch or a newer save request.
+        }
         catch (Exception ex)
         {
-            var isConflict = ex.Message.Contains("409", StringComparison.OrdinalIgnoreCase)
-                || ex.Message.Contains("conflict", StringComparison.OrdinalIgnoreCase);
+            if (ReferenceEquals(_houseRulesSaveCts, currentCts) && IsSameRoomContext(room, roomId))
+            {
+                var isConflict = ex.Message.Contains("409", StringComparison.OrdinalIgnoreCase)
+                    || ex.Message.Contains("conflict", StringComparison.OrdinalIgnoreCase);
 
-            HouseRulesEditError = isConflict
-                ? "House rules were updated by another session. Please close and reload the room before saving."
-                : ex.Message;
-            OnPropertyChanged(nameof(HasHouseRulesEditError));
+                HouseRulesEditError = isConflict
+                    ? "House rules were updated by another session. Please close and reload the room before saving."
+                    : ex.Message;
+                OnPropertyChanged(nameof(HasHouseRulesEditError));
+            }
         }
         finally
         {
-            IsSavingHouseRules = false;
+            if (ReferenceEquals(_houseRulesSaveCts, currentCts))
+            {
+                _houseRulesSaveCts = null;
+                IsSavingHouseRules = false;
+            }
+
+            currentCts.Dispose();
         }
+    }
+
+    private bool IsSameRoomContext(RoomDetailModel room, string? expectedRoomId) =>
+        ReferenceEquals(Room, room) &&
+        string.Equals(RoomId, expectedRoomId, StringComparison.Ordinal);
+
+    private void CancelPendingHouseRulesOperations()
+    {
+        Interlocked.Exchange(ref _houseRulesHistoryCts, null)?.Cancel();
+        Interlocked.Exchange(ref _houseRulesSaveCts, null)?.Cancel();
+    }
+
+    private void ResetHouseRulesUiState()
+    {
+        IsHouseRulesHistoryVisible = false;
+        IsLoadingHistory = false;
+        HouseRulesHistory = [];
+        IsEditHouseRulesVisible = false;
+        IsSavingHouseRules = false;
+        HouseRulesEditError = string.Empty;
+        OnPropertyChanged(nameof(HasHouseRulesHistory));
+        OnPropertyChanged(nameof(HasHouseRulesEditError));
     }
 
     private async Task NavigateAsync(string route)

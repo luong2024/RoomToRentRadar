@@ -1300,4 +1300,123 @@ public class RoomDetailViewModelTests
             favouritesService: Mock.Of<IFavouritesService>());
         return new WeakReference<RoomDetailViewModel>(vm);
     }
+
+    [Test]
+    public async Task SaveHouseRules_WhenRoomChangesDuringRequest_IgnoresStaleResponseAndDoesNotAlert()
+    {
+        var ownerId = Guid.NewGuid();
+        _sessionServiceMock.SetupGet(s => s.CurrentUser)
+            .Returns(new RoomToRentRadar.Core.Models.Authentication.AuthUser(ownerId, "l@ictu.edu.vn", "LANDLORD", "local", true));
+
+        var saveStarted = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
+        var saveTcs = new TaskCompletionSource<RoomHouseRulesModel?>(TaskCreationOptions.RunContinuationsAsynchronously);
+        var alertCalled = false;
+
+        _serviceMock
+            .Setup(s => s.UpdateHouseRulesAsync("room-A", It.IsAny<UpdateHouseRulesApiRequest>(), It.IsAny<CancellationToken>()))
+            .Returns<string, UpdateHouseRulesApiRequest, CancellationToken>((_, _, _) =>
+            {
+                saveStarted.TrySetResult(true);
+                return saveTcs.Task;
+            });
+
+        var roomBRules = new RoomHouseRulesModel { RoomId = "room-B", LandlordId = ownerId, Version = 4, QuietHours = "23:00 - 06:00" };
+        _serviceMock.Setup(s => s.GetRoomDetailAsync("room-B", It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new RoomDetailModel
+            {
+                Id = "room-B",
+                Title = "Room B",
+                Status = ListingStatus.Available,
+                StructuredHouseRules = roomBRules
+            });
+
+        _viewModel = new RoomDetailViewModel(
+            _serviceMock.Object,
+            _errorHandlerMock.Object,
+            _sessionServiceMock.Object,
+            CreateCoordinator(),
+            favouritesService: Mock.Of<IFavouritesService>(),
+            displayAlertAsync: (_, _, _, _) =>
+            {
+                alertCalled = true;
+                return Task.FromResult(false);
+            })
+        {
+            RoomId = "room-A",
+            Room = new RoomDetailModel { Id = "room-A", Status = ListingStatus.Available },
+            HouseRules = new RoomHouseRulesModel { RoomId = "room-A", LandlordId = ownerId, Version = 1 },
+            EditQuietHours = "22:00 - 06:00",
+            EditGuestPolicy = "No guests",
+            EditCookingRules = "Electric only",
+            EditParkingRules = "1 bike",
+            IsEditHouseRulesVisible = true
+        };
+
+        var saveTask = _viewModel.SaveHouseRulesAsync();
+        await saveStarted.Task;
+
+        // Switch to Room B while Room A save is in flight
+        _viewModel.RoomId = "room-B";
+        await _viewModel.LoadRoomDetailsAsync();
+
+        // Complete Room A save late
+        saveTcs.TrySetResult(new RoomHouseRulesModel { RoomId = "room-A", LandlordId = ownerId, Version = 2, QuietHours = "20:00 - 05:00" });
+        await saveTask;
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(_viewModel.Room?.Id, Is.EqualTo("room-B"));
+            Assert.That(_viewModel.HouseRules?.RoomId, Is.EqualTo("room-B"));
+            Assert.That(_viewModel.HouseRules?.Version, Is.EqualTo(4));
+            Assert.That(_viewModel.IsEditHouseRulesVisible, Is.False);
+            Assert.That(alertCalled, Is.False);
+        });
+    }
+
+    [Test]
+    public async Task OpenHouseRulesHistory_WhenRoomChangesDuringRequest_IgnoresStaleHistoryAndResetsVisibility()
+    {
+        var historyStarted = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
+        var historyTcs = new TaskCompletionSource<List<HouseRulesVersionModel>>(TaskCreationOptions.RunContinuationsAsynchronously);
+
+        _serviceMock
+            .Setup(s => s.GetHouseRulesHistoryAsync("room-A", It.IsAny<CancellationToken>()))
+            .Returns<string, CancellationToken>((_, _) =>
+            {
+                historyStarted.TrySetResult(true);
+                return historyTcs.Task;
+            });
+
+        _serviceMock.Setup(s => s.GetRoomDetailAsync("room-B", It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new RoomDetailModel
+            {
+                Id = "room-B",
+                Title = "Room B",
+                Status = ListingStatus.Available,
+                StructuredHouseRules = new RoomHouseRulesModel { RoomId = "room-B", Version = 2 }
+            });
+
+        _viewModel.RoomId = "room-A";
+        _viewModel.Room = new RoomDetailModel { Id = "room-A", Status = ListingStatus.Available };
+
+        var historyTask = _viewModel.OpenHouseRulesHistoryAsync();
+        await historyStarted.Task;
+        Assert.That(_viewModel.IsHouseRulesHistoryVisible, Is.True);
+
+        // Switch to Room B while Room A history is loading
+        _viewModel.RoomId = "room-B";
+        await _viewModel.LoadRoomDetailsAsync();
+
+        // Complete stale Room A history late
+        historyTcs.TrySetResult([new HouseRulesVersionModel { RoomId = "room-A", Version = 1, QuietHours = "21:00 - 05:00" }]);
+        await historyTask;
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(_viewModel.Room?.Id, Is.EqualTo("room-B"));
+            Assert.That(_viewModel.IsHouseRulesHistoryVisible, Is.False);
+            Assert.That(_viewModel.IsLoadingHistory, Is.False);
+            Assert.That(_viewModel.HouseRulesHistory, Is.Empty);
+        });
+    }
 }
