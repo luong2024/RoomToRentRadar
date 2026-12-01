@@ -70,12 +70,15 @@ public sealed class SavedSearchAlertRuleDocument
     [JsonProperty("pausedAtUtc", NullValueHandling = NullValueHandling.Ignore)]
     public DateTimeOffset? PausedAtUtc { get; set; }
 
-    [JsonProperty("lastConsumedAlertRecordId", NullValueHandling = NullValueHandling.Ignore)]
-    public string? LastConsumedAlertRecordId { get; set; }
+    [JsonProperty("consumedAlertRecordIdsOnDate", NullValueHandling = NullValueHandling.Ignore)]
+    public List<string>? ConsumedAlertRecordIdsOnDate { get; set; }
 }
 
 public sealed class SavedSearchDocument
 {
+    public const int QuotaCounterAlertStatus = -1;
+    public const int DeletingAlertStatus = -2;
+
     [JsonProperty("id")]
     public string Id { get; set; } = string.Empty;
 
@@ -93,10 +96,13 @@ public sealed class SavedSearchDocument
 
     /// <summary>
     /// Top-level copy of alert status for efficient Cosmos DB indexing/filtering of active alerts.
-    /// Set to -1 for internal quota counter documents so they are excluded from active alert queries.
+    /// Set to -1 for internal quota counter documents and -2 for Deleting tombstones so both are excluded from active queries.
     /// </summary>
     [JsonProperty("alertStatus")]
     public int AlertStatus { get; set; }
+
+    [JsonProperty("isDeleting")]
+    public bool IsDeleting { get; set; }
 
     [JsonProperty("createdAtUtc")]
     public DateTimeOffset CreatedAtUtc { get; set; }
@@ -146,9 +152,10 @@ public sealed class SavedSearchDocument
                 AlertsSentOnDate = alertRule.AlertsSentOnDate,
                 LastAlertSentAtUtc = alertRule.LastAlertSentAtUtc,
                 PausedAtUtc = alertRule.PausedAtUtc,
-                LastConsumedAlertRecordId = alertRule.LastConsumedAlertRecordId
+                ConsumedAlertRecordIdsOnDate = alertRule.ConsumedAlertRecordIdsOnDate.ToList()
             },
-            AlertStatus = (int)alertRule.Status,
+            AlertStatus = savedSearch.IsDeleting ? DeletingAlertStatus : (int)alertRule.Status,
+            IsDeleting = savedSearch.IsDeleting,
             CreatedAtUtc = savedSearch.CreatedAtUtc,
             UpdatedAtUtc = savedSearch.UpdatedAtUtc,
             ETag = savedSearch.ConcurrencyToken
@@ -200,7 +207,7 @@ public sealed class SavedSearchDocument
             alertsSentOnDate: AlertRule.AlertsSentOnDate,
             lastAlertSentAtUtc: AlertRule.LastAlertSentAtUtc,
             pausedAtUtc: AlertRule.PausedAtUtc,
-            lastConsumedAlertRecordId: AlertRule.LastConsumedAlertRecordId);
+            consumedAlertRecordIdsOnDate: AlertRule.ConsumedAlertRecordIdsOnDate);
 
         return SavedSearch.Rehydrate(
             id: parsedId,
@@ -210,6 +217,7 @@ public sealed class SavedSearchDocument
             alertRule: alertRule,
             createdAtUtc: CreatedAtUtc,
             updatedAtUtc: UpdatedAtUtc,
-            concurrencyToken: ETag);
+            concurrencyToken: ETag,
+            isDeleting: IsDeleting);
     }
 }

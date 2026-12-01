@@ -63,10 +63,11 @@ public sealed class CosmosSavedSearchAlertLogRepository : ISavedSearchAlertLogRe
         var document = SavedSearchAlertRecordDocument.FromDomain(record);
         try
         {
-            await _dbContext.SavedSearchAlerts.CreateItemAsync(
+            var created = await _dbContext.SavedSearchAlerts.CreateItemAsync(
                 document,
                 document.SavedSearchId,
                 cancellationToken);
+            record.ConcurrencyToken = created.ETag;
             return true;
         }
         catch (CosmosException ex) when (ex.StatusCode == HttpStatusCode.Conflict)
@@ -75,13 +76,40 @@ public sealed class CosmosSavedSearchAlertLogRepository : ISavedSearchAlertLogRe
         }
     }
 
-    public async Task MarkQuotaConsumedAsync(
+    public async Task<bool> TryMarkQuotaConsumedAsync(
         SavedSearchAlertRecord record,
         CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(record);
-        record.MarkQuotaConsumed();
-        await UpdateStatusAsync(record, cancellationToken);
+        if (record.QuotaConsumed)
+        {
+            return false;
+        }
+
+        await _dbContext.EnsureSavedSearchesContainersAsync(cancellationToken);
+
+        var document = SavedSearchAlertRecordDocument.FromDomain(record);
+        document.QuotaConsumed = true;
+
+        try
+        {
+            // Conditional ETag replace ensures only ONE worker wins the QuotaConsumed: false -> true transition
+            // and prevents overwriting a Sent status or resurrecting a deleted alert record.
+            var replaced = await _dbContext.SavedSearchAlerts.ReplaceItemAsync(
+                document,
+                document.Id,
+                document.SavedSearchId,
+                ifMatchEtag: record.ConcurrencyToken,
+                cancellationToken: cancellationToken);
+
+            record.MarkQuotaConsumed();
+            record.ConcurrencyToken = replaced.ETag;
+            return true;
+        }
+        catch (CosmosException ex) when (ex.StatusCode is HttpStatusCode.PreconditionFailed or HttpStatusCode.NotFound)
+        {
+            return false;
+        }
     }
 
     public async Task DeleteRecordAsync(
@@ -147,10 +175,22 @@ public sealed class CosmosSavedSearchAlertLogRepository : ISavedSearchAlertLogRe
         await _dbContext.EnsureSavedSearchesContainersAsync(cancellationToken);
 
         var document = SavedSearchAlertRecordDocument.FromDomain(record);
-        await _dbContext.SavedSearchAlerts.UpsertItemAsync(
-            document,
-            document.SavedSearchId,
-            cancellationToken);
+        try
+        {
+            // Use ReplaceItemAsync rather than UpsertItemAsync so an in-flight status update
+            // can never resurrect an alert record after delete cleanup.
+            var replaced = await _dbContext.SavedSearchAlerts.ReplaceItemAsync(
+                document,
+                document.Id,
+                document.SavedSearchId,
+                ifMatchEtag: record.ConcurrencyToken,
+                cancellationToken: cancellationToken);
+            record.ConcurrencyToken = replaced.ETag;
+        }
+        catch (CosmosException ex) when (ex.StatusCode == HttpStatusCode.NotFound)
+        {
+            // Alert record was already cleaned up by saved-search deletion.
+        }
     }
 
     public async Task DeleteBySavedSearchIdAsync(

@@ -19,9 +19,10 @@ public sealed class SavedSearch
     public AlertRule AlertRule { get; private set; }
     public DateTimeOffset CreatedAtUtc { get; }
     public DateTimeOffset UpdatedAtUtc { get; private set; }
+    public bool IsDeleting { get; private set; }
     public string? ConcurrencyToken { get; set; }
 
-    public bool IsAlertActive => AlertRule.Status == SavedSearchAlertStatus.Active;
+    public bool IsAlertActive => !IsDeleting && AlertRule.Status == SavedSearchAlertStatus.Active;
 
     private SavedSearch(
         Guid id,
@@ -31,6 +32,7 @@ public sealed class SavedSearch
         AlertRule alertRule,
         DateTimeOffset createdAtUtc,
         DateTimeOffset updatedAtUtc,
+        bool isDeleting,
         string? concurrencyToken)
     {
         Id = id;
@@ -40,6 +42,7 @@ public sealed class SavedSearch
         AlertRule = alertRule;
         CreatedAtUtc = createdAtUtc;
         UpdatedAtUtc = updatedAtUtc;
+        IsDeleting = isDeleting;
         ConcurrencyToken = concurrencyToken;
     }
 
@@ -70,6 +73,7 @@ public sealed class SavedSearch
             alertRule,
             timestamp,
             timestamp,
+            isDeleting: false,
             concurrencyToken: null);
     }
 
@@ -81,7 +85,8 @@ public sealed class SavedSearch
         AlertRule alertRule,
         DateTimeOffset createdAtUtc,
         DateTimeOffset updatedAtUtc,
-        string? concurrencyToken = null)
+        string? concurrencyToken = null,
+        bool isDeleting = false)
     {
         if (id == Guid.Empty)
         {
@@ -106,7 +111,14 @@ public sealed class SavedSearch
             alertRule,
             createdAtUtc,
             updatedAtUtc,
+            isDeleting,
             concurrencyToken);
+    }
+
+    public void MarkDeleting(DateTimeOffset nowUtc)
+    {
+        IsDeleting = true;
+        UpdatedAtUtc = nowUtc;
     }
 
     public void UpdateDetails(string name, SavedSearchCriteria criteria, DateTimeOffset nowUtc)

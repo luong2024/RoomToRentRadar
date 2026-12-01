@@ -47,6 +47,13 @@ public sealed class SavedSearchAlertEvaluator
                 "Landlords do not receive alerts for their own listings.");
         }
 
+        if (savedSearch.IsDeleting)
+        {
+            return AlertEvaluationResult.Rejected(
+                AlertEvaluationOutcome.AlertDisabled,
+                "Saved search is being deleted.");
+        }
+
         if (savedSearch.AlertRule.Status == SavedSearchAlertStatus.Disabled)
         {
             return AlertEvaluationResult.Rejected(

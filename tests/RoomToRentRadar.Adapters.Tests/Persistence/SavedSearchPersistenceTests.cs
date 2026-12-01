@@ -110,16 +110,60 @@ public class SavedSearchPersistenceTests
             Assert.That(reservedSecond, Is.False);
         });
 
-        var loadedBeforeCommit = await _alertLogRepository.GetByIdAsync(savedSearchId, "room-01");
-        Assert.That(loadedBeforeCommit, Is.Not.Null);
-        Assert.That(loadedBeforeCommit!.QuotaConsumed, Is.False);
+        var workerACopy = await _alertLogRepository.GetByIdAsync(savedSearchId, "room-01");
+        var workerBCopy = await _alertLogRepository.GetByIdAsync(savedSearchId, "room-01");
+        Assert.That(workerACopy, Is.Not.Null);
+        Assert.That(workerACopy!.QuotaConsumed, Is.False);
 
-        await _alertLogRepository.MarkQuotaConsumedAsync(loadedBeforeCommit);
+        // Conditional ETag finalize: Worker A wins, Worker B with stale ETag loses (no duplicate candidate!)
+        var workerAWon = await _alertLogRepository.TryMarkQuotaConsumedAsync(workerACopy);
+        var workerBWon = await _alertLogRepository.TryMarkQuotaConsumedAsync(workerBCopy!);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(workerAWon, Is.True);
+            Assert.That(workerBWon, Is.False);
+        });
 
         var loadedAfterCommit = await _alertLogRepository.GetByIdAsync(savedSearchId, "ROOM-01");
         Assert.That(loadedAfterCommit!.QuotaConsumed, Is.True);
 
+        // Deleting prevents resurrection via UpdateStatusAsync (uses ReplaceItemAsync, not Upsert)
         await _alertLogRepository.DeleteRecordAsync(savedSearchId, loadedAfterCommit.Id);
+        loadedAfterCommit.MarkSent(nowUtc.AddMinutes(1));
+        await _alertLogRepository.UpdateStatusAsync(loadedAfterCommit);
         Assert.That(await _alertLogRepository.GetByIdAsync(savedSearchId, "room-01"), Is.Null);
+    }
+
+    [Test]
+    public async Task SavedSearchRepository_WhenMarkedDeleting_HidesFromActiveAndUserReadsButSupportsDeleteRetry()
+    {
+        var userId = Guid.NewGuid();
+        var search = SavedSearch.Create(userId, "To Delete", SavedSearchCriteria.Create(maxPrice: 2_000_000m));
+        var (created, _) = await _savedSearchRepository.TryCreateWithQuotaAsync(search, 20);
+
+        created!.MarkDeleting(DateTimeOffset.UtcNow);
+        await _savedSearchRepository.UpdateAsync(created);
+
+        var normalRead = await _savedSearchRepository.GetByIdAsync(userId, created.Id);
+        var tombstoneRead = await _savedSearchRepository.GetByIdIncludingDeletingAsync(userId, created.Id);
+        var activeSearches = await _savedSearchRepository.GetActiveAlertSearchesAsync();
+        var userSearches = await _savedSearchRepository.GetByUserIdAsync(userId);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(normalRead, Is.Null);
+            Assert.That(tombstoneRead, Is.Not.Null);
+            Assert.That(tombstoneRead!.IsDeleting, Is.True);
+            Assert.That(activeSearches, Is.Empty);
+            Assert.That(userSearches, Is.Empty);
+        });
+
+        var hardDeleted = await _savedSearchRepository.DeleteAsync(userId, created.Id);
+        Assert.Multiple(() =>
+        {
+            Assert.That(hardDeleted, Is.True);
+            Assert.That(_savedSearchRepository.GetByIdIncludingDeletingAsync(userId, created.Id).GetAwaiter().GetResult(), Is.Null);
+        });
     }
 }

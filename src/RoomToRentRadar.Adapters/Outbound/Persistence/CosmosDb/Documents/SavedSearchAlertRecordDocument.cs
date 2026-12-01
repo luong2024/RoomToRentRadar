@@ -54,7 +54,8 @@ public sealed class SavedSearchAlertRecordDocument
             DispatchStatus = (int)record.DispatchStatus,
             QuotaConsumed = record.QuotaConsumed,
             DispatchedAtUtc = record.DispatchedAtUtc,
-            FailureReason = record.FailureReason
+            FailureReason = record.FailureReason,
+            ETag = record.ConcurrencyToken
         };
     }
 
@@ -85,6 +86,7 @@ public sealed class SavedSearchAlertRecordDocument
             dispatchStatus: (AlertDispatchStatus)DispatchStatus,
             dispatchedAtUtc: DispatchedAtUtc,
             failureReason: FailureReason,
-            quotaConsumed: QuotaConsumed);
+            quotaConsumed: QuotaConsumed,
+            concurrencyToken: ETag);
     }
 }

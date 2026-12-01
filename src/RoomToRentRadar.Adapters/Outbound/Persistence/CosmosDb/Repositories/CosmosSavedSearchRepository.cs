@@ -22,10 +22,23 @@ public sealed class CosmosSavedSearchRepository : ISavedSearchRepository
         _dbContext = dbContext ?? throw new ArgumentNullException(nameof(dbContext));
     }
 
-    public async Task<SavedSearch?> GetByIdAsync(
+    public Task<SavedSearch?> GetByIdAsync(
         Guid userId,
         Guid savedSearchId,
-        CancellationToken cancellationToken = default)
+        CancellationToken cancellationToken = default) =>
+        GetByIdInternalAsync(userId, savedSearchId, includeDeleting: false, cancellationToken);
+
+    public Task<SavedSearch?> GetByIdIncludingDeletingAsync(
+        Guid userId,
+        Guid savedSearchId,
+        CancellationToken cancellationToken = default) =>
+        GetByIdInternalAsync(userId, savedSearchId, includeDeleting: true, cancellationToken);
+
+    private async Task<SavedSearch?> GetByIdInternalAsync(
+        Guid userId,
+        Guid savedSearchId,
+        bool includeDeleting,
+        CancellationToken cancellationToken)
     {
         if (userId == Guid.Empty || savedSearchId == Guid.Empty)
         {
@@ -42,6 +55,7 @@ public sealed class CosmosSavedSearchRepository : ISavedSearchRepository
 
         if (doc is null ||
             doc.QuotaCount.HasValue ||
+            (!includeDeleting && doc.IsDeleting) ||
             !string.Equals(doc.UserId, partitionKey, StringComparison.Ordinal))
         {
             return null;
@@ -94,7 +108,7 @@ public sealed class CosmosSavedSearchRepository : ISavedSearchRepository
 
         var docs = await _dbContext.SavedSearches.QueryAsync(query, cancellationToken);
         return docs
-            .Where(d => !d.QuotaCount.HasValue)
+            .Where(d => !d.QuotaCount.HasValue && !d.IsDeleting)
             .Select(d => d.ToDomain())
             .ToList();
     }
@@ -279,7 +293,7 @@ public sealed class CosmosSavedSearchRepository : ISavedSearchRepository
 
         var counterId = BuildQuotaCounterId(partitionKey);
         var docs = await _dbContext.SavedSearches.QueryAsync(query, cancellationToken);
-        return docs.Where(d => d.Id != counterId && !d.QuotaCount.HasValue).ToList();
+        return docs.Where(d => d.Id != counterId && !d.QuotaCount.HasValue && !d.IsDeleting).ToList();
     }
 
     private static string BuildQuotaCounterId(string partitionKey) => $"saved-search-count:{partitionKey}";

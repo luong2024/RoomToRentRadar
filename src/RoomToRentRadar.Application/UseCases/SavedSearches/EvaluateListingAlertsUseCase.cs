@@ -10,8 +10,9 @@ namespace RoomToRentRadar.Application.UseCases.SavedSearches;
 /// <summary>
 /// Evaluates a newly published/verified listing against all active saved searches,
 /// enforcing matching criteria, deduplication, and the AC4 daily alert rate limit (<= 3/day).
-/// Uses a reserve -> consume-quota -> finalize protocol with per-search fault isolation so
-/// transient persistence failures or ETag conflicts never lose user quota or abort sibling searches.
+/// Uses a reserve -> per-record idempotent quota commit -> conditional ETag finalize protocol
+/// with per-search fault isolation so transient failures or concurrent workers never lose quota,
+/// double-charge quota, or emit duplicate dispatch candidates.
 /// </summary>
 public sealed class EvaluateListingAlertsUseCase : IEvaluateListingAlertsUseCase
 {
@@ -132,7 +133,14 @@ public sealed class EvaluateListingAlertsUseCase : IEvaluateListingAlertsUseCase
             var reserved = await _alertLogRepository.TryReserveAsync(reservedRecord, cancellationToken);
             if (reserved)
             {
-                record = reservedRecord;
+                // Re-read or use the ETag populated by TryReserveAsync so Step 3 conditional finalize has the exact ETag.
+                record = reservedRecord.ConcurrencyToken is not null
+                    ? reservedRecord
+                    : await _alertLogRepository.GetByIdAsync(current.Id, room.Id, cancellationToken);
+                if (record is null || record.QuotaConsumed)
+                {
+                    return (null, false);
+                }
             }
             else
             {
@@ -144,14 +152,21 @@ public sealed class EvaluateListingAlertsUseCase : IEvaluateListingAlertsUseCase
             }
         }
 
-        // Step 2: Consume daily quota on SavedSearch with optimistic concurrency (idempotent via LastConsumedAlertRecordId).
+        // Step 2: Consume daily quota on SavedSearch with per-record idempotency (ConsumedAlertRecordIdsOnDate).
         for (var attempt = 0; attempt < MaxConcurrencyRetries; attempt++)
         {
-            if (string.Equals(current.AlertRule.LastConsumedAlertRecordId, record.Id, StringComparison.Ordinal))
+            if (current.IsDeleting)
             {
-                // Quota was already committed in an earlier attempt that failed before Step 3; finalize without double-charging.
-                await _alertLogRepository.MarkQuotaConsumedAsync(record, cancellationToken);
-                return (BuildCandidate(record, current, room, nowUtc), false);
+                await _alertLogRepository.DeleteRecordAsync(record.SavedSearchId, record.Id, CancellationToken.None);
+                return (null, false);
+            }
+
+            if (current.AlertRule.HasConsumedAlertRecord(record.Id))
+            {
+                // Quota for this exact record was already committed in an earlier attempt (even if other alerts succeeded since).
+                // Conditionally finalize with ETag so only ONE worker can ever claim and emit the dispatch candidate.
+                var wonFinalize = await _alertLogRepository.TryMarkQuotaConsumedAsync(record, cancellationToken);
+                return wonFinalize ? (BuildCandidate(record, current, room, nowUtc), false) : (null, false);
             }
 
             var evaluation = _evaluator.Evaluate(current, room, nowUtc, alreadyNotified: false);
@@ -171,21 +186,20 @@ public sealed class EvaluateListingAlertsUseCase : IEvaluateListingAlertsUseCase
             {
                 var updated = await _savedSearchRepository.UpdateAsync(current, cancellationToken);
 
-                // Step 3: Finalize the alert record so future retries treat it as fully processed.
-                await _alertLogRepository.MarkQuotaConsumedAsync(record, cancellationToken);
-                return (BuildCandidate(record, updated, room, nowUtc), false);
+                // Step 3: Conditional ETag finalize (QuotaConsumed: false -> true).
+                // Only the winning worker emits AlertDispatchCandidateDto.
+                var wonFinalize = await _alertLogRepository.TryMarkQuotaConsumedAsync(record, cancellationToken);
+                return wonFinalize ? (BuildCandidate(record, updated, room, nowUtc), false) : (null, false);
             }
             catch (ConcurrencyConflictException)
             {
                 if (attempt + 1 >= MaxConcurrencyRetries)
                 {
-                    // Exhausted retries: leave unconsumed reservation recoverable for the next evaluation pass
-                    // without losing quota or aborting sibling saved searches.
                     return (null, true);
                 }
 
                 var reloaded = await _savedSearchRepository.GetByIdAsync(current.UserId, current.Id, cancellationToken);
-                if (reloaded is null)
+                if (reloaded is null || reloaded.IsDeleting)
                 {
                     await _alertLogRepository.DeleteRecordAsync(record.SavedSearchId, record.Id, CancellationToken.None);
                     return (null, false);

@@ -21,6 +21,7 @@ public sealed class SavedSearchAlertRecord
     public bool QuotaConsumed { get; private set; }
     public DateTimeOffset? DispatchedAtUtc { get; private set; }
     public string? FailureReason { get; private set; }
+    public string? ConcurrencyToken { get; set; }
 
     private SavedSearchAlertRecord(
         string id,
@@ -33,7 +34,8 @@ public sealed class SavedSearchAlertRecord
         AlertDispatchStatus dispatchStatus,
         bool quotaConsumed,
         DateTimeOffset? dispatchedAtUtc,
-        string? failureReason)
+        string? failureReason,
+        string? concurrencyToken)
     {
         Id = id;
         SavedSearchId = savedSearchId;
@@ -46,6 +48,7 @@ public sealed class SavedSearchAlertRecord
         QuotaConsumed = quotaConsumed;
         DispatchedAtUtc = dispatchedAtUtc;
         FailureReason = failureReason;
+        ConcurrencyToken = concurrencyToken;
     }
 
     public static SavedSearchAlertRecord CreateReserved(
@@ -99,7 +102,8 @@ public sealed class SavedSearchAlertRecord
             AlertDispatchStatus.Pending,
             quotaConsumed,
             dispatchedAtUtc: null,
-            failureReason: null);
+            failureReason: null,
+            concurrencyToken: null);
     }
 
     public static SavedSearchAlertRecord Rehydrate(
@@ -112,7 +116,8 @@ public sealed class SavedSearchAlertRecord
         AlertDispatchStatus dispatchStatus,
         DateTimeOffset? dispatchedAtUtc,
         string? failureReason,
-        bool quotaConsumed = true)
+        bool quotaConsumed = true,
+        string? concurrencyToken = null)
     {
         if (string.IsNullOrWhiteSpace(id))
         {
@@ -145,7 +150,8 @@ public sealed class SavedSearchAlertRecord
             dispatchStatus,
             quotaConsumed,
             dispatchedAtUtc,
-            failureReason);
+            failureReason,
+            concurrencyToken);
     }
 
     public void MarkQuotaConsumed()

@@ -18,6 +18,14 @@ public interface ISavedSearchRepository
         Guid savedSearchId,
         CancellationToken cancellationToken = default);
 
+    /// <summary>
+    /// Reads a saved search including records marked as Deleting (tombstone) for idempotent delete retries.
+    /// </summary>
+    Task<SavedSearch?> GetByIdIncludingDeletingAsync(
+        Guid userId,
+        Guid savedSearchId,
+        CancellationToken cancellationToken = default);
+
     Task<IReadOnlyList<SavedSearch>> GetByUserIdAsync(
         Guid userId,
         CancellationToken cancellationToken = default);

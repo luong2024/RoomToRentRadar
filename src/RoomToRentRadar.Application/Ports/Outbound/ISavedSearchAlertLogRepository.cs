@@ -34,9 +34,11 @@ public interface ISavedSearchAlertLogRepository
         CancellationToken cancellationToken = default);
 
     /// <summary>
-    /// Idempotently marks an alert record as having its daily quota committed.
+    /// Conditionally marks an unfinalized alert reservation as having its daily quota committed using optimistic concurrency (ETag).
+    /// Returns true only for the single worker that wins the false -> true transition; returns false if already finalized,
+    /// modified concurrently, or deleted.
     /// </summary>
-    Task MarkQuotaConsumedAsync(
+    Task<bool> TryMarkQuotaConsumedAsync(
         SavedSearchAlertRecord record,
         CancellationToken cancellationToken = default);
 
