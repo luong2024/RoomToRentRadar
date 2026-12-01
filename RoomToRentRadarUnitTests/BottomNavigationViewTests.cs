@@ -11,11 +11,12 @@ public class BottomNavigationViewTests
     public void SelectedTab_WhenChangingTabs_ClearsPreviousAccessibilityHint()
     {
         var app = Application.Current;
+        Button[] buttons = [];
         try
         {
             Application.Current = null;
             var view = new BottomNavigationView();
-            var buttons = ((Grid)((Grid)view.Content).Children[1]).Children.OfType<Button>().ToArray();
+            buttons = ((Grid)((Grid)view.Content).Children[1]).Children.OfType<Button>().ToArray();
             var selectedHint = LocalizationResourceManager.Instance["BottomNav_Selected"];
 
             Assert.That(SemanticProperties.GetHint(buttons[0]), Is.EqualTo(selectedHint));
@@ -30,6 +31,13 @@ public class BottomNavigationViewTests
         }
         finally
         {
+            // The test view has no dispatcher for subsequent culture changes.
+            foreach (var button in buttons)
+            {
+                button.RemoveBinding(Button.TextProperty);
+                button.RemoveBinding(SemanticProperties.HintProperty);
+            }
+
             Application.Current = app;
         }
     }
