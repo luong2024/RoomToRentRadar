@@ -16,7 +16,7 @@ namespace RoomToRentRadarUnitTests.PageModels;
 
 /// <summary>SCR-MAP-01 / UC-06 (US05): what the map page searches and shows.</summary>
 [TestFixture]
-public class MapPageModelTests
+public partial class MapPageModelTests
 {
     private static readonly CampusDto Ictu = new("ICTU", "ICT University", "ICTU", 21.5851, 105.8066, true);
     private static readonly CampusDto Tnut = new("TNUT", "Industrial University", "TNUT", 21.54954, 105.84350, false);
@@ -31,6 +31,8 @@ public class MapPageModelTests
     private List<AreaSearchRequest> _requests = null!;
     private Func<AreaSearchRequest, Task<AreaSearchResultDto>> _answer = null!;
     private MapPageModel _model = null!;
+    private IShareService _share = null!;
+    private ISessionStore _sessionStore = null!;
 
     [SetUp]
     public void SetUp()
@@ -61,6 +63,8 @@ public class MapPageModelTests
         // By default the user chose "Not now" earlier, so the map opens at the campus without asking.
         _preferences = new MemoryPreferences();
         _preferences.SetString("map.locationExplained", "1");
+        _share = Substitute.For<IShareService>();
+        _sessionStore = Substitute.For<ISessionStore>();
         _model = CreateModel();
     }
 
@@ -743,6 +747,53 @@ public class MapPageModelTests
         });
     }
 
+    [Test]
+    public async Task ChangingCampus_WithDrawnArea_ClearsAreaMovesToCampusAndSearches()
+    {
+        await OpenAsync();
+        await DrawTriangleAsync();
+        await _model.ShowRoomsCommand.ExecuteAsync(null);
+        var before = _requests.Count;
+
+        Select(Tnut);
+        _criteria.SetCampus("TNUT", "TNUT");
+        await _model.ViewportChangedCommand.ExecuteAsync(Screen(Tnut));
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(_model.Mode, Is.EqualTo(MapMode.Browse));
+            Assert.That(_model.Scene.AreaPoints, Is.Empty);
+            Assert.That(_model.Scene.IsAreaClosed, Is.False);
+            Assert.That(_model.ShowAreaCard, Is.False);
+            Assert.That(_model.Camera!.Center.Latitude, Is.EqualTo(Tnut.Latitude));
+            Assert.That(_model.Scene.Campus!.Label, Is.EqualTo("TNUT"));
+            Assert.That(_requests, Has.Count.EqualTo(before + 1));
+            Assert.That(_requests.Last().CampusId, Is.EqualTo("TNUT"));
+            Assert.That(_requests.Last().Polygon[0].Latitude, Is.LessThan(Tnut.Latitude));
+        });
+    }
+
+    [Test]
+    public async Task ChangingCampus_WhileDrawing_KeepsVerticesAndCamera()
+    {
+        await OpenAsync();
+        await DrawTriangleAsync();
+        var cameraBefore = _model.Camera;
+        var requestsBefore = _requests.Count;
+
+        Select(Tnut);
+        _criteria.SetCampus("TNUT", "TNUT");
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(_model.Mode, Is.EqualTo(MapMode.Drawing));
+            Assert.That(_model.Scene.AreaPoints, Has.Count.EqualTo(3));
+            Assert.That(_model.Camera, Is.EqualTo(cameraBefore));
+            Assert.That(_model.Scene.Campus!.Label, Is.EqualTo("TNUT"));
+            Assert.That(_requests.Count, Is.GreaterThanOrEqualTo(requestsBefore));
+        });
+    }
+
     // ----------------------------------------------------------------- filters (US05 AC2)
 
     [Test]
@@ -825,7 +876,7 @@ public class MapPageModelTests
         Assert.Multiple(() =>
         {
             Assert.That(_requests, Has.Count.EqualTo(before));
-            Assert.That(_model.DrawErrorText, Is.EqualTo("Edges can't cross. Undo the last point."));
+            Assert.That(_model.DrawErrorText, Is.EqualTo("Edges can't cross. Move a point or undo."));
             Assert.That(_model.HasDrawError, Is.True);
             Assert.That(_model.CanShowRooms, Is.False);
             Assert.That(_model.Scene.IsAreaInvalid, Is.True);
@@ -864,7 +915,7 @@ public class MapPageModelTests
         {
             Assert.That(_model.IsDrawing, Is.False);
             Assert.That(_model.ResultText, Is.EqualTo("7 rooms in this area"));
-            Assert.That(_model.ResultSubtitle, Is.EqualTo("Inside the area you drew"));
+            Assert.That(_model.ResultSubtitle, Is.EqualTo("Inside the area you drew · drag a point to edit"));
         });
     }
 
@@ -1244,7 +1295,9 @@ public class MapPageModelTests
     // ----------------------------------------------------------------- helpers
 
     private MapPageModel CreateModel() => new(
-        _rooms, _campus, _criteria, _session, _navigation, _location, _preferences, TimeSpan.Zero);
+        _rooms, _campus, _criteria, _session, _navigation, _location, _preferences, _share,
+        () => new RoomDetailPageModel(_rooms, _sessionStore),
+        Substitute.For<IDirectionsGateway>(), Substitute.For<IScreenService>(), TimeSpan.Zero);
 
     private void Grant(GeoPoint position)
     {

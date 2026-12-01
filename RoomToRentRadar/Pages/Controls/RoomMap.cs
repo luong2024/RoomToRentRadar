@@ -25,7 +25,7 @@ namespace RoomToRentRadar.Pages.Controls;
 /// ADR-006: the only code that knows the map library. Pages describe what to show with
 /// <see cref="MapScene"/> and <see cref="MapCamera"/>, and receive taps and the visible rectangle.
 /// </summary>
-public sealed class RoomMap : ContentView
+public sealed partial class RoomMap : ContentView
 {
     /// <summary>Touch radius used to recognise a tap on an existing point (about a fingertip).</summary>
     private const double TapRadius = 24.0;
@@ -80,13 +80,16 @@ public sealed class RoomMap : ContentView
 
         map.Layers.Add(_tiles);
         map.Layers.Add(_areaLayer);
+        map.Layers.Add(_routeLayer);
         map.Layers.Add(_markerLayer);
+        map.Layers.Add(_pinLayer);
         // Drawing and "search this area" assume north is always up.
         map.Navigator.RotationLock = true;
         map.Tapped += OnMapTapped;
         map.Navigator.ViewportChanged += OnViewportChanged;
 
         Content = _control;
+        WatchDragging();
         Unloaded += (_, _) => _viewportTimer?.Stop();
         Loaded += (_, _) => ScheduleViewportReport();
 
@@ -105,6 +108,7 @@ public sealed class RoomMap : ContentView
         var map = _control.Map;
         map.Tapped -= OnMapTapped;
         map.Navigator.ViewportChanged -= OnViewportChanged;
+        UnwatchDragging();
         Content = null;
         _control.Handler?.DisconnectHandler();
         _control.Dispose();
@@ -146,9 +150,20 @@ public sealed class RoomMap : ContentView
 
     private void OnMapTapped(object? sender, MapEventArgs e)
     {
+        if (SwallowTapAfterDrag(e))
+        {
+            return;
+        }
+
         // A double tap zooms; only a single tap means "here".
         if (e.GestureType != GestureType.SingleTap)
         {
+            return;
+        }
+
+        if (TryTapPin(e))
+        {
+            e.Handled = true;
             return;
         }
 
@@ -161,7 +176,12 @@ public sealed class RoomMap : ContentView
         }
     }
 
-    private void OnViewportChanged(object? sender, ViewportChangedEventArgs e) => ScheduleViewportReport();
+    private void OnViewportChanged(object? sender, ViewportChangedEventArgs e)
+    {
+        CancelDragAfterZoom();
+        NoticeUserMove();
+        ScheduleViewportReport();
+    }
 
     private void ScheduleViewportReport() => Dispatcher.Dispatch(() =>
     {
@@ -185,6 +205,8 @@ public sealed class RoomMap : ContentView
         {
             return;
         }
+
+        RegroupPinsAfterZoom();
 
         var halfWidth = viewport.Width * viewport.Resolution / 2.0;
         var halfHeight = viewport.Height * viewport.Resolution / 2.0;
@@ -217,7 +239,16 @@ public sealed class RoomMap : ContentView
         // Mercator metres are longer than ground metres away from the equator.
         var groundToMap = 1.0 / Math.Cos(camera.Center.Latitude * Math.PI / 180.0);
         var resolution = camera.WidthMeters * groundToMap / Math.Max(width, 1.0);
-        _control.Map.Navigator.CenterOnAndZoomTo(ToWorld(camera.Center), resolution);
+        _movingCamera = true;
+        try
+        {
+            _control.Map.Navigator.CenterOnAndZoomTo(ToWorld(camera.Center), resolution);
+        }
+        finally
+        {
+            _movingCamera = false;
+        }
+
         ScheduleViewportReport();
     }
 
@@ -228,7 +259,8 @@ public sealed class RoomMap : ContentView
             return;
         }
 
-        _tiles.Attribution.Margin = new MRect(2, 2, 2, AttributionOffset + 2);
+        // The library reads the lower margin of a bottom widget from the rectangle's minimum Y.
+        _tiles.Attribution.Margin = new MRect(2, AttributionOffset + 2, 2, AttributionOffset + 2);
         _control.Map.RefreshGraphics();
     }
 
@@ -240,14 +272,15 @@ public sealed class RoomMap : ContentView
         }
 
         var scene = Scene ?? MapScene.Empty;
-        _areaLayer.Features = AreaFeatures(scene).ToArray();
-        _areaLayer.DataHasChanged();
+        DrawArea(scene);
         _markerLayer.Features = MarkerFeatures(scene).ToArray();
         _markerLayer.DataHasChanged();
+        DrawRoute();
+        DrawPins();
         _control.Map.RefreshGraphics();
     }
 
-    private static IEnumerable<IFeature> AreaFeatures(MapScene scene)
+    private static IEnumerable<IFeature> AreaFeatures(MapScene scene, int? draggedPoint = null)
     {
         if (scene.AreaPoints.Count == 0)
         {
@@ -265,6 +298,8 @@ public sealed class RoomMap : ContentView
         var factory = new GeometryFactory();
 
         var closed = scene.IsAreaClosed && coordinates.Length >= 3;
+        // A searched area is dashed; solid while it is being reshaped.
+        var outline = scene.IsEditingArea ? PenStyle.Solid : PenStyle.Dash;
         if (closed)
         {
             var ring = factory.CreatePolygon([.. coordinates, coordinates[0]]);
@@ -272,7 +307,7 @@ public sealed class RoomMap : ContentView
             {
                 Fill = new MapBrush(new MapColor(teal.R, teal.G, teal.B, 46)),
                 // While drawing, the edges are drawn below so that only the closing one is dashed.
-                Outline = scene.ShowAreaPoints ? null : new Pen(line, 2.5) { PenStyle = PenStyle.Dash }
+                Outline = scene.ShowAreaPoints ? null : new Pen(line, 2.5) { PenStyle = outline }
             });
         }
 
@@ -288,20 +323,35 @@ public sealed class RoomMap : ContentView
                 Stroke(new Pen(line, 2.0) { PenStyle = PenStyle.Dash }));
         }
 
-        if (!scene.ShowAreaPoints)
+        // Points that can be dragged are shown, also on an area that is already searched.
+        if (!scene.ShowAreaPoints && !scene.CanDragPoints)
         {
             yield break;
         }
 
+        // A ring around the point under the finger, which hides the point itself.
+        if (draggedPoint is { } held && held < coordinates.Length)
+        {
+            yield return Shape(factory.CreatePoint(coordinates[held]), new SymbolStyle
+            {
+                SymbolType = SymbolType.Ellipse,
+                SymbolScale = 1.7,
+                Fill = new MapBrush(new MapColor(teal.R, teal.G, teal.B, 70)),
+                Outline = new Pen(line, 1.5)
+            });
+        }
+
         for (var i = 0; i < coordinates.Length; i++)
         {
-            // The first point is larger because tapping it closes the area.
-            var first = i == 0;
+            // While drawing, the first point is larger because tapping it closes the area, and the
+            // newest one is filled.
+            var first = scene.ShowAreaPoints && i == 0;
+            var newest = scene.ShowAreaPoints && i > 0 && i == coordinates.Length - 1;
             yield return Shape(factory.CreatePoint(coordinates[i]), new SymbolStyle
             {
                 SymbolType = SymbolType.Ellipse,
                 SymbolScale = first ? 0.6 : 0.45,
-                Fill = new MapBrush(i == coordinates.Length - 1 && !first ? teal : MapColor.White),
+                Fill = new MapBrush(newest ? teal : MapColor.White),
                 Outline = new Pen(line, first ? 3.5 : 3)
             });
         }
@@ -333,7 +383,11 @@ public sealed class RoomMap : ContentView
             yield return feature;
         }
 
-        if (scene.UserPosition is { } user)
+        if (scene.UserPosition is { } guided && scene.Route is { IsNavigating: true } route)
+        {
+            yield return HeadingArrow(guided, route.HeadingDegrees);
+        }
+        else if (scene.UserPosition is { } user)
         {
             var ocean = Token("Ocean600", "#256D85");
             var world = ToWorld(user);

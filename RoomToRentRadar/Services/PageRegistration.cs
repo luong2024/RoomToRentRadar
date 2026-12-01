@@ -25,6 +25,10 @@ public static class PageRegistration
         // The map keeps its drawn area and position while the user visits other tabs (US05).
         services.AddSingleton<MapPageModel>();
         services.AddTransient<MapPage>();
+        // The room sheet over the map creates its own detail models. The container does not track them,
+        // so each is freed once the sheet is closed.
+        services.AddSingleton<Func<RoomDetailPageModel>>(
+            provider => () => ActivatorUtilities.CreateInstance<RoomDetailPageModel>(provider));
         services.AddPage<SavedPlaceholderPage, SavedPageModel>();
         services.AddPage<MessagesPlaceholderPage, MessagesPageModel>();
 
@@ -37,6 +41,9 @@ public static class PageRegistration
 
         // Room Detail Screen (US02 / T02.2)
         services.AddPage<RoomDetailPage, RoomDetailPageModel>();
+
+        // Photo Gallery & 360° Viewer (US03 / T03.2)
+        services.AddPage<RoomGalleryPage, RoomGalleryPageModel>();
 
         // Filters panel (US04 / T04.2)
         services.AddPage<FiltersPage, FiltersPageModel>();

@@ -1,0 +1,214 @@
+<?xml version="1.0" encoding="utf-8" ?>
+<ContentPage xmlns="http://schemas.microsoft.com/dotnet/2021/maui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2009/xaml"
+             xmlns:vm="clr-namespace:RoomToRentRadar.PageModels"
+             xmlns:gallery="clr-namespace:RoomToRentRadar.Pages.Controls.Gallery"
+             xmlns:controls="clr-namespace:RoomToRentRadar.Pages.Controls"
+             xmlns:feedback="clr-namespace:RoomToRentRadar.Pages.Controls.Feedback"
+             xmlns:models="clr-namespace:RoomToRentRadar.Pages.Controls.Gallery.Models"
+             xmlns:fonts="clr-namespace:Fonts"
+             xmlns:loc="clr-namespace:RoomToRentRadar.Resources.Strings"
+             x:Class="RoomToRentRadar.Pages.RoomGalleryPage"
+             x:DataType="vm:RoomGalleryPageModel"
+             Shell.NavBarIsVisible="False"
+             Shell.TabBarIsVisible="False"
+             BackgroundColor="{StaticResource SurfaceCanvasDark}">
+
+    <Grid RowDefinitions="Auto, *, Auto">
+
+        <!-- 1. Full-screen media header: close, title, motion toggle -->
+        <Grid Grid.Row="0"
+              Padding="8,8,8,8"
+              ColumnDefinitions="Auto, *, Auto">
+            <Border Grid.Column="0"
+                    WidthRequest="48"
+                    HeightRequest="48"
+                    StrokeShape="RoundRectangle 9999"
+                    StrokeThickness="0"
+                    BackgroundColor="Transparent"
+                    SemanticProperties.Description="{loc:LocalizedStrings Gallery_CloseDescription}">
+                <Border.GestureRecognizers>
+                    <TapGestureRecognizer Command="{Binding GoBackCommand}" />
+                </Border.GestureRecognizers>
+                <Image WidthRequest="24"
+                       HeightRequest="24"
+                       HorizontalOptions="Center"
+                       VerticalOptions="Center">
+                    <Image.Source>
+                        <FontImageSource Glyph="{x:Static fonts:FluentUI.dismiss_24_regular}"
+                                         FontFamily="{x:Static fonts:FluentUI.FontFamily}"
+                                         Size="24"
+                                         Color="{StaticResource TextPrimaryDark}" />
+                    </Image.Source>
+                </Image>
+            </Border>
+
+            <Label Grid.Column="1"
+                   Text="{Binding HeaderTitle}"
+                   FontFamily="{StaticResource FontFamilySemibold}"
+                   FontSize="{StaticResource FontSizeBodyMedium}"
+                   FontAttributes="Bold"
+                   TextColor="{StaticResource TextPrimaryDark}"
+                   HorizontalTextAlignment="Center"
+                   VerticalTextAlignment="Center"
+                   SemanticProperties.HeadingLevel="Level1" />
+
+            <Border Grid.Column="2"
+                    IsVisible="{Binding IsPanoramaSelected}"
+                    WidthRequest="48"
+                    HeightRequest="48"
+                    StrokeShape="RoundRectangle 9999"
+                    StrokeThickness="0"
+                    BackgroundColor="Transparent"
+                    SemanticProperties.Description="{loc:LocalizedStrings Gallery_MotionToggle}">
+                <Border.GestureRecognizers>
+                    <TapGestureRecognizer Command="{Binding ToggleMotionCommand}" />
+                </Border.GestureRecognizers>
+                <Grid WidthRequest="24" HeightRequest="24">
+                    <Image WidthRequest="24"
+                           HeightRequest="24"
+                           IsVisible="{Binding IsMotionEnabled}">
+                        <Image.Source>
+                            <FontImageSource Glyph="{x:Static fonts:FluentUI.arrow_rotate_clockwise_24_regular}"
+                                             FontFamily="{x:Static fonts:FluentUI.FontFamily}"
+                                             Size="24"
+                                             Color="{StaticResource ActionAccentDark}" />
+                        </Image.Source>
+                    </Image>
+                    <Image WidthRequest="24"
+                           HeightRequest="24"
+                           IsVisible="True">
+                        <Image.Triggers>
+                            <DataTrigger TargetType="Image" Binding="{Binding IsMotionEnabled}" Value="True">
+                                <Setter Property="IsVisible" Value="False" />
+                            </DataTrigger>
+                        </Image.Triggers>
+                        <Image.Source>
+                            <FontImageSource Glyph="{x:Static fonts:FluentUI.arrow_rotate_clockwise_24_regular}"
+                                             FontFamily="{x:Static fonts:FluentUI.FontFamily}"
+                                             Size="24"
+                                             Color="{StaticResource TextPrimaryDark}" />
+                        </Image.Source>
+                    </Image>
+                </Grid>
+            </Border>
+        </Grid>
+
+        <!-- 2. Main viewer: standard photo, panorama, fallback, and UX states -->
+        <Grid Grid.Row="1" x:Name="ViewerHost">
+            <gallery:ZoomablePhotoView x:Name="PhotoView"
+                                       IsVisible="{Binding IsStandardSelected}"
+                                       ThumbSource="{Binding SelectedItem.ThumbUrl}"
+                                       ImageSource="{Binding SelectedItem.MediumUrl}" />
+
+            <controls:PanoramaViewer x:Name="Panorama"
+                                     IsVisible="{Binding IsPanoramaSelected}"
+                                     PanoramaCachePath="{Binding PanoramaCachePath}"
+                                     PanoramaContentType="{Binding PanoramaContentType}"
+                                     IsLoading="{Binding IsPanoramaLoading}" />
+
+            <!-- Loading state -->
+            <Grid IsVisible="{Binding IsLoading}"
+                  BackgroundColor="{StaticResource SurfaceCanvasDark}">
+                <VerticalStackLayout HorizontalOptions="Center" VerticalOptions="Center" Spacing="12">
+                    <ActivityIndicator IsRunning="{Binding IsLoading}"
+                                       Color="{StaticResource ActionAccentDark}" />
+                    <Label Text="{loc:LocalizedStrings State_Loading}"
+                           FontSize="{StaticResource FontSizeCaption}"
+                           TextColor="{StaticResource TextSecondaryDark}" />
+                </VerticalStackLayout>
+            </Grid>
+
+            <!-- Empty state (US03 AC4 / BR-MED-05) -->
+            <feedback:EmptyStateView IsVisible="{Binding ShowEmptyState}"
+                                     IconGlyph="{x:Static fonts:FluentUI.image_48_regular}"
+                                     Title="{loc:LocalizedStrings Gallery_EmptyTitle}"
+                                     Message="{loc:LocalizedStrings Gallery_EmptyMessage}"
+                                     ActionText="{loc:LocalizedStrings Gallery_Close}"
+                                     ActionCommand="{Binding GoBackCommand}" />
+
+            <!-- Error state -->
+            <feedback:ErrorRetryView IsVisible="{Binding HasError}"
+                                     Title="{loc:LocalizedStrings Gallery_LoadErrorTitle}"
+                                     ErrorMessage="{Binding ErrorMessage}"
+                                     RetryText="{loc:LocalizedStrings State_Retry}"
+                                     RetryCommand="{Binding RetryCommand}" />
+
+            <!-- Offline first-load state -->
+            <feedback:ErrorRetryView IsVisible="{Binding IsOfflineBlocking}"
+                                     Title="{loc:LocalizedStrings Gallery_LoadErrorTitle}"
+                                     ErrorMessage="{loc:LocalizedStrings Gallery_OfflineMessage}"
+                                     RetryText="{loc:LocalizedStrings State_Retry}"
+                                     RetryCommand="{Binding RetryCommand}" />
+
+            <!-- Offline banner over cached content -->
+            <feedback:OfflineBannerView IsVisible="{Binding ShowOfflineBanner}"
+                                        VerticalOptions="Start" />
+        </Grid>
+
+        <!-- 3. Thumbnail strip + helper caption -->
+        <VerticalStackLayout Grid.Row="2"
+                             IsVisible="{Binding HasContent}"
+                             Padding="16,12,16,28"
+                             Spacing="12"
+                             BackgroundColor="{StaticResource SurfaceCanvasDark}">
+            <CollectionView ItemsSource="{Binding Photos}"
+                            SelectionMode="None"
+                            HeightRequest="76"
+                            HorizontalScrollBarVisibility="Never">
+                <CollectionView.ItemsLayout>
+                    <LinearItemsLayout Orientation="Horizontal" ItemSpacing="8" />
+                </CollectionView.ItemsLayout>
+                <CollectionView.ItemTemplate>
+                    <DataTemplate x:DataType="models:GalleryPhotoItem">
+                        <Grid WidthRequest="64" HeightRequest="64">
+                            <Grid.GestureRecognizers>
+                                <TapGestureRecognizer Tapped="OnThumbnailTapped" />
+                            </Grid.GestureRecognizers>
+                            <Border StrokeShape="RoundRectangle 8"
+                                    StrokeThickness="0"
+                                    BackgroundColor="{StaticResource SurfaceSubtleDark}">
+                                <Border.Triggers>
+                                    <DataTrigger TargetType="Border" Binding="{Binding IsSelected}" Value="False">
+                                        <Setter Property="Opacity" Value="0.6" />
+                                    </DataTrigger>
+                                </Border.Triggers>
+                                <Image Source="{Binding ThumbUrl}"
+                                       Aspect="AspectFill"
+                                       SemanticProperties.Description="{loc:LocalizedStrings Gallery_StandardPhotoDescription}" />
+                            </Border>
+
+                            <!-- 360° badge (Navy text on Teal, 4.7:1 per ui-ux-spec §3.1.1) -->
+                            <Border IsVisible="{Binding IsPanorama}"
+                                    StrokeShape="RoundRectangle 6"
+                                    StrokeThickness="0"
+                                    BackgroundColor="{StaticResource ActionAccentLight}"
+                                    Padding="4,1"
+                                    HorizontalOptions="End"
+                                    VerticalOptions="End"
+                                    Margin="0,0,4,4"
+                                    SemanticProperties.Description="{loc:LocalizedStrings Gallery_PanoramaDescription}">
+                                <Label Text="{loc:LocalizedStrings Gallery_Badge360}"
+                                       FontFamily="{StaticResource FontFamilySemibold}"
+                                       FontSize="{StaticResource FontSizeCaption}"
+                                       FontAttributes="Bold"
+                                       TextColor="{StaticResource ActionPrimaryLight}" />
+                            </Border>
+
+                            <!-- Selected outline -->
+                            <Border IsVisible="{Binding IsSelected}"
+                                    StrokeShape="RoundRectangle 8"
+                                    StrokeThickness="2"
+                                    Stroke="{StaticResource ActionAccentDark}"
+                                    BackgroundColor="Transparent" />
+                        </Grid>
+                    </DataTemplate>
+                </CollectionView.ItemTemplate>
+            </CollectionView>
+
+            <Label Text="{loc:LocalizedStrings Gallery_HelperCaption}"
+                   FontSize="{StaticResource FontSizeCaption}"
+                   TextColor="{StaticResource TextSecondaryDark}" />
+        </VerticalStackLayout>
+    </Grid>
+</ContentPage>

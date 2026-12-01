@@ -3,6 +3,7 @@ using System.Text.Json;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.RateLimiting;
 using Microsoft.Extensions.DependencyInjection;
 using RoomToRentRadar.Api.Middlewares;
 using RoomToRentRadar.Ports.Contracts.Common;
@@ -21,6 +22,7 @@ public sealed class RoomsController : ControllerBase
     private readonly IGetSimilarRoomsUseCase? _getSimilarRoomsUseCase;
     private readonly IGetRoomTravelTimesUseCase? _getRoomTravelTimesUseCase;
     private readonly ISearchRoomsInAreaUseCase? _searchRoomsInAreaUseCase;
+    private readonly IGetRoomDirectionsUseCase? _getRoomDirectionsUseCase;
 
     [ActivatorUtilitiesConstructor]
     public RoomsController(
@@ -28,18 +30,21 @@ public sealed class RoomsController : ControllerBase
         IGetRoomDetailUseCase getRoomDetailUseCase,
         IGetSimilarRoomsUseCase getSimilarRoomsUseCase,
         IGetRoomTravelTimesUseCase getRoomTravelTimesUseCase,
-        ISearchRoomsInAreaUseCase searchRoomsInAreaUseCase)
+        ISearchRoomsInAreaUseCase searchRoomsInAreaUseCase,
+        IGetRoomDirectionsUseCase getRoomDirectionsUseCase)
     {
         ArgumentNullException.ThrowIfNull(searchRoomsUseCase);
         ArgumentNullException.ThrowIfNull(getRoomDetailUseCase);
         ArgumentNullException.ThrowIfNull(getSimilarRoomsUseCase);
         ArgumentNullException.ThrowIfNull(getRoomTravelTimesUseCase);
         ArgumentNullException.ThrowIfNull(searchRoomsInAreaUseCase);
+        ArgumentNullException.ThrowIfNull(getRoomDirectionsUseCase);
         _searchRoomsUseCase = searchRoomsUseCase;
         _getRoomDetailUseCase = getRoomDetailUseCase;
         _getSimilarRoomsUseCase = getSimilarRoomsUseCase;
         _getRoomTravelTimesUseCase = getRoomTravelTimesUseCase;
         _searchRoomsInAreaUseCase = searchRoomsInAreaUseCase;
+        _getRoomDirectionsUseCase = getRoomDirectionsUseCase;
     }
 
     /// <summary>
@@ -311,6 +316,45 @@ public sealed class RoomsController : ControllerBase
         }
 
         var result = await _getRoomTravelTimesUseCase.ExecuteAsync(roomId, campusId, ct);
+        return Ok(result);
+    }
+
+    /// <summary>
+    /// getRoomDirections: Returns routed directions or straight-line fallback (US05, UC-18, BR-DIR-01..03).
+    /// Read-only POST so origin coordinates travel in the body (BR-LOC-02) and are never audited.
+    /// </summary>
+    [HttpPost("{roomId}/directions")]
+    [Authorize]
+    [ReadOnlyEndpoint]
+    [EnableRateLimiting("directions")]
+    [ProducesResponseType(typeof(DirectionsDto), StatusCodes.Status200OK)]
+    [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status400BadRequest)]
+    [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status401Unauthorized)]
+    [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status404NotFound)]
+    [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status429TooManyRequests)]
+    public async Task<ActionResult<DirectionsDto>> GetRoomDirections(
+        string roomId,
+        [FromBody] DirectionsRequest request,
+        CancellationToken ct = default)
+    {
+        if (string.IsNullOrWhiteSpace(roomId))
+        {
+            var invalidProblem = new ProblemDetails
+            {
+                Title = "Invalid room request",
+                Detail = "Room ID cannot be empty or whitespace.",
+                Status = StatusCodes.Status400BadRequest
+            };
+            invalidProblem.Extensions["errorCode"] = ProblemCodes.ValidationFailed;
+            return BadRequest(invalidProblem);
+        }
+
+        if (_getRoomDirectionsUseCase == null)
+        {
+            return StatusCode(StatusCodes.Status501NotImplemented);
+        }
+
+        var result = await _getRoomDirectionsUseCase.ExecuteAsync(roomId, request, ct);
         return Ok(result);
     }
 }

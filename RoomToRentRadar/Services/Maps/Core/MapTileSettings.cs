@@ -15,6 +15,10 @@ public static class MapTileSettings
 
     public const string AttributionUrl = "https://www.openstreetmap.org/copyright";
 
+    /// <summary>The credit shown with a route (ADR-007).</summary>
+    public const string RouteAttribution =
+        "© openrouteservice.org by HeiGIT | Map data © OpenStreetMap contributors";
+
     public const string CacheFolder = "map-tiles";
 
     public static readonly TimeSpan CacheAge = TimeSpan.FromDays(7);

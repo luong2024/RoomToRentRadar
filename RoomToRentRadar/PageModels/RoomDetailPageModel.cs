@@ -1026,8 +1026,6 @@ public partial class RoomDetailPageModel : ObservableObject, IDisposable
     public Func<string, Task>? ShareOverride { get; set; }
     public Action<string>? PhoneDialerOverride { get; set; }
     public Func<string, Task>? LauncherOverride { get; set; }
-    public Func<string, Task>? ToastOverride { get; set; }
-
     #endregion
 
     #region Action Commands
@@ -1094,20 +1092,54 @@ public partial class RoomDetailPageModel : ObservableObject, IDisposable
     }
 
     [RelayCommand]
-    public async Task Open360ViewAsync()
+    public async Task OpenGalleryAsync()
     {
-        if (ToastOverride != null)
+        var route = BuildGalleryRoute(CurrentPhotoIndex);
+        if (NavigateOverride != null)
         {
-            await ToastOverride(AppResources.GetString("RoomDetail_360View"));
+            await NavigateOverride(route);
             return;
         }
 
 #if !UNIT_TESTS
         if (Shell.Current != null)
         {
-            await AppShell.DisplayToastAsync(AppResources.GetString("RoomDetail_360View"));
+            await Shell.Current.GoToAsync(route);
         }
 #endif
+    }
+
+    [RelayCommand]
+    public async Task Open360ViewAsync()
+    {
+        var route = BuildPanoramaRoute();
+        if (NavigateOverride != null)
+        {
+            await NavigateOverride(route);
+            return;
+        }
+
+#if !UNIT_TESTS
+        if (Shell.Current != null)
+        {
+            await Shell.Current.GoToAsync(route);
+        }
+#endif
+    }
+
+    private string BuildGalleryRoute(int photoIndex) => $"{BuildRoomGalleryQuery()}&index={photoIndex}";
+
+    private string BuildPanoramaRoute() => $"{BuildRoomGalleryQuery()}&mode=panorama";
+
+    private string BuildRoomGalleryQuery()
+    {
+        var query = $"{AppRoutes.RoomGallery}?roomId={Uri.EscapeDataString(RoomId)}";
+        if (!string.IsNullOrWhiteSpace(CampusId))
+        {
+            query += $"&campusId={Uri.EscapeDataString(CampusId)}";
+        }
+
+        return query;
     }
 
     [RelayCommand]

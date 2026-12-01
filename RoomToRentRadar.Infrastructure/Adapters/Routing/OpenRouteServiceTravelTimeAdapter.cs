@@ -97,7 +97,7 @@ public sealed class OpenRouteServiceTravelTimeAdapter : ITravelTimePort
         CancellationToken ct)
     {
         var baseUrl = string.IsNullOrWhiteSpace(_settings.BaseUrl)
-            ? "https://api.openrouteservice.org"
+            ? RoutingSettings.DefaultBaseUrl
             : _settings.BaseUrl.TrimEnd('/');
 
         var start = $"{originLng.ToString(CultureInfo.InvariantCulture)},{originLat.ToString(CultureInfo.InvariantCulture)}";
