@@ -476,4 +476,36 @@ public class AuthPersistenceTests
         await repoRetryLocal.AddAsync(localRetryUser);
         Assert.DoesNotThrowAsync(async () => await uowRetryLocal.SaveChangesAsync());
     }
+
+    [Test]
+    public void Repositories_WhenGivenAnyICosmosUnitOfWorkImplementation_ShouldRegisterParticipantWithoutDowncast()
+    {
+        var spyUow = new SpyCosmosUnitOfWork();
+
+        var userRepo = new CosmosUserRepository(_dbContext, spyUow);
+        var tokenRepo = new CosmosRefreshTokenRepository(_dbContext, spyUow);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(spyUow.Participants, Has.Count.EqualTo(2));
+            Assert.That(spyUow.Participants, Contains.Item(userRepo));
+            Assert.That(spyUow.Participants, Contains.Item(tokenRepo));
+        });
+    }
+
+    private sealed class SpyCosmosUnitOfWork : ICosmosUnitOfWork
+    {
+        public List<ICosmosUnitOfWorkParticipant> Participants { get; } = [];
+
+        public void RegisterParticipant(ICosmosUnitOfWorkParticipant participant) =>
+            Participants.Add(participant);
+
+        public Task SaveChangesAsync(CancellationToken cancellationToken = default) => Task.CompletedTask;
+
+        public Task ExecuteInTransactionAsync(Func<CancellationToken, Task> operation, CancellationToken cancellationToken = default) =>
+            operation(cancellationToken);
+
+        public Task<TResult> ExecuteInTransactionAsync<TResult>(Func<CancellationToken, Task<TResult>> operation, CancellationToken cancellationToken = default) =>
+            operation(cancellationToken);
+    }
 }

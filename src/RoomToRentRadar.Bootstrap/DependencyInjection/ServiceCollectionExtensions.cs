@@ -89,8 +89,10 @@ public static class ServiceCollectionExtensions
                 : new CosmosDbContext(cosmosOptions, sp.GetRequiredService<Microsoft.Azure.Cosmos.CosmosClient>());
         });
         services.AddScoped<CosmosUnitOfWork>();
+        services.AddScoped<ICosmosUnitOfWork>(sp => sp.GetRequiredService<CosmosUnitOfWork>());
         services.AddScoped<IUnitOfWork>(sp => sp.GetRequiredService<CosmosUnitOfWork>());
         services.AddScoped<IUserRepository, CosmosUserRepository>();
+        services.AddScoped<IUserReader>(sp => sp.GetRequiredService<IUserRepository>());
         services.AddScoped<IRefreshTokenRepository, CosmosRefreshTokenRepository>();
         services.AddSingleton<IPasswordHasher, BcryptPasswordHasher>();
         services.AddSingleton<IGoogleIdentityVerifier, GoogleIdentityVerifier>();
@@ -157,50 +159,15 @@ public static class ServiceCollectionExtensions
                 await context.HttpContext.Response.WriteAsJsonAsync(problem, cancellationToken);
             };
 
-            limiterOptions.AddPolicy(RateLimitingPolicies.Authentication, httpContext =>
-            {
-                var rateOptions = httpContext.RequestServices
-                    .GetRequiredService<IOptions<RateLimitingOptions>>()
-                    .Value;
+            AddFixedWindowPolicy(
+                limiterOptions,
+                RateLimitingPolicies.Authentication,
+                options => (options.AuthPermitLimit, options.AuthWindowSeconds, 30, 60));
 
-                var permitLimit = rateOptions.AuthPermitLimit > 0 ? rateOptions.AuthPermitLimit : 30;
-                var windowSeconds = rateOptions.AuthWindowSeconds > 0 ? rateOptions.AuthWindowSeconds : 60;
-
-                var partitionKey = httpContext.Connection.RemoteIpAddress?.ToString() ?? "local-client";
-
-                return RateLimitPartition.GetFixedWindowLimiter(
-                    partitionKey,
-                    _ => new FixedWindowRateLimiterOptions
-                    {
-                        PermitLimit = permitLimit,
-                        Window = TimeSpan.FromSeconds(windowSeconds),
-                        QueueProcessingOrder = QueueProcessingOrder.OldestFirst,
-                        QueueLimit = 0,
-                        AutoReplenishment = true
-                    });
-            });
-
-            limiterOptions.AddPolicy(RateLimitingPolicies.Routing, httpContext =>
-            {
-                var rateOptions = httpContext.RequestServices
-                    .GetRequiredService<IOptions<RateLimitingOptions>>()
-                    .Value;
-
-                var permitLimit = rateOptions.RoutingPermitLimit > 0 ? rateOptions.RoutingPermitLimit : 60;
-                var windowSeconds = rateOptions.RoutingWindowSeconds > 0 ? rateOptions.RoutingWindowSeconds : 60;
-                var partitionKey = httpContext.Connection.RemoteIpAddress?.ToString() ?? "local-client";
-
-                return RateLimitPartition.GetFixedWindowLimiter(
-                    partitionKey,
-                    _ => new FixedWindowRateLimiterOptions
-                    {
-                        PermitLimit = permitLimit,
-                        Window = TimeSpan.FromSeconds(windowSeconds),
-                        QueueProcessingOrder = QueueProcessingOrder.OldestFirst,
-                        QueueLimit = 0,
-                        AutoReplenishment = true
-                    });
-            });
+            AddFixedWindowPolicy(
+                limiterOptions,
+                RateLimitingPolicies.Routing,
+                options => (options.RoutingPermitLimit, options.RoutingWindowSeconds, 60, 60));
         });
 
         services
@@ -208,6 +175,35 @@ public static class ServiceCollectionExtensions
             .AddApplicationPart(typeof(HealthController).Assembly);
 
         return services;
+    }
+
+    private static void AddFixedWindowPolicy(
+        Microsoft.AspNetCore.RateLimiting.RateLimiterOptions limiterOptions,
+        string policyName,
+        Func<RateLimitingOptions, (int PermitLimit, int WindowSeconds, int DefaultPermitLimit, int DefaultWindowSeconds)> selector)
+    {
+        limiterOptions.AddPolicy(policyName, httpContext =>
+        {
+            var rateOptions = httpContext.RequestServices
+                .GetRequiredService<IOptions<RateLimitingOptions>>()
+                .Value;
+
+            var (rawPermitLimit, rawWindowSeconds, defaultPermitLimit, defaultWindowSeconds) = selector(rateOptions);
+            var permitLimit = rawPermitLimit > 0 ? rawPermitLimit : defaultPermitLimit;
+            var windowSeconds = rawWindowSeconds > 0 ? rawWindowSeconds : defaultWindowSeconds;
+            var partitionKey = httpContext.Connection.RemoteIpAddress?.ToString() ?? "local-client";
+
+            return RateLimitPartition.GetFixedWindowLimiter(
+                partitionKey,
+                _ => new FixedWindowRateLimiterOptions
+                {
+                    PermitLimit = permitLimit,
+                    Window = TimeSpan.FromSeconds(windowSeconds),
+                    QueueProcessingOrder = QueueProcessingOrder.OldestFirst,
+                    QueueLimit = 0,
+                    AutoReplenishment = true
+                });
+        });
     }
 
     private static bool IsSupportedRoutingBaseUrl(RoutingOptions options) =>
