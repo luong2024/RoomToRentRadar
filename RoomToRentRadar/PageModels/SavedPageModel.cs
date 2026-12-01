@@ -80,6 +80,7 @@ public partial class SavedPageModel : BasePageModel
 
         _favouriteCoordinator.FavouriteChanged += OnCoordinatorFavouriteChanged;
         _appSession.RoleChanged += OnSessionRoleChanged;
+        IsGuest = _appSession.CurrentRole is null;
     }
 
     public void Refresh()
