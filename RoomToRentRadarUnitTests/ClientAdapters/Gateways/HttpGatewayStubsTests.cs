@@ -93,7 +93,7 @@ public class HttpGatewayStubsTests
             "/api/campuses" => Json(Array.Empty<CampusDto>()),
             "/api/rooms/room-1" => Json(SampleRoomDetail()),
             "/api/rooms/room-1/similar" => Json(Array.Empty<RoomCardDto>()),
-            "/api/rooms/room-1/travel-times" => Json(new TravelTimesDto("ICTU", 1.2, true, Array.Empty<TravelTimeItemDto>())),
+            "/api/rooms/room-1/travel-times" => Json(new TravelTimesDto("ICTU", 0.5, false, [])),
             "/api/rooms/room-1/directions" => Json(new DirectionsDto(TravelMode.Motorbike, false, 500, 600, 90, [], [])),
             "/api/me/profile" => Json(SampleProfile()),
             "/api/rooms/room-1/reports" => Json(new ReportCreatedDto(
