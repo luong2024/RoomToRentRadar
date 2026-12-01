@@ -154,6 +154,38 @@ public class FavouritesEndpointIntegrationTests
     }
 
     [Test]
+    public async Task FavouritesFlow_SuspendedRoomAfterSave_StillAppearsInListAndCanBeRemoved()
+    {
+        SeedLandlordAndRoom("landlord-susp", "room-susp-1", ListingStatus.Available, rentVnd: 1_900_000);
+        var studentToken = await RegisterAndGetTokenAsync("student-susp@ictu.edu.vn", UserRole.Student);
+
+        var putResp = await SendAsync(HttpMethod.Put, "/api/me/favourites/room-susp-1", studentToken);
+        Assert.That(putResp.StatusCode, Is.EqualTo(HttpStatusCode.NoContent));
+
+        UpdateRoomPriceAndStatus("room-susp-1", newRentVnd: 1_900_000, ListingStatus.Suspended);
+
+        var listResp = await SendAsync(HttpMethod.Get, "/api/me/favourites", studentToken);
+        Assert.That(listResp.StatusCode, Is.EqualTo(HttpStatusCode.OK));
+        using (var doc = JsonDocument.Parse(await listResp.Content.ReadAsStringAsync()))
+        {
+            Assert.That(doc.RootElement.GetProperty("totalCount").GetInt32(), Is.EqualTo(1));
+            var room = doc.RootElement.GetProperty("items")[0].GetProperty("room");
+            Assert.Multiple(() =>
+            {
+                Assert.That(room.GetProperty("id").GetString(), Is.EqualTo("room-susp-1"));
+                Assert.That(room.GetProperty("status").GetString(), Is.EqualTo("Suspended"));
+            });
+        }
+
+        var delResp = await SendAsync(HttpMethod.Delete, "/api/me/favourites/room-susp-1", studentToken);
+        Assert.That(delResp.StatusCode, Is.EqualTo(HttpStatusCode.NoContent));
+
+        var listAfterDelete = await SendAsync(HttpMethod.Get, "/api/me/favourites", studentToken);
+        using var docAfter = JsonDocument.Parse(await listAfterDelete.Content.ReadAsStringAsync());
+        Assert.That(docAfter.RootElement.GetProperty("totalCount").GetInt32(), Is.Zero);
+    }
+
+    [Test]
     public async Task AddFavourite_MissingOrHiddenRoom_Returns404WithRoomNotFoundCode()
     {
         SeedLandlordAndRoom("landlord-owner", "room-pending", ListingStatus.PendingReview, rentVnd: 1_500_000);

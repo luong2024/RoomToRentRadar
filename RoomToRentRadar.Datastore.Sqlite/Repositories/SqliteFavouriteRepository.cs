@@ -96,12 +96,13 @@ public sealed class SqliteFavouriteRepository : IFavouriteRepository
         using var lease = SqliteConnectionLease.Acquire(_dbContext);
 
         await using var countCmd = lease.CreateCommand();
+        // BR-LST-04a, BR-FAV-01: keep Suspended/PendingReview/Rejected saved rooms visible so
+        // users can see their status and unsave them to free their 200-item quota.
         countCmd.CommandText = """
             SELECT COUNT(*)
             FROM Favourites f
             INNER JOIN Rooms r ON r.Id = f.RoomId
-            WHERE f.UserId = @userId
-              AND r.Status IN ('Available', 'Rented', 'Unpublished');
+            WHERE f.UserId = @userId;
             """;
         countCmd.Parameters.AddWithValue("@userId", userId);
 
@@ -129,7 +130,6 @@ public sealed class SqliteFavouriteRepository : IFavouriteRepository
             FROM Favourites f
             INNER JOIN Rooms r ON r.Id = f.RoomId
             WHERE f.UserId = @userId
-              AND r.Status IN ('Available', 'Rented', 'Unpublished')
             ORDER BY f.CreatedAtUtc DESC, f.RoomId ASC
             LIMIT @pageSize OFFSET @offset;
             """;

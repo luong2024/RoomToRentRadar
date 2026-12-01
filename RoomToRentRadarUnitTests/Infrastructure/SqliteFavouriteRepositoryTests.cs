@@ -115,18 +115,21 @@ public class SqliteFavouriteRepositoryTests
 
         var page = await _repository.ListByUserAsync("student-1", 1, 20);
 
-        Assert.That(page.TotalCount, Is.EqualTo(2));
-        Assert.That(page.Items, Has.Count.EqualTo(2));
+        Assert.That(page.TotalCount, Is.EqualTo(3));
+        Assert.That(page.Items, Has.Count.EqualTo(3));
 
         Assert.Multiple(() =>
         {
-            Assert.That(page.Items[0].RoomId, Is.EqualTo("room-rented"));
-            Assert.That(page.Items[0].Status, Is.EqualTo(ListingStatus.Rented));
-            Assert.That(page.Items[0].MonthlyRentVnd, Is.EqualTo(2_200_000L));
-            Assert.That(page.Items[0].Furnishing, Is.EqualTo(Furnishing.Full));
+            Assert.That(page.Items[0].RoomId, Is.EqualTo("room-hidden"));
+            Assert.That(page.Items[0].Status, Is.EqualTo(ListingStatus.PendingReview));
 
-            Assert.That(page.Items[1].RoomId, Is.EqualTo("room-old"));
-            Assert.That(page.Items[1].CoverThumbPath, Is.EqualTo("rooms/old/thumb0.jpg"));
+            Assert.That(page.Items[1].RoomId, Is.EqualTo("room-rented"));
+            Assert.That(page.Items[1].Status, Is.EqualTo(ListingStatus.Rented));
+            Assert.That(page.Items[1].MonthlyRentVnd, Is.EqualTo(2_200_000L));
+            Assert.That(page.Items[1].Furnishing, Is.EqualTo(Furnishing.Full));
+
+            Assert.That(page.Items[2].RoomId, Is.EqualTo("room-old"));
+            Assert.That(page.Items[2].CoverThumbPath, Is.EqualTo("rooms/old/thumb0.jpg"));
         });
     }
 
