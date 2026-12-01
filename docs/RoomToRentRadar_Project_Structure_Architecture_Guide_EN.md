@@ -1107,6 +1107,8 @@ The team should agree on the exact branch protection settings before implementat
 
 Each commit must reference exactly one User Story and one Task from that story. Include both IDs in the commit subject and keep the changes within that task. A task can have multiple commits with the same pair of IDs.
 
+Commit incrementally on the task branch. Make a small commit as soon as a coherent, reviewable part of the task is ready. Include the tests that belong to that change and run the relevant checks before committing. Keep the intermediate commits on the branch for review throughout the task.
+
 ```text
 <type>(<user-story-id>/<task-id>): <description>
 ```
