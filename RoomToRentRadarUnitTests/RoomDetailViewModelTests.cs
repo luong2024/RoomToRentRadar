@@ -1,6 +1,8 @@
+using System.Globalization;
 using Moq;
 using NUnit.Framework;
 using RoomToRentRadar.Core.Interfaces;
+using RoomToRentRadar.Core.Localization;
 using RoomToRentRadar.Core.Models.Authentication;
 using RoomToRentRadar.Models.RoomDetails;
 using RoomToRentRadar.Services.RoomDetails;
@@ -12,6 +14,9 @@ namespace RoomToRentRadarUnitTests;
 [TestFixture]
 public class RoomDetailViewModelTests
 {
+    private IFavouritesCoordinator CreateCoordinator(IFavouritesService? favourites = null) =>
+        new FavouritesCoordinator(favourites ?? Mock.Of<IFavouritesService>(), _sessionServiceMock.Object);
+
     private Mock<IRoomDetailService> _serviceMock = null!;
     private Mock<IErrorHandler> _errorHandlerMock = null!;
     private Mock<IAuthenticationSessionService> _sessionServiceMock = null!;
@@ -23,7 +28,7 @@ public class RoomDetailViewModelTests
         _serviceMock = new Mock<IRoomDetailService>();
         _errorHandlerMock = new Mock<IErrorHandler>();
         _sessionServiceMock = new Mock<IAuthenticationSessionService>();
-        _viewModel = new RoomDetailViewModel(_serviceMock.Object, _errorHandlerMock.Object, _sessionServiceMock.Object);
+        _viewModel = new RoomDetailViewModel(_serviceMock.Object, _errorHandlerMock.Object, _sessionServiceMock.Object, CreateCoordinator(), favouritesService: Mock.Of<IFavouritesService>());
     }
 
     [Test]
@@ -32,7 +37,7 @@ public class RoomDetailViewModelTests
         var travel = new Mock<ITravelTimeService>();
         travel.Setup(s => s.GetAsync("room-01", 21.5, 105.8, 21.6, 105.9, It.IsAny<CancellationToken>()))
             .ReturnsAsync(new TravelInfo(3.4, 10, false));
-        _viewModel = new RoomDetailViewModel(_serviceMock.Object, _errorHandlerMock.Object, _sessionServiceMock.Object, travelTimeService: travel.Object)
+        _viewModel = new RoomDetailViewModel(_serviceMock.Object, _errorHandlerMock.Object, _sessionServiceMock.Object, CreateCoordinator(), travelTimeService: travel.Object, favouritesService: Mock.Of<IFavouritesService>())
         {
             Room = new RoomDetailModel { Id = "room-01", Latitude = 21.5, Longitude = 105.8 }
         };
@@ -52,7 +57,7 @@ public class RoomDetailViewModelTests
         var travel = new Mock<ITravelTimeService>();
         travel.Setup(s => s.GetAsync("room-01", 21.5, 105.8, 21.6, 105.9, It.IsAny<CancellationToken>())).Returns(first.Task);
         travel.Setup(s => s.GetAsync("room-01", 21.5, 105.8, 21.7, 105.9, It.IsAny<CancellationToken>())).ReturnsAsync(new TravelInfo(5, null, true));
-        _viewModel = new RoomDetailViewModel(_serviceMock.Object, _errorHandlerMock.Object, _sessionServiceMock.Object, travelTimeService: travel.Object)
+        _viewModel = new RoomDetailViewModel(_serviceMock.Object, _errorHandlerMock.Object, _sessionServiceMock.Object, CreateCoordinator(), travelTimeService: travel.Object, favouritesService: Mock.Of<IFavouritesService>())
         {
             Room = new RoomDetailModel { Id = "room-01", Latitude = 21.5, Longitude = 105.8 }
         };
@@ -101,10 +106,10 @@ public class RoomDetailViewModelTests
     public async Task LoadRoomDetailsAsync_WhenUserHasFavourite_RestoresFavouriteButtonState()
     {
         _sessionServiceMock.SetupGet(session => session.IsAuthenticated).Returns(true);
-        var favourites = new Mock<IFavouritesService>();
+        var favourites = new Mock<IFavouriteIdsReader>();
         favourites.Setup(service => service.GetMyFavouriteIdsAsync(It.IsAny<CancellationToken>()))
             .ReturnsAsync((IReadOnlySet<string>)new HashSet<string>(["room-01"], StringComparer.Ordinal));
-        _viewModel = new RoomDetailViewModel(_serviceMock.Object, _errorHandlerMock.Object, _sessionServiceMock.Object, favouritesService: favourites.Object);
+        _viewModel = new RoomDetailViewModel(_serviceMock.Object, _errorHandlerMock.Object, _sessionServiceMock.Object, CreateCoordinator(), favouritesService: favourites.Object);
         _serviceMock.Setup(service => service.GetRoomDetailAsync("room-01", It.IsAny<CancellationToken>()))
             .ReturnsAsync(new RoomDetailModel { Id = "room-01", Status = ListingStatus.Available });
         _viewModel.RoomId = "room-01";
@@ -121,7 +126,7 @@ public class RoomDetailViewModelTests
         var favourites = new Mock<IFavouritesService>();
         favourites.Setup(service => service.GetMyFavouriteIdsAsync(It.IsAny<CancellationToken>()))
             .ReturnsAsync(new HashSet<string>());
-        _viewModel = new RoomDetailViewModel(_serviceMock.Object, _errorHandlerMock.Object, _sessionServiceMock.Object, favouritesService: favourites.Object)
+        _viewModel = new RoomDetailViewModel(_serviceMock.Object, _errorHandlerMock.Object, _sessionServiceMock.Object, CreateCoordinator(favourites.Object), favouritesService: favourites.Object)
         {
             RoomId = SetupFavoriteRoom()
         };
@@ -131,6 +136,31 @@ public class RoomDetailViewModelTests
 
         Assert.That(_viewModel.IsFavorite, Is.True);
         favourites.Verify(service => service.AddFavouriteAsync("room-01", It.IsAny<CancellationToken>()), Times.Once);
+    }
+
+    [Test]
+    public void FavoriteAccessibilityText_WhenCultureChanges_RaisesPropertyChangedWhileActive()
+    {
+        var resources = LocalizationResourceManager.Instance;
+        var previousCulture = resources.CurrentCulture;
+        try
+        {
+            resources.SetCulture(new CultureInfo("en"));
+            var changedProperties = new List<string?>();
+            _viewModel.PropertyChanged += (_, args) => changedProperties.Add(args.PropertyName);
+
+            resources.SetCulture(new CultureInfo("vi"));
+            _viewModel.IsFavorite = true;
+            resources.SetCulture(new CultureInfo("en"));
+
+            Assert.That(
+                changedProperties.Count(name => name == nameof(RoomDetailViewModel.FavoriteAccessibilityText)),
+                Is.EqualTo(3));
+        }
+        finally
+        {
+            resources.SetCulture(previousCulture);
+        }
     }
 
     [TestCase(false, false)]
@@ -151,7 +181,7 @@ public class RoomDetailViewModelTests
             .Callback<string, string, Func<Task>>((_, _, action) => undo = action)
             .Returns(Task.CompletedTask);
         _viewModel = new RoomDetailViewModel(
-            _serviceMock.Object, _errorHandlerMock.Object, _sessionServiceMock.Object,
+            _serviceMock.Object, _errorHandlerMock.Object, _sessionServiceMock.Object, CreateCoordinator(favourites.Object),
             favouritesService: favourites.Object, favoriteFeedbackService: feedback.Object)
         {
             RoomId = SetupFavoriteRoom()
@@ -184,7 +214,7 @@ public class RoomDetailViewModelTests
     public async Task ToggleFavoriteAsync_WhenUnauthenticated_ShowsInlineFavoriteError()
     {
         var favourites = new Mock<IFavouritesService>();
-        _viewModel = new RoomDetailViewModel(_serviceMock.Object, _errorHandlerMock.Object, _sessionServiceMock.Object, favouritesService: favourites.Object)
+        _viewModel = new RoomDetailViewModel(_serviceMock.Object, _errorHandlerMock.Object, _sessionServiceMock.Object, CreateCoordinator(favourites.Object), favouritesService: favourites.Object)
         {
             Room = new RoomDetailModel { Id = "room-01", Status = ListingStatus.Available }
         };
@@ -207,7 +237,7 @@ public class RoomDetailViewModelTests
             .ReturnsAsync(new HashSet<string>());
         favourites.Setup(service => service.AddFavouriteAsync("room-01", It.IsAny<CancellationToken>()))
             .ThrowsAsync(new HttpRequestException("offline"));
-        _viewModel = new RoomDetailViewModel(_serviceMock.Object, _errorHandlerMock.Object, _sessionServiceMock.Object, favouritesService: favourites.Object)
+        _viewModel = new RoomDetailViewModel(_serviceMock.Object, _errorHandlerMock.Object, _sessionServiceMock.Object, CreateCoordinator(favourites.Object), favouritesService: favourites.Object)
         {
             RoomId = SetupFavoriteRoom()
         };
@@ -229,7 +259,7 @@ public class RoomDetailViewModelTests
         var pendingStatus = new TaskCompletionSource<IReadOnlySet<string>>();
         var favourites = new Mock<IFavouritesService>();
         favourites.Setup(service => service.GetMyFavouriteIdsAsync(It.IsAny<CancellationToken>())).Returns(pendingStatus.Task);
-        _viewModel = new RoomDetailViewModel(_serviceMock.Object, _errorHandlerMock.Object, _sessionServiceMock.Object, favouritesService: favourites.Object)
+        _viewModel = new RoomDetailViewModel(_serviceMock.Object, _errorHandlerMock.Object, _sessionServiceMock.Object, CreateCoordinator(favourites.Object), favouritesService: favourites.Object)
         {
             RoomId = SetupFavoriteRoom()
         };
@@ -259,7 +289,7 @@ public class RoomDetailViewModelTests
         var pendingStatus = new TaskCompletionSource<IReadOnlySet<string>>();
         var favourites = new Mock<IFavouritesService>();
         favourites.Setup(service => service.GetMyFavouriteIdsAsync(It.IsAny<CancellationToken>())).Returns(pendingStatus.Task);
-        _viewModel = new RoomDetailViewModel(_serviceMock.Object, _errorHandlerMock.Object, _sessionServiceMock.Object, favouritesService: favourites.Object)
+        _viewModel = new RoomDetailViewModel(_serviceMock.Object, _errorHandlerMock.Object, _sessionServiceMock.Object, CreateCoordinator(favourites.Object), favouritesService: favourites.Object)
         {
             RoomId = SetupFavoriteRoom()
         };
@@ -305,7 +335,7 @@ public class RoomDetailViewModelTests
             .Callback<string, string, Func<Task>>((_, _, action) => undo = action)
             .Returns(Task.CompletedTask);
         _viewModel = new RoomDetailViewModel(
-            _serviceMock.Object, _errorHandlerMock.Object, _sessionServiceMock.Object,
+            _serviceMock.Object, _errorHandlerMock.Object, _sessionServiceMock.Object, CreateCoordinator(favourites.Object),
             favouritesService: favourites.Object, favoriteFeedbackService: feedback.Object)
         {
             RoomId = SetupFavoriteRoom()
@@ -396,7 +426,7 @@ public class RoomDetailViewModelTests
             });
         _sessionServiceMock.SetupGet(session => session.IsAuthenticated).Returns(true);
         _viewModel = new RoomDetailViewModel(
-            _serviceMock.Object, _errorHandlerMock.Object, _sessionServiceMock.Object, favouritesService: favourites.Object);
+            _serviceMock.Object, _errorHandlerMock.Object, _sessionServiceMock.Object, CreateCoordinator(favourites.Object), favouritesService: favourites.Object);
         _serviceMock.Setup(service => service.GetRoomDetailAsync("room-A", It.IsAny<CancellationToken>()))
             .ReturnsAsync(new RoomDetailModel { Id = "room-A", SimilarRooms = [new SimilarRoomModel { Id = "similar-A" }] });
         _serviceMock.Setup(service => service.GetRoomDetailAsync("room-B", It.IsAny<CancellationToken>()))
@@ -522,12 +552,12 @@ public class RoomDetailViewModelTests
         _viewModel = new RoomDetailViewModel(
             _serviceMock.Object,
             _errorHandlerMock.Object,
-            _sessionServiceMock.Object,
-            route =>
+            _sessionServiceMock.Object, CreateCoordinator(),
+            navigateAsync: route =>
             {
                 navigatedRoute = route;
                 return Task.CompletedTask;
-            })
+            }, favouritesService: Mock.Of<IFavouritesService>())
         {
             Room = new RoomDetailModel { Status = ListingStatus.Available }
         };
@@ -708,13 +738,13 @@ public class RoomDetailViewModelTests
         _viewModel = new RoomDetailViewModel(
             _serviceMock.Object,
             _errorHandlerMock.Object,
-            _sessionServiceMock.Object,
+            _sessionServiceMock.Object, CreateCoordinator(),
             navigateAsync: null,
             displayAlertAsync: (title, message, accept, cancel) =>
             {
                 alerts.Add((title, message, accept, cancel));
                 return Task.FromResult(true);
-            })
+            }, favouritesService: Mock.Of<IFavouritesService>())
         {
             Room = new RoomDetailModel { Id = "room-01", Title = "Cozy Studio", Status = ListingStatus.Available }
         };
@@ -740,13 +770,13 @@ public class RoomDetailViewModelTests
         _viewModel = new RoomDetailViewModel(
             _serviceMock.Object,
             _errorHandlerMock.Object,
-            _sessionServiceMock.Object,
+            _sessionServiceMock.Object, CreateCoordinator(),
             navigateAsync: route =>
             {
                 navigatedRoutes.Add(route);
                 return Task.CompletedTask;
             },
-            displayAlertAsync: (_, _, _, _) => Task.FromResult(true))
+            displayAlertAsync: (_, _, _, _) => Task.FromResult(true), favouritesService: Mock.Of<IFavouritesService>())
         {
             Room = new RoomDetailModel { Id = "room-01", Title = "Cozy Studio", Status = ListingStatus.Available }
         };
@@ -765,9 +795,9 @@ public class RoomDetailViewModelTests
         _viewModel = new RoomDetailViewModel(
             _serviceMock.Object,
             _errorHandlerMock.Object,
-            _sessionServiceMock.Object,
+            _sessionServiceMock.Object, CreateCoordinator(),
             listingReportService: reportService.Object,
-            openReportDialogAsync: (_, _) => Task.FromResult<ReportListingDialogResult?>(null))
+            openReportDialogAsync: (_, _) => Task.FromResult<ReportListingDialogResult?>(null), favouritesService: Mock.Of<IFavouritesService>())
         {
             Room = new RoomDetailModel { Id = "room-01", Title = "Cozy Studio", Status = ListingStatus.Available }
         };
@@ -794,11 +824,11 @@ public class RoomDetailViewModelTests
         _viewModel = new RoomDetailViewModel(
             _serviceMock.Object,
             _errorHandlerMock.Object,
-            _sessionServiceMock.Object,
+            _sessionServiceMock.Object, CreateCoordinator(),
             favoriteFeedbackService: feedback.Object,
             listingReportService: reportService.Object,
             openReportDialogAsync: (_, _) => Task.FromResult<ReportListingDialogResult?>(
-                new ReportListingDialogResult(ReportReasonCode.InaccurateInfo, "Wrong price")))
+                new ReportListingDialogResult(ReportReasonCode.InaccurateInfo, "Wrong price")), favouritesService: Mock.Of<IFavouritesService>())
         {
             Room = new RoomDetailModel { Id = "room-01", Title = "Cozy Studio", Status = ListingStatus.Available }
         };
@@ -830,11 +860,11 @@ public class RoomDetailViewModelTests
         _viewModel = new RoomDetailViewModel(
             _serviceMock.Object,
             _errorHandlerMock.Object,
-            _sessionServiceMock.Object,
+            _sessionServiceMock.Object, CreateCoordinator(),
             favoriteFeedbackService: feedback.Object,
             listingReportService: reportService.Object,
             openReportDialogAsync: (_, _) => Task.FromResult<ReportListingDialogResult?>(
-                new ReportListingDialogResult(ReportReasonCode.DuplicateListing, null)))
+                new ReportListingDialogResult(ReportReasonCode.DuplicateListing, null)), favouritesService: Mock.Of<IFavouritesService>())
         {
             Room = new RoomDetailModel { Id = "room-01", Title = "Cozy Studio", Status = ListingStatus.Available }
         };
