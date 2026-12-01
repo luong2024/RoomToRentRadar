@@ -3,26 +3,25 @@ using RoomToRentRadar.Application.Exceptions;
 using RoomToRentRadar.Application.Ports.Inbound;
 using RoomToRentRadar.Application.Ports.Outbound;
 using RoomToRentRadar.Domain.Entities;
-using RoomToRentRadar.Domain.Enums;
 
 namespace RoomToRentRadar.Application.UseCases.Authentication;
 
 public sealed class RefreshSessionUseCase : IRefreshSessionUseCase
 {
-    private readonly IUserRepository _userRepository;
+    private readonly IUserReader _userReader;
     private readonly IRefreshTokenRepository _refreshTokenRepository;
     private readonly ITokenService _tokenService;
     private readonly IUnitOfWork _unitOfWork;
     private readonly TimeProvider _timeProvider;
 
     public RefreshSessionUseCase(
-        IUserRepository userRepository,
+        IUserReader userReader,
         IRefreshTokenRepository refreshTokenRepository,
         ITokenService tokenService,
         IUnitOfWork unitOfWork,
         TimeProvider? timeProvider = null)
     {
-        _userRepository = userRepository;
+        _userReader = userReader;
         _refreshTokenRepository = refreshTokenRepository;
         _tokenService = tokenService;
         _unitOfWork = unitOfWork;
@@ -63,7 +62,7 @@ public sealed class RefreshSessionUseCase : IRefreshSessionUseCase
 
         return await _unitOfWork.ExecuteInTransactionAsync(async ct =>
         {
-            var user = await _userRepository.GetByIdAsync(existingToken.UserId, ct)
+            var user = await _userReader.GetByIdAsync(existingToken.UserId, ct)
                 ?? throw new InvalidRefreshTokenException();
 
             user.EnsureActive();
@@ -84,41 +83,25 @@ public sealed class RefreshSessionUseCase : IRefreshSessionUseCase
             await _refreshTokenRepository.AddAsync(replacementTokenEntity, ct);
             await _unitOfWork.SaveChangesAsync(ct);
 
-            return new AuthenticationResult(
-                user.Id,
-                user.Email.Value,
-                user.Role.ToRoleName(),
-                newAccessToken.Token,
-                newAccessToken.ExpiresAt,
+            return AuthTokenSessionHelper.MapToAuthenticationResult(
+                user,
+                newAccessToken,
                 newRefreshToken.RawToken,
                 newRefreshToken.ExpiresAt);
         }, cancellationToken);
     }
 
-    private async Task RevokeCompromisedTokenFamilyAsync(
+    private Task RevokeCompromisedTokenFamilyAsync(
         Guid tokenFamily,
         DateTimeOffset utcNow,
-        CancellationToken cancellationToken)
-    {
-        await _unitOfWork.ExecuteInTransactionAsync(async ct =>
-        {
-            var familyTokens = await _refreshTokenRepository.GetByFamilyAsync(tokenFamily, ct);
-            var anyUpdated = false;
-
-            foreach (var familyToken in familyTokens)
-            {
-                if (!familyToken.IsRevoked)
-                {
-                    familyToken.Revoke(utcNow, "CompromisedTokenFamilyReplay");
-                    _refreshTokenRepository.Update(familyToken);
-                    anyUpdated = true;
-                }
-            }
-
-            if (anyUpdated)
-            {
-                await _unitOfWork.SaveChangesAsync(ct);
-            }
-        }, cancellationToken);
-    }
+        CancellationToken cancellationToken) =>
+        _unitOfWork.ExecuteInTransactionAsync(
+            ct => AuthTokenSessionHelper.RevokeTokenFamilyAsync(
+                tokenFamily,
+                "CompromisedTokenFamilyReplay",
+                _refreshTokenRepository,
+                _unitOfWork,
+                utcNow,
+                ct),
+            cancellationToken);
 }

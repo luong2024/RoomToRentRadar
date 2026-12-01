@@ -6,11 +6,11 @@ namespace RoomToRentRadar.Application.UseCases.Authentication;
 
 public sealed class AccountSecurityValidator : IAccountSecurityValidator
 {
-    private readonly IUserRepository _userRepository;
+    private readonly IUserReader _userReader;
 
-    public AccountSecurityValidator(IUserRepository userRepository)
+    public AccountSecurityValidator(IUserReader userReader)
     {
-        _userRepository = userRepository;
+        _userReader = userReader;
     }
 
     public async Task<bool> ValidateTokenSecurityStateAsync(
@@ -24,7 +24,7 @@ public sealed class AccountSecurityValidator : IAccountSecurityValidator
             return false;
         }
 
-        var user = await _userRepository.GetByIdAsync(userId, cancellationToken);
+        var user = await _userReader.GetByIdAsync(userId, cancellationToken);
         if (user is null)
         {
             return false;
