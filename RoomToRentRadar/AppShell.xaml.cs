@@ -23,6 +23,7 @@ namespace RoomToRentRadar
         private readonly IRouteGuardService? _routeGuardService;
         private bool _isRedirecting;
         private bool _isLogoutInProgress;
+        private volatile bool _isSigningOut;
 
         public AppShell() : this(null, null)
         {
@@ -164,40 +165,50 @@ namespace RoomToRentRadar
 
         private void OnCurrentUserChanged(object? sender, AuthUser? user)
         {
+            // Capture the owner of the redirect before dispatching the session notification to the UI.
+            var wasSigningOut = _isSigningOut;
             MainThread.BeginInvokeOnMainThread(async () =>
             {
                 UpdateProfileVisibility();
 
-                if (user != null || _routeGuardService == null)
+                if (user != null || _isRedirecting || Current is not { } shell)
                 {
                     return;
                 }
 
-                if (_isRedirecting || Current?.CurrentState?.Location == null)
+                var loginRedirect = GetSessionLossRedirect(
+                    _routeGuardService, shell.CurrentState?.Location?.OriginalString, wasSigningOut || _isSigningOut);
+                if (loginRedirect is null)
                 {
                     return;
                 }
 
-                var currentUri = Current.CurrentState.Location.OriginalString;
-                var accessStatus = _routeGuardService.EvaluateRouteAccess(currentUri, null);
-                if (accessStatus == RouteAccessStatus.RequiresAuthentication)
+                try
                 {
-                    try
-                    {
-                        _isRedirecting = true;
-                        var loginRedirect = RouteGuardService.BuildLoginRedirectRoute(currentUri);
-                        await Current.GoToAsync(loginRedirect);
-                    }
-                    catch
-                    {
-                        // Suppress navigation exceptions on background session teardown
-                    }
-                    finally
-                    {
-                        _isRedirecting = false;
-                    }
+                    _isRedirecting = true;
+                    await shell.GoToAsync(loginRedirect);
+                }
+                catch
+                {
+                    // Suppress navigation exceptions on background session teardown
+                }
+                finally
+                {
+                    _isRedirecting = false;
                 }
             });
+        }
+
+        internal static string? GetSessionLossRedirect(IRouteGuardService? guard, string? currentUri, bool isSigningOut)
+        {
+            if (isSigningOut || string.IsNullOrWhiteSpace(currentUri))
+            {
+                return null;
+            }
+
+            return guard?.EvaluateRouteAccess(currentUri, null) == RouteAccessStatus.RequiresAuthentication
+                ? RouteGuardService.BuildLoginRedirectRoute(currentUri)
+                : null;
         }
 
         public void ConfigureSession(IAuthenticationSessionService sessionService)
@@ -280,11 +291,12 @@ namespace RoomToRentRadar
             try
             {
                 FlyoutIsPresented = false;
-                if (!await ConfirmLogoutAsync(CurrentPage ?? this))
+                if (!await ConfirmLogoutAsync(CurrentPage ?? this) || !session.IsAuthenticated)
                 {
                     return;
                 }
 
+                _isSigningOut = true;
                 await session.LogoutAsync();
                 await ShellNavigationService.NavigateAsync(this, AppRoutes.Explore);
 
@@ -293,6 +305,7 @@ namespace RoomToRentRadar
             }
             finally
             {
+                _isSigningOut = false;
                 _isLogoutInProgress = false;
             }
         }

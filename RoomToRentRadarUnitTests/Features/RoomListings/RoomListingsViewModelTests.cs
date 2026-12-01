@@ -314,6 +314,28 @@ public class RoomListingsViewModelTests
         Assert.That(vm.Rooms.Select(room => room.Id), Is.EqualTo(new[] { "saved-room" }));
     }
 
+    [TestCase(AppRoutes.ExploreTab)]
+    [TestCase(AppRoutes.FavoritesTab)]
+    public async Task ApplyQueryAttributes_WhenSearchAndTabAreProvided_ShowsSearchResultsInExplore(string tab)
+    {
+        _fakeService.SetupPages(1, 6, CreateRooms(1, 1));
+        var vm = CreateAuthenticatedViewModel(new FakeFavouritesService { FavouriteRooms = [CreateRoom("saved-room")] });
+        await vm.InitializeAsync();
+        await vm.SelectBottomTab(AppRoutes.FavoritesTab);
+
+        vm.ApplyQueryAttributes(new Dictionary<string, object>
+        {
+            [AppRoutes.RoomListingsTabQueryKey] = tab,
+            ["search"] = Uri.EscapeDataString("điều hòa")
+        });
+        await vm.InitializeAsync();
+
+        Assert.That(vm.IsExploreTabSelected, Is.True);
+        Assert.That(vm.SearchQuery, Is.EqualTo("điều hòa"));
+        Assert.That(_fakeService.RequestedSearches.Last(), Is.EqualTo("điều hòa"));
+        Assert.That(vm.Rooms.Select(room => room.Id), Is.EqualTo(new[] { "room-1" }));
+    }
+
     [TestCase(false)]
     [TestCase(true)]
     public async Task LoadMoreRooms_WhenFavoritesIsSelected_DoesNotAppendExploreRooms(bool alreadyInFlight)
