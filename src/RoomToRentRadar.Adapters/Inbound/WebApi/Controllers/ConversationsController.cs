@@ -19,7 +19,6 @@ namespace RoomToRentRadar.Adapters.Inbound.WebApi.Controllers;
 [Produces("application/json")]
 public sealed class ConversationsController : ControllerBase
 {
-    private const int DefaultPageSize = 20;
     private readonly ICreateConversationUseCase _createConversation;
     private readonly IGetConversationsUseCase _getConversations;
     private readonly IGetConversationDetailUseCase _getConversationDetail;
@@ -67,14 +66,14 @@ public sealed class ConversationsController : ControllerBase
 
     [HttpGet]
     [ProducesResponseType(typeof(PagedConversationsResponse), StatusCodes.Status200OK)]
-    public async Task<IActionResult> GetConversations([FromQuery] int limit = DefaultPageSize, [FromQuery] DateTimeOffset? beforeUpdatedAt = null, CancellationToken cancellationToken = default)
+    public async Task<IActionResult> GetConversations([FromQuery] int limit = 0, [FromQuery] DateTimeOffset? beforeUpdatedAt = null, [FromQuery] string? beforeId = null, CancellationToken cancellationToken = default)
     {
         if (!TryGetCurrentUserId(out var userId, out var failure))
         {
             return failure!;
         }
 
-        return Ok(await _getConversations.ExecuteAsync(userId, limit, beforeUpdatedAt, cancellationToken));
+        return Ok(await _getConversations.ExecuteAsync(userId, limit, beforeUpdatedAt, beforeId, cancellationToken));
     }
 
     [HttpGet("unread-count")]
@@ -103,7 +102,7 @@ public sealed class ConversationsController : ControllerBase
 
     [HttpGet("{id}/messages")]
     [ProducesResponseType(typeof(PagedMessagesResponse), StatusCodes.Status200OK)]
-    public async Task<IActionResult> GetMessages([FromRoute] string id, [FromQuery] int limit = DefaultPageSize, [FromQuery] long? beforeSequence = null, CancellationToken cancellationToken = default)
+    public async Task<IActionResult> GetMessages([FromRoute] string id, [FromQuery] int limit = 0, [FromQuery] long? beforeSequence = null, CancellationToken cancellationToken = default)
     {
         if (!TryGetCurrentUserId(out var userId, out var failure))
         {

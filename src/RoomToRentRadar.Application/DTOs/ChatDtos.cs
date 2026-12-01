@@ -34,7 +34,8 @@ public sealed record ConversationSummaryResponse(
 public sealed record PagedConversationsResponse(
     IReadOnlyList<ConversationSummaryResponse> Items,
     bool HasMore,
-    DateTimeOffset? NextBeforeUpdatedAt);
+    DateTimeOffset? NextBeforeUpdatedAt,
+    string? NextBeforeId);
 
 public sealed record MessageResponse(
     string Id,

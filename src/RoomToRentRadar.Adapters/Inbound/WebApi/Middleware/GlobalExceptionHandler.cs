@@ -199,6 +199,7 @@ public sealed class GlobalExceptionHandler : IExceptionHandler
                 StatusCodes.Status403Forbidden,
                 "Conversation Access Denied",
                 chatAccessEx.Message,
+                null),
 
             HouseRulesOwnershipException houseRulesOwnershipEx => (
                 StatusCodes.Status403Forbidden,

@@ -13,7 +13,7 @@ public interface IConversationRepository
     Task<IReadOnlyList<Conversation>> GetByParticipantAsync(
         Guid userId,
         int limit,
-        DateTimeOffset? beforeUpdatedAt,
+        ConversationCursor? cursor,
         CancellationToken cancellationToken = default);
 
     Task<Conversation> UpdateReadPositionAsync(
@@ -25,3 +25,4 @@ public interface IConversationRepository
 }
 
 public sealed record ConversationCreateResult(Conversation Conversation, bool WasCreated);
+public sealed record ConversationCursor(DateTimeOffset UpdatedAt, string Id);

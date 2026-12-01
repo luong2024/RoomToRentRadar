@@ -43,8 +43,11 @@ public sealed class SendMessageUseCase : ISendMessageUseCase
             try
             {
                 var saved = await _messageRepository.AppendAsync(conversation, message, cancellationToken);
-                var response = ChatDtoMapper.ToResponse(saved);
-                await _realtimeService.NotifyMessageReceivedAsync(conversation.TenantId, conversation.LandlordId, response, cancellationToken);
+                var response = ChatDtoMapper.ToResponse(saved.Message);
+                if (saved.WasCreated)
+                {
+                    await _realtimeService.NotifyMessageReceivedAsync(conversation.TenantId, conversation.LandlordId, response, cancellationToken);
+                }
                 return response;
             }
             catch (ConcurrencyConflictException) when (attempt < MaxConcurrencyAttempts)

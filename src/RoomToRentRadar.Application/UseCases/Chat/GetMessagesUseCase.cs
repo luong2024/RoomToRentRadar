@@ -23,11 +23,7 @@ public sealed class GetMessagesUseCase : IGetMessagesUseCase
             throw new RequestValidationException("beforeSequence", "BeforeSequence must be greater than zero when supplied.");
         }
 
-        var pageSize = limit == 0 ? GetConversationsUseCase.DefaultLimit : limit;
-        if (pageSize is < 1 or > GetConversationsUseCase.MaxLimit)
-        {
-            throw new RequestValidationException("limit", $"Limit must be between 1 and {GetConversationsUseCase.MaxLimit}.");
-        }
+        var pageSize = ChatPaginationPolicy.NormalizeLimit(limit);
 
         var conversation = await ChatConversationAccess.GetForParticipantAsync(_conversationRepository, userId, conversationId, cancellationToken);
         var messages = await _messageRepository.GetByConversationAsync(conversation.Id, pageSize + 1, beforeSequence, cancellationToken);

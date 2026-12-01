@@ -322,7 +322,19 @@ public sealed class CosmosDbContext : ICosmosDbContext
             : _options.HouseRulesContainerName;
         await database.CreateContainerIfNotExistsAsync(houseRulesContainerName, HouseRulesPartitionKeyPath, cancellationToken: cancellationToken);
         await EnsureRoomPhotosContainerOnDatabaseAsync(database, cancellationToken);
-        await database.CreateContainerIfNotExistsAsync(_options.ChatContainerName, "/conversationId", cancellationToken: cancellationToken);
+        var chatResponse = await database.CreateContainerIfNotExistsAsync(_options.ChatContainerName, "/conversationId", cancellationToken: cancellationToken);
+        var chatProperties = chatResponse.Resource;
+        if (!chatProperties.IndexingPolicy.CompositeIndexes.Any(index => index.Count == 2 &&
+            index[0].Path == "/updatedAt" && index[0].Order == CompositePathSortOrder.Descending &&
+            index[1].Path == "/id" && index[1].Order == CompositePathSortOrder.Descending))
+        {
+            chatProperties.IndexingPolicy.CompositeIndexes.Add(new Collection<CompositePath>
+            {
+                new() { Path = "/updatedAt", Order = CompositePathSortOrder.Descending },
+                new() { Path = "/id", Order = CompositePathSortOrder.Descending }
+            });
+            await chatResponse.Container.ReplaceContainerAsync(chatProperties, cancellationToken: cancellationToken);
+        }
         _favouritesContainerEnsured = true;
         _roomPhotosContainerEnsured = true;
 

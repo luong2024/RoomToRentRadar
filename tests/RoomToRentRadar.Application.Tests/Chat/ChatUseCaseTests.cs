@@ -74,6 +74,53 @@ public sealed class ChatUseCaseTests
     }
 
     [Test]
+    public async Task SendMessage_WhenConcurrentRequestsShareClientId_ShouldPersistAndNotifyOnce()
+    {
+        var conversation = await SeedConversationAsync();
+        _repository.SynchronizeDuplicateChecks = true;
+        var useCase = new SendMessageUseCase(_repository, _repository, _realtime, _timeProvider);
+        var results = await Task.WhenAll(
+            useCase.ExecuteAsync(conversation.TenantId, conversation.Id, "same-id", "Hello"),
+            useCase.ExecuteAsync(conversation.TenantId, conversation.Id, "same-id", "Hello"));
+        Assert.Multiple(() =>
+        {
+            Assert.That(results[0].Id, Is.EqualTo(results[1].Id));
+            Assert.That(_repository.Messages[conversation.Id], Has.Count.EqualTo(1));
+            Assert.That(_realtime.Messages, Has.Count.EqualTo(1));
+        });
+    }
+
+    [Test]
+    public async Task GetUnreadCount_WhenMoreThanThousandConversations_ShouldIncludeLastPage()
+    {
+        var tenant = Guid.NewGuid();
+        var landlord = Guid.NewGuid();
+        for (var i = 0; i < 1001; i++)
+        {
+            var conversation = Conversation.Create($"room-{i}", tenant, landlord, _now);
+            await _repository.CreateIfNotExistsAsync(conversation);
+        }
+        var last = _repository.Conversations.Values.OrderBy(c => c.Id, StringComparer.Ordinal).First();
+        var message = Message.Create(last.Id, landlord, "unread", "hello", 1, _now);
+        last.UpdateLastMessage(message, _now);
+        _repository.Messages[last.Id].Add(message);
+        var response = await new GetUnreadCountUseCase(_repository, _repository).ExecuteAsync(tenant);
+        Assert.That(response.Count, Is.EqualTo(1));
+    }
+
+    [Test]
+    public async Task FakeRepository_WhenSnapshotIsMutated_ShouldNotPersistUntilAppend()
+    {
+        var conversation = await SeedConversationAsync();
+        var message = Message.Create(conversation.Id, conversation.TenantId, " snapshot ", "one", 1, _now);
+        conversation.UpdateLastMessage(message, _now);
+        Assert.That((await _repository.GetByIdAsync(conversation.Id))!.LastSequence, Is.Zero);
+        await _repository.AppendAsync(conversation, message);
+        Assert.That((await _repository.FindByClientMessageIdAsync(conversation.Id, conversation.TenantId, " snapshot "))!.Id, Is.EqualTo(message.Id));
+        Assert.That((await _repository.GetByIdAsync(conversation.Id))!.LastSequence, Is.EqualTo(1));
+    }
+
+    [Test]
     public async Task GetMessagesAndMarkAsRead_WhenUserIsParticipant_ShouldUseCursorAndPublishReadPosition()
     {
         var conversation = await SeedConversationAsync();
@@ -152,7 +199,7 @@ public sealed class ChatUseCaseTests
 
         public Task NotifyMessageReceivedAsync(Guid tenantId, Guid landlordId, MessageResponse message, CancellationToken cancellationToken = default)
         {
-            Messages.Add(message);
+            lock (Messages) Messages.Add(message);
             return Task.CompletedTask;
         }
 
@@ -165,60 +212,95 @@ public sealed class ChatUseCaseTests
 
     private sealed class FakeChatRepository : IConversationRepository, IMessageRepository
     {
+        private readonly TaskCompletionSource _duplicateChecksReady = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        private int _duplicateCheckCount;
+        public bool SynchronizeDuplicateChecks { get; set; }
         public Dictionary<string, Conversation> Conversations { get; } = new(StringComparer.Ordinal);
         public Dictionary<string, List<Message>> Messages { get; } = new(StringComparer.Ordinal);
 
-        public Task<Conversation?> GetByIdAsync(string conversationId, CancellationToken cancellationToken = default) =>
-            Task.FromResult(Conversations.GetValueOrDefault(conversationId));
+        public Task<Conversation?> GetByIdAsync(string conversationId, CancellationToken cancellationToken = default)
+        {
+            lock (Conversations)
+                return Task.FromResult(Conversations.TryGetValue(conversationId, out var value) ? Copy(value) : null);
+        }
 
         public Task<Conversation?> FindAsync(string roomId, Guid tenantId, Guid landlordId, CancellationToken cancellationToken = default) =>
-            Task.FromResult(Conversations.GetValueOrDefault(Conversation.BuildId(roomId, tenantId, landlordId)));
+            GetByIdAsync(Conversation.BuildId(roomId, tenantId, landlordId), cancellationToken);
 
         public Task<ConversationCreateResult> CreateIfNotExistsAsync(Conversation conversation, CancellationToken cancellationToken = default)
         {
-            var wasCreated = false;
-            if (!Conversations.TryGetValue(conversation.Id, out var existing))
+            lock (Conversations)
             {
-                Conversations.Add(conversation.Id, conversation);
-                Messages.Add(conversation.Id, []);
-                existing = conversation;
-                wasCreated = true;
-            }
+                var wasCreated = false;
+                if (!Conversations.TryGetValue(conversation.Id, out var existing))
+                {
+                    Conversations.Add(conversation.Id, Copy(conversation));
+                    Messages.Add(conversation.Id, []);
+                    existing = conversation;
+                    wasCreated = true;
+                }
 
-            return Task.FromResult(new ConversationCreateResult(existing, wasCreated));
+                return Task.FromResult(new ConversationCreateResult(Copy(existing), wasCreated));
+            }
         }
 
-        public Task<IReadOnlyList<Conversation>> GetByParticipantAsync(Guid userId, int limit, DateTimeOffset? beforeUpdatedAt, CancellationToken cancellationToken = default) =>
+        public Task<IReadOnlyList<Conversation>> GetByParticipantAsync(Guid userId, int limit, ConversationCursor? cursor, CancellationToken cancellationToken = default) =>
             Task.FromResult<IReadOnlyList<Conversation>>(Conversations.Values
                 .Where(conversation => conversation.IsParticipant(userId))
-                .Where(conversation => beforeUpdatedAt is null || conversation.UpdatedAt < beforeUpdatedAt.Value)
+                .Where(conversation => cursor is null || conversation.UpdatedAt < cursor.UpdatedAt || (conversation.UpdatedAt == cursor.UpdatedAt && string.CompareOrdinal(conversation.Id, cursor.Id) < 0))
                 .OrderByDescending(conversation => conversation.UpdatedAt)
+                .ThenByDescending(conversation => conversation.Id, StringComparer.Ordinal)
                 .Take(limit)
+                .Select(Copy)
                 .ToList());
 
         public Task<Conversation> UpdateReadPositionAsync(string conversationId, Guid userId, long sequence, DateTimeOffset utcNow, CancellationToken cancellationToken = default)
         {
-            var conversation = Conversations[conversationId];
-            conversation.MarkAsRead(userId, sequence, utcNow);
-            return Task.FromResult(conversation);
-        }
-
-        public Task<Message?> FindByClientMessageIdAsync(string conversationId, Guid senderId, string clientMessageId, CancellationToken cancellationToken = default) =>
-            Task.FromResult(Messages.GetValueOrDefault(conversationId)?.SingleOrDefault(message =>
-                message.SenderId == senderId && message.ClientMessageId == clientMessageId));
-
-        public Task<Message> AppendAsync(Conversation updatedConversation, Message message, CancellationToken cancellationToken = default)
-        {
-            var messages = Messages[message.ConversationId];
-            var existing = messages.SingleOrDefault(item => item.SenderId == message.SenderId && item.ClientMessageId == message.ClientMessageId);
-            if (existing is not null)
+            lock (Conversations)
             {
-                return Task.FromResult(existing);
+                var conversation = Conversations[conversationId];
+                conversation.MarkAsRead(userId, sequence, utcNow);
+                return Task.FromResult(Copy(conversation));
             }
-
-            messages.Add(message);
-            return Task.FromResult(message);
         }
+
+        public async Task<Message?> FindByClientMessageIdAsync(string conversationId, Guid senderId, string clientMessageId, CancellationToken cancellationToken = default)
+        {
+            Message? result;
+            lock (Conversations)
+                result = Messages.GetValueOrDefault(conversationId)?.SingleOrDefault(message => message.SenderId == senderId && message.ClientMessageId == clientMessageId.Trim());
+            var check = SynchronizeDuplicateChecks ? Interlocked.Increment(ref _duplicateCheckCount) : 0;
+            if (check is > 0 and <= 2)
+            {
+                if (check == 2) _duplicateChecksReady.TrySetResult();
+                await _duplicateChecksReady.Task.WaitAsync(cancellationToken);
+            }
+            return result;
+        }
+
+        public Task<MessageAppendResult> AppendAsync(Conversation updatedConversation, Message message, CancellationToken cancellationToken = default)
+        {
+            lock (Conversations)
+            {
+                var messages = Messages[message.ConversationId];
+                var existing = messages.SingleOrDefault(item => item.SenderId == message.SenderId && item.ClientMessageId == message.ClientMessageId);
+                if (existing is not null)
+                {
+                    return Task.FromResult(new MessageAppendResult(existing, false));
+                }
+
+                var current = Conversations[message.ConversationId];
+                if (current.LastSequence != message.Sequence - 1)
+                    throw new ConcurrencyConflictException("The conversation changed while appending the message.");
+                current.UpdateLastMessage(message, updatedConversation.UpdatedAt);
+                messages.Add(message);
+                return Task.FromResult(new MessageAppendResult(message, true));
+            }
+        }
+
+        private static Conversation Copy(Conversation c) => Conversation.Reconstitute(c.Id, c.RoomId, c.TenantId, c.LandlordId,
+            c.LastMessageId, c.LastMessageContent, c.LastMessageAt, c.LastSequence, c.TenantLastReadSequence,
+            c.LandlordLastReadSequence, c.CreatedAt, c.UpdatedAt);
 
         public Task<IReadOnlyList<Message>> GetByConversationAsync(string conversationId, int limit, long? beforeSequence, CancellationToken cancellationToken = default) =>
             Task.FromResult<IReadOnlyList<Message>>(Messages.GetValueOrDefault(conversationId, [])

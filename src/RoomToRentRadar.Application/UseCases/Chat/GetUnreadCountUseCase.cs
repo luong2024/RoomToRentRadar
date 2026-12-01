@@ -7,7 +7,8 @@ namespace RoomToRentRadar.Application.UseCases.Chat;
 
 public sealed class GetUnreadCountUseCase : IGetUnreadCountUseCase
 {
-    private const int MaximumConversationsForUnreadCount = 1_000;
+    private const int PageSize = 100;
+    private const int MaxConcurrentCounts = 8;
     private readonly IConversationRepository _conversationRepository;
     private readonly IMessageRepository _messageRepository;
 
@@ -24,9 +25,21 @@ public sealed class GetUnreadCountUseCase : IGetUnreadCountUseCase
             throw new RequestValidationException("userId", "User identifier is required.");
         }
 
-        var conversations = await _conversationRepository.GetByParticipantAsync(userId, MaximumConversationsForUnreadCount, null, cancellationToken);
-        var unreadCounts = await Task.WhenAll(conversations.Select(conversation =>
-            _messageRepository.CountUnreadAsync(conversation.Id, userId, conversation.GetLastReadSequence(userId), cancellationToken)));
-        return new UnreadCountResponse(unreadCounts.Sum());
+        ConversationCursor? cursor = null;
+        var total = 0;
+        IReadOnlyList<RoomToRentRadar.Domain.Entities.Conversation> conversations;
+        do
+        {
+            conversations = await _conversationRepository.GetByParticipantAsync(userId, PageSize, cursor, cancellationToken);
+            foreach (var batch in conversations.Chunk(MaxConcurrentCounts))
+            {
+                var counts = await Task.WhenAll(batch.Select(conversation =>
+                    _messageRepository.CountUnreadAsync(conversation.Id, userId, conversation.GetLastReadSequence(userId), cancellationToken)));
+                total = checked(total + counts.Sum());
+            }
+            if (conversations.Count > 0)
+                cursor = new ConversationCursor(conversations[^1].UpdatedAt, conversations[^1].Id);
+        } while (conversations.Count == PageSize);
+        return new UnreadCountResponse(total);
     }
 }

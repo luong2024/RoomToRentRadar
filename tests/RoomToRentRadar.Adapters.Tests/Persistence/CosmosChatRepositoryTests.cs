@@ -1,6 +1,9 @@
 using RoomToRentRadar.Adapters.Outbound.Persistence.CosmosDb.Context;
 using RoomToRentRadar.Adapters.Outbound.Persistence.CosmosDb.Repositories;
 using RoomToRentRadar.Domain.Entities;
+using RoomToRentRadar.Application.Ports.Outbound;
+using RoomToRentRadar.Adapters.Outbound.Persistence.CosmosDb.Documents;
+using Moq;
 
 namespace RoomToRentRadar.Adapters.Tests.Persistence;
 
@@ -57,11 +60,78 @@ public sealed class CosmosChatRepositoryTests
 
         Assert.Multiple(() =>
         {
-            Assert.That(replay.Id, Is.EqualTo(first.Id));
+            Assert.That(replay.Message.Id, Is.EqualTo(first.Message.Id));
+            Assert.That(first.WasCreated, Is.True);
+            Assert.That(replay.WasCreated, Is.False);
             Assert.That(messages, Has.Count.EqualTo(1));
             Assert.That(storedConversation?.LastMessageId, Is.EqualTo(message.Id));
             Assert.That(storedConversation?.LastSequence, Is.EqualTo(1));
         });
+    }
+
+    [Test]
+    public async Task AppendAsync_WhenReadPositionsChangeAfterSnapshot_ShouldPreserveBothPositions()
+    {
+        var conversation = await CreateConversationAsync();
+        await AppendAsync(conversation, conversation.TenantId, "first", "one", 1);
+        var staleSnapshot = await _repository.GetByIdAsync(conversation.Id);
+        var message = Message.Create(conversation.Id, conversation.LandlordId, "second", "two", 2, FixedNow.AddMinutes(3));
+        staleSnapshot!.UpdateLastMessage(message, FixedNow.AddMinutes(3));
+
+        await _repository.UpdateReadPositionAsync(conversation.Id, conversation.TenantId, 1, FixedNow.AddMinutes(2));
+        await _repository.UpdateReadPositionAsync(conversation.Id, conversation.LandlordId, 1, FixedNow.AddMinutes(2));
+        await _repository.AppendAsync(staleSnapshot, message);
+        var stored = await _repository.GetByIdAsync(conversation.Id);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(stored!.TenantLastReadSequence, Is.EqualTo(1));
+            Assert.That(stored.LandlordLastReadSequence, Is.EqualTo(1));
+            Assert.That(stored.LastSequence, Is.EqualTo(2));
+            Assert.That(stored.LastMessageId, Is.EqualTo(message.Id));
+        });
+    }
+
+    [Test]
+    public async Task GetByConversationAsync_ShouldSendBoundedPartitionQuery()
+    {
+        CosmosReadQuery<ChatDocument>? captured = null;
+        var container = new Mock<ICosmosContainer<ChatDocument>>();
+        container.Setup(c => c.QueryAsync(It.IsAny<CosmosReadQuery<ChatDocument>>(), It.IsAny<CancellationToken>()))
+            .Callback<CosmosReadQuery<ChatDocument>, CancellationToken>((query, _) => captured = query)
+            .ReturnsAsync(Array.Empty<ChatDocument>());
+        var context = new Mock<ICosmosDbContext>();
+        context.SetupGet(c => c.Chat).Returns(container.Object);
+        context.Setup(c => c.EnsureDatabaseAndContainersAsync(It.IsAny<CancellationToken>())).Returns(Task.CompletedTask);
+        var repository = new CosmosChatRepository(context.Object);
+        await repository.GetByConversationAsync("conversation", 3, 10);
+        Assert.Multiple(() =>
+        {
+            Assert.That(captured!.PartitionKey, Is.EqualTo("conversation"));
+            Assert.That(captured.Definition.QueryText, Does.Contain("TOP @limit").And.Contain("c.sequence < @beforeSequence").And.Contain("ORDER BY c.sequence DESC"));
+            Assert.That(captured.Definition.GetQueryParameters().Single(p => p.Name == "@limit").Value, Is.EqualTo(3));
+        });
+    }
+
+    [Test]
+    public async Task GetByParticipantAsync_WhenTimestampsMatch_ShouldReturnEveryConversationOnce()
+    {
+        var tenant = Guid.NewGuid();
+        var landlord = Guid.NewGuid();
+        for (var i = 0; i < 5; i++)
+            await _repository.CreateIfNotExistsAsync(Conversation.Create($"room-{i}", tenant, landlord, FixedNow));
+        var ids = new List<string>();
+        ConversationCursor? cursor = null;
+        IReadOnlyList<Conversation> page;
+        do
+        {
+            page = await _repository.GetByParticipantAsync(tenant, 2, cursor);
+            ids.AddRange(page.Select(c => c.Id));
+            if (page.Count != 0) cursor = new ConversationCursor(page[^1].UpdatedAt, page[^1].Id);
+        } while (page.Count == 2);
+        Assert.That(ids, Has.Count.EqualTo(5));
+        Assert.That(ids.Distinct().Count(), Is.EqualTo(5));
+        Assert.That(ids, Is.EqualTo(ids.OrderByDescending(id => id, StringComparer.Ordinal)));
     }
 
     [Test]

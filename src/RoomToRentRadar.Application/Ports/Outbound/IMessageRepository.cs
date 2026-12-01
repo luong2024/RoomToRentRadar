@@ -10,7 +10,7 @@ public interface IMessageRepository
         string clientMessageId,
         CancellationToken cancellationToken = default);
 
-    Task<Message> AppendAsync(
+    Task<MessageAppendResult> AppendAsync(
         Conversation updatedConversation,
         Message message,
         CancellationToken cancellationToken = default);
@@ -27,3 +27,5 @@ public interface IMessageRepository
         long lastReadSequence,
         CancellationToken cancellationToken = default);
 }
+
+public sealed record MessageAppendResult(Message Message, bool WasCreated);

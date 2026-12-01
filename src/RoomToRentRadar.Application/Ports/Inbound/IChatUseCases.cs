@@ -9,7 +9,7 @@ public interface ICreateConversationUseCase
 
 public interface IGetConversationsUseCase
 {
-    Task<PagedConversationsResponse> ExecuteAsync(Guid userId, int limit, DateTimeOffset? beforeUpdatedAt, CancellationToken cancellationToken = default);
+    Task<PagedConversationsResponse> ExecuteAsync(Guid userId, int limit, DateTimeOffset? beforeUpdatedAt, string? beforeId, CancellationToken cancellationToken = default);
 }
 
 public interface IGetConversationDetailUseCase
