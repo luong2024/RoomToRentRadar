@@ -35,6 +35,9 @@ public static partial class AppRoutes
     public const string AdminReview = "admin/review";
     public const string AdminReport = "admin/report";
 
+    // SCR-ROOM-04 (US12 / T12.2) — kept outside the 12 T00.15 placeholder DetailRoutes.
+    public const string RoomReport = "report";
+
     public static readonly IReadOnlyList<string> DetailRoutes = new[]
     {
         RoomDetail,

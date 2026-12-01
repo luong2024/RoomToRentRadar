@@ -1208,7 +1208,7 @@ public partial class RoomDetailPageModel : ObservableObject, IDisposable
     public async Task ReportListingAsync()
     {
         if (Room == null) return;
-        var route = $"report?roomId={Room.Id}";
+        var route = $"{AppRoutes.RoomReport}?roomId={Uri.EscapeDataString(Room.Id)}";
         if (NavigateOverride != null)
         {
             await NavigateOverride(route);

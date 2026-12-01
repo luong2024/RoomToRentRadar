@@ -95,7 +95,7 @@ public class GatewayRegistrationTests
     }
 
     [Test]
-    public void UseMocksTrue_DebugBuild_ResolvesMockRoomAndCampus()
+    public void UseMocksTrue_DebugBuild_ResolvesMockRoomCampusAndReport()
     {
         var services = new ServiceCollection();
         services.AddSingleton<ISessionStore>(new InMemorySessionStore());
@@ -104,8 +104,10 @@ public class GatewayRegistrationTests
 
         Assert.That(provider.GetRequiredService<IRoomGateway>(), Is.InstanceOf<MockRoomGateway>());
         Assert.That(provider.GetRequiredService<ICampusGateway>(), Is.InstanceOf<MockCampusGateway>());
+        Assert.That(provider.GetRequiredService<IReportGateway>(), Is.InstanceOf<MockReportGateway>());
         // The other eight gateways stay Http until their feature tasks ship their own mocks.
-        foreach (var gatewayInterface in FeatureGatewayInterfaces.Where(t => t != typeof(IRoomGateway) && t != typeof(ICampusGateway)))
+        foreach (var gatewayInterface in FeatureGatewayInterfaces.Where(
+            t => t != typeof(IRoomGateway) && t != typeof(ICampusGateway) && t != typeof(IReportGateway)))
         {
             Assert.That(provider.GetRequiredService(gatewayInterface), Is.InstanceOf(HttpTypeFor(gatewayInterface)), gatewayInterface.Name);
         }
