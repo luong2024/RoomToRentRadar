@@ -44,10 +44,6 @@ public class CosmosHouseRulesRepositoryTests
             Assert.That(capturedQuery.Definition.QueryText, Does.Contain("c.documentType = @documentType"));
             Assert.That(results.Select(r => r.Version), Is.EqualTo(new[] { 2, 1 }));
         });
-
-        containerMock.Verify(
-            c => c.QueryAsync(It.IsAny<Func<RoomHouseRulesDocument, bool>>(), It.IsAny<CancellationToken>()),
-            Times.Never);
     }
 
     [Test]
