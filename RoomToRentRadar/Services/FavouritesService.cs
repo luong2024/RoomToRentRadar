@@ -1,18 +1,22 @@
-﻿using System;
+using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
 using Microsoft.Extensions.Logging;
 using RoomToRentRadar.Models;
+using RoomToRentRadar.Models.Contracts;
 
 namespace RoomToRentRadar.Services;
 
 /// <summary>
-/// Đồng bộ yêu thích với Backend T06.1 qua Refit; tự động fallback sang MockFavouritesService khi API chưa bật.
+/// Đồng bộ yêu thích với Backend T06.1 qua Refit (kèm header X-User-Id);
+/// tự động fallback sang MockFavouritesService khi API chưa bật.
 /// </summary>
 public sealed class FavouritesService : IFavouritesService
 {
+    private const string DefaultUserId = "student-ictu-demo";
+
     private readonly IFavouritesApiService _apiService;
     private readonly MockFavouritesService _mockService;
     private readonly ILogger<FavouritesService> _logger;
@@ -34,14 +38,13 @@ public sealed class FavouritesService : IFavouritesService
     {
         try
         {
-            var response = await _apiService.GetFavouritesAsync(cancellationToken);
+            var response = await _apiService.GetFavouritesAsync(
+                DefaultUserId,
+                includeUnavailable: true,
+                cancellationToken);
+
             return response.Items
-                .Select(dto =>
-                {
-                    var item = RoomListingItemModel.FromDto(dto);
-                    item.IsFavourite = true;
-                    return item;
-                })
+                .Select(RoomListingItemModel.FromFavouriteDto)
                 .ToList();
         }
         catch (Exception ex) when (!cancellationToken.IsCancellationRequested)
@@ -77,7 +80,12 @@ public sealed class FavouritesService : IFavouritesService
         await _mockService.AddFavouriteAsync(room, cancellationToken);
         try
         {
-            await _apiService.AddFavouriteAsync(room.Id, cancellationToken);
+            var request = new ToggleFavouriteRequest
+            {
+                ListingId = room.Id,
+                Action = "Add"
+            };
+            await _apiService.ToggleFavouriteAsync(DefaultUserId, request, cancellationToken);
         }
         catch (Exception ex) when (!cancellationToken.IsCancellationRequested)
         {
@@ -90,7 +98,7 @@ public sealed class FavouritesService : IFavouritesService
         await _mockService.RemoveFavouriteAsync(listingId, cancellationToken);
         try
         {
-            await _apiService.RemoveFavouriteAsync(listingId, cancellationToken);
+            await _apiService.RemoveFavouriteAsync(DefaultUserId, listingId, cancellationToken);
         }
         catch (Exception ex) when (!cancellationToken.IsCancellationRequested)
         {

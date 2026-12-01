@@ -1,4 +1,4 @@
-﻿using System.Globalization;
+using System.Globalization;
 using CommunityToolkit.Mvvm.ComponentModel;
 using RoomToRentRadar.Models.Contracts;
 
@@ -74,5 +74,21 @@ public sealed class RoomListingItemModel : ObservableObject
         ThumbnailUrl = dto.ThumbnailUrl,
         Status = dto.Status,
         IsVerified = dto.IsVerified
+    };
+
+    public static RoomListingItemModel FromFavouriteDto(FavouriteItemDto dto) => new()
+    {
+        Id = dto.ListingId,
+        CampusId = dto.CampusId,
+        Title = dto.Title,
+        Rent = dto.Rent,
+        Area = dto.Area,
+        DistanceMeters = dto.DistanceMeters,
+        RoomType = dto.RoomType,
+        Address = dto.Address,
+        ThumbnailUrl = dto.ThumbnailUrl,
+        Status = dto.Status,
+        IsVerified = dto.IsVerified,
+        IsFavourite = true
     };
 }

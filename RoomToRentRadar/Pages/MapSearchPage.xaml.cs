@@ -228,7 +228,10 @@ public partial class MapSearchPage : ContentPage
         {
             if (Shell.Current is not null)
             {
-                await Shell.Current.GoToAsync($"//room-detail?id={Uri.EscapeDataString(pin.Id)}");
+                await Shell.Current.GoToAsync("roomdetail", new Dictionary<string, object>
+                {
+                    ["id"] = pin.Id
+                });
             }
         }
         catch

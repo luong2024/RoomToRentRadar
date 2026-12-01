@@ -266,10 +266,19 @@ namespace RoomToRentRadar.PageModels
             if (room is null || _navigationService is null)
                 return;
 
-            await _navigationService.GoToAsync("room-detail-view", new Dictionary<string, object>
+            await _navigationService.GoToAsync("roomdetail", new Dictionary<string, object>
             {
                 ["id"] = room.Id
             });
+        }
+
+        [RelayCommand]
+        public async Task OpenFilterAsync()
+        {
+            if (_navigationService is null)
+                return;
+
+            await _navigationService.GoToAsync("//filter-search");
         }
 
         [RelayCommand]
@@ -305,12 +314,17 @@ namespace RoomToRentRadar.PageModels
 
         public async Task SyncFavouriteStatesAsync()
         {
-            if (_favouritesService is null)
+            if (_favouritesService is null || Listings.Count == 0)
                 return;
+
+            var favourites = await _favouritesService.GetFavouritesAsync();
+            var favouriteIds = favourites
+                .Select(item => item.Id)
+                .ToHashSet(StringComparer.OrdinalIgnoreCase);
 
             foreach (var item in Listings)
             {
-                item.IsFavourite = await _favouritesService.IsFavouriteAsync(item.Id);
+                item.IsFavourite = favouriteIds.Contains(item.Id);
             }
         }
 
