@@ -84,16 +84,11 @@ public class HttpDirectionsGatewayTests
         var (gateway, _, client) = Create(_ => Problem(status, errorCode));
         using var __ = client;
 
-        var ex = Assert.ThrowsAsync<ApiException>(async () =>
-            await gateway.GetRoomDirectionsAsync("room-1", SampleRequest));
-
-        Assert.Multiple(() =>
-        {
-            Assert.That(ex!.StatusCode, Is.EqualTo(status));
-            Assert.That(ex.ErrorCode, Is.EqualTo(errorCode));
-        });
-
-        await Task.CompletedTask;
+        await Assert.ThatAsync(
+            () => gateway.GetRoomDirectionsAsync("room-1", SampleRequest),
+            Throws.TypeOf<ApiException>()
+                .With.Property(nameof(ApiException.StatusCode)).EqualTo(status)
+                .And.Property(nameof(ApiException.ErrorCode)).EqualTo(errorCode));
     }
 
     [Test]
@@ -102,10 +97,10 @@ public class HttpDirectionsGatewayTests
         var (gateway, _, client) = Create(_ => JsonResponse(SampleDto()));
         using var __ = client;
 
-        Assert.ThrowsAsync<ArgumentException>(async () => await gateway.GetRoomDirectionsAsync(" ", SampleRequest));
-        Assert.ThrowsAsync<ArgumentNullException>(async () => await gateway.GetRoomDirectionsAsync("room-1", null!));
-
-        await Task.CompletedTask;
+        await Assert.ThatAsync(
+            () => gateway.GetRoomDirectionsAsync(" ", SampleRequest), Throws.TypeOf<ArgumentException>());
+        await Assert.ThatAsync(
+            () => gateway.GetRoomDirectionsAsync("room-1", null!), Throws.TypeOf<ArgumentNullException>());
     }
 
     private static (HttpDirectionsGateway Gateway, StubHttpMessageHandler Stub, HttpClient Client) Create(

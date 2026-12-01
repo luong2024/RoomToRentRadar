@@ -240,7 +240,7 @@ public class OpenRouteServiceDirectionsAdapterTests
     }
 
     [Test]
-    public void GetDirectionsAsync_CallerCancelled_PropagatesOperationCanceledException()
+    public async Task GetDirectionsAsync_CallerCancelled_PropagatesOperationCanceledException()
     {
         using var cts = new CancellationTokenSource();
         cts.Cancel();
@@ -252,8 +252,9 @@ public class OpenRouteServiceDirectionsAdapterTests
         using var httpClient = new HttpClient(handler);
         var sut = new OpenRouteServiceDirectionsAdapter(httpClient, new RoutingSettings { OpenRouteServiceApiKey = "key" });
 
-        Assert.ThrowsAsync<OperationCanceledException>(async () =>
-            await sut.GetDirectionsAsync(21.5851, 105.8066, 21.5898, 105.8145, TravelMode.Motorbike, cts.Token));
+        await Assert.ThatAsync(
+            () => sut.GetDirectionsAsync(21.5851, 105.8066, 21.5898, 105.8145, TravelMode.Motorbike, cts.Token),
+            Throws.TypeOf<OperationCanceledException>());
     }
 
     [Test]
