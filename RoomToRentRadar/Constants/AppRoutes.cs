@@ -10,6 +10,12 @@ public static class AppRoutes
 
     public const string Moderation = "moderation";
 
+    public const string ModerationReports = "moderation-reports";
+
+    public const string ModerationReportReview = "moderation-report-review";
+
+    public const string ModerationReportGroupParameter = "group";
+
     public const string Profile = "profile";
 
     public const string EditProfile = "edit-profile";

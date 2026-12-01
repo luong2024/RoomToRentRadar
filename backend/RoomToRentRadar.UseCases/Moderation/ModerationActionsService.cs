@@ -178,6 +178,13 @@ public sealed class ModerationActionsService(
                     return ReportActionStep.Failed(ModerationActionOutcome.ResolutionConflict);
                 }
 
+                // A dismissal leaves the listing's alert state untouched; every other
+                // resolution raises (or re-raises) the owner-visible alert.
+                if (action != ModerationResolutionAction.Dismiss)
+                {
+                    await actionRepository.SetModerationAlertAsync(listingId, now, cancellationToken);
+                }
+
                 var auditLog = new ModerationAuditLog
                 {
                     Id = Guid.NewGuid(),

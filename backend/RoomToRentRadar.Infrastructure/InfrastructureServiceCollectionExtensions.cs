@@ -1,13 +1,13 @@
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
-using RoomToRentRadar.Infrastructure.Amenities;
 using RoomToRentRadar.Infrastructure.Auth;
 using RoomToRentRadar.Infrastructure.BackgroundJobs;
 using RoomToRentRadar.Infrastructure.Email;
 using RoomToRentRadar.Infrastructure.Photos;
+using RoomToRentRadar.Infrastructure.Places;
 using RoomToRentRadar.Infrastructure.Travel;
-using RoomToRentRadar.Ports.Models.Amenities;
+using RoomToRentRadar.Ports.Models.Nearby;
 using RoomToRentRadar.Ports.Models.SavedSearches;
 using RoomToRentRadar.Ports.Models.Travel;
 using RoomToRentRadar.Ports.Outbound.Services;
@@ -36,8 +36,7 @@ public static class InfrastructureServiceCollectionExtensions
 
         services.Configure<AlertsOptions>(configuration.GetSection(AlertsOptions.SectionName));
         services.Configure<TravelOptions>(configuration.GetSection(TravelOptions.SectionName));
-        services.Configure<NearbyAmenitiesOptions>(
-            configuration.GetSection(NearbyAmenitiesOptions.SectionName));
+        services.Configure<NearbyOptions>(configuration.GetSection(NearbyOptions.SectionName));
 
         services
             .AddHttpClient<IRoutingEstimatesProvider, GoogleRoutesEstimatesProvider>(client =>
@@ -52,8 +51,9 @@ public static class InfrastructureServiceCollectionExtensions
                 resilience.Retry.MaxRetryAttempts = 1;
             });
 
+        services.AddSingleton<PlacesQuotaGuard>();
         services
-            .AddHttpClient<INearbyAmenitiesProvider, GooglePlacesNearbyProvider>(client =>
+            .AddHttpClient<IPlacesProvider, GooglePlacesProvider>(client =>
             {
                 client.BaseAddress = new Uri("https://places.googleapis.com/");
                 client.Timeout = TimeSpan.FromSeconds(10);

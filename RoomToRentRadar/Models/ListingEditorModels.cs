@@ -3,6 +3,7 @@ using CommunityToolkit.Mvvm.Input;
 using RoomToRentRadar.Helpers;
 using RoomToRentRadar.Services.Api;
 using RoomToRentRadar.Shared.Listings;
+using RoomToRentRadar.Shared.Moderation;
 
 namespace RoomToRentRadar.Models;
 
@@ -26,7 +27,9 @@ public sealed record SelectedListingPhoto(string FileName, string ContentType, s
         () => Task.FromResult<Stream>(File.OpenRead(Path)));
 }
 
-public sealed record OwnedListingItem(ManagedListingDto Listing)
+public sealed record OwnedListingItem(
+    ManagedListingDto Listing,
+    LandlordModerationAlertDto? ModerationAlert = null)
 {
     public Guid Id => Listing.Id;
     public string Title => Listing.Title;
@@ -63,6 +66,17 @@ public sealed record OwnedListingItem(ManagedListingDto Listing)
     public bool CanEdit => Listing.Status != ListingStatus.Removed;
     public bool CanUnpublish => Listing.Status is ListingStatus.Draft or ListingStatus.PendingReview or ListingStatus.Published;
     public bool CanPublish => Listing.Status == ListingStatus.Hidden;
+
+    public bool HasModerationWarning => ModerationAlert is not null;
+    public string ModerationWarningText => ModerationAlert?.Action switch
+    {
+        ModerationResolutionAction.WarnOwner => "Bị cảnh báo vi phạm",
+        ModerationResolutionAction.HideListing => "Đã bị ẩn do vi phạm",
+        ModerationResolutionAction.RemoveListing => "Đã bị gỡ do vi phạm",
+        _ => string.Empty
+    };
+    public string ModerationWarningNote => ModerationAlert?.Note ?? string.Empty;
+    public bool HasModerationWarningNote => !string.IsNullOrWhiteSpace(ModerationWarningNote);
 }
 
 public partial class OwnedListingFilterOption : ObservableObject

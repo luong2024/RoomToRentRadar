@@ -1,4 +1,5 @@
 using RoomToRentRadar.Shared.Listings;
+using RoomToRentRadar.Shared.Moderation;
 using RoomToRentRadar.Shared.Reports;
 
 namespace RoomToRentRadar.Ports.Models.Moderation;
@@ -21,3 +22,10 @@ public sealed record ModerationReasonCountRow(
 public sealed record ModerationActiveClaim(Guid ListingId, Guid ClaimedByUserId, DateTime ClaimedUntilUtc);
 
 public sealed record ModerationListingState(long Version, ListingStatus Status);
+
+public sealed record LandlordModerationAlertRow(
+    Guid ListingId,
+    string Title,
+    ModerationResolutionAction Action,
+    string? Note,
+    DateTime ResolvedAt);

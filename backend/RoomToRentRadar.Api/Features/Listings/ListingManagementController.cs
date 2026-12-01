@@ -7,6 +7,7 @@ using RoomToRentRadar.Ports.Inbound;
 using RoomToRentRadar.Ports.Models.Listings;
 using RoomToRentRadar.Ports.Models.Photos;
 using RoomToRentRadar.Shared.Listings;
+using RoomToRentRadar.Shared.Moderation;
 
 namespace RoomToRentRadar.Api.Features.Listings;
 
@@ -16,7 +17,8 @@ namespace RoomToRentRadar.Api.Features.Listings;
 [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status403Forbidden, "application/problem+json")]
 public sealed class ListingManagementController(
     IListingManagementUseCase listingManagementUseCase,
-    IHouseRulesUseCase houseRulesUseCase) : ControllerBase
+    IHouseRulesUseCase houseRulesUseCase,
+    ILandlordModerationAlertsUseCase moderationAlertsUseCase) : ControllerBase
 {
     [HttpGet("mine")]
     [ProducesResponseType(typeof(IReadOnlyList<ManagedListingDto>), StatusCodes.Status200OK, "application/json")]
@@ -27,6 +29,13 @@ public sealed class ListingManagementController(
         [FromQuery, Range(1, 100)] int limit = 50,
         [FromQuery, Range(0, int.MaxValue)] int offset = 0)
         => Ok(await listingManagementUseCase.GetMineAsync(CurrentUserId, limit, offset, cancellationToken));
+
+    [HttpGet("mine/moderation-alerts")]
+    [ProducesResponseType(typeof(IReadOnlyList<LandlordModerationAlertDto>), StatusCodes.Status200OK, "application/json")]
+    [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status401Unauthorized, "application/problem+json")]
+    public async Task<ActionResult<IReadOnlyList<LandlordModerationAlertDto>>> GetMyModerationAlerts(
+        CancellationToken cancellationToken)
+        => Ok(await moderationAlertsUseCase.GetOwnerAlertsAsync(CurrentUserId, cancellationToken));
 
     [HttpPost]
     [Consumes("multipart/form-data")]

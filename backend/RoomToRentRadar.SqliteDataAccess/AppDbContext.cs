@@ -1,6 +1,7 @@
 using Microsoft.EntityFrameworkCore;
 using RoomToRentRadar.Domain.Entities;
 using RoomToRentRadar.SqliteDataAccess.Converters;
+using RoomToRentRadar.SqliteDataAccess.Entities;
 
 namespace RoomToRentRadar.SqliteDataAccess;
 

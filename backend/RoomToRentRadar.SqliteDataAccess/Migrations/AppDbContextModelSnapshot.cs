@@ -109,6 +109,10 @@ namespace RoomToRentRadar.SqliteDataAccess.Migrations
                         .HasColumnType("REAL")
                         .HasColumnName("lng");
 
+                    b.Property<DateTime?>("ModerationAlertAt")
+                        .HasColumnType("TEXT")
+                        .HasColumnName("moderation_alert_at");
+
                     b.Property<Guid?>("OwnerId")
                         .HasColumnType("TEXT")
                         .HasColumnName("owner_id");
@@ -146,6 +150,10 @@ namespace RoomToRentRadar.SqliteDataAccess.Migrations
                         .HasColumnName("version");
 
                     b.HasKey("Id");
+
+                    b.HasIndex("OwnerId", "UpdatedAt")
+                        .IsDescending(false, true)
+                        .HasDatabaseName("ix_listings_owner_id_updated_at");
 
                     b.HasIndex("Status", "Bedrooms")
                         .HasDatabaseName("ix_listings_status_bedrooms");
@@ -607,35 +615,6 @@ namespace RoomToRentRadar.SqliteDataAccess.Migrations
                         });
                 });
 
-            modelBuilder.Entity("RoomToRentRadar.Domain.Entities.NearbyAmenitiesCacheEntry", b =>
-                {
-                    b.Property<string>("Key")
-                        .HasMaxLength(120)
-                        .HasColumnType("TEXT")
-                        .HasColumnName("cache_key");
-
-                    b.Property<DateTime>("ExpiresAtUtc")
-                        .HasColumnType("TEXT")
-                        .HasColumnName("expires_at_utc");
-
-                    b.Property<DateTime>("FetchedAtUtc")
-                        .HasColumnType("TEXT")
-                        .HasColumnName("fetched_at_utc");
-
-                    b.Property<string>("PayloadJson")
-                        .IsRequired()
-                        .HasColumnType("TEXT")
-                        .HasColumnName("payload_json");
-
-                    b.Property<DateTime>("StaleUntilUtc")
-                        .HasColumnType("TEXT")
-                        .HasColumnName("stale_until_utc");
-
-                    b.HasKey("Key");
-
-                    b.ToTable("nearby_amenities_cache", (string)null);
-                });
-
             modelBuilder.Entity("RoomToRentRadar.Domain.Entities.Notification", b =>
                 {
                     b.Property<Guid>("Id")
@@ -894,6 +873,60 @@ namespace RoomToRentRadar.SqliteDataAccess.Migrations
                         {
                             t.HasCheckConstraint("ck_users_role", "role IN ('student', 'landlord', 'moderator', 'admin')");
                         });
+                });
+
+            modelBuilder.Entity("RoomToRentRadar.SqliteDataAccess.Entities.NearbyAmenitiesCacheEntry", b =>
+                {
+                    b.Property<string>("CacheKey")
+                        .HasMaxLength(160)
+                        .HasColumnType("TEXT")
+                        .HasColumnName("cache_key");
+
+                    b.Property<string>("Attribution")
+                        .IsRequired()
+                        .HasMaxLength(120)
+                        .HasColumnType("TEXT")
+                        .HasColumnName("attribution");
+
+                    b.Property<string>("CategoryCodes")
+                        .IsRequired()
+                        .HasMaxLength(160)
+                        .HasColumnType("TEXT")
+                        .HasColumnName("category_codes");
+
+                    b.Property<DateTime>("ExpiresAtUtc")
+                        .HasColumnType("TEXT")
+                        .HasColumnName("expires_at_utc");
+
+                    b.Property<DateTime>("FetchedAtUtc")
+                        .HasColumnType("TEXT")
+                        .HasColumnName("fetched_at_utc");
+
+                    b.Property<string>("GeoHash")
+                        .IsRequired()
+                        .HasMaxLength(12)
+                        .HasColumnType("TEXT")
+                        .HasColumnName("geohash");
+
+                    b.Property<string>("PayloadJson")
+                        .IsRequired()
+                        .HasColumnType("TEXT")
+                        .HasColumnName("payload_json");
+
+                    b.Property<double>("RadiusKm")
+                        .HasColumnType("REAL")
+                        .HasColumnName("radius_km");
+
+                    b.Property<DateTime>("StaleUntilUtc")
+                        .HasColumnType("TEXT")
+                        .HasColumnName("stale_until_utc");
+
+                    b.HasKey("CacheKey");
+
+                    b.HasIndex("ExpiresAtUtc")
+                        .HasDatabaseName("ix_nearby_amenities_cache_expires_at");
+
+                    b.ToTable("nearby_amenities_cache", (string)null);
                 });
 
             modelBuilder.Entity("RoomToRentRadar.Domain.Entities.AuthSession", b =>

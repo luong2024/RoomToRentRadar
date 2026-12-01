@@ -131,6 +131,43 @@
                                           Padding="14,0" />
                     </HorizontalStackLayout>
                 </HorizontalStackLayout>
+
+                <!-- Amenity category legend / filter chips -->
+                <ScrollView IsVisible="{Binding ShowAmenityLegend}"
+                            Orientation="Horizontal"
+                            HorizontalScrollBarVisibility="Never">
+                    <HorizontalStackLayout Spacing="6"
+                                           BindableLayout.ItemsSource="{Binding AmenityFilters}">
+                        <BindableLayout.ItemTemplate>
+                            <DataTemplate x:DataType="models:MapAmenityFilter">
+                                <Border Style="{StaticResource LiquidFloatingPanel}"
+                                        Padding="9,5"
+                                        StrokeShape="RoundRectangle 14">
+                                    <Border.GestureRecognizers>
+                                        <TapGestureRecognizer Command="{Binding ToggleCommand}" />
+                                    </Border.GestureRecognizers>
+                                    <Border.Triggers>
+                                        <DataTrigger TargetType="Border" Binding="{Binding IsEnabled}" Value="False">
+                                            <Setter Property="Opacity" Value="0.38" />
+                                        </DataTrigger>
+                                    </Border.Triggers>
+                                    <HorizontalStackLayout Spacing="6" VerticalOptions="Center">
+                                        <Border WidthRequest="9"
+                                                HeightRequest="9"
+                                                StrokeThickness="0"
+                                                StrokeShape="RoundRectangle 5"
+                                                BackgroundColor="{Binding DotColor}"
+                                                VerticalOptions="Center" />
+                                        <Label Text="{Binding Label}"
+                                               FontFamily="FontMedium"
+                                               FontSize="11.5"
+                                               VerticalOptions="Center" />
+                                    </HorizontalStackLayout>
+                                </Border>
+                            </DataTemplate>
+                        </BindableLayout.ItemTemplate>
+                    </HorizontalStackLayout>
+                </ScrollView>
             </VerticalStackLayout>
 
             <!-- ==================== RIGHT FLOATING SPECULAR MAP ORBS ==================== -->
@@ -177,6 +214,33 @@
                                           Command="{Binding SearchCommand}"
                                           Style="{StaticResource SecondaryActionButton}"
                                           HeightRequest="40" />
+                    </Grid>
+                </Border>
+
+                <!-- Selected Amenity Liquid Glass Popup -->
+                <Border x:Name="AmenityPanel"
+                        IsVisible="{Binding ShowAmenityCard}"
+                        Style="{StaticResource LiquidGlassCard}"
+                        Padding="14">
+                    <Grid ColumnDefinitions="*,Auto" ColumnSpacing="10" VerticalOptions="Center">
+                        <VerticalStackLayout Spacing="2" VerticalOptions="Center">
+                            <Label Text="{Binding SelectedAmenityTitle}"
+                                   Style="{StaticResource CardTitle}"
+                                   FontSize="14.5"
+                                   MaxLines="1"
+                                   LineBreakMode="TailTruncation" />
+                            <Label Text="{Binding SelectedAmenityDetail}"
+                                   Style="{StaticResource Caption}"
+                                   FontSize="12"
+                                   MaxLines="2"
+                                   LineBreakMode="TailTruncation" />
+                        </VerticalStackLayout>
+                        <buttons:SfButton Grid.Column="1"
+                                          Text="Đóng"
+                                          Command="{Binding CloseAmenityCommand}"
+                                          Style="{StaticResource GhostSfButton}"
+                                          HeightRequest="34"
+                                          MinimumHeightRequest="34" />
                     </Grid>
                 </Border>
 

@@ -6,6 +6,7 @@
              xmlns:controls="clr-namespace:RoomToRentRadar.Controls"
              xmlns:buttons="clr-namespace:Syncfusion.Maui.Toolkit.Buttons;assembly=Syncfusion.Maui.Toolkit"
              xmlns:progressBar="clr-namespace:Syncfusion.Maui.Toolkit.ProgressBar;assembly=Syncfusion.Maui.Toolkit"
+             xmlns:bottomSheet="clr-namespace:Syncfusion.Maui.Toolkit.BottomSheet;assembly=Syncfusion.Maui.Toolkit"
              x:Class="RoomToRentRadar.Views.MyListingsPage"
              x:DataType="vm:MyListingsViewModel"
              Title="Tin của tôi"
@@ -60,6 +61,24 @@
         <VerticalStackLayout Grid.Row="1" Padding="16,8,16,0" Spacing="8"
                              MaximumWidthRequest="960" HorizontalOptions="Fill">
             <progressBar:SfLinearProgressBar IsIndeterminate="{Binding IsBusy}" IsVisible="{Binding IsBusy}" />
+            <!-- Moderation alert banner: visible while the API reports active warnings -->
+            <Border IsVisible="{Binding HasModerationAlerts}"
+                    Padding="14,10" StrokeThickness="1" StrokeShape="RoundRectangle 14"
+                    Stroke="{AppThemeBinding Light={StaticResource Danger}, Dark={StaticResource DangerDark}}"
+                    BackgroundColor="{AppThemeBinding Light={StaticResource DangerSoft}, Dark={StaticResource DangerSoftDark}}"
+                    AutomationId="MyListingsModerationBanner">
+                <Grid ColumnDefinitions="Auto,*" ColumnSpacing="10">
+                    <Label Text="⚠" FontSize="16" VerticalOptions="Center"
+                           TextColor="{AppThemeBinding Light={StaticResource Danger}, Dark={StaticResource DangerDark}}" />
+                    <VerticalStackLayout Grid.Column="1" Spacing="2">
+                        <Label Text="{Binding ModerationAlertSummary}" FontFamily="FontSemiBold" FontSize="13"
+                               TextColor="{AppThemeBinding Light={StaticResource Danger}, Dark={StaticResource DangerDark}}"
+                               SemanticProperties.Description="Cảnh báo kiểm duyệt cho tin đăng của bạn" />
+                        <Label Text="{Binding ModerationAlertGuidance}"
+                               Style="{StaticResource Caption}" FontSize="11.5" />
+                    </VerticalStackLayout>
+                </Grid>
+            </Border>
             <Border Padding="14,10" StrokeShape="RoundRectangle 14" IsVisible="{Binding IsAuthenticated}">
                 <Border.Triggers>
                     <DataTrigger TargetType="Border" Binding="{Binding Message}" Value="">
@@ -195,7 +214,7 @@
                                     </DataTrigger>
                                 </Border.Triggers>
                                 <VerticalStackLayout Spacing="12">
-                                    <Grid ColumnDefinitions="96,*" ColumnSpacing="12">
+                                    <Grid ColumnDefinitions="96,*,Auto" ColumnSpacing="12">
                                         <Border WidthRequest="96" HeightRequest="84" Padding="0" StrokeThickness="0"
                                                 StrokeShape="RoundRectangle 14" VerticalOptions="Start"
                                                 BackgroundColor="{AppThemeBinding Light={StaticResource SoftSurface}, Dark={StaticResource SoftSurfaceDark}}">
@@ -208,12 +227,14 @@
                                             </Grid>
                                         </Border>
                                         <VerticalStackLayout Grid.Column="1" Spacing="4" VerticalOptions="Center">
-                                            <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
-                                                <Label Text="{Binding PriceText}" FontFamily="FontSemiBold" FontSize="17"
-                                                       TextColor="{AppThemeBinding Light={StaticResource Ink}, Dark={StaticResource InkDark}}"
-                                                       VerticalOptions="Center" MaxLines="1" LineBreakMode="TailTruncation" />
-                                                <Border Grid.Column="1" Padding="10,4" StrokeThickness="0" StrokeShape="RoundRectangle 12"
-                                                        VerticalOptions="Center"
+                                            <Label Text="{Binding PriceText}" FontFamily="FontSemiBold" FontSize="17"
+                                                   TextColor="{AppThemeBinding Light={StaticResource Ink}, Dark={StaticResource InkDark}}"
+                                                   MaxLines="1" LineBreakMode="TailTruncation" />
+                                            <Label Text="{Binding Title}" Style="{StaticResource CardTitle}"
+                                                   MaxLines="2" LineBreakMode="TailTruncation" />
+                                            <Grid ColumnDefinitions="Auto,*" ColumnSpacing="8" Margin="0,2,0,0">
+                                                <Border Padding="10,4" StrokeThickness="0" StrokeShape="RoundRectangle 12"
+                                                        VerticalOptions="Center" HorizontalOptions="Start"
                                                         BackgroundColor="{AppThemeBinding Light={StaticResource AccentSoft}, Dark={StaticResource AccentSoftDark}}">
                                                     <Border.Triggers>
                                                         <DataTrigger TargetType="Border" Binding="{Binding IsPendingReview}" Value="True">
@@ -235,52 +256,43 @@
                                                         </Label.Triggers>
                                                     </Label>
                                                 </Border>
+                                                <Label Grid.Column="1" Text="{Binding RoomSummaryText}" Style="{StaticResource Caption}"
+                                                       FontSize="12.5" MaxLines="1" LineBreakMode="TailTruncation"
+                                                       VerticalOptions="Center" />
                                             </Grid>
-                                            <Label Text="{Binding Title}" Style="{StaticResource CardTitle}"
-                                                   MaxLines="2" LineBreakMode="TailTruncation" />
-                                            <Label Text="{Binding RoomSummaryText}" Style="{StaticResource Caption}"
-                                                   FontSize="12.5" MaxLines="1" LineBreakMode="TailTruncation" />
                                         </VerticalStackLayout>
+                                        <buttons:SfButton Grid.Column="2"
+                                                          Text="…"
+                                                          Style="{StaticResource OutlineSfButton}"
+                                                          VerticalOptions="Start"
+                                                          HeightRequest="40" MinimumHeightRequest="40"
+                                                          WidthRequest="40" Padding="0" FontSize="16" CornerRadius="12"
+                                                          Clicked="OnListingActionsClicked"
+                                                          AutomationId="MyListingsActionsOverflow"
+                                                          SemanticProperties.Description="Mở menu thao tác cho tin đăng" />
                                     </Grid>
                                     <Grid ColumnDefinitions="Auto,*" ColumnSpacing="6">
                                         <Image Source="location_pin.png" WidthRequest="14" HeightRequest="14" VerticalOptions="Start" Margin="0,2,0,0" />
                                         <Label Grid.Column="1" Text="{Binding Address}" Style="{StaticResource Caption}"
                                                MaxLines="2" LineBreakMode="TailTruncation" />
                                     </Grid>
-                                    <HorizontalStackLayout Spacing="8">
-                                        <buttons:SfButton Text="Ảnh"
-                                                          Style="{StaticResource OutlineSfButton}"
-                                                          HeightRequest="40" MinimumHeightRequest="40" Padding="14,0" FontSize="13" CornerRadius="12"
-                                                          AutomationId="MyListingsManagePhotos"
-                                                          SemanticProperties.Description="Quản lý thư viện ảnh của tin, bao gồm ảnh 360 độ"
-                                                          Command="{Binding ManagePhotosCommand, Source={RelativeSource AncestorType={x:Type vm:MyListingsViewModel}}, x:DataType=vm:MyListingsViewModel}"
-                                                          CommandParameter="{Binding .}" />
-                                        <buttons:SfButton Text="Chỉnh sửa"
-                                                          Style="{StaticResource SoftSfButton}"
-                                                          IsVisible="{Binding CanEdit}"
-                                                          HeightRequest="40" MinimumHeightRequest="40" Padding="14,0" FontSize="13" CornerRadius="12"
-                                                          Command="{Binding EditCommand, Source={RelativeSource AncestorType={x:Type vm:MyListingsViewModel}}, x:DataType=vm:MyListingsViewModel}"
-                                                          CommandParameter="{Binding .}" />
-                                        <buttons:SfButton Text="Đăng lại"
-                                                          Style="{StaticResource OutlineSfButton}"
-                                                          IsVisible="{Binding CanPublish}"
-                                                          HeightRequest="40" MinimumHeightRequest="40" Padding="14,0" FontSize="13" CornerRadius="12"
-                                                          Command="{Binding PublishCommand, Source={RelativeSource AncestorType={x:Type vm:MyListingsViewModel}}, x:DataType=vm:MyListingsViewModel}"
-                                                          CommandParameter="{Binding .}" />
-                                        <buttons:SfButton Text="Gỡ đăng"
-                                                          Style="{StaticResource OutlineSfButton}"
-                                                          IsVisible="{Binding CanUnpublish}"
-                                                          HeightRequest="40" MinimumHeightRequest="40" Padding="14,0" FontSize="13" CornerRadius="12"
-                                                          Command="{Binding UnpublishCommand, Source={RelativeSource AncestorType={x:Type vm:MyListingsViewModel}}, x:DataType=vm:MyListingsViewModel}"
-                                                          CommandParameter="{Binding .}" />
-                                        <buttons:SfButton Text="Xóa"
-                                                          Style="{StaticResource DangerSoftSfButton}"
-                                                          TextColor="{AppThemeBinding Light={StaticResource Danger}, Dark={StaticResource DangerDark}}"
-                                                          Background="{AppThemeBinding Light={StaticResource DangerSoftBrush}, Dark={StaticResource DangerSoftDarkBrush}}"
-                                                          HeightRequest="40" MinimumHeightRequest="40" Padding="14,0" FontSize="13" CornerRadius="12"
-                                                          Command="{Binding DeleteCommand, Source={RelativeSource AncestorType={x:Type vm:MyListingsViewModel}}, x:DataType=vm:MyListingsViewModel}"
-                                                          CommandParameter="{Binding .}" />
-                                    </HorizontalStackLayout>
+                                    <!-- Moderation warning persists until the listing is edited or republished -->
+                                    <Border IsVisible="{Binding HasModerationWarning}"
+                                            Padding="12,8" StrokeThickness="0" StrokeShape="RoundRectangle 12"
+                                            BackgroundColor="{AppThemeBinding Light={StaticResource DangerSoft}, Dark={StaticResource DangerSoftDark}}">
+                                        <Grid ColumnDefinitions="Auto,*" ColumnSpacing="8">
+                                            <Label Text="⚠" FontSize="14" VerticalOptions="Start" Margin="0,1,0,0"
+                                                   TextColor="{AppThemeBinding Light={StaticResource Danger}, Dark={StaticResource DangerDark}}" />
+                                            <VerticalStackLayout Grid.Column="1" Spacing="2">
+                                                <Label Text="{Binding ModerationWarningText}" FontFamily="FontSemiBold" FontSize="12.5"
+                                                       TextColor="{AppThemeBinding Light={StaticResource Danger}, Dark={StaticResource DangerDark}}" />
+                                                <Label Text="{Binding ModerationWarningNote}" Style="{StaticResource Caption}" FontSize="12"
+                                                       MaxLines="2" LineBreakMode="TailTruncation"
+                                                       IsVisible="{Binding HasModerationWarningNote}"
+                                                       SemanticProperties.Description="Ghi chú từ kiểm duyệt" />
+                                            </VerticalStackLayout>
+                                        </Grid>
+                                    </Border>
                                 </VerticalStackLayout>
                             </Border>
                         </DataTemplate>
@@ -290,5 +302,100 @@
         </ScrollView>
         </RefreshView>
         </Grid>
+
+        <!-- 3. LIQUID GLASS LISTING ACTIONS BOTTOM SHEET -->
+        <bottomSheet:SfBottomSheet x:Name="ListingActionsSheet"
+                                   HalfExpandedRatio="0.62"
+                                   FullExpandedRatio="0.8"
+                                   CornerRadius="28,28,0,0"
+                                   ShowGrabber="True"
+                                   Background="{AppThemeBinding Light=#F7FBFF, Dark=#121E33}">
+            <bottomSheet:SfBottomSheet.BottomSheetContent>
+                <Grid RowDefinitions="Auto,*" Padding="20,8,20,20" RowSpacing="14">
+                    <Grid Grid.Row="0" ColumnDefinitions="*,Auto" VerticalOptions="Center">
+                        <VerticalStackLayout Spacing="2">
+                            <Label Text="THAO TÁC CHO TIN" Style="{StaticResource Eyebrow}" />
+                            <Label x:Name="ActionsSheetTitle" Style="{StaticResource CardTitle}"
+                                   MaxLines="1" LineBreakMode="TailTruncation" />
+                        </VerticalStackLayout>
+                        <buttons:SfButton Grid.Column="1"
+                                          Text="Đóng"
+                                          Clicked="OnCloseActionsSheetClicked"
+                                          Style="{StaticResource GhostSfButton}" />
+                    </Grid>
+
+                    <ScrollView Grid.Row="1">
+                        <VerticalStackLayout Spacing="8" Padding="0,0,0,8">
+                            <Border Style="{StaticResource SubtleCard}" Padding="16,12"
+                                    AutomationId="MyListingsManagePhotos"
+                                    SemanticProperties.Description="Quản lý ảnh của tin đăng">
+                                <Border.GestureRecognizers>
+                                    <TapGestureRecognizer Tapped="OnManagePhotosActionTapped" />
+                                </Border.GestureRecognizers>
+                                <VerticalStackLayout Spacing="2">
+                                    <Label Text="Quản lý ảnh" FontFamily="FontSemiBold" FontSize="14" />
+                                    <Label Text="Ảnh thường, ảnh 360° và ảnh bìa của tin"
+                                           Style="{StaticResource Caption}" FontSize="12" />
+                                </VerticalStackLayout>
+                            </Border>
+
+                            <Border x:Name="EditActionRow" Style="{StaticResource SubtleCard}" Padding="16,12"
+                                    AutomationId="MyListingsEditListing"
+                                    SemanticProperties.Description="Chỉnh sửa tin đăng">
+                                <Border.GestureRecognizers>
+                                    <TapGestureRecognizer Tapped="OnEditActionTapped" />
+                                </Border.GestureRecognizers>
+                                <VerticalStackLayout Spacing="2">
+                                    <Label Text="Chỉnh sửa" FontFamily="FontSemiBold" FontSize="14" />
+                                    <Label Text="Cập nhật thông tin, giá thuê và mô tả"
+                                           Style="{StaticResource Caption}" FontSize="12" />
+                                </VerticalStackLayout>
+                            </Border>
+
+                            <Border x:Name="PublishActionRow" Style="{StaticResource SubtleCard}" Padding="16,12"
+                                    AutomationId="MyListingsPublishListing"
+                                    SemanticProperties.Description="Đăng lại tin đăng">
+                                <Border.GestureRecognizers>
+                                    <TapGestureRecognizer Tapped="OnPublishActionTapped" />
+                                </Border.GestureRecognizers>
+                                <VerticalStackLayout Spacing="2">
+                                    <Label Text="Đăng lại" FontFamily="FontSemiBold" FontSize="14" />
+                                    <Label Text="Gửi tin để kiểm duyệt lại"
+                                           Style="{StaticResource Caption}" FontSize="12" />
+                                </VerticalStackLayout>
+                            </Border>
+
+                            <Border x:Name="UnpublishActionRow" Style="{StaticResource SubtleCard}" Padding="16,12"
+                                    AutomationId="MyListingsUnpublishListing"
+                                    SemanticProperties.Description="Gỡ đăng tin">
+                                <Border.GestureRecognizers>
+                                    <TapGestureRecognizer Tapped="OnUnpublishActionTapped" />
+                                </Border.GestureRecognizers>
+                                <VerticalStackLayout Spacing="2">
+                                    <Label Text="Gỡ đăng" FontFamily="FontSemiBold" FontSize="14" />
+                                    <Label Text="Ẩn tin khỏi danh sách công khai"
+                                           Style="{StaticResource Caption}" FontSize="12" />
+                                </VerticalStackLayout>
+                            </Border>
+
+                            <Border x:Name="DeleteActionRow" Style="{StaticResource SubtleCard}" Padding="16,12"
+                                    AutomationId="MyListingsDeleteListing"
+                                    SemanticProperties.Description="Xóa tin đăng"
+                                    BackgroundColor="{AppThemeBinding Light={StaticResource DangerSoft}, Dark={StaticResource DangerSoftDark}}">
+                                <Border.GestureRecognizers>
+                                    <TapGestureRecognizer Tapped="OnDeleteActionTapped" />
+                                </Border.GestureRecognizers>
+                                <VerticalStackLayout Spacing="2">
+                                    <Label Text="Xóa tin" FontFamily="FontSemiBold" FontSize="14"
+                                           TextColor="{AppThemeBinding Light={StaticResource Danger}, Dark={StaticResource DangerDark}}" />
+                                    <Label Text="Xóa vĩnh viễn tin khỏi tài khoản"
+                                           Style="{StaticResource Caption}" FontSize="12" />
+                                </VerticalStackLayout>
+                            </Border>
+                        </VerticalStackLayout>
+                    </ScrollView>
+                </Grid>
+            </bottomSheet:SfBottomSheet.BottomSheetContent>
+        </bottomSheet:SfBottomSheet>
     </Grid>
 </ContentPage>

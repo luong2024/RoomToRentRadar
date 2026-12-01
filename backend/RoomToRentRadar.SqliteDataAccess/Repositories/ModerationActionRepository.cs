@@ -3,6 +3,7 @@ using RoomToRentRadar.Domain.Entities;
 using RoomToRentRadar.Ports.Models.Moderation;
 using RoomToRentRadar.Ports.Outbound.Repositories;
 using RoomToRentRadar.Shared.Listings;
+using RoomToRentRadar.Shared.Moderation;
 using RoomToRentRadar.Shared.Reports;
 
 namespace RoomToRentRadar.SqliteDataAccess.Repositories;
@@ -111,6 +112,48 @@ public sealed class ModerationActionRepository(AppDbContext dbContext) : IModera
                 candidate.Version,
                 candidate.Status))
             .SingleOrDefaultAsync(cancellationToken);
+
+    public async Task<IReadOnlyList<LandlordModerationAlertRow>> GetOwnerAlertsAsync(
+        Guid ownerId,
+        CancellationToken cancellationToken)
+        // The alert flag is set on every non-dismiss resolution and cleared by the
+        // owner's edit, publish, unpublish or delete, so no timestamp comparison
+        // against UpdatedAt is involved.
+        => await dbContext.Listings
+            .AsNoTracking()
+            .Where(listing => listing.OwnerId == ownerId && listing.ModerationAlertAt != null)
+            .Select(listing => new
+            {
+                listing.Id,
+                listing.Title,
+                listing.ModerationAlertAt,
+                Latest = dbContext.ModerationAuditLogs
+                    .Where(log => log.ListingId == listing.Id
+                        && log.Action == ModerationAuditAction.Resolve
+                        && log.ResolutionAction != null
+                        && log.ResolutionAction != ModerationResolutionAction.Dismiss)
+                    .OrderByDescending(log => log.CreatedAt)
+                    .FirstOrDefault()
+            })
+            .Where(row => row.Latest != null)
+            .OrderByDescending(row => row.ModerationAlertAt)
+            .Select(row => new LandlordModerationAlertRow(
+                row.Id,
+                row.Title,
+                row.Latest!.ResolutionAction!.Value,
+                row.Latest.Note,
+                row.Latest.CreatedAt))
+            .ToListAsync(cancellationToken);
+
+    public Task SetModerationAlertAsync(
+        Guid listingId,
+        DateTime alertAt,
+        CancellationToken cancellationToken)
+        => dbContext.Listings
+            .Where(listing => listing.Id == listingId)
+            .ExecuteUpdateAsync(
+                setters => setters.SetProperty(listing => listing.ModerationAlertAt, alertAt),
+                cancellationToken);
 
     public Task<int> TransitionListingAsync(
         Guid listingId,

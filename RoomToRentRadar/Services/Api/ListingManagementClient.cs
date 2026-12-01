@@ -2,6 +2,7 @@ using System.Globalization;
 using System.Net.Http.Headers;
 using System.Net.Http.Json;
 using RoomToRentRadar.Shared.Listings;
+using RoomToRentRadar.Shared.Moderation;
 using RoomToRentRadar.Shared.Serialization;
 
 namespace RoomToRentRadar.Services.Api;
@@ -22,6 +23,14 @@ public sealed class ListingManagementClient(HttpClient httpClient) : IListingMan
             if (page.Count < pageSize)
                 return listings;
         }
+    }
+
+    public async Task<IReadOnlyList<LandlordModerationAlertDto>> GetModerationAlertsAsync(
+        CancellationToken cancellationToken = default)
+    {
+        using var request = new HttpRequestMessage(
+            HttpMethod.Get, "api/v1/listings/mine/moderation-alerts");
+        return await SendAsync<List<LandlordModerationAlertDto>>(request, cancellationToken);
     }
 
     public async Task<ManagedListingDto> GetManagedAsync(Guid id, CancellationToken cancellationToken = default)

@@ -13,14 +13,20 @@ public partial class RoomDetailPage : ContentPage
     private static readonly CultureInfo Vietnamese = CultureInfo.GetCultureInfo("vi-VN");
     private readonly RoomDetailViewModel _viewModel;
     private readonly RoomDetailTravelViewModel _travelViewModel;
+    private readonly RoomDetailNearbyViewModel _nearbyViewModel;
     private bool _observing;
     private bool _entryAnimated;
+    private bool _syncingReportSheet;
 
-    public RoomDetailPage(RoomDetailViewModel viewModel, RoomDetailTravelViewModel travelViewModel)
+    public RoomDetailPage(
+        RoomDetailViewModel viewModel,
+        RoomDetailTravelViewModel travelViewModel,
+        RoomDetailNearbyViewModel nearbyViewModel)
     {
         InitializeComponent();
         BindingContext = _viewModel = viewModel;
         TravelSection.BindingContext = _travelViewModel = travelViewModel;
+        NearbySection.BindingContext = _nearbyViewModel = nearbyViewModel;
         ReportBottomSheet.BindingContext = viewModel.Report;
         ReportBottomSheet.StateChanged += OnReportBottomSheetStateChanged;
 #if WINDOWS
@@ -69,6 +75,7 @@ public partial class RoomDetailPage : ContentPage
         }
 
         SyncTravelSection();
+        SyncNearbySection();
         AnimateContent();
     }
 
@@ -79,6 +86,7 @@ public partial class RoomDetailPage : ContentPage
             Dispatcher.Dispatch(() =>
             {
                 SyncTravelSection();
+                SyncNearbySection();
                 AnimateContent();
             });
         }
@@ -95,16 +103,29 @@ public partial class RoomDetailPage : ContentPage
 
         Dispatcher.Dispatch(() =>
         {
-            if (_viewModel.Report.IsOpen && !ReportBottomSheet.IsOpen)
-                ReportBottomSheet.Show();
-            else if (!_viewModel.Report.IsOpen && ReportBottomSheet.IsOpen)
-                ReportBottomSheet.Close();
+            _syncingReportSheet = true;
+            try
+            {
+                if (_viewModel.Report.IsOpen && !ReportBottomSheet.IsOpen)
+                    ReportBottomSheet.Show();
+                else if (!_viewModel.Report.IsOpen && ReportBottomSheet.IsOpen)
+                    ReportBottomSheet.Close();
+            }
+            finally
+            {
+                _syncingReportSheet = false;
+            }
         });
     }
 
     private void OnReportBottomSheetStateChanged(object? sender, Syncfusion.Maui.Toolkit.BottomSheet.StateChangedEventArgs e)
     {
-        if (!ReportBottomSheet.IsOpen && _viewModel.Report.IsOpen)
+        // Show() raises StateChanged (Hidden -> HalfExpanded) before its own IsOpen
+        // flips to true, so only the Hidden state counts as a user dismissal.
+        if (_syncingReportSheet || e.NewState != Syncfusion.Maui.Toolkit.BottomSheet.BottomSheetState.Hidden)
+            return;
+
+        if (_viewModel.Report.IsOpen)
             _viewModel.Report.CloseCommand.Execute(null);
     }
 
@@ -112,6 +133,12 @@ public partial class RoomDetailPage : ContentPage
     {
         if (_viewModel.State == RoomDetailState.Content && _viewModel.Listing is { } listing)
             _travelViewModel.Initialize(listing.Id, listing.Lat, listing.Lng);
+    }
+
+    private void SyncNearbySection()
+    {
+        if (_viewModel.State == RoomDetailState.Content && _viewModel.Listing is { } listing)
+            _nearbyViewModel.Initialize(listing.Id);
     }
 
     private void AnimateContent()
@@ -128,6 +155,7 @@ public partial class RoomDetailPage : ContentPage
         _viewModel.PropertyChanged -= OnDetailStateChanged;
         _viewModel.Report.PropertyChanged -= OnReportStateChanged;
         _travelViewModel.Cancel();
+        _nearbyViewModel.Cancel();
         DetailContent.CancelAnimations();
         DetailContent.Opacity = 1;
         DetailContent.TranslationY = 0;

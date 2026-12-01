@@ -1,8 +1,8 @@
 using System.Globalization;
 using System.Threading.RateLimiting;
 using Microsoft.AspNetCore.RateLimiting;
-using RoomToRentRadar.Api.Features.Amenities;
 using RoomToRentRadar.Api.Features.Auth;
+using RoomToRentRadar.Api.Features.Nearby;
 using RoomToRentRadar.Api.Features.Travel;
 using RoomToRentRadar.Shared.Serialization;
 
@@ -29,8 +29,7 @@ public static class RateLimitResponseWriter
         var problem = policyName switch
         {
             TravelRateLimitPolicy.Name => TravelProblemFactory.RateLimitedProblem(),
-            NearbyAmenitiesRateLimitPolicy.Name =>
-                NearbyAmenitiesProblemFactory.RateLimitedProblem(),
+            NearbyRateLimitPolicy.Name => NearbyProblemFactory.RateLimitedProblem(),
             _ => AuthProblemFactory.RateLimitedProblem()
         };
 
