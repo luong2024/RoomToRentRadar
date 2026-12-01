@@ -131,18 +131,18 @@ public sealed class MockRoomGateway :
         ArgumentException.ThrowIfNullOrWhiteSpace(roomId);
         var (room, _) = FindDetailRoom(roomId);
         var campus = ResolveCampus(campusId);
-        var distanceKm = Distance(campus, room);
+        var straightKm = Distance(campus, room);
         var (drivingMeters, drivingSeconds, walkingMeters, walkingSeconds) =
-            TravelTimeEstimator.EstimateRoadLegs(distanceKm);
+            TravelTimeEstimator.EstimateRoadLegs(straightKm);
         var busSeconds = TravelTimeEstimator.EstimateBusDurationSeconds(drivingSeconds);
 
         var items = new List<TravelTimeItemDto>
         {
-            new(TravelMode.Motorbike, drivingMeters, drivingSeconds, false),
-            new(TravelMode.Bus, drivingMeters, busSeconds, true),
-            new(TravelMode.Walking, walkingMeters, walkingSeconds, false)
+            new(TravelMode.Motorbike, drivingMeters, drivingSeconds, IsEstimate: false),
+            new(TravelMode.Bus, drivingMeters, busSeconds, IsEstimate: true),
+            new(TravelMode.Walking, walkingMeters, walkingSeconds, IsEstimate: false)
         };
-        return Task.FromResult(new TravelTimesDto(campus.Id, distanceKm, false, items));
+        return Task.FromResult(new TravelTimesDto(campus.Id, straightKm, IsFallback: false, items));
     }
 
     private static List<RankedRoom> RankRooms(CampusDto campus, RoomSearchRequest request, string sort)

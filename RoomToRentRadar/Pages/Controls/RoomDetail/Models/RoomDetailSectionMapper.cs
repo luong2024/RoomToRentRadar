@@ -299,25 +299,53 @@ public static class RoomDetailSectionMapper
         return list;
     }
 
-    public static IReadOnlyList<CommuteModeItem> BuildCommuteItems(IReadOnlyList<TravelTimeItemDto> items)
+    public static IReadOnlyList<CommuteModeItem> BuildCommuteItems(
+        IReadOnlyList<TravelTimeItemDto> items,
+        CultureInfo? culture = null)
     {
+        culture ??= CultureInfo.CurrentCulture;
         var result = new List<CommuteModeItem>(items.Count);
         foreach (var item in items)
         {
             int mins = (int)Math.Max(1, Math.Round(item.DurationSeconds / 60.0));
             string timeFormatted = item.IsEstimate
-                ? string.Format(AppResources.GetString("RoomDetail_MinutesEst"), mins)
-                : string.Format(AppResources.GetString("RoomDetail_Minutes"), mins);
+                ? string.Format(culture, AppResources.GetString("RoomDetail_MinutesEst"), mins)
+                : string.Format(culture, AppResources.GetString("RoomDetail_Minutes"), mins);
+            string distanceFormatted = FormatTravelDistance(item.DistanceMeters, culture);
 
             var commuteItem = item.Mode switch
             {
-                TravelMode.Motorbike => new CommuteModeItem(item.Mode, FluentUI.vehicle_motorcycle_24_regular, timeFormatted, AppResources.GetString("TravelMode_Motorbike")),
-                TravelMode.Bus => new CommuteModeItem(item.Mode, FluentUI.vehicle_bus_24_regular, timeFormatted, AppResources.GetString("TravelMode_Bus")),
-                _ => new CommuteModeItem(item.Mode, FluentUI.person_walking_24_regular, timeFormatted, AppResources.GetString("TravelMode_Walking"))
+                TravelMode.Motorbike => new CommuteModeItem(
+                    item.Mode, FluentUI.vehicle_motorcycle_24_regular, timeFormatted, distanceFormatted,
+                    AppResources.GetString("TravelMode_Motorbike")),
+                TravelMode.Bus => new CommuteModeItem(
+                    item.Mode, FluentUI.vehicle_bus_24_regular, timeFormatted, distanceFormatted,
+                    AppResources.GetString("TravelMode_Bus")),
+                _ => new CommuteModeItem(
+                    item.Mode, FluentUI.person_walking_24_regular, timeFormatted, distanceFormatted,
+                    AppResources.GetString("TravelMode_Walking"))
             };
             result.Add(commuteItem);
         }
 
         return result;
+    }
+
+    public static string FormatTravelDistance(int distanceMeters, CultureInfo? culture = null)
+    {
+        culture ??= CultureInfo.CurrentCulture;
+        if (distanceMeters < 1000)
+        {
+            return string.Format(
+                culture,
+                AppResources.GetString("RoomDetail_DistanceMeters"),
+                Math.Max(0, distanceMeters));
+        }
+
+        var km = Math.Round(distanceMeters / 1000.0, 1, MidpointRounding.AwayFromZero);
+        return string.Format(
+            culture,
+            AppResources.GetString("RoomDetail_DistanceKm"),
+            km.ToString("0.0", culture));
     }
 }
