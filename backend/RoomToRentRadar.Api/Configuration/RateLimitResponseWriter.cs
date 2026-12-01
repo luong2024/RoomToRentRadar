@@ -1,6 +1,7 @@
 using System.Globalization;
 using System.Threading.RateLimiting;
 using Microsoft.AspNetCore.RateLimiting;
+using RoomToRentRadar.Api.Features.Amenities;
 using RoomToRentRadar.Api.Features.Auth;
 using RoomToRentRadar.Api.Features.Travel;
 using RoomToRentRadar.Shared.Serialization;
@@ -25,9 +26,13 @@ public static class RateLimitResponseWriter
 
         var policyName = context.HttpContext.GetEndpoint()?.Metadata
             .GetMetadata<EnableRateLimitingAttribute>()?.PolicyName;
-        var problem = policyName == TravelRateLimitPolicy.Name
-            ? TravelProblemFactory.RateLimitedProblem()
-            : AuthProblemFactory.RateLimitedProblem();
+        var problem = policyName switch
+        {
+            TravelRateLimitPolicy.Name => TravelProblemFactory.RateLimitedProblem(),
+            NearbyAmenitiesRateLimitPolicy.Name =>
+                NearbyAmenitiesProblemFactory.RateLimitedProblem(),
+            _ => AuthProblemFactory.RateLimitedProblem()
+        };
 
         context.HttpContext.Response.StatusCode = problem.Status!.Value;
         await context.HttpContext.Response.WriteAsJsonAsync(

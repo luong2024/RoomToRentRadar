@@ -607,6 +607,35 @@ namespace RoomToRentRadar.SqliteDataAccess.Migrations
                         });
                 });
 
+            modelBuilder.Entity("RoomToRentRadar.Domain.Entities.NearbyAmenitiesCacheEntry", b =>
+                {
+                    b.Property<string>("Key")
+                        .HasMaxLength(120)
+                        .HasColumnType("TEXT")
+                        .HasColumnName("cache_key");
+
+                    b.Property<DateTime>("ExpiresAtUtc")
+                        .HasColumnType("TEXT")
+                        .HasColumnName("expires_at_utc");
+
+                    b.Property<DateTime>("FetchedAtUtc")
+                        .HasColumnType("TEXT")
+                        .HasColumnName("fetched_at_utc");
+
+                    b.Property<string>("PayloadJson")
+                        .IsRequired()
+                        .HasColumnType("TEXT")
+                        .HasColumnName("payload_json");
+
+                    b.Property<DateTime>("StaleUntilUtc")
+                        .HasColumnType("TEXT")
+                        .HasColumnName("stale_until_utc");
+
+                    b.HasKey("Key");
+
+                    b.ToTable("nearby_amenities_cache", (string)null);
+                });
+
             modelBuilder.Entity("RoomToRentRadar.Domain.Entities.Notification", b =>
                 {
                     b.Property<Guid>("Id")

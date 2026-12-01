@@ -1,6 +1,7 @@
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.FileProviders;
 using RoomToRentRadar.Api.Configuration;
+using RoomToRentRadar.Api.Features.Amenities;
 using RoomToRentRadar.Api.Features.Auth;
 using RoomToRentRadar.Api.Features.Travel;
 using RoomToRentRadar.Api.Seed;
@@ -40,6 +41,7 @@ builder.Services
     .AddReverseProxySupport(builder.Configuration)
     .AddBearerAuthentication(authTokenOptions)
     .AddTravelRateLimiting()
+    .AddNearbyAmenitiesRateLimiting()
     .AddAuthRateLimiting(builder.Configuration);
 
 builder.Services.AddMemoryCache(cache =>
@@ -60,6 +62,14 @@ if (string.IsNullOrWhiteSpace(app.Configuration["Travel:GoogleRoutesApiKey"]))
         "Travel:GoogleRoutesApiKey is not configured; travel estimates fall back to straight-line distances. " +
         "Configure it with 'dotnet user-secrets set \"Travel:GoogleRoutesApiKey\" \"<key>\" --project RoomToRentRadar.Api' " +
         "or the Travel__GoogleRoutesApiKey environment variable.");
+}
+
+if (string.IsNullOrWhiteSpace(app.Configuration["NearbyAmenities:GooglePlacesApiKey"]))
+{
+    app.Logger.LogWarning(
+        "NearbyAmenities:GooglePlacesApiKey is not configured; nearby amenities are served from the SQLite cache " +
+        "or marked unavailable. Configure it with 'dotnet user-secrets set \"NearbyAmenities:GooglePlacesApiKey\" " +
+        "\"<key>\" --project RoomToRentRadar.Api' or the NearbyAmenities__GooglePlacesApiKey environment variable.");
 }
 
 if (authTokenOptions.IsEphemeralSigningKey)

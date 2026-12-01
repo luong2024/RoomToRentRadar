@@ -99,6 +99,7 @@ public sealed class ListingsApiFactory : WebApplicationFactory<Program>
             "DROP TRIGGER IF EXISTS \"trg_moderation_audit_logs_no_delete\";");
 
         await dbContext.ModerationAuditLogs.ExecuteDeleteAsync();
+        await dbContext.NearbyAmenitiesCache.ExecuteDeleteAsync();
         await dbContext.ListingReports.ExecuteDeleteAsync();
         await dbContext.ListingFavourites.ExecuteDeleteAsync();
         await dbContext.Notifications.ExecuteDeleteAsync();
