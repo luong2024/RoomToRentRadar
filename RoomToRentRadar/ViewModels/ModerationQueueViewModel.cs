@@ -1,4 +1,3 @@
-using System.Collections.ObjectModel;
 using System.Net;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
@@ -12,44 +11,25 @@ using RoomToRentRadar.Shared.Listings;
 
 namespace RoomToRentRadar.ViewModels;
 
-public enum ModerationQueueState
+public partial class ModerationQueueViewModel : ModerationPagedViewModelBase<ModerationQueueItem>
 {
-    Loading,
-    Content,
-    Empty,
-    SignedOut,
-    Denied,
-    Error
-}
-
-public partial class ModerationQueueViewModel : ObservableObject
-{
-    private const int PageSize = 20;
-
-    private readonly IModerationClient _client;
-    private readonly AuthService _authService;
-    private readonly INavigationService _navigationService;
+    private readonly IModerationListingClient _client;
     private readonly IAlertPrompt _alertPrompt;
-    private readonly IErrorHandler _errorHandler;
     private readonly List<ModerationQueueItem> _sessionApproved = [];
 
-    private string? _nextCursor;
-    private CancellationTokenSource? _activeLoadCts;
-    private int _loadGeneration;
     private bool _approving;
 
-    public ObservableCollection<ModerationQueueItem> Items { get; } = [];
-
-    [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(IsLoadingState))]
-    [NotifyPropertyChangedFor(nameof(IsContentState))]
-    [NotifyPropertyChangedFor(nameof(IsEmptyState))]
-    [NotifyPropertyChangedFor(nameof(IsSignedOutState))]
-    [NotifyPropertyChangedFor(nameof(CanSignOut))]
-    [NotifyPropertyChangedFor(nameof(IsDeniedState))]
-    [NotifyPropertyChangedFor(nameof(IsErrorState))]
-    [NotifyPropertyChangedFor(nameof(ShowFilterTabs))]
-    public partial ModerationQueueState State { get; set; }
+    public ModerationQueueViewModel(
+        IModerationListingClient client,
+        AuthService authService,
+        INavigationService navigationService,
+        IAlertPrompt alertPrompt,
+        IErrorHandler errorHandler)
+        : base(authService, navigationService, errorHandler)
+    {
+        _client = client;
+        _alertPrompt = alertPrompt;
+    }
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(IsPendingTab))]
@@ -61,47 +41,7 @@ public partial class ModerationQueueViewModel : ObservableObject
     [NotifyPropertyChangedFor(nameof(LoadMoreText))]
     public partial ListingStatus SelectedStatus { get; set; } = ListingStatus.PendingReview;
 
-    [ObservableProperty]
-    public partial bool IsBusy { get; set; }
-
-    [ObservableProperty]
-    public partial bool HasMore { get; set; }
-
-    [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(HasMessage))]
-    public partial string Message { get; set; }
-
-    public ModerationQueueViewModel(
-        IModerationClient client,
-        AuthService authService,
-        INavigationService navigationService,
-        IAlertPrompt alertPrompt,
-        IErrorHandler errorHandler)
-    {
-        _client = client;
-        _authService = authService;
-        _navigationService = navigationService;
-        _alertPrompt = alertPrompt;
-        _errorHandler = errorHandler;
-        State = ModerationQueueState.Loading;
-        Message = string.Empty;
-    }
-
-    public bool IsLoadingState => State == ModerationQueueState.Loading;
-
-    public bool IsContentState => State == ModerationQueueState.Content;
-
-    public bool IsEmptyState => State == ModerationQueueState.Empty;
-
-    public bool IsSignedOutState => State == ModerationQueueState.SignedOut;
-
     public bool CanSignOut => !IsSignedOutState;
-
-    public bool IsDeniedState => State == ModerationQueueState.Denied;
-
-    public bool IsErrorState => State == ModerationQueueState.Error;
-
-    public bool HasMessage => !string.IsNullOrEmpty(Message);
 
     public bool IsPendingTab => SelectedStatus == ListingStatus.PendingReview;
 
@@ -109,24 +49,28 @@ public partial class ModerationQueueViewModel : ObservableObject
 
     public bool ShowFilterTabs => State is not (ModerationQueueState.SignedOut or ModerationQueueState.Denied);
 
-    public string QueueSummaryText => IsPendingTab
+    public override string QueueSummaryText => IsPendingTab
         ? $"{Items.Count} phòng đang chờ phê duyệt"
         : $"{Items.Count} phòng đã duyệt công khai";
 
-    public string EmptyTitleText => IsPendingTab
+    public override string EmptyTitleText => IsPendingTab
         ? "Không có tin nào chờ duyệt"
         : "Chưa có phòng nào đã duyệt";
 
-    public string EmptySubtitleText => IsPendingTab
+    public override string EmptySubtitleText => IsPendingTab
         ? "Tất cả phòng mới do chủ trọ gửi lên sẽ hiển thị đầy đủ hình ảnh, thông tin và vị trí tại đây."
         : "Các phòng sau khi được duyệt sẽ xuất hiện tại mục này.";
 
-    public string LoadMoreText => IsPendingTab
+    public override string LoadMoreText => IsPendingTab
         ? "Tải thêm tin chờ duyệt"
         : "Tải thêm phòng đã duyệt";
 
-    [RelayCommand]
-    private Task SignInAsync() => _navigationService.GoToLoginAsync();
+    protected override string LoadErrorMessage =>
+        "Không thể tải hàng đợi kiểm duyệt. Kiểm tra kết nối và thử lại.";
+
+    protected override string LoadMoreErrorMessage => "Không thể tải thêm tin chờ duyệt.";
+
+    protected override bool CanLoadMore => !_approving;
 
     [RelayCommand(AllowConcurrentExecutions = false)]
     private async Task SelectPendingTabAsync(CancellationToken cancellationToken)
@@ -137,7 +81,7 @@ public partial class ModerationQueueViewModel : ObservableObject
         }
 
         SelectedStatus = ListingStatus.PendingReview;
-        await ReloadQueueAsync(cancellationToken);
+        await ReloadAsync(cancellationToken);
     }
 
     [RelayCommand(AllowConcurrentExecutions = false)]
@@ -149,147 +93,26 @@ public partial class ModerationQueueViewModel : ObservableObject
         }
 
         SelectedStatus = ListingStatus.Published;
-        await ReloadQueueAsync(cancellationToken);
+        await ReloadAsync(cancellationToken);
     }
 
     [RelayCommand]
     private Task OpenLocationMapAsync(ModerationQueueItem? item)
         => item is { HasCoordinates: true }
-            ? _navigationService.GoToDirectionsAsync(item.Lat, item.Lng, null, null)
+            ? NavigationService.GoToDirectionsAsync(item.Lat, item.Lng, null, null)
             : Task.CompletedTask;
 
     [RelayCommand(AllowConcurrentExecutions = false)]
     private async Task SignOutAsync(CancellationToken cancellationToken)
     {
-        CancelActiveLoads();
-        _loadGeneration++;
-        IsBusy = false;
-        await _authService.SignOutAsync(cancellationToken);
+        InvalidateActiveLoads();
+        await AuthService.SignOutAsync(cancellationToken);
         _sessionApproved.Clear();
         Items.Clear();
         SelectedStatus = ListingStatus.PendingReview;
         OnPropertyChanged(nameof(QueueSummaryText));
         State = ModerationQueueState.SignedOut;
-        await _navigationService.GoToRoleRootAsync(null);
-    }
-
-    [RelayCommand(AllowConcurrentExecutions = false)]
-    private Task LoadAsync(CancellationToken cancellationToken)
-        => ReloadQueueAsync(cancellationToken);
-
-    private async Task ReloadQueueAsync(CancellationToken cancellationToken)
-    {
-        CancelActiveLoads();
-        var generation = ++_loadGeneration;
-        using var linkedCts = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
-        _activeLoadCts = linkedCts;
-        var token = linkedCts.Token;
-
-        Message = string.Empty;
-        Items.Clear();
-        OnPropertyChanged(nameof(QueueSummaryText));
-        _nextCursor = null;
-        HasMore = false;
-        State = ModerationQueueState.Loading;
-        IsBusy = true;
-        try
-        {
-            var role = await _authService.GetCurrentRoleAsync(token);
-            if (generation != _loadGeneration)
-            {
-                return;
-            }
-
-            if (role is null)
-            {
-                State = ModerationQueueState.SignedOut;
-                return;
-            }
-
-            if (role is not (AppUserRole.Moderator or AppUserRole.Admin))
-            {
-                State = ModerationQueueState.Denied;
-                return;
-            }
-
-            await LoadNextPageAsync(generation, token);
-        }
-        catch (OperationCanceledException) when (token.IsCancellationRequested)
-        {
-        }
-        catch (Exception ex)
-        {
-            if (generation != _loadGeneration)
-            {
-                return;
-            }
-
-            if (!TryHandleAccessFailure(ex))
-            {
-                State = ModerationQueueState.Error;
-                Message = "Không thể tải hàng đợi kiểm duyệt. Kiểm tra kết nối và thử lại.";
-                _errorHandler.HandleError(ex);
-            }
-        }
-        finally
-        {
-            if (ReferenceEquals(_activeLoadCts, linkedCts))
-            {
-                _activeLoadCts = null;
-            }
-
-            if (generation == _loadGeneration)
-            {
-                IsBusy = false;
-            }
-        }
-    }
-
-    [RelayCommand(AllowConcurrentExecutions = false)]
-    private async Task LoadMoreAsync(CancellationToken cancellationToken)
-    {
-        if (!HasMore || IsBusy || _approving)
-        {
-            return;
-        }
-
-        var generation = _loadGeneration;
-        using var linkedCts = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
-        _activeLoadCts = linkedCts;
-        var token = linkedCts.Token;
-        IsBusy = true;
-        try
-        {
-            await LoadNextPageAsync(generation, token);
-        }
-        catch (OperationCanceledException) when (token.IsCancellationRequested)
-        {
-        }
-        catch (Exception ex)
-        {
-            if (generation != _loadGeneration)
-            {
-                return;
-            }
-
-            if (!TryHandleAccessFailure(ex))
-            {
-                Message = "Không thể tải thêm tin chờ duyệt.";
-                _errorHandler.HandleError(ex);
-            }
-        }
-        finally
-        {
-            if (ReferenceEquals(_activeLoadCts, linkedCts))
-            {
-                _activeLoadCts = null;
-            }
-
-            if (generation == _loadGeneration)
-            {
-                IsBusy = false;
-            }
-        }
+        await NavigationService.GoToRoleRootAsync(null);
     }
 
     [RelayCommand(AllowConcurrentExecutions = false)]
@@ -300,7 +123,7 @@ public partial class ModerationQueueViewModel : ObservableObject
             return;
         }
 
-        var generation = _loadGeneration;
+        var generation = LoadGeneration;
         _approving = true;
         try
         {
@@ -310,7 +133,7 @@ public partial class ModerationQueueViewModel : ObservableObject
                 "Duyệt tin",
                 "Hủy",
                 cancellationToken);
-            if (!confirmed || generation != _loadGeneration)
+            if (!confirmed || generation != LoadGeneration)
             {
                 return;
             }
@@ -323,7 +146,7 @@ public partial class ModerationQueueViewModel : ObservableObject
                 var approvedSnapshot = item.ToApprovedSnapshot(DateTime.UtcNow);
                 _sessionApproved.RemoveAll(existing => existing.Id == item.Id);
                 _sessionApproved.Insert(0, approvedSnapshot);
-                if (generation != _loadGeneration)
+                if (generation != LoadGeneration)
                 {
                     return;
                 }
@@ -336,7 +159,7 @@ public partial class ModerationQueueViewModel : ObservableObject
             }
             catch (ApiException ex) when (ex.StatusCode == HttpStatusCode.NotFound)
             {
-                if (generation != _loadGeneration)
+                if (generation != LoadGeneration)
                 {
                     return;
                 }
@@ -348,12 +171,12 @@ public partial class ModerationQueueViewModel : ObservableObject
                 if (!TryHandleAccessFailure(ex))
                 {
                     Message = "Không thể duyệt tin. Kiểm tra kết nối và thử lại.";
-                    _errorHandler.HandleError(ex);
+                    ErrorHandler.HandleError(ex);
                 }
             }
             finally
             {
-                if (generation == _loadGeneration)
+                if (generation == LoadGeneration)
                 {
                     IsBusy = false;
                 }
@@ -365,47 +188,16 @@ public partial class ModerationQueueViewModel : ObservableObject
         }
     }
 
-    private void CancelActiveLoads()
+    protected override async Task LoadPageAsync(
+        string? cursor,
+        int generation,
+        CancellationToken cancellationToken)
     {
-        LoadMoreCommand.Cancel();
-        try
-        {
-            _activeLoadCts?.Cancel();
-        }
-        catch (ObjectDisposedException)
-        {
-        }
-
-        _activeLoadCts = null;
-    }
-
-    private bool TryHandleAccessFailure(Exception exception)
-    {
-        if (exception is not ApiException apiException)
-        {
-            return false;
-        }
-
-        switch (apiException.StatusCode)
-        {
-            case HttpStatusCode.Unauthorized:
-                State = ModerationQueueState.SignedOut;
-                return true;
-            case HttpStatusCode.Forbidden:
-                State = ModerationQueueState.Denied;
-                return true;
-            default:
-                return false;
-        }
-    }
-
-    private async Task LoadNextPageAsync(int generation, CancellationToken cancellationToken)
-    {
-        var isFirstPage = _nextCursor is null;
+        var isFirstPage = cursor is null;
         var page = SelectedStatus == ListingStatus.PendingReview
-            ? await _client.GetPendingListingsAsync(PageSize, _nextCursor, cancellationToken)
-            : await _client.GetListingsAsync(SelectedStatus, PageSize, _nextCursor, cancellationToken);
-        if (generation != _loadGeneration)
+            ? await _client.GetPendingListingsAsync(PageSize, cursor, cancellationToken)
+            : await _client.GetListingsAsync(SelectedStatus, PageSize, cursor, cancellationToken);
+        if (generation != LoadGeneration)
         {
             return;
         }
@@ -436,11 +228,11 @@ public partial class ModerationQueueViewModel : ObservableObject
             }
         }
 
-        _nextCursor = page.Pagination.NextCursor;
-        HasMore = page.Pagination.HasMore && _nextCursor is not null;
-        State = Items.Count == 0 ? ModerationQueueState.Empty : ModerationQueueState.Content;
-        OnPropertyChanged(nameof(QueueSummaryText));
+        CompletePage(page.Pagination.NextCursor, page.Pagination.HasMore, generation);
     }
+
+    protected override void OnStateChangedCore(ModerationQueueState value)
+        => OnPropertyChanged(nameof(ShowFilterTabs));
 
     private async Task RemoveApprovedAsync(
         ModerationQueueItem item,

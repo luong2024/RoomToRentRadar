@@ -109,6 +109,10 @@ namespace RoomToRentRadar.SqliteDataAccess.Migrations
                         .HasColumnType("REAL")
                         .HasColumnName("lng");
 
+                    b.Property<DateTime?>("ModerationAlertAt")
+                        .HasColumnType("TEXT")
+                        .HasColumnName("moderation_alert_at");
+
                     b.Property<Guid?>("OwnerId")
                         .HasColumnType("TEXT")
                         .HasColumnName("owner_id");
@@ -146,6 +150,10 @@ namespace RoomToRentRadar.SqliteDataAccess.Migrations
                         .HasColumnName("version");
 
                     b.HasKey("Id");
+
+                    b.HasIndex("OwnerId", "UpdatedAt")
+                        .IsDescending(false, true)
+                        .HasDatabaseName("ix_listings_owner_id_updated_at");
 
                     b.HasIndex("Status", "Bedrooms")
                         .HasDatabaseName("ix_listings_status_bedrooms");

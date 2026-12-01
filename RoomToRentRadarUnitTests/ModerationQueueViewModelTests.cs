@@ -20,7 +20,7 @@ public class ModerationQueueViewModelTests
     [Test]
     public async Task Load_AsModerator_ShowsPendingListings()
     {
-        var client = new FakeModerationClient();
+        var client = new FakeModerationListingClient();
         client.Pages.Enqueue(Page("next-cursor", hasMore: true, Listing("Phòng A"), Listing("Phòng B")));
         var viewModel = CreateViewModel(client, SignedInAs(AppUserRole.Moderator));
 
@@ -42,7 +42,7 @@ public class ModerationQueueViewModelTests
     [Test]
     public async Task Load_AsAdmin_ShowsPendingListings()
     {
-        var client = new FakeModerationClient();
+        var client = new FakeModerationListingClient();
         client.Pages.Enqueue(Page(null, hasMore: false, Listing("Phòng A")));
         var viewModel = CreateViewModel(client, SignedInAs(AppUserRole.Admin));
 
@@ -58,7 +58,7 @@ public class ModerationQueueViewModelTests
     [Test]
     public async Task Load_AsSignedOut_ShowsSignedOutWithoutCallingApi()
     {
-        var client = new FakeModerationClient();
+        var client = new FakeModerationListingClient();
         var viewModel = CreateViewModel(client, new FakeTokenStore());
 
         await viewModel.LoadCommand.ExecuteAsync(null);
@@ -74,7 +74,7 @@ public class ModerationQueueViewModelTests
     [Test]
     public async Task Load_AsStudent_ShowsDeniedWithoutCallingApi()
     {
-        var client = new FakeModerationClient();
+        var client = new FakeModerationListingClient();
         var viewModel = CreateViewModel(client, SignedInAs(AppUserRole.Student));
 
         await viewModel.LoadCommand.ExecuteAsync(null);
@@ -90,7 +90,7 @@ public class ModerationQueueViewModelTests
     [Test]
     public async Task Load_WhenApiForbids_ShowsDenied()
     {
-        var client = new FakeModerationClient
+        var client = new FakeModerationListingClient
         {
             ListException = new ApiException(HttpStatusCode.Forbidden, "Forbidden.", "forbidden")
         };
@@ -104,7 +104,7 @@ public class ModerationQueueViewModelTests
     [Test]
     public async Task Load_WhenApiRejectsToken_ShowsSignedOut()
     {
-        var client = new FakeModerationClient
+        var client = new FakeModerationListingClient
         {
             ListException = new ApiException(HttpStatusCode.Unauthorized, "Unauthorized.", "unauthorized")
         };
@@ -118,7 +118,7 @@ public class ModerationQueueViewModelTests
     [Test]
     public async Task Load_WhenApiFails_ShowsErrorStateWithMessage()
     {
-        var client = new FakeModerationClient { ListException = new HttpRequestException("offline") };
+        var client = new FakeModerationListingClient { ListException = new HttpRequestException("offline") };
         var errorHandler = new FakeErrorHandler();
         var viewModel = CreateViewModel(
             client,
@@ -140,7 +140,7 @@ public class ModerationQueueViewModelTests
     [Test]
     public async Task Load_WhenRoleLookupFails_ShowsErrorState()
     {
-        var client = new FakeModerationClient();
+        var client = new FakeModerationListingClient();
         var tokenStore = new FakeTokenStore
         {
             AccessToken = "test-token",
@@ -163,7 +163,7 @@ public class ModerationQueueViewModelTests
     [Test]
     public async Task Load_WhenQueueIsEmpty_ShowsEmptyState()
     {
-        var client = new FakeModerationClient();
+        var client = new FakeModerationListingClient();
         client.Pages.Enqueue(Page(null, hasMore: false));
         var viewModel = CreateViewModel(client, SignedInAs(AppUserRole.Moderator));
 
@@ -180,7 +180,7 @@ public class ModerationQueueViewModelTests
     [Test]
     public async Task LoadMore_AppendsTheNextPage()
     {
-        var client = new FakeModerationClient();
+        var client = new FakeModerationListingClient();
         client.Pages.Enqueue(Page("cursor-2", hasMore: true, Listing("Phòng A")));
         client.Pages.Enqueue(Page(null, hasMore: false, Listing("Phòng B")));
         var viewModel = CreateViewModel(client, SignedInAs(AppUserRole.Moderator));
@@ -201,7 +201,7 @@ public class ModerationQueueViewModelTests
     [Test]
     public async Task LoadMore_WithoutMorePages_DoesNotCallApi()
     {
-        var client = new FakeModerationClient();
+        var client = new FakeModerationListingClient();
         client.Pages.Enqueue(Page(null, hasMore: false, Listing("Phòng A")));
         var viewModel = CreateViewModel(client, SignedInAs(AppUserRole.Moderator));
         await viewModel.LoadCommand.ExecuteAsync(null);
@@ -215,7 +215,7 @@ public class ModerationQueueViewModelTests
     public async Task Approve_WhenConfirmed_RemovesListingAndShowsConfirmation()
     {
         var listing = Listing("Phòng A");
-        var client = new FakeModerationClient();
+        var client = new FakeModerationListingClient();
         client.Pages.Enqueue(Page(null, hasMore: false, listing));
         var prompt = new FakeAlertPrompt();
         var viewModel = CreateViewModel(client, SignedInAs(AppUserRole.Admin), prompt);
@@ -237,7 +237,7 @@ public class ModerationQueueViewModelTests
     [Test]
     public async Task Approve_WhenCancelled_DoesNotCallApi()
     {
-        var client = new FakeModerationClient();
+        var client = new FakeModerationListingClient();
         client.Pages.Enqueue(Page(null, hasMore: false, Listing("Phòng A")));
         var prompt = new FakeAlertPrompt { ConfirmResult = false };
         var viewModel = CreateViewModel(client, SignedInAs(AppUserRole.Admin), prompt);
@@ -256,7 +256,7 @@ public class ModerationQueueViewModelTests
     [Test]
     public async Task Approve_WhenListingWasAlreadyProcessed_ShowsReloadMessage()
     {
-        var client = new FakeModerationClient
+        var client = new FakeModerationListingClient
         {
             ApproveException = new ApiException(HttpStatusCode.Conflict, "Invalid transition.", "listing_status_conflict")
         };
@@ -278,7 +278,7 @@ public class ModerationQueueViewModelTests
     [Test]
     public async Task Approve_WhenListingNoLongerExists_RemovesIt()
     {
-        var client = new FakeModerationClient
+        var client = new FakeModerationListingClient
         {
             ApproveException = new ApiException(HttpStatusCode.NotFound, "Listing not found.", "listing_not_found")
         };
@@ -299,7 +299,7 @@ public class ModerationQueueViewModelTests
     [Test]
     public async Task SignOut_ClearsItemsAndTransitionsToSignedOutState()
     {
-        var client = new FakeModerationClient();
+        var client = new FakeModerationListingClient();
         client.Pages.Enqueue(Page(null, hasMore: false, Listing("Phòng A")));
         var viewModel = CreateViewModel(client, SignedInAs(AppUserRole.Admin));
         await viewModel.LoadCommand.ExecuteAsync(null);
@@ -318,7 +318,7 @@ public class ModerationQueueViewModelTests
     [Test]
     public async Task Approve_WhenTheLastVisibleItemIsRemoved_LoadsTheNextPage()
     {
-        var client = new FakeModerationClient();
+        var client = new FakeModerationListingClient();
         client.Pages.Enqueue(Page("cursor-2", hasMore: true, Listing("Phòng A")));
         client.Pages.Enqueue(Page(null, hasMore: false, Listing("Phòng B")));
         var viewModel = CreateViewModel(client, SignedInAs(AppUserRole.Admin));
@@ -337,7 +337,7 @@ public class ModerationQueueViewModelTests
     [Test]
     public async Task Approve_WhenApiForbids_ShowsDenied()
     {
-        var client = new FakeModerationClient
+        var client = new FakeModerationListingClient
         {
             ApproveException = new ApiException(HttpStatusCode.Forbidden, "Forbidden.", "forbidden")
         };
@@ -355,7 +355,7 @@ public class ModerationQueueViewModelTests
     {
         var navigationService = new FakeNavigationService();
         var viewModel = CreateViewModel(
-            new FakeModerationClient(),
+            new FakeModerationListingClient(),
             new FakeTokenStore(),
             navigationService: navigationService);
 
@@ -368,7 +368,7 @@ public class ModerationQueueViewModelTests
     public async Task SelectPublishedTabCommand_LoadsPublishedListingsAndUpdatesTabFlags()
     {
         // Arrange
-        var client = new FakeModerationClient();
+        var client = new FakeModerationListingClient();
         client.Pages.Enqueue(Page(null, hasMore: false, Listing("Phòng chờ duyệt")));
         client.Pages.Enqueue(Page(null, hasMore: false, Listing("Phòng đã duyệt") with { Status = ListingStatus.Published }));
         var viewModel = CreateViewModel(client, SignedInAs(AppUserRole.Admin));
@@ -398,7 +398,7 @@ public class ModerationQueueViewModelTests
         // Arrange
         var navigationService = new FakeNavigationService();
         var viewModel = CreateViewModel(
-            new FakeModerationClient(),
+            new FakeModerationListingClient(),
             SignedInAs(AppUserRole.Moderator),
             navigationService: navigationService);
         var itemWithCoordinates = new ModerationQueueItem(
@@ -494,7 +494,7 @@ public class ModerationQueueViewModelTests
         var pendingStarted = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         var pendingResponse = new TaskCompletionSource<ModerationListingQueueDto>(TaskCreationOptions.RunContinuationsAsynchronously);
         CancellationToken observedPendingToken = default;
-        var client = new FakeModerationClient
+        var client = new FakeModerationListingClient
         {
             PendingOverride = cancellationToken =>
             {
@@ -587,7 +587,7 @@ public class ModerationQueueViewModelTests
             UpdatedAt = new DateTime(2026, 11, 25, 18, 20, 0, DateTimeKind.Utc)
         };
 
-        var client = new FakeModerationClient();
+        var client = new FakeModerationListingClient();
         client.Pages.Enqueue(Page(null, hasMore: false, newlyApprovedFirst, newlyApprovedLatest, remainingPending));
         client.Pages.Enqueue(Page(null, hasMore: false, olderPublished, serverApprovedFirst));
 
@@ -615,7 +615,7 @@ public class ModerationQueueViewModelTests
     }
 
     private static ModerationQueueViewModel CreateViewModel(
-        FakeModerationClient client,
+        FakeModerationListingClient client,
         FakeTokenStore tokenStore,
         FakeAlertPrompt? prompt = null,
         FakeNavigationService? navigationService = null,
@@ -642,7 +642,7 @@ public class ModerationQueueViewModelTests
     private static ModerationListingQueueDto Page(string? nextCursor, bool hasMore, params ModerationListingDto[] items)
         => new(items, new PaginationInfo(20, nextCursor, hasMore));
 
-    private sealed class FakeModerationClient : IModerationClient
+    private sealed class FakeModerationListingClient : IModerationListingClient
     {
         public Queue<ModerationListingQueueDto> Pages { get; } = new();
 

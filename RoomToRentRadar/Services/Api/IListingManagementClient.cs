@@ -1,10 +1,12 @@
 using RoomToRentRadar.Shared.Listings;
+using RoomToRentRadar.Shared.Moderation;
 
 namespace RoomToRentRadar.Services.Api;
 
 public interface IListingManagementClient
 {
     Task<IReadOnlyList<ManagedListingDto>> GetMineAsync(CancellationToken cancellationToken = default);
+    Task<IReadOnlyList<LandlordModerationAlertDto>> GetModerationAlertsAsync(CancellationToken cancellationToken = default);
     Task<ManagedListingDto> GetManagedAsync(Guid id, CancellationToken cancellationToken = default);
     Task<ManagedListingDto> CreateAsync(ListingFormSubmission form, CancellationToken cancellationToken = default);
     Task<ManagedListingDto> UpdateAsync(Guid id, ListingFormSubmission form, CancellationToken cancellationToken = default);

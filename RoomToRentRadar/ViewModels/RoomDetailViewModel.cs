@@ -2,6 +2,7 @@ using System.Collections.ObjectModel;
 using System.Globalization;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
+using RoomToRentRadar.Models;
 using RoomToRentRadar.Services;
 using RoomToRentRadar.Services.Auth;
 using RoomToRentRadar.Services.ErrorHandling;
@@ -72,6 +73,7 @@ public partial class RoomDetailViewModel : ObservableObject, IQueryAttributable
     private readonly INavigationService _navigationService;
     private readonly IFavouritesService _favouritesService;
     private readonly IUndoService _undoService;
+    private readonly AuthService _authService;
 
     private Guid? _listingId;
 
@@ -185,6 +187,7 @@ public partial class RoomDetailViewModel : ObservableObject, IQueryAttributable
         INavigationService navigationService,
         IFavouritesService favouritesService,
         IUndoService undoService,
+        AuthService authService,
         RoomReportViewModel reportViewModel)
     {
         _apiClient = apiClient;
@@ -193,6 +196,7 @@ public partial class RoomDetailViewModel : ObservableObject, IQueryAttributable
         _navigationService = navigationService;
         _favouritesService = favouritesService;
         _undoService = undoService;
+        _authService = authService;
         Report = reportViewModel;
         Report.PropertyChanged += OnReportPropertyChanged;
         PostedOnText = string.Empty;
@@ -258,6 +262,8 @@ public partial class RoomDetailViewModel : ObservableObject, IQueryAttributable
     public bool IsPhoneVisible => !string.IsNullOrEmpty(LandlordPhone);
 
     public bool IsSignInPromptVisible => IsContentVisible && !IsPhoneVisible;
+
+    public bool IsReportVisible => _authService.CurrentRole == AppUserRole.Student;
 
     public bool HasSimilarRooms => SimilarRooms.Count > 0;
 
@@ -403,6 +409,10 @@ public partial class RoomDetailViewModel : ObservableObject, IQueryAttributable
     [RelayCommand(AllowConcurrentExecutions = false)]
     private async Task RefreshFavouriteAsync(CancellationToken cancellationToken)
     {
+        // The session can change while this page sits in the back stack, e.g. after
+        // signing in from the contact card; the report orb follows the new role.
+        OnPropertyChanged(nameof(IsReportVisible));
+
         // Returning to a cached detail page must reflect changes made under the
         // same account elsewhere, e.g. after signing in or on another device.
         if (_listingId is not { } listingId || State != RoomDetailState.Content)

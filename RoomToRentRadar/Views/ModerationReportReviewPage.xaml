@@ -1,0 +1,283 @@
+<?xml version="1.0" encoding="utf-8" ?>
+<ContentPage xmlns="http://schemas.microsoft.com/dotnet/2021/maui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2009/xaml"
+             xmlns:vm="clr-namespace:RoomToRentRadar.ViewModels"
+             xmlns:models="clr-namespace:RoomToRentRadar.Models"
+             xmlns:controls="clr-namespace:RoomToRentRadar.Controls"
+             xmlns:buttons="clr-namespace:Syncfusion.Maui.Toolkit.Buttons;assembly=Syncfusion.Maui.Toolkit"
+             xmlns:progressBar="clr-namespace:Syncfusion.Maui.Toolkit.ProgressBar;assembly=Syncfusion.Maui.Toolkit"
+             xmlns:moderation="clr-namespace:RoomToRentRadar.Shared.Moderation;assembly=RoomToRentRadar.Shared"
+             x:Class="RoomToRentRadar.Views.ModerationReportReviewPage"
+             x:DataType="vm:ModerationReportReviewViewModel"
+             Title="Chi tiết báo cáo"
+             Shell.TabBarIsVisible="False"
+             SafeAreaEdges="Container">
+    <ContentPage.Resources>
+        <Color x:Key="WarmAccentDark">#F2B872</Color>
+    </ContentPage.Resources>
+
+    <Grid>
+        <controls:LiquidBackdropView />
+
+        <Grid RowDefinitions="Auto,*" RowSpacing="0">
+            <!-- Floating Liquid Glass Header -->
+            <ContentView Padding="16,10,16,6">
+                <Border Style="{StaticResource LiquidFloatingPanel}" Padding="12,10" MaximumWidthRequest="1020">
+                    <Grid ColumnDefinitions="Auto,*" ColumnSpacing="12">
+                        <Border Style="{StaticResource LiquidOrbBorder}"
+                                AutomationId="ModerationReportReviewBack"
+                                SemanticProperties.Description="Quay lại hàng đợi báo cáo">
+                            <Border.GestureRecognizers>
+                                <TapGestureRecognizer Command="{Binding GoBackCommand}" />
+                            </Border.GestureRecognizers>
+                            <Image Source="back_icon.png" WidthRequest="18" HeightRequest="18"
+                                   HorizontalOptions="Center" VerticalOptions="Center" />
+                        </Border>
+                        <VerticalStackLayout Grid.Column="1" Spacing="1" VerticalOptions="Center">
+                            <Label Text="KIỂM DUYỆT · BÁO CÁO"
+                                   Style="{StaticResource Eyebrow}"
+                                   TextColor="{AppThemeBinding Light={StaticResource Brand}, Dark={StaticResource BrandDark}}" />
+                            <Label Text="Chi tiết nhóm báo cáo"
+                                   Style="{StaticResource ScreenTitle}" FontSize="19"
+                                   SemanticProperties.HeadingLevel="Level1" />
+                        </VerticalStackLayout>
+                    </Grid>
+                </Border>
+            </ContentView>
+
+            <!-- Initial loading -->
+            <VerticalStackLayout Grid.Row="1" IsVisible="{Binding IsInitialLoading}" Spacing="12"
+                                 VerticalOptions="Center" HorizontalOptions="Center" Padding="24">
+                <ActivityIndicator IsRunning="{Binding IsInitialLoading}" Color="{StaticResource Accent}" />
+                <Label Text="Đang tải chi tiết báo cáo…" Style="{StaticResource Caption}" FontSize="13" />
+            </VerticalStackLayout>
+
+            <!-- Blocking error -->
+            <ScrollView Grid.Row="1" Padding="20" IsVisible="{Binding HasBlockingError}">
+                <Border Padding="24,28" StrokeShape="RoundRectangle 22" VerticalOptions="Start" MaximumWidthRequest="460" HorizontalOptions="Fill">
+                    <VerticalStackLayout Spacing="12">
+                        <Label Text="Không thể xem nhóm báo cáo" FontSize="22" FontFamily="FontSemiBold" />
+                        <Label Text="{Binding Message}" Style="{StaticResource Caption}" FontSize="13.5" LineHeight="1.35" />
+                        <HorizontalStackLayout Spacing="10">
+                            <buttons:SfButton Text="Thử lại" Command="{Binding LoadCommand}" HorizontalOptions="Start" />
+                            <buttons:SfButton Text="Quay lại" Command="{Binding GoBackCommand}"
+                                              Style="{StaticResource OutlineSfButton}" HorizontalOptions="Start" />
+                        </HorizontalStackLayout>
+                    </VerticalStackLayout>
+                </Border>
+            </ScrollView>
+
+            <!-- Dashboard content -->
+            <ScrollView Grid.Row="1" IsVisible="{Binding IsContentVisible}">
+                <VerticalStackLayout Padding="20,10,20,32" Spacing="16"
+                                     MaximumWidthRequest="1020" HorizontalOptions="Fill">
+
+                    <progressBar:SfLinearProgressBar IsIndeterminate="{Binding IsBusy}" IsVisible="{Binding IsBusy}" />
+
+                    <Border Padding="14,10" StrokeShape="RoundRectangle 14"
+                            IsVisible="{Binding HasMessage}" StrokeThickness="1"
+                            Stroke="{AppThemeBinding Light={StaticResource Line}, Dark={StaticResource LineDark}}"
+                            BackgroundColor="{AppThemeBinding Light={StaticResource SoftSurface}, Dark={StaticResource SoftSurfaceDark}}">
+                        <Label Text="{Binding Message}" FontFamily="FontSemiBold" FontSize="12.5"
+                               TextColor="{AppThemeBinding Light={StaticResource BodyInk}, Dark={StaticResource InkDark}}"
+                               SemanticProperties.Description="Thông báo xử lý báo cáo" />
+                    </Border>
+
+                    <!-- 1. Group summary -->
+                    <Border Padding="18" StrokeThickness="1" StrokeShape="RoundRectangle 20"
+                            Stroke="{AppThemeBinding Light={StaticResource Line}, Dark={StaticResource LineDark}}"
+                            BackgroundColor="{AppThemeBinding Light={StaticResource Surface}, Dark={StaticResource SurfaceDark}}">
+                        <VerticalStackLayout Spacing="14">
+                            <Grid ColumnDefinitions="*,Auto" ColumnSpacing="10">
+                                <Label Text="{Binding Title}" FontFamily="FontSemiBold" FontSize="18"
+                                       CharacterSpacing="-0.3"
+                                       TextColor="{AppThemeBinding Light={StaticResource Ink}, Dark={StaticResource InkDark}}" />
+                                <Border Grid.Column="1" Padding="11,4" StrokeThickness="0" StrokeShape="RoundRectangle 10"
+                                        VerticalOptions="Center"
+                                        BackgroundColor="{AppThemeBinding Light={StaticResource WarmSoft}, Dark={StaticResource WarmSoftDark}}">
+                                    <Border.Triggers>
+                                        <DataTrigger TargetType="Border" Binding="{Binding IsListingHiddenOrRemoved}" Value="True">
+                                            <Setter Property="BackgroundColor" Value="{AppThemeBinding Light={StaticResource DangerSoft}, Dark={StaticResource DangerSoftDark}}" />
+                                        </DataTrigger>
+                                        <DataTrigger TargetType="Border" Binding="{Binding IsListingPublished}" Value="True">
+                                            <Setter Property="BackgroundColor" Value="{AppThemeBinding Light={StaticResource AvailableBg}, Dark={StaticResource AvailableBgDark}}" />
+                                        </DataTrigger>
+                                    </Border.Triggers>
+                                    <Label Text="{Binding ListingStatusText}" FontFamily="FontSemiBold" FontSize="12"
+                                           TextColor="{AppThemeBinding Light={StaticResource WarmAccent}, Dark={StaticResource WarmAccentDark}}">
+                                        <Label.Triggers>
+                                            <DataTrigger TargetType="Label" Binding="{Binding IsListingHiddenOrRemoved}" Value="True">
+                                                <Setter Property="TextColor" Value="{AppThemeBinding Light={StaticResource Danger}, Dark={StaticResource DangerDark}}" />
+                                            </DataTrigger>
+                                            <DataTrigger TargetType="Label" Binding="{Binding IsListingPublished}" Value="True">
+                                                <Setter Property="TextColor" Value="{AppThemeBinding Light={StaticResource Available}, Dark={StaticResource AvailableDark}}" />
+                                            </DataTrigger>
+                                        </Label.Triggers>
+                                    </Label>
+                                </Border>
+                            </Grid>
+
+                            <Grid ColumnDefinitions="*,*" ColumnSpacing="12">
+                                <Border Padding="14,11" StrokeThickness="0" StrokeShape="RoundRectangle 14"
+                                        BackgroundColor="{AppThemeBinding Light={StaticResource AccentSoft}, Dark={StaticResource AccentSoftDark}}">
+                                    <VerticalStackLayout Spacing="3">
+                                        <Label Text="TÌNH TRẠNG" Style="{StaticResource Eyebrow}"
+                                               TextColor="{AppThemeBinding Light={StaticResource AccentPressed}, Dark={StaticResource AccentDark}}" />
+                                        <Label Text="{Binding SummaryText}" FontFamily="FontSemiBold" FontSize="13.5"
+                                               TextColor="{AppThemeBinding Light={StaticResource Ink}, Dark={StaticResource InkDark}}" />
+                                    </VerticalStackLayout>
+                                </Border>
+                                <Border Grid.Column="1" Padding="14,11" StrokeThickness="0" StrokeShape="RoundRectangle 14"
+                                        BackgroundColor="{AppThemeBinding Light={StaticResource SoftSurface}, Dark={StaticResource SoftSurfaceDark}}">
+                                    <VerticalStackLayout Spacing="3">
+                                        <Label Text="BÁO CÁO SỚM NHẤT" Style="{StaticResource Eyebrow}"
+                                               TextColor="{AppThemeBinding Light={StaticResource Accent}, Dark={StaticResource AccentDark}}" />
+                                        <Label Text="{Binding OldestReportText}" FontFamily="FontSemiBold" FontSize="13"
+                                               TextColor="{AppThemeBinding Light={StaticResource Ink}, Dark={StaticResource InkDark}}" />
+                                    </VerticalStackLayout>
+                                </Border>
+                            </Grid>
+
+                            <Border Padding="14,10" StrokeThickness="1" StrokeShape="RoundRectangle 14"
+                                    Stroke="{AppThemeBinding Light={StaticResource Line}, Dark={StaticResource LineDark}}"
+                                    BackgroundColor="Transparent">
+                                <Label Text="{Binding ClaimStateText}" FontFamily="FontSemiBold" FontSize="13"
+                                       TextColor="{AppThemeBinding Light={StaticResource BodyInk}, Dark={StaticResource InkDark}}" />
+                            </Border>
+
+                            <HorizontalStackLayout Spacing="10">
+                                <buttons:SfButton Text="✋ Nhận xử lý"
+                                                  Command="{Binding ClaimCommand}"
+                                                  IsVisible="{Binding CanClaim}"
+                                                  AutomationId="ModerationReportClaim"
+                                                  HeightRequest="42" MinimumHeightRequest="42"
+                                                  Padding="18,0" CornerRadius="14" FontSize="13" />
+                                <buttons:SfButton Text="Hủy nhận"
+                                                  Command="{Binding ReleaseCommand}"
+                                                  IsVisible="{Binding CanRelease}"
+                                                  Style="{StaticResource OutlineSfButton}"
+                                                  HeightRequest="42" MinimumHeightRequest="42"
+                                                  Padding="18,0" CornerRadius="14" FontSize="13" />
+                            </HorizontalStackLayout>
+                        </VerticalStackLayout>
+                    </Border>
+
+                    <!-- 2. Report details -->
+                    <Label Text="Chi tiết báo cáo" Style="{StaticResource SectionTitle}" />
+                    <VerticalStackLayout Spacing="10" BindableLayout.ItemsSource="{Binding Reports}">
+                        <BindableLayout.ItemTemplate>
+                            <DataTemplate x:DataType="models:ModerationReportItem">
+                                <Border Padding="16,14" StrokeThickness="1" StrokeShape="RoundRectangle 16"
+                                        Stroke="{AppThemeBinding Light={StaticResource Line}, Dark={StaticResource LineDark}}"
+                                        BackgroundColor="{AppThemeBinding Light={StaticResource Surface}, Dark={StaticResource SurfaceDark}}">
+                                    <VerticalStackLayout Spacing="8">
+                                        <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="8">
+                                            <Border Padding="10,4" StrokeThickness="0" StrokeShape="RoundRectangle 10"
+                                                    VerticalOptions="Center"
+                                                    BackgroundColor="{AppThemeBinding Light={StaticResource WarmSoft}, Dark={StaticResource WarmSoftDark}}">
+                                                <Label Text="{Binding ReasonText}" FontFamily="FontSemiBold" FontSize="12"
+                                                       TextColor="{AppThemeBinding Light={StaticResource WarmAccent}, Dark={StaticResource WarmAccentDark}}" />
+                                            </Border>
+                                            <Border Grid.Column="2" Padding="10,4" StrokeThickness="0" StrokeShape="RoundRectangle 10"
+                                                    VerticalOptions="Center"
+                                                    BackgroundColor="{AppThemeBinding Light={StaticResource SoftSurface}, Dark={StaticResource SoftSurfaceDark}}">
+                                                <Label Text="{Binding StatusText}" FontFamily="FontSemiBold" FontSize="11.5"
+                                                       TextColor="{AppThemeBinding Light={StaticResource Muted}, Dark={StaticResource MutedDark}}" />
+                                            </Border>
+                                        </Grid>
+                                        <Label Text="{Binding Details}" Style="{StaticResource BodyText}" FontSize="13.5"
+                                               LineHeight="1.35"
+                                               TextColor="{AppThemeBinding Light={StaticResource BodyInk}, Dark={StaticResource InkDark}}" />
+                                        <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
+                                            <Label Text="{Binding ReporterText}" Style="{StaticResource Caption}" FontSize="11.5" />
+                                            <Label Grid.Column="1" Text="{Binding CreatedText}" Style="{StaticResource Caption}" FontSize="11.5" />
+                                        </Grid>
+                                    </VerticalStackLayout>
+                                </Border>
+                            </DataTemplate>
+                        </BindableLayout.ItemTemplate>
+                    </VerticalStackLayout>
+
+                    <!-- 3. Resolution actions -->
+                    <Border Padding="18" StrokeThickness="1" StrokeShape="RoundRectangle 20"
+                            IsVisible="{Binding CanResolve}"
+                            Stroke="{AppThemeBinding Light={StaticResource Line}, Dark={StaticResource LineDark}}"
+                            BackgroundColor="{AppThemeBinding Light={StaticResource Surface}, Dark={StaticResource SurfaceDark}}">
+                        <VerticalStackLayout Spacing="12">
+                            <Label Text="Xử lý nhóm báo cáo" FontFamily="FontSemiBold" FontSize="15"
+                                   TextColor="{AppThemeBinding Light={StaticResource Ink}, Dark={StaticResource InkDark}}" />
+                            <Label Text="Một hành động áp dụng cho toàn bộ báo cáo đang mở của tin này và được ghi vào nhật ký kiểm duyệt."
+                                   Style="{StaticResource Caption}" FontSize="12.5" LineHeight="1.35" />
+
+                            <Grid ColumnDefinitions="*,*" RowDefinitions="Auto,Auto" ColumnSpacing="10" RowSpacing="10">
+                                <buttons:SfButton Text="Bỏ qua báo cáo"
+                                                  Command="{Binding BeginDismissCommand}"
+                                                  Style="{StaticResource OutlineSfButton}"
+                                                  AutomationId="ModerationReportDismiss"
+                                                  HeightRequest="42" MinimumHeightRequest="42"
+                                                  Padding="12,0" CornerRadius="13" FontSize="12.5" />
+                                <buttons:SfButton Grid.Column="1" Text="Cảnh báo chủ trọ"
+                                                  Command="{Binding BeginWarnOwnerCommand}"
+                                                  Style="{StaticResource OutlineSfButton}"
+                                                  AutomationId="ModerationReportWarn"
+                                                  HeightRequest="42" MinimumHeightRequest="42"
+                                                  Padding="12,0" CornerRadius="13" FontSize="12.5" />
+                                <buttons:SfButton Grid.Row="1" Text="Ẩn tin đăng"
+                                                  Command="{Binding BeginHideListingCommand}"
+                                                  Style="{StaticResource OutlineSfButton}"
+                                                  AutomationId="ModerationReportHide"
+                                                  HeightRequest="42" MinimumHeightRequest="42"
+                                                  Padding="12,0" CornerRadius="13" FontSize="12.5" />
+                                <buttons:SfButton Grid.Row="1" Grid.Column="1" Text="Gỡ tin đăng"
+                                                  Command="{Binding BeginRemoveListingCommand}"
+                                                  Style="{StaticResource DangerSoftSfButton}"
+                                                  AutomationId="ModerationReportRemove"
+                                                  HeightRequest="42" MinimumHeightRequest="42"
+                                                  Padding="12,0" CornerRadius="13" FontSize="12.5" />
+                            </Grid>
+                        </VerticalStackLayout>
+                    </Border>
+
+                    <!-- 4. Resolution note editor -->
+                    <Border Padding="18" StrokeThickness="1" StrokeShape="RoundRectangle 20"
+                            IsVisible="{Binding IsActionPanelVisible}"
+                            Stroke="{StaticResource WarmAccentBrush}"
+                            BackgroundColor="{AppThemeBinding Light={StaticResource Surface}, Dark={StaticResource SurfaceDark}}">
+                        <VerticalStackLayout Spacing="12">
+                            <Label Text="{Binding PendingActionTitle, StringFormat='Xác nhận: {0}'}"
+                                   FontFamily="FontSemiBold" FontSize="15"
+                                   TextColor="{AppThemeBinding Light={StaticResource Ink}, Dark={StaticResource InkDark}}" />
+                            <Label Text="Ghi chú xử lý (bắt buộc)"
+                                   Style="{StaticResource Caption}" FontSize="12.5" />
+                            <Border Padding="12,8" StrokeThickness="1" StrokeShape="RoundRectangle 14"
+                                    Stroke="{AppThemeBinding Light={StaticResource Line}, Dark={StaticResource LineDark}}"
+                                    BackgroundColor="{AppThemeBinding Light={StaticResource Canvas}, Dark={StaticResource SurfaceElevatedDark}}">
+                                <Editor Text="{Binding ResolutionNote}"
+                                        MaxLength="{x:Static moderation:ModerationReportLimits.MaximumNoteLength}"
+                                        Placeholder="Mô tả lý do xử lý để lưu vào nhật ký kiểm duyệt…"
+                                        AutoSize="TextChanges" MinimumHeightRequest="90"
+                                        PlaceholderColor="{AppThemeBinding Light={StaticResource Muted}, Dark={StaticResource MutedDark}}"
+                                        TextColor="{AppThemeBinding Light={StaticResource Ink}, Dark={StaticResource InkDark}}"
+                                        BackgroundColor="Transparent" />
+                            </Border>
+                            <Label Text="{Binding NoteLengthText}" Style="{StaticResource Caption}" FontSize="11.5"
+                                   HorizontalTextAlignment="End" />
+                            <HorizontalStackLayout Spacing="10">
+                                <buttons:SfButton Text="Xử lý nhóm báo cáo"
+                                                  Command="{Binding SubmitResolveCommand}"
+                                                  AutomationId="ModerationReportSubmitResolve"
+                                                  HeightRequest="44" MinimumHeightRequest="44"
+                                                  Padding="18,0" CornerRadius="14" FontSize="13" />
+                                <buttons:SfButton Text="Hủy"
+                                                  Command="{Binding CancelResolveCommand}"
+                                                  Style="{StaticResource OutlineSfButton}"
+                                                  HeightRequest="44" MinimumHeightRequest="44"
+                                                  Padding="18,0" CornerRadius="14" FontSize="13" />
+                            </HorizontalStackLayout>
+                        </VerticalStackLayout>
+                    </Border>
+                </VerticalStackLayout>
+            </ScrollView>
+        </Grid>
+    </Grid>
+</ContentPage>

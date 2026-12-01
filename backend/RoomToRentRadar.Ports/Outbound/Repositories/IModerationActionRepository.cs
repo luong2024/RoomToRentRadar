@@ -50,6 +50,15 @@ public interface IModerationActionRepository
         Guid listingId,
         CancellationToken cancellationToken);
 
+    Task<IReadOnlyList<LandlordModerationAlertRow>> GetOwnerAlertsAsync(
+        Guid ownerId,
+        CancellationToken cancellationToken);
+
+    Task SetModerationAlertAsync(
+        Guid listingId,
+        DateTime alertAt,
+        CancellationToken cancellationToken);
+
     Task<int> TransitionListingAsync(
         Guid listingId,
         long expectedVersion,

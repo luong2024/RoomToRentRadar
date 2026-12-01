@@ -176,6 +176,7 @@ internal sealed class ListingManagementService(
         {
             listing.Status = ListingStatus.PendingReview;
             listing.UpdatedAt = DateTime.UtcNow;
+            listing.ModerationAlertAt = null;
             listing.Version++;
             await unitOfWork.SaveChangesAsync(cancellationToken);
         }
@@ -205,6 +206,7 @@ internal sealed class ListingManagementService(
         {
             listing.Status = ListingStatus.Hidden;
             listing.UpdatedAt = DateTime.UtcNow;
+            listing.ModerationAlertAt = null;
             listing.Version++;
             await unitOfWork.SaveChangesAsync(cancellationToken);
         }
@@ -237,6 +239,7 @@ internal sealed class ListingManagementService(
                 listing.LandlordPhone = string.Empty;
                 listing.Status = ListingStatus.Removed;
                 listing.UpdatedAt = DateTime.UtcNow;
+                listing.ModerationAlertAt = null;
                 listing.Version++;
                 repository.RemovePhotoRange(listing.Photos.ToList());
                 await unitOfWork.SaveChangesAsync(cancellationToken);
@@ -279,6 +282,7 @@ internal sealed class ListingManagementService(
         listing.LandlordName = command.LandlordName ?? listing.LandlordName;
         listing.LandlordPhone = command.LandlordPhone ?? listing.LandlordPhone;
         listing.UpdatedAt = DateTime.UtcNow;
+        listing.ModerationAlertAt = null;
         listing.Version++;
 
         // Edited published content has to pass moderation again before it is public.
