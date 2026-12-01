@@ -21,6 +21,10 @@ public interface ICosmosDbContext : IDisposable
 
     ICosmosContainer<RoomPhotoDocument> RoomPhotos { get; }
 
+    ICosmosContainer<SavedSearchDocument> SavedSearches { get; }
+
+    ICosmosContainer<SavedSearchAlertRecordDocument> SavedSearchAlerts { get; }
+
     Container? RoomsContainer { get; }
 
     Task EnsureDatabaseAndContainersAsync(CancellationToken cancellationToken = default);
@@ -28,4 +32,6 @@ public interface ICosmosDbContext : IDisposable
     Task EnsureFavouritesContainerAsync(CancellationToken cancellationToken = default);
 
     Task EnsureRoomPhotosContainerAsync(CancellationToken cancellationToken = default);
+
+    Task EnsureSavedSearchesContainersAsync(CancellationToken cancellationToken = default);
 }

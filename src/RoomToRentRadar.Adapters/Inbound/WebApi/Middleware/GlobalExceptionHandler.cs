@@ -231,6 +231,36 @@ public sealed class GlobalExceptionHandler : IExceptionHandler
                 rateLimitEx.Message,
                 null),
 
+            InvalidSavedSearchException invalidSavedSearchEx => (
+                StatusCodes.Status400BadRequest,
+                "Invalid Saved Search",
+                invalidSavedSearchEx.Message,
+                null),
+
+            SavedSearchNotFoundException savedSearchNotFoundEx => (
+                StatusCodes.Status404NotFound,
+                "Saved Search Not Found",
+                savedSearchNotFoundEx.Message,
+                null),
+
+            SavedSearchAccessDeniedException savedSearchAccessDeniedEx => (
+                StatusCodes.Status403Forbidden,
+                "Saved Search Access Denied",
+                savedSearchAccessDeniedEx.Message,
+                null),
+
+            SavedSearchQuotaExceededException savedSearchQuotaEx => (
+                StatusCodes.Status409Conflict,
+                "Saved Search Quota Exceeded",
+                savedSearchQuotaEx.Message,
+                null),
+
+            AlertDailyLimitExceededException alertDailyLimitEx => (
+                StatusCodes.Status429TooManyRequests,
+                "Daily Alert Limit Exceeded",
+                alertDailyLimitEx.Message,
+                null),
+
             _ => (
                 StatusCodes.Status500InternalServerError,
                 "Internal Server Error",

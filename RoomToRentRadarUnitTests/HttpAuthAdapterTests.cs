@@ -380,6 +380,21 @@ public class HttpAuthAdapterTests
         Assert.That(result, Is.True);
     }
 
+    [Test]
+    public void LogoutAsync_WhenCancelledByCaller_ShouldPropagateOperationCanceledException()
+    {
+        var handler = new StubHttpMessageHandler((_, ct) =>
+            Task.FromCanceled<HttpResponseMessage>(ct));
+
+        using var client = new HttpClient(handler) { BaseAddress = new Uri("https://api.example.com/") };
+        var adapter = new HttpAuthAdapter(client);
+        using var cts = new CancellationTokenSource();
+        cts.Cancel();
+
+        Assert.CatchAsync<OperationCanceledException>(async () =>
+            await adapter.LogoutAsync("valid-token", cts.Token));
+    }
+
     private sealed class StubHttpMessageHandler(
         Func<HttpRequestMessage, CancellationToken, Task<HttpResponseMessage>> handler) : HttpMessageHandler
     {
