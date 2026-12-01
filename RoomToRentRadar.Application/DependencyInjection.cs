@@ -39,6 +39,7 @@ public static class DependencyInjection
         services.AddScoped<IUploadPhotoUseCase, UploadPhotoUseCase>();
         services.AddScoped<IDeletePhotoUseCase, DeletePhotoUseCase>();
         services.AddScoped<ICleanupExpiredPhotosUseCase, CleanupExpiredPhotosUseCase>();
+        services.AddScoped<IReconcileMediaStorageUseCase, MediaReconciliationUseCase>();
         services.AddScoped<ICreateListingUseCase, CreateListingUseCase>();
         services.AddScoped<IGetMyListingUseCase, GetMyListingUseCase>();
         services.AddScoped<IUpdateListingUseCase, UpdateListingUseCase>();

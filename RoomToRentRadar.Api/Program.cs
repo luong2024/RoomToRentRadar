@@ -138,6 +138,8 @@ builder.Services.AddInfrastructure(
 
 // BR-MED-03: hourly sweep of uploads that were never attached to a listing.
 builder.Services.AddHostedService<PhotoCleanupService>();
+// BR-MED-03 / ADR-008: hourly disk ↔ DB reconciliation of orphan media files.
+builder.Services.AddHostedService<MediaReconciliationService>();
 
 // ===== 5. Authentication & authorization =====
 var signingKeyBytes = Encoding.UTF8.GetBytes(jwtSettings.SigningKey);
