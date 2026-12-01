@@ -11,15 +11,18 @@ public sealed class RevokeTokenUseCase : IRevokeTokenUseCase
     private readonly IUserRepository _userRepository;
     private readonly IJwtTokenServicePort _jwtTokenService;
     private readonly ISecurityAuditLoggerPort _auditLogger;
+    private readonly IClock _clock;
 
     public RevokeTokenUseCase(
         IUserRepository userRepository,
         IJwtTokenServicePort jwtTokenService,
-        ISecurityAuditLoggerPort auditLogger)
+        ISecurityAuditLoggerPort auditLogger,
+        IClock clock)
     {
         _userRepository = userRepository;
         _jwtTokenService = jwtTokenService;
         _auditLogger = auditLogger;
+        _clock = clock ?? throw new ArgumentNullException(nameof(clock));
     }
 
     public async Task ExecuteAsync(string userId, RevokeTokenRequest request, CancellationToken ct = default)
@@ -43,7 +46,7 @@ public sealed class RevokeTokenUseCase : IRevokeTokenUseCase
         }
 
         var tokenHash = _jwtTokenService.ComputeTokenHash(request.RefreshToken);
-        user.RevokeRefreshToken(tokenHash, DateTime.UtcNow);
+        user.RevokeRefreshToken(tokenHash, _clock.UtcNow);
 
         await _userRepository.UpdateAsync(user, ct);
         _auditLogger.LogTokenRevoked(user.Id, "UserInitiatedLogout");

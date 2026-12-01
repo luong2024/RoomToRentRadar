@@ -16,6 +16,7 @@ public class RegisterUserUseCaseTests
     private IPasswordHasherPort _passwordHasher = null!;
     private IJwtTokenServicePort _jwtTokenService = null!;
     private ISecurityAuditLoggerPort _auditLogger = null!;
+    private IClock _clock = null!;
     private RegisterUserUseCase _sut = null!;
 
     [SetUp]
@@ -25,6 +26,8 @@ public class RegisterUserUseCaseTests
         _passwordHasher = Substitute.For<IPasswordHasherPort>();
         _jwtTokenService = Substitute.For<IJwtTokenServicePort>();
         _auditLogger = Substitute.For<ISecurityAuditLoggerPort>();
+        _clock = Substitute.For<IClock>();
+        _clock.UtcNow.Returns(_ => DateTime.UtcNow);
 
         _jwtTokenService.RefreshTokenLifetime.Returns(TimeSpan.FromDays(7));
         _jwtTokenService.GenerateRawRefreshToken().Returns("raw-refresh-token");
@@ -32,7 +35,7 @@ public class RegisterUserUseCaseTests
         _jwtTokenService.GenerateAccessToken(Arg.Any<User>(), Arg.Any<DateTime>())
             .Returns(ci => new GeneratedAccessToken("jwt-access-token", "jti-001", ci.Arg<DateTime>().AddMinutes(30)));
 
-        _sut = new RegisterUserUseCase(_userRepository, _passwordHasher, _jwtTokenService, _auditLogger);
+        _sut = new RegisterUserUseCase(_userRepository, _passwordHasher, _jwtTokenService, _auditLogger, _clock);
     }
 
     [Test]
@@ -107,12 +110,13 @@ public class RegisterUserUseCaseTests
             FullName: "Duplicate User",
             Role: "Student");
 
-        Assert.ThrowsAsync<DuplicateEmailException>(
-            async () => await _sut.ExecuteAsync(request));
+        await Assert.ThatAsync(
+            async () => await _sut.ExecuteAsync(request),
+            Throws.TypeOf<DuplicateEmailException>());
     }
 
     [Test]
-    public void ExecuteAsync_AdminRoleSelfRegistration_ThrowsForbiddenRoleException()
+    public async Task ExecuteAsync_AdminRoleSelfRegistration_ThrowsForbiddenRoleException()
     {
         var request = new RegisterUserRequest(
             Email: "hacker@ictu.edu.vn",
@@ -120,12 +124,13 @@ public class RegisterUserUseCaseTests
             FullName: "Fake Admin",
             Role: "Admin");
 
-        Assert.ThrowsAsync<ForbiddenRoleException>(
-            async () => await _sut.ExecuteAsync(request));
+        await Assert.ThatAsync(
+            async () => await _sut.ExecuteAsync(request),
+            Throws.TypeOf<ForbiddenRoleException>());
     }
 
     [Test]
-    public void ExecuteAsync_InvalidRoleIntegerString_ThrowsDomainValidationException()
+    public async Task ExecuteAsync_InvalidRoleIntegerString_ThrowsDomainValidationException()
     {
         var request = new RegisterUserRequest(
             Email: "attacker@ictu.edu.vn",
@@ -133,12 +138,13 @@ public class RegisterUserUseCaseTests
             FullName: "Attacker",
             Role: "999");
 
-        Assert.ThrowsAsync<DomainValidationException>(
-            async () => await _sut.ExecuteAsync(request));
+        await Assert.ThatAsync(
+            async () => await _sut.ExecuteAsync(request),
+            Throws.TypeOf<DomainValidationException>());
     }
 
     [Test]
-    public void ExecuteAsync_LandlordMissingPhoneNumber_ThrowsDomainValidationException()
+    public async Task ExecuteAsync_LandlordMissingPhoneNumber_ThrowsDomainValidationException()
     {
         _userRepository.ExistsByEmailAsync("landlord@gmail.com", Arg.Any<CancellationToken>()).Returns(false);
         _passwordHasher.HashPassword("StrongPass123").Returns("pbkdf2-hashed-password");
@@ -150,8 +156,9 @@ public class RegisterUserUseCaseTests
             Role: "Landlord",
             PhoneNumber: null);
 
-        Assert.ThrowsAsync<DomainValidationException>(
-            async () => await _sut.ExecuteAsync(request));
+        await Assert.ThatAsync(
+            async () => await _sut.ExecuteAsync(request),
+            Throws.TypeOf<DomainValidationException>());
     }
 }
 

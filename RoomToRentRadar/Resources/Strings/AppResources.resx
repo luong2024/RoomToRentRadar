@@ -635,6 +635,12 @@
   <data name="RoomDetail_StraightLineNotice" xml:space="preserve">
     <value>Straight-line distance: {0} km to {1} · travel times are unavailable right now</value>
   </data>
+  <data name="RoomDetail_DistanceKm" xml:space="preserve">
+    <value>{0} km</value>
+  </data>
+  <data name="RoomDetail_DistanceMeters" xml:space="preserve">
+    <value>{0} m</value>
+  </data>
   <data name="RoomDetail_SimilarRoomsNearby" xml:space="preserve">
     <value>Similar rooms nearby</value>
   </data>
@@ -1086,6 +1092,81 @@
   </data>
   <data name="RoomDetail_RelativeOnDate" xml:space="preserve">
     <value>on {0}</value>
+  </data>
+  <data name="Badge_Verified" xml:space="preserve">
+    <value>Verified</value>
+  </data>
+  <data name="Badge_Available" xml:space="preserve">
+    <value>Available</value>
+  </data>
+  <data name="Badge_AlmostFull" xml:space="preserve">
+    <value>Almost Full</value>
+  </data>
+  <data name="Badge_Full" xml:space="preserve">
+    <value>Full</value>
+  </data>
+  <data name="Auth_EmailRequired" xml:space="preserve">
+    <value>Please enter your email address.</value>
+  </data>
+  <data name="Auth_EmailInvalid" xml:space="preserve">
+    <value>Invalid email format (e.g., student@ictu.edu.vn).</value>
+  </data>
+  <data name="Auth_PasswordRequired" xml:space="preserve">
+    <value>Please enter your password.</value>
+  </data>
+  <data name="Auth_PasswordLength" xml:space="preserve">
+    <value>Password must be between 8 and 128 characters.</value>
+  </data>
+  <data name="Auth_PasswordComplexity" xml:space="preserve">
+    <value>Password must include at least one uppercase letter, one lowercase letter, and one number.</value>
+  </data>
+  <data name="Auth_ConfirmPasswordRequired" xml:space="preserve">
+    <value>Please confirm your password.</value>
+  </data>
+  <data name="Auth_PasswordsDoNotMatch" xml:space="preserve">
+    <value>Passwords do not match.</value>
+  </data>
+  <data name="Auth_FullNameMinLength" xml:space="preserve">
+    <value>Full name must be at least 2 characters.</value>
+  </data>
+  <data name="Auth_PhoneRequiredForLandlord" xml:space="preserve">
+    <value>Phone number is required for landlords.</value>
+  </data>
+  <data name="Auth_PhoneInvalidVi" xml:space="preserve">
+    <value>Please enter a valid Vietnamese phone number (e.g. 0912345678 or +84912345678).</value>
+  </data>
+  <data name="Auth_TermsRequired" xml:space="preserve">
+    <value>You must agree to the Terms of Service &amp; Privacy Policy.</value>
+  </data>
+  <data name="Auth_SessionSaveFailed" xml:space="preserve">
+    <value>Unable to securely store your session on this device.</value>
+  </data>
+  <data name="Auth_NavigationFailed" xml:space="preserve">
+    <value>Sign in succeeded, but navigation to home screen failed.</value>
+  </data>
+  <data name="Auth_SignInFailed" xml:space="preserve">
+    <value>Invalid email or password. Please try again.</value>
+  </data>
+  <data name="Auth_SsoFailed" xml:space="preserve">
+    <value>Authentication with ICTU SSO failed. Please try again.</value>
+  </data>
+  <data name="Auth_RegisterFailed" xml:space="preserve">
+    <value>Registration failed. Please check your details.</value>
+  </data>
+  <data name="Auth_ForgotPasswordTitle" xml:space="preserve">
+    <value>Forgot Password</value>
+  </data>
+  <data name="Auth_ForgotPasswordMessage" xml:space="preserve">
+    <value>Password recovery via email is currently under maintenance. Please contact the ICTU Radar administrator.</value>
+  </data>
+  <data name="Auth_Role_Student" xml:space="preserve">
+    <value>Student</value>
+  </data>
+  <data name="Auth_Role_Landlord" xml:space="preserve">
+    <value>Landlord</value>
+  </data>
+  <data name="RoomDetail_ReportComingSoon" xml:space="preserve">
+    <value>Listing report feature is coming soon.</value>
   </data>
   <data name="Gallery_360HeaderFormat" xml:space="preserve">
     <value>360° view · {0} / {1}</value>
@@ -1572,5 +1653,80 @@
   </data>
   <data name="Dir_Step_ArriveAhead" xml:space="preserve">
     <value>Arrive at the room</value>
+  </data>
+  <data name="Report_Title" xml:space="preserve">
+    <value>Report this listing</value>
+  </data>
+  <data name="Report_Close_Description" xml:space="preserve">
+    <value>Close report screen</value>
+  </data>
+  <data name="ReportReason_Scam" xml:space="preserve">
+    <value>Scam or fraud</value>
+  </data>
+  <data name="ReportReason_IncorrectInformation" xml:space="preserve">
+    <value>Incorrect information</value>
+  </data>
+  <data name="ReportReason_AlreadyRented" xml:space="preserve">
+    <value>Already rented</value>
+  </data>
+  <data name="ReportReason_Duplicate" xml:space="preserve">
+    <value>Duplicate listing</value>
+  </data>
+  <data name="ReportReason_InappropriateContent" xml:space="preserve">
+    <value>Inappropriate content</value>
+  </data>
+  <data name="ReportReason_Other" xml:space="preserve">
+    <value>Other</value>
+  </data>
+  <data name="Report_NoteOptional" xml:space="preserve">
+    <value>Note (optional)</value>
+  </data>
+  <data name="Report_NoteRequired" xml:space="preserve">
+    <value>Note (required)</value>
+  </data>
+  <data name="Report_NotePlaceholder" xml:space="preserve">
+    <value>Add details to help our team review this listing...</value>
+  </data>
+  <data name="Report_NoteRequiredError" xml:space="preserve">
+    <value>Please add a note explaining the issue.</value>
+  </data>
+  <data name="Report_NoteTooLongError" xml:space="preserve">
+    <value>Note must be 500 characters or fewer.</value>
+  </data>
+  <data name="Report_SendButton" xml:space="preserve">
+    <value>Send report</value>
+  </data>
+  <data name="Report_ReviewPromise" xml:space="preserve">
+    <value>Our team reviews reports within 24 hours.</value>
+  </data>
+  <data name="Report_Confirmation_Title" xml:space="preserve">
+    <value>Report submitted</value>
+  </data>
+  <data name="Report_Confirmation_Message" xml:space="preserve">
+    <value>Thank you, we will review it within 24 hours.</value>
+  </data>
+  <data name="Report_Confirmation_ReasonLabel" xml:space="preserve">
+    <value>Reason: {0}</value>
+  </data>
+  <data name="Report_Confirmation_Done" xml:space="preserve">
+    <value>Done</value>
+  </data>
+  <data name="Report_Guest_Title" xml:space="preserve">
+    <value>Sign in to report this listing</value>
+  </data>
+  <data name="Report_Guest_Message" xml:space="preserve">
+    <value>Sign in with your account so our moderation team can follow up on your report and prevent spam.</value>
+  </data>
+  <data name="Report_Guest_CreateAccount" xml:space="preserve">
+    <value>Create account</value>
+  </data>
+  <data name="Report_InvalidRoom_Title" xml:space="preserve">
+    <value>Listing unavailable</value>
+  </data>
+  <data name="Report_InvalidRoom_Message" xml:space="preserve">
+    <value>We could not identify the listing to report. Please go back and try again.</value>
+  </data>
+  <data name="Report_Back" xml:space="preserve">
+    <value>Go back</value>
   </data>
 </root>

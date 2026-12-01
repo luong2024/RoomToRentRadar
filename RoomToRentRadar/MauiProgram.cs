@@ -8,6 +8,7 @@ using RoomToRentRadar.Client.Adapters.Caching;
 using RoomToRentRadar.Client.Adapters.Session;
 using RoomToRentRadar.DeviceAdapters;
 using RoomToRentRadar.Services;
+using RoomToRentRadar.Services.Device.Core;
 using RoomToRentRadar.Services.Maps.Core;
 using RoomToRentRadar.Services.Media.Core;
 using RoomToRentRadar.Services.Navigation;
@@ -60,6 +61,7 @@ namespace RoomToRentRadar
             builder.Services.AddSingleton<ISessionStore, MauiSecureSessionStore>();
             builder.Services.AddSingleton<IAppSession, AppSession>();
             builder.Services.AddSingleton<INavigationService, NavigationService>();
+            builder.Services.AddSingleton<IDeviceActions, MauiDeviceActions>();
             builder.Services.AddSingleton<ISearchCriteriaStore, SearchCriteriaStore>();
             builder.Services.AddSingleton<IPreferencesStore, MauiPreferencesStore>();
             builder.Services.AddSingleton<ICampusSelectionService, CampusSelectionService>();

@@ -194,6 +194,7 @@
                             <detail:HouseRulesSectionControl IsVisible="{Binding IsAvailable}" />
                             <detail:LocationTravelTimesControl IsVisible="{Binding IsAvailable}" />
                             <detail:LandlordBlockControl IsVisible="{Binding IsAvailable}" />
+                            <detail:ReportListingActionControl />
                         </VerticalStackLayout>
                     </VerticalStackLayout>
                 </ScrollView>

@@ -1,5 +1,6 @@
 using System.Globalization;
 using RoomToRentRadar.Client.Adapters.Abstractions;
+using RoomToRentRadar.Client.Adapters.Abstractions.Rooms;
 using RoomToRentRadar.Domain.Enums;
 using RoomToRentRadar.Domain.ValueObjects;
 using RoomToRentRadar.PageModels;
@@ -8,6 +9,7 @@ using RoomToRentRadar.Ports.Contracts.Requests.Rooms;
 using RoomToRentRadar.Ports.Contracts.Responses.Campuses;
 using RoomToRentRadar.Ports.Contracts.Responses.Rooms;
 using RoomToRentRadar.Resources.Strings;
+using RoomToRentRadar.Services.Device.Core;
 using RoomToRentRadar.Services.Maps.Core;
 using RoomToRentRadar.Services.Navigation.Core;
 using RoomToRentRadar.Services.Search.Core;
@@ -22,6 +24,8 @@ public partial class MapPageModelTests
     private static readonly CampusDto Tnut = new("TNUT", "Industrial University", "TNUT", 21.54954, 105.84350, false);
 
     private IRoomGateway _rooms = null!;
+    private IRoomDetailGateway _roomDetails = null!;
+    private IRoomTravelTimesGateway _travelTimes = null!;
     private ICampusSelectionService _campus = null!;
     private IAppSession _session = null!;
     private INavigationService _navigation = null!;
@@ -65,6 +69,17 @@ public partial class MapPageModelTests
         _preferences.SetString("map.locationExplained", "1");
         _share = Substitute.For<IShareService>();
         _sessionStore = Substitute.For<ISessionStore>();
+        _roomDetails = Substitute.For<IRoomDetailGateway>();
+        _roomDetails.GetRoomDetailAsync(Arg.Any<string>(), Arg.Any<string?>(), Arg.Any<CancellationToken>())
+            .Returns(call => _rooms.GetRoomDetailAsync(
+                call.ArgAt<string>(0), call.ArgAt<string?>(1), call.ArgAt<CancellationToken>(2)));
+        _roomDetails.GetSimilarRoomsAsync(Arg.Any<string>(), Arg.Any<string?>(), Arg.Any<CancellationToken>())
+            .Returns(call => _rooms.GetSimilarRoomsAsync(
+                call.ArgAt<string>(0), call.ArgAt<string?>(1), call.ArgAt<CancellationToken>(2)));
+        _travelTimes = Substitute.For<IRoomTravelTimesGateway>();
+        _travelTimes.GetRoomTravelTimesAsync(Arg.Any<string>(), Arg.Any<string?>(), Arg.Any<CancellationToken>())
+            .Returns(call => _rooms.GetRoomTravelTimesAsync(
+                call.ArgAt<string>(0), call.ArgAt<string?>(1), call.ArgAt<CancellationToken>(2)));
         _model = CreateModel();
     }
 
@@ -1296,7 +1311,7 @@ public partial class MapPageModelTests
 
     private MapPageModel CreateModel() => new(
         _rooms, _campus, _criteria, _session, _navigation, _location, _preferences, _share,
-        () => new RoomDetailPageModel(_rooms, _sessionStore),
+        () => new RoomDetailPageModel(_roomDetails, _travelTimes, _sessionStore, _navigation, Substitute.For<IDeviceActions>()),
         Substitute.For<IDirectionsGateway>(), Substitute.For<IScreenService>(), TimeSpan.Zero);
 
     private void Grant(GeoPoint position)

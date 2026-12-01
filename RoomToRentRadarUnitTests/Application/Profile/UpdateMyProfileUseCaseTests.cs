@@ -51,10 +51,11 @@ public class UpdateMyProfileUseCaseTests
     [Test]
     public async Task Execute_UnknownCampus_Throws400WithCampusNotFound_NoWrite()
     {
-        var ex = Assert.ThrowsAsync<DomainValidationException>(
-            async () => await _sut.ExecuteAsync(_user.Id, Campus("NOPE")));
+        await Assert.ThatAsync(
+            async () => await _sut.ExecuteAsync(_user.Id, Campus("NOPE")),
+            Throws.TypeOf<DomainValidationException>()
+                .With.Property(nameof(DomainValidationException.ErrorCode)).EqualTo("CAMPUS_NOT_FOUND"));
 
-        Assert.That(ex!.ErrorCode, Is.EqualTo("CAMPUS_NOT_FOUND"));
         await AssertNoWriteAsync();
     }
 
@@ -65,10 +66,11 @@ public class UpdateMyProfileUseCaseTests
         _campusRepository.GetByIdAsync("tnut", Arg.Any<CancellationToken>()).Returns(
             new Campus("TNUT", "Name", "TNUT", 21.5, 105.8, isDefault: false, sortOrder: 8));
 
-        var ex = Assert.ThrowsAsync<DomainValidationException>(
-            async () => await _sut.ExecuteAsync(_user.Id, Campus("tnut")));
+        await Assert.ThatAsync(
+            async () => await _sut.ExecuteAsync(_user.Id, Campus("tnut")),
+            Throws.TypeOf<DomainValidationException>()
+                .With.Property(nameof(DomainValidationException.ErrorCode)).EqualTo("CAMPUS_NOT_FOUND"));
 
-        Assert.That(ex!.ErrorCode, Is.EqualTo("CAMPUS_NOT_FOUND"));
         await AssertNoWriteAsync();
     }
 
@@ -83,10 +85,11 @@ public class UpdateMyProfileUseCaseTests
     [Test]
     public async Task Execute_BlankCampusId_IsValidationError_NoWrite()
     {
-        var ex = Assert.ThrowsAsync<DomainValidationException>(
-            async () => await _sut.ExecuteAsync(_user.Id, Campus("   ")));
+        await Assert.ThatAsync(
+            async () => await _sut.ExecuteAsync(_user.Id, Campus("   ")),
+            Throws.TypeOf<DomainValidationException>()
+                .With.Property(nameof(DomainValidationException.ErrorCode)).Null);
 
-        Assert.That(ex!.ErrorCode, Is.Null);
         await AssertNoWriteAsync();
     }
 
@@ -102,20 +105,18 @@ public class UpdateMyProfileUseCaseTests
     [Test]
     public async Task Execute_UserMissing_ThrowsUserNotFound()
     {
-        Assert.ThrowsAsync<UserNotFoundException>(
-            async () => await _sut.ExecuteAsync("missing", Campus("TNUT")));
-
-        await Task.CompletedTask;
+        await Assert.ThatAsync(
+            async () => await _sut.ExecuteAsync("missing", Campus("TNUT")),
+            Throws.TypeOf<UserNotFoundException>());
     }
 
     [TestCase("")]
     [TestCase("  ")]
     public async Task Execute_BlankUserId_Throws(string userId)
     {
-        Assert.ThrowsAsync<DomainValidationException>(
-            async () => await _sut.ExecuteAsync(userId, Campus("TNUT")));
-
-        await Task.CompletedTask;
+        await Assert.ThatAsync(
+            async () => await _sut.ExecuteAsync(userId, Campus("TNUT")),
+            Throws.TypeOf<DomainValidationException>());
     }
 
     [Test]
@@ -124,10 +125,9 @@ public class UpdateMyProfileUseCaseTests
         _userRepository.UpdateAsync(Arg.Any<User>(), Arg.Any<CancellationToken>())
             .ThrowsAsync(new ConcurrencyConflictException("conflict"));
 
-        Assert.ThrowsAsync<ConcurrencyConflictException>(
-            async () => await _sut.ExecuteAsync(_user.Id, Campus("TNUT")));
-
-        await Task.CompletedTask;
+        await Assert.ThatAsync(
+            async () => await _sut.ExecuteAsync(_user.Id, Campus("TNUT")),
+            Throws.TypeOf<ConcurrencyConflictException>());
     }
 
     [Test]

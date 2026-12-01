@@ -4,6 +4,7 @@ using System.Text.Json;
 using Microsoft.Extensions.DependencyInjection;
 using RoomToRentRadar.Client.Adapters;
 using RoomToRentRadar.Client.Adapters.Abstractions;
+using RoomToRentRadar.Client.Adapters.Abstractions.Rooms;
 using RoomToRentRadar.Client.Adapters.Http;
 using RoomToRentRadar.Client.Adapters.Mocks;
 using RoomToRentRadar.Domain.Enums;
@@ -50,19 +51,20 @@ public class GatewayRegistrationTests
     }
 
     [Test]
-    public void RoomGateway_NetworkDown_ThrowsApiExceptionNetworkError()
+    public async Task RoomGateway_NetworkDown_ThrowsApiExceptionNetworkError()
     {
         var stub = new StubHttpMessageHandler(_ => throw new HttpRequestException("connection refused"));
         var store = new InMemorySessionStore();
-        store.SaveSessionAsync(Tokens("a1", "r1")).GetAwaiter().GetResult();
+        await store.SaveSessionAsync(Tokens("a1", "r1"));
         using var provider = BuildProvider(stub, store);
         var gateway = provider.GetRequiredService<IRoomGateway>();
 
-        var ex = Assert.ThrowsAsync<ApiException>(async () => await gateway.SearchRoomsAsync(new RoomSearchRequest()));
-
-        Assert.That(ex!.IsNetworkError, Is.True);
-        Assert.That(ex.StatusCode, Is.EqualTo((HttpStatusCode)0));
-        Assert.That(ex.InnerException, Is.InstanceOf<HttpRequestException>());
+        await Assert.ThatAsync(
+            async () => await gateway.SearchRoomsAsync(new RoomSearchRequest()),
+            Throws.TypeOf<ApiException>()
+                .With.Property(nameof(ApiException.IsNetworkError)).True
+                .And.Property(nameof(ApiException.StatusCode)).EqualTo((HttpStatusCode)0)
+                .And.Property(nameof(ApiException.InnerException)).InstanceOf<HttpRequestException>());
     }
 
     [Test]
@@ -95,7 +97,7 @@ public class GatewayRegistrationTests
     }
 
     [Test]
-    public void UseMocksTrue_DebugBuild_ResolvesMockRoomAndCampus()
+    public void UseMocksTrue_DebugBuild_ResolvesMockRoomCampusAndReport()
     {
         var services = new ServiceCollection();
         services.AddSingleton<ISessionStore>(new InMemorySessionStore());
@@ -104,8 +106,10 @@ public class GatewayRegistrationTests
 
         Assert.That(provider.GetRequiredService<IRoomGateway>(), Is.InstanceOf<MockRoomGateway>());
         Assert.That(provider.GetRequiredService<ICampusGateway>(), Is.InstanceOf<MockCampusGateway>());
+        Assert.That(provider.GetRequiredService<IReportGateway>(), Is.InstanceOf<MockReportGateway>());
         // The other eight gateways stay Http until their feature tasks ship their own mocks.
-        foreach (var gatewayInterface in FeatureGatewayInterfaces.Where(t => t != typeof(IRoomGateway) && t != typeof(ICampusGateway)))
+        foreach (var gatewayInterface in FeatureGatewayInterfaces.Where(
+            t => t != typeof(IRoomGateway) && t != typeof(ICampusGateway) && t != typeof(IReportGateway)))
         {
             Assert.That(provider.GetRequiredService(gatewayInterface), Is.InstanceOf(HttpTypeFor(gatewayInterface)), gatewayInterface.Name);
         }
@@ -154,6 +158,36 @@ public class GatewayRegistrationTests
         Assert.That(ex!.Message, Is.EqualTo("UseMocks is only allowed in Debug builds."));
     }
 #endif
+
+    [Test]
+    public void SegregatedRoomGateways_ResolveToHttpOrMockAccordingToUseMocks()
+    {
+        var httpServices = new ServiceCollection();
+        httpServices.AddSingleton<ISessionStore>(new InMemorySessionStore());
+        httpServices.AddClientAdapters(new ApiOptions { UseMocks = false }, isDebugBuild: true);
+        using var httpProvider = httpServices.BuildServiceProvider();
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(httpProvider.GetRequiredService<IRoomSearchGateway>(), Is.InstanceOf<HttpRoomGateway>());
+            Assert.That(httpProvider.GetRequiredService<IRoomDetailGateway>(), Is.InstanceOf<HttpRoomGateway>());
+            Assert.That(httpProvider.GetRequiredService<IRoomComparisonGateway>(), Is.InstanceOf<HttpRoomGateway>());
+            Assert.That(httpProvider.GetRequiredService<IRoomTravelTimesGateway>(), Is.InstanceOf<HttpRoomGateway>());
+        });
+
+        var mockServices = new ServiceCollection();
+        mockServices.AddSingleton<ISessionStore>(new InMemorySessionStore());
+        mockServices.AddClientAdapters(new ApiOptions { UseMocks = true }, isDebugBuild: true);
+        using var mockProvider = mockServices.BuildServiceProvider();
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(mockProvider.GetRequiredService<IRoomSearchGateway>(), Is.InstanceOf<MockRoomGateway>());
+            Assert.That(mockProvider.GetRequiredService<IRoomDetailGateway>(), Is.InstanceOf<MockRoomGateway>());
+            Assert.That(mockProvider.GetRequiredService<IRoomComparisonGateway>(), Is.InstanceOf<MockRoomGateway>());
+            Assert.That(mockProvider.GetRequiredService<IRoomTravelTimesGateway>(), Is.InstanceOf<MockRoomGateway>());
+        });
+    }
 
     private static readonly Type[] FeatureGatewayInterfaces = typeof(IRoomGateway).Assembly
         .GetTypes()

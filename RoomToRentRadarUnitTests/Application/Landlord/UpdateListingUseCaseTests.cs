@@ -6,6 +6,7 @@ using RoomToRentRadar.Domain.Enums;
 using RoomToRentRadar.Domain.Exceptions;
 using RoomToRentRadar.Ports.Contracts.Requests.Landlord;
 using RoomToRentRadar.Ports.Contracts.Requests.Listings;
+using RoomToRentRadar.Ports.Outbound.ExternalServices;
 using RoomToRentRadar.Ports.Outbound.Repositories;
 using RoomToRentRadarUnitTests.Application.Photos;
 
@@ -24,6 +25,7 @@ public class UpdateListingUseCaseTests
     private InlineUnitOfWork _unitOfWork = null!;
     private FakePhotoStorage _storage = null!;
     private ITravelTimeCacheRepository _travelTimeCache = null!;
+    private IClock _clock = null!;
     private CapturingLogger<UpdateListingUseCase> _logger = null!;
     private UpdateListingUseCase _useCase = null!;
     private readonly Dictionary<string, RoomPhoto> _photosById = new(StringComparer.Ordinal);
@@ -39,8 +41,10 @@ public class UpdateListingUseCaseTests
         _unitOfWork = new InlineUnitOfWork();
         _storage = new FakePhotoStorage();
         _travelTimeCache = Substitute.For<ITravelTimeCacheRepository>();
+        _clock = Substitute.For<IClock>();
+        _clock.UtcNow.Returns(_ => DateTime.UtcNow);
         _logger = new CapturingLogger<UpdateListingUseCase>();
-        _useCase = new UpdateListingUseCase(_rooms, _photos, _unitOfWork, _storage, _travelTimeCache, _logger);
+        _useCase = new UpdateListingUseCase(_rooms, _photos, _unitOfWork, _storage, _travelTimeCache, _clock, _logger);
 
         _room = AppTestData.NewRoom("room-1", status: ListingStatus.Available, version: 3);
         _photosById.Clear();
@@ -291,10 +295,10 @@ public class UpdateListingUseCaseTests
             Listing = AppTestData.ListingRequest(new[] { "p1", "p2", "p3" }) with { Furnishing = (Furnishing)999 }
         };
 
-        var exception = Assert.ThrowsAsync<DomainValidationException>(
-            async () => await _useCase.ExecuteAsync(command));
-
-        Assert.That(exception!.ErrorCode, Is.EqualTo("INVALID_FURNISHING"));
+        await Assert.ThatAsync(
+            async () => await _useCase.ExecuteAsync(command),
+            Throws.TypeOf<DomainValidationException>()
+                .With.Property(nameof(DomainValidationException.ErrorCode)).EqualTo("INVALID_FURNISHING"));
         await _rooms.DidNotReceiveWithAnyArgs().UpdateAsync(default!, default);
         Assert.That(_unitOfWork.Executions, Is.Zero);
     }

@@ -66,33 +66,5 @@
                 </VerticalStackLayout>
             </Grid>
         </Border>
-
-        <!-- 2. Report Listing Action Link (Touch Target 48dp) -->
-        <Border StrokeThickness="0"
-                BackgroundColor="Transparent"
-                HeightRequest="48"
-                Padding="8,0"
-                HorizontalOptions="Start">
-            <Border.GestureRecognizers>
-                <TapGestureRecognizer Command="{Binding ReportListingCommand}" />
-            </Border.GestureRecognizers>
-            <HorizontalStackLayout Spacing="8" VerticalOptions="Center">
-                <Image WidthRequest="18"
-                       HeightRequest="18"
-                       VerticalOptions="Center">
-                    <Image.Source>
-                        <FontImageSource Glyph="{x:Static fonts:FluentUI.flag_20_regular}"
-                                         FontFamily="{x:Static fonts:FluentUI.FontFamily}"
-                                         Size="18"
-                                         Color="{AppThemeBinding Light={StaticResource TextMutedLight}, Dark={StaticResource TextMutedDark}}" />
-                    </Image.Source>
-                </Image>
-                <Label Text="{loc:LocalizedStrings RoomDetail_ReportListing}"
-                       FontFamily="{StaticResource FontFamilyRegular}"
-                       FontSize="{StaticResource FontSizeBodyMedium}"
-                       TextColor="{AppThemeBinding Light={StaticResource TextMutedLight}, Dark={StaticResource TextMutedDark}}"
-                       VerticalTextAlignment="Center" />
-            </HorizontalStackLayout>
-        </Border>
     </VerticalStackLayout>
 </ContentView>

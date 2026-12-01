@@ -12,6 +12,11 @@ namespace RoomToRentRadar.Infrastructure;
 
 public static class DependencyInjection
 {
+    private static readonly HttpClient SharedRoutingHttpClient = new(new SocketsHttpHandler
+    {
+        PooledConnectionLifetime = TimeSpan.FromMinutes(5)
+    });
+
     public static IServiceCollection AddInfrastructure(
         this IServiceCollection services,
         JwtSettings? jwtSettings = null,
@@ -63,9 +68,9 @@ public static class DependencyInjection
         else
         {
             services.TryAddSingleton<ITravelTimePort>(sp =>
-                new OpenRouteServiceTravelTimeAdapter(new HttpClient(), sp.GetRequiredService<RoutingSettings>()));
+                new OpenRouteServiceTravelTimeAdapter(SharedRoutingHttpClient, sp.GetRequiredService<RoutingSettings>()));
             services.TryAddSingleton<IDirectionsPort>(sp =>
-                new OpenRouteServiceDirectionsAdapter(new HttpClient(), sp.GetRequiredService<RoutingSettings>()));
+                new OpenRouteServiceDirectionsAdapter(SharedRoutingHttpClient, sp.GetRequiredService<RoutingSettings>()));
         }
 
         // No IRoomRepository fallback: SQLite is the only datastore (ADR-002).

@@ -74,10 +74,11 @@ public class ClientAdaptersEndToEndTests
         Assert.That(_sessionExpiredRaised, Is.EqualTo(0));
 
         // The old refresh token is now dead: reuse detection rejects it (and revokes the chain).
-        var ex = Assert.ThrowsAsync<ApiException>(async () =>
-            await _gateway.RefreshTokenAsync(new RefreshTokenRequest(tokens.RefreshToken)));
-        Assert.That(ex!.StatusCode, Is.EqualTo(HttpStatusCode.Unauthorized));
-        Assert.That(ex.ErrorCode, Is.EqualTo("INVALID_TOKEN"));
+        await Assert.ThatAsync(
+            async () => await _gateway.RefreshTokenAsync(new RefreshTokenRequest(tokens.RefreshToken)),
+            Throws.TypeOf<ApiException>()
+                .With.Property(nameof(ApiException.StatusCode)).EqualTo(HttpStatusCode.Unauthorized)
+                .And.Property(nameof(ApiException.ErrorCode)).EqualTo("INVALID_TOKEN"));
     }
 
     [Test]
@@ -108,9 +109,11 @@ public class ClientAdaptersEndToEndTests
         await _gateway.RevokeTokenAsync(new RevokeTokenRequest(tokens.RefreshToken), tokens.AccessToken);
         await _store.SaveSessionAsync(tokens with { AccessToken = CorruptedAccessToken });
 
-        var ex = Assert.ThrowsAsync<ApiException>(async () => await _gateway.GetCurrentUserProfileAsync());
+        await Assert.ThatAsync(
+            async () => await _gateway.GetCurrentUserProfileAsync(),
+            Throws.TypeOf<ApiException>()
+                .With.Property(nameof(ApiException.StatusCode)).EqualTo(HttpStatusCode.Unauthorized));
 
-        Assert.That(ex!.StatusCode, Is.EqualTo(HttpStatusCode.Unauthorized));
         Assert.That(_refreshCalls, Is.EqualTo(1));
         Assert.That(_sessionExpiredRaised, Is.EqualTo(1));
         Assert.That(await _store.HasValidTokenAsync(), Is.False);
@@ -124,11 +127,12 @@ public class ClientAdaptersEndToEndTests
     {
         var tokens = await RegisterAndLoginAsync();
 
-        var ex = Assert.ThrowsAsync<ApiException>(async () =>
-            await _gateway.LoginAsync(new LoginRequest(Email, "WrongPass456")));
+        await Assert.ThatAsync(
+            async () => await _gateway.LoginAsync(new LoginRequest(Email, "WrongPass456")),
+            Throws.TypeOf<ApiException>()
+                .With.Property(nameof(ApiException.StatusCode)).EqualTo(HttpStatusCode.Unauthorized)
+                .And.Property(nameof(ApiException.ErrorCode)).EqualTo("INVALID_CREDENTIALS"));
 
-        Assert.That(ex!.StatusCode, Is.EqualTo(HttpStatusCode.Unauthorized));
-        Assert.That(ex.ErrorCode, Is.EqualTo("INVALID_CREDENTIALS"));
         Assert.That(_refreshCalls, Is.EqualTo(0));
         Assert.That(_sessionExpiredRaised, Is.EqualTo(0));
         Assert.That(await _store.GetRefreshTokenAsync(), Is.EqualTo(tokens.RefreshToken));

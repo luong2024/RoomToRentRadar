@@ -1,0 +1,169 @@
+using System.Net;
+using System.Text;
+using System.Text.Json;
+using RoomToRentRadar.Client.Adapters.Abstractions;
+using RoomToRentRadar.Client.Adapters.Http;
+using RoomToRentRadar.Domain.Enums;
+using RoomToRentRadar.Ports.Contracts.Common;
+using RoomToRentRadar.Ports.Contracts.Requests.Reports;
+using RoomToRentRadar.Ports.Contracts.Responses.Reports;
+
+namespace RoomToRentRadarUnitTests.ClientAdapters.Gateways;
+
+/// <summary>T12.2 / US12 — <c>reportRoom</c> HTTP gateway contract tests (UC-15, BR-RPT-01..03).</summary>
+[TestFixture]
+public class HttpReportGatewayTests
+{
+    private static readonly DateTime FixedCreatedAt = new(2026, 11, 30, 8, 30, 0, DateTimeKind.Utc);
+
+    private static (HttpReportGateway Gateway, StubHttpMessageHandler Stub, HttpClient Client) Create(
+        Func<HttpRequestMessage, HttpResponseMessage> responder)
+    {
+        var stub = new StubHttpMessageHandler(responder);
+        var client = new HttpClient(stub) { BaseAddress = new Uri("http://localhost") };
+        return (new HttpReportGateway(client), stub, client);
+    }
+
+    private static HttpResponseMessage CreatedReport(string id = "rpt-1") => new(HttpStatusCode.Created)
+    {
+        Content = new StringContent(
+            JsonSerializer.Serialize(
+                new ReportCreatedDto(id, ReportStatus.Open, FixedCreatedAt),
+                ApiResponseReader.JsonOptions),
+            Encoding.UTF8,
+            "application/json")
+    };
+
+    private static HttpResponseMessage Problem(HttpStatusCode status, string errorCode, string? errorsJson = null)
+    {
+        var extra = errorsJson is null ? string.Empty : $",\"errors\":{errorsJson}";
+        return new HttpResponseMessage(status)
+        {
+            Content = new StringContent(
+                $$"""{"title":"Error","status":{{(int)status}},"errorCode":"{{errorCode}}"{{extra}}}""",
+                Encoding.UTF8,
+                "application/problem+json")
+        };
+    }
+
+    [Test]
+    public async Task ReportRoomAsync_ValidRequest_PostsCamelCaseJsonWithStringEnumAndReturns201Dto()
+    {
+        var (gateway, stub, client) = Create(_ => CreatedReport("rpt-42"));
+        using var _ = client;
+
+        var result = await gateway.ReportRoomAsync(
+            "room-abc-123",
+            new CreateReportRequest(ReportReason.IncorrectInformation, "Rent differs from phone call."));
+
+        var recorded = stub.Requests.Single();
+        Assert.Multiple(() =>
+        {
+            Assert.That(recorded.Method, Is.EqualTo(HttpMethod.Post));
+            Assert.That(recorded.Path, Is.EqualTo("/api/rooms/room-abc-123/reports"));
+            Assert.That(recorded.BodyAsString, Is.EqualTo("""{"reason":"IncorrectInformation","note":"Rent differs from phone call."}"""));
+            Assert.That(recorded.Authorization, Is.Null, "AuthTokenHandler attaches Bearer, not the gateway.");
+            Assert.That(result.Id, Is.EqualTo("rpt-42"));
+            Assert.That(result.Status, Is.EqualTo(ReportStatus.Open));
+            Assert.That(result.CreatedAtUtc, Is.EqualTo(FixedCreatedAt));
+        });
+    }
+
+    [Test]
+    public async Task ReportRoomAsync_RoomIdWithSpecialCharacters_EscapesPathSegment()
+    {
+        var (gateway, stub, client) = Create(_ => CreatedReport());
+        using var _ = client;
+
+        await gateway.ReportRoomAsync("room/with space", new CreateReportRequest(ReportReason.Scam, null));
+
+        var recorded = stub.Requests.Single();
+        Assert.That(recorded.Uri.AbsoluteUri, Does.EndWith("/api/rooms/room%2Fwith%20space/reports"));
+    }
+
+    [Test]
+    public async Task ReportRoomAsync_NullNote_ReturnsCreatedDto()
+    {
+        var (gateway, stub, client) = Create(_ => CreatedReport("rpt-null-note"));
+        using var _ = client;
+
+        var result = await gateway.ReportRoomAsync("room-1", new CreateReportRequest(ReportReason.AlreadyRented, null));
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(result.Id, Is.EqualTo("rpt-null-note"));
+            Assert.That(stub.Requests.Single().BodyAsString, Is.EqualTo("""{"reason":"AlreadyRented","note":null}"""));
+        });
+    }
+
+    [TestCase(HttpStatusCode.BadRequest, ProblemCodes.ValidationFailed)]
+    [TestCase(HttpStatusCode.Unauthorized, ProblemCodes.Unauthorized)]
+    [TestCase(HttpStatusCode.NotFound, ProblemCodes.RoomNotFound)]
+    [TestCase(HttpStatusCode.Conflict, ProblemCodes.AlreadyReported)]
+    [TestCase(HttpStatusCode.TooManyRequests, ProblemCodes.RateLimited)]
+    public async Task ReportRoomAsync_ProblemDetailsError_ThrowsApiExceptionWithStatusAndErrorCode(
+        HttpStatusCode status,
+        string errorCode)
+    {
+        var (gateway, _, client) = Create(_ => Problem(status, errorCode));
+        using var __ = client;
+
+        var ex = Assert.ThrowsAsync<ApiException>(async () =>
+            await gateway.ReportRoomAsync("room-1", new CreateReportRequest(ReportReason.Scam, null)));
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(ex!.StatusCode, Is.EqualTo(status));
+            Assert.That(ex.ErrorCode, Is.EqualTo(errorCode));
+        });
+
+        await Task.CompletedTask;
+    }
+
+    [Test]
+    public async Task ReportRoomAsync_ValidationErrorWithFieldErrors_PreservesFieldErrorsDictionary()
+    {
+        var (gateway, _, client) = Create(_ =>
+            Problem(HttpStatusCode.BadRequest, ProblemCodes.ValidationFailed, """{"note":["Note is required for Other."]}"""));
+        using var __ = client;
+
+        var ex = Assert.ThrowsAsync<ApiException>(async () =>
+            await gateway.ReportRoomAsync("room-1", new CreateReportRequest(ReportReason.Other, null)));
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(ex!.ErrorCode, Is.EqualTo(ProblemCodes.ValidationFailed));
+            Assert.That(ex.ValidationErrors, Is.Not.Null);
+            Assert.That(ex.ValidationErrors!, Does.ContainKey("note"));
+        });
+
+        await Task.CompletedTask;
+    }
+
+    [TestCase("")]
+    [TestCase("   ")]
+    public async Task ReportRoomAsync_BlankRoomId_ThrowsArgumentException(string roomId)
+    {
+        var (gateway, stub, client) = Create(_ => CreatedReport());
+        using var _ = client;
+
+        Assert.ThrowsAsync<ArgumentException>(async () =>
+            await gateway.ReportRoomAsync(roomId, new CreateReportRequest(ReportReason.Scam, null)));
+        Assert.That(stub.Requests, Is.Empty);
+
+        await Task.CompletedTask;
+    }
+
+    [Test]
+    public async Task ReportRoomAsync_NullRequest_ThrowsArgumentNullException()
+    {
+        var (gateway, stub, client) = Create(_ => CreatedReport());
+        using var _ = client;
+
+        Assert.ThrowsAsync<ArgumentNullException>(async () =>
+            await gateway.ReportRoomAsync("room-1", null!));
+        Assert.That(stub.Requests, Is.Empty);
+
+        await Task.CompletedTask;
+    }
+}

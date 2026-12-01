@@ -16,6 +16,7 @@ public class LoginWithIctuSsoUseCaseTests
     private IIctuSsoVerifierPort _ssoVerifier = null!;
     private IJwtTokenServicePort _jwtTokenService = null!;
     private ISecurityAuditLoggerPort _auditLogger = null!;
+    private IClock _clock = null!;
     private LoginWithIctuSsoUseCase _sut = null!;
 
     [SetUp]
@@ -25,6 +26,8 @@ public class LoginWithIctuSsoUseCaseTests
         _ssoVerifier = Substitute.For<IIctuSsoVerifierPort>();
         _jwtTokenService = Substitute.For<IJwtTokenServicePort>();
         _auditLogger = Substitute.For<ISecurityAuditLoggerPort>();
+        _clock = Substitute.For<IClock>();
+        _clock.UtcNow.Returns(_ => DateTime.UtcNow);
 
         _jwtTokenService.RefreshTokenLifetime.Returns(TimeSpan.FromDays(7));
         _jwtTokenService.GenerateRawRefreshToken().Returns("sso-refresh-token");
@@ -32,7 +35,7 @@ public class LoginWithIctuSsoUseCaseTests
         _jwtTokenService.GenerateAccessToken(Arg.Any<User>(), Arg.Any<DateTime>())
             .Returns(ci => new GeneratedAccessToken("sso-jwt-access-token", "jti-sso-1", ci.Arg<DateTime>().AddMinutes(30)));
 
-        _sut = new LoginWithIctuSsoUseCase(_userRepository, _ssoVerifier, _jwtTokenService, _auditLogger);
+        _sut = new LoginWithIctuSsoUseCase(_userRepository, _ssoVerifier, _jwtTokenService, _auditLogger, _clock);
     }
 
     [Test]
@@ -109,8 +112,9 @@ public class LoginWithIctuSsoUseCaseTests
                 FullName: "Outsider",
                 SubjectId: "sub-999"));
 
-        Assert.ThrowsAsync<DomainValidationException>(
-            async () => await _sut.ExecuteAsync(new IctuSsoLoginRequest("gmail-oidc-token")));
+        await Assert.ThatAsync(
+            async () => await _sut.ExecuteAsync(new IctuSsoLoginRequest("gmail-oidc-token")),
+            Throws.TypeOf<DomainValidationException>());
     }
 }
 
