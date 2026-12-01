@@ -445,6 +445,97 @@
                             </VerticalStackLayout>
                         </Border>
 
+                        <!-- E2. NEARBY AMENITIES -->
+                        <Border x:Name="NearbySection"
+                                x:DataType="vm:RoomDetailNearbyViewModel"
+                                Style="{StaticResource CalmReadingCard}"
+                                Margin="16,0">
+                            <VerticalStackLayout Spacing="12">
+                                <VerticalStackLayout Spacing="2">
+                                    <Label Text="TIỆN ÍCH XUNG QUANH" Style="{StaticResource Eyebrow}" />
+                                    <Label Text="Trường học, chợ, y tế quanh đây" Style="{StaticResource SectionTitle}" />
+                                </VerticalStackLayout>
+
+                                <ActivityIndicator IsRunning="{Binding IsLoadingVisible}"
+                                                   IsVisible="{Binding IsLoadingVisible}"
+                                                   Color="{AppThemeBinding Light={StaticResource Brand}, Dark={StaticResource BrandDark}}"
+                                                   HorizontalOptions="Start" />
+
+                                <Label IsVisible="{Binding IsListingGoneVisible}"
+                                       Text="Tin đăng không còn tồn tại."
+                                       Style="{StaticResource Caption}" />
+
+                                <Label IsVisible="{Binding IsRateLimitedVisible}"
+                                       Text="{Binding RateLimitedMessage}"
+                                       Style="{StaticResource Caption}" />
+
+                                <VerticalStackLayout IsVisible="{Binding IsErrorVisible}" Spacing="8">
+                                    <Label Text="Không tải được tiện ích xung quanh. Anh/Chị thử lại nhé."
+                                           Style="{StaticResource Caption}" />
+                                    <buttons:SfButton Text="Thử lại"
+                                                      Command="{Binding RetryCommand}"
+                                                      Style="{StaticResource SecondaryActionButton}"
+                                                      AutomationId="RetryNearbyButton" />
+                                </VerticalStackLayout>
+
+                                <VerticalStackLayout IsVisible="{Binding IsUnavailableVisible}" Spacing="8">
+                                    <Label Text="Khu vực này chưa có dữ liệu tiện ích."
+                                           Style="{StaticResource Caption}" />
+                                    <buttons:SfButton Text="Thử lại"
+                                                      Command="{Binding RetryCommand}"
+                                                      Style="{StaticResource SecondaryActionButton}"
+                                                      AutomationId="RetryNearbyEmptyButton" />
+                                </VerticalStackLayout>
+
+                                <VerticalStackLayout IsVisible="{Binding HasGroups}" Spacing="12">
+                                    <VerticalStackLayout BindableLayout.ItemsSource="{Binding Groups}" Spacing="12">
+                                        <BindableLayout.ItemTemplate>
+                                            <DataTemplate x:DataType="vm:NearbyCategoryGroupItem">
+                                                <VerticalStackLayout Spacing="8">
+                                                    <Label Text="{Binding CategoryLabel}"
+                                                           FontFamily="FontSemiBold"
+                                                           FontSize="13" />
+                                                    <FlexLayout BindableLayout.ItemsSource="{Binding Items}" Wrap="Wrap">
+                                                        <BindableLayout.ItemTemplate>
+                                                            <DataTemplate x:DataType="vm:NearbyAmenityDisplayItem">
+                                                                <Border Margin="0,0,8,8"
+                                                                        Padding="12,7"
+                                                                        StrokeShape="RoundRectangle 14"
+                                                                        StrokeThickness="1"
+                                                                        Stroke="{AppThemeBinding Light={StaticResource SubtleLine}, Dark={StaticResource LineDark}}"
+                                                                        BackgroundColor="{AppThemeBinding Light={StaticResource BrandTint}, Dark={StaticResource BrandTintDark}}">
+                                                                    <VerticalStackLayout Spacing="1">
+                                                                        <Label Text="{Binding Name}"
+                                                                               FontFamily="FontSemiBold"
+                                                                               FontSize="12.5"
+                                                                               TextColor="{AppThemeBinding Light={StaticResource Brand}, Dark={StaticResource BrandDark}}" />
+                                                                        <Label Text="{Binding DistanceText}"
+                                                                               Style="{StaticResource Caption}"
+                                                                               FontSize="10.5" />
+                                                                    </VerticalStackLayout>
+                                                                </Border>
+                                                            </DataTemplate>
+                                                        </BindableLayout.ItemTemplate>
+                                                    </FlexLayout>
+                                                </VerticalStackLayout>
+                                            </DataTemplate>
+                                        </BindableLayout.ItemTemplate>
+                                    </VerticalStackLayout>
+
+                                    <Label IsVisible="{Binding IsStaleVisible}"
+                                           Text="{Binding StaleNote}"
+                                           Style="{StaticResource Caption}"
+                                           FontSize="11" />
+
+                                    <Label Text="{Binding Attribution}"
+                                           IsVisible="{Binding HasGroups}"
+                                           Style="{StaticResource Caption}"
+                                           FontSize="10.5"
+                                           HorizontalOptions="End" />
+                                </VerticalStackLayout>
+                            </VerticalStackLayout>
+                        </Border>
+
                         <!-- F. CAMPUS COMMUTE & DIRECTIONS -->
                         <Border x:Name="TravelSection"
                                 x:DataType="vm:RoomDetailTravelViewModel"

@@ -4,6 +4,7 @@ using RoomToRentRadar.UseCases.Auth;
 using RoomToRentRadar.UseCases.Favourites;
 using RoomToRentRadar.UseCases.Listings;
 using RoomToRentRadar.UseCases.Moderation;
+using RoomToRentRadar.UseCases.Nearby;
 using RoomToRentRadar.UseCases.Notifications;
 using RoomToRentRadar.UseCases.Photos;
 using RoomToRentRadar.UseCases.Reports;
@@ -23,6 +24,7 @@ public static class UseCaseServiceCollectionExtensions
         services.AddScoped<ISavedSearchAlertUseCase, SavedSearchAlertEvaluator>();
         services.AddScoped<IListingReportsUseCase, ListingReportsService>();
         services.AddScoped<ITravelUseCase, TravelEstimatesService>();
+        services.AddScoped<INearbyAmenitiesUseCase, NearbyAmenitiesService>();
         services.AddScoped<IListingPhotosUseCase, ListingPhotosService>();
         services.AddScoped<IModerationQueueUseCase, ModerationQueueService>();
         services.AddScoped<IModerationActionsUseCase, ModerationActionsService>();

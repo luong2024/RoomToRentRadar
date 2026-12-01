@@ -52,6 +52,7 @@ public static class ServiceCollectionExtensions
         services.AddSingleton<ICampusSelectionStore, PreferencesCampusSelectionStore>();
         services.AddSingleton<IRoomComparisonStore, RoomComparisonStore>();
         services.AddApiClient<ITravelEstimatesClient, TravelEstimatesClient>(TimeSpan.FromSeconds(15));
+        services.AddApiClient<INearbyAmenitiesClient, NearbyAmenitiesClient>(TimeSpan.FromSeconds(15));
         services.AddSingleton<ISavedAreaSearchStore>(provider => new FileSavedAreaSearchStore(
             FileSystem.AppDataDirectory, provider.GetRequiredService<IPreferences>()));
         services.AddSingleton<INavigationService, ShellNavigationService>();
@@ -65,6 +66,7 @@ public static class ServiceCollectionExtensions
         services.AddTransient<HomePage>();
         services.AddTransient<RoomDetailViewModel>();
         services.AddTransient<RoomDetailTravelViewModel>();
+        services.AddTransient<RoomDetailNearbyViewModel>();
         services.AddTransient<RoomReportViewModel>();
         services.AddTransient<RoomDetailPage>();
         services.AddTransient<FavouritesViewModel>();

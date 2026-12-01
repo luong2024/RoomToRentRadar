@@ -1,6 +1,7 @@
 using Microsoft.EntityFrameworkCore;
 using RoomToRentRadar.Domain.Entities;
 using RoomToRentRadar.SqliteDataAccess.Converters;
+using RoomToRentRadar.SqliteDataAccess.Entities;
 
 namespace RoomToRentRadar.SqliteDataAccess;
 
@@ -21,6 +22,7 @@ public sealed class AppDbContext(DbContextOptions<AppDbContext> options) : DbCon
     public DbSet<ListingReport> ListingReports => Set<ListingReport>();
     public DbSet<ListingFavourite> ListingFavourites => Set<ListingFavourite>();
     public DbSet<ModerationAuditLog> ModerationAuditLogs => Set<ModerationAuditLog>();
+    public DbSet<NearbyAmenitiesCacheEntry> NearbyAmenitiesCache => Set<NearbyAmenitiesCacheEntry>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
