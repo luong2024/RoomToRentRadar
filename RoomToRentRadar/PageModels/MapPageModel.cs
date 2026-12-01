@@ -73,6 +73,8 @@ public partial class MapPageModel : BasePageModel
     private readonly INavigationService _navigation;
     private readonly ILocationService _location;
     private readonly IPreferencesStore _preferences;
+    private readonly IShareService _share;
+    private readonly Func<RoomDetailPageModel> _detailFactory;
     private readonly TimeSpan _liveCountDelay;
 
     private bool _initialized;
@@ -109,6 +111,8 @@ public partial class MapPageModel : BasePageModel
         INavigationService navigation,
         ILocationService location,
         IPreferencesStore preferences,
+        IShareService share,
+        Func<RoomDetailPageModel> detailFactory,
         TimeSpan? liveCountDelay = null)
     {
         _rooms = rooms ?? throw new ArgumentNullException(nameof(rooms));
@@ -118,6 +122,8 @@ public partial class MapPageModel : BasePageModel
         _navigation = navigation ?? throw new ArgumentNullException(nameof(navigation));
         _location = location ?? throw new ArgumentNullException(nameof(location));
         _preferences = preferences ?? throw new ArgumentNullException(nameof(preferences));
+        _share = share ?? throw new ArgumentNullException(nameof(share));
+        _detailFactory = detailFactory ?? throw new ArgumentNullException(nameof(detailFactory));
         // Waits for the user to stop tapping before counting the rooms inside.
         _liveCountDelay = liveCountDelay ?? TimeSpan.FromMilliseconds(500);
 
@@ -141,16 +147,19 @@ public partial class MapPageModel : BasePageModel
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(IsBrowsing), nameof(IsDrawing), nameof(ShowControls), nameof(ShowResultChip), nameof(ShowAreaCard), nameof(ShowLocationOff),
         nameof(ShowLocateButton), nameof(ShowClearInEmptyState), nameof(ShowAreaKept))]
+    [NotifyPropertyChangedFor(nameof(ShowTopRow), nameof(ShowListButton))]
     public partial MapMode Mode { get; set; }
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(IsBrowsing), nameof(ShowControls), nameof(ShowResultChip), nameof(ShowAreaCard), nameof(ShowLocationOff),
         nameof(ShowLocateButton))]
+    [NotifyPropertyChangedFor(nameof(ShowTopRow), nameof(ShowListButton))]
     public partial bool IsGuest { get; set; }
 
     /// <summary>The explanation shown before the system asks (BR-LOC-01).</summary>
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(ShowLocationOff), nameof(ShowControls), nameof(ShowLocateButton))]
+    [NotifyPropertyChangedFor(nameof(ShowTopRow), nameof(ShowListButton))]
     public partial bool ShowLocationPrompt { get; set; }
 
     [ObservableProperty]
@@ -171,6 +180,7 @@ public partial class MapPageModel : BasePageModel
     public partial string ShowCampusRoomsText { get; set; } = string.Empty;
 
     [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(ShowListEmpty))]
     public partial bool IsSearching { get; set; }
 
     [ObservableProperty]
@@ -192,7 +202,7 @@ public partial class MapPageModel : BasePageModel
     public partial bool IsTruncated { get; set; }
 
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(HasError), nameof(ShowAreaKept))]
+    [NotifyPropertyChangedFor(nameof(HasError), nameof(ShowAreaKept), nameof(ShowListEmpty))]
     public partial string ErrorText { get; set; } = string.Empty;
 
     [ObservableProperty]
@@ -470,6 +480,7 @@ public partial class MapPageModel : BasePageModel
         }
 
         CancelSearches();
+        CloseRoom();
         HideResult();
         _searchScreenWhenReady = false;
         ShowSearchThisArea = false;
@@ -492,6 +503,12 @@ public partial class MapPageModel : BasePageModel
     {
         if (Mode != MapMode.Drawing)
         {
+            // A tap beside the pins puts the open card away.
+            if (Panel is MapPanel.Preview or MapPanel.Details)
+            {
+                CloseRoom();
+            }
+
             return Task.CompletedTask;
         }
 
@@ -558,7 +575,11 @@ public partial class MapPageModel : BasePageModel
     [RelayCommand]
     private Task BackToListAsync() => _navigation.GoToTabAsync(AppRoutes.Explore);
 
-    protected override void OnLanguageChanged() => UpdateTexts();
+    protected override void OnLanguageChanged()
+    {
+        UpdateTexts();
+        RefreshRooms();
+    }
 
     // ------------------------------------------------------------------ campus and screen
 
@@ -573,6 +594,8 @@ public partial class MapPageModel : BasePageModel
     private void Reset()
     {
         CancelSearches();
+        _listOnly = null;
+        CloseRoom();
         Mode = MapMode.Browse;
         _initialized = false;
         _searchScreenWhenReady = false;
@@ -814,6 +837,8 @@ public partial class MapPageModel : BasePageModel
             _campusSelection.SelectedCampusId, _campusId, StringComparison.Ordinal);
         if (campusChanged)
         {
+            // Its distance and travel times belong to the previous campus.
+            DropSelection();
             ApplyCampus(moveCamera: false);
         }
 
@@ -851,6 +876,7 @@ public partial class MapPageModel : BasePageModel
     private void SearchAroundCampus()
     {
         CancelSearches();
+        DropSelection();
         HideResult();
         ShowSearchThisArea = false;
         _aroundUser = false;
@@ -911,12 +937,13 @@ public partial class MapPageModel : BasePageModel
 
         try
         {
-            var result = await _rooms.SearchRoomsInAreaAsync(
-                AreaSearchRequestFactory.Create(_criteria.Current, _campusId, area), search.Token);
+            var request = AreaSearchRequestFactory.Create(_criteria.Current, _campusId, area);
+            var result = await _rooms.SearchRoomsInAreaAsync(request, search.Token);
 
             // A newer search replaced this one: its answer is the only one that counts.
             if (search == _search)
             {
+                _resultSort = request.Sort;
                 ShowResultOf(result);
             }
         }
@@ -928,6 +955,8 @@ public partial class MapPageModel : BasePageModel
             _searchError = exception;
             IsOffline = exception is ApiException { IsNetworkError: true };
             ErrorText = ErrorMessageMapper.Map(exception, null);
+            // The error card must not hide behind a room that may no longer match.
+            DropSelection();
         }
         finally
         {
@@ -944,6 +973,7 @@ public partial class MapPageModel : BasePageModel
         IsEmptyResult = result.TotalCount == 0;
         IsTruncated = result.Truncated;
         UpdateTexts();
+        ShowRooms(result.Items);
         HasResult = true;
     }
 
@@ -958,6 +988,7 @@ public partial class MapPageModel : BasePageModel
         _searchError = null;
         ErrorText = string.Empty;
         IsOffline = false;
+        HideRooms();
     }
 
     private void CancelSearches()

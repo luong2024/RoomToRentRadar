@@ -1316,4 +1316,61 @@
   <data name="Map_AreaKept" xml:space="preserve">
     <value>Vùng bạn vẽ vẫn được giữ.</value>
   </data>
+  <data name="Map_ListRoomsOne" xml:space="preserve">
+    <value>{0} phòng</value>
+  </data>
+  <data name="Map_ListRoomsMany" xml:space="preserve">
+    <value>{0} phòng</value>
+  </data>
+  <data name="Map_ListHereOne" xml:space="preserve">
+    <value>{0} phòng tại vị trí này</value>
+  </data>
+  <data name="Map_ListHereMany" xml:space="preserve">
+    <value>{0} phòng tại vị trí này</value>
+  </data>
+  <data name="Map_SortedDistance" xml:space="preserve">
+    <value>Sắp xếp theo khoảng cách</value>
+  </data>
+  <data name="Map_SortedPriceAsc" xml:space="preserve">
+    <value>Giá từ thấp đến cao</value>
+  </data>
+  <data name="Map_SortedPriceDesc" xml:space="preserve">
+    <value>Giá từ cao xuống thấp</value>
+  </data>
+  <data name="Map_ShowList" xml:space="preserve">
+    <value>Xem danh sách</value>
+  </data>
+  <data name="Map_BackToMap" xml:space="preserve">
+    <value>Quay lại bản đồ</value>
+  </data>
+  <data name="Map_CloseRoom" xml:space="preserve">
+    <value>Đóng</value>
+  </data>
+  <data name="Map_ShrinkRoom" xml:space="preserve">
+    <value>Thu gọn</value>
+  </data>
+  <data name="Map_ExpandRoom" xml:space="preserve">
+    <value>Xem thêm</value>
+  </data>
+  <data name="Map_Share" xml:space="preserve">
+    <value>Chia sẻ</value>
+  </data>
+  <data name="Map_Save" xml:space="preserve">
+    <value>Lưu</value>
+  </data>
+  <data name="Map_SaveSoon" xml:space="preserve">
+    <value>Lưu · sắp có</value>
+  </data>
+  <data name="Map_SaveLocked" xml:space="preserve">
+    <value>Chưa lưu được phòng</value>
+  </data>
+  <data name="Map_Contact" xml:space="preserve">
+    <value>Liên hệ</value>
+  </data>
+  <data name="Map_ViewDetails" xml:space="preserve">
+    <value>Xem chi tiết</value>
+  </data>
+  <data name="Map_ListToMap" xml:space="preserve">
+    <value>Bản đồ</value>
+  </data>
 </root>

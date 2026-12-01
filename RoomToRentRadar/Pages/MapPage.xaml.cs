@@ -1,20 +1,52 @@
+using RoomToRentRadar.Pages.Controls.MapPanels;
+
 namespace RoomToRentRadar.Pages;
 
 public partial class MapPage : ContentPage
 {
     private readonly PageModels.MapPageModel _viewModel;
     private Window? _watchedWindow;
+    private readonly LazyView[] _panels;
 
     public MapPage(PageModels.MapPageModel viewModel)
     {
         InitializeComponent();
         BindingContext = _viewModel = viewModel;
+        _panels = [PreviewPanel, HalfPanel, ListPanel, FullPanel];
+        Map.SizeChanged += (_, _) => MakeRoomForSheet();
+        HalfPanel.SizeChanged += (_, _) => MakeRoomForSheet();
+        HalfPanel.PropertyChanged += (_, e) =>
+        {
+            if (e.PropertyName == nameof(IsVisible))
+            {
+                MakeRoomForSheet();
+            }
+        };
+    }
+
+    // The Android Back button closes the open card, sheet or list before it leaves the app.
+    protected override bool OnBackButtonPressed() => _viewModel.HandleBack() || base.OnBackButtonPressed();
+
+    // The half sheet fits the map's height, and the tile attribution moves above it (ADR-006).
+    private void MakeRoomForSheet()
+    {
+        if (HalfPanel.Content is RoomHalfSheet sheet)
+        {
+            sheet.AvailableHeight = Map.Height;
+        }
+
+        Map.AttributionOffset = HalfPanel.IsVisible ? Math.Max(0, HalfPanel.Height) : 0;
     }
 
     protected override async void OnAppearing()
     {
         base.OnAppearing();
         WatchWindow(Window ?? Application.Current?.Windows.FirstOrDefault());
+        foreach (var panel in _panels)
+        {
+            panel.Resume();
+        }
+
         await _viewModel.InitializeAsync();
     }
 
@@ -22,6 +54,11 @@ public partial class MapPage : ContentPage
     {
         base.OnDisappearing();
         WatchWindow(null);
+        foreach (var panel in _panels)
+        {
+            panel.Suspend();
+        }
+
         _viewModel.StopLocationUpdates();
         _viewModel.RememberView();
     }

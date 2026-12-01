@@ -65,6 +65,7 @@ namespace RoomToRentRadar
             builder.Services.AddSingleton<ICampusSelectionService, CampusSelectionService>();
             builder.Services.AddSingleton<CampusSearchBridge>();
             builder.Services.AddSingleton<ILocationService, MauiLocationService>();
+            builder.Services.AddSingleton<IShareService, MauiShareService>();
 
             // Media gallery (US03 / T03.2): disk-backed photo cache + device orientation sensor.
             builder.Services.AddSingleton<IPhotoContentCache>(_ =>

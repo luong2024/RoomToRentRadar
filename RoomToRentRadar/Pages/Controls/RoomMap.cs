@@ -25,7 +25,7 @@ namespace RoomToRentRadar.Pages.Controls;
 /// ADR-006: the only code that knows the map library. Pages describe what to show with
 /// <see cref="MapScene"/> and <see cref="MapCamera"/>, and receive taps and the visible rectangle.
 /// </summary>
-public sealed class RoomMap : ContentView
+public sealed partial class RoomMap : ContentView
 {
     /// <summary>Touch radius used to recognise a tap on an existing point (about a fingertip).</summary>
     private const double TapRadius = 24.0;
@@ -81,6 +81,7 @@ public sealed class RoomMap : ContentView
         map.Layers.Add(_tiles);
         map.Layers.Add(_areaLayer);
         map.Layers.Add(_markerLayer);
+        map.Layers.Add(_pinLayer);
         // Drawing and "search this area" assume north is always up.
         map.Navigator.RotationLock = true;
         map.Tapped += OnMapTapped;
@@ -152,6 +153,12 @@ public sealed class RoomMap : ContentView
             return;
         }
 
+        if (TryTapPin(e))
+        {
+            e.Handled = true;
+            return;
+        }
+
         var (longitude, latitude) = SphericalMercator.ToLonLat(e.WorldPosition.X, e.WorldPosition.Y);
         var tolerance = TapRadius * _control.Map.Navigator.Viewport.Resolution * Math.Cos(latitude * Math.PI / 180.0);
         if (TryPoint(latitude, longitude) is { } point)
@@ -185,6 +192,8 @@ public sealed class RoomMap : ContentView
         {
             return;
         }
+
+        RegroupPinsAfterZoom();
 
         var halfWidth = viewport.Width * viewport.Resolution / 2.0;
         var halfHeight = viewport.Height * viewport.Resolution / 2.0;
@@ -228,7 +237,8 @@ public sealed class RoomMap : ContentView
             return;
         }
 
-        _tiles.Attribution.Margin = new MRect(2, 2, 2, AttributionOffset + 2);
+        // The library reads the lower margin of a bottom widget from the rectangle's minimum Y.
+        _tiles.Attribution.Margin = new MRect(2, AttributionOffset + 2, 2, AttributionOffset + 2);
         _control.Map.RefreshGraphics();
     }
 
@@ -244,6 +254,7 @@ public sealed class RoomMap : ContentView
         _areaLayer.DataHasChanged();
         _markerLayer.Features = MarkerFeatures(scene).ToArray();
         _markerLayer.DataHasChanged();
+        DrawPins();
         _control.Map.RefreshGraphics();
     }
 

@@ -2,7 +2,7 @@
 
 - **Status:** Accepted (revised 2026-11-29: new host, in-app directions)
 - **Date:** 2026-11-11
-- **Related:** US09, US05 (directions), BR-TRV-01..04, BR-DIR-01..02, BR-LOC-02, ERD `TravelTimeEstimates`
+- **Related:** US09, US05 (directions), BR-TRV-01..04, BR-DIR-01..04, BR-LOC-02, ERD `TravelTimeEstimates`
 
 ## Context
 US09 needs distance and travel time by motorbike, bus and walking, using the profile campus, with a straight-line fallback. Rooms and campuses do not move, so results are highly cacheable.
@@ -23,7 +23,7 @@ US09 needs distance and travel time by motorbike, bus and walking, using the pro
 
 ## Revision 2026-11-29: new host and in-app directions
 - The hosted API moved to `https://api.heigit.org/openrouteservice`. The old host `api.openrouteservice.org` was removed (it answers `410`); existing keys keep working. The code default and its tests are updated in task T05.4.
-- In-app directions (team addition to US05, task T05.4): the app calls our API and the API calls the routing service for route geometry, distance, duration and turn steps. The key stays on the server. The new operation is added to `openapi.yaml` in T05.4. Directions are not cached.
+- In-app directions (team addition to US05, task T05.4): the app calls `POST /api/rooms/{roomId}/directions` with JSON body `{ origin, mode }` (`Motorbike` or `Walking`; `Bus` is rejected with `400`). Origin coordinates stay out of the URL and server logs (`BR-LOC-02`); the destination is resolved from `roomId`. The server calls ORS `POST /v2/directions/{profile}/geojson` via `IDirectionsPort` so the API key stays on the server. Directions are **not cached**, are rate-limited to 10 requests/min per user (`429 RATE_LIMITED`), and skip ORS with a straight-line fallback when the origin is > 50 km from the room (`BR-DIR-03`). The new operation `getRoomDirections` is added to `openapi.yaml` in T05.4.
 - Coordinates are sent as `[longitude, latitude]` (GeoJSON order).
 - Instruction texts are written by the app from the step type and street name (en/vi, US15), so they do not depend on the languages the service offers.
 - Motorbike uses `driving-car`, walking uses `foot-walking`. No traffic data, voice guidance or background navigation.
