@@ -1,6 +1,7 @@
 using System;
 using System.Reflection;
 using System.Threading.Tasks;
+using Microsoft.Maui.ApplicationModel;
 using Microsoft.Maui.Controls;
 using Microsoft.Maui.Graphics;
 using NUnit.Framework;
@@ -36,6 +37,25 @@ public class LogoutConfirmationPopupTests
                 { "Black", Colors.Black }
             };
             Application.Current = app;
+        }
+    }
+
+    [TestCase(AppTheme.Light, "CardBackground")]
+    [TestCase(AppTheme.Dark, "CardBackgroundDark")]
+    public void PopupBackground_UsesThemeSurface(AppTheme theme, string resourceKey)
+    {
+        var app = Application.Current!;
+        var originalTheme = app.UserAppTheme;
+        try
+        {
+            app.UserAppTheme = theme;
+            var popup = new LogoutConfirmationPopup();
+
+            Assert.That(popup.BackgroundColor, Is.EqualTo(app.Resources[resourceKey]));
+        }
+        finally
+        {
+            app.UserAppTheme = originalTheme;
         }
     }
 
