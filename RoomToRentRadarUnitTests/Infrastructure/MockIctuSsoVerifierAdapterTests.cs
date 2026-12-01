@@ -49,8 +49,9 @@ public class MockIctuSsoVerifierAdapterTests
         var body = JwtTokenServiceAdapter.Base64UrlEncode(Encoding.UTF8.GetBytes(JsonSerializer.Serialize(bodyObj)));
         var fakeJwt = $"{header}.{body}.signature";
 
-        Assert.ThrowsAsync<InvalidTokenException>(
-            async () => await _sut.VerifyIdTokenAsync(fakeJwt));
+        await Assert.ThatAsync(
+            async () => await _sut.VerifyIdTokenAsync(fakeJwt),
+            Throws.TypeOf<InvalidTokenException>());
     }
 
     [Test]
@@ -101,10 +102,11 @@ public class MockIctuSsoVerifierAdapterTests
     }
 
     [Test]
-    public void VerifyIdTokenAsync_WithNonIctuDomain_ThrowsDomainValidationException()
+    public async Task VerifyIdTokenAsync_WithNonIctuDomain_ThrowsDomainValidationException()
     {
-        Assert.ThrowsAsync<DomainValidationException>(
-            async () => await _sut.VerifyIdTokenAsync("mock-ictu:outsider@gmail.com:Outsider"));
+        await Assert.ThatAsync(
+            async () => await _sut.VerifyIdTokenAsync("mock-ictu:outsider@gmail.com:Outsider"),
+            Throws.TypeOf<DomainValidationException>());
     }
 }
 

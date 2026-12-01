@@ -9,26 +9,50 @@ public static class ErrorMessageMapper
     private const string AccountLockedCode = "ACCOUNT_LOCKED";
     private const string TimePlaceholder = "{time}";
 
-    public static string Map(Exception? exception, CultureInfo? culture)
+    public static string Map(Exception? exception, CultureInfo? culture) =>
+        TryMapKnown(exception, culture, out var message) ? message : GetFallback(culture);
+
+    /// <summary>
+    /// Maps documented <see cref="ApiException"/> error codes and network errors without falling back to generic text.
+    /// </summary>
+    public static bool TryMapKnown(Exception? exception, CultureInfo? culture, out string message)
     {
         if (exception is not ApiException apiException)
-            return GetFallback(culture);
+        {
+            message = string.Empty;
+            return false;
+        }
+
+        if (apiException.IsNetworkError)
+        {
+            message = GetLocalized("Error_NETWORK_ERROR", culture);
+            return true;
+        }
 
         var code = apiException.ErrorCode;
         if (string.IsNullOrWhiteSpace(code))
-            return GetFallback(culture);
-
-        if (apiException.IsNetworkError)
-            return GetLocalized("Error_NETWORK_ERROR", culture);
+        {
+            message = string.Empty;
+            return false;
+        }
 
         if (string.Equals(code, AccountLockedCode, StringComparison.Ordinal))
         {
             var template = GetLocalized("Error_ACCOUNT_LOCKED", culture);
             var lockDuration = GetLocalized("Error_LockDuration", culture);
-            return template.Replace(TimePlaceholder, lockDuration, StringComparison.Ordinal);
+            message = template.Replace(TimePlaceholder, lockDuration, StringComparison.Ordinal);
+            return true;
         }
 
-        return GetOptional("Error_" + code, culture) ?? GetFallback(culture);
+        var localized = GetOptional("Error_" + code, culture);
+        if (localized is not null)
+        {
+            message = localized;
+            return true;
+        }
+
+        message = string.Empty;
+        return false;
     }
 
     private static string GetFallback(CultureInfo? culture) =>

@@ -17,8 +17,6 @@ namespace RoomToRentRadar.Application.UseCases.Rooms;
 public sealed class GetRoomTravelTimesUseCase : IGetRoomTravelTimesUseCase
 {
     private const int CacheTtlDays = 30;
-    private const int BusOverheadSeconds = 600;
-    private const double BusDurationFactor = 1.6;
     private const string SourceRouting = "Routing";
     private const string SourceEstimated = "Estimated";
 
@@ -96,8 +94,7 @@ public sealed class GetRoomTravelTimesUseCase : IGetRoomTravelTimesUseCase
             return new TravelTimesDto(campus.Id, straightLineKm, IsFallback: true, Array.Empty<TravelTimeItemDto>());
         }
 
-        var busDurationSeconds = (int)Math.Round(
-            routed.Driving.DurationSeconds * BusDurationFactor, MidpointRounding.AwayFromZero) + BusOverheadSeconds;
+        var busDurationSeconds = TravelTimeEstimator.EstimateBusDurationSeconds(routed.Driving.DurationSeconds);
 
         var newEntries = new[]
         {

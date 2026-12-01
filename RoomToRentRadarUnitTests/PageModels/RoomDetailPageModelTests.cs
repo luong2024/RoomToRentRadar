@@ -4,6 +4,7 @@ using NSubstitute;
 using NSubstitute.ExceptionExtensions;
 using NUnit.Framework;
 using RoomToRentRadar.Client.Adapters.Abstractions;
+using RoomToRentRadar.Client.Adapters.Abstractions.Rooms;
 using RoomToRentRadar.Domain.Enums;
 using RoomToRentRadar.PageModels;
 using RoomToRentRadar.Pages.Controls.RoomDetail.Models;
@@ -19,7 +20,8 @@ namespace RoomToRentRadarUnitTests.PageModels;
 [TestFixture]
 public class RoomDetailPageModelTests
 {
-    private IRoomGateway _roomGateway = null!;
+    private IRoomDetailGateway _roomDetailGateway = null!;
+    private IRoomTravelTimesGateway _roomTravelTimesGateway = null!;
     private ISessionStore _sessionStore = null!;
     private INavigationService _navigation = null!;
     private IDeviceActions _deviceActions = null!;
@@ -31,7 +33,8 @@ public class RoomDetailPageModelTests
     {
         LocalizedStrings.Instance.SetCulture(new CultureInfo("en-US"));
 
-        _roomGateway = Substitute.For<IRoomGateway>();
+        _roomDetailGateway = Substitute.For<IRoomDetailGateway>();
+        _roomTravelTimesGateway = Substitute.For<IRoomTravelTimesGateway>();
         _sessionStore = Substitute.For<ISessionStore>();
         _navigation = Substitute.For<INavigationService>();
         _deviceActions = Substitute.For<IDeviceActions>();
@@ -40,7 +43,7 @@ public class RoomDetailPageModelTests
         _sessionStore.HasValidTokenAsync().Returns(false);
         _sessionStore.GetCachedUserProfileAsync().Returns((UserProfileDto?)null);
 
-        _sut = new RoomDetailPageModel(_roomGateway, _sessionStore, _navigation, _deviceActions, _favouriteGateway)
+        _sut = new RoomDetailPageModel(_roomDetailGateway, _roomTravelTimesGateway, _sessionStore, _navigation, _deviceActions, _favouriteGateway)
         {
             RoomId = "room-test-1",
             CampusId = "ictu",
@@ -71,8 +74,17 @@ public class RoomDetailPageModelTests
             distanceKm: 1.2,
             landlordPhone: null); // Hidden for guests (BR-CNT-01)
 
-        _roomGateway.GetRoomDetailAsync("room-test-1", "ictu").Returns(testRoom);
-        _roomGateway.GetRoomTravelTimesAsync("room-test-1", "ictu").Returns(CreateSampleTravelTimes("ICTU", 1.2));
+        _roomDetailGateway.GetRoomDetailAsync("room-test-1", "ictu").Returns(testRoom);
+        _roomTravelTimesGateway.GetRoomTravelTimesAsync("room-test-1", "ictu").Returns(new TravelTimesDto(
+            CampusId: "ICTU",
+            StraightLineDistanceKm: 1.2,
+            IsFallback: false,
+            Items:
+            [
+                new TravelTimeItemDto(TravelMode.Motorbike, 1850, 480, false),
+                new TravelTimeItemDto(TravelMode.Bus, 1850, 1140, true),
+                new TravelTimeItemDto(TravelMode.Walking, 1500, 1500, false)
+            ]));
 
         // Act
         await _sut.InitializeAsync();
@@ -148,11 +160,13 @@ public class RoomDetailPageModelTests
         Assert.That(_sut.HasTravelTimes, Is.True);
         Assert.That(_sut.IsCommuteFallback, Is.False);
         Assert.That(_sut.CommuteTimes[0].Mode, Is.EqualTo(TravelMode.Motorbike));
-        Assert.That(_sut.CommuteTimes[0].TimeFormatted, Is.EqualTo("5 mins"));
+        Assert.That(_sut.CommuteTimes[0].TimeFormatted, Is.EqualTo("8 mins"));
+        Assert.That(_sut.CommuteTimes[0].DistanceFormatted, Is.EqualTo("1.9 km"));
         Assert.That(_sut.CommuteTimes[1].Mode, Is.EqualTo(TravelMode.Bus));
-        Assert.That(_sut.CommuteTimes[1].TimeFormatted, Is.EqualTo("~18 mins"));
+        Assert.That(_sut.CommuteTimes[1].TimeFormatted, Is.EqualTo("~19 mins"));
         Assert.That(_sut.CommuteTimes[2].Mode, Is.EqualTo(TravelMode.Walking));
-        Assert.That(_sut.CommuteTimes[2].TimeFormatted, Is.EqualTo("20 mins"));
+        Assert.That(_sut.CommuteTimes[2].TimeFormatted, Is.EqualTo("25 mins"));
+        Assert.That(_sut.CommuteTimes[2].DistanceFormatted, Is.EqualTo("1.5 km"));
 
         // Assert - Landlord Contact Privacy for Guest (AC4 & BR-CNT-01)
         Assert.That(_sut.IsSignedIn, Is.False);
@@ -184,8 +198,8 @@ public class RoomDetailPageModelTests
             new("sim-2", "Boarding room, Bắc Sơn street", 1700000, 18.0, RoomType.BoardingRoom, 0.9, false, ListingStatus.Available, null, 21.5, 105.8, DateTime.UtcNow, false)
         };
 
-        _roomGateway.GetRoomDetailAsync("room-test-1", "ictu").Returns(testRoom);
-        _roomGateway.GetSimilarRoomsAsync("room-test-1", "ictu").Returns(similarRooms);
+        _roomDetailGateway.GetRoomDetailAsync("room-test-1", "ictu").Returns(testRoom);
+        _roomDetailGateway.GetSimilarRoomsAsync("room-test-1", "ictu").Returns(similarRooms);
 
         // Act
         await _sut.InitializeAsync();
@@ -218,8 +232,8 @@ public class RoomDetailPageModelTests
             distanceKm: 1.0,
             landlordPhone: null);
 
-        _roomGateway.GetRoomDetailAsync("room-test-1", "ictu").Returns(unpublishedRoom);
-        _roomGateway.GetSimilarRoomsAsync("room-test-1", "ictu").Returns(new List<RoomCardDto>
+        _roomDetailGateway.GetRoomDetailAsync("room-test-1", "ictu").Returns(unpublishedRoom);
+        _roomDetailGateway.GetSimilarRoomsAsync("room-test-1", "ictu").Returns(new List<RoomCardDto>
         {
             new("sim-1", "Similar", 2700000, 26.0, RoomType.BoardingRoom, 0.5, true, ListingStatus.Available, null, 21.5, 105.8, DateTime.UtcNow, false)
         });
@@ -244,7 +258,7 @@ public class RoomDetailPageModelTests
             availableFrom: null,
             distanceKm: 1.2,
             landlordPhone: null);
-        _roomGateway.GetRoomDetailAsync("room-test-1", "ictu").Returns(availableRoom);
+        _roomDetailGateway.GetRoomDetailAsync("room-test-1", "ictu").Returns(availableRoom);
         await _sut.InitializeAsync();
 
         // Assert - Stale similar rooms are cleared
@@ -258,7 +272,7 @@ public class RoomDetailPageModelTests
     public async Task InitializeAsync_WhenRoomNotFound_SetsIsNotFound()
     {
         // Arrange
-        _roomGateway.GetRoomDetailAsync("missing-id", Arg.Any<string?>())
+        _roomDetailGateway.GetRoomDetailAsync("missing-id", Arg.Any<string?>())
             .ThrowsAsync(new ApiException("Room not found", HttpStatusCode.NotFound));
 
         _sut.RoomId = "missing-id";
@@ -278,7 +292,7 @@ public class RoomDetailPageModelTests
     public async Task InitializeAsync_WhenGatewayThrowsGeneralException_SetsHasError()
     {
         // Arrange
-        _roomGateway.GetRoomDetailAsync("room-test-1", "ictu")
+        _roomDetailGateway.GetRoomDetailAsync("room-test-1", "ictu")
             .ThrowsAsync(new InvalidOperationException("Network connection failed"));
 
         // Act
@@ -311,8 +325,17 @@ public class RoomDetailPageModelTests
             distanceKm: 1.0,
             landlordPhone: "0912345678");
 
-        _roomGateway.GetRoomDetailAsync("room-test-1", "ictu").Returns(testRoom);
-        _roomGateway.GetRoomTravelTimesAsync("room-test-1", "ictu").Returns(CreateSampleTravelTimes("ICTU", 1.2));
+        _roomDetailGateway.GetRoomDetailAsync("room-test-1", "ictu").Returns(testRoom);
+        _roomTravelTimesGateway.GetRoomTravelTimesAsync("room-test-1", "ictu").Returns(new TravelTimesDto(
+            CampusId: "ICTU",
+            StraightLineDistanceKm: 1.2,
+            IsFallback: false,
+            Items:
+            [
+                new TravelTimeItemDto(TravelMode.Motorbike, 1850, 480, false),
+                new TravelTimeItemDto(TravelMode.Bus, 1850, 1140, true),
+                new TravelTimeItemDto(TravelMode.Walking, 1500, 1500, false)
+            ]));
 
         // Act
         await _sut.InitializeAsync();
@@ -341,7 +364,7 @@ public class RoomDetailPageModelTests
             distanceKm: 1.0,
             landlordPhone: null);
 
-        _roomGateway.GetRoomDetailAsync("room-test-1", "ictu").Returns(testRoom);
+        _roomDetailGateway.GetRoomDetailAsync("room-test-1", "ictu").Returns(testRoom);
         await _sut.InitializeAsync();
 
         Assert.That(_sut.AmenitiesDisplayList, Has.Count.EqualTo(8));
@@ -383,7 +406,7 @@ public class RoomDetailPageModelTests
             distanceKm: 1.0,
             landlordPhone: null);
 
-        _roomGateway.GetRoomDetailAsync("room-test-1", "ictu").Returns(testRoom);
+        _roomDetailGateway.GetRoomDetailAsync("room-test-1", "ictu").Returns(testRoom);
         await _sut.InitializeAsync();
 
         _deviceActions
@@ -416,7 +439,7 @@ public class RoomDetailPageModelTests
             distanceKm: 1.0,
             landlordPhone: "0912345678");
 
-        _roomGateway.GetRoomDetailAsync("room-test-1", "ictu").Returns(testRoom);
+        _roomDetailGateway.GetRoomDetailAsync("room-test-1", "ictu").Returns(testRoom);
         await _sut.InitializeAsync();
 
         // Act
@@ -444,7 +467,7 @@ public class RoomDetailPageModelTests
             distanceKm: 1.0,
             landlordPhone: "0912345678");
 
-        _roomGateway.GetRoomDetailAsync("room-test-1", "ictu").Returns(testRoom);
+        _roomDetailGateway.GetRoomDetailAsync("room-test-1", "ictu").Returns(testRoom);
         await _sut.InitializeAsync();
 
         // Act
@@ -472,7 +495,7 @@ public class RoomDetailPageModelTests
             distanceKm: 1.0,
             landlordPhone: "0912345678");
 
-        _roomGateway.GetRoomDetailAsync("room-test-1", "ictu").Returns(testRoom);
+        _roomDetailGateway.GetRoomDetailAsync("room-test-1", "ictu").Returns(testRoom);
         await _sut.InitializeAsync();
 
         Assert.That(_sut.IsFavourite, Is.False);
@@ -510,7 +533,7 @@ public class RoomDetailPageModelTests
             distanceKm: 1.0,
             landlordPhone: "0912345678");
 
-        _roomGateway.GetRoomDetailAsync("room-test-1", "ictu").Returns(testRoom);
+        _roomDetailGateway.GetRoomDetailAsync("room-test-1", "ictu").Returns(testRoom);
         await _sut.InitializeAsync();
 
         _favouriteGateway.AddFavouriteAsync("room-test-1")
@@ -559,7 +582,7 @@ public class RoomDetailPageModelTests
             distanceKm: 1.0,
             landlordPhone: null);
 
-        _roomGateway.GetRoomDetailAsync("room-test-1", "ictu").Returns(testRoom);
+        _roomDetailGateway.GetRoomDetailAsync("room-test-1", "ictu").Returns(testRoom);
         await _sut.InitializeAsync();
 
         // Act
@@ -584,8 +607,8 @@ public class RoomDetailPageModelTests
             distanceKm: 1.2,
             landlordPhone: null);
 
-        _roomGateway.GetRoomDetailAsync("room-test-1", "ictu").Returns(testRoom);
-        _roomGateway.GetRoomTravelTimesAsync("room-test-1", "ictu").Throws(new TaskCanceledException("Body read timed out"));
+        _roomDetailGateway.GetRoomDetailAsync("room-test-1", "ictu").Returns(testRoom);
+        _roomTravelTimesGateway.GetRoomTravelTimesAsync("room-test-1", "ictu").Throws(new TaskCanceledException("Body read timed out"));
 
         await _sut.InitializeAsync();
 
@@ -614,9 +637,9 @@ public class RoomDetailPageModelTests
             distanceKm: 0.8,
             landlordPhone: null);
 
-        _roomGateway.GetRoomDetailAsync("room-test-1", "ictu").Returns(rentedRoom);
-        _roomGateway.GetSimilarRoomsAsync("room-test-1", "ictu").Throws(new TaskCanceledException("Body read timed out"));
-        _roomGateway.GetRoomTravelTimesAsync("room-test-1", "ictu").Returns(CreateSampleTravelTimes("ICTU", 0.8));
+        _roomDetailGateway.GetRoomDetailAsync("room-test-1", "ictu").Returns(rentedRoom);
+        _roomDetailGateway.GetSimilarRoomsAsync("room-test-1", "ictu").Throws(new TaskCanceledException("Body read timed out"));
+        _roomTravelTimesGateway.GetRoomTravelTimesAsync("room-test-1", "ictu").Returns(CreateSampleTravelTimes("ICTU", 0.8));
 
         await _sut.InitializeAsync();
 
@@ -645,7 +668,7 @@ public class RoomDetailPageModelTests
             distanceKm: 1.0,
             landlordPhone: null);
 
-        _roomGateway.GetRoomDetailAsync("room-test-1", "ictu").Returns(testRoom);
+        _roomDetailGateway.GetRoomDetailAsync("room-test-1", "ictu").Returns(testRoom);
         _favouriteGateway.AddFavouriteAsync("room-test-1").Throws(new TaskCanceledException("Timed out"));
         await _sut.InitializeAsync();
 
@@ -670,7 +693,7 @@ public class RoomDetailPageModelTests
             distanceKm: 1.6,
             landlordPhone: null);
 
-        _roomGateway.GetRoomDetailAsync("room-test-1", "ictu").Returns(testRoom);
+        _roomDetailGateway.GetRoomDetailAsync("room-test-1", "ictu").Returns(testRoom);
         await _sut.InitializeAsync();
 
         // Act
@@ -697,7 +720,7 @@ public class RoomDetailPageModelTests
             distanceKm: 1.2,
             landlordPhone: null);
 
-        _roomGateway.GetRoomDetailAsync("room-test-1", "ictu").Returns(testRoom);
+        _roomDetailGateway.GetRoomDetailAsync("room-test-1", "ictu").Returns(testRoom);
         await _sut.InitializeAsync();
 
         Assert.That(_sut.StatusBadgeText, Is.EqualTo("Verified · Available"));
@@ -740,8 +763,17 @@ public class RoomDetailPageModelTests
                 EstimatedMonthlyTotalVnd: 2200000)
         };
 
-        _roomGateway.GetRoomDetailAsync("room-test-1", "ictu").Returns(testRoom);
-        _roomGateway.GetRoomTravelTimesAsync("room-test-1", "ictu").Returns(CreateSampleTravelTimes("ICTU", 1.2));
+        _roomDetailGateway.GetRoomDetailAsync("room-test-1", "ictu").Returns(testRoom);
+        _roomTravelTimesGateway.GetRoomTravelTimesAsync("room-test-1", "ictu").Returns(new TravelTimesDto(
+            CampusId: "ICTU",
+            StraightLineDistanceKm: 1.2,
+            IsFallback: false,
+            Items:
+            [
+                new TravelTimeItemDto(TravelMode.Motorbike, 1850, 480, false),
+                new TravelTimeItemDto(TravelMode.Bus, 1850, 1140, true),
+                new TravelTimeItemDto(TravelMode.Walking, 1500, 1500, false)
+            ]));
 
         // Act
         await _sut.InitializeAsync();
@@ -772,8 +804,17 @@ public class RoomDetailPageModelTests
             Safety = new SafetyDto(2, false, [SafetyFeature.Cctv, SafetyFeature.FireSafety])
         };
 
-        _roomGateway.GetRoomDetailAsync("room-test-1", "ictu").Returns(testRoom);
-        _roomGateway.GetRoomTravelTimesAsync("room-test-1", "ictu").Returns(CreateSampleTravelTimes("ICTU", 1.2));
+        _roomDetailGateway.GetRoomDetailAsync("room-test-1", "ictu").Returns(testRoom);
+        _roomTravelTimesGateway.GetRoomTravelTimesAsync("room-test-1", "ictu").Returns(new TravelTimesDto(
+            CampusId: "ICTU",
+            StraightLineDistanceKm: 1.2,
+            IsFallback: false,
+            Items:
+            [
+                new TravelTimeItemDto(TravelMode.Motorbike, 1850, 480, false),
+                new TravelTimeItemDto(TravelMode.Bus, 1850, 1140, true),
+                new TravelTimeItemDto(TravelMode.Walking, 1500, 1500, false)
+            ]));
 
         // Act
         await _sut.InitializeAsync();
@@ -806,8 +847,8 @@ public class RoomDetailPageModelTests
             Safety = new SafetyDto(0, false, [])
         };
 
-        _roomGateway.GetRoomDetailAsync("room-test-1", "ictu").Returns(testRoom);
-        _roomGateway.GetRoomTravelTimesAsync("room-test-1", "ictu").Returns(CreateSampleTravelTimes("ICTU", 1.2));
+        _roomDetailGateway.GetRoomDetailAsync("room-test-1", "ictu").Returns(testRoom);
+        _roomTravelTimesGateway.GetRoomTravelTimesAsync("room-test-1", "ictu").Returns(CreateSampleTravelTimes("ICTU", 1.2));
 
         // Act
         await _sut.InitializeAsync();
@@ -833,8 +874,8 @@ public class RoomDetailPageModelTests
             distanceKm: 1.2,
             landlordPhone: null);
 
-        _roomGateway.GetRoomDetailAsync("room-test-1", "ictu").Returns(testRoom);
-        _roomGateway.GetRoomTravelTimesAsync("room-test-1", "ictu").Returns(CreateSampleTravelTimes("ICTU", 1.2));
+        _roomDetailGateway.GetRoomDetailAsync("room-test-1", "ictu").Returns(testRoom);
+        _roomTravelTimesGateway.GetRoomTravelTimesAsync("room-test-1", "ictu").Returns(CreateSampleTravelTimes("ICTU", 1.2));
 
         // Act - Available with description
         await _sut.InitializeAsync();
@@ -843,13 +884,13 @@ public class RoomDetailPageModelTests
         Assert.That(_sut.ShowDescription, Is.True);
 
         // Act - Available with blank description
-        _roomGateway.GetRoomDetailAsync("room-test-1", "ictu").Returns(testRoom with { Description = "   " });
+        _roomDetailGateway.GetRoomDetailAsync("room-test-1", "ictu").Returns(testRoom with { Description = "   " });
         await _sut.InitializeAsync();
         Assert.That(_sut.HasDescription, Is.False);
         Assert.That(_sut.ShowDescription, Is.False);
 
         // Act - Unavailable hides description
-        _roomGateway.GetRoomDetailAsync("room-test-1", "ictu").Returns(testRoom with { Status = ListingStatus.Rented });
+        _roomDetailGateway.GetRoomDetailAsync("room-test-1", "ictu").Returns(testRoom with { Status = ListingStatus.Rented });
         await _sut.InitializeAsync();
         Assert.That(_sut.ShowDescription, Is.False);
     }
@@ -870,8 +911,8 @@ public class RoomDetailPageModelTests
             distanceKm: 1.2,
             landlordPhone: null);
 
-        _roomGateway.GetRoomDetailAsync("room-test-1", "ictu").Returns(testRoom);
-        _roomGateway.GetRoomTravelTimesAsync("room-test-1", "ictu").Returns(CreateSampleTravelTimes("ICTU", 1.2));
+        _roomDetailGateway.GetRoomDetailAsync("room-test-1", "ictu").Returns(testRoom);
+        _roomTravelTimesGateway.GetRoomTravelTimesAsync("room-test-1", "ictu").Returns(CreateSampleTravelTimes("ICTU", 1.2));
         await _sut.InitializeAsync();
 
         var seenIsLoadingTrue = false;
@@ -911,8 +952,17 @@ public class RoomDetailPageModelTests
             HouseRules = null
         };
 
-        _roomGateway.GetRoomDetailAsync("room-test-1", "ictu").Returns(testRoom);
-        _roomGateway.GetRoomTravelTimesAsync("room-test-1", "ictu").Returns(CreateSampleTravelTimes("ICTU", 1.2));
+        _roomDetailGateway.GetRoomDetailAsync("room-test-1", "ictu").Returns(testRoom);
+        _roomTravelTimesGateway.GetRoomTravelTimesAsync("room-test-1", "ictu").Returns(new TravelTimesDto(
+            CampusId: "ICTU",
+            StraightLineDistanceKm: 1.2,
+            IsFallback: false,
+            Items:
+            [
+                new TravelTimeItemDto(TravelMode.Motorbike, 1850, 480, false),
+                new TravelTimeItemDto(TravelMode.Bus, 1850, 1140, true),
+                new TravelTimeItemDto(TravelMode.Walking, 1500, 1500, false)
+            ]));
 
         // Act
         await _sut.InitializeAsync();
@@ -938,8 +988,17 @@ public class RoomDetailPageModelTests
             distanceKm: 1.0,
             landlordPhone: null);
 
-        _roomGateway.GetRoomDetailAsync("room-test-1", "ictu").Returns(testRoom);
-        _roomGateway.GetRoomTravelTimesAsync("room-test-1", "ictu").Returns(CreateSampleTravelTimes("ICTU", 1.2));
+        _roomDetailGateway.GetRoomDetailAsync("room-test-1", "ictu").Returns(testRoom);
+        _roomTravelTimesGateway.GetRoomTravelTimesAsync("room-test-1", "ictu").Returns(new TravelTimesDto(
+            CampusId: "ICTU",
+            StraightLineDistanceKm: 1.2,
+            IsFallback: false,
+            Items:
+            [
+                new TravelTimeItemDto(TravelMode.Motorbike, 1850, 480, false),
+                new TravelTimeItemDto(TravelMode.Bus, 1850, 1140, true),
+                new TravelTimeItemDto(TravelMode.Walking, 1500, 1500, false)
+            ]));
 
         // Act
         await _sut.InitializeAsync();
@@ -995,7 +1054,7 @@ public class RoomDetailPageModelTests
             distanceKm: 1.0,
             landlordPhone: null);
 
-        _roomGateway.GetRoomDetailAsync("room-test-1", "ictu").Returns(testRoom);
+        _roomDetailGateway.GetRoomDetailAsync("room-test-1", "ictu").Returns(testRoom);
         await _sut.InitializeAsync();
 
         // Act
@@ -1037,7 +1096,7 @@ public class RoomDetailPageModelTests
             distanceKm: 1.0,
             landlordPhone: "0912345678");
 
-        _roomGateway.GetRoomDetailAsync("room-test-1", "ictu").Returns(testRoom);
+        _roomDetailGateway.GetRoomDetailAsync("room-test-1", "ictu").Returns(testRoom);
         await _sut.InitializeAsync();
 
         // Act
@@ -1063,7 +1122,7 @@ public class RoomDetailPageModelTests
             distanceKm: 1.0,
             landlordPhone: null);
 
-        _roomGateway.GetRoomDetailAsync("room-test-1", "ictu").Returns(testRoom);
+        _roomDetailGateway.GetRoomDetailAsync("room-test-1", "ictu").Returns(testRoom);
         await _sut.InitializeAsync();
 
         _deviceActions
@@ -1108,7 +1167,7 @@ public class RoomDetailPageModelTests
             distanceKm: 1.0,
             landlordPhone: null);
 
-        _roomGateway.GetRoomDetailAsync("room-test-1", "ictu").Returns(testRoom);
+        _roomDetailGateway.GetRoomDetailAsync("room-test-1", "ictu").Returns(testRoom);
         await _sut.InitializeAsync();
         Assert.That(_sut.StatusBadgeText, Is.EqualTo("Verified · Available"));
 
@@ -1177,8 +1236,8 @@ public class RoomDetailPageModelTests
             distanceKm: 1.2,
             landlordPhone: null);
 
-        _roomGateway.GetRoomDetailAsync("room-test-1", null).Returns(testRoom);
-        _roomGateway.GetRoomTravelTimesAsync("room-test-1", null)
+        _roomDetailGateway.GetRoomDetailAsync("room-test-1", "ICTU").Returns(testRoom);
+        _roomTravelTimesGateway.GetRoomTravelTimesAsync("room-test-1", "ICTU")
             .Returns(new TravelTimesDto("TNUS", 1.7, IsFallback: true, Items: []));
 
         _sut.CampusId = null;
@@ -1210,8 +1269,8 @@ public class RoomDetailPageModelTests
             distanceKm: 1.4,
             landlordPhone: null);
 
-        _roomGateway.GetRoomDetailAsync("room-test-1", "ictu").Returns(testRoom);
-        _roomGateway.GetRoomTravelTimesAsync("room-test-1", "ictu")
+        _roomDetailGateway.GetRoomDetailAsync("room-test-1", "ictu").Returns(testRoom);
+        _roomTravelTimesGateway.GetRoomTravelTimesAsync("room-test-1", "ictu")
             .ThrowsAsync(new ApiException("Service unavailable", HttpStatusCode.ServiceUnavailable));
 
         await _sut.InitializeAsync();
@@ -1221,7 +1280,8 @@ public class RoomDetailPageModelTests
             Assert.That(_sut.HasTravelTimes, Is.False);
             Assert.That(_sut.IsCommuteFallback, Is.True);
             Assert.That(_sut.CommuteTimes, Is.Empty);
-            Assert.That(_sut.StraightLineNotice, Is.EqualTo("Straight-line distance: 1.4 km to ictu · travel times are unavailable right now"));
+            Assert.That(_sut.CampusName, Is.EqualTo("ICTU"));
+            Assert.That(_sut.StraightLineNotice, Is.EqualTo("Straight-line distance: 1.4 km to ICTU · travel times are unavailable right now"));
         });
     }
 
@@ -1240,8 +1300,8 @@ public class RoomDetailPageModelTests
             distanceKm: 1.2,
             landlordPhone: null);
 
-        _roomGateway.GetRoomDetailAsync("room-test-1", "ictu").Returns(testRoom);
-        _roomGateway.GetRoomTravelTimesAsync("room-test-1", "ictu").Returns(CreateSampleTravelTimes("ICTU", 1.2));
+        _roomDetailGateway.GetRoomDetailAsync("room-test-1", "ictu").Returns(testRoom);
+        _roomTravelTimesGateway.GetRoomTravelTimesAsync("room-test-1", "ictu").Returns(CreateSampleTravelTimes("ICTU", 1.2));
 
         await _sut.InitializeAsync();
         LocalizedStrings.Instance.SetCulture(new CultureInfo("vi-VN"));
@@ -1256,6 +1316,39 @@ public class RoomDetailPageModelTests
             Assert.That(_sut.CommuteTimes[1].TimeFormatted, Is.EqualTo("~18 phút"));
             Assert.That(_sut.CommuteTimes[2].Label, Is.EqualTo("Đi bộ"));
             Assert.That(_sut.CommuteTimes[2].TimeFormatted, Is.EqualTo("20 phút"));
+        });
+    }
+
+    [Test]
+    public async Task InitializeAsync_TravelTimesWithMetersAndKm_FormatsDistanceAndDurationPerMode()
+    {
+        var testRoom = CreateSampleRoom(
+            ListingStatus.Available, true, 2500000, 2500000, 25.0, 2, Furnishing.Full, null, 0.5, null);
+        _roomDetailGateway.GetRoomDetailAsync("room-test-1", "ictu").Returns(testRoom);
+        _roomTravelTimesGateway.GetRoomTravelTimesAsync("room-test-1", "ictu").Returns(new TravelTimesDto(
+            CampusId: "ICTU",
+            StraightLineDistanceKm: 0.5,
+            IsFallback: false,
+            Items:
+            [
+                new TravelTimeItemDto(TravelMode.Motorbike, 850, 120, false),
+                new TravelTimeItemDto(TravelMode.Bus, 850, 792, true),
+                new TravelTimeItemDto(TravelMode.Walking, 1240, 900, false)
+            ]));
+
+        await _sut.InitializeAsync();
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(_sut.HasTravelTimes, Is.True);
+            Assert.That(_sut.IsCommuteFallback, Is.False);
+            Assert.That(_sut.CommuteTimes, Has.Count.EqualTo(3));
+            Assert.That(_sut.CommuteTimes[0].DistanceFormatted, Is.EqualTo("850 m"));
+            Assert.That(_sut.CommuteTimes[0].TimeFormatted, Is.EqualTo("2 mins"));
+            Assert.That(_sut.CommuteTimes[1].DistanceFormatted, Is.EqualTo("850 m"));
+            Assert.That(_sut.CommuteTimes[1].TimeFormatted, Is.EqualTo("~13 mins"));
+            Assert.That(_sut.CommuteTimes[2].DistanceFormatted, Is.EqualTo("1.2 km"));
+            Assert.That(_sut.CommuteTimes[2].TimeFormatted, Is.EqualTo("15 mins"));
         });
     }
 
@@ -1278,7 +1371,7 @@ public class RoomDetailPageModelTests
         {
             Utilities = baseRoom.Utilities with { OtherFeesNote = "Rác 20.000 đ/tháng" }
         };
-        _roomGateway.GetRoomDetailAsync("room-test-1", "ictu").Returns(testRoom);
+        _roomDetailGateway.GetRoomDetailAsync("room-test-1", "ictu").Returns(testRoom);
 
         await _sut.InitializeAsync();
 
@@ -1322,7 +1415,7 @@ public class RoomDetailPageModelTests
                 VersionNumber: 1,
                 UpdatedAtUtc: DateTime.UtcNow)
         };
-        _roomGateway.GetRoomDetailAsync("room-test-1", "ictu").Returns(testRoom);
+        _roomDetailGateway.GetRoomDetailAsync("room-test-1", "ictu").Returns(testRoom);
 
         await _sut.InitializeAsync();
 
@@ -1359,7 +1452,7 @@ public class RoomDetailPageModelTests
         {
             Amenities = [Amenity.Elevator, Amenity.DryingArea]
         };
-        _roomGateway.GetRoomDetailAsync("room-test-1", "ictu").Returns(testRoom);
+        _roomDetailGateway.GetRoomDetailAsync("room-test-1", "ictu").Returns(testRoom);
 
         await _sut.InitializeAsync();
 
@@ -1393,8 +1486,8 @@ public class RoomDetailPageModelTests
             availableFrom: null,
             distanceKm: 1.2,
             landlordPhone: null);
-        _roomGateway.GetRoomDetailAsync("room-test-1", "ictu").Returns(testRoom);
-        _roomGateway.GetSimilarRoomsAsync("room-test-1", "ictu").Returns([]);
+        _roomDetailGateway.GetRoomDetailAsync("room-test-1", "ictu").Returns(testRoom);
+        _roomDetailGateway.GetSimilarRoomsAsync("room-test-1", "ictu").Returns([]);
 
         await _sut.InitializeAsync();
 
@@ -1409,7 +1502,7 @@ public class RoomDetailPageModelTests
     [Test]
     public async Task InitializeAsync_WhenGatewayThrowsNetworkApiException_MapsLocalizedErrorMessage()
     {
-        _roomGateway.GetRoomDetailAsync("room-test-1", "ictu")
+        _roomDetailGateway.GetRoomDetailAsync("room-test-1", "ictu")
             .ThrowsAsync(new ApiException("SocketException: raw stack", 0, ApiErrorCodes.NetworkError));
 
         await _sut.InitializeAsync();
@@ -1437,7 +1530,7 @@ public class RoomDetailPageModelTests
             availableFrom: new DateOnly(2020, 1, 15),
             distanceKm: 1.2,
             landlordPhone: null);
-        _roomGateway.GetRoomDetailAsync("room-test-1", "ictu").Returns(testRoom);
+        _roomDetailGateway.GetRoomDetailAsync("room-test-1", "ictu").Returns(testRoom);
 
         await _sut.InitializeAsync();
 
@@ -1473,8 +1566,8 @@ public class RoomDetailPageModelTests
             availableFrom: null,
             distanceKm: 1.2,
             landlordPhone: null) with { LastUpdatedAtUtc = lastUpdated };
-        _roomGateway.GetRoomDetailAsync("room-test-1", "ictu").Returns(testRoom);
-        _roomGateway.GetSimilarRoomsAsync("room-test-1", "ictu").Returns([]);
+        _roomDetailGateway.GetRoomDetailAsync("room-test-1", "ictu").Returns(testRoom);
+        _roomDetailGateway.GetSimilarRoomsAsync("room-test-1", "ictu").Returns([]);
 
         await _sut.InitializeAsync();
 
@@ -1504,8 +1597,8 @@ public class RoomDetailPageModelTests
             availableFrom: availableDate,
             distanceKm: 1.2,
             landlordPhone: null);
-        _roomGateway.GetRoomDetailAsync("room-test-1", "ictu").Returns(testRoom);
-        _roomGateway.GetSimilarRoomsAsync("room-test-1", "ictu").Returns(
+        _roomDetailGateway.GetRoomDetailAsync("room-test-1", "ictu").Returns(testRoom);
+        _roomDetailGateway.GetSimilarRoomsAsync("room-test-1", "ictu").Returns(
         [
             new("sim-950k", "Phòng sinh viên", 950000, 18.0, RoomType.BoardingRoom, 0.4, true, ListingStatus.Available, null, 21.5, 105.8, DateTime.UtcNow, false)
         ]);
@@ -1540,9 +1633,9 @@ public class RoomDetailPageModelTests
             availableFrom: null,
             distanceKm: 1.8,
             landlordPhone: null);
-        _roomGateway.GetRoomDetailAsync("room-test-1", "TNUT").Returns(testRoom);
+        _roomDetailGateway.GetRoomDetailAsync("room-test-1", "TNUT").Returns(testRoom);
 
-        using var sut = new RoomDetailPageModel(_roomGateway, _sessionStore, _navigation, _deviceActions, _favouriteGateway)
+        using var sut = new RoomDetailPageModel(_roomDetailGateway, _roomTravelTimesGateway, _sessionStore, _navigation, _deviceActions, _favouriteGateway)
         {
             RoomId = "room-test-1",
             CampusId = "TNUT"
@@ -1559,6 +1652,40 @@ public class RoomDetailPageModelTests
         });
     }
 
+    [Test]
+    public async Task InitializeAsync_WhenCampusIdIsNullAndUserSignedIn_UsesProfileSelectedCampus()
+    {
+        _sut.CampusId = null;
+        _sut.CampusName = "ICTU";
+        _sessionStore.HasValidTokenAsync().Returns(true);
+        _sessionStore.GetCachedUserProfileAsync().Returns(new UserProfileDto(
+            "u-1", "student@ictu.edu.vn", "Student", "Student", "Local", null, "DTC01", true,
+            DateTime.UtcNow, SelectedCampusId: "TNUS", PreferredLanguage: "en"));
+
+        var testRoom = CreateSampleRoom(
+            ListingStatus.Available, true, 2500000, 2500000, 25.0, 2, Furnishing.Full, null, 2.4, null);
+        _roomDetailGateway.GetRoomDetailAsync("room-test-1", "TNUS").Returns(testRoom);
+        _roomTravelTimesGateway.GetRoomTravelTimesAsync("room-test-1", "TNUS").Returns(new TravelTimesDto(
+            "TNUS", 2.4, false,
+            [
+                new TravelTimeItemDto(TravelMode.Motorbike, 3100, 380, false),
+                new TravelTimeItemDto(TravelMode.Bus, 3100, 1208, true),
+                new TravelTimeItemDto(TravelMode.Walking, 2700, 1940, false)
+            ]));
+
+        await _sut.InitializeAsync();
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(_sut.CampusName, Is.EqualTo("TNUS"));
+            Assert.That(_sut.KeyFacts[5].Label, Is.EqualTo("To TNUS"));
+            Assert.That(_sut.CommuteHeaderFormatted, Does.Contain("TNUS"));
+            Assert.That(_sut.HasTravelTimes, Is.True);
+        });
+        await _roomDetailGateway.Received(1).GetRoomDetailAsync("room-test-1", "TNUS");
+        await _roomTravelTimesGateway.Received(1).GetRoomTravelTimesAsync("room-test-1", "TNUS");
+    }
+
     private static TravelTimesDto CreateSampleTravelTimes(string campusId, double straightLineKm) => new(
         CampusId: campusId,
         StraightLineDistanceKm: straightLineKm,
@@ -1570,6 +1697,107 @@ public class RoomDetailPageModelTests
             new(TravelMode.Walking, 1620, 1180, false)
         ]);
 
+    [Test]
+    public async Task InitializeAsync_WhenCampusIdIsNullAndSearchStoreHasCampus_UsesSearchStoreCampus()
+    {
+        var searchStore = new RoomToRentRadar.Services.Search.Core.SearchCriteriaStore();
+        searchStore.SetCampus("TNUE", "TNUE");
+        using var sut = new RoomDetailPageModel(_roomDetailGateway, _roomTravelTimesGateway, _sessionStore, _navigation, _deviceActions, _favouriteGateway, searchStore)
+        {
+            RoomId = "room-test-1"
+        };
+
+        var testRoom = CreateSampleRoom(
+            ListingStatus.Available, true, 2500000, 2500000, 25.0, 2, Furnishing.Full, null, 3.1, null);
+        _roomDetailGateway.GetRoomDetailAsync("room-test-1", "TNUE").Returns(testRoom);
+        _roomTravelTimesGateway.GetRoomTravelTimesAsync("room-test-1", "TNUE").Returns(
+            new TravelTimesDto("TNUE", 3.1, true, Array.Empty<TravelTimeItemDto>()));
+
+        await sut.InitializeAsync();
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(sut.CampusName, Is.EqualTo("TNUE"));
+            Assert.That(sut.IsCommuteFallback, Is.True);
+            Assert.That(sut.HasTravelTimes, Is.False);
+        });
+        await _roomTravelTimesGateway.Received(1).GetRoomTravelTimesAsync("room-test-1", "TNUE");
+    }
+
+    [Test]
+    public async Task InitializeAsync_WhenTravelTimesFallback_HidesCommuteGridAndShowsStraightLineNotice()
+    {
+        var testRoom = CreateSampleRoom(
+            ListingStatus.Available, true, 2500000, 2500000, 25.0, 2, Furnishing.Full, null, 1.2, null);
+        _roomDetailGateway.GetRoomDetailAsync("room-test-1", "ictu").Returns(testRoom);
+        _roomTravelTimesGateway.GetRoomTravelTimesAsync("room-test-1", "ictu").Returns(
+            new TravelTimesDto("ICTU", 1.2, IsFallback: true, Items: Array.Empty<TravelTimeItemDto>()));
+
+        await _sut.InitializeAsync();
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(_sut.HasError, Is.False);
+            Assert.That(_sut.IsCommuteFallback, Is.True);
+            Assert.That(_sut.HasTravelTimes, Is.False);
+            Assert.That(_sut.CommuteTimes, Is.Empty);
+            Assert.That(_sut.StraightLineNotice, Does.Contain("1.2 km"));
+            Assert.That(_sut.StraightLineNotice, Does.Contain("ICTU"));
+        });
+    }
+
+    [Test]
+    public async Task InitializeAsync_WhenTravelTimesGatewayThrows_HidesCommuteGridAndShowsStraightLineNotice()
+    {
+        var testRoom = CreateSampleRoom(
+            ListingStatus.Available, true, 2500000, 2500000, 25.0, 2, Furnishing.Full, null, 1.4, null);
+        _roomDetailGateway.GetRoomDetailAsync("room-test-1", "ictu").Returns(testRoom);
+        _roomTravelTimesGateway.GetRoomTravelTimesAsync("room-test-1", "ictu")
+            .Returns(Task.FromException<TravelTimesDto>(new HttpRequestException("Timeout")));
+
+        await _sut.InitializeAsync();
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(_sut.HasError, Is.False);
+            Assert.That(_sut.IsContentVisible, Is.True);
+            Assert.That(_sut.IsCommuteFallback, Is.True);
+            Assert.That(_sut.HasTravelTimes, Is.False);
+            Assert.That(_sut.CommuteTimes, Is.Empty);
+            Assert.That(_sut.StraightLineNotice, Does.Contain("1.4 km"));
+        });
+    }
+
+    [Test]
+    public async Task CultureChanged_UpdatesCommuteTimesAndStraightLineNoticeToVietnamese()
+    {
+        var testRoom = CreateSampleRoom(
+            ListingStatus.Available, true, 2500000, 2500000, 25.0, 2, Furnishing.Full, null, 1.2, null);
+        _roomDetailGateway.GetRoomDetailAsync("room-test-1", "ictu").Returns(testRoom);
+        _roomTravelTimesGateway.GetRoomTravelTimesAsync("room-test-1", "ictu").Returns(new TravelTimesDto(
+            "ICTU", 1.2, false,
+            [
+                new TravelTimeItemDto(TravelMode.Motorbike, 1850, 480, false),
+                new TravelTimeItemDto(TravelMode.Bus, 1850, 1140, true),
+                new TravelTimeItemDto(TravelMode.Walking, 1500, 1500, false)
+            ]));
+
+        await _sut.InitializeAsync();
+
+        LocalizedStrings.Instance.SetCulture(new CultureInfo("vi-VN"));
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(_sut.CommuteTimes[0].Label, Is.EqualTo("Xe máy"));
+            Assert.That(_sut.CommuteTimes[0].TimeFormatted, Is.EqualTo("8 phút"));
+            Assert.That(_sut.CommuteTimes[0].DistanceFormatted, Is.EqualTo("1,9 km"));
+            Assert.That(_sut.CommuteTimes[1].Label, Is.EqualTo("Xe buýt (dự tính)"));
+            Assert.That(_sut.CommuteTimes[1].TimeFormatted, Is.EqualTo("~19 phút"));
+            Assert.That(_sut.CommuteTimes[2].Label, Is.EqualTo("Đi bộ"));
+            Assert.That(_sut.CommuteHeaderFormatted, Does.Contain("Đến ICTU"));
+            Assert.That(_sut.StraightLineNotice, Does.Contain("1,2 km"));
+        });
+    }
     private static RoomDetailDto CreateSampleRoom(
         ListingStatus status,
         bool isVerified,
