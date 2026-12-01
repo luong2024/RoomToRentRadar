@@ -171,6 +171,16 @@ public sealed class CosmosContainer<T> : ICosmosContainer<T> where T : class
         return results;
     }
 
+    public async Task<int> CountAsync(CosmosReadQuery<T> query, CancellationToken cancellationToken = default)
+    {
+        var options = query.PartitionKey is null ? null : new QueryRequestOptions { PartitionKey = new PartitionKey(query.PartitionKey) };
+        using var iterator = _container.GetItemQueryIterator<int>(query.Definition, requestOptions: options);
+        var total = 0;
+        while (iterator.HasMoreResults)
+            foreach (var count in await iterator.ReadNextAsync(cancellationToken)) total = checked(total + count);
+        return total;
+    }
+
     public Task<IReadOnlyList<T>> QueryAsync(
         Func<T, bool> predicate,
         CancellationToken cancellationToken = default)

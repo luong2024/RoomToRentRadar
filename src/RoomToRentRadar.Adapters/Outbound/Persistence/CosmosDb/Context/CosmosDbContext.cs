@@ -25,6 +25,7 @@ public sealed class CosmosDbContext : ICosmosDbContext
     private readonly ICosmosContainer<FavouriteDocument> _favouritesContainer;
     private readonly ICosmosContainer<RoomHouseRulesDocument> _houseRulesContainer;
     private readonly ICosmosContainer<RoomPhotoDocument> _roomPhotosContainer;
+    private readonly ICosmosContainer<ChatDocument> _chatContainer;
     private readonly Container? _roomsCosmosContainer;
 
     public const string PartitionKeyPath = "/id";
@@ -62,6 +63,7 @@ public sealed class CosmosDbContext : ICosmosDbContext
             _favouritesContainer = new InMemoryCosmosContainer<FavouriteDocument>();
             _houseRulesContainer = new InMemoryCosmosContainer<RoomHouseRulesDocument>();
             _roomPhotosContainer = new InMemoryCosmosContainer<RoomPhotoDocument>();
+            _chatContainer = new InMemoryCosmosContainer<ChatDocument>();
             _roomsCosmosContainer = null;
             _favouritesContainerEnsured = true;
             _roomPhotosContainerEnsured = true;
@@ -147,6 +149,7 @@ public sealed class CosmosDbContext : ICosmosDbContext
                 : options.HouseRulesContainerName;
             var houseRulesCosmosContainer = _cosmosClient.GetContainer(options.DatabaseName, houseRulesContainerName);
             var roomPhotosCosmosContainer = _cosmosClient.GetContainer(options.DatabaseName, roomPhotosContainerName);
+            var chatCosmosContainer = _cosmosClient.GetContainer(options.DatabaseName, options.ChatContainerName);
             _roomsCosmosContainer = _cosmosClient.GetContainer(options.DatabaseName, options.RoomsContainerName);
 
             _usersContainer = new CosmosContainer<UserDocument>(usersCosmosContainer);
@@ -157,6 +160,7 @@ public sealed class CosmosDbContext : ICosmosDbContext
             _favouritesContainer = new CosmosContainer<FavouriteDocument>(favouritesCosmosContainer);
             _houseRulesContainer = new CosmosContainer<RoomHouseRulesDocument>(houseRulesCosmosContainer);
             _roomPhotosContainer = new CosmosContainer<RoomPhotoDocument>(roomPhotosCosmosContainer);
+            _chatContainer = new CosmosContainer<ChatDocument>(chatCosmosContainer);
         }
     }
 
@@ -175,6 +179,8 @@ public sealed class CosmosDbContext : ICosmosDbContext
     public ICosmosContainer<RoomHouseRulesDocument> HouseRules => _houseRulesContainer;
 
     public ICosmosContainer<RoomPhotoDocument> RoomPhotos => _roomPhotosContainer;
+
+    public ICosmosContainer<ChatDocument> Chat => _chatContainer;
 
     public Container? RoomsContainer => _roomsCosmosContainer;
 
@@ -316,6 +322,19 @@ public sealed class CosmosDbContext : ICosmosDbContext
             : _options.HouseRulesContainerName;
         await database.CreateContainerIfNotExistsAsync(houseRulesContainerName, HouseRulesPartitionKeyPath, cancellationToken: cancellationToken);
         await EnsureRoomPhotosContainerOnDatabaseAsync(database, cancellationToken);
+        var chatResponse = await database.CreateContainerIfNotExistsAsync(_options.ChatContainerName, "/conversationId", cancellationToken: cancellationToken);
+        var chatProperties = chatResponse.Resource;
+        if (!chatProperties.IndexingPolicy.CompositeIndexes.Any(index => index.Count == 2 &&
+            index[0].Path == "/updatedAt" && index[0].Order == CompositePathSortOrder.Descending &&
+            index[1].Path == "/id" && index[1].Order == CompositePathSortOrder.Descending))
+        {
+            chatProperties.IndexingPolicy.CompositeIndexes.Add(new Collection<CompositePath>
+            {
+                new() { Path = "/updatedAt", Order = CompositePathSortOrder.Descending },
+                new() { Path = "/id", Order = CompositePathSortOrder.Descending }
+            });
+            await chatResponse.Container.ReplaceContainerAsync(chatProperties, cancellationToken: cancellationToken);
+        }
         _favouritesContainerEnsured = true;
         _roomPhotosContainerEnsured = true;
 
