@@ -9,6 +9,7 @@ using RoomToRentRadar.Client.Adapters.Session;
 using RoomToRentRadar.DeviceAdapters;
 using RoomToRentRadar.Services;
 using RoomToRentRadar.Services.Device.Core;
+using RoomToRentRadar.Services.Favourites.Core;
 using RoomToRentRadar.Services.Maps.Core;
 using RoomToRentRadar.Services.Media.Core;
 using RoomToRentRadar.Services.Navigation;
@@ -69,6 +70,9 @@ namespace RoomToRentRadar
             builder.Services.AddSingleton<ILocationService, MauiLocationService>();
             builder.Services.AddSingleton<IScreenService, MauiScreenService>();
             builder.Services.AddSingleton<IShareService, MauiShareService>();
+            builder.Services.AddSingleton<IDelayProvider, SystemDelayProvider>();
+            builder.Services.AddSingleton<IFavouriteFeedbackService, MauiFavouriteFeedbackService>();
+            builder.Services.AddSingleton<IFavouriteCoordinator, FavouriteCoordinator>();
 
             // Media gallery (US03 / T03.2): disk-backed photo cache + device orientation sensor.
             builder.Services.AddSingleton<IPhotoContentCache>(_ =>
