@@ -37,7 +37,8 @@ public partial class MapSearchViewModel : ObservableObject
         INotificationsApiClient notificationsApiClient,
         ISavedAreaSearchStore savedAreaStore,
         IErrorHandler errorHandler,
-        INavigationService? navigationService = null)
+        INavigationService? navigationService = null,
+        INearbyAmenitiesClient? nearbyAmenitiesClient = null)
     {
         _listingsApiClient = listingsApiClient;
         _notifications = new MapNotificationsController(
@@ -48,6 +49,10 @@ public partial class MapSearchViewModel : ObservableObject
         _savedAreas = new MapSavedAreaController(savedSearchesApiClient, savedAreaStore);
         _errorHandler = errorHandler;
         _navigationService = navigationService;
+
+        Amenities = new MapAmenitiesController(nearbyAmenitiesClient);
+        Amenities.MarkersChanged += OnAmenitiesMarkersChanged;
+        Amenities.PropertyChanged += OnAmenitiesPropertyChanged;
 
         TryLoadSavedAreas();
     }
@@ -65,6 +70,22 @@ public partial class MapSearchViewModel : ObservableObject
     public ReadOnlyObservableCollection<SavedAreaSearch> SavedAreas => _savedAreas.Items;
 
     public ObservableCollection<MapNotificationItem> Notifications => _notifications.Items;
+
+    public MapAmenitiesController Amenities { get; }
+
+    public IReadOnlyList<MapAmenityFilter> AmenityFilters => Amenities.Filters;
+
+    public bool ShowAmenityLegend => Amenities.HasLoadedItems;
+
+    public bool HasSelectedAmenity => Amenities.HasSelectedAmenity;
+
+    public bool ShowAmenityCard => HasSelectedAmenity && !IsSavedPanelOpen && !IsNotificationsPanelOpen;
+
+    public string SelectedAmenityTitle => Amenities.SelectedMarker?.Title ?? "";
+
+    public string SelectedAmenityDetail => Amenities.SelectedMarker?.Detail ?? "";
+
+    public IRelayCommand CloseAmenityCommand => Amenities.CloseCommand;
 
     public IReadOnlyList<MapSortOption> SortOptions { get; } = MapSortOption.All;
 
@@ -185,6 +206,9 @@ public partial class MapSearchViewModel : ObservableObject
 
     partial void OnSelectedListingChanged(MapListingItem? value)
     {
+        if (value is not null)
+            Amenities.Select(null);
+
         OnPropertyChanged(nameof(HasSelection));
         OnPropertyChanged(nameof(ShowPreviewCard));
         MapDataChanged?.Invoke(this, EventArgs.Empty);
@@ -193,12 +217,14 @@ public partial class MapSearchViewModel : ObservableObject
     partial void OnIsSavedPanelOpenChanged(bool value)
     {
         OnPropertyChanged(nameof(ShowPreviewCard));
+        OnPropertyChanged(nameof(ShowAmenityCard));
         NotifyPresentationChanged();
     }
 
     partial void OnIsNotificationsPanelOpenChanged(bool value)
     {
         OnPropertyChanged(nameof(ShowPreviewCard));
+        OnPropertyChanged(nameof(ShowAmenityCard));
         NotifyPresentationChanged();
     }
 
@@ -265,6 +291,7 @@ public partial class MapSearchViewModel : ObservableObject
     private void StartDrawing()
     {
         CancelPendingSearch();
+        Amenities.Select(null);
         Draft.Clear();
         ClearResults();
         _areaRejected = false;
@@ -563,6 +590,20 @@ public partial class MapSearchViewModel : ObservableObject
         if (!IsSavedPanelOpen)
             IsNotificationsPanelOpen = false;
         IsSavedPanelOpen = !IsSavedPanelOpen;
+    }
+
+    private void OnAmenitiesMarkersChanged(object? sender, EventArgs e)
+        => OnPropertyChanged(nameof(ShowAmenityLegend));
+
+    private void OnAmenitiesPropertyChanged(object? sender, System.ComponentModel.PropertyChangedEventArgs e)
+    {
+        if (e.PropertyName != nameof(MapAmenitiesController.SelectedMarker))
+            return;
+
+        OnPropertyChanged(nameof(HasSelectedAmenity));
+        OnPropertyChanged(nameof(ShowAmenityCard));
+        OnPropertyChanged(nameof(SelectedAmenityTitle));
+        OnPropertyChanged(nameof(SelectedAmenityDetail));
     }
 
     private void OnNotificationsPropertyChanged(object? sender, System.ComponentModel.PropertyChangedEventArgs e)

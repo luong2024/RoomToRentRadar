@@ -113,6 +113,7 @@ public sealed class ListingsApiFactory : WebApplicationFactory<Program>
         await dbContext.ListingRules.ExecuteDeleteAsync();
         await dbContext.ListingPhotos.ExecuteDeleteAsync();
         await dbContext.Listings.ExecuteDeleteAsync();
+        await dbContext.NearbyAmenitiesCache.ExecuteDeleteAsync();
 
         await dbContext.Database.ExecuteSqlRawAsync(CreateNoUpdateTriggerSql);
         await dbContext.Database.ExecuteSqlRawAsync(CreateNoDeleteTriggerSql);

@@ -5,7 +5,9 @@ using RoomToRentRadar.Infrastructure.Auth;
 using RoomToRentRadar.Infrastructure.BackgroundJobs;
 using RoomToRentRadar.Infrastructure.Email;
 using RoomToRentRadar.Infrastructure.Photos;
+using RoomToRentRadar.Infrastructure.Places;
 using RoomToRentRadar.Infrastructure.Travel;
+using RoomToRentRadar.Ports.Models.Nearby;
 using RoomToRentRadar.Ports.Models.SavedSearches;
 using RoomToRentRadar.Ports.Models.Travel;
 using RoomToRentRadar.Ports.Outbound.Services;
@@ -34,11 +36,26 @@ public static class InfrastructureServiceCollectionExtensions
 
         services.Configure<AlertsOptions>(configuration.GetSection(AlertsOptions.SectionName));
         services.Configure<TravelOptions>(configuration.GetSection(TravelOptions.SectionName));
+        services.Configure<NearbyOptions>(configuration.GetSection(NearbyOptions.SectionName));
 
         services
             .AddHttpClient<IRoutingEstimatesProvider, GoogleRoutesEstimatesProvider>(client =>
             {
                 client.BaseAddress = new Uri("https://routes.googleapis.com/");
+                client.Timeout = TimeSpan.FromSeconds(10);
+            })
+            .AddStandardResilienceHandler(resilience =>
+            {
+                resilience.AttemptTimeout.Timeout = TimeSpan.FromSeconds(3);
+                resilience.TotalRequestTimeout.Timeout = TimeSpan.FromSeconds(8);
+                resilience.Retry.MaxRetryAttempts = 1;
+            });
+
+        services.AddSingleton<PlacesQuotaGuard>();
+        services
+            .AddHttpClient<IPlacesProvider, GooglePlacesProvider>(client =>
+            {
+                client.BaseAddress = new Uri("https://places.googleapis.com/");
                 client.Timeout = TimeSpan.FromSeconds(10);
             })
             .AddStandardResilienceHandler(resilience =>
