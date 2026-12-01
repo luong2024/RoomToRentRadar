@@ -1,11 +1,8 @@
-using System.Text;
-using System.Text.RegularExpressions;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using RoomToRentRadar.Core.Constants;
 using RoomToRentRadar.Core.Interfaces;
 using RoomToRentRadar.Core.Models.Authentication;
-using RoomToRentRadar.Infrastructure.Services;
 
 namespace RoomToRentRadar.ViewModels.Authentication;
 
@@ -14,25 +11,30 @@ public partial class AuthViewModel : ObservableObject
     , IQueryAttributable
 #endif
 {
-    private static readonly Regex EmailRegex = new(
-        @"^[a-zA-Z0-9.!#$%&'*+/=?^_`{|}~-]+@[a-zA-Z0-9](?:[a-zA-Z0-9-]{0,61}[a-zA-Z0-9])?(?:\.[a-zA-Z0-9](?:[a-zA-Z0-9-]{0,61}[a-zA-Z0-9])?)+$",
-        RegexOptions.Compiled | RegexOptions.IgnoreCase);
-
     private readonly IAuthenticationPort _authenticationPort;
     private readonly IGoogleAuthAdapter _googleAuthAdapter;
     private readonly IAuthenticationSessionService _sessionService;
     private readonly IRouteGuardService _routeGuardService;
+    private readonly INavigationService _navigationService;
 
     public AuthViewModel(
         IAuthenticationPort authenticationPort,
         IGoogleAuthAdapter googleAuthAdapter,
         IAuthenticationSessionService sessionService,
-        IRouteGuardService? routeGuardService = null)
+        IRouteGuardService routeGuardService,
+        INavigationService navigationService)
     {
+        ArgumentNullException.ThrowIfNull(authenticationPort);
+        ArgumentNullException.ThrowIfNull(googleAuthAdapter);
+        ArgumentNullException.ThrowIfNull(sessionService);
+        ArgumentNullException.ThrowIfNull(routeGuardService);
+        ArgumentNullException.ThrowIfNull(navigationService);
+
         _authenticationPort = authenticationPort;
         _googleAuthAdapter = googleAuthAdapter;
         _sessionService = sessionService;
-        _routeGuardService = routeGuardService ?? new RouteGuardService(sessionService);
+        _routeGuardService = routeGuardService;
+        _navigationService = navigationService;
     }
 
     [ObservableProperty]
@@ -126,10 +128,6 @@ public partial class AuthViewModel : ObservableObject
     [ObservableProperty]
     public partial string? PendingGoogleIdToken { get; set; }
 
-    public Func<Task>? NavigateToHomeHandler { get; set; }
-
-    public Func<string, Task>? NavigateToRouteHandler { get; set; }
-
     public Func<Task>? FlipToLoginHandler { get; set; }
 
     public Func<AuthUser, Task>? OnAuthenticationSuccessHandler { get; set; }
@@ -194,14 +192,7 @@ public partial class AuthViewModel : ObservableObject
     public async Task SkipAuthAsync()
     {
         ReturnUrl = null;
-        if (NavigateToHomeHandler != null)
-        {
-            await NavigateToHomeHandler.Invoke();
-        }
-        else if (NavigateToRouteHandler != null)
-        {
-            await NavigateToRouteHandler.Invoke($"//{AppRoutes.Home}");
-        }
+        await _navigationService.GoToAsync($"//{AppRoutes.Home}");
     }
 
     [RelayCommand]
@@ -254,17 +245,7 @@ public partial class AuthViewModel : ObservableObject
             var result = await _authenticationPort.LoginWithEmailAsync(request, cancellationToken);
             if (result.IsSuccess)
             {
-                if (!string.IsNullOrWhiteSpace(result.AccessToken) && result.User != null)
-                {
-                    await _sessionService.SaveSessionAsync(result.AccessToken, result.RefreshToken ?? string.Empty, result.User, cancellationToken);
-                }
-
-                SetSuccess("Signed in successfully!");
-
-                if (result.User != null)
-                {
-                    await HandlePostAuthenticationNavigationAsync(result.User);
-                }
+                await CompleteAuthenticationAsync(result, "Signed in successfully!", cancellationToken);
             }
             else
             {
@@ -307,7 +288,7 @@ public partial class AuthViewModel : ObservableObject
                 // Auto-clear all form inputs on both Login and Register after successful account creation
                 ClearAllFormFields();
 
-                if (FlipToLoginHandler != null)
+                if (FlipToLoginHandler is not null)
                 {
                     await FlipToLoginHandler.Invoke();
                 }
@@ -351,17 +332,7 @@ public partial class AuthViewModel : ObservableObject
 
             if (result.IsSuccess)
             {
-                if (!string.IsNullOrWhiteSpace(result.AccessToken) && result.User != null)
-                {
-                    await _sessionService.SaveSessionAsync(result.AccessToken, result.RefreshToken ?? string.Empty, result.User, cancellationToken);
-                }
-
-                SetSuccess("Google sign-in successful!");
-
-                if (result.User != null)
-                {
-                    await HandlePostAuthenticationNavigationAsync(result.User);
-                }
+                await CompleteAuthenticationAsync(result, "Google sign-in successful!", cancellationToken);
             }
             else if (result.RequiresRoleSelection || !string.IsNullOrWhiteSpace(result.PendingGoogleIdToken))
             {
@@ -391,10 +362,10 @@ public partial class AuthViewModel : ObservableObject
     {
         if (IsLoading) return;
 
-        if (string.IsNullOrWhiteSpace(GoogleSelectedRole) ||
-            !UserRoleConstants.IsValidRegistrationRole(GoogleSelectedRole))
+        var roleError = AuthFormValidator.ValidateRegistrationRole(GoogleSelectedRole);
+        if (roleError is not null)
         {
-            GoogleRoleError = "Please select whether you are a Student or a Landlord.";
+            GoogleRoleError = roleError;
             return;
         }
 
@@ -415,18 +386,7 @@ public partial class AuthViewModel : ObservableObject
             {
                 IsRoleSelectionDialogOpen = false;
                 PendingGoogleIdToken = null;
-
-                if (!string.IsNullOrWhiteSpace(result.AccessToken) && result.User != null)
-                {
-                    await _sessionService.SaveSessionAsync(result.AccessToken, result.RefreshToken ?? string.Empty, result.User, cancellationToken);
-                }
-
-                SetSuccess("Account created and signed in with Google!");
-
-                if (result.User != null)
-                {
-                    await HandlePostAuthenticationNavigationAsync(result.User);
-                }
+                await CompleteAuthenticationAsync(result, "Account created and signed in with Google!", cancellationToken);
             }
             else
             {
@@ -443,17 +403,36 @@ public partial class AuthViewModel : ObservableObject
         }
     }
 
+    private async Task CompleteAuthenticationAsync(
+        AuthResult result,
+        string successMessage,
+        CancellationToken cancellationToken)
+    {
+        if (!string.IsNullOrWhiteSpace(result.AccessToken) && result.User is not null)
+        {
+            await _sessionService.SaveSessionAsync(
+                result.AccessToken,
+                result.RefreshToken ?? string.Empty,
+                result.User,
+                cancellationToken);
+        }
+
+        SetSuccess(successMessage);
+
+        if (result.User is not null)
+        {
+            await HandlePostAuthenticationNavigationAsync(result.User);
+        }
+    }
+
     private async Task HandlePostAuthenticationNavigationAsync(AuthUser user)
     {
         var destinationRoute = GetPostLoginRedirectRoute(user);
         ReturnUrl = null;
 
-        if (NavigateToRouteHandler != null)
-        {
-            await NavigateToRouteHandler.Invoke(destinationRoute);
-        }
+        await _navigationService.GoToAsync(destinationRoute);
 
-        if (OnAuthenticationSuccessHandler != null)
+        if (OnAuthenticationSuccessHandler is not null)
         {
             await OnAuthenticationSuccessHandler.Invoke(user);
         }
@@ -461,104 +440,22 @@ public partial class AuthViewModel : ObservableObject
 
     public bool ValidateLoginForm()
     {
-        var isValid = true;
-
-        if (string.IsNullOrWhiteSpace(LoginEmail))
-        {
-            LoginEmailError = "Email address is required.";
-            isValid = false;
-        }
-        else if (LoginEmail.Trim().Length > 254 || !EmailRegex.IsMatch(LoginEmail.Trim()))
-        {
-            LoginEmailError = "Please enter a valid email address (maximum 254 characters).";
-            isValid = false;
-        }
-        else
-        {
-            LoginEmailError = null;
-        }
-
-        if (string.IsNullOrEmpty(LoginPassword))
-        {
-            LoginPasswordError = "Password is required.";
-            isValid = false;
-        }
-        else
-        {
-            LoginPasswordError = null;
-        }
-
-        return isValid;
+        LoginEmailError = AuthFormValidator.ValidateEmail(LoginEmail);
+        LoginPasswordError = AuthFormValidator.ValidateLoginPassword(LoginPassword);
+        return LoginEmailError is null && LoginPasswordError is null;
     }
 
     public bool ValidateSignUpForm()
     {
-        var isValid = true;
+        SignUpEmailError = AuthFormValidator.ValidateEmail(SignUpEmail);
+        SignUpPasswordError = AuthFormValidator.ValidateSignUpPassword(SignUpPassword);
+        SignUpConfirmPasswordError = AuthFormValidator.ValidateConfirmPassword(SignUpPassword, SignUpConfirmPassword);
+        RoleError = AuthFormValidator.ValidateRegistrationRole(SelectedRole);
 
-        // Email validation
-        if (string.IsNullOrWhiteSpace(SignUpEmail))
-        {
-            SignUpEmailError = "Email address is required.";
-            isValid = false;
-        }
-        else if (SignUpEmail.Trim().Length > 254 || !EmailRegex.IsMatch(SignUpEmail.Trim()))
-        {
-            SignUpEmailError = "Please enter a valid email address (maximum 254 characters).";
-            isValid = false;
-        }
-        else
-        {
-            SignUpEmailError = null;
-        }
-
-        // Password validation
-        if (string.IsNullOrEmpty(SignUpPassword))
-        {
-            SignUpPasswordError = "Password is required.";
-            isValid = false;
-        }
-        else
-        {
-            var byteCount = Encoding.UTF8.GetByteCount(SignUpPassword);
-            if (SignUpPassword.Length < 8 || byteCount > 72)
-            {
-                SignUpPasswordError = "Password must be at least 8 characters long and not exceed 72 bytes.";
-                isValid = false;
-            }
-            else if (!SignUpPassword.Any(char.IsLetter) || !SignUpPassword.Any(char.IsDigit))
-            {
-                SignUpPasswordError = "Password must contain at least one letter and one number.";
-                isValid = false;
-            }
-            else
-            {
-                SignUpPasswordError = null;
-            }
-        }
-
-        // Confirm Password validation
-        if (SignUpPassword != SignUpConfirmPassword)
-        {
-            SignUpConfirmPasswordError = "Passwords do not match.";
-            isValid = false;
-        }
-        else
-        {
-            SignUpConfirmPasswordError = null;
-        }
-
-        // Role validation
-        if (string.IsNullOrWhiteSpace(SelectedRole) || !UserRoleConstants.IsValidRegistrationRole(SelectedRole))
-        {
-            RoleError = "Please select whether you are a Student or a Landlord.";
-            isValid = false;
-        }
-        else
-        {
-            RoleError = null;
-        }
-
-        return isValid;
+        return SignUpEmailError is null &&
+               SignUpPasswordError is null &&
+               SignUpConfirmPasswordError is null &&
+               RoleError is null;
     }
 
     public void ClearLoginFields()
