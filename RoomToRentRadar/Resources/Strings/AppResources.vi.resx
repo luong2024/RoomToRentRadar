@@ -1160,6 +1160,66 @@
   <data name="Auth_Role_Landlord" xml:space="preserve">
     <value>Chủ trọ</value>
   </data>
+  <data name="Gallery_360HeaderFormat" xml:space="preserve">
+    <value>Chế độ 360° · {0} / {1}</value>
+  </data>
+  <data name="Gallery_CounterFormat" xml:space="preserve">
+    <value>{0} / {1}</value>
+  </data>
+  <data name="Gallery_DragToLookAround" xml:space="preserve">
+    <value>Kéo để xoay 360°</value>
+  </data>
+  <data name="Gallery_HelperCaption" xml:space="preserve">
+    <value>Ảnh sẽ hiển thị sắc nét sau bản xem trước. Ảnh 360° mở trong chế độ xem này.</value>
+  </data>
+  <data name="Gallery_Badge360" xml:space="preserve">
+    <value>360°</value>
+  </data>
+  <data name="Gallery_Close" xml:space="preserve">
+    <value>Đóng</value>
+  </data>
+  <data name="Gallery_CloseDescription" xml:space="preserve">
+    <value>Đóng thư viện ảnh</value>
+  </data>
+  <data name="Gallery_MotionToggle" xml:space="preserve">
+    <value>Dùng chuyển động điện thoại</value>
+  </data>
+  <data name="Gallery_MotionEnabledToast" xml:space="preserve">
+    <value>Đã bật điều khiển bằng chuyển động</value>
+  </data>
+  <data name="Gallery_MotionDisabledToast" xml:space="preserve">
+    <value>Đã tắt điều khiển bằng chuyển động</value>
+  </data>
+  <data name="Gallery_MotionUnsupportedToast" xml:space="preserve">
+    <value>Thiết bị không hỗ trợ điều khiển bằng chuyển động</value>
+  </data>
+  <data name="Gallery_PanoramaFallbackToast" xml:space="preserve">
+    <value>Không thể mở ảnh 360° — đang hiển thị ảnh thường</value>
+  </data>
+  <data name="Gallery_EmptyTitle" xml:space="preserve">
+    <value>Chưa có ảnh</value>
+  </data>
+  <data name="Gallery_EmptyMessage" xml:space="preserve">
+    <value>Tin đăng này chưa có ảnh.</value>
+  </data>
+  <data name="Gallery_Loading360" xml:space="preserve">
+    <value>Đang tải chế độ 360°…</value>
+  </data>
+  <data name="Gallery_LoadErrorTitle" xml:space="preserve">
+    <value>Không tải được thư viện ảnh</value>
+  </data>
+  <data name="Gallery_LoadErrorMessage" xml:space="preserve">
+    <value>Vui lòng kiểm tra kết nối và thử lại.</value>
+  </data>
+  <data name="Gallery_OfflineMessage" xml:space="preserve">
+    <value>Bạn đang ngoại tuyến. Ảnh có thể không tải được.</value>
+  </data>
+  <data name="Gallery_PanoramaDescription" xml:space="preserve">
+    <value>Ảnh toàn cảnh 360° của phòng</value>
+  </data>
+  <data name="Gallery_StandardPhotoDescription" xml:space="preserve">
+    <value>Ảnh phòng</value>
+  </data>
   <data name="Map_Draw" xml:space="preserve">
     <value>Vẽ vùng</value>
   </data>
