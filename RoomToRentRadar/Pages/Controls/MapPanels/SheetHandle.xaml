@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="utf-8" ?>
+<ContentView xmlns="http://schemas.microsoft.com/dotnet/2021/maui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2009/xaml"
+             x:Class="RoomToRentRadar.Pages.Controls.MapPanels.SheetHandle">
+
+    <!-- The grip of a card or sheet. It is a button, so that opening needs no drag (SCR-MAP-01). -->
+    <Grid HeightRequest="{StaticResource Space48}">
+        <!-- BackgroundColor, not Color: the app-wide BoxView style paints the background. -->
+        <BoxView WidthRequest="40"
+                 HeightRequest="4"
+                 CornerRadius="2"
+                 HorizontalOptions="Center"
+                 VerticalOptions="Center"
+                 InputTransparent="True"
+                 AutomationProperties.IsInAccessibleTree="False"
+                 BackgroundColor="{AppThemeBinding Light={StaticResource BorderSubtleLight}, Dark={StaticResource BorderSubtleDark}}" />
+        <Button x:Name="Grip"
+                Style="{StaticResource GhostButton}"
+                WidthRequest="96"
+                HeightRequest="{StaticResource Space48}"
+                Padding="0"
+                HorizontalOptions="Center"
+                BackgroundColor="{StaticResource Transparent}" />
+    </Grid>
+</ContentView>
