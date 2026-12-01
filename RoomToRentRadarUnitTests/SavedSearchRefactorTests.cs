@@ -64,3 +64,28 @@ public class SavedSearchRefactorTests
         doc.RoomType.Should().BeNull();
     }
 }
+
+/// <summary>Tên mặc định không phụ thuộc culture của máy chạy (Windows vi-VN/de-DE đổi "/" thành "-" hoặc ".").</summary>
+public class SavedSearchDefaultNameCultureTests
+{
+    [Theory]
+    [InlineData("de-DE")]
+    [InlineData("vi-VN")]
+    [InlineData("en-US")]
+    public void DefaultName_UsesInvariantSeparators(string cultureName)
+    {
+        var original = System.Globalization.CultureInfo.CurrentCulture;
+        try
+        {
+            System.Globalization.CultureInfo.CurrentCulture = new System.Globalization.CultureInfo(cultureName);
+
+            var name = SavedSearchService.DefaultName(hasPolygon: true, new DateTimeOffset(2026, 11, 25, 2, 0, 0, TimeSpan.Zero));
+
+            name.Should().Be("Khu vực đã vẽ 25/11 09:00");
+        }
+        finally
+        {
+            System.Globalization.CultureInfo.CurrentCulture = original;
+        }
+    }
+}
