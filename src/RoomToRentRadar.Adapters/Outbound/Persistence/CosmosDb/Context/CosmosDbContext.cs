@@ -25,6 +25,7 @@ public sealed class CosmosDbContext : ICosmosDbContext
     private readonly ICosmosContainer<ExternalLoginIndexDocument> _externalLoginIndexContainer;
     private readonly ICosmosContainer<UserProfileDocument> _userProfilesContainer;
     private readonly ICosmosContainer<FavouriteDocument> _favouritesContainer;
+    private readonly ICosmosContainer<RoomHouseRulesDocument> _houseRulesContainer;
     private readonly ICosmosContainer<RoomPhotoDocument> _roomPhotosContainer;
     private readonly ICosmosContainer<SavedSearchDocument> _savedSearchesContainer;
     private readonly ICosmosContainer<SavedSearchAlertRecordDocument> _savedSearchAlertsContainer;
@@ -32,6 +33,7 @@ public sealed class CosmosDbContext : ICosmosDbContext
 
     public const string PartitionKeyPath = "/id";
     public const string FavouritesPartitionKeyPath = "/userId";
+    public const string HouseRulesPartitionKeyPath = "/roomId";
     public const string RoomPhotosPartitionKeyPath = "/roomId";
     public const string SavedSearchesPartitionKeyPath = "/userId";
     public const string SavedSearchAlertsPartitionKeyPath = "/savedSearchId";
@@ -64,6 +66,7 @@ public sealed class CosmosDbContext : ICosmosDbContext
             _externalLoginIndexContainer = new InMemoryCosmosContainer<ExternalLoginIndexDocument>();
             _userProfilesContainer = new InMemoryCosmosContainer<UserProfileDocument>();
             _favouritesContainer = new InMemoryCosmosContainer<FavouriteDocument>();
+            _houseRulesContainer = new InMemoryCosmosContainer<RoomHouseRulesDocument>();
             _roomPhotosContainer = new InMemoryCosmosContainer<RoomPhotoDocument>();
             _savedSearchesContainer = new InMemoryCosmosContainer<SavedSearchDocument>();
             _savedSearchAlertsContainer = new InMemoryCosmosContainer<SavedSearchAlertRecordDocument>();
@@ -154,6 +157,10 @@ public sealed class CosmosDbContext : ICosmosDbContext
             var externalLoginIndexCosmosContainer = _cosmosClient.GetContainer(options.DatabaseName, options.ExternalLoginIndexContainerName);
             var userProfilesCosmosContainer = _cosmosClient.GetContainer(options.DatabaseName, options.UserProfilesContainerName);
             var favouritesCosmosContainer = _cosmosClient.GetContainer(options.DatabaseName, favouritesContainerName);
+            var houseRulesContainerName = string.IsNullOrWhiteSpace(options.HouseRulesContainerName)
+                ? "RoomHouseRules"
+                : options.HouseRulesContainerName;
+            var houseRulesCosmosContainer = _cosmosClient.GetContainer(options.DatabaseName, houseRulesContainerName);
             var roomPhotosCosmosContainer = _cosmosClient.GetContainer(options.DatabaseName, roomPhotosContainerName);
             var savedSearchesCosmosContainer = _cosmosClient.GetContainer(options.DatabaseName, savedSearchesContainerName);
             var savedSearchAlertsCosmosContainer = _cosmosClient.GetContainer(options.DatabaseName, savedSearchAlertsContainerName);
@@ -165,6 +172,7 @@ public sealed class CosmosDbContext : ICosmosDbContext
             _externalLoginIndexContainer = new CosmosContainer<ExternalLoginIndexDocument>(externalLoginIndexCosmosContainer);
             _userProfilesContainer = new CosmosContainer<UserProfileDocument>(userProfilesCosmosContainer);
             _favouritesContainer = new CosmosContainer<FavouriteDocument>(favouritesCosmosContainer);
+            _houseRulesContainer = new CosmosContainer<RoomHouseRulesDocument>(houseRulesCosmosContainer);
             _roomPhotosContainer = new CosmosContainer<RoomPhotoDocument>(roomPhotosCosmosContainer);
             _savedSearchesContainer = new CosmosContainer<SavedSearchDocument>(savedSearchesCosmosContainer);
             _savedSearchAlertsContainer = new CosmosContainer<SavedSearchAlertRecordDocument>(savedSearchAlertsCosmosContainer);
@@ -182,6 +190,8 @@ public sealed class CosmosDbContext : ICosmosDbContext
     public ICosmosContainer<UserProfileDocument> UserProfiles => _userProfilesContainer;
 
     public ICosmosContainer<FavouriteDocument> Favourites => _favouritesContainer;
+
+    public ICosmosContainer<RoomHouseRulesDocument> HouseRules => _houseRulesContainer;
 
     public ICosmosContainer<RoomPhotoDocument> RoomPhotos => _roomPhotosContainer;
 
@@ -324,6 +334,10 @@ public sealed class CosmosDbContext : ICosmosDbContext
         await EnsureUserProfileCompositeIndexesAsync(userProfilesResponse.Container, userProfilesResponse.Resource, cancellationToken);
 
         await EnsureFavouritesContainerOnDatabaseAsync(database, cancellationToken);
+        var houseRulesContainerName = string.IsNullOrWhiteSpace(_options.HouseRulesContainerName)
+            ? "RoomHouseRules"
+            : _options.HouseRulesContainerName;
+        await database.CreateContainerIfNotExistsAsync(houseRulesContainerName, HouseRulesPartitionKeyPath, cancellationToken: cancellationToken);
         await EnsureRoomPhotosContainerOnDatabaseAsync(database, cancellationToken);
         await EnsureSavedSearchesContainersOnDatabaseAsync(database, cancellationToken);
         _favouritesContainerEnsured = true;

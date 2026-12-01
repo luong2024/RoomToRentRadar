@@ -245,6 +245,7 @@ public partial class FavouritesIntegrationTests
         public ICosmosContainer<RoomPhotoDocument> RoomPhotos => inner.RoomPhotos;
         public ICosmosContainer<SavedSearchDocument> SavedSearches => inner.SavedSearches;
         public ICosmosContainer<SavedSearchAlertRecordDocument> SavedSearchAlerts => inner.SavedSearchAlerts;
+        public ICosmosContainer<RoomHouseRulesDocument> HouseRules => inner.HouseRules;
         public Container? RoomsContainer => inner.RoomsContainer;
         public Task EnsureDatabaseAndContainersAsync(CancellationToken token = default) => inner.EnsureDatabaseAndContainersAsync(token);
         public Task EnsureFavouritesContainerAsync(CancellationToken token = default) => inner.EnsureFavouritesContainerAsync(token);
@@ -291,5 +292,14 @@ public partial class FavouritesIntegrationTests
 
         public Task<IReadOnlyList<FavouriteDocument>> QueryAsync(CosmosReadQuery<FavouriteDocument> query, CancellationToken token) =>
             inner.QueryAsync(query, token);
+
+        public Task<IReadOnlyList<FavouriteDocument>> QueryAsync(QueryDefinition queryDefinition, CancellationToken token) =>
+            inner.QueryAsync(queryDefinition, token);
+
+        public Task<IReadOnlyList<FavouriteDocument>> QueryAsync(Func<FavouriteDocument, bool> predicate, CancellationToken token) =>
+            inner.QueryAsync(predicate, token);
+
+        public Task ExecuteBatchAsync(string partitionKey, IReadOnlyList<CosmosBatchOperation<FavouriteDocument>> operations, CancellationToken token) =>
+            inner.ExecuteBatchAsync(partitionKey, operations, token);
     }
 }
