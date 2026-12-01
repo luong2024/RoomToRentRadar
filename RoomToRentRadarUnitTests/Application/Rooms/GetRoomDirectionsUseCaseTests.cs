@@ -83,16 +83,16 @@ public class GetRoomDirectionsUseCaseTests
     }
 
     [Test]
-    public void ExecuteAsync_BusMode_ThrowsValidationWithoutCoordinates()
+    public async Task ExecuteAsync_BusMode_ThrowsValidationWithoutCoordinates()
     {
         var request = new DirectionsRequest(new GeoPointDto(21.5851, 105.8066), TravelMode.Bus);
 
-        var ex = Assert.ThrowsAsync<DomainValidationException>(
-            async () => await _sut.ExecuteAsync("room-1", request));
+        var ex = await AssertThrowsAsync<DomainValidationException>(
+            () => _sut.ExecuteAsync("room-1", request));
 
         Assert.Multiple(() =>
         {
-            Assert.That(ex!.ErrorCode, Is.EqualTo(ProblemCodes.ValidationFailed));
+            Assert.That(ex.ErrorCode, Is.EqualTo(ProblemCodes.ValidationFailed));
             Assert.That(ex.Message, Does.Not.Contain("21.5851"));
             Assert.That(ex.Message, Does.Not.Contain("105.8066"));
         });
@@ -104,16 +104,16 @@ public class GetRoomDirectionsUseCaseTests
     [TestCase(21.5, -181.0)]
     [TestCase(double.NaN, 105.8)]
     [TestCase(21.5, double.PositiveInfinity)]
-    public void ExecuteAsync_InvalidCoordinates_ThrowsValidationWithoutEchoingCoordinates(double lat, double lng)
+    public async Task ExecuteAsync_InvalidCoordinates_ThrowsValidationWithoutEchoingCoordinates(double lat, double lng)
     {
         var request = new DirectionsRequest(new GeoPointDto(lat, lng), TravelMode.Motorbike);
 
-        var ex = Assert.ThrowsAsync<DomainValidationException>(
-            async () => await _sut.ExecuteAsync("room-1", request));
+        var ex = await AssertThrowsAsync<DomainValidationException>(
+            () => _sut.ExecuteAsync("room-1", request));
 
         Assert.Multiple(() =>
         {
-            Assert.That(ex!.ErrorCode, Is.EqualTo(ProblemCodes.ValidationFailed));
+            Assert.That(ex.ErrorCode, Is.EqualTo(ProblemCodes.ValidationFailed));
             Assert.That(ex.Message, Does.Not.Contain("91"));
             Assert.That(ex.Message, Does.Not.Contain("181"));
             Assert.That(ex.Message, Does.Not.Contain("105.8"));
@@ -122,28 +122,28 @@ public class GetRoomDirectionsUseCaseTests
     }
 
     [Test]
-    public void ExecuteAsync_MissingRoom_ThrowsRoomNotFound()
+    public async Task ExecuteAsync_MissingRoom_ThrowsRoomNotFound()
     {
         _roomRepository.GetByIdAsync("missing", Arg.Any<CancellationToken>()).Returns((Room?)null);
 
-        var ex = Assert.ThrowsAsync<EntityNotFoundException>(
-            async () => await _sut.ExecuteAsync("missing", new DirectionsRequest(new GeoPointDto(21.5851, 105.8066), TravelMode.Motorbike)));
+        var ex = await AssertThrowsAsync<EntityNotFoundException>(
+            () => _sut.ExecuteAsync("missing", new DirectionsRequest(new GeoPointDto(21.5851, 105.8066), TravelMode.Motorbike)));
 
-        Assert.That(ex!.ErrorCode, Is.EqualTo(ProblemCodes.RoomNotFound));
+        Assert.That(ex.ErrorCode, Is.EqualTo(ProblemCodes.RoomNotFound));
     }
 
     [TestCase(ListingStatus.PendingReview)]
     [TestCase(ListingStatus.Rejected)]
     [TestCase(ListingStatus.Suspended)]
-    public void ExecuteAsync_NonPublicRoomForNonOwner_ThrowsRoomNotFound(ListingStatus status)
+    public async Task ExecuteAsync_NonPublicRoomForNonOwner_ThrowsRoomNotFound(ListingStatus status)
     {
         var room = SampleRoom(status: status);
         _roomRepository.GetByIdAsync("room-1", Arg.Any<CancellationToken>()).Returns(room);
 
-        var ex = Assert.ThrowsAsync<EntityNotFoundException>(
-            async () => await _sut.ExecuteAsync("room-1", new DirectionsRequest(new GeoPointDto(21.5851, 105.8066), TravelMode.Motorbike)));
+        var ex = await AssertThrowsAsync<EntityNotFoundException>(
+            () => _sut.ExecuteAsync("room-1", new DirectionsRequest(new GeoPointDto(21.5851, 105.8066), TravelMode.Motorbike)));
 
-        Assert.That(ex!.ErrorCode, Is.EqualTo(ProblemCodes.RoomNotFound));
+        Assert.That(ex.ErrorCode, Is.EqualTo(ProblemCodes.RoomNotFound));
     }
 
     [Test]
@@ -210,4 +210,21 @@ public class GetRoomDirectionsUseCaseTests
             createdAtUtc: FixedNow,
             lastUpdatedAtUtc: FixedNow,
             version: 1);
+
+    // Awaited form of Assert.ThrowsAsync (NUnit 4 returns the exception instead of a task); exact type only.
+    private static async Task<TException> AssertThrowsAsync<TException>(Func<Task> action)
+        where TException : Exception
+    {
+        try
+        {
+            await action();
+        }
+        catch (TException ex) when (ex.GetType() == typeof(TException))
+        {
+            return ex;
+        }
+
+        Assert.Fail($"Expected {typeof(TException).Name} to be thrown.");
+        return null!;
+    }
 }
