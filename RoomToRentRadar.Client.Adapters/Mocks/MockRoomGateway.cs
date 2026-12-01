@@ -1,5 +1,6 @@
 using System.Net;
 using RoomToRentRadar.Client.Adapters.Abstractions;
+using RoomToRentRadar.Client.Adapters.Abstractions.Rooms;
 using RoomToRentRadar.Client.Adapters.Mocks.SampleData;
 using RoomToRentRadar.Domain.Enums;
 using RoomToRentRadar.Domain.Services;
@@ -17,14 +18,13 @@ namespace RoomToRentRadar.Client.Adapters.Mocks;
 /// sorts with Id tie-break, paging) over the seed-mirroring SampleRooms, so mock and real API
 /// results are identical — guarded by MockSeedDriftTests and MockVsRealApiParityTests.
 /// </summary>
-public sealed class MockRoomGateway : IRoomGateway
+public sealed class MockRoomGateway :
+    IRoomGateway,
+    IRoomSearchGateway,
+    IRoomDetailGateway,
+    IRoomComparisonGateway,
+    IRoomTravelTimesGateway
 {
-    private const double DrivingDetourFactor = 1.3;
-    private const double WalkingDetourFactor = 1.15;
-    private const double MotorbikeSpeedKmPerHour = 30.0;
-    private const double WalkingSpeedKmPerHour = 5.0;
-    private const double BusDurationFactor = 1.6;
-    private const int BusOverheadSeconds = 600;
 
     // Mirrors the Rented demo seed row (seed-da-thue in RoomSeedData) for SCR-ROOM-01-UNAVAILABLE preview without polluting SampleRooms.All.
     private static readonly SampleRoom RentedSeedRoom = new(
@@ -128,23 +128,21 @@ public sealed class MockRoomGateway : IRoomGateway
 
     public Task<TravelTimesDto> GetRoomTravelTimesAsync(string roomId, string? campusId = null, CancellationToken ct = default)
     {
+        ArgumentException.ThrowIfNullOrWhiteSpace(roomId);
         var (room, _) = FindDetailRoom(roomId);
         var campus = ResolveCampus(campusId);
-        var distanceKm = Distance(campus, room);
-        var effectiveKm = Math.Max(0.2, distanceKm);
-        var drivingMeters = Math.Max(200, (int)Math.Round(effectiveKm * DrivingDetourFactor * 1000.0, MidpointRounding.AwayFromZero));
-        var drivingSeconds = Math.Max(60, (int)Math.Round((drivingMeters / 1000.0) / MotorbikeSpeedKmPerHour * 3600.0, MidpointRounding.AwayFromZero));
-        var busSeconds = (int)Math.Round(drivingSeconds * BusDurationFactor, MidpointRounding.AwayFromZero) + BusOverheadSeconds;
-        var walkingMeters = Math.Max(150, (int)Math.Round(effectiveKm * WalkingDetourFactor * 1000.0, MidpointRounding.AwayFromZero));
-        var walkingSeconds = Math.Max(120, (int)Math.Round((walkingMeters / 1000.0) / WalkingSpeedKmPerHour * 3600.0, MidpointRounding.AwayFromZero));
+        var straightKm = Distance(campus, room);
+        var (drivingMeters, drivingSeconds, walkingMeters, walkingSeconds) =
+            TravelTimeEstimator.EstimateRoadLegs(straightKm);
+        var busSeconds = TravelTimeEstimator.EstimateBusDurationSeconds(drivingSeconds);
 
         var items = new List<TravelTimeItemDto>
         {
-            new(TravelMode.Motorbike, drivingMeters, drivingSeconds, false),
-            new(TravelMode.Bus, drivingMeters, busSeconds, true),
-            new(TravelMode.Walking, walkingMeters, walkingSeconds, false)
+            new(TravelMode.Motorbike, drivingMeters, drivingSeconds, IsEstimate: false),
+            new(TravelMode.Bus, drivingMeters, busSeconds, IsEstimate: true),
+            new(TravelMode.Walking, walkingMeters, walkingSeconds, IsEstimate: false)
         };
-        return Task.FromResult(new TravelTimesDto(campus.Id, distanceKm, false, items));
+        return Task.FromResult(new TravelTimesDto(campus.Id, straightKm, IsFallback: false, items));
     }
 
     private static List<RankedRoom> RankRooms(CampusDto campus, RoomSearchRequest request, string sort)
@@ -356,21 +354,14 @@ public sealed class MockRoomGateway : IRoomGateway
     ];
 
     // BR-LST-03: estimated monthly total = rent + 100 kWh electricity + water (4 m³, 1 × per person, or 0 if included) + internet + parking.
-    private static long EstimatedMonthlyTotal(SampleRoom room)
-    {
-        long waterCost = room.WaterPriceUnit switch
-        {
-            WaterPriceUnit.PerPerson => room.WaterPriceVnd,
-            WaterPriceUnit.Included => 0L,
-            _ => 4L * room.WaterPriceVnd
-        };
-
-        return room.MonthlyRentVnd
-            + (100L * room.ElectricityPriceVndPerKwh)
-            + waterCost
-            + room.InternetFeeVnd
-            + room.ParkingFeeVnd;
-    }
+    private static long EstimatedMonthlyTotal(SampleRoom room) =>
+        MonthlyCostCalculator.EstimateMonthlyTotalVnd(
+            room.MonthlyRentVnd,
+            room.ElectricityPriceVndPerKwh,
+            room.WaterPriceVnd,
+            room.WaterPriceUnit,
+            room.InternetFeeVnd,
+            room.ParkingFeeVnd);
 
     private static bool Contains(IReadOnlyList<GeoPointDto> polygon, double latitude, double longitude)
     {

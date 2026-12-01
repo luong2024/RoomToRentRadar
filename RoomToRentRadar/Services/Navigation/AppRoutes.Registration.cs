@@ -12,6 +12,7 @@ public static partial class AppRoutes
     private static readonly HashSet<string> ReplacedRoutes = new(StringComparer.Ordinal)
     {
         RoomDetail,    // US02 / T02.2
+        RoomGallery,   // US03 / T03.2
         SearchFilters, // US04 / T04.2
         SavedSearches, // US07 / T07.1
         AccountCampus  // US01 / T13.4

@@ -41,7 +41,7 @@
                Style="{StaticResource TextBodyMedium}"
                Margin="16,0,16,8"
                Text="{strings:LocalizedStrings Key=Map_Truncated}"
-               IsVisible="{Binding IsTruncated}" />
+               IsVisible="{Binding ShowListTruncated}" />
 
         <CollectionView Grid.Row="2"
                         ItemsSource="{Binding ListRooms}"
@@ -88,7 +88,7 @@
                Margin="{StaticResource PaddingLg}"
                VerticalOptions="Center"
                HorizontalTextAlignment="Center"
-               Text="{strings:LocalizedStrings Key=Map_NoResults}"
+               Text="{Binding ListEmptyText}"
                IsVisible="{Binding ShowListEmpty}" />
     </Grid>
 </ContentView>

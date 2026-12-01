@@ -80,55 +80,59 @@ public class ClientAdaptersDependencyInjectionTests
     }
 
     [Test]
-    public void AuthGateway_NetworkDown_ThrowsApiExceptionNetworkError()
+    public async Task AuthGateway_NetworkDown_ThrowsApiExceptionNetworkError()
     {
         var stub = new StubHttpMessageHandler(_ => throw new HttpRequestException("connection refused"));
         var store = new InMemorySessionStore();
-        store.SaveSessionAsync(Tokens("a1", "r1")).GetAwaiter().GetResult();
+        await store.SaveSessionAsync(Tokens("a1", "r1"));
         using var provider = BuildProvider(stub, store);
         var gateway = provider.GetRequiredService<IAuthGateway>();
 
-        var ex = Assert.ThrowsAsync<ApiException>(async () => await gateway.GetCurrentUserProfileAsync());
-
-        Assert.That(ex!.IsNetworkError, Is.True);
-        Assert.That(ex.StatusCode, Is.EqualTo((HttpStatusCode)0));
-        Assert.That(ex.InnerException, Is.InstanceOf<HttpRequestException>());
+        await Assert.ThatAsync(
+            async () => await gateway.GetCurrentUserProfileAsync(),
+            Throws.TypeOf<ApiException>()
+                .With.Property(nameof(ApiException.IsNetworkError)).True
+                .And.Property(nameof(ApiException.StatusCode)).EqualTo((HttpStatusCode)0)
+                .And.Property(nameof(ApiException.InnerException)).InstanceOf<HttpRequestException>());
     }
 
     [Test]
-    public void AuthGateway_Login401_IsNotRetriedViaRefresh()
+    public async Task AuthGateway_Login401_IsNotRetriedViaRefresh()
     {
         var stub = new StubHttpMessageHandler(_ => Problem(HttpStatusCode.Unauthorized, "INVALID_CREDENTIALS"));
         var store = new InMemorySessionStore();
-        store.SaveSessionAsync(Tokens("a1", "r1")).GetAwaiter().GetResult();
+        await store.SaveSessionAsync(Tokens("a1", "r1"));
         using var provider = BuildProvider(stub, store);
         var gateway = provider.GetRequiredService<IAuthGateway>();
         var sessionExpiredRaised = 0;
         provider.GetRequiredService<ISessionEvents>().SessionExpired += (_, _) => sessionExpiredRaised++;
 
-        var ex = Assert.ThrowsAsync<ApiException>(async () =>
-            await gateway.LoginAsync(new LoginRequest("student@ictu.edu.vn", "wrong-password")));
+        await Assert.ThatAsync(
+            async () => await gateway.LoginAsync(new LoginRequest("student@ictu.edu.vn", "wrong-password")),
+            Throws.TypeOf<ApiException>()
+                .With.Property(nameof(ApiException.StatusCode)).EqualTo(HttpStatusCode.Unauthorized)
+                .And.Property(nameof(ApiException.ErrorCode)).EqualTo("INVALID_CREDENTIALS"));
 
-        Assert.That(ex!.StatusCode, Is.EqualTo(HttpStatusCode.Unauthorized));
-        Assert.That(ex.ErrorCode, Is.EqualTo("INVALID_CREDENTIALS"));
         Assert.That(stub.CountForPath(LoginPath), Is.EqualTo(1));
         Assert.That(stub.CountForPath(RefreshPath), Is.EqualTo(0));
-        Assert.That(store.GetRefreshTokenAsync().GetAwaiter().GetResult(), Is.EqualTo("r1"));
+        Assert.That(await store.GetRefreshTokenAsync(), Is.EqualTo("r1"));
         Assert.That(sessionExpiredRaised, Is.EqualTo(0));
     }
 
     [Test]
-    public void AuthGateway_ExplicitBearerOnMe_PassesThroughHandlerUntouched()
+    public async Task AuthGateway_ExplicitBearerOnMe_PassesThroughHandlerUntouched()
     {
         var stub = new StubHttpMessageHandler(_ => Problem(HttpStatusCode.Unauthorized, "UNAUTHORIZED"));
         var store = new InMemorySessionStore();
-        store.SaveSessionAsync(Tokens("a1", "r1")).GetAwaiter().GetResult();
+        await store.SaveSessionAsync(Tokens("a1", "r1"));
         using var provider = BuildProvider(stub, store);
         var gateway = provider.GetRequiredService<IAuthGateway>();
 
-        var ex = Assert.ThrowsAsync<ApiException>(async () => await gateway.GetCurrentUserProfileAsync("explicit-token"));
+        await Assert.ThatAsync(
+            async () => await gateway.GetCurrentUserProfileAsync("explicit-token"),
+            Throws.TypeOf<ApiException>()
+                .With.Property(nameof(ApiException.StatusCode)).EqualTo(HttpStatusCode.Unauthorized));
 
-        Assert.That(ex!.StatusCode, Is.EqualTo(HttpStatusCode.Unauthorized));
         Assert.That(stub.Requests.Single().Authorization, Is.EqualTo("Bearer explicit-token"));
         Assert.That(stub.CountForPath(RefreshPath), Is.EqualTo(0));
     }

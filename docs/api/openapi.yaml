@@ -364,6 +364,29 @@ paths:
             application/json:
               schema: { $ref: '#/components/schemas/TravelTimesDto' }
         '404': { $ref: '#/components/responses/NotFound' }
+  /api/rooms/{roomId}/directions:
+    post:
+      tags: [Rooms]
+      operationId: getRoomDirections
+      summary: Turn-by-turn directions from user location to room (US05; UC-18; BR-DIR-03..04)
+      security: [ { bearerAuth: [] } ]
+      parameters:
+        - $ref: '#/components/parameters/RoomId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/DirectionsRequest' }
+      responses:
+        '200':
+          description: Routed directions or straight-line fallback
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/DirectionsDto' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '429': { $ref: '#/components/responses/TooManyRequests' }
   /api/rooms/{roomId}/reports:
     post:
       tags: [Rooms]
@@ -431,7 +454,9 @@ paths:
           content:
             application/json:
               schema: { $ref: '#/components/schemas/PagedFavourites' }
+        '400': { $ref: '#/components/responses/BadRequest' }
         '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
   /api/me/favourites/{roomId}:
     put:
       tags: [Favourites]
@@ -444,6 +469,7 @@ paths:
       responses:
         '204': { description: Saved (or already saved) }
         '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
         '404': { $ref: '#/components/responses/NotFound' }
         '409': { $ref: '#/components/responses/Conflict' }
     delete:
@@ -457,6 +483,7 @@ paths:
       responses:
         '204': { description: Removed (or not present) }
         '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
 
   # ---------------------------------------------------------------- Saved searches & alerts
   /api/me/saved-searches:
@@ -1281,6 +1308,9 @@ components:
     SortBy: { type: string, enum: [distance, price_asc, price_desc, newest], default: distance }
     PhotoKind: { type: string, enum: [Standard, Panorama] }
     TravelMode: { type: string, enum: [Motorbike, Bus, Walking] }
+    ManeuverType:
+      type: string
+      enum: [TurnLeft, TurnRight, SharpLeft, SharpRight, SlightLeft, SlightRight, Continue, EnterRoundabout, ExitRoundabout, UTurn, Arrive, Depart, KeepLeft, KeepRight]
     AlertState: { type: string, enum: ['Off', Active, Paused] }
     GuestPolicy: { type: string, enum: [Allowed, DaytimeOnly, NotAllowed] }
     CookingPolicy: { type: string, enum: [Allowed, SharedKitchenOnly, NotAllowed] }
@@ -1570,6 +1600,41 @@ components:
         items:
           type: array
           items: { $ref: '#/components/schemas/TravelTimeItemDto' }
+    DirectionsRequest:
+      type: object
+      required: [origin, mode]
+      properties:
+        origin: { $ref: '#/components/schemas/GeoPointDto' }
+        mode:
+          type: string
+          enum: [Motorbike, Walking]
+          description: Only Motorbike and Walking are supported for directions; Bus returns 400 (ADR-007)
+    DirectionStepDto:
+      type: object
+      required: [maneuver, distanceMeters, durationSeconds, pathStartIndex, pathEndIndex]
+      properties:
+        maneuver: { $ref: '#/components/schemas/ManeuverType' }
+        streetName: { type: [string, 'null'] }
+        distanceMeters: { type: integer }
+        durationSeconds: { type: integer }
+        pathStartIndex: { type: integer }
+        pathEndIndex: { type: integer }
+        roundaboutExit: { type: [integer, 'null'] }
+    DirectionsDto:
+      type: object
+      required: [mode, isFallback, straightLineMeters, distanceMeters, durationSeconds, path, steps]
+      properties:
+        mode: { $ref: '#/components/schemas/TravelMode' }
+        isFallback: { type: boolean, description: true when routing unavailable or > 50 km straight-line (BR-DIR-03) }
+        straightLineMeters: { type: integer }
+        distanceMeters: { type: integer }
+        durationSeconds: { type: integer }
+        path:
+          type: array
+          items: { $ref: '#/components/schemas/GeoPointDto' }
+        steps:
+          type: array
+          items: { $ref: '#/components/schemas/DirectionStepDto' }
     CompareRoomDto:
       type: object
       required: [id, title, status, monthlyRentVnd, depositVnd, areaM2, roomType, distanceKm, amenities, safetyScore, isSafetyVerified, estimatedMonthlyTotalVnd]

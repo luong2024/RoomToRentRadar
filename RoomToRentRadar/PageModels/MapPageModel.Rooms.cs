@@ -54,30 +54,50 @@ public partial class MapPageModel
     [ObservableProperty]
     public partial string ListSortText { get; set; } = string.Empty;
 
-    public bool IsNoPanel => Panel == MapPanel.None;
+    public bool IsNoPanel => !IsDirecting && Panel == MapPanel.None;
 
-    public bool ShowPreview => Panel == MapPanel.Preview;
+    public bool ShowPreview => !IsDirecting && Panel == MapPanel.Preview;
 
-    public bool ShowDetails => Panel == MapPanel.Details;
+    public bool ShowDetails => !IsDirecting && Panel == MapPanel.Details;
 
-    public bool ShowFullDetails => Panel == MapPanel.FullDetails;
+    public bool ShowFullDetails => !IsDirecting && Panel == MapPanel.FullDetails;
 
-    public bool ShowList => Panel == MapPanel.List;
+    public bool ShowList => !IsDirecting && Panel == MapPanel.List;
 
     /// <summary>The campus chip and its buttons stay above the preview card.</summary>
     public bool ShowTopRow => ShowControls && Panel is MapPanel.None or MapPanel.Preview;
 
-    public bool ShowMapBackButton => Panel == MapPanel.Details;
+    public bool ShowMapBackButton => ShowDetails;
 
     public bool ShowListButton => ShowControls;
 
     public bool ShowListEmpty => ListRooms.Count == 0 && !IsSearching && !HasError;
+
+    public bool ShowListTruncated => IsTruncated && _listOnly is null;
+
+    /// <summary>Nothing was searched because the view is too large, which is not "no rooms" (BR-SRCH-10).</summary>
+    private bool CannotSearchThisView =>
+        _listOnly is null && _resultCount is null && !CanSearchThisArea && Mode == MapMode.Browse;
+
+    public string ListEmptyText => AppResources.GetString(
+        CannotSearchThisView ? "Map_ZoomToSearch" : "Map_NoResults");
 
     /// <summary>
     /// The Back button: closes the top layer. False means nothing was open, so the app handles it.
     /// </summary>
     public bool HandleBack()
     {
+        if (IsDirecting)
+        {
+            return Directions.HandleBack();
+        }
+
+        if (IsEditing)
+        {
+            _ = CancelEditingAsync();
+            return true;
+        }
+
         switch (Panel)
         {
             case MapPanel.FullDetails:
@@ -100,7 +120,7 @@ public partial class MapPageModel
     [RelayCommand(AllowConcurrentExecutions = true)]
     private Task TapPinAsync(PinCluster cluster)
     {
-        if (IsGuest || !_initialized || Mode == MapMode.Drawing)
+        if (IsGuest || !_initialized || IsDirecting || IsShapingArea)
         {
             return Task.CompletedTask;
         }
@@ -190,7 +210,7 @@ public partial class MapPageModel
     [RelayCommand]
     private void ShowRoomList()
     {
-        if (!IsGuest && _initialized && Mode != MapMode.Drawing)
+        if (!IsGuest && _initialized && !IsDirecting && !IsShapingArea)
         {
             OpenList(null);
         }
@@ -200,6 +220,7 @@ public partial class MapPageModel
     private void CloseList()
     {
         _listOnly = null;
+        OnPropertyChanged(nameof(ShowListTruncated));
         Panel = _selected is null ? MapPanel.None : MapPanel.Preview;
     }
 
@@ -212,6 +233,7 @@ public partial class MapPageModel
         }
 
         _listOnly = null;
+        OnPropertyChanged(nameof(ShowListTruncated));
         ShowAboveSheet(_selected!);
         return OpenDetailsAsync();
     }
@@ -337,9 +359,9 @@ public partial class MapPageModel
             .Where(room => _listOnly?.Contains(room.Id) != false)
             .Select(ToCard)
             .ToArray();
-        ListTitle = _listOnly is null
-            ? Counted("Map_ListRooms", ListRooms.Count)
-            : Counted("Map_ListHere", ListRooms.Count);
+        ListTitle = CannotSearchThisView
+            ? AppResources.GetString("Map_ZoomToSearch")
+            : Counted(_listOnly is null ? "Map_ListRooms" : "Map_ListHere", ListRooms.Count);
         ListSortText = AppResources.GetString(_resultSort switch
         {
             "price_asc" => "Map_SortedPriceAsc",
@@ -347,6 +369,8 @@ public partial class MapPageModel
             _ => "Map_SortedDistance"
         });
         OnPropertyChanged(nameof(ShowListEmpty));
+        OnPropertyChanged(nameof(ListEmptyText));
+        OnPropertyChanged(nameof(ShowListTruncated));
     }
 
     private RoomCardDisplayModel ToCard(RoomCardDto room) => new()

@@ -12,13 +12,16 @@ public sealed class ApproveLandlordUseCase : IApproveLandlordUseCase
 {
     private readonly IUserRepository _userRepository;
     private readonly ISecurityAuditLoggerPort _auditLogger;
+    private readonly IClock _clock;
 
     public ApproveLandlordUseCase(
         IUserRepository userRepository,
-        ISecurityAuditLoggerPort auditLogger)
+        ISecurityAuditLoggerPort auditLogger,
+        IClock clock)
     {
         _userRepository = userRepository;
         _auditLogger = auditLogger;
+        _clock = clock ?? throw new ArgumentNullException(nameof(clock));
     }
 
     public async Task<UserProfileDto> ExecuteAsync(string adminUserId, ApproveLandlordRequest request, CancellationToken ct = default)
@@ -41,7 +44,7 @@ public sealed class ApproveLandlordUseCase : IApproveLandlordUseCase
             throw new UserNotFoundException(request.LandlordUserId);
         }
 
-        landlord.ApproveLandlord(DateTime.UtcNow);
+        landlord.ApproveLandlord(_clock.UtcNow);
         await _userRepository.UpdateAsync(landlord, ct);
         _auditLogger.LogLandlordApproved(adminUserId, landlord.Id);
 

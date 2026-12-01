@@ -19,11 +19,17 @@
                       IsVisible="{Binding HasPhotos}">
             <CarouselView.ItemTemplate>
                 <DataTemplate x:DataType="photos:PhotoDto">
-                    <Image Source="{Binding MediumUrl}"
-                           Aspect="AspectFill"
-                           HeightRequest="260"
-                           HorizontalOptions="Fill"
-                           VerticalOptions="Fill" />
+                    <!-- Tap lives on the item: Android's inner list swallows a gesture set on the CarouselView itself. -->
+                    <Grid>
+                        <Grid.GestureRecognizers>
+                            <TapGestureRecognizer Command="{Binding Source={RelativeSource AncestorType={x:Type vm:RoomDetailPageModel}}, Path=OpenGalleryCommand}" />
+                        </Grid.GestureRecognizers>
+                        <Image Source="{Binding MediumUrl}"
+                               Aspect="AspectFill"
+                               HeightRequest="260"
+                               HorizontalOptions="Fill"
+                               VerticalOptions="Fill" />
+                    </Grid>
                 </DataTemplate>
             </CarouselView.ItemTemplate>
         </CarouselView>
@@ -33,6 +39,9 @@
                              HorizontalOptions="Center"
                              VerticalOptions="Center"
                              Spacing="8">
+            <VerticalStackLayout.GestureRecognizers>
+                <TapGestureRecognizer Command="{Binding OpenGalleryCommand}" />
+            </VerticalStackLayout.GestureRecognizers>
             <Image WidthRequest="48"
                    HeightRequest="48"
                    HorizontalOptions="Center"
@@ -171,7 +180,9 @@
                     StrokeShape="RoundRectangle 9999"
                     StrokeThickness="0"
                     BackgroundColor="#DD1E293B"
-                    Padding="12,6"
+                    Padding="14,8"
+                    MinimumHeightRequest="48"
+                    SemanticProperties.Description="{loc:LocalizedStrings RoomDetail_360View}"
                     HorizontalOptions="Start"
                     VerticalOptions="End">
                 <Border.GestureRecognizers>

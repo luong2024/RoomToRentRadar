@@ -127,7 +127,9 @@ public class CampusSelectionServiceTests
             .ThrowsAsync(new ApiException("offline", 0, ApiErrorCodes.NetworkError));
         var service = CreateService();
 
-        Assert.ThrowsAsync<ApiException>(async () => await service.SelectCampusAsync("TUMP"));
+        await Assert.ThatAsync(
+            async () => await service.SelectCampusAsync("TUMP"),
+            Throws.TypeOf<ApiException>());
 
         Assert.Multiple(() =>
         {
@@ -135,8 +137,6 @@ public class CampusSelectionServiceTests
             Assert.That(Stored, Is.Null);
             Assert.That(_changedCount, Is.Zero);
         });
-
-        await Task.CompletedTask;
     }
 
     [Test]
@@ -157,7 +157,9 @@ public class CampusSelectionServiceTests
         var service = CreateService();
         await service.GetCampusesAsync();
 
-        Assert.ThrowsAsync<ArgumentException>(async () => await service.SelectCampusAsync("NOPE"));
+        await Assert.ThatAsync(
+            async () => await service.SelectCampusAsync("NOPE"),
+            Throws.TypeOf<ArgumentException>());
         Assert.That(service.SelectedCampusId, Is.EqualTo("ICTU"));
     }
 
@@ -167,9 +169,9 @@ public class CampusSelectionServiceTests
     {
         var service = CreateService();
 
-        Assert.ThrowsAsync<ArgumentException>(async () => await service.SelectCampusAsync(id));
-
-        await Task.CompletedTask;
+        await Assert.ThatAsync(
+            async () => await service.SelectCampusAsync(id),
+            Throws.InstanceOf<ArgumentException>());
     }
 
     [Test]
@@ -193,7 +195,9 @@ public class CampusSelectionServiceTests
             _ => Task.FromResult(SampleCampuses.All));
         var service = CreateService();
 
-        Assert.ThrowsAsync<ApiException>(async () => await service.GetCampusesAsync());
+        await Assert.ThatAsync(
+            async () => await service.GetCampusesAsync(),
+            Throws.TypeOf<ApiException>());
         var campuses = await service.GetCampusesAsync();
 
         Assert.That(campuses, Has.Count.EqualTo(SampleCampuses.All.Count));

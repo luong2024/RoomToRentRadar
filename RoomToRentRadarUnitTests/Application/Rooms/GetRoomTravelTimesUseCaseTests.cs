@@ -230,25 +230,29 @@ public class GetRoomTravelTimesUseCaseTests
         var room = SampleRoom();
         _roomRepository.GetByIdAsync("room-1", Arg.Any<CancellationToken>()).Returns(room);
 
-        var ex = Assert.ThrowsAsync<DomainValidationException>(async () =>
-            await _sut.ExecuteAsync("room-1", campusId: "INVALID"));
-
-        Assert.That(ex!.ErrorCode, Is.EqualTo(ProblemCodes.CampusNotFound));
+        await Assert.ThatAsync(
+            async () => await _sut.ExecuteAsync("room-1", campusId: "INVALID"),
+            Throws.TypeOf<DomainValidationException>()
+                .With.Property(nameof(DomainValidationException.ErrorCode)).EqualTo(ProblemCodes.CampusNotFound));
     }
 
     [Test]
     public async Task ExecuteAsync_RoomNotFoundOrHiddenForGuest_ThrowsRoomNotFound()
     {
         _roomRepository.GetByIdAsync("missing", Arg.Any<CancellationToken>()).Returns((Room?)null);
-        var exMissing = Assert.ThrowsAsync<EntityNotFoundException>(async () => await _sut.ExecuteAsync("missing"));
-        Assert.That(exMissing!.ErrorCode, Is.EqualTo(ProblemCodes.RoomNotFound));
+        await Assert.ThatAsync(
+            async () => await _sut.ExecuteAsync("missing"),
+            Throws.TypeOf<EntityNotFoundException>()
+                .With.Property(nameof(EntityNotFoundException.ErrorCode)).EqualTo(ProblemCodes.RoomNotFound));
 
         var hiddenRoom = SampleRoom(status: ListingStatus.PendingReview);
         _roomRepository.GetByIdAsync("room-1", Arg.Any<CancellationToken>()).Returns(hiddenRoom);
         _currentUserContext.IsAuthenticated.Returns(false);
 
-        var exHidden = Assert.ThrowsAsync<EntityNotFoundException>(async () => await _sut.ExecuteAsync("room-1"));
-        Assert.That(exHidden!.ErrorCode, Is.EqualTo(ProblemCodes.RoomNotFound));
+        await Assert.ThatAsync(
+            async () => await _sut.ExecuteAsync("room-1"),
+            Throws.TypeOf<EntityNotFoundException>()
+                .With.Property(nameof(EntityNotFoundException.ErrorCode)).EqualTo(ProblemCodes.RoomNotFound));
     }
 
     [Test]

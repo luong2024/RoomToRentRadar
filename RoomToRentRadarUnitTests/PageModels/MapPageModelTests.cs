@@ -1,5 +1,6 @@
 using System.Globalization;
 using RoomToRentRadar.Client.Adapters.Abstractions;
+using RoomToRentRadar.Client.Adapters.Abstractions.Rooms;
 using RoomToRentRadar.Domain.Enums;
 using RoomToRentRadar.Domain.ValueObjects;
 using RoomToRentRadar.PageModels;
@@ -8,6 +9,7 @@ using RoomToRentRadar.Ports.Contracts.Requests.Rooms;
 using RoomToRentRadar.Ports.Contracts.Responses.Campuses;
 using RoomToRentRadar.Ports.Contracts.Responses.Rooms;
 using RoomToRentRadar.Resources.Strings;
+using RoomToRentRadar.Services.Device.Core;
 using RoomToRentRadar.Services.Maps.Core;
 using RoomToRentRadar.Services.Navigation.Core;
 using RoomToRentRadar.Services.Search.Core;
@@ -22,6 +24,8 @@ public partial class MapPageModelTests
     private static readonly CampusDto Tnut = new("TNUT", "Industrial University", "TNUT", 21.54954, 105.84350, false);
 
     private IRoomGateway _rooms = null!;
+    private IRoomDetailGateway _roomDetails = null!;
+    private IRoomTravelTimesGateway _travelTimes = null!;
     private ICampusSelectionService _campus = null!;
     private IAppSession _session = null!;
     private INavigationService _navigation = null!;
@@ -65,6 +69,17 @@ public partial class MapPageModelTests
         _preferences.SetString("map.locationExplained", "1");
         _share = Substitute.For<IShareService>();
         _sessionStore = Substitute.For<ISessionStore>();
+        _roomDetails = Substitute.For<IRoomDetailGateway>();
+        _roomDetails.GetRoomDetailAsync(Arg.Any<string>(), Arg.Any<string?>(), Arg.Any<CancellationToken>())
+            .Returns(call => _rooms.GetRoomDetailAsync(
+                call.ArgAt<string>(0), call.ArgAt<string?>(1), call.ArgAt<CancellationToken>(2)));
+        _roomDetails.GetSimilarRoomsAsync(Arg.Any<string>(), Arg.Any<string?>(), Arg.Any<CancellationToken>())
+            .Returns(call => _rooms.GetSimilarRoomsAsync(
+                call.ArgAt<string>(0), call.ArgAt<string?>(1), call.ArgAt<CancellationToken>(2)));
+        _travelTimes = Substitute.For<IRoomTravelTimesGateway>();
+        _travelTimes.GetRoomTravelTimesAsync(Arg.Any<string>(), Arg.Any<string?>(), Arg.Any<CancellationToken>())
+            .Returns(call => _rooms.GetRoomTravelTimesAsync(
+                call.ArgAt<string>(0), call.ArgAt<string?>(1), call.ArgAt<CancellationToken>(2)));
         _model = CreateModel();
     }
 
@@ -747,6 +762,53 @@ public partial class MapPageModelTests
         });
     }
 
+    [Test]
+    public async Task ChangingCampus_WithDrawnArea_ClearsAreaMovesToCampusAndSearches()
+    {
+        await OpenAsync();
+        await DrawTriangleAsync();
+        await _model.ShowRoomsCommand.ExecuteAsync(null);
+        var before = _requests.Count;
+
+        Select(Tnut);
+        _criteria.SetCampus("TNUT", "TNUT");
+        await _model.ViewportChangedCommand.ExecuteAsync(Screen(Tnut));
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(_model.Mode, Is.EqualTo(MapMode.Browse));
+            Assert.That(_model.Scene.AreaPoints, Is.Empty);
+            Assert.That(_model.Scene.IsAreaClosed, Is.False);
+            Assert.That(_model.ShowAreaCard, Is.False);
+            Assert.That(_model.Camera!.Center.Latitude, Is.EqualTo(Tnut.Latitude));
+            Assert.That(_model.Scene.Campus!.Label, Is.EqualTo("TNUT"));
+            Assert.That(_requests, Has.Count.EqualTo(before + 1));
+            Assert.That(_requests.Last().CampusId, Is.EqualTo("TNUT"));
+            Assert.That(_requests.Last().Polygon[0].Latitude, Is.LessThan(Tnut.Latitude));
+        });
+    }
+
+    [Test]
+    public async Task ChangingCampus_WhileDrawing_KeepsVerticesAndCamera()
+    {
+        await OpenAsync();
+        await DrawTriangleAsync();
+        var cameraBefore = _model.Camera;
+        var requestsBefore = _requests.Count;
+
+        Select(Tnut);
+        _criteria.SetCampus("TNUT", "TNUT");
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(_model.Mode, Is.EqualTo(MapMode.Drawing));
+            Assert.That(_model.Scene.AreaPoints, Has.Count.EqualTo(3));
+            Assert.That(_model.Camera, Is.EqualTo(cameraBefore));
+            Assert.That(_model.Scene.Campus!.Label, Is.EqualTo("TNUT"));
+            Assert.That(_requests.Count, Is.GreaterThanOrEqualTo(requestsBefore));
+        });
+    }
+
     // ----------------------------------------------------------------- filters (US05 AC2)
 
     [Test]
@@ -829,7 +891,7 @@ public partial class MapPageModelTests
         Assert.Multiple(() =>
         {
             Assert.That(_requests, Has.Count.EqualTo(before));
-            Assert.That(_model.DrawErrorText, Is.EqualTo("Edges can't cross. Undo the last point."));
+            Assert.That(_model.DrawErrorText, Is.EqualTo("Edges can't cross. Move a point or undo."));
             Assert.That(_model.HasDrawError, Is.True);
             Assert.That(_model.CanShowRooms, Is.False);
             Assert.That(_model.Scene.IsAreaInvalid, Is.True);
@@ -868,7 +930,7 @@ public partial class MapPageModelTests
         {
             Assert.That(_model.IsDrawing, Is.False);
             Assert.That(_model.ResultText, Is.EqualTo("7 rooms in this area"));
-            Assert.That(_model.ResultSubtitle, Is.EqualTo("Inside the area you drew"));
+            Assert.That(_model.ResultSubtitle, Is.EqualTo("Inside the area you drew · drag a point to edit"));
         });
     }
 
@@ -1249,9 +1311,7 @@ public partial class MapPageModelTests
     public async Task SaveArea_WithDrawnArea_StagesPolygonDraftAndNavigates()
     {
         var draftStore = new SavedSearchDraftStore();
-        _model = new MapPageModel(
-            _rooms, _campus, _criteria, _session, _navigation, _location, _preferences, _share,
-            () => new RoomDetailPageModel(_rooms, _sessionStore), TimeSpan.Zero, draftStore);
+        _model = CreateModel(draftStore);
 
         await OpenAsync();
         await DrawTriangleAsync();
@@ -1281,9 +1341,7 @@ public partial class MapPageModelTests
                 new GeoPointDto(21.580, 105.810),
                 new GeoPointDto(21.590, 105.810)
             ]));
-        _model = new MapPageModel(
-            _rooms, _campus, _criteria, _session, _navigation, _location, _preferences, _share,
-            () => new RoomDetailPageModel(_rooms, _sessionStore), TimeSpan.Zero, draftStore);
+        _model = CreateModel(draftStore);
 
         await _model.InitializeAsync();
 
@@ -1309,9 +1367,7 @@ public partial class MapPageModelTests
                 new GeoPointDto(21.545, 105.850),
                 new GeoPointDto(21.555, 105.850)
             ]));
-        _model = new MapPageModel(
-            _rooms, _campus, _criteria, _session, _navigation, _location, _preferences, _share,
-            () => new RoomDetailPageModel(_rooms, _sessionStore), TimeSpan.Zero, draftStore);
+        _model = CreateModel(draftStore);
 
         await _model.InitializeAsync();
 
@@ -1326,9 +1382,11 @@ public partial class MapPageModelTests
 
     // ----------------------------------------------------------------- helpers
 
-    private MapPageModel CreateModel() => new(
+    private MapPageModel CreateModel(ISavedSearchDraftStore? savedSearchDraftStore = null) => new(
         _rooms, _campus, _criteria, _session, _navigation, _location, _preferences, _share,
-        () => new RoomDetailPageModel(_rooms, _sessionStore), TimeSpan.Zero);
+        () => new RoomDetailPageModel(_roomDetails, _travelTimes, _sessionStore, _navigation, Substitute.For<IDeviceActions>()),
+        Substitute.For<IDirectionsGateway>(), Substitute.For<IScreenService>(), TimeSpan.Zero,
+        savedSearchDraftStore: savedSearchDraftStore);
 
     private void Grant(GeoPoint position)
     {

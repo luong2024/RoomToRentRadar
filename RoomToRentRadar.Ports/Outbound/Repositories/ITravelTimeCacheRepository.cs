@@ -12,7 +12,7 @@ public sealed record TravelTimeCacheEntry(
     string Source,
     DateTime ComputedAtUtc);
 
-/// <summary>Persistence port for 30-day travel time cache (<c>TravelTimeEstimates</c>, BR-TRV-03).</summary>
+/// <summary>Runtime persistence port for 30-day travel time cache (<c>TravelTimeEstimates</c>, BR-TRV-03).</summary>
 public interface ITravelTimeCacheRepository
 {
     Task<IReadOnlyList<TravelTimeCacheEntry>> GetByRoomAndCampusAsync(
@@ -26,9 +26,5 @@ public interface ITravelTimeCacheRepository
 
     Task InvalidateByRoomIdAsync(
         string roomId,
-        CancellationToken ct = default);
-
-    Task<int> PruneExpiredAsync(
-        DateTime expiresBeforeUtc,
         CancellationToken ct = default);
 }

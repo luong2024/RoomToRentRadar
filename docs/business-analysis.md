@@ -171,6 +171,8 @@ To-be: register as Landlord (phone required) → Admin approves the landlord →
 | BR-LOC-02 | The position is used only while the app is in the foreground. Neither the app nor the server stores or logs a position history (NFR-06). A search around the user and a directions request send coordinates only to answer that request; directions requests are passed on to the routing service. |
 | BR-DIR-01 | Directions are shown inside the app: route line, distance, duration, remaining distance and text turn instructions in the app language, for motorbike (estimated from the car route) and walking. No live traffic, voice or background guidance. |
 | BR-DIR-02 | A route starts at the user's position; without it, at the selected campus (preview only). If routing is unavailable the app shows the straight-line distance. |
+| BR-DIR-03 | Directions rate limit is 10 requests/min per user (`429 RATE_LIMITED`). If the origin is more than 50 km straight-line distance from the room, the server skips the routing service and returns the straight-line fallback (`isFallback = true`). |
+| BR-DIR-04 | Live guidance rules: off-route when distance from the route exceeds 50 m for 3 consecutive readings; reroute at most once every 15 s (keeping the previous route if rerouting fails); arrived within 30 m of the room; discard readings with accuracy worse than 50 m; while navigating, poll high-accuracy location every 2 s and keep the screen awake. |
 
 ### 7.6 Favourites (`BR-FAV`)
 | ID | Rule |

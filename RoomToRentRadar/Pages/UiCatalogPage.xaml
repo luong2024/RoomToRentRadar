@@ -20,7 +20,7 @@
 
         <!-- 2. Scrollable Catalog Content -->
         <ScrollView Grid.Row="1" Padding="{StaticResource ScreenMargin}">
-            <VerticalStackLayout Spacing="28" MaximumWidthRequest="1000">
+            <VerticalStackLayout x:Name="CatalogContent" Spacing="28" MaximumWidthRequest="1000">
 
                 <!-- Interactive Toast/Feedback Banner -->
                 <Border StrokeShape="RoundRectangle 8"

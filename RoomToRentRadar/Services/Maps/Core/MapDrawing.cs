@@ -16,20 +16,27 @@ public enum DrawingTap
 }
 
 /// <summary>
-/// The area being drawn on the map (UC-06, BR-SRCH-07). Immutable: every change returns a new drawing.
-/// The rules themselves live in <see cref="GeoPolygon"/>, shared with the server.
+/// The area drawn on the map (UC-06, BR-SRCH-07). Immutable: every change returns a new drawing that
+/// remembers the one before it, so changes can be undone one at a time. The rules themselves live in
+/// <see cref="GeoPolygon"/>, shared with the server.
 /// </summary>
 public sealed class MapDrawing
 {
-    private MapDrawing(IReadOnlyList<GeoPoint> points, bool isClosed)
+    // The drawing before the last change; null when there is nothing to undo.
+    private readonly MapDrawing? _previous;
+
+    private MapDrawing(IReadOnlyList<GeoPoint> points, bool isClosed, MapDrawing? previous)
     {
         Points = points;
         IsClosed = isClosed;
+        _previous = previous;
     }
 
-    public static MapDrawing Empty { get; } = new([], false);
+    public static MapDrawing Empty { get; } = new([], false, null);
 
     public IReadOnlyList<GeoPoint> Points { get; }
+
+    public bool CanUndo => _previous is not null;
 
     /// <summary>Closed means finished and valid, ready to search.</summary>
     public bool IsClosed { get; }
@@ -40,8 +47,8 @@ public sealed class MapDrawing
         : GeoPolygon.FindIssue(Points);
 
     /// <summary>
-    /// Handles a tap. Tapping the first point (from three points on) closes the area; a tap on the
-    /// first or last point is otherwise treated as a repeated touch.
+    /// Handles a tap. Tapping the first point (from three points on) closes the area; a tap on any
+    /// other point adds nothing, because points are there to be dragged.
     /// </summary>
     public MapDrawing Tap(GeoPoint point, double toleranceMeters, out DrawingTap result)
     {
@@ -61,7 +68,7 @@ public sealed class MapDrawing
             return closed;
         }
 
-        if (onFirst || (Points.Count > 0 && MapGeometry.DistanceMeters(point, Points[^1]) <= toleranceMeters))
+        if (Points.Any(existing => MapGeometry.DistanceMeters(point, existing) <= toleranceMeters))
         {
             result = DrawingTap.TooClose;
             return this;
@@ -74,12 +81,34 @@ public sealed class MapDrawing
         }
 
         result = DrawingTap.Added;
-        return new MapDrawing([.. Points, point], false);
+        return new MapDrawing([.. Points, point], false, this);
     }
 
-    /// <summary>Removes the last point; a closed area opens again.</summary>
-    public MapDrawing Undo() => Points.Count == 0 ? this : new MapDrawing([.. Points.SkipLast(1)], false);
+    /// <summary>
+    /// Puts one point somewhere else (UC-06 A5). The result may break a rule, which <see cref="Issue"/>
+    /// reports; the area is open until it is closed again.
+    /// </summary>
+    public MapDrawing Move(int index, GeoPoint point)
+    {
+        ArgumentNullException.ThrowIfNull(point);
+
+        if (index < 0 || index >= Points.Count || Points[index] == point)
+        {
+            return this;
+        }
+
+        var points = Points.ToArray();
+        points[index] = point;
+        return new MapDrawing(points, false, this);
+    }
+
+    /// <summary>Takes back the last added or moved point; a closed area opens again.</summary>
+    public MapDrawing Undo() =>
+        _previous is null ? this : new MapDrawing(_previous.Points, false, _previous._previous);
+
+    /// <summary>Opens a finished area to reshape it; undo goes no further back than this.</summary>
+    public MapDrawing StartEditing() => new(Points, false, null);
 
     /// <summary>Finishes the area when it is valid; otherwise returns the drawing unchanged.</summary>
-    public MapDrawing Close() => Issue is null ? new MapDrawing(Points, true) : this;
+    public MapDrawing Close() => Issue is null ? new MapDrawing(Points, true, _previous) : this;
 }

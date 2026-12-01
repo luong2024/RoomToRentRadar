@@ -101,55 +101,61 @@ public class AuthTokenHandlerTests
     }
 
     [Test]
-    public void Send_401RefreshReturns500_KeepsSessionAndThrowsApiException()
+    public async Task Send_401RefreshReturns500_KeepsSessionAndThrowsApiException()
     {
         var harness = new Harness(req => req.RequestUri!.AbsolutePath == RefreshPath
             ? Problem(HttpStatusCode.InternalServerError, "INTERNAL_ERROR")
             : Unauthorized());
-        harness.Store.SaveSessionAsync(Tokens("a1", "r1")).GetAwaiter().GetResult();
+        await harness.Store.SaveSessionAsync(Tokens("a1", "r1"));
 
-        var ex = Assert.ThrowsAsync<ApiException>(async () => await harness.Client.GetAsync(MainPath));
+        await Assert.ThatAsync(
+            async () => await harness.Client.GetAsync(MainPath),
+            Throws.TypeOf<ApiException>()
+                .With.Property(nameof(ApiException.StatusCode)).EqualTo(HttpStatusCode.InternalServerError));
 
-        Assert.That(ex!.StatusCode, Is.EqualTo(HttpStatusCode.InternalServerError));
-        Assert.That(harness.Store.GetAccessTokenAsync().GetAwaiter().GetResult(), Is.EqualTo("a1"));
-        Assert.That(harness.Store.GetRefreshTokenAsync().GetAwaiter().GetResult(), Is.EqualTo("r1"));
+        Assert.That(await harness.Store.GetAccessTokenAsync(), Is.EqualTo("a1"));
+        Assert.That(await harness.Store.GetRefreshTokenAsync(), Is.EqualTo("r1"));
         Assert.That(harness.SessionExpiredRaised, Is.EqualTo(0));
     }
 
     [TestCase(429)]
     [TestCase(408)]
-    public void Send_401Refresh429Or408_KeepsSession(int statusCode)
+    public async Task Send_401Refresh429Or408_KeepsSession(int statusCode)
     {
         var harness = new Harness(req => req.RequestUri!.AbsolutePath == RefreshPath
             ? Problem((HttpStatusCode)statusCode, "TEMPORARY")
             : Unauthorized());
-        harness.Store.SaveSessionAsync(Tokens("a1", "r1")).GetAwaiter().GetResult();
+        await harness.Store.SaveSessionAsync(Tokens("a1", "r1"));
 
-        var ex = Assert.ThrowsAsync<ApiException>(async () => await harness.Client.GetAsync(MainPath));
+        await Assert.ThatAsync(
+            async () => await harness.Client.GetAsync(MainPath),
+            Throws.TypeOf<ApiException>()
+                .With.Property(nameof(ApiException.StatusCode)).EqualTo((HttpStatusCode)statusCode));
 
-        Assert.That(ex!.StatusCode, Is.EqualTo((HttpStatusCode)statusCode));
-        Assert.That(harness.Store.GetRefreshTokenAsync().GetAwaiter().GetResult(), Is.EqualTo("r1"));
+        Assert.That(await harness.Store.GetRefreshTokenAsync(), Is.EqualTo("r1"));
         Assert.That(harness.SessionExpiredRaised, Is.EqualTo(0));
     }
 
     [Test]
-    public void Send_401RefreshNetworkFailure_KeepsSessionThrowsNetworkError()
+    public async Task Send_401RefreshNetworkFailure_KeepsSessionThrowsNetworkError()
     {
         var harness = new Harness(req => req.RequestUri!.AbsolutePath == RefreshPath
             ? throw new HttpRequestException("connection refused")
             : Unauthorized());
-        harness.Store.SaveSessionAsync(Tokens("a1", "r1")).GetAwaiter().GetResult();
+        await harness.Store.SaveSessionAsync(Tokens("a1", "r1"));
 
-        var ex = Assert.ThrowsAsync<ApiException>(async () => await harness.Client.GetAsync(MainPath));
+        await Assert.ThatAsync(
+            async () => await harness.Client.GetAsync(MainPath),
+            Throws.TypeOf<ApiException>()
+                .With.Property(nameof(ApiException.IsNetworkError)).True
+                .And.Property(nameof(ApiException.StatusCode)).EqualTo((HttpStatusCode)0));
 
-        Assert.That(ex!.IsNetworkError, Is.True);
-        Assert.That(ex.StatusCode, Is.EqualTo((HttpStatusCode)0));
-        Assert.That(harness.Store.GetRefreshTokenAsync().GetAwaiter().GetResult(), Is.EqualTo("r1"));
+        Assert.That(await harness.Store.GetRefreshTokenAsync(), Is.EqualTo("r1"));
         Assert.That(harness.SessionExpiredRaised, Is.EqualTo(0));
     }
 
     [Test]
-    public void Send_401Refresh200WithGarbageBody_KeepsSessionThrowsApiException()
+    public async Task Send_401Refresh200WithGarbageBody_KeepsSessionThrowsApiException()
     {
         var harness = new Harness(req => req.RequestUri!.AbsolutePath == RefreshPath
             ? new HttpResponseMessage(HttpStatusCode.OK)
@@ -157,12 +163,13 @@ public class AuthTokenHandlerTests
                 Content = new StringContent("this is not json", Encoding.UTF8, "application/json")
             }
             : Unauthorized());
-        harness.Store.SaveSessionAsync(Tokens("a1", "r1")).GetAwaiter().GetResult();
+        await harness.Store.SaveSessionAsync(Tokens("a1", "r1"));
 
-        var ex = Assert.ThrowsAsync<ApiException>(async () => await harness.Client.GetAsync(MainPath));
+        await Assert.ThatAsync(
+            async () => await harness.Client.GetAsync(MainPath),
+            Throws.TypeOf<ApiException>());
 
-        Assert.That(ex, Is.Not.Null);
-        Assert.That(harness.Store.GetRefreshTokenAsync().GetAwaiter().GetResult(), Is.EqualTo("r1"));
+        Assert.That(await harness.Store.GetRefreshTokenAsync(), Is.EqualTo("r1"));
         Assert.That(harness.SessionExpiredRaised, Is.EqualTo(0));
     }
 

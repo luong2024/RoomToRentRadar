@@ -2,6 +2,7 @@ using System.Globalization;
 using System.Net.Http.Json;
 using Microsoft.Extensions.Logging;
 using RoomToRentRadar.Client.Adapters.Abstractions;
+using RoomToRentRadar.Client.Adapters.Abstractions.Rooms;
 using RoomToRentRadar.Client.Adapters.Utilities;
 using RoomToRentRadar.Ports.Contracts.Common;
 using RoomToRentRadar.Ports.Contracts.Requests.Rooms;
@@ -9,7 +10,12 @@ using RoomToRentRadar.Ports.Contracts.Responses.Rooms;
 
 namespace RoomToRentRadar.Client.Adapters.Http;
 
-public sealed class HttpRoomGateway : IRoomGateway
+public sealed class HttpRoomGateway :
+    IRoomGateway,
+    IRoomSearchGateway,
+    IRoomDetailGateway,
+    IRoomComparisonGateway,
+    IRoomTravelTimesGateway
 {
     private readonly HttpClient _httpClient;
     private readonly ILogger<HttpRoomGateway>? _logger;
@@ -44,11 +50,7 @@ public sealed class HttpRoomGateway : IRoomGateway
 
     public async Task<RoomDetailDto> GetRoomDetailAsync(string roomId, string? campusId = null, CancellationToken ct = default)
     {
-        ArgumentException.ThrowIfNullOrWhiteSpace(roomId);
-        var url = string.IsNullOrWhiteSpace(campusId)
-            ? $"/api/rooms/{Uri.EscapeDataString(roomId)}"
-            : $"/api/rooms/{Uri.EscapeDataString(roomId)}?campusId={Uri.EscapeDataString(campusId)}";
-        using var response = await _httpClient.GetAsync(url, ct);
+        using var response = await _httpClient.GetAsync(BuildRoomSubResourceUrl(roomId, string.Empty, campusId), ct);
         var detail = await ApiResponseReader.ReadAsync<RoomDetailDto>(response, _logger, ct);
         return detail with
         {
@@ -65,23 +67,24 @@ public sealed class HttpRoomGateway : IRoomGateway
 
     public async Task<IReadOnlyList<RoomCardDto>> GetSimilarRoomsAsync(string roomId, string? campusId = null, CancellationToken ct = default)
     {
-        ArgumentException.ThrowIfNullOrWhiteSpace(roomId);
-        var url = string.IsNullOrWhiteSpace(campusId)
-            ? $"/api/rooms/{Uri.EscapeDataString(roomId)}/similar"
-            : $"/api/rooms/{Uri.EscapeDataString(roomId)}/similar?campusId={Uri.EscapeDataString(campusId)}";
-        using var response = await _httpClient.GetAsync(url, ct);
+        using var response = await _httpClient.GetAsync(BuildRoomSubResourceUrl(roomId, "/similar", campusId), ct);
         var cards = await ApiResponseReader.ReadAsync<List<RoomCardDto>>(response, _logger, ct);
         return ReachableCovers(cards);
     }
 
     public async Task<TravelTimesDto> GetRoomTravelTimesAsync(string roomId, string? campusId = null, CancellationToken ct = default)
     {
-        ArgumentException.ThrowIfNullOrWhiteSpace(roomId);
-        var url = string.IsNullOrWhiteSpace(campusId)
-            ? $"/api/rooms/{Uri.EscapeDataString(roomId)}/travel-times"
-            : $"/api/rooms/{Uri.EscapeDataString(roomId)}/travel-times?campusId={Uri.EscapeDataString(campusId.Trim())}";
-        using var response = await _httpClient.GetAsync(url, ct);
+        using var response = await _httpClient.GetAsync(BuildRoomSubResourceUrl(roomId, "/travel-times", campusId), ct);
         return await ApiResponseReader.ReadAsync<TravelTimesDto>(response, _logger, ct);
+    }
+
+    private static string BuildRoomSubResourceUrl(string roomId, string suffix, string? campusId)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(roomId);
+        var path = $"/api/rooms/{Uri.EscapeDataString(roomId)}{suffix}";
+        return string.IsNullOrWhiteSpace(campusId)
+            ? path
+            : $"{path}?campusId={Uri.EscapeDataString(campusId.Trim())}";
     }
 
     private IReadOnlyList<RoomCardDto> ReachableCovers(IReadOnlyList<RoomCardDto> cards) =>

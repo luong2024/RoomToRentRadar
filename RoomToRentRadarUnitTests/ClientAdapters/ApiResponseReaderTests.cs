@@ -77,7 +77,7 @@ public class ApiResponseReaderTests
     }
 
     [Test]
-    public void ReadAsync_ProblemJson_ThrowsApiExceptionWithStatusErrorCodeAndErrors()
+    public async Task ReadAsync_ProblemJson_ThrowsApiExceptionWithStatusErrorCodeAndErrors()
     {
         const string json = """
             {
@@ -90,18 +90,19 @@ public class ApiResponseReaderTests
             """;
         using var response = ProblemResponse(HttpStatusCode.BadRequest, json);
 
-        var ex = Assert.ThrowsAsync<ApiException>(async () =>
-            await ApiResponseReader.ReadAsync<AuthTokensDto>(response));
-
-        Assert.That(ex, Is.Not.Null);
-        Assert.That(ex!.StatusCode, Is.EqualTo(HttpStatusCode.BadRequest));
-        Assert.That(ex.ErrorCode, Is.EqualTo("VALIDATION_FAILED"));
-        Assert.That(ex.ValidationErrors, Is.Not.Null);
-        Assert.That(ex.ValidationErrors!["minRentVnd"], Is.EqualTo(new[] { "x" }));
+        await Assert.ThatAsync(
+            async () => await ApiResponseReader.ReadAsync<AuthTokensDto>(response),
+            Throws.TypeOf<ApiException>()
+                .With.Property(nameof(ApiException.StatusCode)).EqualTo(HttpStatusCode.BadRequest)
+                .And.Property(nameof(ApiException.ErrorCode)).EqualTo("VALIDATION_FAILED")
+                .And.Matches<ApiException>(ex =>
+                    ex.ValidationErrors != null
+                    && ex.ValidationErrors.TryGetValue("minRentVnd", out var vals)
+                    && vals.SequenceEqual(new[] { "x" })));
     }
 
     [Test]
-    public void ReadAsync_LegacyExtensionsErrorCode_ParsesErrorCode()
+    public async Task ReadAsync_LegacyExtensionsErrorCode_ParsesErrorCode()
     {
         const string json = """
             {
@@ -114,30 +115,30 @@ public class ApiResponseReaderTests
             """;
         using var response = ProblemResponse(HttpStatusCode.Unauthorized, json);
 
-        var ex = Assert.ThrowsAsync<ApiException>(async () =>
-            await ApiResponseReader.ReadAsync<AuthTokensDto>(response));
-
-        Assert.That(ex!.ErrorCode, Is.EqualTo("INVALID_CREDENTIALS"));
-        Assert.That(ex.StatusCode, Is.EqualTo(HttpStatusCode.Unauthorized));
-        Assert.That(ex.Message, Is.EqualTo("Invalid email or password."));
+        await Assert.ThatAsync(
+            async () => await ApiResponseReader.ReadAsync<AuthTokensDto>(response),
+            Throws.TypeOf<ApiException>()
+                .With.Property(nameof(ApiException.ErrorCode)).EqualTo("INVALID_CREDENTIALS")
+                .And.Property(nameof(ApiException.StatusCode)).EqualTo(HttpStatusCode.Unauthorized)
+                .And.Property(nameof(ApiException.Message)).EqualTo("Invalid email or password."));
     }
 
     [TestCase("""{"detail":"D","title":"T","errorCode":"E"}""", "D")]
     [TestCase("""{"title":"T","errorCode":"E"}""", "T")]
     [TestCase("""{"errorCode":"E"}""", "E")]
     [TestCase("{}", "HTTP error 500 (Internal Server Error)")]
-    public void ReadAsync_MessageFallsBackDetailThenTitleThenErrorCodeThenReason(string body, string expectedMessage)
+    public async Task ReadAsync_MessageFallsBackDetailThenTitleThenErrorCodeThenReason(string body, string expectedMessage)
     {
         using var response = ProblemResponse(HttpStatusCode.InternalServerError, body, "Internal Server Error");
 
-        var ex = Assert.ThrowsAsync<ApiException>(async () =>
-            await ApiResponseReader.ReadAsync<AuthTokensDto>(response));
-
-        Assert.That(ex!.Message, Is.EqualTo(expectedMessage));
+        await Assert.ThatAsync(
+            async () => await ApiResponseReader.ReadAsync<AuthTokensDto>(response),
+            Throws.TypeOf<ApiException>()
+                .With.Property(nameof(ApiException.Message)).EqualTo(expectedMessage));
     }
 
     [Test]
-    public void ReadAsync_NonJsonBody502Html_ThrowsApiExceptionWithNullErrorCode()
+    public async Task ReadAsync_NonJsonBody502Html_ThrowsApiExceptionWithNullErrorCode()
     {
         using var response = new HttpResponseMessage(HttpStatusCode.BadGateway)
         {
@@ -145,118 +146,122 @@ public class ApiResponseReaderTests
             Content = new StringContent("<html><body>502 Bad Gateway</body></html>", Encoding.UTF8, "text/html")
         };
 
-        var ex = Assert.ThrowsAsync<ApiException>(async () =>
-            await ApiResponseReader.ReadAsync<AuthTokensDto>(response));
-
-        Assert.That(ex!.StatusCode, Is.EqualTo(HttpStatusCode.BadGateway));
-        Assert.That(ex.ErrorCode, Is.Null);
-        Assert.That(ex.Message, Is.EqualTo("HTTP error 502 (Bad Gateway)"));
+        await Assert.ThatAsync(
+            async () => await ApiResponseReader.ReadAsync<AuthTokensDto>(response),
+            Throws.TypeOf<ApiException>()
+                .With.Property(nameof(ApiException.StatusCode)).EqualTo(HttpStatusCode.BadGateway)
+                .And.Property(nameof(ApiException.ErrorCode)).Null
+                .And.Property(nameof(ApiException.Message)).EqualTo("HTTP error 502 (Bad Gateway)"));
     }
 
     [Test]
-    public void ReadAsync_EmptyBodyOnError_ThrowsApiException()
+    public async Task ReadAsync_EmptyBodyOnError_ThrowsApiException()
     {
         using var response = new HttpResponseMessage(HttpStatusCode.Unauthorized);
 
-        var ex = Assert.ThrowsAsync<ApiException>(async () =>
-            await ApiResponseReader.ReadAsync<AuthTokensDto>(response));
-
-        Assert.That(ex!.StatusCode, Is.EqualTo(HttpStatusCode.Unauthorized));
-        Assert.That(ex.ErrorCode, Is.Null);
+        await Assert.ThatAsync(
+            async () => await ApiResponseReader.ReadAsync<AuthTokensDto>(response),
+            Throws.TypeOf<ApiException>()
+                .With.Property(nameof(ApiException.StatusCode)).EqualTo(HttpStatusCode.Unauthorized)
+                .And.Property(nameof(ApiException.ErrorCode)).Null);
     }
 
     [Test]
-    public void ReadAsync_MalformedJsonWithProblemContentType_DoesNotThrowJsonException()
+    public async Task ReadAsync_MalformedJsonWithProblemContentType_DoesNotThrowJsonException()
     {
         using var response = ProblemResponse(HttpStatusCode.BadRequest, "{ this is not valid json");
 
-        var ex = Assert.ThrowsAsync<ApiException>(async () =>
-            await ApiResponseReader.ReadAsync<AuthTokensDto>(response));
-
-        Assert.That(ex!.StatusCode, Is.EqualTo(HttpStatusCode.BadRequest));
-        Assert.That(ex.ErrorCode, Is.Null);
+        await Assert.ThatAsync(
+            async () => await ApiResponseReader.ReadAsync<AuthTokensDto>(response),
+            Throws.TypeOf<ApiException>()
+                .With.Property(nameof(ApiException.StatusCode)).EqualTo(HttpStatusCode.BadRequest)
+                .And.Property(nameof(ApiException.ErrorCode)).Null);
     }
 
     [Test]
-    public void ReadAsync_ErrorCodeNotAString_IgnoredNotThrown()
+    public async Task ReadAsync_ErrorCodeNotAString_IgnoredNotThrown()
     {
         const string json = """{"errorCode":123,"detail":"Something went wrong."}""";
         using var response = ProblemResponse(HttpStatusCode.BadRequest, json);
 
-        var ex = Assert.ThrowsAsync<ApiException>(async () =>
-            await ApiResponseReader.ReadAsync<AuthTokensDto>(response));
-
-        Assert.That(ex!.ErrorCode, Is.Null);
-        Assert.That(ex.Message, Is.EqualTo("Something went wrong."));
+        await Assert.ThatAsync(
+            async () => await ApiResponseReader.ReadAsync<AuthTokensDto>(response),
+            Throws.TypeOf<ApiException>()
+                .With.Property(nameof(ApiException.ErrorCode)).Null
+                .And.Property(nameof(ApiException.Message)).EqualTo("Something went wrong."));
     }
 
     [Test]
-    public void ReadAsync_ErrorsWithNonArrayValues_SkipsThoseKeys()
+    public async Task ReadAsync_ErrorsWithNonArrayValues_SkipsThoseKeys()
     {
         const string json = """
             {"errorCode":"VALIDATION_FAILED","errors":{"minRentVnd":["x"],"areaM2":"not an array","maxRentVnd":42}}
             """;
         using var response = ProblemResponse(HttpStatusCode.BadRequest, json);
 
-        var ex = Assert.ThrowsAsync<ApiException>(async () =>
-            await ApiResponseReader.ReadAsync<AuthTokensDto>(response));
-
-        Assert.That(ex!.ValidationErrors, Is.Not.Null);
-        Assert.That(ex.ValidationErrors!.Count, Is.EqualTo(1));
-        Assert.That(ex.ValidationErrors.ContainsKey("minRentVnd"), Is.True);
-        Assert.That(ex.ValidationErrors["minRentVnd"], Is.EqualTo(new[] { "x" }));
-        Assert.That(ex.ValidationErrors.ContainsKey("areaM2"), Is.False);
-        Assert.That(ex.ValidationErrors.ContainsKey("maxRentVnd"), Is.False);
+        await Assert.ThatAsync(
+            async () => await ApiResponseReader.ReadAsync<AuthTokensDto>(response),
+            Throws.TypeOf<ApiException>()
+                .With.Matches<ApiException>(ex =>
+                    ex.ValidationErrors != null
+                    && ex.ValidationErrors.Count == 1
+                    && ex.ValidationErrors.ContainsKey("minRentVnd")
+                    && ex.ValidationErrors["minRentVnd"].SequenceEqual(new[] { "x" })
+                    && !ex.ValidationErrors.ContainsKey("areaM2")
+                    && !ex.ValidationErrors.ContainsKey("maxRentVnd")));
     }
 
     [Test]
-    public void ReadAsync_ErrorsKeyEmptyString_Preserved()
+    public async Task ReadAsync_ErrorsKeyEmptyString_Preserved()
     {
         const string json = """
             {"errorCode":"VALIDATION_FAILED","errors":{"":["The request field is required."],"minRentVnd":["x"]}}
             """;
         using var response = ProblemResponse(HttpStatusCode.BadRequest, json);
 
-        var ex = Assert.ThrowsAsync<ApiException>(async () =>
-            await ApiResponseReader.ReadAsync<AuthTokensDto>(response));
-
-        Assert.That(ex!.ValidationErrors, Is.Not.Null);
-        Assert.That(ex.ValidationErrors!.ContainsKey(""), Is.True);
-        Assert.That(ex.ValidationErrors[""], Is.EqualTo(new[] { "The request field is required." }));
+        await Assert.ThatAsync(
+            async () => await ApiResponseReader.ReadAsync<AuthTokensDto>(response),
+            Throws.TypeOf<ApiException>()
+                .With.Matches<ApiException>(ex =>
+                    ex.ValidationErrors != null
+                    && ex.ValidationErrors.ContainsKey("")
+                    && ex.ValidationErrors[""].SequenceEqual(new[] { "The request field is required." })));
     }
 
     [TestCase("")]
     [TestCase("null")]
-    public void ReadAsync_Success200WithNullOrEmptyBody_ThrowsEmptyBodyApiException(string body)
+    public async Task ReadAsync_Success200WithNullOrEmptyBody_ThrowsEmptyBodyApiException(string body)
     {
         using var response = JsonResponse(HttpStatusCode.OK, body);
 
-        var ex = Assert.ThrowsAsync<ApiException>(async () =>
-            await ApiResponseReader.ReadAsync<AuthTokensDto>(response));
-
-        Assert.That(ex!.Message, Is.EqualTo("Server returned an empty body."));
-        Assert.That(ex.StatusCode, Is.EqualTo(HttpStatusCode.OK));
+        await Assert.ThatAsync(
+            async () => await ApiResponseReader.ReadAsync<AuthTokensDto>(response),
+            Throws.TypeOf<ApiException>()
+                .With.Property(nameof(ApiException.Message)).EqualTo("Server returned an empty body.")
+                .And.Property(nameof(ApiException.StatusCode)).EqualTo(HttpStatusCode.OK));
     }
 
     [Test]
-    public void EnsureSuccessAsync_204_DoesNotThrow()
+    public async Task EnsureSuccessAsync_204_DoesNotThrow()
     {
         using var response = new HttpResponseMessage(HttpStatusCode.NoContent);
 
-        Assert.DoesNotThrowAsync(async () => await ApiResponseReader.EnsureSuccessAsync(response));
+        await Assert.ThatAsync(
+            async () => await ApiResponseReader.EnsureSuccessAsync(response),
+            Throws.Nothing);
     }
 
     [Test]
-    public void EnsureSuccessAsync_500_Throws()
+    public async Task EnsureSuccessAsync_500_Throws()
     {
         const string json = """{"title":"Server Error","status":500,"errorCode":"INTERNAL_ERROR"}""";
         using var response = ProblemResponse(HttpStatusCode.InternalServerError, json);
 
-        var ex = Assert.ThrowsAsync<ApiException>(async () =>
-            await ApiResponseReader.EnsureSuccessAsync(response));
-
-        Assert.That(ex!.StatusCode, Is.EqualTo(HttpStatusCode.InternalServerError));
-        Assert.That(ex.ErrorCode, Is.EqualTo("INTERNAL_ERROR"));
+        await Assert.ThatAsync(
+            async () => await ApiResponseReader.EnsureSuccessAsync(response),
+            Throws.TypeOf<ApiException>()
+                .With.Property(nameof(ApiException.StatusCode)).EqualTo(HttpStatusCode.InternalServerError)
+                .And.Property(nameof(ApiException.ErrorCode)).EqualTo("INTERNAL_ERROR"));
     }
 
     [Test]

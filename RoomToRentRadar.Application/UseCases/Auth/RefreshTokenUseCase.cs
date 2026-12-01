@@ -14,15 +14,18 @@ public sealed class RefreshTokenUseCase : IRefreshTokenUseCase
     private readonly IUserRepository _userRepository;
     private readonly IJwtTokenServicePort _jwtTokenService;
     private readonly ISecurityAuditLoggerPort _auditLogger;
+    private readonly IClock _clock;
 
     public RefreshTokenUseCase(
         IUserRepository userRepository,
         IJwtTokenServicePort jwtTokenService,
-        ISecurityAuditLoggerPort auditLogger)
+        ISecurityAuditLoggerPort auditLogger,
+        IClock clock)
     {
         _userRepository = userRepository;
         _jwtTokenService = jwtTokenService;
         _auditLogger = auditLogger;
+        _clock = clock ?? throw new ArgumentNullException(nameof(clock));
     }
 
     public async Task<AuthTokensDto> ExecuteAsync(RefreshTokenRequest request, CancellationToken ct = default)
@@ -41,7 +44,7 @@ public sealed class RefreshTokenUseCase : IRefreshTokenUseCase
             throw new InvalidTokenException("Refresh token was not found.");
         }
 
-        var utcNow = DateTime.UtcNow;
+        var utcNow = _clock.UtcNow;
         user.EnsureNotLockedOut(utcNow);
 
         var accessToken = _jwtTokenService.GenerateAccessToken(user, utcNow);
