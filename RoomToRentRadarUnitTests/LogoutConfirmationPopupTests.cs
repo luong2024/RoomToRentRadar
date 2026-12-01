@@ -12,12 +12,9 @@ namespace RoomToRentRadarUnitTests;
 [TestFixture]
 public class LogoutConfirmationPopupTests
 {
-    private Application? _previousApplication;
-
     [OneTimeSetUp]
     public void OneTimeSetUp()
     {
-        _previousApplication = Application.Current;
         if (Application.Current == null)
         {
             var app = new Application();
@@ -40,15 +37,6 @@ public class LogoutConfirmationPopupTests
             };
             Application.Current = app;
         }
-    }
-
-    [OneTimeTearDown]
-    public void OneTimeTearDown()
-    {
-        Application.Current = _previousApplication;
-        GC.Collect();
-        GC.WaitForPendingFinalizers();
-        GC.Collect();
     }
 
     [Test]
