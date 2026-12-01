@@ -1,0 +1,127 @@
+using System.Net;
+using Microsoft.Azure.Cosmos;
+using RoomToRentRadar.Adapters.Outbound.Persistence.CosmosDb.Context;
+using RoomToRentRadar.Adapters.Outbound.Persistence.CosmosDb.Documents;
+using RoomToRentRadar.Application.Ports.Outbound;
+using RoomToRentRadar.Domain.Entities;
+
+namespace RoomToRentRadar.Adapters.Outbound.Persistence.CosmosDb.Repositories;
+
+public sealed class CosmosSavedSearchAlertLogRepository : ISavedSearchAlertLogRepository
+{
+    private readonly ICosmosDbContext _dbContext;
+
+    public CosmosSavedSearchAlertLogRepository(ICosmosDbContext dbContext)
+    {
+        _dbContext = dbContext ?? throw new ArgumentNullException(nameof(dbContext));
+    }
+
+    public async Task<bool> ExistsAsync(
+        Guid savedSearchId,
+        string roomId,
+        CancellationToken cancellationToken = default)
+    {
+        if (savedSearchId == Guid.Empty || string.IsNullOrWhiteSpace(roomId))
+        {
+            return false;
+        }
+
+        await _dbContext.EnsureSavedSearchesContainersAsync(cancellationToken);
+
+        var id = SavedSearchAlertRecord.BuildId(savedSearchId, roomId);
+        var partitionKey = savedSearchId.ToString("D");
+        var existing = await _dbContext.SavedSearchAlerts.ReadItemAsync(id, partitionKey, cancellationToken);
+        return existing is not null;
+    }
+
+    public async Task<bool> TryCreatePendingAsync(
+        SavedSearchAlertRecord record,
+        CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(record);
+        await _dbContext.EnsureSavedSearchesContainersAsync(cancellationToken);
+
+        var document = SavedSearchAlertRecordDocument.FromDomain(record);
+        try
+        {
+            await _dbContext.SavedSearchAlerts.CreateItemAsync(
+                document,
+                document.SavedSearchId,
+                cancellationToken);
+            return true;
+        }
+        catch (CosmosException ex) when (ex.StatusCode == HttpStatusCode.Conflict)
+        {
+            return false;
+        }
+    }
+
+    public async Task<IReadOnlyList<SavedSearchAlertRecord>> GetBySavedSearchIdAsync(
+        Guid savedSearchId,
+        CancellationToken cancellationToken = default)
+    {
+        if (savedSearchId == Guid.Empty)
+        {
+            return [];
+        }
+
+        await _dbContext.EnsureSavedSearchesContainersAsync(cancellationToken);
+
+        var partitionKey = savedSearchId.ToString("D");
+        var queryDefinition = new QueryDefinition(
+            "SELECT * FROM c WHERE c.savedSearchId = @savedSearchId")
+            .WithParameter("@savedSearchId", partitionKey);
+
+        var query = new CosmosReadQuery<SavedSearchAlertRecordDocument>(
+            queryDefinition,
+            docs => docs
+                .Where(doc => CosmosRawJson.EqualsString(doc, "savedSearchId", partitionKey))
+                .ToList(),
+            partitionKey);
+
+        var docs = await _dbContext.SavedSearchAlerts.QueryAsync(query, cancellationToken);
+        return docs
+            .OrderByDescending(d => d.MatchedAtUtc)
+            .Select(d => d.ToDomain())
+            .ToList();
+    }
+
+    public async Task UpdateStatusAsync(
+        SavedSearchAlertRecord record,
+        CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(record);
+        await _dbContext.EnsureSavedSearchesContainersAsync(cancellationToken);
+
+        var document = SavedSearchAlertRecordDocument.FromDomain(record);
+        await _dbContext.SavedSearchAlerts.UpsertItemAsync(
+            document,
+            document.SavedSearchId,
+            cancellationToken);
+    }
+
+    public async Task DeleteBySavedSearchIdAsync(
+        Guid savedSearchId,
+        CancellationToken cancellationToken = default)
+    {
+        if (savedSearchId == Guid.Empty)
+        {
+            return;
+        }
+
+        var records = await GetBySavedSearchIdAsync(savedSearchId, cancellationToken);
+        var partitionKey = savedSearchId.ToString("D");
+
+        foreach (var record in records)
+        {
+            try
+            {
+                await _dbContext.SavedSearchAlerts.DeleteItemAsync(record.Id, partitionKey, cancellationToken);
+            }
+            catch (CosmosException ex) when (ex.StatusCode == HttpStatusCode.NotFound)
+            {
+                // Already removed concurrently.
+            }
+        }
+    }
+}
