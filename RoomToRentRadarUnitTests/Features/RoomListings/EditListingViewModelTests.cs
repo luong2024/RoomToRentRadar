@@ -1,0 +1,188 @@
+using Moq;
+using NUnit.Framework;
+using RoomToRentRadar.Core.Interfaces;
+using RoomToRentRadar.Core.Models.Authentication;
+using RoomToRentRadar.Models.MapSearch;
+using RoomToRentRadar.Models.RoomListings;
+using RoomToRentRadar.Services.RoomListings;
+using RoomToRentRadar.ViewModels.RoomListings;
+
+namespace RoomToRentRadarUnitTests.Features.RoomListings;
+
+[TestFixture]
+public sealed class EditListingViewModelTests
+{
+    private Mock<ILandlordListingManagementService> _mockService = null!;
+    private Mock<IMediaPickerService> _mockMediaPicker = null!;
+    private Mock<INavigationService> _mockNavigation = null!;
+    private StubAuthSessionState _sessionState = null!;
+    private EditListingViewModel _viewModel = null!;
+
+    [SetUp]
+    public void SetUp()
+    {
+        _mockService = new Mock<ILandlordListingManagementService>();
+        _mockMediaPicker = new Mock<IMediaPickerService>();
+        _mockNavigation = new Mock<INavigationService>();
+        _sessionState = new StubAuthSessionState();
+        _viewModel = new EditListingViewModel(
+            _mockService.Object,
+            _mockMediaPicker.Object,
+            _mockNavigation.Object,
+            _sessionState);
+    }
+
+    [Test]
+    public async Task ApplyQueryAttributesAndInitialize_PrefillsFormExistingPhotosAndCoordinates()
+    {
+        var detail = CreateSampleDetail();
+        _mockService
+            .Setup(s => s.GetListingDetailAsync("listing-1", It.IsAny<CancellationToken>()))
+            .ReturnsAsync(detail);
+
+        _viewModel.ApplyQueryAttributes(new Dictionary<string, object> { { "listingId", "listing-1" } });
+        await _viewModel.InitializeIfNeededAsync();
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(_viewModel.ListingId, Is.EqualTo("listing-1"));
+            Assert.That(_viewModel.Title, Is.EqualTo(detail.Title));
+            Assert.That(_viewModel.Address, Is.EqualTo(detail.Address));
+            Assert.That(_viewModel.PriceText, Is.EqualTo("2500000"));
+            Assert.That(_viewModel.DepositText, Is.EqualTo("1000000"));
+            Assert.That(_viewModel.AreaText, Is.EqualTo("22.5"));
+            Assert.That(_viewModel.SelectedRoomType, Is.EqualTo("MiniApartment"));
+            Assert.That(_viewModel.Photos, Has.Count.EqualTo(3));
+            Assert.That(_viewModel.Photos.All(p => p.IsExisting), Is.True);
+            Assert.That(_viewModel.ConfirmedLocation, Is.EqualTo(new GeoCoordinate(21.585, 105.807)));
+            Assert.That(_viewModel.CanSubmit, Is.True);
+        });
+    }
+
+    [Test]
+    public async Task SaveListingAsync_RetainsTwoExistingAndAddsOneNewPhoto_SubmitsAndUpdatesPhotos()
+    {
+        _viewModel.ApplyDetail(CreateSampleDetail(), _sessionState.SessionEpoch);
+        _viewModel.RemovePhoto(_viewModel.Photos.Last());
+        Assert.That(_viewModel.PhotosError, Is.Not.Null);
+
+        _mockMediaPicker
+            .Setup(m => m.PickPhotosAsync(It.IsAny<CancellationToken>()))
+            .ReturnsAsync([
+                new ListingPhotoItem
+                {
+                    FilePath = "new-room.jpg",
+                    FileName = "new-room.jpg",
+                    FileSizeBytes = 1024,
+                    ContentType = "image/jpeg",
+                    ContentBytes = [1, 2, 3]
+                }
+            ]);
+
+        await _viewModel.PickPhotosAsync();
+        Assert.That(_viewModel.Photos, Has.Count.EqualTo(3));
+        Assert.That(_viewModel.PhotosError, Is.Null);
+
+        UpdateListingRequest? capturedRequest = null;
+        _mockService
+            .Setup(s => s.UpdateListingAsync(It.IsAny<UpdateListingRequest>(), It.IsAny<CancellationToken>()))
+            .Callback<UpdateListingRequest, CancellationToken>((req, _) => capturedRequest = req)
+            .ReturnsAsync(ListingManagementOperationResult.Success(
+                "listing-1",
+                ["https://cdn.test/1.jpg", "https://cdn.test/2.jpg", "https://cdn.test/new.jpg"],
+                new GeoCoordinate(21.585, 105.807)));
+
+        await _viewModel.SaveListingAsync();
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(capturedRequest, Is.Not.Null);
+            Assert.That(capturedRequest!.RetainedImageUrls, Is.EqualTo(new[] { "https://cdn.test/1.jpg", "https://cdn.test/2.jpg" }));
+            Assert.That(capturedRequest.NewPhotos, Has.Count.EqualTo(1));
+            Assert.That(_viewModel.IsSuccess, Is.True);
+            Assert.That(_viewModel.Photos.All(p => p.IsExisting), Is.True);
+            Assert.That(_viewModel.Photos.Select(p => p.RemoteUrl), Does.Contain("https://cdn.test/new.jpg"));
+        });
+    }
+
+    [Test]
+    public async Task SaveListingAsync_WhenInvalidOrFailed_DoesNotNavigateAndReportsError()
+    {
+        _viewModel.ApplyDetail(CreateSampleDetail(), _sessionState.SessionEpoch);
+        _viewModel.Title = "Bad";
+
+        await _viewModel.SaveListingAsync();
+        Assert.Multiple(() =>
+        {
+            Assert.That(_viewModel.HasError, Is.True);
+            Assert.That(_viewModel.TitleError, Is.Not.Null);
+        });
+        _mockService.Verify(s => s.UpdateListingAsync(It.IsAny<UpdateListingRequest>(), It.IsAny<CancellationToken>()), Times.Never);
+
+        _viewModel.Title = "Valid Updated Listing Title";
+        _mockService
+            .Setup(s => s.UpdateListingAsync(It.IsAny<UpdateListingRequest>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync(ListingManagementOperationResult.Failure("Conflict detected", hasConflictError: true));
+
+        await _viewModel.SaveListingAsync();
+        Assert.Multiple(() =>
+        {
+            Assert.That(_viewModel.HasError, Is.True);
+            Assert.That(_viewModel.ErrorMessage, Is.EqualTo("Conflict detected"));
+            Assert.That(_viewModel.IsSuccess, Is.False);
+            Assert.That(_viewModel.IsSubmitting, Is.False);
+        });
+        _mockNavigation.Verify(n => n.GoToAsync(It.IsAny<string>()), Times.Never);
+    }
+
+    [Test]
+    public async Task SaveListingAsync_DoubleTapAndLocationPickerCancel_AreHandledSafely()
+    {
+        _viewModel.ApplyDetail(CreateSampleDetail(), _sessionState.SessionEpoch);
+        _viewModel.LocationPickerHandler = _ => Task.FromResult(new ListingLocationPickerResult(ListingLocationPickerOutcome.Cancelled));
+        await _viewModel.OpenLocationPickerAsync();
+        Assert.That(_viewModel.ConfirmedLocation, Is.EqualTo(new GeoCoordinate(21.585, 105.807)));
+
+        var gate = new TaskCompletionSource<ListingManagementOperationResult>(TaskCreationOptions.RunContinuationsAsynchronously);
+        _mockService
+            .Setup(s => s.UpdateListingAsync(It.IsAny<UpdateListingRequest>(), It.IsAny<CancellationToken>()))
+            .Returns(gate.Task);
+
+        var firstSave = _viewModel.SaveListingAsync();
+        await _viewModel.SaveListingAsync();
+
+        _mockService.Verify(s => s.UpdateListingAsync(It.IsAny<UpdateListingRequest>(), It.IsAny<CancellationToken>()), Times.Once);
+        gate.SetResult(ListingManagementOperationResult.Success("listing-1"));
+        await firstSave;
+        Assert.That(_viewModel.IsSubmitting, Is.False);
+    }
+
+    private static LandlordListingDetailModel CreateSampleDetail() => new(
+        "listing-1",
+        "Bright Studio Near ICTU",
+        "10 Z115 Street",
+        2_500_000m,
+        1_000_000m,
+        22.5,
+        "MiniApartment",
+        "Clean studio",
+        "Pending",
+        "PendingReview",
+        false,
+        false,
+        ["https://cdn.test/1.jpg", "https://cdn.test/2.jpg", "https://cdn.test/3.jpg"],
+        DateTime.UtcNow,
+        null,
+        21.585,
+        105.807);
+
+    private sealed class StubAuthSessionState : IAuthSessionState
+    {
+        public AuthUser? CurrentUser => new(Guid.NewGuid(), "landlord@example.test", "LANDLORD", "email", true);
+        public bool IsAuthenticated => true;
+        public bool IsInitialized => true;
+        public long SessionEpoch { get; set; } = 1;
+        public event EventHandler<AuthUser?>? CurrentUserChanged { add { } remove { } }
+        public Task EnsureInitializedAsync(CancellationToken cancellationToken = default) => Task.CompletedTask;
+    }
+}

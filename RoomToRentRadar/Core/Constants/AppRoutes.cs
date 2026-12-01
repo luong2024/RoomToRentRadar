@@ -12,6 +12,8 @@ public static class AppRoutes
     public const string RoomListings = "rooms";
     public const string MapSearch = "map";
     public const string CreateListing = "rooms/create";
+    public const string MyListings = "rooms/my";
+    public const string EditListing = "rooms/edit";
     public const string RoomDetails = "rooms/details";
     public const string Booking = "booking";
     public const string RoommateMatching = "roommates";

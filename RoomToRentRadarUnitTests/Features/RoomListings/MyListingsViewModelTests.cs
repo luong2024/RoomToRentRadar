@@ -1,0 +1,185 @@
+using Moq;
+using NUnit.Framework;
+using RoomToRentRadar.Core.Constants;
+using RoomToRentRadar.Core.Interfaces;
+using RoomToRentRadar.Core.Models.Authentication;
+using RoomToRentRadar.Models.RoomListings;
+using RoomToRentRadar.Services.RoomListings;
+using RoomToRentRadar.ViewModels.RoomListings;
+
+namespace RoomToRentRadarUnitTests.Features.RoomListings;
+
+[TestFixture]
+public sealed class MyListingsViewModelTests
+{
+    private Mock<ILandlordListingManagementService> _mockService = null!;
+    private Mock<INavigationService> _mockNavigation = null!;
+    private StubAuthSessionState _sessionState = null!;
+    private MyListingsViewModel _viewModel = null!;
+
+    [SetUp]
+    public void SetUp()
+    {
+        _mockService = new Mock<ILandlordListingManagementService>();
+        _mockNavigation = new Mock<INavigationService>();
+        _sessionState = new StubAuthSessionState();
+        _viewModel = new MyListingsViewModel(_mockService.Object, _mockNavigation.Object, _sessionState);
+    }
+
+    [Test]
+    public async Task LoadAsync_SuccessAndEmpty_UpdatesStateAndResetsFlags()
+    {
+        _mockService.Setup(s => s.GetMyListingsAsync(It.IsAny<CancellationToken>())).ReturnsAsync([]);
+        await _viewModel.LoadAsync();
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(_viewModel.IsLoading, Is.False);
+            Assert.That(_viewModel.IsRefreshing, Is.False);
+            Assert.That(_viewModel.HasError, Is.False);
+            Assert.That(_viewModel.IsEmpty, Is.True);
+        });
+
+        var sample = CreateSummary("listing-1", isVerified: true, isPubliclyVisible: true);
+        _mockService.Setup(s => s.GetMyListingsAsync(It.IsAny<CancellationToken>())).ReturnsAsync([sample]);
+        await _viewModel.LoadAsync();
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(_viewModel.Listings, Has.Count.EqualTo(1));
+            Assert.That(_viewModel.IsEmpty, Is.False);
+        });
+    }
+
+    [Test]
+    public async Task LoadAsync_WhenServiceThrows_SetsErrorAndResetsLoading()
+    {
+        _mockService.Setup(s => s.GetMyListingsAsync(It.IsAny<CancellationToken>())).ThrowsAsync(new HttpRequestException("Network"));
+
+        await _viewModel.LoadAsync();
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(_viewModel.IsLoading, Is.False);
+            Assert.That(_viewModel.HasError, Is.True);
+            Assert.That(_viewModel.ErrorMessage, Is.Not.Null.And.Not.Empty);
+        });
+    }
+
+    [Test]
+    public async Task LoadAsync_AccountSwitchedInFlight_IgnoresStaleResponse()
+    {
+        var gate = new TaskCompletionSource<IReadOnlyList<LandlordListingSummaryModel>>(TaskCreationOptions.RunContinuationsAsynchronously);
+        _mockService.Setup(s => s.GetMyListingsAsync(It.IsAny<CancellationToken>())).Returns(gate.Task);
+
+        var loadTask = _viewModel.LoadAsync();
+        _sessionState.SessionEpoch++;
+        gate.SetResult([CreateSummary("stale-listing", isVerified: true, isPubliclyVisible: true)]);
+        await loadTask;
+
+        Assert.That(_viewModel.Listings, Is.Empty);
+    }
+
+    [Test]
+    public async Task EditListingAsync_NavigatesToEditRouteWithListingId()
+    {
+        var item = CreateSummary("room/42", isVerified: false, isPubliclyVisible: false);
+
+        await _viewModel.EditListingAsync(item);
+
+        _mockNavigation.Verify(n => n.GoToAsync($"{AppRoutes.EditListing}?listingId=room%2F42"), Times.Once);
+    }
+
+    [Test]
+    public async Task UnpublishListingAsync_WhenCancelledByConfirmation_DoesNotCallApi()
+    {
+        var item = CreateSummary("listing-1", isVerified: true, isPubliclyVisible: true);
+        _viewModel.Listings.Add(item);
+        _viewModel.ConfirmUnpublishHandler = _ => Task.FromResult(false);
+
+        await _viewModel.UnpublishListingAsync(item);
+
+        _mockService.Verify(s => s.UnpublishListingAsync(It.IsAny<string>(), It.IsAny<CancellationToken>()), Times.Never);
+        Assert.That(_viewModel.Listings[0].IsPubliclyVisible, Is.True);
+    }
+
+    [Test]
+    public async Task UnpublishListingAsync_SuccessUpdatesItemAndFailureKeepsOriginalState()
+    {
+        var item = CreateSummary("listing-1", isVerified: true, isPubliclyVisible: true);
+        _viewModel.Listings.Add(item);
+        _viewModel.ConfirmUnpublishHandler = _ => Task.FromResult(true);
+
+        _mockService
+            .Setup(s => s.UnpublishListingAsync("listing-1", It.IsAny<CancellationToken>()))
+            .ReturnsAsync(ListingManagementOperationResult.Failure("Server error"));
+
+        await _viewModel.UnpublishListingAsync(item);
+        Assert.Multiple(() =>
+        {
+            Assert.That(_viewModel.HasError, Is.True);
+            Assert.That(_viewModel.Listings[0].IsPubliclyVisible, Is.True);
+        });
+
+        _mockService
+            .Setup(s => s.UnpublishListingAsync("listing-1", It.IsAny<CancellationToken>()))
+            .ReturnsAsync(ListingManagementOperationResult.Success("listing-1"));
+
+        await _viewModel.UnpublishListingAsync(item);
+        Assert.Multiple(() =>
+        {
+            Assert.That(_viewModel.HasError, Is.False);
+            Assert.That(_viewModel.Listings[0].IsPubliclyVisible, Is.False);
+            Assert.That(_viewModel.Listings[0].ModerationState, Is.EqualTo("PendingReview"));
+            Assert.That(_viewModel.HasStatusMessage, Is.True);
+        });
+    }
+
+    [Test]
+    public async Task UnpublishListingAsync_DoubleTapBlockedWhileInFlight()
+    {
+        var item = CreateSummary("listing-1", isVerified: true, isPubliclyVisible: true);
+        _viewModel.Listings.Add(item);
+        var gate = new TaskCompletionSource<ListingManagementOperationResult>(TaskCreationOptions.RunContinuationsAsynchronously);
+        _mockService
+            .Setup(s => s.UnpublishListingAsync("listing-1", It.IsAny<CancellationToken>()))
+            .Returns(gate.Task);
+
+        var first = _viewModel.UnpublishListingAsync(item);
+        await _viewModel.UnpublishListingAsync(item);
+
+        _mockService.Verify(s => s.UnpublishListingAsync("listing-1", It.IsAny<CancellationToken>()), Times.Once);
+        gate.SetResult(ListingManagementOperationResult.Success("listing-1"));
+        await first;
+        Assert.That(_viewModel.IsUnpublishing, Is.False);
+    }
+
+    private static LandlordListingSummaryModel CreateSummary(string id, bool isVerified, bool isPubliclyVisible) => new(
+        id,
+        "Room near ICTU",
+        "10 Z115 Street",
+        2_500_000m,
+        1_000_000m,
+        22,
+        "BoardingRoom",
+        isPubliclyVisible ? "Available" : "Pending",
+        isPubliclyVisible ? "Verified" : "PendingReview",
+        isVerified,
+        isPubliclyVisible,
+        "https://cdn.test/1.jpg",
+        3,
+        DateTime.UtcNow,
+        null,
+        21.585,
+        105.807);
+
+    private sealed class StubAuthSessionState : IAuthSessionState
+    {
+        public AuthUser? CurrentUser => new(Guid.NewGuid(), "landlord@example.test", "LANDLORD", "email", true);
+        public bool IsAuthenticated => true;
+        public bool IsInitialized => true;
+        public long SessionEpoch { get; set; } = 1;
+        public event EventHandler<AuthUser?>? CurrentUserChanged { add { } remove { } }
+        public Task EnsureInitializedAsync(CancellationToken cancellationToken = default) => Task.CompletedTask;
+    }
+}

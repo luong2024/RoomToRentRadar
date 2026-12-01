@@ -40,6 +40,8 @@ namespace RoomToRentRadar
             Routing.RegisterRoute(AppRoutes.PanoramaViewer, typeof(RoomToRentRadar.Views.RoomGallery.Panorama360ViewerPage));
             Routing.RegisterRoute(AppRoutes.RoomDetails, typeof(RoomDetailsPage));
             Routing.RegisterRoute(AppRoutes.CreateListing, typeof(CreateListingPage));
+            Routing.RegisterRoute(AppRoutes.MyListings, typeof(MyListingsPage));
+            Routing.RegisterRoute(AppRoutes.EditListing, typeof(EditListingPage));
 
             if (_sessionService != null)
             {
@@ -72,6 +74,8 @@ namespace RoomToRentRadar
             Routing.RegisterRoute(AppRoutes.PanoramaViewer, typeof(RoomToRentRadar.Views.RoomGallery.Panorama360ViewerPage));
             Routing.RegisterRoute(AppRoutes.RoomDetails, typeof(RoomDetailsPage));
             Routing.RegisterRoute(AppRoutes.CreateListing, typeof(CreateListingPage));
+            Routing.RegisterRoute(AppRoutes.MyListings, typeof(MyListingsPage));
+            Routing.RegisterRoute(AppRoutes.EditListing, typeof(EditListingPage));
 
             if (_sessionService != null)
             {
@@ -245,6 +249,14 @@ namespace RoomToRentRadar
                     _routeGuardService.EvaluateRouteAccess(AppRoutes.CreateListing, _sessionService?.CurrentUser) == RouteAccessStatus.Allowed;
                 CreateListingShellContent.IsVisible = canAccessCreateListing;
                 Shell.SetFlyoutItemIsVisible(CreateListingShellContent, canAccessCreateListing);
+            }
+
+            if (MyListingsShellContent != null)
+            {
+                var canAccessMyListings = _routeGuardService != null &&
+                    _routeGuardService.EvaluateRouteAccess(AppRoutes.MyListings, _sessionService?.CurrentUser) == RouteAccessStatus.Allowed;
+                MyListingsShellContent.IsVisible = canAccessMyListings;
+                Shell.SetFlyoutItemIsVisible(MyListingsShellContent, canAccessMyListings);
             }
         }
 
