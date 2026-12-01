@@ -205,7 +205,8 @@ public class RoomGalleryPageModelTests
         var photos = new List<PhotoDto>
         {
             CreatePhoto("photo-0", PhotoKind.Panorama, 0),
-            CreatePhoto("photo-1", PhotoKind.Standard, 1)
+            CreatePhoto("photo-1", PhotoKind.Standard, 1),
+            CreatePhoto("photo-2", PhotoKind.Standard, 2)
         };
         await InitializeAsync(CreateRoom(photos), mode: "panorama");
         Assert.That(_sut.IsPanoramaSelected, Is.True);
@@ -220,6 +221,17 @@ public class RoomGalleryPageModelTests
         Assert.That(_sut.IsPanoramaLoading, Is.False);
         Assert.That(_toasts, Does.Contain(AppResources.GetString("Gallery_PanoramaFallbackToast")));
         _photoCache.Received(1).Invalidate("https://media.test/photo-0/original.jpg");
+
+        // The fallback photo must stay swipeable to the next/previous photos (UC-04 A2).
+        await _sut.NextAsync();
+        Assert.That(_sut.SelectedIndex, Is.EqualTo(1));
+        Assert.That(_sut.IsStandardSelected, Is.True);
+
+        await _sut.NextAsync();
+        Assert.That(_sut.SelectedIndex, Is.EqualTo(2));
+
+        await _sut.PreviousAsync();
+        Assert.That(_sut.SelectedIndex, Is.EqualTo(1));
     }
 
     [Test]
@@ -343,7 +355,7 @@ public class RoomGalleryPageModelTests
     {
         // Arrange
         _roomGateway.GetRoomDetailAsync(Arg.Any<string>(), Arg.Any<string?>())
-            .ThrowsAsync(new ApiException("not found", HttpStatusCode.NotFound));
+            .ThrowsAsync(new ApiException("not found", HttpStatusCode.NotFound, "ROOM_NOT_FOUND"));
 
         // Act
         await _sut.InitializeAsync();
@@ -352,7 +364,7 @@ public class RoomGalleryPageModelTests
         Assert.That(_sut.HasError, Is.True);
         Assert.That(_sut.IsOffline, Is.False);
         Assert.That(_sut.IsLoading, Is.False);
-        Assert.That(_sut.ErrorMessage, Is.EqualTo(AppResources.GetString("Gallery_LoadErrorMessage")));
+        Assert.That(_sut.ErrorMessage, Is.EqualTo(AppResources.GetString("Error_ROOM_NOT_FOUND")));
     }
 
     [Test]
@@ -491,7 +503,7 @@ public class RoomGalleryPageModelTests
             "Gallery_HelperCaption", "Gallery_Badge360", "Gallery_Close", "Gallery_CloseDescription",
             "Gallery_MotionToggle", "Gallery_MotionEnabledToast", "Gallery_MotionDisabledToast",
             "Gallery_MotionUnsupportedToast", "Gallery_PanoramaFallbackToast", "Gallery_EmptyTitle",
-            "Gallery_EmptyMessage", "Gallery_ImageLoadError", "Gallery_Loading360",
+            "Gallery_EmptyMessage", "Gallery_Loading360",
             "Gallery_LoadErrorTitle", "Gallery_LoadErrorMessage", "Gallery_OfflineMessage",
             "Gallery_PanoramaDescription", "Gallery_StandardPhotoDescription"
         };
