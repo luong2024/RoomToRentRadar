@@ -108,12 +108,14 @@ public class FavouritesUseCasesTests
     }
 
     [Test]
-    public void AddFavourite_BlankRoomId_ThrowsEntityNotFoundWithRoomNotFoundCode()
+    public async Task AddFavourite_BlankRoomId_ThrowsEntityNotFoundWithRoomNotFoundCode()
     {
         var ex = Assert.ThrowsAsync<EntityNotFoundException>(
             async () => await CreateAddUseCase().ExecuteAsync("student-1", "   "));
 
         Assert.That(ex!.ErrorCode, Is.EqualTo(ProblemCodes.RoomNotFound));
+        await _favouriteRepository.DidNotReceiveWithAnyArgs()
+            .AddIdempotentAsync(default!, default, default);
     }
 
     [TestCase(ListingStatus.PendingReview)]
@@ -249,7 +251,7 @@ public class FavouritesUseCasesTests
     }
 
     [Test]
-    public void ListMyFavourites_UnknownCampusId_ThrowsDomainValidationWithCampusNotFound()
+    public async Task ListMyFavourites_UnknownCampusId_ThrowsDomainValidationWithCampusNotFound()
     {
         _campusRepository.GetByIdAsync("UNKNOWN", Arg.Any<CancellationToken>()).Returns((Campus?)null);
 
@@ -257,6 +259,8 @@ public class FavouritesUseCasesTests
             async () => await CreateListUseCase().ExecuteAsync("student-1", campusId: "UNKNOWN"));
 
         Assert.That(ex!.ErrorCode, Is.EqualTo(ProblemCodes.CampusNotFound));
+        await _favouriteRepository.DidNotReceiveWithAnyArgs()
+            .ListByUserAsync(default!, default, default, default);
     }
 
     [Test]
