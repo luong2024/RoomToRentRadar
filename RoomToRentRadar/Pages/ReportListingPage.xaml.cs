@@ -13,12 +13,10 @@ public partial class ReportListingPage : ContentPage
         NoteEditor.HandlerChanged += OnNoteEditorHandlerChanged;
     }
 
-    protected override async void OnAppearing()
+    protected override void OnAppearing()
     {
         base.OnAppearing();
         _viewModel.ResumeCultureUpdates();
-        RequestAndroidWindowInsets();
-        await _viewModel.InitializeAsync();
     }
 
     protected override async void OnNavigatedTo(NavigatedToEventArgs args)
@@ -26,7 +24,15 @@ public partial class ReportListingPage : ContentPage
         base.OnNavigatedTo(args);
         _viewModel.ResumeCultureUpdates();
         RequestAndroidWindowInsets();
-        await _viewModel.InitializeAsync();
+
+        try
+        {
+            await _viewModel.InitializeAsync();
+        }
+        catch (Exception ex)
+        {
+            System.Diagnostics.Debug.WriteLine($"[ReportListingPage] InitializeAsync failed: {ex.Message}");
+        }
     }
 
     protected override void OnDisappearing()

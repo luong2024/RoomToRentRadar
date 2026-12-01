@@ -311,6 +311,21 @@ public class ReportListingPageModelTests
     }
 
     [Test]
+    public async Task Note_Over500WithSurroundingWhitespace_MatchesCounterAndOverLimitFlag()
+    {
+        await _sut.InitializeAsync();
+
+        _sut.Note = " " + new string('a', 500);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(_sut.NoteLength, Is.EqualTo(501));
+            Assert.That(_sut.NoteLengthText, Is.EqualTo("501 / 500"));
+            Assert.That(_sut.IsNoteOverLimit, Is.True);
+        });
+    }
+
+    [Test]
     public async Task SubmitAsync_Note501Chars_ShowsInlineErrorAndDoesNotCallGateway()
     {
         await _sut.InitializeAsync();

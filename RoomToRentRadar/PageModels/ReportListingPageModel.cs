@@ -130,7 +130,7 @@ public sealed partial class ReportListingPageModel : ObservableObject, IDisposab
     public bool HasNoteError => !string.IsNullOrWhiteSpace(NoteErrorMessage);
     public bool HasSubmitError => !string.IsNullOrWhiteSpace(SubmitErrorMessage);
     public int NoteLength => (Note ?? string.Empty).Length;
-    public bool IsNoteOverLimit => (Note ?? string.Empty).Trim().Length > MaxNoteLength;
+    public bool IsNoteOverLimit => NoteLength > MaxNoteLength;
     public string NoteLengthText => $"{NoteLength} / {MaxNoteLength}";
     public string NoteLabelText => AppResources.GetString(IsOtherSelected ? "Report_NoteRequired" : "Report_NoteOptional");
     public string NotePlaceholderText => AppResources.GetString("Report_NotePlaceholder");
