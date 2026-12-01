@@ -5,6 +5,7 @@
     xmlns:x="http://schemas.microsoft.com/winfx/2009/xaml"
     xmlns:loc="clr-namespace:RoomToRentRadar.Core.Localization"
     xmlns:sharedViews="clr-namespace:RoomToRentRadar.Views"
+    xmlns:routes="clr-namespace:RoomToRentRadar.Core.Constants"
     xmlns:f="clr-namespace:Fonts"
     xmlns:vm="clr-namespace:RoomToRentRadar.ViewModels.Profile"
     x:DataType="vm:ProfileViewModel"
@@ -250,6 +251,9 @@
             </VerticalStackLayout>
         </ScrollView>
 
-        <sharedViews:BottomNavigationView Grid.Row="2" SelectedTab="profile" />
+        <sharedViews:BottomNavigationView
+            x:Name="BottomNavigation"
+            Grid.Row="2"
+            SelectedTab="{x:Static routes:AppRoutes.Profile}" />
     </Grid>
 </ContentPage>

@@ -25,6 +25,7 @@ public partial class MapSearchViewModel : ObservableObject
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(CanStartDrawing))]
     [NotifyPropertyChangedFor(nameof(IsInteractingMode))]
+    [NotifyPropertyChangedFor(nameof(CanSwitchBottomTabs))]
     [NotifyPropertyChangedFor(nameof(ShowSavedAreas))]
     [NotifyPropertyChangedFor(nameof(ShowCompletedToolbar))]
     [NotifyPropertyChangedFor(nameof(BackButtonText))]
@@ -33,6 +34,7 @@ public partial class MapSearchViewModel : ObservableObject
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(CanStartDrawing))]
     [NotifyPropertyChangedFor(nameof(IsInteractingMode))]
+    [NotifyPropertyChangedFor(nameof(CanSwitchBottomTabs))]
     [NotifyPropertyChangedFor(nameof(ShowSavedAreas))]
     [NotifyPropertyChangedFor(nameof(ShowCompletedToolbar))]
     [NotifyPropertyChangedFor(nameof(BackButtonText))]
@@ -45,6 +47,7 @@ public partial class MapSearchViewModel : ObservableObject
 
     public bool CanStartDrawing => !IsDrawingMode && !IsEditingMode && !HasDrawnPolygon;
     public bool IsInteractingMode => IsDrawingMode || IsEditingMode;
+    public bool CanSwitchBottomTabs => !IsInteractingMode;
     public bool ShowSavedAreas => !IsInteractingMode;
     public bool ShowCompletedToolbar => HasDrawnPolygon && !IsDrawingMode && !IsEditingMode;
     public string BackButtonText => IsInteractingMode ? "Back" : "Explore";

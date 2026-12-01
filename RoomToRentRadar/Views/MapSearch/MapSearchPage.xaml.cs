@@ -60,6 +60,7 @@ public partial class MapSearchPage : ContentPage
         _savedAreaActions = new SavedMapAreaActions(
             this, viewModel, authenticationSession, MoveToSavedBoundary, SynchronizeMapSession);
         BindingContext = viewModel;
+        BottomNavigation.TabCommand = ShellNavigationService.CreateBottomTabCommand();
 
         viewModel.OnNavigateBackRequested = async () =>
         {

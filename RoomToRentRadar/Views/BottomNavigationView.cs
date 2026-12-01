@@ -1,4 +1,3 @@
-using System.Diagnostics;
 using CommunityToolkit.Mvvm.Input;
 using Fonts;
 using RoomToRentRadar.Core.Constants;
@@ -9,14 +8,13 @@ namespace RoomToRentRadar.Views;
 public sealed class BottomNavigationView : ContentView
 {
     public static readonly BindableProperty SelectedTabProperty = BindableProperty.Create(
-        nameof(SelectedTab), typeof(string), typeof(BottomNavigationView), "explore",
+        nameof(SelectedTab), typeof(string), typeof(BottomNavigationView), AppRoutes.ExploreTab,
         propertyChanged: (view, _, _) => ((BottomNavigationView)view).UpdateSelection());
 
-    public static readonly BindableProperty ListingSectionCommandProperty = BindableProperty.Create(
-        nameof(ListingSectionCommand), typeof(IAsyncRelayCommand), typeof(BottomNavigationView));
+    public static readonly BindableProperty TabCommandProperty = BindableProperty.Create(
+        nameof(TabCommand), typeof(IAsyncRelayCommand), typeof(BottomNavigationView));
 
     private readonly List<(string Key, Button Button, FontImageSource Icon)> _items = [];
-    private bool _isNavigating;
 
     public BottomNavigationView()
     {
@@ -27,10 +25,10 @@ public sealed class BottomNavigationView : ContentView
             MaximumWidthRequest = 620
         };
 
-        AddTab(tabs, "explore", "BottomNav_Explore", FluentUI.compass_northwest_24_regular);
-        AddTab(tabs, "favorites", "BottomNav_Favorites", FluentUI.heart_24_regular);
-        AddTab(tabs, "map", "BottomNav_Map", FluentUI.map_24_regular);
-        AddTab(tabs, "profile", "BottomNav_Account", FluentUI.person_24_regular);
+        AddTab(tabs, AppRoutes.ExploreTab, "BottomNav_Explore", FluentUI.compass_northwest_24_regular);
+        AddTab(tabs, AppRoutes.FavoritesTab, "BottomNav_Favorites", FluentUI.heart_24_regular);
+        AddTab(tabs, AppRoutes.MapSearch, "BottomNav_Map", FluentUI.map_24_regular);
+        AddTab(tabs, AppRoutes.Profile, "BottomNav_Account", FluentUI.person_24_regular);
 
         var surface = new Grid
         {
@@ -57,10 +55,10 @@ public sealed class BottomNavigationView : ContentView
         set => SetValue(SelectedTabProperty, value);
     }
 
-    public IAsyncRelayCommand? ListingSectionCommand
+    public IAsyncRelayCommand? TabCommand
     {
-        get => (IAsyncRelayCommand?)GetValue(ListingSectionCommandProperty);
-        set => SetValue(ListingSectionCommandProperty, value);
+        get => (IAsyncRelayCommand?)GetValue(TabCommandProperty);
+        set => SetValue(TabCommandProperty, value);
     }
 
     private void AddTab(Grid tabs, string key, string labelKey, string glyph)
@@ -111,55 +109,11 @@ public sealed class BottomNavigationView : ContentView
         }
     }
 
-    private async Task SelectAsync(string key)
+    internal Task SelectAsync(string key)
     {
-        if (key == SelectedTab || _isNavigating || Shell.Current is not { } shell)
-        {
-            return;
-        }
-
-        var isListingSection = key is "explore" or "favorites";
-        var sectionCommand = isListingSection ? ListingSectionCommand : null;
-        var changesPage = sectionCommand is null;
-        _isNavigating = changesPage;
-        try
-        {
-            if (sectionCommand is not null)
-            {
-                if (sectionCommand.CanExecute(key))
-                {
-                    await sectionCommand.ExecuteAsync(key);
-                }
-            }
-            else if (isListingSection)
-            {
-                await shell.GoToAsync($"//{AppRoutes.RoomListings}", new ShellNavigationQueryParameters
-                {
-                    [AppRoutes.RoomListingsTabQueryKey] = key
-                });
-            }
-            else if (key == "map")
-            {
-                await shell.GoToAsync($"//{AppRoutes.MapSearch}");
-            }
-            else if (shell is AppShell appShell)
-            {
-                await appShell.OpenAccountAsync();
-            }
-        }
-        catch (Exception ex)
-        {
-            Debug.WriteLine(ex);
-            var strings = LocalizationResourceManager.Instance;
-            await shell.DisplayAlertAsync(strings["BottomNav_ErrorTitle"], strings["BottomNav_ErrorMessage"], "OK");
-        }
-        finally
-        {
-            if (changesPage)
-            {
-                _isNavigating = false;
-            }
-        }
+        return IsEnabled && key != SelectedTab && TabCommand is { } command && command.CanExecute(key)
+            ? command.ExecuteAsync(key)
+            : Task.CompletedTask;
     }
 
     private static Binding Translation(string key) => new($"[{key}]", source: LocalizationResourceManager.Instance);

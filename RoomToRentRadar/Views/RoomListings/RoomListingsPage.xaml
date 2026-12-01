@@ -900,8 +900,8 @@
         </Grid>
 
         <sharedViews:BottomNavigationView
+            x:Name="BottomNavigation"
             Grid.Row="1"
-            ListingSectionCommand="{Binding SelectBottomTabCommand}"
             SelectedTab="{Binding SelectedBottomTab}" />
 
         <!-- Half-Screen Filter Rooms Bottom Sheet Overlay -->
