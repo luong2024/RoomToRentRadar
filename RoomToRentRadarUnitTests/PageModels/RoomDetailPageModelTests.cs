@@ -933,13 +933,23 @@ public class RoomDetailPageModelTests
     }
 
     [Test]
-    public async Task Open360ViewAsync_WhenTapped_InvokesDeviceToast()
+    public async Task Open360ViewAsync_WhenTapped_NavigatesToGalleryInPanoramaMode()
     {
         // Act
         await _sut.Open360ViewAsync();
 
         // Assert
-        await _deviceActions.Received(1).DisplayToastAsync(AppResources.GetString("RoomDetail_360View"));
+        await _navigation.Received(1).GoToAsync("room/gallery?roomId=room-test-1&campusId=ictu&mode=panorama");
+    }
+
+    [Test]
+    public async Task OpenGalleryAsync_WhenTapped_NavigatesToGalleryAtCurrentPhoto()
+    {
+        // Act
+        await _sut.OpenGalleryAsync();
+
+        // Assert
+        await _navigation.Received(1).GoToAsync("room/gallery?roomId=room-test-1&campusId=ictu&index=1");
     }
 
     [Test]

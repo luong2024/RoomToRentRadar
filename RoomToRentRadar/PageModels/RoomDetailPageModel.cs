@@ -769,8 +769,27 @@ public partial class RoomDetailPageModel : ObservableObject, IDisposable
     }
 
     [RelayCommand]
+    public Task OpenGalleryAsync() =>
+        _navigation.GoToAsync(BuildGalleryRoute(CurrentPhotoIndex));
+
+    [RelayCommand]
     public Task Open360ViewAsync() =>
-        _deviceActions.DisplayToastAsync(AppResources.GetString("RoomDetail_360View"));
+        _navigation.GoToAsync(BuildPanoramaRoute());
+
+    private string BuildGalleryRoute(int photoIndex) => $"{BuildRoomGalleryQuery()}&index={photoIndex}";
+
+    private string BuildPanoramaRoute() => $"{BuildRoomGalleryQuery()}&mode=panorama";
+
+    private string BuildRoomGalleryQuery()
+    {
+        var query = $"{AppRoutes.RoomGallery}?roomId={Uri.EscapeDataString(RoomId)}";
+        if (!string.IsNullOrWhiteSpace(CampusId))
+        {
+            query += $"&campusId={Uri.EscapeDataString(CampusId)}";
+        }
+
+        return query;
+    }
 
     [RelayCommand]
     public void ToggleAllAmenities()
