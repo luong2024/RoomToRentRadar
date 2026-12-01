@@ -58,6 +58,9 @@ public sealed class ListingConfiguration : IEntityTypeConfiguration<Listing>
         builder.Property(x => x.UpdatedAt).HasColumnName("updated_at");
         builder.Property(x => x.Version).HasColumnName("version").HasDefaultValue(0L);
         builder.Property(x => x.OwnerId).HasColumnName("owner_id");
+        // Non-null while a moderator warning/hide/remove resolution is still
+        // awaiting an owner edit or republish.
+        builder.Property(x => x.ModerationAlertAt).HasColumnName("moderation_alert_at");
         builder.Property(x => x.LandlordName)
             .HasColumnName("landlord_name")
             .HasMaxLength(ListingLimits.MaximumLandlordNameLength)
@@ -99,5 +102,11 @@ public sealed class ListingConfiguration : IEntityTypeConfiguration<Listing>
 
         builder.HasIndex(x => new { x.Status, x.Lng })
             .HasDatabaseName("ix_listings_status_lng");
+
+        // Owner listing lookups and moderation alerts filter by owner and read
+        // newest-first on updated_at.
+        builder.HasIndex(x => new { x.OwnerId, x.UpdatedAt })
+            .HasDatabaseName("ix_listings_owner_id_updated_at")
+            .IsDescending(false, true);
     }
 }

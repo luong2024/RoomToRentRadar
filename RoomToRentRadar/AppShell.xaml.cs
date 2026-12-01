@@ -23,6 +23,7 @@ public partial class AppShell : Shell
         MapTab.ContentTemplate = new DataTemplate(() => services.GetRequiredService<MapSearchPage>());
         MyListingsTab.ContentTemplate = new DataTemplate(() => services.GetRequiredService<MyListingsPage>());
         ModerationTab.ContentTemplate = new DataTemplate(() => services.GetRequiredService<ModerationQueuePage>());
+        ReportsTab.ContentTemplate = new DataTemplate(() => services.GetRequiredService<ModerationReportsPage>());
         ProfileTab.ContentTemplate = new DataTemplate(() => services.GetRequiredService<ProfilePage>());
         Routing.RegisterRoute(AppRoutes.ListingEditor, typeof(ListingEditorPage));
         Routing.RegisterRoute(AppRoutes.ListingPhotoManager, typeof(ListingPhotoManagerPage));
@@ -34,6 +35,7 @@ public partial class AppShell : Shell
         Routing.RegisterRoute(AppRoutes.Comparison, typeof(ComparisonPage));
         Routing.RegisterRoute(AppRoutes.EditProfile, typeof(EditProfilePage));
         Routing.RegisterRoute(AppRoutes.AccountSettings, typeof(AccountSettingsPage));
+        Routing.RegisterRoute(AppRoutes.ModerationReportReview, typeof(ModerationReportReviewPage));
 
         _authService.SessionChanged += OnSessionChanged;
         _ = RefreshRoleAsync();
@@ -77,6 +79,11 @@ public partial class AppShell : Shell
         {
             ModerationTab.IsVisible = true;
         }
+
+        if (isModeratorOrAdmin && !ReportsTab.IsVisible)
+        {
+            ReportsTab.IsVisible = true;
+        }
     }
 
     public void FinalizeRoleTabs(AppUserRole? role)
@@ -111,6 +118,11 @@ public partial class AppShell : Shell
         if (!isModeratorOrAdmin && ModerationTab.IsVisible)
         {
             ModerationTab.IsVisible = false;
+        }
+
+        if (!isModeratorOrAdmin && ReportsTab.IsVisible)
+        {
+            ReportsTab.IsVisible = false;
         }
     }
 
@@ -197,7 +209,7 @@ public partial class AppShell : Shell
             return isLandlord;
         }
 
-        if (ReferenceEquals(activeContent, ModerationTab))
+        if (ReferenceEquals(activeContent, ModerationTab) || ReferenceEquals(activeContent, ReportsTab))
         {
             return isModeratorOrAdmin;
         }

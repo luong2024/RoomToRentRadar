@@ -28,6 +28,7 @@ public static class UseCaseServiceCollectionExtensions
         services.AddScoped<IListingPhotosUseCase, ListingPhotosService>();
         services.AddScoped<IModerationQueueUseCase, ModerationQueueService>();
         services.AddScoped<IModerationActionsUseCase, ModerationActionsService>();
+        services.AddScoped<ILandlordModerationAlertsUseCase, LandlordModerationAlertsService>();
         services.AddScoped<IListingsUseCase, ListingsQueryService>();
         services.AddScoped<IAreaSearchUseCase, AreaSearchService>();
         services.AddScoped<IListingManagementUseCase, ListingManagementService>();

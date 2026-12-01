@@ -108,6 +108,14 @@ public sealed class ShellNavigationService : INavigationService
     public Task GoToComparisonAsync()
         => NavigateAsync(AppRoutes.Comparison, DefaultAnimate);
 
+    public Task GoToModerationReportReviewAsync(ModerationReportGroupItem group)
+        => RunNavigationAsync(shell => shell.GoToAsync(
+            AppRoutes.ModerationReportReview,
+            new ShellNavigationQueryParameters
+            {
+                [AppRoutes.ModerationReportGroupParameter] = group
+            }));
+
     public Task GoBackAsync()
         => NavigateAsync("..", DefaultAnimate);
 

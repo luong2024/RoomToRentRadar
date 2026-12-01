@@ -3,7 +3,7 @@ using RoomToRentRadar.Shared.Moderation;
 
 namespace RoomToRentRadar.Services.Api;
 
-public interface IModerationClient
+public interface IModerationListingClient
 {
     Task<ModerationListingQueueDto> GetPendingListingsAsync(
         int limit = 20,
@@ -14,8 +14,7 @@ public interface IModerationClient
         ListingStatus status,
         int limit = 20,
         string? cursor = null,
-        CancellationToken cancellationToken = default)
-        => GetPendingListingsAsync(limit, cursor, cancellationToken);
+        CancellationToken cancellationToken = default);
 
     Task ApproveAsync(Guid listingId, CancellationToken cancellationToken = default);
 }

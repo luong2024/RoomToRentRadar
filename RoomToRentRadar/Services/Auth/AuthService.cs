@@ -1,4 +1,5 @@
 using System.Net;
+using System.Text.Json;
 using RoomToRentRadar.Models;
 using RoomToRentRadar.Services.Api;
 using RoomToRentRadar.Shared.Auth;
@@ -129,6 +130,52 @@ public sealed class AuthService(IAuthApiClient apiClient, ITokenStore tokenStore
 
     public async Task<bool> IsSignedInAsync(CancellationToken cancellationToken = default)
         => await tokenStore.GetAccessTokenAsync(cancellationToken) is not null;
+
+    public async Task<Guid?> GetCurrentUserIdAsync(CancellationToken cancellationToken = default)
+    {
+        var accessToken = await tokenStore.GetAccessTokenAsync(cancellationToken);
+        return TryReadSubject(accessToken);
+    }
+
+    private static Guid? TryReadSubject(string? accessToken)
+    {
+        // The payload only gates claim-related UI; the API authorizes every action.
+        if (string.IsNullOrWhiteSpace(accessToken))
+        {
+            return null;
+        }
+
+        var parts = accessToken.Split('.');
+        if (parts.Length != 3)
+        {
+            return null;
+        }
+
+        try
+        {
+            using var document = JsonDocument.Parse(DecodeBase64Url(parts[1]));
+            return document.RootElement.ValueKind == JsonValueKind.Object
+                && document.RootElement.TryGetProperty("sub", out var subject)
+                && Guid.TryParse(subject.GetString(), out var userId)
+                ? userId
+                : null;
+        }
+        catch (FormatException)
+        {
+            return null;
+        }
+        catch (JsonException)
+        {
+            return null;
+        }
+    }
+
+    private static byte[] DecodeBase64Url(string value)
+    {
+        var base64 = value.Replace('-', '+').Replace('_', '/');
+        base64 = base64.PadRight(base64.Length + ((4 - (base64.Length % 4)) % 4), '=');
+        return Convert.FromBase64String(base64);
+    }
 
     private async Task ApplySessionAsync(LoginResponse response, CancellationToken cancellationToken)
     {

@@ -134,10 +134,10 @@ public sealed class ModerationReportsController(
             return this.ToProblemResult(ModerationProblemFactory.InvalidNoteProblem("note is required."));
         }
 
-        if (note.Length > ModerationLimits.MaximumNoteLength)
+        if (note.Length > ModerationReportLimits.MaximumNoteLength)
         {
             return this.ToProblemResult(ModerationProblemFactory.InvalidNoteProblem(
-                $"note must contain at most {ModerationLimits.MaximumNoteLength} characters."));
+                $"note must contain at most {ModerationReportLimits.MaximumNoteLength} characters."));
         }
 
         var outcome = await moderationActionsUseCase.ResolveAsync(

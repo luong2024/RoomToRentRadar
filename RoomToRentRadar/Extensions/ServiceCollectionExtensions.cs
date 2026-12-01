@@ -42,7 +42,8 @@ public static class ServiceCollectionExtensions
         services.AddSingleton<AuthService>();
         services.AddApiClient<IListingManagementClient, ListingManagementClient>(TimeSpan.FromMinutes(3));
         services.AddApiClient<IListingReportsClient, ListingReportsClient>(TimeSpan.FromSeconds(15));
-        services.AddApiClient<IModerationClient, ModerationClient>(TimeSpan.FromSeconds(15));
+        services.AddApiClient<IModerationListingClient, ModerationListingClient>(TimeSpan.FromSeconds(15));
+        services.AddApiClient<IModerationReportClient, ModerationReportClient>(TimeSpan.FromSeconds(15));
         services.AddApiClient<IProfileClient, ProfileClient>(TimeSpan.FromSeconds(15));
         services.AddSingleton<IProfileDetailsStore, InMemoryProfileDetailsStore>();
         services.AddSingleton<IAvatarPicker, MediaPickerAvatarPicker>();
@@ -50,6 +51,7 @@ public static class ServiceCollectionExtensions
         services.AddSingleton<IErrorHandler, ModalErrorHandler>();
         services.AddSingleton<IPreferences>(Preferences.Default);
         services.AddSingleton<ICampusSelectionStore, PreferencesCampusSelectionStore>();
+        services.AddSingleton<IModerationAlertAckStore, PreferencesModerationAlertAckStore>();
         services.AddSingleton<IRoomComparisonStore, RoomComparisonStore>();
         services.AddApiClient<ITravelEstimatesClient, TravelEstimatesClient>(TimeSpan.FromSeconds(15));
         services.AddApiClient<INearbyAmenitiesClient, NearbyAmenitiesClient>(TimeSpan.FromSeconds(15));
@@ -84,6 +86,10 @@ public static class ServiceCollectionExtensions
         services.AddTransient<MyListingsPage>();
         services.AddTransient<ModerationQueueViewModel>();
         services.AddTransient<ModerationQueuePage>();
+        services.AddTransient<ModerationReportsViewModel>();
+        services.AddTransient<ModerationReportsPage>();
+        services.AddTransient<ModerationReportReviewViewModel>();
+        services.AddTransient<ModerationReportReviewPage>();
         services.AddTransient<ProfileViewModel>();
         services.AddTransient<ProfilePage>();
         services.AddTransient<EditProfileViewModel>();

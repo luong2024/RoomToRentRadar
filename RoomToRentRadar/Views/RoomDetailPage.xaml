@@ -154,6 +154,7 @@
                                             StrokeThickness="1.2"
                                             Stroke="#E0FFFFFF"
                                             BackgroundColor="#EAFFFFFF"
+                                            IsVisible="{Binding IsReportVisible}"
                                             AutomationId="RoomDetailReportButton"
                                             SemanticProperties.Description="Báo cáo tin">
                                         <Border.Shadow>

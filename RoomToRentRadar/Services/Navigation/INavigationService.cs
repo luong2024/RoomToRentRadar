@@ -39,5 +39,7 @@ public interface INavigationService
 
     Task GoToComparisonAsync();
 
+    Task GoToModerationReportReviewAsync(ModerationReportGroupItem group) => Task.CompletedTask;
+
     Task GoBackAsync();
 }

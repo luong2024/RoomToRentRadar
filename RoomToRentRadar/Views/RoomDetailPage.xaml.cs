@@ -16,6 +16,7 @@ public partial class RoomDetailPage : ContentPage
     private readonly RoomDetailNearbyViewModel _nearbyViewModel;
     private bool _observing;
     private bool _entryAnimated;
+    private bool _syncingReportSheet;
 
     public RoomDetailPage(
         RoomDetailViewModel viewModel,
@@ -102,16 +103,29 @@ public partial class RoomDetailPage : ContentPage
 
         Dispatcher.Dispatch(() =>
         {
-            if (_viewModel.Report.IsOpen && !ReportBottomSheet.IsOpen)
-                ReportBottomSheet.Show();
-            else if (!_viewModel.Report.IsOpen && ReportBottomSheet.IsOpen)
-                ReportBottomSheet.Close();
+            _syncingReportSheet = true;
+            try
+            {
+                if (_viewModel.Report.IsOpen && !ReportBottomSheet.IsOpen)
+                    ReportBottomSheet.Show();
+                else if (!_viewModel.Report.IsOpen && ReportBottomSheet.IsOpen)
+                    ReportBottomSheet.Close();
+            }
+            finally
+            {
+                _syncingReportSheet = false;
+            }
         });
     }
 
     private void OnReportBottomSheetStateChanged(object? sender, Syncfusion.Maui.Toolkit.BottomSheet.StateChangedEventArgs e)
     {
-        if (!ReportBottomSheet.IsOpen && _viewModel.Report.IsOpen)
+        // Show() raises StateChanged (Hidden -> HalfExpanded) before its own IsOpen
+        // flips to true, so only the Hidden state counts as a user dismissal.
+        if (_syncingReportSheet || e.NewState != Syncfusion.Maui.Toolkit.BottomSheet.BottomSheetState.Hidden)
+            return;
+
+        if (_viewModel.Report.IsOpen)
             _viewModel.Report.CloseCommand.Execute(null);
     }
 

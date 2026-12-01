@@ -1,7 +1,7 @@
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Metadata.Builders;
 using RoomToRentRadar.Domain.Entities;
-using RoomToRentRadar.Ports.Models.Moderation;
+using RoomToRentRadar.Shared.Moderation;
 using RoomToRentRadar.SqliteDataAccess.Converters;
 
 namespace RoomToRentRadar.SqliteDataAccess.Configurations;
@@ -53,7 +53,7 @@ public sealed class ModerationAuditLogConfiguration : IEntityTypeConfiguration<M
             .HasConversion<ListingReportStatusConverter>();
         builder.Property(x => x.Note)
             .HasColumnName("note")
-            .HasMaxLength(ModerationLimits.MaximumNoteLength);
+            .HasMaxLength(ModerationReportLimits.MaximumNoteLength);
         builder.Property(x => x.CreatedAt).HasColumnName("created_at");
 
         builder.HasIndex(x => new { x.ListingId, x.CreatedAt })

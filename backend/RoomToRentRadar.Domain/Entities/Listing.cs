@@ -20,6 +20,7 @@ public sealed class Listing
     public DateTime UpdatedAt { get; set; }
     public long Version { get; set; }
     public Guid? OwnerId { get; set; }
+    public DateTime? ModerationAlertAt { get; set; }
     public string LandlordName { get; set; } = string.Empty;
     public string LandlordPhone { get; set; } = string.Empty;
     public ICollection<ListingPhoto> Photos { get; set; } = [];
