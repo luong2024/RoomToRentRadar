@@ -25,7 +25,13 @@ public class RoomsControllerTests
     public void SetUp()
     {
         _useCase = Substitute.For<ISearchRoomsUseCase>();
-        _controller = new RoomsController(_useCase);
+        _controller = new RoomsController(
+            _useCase,
+            Substitute.For<IGetRoomDetailUseCase>(),
+            Substitute.For<IGetSimilarRoomsUseCase>(),
+            Substitute.For<IGetRoomTravelTimesUseCase>(),
+            Substitute.For<ISearchRoomsInAreaUseCase>(),
+            Substitute.For<IGetRoomDirectionsUseCase>());
         _capturedRequest = null;
     }
 

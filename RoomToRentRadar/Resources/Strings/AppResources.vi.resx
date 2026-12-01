@@ -1094,6 +1094,78 @@
   <data name="RoomDetail_RelativeOnDate" xml:space="preserve">
     <value>ngày {0}</value>
   </data>
+  <data name="Badge_Verified" xml:space="preserve">
+    <value>Đã xác minh</value>
+  </data>
+  <data name="Badge_Available" xml:space="preserve">
+    <value>Còn phòng</value>
+  </data>
+  <data name="Badge_AlmostFull" xml:space="preserve">
+    <value>Sắp hết</value>
+  </data>
+  <data name="Badge_Full" xml:space="preserve">
+    <value>Hết phòng</value>
+  </data>
+  <data name="Auth_EmailRequired" xml:space="preserve">
+    <value>Vui lòng nhập địa chỉ email.</value>
+  </data>
+  <data name="Auth_EmailInvalid" xml:space="preserve">
+    <value>Định dạng email không hợp lệ (ví dụ: student@ictu.edu.vn).</value>
+  </data>
+  <data name="Auth_PasswordRequired" xml:space="preserve">
+    <value>Vui lòng nhập mật khẩu.</value>
+  </data>
+  <data name="Auth_PasswordLength" xml:space="preserve">
+    <value>Mật khẩu phải từ 8 đến 128 ký tự.</value>
+  </data>
+  <data name="Auth_PasswordComplexity" xml:space="preserve">
+    <value>Mật khẩu phải gồm ít nhất 1 chữ hoa, 1 chữ thường và 1 chữ số.</value>
+  </data>
+  <data name="Auth_ConfirmPasswordRequired" xml:space="preserve">
+    <value>Vui lòng xác nhận mật khẩu.</value>
+  </data>
+  <data name="Auth_PasswordsDoNotMatch" xml:space="preserve">
+    <value>Mật khẩu xác nhận không khớp.</value>
+  </data>
+  <data name="Auth_FullNameMinLength" xml:space="preserve">
+    <value>Họ và tên phải có ít nhất 2 ký tự.</value>
+  </data>
+  <data name="Auth_PhoneRequiredForLandlord" xml:space="preserve">
+    <value>Chủ trọ bắt buộc phải nhập số điện thoại.</value>
+  </data>
+  <data name="Auth_PhoneInvalidVi" xml:space="preserve">
+    <value>Vui lòng nhập số điện thoại Việt Nam hợp lệ (ví dụ: 0912345678 hoặc +84912345678).</value>
+  </data>
+  <data name="Auth_TermsRequired" xml:space="preserve">
+    <value>Bạn phải đồng ý với Điều khoản dịch vụ &amp; Chính sách bảo mật.</value>
+  </data>
+  <data name="Auth_SessionSaveFailed" xml:space="preserve">
+    <value>Không thể lưu phiên đăng nhập an toàn trên thiết bị này.</value>
+  </data>
+  <data name="Auth_NavigationFailed" xml:space="preserve">
+    <value>Đăng nhập thành công nhưng không thể chuyển đến màn hình chính.</value>
+  </data>
+  <data name="Auth_SignInFailed" xml:space="preserve">
+    <value>Email hoặc mật khẩu không đúng. Vui lòng thử lại.</value>
+  </data>
+  <data name="Auth_SsoFailed" xml:space="preserve">
+    <value>Xác thực ICTU SSO thất bại. Vui lòng thử lại.</value>
+  </data>
+  <data name="Auth_RegisterFailed" xml:space="preserve">
+    <value>Đăng ký thất bại. Vui lòng kiểm tra lại thông tin.</value>
+  </data>
+  <data name="Auth_ForgotPasswordTitle" xml:space="preserve">
+    <value>Quên mật khẩu</value>
+  </data>
+  <data name="Auth_ForgotPasswordMessage" xml:space="preserve">
+    <value>Tính năng khôi phục mật khẩu qua email đang bảo trì. Vui lòng liên hệ quản trị viên ICTU Radar.</value>
+  </data>
+  <data name="Auth_Role_Student" xml:space="preserve">
+    <value>Sinh viên</value>
+  </data>
+  <data name="Auth_Role_Landlord" xml:space="preserve">
+    <value>Chủ trọ</value>
+  </data>
   <data name="RoomDetail_ReportComingSoon" xml:space="preserve">
     <value>Tính năng báo cáo tin đăng sắp ra mắt.</value>
   </data>

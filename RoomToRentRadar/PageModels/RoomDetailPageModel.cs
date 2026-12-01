@@ -7,6 +7,7 @@ using CommunityToolkit.Mvvm.Input;
 using Fonts;
 using Microsoft.Extensions.Logging;
 using RoomToRentRadar.Client.Adapters.Abstractions;
+using RoomToRentRadar.Client.Adapters.Abstractions.Rooms;
 using RoomToRentRadar.Converters;
 using RoomToRentRadar.Domain.Enums;
 using RoomToRentRadar.PageModels.Base;
@@ -33,7 +34,8 @@ public partial class RoomDetailPageModel : ObservableObject, IDisposable
 {
     private const int RelativeDateLimitDays = 7;
 
-    private readonly IRoomGateway _roomGateway;
+    private readonly IRoomDetailGateway _roomDetailGateway;
+    private readonly IRoomTravelTimesGateway _roomTravelTimesGateway;
     private readonly ISessionStore _sessionStore;
     private readonly INavigationService _navigation;
     private readonly IDeviceActions _deviceActions;
@@ -331,7 +333,8 @@ public partial class RoomDetailPageModel : ObservableObject, IDisposable
     #endregion
 
     public RoomDetailPageModel(
-        IRoomGateway roomGateway,
+        IRoomDetailGateway roomDetailGateway,
+        IRoomTravelTimesGateway roomTravelTimesGateway,
         ISessionStore sessionStore,
         INavigationService navigation,
         IDeviceActions deviceActions,
@@ -339,7 +342,8 @@ public partial class RoomDetailPageModel : ObservableObject, IDisposable
         ISearchCriteriaStore? searchCriteriaStore = null,
         ILogger<RoomDetailPageModel>? logger = null)
     {
-        _roomGateway = roomGateway ?? throw new ArgumentNullException(nameof(roomGateway));
+        _roomDetailGateway = roomDetailGateway ?? throw new ArgumentNullException(nameof(roomDetailGateway));
+        _roomTravelTimesGateway = roomTravelTimesGateway ?? throw new ArgumentNullException(nameof(roomTravelTimesGateway));
         _sessionStore = sessionStore ?? throw new ArgumentNullException(nameof(sessionStore));
         _navigation = navigation ?? throw new ArgumentNullException(nameof(navigation));
         _deviceActions = deviceActions ?? throw new ArgumentNullException(nameof(deviceActions));
@@ -389,8 +393,8 @@ public partial class RoomDetailPageModel : ObservableObject, IDisposable
             _effectiveCampusId = await ResolveEffectiveCampusIdAsync();
             CampusName = _effectiveCampusId.ToUpperInvariant();
 
-            // Load full room details via IRoomGateway
-            var detail = await _roomGateway.GetRoomDetailAsync(RoomId, _effectiveCampusId);
+            // Load full room details via IRoomDetailGateway
+            var detail = await _roomDetailGateway.GetRoomDetailAsync(RoomId, _effectiveCampusId);
             Room = detail;
 
             // Populate UI sections
@@ -517,7 +521,7 @@ public partial class RoomDetailPageModel : ObservableObject, IDisposable
         Is360Available = orderedPhotos.Any(p => p.Kind == PhotoKind.Panorama);
 
         // Resolve campus label before building Key Facts and Commute sections (BR-CMP-02)
-        CampusName = _effectiveCampusId.ToUpperInvariant();
+        CampusName = NormalizeCampusName(_effectiveCampusId);
 
         // Key Facts Grid (2x3)
         PopulateKeyFacts(detail);
@@ -674,7 +678,7 @@ public partial class RoomDetailPageModel : ObservableObject, IDisposable
         try
         {
             SimilarRooms.Clear();
-            var similar = await _roomGateway.GetSimilarRoomsAsync(RoomId, campusId);
+            var similar = await _roomDetailGateway.GetSimilarRoomsAsync(RoomId, campusId);
             foreach (var card in similar)
             {
                 SimilarRooms.Add(new SimilarRoomDisplayModel(
@@ -697,7 +701,7 @@ public partial class RoomDetailPageModel : ObservableObject, IDisposable
     {
         try
         {
-            var travel = await _roomGateway.GetRoomTravelTimesAsync(RoomId, campusId);
+            var travel = await _roomTravelTimesGateway.GetRoomTravelTimesAsync(RoomId, campusId);
             _lastTravelTimes = travel;
             ApplyTravelTimes(travel);
         }
@@ -712,6 +716,14 @@ public partial class RoomDetailPageModel : ObservableObject, IDisposable
     private void ApplyTravelTimes(TravelTimesDto? travel)
     {
         CommuteTimes.Clear();
+        if (travel != null && !string.IsNullOrWhiteSpace(travel.CampusId))
+        {
+            CampusName = NormalizeCampusName(travel.CampusId);
+        }
+
+        var straightLineKm = travel?.StraightLineDistanceKm ?? Room?.DistanceKm ?? 0;
+        UpdateCommuteNotices(straightLineKm);
+
         if (travel != null && !travel.IsFallback && travel.Items.Count > 0)
         {
             HasTravelTimes = true;
@@ -728,13 +740,10 @@ public partial class RoomDetailPageModel : ObservableObject, IDisposable
         // US09 AC3 / BR-TRV-04: hide commute mode grid and display straight-line distance fallback.
         HasTravelTimes = false;
         IsCommuteFallback = true;
-        var straightLineKm = travel?.StraightLineDistanceKm ?? Room?.DistanceKm ?? 0;
-        StraightLineNotice = string.Format(
-            CultureInfo.CurrentCulture,
-            AppResources.GetString("RoomDetail_StraightLineNotice"),
-            straightLineKm.ToString("0.0", CultureInfo.CurrentCulture),
-            CampusName);
     }
+
+    private static string NormalizeCampusName(string? campusId) =>
+        string.IsNullOrWhiteSpace(campusId) ? "ICTU" : campusId.Trim().ToUpperInvariant();
 
     private void UpdateCommuteNotices(double straightLineDistanceKm)
     {

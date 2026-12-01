@@ -87,8 +87,9 @@ public class SqliteUserRepositoryTests
 
         await repo.AddAsync(user1);
 
-        Assert.ThrowsAsync<DuplicateEmailException>(
-            async () => await repo.AddAsync(user2));
+        await Assert.ThatAsync(
+            async () => await repo.AddAsync(user2),
+            Throws.TypeOf<DuplicateEmailException>());
     }
 
     [Test]
@@ -107,7 +108,9 @@ public class SqliteUserRepositoryTests
         await repo.UpdateAsync(loaded1);
 
         loaded2!.RecordLoginSuccess(FixedNow.AddMinutes(2));
-        Assert.ThrowsAsync<ConcurrencyConflictException>(async () => await repo.UpdateAsync(loaded2));
+        await Assert.ThatAsync(
+            async () => await repo.UpdateAsync(loaded2),
+            Throws.TypeOf<ConcurrencyConflictException>());
     }
 
     [Test]
@@ -198,8 +201,9 @@ public class SqliteUserRepositoryTests
         await repo.UpdateAsync(loaded1);
 
         loaded2!.RecordLoginSuccess(FixedNow.AddMinutes(2));
-        var ex = Assert.ThrowsAsync<ConcurrencyConflictException>(async () => await repo.UpdateAsync(loaded2));
-        Assert.That(ex, Is.Not.Null);
+        await Assert.ThatAsync(
+            async () => await repo.UpdateAsync(loaded2),
+            Throws.TypeOf<ConcurrencyConflictException>());
 
         var reloaded = await repo.GetByIdAsync(user.Id);
         Assert.Multiple(() =>
@@ -287,8 +291,9 @@ public class SqliteUserRepositoryTests
 
         var unknown = ReconstituteUser("unknown-user", "unknown@ictu.edu.vn");
 
-        var ex = Assert.ThrowsAsync<ConcurrencyConflictException>(async () => await repo.UpdateAsync(unknown));
-        Assert.That(ex, Is.Not.Null);
+        await Assert.ThatAsync(
+            async () => await repo.UpdateAsync(unknown),
+            Throws.TypeOf<ConcurrencyConflictException>());
     }
 
     [Test]
@@ -299,9 +304,10 @@ public class SqliteUserRepositoryTests
 
         var user = ReconstituteUser("u-nope", "nope@ictu.edu.vn", selectedCampusId: "NOPE");
 
-        var ex = Assert.ThrowsAsync<SqliteException>(async () => await repo.AddAsync(user));
-
-        Assert.That(ex!.SqliteExtendedErrorCode, Is.EqualTo(787));
+        await Assert.ThatAsync(
+            async () => await repo.AddAsync(user),
+            Throws.TypeOf<SqliteException>()
+                .With.Property(nameof(SqliteException.SqliteExtendedErrorCode)).EqualTo(787));
         Assert.That(await repo.ExistsByEmailAsync("nope@ictu.edu.vn"), Is.False);
     }
 
@@ -321,9 +327,10 @@ public class SqliteUserRepositoryTests
 
         var user = User.RegisterLocal("blocked@ictu.edu.vn", "hash", "Blocked", UserRole.Student, null, "DTC1", FixedNow);
 
-        var ex = Assert.ThrowsAsync<SqliteException>(async () => await repo.AddAsync(user));
-
-        Assert.That(ex!.SqliteErrorCode, Is.EqualTo(19));
+        await Assert.ThatAsync(
+            async () => await repo.AddAsync(user),
+            Throws.TypeOf<SqliteException>()
+                .With.Property(nameof(SqliteException.SqliteErrorCode)).EqualTo(19));
     }
 
     [Test]
@@ -336,9 +343,10 @@ public class SqliteUserRepositoryTests
         var user2 = User.RegisterLocal("DUP@ictu.edu.vn", "hash2", "User 2", UserRole.Student, null, "DTC2", FixedNow);
         await repo.AddAsync(user1);
 
-        var ex = Assert.ThrowsAsync<DuplicateEmailException>(async () => await repo.AddAsync(user2));
+        await Assert.ThatAsync(
+            async () => await repo.AddAsync(user2),
+            Throws.TypeOf<DuplicateEmailException>());
 
-        Assert.That(ex, Is.Not.Null);
         Assert.That(await repo.GetByIdAsync(user1.Id), Is.Not.Null);
     }
 

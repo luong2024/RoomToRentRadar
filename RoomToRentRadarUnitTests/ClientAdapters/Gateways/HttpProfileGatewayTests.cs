@@ -78,15 +78,11 @@ public class HttpProfileGatewayTests
         var (gateway, _, client) = Create(_ => Problem(status, code));
         using var __ = client;
 
-        var ex = Assert.ThrowsAsync<ApiException>(async () => await gateway.UpdateMyProfileAsync(CampusOnly));
-
-        Assert.Multiple(() =>
-        {
-            Assert.That(ex!.StatusCode, Is.EqualTo(status));
-            Assert.That(ex.ErrorCode, Is.EqualTo(code));
-        });
-
-        await Task.CompletedTask;
+        await Assert.ThatAsync(
+            async () => await gateway.UpdateMyProfileAsync(CampusOnly),
+            Throws.TypeOf<ApiException>()
+                .With.Property(nameof(ApiException.StatusCode)).EqualTo(status)
+                .And.Property(nameof(ApiException.ErrorCode)).EqualTo(code));
     }
 
     [Test]
@@ -95,8 +91,8 @@ public class HttpProfileGatewayTests
         var (gateway, _, client) = Create(_ => Profile());
         using var __ = client;
 
-        Assert.ThrowsAsync<ArgumentNullException>(async () => await gateway.UpdateMyProfileAsync(null!));
-
-        await Task.CompletedTask;
+        await Assert.ThatAsync(
+            async () => await gateway.UpdateMyProfileAsync(null!),
+            Throws.TypeOf<ArgumentNullException>());
     }
 }

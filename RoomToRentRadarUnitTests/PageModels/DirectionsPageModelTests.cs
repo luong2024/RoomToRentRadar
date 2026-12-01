@@ -1,6 +1,7 @@
 using System.Globalization;
 using System.Net;
 using RoomToRentRadar.Client.Adapters.Abstractions;
+using RoomToRentRadar.Client.Adapters.Abstractions.Rooms;
 using RoomToRentRadar.Domain.Enums;
 using RoomToRentRadar.Domain.ValueObjects;
 using RoomToRentRadar.PageModels;
@@ -25,6 +26,8 @@ public class DirectionsPageModelTests
     private static readonly CampusDto Tnut = new("TNUT", "Industrial University", "TNUT", 21.54954, 105.84350, false);
 
     private IRoomGateway _rooms = null!;
+    private IRoomDetailGateway _roomDetails = null!;
+    private IRoomTravelTimesGateway _travelTimes = null!;
     private IDirectionsGateway _directionsGateway = null!;
     private ICampusSelectionService _campus = null!;
     private ISearchCriteriaStore _criteria = null!;
@@ -54,6 +57,17 @@ public class DirectionsPageModelTests
         _preferences.SetString("map.locationExplained", "1");
         _share = Substitute.For<IShareService>();
         _sessionStore = Substitute.For<ISessionStore>();
+        _roomDetails = Substitute.For<IRoomDetailGateway>();
+        _roomDetails.GetRoomDetailAsync(Arg.Any<string>(), Arg.Any<string?>(), Arg.Any<CancellationToken>())
+            .Returns(call => _rooms.GetRoomDetailAsync(
+                call.ArgAt<string>(0), call.ArgAt<string?>(1), call.ArgAt<CancellationToken>(2)));
+        _roomDetails.GetSimilarRoomsAsync(Arg.Any<string>(), Arg.Any<string?>(), Arg.Any<CancellationToken>())
+            .Returns(call => _rooms.GetSimilarRoomsAsync(
+                call.ArgAt<string>(0), call.ArgAt<string?>(1), call.ArgAt<CancellationToken>(2)));
+        _travelTimes = Substitute.For<IRoomTravelTimesGateway>();
+        _travelTimes.GetRoomTravelTimesAsync(Arg.Any<string>(), Arg.Any<string?>(), Arg.Any<CancellationToken>())
+            .Returns(call => _rooms.GetRoomTravelTimesAsync(
+                call.ArgAt<string>(0), call.ArgAt<string?>(1), call.ArgAt<CancellationToken>(2)));
         _now = new DateTimeOffset(2026, 11, 30, 14, 28, 0, TimeSpan.FromHours(7));
 
         _campus.SelectedCampus.Returns(Ictu);
@@ -774,7 +788,7 @@ public class DirectionsPageModelTests
 
     private MapPageModel CreateMap() => new(
         _rooms, _campus, _criteria, _session, _navigation, _location, _preferences, _share,
-        () => new RoomDetailPageModel(_rooms, _sessionStore, _navigation, Substitute.For<IDeviceActions>()),
+        () => new RoomDetailPageModel(_roomDetails, _travelTimes, _sessionStore, _navigation, Substitute.For<IDeviceActions>()),
         _directionsGateway,
         _screen,
         TimeSpan.Zero,
