@@ -223,7 +223,7 @@ public static class PngTestData
         stream.Write(crcBytes);
     }
 
-    private static uint ComputeCrc32(ReadOnlySpan<byte> data)
+    internal static uint ComputeCrc32(ReadOnlySpan<byte> data)
     {
         var crc = 0xFFFF_FFFFu;
         foreach (var b in data)

@@ -66,6 +66,10 @@ public class CompareDatasetSeederTests
             Assert.That(_factory.QueryScalar("SELECT COUNT(1) FROM RoomAmenities;"), Is.EqualTo(expectedAmenities));
             Assert.That(_factory.QueryScalar("SELECT COUNT(1) FROM RoomSafetyFeatures;"), Is.EqualTo(expectedSafety));
             Assert.That(_factory.QueryScalar("SELECT COUNT(1) FROM RoomPhotos;"), Is.EqualTo(expectedPhotos));
+            Assert.That(
+                _factory.QueryScalar("SELECT COUNT(1) FROM Rooms WHERE IsSafetyVerified = 1 AND (VerifiedAtUtc IS NULL OR VerifiedByUserId IS NULL);"),
+                Is.EqualTo(0),
+                "docs/erd.md §4.4: every room with IsSafetyVerified=1 must carry VerifiedAtUtc and VerifiedByUserId.");
         });
     }
 

@@ -120,11 +120,15 @@ public static class CompareOracle
     }
 
     /// <summary>
-    /// Evaluates Best Value highlights for the 6 numeric comparison rows (BR-CPR-02, US10/T10.2 Plan §3.2):
+    /// Evaluates Best Value highlights for the 6 numeric comparison rows (BR-CPR-02, BR-LST-08,
+    /// US10/T10.2 Plan §3.2):
     /// - Only <see cref="ListingStatus.Available"/> rooms compete; <c>Rented</c>/<c>Unpublished</c> never win (UC-13 A2).
     /// - Fewer than 2 competing <see cref="ListingStatus.Available"/> rooms -> no row is highlighted.
     /// - When all competing rooms have the exact same value on a row -> no cell is highlighted on that row.
     /// - When 2 of 3 competing rooms tie for the best value -> both tied columns are highlighted.
+    /// - On <see cref="CompareBestValueRow.SafetyScore"/>, only rooms with <see cref="CompareRoomDto.IsSafetyVerified"/>
+    ///   equal to <see langword="true"/> and <see cref="CompareRoomDto.SafetyScore"/> &gt; 0 can win Best Value
+    ///   (unverified self-declared scores never win Best Value over verified listings).
     /// </summary>
     public static CompareBestValueExpectation EvaluateBestValue(IReadOnlyList<CompareRoomDto> rooms)
     {
@@ -145,11 +149,45 @@ public static class CompareOracle
             [CompareBestValueRow.Deposit] = SelectWinners(rooms, competingIndices, r => r.DepositVnd, pickLowest: true),
             [CompareBestValueRow.Area] = SelectWinners(rooms, competingIndices, r => r.AreaM2, pickLowest: false),
             [CompareBestValueRow.Distance] = SelectWinners(rooms, competingIndices, r => r.DistanceKm, pickLowest: true),
-            [CompareBestValueRow.SafetyScore] = SelectWinners(rooms, competingIndices, r => r.SafetyScore, pickLowest: false),
+            [CompareBestValueRow.SafetyScore] = SelectSafetyScoreWinners(rooms, competingIndices),
             [CompareBestValueRow.EstimatedMonthlyTotal] = SelectWinners(rooms, competingIndices, r => r.EstimatedMonthlyTotalVnd, pickLowest: true)
         };
 
         return new CompareBestValueExpectation(winners);
+    }
+
+    private static IReadOnlySet<int> SelectSafetyScoreWinners(
+        IReadOnlyList<CompareRoomDto> rooms,
+        IReadOnlyList<int> competingIndices)
+    {
+        if (competingIndices.Count < 2)
+        {
+            return new HashSet<int>();
+        }
+
+        var firstRoom = rooms[competingIndices[0]];
+        var allEqual = competingIndices.All(index =>
+            rooms[index].IsSafetyVerified == firstRoom.IsSafetyVerified
+            && rooms[index].SafetyScore == firstRoom.SafetyScore);
+
+        if (allEqual)
+        {
+            return new HashSet<int>();
+        }
+
+        var verifiedCandidates = competingIndices
+            .Where(index => rooms[index].IsSafetyVerified && rooms[index].SafetyScore > 0)
+            .ToList();
+
+        if (verifiedCandidates.Count == 0)
+        {
+            return new HashSet<int>();
+        }
+
+        var bestVerifiedScore = verifiedCandidates.Max(index => rooms[index].SafetyScore);
+        return verifiedCandidates
+            .Where(index => rooms[index].SafetyScore == bestVerifiedScore)
+            .ToHashSet();
     }
 
     private static IReadOnlySet<int> SelectWinners<TValue>(

@@ -2,7 +2,9 @@ using System.Globalization;
 using System.Net;
 using System.Reflection;
 using System.Text.Json;
+using System.Text.RegularExpressions;
 using RoomToRentRadar.Client.Adapters.Abstractions;
+using RoomToRentRadar.Client.Adapters.Abstractions.Rooms;
 using RoomToRentRadar.Client.Adapters.Http;
 using RoomToRentRadar.Client.Adapters.Mocks;
 using RoomToRentRadar.Client.Adapters.Mocks.SampleData;
@@ -109,14 +111,41 @@ public class CompareContractsAndMockTests
     public void CompareGatewayAndRouteContracts_MatchOpenApiOperationIdAndShellRoute()
     {
         var method = typeof(IRoomGateway).GetMethod(nameof(IRoomGateway.CompareRoomsAsync));
+        var ispMethod = typeof(IRoomComparisonGateway).GetMethod(nameof(IRoomComparisonGateway.CompareRoomsAsync));
         var operation = method?.GetCustomAttribute<ApiOperationAttribute>();
 
         Assert.Multiple(() =>
         {
             Assert.That(method, Is.Not.Null);
+            Assert.That(ispMethod, Is.Not.Null);
+            Assert.That(_mockGateway, Is.InstanceOf<IRoomComparisonGateway>());
             Assert.That(operation, Is.Not.Null);
             Assert.That(operation!.OperationId, Is.EqualTo("compareRooms"));
             Assert.That(AppRoutes.Compare, Is.EqualTo("compare"));
+        });
+    }
+
+    [Test]
+    public void OpenApiCompareRoomsContract_DeclaresMinTwoMaxThreeIdsAndBadRequestResponse()
+    {
+        // docs/api/openapi.yaml (compareRooms) & BR-CPR-01: lock the 2..3 id bounds in the contract;
+        // runtime 0/1/4/duplicate validation tests attach to GET /api/rooms/compare once T10.1 lands.
+        var repoRoot = FindRepoRoot();
+        var openApiYaml = File.ReadAllText(Path.Combine(repoRoot, "docs", "api", "openapi.yaml"));
+        var compareBlock = Regex.Match(
+            openApiYaml,
+            @"/api/rooms/compare:(?<body>[\s\S]*?)\r?\n  /api/rooms/\{roomId\}:",
+            RegexOptions.CultureInvariant);
+
+        Assert.That(compareBlock.Success, Is.True, "Expected /api/rooms/compare operation in docs/api/openapi.yaml.");
+        var body = compareBlock.Groups["body"].Value;
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(body, Does.Contain("operationId: compareRooms"));
+            Assert.That(body, Does.Contain("minItems: 2"));
+            Assert.That(body, Does.Contain("maxItems: 3"));
+            Assert.That(body, Does.Contain("'400': { $ref: '#/components/responses/BadRequest' }"));
         });
     }
 
@@ -146,6 +175,8 @@ public class CompareContractsAndMockTests
                 sample.WaterPriceUnit,
                 sample.InternetFeeVnd,
                 sample.ParkingFeeVnd);
+            var expectedSafetyScore = sample.IsSafetyVerified ? 3 : 1;
+            var expectedAmenities = ExpectedMockAmenities(sample.Furnishing);
 
             Assert.Multiple(() =>
             {
@@ -156,9 +187,9 @@ public class CompareContractsAndMockTests
                 Assert.That(dto.RoomType, Is.EqualTo(sample.RoomType));
                 Assert.That(dto.DistanceKm, Is.EqualTo(expectedDistance));
                 Assert.That(dto.EstimatedMonthlyTotalVnd, Is.EqualTo(expectedEstimatedTotal));
-                Assert.That(dto.SafetyScore, Is.InRange(0, 5));
+                Assert.That(dto.SafetyScore, Is.EqualTo(expectedSafetyScore));
                 Assert.That(dto.IsSafetyVerified, Is.EqualTo(sample.IsSafetyVerified));
-                Assert.That(dto.Amenities, Is.Not.Empty);
+                Assert.That(dto.Amenities, Is.EqualTo(expectedAmenities));
             });
         }
 
@@ -192,22 +223,55 @@ public class CompareContractsAndMockTests
     }
 
     [Test]
-    public void MockCompareRoomsAsync_NullRoomIdsUnknownRoomOrUnknownCampus_ThrowsExpectedException()
+    public async Task MockCompareRoomsAsync_NullRoomIdsUnknownRoomOrUnknownCampus_ThrowsExpectedException()
     {
-        Assert.ThrowsAsync<ArgumentNullException>(async () => await _mockGateway.CompareRoomsAsync(null!));
+        // GUARDRAILS §1.5.5 & AGENTS.md §6: async exception assertions must be awaited in a public async Task test.
+        await Assert.ThatAsync(
+            async () => await _mockGateway.CompareRoomsAsync(null!),
+            Throws.TypeOf<ArgumentNullException>());
 
-        var missingRoomEx = Assert.ThrowsAsync<ApiException>(async () =>
-            await _mockGateway.CompareRoomsAsync(["seed-z115", "does-not-exist"]));
-        var missingCampusEx = Assert.ThrowsAsync<ApiException>(async () =>
-            await _mockGateway.CompareRoomsAsync(["seed-z115", "seed-tan-thinh"], campusId: "UNKNOWN"));
+        await Assert.ThatAsync(
+            async () => await _mockGateway.CompareRoomsAsync(["seed-z115", "does-not-exist"]),
+            Throws.TypeOf<ApiException>()
+                .With.Property(nameof(ApiException.StatusCode)).EqualTo(HttpStatusCode.NotFound)
+                .And.Property(nameof(ApiException.ErrorCode)).EqualTo(ProblemCodes.RoomNotFound));
 
-        Assert.Multiple(() =>
+        await Assert.ThatAsync(
+            async () => await _mockGateway.CompareRoomsAsync(["seed-z115", "seed-tan-thinh"], campusId: "UNKNOWN"),
+            Throws.TypeOf<ApiException>()
+                .With.Property(nameof(ApiException.StatusCode)).EqualTo(HttpStatusCode.BadRequest)
+                .And.Property(nameof(ApiException.ErrorCode)).EqualTo(ProblemCodes.CampusNotFound));
+    }
+
+    private static IReadOnlyList<Amenity> ExpectedMockAmenities(Furnishing furnishing)
+    {
+        var amenities = new List<Amenity>
         {
-            Assert.That(missingRoomEx!.StatusCode, Is.EqualTo(HttpStatusCode.NotFound));
-            Assert.That(missingRoomEx.ErrorCode, Is.EqualTo(ProblemCodes.RoomNotFound));
-            Assert.That(missingCampusEx!.StatusCode, Is.EqualTo(HttpStatusCode.BadRequest));
-            Assert.That(missingCampusEx.ErrorCode, Is.EqualTo(ProblemCodes.CampusNotFound));
-        });
+            Amenity.Wifi, Amenity.Bed, Amenity.Wardrobe, Amenity.Desk, Amenity.Window, Amenity.MotorbikeParking
+        };
+
+        if (furnishing == Furnishing.Full)
+        {
+            amenities.AddRange([Amenity.AirConditioner, Amenity.WaterHeater, Amenity.Fridge]);
+        }
+
+        return amenities;
+    }
+
+    private static string FindRepoRoot()
+    {
+        var dir = new DirectoryInfo(AppContext.BaseDirectory);
+        while (dir is not null)
+        {
+            if (File.Exists(Path.Combine(dir.FullName, "RoomToRentRadar.slnx")))
+            {
+                return dir.FullName;
+            }
+
+            dir = dir.Parent;
+        }
+
+        throw new DirectoryNotFoundException("Could not locate repository root containing RoomToRentRadar.slnx.");
     }
 
     // ---------------------------------------------------------------------

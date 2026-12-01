@@ -118,18 +118,36 @@ public class PngTestDataTests
         });
     }
 
-    [Test]
-    public void Inspect_SignatureWithZeroDimensionsInIhdr_ReturnsInvalid()
+    [TestCase(0, 1)]
+    [TestCase(1, 0)]
+    [TestCase(-1, 2)]
+    public void Inspect_ValidCrcIhdrWithNonPositiveDimensions_ReturnsDimensionsError(int width, int height)
     {
         var bytes = PngTestData.CreateValidPng();
-        // Overwrite width to 0 and recompute nothing -> CRC fails first; also test signature-only payload.
-        BinaryPrimitives.WriteInt32BigEndian(bytes.AsSpan(16, 4), 0);
-        var signatureOnly = PngTestData.Signature.ToArray();
+        // IHDR chunk starts at offset 8: [4 len][4 "IHDR"][4 width][4 height][5 flags][4 CRC]
+        BinaryPrimitives.WriteInt32BigEndian(bytes.AsSpan(16, 4), width);
+        BinaryPrimitives.WriteInt32BigEndian(bytes.AsSpan(20, 4), height);
+        var validCrc = PngTestData.ComputeCrc32(bytes.AsSpan(12, 17));
+        BinaryPrimitives.WriteUInt32BigEndian(bytes.AsSpan(29, 4), validCrc);
+
+        var result = PngTestData.Inspect(bytes);
 
         Assert.Multiple(() =>
         {
-            Assert.That(PngTestData.Inspect(bytes).IsValid, Is.False);
-            Assert.That(PngTestData.Inspect(signatureOnly).IsValid, Is.False);
+            Assert.That(result.IsValid, Is.False);
+            Assert.That(result.FailureReason, Is.EqualTo("IHDR dimensions must be positive."));
+        });
+    }
+
+    [Test]
+    public void Inspect_SignatureOnlyWithNoChunks_ReturnsNoChunksError()
+    {
+        var result = PngTestData.Inspect(PngTestData.Signature.ToArray());
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(result.IsValid, Is.False);
+            Assert.That(result.FailureReason, Is.EqualTo("PNG payload contains no chunks."));
         });
     }
 }

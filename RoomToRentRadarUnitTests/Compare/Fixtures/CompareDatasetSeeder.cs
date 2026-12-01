@@ -485,6 +485,8 @@ public static class CompareDatasetSeeder
         foreach (var room in rooms)
         {
             var isPublicHistory = room.Status is ListingStatus.Available or ListingStatus.Rented or ListingStatus.Unpublished;
+            // docs/erd.md §4.4: a Suspended listing with IsSafetyVerified=true was verified and published before moderation suspended it.
+            var hasVerifiedHistory = isPublicHistory || room.IsSafetyVerified;
             id.Value = room.Id;
             landlordId.Value = room.LandlordId;
             title.Value = room.Title;
@@ -504,9 +506,9 @@ public static class CompareDatasetSeeder
             status.Value = room.Status.ToString();
             statusReason.Value = (object?)room.StatusReason ?? DBNull.Value;
             isSafetyVerified.Value = room.IsSafetyVerified ? 1 : 0;
-            verifiedAt.Value = isPublicHistory ? VerifiedAtUtc : DBNull.Value;
-            verifiedBy.Value = isPublicHistory ? AdminUserId : DBNull.Value;
-            publishedAt.Value = isPublicHistory ? PublishedAtUtc : DBNull.Value;
+            verifiedAt.Value = hasVerifiedHistory ? VerifiedAtUtc : DBNull.Value;
+            verifiedBy.Value = hasVerifiedHistory ? AdminUserId : DBNull.Value;
+            publishedAt.Value = hasVerifiedHistory ? PublishedAtUtc : DBNull.Value;
             lastUpdatedAt.Value = PublishedAtUtc;
             cmd.ExecuteNonQuery();
         }

@@ -16,7 +16,8 @@ public class CompareOracleTests
         double area = 25.0,
         double distance = 1.2,
         int safetyScore = 3,
-        long estimatedTotal = 3_000_000) =>
+        long estimatedTotal = 3_000_000,
+        bool isSafetyVerified = true) =>
         new(
             Id: id,
             Title: $"Room {id}",
@@ -29,7 +30,7 @@ public class CompareOracleTests
             DistanceKm: distance,
             Amenities: [Amenity.Wifi],
             SafetyScore: safetyScore,
-            IsSafetyVerified: true,
+            IsSafetyVerified: isSafetyVerified,
             EstimatedMonthlyTotalVnd: estimatedTotal);
 
     [Test]
@@ -136,6 +137,66 @@ public class CompareOracleTests
         {
             Assert.That(result.WinningColumns(row), Is.Empty, $"Row {row} requires at least 2 Available rooms.");
         }
+    }
+
+    [Test]
+    public void EvaluateBestValue_EmptyOrSingleRoom_HighlightsNothing()
+    {
+        var emptyResult = CompareOracle.EvaluateBestValue([]);
+        var singleResult = CompareOracle.EvaluateBestValue([Room("only")]);
+
+        foreach (var row in Enum.GetValues<CompareBestValueRow>())
+        {
+            Assert.That(emptyResult.WinningColumns(row), Is.Empty);
+            Assert.That(singleResult.WinningColumns(row), Is.Empty);
+        }
+    }
+
+    [Test]
+    public void EvaluateBestValue_UnverifiedHigherSafetyScore_DoesNotBeatVerifiedRoom()
+    {
+        // BR-LST-08 + BR-CPR-02: self-declared unverified scores never win Best Value over verified rooms.
+        var twoRooms = new[]
+        {
+            Room("verified-2", safetyScore: 2, isSafetyVerified: true),
+            Room("unverified-4", safetyScore: 4, isSafetyVerified: false)
+        };
+        var threeRooms = new[]
+        {
+            Room("verified-3", safetyScore: 3, isSafetyVerified: true),
+            Room("verified-1", safetyScore: 1, isSafetyVerified: true),
+            Room("unverified-5", safetyScore: 5, isSafetyVerified: false)
+        };
+
+        var twoResult = CompareOracle.EvaluateBestValue(twoRooms);
+        var threeResult = CompareOracle.EvaluateBestValue(threeRooms);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(twoResult.WinningRoomIds(CompareBestValueRow.SafetyScore, twoRooms), Is.EqualTo(new[] { "verified-2" }));
+            Assert.That(threeResult.WinningRoomIds(CompareBestValueRow.SafetyScore, threeRooms), Is.EqualTo(new[] { "verified-3" }));
+        });
+    }
+
+    [Test]
+    public void EvaluateBestValue_AllUnverifiedOrZeroVerifiedSafetyScore_HighlightsNoneOnSafetyRow()
+    {
+        var allUnverified = new[]
+        {
+            Room("unv-a", safetyScore: 4, isSafetyVerified: false),
+            Room("unv-b", safetyScore: 2, isSafetyVerified: false)
+        };
+        var verifiedZeroVsUnverified = new[]
+        {
+            Room("ver-0", safetyScore: 0, isSafetyVerified: true),
+            Room("unv-3", safetyScore: 3, isSafetyVerified: false)
+        };
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(CompareOracle.EvaluateBestValue(allUnverified).WinningColumns(CompareBestValueRow.SafetyScore), Is.Empty);
+            Assert.That(CompareOracle.EvaluateBestValue(verifiedZeroVsUnverified).WinningColumns(CompareBestValueRow.SafetyScore), Is.Empty);
+        });
     }
 
     [TestCase(WaterPriceUnit.PerCubicMeter, 20_000L, 2_500_000L + 350_000L + 80_000L + 100_000L + 50_000L)]
