@@ -1,5 +1,6 @@
 using RoomToRentRadar.Application.Mappers;
-using RoomToRentRadar.Application.UseCases.Rooms;
+using RoomToRentRadar.Domain.Entities;
+using RoomToRentRadar.Domain.Exceptions;
 using RoomToRentRadar.Ports.Contracts.Common;
 using RoomToRentRadar.Ports.Contracts.Requests.Rooms;
 using RoomToRentRadar.Ports.Contracts.Responses.Favourites;
@@ -18,20 +19,17 @@ public sealed class ListMyFavouritesUseCase : IListMyFavouritesUseCase
     private readonly IFavouriteRepository _favouriteRepository;
     private readonly ICampusRepository _campusRepository;
     private readonly IUserRepository _userRepository;
-    private readonly ICurrentUserContextPort _currentUserContext;
     private readonly IPhotoStoragePort _photoStorage;
 
     public ListMyFavouritesUseCase(
         IFavouriteRepository favouriteRepository,
         ICampusRepository campusRepository,
         IUserRepository userRepository,
-        ICurrentUserContextPort currentUserContext,
         IPhotoStoragePort photoStorage)
     {
         _favouriteRepository = favouriteRepository ?? throw new ArgumentNullException(nameof(favouriteRepository));
         _campusRepository = campusRepository ?? throw new ArgumentNullException(nameof(campusRepository));
         _userRepository = userRepository ?? throw new ArgumentNullException(nameof(userRepository));
-        _currentUserContext = currentUserContext ?? throw new ArgumentNullException(nameof(currentUserContext));
         _photoStorage = photoStorage ?? throw new ArgumentNullException(nameof(photoStorage));
     }
 
@@ -44,18 +42,14 @@ public sealed class ListMyFavouritesUseCase : IListMyFavouritesUseCase
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(userId);
 
+        var normalizedUserId = userId.Trim();
         var safePageNumber = Math.Max(pageNumber, 1);
         var safePageSize = Math.Clamp(pageSize, 1, RoomSearchRequest.MaxPageSize);
 
-        var campus = await RoomQueryHelper.ResolveCampusAsync(
-            campusId,
-            _campusRepository,
-            _userRepository,
-            _currentUserContext,
-            ct).ConfigureAwait(false);
+        var campus = await ResolveCampusForUserAsync(normalizedUserId, campusId, ct).ConfigureAwait(false);
 
         var page = await _favouriteRepository
-            .ListByUserAsync(userId.Trim(), safePageNumber, safePageSize, ct)
+            .ListByUserAsync(normalizedUserId, safePageNumber, safePageSize, ct)
             .ConfigureAwait(false);
 
         var items = page.Items
@@ -67,5 +61,33 @@ public sealed class ListMyFavouritesUseCase : IListMyFavouritesUseCase
             TotalCount: page.TotalCount,
             PageNumber: page.PageNumber,
             PageSize: page.PageSize);
+    }
+
+    // BR-CMP-02: resolve profile campus using the explicit userId argument rather than ambient HTTP context.
+    private async Task<Campus> ResolveCampusForUserAsync(
+        string userId,
+        string? campusId,
+        CancellationToken ct)
+    {
+        if (!string.IsNullOrWhiteSpace(campusId))
+        {
+            return await _campusRepository.GetByIdAsync(campusId.Trim(), ct).ConfigureAwait(false)
+                ?? throw new DomainValidationException(
+                    $"Campus with ID '{campusId}' was not found.",
+                    ProblemCodes.CampusNotFound);
+        }
+
+        var user = await _userRepository.GetByIdAsync(userId, ct).ConfigureAwait(false);
+        if (user is not null && !string.IsNullOrWhiteSpace(user.SelectedCampusId))
+        {
+            var profileCampus = await _campusRepository.GetByIdAsync(user.SelectedCampusId, ct).ConfigureAwait(false);
+            if (profileCampus is not null)
+            {
+                return profileCampus;
+            }
+        }
+
+        return await _campusRepository.GetDefaultCampusAsync(ct).ConfigureAwait(false)
+            ?? throw new InvalidOperationException("Default campus (ICTU) is not configured.");
     }
 }

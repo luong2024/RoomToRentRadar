@@ -53,7 +53,7 @@ public class FavouritesUseCasesTests
         new(_favouriteRepository);
 
     private ListMyFavouritesUseCase CreateListUseCase() =>
-        new(_favouriteRepository, _campusRepository, _userRepository, _currentUserContext, _photoStorage);
+        new(_favouriteRepository, _campusRepository, _userRepository, _photoStorage);
 
     // ----------------------------------------------------------------- AddFavouriteUseCase
 
@@ -257,5 +257,61 @@ public class FavouritesUseCasesTests
             async () => await CreateListUseCase().ExecuteAsync("student-1", campusId: "UNKNOWN"));
 
         Assert.That(ex!.ErrorCode, Is.EqualTo(ProblemCodes.CampusNotFound));
+    }
+
+    [Test]
+    public async Task ListMyFavourites_ResolvesCampusFromPassedUserId_EvenWhenCurrentUserContextDiffers()
+    {
+        _currentUserContext.IsAuthenticated.Returns(false);
+        _currentUserContext.UserId.Returns("other-user");
+
+        var student = User.Reconstitute(
+            id: "student-1",
+            email: "student@ictu.edu.vn",
+            fullName: "Student A",
+            passwordHash: "hash",
+            role: UserRole.Student,
+            authProvider: AuthProvider.Local,
+            ssoSubjectId: null,
+            phoneNumber: null,
+            studentCode: null,
+            isVerified: true,
+            failedLoginCount: 0,
+            lockoutEndUtc: null,
+            createdAtUtc: FixedNow,
+            updatedAtUtc: FixedNow,
+            selectedCampusId: "TUMP");
+
+        _userRepository.GetByIdAsync("student-1", Arg.Any<CancellationToken>()).Returns(student);
+        _campusRepository.GetByIdAsync("TUMP", Arg.Any<CancellationToken>()).Returns(TumpCampus);
+        _favouriteRepository
+            .ListByUserAsync("student-1", 1, 20, Arg.Any<CancellationToken>())
+            .Returns(new PagedResult<FavouriteRoomRow>(
+                new List<FavouriteRoomRow>
+                {
+                    new(
+                        RoomId: "room-1",
+                        Title: "Phòng gần Y Dược",
+                        MonthlyRentVnd: 1_800_000L,
+                        AreaM2: 20.0,
+                        RoomType: RoomType.BoardingRoom,
+                        Status: ListingStatus.Available,
+                        IsVerified: true,
+                        CoverThumbPath: null,
+                        Latitude: TumpCampus.Latitude,
+                        Longitude: TumpCampus.Longitude,
+                        PublishedAtUtc: FixedNow,
+                        SavedAtUtc: FixedNow,
+                        Furnishing: null)
+                },
+                TotalCount: 1,
+                PageNumber: 1,
+                PageSize: 20));
+
+        var result = await CreateListUseCase().ExecuteAsync("  student-1  ");
+
+        Assert.That(result.Items[0].Room.DistanceKm, Is.EqualTo(0.0));
+        await _userRepository.Received(1).GetByIdAsync("student-1", Arg.Any<CancellationToken>());
+        await _userRepository.DidNotReceive().GetByIdAsync("other-user", Arg.Any<CancellationToken>());
     }
 }
