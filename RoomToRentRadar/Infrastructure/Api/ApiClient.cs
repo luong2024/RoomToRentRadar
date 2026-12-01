@@ -4,7 +4,7 @@ using System.Text.Json;
 
 namespace RoomToRentRadar.Infrastructure.Api;
 
-public class ApiClient : IApiClient
+public class ApiClient : IApiClient, IDeleteApiClient
 {
     private readonly HttpClient _httpClient;
 

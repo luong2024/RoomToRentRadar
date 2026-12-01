@@ -6,7 +6,9 @@
     xmlns:f="clr-namespace:Fonts"
     xmlns:loc="clr-namespace:RoomToRentRadar.Core.Localization"
     xmlns:models="clr-namespace:RoomToRentRadar.Models.RoomListings"
+    xmlns:views="clr-namespace:RoomToRentRadar.Views.RoomListings"
     xmlns:vm="clr-namespace:RoomToRentRadar.ViewModels.RoomListings"
+    x:Name="RoomCardRoot"
     x:DataType="models:RoomListItemModel">
 
     <Border
@@ -102,7 +104,7 @@
                         <Button
                             Grid.Column="2"
                             Padding="0"
-                            Command="{Binding Source={RelativeSource AncestorType={x:Type vm:RoomListingsViewModel}}, Path=ToggleFavoriteCommand, x:DataType=vm:RoomListingsViewModel}"
+                            Command="{Binding Source={x:Reference RoomCardRoot}, Path=FavoriteCommand, x:DataType=views:RoomCardView}"
                             CommandParameter="{Binding .}"
                             BorderColor="{AppThemeBinding Light={StaticResource BorderSubtle}, Dark={StaticResource BorderSubtleDark}}"
                             BackgroundColor="{AppThemeBinding Light={StaticResource FavoriteButtonBg}, Dark={StaticResource FavoriteButtonBgDark}}"

@@ -1,10 +1,18 @@
 using CommunityToolkit.Maui.Alerts;
 using CommunityToolkit.Maui.Core;
+using RoomToRentRadar.Core.Interfaces;
 
 namespace RoomToRentRadar.Services.RoomListings;
 
 public sealed class FavoriteFeedbackService : IFavoriteFeedbackService
 {
+    private readonly IErrorHandler _errorHandler;
+
+    public FavoriteFeedbackService(IErrorHandler errorHandler)
+    {
+        _errorHandler = errorHandler ?? throw new ArgumentNullException(nameof(errorHandler));
+    }
+
     public async Task ShowMessageAsync(string message)
     {
         try
@@ -27,7 +35,7 @@ public sealed class FavoriteFeedbackService : IFavoriteFeedbackService
         {
             var snackbar = Snackbar.Make(
                 message,
-                () => MainThread.BeginInvokeOnMainThread(async () => await action()),
+                () => InvokeUndo(action),
                 actionText,
                 TimeSpan.FromSeconds(5),
                 CreateSnackbarOptions());
@@ -36,6 +44,42 @@ public sealed class FavoriteFeedbackService : IFavoriteFeedbackService
         catch (InvalidOperationException)
         {
             // The persisted removal remains valid if no page can present the undo action.
+        }
+    }
+
+    private void InvokeUndo(Func<Task> action)
+    {
+        try
+        {
+            MainThread.BeginInvokeOnMainThread(() => _ = ExecuteUndoSafelyAsync(action));
+        }
+        catch (Exception ex)
+        {
+            ReportUndoError(ex);
+        }
+    }
+
+    internal async Task ExecuteUndoSafelyAsync(Func<Task> action)
+    {
+        try
+        {
+            await action();
+        }
+        catch (Exception ex)
+        {
+            ReportUndoError(ex);
+        }
+    }
+
+    private void ReportUndoError(Exception error)
+    {
+        try
+        {
+            _errorHandler.HandleError(error);
+        }
+        catch (Exception handlerException)
+        {
+            System.Diagnostics.Debug.WriteLine(handlerException);
         }
     }
 

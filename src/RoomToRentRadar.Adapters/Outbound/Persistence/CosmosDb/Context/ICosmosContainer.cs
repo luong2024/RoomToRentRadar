@@ -62,8 +62,6 @@ public interface ICosmosContainer<T> where T : class
 
     Task<IReadOnlyList<T>> QueryAsync(QueryDefinition queryDefinition, CancellationToken cancellationToken = default);
 
-    Task<IReadOnlyList<T>> QueryAsync(Func<T, bool> predicate, CancellationToken cancellationToken = default);
-
     Task ExecuteBatchAsync(
         string partitionKey,
         IReadOnlyList<CosmosBatchOperation<T>> operations,

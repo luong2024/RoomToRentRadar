@@ -267,6 +267,45 @@ public class HouseRulesIntegrationTests
         });
     }
 
+    [Test]
+    public async Task LegacyMigration_WhenExpectedVersionZeroAndVersion1Exists_Returns409Conflict()
+    {
+        var landlordAuth = await RegisterAndLoginAsync($"landlord.legacy.{Guid.NewGuid():N}@ictu.edu.vn", "LANDLORD");
+        var room = new Room
+        {
+            Id = $"room-legacy-race-{Guid.NewGuid():N}",
+            Title = "Legacy Migration Race Test",
+            Price = 1600000m,
+            Area = 20,
+            Address = "Thai Nguyen",
+            LandlordId = landlordAuth.UserId,
+            Status = RoomStatus.Available,
+            IsVerified = true
+        };
+        _factory.RoomRepository.Upsert(room);
+
+        var session1Payload = new UpdateHouseRulesRequest(
+            QuietHours: "22:00 - 06:00",
+            GuestPolicy: "No overnight guests",
+            CookingRules: "Electric cooker allowed",
+            ParkingRules: "Free 1 motorbike",
+            ChangeNote: "First migration",
+            ExpectedVersion: 0);
+        var session1Res = await SendAuthorizedPutAsync($"/api/v1/rooms/{room.Id}/house-rules", landlordAuth.AccessToken, session1Payload);
+        Assert.That(session1Res.StatusCode, Is.EqualTo(HttpStatusCode.OK));
+
+        // Second concurrent session migrating from legacy fallback (ExpectedVersion = 0) must get 409 Conflict
+        var session2Payload = new UpdateHouseRulesRequest(
+            QuietHours: "23:00 - 06:00",
+            GuestPolicy: "Guests until 21:00",
+            CookingRules: "Electric cooker allowed",
+            ParkingRules: "Free 1 motorbike",
+            ChangeNote: "Stale migration",
+            ExpectedVersion: 0);
+        var session2Res = await SendAuthorizedPutAsync($"/api/v1/rooms/{room.Id}/house-rules", landlordAuth.AccessToken, session2Payload);
+        Assert.That(session2Res.StatusCode, Is.EqualTo(HttpStatusCode.Conflict));
+    }
+
     private async Task<string> CreateAdminAccessTokenAsync()
     {
         using var scope = _factory.Services.CreateScope();
