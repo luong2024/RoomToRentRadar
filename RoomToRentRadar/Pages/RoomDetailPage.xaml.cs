@@ -15,10 +15,6 @@ public partial class RoomDetailPage : ContentPage, IQueryAttributable
         BindingContext = _viewModel;
     }
 
-    public RoomDetailPage() : this(new RoomDetailViewModel())
-    {
-    }
-
     public void ApplyQueryAttributes(IDictionary<string, object> query)
     {
         _ = _viewModel.ApplyNavigationParametersAsync(query);

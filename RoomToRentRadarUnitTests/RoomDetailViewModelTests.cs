@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Threading;
 using System.Threading.Tasks;
 using NUnit.Framework;
+using RoomToRentRadar.Models;
 using RoomToRentRadar.Models.Contracts;
 using RoomToRentRadar.PageModels;
 using RoomToRentRadar.Services;
@@ -182,5 +183,11 @@ public class RoomDetailViewModelTests
             Assert.That(selfDistance, Is.EqualTo(0));
             Assert.That(northDistance, Is.InRange(390, 410));
         });
+    }
+
+    [Test]
+    public void RoomDetailViewModel_NullService_ThrowsArgumentNullException()
+    {
+        Assert.Throws<ArgumentNullException>(() => new RoomDetailViewModel(null!));
     }
 }

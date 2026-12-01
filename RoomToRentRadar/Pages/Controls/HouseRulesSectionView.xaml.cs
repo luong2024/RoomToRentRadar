@@ -10,7 +10,9 @@ public partial class HouseRulesSectionView : ContentView
     public HouseRulesSectionView()
     {
         InitializeComponent();
-        BindingContext = IPlatformApplication.Current?.Services.GetService<HouseRulesSectionViewModel>()
-            ?? new HouseRulesSectionViewModel();
+        if (IPlatformApplication.Current?.Services.GetService<HouseRulesSectionViewModel>() is { } viewModel)
+        {
+            BindingContext = viewModel;
+        }
     }
 }

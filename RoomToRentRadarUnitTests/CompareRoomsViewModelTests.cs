@@ -210,4 +210,10 @@ public class CompareRoomsViewModelTests
             Assert.That(vm.IsBusy, Is.False);
         });
     }
+
+    [Test]
+    public void CompareRoomsViewModel_NullService_ThrowsArgumentNullException()
+    {
+        Assert.Throws<ArgumentNullException>(() => new CompareRoomsViewModel(null!));
+    }
 }

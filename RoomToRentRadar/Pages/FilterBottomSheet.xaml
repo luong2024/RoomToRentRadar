@@ -1,6 +1,7 @@
 <?xml version="1.0" encoding="utf-8" ?>
 <ContentPage xmlns="http://schemas.microsoft.com/dotnet/2021/maui"
              xmlns:x="http://schemas.microsoft.com/winfx/2009/xaml"
+             xmlns:models="clr-namespace:RoomToRentRadar.Models"
              xmlns:pageModels="clr-namespace:RoomToRentRadar.PageModels"
              x:Class="RoomToRentRadar.Pages.FilterBottomSheet"
              x:DataType="pageModels:SearchFilterViewModel"
@@ -62,7 +63,7 @@
                                            ItemSpacing="8" />
                     </CollectionView.ItemsLayout>
                     <CollectionView.ItemTemplate>
-                        <DataTemplate x:DataType="pageModels:ActiveFilterChipModel">
+                        <DataTemplate x:DataType="models:ActiveFilterChipModel">
                             <Border BackgroundColor="White"
                                     StrokeThickness="0"
                                     StrokeShape="RoundRectangle 14"
@@ -197,7 +198,7 @@
                                                    ItemSpacing="8" />
                             </CollectionView.ItemsLayout>
                             <CollectionView.ItemTemplate>
-                                <DataTemplate x:DataType="pageModels:RoomTypeOptionModel">
+                                <DataTemplate x:DataType="models:RoomTypeOptionModel">
                                     <Border BackgroundColor="{Binding ChipBackgroundHex}"
                                             StrokeThickness="0"
                                             StrokeShape="RoundRectangle 14"
@@ -377,7 +378,7 @@
                     <VerticalStackLayout BindableLayout.ItemsSource="{Binding FilteredRooms}"
                                          Spacing="14">
                         <BindableLayout.ItemTemplate>
-                            <DataTemplate x:DataType="pageModels:FilteredRoomCardModel">
+                            <DataTemplate x:DataType="models:FilteredRoomCardModel">
                                 <Border BackgroundColor="{AppThemeBinding Light={StaticResource White}, Dark=#1C1C22}"
                                         Stroke="{AppThemeBinding Light=#ECEEF5, Dark=#2D2D38}"
                                         StrokeThickness="1"

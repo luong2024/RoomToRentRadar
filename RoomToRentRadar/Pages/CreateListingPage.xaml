@@ -1,6 +1,7 @@
 <?xml version="1.0" encoding="utf-8" ?>
 <ContentPage xmlns="http://schemas.microsoft.com/dotnet/2021/maui"
              xmlns:x="http://schemas.microsoft.com/winfx/2009/xaml"
+             xmlns:models="clr-namespace:RoomToRentRadar.Models"
              xmlns:pageModels="clr-namespace:RoomToRentRadar.PageModels"
              x:Class="RoomToRentRadar.Pages.CreateListingPage"
              x:DataType="pageModels:CreateListingViewModel"
@@ -144,7 +145,7 @@
                                                        ItemSpacing="8" />
                                 </CollectionView.ItemsLayout>
                                 <CollectionView.ItemTemplate>
-                                    <DataTemplate x:DataType="pageModels:ListingRoomTypeOptionModel">
+                                    <DataTemplate x:DataType="models:ListingRoomTypeOptionModel">
                                         <Border BackgroundColor="{Binding ChipBackgroundHex}"
                                                 StrokeThickness="0"
                                                 StrokeShape="RoundRectangle 14"
@@ -343,7 +344,7 @@
                                              BindableLayout.ItemsSource="{Binding Photos}"
                                              Spacing="8">
                             <BindableLayout.ItemTemplate>
-                                <DataTemplate x:DataType="pageModels:ListingPhotoDraftModel">
+                                <DataTemplate x:DataType="models:ListingPhotoDraftModel">
                                     <Border BackgroundColor="{AppThemeBinding Light=#F8FAFC, Dark=#25252E}"
                                             Stroke="{AppThemeBinding Light=#E2E8F0, Dark=#3F3F46}"
                                             StrokeThickness="1"
@@ -427,7 +428,7 @@
                                                    ItemSpacing="8" />
                             </CollectionView.ItemsLayout>
                             <CollectionView.ItemTemplate>
-                                <DataTemplate x:DataType="pageModels:SelectableAmenityModel">
+                                <DataTemplate x:DataType="models:SelectableAmenityModel">
                                     <Border BackgroundColor="{Binding ChipBackgroundHex}"
                                             Stroke="{Binding ChipStrokeHex}"
                                             StrokeThickness="1"

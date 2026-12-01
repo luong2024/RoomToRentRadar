@@ -3,6 +3,7 @@ using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
 using NUnit.Framework;
+using RoomToRentRadar.Models;
 using RoomToRentRadar.Models.Contracts;
 using RoomToRentRadar.PageModels;
 using RoomToRentRadar.Services;
@@ -197,5 +198,11 @@ public class SearchFilterViewModelTests
             Assert.That(nav.NavigateCount, Is.EqualTo(1));
             Assert.That(nav.NavigatedRoomId, Is.EqualTo(room.Id));
         });
+    }
+
+    [Test]
+    public void SearchFilterViewModel_NullService_ThrowsArgumentNullException()
+    {
+        Assert.Throws<ArgumentNullException>(() => new SearchFilterViewModel(null!));
     }
 }
