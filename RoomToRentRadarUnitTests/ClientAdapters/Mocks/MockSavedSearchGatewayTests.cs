@@ -47,24 +47,27 @@ public class MockSavedSearchGatewayTests
     {
         var gateway = new MockSavedSearchGateway();
 
-        var badCampus = Assert.ThrowsAsync<ApiException>(async () =>
-            await gateway.CreateSavedSearchAsync(new CreateSavedSearchRequest("Bad", ValidCriteria("UNKNOWN"), AlertState.Off)));
-        Assert.That(badCampus!.ErrorCode, Is.EqualTo(ProblemCodes.CampusNotFound));
+        await Assert.ThatAsync(
+            async () => await gateway.CreateSavedSearchAsync(new CreateSavedSearchRequest("Bad", ValidCriteria("UNKNOWN"), AlertState.Off)),
+            Throws.TypeOf<ApiException>()
+                .With.Property(nameof(ApiException.ErrorCode)).EqualTo(ProblemCodes.CampusNotFound));
 
         for (var i = 1; i <= SavedSearch.MaxPerUser; i++)
         {
             await gateway.CreateSavedSearchAsync(new CreateSavedSearchRequest($"Search {i}", ValidCriteria(), AlertState.Off));
         }
 
-        var limit = Assert.ThrowsAsync<ApiException>(async () =>
-            await gateway.CreateSavedSearchAsync(new CreateSavedSearchRequest("11th", ValidCriteria(), AlertState.Off)));
-        Assert.That(limit!.StatusCode, Is.EqualTo(HttpStatusCode.Conflict));
-        Assert.That(limit.ErrorCode, Is.EqualTo(ProblemCodes.LimitExceeded));
+        await Assert.ThatAsync(
+            async () => await gateway.CreateSavedSearchAsync(new CreateSavedSearchRequest("11th", ValidCriteria(), AlertState.Off)),
+            Throws.TypeOf<ApiException>()
+                .With.Property(nameof(ApiException.StatusCode)).EqualTo(HttpStatusCode.Conflict)
+                .And.Property(nameof(ApiException.ErrorCode)).EqualTo(ProblemCodes.LimitExceeded));
 
         await gateway.DeleteSavedSearchAsync((await gateway.ListMySavedSearchesAsync())[0].Id);
-        var dup = Assert.ThrowsAsync<ApiException>(async () =>
-            await gateway.CreateSavedSearchAsync(new CreateSavedSearchRequest("Search 1", ValidCriteria(), AlertState.Off)));
-        Assert.That(dup!.ErrorCode, Is.EqualTo(ProblemCodes.ConcurrencyConflict));
+        await Assert.ThatAsync(
+            async () => await gateway.CreateSavedSearchAsync(new CreateSavedSearchRequest("Search 1", ValidCriteria(), AlertState.Off)),
+            Throws.TypeOf<ApiException>()
+                .With.Property(nameof(ApiException.ErrorCode)).EqualTo(ProblemCodes.ConcurrencyConflict));
     }
 
     [Test]
@@ -72,11 +75,10 @@ public class MockSavedSearchGatewayTests
     {
         var gateway = new MockSavedSearchGateway();
 
-        var ex = Assert.ThrowsAsync<ApiException>(async () =>
-            await gateway.DeleteSavedSearchAsync("missing-id"));
-
-        Assert.That(ex!.StatusCode, Is.EqualTo(HttpStatusCode.NotFound));
-        Assert.That(ex.ErrorCode, Is.EqualTo(ProblemCodes.NotFound));
-        await Task.CompletedTask;
+        await Assert.ThatAsync(
+            async () => await gateway.DeleteSavedSearchAsync("missing-id"),
+            Throws.TypeOf<ApiException>()
+                .With.Property(nameof(ApiException.StatusCode)).EqualTo(HttpStatusCode.NotFound)
+                .And.Property(nameof(ApiException.ErrorCode)).EqualTo(ProblemCodes.NotFound));
     }
 }
