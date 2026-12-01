@@ -49,7 +49,7 @@ public class HomeViewModelTests
         Assert.That(viewModel.IsAuthenticated, Is.False);
 
         var user = CreateTestUser();
-        await session.SaveSessionAsync("token", "refresh", user);
+        session.SetAuthenticatedUser(user);
 
         Assert.That(viewModel.IsNotAuthenticated, Is.False);
         Assert.That(viewModel.IsAuthenticated, Is.True);
@@ -65,7 +65,8 @@ public class HomeViewModelTests
         Assert.That(viewModel.IsNotAuthenticated, Is.False);
         Assert.That(viewModel.IsAuthenticated, Is.True);
 
-        await session.LogoutAsync();
+        session.SetAuthenticatedUser(null);
+        await Task.CompletedTask;
 
         Assert.That(viewModel.IsNotAuthenticated, Is.True);
         Assert.That(viewModel.IsAuthenticated, Is.False);
@@ -95,35 +96,19 @@ public class HomeViewModelTests
         }
     }
 
-    private sealed class FakeSessionService(AuthUser? user) : IAuthenticationSessionService
+    private sealed class FakeSessionService(AuthUser? user) : IAuthSessionState
     {
         public bool IsAuthenticated => CurrentUser is not null;
         public bool IsInitialized => true;
         public AuthUser? CurrentUser { get; private set; } = user;
         public event EventHandler<AuthUser?>? CurrentUserChanged;
 
-        public Task SaveSessionAsync(string accessToken, string refreshToken, AuthUser authUser, CancellationToken cancellationToken = default)
+        public void SetAuthenticatedUser(AuthUser? authUser)
         {
             CurrentUser = authUser;
             CurrentUserChanged?.Invoke(this, authUser);
-            return Task.CompletedTask;
         }
 
-        public Task<string?> GetAccessTokenAsync(CancellationToken cancellationToken = default) => Task.FromResult<string?>(null);
-        public Task<string?> GetRefreshTokenAsync(CancellationToken cancellationToken = default) => Task.FromResult<string?>(null);
-        public Task<bool> TryRestoreSessionAsync(CancellationToken cancellationToken = default) => Task.FromResult(IsAuthenticated);
-        public Task<bool> RefreshTokenAsync(CancellationToken cancellationToken = default) => Task.FromResult(false);
-        public async Task<LogoutResult> LogoutAsync(CancellationToken cancellationToken = default)
-        {
-            await ClearSessionAsync(cancellationToken);
-            return new LogoutResult(LocalSessionCleared: true, ServerRevoked: true);
-        }
         public Task EnsureInitializedAsync(CancellationToken cancellationToken = default) => Task.CompletedTask;
-        public Task ClearSessionAsync(CancellationToken cancellationToken = default)
-        {
-            CurrentUser = null;
-            CurrentUserChanged?.Invoke(this, null);
-            return Task.CompletedTask;
-        }
     }
 }
