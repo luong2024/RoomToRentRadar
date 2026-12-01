@@ -1,6 +1,7 @@
 using System;
 using System.Reflection;
 using System.Threading.Tasks;
+using Microsoft.Maui;
 using Microsoft.Maui.ApplicationModel;
 using Microsoft.Maui.Controls;
 using Microsoft.Maui.Graphics;
@@ -13,6 +14,8 @@ namespace RoomToRentRadarUnitTests;
 [TestFixture]
 public class LogoutConfirmationPopupTests
 {
+    private LogoutConfirmationPopup? _popup;
+
     [OneTimeSetUp]
     public void OneTimeSetUp()
     {
@@ -40,6 +43,31 @@ public class LogoutConfirmationPopupTests
         }
     }
 
+    [TearDown]
+    public void ReleasePopupBindings()
+    {
+        if (_popup is null)
+        {
+            return;
+        }
+
+        // Tests create the popup without a window, where these localization bindings have no dispatcher.
+        foreach (var child in _popup.GetVisualTreeDescendants())
+        {
+            if (child is Label label)
+            {
+                label.RemoveBinding(Label.TextProperty);
+            }
+            else if (child is Button button)
+            {
+                button.RemoveBinding(Button.TextProperty);
+            }
+        }
+        _popup = null;
+    }
+
+    private LogoutConfirmationPopup CreatePopup() => _popup = new LogoutConfirmationPopup();
+
     [TestCase(AppTheme.Light, "CardBackground")]
     [TestCase(AppTheme.Dark, "CardBackgroundDark")]
     public void PopupBackground_UsesThemeSurface(AppTheme theme, string resourceKey)
@@ -49,7 +77,7 @@ public class LogoutConfirmationPopupTests
         try
         {
             app.UserAppTheme = theme;
-            var popup = new LogoutConfirmationPopup();
+            var popup = CreatePopup();
 
             Assert.That(popup.BackgroundColor, Is.EqualTo(app.Resources[resourceKey]));
         }
@@ -62,7 +90,7 @@ public class LogoutConfirmationPopupTests
     [Test]
     public async Task WaitForDecisionAsync_WhenConfirmClicked_ShouldResolveTrue()
     {
-        var popup = new LogoutConfirmationPopup();
+        var popup = CreatePopup();
         var task = popup.WaitForDecisionAsync();
 
         // Invoke private OnConfirmClicked via reflection
@@ -78,7 +106,7 @@ public class LogoutConfirmationPopupTests
     [Test]
     public async Task WaitForDecisionAsync_WhenCancelClicked_ShouldResolveFalse()
     {
-        var popup = new LogoutConfirmationPopup();
+        var popup = CreatePopup();
         var task = popup.WaitForDecisionAsync();
 
         // Invoke private OnCancelClicked via reflection
@@ -94,7 +122,7 @@ public class LogoutConfirmationPopupTests
     [Test]
     public async Task WaitForDecisionAsync_WhenPopupClosed_ShouldResolveFalse()
     {
-        var popup = new LogoutConfirmationPopup();
+        var popup = CreatePopup();
         var task = popup.WaitForDecisionAsync();
 
         // Invoke private OnPopupClosed via reflection

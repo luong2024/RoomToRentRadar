@@ -1,8 +1,10 @@
+using System.ComponentModel;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using System.Globalization;
 using RoomToRentRadar.Core.Constants;
 using RoomToRentRadar.Core.Interfaces;
+using RoomToRentRadar.Core.Localization;
 using RoomToRentRadar.Models.RoomDetails;
 using RoomToRentRadar.Services.RoomDetails;
 using RoomToRentRadar.Services.RoomGallery;
@@ -19,8 +21,9 @@ public partial class RoomDetailViewModel : ObservableObject, IQueryAttributable
     private readonly IAuthenticationSessionService _sessionService;
     private readonly Func<string, Task>? _navigateAsync;
     private readonly Func<string, string, string, string?, Task<bool>>? _displayAlertAsync;
-    private readonly IFavouritesService? _favouritesService;
+    private readonly IFavouriteIdsReader _favouriteIdsReader;
     private readonly IFavoriteFeedbackService? _favoriteFeedbackService;
+    private readonly IFavouritesCoordinator _favouritesCoordinator;
     private readonly IListingReportService? _listingReportService;
     private readonly Func<string, string, Task<ReportListingDialogResult?>>? _openReportDialogAsync;
     private CancellationTokenSource? _loadCts;
@@ -84,10 +87,12 @@ public partial class RoomDetailViewModel : ObservableObject, IQueryAttributable
     public partial string FavoriteErrorMessage { get; set; } = string.Empty;
 
     public bool CanToggleFavorite =>
-        !IsBusy && !IsFavoriteBusy && _favouritesService is not null && Room is { } room &&
+        !IsBusy && !IsFavoriteBusy && Room is { } room &&
         (!_sessionService.IsAuthenticated || HasCurrentFavoriteStatus(room.Id));
     public bool HasFavoriteError => !string.IsNullOrWhiteSpace(FavoriteErrorMessage);
-    public string FavoriteAccessibilityText => IsFavorite ? "Remove room from favorites" : "Add room to favorites";
+    public string FavoriteAccessibilityText => IsFavorite
+        ? LocalizationResourceManager.Instance["Favorite_AccessibilityRemove"]
+        : LocalizationResourceManager.Instance["Favorite_AccessibilityAdd"];
 
     partial void OnIsFavoriteChanged(bool value) => OnPropertyChanged(nameof(FavoriteAccessibilityText));
     partial void OnIsFavoriteBusyChanged(bool value) => OnPropertyChanged(nameof(CanToggleFavorite));
@@ -141,9 +146,10 @@ public partial class RoomDetailViewModel : ObservableObject, IQueryAttributable
         IRoomDetailService roomDetailService,
         IErrorHandler errorHandler,
         IAuthenticationSessionService sessionService,
+        IFavouritesCoordinator favouritesCoordinator,
+        IFavouriteIdsReader favouritesService,
         Func<string, Task>? navigateAsync = null,
         Func<string, string, string, string?, Task<bool>>? displayAlertAsync = null,
-        IFavouritesService? favouritesService = null,
         IFavoriteFeedbackService? favoriteFeedbackService = null,
         IListingReportService? listingReportService = null,
         Func<string, string, Task<ReportListingDialogResult?>>? openReportDialogAsync = null,
@@ -155,9 +161,10 @@ public partial class RoomDetailViewModel : ObservableObject, IQueryAttributable
         _roomDetailService = roomDetailService ?? throw new ArgumentNullException(nameof(roomDetailService));
         _errorHandler = errorHandler ?? throw new ArgumentNullException(nameof(errorHandler));
         _sessionService = sessionService ?? throw new ArgumentNullException(nameof(sessionService));
+        _favouritesCoordinator = favouritesCoordinator ?? throw new ArgumentNullException(nameof(favouritesCoordinator));
         _navigateAsync = navigateAsync;
         _displayAlertAsync = displayAlertAsync;
-        _favouritesService = favouritesService;
+        _favouriteIdsReader = favouritesService ?? throw new ArgumentNullException(nameof(favouritesService));
         _favoriteFeedbackService = favoriteFeedbackService;
         _listingReportService = listingReportService;
         _openReportDialogAsync = openReportDialogAsync;
@@ -165,6 +172,24 @@ public partial class RoomDetailViewModel : ObservableObject, IQueryAttributable
         Gallery = galleryViewModel ?? new RoomGalleryViewModel(
             navigationService ?? new ShellNavigationService(),
             roomGalleryService);
+
+        var weakViewModel = new WeakReference<RoomDetailViewModel>(this);
+        PropertyChangedEventHandler? localizationHandler = null;
+        localizationHandler = (_, args) =>
+        {
+            if (weakViewModel.TryGetTarget(out var viewModel))
+            {
+                if (string.Equals(args.PropertyName, nameof(LocalizationResourceManager.CurrentCulture), StringComparison.Ordinal))
+                {
+                    viewModel.OnPropertyChanged(nameof(FavoriteAccessibilityText));
+                }
+            }
+            else
+            {
+                LocalizationResourceManager.Instance.PropertyChanged -= localizationHandler;
+            }
+        };
+        LocalizationResourceManager.Instance.PropertyChanged += localizationHandler;
     }
 
     public void CancelTravelInfo()
@@ -319,13 +344,13 @@ public partial class RoomDetailViewModel : ObservableObject, IQueryAttributable
             IsFavorite = false;
             FavoriteErrorMessage = string.Empty;
             HasSubmittedReport = false;
-            if (_sessionService.IsAuthenticated && _favouritesService is not null)
+            if (_sessionService.IsAuthenticated)
             {
                 var sessionEpoch = _sessionService.SessionEpoch;
                 var userId = _sessionService.CurrentUser?.Id;
                 try
                 {
-                    var favouriteIds = await _favouritesService.GetMyFavouriteIdsAsync(token);
+                    var favouriteIds = await _favouriteIdsReader.GetMyFavouriteIdsAsync(token);
                     token.ThrowIfCancellationRequested();
                     if (!ReferenceEquals(_loadCts, currentCts) || RoomId != roomId || !ReferenceEquals(Room, room))
                     {
@@ -342,14 +367,14 @@ public partial class RoomDetailViewModel : ObservableObject, IQueryAttributable
                     if (ReferenceEquals(_loadCts, currentCts) && RoomId == roomId && ReferenceEquals(Room, room) &&
                         IsCurrentFavoriteSession(sessionEpoch, userId) && !HasCurrentFavoriteStatus(room.Id))
                     {
-                        FavoriteErrorMessage = "Unable to load favorite status. Reopen this room to try again.";
+                        FavoriteErrorMessage = LocalizationResourceManager.Instance["Favorite_StatusLoadError"];
                         _errorHandler.HandleError(ex);
                     }
                 }
 
                 if (_sessionService.IsAuthenticated && !IsCurrentFavoriteSession(sessionEpoch, userId) && !HasCurrentFavoriteStatus(room.Id))
                 {
-                    FavoriteErrorMessage = "Sign-in session changed. Reopen this room to load favorite status.";
+                    FavoriteErrorMessage = LocalizationResourceManager.Instance["Favorite_SessionChanged"];
                 }
             }
             IsNotFound = false;
@@ -396,25 +421,23 @@ public partial class RoomDetailViewModel : ObservableObject, IQueryAttributable
     [RelayCommand(AllowConcurrentExecutions = false)]
     public async Task ToggleFavoriteAsync()
     {
-        if (!CanToggleFavorite || Room is not { } room || _favouritesService is null)
+        if (!CanToggleFavorite || Room is not { } room)
         {
             return;
         }
         if (!_sessionService.IsAuthenticated)
         {
-            FavoriteErrorMessage = "Sign in to save favorite rooms.";
+            FavoriteErrorMessage = LocalizationResourceManager.Instance["Favorite_SignIn"];
             return;
         }
-        var sessionEpoch = _sessionService.SessionEpoch;
-        var userId = _sessionService.CurrentUser?.Id;
+        var session = _favouritesCoordinator.CaptureSession();
         FavoriteErrorMessage = string.Empty;
         IsFavoriteBusy = true;
         try
         {
             if (IsFavorite)
             {
-                await _favouritesService.RemoveFavouriteAsync(room.Id);
-                if (!IsCurrentFavoriteSession(sessionEpoch, userId))
+                if (!await _favouritesCoordinator.SetFavouriteAsync(room.Id, false, session))
                 {
                     return;
                 }
@@ -424,18 +447,18 @@ public partial class RoomDetailViewModel : ObservableObject, IQueryAttributable
                     IsFavorite = false;
                 }
 
-                if (_favoriteFeedbackService is not null && userId is Guid removedByUserId)
+                if (_favoriteFeedbackService is not null && session.UserId is Guid)
                 {
                     await _favoriteFeedbackService.ShowUndoAsync(
-                        $"Removed {room.Title} from favorites",
-                        "Undo",
-                        () => RestoreFavouriteAsync(room, sessionEpoch, removedByUserId));
+                        string.Format(LocalizationResourceManager.Instance.CurrentCulture,
+                            LocalizationResourceManager.Instance["Favorite_Removed_Format"], room.Title),
+                        LocalizationResourceManager.Instance["Favorite_Undo"],
+                        () => RestoreFavouriteAsync(room, session));
                 }
             }
             else
             {
-                await _favouritesService.AddFavouriteAsync(room.Id);
-                if (IsCurrentFavoriteSession(sessionEpoch, userId) && Room?.Id == room.Id)
+                if (await _favouritesCoordinator.SetFavouriteAsync(room.Id, true, session) && Room?.Id == room.Id)
                 {
                     IsFavorite = true;
                 }
@@ -443,7 +466,7 @@ public partial class RoomDetailViewModel : ObservableObject, IQueryAttributable
         }
         catch (Exception ex)
         {
-            FavoriteErrorMessage = "Unable to update favorites. Please try again.";
+            FavoriteErrorMessage = LocalizationResourceManager.Instance["Favorite_UpdateError"];
             _errorHandler.HandleError(ex);
         }
         finally
@@ -453,9 +476,7 @@ public partial class RoomDetailViewModel : ObservableObject, IQueryAttributable
     }
 
     private bool IsCurrentFavoriteSession(long sessionEpoch, Guid? userId) =>
-        _sessionService.IsAuthenticated
-        && _sessionService.SessionEpoch == sessionEpoch
-        && _sessionService.CurrentUser?.Id == userId;
+        _favouritesCoordinator.IsCurrentSession(new FavouriteSessionStamp(sessionEpoch, userId));
 
     private bool HasCurrentFavoriteStatus(string roomId) =>
         _loadedFavoriteStatus is { } status &&
@@ -469,35 +490,35 @@ public partial class RoomDetailViewModel : ObservableObject, IQueryAttributable
         OnPropertyChanged(nameof(CanToggleFavorite));
     }
 
-    private async Task RestoreFavouriteAsync(RoomDetailModel room, long sessionEpoch, Guid userId)
+    private async Task RestoreFavouriteAsync(RoomDetailModel room, FavouriteSessionStamp session)
     {
-        if (_favouritesService is null || !IsCurrentFavoriteSession(sessionEpoch, userId) || IsFavoriteBusy)
+        if (!_favouritesCoordinator.IsCurrentSession(session) || IsFavoriteBusy || _favouritesCoordinator.IsMutationInFlight(room.Id))
         {
             return;
         }
         IsFavoriteBusy = true;
         try
         {
-            await _favouritesService.AddFavouriteAsync(room.Id);
-            if (!IsCurrentFavoriteSession(sessionEpoch, userId))
+            if (!await _favouritesCoordinator.SetFavouriteAsync(room.Id, true, session))
             {
                 return;
             }
 
             if (Room?.Id == room.Id)
             {
-                SetFavoriteStatus(room.Id, sessionEpoch, userId, true);
+                SetFavoriteStatus(room.Id, session.Epoch, session.UserId, true);
                 FavoriteErrorMessage = string.Empty;
             }
 
             if (_favoriteFeedbackService is not null)
             {
-                await _favoriteFeedbackService.ShowMessageAsync($"Restored {room.Title} to favorites");
+                await _favoriteFeedbackService.ShowMessageAsync(string.Format(LocalizationResourceManager.Instance.CurrentCulture,
+                    LocalizationResourceManager.Instance["Favorite_Restored_Format"], room.Title));
             }
         }
         catch (Exception ex)
         {
-            FavoriteErrorMessage = "Unable to restore this favorite. Please try again.";
+            FavoriteErrorMessage = LocalizationResourceManager.Instance["Favorite_RestoreError"];
             _errorHandler.HandleError(ex);
         }
         finally
