@@ -5,7 +5,8 @@ namespace RoomToRentRadar.Infrastructure.Adapters.Media;
 /// <summary>
 /// Stores listing photos under <see cref="MediaSettings.RootPath"/> and exposes them at
 /// <c>{PublicBaseUrl}/media/{storageKey}</c> (ADR-008). Storage keys are relative, slash-separated
-/// paths such as <c>rooms/2026/11/{photoId}/original.jpg</c>; path traversal is rejected.
+/// paths such as <c>rooms/2026/11/{photoId}/original.jpg</c>; path traversal is rejected and an
+/// existing key is never overwritten.
 /// </summary>
 public sealed class LocalDiskPhotoStorageAdapter : IPhotoStoragePort
 {
@@ -34,15 +35,33 @@ public sealed class LocalDiskPhotoStorageAdapter : IPhotoStoragePort
             Directory.CreateDirectory(directory);
         }
 
-        await using var file = new FileStream(
-            path,
-            FileMode.Create,
-            FileAccess.Write,
-            FileShare.None,
-            bufferSize: 81920,
-            FileOptions.Asynchronous);
-        await content.CopyToAsync(file, ct).ConfigureAwait(false);
-        await file.FlushAsync(ct).ConfigureAwait(false);
+        // Tracks whether this call created the file, so a CreateNew collision never deletes bytes
+        // that belong to a previous upload.
+        var created = false;
+        try
+        {
+            await using var file = new FileStream(
+                path,
+                FileMode.CreateNew,
+                FileAccess.Write,
+                FileShare.None,
+                bufferSize: 81920,
+                FileOptions.Asynchronous);
+            created = true;
+            await content.CopyToAsync(file, ct).ConfigureAwait(false);
+            await file.FlushAsync(ct).ConfigureAwait(false);
+        }
+        catch
+        {
+            // The using declaration has closed the handle by now; delete only our own partial file
+            // so a failed write never leaves an orphan behind, then rethrow the original error.
+            if (created)
+            {
+                TryDelete(path);
+            }
+
+            throw;
+        }
     }
 
     /// <summary>Deletes the file if it exists; deleting a missing key is a no-op (idempotent cleanup).</summary>
@@ -62,6 +81,21 @@ public sealed class LocalDiskPhotoStorageAdapter : IPhotoStoragePort
         var key = NormalizeKey(storageKey);
         var baseUrl = (_settings.PublicBaseUrl ?? string.Empty).TrimEnd('/');
         return $"{baseUrl}{MediaUrlSegment}/{key}";
+    }
+
+    private static void TryDelete(string path)
+    {
+        try
+        {
+            if (File.Exists(path))
+            {
+                File.Delete(path);
+            }
+        }
+        catch
+        {
+            // Best effort: cleanup failures must not hide the original write error.
+        }
     }
 
     private string ResolvePath(string storageKey)

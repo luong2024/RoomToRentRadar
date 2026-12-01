@@ -1,45 +1,65 @@
 using RoomToRentRadar.Domain.Entities;
 using RoomToRentRadar.Ports.Outbound.ExternalServices;
 
-namespace RoomToRentRadar.Application.UseCases.Photos;
-
-/// <summary>
-/// Best-effort removal of the physical files behind a deleted <see cref="RoomPhoto"/> row
-/// (BR-MED-03). The database is the source of truth: a storage failure must not turn a committed
-/// delete into an error, so every exception is swallowed.
-/// </summary>
-internal static class PhotoFileCleanup
+namespace RoomToRentRadar.Application
 {
-    public static async Task DeleteAsync(IPhotoStoragePort storage, RoomPhoto photo)
+    /// <summary>
+    /// One physical-file delete that failed during best-effort cleanup (BR-MED-03). Both fields are
+    /// non-sensitive: <see cref="StorageKey"/> is relative and <see cref="ExceptionType"/> is a class name.
+    /// </summary>
+    public sealed record PhotoFileDeleteFailure(string StorageKey, string ExceptionType);
+}
+
+namespace RoomToRentRadar.Application.UseCases.Photos
+{
+    /// <summary>
+    /// Best-effort removal of the physical files behind a deleted <see cref="RoomPhoto"/> row
+    /// (BR-MED-03). The database is the source of truth: a storage failure must not turn a committed
+    /// delete into an error, so failures are returned to the caller to log instead of being thrown.
+    /// </summary>
+    internal static class PhotoFileCleanup
     {
-        ArgumentNullException.ThrowIfNull(storage);
-        ArgumentNullException.ThrowIfNull(photo);
-
-        foreach (var storageKey in DistinctKeys(photo))
+        public static async Task<IReadOnlyList<PhotoFileDeleteFailure>> DeleteAsync(
+            IPhotoStoragePort storage,
+            RoomPhoto photo)
         {
-            try
+            ArgumentNullException.ThrowIfNull(storage);
+            ArgumentNullException.ThrowIfNull(photo);
+
+            var failures = new List<PhotoFileDeleteFailure>();
+            foreach (var storageKey in DistinctKeys(photo))
             {
-                await storage.DeleteAsync(storageKey, CancellationToken.None).ConfigureAwait(false);
+                try
+                {
+                    await storage.DeleteAsync(storageKey, CancellationToken.None).ConfigureAwait(false);
+                }
+                catch (Exception ex)
+                {
+                    failures.Add(new PhotoFileDeleteFailure(storageKey, ex.GetType().Name));
+                }
             }
-            catch (Exception)
-            {
-                // Best-effort cleanup: an orphaned file is harmless, a failed request is not.
-            }
+
+            return failures;
         }
-    }
 
-    public static async Task DeleteManyAsync(IPhotoStoragePort storage, IEnumerable<RoomPhoto> photos)
-    {
-        ArgumentNullException.ThrowIfNull(storage);
-        ArgumentNullException.ThrowIfNull(photos);
-
-        foreach (var photo in photos)
+        public static async Task<IReadOnlyList<PhotoFileDeleteFailure>> DeleteManyAsync(
+            IPhotoStoragePort storage,
+            IEnumerable<RoomPhoto> photos)
         {
-            await DeleteAsync(storage, photo).ConfigureAwait(false);
-        }
-    }
+            ArgumentNullException.ThrowIfNull(storage);
+            ArgumentNullException.ThrowIfNull(photos);
 
-    private static IEnumerable<string> DistinctKeys(RoomPhoto photo) =>
-        new[] { photo.OriginalPath, photo.MediumPath, photo.ThumbPath }
-            .Distinct(StringComparer.Ordinal);
+            var failures = new List<PhotoFileDeleteFailure>();
+            foreach (var photo in photos)
+            {
+                failures.AddRange(await DeleteAsync(storage, photo).ConfigureAwait(false));
+            }
+
+            return failures;
+        }
+
+        private static IEnumerable<string> DistinctKeys(RoomPhoto photo) =>
+            new[] { photo.OriginalPath, photo.MediumPath, photo.ThumbPath }
+                .Distinct(StringComparer.Ordinal);
+    }
 }
