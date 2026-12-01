@@ -4,7 +4,7 @@ using System.Text.Json;
 
 namespace RoomToRentRadar.Infrastructure.Api;
 
-public class ApiClient : IApiClient, IDeleteApiClient
+public class ApiClient : IApiClient, IDeleteApiClient, IMultipartPutApiClient
 {
     private readonly HttpClient _httpClient;
 
@@ -32,9 +32,20 @@ public class ApiClient : IApiClient, IDeleteApiClient
         return await response.Content.ReadFromJsonAsync<TResponse>(cancellationToken);
     }
 
-    public async Task<TResponse?> PostMultipartAsync<TResponse>(string endpoint, MultipartFormDataContent content, CancellationToken cancellationToken = default)
+    public Task<TResponse?> PostMultipartAsync<TResponse>(string endpoint, MultipartFormDataContent content, CancellationToken cancellationToken = default) =>
+        SendMultipartAsync<TResponse>(HttpMethod.Post, endpoint, content, cancellationToken);
+
+    public Task<TResponse?> PutMultipartAsync<TResponse>(string endpoint, MultipartFormDataContent content, CancellationToken cancellationToken = default) =>
+        SendMultipartAsync<TResponse>(HttpMethod.Put, endpoint, content, cancellationToken);
+
+    private async Task<TResponse?> SendMultipartAsync<TResponse>(
+        HttpMethod method,
+        string endpoint,
+        MultipartFormDataContent content,
+        CancellationToken cancellationToken)
     {
-        using var response = await _httpClient.PostAsync(endpoint, content, cancellationToken);
+        using var request = new HttpRequestMessage(method, endpoint) { Content = content };
+        using var response = await _httpClient.SendAsync(request, cancellationToken);
         if (response.StatusCode == HttpStatusCode.BadRequest &&
             await ReadValidationFieldsAsync(response.Content, cancellationToken) is { Length: > 0 } fields)
         {
