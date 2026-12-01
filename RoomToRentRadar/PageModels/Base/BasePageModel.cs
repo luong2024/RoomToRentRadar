@@ -1,8 +1,6 @@
-using System.ComponentModel;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using RoomToRentRadar.Client.Adapters.Abstractions;
-using RoomToRentRadar.Resources.Strings;
 
 namespace RoomToRentRadar.PageModels.Base;
 
@@ -32,7 +30,7 @@ public partial class BasePageModel : ObservableObject
 
     public BasePageModel()
     {
-        _ = new WeakLocalizationSubscription(this);
+        _ = new WeakLocalizationSubscription<BasePageModel>(this, static target => target.OnLocalizationChanged());
     }
 
     public async Task RunAsync(Func<Task<bool>> load, bool isRefresh = false)
@@ -113,24 +111,5 @@ public partial class BasePageModel : ObservableObject
             ErrorMessage = ErrorMessageMapper.Map(_lastException, null);
 
         OnLanguageChanged();
-    }
-
-    private sealed class WeakLocalizationSubscription
-    {
-        private readonly WeakReference<BasePageModel> _target;
-
-        public WeakLocalizationSubscription(BasePageModel target)
-        {
-            _target = new WeakReference<BasePageModel>(target);
-            LocalizedStrings.Instance.PropertyChanged += OnPropertyChanged;
-        }
-
-        private void OnPropertyChanged(object? sender, PropertyChangedEventArgs e)
-        {
-            if (_target.TryGetTarget(out var target))
-                target.OnLocalizationChanged();
-            else
-                LocalizedStrings.Instance.PropertyChanged -= OnPropertyChanged;
-        }
     }
 }

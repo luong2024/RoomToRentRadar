@@ -268,10 +268,10 @@ public class UpdateListingUseCaseTests
             Listing = AppTestData.ListingRequest(new[] { "p1", "p2", "p3" }) with { Furnishing = (Furnishing)999 }
         };
 
-        var exception = Assert.ThrowsAsync<DomainValidationException>(
-            async () => await _useCase.ExecuteAsync(command));
-
-        Assert.That(exception!.ErrorCode, Is.EqualTo("INVALID_FURNISHING"));
+        await Assert.ThatAsync(
+            async () => await _useCase.ExecuteAsync(command),
+            Throws.TypeOf<DomainValidationException>()
+                .With.Property(nameof(DomainValidationException.ErrorCode)).EqualTo("INVALID_FURNISHING"));
         await _rooms.DidNotReceiveWithAnyArgs().UpdateAsync(default!, default);
         Assert.That(_unitOfWork.Executions, Is.Zero);
     }

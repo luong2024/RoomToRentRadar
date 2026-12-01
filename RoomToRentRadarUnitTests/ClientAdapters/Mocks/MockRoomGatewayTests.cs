@@ -150,34 +150,34 @@ public class MockRoomGatewayTests
     }
 
     [Test]
-    public void SearchRoomsAsync_UnknownCampus_ThrowsApiExceptionCampusNotFound()
+    public async Task SearchRoomsAsync_UnknownCampus_ThrowsApiExceptionCampusNotFound()
     {
-        var ex = Assert.ThrowsAsync<ApiException>(async () =>
-            await _gateway.SearchRoomsAsync(new RoomSearchRequest(CampusId: "NOPE")));
-
-        Assert.That(ex!.StatusCode, Is.EqualTo(HttpStatusCode.BadRequest));
-        Assert.That(ex.ErrorCode, Is.EqualTo(ProblemCodes.CampusNotFound));
+        await Assert.ThatAsync(
+            async () => await _gateway.SearchRoomsAsync(new RoomSearchRequest(CampusId: "NOPE")),
+            Throws.TypeOf<ApiException>()
+                .With.Property(nameof(ApiException.StatusCode)).EqualTo(HttpStatusCode.BadRequest)
+                .And.Property(nameof(ApiException.ErrorCode)).EqualTo(ProblemCodes.CampusNotFound));
     }
 
     [Test]
-    public void SearchRoomsAsync_UnknownSort_ThrowsApiExceptionInvalidSortOption()
+    public async Task SearchRoomsAsync_UnknownSort_ThrowsApiExceptionInvalidSortOption()
     {
-        var ex = Assert.ThrowsAsync<ApiException>(async () =>
-            await _gateway.SearchRoomsAsync(new RoomSearchRequest(Sort: "bogus")));
-
-        Assert.That(ex!.StatusCode, Is.EqualTo(HttpStatusCode.BadRequest));
-        Assert.That(ex.ErrorCode, Is.EqualTo(ProblemCodes.InvalidSortOption));
+        await Assert.ThatAsync(
+            async () => await _gateway.SearchRoomsAsync(new RoomSearchRequest(Sort: "bogus")),
+            Throws.TypeOf<ApiException>()
+                .With.Property(nameof(ApiException.StatusCode)).EqualTo(HttpStatusCode.BadRequest)
+                .And.Property(nameof(ApiException.ErrorCode)).EqualTo(ProblemCodes.InvalidSortOption));
     }
 
     [Test]
-    public void SearchRoomsAsync_EmptySort_ThrowsApiExceptionInvalidSortOption()
+    public async Task SearchRoomsAsync_EmptySort_ThrowsApiExceptionInvalidSortOption()
     {
         // Ruling 21: only null means the default; a present-but-empty sort is rejected like on the server.
-        var ex = Assert.ThrowsAsync<ApiException>(async () =>
-            await _gateway.SearchRoomsAsync(new RoomSearchRequest(Sort: "")));
-
-        Assert.That(ex!.StatusCode, Is.EqualTo(HttpStatusCode.BadRequest));
-        Assert.That(ex.ErrorCode, Is.EqualTo(ProblemCodes.InvalidSortOption));
+        await Assert.ThatAsync(
+            async () => await _gateway.SearchRoomsAsync(new RoomSearchRequest(Sort: "")),
+            Throws.TypeOf<ApiException>()
+                .With.Property(nameof(ApiException.StatusCode)).EqualTo(HttpStatusCode.BadRequest)
+                .And.Property(nameof(ApiException.ErrorCode)).EqualTo(ProblemCodes.InvalidSortOption));
     }
 
     [Test]
@@ -276,12 +276,13 @@ public class MockRoomGatewayTests
     }
 
     [Test]
-    public void GetRoomDetailAsync_UnknownRoom_ThrowsApiExceptionRoomNotFound()
+    public async Task GetRoomDetailAsync_UnknownRoom_ThrowsApiExceptionRoomNotFound()
     {
-        var ex = Assert.ThrowsAsync<ApiException>(async () => await _gateway.GetRoomDetailAsync("does-not-exist"));
-
-        Assert.That(ex!.StatusCode, Is.EqualTo(HttpStatusCode.NotFound));
-        Assert.That(ex.ErrorCode, Is.EqualTo(ProblemCodes.RoomNotFound));
+        await Assert.ThatAsync(
+            async () => await _gateway.GetRoomDetailAsync("does-not-exist"),
+            Throws.TypeOf<ApiException>()
+                .With.Property(nameof(ApiException.StatusCode)).EqualTo(HttpStatusCode.NotFound)
+                .And.Property(nameof(ApiException.ErrorCode)).EqualTo(ProblemCodes.RoomNotFound));
     }
 
     [Test]
