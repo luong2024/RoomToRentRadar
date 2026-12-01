@@ -1087,6 +1087,9 @@
   <data name="RoomDetail_RelativeOnDate" xml:space="preserve">
     <value>on {0}</value>
   </data>
+  <data name="RoomDetail_ReportComingSoon" xml:space="preserve">
+    <value>Listing report feature is coming soon.</value>
+  </data>
   <data name="Gallery_360HeaderFormat" xml:space="preserve">
     <value>360° view · {0} / {1}</value>
   </data>

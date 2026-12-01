@@ -1088,6 +1088,9 @@
   <data name="RoomDetail_RelativeOnDate" xml:space="preserve">
     <value>ngày {0}</value>
   </data>
+  <data name="RoomDetail_ReportComingSoon" xml:space="preserve">
+    <value>Tính năng báo cáo tin đăng sắp ra mắt.</value>
+  </data>
   <data name="Gallery_360HeaderFormat" xml:space="preserve">
     <value>Chế độ 360° · {0} / {1}</value>
   </data>
