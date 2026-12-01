@@ -41,21 +41,34 @@
                                          Color="{StaticResource White}" />
                     </Button.ImageSource>
                 </Button>
-                <!-- Not a button yet (US06): it stays readable, which a disabled button is not. -->
+                <!-- Save / Favourite button (US06) -->
                 <Border Grid.Column="1"
                         HeightRequest="{StaticResource Space48}"
                         Padding="12,0"
-                        StrokeThickness="0"
-                        StrokeShape="RoundRectangle 8"
-                        BackgroundColor="{AppThemeBinding Light={StaticResource SurfaceSubtleLight}, Dark={StaticResource SurfaceSubtleDark}}"
-                        SemanticProperties.Description="{strings:LocalizedStrings Key=Map_SaveLocked}">
+                        StrokeThickness="1"
+                        StrokeShape="RoundRectangle 24"
+                        Stroke="{AppThemeBinding Light={StaticResource BorderSubtleLight}, Dark={StaticResource BorderSubtleDark}}"
+                        BackgroundColor="{AppThemeBinding Light={StaticResource SurfaceCardLight}, Dark={StaticResource SurfaceCardDark}}"
+                        SemanticProperties.Description="{strings:LocalizedStrings Key=Map_Save}">
+                    <Border.GestureRecognizers>
+                        <TapGestureRecognizer Command="{Binding ToggleSaveRoomCommand}" />
+                    </Border.GestureRecognizers>
                     <HorizontalStackLayout Spacing="{StaticResource Space8}" VerticalOptions="Center">
-                        <Label Text="{x:Static fonts:FluentUI.lock_closed_20_regular}"
+                        <Label Text="{x:Static fonts:FluentUI.heart_24_regular}"
                                FontFamily="{x:Static fonts:FluentUI.FontFamily}"
                                FontSize="18"
                                VerticalOptions="Center"
                                AutomationProperties.IsInAccessibleTree="False"
-                               TextColor="{AppThemeBinding Light={StaticResource TextSecondaryLight}, Dark={StaticResource TextSecondaryDark}}" />
+                               TextColor="{AppThemeBinding Light={StaticResource TextPrimaryLight}, Dark={StaticResource TextPrimaryDark}}">
+                            <Label.Triggers>
+                                <DataTrigger TargetType="Label"
+                                             Binding="{Binding SelectedRoom.IsBookmarked}"
+                                             Value="True">
+                                    <Setter Property="TextColor"
+                                            Value="{AppThemeBinding Light={StaticResource StatusDangerLight}, Dark={StaticResource StatusDangerDark}}" />
+                                </DataTrigger>
+                            </Label.Triggers>
+                        </Label>
                         <Label Style="{StaticResource TextBodyMedium}"
                                FontFamily="{StaticResource FontFamilySemibold}"
                                VerticalOptions="Center"

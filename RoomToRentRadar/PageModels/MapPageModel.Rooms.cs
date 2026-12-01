@@ -5,6 +5,7 @@ using RoomToRentRadar.Converters;
 using RoomToRentRadar.Pages.Controls.Cards.Models;
 using RoomToRentRadar.Ports.Contracts.Responses.Rooms;
 using RoomToRentRadar.Resources.Strings;
+using RoomToRentRadar.Services.Favourites.Core;
 using RoomToRentRadar.Services.Maps.Core;
 
 namespace RoomToRentRadar.PageModels;
@@ -239,6 +240,21 @@ public partial class MapPageModel
     }
 
     [RelayCommand]
+    private async Task ToggleSaveRoomAsync()
+    {
+        if (SelectedRoom is not { } card || _favouriteCoordinator is null)
+        {
+            return;
+        }
+
+        var outcome = await _favouriteCoordinator.ToggleFavouriteAsync(card.Id, card.Title, card.IsBookmarked);
+        if (outcome == FavouriteToggleOutcome.RequiresSignIn)
+        {
+            await _navigation.RequireSignInAsync("//" + Services.Navigation.Core.AppRoutes.Map);
+        }
+    }
+
+    [RelayCommand]
     private Task ShareRoomAsync()
     {
         if (_selected is not { } room || SelectedRoom is not { } card)
@@ -373,19 +389,34 @@ public partial class MapPageModel
         OnPropertyChanged(nameof(ShowListTruncated));
     }
 
-    private RoomCardDisplayModel ToCard(RoomCardDto room) => new()
+    private RoomCardDisplayModel ToCard(RoomCardDto room)
     {
-        Id = room.Id,
-        Title = room.Title,
-        PricePerMonth = room.MonthlyRentVnd,
-        AreaSquareMeters = room.AreaM2,
-        DistanceMeters = room.DistanceKm * 1000,
-        ThumbnailUrl = room.CoverThumbUrl ?? string.Empty,
-        IsVerified = room.IsVerified,
-        RoomType = room.RoomType,
-        CampusName = CampusName,
-        Language = TextCulture.Name
-    };
+        _favouriteCoordinator?.TrackRoomState(room.Id, room.IsFavourite);
+        var isBookmarked = _favouriteCoordinator?.IsFavourite(room.Id) ?? room.IsFavourite;
+
+        return new()
+        {
+            Id = room.Id,
+            Title = room.Title,
+            PricePerMonth = room.MonthlyRentVnd,
+            AreaSquareMeters = room.AreaM2,
+            DistanceMeters = room.DistanceKm * 1000,
+            ThumbnailUrl = room.CoverThumbUrl ?? string.Empty,
+            IsVerified = room.IsVerified,
+            IsBookmarked = isBookmarked,
+            RoomType = room.RoomType,
+            CampusName = CampusName,
+            Language = TextCulture.Name
+        };
+    }
+
+    private void OnCoordinatorFavouriteChanged(object? sender, FavouriteChangedEventArgs e)
+    {
+        if (SelectedRoom is { } selected && string.Equals(selected.Id, e.RoomId, StringComparison.Ordinal))
+        {
+            SelectedRoom = selected with { IsBookmarked = e.IsFavourite };
+        }
+    }
 
     private void DisposeDetail()
     {

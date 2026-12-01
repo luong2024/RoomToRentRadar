@@ -9,6 +9,7 @@ using RoomToRentRadar.Pages.Controls.Cards.Models;
 using RoomToRentRadar.Ports.Contracts.Common;
 using RoomToRentRadar.Ports.Contracts.Responses.Rooms;
 using RoomToRentRadar.Resources.Strings;
+using RoomToRentRadar.Services.Favourites.Core;
 using RoomToRentRadar.Services.Navigation.Core;
 using RoomToRentRadar.Services.Search.Core;
 using ViewState = RoomToRentRadar.PageModels.Base.ViewState;
@@ -51,6 +52,7 @@ public partial class MainLandingPageModel : BasePageModel
     private readonly IRoomGateway _roomGateway;
     private readonly INavigationService _navigation;
     private readonly ISearchCriteriaStore _searchCriteriaStore;
+    private readonly IFavouriteCoordinator? _favouriteCoordinator;
 
     // The loaded results, kept so cards can be rebuilt in another language (US15).
     private readonly List<RoomCardDto> _loadedRooms = [];
@@ -169,11 +171,18 @@ public partial class MainLandingPageModel : BasePageModel
     public MainLandingPageModel(
         IRoomGateway roomGateway,
         INavigationService navigation,
-        ISearchCriteriaStore? searchCriteriaStore = null)
+        ISearchCriteriaStore? searchCriteriaStore = null,
+        IFavouriteCoordinator? favouriteCoordinator = null)
     {
         _roomGateway = roomGateway ?? throw new ArgumentNullException(nameof(roomGateway));
         _navigation = navigation ?? throw new ArgumentNullException(nameof(navigation));
         _searchCriteriaStore = searchCriteriaStore ?? new SearchCriteriaStore();
+        _favouriteCoordinator = favouriteCoordinator;
+        if (_favouriteCoordinator is not null)
+        {
+            _favouriteCoordinator.FavouriteChanged += OnCoordinatorFavouriteChanged;
+        }
+
         _ = new WeakCriteriaSubscription(this, _searchCriteriaStore);
         RefreshFilterState();
     }
@@ -351,6 +360,27 @@ public partial class MainLandingPageModel : BasePageModel
     private Task OpenMapAsync() => _navigation.GoToTabAsync(AppRoutes.Map);
 
     [RelayCommand]
+    private async Task ToggleBookmarkAsync(string? roomId)
+    {
+        if (string.IsNullOrWhiteSpace(roomId) || _favouriteCoordinator is null)
+        {
+            return;
+        }
+
+        var room = Rooms.FirstOrDefault(r => string.Equals(r.Id, roomId, StringComparison.Ordinal));
+        if (room is null)
+        {
+            return;
+        }
+
+        var outcome = await _favouriteCoordinator.ToggleFavouriteAsync(room.Id, room.Title, room.IsBookmarked);
+        if (outcome == FavouriteToggleOutcome.RequiresSignIn)
+        {
+            await _navigation.RequireSignInAsync("//" + AppRoutes.Explore);
+        }
+    }
+
+    [RelayCommand]
     private Task OpenCompareAsync() => _navigation.GoToAsync(AppRoutes.Compare);
 
     // BR-AUTH-07: guests are asked to sign in first and come back to Explore.
@@ -399,21 +429,48 @@ public partial class MainLandingPageModel : BasePageModel
         TotalRoomCount = page.TotalCount;
     }
 
-    private RoomCardDisplayModel ToCard(RoomCardDto dto) => new()
+    private RoomCardDisplayModel ToCard(RoomCardDto dto)
     {
-        Id = dto.Id,
-        Title = dto.Title,
-        PricePerMonth = dto.MonthlyRentVnd,
-        AreaSquareMeters = dto.AreaM2,
-        DistanceMeters = dto.DistanceKm * 1000,
-        ThumbnailUrl = dto.CoverThumbUrl ?? string.Empty,
-        IsVerified = dto.IsVerified,
-        IsBookmarked = dto.IsFavourite,
-        RoomType = dto.RoomType,
-        Furnishing = dto.Furnishing,
-        CampusName = _loadedCriteria?.CampusDisplayName ?? CampusName,
-        Language = AppResources.Culture?.Name ?? string.Empty
-    };
+        _favouriteCoordinator?.TrackRoomState(dto.Id, dto.IsFavourite);
+        var isBookmarked = _favouriteCoordinator?.IsFavourite(dto.Id) ?? dto.IsFavourite;
+
+        return new()
+        {
+            Id = dto.Id,
+            Title = dto.Title,
+            PricePerMonth = dto.MonthlyRentVnd,
+            AreaSquareMeters = dto.AreaM2,
+            DistanceMeters = dto.DistanceKm * 1000,
+            ThumbnailUrl = dto.CoverThumbUrl ?? string.Empty,
+            IsVerified = dto.IsVerified,
+            IsBookmarked = isBookmarked,
+            RoomType = dto.RoomType,
+            Furnishing = dto.Furnishing,
+            CampusName = _loadedCriteria?.CampusDisplayName ?? CampusName,
+            Language = AppResources.Culture?.Name ?? string.Empty
+        };
+    }
+
+    private void OnCoordinatorFavouriteChanged(object? sender, FavouriteChangedEventArgs e)
+    {
+        for (var i = 0; i < _loadedRooms.Count; i++)
+        {
+            if (string.Equals(_loadedRooms[i].Id, e.RoomId, StringComparison.Ordinal))
+            {
+                _loadedRooms[i] = _loadedRooms[i] with { IsFavourite = e.IsFavourite };
+                break;
+            }
+        }
+
+        for (var i = 0; i < Rooms.Count; i++)
+        {
+            if (string.Equals(Rooms[i].Id, e.RoomId, StringComparison.Ordinal))
+            {
+                Rooms[i] = Rooms[i] with { IsBookmarked = e.IsFavourite };
+                break;
+            }
+        }
+    }
 
     internal void OnCriteriaChanged(RoomSearchCriteria criteria)
     {
