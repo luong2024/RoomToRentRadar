@@ -12,9 +12,12 @@ namespace RoomToRentRadarUnitTests;
 [TestFixture]
 public class LogoutConfirmationPopupTests
 {
+    private Application? _previousApplication;
+
     [OneTimeSetUp]
     public void OneTimeSetUp()
     {
+        _previousApplication = Application.Current;
         if (Application.Current == null)
         {
             var app = new Application();
@@ -39,52 +42,86 @@ public class LogoutConfirmationPopupTests
         }
     }
 
+    [OneTimeTearDown]
+    public void OneTimeTearDown()
+    {
+        Application.Current = _previousApplication;
+        GC.Collect();
+        GC.WaitForPendingFinalizers();
+        GC.Collect();
+    }
+
     [Test]
     public async Task WaitForDecisionAsync_WhenConfirmClicked_ShouldResolveTrue()
     {
-        var popup = new LogoutConfirmationPopup();
-        var task = popup.WaitForDecisionAsync();
-
-        // Invoke private OnConfirmClicked via reflection
-        var confirmMethod = typeof(LogoutConfirmationPopup).GetMethod("OnConfirmClicked", BindingFlags.Instance | BindingFlags.NonPublic);
-        Assert.That(confirmMethod, Is.Not.Null);
-
-        confirmMethod!.Invoke(popup, new object?[] { null, EventArgs.Empty });
-
-        var result = await task;
+        var result = await InvokeDecisionHandlerAsync("OnConfirmClicked");
         Assert.That(result, Is.True);
     }
 
     [Test]
     public async Task WaitForDecisionAsync_WhenCancelClicked_ShouldResolveFalse()
     {
-        var popup = new LogoutConfirmationPopup();
-        var task = popup.WaitForDecisionAsync();
-
-        // Invoke private OnCancelClicked via reflection
-        var cancelMethod = typeof(LogoutConfirmationPopup).GetMethod("OnCancelClicked", BindingFlags.Instance | BindingFlags.NonPublic);
-        Assert.That(cancelMethod, Is.Not.Null);
-
-        cancelMethod!.Invoke(popup, new object?[] { null, EventArgs.Empty });
-
-        var result = await task;
+        var result = await InvokeDecisionHandlerAsync("OnCancelClicked");
         Assert.That(result, Is.False);
     }
 
     [Test]
     public async Task WaitForDecisionAsync_WhenPopupClosed_ShouldResolveFalse()
     {
-        var popup = new LogoutConfirmationPopup();
-        var task = popup.WaitForDecisionAsync();
-
-        // Invoke private OnPopupClosed via reflection
-        var closedMethod = typeof(LogoutConfirmationPopup).GetMethod("OnPopupClosed", BindingFlags.Instance | BindingFlags.NonPublic);
-        Assert.That(closedMethod, Is.Not.Null);
-
-        closedMethod!.Invoke(popup, new object?[] { null, EventArgs.Empty });
-
-        var result = await task;
+        var result = await InvokeDecisionHandlerAsync("OnPopupClosed");
         Assert.That(result, Is.False);
+    }
+
+    private static async Task<bool> InvokeDecisionHandlerAsync(string methodName)
+    {
+        var popup = new LogoutConfirmationPopup();
+        try
+        {
+            var task = popup.WaitForDecisionAsync();
+            var method = typeof(LogoutConfirmationPopup).GetMethod(methodName, BindingFlags.Instance | BindingFlags.NonPublic);
+            Assert.That(method, Is.Not.Null);
+
+            method!.Invoke(popup, [null, EventArgs.Empty]);
+            return await task;
+        }
+        finally
+        {
+            DetachBindings(popup);
+        }
+    }
+
+    private static void DetachBindings(LogoutConfirmationPopup popup)
+    {
+        DetachElementBindings(popup.Content);
+        popup.Content = null;
+    }
+
+    private static void DetachElementBindings(Element? element)
+    {
+        if (element is null)
+        {
+            return;
+        }
+
+        if (element is Label label)
+        {
+            label.RemoveBinding(Label.TextProperty);
+        }
+        else if (element is Button button)
+        {
+            button.RemoveBinding(Button.TextProperty);
+        }
+
+        if (element is IVisualTreeElement visualTreeElement)
+        {
+            foreach (var child in visualTreeElement.GetVisualChildren())
+            {
+                if (child is Element childElement)
+                {
+                    DetachElementBindings(childElement);
+                }
+            }
+        }
     }
 
     [Test]
