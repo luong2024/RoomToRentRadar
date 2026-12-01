@@ -200,7 +200,7 @@ public class MapSearchViewModelTests
         // Assert
         Assert.That(_viewModel.IsDrawingMode, Is.False);
         Assert.That(_viewModel.HasDrawnPolygon, Is.False);
-        Assert.That(_viewModel.BackButtonText, Is.EqualTo("Home"));
+        Assert.That(_viewModel.BackButtonText, Is.EqualTo("Explore"));
     }
 
     [Test]
@@ -225,7 +225,7 @@ public class MapSearchViewModelTests
         Assert.That(_viewModel.HasDrawnPolygon, Is.True);
         Assert.That(_viewModel.VertexCount, Is.GreaterThanOrEqualTo(3));
         Assert.That(_viewModel.PolygonCoordinates.Count, Is.GreaterThanOrEqualTo(3));
-        Assert.That(_viewModel.BackButtonText, Is.EqualTo("Home"));
+        Assert.That(_viewModel.BackButtonText, Is.EqualTo("Explore"));
         Assert.That(_viewModel.ShowCompletedToolbar, Is.True);
     }
 
@@ -358,7 +358,7 @@ public class MapSearchViewModelTests
         // Assert
         Assert.That(_viewModel.IsEditingMode, Is.False);
         Assert.That(_viewModel.HasDrawnPolygon, Is.True);
-        Assert.That(_viewModel.BackButtonText, Is.EqualTo("Home"));
+        Assert.That(_viewModel.BackButtonText, Is.EqualTo("Explore"));
         Assert.That(_viewModel.ShowCompletedToolbar, Is.True);
     }
 

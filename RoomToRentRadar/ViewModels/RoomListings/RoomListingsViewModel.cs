@@ -44,6 +44,7 @@ public partial class RoomListingsViewModel : SearchRoomsViewModel
     private bool _isRefreshingFavorites;
     private bool _suppressAutoSortReload;
     private bool _favoritesLoaded;
+    private bool _openFavoritesOnAppearing;
 
     [ObservableProperty]
     public partial bool IsLandlord { get; set; }
@@ -297,12 +298,6 @@ public partial class RoomListingsViewModel : SearchRoomsViewModel
     public bool IsFavoritesTabSelected =>
         string.Equals(SelectedBottomTab, "favorites", StringComparison.OrdinalIgnoreCase);
 
-    public bool IsMessagesTabSelected =>
-        string.Equals(SelectedBottomTab, "messages", StringComparison.OrdinalIgnoreCase);
-
-    public bool IsProfileTabSelected =>
-        string.Equals(SelectedBottomTab, "profile", StringComparison.OrdinalIgnoreCase);
-
     public int FavoriteCount => _favoriteRoomsById.Count;
 
     public bool HasFavorites => FavoriteCount > 0;
@@ -384,8 +379,6 @@ public partial class RoomListingsViewModel : SearchRoomsViewModel
     {
         OnPropertyChanged(nameof(IsExploreTabSelected));
         OnPropertyChanged(nameof(IsFavoritesTabSelected));
-        OnPropertyChanged(nameof(IsMessagesTabSelected));
-        OnPropertyChanged(nameof(IsProfileTabSelected));
         OnPropertyChanged(nameof(ErrorMessage));
         OnPropertyChanged(nameof(IsLoadingMore));
         OnPropertyChanged(nameof(IsRefreshing));
@@ -530,37 +523,37 @@ public partial class RoomListingsViewModel : SearchRoomsViewModel
     public async Task SelectBottomTab(string? tabKey)
     {
         var normalized = string.IsNullOrWhiteSpace(tabKey) ? "explore" : tabKey.Trim().ToLowerInvariant();
-        if (string.Equals(SelectedBottomTab, normalized, StringComparison.OrdinalIgnoreCase))
+        if (normalized == "explore")
+        {
+            SelectExploreTab();
+            return;
+        }
+
+        if (normalized != "favorites" || IsFavoritesTabSelected)
         {
             return;
         }
 
         IsPriceMenuOpen = false;
-        SelectedBottomTab = normalized;
+        SelectedBottomTab = "favorites";
+        Rooms.Clear();
+        await LoadFavoritesAsync();
+        if (IsFavoritesTabSelected)
+        {
+            PopulateFavoritesTab();
+        }
+    }
 
-        if (normalized == "explore")
+    private void SelectExploreTab()
+    {
+        if (IsExploreTabSelected)
         {
-            PopulateExploreTab();
+            return;
         }
-        else if (normalized == "favorites")
-        {
-            Rooms.Clear();
-            await LoadFavoritesAsync();
-            if (IsFavoritesTabSelected)
-            {
-                PopulateFavoritesTab();
-            }
-        }
-        else if (normalized == "messages")
-        {
-            Rooms.Clear();
-            EmptyStateMessage = "No messages yet. Select a room to message the landlord directly.";
-        }
-        else if (normalized == "profile")
-        {
-            Rooms.Clear();
-            EmptyStateMessage = "ICTU Student Account • Save favorite rooms and get notified about new listings near campus.";
-        }
+
+        IsPriceMenuOpen = false;
+        SelectedBottomTab = "explore";
+        PopulateExploreTab();
     }
 
     public async Task RefreshFavoritesAsync()
@@ -820,12 +813,6 @@ public partial class RoomListingsViewModel : SearchRoomsViewModel
     }
 
     [RelayCommand]
-    public async Task OpenProfile()
-    {
-        await SelectBottomTab("profile");
-    }
-
-    [RelayCommand]
     public async Task OpenCreateListingAsync()
     {
         try
@@ -850,15 +837,23 @@ public partial class RoomListingsViewModel : SearchRoomsViewModel
             UpdateLandlordStatus();
         }
 
-        if (_isInitialized)
+        var isOpeningFavorites = _openFavoritesOnAppearing && !IsFavoritesTabSelected;
+        _openFavoritesOnAppearing = false;
+        if (isOpeningFavorites)
         {
-            await RefreshFavoritesAsync();
-            return;
+            await SelectBottomTab("favorites");
         }
 
-        _isInitialized = true;
-        await LoadFirstPageAsync(isPullToRefresh: false);
-        await RefreshFavoritesAsync();
+        if (!_isInitialized)
+        {
+            _isInitialized = true;
+            await LoadFirstPageAsync(isPullToRefresh: false);
+        }
+
+        if (!isOpeningFavorites)
+        {
+            await RefreshFavoritesAsync();
+        }
     }
 
     [RelayCommand]
@@ -981,16 +976,26 @@ public partial class RoomListingsViewModel : SearchRoomsViewModel
         return LoadFirstPageAsync(isPullToRefresh: false);
     }
 
-#if ANDROID || IOS || MACCATALYST || WINDOWS
     public void ApplyQueryAttributes(IDictionary<string, object> query)
     {
+        if (query.TryGetValue(AppRoutes.RoomListingsTabQueryKey, out var rawTab) && rawTab is string tab &&
+            tab is "explore" or "favorites")
+        {
+            _openFavoritesOnAppearing = tab == "favorites";
+            if (!_openFavoritesOnAppearing)
+            {
+                SelectExploreTab();
+            }
+            return;
+        }
+
         if (query.TryGetValue("search", out var rawSearch))
         {
+            _openFavoritesOnAppearing = false;
             var decoded = Uri.UnescapeDataString(rawSearch?.ToString() ?? string.Empty);
             _ = ApplySearchAsync(decoded);
         }
     }
-#endif
 
     [RelayCommand]
     public async Task LoadMoreRoomsAsync()

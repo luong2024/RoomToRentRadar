@@ -47,7 +47,7 @@ public partial class MapSearchViewModel : ObservableObject
     public bool IsInteractingMode => IsDrawingMode || IsEditingMode;
     public bool ShowSavedAreas => !IsInteractingMode;
     public bool ShowCompletedToolbar => HasDrawnPolygon && !IsDrawingMode && !IsEditingMode;
-    public string BackButtonText => IsInteractingMode ? "Back" : "Home";
+    public string BackButtonText => IsInteractingMode ? "Back" : "Explore";
 
     [ObservableProperty]
     private int _vertexCount;

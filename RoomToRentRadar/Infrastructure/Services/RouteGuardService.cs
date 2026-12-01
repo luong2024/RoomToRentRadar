@@ -116,18 +116,18 @@ public class RouteGuardService : IRouteGuardService
                 RouteAccessStatus.RedirectGuestOnlyToHome => new RouteGuardDecision(
                     RouteAccessStatus.RedirectGuestOnlyToHome,
                     IsAllowed: false,
-                    RedirectRoute: $"//{AppRoutes.Home}"),
+                    RedirectRoute: AppRoutes.Explore),
 
                 RouteAccessStatus.AccessDeniedRoleMismatch => new RouteGuardDecision(
                     RouteAccessStatus.AccessDeniedRoleMismatch,
                     IsAllowed: false,
-                    RedirectRoute: $"//{AppRoutes.Home}",
+                    RedirectRoute: AppRoutes.Explore,
                     AlertMessage: RoleMismatchAlertMessage),
 
                 _ => new RouteGuardDecision(
                     RouteAccessStatus.RequiresAuthentication,
                     IsAllowed: false,
-                    RedirectRoute: $"//{AppRoutes.Home}")
+                    RedirectRoute: AppRoutes.Explore)
             };
         }
         catch
@@ -136,7 +136,7 @@ public class RouteGuardService : IRouteGuardService
             return new RouteGuardDecision(
                 RouteAccessStatus.RequiresAuthentication,
                 IsAllowed: false,
-                RedirectRoute: $"//{AppRoutes.Home}");
+                RedirectRoute: AppRoutes.Explore);
         }
     }
 
@@ -144,25 +144,25 @@ public class RouteGuardService : IRouteGuardService
     {
         if (string.IsNullOrWhiteSpace(returnUrl) || authenticatedUser == null)
         {
-            return $"//{AppRoutes.Home}";
+            return AppRoutes.Explore;
         }
 
         var candidate = returnUrl.Trim();
         if (string.IsNullOrWhiteSpace(candidate) || IsExternalOrInvalidUri(candidate))
         {
-            return $"//{AppRoutes.Home}";
+            return AppRoutes.Explore;
         }
 
         var normalizedBase = NormalizeRoute(candidate);
         if (string.IsNullOrEmpty(normalizedBase) || IsGuestOnlyRoute(normalizedBase))
         {
-            return $"//{AppRoutes.Home}";
+            return AppRoutes.Explore;
         }
 
         var accessStatus = EvaluateRouteAccess(candidate, authenticatedUser);
         if (accessStatus != RouteAccessStatus.Allowed)
         {
-            return $"//{AppRoutes.Home}";
+            return AppRoutes.Explore;
         }
 
         return FormatInternalNavigationRoute(candidate, normalizedBase);
@@ -230,6 +230,11 @@ public class RouteGuardService : IRouteGuardService
 
     private static string FormatInternalNavigationRoute(string rawRouteWithQuery, string normalizedBase)
     {
+        if (normalizedBase == AppRoutes.Home)
+        {
+            return AppRoutes.Explore;
+        }
+
         var querySuffix = string.Empty;
         var queryIndex = rawRouteWithQuery.IndexOf('?');
         if (queryIndex >= 0)

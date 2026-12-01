@@ -207,8 +207,9 @@ public class RouteGuardServiceTests
         });
     }
 
-    [Test]
-    public async Task InterceptNavigationAsync_WhenSessionHydratesGuest_ShouldRedirectToLoginWithPreservedReturnUrl()
+    [TestCase("//booking?roomId=42")]
+    [TestCase("//profile")]
+    public async Task InterceptNavigationAsync_WhenSessionHydratesGuest_ShouldRedirectToLoginWithPreservedReturnUrl(string route)
     {
         var storage = new InMemoryStorage();
         var authPort = new StubAuthPort();
@@ -217,18 +218,18 @@ public class RouteGuardServiceTests
 
         await sessionService.TryRestoreSessionAsync();
 
-        var decision = await guard.InterceptNavigationAsync("//booking?roomId=42");
+        var decision = await guard.InterceptNavigationAsync(route);
 
         Assert.Multiple(() =>
         {
             Assert.That(decision.IsAllowed, Is.False);
             Assert.That(decision.Status, Is.EqualTo(RouteAccessStatus.RequiresAuthentication));
-            Assert.That(decision.RedirectRoute, Is.EqualTo($"//{AppRoutes.Login}?returnUrl={Uri.EscapeDataString("//booking?roomId=42")}"));
+            Assert.That(decision.RedirectRoute, Is.EqualTo($"//{AppRoutes.Login}?returnUrl={Uri.EscapeDataString(route)}"));
         });
     }
 
     [Test]
-    public async Task InterceptNavigationAsync_WhenAuthenticatedUserAccessesGuestRoute_ShouldRedirectToHome()
+    public async Task InterceptNavigationAsync_WhenAuthenticatedUserAccessesGuestRoute_ShouldRedirectToExplore()
     {
         var storage = new InMemoryStorage();
         var authPort = new StubAuthPort();
@@ -244,12 +245,12 @@ public class RouteGuardServiceTests
         {
             Assert.That(decision.IsAllowed, Is.False);
             Assert.That(decision.Status, Is.EqualTo(RouteAccessStatus.RedirectGuestOnlyToHome));
-            Assert.That(decision.RedirectRoute, Is.EqualTo($"//{AppRoutes.Home}"));
+            Assert.That(decision.RedirectRoute, Is.EqualTo(AppRoutes.Explore));
         });
     }
 
     [Test]
-    public async Task InterceptNavigationAsync_WhenLandlordAccessesRoommates_ShouldRedirectToHomeWithAlertMessage()
+    public async Task InterceptNavigationAsync_WhenLandlordAccessesRoommates_ShouldRedirectToExploreWithAlertMessage()
     {
         var storage = new InMemoryStorage();
         var authPort = new StubAuthPort();
@@ -265,13 +266,13 @@ public class RouteGuardServiceTests
         {
             Assert.That(decision.IsAllowed, Is.False);
             Assert.That(decision.Status, Is.EqualTo(RouteAccessStatus.AccessDeniedRoleMismatch));
-            Assert.That(decision.RedirectRoute, Is.EqualTo($"//{AppRoutes.Home}"));
+            Assert.That(decision.RedirectRoute, Is.EqualTo(AppRoutes.Explore));
             Assert.That(decision.AlertMessage, Is.EqualTo(RouteGuardService.RoleMismatchAlertMessage));
         });
     }
 
     [Test]
-    public async Task InterceptNavigationAsync_WhenSessionInitializationThrows_ShouldFailClosedAndRedirectToHome()
+    public async Task InterceptNavigationAsync_WhenSessionInitializationThrows_ShouldFailClosedAndRedirectToExplore()
     {
         var faultingSessionService = new FaultingSessionService();
         var guard = new RouteGuardService(faultingSessionService);
@@ -282,12 +283,13 @@ public class RouteGuardServiceTests
         {
             Assert.That(decision.IsAllowed, Is.False);
             Assert.That(decision.Status, Is.EqualTo(RouteAccessStatus.RequiresAuthentication));
-            Assert.That(decision.RedirectRoute, Is.EqualTo($"//{AppRoutes.Home}"));
+            Assert.That(decision.RedirectRoute, Is.EqualTo(AppRoutes.Explore));
         });
     }
 
     [TestCase("//booking?roomId=42", "//booking?roomId=42")]
     [TestCase("profile", "//profile")]
+    [TestCase("//" + AppRoutes.Home, AppRoutes.Explore)]
     [TestCase("//" + AppRoutes.MapSearch, "//" + AppRoutes.MapSearch)]
     [TestCase("//roommates?campus=ictu", "//roommates?campus=ictu")]
     [TestCase("rooms/details?id=room-1", "rooms/details?id=room-1")]
@@ -309,19 +311,19 @@ public class RouteGuardServiceTests
     [TestCase("https://evil.example.com/phishing")]
     [TestCase("javascript:alert(1)")]
     [TestCase("%2F%2Fauth%2Flogin")]
-    public void ResolvePostLoginRedirectRoute_WhenReturnUrlIsMissingGuestOrExternal_ShouldFallbackToHome(string? returnUrl)
+    public void ResolvePostLoginRedirectRoute_WhenReturnUrlIsMissingGuestOrExternal_ShouldFallbackToExplore(string? returnUrl)
     {
         var student = new AuthUser(Guid.NewGuid(), "student@test.com", UserRoleConstants.Student, "LOCAL", true);
         var actual = _guardService.ResolvePostLoginRedirectRoute(returnUrl, student);
-        Assert.That(actual, Is.EqualTo($"//{AppRoutes.Home}"));
+        Assert.That(actual, Is.EqualTo(AppRoutes.Explore));
     }
 
     [Test]
-    public void ResolvePostLoginRedirectRoute_WhenReturnUrlViolatesUserRole_ShouldFallbackToHome()
+    public void ResolvePostLoginRedirectRoute_WhenReturnUrlViolatesUserRole_ShouldFallbackToExplore()
     {
         var landlord = new AuthUser(Guid.NewGuid(), "landlord@test.com", UserRoleConstants.Landlord, "LOCAL", true);
         var actual = _guardService.ResolvePostLoginRedirectRoute("//roommates", landlord);
-        Assert.That(actual, Is.EqualTo($"//{AppRoutes.Home}"));
+        Assert.That(actual, Is.EqualTo(AppRoutes.Explore));
     }
 
     private static string CreateValidJwt()

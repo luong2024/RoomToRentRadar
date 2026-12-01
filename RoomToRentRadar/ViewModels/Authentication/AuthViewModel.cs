@@ -200,7 +200,7 @@ public partial class AuthViewModel : ObservableObject
         }
         else if (NavigateToRouteHandler != null)
         {
-            await NavigateToRouteHandler.Invoke($"//{AppRoutes.Home}");
+            await NavigateToRouteHandler.Invoke(AppRoutes.Explore);
         }
     }
 

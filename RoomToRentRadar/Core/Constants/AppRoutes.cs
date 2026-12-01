@@ -10,6 +10,8 @@ public static class AppRoutes
     public const string PhotoViewer = "room-photo-viewer";
     public const string PanoramaViewer = "room-360-viewer";
     public const string RoomListings = "rooms";
+    public const string RoomListingsTabQueryKey = "bottomTab";
+    public const string Explore = $"//{RoomListings}?{RoomListingsTabQueryKey}=explore";
     public const string MapSearch = "map";
     public const string CreateListing = "rooms/create";
     public const string RoomDetails = "rooms/details";

@@ -11,10 +11,21 @@ public sealed class ShellNavigationService : INavigationService
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(route);
 
-        if (Shell.Current is not null)
+        if (Shell.Current is { } shell)
         {
-            await Shell.Current.GoToAsync(route);
+            await NavigateAsync(shell, route);
         }
+    }
+
+    internal static Task NavigateAsync(Shell shell, string route)
+    {
+        // Shell keeps URI query strings on the page stack. Tab selection is for this navigation only.
+        return route == AppRoutes.Explore
+            ? shell.GoToAsync($"//{AppRoutes.RoomListings}", new ShellNavigationQueryParameters
+            {
+                [AppRoutes.RoomListingsTabQueryKey] = "explore"
+            })
+            : shell.GoToAsync(route);
     }
 
     public async Task GoToAsync(string route, IDictionary<string, object> parameters)

@@ -10,11 +10,11 @@ public partial class ProfilePage : ContentPage
         BindingContext = viewModel;
     }
 
-    private void OnOpenMenuTapped(object? sender, TappedEventArgs e)
+    private async void OnLogoutClicked(object? sender, EventArgs e)
     {
-        if (Shell.Current is not null)
+        if (Shell.Current is AppShell shell)
         {
-            Shell.Current.FlyoutIsPresented = true;
+            await shell.RequestLogoutAsync();
         }
     }
 
