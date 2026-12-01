@@ -156,7 +156,7 @@ public class RoomGalleryPageModelTests
         Assert.That(_sut.IsPanoramaSelected, Is.True);
         Assert.That(_sut.PanoramaCachePath, Is.EqualTo(Path.Combine(Path.GetTempPath(), "panorama.jpg")));
         Assert.That(_sut.PanoramaContentType, Is.EqualTo("image/jpeg"));
-        Assert.That(_sut.IsPanoramaLoading, Is.False);
+        Assert.That(_sut.IsPanoramaLoading, Is.True, "The viewer clears loading only after Pannellum reports loaded/error.");
         Assert.That(_sut.HeaderTitle, Is.EqualTo("360° view · 3 / 3"));
         _ = _photoCache.Received(1).GetAsync(panorama.OriginalUrl, Arg.Any<CancellationToken>());
 
@@ -320,6 +320,22 @@ public class RoomGalleryPageModelTests
 
         // Disposing twice must be safe (the page also disposes on unload)
         Assert.DoesNotThrow(() => _sut.Dispose());
+    }
+
+    [Test]
+    public async Task InitializeAsync_WhenRoomIdEmpty_SetsErrorWithoutCallingTheGateway()
+    {
+        // Arrange
+        _sut.RoomId = string.Empty;
+
+        // Act
+        await _sut.InitializeAsync();
+
+        // Assert
+        Assert.That(_sut.HasError, Is.True);
+        Assert.That(_sut.IsLoading, Is.False);
+        Assert.That(_sut.ErrorMessage, Is.EqualTo(AppResources.GetString("Gallery_LoadErrorMessage")));
+        await _roomGateway.DidNotReceive().GetRoomDetailAsync(Arg.Any<string>(), Arg.Any<string?>());
     }
 
     [Test]

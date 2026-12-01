@@ -282,6 +282,48 @@ public class DiskPhotoContentCacheTests
         Assert.That(second.CacheKey, Is.Not.EqualTo(first.CacheKey));
     }
 
+    [Test]
+    public async Task GetAsync_WhenSameUrlRequestedConcurrently_DownloadsOnceAndSharesTheFile()
+    {
+        // Arrange - the first download is held open so the second caller must wait on the gate
+        var hold = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        int requestCount = 0;
+        var handler = new StubHttpMessageHandler(async (_, _) =>
+        {
+            Interlocked.Increment(ref requestCount);
+            await hold.Task;
+            return ImageResponse([0xFF, 0xD8, 0xFF, 0xE0], "image/jpeg");
+        });
+        var cache = new DiskPhotoContentCache(new HttpClient(handler), _cacheDirectory);
+
+        // Act
+        var first = cache.GetAsync("https://media.test/rooms/photo-1.jpg");
+        var second = cache.GetAsync("https://media.test/rooms/photo-1.jpg");
+        hold.SetResult();
+        var results = await Task.WhenAll(first, second);
+
+        // Assert
+        Assert.That(requestCount, Is.EqualTo(1));
+        Assert.That(results[0].FilePath, Is.EqualTo(results[1].FilePath));
+        Assert.That(File.Exists(results[0].FilePath), Is.True);
+    }
+
+    [Test]
+    public async Task GetAsync_WhenCacheExceedsByteBudget_DeletesOldestFilesButKeepsTheNewest()
+    {
+        // Arrange - 4-byte responses with a 6-byte budget admit exactly one cached file
+        var handler = new StubHttpMessageHandler(_ => ImageResponse([0xFF, 0xD8, 0xFF, 0xE0], "image/jpeg"));
+        var cache = new DiskPhotoContentCache(new HttpClient(handler), _cacheDirectory, maxCacheBytes: 6);
+
+        // Act
+        var first = await cache.GetAsync("https://media.test/rooms/photo-a.jpg");
+        var second = await cache.GetAsync("https://media.test/rooms/photo-b.jpg");
+
+        // Assert
+        Assert.That(File.Exists(first.FilePath), Is.False, "The oldest cached file is pruned first.");
+        Assert.That(File.Exists(second.FilePath), Is.True, "The file just written is never pruned.");
+    }
+
     private static byte[] PngBytes() =>
         [0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A, 0x00, 0x00, 0x00, 0x0D];
 
