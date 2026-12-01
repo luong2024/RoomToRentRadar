@@ -17,7 +17,7 @@ public sealed class FavouritesCoordinator : IFavouritesCoordinator
         {
             lock (_gate)
             {
-                _mutationsInFlight.Clear();
+                _mutationsInFlight.RemoveWhere(entry => !IsCurrentSession(entry.Session));
             }
         };
     }

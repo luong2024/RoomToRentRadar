@@ -91,6 +91,35 @@ public sealed class FavouritesCoordinatorTests
         Assert.That(coordinator.IsMutationInFlight("room-1"), Is.False);
     }
 
+    [Test]
+    public async Task SetFavouriteAsync_WhenSameSessionTokenRefreshesDuringActiveMutation_PreservesLockUntilCompletion()
+    {
+        var (session, user) = CreateSession();
+        var pending = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var service = new Mock<IFavouritesService>();
+        service.Setup(item => item.AddFavouriteAsync("room-1", It.IsAny<CancellationToken>()))
+            .Returns(pending.Task);
+        var coordinator = new FavouritesCoordinator(service.Object, session.Object);
+        var stamp = coordinator.CaptureSession();
+
+        var firstRequest = coordinator.SetFavouriteAsync("room-1", true, stamp);
+        Assert.That(coordinator.IsMutationInFlight("room-1"), Is.True);
+
+        var refreshedUser = user with { Email = "refreshed@example.com" };
+        session.SetupGet(item => item.CurrentUser).Returns(refreshedUser);
+        session.Raise(item => item.CurrentUserChanged += null!, session.Object, refreshedUser);
+
+        Assert.That(coordinator.IsMutationInFlight("room-1"), Is.True);
+        Assert.That(await coordinator.SetFavouriteAsync("room-1", true, coordinator.CaptureSession()), Is.False);
+        service.Verify(item => item.AddFavouriteAsync("room-1", It.IsAny<CancellationToken>()), Times.Once);
+
+        pending.SetResult();
+        Assert.That(await firstRequest, Is.True);
+        Assert.That(coordinator.IsMutationInFlight("room-1"), Is.False);
+        Assert.That(await coordinator.SetFavouriteAsync("room-1", false, coordinator.CaptureSession()), Is.True);
+        service.Verify(item => item.RemoveFavouriteAsync("room-1", It.IsAny<CancellationToken>()), Times.Once);
+    }
+
     private static (Mock<IAuthenticationSessionService> Session, AuthUser User) CreateSession()
     {
         var user = new AuthUser(Guid.NewGuid(), "student@example.com", "Student", "LOCAL", true);

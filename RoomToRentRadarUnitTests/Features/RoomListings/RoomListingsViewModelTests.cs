@@ -562,6 +562,63 @@ public class RoomListingsViewModelTests
     }
 
     [Test]
+    public async Task CurrentUserChanged_WhenSameSessionTokenRefreshes_PreservesFavouritesCacheListAndBusyState()
+    {
+        var exploreRoom = CreateRoom("room-1");
+        var otherFavorite = CreateRoom("room-2");
+        _fakeService.SetupPages(1, 6, [exploreRoom]);
+        var pendingRemove = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var favourites = new FakeFavouritesService
+        {
+            FavouriteRooms = [CreateRoom("room-1"), otherFavorite],
+            RemoveHandler = (_, _) => pendingRemove.Task
+        };
+        var user = new AuthUser(Guid.NewGuid(), "student@example.com", UserRoleConstants.Student, "LOCAL", true);
+        var session = new Mock<IAuthenticationSessionService>();
+        session.SetupGet(item => item.IsAuthenticated).Returns(true);
+        session.SetupGet(item => item.IsInitialized).Returns(true);
+        session.SetupGet(item => item.CurrentUser).Returns(user);
+        session.SetupGet(item => item.SessionEpoch).Returns(1);
+        var vm = new RoomListingsViewModel(_fakeService, _fakeErrorHandler, _fakeNavigationService, session.Object,
+            new FakeFavoriteFeedbackService(), CreateCoordinator(session.Object, favourites), CreateListStore(session.Object, favourites));
+
+        await vm.InitializeAsync();
+        await vm.SelectBottomTabCommand.ExecuteAsync("favorites");
+        var activeFavorite = vm.Rooms.Single(item => item.Id == "room-1");
+
+        var toggleTask = vm.ToggleFavoriteCommand.ExecuteAsync(exploreRoom);
+        Assert.That(toggleTask.IsCompleted, Is.False);
+
+        var refreshedUser = user with { Email = "refreshed@example.com" };
+        session.SetupGet(item => item.CurrentUser).Returns(refreshedUser);
+        session.Raise(item => item.CurrentUserChanged += null!, session.Object, refreshedUser);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(vm.FavoriteCount, Is.EqualTo(2));
+            Assert.That(vm.HasFavorites, Is.True);
+            Assert.That(vm.Rooms.Select(item => item.Id), Is.EqualTo(new[] { "room-1", "room-2" }));
+            Assert.That(exploreRoom.IsFavorite, Is.True);
+            Assert.That(exploreRoom.IsFavoriteBusy, Is.True);
+            Assert.That(activeFavorite.IsFavoriteBusy, Is.True);
+        });
+
+        await vm.ToggleFavoriteCommand.ExecuteAsync(exploreRoom);
+        Assert.That(favourites.RemoveCallCount, Is.EqualTo(1));
+
+        pendingRemove.SetResult();
+        await toggleTask;
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(exploreRoom.IsFavorite, Is.False);
+            Assert.That(exploreRoom.IsFavoriteBusy, Is.False);
+            Assert.That(vm.FavoriteCount, Is.EqualTo(1));
+            Assert.That(vm.Rooms.Select(item => item.Id), Is.EqualTo(new[] { "room-2" }));
+        });
+    }
+
+    [Test]
     public async Task LoadMoreRooms_WhenHasMoreItemsIsTrue_AppendsNextPageWithoutDuplicates()
     {
         // Arrange
@@ -1320,7 +1377,9 @@ public class RoomListingsViewModelTests
         public Exception? RemoveException { get; init; }
         public bool UpdateRoomsOnMutation { get; init; }
         public Func<CancellationToken, Task<IReadOnlyList<RoomListItemModel>>>? Handler { get; init; }
+        public Func<string, CancellationToken, Task>? RemoveHandler { get; init; }
         public int GetFavouritesCallCount { get; private set; }
+        public int RemoveCallCount { get; private set; }
         public Task<IReadOnlyList<RoomListItemModel>> GetMyFavouritesAsync(CancellationToken cancellationToken = default)
         {
             GetFavouritesCallCount++;
@@ -1339,6 +1398,12 @@ public class RoomListingsViewModelTests
         }
         public Task RemoveFavouriteAsync(string roomId, CancellationToken cancellationToken = default)
         {
+            RemoveCallCount++;
+            if (RemoveHandler is not null)
+            {
+                return RemoveHandler(roomId, cancellationToken);
+            }
+
             if (RemoveException is not null) throw RemoveException;
             RemovedRoomIds.Add(roomId);
             if (UpdateRoomsOnMutation)

@@ -24,6 +24,8 @@ public partial class RoomListingsViewModel : SearchRoomsViewModel
     public const int DefaultPageSize = 6;
     private const string FavoritesTabKey = "favorites";
 
+    private readonly record struct SessionIdentity(bool IsAuthenticated, long Epoch, Guid? UserId);
+
     private readonly IRoomListingsService _roomListingsService;
     private readonly IErrorHandler _errorHandler;
     private readonly IAuthenticationSessionService _sessionService;
@@ -34,6 +36,7 @@ public partial class RoomListingsViewModel : SearchRoomsViewModel
     private readonly INavigationService _navigationService;
     private readonly List<RoomListItemModel> _exploreSnapshot = [];
     private CancellationTokenSource? _paginationCts;
+    private SessionIdentity _sessionIdentity;
     private string? _lastErrorResourceKey;
     private string _exploreErrorMessage = string.Empty;
     private bool _isInitialized;
@@ -102,6 +105,7 @@ public partial class RoomListingsViewModel : SearchRoomsViewModel
         LocalizationResourceManager.Instance.PropertyChanged += localizationHandler;
 
         UpdateLandlordStatus();
+        _sessionIdentity = CaptureSessionIdentity(_sessionService.CurrentUser);
         var sessionSource = _sessionService;
         EventHandler<AuthUser?>? sessionHandler = null;
         sessionHandler = (sender, user) =>
@@ -120,11 +124,19 @@ public partial class RoomListingsViewModel : SearchRoomsViewModel
 
     private void OnCurrentUserChanged(object? sender, AuthUser? user)
     {
+        IsLandlord = string.Equals(user?.Role, UserRoleConstants.Landlord, StringComparison.OrdinalIgnoreCase)
+                     || string.Equals(user?.Role, UserRoleConstants.Admin, StringComparison.OrdinalIgnoreCase);
+
+        var currentSession = CaptureSessionIdentity(user);
+        if (currentSession == _sessionIdentity)
+        {
+            return;
+        }
+
+        _sessionIdentity = currentSession;
         _favouritesListStore.Reset();
         IsLoadingFavorites = false;
         FavoriteErrorMessage = string.Empty;
-        IsLandlord = string.Equals(user?.Role, UserRoleConstants.Landlord, StringComparison.OrdinalIgnoreCase)
-                     || string.Equals(user?.Role, UserRoleConstants.Admin, StringComparison.OrdinalIgnoreCase);
         foreach (var room in _exploreSnapshot)
         {
             room.IsFavorite = false;
@@ -138,6 +150,9 @@ public partial class RoomListingsViewModel : SearchRoomsViewModel
         OnPropertyChanged(nameof(FavoriteTabText));
         OnPropertyChanged(nameof(HasFavorites));
     }
+
+    private SessionIdentity CaptureSessionIdentity(AuthUser? user) =>
+        new(_sessionService.IsAuthenticated, _sessionService.SessionEpoch, user?.Id);
 
     private void UpdateLandlordStatus()
     {
