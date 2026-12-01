@@ -20,6 +20,7 @@ public sealed class AlertRule : IEquatable<AlertRule>
     public int AlertsSentOnDate { get; }
     public DateTimeOffset? LastAlertSentAtUtc { get; }
     public DateTimeOffset? PausedAtUtc { get; }
+    public string? LastConsumedAlertRecordId { get; }
 
     private AlertRule(
         SavedSearchAlertStatus status,
@@ -27,7 +28,8 @@ public sealed class AlertRule : IEquatable<AlertRule>
         DateOnly? lastAlertBusinessDate,
         int alertsSentOnDate,
         DateTimeOffset? lastAlertSentAtUtc,
-        DateTimeOffset? pausedAtUtc)
+        DateTimeOffset? pausedAtUtc,
+        string? lastConsumedAlertRecordId)
     {
         Status = status;
         DailyLimit = dailyLimit;
@@ -35,6 +37,7 @@ public sealed class AlertRule : IEquatable<AlertRule>
         AlertsSentOnDate = alertsSentOnDate;
         LastAlertSentAtUtc = lastAlertSentAtUtc;
         PausedAtUtc = pausedAtUtc;
+        LastConsumedAlertRecordId = lastConsumedAlertRecordId;
     }
 
     public static AlertRule Create(
@@ -49,7 +52,8 @@ public sealed class AlertRule : IEquatable<AlertRule>
             lastAlertBusinessDate: null,
             alertsSentOnDate: 0,
             lastAlertSentAtUtc: null,
-            pausedAtUtc: null);
+            pausedAtUtc: null,
+            lastConsumedAlertRecordId: null);
     }
 
     public static AlertRule Rehydrate(
@@ -58,7 +62,8 @@ public sealed class AlertRule : IEquatable<AlertRule>
         DateOnly? lastAlertBusinessDate,
         int alertsSentOnDate,
         DateTimeOffset? lastAlertSentAtUtc,
-        DateTimeOffset? pausedAtUtc)
+        DateTimeOffset? pausedAtUtc,
+        string? lastConsumedAlertRecordId = null)
     {
         ValidateStatus(status);
         ValidateDailyLimit(dailyLimit);
@@ -79,7 +84,8 @@ public sealed class AlertRule : IEquatable<AlertRule>
             lastAlertBusinessDate,
             alertsSentOnDate,
             lastAlertSentAtUtc,
-            pausedAtUtc);
+            pausedAtUtc,
+            lastConsumedAlertRecordId);
     }
 
     public int GetAlertsSentToday(DateTimeOffset nowUtc)
@@ -110,7 +116,8 @@ public sealed class AlertRule : IEquatable<AlertRule>
             LastAlertBusinessDate,
             AlertsSentOnDate,
             LastAlertSentAtUtc,
-            pausedAtUtc: null);
+            pausedAtUtc: null,
+            LastConsumedAlertRecordId);
     }
 
     public AlertRule Pause(DateTimeOffset pausedAtUtc)
@@ -126,7 +133,8 @@ public sealed class AlertRule : IEquatable<AlertRule>
             LastAlertBusinessDate,
             AlertsSentOnDate,
             LastAlertSentAtUtc,
-            pausedAtUtc: pausedAtUtc);
+            pausedAtUtc: pausedAtUtc,
+            LastConsumedAlertRecordId);
     }
 
     public AlertRule Resume()
@@ -142,7 +150,8 @@ public sealed class AlertRule : IEquatable<AlertRule>
             LastAlertBusinessDate,
             AlertsSentOnDate,
             LastAlertSentAtUtc,
-            pausedAtUtc: null);
+            pausedAtUtc: null,
+            LastConsumedAlertRecordId);
     }
 
     public AlertRule Disable()
@@ -153,7 +162,8 @@ public sealed class AlertRule : IEquatable<AlertRule>
             LastAlertBusinessDate,
             AlertsSentOnDate,
             LastAlertSentAtUtc,
-            pausedAtUtc: null);
+            pausedAtUtc: null,
+            LastConsumedAlertRecordId);
     }
 
     public AlertRule WithDailyLimit(int dailyLimit)
@@ -166,10 +176,11 @@ public sealed class AlertRule : IEquatable<AlertRule>
             LastAlertBusinessDate,
             AlertsSentOnDate,
             LastAlertSentAtUtc,
-            PausedAtUtc);
+            PausedAtUtc,
+            LastConsumedAlertRecordId);
     }
 
-    public AlertRule RecordAlertSent(DateTimeOffset sentAtUtc)
+    public AlertRule RecordAlertSent(DateTimeOffset sentAtUtc, string? alertRecordId = null)
     {
         if (Status != SavedSearchAlertStatus.Active)
         {
@@ -190,7 +201,8 @@ public sealed class AlertRule : IEquatable<AlertRule>
             businessDate,
             currentCount + 1,
             sentAtUtc,
-            PausedAtUtc);
+            PausedAtUtc,
+            alertRecordId ?? LastConsumedAlertRecordId);
     }
 
     private static void ValidateDailyLimit(int dailyLimit)
@@ -219,11 +231,12 @@ public sealed class AlertRule : IEquatable<AlertRule>
             && LastAlertBusinessDate == other.LastAlertBusinessDate
             && AlertsSentOnDate == other.AlertsSentOnDate
             && LastAlertSentAtUtc == other.LastAlertSentAtUtc
-            && PausedAtUtc == other.PausedAtUtc;
+            && PausedAtUtc == other.PausedAtUtc
+            && string.Equals(LastConsumedAlertRecordId, other.LastConsumedAlertRecordId, StringComparison.Ordinal);
     }
 
     public override bool Equals(object? obj) => Equals(obj as AlertRule);
 
     public override int GetHashCode() =>
-        HashCode.Combine(Status, DailyLimit, LastAlertBusinessDate, AlertsSentOnDate, LastAlertSentAtUtc, PausedAtUtc);
+        HashCode.Combine(Status, DailyLimit, LastAlertBusinessDate, AlertsSentOnDate, LastAlertSentAtUtc, PausedAtUtc, LastConsumedAlertRecordId);
 }

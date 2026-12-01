@@ -47,7 +47,21 @@ public class SavedSearchTests
             Assert.That(criteria.RoomType, Is.EqualTo("BoardingRoom"));
             Assert.That(criteria.Keyword, Is.EqualTo("ICTU"));
             Assert.That(criteria.Amenities, Is.EqualTo(new[] { "Wifi", "AC" }));
+            Assert.That(criteria.Amenities, Is.Not.InstanceOf<List<string>>());
+            Assert.Throws<NotSupportedException>(() => ((ICollection<string>)criteria.Amenities).Add("Tampered"));
         });
+    }
+
+    [Test]
+    public void Evaluator_MatchesAmenitiesByPartialCaseInsensitiveMatch_ParityWithUS04()
+    {
+        var criteria = SavedSearchCriteria.Create(amenities: ["wifi", "water"]);
+        var search = SavedSearch.Create(Guid.NewGuid(), "Amenity Parity", criteria, alertEnabled: true, nowUtc: FixedNowUtc);
+        var room = CreateMatchingRoom();
+        room.Amenities = ["High-speed Wifi", "Hot Water Heater"];
+
+        var result = _evaluator.Evaluate(search, room, FixedNowUtc);
+        Assert.That(result.IsEligible, Is.True);
     }
 
     [TestCase(0)]

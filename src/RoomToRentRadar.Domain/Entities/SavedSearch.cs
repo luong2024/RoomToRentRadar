@@ -147,20 +147,20 @@ public sealed class SavedSearch
         UpdatedAtUtc = nowUtc;
     }
 
-    public void ConsumeAlertQuota(DateTimeOffset sentAtUtc)
+    public void ConsumeAlertQuota(DateTimeOffset sentAtUtc, string? alertRecordId = null)
     {
-        AlertRule = AlertRule.RecordAlertSent(sentAtUtc);
+        AlertRule = AlertRule.RecordAlertSent(sentAtUtc, alertRecordId);
         UpdatedAtUtc = sentAtUtc;
     }
 
-    public bool TryConsumeAlertQuota(DateTimeOffset sentAtUtc)
+    public bool TryConsumeAlertQuota(DateTimeOffset sentAtUtc, string? alertRecordId = null)
     {
         if (!AlertRule.CanSendAlert(sentAtUtc))
         {
             return false;
         }
 
-        AlertRule = AlertRule.RecordAlertSent(sentAtUtc);
+        AlertRule = AlertRule.RecordAlertSent(sentAtUtc, alertRecordId);
         UpdatedAtUtc = sentAtUtc;
         return true;
     }

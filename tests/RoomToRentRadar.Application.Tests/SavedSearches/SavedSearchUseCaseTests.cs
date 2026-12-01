@@ -87,20 +87,35 @@ public class SavedSearchUseCaseTests
     }
 
     [Test]
-    public async Task CreateSavedSearch_WhenQuotaReached_ShouldThrowQuotaExceededException()
+    public async Task CreateSavedSearch_WhenConcurrentRequestsExceedQuota_ShouldAtomicallyCapAtMaxPerUser()
     {
         var userId = Guid.NewGuid();
-        for (var i = 0; i < SavedSearch.MaxSavedSearchesPerUser; i++)
-        {
-            await _createUseCase.ExecuteAsync(
-                userId,
-                new CreateSavedSearchCommand($"Search {i}", new SavedSearchCriteriaDto(MaxPrice: 2_000_000m + i)));
-        }
+        var totalAttempts = SavedSearch.MaxSavedSearchesPerUser + 10;
 
-        Assert.ThrowsAsync<SavedSearchQuotaExceededException>(() =>
-            _createUseCase.ExecuteAsync(
-                userId,
-                new CreateSavedSearchCommand("Overflow", new SavedSearchCriteriaDto(MaxPrice: 1_500_000m))));
+        var tasks = Enumerable.Range(0, totalAttempts).Select(i => Task.Run(async () =>
+        {
+            try
+            {
+                await _createUseCase.ExecuteAsync(
+                    userId,
+                    new CreateSavedSearchCommand($"Search {i}", new SavedSearchCriteriaDto(MaxPrice: 2_000_000m + i)));
+                return true;
+            }
+            catch (SavedSearchQuotaExceededException)
+            {
+                return false;
+            }
+        }));
+
+        var results = await Task.WhenAll(tasks);
+        var storedCount = await _savedSearchRepo.CountByUserIdAsync(userId);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(results.Count(x => x), Is.EqualTo(SavedSearch.MaxSavedSearchesPerUser));
+            Assert.That(results.Count(x => !x), Is.EqualTo(10));
+            Assert.That(storedCount, Is.EqualTo(SavedSearch.MaxSavedSearchesPerUser));
+        });
     }
 
     [Test]
@@ -115,7 +130,6 @@ public class SavedSearchUseCaseTests
                 AlertEnabled: true,
                 DailyLimit: 3));
 
-        // 1. Evaluate room-1 twice -> only 1 alert generated (dedup)
         var room1 = CreateRoom("room-1", 1_500_000m);
         var eval1A = await _evaluateUseCase.ExecuteAsync(room1);
         var eval1B = await _evaluateUseCase.ExecuteAsync(room1);
@@ -127,7 +141,6 @@ public class SavedSearchUseCaseTests
             Assert.That(eval1B.AlertsToDispatch, Is.Empty);
         });
 
-        // 2. Evaluate room-2 and room-3 -> reaches daily limit of 3
         var eval2 = await _evaluateUseCase.ExecuteAsync(CreateRoom("room-2", 1_600_000m));
         var eval3 = await _evaluateUseCase.ExecuteAsync(CreateRoom("room-3", 1_700_000m));
         var eval4 = await _evaluateUseCase.ExecuteAsync(CreateRoom("room-4", 1_800_000m));
@@ -140,13 +153,145 @@ public class SavedSearchUseCaseTests
             Assert.That(eval4.AlertsToDispatch, Is.Empty);
         });
 
-        // 3. Advance to next Vietnam business day -> room-4 now triggers an alert!
         _timeProvider.Advance(TimeSpan.FromHours(24));
         var eval4NextDay = await _evaluateUseCase.ExecuteAsync(CreateRoom("room-4", 1_800_000m));
         Assert.That(eval4NextDay.AlertsToDispatch, Has.Count.EqualTo(1));
 
         var list = await _getMyUseCase.ExecuteAsync(studentId);
         Assert.That(list.Items.Single(x => x.Id == created.Id).AlertRule.AlertsSentToday, Is.EqualTo(1));
+    }
+
+    [Test]
+    public async Task EvaluateListingAlerts_WhenReserveFails_ShouldNotConsumeQuotaAndRetrySucceeds()
+    {
+        var studentId = Guid.NewGuid();
+        var created = await _createUseCase.ExecuteAsync(
+            studentId,
+            new CreateSavedSearchCommand("ICTU Rooms", new SavedSearchCriteriaDto(MaxPrice: 2_500_000m), AlertEnabled: true));
+
+        _alertLogRepo.FailNextReserve = true;
+
+        var firstRun = await _evaluateUseCase.ExecuteAsync(CreateRoom("room-fail-reserve", 1_500_000m));
+        var afterFailure = await _getByIdUseCase.ExecuteAsync(studentId, created.Id);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(firstRun.AlertsToDispatch, Is.Empty);
+            Assert.That(firstRun.FailedSavedSearches, Is.EqualTo(1));
+            Assert.That(afterFailure.AlertRule.AlertsSentToday, Is.EqualTo(0));
+            Assert.That(afterFailure.AlertRule.RemainingAlertsToday, Is.EqualTo(3));
+        });
+
+        // Retry succeeds cleanly without lost quota
+        var secondRun = await _evaluateUseCase.ExecuteAsync(CreateRoom("room-fail-reserve", 1_500_000m));
+        var afterRecovery = await _getByIdUseCase.ExecuteAsync(studentId, created.Id);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(secondRun.AlertsToDispatch, Has.Count.EqualTo(1));
+            Assert.That(secondRun.FailedSavedSearches, Is.EqualTo(0));
+            Assert.That(afterRecovery.AlertRule.AlertsSentToday, Is.EqualTo(1));
+        });
+    }
+
+    [Test]
+    public async Task EvaluateListingAlerts_WhenFinalizeFailsAfterQuotaCommit_RetryRecoversWithoutDoubleChargingQuota()
+    {
+        var studentId = Guid.NewGuid();
+        var created = await _createUseCase.ExecuteAsync(
+            studentId,
+            new CreateSavedSearchCommand("ICTU Rooms", new SavedSearchCriteriaDto(MaxPrice: 2_500_000m), AlertEnabled: true));
+
+        _alertLogRepo.FailNextMarkQuotaConsumed = true;
+
+        var firstRun = await _evaluateUseCase.ExecuteAsync(CreateRoom("room-crash-step3", 1_500_000m));
+        Assert.Multiple(() =>
+        {
+            Assert.That(firstRun.AlertsToDispatch, Is.Empty);
+            Assert.That(firstRun.FailedSavedSearches, Is.EqualTo(1));
+        });
+
+        // Retry recovers the alert and MUST NOT charge quota a second time
+        var secondRun = await _evaluateUseCase.ExecuteAsync(CreateRoom("room-crash-step3", 1_500_000m));
+        var afterRecovery = await _getByIdUseCase.ExecuteAsync(studentId, created.Id);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(secondRun.AlertsToDispatch, Has.Count.EqualTo(1));
+            Assert.That(secondRun.FailedSavedSearches, Is.EqualTo(0));
+            Assert.That(afterRecovery.AlertRule.AlertsSentToday, Is.EqualTo(1));
+            Assert.That(afterRecovery.AlertRule.RemainingAlertsToday, Is.EqualTo(2));
+        });
+
+        // Third run is strictly idempotent
+        var thirdRun = await _evaluateUseCase.ExecuteAsync(CreateRoom("room-crash-step3", 1_500_000m));
+        Assert.That(thirdRun.AlertsToDispatch, Is.Empty);
+    }
+
+    [Test]
+    public async Task EvaluateListingAlerts_WhenOneSearchExhaustsConcurrencyRetries_ShouldIsolateFailureAndPreserveSiblingAlerts()
+    {
+        var s1 = await _createUseCase.ExecuteAsync(Guid.NewGuid(), new CreateSavedSearchCommand("S1", new SavedSearchCriteriaDto(MaxPrice: 2_500_000m)));
+        var s2 = await _createUseCase.ExecuteAsync(Guid.NewGuid(), new CreateSavedSearchCommand("S2", new SavedSearchCriteriaDto(MaxPrice: 2_500_000m)));
+        var s3 = await _createUseCase.ExecuteAsync(Guid.NewGuid(), new CreateSavedSearchCommand("S3", new SavedSearchCriteriaDto(MaxPrice: 2_500_000m)));
+
+        _savedSearchRepo.ForceConcurrencyConflictForId = s2.Id;
+
+        var firstRun = await _evaluateUseCase.ExecuteAsync(CreateRoom("room-conflict", 1_500_000m));
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(firstRun.EvaluatedSavedSearches, Is.EqualTo(3));
+            Assert.That(firstRun.AlertsToDispatch, Has.Count.EqualTo(2));
+            Assert.That(firstRun.AlertsToDispatch.Select(a => a.SavedSearchId), Is.EquivalentTo(new[] { s1.Id, s3.Id }));
+            Assert.That(firstRun.FailedSavedSearches, Is.EqualTo(1));
+        });
+
+        // Once conflict clears, retry recovers S2 without duplicating S1 or S3
+        _savedSearchRepo.ForceConcurrencyConflictForId = null;
+        var recoveryRun = await _evaluateUseCase.ExecuteAsync(CreateRoom("room-conflict", 1_500_000m));
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(recoveryRun.AlertsToDispatch, Has.Count.EqualTo(1));
+            Assert.That(recoveryRun.AlertsToDispatch[0].SavedSearchId, Is.EqualTo(s2.Id));
+            Assert.That(recoveryRun.FailedSavedSearches, Is.EqualTo(0));
+        });
+    }
+
+    [Test]
+    public async Task DeleteSavedSearch_WhenAlertLogCleanupFails_RetrySucceedsAndOrphanCleanupEnforcesOwnership()
+    {
+        var ownerId = Guid.NewGuid();
+        var otherUserId = Guid.NewGuid();
+        var created = await _createUseCase.ExecuteAsync(
+            ownerId,
+            new CreateSavedSearchCommand("Cleanup Test", new SavedSearchCriteriaDto(MaxPrice: 2_500_000m)));
+
+        await _evaluateUseCase.ExecuteAsync(CreateRoom("room-cleanup", 1_500_000m));
+
+        // 1. First delete fails during alert log cleanup -> SavedSearch remains intact for retry
+        _alertLogRepo.FailNextDeleteBySavedSearch = true;
+        Assert.ThrowsAsync<InvalidOperationException>(() => _deleteUseCase.ExecuteAsync(ownerId, created.Id));
+
+        var stillExists = await _getByIdUseCase.ExecuteAsync(ownerId, created.Id);
+        Assert.That(stillExists, Is.Not.Null);
+
+        // 2. Retry succeeds and removes both logs and SavedSearch
+        await _deleteUseCase.ExecuteAsync(ownerId, created.Id);
+        var logsAfterDelete = await _alertLogRepo.GetBySavedSearchIdAsync(created.Id);
+        Assert.That(logsAfterDelete, Is.Empty);
+
+        // 3. Orphan recovery scenario: logs remain after SavedSearch was already removed
+        await _alertLogRepo.TryReserveAsync(SavedSearchAlertRecord.CreatePending(created.Id, ownerId, "orphan-room", _timeProvider.GetUtcNow()));
+
+        // Non-owner must STILL receive NotFound and cannot delete owner's orphan logs
+        Assert.ThrowsAsync<SavedSearchNotFoundException>(() => _deleteUseCase.ExecuteAsync(otherUserId, created.Id));
+        Assert.That(await _alertLogRepo.GetBySavedSearchIdAsync(created.Id), Has.Count.EqualTo(1));
+
+        // Owner retry cleans up orphaned logs idempotently
+        await _deleteUseCase.ExecuteAsync(ownerId, created.Id);
+        Assert.That(await _alertLogRepo.GetBySavedSearchIdAsync(created.Id), Is.Empty);
     }
 
     [Test]
@@ -197,48 +342,119 @@ public class SavedSearchUseCaseTests
 
     private sealed class FakeSavedSearchRepository : ISavedSearchRepository
     {
+        private readonly object _lock = new();
         private readonly Dictionary<Guid, SavedSearch> _store = [];
+        public Guid? ForceConcurrencyConflictForId { get; set; }
 
-        public Task<SavedSearch?> GetByIdAsync(Guid userId, Guid savedSearchId, CancellationToken cancellationToken = default) =>
-            Task.FromResult(_store.TryGetValue(savedSearchId, out var item) && item.UserId == userId ? item : null);
+        private static SavedSearch Clone(SavedSearch s) => SavedSearch.Rehydrate(
+            s.Id,
+            s.UserId,
+            s.Name,
+            s.Criteria,
+            s.AlertRule,
+            s.CreatedAtUtc,
+            s.UpdatedAtUtc,
+            s.ConcurrencyToken);
 
-        public Task<IReadOnlyList<SavedSearch>> GetByUserIdAsync(Guid userId, CancellationToken cancellationToken = default) =>
-            Task.FromResult<IReadOnlyList<SavedSearch>>(_store.Values.Where(s => s.UserId == userId).ToList());
+        public Task<SavedSearch?> GetByIdAsync(Guid userId, Guid savedSearchId, CancellationToken cancellationToken = default)
+        {
+            lock (_lock)
+            {
+                return Task.FromResult(_store.TryGetValue(savedSearchId, out var item) && item.UserId == userId ? Clone(item) : null);
+            }
+        }
 
-        public Task<int> CountByUserIdAsync(Guid userId, CancellationToken cancellationToken = default) =>
-            Task.FromResult(_store.Values.Count(s => s.UserId == userId));
+        public Task<IReadOnlyList<SavedSearch>> GetByUserIdAsync(Guid userId, CancellationToken cancellationToken = default)
+        {
+            lock (_lock)
+            {
+                return Task.FromResult<IReadOnlyList<SavedSearch>>(_store.Values.Where(s => s.UserId == userId).Select(Clone).ToList());
+            }
+        }
 
-        public Task<IReadOnlyList<SavedSearch>> GetActiveAlertSearchesAsync(CancellationToken cancellationToken = default) =>
-            Task.FromResult<IReadOnlyList<SavedSearch>>(_store.Values.Where(s => s.IsAlertActive).ToList());
+        public Task<int> CountByUserIdAsync(Guid userId, CancellationToken cancellationToken = default)
+        {
+            lock (_lock)
+            {
+                return Task.FromResult(_store.Values.Count(s => s.UserId == userId));
+            }
+        }
+
+        public Task<IReadOnlyList<SavedSearch>> GetActiveAlertSearchesAsync(CancellationToken cancellationToken = default)
+        {
+            lock (_lock)
+            {
+                return Task.FromResult<IReadOnlyList<SavedSearch>>(_store.Values.Where(s => s.IsAlertActive).Select(Clone).ToList());
+            }
+        }
 
         public Task<SavedSearch> CreateAsync(SavedSearch savedSearch, CancellationToken cancellationToken = default)
         {
-            savedSearch.ConcurrencyToken = Guid.NewGuid().ToString("N");
-            _store[savedSearch.Id] = savedSearch;
-            return Task.FromResult(savedSearch);
+            lock (_lock)
+            {
+                var persisted = Clone(savedSearch);
+                persisted.ConcurrencyToken = Guid.NewGuid().ToString("N");
+                _store[persisted.Id] = persisted;
+                return Task.FromResult(Clone(persisted));
+            }
+        }
+
+        public Task<(SavedSearch? SavedSearch, SavedSearchCreateStatus Status)> TryCreateWithQuotaAsync(
+            SavedSearch savedSearch,
+            int maxQuota,
+            CancellationToken cancellationToken = default)
+        {
+            lock (_lock)
+            {
+                var currentCount = _store.Values.Count(s => s.UserId == savedSearch.UserId);
+                if (currentCount >= maxQuota)
+                {
+                    return Task.FromResult<(SavedSearch?, SavedSearchCreateStatus)>((null, SavedSearchCreateStatus.QuotaExceeded));
+                }
+
+                var persisted = Clone(savedSearch);
+                persisted.ConcurrencyToken = Guid.NewGuid().ToString("N");
+                _store[persisted.Id] = persisted;
+                return Task.FromResult<(SavedSearch?, SavedSearchCreateStatus)>((Clone(persisted), SavedSearchCreateStatus.Created));
+            }
         }
 
         public Task<SavedSearch> UpdateAsync(SavedSearch savedSearch, CancellationToken cancellationToken = default)
         {
-            savedSearch.ConcurrencyToken = Guid.NewGuid().ToString("N");
-            _store[savedSearch.Id] = savedSearch;
-            return Task.FromResult(savedSearch);
+            lock (_lock)
+            {
+                if (ForceConcurrencyConflictForId == savedSearch.Id)
+                {
+                    throw new ConcurrencyConflictException($"Simulated ETag conflict for {savedSearch.Id:D}.");
+                }
+
+                var persisted = Clone(savedSearch);
+                persisted.ConcurrencyToken = Guid.NewGuid().ToString("N");
+                _store[persisted.Id] = persisted;
+                return Task.FromResult(Clone(persisted));
+            }
         }
 
         public Task<bool> DeleteAsync(Guid userId, Guid savedSearchId, CancellationToken cancellationToken = default)
         {
-            if (_store.TryGetValue(savedSearchId, out var item) && item.UserId == userId)
+            lock (_lock)
             {
-                _store.Remove(savedSearchId);
-                return Task.FromResult(true);
+                if (_store.TryGetValue(savedSearchId, out var item) && item.UserId == userId)
+                {
+                    _store.Remove(savedSearchId);
+                    return Task.FromResult(true);
+                }
+                return Task.FromResult(false);
             }
-            return Task.FromResult(false);
         }
     }
 
     private sealed class FakeSavedSearchAlertLogRepository : ISavedSearchAlertLogRepository
     {
         private readonly Dictionary<string, SavedSearchAlertRecord> _records = new(StringComparer.Ordinal);
+        public bool FailNextReserve { get; set; }
+        public bool FailNextMarkQuotaConsumed { get; set; }
+        public bool FailNextDeleteBySavedSearch { get; set; }
 
         public Task<bool> ExistsAsync(Guid savedSearchId, string roomId, CancellationToken cancellationToken = default)
         {
@@ -246,8 +462,23 @@ public class SavedSearchUseCaseTests
             return Task.FromResult(_records.ContainsKey(id));
         }
 
-        public Task<bool> TryCreatePendingAsync(SavedSearchAlertRecord record, CancellationToken cancellationToken = default)
+        public Task<SavedSearchAlertRecord?> GetByIdAsync(Guid savedSearchId, string roomId, CancellationToken cancellationToken = default)
         {
+            var id = SavedSearchAlertRecord.BuildId(savedSearchId, roomId);
+            return Task.FromResult(_records.TryGetValue(id, out var record) ? record : null);
+        }
+
+        public Task<bool> TryCreatePendingAsync(SavedSearchAlertRecord record, CancellationToken cancellationToken = default) =>
+            TryReserveAsync(record, cancellationToken);
+
+        public Task<bool> TryReserveAsync(SavedSearchAlertRecord record, CancellationToken cancellationToken = default)
+        {
+            if (FailNextReserve)
+            {
+                FailNextReserve = false;
+                throw new InvalidOperationException("Simulated alert log write failure.");
+            }
+
             if (_records.ContainsKey(record.Id))
             {
                 return Task.FromResult(false);
@@ -255,6 +486,25 @@ public class SavedSearchUseCaseTests
 
             _records[record.Id] = record;
             return Task.FromResult(true);
+        }
+
+        public Task MarkQuotaConsumedAsync(SavedSearchAlertRecord record, CancellationToken cancellationToken = default)
+        {
+            if (FailNextMarkQuotaConsumed)
+            {
+                FailNextMarkQuotaConsumed = false;
+                throw new InvalidOperationException("Simulated finalize failure.");
+            }
+
+            record.MarkQuotaConsumed();
+            _records[record.Id] = record;
+            return Task.CompletedTask;
+        }
+
+        public Task DeleteRecordAsync(Guid savedSearchId, string alertRecordId, CancellationToken cancellationToken = default)
+        {
+            _records.Remove(alertRecordId);
+            return Task.CompletedTask;
         }
 
         public Task<IReadOnlyList<SavedSearchAlertRecord>> GetBySavedSearchIdAsync(Guid savedSearchId, CancellationToken cancellationToken = default) =>
@@ -268,6 +518,12 @@ public class SavedSearchUseCaseTests
 
         public Task DeleteBySavedSearchIdAsync(Guid savedSearchId, CancellationToken cancellationToken = default)
         {
+            if (FailNextDeleteBySavedSearch)
+            {
+                FailNextDeleteBySavedSearch = false;
+                throw new InvalidOperationException("Simulated delete alert logs failure.");
+            }
+
             foreach (var key in _records.Where(kv => kv.Value.SavedSearchId == savedSearchId).Select(kv => kv.Key).ToList())
             {
                 _records.Remove(key);

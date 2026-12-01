@@ -163,7 +163,7 @@ public sealed class SavedSearchCriteria : IEquatable<SavedSearchCriteria>
     {
         if (amenities is null)
         {
-            return [];
+            return Array.AsReadOnly(Array.Empty<string>());
         }
 
         var distinct = new List<string>();
@@ -193,7 +193,7 @@ public sealed class SavedSearchCriteria : IEquatable<SavedSearchCriteria>
             throw new InvalidSavedSearchException($"A saved search cannot filter by more than {MaxAmenitiesCount} amenities.");
         }
 
-        return distinct;
+        return distinct.AsReadOnly();
     }
 
     public bool Equals(SavedSearchCriteria? other)

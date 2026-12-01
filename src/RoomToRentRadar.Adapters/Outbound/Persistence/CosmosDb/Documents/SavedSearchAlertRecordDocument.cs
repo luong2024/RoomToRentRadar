@@ -27,6 +27,9 @@ public sealed class SavedSearchAlertRecordDocument
     [JsonProperty("dispatchStatus")]
     public int DispatchStatus { get; set; }
 
+    [JsonProperty("quotaConsumed")]
+    public bool QuotaConsumed { get; set; } = true;
+
     [JsonProperty("dispatchedAtUtc", NullValueHandling = NullValueHandling.Ignore)]
     public DateTimeOffset? DispatchedAtUtc { get; set; }
 
@@ -49,6 +52,7 @@ public sealed class SavedSearchAlertRecordDocument
             BusinessDate = record.BusinessDate.ToString("yyyy-MM-dd"),
             MatchedAtUtc = record.MatchedAtUtc,
             DispatchStatus = (int)record.DispatchStatus,
+            QuotaConsumed = record.QuotaConsumed,
             DispatchedAtUtc = record.DispatchedAtUtc,
             FailureReason = record.FailureReason
         };
@@ -80,6 +84,7 @@ public sealed class SavedSearchAlertRecordDocument
             matchedAtUtc: MatchedAtUtc,
             dispatchStatus: (AlertDispatchStatus)DispatchStatus,
             dispatchedAtUtc: DispatchedAtUtc,
-            failureReason: FailureReason);
+            failureReason: FailureReason,
+            quotaConsumed: QuotaConsumed);
     }
 }

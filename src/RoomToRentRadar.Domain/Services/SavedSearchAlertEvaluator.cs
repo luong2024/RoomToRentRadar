@@ -139,7 +139,10 @@ public sealed class SavedSearchAlertEvaluator
 
             foreach (var requiredAmenity in criteria.Amenities)
             {
-                if (!room.Amenities.Any(a => string.Equals(a?.Trim(), requiredAmenity, StringComparison.OrdinalIgnoreCase)))
+                if (!room.Amenities.Any(a =>
+                    !string.IsNullOrWhiteSpace(a) &&
+                    (string.Equals(a.Trim(), requiredAmenity, StringComparison.OrdinalIgnoreCase) ||
+                     a.Trim().Contains(requiredAmenity, StringComparison.OrdinalIgnoreCase))))
                 {
                     return false;
                 }

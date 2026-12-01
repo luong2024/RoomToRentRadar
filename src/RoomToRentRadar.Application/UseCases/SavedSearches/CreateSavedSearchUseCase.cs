@@ -35,12 +35,6 @@ public sealed class CreateSavedSearchUseCase : ICreateSavedSearchUseCase
             throw new RequestValidationException("request", "Request body is required.");
         }
 
-        var existingCount = await _repository.CountByUserIdAsync(userId, cancellationToken);
-        if (existingCount >= SavedSearch.MaxSavedSearchesPerUser)
-        {
-            throw new SavedSearchQuotaExceededException(SavedSearch.MaxSavedSearchesPerUser);
-        }
-
         var criteria = SavedSearchMapper.ToDomainCriteria(command.Criteria);
         var nowUtc = _timeProvider.GetUtcNow();
 
@@ -60,7 +54,16 @@ public sealed class CreateSavedSearchUseCase : ICreateSavedSearchUseCase
             throw new RequestValidationException("savedSearch", ex.Message);
         }
 
-        var persisted = await _repository.CreateAsync(savedSearch, cancellationToken);
+        var (persisted, status) = await _repository.TryCreateWithQuotaAsync(
+            savedSearch,
+            SavedSearch.MaxSavedSearchesPerUser,
+            cancellationToken);
+
+        if (status == SavedSearchCreateStatus.QuotaExceeded || persisted is null)
+        {
+            throw new SavedSearchQuotaExceededException(SavedSearch.MaxSavedSearchesPerUser);
+        }
+
         return SavedSearchMapper.ToDto(persisted, nowUtc);
     }
 }

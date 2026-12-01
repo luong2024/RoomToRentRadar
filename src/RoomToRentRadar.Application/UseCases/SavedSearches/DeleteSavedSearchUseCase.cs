@@ -33,12 +33,31 @@ public sealed class DeleteSavedSearchUseCase : IDeleteSavedSearchUseCase
             throw new RequestValidationException("savedSearchId", "Saved search identifier cannot be empty.");
         }
 
+        var existing = await _repository.GetByIdAsync(userId, savedSearchId, cancellationToken);
+        if (existing is null)
+        {
+            // Support idempotent retry if the saved search was already removed in a previous attempt
+            // while alert logs remained orphaned, without bypassing ownership verification.
+            var orphanedLogs = await _alertLogRepository.GetBySavedSearchIdAsync(savedSearchId, cancellationToken);
+            if (orphanedLogs.Count > 0 && orphanedLogs.All(record => record.UserId == userId))
+            {
+                await _alertLogRepository.DeleteBySavedSearchIdAsync(savedSearchId, cancellationToken);
+                return;
+            }
+
+            throw new SavedSearchNotFoundException(savedSearchId);
+        }
+
+        // Clean up alert logs first so any transient failure leaves the saved search intact for retry.
+        await _alertLogRepository.DeleteBySavedSearchIdAsync(savedSearchId, cancellationToken);
+
         var deleted = await _repository.DeleteAsync(userId, savedSearchId, cancellationToken);
         if (!deleted)
         {
             throw new SavedSearchNotFoundException(savedSearchId);
         }
 
+        // Sweep any alert log that may have been created concurrently before deletion committed.
         await _alertLogRepository.DeleteBySavedSearchIdAsync(savedSearchId, cancellationToken);
     }
 }

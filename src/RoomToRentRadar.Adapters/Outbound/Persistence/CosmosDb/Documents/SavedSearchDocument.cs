@@ -69,6 +69,9 @@ public sealed class SavedSearchAlertRuleDocument
 
     [JsonProperty("pausedAtUtc", NullValueHandling = NullValueHandling.Ignore)]
     public DateTimeOffset? PausedAtUtc { get; set; }
+
+    [JsonProperty("lastConsumedAlertRecordId", NullValueHandling = NullValueHandling.Ignore)]
+    public string? LastConsumedAlertRecordId { get; set; }
 }
 
 public sealed class SavedSearchDocument
@@ -90,6 +93,7 @@ public sealed class SavedSearchDocument
 
     /// <summary>
     /// Top-level copy of alert status for efficient Cosmos DB indexing/filtering of active alerts.
+    /// Set to -1 for internal quota counter documents so they are excluded from active alert queries.
     /// </summary>
     [JsonProperty("alertStatus")]
     public int AlertStatus { get; set; }
@@ -99,6 +103,9 @@ public sealed class SavedSearchDocument
 
     [JsonProperty("updatedAtUtc")]
     public DateTimeOffset UpdatedAtUtc { get; set; }
+
+    [JsonProperty("quotaCount", NullValueHandling = NullValueHandling.Ignore)]
+    internal int? QuotaCount { get; init; }
 
     [JsonProperty("_etag", NullValueHandling = NullValueHandling.Ignore)]
     public string? ETag { get; set; }
@@ -138,7 +145,8 @@ public sealed class SavedSearchDocument
                 LastAlertBusinessDate = alertRule.LastAlertBusinessDate?.ToString("yyyy-MM-dd"),
                 AlertsSentOnDate = alertRule.AlertsSentOnDate,
                 LastAlertSentAtUtc = alertRule.LastAlertSentAtUtc,
-                PausedAtUtc = alertRule.PausedAtUtc
+                PausedAtUtc = alertRule.PausedAtUtc,
+                LastConsumedAlertRecordId = alertRule.LastConsumedAlertRecordId
             },
             AlertStatus = (int)alertRule.Status,
             CreatedAtUtc = savedSearch.CreatedAtUtc,
@@ -191,7 +199,8 @@ public sealed class SavedSearchDocument
             lastAlertBusinessDate: lastAlertDate,
             alertsSentOnDate: AlertRule.AlertsSentOnDate,
             lastAlertSentAtUtc: AlertRule.LastAlertSentAtUtc,
-            pausedAtUtc: AlertRule.PausedAtUtc);
+            pausedAtUtc: AlertRule.PausedAtUtc,
+            lastConsumedAlertRecordId: AlertRule.LastConsumedAlertRecordId);
 
         return SavedSearch.Rehydrate(
             id: parsedId,

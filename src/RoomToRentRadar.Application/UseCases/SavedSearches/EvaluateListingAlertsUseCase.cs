@@ -10,7 +10,8 @@ namespace RoomToRentRadar.Application.UseCases.SavedSearches;
 /// <summary>
 /// Evaluates a newly published/verified listing against all active saved searches,
 /// enforcing matching criteria, deduplication, and the AC4 daily alert rate limit (<= 3/day).
-/// Returns pending alert dispatch candidates for T07.2 push notification delivery.
+/// Uses a reserve -> consume-quota -> finalize protocol with per-search fault isolation so
+/// transient persistence failures or ETag conflicts never lose user quota or abort sibling searches.
 /// </summary>
 public sealed class EvaluateListingAlertsUseCase : IEvaluateListingAlertsUseCase
 {
@@ -62,29 +63,49 @@ public sealed class EvaluateListingAlertsUseCase : IEvaluateListingAlertsUseCase
 
         if (!room.IsDisplayable)
         {
-            return new EvaluateListingAlertsResultDto(room.Id, 0, []);
+            return new EvaluateListingAlertsResultDto(room.Id, 0, [], FailedSavedSearches: 0);
         }
 
         var nowUtc = _timeProvider.GetUtcNow();
         var activeSearches = await _savedSearchRepository.GetActiveAlertSearchesAsync(cancellationToken);
         var candidates = new List<AlertDispatchCandidateDto>();
+        var failedCount = 0;
 
         foreach (var savedSearch in activeSearches)
         {
-            var candidate = await TryEvaluateSingleSearchAsync(savedSearch, room, nowUtc, cancellationToken);
-            if (candidate is not null)
+            cancellationToken.ThrowIfCancellationRequested();
+
+            try
             {
-                candidates.Add(candidate);
+                var (candidate, failed) = await TryEvaluateSingleSearchAsync(savedSearch, room, nowUtc, cancellationToken);
+                if (candidate is not null)
+                {
+                    candidates.Add(candidate);
+                }
+                else if (failed)
+                {
+                    failedCount++;
+                }
+            }
+            catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+            {
+                throw;
+            }
+            catch
+            {
+                // Isolate per-search failures so sibling searches and previously collected candidates are preserved.
+                failedCount++;
             }
         }
 
         return new EvaluateListingAlertsResultDto(
             RoomId: room.Id,
             EvaluatedSavedSearches: activeSearches.Count,
-            AlertsToDispatch: candidates);
+            AlertsToDispatch: candidates,
+            FailedSavedSearches: failedCount);
     }
 
-    private async Task<AlertDispatchCandidateDto?> TryEvaluateSingleSearchAsync(
+    private async Task<(AlertDispatchCandidateDto? Candidate, bool Failed)> TryEvaluateSingleSearchAsync(
         SavedSearch initialSearch,
         Room room,
         DateTimeOffset nowUtc,
@@ -92,54 +113,105 @@ public sealed class EvaluateListingAlertsUseCase : IEvaluateListingAlertsUseCase
     {
         var current = initialSearch;
 
-        for (var attempt = 0; attempt < MaxConcurrencyRetries; attempt++)
+        // Step 1: Check existing alert record for deduplication or crash recovery.
+        var record = await _alertLogRepository.GetByIdAsync(current.Id, room.Id, cancellationToken);
+        if (record is not null && record.QuotaConsumed)
         {
-            var alreadyNotified = await _alertLogRepository.ExistsAsync(current.Id, room.Id, cancellationToken);
-            var evaluation = _evaluator.Evaluate(current, room, nowUtc, alreadyNotified);
-            if (!evaluation.IsEligible)
+            return (null, false);
+        }
+
+        if (record is null)
+        {
+            var preCheck = _evaluator.Evaluate(current, room, nowUtc, alreadyNotified: false);
+            if (!preCheck.IsEligible)
             {
-                return null;
+                return (null, false);
             }
 
-            if (!current.TryConsumeAlertQuota(nowUtc))
+            var reservedRecord = SavedSearchAlertRecord.CreateReserved(current.Id, current.UserId, room.Id, nowUtc);
+            var reserved = await _alertLogRepository.TryReserveAsync(reservedRecord, cancellationToken);
+            if (reserved)
             {
-                return null;
+                record = reservedRecord;
+            }
+            else
+            {
+                record = await _alertLogRepository.GetByIdAsync(current.Id, room.Id, cancellationToken);
+                if (record is null || record.QuotaConsumed)
+                {
+                    return (null, false);
+                }
+            }
+        }
+
+        // Step 2: Consume daily quota on SavedSearch with optimistic concurrency (idempotent via LastConsumedAlertRecordId).
+        for (var attempt = 0; attempt < MaxConcurrencyRetries; attempt++)
+        {
+            if (string.Equals(current.AlertRule.LastConsumedAlertRecordId, record.Id, StringComparison.Ordinal))
+            {
+                // Quota was already committed in an earlier attempt that failed before Step 3; finalize without double-charging.
+                await _alertLogRepository.MarkQuotaConsumedAsync(record, cancellationToken);
+                return (BuildCandidate(record, current, room, nowUtc), false);
+            }
+
+            var evaluation = _evaluator.Evaluate(current, room, nowUtc, alreadyNotified: false);
+            if (!evaluation.IsEligible)
+            {
+                await _alertLogRepository.DeleteRecordAsync(record.SavedSearchId, record.Id, CancellationToken.None);
+                return (null, false);
+            }
+
+            if (!current.TryConsumeAlertQuota(nowUtc, record.Id))
+            {
+                await _alertLogRepository.DeleteRecordAsync(record.SavedSearchId, record.Id, CancellationToken.None);
+                return (null, false);
             }
 
             try
             {
                 var updated = await _savedSearchRepository.UpdateAsync(current, cancellationToken);
-                var record = SavedSearchAlertRecord.CreatePending(updated.Id, updated.UserId, room.Id, nowUtc);
-                var created = await _alertLogRepository.TryCreatePendingAsync(record, cancellationToken);
-                if (!created)
+
+                // Step 3: Finalize the alert record so future retries treat it as fully processed.
+                await _alertLogRepository.MarkQuotaConsumedAsync(record, cancellationToken);
+                return (BuildCandidate(record, updated, room, nowUtc), false);
+            }
+            catch (ConcurrencyConflictException)
+            {
+                if (attempt + 1 >= MaxConcurrencyRetries)
                 {
-                    return null;
+                    // Exhausted retries: leave unconsumed reservation recoverable for the next evaluation pass
+                    // without losing quota or aborting sibling saved searches.
+                    return (null, true);
                 }
 
-                return new AlertDispatchCandidateDto(
-                    AlertRecordId: record.Id,
-                    SavedSearchId: updated.Id,
-                    SavedSearchName: updated.Name,
-                    UserId: updated.UserId,
-                    RoomId: room.Id,
-                    RoomTitle: room.Title,
-                    RoomPrice: room.Price,
-                    RoomAddress: room.Address,
-                    MatchedAtUtc: nowUtc,
-                    RemainingAlertsToday: updated.AlertRule.GetRemainingAlertsToday(nowUtc));
-            }
-            catch (ConcurrencyConflictException) when (attempt + 1 < MaxConcurrencyRetries)
-            {
                 var reloaded = await _savedSearchRepository.GetByIdAsync(current.UserId, current.Id, cancellationToken);
                 if (reloaded is null)
                 {
-                    return null;
+                    await _alertLogRepository.DeleteRecordAsync(record.SavedSearchId, record.Id, CancellationToken.None);
+                    return (null, false);
                 }
 
                 current = reloaded;
             }
         }
 
-        return null;
+        return (null, true);
     }
+
+    private static AlertDispatchCandidateDto BuildCandidate(
+        SavedSearchAlertRecord record,
+        SavedSearch savedSearch,
+        Room room,
+        DateTimeOffset nowUtc) =>
+        new(
+            AlertRecordId: record.Id,
+            SavedSearchId: savedSearch.Id,
+            SavedSearchName: savedSearch.Name,
+            UserId: savedSearch.UserId,
+            RoomId: room.Id,
+            RoomTitle: room.Title,
+            RoomPrice: room.Price,
+            RoomAddress: room.Address,
+            MatchedAtUtc: record.MatchedAtUtc,
+            RemainingAlertsToday: savedSearch.AlertRule.GetRemainingAlertsToday(nowUtc));
 }

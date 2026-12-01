@@ -21,9 +21,18 @@ public sealed class CosmosSavedSearchAlertLogRepository : ISavedSearchAlertLogRe
         string roomId,
         CancellationToken cancellationToken = default)
     {
+        var existing = await GetByIdAsync(savedSearchId, roomId, cancellationToken);
+        return existing is not null;
+    }
+
+    public async Task<SavedSearchAlertRecord?> GetByIdAsync(
+        Guid savedSearchId,
+        string roomId,
+        CancellationToken cancellationToken = default)
+    {
         if (savedSearchId == Guid.Empty || string.IsNullOrWhiteSpace(roomId))
         {
-            return false;
+            return null;
         }
 
         await _dbContext.EnsureSavedSearchesContainersAsync(cancellationToken);
@@ -31,10 +40,20 @@ public sealed class CosmosSavedSearchAlertLogRepository : ISavedSearchAlertLogRe
         var id = SavedSearchAlertRecord.BuildId(savedSearchId, roomId);
         var partitionKey = savedSearchId.ToString("D");
         var existing = await _dbContext.SavedSearchAlerts.ReadItemAsync(id, partitionKey, cancellationToken);
-        return existing is not null;
+        if (existing is null || !string.Equals(existing.SavedSearchId, partitionKey, StringComparison.Ordinal))
+        {
+            return null;
+        }
+
+        return existing.ToDomain();
     }
 
-    public async Task<bool> TryCreatePendingAsync(
+    public Task<bool> TryCreatePendingAsync(
+        SavedSearchAlertRecord record,
+        CancellationToken cancellationToken = default) =>
+        TryReserveAsync(record, cancellationToken);
+
+    public async Task<bool> TryReserveAsync(
         SavedSearchAlertRecord record,
         CancellationToken cancellationToken = default)
     {
@@ -53,6 +72,40 @@ public sealed class CosmosSavedSearchAlertLogRepository : ISavedSearchAlertLogRe
         catch (CosmosException ex) when (ex.StatusCode == HttpStatusCode.Conflict)
         {
             return false;
+        }
+    }
+
+    public async Task MarkQuotaConsumedAsync(
+        SavedSearchAlertRecord record,
+        CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(record);
+        record.MarkQuotaConsumed();
+        await UpdateStatusAsync(record, cancellationToken);
+    }
+
+    public async Task DeleteRecordAsync(
+        Guid savedSearchId,
+        string alertRecordId,
+        CancellationToken cancellationToken = default)
+    {
+        if (savedSearchId == Guid.Empty || string.IsNullOrWhiteSpace(alertRecordId))
+        {
+            return;
+        }
+
+        await _dbContext.EnsureSavedSearchesContainersAsync(cancellationToken);
+
+        try
+        {
+            await _dbContext.SavedSearchAlerts.DeleteItemAsync(
+                alertRecordId,
+                savedSearchId.ToString("D"),
+                cancellationToken);
+        }
+        catch (CosmosException ex) when (ex.StatusCode == HttpStatusCode.NotFound)
+        {
+            // Already removed.
         }
     }
 

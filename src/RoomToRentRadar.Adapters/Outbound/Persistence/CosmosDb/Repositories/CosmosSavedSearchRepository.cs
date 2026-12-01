@@ -12,6 +12,9 @@ namespace RoomToRentRadar.Adapters.Outbound.Persistence.CosmosDb.Repositories;
 
 public sealed class CosmosSavedSearchRepository : ISavedSearchRepository
 {
+    private const int MaxOptimisticConcurrencyRetries = 30;
+    private const int QuotaCounterAlertStatus = -1;
+
     private readonly ICosmosDbContext _dbContext;
 
     public CosmosSavedSearchRepository(ICosmosDbContext dbContext)
@@ -37,7 +40,9 @@ public sealed class CosmosSavedSearchRepository : ISavedSearchRepository
             partitionKey,
             cancellationToken);
 
-        if (doc is null || !string.Equals(doc.UserId, partitionKey, StringComparison.Ordinal))
+        if (doc is null ||
+            doc.QuotaCount.HasValue ||
+            !string.Equals(doc.UserId, partitionKey, StringComparison.Ordinal))
         {
             return null;
         }
@@ -56,21 +61,7 @@ public sealed class CosmosSavedSearchRepository : ISavedSearchRepository
 
         await _dbContext.EnsureSavedSearchesContainersAsync(cancellationToken);
 
-        var partitionKey = userId.ToString("D");
-        var queryDefinition = new QueryDefinition(
-            "SELECT * FROM c WHERE c.userId = @userId ORDER BY c.updatedAtUtc DESC")
-            .WithParameter("@userId", partitionKey);
-
-        var query = new CosmosReadQuery<SavedSearchDocument>(
-            queryDefinition,
-            docs => docs
-                .Where(doc => CosmosRawJson.EqualsString(doc, "userId", partitionKey))
-                .OrderByDescending(doc => CosmosRawJson.GetDateTimeOffsetSortKey(doc, "updatedAtUtc").PresenceRank)
-                .ThenByDescending(doc => CosmosRawJson.GetDateTimeOffsetSortKey(doc, "updatedAtUtc").Value)
-                .ToList(),
-            partitionKey);
-
-        var docs = await _dbContext.SavedSearches.QueryAsync(query, cancellationToken);
+        var docs = await ReadUserSavedSearchDocumentsAsync(userId.ToString("D"), cancellationToken);
         return docs.Select(d => d.ToDomain()).ToList();
     }
 
@@ -102,7 +93,10 @@ public sealed class CosmosSavedSearchRepository : ISavedSearchRepository
                 .ToList());
 
         var docs = await _dbContext.SavedSearches.QueryAsync(query, cancellationToken);
-        return docs.Select(d => d.ToDomain()).ToList();
+        return docs
+            .Where(d => !d.QuotaCount.HasValue)
+            .Select(d => d.ToDomain())
+            .ToList();
     }
 
     public async Task<SavedSearch> CreateAsync(
@@ -110,15 +104,20 @@ public sealed class CosmosSavedSearchRepository : ISavedSearchRepository
         CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(savedSearch);
-        await _dbContext.EnsureSavedSearchesContainersAsync(cancellationToken);
 
-        var document = SavedSearchDocument.FromDomain(savedSearch);
-        var created = await _dbContext.SavedSearches.CreateItemAsync(
-            document,
-            document.UserId,
-            cancellationToken);
+        var (created, _) = await CreateInternalAsync(savedSearch, maxQuota: null, cancellationToken);
+        return created ?? throw new InvalidOperationException("Unrestricted saved search creation must return an entity.");
+    }
 
-        return created.ToDomain();
+    public async Task<(SavedSearch? SavedSearch, SavedSearchCreateStatus Status)> TryCreateWithQuotaAsync(
+        SavedSearch savedSearch,
+        int maxQuota,
+        CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(savedSearch);
+        ArgumentOutOfRangeException.ThrowIfLessThan(maxQuota, 1);
+
+        return await CreateInternalAsync(savedSearch, maxQuota, cancellationToken);
     }
 
     public async Task<SavedSearch> UpdateAsync(
@@ -161,21 +160,153 @@ public sealed class CosmosSavedSearchRepository : ISavedSearchRepository
 
         var id = savedSearchId.ToString("D");
         var partitionKey = userId.ToString("D");
+        var counterId = BuildQuotaCounterId(partitionKey);
 
-        var existing = await _dbContext.SavedSearches.ReadItemAsync(id, partitionKey, cancellationToken);
-        if (existing is null || !string.Equals(existing.UserId, partitionKey, StringComparison.Ordinal))
+        for (var attempt = 1; ; attempt++)
         {
-            return false;
-        }
+            cancellationToken.ThrowIfCancellationRequested();
 
-        try
-        {
-            await _dbContext.SavedSearches.DeleteItemAsync(id, partitionKey, cancellationToken);
-            return true;
-        }
-        catch (CosmosException ex) when (ex.StatusCode == HttpStatusCode.NotFound)
-        {
-            return false;
+            var counter = await _dbContext.SavedSearches.ReadItemAsync(counterId, partitionKey, cancellationToken);
+            var existing = await _dbContext.SavedSearches.ReadItemAsync(id, partitionKey, cancellationToken);
+            if (existing is null ||
+                existing.QuotaCount.HasValue ||
+                !string.Equals(existing.UserId, partitionKey, StringComparison.Ordinal))
+            {
+                return false;
+            }
+
+            var currentCount = await GetCurrentCountAsync(counter, partitionKey, cancellationToken);
+            var nextCount = Math.Max(0, currentCount - 1);
+            var counterWrite = BuildCounterOperation(counter, counterId, partitionKey, nextCount);
+
+            try
+            {
+                await _dbContext.SavedSearches.ExecuteTransactionalBatchAsync(
+                    partitionKey,
+                    [counterWrite, CosmosBatchOperation<SavedSearchDocument>.Delete(id, existing.ETag)],
+                    cancellationToken);
+                return true;
+            }
+            catch (CosmosException ex) when (CanRetryConflict(ex, attempt))
+            {
+                // Re-read counter and saved search before retrying.
+            }
         }
     }
+
+    private async Task<(SavedSearch? SavedSearch, SavedSearchCreateStatus Status)> CreateInternalAsync(
+        SavedSearch savedSearch,
+        int? maxQuota,
+        CancellationToken cancellationToken)
+    {
+        await _dbContext.EnsureSavedSearchesContainersAsync(cancellationToken);
+
+        var partitionKey = savedSearch.UserId.ToString("D");
+        var counterId = BuildQuotaCounterId(partitionKey);
+        var document = SavedSearchDocument.FromDomain(savedSearch);
+
+        for (var attempt = 1; ; attempt++)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+
+            var counter = await _dbContext.SavedSearches.ReadItemAsync(counterId, partitionKey, cancellationToken);
+            var currentCount = await GetCurrentCountAsync(counter, partitionKey, cancellationToken);
+            var quotaReached = maxQuota is int limit && currentCount >= limit;
+            var counterWrite = BuildCounterOperation(
+                counter,
+                counterId,
+                partitionKey,
+                quotaReached ? currentCount : checked(currentCount + 1));
+
+            IReadOnlyList<CosmosBatchOperation<SavedSearchDocument>> operations = quotaReached
+                ? [counterWrite]
+                : [counterWrite, CosmosBatchOperation<SavedSearchDocument>.Create(document.Id, document)];
+
+            try
+            {
+                await _dbContext.SavedSearches.ExecuteTransactionalBatchAsync(
+                    partitionKey,
+                    operations,
+                    cancellationToken);
+
+                if (quotaReached)
+                {
+                    return (null, SavedSearchCreateStatus.QuotaExceeded);
+                }
+
+                var persisted = await _dbContext.SavedSearches.ReadItemAsync(document.Id, partitionKey, cancellationToken);
+                return (persisted?.ToDomain() ?? savedSearch, SavedSearchCreateStatus.Created);
+            }
+            catch (CosmosException ex) when (CanRetryConflict(ex, attempt))
+            {
+                // Another concurrent create/delete for the same user updated the quota counter.
+            }
+        }
+    }
+
+    private async Task<int> GetCurrentCountAsync(
+        SavedSearchDocument? counter,
+        string partitionKey,
+        CancellationToken cancellationToken)
+    {
+        if (counter is null)
+        {
+            var existing = await ReadUserSavedSearchDocumentsAsync(partitionKey, cancellationToken);
+            return existing.Count;
+        }
+
+        return counter.QuotaCount is int count && count >= 0 && !string.IsNullOrEmpty(counter.ETag)
+            ? count
+            : throw new InvalidOperationException("The saved search quota counter is invalid.");
+    }
+
+    private async Task<IReadOnlyList<SavedSearchDocument>> ReadUserSavedSearchDocumentsAsync(
+        string partitionKey,
+        CancellationToken cancellationToken)
+    {
+        var queryDefinition = new QueryDefinition(
+            "SELECT * FROM c WHERE c.userId = @userId ORDER BY c.updatedAtUtc DESC")
+            .WithParameter("@userId", partitionKey);
+
+        var query = new CosmosReadQuery<SavedSearchDocument>(
+            queryDefinition,
+            docs => docs
+                .Where(doc => CosmosRawJson.EqualsString(doc, "userId", partitionKey))
+                .OrderByDescending(doc => CosmosRawJson.GetDateTimeOffsetSortKey(doc, "updatedAtUtc").PresenceRank)
+                .ThenByDescending(doc => CosmosRawJson.GetDateTimeOffsetSortKey(doc, "updatedAtUtc").Value)
+                .ToList(),
+            partitionKey);
+
+        var counterId = BuildQuotaCounterId(partitionKey);
+        var docs = await _dbContext.SavedSearches.QueryAsync(query, cancellationToken);
+        return docs.Where(d => d.Id != counterId && !d.QuotaCount.HasValue).ToList();
+    }
+
+    private static string BuildQuotaCounterId(string partitionKey) => $"saved-search-count:{partitionKey}";
+
+    private static CosmosBatchOperation<SavedSearchDocument> BuildCounterOperation(
+        SavedSearchDocument? existing,
+        string counterId,
+        string partitionKey,
+        int count)
+    {
+        var counterDoc = new SavedSearchDocument
+        {
+            Id = counterId,
+            UserId = partitionKey,
+            Name = "__quota__",
+            AlertStatus = QuotaCounterAlertStatus,
+            CreatedAtUtc = DateTimeOffset.UnixEpoch,
+            UpdatedAtUtc = DateTimeOffset.UnixEpoch,
+            QuotaCount = count
+        };
+
+        return existing is null
+            ? CosmosBatchOperation<SavedSearchDocument>.Create(counterId, counterDoc)
+            : CosmosBatchOperation<SavedSearchDocument>.Replace(counterId, counterDoc, existing.ETag);
+    }
+
+    private static bool CanRetryConflict(CosmosException exception, int attempt) =>
+        attempt < MaxOptimisticConcurrencyRetries &&
+        exception.StatusCode is HttpStatusCode.PreconditionFailed or HttpStatusCode.Conflict or HttpStatusCode.NotFound;
 }

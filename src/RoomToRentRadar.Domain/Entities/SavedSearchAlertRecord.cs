@@ -18,6 +18,7 @@ public sealed class SavedSearchAlertRecord
     public DateOnly BusinessDate { get; }
     public DateTimeOffset MatchedAtUtc { get; }
     public AlertDispatchStatus DispatchStatus { get; private set; }
+    public bool QuotaConsumed { get; private set; }
     public DateTimeOffset? DispatchedAtUtc { get; private set; }
     public string? FailureReason { get; private set; }
 
@@ -30,6 +31,7 @@ public sealed class SavedSearchAlertRecord
         DateOnly businessDate,
         DateTimeOffset matchedAtUtc,
         AlertDispatchStatus dispatchStatus,
+        bool quotaConsumed,
         DateTimeOffset? dispatchedAtUtc,
         string? failureReason)
     {
@@ -41,15 +43,31 @@ public sealed class SavedSearchAlertRecord
         BusinessDate = businessDate;
         MatchedAtUtc = matchedAtUtc;
         DispatchStatus = dispatchStatus;
+        QuotaConsumed = quotaConsumed;
         DispatchedAtUtc = dispatchedAtUtc;
         FailureReason = failureReason;
     }
+
+    public static SavedSearchAlertRecord CreateReserved(
+        Guid savedSearchId,
+        Guid userId,
+        string roomId,
+        DateTimeOffset matchedAtUtc) =>
+        CreateInternal(savedSearchId, userId, roomId, matchedAtUtc, quotaConsumed: false);
 
     public static SavedSearchAlertRecord CreatePending(
         Guid savedSearchId,
         Guid userId,
         string roomId,
-        DateTimeOffset matchedAtUtc)
+        DateTimeOffset matchedAtUtc) =>
+        CreateInternal(savedSearchId, userId, roomId, matchedAtUtc, quotaConsumed: true);
+
+    private static SavedSearchAlertRecord CreateInternal(
+        Guid savedSearchId,
+        Guid userId,
+        string roomId,
+        DateTimeOffset matchedAtUtc,
+        bool quotaConsumed)
     {
         if (savedSearchId == Guid.Empty)
         {
@@ -79,6 +97,7 @@ public sealed class SavedSearchAlertRecord
             businessDate,
             matchedAtUtc,
             AlertDispatchStatus.Pending,
+            quotaConsumed,
             dispatchedAtUtc: null,
             failureReason: null);
     }
@@ -92,7 +111,8 @@ public sealed class SavedSearchAlertRecord
         DateTimeOffset matchedAtUtc,
         AlertDispatchStatus dispatchStatus,
         DateTimeOffset? dispatchedAtUtc,
-        string? failureReason)
+        string? failureReason,
+        bool quotaConsumed = true)
     {
         if (string.IsNullOrWhiteSpace(id))
         {
@@ -123,8 +143,14 @@ public sealed class SavedSearchAlertRecord
             businessDate,
             matchedAtUtc,
             dispatchStatus,
+            quotaConsumed,
             dispatchedAtUtc,
             failureReason);
+    }
+
+    public void MarkQuotaConsumed()
+    {
+        QuotaConsumed = true;
     }
 
     public static string BuildId(Guid savedSearchId, string roomId)

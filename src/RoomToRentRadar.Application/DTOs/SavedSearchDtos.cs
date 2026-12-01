@@ -67,4 +67,5 @@ public sealed record AlertDispatchCandidateDto(
 public sealed record EvaluateListingAlertsResultDto(
     string RoomId,
     int EvaluatedSavedSearches,
-    IReadOnlyList<AlertDispatchCandidateDto> AlertsToDispatch);
+    IReadOnlyList<AlertDispatchCandidateDto> AlertsToDispatch,
+    int FailedSavedSearches = 0);
