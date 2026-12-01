@@ -8,11 +8,13 @@ namespace RoomToRentRadar.Client.Adapters.Caching;
 /// <summary>
 /// Disk-backed photo cache for the gallery and the 360° viewer (US03 AC3, ADR-008).
 /// The file name is the lowercase SHA-256 of the URL, so repeated visits never download twice.
+/// Writes are capped by <c>maxCacheBytes</c>: the oldest files are pruned first.
 /// </summary>
 public sealed class DiskPhotoContentCache : IPhotoContentCache
 {
     private const string FallbackExtension = ".img";
     private const string FallbackContentType = "application/octet-stream";
+    private const long DefaultMaxCacheBytes = 100L * 1024 * 1024;
 
     private static readonly Dictionary<string, string> ContentTypesByExtension = new(StringComparer.OrdinalIgnoreCase)
     {
@@ -34,14 +36,20 @@ public sealed class DiskPhotoContentCache : IPhotoContentCache
     private readonly HttpClient _httpClient;
     private readonly string _cacheDirectory;
     private readonly bool _allowLocalFiles;
+    private readonly long _maxCacheBytes;
     private readonly ConcurrentDictionary<string, SemaphoreSlim> _downloadGates = new(StringComparer.Ordinal);
 
-    public DiskPhotoContentCache(HttpClient httpClient, string cacheDirectory, bool allowLocalFiles = false)
+    public DiskPhotoContentCache(
+        HttpClient httpClient,
+        string cacheDirectory,
+        bool allowLocalFiles = false,
+        long maxCacheBytes = DefaultMaxCacheBytes)
     {
         _httpClient = httpClient ?? throw new ArgumentNullException(nameof(httpClient));
         ArgumentException.ThrowIfNullOrWhiteSpace(cacheDirectory);
         _cacheDirectory = cacheDirectory;
         _allowLocalFiles = allowLocalFiles;
+        _maxCacheBytes = maxCacheBytes;
         Directory.CreateDirectory(_cacheDirectory);
     }
 
@@ -128,6 +136,8 @@ public sealed class DiskPhotoContentCache : IPhotoContentCache
                 throw;
             }
 
+            PruneCache(finalPath, bytes.Length);
+
             return new PhotoCacheResult(cacheKey, finalPath, contentType);
         }
         finally
@@ -171,6 +181,44 @@ public sealed class DiskPhotoContentCache : IPhotoContentCache
         }
 
         return null;
+    }
+
+    /// <summary>Deletes the oldest cached files (never the one just written) until the size budget holds.</summary>
+    private void PruneCache(string newestPath, long newestBytes)
+    {
+        try
+        {
+            var candidates = new DirectoryInfo(_cacheDirectory)
+                .GetFiles("*", SearchOption.TopDirectoryOnly)
+                .Where(file =>
+                    !file.Name.EndsWith(".tmp", StringComparison.OrdinalIgnoreCase) &&
+                    !string.Equals(file.FullName, newestPath, StringComparison.OrdinalIgnoreCase))
+                .OrderBy(file => file.LastWriteTimeUtc)
+                .ToList();
+
+            long totalBytes = newestBytes + candidates.Sum(file => file.Length);
+            foreach (var file in candidates)
+            {
+                if (totalBytes <= _maxCacheBytes)
+                {
+                    break;
+                }
+
+                try
+                {
+                    file.Delete();
+                    totalBytes -= file.Length;
+                }
+                catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+                {
+                    // Keep the file counted; the next download prunes again.
+                }
+            }
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            // Pruning is best effort and must never fail the download that triggered it.
+        }
     }
 
     private static string ToCacheKey(string url)
