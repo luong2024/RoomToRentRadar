@@ -29,7 +29,9 @@ public partial class RoomGalleryPageModel : ObservableObject, IDisposable
     private readonly IRoomGateway _roomGateway;
     private readonly IPhotoContentCache _photoCache;
     private readonly IDeviceMotionService _motionService;
+#if DEBUG
     private readonly IDebugGalleryRoomSource? _debugRoomSource;
+#endif
     private readonly PropertyChangedEventHandler _cultureChangedHandler;
     private readonly Action<MotionAngles> _motionReadingHandler;
     private CancellationTokenSource? _panoramaCts;
@@ -38,13 +40,18 @@ public partial class RoomGalleryPageModel : ObservableObject, IDisposable
     public RoomGalleryPageModel(
         IRoomGateway roomGateway,
         IPhotoContentCache photoCache,
-        IDeviceMotionService motionService,
-        IDebugGalleryRoomSource? debugRoomSource = null)
+        IDeviceMotionService motionService
+#if DEBUG
+        , IDebugGalleryRoomSource? debugRoomSource = null
+#endif
+        )
     {
         _roomGateway = roomGateway ?? throw new ArgumentNullException(nameof(roomGateway));
         _photoCache = photoCache ?? throw new ArgumentNullException(nameof(photoCache));
         _motionService = motionService ?? throw new ArgumentNullException(nameof(motionService));
+#if DEBUG
         _debugRoomSource = debugRoomSource;
+#endif
 
         _cultureChangedHandler = (_, _) => OnPropertyChanged(nameof(HeaderTitle));
         LocalizedStrings.Instance.PropertyChanged += _cultureChangedHandler;
@@ -190,10 +197,12 @@ public partial class RoomGalleryPageModel : ObservableObject, IDisposable
         try
         {
             RoomDetailDto? room = null;
+#if DEBUG
             if (_debugRoomSource != null)
             {
                 room = await _debugRoomSource.TryGetRoomAsync(RoomId);
             }
+#endif
 
             room ??= await _roomGateway.GetRoomDetailAsync(RoomId, CampusId);
 
@@ -346,6 +355,8 @@ public partial class RoomGalleryPageModel : ObservableObject, IDisposable
                 return;
             }
 
+            // The viewer owns the loading state from here on: it clears IsLoading (TwoWay) when
+            // Pannellum reports 'loaded' or 'error', and index.html guarantees one of the two.
             PanoramaCachePath = result.FilePath;
             PanoramaContentType = result.ContentType;
         }
@@ -358,14 +369,8 @@ public partial class RoomGalleryPageModel : ObservableObject, IDisposable
             if (!token.IsCancellationRequested)
             {
                 item.IsPanoramaFallback = true;
-                await ShowToastAsync("Gallery_PanoramaFallbackToast");
-            }
-        }
-        finally
-        {
-            if (!token.IsCancellationRequested)
-            {
                 IsPanoramaLoading = false;
+                await ShowToastAsync("Gallery_PanoramaFallbackToast");
             }
         }
     }

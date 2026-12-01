@@ -64,11 +64,22 @@ internal static class DebugGallerySampleGenerator
                 File.Delete(missingPath);
             }
 
+            // The flat fallback is a real 2:1 still (2048×1024) so AspectFit in the gallery is
+            // verified against the same aspect the API serves, not a 4:3 standard photo.
+            var panoramaStillPath = Path.Combine(RootDirectory, "panorama-still.png");
+            if (!File.Exists(panoramaStillPath))
+            {
+                var canvas = new RgbCanvas(PanoramaWidth, PanoramaHeight, (238, 238, 238));
+                DrawPanorama(canvas, 9);
+                await WriteAsync(panoramaStillPath, canvas).ConfigureAwait(false);
+            }
+
+            var stillUri = ToFileUri(panoramaStillPath);
+
             // Keep valid thumb/medium renditions so UC-04 A2 can show the flat fallback; only the
             // original panorama is missing, which forces the cache/viewer failure path.
             var missingUri = ToFileUri(missingPath);
-            var still = photos[0];
-            photos.Add(new PhotoDto("debug-broken-panorama", PhotoKind.Panorama, still.ThumbUrl, still.MediumUrl, missingUri, PanoramaWidth, PanoramaHeight, 2));
+            photos.Add(new PhotoDto("debug-broken-panorama", PhotoKind.Panorama, stillUri, stillUri, missingUri, PanoramaWidth, PanoramaHeight, 2));
             return photos;
         }
         finally

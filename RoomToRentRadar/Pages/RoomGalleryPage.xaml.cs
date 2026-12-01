@@ -10,6 +10,7 @@ public partial class RoomGalleryPage : ContentPage
     private readonly RoomGalleryPageModel _viewModel;
     private AppTheme _previousUserAppTheme = AppTheme.Unspecified;
     private bool _themeOverridden;
+    private bool _initialized;
     private bool _disposed;
 
     public RoomGalleryPage(RoomGalleryPageModel viewModel)
@@ -42,6 +43,14 @@ public partial class RoomGalleryPage : ContentPage
         }
 
         Panorama.Refresh();
+
+        // Re-appearing after backgrounding must keep the photos and the selected index.
+        if (_initialized)
+        {
+            return;
+        }
+
+        _initialized = true;
         await _viewModel.InitializeCommand.ExecuteAsync(null);
     }
 

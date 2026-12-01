@@ -18,7 +18,8 @@
             <SwipeGestureRecognizer Direction="Right" Swiped="OnSwipedRight" />
         </Grid.GestureRecognizers>
 
-        <!-- Placeholder stays visible while a photo is blank or failed to load. -->
+        <!-- Neutral backdrop while a photo is blank or still loading; MAUI Image exposes no decode
+             failure signal, so failure wording here would also show during normal loads. -->
         <VerticalStackLayout Spacing="8"
                              InputTransparent="True"
                              AutomationProperties.IsInAccessibleTree="False"
@@ -34,11 +35,6 @@
                                      Color="{StaticResource TextMutedDark}" />
                 </Image.Source>
             </Image>
-            <Label Text="{loc:LocalizedStrings Gallery_ImageLoadError}"
-                   FontFamily="{StaticResource FontFamilySemibold}"
-                   FontSize="{StaticResource FontSizeCaption}"
-                   TextColor="{StaticResource TextSecondaryDark}"
-                   HorizontalTextAlignment="Center" />
         </VerticalStackLayout>
 
         <Grid x:Name="ImageHost" InputTransparent="True">

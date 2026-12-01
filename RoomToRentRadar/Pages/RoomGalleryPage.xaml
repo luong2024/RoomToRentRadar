@@ -107,20 +107,6 @@
                                      PanoramaContentType="{Binding PanoramaContentType}"
                                      IsLoading="{Binding IsPanoramaLoading}" />
 
-            <!-- UC-04 A2: panorama failed -> flat photo -->
-            <Grid IsVisible="{Binding IsPanoramaFallback}">
-                <Label FontFamily="{x:Static fonts:FluentUI.FontFamily}"
-                       Text="{x:Static fonts:FluentUI.image_48_regular}"
-                       FontSize="48"
-                       TextColor="{StaticResource TextMutedDark}"
-                       HorizontalTextAlignment="Center"
-                       VerticalTextAlignment="Center" />
-                <Image Source="{Binding SelectedItem.MediumUrl}"
-                       Aspect="AspectFill"
-                       HorizontalOptions="Fill"
-                       VerticalOptions="Fill" />
-            </Grid>
-
             <!-- Loading state -->
             <Grid IsVisible="{Binding IsLoading}"
                   BackgroundColor="{StaticResource SurfaceCanvasDark}">
