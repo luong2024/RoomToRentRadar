@@ -60,24 +60,24 @@ public class HttpRoomGatewayRealApiTests
 
     [Test]
     [CancelAfter(30000)]
-    public void SearchRoomsAsync_InvalidSort_ThrowsApiException_InvalidSortOption()
+    public async Task SearchRoomsAsync_InvalidSort_ThrowsApiException_InvalidSortOption()
     {
-        var ex = Assert.ThrowsAsync<ApiException>(async () =>
-            await _gateway.SearchRoomsAsync(new RoomSearchRequest(Sort: "bogus")));
-
-        Assert.That(ex!.StatusCode, Is.EqualTo(HttpStatusCode.BadRequest));
-        Assert.That(ex.ErrorCode, Is.EqualTo(ProblemCodes.InvalidSortOption));
+        await Assert.ThatAsync(
+            async () => await _gateway.SearchRoomsAsync(new RoomSearchRequest(Sort: "bogus")),
+            Throws.TypeOf<ApiException>()
+                .With.Property(nameof(ApiException.StatusCode)).EqualTo(HttpStatusCode.BadRequest)
+                .And.Property(nameof(ApiException.ErrorCode)).EqualTo(ProblemCodes.InvalidSortOption));
     }
 
     [Test]
     [CancelAfter(30000)]
-    public void SearchRoomsAsync_UnknownCampus_ThrowsApiException_CampusNotFound()
+    public async Task SearchRoomsAsync_UnknownCampus_ThrowsApiException_CampusNotFound()
     {
-        var ex = Assert.ThrowsAsync<ApiException>(async () =>
-            await _gateway.SearchRoomsAsync(new RoomSearchRequest(CampusId: "NOPE")));
-
-        Assert.That(ex!.StatusCode, Is.EqualTo(HttpStatusCode.BadRequest));
-        Assert.That(ex.ErrorCode, Is.EqualTo(ProblemCodes.CampusNotFound));
+        await Assert.ThatAsync(
+            async () => await _gateway.SearchRoomsAsync(new RoomSearchRequest(CampusId: "NOPE")),
+            Throws.TypeOf<ApiException>()
+                .With.Property(nameof(ApiException.StatusCode)).EqualTo(HttpStatusCode.BadRequest)
+                .And.Property(nameof(ApiException.ErrorCode)).EqualTo(ProblemCodes.CampusNotFound));
     }
 
     [Test]
@@ -98,12 +98,13 @@ public class HttpRoomGatewayRealApiTests
 
     [Test]
     [CancelAfter(30000)]
-    public void SearchRoomsInAreaAsync_CrossingArea_ThrowsApiException_ValidationFailed()
+    public async Task SearchRoomsInAreaAsync_CrossingArea_ThrowsApiException_ValidationFailed()
     {
-        var ex = Assert.ThrowsAsync<ApiException>(async () => await _gateway.SearchRoomsInAreaAsync(Area(
-            new(21.575, 105.795), new(21.595, 105.815), new(21.575, 105.815), new(21.595, 105.795))));
-
-        Assert.That(ex!.ErrorCode, Is.EqualTo(ProblemCodes.ValidationFailed));
+        await Assert.ThatAsync(
+            async () => await _gateway.SearchRoomsInAreaAsync(Area(
+                new(21.575, 105.795), new(21.595, 105.815), new(21.575, 105.815), new(21.595, 105.795))),
+            Throws.TypeOf<ApiException>()
+                .With.Property(nameof(ApiException.ErrorCode)).EqualTo(ProblemCodes.ValidationFailed));
     }
 
     private static AreaSearchRequest Area(params GeoPointDto[] points) =>
@@ -126,13 +127,13 @@ public class HttpRoomGatewayRealApiTests
 
     [Test]
     [CancelAfter(30000)]
-    public void GetRoomDetailAsync_UnknownRoom_ThrowsApiException_RoomNotFound()
+    public async Task GetRoomDetailAsync_UnknownRoom_ThrowsApiException_RoomNotFound()
     {
-        var ex = Assert.ThrowsAsync<ApiException>(async () =>
-            await _gateway.GetRoomDetailAsync("non-existent-room-id"));
-
-        Assert.That(ex!.StatusCode, Is.EqualTo(HttpStatusCode.NotFound));
-        Assert.That(ex.ErrorCode, Is.EqualTo(ProblemCodes.RoomNotFound));
+        await Assert.ThatAsync(
+            async () => await _gateway.GetRoomDetailAsync("non-existent-room-id"),
+            Throws.TypeOf<ApiException>()
+                .With.Property(nameof(ApiException.StatusCode)).EqualTo(HttpStatusCode.NotFound)
+                .And.Property(nameof(ApiException.ErrorCode)).EqualTo(ProblemCodes.RoomNotFound));
     }
 
     [Test]

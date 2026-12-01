@@ -10,7 +10,7 @@ namespace RoomToRentRadar.Datastore.Sqlite.Repositories;
 /// SQLite persistence for <c>TravelTimeEstimates</c> (ERD §4.15, BR-TRV-03).
 /// Joins <see cref="SqliteAmbientTransaction"/> when running inside <c>IUnitOfWork</c>.
 /// </summary>
-public sealed class SqliteTravelTimeCacheRepository : ITravelTimeCacheRepository
+public sealed class SqliteTravelTimeCacheRepository : ITravelTimeCacheRepository, ITravelTimeCacheMaintenanceRepository
 {
     private readonly SqliteDbContext _dbContext;
 

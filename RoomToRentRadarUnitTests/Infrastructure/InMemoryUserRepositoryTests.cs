@@ -56,8 +56,9 @@ public class InMemoryUserRepositoryTests
         await repo.UpdateAsync(loaded1);
 
         loaded2!.RecordLoginSuccess(FixedNow.AddMinutes(2));
-        var ex = Assert.ThrowsAsync<ConcurrencyConflictException>(async () => await repo.UpdateAsync(loaded2));
-        Assert.That(ex, Is.Not.Null);
+        await Assert.ThatAsync(
+            async () => await repo.UpdateAsync(loaded2),
+            Throws.TypeOf<ConcurrencyConflictException>());
     }
 
     [Test]
@@ -67,8 +68,9 @@ public class InMemoryUserRepositoryTests
 
         var unknown = ReconstituteUser("unknown-user", "unknown@ictu.edu.vn");
 
-        var ex = Assert.ThrowsAsync<ConcurrencyConflictException>(async () => await repo.UpdateAsync(unknown));
-        Assert.That(ex, Is.Not.Null);
+        await Assert.ThatAsync(
+            async () => await repo.UpdateAsync(unknown),
+            Throws.TypeOf<ConcurrencyConflictException>());
     }
 
     [Test]
@@ -135,8 +137,9 @@ public class InMemoryUserRepositoryTests
         var user2 = User.RegisterLocal("DUP@ictu.edu.vn", "hash2", "User 2", UserRole.Student, null, "DTC2", FixedNow);
         await repo.AddAsync(user1);
 
-        var ex = Assert.ThrowsAsync<DuplicateEmailException>(async () => await repo.AddAsync(user2));
-        Assert.That(ex, Is.Not.Null);
+        await Assert.ThatAsync(
+            async () => await repo.AddAsync(user2),
+            Throws.TypeOf<DuplicateEmailException>());
     }
 
     [Test]

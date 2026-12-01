@@ -1093,6 +1093,78 @@
   <data name="RoomDetail_RelativeOnDate" xml:space="preserve">
     <value>on {0}</value>
   </data>
+  <data name="Badge_Verified" xml:space="preserve">
+    <value>Verified</value>
+  </data>
+  <data name="Badge_Available" xml:space="preserve">
+    <value>Available</value>
+  </data>
+  <data name="Badge_AlmostFull" xml:space="preserve">
+    <value>Almost Full</value>
+  </data>
+  <data name="Badge_Full" xml:space="preserve">
+    <value>Full</value>
+  </data>
+  <data name="Auth_EmailRequired" xml:space="preserve">
+    <value>Please enter your email address.</value>
+  </data>
+  <data name="Auth_EmailInvalid" xml:space="preserve">
+    <value>Invalid email format (e.g., student@ictu.edu.vn).</value>
+  </data>
+  <data name="Auth_PasswordRequired" xml:space="preserve">
+    <value>Please enter your password.</value>
+  </data>
+  <data name="Auth_PasswordLength" xml:space="preserve">
+    <value>Password must be between 8 and 128 characters.</value>
+  </data>
+  <data name="Auth_PasswordComplexity" xml:space="preserve">
+    <value>Password must include at least one uppercase letter, one lowercase letter, and one number.</value>
+  </data>
+  <data name="Auth_ConfirmPasswordRequired" xml:space="preserve">
+    <value>Please confirm your password.</value>
+  </data>
+  <data name="Auth_PasswordsDoNotMatch" xml:space="preserve">
+    <value>Passwords do not match.</value>
+  </data>
+  <data name="Auth_FullNameMinLength" xml:space="preserve">
+    <value>Full name must be at least 2 characters.</value>
+  </data>
+  <data name="Auth_PhoneRequiredForLandlord" xml:space="preserve">
+    <value>Phone number is required for landlords.</value>
+  </data>
+  <data name="Auth_PhoneInvalidVi" xml:space="preserve">
+    <value>Please enter a valid Vietnamese phone number (e.g. 0912345678 or +84912345678).</value>
+  </data>
+  <data name="Auth_TermsRequired" xml:space="preserve">
+    <value>You must agree to the Terms of Service &amp; Privacy Policy.</value>
+  </data>
+  <data name="Auth_SessionSaveFailed" xml:space="preserve">
+    <value>Unable to securely store your session on this device.</value>
+  </data>
+  <data name="Auth_NavigationFailed" xml:space="preserve">
+    <value>Sign in succeeded, but navigation to home screen failed.</value>
+  </data>
+  <data name="Auth_SignInFailed" xml:space="preserve">
+    <value>Invalid email or password. Please try again.</value>
+  </data>
+  <data name="Auth_SsoFailed" xml:space="preserve">
+    <value>Authentication with ICTU SSO failed. Please try again.</value>
+  </data>
+  <data name="Auth_RegisterFailed" xml:space="preserve">
+    <value>Registration failed. Please check your details.</value>
+  </data>
+  <data name="Auth_ForgotPasswordTitle" xml:space="preserve">
+    <value>Forgot Password</value>
+  </data>
+  <data name="Auth_ForgotPasswordMessage" xml:space="preserve">
+    <value>Password recovery via email is currently under maintenance. Please contact the ICTU Radar administrator.</value>
+  </data>
+  <data name="Auth_Role_Student" xml:space="preserve">
+    <value>Student</value>
+  </data>
+  <data name="Auth_Role_Landlord" xml:space="preserve">
+    <value>Landlord</value>
+  </data>
   <data name="RoomDetail_ReportComingSoon" xml:space="preserve">
     <value>Listing report feature is coming soon.</value>
   </data>

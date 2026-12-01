@@ -9,11 +9,6 @@ namespace RoomToRentRadar.Infrastructure.Adapters.Mocks;
 /// </summary>
 public sealed class MockTravelTimeAdapter : ITravelTimePort
 {
-    private const double DrivingDetourFactor = 1.3;
-    private const double WalkingDetourFactor = 1.15;
-    private const double MotorbikeSpeedKmPerHour = 30.0;
-    private const double WalkingSpeedKmPerHour = 5.0;
-
     public Task<RoutingModesResult?> GetRoutesAsync(
         double originLat,
         double originLng,
@@ -30,12 +25,8 @@ public sealed class MockTravelTimeAdapter : ITravelTimePort
             return Task.FromResult<RoutingModesResult?>(null);
         }
 
-        var effectiveKm = Math.Max(0.2, straightKm);
-        var drivingMeters = Math.Max(200, (int)Math.Round(effectiveKm * DrivingDetourFactor * 1000.0, MidpointRounding.AwayFromZero));
-        var drivingSeconds = Math.Max(60, (int)Math.Round((drivingMeters / 1000.0) / MotorbikeSpeedKmPerHour * 3600.0, MidpointRounding.AwayFromZero));
-
-        var walkingMeters = Math.Max(150, (int)Math.Round(effectiveKm * WalkingDetourFactor * 1000.0, MidpointRounding.AwayFromZero));
-        var walkingSeconds = Math.Max(120, (int)Math.Round((walkingMeters / 1000.0) / WalkingSpeedKmPerHour * 3600.0, MidpointRounding.AwayFromZero));
+        var (drivingMeters, drivingSeconds, walkingMeters, walkingSeconds) =
+            TravelTimeEstimator.EstimateRoadLegs(straightKm);
 
         var result = new RoutingModesResult(
             Driving: new RouteLegResult(drivingMeters, drivingSeconds),

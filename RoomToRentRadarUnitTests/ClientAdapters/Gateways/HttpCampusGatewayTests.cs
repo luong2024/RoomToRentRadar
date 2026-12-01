@@ -46,14 +46,15 @@ public class HttpCampusGatewayTests
     }
 
     [Test]
-    public void ListCampusesAsync_404Problem_ThrowsApiExceptionNotFound()
+    public async Task ListCampusesAsync_404Problem_ThrowsApiExceptionNotFound()
     {
         var (gateway, _) = CreateGateway(_ => Problem(HttpStatusCode.NotFound, ProblemCodes.NotFound));
 
-        var ex = Assert.ThrowsAsync<ApiException>(async () => await gateway.ListCampusesAsync());
-
-        Assert.That(ex!.StatusCode, Is.EqualTo(HttpStatusCode.NotFound));
-        Assert.That(ex.ErrorCode, Is.EqualTo(ProblemCodes.NotFound));
+        await Assert.ThatAsync(
+            async () => await gateway.ListCampusesAsync(),
+            Throws.TypeOf<ApiException>()
+                .With.Property(nameof(ApiException.StatusCode)).EqualTo(HttpStatusCode.NotFound)
+                .And.Property(nameof(ApiException.ErrorCode)).EqualTo(ProblemCodes.NotFound));
     }
 
     [Test]

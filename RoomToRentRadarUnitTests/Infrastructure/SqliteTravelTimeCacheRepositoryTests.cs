@@ -19,6 +19,7 @@ public class SqliteTravelTimeCacheRepositoryTests
 
     private SqliteDbContext _dbContext = null!;
     private ITravelTimeCacheRepository _repository = null!;
+    private ITravelTimeCacheMaintenanceRepository _maintenanceRepository = null!;
 
     [SetUp]
     public async Task SetUp()
@@ -26,7 +27,9 @@ public class SqliteTravelTimeCacheRepositoryTests
         _dbContext = new SqliteDbContext(InMemorySettings);
         await AddRoomAsync("room-1", "landlord-1");
         await AddRoomAsync("room-2", "landlord-1");
-        _repository = new SqliteTravelTimeCacheRepository(_dbContext);
+        var repo = new SqliteTravelTimeCacheRepository(_dbContext);
+        _repository = repo;
+        _maintenanceRepository = repo;
     }
 
     [TearDown]
@@ -125,7 +128,7 @@ public class SqliteTravelTimeCacheRepositoryTests
             new TravelTimeCacheEntry("room-2", "ICTU", TravelMode.Motorbike, 1500, 260, "Routing", FixedNow.AddDays(-5))
         });
 
-        var deleted = await _repository.PruneExpiredAsync(FixedNow.AddDays(-30));
+        var deleted = await _maintenanceRepository.PruneExpiredAsync(FixedNow.AddDays(-30));
 
         var room1 = await _repository.GetByRoomAndCampusAsync("room-1", "ICTU");
         var room2 = await _repository.GetByRoomAndCampusAsync("room-2", "ICTU");

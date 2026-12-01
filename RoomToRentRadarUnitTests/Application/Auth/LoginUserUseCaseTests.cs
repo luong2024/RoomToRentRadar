@@ -16,6 +16,7 @@ public class LoginUserUseCaseTests
     private IPasswordHasherPort _passwordHasher = null!;
     private IJwtTokenServicePort _jwtTokenService = null!;
     private ISecurityAuditLoggerPort _auditLogger = null!;
+    private IClock _clock = null!;
     private LoginUserUseCase _sut = null!;
 
     [SetUp]
@@ -25,6 +26,8 @@ public class LoginUserUseCaseTests
         _passwordHasher = Substitute.For<IPasswordHasherPort>();
         _jwtTokenService = Substitute.For<IJwtTokenServicePort>();
         _auditLogger = Substitute.For<ISecurityAuditLoggerPort>();
+        _clock = Substitute.For<IClock>();
+        _clock.UtcNow.Returns(_ => DateTime.UtcNow);
 
         _jwtTokenService.RefreshTokenLifetime.Returns(TimeSpan.FromDays(7));
         _jwtTokenService.GenerateRawRefreshToken().Returns("raw-refresh-token");
@@ -32,7 +35,7 @@ public class LoginUserUseCaseTests
         _jwtTokenService.GenerateAccessToken(Arg.Any<User>(), Arg.Any<DateTime>())
             .Returns(ci => new GeneratedAccessToken("jwt-access-token", "jti-002", ci.Arg<DateTime>().AddMinutes(30)));
 
-        _sut = new LoginUserUseCase(_userRepository, _passwordHasher, _jwtTokenService, _auditLogger);
+        _sut = new LoginUserUseCase(_userRepository, _passwordHasher, _jwtTokenService, _auditLogger, _clock);
     }
 
     [Test]
@@ -77,8 +80,9 @@ public class LoginUserUseCaseTests
         _userRepository.GetByEmailAsync("student@ictu.edu.vn", Arg.Any<CancellationToken>()).Returns(user);
         _passwordHasher.VerifyPassword("WrongPassword1", "stored-password-hash").Returns(false);
 
-        Assert.ThrowsAsync<InvalidCredentialsException>(
-            async () => await _sut.ExecuteAsync(new LoginRequest("student@ictu.edu.vn", "WrongPassword1")));
+        await Assert.ThatAsync(
+            async () => await _sut.ExecuteAsync(new LoginRequest("student@ictu.edu.vn", "WrongPassword1")),
+            Throws.TypeOf<InvalidCredentialsException>());
 
         Assert.That(user.FailedLoginCount, Is.EqualTo(1));
         await _userRepository.Received(1).UpdateAsync(user, Arg.Any<CancellationToken>());
@@ -107,8 +111,9 @@ public class LoginUserUseCaseTests
         _userRepository.GetByEmailAsync("student@ictu.edu.vn", Arg.Any<CancellationToken>()).Returns(user);
         _passwordHasher.VerifyPassword("WrongPassword5", "stored-password-hash").Returns(false);
 
-        Assert.ThrowsAsync<AccountLockedException>(
-            async () => await _sut.ExecuteAsync(new LoginRequest("student@ictu.edu.vn", "WrongPassword5")));
+        await Assert.ThatAsync(
+            async () => await _sut.ExecuteAsync(new LoginRequest("student@ictu.edu.vn", "WrongPassword5")),
+            Throws.TypeOf<AccountLockedException>());
 
         Assert.That(user.FailedLoginCount, Is.EqualTo(5));
         Assert.That(user.LockoutEndUtc, Is.Not.Null);

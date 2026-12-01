@@ -16,17 +16,20 @@ public sealed class LoginUserUseCase : ILoginUserUseCase
     private readonly IPasswordHasherPort _passwordHasher;
     private readonly IJwtTokenServicePort _jwtTokenService;
     private readonly ISecurityAuditLoggerPort _auditLogger;
+    private readonly IClock _clock;
 
     public LoginUserUseCase(
         IUserRepository userRepository,
         IPasswordHasherPort passwordHasher,
         IJwtTokenServicePort jwtTokenService,
-        ISecurityAuditLoggerPort auditLogger)
+        ISecurityAuditLoggerPort auditLogger,
+        IClock clock)
     {
         _userRepository = userRepository;
         _passwordHasher = passwordHasher;
         _jwtTokenService = jwtTokenService;
         _auditLogger = auditLogger;
+        _clock = clock ?? throw new ArgumentNullException(nameof(clock));
     }
 
     public async Task<AuthTokensDto> ExecuteAsync(LoginRequest request, CancellationToken ct = default)
@@ -39,7 +42,7 @@ public sealed class LoginUserUseCase : ILoginUserUseCase
         }
 
         var email = EmailAddress.Create(request.Email);
-        var utcNow = DateTime.UtcNow;
+        var utcNow = _clock.UtcNow;
 
         var user = await _userRepository.GetByEmailAsync(email.Value, ct);
         if (user == null)
@@ -73,23 +76,11 @@ public sealed class LoginUserUseCase : ILoginUserUseCase
 
         user.RecordLoginSuccess(utcNow);
 
-        var accessToken = _jwtTokenService.GenerateAccessToken(user, utcNow);
-        var rawRefreshToken = _jwtTokenService.GenerateRawRefreshToken();
-        var refreshTokenHash = _jwtTokenService.ComputeTokenHash(rawRefreshToken);
-        var refreshSession = user.IssueRefreshToken(
-            refreshTokenHash,
-            accessToken.JwtId,
-            utcNow,
-            _jwtTokenService.RefreshTokenLifetime);
+        var tokens = AuthTokenSessionIssuer.Issue(user, _jwtTokenService, utcNow);
 
         await _userRepository.UpdateAsync(user, ct);
         _auditLogger.LogLoginSucceeded(user.Id, user.Email.Value, user.Role.ToString(), AuthProvider.Local.ToString());
 
-        return new AuthTokensDto(
-            AccessToken: accessToken.Token,
-            RefreshToken: rawRefreshToken,
-            AccessTokenExpiresAtUtc: accessToken.ExpiresAtUtc,
-            RefreshTokenExpiresAtUtc: refreshSession.ExpiresAtUtc,
-            User: UserMapper.ToProfileDto(user));
+        return tokens;
     }
 }
