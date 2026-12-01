@@ -4,7 +4,9 @@ using RoomToRentRadar.Services.Api;
 using RoomToRentRadar.Services.Auth;
 using RoomToRentRadar.Services.Interactions;
 using RoomToRentRadar.Services.Navigation;
+using RoomToRentRadar.Services.Storage;
 using RoomToRentRadar.Shared.Listings;
+using RoomToRentRadar.Shared.Moderation;
 using RoomToRentRadar.ViewModels;
 
 namespace RoomToRentRadarUnitTests;
@@ -336,7 +338,8 @@ public class MyListingsViewModelTests
             client,
             auth,
             new FakeNavigationService(),
-            new FakeAlertPrompt());
+            new FakeAlertPrompt(),
+            new FakeAckStore());
 
         // Act: session event before AttachAuthSession must not trigger a load
         await auth.EnsureSignedInAsync();
@@ -393,16 +396,145 @@ public class MyListingsViewModelTests
         });
     }
 
+    [Test]
+    public async Task LoadCommand_WithModerationAlerts_ShowsBannerCardWarningAndPopupOncePerBatch()
+    {
+        // Arrange
+        var client = new FakeListingManagementClient();
+        var warned = CreateListing("Phòng bị cảnh báo", ListingStatus.Published);
+        client.Listings.Add(warned);
+        client.ModerationAlerts.Add(CreateAlert(warned));
+        var prompts = new FakeAlertPrompt();
+        var ackStore = new FakeAckStore();
+        var viewModel = CreateViewModel(client, SignedInLandlord(), alerts: prompts, ackStore: ackStore);
+
+        // Act
+        await viewModel.LoadCommand.ExecuteAsync(null);
+
+        // Assert
+        Assert.Multiple(() =>
+        {
+            Assert.That(viewModel.HasModerationAlerts, Is.True);
+            Assert.That(viewModel.ModerationAlertSummary, Does.Contain("1 tin"));
+            Assert.That(viewModel.ModerationAlertGuidance, Does.Contain("chỉnh sửa hoặc đăng lại"));
+            var item = viewModel.Listings.Single();
+            Assert.That(item.HasModerationWarning, Is.True);
+            Assert.That(item.ModerationWarningText, Is.EqualTo("Bị cảnh báo vi phạm"));
+            Assert.That(item.ModerationWarningNote, Is.EqualTo("Giá không đúng thực tế."));
+            Assert.That(item.HasModerationWarningNote, Is.True);
+            Assert.That(prompts.ShownMessages, Has.Count.EqualTo(1));
+            Assert.That(prompts.ShownMessages[0].Title, Is.EqualTo("Tin của bạn bị kiểm duyệt"));
+            Assert.That(prompts.ShownMessages[0].Message, Does.Contain("Phòng bị cảnh báo"));
+            Assert.That(ackStore.AcknowledgedKey, Is.Not.Null);
+        });
+
+        // Act: the same batch reloads without repeating the popup
+        await viewModel.LoadCommand.ExecuteAsync(null);
+
+        // Assert
+        Assert.That(prompts.ShownMessages, Has.Count.EqualTo(1));
+    }
+
+    [Test]
+    public async Task LoadCommand_WithRemovedListingAlert_ShowsRemovalSpecificGuidance()
+    {
+        // Arrange
+        var client = new FakeListingManagementClient();
+        var removed = CreateListing("Phòng bị gỡ", ListingStatus.Removed);
+        client.Listings.Add(removed);
+        client.ModerationAlerts.Add(CreateAlert(removed, ModerationResolutionAction.RemoveListing));
+        var prompts = new FakeAlertPrompt();
+        var viewModel = CreateViewModel(client, SignedInLandlord(), alerts: prompts);
+
+        // Act
+        await viewModel.LoadCommand.ExecuteAsync(null);
+
+        // Assert
+        Assert.Multiple(() =>
+        {
+            Assert.That(viewModel.HasModerationAlerts, Is.True);
+            Assert.That(
+                viewModel.ModerationAlertGuidance,
+                Does.Contain("không thể chỉnh sửa hay đăng lại"));
+            Assert.That(
+                viewModel.ModerationAlertGuidance,
+                Does.Contain("liên hệ quản trị viên"));
+            Assert.That(prompts.ShownMessages, Has.Count.EqualTo(1));
+            Assert.That(
+                prompts.ShownMessages[0].Message,
+                Does.Contain("hãy xóa tin hoặc liên hệ quản trị viên"));
+        });
+    }
+
+    [Test]
+    public async Task LoadCommand_WhenAlertsEndpointFails_StillShowsListingsWithoutBanner()
+    {
+        // Arrange
+        var client = new FakeListingManagementClient();
+        client.Listings.Add(CreateListing("Phòng A", ListingStatus.Published));
+        client.ModerationAlertsError = new HttpRequestException("alerts down");
+        var prompts = new FakeAlertPrompt();
+        var viewModel = CreateViewModel(client, SignedInLandlord(), alerts: prompts);
+
+        // Act
+        await viewModel.LoadCommand.ExecuteAsync(null);
+
+        // Assert
+        Assert.Multiple(() =>
+        {
+            Assert.That(viewModel.Listings, Has.Count.EqualTo(1));
+            Assert.That(viewModel.Message, Is.Empty);
+            Assert.That(viewModel.HasModerationAlerts, Is.False);
+            Assert.That(prompts.ShownMessages, Is.Empty);
+        });
+    }
+
+    [Test]
+    public async Task PublishCommand_RepublishedListing_ClearsItsModerationWarning()
+    {
+        // Arrange
+        var client = new FakeListingManagementClient();
+        var hidden = CreateListing("Phòng bị ẩn", ListingStatus.Hidden);
+        client.Listings.Add(hidden);
+        client.ModerationAlerts.Add(CreateAlert(hidden, ModerationResolutionAction.HideListing));
+        var viewModel = CreateViewModel(client, SignedInLandlord());
+        await viewModel.LoadCommand.ExecuteAsync(null);
+        var item = viewModel.Listings.Single();
+        Assert.That(item.HasModerationWarning, Is.True);
+
+        // Act
+        await viewModel.PublishCommand.ExecuteAsync(item);
+
+        // Assert
+        Assert.Multiple(() =>
+        {
+            Assert.That(viewModel.Listings.Single().HasModerationWarning, Is.False);
+            Assert.That(viewModel.HasModerationAlerts, Is.False);
+        });
+    }
+
+    private static LandlordModerationAlertDto CreateAlert(
+        ManagedListingDto listing,
+        ModerationResolutionAction action = ModerationResolutionAction.WarnOwner)
+        => new(
+            listing.Id,
+            listing.Title,
+            action,
+            "Giá không đúng thực tế.",
+            new DateTime(2026, 11, 25, 8, 0, 0, DateTimeKind.Utc));
+
     private static MyListingsViewModel CreateViewModel(
         FakeListingManagementClient client,
         FakeTokenStore tokenStore,
         FakeNavigationService? navigation = null,
-        FakeAlertPrompt? alerts = null)
+        FakeAlertPrompt? alerts = null,
+        FakeAckStore? ackStore = null)
         => new(
             client,
             new AuthService(null!, tokenStore),
             navigation ?? new FakeNavigationService(),
-            alerts ?? new FakeAlertPrompt());
+            alerts ?? new FakeAlertPrompt(),
+            ackStore ?? new FakeAckStore());
 
     private static FakeTokenStore SignedInLandlord()
         => new() { AccessToken = "test-token", Role = AppUserRole.Landlord };
@@ -440,11 +572,14 @@ public class MyListingsViewModelTests
     private sealed class FakeListingManagementClient : IListingManagementClient
     {
         public List<ManagedListingDto> Listings { get; } = [];
+        public List<LandlordModerationAlertDto> ModerationAlerts { get; } = [];
         public int GetMineCalls { get; private set; }
+        public int GetModerationAlertsCalls { get; private set; }
         public List<Guid> PublishedIds { get; } = [];
         public List<Guid> UnpublishedIds { get; } = [];
         public List<Guid> DeletedIds { get; } = [];
         public Exception? GetMineError { get; set; }
+        public Exception? ModerationAlertsError { get; set; }
         public Exception? PublishError { get; set; }
         public Exception? UnpublishError { get; set; }
         public Exception? DeleteError { get; set; }
@@ -455,6 +590,15 @@ public class MyListingsViewModelTests
             return GetMineError is { } error
                 ? Task.FromException<IReadOnlyList<ManagedListingDto>>(error)
                 : Task.FromResult<IReadOnlyList<ManagedListingDto>>(Listings.ToArray());
+        }
+
+        public Task<IReadOnlyList<LandlordModerationAlertDto>> GetModerationAlertsAsync(
+            CancellationToken cancellationToken = default)
+        {
+            GetModerationAlertsCalls++;
+            return ModerationAlertsError is { } error
+                ? Task.FromException<IReadOnlyList<LandlordModerationAlertDto>>(error)
+                : Task.FromResult<IReadOnlyList<LandlordModerationAlertDto>>(ModerationAlerts.ToArray());
         }
 
         public Task<ManagedListingDto> GetManagedAsync(Guid id, CancellationToken cancellationToken = default)
@@ -511,6 +655,15 @@ public class MyListingsViewModelTests
             UpdateHouseRulesRequest request,
             CancellationToken cancellationToken = default)
             => throw new NotSupportedException("The MyListings dashboard does not update house rules.");
+    }
+
+    private sealed class FakeAckStore : IModerationAlertAckStore
+    {
+        public string? AcknowledgedKey { get; private set; }
+
+        public string? GetAcknowledgedKey() => AcknowledgedKey;
+
+        public void SetAcknowledgedKey(string key) => AcknowledgedKey = key;
     }
 
     private sealed class FakeTokenStore : ITokenStore
@@ -600,13 +753,17 @@ public class MyListingsViewModelTests
     {
         public bool ConfirmResult { get; set; } = true;
         public int ConfirmCalls { get; private set; }
+        public List<(string Title, string Message)> ShownMessages { get; } = [];
 
         public Task ShowAsync(
             string title,
             string message,
             string dismissText = "OK",
             CancellationToken cancellationToken = default)
-            => Task.CompletedTask;
+        {
+            ShownMessages.Add((title, message));
+            return Task.CompletedTask;
+        }
 
         public Task<bool> ConfirmAsync(
             string title,

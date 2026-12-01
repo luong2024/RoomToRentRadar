@@ -1,3 +1,5 @@
+using CommunityToolkit.Mvvm.Input;
+using RoomToRentRadar.Models;
 using RoomToRentRadar.ViewModels;
 
 namespace RoomToRentRadar.Views;
@@ -5,6 +7,7 @@ namespace RoomToRentRadar.Views;
 public partial class MyListingsPage : ContentPage
 {
     private readonly MyListingsViewModel _model;
+    private OwnedListingItem? _actionItem;
 
     public MyListingsPage(MyListingsViewModel model)
     {
@@ -26,6 +29,47 @@ public partial class MyListingsPage : ContentPage
     {
         _model.DetachAuthSession();
         base.OnDisappearing();
+    }
+
+    private void OnListingActionsClicked(object? sender, EventArgs e)
+    {
+        if (ListingActionsSheet.IsOpen || sender is not Element { BindingContext: OwnedListingItem item })
+            return;
+
+        _actionItem = item;
+        ActionsSheetTitle.Text = item.Title;
+        EditActionRow.IsVisible = item.CanEdit;
+        PublishActionRow.IsVisible = item.CanPublish;
+        UnpublishActionRow.IsVisible = item.CanUnpublish;
+        ListingActionsSheet.Show();
+    }
+
+    private void OnCloseActionsSheetClicked(object? sender, EventArgs e)
+        => ListingActionsSheet.Close();
+
+    private async void OnManagePhotosActionTapped(object? sender, TappedEventArgs e)
+        => await RunListingActionAsync(_model.ManagePhotosCommand);
+
+    private async void OnEditActionTapped(object? sender, TappedEventArgs e)
+        => await RunListingActionAsync(_model.EditCommand);
+
+    private async void OnPublishActionTapped(object? sender, TappedEventArgs e)
+        => await RunListingActionAsync(_model.PublishCommand);
+
+    private async void OnUnpublishActionTapped(object? sender, TappedEventArgs e)
+        => await RunListingActionAsync(_model.UnpublishCommand);
+
+    private async void OnDeleteActionTapped(object? sender, TappedEventArgs e)
+        => await RunListingActionAsync(_model.DeleteCommand);
+
+    private async Task RunListingActionAsync(IAsyncRelayCommand command)
+    {
+        var item = _actionItem;
+        ListingActionsSheet.Close();
+        if (item is null)
+            return;
+
+        await command.ExecuteAsync(item);
     }
 
     private async void OnRefreshing(object? sender, EventArgs e)

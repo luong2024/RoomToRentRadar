@@ -1,6 +1,6 @@
 using RoomToRentRadar.Helpers;
 using RoomToRentRadar.Models;
-using RoomToRentRadar.Shared.Amenities;
+using RoomToRentRadar.Shared.Nearby;
 
 namespace RoomToRentRadarUnitTests;
 
@@ -135,5 +135,12 @@ public class AmenityClustererTests
     }
 
     private static MapAmenityMarkerItem Marker(string name, double distanceKm, double lat, double lng)
-        => new(new NearbyAmenityDto($"place-{name}", name, AmenityCategory.Education, lat, lng, distanceKm, null, null));
+        => new(new NearbyAmenityItemDto(
+            name,
+            AmenityCategory.Education,
+            (int)Math.Round(distanceKm * 1000d, MidpointRounding.AwayFromZero),
+            lat,
+            lng,
+            null,
+            null));
 }

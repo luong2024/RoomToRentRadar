@@ -1,18 +1,13 @@
 using System.Globalization;
 using System.Net;
 using System.Net.Http.Json;
-using RoomToRentRadar.Shared.Amenities;
+using RoomToRentRadar.Shared.Nearby;
 using RoomToRentRadar.Shared.Serialization;
 
 namespace RoomToRentRadar.Services.Api;
 
 public sealed class AmenitiesApiClient(HttpClient httpClient) : IAmenitiesApiClient
 {
-    public Task<AmenitiesFetchResult> GetForListingAsync(
-        Guid listingId,
-        CancellationToken cancellationToken = default)
-        => SendAsync($"api/v1/listings/{listingId}/amenities", cancellationToken);
-
     public Task<AmenitiesFetchResult> GetForAreaAsync(
         double lat,
         double lng,
@@ -41,7 +36,7 @@ public sealed class AmenitiesApiClient(HttpClient httpClient) : IAmenitiesApiCli
 
         switch (response.StatusCode)
         {
-            // A gone listing or one without coordinates simply hides the section.
+            // An area off the map or without usable coordinates hides the layer.
             case HttpStatusCode.NotFound:
                 return new AmenitiesFetchResult(AmenitiesFetchOutcome.NotFound, null);
 
@@ -57,7 +52,7 @@ public sealed class AmenitiesApiClient(HttpClient httpClient) : IAmenitiesApiCli
 
         response.EnsureSuccessStatusCode();
 
-        var amenities = await response.Content.ReadFromJsonAsync<NearbyAmenitiesResponse>(
+        var amenities = await response.Content.ReadFromJsonAsync<NearbyAmenitiesDto>(
             ApiJson.Options,
             cancellationToken);
 

@@ -1,5 +1,6 @@
 using System.Globalization;
 using RoomToRentRadar.Constants;
+using RoomToRentRadar.Models;
 using RoomToRentRadar.Services;
 using RoomToRentRadar.Services.Auth;
 using RoomToRentRadar.Services.ErrorHandling;
@@ -1057,6 +1058,66 @@ public class RoomDetailViewModelTests
         });
     }
 
+    [Test]
+    public void IsReportVisible_WhenSignedInAsStudent_ReturnsTrue()
+    {
+        var viewModel = CreateViewModel(
+            new FakeApiClient(new ListingDetailFetchResult(ListingDetailFetchOutcome.Found, CreateDetail(DateTime.UtcNow))),
+            new FakeErrorHandler(),
+            new FakeNavigationService(),
+            authService: CreateSignedInAuthService(AppUserRole.Student));
+
+        Assert.That(viewModel.IsReportVisible, Is.True);
+    }
+
+    [Test]
+    public void IsReportVisible_WhenSignedInAsLandlord_ReturnsFalse()
+    {
+        var viewModel = CreateViewModel(
+            new FakeApiClient(new ListingDetailFetchResult(ListingDetailFetchOutcome.Found, CreateDetail(DateTime.UtcNow))),
+            new FakeErrorHandler(),
+            new FakeNavigationService(),
+            authService: CreateSignedInAuthService(AppUserRole.Landlord));
+
+        Assert.That(viewModel.IsReportVisible, Is.False);
+    }
+
+    [Test]
+    public void IsReportVisible_WhenSignedOut_ReturnsFalse()
+    {
+        var viewModel = CreateViewModel(
+            new FakeApiClient(new ListingDetailFetchResult(ListingDetailFetchOutcome.Found, CreateDetail(DateTime.UtcNow))),
+            new FakeErrorHandler(),
+            new FakeNavigationService());
+
+        Assert.That(viewModel.IsReportVisible, Is.False);
+    }
+
+    [Test]
+    public async Task RefreshFavourite_AfterSigningInAsStudent_RaisesReportVisibilityChanged()
+    {
+        var authService = CreateSignedOutAuthService();
+        var viewModel = CreateViewModel(
+            new FakeApiClient(new ListingDetailFetchResult(ListingDetailFetchOutcome.Found, CreateDetail(DateTime.UtcNow))),
+            new FakeErrorHandler(),
+            new FakeNavigationService(),
+            authService: authService);
+        ApplyListingId(viewModel, ListingId);
+        await AwaitAutoStartedLoadAsync(viewModel);
+
+        var notifiedProperties = new List<string?>();
+        viewModel.PropertyChanged += (_, args) => notifiedProperties.Add(args.PropertyName);
+
+        await authService.SignInAsync("student@test.local", "Password@123");
+        await viewModel.RefreshFavouriteCommand.ExecuteAsync(null);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(viewModel.IsReportVisible, Is.True);
+            Assert.That(notifiedProperties, Does.Contain(nameof(RoomDetailViewModel.IsReportVisible)));
+        });
+    }
+
     private static async Task<RoomDetailViewModel> LoadViewModelWithGalleryAsync(ListingPhotoDto[] photos)
     {
         var photosApiClient = new FakePhotosApiClient
@@ -1099,7 +1160,8 @@ public class RoomDetailViewModelTests
         FakeFavouritesService? favouritesService = null,
         FakeUndoService? undoService = null,
         RoomReportViewModel? reportViewModel = null,
-        FakePhotosApiClient? photosApiClient = null)
+        FakePhotosApiClient? photosApiClient = null,
+        AuthService? authService = null)
         => new(
             apiClient,
             photosApiClient ?? new FakePhotosApiClient(),
@@ -1107,11 +1169,24 @@ public class RoomDetailViewModelTests
             navigationService,
             favouritesService ?? new FakeFavouritesService(),
             undoService ?? new FakeUndoService(),
+            authService ?? CreateSignedOutAuthService(),
             reportViewModel ?? new RoomReportViewModel(
                 new FakeListingReportsClient(),
                 navigationService,
                 errorHandler,
                 new FakeAlertPrompt()));
+
+    private static AuthService CreateSignedOutAuthService()
+        => new(new FakeAuthApiClient(), new FakeAuthTokenStore());
+
+    private static AuthService CreateSignedInAuthService(AppUserRole role)
+    {
+        var service = new AuthService(
+            new FakeAuthApiClient(),
+            new FakeAuthTokenStore { AccessToken = "token", Role = role });
+        service.EnsureSignedInAsync().GetAwaiter().GetResult();
+        return service;
+    }
 
     private static FavouriteRoomDto CreateFavourite(Guid listingId)
         => new(
@@ -1180,6 +1255,67 @@ public class RoomDetailViewModelTests
         Assert.That(executionTask, Is.Not.Null, "Applying a valid listing id should start the load automatically.");
 
         return executionTask!;
+    }
+
+    private sealed class FakeAuthTokenStore : ITokenStore
+    {
+        public string? AccessToken { get; set; }
+
+        public AppUserRole? Role { get; set; }
+
+        public Task<string?> GetAccessTokenAsync(CancellationToken cancellationToken = default)
+            => Task.FromResult(AccessToken);
+
+        public Task<AppUserRole?> GetRoleAsync(CancellationToken cancellationToken = default)
+            => Task.FromResult(Role);
+
+        public Task SaveAsync(
+            string accessToken,
+            DateTime expiresAt,
+            AppUserRole role,
+            CancellationToken cancellationToken = default)
+        {
+            AccessToken = accessToken;
+            Role = role;
+            return Task.CompletedTask;
+        }
+
+        public Task ClearAsync(CancellationToken cancellationToken = default)
+        {
+            AccessToken = null;
+            Role = null;
+            return Task.CompletedTask;
+        }
+    }
+
+    private sealed class FakeAuthApiClient : IAuthApiClient
+    {
+        public LoginResponse? LoginResult { get; set; } = new(
+            "token",
+            DateTime.UtcNow.AddDays(1),
+            "Student Tester",
+            AppUserRoleWire.Student);
+
+        public Task<LoginResponse?> LoginAsync(
+            LoginRequest request,
+            CancellationToken cancellationToken = default)
+            => Task.FromResult(LoginResult);
+
+        public Task<RegisterChallengeResponse> BeginRegistrationAsync(
+            RegisterRequest request,
+            CancellationToken cancellationToken = default)
+            => throw new NotSupportedException();
+
+        public Task<LoginResponse> VerifyRegistrationAsync(
+            VerifyRegistrationRequest request,
+            CancellationToken cancellationToken = default)
+            => throw new NotSupportedException();
+
+        public Task<LoginResponse?> DemoLoginAsync(CancellationToken cancellationToken = default)
+            => Task.FromResult<LoginResponse?>(null);
+
+        public Task LogoutAsync(CancellationToken cancellationToken = default)
+            => Task.CompletedTask;
     }
 
     private sealed class FakeApiClient : IApiClient

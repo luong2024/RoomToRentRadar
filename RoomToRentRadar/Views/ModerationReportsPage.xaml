@@ -1,0 +1,254 @@
+<?xml version="1.0" encoding="utf-8" ?>
+<ContentPage xmlns="http://schemas.microsoft.com/dotnet/2021/maui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2009/xaml"
+             xmlns:vm="clr-namespace:RoomToRentRadar.ViewModels"
+             xmlns:models="clr-namespace:RoomToRentRadar.Models"
+             xmlns:controls="clr-namespace:RoomToRentRadar.Controls"
+             xmlns:buttons="clr-namespace:Syncfusion.Maui.Toolkit.Buttons;assembly=Syncfusion.Maui.Toolkit"
+             xmlns:progressBar="clr-namespace:Syncfusion.Maui.Toolkit.ProgressBar;assembly=Syncfusion.Maui.Toolkit"
+             x:Class="RoomToRentRadar.Views.ModerationReportsPage"
+             x:DataType="vm:ModerationReportsViewModel"
+             Title="Báo cáo vi phạm"
+             SafeAreaEdges="Container">
+    <ContentPage.Resources>
+        <Color x:Key="WarmAccentDark">#F2B872</Color>
+    </ContentPage.Resources>
+
+    <Grid>
+        <controls:LiquidBackdropView />
+
+        <Grid RowDefinitions="Auto,Auto,*" RowSpacing="0" HorizontalOptions="Fill">
+            <!-- Floating Liquid Glass Header -->
+            <ContentView Padding="16,10,16,6">
+                <Border Style="{StaticResource LiquidFloatingPanel}" Padding="14,10" MaximumWidthRequest="1020">
+                    <Grid ColumnDefinitions="Auto,*" ColumnSpacing="10">
+                        <Image Source="radar_mark.png" WidthRequest="36" HeightRequest="36" VerticalOptions="Center" />
+                        <VerticalStackLayout Grid.Column="1" Spacing="1" VerticalOptions="Center">
+                            <Label Text="KIỂM DUYỆT · BÁO CÁO"
+                                   Style="{StaticResource Eyebrow}"
+                                   TextColor="{AppThemeBinding Light={StaticResource Brand}, Dark={StaticResource BrandDark}}" />
+                            <Label Text="Báo cáo vi phạm"
+                                   Style="{StaticResource ScreenTitle}" FontSize="19"
+                                   SemanticProperties.HeadingLevel="Level1" />
+                        </VerticalStackLayout>
+                    </Grid>
+                </Border>
+            </ContentView>
+
+            <!-- Row 1: Progress, Message & Summary -->
+            <VerticalStackLayout Grid.Row="1" Padding="20,12,20,8" Spacing="10"
+                                 MaximumWidthRequest="1020" HorizontalOptions="Fill">
+                <progressBar:SfLinearProgressBar IsIndeterminate="{Binding IsBusy}" IsVisible="{Binding IsBusy}" />
+
+                <Border Padding="14,10" StrokeShape="RoundRectangle 14"
+                        IsVisible="{Binding ShowMessageBanner}" StrokeThickness="1"
+                        Stroke="{StaticResource AvailableBorder}"
+                        BackgroundColor="{AppThemeBinding Light={StaticResource AvailableBg}, Dark={StaticResource AvailableBgDark}}">
+                    <Label Text="{Binding Message}" FontFamily="FontSemiBold" FontSize="12.5"
+                           TextColor="{AppThemeBinding Light={StaticResource Available}, Dark={StaticResource AvailableDark}}"
+                           SemanticProperties.Description="Thông báo kiểm duyệt báo cáo" />
+                </Border>
+
+                <Border Padding="12,6" StrokeThickness="0" StrokeShape="RoundRectangle 14"
+                        HorizontalOptions="Start"
+                        IsVisible="{Binding IsContentState}"
+                        BackgroundColor="{AppThemeBinding Light={StaticResource AccentSoft}, Dark={StaticResource AccentSoftDark}}">
+                    <Label Text="{Binding QueueSummaryText}"
+                           AutomationId="ModerationReportsSummary"
+                           FontFamily="FontSemiBold" FontSize="12"
+                           TextColor="{AppThemeBinding Light={StaticResource AccentPressed}, Dark={StaticResource AccentDark}}" />
+                </Border>
+            </VerticalStackLayout>
+
+            <!-- Loading -->
+            <VerticalStackLayout Grid.Row="2" IsVisible="{Binding IsLoadingState}" Spacing="12"
+                                 VerticalOptions="Center" HorizontalOptions="Center" Padding="24">
+                <ActivityIndicator IsRunning="{Binding IsLoadingState}" Color="{StaticResource Accent}" />
+                <Label Text="Đang tải hàng đợi báo cáo…" Style="{StaticResource Caption}" FontSize="13" />
+            </VerticalStackLayout>
+
+            <!-- Signed out -->
+            <ScrollView Grid.Row="2" Padding="20" IsVisible="{Binding IsSignedOutState}">
+                <Border Padding="24,28" StrokeShape="RoundRectangle 22" VerticalOptions="Start" MaximumWidthRequest="460" HorizontalOptions="Fill">
+                    <VerticalStackLayout Spacing="14">
+                        <Label Text="CẦN ĐĂNG NHẬP" Style="{StaticResource Eyebrow}"
+                               TextColor="{AppThemeBinding Light={StaticResource Accent}, Dark={StaticResource AccentDark}}" />
+                        <Label Text="Đăng nhập để xử lý báo cáo" FontSize="22" FontFamily="FontSemiBold" />
+                        <Label Text="Hàng đợi báo cáo vi phạm chỉ dành cho điều hành viên và quản trị viên."
+                               Style="{StaticResource Caption}" FontSize="13.5" LineHeight="1.35" />
+                        <buttons:SfButton Text="Đăng nhập" Command="{Binding SignInCommand}" HorizontalOptions="Fill"
+                                          AutomationId="ModerationReportsSignIn" />
+                    </VerticalStackLayout>
+                </Border>
+            </ScrollView>
+
+            <!-- Denied -->
+            <ScrollView Grid.Row="2" Padding="20" IsVisible="{Binding IsDeniedState}">
+                <Border Padding="24,28" StrokeShape="RoundRectangle 22" VerticalOptions="Start" MaximumWidthRequest="460" HorizontalOptions="Fill">
+                    <VerticalStackLayout Spacing="12">
+                        <Label Text="KHÔNG CÓ QUYỀN TRUY CẬP" Style="{StaticResource Eyebrow}"
+                               TextColor="{AppThemeBinding Light={StaticResource Danger}, Dark={StaticResource DangerDark}}" />
+                        <Label Text="Tài khoản của bạn không thể kiểm duyệt" FontSize="22" FontFamily="FontSemiBold" />
+                        <Label Text="Tính năng này dành cho tài khoản điều hành viên hoặc quản trị viên. Hãy đăng nhập bằng tài khoản phù hợp."
+                               Style="{StaticResource Caption}" FontSize="13.5" LineHeight="1.35" />
+                    </VerticalStackLayout>
+                </Border>
+            </ScrollView>
+
+            <!-- Error -->
+            <ScrollView Grid.Row="2" Padding="20" IsVisible="{Binding IsErrorState}">
+                <Border Padding="24,28" StrokeShape="RoundRectangle 22" VerticalOptions="Start" MaximumWidthRequest="460" HorizontalOptions="Fill">
+                    <VerticalStackLayout Spacing="12">
+                        <Label Text="Chưa tải được hàng đợi báo cáo" FontSize="22" FontFamily="FontSemiBold" />
+                        <Label Text="{Binding Message}" Style="{StaticResource Caption}" FontSize="13.5" LineHeight="1.35" />
+                        <buttons:SfButton Text="Thử lại" Command="{Binding LoadCommand}" HorizontalOptions="Start" />
+                    </VerticalStackLayout>
+                </Border>
+            </ScrollView>
+
+            <!-- Empty -->
+            <ScrollView Grid.Row="2" Padding="20" IsVisible="{Binding IsEmptyState}">
+                <Border Padding="24,28" StrokeShape="RoundRectangle 22" VerticalOptions="Start" MaximumWidthRequest="480" HorizontalOptions="Fill">
+                    <VerticalStackLayout Spacing="12" HorizontalOptions="Center">
+                        <Border BackgroundColor="{AppThemeBinding Light={StaticResource AccentSoft}, Dark={StaticResource AccentSoftDark}}"
+                                Padding="14" StrokeThickness="0" StrokeShape="RoundRectangle 18" HorizontalOptions="Center">
+                            <Image Source="radar_mark.png" WidthRequest="28" HeightRequest="28" />
+                        </Border>
+                        <Label Text="{Binding EmptyTitleText}" FontFamily="FontSemiBold" FontSize="17" HorizontalTextAlignment="Center" />
+                        <Label Text="{Binding EmptySubtitleText}" Style="{StaticResource Caption}" FontSize="13" HorizontalTextAlignment="Center" />
+                    </VerticalStackLayout>
+                </Border>
+            </ScrollView>
+
+            <!-- Report group cards with pull-to-refresh -->
+            <RefreshView Grid.Row="2"
+                         IsVisible="{Binding IsContentState}"
+                         Refreshing="OnRefreshing"
+                         RefreshColor="{AppThemeBinding Light={StaticResource Brand}, Dark={StaticResource BrandDark}}">
+                <ScrollView>
+                    <VerticalStackLayout Padding="20,6,20,116" Spacing="18"
+                                         MaximumWidthRequest="1020" HorizontalOptions="Fill">
+                        <VerticalStackLayout Spacing="14" BindableLayout.ItemsSource="{Binding Items}">
+                            <BindableLayout.ItemTemplate>
+                                <DataTemplate x:DataType="models:ModerationReportGroupItem">
+                                    <Border Padding="0" StrokeThickness="1" StrokeShape="RoundRectangle 20"
+                                            Stroke="{AppThemeBinding Light={StaticResource Line}, Dark={StaticResource LineDark}}"
+                                            BackgroundColor="{AppThemeBinding Light={StaticResource Surface}, Dark={StaticResource SurfaceDark}}">
+                                        <Border.GestureRecognizers>
+                                            <TapGestureRecognizer
+                                                Command="{Binding OpenReviewCommand, Source={RelativeSource AncestorType={x:Type vm:ModerationReportsViewModel}}, x:DataType=vm:ModerationReportsViewModel}"
+                                                CommandParameter="{Binding .}" />
+                                        </Border.GestureRecognizers>
+
+                                        <VerticalStackLayout Spacing="0">
+                                            <!-- Status ribbon -->
+                                            <Border Padding="18,11" StrokeThickness="0" StrokeShape="RoundRectangle 20,20,0,0"
+                                                    BackgroundColor="{AppThemeBinding Light={StaticResource SoftSurface}, Dark={StaticResource SoftSurfaceDark}}">
+                                                <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="8">
+                                                    <Border Padding="11,4" StrokeThickness="0" StrokeShape="RoundRectangle 10"
+                                                            VerticalOptions="Center"
+                                                            BackgroundColor="{AppThemeBinding Light={StaticResource WarmSoft}, Dark={StaticResource WarmSoftDark}}">
+                                                        <Border.Triggers>
+                                                            <DataTrigger TargetType="Border" Binding="{Binding IsHiddenOrRemovedListing}" Value="True">
+                                                                <Setter Property="BackgroundColor" Value="{AppThemeBinding Light={StaticResource DangerSoft}, Dark={StaticResource DangerSoftDark}}" />
+                                                            </DataTrigger>
+                                                            <DataTrigger TargetType="Border" Binding="{Binding IsPublishedListing}" Value="True">
+                                                                <Setter Property="BackgroundColor" Value="{AppThemeBinding Light={StaticResource AvailableBg}, Dark={StaticResource AvailableBgDark}}" />
+                                                            </DataTrigger>
+                                                        </Border.Triggers>
+                                                        <Label Text="{Binding StatusText}" FontFamily="FontSemiBold" FontSize="12"
+                                                               TextColor="{AppThemeBinding Light={StaticResource WarmAccent}, Dark={StaticResource WarmAccentDark}}">
+                                                            <Label.Triggers>
+                                                                <DataTrigger TargetType="Label" Binding="{Binding IsHiddenOrRemovedListing}" Value="True">
+                                                                    <Setter Property="TextColor" Value="{AppThemeBinding Light={StaticResource Danger}, Dark={StaticResource DangerDark}}" />
+                                                                </DataTrigger>
+                                                                <DataTrigger TargetType="Label" Binding="{Binding IsPublishedListing}" Value="True">
+                                                                    <Setter Property="TextColor" Value="{AppThemeBinding Light={StaticResource Available}, Dark={StaticResource AvailableDark}}" />
+                                                                </DataTrigger>
+                                                            </Label.Triggers>
+                                                        </Label>
+                                                    </Border>
+
+                                                    <Label Grid.Column="1" Text="{Binding OldestReportText}"
+                                                           Style="{StaticResource Caption}" FontSize="12"
+                                                           VerticalOptions="Center" HorizontalTextAlignment="End" />
+                                                </Grid>
+                                            </Border>
+
+                                            <BoxView HeightRequest="1" Color="{AppThemeBinding Light={StaticResource SubtleLine}, Dark={StaticResource LineDark}}" />
+
+                                            <!-- Card body -->
+                                            <VerticalStackLayout Padding="18" Spacing="14">
+                                                <Label Text="{Binding Title}" FontFamily="FontSemiBold" FontSize="17"
+                                                       CharacterSpacing="-0.3"
+                                                       TextColor="{AppThemeBinding Light={StaticResource Ink}, Dark={StaticResource InkDark}}" />
+
+                                                <Grid ColumnDefinitions="Auto,*" ColumnSpacing="12">
+                                                    <Border Padding="12,7" StrokeThickness="0" StrokeShape="RoundRectangle 12"
+                                                            VerticalOptions="Center"
+                                                            BackgroundColor="{AppThemeBinding Light={StaticResource AccentSoft}, Dark={StaticResource AccentSoftDark}}">
+                                                        <Label Text="{Binding TotalReportsText}" FontFamily="FontSemiBold" FontSize="13"
+                                                               TextColor="{AppThemeBinding Light={StaticResource AccentPressed}, Dark={StaticResource AccentDark}}" />
+                                                    </Border>
+
+                                                    <Border Grid.Column="1" Padding="12,7" StrokeThickness="1" StrokeShape="RoundRectangle 12"
+                                                            VerticalOptions="Center"
+                                                            Stroke="{AppThemeBinding Light={StaticResource Line}, Dark={StaticResource LineDark}}"
+                                                            BackgroundColor="Transparent">
+                                                        <Border.Triggers>
+                                                            <DataTrigger TargetType="Border" Binding="{Binding HasActiveClaim}" Value="True">
+                                                                <Setter Property="BackgroundColor" Value="{AppThemeBinding Light={StaticResource WarmSoft}, Dark={StaticResource WarmSoftDark}}" />
+                                                                <Setter Property="Stroke" Value="{StaticResource WarmAccentBrush}" />
+                                                            </DataTrigger>
+                                                        </Border.Triggers>
+                                                        <Label Text="{Binding ClaimText}" FontFamily="FontSemiBold" FontSize="12"
+                                                               MaxLines="1" LineBreakMode="TailTruncation"
+                                                               TextColor="{AppThemeBinding Light={StaticResource Muted}, Dark={StaticResource MutedDark}}">
+                                                            <Label.Triggers>
+                                                                <DataTrigger TargetType="Label" Binding="{Binding HasActiveClaim}" Value="True">
+                                                                    <Setter Property="TextColor" Value="{AppThemeBinding Light={StaticResource WarmAccent}, Dark={StaticResource WarmAccentDark}}" />
+                                                                </DataTrigger>
+                                                            </Label.Triggers>
+                                                        </Label>
+                                                    </Border>
+                                                </Grid>
+
+                                                <FlexLayout Wrap="Wrap" Direction="Row"
+                                                            BindableLayout.ItemsSource="{Binding Reasons}">
+                                                    <BindableLayout.ItemTemplate>
+                                                        <DataTemplate x:DataType="models:ModerationReasonItem">
+                                                            <Border Margin="0,0,8,8" Padding="10,5" StrokeThickness="1"
+                                                                    StrokeShape="RoundRectangle 12"
+                                                                    Stroke="{AppThemeBinding Light={StaticResource SubtleLine}, Dark={StaticResource LineDark}}"
+                                                                    BackgroundColor="{AppThemeBinding Light={StaticResource Canvas}, Dark={StaticResource SurfaceElevatedDark}}">
+                                                                <HorizontalStackLayout Spacing="4">
+                                                                    <Label Text="{Binding Label}" FontFamily="FontSemiBold" FontSize="12"
+                                                                           TextColor="{AppThemeBinding Light={StaticResource BodyInk}, Dark={StaticResource InkDark}}" />
+                                                                    <Label Text="{Binding CountText}" FontSize="12"
+                                                                           TextColor="{AppThemeBinding Light={StaticResource Muted}, Dark={StaticResource MutedDark}}" />
+                                                                </HorizontalStackLayout>
+                                                            </Border>
+                                                        </DataTemplate>
+                                                    </BindableLayout.ItemTemplate>
+                                                </FlexLayout>
+
+                                                <Label Text="Chạm để xem chi tiết và xử lý  →"
+                                                       FontFamily="FontSemiBold" FontSize="12.5"
+                                                       TextColor="{AppThemeBinding Light={StaticResource Accent}, Dark={StaticResource AccentDark}}" />
+                                            </VerticalStackLayout>
+                                        </VerticalStackLayout>
+                                    </Border>
+                                </DataTemplate>
+                            </BindableLayout.ItemTemplate>
+                        </VerticalStackLayout>
+
+                        <buttons:SfButton Text="{Binding LoadMoreText}" Command="{Binding LoadMoreCommand}"
+                                          Style="{StaticResource OutlineSfButton}" HorizontalOptions="Center"
+                                          IsVisible="{Binding HasMore}" Padding="24,0" HeightRequest="44"
+                                          AutomationId="ModerationReportsLoadMore" />
+                    </VerticalStackLayout>
+                </ScrollView>
+            </RefreshView>
+        </Grid>
+    </Grid>
+</ContentPage>

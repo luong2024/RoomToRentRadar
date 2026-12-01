@@ -2,7 +2,7 @@ using System.Net;
 using System.Text;
 using System.Text.Json;
 using RoomToRentRadar.Services.Api;
-using RoomToRentRadar.Shared.Amenities;
+using RoomToRentRadar.Shared.Nearby;
 using RoomToRentRadar.Shared.Serialization;
 
 namespace RoomToRentRadarUnitTests;
@@ -10,38 +10,6 @@ namespace RoomToRentRadarUnitTests;
 [TestFixture]
 public class AmenitiesApiClientTests
 {
-    private static readonly Guid ListingId = Guid.Parse("5b6c7d8e-9f00-4a1b-8c2d-3e4f5a6b7c8d");
-
-    [Test]
-    public async Task GetForListingAsync_UsesListingAmenitiesEndpointAndReadsGroups()
-    {
-        var handler = new StubHandler(request =>
-        {
-            Assert.That(request.Method, Is.EqualTo(HttpMethod.Get));
-            Assert.That(
-                request.RequestUri!.AbsolutePath,
-                Is.EqualTo($"/api/v1/listings/{ListingId}/amenities"));
-            return Task.FromResult(JsonResponse(Response()));
-        });
-
-        var result = await Client(handler).GetForListingAsync(ListingId);
-
-        Assert.Multiple(() =>
-        {
-            Assert.That(result.Outcome, Is.EqualTo(AmenitiesFetchOutcome.Found));
-            Assert.That(result.Amenities, Is.Not.Null);
-            Assert.That(result.Amenities!.Attribution, Is.EqualTo("Powered by Google"));
-            Assert.That(result.Amenities.Stale, Is.True);
-            Assert.That(result.Amenities.Unavailable, Is.False);
-            Assert.That(result.Amenities.Groups, Has.Count.EqualTo(2));
-            Assert.That(result.Amenities.Groups[0].Category, Is.EqualTo(AmenityCategory.Education));
-            Assert.That(result.Amenities.Groups[0].RadiusKm, Is.EqualTo(3d));
-            Assert.That(result.Amenities.Groups[0].Items[0].Name, Is.EqualTo("Trường ĐH Bách Khoa"));
-            Assert.That(result.Amenities.Groups[0].Items[0].DistanceKm, Is.EqualTo(0.3));
-            Assert.That(result.Amenities.Groups[1].Category, Is.EqualTo(AmenityCategory.FoodLeisure));
-        });
-    }
-
     [Test]
     public async Task GetForAreaAsync_SendsInvariantCoordinatesAndCategoryWireValues()
     {
@@ -52,7 +20,7 @@ public class AmenitiesApiClientTests
             return Task.FromResult(JsonResponse(Response()));
         });
 
-        await Client(handler).GetForAreaAsync(
+        var result = await Client(handler).GetForAreaAsync(
             10.703,
             106.703,
             [AmenityCategory.Education, AmenityCategory.FoodLeisure]);
@@ -62,6 +30,17 @@ public class AmenitiesApiClientTests
             Assert.That(requestedUri!.AbsolutePath, Is.EqualTo("/api/v1/amenities/nearby"));
             Assert.That(requestedUri.Query, Is.EqualTo(
                 "?lat=10.703&lng=106.703&categories=education,food_leisure"));
+            Assert.That(result.Outcome, Is.EqualTo(AmenitiesFetchOutcome.Found));
+            Assert.That(result.Amenities, Is.Not.Null);
+            Assert.That(result.Amenities!.Attribution, Is.EqualTo("Powered by Google"));
+            Assert.That(result.Amenities.Stale, Is.True);
+            Assert.That(result.Amenities.Unavailable, Is.False);
+            Assert.That(result.Amenities.Groups, Has.Count.EqualTo(2));
+            Assert.That(result.Amenities.Groups[0].Category, Is.EqualTo(AmenityCategory.Education));
+            Assert.That(result.Amenities.Groups[0].RadiusKm, Is.EqualTo(3d));
+            Assert.That(result.Amenities.Groups[0].Items[0].Name, Is.EqualTo("Trường ĐH Bách Khoa"));
+            Assert.That(result.Amenities.Groups[0].Items[0].DistanceM, Is.EqualTo(300));
+            Assert.That(result.Amenities.Groups[1].Category, Is.EqualTo(AmenityCategory.FoodLeisure));
         });
     }
 
@@ -81,28 +60,28 @@ public class AmenitiesApiClientTests
     }
 
     [Test]
-    public async Task GetForListingAsync_NotFound_ReturnsNotFoundOutcome()
+    public async Task GetForAreaAsync_NotFound_ReturnsNotFoundOutcome()
     {
         var handler = new StubHandler(_ => Task.FromResult(new HttpResponseMessage(HttpStatusCode.NotFound)));
 
-        var result = await Client(handler).GetForListingAsync(ListingId);
+        var result = await Client(handler).GetForAreaAsync(10.7, 106.7);
 
         Assert.That(result.Outcome, Is.EqualTo(AmenitiesFetchOutcome.NotFound));
     }
 
     [Test]
-    public async Task GetForListingAsync_UnprocessableEntity_ReturnsMissingCoordinatesOutcome()
+    public async Task GetForAreaAsync_UnprocessableEntity_ReturnsMissingCoordinatesOutcome()
     {
         var handler = new StubHandler(_ => Task.FromResult(
             new HttpResponseMessage(HttpStatusCode.UnprocessableEntity)));
 
-        var result = await Client(handler).GetForListingAsync(ListingId);
+        var result = await Client(handler).GetForAreaAsync(10.7, 106.7);
 
         Assert.That(result.Outcome, Is.EqualTo(AmenitiesFetchOutcome.MissingCoordinates));
     }
 
     [Test]
-    public async Task GetForListingAsync_TooManyRequests_ReturnsRetryAfter()
+    public async Task GetForAreaAsync_TooManyRequests_ReturnsRetryAfter()
     {
         var handler = new StubHandler(_ =>
         {
@@ -112,7 +91,7 @@ public class AmenitiesApiClientTests
             return Task.FromResult(response);
         });
 
-        var result = await Client(handler).GetForListingAsync(ListingId);
+        var result = await Client(handler).GetForAreaAsync(10.7, 106.7);
 
         Assert.Multiple(() =>
         {
@@ -122,30 +101,30 @@ public class AmenitiesApiClientTests
     }
 
     [Test]
-    public void GetForListingAsync_ServerError_Throws()
+    public void GetForAreaAsync_ServerError_Throws()
     {
         var handler = new StubHandler(_ => Task.FromResult(
             new HttpResponseMessage(HttpStatusCode.InternalServerError)));
 
-        Assert.ThrowsAsync<HttpRequestException>(() => Client(handler).GetForListingAsync(ListingId));
+        Assert.ThrowsAsync<HttpRequestException>(() => Client(handler).GetForAreaAsync(10.7, 106.7));
     }
 
     private static AmenitiesApiClient Client(HttpMessageHandler handler)
         => new(new HttpClient(handler) { BaseAddress = new Uri("http://localhost/") });
 
-    private static NearbyAmenitiesResponse Response() => new(
+    private static NearbyAmenitiesDto Response() => new(
         new DateTime(2026, 11, 30, 8, 0, 0, DateTimeKind.Utc),
         Stale: true,
         Unavailable: false,
         "Powered by Google",
         [
-            new AmenityGroupDto(AmenityCategory.Education, 3d,
+            new NearbyAmenityGroupDto(AmenityCategory.Education, 3d,
             [
-                new NearbyAmenityDto(
-                    "place-1", "Trường ĐH Bách Khoa", AmenityCategory.Education,
-                    10.7725, 106.6578, 0.3, "268 Lý Thường Kiệt", 4.6)
+                new NearbyAmenityItemDto(
+                    "Trường ĐH Bách Khoa", AmenityCategory.Education, 300,
+                    10.7725, 106.6578, "268 Lý Thường Kiệt", 4.6)
             ]),
-            new AmenityGroupDto(AmenityCategory.FoodLeisure, 1d, [])
+            new NearbyAmenityGroupDto(AmenityCategory.FoodLeisure, 1d, [])
         ]);
 
     private static HttpResponseMessage JsonResponse<T>(T value) => new(HttpStatusCode.OK)

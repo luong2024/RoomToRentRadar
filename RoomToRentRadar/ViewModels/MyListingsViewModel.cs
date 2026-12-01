@@ -7,18 +7,28 @@ using RoomToRentRadar.Services.Api;
 using RoomToRentRadar.Services.Auth;
 using RoomToRentRadar.Services.Interactions;
 using RoomToRentRadar.Services.Navigation;
+using RoomToRentRadar.Services.Storage;
 using RoomToRentRadar.Shared.Listings;
+using RoomToRentRadar.Shared.Moderation;
 
 namespace RoomToRentRadar.ViewModels;
 
 public partial class MyListingsViewModel : ObservableObject
 {
+    private const string DefaultModerationAlertGuidance =
+        "Mở tin để chỉnh sửa hoặc đăng lại. Cảnh báo sẽ biến mất sau khi tin được cập nhật.";
+
+    private const string RemovedListingAlertGuidance =
+        "Tin đã bị gỡ không thể chỉnh sửa hay đăng lại. Bạn có thể xóa tin hoặc liên hệ quản trị viên để khiếu nại.";
+
     private readonly IListingManagementClient _client;
     private readonly AuthService _auth;
     private readonly INavigationService _navigation;
     private readonly IAlertPrompt _alerts;
+    private readonly IModerationAlertAckStore _ackStore;
     private readonly SynchronizationContext? _uiContext;
     private readonly List<OwnedListingItem> _allListings = [];
+    private readonly Dictionary<Guid, LandlordModerationAlertDto> _moderationAlerts = [];
     private bool _confirming;
     private bool _isAuthSubscribed;
 
@@ -26,12 +36,14 @@ public partial class MyListingsViewModel : ObservableObject
         IListingManagementClient client,
         AuthService auth,
         INavigationService navigation,
-        IAlertPrompt alerts)
+        IAlertPrompt alerts,
+        IModerationAlertAckStore ackStore)
     {
         _client = client;
         _auth = auth;
         _navigation = navigation;
         _alerts = alerts;
+        _ackStore = ackStore;
         _uiContext = SynchronizationContext.Current;
         StatusFilters =
         [
@@ -64,6 +76,9 @@ public partial class MyListingsViewModel : ObservableObject
     [ObservableProperty] public partial bool IsBusy { get; set; }
     [ObservableProperty] public partial bool IsRefreshing { get; set; }
     [ObservableProperty] public partial string Message { get; set; } = string.Empty;
+    [ObservableProperty] public partial bool HasModerationAlerts { get; set; }
+    [ObservableProperty] public partial string ModerationAlertSummary { get; set; } = string.Empty;
+    [ObservableProperty] public partial string ModerationAlertGuidance { get; set; } = DefaultModerationAlertGuidance;
 
     public bool HasAnyListings => _allListings.Count > 0;
     public bool NoOwnedListings => _allListings.Count == 0;
@@ -123,6 +138,7 @@ public partial class MyListingsViewModel : ObservableObject
         await _auth.SignOutAsync(cancellationToken);
         IsAuthenticated = false;
         _allListings.Clear();
+        _moderationAlerts.Clear();
         SelectedStatusFilter = null;
         RefreshDashboardState();
         await _navigation.GoToRoleRootAsync(null);
@@ -142,6 +158,7 @@ public partial class MyListingsViewModel : ObservableObject
                 if (!IsAuthenticated)
                 {
                     _allListings.Clear();
+                    _moderationAlerts.Clear();
                     RefreshDashboardState();
                     Message = "Đăng nhập để đăng và quản lý tin cho thuê của bạn.";
                     return;
@@ -155,12 +172,14 @@ public partial class MyListingsViewModel : ObservableObject
                 }
 
                 RefreshDashboardState();
+                await ApplyModerationAlertsAsync(cancellationToken);
             }
             catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested) { }
             catch (ListingManagementException ex) when (ex.StatusCode == HttpStatusCode.Unauthorized)
             {
                 IsAuthenticated = false;
                 _allListings.Clear();
+                _moderationAlerts.Clear();
                 RefreshDashboardState();
                 Message = "Phiên đăng nhập đã hết hạn. Vui lòng đăng nhập lại.";
             }
@@ -191,6 +210,8 @@ public partial class MyListingsViewModel : ObservableObject
         try
         {
             var updated = await _client.PublishAsync(item.Id, cancellationToken);
+            // The server clears the listing's moderation alert on republish.
+            _moderationAlerts.Remove(item.Id);
             ReplaceListing(updated);
             Message = "Đã gửi duyệt lại tin đăng.";
         }
@@ -239,6 +260,8 @@ public partial class MyListingsViewModel : ObservableObject
         try
         {
             var updated = await _client.UnpublishAsync(item.Id, cancellationToken);
+            // The server clears the listing's moderation alert when it is unpublished.
+            _moderationAlerts.Remove(item.Id);
             ReplaceListing(updated);
             Message = "Đã gỡ đăng tin.";
         }
@@ -288,6 +311,7 @@ public partial class MyListingsViewModel : ObservableObject
         {
             await _client.DeleteAsync(item.Id, cancellationToken);
             _allListings.RemoveAll(existing => existing.Id == item.Id);
+            _moderationAlerts.Remove(item.Id);
             RefreshDashboardState();
             Message = "Đã xóa tin đăng.";
         }
@@ -309,7 +333,9 @@ public partial class MyListingsViewModel : ObservableObject
 
     private void ReplaceListing(ManagedListingDto updated)
     {
-        var replacement = new OwnedListingItem(updated);
+        var replacement = new OwnedListingItem(
+            updated,
+            _moderationAlerts.GetValueOrDefault(updated.Id));
         var index = _allListings.FindIndex(existing => existing.Id == updated.Id);
         if (index >= 0)
         {
@@ -325,6 +351,7 @@ public partial class MyListingsViewModel : ObservableObject
 
     private void RefreshDashboardState()
     {
+        RefreshModerationState();
         SyncFilterSelection(SelectedStatusFilter);
         foreach (var filter in StatusFilters)
         {
@@ -391,8 +418,108 @@ public partial class MyListingsViewModel : ObservableObject
         {
             IsAuthenticated = false;
             _allListings.Clear();
+            _moderationAlerts.Clear();
             SelectedStatusFilter = null;
             RefreshDashboardState();
         }
     }
+
+    private async Task ApplyModerationAlertsAsync(CancellationToken cancellationToken)
+    {
+        IReadOnlyList<LandlordModerationAlertDto> alerts;
+        try
+        {
+            alerts = await _client.GetModerationAlertsAsync(cancellationToken);
+        }
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+        {
+            throw;
+        }
+        catch (Exception)
+        {
+            // Alerts are advisory; the dashboard must still load when this call fails.
+            return;
+        }
+
+        _moderationAlerts.Clear();
+        foreach (var alert in alerts)
+        {
+            _moderationAlerts[alert.ListingId] = alert;
+        }
+
+        for (var index = 0; index < _allListings.Count; index++)
+        {
+            var item = _allListings[index];
+            _allListings[index] = item with
+            {
+                ModerationAlert = _moderationAlerts.GetValueOrDefault(item.Id)
+            };
+        }
+
+        RefreshDashboardState();
+
+        if (_moderationAlerts.Count == 0)
+        {
+            return;
+        }
+
+        var batchKey = BuildModerationBatchKey(_moderationAlerts.Values);
+        if (_ackStore.GetAcknowledgedKey() == batchKey)
+        {
+            return;
+        }
+
+        await _alerts.ShowAsync(
+            "Tin của bạn bị kiểm duyệt",
+            BuildModerationAlertMessage(_moderationAlerts.Values),
+            "Đã hiểu",
+            cancellationToken);
+        _ackStore.SetAcknowledgedKey(batchKey);
+    }
+
+    private void RefreshModerationState()
+    {
+        HasModerationAlerts = _moderationAlerts.Count > 0;
+        ModerationAlertSummary = _moderationAlerts.Count switch
+        {
+            0 => string.Empty,
+            1 => $"1 tin cần xử lý kiểm duyệt: {_moderationAlerts.Values.First().ListingTitle}",
+            _ => $"{_moderationAlerts.Count} tin cần xử lý kiểm duyệt"
+        };
+        ModerationAlertGuidance = _moderationAlerts.Values.Any(
+                alert => alert.Action == ModerationResolutionAction.RemoveListing)
+            ? RemovedListingAlertGuidance
+            : DefaultModerationAlertGuidance;
+    }
+
+    private static string BuildModerationBatchKey(IEnumerable<LandlordModerationAlertDto> alerts)
+        => string.Join("|", alerts
+            .OrderBy(alert => alert.ListingId)
+            .Select(alert => $"{alert.ListingId:N}:{alert.Action}:{alert.ResolvedAt.Ticks}"));
+
+    private static string BuildModerationAlertMessage(IEnumerable<LandlordModerationAlertDto> alerts)
+    {
+        var ordered = alerts
+            .OrderByDescending(alert => alert.ResolvedAt)
+            .ToArray();
+        var footer = ordered.Any(
+                alert => alert.Action == ModerationResolutionAction.RemoveListing)
+            ? "Tin đã bị gỡ không thể chỉnh sửa hay đăng lại; hãy xóa tin hoặc liên hệ quản trị viên để khiếu nại. Cảnh báo của các tin còn lại sẽ biến mất sau khi tin được cập nhật."
+            : "Vui lòng chỉnh sửa hoặc đăng lại tin bị cảnh báo. Cảnh báo sẽ biến mất sau khi tin được cập nhật.";
+
+        var lines = ordered.Select(
+            alert => $"• {alert.ListingTitle}: {DescribeModerationAction(alert.Action)}");
+
+        return string.Join(Environment.NewLine, lines)
+            + Environment.NewLine + Environment.NewLine
+            + footer;
+    }
+
+    private static string DescribeModerationAction(ModerationResolutionAction action) => action switch
+    {
+        ModerationResolutionAction.WarnOwner => "bị cảnh báo vi phạm quy định",
+        ModerationResolutionAction.HideListing => "đã bị ẩn khỏi danh sách công khai",
+        ModerationResolutionAction.RemoveListing => "đã bị gỡ do vi phạm",
+        _ => "có cập nhật kiểm duyệt"
+    };
 }

@@ -3,179 +3,214 @@ using System.Text;
 using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Options;
 using RoomToRentRadar.Infrastructure.Places;
-using RoomToRentRadar.Ports.Models.Places;
+using RoomToRentRadar.Ports.Models.Nearby;
+using RoomToRentRadar.Shared.Nearby;
 
 namespace RoomToRentRadar.Api.Tests.Unit;
 
 [TestFixture]
 public sealed class GooglePlacesProviderTests
 {
+    private const string FieldMask =
+        "places.displayName,places.location,places.primaryType,places.types,places.formattedAddress,places.rating";
+
     private static readonly PlacesSearchRequest Request = new(
-        10.703,
-        106.703,
-        3000,
-        ["preschool", "school", "library"],
-        10);
+        10.75,
+        106.7,
+        1.5,
+        [AmenityCategory.Education, AmenityCategory.Shopping]);
 
     [Test]
-    public async Task SearchNearbyAsync_SuccessfulResponse_SendsBatchedRequestAndMapsPlaces()
+    public async Task SearchAsync_SuccessfulResponse_ParsesPlacesAndSendsContract()
     {
-        var handler = new StubHttpMessageHandler((_, _) => Task.FromResult(JsonResponse(
+        const string json =
             """
-            {"places":[
-              {"id":"p1","displayName":{"text":"  Test school "},"types":["school","primary_school"],
-               "location":{"latitude":10.71,"longitude":106.71},"formattedAddress":" 1 Test st ","rating":4.6},
-              {"id":"p2","displayName":{"text":"Library"},"types":["library"],
-               "location":{"latitude":10.72,"longitude":106.72},"rating":9}
-            ]}
-            """)));
+            {
+              "places": [
+                {
+                  "displayName": { "text": "Trường THPT Lê Quý Đôn", "languageCode": "vi" },
+                  "location": { "latitude": 10.76, "longitude": 106.71 },
+                  "primaryType": "secondary_school",
+                  "types": ["secondary_school", "school"],
+                  "formattedAddress": "123 Lê Lợi",
+                  "rating": 4.5
+                },
+                {
+                  "displayName": { "text": "Chợ Bến Thành" },
+                  "location": { "latitude": 10.7725, "longitude": 106.698 }
+                }
+              ]
+            }
+            """;
+        var handler = new StubHttpMessageHandler((_, _) => Task.FromResult(JsonResponse(json)));
         var provider = CreateProvider(handler, apiKey: "test-key");
 
-        var results = await provider.SearchNearbyAsync(Request, CancellationToken.None);
+        var result = await provider.SearchAsync(Request, CancellationToken.None);
 
         Assert.Multiple(() =>
         {
+            Assert.That(result, Is.Not.Null);
+            Assert.That(result!.Places, Has.Count.EqualTo(2));
+
+            var school = result.Places[0];
+            Assert.That(school.Name, Is.EqualTo("Trường THPT Lê Quý Đôn"));
+            Assert.That(school.PrimaryType, Is.EqualTo("secondary_school"));
+            Assert.That(school.Types, Is.EqualTo(new[] { "secondary_school", "school" }));
+            Assert.That(school.Latitude, Is.EqualTo(10.76));
+            Assert.That(school.Longitude, Is.EqualTo(106.71));
+            Assert.That(school.Address, Is.EqualTo("123 Lê Lợi"));
+            Assert.That(school.Rating, Is.EqualTo(4.5));
+
+            var market = result.Places[1];
+            Assert.That(market.Name, Is.EqualTo("Chợ Bến Thành"));
+            Assert.That(market.PrimaryType, Is.Null);
+            Assert.That(market.Types, Is.Empty);
+            Assert.That(market.Latitude, Is.EqualTo(10.7725));
+            Assert.That(market.Longitude, Is.EqualTo(106.698));
+            Assert.That(market.Address, Is.Null);
+            Assert.That(market.Rating, Is.Null);
+
             Assert.That(handler.RequestCount, Is.EqualTo(1));
             Assert.That(handler.LastRequestUri?.AbsolutePath, Is.EqualTo("/v1/places:searchNearby"));
             Assert.That(handler.LastApiKey, Is.EqualTo("test-key"));
-            Assert.That(
-                handler.LastFieldMask,
-                Is.EqualTo("places.id,places.displayName,places.types,places.location,places.formattedAddress,places.rating"));
-            Assert.That(handler.LastBody, Does.Contain("\"includedTypes\":[\"preschool\",\"school\",\"library\"]"));
-            Assert.That(handler.LastBody, Does.Contain("\"maxResultCount\":10"));
+            Assert.That(handler.LastFieldMask, Is.EqualTo(FieldMask));
+            Assert.That(handler.LastBody, Does.Contain("\"includedTypes\":[\"school\",\"primary_school\""));
+            Assert.That(handler.LastBody, Does.Contain("\"supermarket\""));
+            Assert.That(handler.LastBody, Does.Contain("\"maxResultCount\":20"));
             Assert.That(handler.LastBody, Does.Contain("\"rankPreference\":\"DISTANCE\""));
-            Assert.That(handler.LastBody, Does.Contain("\"latitude\":10.703"));
-            Assert.That(handler.LastBody, Does.Contain("\"longitude\":106.703"));
-            Assert.That(handler.LastBody, Does.Contain("\"radius\":3000"));
-
-            Assert.That(results, Has.Count.EqualTo(2));
-            Assert.That(results[0].ProviderId, Is.EqualTo("p1"));
-            Assert.That(results[0].Name, Is.EqualTo("Test school"));
-            Assert.That(results[0].Types, Is.EqualTo(new[] { "school", "primary_school" }));
-            Assert.That(results[0].Lat, Is.EqualTo(10.71));
-            Assert.That(results[0].Address, Is.EqualTo("1 Test st"));
-            Assert.That(results[0].Rating, Is.EqualTo(4.6));
-            Assert.That(results[1].Rating, Is.Null, "ratings outside 0..5 are dropped");
+            Assert.That(handler.LastBody, Does.Contain("\"latitude\":10.75"));
+            Assert.That(handler.LastBody, Does.Contain("\"longitude\":106.7"));
+            Assert.That(handler.LastBody, Does.Contain("\"radius\":1500"));
+            Assert.That(handler.LastBody, Does.Contain("\"languageCode\":\"vi\""));
+            Assert.That(handler.LastBody, Does.Contain("\"regionCode\":\"VN\""));
         });
     }
 
     [Test]
-    public async Task SearchNearbyAsync_SkipsPlacesWithoutIdNameOrValidCoordinates()
-    {
-        var handler = new StubHttpMessageHandler((_, _) => Task.FromResult(JsonResponse(
-            """
-            {"places":[
-              {"displayName":{"text":"No id"},"location":{"latitude":10.7,"longitude":106.7}},
-              {"id":"no-name","location":{"latitude":10.7,"longitude":106.7}},
-              {"id":"no-location","displayName":{"text":"No location"}},
-              {"id":"bad-coords","displayName":{"text":"Bad"},"location":{"latitude":200,"longitude":106.7}},
-              {"id":"ok","displayName":{"text":"Ok"},"location":{"latitude":10.7,"longitude":106.7}}
-            ]}
-            """)));
-        var provider = CreateProvider(handler, apiKey: "test-key");
-
-        var results = await provider.SearchNearbyAsync(Request, CancellationToken.None);
-
-        Assert.That(results.Select(result => result.ProviderId), Is.EqualTo(new[] { "ok" }));
-    }
-
-    [Test]
-    public async Task SearchNearbyAsync_MissingPlacesArray_ReturnsEmptyList()
-    {
-        var handler = new StubHttpMessageHandler((_, _) => Task.FromResult(
-            JsonResponse("{}")));
-        var provider = CreateProvider(handler, apiKey: "test-key");
-
-        var results = await provider.SearchNearbyAsync(Request, CancellationToken.None);
-
-        Assert.That(results, Is.Empty);
-    }
-
-    [Test]
-    public void SearchNearbyAsync_MissingApiKey_ThrowsNotConfiguredWithoutCallingTheProvider()
+    public async Task SearchAsync_MissingApiKey_ReturnsNullWithoutCallingTheProvider()
     {
         var handler = new StubHttpMessageHandler((_, _) => Task.FromResult(JsonResponse("{}")));
-        var provider = CreateProvider(handler, apiKey: null);
+        var provider = CreateProvider(handler, apiKey: " ");
 
-        var exception = Assert.ThrowsAsync<PlacesProviderException>(
-            async () => await provider.SearchNearbyAsync(Request, CancellationToken.None));
+        var result = await provider.SearchAsync(Request, CancellationToken.None);
 
         Assert.Multiple(() =>
         {
-            Assert.That(exception!.Code, Is.EqualTo("places_provider_not_configured"));
+            Assert.That(result, Is.Null);
             Assert.That(handler.RequestCount, Is.Zero);
         });
     }
 
     [Test]
-    public async Task SearchNearbyAsync_RateLimited_ThrowsRateLimitedCode()
+    public async Task SearchAsync_QuotaExhausted_ReturnsNullWithoutCallingTheProvider()
     {
-        var handler = new StubHttpMessageHandler((_, _) => Task.FromResult(
-            new HttpResponseMessage(HttpStatusCode.TooManyRequests)));
-        var provider = CreateProvider(handler, apiKey: "test-key");
+        var handler = new StubHttpMessageHandler((_, _) => Task.FromResult(JsonResponse("{}")));
+        var options = Options.Create(new NearbyOptions
+        {
+            PlacesApiKey = "test-key",
+            RateLimitPerMinute = 1,
+            DailyCallBudget = 1
+        });
+        var quotaGuard = new PlacesQuotaGuard(options);
+        Assert.That(quotaGuard.TryAcquire(DateTime.UtcNow), Is.True);
+        var provider = new GooglePlacesProvider(
+            new HttpClient(handler) { BaseAddress = new Uri("https://places.googleapis.com/") },
+            options,
+            quotaGuard,
+            NullLogger<GooglePlacesProvider>.Instance);
 
-        var exception = Assert.ThrowsAsync<PlacesProviderException>(
-            async () => await provider.SearchNearbyAsync(Request, CancellationToken.None));
+        var result = await provider.SearchAsync(Request, CancellationToken.None);
 
-        Assert.That(exception!.Code, Is.EqualTo("places_provider_rate_limited"));
+        Assert.Multiple(() =>
+        {
+            Assert.That(result, Is.Null);
+            Assert.That(handler.RequestCount, Is.Zero);
+        });
     }
 
+    [TestCase(HttpStatusCode.TooManyRequests)]
     [TestCase(HttpStatusCode.InternalServerError)]
     [TestCase(HttpStatusCode.ServiceUnavailable)]
-    [TestCase(HttpStatusCode.Forbidden)]
-    public async Task SearchNearbyAsync_NonSuccessStatus_ThrowsProviderError(HttpStatusCode statusCode)
+    public async Task SearchAsync_NonSuccessStatus_ReturnsNull(HttpStatusCode statusCode)
     {
         var handler = new StubHttpMessageHandler((_, _) => Task.FromResult(
             new HttpResponseMessage(statusCode)));
         var provider = CreateProvider(handler, apiKey: "test-key");
 
-        var exception = Assert.ThrowsAsync<PlacesProviderException>(
-            async () => await provider.SearchNearbyAsync(Request, CancellationToken.None));
+        var result = await provider.SearchAsync(Request, CancellationToken.None);
 
-        Assert.That(exception!.Code, Is.EqualTo("places_provider_error"));
+        Assert.Multiple(() =>
+        {
+            Assert.That(result, Is.Null);
+            Assert.That(handler.RequestCount, Is.EqualTo(1));
+        });
     }
 
-    [Test]
-    public async Task SearchNearbyAsync_InvalidJson_ThrowsInvalidPayload()
+    [TestCase("{}")]
+    [TestCase("""{"places":[]}""")]
+    [TestCase("""{"places":"none"}""")]
+    public async Task SearchAsync_NoPlaces_ReturnsEmptyResult(string responseBody)
     {
-        var handler = new StubHttpMessageHandler((_, _) => Task.FromResult(
-            JsonResponse("not json")));
+        var handler = new StubHttpMessageHandler((_, _) => Task.FromResult(JsonResponse(responseBody)));
         var provider = CreateProvider(handler, apiKey: "test-key");
 
-        var exception = Assert.ThrowsAsync<PlacesProviderException>(
-            async () => await provider.SearchNearbyAsync(Request, CancellationToken.None));
+        var result = await provider.SearchAsync(Request, CancellationToken.None);
 
-        Assert.That(exception!.Code, Is.EqualTo("places_provider_invalid_payload"));
+        Assert.Multiple(() =>
+        {
+            Assert.That(result, Is.Not.Null);
+            Assert.That(result!.Places, Is.Empty);
+        });
     }
 
     [Test]
-    public async Task SearchNearbyAsync_NetworkFailure_ThrowsUnreachable()
+    public async Task SearchAsync_PlacesWithMissingNameOrLocation_AreSkipped()
     {
-        var handler = new StubHttpMessageHandler((_, _) =>
-            throw new HttpRequestException("connection refused"));
+        const string json =
+            """
+            {
+              "places": [
+                { "location": { "latitude": 10.76, "longitude": 106.71 } },
+                { "displayName": { "text": "No location" } },
+                { "displayName": { "text": "Invalid coords" }, "location": { "latitude": 0, "longitude": 0 } },
+                { "displayName": { "text": "Valid" }, "location": { "latitude": 10.77, "longitude": 106.69 } }
+              ]
+            }
+            """;
+        var handler = new StubHttpMessageHandler((_, _) => Task.FromResult(JsonResponse(json)));
         var provider = CreateProvider(handler, apiKey: "test-key");
 
-        var exception = Assert.ThrowsAsync<PlacesProviderException>(
-            async () => await provider.SearchNearbyAsync(Request, CancellationToken.None));
+        var result = await provider.SearchAsync(Request, CancellationToken.None);
 
-        Assert.That(exception!.Code, Is.EqualTo("places_provider_unreachable"));
+        Assert.Multiple(() =>
+        {
+            Assert.That(result, Is.Not.Null);
+            Assert.That(result!.Places, Has.Count.EqualTo(1));
+            Assert.That(result.Places[0].Name, Is.EqualTo("Valid"));
+        });
     }
 
     [Test]
-    public async Task SearchNearbyAsync_ProviderTimeout_ThrowsTimeout()
+    public async Task SearchAsync_InvalidJson_ReturnsNull()
+    {
+        var handler = new StubHttpMessageHandler((_, _) => Task.FromResult(JsonResponse("not json")));
+        var provider = CreateProvider(handler, apiKey: "test-key");
+
+        Assert.That(await provider.SearchAsync(Request, CancellationToken.None), Is.Null);
+    }
+
+    [Test]
+    public async Task SearchAsync_ProviderTimeout_ReturnsNull()
     {
         var handler = new StubHttpMessageHandler((_, _) =>
             throw new TaskCanceledException("timed out"));
         var provider = CreateProvider(handler, apiKey: "test-key");
 
-        var exception = Assert.ThrowsAsync<PlacesProviderException>(
-            async () => await provider.SearchNearbyAsync(Request, CancellationToken.None));
-
-        Assert.That(exception!.Code, Is.EqualTo("places_provider_timeout"));
+        Assert.That(await provider.SearchAsync(Request, CancellationToken.None), Is.Null);
     }
 
     [Test]
-    public void SearchNearbyAsync_CallerCancellation_PropagatesOperationCanceled()
+    public async Task SearchAsync_CallerCancellation_PropagatesOperationCanceled()
     {
         using var cancellation = new CancellationTokenSource();
         var handler = new StubHttpMessageHandler((_, _) =>
@@ -186,19 +221,29 @@ public sealed class GooglePlacesProviderTests
         var provider = CreateProvider(handler, apiKey: "test-key");
 
         Assert.That(
-            async () => await provider.SearchNearbyAsync(Request, cancellation.Token),
+            async () => await provider.SearchAsync(Request, cancellation.Token),
             Throws.InstanceOf<OperationCanceledException>());
+    }
+
+    [Test]
+    public async Task SearchAsync_UnexpectedException_Propagates()
+    {
+        var handler = new StubHttpMessageHandler((_, _) =>
+            throw new InvalidOperationException("unexpected"));
+        var provider = CreateProvider(handler, apiKey: "test-key");
+
+        Assert.That(
+            async () => await provider.SearchAsync(Request, CancellationToken.None),
+            Throws.TypeOf<InvalidOperationException>());
     }
 
     private static GooglePlacesProvider CreateProvider(HttpMessageHandler handler, string? apiKey)
     {
-        var client = new HttpClient(handler)
-        {
-            BaseAddress = new Uri("https://places.googleapis.com/")
-        };
+        var options = Options.Create(new NearbyOptions { PlacesApiKey = apiKey });
         return new GooglePlacesProvider(
-            client,
-            Options.Create(new PlacesOptions { GooglePlacesApiKey = apiKey }),
+            new HttpClient(handler) { BaseAddress = new Uri("https://places.googleapis.com/") },
+            options,
+            new PlacesQuotaGuard(options),
             NullLogger<GooglePlacesProvider>.Instance);
     }
 

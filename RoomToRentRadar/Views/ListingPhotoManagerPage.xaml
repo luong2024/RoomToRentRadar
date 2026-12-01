@@ -56,6 +56,9 @@
                                                   Command="{Binding PickPhotosCommand}"
                                                   Style="{StaticResource LiquidPrimaryButton}"
                                                   HeightRequest="44"
+                                                  Padding="12,0"
+                                                  FontSize="13.5"
+                                                  LineBreakMode="TailTruncation"
                                                   AutomationId="PhotoManagerPickPhotos"
                                                   SemanticProperties.Description="Tải lên ảnh thường từ thiết bị" />
                                 <buttons:SfButton Grid.Column="1"

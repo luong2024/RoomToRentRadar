@@ -2,7 +2,7 @@ using System.Collections.ObjectModel;
 using CommunityToolkit.Mvvm.ComponentModel;
 using RoomToRentRadar.Models;
 using RoomToRentRadar.Services.Api;
-using RoomToRentRadar.Shared.Amenities;
+using RoomToRentRadar.Shared.Nearby;
 
 namespace RoomToRentRadar.ViewModels;
 
@@ -34,7 +34,7 @@ public sealed partial class MapAmenitiesController : ObservableObject
             new(AmenityCategory.Education),
             new(AmenityCategory.Shopping),
             new(AmenityCategory.Transport),
-            new(AmenityCategory.Healthcare),
+            new(AmenityCategory.Health),
             new(AmenityCategory.Administration),
             new(AmenityCategory.FoodLeisure)
         ];
@@ -236,7 +236,7 @@ public sealed partial class MapAmenitiesController : ObservableObject
 
             var items = amenities.Groups
                 .SelectMany(group => group.Items)
-                .OrderBy(item => item.DistanceKm)
+                .OrderBy(item => item.DistanceM)
                 .ThenBy(item => item.Name, StringComparer.OrdinalIgnoreCase)
                 .Take(MaximumMarkers)
                 .ToList();

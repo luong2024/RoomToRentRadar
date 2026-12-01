@@ -12,6 +12,7 @@ using RoomToRentRadar.Models;
 using RoomToRentRadar.ViewModels;
 using RoomToRentRadar.Services.Api;
 using RoomToRentRadar.Shared.Listings;
+using RoomToRentRadar.Shared.Moderation;
 
 namespace RoomToRentRadarUnitTests;
 
@@ -834,6 +835,8 @@ public class ListingEditorViewModelTests
 
         public Task<IReadOnlyList<ManagedListingDto>> GetMineAsync(CancellationToken cancellationToken = default)
             => Task.FromResult<IReadOnlyList<ManagedListingDto>>([Saved]);
+        public Task<IReadOnlyList<LandlordModerationAlertDto>> GetModerationAlertsAsync(CancellationToken cancellationToken = default)
+            => Task.FromResult<IReadOnlyList<LandlordModerationAlertDto>>([]);
         public Task<ManagedListingDto> GetManagedAsync(Guid id, CancellationToken cancellationToken = default)
             => LoadOverride?.Invoke(cancellationToken) ?? (LoadError is { } error ? Task.FromException<ManagedListingDto>(error) : Task.FromResult(Saved));
         public Task<ManagedListingDto> CreateAsync(ListingFormSubmission form, CancellationToken cancellationToken = default)

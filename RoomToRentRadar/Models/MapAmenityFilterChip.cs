@@ -1,6 +1,5 @@
 using CommunityToolkit.Mvvm.ComponentModel;
-using RoomToRentRadar.Helpers;
-using RoomToRentRadar.Shared.Amenities;
+using RoomToRentRadar.Shared.Nearby;
 
 namespace RoomToRentRadar.Models;
 
@@ -9,7 +8,7 @@ public sealed partial class MapAmenityFilterChip : ObservableObject
     public MapAmenityFilterChip(AmenityCategory category)
     {
         Category = category;
-        Label = AmenityCategoryLabels.Title(category);
+        Label = AmenityCategoryLabels.Get(category);
     }
 
     public AmenityCategory Category { get; }

@@ -13,7 +13,7 @@ using Mapsui.Tiling.Layers;
 using Mapsui.UI.Maui;
 using NetTopologySuite.Geometries;
 using RoomToRentRadar.Helpers;
-using RoomToRentRadar.Shared.Amenities;
+using RoomToRentRadar.Shared.Nearby;
 using RoomToRentRadar.ViewModels;
 using RoomToRentRadar.Models;
 using MapsuiBrush = Mapsui.Styles.Brush;
@@ -40,7 +40,7 @@ public partial class MapSearchPage : ContentPage
             [AmenityCategory.Education] = new(37, 99, 235, 255),
             [AmenityCategory.Shopping] = new(245, 158, 11, 255),
             [AmenityCategory.Transport] = new(16, 185, 129, 255),
-            [AmenityCategory.Healthcare] = new(239, 68, 68, 255),
+            [AmenityCategory.Health] = new(239, 68, 68, 255),
             [AmenityCategory.Administration] = new(139, 92, 246, 255),
             [AmenityCategory.FoodLeisure] = new(20, 184, 166, 255)
         };

@@ -1,14 +1,13 @@
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
-using Microsoft.Extensions.Options;
 using RoomToRentRadar.Infrastructure.Auth;
 using RoomToRentRadar.Infrastructure.BackgroundJobs;
 using RoomToRentRadar.Infrastructure.Email;
 using RoomToRentRadar.Infrastructure.Photos;
 using RoomToRentRadar.Infrastructure.Places;
 using RoomToRentRadar.Infrastructure.Travel;
-using RoomToRentRadar.Ports.Models.Places;
+using RoomToRentRadar.Ports.Models.Nearby;
 using RoomToRentRadar.Ports.Models.SavedSearches;
 using RoomToRentRadar.Ports.Models.Travel;
 using RoomToRentRadar.Ports.Outbound.Services;
@@ -37,7 +36,7 @@ public static class InfrastructureServiceCollectionExtensions
 
         services.Configure<AlertsOptions>(configuration.GetSection(AlertsOptions.SectionName));
         services.Configure<TravelOptions>(configuration.GetSection(TravelOptions.SectionName));
-        services.Configure<PlacesOptions>(configuration.GetSection(PlacesOptions.SectionName));
+        services.Configure<NearbyOptions>(configuration.GetSection(NearbyOptions.SectionName));
 
         services
             .AddHttpClient<IRoutingEstimatesProvider, GoogleRoutesEstimatesProvider>(client =>
@@ -52,18 +51,11 @@ public static class InfrastructureServiceCollectionExtensions
                 resilience.Retry.MaxRetryAttempts = 1;
             });
 
+        services.AddSingleton<PlacesQuotaGuard>();
         services
-            .AddHttpClient<IPlacesProvider, GooglePlacesProvider>((serviceProvider, client) =>
+            .AddHttpClient<IPlacesProvider, GooglePlacesProvider>(client =>
             {
-                var placesOptions = serviceProvider
-                    .GetRequiredService<IOptions<PlacesOptions>>()
-                    .Value;
-                // The base URL is configurable so tests and local E2E runs can
-                // point the adapter at a stub instead of the real provider.
-                var baseUrl = placesOptions.GooglePlacesBaseUrl;
-                client.BaseAddress = new Uri(
-                    baseUrl.EndsWith('/') ? baseUrl : baseUrl + "/",
-                    UriKind.Absolute);
+                client.BaseAddress = new Uri("https://places.googleapis.com/");
                 client.Timeout = TimeSpan.FromSeconds(10);
             })
             .AddStandardResilienceHandler(resilience =>

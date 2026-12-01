@@ -15,23 +15,6 @@
              Shell.TabBarIsVisible="False"
              SafeAreaEdges="Container">
 
-    <ContentPage.Resources>
-        <DataTemplate x:Key="AmenityChipTemplate" x:DataType="vm:AmenityChipItem">
-            <Border Margin="0,0,8,8"
-                    Padding="12,7"
-                    StrokeShape="RoundRectangle 14"
-                    StrokeThickness="1"
-                    Stroke="{AppThemeBinding Light={StaticResource SubtleLine}, Dark={StaticResource LineDark}}"
-                    BackgroundColor="{AppThemeBinding Light={StaticResource BrandTint}, Dark={StaticResource BrandTintDark}}">
-                <Label Text="{Binding DisplayText}"
-                       FontFamily="FontSemiBold"
-                       FontSize="12.5"
-                       TextColor="{AppThemeBinding Light={StaticResource Brand}, Dark={StaticResource BrandDark}}"
-                       AutomationId="AmenityChipLabel" />
-            </Border>
-        </DataTemplate>
-    </ContentPage.Resources>
-
     <Grid>
         <!-- 0. AMBIENT LIQUID LIGHT FIELD -->
         <controls:LiquidBackdropView />
@@ -171,6 +154,7 @@
                                             StrokeThickness="1.2"
                                             Stroke="#E0FFFFFF"
                                             BackgroundColor="#EAFFFFFF"
+                                            IsVisible="{Binding IsReportVisible}"
                                             AutomationId="RoomDetailReportButton"
                                             SemanticProperties.Description="Báo cáo tin">
                                         <Border.Shadow>
@@ -462,6 +446,97 @@
                             </VerticalStackLayout>
                         </Border>
 
+                        <!-- E2. NEARBY AMENITIES -->
+                        <Border x:Name="NearbySection"
+                                x:DataType="vm:RoomDetailNearbyViewModel"
+                                Style="{StaticResource CalmReadingCard}"
+                                Margin="16,0">
+                            <VerticalStackLayout Spacing="12">
+                                <VerticalStackLayout Spacing="2">
+                                    <Label Text="TIỆN ÍCH XUNG QUANH" Style="{StaticResource Eyebrow}" />
+                                    <Label Text="Trường học, chợ, y tế quanh đây" Style="{StaticResource SectionTitle}" />
+                                </VerticalStackLayout>
+
+                                <ActivityIndicator IsRunning="{Binding IsLoadingVisible}"
+                                                   IsVisible="{Binding IsLoadingVisible}"
+                                                   Color="{AppThemeBinding Light={StaticResource Brand}, Dark={StaticResource BrandDark}}"
+                                                   HorizontalOptions="Start" />
+
+                                <Label IsVisible="{Binding IsListingGoneVisible}"
+                                       Text="Tin đăng không còn tồn tại."
+                                       Style="{StaticResource Caption}" />
+
+                                <Label IsVisible="{Binding IsRateLimitedVisible}"
+                                       Text="{Binding RateLimitedMessage}"
+                                       Style="{StaticResource Caption}" />
+
+                                <VerticalStackLayout IsVisible="{Binding IsErrorVisible}" Spacing="8">
+                                    <Label Text="Không tải được tiện ích xung quanh. Anh/Chị thử lại nhé."
+                                           Style="{StaticResource Caption}" />
+                                    <buttons:SfButton Text="Thử lại"
+                                                      Command="{Binding RetryCommand}"
+                                                      Style="{StaticResource SecondaryActionButton}"
+                                                      AutomationId="RetryNearbyButton" />
+                                </VerticalStackLayout>
+
+                                <VerticalStackLayout IsVisible="{Binding IsUnavailableVisible}" Spacing="8">
+                                    <Label Text="Khu vực này chưa có dữ liệu tiện ích."
+                                           Style="{StaticResource Caption}" />
+                                    <buttons:SfButton Text="Thử lại"
+                                                      Command="{Binding RetryCommand}"
+                                                      Style="{StaticResource SecondaryActionButton}"
+                                                      AutomationId="RetryNearbyEmptyButton" />
+                                </VerticalStackLayout>
+
+                                <VerticalStackLayout IsVisible="{Binding HasGroups}" Spacing="12">
+                                    <VerticalStackLayout BindableLayout.ItemsSource="{Binding Groups}" Spacing="12">
+                                        <BindableLayout.ItemTemplate>
+                                            <DataTemplate x:DataType="vm:NearbyCategoryGroupItem">
+                                                <VerticalStackLayout Spacing="8">
+                                                    <Label Text="{Binding CategoryLabel}"
+                                                           FontFamily="FontSemiBold"
+                                                           FontSize="13" />
+                                                    <FlexLayout BindableLayout.ItemsSource="{Binding Items}" Wrap="Wrap">
+                                                        <BindableLayout.ItemTemplate>
+                                                            <DataTemplate x:DataType="vm:NearbyAmenityDisplayItem">
+                                                                <Border Margin="0,0,8,8"
+                                                                        Padding="12,7"
+                                                                        StrokeShape="RoundRectangle 14"
+                                                                        StrokeThickness="1"
+                                                                        Stroke="{AppThemeBinding Light={StaticResource SubtleLine}, Dark={StaticResource LineDark}}"
+                                                                        BackgroundColor="{AppThemeBinding Light={StaticResource BrandTint}, Dark={StaticResource BrandTintDark}}">
+                                                                    <VerticalStackLayout Spacing="1">
+                                                                        <Label Text="{Binding Name}"
+                                                                               FontFamily="FontSemiBold"
+                                                                               FontSize="12.5"
+                                                                               TextColor="{AppThemeBinding Light={StaticResource Brand}, Dark={StaticResource BrandDark}}" />
+                                                                        <Label Text="{Binding DistanceText}"
+                                                                               Style="{StaticResource Caption}"
+                                                                               FontSize="10.5" />
+                                                                    </VerticalStackLayout>
+                                                                </Border>
+                                                            </DataTemplate>
+                                                        </BindableLayout.ItemTemplate>
+                                                    </FlexLayout>
+                                                </VerticalStackLayout>
+                                            </DataTemplate>
+                                        </BindableLayout.ItemTemplate>
+                                    </VerticalStackLayout>
+
+                                    <Label IsVisible="{Binding IsStaleVisible}"
+                                           Text="{Binding StaleNote}"
+                                           Style="{StaticResource Caption}"
+                                           FontSize="11" />
+
+                                    <Label Text="{Binding Attribution}"
+                                           IsVisible="{Binding HasGroups}"
+                                           Style="{StaticResource Caption}"
+                                           FontSize="10.5"
+                                           HorizontalOptions="End" />
+                                </VerticalStackLayout>
+                            </VerticalStackLayout>
+                        </Border>
+
                         <!-- F. CAMPUS COMMUTE & DIRECTIONS -->
                         <Border x:Name="TravelSection"
                                 x:DataType="vm:RoomDetailTravelViewModel"
@@ -518,132 +593,7 @@
                             </VerticalStackLayout>
                         </Border>
 
-                        <!-- G. NEARBY AMENITIES (US16) -->
-                        <Border x:Name="AmenitiesSection"
-                                x:DataType="vm:RoomDetailAmenitiesViewModel"
-                                IsVisible="{Binding IsSectionVisible}"
-                                Style="{StaticResource CalmReadingCard}"
-                                Margin="16,0">
-                            <VerticalStackLayout Spacing="12">
-                                <VerticalStackLayout Spacing="2">
-                                    <Label Text="TIỆN ÍCH XUNG QUANH" Style="{StaticResource Eyebrow}" />
-                                    <Label Text="Khu vực quanh phòng trọ" Style="{StaticResource SectionTitle}" />
-                                </VerticalStackLayout>
-
-                                <shimmer:SfShimmer IsVisible="{Binding IsLoadingVisible}"
-                                                   IsActive="True"
-                                                   BackgroundColor="Transparent">
-                                    <shimmer:SfShimmer.CustomView>
-                                        <VerticalStackLayout Spacing="8">
-                                            <BoxView WidthRequest="120"
-                                                     HorizontalOptions="Start"
-                                                     HeightRequest="14"
-                                                     CornerRadius="6"
-                                                     Color="{AppThemeBinding Light=#DDE8F7, Dark=#182742}" />
-                                            <HorizontalStackLayout Spacing="8">
-                                                <BoxView WidthRequest="150" HeightRequest="28" CornerRadius="14" Color="{AppThemeBinding Light=#DDE8F7, Dark=#182742}" />
-                                                <BoxView WidthRequest="120" HeightRequest="28" CornerRadius="14" Color="{AppThemeBinding Light=#DDE8F7, Dark=#182742}" />
-                                            </HorizontalStackLayout>
-                                            <BoxView HeightRequest="14"
-                                                     WidthRequest="96"
-                                                     HorizontalOptions="Start"
-                                                     CornerRadius="6"
-                                                     Color="{AppThemeBinding Light=#DDE8F7, Dark=#182742}" />
-                                        </VerticalStackLayout>
-                                    </shimmer:SfShimmer.CustomView>
-                                    <BoxView HeightRequest="96" Opacity="0" />
-                                </shimmer:SfShimmer>
-
-                                <VerticalStackLayout IsVisible="{Binding IsContentVisible}" Spacing="12">
-                                    <VerticalStackLayout Spacing="10">
-                                        <VerticalStackLayout IsVisible="{Binding Education.HasItems}" Spacing="6">
-                                            <Label Text="{Binding Education.Title}"
-                                                   FontFamily="FontSemiBold"
-                                                   FontSize="13"
-                                                   TextColor="{AppThemeBinding Light={StaticResource Ink}, Dark={StaticResource InkDark}}" />
-                                            <ScrollView Orientation="Horizontal" HorizontalScrollBarVisibility="Never">
-                                                <HorizontalStackLayout BindableLayout.ItemsSource="{Binding Education.Items}"
-                                                                       BindableLayout.ItemTemplate="{StaticResource AmenityChipTemplate}" />
-                                            </ScrollView>
-                                        </VerticalStackLayout>
-                                        <VerticalStackLayout IsVisible="{Binding Shopping.HasItems}" Spacing="6">
-                                            <Label Text="{Binding Shopping.Title}"
-                                                   FontFamily="FontSemiBold"
-                                                   FontSize="13"
-                                                   TextColor="{AppThemeBinding Light={StaticResource Ink}, Dark={StaticResource InkDark}}" />
-                                            <ScrollView Orientation="Horizontal" HorizontalScrollBarVisibility="Never">
-                                                <HorizontalStackLayout BindableLayout.ItemsSource="{Binding Shopping.Items}"
-                                                                       BindableLayout.ItemTemplate="{StaticResource AmenityChipTemplate}" />
-                                            </ScrollView>
-                                        </VerticalStackLayout>
-                                        <VerticalStackLayout IsVisible="{Binding Transport.HasItems}" Spacing="6">
-                                            <Label Text="{Binding Transport.Title}"
-                                                   FontFamily="FontSemiBold"
-                                                   FontSize="13"
-                                                   TextColor="{AppThemeBinding Light={StaticResource Ink}, Dark={StaticResource InkDark}}" />
-                                            <ScrollView Orientation="Horizontal" HorizontalScrollBarVisibility="Never">
-                                                <HorizontalStackLayout BindableLayout.ItemsSource="{Binding Transport.Items}"
-                                                                       BindableLayout.ItemTemplate="{StaticResource AmenityChipTemplate}" />
-                                            </ScrollView>
-                                        </VerticalStackLayout>
-                                        <VerticalStackLayout IsVisible="{Binding Healthcare.HasItems}" Spacing="6">
-                                            <Label Text="{Binding Healthcare.Title}"
-                                                   FontFamily="FontSemiBold"
-                                                   FontSize="13"
-                                                   TextColor="{AppThemeBinding Light={StaticResource Ink}, Dark={StaticResource InkDark}}" />
-                                            <ScrollView Orientation="Horizontal" HorizontalScrollBarVisibility="Never">
-                                                <HorizontalStackLayout BindableLayout.ItemsSource="{Binding Healthcare.Items}"
-                                                                       BindableLayout.ItemTemplate="{StaticResource AmenityChipTemplate}" />
-                                            </ScrollView>
-                                        </VerticalStackLayout>
-                                        <VerticalStackLayout IsVisible="{Binding Administration.HasItems}" Spacing="6">
-                                            <Label Text="{Binding Administration.Title}"
-                                                   FontFamily="FontSemiBold"
-                                                   FontSize="13"
-                                                   TextColor="{AppThemeBinding Light={StaticResource Ink}, Dark={StaticResource InkDark}}" />
-                                            <ScrollView Orientation="Horizontal" HorizontalScrollBarVisibility="Never">
-                                                <HorizontalStackLayout BindableLayout.ItemsSource="{Binding Administration.Items}"
-                                                                       BindableLayout.ItemTemplate="{StaticResource AmenityChipTemplate}" />
-                                            </ScrollView>
-                                        </VerticalStackLayout>
-                                        <VerticalStackLayout IsVisible="{Binding FoodLeisure.HasItems}" Spacing="6">
-                                            <Label Text="{Binding FoodLeisure.Title}"
-                                                   FontFamily="FontSemiBold"
-                                                   FontSize="13"
-                                                   TextColor="{AppThemeBinding Light={StaticResource Ink}, Dark={StaticResource InkDark}}" />
-                                            <ScrollView Orientation="Horizontal" HorizontalScrollBarVisibility="Never">
-                                                <HorizontalStackLayout BindableLayout.ItemsSource="{Binding FoodLeisure.Items}"
-                                                                       BindableLayout.ItemTemplate="{StaticResource AmenityChipTemplate}" />
-                                            </ScrollView>
-                                        </VerticalStackLayout>
-                                    </VerticalStackLayout>
-
-                                    <Label IsVisible="{Binding IsStaleNoteVisible}"
-                                           Text="Dữ liệu tiện ích có thể đã cũ."
-                                           Style="{StaticResource Caption}"
-                                           FontSize="11.5" />
-                                </VerticalStackLayout>
-
-                                <Label IsVisible="{Binding IsEmptyVisible}"
-                                       Text="{Binding StatusMessage}"
-                                       Style="{StaticResource Caption}" />
-
-                                <VerticalStackLayout IsVisible="{Binding IsUnavailableVisible}" Spacing="10">
-                                    <Label Text="{Binding StatusMessage}" Style="{StaticResource Caption}" />
-                                    <buttons:SfButton Text="Thử lại"
-                                                      Command="{Binding LoadCommand}"
-                                                      Style="{StaticResource SecondaryActionButton}"
-                                                      AutomationId="RetryAmenitiesButton" />
-                                </VerticalStackLayout>
-
-                                <Label Text="{Binding Attribution}"
-                                       IsVisible="{Binding HasAttribution}"
-                                       Style="{StaticResource Caption}"
-                                       FontSize="11" />
-                            </VerticalStackLayout>
-                        </Border>
-
-                        <!-- H. VERSIONED HOUSE RULES -->
+                        <!-- G. VERSIONED HOUSE RULES -->
                         <Border IsVisible="{Binding HasHouseRules}"
                                 Style="{StaticResource CalmReadingCard}"
                                 Margin="16,0">

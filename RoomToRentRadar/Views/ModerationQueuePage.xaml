@@ -49,7 +49,7 @@
             <progressBar:SfLinearProgressBar IsIndeterminate="{Binding IsBusy}" IsVisible="{Binding IsBusy}" />
 
             <Border Padding="14,10" StrokeShape="RoundRectangle 14"
-                    IsVisible="{Binding HasMessage}" StrokeThickness="1"
+                    IsVisible="{Binding ShowMessageBanner}" StrokeThickness="1"
                     Stroke="{StaticResource AvailableBorder}"
                     BackgroundColor="{AppThemeBinding Light={StaticResource AvailableBg}, Dark={StaticResource AvailableBgDark}}">
                 <Label Text="{Binding Message}" FontFamily="FontSemiBold" FontSize="12.5"

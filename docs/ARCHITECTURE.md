@@ -44,8 +44,7 @@ RoomToRentRadar/
 ├── Constants/            API endpoints and Shell routes
 ├── Controls/             Reusable XAML controls (state feedback, skeletons, backdrop)
 ├── Extensions/           IServiceCollection composition (AddMobileInfrastructure/AddMobileFeatures)
-├── Helpers/              Stateless helpers (media URLs, directions URLs, amenity distance
-│                         formatting, category labels, screen-space clustering)
+├── Helpers/              Stateless helpers (media URLs, directions URLs)
 ├── Models/               App-only models (not API DTOs)
 ├── Services/
 │   ├── Api/              HTTP clients and API wrappers
@@ -74,8 +73,7 @@ Create a folder only when it contains code. Do not add empty layers.
 - View-model collaborators live beside the view models; they hold UI state, paging/API
   orchestration, formatting, or local persistence/mapping logic and never call MAUI static APIs.
   Examples: `HomeFilterDraft`, `HomeListingFeed`, `HomeComparisonState`, `HomeAuthSession`,
-  `SavedAreaCatalog`, `MapSavedAreaController`, `MapNotificationsController`,
-  `MapAmenitiesController`.
+  `SavedAreaCatalog`, `MapSavedAreaController`, `MapNotificationsController`, `MapAmenitiesController`.
 
 ### 3.2 MVVM rules
 
@@ -135,17 +133,18 @@ Create a folder only when it contains code. Do not add empty layers.
   Android emulator. Android debug builds allow cleartext traffic for local development.
 - Request/response types come from `RoomToRentRadar.Shared`.
 - `IApiClient` is the aggregate client. Prefer the feature interfaces `IListingsApiClient`,
-  `IAuthApiClient`, `ISavedSearchesApiClient`, `INotificationsApiClient` and `IAmenitiesApiClient`
-  for the areas a view model actually uses; the composition root maps them to the same `ApiClient`
-  singleton.
-- Nearby amenities (US16) reach the app through `IAmenitiesApiClient`
-  (`GET /api/v1/listings/{id}/amenities` for the detail section, `GET /api/v1/amenities/nearby` for
-  the map). The client maps 404/422/429 to outcomes and surfaces the response's `stale` /
-  `unavailable` flags. `RoomDetailAmenitiesViewModel` owns the detail section states
-  (loading/content/empty/unavailable, retry, attribution); `MapAmenitiesController` owns the map
-  layer (debounced viewport refresh, category chips, 60-marker cap) and the page code-behind turns
-  its markers into clustered Mapsui features. Distances are always formatted client-side from the
-  server value with `AmenityDistanceFormatter` ("~300 m" under 1 km, "~1,2 km" above).
+  `IAuthApiClient`, `ISavedSearchesApiClient`, `INotificationsApiClient`,
+  `INearbyAmenitiesClient` and `IAmenitiesApiClient` for the areas a view model actually uses; the
+  composition root maps them to the same `ApiClient` singleton (nearby amenities use their own
+  singleton clients).
+- Nearby amenity results surface as outcome records (`Found` / `NotFound` / `RateLimited` with
+  `RetryAfter`), never exceptions, so the Room Detail travel/nearby sections can render dedicated
+  states. Room Detail uses `INearbyAmenitiesClient` (listing endpoint) with
+  `RoomDetailNearbyViewModel`. The map loads area amenities through `IAmenitiesApiClient`
+  (`GET /api/v1/amenities/nearby`): `MapSearchPage` debounces navigator viewport changes into
+  `MapAmenitiesController`, which owns the six category chips, the stale/attribution state and the
+  60-marker cap; the page renders the controller's markers as `AmenityClusterer` screen-space
+  clusters in Mapsui and formats distances with `AmenityDistanceFormatter`.
 - Failures are reported through `IErrorHandler`; do not show alerts from ViewModels.
 - `AuthService` owns the session: it stores the token and role through `ITokenStore`
   (`AppUserRole`), exposes `CurrentRole` and `CurrentDisplayName`, and raises `SessionChanged`. ViewModels
@@ -294,34 +293,39 @@ root (`AddDataAccess`, `AddUseCases`, `AddInfrastructure`).
   missing/invalid tokens return 401, an invalid name returns 400 `invalid_display_name`, and a token
   whose user row no longer exists returns 404 `profile_not_found`.
 
-### 4.5 Nearby amenities (US16)
+### 4.5 Nearby amenities discovery
 
-- `GET /api/v1/listings/{listingId}/amenities` and `GET /api/v1/amenities/nearby?lat=&lng=&categories=`
-  both return `NearbyAmenitiesResponse` (six groups sorted by distance, capped per group). The map
-  endpoint validates WGS84 ranges (400 `invalid_location`) and category wire values (400
-  `invalid_category`); the listing endpoint returns 404 `listing_not_found` and 422
-  `listing_missing_coordinates`. Provider failures never error the request: groups served from the
-  stale cache set `stale`, groups with no data at all set `unavailable`, and the request stays 200.
-- Flow: `AmenitiesController` → `IAmenitiesUseCase` (`UseCases/Amenities/AmenitiesService`) →
-  `IPlacesProvider` (Google adapter in `Infrastructure/Places/GooglePlacesProvider`) and
-  `IPlacesCacheRepository` (`places_cache_entries` in SQLite). `AmenityCategoryMapping` in
-  `Shared/Amenities` deterministically maps provider types to the six categories and ignores unknown
-  types; distances are always recomputed server-side with `GeoDistance` and provider distances are
-  never trusted.
-- Cache keys are a rounded 7-character geohash cell (~150 m) plus radius plus a category-set hash.
-  `Places:CacheTtlDays` (default 7) bounds freshness, `Places:StaleGraceDays` (default 7) bounds the
-  stale fallback, and expired-but-servable rows are refreshed lazily. Concurrent identical requests
-  are coalesced in-process, and `PlacesBudgetGuard` caps provider calls per day.
-- Categories are fetched in one batch with per-category radii (`Places:RadiiKm`: education/healthcare
-  3 km, administration 2 km, transport 1.5 km, shopping/food 1 km) and at most
-  `Places:MaxResultsPerGroup` (default 10) results each. Ambient requests are only triggered by
-  detail/map reads, never by listing create/update.
-- The provider key lives in `Places:GooglePlacesApiKey` (user-secrets or
-  `Places__GooglePlacesApiKey`); it is never committed, logged, or sent to the app, and all provider
-  calls go through the backend adapter. `Places:GooglePlacesBaseUrl` is overridable so E2E runs can
-  point at `scripts/places_stub.py`; without a key the use case reports cache-only results. Both
-  endpoints share a fixed-window rate limit (`Places:RateLimitPerMinute`, default 30) partitioned by
-  authenticated user id, else by IP, answering 429 with `Retry-After`.
+- Two public endpoints: `GET /api/v1/listings/{listingId:guid}/nearby-amenities` (all categories,
+  planned per default radius) and `GET /api/v1/amenities/nearby?lat=&lng=&radius_km=&categories=`
+  (one radius for the requested categories). Both return `NearbyAmenitiesDto`
+  (`Shared/Nearby`): `fetchedAtUtc`, `stale`, `unavailable`, provider `attribution` and category
+  groups; groups exist only for categories with items, each capped at `NearbyLimits.MaxPerGroup`.
+- `NearbyAmenitiesService` (UseCases) owns the caching semantics. Requests are bucketed into
+  geohash-7 cells (`Shared/Nearby/GeohashCell`, ~153 m); the provider is queried at the cell centre
+  and distances are recomputed from the actual anchor at serve time, so neighbouring anchors share
+  one cache row. The row key is the cell + radius + sorted category wire codes.
+- Cache lifecycle: fresh rows (`expiresAtUtc > now`) are served without a provider call; expired
+  rows within `staleUntilUtc` are still served with `stale=true` when the provider fails; past that
+  they are reported `unavailable`. A 60 s in-memory negative marker (same key, `Size = 1`) prevents
+  retry storms, and `DeleteExpiredAsync` prunes rows older than the stale grace only when a refresh
+  was attempted. Concurrent refreshes of one key are serialised with a static per-key semaphore
+  (single-flight, same pattern as travel estimates).
+- The cache table `nearby_amenities_cache` is mapped by `NearbyAmenitiesCacheEntry` in
+  `SqliteDataAccess/Entities`, deliberately not in `Domain`: the row is a persistence-only cache and
+  never crosses the SQLite adapter. `INearbyAmenitiesCacheRepository` is its port.
+- `GooglePlacesProvider` (Infrastructure) calls Places API (New) `POST v1/places:searchNearby` with
+  the key in `X-Goog-Api-Key` and a field mask; it returns `null` on any failure so the service
+  falls back to cache. `PlacesQuotaGuard` bounds calls with a sliding one-minute window and a UTC
+  daily budget; the guard is per process, which is correct for the single-instance deployment the
+  project targets.
+- Configuration: `NearbyPlaces` section — `PlacesApiKey` (user-secrets or
+  `NearbyPlaces__PlacesApiKey`; startup logs a warning when blank), `CacheTtlDays`, `StaleGraceHours`,
+  `RateLimitPerMinute`, `DailyCallBudget`, `Attribution`.
+- Both endpoints use the fixed-window `nearby` rate-limit policy (per `ClaimTypes.NameIdentifier`
+  when authenticated, otherwise per client IP; `RateLimitPerMinute`). Exceeded requests answer 429
+  `nearby_rate_limited` with `Retry-After`; validation errors use `nearby_coordinates_missing`,
+  `nearby_invalid_radius` and `nearby_invalid_categories`, and the listing endpoint reuses
+  `listing_not_found` for unpublished or unknown listings.
 
 ## 5. Testing
 

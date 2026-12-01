@@ -1,8 +1,8 @@
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.FileProviders;
 using RoomToRentRadar.Api.Configuration;
-using RoomToRentRadar.Api.Features.Amenities;
 using RoomToRentRadar.Api.Features.Auth;
+using RoomToRentRadar.Api.Features.Nearby;
 using RoomToRentRadar.Api.Features.Travel;
 using RoomToRentRadar.Api.Seed;
 using RoomToRentRadar.Infrastructure;
@@ -41,7 +41,7 @@ builder.Services
     .AddReverseProxySupport(builder.Configuration)
     .AddBearerAuthentication(authTokenOptions)
     .AddTravelRateLimiting()
-    .AddAmenitiesRateLimiting()
+    .AddNearbyRateLimiting()
     .AddAuthRateLimiting(builder.Configuration);
 
 builder.Services.AddMemoryCache(cache =>
@@ -64,13 +64,12 @@ if (string.IsNullOrWhiteSpace(app.Configuration["Travel:GoogleRoutesApiKey"]))
         "or the Travel__GoogleRoutesApiKey environment variable.");
 }
 
-if (string.IsNullOrWhiteSpace(app.Configuration["Places:GooglePlacesApiKey"]))
+if (string.IsNullOrWhiteSpace(app.Configuration["NearbyPlaces:PlacesApiKey"]))
 {
     app.Logger.LogWarning(
-        "Places:GooglePlacesApiKey is not configured; nearby amenity requests serve cached groups or an " +
-        "empty, unavailable-flagged response. Configure it with 'dotnet user-secrets set " +
-        "\"Places:GooglePlacesApiKey\" \"<key>\" --project RoomToRentRadar.Api' or the " +
-        "Places__GooglePlacesApiKey environment variable.");
+        "NearbyPlaces:PlacesApiKey is not configured; nearby amenity responses report unavailable until a key is set. " +
+        "Configure it with 'dotnet user-secrets set \"NearbyPlaces:PlacesApiKey\" \"<key>\" --project RoomToRentRadar.Api' " +
+        "or the NearbyPlaces__PlacesApiKey environment variable.");
 }
 
 if (authTokenOptions.IsEphemeralSigningKey)

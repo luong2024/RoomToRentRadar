@@ -34,6 +34,11 @@
                       Icon="moderation_tab.png"
                       Route="moderation"
                       IsVisible="False" />
+        <ShellContent x:Name="ReportsTab"
+                      Title="Báo cáo"
+                      Icon="reports_tab.png"
+                      Route="moderation-reports"
+                      IsVisible="False" />
         <ShellContent x:Name="ProfileTab"
                       Title="Tài khoản"
                       Icon="person_icon.png"

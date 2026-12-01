@@ -1,6 +1,6 @@
 using RoomToRentRadar.Models;
 using RoomToRentRadar.Services.Api;
-using RoomToRentRadar.Shared.Amenities;
+using RoomToRentRadar.Shared.Nearby;
 using RoomToRentRadar.ViewModels;
 
 namespace RoomToRentRadarUnitTests;
@@ -181,16 +181,16 @@ public partial class MapSearchViewModelTests
         var model = CreateModelWithAmenities(out var client, out _);
         client.Result = new AmenitiesFetchResult(
             AmenitiesFetchOutcome.Found,
-            new NearbyAmenitiesResponse(
+            new NearbyAmenitiesDto(
                 new DateTime(2026, 11, 30, 8, 0, 0, DateTimeKind.Utc),
                 Stale: true,
                 Unavailable: false,
                 "Powered by Google",
                 [
-                    new AmenityGroupDto(
+                    new NearbyAmenityGroupDto(
                         AmenityCategory.Education,
                         3d,
-                        [new NearbyAmenityDto("p1", "Trường A", AmenityCategory.Education, 10.7, 106.7, 0.4, null, null)])
+                        [new NearbyAmenityItemDto("Trường A", AmenityCategory.Education, 400, 10.7, 106.7, null, null)])
                 ]),
             null);
 
@@ -234,13 +234,12 @@ public partial class MapSearchViewModelTests
     }
 
     private static MapAmenityMarkerItem Marker(string name, double distanceKm)
-        => new(new NearbyAmenityDto(
-            $"place-{name}",
+        => new(new NearbyAmenityItemDto(
             name,
             AmenityCategory.Education,
+            (int)Math.Round(distanceKm * 1000d, MidpointRounding.AwayFromZero),
             10.7,
             106.7,
-            distanceKm,
             null,
             null));
 
@@ -248,18 +247,13 @@ public partial class MapSearchViewModelTests
     {
         public AmenitiesFetchResult Result { get; set; } = new(
             AmenitiesFetchOutcome.Found,
-            new NearbyAmenitiesResponse(
+            new NearbyAmenitiesDto(
                 new DateTime(2026, 11, 30, 8, 0, 0, DateTimeKind.Utc),
                 false,
                 false,
                 "Powered by Google",
                 []),
             null);
-
-        public Task<AmenitiesFetchResult> GetForListingAsync(
-            Guid listingId,
-            CancellationToken cancellationToken = default)
-            => throw new NotSupportedException();
 
         public Task<AmenitiesFetchResult> GetForAreaAsync(
             double lat,

@@ -1,6 +1,6 @@
 using RoomToRentRadar.Models;
 using RoomToRentRadar.Services.Api;
-using RoomToRentRadar.Shared.Amenities;
+using RoomToRentRadar.Shared.Nearby;
 using RoomToRentRadar.ViewModels;
 
 namespace RoomToRentRadarUnitTests;
@@ -23,7 +23,7 @@ public class MapAmenitiesControllerTests
                 AmenityCategory.Education,
                 AmenityCategory.Shopping,
                 AmenityCategory.Transport,
-                AmenityCategory.Healthcare,
+                AmenityCategory.Health,
                 AmenityCategory.Administration,
                 AmenityCategory.FoodLeisure
             }));
@@ -45,7 +45,7 @@ public class MapAmenitiesControllerTests
             controller.Chips.Select(chip => chip.Label),
             Is.EqualTo(new[]
             {
-                "Giáo dục", "Mua sắm", "Giao thông", "Y tế", "Hành chính & an ninh", "Ăn uống & giải trí"
+                "Giáo dục", "Mua sắm", "Giao thông", "Y tế", "Hành chính", "Ăn uống & giải trí"
             }));
     }
 
@@ -70,7 +70,7 @@ public class MapAmenitiesControllerTests
                 AmenityCategory.Education,
                 AmenityCategory.Shopping,
                 AmenityCategory.Transport,
-                AmenityCategory.Healthcare,
+                AmenityCategory.Health,
                 AmenityCategory.Administration,
                 AmenityCategory.FoodLeisure
             }));
@@ -185,7 +185,7 @@ public class MapAmenitiesControllerTests
         await controller.RequestRefreshAsync(CentreLat, CentreLng);
         client.Result = new AmenitiesFetchResult(
             AmenitiesFetchOutcome.Found,
-            new NearbyAmenitiesResponse(
+            new NearbyAmenitiesDto(
                 new DateTime(2026, 11, 30, 8, 0, 0, DateTimeKind.Utc),
                 Stale: true,
                 Unavailable: true,
@@ -336,27 +336,26 @@ public class MapAmenitiesControllerTests
         return new MapAmenitiesController(client, debounceDelay ?? TimeSpan.Zero);
     }
 
-    private static NearbyAmenityDto Item(string name, AmenityCategory category, double distanceKm)
+    private static NearbyAmenityItemDto Item(string name, AmenityCategory category, double distanceKm)
         => new(
-            $"place-{name}",
             name,
             category,
+            (int)Math.Round(distanceKm * 1000d, MidpointRounding.AwayFromZero),
             10.7 + distanceKm / 100,
             106.7 + distanceKm / 100,
-            distanceKm,
             null,
             null);
 
-    private static AmenityGroupDto Group(
+    private static NearbyAmenityGroupDto Group(
         AmenityCategory category,
         double radiusKm,
-        params NearbyAmenityDto[] items)
+        params NearbyAmenityItemDto[] items)
         => new(category, radiusKm, items);
 
-    private static NearbyAmenitiesResponse Response(params AmenityGroupDto[] groups)
+    private static NearbyAmenitiesDto Response(params NearbyAmenityGroupDto[] groups)
         => new(new DateTime(2026, 11, 30, 8, 0, 0, DateTimeKind.Utc), false, false, "Powered by Google", groups);
 
-    private static AmenitiesFetchResult Found(params AmenityGroupDto[] groups)
+    private static AmenitiesFetchResult Found(params NearbyAmenityGroupDto[] groups)
         => new(AmenitiesFetchOutcome.Found, Response(groups), null);
 
     private sealed class FakeAmenitiesClient : IAmenitiesApiClient
@@ -373,11 +372,6 @@ public class MapAmenitiesControllerTests
         public TaskCompletionSource Started { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
 
         public List<AreaCall> Calls { get; } = [];
-
-        public Task<AmenitiesFetchResult> GetForListingAsync(
-            Guid listingId,
-            CancellationToken cancellationToken = default)
-            => throw new NotSupportedException();
 
         public async Task<AmenitiesFetchResult> GetForAreaAsync(
             double lat,
