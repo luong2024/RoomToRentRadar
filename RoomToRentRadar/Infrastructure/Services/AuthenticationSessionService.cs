@@ -1,13 +1,11 @@
-using System.Text;
-using System.Text.Json;
 using RoomToRentRadar.Core.Interfaces;
 using RoomToRentRadar.Core.Models.Authentication;
 
 namespace RoomToRentRadar.Infrastructure.Services;
 
 /// <summary>
-/// Implements IAuthenticationSessionService to securely persist authentication tokens and user state,
-/// restore sessions on startup, and coordinate token refresh with token rotation.
+/// Implements IAuthenticationSessionService to coordinate in-memory shared session state,
+/// startup session restoration, single-flight token refresh, and logout cleanup.
 /// </summary>
 public class AuthenticationSessionService : IAuthenticationSessionService
 {
@@ -15,7 +13,7 @@ public class AuthenticationSessionService : IAuthenticationSessionService
     public const string RefreshTokenKey = "auth_refresh_token";
     public const string UserDataKey = "auth_user_data";
 
-    private readonly ISecureStorageService _secureStorage;
+    private readonly SessionCredentialStore _credentialStore;
     private readonly IAuthenticationPort _authenticationPort;
     private readonly SemaphoreSlim _refreshLock = new(1, 1);
     private readonly SemaphoreSlim _sessionLock = new(1, 1);
@@ -30,7 +28,10 @@ public class AuthenticationSessionService : IAuthenticationSessionService
         ISecureStorageService secureStorage,
         IAuthenticationPort authenticationPort)
     {
-        _secureStorage = secureStorage;
+        ArgumentNullException.ThrowIfNull(secureStorage);
+        ArgumentNullException.ThrowIfNull(authenticationPort);
+
+        _credentialStore = new SessionCredentialStore(secureStorage);
         _authenticationPort = authenticationPort;
     }
 
@@ -73,38 +74,20 @@ public class AuthenticationSessionService : IAuthenticationSessionService
             Interlocked.Increment(ref _sessionEpoch);
         }
 
-        // Snapshot current in-memory state in case of rollback
         var prevAccessToken = _cachedAccessToken;
         var prevRefreshToken = _cachedRefreshToken;
         var prevUser = _currentUser;
 
         try
         {
-            if (!string.IsNullOrWhiteSpace(accessToken))
-            {
-                await _secureStorage.SetAsync(AccessTokenKey, accessToken);
-            }
-            else
-            {
-                _secureStorage.Remove(AccessTokenKey);
-            }
+            await _credentialStore.SaveWithRollbackAsync(
+                accessToken,
+                refreshToken,
+                user,
+                prevAccessToken,
+                prevRefreshToken,
+                prevUser);
 
-            if (!string.IsNullOrWhiteSpace(refreshToken))
-            {
-                await _secureStorage.SetAsync(RefreshTokenKey, refreshToken);
-            }
-            else
-            {
-                // Ensure old refresh token from previous account is wiped when switching accounts
-                _secureStorage.Remove(RefreshTokenKey);
-            }
-
-            var serializedUser = JsonSerializer.Serialize(user);
-            await _secureStorage.SetAsync(UserDataKey, serializedUser);
-
-            // Successfully persisted to secure storage; update in-memory state.
-            // Advance epoch at commit time when creating/replacing a session (login/account switch),
-            // but preserve epoch across token rotations within the same session so waiting requests can reuse the rotated token.
             _cachedAccessToken = accessToken;
             _cachedRefreshToken = refreshToken;
             _currentUser = user;
@@ -115,50 +98,14 @@ public class AuthenticationSessionService : IAuthenticationSessionService
 
             _initTcs.TrySetResult(true);
         }
-        catch (Exception)
+        catch
         {
-            // Rollback in-memory state and advance epoch on failure
             _cachedAccessToken = prevAccessToken;
             _cachedRefreshToken = prevRefreshToken;
             _currentUser = prevUser;
             if (advanceSessionEpoch)
             {
                 Interlocked.Increment(ref _sessionEpoch);
-            }
-
-            // Revert storage keys to previous snapshot or remove
-            try
-            {
-                if (!string.IsNullOrWhiteSpace(prevAccessToken))
-                {
-                    await _secureStorage.SetAsync(AccessTokenKey, prevAccessToken);
-                }
-                else
-                {
-                    _secureStorage.Remove(AccessTokenKey);
-                }
-
-                if (!string.IsNullOrWhiteSpace(prevRefreshToken))
-                {
-                    await _secureStorage.SetAsync(RefreshTokenKey, prevRefreshToken);
-                }
-                else
-                {
-                    _secureStorage.Remove(RefreshTokenKey);
-                }
-
-                if (prevUser != null)
-                {
-                    await _secureStorage.SetAsync(UserDataKey, JsonSerializer.Serialize(prevUser));
-                }
-                else
-                {
-                    _secureStorage.Remove(UserDataKey);
-                }
-            }
-            catch
-            {
-                // Suppress secondary cleanup exceptions to let original exception propagate
             }
 
             throw;
@@ -179,7 +126,7 @@ public class AuthenticationSessionService : IAuthenticationSessionService
 
         try
         {
-            _cachedAccessToken = await _secureStorage.GetAsync(AccessTokenKey);
+            _cachedAccessToken = await _credentialStore.GetAccessTokenAsync();
             return _cachedAccessToken;
         }
         catch
@@ -202,7 +149,7 @@ public class AuthenticationSessionService : IAuthenticationSessionService
 
         try
         {
-            _cachedRefreshToken = await _secureStorage.GetAsync(RefreshTokenKey);
+            _cachedRefreshToken = await _credentialStore.GetRefreshTokenAsync();
             return _cachedRefreshToken;
         }
         catch
@@ -216,34 +163,10 @@ public class AuthenticationSessionService : IAuthenticationSessionService
         var restored = false;
         try
         {
-            var accessToken = await _secureStorage.GetAsync(AccessTokenKey);
-            var refreshToken = await _secureStorage.GetAsync(RefreshTokenKey);
-            var userData = await _secureStorage.GetAsync(UserDataKey);
-
-            if (string.IsNullOrWhiteSpace(refreshToken) || string.IsNullOrWhiteSpace(userData))
+            var (accessToken, refreshToken, user, isValidPayload) = await _credentialStore.LoadAsync();
+            if (!isValidPayload || user is null || string.IsNullOrWhiteSpace(refreshToken))
             {
                 await ClearSessionAsync(cancellationToken);
-                restored = false;
-                return false;
-            }
-
-            AuthUser? user;
-            try
-            {
-                user = JsonSerializer.Deserialize<AuthUser>(userData);
-            }
-            catch
-            {
-                // Corrupted user JSON
-                await ClearSessionAsync(cancellationToken);
-                restored = false;
-                return false;
-            }
-
-            if (user == null || user.Id == Guid.Empty)
-            {
-                await ClearSessionAsync(cancellationToken);
-                restored = false;
                 return false;
             }
 
@@ -270,24 +193,16 @@ public class AuthenticationSessionService : IAuthenticationSessionService
                 return true;
             }
 
-            // If refresh failed because the token was expired or revoked, RefreshTokenAsync
-            // already called ClearSessionAsync() and wiped SecureStorage.
-            // If refresh failed due to a transient error (e.g. offline, timeout, server error),
-            // we intentionally preserve the session in SecureStorage for later retry,
-            // while ensuring in-memory state reflects that the session is not currently active
-            // (unless a new session was saved concurrently while refresh was in-flight).
             if (Interlocked.Read(ref _sessionEpoch) == restoreEpoch)
             {
                 _currentUser = null;
             }
 
-            restored = false;
             return false;
         }
         catch
         {
             // Error reading secure storage or unexpected exception - do not clear storage on transient exceptions
-            restored = false;
             return false;
         }
         finally
@@ -330,15 +245,12 @@ public class AuthenticationSessionService : IAuthenticationSessionService
         await _refreshLock.WaitAsync(cancellationToken);
         try
         {
-            // If session epoch or authenticated user changed while waiting for lock (e.g. logout or account switch occurred), discard
             if (Interlocked.Read(ref _sessionEpoch) != initialEpoch ||
                 (initialUserId.HasValue && _currentUser?.Id != initialUserId.Value))
             {
                 return false;
             }
 
-            // Double-check: If another concurrent thread in the same session just rotated the token while we were waiting
-            // for the lock, reuse the new access token instead of triggering a redundant refresh request.
             if (!string.IsNullOrWhiteSpace(_cachedAccessToken) &&
                 ((!string.IsNullOrWhiteSpace(initialAccessToken) && !string.Equals(_cachedAccessToken, initialAccessToken, StringComparison.Ordinal)) ||
                  (!string.IsNullOrWhiteSpace(initialRefreshToken) && !string.Equals(_cachedRefreshToken, initialRefreshToken, StringComparison.Ordinal)) ||
@@ -348,7 +260,7 @@ public class AuthenticationSessionService : IAuthenticationSessionService
             }
 
             var expectedUserId = _currentUser?.Id;
-            var currentRefreshToken = _cachedRefreshToken ?? await _secureStorage.GetAsync(RefreshTokenKey);
+            var currentRefreshToken = _cachedRefreshToken ?? await _credentialStore.GetRefreshTokenAsync();
             if (string.IsNullOrWhiteSpace(currentRefreshToken))
             {
                 await ClearSessionAsync(cancellationToken);
@@ -357,7 +269,6 @@ public class AuthenticationSessionService : IAuthenticationSessionService
 
             var result = await _authenticationPort.RefreshTokenAsync(currentRefreshToken, cancellationToken);
 
-            // Fast-path check before acquiring _sessionLock: if logout or account switch occurred in-flight, discard
             if (Interlocked.Read(ref _sessionEpoch) != initialEpoch)
             {
                 return false;
@@ -370,9 +281,6 @@ public class AuthenticationSessionService : IAuthenticationSessionService
             await _sessionLock.WaitAsync(cancellationToken);
             try
             {
-                // Commit-time verification under _sessionLock:
-                // If SaveSessionAsync or ClearSessionAsync started or committed while this refresh was in-flight,
-                // _sessionEpoch will have advanced and/or the active refresh token/user in memory will have changed.
                 var activeRefreshToken = _cachedRefreshToken;
                 if (Interlocked.Read(ref _sessionEpoch) != initialEpoch ||
                     (activeRefreshToken != null && !string.Equals(activeRefreshToken, currentRefreshToken, StringComparison.Ordinal)) ||
@@ -397,8 +305,6 @@ public class AuthenticationSessionService : IAuthenticationSessionService
                 }
                 else if (result.FailureType is AuthFailureType.RefreshTokenExpiredOrRevoked or AuthFailureType.InvalidCredentials)
                 {
-                    // Clear session when the refresh token is confirmed expired, revoked, or rejected as unauthorized.
-                    // For transient errors (offline network, timeout, server 5xx), keep existing session intact.
                     await ClearSessionCoreAsync();
                     sessionCleared = true;
                 }
@@ -427,7 +333,6 @@ public class AuthenticationSessionService : IAuthenticationSessionService
         }
         catch
         {
-            // Do not wipe session on unexpected exception during transport/refresh
             return false;
         }
         finally
@@ -461,25 +366,7 @@ public class AuthenticationSessionService : IAuthenticationSessionService
         _cachedRefreshToken = null;
         _currentUser = null;
 
-        try
-        {
-            _secureStorage.Remove(AccessTokenKey);
-            _secureStorage.Remove(RefreshTokenKey);
-            _secureStorage.Remove(UserDataKey);
-        }
-        catch
-        {
-            try
-            {
-                await _secureStorage.SetAsync(AccessTokenKey, string.Empty);
-                await _secureStorage.SetAsync(RefreshTokenKey, string.Empty);
-                await _secureStorage.SetAsync(UserDataKey, string.Empty);
-            }
-            catch
-            {
-                // Storage remove/set exception suppressed
-            }
-        }
+        await _credentialStore.ClearAsync();
 
         Interlocked.Increment(ref _sessionEpoch);
     }
@@ -494,7 +381,7 @@ public class AuthenticationSessionService : IAuthenticationSessionService
 
         try
         {
-            var refreshToken = _cachedRefreshToken ?? await _secureStorage.GetAsync(RefreshTokenKey);
+            var refreshToken = _cachedRefreshToken ?? await _credentialStore.GetRefreshTokenAsync();
             if (!string.IsNullOrWhiteSpace(refreshToken))
             {
                 try
@@ -514,8 +401,8 @@ public class AuthenticationSessionService : IAuthenticationSessionService
         }
         finally
         {
-            // 2. Unconditionally wipe local session credentials and state
-            await ClearSessionAsync(cancellationToken);
+            // 2. Unconditionally wipe local session credentials and state even if cancellation occurred mid-request
+            await ClearSessionAsync(CancellationToken.None);
             _initTcs.TrySetResult(false);
         }
 
@@ -525,48 +412,6 @@ public class AuthenticationSessionService : IAuthenticationSessionService
     /// <summary>
     /// Checks whether a JWT is expired based on its 'exp' claim.
     /// </summary>
-    public static bool IsJwtExpired(string jwt, int clockSkewSeconds = 60)
-    {
-        if (string.IsNullOrWhiteSpace(jwt))
-        {
-            return true;
-        }
-
-        var parts = jwt.Split('.');
-        if (parts.Length != 3)
-        {
-            return true;
-        }
-
-        try
-        {
-            var payloadJson = DecodeBase64Url(parts[1]);
-            using var doc = JsonDocument.Parse(payloadJson);
-            if (doc.RootElement.TryGetProperty("exp", out var expProp) &&
-                expProp.TryGetInt64(out var expSeconds))
-            {
-                var expiration = DateTimeOffset.FromUnixTimeSeconds(expSeconds);
-                return DateTimeOffset.UtcNow.AddSeconds(clockSkewSeconds) >= expiration;
-            }
-
-            return true;
-        }
-        catch
-        {
-            return true;
-        }
-    }
-
-    private static string DecodeBase64Url(string base64Url)
-    {
-        var padded = base64Url.Replace('-', '+').Replace('_', '/');
-        switch (padded.Length % 4)
-        {
-            case 2: padded += "=="; break;
-            case 3: padded += "="; break;
-        }
-
-        var bytes = Convert.FromBase64String(padded);
-        return Encoding.UTF8.GetString(bytes);
-    }
+    public static bool IsJwtExpired(string jwt, int clockSkewSeconds = 60) =>
+        JwtTokenExpirationReader.IsExpired(jwt, clockSkewSeconds);
 }
