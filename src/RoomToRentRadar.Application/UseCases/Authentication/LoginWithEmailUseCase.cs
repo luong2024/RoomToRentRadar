@@ -3,7 +3,6 @@ using RoomToRentRadar.Application.Exceptions;
 using RoomToRentRadar.Application.Ports.Inbound;
 using RoomToRentRadar.Application.Ports.Outbound;
 using RoomToRentRadar.Domain.Entities;
-using RoomToRentRadar.Domain.Enums;
 using RoomToRentRadar.Domain.ValueObjects;
 
 namespace RoomToRentRadar.Application.UseCases.Authentication;
@@ -73,27 +72,13 @@ public sealed class LoginWithEmailUseCase : ILoginWithEmailUseCase
             user.RecordSuccessfulLogin(utcNow);
             _userRepository.Update(user);
 
-            var accessToken = _tokenService.GenerateAccessToken(user, utcNow);
-            var refreshToken = _tokenService.GenerateRefreshToken(utcNow);
-
-            var refreshTokenEntity = RefreshToken.Create(
-                user.Id,
-                refreshToken.TokenHash,
-                Guid.NewGuid(),
+            return await AuthTokenSessionHelper.IssueSessionAsync(
+                user,
+                _refreshTokenRepository,
+                _tokenService,
+                _unitOfWork,
                 utcNow,
-                refreshToken.ExpiresAt);
-
-            await _refreshTokenRepository.AddAsync(refreshTokenEntity, ct);
-            await _unitOfWork.SaveChangesAsync(ct);
-
-            return new AuthenticationResult(
-                user.Id,
-                user.Email.Value,
-                user.Role.ToRoleName(),
-                accessToken.Token,
-                accessToken.ExpiresAt,
-                refreshToken.RawToken,
-                refreshToken.ExpiresAt);
+                ct);
         }, cancellationToken);
     }
 }
