@@ -1093,6 +1093,69 @@
   <data name="RoomDetail_RelativeOnDate" xml:space="preserve">
     <value>on {0}</value>
   </data>
+  <data name="RoomDetail_ReportComingSoon" xml:space="preserve">
+    <value>Listing report feature is coming soon.</value>
+  </data>
+  <data name="Gallery_360HeaderFormat" xml:space="preserve">
+    <value>360° view · {0} / {1}</value>
+  </data>
+  <data name="Gallery_CounterFormat" xml:space="preserve">
+    <value>{0} / {1}</value>
+  </data>
+  <data name="Gallery_DragToLookAround" xml:space="preserve">
+    <value>Drag to look around</value>
+  </data>
+  <data name="Gallery_HelperCaption" xml:space="preserve">
+    <value>Photos load in sharp quality after a quick preview. 360° photos open in this viewer.</value>
+  </data>
+  <data name="Gallery_Badge360" xml:space="preserve">
+    <value>360°</value>
+  </data>
+  <data name="Gallery_Close" xml:space="preserve">
+    <value>Close</value>
+  </data>
+  <data name="Gallery_CloseDescription" xml:space="preserve">
+    <value>Close gallery</value>
+  </data>
+  <data name="Gallery_MotionToggle" xml:space="preserve">
+    <value>Use phone motion</value>
+  </data>
+  <data name="Gallery_MotionEnabledToast" xml:space="preserve">
+    <value>Motion control on</value>
+  </data>
+  <data name="Gallery_MotionDisabledToast" xml:space="preserve">
+    <value>Motion control off</value>
+  </data>
+  <data name="Gallery_MotionUnsupportedToast" xml:space="preserve">
+    <value>Your device does not support motion control</value>
+  </data>
+  <data name="Gallery_PanoramaFallbackToast" xml:space="preserve">
+    <value>360° view unavailable — showing the flat photo</value>
+  </data>
+  <data name="Gallery_EmptyTitle" xml:space="preserve">
+    <value>No photos yet</value>
+  </data>
+  <data name="Gallery_EmptyMessage" xml:space="preserve">
+    <value>This listing has no photos.</value>
+  </data>
+  <data name="Gallery_Loading360" xml:space="preserve">
+    <value>Loading 360° view…</value>
+  </data>
+  <data name="Gallery_LoadErrorTitle" xml:space="preserve">
+    <value>Couldn't load the gallery</value>
+  </data>
+  <data name="Gallery_LoadErrorMessage" xml:space="preserve">
+    <value>Please check your connection and try again.</value>
+  </data>
+  <data name="Gallery_OfflineMessage" xml:space="preserve">
+    <value>You're offline. Photos may be unavailable.</value>
+  </data>
+  <data name="Gallery_PanoramaDescription" xml:space="preserve">
+    <value>360° panorama of the room</value>
+  </data>
+  <data name="Gallery_StandardPhotoDescription" xml:space="preserve">
+    <value>Room photo</value>
+  </data>
   <data name="Map_Draw" xml:space="preserve">
     <value>Draw</value>
   </data>
@@ -1100,7 +1163,7 @@
     <value>Draw your area</value>
   </data>
   <data name="Map_Draw_Hint" xml:space="preserve">
-    <value>Tap the map to add points. Tap the first point to finish.</value>
+    <value>Tap to add points, drag to move them. Tap the first point to finish.</value>
   </data>
   <data name="Map_Draw_Cancel" xml:space="preserve">
     <value>Cancel drawing</value>
@@ -1113,6 +1176,24 @@
   </data>
   <data name="Map_Draw_InsideMany" xml:space="preserve">
     <value>{0} rooms inside</value>
+  </data>
+  <data name="Map_Edit_Title" xml:space="preserve">
+    <value>Edit your area</value>
+  </data>
+  <data name="Map_Edit_Hint" xml:space="preserve">
+    <value>Drag the points, then tap Done.</value>
+  </data>
+  <data name="Map_Edit_Counting" xml:space="preserve">
+    <value>Counting rooms…</value>
+  </data>
+  <data name="Map_Edit_Cancel" xml:space="preserve">
+    <value>Cancel</value>
+  </data>
+  <data name="Map_Edit_Done" xml:space="preserve">
+    <value>Done</value>
+  </data>
+  <data name="Map_DragHint" xml:space="preserve">
+    <value>Drag a point to change your area.</value>
   </data>
   <data name="Map_Undo" xml:space="preserve">
     <value>Undo</value>
@@ -1151,7 +1232,7 @@
     <value>{0} rooms in this area</value>
   </data>
   <data name="Map_AreaDrawn" xml:space="preserve">
-    <value>Inside the area you drew</value>
+    <value>Inside the area you drew · drag a point to edit</value>
   </data>
   <data name="Map_ClearArea" xml:space="preserve">
     <value>Clear area</value>
@@ -1181,7 +1262,7 @@
     <value>Points can't be repeated.</value>
   </data>
   <data name="Map_IssueCrossing" xml:space="preserve">
-    <value>Edges can't cross. Undo the last point.</value>
+    <value>Edges can't cross. Move a point or undo.</value>
   </data>
   <data name="Map_IssueArea" xml:space="preserve">
     <value>This area is larger than 100 km².</value>
@@ -1257,5 +1338,323 @@
   </data>
   <data name="Map_AreaKept" xml:space="preserve">
     <value>Your drawn area is kept.</value>
+  </data>
+  <data name="Map_ListRoomsOne" xml:space="preserve">
+    <value>{0} room</value>
+  </data>
+  <data name="Map_ListRoomsMany" xml:space="preserve">
+    <value>{0} rooms</value>
+  </data>
+  <data name="Map_ListHereOne" xml:space="preserve">
+    <value>{0} room at this place</value>
+  </data>
+  <data name="Map_ListHereMany" xml:space="preserve">
+    <value>{0} rooms at this place</value>
+  </data>
+  <data name="Map_SortedDistance" xml:space="preserve">
+    <value>Sorted by distance</value>
+  </data>
+  <data name="Map_SortedPriceAsc" xml:space="preserve">
+    <value>Price: low to high</value>
+  </data>
+  <data name="Map_SortedPriceDesc" xml:space="preserve">
+    <value>Price: high to low</value>
+  </data>
+  <data name="Map_ShowList" xml:space="preserve">
+    <value>Show the list</value>
+  </data>
+  <data name="Map_BackToMap" xml:space="preserve">
+    <value>Back to the map</value>
+  </data>
+  <data name="Map_CloseRoom" xml:space="preserve">
+    <value>Close</value>
+  </data>
+  <data name="Map_ShrinkRoom" xml:space="preserve">
+    <value>Show less</value>
+  </data>
+  <data name="Map_ExpandRoom" xml:space="preserve">
+    <value>Show more</value>
+  </data>
+  <data name="Map_Share" xml:space="preserve">
+    <value>Share</value>
+  </data>
+  <data name="Map_Save" xml:space="preserve">
+    <value>Save</value>
+  </data>
+  <data name="Map_SaveSoon" xml:space="preserve">
+    <value>Save · soon</value>
+  </data>
+  <data name="Map_SaveLocked" xml:space="preserve">
+    <value>Saving rooms is not available yet</value>
+  </data>
+  <data name="Map_Contact" xml:space="preserve">
+    <value>Contact</value>
+  </data>
+  <data name="Map_ViewDetails" xml:space="preserve">
+    <value>View details</value>
+  </data>
+  <data name="Map_ListToMap" xml:space="preserve">
+    <value>Map</value>
+  </data>
+  <data name="Dir_DurationMinutes" xml:space="preserve">
+    <value>{0} min</value>
+  </data>
+  <data name="Dir_DurationHours" xml:space="preserve">
+    <value>{0} h</value>
+  </data>
+  <data name="Dir_DurationHoursMinutes" xml:space="preserve">
+    <value>{0} h {1} min</value>
+  </data>
+  <data name="Dir_DistanceMeters" xml:space="preserve">
+    <value>{0} m</value>
+  </data>
+  <data name="Dir_DistanceKilometers" xml:space="preserve">
+    <value>{0} km</value>
+  </data>
+  <data name="Dir_SummaryFastest" xml:space="preserve">
+    <value>Fastest route</value>
+  </data>
+  <data name="Dir_SummaryViaOne" xml:space="preserve">
+    <value>Fastest route, via {0}</value>
+  </data>
+  <data name="Dir_SummaryViaTwo" xml:space="preserve">
+    <value>Fastest route, via {0} and {1}</value>
+  </data>
+  <data name="Dir_Step_TurnLeft" xml:space="preserve">
+    <value>Turn left</value>
+  </data>
+  <data name="Dir_Step_TurnLeftOn" xml:space="preserve">
+    <value>Turn left onto {0}</value>
+  </data>
+  <data name="Dir_Step_TurnRight" xml:space="preserve">
+    <value>Turn right</value>
+  </data>
+  <data name="Dir_Step_TurnRightOn" xml:space="preserve">
+    <value>Turn right onto {0}</value>
+  </data>
+  <data name="Dir_Step_SharpLeft" xml:space="preserve">
+    <value>Turn sharp left</value>
+  </data>
+  <data name="Dir_Step_SharpLeftOn" xml:space="preserve">
+    <value>Turn sharp left onto {0}</value>
+  </data>
+  <data name="Dir_Step_SharpRight" xml:space="preserve">
+    <value>Turn sharp right</value>
+  </data>
+  <data name="Dir_Step_SharpRightOn" xml:space="preserve">
+    <value>Turn sharp right onto {0}</value>
+  </data>
+  <data name="Dir_Step_SlightLeft" xml:space="preserve">
+    <value>Turn slight left</value>
+  </data>
+  <data name="Dir_Step_SlightLeftOn" xml:space="preserve">
+    <value>Turn slight left onto {0}</value>
+  </data>
+  <data name="Dir_Step_SlightRight" xml:space="preserve">
+    <value>Turn slight right</value>
+  </data>
+  <data name="Dir_Step_SlightRightOn" xml:space="preserve">
+    <value>Turn slight right onto {0}</value>
+  </data>
+  <data name="Dir_Step_Continue" xml:space="preserve">
+    <value>Continue straight</value>
+  </data>
+  <data name="Dir_Step_ContinueOn" xml:space="preserve">
+    <value>Continue onto {0}</value>
+  </data>
+  <data name="Dir_Step_EnterRoundabout" xml:space="preserve">
+    <value>Enter the roundabout</value>
+  </data>
+  <data name="Dir_Step_EnterRoundaboutOn" xml:space="preserve">
+    <value>Enter the roundabout onto {0}</value>
+  </data>
+  <data name="Dir_Step_EnterRoundaboutExit" xml:space="preserve">
+    <value>At the roundabout, take exit {0}</value>
+  </data>
+  <data name="Dir_Step_EnterRoundaboutExitOn" xml:space="preserve">
+    <value>At the roundabout, take exit {0} onto {1}</value>
+  </data>
+  <data name="Dir_Step_ExitRoundabout" xml:space="preserve">
+    <value>Exit the roundabout</value>
+  </data>
+  <data name="Dir_Step_ExitRoundaboutOn" xml:space="preserve">
+    <value>Exit the roundabout onto {0}</value>
+  </data>
+  <data name="Dir_Step_UTurn" xml:space="preserve">
+    <value>Make a U-turn</value>
+  </data>
+  <data name="Dir_Step_UTurnOn" xml:space="preserve">
+    <value>Make a U-turn onto {0}</value>
+  </data>
+  <data name="Dir_Step_Depart" xml:space="preserve">
+    <value>Start on route</value>
+  </data>
+  <data name="Dir_Step_DepartOn" xml:space="preserve">
+    <value>Head onto {0}</value>
+  </data>
+  <data name="Dir_Step_KeepLeft" xml:space="preserve">
+    <value>Keep left</value>
+  </data>
+  <data name="Dir_Step_KeepLeftOn" xml:space="preserve">
+    <value>Keep left onto {0}</value>
+  </data>
+  <data name="Dir_Step_KeepRight" xml:space="preserve">
+    <value>Keep right</value>
+  </data>
+  <data name="Dir_Step_KeepRightOn" xml:space="preserve">
+    <value>Keep right onto {0}</value>
+  </data>
+  <data name="Dir_Step_Arrive" xml:space="preserve">
+    <value>You have arrived at the room</value>
+  </data>
+  <data name="Dir_ThenArriveClause" xml:space="preserve">
+    <value>arrive at the room</value>
+  </data>
+  <data name="Dir_ThenFormat" xml:space="preserve">
+    <value>Then {0} in {1}</value>
+  </data>
+  <data name="Dir_ArriveAt" xml:space="preserve">
+    <value>Arrive {0}</value>
+  </data>
+  <data name="Dir_YourLocation" xml:space="preserve">
+    <value>Your location</value>
+  </data>
+  <data name="Dir_Motorbike" xml:space="preserve">
+    <value>Motorbike</value>
+  </data>
+  <data name="Dir_Walking" xml:space="preserve">
+    <value>Walking</value>
+  </data>
+  <data name="Dir_MotorbikeEstimate" xml:space="preserve">
+    <value>Motorbike time is estimated from the car route.</value>
+  </data>
+  <data name="Dir_Start" xml:space="preserve">
+    <value>Start</value>
+  </data>
+  <data name="Dir_Steps" xml:space="preserve">
+    <value>Steps</value>
+  </data>
+  <data name="Dir_AllSteps" xml:space="preserve">
+    <value>All steps</value>
+  </data>
+  <data name="Dir_End" xml:space="preserve">
+    <value>End</value>
+  </data>
+  <data name="Dir_Done" xml:space="preserve">
+    <value>Done</value>
+  </data>
+  <data name="Dir_ReCentre" xml:space="preserve">
+    <value>Re-centre</value>
+  </data>
+  <data name="Dir_OffRouteRerouting" xml:space="preserve">
+    <value>Off route, finding a new one…</value>
+  </data>
+  <data name="Dir_RerouteFailed" xml:space="preserve">
+    <value>Couldn't update the route. Keeping the current one.</value>
+  </data>
+  <data name="Dir_FallbackRoute" xml:space="preserve">
+    <value>Can't get directions now. {0} in a straight line.</value>
+  </data>
+  <data name="Dir_ArrivedTitle" xml:space="preserve">
+    <value>You've arrived</value>
+  </data>
+  <data name="Dir_ArrivedSubtitle" xml:space="preserve">
+    <value>The room is right nearby.</value>
+  </data>
+  <data name="Dir_RemainingStats" xml:space="preserve">
+    <value>{0} left · {1}</value>
+  </data>
+  <data name="Dir_NeedPreciseLocation" xml:space="preserve">
+    <value>Showing route from your campus. Turn on precise location to start guidance.</value>
+  </data>
+  <data name="Dir_TurnOnPreciseLocation" xml:space="preserve">
+    <value>Turn on precise location</value>
+  </data>
+  <data name="Dir_Loading" xml:space="preserve">
+    <value>Finding route…</value>
+  </data>
+  <data name="Dir_Directions" xml:space="preserve">
+    <value>Directions</value>
+  </data>
+  <data name="Dir_Back" xml:space="preserve">
+    <value>Back</value>
+  </data>
+  <data name="Dir_Step_ArriveAhead" xml:space="preserve">
+    <value>Arrive at the room</value>
+  </data>
+  <data name="Report_Title" xml:space="preserve">
+    <value>Report this listing</value>
+  </data>
+  <data name="Report_Close_Description" xml:space="preserve">
+    <value>Close report screen</value>
+  </data>
+  <data name="ReportReason_Scam" xml:space="preserve">
+    <value>Scam or fraud</value>
+  </data>
+  <data name="ReportReason_IncorrectInformation" xml:space="preserve">
+    <value>Incorrect information</value>
+  </data>
+  <data name="ReportReason_AlreadyRented" xml:space="preserve">
+    <value>Already rented</value>
+  </data>
+  <data name="ReportReason_Duplicate" xml:space="preserve">
+    <value>Duplicate listing</value>
+  </data>
+  <data name="ReportReason_InappropriateContent" xml:space="preserve">
+    <value>Inappropriate content</value>
+  </data>
+  <data name="ReportReason_Other" xml:space="preserve">
+    <value>Other</value>
+  </data>
+  <data name="Report_NoteOptional" xml:space="preserve">
+    <value>Note (optional)</value>
+  </data>
+  <data name="Report_NoteRequired" xml:space="preserve">
+    <value>Note (required)</value>
+  </data>
+  <data name="Report_NotePlaceholder" xml:space="preserve">
+    <value>Add details to help our team review this listing...</value>
+  </data>
+  <data name="Report_NoteRequiredError" xml:space="preserve">
+    <value>Please add a note explaining the issue.</value>
+  </data>
+  <data name="Report_NoteTooLongError" xml:space="preserve">
+    <value>Note must be 500 characters or fewer.</value>
+  </data>
+  <data name="Report_SendButton" xml:space="preserve">
+    <value>Send report</value>
+  </data>
+  <data name="Report_ReviewPromise" xml:space="preserve">
+    <value>Our team reviews reports within 24 hours.</value>
+  </data>
+  <data name="Report_Confirmation_Title" xml:space="preserve">
+    <value>Report submitted</value>
+  </data>
+  <data name="Report_Confirmation_Message" xml:space="preserve">
+    <value>Thank you, we will review it within 24 hours.</value>
+  </data>
+  <data name="Report_Confirmation_ReasonLabel" xml:space="preserve">
+    <value>Reason: {0}</value>
+  </data>
+  <data name="Report_Confirmation_Done" xml:space="preserve">
+    <value>Done</value>
+  </data>
+  <data name="Report_Guest_Title" xml:space="preserve">
+    <value>Sign in to report this listing</value>
+  </data>
+  <data name="Report_Guest_Message" xml:space="preserve">
+    <value>Sign in with your account so our moderation team can follow up on your report and prevent spam.</value>
+  </data>
+  <data name="Report_Guest_CreateAccount" xml:space="preserve">
+    <value>Create account</value>
+  </data>
+  <data name="Report_InvalidRoom_Title" xml:space="preserve">
+    <value>Listing unavailable</value>
+  </data>
+  <data name="Report_InvalidRoom_Message" xml:space="preserve">
+    <value>We could not identify the listing to report. Please go back and try again.</value>
+  </data>
+  <data name="Report_Back" xml:space="preserve">
+    <value>Go back</value>
   </data>
 </root>

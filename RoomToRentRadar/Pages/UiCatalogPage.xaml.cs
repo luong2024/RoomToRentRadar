@@ -14,6 +14,10 @@ public partial class UiCatalogPage : ContentPage
         InitializeComponent();
         _viewModel = viewModel;
         BindingContext = viewModel;
+
+#if DEBUG
+        AddDebugGallerySection();
+#endif
     }
 
     protected override void OnAppearing()

@@ -1,0 +1,94 @@
+<?xml version="1.0" encoding="utf-8" ?>
+<ContentView xmlns="http://schemas.microsoft.com/dotnet/2021/maui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2009/xaml"
+             xmlns:vm="clr-namespace:RoomToRentRadar.PageModels"
+             xmlns:cards="clr-namespace:RoomToRentRadar.Pages.Controls.Cards.Models"
+             xmlns:panels="clr-namespace:RoomToRentRadar.Pages.Controls.MapPanels"
+             xmlns:strings="clr-namespace:RoomToRentRadar.Resources.Strings"
+             xmlns:fonts="clr-namespace:Fonts"
+             x:Class="RoomToRentRadar.Pages.Controls.MapPanels.RoomListPanel"
+             x:DataType="vm:MapPageModel">
+
+    <!-- UC-06 step 6: the same results as a list, in the chosen order. -->
+    <Grid RowDefinitions="Auto, Auto, *"
+          BackgroundColor="{AppThemeBinding Light={StaticResource SurfaceCanvasLight}, Dark={StaticResource SurfaceCanvasDark}}">
+        <Grid ColumnDefinitions="*, Auto"
+              ColumnSpacing="{StaticResource Space12}"
+              Padding="{StaticResource PaddingDefault}">
+            <VerticalStackLayout VerticalOptions="Center">
+                <Label Style="{StaticResource TextH2}"
+                       Text="{Binding ListTitle}"
+                       SemanticProperties.HeadingLevel="Level1" />
+                <Label Style="{StaticResource TextCaption}" Text="{Binding ListSortText}" />
+            </VerticalStackLayout>
+            <Button Grid.Column="1"
+                    Style="{StaticResource OutlineButton}"
+                    VerticalOptions="Center"
+                    ContentLayout="Left, 8"
+                    Text="{strings:LocalizedStrings Key=Map_ListToMap}"
+                    Command="{Binding CloseListCommand}"
+                    SemanticProperties.Description="{strings:LocalizedStrings Key=Map_BackToMap}">
+                <Button.ImageSource>
+                    <FontImageSource FontFamily="{x:Static fonts:FluentUI.FontFamily}"
+                                     Glyph="{x:Static fonts:FluentUI.map_20_regular}"
+                                     Size="18"
+                                     Color="{AppThemeBinding Light={StaticResource TextPrimaryLight}, Dark={StaticResource TextPrimaryDark}}" />
+                </Button.ImageSource>
+            </Button>
+        </Grid>
+
+        <Label Grid.Row="1"
+               Style="{StaticResource TextBodyMedium}"
+               Margin="16,0,16,8"
+               Text="{strings:LocalizedStrings Key=Map_Truncated}"
+               IsVisible="{Binding ShowListTruncated}" />
+
+        <CollectionView Grid.Row="2"
+                        ItemsSource="{Binding ListRooms}"
+                        SelectionMode="None">
+            <CollectionView.ItemTemplate>
+                <DataTemplate x:DataType="cards:RoomCardDisplayModel">
+                    <ContentView Padding="16,0,16,12">
+                        <Border Padding="{StaticResource PaddingMd}"
+                                StrokeShape="RoundRectangle 14"
+                                StrokeThickness="1"
+                                Stroke="{AppThemeBinding Light={StaticResource BorderSubtleLight}, Dark={StaticResource BorderSubtleDark}}"
+                                BackgroundColor="{AppThemeBinding Light={StaticResource SurfaceCardLight}, Dark={StaticResource SurfaceCardDark}}">
+                            <Border.GestureRecognizers>
+                                <TapGestureRecognizer Command="{Binding Source={RelativeSource AncestorType={x:Type vm:MapPageModel}}, Path=OpenFromListCommand, x:DataType=vm:MapPageModel}"
+                                                      CommandParameter="{Binding Id}" />
+                            </Border.GestureRecognizers>
+                            <panels:RoomRowView />
+                        </Border>
+                    </ContentView>
+                </DataTemplate>
+            </CollectionView.ItemTemplate>
+        </CollectionView>
+
+        <ActivityIndicator Grid.Row="2"
+                           VerticalOptions="Center"
+                           IsRunning="{Binding IsSearching}"
+                           IsVisible="{Binding IsSearching}"
+                           Color="{AppThemeBinding Light={StaticResource ActionSecondaryLight}, Dark={StaticResource ActionAccentDark}}" />
+        <VerticalStackLayout Grid.Row="2"
+                             VerticalOptions="Center"
+                             Padding="{StaticResource PaddingLg}"
+                             Spacing="{StaticResource Space12}"
+                             IsVisible="{Binding HasError}">
+            <Label Style="{StaticResource TextBodyLarge}"
+                   HorizontalTextAlignment="Center"
+                   Text="{Binding ErrorText}" />
+            <Button Style="{StaticResource PrimaryButton}"
+                    HorizontalOptions="Center"
+                    Text="{strings:LocalizedStrings Key=Map_Retry}"
+                    Command="{Binding RetrySearchCommand}" />
+        </VerticalStackLayout>
+        <Label Grid.Row="2"
+               Style="{StaticResource TextBodyLarge}"
+               Margin="{StaticResource PaddingLg}"
+               VerticalOptions="Center"
+               HorizontalTextAlignment="Center"
+               Text="{Binding ListEmptyText}"
+               IsVisible="{Binding ShowListEmpty}" />
+    </Grid>
+</ContentView>

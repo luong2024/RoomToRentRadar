@@ -11,12 +11,13 @@ public static partial class DependencyInjection
     {
         AddGateway<IRoomGateway, HttpRoomGateway, MockRoomGateway>(services, options);
         AddGateway<ICampusGateway, HttpCampusGateway, MockCampusGateway>(services, options);
+        AddApiHttpClient<IDirectionsGateway, HttpDirectionsGateway>(services, options);
         AddApiHttpClient<IFavouriteGateway, HttpFavouriteGateway>(services, options);
         AddApiHttpClient<ISavedSearchGateway, HttpSavedSearchGateway>(services, options);
         AddApiHttpClient<INotificationGateway, HttpNotificationGateway>(services, options);
         AddApiHttpClient<IChatGateway, HttpChatGateway>(services, options);
         AddApiHttpClient<IMyListingGateway, HttpMyListingGateway>(services, options);
-        AddApiHttpClient<IReportGateway, HttpReportGateway>(services, options);
+        AddGateway<IReportGateway, HttpReportGateway, MockReportGateway>(services, options);
         AddApiHttpClient<IAdminGateway, HttpAdminGateway>(services, options);
         AddApiHttpClient<IProfileGateway, HttpProfileGateway>(services, options);
     }
