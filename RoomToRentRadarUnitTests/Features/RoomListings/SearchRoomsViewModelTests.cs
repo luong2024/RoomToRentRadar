@@ -1,4 +1,5 @@
 using System.Globalization;
+using Moq;
 using RoomToRentRadar.Core.Interfaces;
 using RoomToRentRadar.Core.Localization;
 using RoomToRentRadar.Models.RoomListings;
@@ -689,11 +690,18 @@ public class SearchRoomsViewModelTests
 
     #endregion
 
-    private RoomListingsViewModel CreateViewModel(int pageSize = 10) =>
-        new(_fakeService, _fakeErrorHandler, new FakeNavigationService())
+    private RoomListingsViewModel CreateViewModel(int pageSize = 10)
+    {
+        var session = Mock.Of<IAuthenticationSessionService>();
+        var favourites = Mock.Of<IFavouritesService>();
+        var coordinator = new FavouritesCoordinator(favourites, session);
+        return new(_fakeService, _fakeErrorHandler, new FakeNavigationService(), session,
+            Mock.Of<IFavoriteFeedbackService>(), coordinator,
+            new FavouritesListStore(favourites, session, coordinator, new FavouritesCache()))
         {
             PageSize = pageSize
         };
+    }
 
     private sealed class FakeNavigationService : INavigationService
     {
