@@ -6,6 +6,7 @@ using RoomToRentRadar.Adapters.Outbound.Caching;
 using RoomToRentRadar.Adapters.Outbound.Persistence.CosmosDb.Documents;
 using RoomToRentRadar.Adapters.Outbound.Persistence.CosmosDb.Repositories;
 using RoomToRentRadar.Application.DTOs;
+using RoomToRentRadar.Adapters.Outbound.Persistence.InMemory;
 using RoomToRentRadar.Application.Exceptions;
 using RoomToRentRadar.Application.Ports.Inbound;
 using RoomToRentRadar.Application.UseCases.RoomListings;
@@ -50,21 +51,7 @@ public class CosmosRoomRepositoryTests
                 Path = "/Location/*",
                 SpatialTypes = { SpatialType.Point }
             });
-            containerProperties.IndexingPolicy.CompositeIndexes.Add(new System.Collections.ObjectModel.Collection<CompositePath>
-            {
-                new() { Path = "/price", Order = CompositePathSortOrder.Ascending },
-                new() { Path = "/id", Order = CompositePathSortOrder.Ascending }
-            });
-            containerProperties.IndexingPolicy.CompositeIndexes.Add(new System.Collections.ObjectModel.Collection<CompositePath>
-            {
-                new() { Path = "/price", Order = CompositePathSortOrder.Descending },
-                new() { Path = "/id", Order = CompositePathSortOrder.Descending }
-            });
-            containerProperties.IndexingPolicy.CompositeIndexes.Add(new System.Collections.ObjectModel.Collection<CompositePath>
-            {
-                new() { Path = "/createdAt", Order = CompositePathSortOrder.Descending },
-                new() { Path = "/id", Order = CompositePathSortOrder.Descending }
-            });
+            AddSortIndexes(containerProperties.IndexingPolicy);
 
             var containerResponse = await _database.CreateContainerIfNotExistsAsync(containerProperties);
             _container = containerResponse.Container;
@@ -612,6 +599,42 @@ public class CosmosRoomRepositoryTests
         });
     }
 
+    [TestCase("price_asc")]
+    [TestCase("price_desc")]
+    [TestCase("area_asc")]
+    [TestCase("area_desc")]
+    [TestCase("distance_asc")]
+    [TestCase("distance_desc")]
+    [TestCase("newest")]
+    public async Task TiedRoomsAcrossPagesMatchInMemory(string sortBy)
+    {
+        var campus = Guid.NewGuid().ToString("N");
+        var memory = new InMemoryRoomRepository();
+        foreach (var suffix in new[] { "d", "c", "b", "a" })
+        {
+            var rank = suffix == "d" ? 2 : 1;
+            var room = new Room
+            {
+                Id = campus + suffix, CampusId = campus, IsVerified = true, Price = rank, Area = rank,
+                Latitude = rank, Longitude = 0, CreatedAt = DateTime.UnixEpoch.AddDays(rank)
+            };
+            await _repository!.CreateAsync(room);
+            memory.Upsert(room);
+        }
+
+        for (var page = 1; page <= 2; page++)
+        {
+            var query = new SearchRoomsQuery(sortBy: sortBy, latitude: 0, longitude: 0, pageSize: 2, pageNumber: page)
+            {
+                CampusId = campus
+            };
+            var actual = await _repository!.SearchAsync(query);
+            var expected = await memory.SearchAsync(query);
+            Assert.That(actual.TotalCount, Is.EqualTo(4));
+            Assert.That(actual.Items.Select(r => r.Id), Is.EqualTo(expected.Items.Select(r => r.Id)));
+        }
+    }
+
     [Test]
     public async Task SearchAsync_WithPriceAscSort_ReturnsCrossPageItemsInCorrectOrder()
     {
@@ -860,40 +883,31 @@ public class CosmosRoomRepositoryTests
             modified = true;
         }
 
-        if (!HasCompositeIndex(indexingPolicy, "/price", CompositePathSortOrder.Ascending, "/id", CompositePathSortOrder.Ascending))
-        {
-            indexingPolicy.CompositeIndexes.Add(new System.Collections.ObjectModel.Collection<CompositePath>
-            {
-                new() { Path = "/price", Order = CompositePathSortOrder.Ascending },
-                new() { Path = "/id", Order = CompositePathSortOrder.Ascending }
-            });
-            modified = true;
-        }
-
-        if (!HasCompositeIndex(indexingPolicy, "/price", CompositePathSortOrder.Descending, "/id", CompositePathSortOrder.Descending))
-        {
-            indexingPolicy.CompositeIndexes.Add(new System.Collections.ObjectModel.Collection<CompositePath>
-            {
-                new() { Path = "/price", Order = CompositePathSortOrder.Descending },
-                new() { Path = "/id", Order = CompositePathSortOrder.Descending }
-            });
-            modified = true;
-        }
-
-        if (!HasCompositeIndex(indexingPolicy, "/createdAt", CompositePathSortOrder.Descending, "/id", CompositePathSortOrder.Descending))
-        {
-            indexingPolicy.CompositeIndexes.Add(new System.Collections.ObjectModel.Collection<CompositePath>
-            {
-                new() { Path = "/createdAt", Order = CompositePathSortOrder.Descending },
-                new() { Path = "/id", Order = CompositePathSortOrder.Descending }
-            });
-            modified = true;
-        }
+        modified |= AddSortIndexes(indexingPolicy);
 
         if (modified)
         {
             await container.ReplaceContainerAsync(properties);
         }
+    }
+
+    private static bool AddSortIndexes(IndexingPolicy policy)
+    {
+        var added = false;
+        foreach (var field in new[] { "/price", "/area", "/createdAt" })
+        {
+            foreach (var order in new[] { CompositePathSortOrder.Ascending, CompositePathSortOrder.Descending })
+            {
+                if (HasCompositeIndex(policy, field, order, "/id", CompositePathSortOrder.Ascending)) continue;
+                policy.CompositeIndexes.Add([
+                    new CompositePath { Path = field, Order = order },
+                    new CompositePath { Path = "/id", Order = CompositePathSortOrder.Ascending }
+                ]);
+                added = true;
+            }
+        }
+
+        return added;
     }
 
     private static bool HasCompositeIndex(IndexingPolicy policy, string path1, CompositePathSortOrder order1, string path2, CompositePathSortOrder order2)

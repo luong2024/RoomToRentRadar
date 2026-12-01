@@ -1,6 +1,13 @@
 namespace RoomToRentRadar.Adapters.Tests;
 
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.Extensions.Caching.Memory;
+using Moq;
+using RoomToRentRadar.Adapters.Outbound.Caching;
+using RoomToRentRadar.Application.Ports.Outbound;
+using RoomToRentRadar.Application.UseCases;
+using RoomToRentRadar.Application.UseCases.RoomListings;
+using RoomToRentRadar.Domain.Entities;
 using RoomToRentRadar.Adapters.Inbound.WebApi.Contracts;
 using RoomToRentRadar.Adapters.Inbound.WebApi.Controllers;
 using RoomToRentRadar.Application.DTOs;
@@ -18,6 +25,45 @@ public class RoomListingsControllerTests
     {
         _useCase = new FakeSearchRoomsUseCase();
         _controller = new RoomListingsController(_useCase);
+    }
+
+    [Test]
+    public async Task GetRoomsAsync_ReusesCachedPageUntilCampusInvalidation()
+    {
+        var clock = new Mock<Microsoft.Extensions.Internal.ISystemClock>();
+        var now = DateTimeOffset.UtcNow;
+        clock.SetupGet(c => c.UtcNow).Returns(() => now);
+        using var memory = new MemoryCache(new MemoryCacheOptions { Clock = clock.Object });
+        var cache = new MemoryCacheService(memory);
+        var rooms = new Mock<IRoomRepository>();
+        var room = new Room { Id = "r", CampusId = "ictu", Title = "First title", IsVerified = true };
+        rooms.Setup(r => r.SearchAsync(It.IsAny<SearchRoomsQuery>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync(((IReadOnlyList<Room>)new[] { room }, 1));
+        var controller = new RoomListingsController(new SearchRoomsUseCase(rooms.Object, cacheService: cache));
+        var query = new GetRoomsQuery { CampusId = "ictu", SortBy = "price" };
+
+        async Task<string> GetTitle(GetRoomsQuery request)
+        {
+            var response = (OkObjectResult)await controller.GetRoomsAsync(request, CancellationToken.None);
+            return ((PagedResult<RoomListingDto>)response.Value!).Items.Single().Title;
+        }
+
+        Assert.That(await GetTitle(query), Is.EqualTo("First title"));
+        room.Title = "Updated title";
+        Assert.That(await GetTitle(query), Is.EqualTo("First title"));
+        rooms.Verify(r => r.SearchAsync(It.IsAny<SearchRoomsQuery>(), It.IsAny<CancellationToken>()), Times.Once);
+        Assert.That(await GetTitle(query with { MinPrice = 0 }), Is.EqualTo("Updated title"));
+
+        await new RoomListingCacheInvalidator(cache).InvalidateCampusAsync("ictu");
+        Assert.That(await GetTitle(query), Is.EqualTo("Updated title"));
+        rooms.Verify(r => r.SearchAsync(It.IsAny<SearchRoomsQuery>(), It.IsAny<CancellationToken>()), Times.Exactly(3));
+
+        room.Title = "After expiry";
+        now = now.AddSeconds(119);
+        Assert.That(await GetTitle(query), Is.EqualTo("Updated title"));
+        now = now.AddSeconds(2);
+        Assert.That(await GetTitle(query), Is.EqualTo("After expiry"));
+        rooms.Verify(r => r.SearchAsync(It.IsAny<SearchRoomsQuery>(), It.IsAny<CancellationToken>()), Times.Exactly(4));
     }
 
     [Test]

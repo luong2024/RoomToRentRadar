@@ -324,6 +324,11 @@ public class CosmosRoomRepository : IRoomRepository
             "(NOT IS_DEFINED(c.isDeleted) OR c.isDeleted = false)"
         };
 
+        if (!string.IsNullOrWhiteSpace(query.CampusId))
+        {
+            whereClauses.Add("c.campusId = @campusId");
+        }
+
         if (query.MinPrice.HasValue)
         {
             whereClauses.Add("c.price >= @minPrice");
@@ -398,7 +403,7 @@ public class CosmosRoomRepository : IRoomRepository
 
         // Paged items query across partitions
         var pageNumber = Math.Max(1, query.PageNumber);
-        var pageSize = Math.Clamp(query.PageSize <= 0 ? 10 : query.PageSize, 1, 50);
+        var pageSize = Math.Clamp(query.PageSize <= 0 ? SearchRoomsQuery.DefaultPageSize : query.PageSize, 1, SearchRoomsQuery.MaxPageSize);
         long rawOffset = ((long)pageNumber - 1) * pageSize;
 
         if (rawOffset >= totalCount || rawOffset > int.MaxValue)
@@ -408,30 +413,24 @@ public class CosmosRoomRepository : IRoomRepository
 
         var offset = (int)rawOffset;
 
-        var normalizedSort = query.SortBy?.Trim().ToLowerInvariant();
-        var orderByClause = normalizedSort switch
-        {
-            "priceasc" or "price_asc" => "ORDER BY c.price ASC, c.id ASC",
-            "pricedesc" or "price_desc" => "ORDER BY c.price DESC, c.id DESC",
-            "areaasc" or "area_asc" => "ORDER BY c.area ASC",
-            "areadesc" or "area_desc" => "ORDER BY c.area DESC",
-            "distanceasc" or "distance_asc" when query.Latitude.HasValue && query.Longitude.HasValue =>
-                "ORDER BY ST_DISTANCE(c.location, @location) ASC",
-            "distancedesc" or "distance_desc" when query.Latitude.HasValue && query.Longitude.HasValue =>
-                "ORDER BY ST_DISTANCE(c.location, @location) DESC",
-            "newest" => "ORDER BY c.createdAt DESC, c.id DESC",
-            _ => "ORDER BY c.id ASC"
-        };
+        var orderByClause = BuildOrderByClause(query);
 
-        var itemsSql = $"SELECT * FROM c WHERE {whereSql} {orderByClause} OFFSET @offset LIMIT @limit";
+        // Computed distances cannot use a Cosmos composite index. Resolve ties across
+        // the full filtered set before applying the requested page boundary.
+        var distanceSort = RoomDistanceOrdering.IsRequested(query);
+        var itemsSql = distanceSort
+            ? $"SELECT * FROM c WHERE {whereSql}"
+            : $"SELECT * FROM c WHERE {whereSql} {orderByClause} OFFSET @offset LIMIT @limit";
         var itemsQueryDef = new QueryDefinition(itemsSql);
         itemsQueryDef = BindParameters(itemsQueryDef, query);
-        itemsQueryDef = itemsQueryDef.WithParameter("@offset", offset);
-        itemsQueryDef = itemsQueryDef.WithParameter("@limit", pageSize);
+        if (!distanceSort)
+        {
+            itemsQueryDef.WithParameter("@offset", offset).WithParameter("@limit", pageSize);
+        }
 
         var itemsRequestOptions = new QueryRequestOptions
         {
-            MaxItemCount = pageSize
+            MaxItemCount = distanceSort ? -1 : pageSize
         };
 
         var items = new List<Room>();
@@ -445,11 +444,35 @@ public class CosmosRoomRepository : IRoomRepository
             }
         }
 
+        if (distanceSort)
+        {
+            items = RoomDistanceOrdering.Apply(items, query).Skip(offset).Take(pageSize).ToList();
+        }
+
         return (items, totalCount);
+    }
+
+    internal static string BuildOrderByClause(SearchRoomsQuery query)
+    {
+        var normalizedSort = query.SortBy?.Trim().ToLowerInvariant();
+        return normalizedSort switch
+        {
+            "priceasc" or "price_asc" => "ORDER BY c.price ASC, c.id ASC",
+            "pricedesc" or "price_desc" => "ORDER BY c.price DESC, c.id ASC",
+            "areaasc" or "area_asc" => "ORDER BY c.area ASC, c.id ASC",
+            "areadesc" or "area_desc" => "ORDER BY c.area DESC, c.id ASC",
+            "newest" => "ORDER BY c.createdAt DESC, c.id ASC",
+            _ => "ORDER BY c.id ASC"
+        };
     }
 
     private static QueryDefinition BindParameters(QueryDefinition queryDef, SearchRoomsQuery query)
     {
+        if (!string.IsNullOrWhiteSpace(query.CampusId))
+        {
+            queryDef = queryDef.WithParameter("@campusId", query.CampusId.Trim());
+        }
+
         if (query.MinPrice.HasValue)
         {
             queryDef = queryDef.WithParameter("@minPrice", query.MinPrice.Value);

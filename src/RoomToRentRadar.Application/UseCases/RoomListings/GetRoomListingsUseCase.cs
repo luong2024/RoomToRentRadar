@@ -12,7 +12,7 @@ using RoomToRentRadar.Domain.Enums;
 public sealed class GetRoomListingsUseCase : IGetRoomListingsUseCase
 {
     // Reduced TTL from 10 minutes to 2 minutes for faster convergence with real-time updates
-    private static readonly TimeSpan CacheTtl = TimeSpan.FromMinutes(2);
+    internal static readonly TimeSpan CacheTtl = TimeSpan.FromMinutes(2);
 
     private static readonly HashSet<string> AllowedSortBy = new(StringComparer.OrdinalIgnoreCase)
     {

@@ -1,3 +1,4 @@
+using RoomToRentRadar.Adapters.Inbound.WebApi.Contracts;
 using System.Security.Claims;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
@@ -118,7 +119,7 @@ public class RoomsControllerTests
     [Fact]
     public async Task Search_WhenValidQuery_ShouldReturnOkWithAdaptedLegacyResult()
     {
-        var query = new SearchRoomsQuery(minPrice: 1000000m, maxPrice: 3000000m);
+        var query = new LegacyRoomSearchQuery { MinPrice = 1000000m, MaxPrice = 3000000m };
         var unifiedResult = new UnifiedRoomSearchResult(
             new PagedResult<RoomListingDto>(
                 new List<RoomListingDto>
@@ -149,7 +150,7 @@ public class RoomsControllerTests
     [Fact]
     public async Task Search_WhenArgumentException_ShouldReturnBadRequest()
     {
-        var query = new SearchRoomsQuery(minPrice: 3000000m, maxPrice: 1000000m);
+        var query = new LegacyRoomSearchQuery { MinPrice = 3000000m, MaxPrice = 1000000m };
 
         _mockSearchUseCase
             .Setup(u => u.ExecuteUnifiedAsync(query, It.IsAny<CancellationToken>()))

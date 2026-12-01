@@ -1,5 +1,6 @@
 using RoomToRentRadar.Adapters.Outbound.Persistence.InMemory;
 using RoomToRentRadar.Application.DTOs;
+using RoomToRentRadar.Adapters.Outbound.Persistence.CosmosDb.Repositories;
 using RoomToRentRadar.Domain.Entities;
 
 namespace RoomToRentRadar.Adapters.Tests.Persistence;
@@ -13,6 +14,31 @@ public class InMemoryRoomRepositoryTests
     public void SetUp()
     {
         _repository = new InMemoryRoomRepository();
+    }
+
+    [TestCase("price_asc", "c.price ASC, c.id ASC", "abcd")]
+    [TestCase("price_desc", "c.price DESC, c.id ASC", "dabc")]
+    [TestCase("area_asc", "c.area ASC, c.id ASC", "abcd")]
+    [TestCase("area_desc", "c.area DESC, c.id ASC", "dabc")]
+    [TestCase("newest", "c.createdAt DESC, c.id ASC", "dabc")]
+    [TestCase(null, "c.id ASC", "abcd")]
+    public async Task SearchOrderAcrossPageBoundaryMatchesCosmosClause(string? sortBy, string clause, string expected)
+    {
+        foreach (var id in new[] { "d", "c", "b", "a" })
+        {
+            int rank = id == "d" ? 2 : 1;
+            _repository.Upsert(new Room
+            {
+                Id = id, Price = rank, Area = rank, CreatedAt = DateTime.UnixEpoch.AddDays(rank),
+                IsVerified = true
+            });
+        }
+
+        var query = new SearchRoomsQuery(sortBy: sortBy, pageSize: 2);
+        Assert.That(CosmosRoomRepository.BuildOrderByClause(query), Is.EqualTo($"ORDER BY {clause}"));
+        var first = await _repository.SearchAsync(query);
+        var second = await _repository.SearchAsync(query with { PageNumber = 2 });
+        Assert.That(string.Concat(first.Items.Concat(second.Items).Select(room => room.Id)), Is.EqualTo(expected));
     }
 
     [Test]

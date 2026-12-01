@@ -625,6 +625,7 @@ public class RoomSearchIntegrationTests
         _factory.RoomRepository.Upsert(new Room
         {
             Id = "v1-near",
+            CampusId = "campus-ictu",
             Title = "Phòng gần ICTU",
             Price = 1_800_000m,
             Area = 22,
@@ -639,6 +640,7 @@ public class RoomSearchIntegrationTests
         _factory.RoomRepository.Upsert(new Room
         {
             Id = "v1-far",
+            CampusId = "campus-ictu",
             Title = "Phòng xa ICTU",
             Price = 1_500_000m,
             Area = 20,
@@ -649,6 +651,16 @@ public class RoomSearchIntegrationTests
             IsVerified = true,
             Latitude = 21.4000,
             Longitude = 105.8700
+        });
+
+        _factory.RoomRepository.Upsert(new Room
+        {
+            Id = "same-location-other-campus",
+            CampusId = "other-campus",
+            Latitude = 21.5900,
+            Longitude = 105.8100,
+            IsVerified = true,
+            Status = RoomStatus.Available
         });
 
         // Act: GET /api/v1/rooms?campusId=campus-ictu without radiusInKm
@@ -680,6 +692,7 @@ public class RoomSearchIntegrationTests
         _factory.RoomRepository.Upsert(new Room
         {
             Id = "v1-match-1",
+            CampusId = "campus-ictu",
             Title = "Phòng khép kín điều hòa",
             Price = 2_200_000m,
             Area = 25,
@@ -695,6 +708,7 @@ public class RoomSearchIntegrationTests
         _factory.RoomRepository.Upsert(new Room
         {
             Id = "v1-match-2",
+            CampusId = "campus-ictu",
             Title = "Phòng khép kín rộng hơn",
             Price = 2_500_000m,
             Area = 32,
@@ -710,6 +724,7 @@ public class RoomSearchIntegrationTests
         _factory.RoomRepository.Upsert(new Room
         {
             Id = "v1-too-far",
+            CampusId = "campus-ictu",
             Title = "Phòng khép kín xa",
             Price = 2_000_000m,
             Area = 28,
@@ -738,6 +753,30 @@ public class RoomSearchIntegrationTests
     }
 
     [Test]
+    public async Task V1Rooms_PageSizeBoundaryPreservesLegacyPagination()
+    {
+        for (var i = 0; i < 102; i++)
+        {
+            _factory.RoomRepository.Upsert(new Room { Id = $"page-{i:D3}", IsVerified = true });
+        }
+
+        var page = await _client.GetFromJsonAsync<PagedResult<RoomListingDto>>("/api/v1/rooms?pageSize=100");
+        Assert.That(page!.Items, Has.Count.EqualTo(100));
+        Assert.That(page.TotalCount, Is.EqualTo(102));
+        var second = await _client.GetFromJsonAsync<PagedResult<RoomListingDto>>("/api/v1/rooms?pageSize=100&page=2");
+        Assert.That(second!.Items.Select(r => r.Id), Is.EqualTo(new[] { "page-100", "page-101" }));
+        using var invalid = await _client.GetAsync("/api/v1/rooms?pageSize=101");
+        Assert.That(invalid.StatusCode, Is.EqualTo(HttpStatusCode.BadRequest));
+
+        var canonical = await _client.GetFromJsonAsync<PagedResult<RoomListingDto>>("/api/v1/rooms");
+        Assert.That(canonical!.Items, Has.Count.EqualTo(20));
+        var legacy = await _client.GetFromJsonAsync<SearchRoomsResult>("/api/rooms");
+        Assert.That(legacy!.Items, Has.Count.EqualTo(10));
+        using var invalidLegacy = await _client.GetAsync("/api/rooms?pageSize=51");
+        Assert.That(invalidLegacy.StatusCode, Is.EqualTo(HttpStatusCode.BadRequest));
+    }
+
+    [Test]
     public async Task V1Rooms_WithUnknownCampusId_ReturnsNotFound()
     {
         var response = await _client.GetAsync("/api/v1/rooms?campusId=campus-does-not-exist");
@@ -750,6 +789,7 @@ public class RoomSearchIntegrationTests
         _factory.RoomRepository.Upsert(new Room
         {
             Id = "v1-no-coords",
+            CampusId = "campus-ictu",
             Title = "Phòng không cần tọa độ",
             Price = 1_900_000m,
             Area = 20,
@@ -767,6 +807,7 @@ public class RoomSearchIntegrationTests
         Assert.Multiple(() =>
         {
             Assert.That(result!.TotalCount, Is.EqualTo(1));
+            Assert.That(result.Items[0].CampusId, Is.EqualTo("campus-ictu"));
             Assert.That(result.Items[0].DistanceToCampusKm, Is.Null);
         });
     }

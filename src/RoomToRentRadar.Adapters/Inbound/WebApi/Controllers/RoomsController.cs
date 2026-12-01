@@ -41,10 +41,15 @@ public class RoomsController : ControllerBase
     [Obsolete("Deprecated: Use GET /api/v1/rooms instead. This legacy endpoint will be removed in a future release.")]
     [ProducesResponseType(typeof(SearchRoomsResult), StatusCodes.Status200OK)]
     [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status400BadRequest)]
-    public async Task<IActionResult> Search([FromQuery] SearchRoomsQuery query, CancellationToken cancellationToken)
+    public async Task<IActionResult> Search([FromQuery] LegacyRoomSearchQuery query, CancellationToken cancellationToken)
     {
         try
         {
+            if (query.PageSize > 50)
+            {
+                throw new ArgumentException("PageSize không được vượt quá 50.");
+            }
+
             var unified = await _searchRoomsUseCase.ExecuteUnifiedAsync(query, cancellationToken);
             return Ok(LegacyRoomSearchAdapter.ToLegacyResult(unified));
         }

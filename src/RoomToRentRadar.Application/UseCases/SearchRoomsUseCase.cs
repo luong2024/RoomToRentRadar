@@ -1,3 +1,6 @@
+using System.Security.Cryptography;
+using System.Text.Json;
+using RoomToRentRadar.Application.UseCases.RoomListings;
 using RoomToRentRadar.Application.DTOs;
 using RoomToRentRadar.Application.Exceptions;
 using RoomToRentRadar.Application.Ports.Inbound;
@@ -8,19 +11,27 @@ namespace RoomToRentRadar.Application.UseCases;
 
 public class SearchRoomsUseCase : ISearchRoomsUseCase
 {
-    public const int MaxPageSize = 50;
-    public const int DefaultPageSize = 10;
+    public const int MaxPageSize = SearchRoomsQuery.MaxPageSize;
+    public const int DefaultPageSize = SearchRoomsQuery.DefaultPageSize;
     public const int MaxPageNumber = 100_000;
+
+    private static readonly JsonSerializerOptions CacheKeyJsonOptions = new()
+    {
+        NumberHandling = System.Text.Json.Serialization.JsonNumberHandling.AllowNamedFloatingPointLiterals
+    };
 
     private readonly IRoomRepository _roomRepository;
     private readonly ICampusRepository? _campusRepository;
+    private readonly ICacheService? _cacheService;
 
     public SearchRoomsUseCase(
         IRoomRepository roomRepository,
-        ICampusRepository? campusRepository = null)
+        ICampusRepository? campusRepository = null,
+        ICacheService? cacheService = null)
     {
         _roomRepository = roomRepository ?? throw new ArgumentNullException(nameof(roomRepository));
         _campusRepository = campusRepository;
+        _cacheService = cacheService;
     }
 
     public async Task<SearchRoomsResult> ExecuteAsync(
@@ -29,27 +40,7 @@ public class SearchRoomsUseCase : ISearchRoomsUseCase
     {
         var unified = await ExecuteUnifiedAsync(query, cancellationToken);
 
-        var legacyItems = unified.Listings.Items
-            .Select(item => new RoomSummaryDto(
-                item.Id,
-                item.Title,
-                item.MonthlyRent,
-                item.AreaSquareMeters,
-                item.RoomType,
-                item.IsVerified,
-                item.DistanceToCampusKm,
-                item.Address,
-                item.ThumbnailUrl,
-                item.Amenities,
-                item.CreatedAt))
-            .ToList();
-
-        return new SearchRoomsResult(
-            legacyItems,
-            unified.TotalCount,
-            unified.TotalPages,
-            unified.CurrentPage,
-            unified.ActiveFilters);
+        return unified.ToLegacyResult();
     }
 
     public async Task<UnifiedRoomSearchResult> ExecuteUnifiedAsync(
@@ -62,6 +53,25 @@ public class SearchRoomsUseCase : ISearchRoomsUseCase
         var normalizedCampusId = string.IsNullOrWhiteSpace(query.CampusId) ? null : query.CampusId.Trim();
 
         ValidateCoordinates(query.Latitude, query.Longitude);
+
+        var normalizedSortBy = NormalizeSortBy(query.SortBy, query.SortOrder);
+        query = query with
+        {
+            CampusId = normalizedCampusId,
+            Keyword = normalizedKeyword,
+            SortBy = normalizedSortBy,
+            SortOrder = null
+        };
+
+        string? cacheKey = null;
+        if (normalizedCampusId is not null && _cacheService is not null)
+        {
+            var version = await _cacheService.GetAsync<string>(RoomListingCacheInvalidator.VersionKey(normalizedCampusId), cancellationToken) ?? "1";
+            var fingerprint = Convert.ToHexString(SHA256.HashData(JsonSerializer.SerializeToUtf8Bytes(query, CacheKeyJsonOptions)));
+            cacheKey = $"rooms:search:v{version}:{fingerprint}";
+            var cached = await _cacheService.GetAsync<UnifiedRoomSearchResult>(cacheKey, cancellationToken);
+            if (cached is not null) return cached;
+        }
 
         var effectiveLatitude = query.Latitude;
         var effectiveLongitude = query.Longitude;
@@ -81,15 +91,10 @@ public class SearchRoomsUseCase : ISearchRoomsUseCase
             }
         }
 
-        var normalizedSortBy = NormalizeSortBy(query.SortBy, query.SortOrder);
-
         var resolvedQuery = query with
         {
-            Keyword = normalizedKeyword,
-            CampusId = normalizedCampusId,
             Latitude = effectiveLatitude,
-            Longitude = effectiveLongitude,
-            SortBy = normalizedSortBy
+            Longitude = effectiveLongitude
         };
 
         ValidateQuery(resolvedQuery);
@@ -111,7 +116,7 @@ public class SearchRoomsUseCase : ISearchRoomsUseCase
             IsVerified: r.IsVerified,
             Address: r.Address,
             ThumbnailUrl: r.ThumbnailUrl,
-            CampusId: normalizedCampusId ?? string.Empty,
+            CampusId: r.CampusId,
             RoomType: r.RoomType,
             Amenities: r.Amenities,
             CreatedAt: r.CreatedAt != default ? new DateTimeOffset(r.CreatedAt, TimeSpan.Zero) : DateTimeOffset.UtcNow
@@ -121,9 +126,16 @@ public class SearchRoomsUseCase : ISearchRoomsUseCase
         var currentPage = Math.Max(1, resolvedQuery.PageNumber);
         var activeFilters = DetermineActiveFilters(resolvedQuery);
 
-        return new UnifiedRoomSearchResult(
+        var result = new UnifiedRoomSearchResult(
             new PagedResult<RoomListingDto>(dtos, currentPage, pageSize, totalCount),
             activeFilters);
+
+        if (cacheKey is not null)
+        {
+            await _cacheService!.SetAsync(cacheKey, result, GetRoomListingsUseCase.CacheTtl, cancellationToken);
+        }
+
+        return result;
     }
 
     private static void ValidateCoordinates(double? latitude, double? longitude)

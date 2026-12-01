@@ -18,6 +18,9 @@ public sealed class RoomDocument : IProjectionVersionedDocument
     [JsonProperty("id")]
     public string Id { get; set; } = string.Empty;
 
+    [JsonProperty("campusId")]
+    public string CampusId { get; set; } = string.Empty;
+
     [JsonProperty("title")]
     public string Title { get; set; } = string.Empty;
 
@@ -111,6 +114,7 @@ public sealed class RoomDocument : IProjectionVersionedDocument
         var detail = existingDetail ?? new RoomDocument { Id = listing.Id };
 
         detail.Id = listing.Id;
+        detail.CampusId = listing.CampusId;
         detail.Title = listing.Title;
         detail.Description = listing.Description;
         detail.Price = listing.MonthlyRentAmount;
@@ -150,6 +154,7 @@ public sealed class RoomDocument : IProjectionVersionedDocument
         var document = new RoomDocument
         {
             Id = room.Id,
+            CampusId = room.CampusId,
             Title = room.Title,
             Description = room.Description,
             Price = room.Price,
@@ -203,6 +208,7 @@ public sealed class RoomDocument : IProjectionVersionedDocument
         return new Room
         {
             Id = Id,
+            CampusId = CampusId ?? string.Empty,
             Title = Title,
             Description = Description,
             Price = Price,

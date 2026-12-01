@@ -10,7 +10,7 @@ public sealed record GetRoomsQuery
     public string? CampusId { get; init; }
     public int? Page { get; init; }
     public int? PageNumber { get; init; }
-    public int PageSize { get; init; } = 20;
+    public int PageSize { get; init; } = SearchRoomsQuery.DefaultPageSize;
     public string? SortBy { get; init; }
     public string? SortOrder { get; init; }
     public decimal? MinPrice { get; init; }
@@ -66,26 +66,11 @@ public static class LegacyRoomSearchAdapter
     {
         ArgumentNullException.ThrowIfNull(unified);
 
-        var items = unified.Listings.Items
-            .Select(item => new RoomSummaryDto(
-                Id: item.Id,
-                Title: item.Title,
-                Price: item.MonthlyRent,
-                Area: item.AreaSquareMeters,
-                RoomType: item.RoomType,
-                IsVerified: item.IsVerified,
-                DistanceInKm: item.DistanceToCampusKm,
-                Address: item.Address,
-                ThumbnailUrl: item.ThumbnailUrl,
-                Amenities: item.Amenities,
-                CreatedAt: item.CreatedAt))
-            .ToList();
-
-        return new SearchRoomsResult(
-            Items: items,
-            TotalCount: unified.TotalCount,
-            TotalPages: unified.TotalPages,
-            CurrentPage: unified.CurrentPage,
-            ActiveFilters: unified.ActiveFilters);
+        return unified.ToLegacyResult();
     }
+}
+
+public sealed record LegacyRoomSearchQuery : SearchRoomsQuery
+{
+    public LegacyRoomSearchQuery() => PageSize = 10;
 }
