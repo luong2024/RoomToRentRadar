@@ -57,4 +57,9 @@ public interface IRouteGuardService
     /// Resolves the destination route after login, validating any preserved returnUrl against role and guest-only rules.
     /// </summary>
     string ResolvePostLoginRedirectRoute(string? returnUrl, AuthUser? authenticatedUser);
+
+    /// <summary>
+    /// Builds the login redirect route, preserving a sanitized internal returnUrl when valid.
+    /// </summary>
+    string BuildLoginRedirectRoute(string? targetRouteUri);
 }
