@@ -7,9 +7,10 @@ namespace RoomToRentRadar.Infrastructure.Adapters.Routing;
 public sealed class RoutingSettings
 {
     public const string SectionName = "Routing";
+    public const string DefaultBaseUrl = "https://api.heigit.org/openrouteservice";
     public const int DefaultTimeoutSeconds = 3;
 
-    public string BaseUrl { get; set; } = "https://api.openrouteservice.org";
+    public string BaseUrl { get; set; } = DefaultBaseUrl;
 
     public string? OpenRouteServiceApiKey { get; set; }
 
