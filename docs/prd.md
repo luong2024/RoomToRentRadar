@@ -63,6 +63,8 @@ Reference product: **Rightmove** (rightmove.co.uk). We adopt its proven patterns
 
 The MVP is exactly the 13 user stories of the project plan plus two additions decided by the team: US14 (in-app chat) and US15 (English/Vietnamese language switch). Story points from the plan.
 
+On 2026-11-29 the team also added to US05: user location on the map, a quick radius around the campus, *Search this area* and in-app directions to a room (task T05.4).
+
 | Epic | ID | User story (short) | SP | Priority |
 |---|---|---|---|---|
 | E1 Discovery | **US01** | Browse verified rooms near my campus | 5 | Must |
@@ -86,7 +88,7 @@ The MVP is exactly the 13 user stories of the project plan plus two additions de
 ### 5.2 Out of scope for this release (Post-MVP backlog)
 
 Listed in the Project Plan scope but **not** in the MVP backlog — do **not** implement, do not add data structures "for later":
-nearby-amenities map layer, area security data/crime map, online deposit payment, roommate matching, odd-job marketplace, rideshare matching, short-term rental, internet sharing, administrative-procedure assistant, contract-clause scanning, utility consumption prediction, in-app booking of viewings, reviews/ratings of landlords, chat attachments (images/files), user blocking, web front-end, **password reset by e-mail** (pilot workaround: Admin resets via a support script), **in-app account deletion** (becomes mandatory only if published on Google Play — ADR-013), machine translation of user-written content (titles, descriptions, chat), languages other than English and Vietnamese.
+nearby-amenities map layer, area security data/crime map, online deposit payment, roommate matching, odd-job marketplace, rideshare matching, short-term rental, internet sharing, administrative-procedure assistant, contract-clause scanning, utility consumption prediction, in-app booking of viewings, voice or background navigation and live traffic, reviews/ratings of landlords, chat attachments (images/files), user blocking, web front-end, **password reset by e-mail** (pilot workaround: Admin resets via a support script), **in-app account deletion** (becomes mandatory only if published on Google Play — ADR-013), machine translation of user-written content (titles, descriptions, chat), languages other than English and Vietnamese.
 
 > Note: US10 AC2 requires a **"security score"**. Because area-security data is out of scope, the MVP defines it as a **listing-level Safety Score (0–5)** computed from landlord-declared safety features that the Admin verifies during moderation — see `BR-LST-08`.
 
@@ -140,7 +142,13 @@ Clarifications: sort options = distance (default), price ↑, price ↓, newest 
 - AC3: Each room is shown as a pin with a preview card.
 - AC4: The drawn area can be saved as a named search.
 
-Clarifications: polygon is drawn by tapping vertices (3–20 points) on the native map (`BR-SRCH-07`); filters from US04 apply on top of the polygon; a saved area becomes a **Saved Search** (same entity as US07).
+Clarifications:
+- The map shows OpenStreetMap tiles ([ADR-006](adr/adr-006-maps-and-spatial-search.md)) and requires sign-in; guests see a sign-in prompt (`BR-AUTH-07`).
+- The map starts at the user's position when allowed, otherwise at the selected campus (`BR-LOC-01..02`).
+- A polygon is drawn by tapping vertices (3–20 points, `BR-SRCH-07`); filters from US04 apply on top of it. Team additions: quick radius (`BR-SRCH-09`) and *Search this area* (`BR-SRCH-10`).
+- Tapping a pin shows a preview card; tapping the card opens the room details in a sheet over the map, without leaving the screen.
+- A saved area becomes a **Saved Search** (same entity as US07); the button stays locked until saved searches are available.
+- Team addition: directions to a room inside the app (`BR-DIR-01..04`, [ADR-007](adr/adr-007-routing-and-travel-time.md)).
 
 ### US06 — Save favourite rooms
 - AC1: A heart icon adds or removes a room from favourites.
@@ -240,7 +248,7 @@ Rules: `BR-I18N-01..04`; UI: [ui-ux-spec.md §6](ui-ux-spec.md#6-content--format
 
 - A1: ICTU student SSO is **Google sign-in (OIDC)** restricted to the `ictu.edu.vn` Google Workspace domain; student e-mails look like `DTC235210045@ictu.edu.vn`. The team registers its own Google Cloud OAuth client; the mock verifier is used in Development only.
 - A2: Campus coordinates are seeded in [erd.md §4.1](erd.md#41-campuses-reference-seeded) (ICTU baseline `21.5851, 105.8066` + 7 other Thái Nguyên University campuses from OpenStreetMap); the team verifies them before release (see [business-analysis.md §9](business-analysis.md#9-open-questions)).
-- A3: A Google Cloud project with Maps SDK for Android enabled (free for mobile dynamic maps, billing account required) is available; otherwise see fallback in [ADR-006](adr/adr-006-maps-and-spatial-search.md).
+- A3: The OpenStreetMap tile server is reachable from the demo network (no key or billing account, [ADR-006](adr/adr-006-maps-and-spatial-search.md)); directions and travel time need a free openrouteservice key ([ADR-007](adr/adr-007-routing-and-travel-time.md)).
 - A4: Pilot data (100 listings) is entered by real landlords or by the team on their behalf.
 
 ## 9. Release & acceptance

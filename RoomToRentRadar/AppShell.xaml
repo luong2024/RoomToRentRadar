@@ -21,7 +21,7 @@
     <!-- 2. MAP TAB -->
     <ShellContent
         Title="Map"
-        ContentTemplate="{DataTemplate pages:MapPlaceholderPage}"
+        ContentTemplate="{DataTemplate pages:MapPage}"
         Route="map"
         Shell.NavBarIsVisible="False"
         SemanticProperties.Description="Interactive Map"

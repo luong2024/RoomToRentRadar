@@ -23,7 +23,7 @@ flowchart LR
   Landlord([Landlord]) -->|uses| App
   Admin([Admin]) -->|uses| App
   App -->|HTTPS REST + SignalR| API[RoomToRentRadar API<br/>ASP.NET Core 10]
-  App -->|tiles/SDK| Maps[Google Maps SDK / Apple MapKit]
+  App -->|map tiles| Tiles[OpenStreetMap tile server]
   App -->|OIDC login| SSO[ICTU SSO<br/>Google OIDC, domain ictu.edu.vn]
   API -->|push| FCM[Firebase Cloud Messaging]
   FCM -->|notifications| App
@@ -35,7 +35,7 @@ flowchart LR
 
 | Container | Technology | Responsibility |
 |---|---|---|
-| Mobile app | .NET MAUI 10, CommunityToolkit.Mvvm, MAUI Maps, SQLite cache | UI, navigation, offline cache, device features (secure storage, share, dialer, push token). |
+| Mobile app | .NET MAUI 10, CommunityToolkit.Mvvm, Mapsui, SQLite cache | UI, navigation, offline cache, device features (secure storage, share, dialer, location, push token). |
 | API | ASP.NET Core 10 controllers, JWT bearer, SignalR hub, BackgroundServices | Business use cases, auth/RBAC, moderation, search, alerts, chat, media serving. |
 | Database | SQLite file (`roomtorentradar.db`, WAL) | All server data ([erd.md](erd.md)). |
 | Media store | Local disk folder behind `IPhotoStoragePort` | Photo originals (MVP); renditions deferred ([ADR-008](adr/adr-008-media-storage-and-360-viewer.md) amendment). |
@@ -77,7 +77,7 @@ RoomToRentRadar.slnx
 │   ├── RoomToRentRadar.Datastore.CosmosDb/  frozen (ADR-002)
 │   └── RoomToRentRadar.Infrastructure/      net10.0 · non-DB driven adapters (server side)
 │       ├── Adapters/Security/   JWT, PBKDF2, ICTU SSO verifier, security audit logger
-│       ├── Adapters/Routing/    OpenRouteServiceTravelTimeAdapter          (new folder)
+│       ├── Adapters/Routing/    OpenRouteServiceTravelTimeAdapter, OpenRouteServiceDirectionsAdapter
 │       ├── Adapters/Push/       FcmPushNotificationAdapter                 (new folder)
 │       ├── Adapters/Media/      LocalDiskPhotoStorageAdapter, ByteLevelImageProcessorAdapter (MVP)
 │       ├── Adapters/Mocks/      Mock* + InMemory* (tests/Development only)
@@ -161,6 +161,7 @@ builder.Services.AddTransientWithShellRoute<RoomDetailPage, RoomDetailPageModel>
 | Secure token storage | `SecureStorage` | ADR-005 |
 | Preferences (guest campus, app language, seen house rules) | `Preferences` | BR-CMP-02, BR-I18N-02 |
 | Connectivity | `Connectivity.ConnectivityChanged` | ADR-004 |
+| Location (while in use) | `Permissions.LocationWhenInUse`, `Geolocation` | UC-06, UC-18, BR-LOC-01..02 |
 | Dialer / Zalo | `PhoneDialer`, `Launcher.OpenAsync("https://zalo.me/…")` | UC-16 |
 | Share image | `VisualElement.CaptureAsync()` + `Share.RequestAsync(ShareFileRequest)` | US10 AC3 |
 | Photo picking | `MediaPicker` (multi-select where supported) | US08 |
@@ -196,6 +197,7 @@ RoomsController.Search(query) → ISearchRoomsUseCase.ExecuteAsync(RoomSearchReq
 | `IFavouriteRepository`, `ISavedSearchRepository`, `IAlertLogRepository` | Sqlite | |
 | `IListingReportRepository` | Sqlite | |
 | `ITravelTimeCacheRepository`, `ITravelTimePort` | Sqlite / ORS, Mock | ADR-007 |
+| `IDirectionsPort` | `OpenRouteServiceDirectionsAdapter`, `MockDirectionsAdapter` | ADR-007 (in-app directions via `IGetRoomDirectionsUseCase`, no cache) |
 | `IConversationRepository`, `IMessageRepository`, `IRealtimeNotifierPort` | Sqlite / SignalR (Api) | ADR-009 |
 | `IDeviceRegistrationRepository`, `INotificationRepository`, `IPushNotificationPort` | Sqlite / FCM, Mock | ADR-010 |
 | `IDomainEventPublisher` | `ChannelDomainEventPublisher` | in-process events (ListingPublished) |
@@ -213,7 +215,7 @@ RoomsController.Search(query) → ISearchRoomsUseCase.ExecuteAsync(RoomSearchReq
 
 ### 7.1 Security
 - AuthN/AuthZ per [ADR-005](adr/adr-005-authentication-and-session.md); policies on every controller action; ownership enforced **in use cases/repositories** by passing `currentUserId` (never trusting route ids alone).
-- Rate limits (built-in `RateLimiter`): auth 10/min/IP, reports 10/day/user, chat 30/min/user, uploads 30/10 min/user, default 120/min/user.
+- Rate limits (built-in `RateLimiter`): auth 10/min/IP, directions 10/min/user (`BR-DIR-03`), reports 10/day/user, chat 30/min/user, uploads 30/10 min/user, default 120/min/user.
 - Uploads: magic-byte validation, size limit (Kestrel `MaxRequestBodySize` 11 MB on upload endpoint), EXIF stripping, random storage names.
 - HTTPS + HSTS outside Development; CORS not needed (no browser client).
 - PII: phone only to signed-in users (BR-AUTH-07); logs never contain tokens/passwords.

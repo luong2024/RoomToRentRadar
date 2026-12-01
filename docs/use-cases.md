@@ -20,20 +20,22 @@ SCR-ONB-01 was retired on 2026-11-12 (no onboarding step; campus = ICTU by defau
 
 | Actor | Type | Description |
 |---|---|---|
-| Guest | Primary | Anonymous user. Can browse, search, view details (no phone), compare. |
-| Student | Primary | Signed-in `Student` (local or ICTU SSO). Guest capabilities + favourites, saved searches/alerts, contact, chat, report. |
+| Guest | Primary | Anonymous user. Can browse, search, view details (no phone), compare. Opening the map asks to sign in. |
+| Student | Primary | Signed-in `Student` (local or ICTU SSO). Guest capabilities + map and directions, favourites, saved searches/alerts, contact, chat, report. |
 | Landlord | Primary | Signed-in `Landlord`. **Unverified**: profile only. **Verified**: manage listings, reply to chats. |
 | Admin | Primary | Moderation of landlords, listings, reports; audit logs. Has every Student permission too. |
 | Scheduler | Secondary (system) | Background jobs inside the API (alert matcher, photo cleanup). |
-| Routing service | Secondary (external) | OpenRouteService — travel time. |
+| Routing service | Secondary (external) | OpenRouteService — travel time and directions. |
 | Push service | Secondary (external) | Firebase Cloud Messaging. |
 | ICTU SSO | Secondary (external) | OIDC identity provider for `@ictu.edu.vn`. |
-| Map SDK | Secondary (device) | Google Maps (Android) / Apple Maps (iOS) via .NET MAUI Maps. |
+| Map library | Secondary (device) | Mapsui, drawing OpenStreetMap tiles (ADR-006). |
+| Tile server | Secondary (external) | OpenStreetMap tile server. |
+| Location service | Secondary (device) | Android location, with the user's permission. |
 
 ```mermaid
 flowchart LR
-  G([Guest]) --- UC01[UC-01 Browse] & UC03[UC-03 Details] & UC05[UC-05 Filter] & UC06[UC-06 Map area] & UC13[UC-13 Compare]
-  S([Student]) --- UC10[UC-10 Favourites] & UC07[UC-07 Saved search] & UC08[UC-08 Alerts] & UC15[UC-15 Report] & UC17[UC-17 Chat]
+  G([Guest]) --- UC01[UC-01 Browse] & UC03[UC-03 Details] & UC05[UC-05 Filter] & UC13[UC-13 Compare]
+  S([Student]) --- UC06[UC-06 Map area] & UC18[UC-18 Directions] & UC10[UC-10 Favourites] & UC07[UC-07 Saved search] & UC08[UC-08 Alerts] & UC15[UC-15 Report] & UC17[UC-17 Chat]
   L([Landlord]) --- UC30[UC-30 Create listing] & UC32[UC-32 Edit listing] & UC34[UC-34 House rules] & UC17
   A([Admin]) --- UC40[UC-40 Approve landlord] & UC41[UC-41 Moderate listing] & UC42[UC-42 Resolve report]
   SCH([Scheduler]) --- UC09[UC-09 Deliver alert]
@@ -87,11 +89,12 @@ Each UC: **Actor · Story/AC · Preconditions · Main flow · Alternatives (A) �
 - **Rules:** BR-SRCH-01..06.
 
 #### UC-06 Draw an area on the map
-- **Actor:** Guest/Student · **Story:** US05 AC1–AC3
-- **Main:** 1) User opens *Map* (SCR-MAP-01) centred on campus; current filter results shown as pins. 2) Taps *Draw area*, taps 3–20 points; polygon renders live; *Done*. 3) App calls `searchRoomsInArea` with polygon + filters + sort. 4) Pins show price labels; tapping a pin shows a preview card (cover, rent, area, distance) → tap → UC-03. 5) Toggle *List* shows the same results as a list sorted by the selected order.
-- **A1:** *Clear area* → back to radius/filters results. **A2:** location permission is **not** required (map centres on campus).
-- **E1:** < 3 points or self-intersecting → "Invalid area" (client) / `400` (server). **E2:** > 200 results → server returns 200 nearest + `truncated = true` → hint "Zoom in to see more".
-- **Rules:** BR-SRCH-04, -07.
+- **Actor:** Student, Admin (landlords can open the map from *Explore*) · **Story:** US05 AC1–AC3
+- **Pre:** signed in; selected campus known (default ICTU).
+- **Main:** 1) First time only: a screen explains why location helps, then the system dialog asks for it (BR-LOC-01). 2) *Map* (SCR-MAP-01) opens at the user's position, otherwise at the selected campus, and searches the visible area. 3) The user narrows the area: *Draw* (tap 3–20 points, the polygon renders live; tap the first point or *Show rooms*), a quick radius around the campus (BR-SRCH-09), or moves the map and taps *Search this area* (BR-SRCH-10). 4) App calls `searchRoomsInArea` with the polygon + filters + sort (`newest` is sent as `distance`). 5) Pins show price labels; tapping a pin shows a preview card (cover, rent, area, distance); tapping the card opens the room details (UC-03) in a sheet over the map. 6) The list view shows the same results in the selected order.
+- **A0:** guest opens *Map* → sign-in sheet; after signing in they return to the map (BR-AUTH-07). **A1:** *Clear area* → back to the visible-area results. **A2:** location refused or off → map at the campus; the locate button asks again or opens the system settings. **A3:** no rooms around the user → card "Show rooms around {campus}". **A4:** campus changed → map and radius follow the new campus. **A5:** dragging a point of a drawn area moves it. While drawing, the shape changes at once. After *Show rooms*, the first drag opens editing (*Undo*, *Cancel*, *Done*): *Done* searches the new area, *Cancel* or *Back* keeps the old one without a new search; the E1 rules apply and block *Done*. Quick radius areas cannot be edited.
+- **E1:** < 3 points, self-intersecting or > 100 km² → "Invalid area" with the reason (client) / `400` (server). **E2:** > 200 results → server returns 200 nearest + `truncated = true` → hint "Zoom in to see more". **E3:** offline → banner, the drawn area is kept, *Retry*.
+- **Rules:** BR-AUTH-07, BR-LOC-01..02, BR-SRCH-04, -07, -09, -10.
 
 #### UC-07 Save a search (named area / filters)
 - **Actor:** Student · **Story:** US05 AC4, US07 AC1
@@ -163,6 +166,17 @@ Each UC: **Actor · Story/AC · Preconditions · Main flow · Alternatives (A) �
 - **A1:** network drop → message stays *Not sent · Retry*; retry reuses `clientMessageId` (BR-CHT-04). **A2:** history paging `getConversationMessages(before=…)`.
 - **E1:** listing not Available when starting → `409` "Room is no longer available". **E2:** non-participant → `404`. **E3:** rate limit → `429`.
 - **Rules:** BR-CHT-01..07.
+
+#### UC-18 Get directions to a room (team addition, task T05.4)
+- **Actor:** Student, Landlord, Admin (signed in) · **Story:** US05
+- **Pre:** signed in; a room is selected on the map.
+- **Main:** 1) User taps *Directions* on the preview card, half sheet, or full sheet header. 2) SCR-MAP-02 calls `getRoomDirections` for motorbike (estimate) and walking from the user's precise location and shows the route line, duration, distance, and route summary. 3) *Start* → the next turn, the following turn, remaining distance, duration and arrival time update while the user moves (`BR-DIR-04`); moving off-route requests a new route. 4) Reaching the room (≤ 30 m) shows the arrival state; *End* returns to the map.
+- **A1:** no location or approximate (coarse) location only → route preview from the selected campus, *Start* disabled, and *Turn on precise location* button shown.
+- **A2:** off-route reroute fails (network/routing error or rate limit) → keep the existing route on screen and show a non-blocking status message.
+- **E1:** routing unavailable or straight-line distance > 50 km (`BR-DIR-03`) → `isFallback = true` → message with the straight-line distance.
+- **E2:** rate limit exceeded → `429 RATE_LIMITED` → message asking to try again shortly.
+- **E3:** unauthenticated → `401` → sign-in prompt (`BR-AUTH-07`).
+- **Rules:** BR-DIR-01..04, BR-LOC-02, BR-AUTH-07. **API:** `getRoomDirections` (added to `openapi.yaml` in T05.4).
 
 ### 3.3 Accounts (US13 — backend implemented)
 
@@ -249,7 +263,7 @@ Each UC: **Actor · Story/AC · Preconditions · Main flow · Alternatives (A) �
 | US02 | UC-03, UC-16 | SCR-ROOM-01 | `getRoomDetail`, `getSimilarRooms` |
 | US03 | UC-04 | SCR-ROOM-02, SCR-ROOM-03 | `getRoomDetail` (photos), static `/media/*` |
 | US04 | UC-05 | SCR-SRCH-01, SCR-HOME-01 | `searchRooms` |
-| US05 | UC-06, UC-07 | SCR-MAP-01, SCR-SAVED-01 | `searchRoomsInArea`, `createSavedSearch` |
+| US05 | UC-06, UC-07, UC-18 | SCR-MAP-01, SCR-MAP-02, SCR-SAVED-01 | `searchRoomsInArea`, `createSavedSearch`, `getRoomDirections` |
 | US06 | UC-10, UC-11 | SCR-FAV-01 | `listMyFavourites`, `addFavourite`, `removeFavourite` |
 | US07 | UC-07, UC-08, UC-09 | SCR-SAVED-01, SCR-NOTI-01 | `listMySavedSearches`, `createSavedSearch`, `updateSavedSearch`, `deleteSavedSearch`, `setSavedSearchAlert`, `registerDevice`, `unregisterDevice`, `listMyNotifications`, `markNotificationsRead` |
 | US08 | UC-30…UC-33, UC-41 | SCR-LL-01, SCR-LL-02, SCR-ADM-02 | `uploadPhoto`, `deletePhoto`, `createListing`, `listMyListings`, `getMyListing`, `updateListing`, `markListingRented`, `markListingAvailable`, `unpublishListing`, `republishListing`, `resubmitListing`, `listModerationRooms`, `getModerationRoom`, `approveListing`, `rejectListing`, `suspendListing`, `acknowledgeListingChanges` |

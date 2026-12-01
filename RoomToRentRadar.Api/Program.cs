@@ -1,6 +1,10 @@
+using System.Globalization;
+using System.Security.Claims;
 using System.Security.Cryptography;
 using System.Text;
+using System.Text.Json;
 using System.Text.Json.Serialization;
+using System.Threading.RateLimiting;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.Extensions.FileProviders;
@@ -19,6 +23,7 @@ using RoomToRentRadar.Infrastructure;
 using RoomToRentRadar.Infrastructure.Adapters.Media;
 using RoomToRentRadar.Infrastructure.Adapters.Routing;
 using RoomToRentRadar.Infrastructure.Adapters.Security;
+using RoomToRentRadar.Ports.Contracts.Common;
 using RoomToRentRadar.Ports.Outbound.ExternalServices;
 
 var builder = WebApplication.CreateBuilder(args);
@@ -121,6 +126,7 @@ if (!useMockRouting && string.IsNullOrWhiteSpace(routingSettings.OpenRouteServic
 if (!useMockRouting)
 {
     builder.Services.AddHttpClient<ITravelTimePort, OpenRouteServiceTravelTimeAdapter>();
+    builder.Services.AddHttpClient<IDirectionsPort, OpenRouteServiceDirectionsAdapter>();
 }
 
 builder.Services.AddInfrastructure(
@@ -156,6 +162,48 @@ builder.Services
     });
 
 builder.Services.AddAuthorization(AuthorizationPolicies.ConfigurePolicies);
+
+// BR-DIR-03: 10 directions requests per minute per authenticated user -> 429 RATE_LIMITED.
+builder.Services.AddRateLimiter(options =>
+{
+    options.RejectionStatusCode = StatusCodes.Status429TooManyRequests;
+    options.OnRejected = async (context, ct) =>
+    {
+        var response = context.HttpContext.Response;
+        response.StatusCode = StatusCodes.Status429TooManyRequests;
+        response.ContentType = "application/problem+json";
+        if (context.Lease.TryGetMetadata(MetadataName.RetryAfter, out var retryAfter))
+        {
+            response.Headers.RetryAfter = ((int)Math.Ceiling(retryAfter.TotalSeconds)).ToString(CultureInfo.InvariantCulture);
+        }
+
+        var problem = new ProblemDetails
+        {
+            Status = StatusCodes.Status429TooManyRequests,
+            Title = "Too Many Requests",
+            Detail = "Rate limit exceeded. Please try again shortly.",
+            Instance = context.HttpContext.Request.Path
+        };
+        problem.Extensions["errorCode"] = ProblemCodes.RateLimited;
+        await JsonSerializer.SerializeAsync(response.Body, problem, cancellationToken: ct);
+    };
+    options.AddPolicy("directions", httpContext =>
+    {
+        var userId = httpContext.User.FindFirst("sub")?.Value
+            ?? httpContext.User.FindFirst(ClaimTypes.NameIdentifier)?.Value
+            ?? httpContext.Connection.RemoteIpAddress?.ToString()
+            ?? "anonymous";
+        return RateLimitPartition.GetFixedWindowLimiter(
+            partitionKey: userId,
+            factory: _ => new FixedWindowRateLimiterOptions
+            {
+                PermitLimit = 10,
+                Window = TimeSpan.FromMinutes(1),
+                QueueLimit = 0,
+                AutoReplenishment = true
+            });
+    });
+});
 
 // ===== 6. Request pipeline =====
 var app = builder.Build();
@@ -195,6 +243,7 @@ app.UseStaticFiles(new StaticFileOptions
 
 app.UseAuthentication();
 app.UseAuthorization();
+app.UseRateLimiter();
 app.UseMiddleware<AuditLoggingMiddleware>();
 
 app.MapControllers();

@@ -108,7 +108,7 @@ To-be: register as Landlord (phone required) → Admin approves the landlord →
 | BR-AUTH-04 | ICTU SSO = **Google OIDC**. The server accepts an id_token only if the signature/audience/issuer are valid, `email_verified = true`, the e-mail ends with `@ictu.edu.vn` **and** the `hd` (hosted domain) claim equals `ictu.edu.vn`. It provisions/links a `Student` with `IsVerified = true`; the student code is the e-mail local part upper-cased (e.g. `DTC235210045@ictu.edu.vn` → `DTC235210045`) when not supplied. |
 | BR-AUTH-05 | Password 8–128 chars with ≥ 1 upper, ≥ 1 lower, ≥ 1 digit; PBKDF2-HMAC-SHA256, 100,000 iterations, 16-byte salt. 5 consecutive failures lock the account for 15 min. Error messages never reveal whether the e-mail exists. |
 | BR-AUTH-06 | Access token JWT (30 min) with claims `sub`, `email`, `role`, `is_verified`, `jti`. Refresh token (7 days) stored as SHA-256 hash, rotated on every refresh; reuse of a revoked token revokes all sessions of that user. |
-| BR-AUTH-07 | Protected actions require sign-in: viewing landlord phone/Zalo, favourites, saved searches, reports, chat, publishing. Anonymous responses carry `landlordPhoneNumber = null`. |
+| BR-AUTH-07 | Protected actions require sign-in: the map screen (SCR-MAP-01; gated in the app, while `searchRoomsInArea` stays public because it returns the same cards as the public list), viewing landlord phone/Zalo, favourites, saved searches, reports, chat, publishing. Anonymous responses carry `landlordPhoneNumber = null`. |
 
 ### 7.2 Campus (`BR-CMP`)
 | ID | Rule |
@@ -161,6 +161,18 @@ To-be: register as Landlord (phone required) → Admin approves the landlord →
 | BR-SRCH-06 | "Clear filters" resets to: selected campus, no filters, sort `distance` (US04 AC4). |
 | BR-SRCH-07 | Polygon: 3–20 vertices, simple (non-self-intersecting), area ≤ 100 km². Map search returns at most 200 rooms as `RoomCardDto` (the same card powers the pin preview, so no extra request on pin tap), with `truncated = true` when more matched. |
 | BR-SRCH-08 | Saved searches: max 10 per user; name 1–50 chars, unique per user. |
+| BR-SRCH-09 | Quick radius on the map: 300 m, 500 m, 1 km, 2 km or 3 km around the selected campus. The app sends the circle as a 20-vertex polygon, so BR-SRCH-07 applies. |
+| BR-SRCH-10 | *Search this area* sends the visible map rectangle as a 4-vertex polygon. It is disabled while that rectangle is larger than 100 km². |
+
+### 7.5a Map location and directions (`BR-LOC`, `BR-DIR`) — US05
+| ID | Rule |
+|---|---|
+| BR-LOC-01 | Location permission (only while the app is in use) is asked when a signed-in user first opens the map, after a screen that explains why; it is not asked again automatically. Without it the map starts at the selected campus and the other map functions work; the locate button asks again or opens the system settings. |
+| BR-LOC-02 | The position is used only while the app is in the foreground. Neither the app nor the server stores or logs a position history (NFR-06). A search around the user and a directions request send coordinates only to answer that request; directions requests are passed on to the routing service. |
+| BR-DIR-01 | Directions are shown inside the app: route line, distance, duration, remaining distance and text turn instructions in the app language, for motorbike (estimated from the car route) and walking. No live traffic, voice or background guidance. |
+| BR-DIR-02 | A route starts at the user's position; without it, at the selected campus (preview only). If routing is unavailable the app shows the straight-line distance. |
+| BR-DIR-03 | Directions rate limit is 10 requests/min per user (`429 RATE_LIMITED`). If the origin is more than 50 km straight-line distance from the room, the server skips the routing service and returns the straight-line fallback (`isFallback = true`). |
+| BR-DIR-04 | Live guidance rules: off-route when distance from the route exceeds 50 m for 3 consecutive readings; reroute at most once every 15 s (keeping the previous route if rerouting fails); arrived within 30 m of the room; discard readings with accuracy worse than 50 m; while navigating, poll high-accuracy location every 2 s and keep the screen awake. |
 
 ### 7.6 Favourites (`BR-FAV`)
 | ID | Rule |
@@ -237,11 +249,11 @@ To-be: register as Landlord (phone required) → Admin approves the landlord →
 | Scope creep (20+ ideas) | §Out-of-scope list in PRD is binding; new ideas → Post-MVP backlog. US14 (chat) is the only addition to the 13 plan stories and is part of the MVP. |
 | Academic workload | Contract-first specs (this doc set) enable parallel work; feature PRs ≤ 1 task. |
 | Cloud cost | SQLite single datastore ([ADR-002](adr/adr-002-sqlite-single-datastore.md)); free tiers only. |
-| Map/geolocation API limits | Native map SDK (free for mobile), no paid geocoding (pin-drop), routing cache ([ADR-006](adr/adr-006-maps-and-spatial-search.md), [ADR-007](adr/adr-007-routing-and-travel-time.md)). |
+| Map/geolocation API limits | Mapsui with OpenStreetMap tiles (no key or billing), tile usage policy followed, no paid geocoding (pin-drop), routing cache ([ADR-006](adr/adr-006-maps-and-spatial-search.md), [ADR-007](adr/adr-007-routing-and-travel-time.md)). |
 | Fake listings & privacy | Two-level verification, Safety Score verification, reports, EXIF stripping, phone gating, minimal data. |
 | Older, non-technical landlords (persona P3) do not read English | Vietnamese UI with in-app switch (US15, BR-I18N-01..04); short labels, icons with text, landlord wizard with examples; Admin can help landlords publish during the pilot. |
 | ICTU Google Workspace may block unknown third-party OAuth apps | Test early with one real `DTC…@ictu.edu.vn` account; only if it shows *Access blocked*, ask ICTU IT to trust the team's client ID; email/password sign-in stays the fallback (ADR-005). |
-| Free-tier services change or need a card (Google Maps billing account) | Pre-approved fallback Mapsui + OpenFreeMap (ADR-006); every external service sits behind a port with a Development mock (§10). |
+| Free public map and routing services change or have no guarantee (OpenStreetMap tiles, openrouteservice) | Tile address in one client setting so the provider can change (ADR-006); straight-line fallback for routing; every server-side external service sits behind a port with a Development mock (§10). |
 
 ## 9. Open questions
 
@@ -262,10 +274,10 @@ Decided 2026-11-12. This is a course project: the app is demonstrated by the tea
 | Service | Used for (story) | Account / setup | Cost | Key stored in | Fallback |
 |---|---|---|---|---|---|
 | **Google Cloud: OAuth client** | ICTU sign-in with Google (US13, BR-AUTH-04) | One team Cloud project; consent screen *External*, scopes `openid email profile`; one Android client per developer debug-keystore SHA-1; custom URI scheme enabled ([ADR-005](adr/adr-005-authentication-and-session.md)) | Free, no card | user-secrets / env | e-mail + password sign-in; `MockIctuSsoVerifierAdapter` (Development) |
-| **Google Maps SDK for Android** | Map, pins, polygon, pin-drop (US05, US08) | Same Cloud project; enable *Maps SDK for Android*; key restricted to package + SHA-1s; 1 USD budget alert ([ADR-006](adr/adr-006-maps-and-spatial-search.md)) | 0 USD per load, no monthly cap — **billing card required** | MSBuild property / env, not committed | Mapsui + OpenFreeMap (no key) |
-| **OpenRouteService** | Travel time by motorbike/walk/bus (US09) | Free sign-up at openrouteservice.org ([ADR-007](adr/adr-007-routing-and-travel-time.md)) | Free daily quota, no card | user-secrets / env | straight-line distance (`isFallback`), `MockTravelTimeAdapter` |
+| **OpenStreetMap tile server** | Map display, pins, polygon, pin-drop (US05, US08) | None; follow the tile usage policy ([ADR-006](adr/adr-006-maps-and-spatial-search.md)) | Free, no account, no key | — (tile address in a client setting) | change the tile address to another provider; cached tiles offline |
+| **OpenRouteService** | Travel time by motorbike/walk/bus (US09); in-app directions (US05) | Free sign-up at account.heigit.org; host `api.heigit.org/openrouteservice` ([ADR-007](adr/adr-007-routing-and-travel-time.md)) | Free daily quota, no card | user-secrets / env / git-ignored `appsettings.Development.local.json` | straight-line distance (`isFallback`), `MockTravelTimeAdapter` |
 | **Firebase Cloud Messaging** | Push for saved-search alerts and chat (US07, US14) | One Firebase project (Spark plan); `google-services.json` and the server service-account JSON stay out of git ([ADR-010](adr/adr-010-push-notifications-and-alerts.md)) | Free, no card | local file / env | in-app Notifications inbox; `MockPushNotificationAdapter` |
 | **Microsoft Dev Tunnels** | HTTPS URL so physical team phones reach the API on the demo laptop | Sign in to Visual Studio or the `devtunnel` CLI with a Microsoft/GitHub account | Free | — | emulator only (`10.0.2.2`) |
 | **GitHub + GitHub Actions** | Repo, PRs, CI | existing | Free | — | — |
 
-Not used (removed from scope): public VM/hosting, Vercel/Render, domain/DuckDNS, Firebase App Distribution, Google Play, Apple Developer account, paid geocoding (pin-drop instead, ADR-006).
+Not used (removed from scope): public VM/hosting, Vercel/Render, domain/DuckDNS, Firebase App Distribution, Google Play, Apple Developer account, paid geocoding (pin-drop instead, ADR-006), Google Maps SDK (needs a billing account).

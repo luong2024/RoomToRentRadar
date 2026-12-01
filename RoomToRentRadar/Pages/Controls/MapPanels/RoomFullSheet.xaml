@@ -1,0 +1,205 @@
+<?xml version="1.0" encoding="utf-8" ?>
+<ContentView xmlns="http://schemas.microsoft.com/dotnet/2021/maui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2009/xaml"
+             xmlns:vm="clr-namespace:RoomToRentRadar.PageModels"
+             xmlns:panels="clr-namespace:RoomToRentRadar.Pages.Controls.MapPanels"
+             xmlns:detail="clr-namespace:RoomToRentRadar.Pages.Controls.RoomDetail"
+             xmlns:feedback="clr-namespace:RoomToRentRadar.Pages.Controls.Feedback"
+             xmlns:photos="clr-namespace:RoomToRentRadar.Ports.Contracts.Responses.Photos;assembly=RoomToRentRadar.Ports"
+             xmlns:loc="clr-namespace:RoomToRentRadar.Resources.Strings"
+             xmlns:fonts="clr-namespace:Fonts"
+             x:Class="RoomToRentRadar.Pages.Controls.MapPanels.RoomFullSheet"
+             x:DataType="vm:MapPageModel">
+
+    <!-- SCR-MAP-01: the room sheet at full height, with the SCR-ROOM-01 content (UC-03). -->
+    <Grid x:Name="Root"
+          RowDefinitions="Auto, *"
+          BackgroundColor="{AppThemeBinding Light={StaticResource SurfaceCanvasLight}, Dark={StaticResource SurfaceCanvasDark}}">
+        <panels:SheetDragView Target="{x:Reference Root}"
+                              DownCommand="{Binding DragSheetDownCommand}">
+            <Grid ColumnDefinitions="Auto, *, Auto, Auto"
+                  ColumnSpacing="{StaticResource Space8}"
+                  Padding="{StaticResource PaddingSm}"
+                  BackgroundColor="{AppThemeBinding Light={StaticResource SurfaceCardLight}, Dark={StaticResource SurfaceCardDark}}">
+                <Button Style="{StaticResource GhostButton}"
+                        WidthRequest="{StaticResource Space48}"
+                        Padding="0"
+                        Command="{Binding DragSheetDownCommand}"
+                        SemanticProperties.Description="{loc:LocalizedStrings Key=Map_ShrinkRoom}">
+                    <Button.ImageSource>
+                        <FontImageSource FontFamily="{x:Static fonts:FluentUI.FontFamily}"
+                                         Glyph="{x:Static fonts:FluentUI.chevron_down_24_regular}"
+                                         Size="24"
+                                         Color="{AppThemeBinding Light={StaticResource TextPrimaryLight}, Dark={StaticResource TextPrimaryDark}}" />
+                    </Button.ImageSource>
+                </Button>
+                <Label Grid.Column="1"
+                       Style="{StaticResource TextH3}"
+                       VerticalOptions="Center"
+                       Text="{Binding SelectedRoom.Title}"
+                       LineBreakMode="TailTruncation"
+                       MaxLines="1"
+                       SemanticProperties.HeadingLevel="Level1" />
+                <Button Grid.Column="2"
+                        Style="{StaticResource GhostButton}"
+                        WidthRequest="{StaticResource Space48}"
+                        Padding="0"
+                        Command="{Binding StartDirectionsCommand}"
+                        SemanticProperties.Description="{loc:LocalizedStrings Key=Dir_Directions}">
+                    <Button.ImageSource>
+                        <FontImageSource FontFamily="{x:Static fonts:FluentUI.FontFamily}"
+                                         Glyph="{x:Static fonts:FluentUI.directions_20_regular}"
+                                         Size="20"
+                                         Color="{AppThemeBinding Light={StaticResource TextPrimaryLight}, Dark={StaticResource TextPrimaryDark}}" />
+                    </Button.ImageSource>
+                </Button>
+                <Button Grid.Column="3"
+                        Style="{StaticResource GhostButton}"
+                        WidthRequest="{StaticResource Space48}"
+                        Padding="0"
+                        Command="{Binding ShareRoomCommand}"
+                        SemanticProperties.Description="{loc:LocalizedStrings Key=Map_Share}">
+                    <Button.ImageSource>
+                        <FontImageSource FontFamily="{x:Static fonts:FluentUI.FontFamily}"
+                                         Glyph="{x:Static fonts:FluentUI.share_20_regular}"
+                                         Size="20"
+                                         Color="{AppThemeBinding Light={StaticResource TextPrimaryLight}, Dark={StaticResource TextPrimaryDark}}" />
+                    </Button.ImageSource>
+                </Button>
+            </Grid>
+        </panels:SheetDragView>
+
+        <!-- From here on the bindings are those of the room detail screen, whose sections are reused. -->
+        <Grid Grid.Row="1"
+              x:DataType="vm:RoomDetailPageModel"
+              BindingContext="{Binding Detail, x:DataType=vm:MapPageModel}">
+            <VerticalStackLayout IsVisible="{Binding IsLoading}"
+                                 Spacing="{StaticResource Space16}"
+                                 Padding="{StaticResource PaddingDefault}"
+                                 VerticalOptions="Start">
+                <feedback:SkeletonShimmer />
+                <feedback:SkeletonShimmer />
+            </VerticalStackLayout>
+
+            <feedback:ErrorRetryView IsVisible="{Binding HasError}"
+                                     Title="{loc:LocalizedStrings State_Error_Title}"
+                                     ErrorMessage="{Binding ErrorMessage}"
+                                     RetryText="{loc:LocalizedStrings State_Retry}"
+                                     RetryCommand="{Binding InitializeCommand}"
+                                     VerticalOptions="Center"
+                                     HorizontalOptions="Center" />
+
+            <Label Style="{StaticResource TextBodyLarge}"
+                   Margin="{StaticResource PaddingLg}"
+                   HorizontalTextAlignment="Center"
+                   VerticalOptions="Center"
+                   Text="{Binding ErrorMessage}"
+                   IsVisible="{Binding IsNotFound}" />
+
+            <Grid RowDefinitions="*, Auto" IsVisible="{Binding IsContentVisible}">
+                <ScrollView>
+                    <VerticalStackLayout Spacing="0">
+                        <Grid HeightRequest="240"
+                              BackgroundColor="{AppThemeBinding Light={StaticResource SurfaceSubtleLight}, Dark={StaticResource SurfaceSubtleDark}}">
+                            <CarouselView ItemsSource="{Binding Photos}"
+                                          Position="{Binding CurrentPhotoIndexZeroBased, Mode=TwoWay}"
+                                          Loop="False"
+                                          IsVisible="{Binding HasPhotos}">
+                                <CarouselView.ItemTemplate>
+                                    <DataTemplate x:DataType="photos:PhotoDto">
+                                        <Image Source="{Binding MediumUrl}" Aspect="AspectFill" />
+                                    </DataTemplate>
+                                </CarouselView.ItemTemplate>
+                            </CarouselView>
+                            <Label Style="{StaticResource TextCaption}"
+                                   Text="{loc:LocalizedStrings RoomDetail_NoPhotos}"
+                                   HorizontalOptions="Center"
+                                   VerticalOptions="Center"
+                                   IsVisible="{Binding HasNoPhotos}" />
+                            <Border HorizontalOptions="End"
+                                    VerticalOptions="End"
+                                    Margin="{StaticResource PaddingMd}"
+                                    Padding="10,4"
+                                    StrokeThickness="0"
+                                    StrokeShape="RoundRectangle 999"
+                                    BackgroundColor="{StaticResource Scrim}"
+                                    IsVisible="{Binding HasPhotos}">
+                                <Label Style="{StaticResource TextCaption}"
+                                       TextColor="{StaticResource White}"
+                                       Text="{Binding PhotoCounterText}" />
+                            </Border>
+                        </Grid>
+
+                        <!-- Hidden here as well as inside: an empty section would still take its spacing. -->
+                        <detail:UnavailableBannerControl IsVisible="{Binding IsUnavailable}" />
+
+                        <VerticalStackLayout Padding="16,14,16,24" Spacing="{StaticResource Space16}">
+                            <VerticalStackLayout Spacing="{StaticResource Space4}">
+                                <Border HorizontalOptions="Start"
+                                        Padding="10,4"
+                                        StrokeThickness="0"
+                                        StrokeShape="RoundRectangle 999"
+                                        BackgroundColor="{AppThemeBinding Light={StaticResource ActionAccentSubtleLight}, Dark={StaticResource ActionAccentSubtleDark}}">
+                                    <Border.Triggers>
+                                        <DataTrigger TargetType="Border" Binding="{Binding IsAvailable}" Value="False">
+                                            <Setter Property="BackgroundColor" Value="{AppThemeBinding Light={StaticResource StatusWarningSubtleLight}, Dark={StaticResource StatusWarningSubtleDark}}" />
+                                        </DataTrigger>
+                                    </Border.Triggers>
+                                    <Label Style="{StaticResource TextCaption}"
+                                           FontFamily="{StaticResource FontFamilySemibold}"
+                                           TextColor="{AppThemeBinding Light={StaticResource StatusSuccessTextLight}, Dark={StaticResource StatusSuccessDark}}"
+                                           Text="{Binding StatusBadgeText}">
+                                        <Label.Triggers>
+                                            <DataTrigger TargetType="Label" Binding="{Binding IsAvailable}" Value="False">
+                                                <Setter Property="TextColor" Value="{AppThemeBinding Light={StaticResource StatusWarningTextLight}, Dark={StaticResource StatusWarningDark}}" />
+                                            </DataTrigger>
+                                        </Label.Triggers>
+                                    </Label>
+                                </Border>
+                                <HorizontalStackLayout Spacing="{StaticResource Space2}"
+                                                       IsVisible="{Binding IsAvailable}">
+                                    <Label Style="{StaticResource TextH1}" Text="{Binding PriceFormatted}" />
+                                    <Label Style="{StaticResource TextBodyLarge}"
+                                           VerticalOptions="End"
+                                           Text="{Binding PeriodFormatted}" />
+                                </HorizontalStackLayout>
+                                <Label Style="{StaticResource TextBodyMedium}"
+                                       Text="{Binding DepositFormatted}"
+                                       IsVisible="{Binding IsAvailable}" />
+                                <Label Style="{StaticResource TextBodyMedium}"
+                                       Text="{Binding UnavailableSummaryFormatted}"
+                                       IsVisible="{Binding IsUnavailable}" />
+                                <Label Style="{StaticResource TextCaption}" Text="{Binding UpdatedAgoText}" />
+                            </VerticalStackLayout>
+
+                            <detail:SimilarRoomsCarouselControl IsVisible="{Binding HasSimilarRooms}" />
+                            <detail:RoomKeyFactsGridControl IsVisible="{Binding IsAvailable}" />
+
+                            <Border IsVisible="{Binding ShowDescription}"
+                                    Padding="{StaticResource PaddingDefault}"
+                                    StrokeShape="RoundRectangle 12"
+                                    StrokeThickness="1"
+                                    Stroke="{AppThemeBinding Light={StaticResource BorderSubtleLight}, Dark={StaticResource BorderSubtleDark}}"
+                                    BackgroundColor="{AppThemeBinding Light={StaticResource SurfaceCardLight}, Dark={StaticResource SurfaceCardDark}}">
+                                <VerticalStackLayout Spacing="{StaticResource Space8}">
+                                    <Label Style="{StaticResource TextH3}"
+                                           Text="{loc:LocalizedStrings RoomDetail_Description}" />
+                                    <Label Style="{StaticResource TextBodyMedium}" Text="{Binding Description}" />
+                                </VerticalStackLayout>
+                            </Border>
+
+                            <detail:MonthlyCostsCardControl IsVisible="{Binding IsAvailable}" />
+                            <detail:AmenitiesSectionControl IsVisible="{Binding IsAvailable}" />
+                            <detail:SafetySectionControl IsVisible="{Binding IsAvailable}" />
+                            <detail:HouseRulesSectionControl IsVisible="{Binding IsAvailable}" />
+                            <detail:LocationTravelTimesControl IsVisible="{Binding IsAvailable}" />
+                            <detail:LandlordBlockControl IsVisible="{Binding IsAvailable}" />
+                        </VerticalStackLayout>
+                    </VerticalStackLayout>
+                </ScrollView>
+
+                <detail:StickyBottomActionBarControl Grid.Row="1" />
+            </Grid>
+        </Grid>
+    </Grid>
+</ContentView>

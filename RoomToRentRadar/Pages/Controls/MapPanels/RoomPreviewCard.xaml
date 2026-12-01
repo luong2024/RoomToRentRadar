@@ -1,0 +1,83 @@
+<?xml version="1.0" encoding="utf-8" ?>
+<ContentView xmlns="http://schemas.microsoft.com/dotnet/2021/maui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2009/xaml"
+             xmlns:vm="clr-namespace:RoomToRentRadar.PageModels"
+             xmlns:panels="clr-namespace:RoomToRentRadar.Pages.Controls.MapPanels"
+             xmlns:strings="clr-namespace:RoomToRentRadar.Resources.Strings"
+             xmlns:fonts="clr-namespace:Fonts"
+             x:Class="RoomToRentRadar.Pages.Controls.MapPanels.RoomPreviewCard"
+             x:DataType="vm:MapPageModel">
+
+    <!-- SCR-MAP-01: the card of a tapped pin. Tapping or dragging it up opens the room sheet. -->
+    <Border x:Name="Card"
+            Padding="0"
+            MaximumWidthRequest="640"
+            StrokeThickness="0"
+            StrokeShape="RoundRectangle 20"
+            Shadow="{StaticResource Elevation2Shadow}"
+            BackgroundColor="{AppThemeBinding Light={StaticResource SurfaceCardLight}, Dark={StaticResource SurfaceCardDark}}">
+        <VerticalStackLayout Padding="16,0,16,16" Spacing="{StaticResource Space12}">
+            <panels:SheetDragView Target="{x:Reference Card}"
+                                  TapCommand="{Binding OpenDetailsCommand}"
+                                  UpCommand="{Binding DragSheetUpCommand}"
+                                  DownCommand="{Binding DragSheetDownCommand}">
+                <VerticalStackLayout>
+                    <panels:SheetHandle Command="{Binding OpenDetailsCommand}"
+                                        Description="{strings:LocalizedStrings Key=Map_ViewDetails}" />
+                    <panels:RoomRowView BindingContext="{Binding SelectedRoom}" />
+                </VerticalStackLayout>
+            </panels:SheetDragView>
+
+            <Grid ColumnDefinitions="*, Auto, Auto" ColumnSpacing="{StaticResource Space8}">
+                <Button Style="{StaticResource PrimaryButton}"
+                        CornerRadius="24"
+                        Text="{strings:LocalizedStrings Key=Dir_Directions}"
+                        ContentLayout="Left, 8"
+                        Command="{Binding StartDirectionsCommand}">
+                    <Button.ImageSource>
+                        <FontImageSource FontFamily="{x:Static fonts:FluentUI.FontFamily}"
+                                         Glyph="{x:Static fonts:FluentUI.directions_20_regular}"
+                                         Size="20"
+                                         Color="{StaticResource White}" />
+                    </Button.ImageSource>
+                </Button>
+                <!-- Not a button yet (US06): it stays readable, which a disabled button is not. -->
+                <Border Grid.Column="1"
+                        HeightRequest="{StaticResource Space48}"
+                        Padding="12,0"
+                        StrokeThickness="0"
+                        StrokeShape="RoundRectangle 8"
+                        BackgroundColor="{AppThemeBinding Light={StaticResource SurfaceSubtleLight}, Dark={StaticResource SurfaceSubtleDark}}"
+                        SemanticProperties.Description="{strings:LocalizedStrings Key=Map_SaveLocked}">
+                    <HorizontalStackLayout Spacing="{StaticResource Space8}" VerticalOptions="Center">
+                        <Label Text="{x:Static fonts:FluentUI.lock_closed_20_regular}"
+                               FontFamily="{x:Static fonts:FluentUI.FontFamily}"
+                               FontSize="18"
+                               VerticalOptions="Center"
+                               AutomationProperties.IsInAccessibleTree="False"
+                               TextColor="{AppThemeBinding Light={StaticResource TextSecondaryLight}, Dark={StaticResource TextSecondaryDark}}" />
+                        <Label Style="{StaticResource TextBodyMedium}"
+                               FontFamily="{StaticResource FontFamilySemibold}"
+                               VerticalOptions="Center"
+                               AutomationProperties.IsInAccessibleTree="False"
+                               Text="{strings:LocalizedStrings Key=Map_Save}" />
+                    </HorizontalStackLayout>
+                </Border>
+                <Button Grid.Column="2"
+                        Style="{StaticResource OutlineButton}"
+                        WidthRequest="{StaticResource Space48}"
+                        Padding="0"
+                        CornerRadius="24"
+                        Command="{Binding ShareRoomCommand}"
+                        SemanticProperties.Description="{strings:LocalizedStrings Key=Map_Share}">
+                    <Button.ImageSource>
+                        <FontImageSource FontFamily="{x:Static fonts:FluentUI.FontFamily}"
+                                         Glyph="{x:Static fonts:FluentUI.share_20_regular}"
+                                         Size="20"
+                                         Color="{AppThemeBinding Light={StaticResource TextBrandLight}, Dark={StaticResource TextBrandDark}}" />
+                    </Button.ImageSource>
+                </Button>
+            </Grid>
+        </VerticalStackLayout>
+    </Border>
+</ContentView>

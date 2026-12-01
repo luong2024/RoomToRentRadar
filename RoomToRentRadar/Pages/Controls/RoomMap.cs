@@ -1,0 +1,446 @@
+using System.Windows.Input;
+using BruTile.Cache;
+using BruTile.Predefined;
+using BruTile.Web;
+using Mapsui;
+using Mapsui.Layers;
+using Mapsui.Manipulations;
+using Mapsui.Nts;
+using Mapsui.Projections;
+using Mapsui.Styles;
+using Mapsui.Tiling.Layers;
+using Mapsui.UI.Maui;
+using NetTopologySuite.Geometries;
+using RoomToRentRadar.Domain.ValueObjects;
+using RoomToRentRadar.Services.Maps.Core;
+using MapBrush = Mapsui.Styles.Brush;
+using MapColor = Mapsui.Styles.Color;
+using MapFont = Mapsui.Styles.Font;
+using MapImage = Mapsui.Styles.Image;
+using NtsPoint = NetTopologySuite.Geometries.Point;
+
+namespace RoomToRentRadar.Pages.Controls;
+
+/// <summary>
+/// ADR-006: the only code that knows the map library. Pages describe what to show with
+/// <see cref="MapScene"/> and <see cref="MapCamera"/>, and receive taps and the visible rectangle.
+/// </summary>
+public sealed partial class RoomMap : ContentView
+{
+    /// <summary>Touch radius used to recognise a tap on an existing point (about a fingertip).</summary>
+    private const double TapRadius = 24.0;
+
+    // Waits for the map to stop moving before reporting what is on screen.
+    private static readonly TimeSpan ViewportSettleDelay = TimeSpan.FromMilliseconds(350);
+
+    public static readonly BindableProperty SceneProperty = BindableProperty.Create(
+        nameof(Scene), typeof(MapScene), typeof(RoomMap), MapScene.Empty,
+        propertyChanged: (view, _, _) => ((RoomMap)view).DrawScene());
+
+    public static readonly BindableProperty CameraProperty = BindableProperty.Create(
+        nameof(Camera), typeof(MapCamera), typeof(RoomMap), null,
+        propertyChanged: (view, _, _) => ((RoomMap)view).MoveCamera());
+
+    public static readonly BindableProperty TapCommandProperty = BindableProperty.Create(
+        nameof(TapCommand), typeof(ICommand), typeof(RoomMap));
+
+    public static readonly BindableProperty ViewportCommandProperty = BindableProperty.Create(
+        nameof(ViewportCommand), typeof(ICommand), typeof(RoomMap));
+
+    public static readonly BindableProperty AttributionOffsetProperty = BindableProperty.Create(
+        nameof(AttributionOffset), typeof(double), typeof(RoomMap), 0.0,
+        propertyChanged: (view, _, _) => ((RoomMap)view).PlaceAttribution());
+
+    // Each visit to the tab builds a new page and the platform keeps the old one around, so a new map
+    // releases the tiles and drawing surface of the one before it.
+    private static WeakReference<RoomMap>? _latest;
+
+    private readonly MapControl _control = new();
+    private bool _released;
+    private readonly TileLayer _tiles;
+    // Style = null: a MemoryLayer would otherwise paint its default white style over the tiles.
+    private readonly MemoryLayer _areaLayer = new("area") { Style = null };
+    private readonly MemoryLayer _markerLayer = new("markers") { Style = null };
+    private IDispatcherTimer? _viewportTimer;
+
+    public RoomMap()
+    {
+        var map = _control.Map;
+        _tiles = new TileLayer(new HttpTileSource(
+            new GlobalSphericalMercator(),
+            MapTileSettings.UrlTemplate,
+            name: "OpenStreetMap",
+            persistentCache: new FileCache(
+                Path.Combine(FileSystem.CacheDirectory, MapTileSettings.CacheFolder),
+                "png",
+                MapTileSettings.CacheAge),
+            attribution: new BruTile.Attribution(MapTileSettings.Attribution, MapTileSettings.AttributionUrl),
+            configureHttpRequestMessage: request =>
+                request.Headers.UserAgent.ParseAdd(MapTileSettings.UserAgent)));
+
+        map.Layers.Add(_tiles);
+        map.Layers.Add(_areaLayer);
+        map.Layers.Add(_routeLayer);
+        map.Layers.Add(_markerLayer);
+        map.Layers.Add(_pinLayer);
+        // Drawing and "search this area" assume north is always up.
+        map.Navigator.RotationLock = true;
+        map.Tapped += OnMapTapped;
+        map.Navigator.ViewportChanged += OnViewportChanged;
+
+        Content = _control;
+        WatchDragging();
+        Unloaded += (_, _) => _viewportTimer?.Stop();
+        Loaded += (_, _) => ScheduleViewportReport();
+
+        if (_latest?.TryGetTarget(out var previous) == true)
+        {
+            previous.Release();
+        }
+
+        _latest = new WeakReference<RoomMap>(this);
+    }
+
+    private void Release()
+    {
+        _released = true;
+        _viewportTimer?.Stop();
+        var map = _control.Map;
+        map.Tapped -= OnMapTapped;
+        map.Navigator.ViewportChanged -= OnViewportChanged;
+        UnwatchDragging();
+        Content = null;
+        _control.Handler?.DisconnectHandler();
+        _control.Dispose();
+        map.Dispose();
+    }
+
+    public MapScene Scene
+    {
+        get => (MapScene)GetValue(SceneProperty);
+        set => SetValue(SceneProperty, value);
+    }
+
+    public MapCamera? Camera
+    {
+        get => (MapCamera?)GetValue(CameraProperty);
+        set => SetValue(CameraProperty, value);
+    }
+
+    /// <summary>Executed with a <see cref="MapTap"/>.</summary>
+    public ICommand? TapCommand
+    {
+        get => (ICommand?)GetValue(TapCommandProperty);
+        set => SetValue(TapCommandProperty, value);
+    }
+
+    /// <summary>Executed with a <see cref="MapViewport"/> after the map stops moving.</summary>
+    public ICommand? ViewportCommand
+    {
+        get => (ICommand?)GetValue(ViewportCommandProperty);
+        set => SetValue(ViewportCommandProperty, value);
+    }
+
+    /// <summary>Lifts the tile attribution above anything drawn over the bottom of the map.</summary>
+    public double AttributionOffset
+    {
+        get => (double)GetValue(AttributionOffsetProperty);
+        set => SetValue(AttributionOffsetProperty, value);
+    }
+
+    private void OnMapTapped(object? sender, MapEventArgs e)
+    {
+        if (SwallowTapAfterDrag(e))
+        {
+            return;
+        }
+
+        // A double tap zooms; only a single tap means "here".
+        if (e.GestureType != GestureType.SingleTap)
+        {
+            return;
+        }
+
+        if (TryTapPin(e))
+        {
+            e.Handled = true;
+            return;
+        }
+
+        var (longitude, latitude) = SphericalMercator.ToLonLat(e.WorldPosition.X, e.WorldPosition.Y);
+        var tolerance = TapRadius * _control.Map.Navigator.Viewport.Resolution * Math.Cos(latitude * Math.PI / 180.0);
+        if (TryPoint(latitude, longitude) is { } point)
+        {
+            e.Handled = true;
+            TapCommand?.Execute(new MapTap(point, tolerance));
+        }
+    }
+
+    private void OnViewportChanged(object? sender, ViewportChangedEventArgs e)
+    {
+        CancelDragAfterZoom();
+        NoticeUserMove();
+        ScheduleViewportReport();
+    }
+
+    private void ScheduleViewportReport() => Dispatcher.Dispatch(() =>
+    {
+        if (_viewportTimer is null)
+        {
+            _viewportTimer = Dispatcher.CreateTimer();
+            _viewportTimer.Interval = ViewportSettleDelay;
+            _viewportTimer.IsRepeating = false;
+            _viewportTimer.Tick += (_, _) => ReportViewport();
+        }
+
+        _viewportTimer.Stop();
+        _viewportTimer.Start();
+    });
+
+    private void ReportViewport()
+    {
+        // A map that is no longer shown must not report a screen to the page model it still binds to.
+        var viewport = _control.Map.Navigator.Viewport;
+        if (!IsLoaded || viewport.Width <= 0 || viewport.Height <= 0 || viewport.Resolution <= 0)
+        {
+            return;
+        }
+
+        RegroupPinsAfterZoom();
+
+        var halfWidth = viewport.Width * viewport.Resolution / 2.0;
+        var halfHeight = viewport.Height * viewport.Resolution / 2.0;
+        var west = SphericalMercator.ToLonLat(viewport.CenterX - halfWidth, viewport.CenterY - halfHeight);
+        var east = SphericalMercator.ToLonLat(viewport.CenterX + halfWidth, viewport.CenterY + halfHeight);
+
+        if (TryPoint(west.lat, west.lon) is { } southWest && TryPoint(east.lat, east.lon) is { } northEast)
+        {
+            ViewportCommand?.Execute(new MapViewport(southWest, northEast));
+        }
+    }
+
+    // Zoomed far out, the screen can reach past the edges of the world.
+    private static GeoPoint? TryPoint(double latitude, double longitude) =>
+        double.IsFinite(latitude) && double.IsFinite(longitude) &&
+        latitude is >= -90.0 and <= 90.0 && longitude is >= -180.0 and <= 180.0
+            ? new GeoPoint(latitude, longitude)
+            : null;
+
+    private void MoveCamera()
+    {
+        if (_released || Camera is not { } camera)
+        {
+            return;
+        }
+
+        var width = _control.Width > 0
+            ? _control.Width
+            : DeviceDisplay.Current.MainDisplayInfo.Width / DeviceDisplay.Current.MainDisplayInfo.Density;
+        // Mercator metres are longer than ground metres away from the equator.
+        var groundToMap = 1.0 / Math.Cos(camera.Center.Latitude * Math.PI / 180.0);
+        var resolution = camera.WidthMeters * groundToMap / Math.Max(width, 1.0);
+        _movingCamera = true;
+        try
+        {
+            _control.Map.Navigator.CenterOnAndZoomTo(ToWorld(camera.Center), resolution);
+        }
+        finally
+        {
+            _movingCamera = false;
+        }
+
+        ScheduleViewportReport();
+    }
+
+    private void PlaceAttribution()
+    {
+        if (_released)
+        {
+            return;
+        }
+
+        // The library reads the lower margin of a bottom widget from the rectangle's minimum Y.
+        _tiles.Attribution.Margin = new MRect(2, AttributionOffset + 2, 2, AttributionOffset + 2);
+        _control.Map.RefreshGraphics();
+    }
+
+    private void DrawScene()
+    {
+        if (_released)
+        {
+            return;
+        }
+
+        var scene = Scene ?? MapScene.Empty;
+        DrawArea(scene);
+        _markerLayer.Features = MarkerFeatures(scene).ToArray();
+        _markerLayer.DataHasChanged();
+        DrawRoute();
+        DrawPins();
+        _control.Map.RefreshGraphics();
+    }
+
+    private static IEnumerable<IFeature> AreaFeatures(MapScene scene, int? draggedPoint = null)
+    {
+        if (scene.AreaPoints.Count == 0)
+        {
+            yield break;
+        }
+
+        var navy = Token("Navy700", "#163A5F");
+        var teal = Token("Teal500", "#4CB5AE");
+        var line = scene.IsAreaInvalid ? Token("Red700", "#B91C1C") : navy;
+        var coordinates = scene.AreaPoints.Select(p =>
+        {
+            var world = ToWorld(p);
+            return new Coordinate(world.X, world.Y);
+        }).ToArray();
+        var factory = new GeometryFactory();
+
+        var closed = scene.IsAreaClosed && coordinates.Length >= 3;
+        // A searched area is dashed; solid while it is being reshaped.
+        var outline = scene.IsEditingArea ? PenStyle.Solid : PenStyle.Dash;
+        if (closed)
+        {
+            var ring = factory.CreatePolygon([.. coordinates, coordinates[0]]);
+            yield return Shape(ring, new VectorStyle
+            {
+                Fill = new MapBrush(new MapColor(teal.R, teal.G, teal.B, 46)),
+                // While drawing, the edges are drawn below so that only the closing one is dashed.
+                Outline = scene.ShowAreaPoints ? null : new Pen(line, 2.5) { PenStyle = outline }
+            });
+        }
+
+        if (coordinates.Length >= 2 && (!closed || scene.ShowAreaPoints))
+        {
+            yield return Shape(factory.CreateLineString(coordinates), Stroke(new Pen(line, 2.5)));
+        }
+
+        if (closed && scene.ShowAreaPoints)
+        {
+            yield return Shape(
+                factory.CreateLineString([coordinates[^1], coordinates[0]]),
+                Stroke(new Pen(line, 2.0) { PenStyle = PenStyle.Dash }));
+        }
+
+        // Points that can be dragged are shown, also on an area that is already searched.
+        if (!scene.ShowAreaPoints && !scene.CanDragPoints)
+        {
+            yield break;
+        }
+
+        // A ring around the point under the finger, which hides the point itself.
+        if (draggedPoint is { } held && held < coordinates.Length)
+        {
+            yield return Shape(factory.CreatePoint(coordinates[held]), new SymbolStyle
+            {
+                SymbolType = SymbolType.Ellipse,
+                SymbolScale = 1.7,
+                Fill = new MapBrush(new MapColor(teal.R, teal.G, teal.B, 70)),
+                Outline = new Pen(line, 1.5)
+            });
+        }
+
+        for (var i = 0; i < coordinates.Length; i++)
+        {
+            // While drawing, the first point is larger because tapping it closes the area, and the
+            // newest one is filled.
+            var first = scene.ShowAreaPoints && i == 0;
+            var newest = scene.ShowAreaPoints && i > 0 && i == coordinates.Length - 1;
+            yield return Shape(factory.CreatePoint(coordinates[i]), new SymbolStyle
+            {
+                SymbolType = SymbolType.Ellipse,
+                SymbolScale = first ? 0.6 : 0.45,
+                Fill = new MapBrush(newest ? teal : MapColor.White),
+                Outline = new Pen(line, first ? 3.5 : 3)
+            });
+        }
+    }
+
+    private static IEnumerable<IFeature> MarkerFeatures(MapScene scene)
+    {
+        var navy = Token("Navy700", "#163A5F");
+        var factory = new GeometryFactory();
+
+        if (scene.Campus is { } campus)
+        {
+            var world = ToWorld(campus.Position);
+            var feature = new GeometryFeature(factory.CreatePoint(new Coordinate(world.X, world.Y)));
+            feature.Styles.Add(new ImageStyle
+            {
+                Image = new MapImage { Source = "svg-content://" + CampusIconSvg }
+            });
+            feature.Styles.Add(new LabelStyle
+            {
+                Text = campus.Label,
+                ForeColor = navy,
+                BackColor = new MapBrush(MapColor.White),
+                CornerRounding = 6,
+                Halo = null,
+                Font = new MapFont { Size = 11, Bold = true },
+                Offset = new Offset(0, 28)
+            });
+            yield return feature;
+        }
+
+        if (scene.UserPosition is { } guided && scene.Route is { IsNavigating: true } route)
+        {
+            yield return HeadingArrow(guided, route.HeadingDegrees);
+        }
+        else if (scene.UserPosition is { } user)
+        {
+            var ocean = Token("Ocean600", "#256D85");
+            var world = ToWorld(user);
+            var point = factory.CreatePoint(new Coordinate(world.X, world.Y));
+            yield return Shape(point, new SymbolStyle
+            {
+                SymbolType = SymbolType.Ellipse,
+                SymbolScale = 1.6,
+                Fill = new MapBrush(new MapColor(ocean.R, ocean.G, ocean.B, 40)),
+                Outline = null
+            });
+            yield return Shape(point, new SymbolStyle
+            {
+                SymbolType = SymbolType.Ellipse,
+                SymbolScale = 0.55,
+                Fill = new MapBrush(ocean),
+                Outline = new Pen(MapColor.White, 5)
+            });
+        }
+    }
+
+    // Without a null outline the library draws a grey border around every line.
+    private static VectorStyle Stroke(Pen pen) => new() { Line = pen, Outline = null };
+
+    private static GeometryFeature Shape(Geometry geometry, IStyle style)
+    {
+        var feature = new GeometryFeature(geometry);
+        feature.Styles.Add(style);
+        return feature;
+    }
+
+    private static MPoint ToWorld(GeoPoint point)
+    {
+        var (x, y) = SphericalMercator.FromLonLat(point.Longitude, point.Latitude);
+        return new MPoint(x, y);
+    }
+
+    private static MapColor Token(string key, string fallback)
+    {
+        var color = Application.Current?.Resources.TryGetValue(key, out var value) == true &&
+                    value is Microsoft.Maui.Graphics.Color token
+            ? token
+            : Microsoft.Maui.Graphics.Color.FromArgb(fallback);
+        color.ToRgb(out var r, out var g, out var b);
+        return new MapColor(r, g, b);
+    }
+
+    // The campus marker of the approved design: a navy square with a graduation cap.
+    private const string CampusIconSvg =
+        "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"34\" height=\"34\" viewBox=\"0 0 34 34\">" +
+        "<rect width=\"34\" height=\"34\" rx=\"10\" fill=\"#163A5F\"/>" +
+        "<g transform=\"translate(7 7) scale(0.8333)\" fill=\"none\" stroke=\"#5CE1D6\" stroke-width=\"2\" " +
+        "stroke-linecap=\"round\" stroke-linejoin=\"round\">" +
+        "<path d=\"M21.42 10.92a1 1 0 0 0-.02-1.84L12.83 5.18a2 2 0 0 0-1.66 0L2.6 9.08a1 1 0 0 0 0 1.83l8.57 3.91a2 2 0 0 0 1.66 0z\"/>" +
+        "<path d=\"M22 10v6\"/><path d=\"M6 12.5V16a6 3 0 0 0 12 0v-3.5\"/></g></svg>";
+}

@@ -19,6 +19,7 @@ public class ContractEnumsOpenApiSyncTests
         (typeof(CookingPolicy), "CookingPolicy"),
         (typeof(PhotoKind), "PhotoKind"),
         (typeof(TravelMode), "TravelMode"),
+        (typeof(ManeuverType), "ManeuverType"),
         (typeof(AlertState), "AlertState"),
         (typeof(ReportReason), "ReportReason"),
         (typeof(ReportStatus), "ReportStatus"),
@@ -42,6 +43,7 @@ public class ContractEnumsOpenApiSyncTests
         yield return new TestCaseData(CookingPolicy.SharedKitchenOnly, "SharedKitchenOnly");
         yield return new TestCaseData(PhotoKind.Panorama, "Panorama");
         yield return new TestCaseData(TravelMode.Motorbike, "Motorbike");
+        yield return new TestCaseData(ManeuverType.EnterRoundabout, "EnterRoundabout");
         yield return new TestCaseData(AlertState.Off, "Off");
         yield return new TestCaseData(ReportReason.InappropriateContent, "InappropriateContent");
         yield return new TestCaseData(ReportStatus.ActionTaken, "ActionTaken");
