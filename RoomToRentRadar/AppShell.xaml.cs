@@ -11,7 +11,6 @@ using RoomToRentRadar.Core.Models.Authentication;
 using RoomToRentRadar.Views.Authentication;
 using RoomToRentRadar.Views.Profile;
 using RoomToRentRadar.Views.RoomListings;
-using RoomToRentRadar.Infrastructure.Services;
 using RoomToRentRadar.Shared.Services;
 using Font = Microsoft.Maui.Font;
 
@@ -48,7 +47,7 @@ namespace RoomToRentRadar
             {
                 _sessionService.CurrentUserChanged += OnCurrentUserChanged;
             }
-            UpdateProfileVisibility();
+            UpdateAuthVisibility();
         }
 
         public AppShell(
@@ -78,7 +77,7 @@ namespace RoomToRentRadar
             {
                 _sessionService.CurrentUserChanged += OnCurrentUserChanged;
             }
-            UpdateProfileVisibility();
+            UpdateAuthVisibility();
         }
 
         protected override async void OnNavigating(ShellNavigatingEventArgs args)
@@ -169,7 +168,7 @@ namespace RoomToRentRadar
             var wasSigningOut = _isSigningOut;
             MainThread.BeginInvokeOnMainThread(async () =>
             {
-                UpdateProfileVisibility();
+                UpdateAuthVisibility();
 
                 if (user != null || _isRedirecting || Current is not { } shell)
                 {
@@ -201,13 +200,13 @@ namespace RoomToRentRadar
 
         internal static string? GetSessionLossRedirect(IRouteGuardService? guard, string? currentUri, bool isSigningOut)
         {
-            if (isSigningOut || string.IsNullOrWhiteSpace(currentUri))
+            if (isSigningOut || guard is null || string.IsNullOrWhiteSpace(currentUri))
             {
                 return null;
             }
 
-            return guard?.EvaluateRouteAccess(currentUri, null) == RouteAccessStatus.RequiresAuthentication
-                ? RouteGuardService.BuildLoginRedirectRoute(currentUri)
+            return guard.EvaluateRouteAccess(currentUri, null) == RouteAccessStatus.RequiresAuthentication
+                ? guard.BuildLoginRedirectRoute(currentUri)
                 : null;
         }
 
@@ -222,10 +221,9 @@ namespace RoomToRentRadar
 
             _sessionService = sessionService;
             _sessionService.CurrentUserChanged += OnCurrentUserChanged;
-            UpdateProfileVisibility();
+            UpdateAuthVisibility();
         }
 
-        private void UpdateProfileVisibility() => UpdateAuthVisibility();
         private void UpdateAuthVisibility()
         {
             var isAuthenticated = _sessionService?.IsAuthenticated == true;
@@ -253,11 +251,10 @@ namespace RoomToRentRadar
 
             if (CreateListingShellContent != null)
             {
-                var role = _sessionService?.CurrentUser?.Role;
-                var isLandlordOrAdmin = string.Equals(role, UserRoleConstants.Landlord, StringComparison.OrdinalIgnoreCase)
-                                        || string.Equals(role, UserRoleConstants.Admin, StringComparison.OrdinalIgnoreCase);
-                CreateListingShellContent.IsVisible = isLandlordOrAdmin;
-                Shell.SetFlyoutItemIsVisible(CreateListingShellContent, isLandlordOrAdmin);
+                var canAccessCreateListing = _routeGuardService != null &&
+                    _routeGuardService.EvaluateRouteAccess(AppRoutes.CreateListing, _sessionService?.CurrentUser) == RouteAccessStatus.Allowed;
+                CreateListingShellContent.IsVisible = canAccessCreateListing;
+                Shell.SetFlyoutItemIsVisible(CreateListingShellContent, canAccessCreateListing);
             }
         }
 

@@ -52,10 +52,13 @@ public class ShellNavigationServiceTests
         var guard = new Mock<IRouteGuardService>(MockBehavior.Strict);
         guard.Setup(service => service.EvaluateRouteAccess(profile, null))
             .Returns(RouteAccessStatus.RequiresAuthentication);
+        var loginRedirect = RouteGuardService.BuildLoginRedirectRoute(profile);
+        guard.Setup(service => service.BuildLoginRedirectRoute(profile)).Returns(loginRedirect);
 
         var redirect = AppShell.GetSessionLossRedirect(guard.Object, profile, signingOut);
 
-        Assert.That(redirect, Is.EqualTo(signingOut ? null : RouteGuardService.BuildLoginRedirectRoute(profile)));
+        Assert.That(redirect, Is.EqualTo(signingOut ? null : loginRedirect));
         guard.Verify(service => service.EvaluateRouteAccess(profile, null), signingOut ? Times.Never() : Times.Once());
+        guard.Verify(service => service.BuildLoginRedirectRoute(profile), signingOut ? Times.Never() : Times.Once());
     }
 }

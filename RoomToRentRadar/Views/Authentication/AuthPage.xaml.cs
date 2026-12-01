@@ -1,5 +1,3 @@
-using RoomToRentRadar.Core.Constants;
-using RoomToRentRadar.Shared.Services;
 using RoomToRentRadar.ViewModels.Authentication;
 
 namespace RoomToRentRadar.Views.Authentication;
@@ -23,20 +21,6 @@ public partial class AuthPage : ContentPage
     public AuthPage(AuthViewModel viewModel)
     {
         InitializeComponent();
-        viewModel.NavigateToHomeHandler = async () =>
-        {
-            if (Shell.Current is { } shell)
-            {
-                await ShellNavigationService.NavigateAsync(shell, AppRoutes.Explore);
-            }
-        };
-        viewModel.NavigateToRouteHandler = async (targetRoute) =>
-        {
-            if (Shell.Current is { } shell && !string.IsNullOrWhiteSpace(targetRoute))
-            {
-                await ShellNavigationService.NavigateAsync(shell, targetRoute);
-            }
-        };
         viewModel.FlipToLoginHandler = async () =>
         {
             await Task.Delay(700);

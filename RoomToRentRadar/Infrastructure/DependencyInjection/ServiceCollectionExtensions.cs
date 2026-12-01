@@ -38,6 +38,7 @@ public static class ServiceCollectionExtensions
 
         // Authentication session manager & state provider
         services.AddSingleton<IAuthenticationSessionService, AuthenticationSessionService>();
+        services.AddSingleton<IAuthSessionState>(sp => sp.GetRequiredService<IAuthenticationSessionService>());
 
         // Base HttpClient for Auth endpoints and general HTTP access
         services.AddSingleton(sp => new HttpClient

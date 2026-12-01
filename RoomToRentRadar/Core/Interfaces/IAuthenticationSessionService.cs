@@ -5,35 +5,8 @@ namespace RoomToRentRadar.Core.Interfaces;
 /// <summary>
 /// Manages the in-memory shared authentication state and persists sessions securely.
 /// </summary>
-public interface IAuthenticationSessionService
+public interface IAuthenticationSessionService : IAuthSessionState
 {
-    /// <summary>
-    /// Gets whether there is currently an authenticated user session.
-    /// </summary>
-    bool IsAuthenticated { get; }
-
-    /// <summary>
-    /// Gets whether the initial session restoration attempt has completed.
-    /// </summary>
-    bool IsInitialized { get; }
-
-    /// <summary>
-    /// Gets the current authenticated user's profile, or null if unauthenticated.
-    /// </summary>
-    AuthUser? CurrentUser { get; }
-
-    /// <summary>
-    /// Gets the current session generation identifier, which advances whenever a session is created,
-    /// replaced (account switch), or cleared (logout), but remains stable across token rotations
-    /// within the same authenticated session.
-    /// </summary>
-    long SessionEpoch => 0;
-
-    /// <summary>
-    /// Event raised when the current authenticated user or authentication status changes.
-    /// </summary>
-    event EventHandler<AuthUser?>? CurrentUserChanged;
-
     /// <summary>
     /// Securely persists access token, refresh token, and user state, updating the active session.
     /// </summary>
@@ -70,9 +43,4 @@ public interface IAuthenticationSessionService
     /// and clearing all local authentication tokens and persisted profile state.
     /// </summary>
     Task<LogoutResult> LogoutAsync(CancellationToken cancellationToken = default);
-
-    /// <summary>
-    /// Awaits completion of the initial session restoration attempt on application startup.
-    /// </summary>
-    Task EnsureInitializedAsync(CancellationToken cancellationToken = default);
 }

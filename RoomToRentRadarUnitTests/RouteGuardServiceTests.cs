@@ -326,6 +326,15 @@ public class RouteGuardServiceTests
         Assert.That(actual, Is.EqualTo(AppRoutes.Explore));
     }
 
+    [Test]
+    public void BuildLoginRedirectRoute_ViaInterface_ShouldPreserveSanitizedReturnUrl()
+    {
+        IRouteGuardService guard = _guardService;
+        var redirect = guard.BuildLoginRedirectRoute("//booking?roomId=42");
+
+        Assert.That(redirect, Is.EqualTo($"//{AppRoutes.Login}?returnUrl={Uri.EscapeDataString("//booking?roomId=42")}"));
+    }
+
     private static string CreateValidJwt()
     {
         var exp = DateTimeOffset.UtcNow.AddHours(1).ToUnixTimeSeconds();
@@ -334,7 +343,7 @@ public class RouteGuardServiceTests
         return $"{header}.{payload}.sig";
     }
 
-    private sealed class FaultingSessionService : IAuthenticationSessionService
+    private sealed class FaultingSessionService : IAuthSessionState
     {
         public bool IsAuthenticated => false;
         public bool IsInitialized => false;
@@ -346,27 +355,6 @@ public class RouteGuardServiceTests
 
         public Task EnsureInitializedAsync(CancellationToken cancellationToken = default) =>
             throw new InvalidOperationException("Failed to initialize session");
-
-        public Task SaveSessionAsync(string accessToken, string refreshToken, AuthUser user, CancellationToken cancellationToken = default) =>
-            throw new NotImplementedException();
-
-        public Task<string?> GetAccessTokenAsync(CancellationToken cancellationToken = default) =>
-            throw new NotImplementedException();
-
-        public Task<string?> GetRefreshTokenAsync(CancellationToken cancellationToken = default) =>
-            throw new NotImplementedException();
-
-        public Task<bool> TryRestoreSessionAsync(CancellationToken cancellationToken = default) =>
-            throw new NotImplementedException();
-
-        public Task<bool> RefreshTokenAsync(CancellationToken cancellationToken = default) =>
-            throw new NotImplementedException();
-
-        public Task ClearSessionAsync(CancellationToken cancellationToken = default) =>
-            throw new NotImplementedException();
-
-        public Task<LogoutResult> LogoutAsync(CancellationToken cancellationToken = default) =>
-            throw new NotImplementedException();
     }
 
     private sealed class InMemoryStorage : ISecureStorageService
