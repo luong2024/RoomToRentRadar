@@ -1,3 +1,4 @@
+using System.ComponentModel;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using System.Globalization;
@@ -171,6 +172,24 @@ public partial class RoomDetailViewModel : ObservableObject, IQueryAttributable
         Gallery = galleryViewModel ?? new RoomGalleryViewModel(
             navigationService ?? new ShellNavigationService(),
             roomGalleryService);
+
+        var weakViewModel = new WeakReference<RoomDetailViewModel>(this);
+        PropertyChangedEventHandler? localizationHandler = null;
+        localizationHandler = (_, args) =>
+        {
+            if (weakViewModel.TryGetTarget(out var viewModel))
+            {
+                if (string.Equals(args.PropertyName, nameof(LocalizationResourceManager.CurrentCulture), StringComparison.Ordinal))
+                {
+                    viewModel.OnPropertyChanged(nameof(FavoriteAccessibilityText));
+                }
+            }
+            else
+            {
+                LocalizationResourceManager.Instance.PropertyChanged -= localizationHandler;
+            }
+        };
+        LocalizationResourceManager.Instance.PropertyChanged += localizationHandler;
     }
 
     public void CancelTravelInfo()

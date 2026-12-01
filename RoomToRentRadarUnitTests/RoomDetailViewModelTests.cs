@@ -1,6 +1,8 @@
+using System.Globalization;
 using Moq;
 using NUnit.Framework;
 using RoomToRentRadar.Core.Interfaces;
+using RoomToRentRadar.Core.Localization;
 using RoomToRentRadar.Core.Models.Authentication;
 using RoomToRentRadar.Models.RoomDetails;
 using RoomToRentRadar.Services.RoomDetails;
@@ -134,6 +136,31 @@ public class RoomDetailViewModelTests
 
         Assert.That(_viewModel.IsFavorite, Is.True);
         favourites.Verify(service => service.AddFavouriteAsync("room-01", It.IsAny<CancellationToken>()), Times.Once);
+    }
+
+    [Test]
+    public void FavoriteAccessibilityText_WhenCultureChanges_RaisesPropertyChangedWhileActive()
+    {
+        var resources = LocalizationResourceManager.Instance;
+        var previousCulture = resources.CurrentCulture;
+        try
+        {
+            resources.SetCulture(new CultureInfo("en"));
+            var changedProperties = new List<string?>();
+            _viewModel.PropertyChanged += (_, args) => changedProperties.Add(args.PropertyName);
+
+            resources.SetCulture(new CultureInfo("vi"));
+            _viewModel.IsFavorite = true;
+            resources.SetCulture(new CultureInfo("en"));
+
+            Assert.That(
+                changedProperties.Count(name => name == nameof(RoomDetailViewModel.FavoriteAccessibilityText)),
+                Is.EqualTo(3));
+        }
+        finally
+        {
+            resources.SetCulture(previousCulture);
+        }
     }
 
     [TestCase(false, false)]
