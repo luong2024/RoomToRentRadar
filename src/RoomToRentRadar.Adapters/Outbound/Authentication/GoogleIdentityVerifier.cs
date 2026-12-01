@@ -25,15 +25,12 @@ public sealed class GoogleIdentityVerifier : IGoogleIdentityVerifier
 
     private readonly IOptions<GoogleAuthOptions> _options;
     private readonly IConfigurationManager<OpenIdConnectConfiguration> _configurationManager;
-    private readonly TimeProvider _timeProvider;
 
     public GoogleIdentityVerifier(
         IOptions<GoogleAuthOptions> options,
-        IConfigurationManager<OpenIdConnectConfiguration>? configurationManager = null,
-        TimeProvider? timeProvider = null)
+        IConfigurationManager<OpenIdConnectConfiguration>? configurationManager = null)
     {
         _options = options;
-        _timeProvider = timeProvider ?? TimeProvider.System;
         _configurationManager = configurationManager ?? new ConfigurationManager<OpenIdConnectConfiguration>(
             GoogleDiscoveryEndpoint,
             new OpenIdConnectConfigurationRetriever(),
