@@ -16,6 +16,7 @@ public static partial class DependencyInjection
         services.AddTransient<IRoomComparisonGateway>(sp => (IRoomComparisonGateway)sp.GetRequiredService<IRoomGateway>());
         services.AddTransient<IRoomTravelTimesGateway>(sp => (IRoomTravelTimesGateway)sp.GetRequiredService<IRoomGateway>());
         AddGateway<ICampusGateway, HttpCampusGateway, MockCampusGateway>(services, options);
+        AddApiHttpClient<IDirectionsGateway, HttpDirectionsGateway>(services, options);
         AddApiHttpClient<IFavouriteGateway, HttpFavouriteGateway>(services, options);
         AddApiHttpClient<ISavedSearchGateway, HttpSavedSearchGateway>(services, options);
         AddApiHttpClient<INotificationGateway, HttpNotificationGateway>(services, options);

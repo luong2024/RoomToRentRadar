@@ -16,27 +16,31 @@
             StrokeShape="RoundRectangle 20"
             Shadow="{StaticResource Elevation2Shadow}"
             BackgroundColor="{AppThemeBinding Light={StaticResource SurfaceCardLight}, Dark={StaticResource SurfaceCardDark}}">
-        <VerticalStackLayout Padding="16,8,16,16" Spacing="{StaticResource Space12}">
+        <VerticalStackLayout Padding="16,0,16,16" Spacing="{StaticResource Space12}">
             <panels:SheetDragView Target="{x:Reference Card}"
                                   TapCommand="{Binding OpenDetailsCommand}"
                                   UpCommand="{Binding DragSheetUpCommand}"
                                   DownCommand="{Binding DragSheetDownCommand}">
-                <VerticalStackLayout Spacing="{StaticResource Space12}">
-                    <!-- BackgroundColor, not Color: the app-wide BoxView style paints the background. -->
-                    <BoxView WidthRequest="40"
-                             HeightRequest="4"
-                             CornerRadius="2"
-                             HorizontalOptions="Center"
-                             AutomationProperties.IsInAccessibleTree="False"
-                             BackgroundColor="{AppThemeBinding Light={StaticResource BorderSubtleLight}, Dark={StaticResource BorderSubtleDark}}" />
+                <VerticalStackLayout>
+                    <panels:SheetHandle Command="{Binding OpenDetailsCommand}"
+                                        Description="{strings:LocalizedStrings Key=Map_ViewDetails}" />
                     <panels:RoomRowView BindingContext="{Binding SelectedRoom}" />
                 </VerticalStackLayout>
             </panels:SheetDragView>
 
             <Grid ColumnDefinitions="*, Auto, Auto" ColumnSpacing="{StaticResource Space8}">
                 <Button Style="{StaticResource PrimaryButton}"
-                        Text="{strings:LocalizedStrings Key=Map_ViewDetails}"
-                        Command="{Binding OpenDetailsCommand}" />
+                        CornerRadius="24"
+                        Text="{strings:LocalizedStrings Key=Dir_Directions}"
+                        ContentLayout="Left, 8"
+                        Command="{Binding StartDirectionsCommand}">
+                    <Button.ImageSource>
+                        <FontImageSource FontFamily="{x:Static fonts:FluentUI.FontFamily}"
+                                         Glyph="{x:Static fonts:FluentUI.directions_20_regular}"
+                                         Size="20"
+                                         Color="{StaticResource White}" />
+                    </Button.ImageSource>
+                </Button>
                 <!-- Not a button yet (US06): it stays readable, which a disabled button is not. -->
                 <Border Grid.Column="1"
                         HeightRequest="{StaticResource Space48}"

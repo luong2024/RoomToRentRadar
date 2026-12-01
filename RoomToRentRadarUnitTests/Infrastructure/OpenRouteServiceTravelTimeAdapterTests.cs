@@ -56,7 +56,6 @@ public class OpenRouteServiceTravelTimeAdapterTests
         using var httpClient = new HttpClient(handler);
         var settings = new RoutingSettings
         {
-            BaseUrl = "https://api.openrouteservice.org",
             OpenRouteServiceApiKey = "test-ors-key",
             TimeoutSeconds = 3
         };
@@ -73,8 +72,8 @@ public class OpenRouteServiceTravelTimeAdapterTests
             Assert.That(result.Walking.DurationSeconds, Is.EqualTo(1176));
 
             Assert.That(recordedAuthHeaders, Is.All.EqualTo("test-ors-key"));
-            Assert.That(recordedUris.Any(u => u.AbsolutePath.EndsWith("/v2/directions/driving-car", StringComparison.Ordinal)), Is.True);
-            Assert.That(recordedUris.Any(u => u.AbsolutePath.EndsWith("/v2/directions/foot-walking", StringComparison.Ordinal)), Is.True);
+            Assert.That(recordedUris.Any(u => u.AbsoluteUri.StartsWith("https://api.heigit.org/openrouteservice/v2/directions/driving-car?", StringComparison.Ordinal)), Is.True);
+            Assert.That(recordedUris.Any(u => u.AbsoluteUri.StartsWith("https://api.heigit.org/openrouteservice/v2/directions/foot-walking?", StringComparison.Ordinal)), Is.True);
 
             var query = HttpUtility.ParseQueryString(recordedUris[0].Query);
             Assert.That(query["start"], Is.EqualTo("105.808,21.5875"));
@@ -193,6 +192,13 @@ public class OpenRouteServiceTravelTimeAdapterTests
 
         Assert.That(result, Is.Not.Null);
         Assert.That(recordedAuthHeaders, Is.All.EqualTo("test-ors-key"));
+    }
+
+    [Test]
+    public void RoutingSettings_DefaultBaseUrl_UsesHeiGitHost()
+    {
+        var settings = new RoutingSettings();
+        Assert.That(settings.BaseUrl, Is.EqualTo("https://api.heigit.org/openrouteservice"));
     }
 
     private sealed class DelegateHttpMessageHandler : HttpMessageHandler

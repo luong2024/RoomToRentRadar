@@ -62,11 +62,14 @@ public static class DependencyInjection
         if (useMockRouting)
         {
             services.TryAddSingleton<ITravelTimePort, MockTravelTimeAdapter>();
+            services.TryAddSingleton<IDirectionsPort, MockDirectionsAdapter>();
         }
         else
         {
             services.TryAddSingleton<ITravelTimePort>(sp =>
                 new OpenRouteServiceTravelTimeAdapter(SharedRoutingHttpClient, sp.GetRequiredService<RoutingSettings>()));
+            services.TryAddSingleton<IDirectionsPort>(sp =>
+                new OpenRouteServiceDirectionsAdapter(SharedRoutingHttpClient, sp.GetRequiredService<RoutingSettings>()));
         }
 
         // No IRoomRepository fallback: SQLite is the only datastore (ADR-002).

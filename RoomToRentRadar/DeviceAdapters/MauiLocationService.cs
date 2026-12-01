@@ -13,11 +13,15 @@ namespace RoomToRentRadar.DeviceAdapters;
 public sealed class MauiLocationService : ILocationService
 {
     private static readonly TimeSpan ReadTimeout = TimeSpan.FromSeconds(10);
+    private static readonly TimeSpan HighAccuracyTimeout = TimeSpan.FromSeconds(4);
     private static readonly TimeSpan WatchInterval = TimeSpan.FromSeconds(5);
+    private static readonly TimeSpan HighAccuracyInterval = TimeSpan.FromSeconds(2);
 
     private readonly ILogger<MauiLocationService> _logger;
     private bool _watchWanted;
+    private bool _watchHighAccuracy;
     private bool _watchStarting;
+    private CancellationTokenSource? _pollCts;
 
     public MauiLocationService(ILogger<MauiLocationService> logger)
     {
@@ -27,8 +31,13 @@ public sealed class MauiLocationService : ILocationService
 
     public event EventHandler<GeoPoint>? PositionChanged;
 
+    public event EventHandler<LocationReading>? ReadingChanged;
+
     public Task<bool> IsGrantedAsync() => MainThread.InvokeOnMainThreadAsync(async () =>
         IsUsable(await Permissions.CheckStatusAsync<Permissions.LocationWhenInUse>()));
+
+    public Task<bool> IsPreciseGrantedAsync() => MainThread.InvokeOnMainThreadAsync(async () =>
+        await Permissions.CheckStatusAsync<Permissions.LocationWhenInUse>() == PermissionStatus.Granted);
 
     public Task<bool> RequestAsync() => MainThread.InvokeOnMainThreadAsync(async () =>
     {
@@ -52,7 +61,7 @@ public sealed class MauiLocationService : ILocationService
             var location = await Geolocation.Default.GetLocationAsync(
                     new GeolocationRequest(GeolocationAccuracy.Medium, ReadTimeout), ct)
                 ?? await Geolocation.Default.GetLastKnownLocationAsync();
-            return new LocationReading(location is null ? null : ToPoint(location));
+            return location is null ? new LocationReading(null) : ToReading(location);
         }
         catch (FeatureNotEnabledException)
         {
@@ -66,9 +75,22 @@ public sealed class MauiLocationService : ILocationService
         }
     }
 
-    public async Task StartWatchingAsync()
+    public async Task StartWatchingAsync(bool highAccuracy = false)
     {
+        if (_watchWanted && _watchHighAccuracy != highAccuracy && Geolocation.Default.IsListeningForeground)
+        {
+            StopWatching();
+        }
+
         _watchWanted = true;
+        _watchHighAccuracy = highAccuracy;
+
+        if (highAccuracy && _pollCts is null)
+        {
+            _pollCts = new CancellationTokenSource();
+            _ = PollHighAccuracyAsync(_pollCts.Token);
+        }
+
         if (_watchStarting || Geolocation.Default.IsListeningForeground)
         {
             return;
@@ -77,8 +99,10 @@ public sealed class MauiLocationService : ILocationService
         _watchStarting = true;
         try
         {
-            await Geolocation.Default.StartListeningForegroundAsync(
-                new GeolocationListeningRequest(GeolocationAccuracy.Medium, WatchInterval));
+            var request = highAccuracy
+                ? new GeolocationListeningRequest(GeolocationAccuracy.Best, HighAccuracyInterval)
+                : new GeolocationListeningRequest(GeolocationAccuracy.Medium, WatchInterval);
+            await Geolocation.Default.StartListeningForegroundAsync(request);
         }
         catch (Exception exception)
         {
@@ -99,6 +123,11 @@ public sealed class MauiLocationService : ILocationService
     public void StopWatching()
     {
         _watchWanted = false;
+        _watchHighAccuracy = false;
+        _pollCts?.Cancel();
+        _pollCts?.Dispose();
+        _pollCts = null;
+
         if (Geolocation.Default.IsListeningForeground)
         {
             Geolocation.Default.StopListeningForeground();
@@ -127,19 +156,78 @@ public sealed class MauiLocationService : ILocationService
         AppInfo.Current.ShowSettingsUI();
     }
 
+    private async Task PollHighAccuracyAsync(CancellationToken ct)
+    {
+        using var timer = new PeriodicTimer(HighAccuracyInterval);
+        try
+        {
+            while (await timer.WaitForNextTickAsync(ct))
+            {
+                if (!_watchWanted || !_watchHighAccuracy)
+                {
+                    break;
+                }
+
+                try
+                {
+                    var location = await Geolocation.Default.GetLocationAsync(
+                        new GeolocationRequest(GeolocationAccuracy.Best, HighAccuracyTimeout), ct);
+                    if (location is not null && _watchWanted && !ct.IsCancellationRequested)
+                    {
+                        Publish(ToReading(location));
+                    }
+                }
+                catch (OperationCanceledException)
+                {
+                    break;
+                }
+                catch (Exception exception)
+                {
+                    _logger.LogWarning(exception, "High-accuracy location read failed.");
+                }
+            }
+        }
+        catch (OperationCanceledException)
+        {
+            // Stopped cleanly when leaving guidance or backgrounding the app.
+        }
+    }
+
     private void OnLocationChanged(object? sender, GeolocationLocationChangedEventArgs e)
     {
         if (_watchWanted)
         {
-            var position = ToPoint(e.Location);
-            MainThread.BeginInvokeOnMainThread(() => PositionChanged?.Invoke(this, position));
+            Publish(ToReading(e.Location));
         }
     }
 
-    // Android reports Restricted when only the approximate location was allowed, which is enough here.
+    private void Publish(LocationReading reading)
+    {
+        if (reading.Position is not { } position)
+        {
+            return;
+        }
+
+        MainThread.BeginInvokeOnMainThread(() =>
+        {
+            if (!_watchWanted)
+            {
+                return;
+            }
+
+            PositionChanged?.Invoke(this, position);
+            ReadingChanged?.Invoke(this, reading);
+        });
+    }
+
+    // Android reports Restricted when only the approximate location was allowed, which is enough for browsing.
     private static bool IsUsable(PermissionStatus status) =>
         status == PermissionStatus.Granted ||
         (status == PermissionStatus.Restricted && DeviceInfo.Current.Platform == DevicePlatform.Android);
 
-    private static GeoPoint ToPoint(Location location) => new(location.Latitude, location.Longitude);
+    private static LocationReading ToReading(Location location) => new(
+        new GeoPoint(location.Latitude, location.Longitude),
+        ServicesOff: false,
+        AccuracyMeters: location.Accuracy,
+        CourseDegrees: location.Course);
 }

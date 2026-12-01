@@ -43,13 +43,9 @@
                                   Target="{x:Reference Sheet}"
                                   UpCommand="{Binding DragSheetUpCommand}"
                                   DownCommand="{Binding DragSheetDownCommand}">
-                <VerticalStackLayout Padding="16,8,16,8" Spacing="{StaticResource Space4}">
-                    <BoxView WidthRequest="40"
-                             HeightRequest="4"
-                             CornerRadius="2"
-                             HorizontalOptions="Center"
-                             AutomationProperties.IsInAccessibleTree="False"
-                             BackgroundColor="{AppThemeBinding Light={StaticResource BorderSubtleLight}, Dark={StaticResource BorderSubtleDark}}" />
+                <VerticalStackLayout Padding="16,0,16,8">
+                    <panels:SheetHandle Command="{Binding DragSheetUpCommand}"
+                                        Description="{strings:LocalizedStrings Key=Map_ExpandRoom}" />
                     <Grid ColumnDefinitions="*, Auto" ColumnSpacing="{StaticResource Space8}">
                         <Label Style="{StaticResource TextH2}"
                                VerticalOptions="Center"
@@ -113,22 +109,21 @@
                         <Label Style="{StaticResource TextBodyMedium}" Text="{Binding SelectedRoom.DistanceText}" />
                     </VerticalStackLayout>
 
-                    <!-- Directions joins this row with T05.4. -->
                     <Grid ColumnDefinitions="*, *, *, *" ColumnSpacing="{StaticResource Space8}">
                         <VerticalStackLayout Spacing="{StaticResource Space4}">
                             <Button Style="{StaticResource SheetAction}"
                                     BackgroundColor="{AppThemeBinding Light={StaticResource ActionPrimaryLight}, Dark={StaticResource ActionPrimaryDark}}"
-                                    Command="{Binding DragSheetUpCommand}"
-                                    SemanticProperties.Description="{strings:LocalizedStrings Key=Map_ExpandRoom}">
+                                    Command="{Binding StartDirectionsCommand}"
+                                    SemanticProperties.Description="{strings:LocalizedStrings Key=Dir_Directions}">
                                 <Button.ImageSource>
                                     <FontImageSource FontFamily="{x:Static fonts:FluentUI.FontFamily}"
-                                                     Glyph="{x:Static fonts:FluentUI.chevron_up_20_regular}"
+                                                     Glyph="{x:Static fonts:FluentUI.directions_20_regular}"
                                                      Size="20"
                                                      Color="{StaticResource White}" />
                                 </Button.ImageSource>
                             </Button>
                             <Label Style="{StaticResource SheetActionName}"
-                                   Text="{strings:LocalizedStrings Key=Map_ExpandRoom}" />
+                                   Text="{strings:LocalizedStrings Key=Dir_Directions}" />
                         </VerticalStackLayout>
                         <VerticalStackLayout Grid.Column="1"
                                              Spacing="{StaticResource Space4}"

@@ -77,7 +77,7 @@ RoomToRentRadar.slnx
 │   ├── RoomToRentRadar.Datastore.CosmosDb/  frozen (ADR-002)
 │   └── RoomToRentRadar.Infrastructure/      net10.0 · non-DB driven adapters (server side)
 │       ├── Adapters/Security/   JWT, PBKDF2, ICTU SSO verifier, security audit logger
-│       ├── Adapters/Routing/    OpenRouteServiceTravelTimeAdapter          (new folder)
+│       ├── Adapters/Routing/    OpenRouteServiceTravelTimeAdapter, OpenRouteServiceDirectionsAdapter
 │       ├── Adapters/Push/       FcmPushNotificationAdapter                 (new folder)
 │       ├── Adapters/Media/      LocalDiskPhotoStorageAdapter, ByteLevelImageProcessorAdapter (MVP)
 │       ├── Adapters/Mocks/      Mock* + InMemory* (tests/Development only)
@@ -197,6 +197,7 @@ RoomsController.Search(query) → ISearchRoomsUseCase.ExecuteAsync(RoomSearchReq
 | `IFavouriteRepository`, `ISavedSearchRepository`, `IAlertLogRepository` | Sqlite | |
 | `IListingReportRepository` | Sqlite | |
 | `ITravelTimeCacheRepository`, `ITravelTimePort` | Sqlite / ORS, Mock | ADR-007 |
+| `IDirectionsPort` | `OpenRouteServiceDirectionsAdapter`, `MockDirectionsAdapter` | ADR-007 (in-app directions via `IGetRoomDirectionsUseCase`, no cache) |
 | `IConversationRepository`, `IMessageRepository`, `IRealtimeNotifierPort` | Sqlite / SignalR (Api) | ADR-009 |
 | `IDeviceRegistrationRepository`, `INotificationRepository`, `IPushNotificationPort` | Sqlite / FCM, Mock | ADR-010 |
 | `IDomainEventPublisher` | `ChannelDomainEventPublisher` | in-process events (ListingPublished) |
@@ -214,7 +215,7 @@ RoomsController.Search(query) → ISearchRoomsUseCase.ExecuteAsync(RoomSearchReq
 
 ### 7.1 Security
 - AuthN/AuthZ per [ADR-005](adr/adr-005-authentication-and-session.md); policies on every controller action; ownership enforced **in use cases/repositories** by passing `currentUserId` (never trusting route ids alone).
-- Rate limits (built-in `RateLimiter`): auth 10/min/IP, reports 10/day/user, chat 30/min/user, uploads 30/10 min/user, default 120/min/user.
+- Rate limits (built-in `RateLimiter`): auth 10/min/IP, directions 10/min/user (`BR-DIR-03`), reports 10/day/user, chat 30/min/user, uploads 30/10 min/user, default 120/min/user.
 - Uploads: magic-byte validation, size limit (Kestrel `MaxRequestBodySize` 11 MB on upload endpoint), EXIF stripping, random storage names.
 - HTTPS + HSTS outside Development; CORS not needed (no browser client).
 - PII: phone only to signed-in users (BR-AUTH-07); logs never contain tokens/passwords.
