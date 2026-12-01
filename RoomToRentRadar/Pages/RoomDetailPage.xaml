@@ -243,8 +243,11 @@
                             <!-- Location & Travel Times Section -->
                             <detail:LocationTravelTimesControl IsVisible="{Binding IsAvailable}" />
 
-                            <!-- Landlord Block & Report Listing Action -->
+                            <!-- Landlord Block (Available only) -->
                             <detail:LandlordBlockControl IsVisible="{Binding IsAvailable}" />
+
+                            <!-- Report Listing Action (US12 AC1: visible on Available, Rented, and Unpublished listings) -->
+                            <detail:ReportListingActionControl />
 
                             <!-- Debug-only quick jump to SCR-ROOM-01-UNAVAILABLE (seed-da-thue) for QA/UAT -->
                             <Border IsVisible="{Binding ShowUnavailableDebugPreview}"

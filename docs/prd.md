@@ -63,7 +63,7 @@ Reference product: **Rightmove** (rightmove.co.uk). We adopt its proven patterns
 
 The MVP is exactly the 13 user stories of the project plan plus two additions decided by the team: US14 (in-app chat) and US15 (English/Vietnamese language switch). Story points from the plan.
 
-On 2026-11-29 the team also added to US05: user location on the map, a quick radius around the campus, *Search this area* and in-app directions to a room (task T05.4). These go beyond the plan's acceptance criteria and still need the instructor's confirmation.
+On 2026-11-29 the team also added to US05: user location on the map, a quick radius around the campus, *Search this area* and in-app directions to a room (task T05.4).
 
 | Epic | ID | User story (short) | SP | Priority |
 |---|---|---|---|---|
@@ -148,7 +148,7 @@ Clarifications:
 - A polygon is drawn by tapping vertices (3–20 points, `BR-SRCH-07`); filters from US04 apply on top of it. Team additions: quick radius (`BR-SRCH-09`) and *Search this area* (`BR-SRCH-10`).
 - Tapping a pin shows a preview card; tapping the card opens the room details in a sheet over the map, without leaving the screen.
 - A saved area becomes a **Saved Search** (same entity as US07); the button stays locked until saved searches are available.
-- Team addition: directions to a room inside the app (`BR-DIR-01..02`, [ADR-007](adr/adr-007-routing-and-travel-time.md)).
+- Team addition: directions to a room inside the app (`BR-DIR-01..04`, [ADR-007](adr/adr-007-routing-and-travel-time.md)).
 
 ### US06 — Save favourite rooms
 - AC1: A heart icon adds or removes a room from favourites.

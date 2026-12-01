@@ -85,12 +85,14 @@ Use semantic tokens only; method in `.agents/skills/ui/02-design-system`. The pa
 | `ActionSecondary` | `#256D85` (Ocean) | `#256D85` | secondary buttons, focus ring (`BorderFocus`) |
 | `ActionAccent` | `#4CB5AE` (Teal) | `#5CE1D6` | highlights, badges, selected chips, illustrations |
 | `ActionAccentSubtle` | `#E6F6F5` | `#15333A` | active filter chip fill (text: `TextBrand`) |
+| `ActionDisabled` | `#E2E8F0` | `#1E293B` | disabled map button fill (text/icon: `TextSecondary`) |
 | `TextBrand` | `#163A5F` | `#5CE1D6` | links, brand text |
 | `SurfaceCanvas` | `#F4F7FA` | `#0B131E` | page background |
 | `SurfaceCard` | `#FFFFFF` | `#162234` | cards |
 | `SurfaceElevated` | `#FFFFFF` | `#22334B` | sheets, dialogs |
 | `SurfaceSubtle` | `#E8EEF5` | `#1A283C` | chips, input fill |
 | `SurfaceSelected` | `#EEF7F6` | `#1E3947` | selected list row, e.g. campus picker (text: `TextPrimary` / `TextSecondary`) |
+| `OverlayScrimDark` | — | `#B80B131E` | dark-only scrim over full-screen media (SCR-ROOM-02/03 hint card) |
 | `BorderInput` | `#CBD5E1` | `#3A5273` | outlined search field border |
 | `TextPlaceholder` | `#64748B` | `#94A3B8` | input placeholder and its icon, unselected radio ring (on `SurfaceCard`) |
 | `TextPrimary` | `#1E293B` | `#F4F7FA` | body text, **prices** (bold, not coloured) |
@@ -111,6 +113,7 @@ Use semantic tokens only; method in `.agents/skills/ui/02-design-system`. The pa
 |---|---|---|
 | `TextPrimary` on `SurfaceCanvas` / `SurfaceCard` | 13.6 : 1 | ✅ default body text |
 | `TextSecondary` on white | 7.6 : 1 | ✅ |
+| `TextSecondary` on `ActionDisabled` | 6.15 : 1 (light) / 9.85 : 1 (dark) | ✅ disabled map buttons |
 | `TextInverse` on `ActionPrimary` (light) | 11.6 : 1 | ✅ primary button |
 | `TextInverse` on `ActionSecondary` | 5.8 : 1 | ✅ secondary button |
 | **`ActionPrimary` (Navy) text on `ActionAccent` (Teal)** | 4.7 : 1 | ✅ **accent button/badge text must be Navy** |
@@ -211,27 +214,33 @@ Content: rent range slider (0–10M, step 100k) + quick chips (*Under 1.5M*, *Un
 │ 7 rooms on the map              [locate]  │
 │                © OpenStreetMap contributors
 └──────────────────────────────────────────┘
-Draw mode: "Draw your area. Tap the map to add points. Tap the first point to finish."
+Draw mode: "Draw your area. Tap to add points, drag to move them. Tap the first point to finish."
            "4 of 20 points · 2 rooms inside"   [undo] Undo  [x] Clear  [check] Show rooms
 Radius:    dashed circle · "3 rooms within 500 m"  [x] Clear area  [lock] Save area
 ```
 - **Guest:** sign-in sheet over the dimmed map (*Sign in* / *Create account* / *Back to the list*); no search and no location request (BR-AUTH-07).
 - **First open when signed in:** full screen explaining location use (*Allow location* / *Not now, start at my campus*), then the system dialog (BR-LOC-01).
-- The map starts at the user, otherwise at the selected campus; changing the campus chip moves the map and redraws the radius.
+- The map starts at the user, otherwise at the selected campus; changing the campus chip moves the map and redraws the radius. If an area was already drawn, changing the campus clears that area, moves the map to the new campus and searches around it; while actively drawing vertices, the vertices and camera stay unchanged (UC-06 A4).
+- **Moving points (US05 AC1):** a touch that starts within 24 dp of a point and moves more than 8 dp drags that point; a smaller movement stays a tap, and a drag elsewhere pans the map. A tap on an existing point adds nothing; a second finger cancels the drag. The shape turns red while it breaks a rule. *Undo* goes back one change (an added or a moved point).
+- **Editing a searched area:** a drawn area shows its points, and the card says it can be dragged. The first drag opens *Edit your area*: price pins and search controls are hidden, the count follows each change, and the bar shows *Undo*, *Cancel* and *Done* (disabled while the area is invalid). *Done* searches the new area; *Cancel* or *Back* restores the old area and results. Points cannot be dragged while a card, sheet, list or directions are open. An empty drawn area also says its points can be dragged. Quick radius areas have no points.
 - **Pins:** each room shows its short price (§6). Pins that would overlap at the current zoom share a count bubble; tapping it zooms in, and rooms closer than 20 m to each other are listed instead.
-- **Pin tap:** preview card at the bottom (photo, price, title, area · type, distance to campus, verified; *View details*, *Save* locked until US06, share). The card uses the search result only (`BR-SRCH-07`), so travel times appear in the sheet.
-- **Card tap, *View details* or drag up:** details sheet over the map, half then full height, without a page change. Half: title, rent, deposit, verified, area · type, distance, actions (*Show more*, *Save* locked, *Share*, *Contact*) and photos. Full: the SCR-ROOM-01 content with its contact bar, over the tab bar. Closing returns to the same map position; *Back* closes one layer at a time (full → half → card → map).
-- **List:** the list button shows the same results; choosing a room moves the map to it and opens its half sheet.
-- *Directions* joins the card and the sheet with task T05.4.
+- **Pin tap:** preview card at the bottom (photo, price, title, area · type, distance to campus, verified; primary *Directions*, locked *Save*, *Share*). The card uses the search result only (`BR-SRCH-07`), so travel times appear in the sheet.
+- **Card tap or drag up:** details sheet over the map, half then full height, without a page change. Half: drag handle is an accessible expand button (≥ 48 dp, TalkBack label), title, rent, deposit, verified, area · type, distance, actions (*Directions*, *Save · soon* locked, *Share*, *Contact*) and photos. Full: header has Back/collapse, title, *Directions* icon button and *Share* icon button, followed by the SCR-ROOM-01 content with its contact bar, over the tab bar. Closing returns to the same map position; *Back* closes one layer at a time (full → half → card → map).
+- **List:** the list button shows the same results; choosing a room moves the map to it and opens its half sheet. When the visible area is larger than 100 km² and cannot be searched, the list displays *"Zoom in to search"* instead of *"0 rooms"* / empty-area suggestions. *"Showing the 200 nearest rooms. Zoom in to see more."* appears only when results are truncated and viewing the full result list — not when listing rooms at a single location.
+- Disabled map buttons (*Zoom in to search*, *Undo*, *Clear*, *Show rooms*) use `ActionDisabled` fill with `TextSecondary` text/icons and no shadow; the map credit caption uses `TextSecondary`.
 - Sort comes from the filter sheet (`distance`, `price_asc`, `price_desc`; `newest` is sent as `distance`); the list view shows that order. *Save area* is shown locked until saved searches ship (UC-07).
 - **States:** loading "Finding rooms…"; truncated "Showing the 200 nearest rooms. Zoom in to see more."; invalid area ("Use 3 to 20 points." / "Edges can't cross." / "This area is larger than 100 km².") with *Show rooms* disabled; empty "No rooms here yet" + *Clear area*; offline banner + *Retry*, drawn area kept; location off banner + *Turn on*; no rooms around the user: "No rooms near you yet" + *Show rooms around ICTU* / change campus; visible area above 100 km²: *Search this area* disabled, "Zoom in to search".
-- API: `searchRoomsInArea`, `createSavedSearch`. US05. Tasks: T05.1 (map, drawing, radius, location, states), T05.3 (pins, preview, sheet, list, saved areas).
+- API: `searchRoomsInArea`, `createSavedSearch`. US05. Tasks: T05.1 (map, drawing, radius, location, states), T05.3 (pins, preview, sheet, list, saved areas), T05.4 (directions and map interactions).
 
 ### SCR-MAP-02 Directions (team addition, task T05.4)
-- **Preview:** from / to bar, *Motorbike* (estimate) and *Walking* tabs with durations, route line, duration and distance, *Start*, *Steps*.
-- **Navigating:** next turn with its distance and the following turn; bottom bar with remaining duration, distance and arrival time; *Re-centre*, *All steps*, *End*.
-- **States:** no location → preview from the campus; off route → finding a new route; routing unavailable → straight-line distance message.
-- Shows the routing attribution (ADR-007). API: added to `openapi.yaml` in T05.4. US05; BR-DIR-01..02.
+- Rendered as states directly on `MapPage` (no separate Shell route), hiding map search controls, pins and the bottom tab bar while active; map taps do nothing.
+- **Preview:** top from/to bar (Back, origin *"Your location"* or selected campus, room title), *Motorbike* (est.) and *Walking* mode chips with durations, outlined route line + destination pin + user location dot, bottom sheet with duration, distance, route summary (*"via X and Y"* from the 2 longest named segments), motorbike estimate note, *Start* (disabled when no precise location) and *Steps*.
+- **Navigating:** top guidance banner (maneuver icon, distance to turn, instruction; dark sub-bar *"Then <icon> <next instruction>"*), user heading arrow + traversed path in muted grey + remaining route in teal/ocean, *Re-centre* button when panned away from following, bottom bar with remaining duration, distance, arrival time, *All steps* button and *End*.
+- **Steps sheet:** list of all turn-by-turn steps with distance and duration per step.
+- **Back behaviour:** steps sheet open → closes steps sheet; navigating → returns to preview; preview → returns to the previous card or sheet state, preserving the drawn area, radius and search results.
+- **States:** loading route; preview; navigating; off-route rerouting (*"Off route, finding a new one…"* — keeps existing route if reroute fails); arrived (within 30 m); no location or coarse location only (preview from selected campus + *Turn on precise location*, *Start* disabled); routing unavailable or > 50 km straight-line fallback (*"Can't get directions now. X km in a straight line."*); offline/error + *Retry*; rate-limited (`429 RATE_LIMITED`).
+- Shows the attribution `"© openrouteservice.org by HeiGIT | Map data © OpenStreetMap contributors"` above bottom panels so it is always visible.
+- API: `getRoomDirections` (added to `openapi.yaml` in T05.4). US05; UC-18; BR-DIR-01..04, BR-LOC-02.
 
 ### SCR-ROOM-01 Room detail
 Order (inverted pyramid, US11 AC2 rules before contact):

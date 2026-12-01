@@ -35,6 +35,7 @@ public static class DependencyInjection
         services.AddScoped<IGetRoomDetailUseCase, GetRoomDetailUseCase>();
         services.AddScoped<IGetSimilarRoomsUseCase, GetSimilarRoomsUseCase>();
         services.AddScoped<IGetRoomTravelTimesUseCase, GetRoomTravelTimesUseCase>();
+        services.AddScoped<IGetRoomDirectionsUseCase, GetRoomDirectionsUseCase>();
 
         // US08 / T08.2 — photo upload and landlord listing CRUD (UC-30..UC-33).
         services.AddScoped<IUploadPhotoUseCase, UploadPhotoUseCase>();
