@@ -10,6 +10,7 @@ using RoomToRentRadar.Ports.Contracts.Requests.Rooms;
 using RoomToRentRadar.Ports.Contracts.Responses.Campuses;
 using RoomToRentRadar.Ports.Contracts.Responses.Rooms;
 using RoomToRentRadar.Resources.Strings;
+using RoomToRentRadar.Services.Device.Core;
 using RoomToRentRadar.Services.Maps.Core;
 using RoomToRentRadar.Services.Navigation.Core;
 using RoomToRentRadar.Services.Search.Core;
@@ -787,7 +788,7 @@ public class DirectionsPageModelTests
 
     private MapPageModel CreateMap() => new(
         _rooms, _campus, _criteria, _session, _navigation, _location, _preferences, _share,
-        () => new RoomDetailPageModel(_roomDetails, _travelTimes, _sessionStore),
+        () => new RoomDetailPageModel(_roomDetails, _travelTimes, _sessionStore, _navigation, Substitute.For<IDeviceActions>()),
         _directionsGateway,
         _screen,
         TimeSpan.Zero,

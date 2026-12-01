@@ -45,6 +45,9 @@ public static class PageRegistration
         // Photo Gallery & 360° Viewer (US03 / T03.2)
         services.AddPage<RoomGalleryPage, RoomGalleryPageModel>();
 
+        // Report Listing Screen (US12 / T12.2, SCR-ROOM-04)
+        services.AddPage<ReportListingPage, ReportListingPageModel>();
+
         // Filters panel (US04 / T04.2)
         services.AddPage<FiltersPage, FiltersPageModel>();
 
