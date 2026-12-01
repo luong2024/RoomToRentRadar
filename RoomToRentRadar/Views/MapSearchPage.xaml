@@ -131,6 +131,73 @@
                                           Padding="14,0" />
                     </HorizontalStackLayout>
                 </HorizontalStackLayout>
+
+                <!-- Nearby amenity category filters (US16 AC9) -->
+                <Border IsVisible="{Binding ShowAmenityFilters}"
+                        Style="{StaticResource LiquidFloatingPanel}"
+                        Padding="10,8">
+                    <VerticalStackLayout Spacing="6">
+                        <ScrollView Orientation="Horizontal" HorizontalScrollBarVisibility="Never">
+                            <HorizontalStackLayout Spacing="8"
+                                                   BindableLayout.ItemsSource="{Binding AmenityChips}">
+                                <BindableLayout.ItemTemplate>
+                                    <DataTemplate x:DataType="models:MapAmenityFilterChip">
+                                        <Border Padding="10,5"
+                                                StrokeShape="RoundRectangle 13"
+                                                StrokeThickness="1"
+                                                BackgroundColor="Transparent"
+                                                Stroke="{AppThemeBinding Light={StaticResource SubtleLine}, Dark={StaticResource LineDark}}">
+                                            <Border.GestureRecognizers>
+                                                <TapGestureRecognizer Tapped="OnAmenityChipTapped" />
+                                            </Border.GestureRecognizers>
+                                            <Border.Triggers>
+                                                <DataTrigger TargetType="Border"
+                                                             Binding="{Binding IsSelected}"
+                                                             Value="True">
+                                                    <Setter Property="BackgroundColor"
+                                                            Value="{AppThemeBinding Light={StaticResource BrandTint}, Dark={StaticResource BrandTintDark}}" />
+                                                    <Setter Property="Stroke"
+                                                            Value="{AppThemeBinding Light={StaticResource Brand}, Dark={StaticResource BrandDark}}" />
+                                                </DataTrigger>
+                                            </Border.Triggers>
+                                            <Label Text="{Binding Label}"
+                                                   FontFamily="FontSemiBold"
+                                                   FontSize="11.5"
+                                                   TextColor="{AppThemeBinding Light={StaticResource Brand}, Dark={StaticResource BrandDark}}" />
+                                        </Border>
+                                    </DataTemplate>
+                                </BindableLayout.ItemTemplate>
+                            </HorizontalStackLayout>
+                        </ScrollView>
+
+                        <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
+                            <HorizontalStackLayout Spacing="6" VerticalOptions="Center">
+                                <ActivityIndicator IsRunning="{Binding IsAmenityLoading}"
+                                                   IsVisible="{Binding IsAmenityLoading}"
+                                                   WidthRequest="14"
+                                                   HeightRequest="14"
+                                                   Color="{AppThemeBinding Light={StaticResource Brand}, Dark={StaticResource BrandDark}}"
+                                                   VerticalOptions="Center" />
+                                <Label Text="{Binding AmenityStatusText}"
+                                       IsVisible="{Binding HasAmenityStatus}"
+                                       Style="{StaticResource Caption}"
+                                       FontSize="11"
+                                       VerticalOptions="Center" />
+                                <Label Text="Dữ liệu có thể đã cũ."
+                                       IsVisible="{Binding IsAmenityDataStale}"
+                                       Style="{StaticResource Caption}"
+                                       FontSize="11"
+                                       VerticalOptions="Center" />
+                            </HorizontalStackLayout>
+                            <Label Grid.Column="1"
+                                   Text="{Binding AmenityAttribution}"
+                                   IsVisible="{Binding HasAmenityAttribution}"
+                                   Style="{StaticResource Caption}"
+                                   FontSize="10.5"
+                                   VerticalOptions="Center" />
+                        </Grid>
+                    </VerticalStackLayout>
+                </Border>
             </VerticalStackLayout>
 
             <!-- ==================== RIGHT FLOATING SPECULAR MAP ORBS ==================== -->
@@ -157,6 +224,22 @@
                     </Border.GestureRecognizers>
                     <Image Source="focus_area.png" WidthRequest="19" HeightRequest="19" HorizontalOptions="Center" VerticalOptions="Center" />
                 </Border>
+
+                <Border Style="{StaticResource LiquidOrbBorder}"
+                        AutomationId="MapAmenityToggleButton"
+                        SemanticProperties.Description="Bật hoặc tắt tiện ích quanh đây">
+                    <Border.GestureRecognizers>
+                        <TapGestureRecognizer Command="{Binding ToggleAmenityLayerCommand}" />
+                    </Border.GestureRecognizers>
+                    <Border.Triggers>
+                        <DataTrigger TargetType="Border"
+                                     Binding="{Binding AmenityLayerEnabled}"
+                                     Value="False">
+                            <Setter Property="Opacity" Value="0.55" />
+                        </DataTrigger>
+                    </Border.Triggers>
+                    <Image Source="location_pin.svg" WidthRequest="19" HeightRequest="19" HorizontalOptions="Center" VerticalOptions="Center" />
+                </Border>
             </VerticalStackLayout>
 
             <!-- ==================== BOTTOM LIQUID GLASS SHEETS & CAROUSELS ==================== -->
@@ -177,6 +260,32 @@
                                           Command="{Binding SearchCommand}"
                                           Style="{StaticResource SecondaryActionButton}"
                                           HeightRequest="40" />
+                    </Grid>
+                </Border>
+
+                <!-- Selected Amenity Glass Card (US16 AC9) -->
+                <Border x:Name="AmenityPreviewPanel"
+                        IsVisible="{Binding ShowAmenityPreview}"
+                        Style="{StaticResource LiquidGlassCard}"
+                        Padding="14">
+                    <Grid ColumnDefinitions="*,Auto" ColumnSpacing="10" VerticalOptions="Center">
+                        <VerticalStackLayout Spacing="3" VerticalOptions="Center">
+                            <Label Text="{Binding SelectedAmenity.Name}"
+                                   Style="{StaticResource CardTitle}"
+                                   FontSize="14.5"
+                                   MaxLines="2"
+                                   LineBreakMode="TailTruncation" />
+                            <Label Text="{Binding SelectedAmenity.DetailText}"
+                                   Style="{StaticResource Caption}"
+                                   FontSize="12" />
+                        </VerticalStackLayout>
+                        <buttons:SfButton Grid.Column="1"
+                                          Text="Đóng"
+                                          Command="{Binding ClearAmenitySelectionCommand}"
+                                          Style="{StaticResource GhostSfButton}"
+                                          HeightRequest="34"
+                                          MinimumHeightRequest="34"
+                                          FontSize="12" />
                     </Grid>
                 </Border>
 

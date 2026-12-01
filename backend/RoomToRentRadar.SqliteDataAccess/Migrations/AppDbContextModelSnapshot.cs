@@ -651,6 +651,62 @@ namespace RoomToRentRadar.SqliteDataAccess.Migrations
                     b.ToTable("notifications", (string)null);
                 });
 
+            modelBuilder.Entity("RoomToRentRadar.Domain.Entities.PlaceCacheEntry", b =>
+                {
+                    b.Property<string>("CacheKey")
+                        .HasMaxLength(200)
+                        .HasColumnType("TEXT")
+                        .HasColumnName("cache_key");
+
+                    b.Property<string>("Attribution")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("TEXT")
+                        .HasColumnName("attribution");
+
+                    b.Property<string>("Cell")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("TEXT")
+                        .HasColumnName("cell");
+
+                    b.Property<DateTime>("ExpiresAt")
+                        .HasColumnType("TEXT")
+                        .HasColumnName("expires_at");
+
+                    b.Property<DateTime>("FetchedAt")
+                        .HasColumnType("TEXT")
+                        .HasColumnName("fetched_at");
+
+                    b.Property<string>("PayloadJson")
+                        .IsRequired()
+                        .HasColumnType("TEXT")
+                        .HasColumnName("payload_json");
+
+                    b.Property<string>("ProviderId")
+                        .IsRequired()
+                        .HasMaxLength(50)
+                        .HasColumnType("TEXT")
+                        .HasColumnName("provider_id");
+
+                    b.Property<int>("RadiusMeters")
+                        .HasColumnType("INTEGER")
+                        .HasColumnName("radius_meters");
+
+                    b.Property<string>("TypesHash")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("TEXT")
+                        .HasColumnName("types_hash");
+
+                    b.HasKey("CacheKey");
+
+                    b.HasIndex("ExpiresAt")
+                        .HasDatabaseName("ix_places_cache_entries_expires_at");
+
+                    b.ToTable("places_cache_entries", (string)null);
+                });
+
             modelBuilder.Entity("RoomToRentRadar.Domain.Entities.RegistrationChallenge", b =>
                 {
                     b.Property<Guid>("Id")

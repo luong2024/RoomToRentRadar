@@ -13,14 +13,19 @@ public partial class RoomDetailPage : ContentPage
     private static readonly CultureInfo Vietnamese = CultureInfo.GetCultureInfo("vi-VN");
     private readonly RoomDetailViewModel _viewModel;
     private readonly RoomDetailTravelViewModel _travelViewModel;
+    private readonly RoomDetailAmenitiesViewModel _amenitiesViewModel;
     private bool _observing;
     private bool _entryAnimated;
 
-    public RoomDetailPage(RoomDetailViewModel viewModel, RoomDetailTravelViewModel travelViewModel)
+    public RoomDetailPage(
+        RoomDetailViewModel viewModel,
+        RoomDetailTravelViewModel travelViewModel,
+        RoomDetailAmenitiesViewModel amenitiesViewModel)
     {
         InitializeComponent();
         BindingContext = _viewModel = viewModel;
         TravelSection.BindingContext = _travelViewModel = travelViewModel;
+        AmenitiesSection.BindingContext = _amenitiesViewModel = amenitiesViewModel;
         ReportBottomSheet.BindingContext = viewModel.Report;
         ReportBottomSheet.StateChanged += OnReportBottomSheetStateChanged;
 #if WINDOWS
@@ -69,6 +74,7 @@ public partial class RoomDetailPage : ContentPage
         }
 
         SyncTravelSection();
+        SyncAmenitiesSection();
         AnimateContent();
     }
 
@@ -79,6 +85,7 @@ public partial class RoomDetailPage : ContentPage
             Dispatcher.Dispatch(() =>
             {
                 SyncTravelSection();
+                SyncAmenitiesSection();
                 AnimateContent();
             });
         }
@@ -114,6 +121,12 @@ public partial class RoomDetailPage : ContentPage
             _travelViewModel.Initialize(listing.Id, listing.Lat, listing.Lng);
     }
 
+    private void SyncAmenitiesSection()
+    {
+        if (_viewModel.State == RoomDetailState.Content && _viewModel.Listing is { } listing)
+            _amenitiesViewModel.Initialize(listing.Id, listing.Lat, listing.Lng);
+    }
+
     private void AnimateContent()
     {
         if (!_observing || _entryAnimated || _viewModel.State != RoomDetailState.Content)
@@ -128,6 +141,7 @@ public partial class RoomDetailPage : ContentPage
         _viewModel.PropertyChanged -= OnDetailStateChanged;
         _viewModel.Report.PropertyChanged -= OnReportStateChanged;
         _travelViewModel.Cancel();
+        _amenitiesViewModel.Cancel();
         DetailContent.CancelAnimations();
         DetailContent.Opacity = 1;
         DetailContent.TranslationY = 0;

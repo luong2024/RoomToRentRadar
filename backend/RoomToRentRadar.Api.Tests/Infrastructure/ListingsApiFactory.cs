@@ -110,6 +110,7 @@ public sealed class ListingsApiFactory : WebApplicationFactory<Program>
         await dbContext.ListingHouseRuleVersions.ExecuteDeleteAsync();
         await dbContext.ListingHouseRules.ExecuteDeleteAsync();
         await dbContext.ListingAmenities.ExecuteDeleteAsync();
+        await dbContext.PlacesCacheEntries.ExecuteDeleteAsync();
         await dbContext.ListingRules.ExecuteDeleteAsync();
         await dbContext.ListingPhotos.ExecuteDeleteAsync();
         await dbContext.Listings.ExecuteDeleteAsync();

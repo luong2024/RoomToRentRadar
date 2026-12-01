@@ -21,6 +21,7 @@ public sealed class AppDbContext(DbContextOptions<AppDbContext> options) : DbCon
     public DbSet<ListingReport> ListingReports => Set<ListingReport>();
     public DbSet<ListingFavourite> ListingFavourites => Set<ListingFavourite>();
     public DbSet<ModerationAuditLog> ModerationAuditLogs => Set<ModerationAuditLog>();
+    public DbSet<PlaceCacheEntry> PlacesCacheEntries => Set<PlaceCacheEntry>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
