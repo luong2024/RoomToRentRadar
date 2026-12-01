@@ -422,7 +422,7 @@ public sealed class NearbyEndpointTests
         ]);
 
         var response = await _client.GetAsync(
-            $"/api/v1/amenities/nearby?lat={ListingLat}&lng={ListingLng}&radius_km=2&categories=education,health");
+            $"/api/v1/amenities/nearby?lat={Format(ListingLat)}&lng={Format(ListingLng)}&radius_km=2&categories=education,health");
         var payload = await ReadPayloadAsync(response);
 
         var school = payload.Groups[0].Items[0];
@@ -456,7 +456,7 @@ public sealed class NearbyEndpointTests
         Assert.That(GeohashCell.Encode(secondLat, secondLng), Is.EqualTo(cell));
 
         var first = await ReadPayloadAsync(await _client.GetAsync(
-            $"/api/v1/amenities/nearby?lat={ListingLat}&lng={ListingLng}&radius_km=1.5&categories=transport"));
+            $"/api/v1/amenities/nearby?lat={Format(ListingLat)}&lng={Format(ListingLng)}&radius_km=1.5&categories=transport"));
         var second = await ReadPayloadAsync(await _client.GetAsync(
             $"/api/v1/amenities/nearby?lat={secondLat.ToString(System.Globalization.CultureInfo.InvariantCulture)}&lng={secondLng.ToString(System.Globalization.CultureInfo.InvariantCulture)}&radius_km=1.5&categories=transport"));
 
@@ -510,7 +510,7 @@ public sealed class NearbyEndpointTests
     public async Task GetAreaNearby_InvalidRadius_ReturnsInvalidRadiusProblem(string radiusKm)
     {
         var response = await _client.GetAsync(
-            $"/api/v1/amenities/nearby?lat={ListingLat}&lng={ListingLng}&radius_km={radiusKm}");
+            $"/api/v1/amenities/nearby?lat={Format(ListingLat)}&lng={Format(ListingLng)}&radius_km={radiusKm}");
         var code = await ReadProblemCodeAsync(response);
 
         Assert.Multiple(() =>
@@ -546,6 +546,8 @@ public sealed class NearbyEndpointTests
         entry.StaleUntilUtc = staleUntilUtc;
         await dbContext.SaveChangesAsync();
     }
+
+    private static string Format(double value) => value.ToString("R", System.Globalization.CultureInfo.InvariantCulture);
 
     private static PlacesPlace Place(
         string name,
