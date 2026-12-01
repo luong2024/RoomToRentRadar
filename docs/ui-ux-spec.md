@@ -92,6 +92,7 @@ Use semantic tokens only; method in `.agents/skills/ui/02-design-system`. The pa
 | `SurfaceElevated` | `#FFFFFF` | `#22334B` | sheets, dialogs |
 | `SurfaceSubtle` | `#E8EEF5` | `#1A283C` | chips, input fill |
 | `SurfaceSelected` | `#EEF7F6` | `#1E3947` | selected list row, e.g. campus picker (text: `TextPrimary` / `TextSecondary`) |
+| `OverlayScrimDark` | — | `#B80B131E` | dark-only scrim over full-screen media (SCR-ROOM-02/03 hint card) |
 | `BorderInput` | `#CBD5E1` | `#3A5273` | outlined search field border |
 | `TextPlaceholder` | `#64748B` | `#94A3B8` | input placeholder and its icon, unselected radio ring (on `SurfaceCard`) |
 | `TextPrimary` | `#1E293B` | `#F4F7FA` | body text, **prices** (bold, not coloured) |

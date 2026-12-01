@@ -88,3 +88,5 @@ implementation_plan.md
 *.zip
 .qoder/
 .superpowers/
+
+design/

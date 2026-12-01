@@ -1087,6 +1087,66 @@
   <data name="RoomDetail_RelativeOnDate" xml:space="preserve">
     <value>on {0}</value>
   </data>
+  <data name="Gallery_360HeaderFormat" xml:space="preserve">
+    <value>360° view · {0} / {1}</value>
+  </data>
+  <data name="Gallery_CounterFormat" xml:space="preserve">
+    <value>{0} / {1}</value>
+  </data>
+  <data name="Gallery_DragToLookAround" xml:space="preserve">
+    <value>Drag to look around</value>
+  </data>
+  <data name="Gallery_HelperCaption" xml:space="preserve">
+    <value>Photos load in sharp quality after a quick preview. 360° photos open in this viewer.</value>
+  </data>
+  <data name="Gallery_Badge360" xml:space="preserve">
+    <value>360°</value>
+  </data>
+  <data name="Gallery_Close" xml:space="preserve">
+    <value>Close</value>
+  </data>
+  <data name="Gallery_CloseDescription" xml:space="preserve">
+    <value>Close gallery</value>
+  </data>
+  <data name="Gallery_MotionToggle" xml:space="preserve">
+    <value>Use phone motion</value>
+  </data>
+  <data name="Gallery_MotionEnabledToast" xml:space="preserve">
+    <value>Motion control on</value>
+  </data>
+  <data name="Gallery_MotionDisabledToast" xml:space="preserve">
+    <value>Motion control off</value>
+  </data>
+  <data name="Gallery_MotionUnsupportedToast" xml:space="preserve">
+    <value>Your device does not support motion control</value>
+  </data>
+  <data name="Gallery_PanoramaFallbackToast" xml:space="preserve">
+    <value>360° view unavailable — showing the flat photo</value>
+  </data>
+  <data name="Gallery_EmptyTitle" xml:space="preserve">
+    <value>No photos yet</value>
+  </data>
+  <data name="Gallery_EmptyMessage" xml:space="preserve">
+    <value>This listing has no photos.</value>
+  </data>
+  <data name="Gallery_Loading360" xml:space="preserve">
+    <value>Loading 360° view…</value>
+  </data>
+  <data name="Gallery_LoadErrorTitle" xml:space="preserve">
+    <value>Couldn't load the gallery</value>
+  </data>
+  <data name="Gallery_LoadErrorMessage" xml:space="preserve">
+    <value>Please check your connection and try again.</value>
+  </data>
+  <data name="Gallery_OfflineMessage" xml:space="preserve">
+    <value>You're offline. Photos may be unavailable.</value>
+  </data>
+  <data name="Gallery_PanoramaDescription" xml:space="preserve">
+    <value>360° panorama of the room</value>
+  </data>
+  <data name="Gallery_StandardPhotoDescription" xml:space="preserve">
+    <value>Room photo</value>
+  </data>
   <data name="Map_Draw" xml:space="preserve">
     <value>Draw</value>
   </data>

@@ -42,6 +42,9 @@ public static class PageRegistration
         // Room Detail Screen (US02 / T02.2)
         services.AddPage<RoomDetailPage, RoomDetailPageModel>();
 
+        // Photo Gallery & 360° Viewer (US03 / T03.2)
+        services.AddPage<RoomGalleryPage, RoomGalleryPageModel>();
+
         // Report Listing Screen (US12 / T12.2, SCR-ROOM-04)
         services.AddPage<ReportListingPage, ReportListingPageModel>();
 
