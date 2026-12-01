@@ -617,4 +617,204 @@ public class RoomSearchIntegrationTests
             }
         });
     }
+
+    [Test]
+    public async Task V1Rooms_WithCampusIdAndNoRadius_ReturnsAllCampusRoomsWithoutRadiusCap()
+    {
+        // Arrange: 1 room near ICTU (~0.6 km) and 1 room far away (~50 km)
+        _factory.RoomRepository.Upsert(new Room
+        {
+            Id = "v1-near",
+            Title = "Phòng gần ICTU",
+            Price = 1_800_000m,
+            Area = 22,
+            Address = "Z115, Thái Nguyên",
+            ThumbnailUrl = "https://cdn.test/near.jpg",
+            RoomType = "private",
+            Status = RoomStatus.Available,
+            IsVerified = true,
+            Latitude = 21.5900,
+            Longitude = 105.8100
+        });
+        _factory.RoomRepository.Upsert(new Room
+        {
+            Id = "v1-far",
+            Title = "Phòng xa ICTU",
+            Price = 1_500_000m,
+            Area = 20,
+            Address = "Phổ Yên, Thái Nguyên",
+            ThumbnailUrl = "https://cdn.test/far.jpg",
+            RoomType = "shared",
+            Status = RoomStatus.Available,
+            IsVerified = true,
+            Latitude = 21.4000,
+            Longitude = 105.8700
+        });
+
+        // Act: GET /api/v1/rooms?campusId=campus-ictu without radiusInKm
+        var response = await _client.GetAsync("/api/v1/rooms?campusId=campus-ictu");
+
+        // Assert
+        Assert.That(response.StatusCode, Is.EqualTo(HttpStatusCode.OK));
+        var result = await response.Content.ReadFromJsonAsync<PagedResult<RoomListingDto>>();
+        Assert.That(result, Is.Not.Null);
+        Assert.Multiple(() =>
+        {
+            Assert.That(result!.TotalCount, Is.EqualTo(2));
+            Assert.That(result.Items[0].Id, Is.EqualTo("v1-near"));
+            Assert.That(result.Items[1].Id, Is.EqualTo("v1-far"));
+            Assert.That(result.Items[0].MonthlyRent, Is.EqualTo(1_800_000m));
+            Assert.That(result.Items[0].AreaSquareMeters, Is.EqualTo(22));
+            Assert.That(result.Items[0].RoomType, Is.EqualTo("private"));
+            Assert.That(result.Items[0].ThumbnailUrl, Is.EqualTo("https://cdn.test/near.jpg"));
+            Assert.That(result.Items[0].Address, Is.EqualTo("Z115, Thái Nguyên"));
+            Assert.That(result.Items[0].DistanceToCampusKm, Is.Not.Null.And.LessThan(2.0));
+            Assert.That(result.Items[1].DistanceToCampusKm, Is.Not.Null.And.GreaterThan(15.0));
+        });
+    }
+
+    [Test]
+    public async Task V1Rooms_WithCampusIdAndUs04Filters_FiltersAndSortsDeterministically()
+    {
+        // Arrange
+        _factory.RoomRepository.Upsert(new Room
+        {
+            Id = "v1-match-1",
+            Title = "Phòng khép kín điều hòa",
+            Price = 2_200_000m,
+            Area = 25,
+            Address = "10 Z115",
+            ThumbnailUrl = "https://cdn.test/m1.jpg",
+            RoomType = "private",
+            Amenities = ["wifi", "aircon"],
+            Status = RoomStatus.Available,
+            IsVerified = true,
+            Latitude = 21.5860,
+            Longitude = 105.8080
+        });
+        _factory.RoomRepository.Upsert(new Room
+        {
+            Id = "v1-match-2",
+            Title = "Phòng khép kín rộng hơn",
+            Price = 2_500_000m,
+            Area = 32,
+            Address = "12 Z115",
+            ThumbnailUrl = "https://cdn.test/m2.jpg",
+            RoomType = "private",
+            Amenities = ["wifi", "aircon"],
+            Status = RoomStatus.Available,
+            IsVerified = true,
+            Latitude = 21.5870,
+            Longitude = 105.8090
+        });
+        _factory.RoomRepository.Upsert(new Room
+        {
+            Id = "v1-too-far",
+            Title = "Phòng khép kín xa",
+            Price = 2_000_000m,
+            Area = 28,
+            Address = "Hà Nội",
+            RoomType = "private",
+            Amenities = ["wifi", "aircon"],
+            Status = RoomStatus.Available,
+            IsVerified = true,
+            Latitude = 21.0285,
+            Longitude = 105.8542
+        });
+
+        // Act
+        var url = "/api/v1/rooms?campusId=campus-ictu&minPrice=2000000&maxPrice=2600000&minArea=24&maxArea=35&roomType=private&radiusInKm=3&amenities=wifi&amenities=aircon&sortBy=area&sortOrder=desc&page=1&pageSize=10";
+        var response = await _client.GetAsync(url);
+
+        // Assert
+        Assert.That(response.StatusCode, Is.EqualTo(HttpStatusCode.OK));
+        var result = await response.Content.ReadFromJsonAsync<PagedResult<RoomListingDto>>();
+        Assert.That(result, Is.Not.Null);
+        Assert.Multiple(() =>
+        {
+            Assert.That(result!.TotalCount, Is.EqualTo(2));
+            Assert.That(result.Items.Select(x => x.Id), Is.EqualTo(new[] { "v1-match-2", "v1-match-1" }));
+        });
+    }
+
+    [Test]
+    public async Task V1Rooms_WithUnknownCampusId_ReturnsNotFound()
+    {
+        var response = await _client.GetAsync("/api/v1/rooms?campusId=campus-does-not-exist");
+        Assert.That(response.StatusCode, Is.EqualTo(HttpStatusCode.NotFound));
+    }
+
+    [Test]
+    public async Task V1Rooms_WithoutCampusOrCoordinates_ReturnsNullDistanceToCampusKm()
+    {
+        _factory.RoomRepository.Upsert(new Room
+        {
+            Id = "v1-no-coords",
+            Title = "Phòng không cần tọa độ",
+            Price = 1_900_000m,
+            Area = 20,
+            Address = "Thái Nguyên",
+            RoomType = "private",
+            Status = RoomStatus.Available,
+            IsVerified = true
+        });
+
+        var response = await _client.GetAsync("/api/v1/rooms?minPrice=1500000");
+
+        Assert.That(response.StatusCode, Is.EqualTo(HttpStatusCode.OK));
+        var result = await response.Content.ReadFromJsonAsync<PagedResult<RoomListingDto>>();
+        Assert.That(result, Is.Not.Null);
+        Assert.Multiple(() =>
+        {
+            Assert.That(result!.TotalCount, Is.EqualTo(1));
+            Assert.That(result.Items[0].DistanceToCampusKm, Is.Null);
+        });
+    }
+
+    [Test]
+    public async Task V1Rooms_And_LegacyRooms_ReturnParityResultsWithRespectiveContracts()
+    {
+        _factory.RoomRepository.Upsert(new Room
+        {
+            Id = "parity-1",
+            Title = "Phòng Parity",
+            Price = 2_300_000m,
+            Area = 26,
+            Address = "55 Z115, Thái Nguyên",
+            ThumbnailUrl = "https://cdn.test/parity.jpg",
+            RoomType = "studio",
+            Amenities = ["wifi"],
+            Status = RoomStatus.Available,
+            IsVerified = true,
+            Latitude = 21.5880,
+            Longitude = 105.8090
+        });
+
+        var query = "minPrice=2000000&maxPrice=3000000&latitude=21.5852&longitude=105.8073&radiusInKm=5&sortBy=price_asc&pageSize=10";
+        var v1Response = await _client.GetAsync($"/api/v1/rooms?{query}");
+        var legacyResponse = await _client.GetAsync($"/api/rooms?{query}");
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(v1Response.StatusCode, Is.EqualTo(HttpStatusCode.OK));
+            Assert.That(legacyResponse.StatusCode, Is.EqualTo(HttpStatusCode.OK));
+        });
+
+        var v1Result = await v1Response.Content.ReadFromJsonAsync<PagedResult<RoomListingDto>>();
+        var legacyResult = await legacyResponse.Content.ReadFromJsonAsync<SearchRoomsResult>();
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(v1Result, Is.Not.Null);
+            Assert.That(legacyResult, Is.Not.Null);
+            Assert.That(v1Result!.TotalCount, Is.EqualTo(legacyResult!.TotalCount));
+            Assert.That(v1Result.Items[0].Id, Is.EqualTo(legacyResult.Items[0].Id));
+            Assert.That(v1Result.Items[0].MonthlyRent, Is.EqualTo(legacyResult.Items[0].Price));
+            Assert.That(v1Result.Items[0].AreaSquareMeters, Is.EqualTo(legacyResult.Items[0].Area));
+            Assert.That(v1Result.Items[0].DistanceToCampusKm, Is.EqualTo(legacyResult.Items[0].DistanceInKm));
+            Assert.That(v1Result.Items[0].Address, Is.EqualTo(legacyResult.Items[0].Address));
+            Assert.That(v1Result.Items[0].ThumbnailUrl, Is.EqualTo(legacyResult.Items[0].ThumbnailUrl));
+            Assert.That(v1Result.Items[0].RoomType, Is.EqualTo(legacyResult.Items[0].RoomType));
+        });
+    }
 }

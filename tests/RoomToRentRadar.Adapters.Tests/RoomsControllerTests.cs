@@ -116,27 +116,34 @@ public class RoomsControllerTests
     }
 
     [Fact]
-    public async Task Search_WhenValidQuery_ShouldReturnOkWithResult()
+    public async Task Search_WhenValidQuery_ShouldReturnOkWithAdaptedLegacyResult()
     {
         var query = new SearchRoomsQuery(minPrice: 1000000m, maxPrice: 3000000m);
-        var expectedResult = new SearchRoomsResult(
-            new List<RoomSummaryDto>
-            {
-                new("room-01", "Phòng đẹp", 2000000m, 25, "Khép kín", true, 1.5)
-            },
-            1, 1, 1, new List<string> { "MinPrice", "MaxPrice" });
+        var unifiedResult = new UnifiedRoomSearchResult(
+            new PagedResult<RoomListingDto>(
+                new List<RoomListingDto>
+                {
+                    new("room-01", "Phòng đẹp", 2000000m, "VND", 25, 1.5, true, "123 Street", "https://img.test/1.jpg", "", "Khép kín")
+                },
+                1, 10, 1),
+            new List<string> { "MinPrice", "MaxPrice" });
 
         _mockSearchUseCase
-            .Setup(u => u.ExecuteAsync(query, It.IsAny<CancellationToken>()))
-            .ReturnsAsync(expectedResult);
+            .Setup(u => u.ExecuteUnifiedAsync(query, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(unifiedResult);
 
+#pragma warning disable CS0618 // Testing deprecated legacy endpoint backward compatibility
         var result = await _controller.Search(query, CancellationToken.None);
+#pragma warning restore CS0618
 
         var okResult = Assert.IsType<OkObjectResult>(result);
         var searchResult = Assert.IsType<SearchRoomsResult>(okResult.Value);
         Assert.Equal(1, searchResult.TotalCount);
         Assert.Single(searchResult.Items);
-        _mockSearchUseCase.Verify(u => u.ExecuteAsync(query, It.IsAny<CancellationToken>()), Times.Once);
+        Assert.Equal(2000000m, searchResult.Items[0].Price);
+        Assert.Equal(25, searchResult.Items[0].Area);
+        Assert.Equal(1.5, searchResult.Items[0].DistanceInKm);
+        _mockSearchUseCase.Verify(u => u.ExecuteUnifiedAsync(query, It.IsAny<CancellationToken>()), Times.Once);
     }
 
     [Fact]
@@ -145,10 +152,12 @@ public class RoomsControllerTests
         var query = new SearchRoomsQuery(minPrice: 3000000m, maxPrice: 1000000m);
 
         _mockSearchUseCase
-            .Setup(u => u.ExecuteAsync(query, It.IsAny<CancellationToken>()))
+            .Setup(u => u.ExecuteUnifiedAsync(query, It.IsAny<CancellationToken>()))
             .ThrowsAsync(new ArgumentException("MinPrice cannot be greater than MaxPrice."));
 
+#pragma warning disable CS0618 // Testing deprecated legacy endpoint backward compatibility
         var result = await _controller.Search(query, CancellationToken.None);
+#pragma warning restore CS0618
 
         var badRequestResult = Assert.IsType<BadRequestObjectResult>(result);
         var problem = Assert.IsType<ProblemDetails>(badRequestResult.Value);
@@ -174,5 +183,15 @@ public class RoomsControllerTests
         _mockRoutingService.Verify(
             service => service.GetRouteForRoomAsync("room-01", 21.0368, 105.8342, It.IsAny<CancellationToken>()),
             Times.Once);
+    }
+
+    [Fact]
+    public void Search_ShouldBeMarkedObsoleteForLegacyDeprecation()
+    {
+        var method = typeof(RoomsController).GetMethod(nameof(RoomsController.Search));
+        Assert.NotNull(method);
+        var obsoleteAttr = method!.GetCustomAttributes(typeof(ObsoleteAttribute), inherit: false).FirstOrDefault() as ObsoleteAttribute;
+        Assert.NotNull(obsoleteAttr);
+        Assert.Contains("api/v1/rooms", obsoleteAttr!.Message);
     }
 }

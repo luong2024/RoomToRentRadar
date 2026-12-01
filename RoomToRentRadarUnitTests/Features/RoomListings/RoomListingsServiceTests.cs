@@ -133,7 +133,7 @@ public class RoomListingsServiceTests
     }
 
     [Test]
-    public async Task GetRoomListingsAsync_WhenSearchProvided_CallsV1RoomsWithSupportedListingContractOnly()
+    public async Task GetRoomListingsAsync_WhenSearchProvided_CallsV1RoomsWithKeywordQuery()
     {
         // Arrange
         string? capturedEndpoint = null;
@@ -149,7 +149,7 @@ public class RoomListingsServiceTests
 
         // Assert
         Assert.That(capturedEndpoint, Is.EqualTo(
-            "api/v1/rooms?campusId=campus-ictu&page=1&pageSize=6&sortBy=distance&sortOrder=asc"));
+            "api/v1/rooms?campusId=campus-ictu&page=1&pageSize=6&sortBy=distance&sortOrder=asc&keyword=air%20conditioner%20%26%20loft"));
     }
 
     [TestCase(null)]
@@ -201,7 +201,7 @@ public class RoomListingsServiceTests
     }
 
     [Test]
-    public async Task GetRoomListingsAsync_WhenFilterProvided_CallsV1RoomsWithSupportedListingContractAndPreservesServerOrder()
+    public async Task GetRoomListingsAsync_WhenFilterProvided_CallsV1RoomsWithUnifiedFilterParamsAndPreservesServerOrder()
     {
         // Arrange
         string? capturedEndpoint = null;
@@ -235,9 +235,67 @@ public class RoomListingsServiceTests
         {
             Assert.That(
                 capturedEndpoint,
-                Is.EqualTo("api/v1/rooms?campusId=campus-ictu&page=1&pageSize=6&sortBy=price&sortOrder=asc"));
+                Is.EqualTo("api/v1/rooms?campusId=campus-ictu&page=1&pageSize=6&sortBy=price&sortOrder=asc&keyword=z115&minPrice=1000000&maxPrice=2000000&roomType=private&amenities=aircon&amenities=wifi"));
             Assert.That(result.Items.Select(r => r.Id), Is.EqualTo(new[] { "room-1", "room-2" }));
             Assert.That(result.TotalCount, Is.EqualTo(2));
+        });
+    }
+
+    [Test]
+    public async Task SearchRoomsAsync_CallsUnifiedV1RoomsEndpointAndMapsUnifiedDto()
+    {
+        // Arrange
+        string? capturedEndpoint = null;
+        var fakeApiClient = new FakeApiClient(endpoint =>
+        {
+            capturedEndpoint = endpoint;
+            return new PagedResponse<RoomListingApiDto>(
+                Items:
+                [
+                    new RoomListingApiDto
+                    {
+                        Id = "room-u1",
+                        Title = "Phòng trọ mới",
+                        MonthlyRent = 2_200_000m,
+                        AreaSquareMeters = 24,
+                        Address = "99 Z115, Thái Nguyên",
+                        ThumbnailUrl = "https://cdn.test/u1.jpg",
+                        DistanceToCampusKm = null,
+                        RoomType = "private",
+                        IsVerified = true,
+                        Amenities = ["wifi"]
+                    }
+                ],
+                Page: 1,
+                PageSize: 10,
+                TotalCount: 1);
+        });
+        var service = new RoomListingsService(fakeApiClient);
+        var criteria = new RoomSearchCriteria
+        {
+            MinPrice = 1_500_000m,
+            MaxPrice = 2_500_000m,
+            MinArea = 20,
+            RoomType = "private",
+            PageNumber = 1,
+            PageSize = 10
+        };
+
+        // Act
+        var result = await service.SearchRoomsAsync(criteria);
+
+        // Assert
+        Assert.Multiple(() =>
+        {
+            Assert.That(capturedEndpoint, Does.StartWith("api/v1/rooms?"));
+            Assert.That(capturedEndpoint, Does.Not.Contain("api/rooms?"));
+            Assert.That(result.TotalCount, Is.EqualTo(1));
+            Assert.That(result.Items, Has.Count.EqualTo(1));
+            Assert.That(result.Items[0].Price, Is.EqualTo(2_200_000m));
+            Assert.That(result.Items[0].Area, Is.EqualTo(24));
+            Assert.That(result.Items[0].Address, Is.EqualTo("99 Z115, Thái Nguyên"));
+            Assert.That(result.Items[0].ThumbnailUrl, Is.EqualTo("https://cdn.test/u1.jpg"));
+            Assert.That(result.Items[0].DistanceInKm, Is.Null);
         });
     }
 

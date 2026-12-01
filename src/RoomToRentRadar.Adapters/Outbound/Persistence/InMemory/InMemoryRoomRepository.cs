@@ -227,10 +227,16 @@ public class InMemoryRoomRepository : IRoomRepository
         {
             "priceasc" or "price_asc" => filtered.OrderBy(r => r.Price).ThenBy(r => r.Id, StringComparer.Ordinal),
             "pricedesc" or "price_desc" => filtered.OrderByDescending(r => r.Price).ThenBy(r => r.Id, StringComparer.Ordinal),
+            "areaasc" or "area_asc" => filtered.OrderBy(r => r.Area).ThenBy(r => r.Id, StringComparer.Ordinal),
+            "areadesc" or "area_desc" => filtered.OrderByDescending(r => r.Area).ThenByDescending(r => r.Id, StringComparer.Ordinal),
             "distanceasc" or "distance_asc" when query.Latitude.HasValue && query.Longitude.HasValue =>
                 filtered.OrderBy(r => (r.Latitude.HasValue && r.Longitude.HasValue)
                     ? CalculateHaversineDistanceKm(query.Latitude.Value, query.Longitude.Value, r.Latitude.Value, r.Longitude.Value)
                     : double.MaxValue).ThenBy(r => r.Id, StringComparer.Ordinal),
+            "distancedesc" or "distance_desc" when query.Latitude.HasValue && query.Longitude.HasValue =>
+                filtered.OrderByDescending(r => (r.Latitude.HasValue && r.Longitude.HasValue)
+                    ? CalculateHaversineDistanceKm(query.Latitude.Value, query.Longitude.Value, r.Latitude.Value, r.Longitude.Value)
+                    : double.MinValue).ThenBy(r => r.Id, StringComparer.Ordinal),
             "newest" => filtered.OrderByDescending(r => r.CreatedAt).ThenByDescending(r => r.Id, StringComparer.Ordinal),
             _ => filtered.OrderBy(r => r.Id, StringComparer.Ordinal)
         };

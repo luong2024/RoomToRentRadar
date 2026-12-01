@@ -1,4 +1,5 @@
 using RoomToRentRadar.Application.DTOs;
+using RoomToRentRadar.Application.Exceptions;
 using RoomToRentRadar.Application.Ports.Inbound;
 using RoomToRentRadar.Application.Ports.Outbound;
 using RoomToRentRadar.Domain.Entities;
@@ -12,61 +13,170 @@ public class SearchRoomsUseCase : ISearchRoomsUseCase
     public const int MaxPageNumber = 100_000;
 
     private readonly IRoomRepository _roomRepository;
+    private readonly ICampusRepository? _campusRepository;
 
-    public SearchRoomsUseCase(IRoomRepository roomRepository)
+    public SearchRoomsUseCase(
+        IRoomRepository roomRepository,
+        ICampusRepository? campusRepository = null)
     {
         _roomRepository = roomRepository ?? throw new ArgumentNullException(nameof(roomRepository));
+        _campusRepository = campusRepository;
     }
 
     public async Task<SearchRoomsResult> ExecuteAsync(
         SearchRoomsQuery query,
         CancellationToken cancellationToken = default)
     {
+        var unified = await ExecuteUnifiedAsync(query, cancellationToken);
+
+        var legacyItems = unified.Listings.Items
+            .Select(item => new RoomSummaryDto(
+                item.Id,
+                item.Title,
+                item.MonthlyRent,
+                item.AreaSquareMeters,
+                item.RoomType,
+                item.IsVerified,
+                item.DistanceToCampusKm,
+                item.Address,
+                item.ThumbnailUrl,
+                item.Amenities,
+                item.CreatedAt))
+            .ToList();
+
+        return new SearchRoomsResult(
+            legacyItems,
+            unified.TotalCount,
+            unified.TotalPages,
+            unified.CurrentPage,
+            unified.ActiveFilters);
+    }
+
+    public async Task<UnifiedRoomSearchResult> ExecuteUnifiedAsync(
+        SearchRoomsQuery query,
+        CancellationToken cancellationToken = default)
+    {
         query ??= new SearchRoomsQuery();
 
-        if (!string.IsNullOrWhiteSpace(query.Keyword))
+        var normalizedKeyword = string.IsNullOrWhiteSpace(query.Keyword) ? null : query.Keyword.Trim();
+        var normalizedCampusId = string.IsNullOrWhiteSpace(query.CampusId) ? null : query.CampusId.Trim();
+
+        ValidateCoordinates(query.Latitude, query.Longitude);
+
+        var effectiveLatitude = query.Latitude;
+        var effectiveLongitude = query.Longitude;
+
+        if (normalizedCampusId is not null && _campusRepository is not null)
         {
-            query = query with { Keyword = query.Keyword.Trim() };
-        }
-        else if (query.Keyword != null)
-        {
-            query = query with { Keyword = null };
+            var campus = await _campusRepository.GetByIdAsync(normalizedCampusId, cancellationToken);
+            if (campus is null)
+            {
+                throw new CampusNotFoundException(normalizedCampusId);
+            }
+
+            if (!effectiveLatitude.HasValue && !effectiveLongitude.HasValue)
+            {
+                effectiveLatitude = campus.Location.Latitude;
+                effectiveLongitude = campus.Location.Longitude;
+            }
         }
 
-        ValidateQuery(query);
+        var normalizedSortBy = NormalizeSortBy(query.SortBy, query.SortOrder);
 
-        var (items, totalCount) = await _roomRepository.SearchAsync(query, cancellationToken);
+        var resolvedQuery = query with
+        {
+            Keyword = normalizedKeyword,
+            CampusId = normalizedCampusId,
+            Latitude = effectiveLatitude,
+            Longitude = effectiveLongitude,
+            SortBy = normalizedSortBy
+        };
+
+        ValidateQuery(resolvedQuery);
+
+        var (items, totalCount) = await _roomRepository.SearchAsync(resolvedQuery, cancellationToken);
 
         // AC4: Bắt buộc chỉ trả về các phòng có Status == Available và IsVerified == true
         var validRooms = items
             .Where(r => r.Status == RoomStatus.Available && r.IsVerified)
             .ToList();
 
-        var dtos = validRooms.Select(r => new RoomSummaryDto(
-            r.Id,
-            r.Title,
-            r.Price,
-            r.Area,
-            r.RoomType,
-            r.IsVerified,
-            CalculateHaversineDistanceKm(query.Latitude, query.Longitude, r.Latitude, r.Longitude),
-            r.Address,
-            r.ThumbnailUrl,
-            r.Amenities,
-            r.CreatedAt != default ? new DateTimeOffset(r.CreatedAt, TimeSpan.Zero) : DateTimeOffset.UtcNow
+        var dtos = validRooms.Select(r => new RoomListingDto(
+            Id: r.Id,
+            Title: r.Title,
+            MonthlyRent: r.Price,
+            Currency: "VND",
+            AreaSquareMeters: r.Area,
+            DistanceToCampusKm: CalculateHaversineDistanceKm(resolvedQuery.Latitude, resolvedQuery.Longitude, r.Latitude, r.Longitude),
+            IsVerified: r.IsVerified,
+            Address: r.Address,
+            ThumbnailUrl: r.ThumbnailUrl,
+            CampusId: normalizedCampusId ?? string.Empty,
+            RoomType: r.RoomType,
+            Amenities: r.Amenities,
+            CreatedAt: r.CreatedAt != default ? new DateTimeOffset(r.CreatedAt, TimeSpan.Zero) : DateTimeOffset.UtcNow
         )).ToList();
 
-        var pageSize = Math.Clamp(query.PageSize <= 0 ? DefaultPageSize : query.PageSize, 1, MaxPageSize);
-        var currentPage = Math.Max(1, query.PageNumber);
-        var totalPages = totalCount == 0 ? 0 : (int)Math.Ceiling((double)totalCount / pageSize);
-        var activeFilters = DetermineActiveFilters(query);
+        var pageSize = Math.Clamp(resolvedQuery.PageSize <= 0 ? DefaultPageSize : resolvedQuery.PageSize, 1, MaxPageSize);
+        var currentPage = Math.Max(1, resolvedQuery.PageNumber);
+        var activeFilters = DetermineActiveFilters(resolvedQuery);
 
-        return new SearchRoomsResult(
-            dtos,
-            totalCount,
-            totalPages,
-            currentPage,
+        return new UnifiedRoomSearchResult(
+            new PagedResult<RoomListingDto>(dtos, currentPage, pageSize, totalCount),
             activeFilters);
+    }
+
+    private static void ValidateCoordinates(double? latitude, double? longitude)
+    {
+        if (latitude.HasValue != longitude.HasValue)
+        {
+            throw new ArgumentException("Cần cung cấp đầy đủ cả Latitude và Longitude.");
+        }
+
+        if (latitude.HasValue && (!double.IsFinite(latitude.Value) || latitude.Value < -90 || latitude.Value > 90))
+        {
+            throw new ArgumentException("Latitude không hợp lệ (-90 đến 90).");
+        }
+
+        if (longitude.HasValue && (!double.IsFinite(longitude.Value) || longitude.Value < -180 || longitude.Value > 180))
+        {
+            throw new ArgumentException("Longitude không hợp lệ (-180 đến 180).");
+        }
+    }
+
+    private static string? NormalizeSortBy(string? sortBy, string? sortOrder)
+    {
+        if (!string.IsNullOrWhiteSpace(sortOrder))
+        {
+            var normalizedOrder = sortOrder.Trim().ToLowerInvariant();
+            if (normalizedOrder is not ("asc" or "desc"))
+            {
+                throw new ArgumentException("SortOrder phải là 'asc' hoặc 'desc'.");
+            }
+        }
+
+        if (string.IsNullOrWhiteSpace(sortBy))
+        {
+            return null;
+        }
+
+        var desc = string.Equals(sortOrder?.Trim(), "desc", StringComparison.OrdinalIgnoreCase);
+        var token = sortBy.Trim().ToLowerInvariant();
+
+        return token switch
+        {
+            "distance" => desc ? "distance_desc" : "distance_asc",
+            "price" => desc ? "price_desc" : "price_asc",
+            "area" => desc ? "area_desc" : "area_asc",
+            "priceasc" or "price_asc" => "price_asc",
+            "pricedesc" or "price_desc" => "price_desc",
+            "areaasc" or "area_asc" => "area_asc",
+            "areadesc" or "area_desc" => "area_desc",
+            "distanceasc" or "distance_asc" => "distance_asc",
+            "distancedesc" or "distance_desc" => "distance_desc",
+            "newest" => "newest",
+            _ => throw new ArgumentException($"SortBy '{sortBy}' không hợp lệ.")
+        };
     }
 
     private static void ValidateQuery(SearchRoomsQuery query)
@@ -131,22 +241,13 @@ public class SearchRoomsUseCase : ISearchRoomsUseCase
             throw new ArgumentException("Tọa độ Latitude và Longitude là bắt buộc khi sử dụng lọc theo bán kính RadiusInKm.");
         }
 
-        var isDistanceSort = string.Equals(query.SortBy, "DistanceAsc", StringComparison.OrdinalIgnoreCase) ||
-                             string.Equals(query.SortBy, "distance_asc", StringComparison.OrdinalIgnoreCase);
+        var isDistanceSort = string.Equals(query.SortBy, "distance_asc", StringComparison.OrdinalIgnoreCase) ||
+                             string.Equals(query.SortBy, "distance_desc", StringComparison.OrdinalIgnoreCase) ||
+                             string.Equals(query.SortBy, "DistanceAsc", StringComparison.OrdinalIgnoreCase);
 
         if (isDistanceSort && (!query.Latitude.HasValue || !query.Longitude.HasValue))
         {
             throw new ArgumentException("Tọa độ Latitude và Longitude là bắt buộc khi sắp xếp theo khoảng cách.");
-        }
-
-        if (query.Latitude.HasValue && (query.Latitude.Value < -90 || query.Latitude.Value > 90))
-        {
-            throw new ArgumentException("Latitude không hợp lệ (-90 đến 90).");
-        }
-
-        if (query.Longitude.HasValue && (query.Longitude.Value < -180 || query.Longitude.Value > 180))
-        {
-            throw new ArgumentException("Longitude không hợp lệ (-180 đến 180).");
         }
     }
 

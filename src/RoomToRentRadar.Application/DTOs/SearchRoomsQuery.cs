@@ -13,6 +13,8 @@ public record SearchRoomsQuery
     public double? RadiusInKm { get; init; }
     public string? SortBy { get; init; }
     public IReadOnlyList<string>? Amenities { get; init; }
+    public string? CampusId { get; init; }
+    public string? SortOrder { get; init; }
     public int PageNumber { get; init; } = 1;
     public int PageSize { get; init; } = 10;
 

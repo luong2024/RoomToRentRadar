@@ -1,6 +1,7 @@
 namespace RoomToRentRadar.Adapters.Tests;
 
 using Microsoft.AspNetCore.Mvc;
+using RoomToRentRadar.Adapters.Inbound.WebApi.Contracts;
 using RoomToRentRadar.Adapters.Inbound.WebApi.Controllers;
 using RoomToRentRadar.Application.DTOs;
 using RoomToRentRadar.Application.Exceptions;
@@ -9,13 +10,13 @@ using RoomToRentRadar.Application.Ports.Inbound;
 [TestFixture]
 public class RoomListingsControllerTests
 {
-    private FakeGetRoomListingsUseCase _useCase = null!;
+    private FakeSearchRoomsUseCase _useCase = null!;
     private RoomListingsController _controller = null!;
 
     [SetUp]
     public void Setup()
     {
-        _useCase = new FakeGetRoomListingsUseCase();
+        _useCase = new FakeSearchRoomsUseCase();
         _controller = new RoomListingsController(_useCase);
     }
 
@@ -32,11 +33,14 @@ public class RoomListingsControllerTests
             true,
             "123 Street",
             null,
-            "campus-ictu");
+            "campus-ictu",
+            "private");
 
-        _useCase.ResultToReturn = new PagedResult<RoomListingDto>([sampleDto], 1, 20, 1);
+        _useCase.UnifiedResultToReturn = new UnifiedRoomSearchResult(
+            new PagedResult<RoomListingDto>([sampleDto], 1, 20, 1),
+            []);
 
-        var query = new GetRoomListingsQuery("campus-ictu");
+        var query = new GetRoomsQuery { CampusId = "campus-ictu" };
         var actionResult = await _controller.GetRoomsAsync(query, CancellationToken.None);
 
         Assert.That(actionResult, Is.InstanceOf<OkObjectResult>());
@@ -47,6 +51,7 @@ public class RoomListingsControllerTests
         {
             Assert.That(pagedResult.TotalCount, Is.EqualTo(1));
             Assert.That(pagedResult.Items[0].Title, Is.EqualTo("Cozy Room"));
+            Assert.That(pagedResult.Items[0].RoomType, Is.EqualTo("private"));
         });
     }
 
@@ -55,7 +60,7 @@ public class RoomListingsControllerTests
     {
         _useCase.ExceptionToThrow = new ValidationException("CampusId", "Campus ID is required.");
 
-        var query = new GetRoomListingsQuery(string.Empty);
+        var query = new GetRoomsQuery { CampusId = string.Empty };
         var actionResult = await _controller.GetRoomsAsync(query, CancellationToken.None);
 
         Assert.That(actionResult, Is.InstanceOf<BadRequestObjectResult>());
@@ -66,29 +71,29 @@ public class RoomListingsControllerTests
     [Test]
     public async Task GetRoomsAsync_WhenSortByIsInvalid_ShouldReturnBadRequest()
     {
-        _useCase.ExceptionToThrow = new ValidationException("SortBy", "SortBy must be one of: distance, price, area.");
+        _useCase.ExceptionToThrow = new ArgumentException("SortBy 'invalid' không hợp lệ.");
 
-        var query = new GetRoomListingsQuery("campus-ictu", SortBy: "invalid");
+        var query = new GetRoomsQuery { CampusId = "campus-ictu", SortBy = "invalid" };
         var actionResult = await _controller.GetRoomsAsync(query, CancellationToken.None);
 
         Assert.That(actionResult, Is.InstanceOf<BadRequestObjectResult>());
         var badRequest = (BadRequestObjectResult)actionResult;
         var details = (ValidationProblemDetails)badRequest.Value!;
-        Assert.That(details.Errors.ContainsKey("SortBy"), Is.True);
+        Assert.That(details.Detail, Does.Contain("SortBy"));
     }
 
     [Test]
     public async Task GetRoomsAsync_WhenSortOrderIsInvalid_ShouldReturnBadRequest()
     {
-        _useCase.ExceptionToThrow = new ValidationException("SortOrder", "SortOrder must be either 'asc' or 'desc'.");
+        _useCase.ExceptionToThrow = new ArgumentException("SortOrder phải là 'asc' hoặc 'desc'.");
 
-        var query = new GetRoomListingsQuery("campus-ictu", SortOrder: "descending");
+        var query = new GetRoomsQuery { CampusId = "campus-ictu", SortOrder = "descending" };
         var actionResult = await _controller.GetRoomsAsync(query, CancellationToken.None);
 
         Assert.That(actionResult, Is.InstanceOf<BadRequestObjectResult>());
         var badRequest = (BadRequestObjectResult)actionResult;
         var details = (ValidationProblemDetails)badRequest.Value!;
-        Assert.That(details.Errors.ContainsKey("SortOrder"), Is.True);
+        Assert.That(details.Detail, Does.Contain("SortOrder"));
     }
 
     [Test]
@@ -96,7 +101,7 @@ public class RoomListingsControllerTests
     {
         _useCase.ExceptionToThrow = new CampusNotFoundException("unknown-campus");
 
-        var query = new GetRoomListingsQuery("unknown-campus");
+        var query = new GetRoomsQuery { CampusId = "unknown-campus" };
         var actionResult = await _controller.GetRoomsAsync(query, CancellationToken.None);
 
         Assert.That(actionResult, Is.InstanceOf<NotFoundObjectResult>());
@@ -176,19 +181,24 @@ public class RoomListingsControllerTests
         }
     }
 
-    private sealed class FakeGetRoomListingsUseCase : IGetRoomListingsUseCase
+    private sealed class FakeSearchRoomsUseCase : ISearchRoomsUseCase
     {
-        public PagedResult<RoomListingDto>? ResultToReturn { get; set; }
+        public UnifiedRoomSearchResult? UnifiedResultToReturn { get; set; }
         public Exception? ExceptionToThrow { get; set; }
 
-        public Task<PagedResult<RoomListingDto>> ExecuteAsync(GetRoomListingsQuery query, CancellationToken cancellationToken = default)
+        public Task<SearchRoomsResult> ExecuteAsync(SearchRoomsQuery query, CancellationToken cancellationToken = default) =>
+            throw new NotImplementedException();
+
+        public Task<UnifiedRoomSearchResult> ExecuteUnifiedAsync(SearchRoomsQuery query, CancellationToken cancellationToken = default)
         {
             if (ExceptionToThrow is not null)
             {
                 throw ExceptionToThrow;
             }
 
-            return Task.FromResult(ResultToReturn ?? new PagedResult<RoomListingDto>([], 1, 20, 0));
+            return Task.FromResult(UnifiedResultToReturn ?? new UnifiedRoomSearchResult(
+                new PagedResult<RoomListingDto>([], 1, 20, 0),
+                []));
         }
     }
 }

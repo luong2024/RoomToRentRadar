@@ -2,6 +2,7 @@ using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.RateLimiting;
+using RoomToRentRadar.Adapters.Inbound.WebApi.Contracts;
 using RoomToRentRadar.Adapters.Inbound.WebApi.RateLimiting;
 using RoomToRentRadar.Application.DTOs;
 using RoomToRentRadar.Application.Exceptions;
@@ -29,21 +30,23 @@ public class RoomsController : ControllerBase
     }
 
     /// <summary>
-    /// Tìm kiếm danh sách phòng trọ theo các tiêu chí lọc (giá, diện tích, loại phòng, từ khóa, bán kính/khoảng cách).
+    /// [DEPRECATED] Tìm kiếm danh sách phòng trọ theo các tiêu chí lọc. Vui lòng chuyển sang sử dụng GET /api/v1/rooms.
     /// </summary>
+    /// <remarks>Deprecated: Endpoint này được giữ lại tạm thời để tương thích ngược. Hãy sử dụng GET /api/v1/rooms.</remarks>
     /// <param name="query">Các tham số lọc và phân trang</param>
     /// <param name="cancellationToken">Token huỷ thao tác</param>
     /// <returns>Kết quả tìm kiếm bao gồm danh sách phòng, tổng số lượng, số trang và các bộ lọc đang kích hoạt</returns>
     [HttpGet]
     [AllowAnonymous]
+    [Obsolete("Deprecated: Use GET /api/v1/rooms instead. This legacy endpoint will be removed in a future release.")]
     [ProducesResponseType(typeof(SearchRoomsResult), StatusCodes.Status200OK)]
     [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status400BadRequest)]
     public async Task<IActionResult> Search([FromQuery] SearchRoomsQuery query, CancellationToken cancellationToken)
     {
         try
         {
-            var result = await _searchRoomsUseCase.ExecuteAsync(query, cancellationToken);
-            return Ok(result);
+            var unified = await _searchRoomsUseCase.ExecuteUnifiedAsync(query, cancellationToken);
+            return Ok(LegacyRoomSearchAdapter.ToLegacyResult(unified));
         }
         catch (ArgumentException ex)
         {
@@ -51,6 +54,15 @@ public class RoomsController : ControllerBase
             {
                 Status = StatusCodes.Status400BadRequest,
                 Title = "Yêu cầu không hợp lệ",
+                Detail = ex.Message
+            });
+        }
+        catch (CampusNotFoundException ex)
+        {
+            return NotFound(new ProblemDetails
+            {
+                Status = StatusCodes.Status404NotFound,
+                Title = "Campus không tồn tại",
                 Detail = ex.Message
             });
         }

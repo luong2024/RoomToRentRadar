@@ -413,8 +413,12 @@ public class CosmosRoomRepository : IRoomRepository
         {
             "priceasc" or "price_asc" => "ORDER BY c.price ASC, c.id ASC",
             "pricedesc" or "price_desc" => "ORDER BY c.price DESC, c.id DESC",
+            "areaasc" or "area_asc" => "ORDER BY c.area ASC",
+            "areadesc" or "area_desc" => "ORDER BY c.area DESC",
             "distanceasc" or "distance_asc" when query.Latitude.HasValue && query.Longitude.HasValue =>
                 "ORDER BY ST_DISTANCE(c.location, @location) ASC",
+            "distancedesc" or "distance_desc" when query.Latitude.HasValue && query.Longitude.HasValue =>
+                "ORDER BY ST_DISTANCE(c.location, @location) DESC",
             "newest" => "ORDER BY c.createdAt DESC, c.id DESC",
             _ => "ORDER BY c.id ASC"
         };
