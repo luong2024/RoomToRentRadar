@@ -544,7 +544,7 @@ public class RoomDetailPageModelTests
     }
 
     [Test]
-    public async Task ReportListingAsync_WhenTapped_DisplaysComingSoonToast()
+    public async Task ReportListingAsync_WhenTapped_NavigatesToReportRoute()
     {
         // Arrange
         var testRoom = CreateSampleRoom(
@@ -566,8 +566,7 @@ public class RoomDetailPageModelTests
         await _sut.ReportListingAsync();
 
         // Assert
-        await _deviceActions.Received(1).DisplayToastAsync(AppResources.GetString("RoomDetail_ReportComingSoon"));
-        await _navigation.DidNotReceive().GoToAsync(Arg.Any<string>(), Arg.Any<IDictionary<string, object>?>());
+        await _navigation.Received(1).GoToAsync($"{AppRoutes.RoomReport}?roomId=room-test-1");
     }
 
     [Test]
@@ -652,6 +651,34 @@ public class RoomDetailPageModelTests
 
         Assert.DoesNotThrowAsync(() => _sut.ToggleFavouriteAsync());
         Assert.That(_sut.IsFavourite, Is.False);
+    }
+
+    [TestCase(ListingStatus.Rented)]
+    [TestCase(ListingStatus.Unpublished)]
+    public async Task ReportListingAsync_WhenRoomIsUnavailable_StillNavigatesToReportRoute(ListingStatus status)
+    {
+        // Arrange (US12 AC1: report action available on every viewable listing)
+        var testRoom = CreateSampleRoom(
+            status: status,
+            isVerified: true,
+            monthlyRent: 1800000,
+            deposit: 1800000,
+            areaM2: 18.0,
+            maxOccupants: 1,
+            furnishing: Furnishing.Basic,
+            availableFrom: null,
+            distanceKm: 1.6,
+            landlordPhone: null);
+
+        _roomGateway.GetRoomDetailAsync("room-test-1", "ictu").Returns(testRoom);
+        await _sut.InitializeAsync();
+
+        // Act
+        await _sut.ReportListingAsync();
+
+        // Assert
+        Assert.That(_sut.IsUnavailable, Is.True);
+        await _navigation.Received(1).GoToAsync($"{AppRoutes.RoomReport}?roomId=room-test-1");
     }
 
     [Test]

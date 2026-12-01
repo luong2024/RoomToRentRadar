@@ -867,7 +867,8 @@ public partial class RoomDetailPageModel : ObservableObject, IDisposable
     public Task ReportListingAsync()
     {
         if (Room == null) return Task.CompletedTask;
-        return _deviceActions.DisplayToastAsync(AppResources.GetString("RoomDetail_ReportComingSoon"));
+        var route = $"{AppRoutes.RoomReport}?roomId={Uri.EscapeDataString(Room.Id)}";
+        return _navigation.GoToAsync(route);
     }
 
     [RelayCommand]
