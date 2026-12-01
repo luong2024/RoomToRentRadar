@@ -1,7 +1,6 @@
 using System.Collections.ObjectModel;
 using System.ComponentModel;
 using System.Globalization;
-using System.Net;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using RoomToRentRadar.Client.Adapters.Abstractions;
@@ -217,11 +216,6 @@ public partial class RoomGalleryPageModel : ObservableObject, IDisposable
         catch (ApiException apiEx) when (apiEx.IsNetworkError)
         {
             HandleOffline();
-        }
-        catch (ApiException apiEx) when (apiEx.StatusCode == HttpStatusCode.NotFound)
-        {
-            HasError = true;
-            ErrorMessage = AppResources.GetString("Gallery_LoadErrorMessage");
         }
         catch (HttpRequestException)
         {

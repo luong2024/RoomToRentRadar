@@ -1130,9 +1130,6 @@
   <data name="Gallery_EmptyMessage" xml:space="preserve">
     <value>Tin đăng này chưa có ảnh.</value>
   </data>
-  <data name="Gallery_ImageLoadError" xml:space="preserve">
-    <value>Không tải được ảnh này</value>
-  </data>
   <data name="Gallery_Loading360" xml:space="preserve">
     <value>Đang tải chế độ 360°…</value>
   </data>

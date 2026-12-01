@@ -1129,9 +1129,6 @@
   <data name="Gallery_EmptyMessage" xml:space="preserve">
     <value>This listing has no photos.</value>
   </data>
-  <data name="Gallery_ImageLoadError" xml:space="preserve">
-    <value>Couldn't load this photo</value>
-  </data>
   <data name="Gallery_Loading360" xml:space="preserve">
     <value>Loading 360° view…</value>
   </data>
