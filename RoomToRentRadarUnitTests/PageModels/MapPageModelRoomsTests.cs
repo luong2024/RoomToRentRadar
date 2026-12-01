@@ -389,7 +389,73 @@ public partial class MapPageModelTests
         {
             Assert.That(_model.ListRooms, Is.Empty);
             Assert.That(_model.ShowListEmpty, Is.True);
+            Assert.That(_model.ListTitle, Is.EqualTo("0 rooms"));
+            Assert.That(_model.ListEmptyText, Is.EqualTo(AppResources.GetString("Map_NoResults")));
         });
+    }
+
+    [Test]
+    public async Task List_WhenViewTooLargeToSearch_AsksToZoomIn()
+    {
+        _answer = _ => Task.FromResult(Result(0));
+        await ClearTriangleWhileZoomedOutAsync();
+
+        _model.ShowRoomListCommand.Execute(null);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(_model.ShowList, Is.True);
+            Assert.That(_model.ShowListEmpty, Is.True);
+            Assert.That(_model.ListTitle, Is.EqualTo("Zoom in to search"));
+            Assert.That(_model.ListEmptyText, Is.EqualTo("Zoom in to search"));
+        });
+
+        LocalizedStrings.Instance.SetCulture(new CultureInfo("vi-VN"));
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(_model.ListTitle, Is.EqualTo("Phóng to để tìm"));
+            Assert.That(_model.ListEmptyText, Is.EqualTo("Phóng to để tìm"));
+        });
+    }
+
+    [Test]
+    public async Task List_OfAnEmptyRadiusViewedFromFarAway_StillSaysThereAreNoRooms()
+    {
+        _answer = _ => Task.FromResult(Result(0));
+        await OpenAsync();
+        await _model.SelectRadiusCommand.ExecuteAsync(_model.RadiusChips[1]);
+        await _model.ViewportChangedCommand.ExecuteAsync(ZoomedOut);
+
+        _model.ShowRoomListCommand.Execute(null);
+
+        // The radius was searched and holds nothing; the size of the view has nothing to do with it.
+        Assert.Multiple(() =>
+        {
+            Assert.That(_model.ListTitle, Is.EqualTo("0 rooms"));
+            Assert.That(_model.ListEmptyText, Does.StartWith("No rooms here yet"));
+        });
+    }
+
+    [Test]
+    public async Task TruncatedList_HidesNoticeAtOnePlaceAndShowsItAgainInFullList()
+    {
+        _answer = _ => Task.FromResult(new AreaSearchResultDto(
+            [Room("a", 2_500_000), Room("b", 950_000), Room("c", 3_000_000, 21.60, 105.82)],
+            350,
+            Truncated: true));
+        await OpenAsync();
+
+        _model.ShowRoomListCommand.Execute(null);
+        Assert.That(_model.ShowListTruncated, Is.True);
+
+        _model.HandleBack();
+        await _model.TapPinCommand.ExecuteAsync(Cluster(Pin("c"), Pin("a")));
+        Assert.That(_model.ShowListTruncated, Is.False);
+
+        _model.HandleBack();
+        _model.ShowRoomListCommand.Execute(null);
+        Assert.That(_model.ShowListTruncated, Is.True);
     }
 
     [Test]

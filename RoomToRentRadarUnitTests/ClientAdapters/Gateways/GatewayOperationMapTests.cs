@@ -39,11 +39,12 @@ public class GatewayOperationMapTests
         "getAuditLogs"
     ];
 
-    // Per-interface method counts from the operationId -> gateway table in PLAN §5.3.
+    // Per-interface method counts from the operationId -> gateway table in PLAN §5.3 + T05.4 IDirectionsGateway.
     private static readonly (string InterfaceName, int MethodCount)[] ExpectedMethodCounts =
     [
         ("IRoomGateway", 6),
         ("ICampusGateway", 1),
+        ("IDirectionsGateway", 1),
         ("IFavouriteGateway", 3),
         ("ISavedSearchGateway", 5),
         ("INotificationGateway", 4),
@@ -146,14 +147,14 @@ public class GatewayOperationMapTests
     }
 
     [Test]
-    public void GatewayCount_Is50Methods_In10Interfaces()
+    public void GatewayCount_Is51Methods_In11Interfaces()
     {
         Assert.Multiple(() =>
         {
-            Assert.That(GatewayInterfaces, Has.Length.EqualTo(10),
-                "T00.14 defines exactly 10 feature gateways (PLAN §5.3).");
-            Assert.That(GatewayMethods, Has.Length.EqualTo(50),
-                "50 of the 58 openapi operations belong to the feature gateways (58 - 6 auth - getHealth - getAuditLogs).");
+            Assert.That(GatewayInterfaces, Has.Length.EqualTo(11),
+                "T00.14 defines 10 feature gateways plus IDirectionsGateway (T05.4).");
+            Assert.That(GatewayMethods, Has.Length.EqualTo(51),
+                "51 of the 59 openapi operations belong to the feature gateways (59 - 6 auth - getHealth - getAuditLogs).");
             foreach (var (interfaceName, methodCount) in ExpectedMethodCounts)
             {
                 var actual = GatewayInterfaces.Single(t => t.Name == interfaceName).GetMethods().Length;

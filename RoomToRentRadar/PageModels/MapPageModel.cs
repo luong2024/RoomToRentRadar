@@ -22,7 +22,9 @@ public enum MapMode
     Browse,
     Drawing,
     Radius,
-    Area
+    Area,
+    /// <summary>A searched drawn area whose points are being dragged.</summary>
+    Editing
 }
 
 public sealed partial class RadiusChip : ObservableObject
@@ -98,6 +100,8 @@ public partial class MapPageModel : BasePageModel
     private int _radiusMeters;
     private int? _resultCount;
     private int? _drawingCount;
+    // The rooms inside could not be counted, so no number is claimed.
+    private bool _countFailed;
     private PolygonIssue? _drawingIssue;
     private Exception? _searchError;
     private CancellationTokenSource? _search;
@@ -113,7 +117,11 @@ public partial class MapPageModel : BasePageModel
         IPreferencesStore preferences,
         IShareService share,
         Func<RoomDetailPageModel> detailFactory,
-        TimeSpan? liveCountDelay = null)
+        IDirectionsGateway directions,
+        IScreenService screen,
+        TimeSpan? liveCountDelay = null,
+        TimeSpan? rerouteCooldown = null,
+        Func<DateTimeOffset>? clock = null)
     {
         _rooms = rooms ?? throw new ArgumentNullException(nameof(rooms));
         _campusSelection = campusSelection ?? throw new ArgumentNullException(nameof(campusSelection));
@@ -126,6 +134,10 @@ public partial class MapPageModel : BasePageModel
         _detailFactory = detailFactory ?? throw new ArgumentNullException(nameof(detailFactory));
         // Waits for the user to stop tapping before counting the rooms inside.
         _liveCountDelay = liveCountDelay ?? TimeSpan.FromMilliseconds(500);
+
+        Directions = new DirectionsPageModel(
+            directions, _location, screen, _preferences, SyncDirectionsScene, OnDirectionsClosed,
+            () => SignInAsync(), rerouteCooldown, clock);
 
         RadiusChips = new ObservableCollection<RadiusChip>(
             MapGeometry.RadiusOptionsMeters.Select(meters => new RadiusChip(meters)));
@@ -148,6 +160,9 @@ public partial class MapPageModel : BasePageModel
     [NotifyPropertyChangedFor(nameof(IsBrowsing), nameof(IsDrawing), nameof(ShowControls), nameof(ShowResultChip), nameof(ShowAreaCard), nameof(ShowLocationOff),
         nameof(ShowLocateButton), nameof(ShowClearInEmptyState), nameof(ShowAreaKept))]
     [NotifyPropertyChangedFor(nameof(ShowTopRow), nameof(ShowListButton))]
+    [NotifyPropertyChangedFor(nameof(IsEditing), nameof(IsShapingArea), nameof(ShowTabBar), nameof(ShowDrawStatus),
+        nameof(ShowEmptyResult), nameof(ShowDragHint), nameof(ShowErrorCard), nameof(ShowTruncated),
+        nameof(ShowSearching))]
     public partial MapMode Mode { get; set; }
 
     [ObservableProperty]
@@ -170,7 +185,8 @@ public partial class MapPageModel : BasePageModel
     public partial string LocationOffText { get; set; } = string.Empty;
 
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(ShowEmptyResult), nameof(ShowClearInEmptyState), nameof(ShowLocateButton))]
+    [NotifyPropertyChangedFor(nameof(ShowEmptyResult), nameof(ShowClearInEmptyState), nameof(ShowLocateButton),
+        nameof(ShowDragHint))]
     public partial bool ShowNoRoomsNearby { get; set; }
 
     [ObservableProperty]
@@ -180,7 +196,7 @@ public partial class MapPageModel : BasePageModel
     public partial string ShowCampusRoomsText { get; set; } = string.Empty;
 
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(ShowListEmpty))]
+    [NotifyPropertyChangedFor(nameof(ShowListEmpty), nameof(ShowSearching))]
     public partial bool IsSearching { get; set; }
 
     [ObservableProperty]
@@ -195,14 +211,16 @@ public partial class MapPageModel : BasePageModel
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(
-        nameof(ShowEmptyResult), nameof(ShowClearInEmptyState), nameof(ShowResultChip), nameof(ShowAreaCard))]
+        nameof(ShowEmptyResult), nameof(ShowClearInEmptyState), nameof(ShowResultChip), nameof(ShowAreaCard),
+        nameof(ShowDragHint))]
     public partial bool IsEmptyResult { get; set; }
 
     [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(ShowListTruncated), nameof(ShowTruncated))]
     public partial bool IsTruncated { get; set; }
 
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(HasError), nameof(ShowAreaKept), nameof(ShowListEmpty))]
+    [NotifyPropertyChangedFor(nameof(HasError), nameof(ShowAreaKept), nameof(ShowListEmpty), nameof(ShowErrorCard))]
     public partial string ErrorText { get; set; } = string.Empty;
 
     [ObservableProperty]
@@ -212,10 +230,25 @@ public partial class MapPageModel : BasePageModel
     public partial bool ShowSearchThisArea { get; set; }
 
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(SearchThisAreaText))]
+    [NotifyPropertyChangedFor(nameof(SearchThisAreaText), nameof(ListEmptyText))]
     public partial bool CanSearchThisArea { get; set; } = true;
 
+    partial void OnCanSearchThisAreaChanged(bool value)
+    {
+        if (Panel == MapPanel.List)
+        {
+            RefreshList();
+        }
+    }
+
     [ObservableProperty]
+    public partial string DrawTitleText { get; set; } = string.Empty;
+
+    [ObservableProperty]
+    public partial string DrawHintText { get; set; } = string.Empty;
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(ShowDrawStatus))]
     public partial string DrawStatusText { get; set; } = string.Empty;
 
     [ObservableProperty]
@@ -240,26 +273,43 @@ public partial class MapPageModel : BasePageModel
 
     public bool IsDrawing => Mode == MapMode.Drawing;
 
-    /// <summary>The campus chip, filters and quick radius row; drawing replaces them with its own bar.</summary>
-    public bool ShowControls => !IsGuest && !ShowLocationPrompt && Mode != MapMode.Drawing;
+    /// <summary>The campus chip, filters and quick radius row; shaping an area replaces them with its own bar.</summary>
+    public bool ShowControls => !IsDirecting && !IsGuest && !ShowLocationPrompt && !IsShapingArea;
+
+    public bool IsEditing => Mode == MapMode.Editing;
+
+    /// <summary>The user is placing or dragging points: the banner and the room count are shown.</summary>
+    public bool IsShapingArea => Mode is MapMode.Drawing or MapMode.Editing;
+
+    public bool ShowDrawStatus => IsShapingArea && DrawStatusText.Length > 0;
+
+    // What the shown search reports waits while its area is being reshaped.
+    public bool ShowErrorCard => HasError && !IsEditing;
+
+    public bool ShowTruncated => IsTruncated && !IsEditing;
+
+    public bool ShowSearching => IsSearching && !IsEditing;
+
+    /// <summary>An empty drawn area can be made bigger by dragging it.</summary>
+    public bool ShowDragHint => ShowEmptyResult && Mode == MapMode.Area;
 
     // An empty result has its own card, so the chip and the area card give way to it.
-    public bool ShowResultChip => IsBrowsing && HasResult && !IsEmptyResult;
+    public bool ShowResultChip => !IsDirecting && IsBrowsing && HasResult && !IsEmptyResult;
 
     public bool ShowAreaCard =>
-        !IsGuest && Mode is MapMode.Radius or MapMode.Area && HasResult && !IsEmptyResult;
+        !IsDirecting && !IsGuest && Mode is MapMode.Radius or MapMode.Area && HasResult && !IsEmptyResult;
 
-    public bool ShowLocateButton => IsBrowsing && !ShowLocationPrompt && !ShowNoRoomsNearby;
+    public bool ShowLocateButton => !IsDirecting && IsBrowsing && !ShowLocationPrompt && !ShowNoRoomsNearby;
 
-    public bool ShowLocationOff => IsBrowsing && IsLocationOff && !ShowLocationPrompt;
+    public bool ShowLocationOff => !IsDirecting && IsBrowsing && IsLocationOff && !ShowLocationPrompt;
 
     /// <summary>The ordinary "no rooms here" state; the "nothing near you" card replaces it.</summary>
-    public bool ShowEmptyResult => IsEmptyResult && !ShowNoRoomsNearby;
+    public bool ShowEmptyResult => !IsDirecting && !IsEditing && IsEmptyResult && !ShowNoRoomsNearby;
 
     public bool ShowClearInEmptyState => ShowEmptyResult && !IsBrowsing;
 
     /// <summary>A failed search keeps a drawn area, and says so.</summary>
-    public bool ShowAreaKept => HasError && Mode == MapMode.Area;
+    public bool ShowAreaKept => !IsDirecting && HasError && Mode == MapMode.Area;
 
     public string CampusChipText => Text("Map_Near", CampusName);
 
@@ -305,7 +355,12 @@ public partial class MapPageModel : BasePageModel
                 ApplyCampus(moveCamera: false);
             }
 
-            if (!ShowLocationPrompt)
+            if (IsDirecting)
+            {
+                // Guidance watches the position itself (BR-DIR-04).
+                await Directions.ResumeAsync();
+            }
+            else if (!ShowLocationPrompt)
             {
                 await ResumeLocationAsync();
             }
@@ -332,6 +387,7 @@ public partial class MapPageModel : BasePageModel
         _watchEpoch++;
         _location.PositionChanged -= OnPositionChanged;
         _location.StopWatching();
+        Directions.Pause();
     }
 
     /// <summary>
@@ -419,7 +475,7 @@ public partial class MapPageModel : BasePageModel
     [RelayCommand(AllowConcurrentExecutions = true)]
     private Task SelectRadiusAsync(RadiusChip chip)
     {
-        if (IsGuest || !_initialized)
+        if (IsGuest || !_initialized || IsEditing)
         {
             return Task.CompletedTask;
         }
@@ -436,19 +492,14 @@ public partial class MapPageModel : BasePageModel
     [RelayCommand(AllowConcurrentExecutions = true)]
     private Task ClearAreaAsync()
     {
-        if (IsGuest)
+        if (IsGuest || IsEditing)
         {
             return Task.CompletedTask;
         }
 
         // An answer still on its way belongs to the cleared area, and so would a retry.
         CancelSearches();
-        _searchedArea = null;
-        _searchedScreen = null;
-        Mode = MapMode.Browse;
-        _drawing = MapDrawing.Empty;
-        SelectChip(null);
-        Scene = Scene with { AreaPoints = [], IsAreaClosed = false, ShowAreaPoints = false, IsAreaInvalid = false };
+        ResetDrawnAreaState();
         HideResult();
 
         if (_screen is null)
@@ -474,7 +525,7 @@ public partial class MapPageModel : BasePageModel
     [RelayCommand]
     private void StartDrawing()
     {
-        if (IsGuest || !_initialized)
+        if (IsGuest || !_initialized || IsEditing)
         {
             return;
         }
@@ -494,13 +545,18 @@ public partial class MapPageModel : BasePageModel
     private Task CancelDrawingAsync()
     {
         CancelSearches();
-        DrawErrorText = string.Empty;
+        ShowDrawingIssue(null);
         return ClearAreaAsync();
     }
 
     [RelayCommand(AllowConcurrentExecutions = true)]
     private Task TapMapAsync(MapTap tap)
     {
+        if (IsDirecting)
+        {
+            return Task.CompletedTask;
+        }
+
         if (Mode != MapMode.Drawing)
         {
             // A tap beside the pins puts the open card away.
@@ -533,15 +589,25 @@ public partial class MapPageModel : BasePageModel
     [RelayCommand(AllowConcurrentExecutions = true)]
     private Task UndoPointAsync()
     {
+        if (!IsShapingArea)
+        {
+            return Task.CompletedTask;
+        }
+
         _drawing = _drawing.Undo();
-        return Mode == MapMode.Drawing ? RefreshDrawingAsync() : Task.CompletedTask;
+        return RefreshDrawingAsync();
     }
 
     [RelayCommand(AllowConcurrentExecutions = true)]
     private Task ClearDrawingAsync()
     {
+        if (Mode != MapMode.Drawing)
+        {
+            return Task.CompletedTask;
+        }
+
         _drawing = MapDrawing.Empty;
-        return Mode == MapMode.Drawing ? RefreshDrawingAsync() : Task.CompletedTask;
+        return RefreshDrawingAsync();
     }
 
     [RelayCommand(AllowConcurrentExecutions = true)]
@@ -558,7 +624,7 @@ public partial class MapPageModel : BasePageModel
 
     [RelayCommand(AllowConcurrentExecutions = true)]
     private Task RetrySearchAsync() =>
-        !IsGuest && _searchedArea is not null ? SearchAsync(_searchedArea) : Task.CompletedTask;
+        !IsGuest && !IsEditing && _searchedArea is not null ? SearchAsync(_searchedArea) : Task.CompletedTask;
 
     [RelayCommand]
     private Task OpenFiltersAsync() => _navigation.GoToAsync(AppRoutes.SearchFilters);
@@ -579,6 +645,7 @@ public partial class MapPageModel : BasePageModel
     {
         UpdateTexts();
         RefreshRooms();
+        Directions.RefreshLanguage();
     }
 
     // ------------------------------------------------------------------ campus and screen
@@ -593,21 +660,26 @@ public partial class MapPageModel : BasePageModel
     /// <summary>Forgets what the previous visitor searched, drew and where they were.</summary>
     private void Reset()
     {
+        // First: closing directions must not resume anything for the visitor who is leaving.
+        _initialized = false;
+        _criteriaChangedDuringDirections = false;
+        Directions.Close();
         CancelSearches();
         _listOnly = null;
         CloseRoom();
         Mode = MapMode.Browse;
-        _initialized = false;
         _searchScreenWhenReady = false;
         _aroundUser = false;
         ShowLocationPrompt = false;
         IsLocationOff = false;
         StopLocationUpdates();
         _screen = null;
+        _screenBeforeDirections = null;
+        _browseUserPosition = null;
         _searchedArea = null;
         _searchedScreen = null;
         _drawing = MapDrawing.Empty;
-        DrawErrorText = string.Empty;
+        ForgetEdit();
         SelectChip(null);
         ShowSearchThisArea = false;
         HideResult();
@@ -664,6 +736,7 @@ public partial class MapPageModel : BasePageModel
         {
             // "Only this time" ran out, or the permission was removed in the settings.
             StopLocationUpdates();
+            _browseUserPosition = null;
             Scene = Scene with { UserPosition = null };
             return;
         }
@@ -726,7 +799,7 @@ public partial class MapPageModel : BasePageModel
         IsLocationOff = reading.ServicesOff;
         if (reading.Position is { } position)
         {
-            Scene = Scene with { UserPosition = position };
+            ShowUserPosition(position);
         }
 
         return reading.Position;
@@ -749,6 +822,16 @@ public partial class MapPageModel : BasePageModel
         if (!IsGuest)
         {
             IsLocationOff = false;
+            ShowUserPosition(position);
+        }
+    }
+
+    private void ShowUserPosition(GeoPoint position)
+    {
+        _browseUserPosition = position;
+        // Directions draw the position they guide from.
+        if (!IsDirecting)
+        {
             Scene = Scene with { UserPosition = position };
         }
     }
@@ -777,6 +860,12 @@ public partial class MapPageModel : BasePageModel
 
     private Task OnScreenChangedAsync(MapViewport screen)
     {
+        // The camera follows the route now; nothing on screen asks for a search.
+        if (IsDirecting)
+        {
+            return Task.CompletedTask;
+        }
+
         if (_searchScreenWhenReady)
         {
             var searchable = MapGeometry.ViewportArea(screen) is not null;
@@ -824,6 +913,12 @@ public partial class MapPageModel : BasePageModel
             return;
         }
 
+        if (IsDirecting)
+        {
+            OnCriteriaChangedWhileDirecting();
+            return;
+        }
+
         if (ShowLocationPrompt)
         {
             // Nothing is searched until the user answered; only the marker follows the campus.
@@ -847,8 +942,18 @@ public partial class MapPageModel : BasePageModel
             case MapMode.Drawing:
                 _ = RefreshDrawingAsync();
                 break;
+            case MapMode.Editing when !campusChanged:
+                // The shown results wait; leaving the edit without a new area searches them again.
+                _staleAfterEdit = true;
+                _ = RefreshDrawingAsync();
+                break;
             case MapMode.Radius when campusChanged:
                 _ = SearchRadiusAsync(_radiusMeters);
+                break;
+            case MapMode.Area or MapMode.Editing when campusChanged:
+                // D8: changing campus after closing an area clears it and searches the new campus.
+                ResetDrawnAreaState();
+                SearchAroundCampus();
                 break;
             case MapMode.Browse when campusChanged:
                 SearchAroundCampus();
@@ -861,6 +966,18 @@ public partial class MapPageModel : BasePageModel
 
                 break;
         }
+    }
+
+    private void ResetDrawnAreaState()
+    {
+        _searchedArea = null;
+        _searchedScreen = null;
+        _searchWhenZoomedIn = false;
+        Mode = MapMode.Browse;
+        _drawing = MapDrawing.Empty;
+        ForgetEdit();
+        SelectChip(null);
+        Scene = Scene with { AreaPoints = [], IsAreaClosed = false, ShowAreaPoints = false, IsAreaInvalid = false };
     }
 
     // ------------------------------------------------------------------ searching
@@ -914,7 +1031,7 @@ public partial class MapPageModel : BasePageModel
     private Task SearchDrawingAsync()
     {
         CancelLiveCount();
-        DrawErrorText = string.Empty;
+        ShowDrawingIssue(null);
         Mode = MapMode.Area;
         Scene = Scene with
         {
@@ -1011,15 +1128,16 @@ public partial class MapPageModel : BasePageModel
     {
         CancelLiveCount();
         _drawingCount = null;
+        _countFailed = false;
         var points = _drawing.Points;
         var issue = points.Count >= GeoPolygon.MinVertices ? _drawing.Issue : null;
-        CanUndo = points.Count > 0;
+        CanUndo = _drawing.CanUndo;
         CanShowRooms = _drawing.Issue is null;
         Scene = Scene with
         {
             AreaPoints = points,
             IsAreaClosed = points.Count >= GeoPolygon.MinVertices,
-            ShowAreaPoints = true,
+            ShowAreaPoints = Mode == MapMode.Drawing,
             IsAreaInvalid = issue is not null
         };
         ShowDrawingIssue(issue);
@@ -1044,7 +1162,12 @@ public partial class MapPageModel : BasePageModel
         }
         catch (Exception)
         {
-            // The count is a preview only; "Show rooms" reports any real failure.
+            // The count is a preview only; "Show rooms" or "Done" reports any real failure.
+            if (count == _liveCount)
+            {
+                _countFailed = true;
+                UpdateTexts();
+            }
         }
     }
 
@@ -1080,17 +1203,15 @@ public partial class MapPageModel : BasePageModel
             (ResultText, ResultSubtitle) = Mode switch
             {
                 MapMode.Radius => (Counted("Map_Radius", count, radius), Text("Map_RadiusFrom", CampusName)),
-                MapMode.Area => (Counted("Map_Area", count), Text("Map_AreaDrawn")),
+                MapMode.Area or MapMode.Editing => (Counted("Map_Area", count), Text("Map_AreaDrawn")),
                 _ => (Counted("Map_Rooms", count), string.Empty)
             };
         }
 
-        var status = Text("Map_Draw_Points", _drawing.Points.Count, GeoPolygon.MaxVertices);
-        DrawStatusText = _drawingCount is { } inside
-            ? $"{status} · {Counted("Map_Draw_Inside", inside)}"
-            : status;
-
+        DrawTitleText = Text(IsEditing ? "Map_Edit_Title" : "Map_Draw_Title");
+        DrawHintText = Text(IsEditing ? "Map_Edit_Hint" : "Map_Draw_Hint");
         ShowDrawingIssue(_drawingIssue);
+        DrawStatusText = IsEditing ? EditStatus() : DrawingStatus();
         if (_searchError is not null)
         {
             ErrorText = ErrorMessageMapper.Map(_searchError, null);
@@ -1109,9 +1230,27 @@ public partial class MapPageModel : BasePageModel
             CampusName);
 
         OnPropertyChanged(nameof(SearchThisAreaText));
+        OnPropertyChanged(nameof(ListEmptyText));
         OnPropertyChanged(nameof(CampusChipDescription));
         OnPropertyChanged(nameof(CampusChipText));
         OnPropertyChanged(nameof(FiltersDescription));
+    }
+
+    private string DrawingStatus()
+    {
+        var points = Text("Map_Draw_Points", _drawing.Points.Count, GeoPolygon.MaxVertices);
+        return _drawingCount is { } inside ? $"{points} · {Counted("Map_Draw_Inside", inside)}" : points;
+    }
+
+    // No point can be added while editing, so only the rooms inside matter.
+    private string EditStatus()
+    {
+        if (_drawingIssue is not null || _countFailed)
+        {
+            return string.Empty;
+        }
+
+        return _drawingCount is { } inside ? Counted("Map_Draw_Inside", inside) : Text("Map_Edit_Counting");
     }
 
     // English needs its own singular; Vietnamese uses the same words for both keys.

@@ -1,0 +1,410 @@
+<?xml version="1.0" encoding="utf-8" ?>
+<Grid xmlns="http://schemas.microsoft.com/dotnet/2021/maui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2009/xaml"
+             xmlns:vm="clr-namespace:RoomToRentRadar.PageModels"
+             xmlns:panels="clr-namespace:RoomToRentRadar.Pages.Controls.MapPanels"
+             xmlns:enums="clr-namespace:RoomToRentRadar.Domain.Enums;assembly=RoomToRentRadar.Domain"
+             xmlns:maps="clr-namespace:RoomToRentRadar.Services.Maps.Core"
+             xmlns:strings="clr-namespace:RoomToRentRadar.Resources.Strings"
+             xmlns:fonts="clr-namespace:Fonts"
+             x:Class="RoomToRentRadar.Pages.Controls.MapPanels.DirectionsPanel"
+             x:DataType="vm:DirectionsPageModel"
+             RowDefinitions="Auto, *, Auto"
+             InputTransparent="True"
+             CascadeInputTransparent="False">
+
+    <Grid.Resources>
+        <ResourceDictionary>
+            <panels:ManeuverGlyphConverter x:Key="ManeuverGlyph" />
+            <panels:ManeuverMirrorConverter x:Key="ManeuverMirror" />
+
+            <Style x:Key="DirectionsCard" TargetType="Border">
+                <Setter Property="StrokeShape" Value="RoundRectangle 16" />
+                <Setter Property="StrokeThickness" Value="0" />
+                <Setter Property="Padding" Value="12" />
+                <Setter Property="Shadow" Value="{StaticResource Elevation2Shadow}" />
+                <Setter Property="BackgroundColor" Value="{AppThemeBinding Light={StaticResource SurfaceCardLight}, Dark={StaticResource SurfaceCardDark}}" />
+            </Style>
+            <!-- The two ends of the trip. -->
+            <Style x:Key="TripEnd" TargetType="Border">
+                <Setter Property="StrokeShape" Value="RoundRectangle 12" />
+                <Setter Property="StrokeThickness" Value="0" />
+                <Setter Property="Padding" Value="12,10" />
+                <Setter Property="BackgroundColor" Value="{AppThemeBinding Light={StaticResource SurfaceCanvasLight}, Dark={StaticResource SurfaceSubtleDark}}" />
+            </Style>
+            <Style x:Key="DirectionsIcon" TargetType="Label">
+                <Setter Property="FontFamily" Value="{x:Static fonts:FluentUI.FontFamily}" />
+                <Setter Property="FontSize" Value="20" />
+                <Setter Property="VerticalOptions" Value="Center" />
+                <Setter Property="AutomationProperties.IsInAccessibleTree" Value="False" />
+                <Setter Property="TextColor" Value="{AppThemeBinding Light={StaticResource TextBrandLight}, Dark={StaticResource TextBrandDark}}" />
+            </Style>
+            <Style x:Key="ModeChip" TargetType="Button" BasedOn="{StaticResource BaseButton}">
+                <Setter Property="CornerRadius" Value="24" />
+                <Setter Property="Shadow" Value="{StaticResource Elevation1Shadow}" />
+                <Setter Property="BackgroundColor" Value="{AppThemeBinding Light={StaticResource SurfaceCardLight}, Dark={StaticResource SurfaceElevatedDark}}" />
+                <Setter Property="TextColor" Value="{AppThemeBinding Light={StaticResource TextPrimaryLight}, Dark={StaticResource TextPrimaryDark}}" />
+            </Style>
+            <Style x:Key="LargeDuration" TargetType="Label" BasedOn="{StaticResource TextH1}">
+                <Setter Property="TextColor" Value="{AppThemeBinding Light={StaticResource StatusSuccessTextLight}, Dark={StaticResource StatusSuccessDark}}" />
+            </Style>
+            <Style x:Key="RoundOutline" TargetType="Button" BasedOn="{StaticResource OutlineButton}">
+                <Setter Property="CornerRadius" Value="24" />
+                <Setter Property="BorderColor" Value="{AppThemeBinding Light={StaticResource ActionPrimaryLight}, Dark={StaticResource ActionPrimaryDark}}" />
+                <Setter Property="TextColor" Value="{AppThemeBinding Light={StaticResource TextBrandLight}, Dark={StaticResource TextBrandDark}}" />
+            </Style>
+        </ResourceDictionary>
+    </Grid.Resources>
+
+    <!-- SCR-MAP-02 (UC-18). Empty parts let touches reach the map underneath. -->
+    <VerticalStackLayout Padding="{StaticResource PaddingMd}"
+                         Spacing="{StaticResource Space8}"
+                         InputTransparent="True"
+                         CascadeInputTransparent="False">
+        <!-- From and to. -->
+        <Border Style="{StaticResource DirectionsCard}" IsVisible="{Binding ShowTripCard}">
+            <Grid ColumnDefinitions="Auto, *" ColumnSpacing="{StaticResource Space8}">
+                <Button Style="{StaticResource GhostButton}"
+                        WidthRequest="{StaticResource Space48}"
+                        Padding="0"
+                        VerticalOptions="Center"
+                        Command="{Binding BackCommand}"
+                        SemanticProperties.Description="{strings:LocalizedStrings Key=Dir_Back}">
+                    <Button.ImageSource>
+                        <FontImageSource FontFamily="{x:Static fonts:FluentUI.FontFamily}"
+                                         Glyph="{x:Static fonts:FluentUI.chevron_left_24_regular}"
+                                         Size="24"
+                                         Color="{AppThemeBinding Light={StaticResource TextPrimaryLight}, Dark={StaticResource TextPrimaryDark}}" />
+                    </Button.ImageSource>
+                </Button>
+                <VerticalStackLayout Grid.Column="1" Spacing="{StaticResource Space8}">
+                    <Border Style="{StaticResource TripEnd}">
+                        <Grid ColumnDefinitions="Auto, *" ColumnSpacing="{StaticResource Space12}">
+                            <Label Style="{StaticResource DirectionsIcon}"
+                                   Text="{x:Static fonts:FluentUI.my_location_20_regular}" />
+                            <Label Grid.Column="1"
+                                   Style="{StaticResource TextBodyLarge}"
+                                   Text="{Binding OriginText}"
+                                   MaxLines="1"
+                                   LineBreakMode="TailTruncation" />
+                        </Grid>
+                    </Border>
+                    <Border Style="{StaticResource TripEnd}">
+                        <Grid ColumnDefinitions="Auto, *" ColumnSpacing="{StaticResource Space12}">
+                            <Label Style="{StaticResource DirectionsIcon}"
+                                   Text="{x:Static fonts:FluentUI.location_20_regular}" />
+                            <Label Grid.Column="1"
+                                   Style="{StaticResource TextBodyLarge}"
+                                   Text="{Binding DestinationText}"
+                                   MaxLines="1"
+                                   LineBreakMode="TailTruncation" />
+                        </Grid>
+                    </Border>
+                </VerticalStackLayout>
+            </Grid>
+        </Border>
+
+        <!-- Motorbike or walking. -->
+        <HorizontalStackLayout Spacing="{StaticResource Space8}" IsVisible="{Binding IsPreview}">
+            <Button Style="{StaticResource ModeChip}"
+                    Text="{Binding MotorbikeDurationText}"
+                    ContentLayout="Left, 8"
+                    Command="{Binding SelectModeCommand}"
+                    CommandParameter="{x:Static enums:TravelMode.Motorbike}"
+                    SemanticProperties.Description="{Binding MotorbikeChipDescription}">
+                <Button.ImageSource>
+                    <FontImageSource FontFamily="{x:Static fonts:FluentUI.FontFamily}"
+                                     Glyph="{x:Static fonts:FluentUI.vehicle_motorcycle_20_regular}"
+                                     Size="20"
+                                     Color="{AppThemeBinding Light={StaticResource TextPrimaryLight}, Dark={StaticResource TextPrimaryDark}}" />
+                </Button.ImageSource>
+                <Button.Triggers>
+                    <DataTrigger TargetType="Button" Binding="{Binding IsMotorbike}" Value="True">
+                        <Setter Property="BackgroundColor" Value="{AppThemeBinding Light={StaticResource ActionPrimaryLight}, Dark={StaticResource ActionPrimaryDark}}" />
+                        <Setter Property="TextColor" Value="{StaticResource White}" />
+                        <Setter Property="ImageSource">
+                            <FontImageSource FontFamily="{x:Static fonts:FluentUI.FontFamily}"
+                                             Glyph="{x:Static fonts:FluentUI.vehicle_motorcycle_20_regular}"
+                                             Size="20"
+                                             Color="{StaticResource White}" />
+                        </Setter>
+                    </DataTrigger>
+                </Button.Triggers>
+            </Button>
+            <Button Style="{StaticResource ModeChip}"
+                    Text="{Binding WalkingDurationText}"
+                    ContentLayout="Left, 8"
+                    Command="{Binding SelectModeCommand}"
+                    CommandParameter="{x:Static enums:TravelMode.Walking}"
+                    SemanticProperties.Description="{Binding WalkingChipDescription}">
+                <Button.ImageSource>
+                    <FontImageSource FontFamily="{x:Static fonts:FluentUI.FontFamily}"
+                                     Glyph="{x:Static fonts:FluentUI.person_walking_20_regular}"
+                                     Size="20"
+                                     Color="{AppThemeBinding Light={StaticResource TextPrimaryLight}, Dark={StaticResource TextPrimaryDark}}" />
+                </Button.ImageSource>
+                <Button.Triggers>
+                    <DataTrigger TargetType="Button" Binding="{Binding IsWalking}" Value="True">
+                        <Setter Property="BackgroundColor" Value="{AppThemeBinding Light={StaticResource ActionPrimaryLight}, Dark={StaticResource ActionPrimaryDark}}" />
+                        <Setter Property="TextColor" Value="{StaticResource White}" />
+                        <Setter Property="ImageSource">
+                            <FontImageSource FontFamily="{x:Static fonts:FluentUI.FontFamily}"
+                                             Glyph="{x:Static fonts:FluentUI.person_walking_20_regular}"
+                                             Size="20"
+                                             Color="{StaticResource White}" />
+                        </Setter>
+                    </DataTrigger>
+                </Button.Triggers>
+            </Button>
+        </HorizontalStackLayout>
+
+        <!-- The next turn, and the one after it. -->
+        <Border Style="{StaticResource DirectionsCard}"
+                Padding="0"
+                IsVisible="{Binding IsNavigating}"
+                BackgroundColor="{AppThemeBinding Light={StaticResource ActionPrimaryLight}, Dark={StaticResource ActionPrimaryLight}}">
+            <VerticalStackLayout>
+                <Grid ColumnDefinitions="Auto, *"
+                      ColumnSpacing="{StaticResource Space16}"
+                      Padding="{StaticResource PaddingDefault}">
+                    <Label Style="{StaticResource DirectionsIcon}"
+                           FontSize="40"
+                           TextColor="{StaticResource White}"
+                           Text="{Binding NextTurnManeuver, Converter={StaticResource ManeuverGlyph}}"
+                           ScaleX="{Binding NextTurnManeuver, Converter={StaticResource ManeuverMirror}}" />
+                    <VerticalStackLayout Grid.Column="1" SemanticProperties.Description="{Binding NextTurnDescription}">
+                        <Label Style="{StaticResource TextH1}"
+                               TextColor="{StaticResource White}"
+                               Text="{Binding DistanceToTurnText}" />
+                        <Label Style="{StaticResource TextBodyLarge}"
+                               TextColor="{StaticResource White}"
+                               Text="{Binding NextTurnInstruction}" />
+                    </VerticalStackLayout>
+                </Grid>
+                <Grid ColumnDefinitions="Auto, *"
+                      ColumnSpacing="{StaticResource Space12}"
+                      Padding="16,10"
+                      IsVisible="{Binding HasFollowingStep}"
+                      BackgroundColor="{StaticResource Navy900}">
+                    <Label Style="{StaticResource DirectionsIcon}"
+                           TextColor="{StaticResource Teal400}"
+                           Text="{Binding FollowingTurnManeuver, Converter={StaticResource ManeuverGlyph}}"
+                           ScaleX="{Binding FollowingTurnManeuver, Converter={StaticResource ManeuverMirror}}" />
+                    <Label Grid.Column="1"
+                           Style="{StaticResource TextBodyMedium}"
+                           TextColor="{StaticResource White}"
+                           Text="{Binding FollowingInstruction}" />
+                </Grid>
+            </VerticalStackLayout>
+        </Border>
+
+        <Border Style="{StaticResource DirectionsCard}" IsVisible="{Binding ShowRouteBanner}">
+            <Grid ColumnDefinitions="Auto, *" ColumnSpacing="{StaticResource Space12}">
+                <Label Style="{StaticResource DirectionsIcon}"
+                       Text="{x:Static fonts:FluentUI.info_20_regular}" />
+                <Label Grid.Column="1" Style="{StaticResource TextBodyMedium}" Text="{Binding RouteBannerText}" />
+            </Grid>
+        </Border>
+    </VerticalStackLayout>
+
+    <!-- Above the sheet: back to the user's position, and the credit of the route (ADR-007). -->
+    <VerticalStackLayout Grid.Row="1"
+                         VerticalOptions="End"
+                         Padding="12,0,12,8"
+                         Spacing="{StaticResource Space8}"
+                         InputTransparent="True"
+                         CascadeInputTransparent="False">
+        <Button Style="{StaticResource ModeChip}"
+                HorizontalOptions="Start"
+                IsVisible="{Binding ShowReCentre}"
+                Text="{strings:LocalizedStrings Key=Dir_ReCentre}"
+                ContentLayout="Left, 8"
+                Command="{Binding ReCentreCommand}">
+            <Button.ImageSource>
+                <FontImageSource FontFamily="{x:Static fonts:FluentUI.FontFamily}"
+                                 Glyph="{x:Static fonts:FluentUI.location_arrow_20_regular}"
+                                 Size="20"
+                                 Color="{AppThemeBinding Light={StaticResource TextBrandLight}, Dark={StaticResource TextBrandDark}}" />
+            </Button.ImageSource>
+        </Button>
+        <Border HorizontalOptions="End"
+                Padding="6,2"
+                StrokeThickness="0"
+                StrokeShape="RoundRectangle 4"
+                BackgroundColor="{AppThemeBinding Light={StaticResource SurfaceCardLight}, Dark={StaticResource SurfaceCardDark}}">
+            <Label Style="{StaticResource TextCaption}"
+                   TextColor="{AppThemeBinding Light={StaticResource TextSecondaryLight}, Dark={StaticResource TextSecondaryDark}}"
+                   Text="{x:Static maps:MapTileSettings.RouteAttribution}" />
+        </Border>
+    </VerticalStackLayout>
+
+    <Border Grid.Row="2"
+            StrokeThickness="0"
+            Padding="16"
+            Shadow="{StaticResource Elevation2Shadow}"
+            BackgroundColor="{AppThemeBinding Light={StaticResource SurfaceCardLight}, Dark={StaticResource SurfaceCardDark}}">
+        <Border.StrokeShape>
+            <RoundRectangle CornerRadius="24,24,0,0" />
+        </Border.StrokeShape>
+        <VerticalStackLayout Spacing="{StaticResource Space12}" MaximumWidthRequest="640">
+            <HorizontalStackLayout Spacing="{StaticResource Space12}" IsVisible="{Binding IsLoading}">
+                <ActivityIndicator IsRunning="{Binding IsLoading}"
+                                   Color="{AppThemeBinding Light={StaticResource ActionSecondaryLight}, Dark={StaticResource ActionAccentDark}}" />
+                <Label Style="{StaticResource TextBodyLarge}"
+                       VerticalOptions="Center"
+                       Text="{strings:LocalizedStrings Key=Dir_Loading}" />
+            </HorizontalStackLayout>
+
+            <VerticalStackLayout Spacing="{StaticResource Space12}" IsVisible="{Binding HasError}">
+                <Label Style="{StaticResource TextBodyLarge}" Text="{Binding ErrorText}" />
+                <Button Style="{StaticResource PrimaryButton}"
+                        Text="{strings:LocalizedStrings Key=Map_Retry}"
+                        Command="{Binding RetryCommand}" />
+            </VerticalStackLayout>
+
+            <VerticalStackLayout Spacing="{StaticResource Space4}" IsVisible="{Binding ShowRouteDetails}">
+                <HorizontalStackLayout Spacing="{StaticResource Space8}">
+                    <Label Style="{StaticResource LargeDuration}" Text="{Binding DurationText}" />
+                    <Label Style="{StaticResource TextBodyLarge}"
+                           VerticalOptions="Center"
+                           Text="{Binding DistanceText}" />
+                </HorizontalStackLayout>
+                <Label Style="{StaticResource TextBodyLarge}" Text="{Binding SummaryText}" />
+                <Grid ColumnDefinitions="Auto, *"
+                      ColumnSpacing="{StaticResource Space8}"
+                      IsVisible="{Binding ShowEstimateNote}">
+                    <Label Style="{StaticResource DirectionsIcon}"
+                           Text="{x:Static fonts:FluentUI.info_20_regular}" />
+                    <Label Grid.Column="1"
+                           Style="{StaticResource TextBodyMedium}"
+                           Text="{strings:LocalizedStrings Key=Dir_MotorbikeEstimate}" />
+                </Grid>
+            </VerticalStackLayout>
+
+            <Grid ColumnDefinitions="Auto, *"
+                  ColumnSpacing="{StaticResource Space8}"
+                  IsVisible="{Binding ShowFallbackBanner}">
+                <Label Style="{StaticResource DirectionsIcon}" Text="{x:Static fonts:FluentUI.info_20_regular}" />
+                <Label Grid.Column="1" Style="{StaticResource TextBodyLarge}" Text="{Binding FallbackMessage}" />
+            </Grid>
+
+            <VerticalStackLayout Spacing="{StaticResource Space8}" IsVisible="{Binding NeedsPreciseLocation}">
+                <Label Style="{StaticResource TextBodyMedium}"
+                       Text="{strings:LocalizedStrings Key=Dir_NeedPreciseLocation}" />
+                <Button Style="{StaticResource RoundOutline}"
+                        Text="{strings:LocalizedStrings Key=Dir_TurnOnPreciseLocation}"
+                        Command="{Binding TurnOnPreciseLocationCommand}" />
+            </VerticalStackLayout>
+
+            <Grid ColumnDefinitions="*, Auto"
+                  ColumnSpacing="{StaticResource Space8}"
+                  IsVisible="{Binding ShowRouteDetails}">
+                <Button Style="{StaticResource PrimaryButton}"
+                        CornerRadius="24"
+                        Text="{strings:LocalizedStrings Key=Dir_Start}"
+                        ContentLayout="Left, 8"
+                        IsEnabled="{Binding CanStart}"
+                        Command="{Binding StartGuidanceCommand}" />
+                <Button Grid.Column="1"
+                        Style="{StaticResource RoundOutline}"
+                        Text="{strings:LocalizedStrings Key=Dir_Steps}"
+                        ContentLayout="Left, 8"
+                        Command="{Binding OpenStepsCommand}">
+                    <Button.ImageSource>
+                        <FontImageSource FontFamily="{x:Static fonts:FluentUI.FontFamily}"
+                                         Glyph="{x:Static fonts:FluentUI.text_bullet_list_ltr_20_regular}"
+                                         Size="20"
+                                         Color="{AppThemeBinding Light={StaticResource TextBrandLight}, Dark={StaticResource TextBrandDark}}" />
+                    </Button.ImageSource>
+                </Button>
+            </Grid>
+
+            <!-- While guidance runs. -->
+            <Grid ColumnDefinitions="*, Auto, Auto"
+                  ColumnSpacing="{StaticResource Space12}"
+                  IsVisible="{Binding ShowBottomBar}">
+                <VerticalStackLayout VerticalOptions="Center">
+                    <Label Style="{StaticResource LargeDuration}" Text="{Binding RemainingDurationText}" />
+                    <Label Style="{StaticResource TextBodyMedium}" Text="{Binding RemainingStatsText}" />
+                </VerticalStackLayout>
+                <Button Grid.Column="1"
+                        Style="{StaticResource RoundOutline}"
+                        WidthRequest="{StaticResource Space48}"
+                        Padding="0"
+                        VerticalOptions="Center"
+                        Command="{Binding OpenStepsCommand}"
+                        SemanticProperties.Description="{strings:LocalizedStrings Key=Dir_AllSteps}">
+                    <Button.ImageSource>
+                        <FontImageSource FontFamily="{x:Static fonts:FluentUI.FontFamily}"
+                                         Glyph="{x:Static fonts:FluentUI.text_bullet_list_ltr_20_regular}"
+                                         Size="20"
+                                         Color="{AppThemeBinding Light={StaticResource TextBrandLight}, Dark={StaticResource TextBrandDark}}" />
+                    </Button.ImageSource>
+                </Button>
+                <Button Grid.Column="2"
+                        Style="{StaticResource DestructiveButton}"
+                        CornerRadius="24"
+                        VerticalOptions="Center"
+                        Text="{strings:LocalizedStrings Key=Dir_End}"
+                        Command="{Binding EndGuidanceCommand}" />
+            </Grid>
+
+            <VerticalStackLayout Spacing="{StaticResource Space8}" IsVisible="{Binding IsArrived}">
+                <Label Style="{StaticResource TextH2}"
+                       Text="{Binding ArrivedText}"
+                       SemanticProperties.HeadingLevel="Level1" />
+                <Label Style="{StaticResource TextBodyLarge}" Text="{Binding ArrivedSubtitleText}" />
+                <Button Style="{StaticResource PrimaryButton}"
+                        CornerRadius="24"
+                        Text="{strings:LocalizedStrings Key=Dir_Done}"
+                        Command="{Binding EndGuidanceCommand}" />
+            </VerticalStackLayout>
+        </VerticalStackLayout>
+    </Border>
+
+    <!-- Every step of the route. -->
+    <Grid Grid.RowSpan="3"
+          RowDefinitions="Auto, *"
+          IsVisible="{Binding IsStepsOpen}"
+          BackgroundColor="{AppThemeBinding Light={StaticResource SurfaceCanvasLight}, Dark={StaticResource SurfaceCanvasDark}}">
+        <Grid ColumnDefinitions="*, Auto" Padding="16,12,12,8">
+            <Label Style="{StaticResource TextH2}"
+                   VerticalOptions="Center"
+                   Text="{strings:LocalizedStrings Key=Dir_AllSteps}"
+                   SemanticProperties.HeadingLevel="Level1" />
+            <Button Grid.Column="1"
+                    Style="{StaticResource GhostButton}"
+                    WidthRequest="{StaticResource Space48}"
+                    Padding="0"
+                    Command="{Binding CloseStepsCommand}"
+                    SemanticProperties.Description="{strings:LocalizedStrings Key=Dir_Done}">
+                <Button.ImageSource>
+                    <FontImageSource FontFamily="{x:Static fonts:FluentUI.FontFamily}"
+                                     Glyph="{x:Static fonts:FluentUI.dismiss_24_regular}"
+                                     Size="24"
+                                     Color="{AppThemeBinding Light={StaticResource TextPrimaryLight}, Dark={StaticResource TextPrimaryDark}}" />
+                </Button.ImageSource>
+            </Button>
+        </Grid>
+        <CollectionView Grid.Row="1" ItemsSource="{Binding Steps}" SelectionMode="None">
+            <CollectionView.ItemTemplate>
+                <DataTemplate x:DataType="vm:DirectionStepItem">
+                    <Grid ColumnDefinitions="Auto, *" ColumnSpacing="{StaticResource Space16}" Padding="16,12">
+                        <Label Style="{StaticResource DirectionsIcon}"
+                               FontSize="24"
+                               VerticalOptions="Start"
+                               Text="{Binding Maneuver, Converter={StaticResource ManeuverGlyph}}"
+                               ScaleX="{Binding Maneuver, Converter={StaticResource ManeuverMirror}}" />
+                        <VerticalStackLayout Grid.Column="1" Spacing="{StaticResource Space2}">
+                            <Label Style="{StaticResource TextBodyLarge}" Text="{Binding Instruction}" />
+                            <HorizontalStackLayout Spacing="{StaticResource Space12}">
+                                <Label Style="{StaticResource TextBodyMedium}" Text="{Binding DistanceText}" />
+                                <Label Style="{StaticResource TextBodyMedium}" Text="{Binding DurationText}" />
+                            </HorizontalStackLayout>
+                        </VerticalStackLayout>
+                    </Grid>
+                </DataTemplate>
+            </CollectionView.ItemTemplate>
+        </CollectionView>
+    </Grid>
+</Grid>

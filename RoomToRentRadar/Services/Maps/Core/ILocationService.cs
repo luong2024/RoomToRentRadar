@@ -4,7 +4,13 @@ namespace RoomToRentRadar.Services.Maps.Core;
 
 /// <param name="Position">Null when no position could be read.</param>
 /// <param name="ServicesOff">The device's location setting is switched off.</param>
-public sealed record LocationReading(GeoPoint? Position, bool ServicesOff = false);
+/// <param name="AccuracyMeters">Estimated horizontal accuracy in metres, when reported by the platform.</param>
+/// <param name="CourseDegrees">Compass heading in degrees [0, 360), when reported by the platform.</param>
+public sealed record LocationReading(
+    GeoPoint? Position,
+    bool ServicesOff = false,
+    double? AccuracyMeters = null,
+    double? CourseDegrees = null);
 
 /// <summary>
 /// The device location, used only while the app is in the foreground and never stored (BR-LOC-02).
@@ -12,6 +18,9 @@ public sealed record LocationReading(GeoPoint? Position, bool ServicesOff = fals
 public interface ILocationService
 {
     Task<bool> IsGrantedAsync();
+
+    /// <summary>True only when full precise location is granted (D7: Android coarse/restricted returns false).</summary>
+    Task<bool> IsPreciseGrantedAsync();
 
     /// <summary>Shows the system dialog when the platform still allows it.</summary>
     Task<bool> RequestAsync();
@@ -21,10 +30,13 @@ public interface ILocationService
 
     Task<LocationReading> GetCurrentAsync(CancellationToken ct = default);
 
-    /// <summary>Raised while watching.</summary>
+    /// <summary>Raised while watching (browsing mode and active guidance).</summary>
     event EventHandler<GeoPoint>? PositionChanged;
 
-    Task StartWatchingAsync();
+    /// <summary>Raised while watching with accuracy and heading metadata (BR-DIR-04).</summary>
+    event EventHandler<LocationReading>? ReadingChanged;
+
+    Task StartWatchingAsync(bool highAccuracy = false);
 
     void StopWatching();
 
