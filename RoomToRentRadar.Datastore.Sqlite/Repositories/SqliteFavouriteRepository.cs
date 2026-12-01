@@ -92,7 +92,7 @@ public sealed class SqliteFavouriteRepository : IFavouriteRepository
 
         var safePageNumber = Math.Max(pageNumber, 1);
         var safePageSize = Math.Max(pageSize, 1);
-        var offset = (safePageNumber - 1) * safePageSize;
+        var offset = (long)(safePageNumber - 1) * safePageSize;
 
         using var lease = SqliteConnectionLease.Acquire(_dbContext);
 

@@ -150,6 +150,22 @@ public class SqliteFavouriteRepositoryTests
         Assert.That(remaining.TotalCount, Is.Zero);
     }
 
+    [Test]
+    public async Task ListByUserAsync_LargePageNumber_DoesNotOverflowOffsetAndReturnsEmptyPage()
+    {
+        InsertRoom("room-1", ListingStatus.Available);
+        await _repository.AddIdempotentAsync(new Favourite("student-1", "room-1", FixedNow), Favourite.MaxFavouritesPerUser);
+
+        var page = await _repository.ListByUserAsync("student-1", pageNumber: int.MaxValue, pageSize: 20);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(page.TotalCount, Is.EqualTo(1));
+            Assert.That(page.PageNumber, Is.EqualTo(int.MaxValue));
+            Assert.That(page.Items, Is.Empty);
+        });
+    }
+
     private void InsertUser(string id, string email, UserRole role)
     {
         using var lease = SqliteConnectionLease.Acquire(_dbContext);
