@@ -17,4 +17,10 @@ public partial class SavedPlaceholderPage : ContentPage
         base.OnAppearing();
         _viewModel.Refresh();
     }
+
+    protected override void OnDisappearing()
+    {
+        base.OnDisappearing();
+        _ = _viewModel.FlushPendingRemovalsAsync();
+    }
 }

@@ -2,6 +2,7 @@
 <ContentPage xmlns="http://schemas.microsoft.com/dotnet/2021/maui"
              xmlns:x="http://schemas.microsoft.com/winfx/2009/xaml"
              xmlns:vm="clr-namespace:RoomToRentRadar.PageModels"
+             xmlns:cardmodels="clr-namespace:RoomToRentRadar.Pages.Controls.Cards.Models"
              xmlns:common="clr-namespace:RoomToRentRadar.Pages.Controls.Common"
              xmlns:feedback="clr-namespace:RoomToRentRadar.Pages.Controls.Feedback"
              xmlns:nav="clr-namespace:RoomToRentRadar.Pages.Controls.Navigation"
@@ -17,11 +18,15 @@
                                Subtitle="{Binding PageSubtitle}"
                                CanGoBack="False" />
 
-        <ScrollView Grid.Row="1" Padding="{StaticResource ScreenMargin}">
-            <VerticalStackLayout Spacing="24" MaximumWidthRequest="640" HorizontalOptions="Center" VerticalOptions="Center">
-
-                <!-- Guest sign-in invitation (BR-AUTH-07) -->
-                <VerticalStackLayout Spacing="8" IsVisible="{Binding IsPromptVisible}">
+        <!-- Body -->
+        <Grid Grid.Row="1">
+            <!-- Guest sign-in invitation (BR-AUTH-07) -->
+            <ScrollView Padding="{StaticResource ScreenMargin}"
+                        IsVisible="{Binding IsPromptVisible}">
+                <VerticalStackLayout Spacing="8"
+                                     MaximumWidthRequest="640"
+                                     HorizontalOptions="Center"
+                                     VerticalOptions="Center">
                     <feedback:EmptyStateView
                         IconGlyph="{x:Static fonts:FluentUI.heart_24_regular}"
                         Title="{Binding PromptTitle}"
@@ -36,16 +41,229 @@
                                        HorizontalOptions="Center"
                                        Command="{Binding DismissPromptCommand}" />
                 </VerticalStackLayout>
+            </ScrollView>
 
-                <!-- Saved Rooms Empty State (signed-in, or guest after "Not now") -->
-                <feedback:EmptyStateView
-                    IconGlyph="{x:Static fonts:FluentUI.heart_24_regular}"
-                    Title="{Binding EmptyTitle}"
-                    Message="{Binding EmptyMessage}"
-                    HasAction="False"
-                    IsVisible="{Binding IsContentVisible}" />
-            </VerticalStackLayout>
-        </ScrollView>
+            <!-- Signed-in (or dismissed guest) Favourites content (SCR-FAV-01) -->
+            <Grid RowDefinitions="Auto, *"
+                  IsVisible="{Binding IsContentVisible}">
+
+                <!-- Segmented Control: Rooms | Searches -->
+                <Border Grid.Row="0"
+                        Margin="16,8,16,8"
+                        Padding="4"
+                        MaximumWidthRequest="640"
+                        HorizontalOptions="Fill"
+                        StrokeThickness="1"
+                        StrokeShape="RoundRectangle 12"
+                        Stroke="{AppThemeBinding Light={StaticResource BorderSubtleLight}, Dark={StaticResource BorderSubtleDark}}"
+                        BackgroundColor="{AppThemeBinding Light={StaticResource SurfaceSubtleLight}, Dark={StaticResource SurfaceSubtleDark}}">
+                    <Grid ColumnDefinitions="*, *" ColumnSpacing="4">
+                        <Border Grid.Column="0"
+                                HeightRequest="40"
+                                Padding="12,0"
+                                StrokeThickness="0"
+                                StrokeShape="RoundRectangle 8"
+                                BackgroundColor="{AppThemeBinding Light={StaticResource SurfaceCardLight}, Dark={StaticResource SurfaceCardDark}}">
+                            <Label Text="{Binding RoomsTabText}"
+                                   FontFamily="{StaticResource FontFamilySemibold}"
+                                   FontSize="14"
+                                   HorizontalOptions="Center"
+                                   VerticalOptions="Center"
+                                   TextColor="{AppThemeBinding Light={StaticResource TextPrimaryLight}, Dark={StaticResource TextPrimaryDark}}" />
+                        </Border>
+
+                        <Border Grid.Column="1"
+                                HeightRequest="40"
+                                Padding="12,0"
+                                StrokeThickness="0"
+                                StrokeShape="RoundRectangle 8"
+                                BackgroundColor="Transparent">
+                            <Border.GestureRecognizers>
+                                <TapGestureRecognizer Command="{Binding OpenSavedSearchesCommand}" />
+                            </Border.GestureRecognizers>
+                            <Label Text="{Binding SearchesTabText}"
+                                   FontFamily="{StaticResource FontFamilySemibold}"
+                                   FontSize="14"
+                                   HorizontalOptions="Center"
+                                   VerticalOptions="Center"
+                                   TextColor="{AppThemeBinding Light={StaticResource TextSecondaryLight}, Dark={StaticResource TextSecondaryDark}}" />
+                        </Border>
+                    </Grid>
+                </Border>
+
+                <!-- Favourites List with Loading / Empty / Error / Offline states -->
+                <feedback:StateView Grid.Row="1"
+                                    State="{Binding State}"
+                                    HasContent="{Binding HasContent}"
+                                    ErrorMessage="{Binding ErrorMessage}"
+                                    RetryCommand="{Binding RetryCommand}"
+                                    EmptyTitle="{Binding EmptyTitle}"
+                                    EmptyMessage="{Binding EmptyMessage}">
+                    <RefreshView IsRefreshing="{Binding IsRefreshing}"
+                                 Command="{Binding RefreshListCommand}">
+                        <CollectionView ItemsSource="{Binding Favourites}"
+                                        SelectionMode="None"
+                                        ItemSizingStrategy="MeasureFirstItem"
+                                        MaximumWidthRequest="640"
+                                        RemainingItemsThreshold="4"
+                                        RemainingItemsThresholdReachedCommand="{Binding LoadMoreCommand}">
+                            <CollectionView.ItemsLayout>
+                                <LinearItemsLayout Orientation="Vertical"
+                                                   ItemSpacing="12" />
+                            </CollectionView.ItemsLayout>
+                            <CollectionView.Header>
+                                <Grid HeightRequest="4" />
+                            </CollectionView.Header>
+                            <CollectionView.ItemTemplate>
+                                <DataTemplate x:DataType="cardmodels:FavouriteRoomItemModel">
+                                    <SwipeView Margin="16,0">
+                                        <SwipeView.RightItems>
+                                            <SwipeItems Mode="Execute">
+                                                <SwipeItemView BackgroundColor="{AppThemeBinding Light={StaticResource StatusDangerLight}, Dark={StaticResource StatusDangerDark}}"
+                                                               Command="{Binding Source={RelativeSource AncestorType={x:Type vm:SavedPageModel}}, Path=RemoveFavouriteCommand, x:DataType=vm:SavedPageModel}"
+                                                               CommandParameter="{Binding Card.Id}">
+                                                    <Grid WidthRequest="80" Padding="12">
+                                                        <Label Text="{x:Static fonts:FluentUI.delete_24_regular}"
+                                                               FontFamily="{x:Static fonts:FluentUI.FontFamily}"
+                                                               FontSize="22"
+                                                               HorizontalOptions="Center"
+                                                               VerticalOptions="Center"
+                                                               TextColor="{StaticResource White}" />
+                                                    </Grid>
+                                                </SwipeItemView>
+                                            </SwipeItems>
+                                        </SwipeView.RightItems>
+
+                                        <Border StrokeShape="RoundRectangle 14"
+                                                StrokeThickness="1"
+                                                Padding="12"
+                                                Stroke="{AppThemeBinding Light={StaticResource BorderSubtleLight}, Dark={StaticResource BorderSubtleDark}}"
+                                                BackgroundColor="{AppThemeBinding Light={StaticResource SurfaceCardLight}, Dark={StaticResource SurfaceCardDark}}">
+                                            <Border.GestureRecognizers>
+                                                <TapGestureRecognizer Command="{Binding Source={RelativeSource AncestorType={x:Type vm:SavedPageModel}}, Path=OpenRoomDetailCommand, x:DataType=vm:SavedPageModel}"
+                                                                      CommandParameter="{Binding Card.Id}" />
+                                            </Border.GestureRecognizers>
+
+                                            <Grid ColumnDefinitions="96, *, Auto"
+                                                  ColumnSpacing="12">
+                                                <!-- Thumbnail -->
+                                                <Border Grid.Column="0"
+                                                        WidthRequest="96"
+                                                        HeightRequest="96"
+                                                        Padding="0"
+                                                        StrokeThickness="0"
+                                                        StrokeShape="RoundRectangle 10"
+                                                        Opacity="{Binding CardOpacity}"
+                                                        VerticalOptions="Start">
+                                                    <Grid>
+                                                        <Image Source="room_placeholder.png"
+                                                               Aspect="AspectFill"
+                                                               AutomationProperties.IsInAccessibleTree="False" />
+                                                        <Image Aspect="AspectFill"
+                                                               AutomationProperties.IsInAccessibleTree="False">
+                                                            <Image.Source>
+                                                                <UriImageSource Uri="{Binding Card.ThumbnailUri}"
+                                                                                CacheValidity="7.00:00:00" />
+                                                            </Image.Source>
+                                                        </Image>
+                                                    </Grid>
+                                                </Border>
+
+                                                <!-- Details: Current Price, Availability, Title, Meta, Distance -->
+                                                <VerticalStackLayout Grid.Column="1"
+                                                                     Spacing="4"
+                                                                     Opacity="{Binding CardOpacity}"
+                                                                     SemanticProperties.Description="{Binding Card.AccessibilityText}">
+                                                    <HorizontalStackLayout Spacing="8">
+                                                        <Label Text="{Binding Card.PriceText}"
+                                                               FontFamily="{StaticResource FontFamilySemibold}"
+                                                               FontSize="17"
+                                                               FontAttributes="Bold"
+                                                               VerticalOptions="Center"
+                                                               TextColor="{AppThemeBinding Light={StaticResource TextPrimaryLight}, Dark={StaticResource TextPrimaryDark}}" />
+
+                                                        <Border IsVisible="{Binding IsUnavailable}"
+                                                                Padding="8,2"
+                                                                StrokeThickness="0"
+                                                                StrokeShape="RoundRectangle 999"
+                                                                VerticalOptions="Center"
+                                                                BackgroundColor="{AppThemeBinding Light={StaticResource StatusWarningSubtleLight}, Dark={StaticResource StatusWarningSubtleDark}}">
+                                                            <Label Text="{Binding AvailabilityBadgeText}"
+                                                                   FontFamily="{StaticResource FontFamilySemibold}"
+                                                                   FontSize="11"
+                                                                   TextColor="{AppThemeBinding Light={StaticResource StatusWarningTextLight}, Dark={StaticResource StatusWarningDark}}" />
+                                                        </Border>
+                                                    </HorizontalStackLayout>
+
+                                                    <Label Text="{Binding Card.Title}"
+                                                           FontFamily="{StaticResource FontFamilySemibold}"
+                                                           FontSize="14"
+                                                           MaxLines="2"
+                                                           LineBreakMode="TailTruncation"
+                                                           TextColor="{AppThemeBinding Light={StaticResource TextPrimaryLight}, Dark={StaticResource TextPrimaryDark}}" />
+
+                                                    <Label Text="{Binding Card.MetaText}"
+                                                           FontFamily="{StaticResource FontFamilyRegular}"
+                                                           FontSize="12"
+                                                           LineBreakMode="TailTruncation"
+                                                           TextColor="{AppThemeBinding Light={StaticResource TextSecondaryLight}, Dark={StaticResource TextSecondaryDark}}" />
+
+                                                    <Label Text="{Binding Card.DistanceText}"
+                                                           FontFamily="{StaticResource FontFamilySemibold}"
+                                                           FontSize="12"
+                                                           TextColor="{AppThemeBinding Light={StaticResource ActionSecondaryLight}, Dark={StaticResource TextBrandDark}}" />
+                                                </VerticalStackLayout>
+
+                                                <!-- Remove Heart Button (48x48 dp) -->
+                                                <Border Grid.Column="2"
+                                                        WidthRequest="48"
+                                                        HeightRequest="48"
+                                                        Padding="0"
+                                                        StrokeThickness="0"
+                                                        StrokeShape="RoundRectangle 999"
+                                                        VerticalOptions="Start"
+                                                        BackgroundColor="Transparent"
+                                                        SemanticProperties.Description="{Binding RemoveDescription}">
+                                                    <Border.GestureRecognizers>
+                                                        <TapGestureRecognizer Command="{Binding Source={RelativeSource AncestorType={x:Type vm:SavedPageModel}}, Path=RemoveFavouriteCommand, x:DataType=vm:SavedPageModel}"
+                                                                              CommandParameter="{Binding Card.Id}" />
+                                                    </Border.GestureRecognizers>
+                                                    <Label Text="{x:Static fonts:FluentUI.heart_24_regular}"
+                                                           FontFamily="{x:Static fonts:FluentUI.FontFamily}"
+                                                           FontSize="22"
+                                                           HorizontalOptions="Center"
+                                                           VerticalOptions="Center"
+                                                           AutomationProperties.IsInAccessibleTree="False"
+                                                           TextColor="{AppThemeBinding Light={StaticResource StatusDangerLight}, Dark={StaticResource StatusDangerDark}}" />
+                                                </Border>
+                                            </Grid>
+                                        </Border>
+                                    </SwipeView>
+                                </DataTemplate>
+                            </CollectionView.ItemTemplate>
+                            <CollectionView.Footer>
+                                <VerticalStackLayout Padding="16,12" Spacing="8">
+                                    <ActivityIndicator IsVisible="{Binding IsLoadingMore}"
+                                                       IsRunning="{Binding IsLoadingMore}"
+                                                       Color="{AppThemeBinding Light={StaticResource ActionPrimaryLight}, Dark={StaticResource ActionAccentDark}}" />
+                                    <VerticalStackLayout IsVisible="{Binding IsLoadMoreFailed}" Spacing="8">
+                                        <Label Text="{Binding LoadMoreErrorText}"
+                                               FontSize="{StaticResource FontSizeBodyMedium}"
+                                               HorizontalTextAlignment="Center"
+                                               TextColor="{AppThemeBinding Light={StaticResource TextSecondaryLight}, Dark={StaticResource TextSecondaryDark}}" />
+                                        <common:RadaButton Text="{Binding RetryText}"
+                                                           Variant="Primary"
+                                                           ButtonHeight="48"
+                                                           HorizontalOptions="Center"
+                                                           Command="{Binding RetryLoadMoreCommand}" />
+                                    </VerticalStackLayout>
+                                </VerticalStackLayout>
+                            </CollectionView.Footer>
+                        </CollectionView>
+                    </RefreshView>
+                </feedback:StateView>
+            </Grid>
+        </Grid>
 
         <!-- Bottom Navigation Bar -->
         <nav:BottomNavBarControl Grid.Row="2"
