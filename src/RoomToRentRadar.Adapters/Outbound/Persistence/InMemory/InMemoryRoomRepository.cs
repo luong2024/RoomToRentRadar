@@ -7,7 +7,7 @@ using RoomToRentRadar.Domain.ValueObjects;
 
 namespace RoomToRentRadar.Adapters.Outbound.Persistence.InMemory;
 
-public class InMemoryRoomRepository : IRoomRepository
+public class InMemoryRoomRepository : IRoomRepository, ILandlordRoomReader
 {
     private readonly ConcurrentDictionary<string, Room> _rooms = new(StringComparer.OrdinalIgnoreCase);
 
@@ -268,4 +268,18 @@ public class InMemoryRoomRepository : IRoomRepository
     }
 
     private static double DegreesToRadians(double degrees) => degrees * Math.PI / 180.0;
+
+    public Task<IReadOnlyList<Room>> GetByLandlordIdAsync(Guid landlordId, CancellationToken cancellationToken = default)
+    {
+        if (landlordId == Guid.Empty)
+        {
+            return Task.FromResult<IReadOnlyList<Room>>(Array.Empty<Room>());
+        }
+
+        var owned = _rooms.Values
+            .Where(room => room.LandlordId == landlordId)
+            .ToList();
+
+        return Task.FromResult<IReadOnlyList<Room>>(owned);
+    }
 }
