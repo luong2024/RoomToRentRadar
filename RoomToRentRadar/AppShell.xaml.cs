@@ -219,8 +219,7 @@ namespace RoomToRentRadar
             var isAuthenticated = _sessionService?.IsAuthenticated == true;
             if (ProfileShellContent != null)
             {
-                ProfileShellContent.IsVisible = isAuthenticated;
-                Shell.SetFlyoutItemIsVisible(ProfileShellContent, isAuthenticated);
+                Shell.SetFlyoutItemIsVisible(ProfileShellContent, false);
             }
 
             if (AuthFlyoutItem != null)

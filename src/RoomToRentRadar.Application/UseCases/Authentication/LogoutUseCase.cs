@@ -49,32 +49,15 @@ public sealed class LogoutUseCase : ILogoutUseCase
 
         // Atomicity & Token Family Scoping: Execute in transaction, revoking all active tokens
         // belonging exclusively to this token family. Independent sessions (different families) remain unaffected.
-        await _unitOfWork.ExecuteInTransactionAsync(async ct =>
-        {
-            var familyTokens = await _refreshTokenRepository.GetByFamilyAsync(existingToken.TokenFamily, ct);
-            var anyUpdated = false;
-
-            if (!existingToken.IsRevoked)
-            {
-                existingToken.Revoke(utcNow, "UserLogout");
-                _refreshTokenRepository.Update(existingToken);
-                anyUpdated = true;
-            }
-
-            foreach (var familyToken in familyTokens)
-            {
-                if (!familyToken.IsRevoked)
-                {
-                    familyToken.Revoke(utcNow, "UserLogout");
-                    _refreshTokenRepository.Update(familyToken);
-                    anyUpdated = true;
-                }
-            }
-
-            if (anyUpdated)
-            {
-                await _unitOfWork.SaveChangesAsync(ct);
-            }
-        }, cancellationToken);
+        await _unitOfWork.ExecuteInTransactionAsync(
+            ct => AuthTokenSessionHelper.RevokeTokenFamilyAsync(
+                existingToken.TokenFamily,
+                "UserLogout",
+                _refreshTokenRepository,
+                _unitOfWork,
+                utcNow,
+                ct,
+                existingToken),
+            cancellationToken);
     }
 }

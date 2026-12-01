@@ -3,9 +3,10 @@ using RoomToRentRadar.Models.RoomListings;
 
 namespace RoomToRentRadar.Services.RoomListings;
 
-public sealed class FavouritesService(IApiClient apiClient) : IFavouritesService
+public sealed class FavouritesService(IApiClient apiClient, IDeleteApiClient deleteApiClient) : IFavouritesService
 {
     private readonly IApiClient _apiClient = apiClient ?? throw new ArgumentNullException(nameof(apiClient));
+    private readonly IDeleteApiClient _deleteApiClient = deleteApiClient ?? throw new ArgumentNullException(nameof(deleteApiClient));
 
     public async Task<IReadOnlyList<RoomListItemModel>> GetMyFavouritesAsync(CancellationToken cancellationToken = default)
     {
@@ -47,7 +48,7 @@ public sealed class FavouritesService(IApiClient apiClient) : IFavouritesService
     public Task RemoveFavouriteAsync(string roomId, CancellationToken cancellationToken = default)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(roomId);
-        return _apiClient.DeleteAsync($"api/v1/favourites/{Uri.EscapeDataString(roomId)}", cancellationToken);
+        return _deleteApiClient.DeleteAsync($"api/v1/favourites/{Uri.EscapeDataString(roomId)}", cancellationToken);
     }
 
     public sealed record AddFavouriteRequest(string RoomId);

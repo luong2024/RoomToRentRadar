@@ -9,6 +9,7 @@ using Microsoft.IdentityModel.JsonWebTokens;
 using Microsoft.IdentityModel.Tokens;
 using RoomToRentRadar.Adapters.Inbound.WebApi.Contracts;
 using RoomToRentRadar.Adapters.Outbound.Authentication;
+using RoomToRentRadar.Adapters.Outbound.Persistence.CosmosDb;
 using RoomToRentRadar.Adapters.Outbound.Persistence.CosmosDb.Context;
 using RoomToRentRadar.Adapters.Outbound.Persistence.CosmosDb.Documents;
 using RoomToRentRadar.Application.Ports.Outbound;
@@ -513,6 +514,22 @@ public class AuthAndRbacIntegrationTests
             Assert.That(throttledResponse.StatusCode, Is.EqualTo(HttpStatusCode.TooManyRequests));
             Assert.That(problem, Is.Not.Null);
             Assert.That(problem!.Status, Is.EqualTo(429));
+        });
+    }
+
+    [Test]
+    public void DependencyInjection_ShouldResolveSharedScopedUserReaderAndCosmosUnitOfWorkInstances()
+    {
+        using var scope = _factory.Services.CreateScope();
+        var userReader = scope.ServiceProvider.GetRequiredService<IUserReader>();
+        var userRepository = scope.ServiceProvider.GetRequiredService<IUserRepository>();
+        var cosmosUow = scope.ServiceProvider.GetRequiredService<ICosmosUnitOfWork>();
+        var unitOfWork = scope.ServiceProvider.GetRequiredService<IUnitOfWork>();
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(userReader, Is.SameAs(userRepository));
+            Assert.That(cosmosUow, Is.SameAs(unitOfWork));
         });
     }
 
