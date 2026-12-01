@@ -62,7 +62,7 @@ public sealed class RoomHouseRules
             throw new HouseRulesValidationException("Actor user identifier is required.");
         }
 
-        EnsureCanModify(landlordId, actorUserId, isAdmin);
+        EnsureCanModifyCore(landlordId, actorUserId, isAdmin);
 
         var normalizedRoomId = roomId.Trim();
         var normalizedNote = NormalizeChangeNote(changeNote) ?? "Initial house rules";
@@ -118,6 +118,15 @@ public sealed class RoomHouseRules
         Guid actorUserId,
         bool isAdmin,
         string? changeNote,
+        DateTimeOffset utcNow) =>
+        UpdatePolicy(newPolicy, LandlordId, actorUserId, isAdmin, changeNote, utcNow);
+
+    public HouseRulesRevision UpdatePolicy(
+        HouseRulesPolicy newPolicy,
+        Guid? authoritativeLandlordId,
+        Guid actorUserId,
+        bool isAdmin,
+        string? changeNote,
         DateTimeOffset utcNow)
     {
         ArgumentNullException.ThrowIfNull(newPolicy);
@@ -127,8 +136,9 @@ public sealed class RoomHouseRules
             throw new HouseRulesValidationException("Actor user identifier is required.");
         }
 
-        EnsureCanModify(actorUserId, isAdmin);
+        EnsureCanModify(authoritativeLandlordId, actorUserId, isAdmin);
 
+        LandlordId = authoritativeLandlordId;
         CurrentVersion += 1;
         CurrentPolicy = newPolicy;
         UpdatedAtUtc = utcNow;
@@ -146,7 +156,10 @@ public sealed class RoomHouseRules
     public void EnsureCanModify(Guid actorUserId, bool isAdmin) =>
         EnsureCanModify(LandlordId, actorUserId, isAdmin);
 
-    private static void EnsureCanModify(Guid? landlordId, Guid actorUserId, bool isAdmin)
+    public void EnsureCanModify(Guid? authoritativeLandlordId, Guid actorUserId, bool isAdmin) =>
+        EnsureCanModifyCore(authoritativeLandlordId, actorUserId, isAdmin);
+
+    private static void EnsureCanModifyCore(Guid? landlordId, Guid actorUserId, bool isAdmin)
     {
         if (isAdmin)
         {

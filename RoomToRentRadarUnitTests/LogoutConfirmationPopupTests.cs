@@ -159,4 +159,13 @@ public class LogoutConfirmationPopupTests
         // Reset to en
         loc.SetCulture(new System.Globalization.CultureInfo("en"));
     }
+
+    [OneTimeTearDown]
+    public void OneTimeTearDown()
+    {
+        Application.Current = null;
+        GC.Collect();
+        GC.WaitForPendingFinalizers();
+        GC.Collect();
+    }
 }

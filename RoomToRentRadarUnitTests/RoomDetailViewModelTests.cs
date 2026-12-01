@@ -145,6 +145,10 @@ public class RoomDetailViewModelTests
         var previousCulture = resources.CurrentCulture;
         try
         {
+            GC.Collect();
+            GC.WaitForPendingFinalizers();
+            GC.Collect();
+
             resources.SetCulture(new CultureInfo("en"));
             var changedProperties = new List<string?>();
             _viewModel.PropertyChanged += (_, args) => changedProperties.Add(args.PropertyName);

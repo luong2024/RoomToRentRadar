@@ -6,9 +6,12 @@ namespace RoomToRentRadar.Application.UseCases.HouseRules;
 internal static class HouseRulesMappingExtensions
 {
     public static RoomHouseRulesDto ToDto(this RoomHouseRules rules) =>
+        rules.ToDto(rules.LandlordId);
+
+    public static RoomHouseRulesDto ToDto(this RoomHouseRules rules, Guid? currentLandlordId) =>
         new(
             RoomId: rules.RoomId,
-            LandlordId: rules.LandlordId,
+            LandlordId: currentLandlordId,
             Version: rules.CurrentVersion,
             QuietHours: rules.CurrentPolicy.QuietHours,
             GuestPolicy: rules.CurrentPolicy.GuestPolicy,

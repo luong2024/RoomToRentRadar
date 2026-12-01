@@ -131,6 +131,108 @@ public class HouseRulesUseCasesTests
         });
     }
 
+    [Test]
+    public async Task ExecuteAsync_WhenLandlordReassigned_OldLandlordRejectedNewLandlordSucceeds_AndHistoryPreserved()
+    {
+        var landlordA = Guid.NewGuid();
+        var landlordB = Guid.NewGuid();
+        var room = new Room { Id = "room-reassign", LandlordId = landlordA };
+        _roomRepo.Seed(room);
+
+        var initialPolicy = HouseRulesPolicy.Create("22:00", "No guests", "Electric only", "1 bike");
+        var (existing, rev1) = RoomHouseRules.CreateInitial("room-reassign", landlordA, initialPolicy, landlordA, false, "v1", DateTimeOffset.UtcNow.AddHours(-1));
+        await _houseRulesRepo.SaveAsync(existing, rev1);
+
+        // Simulate admin reassigning room ownership from Landlord A to Landlord B
+        room.LandlordId = landlordB;
+
+        var updateUseCase = new UpdateRoomHouseRulesUseCase(_roomRepo, _houseRulesRepo, TimeProvider.System);
+        var getUseCase = new GetRoomHouseRulesUseCase(_roomRepo, _houseRulesRepo);
+
+        // Old landlord A must be rejected
+        Assert.ThrowsAsync<HouseRulesOwnershipException>(() => updateUseCase.ExecuteAsync(new UpdateHouseRulesCommand(
+            "room-reassign",
+            landlordA,
+            UserRoleExtensions.LandlordRoleName,
+            ExpectedVersion: 1,
+            "23:00",
+            "No guests",
+            "Electric only",
+            "1 bike",
+            [],
+            "Old landlord attempt")));
+
+        // New landlord B can update without losing version history
+        var updated = await updateUseCase.ExecuteAsync(new UpdateHouseRulesCommand(
+            "room-reassign",
+            landlordB,
+            UserRoleExtensions.LandlordRoleName,
+            ExpectedVersion: 1,
+            "23:00",
+            "Guests until 21:00",
+            "Electric only",
+            "1 bike",
+            [],
+            "New landlord update"));
+
+        var fetched = await getUseCase.ExecuteAsync("room-reassign");
+        var history = await _houseRulesRepo.GetRevisionsByRoomIdAsync("room-reassign");
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(updated.Version, Is.EqualTo(2));
+            Assert.That(updated.LandlordId, Is.EqualTo(landlordB));
+            Assert.That(fetched.LandlordId, Is.EqualTo(landlordB));
+            Assert.That(history.Select(h => h.Version), Is.EqualTo(new[] { 2, 1 }));
+        });
+    }
+
+    [Test]
+    public async Task ExecuteAsync_WhenAdminCreatesRulesBeforeLandlordAssigned_AssignedLandlordCanUpdate()
+    {
+        var adminId = Guid.NewGuid();
+        var landlordB = Guid.NewGuid();
+        var room = new Room { Id = "room-unassigned", LandlordId = null };
+        _roomRepo.Seed(room);
+
+        var updateUseCase = new UpdateRoomHouseRulesUseCase(_roomRepo, _houseRulesRepo, TimeProvider.System);
+
+        var initial = await updateUseCase.ExecuteAsync(new UpdateHouseRulesCommand(
+            "room-unassigned",
+            adminId,
+            UserRoleExtensions.AdminRoleName,
+            ExpectedVersion: 0,
+            "22:00",
+            "No guests",
+            "Electric only",
+            "1 bike",
+            [],
+            "Initial admin rules"));
+
+        Assert.That(initial.LandlordId, Is.Null);
+
+        // Admin subsequently assigns Landlord B
+        room.LandlordId = landlordB;
+
+        var updated = await updateUseCase.ExecuteAsync(new UpdateHouseRulesCommand(
+            "room-unassigned",
+            landlordB,
+            UserRoleExtensions.LandlordRoleName,
+            ExpectedVersion: 1,
+            "23:00",
+            "Guests until 21:00",
+            "Electric only",
+            "1 bike",
+            [],
+            "Landlord B update"));
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(updated.Version, Is.EqualTo(2));
+            Assert.That(updated.LandlordId, Is.EqualTo(landlordB));
+        });
+    }
+
     private sealed class FakeRoomRepository : IRoomRepository
     {
         private readonly Dictionary<string, Room> _rooms = new(StringComparer.OrdinalIgnoreCase);
