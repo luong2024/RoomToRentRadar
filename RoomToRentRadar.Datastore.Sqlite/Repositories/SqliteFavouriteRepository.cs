@@ -43,9 +43,10 @@ public sealed class SqliteFavouriteRepository : IFavouriteRepository
 
         await using var insertCmd = lease.CreateCommand();
         insertCmd.CommandText = """
-            INSERT OR IGNORE INTO Favourites (UserId, RoomId, CreatedAtUtc)
+            INSERT INTO Favourites (UserId, RoomId, CreatedAtUtc)
             SELECT @userId, @roomId, @createdAtUtc
-            WHERE (SELECT COUNT(*) FROM Favourites WHERE UserId = @userId) < @maxLimit;
+            WHERE (SELECT COUNT(*) FROM Favourites WHERE UserId = @userId) < @maxLimit
+            ON CONFLICT (UserId, RoomId) DO NOTHING;
             """;
         insertCmd.Parameters.AddWithValue("@userId", favourite.UserId);
         insertCmd.Parameters.AddWithValue("@roomId", favourite.RoomId);
