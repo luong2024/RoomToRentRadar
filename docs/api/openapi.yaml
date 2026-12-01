@@ -454,7 +454,9 @@ paths:
           content:
             application/json:
               schema: { $ref: '#/components/schemas/PagedFavourites' }
+        '400': { $ref: '#/components/responses/BadRequest' }
         '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
   /api/me/favourites/{roomId}:
     put:
       tags: [Favourites]
@@ -467,6 +469,7 @@ paths:
       responses:
         '204': { description: Saved (or already saved) }
         '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
         '404': { $ref: '#/components/responses/NotFound' }
         '409': { $ref: '#/components/responses/Conflict' }
     delete:
@@ -480,6 +483,7 @@ paths:
       responses:
         '204': { description: Removed (or not present) }
         '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
 
   # ---------------------------------------------------------------- Saved searches & alerts
   /api/me/saved-searches:
