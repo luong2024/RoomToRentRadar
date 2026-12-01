@@ -17,6 +17,7 @@ using RoomToRentRadar.Ports.Contracts.Responses.Rooms;
 using RoomToRentRadar.Resources.Strings;
 using RoomToRentRadar.Services.Device.Core;
 using RoomToRentRadar.Services.Navigation.Core;
+using RoomToRentRadar.Services.Search.Core;
 
 namespace RoomToRentRadar.PageModels;
 
@@ -37,11 +38,13 @@ public partial class RoomDetailPageModel : ObservableObject, IDisposable
     private readonly INavigationService _navigation;
     private readonly IDeviceActions _deviceActions;
     private readonly IFavouriteGateway? _favouriteGateway;
+    private readonly ISearchCriteriaStore? _searchCriteriaStore;
     private readonly ILogger<RoomDetailPageModel>? _logger;
     private readonly PropertyChangedEventHandler _cultureChangedHandler;
     private bool _disposed;
 
     private readonly List<AmenityDisplayItem> _allAmenities = [];
+    private string _effectiveCampusId = "ICTU";
     private TravelTimesDto? _lastTravelTimes;
 
     #region Query & Navigation Properties
@@ -333,6 +336,7 @@ public partial class RoomDetailPageModel : ObservableObject, IDisposable
         INavigationService navigation,
         IDeviceActions deviceActions,
         IFavouriteGateway? favouriteGateway = null,
+        ISearchCriteriaStore? searchCriteriaStore = null,
         ILogger<RoomDetailPageModel>? logger = null)
     {
         _roomGateway = roomGateway ?? throw new ArgumentNullException(nameof(roomGateway));
@@ -340,6 +344,7 @@ public partial class RoomDetailPageModel : ObservableObject, IDisposable
         _navigation = navigation ?? throw new ArgumentNullException(nameof(navigation));
         _deviceActions = deviceActions ?? throw new ArgumentNullException(nameof(deviceActions));
         _favouriteGateway = favouriteGateway;
+        _searchCriteriaStore = searchCriteriaStore;
         _logger = logger;
 
         _cultureChangedHandler = (_, _) => OnCultureChanged();
@@ -379,24 +384,29 @@ public partial class RoomDetailPageModel : ObservableObject, IDisposable
             ErrorMessage = string.Empty;
             _lastTravelTimes = null;
 
-            // Check authentication state for BR-AUTH-07 / BR-CNT-01
+            // Check authentication state for BR-AUTH-07 / BR-CNT-01 and resolve active campus (US09 AC2 / BR-CMP-02)
             IsSignedIn = await _sessionStore.HasValidTokenAsync();
+            _effectiveCampusId = await ResolveEffectiveCampusIdAsync();
+            CampusName = _effectiveCampusId.ToUpperInvariant();
 
             // Load full room details via IRoomGateway
-            var detail = await _roomGateway.GetRoomDetailAsync(RoomId, CampusId);
+            var detail = await _roomGateway.GetRoomDetailAsync(RoomId, _effectiveCampusId);
             Room = detail;
 
             // Populate UI sections
             PopulateRoomDetails(detail);
 
-            // If room is unavailable, load similar rooms recommendation (AC3 / BR-LST-10)
+            // Load similar rooms (if unavailable) and travel times estimates (US09) concurrently
             if (IsUnavailable)
             {
-                await LoadSimilarRoomsAsync();
+                await Task.WhenAll(
+                    LoadSimilarRoomsAsync(_effectiveCampusId),
+                    LoadTravelTimesAsync(_effectiveCampusId));
             }
-
-            // Load travel times estimates (US09 integration)
-            await LoadTravelTimesAsync();
+            else
+            {
+                await LoadTravelTimesAsync(_effectiveCampusId);
+            }
         }
         catch (ApiException apiEx) when (apiEx.StatusCode == HttpStatusCode.NotFound || apiEx.ErrorCode == ProblemCodes.RoomNotFound)
         {
@@ -507,7 +517,7 @@ public partial class RoomDetailPageModel : ObservableObject, IDisposable
         Is360Available = orderedPhotos.Any(p => p.Kind == PhotoKind.Panorama);
 
         // Resolve campus label before building Key Facts and Commute sections (BR-CMP-02)
-        CampusName = !string.IsNullOrWhiteSpace(CampusId) ? CampusId : "ICTU";
+        CampusName = _effectiveCampusId.ToUpperInvariant();
 
         // Key Facts Grid (2x3)
         PopulateKeyFacts(detail);
@@ -638,12 +648,33 @@ public partial class RoomDetailPageModel : ObservableObject, IDisposable
     private static string FullMoney(long amountVnd) =>
         CultureFormatting.FormatCurrency(amountVnd, CultureInfo.CurrentCulture);
 
-    private async Task LoadSimilarRoomsAsync()
+    private async Task<string> ResolveEffectiveCampusIdAsync()
+    {
+        if (!string.IsNullOrWhiteSpace(CampusId))
+        {
+            return CampusId.Trim();
+        }
+
+        if (!string.IsNullOrWhiteSpace(_searchCriteriaStore?.Current.CampusId))
+        {
+            return _searchCriteriaStore.Current.CampusId.Trim();
+        }
+
+        var profile = await _sessionStore.GetCachedUserProfileAsync();
+        if (!string.IsNullOrWhiteSpace(profile?.SelectedCampusId))
+        {
+            return profile.SelectedCampusId.Trim();
+        }
+
+        return "ICTU";
+    }
+
+    private async Task LoadSimilarRoomsAsync(string campusId)
     {
         try
         {
             SimilarRooms.Clear();
-            var similar = await _roomGateway.GetSimilarRoomsAsync(RoomId, CampusId);
+            var similar = await _roomGateway.GetSimilarRoomsAsync(RoomId, campusId);
             foreach (var card in similar)
             {
                 SimilarRooms.Add(new SimilarRoomDisplayModel(
@@ -662,11 +693,11 @@ public partial class RoomDetailPageModel : ObservableObject, IDisposable
         }
     }
 
-    private async Task LoadTravelTimesAsync()
+    private async Task LoadTravelTimesAsync(string campusId)
     {
         try
         {
-            var travel = await _roomGateway.GetRoomTravelTimesAsync(RoomId, CampusId);
+            var travel = await _roomGateway.GetRoomTravelTimesAsync(RoomId, campusId);
             _lastTravelTimes = travel;
             ApplyTravelTimes(travel);
         }
@@ -674,51 +705,35 @@ public partial class RoomDetailPageModel : ObservableObject, IDisposable
         {
             _logger?.LogWarning(ex, "Failed to load travel times for room {RoomId}", RoomId);
             _lastTravelTimes = null;
-            ApplyTravelTimeFallback();
+            ApplyTravelTimes(null);
         }
     }
 
     private void ApplyTravelTimes(TravelTimesDto? travel)
     {
-        if (travel == null)
+        CommuteTimes.Clear();
+        if (travel != null && !travel.IsFallback && travel.Items.Count > 0)
         {
-            ApplyTravelTimeFallback();
+            HasTravelTimes = true;
+            IsCommuteFallback = false;
+
+            foreach (var commuteItem in RoomDetailSectionMapper.BuildCommuteItems(travel.Items, CultureInfo.CurrentCulture))
+            {
+                CommuteTimes.Add(commuteItem);
+            }
+
             return;
         }
 
-        if (!string.IsNullOrWhiteSpace(travel.CampusId))
-        {
-            CampusName = travel.CampusId;
-        }
-
-        UpdateCommuteNotices(travel.StraightLineDistanceKm);
-
-        CommuteTimes.Clear();
-        if (travel.IsFallback || travel.Items.Count == 0)
-        {
-            HasTravelTimes = false;
-            IsCommuteFallback = true;
-            return;
-        }
-
-        IsCommuteFallback = false;
-        HasTravelTimes = true;
-
-        foreach (var commuteItem in RoomDetailSectionMapper.BuildCommuteItems(travel.Items))
-        {
-            CommuteTimes.Add(commuteItem);
-        }
-    }
-
-    private void ApplyTravelTimeFallback()
-    {
-        CommuteTimes.Clear();
+        // US09 AC3 / BR-TRV-04: hide commute mode grid and display straight-line distance fallback.
         HasTravelTimes = false;
         IsCommuteFallback = true;
-        if (Room != null)
-        {
-            UpdateCommuteNotices(Room.DistanceKm);
-        }
+        var straightLineKm = travel?.StraightLineDistanceKm ?? Room?.DistanceKm ?? 0;
+        StraightLineNotice = string.Format(
+            CultureInfo.CurrentCulture,
+            AppResources.GetString("RoomDetail_StraightLineNotice"),
+            straightLineKm.ToString("0.0", CultureInfo.CurrentCulture),
+            CampusName);
     }
 
     private void UpdateCommuteNotices(double straightLineDistanceKm)
@@ -907,14 +922,7 @@ public partial class RoomDetailPageModel : ObservableObject, IDisposable
         if (Room != null)
         {
             PopulateRoomDetails(Room);
-            if (_lastTravelTimes != null)
-            {
-                ApplyTravelTimes(_lastTravelTimes);
-            }
-            else if (IsCommuteFallback)
-            {
-                ApplyTravelTimeFallback();
-            }
+            ApplyTravelTimes(_lastTravelTimes);
         }
     }
 
