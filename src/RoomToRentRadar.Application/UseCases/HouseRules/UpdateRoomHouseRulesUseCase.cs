@@ -71,7 +71,7 @@ public sealed class UpdateRoomHouseRulesUseCase : IUpdateRoomHouseRulesUseCase
         }
         else
         {
-            existing.EnsureCanModify(command.ActorUserId, isAdmin);
+            existing.EnsureCanModify(room.LandlordId, command.ActorUserId, isAdmin);
 
             if (command.ExpectedVersion.HasValue && command.ExpectedVersion.Value != existing.CurrentVersion)
             {
@@ -81,11 +81,12 @@ public sealed class UpdateRoomHouseRulesUseCase : IUpdateRoomHouseRulesUseCase
 
             if (existing.CurrentPolicy.HasSameRules(policy))
             {
-                return existing.ToDto();
+                return existing.ToDto(room.LandlordId);
             }
 
             newRevision = existing.UpdatePolicy(
                 policy,
+                room.LandlordId,
                 command.ActorUserId,
                 isAdmin,
                 command.ChangeNote,
@@ -94,6 +95,6 @@ public sealed class UpdateRoomHouseRulesUseCase : IUpdateRoomHouseRulesUseCase
         }
 
         await _houseRulesRepository.SaveAsync(updatedRules, newRevision, cancellationToken);
-        return updatedRules.ToDto();
+        return updatedRules.ToDto(room.LandlordId);
     }
 }

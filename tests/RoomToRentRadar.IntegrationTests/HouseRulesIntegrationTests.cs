@@ -191,6 +191,82 @@ public class HouseRulesIntegrationTests
         });
     }
 
+    [Test]
+    public async Task ReassignLandlordOwnership_OldLandlordGets403_NewLandlordUpdatesSuccessfully_AndHistoryPreserved()
+    {
+        var landlordA = await RegisterAndLoginAsync($"landlord.a.{Guid.NewGuid():N}@ictu.edu.vn", "LANDLORD");
+        var landlordB = await RegisterAndLoginAsync($"landlord.b.{Guid.NewGuid():N}@ictu.edu.vn", "LANDLORD");
+        var room = new Room
+        {
+            Id = $"room-reassign-{Guid.NewGuid():N}",
+            Title = "Room Reassign Ownership Test",
+            Price = 1800000m,
+            Area = 22,
+            Address = "Thai Nguyen",
+            LandlordId = landlordA.UserId,
+            Status = RoomStatus.Available,
+            IsVerified = true
+        };
+        _factory.RoomRepository.Upsert(room);
+
+        // 1. Landlord A creates v1
+        var v1Payload = new UpdateHouseRulesRequest(
+            QuietHours: "22:00 - 06:00",
+            GuestPolicy: "No overnight guests",
+            CookingRules: "Electric cooker allowed",
+            ParkingRules: "Free 1 motorbike",
+            ChangeNote: "Initial rules by A",
+            ExpectedVersion: 0);
+        var v1Res = await SendAuthorizedPutAsync($"/api/v1/rooms/{room.Id}/house-rules", landlordA.AccessToken, v1Payload);
+        Assert.That(v1Res.StatusCode, Is.EqualTo(HttpStatusCode.OK));
+
+        // 2. Admin reassigns room to Landlord B
+        var adminToken = await CreateAdminAccessTokenAsync();
+        var assignRes = await SendAuthorizedPutAsync(
+            $"/api/v1/rooms/{room.Id}/landlord",
+            adminToken,
+            new AssignRoomLandlordRequest(landlordB.UserId));
+        Assert.That(assignRes.StatusCode, Is.EqualTo(HttpStatusCode.NoContent));
+
+        // 3. Old landlord A gets 403 Forbidden
+        var v2ByAPayload = new UpdateHouseRulesRequest(
+            QuietHours: "23:00 - 06:00",
+            GuestPolicy: "No overnight guests",
+            CookingRules: "Electric cooker allowed",
+            ParkingRules: "Free 1 motorbike",
+            ExpectedVersion: 1);
+        var v2ByARes = await SendAuthorizedPutAsync($"/api/v1/rooms/{room.Id}/house-rules", landlordA.AccessToken, v2ByAPayload);
+        Assert.That(v2ByARes.StatusCode, Is.EqualTo(HttpStatusCode.Forbidden));
+
+        // 4. New landlord B updates to v2 -> 200 OK with current LandlordId == B
+        var v2ByBPayload = new UpdateHouseRulesRequest(
+            QuietHours: "23:00 - 06:00",
+            GuestPolicy: "Guests until 22:00",
+            CookingRules: "Electric cooker allowed",
+            ParkingRules: "Free 1 motorbike",
+            ChangeNote: "Updated by new landlord B",
+            ExpectedVersion: 1);
+        var v2ByBRes = await SendAuthorizedPutAsync($"/api/v1/rooms/{room.Id}/house-rules", landlordB.AccessToken, v2ByBPayload);
+        Assert.That(v2ByBRes.StatusCode, Is.EqualTo(HttpStatusCode.OK));
+        var updatedDto = await v2ByBRes.Content.ReadFromJsonAsync<RoomHouseRulesDto>();
+
+        var getRes = await _client.GetAsync($"/api/v1/rooms/{room.Id}/house-rules");
+        Assert.That(getRes.StatusCode, Is.EqualTo(HttpStatusCode.OK));
+        var fetchedDto = await getRes.Content.ReadFromJsonAsync<RoomHouseRulesDto>();
+
+        var historyRes = await _client.GetAsync($"/api/v1/rooms/{room.Id}/house-rules/versions");
+        Assert.That(historyRes.StatusCode, Is.EqualTo(HttpStatusCode.OK));
+        var history = await historyRes.Content.ReadFromJsonAsync<List<HouseRulesVersionDto>>();
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(updatedDto!.Version, Is.EqualTo(2));
+            Assert.That(updatedDto.LandlordId, Is.EqualTo(landlordB.UserId));
+            Assert.That(fetchedDto!.LandlordId, Is.EqualTo(landlordB.UserId));
+            Assert.That(history!.Select(h => h.Version), Is.EqualTo(new[] { 2, 1 }));
+        });
+    }
+
     private async Task<string> CreateAdminAccessTokenAsync()
     {
         using var scope = _factory.Services.CreateScope();
