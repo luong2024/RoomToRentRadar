@@ -72,10 +72,10 @@ public class SavedSearchUseCasesTests
         _repository.CountByUserIdAsync("user-1", Arg.Any<CancellationToken>()).Returns(10);
 
         var useCase = new CreateSavedSearchUseCase(_repository, _campusRepository, _clock);
-        var ex = Assert.ThrowsAsync<LimitExceededException>(async () =>
-            await useCase.ExecuteAsync("user-1", new CreateSavedSearchRequest("11th", ValidCriteriaDto(), AlertState.Off)));
-
-        Assert.That(ex!.ErrorCode, Is.EqualTo(ProblemCodes.LimitExceeded));
+        await Assert.ThatAsync(
+            async () => await useCase.ExecuteAsync("user-1", new CreateSavedSearchRequest("11th", ValidCriteriaDto(), AlertState.Off)),
+            Throws.TypeOf<LimitExceededException>()
+                .With.Property(nameof(LimitExceededException.ErrorCode)).EqualTo(ProblemCodes.LimitExceeded));
     }
 
     [Test]
@@ -86,8 +86,9 @@ public class SavedSearchUseCasesTests
 
         var useCase = new CreateSavedSearchUseCase(_repository, _campusRepository, _clock);
 
-        Assert.ThrowsAsync<ConcurrencyConflictException>(async () =>
-            await useCase.ExecuteAsync("user-1", new CreateSavedSearchRequest("Near ICTU", ValidCriteriaDto(), AlertState.Off)));
+        await Assert.ThatAsync(
+            async () => await useCase.ExecuteAsync("user-1", new CreateSavedSearchRequest("Near ICTU", ValidCriteriaDto(), AlertState.Off)),
+            Throws.TypeOf<ConcurrencyConflictException>());
     }
 
     [Test]
@@ -96,10 +97,10 @@ public class SavedSearchUseCasesTests
         _campusRepository.GetByIdAsync("UNKNOWN", Arg.Any<CancellationToken>()).Returns((Campus?)null);
         var useCase = new CreateSavedSearchUseCase(_repository, _campusRepository, _clock);
 
-        var ex = Assert.ThrowsAsync<DomainValidationException>(async () =>
-            await useCase.ExecuteAsync("user-1", new CreateSavedSearchRequest("Test", ValidCriteriaDto() with { CampusId = "UNKNOWN" }, AlertState.Off)));
-
-        Assert.That(ex!.ErrorCode, Is.EqualTo(ProblemCodes.CampusNotFound));
+        await Assert.ThatAsync(
+            async () => await useCase.ExecuteAsync("user-1", new CreateSavedSearchRequest("Test", ValidCriteriaDto() with { CampusId = "UNKNOWN" }, AlertState.Off)),
+            Throws.TypeOf<DomainValidationException>()
+                .With.Property(nameof(DomainValidationException.ErrorCode)).EqualTo(ProblemCodes.CampusNotFound));
     }
 
     [Test]
@@ -135,10 +136,10 @@ public class SavedSearchUseCasesTests
         _repository.GetOwnedByIdAsync("ss-1", "user-2", Arg.Any<CancellationToken>()).Returns((SavedSearch?)null);
         var useCase = new UpdateSavedSearchUseCase(_repository, _campusRepository, _clock);
 
-        var ex = Assert.ThrowsAsync<EntityNotFoundException>(async () =>
-            await useCase.ExecuteAsync("user-2", "ss-1", new UpdateSavedSearchRequest("Updated", ValidCriteriaDto())));
-
-        Assert.That(ex!.ErrorCode, Is.EqualTo(ProblemCodes.NotFound));
+        await Assert.ThatAsync(
+            async () => await useCase.ExecuteAsync("user-2", "ss-1", new UpdateSavedSearchRequest("Updated", ValidCriteriaDto())),
+            Throws.TypeOf<EntityNotFoundException>()
+                .With.Property(nameof(EntityNotFoundException.ErrorCode)).EqualTo(ProblemCodes.NotFound));
     }
 
     [Test]
@@ -160,10 +161,10 @@ public class SavedSearchUseCasesTests
         _repository.DeleteOwnedAsync("ss-1", "user-2", Arg.Any<CancellationToken>()).Returns(false);
         var useCase = new DeleteSavedSearchUseCase(_repository);
 
-        var ex = Assert.ThrowsAsync<EntityNotFoundException>(async () =>
-            await useCase.ExecuteAsync("user-2", "ss-1"));
-
-        Assert.That(ex!.ErrorCode, Is.EqualTo(ProblemCodes.NotFound));
+        await Assert.ThatAsync(
+            async () => await useCase.ExecuteAsync("user-2", "ss-1"),
+            Throws.TypeOf<EntityNotFoundException>()
+                .With.Property(nameof(EntityNotFoundException.ErrorCode)).EqualTo(ProblemCodes.NotFound));
     }
 
     [Test]
@@ -172,12 +173,11 @@ public class SavedSearchUseCasesTests
         var useCase = new CreateSavedSearchUseCase(_repository, _campusRepository, _clock);
         var criteriaWithEmptyPolygon = ValidCriteriaDto(polygon: Array.Empty<GeoPointDto>());
 
-        var ex = Assert.ThrowsAsync<DomainValidationException>(async () =>
-            await useCase.ExecuteAsync(
+        await Assert.ThatAsync(
+            async () => await useCase.ExecuteAsync(
                 "user-1",
-                new CreateSavedSearchRequest("Empty Poly", criteriaWithEmptyPolygon, AlertState.Off)));
-
-        Assert.That(ex!.ErrorCode, Is.EqualTo(ProblemCodes.ValidationFailed));
-        await Task.CompletedTask;
+                new CreateSavedSearchRequest("Empty Poly", criteriaWithEmptyPolygon, AlertState.Off)),
+            Throws.TypeOf<DomainValidationException>()
+                .With.Property(nameof(DomainValidationException.ErrorCode)).EqualTo(ProblemCodes.ValidationFailed));
     }
 }

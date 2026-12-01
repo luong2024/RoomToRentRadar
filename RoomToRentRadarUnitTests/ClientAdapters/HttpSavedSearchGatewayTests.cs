@@ -85,10 +85,9 @@ public class HttpSavedSearchGatewayTests
         var gateway = new HttpSavedSearchGateway(client);
         var criteria = new SearchCriteriaDto("ICTU", null, null, null, null, null, null, "distance", null);
 
-        var ex = Assert.ThrowsAsync<ApiException>(
-            async () => await gateway.CreateSavedSearchAsync(new CreateSavedSearchRequest("11th", criteria, AlertState.Off)));
-        await Task.CompletedTask;
-
-        Assert.That(ex!.ErrorCode, Is.EqualTo("LIMIT_EXCEEDED"));
+        await Assert.ThatAsync(
+            async () => await gateway.CreateSavedSearchAsync(new CreateSavedSearchRequest("11th", criteria, AlertState.Off)),
+            Throws.TypeOf<ApiException>()
+                .With.Property(nameof(ApiException.ErrorCode)).EqualTo("LIMIT_EXCEEDED"));
     }
 }

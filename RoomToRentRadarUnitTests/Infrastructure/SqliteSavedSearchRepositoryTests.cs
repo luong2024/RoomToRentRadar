@@ -112,8 +112,9 @@ public class SqliteSavedSearchRepositoryTests
     {
         await _repository.AddAsync(BuildSavedSearch("ss-1", "user-1", "SameName"));
 
-        Assert.ThrowsAsync<ConcurrencyConflictException>(async () =>
-            await _repository.AddAsync(BuildSavedSearch("ss-2", "user-1", "SameName")));
+        await Assert.ThatAsync(
+            async () => await _repository.AddAsync(BuildSavedSearch("ss-2", "user-1", "SameName")),
+            Throws.TypeOf<ConcurrencyConflictException>());
     }
 
     [Test]
@@ -123,8 +124,9 @@ public class SqliteSavedSearchRepositoryTests
         await _repository.AddAsync(saved);
         saved.SetAlertState(AlertState.Paused, FixedNow.AddMinutes(5));
 
-        Assert.ThrowsAsync<ConcurrencyConflictException>(async () =>
-            await _repository.UpdateAsync(saved, expectedVersion: 99));
+        await Assert.ThatAsync(
+            async () => await _repository.UpdateAsync(saved, expectedVersion: 99),
+            Throws.TypeOf<ConcurrencyConflictException>());
     }
 
     [Test]
