@@ -152,6 +152,7 @@ public class SavedSearchAreaModel : ObservableObject
 public partial class MapSearchViewModel : ObservableObject
 {
     private readonly ISpatialSearchService _spatialSearchService;
+    private readonly INavigationService? _navigationService;
 
     private bool _isDrawingMode;
     private bool _hasPolygon;
@@ -164,9 +165,10 @@ public partial class MapSearchViewModel : ObservableObject
     private string _savedAreaNameInput = string.Empty;
     private bool _isApplyingSavedArea;
 
-    public MapSearchViewModel(ISpatialSearchService spatialSearchService)
+    public MapSearchViewModel(ISpatialSearchService spatialSearchService, INavigationService? navigationService = null)
     {
         _spatialSearchService = spatialSearchService;
+        _navigationService = navigationService;
 
         ToggleDrawModeCommand = new RelayCommand(ToggleDrawMode);
         ClearPolygonCommand = new RelayCommand(ClearPolygon);
@@ -609,5 +611,17 @@ public partial class MapSearchViewModel : ObservableObject
         {
             IsSearching = false;
         }
+    }
+
+    [RelayCommand]
+    public async Task OpenRoomDetailAsync(SpatialSearchPinDto? room)
+    {
+        if (room is null || _navigationService is null)
+            return;
+
+        await _navigationService.GoToAsync("room-detail-view", new Dictionary<string, object>
+        {
+            ["id"] = room.Id
+        });
     }
 }
