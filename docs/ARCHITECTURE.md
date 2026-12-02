@@ -318,9 +318,22 @@ root (`AddDataAccess`, `AddUseCases`, `AddInfrastructure`).
   falls back to cache. `PlacesQuotaGuard` bounds calls with a sliding one-minute window and a UTC
   daily budget; the guard is per process, which is correct for the single-instance deployment the
   project targets.
+- `OsmPlacesProvider` (Infrastructure) is the keyless alternative: it posts an Overpass QL query to
+  the configured Overpass interpreter and translates OSM tags into the Google Places type strings
+  `PlacesTypeMapper` already understands. Only categories in the request are queried, elements
+  without coordinates, name or a recognised tag are dropped, and OSM has no rating. It returns
+  `null` on any failure and never touches `PlacesQuotaGuard` (Overpass is free). The cache key
+  carries the provider code (`nearby:{provider}:{geohash}:{radius}:{categories}`), so switching
+  providers cannot serve the other provider's rows.
 - Configuration: `NearbyPlaces` section — `PlacesApiKey` (user-secrets or
-  `NearbyPlaces__PlacesApiKey`; startup logs a warning when blank), `CacheTtlDays`, `StaleGraceHours`,
-  `RateLimitPerMinute`, `DailyCallBudget`, `Attribution`.
+  `NearbyPlaces__PlacesApiKey`; startup logs a warning when blank and the Google provider is
+  selected), `Provider` (`auto` | `google` | `osm`, case-insensitive; `auto` means Google when a key
+  is present and the OSM Overpass provider otherwise), `PlacesApiBaseUrl` (defaults to
+  `https://places.googleapis.com/`; point it at `scripts/places_stub.py` for local E2E runs),
+  `OverpassApiBaseUrl` (defaults to `https://maps.mail.ru/osm/tools/overpass/api/interpreter`),
+  `OsmAttribution` (used automatically as the response `attribution` when the OSM provider is
+  selected), `CacheTtlDays`, `StaleGraceHours`, `RateLimitPerMinute`, `DailyCallBudget`,
+  `Attribution` (Google attribution).
 - Both endpoints use the fixed-window `nearby` rate-limit policy (per `ClaimTypes.NameIdentifier`
   when authenticated, otherwise per client IP; `RateLimitPerMinute`). Exceeded requests answer 429
   `nearby_rate_limited` with `Retry-After`; validation errors use `nearby_coordinates_missing`,

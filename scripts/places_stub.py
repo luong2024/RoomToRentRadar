@@ -1,7 +1,7 @@
 """Local Google Places (New) Nearby Search stub for US16 E2E runs.
 
-Point the API at it with `Places__GooglePlacesBaseUrl=http://127.0.0.1:5099/`
-and a dummy `Places__GooglePlacesApiKey`. The stub answers
+Point the API at it with `NearbyPlaces__PlacesApiBaseUrl=http://127.0.0.1:5099/`
+and a dummy `NearbyPlaces__PlacesApiKey`. The stub answers
 `POST /v1/places:searchNearby` with deterministic Vietnamese places placed a
 few hundred metres from the requested circle centre, so amenity groups, map
 markers and distances render without a real provider key.

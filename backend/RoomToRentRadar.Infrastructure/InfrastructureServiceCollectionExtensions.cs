@@ -1,6 +1,7 @@
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
+using Microsoft.Extensions.Options;
 using RoomToRentRadar.Infrastructure.Auth;
 using RoomToRentRadar.Infrastructure.BackgroundJobs;
 using RoomToRentRadar.Infrastructure.Email;
@@ -53,9 +54,11 @@ public static class InfrastructureServiceCollectionExtensions
 
         services.AddSingleton<PlacesQuotaGuard>();
         services
-            .AddHttpClient<IPlacesProvider, GooglePlacesProvider>(client =>
+            .AddHttpClient<GooglePlacesProvider>((serviceProvider, client) =>
             {
-                client.BaseAddress = new Uri("https://places.googleapis.com/");
+                var baseUrl = serviceProvider.GetRequiredService<IOptions<NearbyOptions>>()
+                    .Value.PlacesApiBaseUrl;
+                client.BaseAddress = new Uri(baseUrl.EndsWith('/') ? baseUrl : baseUrl + "/");
                 client.Timeout = TimeSpan.FromSeconds(10);
             })
             .AddStandardResilienceHandler(resilience =>
@@ -64,6 +67,33 @@ public static class InfrastructureServiceCollectionExtensions
                 resilience.TotalRequestTimeout.Timeout = TimeSpan.FromSeconds(8);
                 resilience.Retry.MaxRetryAttempts = 1;
             });
+
+        services
+            .AddHttpClient<OsmPlacesProvider>((serviceProvider, client) =>
+            {
+                var overpassUrl = serviceProvider.GetRequiredService<IOptions<NearbyOptions>>()
+                    .Value.OverpassApiBaseUrl;
+                client.BaseAddress = new Uri(overpassUrl);
+                client.Timeout = TimeSpan.FromSeconds(35);
+                client.DefaultRequestHeaders.UserAgent.ParseAdd(OsmPlacesProvider.UserAgent);
+            })
+            .AddStandardResilienceHandler(resilience =>
+            {
+                resilience.AttemptTimeout.Timeout = TimeSpan.FromSeconds(25);
+                resilience.TotalRequestTimeout.Timeout = TimeSpan.FromSeconds(30);
+                resilience.Retry.MaxRetryAttempts = 1;
+                // The standard handler requires a sampling duration of at least double the attempt
+                // timeout; the 30 s default would fail startup validation for a 25 s attempt.
+                resilience.CircuitBreaker.SamplingDuration = TimeSpan.FromSeconds(60);
+            });
+
+        services.AddTransient<IPlacesProvider>(serviceProvider =>
+        {
+            var nearby = serviceProvider.GetRequiredService<IOptions<NearbyOptions>>().Value;
+            return nearby.UsesGoogleProvider
+                ? serviceProvider.GetRequiredService<GooglePlacesProvider>()
+                : serviceProvider.GetRequiredService<OsmPlacesProvider>();
+        });
 
         services.AddHostedService<SavedSearchAlertWorker>();
 
