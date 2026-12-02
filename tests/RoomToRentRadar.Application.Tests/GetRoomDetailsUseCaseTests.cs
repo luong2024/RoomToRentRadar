@@ -8,13 +8,15 @@ namespace RoomToRentRadar.Application.Tests;
 public class GetRoomDetailsUseCaseTests
 {
     private FakeRoomRepository _roomRepository = null!;
+    private FakeHouseRulesRepository _houseRulesRepository = null!;
     private GetRoomDetailsUseCase _useCase = null!;
 
     [SetUp]
     public void SetUp()
     {
         _roomRepository = new FakeRoomRepository();
-        _useCase = new GetRoomDetailsUseCase(_roomRepository);
+        _houseRulesRepository = new FakeHouseRulesRepository();
+        _useCase = new GetRoomDetailsUseCase(_roomRepository, _houseRulesRepository);
     }
 
     [Test]
@@ -22,6 +24,22 @@ public class GetRoomDetailsUseCaseTests
     {
         Assert.ThrowsAsync<NotFoundException>(async () =>
             await _useCase.ExecuteAsync("non-existent", isUserVerified: true));
+    }
+
+    [TestCase(RoomStatus.Available, true, true)]
+    [TestCase(RoomStatus.Available, false, false)]
+    [TestCase(RoomStatus.Rented, true, false)]
+    public async Task ExecuteAsync_CoordinatesAreVisibleOnlyForAvailableVerifiedRooms(RoomStatus status, bool verified, bool expectedVisible)
+    {
+        _roomRepository.Add(new Room { Id = "coordinate-room", Status = status, IsVerified = verified, Latitude = 21.5, Longitude = 105.8 });
+
+        var result = await _useCase.ExecuteAsync("coordinate-room", isUserVerified: false);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(result.Latitude, Is.EqualTo(expectedVisible ? 21.5 : null));
+            Assert.That(result.Longitude, Is.EqualTo(expectedVisible ? 105.8 : null));
+        });
     }
 
     [Test]
@@ -125,6 +143,25 @@ public class GetRoomDetailsUseCaseTests
         });
     }
 
+    [TestCase(RoomStatus.Available, true, true)]
+    [TestCase(RoomStatus.Available, false, false)]
+    [TestCase(RoomStatus.Pending, true, false)]
+    [TestCase(RoomStatus.Rented, true, false)]
+    public async Task Details_CoordinatesFollowPublicVisibility(RoomStatus status, bool isVerified, bool expectCoordinates)
+    {
+        _roomRepository.Add(new Room
+        {
+            Id = "room-with-location", Status = status, IsVerified = isVerified, Latitude = 21.5944, Longitude = 105.8482
+        });
+
+        var details = await _useCase.ExecuteAsync("room-with-location", isUserVerified: true);
+        Assert.Multiple(() =>
+        {
+            Assert.That(details.Latitude, Is.EqualTo(expectCoordinates ? 21.5944 : (double?)null));
+            Assert.That(details.Longitude, Is.EqualTo(expectCoordinates ? 105.8482 : (double?)null));
+        });
+    }
+
     private sealed class FakeRoomRepository : IRoomRepository
     {
         private readonly List<Room> _rooms = [];
@@ -151,5 +188,17 @@ public class GetRoomDetailsUseCaseTests
         {
             return Task.FromResult<(IReadOnlyList<Room> Items, int TotalCount)>((_rooms.AsReadOnly(), _rooms.Count));
         }
+    }
+
+    private sealed class FakeHouseRulesRepository : IHouseRulesRepository
+    {
+        public Task<RoomHouseRules?> GetByRoomIdAsync(string roomId, CancellationToken cancellationToken = default) =>
+            Task.FromResult<RoomHouseRules?>(null);
+
+        public Task<IReadOnlyList<HouseRulesRevision>> GetRevisionsByRoomIdAsync(string roomId, CancellationToken cancellationToken = default) =>
+            Task.FromResult<IReadOnlyList<HouseRulesRevision>>([]);
+
+        public Task SaveAsync(RoomHouseRules houseRules, HouseRulesRevision newRevision, CancellationToken cancellationToken = default) =>
+            Task.CompletedTask;
     }
 }

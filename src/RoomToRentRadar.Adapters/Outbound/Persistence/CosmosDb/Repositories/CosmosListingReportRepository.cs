@@ -1,5 +1,6 @@
 using System.Net;
 using Microsoft.Azure.Cosmos;
+using Newtonsoft.Json.Linq;
 using RoomToRentRadar.Adapters.Outbound.Persistence.CosmosDb.Context;
 using RoomToRentRadar.Adapters.Outbound.Persistence.CosmosDb.Documents;
 using RoomToRentRadar.Application.Exceptions;
@@ -42,12 +43,27 @@ public sealed class CosmosListingReportRepository : IListingReportRepository
             return false;
         }
 
-        var query = new QueryDefinition(
+        var normalizedRoomId = roomId.Trim();
+        var pendingStatus = (int)ReportStatus.Pending;
+        var inReviewStatus = (int)ReportStatus.InReview;
+
+        var queryDefinition = new QueryDefinition(
             "SELECT * FROM c WHERE c.roomId = @roomId AND c.reporterUserId = @reporterUserId AND (c.status = @pendingStatus OR c.status = @inReviewStatus)")
-            .WithParameter("@roomId", roomId.Trim())
-            .WithParameter("@reporterUserId", reporterUserId.ToString())
-            .WithParameter("@pendingStatus", (int)ReportStatus.Pending)
-            .WithParameter("@inReviewStatus", (int)ReportStatus.InReview);
+            .WithParameter("@roomId", normalizedRoomId)
+            .WithParameter("@reporterUserId", reporterUserId.ToString("D"))
+            .WithParameter("@pendingStatus", pendingStatus)
+            .WithParameter("@inReviewStatus", inReviewStatus);
+
+        var query = new CosmosReadQuery<ListingReportDocument>(
+            queryDefinition,
+            docs => docs
+                .Where(d =>
+                    string.Equals(d.Value<string>("roomId"), normalizedRoomId, StringComparison.Ordinal) &&
+                    Guid.TryParse(d.Value<string>("reporterUserId"), out var parsedReporter) &&
+                    parsedReporter == reporterUserId &&
+                    (d.Value<int?>("status") == pendingStatus || d.Value<int?>("status") == inReviewStatus))
+                .ToList(),
+            partitionKey: normalizedRoomId);
 
         var matches = await _dbContext.ListingReports.QueryAsync(query, cancellationToken);
         return matches.Count > 0;
@@ -57,7 +73,8 @@ public sealed class CosmosListingReportRepository : IListingReportRepository
     {
         ArgumentNullException.ThrowIfNull(report);
         var doc = ListingReportDocument.FromDomain(report);
-        await _dbContext.ListingReports.CreateItemAsync(doc, report.RoomId, cancellationToken);
+        var created = await _dbContext.ListingReports.CreateItemAsync(doc, report.RoomId, cancellationToken);
+        report.UpdateETag(created.ETag);
     }
 
     public async Task UpdateAsync(ListingReport report, CancellationToken cancellationToken = default)
@@ -67,12 +84,17 @@ public sealed class CosmosListingReportRepository : IListingReportRepository
 
         try
         {
-            await _dbContext.ListingReports.ReplaceItemAsync(
+            var updated = await _dbContext.ListingReports.ReplaceItemAsync(
                 doc,
                 doc.Id,
                 doc.RoomId,
                 report.ETag,
                 cancellationToken);
+            report.UpdateETag(updated.ETag);
+        }
+        catch (CosmosException ex) when (ex.StatusCode == HttpStatusCode.NotFound)
+        {
+            throw new NotFoundException($"Listing report '{report.Id}' was not found.");
         }
         catch (CosmosException ex) when (ex.StatusCode is HttpStatusCode.PreconditionFailed or HttpStatusCode.Conflict)
         {
@@ -87,10 +109,25 @@ public sealed class CosmosListingReportRepository : IListingReportRepository
         int pageSize,
         CancellationToken cancellationToken = default)
     {
-        var query = status.HasValue
-            ? new QueryDefinition("SELECT * FROM c WHERE c.status = @status")
-                .WithParameter("@status", (int)status.Value)
-            : new QueryDefinition("SELECT * FROM c");
+        var safePage = page < 1 ? 1 : page;
+        var safePageSize = pageSize < 1 ? 20 : pageSize;
+
+        CosmosReadQuery<ListingReportDocument> query;
+        if (status.HasValue)
+        {
+            var statusInt = (int)status.Value;
+            var queryDefinition = new QueryDefinition("SELECT * FROM c WHERE c.status = @status")
+                .WithParameter("@status", statusInt);
+            query = new CosmosReadQuery<ListingReportDocument>(
+                queryDefinition,
+                docs => docs.Where(d => d.Value<int?>("status") == statusInt).ToList());
+        }
+        else
+        {
+            query = new CosmosReadQuery<ListingReportDocument>(
+                new QueryDefinition("SELECT * FROM c"),
+                docs => docs);
+        }
 
         var docs = await _dbContext.ListingReports.QueryAsync(query, cancellationToken);
 
@@ -102,8 +139,8 @@ public sealed class CosmosListingReportRepository : IListingReportRepository
 
         var totalCount = ordered.Count;
         var pagedItems = ordered
-            .Skip((page - 1) * pageSize)
-            .Take(pageSize)
+            .Skip((safePage - 1) * safePageSize)
+            .Take(safePageSize)
             .Select(d => d.ToDomain())
             .ToList();
 

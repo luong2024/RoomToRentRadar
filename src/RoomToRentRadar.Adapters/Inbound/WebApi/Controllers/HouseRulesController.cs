@@ -18,18 +18,18 @@ public sealed class HouseRulesController : ControllerBase
     private readonly IGetRoomHouseRulesUseCase _getHouseRulesUseCase;
     private readonly IGetHouseRulesHistoryUseCase _getHouseRulesHistoryUseCase;
     private readonly IUpdateRoomHouseRulesUseCase _updateHouseRulesUseCase;
-    private readonly IAssignRoomLandlordUseCase? _assignRoomLandlordUseCase;
+    private readonly IAssignRoomLandlordUseCase _assignRoomLandlordUseCase;
 
     public HouseRulesController(
         IGetRoomHouseRulesUseCase getHouseRulesUseCase,
         IGetHouseRulesHistoryUseCase getHouseRulesHistoryUseCase,
         IUpdateRoomHouseRulesUseCase updateHouseRulesUseCase,
-        IAssignRoomLandlordUseCase? assignRoomLandlordUseCase = null)
+        IAssignRoomLandlordUseCase assignRoomLandlordUseCase)
     {
         _getHouseRulesUseCase = getHouseRulesUseCase ?? throw new ArgumentNullException(nameof(getHouseRulesUseCase));
         _getHouseRulesHistoryUseCase = getHouseRulesHistoryUseCase ?? throw new ArgumentNullException(nameof(getHouseRulesHistoryUseCase));
         _updateHouseRulesUseCase = updateHouseRulesUseCase ?? throw new ArgumentNullException(nameof(updateHouseRulesUseCase));
-        _assignRoomLandlordUseCase = assignRoomLandlordUseCase;
+        _assignRoomLandlordUseCase = assignRoomLandlordUseCase ?? throw new ArgumentNullException(nameof(assignRoomLandlordUseCase));
     }
 
     [HttpGet]
@@ -115,11 +115,6 @@ public sealed class HouseRulesController : ControllerBase
         [FromBody] AssignRoomLandlordRequest request,
         CancellationToken cancellationToken)
     {
-        if (_assignRoomLandlordUseCase is null)
-        {
-            throw new InvalidOperationException("AssignRoomLandlordUseCase is not configured.");
-        }
-
         await _assignRoomLandlordUseCase.ExecuteAsync(
             new AssignRoomLandlordCommand(roomId, request.LandlordId),
             cancellationToken);

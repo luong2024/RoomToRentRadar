@@ -6,10 +6,8 @@ namespace RoomToRentRadar.Application.Ports.Outbound;
 /// <summary>
 /// Outbound persistence port for <see cref="User"/> aggregates.
 /// </summary>
-public interface IUserRepository
+public interface IUserRepository : IUserReader
 {
-    Task<User?> GetByIdAsync(Guid id, CancellationToken cancellationToken = default);
-
     Task<User?> GetByEmailAsync(EmailAddress email, CancellationToken cancellationToken = default);
 
     Task<User?> GetByExternalLoginAsync(

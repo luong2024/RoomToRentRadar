@@ -3,6 +3,7 @@
     x:Class="RoomToRentRadar.Views.RoomListings.RoomListingsPage"
     xmlns="http://schemas.microsoft.com/dotnet/2021/maui"
     xmlns:x="http://schemas.microsoft.com/winfx/2009/xaml"
+    xmlns:sharedViews="clr-namespace:RoomToRentRadar.Views"
     xmlns:f="clr-namespace:Fonts"
     xmlns:loc="clr-namespace:RoomToRentRadar.Core.Localization"
     xmlns:models="clr-namespace:RoomToRentRadar.Models.RoomListings"
@@ -15,7 +16,7 @@
     BackgroundColor="{AppThemeBinding Light={StaticResource PageBackground}, Dark={StaticResource PageBackgroundDark}}"
     Shell.NavBarIsVisible="False">
 
-    <Grid x:Name="RootPageGrid">
+    <Grid x:Name="RootPageGrid" RowDefinitions="*,Auto">
         <!-- Main Content Container -->
         <Grid
             x:Name="ListingsContentGrid"
@@ -25,43 +26,31 @@
             RowDefinitions="Auto,*"
             RowSpacing="10">
 
-            <!-- Header Controls: Menu Button + Title + Actions + Search + Filters -->
+            <!-- Header Controls: App logo, title, actions, search, and filters -->
             <VerticalStackLayout
                 Grid.Row="0"
                 Margin="0,0,0,4"
                 Spacing="12">
 
-                <!-- 1. Header Row: Button Menu (☰) + Title & Location + Actions (Bell & Profile) -->
                 <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="12" VerticalOptions="Center">
-                    <!-- Button Menu (Hamburger 44x44px) -->
                     <Border
                         Grid.Column="0"
-                        Padding="0"
+                        Padding="5"
                         BackgroundColor="{AppThemeBinding Light={StaticResource CardBackground}, Dark={StaticResource CardBackgroundDark}}"
                         HeightRequest="44"
-                        MinimumHeightRequest="44"
-                        MinimumWidthRequest="44"
-                        SemanticProperties.Description="{loc:Translate Menu_Open}"
+                        InputTransparent="True"
+                        SemanticProperties.Description="{loc:Translate App_Name}"
                         Stroke="{AppThemeBinding Light={StaticResource BorderSubtle}, Dark={StaticResource BorderSubtleDark}}"
                         StrokeShape="RoundRectangle 14"
                         StrokeThickness="1"
                         VerticalOptions="Center"
                         WidthRequest="44">
-                        <Border.GestureRecognizers>
-                            <TapGestureRecognizer Command="{Binding OpenMenuCommand}" />
-                        </Border.GestureRecognizers>
-                        <Label
-                            FontFamily="{x:Static f:FluentUI.FontFamily}"
-                            FontSize="22"
-                            HorizontalOptions="Center"
-                            Text="{x:Static f:FluentUI.navigation_24_regular}"
-                            TextColor="{AppThemeBinding Light={StaticResource TextPrimarySlate}, Dark={StaticResource TextPrimarySlateDark}}"
-                            VerticalOptions="Center" />
+                        <Image Source="{StaticResource AppBrandLogo}" Aspect="AspectFit" />
                     </Border>
 
                     <!-- Title and Location in Center -->
                     <VerticalStackLayout Grid.Column="1" Spacing="2" VerticalOptions="Center">
-                        <HorizontalStackLayout Spacing="4" VerticalOptions="Center">
+                        <Grid ColumnDefinitions="Auto,*" ColumnSpacing="4" VerticalOptions="Center">
                             <Label
                                 FontFamily="{x:Static f:FluentUI.FontFamily}"
                                 FontSize="13"
@@ -69,24 +58,18 @@
                                 TextColor="{AppThemeBinding Light={StaticResource PrimaryBrand}, Dark={StaticResource PrimaryBrandDark}}"
                                 VerticalOptions="Center" />
                             <Label
-                                FontAttributes="Bold"
-                                FontFamily="OpenSansSemibold"
-                                FontSize="12"
+                                Grid.Column="1"
+                                Style="{StaticResource MainScreenAccentCaption}"
                                 Text="{loc:Translate Campus_Location}"
-                                TextColor="{AppThemeBinding Light={StaticResource PrimaryBrand}, Dark={StaticResource PrimaryBrandDark}}"
                                 VerticalOptions="Center" />
-                        </HorizontalStackLayout>
+                        </Grid>
                         <Label
-                            FontAttributes="Bold"
-                            FontFamily="OpenSansSemibold"
-                            FontSize="20"
-                            LineBreakMode="TailTruncation"
-                            MaxLines="1"
-                            Text="{Binding Title}"
-                            TextColor="{AppThemeBinding Light={StaticResource TextPrimarySlate}, Dark={StaticResource TextPrimarySlateDark}}" />
+                            Style="{StaticResource MainScreenTitle}"
+                            LineBreakMode="WordWrap"
+                            Text="{Binding Title}" />
                     </VerticalStackLayout>
 
-                    <!-- Header Actions: Notification & Profile (44x44 Touch Targets) -->
+                    <!-- Header actions for notifications and posting listings -->
                     <HorizontalStackLayout Grid.Column="2" Spacing="8" VerticalOptions="Center">
                         <!-- Create Listing Action Button -->
                         <Border
@@ -162,40 +145,13 @@
                             </Grid>
                         </Border>
 
-                        <!-- Profile Action Button -->
-                        <Border
-                            Padding="0"
-                            BackgroundColor="{AppThemeBinding Light={StaticResource PrimaryBrandSoft}, Dark={StaticResource PrimaryBrandSoftDark}}"
-                            HeightRequest="44"
-                            MinimumHeightRequest="44"
-                            MinimumWidthRequest="44"
-                            SemanticProperties.Description="{loc:Translate Profile_Title}"
-                            Stroke="{AppThemeBinding Light={StaticResource BorderSubtle}, Dark={StaticResource BorderSubtleDark}}"
-                            StrokeShape="RoundRectangle 14"
-                            StrokeThickness="1"
-                            VerticalOptions="Center"
-                            WidthRequest="44">
-                            <Border.GestureRecognizers>
-                                <TapGestureRecognizer Command="{Binding OpenProfileCommand}" />
-                            </Border.GestureRecognizers>
-                            <Label
-                                FontFamily="{x:Static f:FluentUI.FontFamily}"
-                                FontSize="20"
-                                HorizontalOptions="Center"
-                                Text="{x:Static f:FluentUI.person_20_regular}"
-                                TextColor="{AppThemeBinding Light={StaticResource PrimaryBrand}, Dark={StaticResource PrimaryBrandDark}}"
-                                VerticalOptions="Center" />
-                        </Border>
                     </HorizontalStackLayout>
                 </Grid>
 
                 <!-- Live Result Summary Text -->
                 <Label
-                    FontSize="12.5"
-                    LineBreakMode="TailTruncation"
-                    MaxLines="1"
-                    Text="{Binding ResultSummaryText}"
-                    TextColor="{AppThemeBinding Light={StaticResource TextSecondarySlate}, Dark={StaticResource TextSecondarySlateDark}}" />
+                    Style="{StaticResource Caption}"
+                    Text="{Binding ResultSummaryText}" />
 
                 <!-- 2. Search Bar + Separate Filter Button (SlidersHorizontal) -->
                 <Grid ColumnDefinitions="*,Auto" ColumnSpacing="10" VerticalOptions="Center">
@@ -707,12 +663,9 @@
 
                         <!-- Title -->
                         <Label
-                            FontAttributes="Bold"
-                            FontFamily="OpenSansSemibold"
-                            FontSize="20"
+                            Style="{StaticResource MainScreenTitle}"
                             HorizontalTextAlignment="Center"
-                            Text="{loc:Translate State_EmptyTitle}"
-                            TextColor="{AppThemeBinding Light={StaticResource TextPrimarySlate}, Dark={StaticResource TextPrimarySlateDark}}" />
+                            Text="{loc:Translate State_EmptyTitle}" />
 
                         <!-- Description -->
                         <Label
@@ -838,12 +791,9 @@
 
                         <!-- Error Title -->
                         <Label
-                            FontAttributes="Bold"
-                            FontFamily="OpenSansSemibold"
-                            FontSize="20"
+                            Style="{StaticResource MainScreenTitle}"
                             HorizontalTextAlignment="Center"
-                            Text="{loc:Translate State_ErrorTitle}"
-                            TextColor="{AppThemeBinding Light={StaticResource TextPrimarySlate}, Dark={StaticResource TextPrimarySlateDark}}" />
+                            Text="{loc:Translate State_ErrorTitle}" />
 
                         <!-- Error Description Message -->
                         <Label
@@ -857,17 +807,13 @@
                         <Button
                             Margin="0,8,0,0"
                             Padding="24,12"
-                            BackgroundColor="{AppThemeBinding Light={StaticResource PrimaryBrand}, Dark={StaticResource PrimaryBrandDark}}"
                             Command="{Binding RetryCommand}"
                             CornerRadius="16"
-                            FontAttributes="Bold"
-                            FontFamily="OpenSansSemibold"
-                            FontSize="14"
+                            Style="{StaticResource MainScreenPrimaryAction}"
                             HorizontalOptions="Center"
                             MinimumHeightRequest="48"
                             MinimumWidthRequest="160"
-                            Text="{loc:Translate Action_Retry}"
-                            TextColor="{AppThemeBinding Light={StaticResource White}, Dark={StaticResource PageBackgroundDark}}" />
+                            Text="{loc:Translate Action_Retry}" />
                     </VerticalStackLayout>
                 </ScrollView>
 
@@ -896,7 +842,8 @@
 
                         <CollectionView.ItemTemplate>
                             <DataTemplate x:DataType="models:RoomListItemModel">
-                                <views:RoomCardView>
+                                <views:RoomCardView
+                                    FavoriteCommand="{Binding Source={RelativeSource AncestorType={x:Type vm:RoomListingsViewModel}}, Path=ToggleFavoriteCommand, x:DataType=vm:RoomListingsViewModel}">
                                     <views:RoomCardView.GestureRecognizers>
                                         <TapGestureRecognizer
                                             Command="{Binding Source={RelativeSource AncestorType={x:Type vm:RoomListingsViewModel}}, Path=OpenRoomDetailsCommand, x:DataType=vm:RoomListingsViewModel}"
@@ -933,9 +880,15 @@
             </Grid>
         </Grid>
 
+        <sharedViews:BottomNavigationView
+            x:Name="BottomNavigation"
+            Grid.Row="1"
+            SelectedTab="{Binding SelectedBottomTab}" />
+
         <!-- Half-Screen Filter Rooms Bottom Sheet Overlay -->
         <Grid
             x:Name="PriceMenuOverlay"
+            Grid.RowSpan="2"
             IsVisible="{Binding IsFilterPanelOpen}"
             ZIndex="50">
             <!-- Subtle Scrim Backdrop (Top 50% of screen remains visible; tap to close) -->

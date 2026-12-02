@@ -191,6 +191,8 @@ public sealed class ListingReport
         ResolutionNote = normalizedResolutionNote;
     }
 
+    public void UpdateETag(string? etag) => ETag = etag;
+
     private static string? NormalizeOptionalText(string? value, int maxLength, string fieldName)
     {
         if (string.IsNullOrWhiteSpace(value))

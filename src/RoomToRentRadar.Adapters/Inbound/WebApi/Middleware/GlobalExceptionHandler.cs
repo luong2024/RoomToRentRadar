@@ -207,10 +207,70 @@ public sealed class GlobalExceptionHandler : IExceptionHandler
                 duplicateReportEx.Message,
                 null),
 
+            InvalidRoomPhotoException invalidPhotoEx => (
+                StatusCodes.Status400BadRequest,
+                "Invalid Room Photo",
+                invalidPhotoEx.Message,
+                null),
+
+            RoomPhotoNotFoundException photoNotFoundEx => (
+                StatusCodes.Status404NotFound,
+                "Room Photo Not Found",
+                photoNotFoundEx.Message,
+                null),
+
+            RoomPhotoQuotaExceededException photoQuotaEx => (
+                StatusCodes.Status409Conflict,
+                "Room Photo Quota Exceeded",
+                photoQuotaEx.Message,
+                null),
+
+            RoomGalleryAccessDeniedException galleryAccessDeniedEx => (
+                StatusCodes.Status403Forbidden,
+                "Gallery Access Denied",
+                galleryAccessDeniedEx.Message,
+                null),
+
+            PhotoStorageNotConfiguredException storageNotConfiguredEx => (
+                StatusCodes.Status503ServiceUnavailable,
+                "Photo Storage Unavailable",
+                storageNotConfiguredEx.Message,
+                null),
+
             RateLimitExceededException rateLimitEx => (
                 StatusCodes.Status429TooManyRequests,
                 "Rate Limit Exceeded",
                 rateLimitEx.Message,
+                null),
+
+            InvalidSavedSearchException invalidSavedSearchEx => (
+                StatusCodes.Status400BadRequest,
+                "Invalid Saved Search",
+                invalidSavedSearchEx.Message,
+                null),
+
+            SavedSearchNotFoundException savedSearchNotFoundEx => (
+                StatusCodes.Status404NotFound,
+                "Saved Search Not Found",
+                savedSearchNotFoundEx.Message,
+                null),
+
+            SavedSearchAccessDeniedException savedSearchAccessDeniedEx => (
+                StatusCodes.Status403Forbidden,
+                "Saved Search Access Denied",
+                savedSearchAccessDeniedEx.Message,
+                null),
+
+            SavedSearchQuotaExceededException savedSearchQuotaEx => (
+                StatusCodes.Status409Conflict,
+                "Saved Search Quota Exceeded",
+                savedSearchQuotaEx.Message,
+                null),
+
+            AlertDailyLimitExceededException alertDailyLimitEx => (
+                StatusCodes.Status429TooManyRequests,
+                "Daily Alert Limit Exceeded",
+                alertDailyLimitEx.Message,
                 null),
 
             _ => (

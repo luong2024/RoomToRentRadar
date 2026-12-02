@@ -113,32 +113,37 @@ public sealed class CosmosUserProfileRepository : IUserProfileRepository
         var pendingStatus = KycVerificationStatus.Pending.ToString();
         var landlordRole = UserRoleExtensions.LandlordRoleName;
 
-        if (_dbContext.UserProfiles is InMemoryCosmosContainer<UserProfileDocument> inMemory)
-        {
-            var match = await inMemory.QueryAsync(
-                p => string.Equals(p.Role, landlordRole, StringComparison.OrdinalIgnoreCase) &&
-                     p.Landlord != null &&
-                     string.Equals(p.Landlord.VerificationStatus, pendingStatus, StringComparison.OrdinalIgnoreCase),
-                cancellationToken);
+        var query = CreatePendingLandlordsQuery(landlordRole, pendingStatus, safeSkip, safeTake);
+        var results = await _dbContext.UserProfiles.QueryAsync(query, cancellationToken);
+        return results.Select(d => d.ToDomain()).ToList();
+    }
 
-            var inMemoryDocs = match
-                .OrderByDescending(p => p.UpdatedAt)
-                .ThenBy(p => p.Id)
-                .Skip(safeSkip)
-                .Take(safeTake)
-                .ToList();
-
-            return inMemoryDocs.Select(d => d.ToDomain()).ToList();
-        }
-
-        var query = new QueryDefinition(
+    private static CosmosReadQuery<UserProfileDocument> CreatePendingLandlordsQuery(
+        string landlordRole,
+        string pendingStatus,
+        int safeSkip,
+        int safeTake)
+    {
+        var definition = new QueryDefinition(
             "SELECT * FROM c WHERE c.role = @role AND c.landlord.verificationStatus = @status ORDER BY c.updatedAt DESC, c.id ASC OFFSET @skip LIMIT @take")
             .WithParameter("@role", landlordRole)
             .WithParameter("@status", pendingStatus)
             .WithParameter("@skip", safeSkip)
             .WithParameter("@take", safeTake);
 
-        var results = await _dbContext.UserProfiles.QueryAsync(query, cancellationToken);
-        return results.Select(d => d.ToDomain()).ToList();
+        return new CosmosReadQuery<UserProfileDocument>(
+            definition,
+            docs => CosmosRawJson.ApplyOffsetLimit(
+                docs.Where(doc =>
+                        CosmosRawJson.EqualsString(doc, "role", landlordRole) &&
+                        CosmosRawJson.TryGetNestedObject(doc, "landlord", out var landlord) &&
+                        landlord is not null &&
+                        CosmosRawJson.EqualsString(landlord, "verificationStatus", pendingStatus))
+                    .OrderByDescending(doc => CosmosRawJson.GetDateTimeOffsetSortKey(doc, "updatedAt").PresenceRank)
+                    .ThenByDescending(doc => CosmosRawJson.GetDateTimeOffsetSortKey(doc, "updatedAt").Value)
+                    .ThenBy(doc => CosmosRawJson.GetStringSortKey(doc, "id").PresenceRank)
+                    .ThenBy(doc => CosmosRawJson.GetStringSortKey(doc, "id").Value, StringComparer.Ordinal),
+                safeSkip,
+                safeTake));
     }
 }

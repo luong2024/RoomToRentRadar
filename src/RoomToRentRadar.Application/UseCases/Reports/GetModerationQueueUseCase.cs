@@ -1,4 +1,5 @@
 using RoomToRentRadar.Application.DTOs;
+using RoomToRentRadar.Application.Exceptions;
 using RoomToRentRadar.Application.Ports.Inbound;
 using RoomToRentRadar.Application.Ports.Outbound;
 using RoomToRentRadar.Domain.Entities;
@@ -21,6 +22,11 @@ public sealed class GetModerationQueueUseCase : IGetModerationQueueUseCase
         CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(query);
+
+        if (query.Status.HasValue && !Enum.IsDefined(query.Status.Value))
+        {
+            throw new RequestValidationException("status", "Invalid report status filter.");
+        }
 
         var page = query.Page < 1 ? 1 : query.Page;
         var pageSize = query.PageSize switch

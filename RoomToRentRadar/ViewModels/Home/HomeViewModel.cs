@@ -8,20 +8,16 @@ namespace RoomToRentRadar.ViewModels.Home;
 
 public partial class HomeViewModel : ObservableObject
 {
-    private readonly Func<string, Task>? _navigateAsync;
-    private readonly IAuthenticationSessionService? _sessionService;
+    private readonly INavigationService _navigationService;
+    private readonly IAuthSessionState? _sessionService;
 
-    public HomeViewModel() : this(null, null)
+    public HomeViewModel(
+        INavigationService navigationService,
+        IAuthSessionState? sessionService = null)
     {
-    }
+        ArgumentNullException.ThrowIfNull(navigationService);
 
-    public HomeViewModel(IAuthenticationSessionService sessionService) : this(null, sessionService)
-    {
-    }
-
-    internal HomeViewModel(Func<string, Task>? navigateAsync, IAuthenticationSessionService? sessionService = null)
-    {
-        _navigateAsync = navigateAsync;
+        _navigationService = navigationService;
         _sessionService = sessionService;
         UpdateLocalizedStrings();
         LocalizationResourceManager.Instance.PropertyChanged += (_, _) => UpdateLocalizedStrings();
@@ -82,12 +78,7 @@ public partial class HomeViewModel : ObservableObject
     [RelayCommand]
     public void OpenMenu()
     {
-#if ANDROID || IOS || MACCATALYST || WINDOWS
-        if (Microsoft.Maui.Controls.Shell.Current is not null)
-        {
-            Microsoft.Maui.Controls.Shell.Current.FlyoutIsPresented = true;
-        }
-#endif
+        _navigationService.OpenFlyout();
     }
 
     [RelayCommand]
@@ -96,8 +87,9 @@ public partial class HomeViewModel : ObservableObject
     }
 
     [RelayCommand]
-    public void OpenProfile()
+    public async Task OpenProfile()
     {
+        await NavigateToRouteAsync($"//{AppRoutes.Profile}");
     }
 
     [RelayCommand]
@@ -129,19 +121,6 @@ public partial class HomeViewModel : ObservableObject
         await NavigateToRouteAsync(route);
     }
 
-    private async Task NavigateToRouteAsync(string route)
-    {
-        if (_navigateAsync is not null)
-        {
-            await _navigateAsync(route);
-            return;
-        }
-
-#if ANDROID || IOS || MACCATALYST || WINDOWS
-        if (Shell.Current is not null)
-        {
-            await Shell.Current.GoToAsync(route);
-        }
-#endif
-    }
+    private Task NavigateToRouteAsync(string route) =>
+        _navigationService.GoToAsync(route);
 }

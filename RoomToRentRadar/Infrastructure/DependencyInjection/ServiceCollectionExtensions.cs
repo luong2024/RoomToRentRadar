@@ -4,9 +4,13 @@ using RoomToRentRadar.Views.Authentication;
 using RoomToRentRadar.ViewModels.Home;
 using RoomToRentRadar.Views.Home;
 using RoomToRentRadar.Services.RoomDetails;
+using RoomToRentRadar.Services.RoomGallery;
 using RoomToRentRadar.ViewModels.RoomDetails;
+using RoomToRentRadar.ViewModels.RoomGallery;
 using RoomToRentRadar.Views.RoomDetails;
+using RoomToRentRadar.Views.RoomGallery;
 using RoomToRentRadar.Services.RoomListings;
+using RoomToRentRadar.Services.MapSearch;
 using RoomToRentRadar.ViewModels.RoomListings;
 using RoomToRentRadar.Views.RoomListings;
 using RoomToRentRadar.Services.Profile;
@@ -24,6 +28,7 @@ public static class ServiceCollectionExtensions
     public static IServiceCollection AddMobileInfrastructure(this IServiceCollection services)
     {
         services.AddSingleton<IErrorHandler, ModalErrorHandler>();
+        services.AddSingleton<INavigationService, ShellNavigationService>();
         // Secure storage abstraction for token persistence
         services.AddSingleton<ISecureStorage>(SecureStorage.Default);
         services.AddSingleton<ISecureStorageService, MauiSecureStorageService>();
@@ -33,6 +38,7 @@ public static class ServiceCollectionExtensions
 
         // Authentication session manager & state provider
         services.AddSingleton<IAuthenticationSessionService, AuthenticationSessionService>();
+        services.AddSingleton<IAuthSessionState>(sp => sp.GetRequiredService<IAuthenticationSessionService>());
 
         // Base HttpClient for Auth endpoints and general HTTP access
         services.AddSingleton(sp => new HttpClient
@@ -43,16 +49,18 @@ public static class ServiceCollectionExtensions
         services.AddSingleton<IAuthenticationPort, HttpAuthAdapter>();
 
         // ApiClient with AuthenticationHeaderHandler for authorized API requests
-        services.AddSingleton<IApiClient>(sp =>
+        services.AddSingleton<ApiClient>(sp =>
         {
             var handler = sp.GetRequiredService<AuthenticationHeaderHandler>();
             var httpClient = new HttpClient(handler)
             {
                 BaseAddress = ApiConfiguration.GetBaseAddress(),
-                Timeout = TimeSpan.FromSeconds(15)
+                Timeout = ApiClient.DefaultMultipartTimeout
             };
             return new ApiClient(httpClient);
         });
+        services.AddSingleton<IApiClient>(sp => sp.GetRequiredService<ApiClient>());
+        services.AddSingleton<IDeleteApiClient>(sp => sp.GetRequiredService<ApiClient>());
 
         // Route guard service
         services.AddSingleton<IRouteGuardService, RouteGuardService>();
@@ -61,6 +69,10 @@ public static class ServiceCollectionExtensions
         services.AddSingleton<IProfileService, ProfileService>();
         services.AddSingleton<IProfileUiThreadDispatcher, MauiProfileUiThreadDispatcher>();
         services.AddSingleton<IRoomDetailService, RoomDetailService>();
+        services.AddSingleton<IRoomGalleryService, RoomGalleryService>();
+        services.AddSingleton<IPanoramaViewerHtmlBuilder, PanoramaViewerHtmlBuilder>();
+        services.AddSingleton<IListingReportService, ListingReportService>();
+        services.AddSingleton<ITravelTimeService, TravelTimeService>();
         services.AddSingleton<IMediaPickerService, MediaPickerService>();
         return services;
     }
@@ -72,7 +84,21 @@ public static class ServiceCollectionExtensions
         services.AddTransient<HomePage>();
         services.AddTransient<AuthViewModel>();
         services.AddTransient<AuthPage>();
+#if DEBUG
+        services.AddTransient<RoomListingsService>();
+        services.AddSingleton<MockRoomListingsService>();
+        services.AddTransient<IRoomListingsService>(sp => new FallbackRoomListingsService(
+            sp.GetRequiredService<RoomListingsService>(),
+            sp.GetRequiredService<MockRoomListingsService>()));
+#else
         services.AddTransient<IRoomListingsService, RoomListingsService>();
+#endif
+        services.AddTransient<IFavouritesService, FavouritesService>();
+        services.AddTransient<IFavouriteIdsReader>(provider => provider.GetRequiredService<IFavouritesService>());
+        services.AddSingleton<IFavouritesCoordinator, FavouritesCoordinator>();
+        services.AddTransient<FavouritesCache>();
+        services.AddTransient<FavouritesListStore>();
+        services.AddTransient<IFavoriteFeedbackService, FavoriteFeedbackService>();
         services.AddTransient<RoomListingsViewModel>();
         services.AddTransient<RoomListingsPage>();
         services.AddTransient<RoomDetailsViewModel>();
@@ -80,13 +106,23 @@ public static class ServiceCollectionExtensions
         services.AddTransient<ProfileViewModel>();
         services.AddTransient<ProfilePage>();
 
+        services.AddTransient<RoomGalleryViewModel>();
         services.AddTransient<RoomDetailViewModel>();
         services.AddTransient<RoomDetailPage>();
+        services.AddTransient<PhotoGalleryViewerViewModel>();
+        services.AddTransient<PhotoGalleryViewerPage>();
+        services.AddTransient<Panorama360ViewerViewModel>();
+        services.AddTransient<Panorama360ViewerPage>();
+        services.AddSingleton(_ => new SavedMapAreaStore(
+            Path.Combine(FileSystem.AppDataDirectory, "saved-map-areas.json")));
+        services.AddTransient<IMapRoomSearchService, MapRoomSearchService>();
         services.AddTransient<RoomToRentRadar.ViewModels.MapSearch.MapSearchViewModel>();
-        services.AddTransient<RoomToRentRadar.Views.MapSearch.MapSearchPage>();
+        // Shell owns the Map Search page so its draft survives the sign-in round trip.
         services.AddTransient<ICreateListingService, CreateListingService>();
         services.AddTransient<CreateListingViewModel>();
         services.AddTransient<CreateListingPage>();
+        services.AddTransient<ListingLocationPickerViewModel>();
+        services.AddTransient<ListingLocationPickerPage>();
         return services;
     }
 }

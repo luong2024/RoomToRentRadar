@@ -23,16 +23,27 @@ public partial class RoomListingsViewModel : SearchRoomsViewModel
 {
     public const int DefaultPageSize = 6;
 
+    private readonly record struct SessionIdentity(bool IsAuthenticated, long Epoch, Guid? UserId);
+
     private readonly IRoomListingsService _roomListingsService;
     private readonly IErrorHandler _errorHandler;
-    private readonly IAuthenticationSessionService? _sessionService;
-    private readonly Func<string, Task>? _navigateAsync;
-    private readonly Dictionary<string, RoomListItemModel> _favoriteRoomsById = new(StringComparer.Ordinal);
+    private readonly IAuthenticationSessionService _sessionService;
+    private readonly IFavoriteFeedbackService _favoriteFeedbackService;
+    private readonly IFavouritesCoordinator _favouritesCoordinator;
+    private readonly FavouritesListStore _favouritesListStore;
+    private readonly FavouritesCache _favoritesCache;
+    private readonly INavigationService _navigationService;
     private readonly List<RoomListItemModel> _exploreSnapshot = [];
     private CancellationTokenSource? _paginationCts;
+    private SessionIdentity _sessionIdentity;
     private string? _lastErrorResourceKey;
+    private string _exploreErrorMessage = string.Empty;
     private bool _isInitialized;
+    private bool _isLoadingMore;
+    private bool _isRefreshingExplore;
+    private bool _isRefreshingFavorites;
     private bool _suppressAutoSortReload;
+    private bool _openFavoritesOnAppearing;
 
     [ObservableProperty]
     public partial bool IsLandlord { get; set; }
@@ -40,31 +51,31 @@ public partial class RoomListingsViewModel : SearchRoomsViewModel
     public RoomListingsViewModel(
         IRoomListingsService roomListingsService,
         IErrorHandler errorHandler,
-        Func<string, Task>? navigateAsync = null)
-        : this(roomListingsService, errorHandler, null, navigateAsync)
-    {
-    }
-
-    public RoomListingsViewModel(
-        IRoomListingsService roomListingsService,
-        IErrorHandler errorHandler,
-        IAuthenticationSessionService? sessionService,
-        Func<string, Task>? navigateAsync = null)
+        INavigationService navigationService,
+        IAuthenticationSessionService sessionService,
+        IFavoriteFeedbackService favoriteFeedbackService,
+        IFavouritesCoordinator favouritesCoordinator,
+        FavouritesListStore favouritesListStore)
         : base(roomListingsService)
     {
         ArgumentNullException.ThrowIfNull(roomListingsService);
         ArgumentNullException.ThrowIfNull(errorHandler);
+        ArgumentNullException.ThrowIfNull(navigationService);
 
         _roomListingsService = roomListingsService;
         _errorHandler = errorHandler;
-        _sessionService = sessionService;
-        _navigateAsync = navigateAsync;
+        _navigationService = navigationService;
+        _sessionService = sessionService ?? throw new ArgumentNullException(nameof(sessionService));
+        _favoriteFeedbackService = favoriteFeedbackService ?? throw new ArgumentNullException(nameof(favoriteFeedbackService));
+        _favouritesCoordinator = favouritesCoordinator ?? throw new ArgumentNullException(nameof(favouritesCoordinator));
+        _favouritesListStore = favouritesListStore ?? throw new ArgumentNullException(nameof(favouritesListStore));
+        _favoritesCache = favouritesListStore.Cache;
         SortOptions = RoomSortOptionItem.CreateDefaults();
         PrimarySortOptions = SortOptions
-            .Where(o => o.Option is RoomSortOption.DistanceAsc)
+            .Where(o => o.Category == RoomSortCategory.Primary)
             .ToArray();
         PriceSortOptions = SortOptions
-            .Where(o => o.Option is RoomSortOption.PriceAsc or RoomSortOption.PriceDesc)
+            .Where(o => o.Category == RoomSortCategory.Price)
             .ToArray();
         SelectedSortOptionItem = SortOptions[0];
         Rooms.CollectionChanged += (_, _) => NotifyStateProperties();
@@ -78,24 +89,74 @@ public partial class RoomListingsViewModel : SearchRoomsViewModel
         SelectedPricePreset = string.Empty;
 
         UpdateLocalizedStrings();
-        LocalizationResourceManager.Instance.PropertyChanged += (_, _) => UpdateLocalizedStrings();
+        var weakViewModel = new WeakReference<RoomListingsViewModel>(this);
+        PropertyChangedEventHandler? localizationHandler = null;
+        localizationHandler = (sender, args) =>
+        {
+            if (weakViewModel.TryGetTarget(out var viewModel))
+            {
+                viewModel.UpdateLocalizedStrings();
+            }
+            else
+            {
+                LocalizationResourceManager.Instance.PropertyChanged -= localizationHandler;
+            }
+        };
+        LocalizationResourceManager.Instance.PropertyChanged += localizationHandler;
 
         UpdateLandlordStatus();
-        if (_sessionService != null)
+        _sessionIdentity = CaptureSessionIdentity(_sessionService.CurrentUser);
+        var sessionSource = _sessionService;
+        EventHandler<AuthUser?>? sessionHandler = null;
+        sessionHandler = (sender, user) =>
         {
-            _sessionService.CurrentUserChanged += OnCurrentUserChanged;
-        }
+            if (weakViewModel.TryGetTarget(out var viewModel))
+            {
+                viewModel.OnCurrentUserChanged(sender, user);
+            }
+            else
+            {
+                sessionSource.CurrentUserChanged -= sessionHandler;
+            }
+        };
+        sessionSource.CurrentUserChanged += sessionHandler;
     }
 
     private void OnCurrentUserChanged(object? sender, AuthUser? user)
     {
         IsLandlord = string.Equals(user?.Role, UserRoleConstants.Landlord, StringComparison.OrdinalIgnoreCase)
                      || string.Equals(user?.Role, UserRoleConstants.Admin, StringComparison.OrdinalIgnoreCase);
+
+        var currentSession = CaptureSessionIdentity(user);
+        if (currentSession == _sessionIdentity)
+        {
+            return;
+        }
+
+        _sessionIdentity = currentSession;
+        _favouritesListStore.Reset();
+        IsLoadingFavorites = false;
+        FavoriteErrorMessage = string.Empty;
+        foreach (var room in _exploreSnapshot)
+        {
+            room.IsFavorite = false;
+            room.IsFavoriteBusy = false;
+        }
+        if (IsFavoritesTabSelected)
+        {
+            Rooms.Clear();
+        }
+        OnPropertyChanged(nameof(FavoriteCount));
+        OnPropertyChanged(nameof(FavoriteTabText));
+        OnPropertyChanged(nameof(HasFavorites));
     }
+
+    private SessionIdentity CaptureSessionIdentity(AuthUser? user) =>
+        new(_sessionService.IsAuthenticated, _sessionService.SessionEpoch, user?.Id);
 
     private void UpdateLandlordStatus()
     {
-        var currentUser = _sessionService?.CurrentUser;
+        var currentUser = _sessionService.CurrentUser;
         IsLandlord = string.Equals(currentUser?.Role, UserRoleConstants.Landlord, StringComparison.OrdinalIgnoreCase)
                      || string.Equals(currentUser?.Role, UserRoleConstants.Admin, StringComparison.OrdinalIgnoreCase);
     }
@@ -103,16 +164,17 @@ public partial class RoomListingsViewModel : SearchRoomsViewModel
     private void UpdateLocalizedStrings()
     {
         Title = LocalizationResourceManager.Instance["Title_ExploreRooms"];
+        OnPropertyChanged(nameof(FavoriteTabText));
 
         if (HasError && !string.IsNullOrEmpty(_lastErrorResourceKey))
         {
-            ErrorMessage = LocalizationResourceManager.Instance[_lastErrorResourceKey];
-            if (Rooms.Count == 0)
+            ExploreErrorMessage = LocalizationResourceManager.Instance[_lastErrorResourceKey];
+            if (IsExploreTabSelected && Rooms.Count == 0)
             {
                 EmptyStateMessage = ErrorMessage;
             }
         }
-        else if (Rooms.Count == 0)
+        else if (IsExploreTabSelected && Rooms.Count == 0)
         {
             EmptyStateMessage = LocalizationResourceManager.Instance["Empty_NoRooms"];
         }
@@ -150,25 +212,83 @@ public partial class RoomListingsViewModel : SearchRoomsViewModel
     [ObservableProperty]
     public partial bool HasError { get; set; }
 
-    [ObservableProperty]
-    public partial string ErrorMessage { get; set; } = string.Empty;
+    private string ExploreErrorMessage
+    {
+        get => _exploreErrorMessage;
+        set => SetProperty(ref _exploreErrorMessage, value, nameof(ErrorMessage));
+    }
+
+    private readonly record struct TabPresentationState(
+        string ErrorMessage,
+        bool IsLoading,
+        bool HasError,
+        bool CanShowEmpty,
+        bool CanShowContent,
+        bool IsRefreshing);
+
+    private TabPresentationState CurrentTabPresentation
+    {
+        get
+        {
+            var canShowEmpty = SelectedBottomTab switch
+            {
+                AppRoutes.FavoritesTab => !IsLoadingFavorites && string.IsNullOrEmpty(FavoriteErrorMessage),
+                AppRoutes.ExploreTab => !IsLoading && !HasError && HasCompletedInitialLoad,
+                _ => HasCompletedInitialLoad
+            };
+
+            if (IsFavoritesTabSelected)
+            {
+                return new(FavoriteErrorMessage, IsLoadingFavorites,
+                    !IsLoadingFavorites && !string.IsNullOrEmpty(FavoriteErrorMessage),
+                    canShowEmpty, true, _isRefreshingFavorites);
+            }
+
+            if (IsExploreTabSelected)
+            {
+                return new(ExploreErrorMessage, IsLoading,
+                    !IsLoading && HasError,
+                    canShowEmpty, !IsLoading && !HasError, _isRefreshingExplore);
+            }
+
+            return new(ExploreErrorMessage, false, false, canShowEmpty, false, false);
+        }
+    }
+
+    public string ErrorMessage => CurrentTabPresentation.ErrorMessage;
 
     [ObservableProperty]
     public partial bool HasCompletedInitialLoad { get; set; }
 
-    public bool ShowLoadingState => IsLoading && Rooms.Count == 0;
+    public bool ShowLoadingState => Rooms.Count == 0 && CurrentTabPresentation.IsLoading;
 
-    public bool ShowErrorState => !IsLoading && HasError && Rooms.Count == 0;
+    public bool ShowErrorState => Rooms.Count == 0 && CurrentTabPresentation.HasError;
 
-    public bool ShowEmptyState => !IsLoading && !HasError && HasCompletedInitialLoad && Rooms.Count == 0;
+    public bool ShowEmptyState => Rooms.Count == 0 && CurrentTabPresentation.CanShowEmpty;
 
-    public bool ShowContentState => !IsLoading && !HasError && Rooms.Count > 0;
+    public bool ShowContentState => Rooms.Count > 0 && CurrentTabPresentation.CanShowContent;
 
-    [ObservableProperty]
-    public partial bool IsRefreshing { get; set; }
+    public bool IsRefreshing
+    {
+        get => CurrentTabPresentation.IsRefreshing;
+        set
+        {
+            if (IsFavoritesTabSelected)
+            {
+                SetProperty(ref _isRefreshingFavorites, value);
+            }
+            else if (IsExploreTabSelected)
+            {
+                SetProperty(ref _isRefreshingExplore, value);
+            }
+        }
+    }
 
-    [ObservableProperty]
-    public partial bool IsLoadingMore { get; set; }
+    public bool IsLoadingMore
+    {
+        get => IsExploreTabSelected && _isLoadingMore;
+        private set => SetProperty(ref _isLoadingMore, value);
+    }
 
     [ObservableProperty]
     public partial bool HasMoreItems { get; set; } = true;
@@ -181,6 +301,12 @@ public partial class RoomListingsViewModel : SearchRoomsViewModel
 
     [ObservableProperty]
     public partial string EmptyStateMessage { get; set; } = "No matching rooms found.";
+
+    [ObservableProperty]
+    public partial bool IsLoadingFavorites { get; set; }
+
+    [ObservableProperty]
+    public partial string FavoriteErrorMessage { get; set; } = string.Empty;
 
     [ObservableProperty]
     public partial string SearchQuery { get; set; } = string.Empty;
@@ -229,26 +355,25 @@ public partial class RoomListingsViewModel : SearchRoomsViewModel
             TotalCount);
 
     [ObservableProperty]
-    public partial string SelectedBottomTab { get; set; } = "explore";
+    public partial string SelectedBottomTab { get; set; } = AppRoutes.ExploreTab;
 
     public bool IsExploreTabSelected =>
-        string.Equals(SelectedBottomTab, "explore", StringComparison.OrdinalIgnoreCase);
+        string.Equals(SelectedBottomTab, AppRoutes.ExploreTab, StringComparison.OrdinalIgnoreCase);
 
     public bool IsFavoritesTabSelected =>
-        string.Equals(SelectedBottomTab, "favorites", StringComparison.OrdinalIgnoreCase);
+        string.Equals(SelectedBottomTab, AppRoutes.FavoritesTab, StringComparison.OrdinalIgnoreCase);
 
-    public bool IsMessagesTabSelected =>
-        string.Equals(SelectedBottomTab, "messages", StringComparison.OrdinalIgnoreCase);
+    public int FavoriteCount => _favoritesCache.Count;
 
-    public bool IsProfileTabSelected =>
-        string.Equals(SelectedBottomTab, "profile", StringComparison.OrdinalIgnoreCase);
-
-    public int FavoriteCount => _favoriteRoomsById.Count;
+    public string FavoriteTabText => string.Format(
+        LocalizationResourceManager.Instance.CurrentCulture,
+        LocalizationResourceManager.Instance["Favorite_TabCount_Format"],
+        FavoriteCount);
 
     public bool HasFavorites => FavoriteCount > 0;
 
     public bool IsPriceSortSelected =>
-        SelectedSortOptionItem.Option is RoomSortOption.PriceAsc or RoomSortOption.PriceDesc;
+        SelectedSortOptionItem.Category == RoomSortCategory.Price;
 
     public string PriceSortLabel =>
         IsPriceSortSelected ? SelectedSortOptionItem.DisplayName : LocalizationResourceManager.Instance["Sort_Price"];
@@ -281,6 +406,14 @@ public partial class RoomListingsViewModel : SearchRoomsViewModel
                     : LocalizationResourceManager.Instance["Result_Summary_Updating"];
 
     partial void OnIsLoadingChanged(bool value) => NotifyStateProperties();
+
+    partial void OnIsLoadingFavoritesChanged(bool value) => NotifyStateProperties();
+
+    partial void OnFavoriteErrorMessageChanged(string value)
+    {
+        OnPropertyChanged(nameof(ErrorMessage));
+        NotifyStateProperties();
+    }
 
     partial void OnHasErrorChanged(bool value) => NotifyStateProperties();
 
@@ -316,8 +449,10 @@ public partial class RoomListingsViewModel : SearchRoomsViewModel
     {
         OnPropertyChanged(nameof(IsExploreTabSelected));
         OnPropertyChanged(nameof(IsFavoritesTabSelected));
-        OnPropertyChanged(nameof(IsMessagesTabSelected));
-        OnPropertyChanged(nameof(IsProfileTabSelected));
+        OnPropertyChanged(nameof(ErrorMessage));
+        OnPropertyChanged(nameof(IsLoadingMore));
+        OnPropertyChanged(nameof(IsRefreshing));
+        NotifyStateProperties();
     }
 
     partial void OnSelectedSortOptionItemChanged(RoomSortOptionItem value)
@@ -378,15 +513,63 @@ public partial class RoomListingsViewModel : SearchRoomsViewModel
         IsPriceMenuOpen = false;
     }
 
-    [RelayCommand]
-    public void ToggleFavorite(RoomListItemModel? room)
+    [RelayCommand(AllowConcurrentExecutions = false)]
+    public async Task ToggleFavorite(RoomListItemModel? room)
     {
-        if (room is null)
+        if (room is null || _favoritesCache.IsMutationInFlight(room.Id) || _favouritesCoordinator.IsMutationInFlight(room.Id))
         {
             return;
         }
 
-        room.ToggleFavorite();
+        if (!_sessionService.IsAuthenticated)
+        {
+            FavoriteErrorMessage = LocalizationResourceManager.Instance["Favorite_SignIn"];
+            await ShowFavoriteMessageAsync(FavoriteErrorMessage);
+            return;
+        }
+
+        var session = _favouritesCoordinator.CaptureSession();
+        var wasFavorite = room.IsFavorite;
+        SetFavoriteMutationInFlight(room, true);
+        FavoriteErrorMessage = string.Empty;
+        try
+        {
+            if (wasFavorite)
+            {
+                var removedRoom = _favoritesCache.GetOrDefault(room.Id, room);
+                if (!await _favouritesCoordinator.SetFavouriteAsync(room.Id, false, session))
+                {
+                    return;
+                }
+
+                removedRoom = _favoritesCache.GetOrDefault(room.Id, removedRoom);
+                ApplyFavoriteState(room, false);
+                if (session.UserId is Guid)
+                {
+                    await ShowUndoSnackbarAsync(removedRoom, session);
+                }
+            }
+            else
+            {
+                if (await _favouritesCoordinator.SetFavouriteAsync(room.Id, true, session))
+                {
+                    ApplyFavoriteState(room, true);
+                }
+            }
+        }
+        catch (Exception ex)
+        {
+            FavoriteErrorMessage = LocalizationResourceManager.Instance["Favorite_UpdateError"];
+            await ShowFavoriteMessageAsync(FavoriteErrorMessage);
+            _errorHandler.HandleError(ex);
+        }
+        finally
+        {
+            if (_favouritesCoordinator.IsCurrentSession(session))
+            {
+                SetFavoriteMutationInFlight(room, false);
+            }
+        }
     }
 
     [RelayCommand]
@@ -407,62 +590,203 @@ public partial class RoomListingsViewModel : SearchRoomsViewModel
     }
 
     [RelayCommand]
-    public void SelectBottomTab(string? tabKey)
+    public async Task SelectBottomTab(string? tabKey)
     {
-        var normalized = string.IsNullOrWhiteSpace(tabKey) ? "explore" : tabKey.Trim().ToLowerInvariant();
-        if (string.Equals(SelectedBottomTab, normalized, StringComparison.OrdinalIgnoreCase))
+        var normalized = string.IsNullOrWhiteSpace(tabKey) ? AppRoutes.ExploreTab : tabKey.Trim().ToLowerInvariant();
+        if (normalized == AppRoutes.ExploreTab)
+        {
+            SelectExploreTab();
+            return;
+        }
+
+        if (normalized != AppRoutes.FavoritesTab || IsFavoritesTabSelected)
         {
             return;
         }
 
         IsPriceMenuOpen = false;
-        SelectedBottomTab = normalized;
-
-        if (normalized == "explore")
+        SelectedBottomTab = AppRoutes.FavoritesTab;
+        Rooms.Clear();
+        await LoadFavoritesAsync();
+        if (IsFavoritesTabSelected)
         {
-            Rooms.Clear();
-            foreach (var item in _exploreSnapshot)
+            PopulateFavoritesTab();
+        }
+    }
+
+    private void SelectExploreTab()
+    {
+        if (IsExploreTabSelected)
+        {
+            return;
+        }
+
+        IsPriceMenuOpen = false;
+        SelectedBottomTab = AppRoutes.ExploreTab;
+        PopulateExploreTab();
+    }
+
+    public async Task RefreshFavoritesAsync()
+    {
+        if (_sessionService.IsAuthenticated)
+        {
+            await LoadFavoritesAsync(forceRefresh: true);
+            if (IsFavoritesTabSelected)
             {
-                Rooms.Add(item);
+                PopulateFavoritesTab();
+            }
+        }
+    }
+
+    private async Task LoadFavoritesAsync(bool forceRefresh = false)
+    {
+        var joinedInFlightRequest = _favouritesListStore.IsLoading;
+        var loadTask = _favouritesListStore.LoadAsync(forceRefresh);
+        if (_favouritesListStore.IsLoading)
+        {
+            IsLoadingFavorites = true;
+            FavoriteErrorMessage = string.Empty;
+        }
+
+        var result = await loadTask;
+        IsLoadingFavorites = _favouritesListStore.IsLoading;
+        if (joinedInFlightRequest)
+        {
+            return;
+        }
+        if (result.Loaded)
+        {
+            foreach (var room in _exploreSnapshot)
+            {
+                ApplyCachedFavoriteState(room);
+            }
+            FavoriteErrorMessage = string.Empty;
+            OnPropertyChanged(nameof(FavoriteCount));
+            OnPropertyChanged(nameof(FavoriteTabText));
+            OnPropertyChanged(nameof(HasFavorites));
+        }
+        else if (result.Error is { } error)
+        {
+            FavoriteErrorMessage = LocalizationResourceManager.Instance["Favorite_LoadError"];
+            _errorHandler.HandleError(error);
+        }
+    }
+
+    private void PopulateExploreTab()
+    {
+        Rooms.Clear();
+        foreach (var room in _exploreSnapshot)
+        {
+            Rooms.Add(room);
+        }
+        EmptyStateMessage = Rooms.Count == 0
+            ? HasError ? ExploreErrorMessage : LocalizationResourceManager.Instance["Empty_NoRooms"]
+            : string.Empty;
+    }
+
+    private void PopulateFavoritesTab()
+    {
+        Rooms.Clear();
+        foreach (var favourite in _favoritesCache.Rooms)
+        {
+            Rooms.Add(favourite);
+        }
+        EmptyStateMessage = Rooms.Count == 0
+            ? LocalizationResourceManager.Instance["Favorite_Empty"]
+            : string.Empty;
+    }
+
+    private void ApplyFavoriteState(RoomListItemModel room, bool isFavorite)
+    {
+        var cachedRoom = _favoritesCache.Apply(room, isFavorite);
+        foreach (var exploreRoom in _exploreSnapshot.Where(item => item.Id == room.Id))
+        {
+            exploreRoom.IsFavorite = isFavorite;
+        }
+
+        if (isFavorite)
+        {
+            if (IsFavoritesTabSelected && !Rooms.Any(item => item.Id == room.Id))
+            {
+                Rooms.Add(cachedRoom);
+                EmptyStateMessage = string.Empty;
+            }
+        }
+        else
+        {
+            if (IsFavoritesTabSelected && Rooms.FirstOrDefault(item => item.Id == room.Id) is { } displayedRoom)
+            {
+                Rooms.Remove(displayedRoom);
+                EmptyStateMessage = Rooms.Count == 0
+                    ? LocalizationResourceManager.Instance["Favorite_Empty"]
+                    : string.Empty;
+            }
+        }
+        OnPropertyChanged(nameof(FavoriteCount));
+        OnPropertyChanged(nameof(FavoriteTabText));
+        OnPropertyChanged(nameof(HasFavorites));
+    }
+
+    private void SetFavoriteMutationInFlight(RoomListItemModel room, bool isBusy)
+    {
+        _favoritesCache.SetBusy(room, isBusy);
+        foreach (var exploreRoom in _exploreSnapshot.Where(item => item.Id == room.Id))
+        {
+            exploreRoom.IsFavoriteBusy = isBusy;
+        }
+    }
+
+    private async Task ShowUndoSnackbarAsync(RoomListItemModel room, FavouriteSessionStamp session)
+    {
+        await _favoriteFeedbackService.ShowUndoAsync(
+            string.Format(LocalizationResourceManager.Instance.CurrentCulture,
+                LocalizationResourceManager.Instance["Favorite_Removed_Format"], room.Title),
+            LocalizationResourceManager.Instance["Favorite_Undo"],
+            () => RestoreFavouriteAsync(room, session));
+    }
+
+    private async Task RestoreFavouriteAsync(RoomListItemModel room, FavouriteSessionStamp session)
+    {
+        if (!_favouritesCoordinator.IsCurrentSession(session) || _favoritesCache.IsMutationInFlight(room.Id) || _favouritesCoordinator.IsMutationInFlight(room.Id))
+        {
+            return;
+        }
+        SetFavoriteMutationInFlight(room, true);
+        try
+        {
+            if (!await _favouritesCoordinator.SetFavouriteAsync(room.Id, true, session))
+            {
+                return;
             }
 
-            EmptyStateMessage = Rooms.Count == 0
-                ? LocalizationResourceManager.Instance["Empty_NoRooms"]
-                : string.Empty;
+            ApplyFavoriteState(room, true);
+            await ShowFavoriteMessageAsync(string.Format(LocalizationResourceManager.Instance.CurrentCulture,
+                LocalizationResourceManager.Instance["Favorite_Restored_Format"], room.Title));
         }
-        else if (normalized == "favorites")
+        catch (Exception ex)
         {
-            Rooms.Clear();
-            foreach (var fav in _favoriteRoomsById.Values)
+            FavoriteErrorMessage = LocalizationResourceManager.Instance["Favorite_RestoreError"];
+            await ShowFavoriteMessageAsync(FavoriteErrorMessage);
+            _errorHandler.HandleError(ex);
+        }
+        finally
+        {
+            if (_favouritesCoordinator.IsCurrentSession(session))
             {
-                Rooms.Add(fav);
+                SetFavoriteMutationInFlight(room, false);
             }
+        }
+    }
 
-            EmptyStateMessage = Rooms.Count == 0
-                ? "No favorite rooms yet. Tap the heart icon on any room card to save it!"
-                : string.Empty;
-        }
-        else if (normalized == "messages")
-        {
-            Rooms.Clear();
-            EmptyStateMessage = "No messages yet. Select a room to message the landlord directly.";
-        }
-        else if (normalized == "profile")
-        {
-            Rooms.Clear();
-            EmptyStateMessage = "ICTU Student Account • Save favorite rooms and get notified about new listings near campus.";
-        }
+    private async Task ShowFavoriteMessageAsync(string message)
+    {
+        await _favoriteFeedbackService.ShowMessageAsync(message);
     }
 
     [RelayCommand]
     public void OpenMenu()
     {
-#if ANDROID || IOS || MACCATALYST || WINDOWS
-        if (Microsoft.Maui.Controls.Shell.Current is not null)
-        {
-            Microsoft.Maui.Controls.Shell.Current.FlyoutIsPresented = true;
-        }
-#endif
+        _navigationService.OpenFlyout();
     }
 
     [RelayCommand]
@@ -472,24 +796,15 @@ public partial class RoomListingsViewModel : SearchRoomsViewModel
     }
 
     [RelayCommand]
-    public void OpenProfile()
-    {
-        SelectBottomTab("profile");
-    }
-
-    [RelayCommand]
     public async Task OpenCreateListingAsync()
     {
-        if (Shell.Current != null)
+        try
         {
-            try
-            {
-                await Shell.Current.GoToAsync(Core.Constants.AppRoutes.CreateListing);
-            }
-            catch
-            {
-                await Shell.Current.GoToAsync("//create-listing");
-            }
+            await _navigationService.GoToAsync(Core.Constants.AppRoutes.CreateListing);
+        }
+        catch
+        {
+            await _navigationService.GoToAsync("//create-listing");
         }
     }
 
@@ -505,20 +820,35 @@ public partial class RoomListingsViewModel : SearchRoomsViewModel
             UpdateLandlordStatus();
         }
 
-        if (_isInitialized)
+        var isOpeningFavorites = _openFavoritesOnAppearing && !IsFavoritesTabSelected;
+        _openFavoritesOnAppearing = false;
+        if (isOpeningFavorites)
         {
-            return;
+            await SelectBottomTab(AppRoutes.FavoritesTab);
         }
 
-        _isInitialized = true;
-        await LoadFirstPageAsync(isPullToRefresh: false);
+        if (!_isInitialized)
+        {
+            _isInitialized = true;
+            await LoadFirstPageAsync(isPullToRefresh: false);
+        }
+
+        if (!isOpeningFavorites)
+        {
+            await RefreshFavoritesAsync();
+        }
     }
 
     [RelayCommand]
-    public Task RetryAsync()
+    public async Task RetryAsync()
     {
         _isInitialized = true;
-        return LoadFirstPageAsync(isPullToRefresh: false);
+        if (IsFavoritesTabSelected)
+        {
+            await RefreshFavoritesAsync();
+            return;
+        }
+        await LoadFirstPageAsync(isPullToRefresh: false);
     }
 
     protected override Task ExecuteSearchAsync()
@@ -587,15 +917,30 @@ public partial class RoomListingsViewModel : SearchRoomsViewModel
     }
 
     [RelayCommand]
-    public Task RefreshRoomsAsync()
+    public async Task RefreshRoomsAsync()
     {
+        if (IsFavoritesTabSelected)
+        {
+            SetProperty(ref _isRefreshingFavorites, true, nameof(IsRefreshing));
+            try
+            {
+                await RefreshFavoritesAsync();
+            }
+            finally
+            {
+                SetProperty(ref _isRefreshingFavorites, false, nameof(IsRefreshing));
+            }
+            return;
+        }
+
         _isInitialized = true;
-        return LoadFirstPageAsync(isPullToRefresh: true);
+        await LoadFirstPageAsync(isPullToRefresh: true);
     }
 
     [RelayCommand]
     public Task ApplySearchAsync(string? query)
     {
+        SelectedBottomTab = AppRoutes.ExploreTab;
         SearchQuery = query?.Trim() ?? string.Empty;
         _isInitialized = true;
         return LoadFirstPageAsync(isPullToRefresh: false);
@@ -614,22 +959,33 @@ public partial class RoomListingsViewModel : SearchRoomsViewModel
         return LoadFirstPageAsync(isPullToRefresh: false);
     }
 
-#if ANDROID || IOS || MACCATALYST || WINDOWS
     public void ApplyQueryAttributes(IDictionary<string, object> query)
     {
+        // Search results are shown in Explore, even if a tab hint is also present.
         if (query.TryGetValue("search", out var rawSearch))
         {
+            _openFavoritesOnAppearing = false;
             var decoded = Uri.UnescapeDataString(rawSearch?.ToString() ?? string.Empty);
             _ = ApplySearchAsync(decoded);
+            return;
+        }
+
+        if (query.TryGetValue(AppRoutes.RoomListingsTabQueryKey, out var rawTab) && rawTab is string tab &&
+            tab is AppRoutes.ExploreTab or AppRoutes.FavoritesTab)
+        {
+            _openFavoritesOnAppearing = tab == AppRoutes.FavoritesTab;
+            if (!_openFavoritesOnAppearing)
+            {
+                SelectExploreTab();
+            }
         }
     }
-#endif
 
     [RelayCommand]
     public async Task LoadMoreRoomsAsync()
     {
         // Rule 1: Re-entrancy and boundary guard
-        if (IsLoading || IsRefreshing || IsLoadingMore || !HasMoreItems || CurrentPage < 1)
+        if (!IsExploreTabSelected || IsLoading || IsRefreshing || IsLoadingMore || !HasMoreItems || CurrentPage < 1)
         {
             return;
         }
@@ -675,7 +1031,7 @@ public partial class RoomListingsViewModel : SearchRoomsViewModel
                     token);
             }
 
-            if (token.IsCancellationRequested)
+            if (token.IsCancellationRequested || !IsExploreTabSelected || !ReferenceEquals(_paginationCts, cts))
             {
                 return;
             }
@@ -686,9 +1042,9 @@ public partial class RoomListingsViewModel : SearchRoomsViewModel
             {
                 if (existingIds.Add(room.Id))
                 {
-                    AttachRoomItem(room);
-                    Rooms.Add(room);
+                    ApplyCachedFavoriteState(room);
                     _exploreSnapshot.Add(room);
+                    Rooms.Add(room);
                 }
             }
 
@@ -728,18 +1084,7 @@ public partial class RoomListingsViewModel : SearchRoomsViewModel
 
         try
         {
-            if (_navigateAsync is not null)
-            {
-                await _navigateAsync(targetRoute);
-                return;
-            }
-
-#if ANDROID || IOS || MACCATALYST || WINDOWS
-            if (Microsoft.Maui.Controls.Shell.Current is not null)
-            {
-                await Microsoft.Maui.Controls.Shell.Current.GoToAsync(targetRoute);
-            }
-#endif
+            await _navigationService.GoToAsync(targetRoute);
         }
         catch (Exception ex)
         {
@@ -761,18 +1106,21 @@ public partial class RoomListingsViewModel : SearchRoomsViewModel
         {
             HasError = false;
             _lastErrorResourceKey = null;
-            ErrorMessage = string.Empty;
+            ExploreErrorMessage = string.Empty;
 
             if (isPullToRefresh)
             {
-                IsRefreshing = true;
+                SetProperty(ref _isRefreshingExplore, true, nameof(IsRefreshing));
                 IsLoading = false;
             }
             else
             {
                 IsLoading = true;
-                IsRefreshing = false;
-                Rooms.Clear();
+                SetProperty(ref _isRefreshingExplore, false, nameof(IsRefreshing));
+                if (IsExploreTabSelected)
+                {
+                    Rooms.Clear();
+                }
             }
 
             IsLoadingMore = false;
@@ -817,39 +1165,27 @@ public partial class RoomListingsViewModel : SearchRoomsViewModel
                 return;
             }
 
-            if (!IsExploreTabSelected)
-            {
-                SelectedBottomTab = "explore";
-            }
-
-            foreach (var oldRoom in _exploreSnapshot)
-            {
-                oldRoom.PropertyChanged -= OnRoomItemPropertyChanged;
-            }
-
             _exploreSnapshot.Clear();
-            Rooms.Clear();
             var existingIds = new HashSet<string>(StringComparer.Ordinal);
             foreach (var room in response.Items)
             {
                 if (existingIds.Add(room.Id))
                 {
-                    AttachRoomItem(room);
-                    Rooms.Add(room);
+                    ApplyCachedFavoriteState(room);
                     _exploreSnapshot.Add(room);
                 }
             }
 
             CurrentPage = 1;
             TotalCount = response.TotalCount;
-            HasMoreItems = response.Items.Count >= PageSize && Rooms.Count < response.TotalCount;
+            HasMoreItems = response.Items.Count >= PageSize && _exploreSnapshot.Count < response.TotalCount;
             HasCompletedInitialLoad = true;
             HasError = false;
             _lastErrorResourceKey = null;
-            ErrorMessage = string.Empty;
-            EmptyStateMessage = Rooms.Count == 0
-                ? LocalizationResourceManager.Instance["Empty_NoRooms"]
-                : string.Empty;
+            if (IsExploreTabSelected)
+            {
+                PopulateExploreTab();
+            }
         }
         catch (OperationCanceledException) when (token.IsCancellationRequested)
         {
@@ -862,9 +1198,9 @@ public partial class RoomListingsViewModel : SearchRoomsViewModel
             _lastErrorResourceKey = ex is HttpRequestException
                 ? "State_ErrorNetwork"
                 : "State_ErrorServer";
-            ErrorMessage = LocalizationResourceManager.Instance[_lastErrorResourceKey];
+            ExploreErrorMessage = LocalizationResourceManager.Instance[_lastErrorResourceKey];
 
-            if (Rooms.Count == 0)
+            if (IsExploreTabSelected && Rooms.Count == 0)
             {
                 EmptyStateMessage = ErrorMessage;
             }
@@ -877,7 +1213,7 @@ public partial class RoomListingsViewModel : SearchRoomsViewModel
             {
                 if (isPullToRefresh)
                 {
-                    IsRefreshing = false;
+                    SetProperty(ref _isRefreshingExplore, false, nameof(IsRefreshing));
                 }
                 else
                 {
@@ -1040,43 +1376,8 @@ public partial class RoomListingsViewModel : SearchRoomsViewModel
         return list;
     }
 
-    private void AttachRoomItem(RoomListItemModel room)
+    private void ApplyCachedFavoriteState(RoomListItemModel room)
     {
-        room.PropertyChanged -= OnRoomItemPropertyChanged;
-        room.IsFavorite = _favoriteRoomsById.ContainsKey(room.Id);
-        if (room.IsFavorite)
-        {
-            _favoriteRoomsById[room.Id] = room;
-        }
-
-        room.PropertyChanged += OnRoomItemPropertyChanged;
-    }
-
-    private void OnRoomItemPropertyChanged(object? sender, PropertyChangedEventArgs e)
-    {
-        if (sender is not RoomListItemModel room || e.PropertyName != nameof(RoomListItemModel.IsFavorite))
-        {
-            return;
-        }
-
-        if (room.IsFavorite)
-        {
-            _favoriteRoomsById[room.Id] = room;
-        }
-        else
-        {
-            _favoriteRoomsById.Remove(room.Id);
-            if (IsFavoritesTabSelected)
-            {
-                Rooms.Remove(room);
-                if (Rooms.Count == 0)
-                {
-                    EmptyStateMessage = "No favorite rooms yet. Tap the heart icon on any room card to save it!";
-                }
-            }
-        }
-
-        OnPropertyChanged(nameof(FavoriteCount));
-        OnPropertyChanged(nameof(HasFavorites));
+        _favoritesCache.ApplyCachedState(room);
     }
 }

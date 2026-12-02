@@ -11,14 +11,8 @@
             Title="RoomToRentRadar"
             BackgroundColor="{AppThemeBinding Light={StaticResource TitleBarBackground}, Dark={StaticResource TitleBarBackgroundDark}}"
             ForegroundColor="{AppThemeBinding Light={StaticResource TitleBarForeground}, Dark={StaticResource TitleBarForegroundDark}}"
-            HeightRequest="48">
-            <TitleBar.Icon>
-                <FontImageSource
-                    FontFamily="{x:Static f:FluentUI.FontFamily}"
-                    Glyph="{x:Static f:FluentUI.building_home_24_regular}"
-                    Size="20"
-                    Color="{AppThemeBinding Light={StaticResource TitleBarAccentIcon}, Dark={StaticResource TitleBarAccentIconDark}}" />
-            </TitleBar.Icon>
+            HeightRequest="48"
+            Icon="{StaticResource AppBrandLogo}">
 
             <TitleBar.Content>
                 <Border

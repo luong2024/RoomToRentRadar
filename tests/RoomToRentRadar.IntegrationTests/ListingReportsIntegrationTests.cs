@@ -111,15 +111,35 @@ public class ListingReportsIntegrationTests
             new ReviewListingReportRequest(room.Id, ReportStatus.Resolved, "Đã xử lý", "stale-etag"));
         Assert.That(staleReview.StatusCode, Is.EqualTo(HttpStatusCode.Conflict));
 
-        // 8. Admin reviews report with current ETag -> 200 OK
+        // 8. Admin transitions Pending -> InReview -> Resolved using returned ETag -> 200 OK
+        var inReviewRes = await SendAuthorizedAsync(
+            HttpMethod.Patch,
+            $"/api/v1/moderation/reports/{queuedItem.ReportId}",
+            adminToken,
+            new ReviewListingReportRequest(room.Id, ReportStatus.InReview, "Đang kiểm tra", queuedItem.ETag));
+        Assert.That(inReviewRes.StatusCode, Is.EqualTo(HttpStatusCode.OK));
+        var inReviewDto = await inReviewRes.Content.ReadFromJsonAsync<ModerationReportItemDto>();
+        Assert.Multiple(() =>
+        {
+            Assert.That(inReviewDto!.Status, Is.EqualTo(ReportStatus.InReview));
+            Assert.That(inReviewDto.ETag, Is.Not.Null.And.Not.EqualTo(queuedItem.ETag));
+        });
+
         var validReview = await SendAuthorizedAsync(
             HttpMethod.Patch,
             $"/api/v1/moderation/reports/{queuedItem.ReportId}",
             adminToken,
-            new ReviewListingReportRequest(room.Id, ReportStatus.Resolved, "Đã yêu cầu chủ phòng sửa giá", queuedItem.ETag));
+            new ReviewListingReportRequest(room.Id, ReportStatus.Resolved, "Đã yêu cầu chủ phòng sửa giá", inReviewDto!.ETag));
         Assert.That(validReview.StatusCode, Is.EqualTo(HttpStatusCode.OK));
         var reviewedDto = await validReview.Content.ReadFromJsonAsync<ModerationReportItemDto>();
         Assert.That(reviewedDto!.Status, Is.EqualTo(ReportStatus.Resolved));
+
+        // 9. Invalid status filter -> 400 BadRequest
+        var invalidStatusRes = await SendAuthorizedAsync(
+            HttpMethod.Get,
+            "/api/v1/moderation/reports?status=999",
+            adminToken);
+        Assert.That(invalidStatusRes.StatusCode, Is.EqualTo(HttpStatusCode.BadRequest));
     }
 
     private async Task<AuthSessionResponse> RegisterAndLoginAsync(string email, string role)

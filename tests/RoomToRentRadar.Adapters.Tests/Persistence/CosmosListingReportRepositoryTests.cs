@@ -14,16 +14,16 @@ namespace RoomToRentRadar.Adapters.Tests.Persistence;
 public class CosmosListingReportRepositoryTests
 {
     [Test]
-    public async Task HasActiveReportByUserAsync_UsesQueryDefinition_AndNeverUsesInMemoryPredicate()
+    public async Task HasActiveReportByUserAsync_UsesCosmosReadQueryWithPartitionKey()
     {
         var containerMock = new Mock<ICosmosContainer<ListingReportDocument>>(MockBehavior.Strict);
         var dbContextMock = new Mock<ICosmosDbContext>();
         dbContextMock.SetupGet(x => x.ListingReports).Returns(containerMock.Object);
 
-        QueryDefinition? capturedQuery = null;
+        CosmosReadQuery<ListingReportDocument>? capturedQuery = null;
         containerMock
-            .Setup(c => c.QueryAsync(It.IsAny<QueryDefinition>(), It.IsAny<CancellationToken>()))
-            .Callback<QueryDefinition, CancellationToken>((q, _) => capturedQuery = q)
+            .Setup(c => c.QueryAsync(It.IsAny<CosmosReadQuery<ListingReportDocument>>(), It.IsAny<CancellationToken>()))
+            .Callback<CosmosReadQuery<ListingReportDocument>, CancellationToken>((q, _) => capturedQuery = q)
             .ReturnsAsync([new ListingReportDocument { Id = "report:1", RoomId = "room-1" }]);
 
         var repo = new CosmosListingReportRepository(dbContextMock.Object);
@@ -33,17 +33,14 @@ public class CosmosListingReportRepositoryTests
         {
             Assert.That(exists, Is.True);
             Assert.That(capturedQuery, Is.Not.Null);
-            Assert.That(capturedQuery!.QueryText, Does.Contain("c.roomId = @roomId"));
-            Assert.That(capturedQuery.QueryText, Does.Contain("c.reporterUserId = @reporterUserId"));
+            Assert.That(capturedQuery!.PartitionKey, Is.EqualTo("room-1"));
+            Assert.That(capturedQuery.Definition.QueryText, Does.Contain("c.roomId = @roomId"));
+            Assert.That(capturedQuery.Definition.QueryText, Does.Contain("c.reporterUserId = @reporterUserId"));
         });
-
-        containerMock.Verify(
-            c => c.QueryAsync(It.IsAny<Func<ListingReportDocument, bool>>(), It.IsAny<CancellationToken>()),
-            Times.Never);
     }
 
     [Test]
-    public async Task GetModerationQueueAsync_UsesQueryDefinitionAndOrdersFifo()
+    public async Task GetModerationQueueAsync_UsesCosmosReadQueryAndOrdersFifo()
     {
         var containerMock = new Mock<ICosmosContainer<ListingReportDocument>>(MockBehavior.Strict);
         var dbContextMock = new Mock<ICosmosDbContext>();
@@ -71,7 +68,7 @@ public class CosmosListingReportRepositoryTests
         };
 
         containerMock
-            .Setup(c => c.QueryAsync(It.IsAny<QueryDefinition>(), It.IsAny<CancellationToken>()))
+            .Setup(c => c.QueryAsync(It.IsAny<CosmosReadQuery<ListingReportDocument>>(), It.IsAny<CancellationToken>()))
             .ReturnsAsync([newer, older]);
 
         var repo = new CosmosListingReportRepository(dbContextMock.Object);
@@ -118,5 +115,79 @@ public class CosmosListingReportRepositoryTests
 
         var repo = new CosmosListingReportRepository(dbContextMock.Object);
         Assert.ThrowsAsync<ConcurrencyConflictException>(() => repo.UpdateAsync(report));
+    }
+
+    [Test]
+    public void UpdateAsync_WhenReplaceThrowsNotFound_ThrowsNotFoundException()
+    {
+        var containerMock = new Mock<ICosmosContainer<ListingReportDocument>>();
+        var dbContextMock = new Mock<ICosmosDbContext>();
+        dbContextMock.SetupGet(x => x.ListingReports).Returns(containerMock.Object);
+
+        containerMock
+            .Setup(c => c.ReplaceItemAsync(
+                It.IsAny<ListingReportDocument>(),
+                It.IsAny<string>(),
+                It.IsAny<string>(),
+                It.IsAny<string?>(),
+                It.IsAny<CancellationToken>()))
+            .ThrowsAsync(new CosmosException("Not found", HttpStatusCode.NotFound, 0, "act", 1.0));
+
+        var report = ListingReport.Rehydrate(
+            "report:missing",
+            "room-1",
+            "Phòng 1",
+            null,
+            Guid.NewGuid(),
+            ReportReason.AlreadyRented,
+            null,
+            ReportStatus.Resolved,
+            DateTimeOffset.UtcNow,
+            DateTimeOffset.UtcNow,
+            Guid.NewGuid(),
+            DateTimeOffset.UtcNow,
+            "Đã xử lý",
+            "etag-1");
+
+        var repo = new CosmosListingReportRepository(dbContextMock.Object);
+        Assert.ThrowsAsync<NotFoundException>(() => repo.UpdateAsync(report));
+    }
+
+    [Test]
+    public async Task UpdateAsync_WhenSucceeds_SyncsNewETagToReport()
+    {
+        var containerMock = new Mock<ICosmosContainer<ListingReportDocument>>();
+        var dbContextMock = new Mock<ICosmosDbContext>();
+        dbContextMock.SetupGet(x => x.ListingReports).Returns(containerMock.Object);
+
+        containerMock
+            .Setup(c => c.ReplaceItemAsync(
+                It.IsAny<ListingReportDocument>(),
+                It.IsAny<string>(),
+                It.IsAny<string>(),
+                It.IsAny<string?>(),
+                It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new ListingReportDocument { Id = "report:1", RoomId = "room-1", ETag = "etag-2" });
+
+        var report = ListingReport.Rehydrate(
+            "report:1",
+            "room-1",
+            "Phòng 1",
+            null,
+            Guid.NewGuid(),
+            ReportReason.AlreadyRented,
+            null,
+            ReportStatus.InReview,
+            DateTimeOffset.UtcNow,
+            DateTimeOffset.UtcNow,
+            Guid.NewGuid(),
+            DateTimeOffset.UtcNow,
+            null,
+            "etag-1");
+
+        var repo = new CosmosListingReportRepository(dbContextMock.Object);
+        await repo.UpdateAsync(report);
+
+        Assert.That(report.ETag, Is.EqualTo("etag-2"));
     }
 }

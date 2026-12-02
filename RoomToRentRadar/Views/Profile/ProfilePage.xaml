@@ -1,62 +1,243 @@
 <?xml version="1.0" encoding="utf-8" ?>
-<ContentPage x:Class="RoomToRentRadar.Views.Profile.ProfilePage"
-             xmlns="http://schemas.microsoft.com/dotnet/2021/maui"
-             xmlns:x="http://schemas.microsoft.com/winfx/2009/xaml"
-             xmlns:vm="clr-namespace:RoomToRentRadar.ViewModels.Profile"
-             x:DataType="vm:ProfileViewModel"
-             Title="My profile"
-             BackgroundColor="{AppThemeBinding Light={StaticResource PageBackground}, Dark={StaticResource PageBackgroundDark}}">
-    <ScrollView>
-        <VerticalStackLayout Padding="20" Spacing="18">
-            <ActivityIndicator IsRunning="{Binding IsBusy}" IsVisible="{Binding IsBusy}" />
-            <Border Padding="20" BackgroundColor="{AppThemeBinding Light={StaticResource CardBackground}, Dark={StaticResource CardBackgroundDark}}"
-                    Stroke="{AppThemeBinding Light={StaticResource BorderSubtle}, Dark={StaticResource BorderSubtleDark}}" StrokeShape="RoundRectangle 18">
-                <VerticalStackLayout HorizontalOptions="Center" Spacing="10">
-                    <Border HeightRequest="104" WidthRequest="104" StrokeThickness="0" BackgroundColor="{AppThemeBinding Light={StaticResource SurfaceSubtle}, Dark={StaticResource SurfaceSubtleDark}}" StrokeShape="RoundRectangle 52">
-                        <Grid>
-                            <Label Text="👤" FontSize="42" HorizontalOptions="Center" VerticalOptions="Center" />
-                            <Image Source="{Binding AvatarPreview}" Aspect="AspectFill" />
-                        </Grid>
+<ContentPage
+    x:Class="RoomToRentRadar.Views.Profile.ProfilePage"
+    xmlns="http://schemas.microsoft.com/dotnet/2021/maui"
+    xmlns:x="http://schemas.microsoft.com/winfx/2009/xaml"
+    xmlns:loc="clr-namespace:RoomToRentRadar.Core.Localization"
+    xmlns:sharedViews="clr-namespace:RoomToRentRadar.Views"
+    xmlns:routes="clr-namespace:RoomToRentRadar.Core.Constants"
+    xmlns:f="clr-namespace:Fonts"
+    xmlns:vm="clr-namespace:RoomToRentRadar.ViewModels.Profile"
+    x:DataType="vm:ProfileViewModel"
+    Title="Profile"
+    BackgroundColor="{AppThemeBinding Light={StaticResource PageBackground}, Dark={StaticResource PageBackgroundDark}}"
+    Shell.NavBarIsVisible="False">
+
+    <Grid MaximumWidthRequest="760" RowDefinitions="Auto,*,Auto" RowSpacing="0">
+        <Grid Grid.Row="0" Padding="16,12">
+            <VerticalStackLayout Spacing="1" VerticalOptions="Center">
+                <Label
+                    Style="{StaticResource MainScreenTitle}"
+                    Text="Profile" />
+                <Label
+                    Style="{StaticResource Caption}"
+                    Text="Manage your account information" />
+            </VerticalStackLayout>
+        </Grid>
+
+        <ScrollView Grid.Row="1">
+            <VerticalStackLayout Padding="16,8,16,32" Spacing="18">
+                <ActivityIndicator
+                    Color="{AppThemeBinding Light={StaticResource PrimaryBrand}, Dark={StaticResource PrimaryBrandDark}}"
+                    IsRunning="{Binding IsBusy}"
+                    IsVisible="{Binding IsBusy}"
+                    VerticalOptions="Center" />
+
+                <!-- Account summary -->
+                <Border
+                    Padding="20"
+                    Background="{AppThemeBinding Light={StaticResource PrimaryBrandSoft}, Dark={StaticResource PrimaryBrandSoftDark}}"
+                    Stroke="{AppThemeBinding Light={StaticResource BorderSubtle}, Dark={StaticResource BorderSubtleDark}}"
+                    StrokeShape="RoundRectangle 20"
+                    StrokeThickness="1">
+                    <Grid ColumnDefinitions="Auto,*" ColumnSpacing="16">
+                        <Border
+                            Padding="0"
+                            BackgroundColor="{AppThemeBinding Light={StaticResource CardBackground}, Dark={StaticResource CardBackgroundDark}}"
+                            HeightRequest="88"
+                            Stroke="{AppThemeBinding Light={StaticResource BorderSubtle}, Dark={StaticResource BorderSubtleDark}}"
+                            StrokeShape="RoundRectangle 44"
+                            StrokeThickness="1"
+                            WidthRequest="88">
+                            <Grid>
+                                <Label
+                                    FontFamily="{x:Static f:FluentUI.FontFamily}"
+                                    FontSize="38"
+                                    HorizontalOptions="Center"
+                                    Text="{x:Static f:FluentUI.person_48_regular}"
+                                    TextColor="{AppThemeBinding Light={StaticResource PrimaryBrand}, Dark={StaticResource PrimaryBrandDark}}"
+                                    VerticalOptions="Center" />
+                                <Image Aspect="AspectFill" Source="{Binding AvatarPreview}" />
+                            </Grid>
+                        </Border>
+
+                        <VerticalStackLayout Grid.Column="1" Spacing="5" VerticalOptions="Center">
+                            <Label
+                                Style="{StaticResource MainScreenTitle}"
+                                LineBreakMode="WordWrap"
+                                Text="{Binding FullNameDisplay}" />
+                            <Grid ColumnDefinitions="Auto,*" ColumnSpacing="6">
+                                <Label
+                                    FontFamily="{x:Static f:FluentUI.FontFamily}"
+                                    FontSize="15"
+                                    Text="{x:Static f:FluentUI.mail_16_regular}"
+                                    TextColor="{AppThemeBinding Light={StaticResource TextMutedSlate}, Dark={StaticResource TextMutedSlateDark}}" />
+                                <Label
+                                    Grid.Column="1"
+                                    Style="{StaticResource Caption}"
+                                    LineBreakMode="CharacterWrap"
+                                    Text="{Binding AccountEmail}" />
+                            </Grid>
+                            <Border
+                                Padding="9,4"
+                                BackgroundColor="{AppThemeBinding Light={StaticResource CardBackground}, Dark={StaticResource CardBackgroundDark}}"
+                                HorizontalOptions="Start"
+                                StrokeShape="RoundRectangle 10"
+                                StrokeThickness="0">
+                                <HorizontalStackLayout Spacing="5">
+                                    <Label
+                                        FontFamily="{x:Static f:FluentUI.FontFamily}"
+                                        FontSize="13"
+                                        Text="{x:Static f:FluentUI.badge_20_regular}"
+                                        TextColor="{AppThemeBinding Light={StaticResource PrimaryBrand}, Dark={StaticResource PrimaryBrandDark}}" />
+                                    <Label
+                                        Style="{StaticResource MainScreenAccentCaption}"
+                                        Text="{Binding RoleDisplay}" />
+                                </HorizontalStackLayout>
+                            </Border>
+                        </VerticalStackLayout>
+                    </Grid>
+                </Border>
+
+                <Button
+                    BackgroundColor="{AppThemeBinding Light={StaticResource CardBackground}, Dark={StaticResource CardBackgroundDark}}"
+                    BorderColor="{AppThemeBinding Light={StaticResource BorderSubtle}, Dark={StaticResource BorderSubtleDark}}"
+                    BorderWidth="1"
+                    Command="{Binding ChooseAvatarCommand}"
+                    CornerRadius="14"
+                    Style="{StaticResource MainScreenActionText}"
+                    MinimumHeightRequest="48"
+                    Text="Change profile picture"
+                    TextColor="{AppThemeBinding Light={StaticResource PrimaryBrand}, Dark={StaticResource PrimaryBrandDark}}" />
+
+                <Border
+                    IsVisible="{Binding HasStatusMessage}"
+                    Padding="12"
+                    BackgroundColor="{AppThemeBinding Light={StaticResource AccentTealSoft}, Dark={StaticResource AccentTealSoftDark}}"
+                    StrokeThickness="0">
+                    <Label
+                        FontSize="13"
+                        Text="{Binding StatusMessage}"
+                        TextColor="{AppThemeBinding Light={StaticResource AccentTeal}, Dark={StaticResource AccentTealDark}}" />
+                </Border>
+
+                <!-- Basic information -->
+                <VerticalStackLayout Spacing="10">
+                    <HorizontalStackLayout Spacing="8">
+                        <Label
+                            FontFamily="{x:Static f:FluentUI.FontFamily}"
+                            FontSize="20"
+                            Text="{x:Static f:FluentUI.person_20_regular}"
+                            TextColor="{AppThemeBinding Light={StaticResource PrimaryBrand}, Dark={StaticResource PrimaryBrandDark}}" />
+                        <Label
+                            Style="{StaticResource MainScreenSectionTitle}"
+                            Text="Personal information" />
+                    </HorizontalStackLayout>
+                    <Border
+                        Padding="16"
+                        BackgroundColor="{AppThemeBinding Light={StaticResource CardBackground}, Dark={StaticResource CardBackgroundDark}}"
+                        Stroke="{AppThemeBinding Light={StaticResource BorderSubtle}, Dark={StaticResource BorderSubtleDark}}"
+                        StrokeShape="RoundRectangle 18"
+                        StrokeThickness="1">
+                        <VerticalStackLayout Spacing="14">
+                            <VerticalStackLayout Spacing="5">
+                                <Label Style="{StaticResource MainScreenCaptionStrong}" Text="Full name" />
+                                <Entry ClearButtonVisibility="WhileEditing" Placeholder="Enter your full name" Text="{Binding FullName}" />
+                            </VerticalStackLayout>
+                            <VerticalStackLayout Spacing="5">
+                                <Label Style="{StaticResource MainScreenCaptionStrong}" Text="Phone number" />
+                                <Entry ClearButtonVisibility="WhileEditing" Keyboard="Telephone" Placeholder="Example: 0912 345 678" Text="{Binding PhoneNumber}" />
+                            </VerticalStackLayout>
+                            <VerticalStackLayout Spacing="5">
+                                <Label Style="{StaticResource MainScreenCaptionStrong}" Text="Short bio" />
+                                <Editor AutoSize="TextChanges" HeightRequest="92" Placeholder="Tell landlords or tenants a little about yourself" Text="{Binding Bio}" />
+                            </VerticalStackLayout>
+                        </VerticalStackLayout>
                     </Border>
-                    <Button Text="Choose avatar" Command="{Binding ChooseAvatarCommand}" />
-                    <Label Text="{Binding RoleDisplay}" FontAttributes="Bold" HorizontalOptions="Center" />
                 </VerticalStackLayout>
-            </Border>
 
-            <Label Text="Personal information" FontAttributes="Bold" FontSize="18" />
-            <Label Text="{Binding StatusMessage}"
-                   TextColor="{AppThemeBinding Light={StaticResource TextSecondarySlate}, Dark={StaticResource TextSecondarySlateDark}}" />
-            <VerticalStackLayout Spacing="2">
-                <Label Text="Account" FontAttributes="Bold" />
-                <Label Text="{Binding AccountEmail}" />
+                <!-- Student fields -->
+                <VerticalStackLayout IsVisible="{Binding IsStudent}" Spacing="10">
+                    <HorizontalStackLayout Spacing="8">
+                        <Label FontFamily="{x:Static f:FluentUI.FontFamily}" FontSize="20" Text="{x:Static f:FluentUI.hat_graduation_20_regular}" TextColor="{AppThemeBinding Light={StaticResource AccentHighlight}, Dark={StaticResource AccentHighlightDark}}" />
+                        <Label Style="{StaticResource MainScreenSectionTitle}" Text="Student information" />
+                    </HorizontalStackLayout>
+                    <Border Padding="16" BackgroundColor="{AppThemeBinding Light={StaticResource CardBackground}, Dark={StaticResource CardBackgroundDark}}" Stroke="{AppThemeBinding Light={StaticResource BorderSubtle}, Dark={StaticResource BorderSubtleDark}}" StrokeShape="RoundRectangle 18" StrokeThickness="1">
+                        <VerticalStackLayout Spacing="14">
+                            <VerticalStackLayout Spacing="5"><Label Style="{StaticResource MainScreenCaptionStrong}" Text="Student ID" /><Entry Placeholder="Enter your student ID" Text="{Binding StudentId}" /></VerticalStackLayout>
+                            <VerticalStackLayout Spacing="5"><Label Style="{StaticResource MainScreenCaptionStrong}" Text="College / university" /><Entry Placeholder="Enter your school name" Text="{Binding University}" /></VerticalStackLayout>
+                            <VerticalStackLayout Spacing="5"><Label Style="{StaticResource MainScreenCaptionStrong}" Text="Faculty / major" /><Entry Placeholder="Enter your faculty or major" Text="{Binding Faculty}" /></VerticalStackLayout>
+                            <VerticalStackLayout Spacing="5"><Label Style="{StaticResource MainScreenCaptionStrong}" Text="Maximum monthly budget" /><Entry Keyboard="Numeric" Placeholder="Example: 2500000" Text="{Binding MaxBudgetText}" /></VerticalStackLayout>
+                        </VerticalStackLayout>
+                    </Border>
+                </VerticalStackLayout>
+
+                <!-- Landlord fields -->
+                <VerticalStackLayout IsVisible="{Binding IsLandlord}" Spacing="10">
+                    <HorizontalStackLayout Spacing="8">
+                        <Label FontFamily="{x:Static f:FluentUI.FontFamily}" FontSize="20" Text="{x:Static f:FluentUI.building_20_regular}" TextColor="{AppThemeBinding Light={StaticResource AccentHighlight}, Dark={StaticResource AccentHighlightDark}}" />
+                        <Label Style="{StaticResource MainScreenSectionTitle}" Text="Landlord information" />
+                    </HorizontalStackLayout>
+                    <Border Padding="16" BackgroundColor="{AppThemeBinding Light={StaticResource CardBackground}, Dark={StaticResource CardBackgroundDark}}" Stroke="{AppThemeBinding Light={StaticResource BorderSubtle}, Dark={StaticResource BorderSubtleDark}}" StrokeShape="RoundRectangle 18" StrokeThickness="1">
+                        <VerticalStackLayout Spacing="14">
+                            <VerticalStackLayout Spacing="5"><Label Style="{StaticResource MainScreenCaptionStrong}" Text="Business / property name" /><Entry Placeholder="Enter your business name" Text="{Binding BusinessName}" /></VerticalStackLayout>
+                            <VerticalStackLayout Spacing="5"><Label Style="{StaticResource MainScreenCaptionStrong}" Text="Contact address" /><Entry Placeholder="Enter your address" Text="{Binding Address}" /></VerticalStackLayout>
+                            <Border Padding="12" BackgroundColor="{AppThemeBinding Light={StaticResource SurfaceSubtle}, Dark={StaticResource SurfaceSubtleDark}}" StrokeThickness="0">
+                                <Grid ColumnDefinitions="Auto,*" ColumnSpacing="8"><Label FontFamily="{x:Static f:FluentUI.FontFamily}" FontSize="18" Text="{x:Static f:FluentUI.shield_checkmark_16_regular}" TextColor="{AppThemeBinding Light={StaticResource AccentTeal}, Dark={StaticResource AccentTealDark}}" /><VerticalStackLayout Grid.Column="1" Spacing="1"><Label Style="{StaticResource MainScreenCaptionStrong}" Text="Verification status" /><Label FontSize="13" Text="{Binding VerificationStatus, TargetNullValue='Verification not submitted'}" TextColor="{AppThemeBinding Light={StaticResource TextPrimarySlate}, Dark={StaticResource TextPrimarySlateDark}}" /></VerticalStackLayout></Grid>
+                            </Border>
+                        </VerticalStackLayout>
+                    </Border>
+                </VerticalStackLayout>
+
+                <!-- Administrator fields -->
+                <VerticalStackLayout IsVisible="{Binding IsAdmin}" Spacing="10">
+                    <HorizontalStackLayout Spacing="8">
+                        <Label FontFamily="{x:Static f:FluentUI.FontFamily}" FontSize="20" Text="{x:Static f:FluentUI.briefcase_20_regular}" TextColor="{AppThemeBinding Light={StaticResource AccentHighlight}, Dark={StaticResource AccentHighlightDark}}" />
+                        <Label Style="{StaticResource MainScreenSectionTitle}" Text="Administrator information" />
+                    </HorizontalStackLayout>
+                    <Border Padding="16" BackgroundColor="{AppThemeBinding Light={StaticResource CardBackground}, Dark={StaticResource CardBackgroundDark}}" Stroke="{AppThemeBinding Light={StaticResource BorderSubtle}, Dark={StaticResource BorderSubtleDark}}" StrokeShape="RoundRectangle 18" StrokeThickness="1">
+                        <VerticalStackLayout Spacing="14">
+                            <VerticalStackLayout Spacing="5"><Label Style="{StaticResource MainScreenCaptionStrong}" Text="Staff ID" /><Entry Placeholder="Enter your staff ID" Text="{Binding StaffCode}" /></VerticalStackLayout>
+                            <VerticalStackLayout Spacing="5"><Label Style="{StaticResource MainScreenCaptionStrong}" Text="Department" /><Entry Placeholder="Enter your department" Text="{Binding Department}" /></VerticalStackLayout>
+                            <VerticalStackLayout Spacing="5"><Label Style="{StaticResource MainScreenCaptionStrong}" Text="Job title" /><Entry Placeholder="Enter your job title" Text="{Binding JobTitle}" /></VerticalStackLayout>
+                        </VerticalStackLayout>
+                    </Border>
+                </VerticalStackLayout>
+
+                <Border
+                    IsVisible="{Binding HasStatusMessage}"
+                    Padding="12"
+                    BackgroundColor="{AppThemeBinding Light={StaticResource AccentTealSoft}, Dark={StaticResource AccentTealSoftDark}}"
+                    StrokeThickness="0">
+                    <Label
+                        FontSize="13"
+                        Text="{Binding StatusMessage}"
+                        TextColor="{AppThemeBinding Light={StaticResource AccentTeal}, Dark={StaticResource AccentTealDark}}" />
+                </Border>
+
+                <Button
+                    Command="{Binding SaveCommand}"
+                    CornerRadius="16"
+                    Style="{StaticResource MainScreenPrimaryAction}"
+                    MinimumHeightRequest="54"
+                    Text="Save changes" />
+
+                <Button
+                    BackgroundColor="{AppThemeBinding Light={StaticResource CardBackground}, Dark={StaticResource CardBackgroundDark}}"
+                    BorderColor="{AppThemeBinding Light={StaticResource BorderSubtle}, Dark={StaticResource BorderSubtleDark}}"
+                    BorderWidth="1"
+                    Clicked="OnLogoutClicked"
+                    CornerRadius="16"
+                    Style="{StaticResource MainScreenActionText}"
+                    MinimumHeightRequest="48"
+                    Text="{loc:Translate Nav_Logout}"
+                    TextColor="{AppThemeBinding Light={StaticResource Error}, Dark=#FCA5A5}" />
             </VerticalStackLayout>
-            <Entry Placeholder="Full name" Text="{Binding FullName}" />
-            <Entry Placeholder="Phone number" Keyboard="Telephone" Text="{Binding PhoneNumber}" />
-            <Editor Placeholder="Short bio" AutoSize="TextChanges" Text="{Binding Bio}" />
+        </ScrollView>
 
-            <VerticalStackLayout IsVisible="{Binding IsStudent}" Spacing="10">
-                <Label Text="Student information" FontAttributes="Bold" FontSize="18" />
-                <Entry Placeholder="Student ID" Text="{Binding StudentId}" />
-                <Entry Placeholder="University" Text="{Binding University}" />
-                <Entry Placeholder="Faculty" Text="{Binding Faculty}" />
-                <Entry Placeholder="Maximum monthly budget" Keyboard="Numeric" Text="{Binding MaxBudgetText}" />
-            </VerticalStackLayout>
-
-            <VerticalStackLayout IsVisible="{Binding IsLandlord}" Spacing="10">
-                <Label Text="Landlord information" FontAttributes="Bold" FontSize="18" />
-                <Entry Placeholder="Business name" Text="{Binding BusinessName}" />
-                <Entry Placeholder="Property address" Text="{Binding Address}" />
-                <Label Text="{Binding VerificationStatus, StringFormat='Verification: {0}'}" />
-            </VerticalStackLayout>
-
-            <VerticalStackLayout IsVisible="{Binding IsAdmin}" Spacing="10">
-                <Label Text="Administrator information" FontAttributes="Bold" FontSize="18" />
-                <Entry Placeholder="Staff code" Text="{Binding StaffCode}" />
-                <Entry Placeholder="Department" Text="{Binding Department}" />
-                <Entry Placeholder="Job title" Text="{Binding JobTitle}" />
-            </VerticalStackLayout>
-
-            <Button Text="Save profile" Command="{Binding SaveCommand}" />
-        </VerticalStackLayout>
-    </ScrollView>
+        <sharedViews:BottomNavigationView
+            x:Name="BottomNavigation"
+            Grid.Row="2"
+            SelectedTab="{x:Static routes:AppRoutes.Profile}" />
+    </Grid>
 </ContentPage>

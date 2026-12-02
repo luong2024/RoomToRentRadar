@@ -148,4 +148,55 @@
   <data name="Logout_Confirm_Yes" xml:space="preserve"><value>Log Out</value></data>
   <data name="Logout_Confirm_No" xml:space="preserve"><value>Cancel</value></data>
   <data name="Logout_Success" xml:space="preserve"><value>Logged out successfully</value></data>
+  <data name="ListingLocation_Title" xml:space="preserve"><value>Select room location</value></data>
+  <data name="ListingLocation_Optional" xml:space="preserve"><value>Map location (optional)</value></data>
+  <data name="ListingLocation_Open" xml:space="preserve"><value>Open map picker</value></data>
+  <data name="ListingLocation_Empty" xml:space="preserve"><value>No location selected</value></data>
+  <data name="ListingLocation_Coordinates" xml:space="preserve"><value>Selected location: latitude {0:F6} / longitude {1:F6}</value></data>
+  <data name="ListingLocation_Cancel" xml:space="preserve"><value>Cancel</value></data>
+  <data name="ListingLocation_Confirm" xml:space="preserve"><value>Confirm location</value></data>
+  <data name="ListingLocation_PinLabel" xml:space="preserve"><value>Room location</value></data>
+  <data name="ListingLocation_MapHint" xml:space="preserve"><value>Tap the map to place or move the pin.</value></data>
+  <data name="ListingLocation_MapLoading" xml:space="preserve"><value>Waiting for the map. If it stays blank, check your connection or return to the form.</value></data>
+  <data name="ListingLocation_MapOffline" xml:space="preserve"><value>The map needs an internet connection. Reconnect or cancel to return to the form.</value></data>
+  <data name="ListingLocation_MapMissingKey" xml:space="preserve"><value>Google Maps is not configured for this build. Configure the key in secrets.props and rebuild, or cancel to continue.</value></data>
+  <data name="ListingLocation_MapUnavailable" xml:space="preserve"><value>Location selection is unavailable on this device. You can submit the form without a map location.</value></data>
+  <data name="ListingLocation_NavigationError" xml:space="preserve"><value>Could not open or close the map. Please try again.</value></data>
+  <data name="ListingLocation_SavedCoordinates" xml:space="preserve"><value>Saved location: latitude {0:F6} / longitude {1:F6}</value></data>
+  <data name="ListingLocation_ResponseWarning" xml:space="preserve"><value>The listing was created, but the saved location could not be verified.</value></data>
+  <data name="ListingSubmit_Unconfirmed" xml:space="preserve"><value>The result could not be confirmed. Check whether the listing was created before submitting again.</value></data>
+  <data name="ListingSubmit_ServerUnconfirmed" xml:space="preserve"><value>Server error ({0}). Check whether the listing was created before submitting again.</value></data>
+  <data name="ListingSubmit_Unavailable" xml:space="preserve"><value>The listing service is unavailable (404 Not Found). Please try again later.</value></data>
+  <data name="ListingSubmit_InvalidForm" xml:space="preserve"><value>Please review the listing information and try again.</value></data>
+  <data name="ListingSubmit_InvalidLocation" xml:space="preserve"><value>The location is invalid. Open the map to select the location again.</value></data>
+  <data name="ListingSubmit_SignIn" xml:space="preserve"><value>Sign in again to submit the listing.</value></data>
+  <data name="ListingSubmit_Forbidden" xml:space="preserve"><value>Your account does not have permission to submit this listing.</value></data>
+  <data name="ListingSubmit_HttpError" xml:space="preserve"><value>Could not submit the listing ({0}).</value></data>
+  <data name="ListingSubmit_MissingPhoto" xml:space="preserve"><value>A selected photo could not be found. Remove it and select it again.</value></data>
+  <data name="ListingSubmit_InvalidPhoto" xml:space="preserve"><value>A selected photo could not be read. Remove it and select it again.</value></data>
+  <data name="ListingSubmit_LoadingTitle" xml:space="preserve"><value>Submitting listing...</value></data>
+  <data name="ListingSubmit_LoadingSubtitle" xml:space="preserve"><value>Please wait while your listing and photos are uploaded.</value></data>
+  <data name="BottomNav_Explore" xml:space="preserve"><value>Explore</value></data>
+  <data name="BottomNav_Favorites" xml:space="preserve"><value>Favorites</value></data>
+  <data name="BottomNav_Map" xml:space="preserve"><value>Map</value></data>
+  <data name="BottomNav_Account" xml:space="preserve"><value>Account</value></data>
+  <data name="BottomNav_Selected" xml:space="preserve"><value>Selected</value></data>
+  <data name="BottomNav_ErrorTitle" xml:space="preserve"><value>Navigation unavailable</value></data>
+  <data name="BottomNav_ErrorMessage" xml:space="preserve"><value>Try opening this screen again.</value></data>
+  <data name="Favorite_SignIn" xml:space="preserve"><value>Sign in to save favorite rooms.</value></data>
+  <data name="Favorite_UpdateError" xml:space="preserve"><value>Unable to update favorites. Please try again.</value></data>
+  <data name="Favorite_LoadError" xml:space="preserve"><value>Unable to load favorite rooms. Please try again.</value></data>
+  <data name="Favorite_Empty" xml:space="preserve"><value>No favorite rooms yet. Tap the heart icon on any room card to save it!</value></data>
+  <data name="Favorite_Removed_Format" xml:space="preserve"><value>Removed {0} from favorites</value></data>
+  <data name="Favorite_Undo" xml:space="preserve"><value>Undo</value></data>
+  <data name="Favorite_Restored_Format" xml:space="preserve"><value>Restored {0} to favorites</value></data>
+  <data name="Favorite_RestoreError" xml:space="preserve"><value>Unable to restore this favorite. Please try again.</value></data>
+  <data name="Favorite_StatusLoadError" xml:space="preserve"><value>Unable to load favorite status. Reopen this room to try again.</value></data>
+  <data name="Favorite_SessionChanged" xml:space="preserve"><value>Sign-in session changed. Reopen this room to load favorite status.</value></data>
+  <data name="Favorite_AccessibilityRemove" xml:space="preserve"><value>Remove room from favorites</value></data>
+  <data name="Favorite_AccessibilityAdd" xml:space="preserve"><value>Add room to favorites</value></data>
+  <data name="Favorite_ButtonSave" xml:space="preserve"><value>Save to favorites</value></data>
+  <data name="Favorite_ButtonRemove" xml:space="preserve"><value>Remove from favorites</value></data>
+  <data name="Favorite_TabDescription" xml:space="preserve"><value>Show my favorite rooms</value></data>
+  <data name="Favorite_TabCount_Format" xml:space="preserve"><value>Favorites ({0})</value></data>
 </root>

@@ -22,7 +22,7 @@ public class RoomDetailsViewModelTests
         };
         var service = new StubRoomListingsService(_ => Task.FromResult<RoomListItemModel?>(expectedRoom));
         var errorHandler = new StubErrorHandler();
-        var vm = new RoomDetailsViewModel(service, errorHandler);
+        var vm = new RoomDetailsViewModel(service, errorHandler, new StubNavigationService());
 
         // Act
         await vm.LoadRoomByIdCommand.ExecuteAsync("room-ictu-001");
@@ -44,7 +44,7 @@ public class RoomDetailsViewModelTests
         // Arrange
         var service = new StubRoomListingsService(_ => Task.FromResult<RoomListItemModel?>(null));
         var errorHandler = new StubErrorHandler();
-        var vm = new RoomDetailsViewModel(service, errorHandler);
+        var vm = new RoomDetailsViewModel(service, errorHandler, new StubNavigationService());
 
         // Act
         await vm.LoadRoomByIdCommand.ExecuteAsync("missing-room");
@@ -62,20 +62,16 @@ public class RoomDetailsViewModelTests
     public async Task GoBack_WhenExecuted_NavigatesUpOneLevel()
     {
         // Arrange
-        var navigated = new List<string>();
+        var navigation = new StubNavigationService();
         var service = new StubRoomListingsService(_ => Task.FromResult<RoomListItemModel?>(null));
         var errorHandler = new StubErrorHandler();
-        var vm = new RoomDetailsViewModel(service, errorHandler, route =>
-        {
-            navigated.Add(route);
-            return Task.CompletedTask;
-        });
+        var vm = new RoomDetailsViewModel(service, errorHandler, navigation);
 
         // Act
         await vm.GoBackCommand.ExecuteAsync(null);
 
         // Assert
-        Assert.That(navigated, Is.EqualTo(new[] { ".." }));
+        Assert.That(navigation.NavigatedRoutes, Is.EqualTo(new[] { ".." }));
     }
 
     private sealed class StubRoomListingsService(Func<string, Task<RoomListItemModel?>> byIdHandler) : IRoomListingsService
@@ -98,5 +94,22 @@ public class RoomDetailsViewModelTests
         public List<Exception> HandledExceptions { get; } = [];
 
         public void HandleError(Exception ex) => HandledExceptions.Add(ex);
+    }
+
+    private sealed class StubNavigationService : INavigationService
+    {
+        public List<string> NavigatedRoutes { get; } = [];
+
+        public Task GoToAsync(string route)
+        {
+            NavigatedRoutes.Add(route);
+            return Task.CompletedTask;
+        }
+
+        public Task GoToAsync(string route, IDictionary<string, object> parameters) => GoToAsync(route);
+
+        public void OpenFlyout()
+        {
+        }
     }
 }

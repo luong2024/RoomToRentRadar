@@ -41,7 +41,7 @@ public sealed class ReviewListingReportUseCase : IReviewListingReportUseCase
             ?? throw new NotFoundException($"Listing report '{trimmedReportId}' was not found.");
 
         if (!string.IsNullOrWhiteSpace(command.ExpectedETag) &&
-            !string.Equals(report.ETag, command.ExpectedETag, StringComparison.Ordinal))
+            !string.Equals(report.ETag, command.ExpectedETag.Trim(), StringComparison.Ordinal))
         {
             throw new ConcurrencyConflictException(
                 $"Listing report '{trimmedReportId}' was modified concurrently. Please refresh and retry.");

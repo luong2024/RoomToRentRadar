@@ -1,3 +1,5 @@
+using RoomToRentRadar.Models.MapSearch;
+
 namespace RoomToRentRadar.Models.RoomListings;
 
 /// <summary>
@@ -40,6 +42,23 @@ public sealed class ListingPhotoItem
         }
     }
 
+    public static string ResolveContentType(string? contentType, string? fileName)
+    {
+        var normalized = contentType?.Split(';', 2)[0].Trim();
+        if (!string.IsNullOrWhiteSpace(normalized) &&
+            !string.Equals(normalized, "application/octet-stream", StringComparison.OrdinalIgnoreCase))
+        {
+            return string.Equals(normalized, "image/jpg", StringComparison.OrdinalIgnoreCase)
+                ? "image/jpeg"
+                : normalized;
+        }
+
+        var extension = Path.GetExtension(fileName ?? string.Empty);
+        return string.Equals(extension, ".png", StringComparison.OrdinalIgnoreCase)
+            ? "image/png"
+            : "image/jpeg";
+    }
+
     public async Task<Stream> OpenReadStreamAsync()
     {
         if (StreamOpener != null)
@@ -78,7 +97,10 @@ public sealed record CreateListingRequest(
     string RoomType,
     string? Description,
     IReadOnlyList<ListingPhotoItem> Photos,
-    IReadOnlyList<string>? PhotoUrls = null);
+    IReadOnlyList<string>? PhotoUrls = null)
+{
+    public GeoCoordinate? Location { get; init; }
+}
 
 /// <summary>
 /// Result returned after submitting a listing creation request.
@@ -88,6 +110,10 @@ public sealed record CreateListingResult(
     string? ListingId = null,
     string? ErrorMessage = null)
 {
+    public GeoCoordinate? PersistedLocation { get; init; }
+    public bool HasLocationResponseWarning { get; init; }
+    public bool HasLocationError { get; init; }
+
     public static CreateListingResult Success(string listingId) => new(true, listingId);
     public static CreateListingResult Failure(string errorMessage) => new(false, null, errorMessage);
 }

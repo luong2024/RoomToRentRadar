@@ -47,7 +47,7 @@ public sealed class SubmitListingReportUseCase : ISubmitListingReportUseCase
 
         var report = ListingReport.Create(
             roomId: room.Id,
-            roomTitleSnapshot: room.Title,
+            roomTitleSnapshot: string.IsNullOrWhiteSpace(room.Title) ? room.Id : room.Title,
             roomLandlordId: room.LandlordId,
             reporterUserId: command.ReporterUserId,
             reason: command.Reason,

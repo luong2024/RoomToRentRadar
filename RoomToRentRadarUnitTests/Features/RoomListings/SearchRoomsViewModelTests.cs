@@ -1,4 +1,5 @@
 using System.Globalization;
+using Moq;
 using RoomToRentRadar.Core.Interfaces;
 using RoomToRentRadar.Core.Localization;
 using RoomToRentRadar.Models.RoomListings;
@@ -473,7 +474,15 @@ public class SearchRoomsViewModelTests
         vm.SelectedRoomType = "shared";
         await vm.ApplyFiltersCommand.ExecuteAsync(null);
 
-        Assert.That(vm.ActiveFilters, Is.Not.Empty);
+        Assert.Multiple(() =>
+        {
+            Assert.That(vm.ActiveFilters, Has.Count.EqualTo(4));
+            Assert.That(vm.ActiveFilters.Select(f => f.Key).ToArray(), Is.EqualTo(new[] { "Price", "Area", "Distance", "RoomType" }));
+            Assert.That(vm.ActiveFilters[0].DisplayText, Is.EqualTo("1M - 2M"));
+            Assert.That(vm.ActiveFilters[1].DisplayText, Is.EqualTo("20 - 35 m²"));
+            Assert.That(vm.ActiveFilters[2].DisplayText, Is.EqualTo("≤ 4 km"));
+            Assert.That(vm.ActiveFilters[3].DisplayText, Is.Not.Null.And.Not.Empty);
+        });
 
         // Act
         await vm.ResetFiltersCommand.ExecuteAsync(null);
@@ -689,11 +698,29 @@ public class SearchRoomsViewModelTests
 
     #endregion
 
-    private RoomListingsViewModel CreateViewModel(int pageSize = 10) =>
-        new(_fakeService, _fakeErrorHandler)
+    private RoomListingsViewModel CreateViewModel(int pageSize = 10)
+    {
+        var session = Mock.Of<IAuthenticationSessionService>();
+        var favourites = Mock.Of<IFavouritesService>();
+        var coordinator = new FavouritesCoordinator(favourites, session);
+        return new(_fakeService, _fakeErrorHandler, new FakeNavigationService(), session,
+            Mock.Of<IFavoriteFeedbackService>(), coordinator,
+            new FavouritesListStore(favourites, session, coordinator, new FavouritesCache()))
         {
             PageSize = pageSize
         };
+    }
+
+    private sealed class FakeNavigationService : INavigationService
+    {
+        public Task GoToAsync(string route) => Task.CompletedTask;
+
+        public Task GoToAsync(string route, IDictionary<string, object> parameters) => Task.CompletedTask;
+
+        public void OpenFlyout()
+        {
+        }
+    }
 
     private sealed class FakeRoomSearchService : IRoomListingsService
     {
