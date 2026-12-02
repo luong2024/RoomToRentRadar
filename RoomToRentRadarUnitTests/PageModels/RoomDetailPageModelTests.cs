@@ -705,6 +705,170 @@ public class RoomDetailPageModelTests
     }
 
     [Test]
+    public async Task ReportListingAsync_WhenRoomIsNull_DoesNotNavigateOrThrow()
+    {
+        // Act
+        await _sut.ReportListingAsync();
+
+        // Assert
+        await _navigation.DidNotReceiveWithAnyArgs().GoToAsync(default!);
+    }
+
+    [Test]
+    public async Task ReportListingAsync_WhenRoomDtoIdIsWhitespace_FallsBackToQueryRoomId()
+    {
+        // Arrange
+        _sut.RoomId = "room-fallback-1";
+        var testRoom = CreateSampleRoom(
+            status: ListingStatus.Available,
+            isVerified: true,
+            monthlyRent: 2500000,
+            deposit: 2500000,
+            areaM2: 25.0,
+            maxOccupants: 2,
+            furnishing: Furnishing.Full,
+            availableFrom: null,
+            distanceKm: 1.0,
+            landlordPhone: null) with
+        {
+            Id = "   "
+        };
+
+        _roomDetailGateway.GetRoomDetailAsync("room-fallback-1", "ictu").Returns(testRoom);
+        await _sut.InitializeAsync();
+
+        // Act
+        await _sut.ReportListingAsync();
+
+        // Assert
+        await _navigation.Received(1).GoToAsync($"{AppRoutes.RoomReport}?roomId=room-fallback-1");
+    }
+
+    [TestCase(null)]
+    [TestCase("")]
+    [TestCase("   ")]
+    public async Task ReportListingAsync_WhenBothRoomDtoIdAndQueryRoomIdAreMissing_DoesNotNavigateOrThrow(string? missingId)
+    {
+        // Arrange
+        _sut.RoomId = missingId ?? string.Empty;
+        _sut.Room = CreateSampleRoom(
+            status: ListingStatus.Available,
+            isVerified: true,
+            monthlyRent: 2500000,
+            deposit: 2500000,
+            areaM2: 25.0,
+            maxOccupants: 2,
+            furnishing: Furnishing.Full,
+            availableFrom: null,
+            distanceKm: 1.0,
+            landlordPhone: null) with
+        {
+            Id = missingId!
+        };
+
+        // Act
+        await _sut.ReportListingAsync();
+
+        // Assert
+        await _navigation.DidNotReceiveWithAnyArgs().GoToAsync(default!);
+    }
+
+    [Test]
+    public async Task ReportListingAsync_WhenRoomIdContainsSpecialCharacters_EscapesQueryParameter()
+    {
+        // Arrange
+        const string rawId = "room/a&b=1";
+        _sut.RoomId = rawId;
+        var testRoom = CreateSampleRoom(
+            status: ListingStatus.Available,
+            isVerified: true,
+            monthlyRent: 2500000,
+            deposit: 2500000,
+            areaM2: 25.0,
+            maxOccupants: 2,
+            furnishing: Furnishing.Full,
+            availableFrom: null,
+            distanceKm: 1.0,
+            landlordPhone: null) with
+        {
+            Id = rawId
+        };
+
+        _roomDetailGateway.GetRoomDetailAsync(rawId, "ictu").Returns(testRoom);
+        await _sut.InitializeAsync();
+
+        // Act
+        await _sut.ReportListingAsync();
+
+        // Assert
+        await _navigation.Received(1).GoToAsync($"{AppRoutes.RoomReport}?roomId={Uri.EscapeDataString(rawId)}");
+    }
+
+    [Test]
+    public async Task ReportListingAsync_WhenNavigationThrows_DoesNotCrashAndAllowsRetry()
+    {
+        // Arrange
+        var testRoom = CreateSampleRoom(
+            status: ListingStatus.Available,
+            isVerified: true,
+            monthlyRent: 2500000,
+            deposit: 2500000,
+            areaM2: 25.0,
+            maxOccupants: 2,
+            furnishing: Furnishing.Full,
+            availableFrom: null,
+            distanceKm: 1.0,
+            landlordPhone: null);
+
+        _roomDetailGateway.GetRoomDetailAsync("room-test-1", "ictu").Returns(testRoom);
+        await _sut.InitializeAsync();
+
+        _navigation.GoToAsync(Arg.Any<string>())
+            .Returns(
+                _ => Task.FromException(new InvalidOperationException("Shell not ready")),
+                _ => Task.CompletedTask);
+
+        // Act
+        await _sut.ReportListingAsync();
+        await _sut.ReportListingAsync();
+
+        // Assert
+        await _navigation.Received(2).GoToAsync($"{AppRoutes.RoomReport}?roomId=room-test-1");
+    }
+
+    [Test]
+    public async Task ReportListingAsync_WhenCalledConcurrently_NavigatesOnlyOnce()
+    {
+        // Arrange
+        var testRoom = CreateSampleRoom(
+            status: ListingStatus.Available,
+            isVerified: true,
+            monthlyRent: 2500000,
+            deposit: 2500000,
+            areaM2: 25.0,
+            maxOccupants: 2,
+            furnishing: Furnishing.Full,
+            availableFrom: null,
+            distanceKm: 1.0,
+            landlordPhone: null);
+
+        _roomDetailGateway.GetRoomDetailAsync("room-test-1", "ictu").Returns(testRoom);
+        await _sut.InitializeAsync();
+
+        var pendingNavigation = new TaskCompletionSource();
+        _navigation.GoToAsync(Arg.Any<string>()).Returns(_ => pendingNavigation.Task);
+
+        // Act
+        var firstTap = _sut.ReportListingAsync();
+        var secondTap = _sut.ReportListingAsync();
+        pendingNavigation.SetResult();
+        await Task.WhenAll(firstTap, secondTap);
+
+        // Assert
+        await _navigation.Received(1).GoToAsync($"{AppRoutes.RoomReport}?roomId=room-test-1");
+    }
+
+    [Test]
     public async Task CultureChange_ToVietnamese_UpdatesAllLocalizedStrings()
     {
         // Arrange
