@@ -10,6 +10,7 @@ using RoomToRentRadar.Client.Adapters.Abstractions;
 using RoomToRentRadar.Client.Adapters.Abstractions.Rooms;
 using RoomToRentRadar.Converters;
 using RoomToRentRadar.Domain.Enums;
+using RoomToRentRadar.Domain.Services;
 using RoomToRentRadar.PageModels.Base;
 using RoomToRentRadar.Pages.Controls.RoomDetail.Models;
 using RoomToRentRadar.Ports.Contracts.Common;
@@ -695,14 +696,27 @@ public partial class RoomDetailPageModel : ObservableObject, IDisposable
         try
         {
             SimilarRooms.Clear();
+            if (Room is not { } viewedRoom)
+            {
+                HasSimilarRooms = false;
+                return;
+            }
+
             var similar = await _roomDetailGateway.GetSimilarRoomsAsync(RoomId, campusId);
             foreach (var card in similar)
             {
+                // US02 AC3 / BR-LST-10: card.DistanceKm is distance to campus; compute straight-line distance from the viewed room.
+                double distanceFromRoomKm = HaversineDistanceCalculator.CalculateDistanceKm(
+                    viewedRoom.Location.Latitude,
+                    viewedRoom.Location.Longitude,
+                    card.Latitude,
+                    card.Longitude);
+
                 SimilarRooms.Add(new SimilarRoomDisplayModel(
                     card.Id,
                     card.Title,
                     CultureFormatting.FormatMonthlyPrice(card.MonthlyRentVnd, CultureInfo.CurrentCulture),
-                    string.Format(CultureInfo.CurrentCulture, AppResources.GetString("RoomDetail_DistanceFromThisRoom"), card.DistanceKm.ToString("0.0", CultureInfo.CurrentCulture)),
+                    RoomDetailSectionMapper.FormatDistanceFromRoom(distanceFromRoomKm, CultureInfo.CurrentCulture),
                     card.CoverThumbUrl));
             }
             HasSimilarRooms = SimilarRooms.Count > 0;

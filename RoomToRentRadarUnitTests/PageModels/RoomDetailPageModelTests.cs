@@ -194,8 +194,8 @@ public class RoomDetailPageModelTests
 
         var similarRooms = new List<RoomCardDto>
         {
-            new("sim-1", "Room near Tân Thịnh market", 1900000, 20.0, RoomType.BoardingRoom, 0.4, true, ListingStatus.Available, null, 21.5, 105.8, DateTime.UtcNow, false),
-            new("sim-2", "Boarding room, Bắc Sơn street", 1700000, 18.0, RoomType.BoardingRoom, 0.9, false, ListingStatus.Available, null, 21.5, 105.8, DateTime.UtcNow, false)
+            new("sim-1", "Room near Tân Thịnh market", 1900000, 20.0, RoomType.BoardingRoom, 0.4, true, ListingStatus.Available, null, 21.588597, 105.808, DateTime.UtcNow, false),
+            new("sim-2", "Boarding room, Bắc Sơn street", 1700000, 18.0, RoomType.BoardingRoom, 0.9, false, ListingStatus.Available, null, 21.593094, 105.808, DateTime.UtcNow, false)
         };
 
         _roomDetailGateway.GetRoomDetailAsync("room-test-1", "ictu").Returns(testRoom);
@@ -1600,7 +1600,7 @@ public class RoomDetailPageModelTests
         _roomDetailGateway.GetRoomDetailAsync("room-test-1", "ictu").Returns(testRoom);
         _roomDetailGateway.GetSimilarRoomsAsync("room-test-1", "ictu").Returns(
         [
-            new("sim-950k", "Phòng sinh viên", 950000, 18.0, RoomType.BoardingRoom, 0.4, true, ListingStatus.Available, null, 21.5, 105.8, DateTime.UtcNow, false)
+            new("sim-950k", "Phòng sinh viên", 950000, 18.0, RoomType.BoardingRoom, 0.4, true, ListingStatus.Available, null, 21.588597, 105.808, DateTime.UtcNow, false)
         ]);
 
         await _sut.InitializeAsync();
@@ -1797,6 +1797,145 @@ public class RoomDetailPageModelTests
             Assert.That(_sut.CommuteHeaderFormatted, Does.Contain("Đến ICTU"));
             Assert.That(_sut.StraightLineNotice, Does.Contain("1,2 km"));
         });
+    }
+
+    [Test]
+    public async Task LoadSimilarRoomsAsync_WhenCampusDistanceDiffersFromRoomDistance_ShowsDistanceFromViewedRoom()
+    {
+        var testRoom = CreateSampleRoom(
+            status: ListingStatus.Rented,
+            isVerified: true,
+            monthlyRent: 1800000,
+            deposit: 1800000,
+            areaM2: 18.0,
+            maxOccupants: 1,
+            furnishing: Furnishing.Basic,
+            availableFrom: null,
+            distanceKm: 1.6,
+            landlordPhone: null);
+
+        _roomDetailGateway.GetRoomDetailAsync("room-test-1", "ictu").Returns(testRoom);
+        _roomDetailGateway.GetSimilarRoomsAsync("room-test-1", "ictu").Returns(
+        [
+            // Campus DistanceKm is 0.3, while distance from viewed room (21.585, 105.808) is ~0.167 km -> 0.2 km.
+            new("sim-z115", "Phòng trọ Sinh viên Z115", 1500000, 18.0, RoomType.BoardingRoom, 0.3, true, ListingStatus.Available, null, 21.586502, 105.808, DateTime.UtcNow, false)
+        ]);
+
+        await _sut.InitializeAsync();
+
+        Assert.That(_sut.SimilarRooms, Has.Count.EqualTo(1));
+        Assert.That(_sut.SimilarRooms[0].DistanceFormatted, Is.EqualTo("0.2 km from this room"));
+    }
+
+    [Test]
+    public async Task LoadSimilarRoomsAsync_WhenNearTwoKmFromViewedRoom_ShowsRoundedDistanceFromViewedRoom()
+    {
+        var testRoom = CreateSampleRoom(
+            status: ListingStatus.Rented,
+            isVerified: true,
+            monthlyRent: 1800000,
+            deposit: 1800000,
+            areaM2: 18.0,
+            maxOccupants: 1,
+            furnishing: Furnishing.Basic,
+            availableFrom: null,
+            distanceKm: 1.6,
+            landlordPhone: null);
+
+        _roomDetailGateway.GetRoomDetailAsync("room-test-1", "ictu").Returns(testRoom);
+        _roomDetailGateway.GetSimilarRoomsAsync("room-test-1", "ictu").Returns(
+        [
+            // Campus DistanceKm is 2.1, while distance from viewed room (21.585, 105.808) is ~1.978 km -> 2.0 km.
+            new("sim-tnue", "Phòng trọ gần ĐH Sư phạm TNUE", 1700000, 20.0, RoomType.BoardingRoom, 2.1, true, ListingStatus.Available, null, 21.602789, 105.808, DateTime.UtcNow, false)
+        ]);
+
+        await _sut.InitializeAsync();
+
+        Assert.That(_sut.SimilarRooms, Has.Count.EqualTo(1));
+        Assert.That(_sut.SimilarRooms[0].DistanceFormatted, Is.EqualTo("2.0 km from this room"));
+    }
+
+    [Test]
+    public async Task LoadSimilarRoomsAsync_WhenDistanceRoundsToZeroInEnglish_ShowsLessThanZeroPointOne()
+    {
+        var testRoom = CreateSampleRoom(
+            status: ListingStatus.Rented,
+            isVerified: true,
+            monthlyRent: 1800000,
+            deposit: 1800000,
+            areaM2: 18.0,
+            maxOccupants: 1,
+            furnishing: Furnishing.Basic,
+            availableFrom: null,
+            distanceKm: 1.6,
+            landlordPhone: null);
+
+        _roomDetailGateway.GetRoomDetailAsync("room-test-1", "ictu").Returns(testRoom);
+        _roomDetailGateway.GetSimilarRoomsAsync("room-test-1", "ictu").Returns(
+        [
+            new("sim-same", "Phòng cùng khu trọ", 1800000, 18.0, RoomType.BoardingRoom, 0.5, true, ListingStatus.Available, null, 21.585, 105.808, DateTime.UtcNow, false)
+        ]);
+
+        await _sut.InitializeAsync();
+
+        Assert.That(_sut.SimilarRooms, Has.Count.EqualTo(1));
+        Assert.That(_sut.SimilarRooms[0].DistanceFormatted, Is.EqualTo("< 0.1 km from this room"));
+    }
+
+    [Test]
+    public async Task LoadSimilarRoomsAsync_WhenDistanceRoundsToZeroInVietnamese_ShowsLocalizedLessThanZeroPointOne()
+    {
+        LocalizedStrings.Instance.SetCulture(new CultureInfo("vi-VN"));
+
+        var testRoom = CreateSampleRoom(
+            status: ListingStatus.Rented,
+            isVerified: true,
+            monthlyRent: 1800000,
+            deposit: 1800000,
+            areaM2: 18.0,
+            maxOccupants: 1,
+            furnishing: Furnishing.Basic,
+            availableFrom: null,
+            distanceKm: 1.6,
+            landlordPhone: null);
+
+        _roomDetailGateway.GetRoomDetailAsync("room-test-1", "ictu").Returns(testRoom);
+        _roomDetailGateway.GetSimilarRoomsAsync("room-test-1", "ictu").Returns(
+        [
+            new("sim-same", "Phòng cùng khu trọ", 1800000, 18.0, RoomType.BoardingRoom, 0.5, true, ListingStatus.Available, null, 21.585, 105.808, DateTime.UtcNow, false)
+        ]);
+
+        await _sut.InitializeAsync();
+
+        Assert.That(_sut.SimilarRooms, Has.Count.EqualTo(1));
+        Assert.That(_sut.SimilarRooms[0].DistanceFormatted, Is.EqualTo("Cách phòng này < 0,1 km"));
+    }
+
+    [Test]
+    public async Task LoadSimilarRoomsAsync_WhenServerReturnsCards_PreservesServerOrder()
+    {
+        var testRoom = CreateSampleRoom(
+            status: ListingStatus.Rented,
+            isVerified: true,
+            monthlyRent: 1800000,
+            deposit: 1800000,
+            areaM2: 18.0,
+            maxOccupants: 1,
+            furnishing: Furnishing.Basic,
+            availableFrom: null,
+            distanceKm: 1.6,
+            landlordPhone: null);
+
+        _roomDetailGateway.GetRoomDetailAsync("room-test-1", "ictu").Returns(testRoom);
+        _roomDetailGateway.GetSimilarRoomsAsync("room-test-1", "ictu").Returns(
+        [
+            new("sim-farther", "Phòng xa hơn", 1800000, 18.0, RoomType.BoardingRoom, 1.5, true, ListingStatus.Available, null, 21.595, 105.808, DateTime.UtcNow, false),
+            new("sim-closer", "Phòng gần hơn", 1800000, 18.0, RoomType.BoardingRoom, 0.2, true, ListingStatus.Available, null, 21.586, 105.808, DateTime.UtcNow, false)
+        ]);
+
+        await _sut.InitializeAsync();
+
+        Assert.That(_sut.SimilarRooms.Select(r => r.Id).ToArray(), Is.EqualTo(new[] { "sim-farther", "sim-closer" }));
     }
     private static RoomDetailDto CreateSampleRoom(
         ListingStatus status,
