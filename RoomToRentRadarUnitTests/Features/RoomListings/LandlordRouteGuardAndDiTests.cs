@@ -19,6 +19,7 @@ public sealed class LandlordRouteGuardAndDiTests
     [TestCase(AppRoutes.MyListings)]
     [TestCase("my-listings")]
     [TestCase(AppRoutes.EditListing)]
+    [TestCase("//my-listings/edit-listing?listingId=room-1")]
     public void RouteGuard_AllowsLandlordAndAdmin_DeniesStudentAndGuest(string route)
     {
         var guard = new RouteGuardService();
@@ -34,6 +35,13 @@ public sealed class LandlordRouteGuardAndDiTests
             Assert.That(landlord, Is.EqualTo(RouteAccessStatus.Allowed));
             Assert.That(admin, Is.EqualTo(RouteAccessStatus.Allowed));
         });
+    }
+
+    [Test]
+    public void EditListingRoute_DoesNotCollideWithRoomsShellElementPrefix()
+    {
+        Assert.That(AppRoutes.EditListing, Is.EqualTo("edit-listing"));
+        Assert.That(AppRoutes.EditListing, Does.Not.StartWith($"{AppRoutes.RoomListings}/"));
     }
 
     [Test]

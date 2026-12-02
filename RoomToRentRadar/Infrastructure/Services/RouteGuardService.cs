@@ -87,7 +87,7 @@ public class RouteGuardService : IRouteGuardService
             IsRelativeStackRoute: true),
         new(
             ["my-listings"],
-            [],
+            ["my-listings/"],
             RouteRequirement.Roles,
             [UserRoleConstants.Landlord, UserRoleConstants.Admin]),
         new(

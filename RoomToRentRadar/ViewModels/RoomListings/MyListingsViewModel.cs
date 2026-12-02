@@ -234,7 +234,17 @@ public partial class MyListingsViewModel : ObservableObject
     }
 
     [RelayCommand]
-    public Task OpenCreateListingAsync() => _navigationService.GoToAsync(AppRoutes.CreateListing);
+    public async Task OpenCreateListingAsync()
+    {
+        try
+        {
+            await _navigationService.GoToAsync(AppRoutes.CreateListing);
+        }
+        catch
+        {
+            await _navigationService.GoToAsync("//create-listing");
+        }
+    }
 
     [RelayCommand]
     public void OpenMenu() => _navigationService.OpenFlyout();

@@ -154,6 +154,21 @@ public sealed class MyListingsViewModelTests
         Assert.That(_viewModel.IsUnpublishing, Is.False);
     }
 
+    [Test]
+    public async Task OpenCreateListingAsync_WhenCreateRouteThrows_FallsBackToAbsoluteShellRoute()
+    {
+        _mockNavigation
+            .Setup(n => n.GoToAsync(AppRoutes.CreateListing))
+            .ThrowsAsync(new InvalidOperationException("Relative routing not supported"));
+        _mockNavigation
+            .Setup(n => n.GoToAsync("//create-listing"))
+            .Returns(Task.CompletedTask);
+
+        await _viewModel.OpenCreateListingAsync();
+
+        _mockNavigation.Verify(n => n.GoToAsync("//create-listing"), Times.Once);
+    }
+
     private static LandlordListingSummaryModel CreateSummary(string id, bool isVerified, bool isPubliclyVisible) => new(
         id,
         "Room near ICTU",
