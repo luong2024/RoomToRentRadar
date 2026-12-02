@@ -541,7 +541,7 @@
     <value>Được phép</value>
   </data>
   <data name="HouseRule_GuestsNotAllowed" xml:space="preserve">
-    <value>Không ở qua đêm</value>
+    <value>Không cho phép</value>
   </data>
   <data name="HouseRule_CookingShared" xml:space="preserve">
     <value>Chỉ dùng bếp chung</value>
@@ -552,8 +552,8 @@
   <data name="HouseRule_CookingNotAllowed" xml:space="preserve">
     <value>Không nấu ăn</value>
   </data>
-  <data name="HouseRule_ParkingYard" xml:space="preserve">
-    <value>Xe để trong sân, 1 xe/phòng</value>
+  <data name="HouseRule_ParkingAvailable" xml:space="preserve">
+    <value>Có chỗ để xe</value>
   </data>
   <data name="HouseRule_ParkingUnavailable" xml:space="preserve">
     <value>Không có chỗ để xe</value>

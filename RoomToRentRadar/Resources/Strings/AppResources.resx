@@ -540,7 +540,7 @@
     <value>Allowed</value>
   </data>
   <data name="HouseRule_GuestsNotAllowed" xml:space="preserve">
-    <value>No overnight guests</value>
+    <value>Not allowed</value>
   </data>
   <data name="HouseRule_CookingShared" xml:space="preserve">
     <value>Shared kitchen only</value>
@@ -551,8 +551,8 @@
   <data name="HouseRule_CookingNotAllowed" xml:space="preserve">
     <value>No cooking</value>
   </data>
-  <data name="HouseRule_ParkingYard" xml:space="preserve">
-    <value>Motorbikes in the yard, one per room</value>
+  <data name="HouseRule_ParkingAvailable" xml:space="preserve">
+    <value>Parking available</value>
   </data>
   <data name="HouseRule_ParkingUnavailable" xml:space="preserve">
     <value>No motorbike parking</value>

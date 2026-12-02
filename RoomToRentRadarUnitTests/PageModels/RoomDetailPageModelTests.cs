@@ -1798,6 +1798,82 @@ public class RoomDetailPageModelTests
             Assert.That(_sut.StraightLineNotice, Does.Contain("1,2 km"));
         });
     }
+
+    [TestCase("en-US", null, "Parking available")]
+    [TestCase("en-US", "", "Parking available")]
+    [TestCase("en-US", "   ", "Parking available")]
+    [TestCase("vi-VN", null, "Có chỗ để xe")]
+    [TestCase("vi-VN", "", "Có chỗ để xe")]
+    [TestCase("vi-VN", "   ", "Có chỗ để xe")]
+    public void BuildHouseRules_WhenParkingAvailableWithoutRules_ReturnsParkingAvailableWithoutInventedText(
+        string culture,
+        string? parkingRules,
+        string expectedDetail)
+    {
+        LocalizedStrings.Instance.SetCulture(new CultureInfo(culture));
+        var rules = new HouseRulesDto(
+            QuietHoursStart: null,
+            QuietHoursEnd: null,
+            CurfewTime: null,
+            GuestPolicy: GuestPolicy.Allowed,
+            GuestPolicyNote: null,
+            CookingPolicy: CookingPolicy.Allowed,
+            ParkingAvailable: true,
+            ParkingRules: parkingRules,
+            PetsAllowed: false,
+            SmokingAllowed: false,
+            OtherRules: null,
+            VersionNumber: 1,
+            UpdatedAtUtc: DateTime.UtcNow);
+
+        var items = RoomDetailSectionMapper.BuildHouseRules(rules);
+        var parking = items.Single(i => i.Title == AppResources.GetString("HouseRule_Parking"));
+
+        Assert.That(parking.Detail, Is.EqualTo(expectedDetail));
+    }
+
+    [Test]
+    public void BuildHouseRules_WhenParkingHasRulesOrUnavailable_ReturnsLandlordTextOrNoParking()
+    {
+        var withText = new HouseRulesDto(
+            null, null, null, GuestPolicy.Allowed, null, CookingPolicy.Allowed,
+            ParkingAvailable: true, ParkingRules: "  In the basement  ",
+            PetsAllowed: false, SmokingAllowed: false, OtherRules: null,
+            VersionNumber: 1, UpdatedAtUtc: DateTime.UtcNow);
+
+        var unavailable = withText with { ParkingAvailable = false, ParkingRules = "Ignored" };
+
+        var withTextItems = RoomDetailSectionMapper.BuildHouseRules(withText);
+        var unavailableItems = RoomDetailSectionMapper.BuildHouseRules(unavailable);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(withTextItems.Single(i => i.Title == "Parking").Detail, Is.EqualTo("In the basement"));
+            Assert.That(unavailableItems.Single(i => i.Title == "Parking").Detail, Is.EqualTo("No motorbike parking"));
+        });
+    }
+
+    [TestCase("en-US", null, "Not allowed")]
+    [TestCase("en-US", "quiet", "Not allowed · quiet")]
+    [TestCase("vi-VN", null, "Không cho phép")]
+    [TestCase("vi-VN", "yên tĩnh", "Không cho phép · yên tĩnh")]
+    public void BuildHouseRules_WhenGuestsNotAllowed_ReturnsNotAllowedWithOptionalNote(
+        string culture,
+        string? note,
+        string expectedDetail)
+    {
+        LocalizedStrings.Instance.SetCulture(new CultureInfo(culture));
+        var rules = new HouseRulesDto(
+            null, null, null, GuestPolicy.NotAllowed, note, CookingPolicy.Allowed,
+            ParkingAvailable: true, ParkingRules: "Yard",
+            PetsAllowed: false, SmokingAllowed: false, OtherRules: null,
+            VersionNumber: 1, UpdatedAtUtc: DateTime.UtcNow);
+
+        var items = RoomDetailSectionMapper.BuildHouseRules(rules);
+        var guests = items.Single(i => i.Title == AppResources.GetString("HouseRule_Guests"));
+
+        Assert.That(guests.Detail, Is.EqualTo(expectedDetail));
+    }
     private static RoomDetailDto CreateSampleRoom(
         ListingStatus status,
         bool isVerified,

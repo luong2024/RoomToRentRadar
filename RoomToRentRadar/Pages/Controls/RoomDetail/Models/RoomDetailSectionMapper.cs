@@ -271,7 +271,7 @@ public static class RoomDetailSectionMapper
             ? AppResources.GetString("HouseRule_ParkingUnavailable")
             : (!string.IsNullOrWhiteSpace(rules.ParkingRules)
                 ? rules.ParkingRules.Trim()
-                : AppResources.GetString("HouseRule_ParkingYard"));
+                : AppResources.GetString("HouseRule_ParkingAvailable"));
 
         list.Add(new HouseRuleItem(
             FluentUI.vehicle_car_20_regular,
