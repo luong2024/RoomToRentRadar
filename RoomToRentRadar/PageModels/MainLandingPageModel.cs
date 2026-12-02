@@ -56,6 +56,7 @@ public partial class MainLandingPageModel : BasePageModel
     private readonly ISavedSearchDraftStore? _savedSearchDraftStore;
     private readonly IAppSession? _appSession;
     private readonly IFavouriteCoordinator? _favouriteCoordinator;
+    private readonly INotificationBadgeService? _notificationBadgeService;
 
     // The loaded results, kept so cards can be rebuilt in another language (US15).
     private readonly List<RoomCardDto> _loadedRooms = [];
@@ -186,12 +187,19 @@ public partial class MainLandingPageModel : BasePageModel
         _savedSearchDraftStore = savedSearchDraftStore;
         _appSession = appSession;
         _favouriteCoordinator = favouriteCoordinator;
+        _notificationBadgeService = notificationBadgeService;
         if (_favouriteCoordinator is not null)
         {
             _ = new WeakFavouriteChangedSubscription<MainLandingPageModel>(
                 this,
                 _favouriteCoordinator,
                 static (target, args) => target.OnCoordinatorFavouriteChanged(args));
+        }
+
+        if (_notificationBadgeService is not null)
+        {
+            _ = new WeakNotificationBadgeSubscription(this, _notificationBadgeService);
+            HasUnreadNotifications = _notificationBadgeService.HasUnread;
         }
 
         _ = new WeakCriteriaSubscription(this, _searchCriteriaStore);
@@ -246,6 +254,10 @@ public partial class MainLandingPageModel : BasePageModel
     public async Task InitializeAsync()
     {
         _favouriteCoordinator?.ClearPendingSignInRoom();
+        if (_notificationBadgeService is not null)
+        {
+            _ = _notificationBadgeService.RefreshUnreadCountAsync();
+        }
 
         if (_savedSearchDraftStore?.ConsumeResumeAfterSignIn() == true)
         {
@@ -543,4 +555,31 @@ public partial class MainLandingPageModel : BasePageModel
 
     partial void OnTotalRoomCountChanged(int value) =>
         OnPropertyChanged(nameof(ResultCountText));
+
+    internal void OnUnreadCountChanged() =>
+        HasUnreadNotifications = _notificationBadgeService?.HasUnread ?? false;
+
+    private sealed class WeakNotificationBadgeSubscription
+    {
+        private readonly WeakReference<MainLandingPageModel> _target;
+        private readonly INotificationBadgeService _service;
+
+        public WeakNotificationBadgeSubscription(MainLandingPageModel target, INotificationBadgeService service)
+        {
+            _target = new WeakReference<MainLandingPageModel>(target);
+            _service = service;
+            _service.UnreadCountChanged += OnUnreadCountChanged;
+        }
+
+        private void OnUnreadCountChanged(object? sender, EventArgs e)
+        {
+            if (_target.TryGetTarget(out var target))
+            {
+                target.OnUnreadCountChanged();
+                return;
+            }
+
+            _service.UnreadCountChanged -= OnUnreadCountChanged;
+        }
+    }
 }

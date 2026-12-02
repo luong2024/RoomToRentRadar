@@ -1,10 +1,14 @@
 using System.Collections.ObjectModel;
+using System.ComponentModel;
+using System.Globalization;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using Fonts;
 using RoomToRentRadar.Client.Adapters.Abstractions;
+using RoomToRentRadar.Converters;
 using RoomToRentRadar.Domain.Enums;
 using RoomToRentRadar.PageModels.Base;
+using RoomToRentRadar.Ports.Contracts.Requests.Notifications;
 using RoomToRentRadar.Ports.Contracts.Responses.Notifications;
 using RoomToRentRadar.Resources.Strings;
 using RoomToRentRadar.Services.Navigation.Core;
@@ -27,7 +31,7 @@ public sealed class NotificationGroup : ObservableCollection<NotificationRowItem
 
     public void RefreshLocalizedTitle()
     {
-        OnPropertyChanged(new System.ComponentModel.PropertyChangedEventArgs(nameof(Title)));
+        OnPropertyChanged(new PropertyChangedEventArgs(nameof(Title)));
     }
 }
 
@@ -65,9 +69,22 @@ public sealed partial class NotificationRowItem : ObservableObject
         _ => FluentUI.alert_24_regular
     };
 
-    public string TimestampText => string.Empty;
+    public string TimestampText
+    {
+        get
+        {
+            var culture = AppResources.Culture ?? CultureInfo.CurrentUICulture;
+            var local = Dto.CreatedAtUtc.Kind == DateTimeKind.Utc
+                ? Dto.CreatedAtUtc.ToLocalTime()
+                : Dto.CreatedAtUtc;
+            var datePart = CultureFormatting.FormatDate(local, culture);
+            var timePart = CultureFormatting.FormatTime(local, culture);
+            var format = AppResources.GetString("Notifications_TimestampFormat", culture);
+            return string.Format(culture, format, datePart, timePart);
+        }
+    }
 
-    public string AccessibilityText => $"{Title}. {Body}";
+    public string AccessibilityText => $"{Title}. {Body}. {TimestampText}";
 
     public void MarkRead() => IsRead = true;
 
@@ -83,15 +100,27 @@ public sealed partial class NotificationRowItem : ObservableObject
 /// </summary>
 public partial class NotificationsPageModel : BasePageModel
 {
+    private const int PageSize = 20;
+
+    private readonly INotificationGateway _notificationGateway;
+    private readonly INotificationBadgeService _badgeService;
+    private readonly INavigationService _navigation;
+    private readonly ICampusSelectionService? _campusSelection;
+
+    private readonly List<NotificationDto> _loadedDtos = [];
+    private int _loadedPage;
+    private bool _hasMorePages;
+
     public NotificationsPageModel(
         INotificationGateway notificationGateway,
         INotificationBadgeService badgeService,
         INavigationService navigation,
         ICampusSelectionService? campusSelection = null)
     {
-        ArgumentNullException.ThrowIfNull(notificationGateway);
-        ArgumentNullException.ThrowIfNull(badgeService);
-        ArgumentNullException.ThrowIfNull(navigation);
+        _notificationGateway = notificationGateway ?? throw new ArgumentNullException(nameof(notificationGateway));
+        _badgeService = badgeService ?? throw new ArgumentNullException(nameof(badgeService));
+        _navigation = navigation ?? throw new ArgumentNullException(nameof(navigation));
+        _campusSelection = campusSelection;
     }
 
     public ObservableCollection<NotificationGroup> Groups { get; } = [];
@@ -127,23 +156,244 @@ public partial class NotificationsPageModel : BasePageModel
     public string LoadMoreErrorText => AppResources.GetString("Explore_LoadMoreError");
     public string RetryText => AppResources.GetString("State_Retry");
 
-    public Task AppearAsync() => Task.CompletedTask;
+    public Task AppearAsync()
+    {
+        BannerMessage = string.Empty;
+        return RunAsync(LoadFirstPageAsync);
+    }
 
     [RelayCommand]
-    private Task RefreshAsync() => Task.CompletedTask;
+    private Task RefreshAsync()
+    {
+        BannerMessage = string.Empty;
+        return RunAsync(LoadFirstPageAsync, isRefresh: true);
+    }
 
     [RelayCommand]
-    private Task LoadMoreAsync() => Task.CompletedTask;
+    private async Task LoadMoreAsync()
+    {
+        if (!_hasMorePages || IsLoadingMore || IsLoading || IsRefreshing || IsLoadMoreFailed)
+        {
+            return;
+        }
+
+        var nextPage = _loadedPage + 1;
+        IsLoadingMore = true;
+        IsLoadMoreFailed = false;
+
+        try
+        {
+            var page = await _notificationGateway.ListMyNotificationsAsync(nextPage, PageSize);
+            AppendPage(page, nextPage);
+        }
+        catch (Exception)
+        {
+            IsLoadMoreFailed = true;
+        }
+        finally
+        {
+            IsLoadingMore = false;
+        }
+    }
 
     [RelayCommand]
-    private Task RetryLoadMoreAsync() => Task.CompletedTask;
+    private Task RetryLoadMoreAsync()
+    {
+        IsLoadMoreFailed = false;
+        return LoadMoreAsync();
+    }
 
     [RelayCommand]
-    private Task MarkAllReadAsync() => Task.CompletedTask;
+    private async Task MarkAllReadAsync()
+    {
+        if (IsMarkingAllRead || UnreadCount <= 0)
+        {
+            return;
+        }
+
+        BannerMessage = string.Empty;
+        IsMarkingAllRead = true;
+
+        try
+        {
+            await _notificationGateway.MarkNotificationsReadAsync(new MarkNotificationsReadRequest(null, All: true));
+
+            for (var i = 0; i < _loadedDtos.Count; i++)
+            {
+                if (!_loadedDtos[i].IsRead)
+                {
+                    _loadedDtos[i] = _loadedDtos[i] with { IsRead = true };
+                }
+            }
+
+            foreach (var item in Groups.SelectMany(g => g))
+            {
+                item.MarkRead();
+            }
+
+            UnreadCount = 0;
+            _badgeService.SetUnreadCount(0);
+        }
+        catch (ApiException ex) when (ex.IsNetworkError)
+        {
+            BannerMessage = AppResources.GetString("Notifications_OfflineNotice");
+        }
+        catch (Exception ex)
+        {
+            BannerMessage = ErrorMessageMapper.Map(ex, null);
+        }
+        finally
+        {
+            IsMarkingAllRead = false;
+        }
+    }
 
     [RelayCommand]
-    private Task OpenNotificationAsync(NotificationRowItem? item) => Task.CompletedTask;
+    private async Task OpenNotificationAsync(NotificationRowItem? item)
+    {
+        if (item is null)
+        {
+            return;
+        }
+
+        if (!item.IsRead)
+        {
+            item.MarkRead();
+            var idx = _loadedDtos.FindIndex(d => string.Equals(d.Id, item.Id, StringComparison.Ordinal));
+            if (idx >= 0)
+            {
+                _loadedDtos[idx] = _loadedDtos[idx] with { IsRead = true };
+            }
+
+            UnreadCount = Math.Max(0, UnreadCount - 1);
+            _badgeService.DecrementUnreadCount();
+
+            try
+            {
+                await _notificationGateway.MarkNotificationsReadAsync(
+                    new MarkNotificationsReadRequest([item.Id], All: false));
+            }
+            catch
+            {
+                // Best-effort mark-read must not block deep-link navigation.
+            }
+        }
+
+        await NavigateToTargetAsync(item.TargetType, item.TargetId);
+    }
 
     [RelayCommand]
-    private Task CloseAsync() => Task.CompletedTask;
+    private Task CloseAsync() => _navigation.GoBackAsync();
+
+    protected override void OnLanguageChanged()
+    {
+        OnPropertyChanged(nameof(TitleText));
+        OnPropertyChanged(nameof(MarkAllReadText));
+        OnPropertyChanged(nameof(EmptyTitleText));
+        OnPropertyChanged(nameof(EmptyMessageText));
+        OnPropertyChanged(nameof(BackDescription));
+        OnPropertyChanged(nameof(LoadMoreErrorText));
+        OnPropertyChanged(nameof(RetryText));
+
+        foreach (var group in Groups)
+        {
+            group.RefreshLocalizedTitle();
+            foreach (var item in group)
+            {
+                item.RefreshLocalizedText();
+            }
+        }
+    }
+
+    private async Task<bool> LoadFirstPageAsync()
+    {
+        IsLoadMoreFailed = false;
+        var page = await _notificationGateway.ListMyNotificationsAsync(pageNumber: 1, pageSize: PageSize);
+
+        _loadedDtos.Clear();
+        Groups.Clear();
+
+        AppendPage(page, pageNumber: 1);
+        return _loadedDtos.Count > 0;
+    }
+
+    private void AppendPage(PagedNotifications page, int pageNumber)
+    {
+        foreach (var dto in page.Items)
+        {
+            if (_loadedDtos.Any(existing => string.Equals(existing.Id, dto.Id, StringComparison.Ordinal)))
+            {
+                continue;
+            }
+
+            _loadedDtos.Add(dto);
+        }
+
+        _loadedPage = pageNumber;
+        _hasMorePages = _loadedDtos.Count < page.TotalCount && page.Items.Count > 0;
+
+        UnreadCount = Math.Max(0, page.UnreadCount);
+        _badgeService.SetUnreadCount(UnreadCount);
+
+        RebuildGroups();
+    }
+
+    private void RebuildGroups()
+    {
+        Groups.Clear();
+
+        var today = DateOnly.FromDateTime(DateTime.Today);
+        var todayItems = new List<NotificationRowItem>();
+        var earlierItems = new List<NotificationRowItem>();
+
+        foreach (var dto in _loadedDtos)
+        {
+            var local = dto.CreatedAtUtc.Kind == DateTimeKind.Utc
+                ? dto.CreatedAtUtc.ToLocalTime()
+                : dto.CreatedAtUtc;
+            var itemDate = DateOnly.FromDateTime(local);
+
+            var row = new NotificationRowItem(dto);
+            if (itemDate >= today)
+            {
+                todayItems.Add(row);
+            }
+            else
+            {
+                earlierItems.Add(row);
+            }
+        }
+
+        if (todayItems.Count > 0)
+        {
+            Groups.Add(new NotificationGroup("Notifications_Group_Today", todayItems));
+        }
+
+        if (earlierItems.Count > 0)
+        {
+            Groups.Add(new NotificationGroup("Notifications_Group_Earlier", earlierItems));
+        }
+    }
+
+    private async Task NavigateToTargetAsync(NotificationTargetType? targetType, string? targetId)
+    {
+        switch (targetType)
+        {
+            case NotificationTargetType.Room when !string.IsNullOrWhiteSpace(targetId):
+            {
+                var campusId = _campusSelection?.SelectedCampusId;
+                var route = string.IsNullOrWhiteSpace(campusId)
+                    ? $"{AppRoutes.RoomDetail}?roomId={Uri.EscapeDataString(targetId)}"
+                    : $"{AppRoutes.RoomDetail}?roomId={Uri.EscapeDataString(targetId)}&campusId={Uri.EscapeDataString(campusId)}";
+                await _navigation.GoToAsync(route);
+                break;
+            }
+            case NotificationTargetType.SavedSearch:
+                await _navigation.GoToAsync(AppRoutes.SavedSearches);
+                break;
+            case NotificationTargetType.Conversation when !string.IsNullOrWhiteSpace(targetId):
+                await _navigation.GoToAsync($"{AppRoutes.ChatConversation}?id={Uri.EscapeDataString(targetId)}");
+                break;
+        }
+    }
 }
