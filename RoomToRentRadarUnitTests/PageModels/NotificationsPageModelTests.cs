@@ -215,6 +215,58 @@ public class NotificationsPageModelTests
         });
     }
 
+    [Test]
+    public async Task MarkAllRead_OfflineOrApiError_ShowsBannerAndKeepsUnreadState()
+    {
+        var todayUtc = DateTime.UtcNow;
+        _gateway.ListMyNotificationsAsync(1, 20, Arg.Any<CancellationToken>())
+            .Returns(new PagedNotifications([MakeDto("n1", todayUtc, isRead: false)], 1, 1, 20, 1));
+        var vm = BuildVm();
+        await vm.AppearAsync();
+
+        _gateway.MarkNotificationsReadAsync(Arg.Any<MarkNotificationsReadRequest>(), Arg.Any<CancellationToken>())
+            .ThrowsAsync(new ApiException("offline", (HttpStatusCode)0, ApiErrorCodes.NetworkError, innerException: new HttpRequestException()));
+        await vm.MarkAllReadCommand.ExecuteAsync(null);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(vm.HasBannerMessage, Is.True);
+            Assert.That(vm.BannerMessage, Is.EqualTo(AppResources.GetString("Notifications_OfflineNotice")));
+            Assert.That(vm.UnreadCount, Is.EqualTo(1));
+            Assert.That(vm.Groups[0][0].IsRead, Is.False);
+        });
+
+        _gateway.MarkNotificationsReadAsync(Arg.Any<MarkNotificationsReadRequest>(), Arg.Any<CancellationToken>())
+            .ThrowsAsync(new ApiException("server error", HttpStatusCode.InternalServerError, "INTERNAL_ERROR"));
+        await vm.MarkAllReadCommand.ExecuteAsync(null);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(vm.HasBannerMessage, Is.True);
+            Assert.That(vm.BannerMessage, Is.Not.EqualTo(AppResources.GetString("Notifications_OfflineNotice")));
+            Assert.That(vm.UnreadCount, Is.EqualTo(1));
+        });
+    }
+
+    [Test]
+    public async Task OpenNotification_WhenMarkReadFails_StillNavigatesToTarget()
+    {
+        var todayUtc = DateTime.UtcNow;
+        _gateway.ListMyNotificationsAsync(1, 20, Arg.Any<CancellationToken>())
+            .Returns(new PagedNotifications(
+                [MakeDto("n-room", todayUtc, isRead: false, NotificationTargetType.Room, "room-77")],
+                1, 1, 20, 1));
+        _gateway.MarkNotificationsReadAsync(Arg.Any<MarkNotificationsReadRequest>(), Arg.Any<CancellationToken>())
+            .ThrowsAsync(new ApiException("offline", (HttpStatusCode)0, ApiErrorCodes.NetworkError, innerException: new HttpRequestException()));
+
+        var vm = BuildVm();
+        await vm.AppearAsync();
+
+        await vm.OpenNotificationCommand.ExecuteAsync(vm.Groups[0][0]);
+
+        await _navigation.Received(1).GoToAsync("room/detail?roomId=room-77&campusId=ICTU", null);
+    }
+
     private NotificationsPageModel BuildVm() =>
         new(_gateway, _badgeService, _navigation, _campusSelection);
 }

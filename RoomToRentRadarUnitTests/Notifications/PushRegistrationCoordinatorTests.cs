@@ -112,13 +112,45 @@ public class PushRegistrationCoordinatorTests
     }
 
     [Test]
+    public async Task SetPushEnabledAsync_WhenPermissionDenied_SetsLastPermissionDeniedTrue()
+    {
+        _permissionService.IsGrantedAsync().Returns(false);
+        _permissionService.RequestAsync().Returns(false);
+        var coordinator = BuildCoordinator();
+
+        var effective = await coordinator.SetPushEnabledAsync(true);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(effective, Is.True);
+            Assert.That(coordinator.IsPushEnabled, Is.True);
+            Assert.That(coordinator.LastPermissionDenied, Is.True);
+        });
+
+        _permissionService.IsGrantedAsync().Returns(true);
+        await coordinator.SetPushEnabledAsync(true);
+        Assert.That(coordinator.LastPermissionDenied, Is.False);
+    }
+
+    [Test]
     public async Task TokenRefreshed_WhenSignedInAndEnabled_RegistersNewToken()
     {
+        var registered = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
+        _gateway.RegisterDeviceAsync(
+                _installId,
+                Arg.Is<RegisterDeviceRequest>(r => r.PushToken == "rotated-fcm-token"),
+                Arg.Any<CancellationToken>())
+            .Returns(_ =>
+            {
+                registered.TrySetResult(true);
+                return Task.CompletedTask;
+            });
+
         var coordinator = BuildCoordinator();
         _ = coordinator.IsPushEnabled;
 
         _tokenProvider.TokenRefreshed += Raise.Event<EventHandler<string>>(_tokenProvider, "rotated-fcm-token");
-        await Task.Delay(50);
+        await registered.Task.WaitAsync(TimeSpan.FromSeconds(2));
 
         await _gateway.Received(1).RegisterDeviceAsync(
             _installId,
