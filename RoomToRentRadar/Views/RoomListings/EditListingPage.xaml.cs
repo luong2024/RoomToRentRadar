@@ -1,6 +1,3 @@
-using Microsoft.Extensions.DependencyInjection;
-using RoomToRentRadar.Models.MapSearch;
-using RoomToRentRadar.Models.RoomListings;
 using RoomToRentRadar.ViewModels.RoomListings;
 
 namespace RoomToRentRadar.Views.RoomListings;
@@ -13,20 +10,13 @@ public partial class EditListingPage : ContentPage
     {
         InitializeComponent();
         BindingContext = _viewModel = viewModel;
-        _viewModel.LocationPickerHandler = OpenLocationPickerAsync;
+        _viewModel.LocationPickerHandler = initialLocation => ListingPageUiHelper.OpenLocationPickerAsync(this, initialLocation);
+        _viewModel.ResultPopupHandler = (title, message, isSuccess) => ListingPageUiHelper.ShowResultPopupAsync(this, title, message, isSuccess);
     }
 
     protected override void OnAppearing()
     {
         base.OnAppearing();
         _ = _viewModel.InitializeIfNeededAsync();
-    }
-
-    private Task<ListingLocationPickerResult> OpenLocationPickerAsync(GeoCoordinate? initialLocation)
-    {
-        var services = Handler?.MauiContext?.Services ?? IPlatformApplication.Current?.Services;
-        return services?.GetService<ListingLocationPickerPage>() is { } picker
-            ? picker.PickAsync(this, initialLocation)
-            : Task.FromResult(new ListingLocationPickerResult(ListingLocationPickerOutcome.Failed));
     }
 }

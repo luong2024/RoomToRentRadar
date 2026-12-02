@@ -49,6 +49,8 @@ public partial class EditListingViewModel : ObservableObject, IQueryAttributable
 
     public Func<Task>? NavigationBackHandler { get; set; }
 
+    public Func<string, string, bool, Task>? ResultPopupHandler { get; set; }
+
     internal Func<GeoCoordinate?, Task<ListingLocationPickerResult>>? LocationPickerHandler { get; set; }
 
     [ObservableProperty]
@@ -464,10 +466,12 @@ public partial class EditListingViewModel : ObservableObject, IQueryAttributable
         {
             HasError = true;
             ErrorMessage = "Please fix the highlighted fields before saving.";
+            await ShowResultPopupAsync("Update Failed", ErrorMessage, isSuccess: false);
             return;
         }
 
         var sessionEpoch = _sessionState?.SessionEpoch;
+        var shouldNavigateBack = false;
         IsSubmitting = true;
 
         try
@@ -520,12 +524,15 @@ public partial class EditListingViewModel : ObservableObject, IQueryAttributable
                 CurrentStatusSummary = "Current status: PendingReview";
                 IsSuccess = true;
                 SuccessMessage = "Listing changes were saved and submitted for moderation review.";
+                await ShowResultPopupAsync("Listing Updated", SuccessMessage, isSuccess: true);
+                shouldNavigateBack = true;
             }
             else
             {
                 HasError = true;
                 HasLocationSubmissionError = result.HasLocationError;
                 ErrorMessage = result.ErrorMessage ?? "Could not save listing changes.";
+                await ShowResultPopupAsync("Update Failed", ErrorMessage, isSuccess: false);
             }
         }
         catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
@@ -538,11 +545,17 @@ public partial class EditListingViewModel : ObservableObject, IQueryAttributable
             {
                 HasError = true;
                 ErrorMessage = "Could not save listing changes. Please try again.";
+                await ShowResultPopupAsync("Update Failed", ErrorMessage, isSuccess: false);
             }
         }
         finally
         {
             IsSubmitting = false;
+        }
+
+        if (shouldNavigateBack)
+        {
+            await GoBackAsync();
         }
     }
 
@@ -562,6 +575,11 @@ public partial class EditListingViewModel : ObservableObject, IQueryAttributable
 
         await _navigationService.GoToAsync("..");
     }
+
+    private Task ShowResultPopupAsync(string title, string message, bool isSuccess) =>
+        ResultPopupHandler is { } handler
+            ? handler(title, message, isSuccess)
+            : Task.CompletedTask;
 
     private void OnPhotosCollectionChanged()
     {

@@ -46,6 +46,8 @@ public partial class CreateListingViewModel : ObservableObject
 
     public Func<Task>? NavigationBackHandler { get; set; }
 
+    public Func<string, string, bool, Task>? ResultPopupHandler { get; set; }
+
     internal Func<GeoCoordinate?, Task<ListingLocationPickerResult>>? LocationPickerHandler { get; set; }
 
     public GeoCoordinate? ConfirmedLocation => _locationSessionEpoch == _sessionService?.SessionEpoch
@@ -390,10 +392,12 @@ public partial class CreateListingViewModel : ObservableObject
         {
             HasError = true;
             ErrorMessage = "Vui lòng kiểm tra lại các trường thông tin có đánh dấu lỗi.";
+            await ShowResultPopupAsync("Submission Failed", ErrorMessage, isSuccess: false);
             return;
         }
 
         var sessionEpoch = _sessionService?.SessionEpoch;
+        var shouldNavigateBack = false;
         try
         {
             IsSubmitting = true;
@@ -435,6 +439,8 @@ public partial class CreateListingViewModel : ObservableObject
 
                 IsSuccess = true;
                 SuccessMessage = "Tin đăng của bạn đã được gửi thành công và đang chờ quản trị viên duyệt!";
+                await ShowResultPopupAsync("Listing Submitted", SuccessMessage, isSuccess: true);
+                shouldNavigateBack = true;
             }
             else
             {
@@ -443,6 +449,7 @@ public partial class CreateListingViewModel : ObservableObject
                 ErrorMessage = result.HasLocationError
                     ? AppResources.GetString("ListingSubmit_InvalidForm")
                     : result.ErrorMessage ?? AppResources.GetString("ListingSubmit_Unconfirmed");
+                await ShowResultPopupAsync("Submission Failed", ErrorMessage, isSuccess: false);
             }
         }
         catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
@@ -455,11 +462,17 @@ public partial class CreateListingViewModel : ObservableObject
             {
                 HasError = true;
                 ErrorMessage = AppResources.GetString("ListingSubmit_Unconfirmed");
+                await ShowResultPopupAsync("Submission Failed", ErrorMessage, isSuccess: false);
             }
         }
         finally
         {
             IsSubmitting = false;
+        }
+
+        if (shouldNavigateBack)
+        {
+            await GoBackAsync();
         }
     }
 
@@ -507,6 +520,11 @@ public partial class CreateListingViewModel : ObservableObject
             }
         }
     }
+
+    private Task ShowResultPopupAsync(string title, string message, bool isSuccess) =>
+        ResultPopupHandler is { } handler
+            ? handler(title, message, isSuccess)
+            : Task.CompletedTask;
 
     public bool ValidateForm()
     {

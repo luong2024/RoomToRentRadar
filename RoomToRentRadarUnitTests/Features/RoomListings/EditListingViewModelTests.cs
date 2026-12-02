@@ -157,6 +157,57 @@ public sealed class EditListingViewModelTests
         Assert.That(_viewModel.IsSubmitting, Is.False);
     }
 
+    [Test]
+    public async Task SaveListingAsync_WhenSuccess_ShowsSuccessPopupThenNavigatesBack()
+    {
+        _viewModel.ApplyDetail(CreateSampleDetail(), _sessionState.SessionEpoch);
+        var events = new List<string>();
+
+        _mockService
+            .Setup(s => s.UpdateListingAsync(It.IsAny<UpdateListingRequest>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync(ListingManagementOperationResult.Success("listing-1"));
+        _mockNavigation
+            .Setup(n => n.GoToAsync(".."))
+            .Callback(() => events.Add("back"))
+            .Returns(Task.CompletedTask);
+
+        _viewModel.ResultPopupHandler = (_, _, isSuccess) =>
+        {
+            events.Add($"popup:{isSuccess}");
+            return Task.CompletedTask;
+        };
+
+        await _viewModel.SaveListingAsync();
+
+        Assert.That(events, Is.EqualTo(new[] { "popup:True", "back" }));
+    }
+
+    [Test]
+    public async Task SaveListingAsync_WhenInvalidOrFailed_ShowsFailurePopupWithoutNavigatingBack()
+    {
+        _viewModel.ApplyDetail(CreateSampleDetail(), _sessionState.SessionEpoch);
+        var popupResults = new List<bool>();
+
+        _viewModel.ResultPopupHandler = (_, _, isSuccess) =>
+        {
+            popupResults.Add(isSuccess);
+            return Task.CompletedTask;
+        };
+
+        _viewModel.Title = "Bad";
+        await _viewModel.SaveListingAsync();
+
+        _viewModel.Title = "Valid Updated Listing Title";
+        _mockService
+            .Setup(s => s.UpdateListingAsync(It.IsAny<UpdateListingRequest>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync(ListingManagementOperationResult.Failure("Server error"));
+
+        await _viewModel.SaveListingAsync();
+
+        Assert.That(popupResults, Is.EqualTo(new[] { false, false }));
+        _mockNavigation.Verify(n => n.GoToAsync(It.IsAny<string>()), Times.Never);
+    }
+
     private static LandlordListingDetailModel CreateSampleDetail() => new(
         "listing-1",
         "Bright Studio Near ICTU",
