@@ -159,6 +159,82 @@ public class SavedPageModelTests
         Assert.That(_sut.Favourites[0].AvailabilityBadgeText, Is.EqualTo("Đã ẩn tin"));
     }
 
+    [Test]
+    public async Task RefreshListCommand_WhenFirstLoadFails_SetsErrorState()
+    {
+        _gateway.ListMyFavouritesAsync("ICTU", 1, 20, Arg.Any<CancellationToken>())
+            .Returns(Task.FromException<PagedResult<FavouriteDto>>(
+                new ApiException("Server error", HttpStatusCode.InternalServerError)));
+
+        await _sut.RefreshListCommand.ExecuteAsync(null);
+
+        Assert.That(_sut.State, Is.EqualTo(ViewState.Error));
+        Assert.That(_sut.HasContent, Is.False);
+    }
+
+    [Test]
+    public async Task LoadMoreCommand_WhenNextPageFails_SetsIsLoadMoreFailedAndRetryRecovers()
+    {
+        _gateway.ListMyFavouritesAsync("ICTU", 1, 20, Arg.Any<CancellationToken>())
+            .Returns(new PagedResult<FavouriteDto>(
+            [
+                CreateFavourite("room-1", 2_500_000, ListingStatus.Available)
+            ], 2, 1, 20));
+        _gateway.ListMyFavouritesAsync("ICTU", 2, 20, Arg.Any<CancellationToken>())
+            .Returns(
+                _ => Task.FromException<PagedResult<FavouriteDto>>(new ApiException("Offline", (HttpStatusCode)0, ApiErrorCodes.NetworkError)),
+                _ => Task.FromResult(new PagedResult<FavouriteDto>([CreateFavourite("room-2", 3_000_000, ListingStatus.Available)], 2, 2, 20)));
+
+        await _sut.RefreshListCommand.ExecuteAsync(null);
+        await _sut.LoadMoreCommand.ExecuteAsync(null);
+
+        Assert.That(_sut.IsLoadMoreFailed, Is.True);
+        Assert.That(_sut.Favourites, Has.Count.EqualTo(1));
+
+        await _sut.RetryLoadMoreCommand.ExecuteAsync(null);
+
+        Assert.That(_sut.IsLoadMoreFailed, Is.False);
+        Assert.That(_sut.Favourites, Has.Count.EqualTo(2));
+    }
+
+    [Test]
+    public async Task FlushPendingRemovalsAsync_ForwardsFlushToCoordinator()
+    {
+        _gateway.ListMyFavouritesAsync("ICTU", 1, 20, Arg.Any<CancellationToken>())
+            .Returns(new PagedResult<FavouriteDto>(
+            [
+                CreateFavourite("room-1", 2_500_000, ListingStatus.Available)
+            ], 1, 1, 20));
+
+        await _sut.RefreshListCommand.ExecuteAsync(null);
+        await _sut.RemoveFavouriteCommand.ExecuteAsync("room-1");
+        await _sut.FlushPendingRemovalsAsync();
+
+        await _feedback.Received(1).DismissUndoAsync(Arg.Any<CancellationToken>());
+        await _gateway.Received(1).RemoveFavouriteAsync("room-1", Arg.Any<CancellationToken>());
+    }
+
+    [Test]
+    public async Task OnCoordinatorFavouriteChanged_WhenRemovedFromAnotherScreenAndUndone_RestoresItemAndContentState()
+    {
+        _gateway.ListMyFavouritesAsync("ICTU", 1, 20, Arg.Any<CancellationToken>())
+            .Returns(new PagedResult<FavouriteDto>(
+            [
+                CreateFavourite("room-1", 2_500_000, ListingStatus.Available)
+            ], 1, 1, 20));
+
+        await _sut.RefreshListCommand.ExecuteAsync(null);
+        await _coordinator.RemoveWithUndoAsync("room-1", "Room room-1");
+
+        Assert.That(_sut.Favourites, Is.Empty);
+        Assert.That(_sut.State, Is.EqualTo(ViewState.Empty));
+
+        await _coordinator.UndoPendingRemovalAsync("room-1");
+
+        Assert.That(_sut.Favourites, Has.Count.EqualTo(1));
+        Assert.That(_sut.State, Is.EqualTo(ViewState.Content));
+    }
+
     private static FavouriteDto CreateFavourite(string id, long rent, ListingStatus status) =>
         new(
             new RoomCardDto(

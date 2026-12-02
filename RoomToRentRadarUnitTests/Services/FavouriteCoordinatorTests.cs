@@ -151,6 +151,66 @@ public class FavouriteCoordinatorTests
         Assert.That(_sut.IsFavourite("room-9"), Is.True);
     }
 
+    [Test]
+    public async Task RemoveWithUndoAsync_WhenCommitFailsAfter5Seconds_RestoresFavouriteAndShowsError()
+    {
+        _sut.TrackRoomState("room-1", isFavourite: true);
+        _gateway.RemoveFavouriteAsync("room-1", Arg.Any<CancellationToken>())
+            .ThrowsAsync(new HttpRequestException("Network error"));
+
+        await _sut.RemoveWithUndoAsync("room-1", "Room 1");
+        _delayProvider.CompleteAll();
+        await Task.Yield();
+
+        Assert.That(_sut.IsFavourite("room-1"), Is.True);
+        await _feedback.Received(1).ShowErrorAsync("Fav_Error_SyncFailed", Arg.Any<CancellationToken>());
+    }
+
+    [Test]
+    public async Task FlushPendingRemovalsAsync_DismissesUndoSnackbarAndCommitsDelete()
+    {
+        _sut.TrackRoomState("room-1", isFavourite: true);
+        await _sut.RemoveWithUndoAsync("room-1", "Room 1");
+
+        await _sut.FlushPendingRemovalsAsync();
+
+        await _feedback.Received(1).DismissUndoAsync(Arg.Any<CancellationToken>());
+        await _gateway.Received(1).RemoveFavouriteAsync("room-1", Arg.Any<CancellationToken>());
+    }
+
+    [Test]
+    public async Task TrackRoomState_WhenAddIsInFlight_DoesNotOverwritePendingAdd()
+    {
+        var addTcs = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        _gateway.AddFavouriteAsync("room-1", Arg.Any<CancellationToken>()).Returns(addTcs.Task);
+
+        var toggleTask = _sut.ToggleFavouriteAsync("room-1", "Room 1", currentKnownState: false);
+        _sut.TrackRoomState("room-1", isFavourite: false);
+
+        Assert.That(_sut.IsFavourite("room-1"), Is.True);
+
+        addTcs.SetResult();
+        var outcome = await toggleTask;
+        Assert.That(outcome, Is.EqualTo(FavouriteToggleOutcome.Added));
+        Assert.That(_sut.IsFavourite("room-1"), Is.True);
+    }
+
+    [Test]
+    public async Task ClearPendingSignInRoom_WhenGuestCancelsLogin_DoesNotResumeOnLaterSignIn()
+    {
+        _appSession.CurrentRole.Returns((string?)null);
+        await _sut.ToggleFavouriteAsync("room-9", "Room 9");
+
+        _sut.ClearPendingSignInRoom();
+
+        _appSession.CurrentRole.Returns("Student");
+        _appSession.RoleChanged += Raise.Event();
+        await Task.Yield();
+
+        await _gateway.DidNotReceive().AddFavouriteAsync("room-9", Arg.Any<CancellationToken>());
+        Assert.That(_sut.IsFavourite("room-9"), Is.False);
+    }
+
     private sealed class ControlledDelayProvider : IDelayProvider
     {
         private readonly List<TaskCompletionSource> _pending = [];
