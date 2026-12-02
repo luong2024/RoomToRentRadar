@@ -1856,4 +1856,135 @@
   <data name="Fav_RemoveDescription" xml:space="preserve">
     <value>Xóa {0} khỏi phòng đã lưu</value>
   </data>
+
+  <!-- Room Comparison (US10 / T10.1) -->
+  <data name="Card_InCompare" xml:space="preserve">
+    <value>Đang so sánh</value>
+  </data>
+  <data name="Card_CompareDescription" xml:space="preserve">
+    <value>So sánh {0}</value>
+  </data>
+  <data name="Card_RemoveCompareDescription" xml:space="preserve">
+    <value>Gỡ {0} khỏi so sánh</value>
+  </data>
+  <data name="Compare_Title" xml:space="preserve">
+    <value>So sánh phòng</value>
+  </data>
+  <data name="Compare_SubtitleCampus" xml:space="preserve">
+    <value>Khoảng cách từ {0}</value>
+  </data>
+  <data name="Compare_Empty_Title" xml:space="preserve">
+    <value>Thêm ít nhất 2 phòng để so sánh</value>
+  </data>
+  <data name="Compare_Empty_Message" xml:space="preserve">
+    <value>Chọn tối đa 3 phòng từ Khám phá, chi tiết phòng hoặc danh sách đã lưu để so sánh song song.</value>
+  </data>
+  <data name="Compare_Empty_Action" xml:space="preserve">
+    <value>Khám phá phòng</value>
+  </data>
+  <data name="Compare_SelectedSectionTitle" xml:space="preserve">
+    <value>Đang chọn ({0}/3)</value>
+  </data>
+  <data name="Compare_Row_Rent" xml:space="preserve">
+    <value>Tiền thuê/tháng</value>
+  </data>
+  <data name="Compare_Row_Deposit" xml:space="preserve">
+    <value>Tiền cọc</value>
+  </data>
+  <data name="Compare_Row_EstimatedCost" xml:space="preserve">
+    <value>Chi phí ước tính</value>
+  </data>
+  <data name="Compare_Row_Area" xml:space="preserve">
+    <value>Diện tích</value>
+  </data>
+  <data name="Compare_Row_Distance" xml:space="preserve">
+    <value>Khoảng cách</value>
+  </data>
+  <data name="Compare_Row_RoomType" xml:space="preserve">
+    <value>Loại phòng</value>
+  </data>
+  <data name="Compare_Row_SafetyScore" xml:space="preserve">
+    <value>Điểm an toàn</value>
+  </data>
+  <data name="Compare_Row_AmenitiesSection" xml:space="preserve">
+    <value>Tiện ích</value>
+  </data>
+  <data name="Compare_Row_NoAmenities" xml:space="preserve">
+    <value>Không có tiện ích</value>
+  </data>
+  <data name="Compare_BestValue" xml:space="preserve">
+    <value>Tốt nhất</value>
+  </data>
+  <data name="Compare_Status_Unavailable" xml:space="preserve">
+    <value>Không còn trống</value>
+  </data>
+  <data name="Compare_SafetyScoreValue" xml:space="preserve">
+    <value>{0}/5</value>
+  </data>
+  <data name="Compare_SafetyVerified" xml:space="preserve">
+    <value>Đã xác minh</value>
+  </data>
+  <data name="Compare_SafetyUnverified" xml:space="preserve">
+    <value>Chưa xác minh</value>
+  </data>
+  <data name="Compare_RemoveRoom" xml:space="preserve">
+    <value>Gỡ</value>
+  </data>
+  <data name="Compare_RemoveRoomDescription" xml:space="preserve">
+    <value>Gỡ {0} khỏi bảng so sánh</value>
+  </data>
+  <data name="Compare_ShareAsImage" xml:space="preserve">
+    <value>Chia sẻ dạng ảnh</value>
+  </data>
+  <data name="Compare_Sharing" xml:space="preserve">
+    <value>Đang tạo ảnh…</value>
+  </data>
+  <data name="Compare_ShareSheetTitle" xml:space="preserve">
+    <value>Chia sẻ bảng so sánh phòng</value>
+  </data>
+  <data name="Compare_ShareFailed" xml:space="preserve">
+    <value>Không thể tạo ảnh so sánh. Vui lòng thử lại.</value>
+  </data>
+  <data name="Compare_ExportSubtitle" xml:space="preserve">
+    <value>Gần {0} · {1}</value>
+  </data>
+  <data name="Compare_ExportFooter" xml:space="preserve">
+    <value>Tạo bởi RoomToRentRadar ngày {0}</value>
+  </data>
+  <data name="Compare_ReplaceTitle" xml:space="preserve">
+    <value>Khay so sánh đã đầy (3/3). Thay thế phòng nào?</value>
+  </data>
+  <data name="Compare_ReplaceCancel" xml:space="preserve">
+    <value>Huỷ</value>
+  </data>
+  <data name="Compare_Toast_Added" xml:space="preserve">
+    <value>Đã thêm vào so sánh ({0}/3)</value>
+  </data>
+  <data name="Compare_Toast_Removed" xml:space="preserve">
+    <value>Đã gỡ khỏi so sánh</value>
+  </data>
+  <data name="Compare_Toast_Replaced" xml:space="preserve">
+    <value>Đã thay phòng trong so sánh ({0}/3)</value>
+  </data>
+  <data name="Compare_NotFound_Title" xml:space="preserve">
+    <value>Một số phòng không còn tồn tại</value>
+  </data>
+  <data name="Compare_NotFound_Message" xml:space="preserve">
+    <value>Một hoặc nhiều phòng trong khay so sánh đã bị xoá hoặc ẩn. Hãy xoá khay và chọn phòng mới.</value>
+  </data>
+  <data name="Compare_NotFound_Action" xml:space="preserve">
+    <value>Xoá khay so sánh</value>
+  </data>
+  <data name="Compare_Amenity_Yes" xml:space="preserve">
+    <value>Có</value>
+  </data>
+  <data name="Compare_Amenity_No" xml:space="preserve">
+    <value>Không có</value>
+  </data>
+  <data name="Compare_DistanceValue" xml:space="preserve">
+    <value>{0} km</value>
+  </data>
+  <data name="Compare_DistanceLessThan" xml:space="preserve">
+    <value>&lt; {0} km</value>
+  </data>
 </root>
