@@ -52,13 +52,18 @@ public partial class CampusPickerPageModel : BasePageModel
 {
     private readonly ICampusSelectionService _campusSelection;
     private readonly INavigationService _navigation;
+    private readonly ICachedCampusReader? _cachedCampusReader;
     private IReadOnlyList<CampusDto> _campuses = Array.Empty<CampusDto>();
     private Exception? _saveException;
 
-    public CampusPickerPageModel(ICampusSelectionService campusSelection, INavigationService navigation)
+    public CampusPickerPageModel(
+        ICampusSelectionService campusSelection,
+        INavigationService navigation,
+        ICachedCampusReader? cachedCampusReader = null)
     {
         _campusSelection = campusSelection ?? throw new ArgumentNullException(nameof(campusSelection));
         _navigation = navigation ?? throw new ArgumentNullException(nameof(navigation));
+        _cachedCampusReader = cachedCampusReader;
         SelectedCampusId = _campusSelection.SelectedCampusId;
     }
 
@@ -126,13 +131,18 @@ public partial class CampusPickerPageModel : BasePageModel
         SelectedCampusId = _campusSelection.SelectedCampusId;
 
         var cached = _campusSelection.CachedCampuses;
+        if ((cached is null || cached.Count == 0) && _cachedCampusReader is not null)
+        {
+            cached = await _cachedCampusReader.PeekCampusesAsync();
+        }
+
         if (cached is { Count: > 0 })
         {
             // Show the known list at once; a failed refresh then only raises the offline banner.
             ShowCampuses(cached);
             HasContent = true;
             State = ViewState.Content;
-            await RunAsync(LoadCampusesAsync, isRefresh: true);
+            await RunAsync(LoadCampusesAsync, isRefresh: true, showSpinner: false);
             return;
         }
 
