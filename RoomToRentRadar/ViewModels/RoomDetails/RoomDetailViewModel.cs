@@ -5,6 +5,7 @@ using System.Globalization;
 using RoomToRentRadar.Core.Constants;
 using RoomToRentRadar.Core.Interfaces;
 using RoomToRentRadar.Core.Localization;
+using RoomToRentRadar.Core.Models.Authentication;
 using RoomToRentRadar.Models.RoomDetails;
 using RoomToRentRadar.Services.RoomDetails;
 using RoomToRentRadar.Services.RoomGallery;
@@ -28,6 +29,8 @@ public partial class RoomDetailViewModel : ObservableObject, IQueryAttributable
     private readonly Func<string, string, Task<ReportListingDialogResult?>>? _openReportDialogAsync;
     private CancellationTokenSource? _loadCts;
     private CancellationTokenSource? _travelCts;
+    private CancellationTokenSource? _houseRulesHistoryCts;
+    private CancellationTokenSource? _houseRulesSaveCts;
     private readonly ITravelTimeService? _travelTimeService;
     private bool _travelPageActive = true;
 
@@ -118,6 +121,46 @@ public partial class RoomDetailViewModel : ObservableObject, IQueryAttributable
     [ObservableProperty]
     public partial List<SimilarRoomModel> SimilarRooms { get; set; } = [];
 
+    [ObservableProperty]
+    public partial RoomHouseRulesModel? HouseRules { get; set; }
+
+    [ObservableProperty]
+    public partial List<HouseRulesVersionModel> HouseRulesHistory { get; set; } = [];
+
+    [ObservableProperty]
+    public partial bool IsHouseRulesHistoryVisible { get; set; }
+
+    [ObservableProperty]
+    public partial bool IsLoadingHistory { get; set; }
+
+    [ObservableProperty]
+    public partial bool IsEditHouseRulesVisible { get; set; }
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(CanSaveHouseRules))]
+    public partial bool IsSavingHouseRules { get; set; }
+
+    [ObservableProperty]
+    public partial string HouseRulesEditError { get; set; } = string.Empty;
+
+    [ObservableProperty]
+    public partial string EditQuietHours { get; set; } = string.Empty;
+
+    [ObservableProperty]
+    public partial string EditGuestPolicy { get; set; } = string.Empty;
+
+    [ObservableProperty]
+    public partial string EditCookingRules { get; set; } = string.Empty;
+
+    [ObservableProperty]
+    public partial string EditParkingRules { get; set; } = string.Empty;
+
+    [ObservableProperty]
+    public partial string EditAdditionalRulesText { get; set; } = string.Empty;
+
+    [ObservableProperty]
+    public partial string EditChangeNote { get; set; } = string.Empty;
+
     public bool HasRoom => Room is not null;
     public bool IsLoadStateVisible => IsNotFound || HasLoadError;
 
@@ -141,6 +184,36 @@ public partial class RoomDetailViewModel : ObservableObject, IQueryAttributable
         && !Room.LandlordPhone.StartsWith("***", StringComparison.Ordinal);
     public bool CanCallLandlord => IsAvailable && HasLandlordContact;
     public string DisplayPhoneNumber => Room?.LandlordPhone ?? "Contact information is unavailable";
+
+    // House Rules & Versioning (US11)
+    public bool HasStructuredHouseRules => HouseRules is not null && !HouseRules.IsLegacyFallback;
+    public bool ShowLegacyHouseRulesFallback =>
+        !HasStructuredHouseRules && ((HouseRules?.AdditionalRules.Count ?? 0) > 0 || (Room?.HouseRules.Count ?? 0) > 0);
+    public bool ShowEmptyHouseRulesState => !HasStructuredHouseRules && !ShowLegacyHouseRulesFallback;
+    public string HouseRulesVersionText => HouseRules?.VersionBadgeText ?? "Legacy";
+    public string HouseRulesSubtitleText => HasStructuredHouseRules
+        ? HouseRules!.NaturalStatusText
+        : "Building & living guidelines";
+    public bool CanViewHouseRulesHistory => HasStructuredHouseRules;
+    public bool HasHouseRulesHistory => HouseRulesHistory.Count > 0;
+    public bool HasHouseRulesEditError => !string.IsNullOrWhiteSpace(HouseRulesEditError);
+    public bool CanSaveHouseRules => !IsSavingHouseRules;
+    public bool CanEditHouseRules
+    {
+        get
+        {
+            var user = _sessionService.CurrentUser;
+            if (user is null || Room is null)
+            {
+                return false;
+            }
+
+            return string.Equals(user.Role, UserRoleConstants.Landlord, StringComparison.OrdinalIgnoreCase)
+                && HouseRules?.LandlordId is Guid landlordId
+                && landlordId != Guid.Empty
+                && landlordId == user.Id;
+        }
+    }
 
     public RoomDetailViewModel(
         IRoomDetailService roomDetailService,
@@ -174,6 +247,21 @@ public partial class RoomDetailViewModel : ObservableObject, IQueryAttributable
             roomGalleryService);
 
         var weakViewModel = new WeakReference<RoomDetailViewModel>(this);
+
+        EventHandler<AuthUser?>? currentUserChangedHandler = null;
+        currentUserChangedHandler = (_, _) =>
+        {
+            if (weakViewModel.TryGetTarget(out var viewModel))
+            {
+                viewModel.OnPropertyChanged(nameof(CanEditHouseRules));
+            }
+            else
+            {
+                sessionService.CurrentUserChanged -= currentUserChangedHandler;
+            }
+        };
+        sessionService.CurrentUserChanged += currentUserChangedHandler;
+
         PropertyChangedEventHandler? localizationHandler = null;
         localizationHandler = (_, args) =>
         {
@@ -285,6 +373,8 @@ public partial class RoomDetailViewModel : ObservableObject, IQueryAttributable
     public async Task LoadRoomDetailsAsync()
     {
         CancelTravelInfo();
+        CancelPendingHouseRulesOperations();
+        ResetHouseRulesUiState();
         var currentCts = new CancellationTokenSource();
         var previousCts = Interlocked.Exchange(ref _loadCts, currentCts);
         previousCts?.Cancel();
@@ -314,6 +404,8 @@ public partial class RoomDetailViewModel : ObservableObject, IQueryAttributable
         {
             IsBusy = true;
             Room = null;
+            HouseRules = null;
+            HouseRulesHistory = [];
             Gallery.Reset();
             IsNotFound = false;
             HasLoadError = false;
@@ -380,6 +472,43 @@ public partial class RoomDetailViewModel : ObservableObject, IQueryAttributable
             IsNotFound = false;
             HasLoadError = false;
 
+            if (room.StructuredHouseRules is not null)
+            {
+                HouseRules = room.StructuredHouseRules;
+            }
+            else
+            {
+                try
+                {
+                    var loadedHouseRules = await _roomDetailService.GetHouseRulesAsync(room.Id, token);
+                    token.ThrowIfCancellationRequested();
+                    if (!ReferenceEquals(_loadCts, currentCts) || RoomId != roomId || !ReferenceEquals(Room, room))
+                    {
+                        return;
+                    }
+
+                    HouseRules = loadedHouseRules;
+                }
+                catch (OperationCanceledException) when (token.IsCancellationRequested)
+                {
+                    throw;
+                }
+                catch
+                {
+                    if (!ReferenceEquals(_loadCts, currentCts) || RoomId != roomId || !ReferenceEquals(Room, room))
+                    {
+                        return;
+                    }
+
+                    HouseRules = null;
+                }
+            }
+
+            if (token.IsCancellationRequested || !ReferenceEquals(_loadCts, currentCts) || RoomId != roomId || !ReferenceEquals(Room, room))
+            {
+                return;
+            }
+
             // Refresh computed properties
             NotifyStatusPropertiesChanged();
 
@@ -387,6 +516,11 @@ public partial class RoomDetailViewModel : ObservableObject, IQueryAttributable
             SimilarRooms = room.SimilarRooms ?? [];
 
             await Gallery.LoadAsync(room.Id, IsAvailable, room.ImageUrls, room.Title, token);
+            if (token.IsCancellationRequested || !ReferenceEquals(_loadCts, currentCts) || RoomId != roomId || !ReferenceEquals(Room, room))
+            {
+                return;
+            }
+
             if (_travelPageActive) await LoadTravelInfoAsync();
         }
         catch (OperationCanceledException) when (token.IsCancellationRequested)
@@ -702,6 +836,238 @@ public partial class RoomDetailViewModel : ObservableObject, IQueryAttributable
         await NavigateAsync("..");
     }
 
+    [RelayCommand]
+    public async Task OpenHouseRulesHistoryAsync()
+    {
+        var room = Room;
+        if (room is null || string.IsNullOrWhiteSpace(room.Id))
+        {
+            return;
+        }
+
+        var roomId = RoomId;
+        var currentCts = new CancellationTokenSource();
+        Interlocked.Exchange(ref _houseRulesHistoryCts, currentCts)?.Cancel();
+
+        IsHouseRulesHistoryVisible = true;
+        IsLoadingHistory = true;
+        OnPropertyChanged(nameof(HasHouseRulesHistory));
+
+        try
+        {
+            var history = await _roomDetailService.GetHouseRulesHistoryAsync(room.Id, currentCts.Token);
+            if (currentCts.IsCancellationRequested ||
+                !ReferenceEquals(_houseRulesHistoryCts, currentCts) ||
+                !IsSameRoomContext(room, roomId))
+            {
+                return;
+            }
+
+            HouseRulesHistory = history;
+            OnPropertyChanged(nameof(HasHouseRulesHistory));
+        }
+        catch (OperationCanceledException) when (currentCts.IsCancellationRequested)
+        {
+            // Superseded by room switch or a newer history request.
+        }
+        catch (Exception ex)
+        {
+            if (ReferenceEquals(_houseRulesHistoryCts, currentCts) && IsSameRoomContext(room, roomId))
+            {
+                _errorHandler.HandleError(ex);
+            }
+        }
+        finally
+        {
+            if (ReferenceEquals(_houseRulesHistoryCts, currentCts))
+            {
+                _houseRulesHistoryCts = null;
+                IsLoadingHistory = false;
+            }
+
+            currentCts.Dispose();
+        }
+    }
+
+    [RelayCommand]
+    public void CloseHouseRulesHistory()
+    {
+        IsHouseRulesHistoryVisible = false;
+    }
+
+    [RelayCommand]
+    public void OpenEditHouseRules()
+    {
+        if (!CanEditHouseRules)
+        {
+            return;
+        }
+
+        HouseRulesEditError = string.Empty;
+        OnPropertyChanged(nameof(HasHouseRulesEditError));
+
+        if (HouseRules is not null && !HouseRules.IsLegacyFallback)
+        {
+            EditQuietHours = HouseRules.QuietHours;
+            EditGuestPolicy = HouseRules.GuestPolicy;
+            EditCookingRules = HouseRules.CookingRules;
+            EditParkingRules = HouseRules.ParkingRules;
+            EditAdditionalRulesText = string.Join(Environment.NewLine, HouseRules.AdditionalRules);
+        }
+        else
+        {
+            EditQuietHours = string.Empty;
+            EditGuestPolicy = string.Empty;
+            EditCookingRules = string.Empty;
+            EditParkingRules = string.Empty;
+            EditAdditionalRulesText = Room is not null
+                ? string.Join(Environment.NewLine, Room.HouseRules)
+                : string.Empty;
+        }
+
+        EditChangeNote = string.Empty;
+        IsEditHouseRulesVisible = true;
+    }
+
+    [RelayCommand]
+    public void CloseEditHouseRules()
+    {
+        IsEditHouseRulesVisible = false;
+        HouseRulesEditError = string.Empty;
+        OnPropertyChanged(nameof(HasHouseRulesEditError));
+    }
+
+    [RelayCommand]
+    public async Task SaveHouseRulesAsync()
+    {
+        var room = Room;
+        if (IsSavingHouseRules || room is null || !CanEditHouseRules)
+        {
+            return;
+        }
+
+        if (string.IsNullOrWhiteSpace(EditQuietHours) ||
+            string.IsNullOrWhiteSpace(EditGuestPolicy) ||
+            string.IsNullOrWhiteSpace(EditCookingRules) ||
+            string.IsNullOrWhiteSpace(EditParkingRules))
+        {
+            HouseRulesEditError = "Quiet hours, guest policy, cooking rules, and parking rules are all required.";
+            OnPropertyChanged(nameof(HasHouseRulesEditError));
+            return;
+        }
+
+        var roomId = RoomId;
+        var currentCts = new CancellationTokenSource();
+        Interlocked.Exchange(ref _houseRulesSaveCts, currentCts)?.Cancel();
+
+        IsSavingHouseRules = true;
+        HouseRulesEditError = string.Empty;
+        OnPropertyChanged(nameof(HasHouseRulesEditError));
+
+        try
+        {
+            var additional = EditAdditionalRulesText
+                .Split(['\r', '\n'], StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
+                .ToList();
+
+            var expectedVersion = HouseRules is not null && !HouseRules.IsLegacyFallback
+                ? HouseRules.Version
+                : 0;
+
+            var request = new UpdateHouseRulesApiRequest(
+                QuietHours: EditQuietHours.Trim(),
+                GuestPolicy: EditGuestPolicy.Trim(),
+                CookingRules: EditCookingRules.Trim(),
+                ParkingRules: EditParkingRules.Trim(),
+                AdditionalRules: additional,
+                ChangeNote: string.IsNullOrWhiteSpace(EditChangeNote) ? null : EditChangeNote.Trim(),
+                ExpectedVersion: expectedVersion);
+
+            var updated = await _roomDetailService.UpdateHouseRulesAsync(room.Id, request, currentCts.Token);
+            if (currentCts.IsCancellationRequested ||
+                !ReferenceEquals(_houseRulesSaveCts, currentCts) ||
+                !IsSameRoomContext(room, roomId))
+            {
+                return;
+            }
+
+            if (updated is null)
+            {
+                HouseRulesEditError = "Unable to confirm house rules update. Please try again.";
+                OnPropertyChanged(nameof(HasHouseRulesEditError));
+                return;
+            }
+
+            HouseRules = updated;
+            room.StructuredHouseRules = updated;
+            room.HouseRules =
+            [
+                $"Quiet hours: {updated.QuietHours}",
+                $"Guest policy: {updated.GuestPolicy}",
+                $"Cooking rules: {updated.CookingRules}",
+                $"Parking rules: {updated.ParkingRules}",
+                .. updated.AdditionalRules
+            ];
+            NotifyStatusPropertiesChanged();
+
+            IsEditHouseRulesVisible = false;
+            await DisplayAlertAsync(
+                "House Rules Updated",
+                $"House rules saved (version {HouseRules.VersionBadgeText}).",
+                "OK",
+                null);
+        }
+        catch (OperationCanceledException) when (currentCts.IsCancellationRequested)
+        {
+            // Superseded by room switch or a newer save request.
+        }
+        catch (Exception ex)
+        {
+            if (ReferenceEquals(_houseRulesSaveCts, currentCts) && IsSameRoomContext(room, roomId))
+            {
+                var isConflict = ex.Message.Contains("409", StringComparison.OrdinalIgnoreCase)
+                    || ex.Message.Contains("conflict", StringComparison.OrdinalIgnoreCase);
+
+                HouseRulesEditError = isConflict
+                    ? "House rules were updated by another session. Please close and reload the room before saving."
+                    : ex.Message;
+                OnPropertyChanged(nameof(HasHouseRulesEditError));
+            }
+        }
+        finally
+        {
+            if (ReferenceEquals(_houseRulesSaveCts, currentCts))
+            {
+                _houseRulesSaveCts = null;
+                IsSavingHouseRules = false;
+            }
+
+            currentCts.Dispose();
+        }
+    }
+
+    private bool IsSameRoomContext(RoomDetailModel room, string? expectedRoomId) =>
+        ReferenceEquals(Room, room) &&
+        string.Equals(RoomId, expectedRoomId, StringComparison.Ordinal);
+
+    private void CancelPendingHouseRulesOperations()
+    {
+        Interlocked.Exchange(ref _houseRulesHistoryCts, null)?.Cancel();
+        Interlocked.Exchange(ref _houseRulesSaveCts, null)?.Cancel();
+    }
+
+    private void ResetHouseRulesUiState()
+    {
+        IsHouseRulesHistoryVisible = false;
+        IsLoadingHistory = false;
+        HouseRulesHistory = [];
+        IsEditHouseRulesVisible = false;
+        IsSavingHouseRules = false;
+        HouseRulesEditError = string.Empty;
+        OnPropertyChanged(nameof(HasHouseRulesHistory));
+        OnPropertyChanged(nameof(HasHouseRulesEditError));
+    }
+
     private async Task NavigateAsync(string route)
     {
         try
@@ -740,5 +1106,14 @@ public partial class RoomDetailViewModel : ObservableObject, IQueryAttributable
         OnPropertyChanged(nameof(HasLandlordContact));
         OnPropertyChanged(nameof(CanCallLandlord));
         OnPropertyChanged(nameof(DisplayPhoneNumber));
+        OnPropertyChanged(nameof(HasStructuredHouseRules));
+        OnPropertyChanged(nameof(ShowLegacyHouseRulesFallback));
+        OnPropertyChanged(nameof(ShowEmptyHouseRulesState));
+        OnPropertyChanged(nameof(HouseRulesVersionText));
+        OnPropertyChanged(nameof(HouseRulesSubtitleText));
+        OnPropertyChanged(nameof(CanViewHouseRulesHistory));
+        OnPropertyChanged(nameof(CanEditHouseRules));
+        OnPropertyChanged(nameof(HasHouseRulesHistory));
+        OnPropertyChanged(nameof(HasHouseRulesEditError));
     }
 }

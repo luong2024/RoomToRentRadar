@@ -2,12 +2,15 @@ using System.Net.Http.Json;
 using Microsoft.Azure.Cosmos;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.FileProviders;
+using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Options;
 using RoomToRentRadar.Adapters.Inbound.WebApi.Controllers;
 using RoomToRentRadar.Adapters.Outbound.Authentication;
 using RoomToRentRadar.Adapters.Outbound.Persistence.CosmosDb.Configurations;
 using RoomToRentRadar.Adapters.Outbound.Persistence.CosmosDb.Context;
 using RoomToRentRadar.Adapters.Outbound.Routing;
+using RoomToRentRadar.Adapters.Outbound.Storage;
 using RoomToRentRadar.Application.DTOs;
 using RoomToRentRadar.Application.Ports.Inbound;
 using RoomToRentRadar.Application.Ports.Outbound;
@@ -165,5 +168,79 @@ public class BootstrapSmokeTests
         using var client = clientFactory.CreateClient("IRoutingProvider");
 
         Assert.That(client.BaseAddress, Is.EqualTo(new Uri("https://osrm.test/custom-path/")));
+    }
+
+    [Test]
+    public void AddOutboundAdapters_InDevelopmentWithInMemoryProvider_ResolvesInMemoryListingImageStorage()
+    {
+        var configuration = new ConfigurationBuilder()
+            .AddInMemoryCollection(new Dictionary<string, string?>
+            {
+                ["ListingImageStorage:Provider"] = "InMemory"
+            })
+            .Build();
+
+        var services = new ServiceCollection();
+        services.AddSingleton<IHostEnvironment>(new StubHostEnvironment(Environments.Development));
+        services.AddOutboundAdapters(configuration);
+        using var provider = services.BuildServiceProvider(new ServiceProviderOptions { ValidateScopes = true });
+        using var scope1 = provider.CreateScope();
+        using var scope2 = provider.CreateScope();
+
+        var first = scope1.ServiceProvider.GetRequiredService<IListingImageStorageService>();
+        var second = scope2.ServiceProvider.GetRequiredService<IListingImageStorageService>();
+
+        Assert.That(first, Is.TypeOf<InMemoryListingImageStorageService>());
+        Assert.That(second, Is.SameAs(first));
+    }
+
+    [Test]
+    public void AddOutboundAdapters_InDevelopmentWithExplicitConnectionString_ResolvesAzureBlobListingImageStorage()
+    {
+        var configuration = new ConfigurationBuilder()
+            .AddInMemoryCollection(new Dictionary<string, string?>
+            {
+                ["ListingImageStorage:Provider"] = "InMemory",
+                ["ListingImageStorage:ConnectionString"] = "UseDevelopmentStorage=true"
+            })
+            .Build();
+
+        var services = new ServiceCollection();
+        services.AddSingleton<IHostEnvironment>(new StubHostEnvironment(Environments.Development));
+        services.AddOutboundAdapters(configuration);
+        using var provider = services.BuildServiceProvider();
+        using var scope = provider.CreateScope();
+
+        var resolved = scope.ServiceProvider.GetRequiredService<IListingImageStorageService>();
+
+        Assert.That(resolved, Is.TypeOf<ListingImageStorageService>());
+    }
+
+    [Test]
+    public void AddOutboundAdapters_InProductionWithoutConnectionString_FailsClosedOnResolve()
+    {
+        var configuration = new ConfigurationBuilder()
+            .AddInMemoryCollection(new Dictionary<string, string?>
+            {
+                ["ListingImageStorage:Provider"] = "InMemory"
+            })
+            .Build();
+
+        var services = new ServiceCollection();
+        services.AddSingleton<IHostEnvironment>(new StubHostEnvironment(Environments.Production));
+        services.AddOutboundAdapters(configuration);
+        using var provider = services.BuildServiceProvider();
+        using var scope = provider.CreateScope();
+
+        Assert.Throws<InvalidOperationException>(() =>
+            _ = scope.ServiceProvider.GetRequiredService<IListingImageStorageService>());
+    }
+
+    private sealed class StubHostEnvironment(string environmentName) : IHostEnvironment
+    {
+        public string EnvironmentName { get; set; } = environmentName;
+        public string ApplicationName { get; set; } = "RoomToRentRadar.Bootstrap";
+        public string ContentRootPath { get; set; } = AppContext.BaseDirectory;
+        public IFileProvider ContentRootFileProvider { get; set; } = new NullFileProvider();
     }
 }

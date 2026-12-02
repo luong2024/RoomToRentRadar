@@ -42,6 +42,23 @@ public sealed class ListingPhotoItem
         }
     }
 
+    public static string ResolveContentType(string? contentType, string? fileName)
+    {
+        var normalized = contentType?.Split(';', 2)[0].Trim();
+        if (!string.IsNullOrWhiteSpace(normalized) &&
+            !string.Equals(normalized, "application/octet-stream", StringComparison.OrdinalIgnoreCase))
+        {
+            return string.Equals(normalized, "image/jpg", StringComparison.OrdinalIgnoreCase)
+                ? "image/jpeg"
+                : normalized;
+        }
+
+        var extension = Path.GetExtension(fileName ?? string.Empty);
+        return string.Equals(extension, ".png", StringComparison.OrdinalIgnoreCase)
+            ? "image/png"
+            : "image/jpeg";
+    }
+
     public async Task<Stream> OpenReadStreamAsync()
     {
         if (StreamOpener != null)

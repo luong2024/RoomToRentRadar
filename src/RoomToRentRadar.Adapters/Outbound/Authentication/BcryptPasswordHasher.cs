@@ -1,7 +1,6 @@
 using System.Text;
 using RoomToRentRadar.Application.Exceptions;
 using RoomToRentRadar.Application.Ports.Outbound;
-using RoomToRentRadar.Application.Validators;
 
 namespace RoomToRentRadar.Adapters.Outbound.Authentication;
 
@@ -11,6 +10,7 @@ namespace RoomToRentRadar.Adapters.Outbound.Authentication;
 public sealed class BcryptPasswordHasher : IPasswordHasher
 {
     public const int DefaultWorkFactor = 12;
+    public const int MaxUtf8ByteLength = 72;
 
     private readonly int _workFactor;
 
@@ -37,7 +37,7 @@ public sealed class BcryptPasswordHasher : IPasswordHasher
             return false;
         }
 
-        if (Encoding.UTF8.GetByteCount(password) > PasswordPolicyValidator.MaxUtf8ByteLength)
+        if (Encoding.UTF8.GetByteCount(password) > MaxUtf8ByteLength)
         {
             return false;
         }
@@ -52,11 +52,11 @@ public sealed class BcryptPasswordHasher : IPasswordHasher
             throw new RequestValidationException("password", "Password is required.");
         }
 
-        if (Encoding.UTF8.GetByteCount(password) > PasswordPolicyValidator.MaxUtf8ByteLength)
+        if (Encoding.UTF8.GetByteCount(password) > MaxUtf8ByteLength)
         {
             throw new RequestValidationException(
                 "password",
-                $"Password must not exceed {PasswordPolicyValidator.MaxUtf8ByteLength} UTF-8 bytes.");
+                $"Password must not exceed {MaxUtf8ByteLength} UTF-8 bytes.");
         }
     }
 }

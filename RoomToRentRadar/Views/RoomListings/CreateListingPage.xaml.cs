@@ -29,6 +29,16 @@ public partial class CreateListingPage : ContentPage
         _viewModel.RefreshLocationForSession();
     }
 
+    protected override bool OnBackButtonPressed() => HandleBackButtonPressed();
+
+    internal bool HandleBackButtonPressed(bool isForcedSessionRedirect = false) =>
+        ShouldBlockBackNavigation(_viewModel, isForcedSessionRedirect) || base.OnBackButtonPressed();
+
+    internal static bool ShouldBlockBackNavigation(
+        CreateListingViewModel? viewModel,
+        bool isForcedSessionRedirect = false) =>
+        viewModel?.ShouldBlockNavigation(isForcedSessionRedirect) == true;
+
     private Task<ListingLocationPickerResult> OpenLocationPickerAsync(GeoCoordinate? initialLocation)
     {
         var services = Handler?.MauiContext?.Services ?? IPlatformApplication.Current?.Services;

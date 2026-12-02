@@ -34,6 +34,26 @@ public partial class RoomDetailPage : ContentPage
 #endif
     }
 
+    protected override bool OnBackButtonPressed()
+    {
+        if (BindingContext is RoomDetailViewModel vm)
+        {
+            if (vm.IsEditHouseRulesVisible)
+            {
+                vm.CloseEditHouseRulesCommand.Execute(null);
+                return true;
+            }
+
+            if (vm.IsHouseRulesHistoryVisible)
+            {
+                vm.CloseHouseRulesHistoryCommand.Execute(null);
+                return true;
+            }
+        }
+
+        return base.OnBackButtonPressed();
+    }
+
     private async Task<ReportListingDialogResult?> OpenReportDialogAsync(string roomId, string roomTitle)
     {
         var availableWidth = Width > 0 ? Width : 640;

@@ -40,10 +40,19 @@ public sealed class CosmosHouseRulesRepository : IHouseRulesRepository
         }
 
         var normalizedRoomId = roomId.Trim();
-        var query = new QueryDefinition(
+        var definition = new QueryDefinition(
             "SELECT * FROM c WHERE c.roomId = @roomId AND c.documentType = @documentType")
             .WithParameter("@roomId", normalizedRoomId)
             .WithParameter("@documentType", RoomHouseRulesDocument.RevisionDocumentType);
+
+        var query = new CosmosReadQuery<RoomHouseRulesDocument>(
+            definition,
+            docs => docs
+                .Where(d =>
+                    string.Equals(d.Value<string>("roomId"), normalizedRoomId, StringComparison.Ordinal) &&
+                    string.Equals(d.Value<string>("documentType"), RoomHouseRulesDocument.RevisionDocumentType, StringComparison.Ordinal))
+                .ToList(),
+            partitionKey: normalizedRoomId);
 
         var docs = await _dbContext.HouseRules.QueryAsync(query, cancellationToken);
 

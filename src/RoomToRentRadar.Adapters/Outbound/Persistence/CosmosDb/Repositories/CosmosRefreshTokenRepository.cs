@@ -1,29 +1,35 @@
+using System.Net;
 using Microsoft.Azure.Cosmos;
 using RoomToRentRadar.Adapters.Outbound.Persistence.CosmosDb.Context;
 using RoomToRentRadar.Adapters.Outbound.Persistence.CosmosDb.Documents;
+using RoomToRentRadar.Application.Exceptions;
 using RoomToRentRadar.Application.Ports.Outbound;
 using RoomToRentRadar.Domain.Entities;
 
 namespace RoomToRentRadar.Adapters.Outbound.Persistence.CosmosDb.Repositories;
 
-public sealed class CosmosRefreshTokenRepository : IRefreshTokenRepository
+public sealed class CosmosRefreshTokenRepository : IRefreshTokenRepository, ICosmosUnitOfWorkParticipant
 {
     private readonly ICosmosDbContext _dbContext;
-    private readonly CosmosUnitOfWork _unitOfWork;
+    private readonly Dictionary<Guid, RefreshToken> _addedTokens = [];
+    private readonly Dictionary<Guid, RefreshToken> _dirtyTokens = [];
+    private readonly Dictionary<Guid, string?> _tokenEtags = [];
 
-    public CosmosRefreshTokenRepository(ICosmosDbContext dbContext, IUnitOfWork unitOfWork)
+    public CosmosRefreshTokenRepository(ICosmosDbContext dbContext, ICosmosUnitOfWork unitOfWork)
     {
         ArgumentNullException.ThrowIfNull(dbContext);
         ArgumentNullException.ThrowIfNull(unitOfWork);
         _dbContext = dbContext;
-        _unitOfWork = (CosmosUnitOfWork)unitOfWork;
+        unitOfWork.RegisterParticipant(this);
     }
 
     public async Task<RefreshToken?> GetByTokenHashAsync(
         string tokenHash,
         CancellationToken cancellationToken = default)
     {
-        var tracked = _unitOfWork.GetTrackedRefreshTokenByHash(tokenHash);
+        var tracked = _dirtyTokens.Values
+            .Concat(_addedTokens.Values)
+            .FirstOrDefault(t => string.Equals(t.TokenHash, tokenHash, StringComparison.Ordinal));
         if (tracked is not null)
         {
             return tracked;
@@ -37,7 +43,7 @@ public sealed class CosmosRefreshTokenRepository : IRefreshTokenRepository
             return null;
         }
 
-        _unitOfWork.TrackRefreshTokenLoaded(doc.Id, doc.ETag);
+        TrackLoaded(doc.Id, doc.ETag);
         return MapToDomain(doc);
     }
 
@@ -51,13 +57,15 @@ public sealed class CosmosRefreshTokenRepository : IRefreshTokenRepository
 
         foreach (var doc in docs)
         {
-            _unitOfWork.TrackRefreshTokenLoaded(doc.Id, doc.ETag);
+            TrackLoaded(doc.Id, doc.ETag);
         }
 
         var dbTokens = docs.Select(MapToDomain).ToList();
 
         // Merge with any tracked tokens in unit of work
-        var trackedTokens = _unitOfWork.GetTrackedRefreshTokensByFamily(tokenFamily);
+        var trackedTokens = _dirtyTokens.Values
+            .Concat(_addedTokens.Values)
+            .Where(t => t.TokenFamily == tokenFamily);
         var combined = new Dictionary<Guid, RefreshToken>();
 
         foreach (var token in dbTokens)
@@ -71,6 +79,99 @@ public sealed class CosmosRefreshTokenRepository : IRefreshTokenRepository
         }
 
         return combined.Values.ToList();
+    }
+
+    public Task AddAsync(RefreshToken refreshToken, CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(refreshToken);
+        _addedTokens[refreshToken.Id] = refreshToken;
+        return Task.CompletedTask;
+    }
+
+    public void Update(RefreshToken refreshToken)
+    {
+        ArgumentNullException.ThrowIfNull(refreshToken);
+        if (!_addedTokens.ContainsKey(refreshToken.Id))
+        {
+            _dirtyTokens[refreshToken.Id] = refreshToken;
+        }
+    }
+
+    public async Task CommitChangesAsync(
+        bool inTransaction,
+        ICollection<Func<Task>> rollbackActions,
+        CancellationToken cancellationToken)
+    {
+        foreach (var token in _addedTokens.Values.ToList())
+        {
+            var doc = MapToDocument(token);
+            try
+            {
+                var created = await _dbContext.RefreshTokens.CreateItemAsync(doc, doc.Id, cancellationToken);
+                _tokenEtags[token.Id] = created.ETag;
+
+                if (inTransaction)
+                {
+                    var idToDelete = doc.Id;
+                    rollbackActions.Add(() => _dbContext.RefreshTokens.DeleteItemAsync(idToDelete, idToDelete, CancellationToken.None));
+                }
+            }
+            catch (CosmosException ex) when (ex.StatusCode == HttpStatusCode.Conflict)
+            {
+                throw new InvalidOperationException($"Duplicate token hash conflict for token '{token.TokenHash}'.", ex);
+            }
+        }
+
+        _addedTokens.Clear();
+
+        foreach (var token in _dirtyTokens.Values.ToList())
+        {
+            var doc = MapToDocument(token);
+            _tokenEtags.TryGetValue(token.Id, out var expectedEtag);
+
+            if (inTransaction)
+            {
+                var previous = await _dbContext.RefreshTokens.ReadItemAsync(doc.Id, doc.Id, cancellationToken);
+                if (previous is not null)
+                {
+                    rollbackActions.Add(() => _dbContext.RefreshTokens.UpsertItemAsync(previous, previous.Id, CancellationToken.None));
+                }
+            }
+
+            try
+            {
+                var replaced = await _dbContext.RefreshTokens.ReplaceItemAsync(
+                    doc,
+                    doc.Id,
+                    doc.Id,
+                    expectedEtag,
+                    cancellationToken);
+
+                _tokenEtags[token.Id] = replaced.ETag;
+            }
+            catch (CosmosException ex) when (ex.StatusCode == HttpStatusCode.PreconditionFailed)
+            {
+                throw new InvalidRefreshTokenException(
+                    "Refresh token has been concurrently modified or already rotated. Session invalidation enforced.");
+            }
+        }
+
+        _dirtyTokens.Clear();
+    }
+
+    public void ResetTracking()
+    {
+        _addedTokens.Clear();
+        _dirtyTokens.Clear();
+        _tokenEtags.Clear();
+    }
+
+    private void TrackLoaded(string id, string? etag)
+    {
+        if (Guid.TryParse(id, out var guid))
+        {
+            _tokenEtags[guid] = etag;
+        }
     }
 
     private static CosmosReadQuery<RefreshTokenDocument> CreateByTokenHashQuery(string tokenHash)
@@ -97,19 +198,6 @@ public sealed class CosmosRefreshTokenRepository : IRefreshTokenRepository
                 .ToList());
     }
 
-    public Task AddAsync(RefreshToken refreshToken, CancellationToken cancellationToken = default)
-    {
-        ArgumentNullException.ThrowIfNull(refreshToken);
-        _unitOfWork.RegisterNewRefreshToken(refreshToken);
-        return Task.CompletedTask;
-    }
-
-    public void Update(RefreshToken refreshToken)
-    {
-        ArgumentNullException.ThrowIfNull(refreshToken);
-        _unitOfWork.RegisterDirtyRefreshToken(refreshToken);
-    }
-
     public static RefreshToken MapToDomain(RefreshTokenDocument doc)
     {
         return RefreshToken.Reconstitute(
@@ -122,5 +210,21 @@ public sealed class CosmosRefreshTokenRepository : IRefreshTokenRepository
             doc.RevokedAt,
             string.IsNullOrEmpty(doc.ReplacedByTokenId) ? null : Guid.Parse(doc.ReplacedByTokenId),
             doc.RevocationReason);
+    }
+
+    public static RefreshTokenDocument MapToDocument(RefreshToken token)
+    {
+        return new RefreshTokenDocument
+        {
+            Id = token.Id.ToString(),
+            UserId = token.UserId.ToString(),
+            TokenHash = token.TokenHash,
+            TokenFamily = token.TokenFamily.ToString(),
+            CreatedAt = token.CreatedAt,
+            ExpiresAt = token.ExpiresAt,
+            RevokedAt = token.RevokedAt,
+            ReplacedByTokenId = token.ReplacedByTokenId?.ToString(),
+            RevocationReason = token.RevocationReason
+        };
     }
 }

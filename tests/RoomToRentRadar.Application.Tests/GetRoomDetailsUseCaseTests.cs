@@ -8,13 +8,15 @@ namespace RoomToRentRadar.Application.Tests;
 public class GetRoomDetailsUseCaseTests
 {
     private FakeRoomRepository _roomRepository = null!;
+    private FakeHouseRulesRepository _houseRulesRepository = null!;
     private GetRoomDetailsUseCase _useCase = null!;
 
     [SetUp]
     public void SetUp()
     {
         _roomRepository = new FakeRoomRepository();
-        _useCase = new GetRoomDetailsUseCase(_roomRepository);
+        _houseRulesRepository = new FakeHouseRulesRepository();
+        _useCase = new GetRoomDetailsUseCase(_roomRepository, _houseRulesRepository);
     }
 
     [Test]
@@ -186,5 +188,17 @@ public class GetRoomDetailsUseCaseTests
         {
             return Task.FromResult<(IReadOnlyList<Room> Items, int TotalCount)>((_rooms.AsReadOnly(), _rooms.Count));
         }
+    }
+
+    private sealed class FakeHouseRulesRepository : IHouseRulesRepository
+    {
+        public Task<RoomHouseRules?> GetByRoomIdAsync(string roomId, CancellationToken cancellationToken = default) =>
+            Task.FromResult<RoomHouseRules?>(null);
+
+        public Task<IReadOnlyList<HouseRulesRevision>> GetRevisionsByRoomIdAsync(string roomId, CancellationToken cancellationToken = default) =>
+            Task.FromResult<IReadOnlyList<HouseRulesRevision>>([]);
+
+        public Task SaveAsync(RoomHouseRules houseRules, HouseRulesRevision newRevision, CancellationToken cancellationToken = default) =>
+            Task.CompletedTask;
     }
 }
