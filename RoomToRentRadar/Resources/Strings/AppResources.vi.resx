@@ -1856,4 +1856,36 @@
   <data name="Fav_RemoveDescription" xml:space="preserve">
     <value>Xóa {0} khỏi phòng đã lưu</value>
   </data>
+
+  <!-- Notifications Inbox (US07 / T07.3, SCR-NOTI-01) -->
+  <data name="Notifications_Title" xml:space="preserve">
+    <value>Thông báo</value>
+  </data>
+  <data name="Notifications_MarkAllRead" xml:space="preserve">
+    <value>Đọc tất cả</value>
+  </data>
+  <data name="Notifications_EmptyTitle" xml:space="preserve">
+    <value>Chưa có thông báo</value>
+  </data>
+  <data name="Notifications_EmptyMessage" xml:space="preserve">
+    <value>Thông báo phòng mới phù hợp tìm kiếm đã lưu và tin nhắn sẽ hiển thị tại đây.</value>
+  </data>
+  <data name="Notifications_Group_Today" xml:space="preserve">
+    <value>Hôm nay</value>
+  </data>
+  <data name="Notifications_Group_Earlier" xml:space="preserve">
+    <value>Trước đó</value>
+  </data>
+  <data name="Notifications_BackDescription" xml:space="preserve">
+    <value>Quay lại</value>
+  </data>
+  <data name="Notifications_TimestampFormat" xml:space="preserve">
+    <value>{0} · {1}</value>
+  </data>
+  <data name="Notifications_OfflineNotice" xml:space="preserve">
+    <value>Bạn đang ngoại tuyến. Đang hiển thị các thông báo đã tải.</value>
+  </data>
+  <data name="Notifications_PushPermissionDeniedHint" xml:space="preserve">
+    <value>Quyền thông báo bị từ chối. Cảnh báo vẫn được lưu vào hộp thư trong ứng dụng.</value>
+  </data>
 </root>

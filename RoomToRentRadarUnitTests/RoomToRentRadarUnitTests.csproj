@@ -40,6 +40,8 @@
     <Compile Include="..\RoomToRentRadar\Pages\Controls\RoomDetail\Models\RoomDetailSectionMapper.cs" Link="Pages\Controls\RoomDetail\Models\RoomDetailSectionMapper.cs" />
     <Compile Include="..\RoomToRentRadar\Services\Device\Core\*.cs" Link="Services\Device\Core\%(Filename)%(Extension)" />
     <Compile Include="..\RoomToRentRadar\Services\Favourites\Core\*.cs" Link="Services\Favourites\Core\%(Filename)%(Extension)" />
+    <Compile Include="..\RoomToRentRadar\Services\Notifications\Core\*.cs" Link="Services\Notifications\Core\%(Filename)%(Extension)" />
+    <Compile Include="..\RoomToRentRadar\PageModels\NotificationsPageModel.cs" Link="PageModels\NotificationsPageModel.cs" />
     <Compile Include="..\RoomToRentRadar\PageModels\RoomDetailPageModel.cs" Link="PageModels\RoomDetailPageModel.cs" />
     <Compile Include="..\RoomToRentRadar\PageModels\RoomGalleryPageModel.cs" Link="PageModels\RoomGalleryPageModel.cs" />
     <Compile Include="..\RoomToRentRadar\Services\Media\Core\IDeviceMotionService.cs" Link="Services\Media\Core\IDeviceMotionService.cs" />

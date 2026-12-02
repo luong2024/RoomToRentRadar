@@ -38,6 +38,9 @@ namespace RoomToRentRadar
             // Register real SavedSearchesPage (US07 / T07.1, SCR-SAVED-01)
             Routing.RegisterRoute(AppRoutes.SavedSearches, typeof(Pages.SavedSearchesPage));
 
+            // Register real NotificationsPage (US07 / T07.3, SCR-NOTI-01)
+            Routing.RegisterRoute(AppRoutes.Notifications, typeof(Pages.NotificationsPage));
+
             // Register real RoomGalleryPage (US03 / T03.2)
             Routing.RegisterRoute(AppRoutes.RoomGallery, typeof(Pages.RoomGalleryPage));
 

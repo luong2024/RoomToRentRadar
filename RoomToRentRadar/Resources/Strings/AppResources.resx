@@ -1855,4 +1855,36 @@
   <data name="Fav_RemoveDescription" xml:space="preserve">
     <value>Remove {0} from saved rooms</value>
   </data>
+
+  <!-- Notifications Inbox (US07 / T07.3, SCR-NOTI-01) -->
+  <data name="Notifications_Title" xml:space="preserve">
+    <value>Notifications</value>
+  </data>
+  <data name="Notifications_MarkAllRead" xml:space="preserve">
+    <value>Mark all as read</value>
+  </data>
+  <data name="Notifications_EmptyTitle" xml:space="preserve">
+    <value>No notifications yet</value>
+  </data>
+  <data name="Notifications_EmptyMessage" xml:space="preserve">
+    <value>Alerts for new rooms matching your saved searches and messages will appear here.</value>
+  </data>
+  <data name="Notifications_Group_Today" xml:space="preserve">
+    <value>Today</value>
+  </data>
+  <data name="Notifications_Group_Earlier" xml:space="preserve">
+    <value>Earlier</value>
+  </data>
+  <data name="Notifications_BackDescription" xml:space="preserve">
+    <value>Back</value>
+  </data>
+  <data name="Notifications_TimestampFormat" xml:space="preserve">
+    <value>{0} · {1}</value>
+  </data>
+  <data name="Notifications_OfflineNotice" xml:space="preserve">
+    <value>You are offline. Showing loaded notifications.</value>
+  </data>
+  <data name="Notifications_PushPermissionDeniedHint" xml:space="preserve">
+    <value>Notification permission was denied. Alerts will still appear in your in-app inbox.</value>
+  </data>
 </root>

@@ -57,6 +57,9 @@ public static class PageRegistration
         // Saved searches & alerts (US07 / T07.1)
         services.AddPage<SavedSearchesPage, SavedSearchesPageModel>();
 
+        // Notifications inbox (US07 / T07.3, SCR-NOTI-01)
+        services.AddPage<NotificationsPage, NotificationsPageModel>();
+
         services.AddSingleton<UiCatalogPageModel>();
         services.AddTransient<UiCatalogPage>();
 
