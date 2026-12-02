@@ -1,3 +1,4 @@
+using Microsoft.Extensions.Logging;
 using RoomToRentRadar.Application.UseCases.Landlord;
 using RoomToRentRadar.Domain.Aggregates;
 using RoomToRentRadar.Domain.Entities;
@@ -7,6 +8,7 @@ using RoomToRentRadar.Ports.Contracts.Requests.Landlord;
 using RoomToRentRadar.Ports.Contracts.Requests.Listings;
 using RoomToRentRadar.Ports.Outbound.ExternalServices;
 using RoomToRentRadar.Ports.Outbound.Repositories;
+using RoomToRentRadarUnitTests.Application.Photos;
 
 namespace RoomToRentRadarUnitTests.Application.Landlord;
 
@@ -24,6 +26,7 @@ public class UpdateListingUseCaseTests
     private FakePhotoStorage _storage = null!;
     private ITravelTimeCacheRepository _travelTimeCache = null!;
     private IClock _clock = null!;
+    private CapturingLogger<UpdateListingUseCase> _logger = null!;
     private UpdateListingUseCase _useCase = null!;
     private readonly Dictionary<string, RoomPhoto> _photosById = new(StringComparer.Ordinal);
     private Room _room = null!;
@@ -40,7 +43,8 @@ public class UpdateListingUseCaseTests
         _travelTimeCache = Substitute.For<ITravelTimeCacheRepository>();
         _clock = Substitute.For<IClock>();
         _clock.UtcNow.Returns(_ => DateTime.UtcNow);
-        _useCase = new UpdateListingUseCase(_rooms, _photos, _unitOfWork, _storage, _travelTimeCache, _clock);
+        _logger = new CapturingLogger<UpdateListingUseCase>();
+        _useCase = new UpdateListingUseCase(_rooms, _photos, _unitOfWork, _storage, _travelTimeCache, _clock, _logger);
 
         _room = AppTestData.NewRoom("room-1", status: ListingStatus.Available, version: 3);
         _photosById.Clear();
@@ -177,6 +181,29 @@ public class UpdateListingUseCaseTests
             "room-1",
             Arg.Is<IReadOnlyCollection<string>>(ids => ids.SequenceEqual(new[] { "p1", "p2", "p3" })),
             Arg.Any<CancellationToken>());
+    }
+
+    [Test]
+    public async Task ExecuteAsync_FileCleanupFails_StillSucceedsAndLogsEveryFailure()
+    {
+        var dropped = AppTestData.Attached(AppTestData.Photo("p4"), "room-1", 3);
+        _photosById["p4"] = dropped;
+        _removedPhotos = new[] { dropped };
+        _storage.DeleteFailure = new IOException("disk full");
+
+        var result = await _useCase.ExecuteAsync(Command(ifMatch: "\"3\"", "p1", "p2", "p3"));
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(result.Listing.PhotoIds, Is.EqualTo(new[] { "p1", "p2", "p3" }),
+                "DB là source of truth; lỗi xoá file sau commit là best-effort.");
+            Assert.That(_logger.Entries, Has.Count.EqualTo(3), "Mỗi lỗi xoá file phải được log.");
+            Assert.That(_logger.Entries.All(entry => entry.Level == LogLevel.Warning), Is.True);
+            Assert.That(_logger.Entries.Any(entry =>
+                    entry.Message.Contains("rooms/2026/11/p4/", StringComparison.Ordinal)
+                    && entry.Message.Contains("IOException", StringComparison.Ordinal)),
+                Is.True);
+        });
     }
 
     [Test]

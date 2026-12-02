@@ -1,3 +1,4 @@
+using Microsoft.Extensions.Logging;
 using RoomToRentRadar.Domain.Exceptions;
 using RoomToRentRadar.Ports.Contracts.Common;
 using RoomToRentRadar.Ports.Inbound.UseCases.Photos;
@@ -10,19 +11,26 @@ namespace RoomToRentRadar.Application.UseCases.Photos;
 /// <c>operationId: deletePhoto</c> (BR-MED-03): only the uploader may delete, and only while the photo
 /// is still unattached. A foreign or missing photo is a 404 (anti-IDOR, GUARDRAILS §1.5.6), an attached
 /// photo a 409 <c>INVALID_STATE_TRANSITION</c>; the files are removed best-effort after the row is gone.
+/// File deletion failures are logged, not thrown, because the database is the source of truth.
 /// </summary>
 public sealed class DeletePhotoUseCase : IDeletePhotoUseCase
 {
     private readonly IRoomPhotoRepository _photoRepository;
     private readonly IPhotoStoragePort _storage;
+    private readonly ILogger<DeletePhotoUseCase> _logger;
 
-    public DeletePhotoUseCase(IRoomPhotoRepository photoRepository, IPhotoStoragePort storage)
+    public DeletePhotoUseCase(
+        IRoomPhotoRepository photoRepository,
+        IPhotoStoragePort storage,
+        ILogger<DeletePhotoUseCase> logger)
     {
         ArgumentNullException.ThrowIfNull(photoRepository);
         ArgumentNullException.ThrowIfNull(storage);
+        ArgumentNullException.ThrowIfNull(logger);
 
         _photoRepository = photoRepository;
         _storage = storage;
+        _logger = logger;
     }
 
     public async Task ExecuteAsync(string userId, string photoId, CancellationToken ct = default)
@@ -50,7 +58,15 @@ public sealed class DeletePhotoUseCase : IDeletePhotoUseCase
             default:
                 if (attempt.Photo is not null)
                 {
-                    await PhotoFileCleanup.DeleteAsync(_storage, attempt.Photo).ConfigureAwait(false);
+                    var failures = await PhotoFileCleanup.DeleteAsync(_storage, attempt.Photo).ConfigureAwait(false);
+                    foreach (var failure in failures)
+                    {
+                        _logger.LogWarning(
+                            "Failed to delete media file {StorageKey} for photo {PhotoId}: {ExceptionType}",
+                            failure.StorageKey,
+                            attempt.Photo.Id,
+                            failure.ExceptionType);
+                    }
                 }
 
                 break;

@@ -1,3 +1,4 @@
+using Microsoft.Extensions.Logging;
 using RoomToRentRadar.Application.Mappers;
 using RoomToRentRadar.Application.UseCases.Photos;
 using RoomToRentRadar.Domain.Enums;
@@ -29,6 +30,7 @@ public sealed class UpdateListingUseCase : IUpdateListingUseCase
     private readonly IPhotoStoragePort _storage;
     private readonly ITravelTimeCacheRepository _travelTimeCacheRepository;
     private readonly IClock _clock;
+    private readonly ILogger<UpdateListingUseCase> _logger;
 
     public UpdateListingUseCase(
         IRoomRepository roomRepository,
@@ -36,7 +38,8 @@ public sealed class UpdateListingUseCase : IUpdateListingUseCase
         IUnitOfWork unitOfWork,
         IPhotoStoragePort storage,
         ITravelTimeCacheRepository travelTimeCacheRepository,
-        IClock clock)
+        IClock clock,
+        ILogger<UpdateListingUseCase> logger)
     {
         ArgumentNullException.ThrowIfNull(roomRepository);
         ArgumentNullException.ThrowIfNull(photoRepository);
@@ -44,6 +47,7 @@ public sealed class UpdateListingUseCase : IUpdateListingUseCase
         ArgumentNullException.ThrowIfNull(storage);
         ArgumentNullException.ThrowIfNull(travelTimeCacheRepository);
         ArgumentNullException.ThrowIfNull(clock);
+        ArgumentNullException.ThrowIfNull(logger);
 
         _roomRepository = roomRepository;
         _photoRepository = photoRepository;
@@ -51,6 +55,7 @@ public sealed class UpdateListingUseCase : IUpdateListingUseCase
         _storage = storage;
         _travelTimeCacheRepository = travelTimeCacheRepository;
         _clock = clock;
+        _logger = logger;
     }
 
     public async Task<MyListingDetailDto> ExecuteAsync(UpdateListingCommand command, CancellationToken ct = default)
@@ -104,8 +109,16 @@ public sealed class UpdateListingUseCase : IUpdateListingUseCase
             innerCt => UpdateRoomAndPhotosAsync(command.LandlordId, room, photos.OrderedIds, removedPhotos, pinMoved, innerCt),
             ct).ConfigureAwait(false);
 
-        // After commit: the rows are gone, so a failed file delete must not fail the request.
-        await PhotoFileCleanup.DeleteManyAsync(_storage, removedPhotos).ConfigureAwait(false);
+        // After commit: the rows are gone, so a failed file delete is logged, never thrown.
+        var cleanupFailures = await PhotoFileCleanup.DeleteManyAsync(_storage, removedPhotos).ConfigureAwait(false);
+        foreach (var failure in cleanupFailures)
+        {
+            // Relative key and exception type only: no absolute paths, bytes or secrets.
+            _logger.LogWarning(
+                "Failed to delete media file {StorageKey}: {ExceptionType}",
+                failure.StorageKey,
+                failure.ExceptionType);
+        }
 
         var storedPhotos = await _photoRepository.ListByRoomAsync(room.Id, ct).ConfigureAwait(false);
         return LandlordListingMapper.ToDetail(room, storedPhotos, _storage);

@@ -7,6 +7,7 @@ using RoomToRentRadar.Ports.Contracts.Requests.Listings;
 using RoomToRentRadar.Ports.Contracts.Responses.Rooms;
 using RoomToRentRadar.Ports.Outbound.ExternalServices;
 using RoomToRentRadar.Ports.Outbound.Transactions;
+using RoomToRentRadarUnitTests.Fixtures.Images;
 
 namespace RoomToRentRadarUnitTests.Application;
 
@@ -55,39 +56,16 @@ internal sealed class FakePhotoStorage : IPhotoStoragePort
     public string GetPublicUrl(string storageKey) => "https://media.test/" + storageKey;
 }
 
-/// <summary>Builders shared by the US08 application tests (real magic-byte images, ERD §4.8 photos).</summary>
+/// <summary>Builders shared by the US08 application tests (real structural images, ERD §4.8 photos).</summary>
 internal static class AppTestData
 {
     public static readonly DateTime Now = DateTime.UtcNow;
 
-    public static byte[] Jpeg(int width = 1280, int height = 720)
-    {
-        using var stream = new MemoryStream();
-        stream.Write([0xFF, 0xD8]);
-        // APP0: skipped by ImageHeaderReader and copied verbatim by the EXIF stripper.
-        stream.Write([0xFF, 0xE0, 0x00, 0x10, 0x4A, 0x46, 0x49, 0x46, 0x00, 0x01, 0x01, 0x00, 0x00, 0x01, 0x00, 0x01, 0x00, 0x00]);
-        // SOF0 carries precision + height + width.
-        stream.Write([0xFF, 0xC0, 0x00, 0x11, 0x08, (byte)(height >> 8), (byte)height, (byte)(width >> 8), (byte)width, 0x03]);
-        stream.Write(new byte[9]);
-        stream.Write([0xFF, 0xD9]);
-        return stream.ToArray();
-    }
+    /// <summary>Structurally valid JPEG (SOI, segments, SOF2, SOS, entropy data, EOI) at the requested size.</summary>
+    public static byte[] Jpeg(int width = 1280, int height = 720) => ImageFixtures.Jpeg(width, height);
 
-    public static byte[] Png(int width = 800, int height = 600)
-    {
-        using var stream = new MemoryStream();
-        stream.Write([0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A]);
-        stream.Write([0x00, 0x00, 0x00, 0x0D]);
-        stream.Write("IHDR"u8);
-        stream.Write([(byte)(width >> 24), (byte)(width >> 16), (byte)(width >> 8), (byte)width]);
-        stream.Write([(byte)(height >> 24), (byte)(height >> 16), (byte)(height >> 8), (byte)height]);
-        stream.Write([0x08, 0x02, 0x00, 0x00, 0x00]);
-        stream.Write(new byte[4]); // CRC (not validated by the header reader)
-        stream.Write([0x00, 0x00, 0x00, 0x00]);
-        stream.Write("IEND"u8);
-        stream.Write(new byte[4]);
-        return stream.ToArray();
-    }
+    /// <summary>Structurally valid PNG (signature, IHDR, IDAT, IEND with correct CRC-32) at the requested size.</summary>
+    public static byte[] Png(int width = 800, int height = 600) => ImageFixtures.Png(width, height);
 
     public static RoomPhoto Photo(
         string id,
