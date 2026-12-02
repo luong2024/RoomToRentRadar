@@ -40,6 +40,7 @@ public sealed class NearbyEndpointTests
             // the quota guard singleton would otherwise reject calls past its budget.
             services.Configure<NearbyOptions>(options =>
             {
+                options.PlacesApiKey = "test-key";
                 options.RateLimitPerMinute = 1000;
                 options.DailyCallBudget = 100_000;
             });
@@ -537,7 +538,8 @@ public sealed class NearbyEndpointTests
         var cacheKey = NearbyCacheKey.Build(
             GeohashCell.Encode(ListingLat, ListingLng),
             radius,
-            categories);
+            categories,
+            "google");
 
         await using var scope = _factory.Services.CreateAsyncScope();
         var dbContext = scope.ServiceProvider.GetRequiredService<AppDbContext>();
@@ -602,7 +604,13 @@ public sealed class NearbyRateLimitTests
     public async Task OneTimeSetUp()
     {
         _factory = new ListingsApiFactory(services =>
-            services.Configure<NearbyOptions>(options => options.RateLimitPerMinute = 2));
+            services.Configure<NearbyOptions>(options =>
+            {
+                // The real provider is resolved here: keeping it on Google without a key makes it
+                // answer null immediately, so this fixture never reaches the network.
+                options.Provider = "google";
+                options.RateLimitPerMinute = 2;
+            }));
         await _factory.InitializeDatabaseAsync();
         _client = _factory.CreateClient();
     }

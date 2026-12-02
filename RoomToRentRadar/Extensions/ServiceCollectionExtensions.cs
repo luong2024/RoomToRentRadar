@@ -55,6 +55,7 @@ public static class ServiceCollectionExtensions
         services.AddSingleton<IRoomComparisonStore, RoomComparisonStore>();
         services.AddApiClient<ITravelEstimatesClient, TravelEstimatesClient>(TimeSpan.FromSeconds(15));
         services.AddApiClient<INearbyAmenitiesClient, NearbyAmenitiesClient>(TimeSpan.FromSeconds(15));
+        services.AddApiClient<IAmenitiesApiClient, AmenitiesApiClient>(TimeSpan.FromSeconds(15));
         services.AddSingleton<ISavedAreaSearchStore>(provider => new FileSavedAreaSearchStore(
             FileSystem.AppDataDirectory, provider.GetRequiredService<IPreferences>()));
         services.AddSingleton<INavigationService, ShellNavigationService>();

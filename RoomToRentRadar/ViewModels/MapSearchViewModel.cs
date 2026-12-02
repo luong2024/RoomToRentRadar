@@ -23,6 +23,7 @@ public partial class MapSearchViewModel : ObservableObject
     private readonly IListingsApiClient _listingsApiClient;
     private readonly MapNotificationsController _notifications;
     private readonly MapSavedAreaController _savedAreas;
+    private readonly MapAmenitiesController? _amenities;
     private readonly IErrorHandler _errorHandler;
     private CancellationTokenSource? _searchCts;
     private readonly INavigationService? _navigationService;
@@ -38,7 +39,7 @@ public partial class MapSearchViewModel : ObservableObject
         ISavedAreaSearchStore savedAreaStore,
         IErrorHandler errorHandler,
         INavigationService? navigationService = null,
-        INearbyAmenitiesClient? nearbyAmenitiesClient = null)
+        IAmenitiesApiClient? amenitiesApiClient = null)
     {
         _listingsApiClient = listingsApiClient;
         _notifications = new MapNotificationsController(
@@ -47,12 +48,13 @@ public partial class MapSearchViewModel : ObservableObject
             message => StatusMessage = message);
         _notifications.PropertyChanged += OnNotificationsPropertyChanged;
         _savedAreas = new MapSavedAreaController(savedSearchesApiClient, savedAreaStore);
+        _amenities = amenitiesApiClient is null ? null : new MapAmenitiesController(amenitiesApiClient);
+        if (_amenities is not null)
+        {
+            _amenities.PropertyChanged += OnAmenitiesPropertyChanged;
+        }
         _errorHandler = errorHandler;
         _navigationService = navigationService;
-
-        Amenities = new MapAmenitiesController(nearbyAmenitiesClient);
-        Amenities.MarkersChanged += OnAmenitiesMarkersChanged;
-        Amenities.PropertyChanged += OnAmenitiesPropertyChanged;
 
         TryLoadSavedAreas();
     }
@@ -71,21 +73,9 @@ public partial class MapSearchViewModel : ObservableObject
 
     public ObservableCollection<MapNotificationItem> Notifications => _notifications.Items;
 
-    public MapAmenitiesController Amenities { get; }
+    public MapAmenitiesController? Amenities => _amenities;
 
-    public IReadOnlyList<MapAmenityFilter> AmenityFilters => Amenities.Filters;
-
-    public bool ShowAmenityLegend => Amenities.HasLoadedItems;
-
-    public bool HasSelectedAmenity => Amenities.HasSelectedAmenity;
-
-    public bool ShowAmenityCard => HasSelectedAmenity && !IsSavedPanelOpen && !IsNotificationsPanelOpen;
-
-    public string SelectedAmenityTitle => Amenities.SelectedMarker?.Title ?? "";
-
-    public string SelectedAmenityDetail => Amenities.SelectedMarker?.Detail ?? "";
-
-    public IRelayCommand CloseAmenityCommand => Amenities.CloseCommand;
+    public IReadOnlyList<MapAmenityFilterChip> AmenityChips => _amenities?.Chips ?? [];
 
     public IReadOnlyList<MapSortOption> SortOptions { get; } = MapSortOption.All;
 
@@ -123,6 +113,11 @@ public partial class MapSearchViewModel : ObservableObject
     public partial MapListingItem? SelectedListing { get; set; }
 
     [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(HasSelectedAmenity))]
+    [NotifyPropertyChangedFor(nameof(ShowAmenityPreview))]
+    public partial MapAmenityMarkerItem? SelectedAmenity { get; set; }
+
+    [ObservableProperty]
     public partial int SelectedSortIndex { get; set; } = 1;
 
     [ObservableProperty]
@@ -152,7 +147,29 @@ public partial class MapSearchViewModel : ObservableObject
     public bool HasSelection => SelectedListing is not null;
 
     /// <summary>The preview and the saved-area panel share the bottom corner on phones.</summary>
-    public bool ShowPreviewCard => HasSelection && !IsSavedPanelOpen && !IsNotificationsPanelOpen;
+    public bool ShowPreviewCard => HasSelection && SelectedAmenity is null
+        && !IsSavedPanelOpen && !IsNotificationsPanelOpen;
+
+    public bool HasSelectedAmenity => SelectedAmenity is not null;
+
+    public bool ShowAmenityPreview => HasSelectedAmenity
+        && !IsSavedPanelOpen && !IsNotificationsPanelOpen;
+
+    public bool AmenityLayerEnabled => _amenities?.IsEnabled ?? false;
+
+    public bool ShowAmenityFilters => AmenityLayerEnabled && !IsDrawing;
+
+    public bool IsAmenityLoading => _amenities?.IsLoading ?? false;
+
+    public string AmenityStatusText => _amenities?.StatusMessage ?? "";
+
+    public bool HasAmenityStatus => !string.IsNullOrWhiteSpace(AmenityStatusText);
+
+    public string AmenityAttribution => _amenities?.Attribution ?? "";
+
+    public bool HasAmenityAttribution => !string.IsNullOrWhiteSpace(AmenityAttribution);
+
+    public bool IsAmenityDataStale => _amenities?.IsStale ?? false;
 
     public bool HasResults => Listings.Count > 0;
 
@@ -195,6 +212,7 @@ public partial class MapSearchViewModel : ObservableObject
         OnPropertyChanged(nameof(CanFinishDrawing));
         OnPropertyChanged(nameof(CanSaveCurrentArea));
         OnPropertyChanged(nameof(ShowSearchButton));
+        OnPropertyChanged(nameof(ShowAmenityFilters));
         NotifyPresentationChanged();
     }
 
@@ -206,25 +224,37 @@ public partial class MapSearchViewModel : ObservableObject
 
     partial void OnSelectedListingChanged(MapListingItem? value)
     {
-        if (value is not null)
-            Amenities.Select(null);
+        if (value is not null && SelectedAmenity is not null)
+        {
+            SelectedAmenity = null;
+        }
 
         OnPropertyChanged(nameof(HasSelection));
         OnPropertyChanged(nameof(ShowPreviewCard));
         MapDataChanged?.Invoke(this, EventArgs.Empty);
     }
 
+    partial void OnSelectedAmenityChanged(MapAmenityMarkerItem? value)
+    {
+        if (value is not null && SelectedListing is not null)
+        {
+            SelectedListing = null;
+        }
+
+        MapDataChanged?.Invoke(this, EventArgs.Empty);
+    }
+
     partial void OnIsSavedPanelOpenChanged(bool value)
     {
         OnPropertyChanged(nameof(ShowPreviewCard));
-        OnPropertyChanged(nameof(ShowAmenityCard));
+        OnPropertyChanged(nameof(ShowAmenityPreview));
         NotifyPresentationChanged();
     }
 
     partial void OnIsNotificationsPanelOpenChanged(bool value)
     {
         OnPropertyChanged(nameof(ShowPreviewCard));
-        OnPropertyChanged(nameof(ShowAmenityCard));
+        OnPropertyChanged(nameof(ShowAmenityPreview));
         NotifyPresentationChanged();
     }
 
@@ -291,7 +321,6 @@ public partial class MapSearchViewModel : ObservableObject
     private void StartDrawing()
     {
         CancelPendingSearch();
-        Amenities.Select(null);
         Draft.Clear();
         ClearResults();
         _areaRejected = false;
@@ -585,6 +614,45 @@ public partial class MapSearchViewModel : ObservableObject
     private void ClearSelection() => SelectedListing = null;
 
     [RelayCommand]
+    private void ClearAmenitySelection() => SelectedAmenity = null;
+
+    [RelayCommand]
+    private void ToggleAmenityLayer()
+    {
+        if (_amenities is null)
+        {
+            return;
+        }
+
+        _amenities.SetEnabled(!_amenities.IsEnabled);
+        if (!_amenities.IsEnabled)
+        {
+            SelectedAmenity = null;
+        }
+    }
+
+    [RelayCommand]
+    private void ToggleAmenityCategory(MapAmenityFilterChip? chip)
+    {
+        if (chip is null)
+        {
+            return;
+        }
+
+        _amenities?.ToggleCategory(chip.Category);
+    }
+
+    public void SelectAmenity(MapAmenityMarkerItem marker) => SelectedAmenity = marker;
+
+    public bool IsAmenitySelected(MapAmenityMarkerItem marker)
+        => SelectedAmenity?.Id == marker.Id;
+
+    public void RefreshAmenitiesForViewport(double lat, double lng)
+        => _amenities?.UpdateViewport(lat, lng);
+
+    public void CancelAmenityRefresh() => _amenities?.Cancel();
+
+    [RelayCommand]
     private void ToggleSavedAreas()
     {
         if (!IsSavedPanelOpen)
@@ -592,18 +660,30 @@ public partial class MapSearchViewModel : ObservableObject
         IsSavedPanelOpen = !IsSavedPanelOpen;
     }
 
-    private void OnAmenitiesMarkersChanged(object? sender, EventArgs e)
-        => OnPropertyChanged(nameof(ShowAmenityLegend));
-
     private void OnAmenitiesPropertyChanged(object? sender, System.ComponentModel.PropertyChangedEventArgs e)
     {
-        if (e.PropertyName != nameof(MapAmenitiesController.SelectedMarker))
-            return;
-
-        OnPropertyChanged(nameof(HasSelectedAmenity));
-        OnPropertyChanged(nameof(ShowAmenityCard));
-        OnPropertyChanged(nameof(SelectedAmenityTitle));
-        OnPropertyChanged(nameof(SelectedAmenityDetail));
+        switch (e.PropertyName)
+        {
+            case nameof(MapAmenitiesController.IsEnabled):
+                OnPropertyChanged(nameof(AmenityLayerEnabled));
+                OnPropertyChanged(nameof(ShowAmenityFilters));
+                MapDataChanged?.Invoke(this, EventArgs.Empty);
+                break;
+            case nameof(MapAmenitiesController.IsLoading):
+                OnPropertyChanged(nameof(IsAmenityLoading));
+                break;
+            case nameof(MapAmenitiesController.StatusMessage):
+                OnPropertyChanged(nameof(AmenityStatusText));
+                OnPropertyChanged(nameof(HasAmenityStatus));
+                break;
+            case nameof(MapAmenitiesController.Attribution):
+                OnPropertyChanged(nameof(AmenityAttribution));
+                OnPropertyChanged(nameof(HasAmenityAttribution));
+                break;
+            case nameof(MapAmenitiesController.IsStale):
+                OnPropertyChanged(nameof(IsAmenityDataStale));
+                break;
+        }
     }
 
     private void OnNotificationsPropertyChanged(object? sender, System.ComponentModel.PropertyChangedEventArgs e)

@@ -74,7 +74,11 @@ public sealed class NearbyAmenitiesService(
 
         foreach (var plan in plans)
         {
-            var cacheKey = NearbyCacheKey.Build(geohash, plan.RadiusKm, plan.Categories);
+            var cacheKey = NearbyCacheKey.Build(
+                geohash,
+                plan.RadiusKm,
+                plan.Categories,
+                options.Value.ProviderKey);
             var (payload, refreshed) = await LoadAsync(
                 cacheKey,
                 geohash,
@@ -108,7 +112,7 @@ public sealed class NearbyAmenitiesService(
             hasData ? oldestFetchedAtUtc ?? nowUtc : nowUtc,
             hasData && anyStale,
             !hasData,
-            hasData ? options.Value.Attribution : null,
+            hasData ? options.Value.ResolvedAttribution : null,
             groups);
     }
 
@@ -169,7 +173,7 @@ public sealed class NearbyAmenitiesService(
                         fetchedAtUtc,
                         expiresAtUtc,
                         staleUntilUtc,
-                        options.Value.Attribution),
+                        options.Value.ResolvedAttribution),
                     cancellationToken);
 
                 return (new ServedPayload(items, fetchedAtUtc, Stale: false), true);

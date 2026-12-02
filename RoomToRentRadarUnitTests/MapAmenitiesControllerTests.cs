@@ -8,336 +8,393 @@ namespace RoomToRentRadarUnitTests;
 [TestFixture]
 public class MapAmenitiesControllerTests
 {
-    private const double AnchorLat = 10.703;
-    private const double AnchorLng = 106.703;
+    private const double CentreLat = 10.703;
+    private const double CentreLng = 106.703;
 
     [Test]
-    public async Task Refresh_LoadsGroupsIntoMarkers()
+    public void NewController_EnablesAllSixCategoryChips()
     {
-        var client = new FakeNearbyAmenitiesClient
-        {
-            Result = FoundResult(
-                new NearbyAmenityGroupDto(AmenityCategory.Education, 3,
-                    [Item("ĐH Bách Khoa", AmenityCategory.Education, 400, 10.704, 106.704)]),
-                new NearbyAmenityGroupDto(AmenityCategory.Shopping, 2,
-                    [Item("Co.opmart", AmenityCategory.Shopping, 900, 10.702, 106.702, "123 Nguyễn Trãi")]))
-        };
-        var controller = new MapAmenitiesController(client);
-
-        controller.UpdateView(AnchorLat, AnchorLng, radiusKm: 2, clusterPrecision: 7);
-        await controller.RefreshAsync();
+        var controller = CreateController(out _);
 
         Assert.Multiple(() =>
         {
-            Assert.That(controller.HasLoadedItems, Is.True);
-            Assert.That(controller.HasMarkers, Is.True);
-            Assert.That(controller.Markers, Has.Count.EqualTo(2));
-            Assert.That(controller.Markers[0].Title, Is.EqualTo("ĐH Bách Khoa"));
-            Assert.That(controller.Markers[0].Detail, Is.EqualTo("Giáo dục"));
-            Assert.That(controller.Markers[0].Category, Is.EqualTo(AmenityCategory.Education));
-            Assert.That(controller.Markers[0].Count, Is.EqualTo(1));
-            Assert.That(controller.Markers[1].Detail, Is.EqualTo("123 Nguyễn Trãi"));
-        });
-    }
-
-    [Test]
-    public async Task Refresh_SameViewport_RequestsOnce()
-    {
-        var client = new FakeNearbyAmenitiesClient { Result = FoundResult(SchoolGroup()) };
-        var controller = new MapAmenitiesController(client);
-
-        controller.UpdateView(AnchorLat, AnchorLng, radiusKm: 2, clusterPrecision: 7);
-        await controller.RefreshAsync();
-        await controller.RefreshAsync();
-
-        Assert.That(client.Calls, Has.Count.EqualTo(1));
-    }
-
-    [Test]
-    public async Task Refresh_NewViewport_ReplacesMarkers()
-    {
-        var client = new FakeNearbyAmenitiesClient { Result = FoundResult(SchoolGroup()) };
-        var controller = new MapAmenitiesController(client);
-        controller.UpdateView(AnchorLat, AnchorLng, radiusKm: 2, clusterPrecision: 7);
-        await controller.RefreshAsync();
-
-        client.Result = FoundResult(
-            new NearbyAmenityGroupDto(AmenityCategory.Health, 3,
-                [Item("Bệnh viện Đại học Y", AmenityCategory.Health, 1200, 10.71, 106.71)]));
-        controller.UpdateView(10.79, 106.70, radiusKm: 2, clusterPrecision: 7);
-        await controller.RefreshAsync();
-
-        Assert.Multiple(() =>
-        {
-            Assert.That(client.Calls, Has.Count.EqualTo(2));
-            Assert.That(controller.Markers, Has.Count.EqualTo(1));
-            Assert.That(controller.Markers[0].Title, Is.EqualTo("Bệnh viện Đại học Y"));
-        });
-    }
-
-    [Test]
-    public async Task Refresh_WhenRateLimited_KeepsPreviousMarkers()
-    {
-        var client = new FakeNearbyAmenitiesClient { Result = FoundResult(SchoolGroup()) };
-        var controller = new MapAmenitiesController(client);
-        controller.UpdateView(AnchorLat, AnchorLng, radiusKm: 2, clusterPrecision: 7);
-        await controller.RefreshAsync();
-
-        client.Result = new NearbyAmenitiesFetchResult(
-            NearbyAmenitiesFetchOutcome.RateLimited,
-            null,
-            TimeSpan.FromSeconds(30));
-        controller.UpdateView(10.79, 106.70, radiusKm: 2, clusterPrecision: 7);
-        await controller.RefreshAsync();
-
-        Assert.Multiple(() =>
-        {
-            Assert.That(client.Calls, Has.Count.EqualTo(2));
-            Assert.That(controller.Markers, Has.Count.EqualTo(1));
-            Assert.That(controller.Markers[0].Title, Is.EqualTo("ĐH Bách Khoa"));
-        });
-    }
-
-    [Test]
-    public async Task Refresh_WhenClientFails_KeepsMarkersAndRetriesNextTime()
-    {
-        var client = new FakeNearbyAmenitiesClient { Exception = new HttpRequestException("network down") };
-        var controller = new MapAmenitiesController(client);
-        controller.UpdateView(AnchorLat, AnchorLng, radiusKm: 2, clusterPrecision: 7);
-
-        await controller.RefreshAsync();
-
-        client.Exception = null;
-        client.Result = FoundResult(SchoolGroup());
-        await controller.RefreshAsync();
-
-        Assert.Multiple(() =>
-        {
-            Assert.That(client.Calls, Has.Count.EqualTo(2));
-            Assert.That(controller.Markers, Has.Count.EqualTo(1));
-        });
-    }
-
-    [Test]
-    public async Task ToggleFilter_HidesAndRestoresCategory()
-    {
-        var client = new FakeNearbyAmenitiesClient
-        {
-            Result = FoundResult(
-                SchoolGroup(),
-                new NearbyAmenityGroupDto(AmenityCategory.Transport, 1.5,
-                    [Item("Bến xe Chợ Lớn", AmenityCategory.Transport, 900, 10.702, 106.702)]))
-        };
-        var controller = new MapAmenitiesController(client);
-        controller.UpdateView(AnchorLat, AnchorLng, radiusKm: 2, clusterPrecision: 7);
-        await controller.RefreshAsync();
-
-        var schoolFilter = controller.Filters.Single(filter => filter.Category == AmenityCategory.Education);
-        schoolFilter.ToggleCommand.Execute(null);
-
-        Assert.Multiple(() =>
-        {
-            Assert.That(schoolFilter.IsEnabled, Is.False);
-            Assert.That(controller.Markers, Has.Count.EqualTo(1));
-            Assert.That(controller.Markers[0].Category, Is.EqualTo(AmenityCategory.Transport));
-            Assert.That(client.Calls, Has.Count.EqualTo(1));
-        });
-
-        schoolFilter.ToggleCommand.Execute(null);
-        Assert.That(controller.Markers, Has.Count.EqualTo(2));
-    }
-
-    [Test]
-    public async Task LowPrecision_ClustersItemsInOneCell()
-    {
-        var first = Item("Trường A", AmenityCategory.Education, 100, 10.70310, 106.70310);
-        var second = Item("Trường B", AmenityCategory.Education, 160, 10.70320, 106.70320);
-        var client = new FakeNearbyAmenitiesClient
-        {
-            Result = FoundResult(new NearbyAmenityGroupDto(AmenityCategory.Education, 3, [first, second]))
-        };
-        var controller = new MapAmenitiesController(client);
-
-        controller.UpdateView(AnchorLat, AnchorLng, radiusKm: 2, clusterPrecision: 6);
-        await controller.RefreshAsync();
-
-        Assert.Multiple(() =>
-        {
-            Assert.That(GeohashCell.Encode(first.Latitude, first.Longitude, 6),
-                Is.EqualTo(GeohashCell.Encode(second.Latitude, second.Longitude, 6)));
-            Assert.That(controller.Markers, Has.Count.EqualTo(1));
-            Assert.That(controller.Markers[0].Count, Is.EqualTo(2));
-            Assert.That(controller.Markers[0].Title, Is.EqualTo("2 địa điểm"));
-            Assert.That(controller.Markers[0].Detail, Is.EqualTo("Trường A, Trường B"));
-            Assert.That(controller.Markers[0].Category, Is.Null);
-            Assert.That(controller.Markers[0].Latitude,
-                Is.EqualTo((first.Latitude + second.Latitude) / 2).Within(1e-9));
-        });
-
-        controller.UpdateView(AnchorLat, AnchorLng, radiusKm: 2, clusterPrecision: 7);
-
-        Assert.Multiple(() =>
-        {
-            Assert.That(client.Calls, Has.Count.EqualTo(1));
-            Assert.That(controller.Markers, Has.Count.EqualTo(2));
-            Assert.That(controller.Markers.Select(marker => marker.Title),
-                Is.EqualTo(new[] { "Trường A", "Trường B" }));
-        });
-    }
-
-    [Test]
-    public async Task Refresh_CapsMarkersAtLimit()
-    {
-        var items = Enumerable.Range(0, MapAmenitiesController.MarkerLimit + 50)
-            .Select(index => Item($"Trường {index}", AmenityCategory.Education, 100 + index, 10.703, 106.703))
-            .ToList();
-        var client = new FakeNearbyAmenitiesClient
-        {
-            Result = FoundResult(new NearbyAmenityGroupDto(AmenityCategory.Education, 3, items))
-        };
-        var controller = new MapAmenitiesController(client);
-
-        controller.UpdateView(AnchorLat, AnchorLng, radiusKm: 2, clusterPrecision: 7);
-        await controller.RefreshAsync();
-
-        Assert.That(controller.Markers, Has.Count.EqualTo(MapAmenitiesController.MarkerLimit));
-    }
-
-    [Test]
-    public async Task SelectingAMarker_ThenItsFilterOff_ClearsTheSelection()
-    {
-        var client = new FakeNearbyAmenitiesClient { Result = FoundResult(SchoolGroup()) };
-        var controller = new MapAmenitiesController(client);
-        controller.UpdateView(AnchorLat, AnchorLng, radiusKm: 2, clusterPrecision: 7);
-        await controller.RefreshAsync();
-
-        controller.Select(controller.Markers[0]);
-
-        Assert.That(controller.HasSelectedAmenity, Is.True);
-
-        var schoolFilter = controller.Filters.Single(filter => filter.Category == AmenityCategory.Education);
-        schoolFilter.ToggleCommand.Execute(null);
-
-        Assert.That(controller.HasSelectedAmenity, Is.False);
-    }
-
-    [Test]
-    public async Task CloseCommand_ClearsTheSelection()
-    {
-        var client = new FakeNearbyAmenitiesClient { Result = FoundResult(SchoolGroup()) };
-        var controller = new MapAmenitiesController(client);
-        controller.UpdateView(AnchorLat, AnchorLng, radiusKm: 2, clusterPrecision: 7);
-        await controller.RefreshAsync();
-        controller.Select(controller.Markers[0]);
-
-        controller.CloseCommand.Execute(null);
-
-        Assert.That(controller.HasSelectedAmenity, Is.False);
-    }
-
-    [Test]
-    public void Refresh_WhenCancelled_EndsQuietly()
-    {
-        var requestStarted = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
-        var client = new FakeNearbyAmenitiesClient
-        {
-            Handler = async (_, _, _, cancellationToken) =>
+            Assert.That(controller.Chips.Select(chip => chip.Category), Is.EqualTo(new[]
             {
-                requestStarted.TrySetResult();
-                await Task.Delay(Timeout.Infinite, cancellationToken);
-                return FoundResult(SchoolGroup());
-            }
-        };
-        var controller = new MapAmenitiesController(client);
-        controller.UpdateView(AnchorLat, AnchorLng, radiusKm: 2, clusterPrecision: 7);
-        using var cts = new CancellationTokenSource();
-
-        var refresh = controller.RefreshAsync(cts.Token);
-        requestStarted.Task.GetAwaiter().GetResult();
-        cts.Cancel();
-
-        Assert.DoesNotThrowAsync(async () => await refresh);
-        Assert.That(client.Calls[0].CancellationToken.IsCancellationRequested, Is.True);
+                AmenityCategory.Education,
+                AmenityCategory.Shopping,
+                AmenityCategory.Transport,
+                AmenityCategory.Health,
+                AmenityCategory.Administration,
+                AmenityCategory.FoodLeisure
+            }));
+            Assert.That(controller.Chips.All(chip => chip.IsSelected), Is.True);
+            Assert.That(controller.IsEnabled, Is.True);
+            Assert.That(controller.Markers, Is.Empty);
+            Assert.That(controller.HasMarkers, Is.False);
+            Assert.That(controller.HasStatus, Is.False);
+            Assert.That(controller.PendingRefresh.IsCompleted, Is.True);
+        });
     }
 
     [Test]
-    public void Refresh_WithoutClient_IsNoOp()
+    public void ChipLabels_UseVietnameseCategoryTitles()
     {
-        var controller = new MapAmenitiesController(client: null);
-        controller.UpdateView(AnchorLat, AnchorLng, radiusKm: 2, clusterPrecision: 7);
+        var controller = CreateController(out _);
 
-        Assert.DoesNotThrowAsync(async () => await controller.RefreshAsync());
-        Assert.That(controller.HasMarkers, Is.False);
+        Assert.That(
+            controller.Chips.Select(chip => chip.Label),
+            Is.EqualTo(new[]
+            {
+                "Giáo dục", "Mua sắm", "Giao thông", "Y tế", "Hành chính", "Ăn uống & giải trí"
+            }));
     }
 
-    [TestCase(0.1, 0.5)]
-    [TestCase(9, 5)]
-    public void UpdateView_ClampsTheRadiusToTheApiRange(double requested, double expected)
+    [Test]
+    public async Task ViewportRefresh_LoadsMarkersOrderedByDistanceAndCapped()
     {
-        var controller = new MapAmenitiesController(client: null);
+        var items = Enumerable.Range(0, 70)
+            .Select(index => Item($"Điểm {index:00}", AmenityCategory.Education, 0.1 + index * 0.01))
+            .ToArray();
+        var controller = CreateController(out var client);
+        client.Result = Found(Group(AmenityCategory.Education, 3d, items));
 
-        controller.UpdateView(AnchorLat, AnchorLng, requested, clusterPrecision: 7);
+        await controller.RequestRefreshAsync(CentreLat, CentreLng);
 
-        Assert.That(controller.RadiusKm, Is.EqualTo(expected));
+        Assert.Multiple(() =>
+        {
+            Assert.That(client.Calls, Has.Count.EqualTo(1));
+            Assert.That(client.Calls[0].Lat, Is.EqualTo(CentreLat));
+            Assert.That(client.Calls[0].Lng, Is.EqualTo(CentreLng));
+            Assert.That(client.Calls[0].Categories, Is.EqualTo(new[]
+            {
+                AmenityCategory.Education,
+                AmenityCategory.Shopping,
+                AmenityCategory.Transport,
+                AmenityCategory.Health,
+                AmenityCategory.Administration,
+                AmenityCategory.FoodLeisure
+            }));
+            Assert.That(controller.Markers, Has.Count.EqualTo(MapAmenitiesController.MaximumMarkers));
+            Assert.That(controller.HasMarkers, Is.True);
+            Assert.That(
+                controller.Markers.Select(marker => marker.DistanceKm),
+                Is.Ordered.Ascending);
+            Assert.That(controller.Markers[0].Name, Is.EqualTo("Điểm 00"));
+            Assert.That(controller.Attribution, Is.EqualTo("Powered by Google"));
+            Assert.That(controller.HasAttribution, Is.True);
+            Assert.That(controller.IsStale, Is.False);
+            Assert.That(controller.StatusMessage, Is.Null);
+            Assert.That(controller.IsLoading, Is.False);
+        });
     }
 
-    private static NearbyAmenityGroupDto SchoolGroup()
-        => new(AmenityCategory.Education, 3,
-            [Item("ĐH Bách Khoa", AmenityCategory.Education, 400, 10.704, 106.704)]);
+    [Test]
+    public async Task RapidViewportUpdates_DebounceIntoASingleRequestForTheLatestCentre()
+    {
+        var controller = CreateController(out var client, TimeSpan.FromMilliseconds(80));
+        client.Result = Found(Group(AmenityCategory.Shopping, 1d, Item("Chợ", AmenityCategory.Shopping, 0.4)));
 
-    private static NearbyAmenityItemDto Item(
-        string name,
-        AmenityCategory category,
-        int distanceM,
-        double latitude,
-        double longitude,
-        string? address = null)
-        => new(name, category, distanceM, latitude, longitude, address, Rating: null);
+        var first = controller.RequestRefreshAsync(10.70, 106.70);
+        var second = controller.RequestRefreshAsync(10.72, 106.72);
+        await controller.PendingRefresh;
+        await first;
 
-    private static NearbyAmenitiesFetchResult FoundResult(params NearbyAmenityGroupDto[] groups)
+        Assert.Multiple(() =>
+        {
+            Assert.That(client.Calls, Has.Count.EqualTo(1));
+            Assert.That(client.Calls[0].Lat, Is.EqualTo(10.72));
+            Assert.That(client.Calls[0].Lng, Is.EqualTo(106.72));
+        });
+    }
+
+    [Test]
+    public async Task TogglingCategory_RefreshesWithTheRemainingCategories()
+    {
+        var controller = CreateController(out var client);
+        client.Result = Found(Group(AmenityCategory.Shopping, 1d, Item("Chợ", AmenityCategory.Shopping, 0.4)));
+        await controller.RequestRefreshAsync(CentreLat, CentreLng);
+        client.Calls.Clear();
+
+        controller.ToggleCategory(AmenityCategory.Shopping);
+        await controller.PendingRefresh;
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(controller.IsCategorySelected(AmenityCategory.Shopping), Is.False);
+            Assert.That(client.Calls, Has.Count.EqualTo(1));
+            Assert.That(client.Calls[0].Categories, Does.Not.Contain(AmenityCategory.Shopping));
+            Assert.That(client.Calls[0].Categories, Has.Count.EqualTo(5));
+        });
+    }
+
+    [Test]
+    public async Task TogglingTheLastSelectedCategory_IsRefusedAndKeepsTheLayerVisible()
+    {
+        var controller = CreateController(out var client);
+        await controller.RequestRefreshAsync(CentreLat, CentreLng);
+        client.Calls.Clear();
+        foreach (var category in controller.Chips
+                     .Select(chip => chip.Category)
+                     .Where(category => category != AmenityCategory.FoodLeisure))
+        {
+            controller.ToggleCategory(category);
+        }
+        await controller.PendingRefresh;
+        client.Calls.Clear();
+
+        controller.ToggleCategory(AmenityCategory.FoodLeisure);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(controller.IsCategorySelected(AmenityCategory.FoodLeisure), Is.True);
+            Assert.That(controller.StatusMessage, Is.EqualTo("Chọn ít nhất một nhóm tiện ích."));
+            Assert.That(controller.HasStatus, Is.True);
+            Assert.That(client.Calls, Is.Empty);
+        });
+    }
+
+    [Test]
+    public async Task FailedRefresh_KeepsPreviousMarkersAndExplainsTheFailure()
+    {
+        var controller = CreateController(out var client);
+        client.Result = Found(
+            Group(AmenityCategory.Education, 3d,
+                Item("Trường A", AmenityCategory.Education, 0.3),
+                Item("Trường B", AmenityCategory.Education, 0.5)));
+        await controller.RequestRefreshAsync(CentreLat, CentreLng);
+        client.Exception = new HttpRequestException("offline");
+
+        await controller.RequestRefreshAsync(10.75, 106.75);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(controller.Markers, Has.Count.EqualTo(2));
+            Assert.That(controller.HasMarkers, Is.True);
+            Assert.That(controller.StatusMessage,
+                Is.EqualTo("Không tải được tiện ích quanh khu vực này. Kiểm tra kết nối rồi thử lại."));
+            Assert.That(controller.IsLoading, Is.False);
+        });
+    }
+
+    [Test]
+    public async Task UnavailableResponse_KeepsMarkersAndFlagsIncompleteData()
+    {
+        var controller = CreateController(out var client);
+        client.Result = Found(
+            Group(AmenityCategory.Transport, 1.5d, Item("Ga xe buýt", AmenityCategory.Transport, 0.9)));
+        await controller.RequestRefreshAsync(CentreLat, CentreLng);
+        client.Result = new AmenitiesFetchResult(
+            AmenitiesFetchOutcome.Found,
+            new NearbyAmenitiesDto(
+                new DateTime(2026, 11, 30, 8, 0, 0, DateTimeKind.Utc),
+                Stale: true,
+                Unavailable: true,
+                "Powered by Google",
+                []));
+
+        await controller.RequestRefreshAsync(CentreLat, CentreLng);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(controller.Markers, Has.Count.EqualTo(1));
+            Assert.That(controller.Markers[0].Name, Is.EqualTo("Ga xe buýt"));
+            Assert.That(controller.IsStale, Is.True);
+            Assert.That(controller.StatusMessage,
+                Is.EqualTo("Một phần tiện ích quanh đây chưa tải được. Các điểm đang hiển thị có thể chưa đầy đủ."));
+        });
+    }
+
+    [Test]
+    public async Task RateLimitedResponse_ReportsRetryDelay()
+    {
+        var controller = CreateController(out var client);
+        client.Result = new AmenitiesFetchResult(
+            AmenitiesFetchOutcome.RateLimited, null, TimeSpan.FromSeconds(45));
+
+        await controller.RequestRefreshAsync(CentreLat, CentreLng);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(controller.Markers, Is.Empty);
+            Assert.That(controller.StatusMessage, Is.EqualTo("Hệ thống đang nhận nhiều yêu cầu. Thử lại sau 45 giây."));
+        });
+    }
+
+    [Test]
+    public async Task EmptyResult_ClearsMarkersAndShowsTheEmptyMessage()
+    {
+        var controller = CreateController(out var client);
+        client.Result = Found(
+            Group(AmenityCategory.Education, 3d),
+            Group(AmenityCategory.Shopping, 1d));
+
+        await controller.RequestRefreshAsync(CentreLat, CentreLng);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(controller.Markers, Is.Empty);
+            Assert.That(controller.HasMarkers, Is.False);
+            Assert.That(controller.StatusMessage,
+                Is.EqualTo("Không tìm thấy tiện ích nào quanh khu vực này."));
+        });
+    }
+
+    [Test]
+    public async Task ReturningToTheSameViewport_RequestsAgainSoProvidersCanRefresh()
+    {
+        var controller = CreateController(out var client);
+        await controller.RequestRefreshAsync(CentreLat, CentreLng);
+        await controller.RequestRefreshAsync(CentreLat, CentreLng);
+
+        Assert.That(client.Calls, Has.Count.EqualTo(2));
+    }
+
+    [Test]
+    public async Task Cancel_DuringDebounce_SkipsTheProviderCall()
+    {
+        var controller = CreateController(out var client, TimeSpan.FromMilliseconds(120));
+
+        var pending = controller.RequestRefreshAsync(CentreLat, CentreLng);
+        controller.Cancel();
+        await pending;
+
+        Assert.That(client.Calls, Is.Empty);
+    }
+
+    [Test]
+    public async Task Cancel_WhileLoading_DoesNotApplyTheLateResponse()
+    {
+        var controller = CreateController(out var client, TimeSpan.Zero);
+        var gate = new TaskCompletionSource<AmenitiesFetchResult>(
+            TaskCreationOptions.RunContinuationsAsynchronously);
+        client.ResultTask = gate.Task;
+
+        var pending = controller.RequestRefreshAsync(CentreLat, CentreLng);
+        await client.Started.Task;
+        controller.Cancel();
+        gate.SetResult(Found(
+            Group(AmenityCategory.Education, 3d, Item("Trường muộn", AmenityCategory.Education, 0.3))));
+        await pending;
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(controller.Markers, Is.Empty);
+            Assert.That(controller.IsLoading, Is.False);
+        });
+    }
+
+    [Test]
+    public async Task DisablingTheLayer_CancelsWorkAndSignalsARedraw()
+    {
+        var controller = CreateController(out var client, TimeSpan.FromMilliseconds(120));
+        var redraws = 0;
+        controller.MarkersChanged += (_, _) => redraws++;
+
+        var pending = controller.RequestRefreshAsync(CentreLat, CentreLng);
+        controller.SetEnabled(false);
+        await pending;
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(controller.IsEnabled, Is.False);
+            Assert.That(redraws, Is.EqualTo(1));
+            Assert.That(client.Calls, Is.Empty);
+        });
+
+        controller.SetEnabled(true);
+        await controller.PendingRefresh;
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(controller.IsEnabled, Is.True);
+            Assert.That(client.Calls, Has.Count.EqualTo(1));
+        });
+    }
+
+    [Test]
+    public async Task DisabledLayer_DoesNotRefreshOnCategoryOrViewportChanges()
+    {
+        var controller = CreateController(out var client);
+        controller.SetEnabled(false);
+
+        controller.ToggleCategory(AmenityCategory.Shopping);
+        controller.UpdateViewport(CentreLat, CentreLng);
+        await controller.PendingRefresh;
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(client.Calls, Is.Empty);
+            Assert.That(controller.IsCategorySelected(AmenityCategory.Shopping), Is.False);
+        });
+    }
+
+    private static MapAmenitiesController CreateController(
+        out FakeAmenitiesClient client,
+        TimeSpan? debounceDelay = null)
+    {
+        client = new FakeAmenitiesClient();
+        return new MapAmenitiesController(client, debounceDelay ?? TimeSpan.Zero);
+    }
+
+    private static NearbyAmenityItemDto Item(string name, AmenityCategory category, double distanceKm)
         => new(
-            NearbyAmenitiesFetchOutcome.Found,
-            new NearbyAmenitiesDto(DateTime.UtcNow, Stale: false, Unavailable: false, "Powered by Google", groups));
+            name,
+            category,
+            (int)Math.Round(distanceKm * 1000d, MidpointRounding.AwayFromZero),
+            10.7 + distanceKm / 100,
+            106.7 + distanceKm / 100,
+            null,
+            null);
 
-    private sealed class FakeNearbyAmenitiesClient : INearbyAmenitiesClient
+    private static NearbyAmenityGroupDto Group(
+        AmenityCategory category,
+        double radiusKm,
+        params NearbyAmenityItemDto[] items)
+        => new(category, radiusKm, items);
+
+    private static NearbyAmenitiesDto Response(params NearbyAmenityGroupDto[] groups)
+        => new(new DateTime(2026, 11, 30, 8, 0, 0, DateTimeKind.Utc), false, false, "Powered by Google", groups);
+
+    private static AmenitiesFetchResult Found(params NearbyAmenityGroupDto[] groups)
+        => new(AmenitiesFetchOutcome.Found, Response(groups), null);
+
+    private sealed class FakeAmenitiesClient : IAmenitiesApiClient
     {
-        public Func<double, double, double, CancellationToken, Task<NearbyAmenitiesFetchResult>>? Handler { get; set; }
-
-        public NearbyAmenitiesFetchResult? Result { get; set; }
+        public AmenitiesFetchResult Result { get; set; } = new(
+            AmenitiesFetchOutcome.Found,
+            Response(),
+            null);
 
         public Exception? Exception { get; set; }
 
-        public List<Call> Calls { get; } = [];
+        public Task<AmenitiesFetchResult>? ResultTask { get; set; }
 
-        public Task<NearbyAmenitiesFetchResult> GetForAreaAsync(
-            double latitude,
-            double longitude,
-            double radiusKm,
+        public TaskCompletionSource Started { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
+
+        public List<AreaCall> Calls { get; } = [];
+
+        public async Task<AmenitiesFetchResult> GetForAreaAsync(
+            double lat,
+            double lng,
             IReadOnlyList<AmenityCategory>? categories = null,
             CancellationToken cancellationToken = default)
         {
-            Calls.Add(new Call(latitude, longitude, radiusKm, categories, cancellationToken));
+            Calls.Add(new AreaCall(lat, lng, categories?.ToArray() ?? []));
+            Started.TrySetResult();
 
-            if (Handler is { } handler)
+            if (ResultTask is { } task)
             {
-                return handler(latitude, longitude, radiusKm, cancellationToken);
+                return await task.WaitAsync(cancellationToken);
             }
 
-            return Exception is { } exception
-                ? Task.FromException<NearbyAmenitiesFetchResult>(exception)
-                : Task.FromResult(Result!);
+            if (Exception is { } exception)
+            {
+                throw exception;
+            }
+
+            return Result;
         }
-
-        public Task<NearbyAmenitiesFetchResult> GetForListingAsync(
-            Guid listingId,
-            CancellationToken cancellationToken = default)
-            => throw new NotSupportedException("The map never queries the listing endpoint.");
-
-        public sealed record Call(
-            double Latitude,
-            double Longitude,
-            double RadiusKm,
-            IReadOnlyList<AmenityCategory>? Categories,
-            CancellationToken CancellationToken);
     }
+
+    private sealed record AreaCall(double Lat, double Lng, IReadOnlyList<AmenityCategory> Categories);
 }

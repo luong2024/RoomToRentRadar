@@ -9,6 +9,7 @@ using RoomToRentRadar.Infrastructure;
 using RoomToRentRadar.Infrastructure.Auth;
 using RoomToRentRadar.Infrastructure.Email;
 using RoomToRentRadar.Infrastructure.Photos;
+using RoomToRentRadar.Ports.Models.Nearby;
 using RoomToRentRadar.Ports.Outbound.Services;
 using RoomToRentRadar.SqliteDataAccess;
 using RoomToRentRadar.SqliteDataAccess.Seed;
@@ -64,12 +65,23 @@ if (string.IsNullOrWhiteSpace(app.Configuration["Travel:GoogleRoutesApiKey"]))
         "or the Travel__GoogleRoutesApiKey environment variable.");
 }
 
-if (string.IsNullOrWhiteSpace(app.Configuration["NearbyPlaces:PlacesApiKey"]))
+var nearbyOptions = app.Configuration
+    .GetSection(NearbyOptions.SectionName)
+    .Get<NearbyOptions>() ?? new NearbyOptions();
+
+if (nearbyOptions.UsesGoogleProvider && string.IsNullOrWhiteSpace(nearbyOptions.PlacesApiKey))
 {
     app.Logger.LogWarning(
-        "NearbyPlaces:PlacesApiKey is not configured; nearby amenity responses report unavailable until a key is set. " +
-        "Configure it with 'dotnet user-secrets set \"NearbyPlaces:PlacesApiKey\" \"<key>\" --project RoomToRentRadar.Api' " +
-        "or the NearbyPlaces__PlacesApiKey environment variable.");
+        "NearbyPlaces:Provider is set to Google but NearbyPlaces:PlacesApiKey is not configured, so nearby " +
+        "amenity responses report unavailable. Configure the key with 'dotnet user-secrets set " +
+        "\"NearbyPlaces:PlacesApiKey\" \"<key>\" --project RoomToRentRadar.Api' or the " +
+        "NearbyPlaces__PlacesApiKey environment variable, or set NearbyPlaces:Provider to 'osm'.");
+}
+else if (!nearbyOptions.UsesGoogleProvider)
+{
+    app.Logger.LogInformation(
+        "Nearby amenities use the OpenStreetMap Overpass provider ({Endpoint}).",
+        nearbyOptions.OverpassApiBaseUrl);
 }
 
 if (authTokenOptions.IsEphemeralSigningKey)

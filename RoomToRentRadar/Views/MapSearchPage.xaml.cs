@@ -12,9 +12,10 @@ using Mapsui.Styles;
 using Mapsui.Tiling.Layers;
 using Mapsui.UI.Maui;
 using NetTopologySuite.Geometries;
+using RoomToRentRadar.Helpers;
+using RoomToRentRadar.Shared.Nearby;
 using RoomToRentRadar.ViewModels;
 using RoomToRentRadar.Models;
-using RoomToRentRadar.Shared.Nearby;
 using MapsuiBrush = Mapsui.Styles.Brush;
 using MapsuiColor = Mapsui.Styles.Color;
 using NtsPoint = NetTopologySuite.Geometries.Point;
@@ -25,7 +26,6 @@ public partial class MapSearchPage : ContentPage
 {
     private const double PinHitRadiusPixels = 36;
     private const double AmenityHitRadiusPixels = 30;
-    private const int AmenityViewportDebounceMs = 400;
 
     private static readonly MapsuiColor AccentColor = new(0, 102, 255, 255);
     private static readonly MapsuiColor SelectedPinColor = new(6, 182, 212, 255);
@@ -34,22 +34,33 @@ public partial class MapSearchPage : ContentPage
     private static readonly MapsuiColor SurfaceColor = new(255, 255, 255, 255);
     private static readonly GeometryFactory GeometryFactory = new(new PrecisionModel(), 4326);
 
+    private static readonly IReadOnlyDictionary<AmenityCategory, MapsuiColor> AmenityCategoryColors =
+        new Dictionary<AmenityCategory, MapsuiColor>
+        {
+            [AmenityCategory.Education] = new(37, 99, 235, 255),
+            [AmenityCategory.Shopping] = new(245, 158, 11, 255),
+            [AmenityCategory.Transport] = new(16, 185, 129, 255),
+            [AmenityCategory.Health] = new(239, 68, 68, 255),
+            [AmenityCategory.Administration] = new(139, 92, 246, 255),
+            [AmenityCategory.FoodLeisure] = new(20, 184, 166, 255)
+        };
+
     private readonly MapSearchViewModel _model;
     private readonly TileLayer _baseMapLayer;
     private bool _observing;
     private bool _renderQueued;
     private bool _pinsDirty = true;
-    private bool _amenitiesDirty = true;
     private GeoPoint[] _renderedVertices = [];
     private bool _renderedClosed;
     private Guid? _renderedSelection;
-    private CancellationTokenSource? _amenityCts;
     private readonly Dictionary<Guid, GeometryFeature> _pinFeatures = new();
     // A MemoryLayer falls back to BaseLayer's white VectorStyle, which would paint
     // an opaque white polygon over the basemap; only the feature styles should draw.
     private readonly MemoryLayer _draftLayer = new("Khu vực đang vẽ") { Style = null };
     private readonly MemoryLayer _pinsLayer = new("Phòng trong khu vực") { Style = null };
     private readonly MemoryLayer _amenityLayer = new("Tiện ích quanh đây") { Style = null };
+    private bool _amenitiesDirty = true;
+    private string? _renderedAmenitySelection;
 
     private const string OfflineNotice = "Bạn đang ngoại tuyến. Bản đồ và kết quả mới cần kết nối Internet; khu vực đã vẽ vẫn được giữ.";
     private const string LocatingNotice = "Đang xác định vị trí của bạn…";
@@ -60,7 +71,7 @@ public partial class MapSearchPage : ContentPage
     private bool _motionActive;
     private bool _motionRefreshQueued;
     private bool _previewWasShown;
-    private bool _amenityWasShown;
+    private bool _amenityPreviewWasShown;
     private bool _savedWasShown;
     private bool _notificationsWereShown;
     private bool _resultsWereShown;
@@ -93,15 +104,12 @@ public partial class MapSearchPage : ContentPage
                 });
         };
         map.Layers.Add(_draftLayer);
-        map.Layers.Add(_amenityLayer);
         map.Layers.Add(_pinsLayer);
+        map.Layers.Add(_amenityLayer);
         var (x, y) = SphericalMercator.FromLonLat(106.7009, 10.7769);
         // Mapsui takes metres per pixel here, not a zoom level. Start near a
         // neighbourhood so phone taps can place distinct street-scale vertices.
         map.Navigator.CenterOnAndZoomTo(new MPoint(x, y), 8);
-        // The handler is page-scoped like the map itself; _observing keeps it idle
-        // while the page is hidden.
-        map.Navigator.ViewportChanged += (_, _) => ScheduleAmenityRefresh();
     }
 
     protected override void OnAppearing()
@@ -114,8 +122,12 @@ public partial class MapSearchPage : ContentPage
         _model.FocusRequested += OnFocusRequested;
         _model.PropertyChanged += OnModelPropertyChanged;
         _model.Listings.CollectionChanged += OnListingsChanged;
-        _model.Amenities.MarkersChanged += OnAmenitiesChanged;
+        if (_model.Amenities is { } amenities)
+        {
+            amenities.MarkersChanged += OnAmenitiesChanged;
+        }
         _baseMapLayer.PropertyChanged += OnBaseMapPropertyChanged;
+        MapView.Map.Navigator.ViewportChanged += OnViewportChanged;
         Connectivity.Current.ConnectivityChanged += OnConnectivityChanged;
         UpdateConnectivityNotice();
         _model.IsMapLoading = _baseMapLayer.Busy;
@@ -123,7 +135,7 @@ public partial class MapSearchPage : ContentPage
         _pinsDirty = true;
         _amenitiesDirty = true;
         QueueRender();
-        ScheduleAmenityRefresh();
+        RefreshAmenitiesAtViewport();
         StartMotion();
     }
 
@@ -135,13 +147,17 @@ public partial class MapSearchPage : ContentPage
         _model.FocusRequested -= OnFocusRequested;
         _model.PropertyChanged -= OnModelPropertyChanged;
         _model.Listings.CollectionChanged -= OnListingsChanged;
-        _model.Amenities.MarkersChanged -= OnAmenitiesChanged;
+        if (_model.Amenities is { } amenities)
+        {
+            amenities.MarkersChanged -= OnAmenitiesChanged;
+        }
         _baseMapLayer.PropertyChanged -= OnBaseMapPropertyChanged;
+        MapView.Map.Navigator.ViewportChanged -= OnViewportChanged;
         Connectivity.Current.ConnectivityChanged -= OnConnectivityChanged;
         _locationCts?.Cancel();
-        _amenityCts?.Cancel();
         MapView.Map.Tapped -= OnMapTapped;
         _model.CancelPendingSearch();
+        _model.CancelAmenityRefresh();
         base.OnDisappearing();
     }
 
@@ -151,6 +167,31 @@ public partial class MapSearchPage : ContentPage
     {
         _pinsDirty = true;
         QueueRender();
+    }
+
+    private void OnAmenitiesChanged(object? sender, EventArgs e)
+    {
+        _amenitiesDirty = true;
+        QueueRender();
+    }
+
+    private void OnViewportChanged(object? sender, EventArgs e)
+    {
+        if (!_observing)
+            return;
+
+        // Cluster membership depends on screen positions, and the visible
+        // rectangle is what the amenity endpoint should cover.
+        _amenitiesDirty = true;
+        QueueRender();
+        RefreshAmenitiesAtViewport();
+    }
+
+    private void RefreshAmenitiesAtViewport()
+    {
+        var viewport = MapView.Map.Navigator.Viewport;
+        var (lng, lat) = SphericalMercator.ToLonLat(viewport.CenterX, viewport.CenterY);
+        _model.RefreshAmenitiesForViewport(lat, lng);
     }
 
     private void QueueRender()
@@ -217,33 +258,18 @@ public partial class MapSearchPage : ContentPage
             return;
         }
 
-        MapAmenityMarker? nearestAmenity = null;
-        var nearestAmenityDistance = AmenityHitRadiusPixels;
-        foreach (var marker in _model.Amenities.Markers)
+        if (TryHitAmenityCluster(e.ScreenPosition, viewport) is { } cluster)
         {
-            var (x, y) = SphericalMercator.FromLonLat(marker.Longitude, marker.Latitude);
-            var (screenX, screenY) = viewport.WorldToScreenXY(x, y);
-            var dx = screenX - e.ScreenPosition.X;
-            var dy = screenY - e.ScreenPosition.Y;
-            var distance = Math.Sqrt(dx * dx + dy * dy);
-            if (distance <= nearestAmenityDistance)
-            {
-                nearestAmenity = marker;
-                nearestAmenityDistance = distance;
-            }
-        }
-
-        if (nearestAmenity is not null)
-        {
-            _model.SelectListing(null);
-            _model.Amenities.Select(nearestAmenity);
+            if (cluster.IsSingle)
+                _model.SelectAmenity(cluster.First!);
+            else
+                ZoomToCluster(cluster);
             e.Handled = true;
             return;
         }
 
         _model.SelectListing(null);
-        _model.Amenities.Select(null);
-        e.Handled = false;
+        _model.ClearAmenitySelectionCommand.Execute(null);
     }
 
     private void FocusDraft()
@@ -300,78 +326,56 @@ public partial class MapSearchPage : ContentPage
                 _pinsLayer.FeaturesWereModified();
             }
         }
-        if (_amenitiesDirty)
-        {
-            UpdateAmenityLayer();
-            _amenitiesDirty = false;
-        }
         _renderedSelection = _model.SelectedListing?.Listing.Id;
+
+        if (_amenitiesDirty || _renderedAmenitySelection != _model.SelectedAmenity?.Id)
+        {
+            UpdateAmenitiesLayer();
+            _amenitiesDirty = false;
+            _renderedAmenitySelection = _model.SelectedAmenity?.Id;
+        }
+
         MapView.Map.RefreshGraphics();
     }
 
-    private void OnAmenitiesChanged(object? sender, EventArgs e)
-    {
-        _amenitiesDirty = true;
-        QueueRender();
-    }
-
-    private void ScheduleAmenityRefresh()
-    {
-        if (!_observing)
-            return;
-
-        _amenityCts?.Cancel();
-        var cts = new CancellationTokenSource();
-        _amenityCts = cts;
-        _ = RefreshAmenitiesAfterDelayAsync(cts);
-    }
-
-    private async Task RefreshAmenitiesAfterDelayAsync(CancellationTokenSource cts)
-    {
-        try
-        {
-            // Panning fires continuously; the delay collapses a gesture into one request.
-            await Task.Delay(AmenityViewportDebounceMs, cts.Token);
-            if (!_observing || cts.IsCancellationRequested)
-                return;
-
-            var viewport = MapView.Map.Navigator.Viewport;
-            var (longitude, latitude) = SphericalMercator.ToLonLat(viewport.CenterX, viewport.CenterY);
-            var radiusKm = Math.Sqrt(viewport.Width * viewport.Width + viewport.Height * viewport.Height) / 2000d;
-
-            _model.Amenities.UpdateView(
-                latitude,
-                longitude,
-                radiusKm,
-                AmenityClusterPrecision(viewport.Resolution));
-            await _model.Amenities.RefreshAsync(cts.Token);
-        }
-        catch (OperationCanceledException)
-        {
-        }
-        finally
-        {
-            if (ReferenceEquals(_amenityCts, cts))
-                _amenityCts = null;
-            cts.Dispose();
-        }
-    }
-
-    private static int AmenityClusterPrecision(double resolution) => resolution switch
-    {
-        >= 30 => 5,
-        >= 8 => 6,
-        _ => GeohashCell.DefaultPrecision
-    };
-
-    private void UpdateAmenityLayer()
+    private void UpdateAmenitiesLayer()
     {
         var features = new List<IFeature>();
-        foreach (var marker in _model.Amenities.Markers)
+        if (_model.Amenities is not { IsEnabled: true } amenities)
         {
-            var (x, y) = SphericalMercator.FromLonLat(marker.Longitude, marker.Latitude);
+            _amenityLayer.Features = features;
+            _amenityLayer.FeaturesWereModified();
+            return;
+        }
+
+        var viewport = MapView.Map.Navigator.Viewport;
+        var markers = amenities.Markers
+            .Where(marker => amenities.IsCategorySelected(marker.Category))
+            .ToList();
+        var clusters = AmenityClusterer.Cluster(
+            markers,
+            marker =>
+            {
+                var (x, y) = SphericalMercator.FromLonLat(marker.Lng, marker.Lat);
+                return viewport.WorldToScreenXY(x, y);
+            });
+
+        foreach (var cluster in clusters)
+        {
+            var (x, y) = SphericalMercator.FromLonLat(cluster.Lng, cluster.Lat);
             var feature = new GeometryFeature(new NtsPoint(x, y));
-            feature.Styles.Add(BuildAmenityStyle(marker));
+
+            if (cluster.IsSingle && cluster.First is { } marker)
+            {
+                feature.Styles.Add(_model.SelectedAmenity?.Id == marker.Id
+                    ? AmenitySelectedStyle(marker.Category)
+                    : AmenityStyle(marker.Category));
+            }
+            else
+            {
+                feature.Styles.Add(AmenityClusterStyle(cluster.Members.Count));
+            }
+
             features.Add(feature);
         }
 
@@ -379,49 +383,93 @@ public partial class MapSearchPage : ContentPage
         _amenityLayer.FeaturesWereModified();
     }
 
-    private IStyle BuildAmenityStyle(MapAmenityMarker marker)
+    private AmenityCluster? TryHitAmenityCluster(Mapsui.Manipulations.ScreenPosition screenPoint, Mapsui.Viewport viewport)
     {
-        if (marker.Count > 1)
-        {
-            return new LabelStyle
+        if (_model.Amenities is not { IsEnabled: true } amenities)
+            return null;
+
+        var markers = amenities.Markers
+            .Where(marker => amenities.IsCategorySelected(marker.Category))
+            .ToList();
+        var clusters = AmenityClusterer.Cluster(
+            markers,
+            marker =>
             {
-                Text = marker.Count.ToString(),
-                ForeColor = SurfaceColor,
-                BackColor = new MapsuiBrush(AccentColor),
-                BorderColor = SurfaceColor,
-                BorderThickness = 1.6,
-                CornerRounding = 12,
-                Font = new Mapsui.Styles.Font { Size = 11.5, Bold = true },
-                HorizontalAlignment = LabelStyle.HorizontalAlignmentEnum.Center,
-                VerticalAlignment = LabelStyle.VerticalAlignmentEnum.Center,
-                CollisionDetection = false
-            };
+                var (x, y) = SphericalMercator.FromLonLat(marker.Lng, marker.Lat);
+                return viewport.WorldToScreenXY(x, y);
+            });
+
+        AmenityCluster? nearest = null;
+        var nearestDistance = AmenityHitRadiusPixels;
+        foreach (var cluster in clusters)
+        {
+            var (x, y) = SphericalMercator.FromLonLat(cluster.Lng, cluster.Lat);
+            var (screenX, screenY) = viewport.WorldToScreenXY(x, y);
+            var dx = screenX - screenPoint.X;
+            var dy = screenY - screenPoint.Y;
+            var distance = Math.Sqrt(dx * dx + dy * dy);
+            if (distance <= nearestDistance)
+            {
+                nearest = cluster;
+                nearestDistance = distance;
+            }
         }
 
-        return new SymbolStyle
-        {
-            SymbolType = SymbolType.Ellipse,
-            SymbolScale = 0.42,
-            Fill = new MapsuiBrush(AmenityColor(marker.Category)),
-            Outline = new Pen(SurfaceColor, 1.8)
-        };
+        return nearest;
     }
 
-    private MapsuiColor AmenityColor(AmenityCategory? category)
+    private void ZoomToCluster(AmenityCluster cluster)
     {
-        var filter = category is { } value
-            ? _model.AmenityFilters.FirstOrDefault(item => item.Category == value)
-            : null;
-        var color = filter?.DotColor;
-        if (color is null)
-            return AccentColor;
+        var points = cluster.Members
+            .Select(marker =>
+            {
+                var (x, y) = SphericalMercator.FromLonLat(marker.Lng, marker.Lat);
+                return new MPoint(x, y);
+            })
+            .ToArray();
+        var bounds = new MRect(
+            points.Min(point => point.X),
+            points.Min(point => point.Y),
+            points.Max(point => point.X),
+            points.Max(point => point.Y));
 
-        return new MapsuiColor(
-            (int)Math.Round(color.Red * 255),
-            (int)Math.Round(color.Green * 255),
-            (int)Math.Round(color.Blue * 255),
-            255);
+        if (bounds.Width < 120 || bounds.Height < 120)
+            bounds = bounds.Grow(300);
+
+        MapView.Map.Navigator.ZoomToBox(bounds, MBoxFit.Fit);
     }
+
+    private static SymbolStyle AmenityStyle(AmenityCategory category) => new()
+    {
+        SymbolType = SymbolType.Ellipse,
+        SymbolScale = 0.36,
+        Fill = new MapsuiBrush(
+            AmenityCategoryColors.TryGetValue(category, out var color) ? color : AccentColor),
+        Outline = new Pen(SurfaceColor, 1.6)
+    };
+
+    private static SymbolStyle AmenitySelectedStyle(AmenityCategory category)
+    {
+        var style = AmenityStyle(category);
+        style.SymbolScale = 0.48;
+        style.Outline = new Pen(InkColor, 2.4);
+        return style;
+    }
+
+    private static LabelStyle AmenityClusterStyle(int count) => new()
+    {
+        Text = $"\u00a0 {count} \u00a0",
+        ForeColor = SurfaceColor,
+        BackColor = new MapsuiBrush(InkColor),
+        BorderColor = SurfaceColor,
+        BorderThickness = 1.6,
+        CornerRounding = 14,
+        Font = new Mapsui.Styles.Font { Size = 11.5, Bold = true },
+        Halo = null,
+        HorizontalAlignment = LabelStyle.HorizontalAlignmentEnum.Center,
+        VerticalAlignment = LabelStyle.VerticalAlignmentEnum.Center,
+        CollisionDetection = true
+    };
 
     private void UpdateDraftLayer()
     {
@@ -564,6 +612,12 @@ public partial class MapSearchPage : ContentPage
     private void OnFocusAreaClicked(object? sender, EventArgs args) => FocusDraft();
     private void OnDismissNoticeClicked(object? sender, EventArgs args) => _model.MapNotice = "";
 
+    private void OnAmenityChipTapped(object? sender, TappedEventArgs args)
+    {
+        if (sender is Element { BindingContext: MapAmenityFilterChip chip })
+            _model.ToggleAmenityCategoryCommand.Execute(chip);
+    }
+
     private async void OnSortClicked(object? sender, EventArgs args)
     {
         if (_sortSheetOpen)
@@ -668,7 +722,7 @@ public partial class MapSearchPage : ContentPage
 
         _motionActive = true;
         _previewWasShown = false;
-        _amenityWasShown = false;
+        _amenityPreviewWasShown = false;
         _savedWasShown = false;
         _notificationsWereShown = false;
         _resultsWereShown = false;
@@ -682,14 +736,19 @@ public partial class MapSearchPage : ContentPage
         _motionActive = false;
         _motionRefreshQueued = false;
         _model.PropertyChanged -= OnMotionPropertyChanged;
-        foreach (var panel in new VisualElement[] { HeaderPanel, PreviewPanel, AmenityPanel, SavedPanel, NotificationsPanel, ResultsPanel })
+        foreach (var panel in new VisualElement[]
+                 {
+                     HeaderPanel, PreviewPanel, AmenityPreviewPanel, SavedPanel, NotificationsPanel, ResultsPanel
+                 })
+        {
             ResetPanelMotion(panel);
+        }
     }
 
     private void OnMotionPropertyChanged(object? sender, PropertyChangedEventArgs e)
     {
         if (e.PropertyName is nameof(MapSearchViewModel.ShowPreviewCard)
-            or nameof(MapSearchViewModel.ShowAmenityCard)
+            or nameof(MapSearchViewModel.ShowAmenityPreview)
             or nameof(MapSearchViewModel.IsSavedPanelOpen)
             or nameof(MapSearchViewModel.IsNotificationsPanelOpen)
             or nameof(MapSearchViewModel.HasResults))
@@ -710,7 +769,7 @@ public partial class MapSearchPage : ContentPage
                 return;
 
             UpdatePanelMotion(PreviewPanel, _model.ShowPreviewCard, ref _previewWasShown);
-            UpdatePanelMotion(AmenityPanel, _model.ShowAmenityCard, ref _amenityWasShown);
+            UpdatePanelMotion(AmenityPreviewPanel, _model.ShowAmenityPreview, ref _amenityPreviewWasShown);
             UpdatePanelMotion(SavedPanel, _model.IsSavedPanelOpen, ref _savedWasShown);
             UpdatePanelMotion(NotificationsPanel, _model.IsNotificationsPanelOpen, ref _notificationsWereShown);
             UpdatePanelMotion(ResultsPanel,
