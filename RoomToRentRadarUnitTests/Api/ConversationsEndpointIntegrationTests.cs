@@ -77,7 +77,7 @@ public class ConversationsEndpointIntegrationTests
     public async Task StartConversation_LandlordOrAdminRole_Returns403Forbidden()
     {
         var landlord = await RegisterUserAsync("landlord-chat@example.com", "Chủ Trọ", UserRole.Landlord);
-        var adminToken = SeedAdminAndGetToken("admin-chat@example.com");
+        var adminToken = await SeedAdminAndGetTokenAsync("admin-chat@example.com");
         SeedRoom(landlord.UserId, "room-1", ListingStatus.Available, DateTime.UtcNow);
 
         var landlordStart = await SendAsync(HttpMethod.Post, "/api/rooms/room-1/conversations", landlord.Token);
@@ -262,6 +262,88 @@ public class ConversationsEndpointIntegrationTests
         Assert.That(errDoc.RootElement.GetProperty("errorCode").GetString(), Is.EqualTo(ProblemCodes.RateLimited));
     }
 
+    [Test]
+    public async Task SendMessage_InvalidPayload_Returns400ValidationFailed()
+    {
+        var (_, studentToken, conversationId) = await SetupAvailableConversationAsync("val-msg");
+
+        var invalidPayloads = new[]
+        {
+            new SendMessageRequest("not-a-uuid", "Xin chào"),
+            new SendMessageRequest(Guid.NewGuid().ToString("D"), "   "),
+            new SendMessageRequest(Guid.NewGuid().ToString("D"), new string('a', 2001))
+        };
+
+        foreach (var payload in invalidPayloads)
+        {
+            var resp = await SendJsonAsync(
+                HttpMethod.Post,
+                $"/api/conversations/{conversationId}/messages",
+                studentToken,
+                payload);
+            await AssertProblemAsync(resp, HttpStatusCode.BadRequest, ProblemCodes.ValidationFailed);
+        }
+
+        using var missingBodyReq = new HttpRequestMessage(HttpMethod.Post, $"/api/conversations/{conversationId}/messages");
+        missingBodyReq.Headers.Authorization = new AuthenticationHeaderValue("Bearer", studentToken);
+        missingBodyReq.Content = new StringContent(
+            $$"""{"clientMessageId":"{{Guid.NewGuid():D}}"}""",
+            System.Text.Encoding.UTF8,
+            "application/json");
+        var missingBodyResp = await _client.SendAsync(missingBodyReq);
+
+        await AssertProblemAsync(missingBodyResp, HttpStatusCode.BadRequest, ProblemCodes.ValidationFailed, expectErrorsKey: "body");
+    }
+
+    [TestCase("?before=not-valid-base64!", Description = "Malformed cursor")]
+    [TestCase("?limit=0", Description = "Limit below 1")]
+    [TestCase("?limit=51", Description = "Limit above 50")]
+    public async Task GetConversationMessages_InvalidCursorOrLimit_Returns400ValidationFailed(string query)
+    {
+        var (_, studentToken, conversationId) = await SetupAvailableConversationAsync("val-page");
+
+        var resp = await SendAsync(
+            HttpMethod.Get,
+            $"/api/conversations/{conversationId}/messages{query}",
+            studentToken);
+
+        await AssertProblemAsync(resp, HttpStatusCode.BadRequest, ProblemCodes.ValidationFailed);
+    }
+
+    private async Task<(string LandlordToken, string StudentToken, string ConversationId)> SetupAvailableConversationAsync(string suffix)
+    {
+        var landlord = await RegisterUserAsync($"landlord-{suffix}@example.com", $"Chủ Trọ {suffix}", UserRole.Landlord);
+        var student = await RegisterUserAsync($"student-{suffix}@ictu.edu.vn", $"Sinh Viên {suffix}", UserRole.Student);
+        var roomId = $"room-{suffix}";
+        SeedRoom(landlord.UserId, roomId, ListingStatus.Available, DateTime.UtcNow);
+
+        var startResp = await SendAsync(HttpMethod.Post, $"/api/rooms/{roomId}/conversations", student.Token);
+        startResp.EnsureSuccessStatusCode();
+        using var startDoc = JsonDocument.Parse(await startResp.Content.ReadAsStringAsync());
+        var conversationId = startDoc.RootElement.GetProperty("id").GetString()!;
+        return (landlord.Token, student.Token, conversationId);
+    }
+
+    private static async Task AssertProblemAsync(
+        HttpResponseMessage response,
+        HttpStatusCode expectedStatus,
+        string expectedErrorCode,
+        string? expectErrorsKey = null)
+    {
+        Assert.That(response.StatusCode, Is.EqualTo(expectedStatus));
+        Assert.That(response.Content.Headers.ContentType?.MediaType, Is.EqualTo("application/problem+json"));
+
+        using var doc = JsonDocument.Parse(await response.Content.ReadAsStringAsync());
+        Assert.That(doc.RootElement.GetProperty("errorCode").GetString(), Is.EqualTo(expectedErrorCode));
+        if (expectErrorsKey is not null)
+        {
+            Assert.That(
+                doc.RootElement.GetProperty("errors").TryGetProperty(expectErrorsKey, out _),
+                Is.True,
+                $"Expected camelCase errors key '{expectErrorsKey}'.");
+        }
+    }
+
     private async Task<(string UserId, string Token)> RegisterUserAsync(string email, string fullName, UserRole role)
     {
         var resp = await _client.PostAsJsonAsync("/api/auth/register", new RegisterUserRequest(
@@ -278,13 +360,13 @@ public class ConversationsEndpointIntegrationTests
         return (userId, token);
     }
 
-    private string SeedAdminAndGetToken(string email)
+    private async Task<string> SeedAdminAndGetTokenAsync(string email)
     {
-        using var scope = _factory.Services.CreateScope();
-        var db = scope.ServiceProvider.GetRequiredService<SqliteDbContext>();
-        using (var lease = SqliteConnectionLease.Acquire(db))
-        using (var cmd = lease.CreateCommand())
+        using (var scope = _factory.Services.CreateScope())
         {
+            var db = scope.ServiceProvider.GetRequiredService<SqliteDbContext>();
+            using var lease = SqliteConnectionLease.Acquire(db);
+            using var cmd = lease.CreateCommand();
             var hasher = scope.ServiceProvider.GetRequiredService<RoomToRentRadar.Ports.Outbound.ExternalServices.IPasswordHasherPort>();
             cmd.CommandText = """
                 INSERT INTO Users (
@@ -303,10 +385,9 @@ public class ConversationsEndpointIntegrationTests
             cmd.ExecuteNonQuery();
         }
 
-        var loginResp = _client.PostAsJsonAsync("/api/auth/login", new LoginRequest(email, Password))
-            .GetAwaiter().GetResult();
+        var loginResp = await _client.PostAsJsonAsync("/api/auth/login", new LoginRequest(email, Password));
         loginResp.EnsureSuccessStatusCode();
-        using var doc = JsonDocument.Parse(loginResp.Content.ReadAsStringAsync().GetAwaiter().GetResult());
+        using var doc = JsonDocument.Parse(await loginResp.Content.ReadAsStringAsync());
         return doc.RootElement.GetProperty("accessToken").GetString()!;
     }
 
