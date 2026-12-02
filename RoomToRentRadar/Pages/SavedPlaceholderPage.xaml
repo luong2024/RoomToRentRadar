@@ -59,21 +59,21 @@
                         BackgroundColor="{AppThemeBinding Light={StaticResource SurfaceSubtleLight}, Dark={StaticResource SurfaceSubtleDark}}">
                     <Grid ColumnDefinitions="*, *" ColumnSpacing="4">
                         <Border Grid.Column="0"
-                                HeightRequest="40"
+                                HeightRequest="{StaticResource Space48}"
                                 Padding="12,0"
                                 StrokeThickness="0"
                                 StrokeShape="RoundRectangle 8"
                                 BackgroundColor="{AppThemeBinding Light={StaticResource SurfaceCardLight}, Dark={StaticResource SurfaceCardDark}}">
                             <Label Text="{Binding RoomsTabText}"
                                    FontFamily="{StaticResource FontFamilySemibold}"
-                                   FontSize="14"
+                                   FontSize="{StaticResource FontSizeBodyMedium}"
                                    HorizontalOptions="Center"
                                    VerticalOptions="Center"
                                    TextColor="{AppThemeBinding Light={StaticResource TextPrimaryLight}, Dark={StaticResource TextPrimaryDark}}" />
                         </Border>
 
                         <Border Grid.Column="1"
-                                HeightRequest="40"
+                                HeightRequest="{StaticResource Space48}"
                                 Padding="12,0"
                                 StrokeThickness="0"
                                 StrokeShape="RoundRectangle 8"
@@ -83,7 +83,7 @@
                             </Border.GestureRecognizers>
                             <Label Text="{Binding SearchesTabText}"
                                    FontFamily="{StaticResource FontFamilySemibold}"
-                                   FontSize="14"
+                                   FontSize="{StaticResource FontSizeBodyMedium}"
                                    HorizontalOptions="Center"
                                    VerticalOptions="Center"
                                    TextColor="{AppThemeBinding Light={StaticResource TextSecondaryLight}, Dark={StaticResource TextSecondaryDark}}" />
