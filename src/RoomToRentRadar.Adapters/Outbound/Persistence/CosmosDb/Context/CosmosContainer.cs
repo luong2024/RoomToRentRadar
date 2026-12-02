@@ -1,4 +1,5 @@
 using System.Net;
+using System.Reflection;
 using Microsoft.Azure.Cosmos;
 
 namespace RoomToRentRadar.Adapters.Outbound.Persistence.CosmosDb.Context;
@@ -135,6 +136,9 @@ public sealed class CosmosContainer<T> : ICosmosContainer<T> where T : class
         QueryDefinition queryDefinition,
         CancellationToken cancellationToken = default)
     {
+        ArgumentNullException.ThrowIfNull(queryDefinition);
+        cancellationToken.ThrowIfCancellationRequested();
+
         using var iterator = _container.GetItemQueryIterator<T>(queryDefinition);
         var results = new List<T>();
         while (iterator.HasMoreResults)
@@ -146,10 +150,152 @@ public sealed class CosmosContainer<T> : ICosmosContainer<T> where T : class
         return results;
     }
 
-    public Task<IReadOnlyList<T>> QueryAsync(
-        Func<T, bool> predicate,
+    public async Task<IReadOnlyList<T>> QueryAsync(
+        CosmosReadQuery<T> query,
         CancellationToken cancellationToken = default)
     {
-        throw new NotSupportedException("In-memory predicates are for the in-memory test container. Use QueryDefinition for Cosmos DB.");
+        ArgumentNullException.ThrowIfNull(query);
+        cancellationToken.ThrowIfCancellationRequested();
+
+        var requestOptions = query.PartitionKey is not null
+            ? new QueryRequestOptions { PartitionKey = new PartitionKey(query.PartitionKey) }
+            : null;
+
+        using var iterator = _container.GetItemQueryIterator<T>(query.Definition, requestOptions: requestOptions);
+        var results = new List<T>();
+        while (iterator.HasMoreResults)
+        {
+            var page = await iterator.ReadNextAsync(cancellationToken);
+            results.AddRange(page);
+        }
+
+        return results;
+    }
+
+    public async Task<int> CountAsync(
+        CosmosReadQuery<T> query,
+        CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(query);
+        cancellationToken.ThrowIfCancellationRequested();
+
+        var requestOptions = query.PartitionKey is not null
+            ? new QueryRequestOptions { PartitionKey = new PartitionKey(query.PartitionKey) }
+            : null;
+
+        using var iterator = _container.GetItemQueryIterator<int>(query.Definition, requestOptions: requestOptions);
+        long total = 0;
+        while (iterator.HasMoreResults)
+        {
+            var page = await iterator.ReadNextAsync(cancellationToken);
+            foreach (var count in page)
+            {
+                total += count;
+            }
+        }
+
+        return total > int.MaxValue ? int.MaxValue : (int)total;
+    }
+
+    public async Task ExecuteBatchAsync(
+        string partitionKey,
+        IReadOnlyList<CosmosBatchOperation<T>> operations,
+        CancellationToken cancellationToken = default)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(partitionKey);
+        ArgumentNullException.ThrowIfNull(operations);
+        cancellationToken.ThrowIfCancellationRequested();
+
+        if (operations.Count == 0)
+        {
+            return;
+        }
+
+        var batch = _container.CreateTransactionalBatch(new PartitionKey(partitionKey));
+        foreach (var op in operations)
+        {
+            ArgumentNullException.ThrowIfNull(op.Item);
+            var docId = GetItemId(op.Item);
+
+            if (!string.IsNullOrWhiteSpace(op.Id) &&
+                !string.IsNullOrWhiteSpace(docId) &&
+                !string.Equals(op.Id, docId, StringComparison.Ordinal))
+            {
+                throw new ArgumentException(
+                    $"Batch operation id '{op.Id}' does not match document id '{docId}'.",
+                    nameof(operations));
+            }
+
+            switch (op.Type)
+            {
+                case CosmosBatchOperationType.Create:
+                    if (string.IsNullOrWhiteSpace(op.Id) && string.IsNullOrWhiteSpace(docId))
+                    {
+                        throw new ArgumentException("Item id is required for a create batch operation.", nameof(operations));
+                    }
+
+                    batch.CreateItem(op.Item);
+                    break;
+                case CosmosBatchOperationType.Upsert:
+                    if (string.IsNullOrWhiteSpace(op.Id) && string.IsNullOrWhiteSpace(docId))
+                    {
+                        throw new ArgumentException("Item id is required for an upsert batch operation.", nameof(operations));
+                    }
+
+                    batch.UpsertItem(op.Item);
+                    break;
+                case CosmosBatchOperationType.Replace:
+                    if (string.IsNullOrWhiteSpace(op.Id))
+                    {
+                        throw new ArgumentException("Item id is required for a replace batch operation.", nameof(operations));
+                    }
+
+                    var options = op.IfMatchEtag is not null
+                        ? new TransactionalBatchItemRequestOptions { IfMatchEtag = op.IfMatchEtag }
+                        : null;
+                    batch.ReplaceItem(op.Id, op.Item, options);
+                    break;
+                default:
+                    throw new ArgumentOutOfRangeException(nameof(operations), op.Type, "Unsupported batch operation type.");
+            }
+        }
+
+        using var response = await batch.ExecuteAsync(cancellationToken);
+        if (!response.IsSuccessStatusCode)
+        {
+            throw new CosmosException(
+                string.IsNullOrWhiteSpace(response.ErrorMessage)
+                    ? $"Transactional batch failed with status code {(int)response.StatusCode}."
+                    : response.ErrorMessage,
+                response.StatusCode,
+                0,
+                response.ActivityId,
+                response.RequestCharge);
+        }
+
+        for (var i = 0; i < operations.Count; i++)
+        {
+            var result = response.GetOperationResultAtIndex<T>(i);
+            if (!string.IsNullOrWhiteSpace(result?.ETag) && operations[i].Item is { } item)
+            {
+                SetItemETag(item, result.ETag);
+            }
+        }
+    }
+
+    private static string? GetItemId(T item)
+    {
+        var idProp = typeof(T).GetProperty("Id", BindingFlags.Public | BindingFlags.Instance);
+        var val = idProp?.GetValue(item)?.ToString();
+        return string.IsNullOrWhiteSpace(val) ? null : val;
+    }
+
+    private static void SetItemETag(T item, string etag)
+    {
+        var etagProp = typeof(T).GetProperty("ETag", BindingFlags.Public | BindingFlags.Instance);
+        if (etagProp?.CanWrite == true)
+        {
+            etagProp.SetValue(item, etag);
+        }
     }
 }

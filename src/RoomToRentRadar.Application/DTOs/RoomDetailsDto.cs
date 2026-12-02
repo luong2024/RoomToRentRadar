@@ -12,8 +12,6 @@ public class RoomDetailsDto
     public double Area { get; set; }
     public string FormattedArea { get; set; } = string.Empty;
     public string Address { get; set; } = string.Empty;
-    public double? Latitude { get; set; }
-    public double? Longitude { get; set; }
     public string? ThumbnailUrl { get; set; }
     public List<string> ImageUrls { get; set; } = [];
     public string RoomType { get; set; } = string.Empty;
@@ -21,6 +19,7 @@ public class RoomDetailsDto
     public int? Bathrooms { get; set; }
     public List<string> Amenities { get; set; } = [];
     public List<string> HouseRules { get; set; } = [];
+    public RoomHouseRulesDto? StructuredHouseRules { get; set; }
     public string LandlordPhone { get; set; } = string.Empty;
     public DateTime? LastUpdatedDate { get; set; }
     public double? Latitude { get; set; }

@@ -13,6 +13,8 @@ public class AuthViewModelTests
     private MockAuthPort _authPort = null!;
     private MockGoogleAdapter _googleAdapter = null!;
     private MockSessionService _sessionService = null!;
+    private IRouteGuardService _routeGuardService = null!;
+    private FakeNavigationService _navigationService = null!;
     private AuthViewModel _viewModel = null!;
 
     [SetUp]
@@ -21,7 +23,14 @@ public class AuthViewModelTests
         _authPort = new MockAuthPort();
         _googleAdapter = new MockGoogleAdapter();
         _sessionService = new MockSessionService();
-        _viewModel = new AuthViewModel(_authPort, _googleAdapter, _sessionService);
+        _routeGuardService = new RouteGuardService(_sessionService);
+        _navigationService = new FakeNavigationService();
+        _viewModel = new AuthViewModel(
+            _authPort,
+            _googleAdapter,
+            _sessionService,
+            _routeGuardService,
+            _navigationService);
     }
 
     [Test]
@@ -226,19 +235,12 @@ public class AuthViewModelTests
         var user = new AuthUser(Guid.NewGuid(), "student@example.com", UserRoleConstants.Student, "LOCAL", true);
         _authPort.LoginResult = AuthResult.Success("test-access-token", "test-refresh-token", user);
 
-        string? navigatedRoute = null;
-        _viewModel.NavigateToRouteHandler = route =>
-        {
-            navigatedRoute = route;
-            return Task.CompletedTask;
-        };
-
         await _viewModel.SignInAsync(CancellationToken.None);
 
         Assert.Multiple(() =>
         {
             Assert.That(_viewModel.IsSuccess, Is.True);
-            Assert.That(navigatedRoute, Is.EqualTo("//booking?roomId=99"));
+            Assert.That(_navigationService.LastRoute, Is.EqualTo("//booking?roomId=99"));
             Assert.That(_viewModel.ReturnUrl, Is.Null);
         });
     }
@@ -248,7 +250,7 @@ public class AuthViewModelTests
     {
         // Original protected route contains query parameters with percent-encoded values (%2F and %252F)
         const string originalProtectedRoute = "//booking?roomId=42&callback=%2Frooms%2Fdetails%3Fid%3D99&nested=%252F";
-        var loginRedirectUri = RouteGuardService.BuildLoginRedirectRoute(originalProtectedRoute);
+        var loginRedirectUri = _routeGuardService.BuildLoginRedirectRoute(originalProtectedRoute);
         var encodedReturnUrlParam = loginRedirectUri.Split("returnUrl=")[1];
 
         _viewModel.ApplyQueryAttributes(new Dictionary<string, object>
@@ -264,25 +266,18 @@ public class AuthViewModelTests
         var user = new AuthUser(Guid.NewGuid(), "student@example.com", UserRoleConstants.Student, "LOCAL", true);
         _authPort.LoginResult = AuthResult.Success("test-access-token", "test-refresh-token", user);
 
-        string? navigatedRoute = null;
-        _viewModel.NavigateToRouteHandler = route =>
-        {
-            navigatedRoute = route;
-            return Task.CompletedTask;
-        };
-
         await _viewModel.SignInAsync(CancellationToken.None);
 
         Assert.Multiple(() =>
         {
             Assert.That(_viewModel.IsSuccess, Is.True);
-            Assert.That(navigatedRoute, Is.EqualTo(originalProtectedRoute));
+            Assert.That(_navigationService.LastRoute, Is.EqualTo(originalProtectedRoute));
             Assert.That(_viewModel.ReturnUrl, Is.Null);
         });
     }
 
     [Test]
-    public async Task SignInAsync_WhenReturnUrlDisallowedForAuthenticatedRole_ShouldFallbackToHome()
+    public async Task SignInAsync_WhenReturnUrlDisallowedForAuthenticatedRole_ShouldFallbackToExplore()
     {
         _viewModel.ApplyQueryAttributes(new Dictionary<string, object>
         {
@@ -295,20 +290,27 @@ public class AuthViewModelTests
         var landlord = new AuthUser(Guid.NewGuid(), "landlord@example.com", UserRoleConstants.Landlord, "LOCAL", true);
         _authPort.LoginResult = AuthResult.Success("test-access-token", "test-refresh-token", landlord);
 
-        string? navigatedRoute = null;
-        _viewModel.NavigateToRouteHandler = route =>
-        {
-            navigatedRoute = route;
-            return Task.CompletedTask;
-        };
-
         await _viewModel.SignInAsync(CancellationToken.None);
 
         Assert.Multiple(() =>
         {
             Assert.That(_viewModel.IsSuccess, Is.True);
-            Assert.That(navigatedRoute, Is.EqualTo($"//{AppRoutes.Home}"));
+            Assert.That(_navigationService.LastRoute, Is.EqualTo(AppRoutes.Explore));
             Assert.That(_viewModel.ReturnUrl, Is.Null);
+        });
+    }
+
+    [Test]
+    public async Task SkipAuthAsync_ShouldClearReturnUrlAndNavigateToExploreViaNavigationService()
+    {
+        _viewModel.ReturnUrl = "//booking";
+
+        await _viewModel.SkipAuthAsync();
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(_viewModel.ReturnUrl, Is.Null);
+            Assert.That(_navigationService.LastRoute, Is.EqualTo(AppRoutes.Explore));
         });
     }
 
@@ -611,6 +613,27 @@ public class AuthViewModelTests
             SavedUser = null;
             CurrentUserChanged?.Invoke(this, null);
             return Task.CompletedTask;
+        }
+    }
+
+    private sealed class FakeNavigationService : INavigationService
+    {
+        public string? LastRoute { get; private set; }
+
+        public Task GoToAsync(string route)
+        {
+            LastRoute = route;
+            return Task.CompletedTask;
+        }
+
+        public Task GoToAsync(string route, IDictionary<string, object> parameters)
+        {
+            LastRoute = route;
+            return Task.CompletedTask;
+        }
+
+        public void OpenFlyout()
+        {
         }
     }
 }

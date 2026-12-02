@@ -1,3 +1,4 @@
+using RoomToRentRadar.Shared.Services;
 using RoomToRentRadar.ViewModels.Profile;
 
 namespace RoomToRentRadar.Views.Profile;
@@ -8,13 +9,14 @@ public partial class ProfilePage : ContentPage
     {
         InitializeComponent();
         BindingContext = viewModel;
+        BottomNavigation.TabCommand = ShellNavigationService.CreateBottomTabCommand();
     }
 
-    private void OnOpenMenuTapped(object? sender, TappedEventArgs e)
+    private async void OnLogoutClicked(object? sender, EventArgs e)
     {
-        if (Shell.Current is not null)
+        if (Shell.Current is AppShell shell)
         {
-            Shell.Current.FlyoutIsPresented = true;
+            await shell.RequestLogoutAsync();
         }
     }
 

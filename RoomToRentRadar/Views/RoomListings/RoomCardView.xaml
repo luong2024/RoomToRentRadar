@@ -6,7 +6,9 @@
     xmlns:f="clr-namespace:Fonts"
     xmlns:loc="clr-namespace:RoomToRentRadar.Core.Localization"
     xmlns:models="clr-namespace:RoomToRentRadar.Models.RoomListings"
+    xmlns:views="clr-namespace:RoomToRentRadar.Views.RoomListings"
     xmlns:vm="clr-namespace:RoomToRentRadar.ViewModels.RoomListings"
+    x:Name="RoomCardRoot"
     x:DataType="models:RoomListItemModel">
 
     <Border
@@ -102,7 +104,7 @@
                         <Button
                             Grid.Column="2"
                             Padding="0"
-                            Command="{Binding Source={RelativeSource AncestorType={x:Type vm:RoomListingsViewModel}}, Path=ToggleFavoriteCommand, x:DataType=vm:RoomListingsViewModel}"
+                            Command="{Binding Source={x:Reference RoomCardRoot}, Path=FavoriteCommand, x:DataType=views:RoomCardView}"
                             CommandParameter="{Binding .}"
                             BorderColor="{AppThemeBinding Light={StaticResource BorderSubtle}, Dark={StaticResource BorderSubtleDark}}"
                             BackgroundColor="{AppThemeBinding Light={StaticResource FavoriteButtonBg}, Dark={StaticResource FavoriteButtonBgDark}}"
@@ -169,9 +171,7 @@
                 <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8" VerticalOptions="Center">
                     <Label
                         Grid.Column="0"
-                        FontAttributes="Bold"
-                        FontFamily="OpenSansSemibold"
-                        FontSize="20"
+                        Style="{StaticResource MainScreenTitle}"
                         LineBreakMode="TailTruncation"
                         MaxLines="1"
                         Text="{Binding FormattedPrice}"
@@ -234,14 +234,11 @@
 
                 <!-- Row 2: Two-Line Property Title -->
                 <Label
-                    FontAttributes="Bold"
-                    FontFamily="OpenSansSemibold"
-                    FontSize="16"
+                    Style="{StaticResource MainScreenSectionTitle}"
                     LineBreakMode="TailTruncation"
                     LineHeight="1.25"
                     MaxLines="2"
-                    Text="{Binding Title}"
-                    TextColor="{AppThemeBinding Light={StaticResource TextPrimarySlate}, Dark={StaticResource TextPrimarySlateDark}}" />
+                    Text="{Binding Title}" />
 
                 <!-- Row 3: Location with MapPin Icon -->
                 <Grid ColumnDefinitions="Auto,*" ColumnSpacing="6" VerticalOptions="Center">

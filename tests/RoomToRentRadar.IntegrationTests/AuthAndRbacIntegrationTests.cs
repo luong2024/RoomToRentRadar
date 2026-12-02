@@ -9,6 +9,9 @@ using Microsoft.IdentityModel.JsonWebTokens;
 using Microsoft.IdentityModel.Tokens;
 using RoomToRentRadar.Adapters.Inbound.WebApi.Contracts;
 using RoomToRentRadar.Adapters.Outbound.Authentication;
+using RoomToRentRadar.Adapters.Outbound.Persistence.CosmosDb;
+using RoomToRentRadar.Adapters.Outbound.Persistence.CosmosDb.Context;
+using RoomToRentRadar.Adapters.Outbound.Persistence.CosmosDb.Documents;
 using RoomToRentRadar.Application.Ports.Outbound;
 using RoomToRentRadar.Domain.Entities;
 using RoomToRentRadar.Domain.ValueObjects;
@@ -382,8 +385,14 @@ public class AuthAndRbacIntegrationTests
         }
 
         var distinctUserIds = sessions.Select(s => s.UserId).Distinct().ToList();
-        var matchingUsers = await _factory.CosmosDb.Users.QueryAsync(
-            u => u.ExternalLogins.Any(el => el.ProviderSubject == "shared-concurrent-sub"));
+        var matchingUsers = await _factory.CosmosDb.Users.QueryAsync(new CosmosReadQuery<UserDocument>(
+            new Microsoft.Azure.Cosmos.QueryDefinition("SELECT * FROM c WHERE ARRAY_CONTAINS(c.externalLogins, { \"providerSubject\": @subject }, true)")
+                .WithParameter("@subject", "shared-concurrent-sub"),
+            docs => docs.Where(doc =>
+                doc["externalLogins"] is Newtonsoft.Json.Linq.JArray logins &&
+                logins.OfType<Newtonsoft.Json.Linq.JObject>().Any(el =>
+                    string.Equals((string?)el["providerSubject"], "shared-concurrent-sub", StringComparison.Ordinal)))
+                .ToList()));
 
         Assert.Multiple(() =>
         {
@@ -505,6 +514,22 @@ public class AuthAndRbacIntegrationTests
             Assert.That(throttledResponse.StatusCode, Is.EqualTo(HttpStatusCode.TooManyRequests));
             Assert.That(problem, Is.Not.Null);
             Assert.That(problem!.Status, Is.EqualTo(429));
+        });
+    }
+
+    [Test]
+    public void DependencyInjection_ShouldResolveSharedScopedUserReaderAndCosmosUnitOfWorkInstances()
+    {
+        using var scope = _factory.Services.CreateScope();
+        var userReader = scope.ServiceProvider.GetRequiredService<IUserReader>();
+        var userRepository = scope.ServiceProvider.GetRequiredService<IUserRepository>();
+        var cosmosUow = scope.ServiceProvider.GetRequiredService<ICosmosUnitOfWork>();
+        var unitOfWork = scope.ServiceProvider.GetRequiredService<IUnitOfWork>();
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(userReader, Is.SameAs(userRepository));
+            Assert.That(cosmosUow, Is.SameAs(unitOfWork));
         });
     }
 

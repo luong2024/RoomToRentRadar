@@ -10,12 +10,12 @@ namespace RoomToRentRadar.Application.UseCases;
 public sealed class RoutingService : IRoutingService
 {
     private readonly IRoutingProvider _routingProvider;
-    private readonly IRoomRepository _roomRepository;
+    private readonly IRoomReader _roomReader;
 
-    public RoutingService(IRoutingProvider routingProvider, IRoomRepository roomRepository)
+    public RoutingService(IRoutingProvider routingProvider, IRoomReader roomReader)
     {
         _routingProvider = routingProvider ?? throw new ArgumentNullException(nameof(routingProvider));
-        _roomRepository = roomRepository ?? throw new ArgumentNullException(nameof(roomRepository));
+        _roomReader = roomReader ?? throw new ArgumentNullException(nameof(roomReader));
     }
 
     public async Task<RouteResponse> GetRouteAsync(RouteRequest? request, CancellationToken cancellationToken = default)
@@ -41,7 +41,7 @@ public sealed class RoutingService : IRoutingService
             throw new ValidationException("roomId", "Room ID is required.");
         }
 
-        var room = await _roomRepository.GetByIdAsync(roomId.Trim(), cancellationToken)
+        var room = await _roomReader.GetByIdAsync(roomId.Trim(), cancellationToken)
             ?? throw new NotFoundException($"Room with ID '{roomId.Trim()}' was not found.");
 
         if (room.Status != RoomStatus.Available || !room.IsVerified)

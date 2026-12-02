@@ -25,18 +25,3 @@ public class EditableAnchorPin
         ScreenY = screenY;
     }
 }
-
-/// <summary>
-/// Represents a drawn polygon area enclosed by a list of geo-coordinates.
-/// </summary>
-public class DrawnPolygonArea
-{
-    public List<GeoCoordinate> Vertices { get; set; } = new();
-
-    public bool IsValid => Vertices.Count >= 3;
-
-    public void Clear()
-    {
-        Vertices.Clear();
-    }
-}

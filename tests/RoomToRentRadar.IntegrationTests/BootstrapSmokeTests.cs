@@ -1,14 +1,86 @@
+using System.Net.Http.Json;
+using Microsoft.Azure.Cosmos;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.FileProviders;
+using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Options;
 using RoomToRentRadar.Adapters.Outbound.Authentication;
+using RoomToRentRadar.Adapters.Outbound.Persistence.CosmosDb.Configurations;
+using RoomToRentRadar.Adapters.Outbound.Persistence.CosmosDb.Context;
 using RoomToRentRadar.Adapters.Outbound.Routing;
+using RoomToRentRadar.Adapters.Outbound.Storage;
+using RoomToRentRadar.Application.DTOs;
+using RoomToRentRadar.Application.Ports.Outbound;
 using RoomToRentRadar.Bootstrap.DependencyInjection;
 
 namespace RoomToRentRadar.IntegrationTests;
 
 public class BootstrapSmokeTests
 {
+    [TestCase(false)]
+    [TestCase(true)]
+    public void RoomReaderResolution_ReusesRepositoryInstanceAndPreservesLifetime(bool useCosmos)
+    {
+        const string gateway = "https://localhost:8081";
+        var key = Convert.ToBase64String(new byte[64]);
+        using var client = useCosmos ? new CosmosClient(gateway, key) : null;
+        using var context = client is null ? null : new CosmosDbContext(
+            new CosmosDbOptions { AccountEndpoint = gateway, AuthKey = key }, client);
+        var configuration = new ConfigurationBuilder()
+            .AddInMemoryCollection(new Dictionary<string, string?>
+            {
+                ["CosmosDb:AccountEndpoint"] = useCosmos ? gateway : "in-memory"
+            })
+            .Build();
+        var services = new ServiceCollection();
+        if (context is not null)
+        {
+            services.AddSingleton<ICosmosDbContext>(context);
+        }
+        services.AddRoomDetailServices(configuration);
+
+        using var provider = services.BuildServiceProvider(new ServiceProviderOptions { ValidateScopes = true });
+        using var firstScope = provider.CreateScope();
+        using var secondScope = provider.CreateScope();
+        var firstReader = firstScope.ServiceProvider.GetRequiredService<IRoomReader>();
+        var secondReader = secondScope.ServiceProvider.GetRequiredService<IRoomReader>();
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(firstReader, Is.SameAs(firstScope.ServiceProvider.GetRequiredService<IRoomRepository>()));
+            Assert.That(secondReader, Is.SameAs(secondScope.ServiceProvider.GetRequiredService<IRoomRepository>()));
+            Assert.That(ReferenceEquals(firstReader, secondReader), Is.EqualTo(!useCosmos));
+        });
+    }
+
+    [Test]
+    public async Task SpatialSearch_WithConfiguredAdapter_ReturnsItsPagination()
+    {
+        using var factory = new AuthWebApplicationFactory();
+        factory.SpatialSearch.TotalCount = 3;
+        using var client = factory.CreateClient();
+        var request = new SpatialRoomSearchRequestDto
+        {
+            PolygonCoordinates = [new(0, 0), new(0, .01), new(.01, 0)],
+            PageIndex = 3,
+            PageSize = 2
+        };
+
+        using var response = await client.PostAsJsonAsync("/api/v1/rooms/spatial-search", request);
+
+        response.EnsureSuccessStatusCode();
+        var result = await response.Content.ReadFromJsonAsync<PagedResult<SpatialRoomSearchResultDto>>();
+        Assert.That(result, Is.Not.Null);
+        Assert.Multiple(() =>
+        {
+            Assert.That(result!.Items, Is.Empty);
+            Assert.That(result.Page, Is.EqualTo(3));
+            Assert.That(result.PageSize, Is.EqualTo(2));
+            Assert.That(result.TotalCount, Is.EqualTo(3));
+        });
+    }
+
     [Test]
     public void ProgramType_ShouldBeAccessibleForIntegrationTesting()
     {
@@ -74,5 +146,79 @@ public class BootstrapSmokeTests
         using var client = clientFactory.CreateClient("IRoutingProvider");
 
         Assert.That(client.BaseAddress, Is.EqualTo(new Uri("https://osrm.test/custom-path/")));
+    }
+
+    [Test]
+    public void AddOutboundAdapters_InDevelopmentWithInMemoryProvider_ResolvesInMemoryListingImageStorage()
+    {
+        var configuration = new ConfigurationBuilder()
+            .AddInMemoryCollection(new Dictionary<string, string?>
+            {
+                ["ListingImageStorage:Provider"] = "InMemory"
+            })
+            .Build();
+
+        var services = new ServiceCollection();
+        services.AddSingleton<IHostEnvironment>(new StubHostEnvironment(Environments.Development));
+        services.AddOutboundAdapters(configuration);
+        using var provider = services.BuildServiceProvider(new ServiceProviderOptions { ValidateScopes = true });
+        using var scope1 = provider.CreateScope();
+        using var scope2 = provider.CreateScope();
+
+        var first = scope1.ServiceProvider.GetRequiredService<IListingImageStorageService>();
+        var second = scope2.ServiceProvider.GetRequiredService<IListingImageStorageService>();
+
+        Assert.That(first, Is.TypeOf<InMemoryListingImageStorageService>());
+        Assert.That(second, Is.SameAs(first));
+    }
+
+    [Test]
+    public void AddOutboundAdapters_InDevelopmentWithExplicitConnectionString_ResolvesAzureBlobListingImageStorage()
+    {
+        var configuration = new ConfigurationBuilder()
+            .AddInMemoryCollection(new Dictionary<string, string?>
+            {
+                ["ListingImageStorage:Provider"] = "InMemory",
+                ["ListingImageStorage:ConnectionString"] = "UseDevelopmentStorage=true"
+            })
+            .Build();
+
+        var services = new ServiceCollection();
+        services.AddSingleton<IHostEnvironment>(new StubHostEnvironment(Environments.Development));
+        services.AddOutboundAdapters(configuration);
+        using var provider = services.BuildServiceProvider();
+        using var scope = provider.CreateScope();
+
+        var resolved = scope.ServiceProvider.GetRequiredService<IListingImageStorageService>();
+
+        Assert.That(resolved, Is.TypeOf<ListingImageStorageService>());
+    }
+
+    [Test]
+    public void AddOutboundAdapters_InProductionWithoutConnectionString_FailsClosedOnResolve()
+    {
+        var configuration = new ConfigurationBuilder()
+            .AddInMemoryCollection(new Dictionary<string, string?>
+            {
+                ["ListingImageStorage:Provider"] = "InMemory"
+            })
+            .Build();
+
+        var services = new ServiceCollection();
+        services.AddSingleton<IHostEnvironment>(new StubHostEnvironment(Environments.Production));
+        services.AddOutboundAdapters(configuration);
+        using var provider = services.BuildServiceProvider();
+        using var scope = provider.CreateScope();
+
+        Assert.Throws<InvalidOperationException>(() =>
+            _ = scope.ServiceProvider.GetRequiredService<IListingImageStorageService>());
+    }
+
+    private sealed class StubHostEnvironment(string environmentName) : IHostEnvironment
+    {
+        public string EnvironmentName { get; set; } = environmentName;
+        public string ApplicationName { get; set; } = "RoomToRentRadar.Bootstrap";
+        public string ContentRootPath { get; set; } = AppContext.BaseDirectory;
+        public IFileProvider ContentRootFileProvider { get; set; } = new NullFileProvider();
     }
 }

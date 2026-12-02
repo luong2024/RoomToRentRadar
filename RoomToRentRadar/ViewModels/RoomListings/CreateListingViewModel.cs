@@ -7,6 +7,7 @@ using RoomToRentRadar.Models.MapSearch;
 using RoomToRentRadar.Models.RoomListings;
 using RoomToRentRadar.Resources.Strings;
 using RoomToRentRadar.Services.RoomListings;
+using RoomToRentRadar.Shared.Services;
 
 namespace RoomToRentRadar.ViewModels.RoomListings;
 
@@ -22,6 +23,7 @@ public partial class CreateListingViewModel : ObservableObject
     private readonly IAuthenticationSessionService? _sessionService;
     private GeoCoordinate? _confirmedLocation;
     private long? _locationSessionEpoch;
+    private long? _submissionSessionEpoch;
     private bool _isConfirmedLocationSaved;
     private bool _isPickingLocation;
 
@@ -395,6 +397,7 @@ public partial class CreateListingViewModel : ObservableObject
         var sessionEpoch = _sessionService?.SessionEpoch;
         try
         {
+            _submissionSessionEpoch = sessionEpoch;
             IsSubmitting = true;
 
             TryParsePrice(PriceText, out var price);
@@ -459,13 +462,34 @@ public partial class CreateListingViewModel : ObservableObject
         finally
         {
             IsSubmitting = false;
+            _submissionSessionEpoch = null;
         }
+    }
+
+    internal bool ShouldBlockNavigation(bool isForcedSessionRedirect = false)
+    {
+        if (isForcedSessionRedirect)
+        {
+            return false;
+        }
+
+        if (_sessionService is { IsAuthenticated: false })
+        {
+            return false;
+        }
+
+        if (IsSubmitting && _sessionService is not null && _submissionSessionEpoch != _sessionService.SessionEpoch)
+        {
+            return false;
+        }
+
+        return IsSubmitting || _isPickingLocation;
     }
 
     [RelayCommand]
     public async Task GoBackAsync()
     {
-        if (_isPickingLocation) return;
+        if (ShouldBlockNavigation()) return;
 
         if (NavigationBackHandler != null)
         {
@@ -473,20 +497,20 @@ public partial class CreateListingViewModel : ObservableObject
             return;
         }
 
-        if (Shell.Current != null)
+        if (Shell.Current is { } shell)
         {
-            if (Shell.Current.Navigation?.NavigationStack?.Count > 1)
+            if (shell.Navigation?.NavigationStack?.Count > 1)
             {
                 try
                 {
-                    await Shell.Current.Navigation.PopAsync();
+                    await shell.Navigation.PopAsync();
                     return;
                 }
                 catch
                 {
                     try
                     {
-                        await Shell.Current.GoToAsync("..");
+                        await shell.GoToAsync("..");
                         return;
                     }
                     catch
@@ -498,11 +522,11 @@ public partial class CreateListingViewModel : ObservableObject
 
             try
             {
-                await Shell.Current.GoToAsync($"//{Core.Constants.AppRoutes.RoomListings}");
+                await shell.GoToAsync($"//{Core.Constants.AppRoutes.RoomListings}");
             }
             catch
             {
-                await Shell.Current.GoToAsync($"//{Core.Constants.AppRoutes.Home}");
+                await ShellNavigationService.NavigateAsync(shell, Core.Constants.AppRoutes.Explore);
             }
         }
     }

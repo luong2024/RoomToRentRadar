@@ -231,75 +231,21 @@ public sealed class CosmosDbInitializer
                             reconciledDetailsCount++;
                         }
 
-                        // 2. Strict validation for RoomListings (/campusId) without inventing fake business data
-                        var validationReasons = new List<string>();
-
-                        var campusId = doc["campusId"]?.ToString();
-                        if (string.IsNullOrWhiteSpace(campusId))
+                        var (listingDoc, reasonSummary) = LegacyRoomListingMapper.Map(doc, id);
+                        if (listingDoc is null)
                         {
-                            validationReasons.Add("Missing mandatory campusId");
-                        }
-
-                        var price = (decimal?)doc["monthlyRentAmount"] ?? (decimal?)doc["price"];
-                        if (price is null or <= 0m)
-                        {
-                            validationReasons.Add("Missing or non-positive price/monthlyRentAmount");
-                        }
-
-                        var area = (double?)doc["areaSquareMeters"] ?? (double?)doc["area"];
-                        if (area is null or <= 0.0 || !double.IsFinite(area.Value))
-                        {
-                            validationReasons.Add("Missing or invalid areaSquareMeters/area");
-                        }
-
-                        var lat = (double?)doc["latitude"];
-                        var lon = (double?)doc["longitude"];
-                        if (lat is null || lon is null ||
-                            !double.IsFinite(lat.Value) || !double.IsFinite(lon.Value) ||
-                            lat.Value is < -90.0 or > 90.0 || lon.Value is < -180.0 or > 180.0)
-                        {
-                            validationReasons.Add("Missing or invalid coordinates (latitude/longitude)");
-                        }
-
-                        // If any mandatory listing field is missing/invalid, DO NOT fabricate fake data.
-                        // Exclude it from RoomListings and log clearly.
-                        if (validationReasons.Count > 0)
-                        {
-                            var reasonSummary = string.Join("; ", validationReasons);
                             skippedListingsList.Add((id, reasonSummary));
                             _logger.LogWarning("Legacy room '{RoomId}' is ineligible for 'RoomListings' due to: {Reasons}. Preserved in 'RoomDetails' only.", id, reasonSummary);
                             continue;
                         }
 
                         eligibleListingsCount++;
+                        var listingPartition = new PartitionKey(listingDoc.CampusId);
 
-                        // Map to RoomListingDocument and perform data parity verification / upsert
-                        var isVerified = ((int?)doc["verificationStatus"] == 2) || ((bool?)doc["isVerified"] == true);
-                        var status = MapLegacyStatusToListingStatus((int?)doc["status"]);
-
-                        var listingDoc = new RoomListingDocument
-                        {
-                            Id = id,
-                            CampusId = campusId!,
-                            Title = doc["title"]?.ToString() ?? $"Phòng trọ {id}",
-                            Description = doc["description"]?.ToString() ?? string.Empty,
-                            MonthlyRentAmount = price!.Value,
-                            MonthlyRentCurrency = doc["monthlyRentCurrency"]?.ToString() ?? "VND",
-                            AreaSquareMeters = area!.Value,
-                            Address = doc["address"]?.ToString() ?? string.Empty,
-                            Latitude = lat!.Value,
-                            Longitude = lon!.Value,
-                            Location = new Microsoft.Azure.Cosmos.Spatial.Point(lon.Value, lat.Value),
-                            Status = status,
-                            VerificationStatus = isVerified ? 2 : 0, // 2 = Verified (AC4 requirement)
-                            ThumbnailUrl = doc["thumbnailUrl"]?.ToString(),
-                            CreatedAtUtc = (DateTime?)doc["createdAtUtc"] ?? (DateTime?)doc["lastUpdatedDate"] ?? DateTime.UtcNow
-                        };
-
-                        var existingListing = await ReadItemOrNullAsync<RoomListingDocument>(listingsContainer, id, new PartitionKey(campusId!), cancellationToken);
+                        var existingListing = await ReadItemOrNullAsync<RoomListingDocument>(listingsContainer, id, listingPartition, cancellationToken);
                         if (existingListing is null)
                         {
-                            await listingsContainer.UpsertItemAsync(listingDoc, new PartitionKey(campusId!), cancellationToken: cancellationToken);
+                            await listingsContainer.UpsertItemAsync(listingDoc, listingPartition, cancellationToken: cancellationToken);
                             migratedListingsCount++;
                         }
                         else if (IsListingEquivalent(existingListing, listingDoc))
@@ -309,7 +255,7 @@ public sealed class CosmosDbInitializer
                         else
                         {
                             _logger.LogWarning("Data disparity detected for room listing '{RoomId}'. Reconciling with legacy source.", id);
-                            await listingsContainer.UpsertItemAsync(listingDoc, new PartitionKey(campusId!), cancellationToken: cancellationToken);
+                            await listingsContainer.UpsertItemAsync(listingDoc, listingPartition, cancellationToken: cancellationToken);
                             reconciledListingsCount++;
                         }
                     }
@@ -924,16 +870,8 @@ public sealed class CosmosDbInitializer
         if (detail.Status != listing.Status) return true;
         if (detail.Latitude != listing.Latitude) return true;
         if (detail.Longitude != listing.Longitude) return true;
+        if (detail.LandlordId is null && listing.LandlordId is not null) return true;
 
         return false;
     }
-
-    private static int MapLegacyStatusToListingStatus(int? legacyStatus) => legacyStatus switch
-    {
-        0 => 0, // Available -> Available
-        1 => 1, // Rented -> Occupied
-        2 => 2, // Pending -> Reserved
-        3 => 3, // UnderMaintenance -> Hidden
-        _ => 3  // Unknown legacy state must not become bookable.
-    };
 }

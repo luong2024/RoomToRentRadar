@@ -1,6 +1,8 @@
+using System.Globalization;
 using Moq;
 using NUnit.Framework;
 using RoomToRentRadar.Core.Interfaces;
+using RoomToRentRadar.Core.Localization;
 using RoomToRentRadar.Core.Models.Authentication;
 using RoomToRentRadar.Models.RoomDetails;
 using RoomToRentRadar.Services.RoomDetails;
@@ -12,6 +14,9 @@ namespace RoomToRentRadarUnitTests;
 [TestFixture]
 public class RoomDetailViewModelTests
 {
+    private IFavouritesCoordinator CreateCoordinator(IFavouritesService? favourites = null) =>
+        new FavouritesCoordinator(favourites ?? Mock.Of<IFavouritesService>(), _sessionServiceMock.Object);
+
     private Mock<IRoomDetailService> _serviceMock = null!;
     private Mock<IErrorHandler> _errorHandlerMock = null!;
     private Mock<IAuthenticationSessionService> _sessionServiceMock = null!;
@@ -23,7 +28,48 @@ public class RoomDetailViewModelTests
         _serviceMock = new Mock<IRoomDetailService>();
         _errorHandlerMock = new Mock<IErrorHandler>();
         _sessionServiceMock = new Mock<IAuthenticationSessionService>();
-        _viewModel = new RoomDetailViewModel(_serviceMock.Object, _errorHandlerMock.Object, _sessionServiceMock.Object);
+        _viewModel = new RoomDetailViewModel(_serviceMock.Object, _errorHandlerMock.Object, _sessionServiceMock.Object, CreateCoordinator(), favouritesService: Mock.Of<IFavouritesService>());
+    }
+
+    [Test]
+    public async Task SelectDestinationAsync_UsesRoomAsOriginAndDisplaysSelectedCoordinates()
+    {
+        var travel = new Mock<ITravelTimeService>();
+        travel.Setup(s => s.GetAsync("room-01", 21.5, 105.8, 21.6, 105.9, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new TravelInfo(3.4, 10, false));
+        _viewModel = new RoomDetailViewModel(_serviceMock.Object, _errorHandlerMock.Object, _sessionServiceMock.Object, CreateCoordinator(), travelTimeService: travel.Object, favouritesService: Mock.Of<IFavouritesService>())
+        {
+            Room = new RoomDetailModel { Id = "room-01", Latitude = 21.5, Longitude = 105.8 }
+        };
+
+        await _viewModel.SelectDestinationAsync(21.6, 105.9);
+
+        Assert.That(_viewModel.DestinationCoordinates, Is.EqualTo("Destination: 21.600000, 105.900000"));
+        Assert.That(_viewModel.DistanceText, Is.EqualTo("3.4 km"));
+        Assert.That(_viewModel.TravelTimeText, Is.EqualTo("~10 min driving"));
+        travel.VerifyAll();
+    }
+
+    [Test]
+    public async Task SelectDestinationAsync_OlderRequestCompletesLast_KeepsNewestResult()
+    {
+        var first = new TaskCompletionSource<TravelInfo?>(TaskCreationOptions.RunContinuationsAsynchronously);
+        var travel = new Mock<ITravelTimeService>();
+        travel.Setup(s => s.GetAsync("room-01", 21.5, 105.8, 21.6, 105.9, It.IsAny<CancellationToken>())).Returns(first.Task);
+        travel.Setup(s => s.GetAsync("room-01", 21.5, 105.8, 21.7, 105.9, It.IsAny<CancellationToken>())).ReturnsAsync(new TravelInfo(5, null, true));
+        _viewModel = new RoomDetailViewModel(_serviceMock.Object, _errorHandlerMock.Object, _sessionServiceMock.Object, CreateCoordinator(), travelTimeService: travel.Object, favouritesService: Mock.Of<IFavouritesService>())
+        {
+            Room = new RoomDetailModel { Id = "room-01", Latitude = 21.5, Longitude = 105.8 }
+        };
+
+        var oldRequest = _viewModel.SelectDestinationAsync(21.6, 105.9);
+        await _viewModel.SelectDestinationAsync(21.7, 105.9);
+        first.SetResult(new TravelInfo(3.4, 10, false));
+        await oldRequest;
+
+        Assert.That(_viewModel.DestinationCoordinates, Is.EqualTo("Destination: 21.700000, 105.900000"));
+        Assert.That(_viewModel.DistanceText, Is.EqualTo("5.0 km"));
+        Assert.That(_viewModel.TravelTimeText, Is.EqualTo("Travel time unavailable"));
     }
 
     [Test]
@@ -60,10 +106,10 @@ public class RoomDetailViewModelTests
     public async Task LoadRoomDetailsAsync_WhenUserHasFavourite_RestoresFavouriteButtonState()
     {
         _sessionServiceMock.SetupGet(session => session.IsAuthenticated).Returns(true);
-        var favourites = new Mock<IFavouritesService>();
+        var favourites = new Mock<IFavouriteIdsReader>();
         favourites.Setup(service => service.GetMyFavouriteIdsAsync(It.IsAny<CancellationToken>()))
             .ReturnsAsync((IReadOnlySet<string>)new HashSet<string>(["room-01"], StringComparer.Ordinal));
-        _viewModel = new RoomDetailViewModel(_serviceMock.Object, _errorHandlerMock.Object, _sessionServiceMock.Object, favouritesService: favourites.Object);
+        _viewModel = new RoomDetailViewModel(_serviceMock.Object, _errorHandlerMock.Object, _sessionServiceMock.Object, CreateCoordinator(), favouritesService: favourites.Object);
         _serviceMock.Setup(service => service.GetRoomDetailAsync("room-01", It.IsAny<CancellationToken>()))
             .ReturnsAsync(new RoomDetailModel { Id = "room-01", Status = ListingStatus.Available });
         _viewModel.RoomId = "room-01";
@@ -80,7 +126,7 @@ public class RoomDetailViewModelTests
         var favourites = new Mock<IFavouritesService>();
         favourites.Setup(service => service.GetMyFavouriteIdsAsync(It.IsAny<CancellationToken>()))
             .ReturnsAsync(new HashSet<string>());
-        _viewModel = new RoomDetailViewModel(_serviceMock.Object, _errorHandlerMock.Object, _sessionServiceMock.Object, favouritesService: favourites.Object)
+        _viewModel = new RoomDetailViewModel(_serviceMock.Object, _errorHandlerMock.Object, _sessionServiceMock.Object, CreateCoordinator(favourites.Object), favouritesService: favourites.Object)
         {
             RoomId = SetupFavoriteRoom()
         };
@@ -90,6 +136,35 @@ public class RoomDetailViewModelTests
 
         Assert.That(_viewModel.IsFavorite, Is.True);
         favourites.Verify(service => service.AddFavouriteAsync("room-01", It.IsAny<CancellationToken>()), Times.Once);
+    }
+
+    [Test]
+    public void FavoriteAccessibilityText_WhenCultureChanges_RaisesPropertyChangedWhileActive()
+    {
+        var resources = LocalizationResourceManager.Instance;
+        var previousCulture = resources.CurrentCulture;
+        try
+        {
+            GC.Collect();
+            GC.WaitForPendingFinalizers();
+            GC.Collect();
+
+            resources.SetCulture(new CultureInfo("en"));
+            var changedProperties = new List<string?>();
+            _viewModel.PropertyChanged += (_, args) => changedProperties.Add(args.PropertyName);
+
+            resources.SetCulture(new CultureInfo("vi"));
+            _viewModel.IsFavorite = true;
+            resources.SetCulture(new CultureInfo("en"));
+
+            Assert.That(
+                changedProperties.Count(name => name == nameof(RoomDetailViewModel.FavoriteAccessibilityText)),
+                Is.EqualTo(3));
+        }
+        finally
+        {
+            resources.SetCulture(previousCulture);
+        }
     }
 
     [TestCase(false, false)]
@@ -110,7 +185,7 @@ public class RoomDetailViewModelTests
             .Callback<string, string, Func<Task>>((_, _, action) => undo = action)
             .Returns(Task.CompletedTask);
         _viewModel = new RoomDetailViewModel(
-            _serviceMock.Object, _errorHandlerMock.Object, _sessionServiceMock.Object,
+            _serviceMock.Object, _errorHandlerMock.Object, _sessionServiceMock.Object, CreateCoordinator(favourites.Object),
             favouritesService: favourites.Object, favoriteFeedbackService: feedback.Object)
         {
             RoomId = SetupFavoriteRoom()
@@ -143,7 +218,7 @@ public class RoomDetailViewModelTests
     public async Task ToggleFavoriteAsync_WhenUnauthenticated_ShowsInlineFavoriteError()
     {
         var favourites = new Mock<IFavouritesService>();
-        _viewModel = new RoomDetailViewModel(_serviceMock.Object, _errorHandlerMock.Object, _sessionServiceMock.Object, favouritesService: favourites.Object)
+        _viewModel = new RoomDetailViewModel(_serviceMock.Object, _errorHandlerMock.Object, _sessionServiceMock.Object, CreateCoordinator(favourites.Object), favouritesService: favourites.Object)
         {
             Room = new RoomDetailModel { Id = "room-01", Status = ListingStatus.Available }
         };
@@ -166,7 +241,7 @@ public class RoomDetailViewModelTests
             .ReturnsAsync(new HashSet<string>());
         favourites.Setup(service => service.AddFavouriteAsync("room-01", It.IsAny<CancellationToken>()))
             .ThrowsAsync(new HttpRequestException("offline"));
-        _viewModel = new RoomDetailViewModel(_serviceMock.Object, _errorHandlerMock.Object, _sessionServiceMock.Object, favouritesService: favourites.Object)
+        _viewModel = new RoomDetailViewModel(_serviceMock.Object, _errorHandlerMock.Object, _sessionServiceMock.Object, CreateCoordinator(favourites.Object), favouritesService: favourites.Object)
         {
             RoomId = SetupFavoriteRoom()
         };
@@ -188,7 +263,7 @@ public class RoomDetailViewModelTests
         var pendingStatus = new TaskCompletionSource<IReadOnlySet<string>>();
         var favourites = new Mock<IFavouritesService>();
         favourites.Setup(service => service.GetMyFavouriteIdsAsync(It.IsAny<CancellationToken>())).Returns(pendingStatus.Task);
-        _viewModel = new RoomDetailViewModel(_serviceMock.Object, _errorHandlerMock.Object, _sessionServiceMock.Object, favouritesService: favourites.Object)
+        _viewModel = new RoomDetailViewModel(_serviceMock.Object, _errorHandlerMock.Object, _sessionServiceMock.Object, CreateCoordinator(favourites.Object), favouritesService: favourites.Object)
         {
             RoomId = SetupFavoriteRoom()
         };
@@ -218,7 +293,7 @@ public class RoomDetailViewModelTests
         var pendingStatus = new TaskCompletionSource<IReadOnlySet<string>>();
         var favourites = new Mock<IFavouritesService>();
         favourites.Setup(service => service.GetMyFavouriteIdsAsync(It.IsAny<CancellationToken>())).Returns(pendingStatus.Task);
-        _viewModel = new RoomDetailViewModel(_serviceMock.Object, _errorHandlerMock.Object, _sessionServiceMock.Object, favouritesService: favourites.Object)
+        _viewModel = new RoomDetailViewModel(_serviceMock.Object, _errorHandlerMock.Object, _sessionServiceMock.Object, CreateCoordinator(favourites.Object), favouritesService: favourites.Object)
         {
             RoomId = SetupFavoriteRoom()
         };
@@ -264,7 +339,7 @@ public class RoomDetailViewModelTests
             .Callback<string, string, Func<Task>>((_, _, action) => undo = action)
             .Returns(Task.CompletedTask);
         _viewModel = new RoomDetailViewModel(
-            _serviceMock.Object, _errorHandlerMock.Object, _sessionServiceMock.Object,
+            _serviceMock.Object, _errorHandlerMock.Object, _sessionServiceMock.Object, CreateCoordinator(favourites.Object),
             favouritesService: favourites.Object, favoriteFeedbackService: feedback.Object)
         {
             RoomId = SetupFavoriteRoom()
@@ -355,7 +430,7 @@ public class RoomDetailViewModelTests
             });
         _sessionServiceMock.SetupGet(session => session.IsAuthenticated).Returns(true);
         _viewModel = new RoomDetailViewModel(
-            _serviceMock.Object, _errorHandlerMock.Object, _sessionServiceMock.Object, favouritesService: favourites.Object);
+            _serviceMock.Object, _errorHandlerMock.Object, _sessionServiceMock.Object, CreateCoordinator(favourites.Object), favouritesService: favourites.Object);
         _serviceMock.Setup(service => service.GetRoomDetailAsync("room-A", It.IsAny<CancellationToken>()))
             .ReturnsAsync(new RoomDetailModel { Id = "room-A", SimilarRooms = [new SimilarRoomModel { Id = "similar-A" }] });
         _serviceMock.Setup(service => service.GetRoomDetailAsync("room-B", It.IsAny<CancellationToken>()))
@@ -481,12 +556,12 @@ public class RoomDetailViewModelTests
         _viewModel = new RoomDetailViewModel(
             _serviceMock.Object,
             _errorHandlerMock.Object,
-            _sessionServiceMock.Object,
-            route =>
+            _sessionServiceMock.Object, CreateCoordinator(),
+            navigateAsync: route =>
             {
                 navigatedRoute = route;
                 return Task.CompletedTask;
-            })
+            }, favouritesService: Mock.Of<IFavouritesService>())
         {
             Room = new RoomDetailModel { Status = ListingStatus.Available }
         };
@@ -667,13 +742,13 @@ public class RoomDetailViewModelTests
         _viewModel = new RoomDetailViewModel(
             _serviceMock.Object,
             _errorHandlerMock.Object,
-            _sessionServiceMock.Object,
+            _sessionServiceMock.Object, CreateCoordinator(),
             navigateAsync: null,
             displayAlertAsync: (title, message, accept, cancel) =>
             {
                 alerts.Add((title, message, accept, cancel));
                 return Task.FromResult(true);
-            })
+            }, favouritesService: Mock.Of<IFavouritesService>())
         {
             Room = new RoomDetailModel { Id = "room-01", Title = "Cozy Studio", Status = ListingStatus.Available }
         };
@@ -691,6 +766,198 @@ public class RoomDetailViewModelTests
     }
 
     [Test]
+    public async Task LoadRoomDetails_WithStructuredHouseRules_ShouldPopulateRulesAndVersion()
+    {
+        var ownerId = Guid.NewGuid();
+        var fakeRoom = new RoomDetailModel
+        {
+            Id = "room-11",
+            Title = "Phòng trọ mới",
+            Status = ListingStatus.Available,
+            StructuredHouseRules = new RoomHouseRulesModel
+            {
+                RoomId = "room-11",
+                LandlordId = ownerId,
+                Version = 2,
+                QuietHours = "22:00 - 06:00",
+                GuestPolicy = "No overnight guests",
+                CookingRules = "Electric cooker only",
+                ParkingRules = "1 motorbike included",
+                AdditionalRules = ["No pets"],
+                IsLegacyFallback = false
+            }
+        };
+        _serviceMock.Setup(s => s.GetRoomDetailAsync("room-11", It.IsAny<CancellationToken>())).ReturnsAsync(fakeRoom);
+
+        _viewModel.RoomId = "room-11";
+        await _viewModel.LoadRoomDetailsAsync();
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(_viewModel.HasStructuredHouseRules, Is.True);
+            Assert.That(_viewModel.HouseRulesVersionText, Is.EqualTo("v2"));
+            Assert.That(_viewModel.HouseRules!.QuietHours, Is.EqualTo("22:00 - 06:00"));
+        });
+    }
+
+    [Test]
+    public void CanEditHouseRules_ShouldBeTrueOnlyForOwnerLandlord()
+    {
+        var ownerId = Guid.NewGuid();
+        var otherId = Guid.NewGuid();
+
+        _viewModel.Room = new RoomDetailModel { Id = "room-11", Status = ListingStatus.Available };
+        _viewModel.HouseRules = new RoomHouseRulesModel { RoomId = "room-11", LandlordId = ownerId, Version = 1 };
+
+        _sessionServiceMock.SetupGet(s => s.CurrentUser).Returns(new RoomToRentRadar.Core.Models.Authentication.AuthUser(ownerId, "s@ictu.edu.vn", "STUDENT", "local", true));
+        Assert.That(_viewModel.CanEditHouseRules, Is.False);
+
+        _sessionServiceMock.SetupGet(s => s.CurrentUser).Returns(new RoomToRentRadar.Core.Models.Authentication.AuthUser(otherId, "l2@ictu.edu.vn", "LANDLORD", "local", true));
+        Assert.That(_viewModel.CanEditHouseRules, Is.False);
+
+        _sessionServiceMock.SetupGet(s => s.CurrentUser).Returns(new RoomToRentRadar.Core.Models.Authentication.AuthUser(ownerId, "l1@ictu.edu.vn", "LANDLORD", "local", true));
+        Assert.That(_viewModel.CanEditHouseRules, Is.True);
+
+        _sessionServiceMock.SetupGet(s => s.CurrentUser).Returns(new RoomToRentRadar.Core.Models.Authentication.AuthUser(otherId, "admin@ictu.edu.vn", "ADMIN", "local", true));
+        Assert.That(_viewModel.CanEditHouseRules, Is.False);
+    }
+
+    [Test]
+    public async Task SaveHouseRules_WhenMissingRequiredField_ShouldSetErrorWithoutCallingService()
+    {
+        var ownerId = Guid.NewGuid();
+        _sessionServiceMock.SetupGet(s => s.CurrentUser).Returns(new RoomToRentRadar.Core.Models.Authentication.AuthUser(ownerId, "l@ictu.edu.vn", "LANDLORD", "local", true));
+        _viewModel.Room = new RoomDetailModel { Id = "room-11", Status = ListingStatus.Available };
+        _viewModel.HouseRules = new RoomHouseRulesModel { RoomId = "room-11", LandlordId = ownerId, Version = 1 };
+
+        _viewModel.EditQuietHours = "";
+        _viewModel.EditGuestPolicy = "Allowed";
+        _viewModel.EditCookingRules = "Allowed";
+        _viewModel.EditParkingRules = "1 bike";
+
+        await _viewModel.SaveHouseRulesAsync();
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(_viewModel.HasHouseRulesEditError, Is.True);
+            _serviceMock.Verify(s => s.UpdateHouseRulesAsync(It.IsAny<string>(), It.IsAny<UpdateHouseRulesApiRequest>(), It.IsAny<CancellationToken>()), Times.Never);
+        });
+    }
+
+    [Test]
+    public async Task SaveHouseRules_WhenValid_ShouldUpdateHouseRulesAndVersion()
+    {
+        var ownerId = Guid.NewGuid();
+        _sessionServiceMock.SetupGet(s => s.CurrentUser).Returns(new RoomToRentRadar.Core.Models.Authentication.AuthUser(ownerId, "l@ictu.edu.vn", "LANDLORD", "local", true));
+
+        var vm = new RoomDetailViewModel(
+            _serviceMock.Object,
+            _errorHandlerMock.Object,
+            _sessionServiceMock.Object,
+            CreateCoordinator(),
+            favouritesService: Mock.Of<IFavouritesService>(),
+            displayAlertAsync: (_, _, _, _) => Task.FromResult(true))
+        {
+            Room = new RoomDetailModel { Id = "room-11", Status = ListingStatus.Available },
+            HouseRules = new RoomHouseRulesModel { RoomId = "room-11", LandlordId = ownerId, Version = 1 }
+        };
+
+        vm.EditQuietHours = "23:00 - 06:00";
+        vm.EditGuestPolicy = "Until 22:00";
+        vm.EditCookingRules = "Electric only";
+        vm.EditParkingRules = "1 bike";
+        vm.EditAdditionalRulesText = "No pets";
+        vm.EditChangeNote = "Updated quiet hours";
+
+        var updatedModel = new RoomHouseRulesModel
+        {
+            RoomId = "room-11",
+            LandlordId = ownerId,
+            Version = 2,
+            QuietHours = "23:00 - 06:00",
+            GuestPolicy = "Until 22:00",
+            CookingRules = "Electric only",
+            ParkingRules = "1 bike",
+            AdditionalRules = ["No pets"],
+            IsLegacyFallback = false
+        };
+
+        _serviceMock
+            .Setup(s => s.UpdateHouseRulesAsync("room-11", It.Is<UpdateHouseRulesApiRequest>(r => r.ExpectedVersion == 1), It.IsAny<CancellationToken>()))
+            .ReturnsAsync(updatedModel);
+
+        await vm.SaveHouseRulesAsync();
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(vm.HouseRules!.Version, Is.EqualTo(2));
+            Assert.That(vm.HouseRulesVersionText, Is.EqualTo("v2"));
+            Assert.That(vm.IsEditHouseRulesVisible, Is.False);
+        });
+    }
+
+    [Test]
+    public async Task OpenHouseRulesHistory_ShouldLoadVersions()
+    {
+        _viewModel.Room = new RoomDetailModel { Id = "room-11", Status = ListingStatus.Available };
+        _serviceMock.Setup(s => s.GetHouseRulesHistoryAsync("room-11", It.IsAny<CancellationToken>()))
+            .ReturnsAsync([
+                new HouseRulesVersionModel { RoomId = "room-11", Version = 2, QuietHours = "23:00" },
+                new HouseRulesVersionModel { RoomId = "room-11", Version = 1, QuietHours = "22:00" }
+            ]);
+
+        await _viewModel.OpenHouseRulesHistoryAsync();
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(_viewModel.IsHouseRulesHistoryVisible, Is.True);
+            Assert.That(_viewModel.HasHouseRulesHistory, Is.True);
+            Assert.That(_viewModel.HouseRulesHistory, Has.Count.EqualTo(2));
+        });
+    }
+
+    [Test]
+    public void CurrentUserChanged_ShouldNotifyCanEditHouseRules()
+    {
+        var changedProps = new List<string?>();
+        _viewModel.PropertyChanged += (_, e) => changedProps.Add(e.PropertyName);
+
+        _sessionServiceMock.Raise(
+            s => s.CurrentUserChanged += null,
+            _sessionServiceMock.Object,
+            new RoomToRentRadar.Core.Models.Authentication.AuthUser(Guid.NewGuid(), "l@ictu.edu.vn", "LANDLORD", "local", true));
+
+        Assert.That(changedProps, Does.Contain(nameof(RoomDetailViewModel.CanEditHouseRules)));
+    }
+
+    [Test]
+    public async Task SaveHouseRules_WhenConflict409Occurs_ShouldShowFriendlyErrorWithoutDoublePopup()
+    {
+        var ownerId = Guid.NewGuid();
+        _sessionServiceMock.SetupGet(s => s.CurrentUser).Returns(new RoomToRentRadar.Core.Models.Authentication.AuthUser(ownerId, "l@ictu.edu.vn", "LANDLORD", "local", true));
+        _viewModel.Room = new RoomDetailModel { Id = "room-11", Status = ListingStatus.Available };
+        _viewModel.HouseRules = new RoomHouseRulesModel { RoomId = "room-11", LandlordId = ownerId, Version = 1 };
+
+        _viewModel.EditQuietHours = "23:00";
+        _viewModel.EditGuestPolicy = "Allowed";
+        _viewModel.EditCookingRules = "Allowed";
+        _viewModel.EditParkingRules = "1 bike";
+
+        _serviceMock
+            .Setup(s => s.UpdateHouseRulesAsync("room-11", It.IsAny<UpdateHouseRulesApiRequest>(), It.IsAny<CancellationToken>()))
+            .ThrowsAsync(new HttpRequestException("409 Conflict"));
+
+        await _viewModel.SaveHouseRulesAsync();
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(_viewModel.HasHouseRulesEditError, Is.True);
+            Assert.That(_viewModel.HouseRulesEditError, Does.Contain("another session"));
+            _errorHandlerMock.Verify(e => e.HandleError(It.IsAny<Exception>()), Times.Never);
+        });
+    }
+
+    [Test]
     public async Task ReportListingAsync_WhenUnauthenticated_PromptsAndNavigatesToAuth()
     {
         var navigatedRoutes = new List<string>();
@@ -699,13 +966,13 @@ public class RoomDetailViewModelTests
         _viewModel = new RoomDetailViewModel(
             _serviceMock.Object,
             _errorHandlerMock.Object,
-            _sessionServiceMock.Object,
+            _sessionServiceMock.Object, CreateCoordinator(),
             navigateAsync: route =>
             {
                 navigatedRoutes.Add(route);
                 return Task.CompletedTask;
             },
-            displayAlertAsync: (_, _, _, _) => Task.FromResult(true))
+            displayAlertAsync: (_, _, _, _) => Task.FromResult(true), favouritesService: Mock.Of<IFavouritesService>())
         {
             Room = new RoomDetailModel { Id = "room-01", Title = "Cozy Studio", Status = ListingStatus.Available }
         };
@@ -724,9 +991,9 @@ public class RoomDetailViewModelTests
         _viewModel = new RoomDetailViewModel(
             _serviceMock.Object,
             _errorHandlerMock.Object,
-            _sessionServiceMock.Object,
+            _sessionServiceMock.Object, CreateCoordinator(),
             listingReportService: reportService.Object,
-            openReportDialogAsync: (_, _) => Task.FromResult<ReportListingDialogResult?>(null))
+            openReportDialogAsync: (_, _) => Task.FromResult<ReportListingDialogResult?>(null), favouritesService: Mock.Of<IFavouritesService>())
         {
             Room = new RoomDetailModel { Id = "room-01", Title = "Cozy Studio", Status = ListingStatus.Available }
         };
@@ -753,11 +1020,11 @@ public class RoomDetailViewModelTests
         _viewModel = new RoomDetailViewModel(
             _serviceMock.Object,
             _errorHandlerMock.Object,
-            _sessionServiceMock.Object,
+            _sessionServiceMock.Object, CreateCoordinator(),
             favoriteFeedbackService: feedback.Object,
             listingReportService: reportService.Object,
             openReportDialogAsync: (_, _) => Task.FromResult<ReportListingDialogResult?>(
-                new ReportListingDialogResult(ReportReasonCode.InaccurateInfo, "Wrong price")))
+                new ReportListingDialogResult(ReportReasonCode.InaccurateInfo, "Wrong price")), favouritesService: Mock.Of<IFavouritesService>())
         {
             Room = new RoomDetailModel { Id = "room-01", Title = "Cozy Studio", Status = ListingStatus.Available }
         };
@@ -789,11 +1056,11 @@ public class RoomDetailViewModelTests
         _viewModel = new RoomDetailViewModel(
             _serviceMock.Object,
             _errorHandlerMock.Object,
-            _sessionServiceMock.Object,
+            _sessionServiceMock.Object, CreateCoordinator(),
             favoriteFeedbackService: feedback.Object,
             listingReportService: reportService.Object,
             openReportDialogAsync: (_, _) => Task.FromResult<ReportListingDialogResult?>(
-                new ReportListingDialogResult(ReportReasonCode.DuplicateListing, null)))
+                new ReportListingDialogResult(ReportReasonCode.DuplicateListing, null)), favouritesService: Mock.Of<IFavouritesService>())
         {
             Room = new RoomDetailModel { Id = "room-01", Title = "Cozy Studio", Status = ListingStatus.Available }
         };
@@ -802,5 +1069,454 @@ public class RoomDetailViewModelTests
 
         Assert.That(_viewModel.HasSubmittedReport, Is.True);
         feedback.Verify(f => f.ShowMessageAsync("You have already reported this listing."), Times.Once);
+    }
+
+    [Test]
+    public async Task SaveHouseRules_WhenLegacyFallback_SendsExpectedVersionZero()
+    {
+        var ownerId = Guid.NewGuid();
+        _sessionServiceMock.SetupGet(s => s.CurrentUser)
+            .Returns(new RoomToRentRadar.Core.Models.Authentication.AuthUser(ownerId, "l@ictu.edu.vn", "LANDLORD", "local", true));
+
+        UpdateHouseRulesApiRequest? capturedRequest = null;
+        _serviceMock
+            .Setup(s => s.UpdateHouseRulesAsync("room-legacy", It.IsAny<UpdateHouseRulesApiRequest>(), It.IsAny<CancellationToken>()))
+            .Callback<string, UpdateHouseRulesApiRequest, CancellationToken>((_, req, _) => capturedRequest = req)
+            .ReturnsAsync(new RoomHouseRulesModel
+            {
+                RoomId = "room-legacy",
+                LandlordId = ownerId,
+                Version = 1,
+                QuietHours = "22:00 - 06:00",
+                GuestPolicy = "No guests",
+                CookingRules = "Electric only",
+                ParkingRules = "1 bike"
+            });
+
+        _viewModel = new RoomDetailViewModel(
+            _serviceMock.Object,
+            _errorHandlerMock.Object,
+            _sessionServiceMock.Object,
+            CreateCoordinator(),
+            favouritesService: Mock.Of<IFavouritesService>(),
+            displayAlertAsync: (_, _, _, _) => Task.FromResult(false))
+        {
+            Room = new RoomDetailModel { Id = "room-legacy", Status = ListingStatus.Available },
+            HouseRules = new RoomHouseRulesModel { RoomId = "room-legacy", LandlordId = ownerId, Version = 0, IsLegacyFallback = true },
+            EditQuietHours = "22:00 - 06:00",
+            EditGuestPolicy = "No guests",
+            EditCookingRules = "Electric only",
+            EditParkingRules = "1 bike",
+            IsEditHouseRulesVisible = true
+        };
+
+        await _viewModel.SaveHouseRulesAsync();
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(capturedRequest, Is.Not.Null);
+            Assert.That(capturedRequest!.ExpectedVersion, Is.EqualTo(0));
+            Assert.That(_viewModel.HouseRules!.Version, Is.EqualTo(1));
+            Assert.That(_viewModel.IsEditHouseRulesVisible, Is.False);
+        });
+    }
+
+    [Test]
+    public async Task SaveHouseRules_WhenServiceReturnsNull_ShowsErrorKeepsEditorOpenAndSkipsSuccessAlert()
+    {
+        var ownerId = Guid.NewGuid();
+        _sessionServiceMock.SetupGet(s => s.CurrentUser)
+            .Returns(new RoomToRentRadar.Core.Models.Authentication.AuthUser(ownerId, "l@ictu.edu.vn", "LANDLORD", "local", true));
+
+        var alertCalled = false;
+        _serviceMock
+            .Setup(s => s.UpdateHouseRulesAsync("room-11", It.IsAny<UpdateHouseRulesApiRequest>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync((RoomHouseRulesModel?)null);
+
+        _viewModel = new RoomDetailViewModel(
+            _serviceMock.Object,
+            _errorHandlerMock.Object,
+            _sessionServiceMock.Object,
+            CreateCoordinator(),
+            favouritesService: Mock.Of<IFavouritesService>(),
+            displayAlertAsync: (_, _, _, _) =>
+            {
+                alertCalled = true;
+                return Task.FromResult(false);
+            })
+        {
+            Room = new RoomDetailModel { Id = "room-11", Status = ListingStatus.Available },
+            HouseRules = new RoomHouseRulesModel { RoomId = "room-11", LandlordId = ownerId, Version = 1 },
+            EditQuietHours = "22:00 - 06:00",
+            EditGuestPolicy = "No guests",
+            EditCookingRules = "Electric only",
+            EditParkingRules = "1 bike",
+            IsEditHouseRulesVisible = true
+        };
+
+        await _viewModel.SaveHouseRulesAsync();
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(_viewModel.IsEditHouseRulesVisible, Is.True);
+            Assert.That(_viewModel.HasHouseRulesEditError, Is.True);
+            Assert.That(alertCalled, Is.False);
+        });
+    }
+
+    [Test]
+    public async Task LoadRoomDetails_WhenStaleHouseRulesResponseArrives_DoesNotOverwriteNewRoom()
+    {
+        var roomATcs = new TaskCompletionSource<RoomHouseRulesModel?>(TaskCreationOptions.RunContinuationsAsynchronously);
+        var roomAStarted = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
+
+        _serviceMock.Setup(s => s.GetRoomDetailAsync("room-A", It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new RoomDetailModel
+            {
+                Id = "room-A",
+                Title = "Room A",
+                Status = ListingStatus.Available,
+                SimilarRooms = [new SimilarRoomModel { Id = "sim-A", Title = "Similar A" }]
+            });
+        _serviceMock.Setup(s => s.GetHouseRulesAsync("room-A", It.IsAny<CancellationToken>()))
+            .Returns<string, CancellationToken>((_, _) =>
+            {
+                roomAStarted.TrySetResult(true);
+                return roomATcs.Task;
+            });
+
+        var roomBRules = new RoomHouseRulesModel
+        {
+            RoomId = "room-B",
+            Version = 3,
+            QuietHours = "23:00 - 06:00",
+            GuestPolicy = "Room B policy"
+        };
+        _serviceMock.Setup(s => s.GetRoomDetailAsync("room-B", It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new RoomDetailModel
+            {
+                Id = "room-B",
+                Title = "Room B",
+                Status = ListingStatus.Available,
+                StructuredHouseRules = roomBRules,
+                SimilarRooms = [new SimilarRoomModel { Id = "sim-B", Title = "Similar B" }]
+            });
+
+        _viewModel.RoomId = "room-A";
+        var loadATask = _viewModel.LoadRoomDetailsAsync();
+        await roomAStarted.Task;
+
+        _viewModel.RoomId = "room-B";
+        await _viewModel.LoadRoomDetailsAsync();
+
+        // Now resolve stale Room A response AFTER Room B finished loading
+        roomATcs.TrySetResult(new RoomHouseRulesModel
+        {
+            RoomId = "room-A",
+            Version = 1,
+            QuietHours = "21:00 - 05:00",
+            GuestPolicy = "Stale Room A policy"
+        });
+        await loadATask;
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(_viewModel.Room?.Id, Is.EqualTo("room-B"));
+            Assert.That(_viewModel.HouseRules?.RoomId, Is.EqualTo("room-B"));
+            Assert.That(_viewModel.HouseRules?.Version, Is.EqualTo(3));
+            Assert.That(_viewModel.SimilarRooms.Select(r => r.Id), Is.EqualTo(new[] { "sim-B" }));
+        });
+    }
+
+    [Test]
+    public async Task LoadRoomDetails_WhenHouseRulesCancelled_DoesNotSwallowCancellationOrSetLoadError()
+    {
+        var rulesStarted = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
+
+        _serviceMock.Setup(s => s.GetRoomDetailAsync("room-A", It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new RoomDetailModel { Id = "room-A", Title = "Room A", Status = ListingStatus.Available });
+        _serviceMock.Setup(s => s.GetHouseRulesAsync("room-A", It.IsAny<CancellationToken>()))
+            .Returns<string, CancellationToken>(async (_, ct) =>
+            {
+                rulesStarted.TrySetResult(true);
+                await Task.Delay(Timeout.Infinite, ct);
+                return null;
+            });
+
+        _serviceMock.Setup(s => s.GetRoomDetailAsync("room-B", It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new RoomDetailModel
+            {
+                Id = "room-B",
+                Title = "Room B",
+                Status = ListingStatus.Available,
+                StructuredHouseRules = new RoomHouseRulesModel { RoomId = "room-B", Version = 2 }
+            });
+
+        _viewModel.RoomId = "room-A";
+        var loadATask = _viewModel.LoadRoomDetailsAsync();
+        await rulesStarted.Task;
+
+        _viewModel.RoomId = "room-B";
+        await _viewModel.LoadRoomDetailsAsync();
+        await loadATask;
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(_viewModel.Room?.Id, Is.EqualTo("room-B"));
+            Assert.That(_viewModel.HouseRules?.RoomId, Is.EqualTo("room-B"));
+            Assert.That(_viewModel.HasLoadError, Is.False);
+        });
+    }
+
+    [Test]
+    public void CurrentUserChanged_UsesWeakSubscriptionAndAllowsViewModelCollection()
+    {
+        var weakRef = CreateViewModelAndSubscribeNoInline();
+
+        _sessionServiceMock.Raise(
+            s => s.CurrentUserChanged += null!,
+            new object?[] { _sessionServiceMock.Object, null });
+
+        GC.Collect();
+        GC.WaitForPendingFinalizers();
+        GC.Collect();
+
+        // Trigger event again after GC so self-unsubscription runs cleanly without throwing
+        _sessionServiceMock.Raise(
+            s => s.CurrentUserChanged += null!,
+            new object?[] { _sessionServiceMock.Object, null });
+
+        Assert.That(weakRef.TryGetTarget(out _), Is.False);
+    }
+
+    [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.NoInlining)]
+    private WeakReference<RoomDetailViewModel> CreateViewModelAndSubscribeNoInline()
+    {
+        var vm = new RoomDetailViewModel(
+            _serviceMock.Object,
+            _errorHandlerMock.Object,
+            _sessionServiceMock.Object,
+            CreateCoordinator(),
+            favouritesService: Mock.Of<IFavouritesService>());
+        return new WeakReference<RoomDetailViewModel>(vm);
+    }
+
+    [Test]
+    public async Task SaveHouseRules_WhenRoomChangesDuringRequest_IgnoresStaleResponseAndDoesNotAlert()
+    {
+        var ownerId = Guid.NewGuid();
+        _sessionServiceMock.SetupGet(s => s.CurrentUser)
+            .Returns(new RoomToRentRadar.Core.Models.Authentication.AuthUser(ownerId, "l@ictu.edu.vn", "LANDLORD", "local", true));
+
+        var saveStarted = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
+        var saveTcs = new TaskCompletionSource<RoomHouseRulesModel?>(TaskCreationOptions.RunContinuationsAsynchronously);
+        var alertCalled = false;
+
+        _serviceMock
+            .Setup(s => s.UpdateHouseRulesAsync("room-A", It.IsAny<UpdateHouseRulesApiRequest>(), It.IsAny<CancellationToken>()))
+            .Returns<string, UpdateHouseRulesApiRequest, CancellationToken>((_, _, _) =>
+            {
+                saveStarted.TrySetResult(true);
+                return saveTcs.Task;
+            });
+
+        var roomBRules = new RoomHouseRulesModel { RoomId = "room-B", LandlordId = ownerId, Version = 4, QuietHours = "23:00 - 06:00" };
+        _serviceMock.Setup(s => s.GetRoomDetailAsync("room-B", It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new RoomDetailModel
+            {
+                Id = "room-B",
+                Title = "Room B",
+                Status = ListingStatus.Available,
+                StructuredHouseRules = roomBRules
+            });
+
+        _viewModel = new RoomDetailViewModel(
+            _serviceMock.Object,
+            _errorHandlerMock.Object,
+            _sessionServiceMock.Object,
+            CreateCoordinator(),
+            favouritesService: Mock.Of<IFavouritesService>(),
+            displayAlertAsync: (_, _, _, _) =>
+            {
+                alertCalled = true;
+                return Task.FromResult(false);
+            })
+        {
+            RoomId = "room-A",
+            Room = new RoomDetailModel { Id = "room-A", Status = ListingStatus.Available },
+            HouseRules = new RoomHouseRulesModel { RoomId = "room-A", LandlordId = ownerId, Version = 1 },
+            EditQuietHours = "22:00 - 06:00",
+            EditGuestPolicy = "No guests",
+            EditCookingRules = "Electric only",
+            EditParkingRules = "1 bike",
+            IsEditHouseRulesVisible = true
+        };
+
+        var saveTask = _viewModel.SaveHouseRulesAsync();
+        await saveStarted.Task;
+
+        // Switch to Room B while Room A save is in flight
+        _viewModel.RoomId = "room-B";
+        await _viewModel.LoadRoomDetailsAsync();
+
+        // Complete Room A save late
+        saveTcs.TrySetResult(new RoomHouseRulesModel { RoomId = "room-A", LandlordId = ownerId, Version = 2, QuietHours = "20:00 - 05:00" });
+        await saveTask;
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(_viewModel.Room?.Id, Is.EqualTo("room-B"));
+            Assert.That(_viewModel.HouseRules?.RoomId, Is.EqualTo("room-B"));
+            Assert.That(_viewModel.HouseRules?.Version, Is.EqualTo(4));
+            Assert.That(_viewModel.IsEditHouseRulesVisible, Is.False);
+            Assert.That(alertCalled, Is.False);
+        });
+    }
+
+    [Test]
+    public async Task OpenHouseRulesHistory_WhenRoomChangesDuringRequest_IgnoresStaleHistoryAndResetsVisibility()
+    {
+        var historyStarted = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
+        var historyTcs = new TaskCompletionSource<List<HouseRulesVersionModel>>(TaskCreationOptions.RunContinuationsAsynchronously);
+
+        _serviceMock
+            .Setup(s => s.GetHouseRulesHistoryAsync("room-A", It.IsAny<CancellationToken>()))
+            .Returns<string, CancellationToken>((_, _) =>
+            {
+                historyStarted.TrySetResult(true);
+                return historyTcs.Task;
+            });
+
+        _serviceMock.Setup(s => s.GetRoomDetailAsync("room-B", It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new RoomDetailModel
+            {
+                Id = "room-B",
+                Title = "Room B",
+                Status = ListingStatus.Available,
+                StructuredHouseRules = new RoomHouseRulesModel { RoomId = "room-B", Version = 2 }
+            });
+
+        _viewModel.RoomId = "room-A";
+        _viewModel.Room = new RoomDetailModel { Id = "room-A", Status = ListingStatus.Available };
+
+        var historyTask = _viewModel.OpenHouseRulesHistoryAsync();
+        await historyStarted.Task;
+        Assert.That(_viewModel.IsHouseRulesHistoryVisible, Is.True);
+
+        // Switch to Room B while Room A history is loading
+        _viewModel.RoomId = "room-B";
+        await _viewModel.LoadRoomDetailsAsync();
+
+        // Complete stale Room A history late
+        historyTcs.TrySetResult([new HouseRulesVersionModel { RoomId = "room-A", Version = 1, QuietHours = "21:00 - 05:00" }]);
+        await historyTask;
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(_viewModel.Room?.Id, Is.EqualTo("room-B"));
+            Assert.That(_viewModel.IsHouseRulesHistoryVisible, Is.False);
+            Assert.That(_viewModel.IsLoadingHistory, Is.False);
+            Assert.That(_viewModel.HouseRulesHistory, Is.Empty);
+        });
+    }
+
+    [Test]
+    public async Task ReportListingAsync_WhenRoomChangesWhileDialogOpen_DoesNotSubmitOrMutateNewRoom()
+    {
+        _sessionServiceMock.SetupGet(s => s.IsAuthenticated).Returns(true);
+        var dialogOpened = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
+        var dialogTcs = new TaskCompletionSource<ReportListingDialogResult?>(TaskCreationOptions.RunContinuationsAsynchronously);
+        var reportService = new Mock<IListingReportService>();
+
+        _serviceMock.Setup(s => s.GetRoomDetailAsync("room-B", It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new RoomDetailModel { Id = "room-B", Title = "Room B", Status = ListingStatus.Available });
+
+        _viewModel = new RoomDetailViewModel(
+            _serviceMock.Object,
+            _errorHandlerMock.Object,
+            _sessionServiceMock.Object,
+            CreateCoordinator(),
+            listingReportService: reportService.Object,
+            openReportDialogAsync: (_, _) =>
+            {
+                dialogOpened.TrySetResult(true);
+                return dialogTcs.Task;
+            },
+            favouritesService: Mock.Of<IFavouritesService>())
+        {
+            RoomId = "room-A",
+            Room = new RoomDetailModel { Id = "room-A", Title = "Room A", Status = ListingStatus.Available }
+        };
+
+        var reportTask = _viewModel.ReportListingAsync();
+        await dialogOpened.Task;
+
+        _viewModel.RoomId = "room-B";
+        await _viewModel.LoadRoomDetailsAsync();
+
+        dialogTcs.TrySetResult(new ReportListingDialogResult(ReportReasonCode.InaccurateInfo, "Stale"));
+        await reportTask;
+
+        reportService.Verify(
+            s => s.SubmitReportAsync(It.IsAny<string>(), It.IsAny<ReportReasonCode>(), It.IsAny<string?>(), It.IsAny<CancellationToken>()),
+            Times.Never);
+        Assert.Multiple(() =>
+        {
+            Assert.That(_viewModel.Room?.Id, Is.EqualTo("room-B"));
+            Assert.That(_viewModel.HasSubmittedReport, Is.False);
+            Assert.That(_viewModel.IsReportSubmitting, Is.False);
+        });
+    }
+
+    [Test]
+    public async Task ReportListingAsync_WhenRoomChangesDuringSubmit_IgnoresStaleResultAndDoesNotMarkNewRoomReported()
+    {
+        _sessionServiceMock.SetupGet(s => s.IsAuthenticated).Returns(true);
+        var submitStarted = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
+        var submitTcs = new TaskCompletionSource<SubmitListingReportResult>(TaskCreationOptions.RunContinuationsAsynchronously);
+        var feedback = new Mock<IFavoriteFeedbackService>();
+        var reportService = new Mock<IListingReportService>();
+        reportService
+            .Setup(s => s.SubmitReportAsync("room-A", ReportReasonCode.InaccurateInfo, "Wrong price", It.IsAny<CancellationToken>()))
+            .Returns<string, ReportReasonCode, string?, CancellationToken>((_, _, _, _) =>
+            {
+                submitStarted.TrySetResult(true);
+                return submitTcs.Task;
+            });
+
+        _serviceMock.Setup(s => s.GetRoomDetailAsync("room-B", It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new RoomDetailModel { Id = "room-B", Title = "Room B", Status = ListingStatus.Available });
+
+        _viewModel = new RoomDetailViewModel(
+            _serviceMock.Object,
+            _errorHandlerMock.Object,
+            _sessionServiceMock.Object,
+            CreateCoordinator(),
+            favoriteFeedbackService: feedback.Object,
+            listingReportService: reportService.Object,
+            openReportDialogAsync: (_, _) => Task.FromResult<ReportListingDialogResult?>(
+                new ReportListingDialogResult(ReportReasonCode.InaccurateInfo, "Wrong price")),
+            favouritesService: Mock.Of<IFavouritesService>())
+        {
+            RoomId = "room-A",
+            Room = new RoomDetailModel { Id = "room-A", Title = "Room A", Status = ListingStatus.Available }
+        };
+
+        var reportTask = _viewModel.ReportListingAsync();
+        await submitStarted.Task;
+
+        _viewModel.RoomId = "room-B";
+        await _viewModel.LoadRoomDetailsAsync();
+
+        submitTcs.TrySetResult(SubmitListingReportResult.Success("rep-A", "Pending", DateTimeOffset.UtcNow));
+        await reportTask;
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(_viewModel.Room?.Id, Is.EqualTo("room-B"));
+            Assert.That(_viewModel.HasSubmittedReport, Is.False);
+            Assert.That(_viewModel.IsReportSubmitting, Is.False);
+        });
+        feedback.Verify(f => f.ShowMessageAsync(It.IsAny<string>()), Times.Never);
     }
 }

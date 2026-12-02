@@ -4,15 +4,21 @@ using RoomToRentRadar.Application.Ports.Inbound;
 using RoomToRentRadar.Application.Ports.Outbound;
 using RoomToRentRadar.Domain.Entities;
 
+using RoomToRentRadar.Application.UseCases.HouseRules;
+
 namespace RoomToRentRadar.Application.UseCases;
 
 public class GetRoomDetailsUseCase : IGetRoomDetailsUseCase
 {
     private readonly IRoomRepository _roomRepository;
+    private readonly IHouseRulesRepository _houseRulesRepository;
 
-    public GetRoomDetailsUseCase(IRoomRepository roomRepository)
+    public GetRoomDetailsUseCase(
+        IRoomRepository roomRepository,
+        IHouseRulesRepository houseRulesRepository)
     {
         _roomRepository = roomRepository ?? throw new ArgumentNullException(nameof(roomRepository));
+        _houseRulesRepository = houseRulesRepository ?? throw new ArgumentNullException(nameof(houseRulesRepository));
     }
 
     public async Task<RoomDetailsDto> ExecuteAsync(string roomId, bool isUserVerified, CancellationToken cancellationToken = default)
@@ -43,8 +49,6 @@ public class GetRoomDetailsUseCase : IGetRoomDetailsUseCase
             Area = room.Area,
             FormattedArea = $"{room.Area} m²",
             Address = isAvailable ? room.Address : string.Empty,
-            Latitude = isAvailable && room.IsVerified ? room.Latitude : null,
-            Longitude = isAvailable && room.IsVerified ? room.Longitude : null,
             ThumbnailUrl = isAvailable ? room.ThumbnailUrl : null,
             ImageUrls = isAvailable ? room.ImageUrls ?? [] : [],
             RoomType = room.RoomType,
@@ -61,6 +65,17 @@ public class GetRoomDetailsUseCase : IGetRoomDetailsUseCase
             IsAvailable = isAvailable,
             UnavailableMessage = isAvailable ? null : "Phòng này hiện không khả dụng."
         };
+
+        var structuredRules = await _houseRulesRepository.GetByRoomIdAsync(room.Id, cancellationToken);
+        if (structuredRules is not null)
+        {
+            dto.StructuredHouseRules = structuredRules.ToDto(room.LandlordId);
+            dto.HouseRules = structuredRules.CurrentPolicy.ToSummaryLines().ToList();
+        }
+        else
+        {
+            dto.StructuredHouseRules = HouseRulesMappingExtensions.CreateLegacyFallbackDto(room);
+        }
 
         if (isAvailable && !isUserVerified)
         {
