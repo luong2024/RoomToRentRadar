@@ -14,13 +14,14 @@ internal static class RoomDistanceOrdering
     {
         var origin = new GeoLocation(query.Latitude!.Value, query.Longitude!.Value);
         var descending = query.SortBy!.Trim().EndsWith("desc", StringComparison.OrdinalIgnoreCase);
-        double SortKey(Room room)
-        {
-            if (room.GetLocation() is not { } location) return double.PositiveInfinity;
-            var distance = origin.ExactDistanceToKm(location);
-            return descending ? -distance : distance;
-        }
+        return rooms.OrderBy(room => SortKey(origin, room.GetLocation(), descending))
+            .ThenBy(room => room.Id, StringComparer.Ordinal);
+    }
 
-        return rooms.OrderBy(SortKey).ThenBy(room => room.Id, StringComparer.Ordinal);
+    internal static double SortKey(GeoLocation origin, GeoLocation? location, bool descending)
+    {
+        if (location is null) return double.PositiveInfinity;
+        var distance = origin.ExactDistanceToKm(location.Value);
+        return descending ? -distance : distance;
     }
 }

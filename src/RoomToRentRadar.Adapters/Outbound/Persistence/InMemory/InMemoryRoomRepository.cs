@@ -238,7 +238,7 @@ public class InMemoryRoomRepository : IRoomRepository
             "areadesc" or "area_desc" => filtered.OrderByDescending(r => r.Area).ThenBy(r => r.Id, StringComparer.Ordinal),
             "distanceasc" or "distance_asc" or "distancedesc" or "distance_desc" when query.Latitude.HasValue && query.Longitude.HasValue =>
                 RoomDistanceOrdering.Apply(filtered, query),
-            "newest" => filtered.OrderByDescending(r => r.CreatedAt).ThenBy(r => r.Id, StringComparer.Ordinal),
+            "newest" => filtered.OrderByDescending(r => r.CreatedAt).ThenByDescending(r => r.Id, StringComparer.Ordinal),
             _ => filtered.OrderBy(r => r.Id, StringComparer.Ordinal)
         };
 

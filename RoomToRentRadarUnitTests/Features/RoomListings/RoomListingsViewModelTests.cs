@@ -39,6 +39,22 @@ public class RoomListingsViewModelTests
     }
 
     [Test]
+    public async Task ApplySearchAsync_OlderResponseArrivesLast_KeepsNewerRooms()
+    {
+        var first = new TaskCompletionSource<PagedResponse<RoomListItemModel>>(TaskCreationOptions.RunContinuationsAsynchronously);
+        var vm = CreateViewModel(pageSize: 2);
+        _fakeService.Handler = (_, _, _, _) => first.Task;
+        var pending = vm.ApplySearchAsync("first");
+        _fakeService.SetupPages(1, 2, [CreateRoom("second")]);
+        await vm.ApplySearchAsync("second");
+        first.SetResult(new PagedResponse<RoomListItemModel>([CreateRoom("first")], 1, 2, 12));
+        await pending;
+
+        Assert.That(vm.Rooms.Select(room => room.Id), Is.EqualTo(new[] { "second" }));
+        Assert.That(vm.TotalCount, Is.EqualTo(1));
+    }
+
+    [Test]
     public async Task LoadInitialRooms_WhenCalled_PopulatesFirstPageAndSetsHasMoreItems()
     {
         // Arrange

@@ -132,7 +132,7 @@ public class SearchRoomsUseCase : ISearchRoomsUseCase
 
         if (cacheKey is not null)
         {
-            await _cacheService!.SetAsync(cacheKey, result, GetRoomListingsUseCase.CacheTtl, cancellationToken);
+            await _cacheService!.SetAsync(cacheKey, result, RoomListingCachePolicy.CacheTtl, cancellationToken);
         }
 
         return result;

@@ -735,6 +735,27 @@ public class CosmosRoomRepositoryTests
     }
 
     [Test]
+    public async Task Newest_TiedCreationDates_PageByDescendingId()
+    {
+        if (_repository is null) Assert.Ignore("Cosmos DB repository is not initialized.");
+        var keyword = $"newest-ties-{Guid.NewGuid():N}";
+        foreach (var suffix in new[] { "a", "c", "b" })
+        {
+            await _repository.CreateAsync(new Room
+            {
+                Id = $"{keyword}-{suffix}", Title = keyword, CreatedAt = DateTime.UnixEpoch,
+                IsVerified = true, Status = RoomStatus.Available
+            });
+        }
+
+        var query = new SearchRoomsQuery(keyword: keyword, sortBy: "newest", pageSize: 2);
+        var first = await _repository.SearchAsync(query);
+        var second = await _repository.SearchAsync(query with { PageNumber = 2 });
+        Assert.That(first.Items.Concat(second.Items).Select(r => r.Id),
+            Is.EqualTo(new[] { $"{keyword}-c", $"{keyword}-b", $"{keyword}-a" }));
+    }
+
+    [Test]
     public async Task SearchAsync_WithNewestSort_OrdersByCreatedAtDescending_EvenWhenUpdatedLater()
     {
         if (_repository is null) Assert.Ignore("Cosmos DB repository is not initialized.");
@@ -898,10 +919,11 @@ public class CosmosRoomRepositoryTests
         {
             foreach (var order in new[] { CompositePathSortOrder.Ascending, CompositePathSortOrder.Descending })
             {
-                if (HasCompositeIndex(policy, field, order, "/id", CompositePathSortOrder.Ascending)) continue;
+                var idOrder = field == "/createdAt" ? CompositePathSortOrder.Descending : CompositePathSortOrder.Ascending;
+                if (HasCompositeIndex(policy, field, order, "/id", idOrder)) continue;
                 policy.CompositeIndexes.Add([
                     new CompositePath { Path = field, Order = order },
-                    new CompositePath { Path = "/id", Order = CompositePathSortOrder.Ascending }
+                    new CompositePath { Path = "/id", Order = idOrder }
                 ]);
                 added = true;
             }

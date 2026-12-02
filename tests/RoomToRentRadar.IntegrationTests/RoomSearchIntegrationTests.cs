@@ -35,6 +35,16 @@ public class RoomSearchIntegrationTests
         _factory.Dispose();
     }
 
+    [TestCase("minPrice=100&maxArea=30&keyword=studio", "MinPrice,MaxArea,Keyword")]
+    [TestCase("roomType=private&latitude=21&longitude=105&radiusInKm=3&amenities=wifi", "RoomType,Latitude,Longitude,RadiusInKm,Amenities")]
+    public async Task ActiveFilters_MatchAcrossSearchEndpoints(string query, string expected)
+    {
+        var legacy = await _client.GetFromJsonAsync<SearchRoomsResult>($"/api/rooms?{query}");
+        var unified = await _client.GetFromJsonAsync<PagedResult<RoomListingDto>>($"/api/v1/rooms?sortBy=price&{query}");
+        Assert.That(legacy!.ActiveFilters, Is.EqualTo(expected.Split(',')));
+        Assert.That(unified!.ActiveFilters, Is.EqualTo(legacy.ActiveFilters));
+    }
+
     [Test]
     public async Task SearchRooms_AllowAnonymous_ShouldReturnOkWithDefaultPagination()
     {

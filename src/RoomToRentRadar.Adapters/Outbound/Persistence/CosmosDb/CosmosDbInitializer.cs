@@ -535,10 +535,11 @@ public sealed class CosmosDbInitializer
             ("/createdAt", CompositePathSortOrder.Descending)
         })
         {
-            if (HasCompositeIndex(policy, path, order, "/id", CompositePathSortOrder.Ascending)) continue;
+            var idOrder = path == "/createdAt" ? CompositePathSortOrder.Descending : CompositePathSortOrder.Ascending;
+            if (HasCompositeIndex(policy, path, order, "/id", idOrder)) continue;
             policy.CompositeIndexes.Add([
                 new CompositePath { Path = path, Order = order },
-                new CompositePath { Path = "/id", Order = CompositePathSortOrder.Ascending }
+                new CompositePath { Path = "/id", Order = idOrder }
             ]);
             added = true;
         }

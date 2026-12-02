@@ -7,6 +7,31 @@ namespace RoomToRentRadarUnitTests.Features.RoomListings;
 [TestFixture]
 public class RoomListingsServiceTests
 {
+    [TestCase(50, 30, 22, 50, 30)]
+    [TestCase(0, 0, 22, 40, 22)]
+    [TestCase(0, 0, null, 40, 18)]
+    public void Mapper_UsesSamePriceAndAreaForBothModels(int rent, double canonicalArea, double? areaSqm, int price, double area)
+    {
+        var dto = new RoomListingApiDto
+        {
+            MonthlyRent = rent, Price = 40, AreaSquareMeters = canonicalArea, AreaSqm = areaSqm, Area = 18
+        };
+        var model = RoomListingApiMapper.ToModel(dto);
+        var summary = RoomListingApiMapper.ToSummaryDto(dto);
+        Assert.That((model.Price, model.AreaSqm), Is.EqualTo(((decimal)price, area)));
+        Assert.That((summary.Price, summary.Area), Is.EqualTo(((decimal)price, area)));
+    }
+
+    [Test]
+    public async Task SearchRoomsAsync_PreservesServerActiveFilters()
+    {
+        string[] filters = ["MinPrice", "MaxArea", "RoomType", "Keyword", "Latitude", "Longitude", "RadiusInKm", "Amenities"];
+        var page = new PagedResponse<RoomListingApiDto>([], 1, 10, 0) { ActiveFilters = filters };
+        var service = new RoomListingsService(new FakeApiClient(_ => page));
+        var result = await service.SearchRoomsAsync(new RoomSearchCriteria { Keyword = "studio" });
+        Assert.That(result.ActiveFilters, Is.EqualTo(filters));
+    }
+
     [Test]
     public async Task GetRoomListingsAsync_WhenApiSucceeds_ReturnsApiResultAndBuildsCorrectQuery()
     {

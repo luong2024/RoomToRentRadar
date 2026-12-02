@@ -38,7 +38,7 @@ public sealed class RoomListingsController : ControllerBase
         try
         {
             var result = await _searchRoomsUseCase.ExecuteUnifiedAsync(query.ToSearchRoomsQuery(), cancellationToken);
-            return Ok(result.Listings);
+            return Ok(result.Listings with { ActiveFilters = result.ActiveFilters });
         }
         catch (ArgumentException ex)
         {

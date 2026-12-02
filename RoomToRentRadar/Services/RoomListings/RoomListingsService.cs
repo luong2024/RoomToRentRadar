@@ -94,7 +94,7 @@ public sealed class RoomListingsService : IRoomListingsService
             Items: mappedItems,
             Page: response.Page > 0 ? response.Page : page,
             PageSize: response.PageSize > 0 ? response.PageSize : pageSize,
-            TotalCount: response.TotalCount);
+            TotalCount: response.TotalCount) { ActiveFilters = response.ActiveFilters };
     }
 
     public async Task<RoomListItemModel?> GetRoomByIdAsync(
@@ -140,22 +140,6 @@ public sealed class RoomListingsService : IRoomListingsService
             TotalCount: response.TotalCount,
             TotalPages: totalPages,
             CurrentPage: currentPage,
-            ActiveFilters: BuildActiveFilters(criteria));
-    }
-
-    private static IReadOnlyList<string> BuildActiveFilters(RoomSearchCriteria criteria)
-    {
-        var filters = new List<string>();
-        if (criteria.MinPrice.HasValue) filters.Add("MinPrice");
-        if (criteria.MaxPrice.HasValue) filters.Add("MaxPrice");
-        if (criteria.MinArea.HasValue) filters.Add("MinArea");
-        if (criteria.MaxArea.HasValue) filters.Add("MaxArea");
-        if (!string.IsNullOrWhiteSpace(criteria.RoomType)) filters.Add("RoomType");
-        if (!string.IsNullOrWhiteSpace(criteria.Keyword)) filters.Add("Keyword");
-        if (criteria.Latitude.HasValue) filters.Add("Latitude");
-        if (criteria.Longitude.HasValue) filters.Add("Longitude");
-        if (criteria.RadiusInKm.HasValue) filters.Add("RadiusInKm");
-        if (criteria.Amenities is { Count: > 0 }) filters.Add("Amenities");
-        return filters;
+            ActiveFilters: response.ActiveFilters);
     }
 }

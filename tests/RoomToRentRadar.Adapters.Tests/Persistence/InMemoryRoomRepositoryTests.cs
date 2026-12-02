@@ -20,7 +20,7 @@ public class InMemoryRoomRepositoryTests
     [TestCase("price_desc", "c.price DESC, c.id ASC", "dabc")]
     [TestCase("area_asc", "c.area ASC, c.id ASC", "abcd")]
     [TestCase("area_desc", "c.area DESC, c.id ASC", "dabc")]
-    [TestCase("newest", "c.createdAt DESC, c.id ASC", "dabc")]
+    [TestCase("newest", "c.createdAt DESC, c.id DESC", "dcba")]
     [TestCase(null, "c.id ASC", "abcd")]
     public async Task SearchOrderAcrossPageBoundaryMatchesCosmosClause(string? sortBy, string clause, string expected)
     {
