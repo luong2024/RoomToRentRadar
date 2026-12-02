@@ -466,7 +466,7 @@ public partial class EditListingViewModel : ObservableObject, IQueryAttributable
         {
             HasError = true;
             ErrorMessage = "Please fix the highlighted fields before saving.";
-            await ShowResultPopupAsync("Update Failed", ErrorMessage, isSuccess: false);
+            await ShowResultPopupAsync("Check Listing Details", ErrorMessage, isSuccess: false);
             return;
         }
 
@@ -524,7 +524,7 @@ public partial class EditListingViewModel : ObservableObject, IQueryAttributable
                 CurrentStatusSummary = "Current status: PendingReview";
                 IsSuccess = true;
                 SuccessMessage = "Listing changes were saved and submitted for moderation review.";
-                await ShowResultPopupAsync("Listing Updated", SuccessMessage, isSuccess: true);
+                await ShowResultPopupAsync("Listing Updated!", SuccessMessage, isSuccess: true);
                 shouldNavigateBack = true;
             }
             else

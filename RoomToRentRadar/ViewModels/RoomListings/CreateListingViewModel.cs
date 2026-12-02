@@ -392,7 +392,10 @@ public partial class CreateListingViewModel : ObservableObject
         {
             HasError = true;
             ErrorMessage = "Vui lòng kiểm tra lại các trường thông tin có đánh dấu lỗi.";
-            await ShowResultPopupAsync("Submission Failed", ErrorMessage, isSuccess: false);
+            await ShowResultPopupAsync(
+                "Check Listing Details",
+                "Please review and fix the highlighted fields before submitting.",
+                isSuccess: false);
             return;
         }
 
@@ -439,7 +442,10 @@ public partial class CreateListingViewModel : ObservableObject
 
                 IsSuccess = true;
                 SuccessMessage = "Tin đăng của bạn đã được gửi thành công và đang chờ quản trị viên duyệt!";
-                await ShowResultPopupAsync("Listing Submitted", SuccessMessage, isSuccess: true);
+                await ShowResultPopupAsync(
+                    "Listing Submitted!",
+                    "Your rental listing has been submitted successfully and is now pending moderation review.",
+                    isSuccess: true);
                 shouldNavigateBack = true;
             }
             else
