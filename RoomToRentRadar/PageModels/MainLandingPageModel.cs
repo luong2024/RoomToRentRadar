@@ -180,7 +180,10 @@ public partial class MainLandingPageModel : BasePageModel
         _favouriteCoordinator = favouriteCoordinator;
         if (_favouriteCoordinator is not null)
         {
-            _favouriteCoordinator.FavouriteChanged += OnCoordinatorFavouriteChanged;
+            _ = new WeakFavouriteChangedSubscription<MainLandingPageModel>(
+                this,
+                _favouriteCoordinator,
+                static (target, args) => target.OnCoordinatorFavouriteChanged(args));
         }
 
         _ = new WeakCriteriaSubscription(this, _searchCriteriaStore);
@@ -457,7 +460,7 @@ public partial class MainLandingPageModel : BasePageModel
         };
     }
 
-    private void OnCoordinatorFavouriteChanged(object? sender, FavouriteChangedEventArgs e)
+    private void OnCoordinatorFavouriteChanged(FavouriteChangedEventArgs e)
     {
         for (var i = 0; i < _loadedRooms.Count; i++)
         {

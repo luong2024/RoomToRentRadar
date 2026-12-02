@@ -78,8 +78,14 @@ public partial class SavedPageModel : BasePageModel
         _favouriteCoordinator = favouriteCoordinator ?? throw new ArgumentNullException(nameof(favouriteCoordinator));
         _campusSelection = campusSelection ?? throw new ArgumentNullException(nameof(campusSelection));
 
-        _favouriteCoordinator.FavouriteChanged += OnCoordinatorFavouriteChanged;
-        _appSession.RoleChanged += OnSessionRoleChanged;
+        _ = new WeakFavouriteChangedSubscription<SavedPageModel>(
+            this,
+            _favouriteCoordinator,
+            static (target, args) => target.OnCoordinatorFavouriteChanged(args));
+        _ = new WeakSessionRoleSubscription<SavedPageModel>(
+            this,
+            _appSession,
+            static target => target.OnSessionRoleChanged());
         IsGuest = _appSession.CurrentRole is null;
     }
 
@@ -314,7 +320,7 @@ public partial class SavedPageModel : BasePageModel
         };
     }
 
-    private void OnCoordinatorFavouriteChanged(object? sender, FavouriteChangedEventArgs e)
+    private void OnCoordinatorFavouriteChanged(FavouriteChangedEventArgs e)
     {
         if (e.IsFavourite)
         {
@@ -353,7 +359,7 @@ public partial class SavedPageModel : BasePageModel
         }
     }
 
-    private void OnSessionRoleChanged(object? sender, EventArgs e)
+    private void OnSessionRoleChanged()
     {
         if (_appSession.CurrentRole is null)
         {
