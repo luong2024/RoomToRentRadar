@@ -359,6 +359,9 @@ public partial class MainLandingPageModel : BasePageModel
     [RelayCommand]
     private Task OpenMapAsync() => _navigation.GoToTabAsync(AppRoutes.Map);
 
+    public Task FlushPendingRemovalsAsync() =>
+        _favouriteCoordinator?.FlushPendingRemovalsAsync() ?? Task.CompletedTask;
+
     [RelayCommand]
     private async Task ToggleBookmarkAsync(string? roomId)
     {

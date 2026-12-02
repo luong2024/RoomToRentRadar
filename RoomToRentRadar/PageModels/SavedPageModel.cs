@@ -258,7 +258,8 @@ public partial class SavedPageModel : BasePageModel
     {
         foreach (var dto in items)
         {
-            if (_loadedDtos.Any(existing => string.Equals(existing.Room.Id, dto.Room.Id, StringComparison.Ordinal)))
+            if (_favouriteCoordinator.IsPendingRemoval(dto.Room.Id)
+                || _loadedDtos.Any(existing => string.Equals(existing.Room.Id, dto.Room.Id, StringComparison.Ordinal)))
             {
                 continue;
             }

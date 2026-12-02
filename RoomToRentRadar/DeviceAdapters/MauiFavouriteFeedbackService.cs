@@ -48,6 +48,19 @@ public sealed class MauiFavouriteFeedbackService : IFavouriteFeedbackService, ID
         });
     }
 
+    public Task DismissUndoAsync(CancellationToken ct = default)
+    {
+        CancellationTokenSource? cts;
+        lock (_gate)
+        {
+            cts = _activeSnackbarCts;
+            _activeSnackbarCts = null;
+        }
+
+        CancelAndDispose(cts);
+        return Task.CompletedTask;
+    }
+
     public async Task ShowErrorAsync(string errorResourceKey, CancellationToken ct = default)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(errorResourceKey);

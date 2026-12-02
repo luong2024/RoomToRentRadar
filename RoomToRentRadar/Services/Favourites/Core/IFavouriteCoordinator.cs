@@ -10,6 +10,8 @@ public interface IFavouriteCoordinator
 
     bool IsFavourite(string roomId);
 
+    bool IsPendingRemoval(string roomId);
+
     void TrackRoomState(string roomId, bool isFavourite);
 
     void ReplaceFavouriteSet(IEnumerable<string> favouriteRoomIds);

@@ -21,6 +21,12 @@ public partial class MainLandingPage : ContentPage
         await _viewModel.InitializeAsync();
     }
 
+    protected override void OnDisappearing()
+    {
+        base.OnDisappearing();
+        _ = _viewModel.FlushPendingRemovalsAsync();
+    }
+
     private async Task ShowSortSheetAsync()
     {
         var options = new[]

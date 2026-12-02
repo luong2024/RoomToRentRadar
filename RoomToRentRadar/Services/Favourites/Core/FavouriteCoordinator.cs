@@ -51,6 +51,20 @@ public sealed class FavouriteCoordinator : IFavouriteCoordinator, IDisposable
         }
     }
 
+    public bool IsPendingRemoval(string roomId)
+    {
+        if (string.IsNullOrWhiteSpace(roomId))
+        {
+            return false;
+        }
+
+        lock (_gate)
+        {
+            return _pendingRemoval is not null
+                && string.Equals(_pendingRemoval.RoomId, roomId, StringComparison.Ordinal);
+        }
+    }
+
     public void TrackRoomState(string roomId, bool isFavourite)
     {
         if (string.IsNullOrWhiteSpace(roomId))
@@ -237,6 +251,11 @@ public sealed class FavouriteCoordinator : IFavouriteCoordinator, IDisposable
 
         if (pending is not null)
         {
+            if (_feedbackService is not null)
+            {
+                await _feedbackService.DismissUndoAsync(ct);
+            }
+
             await CancelAndCommitAsync(pending, ct);
         }
     }

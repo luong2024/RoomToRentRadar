@@ -239,6 +239,9 @@ public partial class MapPageModel
         return OpenDetailsAsync();
     }
 
+    public Task FlushPendingRemovalsAsync() =>
+        _favouriteCoordinator?.FlushPendingRemovalsAsync() ?? Task.CompletedTask;
+
     [RelayCommand]
     private async Task ToggleSaveRoomAsync()
     {

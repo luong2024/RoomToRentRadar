@@ -8,5 +8,7 @@ public interface IFavouriteFeedbackService
 {
     Task ShowUndoRemovedAsync(string roomTitle, Func<Task> onUndoAsync, CancellationToken ct = default);
 
+    Task DismissUndoAsync(CancellationToken ct = default);
+
     Task ShowErrorAsync(string errorResourceKey, CancellationToken ct = default);
 }

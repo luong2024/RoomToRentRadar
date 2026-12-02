@@ -784,6 +784,9 @@ public partial class RoomDetailPageModel : ObservableObject, IDisposable
         return _deviceActions.ShareTextAsync(Room.Title, text);
     }
 
+    public Task FlushPendingRemovalsAsync() =>
+        _favouriteCoordinator?.FlushPendingRemovalsAsync() ?? Task.CompletedTask;
+
     [RelayCommand]
     public async Task ToggleFavouriteAsync()
     {
