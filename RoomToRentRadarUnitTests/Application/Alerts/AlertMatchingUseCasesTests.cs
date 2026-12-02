@@ -314,6 +314,100 @@ public class AlertMatchingUseCasesTests
         await _queryRepo.Received(1).ListRecentlyPublishedRoomIdsAsync(FixedNow.AddMinutes(-15), Arg.Any<CancellationToken>());
     }
 
+    [Test]
+    public async Task MatchListing_MultipleSearchesAndTransientOutage_SavesAllInboxNotificationsBeforePushRetriesComplete()
+    {
+        var room = CreatePublishedRoom();
+        var s1 = CreateSavedSearch(id: "ss-1", userId: "student-1");
+        var s2 = CreateSavedSearch(id: "ss-2", userId: "student-2");
+        _roomRepo.GetByIdAsync(room.Id, Arg.Any<CancellationToken>()).Returns(room);
+        _queryRepo.ListActiveSavedSearchesAsync(Arg.Any<CancellationToken>()).Returns([s1, s2]);
+        _queryRepo.GetRecipientPreferencesAsync(Arg.Any<IReadOnlyCollection<string>>(), Arg.Any<CancellationToken>())
+            .Returns(new Dictionary<string, RecipientNotificationPreference>());
+        StubDevices(
+            DeviceRegistration.Create(Guid.NewGuid(), "student-1", "tok-1", DevicePlatform.Android, FixedNow),
+            DeviceRegistration.Create(Guid.NewGuid(), "student-2", "tok-2", DevicePlatform.Android, FixedNow));
+
+        var timeline = new List<string>();
+        _notificationRepo.AddAsync(Arg.Any<Notification>(), Arg.Any<CancellationToken>())
+            .Returns(callInfo =>
+            {
+                lock (timeline)
+                {
+                    timeline.Add($"inbox:{callInfo.Arg<Notification>().UserId}");
+                }
+
+                return Task.CompletedTask;
+            });
+
+        _pushPort.SendAsync(Arg.Any<IReadOnlyList<string>>(), Arg.Any<PushMessage>(), Arg.Any<CancellationToken>())
+            .Returns(callInfo =>
+            {
+                lock (timeline)
+                {
+                    timeline.Add($"push:{string.Join(',', callInfo.Arg<IReadOnlyList<string>>())}");
+                }
+
+                return Task.FromResult(new PushSendResult(0, Array.Empty<string>(), HasTransientFailure: true));
+            });
+
+        var useCase = new MatchListingAlertsUseCase(
+            _roomRepo,
+            _campusRepo,
+            _queryRepo,
+            _alertLogRepo,
+            _notificationRepo,
+            _deviceRepo,
+            _pushPort,
+            _clock,
+            new PushRetryOptions([TimeSpan.FromMilliseconds(50)]));
+
+        var count = await useCase.ExecuteAsync(room.Id);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(count, Is.EqualTo(2));
+            Assert.That(timeline.Take(2), Is.EquivalentTo(new[] { "inbox:student-1", "inbox:student-2" }));
+        });
+    }
+
+    [Test]
+    public async Task MatchListing_CancelledDuringRetryDelay_DowngradesWasPushedToFalse()
+    {
+        var room = CreatePublishedRoom();
+        var search = CreateSavedSearch();
+        _roomRepo.GetByIdAsync(room.Id, Arg.Any<CancellationToken>()).Returns(room);
+        _queryRepo.ListActiveSavedSearchesAsync(Arg.Any<CancellationToken>()).Returns([search]);
+        _queryRepo.GetRecipientPreferencesAsync(Arg.Any<IReadOnlyCollection<string>>(), Arg.Any<CancellationToken>())
+            .Returns(new Dictionary<string, RecipientNotificationPreference>());
+        StubDevices(DeviceRegistration.Create(Guid.NewGuid(), search.UserId, "tok-1", DevicePlatform.Android, FixedNow));
+
+        using var cts = new CancellationTokenSource();
+        _pushPort.SendAsync(Arg.Any<IReadOnlyList<string>>(), Arg.Any<PushMessage>(), Arg.Any<CancellationToken>())
+            .Returns(_ =>
+            {
+                cts.CancelAfter(30);
+                return Task.FromResult(new PushSendResult(0, Array.Empty<string>(), HasTransientFailure: true));
+            });
+
+        var useCase = new MatchListingAlertsUseCase(
+            _roomRepo,
+            _campusRepo,
+            _queryRepo,
+            _alertLogRepo,
+            _notificationRepo,
+            _deviceRepo,
+            _pushPort,
+            _clock,
+            new PushRetryOptions([TimeSpan.FromSeconds(10)]));
+
+        await Assert.ThatAsync(
+            async () => await useCase.ExecuteAsync(room.Id, cts.Token),
+            Throws.InstanceOf<OperationCanceledException>());
+
+        await _alertLogRepo.Received(1).UpdateWasPushedAsync(search.Id, room.Id, false, Arg.Any<CancellationToken>());
+    }
+
     private MatchListingAlertsUseCase BuildMatchUseCase() =>
         new(
             _roomRepo,

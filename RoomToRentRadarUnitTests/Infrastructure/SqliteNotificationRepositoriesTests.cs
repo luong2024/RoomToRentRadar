@@ -228,4 +228,38 @@ public class SqliteNotificationRepositoriesTests
         });
         Assert.That(await _alertLogRepo.CountPushedTodayAsync("ss-cap", "2026-12-03"), Is.EqualTo(3));
     }
+
+    [Test]
+    public async Task AlertLogRepository_TryReserveAsync_AcrossDistinctRepositoryInstances_EnforcesCapAtomically()
+    {
+        var ssRepo = new SqliteSavedSearchRepository(_dbContext);
+        var active = SavedSearch.Create("ss-multi", "user-1", "Multi", new SavedSearchCriteria("ICTU", null, 3_000_000, null, null, null, null, "distance", null), AlertState.Active, FixedNow);
+        await ssRepo.AddAsync(active);
+
+        var conn = _dbContext.CreateOpenConnection();
+        for (var i = 1; i <= 5; i++)
+        {
+            SeedRoom(conn, $"room-m-{i}", "Available", FixedNow.AddMinutes(-5));
+        }
+
+        var repoA = new SqliteAlertLogRepository(_dbContext);
+        var repoB = new SqliteAlertLogRepository(_dbContext);
+
+        var tasks = new[]
+        {
+            repoA.TryReserveAsync("ss-multi", "room-m-1", true, SavedSearch.MaxDailyPushesPerSearch, "2026-12-04", FixedNow),
+            repoB.TryReserveAsync("ss-multi", "room-m-2", true, SavedSearch.MaxDailyPushesPerSearch, "2026-12-04", FixedNow),
+            repoA.TryReserveAsync("ss-multi", "room-m-3", true, SavedSearch.MaxDailyPushesPerSearch, "2026-12-04", FixedNow),
+            repoB.TryReserveAsync("ss-multi", "room-m-4", true, SavedSearch.MaxDailyPushesPerSearch, "2026-12-04", FixedNow),
+            repoA.TryReserveAsync("ss-multi", "room-m-5", true, SavedSearch.MaxDailyPushesPerSearch, "2026-12-04", FixedNow)
+        };
+        var results = await Task.WhenAll(tasks);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(results.Count(x => x.Reserved), Is.EqualTo(5));
+            Assert.That(results.Count(x => x.WillPush), Is.EqualTo(3));
+        });
+        Assert.That(await _alertLogRepo.CountPushedTodayAsync("ss-multi", "2026-12-04"), Is.EqualTo(3));
+    }
 }

@@ -50,10 +50,12 @@ public class NotificationUseCasesTests
     {
         var useCase = new RegisterDeviceUseCase(_deviceRepo, _clock);
 
-        Assert.ThrowsAsync<DomainValidationException>(async () =>
-            await useCase.ExecuteAsync("user-1", "not-a-guid", new RegisterDeviceRequest("token", DevicePlatform.Android)));
-        Assert.ThrowsAsync<DomainValidationException>(async () =>
-            await useCase.ExecuteAsync("user-1", Guid.Empty.ToString(), new RegisterDeviceRequest("token", DevicePlatform.Android)));
+        await Assert.ThatAsync(
+            async () => await useCase.ExecuteAsync("user-1", "not-a-guid", new RegisterDeviceRequest("token", DevicePlatform.Android)),
+            Throws.TypeOf<DomainValidationException>());
+        await Assert.ThatAsync(
+            async () => await useCase.ExecuteAsync("user-1", Guid.Empty.ToString(), new RegisterDeviceRequest("token", DevicePlatform.Android)),
+            Throws.TypeOf<DomainValidationException>());
 
         await _deviceRepo.DidNotReceiveWithAnyArgs().UpsertAsync(default!, default);
     }
@@ -74,9 +76,9 @@ public class NotificationUseCasesTests
     {
         var useCase = new UnregisterDeviceUseCase(_deviceRepo);
 
-        Assert.ThrowsAsync<DomainValidationException>(async () =>
-            await useCase.ExecuteAsync("user-1", "bad-guid"));
-        await Task.CompletedTask;
+        await Assert.ThatAsync(
+            async () => await useCase.ExecuteAsync("user-1", "bad-guid"),
+            Throws.TypeOf<DomainValidationException>());
     }
 
     [Test]
@@ -129,14 +131,18 @@ public class NotificationUseCasesTests
         var useCase = new MarkNotificationsReadUseCase(_notificationRepo);
         var tooMany = Enumerable.Range(1, 101).Select(i => $"n-{i}").ToArray();
 
-        Assert.ThrowsAsync<DomainValidationException>(async () =>
-            await useCase.ExecuteAsync("user-1", new MarkNotificationsReadRequest(null, All: false)));
-        Assert.ThrowsAsync<DomainValidationException>(async () =>
-            await useCase.ExecuteAsync("user-1", new MarkNotificationsReadRequest(Array.Empty<string>(), All: false)));
-        Assert.ThrowsAsync<DomainValidationException>(async () =>
-            await useCase.ExecuteAsync("user-1", new MarkNotificationsReadRequest(["n1", " "], All: false)));
-        Assert.ThrowsAsync<DomainValidationException>(async () =>
-            await useCase.ExecuteAsync("user-1", new MarkNotificationsReadRequest(tooMany, All: false)));
+        await Assert.ThatAsync(
+            async () => await useCase.ExecuteAsync("user-1", new MarkNotificationsReadRequest(null, All: false)),
+            Throws.TypeOf<DomainValidationException>());
+        await Assert.ThatAsync(
+            async () => await useCase.ExecuteAsync("user-1", new MarkNotificationsReadRequest(Array.Empty<string>(), All: false)),
+            Throws.TypeOf<DomainValidationException>());
+        await Assert.ThatAsync(
+            async () => await useCase.ExecuteAsync("user-1", new MarkNotificationsReadRequest(["n1", " "], All: false)),
+            Throws.TypeOf<DomainValidationException>());
+        await Assert.ThatAsync(
+            async () => await useCase.ExecuteAsync("user-1", new MarkNotificationsReadRequest(tooMany, All: false)),
+            Throws.TypeOf<DomainValidationException>());
 
         await _notificationRepo.DidNotReceiveWithAnyArgs().MarkReadAsync(default!, default, default, default);
     }
