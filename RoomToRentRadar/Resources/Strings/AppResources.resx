@@ -540,7 +540,7 @@
     <value>Allowed</value>
   </data>
   <data name="HouseRule_GuestsNotAllowed" xml:space="preserve">
-    <value>No overnight guests</value>
+    <value>Not allowed</value>
   </data>
   <data name="HouseRule_CookingShared" xml:space="preserve">
     <value>Shared kitchen only</value>
@@ -551,8 +551,8 @@
   <data name="HouseRule_CookingNotAllowed" xml:space="preserve">
     <value>No cooking</value>
   </data>
-  <data name="HouseRule_ParkingYard" xml:space="preserve">
-    <value>Motorbikes in the yard, one per room</value>
+  <data name="HouseRule_ParkingAvailable" xml:space="preserve">
+    <value>Parking available</value>
   </data>
   <data name="HouseRule_ParkingUnavailable" xml:space="preserve">
     <value>No motorbike parking</value>
@@ -577,6 +577,45 @@
   </data>
   <data name="HouseRule_OtherRules" xml:space="preserve">
     <value>Other rules</value>
+  </data>
+  <data name="HouseRulesSheet_Title" xml:space="preserve">
+    <value>Before you contact {0}</value>
+  </data>
+  <data name="HouseRulesSheet_Intro" xml:space="preserve">
+    <value>Please check the house rules. Landlords reply faster when they know you have read them.</value>
+  </data>
+  <data name="HouseRulesSheet_Call" xml:space="preserve">
+    <value>Call</value>
+  </data>
+  <data name="HouseRulesSheet_Zalo" xml:space="preserve">
+    <value>Open Zalo</value>
+  </data>
+  <data name="HouseRulesSheet_Chat" xml:space="preserve">
+    <value>Continue to chat</value>
+  </data>
+  <data name="HouseRulesSheet_Close" xml:space="preserve">
+    <value>Close</value>
+  </data>
+  <data name="HouseRulesSheet_Description" xml:space="preserve">
+    <value>House rules summary</value>
+  </data>
+  <data name="HouseRulesSheet_GuestsDaytimeOnly" xml:space="preserve">
+    <value>daytime only</value>
+  </data>
+  <data name="HouseRulesSheet_GuestsAllowed" xml:space="preserve">
+    <value>allowed</value>
+  </data>
+  <data name="HouseRulesSheet_GuestsNotAllowed" xml:space="preserve">
+    <value>not allowed</value>
+  </data>
+  <data name="HouseRulesSheet_CookingShared" xml:space="preserve">
+    <value>shared kitchen only</value>
+  </data>
+  <data name="HouseRulesSheet_CookingInRoom" xml:space="preserve">
+    <value>allowed in room</value>
+  </data>
+  <data name="HouseRulesSheet_CookingNotAllowed" xml:space="preserve">
+    <value>not allowed</value>
   </data>
   <data name="RoomDetail_GettingToCampus" xml:space="preserve">
     <value>Getting to {0} · {1} km</value>

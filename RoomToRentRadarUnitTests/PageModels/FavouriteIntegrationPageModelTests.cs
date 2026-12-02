@@ -97,6 +97,7 @@ public class FavouriteIntegrationPageModelTests
             sessionStore,
             _navigation,
             deviceActions,
+            CreateSeenAcknowledgement(),
             _favouriteGateway,
             favouriteCoordinator: _coordinator)
         {
@@ -129,7 +130,8 @@ public class FavouriteIntegrationPageModelTests
             Substitute.For<IRoomTravelTimesGateway>(),
             Substitute.For<ISessionStore>(),
             _navigation,
-            Substitute.For<IDeviceActions>());
+            Substitute.For<IDeviceActions>(),
+            CreateSeenAcknowledgement());
 
         var sut = new MapPageModel(
             roomGateway,
@@ -173,7 +175,8 @@ public class FavouriteIntegrationPageModelTests
             Substitute.For<IRoomTravelTimesGateway>(),
             Substitute.For<ISessionStore>(),
             _navigation,
-            Substitute.For<IDeviceActions>());
+            Substitute.For<IDeviceActions>(),
+            CreateSeenAcknowledgement());
 
         var sut = new MapPageModel(
             roomGateway,
@@ -234,6 +237,13 @@ public class FavouriteIntegrationPageModelTests
         IsFavourite: isFavourite,
         PublishedAtUtc: DateTime.UtcNow.AddDays(-5),
         LastUpdatedAtUtc: DateTime.UtcNow);
+
+    private static IHouseRulesAcknowledgement CreateSeenAcknowledgement()
+    {
+        var acknowledgement = Substitute.For<IHouseRulesAcknowledgement>();
+        acknowledgement.HasSeen(Arg.Any<string>()).Returns(true);
+        return acknowledgement;
+    }
 
     private sealed class ManualDelayProvider : IDelayProvider
     {

@@ -41,6 +41,7 @@ public partial class RoomDetailPageModel : ObservableObject, IDisposable
     private readonly ISessionStore _sessionStore;
     private readonly INavigationService _navigation;
     private readonly IDeviceActions _deviceActions;
+    private readonly IHouseRulesAcknowledgement _houseRulesAcknowledgement;
     private readonly IFavouriteGateway? _favouriteGateway;
     private readonly IFavouriteCoordinator? _favouriteCoordinator;
     private readonly ISearchCriteriaStore? _searchCriteriaStore;
@@ -311,10 +312,20 @@ public partial class RoomDetailPageModel : ObservableObject, IDisposable
     public partial string? LandlordZaloUrl { get; set; }
 
     [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(HasPhoneOrZalo))]
     public partial bool CanCall { get; set; } = false;
 
     [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(HasPhoneOrZalo))]
     public partial bool CanZalo { get; set; } = false;
+
+    public bool HasPhoneOrZalo => CanCall || CanZalo;
+
+    [ObservableProperty]
+    public partial bool IsHouseRulesSheetOpen { get; set; }
+
+    [ObservableProperty]
+    public partial HouseRulesSheetModel? HouseRulesSheet { get; set; }
 
     #endregion
 
@@ -342,6 +353,7 @@ public partial class RoomDetailPageModel : ObservableObject, IDisposable
         ISessionStore sessionStore,
         INavigationService navigation,
         IDeviceActions deviceActions,
+        IHouseRulesAcknowledgement houseRulesAcknowledgement,
         IFavouriteGateway? favouriteGateway = null,
         ISearchCriteriaStore? searchCriteriaStore = null,
         ILogger<RoomDetailPageModel>? logger = null,
@@ -352,6 +364,7 @@ public partial class RoomDetailPageModel : ObservableObject, IDisposable
         _sessionStore = sessionStore ?? throw new ArgumentNullException(nameof(sessionStore));
         _navigation = navigation ?? throw new ArgumentNullException(nameof(navigation));
         _deviceActions = deviceActions ?? throw new ArgumentNullException(nameof(deviceActions));
+        _houseRulesAcknowledgement = houseRulesAcknowledgement ?? throw new ArgumentNullException(nameof(houseRulesAcknowledgement));
         _favouriteGateway = favouriteGateway;
         _searchCriteriaStore = searchCriteriaStore;
         _logger = logger;
@@ -375,6 +388,7 @@ public partial class RoomDetailPageModel : ObservableObject, IDisposable
 
     private async Task LoadRoomAsync(bool showSkeleton)
     {
+        IsHouseRulesSheetOpen = false;
         _favouriteCoordinator?.ClearPendingSignInRoom();
         if (string.IsNullOrWhiteSpace(RoomId))
         {
@@ -882,12 +896,126 @@ public partial class RoomDetailPageModel : ObservableObject, IDisposable
             : string.Format(AppResources.GetString("RoomDetail_SeeAllAmenities"), _allAmenities.Count);
     }
 
+    /// <summary>
+    /// Opens the pre-contact house rules summary sheet on the first contact attempt per room on this device (BR-HR-03).
+    /// </summary>
+    public bool TryOpenHouseRulesSheet()
+    {
+        if (Room is not { } room || !IsSignedIn || !IsAvailable || room.HouseRules == null)
+        {
+            return false;
+        }
+
+        if (_houseRulesAcknowledgement.HasSeen(room.Id))
+        {
+            return false;
+        }
+
+        HouseRulesSheet = RoomDetailSectionMapper.BuildHouseRulesSheet(
+            room.Landlord.DisplayName,
+            room.HouseRules,
+            CultureInfo.CurrentCulture);
+        IsHouseRulesSheetOpen = true;
+        return true;
+    }
+
     [RelayCommand]
     public async Task CallLandlordAsync()
     {
         if (!IsSignedIn || string.IsNullOrWhiteSpace(LandlordPhoneNumber))
         {
             await PromptSignInAsync();
+            return;
+        }
+
+        if (TryOpenHouseRulesSheet())
+        {
+            return;
+        }
+
+        await ExecuteCallLandlordAsync();
+    }
+
+    [RelayCommand]
+    public async Task OpenZaloAsync()
+    {
+        if (!IsSignedIn || string.IsNullOrWhiteSpace(LandlordZaloUrl))
+        {
+            await PromptSignInAsync();
+            return;
+        }
+
+        if (TryOpenHouseRulesSheet())
+        {
+            return;
+        }
+
+        await ExecuteOpenZaloAsync();
+    }
+
+    [RelayCommand]
+    public async Task MessageLandlordAsync()
+    {
+        if (!IsSignedIn)
+        {
+            await PromptSignInAsync();
+            return;
+        }
+
+        if (Room == null)
+        {
+            return;
+        }
+
+        if (TryOpenHouseRulesSheet())
+        {
+            return;
+        }
+
+        await ExecuteMessageLandlordAsync();
+    }
+
+    [RelayCommand]
+    public async Task ConfirmCallAsync()
+    {
+        AcknowledgeAndCloseHouseRulesSheet();
+        await ExecuteCallLandlordAsync();
+    }
+
+    [RelayCommand]
+    public async Task ConfirmZaloAsync()
+    {
+        AcknowledgeAndCloseHouseRulesSheet();
+        await ExecuteOpenZaloAsync();
+    }
+
+    [RelayCommand]
+    public async Task ConfirmChatAsync()
+    {
+        AcknowledgeAndCloseHouseRulesSheet();
+        await ExecuteMessageLandlordAsync();
+    }
+
+    [RelayCommand]
+    public void CloseHouseRulesSheet()
+    {
+        IsHouseRulesSheetOpen = false;
+    }
+
+    private void AcknowledgeAndCloseHouseRulesSheet()
+    {
+        if (Room != null)
+        {
+            _houseRulesAcknowledgement.MarkSeen(Room.Id);
+        }
+
+        IsHouseRulesSheetOpen = false;
+    }
+
+    private async Task ExecuteCallLandlordAsync()
+    {
+        if (string.IsNullOrWhiteSpace(LandlordPhoneNumber))
+        {
             return;
         }
 
@@ -901,12 +1029,10 @@ public partial class RoomDetailPageModel : ObservableObject, IDisposable
         }
     }
 
-    [RelayCommand]
-    public async Task OpenZaloAsync()
+    private async Task ExecuteOpenZaloAsync()
     {
-        if (!IsSignedIn || string.IsNullOrWhiteSpace(LandlordZaloUrl))
+        if (string.IsNullOrWhiteSpace(LandlordZaloUrl))
         {
-            await PromptSignInAsync();
             return;
         }
 
@@ -920,15 +1046,8 @@ public partial class RoomDetailPageModel : ObservableObject, IDisposable
         }
     }
 
-    [RelayCommand]
-    public async Task MessageLandlordAsync()
+    private async Task ExecuteMessageLandlordAsync()
     {
-        if (!IsSignedIn)
-        {
-            await PromptSignInAsync();
-            return;
-        }
-
         if (Room == null)
         {
             return;
@@ -1009,6 +1128,13 @@ public partial class RoomDetailPageModel : ObservableObject, IDisposable
         {
             PopulateRoomDetails(Room);
             ApplyTravelTimes(_lastTravelTimes);
+            if (IsHouseRulesSheetOpen && Room.HouseRules != null)
+            {
+                HouseRulesSheet = RoomDetailSectionMapper.BuildHouseRulesSheet(
+                    Room.Landlord.DisplayName,
+                    Room.HouseRules,
+                    CultureInfo.CurrentCulture);
+            }
         }
     }
 

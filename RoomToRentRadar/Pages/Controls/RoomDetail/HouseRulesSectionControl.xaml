@@ -39,7 +39,7 @@
                                     <FontImageSource Glyph="{Binding IconGlyph}"
                                                      FontFamily="{x:Static fonts:FluentUI.FontFamily}"
                                                      Size="18"
-                                                     Color="{AppThemeBinding Light={StaticResource ActionAccentLight}, Dark={StaticResource ActionAccentDark}}" />
+                                                     Color="{AppThemeBinding Light={StaticResource ActionSecondaryLight}, Dark={StaticResource ActionAccentDark}}" />
                                 </Image.Source>
                             </Image>
                             <Label Grid.Column="1"
