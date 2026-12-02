@@ -102,3 +102,14 @@
    - Commit tách rõ theo Conventional Commits (`test(...)`, `fix(...)`), summary tiếng Anh ≤ 20 từ, **không** `Co-Authored-By` hay AI attribution; kiểm tra không sót file cấm (`*.db`, `google-services.json`, `bin/`, `obj/`).
    - Cập nhật mô tả PR #228 bằng tiếng Việt (mở đầu ≤ 70 từ, tổng ≤ 250 từ) với số liệu test/build thực tế của HEAD mới và screenshot UI.
    - Đợi xác nhận thứ tự merge với PR #217, #229, #224 để rebase `develop2` sạch trước khi merge.
+
+---
+
+## 4. Đợt khắc phục bổ sung sau review PR #228 (HEAD `d732bd10`)
+
+- **M1 (`@QA`):** Đổi `Assert.Multiple(async () => ...)` (`async void`) ở `RoomToRentRadarUnitTests/Infrastructure/SqliteNotificationRepositoriesTests.cs#L290` sang `await Assert.MultipleAsync(async () => ...)`.
+- **M2 (`@Lead` / User):** Cập nhật lại số lượng unit test thực tế trong mô tả PR #228 và bổ sung ảnh chụp UI `SCR-NOTI-01` / `Explore` / `Account` trên Android emulator.
+- **L2 (`@Core`, `@QA`):** `MatchListingAlertsUseCase.cs#L139` tạo `Notification.Id` bằng `Guid.NewGuid().ToString("N")` (32 hex) theo `docs/erd.md §1`.
+- **L3 (`@Core`, `@QA`):** `MatchListingAlertsUseCase.cs#L165-L202` hạ `WasPushed = false` cho mọi mục `pendingPushes` chưa đẩy thành công khi `Parallel.ForEachAsync` bị hủy (`OperationCanceledException`), kể cả mục chưa kịp vào delegate.
+- **L4 (`@UI`):** `RoomToRentRadar/Pages/NotificationsPage.xaml#L52-L67` thêm `SemanticProperties.Description="{Binding MarkAllReadText}"` trên nút *Mark all as read*.
+- **Q1 (`@Core`, `@UI`):** Bỏ `.ConfigureAwait(false)` trong `NotificationBadgeService.RefreshUnreadCountAsync` và đưa `_notificationBadgeService?.Clear()` vào trong `MainThread.BeginInvokeOnMainThread` tại `AppShell.OnSessionEnded` để `UnreadCountChanged` giữ ngữ cảnh UI thread.
