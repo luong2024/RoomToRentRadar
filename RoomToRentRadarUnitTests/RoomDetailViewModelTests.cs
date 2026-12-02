@@ -1530,4 +1530,104 @@ public class RoomDetailViewModelTests
             Assert.That(_viewModel.HouseRulesHistory, Is.Empty);
         });
     }
+
+    [Test]
+    public async Task ReportListingAsync_WhenRoomChangesWhileDialogOpen_DoesNotSubmitOrMutateNewRoom()
+    {
+        _sessionServiceMock.SetupGet(s => s.IsAuthenticated).Returns(true);
+        var dialogOpened = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
+        var dialogTcs = new TaskCompletionSource<ReportListingDialogResult?>(TaskCreationOptions.RunContinuationsAsynchronously);
+        var reportService = new Mock<IListingReportService>();
+
+        _serviceMock.Setup(s => s.GetRoomDetailAsync("room-B", It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new RoomDetailModel { Id = "room-B", Title = "Room B", Status = ListingStatus.Available });
+
+        _viewModel = new RoomDetailViewModel(
+            _serviceMock.Object,
+            _errorHandlerMock.Object,
+            _sessionServiceMock.Object,
+            CreateCoordinator(),
+            listingReportService: reportService.Object,
+            openReportDialogAsync: (_, _) =>
+            {
+                dialogOpened.TrySetResult(true);
+                return dialogTcs.Task;
+            },
+            favouritesService: Mock.Of<IFavouritesService>())
+        {
+            RoomId = "room-A",
+            Room = new RoomDetailModel { Id = "room-A", Title = "Room A", Status = ListingStatus.Available }
+        };
+
+        var reportTask = _viewModel.ReportListingAsync();
+        await dialogOpened.Task;
+
+        _viewModel.RoomId = "room-B";
+        await _viewModel.LoadRoomDetailsAsync();
+
+        dialogTcs.TrySetResult(new ReportListingDialogResult(ReportReasonCode.InaccurateInfo, "Stale"));
+        await reportTask;
+
+        reportService.Verify(
+            s => s.SubmitReportAsync(It.IsAny<string>(), It.IsAny<ReportReasonCode>(), It.IsAny<string?>(), It.IsAny<CancellationToken>()),
+            Times.Never);
+        Assert.Multiple(() =>
+        {
+            Assert.That(_viewModel.Room?.Id, Is.EqualTo("room-B"));
+            Assert.That(_viewModel.HasSubmittedReport, Is.False);
+            Assert.That(_viewModel.IsReportSubmitting, Is.False);
+        });
+    }
+
+    [Test]
+    public async Task ReportListingAsync_WhenRoomChangesDuringSubmit_IgnoresStaleResultAndDoesNotMarkNewRoomReported()
+    {
+        _sessionServiceMock.SetupGet(s => s.IsAuthenticated).Returns(true);
+        var submitStarted = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
+        var submitTcs = new TaskCompletionSource<SubmitListingReportResult>(TaskCreationOptions.RunContinuationsAsynchronously);
+        var feedback = new Mock<IFavoriteFeedbackService>();
+        var reportService = new Mock<IListingReportService>();
+        reportService
+            .Setup(s => s.SubmitReportAsync("room-A", ReportReasonCode.InaccurateInfo, "Wrong price", It.IsAny<CancellationToken>()))
+            .Returns<string, ReportReasonCode, string?, CancellationToken>((_, _, _, _) =>
+            {
+                submitStarted.TrySetResult(true);
+                return submitTcs.Task;
+            });
+
+        _serviceMock.Setup(s => s.GetRoomDetailAsync("room-B", It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new RoomDetailModel { Id = "room-B", Title = "Room B", Status = ListingStatus.Available });
+
+        _viewModel = new RoomDetailViewModel(
+            _serviceMock.Object,
+            _errorHandlerMock.Object,
+            _sessionServiceMock.Object,
+            CreateCoordinator(),
+            favoriteFeedbackService: feedback.Object,
+            listingReportService: reportService.Object,
+            openReportDialogAsync: (_, _) => Task.FromResult<ReportListingDialogResult?>(
+                new ReportListingDialogResult(ReportReasonCode.InaccurateInfo, "Wrong price")),
+            favouritesService: Mock.Of<IFavouritesService>())
+        {
+            RoomId = "room-A",
+            Room = new RoomDetailModel { Id = "room-A", Title = "Room A", Status = ListingStatus.Available }
+        };
+
+        var reportTask = _viewModel.ReportListingAsync();
+        await submitStarted.Task;
+
+        _viewModel.RoomId = "room-B";
+        await _viewModel.LoadRoomDetailsAsync();
+
+        submitTcs.TrySetResult(SubmitListingReportResult.Success("rep-A", "Pending", DateTimeOffset.UtcNow));
+        await reportTask;
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(_viewModel.Room?.Id, Is.EqualTo("room-B"));
+            Assert.That(_viewModel.HasSubmittedReport, Is.False);
+            Assert.That(_viewModel.IsReportSubmitting, Is.False);
+        });
+        feedback.Verify(f => f.ShowMessageAsync(It.IsAny<string>()), Times.Never);
+    }
 }

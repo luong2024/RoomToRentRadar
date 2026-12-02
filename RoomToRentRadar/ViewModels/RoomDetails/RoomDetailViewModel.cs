@@ -31,6 +31,7 @@ public partial class RoomDetailViewModel : ObservableObject, IQueryAttributable
     private readonly RoomTravelViewModel _travel;
     private CancellationTokenSource? _houseRulesHistoryCts;
     private CancellationTokenSource? _houseRulesSaveCts;
+    private CancellationTokenSource? _reportCts;
 
     public RoomGalleryViewModel Gallery { get; }
 
@@ -333,6 +334,9 @@ public partial class RoomDetailViewModel : ObservableObject, IQueryAttributable
         CancelTravelInfo();
         CancelPendingHouseRulesOperations();
         ResetHouseRulesUiState();
+        Interlocked.Exchange(ref _reportCts, null)?.Cancel();
+        IsReportSubmitting = false;
+        HasSubmittedReport = false;
         var currentCts = new CancellationTokenSource();
         var previousCts = Interlocked.Exchange(ref _loadCts, currentCts);
         previousCts?.Cancel();
@@ -685,6 +689,7 @@ public partial class RoomDetailViewModel : ObservableObject, IQueryAttributable
             return;
         }
 
+        var roomId = RoomId;
         if (!_sessionService.IsAuthenticated)
         {
             var signIn = await DisplayAlertAsync(
@@ -692,7 +697,7 @@ public partial class RoomDetailViewModel : ObservableObject, IQueryAttributable
                 LocalizationResourceManager.Instance["RoomDialog_4"],
                 LocalizationResourceManager.Instance["RoomDialog_5"],
                 LocalizationResourceManager.Instance["RoomDialog_6"]);
-            if (signIn)
+            if (signIn && IsSameRoomContext(room, roomId))
             {
                 await NavigateAsync($"//{AppRoutes.Login}");
             }
@@ -713,14 +718,20 @@ public partial class RoomDetailViewModel : ObservableObject, IQueryAttributable
         }
         catch (Exception ex)
         {
-            _errorHandler.HandleError(ex);
+            if (IsSameRoomContext(room, roomId))
+            {
+                _errorHandler.HandleError(ex);
+            }
             return;
         }
 
-        if (dialogResult is null || _listingReportService is null)
+        if (dialogResult is null || _listingReportService is null || !IsSameRoomContext(room, roomId))
         {
             return;
         }
+
+        var currentCts = new CancellationTokenSource();
+        Interlocked.Exchange(ref _reportCts, currentCts)?.Cancel();
 
         IsReportSubmitting = true;
         try
@@ -728,7 +739,15 @@ public partial class RoomDetailViewModel : ObservableObject, IQueryAttributable
             var result = await _listingReportService.SubmitReportAsync(
                 room.Id,
                 dialogResult.Reason,
-                dialogResult.Note);
+                dialogResult.Note,
+                currentCts.Token);
+
+            if (currentCts.IsCancellationRequested ||
+                !ReferenceEquals(_reportCts, currentCts) ||
+                !IsSameRoomContext(room, roomId))
+            {
+                return;
+            }
 
             if (result.IsSuccess)
             {
@@ -748,16 +767,29 @@ public partial class RoomDetailViewModel : ObservableObject, IQueryAttributable
                 LocalizationResourceManager.Instance["RoomDialog_9"],
                 result.ErrorMessage ?? LocalizationResourceManager.Instance["RoomDialog_10"]);
         }
+        catch (OperationCanceledException) when (currentCts.IsCancellationRequested)
+        {
+            // Superseded by room navigation or a newer report request.
+        }
         catch (Exception ex)
         {
-            _errorHandler.HandleError(ex);
-            await ShowFeedbackAsync(
-                LocalizationResourceManager.Instance["RoomDialog_9"],
-                LocalizationResourceManager.Instance["RoomDialog_10"]);
+            if (ReferenceEquals(_reportCts, currentCts) && IsSameRoomContext(room, roomId))
+            {
+                _errorHandler.HandleError(ex);
+                await ShowFeedbackAsync(
+                    LocalizationResourceManager.Instance["RoomDialog_9"],
+                    LocalizationResourceManager.Instance["RoomDialog_10"]);
+            }
         }
         finally
         {
-            IsReportSubmitting = false;
+            if (ReferenceEquals(_reportCts, currentCts))
+            {
+                _reportCts = null;
+                IsReportSubmitting = false;
+            }
+
+            currentCts.Dispose();
         }
     }
 
