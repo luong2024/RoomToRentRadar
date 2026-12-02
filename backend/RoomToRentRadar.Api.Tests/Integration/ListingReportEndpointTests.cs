@@ -10,6 +10,7 @@ using RoomToRentRadar.Api.Features.Reports;
 using RoomToRentRadar.UseCases.Reports;
 using RoomToRentRadar.Api.Tests.Infrastructure;
 using RoomToRentRadar.Shared.Auth;
+using RoomToRentRadar.Shared.Moderation;
 using RoomToRentRadar.Shared.Reports;
 using RoomToRentRadar.Shared.Serialization;
 
@@ -93,6 +94,52 @@ public sealed class ListingReportEndpointTests
             Assert.That(report.Status, Is.EqualTo(ListingReportStatus.Open));
             Assert.That(report.ClaimedByUserId, Is.Null);
             Assert.That(report.Version, Is.EqualTo(0));
+        });
+    }
+
+    [Test]
+    public async Task Create_ReportAppearsInModerationQueue()
+    {
+        var listingId = _listingIds[0];
+        var createResponse = await CreateAsync(
+            listingId,
+            await AccessTokenAsync(),
+            new CreateListingReportRequest
+            {
+                Reason = "wrong_info",
+                Details = "Giá thuê không đúng thực tế."
+            });
+        Assert.That(createResponse.StatusCode, Is.EqualTo(HttpStatusCode.Created));
+        var created = await createResponse.Content.ReadFromJsonAsync<CreateListingReportResponse>(ApiJson.Options);
+        Assert.That(created, Is.Not.Null);
+
+        const string moderatorEmail = "moderator@example.test";
+        await using (var scope = _factory.Services.CreateAsyncScope())
+        {
+            var dbContext = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+            await TestUsersSeed.SeedAdditionalAsync(
+                dbContext,
+                Guid.NewGuid(),
+                moderatorEmail,
+                UserRole.Moderator,
+                "Moderator Tester");
+        }
+
+        var queueResponse = await GetModerationQueueAsync(await AccessTokenAsync(moderatorEmail));
+        Assert.That(queueResponse.StatusCode, Is.EqualTo(HttpStatusCode.OK));
+        var queue = await queueResponse.Content.ReadFromJsonAsync<ModerationReportQueueDto>(ApiJson.Options);
+
+        Assert.That(queue, Is.Not.Null);
+        var group = queue!.Items.SingleOrDefault(item => item.ListingId == listingId);
+        Assert.That(group, Is.Not.Null);
+        Assert.Multiple(() =>
+        {
+            Assert.That(group!.TotalReports, Is.EqualTo(1));
+            Assert.That(group.ReportIds, Does.Contain(created!.Id));
+            Assert.That(
+                group.Reasons,
+                Has.Some.Matches<ModerationReasonCountDto>(
+                    reason => reason.Reason == ListingReportReason.WrongInfo && reason.Count == 1));
         });
     }
 
@@ -376,11 +423,18 @@ public sealed class ListingReportEndpointTests
         return await _client.SendAsync(message);
     }
 
-    private async Task<string> AccessTokenAsync()
+    private async Task<HttpResponseMessage> GetModerationQueueAsync(string accessToken)
+    {
+        var message = new HttpRequestMessage(HttpMethod.Get, "/api/v1/moderation/reports");
+        message.Headers.Authorization = new AuthenticationHeaderValue("Bearer", accessToken);
+        return await _client.SendAsync(message);
+    }
+
+    private async Task<string> AccessTokenAsync(string email = TestUsersSeed.Email)
     {
         var response = await _client.PostAsJsonAsync(
             "/api/v1/auth/login",
-            new LoginRequest(TestUsersSeed.Email, TestUsersSeed.Password),
+            new LoginRequest(email, TestUsersSeed.Password),
             ApiJson.Options);
         Assert.That(response.StatusCode, Is.EqualTo(HttpStatusCode.OK));
 
