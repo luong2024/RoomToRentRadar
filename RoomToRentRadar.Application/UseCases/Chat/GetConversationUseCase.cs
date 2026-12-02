@@ -31,14 +31,10 @@ public sealed class GetConversationUseCase : IGetConversationUseCase
     public async Task<ConversationDto> ExecuteAsync(string userId, string conversationId, CancellationToken ct = default)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(userId);
-
-        if (string.IsNullOrWhiteSpace(conversationId))
-        {
-            throw new EntityNotFoundException(ProblemCodes.NotFound, "Conversation was not found.");
-        }
+        var normalizedConversationId = ChatRulesHelper.NormalizeConversationIdOrThrow(conversationId);
 
         var summary = await _conversationRepository
-            .GetSummaryForParticipantAsync(conversationId.Trim(), userId.Trim(), ct)
+            .GetSummaryForParticipantAsync(normalizedConversationId, userId.Trim(), ct)
             .ConfigureAwait(false)
             ?? throw new EntityNotFoundException(ProblemCodes.NotFound, "Conversation was not found.");
 

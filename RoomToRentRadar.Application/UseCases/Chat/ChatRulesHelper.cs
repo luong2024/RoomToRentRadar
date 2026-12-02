@@ -14,6 +14,16 @@ internal static class ChatRulesHelper
 {
     public const int MaxMessagePageSize = 50;
 
+    public static string NormalizeConversationIdOrThrow(string conversationId)
+    {
+        if (string.IsNullOrWhiteSpace(conversationId))
+        {
+            throw new EntityNotFoundException(ProblemCodes.NotFound, "Conversation was not found.");
+        }
+
+        return conversationId.Trim();
+    }
+
     public static async Task<Conversation> GetParticipantConversationOrThrowAsync(
         IConversationRepository conversationRepository,
         string conversationId,
@@ -21,14 +31,10 @@ internal static class ChatRulesHelper
         CancellationToken ct)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(userId);
-
-        if (string.IsNullOrWhiteSpace(conversationId))
-        {
-            throw new EntityNotFoundException(ProblemCodes.NotFound, "Conversation was not found.");
-        }
+        var normalizedConversationId = NormalizeConversationIdOrThrow(conversationId);
 
         return await conversationRepository
-            .GetByIdForParticipantAsync(conversationId.Trim(), userId.Trim(), ct)
+            .GetByIdForParticipantAsync(normalizedConversationId, userId.Trim(), ct)
             .ConfigureAwait(false)
             ?? throw new EntityNotFoundException(ProblemCodes.NotFound, "Conversation was not found.");
     }

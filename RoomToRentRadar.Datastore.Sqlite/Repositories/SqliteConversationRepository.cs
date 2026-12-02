@@ -147,8 +147,7 @@ public sealed class SqliteConversationRepository : IConversationRepository
 
         using var lease = SqliteConnectionLease.Acquire(_dbContext);
         await using var cmd = lease.CreateCommand();
-        cmd.CommandText = SummarySelectFrom + """
-            
+        cmd.CommandText = SummarySelectFrom + "\n" + """
             WHERE c.Id = @conversationId AND (c.StudentId = @userId OR c.LandlordId = @userId)
             LIMIT 1;
             """;
@@ -198,8 +197,7 @@ public sealed class SqliteConversationRepository : IConversationRepository
         }
 
         await using var listCmd = lease.CreateCommand();
-        listCmd.CommandText = SummarySelectFrom + """
-            
+        listCmd.CommandText = SummarySelectFrom + "\n" + """
             WHERE c.StudentId = @userId OR c.LandlordId = @userId
             ORDER BY COALESCE(c.LastMessageAtUtc, c.CreatedAtUtc) DESC, c.Id ASC
             LIMIT @pageSize OFFSET @offset;
