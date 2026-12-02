@@ -267,6 +267,40 @@ public class NotificationsPageModelTests
         await _navigation.Received(1).GoToAsync("room/detail?roomId=room-77&campusId=ICTU", null);
     }
 
+    [Test]
+    public async Task LoadMore_PreservesExistingGroupInstancesWhileAppendingItems()
+    {
+        var todayUtc = DateTime.UtcNow;
+        _gateway.ListMyNotificationsAsync(1, 20, Arg.Any<CancellationToken>())
+            .Returns(new PagedNotifications(
+                [MakeDto("n1", todayUtc)],
+                TotalCount: 3,
+                PageNumber: 1,
+                PageSize: 20,
+                UnreadCount: 3));
+        _gateway.ListMyNotificationsAsync(2, 20, Arg.Any<CancellationToken>())
+            .Returns(new PagedNotifications(
+                [MakeDto("n2", todayUtc.AddMinutes(-5)), MakeDto("n3", todayUtc.AddDays(-2))],
+                TotalCount: 3,
+                PageNumber: 2,
+                PageSize: 20,
+                UnreadCount: 3));
+
+        var vm = BuildVm();
+        await vm.AppearAsync();
+        var todayGroupBefore = vm.Groups[0];
+
+        await vm.LoadMoreCommand.ExecuteAsync(null);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(vm.Groups, Has.Count.EqualTo(2));
+            Assert.That(vm.Groups[0], Is.SameAs(todayGroupBefore));
+            Assert.That(vm.Groups[0].Select(x => x.Id), Is.EqualTo(new[] { "n1", "n2" }));
+            Assert.That(vm.Groups[1].Select(x => x.Id), Is.EqualTo(new[] { "n3" }));
+        });
+    }
+
     private NotificationsPageModel BuildVm() =>
         new(_gateway, _badgeService, _navigation, _campusSelection);
 }

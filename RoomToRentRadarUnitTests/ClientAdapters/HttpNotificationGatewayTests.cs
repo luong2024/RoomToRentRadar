@@ -72,8 +72,8 @@ public class HttpNotificationGatewayTests
         using var client = new HttpClient(handler) { BaseAddress = new Uri("http://localhost:5000") };
         var gateway = new HttpNotificationGateway(client);
 
-        await Assert.ThatAsync(
-            async () => await gateway.MarkNotificationsReadAsync(new MarkNotificationsReadRequest(null, false)),
-            Throws.TypeOf<ApiException>().With.Property(nameof(ApiException.ErrorCode)).EqualTo("VALIDATION_FAILED"));
+        var ex = Assert.ThrowsAsync<ApiException>(
+            async () => await gateway.MarkNotificationsReadAsync(new MarkNotificationsReadRequest(null, false)));
+        Assert.That(ex!.ErrorCode, Is.EqualTo("VALIDATION_FAILED"));
     }
 }

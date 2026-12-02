@@ -262,4 +262,36 @@ public class SqliteNotificationRepositoriesTests
         });
         Assert.That(await _alertLogRepo.CountPushedTodayAsync("ss-multi", "2026-12-04"), Is.EqualTo(3));
     }
+
+    [Test]
+    public async Task Repositories_ConcurrentMixedWritesOnSharedInMemoryDb_CompleteWithoutCorruption()
+    {
+        var ssRepo = new SqliteSavedSearchRepository(_dbContext);
+        var active = SavedSearch.Create("ss-conc", "user-1", "Concurrent", new SavedSearchCriteria("ICTU", null, 3_000_000, null, null, null, null, "distance", null), AlertState.Active, FixedNow);
+        await ssRepo.AddAsync(active);
+
+        var conn = _dbContext.CreateOpenConnection();
+        for (var i = 1; i <= 8; i++)
+        {
+            SeedRoom(conn, $"room-c-{i}", "Available", FixedNow.AddMinutes(-5));
+            await _deviceRepo.UpsertAsync(DeviceRegistration.Create(Guid.NewGuid(), "user-1", $"tok-c-{i}", DevicePlatform.Android, FixedNow));
+            await _alertLogRepo.TryReserveAsync("ss-conc", $"room-c-{i}", true, 10, "2026-12-05", FixedNow);
+        }
+
+        var writeTasks = Enumerable.Range(1, 8).SelectMany(i => new Task[]
+        {
+            _alertLogRepo.UpdateWasPushedAsync("ss-conc", $"room-c-{i}", wasPushed: false),
+            _deviceRepo.DeleteByPushTokensAsync([$"tok-c-{i}"]),
+            _notificationRepo.AddAsync(Notification.Create($"n-c-{i}", "user-1", NotificationType.NewListingMatch, $"T{i}", $"B{i}", NotificationTargetType.Room, $"room-c-{i}", FixedNow))
+        });
+
+        await Task.WhenAll(writeTasks);
+
+        Assert.Multiple(async () =>
+        {
+            Assert.That(await _alertLogRepo.CountPushedTodayAsync("ss-conc", "2026-12-05"), Is.EqualTo(0));
+            Assert.That(await _deviceRepo.ListByUserIdAsync("user-1"), Is.Empty);
+            Assert.That((await _notificationRepo.ListByUserIdAsync("user-1", 1, 20)).TotalCount, Is.EqualTo(8));
+        });
+    }
 }

@@ -401,11 +401,46 @@ public class AlertMatchingUseCasesTests
             _clock,
             new PushRetryOptions([TimeSpan.FromSeconds(10)]));
 
-        await Assert.ThatAsync(
-            async () => await useCase.ExecuteAsync(room.Id, cts.Token),
-            Throws.InstanceOf<OperationCanceledException>());
+        Assert.CatchAsync<OperationCanceledException>(
+            async () => await useCase.ExecuteAsync(room.Id, cts.Token));
 
         await _alertLogRepo.Received(1).UpdateWasPushedAsync(search.Id, room.Id, false, Arg.Any<CancellationToken>());
+    }
+
+    [Test]
+    public async Task MatchListing_MultipleSearchesWithInvalidTokensAndFailures_BatchesTokenCleanupAndDowngradesAll()
+    {
+        var room = CreatePublishedRoom();
+        var s1 = CreateSavedSearch(id: "ss-1", userId: "student-1");
+        var s2 = CreateSavedSearch(id: "ss-2", userId: "student-2");
+        _roomRepo.GetByIdAsync(room.Id, Arg.Any<CancellationToken>()).Returns(room);
+        _queryRepo.ListActiveSavedSearchesAsync(Arg.Any<CancellationToken>()).Returns([s1, s2]);
+        _queryRepo.GetRecipientPreferencesAsync(Arg.Any<IReadOnlyCollection<string>>(), Arg.Any<CancellationToken>())
+            .Returns(new Dictionary<string, RecipientNotificationPreference>());
+        StubDevices(
+            DeviceRegistration.Create(Guid.NewGuid(), "student-1", "stale-tok", DevicePlatform.Android, FixedNow),
+            DeviceRegistration.Create(Guid.NewGuid(), "student-2", "fail-tok", DevicePlatform.Android, FixedNow));
+
+        _pushPort.SendAsync(
+                Arg.Is<IReadOnlyList<string>>(t => t.Contains("stale-tok")),
+                Arg.Any<PushMessage>(),
+                Arg.Any<CancellationToken>())
+            .Returns(new PushSendResult(0, ["stale-tok"], HasTransientFailure: false));
+        _pushPort.SendAsync(
+                Arg.Is<IReadOnlyList<string>>(t => t.Contains("fail-tok")),
+                Arg.Any<PushMessage>(),
+                Arg.Any<CancellationToken>())
+            .Returns(new PushSendResult(0, Array.Empty<string>(), HasTransientFailure: true));
+
+        var useCase = BuildMatchUseCase();
+        var count = await useCase.ExecuteAsync(room.Id);
+
+        Assert.That(count, Is.EqualTo(2));
+        await _deviceRepo.Received(1).DeleteByPushTokensAsync(
+            Arg.Is<IReadOnlyCollection<string>>(t => t.Count == 1 && t.Contains("stale-tok")),
+            Arg.Any<CancellationToken>());
+        await _alertLogRepo.Received(1).UpdateWasPushedAsync("ss-1", room.Id, false, Arg.Any<CancellationToken>());
+        await _alertLogRepo.Received(1).UpdateWasPushedAsync("ss-2", room.Id, false, Arg.Any<CancellationToken>());
     }
 
     private MatchListingAlertsUseCase BuildMatchUseCase() =>
