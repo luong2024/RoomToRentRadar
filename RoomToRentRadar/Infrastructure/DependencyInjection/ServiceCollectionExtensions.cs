@@ -55,7 +55,7 @@ public static class ServiceCollectionExtensions
             var httpClient = new HttpClient(handler)
             {
                 BaseAddress = ApiConfiguration.GetBaseAddress(),
-                Timeout = TimeSpan.FromSeconds(15)
+                Timeout = ApiClient.DefaultMultipartTimeout
             };
             return new ApiClient(httpClient);
         });
