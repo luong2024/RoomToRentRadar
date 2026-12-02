@@ -42,6 +42,22 @@ public class AlertMatchingUseCasesTests
         _alertLogRepo.TryReserveAsync(
                 Arg.Any<string>(), Arg.Any<string>(), Arg.Any<bool>(), Arg.Any<int>(), Arg.Any<string>(), Arg.Any<DateTime>(), Arg.Any<CancellationToken>())
             .Returns(callInfo => new AlertReservationResult(Reserved: true, WillPush: callInfo.ArgAt<bool>(2)));
+        _deviceRepo.ListByUserIdsAsync(Arg.Any<IReadOnlyCollection<string>>(), Arg.Any<CancellationToken>())
+            .Returns(new Dictionary<string, IReadOnlyList<DeviceRegistration>>(StringComparer.Ordinal));
+    }
+
+    private void StubDevices(params DeviceRegistration[] devices)
+    {
+        var grouped = devices
+            .GroupBy(d => d.UserId, StringComparer.Ordinal)
+            .ToDictionary(g => g.Key, g => (IReadOnlyList<DeviceRegistration>)g.ToArray(), StringComparer.Ordinal);
+        foreach (var (userId, list) in grouped)
+        {
+            _deviceRepo.ListByUserIdAsync(userId, Arg.Any<CancellationToken>()).Returns(list);
+        }
+
+        _deviceRepo.ListByUserIdsAsync(Arg.Any<IReadOnlyCollection<string>>(), Arg.Any<CancellationToken>())
+            .Returns(grouped);
     }
 
     private static Room CreatePublishedRoom(string id = "room-1", long rentVnd = 2_000_000)
@@ -90,8 +106,7 @@ public class AlertMatchingUseCasesTests
             });
         _alertLogRepo.CountPushedTodayAsync(search.Id, SavedSearch.GetAlertLocalDate(FixedNow), Arg.Any<CancellationToken>())
             .Returns(0);
-        _deviceRepo.ListByUserIdAsync(search.UserId, Arg.Any<CancellationToken>())
-            .Returns([DeviceRegistration.Create(Guid.NewGuid(), search.UserId, "fcm-tok-1", DevicePlatform.Android, FixedNow)]);
+        StubDevices(DeviceRegistration.Create(Guid.NewGuid(), search.UserId, "fcm-tok-1", DevicePlatform.Android, FixedNow));
         _pushPort.SendAsync(Arg.Any<IReadOnlyList<string>>(), Arg.Any<PushMessage>(), Arg.Any<CancellationToken>())
             .Returns(new PushSendResult(1, Array.Empty<string>(), HasTransientFailure: false));
 
@@ -124,10 +139,10 @@ public class AlertMatchingUseCasesTests
         _queryRepo.ListActiveSavedSearchesAsync(Arg.Any<CancellationToken>()).Returns([search]);
         _queryRepo.GetRecipientPreferencesAsync(Arg.Any<IReadOnlyCollection<string>>(), Arg.Any<CancellationToken>())
             .Returns(new Dictionary<string, RecipientNotificationPreference>());
-        _alertLogRepo.CountPushedTodayAsync(search.Id, SavedSearch.GetAlertLocalDate(FixedNow), Arg.Any<CancellationToken>())
-            .Returns(SavedSearch.MaxDailyPushesPerSearch);
-        _deviceRepo.ListByUserIdAsync(search.UserId, Arg.Any<CancellationToken>())
-            .Returns([DeviceRegistration.Create(Guid.NewGuid(), search.UserId, "fcm-tok-1", DevicePlatform.Android, FixedNow)]);
+        _alertLogRepo.TryReserveAsync(
+                search.Id, room.Id, Arg.Any<bool>(), Arg.Any<int>(), Arg.Any<string>(), Arg.Any<DateTime>(), Arg.Any<CancellationToken>())
+            .Returns(new AlertReservationResult(Reserved: true, WillPush: false));
+        StubDevices(DeviceRegistration.Create(Guid.NewGuid(), search.UserId, "fcm-tok-1", DevicePlatform.Android, FixedNow));
 
         var useCase = BuildMatchUseCase();
         var count = await useCase.ExecuteAsync(room.Id);
@@ -136,7 +151,7 @@ public class AlertMatchingUseCasesTests
         await _notificationRepo.Received(1).AddAsync(Arg.Any<Notification>(), Arg.Any<CancellationToken>());
         await _pushPort.DidNotReceiveWithAnyArgs().SendAsync(default!, default!, default);
         await _alertLogRepo.Received(1).TryReserveAsync(
-            search.Id, room.Id, canAttemptPush: false, SavedSearch.MaxDailyPushesPerSearch, SavedSearch.GetAlertLocalDate(FixedNow), FixedNow, Arg.Any<CancellationToken>());
+            search.Id, room.Id, canAttemptPush: true, SavedSearch.MaxDailyPushesPerSearch, SavedSearch.GetAlertLocalDate(FixedNow), FixedNow, Arg.Any<CancellationToken>());
     }
 
     [Test]
@@ -191,11 +206,9 @@ public class AlertMatchingUseCasesTests
         _queryRepo.ListActiveSavedSearchesAsync(Arg.Any<CancellationToken>()).Returns([search]);
         _queryRepo.GetRecipientPreferencesAsync(Arg.Any<IReadOnlyCollection<string>>(), Arg.Any<CancellationToken>())
             .Returns(new Dictionary<string, RecipientNotificationPreference>());
-        _deviceRepo.ListByUserIdAsync(search.UserId, Arg.Any<CancellationToken>())
-            .Returns([
-                DeviceRegistration.Create(Guid.NewGuid(), search.UserId, "stale-token", DevicePlatform.Android, FixedNow),
-                DeviceRegistration.Create(Guid.NewGuid(), search.UserId, "good-token", DevicePlatform.Android, FixedNow)
-            ]);
+        StubDevices(
+            DeviceRegistration.Create(Guid.NewGuid(), search.UserId, "stale-token", DevicePlatform.Android, FixedNow),
+            DeviceRegistration.Create(Guid.NewGuid(), search.UserId, "good-token", DevicePlatform.Android, FixedNow));
         _pushPort.SendAsync(Arg.Any<IReadOnlyList<string>>(), Arg.Any<PushMessage>(), Arg.Any<CancellationToken>())
             .Returns(new PushSendResult(1, ["stale-token"], HasTransientFailure: false));
 
@@ -216,8 +229,7 @@ public class AlertMatchingUseCasesTests
         _queryRepo.ListActiveSavedSearchesAsync(Arg.Any<CancellationToken>()).Returns([search]);
         _queryRepo.GetRecipientPreferencesAsync(Arg.Any<IReadOnlyCollection<string>>(), Arg.Any<CancellationToken>())
             .Returns(new Dictionary<string, RecipientNotificationPreference>());
-        _deviceRepo.ListByUserIdAsync(search.UserId, Arg.Any<CancellationToken>())
-            .Returns([DeviceRegistration.Create(Guid.NewGuid(), search.UserId, "tok-1", DevicePlatform.Android, FixedNow)]);
+        StubDevices(DeviceRegistration.Create(Guid.NewGuid(), search.UserId, "tok-1", DevicePlatform.Android, FixedNow));
         _pushPort.SendAsync(Arg.Any<IReadOnlyList<string>>(), Arg.Any<PushMessage>(), Arg.Any<CancellationToken>())
             .Returns(new PushSendResult(0, Array.Empty<string>(), HasTransientFailure: true));
 
@@ -243,6 +255,63 @@ public class AlertMatchingUseCasesTests
         Assert.That(total, Is.EqualTo(3));
         await innerMatch.Received(1).ExecuteAsync("room-a", Arg.Any<CancellationToken>());
         await innerMatch.Received(1).ExecuteAsync("room-b", Arg.Any<CancellationToken>());
+    }
+
+    [Test]
+    public async Task MatchListing_MultipleSearchesSameUser_PrefetchesDevicesOnceAndUsesAtomicQuota()
+    {
+        var room = CreatePublishedRoom();
+        var s1 = CreateSavedSearch(id: "ss-1", userId: "student-1");
+        var s2 = CreateSavedSearch(id: "ss-2", userId: "student-1");
+        _roomRepo.GetByIdAsync(room.Id, Arg.Any<CancellationToken>()).Returns(room);
+        _queryRepo.ListActiveSavedSearchesAsync(Arg.Any<CancellationToken>()).Returns([s1, s2]);
+        _queryRepo.GetRecipientPreferencesAsync(Arg.Any<IReadOnlyCollection<string>>(), Arg.Any<CancellationToken>())
+            .Returns(new Dictionary<string, RecipientNotificationPreference>());
+        StubDevices(DeviceRegistration.Create(Guid.NewGuid(), "student-1", "tok-1", DevicePlatform.Android, FixedNow));
+        _pushPort.SendAsync(Arg.Any<IReadOnlyList<string>>(), Arg.Any<PushMessage>(), Arg.Any<CancellationToken>())
+            .Returns(new PushSendResult(1, Array.Empty<string>(), HasTransientFailure: false));
+
+        var useCase = BuildMatchUseCase();
+        var count = await useCase.ExecuteAsync(room.Id);
+
+        Assert.That(count, Is.EqualTo(2));
+        await _deviceRepo.Received(1).ListByUserIdsAsync(
+            Arg.Is<IReadOnlyCollection<string>>(ids => ids.SequenceEqual(new[] { "student-1" })),
+            Arg.Any<CancellationToken>());
+        await _deviceRepo.DidNotReceiveWithAnyArgs().ListByUserIdAsync(default!, default);
+        await _alertLogRepo.DidNotReceiveWithAnyArgs().CountPushedTodayAsync(default!, default!, default);
+    }
+
+    [Test]
+    public void SavedSearch_GetAlertLocalDate_RollsOverAtVietnamMidnight()
+    {
+        var beforeMidnightVn = new DateTime(2026, 12, 1, 16, 59, 59, DateTimeKind.Utc);
+        var atMidnightVn = new DateTime(2026, 12, 1, 17, 0, 0, DateTimeKind.Utc);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(SavedSearch.GetAlertLocalDate(beforeMidnightVn), Is.EqualTo("2026-12-01"));
+            Assert.That(SavedSearch.GetAlertLocalDate(atMidnightVn), Is.EqualTo("2026-12-02"));
+        });
+    }
+
+    [Test]
+    public async Task SweepPublishedListings_UsesConfiguredLookbackWindow()
+    {
+        _queryRepo.ListRecentlyPublishedRoomIdsAsync(FixedNow.AddMinutes(-15), Arg.Any<CancellationToken>())
+            .Returns(["room-custom"]);
+        var innerMatch = Substitute.For<IMatchListingAlertsUseCase>();
+        innerMatch.ExecuteAsync("room-custom", Arg.Any<CancellationToken>()).Returns(1);
+
+        var sweep = new SweepPublishedListingAlertsUseCase(
+            _queryRepo,
+            innerMatch,
+            _clock,
+            new AlertSweepOptions(TimeSpan.FromMinutes(15)));
+        var total = await sweep.ExecuteAsync();
+
+        Assert.That(total, Is.EqualTo(1));
+        await _queryRepo.Received(1).ListRecentlyPublishedRoomIdsAsync(FixedNow.AddMinutes(-15), Arg.Any<CancellationToken>());
     }
 
     private MatchListingAlertsUseCase BuildMatchUseCase() =>

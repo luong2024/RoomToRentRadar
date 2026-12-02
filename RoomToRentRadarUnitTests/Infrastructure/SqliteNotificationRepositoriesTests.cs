@@ -97,6 +97,22 @@ public class SqliteNotificationRepositoriesTests
     }
 
     [Test]
+    public async Task DeviceRegistration_ListByUserIdsAsync_BatchesDevicesByUserId()
+    {
+        await _deviceRepo.UpsertAsync(DeviceRegistration.Create(Guid.NewGuid(), "user-1", "tok-u1", DevicePlatform.Android, FixedNow));
+        await _deviceRepo.UpsertAsync(DeviceRegistration.Create(Guid.NewGuid(), "user-2", "tok-u2", DevicePlatform.iOS, FixedNow));
+
+        var byUser = await _deviceRepo.ListByUserIdsAsync(["user-1", "user-2", "user-missing"]);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(byUser["user-1"].Select(d => d.PushToken), Is.EqualTo(new[] { "tok-u1" }));
+            Assert.That(byUser["user-2"].Select(d => d.PushToken), Is.EqualTo(new[] { "tok-u2" }));
+            Assert.That(byUser.ContainsKey("user-missing"), Is.False);
+        });
+    }
+
+    [Test]
     public async Task NotificationRepository_ListAndMarkRead_ScopedByUserIdNewestFirst()
     {
         var n1 = Notification.Create("n1", "user-1", NotificationType.NewListingMatch, "T1", "B1", NotificationTargetType.Room, "r1", FixedNow.AddMinutes(-5));
@@ -169,5 +185,47 @@ public class SqliteNotificationRepositoriesTests
         // Downgrade WasPushed -> 0
         await _alertLogRepo.UpdateWasPushedAsync("ss-active", "room-recent", wasPushed: false);
         Assert.That(await _alertLogRepo.CountPushedTodayAsync("ss-active", "2026-12-01"), Is.EqualTo(0));
+    }
+
+    [Test]
+    public async Task AlertLogRepository_TryReserveAsync_EnforcesDailyPushCapAtomicallyAndOnConcurrency()
+    {
+        var ssRepo = new SqliteSavedSearchRepository(_dbContext);
+        var active = SavedSearch.Create("ss-cap", "user-1", "Cap", new SavedSearchCriteria("ICTU", null, 3_000_000, null, null, null, null, "distance", null), AlertState.Active, FixedNow);
+        await ssRepo.AddAsync(active);
+
+        var conn = _dbContext.CreateOpenConnection();
+        for (var i = 1; i <= 10; i++)
+        {
+            SeedRoom(conn, $"room-{i}", "Available", FixedNow.AddMinutes(-5));
+        }
+
+        var r1 = await _alertLogRepo.TryReserveAsync("ss-cap", "room-1", canAttemptPush: true, SavedSearch.MaxDailyPushesPerSearch, "2026-12-01", FixedNow);
+        var r2 = await _alertLogRepo.TryReserveAsync("ss-cap", "room-2", canAttemptPush: true, SavedSearch.MaxDailyPushesPerSearch, "2026-12-01", FixedNow);
+        var r3 = await _alertLogRepo.TryReserveAsync("ss-cap", "room-3", canAttemptPush: true, SavedSearch.MaxDailyPushesPerSearch, "2026-12-01", FixedNow);
+        var r4 = await _alertLogRepo.TryReserveAsync("ss-cap", "room-4", canAttemptPush: true, SavedSearch.MaxDailyPushesPerSearch, "2026-12-01", FixedNow);
+        var r4Dup = await _alertLogRepo.TryReserveAsync("ss-cap", "room-4", canAttemptPush: true, SavedSearch.MaxDailyPushesPerSearch, "2026-12-01", FixedNow);
+        var nextDay = await _alertLogRepo.TryReserveAsync("ss-cap", "room-5", canAttemptPush: true, SavedSearch.MaxDailyPushesPerSearch, "2026-12-02", FixedNow.AddDays(1));
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(r1, Is.EqualTo(new RoomToRentRadar.Ports.Outbound.Repositories.AlertReservationResult(true, true)));
+            Assert.That(r2, Is.EqualTo(new RoomToRentRadar.Ports.Outbound.Repositories.AlertReservationResult(true, true)));
+            Assert.That(r3, Is.EqualTo(new RoomToRentRadar.Ports.Outbound.Repositories.AlertReservationResult(true, true)));
+            Assert.That(r4, Is.EqualTo(new RoomToRentRadar.Ports.Outbound.Repositories.AlertReservationResult(true, false)));
+            Assert.That(r4Dup, Is.EqualTo(new RoomToRentRadar.Ports.Outbound.Repositories.AlertReservationResult(false, false)));
+            Assert.That(nextDay, Is.EqualTo(new RoomToRentRadar.Ports.Outbound.Repositories.AlertReservationResult(true, true)));
+        });
+
+        var concurrentTasks = Enumerable.Range(6, 5)
+            .Select(i => _alertLogRepo.TryReserveAsync("ss-cap", $"room-{i}", canAttemptPush: true, SavedSearch.MaxDailyPushesPerSearch, "2026-12-03", FixedNow.AddDays(2)));
+        var concurrentResults = await Task.WhenAll(concurrentTasks);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(concurrentResults.Count(x => x.Reserved), Is.EqualTo(5));
+            Assert.That(concurrentResults.Count(x => x.WillPush), Is.EqualTo(3));
+        });
+        Assert.That(await _alertLogRepo.CountPushedTodayAsync("ss-cap", "2026-12-03"), Is.EqualTo(3));
     }
 }

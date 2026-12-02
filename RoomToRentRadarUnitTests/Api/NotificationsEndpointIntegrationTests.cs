@@ -79,7 +79,7 @@ public class NotificationsEndpointIntegrationTests
     public async Task AllNotificationEndpoints_Unauthenticated_Return401()
     {
         var id = Guid.NewGuid().ToString("D");
-        Assert.Multiple(async () =>
+        await Assert.MultipleAsync(async () =>
         {
             Assert.That((await _client.PutAsJsonAsync($"/api/me/devices/{id}", new RegisterDeviceRequest("tok", DevicePlatform.Android))).StatusCode, Is.EqualTo(HttpStatusCode.Unauthorized));
             Assert.That((await _client.DeleteAsync($"/api/me/devices/{id}")).StatusCode, Is.EqualTo(HttpStatusCode.Unauthorized));
