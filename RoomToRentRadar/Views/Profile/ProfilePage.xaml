@@ -3,6 +3,9 @@
     x:Class="RoomToRentRadar.Views.Profile.ProfilePage"
     xmlns="http://schemas.microsoft.com/dotnet/2021/maui"
     xmlns:x="http://schemas.microsoft.com/winfx/2009/xaml"
+    xmlns:loc="clr-namespace:RoomToRentRadar.Core.Localization"
+    xmlns:sharedViews="clr-namespace:RoomToRentRadar.Views"
+    xmlns:routes="clr-namespace:RoomToRentRadar.Core.Constants"
     xmlns:f="clr-namespace:Fonts"
     xmlns:vm="clr-namespace:RoomToRentRadar.ViewModels.Profile"
     x:DataType="vm:ProfileViewModel"
@@ -10,32 +13,9 @@
     BackgroundColor="{AppThemeBinding Light={StaticResource PageBackground}, Dark={StaticResource PageBackgroundDark}}"
     Shell.NavBarIsVisible="False">
 
-    <Grid MaximumWidthRequest="760" RowDefinitions="Auto,*" RowSpacing="0">
-        <Grid Grid.Row="0" Padding="16,12" ColumnDefinitions="Auto,*" ColumnSpacing="12">
-            <Border
-                Padding="0"
-                BackgroundColor="{AppThemeBinding Light={StaticResource CardBackground}, Dark={StaticResource CardBackgroundDark}}"
-                HeightRequest="44"
-                MinimumHeightRequest="44"
-                MinimumWidthRequest="44"
-                SemanticProperties.Description="Open main menu"
-                Stroke="{AppThemeBinding Light={StaticResource BorderSubtle}, Dark={StaticResource BorderSubtleDark}}"
-                StrokeShape="RoundRectangle 14"
-                StrokeThickness="1"
-                WidthRequest="44">
-                <Border.GestureRecognizers>
-                    <TapGestureRecognizer Tapped="OnOpenMenuTapped" />
-                </Border.GestureRecognizers>
-                <Label
-                    FontFamily="{x:Static f:FluentUI.FontFamily}"
-                    FontSize="22"
-                    HorizontalOptions="Center"
-                    Text="{x:Static f:FluentUI.navigation_24_regular}"
-                    TextColor="{AppThemeBinding Light={StaticResource TextPrimarySlate}, Dark={StaticResource TextPrimarySlateDark}}"
-                    VerticalOptions="Center" />
-            </Border>
-
-            <VerticalStackLayout Grid.Column="1" Spacing="1" VerticalOptions="Center">
+    <Grid MaximumWidthRequest="760" RowDefinitions="Auto,*,Auto" RowSpacing="0">
+        <Grid Grid.Row="0" Padding="16,12">
+            <VerticalStackLayout Spacing="1" VerticalOptions="Center">
                 <Label
                     FontAttributes="Bold"
                     FontFamily="OpenSansSemibold"
@@ -257,7 +237,23 @@
                     HeightRequest="54"
                     Text="Save changes"
                     TextColor="White" />
+
+                <Button
+                    BackgroundColor="{AppThemeBinding Light={StaticResource CardBackground}, Dark={StaticResource CardBackgroundDark}}"
+                    BorderColor="{AppThemeBinding Light={StaticResource BorderSubtle}, Dark={StaticResource BorderSubtleDark}}"
+                    BorderWidth="1"
+                    Clicked="OnLogoutClicked"
+                    CornerRadius="16"
+                    FontAttributes="Bold"
+                    MinimumHeightRequest="48"
+                    Text="{loc:Translate Nav_Logout}"
+                    TextColor="{AppThemeBinding Light={StaticResource Error}, Dark=#FCA5A5}" />
             </VerticalStackLayout>
         </ScrollView>
+
+        <sharedViews:BottomNavigationView
+            x:Name="BottomNavigation"
+            Grid.Row="2"
+            SelectedTab="{x:Static routes:AppRoutes.Profile}" />
     </Grid>
 </ContentPage>

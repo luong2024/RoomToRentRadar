@@ -3,6 +3,7 @@
     x:Class="RoomToRentRadar.Views.RoomListings.RoomListingsPage"
     xmlns="http://schemas.microsoft.com/dotnet/2021/maui"
     xmlns:x="http://schemas.microsoft.com/winfx/2009/xaml"
+    xmlns:sharedViews="clr-namespace:RoomToRentRadar.Views"
     xmlns:f="clr-namespace:Fonts"
     xmlns:loc="clr-namespace:RoomToRentRadar.Core.Localization"
     xmlns:models="clr-namespace:RoomToRentRadar.Models.RoomListings"
@@ -15,7 +16,7 @@
     BackgroundColor="{AppThemeBinding Light={StaticResource PageBackground}, Dark={StaticResource PageBackgroundDark}}"
     Shell.NavBarIsVisible="False">
 
-    <Grid x:Name="RootPageGrid">
+    <Grid x:Name="RootPageGrid" RowDefinitions="*,Auto">
         <!-- Main Content Container -->
         <Grid
             x:Name="ListingsContentGrid"
@@ -25,38 +26,26 @@
             RowDefinitions="Auto,*"
             RowSpacing="10">
 
-            <!-- Header Controls: Menu Button + Title + Actions + Search + Filters -->
+            <!-- Header Controls: App logo, title, actions, search, and filters -->
             <VerticalStackLayout
                 Grid.Row="0"
                 Margin="0,0,0,4"
                 Spacing="12">
 
-                <!-- 1. Header Row: Button Menu (☰) + Title & Location + Actions (Bell & Profile) -->
                 <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="12" VerticalOptions="Center">
-                    <!-- Button Menu (Hamburger 44x44px) -->
                     <Border
                         Grid.Column="0"
-                        Padding="0"
+                        Padding="5"
                         BackgroundColor="{AppThemeBinding Light={StaticResource CardBackground}, Dark={StaticResource CardBackgroundDark}}"
                         HeightRequest="44"
-                        MinimumHeightRequest="44"
-                        MinimumWidthRequest="44"
-                        SemanticProperties.Description="{loc:Translate Menu_Open}"
+                        InputTransparent="True"
+                        SemanticProperties.Description="{loc:Translate App_Name}"
                         Stroke="{AppThemeBinding Light={StaticResource BorderSubtle}, Dark={StaticResource BorderSubtleDark}}"
                         StrokeShape="RoundRectangle 14"
                         StrokeThickness="1"
                         VerticalOptions="Center"
                         WidthRequest="44">
-                        <Border.GestureRecognizers>
-                            <TapGestureRecognizer Command="{Binding OpenMenuCommand}" />
-                        </Border.GestureRecognizers>
-                        <Label
-                            FontFamily="{x:Static f:FluentUI.FontFamily}"
-                            FontSize="22"
-                            HorizontalOptions="Center"
-                            Text="{x:Static f:FluentUI.navigation_24_regular}"
-                            TextColor="{AppThemeBinding Light={StaticResource TextPrimarySlate}, Dark={StaticResource TextPrimarySlateDark}}"
-                            VerticalOptions="Center" />
+                        <Image Source="app_brand_logo.png" Aspect="AspectFit" />
                     </Border>
 
                     <!-- Title and Location in Center -->
@@ -86,7 +75,7 @@
                             TextColor="{AppThemeBinding Light={StaticResource TextPrimarySlate}, Dark={StaticResource TextPrimarySlateDark}}" />
                     </VerticalStackLayout>
 
-                    <!-- Header Actions: Notification & Profile (44x44 Touch Targets) -->
+                    <!-- Header actions for notifications and posting listings -->
                     <HorizontalStackLayout Grid.Column="2" Spacing="8" VerticalOptions="Center">
                         <!-- Create Listing Action Button -->
                         <Border
@@ -162,30 +151,6 @@
                             </Grid>
                         </Border>
 
-                        <!-- Profile Action Button -->
-                        <Border
-                            Padding="0"
-                            BackgroundColor="{AppThemeBinding Light={StaticResource PrimaryBrandSoft}, Dark={StaticResource PrimaryBrandSoftDark}}"
-                            HeightRequest="44"
-                            MinimumHeightRequest="44"
-                            MinimumWidthRequest="44"
-                            SemanticProperties.Description="{loc:Translate Profile_Title}"
-                            Stroke="{AppThemeBinding Light={StaticResource BorderSubtle}, Dark={StaticResource BorderSubtleDark}}"
-                            StrokeShape="RoundRectangle 14"
-                            StrokeThickness="1"
-                            VerticalOptions="Center"
-                            WidthRequest="44">
-                            <Border.GestureRecognizers>
-                                <TapGestureRecognizer Command="{Binding OpenProfileCommand}" />
-                            </Border.GestureRecognizers>
-                            <Label
-                                FontFamily="{x:Static f:FluentUI.FontFamily}"
-                                FontSize="20"
-                                HorizontalOptions="Center"
-                                Text="{x:Static f:FluentUI.person_20_regular}"
-                                TextColor="{AppThemeBinding Light={StaticResource PrimaryBrand}, Dark={StaticResource PrimaryBrandDark}}"
-                                VerticalOptions="Center" />
-                        </Border>
                     </HorizontalStackLayout>
                 </Grid>
 
@@ -196,57 +161,6 @@
                     MaxLines="1"
                     Text="{Binding ResultSummaryText}"
                     TextColor="{AppThemeBinding Light={StaticResource TextSecondarySlate}, Dark={StaticResource TextSecondarySlateDark}}" />
-
-                <!-- Quick switch between room discovery and saved favourites -->
-                <Border
-                    Padding="4"
-                    BackgroundColor="{AppThemeBinding Light={StaticResource SurfaceSubtle}, Dark={StaticResource SurfaceSubtleDark}}"
-                    Stroke="{AppThemeBinding Light={StaticResource BorderSubtle}, Dark={StaticResource BorderSubtleDark}}"
-                    StrokeShape="RoundRectangle 14"
-                    StrokeThickness="1">
-                    <Grid ColumnDefinitions="*,*" ColumnSpacing="4">
-                        <Button
-                            Grid.Column="0"
-                            Padding="10,8"
-                            BackgroundColor="Transparent"
-                            BorderWidth="0"
-                            Command="{Binding SelectBottomTabCommand}"
-                            CommandParameter="explore"
-                            CornerRadius="11"
-                            FontAttributes="Bold"
-                            FontSize="13"
-                            SemanticProperties.Description="Show all room listings"
-                            Text="Explore"
-                            TextColor="{AppThemeBinding Light={StaticResource TextSecondarySlate}, Dark={StaticResource TextSecondarySlateDark}}">
-                            <Button.Triggers>
-                                <DataTrigger Binding="{Binding IsExploreTabSelected}" TargetType="Button" Value="True">
-                                    <Setter Property="BackgroundColor" Value="{AppThemeBinding Light={StaticResource CardBackground}, Dark={StaticResource CardBackgroundDark}}" />
-                                    <Setter Property="TextColor" Value="{AppThemeBinding Light={StaticResource PrimaryBrand}, Dark={StaticResource PrimaryBrandDark}}" />
-                                </DataTrigger>
-                            </Button.Triggers>
-                        </Button>
-                        <Button
-                            Grid.Column="1"
-                            Padding="10,8"
-                            BackgroundColor="Transparent"
-                            BorderWidth="0"
-                            Command="{Binding SelectBottomTabCommand}"
-                            CommandParameter="favorites"
-                            CornerRadius="11"
-                            FontAttributes="Bold"
-                            FontSize="13"
-                            SemanticProperties.Description="{loc:Translate Favorite_TabDescription}"
-                            Text="{Binding FavoriteTabText}"
-                            TextColor="{AppThemeBinding Light={StaticResource TextSecondarySlate}, Dark={StaticResource TextSecondarySlateDark}}">
-                            <Button.Triggers>
-                                <DataTrigger Binding="{Binding IsFavoritesTabSelected}" TargetType="Button" Value="True">
-                                    <Setter Property="BackgroundColor" Value="{AppThemeBinding Light={StaticResource CardBackground}, Dark={StaticResource CardBackgroundDark}}" />
-                                    <Setter Property="TextColor" Value="{AppThemeBinding Light={StaticResource PrimaryBrand}, Dark={StaticResource PrimaryBrandDark}}" />
-                                </DataTrigger>
-                            </Button.Triggers>
-                        </Button>
-                    </Grid>
-                </Border>
 
                 <!-- 2. Search Bar + Separate Filter Button (SlidersHorizontal) -->
                 <Grid ColumnDefinitions="*,Auto" ColumnSpacing="10" VerticalOptions="Center">
@@ -985,9 +899,15 @@
             </Grid>
         </Grid>
 
+        <sharedViews:BottomNavigationView
+            x:Name="BottomNavigation"
+            Grid.Row="1"
+            SelectedTab="{Binding SelectedBottomTab}" />
+
         <!-- Half-Screen Filter Rooms Bottom Sheet Overlay -->
         <Grid
             x:Name="PriceMenuOverlay"
+            Grid.RowSpan="2"
             IsVisible="{Binding IsFilterPanelOpen}"
             ZIndex="50">
             <!-- Subtle Scrim Backdrop (Top 50% of screen remains visible; tap to close) -->

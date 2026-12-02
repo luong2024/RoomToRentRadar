@@ -277,7 +277,7 @@ public class AuthViewModelTests
     }
 
     [Test]
-    public async Task SignInAsync_WhenReturnUrlDisallowedForAuthenticatedRole_ShouldFallbackToHome()
+    public async Task SignInAsync_WhenReturnUrlDisallowedForAuthenticatedRole_ShouldFallbackToExplore()
     {
         _viewModel.ApplyQueryAttributes(new Dictionary<string, object>
         {
@@ -295,13 +295,13 @@ public class AuthViewModelTests
         Assert.Multiple(() =>
         {
             Assert.That(_viewModel.IsSuccess, Is.True);
-            Assert.That(_navigationService.LastRoute, Is.EqualTo($"//{AppRoutes.Home}"));
+            Assert.That(_navigationService.LastRoute, Is.EqualTo(AppRoutes.Explore));
             Assert.That(_viewModel.ReturnUrl, Is.Null);
         });
     }
 
     [Test]
-    public async Task SkipAuthAsync_ShouldClearReturnUrlAndNavigateToHomeViaNavigationService()
+    public async Task SkipAuthAsync_ShouldClearReturnUrlAndNavigateToExploreViaNavigationService()
     {
         _viewModel.ReturnUrl = "//booking";
 
@@ -310,7 +310,7 @@ public class AuthViewModelTests
         Assert.Multiple(() =>
         {
             Assert.That(_viewModel.ReturnUrl, Is.Null);
-            Assert.That(_navigationService.LastRoute, Is.EqualTo($"//{AppRoutes.Home}"));
+            Assert.That(_navigationService.LastRoute, Is.EqualTo(AppRoutes.Explore));
         });
     }
 

@@ -1,6 +1,8 @@
 using System;
 using System.Reflection;
 using System.Threading.Tasks;
+using Microsoft.Maui;
+using Microsoft.Maui.ApplicationModel;
 using Microsoft.Maui.Controls;
 using Microsoft.Maui.Graphics;
 using NUnit.Framework;
@@ -12,6 +14,8 @@ namespace RoomToRentRadarUnitTests;
 [TestFixture]
 public class LogoutConfirmationPopupTests
 {
+    private LogoutConfirmationPopup? _popup;
+
     [OneTimeSetUp]
     public void OneTimeSetUp()
     {
@@ -39,6 +43,41 @@ public class LogoutConfirmationPopupTests
         }
     }
 
+    [TearDown]
+    public void ReleasePopupBindings()
+    {
+        if (_popup is null)
+        {
+            return;
+        }
+
+        // Tests create the popup without a window, where these localization bindings have no dispatcher.
+        DetachElementBindings(_popup.Content);
+        _popup.Content = null;
+        _popup = null;
+    }
+
+    private LogoutConfirmationPopup CreatePopup() => _popup = new LogoutConfirmationPopup();
+
+    [TestCase(AppTheme.Light, "CardBackground")]
+    [TestCase(AppTheme.Dark, "CardBackgroundDark")]
+    public void PopupBackground_UsesThemeSurface(AppTheme theme, string resourceKey)
+    {
+        var app = Application.Current!;
+        var originalTheme = app.UserAppTheme;
+        try
+        {
+            app.UserAppTheme = theme;
+            var popup = CreatePopup();
+
+            Assert.That(popup.BackgroundColor, Is.EqualTo(app.Resources[resourceKey]));
+        }
+        finally
+        {
+            app.UserAppTheme = originalTheme;
+        }
+    }
+
     [Test]
     public async Task WaitForDecisionAsync_WhenConfirmClicked_ShouldResolveTrue()
     {
@@ -60,28 +99,15 @@ public class LogoutConfirmationPopupTests
         Assert.That(result, Is.False);
     }
 
-    private static async Task<bool> InvokeDecisionHandlerAsync(string methodName)
+    private Task<bool> InvokeDecisionHandlerAsync(string methodName)
     {
-        var popup = new LogoutConfirmationPopup();
-        try
-        {
-            var task = popup.WaitForDecisionAsync();
-            var method = typeof(LogoutConfirmationPopup).GetMethod(methodName, BindingFlags.Instance | BindingFlags.NonPublic);
-            Assert.That(method, Is.Not.Null);
+        var popup = CreatePopup();
+        var task = popup.WaitForDecisionAsync();
+        var method = typeof(LogoutConfirmationPopup).GetMethod(methodName, BindingFlags.Instance | BindingFlags.NonPublic);
+        Assert.That(method, Is.Not.Null);
 
-            method!.Invoke(popup, [null, EventArgs.Empty]);
-            return await task;
-        }
-        finally
-        {
-            DetachBindings(popup);
-        }
-    }
-
-    private static void DetachBindings(LogoutConfirmationPopup popup)
-    {
-        DetachElementBindings(popup.Content);
-        popup.Content = null;
+        method!.Invoke(popup, [null, EventArgs.Empty]);
+        return task;
     }
 
     private static void DetachElementBindings(Element? element)

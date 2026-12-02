@@ -18,6 +18,30 @@ public class MapSearchViewModelTests
     private string _savedAreasPath = null!;
     private const string SpatialSearchEndpoint = "api/v1/rooms/spatial-search";
 
+    [Test]
+    public void CanSwitchBottomTabs_WhenDrawingOrEditing_UpdatesAvailability()
+    {
+        var availability = new List<bool>();
+        _viewModel.PropertyChanged += (_, args) =>
+        {
+            if (args.PropertyName == nameof(MapSearchViewModel.CanSwitchBottomTabs))
+            {
+                availability.Add(_viewModel.CanSwitchBottomTabs);
+            }
+        };
+
+        Assert.That(_viewModel.CanSwitchBottomTabs, Is.True);
+        _viewModel.StartDrawing();
+        Assert.That(_viewModel.CanSwitchBottomTabs, Is.False);
+        _viewModel.CompleteDrawing([new(0, 0), new(0, .01), new(.01, 0)]);
+        Assert.That(_viewModel.CanSwitchBottomTabs, Is.True);
+        _viewModel.StartEditing();
+        Assert.That(_viewModel.CanSwitchBottomTabs, Is.False);
+        _viewModel.CancelDrawing();
+        Assert.That(_viewModel.CanSwitchBottomTabs, Is.True);
+        Assert.That(availability, Is.EqualTo(new[] { false, true, false, true }));
+    }
+
     // Same closed outlines as Constructor_WithClosedOutlineNearMinimumArea in the domain tests.
     [TestCase(.000179, false)]
     [TestCase(.000181, true)]
@@ -200,7 +224,7 @@ public class MapSearchViewModelTests
         // Assert
         Assert.That(_viewModel.IsDrawingMode, Is.False);
         Assert.That(_viewModel.HasDrawnPolygon, Is.False);
-        Assert.That(_viewModel.BackButtonText, Is.EqualTo("Home"));
+        Assert.That(_viewModel.BackButtonText, Is.EqualTo("Explore"));
     }
 
     [Test]
@@ -225,7 +249,7 @@ public class MapSearchViewModelTests
         Assert.That(_viewModel.HasDrawnPolygon, Is.True);
         Assert.That(_viewModel.VertexCount, Is.GreaterThanOrEqualTo(3));
         Assert.That(_viewModel.PolygonCoordinates.Count, Is.GreaterThanOrEqualTo(3));
-        Assert.That(_viewModel.BackButtonText, Is.EqualTo("Home"));
+        Assert.That(_viewModel.BackButtonText, Is.EqualTo("Explore"));
         Assert.That(_viewModel.ShowCompletedToolbar, Is.True);
     }
 
@@ -358,7 +382,7 @@ public class MapSearchViewModelTests
         // Assert
         Assert.That(_viewModel.IsEditingMode, Is.False);
         Assert.That(_viewModel.HasDrawnPolygon, Is.True);
-        Assert.That(_viewModel.BackButtonText, Is.EqualTo("Home"));
+        Assert.That(_viewModel.BackButtonText, Is.EqualTo("Explore"));
         Assert.That(_viewModel.ShowCompletedToolbar, Is.True);
     }
 

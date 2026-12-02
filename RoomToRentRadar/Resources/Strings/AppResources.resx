@@ -176,6 +176,13 @@
   <data name="ListingSubmit_InvalidPhoto" xml:space="preserve"><value>A selected photo could not be read. Remove it and select it again.</value></data>
   <data name="ListingSubmit_LoadingTitle" xml:space="preserve"><value>Submitting listing...</value></data>
   <data name="ListingSubmit_LoadingSubtitle" xml:space="preserve"><value>Please wait while your listing and photos are uploaded.</value></data>
+  <data name="BottomNav_Explore" xml:space="preserve"><value>Explore</value></data>
+  <data name="BottomNav_Favorites" xml:space="preserve"><value>Favorites</value></data>
+  <data name="BottomNav_Map" xml:space="preserve"><value>Map</value></data>
+  <data name="BottomNav_Account" xml:space="preserve"><value>Account</value></data>
+  <data name="BottomNav_Selected" xml:space="preserve"><value>Selected</value></data>
+  <data name="BottomNav_ErrorTitle" xml:space="preserve"><value>Navigation unavailable</value></data>
+  <data name="BottomNav_ErrorMessage" xml:space="preserve"><value>Try opening this screen again.</value></data>
   <data name="Favorite_SignIn" xml:space="preserve"><value>Sign in to save favorite rooms.</value></data>
   <data name="Favorite_UpdateError" xml:space="preserve"><value>Unable to update favorites. Please try again.</value></data>
   <data name="Favorite_LoadError" xml:space="preserve"><value>Unable to load favorite rooms. Please try again.</value></data>
