@@ -93,4 +93,62 @@ public class NotificationBadgeServiceTests
         service.Clear();
         Assert.That(service.UnreadCount, Is.EqualTo(0));
     }
+
+    [Test]
+    public async Task RefreshUnreadCountAsync_RaisesUnreadCountChangedOnCapturedSynchronizationContext()
+    {
+        _appSession.CurrentRole.Returns("Student");
+        _gateway.ListMyNotificationsAsync(1, 1, Arg.Any<CancellationToken>())
+            .Returns(async _ =>
+            {
+                await Task.Delay(10).ConfigureAwait(false);
+                return new PagedNotifications([], TotalCount: 3, PageNumber: 1, PageSize: 1, UnreadCount: 3);
+            });
+
+        var trackingContext = new TrackingSynchronizationContext();
+        var previousContext = SynchronizationContext.Current;
+        SynchronizationContext.SetSynchronizationContext(trackingContext);
+        try
+        {
+            var service = new NotificationBadgeService(_gateway, _appSession);
+            var postedOnExpectedContext = false;
+            service.UnreadCountChanged += (_, _) =>
+                postedOnExpectedContext = ReferenceEquals(SynchronizationContext.Current, trackingContext);
+
+            await service.RefreshUnreadCountAsync();
+
+            Assert.Multiple(() =>
+            {
+                Assert.That(trackingContext.PostCount, Is.GreaterThanOrEqualTo(1));
+                Assert.That(postedOnExpectedContext, Is.True);
+            });
+        }
+        finally
+        {
+            SynchronizationContext.SetSynchronizationContext(previousContext);
+        }
+    }
+
+    private sealed class TrackingSynchronizationContext : SynchronizationContext
+    {
+        public int PostCount { get; private set; }
+
+        public override void Post(SendOrPostCallback d, object? state)
+        {
+            PostCount++;
+            ThreadPool.QueueUserWorkItem(_ =>
+            {
+                var prev = Current;
+                SetSynchronizationContext(this);
+                try
+                {
+                    d(state);
+                }
+                finally
+                {
+                    SetSynchronizationContext(prev);
+                }
+            });
+        }
+    }
 }
