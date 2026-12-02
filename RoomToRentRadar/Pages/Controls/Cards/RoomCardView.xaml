@@ -129,30 +129,37 @@
             </Border>
 
             <!-- Compare, bottom right -->
-            <HorizontalStackLayout Spacing="4"
-                                   HeightRequest="48"
-                                   Margin="0,0,12,4"
-                                   Padding="4,0"
-                                   HorizontalOptions="End"
-                                   VerticalOptions="End"
-                                   SemanticProperties.Description="{Binding Room.CompareText}">
-                <HorizontalStackLayout.GestureRecognizers>
+            <Border x:Name="ComparePill"
+                    HeightRequest="48"
+                    Margin="0,0,12,4"
+                    Padding="10,0"
+                    StrokeThickness="0"
+                    StrokeShape="RoundRectangle 999"
+                    BackgroundColor="Transparent"
+                    HorizontalOptions="End"
+                    VerticalOptions="End"
+                    SemanticProperties.Description="{Binding Room.CompareDescription}">
+                <Border.GestureRecognizers>
                     <TapGestureRecognizer Command="{Binding CompareCommand}"
                                           CommandParameter="{Binding Room.Id}" />
-                </HorizontalStackLayout.GestureRecognizers>
-                <Label Text="{x:Static fonts:FluentUI.column_double_compare_20_regular}"
-                       FontFamily="{x:Static fonts:FluentUI.FontFamily}"
-                       FontSize="16"
-                       VerticalOptions="Center"
-                       AutomationProperties.IsInAccessibleTree="False"
-                       TextColor="{AppThemeBinding Light={StaticResource TextBrandLight}, Dark={StaticResource TextBrandDark}}" />
-                <Label Text="{Binding Room.CompareText}"
-                       FontFamily="{StaticResource FontFamilySemibold}"
-                       FontSize="13"
-                       VerticalOptions="Center"
-                       AutomationProperties.IsInAccessibleTree="False"
-                       TextColor="{AppThemeBinding Light={StaticResource TextBrandLight}, Dark={StaticResource TextBrandDark}}" />
-            </HorizontalStackLayout>
+                </Border.GestureRecognizers>
+                <HorizontalStackLayout Spacing="4" VerticalOptions="Center">
+                    <Label x:Name="CompareGlyph"
+                           Text="{x:Static fonts:FluentUI.column_double_compare_20_regular}"
+                           FontFamily="{x:Static fonts:FluentUI.FontFamily}"
+                           FontSize="16"
+                           VerticalOptions="Center"
+                           AutomationProperties.IsInAccessibleTree="False"
+                           TextColor="{AppThemeBinding Light={StaticResource TextBrandLight}, Dark={StaticResource TextBrandDark}}" />
+                    <Label x:Name="CompareLabel"
+                           Text="{Binding Room.CompareText}"
+                           FontFamily="{StaticResource FontFamilySemibold}"
+                           FontSize="13"
+                           VerticalOptions="Center"
+                           AutomationProperties.IsInAccessibleTree="False"
+                           TextColor="{AppThemeBinding Light={StaticResource TextBrandLight}, Dark={StaticResource TextBrandDark}}" />
+                </HorizontalStackLayout>
+            </Border>
         </Grid>
     </Border>
 </ContentView>

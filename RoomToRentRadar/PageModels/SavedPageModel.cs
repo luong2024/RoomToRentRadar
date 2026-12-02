@@ -1,4 +1,5 @@
 using System.Collections.ObjectModel;
+using System.Globalization;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using RoomToRentRadar.Client.Adapters.Abstractions;
@@ -7,6 +8,8 @@ using RoomToRentRadar.PageModels.Base;
 using RoomToRentRadar.Ports.Contracts.Responses.Favourites;
 using RoomToRentRadar.Ports.Contracts.Responses.Rooms;
 using RoomToRentRadar.Resources.Strings;
+using RoomToRentRadar.Services.Compare.Core;
+using RoomToRentRadar.Services.Device.Core;
 using RoomToRentRadar.Services.Favourites.Core;
 using RoomToRentRadar.Services.Navigation.Core;
 using ViewState = RoomToRentRadar.PageModels.Base.ViewState;
@@ -22,6 +25,8 @@ public partial class SavedPageModel : BasePageModel
     private readonly IFavouriteGateway _favouriteGateway;
     private readonly IFavouriteCoordinator _favouriteCoordinator;
     private readonly ICampusSelectionService _campusSelection;
+    private readonly ICompareTrayService? _compareTrayService;
+    private readonly IDeviceActions? _deviceActions;
 
     private readonly List<FavouriteDto> _loadedDtos = [];
     private readonly Dictionary<string, (FavouriteRoomItemModel Item, FavouriteDto Dto, int Index)> _recentlyRemoved = new(StringComparer.Ordinal);
@@ -48,6 +53,20 @@ public partial class SavedPageModel : BasePageModel
     [ObservableProperty]
     public partial bool IsLoadMoreFailed { get; set; }
 
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(HasCompareSelection))]
+    [NotifyPropertyChangedFor(nameof(CompareCountText))]
+    public partial int CompareCount { get; set; }
+
+    public bool HasCompareSelection => CompareCount > 0;
+
+    public string CompareCountText => string.Format(
+        AppResources.Culture ?? CultureInfo.CurrentCulture,
+        AppResources.GetString("Explore_CompareCount"),
+        CompareCount);
+
+    public string CompareNowText => AppResources.GetString("Explore_CompareNow");
+
     // BR-AUTH-07: guests see an in-place sign-in invitation instead of saved content (T00.15).
     public bool IsPromptVisible => IsGuest && !IsPromptDismissed;
     public bool IsContentVisible => !IsPromptVisible;
@@ -70,13 +89,17 @@ public partial class SavedPageModel : BasePageModel
         INavigationService navigation,
         IFavouriteGateway favouriteGateway,
         IFavouriteCoordinator favouriteCoordinator,
-        ICampusSelectionService campusSelection)
+        ICampusSelectionService campusSelection,
+        ICompareTrayService? compareTrayService = null,
+        IDeviceActions? deviceActions = null)
     {
         _appSession = appSession ?? throw new ArgumentNullException(nameof(appSession));
         _navigation = navigation ?? throw new ArgumentNullException(nameof(navigation));
         _favouriteGateway = favouriteGateway ?? throw new ArgumentNullException(nameof(favouriteGateway));
         _favouriteCoordinator = favouriteCoordinator ?? throw new ArgumentNullException(nameof(favouriteCoordinator));
         _campusSelection = campusSelection ?? throw new ArgumentNullException(nameof(campusSelection));
+        _compareTrayService = compareTrayService;
+        _deviceActions = deviceActions;
 
         _ = new WeakFavouriteChangedSubscription<SavedPageModel>(
             this,
@@ -86,11 +109,20 @@ public partial class SavedPageModel : BasePageModel
             this,
             _appSession,
             static target => target.OnSessionRoleChanged());
+        if (_compareTrayService is not null)
+        {
+            _ = new WeakCompareTraySubscription<SavedPageModel>(
+                this,
+                _compareTrayService,
+                static target => target.SyncCompareState());
+            CompareCount = _compareTrayService.Count;
+        }
         IsGuest = _appSession.CurrentRole is null;
     }
 
     public void Refresh()
     {
+        _ = EnsureCompareTraySyncedAsync();
         var wasGuest = IsGuest;
         IsGuest = _appSession.CurrentRole is null;
         IsPromptDismissed = false;
@@ -213,6 +245,29 @@ public partial class SavedPageModel : BasePageModel
         _navigation.GoToAsync(AppRoutes.SavedSearches);
 
     [RelayCommand]
+    private async Task ToggleCompareAsync(string? roomId)
+    {
+        if (string.IsNullOrWhiteSpace(roomId) || _compareTrayService is null)
+        {
+            return;
+        }
+
+        var index = FindItemIndex(roomId);
+        if (index < 0)
+        {
+            return;
+        }
+
+        var item = Favourites[index];
+        await CompareTrayInteractionHelper.ToggleWithReplacePromptAsync(
+            _compareTrayService, _deviceActions, item.Card.Id, item.Card.Title);
+    }
+
+    [RelayCommand]
+    private Task OpenCompareAsync() =>
+        _navigation.GoToAsync(AppRoutes.Compare);
+
+    [RelayCommand]
     private Task SignInAsync() =>
         _navigation.RequireSignInAsync("//" + AppRoutes.Saved);
 
@@ -243,6 +298,8 @@ public partial class SavedPageModel : BasePageModel
         OnPropertyChanged(nameof(PromptNotNowText));
         OnPropertyChanged(nameof(RetryText));
         OnPropertyChanged(nameof(LoadMoreErrorText));
+        OnPropertyChanged(nameof(CompareCountText));
+        OnPropertyChanged(nameof(CompareNowText));
 
         if (_loadedDtos.Count > 0)
         {
@@ -312,6 +369,7 @@ public partial class SavedPageModel : BasePageModel
             IsVerified = room.IsVerified,
             IsAvailable = room.Status == RoomToRentRadar.Domain.Enums.ListingStatus.Available,
             IsBookmarked = true,
+            IsInCompare = _compareTrayService?.Contains(room.Id) ?? false,
             RoomType = room.RoomType,
             Furnishing = room.Furnishing,
             CampusName = string.IsNullOrWhiteSpace(campusName) ? "ICTU" : campusName,
@@ -407,5 +465,37 @@ public partial class SavedPageModel : BasePageModel
     {
         HasContent = Favourites.Count > 0;
         State = HasContent ? ViewState.Content : ViewState.Empty;
+    }
+
+    private async Task EnsureCompareTraySyncedAsync()
+    {
+        if (_compareTrayService is null)
+        {
+            return;
+        }
+
+        await _compareTrayService.EnsureLoadedAsync();
+        SyncCompareState();
+    }
+
+    private void SyncCompareState()
+    {
+        if (_compareTrayService is null)
+        {
+            return;
+        }
+
+        CompareCount = _compareTrayService.Count;
+        for (var i = 0; i < Favourites.Count; i++)
+        {
+            var isInCompare = _compareTrayService.Contains(Favourites[i].Card.Id);
+            if (Favourites[i].Card.IsInCompare != isInCompare)
+            {
+                Favourites[i] = Favourites[i] with
+                {
+                    Card = Favourites[i].Card with { IsInCompare = isInCompare }
+                };
+            }
+        }
     }
 }

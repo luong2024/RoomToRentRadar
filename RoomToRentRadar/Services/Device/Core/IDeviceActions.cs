@@ -14,5 +14,7 @@ public interface IDeviceActions
 
     Task<bool> DisplayAlertAsync(string title, string message, string accept, string cancel);
 
+    Task<string?> DisplayActionSheetAsync(string title, string cancel, params string[] buttons);
+
     Task DisplayToastAsync(string message);
 }
