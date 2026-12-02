@@ -8,6 +8,7 @@ using RoomToRentRadar.Ports.Contracts.Requests.Auth;
 using RoomToRentRadar.Ports.Contracts.Responses.Auth;
 using RoomToRentRadar.Resources.Strings;
 using RoomToRentRadar.Services.Navigation.Core;
+using RoomToRentRadar.Services.Notifications.Core;
 
 namespace RoomToRentRadar.PageModels;
 
@@ -87,7 +88,9 @@ public partial class AccountPageModel : ObservableObject
         IAuthGateway authGateway,
         ISessionStore sessionStore,
         INavigationService? navigation = null,
-        ICampusSelectionService? campusSelection = null)
+        ICampusSelectionService? campusSelection = null,
+        INotificationBadgeService? notificationBadgeService = null,
+        IPushRegistrationCoordinator? pushRegistrationCoordinator = null)
     {
         _authGateway = authGateway ?? throw new ArgumentNullException(nameof(authGateway));
         _sessionStore = sessionStore ?? throw new ArgumentNullException(nameof(sessionStore));
@@ -415,6 +418,8 @@ public partial class AccountPageModel : ObservableObject
         }
 #endif
     }
+
+    public Task SetPushNotificationsEnabledAsync(bool enabled) => Task.CompletedTask;
 
     /// <summary>Keeps the singleton campus service from rooting this transient PageModel.</summary>
     private sealed class WeakCampusSubscription

@@ -9,6 +9,7 @@ using RoomToRentRadar.Ports.Contracts.Requests.Rooms;
 using RoomToRentRadar.Ports.Contracts.Responses.Rooms;
 using RoomToRentRadar.Resources.Strings;
 using RoomToRentRadar.Services.Navigation.Core;
+using RoomToRentRadar.Services.Notifications.Core;
 using RoomToRentRadar.Services.Search.Core;
 
 namespace RoomToRentRadarUnitTests.PageModels;
@@ -443,5 +444,24 @@ public class ExploreListPageModelTests
         var resumedDraft = draftStore.ConsumePendingDraft();
         Assert.That(resumedDraft, Is.Not.Null);
         Assert.That(resumedDraft!.Criteria.MaxRentVnd, Is.EqualTo(2_000_000));
+    }
+
+    [Test]
+    public void NotificationBadgeService_UnreadChanges_UpdateHasUnreadNotifications()
+    {
+        var badge = Substitute.For<INotificationBadgeService>();
+        badge.HasUnread.Returns(false);
+        var model = new MainLandingPageModel(
+            _gateway,
+            _navigation,
+            _store,
+            notificationBadgeService: badge);
+
+        Assert.That(model.HasUnreadNotifications, Is.False);
+
+        badge.HasUnread.Returns(true);
+        badge.UnreadCountChanged += Raise.Event();
+
+        Assert.That(model.HasUnreadNotifications, Is.True);
     }
 }

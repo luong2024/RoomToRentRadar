@@ -11,6 +11,7 @@ using RoomToRentRadar.Ports.Contracts.Responses.Rooms;
 using RoomToRentRadar.Resources.Strings;
 using RoomToRentRadar.Services.Favourites.Core;
 using RoomToRentRadar.Services.Navigation.Core;
+using RoomToRentRadar.Services.Notifications.Core;
 using RoomToRentRadar.Services.Search.Core;
 using ViewState = RoomToRentRadar.PageModels.Base.ViewState;
 
@@ -176,7 +177,8 @@ public partial class MainLandingPageModel : BasePageModel
         ISearchCriteriaStore? searchCriteriaStore = null,
         ISavedSearchDraftStore? savedSearchDraftStore = null,
         IAppSession? appSession = null,
-        IFavouriteCoordinator? favouriteCoordinator = null)
+        IFavouriteCoordinator? favouriteCoordinator = null,
+        INotificationBadgeService? notificationBadgeService = null)
     {
         _roomGateway = roomGateway ?? throw new ArgumentNullException(nameof(roomGateway));
         _navigation = navigation ?? throw new ArgumentNullException(nameof(navigation));
