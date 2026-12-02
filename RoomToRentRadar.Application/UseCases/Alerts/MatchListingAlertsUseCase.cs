@@ -94,6 +94,7 @@ public sealed class MatchListingAlertsUseCase : IMatchListingAlertsUseCase
 
         var recipientIds = matchingSearches.Select(s => s.UserId).Distinct(StringComparer.Ordinal).ToArray();
         var preferences = await _queryRepository.GetRecipientPreferencesAsync(recipientIds, ct).ConfigureAwait(false);
+        var devicesByUser = await _deviceRepository.ListByUserIdsAsync(recipientIds, ct).ConfigureAwait(false);
 
         var now = _clock.UtcNow;
         var localDate = SavedSearch.GetAlertLocalDate(now);
@@ -101,15 +102,16 @@ public sealed class MatchListingAlertsUseCase : IMatchListingAlertsUseCase
 
         foreach (var savedSearch in matchingSearches)
         {
-            var pushesToday = await _alertLogRepository.CountPushedTodayAsync(savedSearch.Id, localDate, ct).ConfigureAwait(false);
-            var devices = await _deviceRepository.ListByUserIdAsync(savedSearch.UserId, ct).ConfigureAwait(false);
+            var devices = devicesByUser.TryGetValue(savedSearch.UserId, out var userDevices)
+                ? userDevices
+                : Array.Empty<DeviceRegistration>();
             var tokens = devices.Select(d => d.PushToken).Where(t => !string.IsNullOrWhiteSpace(t)).Distinct(StringComparer.Ordinal).ToList();
 
-            var shouldPush = savedSearch.CanSendPushAlert(pushesToday, tokens.Count > 0);
+            var canAttemptPush = savedSearch.CanSendPushAlert(pushesSentToday: 0, tokens.Count > 0);
             var reservation = await _alertLogRepository.TryReserveAsync(
                 savedSearch.Id,
                 room.Id,
-                canAttemptPush: shouldPush,
+                canAttemptPush: canAttemptPush,
                 maxDailyPushes: SavedSearch.MaxDailyPushesPerSearch,
                 localDate,
                 now,
@@ -143,7 +145,7 @@ public sealed class MatchListingAlertsUseCase : IMatchListingAlertsUseCase
             await _notificationRepository.AddAsync(notification, ct).ConfigureAwait(false);
             alertedCount++;
 
-            if (shouldPush)
+            if (reservation.WillPush)
             {
                 var pushMessage = new PushMessage(
                     Title: title,

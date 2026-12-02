@@ -8,6 +8,7 @@ namespace RoomToRentRadar.Datastore.Sqlite.Repositories;
 public sealed class SqliteAlertLogRepository : IAlertLogRepository
 {
     private readonly SqliteDbContext _dbContext;
+    private readonly SemaphoreSlim _reserveGate = new(1, 1);
 
     public SqliteAlertLogRepository(SqliteDbContext dbContext)
     {
@@ -27,24 +28,53 @@ public sealed class SqliteAlertLogRepository : IAlertLogRepository
         ArgumentException.ThrowIfNullOrWhiteSpace(savedSearchId);
         ArgumentException.ThrowIfNullOrWhiteSpace(roomId);
         ArgumentException.ThrowIfNullOrWhiteSpace(localDate);
+        ArgumentOutOfRangeException.ThrowIfNegative(maxDailyPushes);
 
-        using var lease = SqliteConnectionLease.Acquire(_dbContext);
-        await using var cmd = lease.CreateCommand();
-        cmd.CommandText = """
-            INSERT INTO SavedSearchAlertLogs (SavedSearchId, RoomId, WasPushed, LocalDate, CreatedAtUtc)
-            VALUES (@savedSearchId, @roomId, @wasPushed, @localDate, @createdAtUtc)
-            ON CONFLICT(SavedSearchId, RoomId) DO NOTHING;
-            """;
-        cmd.Parameters.AddWithValue("@savedSearchId", savedSearchId);
-        cmd.Parameters.AddWithValue("@roomId", roomId);
-        cmd.Parameters.AddWithValue("@wasPushed", canAttemptPush ? 1 : 0);
-        cmd.Parameters.AddWithValue("@localDate", localDate);
-        cmd.Parameters.AddWithValue("@createdAtUtc", createdAtUtc.ToString("O", CultureInfo.InvariantCulture));
+        // Serialize shared in-memory connections while keeping the SQL statement atomic for file-backed DBs.
+        await _reserveGate.WaitAsync(ct).ConfigureAwait(false);
+        try
+        {
+            using var lease = SqliteConnectionLease.Acquire(_dbContext);
+            await using var cmd = lease.CreateCommand();
+            cmd.CommandText = """
+                INSERT INTO SavedSearchAlertLogs (SavedSearchId, RoomId, WasPushed, LocalDate, CreatedAtUtc)
+                SELECT
+                    @savedSearchId,
+                    @roomId,
+                    CASE
+                        WHEN @canAttemptPush = 1 AND (
+                            SELECT COUNT(1)
+                            FROM SavedSearchAlertLogs
+                            WHERE SavedSearchId = @savedSearchId
+                              AND LocalDate = @localDate
+                              AND WasPushed = 1
+                        ) < @maxDailyPushes THEN 1
+                        ELSE 0
+                    END,
+                    @localDate,
+                    @createdAtUtc
+                ON CONFLICT(SavedSearchId, RoomId) DO NOTHING
+                RETURNING WasPushed;
+                """;
+            cmd.Parameters.AddWithValue("@savedSearchId", savedSearchId);
+            cmd.Parameters.AddWithValue("@roomId", roomId);
+            cmd.Parameters.AddWithValue("@canAttemptPush", canAttemptPush ? 1 : 0);
+            cmd.Parameters.AddWithValue("@maxDailyPushes", maxDailyPushes);
+            cmd.Parameters.AddWithValue("@localDate", localDate);
+            cmd.Parameters.AddWithValue("@createdAtUtc", createdAtUtc.ToString("O", CultureInfo.InvariantCulture));
 
-        var rows = await cmd.ExecuteNonQueryAsync(ct).ConfigureAwait(false);
-        return rows > 0
-            ? new AlertReservationResult(Reserved: true, WillPush: canAttemptPush)
-            : new AlertReservationResult(Reserved: false, WillPush: false);
+            await using var reader = await cmd.ExecuteReaderAsync(ct).ConfigureAwait(false);
+            if (!await reader.ReadAsync(ct).ConfigureAwait(false))
+            {
+                return new AlertReservationResult(Reserved: false, WillPush: false);
+            }
+
+            return new AlertReservationResult(Reserved: true, WillPush: reader.GetInt32(0) != 0);
+        }
+        finally
+        {
+            _reserveGate.Release();
+        }
     }
 
     public async Task<int> CountPushedTodayAsync(

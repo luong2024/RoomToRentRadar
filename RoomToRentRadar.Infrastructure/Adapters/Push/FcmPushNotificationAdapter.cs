@@ -63,12 +63,12 @@ public sealed class FcmPushNotificationAdapter : IPushNotificationPort
             catch (Exception ex)
             {
                 Trace.TraceWarning("FCM initialization failed: {0}", ex.GetType().Name);
-                return new PushSendResult(0, Array.Empty<string>(), HasTransientFailure: true);
+                return new PushSendResult(0, Array.Empty<string>(), HasTransientFailure: false);
             }
 
             if (messaging is null)
             {
-                return new PushSendResult(0, Array.Empty<string>(), HasTransientFailure: true);
+                return new PushSendResult(0, Array.Empty<string>(), HasTransientFailure: false);
             }
         }
 
@@ -140,7 +140,9 @@ public sealed class FcmPushNotificationAdapter : IPushNotificationPort
 
         return new MulticastMessage
         {
-            Fids = tokens.ToArray(),
+#pragma warning disable CS0618 // DeviceRegistrations stores FCM registration tokens; Fids breaks delivery (firebase-admin-dotnet#530).
+            Tokens = tokens.ToArray(),
+#pragma warning restore CS0618
             Notification = new Notification
             {
                 Title = message.Title,

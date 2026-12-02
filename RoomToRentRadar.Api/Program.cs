@@ -82,6 +82,13 @@ if (seedDemoPhotos)
 builder.Services.AddSqliteDatastore(sqliteSettings);
 
 // ===== 3. Application =====
+var pushSettings = builder.Configuration.GetSection(PushSettings.SectionName).Get<PushSettings>()
+    ?? new PushSettings();
+if (pushSettings.MatcherLookbackMinutes > 0)
+{
+    builder.Services.AddSingleton(new AlertSweepOptions(TimeSpan.FromMinutes(pushSettings.MatcherLookbackMinutes)));
+}
+
 builder.Services.AddApplicationServices();
 
 // ===== 4. Infrastructure =====
@@ -140,8 +147,6 @@ if (!useMockRouting)
     });
 }
 
-var pushSettings = builder.Configuration.GetSection(PushSettings.SectionName).Get<PushSettings>()
-    ?? new PushSettings();
 var useMockPush = builder.Configuration.GetValue("Push:UseMock", defaultValue: false);
 if (useMockPush && !builder.Environment.IsDevelopment())
 {

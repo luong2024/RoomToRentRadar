@@ -1,4 +1,5 @@
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.DependencyInjection.Extensions;
 using RoomToRentRadar.Application.UseCases.Alerts;
 using RoomToRentRadar.Application.UseCases.Audit;
 using RoomToRentRadar.Application.UseCases.Auth;
@@ -77,7 +78,8 @@ public static class DependencyInjection
         services.AddScoped<IRemoveFavouriteUseCase, RemoveFavouriteUseCase>();
 
         // US07 / T07.2 — device push registration, notification inbox, and alert matching (UC-09, BR-ALR-02..06).
-        services.AddSingleton(RoomToRentRadar.Ports.Outbound.ExternalServices.PushRetryOptions.DefaultProduction);
+        services.TryAddSingleton(RoomToRentRadar.Ports.Outbound.ExternalServices.PushRetryOptions.DefaultProduction);
+        services.TryAddSingleton(RoomToRentRadar.Ports.Outbound.ExternalServices.AlertSweepOptions.Default);
         services.AddScoped<IRegisterDeviceUseCase, RegisterDeviceUseCase>();
         services.AddScoped<IUnregisterDeviceUseCase, UnregisterDeviceUseCase>();
         services.AddScoped<IListMyNotificationsUseCase, ListMyNotificationsUseCase>();

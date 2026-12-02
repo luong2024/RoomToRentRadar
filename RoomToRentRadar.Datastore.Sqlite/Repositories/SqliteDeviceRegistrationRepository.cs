@@ -80,10 +80,57 @@ public sealed class SqliteDeviceRegistrationRepository : IDeviceRegistrationRepo
         return items;
     }
 
-    public Task<IReadOnlyDictionary<string, IReadOnlyList<DeviceRegistration>>> ListByUserIdsAsync(
+    public async Task<IReadOnlyDictionary<string, IReadOnlyList<DeviceRegistration>>> ListByUserIdsAsync(
         IReadOnlyCollection<string> userIds,
-        CancellationToken ct = default) =>
-        throw new NotImplementedException();
+        CancellationToken ct = default)
+    {
+        ArgumentNullException.ThrowIfNull(userIds);
+        var distinct = userIds
+            .Where(id => !string.IsNullOrWhiteSpace(id))
+            .Select(id => id.Trim())
+            .Distinct(StringComparer.Ordinal)
+            .ToArray();
+        if (distinct.Length == 0)
+        {
+            return new Dictionary<string, IReadOnlyList<DeviceRegistration>>(StringComparer.Ordinal);
+        }
+
+        using var lease = SqliteConnectionLease.Acquire(_dbContext);
+        await using var cmd = lease.CreateCommand();
+        var placeholders = new string[distinct.Length];
+        for (var i = 0; i < distinct.Length; i++)
+        {
+            var paramName = $"@uid{i}";
+            placeholders[i] = paramName;
+            cmd.Parameters.AddWithValue(paramName, distinct[i]);
+        }
+
+        cmd.CommandText = $"""
+            SELECT InstallationId, UserId, PushToken, Platform, CreatedAtUtc, LastSeenAtUtc
+            FROM DeviceRegistrations
+            WHERE UserId IN ({string.Join(", ", placeholders)})
+            ORDER BY UserId ASC, LastSeenAtUtc DESC, InstallationId ASC;
+            """;
+
+        var grouped = new Dictionary<string, List<DeviceRegistration>>(StringComparer.Ordinal);
+        await using var reader = await cmd.ExecuteReaderAsync(ct).ConfigureAwait(false);
+        while (await reader.ReadAsync(ct).ConfigureAwait(false))
+        {
+            var reg = Map(reader);
+            if (!grouped.TryGetValue(reg.UserId, out var list))
+            {
+                list = new List<DeviceRegistration>();
+                grouped[reg.UserId] = list;
+            }
+
+            list.Add(reg);
+        }
+
+        return grouped.ToDictionary(
+            pair => pair.Key,
+            pair => (IReadOnlyList<DeviceRegistration>)pair.Value,
+            StringComparer.Ordinal);
+    }
 
     public async Task DeleteByPushTokensAsync(IReadOnlyCollection<string> pushTokens, CancellationToken ct = default)
     {

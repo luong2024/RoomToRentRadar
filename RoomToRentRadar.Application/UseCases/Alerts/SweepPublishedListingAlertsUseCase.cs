@@ -14,6 +14,7 @@ public sealed class SweepPublishedListingAlertsUseCase : ISweepPublishedListingA
     private readonly IAlertMatchingQueryRepository _queryRepository;
     private readonly IMatchListingAlertsUseCase _matchUseCase;
     private readonly IClock _clock;
+    private readonly TimeSpan _lookback;
 
     public SweepPublishedListingAlertsUseCase(
         IAlertMatchingQueryRepository queryRepository,
@@ -28,12 +29,14 @@ public sealed class SweepPublishedListingAlertsUseCase : ISweepPublishedListingA
         _queryRepository = queryRepository;
         _matchUseCase = matchUseCase;
         _clock = clock;
-        _ = sweepOptions;
+        _lookback = sweepOptions is { Lookback: var lookback } && lookback > TimeSpan.Zero
+            ? lookback
+            : DefaultLookback;
     }
 
     public async Task<int> ExecuteAsync(CancellationToken ct = default)
     {
-        var cutoffUtc = _clock.UtcNow.Subtract(DefaultLookback);
+        var cutoffUtc = _clock.UtcNow.Subtract(_lookback);
         var roomIds = await _queryRepository.ListRecentlyPublishedRoomIdsAsync(cutoffUtc, ct).ConfigureAwait(false);
 
         var totalMatched = 0;
