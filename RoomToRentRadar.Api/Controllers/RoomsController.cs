@@ -23,6 +23,7 @@ public sealed class RoomsController : ControllerBase
     private readonly IGetRoomTravelTimesUseCase _getRoomTravelTimesUseCase;
     private readonly ISearchRoomsInAreaUseCase _searchRoomsInAreaUseCase;
     private readonly IGetRoomDirectionsUseCase _getRoomDirectionsUseCase;
+    private readonly ICompareRoomsUseCase _compareRoomsUseCase;
 
     [ActivatorUtilitiesConstructor]
     public RoomsController(
@@ -31,7 +32,8 @@ public sealed class RoomsController : ControllerBase
         IGetSimilarRoomsUseCase getSimilarRoomsUseCase,
         IGetRoomTravelTimesUseCase getRoomTravelTimesUseCase,
         ISearchRoomsInAreaUseCase searchRoomsInAreaUseCase,
-        IGetRoomDirectionsUseCase getRoomDirectionsUseCase)
+        IGetRoomDirectionsUseCase getRoomDirectionsUseCase,
+        ICompareRoomsUseCase compareRoomsUseCase)
     {
         ArgumentNullException.ThrowIfNull(searchRoomsUseCase);
         ArgumentNullException.ThrowIfNull(getRoomDetailUseCase);
@@ -39,12 +41,14 @@ public sealed class RoomsController : ControllerBase
         ArgumentNullException.ThrowIfNull(getRoomTravelTimesUseCase);
         ArgumentNullException.ThrowIfNull(searchRoomsInAreaUseCase);
         ArgumentNullException.ThrowIfNull(getRoomDirectionsUseCase);
+        ArgumentNullException.ThrowIfNull(compareRoomsUseCase);
         _searchRoomsUseCase = searchRoomsUseCase;
         _getRoomDetailUseCase = getRoomDetailUseCase;
         _getSimilarRoomsUseCase = getSimilarRoomsUseCase;
         _getRoomTravelTimesUseCase = getRoomTravelTimesUseCase;
         _searchRoomsInAreaUseCase = searchRoomsInAreaUseCase;
         _getRoomDirectionsUseCase = getRoomDirectionsUseCase;
+        _compareRoomsUseCase = compareRoomsUseCase;
     }
 
     // [AllowAnonymous] đặt trên action thay vì class: mọi action ghi sau này vẫn mặc định yêu cầu xác thực.
@@ -93,6 +97,49 @@ public sealed class RoomsController : ControllerBase
     {
         var result = await _searchRoomsInAreaUseCase.ExecuteAsync(request, ct);
         return Ok(result);
+    }
+
+    /// <summary>
+    /// compareRooms: Comparison data for 2–3 rooms side by side (US10 AC1–AC2, UC-13, BR-CPR-02).
+    /// </summary>
+    [HttpGet("compare")]
+    [AllowAnonymous]
+    [ProducesResponseType(typeof(ComparisonDto), StatusCodes.Status200OK)]
+    [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status400BadRequest)]
+    [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status404NotFound)]
+    public async Task<ActionResult<ComparisonDto>> CompareRooms(
+        [FromQuery] string[]? ids = null,
+        [FromQuery] string? campusId = null,
+        CancellationToken ct = default)
+    {
+        var parsedIds = ParseCommaSeparatedIds(ids);
+        var result = await _compareRoomsUseCase.ExecuteAsync(parsedIds, campusId, ct);
+        return Ok(result);
+    }
+
+    private static IReadOnlyList<string> ParseCommaSeparatedIds(string[]? rawValues)
+    {
+        if (rawValues is null || rawValues.Length == 0)
+        {
+            return Array.Empty<string>();
+        }
+
+        var list = new List<string>(rawValues.Length);
+        foreach (var raw in rawValues)
+        {
+            if (raw is null)
+            {
+                list.Add(string.Empty);
+                continue;
+            }
+
+            foreach (var part in raw.Split(','))
+            {
+                list.Add(part.Trim());
+            }
+        }
+
+        return list;
     }
 
     /// <summary>

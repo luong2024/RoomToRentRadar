@@ -45,8 +45,18 @@ public sealed class HttpRoomGateway :
         return result with { Items = ReachableCovers(result.Items) };
     }
 
-    public Task<ComparisonDto> CompareRoomsAsync(IReadOnlyList<string> roomIds, string? campusId = null, CancellationToken ct = default) =>
-        Pending.For<ComparisonDto>("T10.1", "compareRooms");
+    public async Task<ComparisonDto> CompareRoomsAsync(IReadOnlyList<string> roomIds, string? campusId = null, CancellationToken ct = default)
+    {
+        ArgumentNullException.ThrowIfNull(roomIds);
+        using var response = await _httpClient.GetAsync(BuildCompareUrl(roomIds, campusId), ct);
+        var comparison = await ApiResponseReader.ReadAsync<ComparisonDto>(response, _logger, ct);
+        return comparison with
+        {
+            Rooms = comparison.Rooms
+                .Select(room => room with { CoverThumbUrl = Reachable(room.CoverThumbUrl) })
+                .ToList()
+        };
+    }
 
     public async Task<RoomDetailDto> GetRoomDetailAsync(string roomId, string? campusId = null, CancellationToken ct = default)
     {
@@ -85,6 +95,15 @@ public sealed class HttpRoomGateway :
         return string.IsNullOrWhiteSpace(campusId)
             ? path
             : $"{path}?campusId={Uri.EscapeDataString(campusId.Trim())}";
+    }
+
+    private static string BuildCompareUrl(IReadOnlyList<string> roomIds, string? campusId)
+    {
+        var idsParam = string.Join(",", roomIds.Select(id => Uri.EscapeDataString((id ?? string.Empty).Trim())));
+        var url = $"/api/rooms/compare?ids={idsParam}";
+        return string.IsNullOrWhiteSpace(campusId)
+            ? url
+            : $"{url}&campusId={Uri.EscapeDataString(campusId.Trim())}";
     }
 
     private IReadOnlyList<RoomCardDto> ReachableCovers(IReadOnlyList<RoomCardDto> cards) =>

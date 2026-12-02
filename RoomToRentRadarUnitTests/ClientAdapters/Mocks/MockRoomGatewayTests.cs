@@ -326,6 +326,32 @@ public class MockRoomGatewayTests
                 .And.Property(nameof(ApiException.ErrorCode)).EqualTo(ProblemCodes.RoomNotFound));
     }
 
+    [TestCaseSource(nameof(InvalidCompareIdSets))]
+    public async Task CompareRoomsAsync_InvalidCountOrDuplicates_ThrowsValidationFailed(string[] ids)
+    {
+        await Assert.ThatAsync(
+            async () => await _gateway.CompareRoomsAsync(ids),
+            Throws.TypeOf<ApiException>()
+                .With.Property(nameof(ApiException.StatusCode)).EqualTo(HttpStatusCode.BadRequest)
+                .And.Property(nameof(ApiException.ErrorCode)).EqualTo(ProblemCodes.ValidationFailed));
+    }
+
+    private static IEnumerable<TestCaseData> InvalidCompareIdSets()
+    {
+        yield return new TestCaseData(new object[] { new[] { "seed-z115" } }).SetName("MockCompare_OneId");
+        yield return new TestCaseData(new object[] { new[] { "seed-z115", "seed-ktx-32", "seed-z115-2", "seed-z115-3" } }).SetName("MockCompare_FourIds");
+        yield return new TestCaseData(new object[] { new[] { "seed-z115", "seed-z115" } }).SetName("MockCompare_DuplicateId");
+    }
+
+    [Test]
+    public async Task CompareRoomsAsync_IncludesRentedSeedRoomWithRentedStatus()
+    {
+        var comparison = await _gateway.CompareRoomsAsync(new[] { "seed-z115", "seed-da-thue" });
+
+        Assert.That(comparison.Rooms[0].Status, Is.EqualTo(ListingStatus.Available));
+        Assert.That(comparison.Rooms[1].Status, Is.EqualTo(ListingStatus.Rented));
+    }
+
     [Test]
     public async Task GetRoomTravelTimesAsync_SeedRoom_ReturnsAllThreeModesMatchingSpec()
     {

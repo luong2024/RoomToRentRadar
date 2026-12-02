@@ -18,6 +18,7 @@ namespace RoomToRentRadarUnitTests.Api;
 public class RoomsControllerTests
 {
     private ISearchRoomsUseCase _useCase = null!;
+    private ICompareRoomsUseCase _compareUseCase = null!;
     private RoomsController _controller = null!;
     private RoomSearchRequest? _capturedRequest;
 
@@ -25,13 +26,15 @@ public class RoomsControllerTests
     public void SetUp()
     {
         _useCase = Substitute.For<ISearchRoomsUseCase>();
+        _compareUseCase = Substitute.For<ICompareRoomsUseCase>();
         _controller = new RoomsController(
             _useCase,
             Substitute.For<IGetRoomDetailUseCase>(),
             Substitute.For<IGetSimilarRoomsUseCase>(),
             Substitute.For<IGetRoomTravelTimesUseCase>(),
             Substitute.For<ISearchRoomsInAreaUseCase>(),
-            Substitute.For<IGetRoomDirectionsUseCase>());
+            Substitute.For<IGetRoomDirectionsUseCase>(),
+            _compareUseCase);
         _capturedRequest = null;
     }
 
@@ -212,5 +215,37 @@ public class RoomsControllerTests
         await Assert.ThatAsync(
             async () => await _controller.SearchRooms(new RoomSearchRequest(), CancellationToken.None),
             Throws.TypeOf<DomainValidationException>());
+    }
+
+    [Test]
+    public void CompareRooms_Action_HasHttpGetCompareAndAllowAnonymous()
+    {
+        var action = typeof(RoomsController).GetMethod(nameof(RoomsController.CompareRooms));
+
+        Assert.That(action, Is.Not.Null);
+        Assert.Multiple(() =>
+        {
+            var getAttr = action!.GetCustomAttribute<HttpGetAttribute>();
+            Assert.That(getAttr, Is.Not.Null);
+            Assert.That(getAttr!.Template, Is.EqualTo("compare"));
+            Assert.That(action.GetCustomAttribute<AllowAnonymousAttribute>(), Is.Not.Null);
+        });
+    }
+
+    [Test]
+    public async Task CompareRooms_SplitsCommaSeparatedIdsAndForwardsCampus()
+    {
+        var expected = new ComparisonDto("TNUS", []);
+        _compareUseCase.ExecuteAsync(
+                Arg.Is<IReadOnlyList<string>>(ids => ids.SequenceEqual(new[] { "r1", "r2", "r3" })),
+                "TNUS",
+                Arg.Any<CancellationToken>())
+            .Returns(expected);
+
+        var result = await _controller.CompareRooms(["r1, r2,r3"], "TNUS", CancellationToken.None);
+
+        var ok = result.Result as OkObjectResult;
+        Assert.That(ok, Is.Not.Null);
+        Assert.That(ok!.Value, Is.SameAs(expected));
     }
 }
