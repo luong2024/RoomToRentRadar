@@ -1823,4 +1823,36 @@
   <data name="Report_Back" xml:space="preserve">
     <value>Go back</value>
   </data>
+
+  <!-- Favourites (US06 / T06.2) -->
+  <data name="Saved_Tab_Rooms" xml:space="preserve">
+    <value>Rooms</value>
+  </data>
+  <data name="Saved_Tab_Searches" xml:space="preserve">
+    <value>Searches</value>
+  </data>
+  <data name="Fav_RemovedSnackbar" xml:space="preserve">
+    <value>Removed from saved</value>
+  </data>
+  <data name="Fav_UndoAction" xml:space="preserve">
+    <value>Undo</value>
+  </data>
+  <data name="Fav_Status_Rented" xml:space="preserve">
+    <value>Rented</value>
+  </data>
+  <data name="Fav_Status_Unpublished" xml:space="preserve">
+    <value>Unpublished</value>
+  </data>
+  <data name="Fav_Status_Unavailable" xml:space="preserve">
+    <value>Unavailable</value>
+  </data>
+  <data name="Fav_Error_LimitReached" xml:space="preserve">
+    <value>You can save up to 200 favourite rooms.</value>
+  </data>
+  <data name="Fav_Error_SyncFailed" xml:space="preserve">
+    <value>Could not update saved rooms. Please try again.</value>
+  </data>
+  <data name="Fav_RemoveDescription" xml:space="preserve">
+    <value>Remove {0} from saved rooms</value>
+  </data>
 </root>

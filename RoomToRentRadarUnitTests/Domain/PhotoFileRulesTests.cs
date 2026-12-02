@@ -16,7 +16,29 @@ public class PhotoFileRulesTests
             Assert.That(PhotoFileRules.MinStandardPhotos, Is.EqualTo(3)); // BR-MED-01
             Assert.That(PhotoFileRules.MaxStandardPhotos, Is.EqualTo(20)); // BR-MED-01
             Assert.That(PhotoFileRules.MaxPanoramaPhotos, Is.EqualTo(3)); // BR-MED-01
+            Assert.That(PhotoFileRules.MaxDimensionPx, Is.EqualTo(16_384)); // BR-MED-02
+            Assert.That(PhotoFileRules.MaxTotalPixels, Is.EqualTo(80_000_000L)); // BR-MED-02
+            Assert.That(PhotoFileRules.MediaReconciliationGracePeriod, Is.EqualTo(TimeSpan.FromHours(1))); // BR-MED-03 / ADR-008
         });
+    }
+
+    [TestCase(16_384, 1_000, true, TestName = "IsWithinPixelLimits_MaxWidth_IsTrue")]
+    [TestCase(16_385, 1_000, false, TestName = "IsWithinPixelLimits_WidthAboveMax_IsFalse")]
+    [TestCase(1_000, 16_384, true, TestName = "IsWithinPixelLimits_MaxHeight_IsTrue")]
+    [TestCase(1_000, 16_385, false, TestName = "IsWithinPixelLimits_HeightAboveMax_IsFalse")]
+    [TestCase(8_000, 10_000, true, TestName = "IsWithinPixelLimits_Exactly80Megapixels_IsTrue")]
+    [TestCase(8_000, 10_001, false, TestName = "IsWithinPixelLimits_Above80Megapixels_IsFalse")]
+    [TestCase(16_384, 16_384, false, TestName = "IsWithinPixelLimits_BothSidesMaxButTotalTooHigh_IsFalse")]
+    [TestCase(1, 1, true, TestName = "IsWithinPixelLimits_SinglePixel_IsTrue")]
+    [TestCase(0, 1_000, false, TestName = "IsWithinPixelLimits_ZeroWidth_IsFalse")]
+    [TestCase(1_000, 0, false, TestName = "IsWithinPixelLimits_ZeroHeight_IsFalse")]
+    [TestCase(-1_000, 1_000, false, TestName = "IsWithinPixelLimits_NegativeWidth_IsFalse")]
+    [TestCase(1_000, -1_000, false, TestName = "IsWithinPixelLimits_NegativeHeight_IsFalse")]
+    [TestCase(int.MaxValue, int.MaxValue, false, TestName = "IsWithinPixelLimits_IntMaxBothSides_IsFalse")]
+    [TestCase(70_000, 70_000, false, TestName = "IsWithinPixelLimits_DimensionsAboveCaps_IsFalse")]
+    public void IsWithinPixelLimits_BoundariesAndInvalidValues_ReturnExpected(int width, int height, bool expected)
+    {
+        Assert.That(PhotoFileRules.IsWithinPixelLimits(width, height), Is.EqualTo(expected));
     }
 
     [Test]

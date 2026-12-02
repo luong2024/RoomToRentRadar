@@ -9,6 +9,7 @@ using RoomToRentRadar.Domain.ValueObjects;
 using RoomToRentRadar.PageModels.Base;
 using RoomToRentRadar.Ports.Contracts.Responses.Rooms;
 using RoomToRentRadar.Resources.Strings;
+using RoomToRentRadar.Services.Favourites.Core;
 using RoomToRentRadar.Services.Maps.Core;
 using RoomToRentRadar.Services.Navigation.Core;
 using RoomToRentRadar.Services.Search.Core;
@@ -78,6 +79,7 @@ public partial class MapPageModel : BasePageModel
     private readonly IShareService _share;
     private readonly Func<RoomDetailPageModel> _detailFactory;
     private readonly ISavedSearchDraftStore? _savedSearchDraftStore;
+    private readonly IFavouriteCoordinator? _favouriteCoordinator;
     private readonly TimeSpan _liveCountDelay;
 
     private bool _initialized;
@@ -123,7 +125,8 @@ public partial class MapPageModel : BasePageModel
         TimeSpan? liveCountDelay = null,
         TimeSpan? rerouteCooldown = null,
         Func<DateTimeOffset>? clock = null,
-        ISavedSearchDraftStore? savedSearchDraftStore = null)
+        ISavedSearchDraftStore? savedSearchDraftStore = null,
+        IFavouriteCoordinator? favouriteCoordinator = null)
     {
         _rooms = rooms ?? throw new ArgumentNullException(nameof(rooms));
         _campusSelection = campusSelection ?? throw new ArgumentNullException(nameof(campusSelection));
@@ -135,6 +138,11 @@ public partial class MapPageModel : BasePageModel
         _share = share ?? throw new ArgumentNullException(nameof(share));
         _detailFactory = detailFactory ?? throw new ArgumentNullException(nameof(detailFactory));
         _savedSearchDraftStore = savedSearchDraftStore;
+        _favouriteCoordinator = favouriteCoordinator;
+        if (_favouriteCoordinator is not null)
+        {
+            _favouriteCoordinator.FavouriteChanged += OnCoordinatorFavouriteChanged;
+        }
         // Waits for the user to stop tapping before counting the rooms inside.
         _liveCountDelay = liveCountDelay ?? TimeSpan.FromMilliseconds(500);
 

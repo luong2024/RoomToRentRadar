@@ -24,4 +24,10 @@ public partial class RoomDetailPage : ContentPage
         base.OnAppearing();
         await _viewModel.InitializeAsync();
     }
+
+    protected override void OnDisappearing()
+    {
+        base.OnDisappearing();
+        _ = _viewModel.FlushPendingRemovalsAsync();
+    }
 }

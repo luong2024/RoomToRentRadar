@@ -1,4 +1,6 @@
 using System.Globalization;
+using System.Runtime.InteropServices;
+using Microsoft.Extensions.Logging;
 using RoomToRentRadar.Domain.Entities;
 using RoomToRentRadar.Domain.Enums;
 using RoomToRentRadar.Domain.Exceptions;
@@ -14,7 +16,8 @@ namespace RoomToRentRadar.Application.UseCases.Photos;
 
 /// <summary>
 /// <c>operationId: uploadPhoto</c> (US08 AC4 / UC-30, BR-MED-01..04): validate size and magic bytes,
-/// read the pixel size, check the 2:1 panorama ratio, strip EXIF, then store the file and the
+/// strictly parse the whole file (<see cref="ImageStructureValidator"/>), enforce the pixel caps and
+/// the 2:1 panorama ratio, strip metadata fail-closed, then store the file and the
 /// <see cref="RoomPhoto"/> row. A failed INSERT removes the just-written file again.
 /// </summary>
 /// <remarks>
@@ -25,24 +28,26 @@ namespace RoomToRentRadar.Application.UseCases.Photos;
 /// </remarks>
 public sealed class UploadPhotoUseCase : IUploadPhotoUseCase
 {
-    private const int MagicByteCount = 8;
-
     private readonly IRoomPhotoRepository _photoRepository;
     private readonly IPhotoStoragePort _storage;
     private readonly IImageProcessorPort _imageProcessor;
+    private readonly ILogger<UploadPhotoUseCase> _logger;
 
     public UploadPhotoUseCase(
         IRoomPhotoRepository photoRepository,
         IPhotoStoragePort storage,
-        IImageProcessorPort imageProcessor)
+        IImageProcessorPort imageProcessor,
+        ILogger<UploadPhotoUseCase> logger)
     {
         ArgumentNullException.ThrowIfNull(photoRepository);
         ArgumentNullException.ThrowIfNull(storage);
         ArgumentNullException.ThrowIfNull(imageProcessor);
+        ArgumentNullException.ThrowIfNull(logger);
 
         _photoRepository = photoRepository;
         _storage = storage;
         _imageProcessor = imageProcessor;
+        _logger = logger;
     }
 
     public async Task<PhotoUploadDto> ExecuteAsync(UploadPhotoRequest request, CancellationToken ct = default)
@@ -73,18 +78,31 @@ public sealed class UploadPhotoUseCase : IUploadPhotoUseCase
         var content = request.Content
             ?? throw new DomainValidationException("Photo content is required.");
 
-        // Buffer once so the magic-byte, header and strip steps all read a seekable copy; the copy never
-        // reads more than the declared length (a stream longer than declared is rejected as invalid).
-        await using var buffered = await CopyBoundedAsync(content, request.Length, ct).ConfigureAwait(false);
+        // Read exactly the declared length: never allocate or buffer more than the declared size.
+        var buffered = await ReadDeclaredLengthAsync(content, request.Length, ct).ConfigureAwait(false);
 
-        var header = new byte[MagicByteCount];
-        var headerLength = buffered.Read(header, 0, header.Length);
-        buffered.Position = 0;
-        var extension = PhotoFileRules.DetectExtension(header.AsSpan(0, headerLength));
-        if (extension is null ||
-            !ImageHeaderReader.TryReadSize(buffered, out var width, out var height))
+        // BR-MED-02: the real format comes from magic bytes, never from the client file name.
+        var extension = PhotoFileRules.DetectExtension(buffered);
+        if (extension is null)
         {
             throw new UnsupportedMediaTypeException();
+        }
+
+        var format = extension == ".png" ? ImageFormat.Png : ImageFormat.Jpeg;
+        if (!TryParse(format, buffered, out var structure) || structure is null)
+        {
+            throw new UnsupportedMediaTypeException("The uploaded image is malformed or truncated.");
+        }
+
+        var width = structure.Width;
+        var height = structure.Height;
+
+        // BR-MED-02: 16,384 px per side / 80 MP total.
+        if (!PhotoFileRules.IsWithinPixelLimits(width, height))
+        {
+            throw new DomainValidationException(
+                $"Photo dimensions {width}×{height} exceed the {PhotoFileRules.MaxDimensionPx} px / {PhotoFileRules.MaxTotalPixels:N0} px limit.",
+                ProblemCodes.ValidationFailed);
         }
 
         if (request.Kind == PhotoKind.Panorama && !PhotoFileRules.IsPanoramaRatio(width, height))
@@ -94,27 +112,40 @@ public sealed class UploadPhotoUseCase : IUploadPhotoUseCase
                 ProblemCodes.ValidationFailed);
         }
 
+        // Fail-closed strip (BR-MED-04): a processor failure propagates as 415 and nothing is stored.
+        // The adapter already returns one bounded, stripped buffer, so no extra copy is made here.
+        var processed = await _imageProcessor
+            .ProcessAndStripExifAsync(new MemoryStream(buffered, writable: false), extension, ct)
+            .ConfigureAwait(false);
+
+        if (processed.IsEmpty)
+        {
+            throw new UnsupportedMediaTypeException("The image could not be processed.");
+        }
+
+        if (processed.Length > PhotoFileRules.MaxFileBytes)
+        {
+            throw new FileTooLargeException();
+        }
+
+        if (!TryParse(format, processed.Span, out var outputStructure) ||
+            outputStructure is null ||
+            outputStructure.Format != format ||
+            outputStructure.Width != width ||
+            outputStructure.Height != height ||
+            outputStructure.EndOffset != processed.Length ||
+            outputStructure.Segments.Any(segment => !segment.Keep))
+        {
+            // The processor must return a structurally valid, metadata-free image with the same size.
+            throw new UnsupportedMediaTypeException("The processed image failed validation.");
+        }
+
         var utcNow = DateTime.UtcNow;
         var photoId = Guid.NewGuid().ToString("N");
         var storageKey = string.Create(
             CultureInfo.InvariantCulture,
             $"rooms/{utcNow:yyyy}/{utcNow:MM}/{photoId}/original{extension}");
-        var contentType = extension == ".png" ? RoomPhoto.PngContentType : RoomPhoto.JpegContentType;
-
-        await using var processed = await _imageProcessor
-            .ProcessAndStripExifAsync(buffered, extension, ct)
-            .ConfigureAwait(false);
-        await using var cleaned = await CopyAllAsync(processed, ct).ConfigureAwait(false);
-        var sizeBytes = cleaned.Length;
-        if (sizeBytes <= 0)
-        {
-            throw new UnsupportedMediaTypeException("The image could not be processed.");
-        }
-
-        if (sizeBytes > PhotoFileRules.MaxFileBytes)
-        {
-            throw new FileTooLargeException();
-        }
+        var contentType = format == ImageFormat.Png ? RoomPhoto.PngContentType : RoomPhoto.JpegContentType;
 
         var photo = RoomPhoto.Reconstitute(
             id: photoId,
@@ -122,7 +153,7 @@ public sealed class UploadPhotoUseCase : IUploadPhotoUseCase
             uploadedByUserId: request.UserId,
             kind: request.Kind,
             contentType: contentType,
-            sizeBytes: sizeBytes,
+            sizeBytes: processed.Length,
             width: width,
             height: height,
             originalPath: storageKey,
@@ -131,15 +162,34 @@ public sealed class UploadPhotoUseCase : IUploadPhotoUseCase
             sortOrder: 0,
             createdAtUtc: utcNow);
 
+        // Save first; a storage failure must not delete anything (the adapter cleans its own partial).
+        // A non-copying stream view over the processed memory avoids a third buffer for the save.
+        if (!MemoryMarshal.TryGetArray(processed, out var segment) || segment.Array is null)
+        {
+            segment = new ArraySegment<byte>(processed.ToArray());
+        }
+
+        using var output = new MemoryStream(segment.Array!, segment.Offset, segment.Count, writable: false);
+        await _storage.SaveAsync(storageKey, output, ct).ConfigureAwait(false);
+
         try
         {
-            await _storage.SaveAsync(storageKey, cleaned, ct).ConfigureAwait(false);
             await _photoRepository.AddAsync(photo, ct).ConfigureAwait(false);
         }
-        catch
+        catch (Exception insertException)
         {
             // BR-MED-03: never keep a file whose row failed to persist.
-            await DeleteBestEffortAsync(storageKey).ConfigureAwait(false);
+            var failures = await PhotoFileCleanup.DeleteAsync(_storage, photo).ConfigureAwait(false);
+            foreach (var failure in failures)
+            {
+                _logger.LogWarning(
+                    insertException,
+                    "Failed to delete media file {StorageKey} for photo {PhotoId}: {ExceptionType}",
+                    failure.StorageKey,
+                    photo.Id,
+                    failure.ExceptionType);
+            }
+
             throw;
         }
 
@@ -153,54 +203,53 @@ public sealed class UploadPhotoUseCase : IUploadPhotoUseCase
             SizeBytes: photo.SizeBytes);
     }
 
-    private static async Task<MemoryStream> CopyBoundedAsync(
+    /// <summary>
+    /// Buffers exactly <paramref name="declaredLength"/> bytes. A shorter stream and a longer stream
+    /// are both validation errors (400), and no byte beyond the declared length is ever buffered.
+    /// </summary>
+    private static async Task<byte[]> ReadDeclaredLengthAsync(
         Stream source,
         long declaredLength,
         CancellationToken ct)
     {
-        var buffer = new MemoryStream((int)Math.Min(declaredLength, 81920));
-        var chunk = new byte[81920];
-        long total = 0;
-        int read;
-        while ((read = await source.ReadAsync(chunk.AsMemory(), ct).ConfigureAwait(false)) > 0)
+        var buffer = new byte[(int)declaredLength];
+        var total = 0;
+        while (total < buffer.Length)
         {
+            var read = await source.ReadAsync(buffer.AsMemory(total), ct).ConfigureAwait(false);
+            if (read == 0)
+            {
+                break;
+            }
+
             total += read;
-            if (total > PhotoFileRules.MaxFileBytes)
-            {
-                throw new FileTooLargeException();
-            }
-
-            if (total > declaredLength)
-            {
-                throw new DomainValidationException(
-                    "The uploaded file is larger than its declared length.",
-                    ProblemCodes.ValidationFailed);
-            }
-
-            buffer.Write(chunk, 0, read);
         }
 
-        buffer.Position = 0;
+        if (total < buffer.Length)
+        {
+            throw new DomainValidationException(
+                "The uploaded file is shorter than its declared length.",
+                ProblemCodes.ValidationFailed);
+        }
+
+        // One extra read detects a stream that contains more bytes than it declared.
+        if (await source.ReadAsync(new byte[1], ct).ConfigureAwait(false) > 0)
+        {
+            throw new DomainValidationException(
+                "The uploaded file is larger than its declared length.",
+                ProblemCodes.ValidationFailed);
+        }
+
         return buffer;
     }
 
-    private static async Task<MemoryStream> CopyAllAsync(Stream source, CancellationToken ct)
+    private static bool TryParse(ImageFormat format, ReadOnlySpan<byte> data, out ImageStructure? structure)
     {
-        var buffer = new MemoryStream();
-        await source.CopyToAsync(buffer, ct).ConfigureAwait(false);
-        buffer.Position = 0;
-        return buffer;
-    }
+        if (format == ImageFormat.Png)
+        {
+            return ImageStructureValidator.TryParsePng(data, out structure);
+        }
 
-    private async Task DeleteBestEffortAsync(string storageKey)
-    {
-        try
-        {
-            await _storage.DeleteAsync(storageKey, CancellationToken.None).ConfigureAwait(false);
-        }
-        catch (Exception)
-        {
-            // The INSERT already failed; an orphaned file is cleaned up by the next media audit.
-        }
+        return ImageStructureValidator.TryParseJpeg(data, out structure);
     }
 }

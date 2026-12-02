@@ -348,4 +348,16 @@ public static class RoomDetailSectionMapper
             AppResources.GetString("RoomDetail_DistanceKm"),
             km.ToString("0.0", culture));
     }
+
+    /// <summary>
+    /// Formats a straight-line distance from the viewed room for similar-room cards (US02 AC3, BR-LST-10, ui-ux-spec §6).
+    /// </summary>
+    public static string FormatDistanceFromRoom(double distanceKm, CultureInfo? culture = null)
+    {
+        culture ??= CultureInfo.CurrentCulture;
+        string formattedKm = distanceKm < 0.05
+            ? $"< {0.1.ToString("0.0", culture)}"
+            : distanceKm.ToString("0.0", culture);
+        return string.Format(culture, AppResources.GetString("RoomDetail_DistanceFromThisRoom"), formattedKm);
+    }
 }

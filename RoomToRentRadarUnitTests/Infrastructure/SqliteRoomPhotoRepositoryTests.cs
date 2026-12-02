@@ -149,6 +149,32 @@ public class SqliteRoomPhotoRepositoryTests
     }
 
     [Test]
+    public async Task ListReferencedStorageKeysAsync_ReturnsDistinctKeysFromAllThreePathColumns()
+    {
+        await _repository.AddAsync(NewPhoto(
+            "photo-a",
+            originalPath: "rooms/2026/11/photo-a/original.jpg",
+            mediumPath: "rooms/2026/11/shared/medium.jpg",
+            thumbPath: "rooms/2026/11/shared/thumb.jpg"));
+        await _repository.AddAsync(NewPhoto(
+            "photo-b",
+            originalPath: "rooms/2026/11/photo-b/original.jpg",
+            mediumPath: "rooms/2026/11/shared/medium.jpg",
+            thumbPath: "rooms/2026/11/photo-b/thumb.jpg"));
+
+        var keys = await _repository.ListReferencedStorageKeysAsync();
+
+        Assert.That(keys, Is.EquivalentTo(new[]
+        {
+            "rooms/2026/11/photo-a/original.jpg",
+            "rooms/2026/11/shared/medium.jpg",
+            "rooms/2026/11/shared/thumb.jpg",
+            "rooms/2026/11/photo-b/original.jpg",
+            "rooms/2026/11/photo-b/thumb.jpg"
+        }), "BR-MED-03: hợp nhất 3 cột path và loại bỏ key trùng.");
+    }
+
+    [Test]
     public async Task ListByRoomAsync_ReturnsAttachedPhotosInSortOrder()
     {
         await AddRoomAsync("room-gallery", "landlord-1");
@@ -287,7 +313,10 @@ public class SqliteRoomPhotoRepositoryTests
         PhotoKind kind = PhotoKind.Standard,
         string contentType = RoomPhoto.JpegContentType,
         int sortOrder = 0,
-        DateTime? createdAtUtc = null) =>
+        DateTime? createdAtUtc = null,
+        string? originalPath = null,
+        string? mediumPath = null,
+        string? thumbPath = null) =>
         RoomPhoto.Reconstitute(
             id: id,
             roomId: roomId,
@@ -297,9 +326,9 @@ public class SqliteRoomPhotoRepositoryTests
             sizeBytes: 204_800,
             width: 1280,
             height: 720,
-            originalPath: $"rooms/2026/11/{id}/original.jpg",
-            mediumPath: $"rooms/2026/11/{id}/medium.jpg",
-            thumbPath: $"rooms/2026/11/{id}/thumb.jpg",
+            originalPath: originalPath ?? $"rooms/2026/11/{id}/original.jpg",
+            mediumPath: mediumPath ?? $"rooms/2026/11/{id}/medium.jpg",
+            thumbPath: thumbPath ?? $"rooms/2026/11/{id}/thumb.jpg",
             sortOrder: sortOrder,
             createdAtUtc: createdAtUtc ?? FixedNow,
             attachedAtUtc: null);

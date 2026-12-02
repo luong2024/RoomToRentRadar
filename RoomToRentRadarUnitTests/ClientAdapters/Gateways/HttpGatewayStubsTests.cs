@@ -13,6 +13,7 @@ using RoomToRentRadar.Ports.Contracts.Requests.Rooms;
 using RoomToRentRadar.Ports.Contracts.Requests.SavedSearches;
 using RoomToRentRadar.Ports.Contracts.Responses.Auth;
 using RoomToRentRadar.Ports.Contracts.Responses.Campuses;
+using RoomToRentRadar.Ports.Contracts.Responses.Favourites;
 using RoomToRentRadar.Ports.Contracts.Responses.Photos;
 using RoomToRentRadar.Ports.Contracts.Responses.Reports;
 using RoomToRentRadar.Ports.Contracts.Responses.Rooms;
@@ -44,6 +45,7 @@ public class HttpGatewayStubsTests
     [
         "searchRooms", "searchRoomsInArea", "listCampuses", "getRoomDetail", "getSimilarRooms", "getRoomTravelTimes",
         "getRoomDirections", "updateMyProfile", "reportRoom",
+        "listMyFavourites", "addFavourite", "removeFavourite",
         "listMySavedSearches", "createSavedSearch", "updateSavedSearch", "deleteSavedSearch", "setSavedSearchAlert"
     ];
 
@@ -83,7 +85,7 @@ public class HttpGatewayStubsTests
     {
         var stubMethods = GatewayMethods.Where(m => !RealOperationIds.Contains(OperationId(m))).ToArray();
         Assert.That(GatewayMethods, Has.Length.EqualTo(51));
-        Assert.That(stubMethods, Has.Length.EqualTo(37));
+        Assert.That(stubMethods, Has.Length.EqualTo(34));
         foreach (var method in stubMethods)
         {
             var task = InvokeWithDefaultArgs(method);
@@ -110,6 +112,8 @@ public class HttpGatewayStubsTests
             "/api/me/saved-searches/ss-1" when request.Method == HttpMethod.Delete => new HttpResponseMessage(HttpStatusCode.NoContent),
             "/api/me/saved-searches/ss-1" => Json(SampleSavedSearch()),
             "/api/me/saved-searches/ss-1/alert" => Json(SampleSavedSearch()),
+            "/api/me/favourites" => Json(new PagedResult<FavouriteDto>([], 0, 1, 20)),
+            "/api/me/favourites/room-1" => new HttpResponseMessage(HttpStatusCode.NoContent),
             "/api/rooms/room-1/reports" => Json(new ReportCreatedDto(
                 "rpt-1", ReportStatus.Open, new DateTime(2026, 11, 30, 8, 0, 0, DateTimeKind.Utc)), HttpStatusCode.Created),
             _ => new HttpResponseMessage(HttpStatusCode.NotFound)
@@ -136,6 +140,9 @@ public class HttpGatewayStubsTests
         await savedSearchGateway.DeleteSavedSearchAsync("ss-1");
         var report = await new HttpReportGateway(client)
             .ReportRoomAsync("room-1", new CreateReportRequest(ReportReason.Scam, null));
+        var favourites = await new HttpFavouriteGateway(client).ListMyFavouritesAsync();
+        await new HttpFavouriteGateway(client).AddFavouriteAsync("room-1");
+        await new HttpFavouriteGateway(client).RemoveFavouriteAsync("room-1");
 
         Assert.That(page.TotalCount, Is.EqualTo(0));
         Assert.That(area.TotalCount, Is.EqualTo(0));
@@ -150,7 +157,10 @@ public class HttpGatewayStubsTests
         Assert.That(savedUpdated.Id, Is.EqualTo("ss-1"));
         Assert.That(savedAlert.Id, Is.EqualTo("ss-1"));
         Assert.That(report.Id, Is.EqualTo("rpt-1"));
+        Assert.That(favourites.TotalCount, Is.EqualTo(0));
         Assert.That(stub.CountForPath("/api/me/profile"), Is.EqualTo(1));
+        Assert.That(stub.CountForPath("/api/me/favourites"), Is.EqualTo(1));
+        Assert.That(stub.CountForPath("/api/me/favourites/room-1"), Is.EqualTo(2));
         Assert.That(stub.CountForPath("/api/rooms"), Is.EqualTo(1));
         Assert.That(stub.CountForPath("/api/campuses"), Is.EqualTo(1));
         Assert.That(stub.CountForPath("/api/rooms/area-search"), Is.EqualTo(1));
