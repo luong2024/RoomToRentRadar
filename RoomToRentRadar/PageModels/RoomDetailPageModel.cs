@@ -18,6 +18,7 @@ using RoomToRentRadar.Ports.Contracts.Responses.Photos;
 using RoomToRentRadar.Ports.Contracts.Responses.Rooms;
 using RoomToRentRadar.Resources.Strings;
 using RoomToRentRadar.Services.Device.Core;
+using RoomToRentRadar.Services.Favourites.Core;
 using RoomToRentRadar.Services.Navigation.Core;
 using RoomToRentRadar.Services.Search.Core;
 
@@ -41,6 +42,7 @@ public partial class RoomDetailPageModel : ObservableObject, IDisposable
     private readonly INavigationService _navigation;
     private readonly IDeviceActions _deviceActions;
     private readonly IFavouriteGateway? _favouriteGateway;
+    private readonly IFavouriteCoordinator? _favouriteCoordinator;
     private readonly ISearchCriteriaStore? _searchCriteriaStore;
     private readonly ILogger<RoomDetailPageModel>? _logger;
     private readonly PropertyChangedEventHandler _cultureChangedHandler;
@@ -341,7 +343,8 @@ public partial class RoomDetailPageModel : ObservableObject, IDisposable
         IDeviceActions deviceActions,
         IFavouriteGateway? favouriteGateway = null,
         ISearchCriteriaStore? searchCriteriaStore = null,
-        ILogger<RoomDetailPageModel>? logger = null)
+        ILogger<RoomDetailPageModel>? logger = null,
+        IFavouriteCoordinator? favouriteCoordinator = null)
     {
         _roomDetailGateway = roomDetailGateway ?? throw new ArgumentNullException(nameof(roomDetailGateway));
         _roomTravelTimesGateway = roomTravelTimesGateway ?? throw new ArgumentNullException(nameof(roomTravelTimesGateway));
@@ -351,6 +354,11 @@ public partial class RoomDetailPageModel : ObservableObject, IDisposable
         _favouriteGateway = favouriteGateway;
         _searchCriteriaStore = searchCriteriaStore;
         _logger = logger;
+        _favouriteCoordinator = favouriteCoordinator;
+        if (_favouriteCoordinator is not null)
+        {
+            _favouriteCoordinator.FavouriteChanged += OnCoordinatorFavouriteChanged;
+        }
 
         _cultureChangedHandler = (_, _) => OnCultureChanged();
         LocalizedStrings.Instance.PropertyChanged += _cultureChangedHandler;
@@ -366,6 +374,7 @@ public partial class RoomDetailPageModel : ObservableObject, IDisposable
 
     private async Task LoadRoomAsync(bool showSkeleton)
     {
+        _favouriteCoordinator?.ClearPendingSignInRoom();
         if (string.IsNullOrWhiteSpace(RoomId))
         {
             IsLoading = false;
@@ -440,7 +449,15 @@ public partial class RoomDetailPageModel : ObservableObject, IDisposable
     {
         Title = detail.Title;
         Description = detail.Description?.Trim() ?? string.Empty;
-        IsFavourite = detail.IsFavourite;
+        if (_favouriteCoordinator is not null)
+        {
+            _favouriteCoordinator.TrackRoomState(detail.Id, detail.IsFavourite);
+            IsFavourite = _favouriteCoordinator.IsFavourite(detail.Id);
+        }
+        else
+        {
+            IsFavourite = detail.IsFavourite;
+        }
         Latitude = detail.Location.Latitude;
         Longitude = detail.Location.Longitude;
 
@@ -782,10 +799,29 @@ public partial class RoomDetailPageModel : ObservableObject, IDisposable
         return _deviceActions.ShareTextAsync(Room.Title, text);
     }
 
+    public Task FlushPendingRemovalsAsync() =>
+        _favouriteCoordinator?.FlushPendingRemovalsAsync() ?? Task.CompletedTask;
+
     [RelayCommand]
     public async Task ToggleFavouriteAsync()
     {
         if (Room == null) return;
+
+        if (_favouriteCoordinator is not null)
+        {
+            var outcome = await _favouriteCoordinator.ToggleFavouriteAsync(Room.Id, Room.Title, IsFavourite);
+            if (outcome == FavouriteToggleOutcome.RequiresSignIn)
+            {
+                var returnRoute = string.IsNullOrWhiteSpace(CampusId)
+                    ? $"{AppRoutes.RoomDetail}?roomId={Uri.EscapeDataString(Room.Id)}"
+                    : $"{AppRoutes.RoomDetail}?roomId={Uri.EscapeDataString(Room.Id)}&campusId={Uri.EscapeDataString(CampusId)}";
+                await _navigation.RequireSignInAsync(returnRoute);
+                return;
+            }
+
+            IsFavourite = _favouriteCoordinator.IsFavourite(Room.Id);
+            return;
+        }
 
         IsFavourite = !IsFavourite;
         if (_favouriteGateway != null && IsSignedIn)
@@ -966,8 +1002,20 @@ public partial class RoomDetailPageModel : ObservableObject, IDisposable
             if (disposing)
             {
                 LocalizedStrings.Instance.PropertyChanged -= _cultureChangedHandler;
+                if (_favouriteCoordinator is not null)
+                {
+                    _favouriteCoordinator.FavouriteChanged -= OnCoordinatorFavouriteChanged;
+                }
             }
             _disposed = true;
+        }
+    }
+
+    private void OnCoordinatorFavouriteChanged(object? sender, FavouriteChangedEventArgs e)
+    {
+        if (Room is not null && string.Equals(Room.Id, e.RoomId, StringComparison.Ordinal))
+        {
+            IsFavourite = e.IsFavourite;
         }
     }
 

@@ -93,13 +93,13 @@
                 </Image>
             </Border>
 
-            <!-- Actions: Share & Favourite (only shown when room is available) -->
-            <HorizontalStackLayout IsVisible="{Binding IsAvailable}"
-                                   HorizontalOptions="End"
+            <!-- Actions: Share (available only) & Favourite (available or already saved) -->
+            <HorizontalStackLayout HorizontalOptions="End"
                                    VerticalOptions="Start"
                                    Spacing="10">
                 <!-- Share Button -->
-                <Border StrokeShape="RoundRectangle 9999"
+                <Border IsVisible="{Binding IsAvailable}"
+                        StrokeShape="RoundRectangle 9999"
                         StrokeThickness="0"
                         WidthRequest="48"
                         HeightRequest="48"
@@ -123,13 +123,21 @@
                 </Border>
 
                 <!-- Favourite Button -->
-                <Border StrokeShape="RoundRectangle 9999"
+                <Border IsVisible="{Binding IsAvailable}"
+                        StrokeShape="RoundRectangle 9999"
                         StrokeThickness="0"
                         WidthRequest="48"
                         HeightRequest="48"
                         BackgroundColor="{AppThemeBinding Light={StaticResource SurfaceElevatedLight}, Dark={StaticResource SurfaceElevatedDark}}"
                         Shadow="{StaticResource Elevation1Shadow}"
                         SemanticProperties.Description="Save room to favourites">
+                    <Border.Triggers>
+                        <DataTrigger TargetType="Border"
+                                     Binding="{Binding IsFavourite}"
+                                     Value="True">
+                            <Setter Property="IsVisible" Value="True" />
+                        </DataTrigger>
+                    </Border.Triggers>
                     <Border.GestureRecognizers>
                         <TapGestureRecognizer Command="{Binding ToggleFavouriteCommand}" />
                     </Border.GestureRecognizers>

@@ -1730,4 +1730,36 @@
   <data name="Report_Back" xml:space="preserve">
     <value>Quay lại</value>
   </data>
+
+  <!-- Favourites (US06 / T06.2) -->
+  <data name="Saved_Tab_Rooms" xml:space="preserve">
+    <value>Phòng đã lưu</value>
+  </data>
+  <data name="Saved_Tab_Searches" xml:space="preserve">
+    <value>Tìm kiếm</value>
+  </data>
+  <data name="Fav_RemovedSnackbar" xml:space="preserve">
+    <value>Đã xóa khỏi mục đã lưu</value>
+  </data>
+  <data name="Fav_UndoAction" xml:space="preserve">
+    <value>Hoàn tác</value>
+  </data>
+  <data name="Fav_Status_Rented" xml:space="preserve">
+    <value>Đã cho thuê</value>
+  </data>
+  <data name="Fav_Status_Unpublished" xml:space="preserve">
+    <value>Đã ẩn tin</value>
+  </data>
+  <data name="Fav_Status_Unavailable" xml:space="preserve">
+    <value>Không khả dụng</value>
+  </data>
+  <data name="Fav_Error_LimitReached" xml:space="preserve">
+    <value>Bạn chỉ có thể lưu tối đa 200 phòng yêu thích.</value>
+  </data>
+  <data name="Fav_Error_SyncFailed" xml:space="preserve">
+    <value>Không thể cập nhật phòng đã lưu. Vui lòng thử lại.</value>
+  </data>
+  <data name="Fav_RemoveDescription" xml:space="preserve">
+    <value>Xóa {0} khỏi phòng đã lưu</value>
+  </data>
 </root>

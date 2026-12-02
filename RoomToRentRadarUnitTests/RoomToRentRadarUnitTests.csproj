@@ -39,6 +39,7 @@
     <Compile Include="..\RoomToRentRadar\Pages\Controls\RoomDetail\Models\RoomDetailModels.cs" Link="Pages\Controls\RoomDetail\Models\RoomDetailModels.cs" />
     <Compile Include="..\RoomToRentRadar\Pages\Controls\RoomDetail\Models\RoomDetailSectionMapper.cs" Link="Pages\Controls\RoomDetail\Models\RoomDetailSectionMapper.cs" />
     <Compile Include="..\RoomToRentRadar\Services\Device\Core\*.cs" Link="Services\Device\Core\%(Filename)%(Extension)" />
+    <Compile Include="..\RoomToRentRadar\Services\Favourites\Core\*.cs" Link="Services\Favourites\Core\%(Filename)%(Extension)" />
     <Compile Include="..\RoomToRentRadar\PageModels\RoomDetailPageModel.cs" Link="PageModels\RoomDetailPageModel.cs" />
     <Compile Include="..\RoomToRentRadar\PageModels\RoomGalleryPageModel.cs" Link="PageModels\RoomGalleryPageModel.cs" />
     <Compile Include="..\RoomToRentRadar\Services\Media\Core\IDeviceMotionService.cs" Link="Services\Media\Core\IDeviceMotionService.cs" />
@@ -61,6 +62,7 @@
     <Compile Include="..\RoomToRentRadar\PageModels\CampusPickerPageModel.cs" Link="PageModels\CampusPickerPageModel.cs" />
     <Compile Include="..\RoomToRentRadar\PageModels\MapPageModel*.cs" Link="PageModels\%(Filename)%(Extension)" />
     <Compile Include="..\RoomToRentRadar\PageModels\DirectionsPageModel.cs" Link="PageModels\DirectionsPageModel.cs" />
+    <Compile Include="..\RoomToRentRadar\PageModels\SavedPageModel.cs" Link="PageModels\SavedPageModel.cs" />
     <Compile Include="..\RoomToRentRadar\Pages\Controls\Cards\Models\*.cs" Link="Pages\Controls\Cards\Models\%(Filename)%(Extension)" />
     <EmbeddedResource Include="..\RoomToRentRadar\Resources\Strings\AppResources.resx" Link="Resources\Strings\AppResources.resx">
       <LogicalName>RoomToRentRadar.Resources.Strings.AppResources.resources</LogicalName>
