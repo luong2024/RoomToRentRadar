@@ -47,6 +47,7 @@ public partial class RoomDetailPageModel : ObservableObject, IDisposable
     private readonly ILogger<RoomDetailPageModel>? _logger;
     private readonly PropertyChangedEventHandler _cultureChangedHandler;
     private bool _disposed;
+    private bool _isNavigatingToReport;
 
     private readonly List<AmenityDisplayItem> _allAmenities = [];
     private string _effectiveCampusId = "ICTU";
@@ -938,11 +939,37 @@ public partial class RoomDetailPageModel : ObservableObject, IDisposable
     }
 
     [RelayCommand]
-    public Task ReportListingAsync()
+    public async Task ReportListingAsync()
     {
-        if (Room == null) return Task.CompletedTask;
-        var route = $"{AppRoutes.RoomReport}?roomId={Uri.EscapeDataString(Room.Id)}";
-        return _navigation.GoToAsync(route);
+        if (_isNavigatingToReport || Room == null)
+        {
+            return;
+        }
+
+        var targetRoomId = !string.IsNullOrWhiteSpace(Room.Id)
+            ? Room.Id.Trim()
+            : RoomId?.Trim();
+
+        if (string.IsNullOrWhiteSpace(targetRoomId))
+        {
+            _logger?.LogWarning("Cannot navigate to report page because room id is missing.");
+            return;
+        }
+
+        var route = $"{AppRoutes.RoomReport}?roomId={Uri.EscapeDataString(targetRoomId)}";
+        _isNavigatingToReport = true;
+        try
+        {
+            await _navigation.GoToAsync(route);
+        }
+        catch (Exception ex)
+        {
+            _logger?.LogWarning(ex, "Failed to navigate to report page for room {RoomId}", targetRoomId);
+        }
+        finally
+        {
+            _isNavigatingToReport = false;
+        }
     }
 
     [RelayCommand]
