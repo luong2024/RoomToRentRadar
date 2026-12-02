@@ -31,7 +31,7 @@ public sealed class NotificationBadgeService : INotificationBadgeService
 
         try
         {
-            var page = await _gateway.ListMyNotificationsAsync(pageNumber: 1, pageSize: 1, ct).ConfigureAwait(false);
+            var page = await _gateway.ListMyNotificationsAsync(pageNumber: 1, pageSize: 1, ct);
             SetUnreadCount(page.UnreadCount);
         }
         catch (OperationCanceledException) when (ct.IsCancellationRequested)

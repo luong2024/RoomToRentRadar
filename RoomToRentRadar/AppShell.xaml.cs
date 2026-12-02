@@ -81,9 +81,12 @@ namespace RoomToRentRadar
 
         private void OnSessionEnded(object? sender, EventArgs e)
         {
-            _notificationBadgeService?.Clear();
-            // SessionExpired fires from the thread pool; navigation must run on the UI thread (T00.15 AC-2).
-            MainThread.BeginInvokeOnMainThread(async () => await GoToAsync("//" + AppRoutes.Explore));
+            // SessionExpired fires from the thread pool; UI state updates and navigation must run on the UI thread (T00.15 AC-2).
+            MainThread.BeginInvokeOnMainThread(async () =>
+            {
+                _notificationBadgeService?.Clear();
+                await GoToAsync("//" + AppRoutes.Explore);
+            });
         }
 
         private async Task CheckInitialSessionAsync()

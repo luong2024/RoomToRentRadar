@@ -54,7 +54,8 @@
                   HeightRequest="{StaticResource Space48}"
                   Padding="8,0"
                   IsVisible="{Binding HasUnreadNotifications}"
-                  IsEnabled="{Binding CanMarkAllRead}">
+                  IsEnabled="{Binding CanMarkAllRead}"
+                  SemanticProperties.Description="{Binding MarkAllReadText}">
                 <Grid.GestureRecognizers>
                     <TapGestureRecognizer Command="{Binding MarkAllReadCommand}" />
                 </Grid.GestureRecognizers>
