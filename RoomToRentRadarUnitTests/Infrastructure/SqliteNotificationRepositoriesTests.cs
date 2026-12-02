@@ -287,7 +287,7 @@ public class SqliteNotificationRepositoriesTests
 
         await Task.WhenAll(writeTasks);
 
-        Assert.Multiple(async () =>
+        await Assert.MultipleAsync(async () =>
         {
             Assert.That(await _alertLogRepo.CountPushedTodayAsync("ss-conc", "2026-12-05"), Is.EqualTo(0));
             Assert.That(await _deviceRepo.ListByUserIdAsync("user-1"), Is.Empty);
