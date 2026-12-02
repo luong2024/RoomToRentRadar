@@ -557,7 +557,7 @@
                 </Button>
             </Grid>
 
-            <!-- Radius or drawn area. Saving an area belongs to US07, so it is shown locked. -->
+            <!-- Radius or drawn area (US05 AC4, US07 AC1). -->
             <Border Style="{StaticResource MapCard}"
                     Padding="{StaticResource PaddingDefault}"
                     IsVisible="{Binding ShowAreaCard}">
@@ -570,24 +570,19 @@
                         <Button Style="{StaticResource MapBrandOutlineButton}"
                                 Text="{strings:LocalizedStrings Key=Map_ClearArea}"
                                 Command="{Binding ClearAreaCommand}" />
-                        <!-- Not a button yet: it stays readable, which a disabled button is not. -->
-                        <Border Grid.Column="1"
+                        <Button Grid.Column="1"
+                                Style="{StaticResource PrimaryButton}"
                                 HeightRequest="{StaticResource Space48}"
-                                StrokeThickness="0"
-                                StrokeShape="RoundRectangle 8"
-                                Padding="{StaticResource PaddingSm}"
-                                BackgroundColor="{AppThemeBinding Light={StaticResource SurfaceSubtleLight}, Dark={StaticResource SurfaceSubtleDark}}"
-                                SemanticProperties.Description="{strings:LocalizedStrings Key=Map_SaveAreaLocked}">
-                            <HorizontalStackLayout Spacing="{StaticResource Space8}" HorizontalOptions="Center">
-                                <Label Style="{StaticResource MapIcon}"
-                                       Text="{x:Static fonts:FluentUI.lock_closed_20_regular}"
-                                       TextColor="{AppThemeBinding Light={StaticResource TextSecondaryLight}, Dark={StaticResource TextSecondaryDark}}" />
-                                <Label Style="{StaticResource MapText}"
-                                       FontFamily="{StaticResource FontFamilySemibold}"
-                                       Text="{strings:LocalizedStrings Key=Map_SaveArea}"
-                                       AutomationProperties.IsInAccessibleTree="False" />
-                            </HorizontalStackLayout>
-                        </Border>
+                                ContentLayout="Left, 6"
+                                Text="{strings:LocalizedStrings Key=Map_SaveArea}"
+                                Command="{Binding SaveAreaCommand}">
+                            <Button.ImageSource>
+                                <FontImageSource FontFamily="{x:Static fonts:FluentUI.FontFamily}"
+                                                 Glyph="{x:Static fonts:FluentUI.save_search_20_regular}"
+                                                 Size="18"
+                                                 Color="{StaticResource TextInverseLight}" />
+                            </Button.ImageSource>
+                        </Button>
                     </Grid>
                 </VerticalStackLayout>
             </Border>

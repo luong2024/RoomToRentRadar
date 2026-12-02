@@ -35,4 +35,10 @@ public partial class RoomDetailPage : ContentPage
 
         return base.OnBackButtonPressed();
     }
+
+    protected override void OnDisappearing()
+    {
+        base.OnDisappearing();
+        _ = _viewModel.FlushPendingRemovalsAsync();
+    }
 }

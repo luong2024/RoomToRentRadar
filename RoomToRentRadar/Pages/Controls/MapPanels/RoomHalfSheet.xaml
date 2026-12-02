@@ -127,25 +127,38 @@
                         </VerticalStackLayout>
                         <VerticalStackLayout Grid.Column="1"
                                              Spacing="{StaticResource Space4}"
-                                             SemanticProperties.Description="{strings:LocalizedStrings Key=Map_SaveLocked}">
+                                             SemanticProperties.Description="{strings:LocalizedStrings Key=Map_Save}">
+                            <VerticalStackLayout.GestureRecognizers>
+                                <TapGestureRecognizer Command="{Binding ToggleSaveRoomCommand}" />
+                            </VerticalStackLayout.GestureRecognizers>
                             <Border WidthRequest="{StaticResource Space48}"
                                     HeightRequest="{StaticResource Space48}"
                                     HorizontalOptions="Center"
                                     Padding="0"
-                                    StrokeThickness="0"
+                                    StrokeThickness="1"
                                     StrokeShape="RoundRectangle 24"
-                                    BackgroundColor="{AppThemeBinding Light={StaticResource SurfaceSubtleLight}, Dark={StaticResource SurfaceSubtleDark}}">
-                                <Label Text="{x:Static fonts:FluentUI.lock_closed_20_regular}"
+                                    Stroke="{AppThemeBinding Light={StaticResource BorderSubtleLight}, Dark={StaticResource BorderSubtleDark}}"
+                                    BackgroundColor="{AppThemeBinding Light={StaticResource SurfaceCardLight}, Dark={StaticResource SurfaceCardDark}}">
+                                <Label Text="{x:Static fonts:FluentUI.heart_24_regular}"
                                        FontFamily="{x:Static fonts:FluentUI.FontFamily}"
                                        FontSize="20"
                                        HorizontalOptions="Center"
                                        VerticalOptions="Center"
                                        AutomationProperties.IsInAccessibleTree="False"
-                                       TextColor="{AppThemeBinding Light={StaticResource TextSecondaryLight}, Dark={StaticResource TextSecondaryDark}}" />
+                                       TextColor="{AppThemeBinding Light={StaticResource TextPrimaryLight}, Dark={StaticResource TextPrimaryDark}}">
+                                    <Label.Triggers>
+                                        <DataTrigger TargetType="Label"
+                                                     Binding="{Binding SelectedRoom.IsBookmarked}"
+                                                     Value="True">
+                                            <Setter Property="TextColor"
+                                                    Value="{AppThemeBinding Light={StaticResource StatusDangerLight}, Dark={StaticResource StatusDangerDark}}" />
+                                        </DataTrigger>
+                                    </Label.Triggers>
+                                </Label>
                             </Border>
                             <Label Style="{StaticResource SheetActionName}"
-                                   TextColor="{AppThemeBinding Light={StaticResource TextSecondaryLight}, Dark={StaticResource TextSecondaryDark}}"
-                                   Text="{strings:LocalizedStrings Key=Map_SaveSoon}" />
+                                   TextColor="{AppThemeBinding Light={StaticResource TextPrimaryLight}, Dark={StaticResource TextPrimaryDark}}"
+                                   Text="{strings:LocalizedStrings Key=Map_Save}" />
                         </VerticalStackLayout>
                         <VerticalStackLayout Grid.Column="2" Spacing="{StaticResource Space4}">
                             <Button Style="{StaticResource SheetAction}"

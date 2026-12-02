@@ -61,6 +61,7 @@ public partial class MapPage : ContentPage
 
         _viewModel.StopLocationUpdates();
         _viewModel.RememberView();
+        _ = _viewModel.FlushPendingRemovalsAsync();
     }
 
     // Leaving the app and coming back (for example from the system settings) does not make the page
