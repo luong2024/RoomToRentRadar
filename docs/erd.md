@@ -408,10 +408,10 @@ Preferences (`Preferences` API, not SQLite): `SelectedCampusId` (guest), `AppLan
 | 0004 | `0004_room_photos.sql` | `RoomPhotos` | T03.1 | Hieu |
 | 0005 | `0005_travel_time_cache.sql` | `TravelTimeEstimates` | T09.1 | — |
 | 0006 | `0006_favourites.sql` | `Favourites` | T06.1 | — |
-| 0007 | `0007_saved_searches.sql` | `SavedSearches` + `SavedSearchAlertLogs` | T07.1 | — |
-| 0008 | `0008_devices_notifications.sql` | `DeviceRegistrations` + `Notifications` | T07.2 | — |
-| 0009 | `0009_listing_reports.sql` | `ListingReports` | T12.1 | — |
-| 0010 | `0010_chat.sql` | `Conversations`, `ConversationParticipants`, `Messages` | T14.x | — |
+| 0007 | `0007_chat.sql` | `Conversations`, `ConversationParticipants`, `Messages` | T14.1 | — |
+| 0008 | `0008_saved_searches.sql` | `SavedSearches` + `SavedSearchAlertLogs` | T07.1 | — |
+| 0009 | `0009_devices_notifications.sql` | `DeviceRegistrations` + `Notifications` | T07.2 | — |
+| 0010 | `0010_listing_reports.sql` | `ListingReports` | T12.1 | — |
 
 Rules:
 
