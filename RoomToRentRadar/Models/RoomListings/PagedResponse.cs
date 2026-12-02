@@ -9,5 +9,7 @@ public sealed record PagedResponse<T>(
     int PageSize,
     int TotalCount)
 {
+    public IReadOnlyList<string> ActiveFilters { get; init; } = [];
+
     public bool HasMorePages => Page > 0 && PageSize > 0 && (Page * PageSize) < TotalCount;
 }

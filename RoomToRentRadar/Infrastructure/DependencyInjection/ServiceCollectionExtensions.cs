@@ -38,6 +38,7 @@ public static class ServiceCollectionExtensions
 
         // Authentication session manager & state provider
         services.AddSingleton<IAuthenticationSessionService, AuthenticationSessionService>();
+        services.AddSingleton<IAuthSessionState>(sp => sp.GetRequiredService<IAuthenticationSessionService>());
 
         // Base HttpClient for Auth endpoints and general HTTP access
         services.AddSingleton(sp => new HttpClient
@@ -54,7 +55,7 @@ public static class ServiceCollectionExtensions
             var httpClient = new HttpClient(handler)
             {
                 BaseAddress = ApiConfiguration.GetBaseAddress(),
-                Timeout = TimeSpan.FromSeconds(15)
+                Timeout = ApiClient.DefaultMultipartTimeout
             };
             return new ApiClient(httpClient);
         });

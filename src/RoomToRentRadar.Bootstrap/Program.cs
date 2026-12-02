@@ -14,6 +14,8 @@ builder.Services
     .AddInboundAdapters(builder.Configuration)
     .AddProfileFeature()
     .AddFavouritesFeature()
+    .AddListingReportServices()
+    .AddSavedSearchesFeature()
     .AddRoomGalleryFeature(builder.Configuration, builder.Environment);
 
 var app = builder.Build();
@@ -27,8 +29,8 @@ if (!app.Environment.IsDevelopment())
 {
     app.UseHttpsRedirection();
 }
-app.UseRateLimiter();
 app.UseAuthentication();
+app.UseRateLimiter();
 app.UseAuthorization();
 app.MapControllers();
 

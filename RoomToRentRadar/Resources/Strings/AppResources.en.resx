@@ -148,6 +148,8 @@
   <data name="Logout_Confirm_Yes" xml:space="preserve"><value>Log Out</value></data>
   <data name="Logout_Confirm_No" xml:space="preserve"><value>Cancel</value></data>
   <data name="Logout_Success" xml:space="preserve"><value>Logged out successfully</value></data>
+  <data name="ListingSubmit_LoadingTitle" xml:space="preserve"><value>Submitting listing...</value></data>
+  <data name="ListingSubmit_LoadingSubtitle" xml:space="preserve"><value>Please wait while your listing and photos are uploaded.</value></data>
   <data name="Favorite_SignIn" xml:space="preserve"><value>Sign in to save favorite rooms.</value></data>
   <data name="Favorite_UpdateError" xml:space="preserve"><value>Unable to update favorites. Please try again.</value></data>
   <data name="Favorite_LoadError" xml:space="preserve"><value>Unable to load favorite rooms. Please try again.</value></data>

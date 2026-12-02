@@ -39,6 +39,22 @@ public class RoomListingsViewModelTests
     }
 
     [Test]
+    public async Task ApplySearchAsync_OlderResponseArrivesLast_KeepsNewerRooms()
+    {
+        var first = new TaskCompletionSource<PagedResponse<RoomListItemModel>>(TaskCreationOptions.RunContinuationsAsynchronously);
+        var vm = CreateViewModel(pageSize: 2);
+        _fakeService.Handler = (_, _, _, _) => first.Task;
+        var pending = vm.ApplySearchAsync("first");
+        _fakeService.SetupPages(1, 2, [CreateRoom("second")]);
+        await vm.ApplySearchAsync("second");
+        first.SetResult(new PagedResponse<RoomListItemModel>([CreateRoom("first")], 1, 2, 12));
+        await pending;
+
+        Assert.That(vm.Rooms.Select(room => room.Id), Is.EqualTo(new[] { "second" }));
+        Assert.That(vm.TotalCount, Is.EqualTo(1));
+    }
+
+    [Test]
     public async Task LoadInitialRooms_WhenCalled_PopulatesFirstPageAndSetsHasMoreItems()
     {
         // Arrange
@@ -263,6 +279,77 @@ public class RoomListingsViewModelTests
         await vm.SelectBottomTabCommand.ExecuteAsync("favorites");
 
         Assert.That(vm.Rooms.Select(item => item.Id), Is.EqualTo(new[] { "room-1" }));
+    }
+
+    [Test]
+    public async Task Initialize_WhenShellRequestsFavorites_ShowsSavedRoomsAndKeepsSelectionOnReturn()
+    {
+        _fakeService.SetupPages(1, 6, CreateRooms(1, 1));
+        var vm = CreateAuthenticatedViewModel(new FakeFavouritesService { FavouriteRooms = [CreateRoom("saved-room")] });
+
+        vm.ApplyQueryAttributes(new Dictionary<string, object> { ["bottomTab"] = "favorites" });
+        await vm.InitializeAsync();
+
+        Assert.That(vm.Rooms.Select(room => room.Id), Is.EqualTo(new[] { "saved-room" }));
+        Assert.That(vm.IsFavoritesTabSelected, Is.True);
+
+        await vm.InitializeAsync();
+
+        Assert.That(vm.Rooms.Select(room => room.Id), Is.EqualTo(new[] { "saved-room" }));
+        Assert.That(vm.IsFavoritesTabSelected, Is.True);
+    }
+
+    [Test]
+    public async Task ApplyQueryAttributes_WhenShellRequestsExplore_RestoresExploreWithoutPageReappearing()
+    {
+        _fakeService.SetupPages(1, 6, CreateRooms(1, 1));
+        var vm = CreateAuthenticatedViewModel(new FakeFavouritesService { FavouriteRooms = [CreateRoom("saved-room")] });
+        await vm.InitializeAsync();
+        await vm.SelectBottomTab("favorites");
+
+        vm.ApplyQueryAttributes(new Dictionary<string, object> { ["bottomTab"] = "explore" });
+
+        Assert.That(vm.Rooms.Select(room => room.Id), Is.EqualTo(new[] { "room-1" }));
+        Assert.That(vm.IsExploreTabSelected, Is.True);
+        Assert.That(_fakeService.CallCount, Is.EqualTo(1));
+    }
+
+    [Test]
+    public async Task Initialize_WhenReturningWithoutTabRequest_KeepsFavoritesAfterExploreRedirect()
+    {
+        _fakeService.SetupPages(1, 6, CreateRooms(1, 1));
+        var vm = CreateAuthenticatedViewModel(new FakeFavouritesService { FavouriteRooms = [CreateRoom("saved-room")] });
+        vm.ApplyQueryAttributes(new Dictionary<string, object> { [AppRoutes.RoomListingsTabQueryKey] = "explore" });
+        await vm.InitializeAsync();
+        await vm.SelectBottomTab("favorites");
+
+        vm.ApplyQueryAttributes(new Dictionary<string, object>());
+        await vm.InitializeAsync();
+
+        Assert.That(vm.IsFavoritesTabSelected, Is.True);
+        Assert.That(vm.Rooms.Select(room => room.Id), Is.EqualTo(new[] { "saved-room" }));
+    }
+
+    [TestCase(AppRoutes.ExploreTab)]
+    [TestCase(AppRoutes.FavoritesTab)]
+    public async Task ApplyQueryAttributes_WhenSearchAndTabAreProvided_ShowsSearchResultsInExplore(string tab)
+    {
+        _fakeService.SetupPages(1, 6, CreateRooms(1, 1));
+        var vm = CreateAuthenticatedViewModel(new FakeFavouritesService { FavouriteRooms = [CreateRoom("saved-room")] });
+        await vm.InitializeAsync();
+        await vm.SelectBottomTab(AppRoutes.FavoritesTab);
+
+        vm.ApplyQueryAttributes(new Dictionary<string, object>
+        {
+            [AppRoutes.RoomListingsTabQueryKey] = tab,
+            ["search"] = Uri.EscapeDataString("điều hòa")
+        });
+        await vm.InitializeAsync();
+
+        Assert.That(vm.IsExploreTabSelected, Is.True);
+        Assert.That(vm.SearchQuery, Is.EqualTo("điều hòa"));
+        Assert.That(_fakeService.RequestedSearches.Last(), Is.EqualTo("điều hòa"));
+        Assert.That(vm.Rooms.Select(room => room.Id), Is.EqualTo(new[] { "room-1" }));
     }
 
     [TestCase(false)]

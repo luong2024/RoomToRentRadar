@@ -887,6 +887,52 @@
                 </Button>
             </Grid>
         </Border>
+
+        <!-- 9. SUBMISSION LOADING OVERLAY -->
+        <Grid
+            Grid.RowSpan="2"
+            AutomationId="CreateListingLoadingOverlay"
+            BackgroundColor="#660F172A"
+            InputTransparent="False"
+            IsVisible="{Binding IsSubmitting}">
+            <Border
+                Padding="28"
+                BackgroundColor="{AppThemeBinding Light={StaticResource CardBackground}, Dark={StaticResource CardBackgroundDark}}"
+                HorizontalOptions="Center"
+                MaximumWidthRequest="320"
+                Stroke="{AppThemeBinding Light={StaticResource BorderSubtle}, Dark={StaticResource BorderSubtleDark}}"
+                StrokeShape="RoundRectangle 18"
+                StrokeThickness="1"
+                VerticalOptions="Center">
+                <Border.Shadow>
+                    <Shadow
+                        Brush="{StaticResource Black}"
+                        Offset="0,10"
+                        Opacity="0.18"
+                        Radius="20" />
+                </Border.Shadow>
+                <VerticalStackLayout HorizontalOptions="Center" Spacing="14">
+                    <ActivityIndicator
+                        AutomationId="CreateListingLoadingIndicator"
+                        Color="{AppThemeBinding Light={StaticResource PrimaryBrand}, Dark={StaticResource PrimaryBrandDark}}"
+                        HeightRequest="42"
+                        IsRunning="{Binding IsSubmitting}"
+                        WidthRequest="42" />
+                    <Label
+                        FontAttributes="Bold"
+                        FontSize="15"
+                        HorizontalTextAlignment="Center"
+                        Text="{loc:Translate ListingSubmit_LoadingTitle}"
+                        TextColor="{AppThemeBinding Light={StaticResource TextPrimarySlate}, Dark={StaticResource TextPrimarySlateDark}}" />
+                    <Label
+                        FontSize="12.5"
+                        HorizontalTextAlignment="Center"
+                        LineBreakMode="WordWrap"
+                        Text="{loc:Translate ListingSubmit_LoadingSubtitle}"
+                        TextColor="{AppThemeBinding Light={StaticResource TextSecondarySlate}, Dark={StaticResource TextSecondarySlateDark}}" />
+                </VerticalStackLayout>
+            </Border>
+        </Grid>
     </Grid>
 
 </ContentPage>

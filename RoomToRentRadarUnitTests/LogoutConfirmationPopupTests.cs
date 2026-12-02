@@ -1,6 +1,8 @@
 using System;
 using System.Reflection;
 using System.Threading.Tasks;
+using Microsoft.Maui;
+using Microsoft.Maui.ApplicationModel;
 using Microsoft.Maui.Controls;
 using Microsoft.Maui.Graphics;
 using NUnit.Framework;
@@ -12,6 +14,8 @@ namespace RoomToRentRadarUnitTests;
 [TestFixture]
 public class LogoutConfirmationPopupTests
 {
+    private LogoutConfirmationPopup? _popup;
+
     [OneTimeSetUp]
     public void OneTimeSetUp()
     {
@@ -39,52 +43,99 @@ public class LogoutConfirmationPopupTests
         }
     }
 
+    [TearDown]
+    public void ReleasePopupBindings()
+    {
+        if (_popup is null)
+        {
+            return;
+        }
+
+        // Tests create the popup without a window, where these localization bindings have no dispatcher.
+        DetachElementBindings(_popup.Content);
+        _popup.Content = null;
+        _popup = null;
+    }
+
+    private LogoutConfirmationPopup CreatePopup() => _popup = new LogoutConfirmationPopup();
+
+    [TestCase(AppTheme.Light, "CardBackground")]
+    [TestCase(AppTheme.Dark, "CardBackgroundDark")]
+    public void PopupBackground_UsesThemeSurface(AppTheme theme, string resourceKey)
+    {
+        var app = Application.Current!;
+        var originalTheme = app.UserAppTheme;
+        try
+        {
+            app.UserAppTheme = theme;
+            var popup = CreatePopup();
+
+            Assert.That(popup.BackgroundColor, Is.EqualTo(app.Resources[resourceKey]));
+        }
+        finally
+        {
+            app.UserAppTheme = originalTheme;
+        }
+    }
+
     [Test]
     public async Task WaitForDecisionAsync_WhenConfirmClicked_ShouldResolveTrue()
     {
-        var popup = new LogoutConfirmationPopup();
-        var task = popup.WaitForDecisionAsync();
-
-        // Invoke private OnConfirmClicked via reflection
-        var confirmMethod = typeof(LogoutConfirmationPopup).GetMethod("OnConfirmClicked", BindingFlags.Instance | BindingFlags.NonPublic);
-        Assert.That(confirmMethod, Is.Not.Null);
-
-        confirmMethod!.Invoke(popup, new object?[] { null, EventArgs.Empty });
-
-        var result = await task;
+        var result = await InvokeDecisionHandlerAsync("OnConfirmClicked");
         Assert.That(result, Is.True);
     }
 
     [Test]
     public async Task WaitForDecisionAsync_WhenCancelClicked_ShouldResolveFalse()
     {
-        var popup = new LogoutConfirmationPopup();
-        var task = popup.WaitForDecisionAsync();
-
-        // Invoke private OnCancelClicked via reflection
-        var cancelMethod = typeof(LogoutConfirmationPopup).GetMethod("OnCancelClicked", BindingFlags.Instance | BindingFlags.NonPublic);
-        Assert.That(cancelMethod, Is.Not.Null);
-
-        cancelMethod!.Invoke(popup, new object?[] { null, EventArgs.Empty });
-
-        var result = await task;
+        var result = await InvokeDecisionHandlerAsync("OnCancelClicked");
         Assert.That(result, Is.False);
     }
 
     [Test]
     public async Task WaitForDecisionAsync_WhenPopupClosed_ShouldResolveFalse()
     {
-        var popup = new LogoutConfirmationPopup();
-        var task = popup.WaitForDecisionAsync();
-
-        // Invoke private OnPopupClosed via reflection
-        var closedMethod = typeof(LogoutConfirmationPopup).GetMethod("OnPopupClosed", BindingFlags.Instance | BindingFlags.NonPublic);
-        Assert.That(closedMethod, Is.Not.Null);
-
-        closedMethod!.Invoke(popup, new object?[] { null, EventArgs.Empty });
-
-        var result = await task;
+        var result = await InvokeDecisionHandlerAsync("OnPopupClosed");
         Assert.That(result, Is.False);
+    }
+
+    private Task<bool> InvokeDecisionHandlerAsync(string methodName)
+    {
+        var popup = CreatePopup();
+        var task = popup.WaitForDecisionAsync();
+        var method = typeof(LogoutConfirmationPopup).GetMethod(methodName, BindingFlags.Instance | BindingFlags.NonPublic);
+        Assert.That(method, Is.Not.Null);
+
+        method!.Invoke(popup, [null, EventArgs.Empty]);
+        return task;
+    }
+
+    private static void DetachElementBindings(Element? element)
+    {
+        if (element is null)
+        {
+            return;
+        }
+
+        if (element is Label label)
+        {
+            label.RemoveBinding(Label.TextProperty);
+        }
+        else if (element is Button button)
+        {
+            button.RemoveBinding(Button.TextProperty);
+        }
+
+        if (element is IVisualTreeElement visualTreeElement)
+        {
+            foreach (var child in visualTreeElement.GetVisualChildren())
+            {
+                if (child is Element childElement)
+                {
+                    DetachElementBindings(childElement);
+                }
+            }
+        }
     }
 
     [Test]
@@ -110,5 +161,14 @@ public class LogoutConfirmationPopupTests
 
         // Reset to en
         loc.SetCulture(new System.Globalization.CultureInfo("en"));
+    }
+
+    [OneTimeTearDown]
+    public void OneTimeTearDown()
+    {
+        Application.Current = null;
+        GC.Collect();
+        GC.WaitForPendingFinalizers();
+        GC.Collect();
     }
 }

@@ -18,12 +18,14 @@ public sealed class ListingImageStorageService : IListingImageStorageService
 
     public ListingImageStorageService(
         IConfiguration configuration,
-        IHostEnvironment environment,
+        IHostEnvironment? environment = null,
         BlobContainerClient? containerClient = null)
     {
         var connectionString = configuration["ListingImageStorage:ConnectionString"]
             ?? configuration["AzureStorage:ConnectionString"];
-        if (string.IsNullOrWhiteSpace(connectionString) && (environment.IsDevelopment() || environment.IsEnvironment("Test") || environment.IsEnvironment("Testing")))
+        var isDevOrTest = environment is not null &&
+            (environment.IsDevelopment() || environment.IsEnvironment("Test") || environment.IsEnvironment("Testing"));
+        if (string.IsNullOrWhiteSpace(connectionString) && isDevOrTest)
         {
             connectionString = "UseDevelopmentStorage=true";
         }

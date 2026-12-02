@@ -382,6 +382,7 @@ public sealed class LandlordListingsIntegrationTests
         Assert.Multiple(() =>
         {
             Assert.That(saved!.Title, Is.EqualTo("Updated published listing"));
+            Assert.That(saved.CampusId, Is.EqualTo("campus-ictu"));
             Assert.That(saved.Status, Is.EqualTo(RoomStatus.Pending));
             Assert.That(saved.IsVerified, Is.False);
             Assert.That(saved.ImageUrls, Is.EqualTo(created.ImageUrls));
@@ -428,12 +429,13 @@ public sealed class LandlordListingsIntegrationTests
         Assert.That(room, Is.Not.Null);
         room!.Status = RoomStatus.Available;
         room.IsVerified = true;
+        room.CampusId = "campus-ictu";
         _factory.RoomRepository.Upsert(room);
 
         await _factory.RoomListingRepository.AddAsync(new RoomListing(
             room.Id, room.Title, room.Description, new Money(room.Price, "VND"), room.Area,
             room.Address, new GeoLocation(21.5853, 105.8075), ListingRoomStatus.Available,
-            VerificationStatus.Verified, "campus-ictu", room.ThumbnailUrl));
+            VerificationStatus.Verified, room.CampusId, room.ThumbnailUrl));
     }
 
     private async Task<AuthSessionResponse> RegisterAndLoginAsync(string role)
