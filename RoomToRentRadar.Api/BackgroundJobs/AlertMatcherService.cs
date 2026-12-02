@@ -15,12 +15,14 @@ public sealed class AlertMatcherService : BackgroundService
     private readonly IDomainEventChannel _eventChannel;
     private readonly PushSettings _pushSettings;
     private readonly ILogger<AlertMatcherService> _logger;
+    private readonly TimeProvider _timeProvider;
 
     public AlertMatcherService(
         IServiceScopeFactory scopeFactory,
         IDomainEventChannel eventChannel,
         PushSettings pushSettings,
-        ILogger<AlertMatcherService> logger)
+        ILogger<AlertMatcherService> logger,
+        TimeProvider? timeProvider = null)
     {
         ArgumentNullException.ThrowIfNull(scopeFactory);
         ArgumentNullException.ThrowIfNull(eventChannel);
@@ -31,6 +33,7 @@ public sealed class AlertMatcherService : BackgroundService
         _eventChannel = eventChannel;
         _pushSettings = pushSettings;
         _logger = logger;
+        _timeProvider = timeProvider ?? TimeProvider.System;
     }
 
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
@@ -90,7 +93,7 @@ public sealed class AlertMatcherService : BackgroundService
             ? _pushSettings.MatcherSweepIntervalMinutes
             : DefaultSweepIntervalMinutes;
 
-        using var timer = new PeriodicTimer(TimeSpan.FromMinutes(intervalMinutes));
+        using var timer = new PeriodicTimer(TimeSpan.FromMinutes(intervalMinutes), _timeProvider);
 
         while (!stoppingToken.IsCancellationRequested)
         {
