@@ -106,15 +106,16 @@ public sealed class MatchListingAlertsUseCase : IMatchListingAlertsUseCase
             var tokens = devices.Select(d => d.PushToken).Where(t => !string.IsNullOrWhiteSpace(t)).Distinct(StringComparer.Ordinal).ToList();
 
             var shouldPush = savedSearch.CanSendPushAlert(pushesToday, tokens.Count > 0);
-            var reserved = await _alertLogRepository.TryReserveAsync(
+            var reservation = await _alertLogRepository.TryReserveAsync(
                 savedSearch.Id,
                 room.Id,
-                wasPushed: shouldPush,
+                canAttemptPush: shouldPush,
+                maxDailyPushes: SavedSearch.MaxDailyPushesPerSearch,
                 localDate,
                 now,
                 ct).ConfigureAwait(false);
 
-            if (!reserved)
+            if (!reservation.Reserved)
             {
                 continue;
             }

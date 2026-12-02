@@ -80,6 +80,11 @@ public sealed class SqliteDeviceRegistrationRepository : IDeviceRegistrationRepo
         return items;
     }
 
+    public Task<IReadOnlyDictionary<string, IReadOnlyList<DeviceRegistration>>> ListByUserIdsAsync(
+        IReadOnlyCollection<string> userIds,
+        CancellationToken ct = default) =>
+        throw new NotImplementedException();
+
     public async Task DeleteByPushTokensAsync(IReadOnlyCollection<string> pushTokens, CancellationToken ct = default)
     {
         ArgumentNullException.ThrowIfNull(pushTokens);

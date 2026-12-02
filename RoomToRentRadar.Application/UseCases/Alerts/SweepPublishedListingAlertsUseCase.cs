@@ -18,7 +18,8 @@ public sealed class SweepPublishedListingAlertsUseCase : ISweepPublishedListingA
     public SweepPublishedListingAlertsUseCase(
         IAlertMatchingQueryRepository queryRepository,
         IMatchListingAlertsUseCase matchUseCase,
-        IClock clock)
+        IClock clock,
+        AlertSweepOptions? sweepOptions = null)
     {
         ArgumentNullException.ThrowIfNull(queryRepository);
         ArgumentNullException.ThrowIfNull(matchUseCase);
@@ -27,6 +28,7 @@ public sealed class SweepPublishedListingAlertsUseCase : ISweepPublishedListingA
         _queryRepository = queryRepository;
         _matchUseCase = matchUseCase;
         _clock = clock;
+        _ = sweepOptions;
     }
 
     public async Task<int> ExecuteAsync(CancellationToken ct = default)

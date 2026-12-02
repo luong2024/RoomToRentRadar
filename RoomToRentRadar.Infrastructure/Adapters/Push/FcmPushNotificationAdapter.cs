@@ -13,14 +13,25 @@ public sealed class FcmPushNotificationAdapter : IPushNotificationPort
 {
     private const int FcmMulticastBatchLimit = 500;
 
+    internal sealed record FcmPerTokenOutcome(bool IsSuccess, MessagingErrorCode? ErrorCode);
+    internal sealed record FcmBatchResult(int SuccessCount, IReadOnlyList<FcmPerTokenOutcome> Responses);
+    internal delegate Task<FcmBatchResult> FcmMulticastSender(MulticastMessage message, CancellationToken ct);
+
     private readonly PushSettings _settings;
+    private readonly FcmMulticastSender? _customSender;
     private readonly object _appGate = new();
     private FirebaseApp? _firebaseApp;
 
     public FcmPushNotificationAdapter(PushSettings settings)
+        : this(settings, customSender: null)
+    {
+    }
+
+    internal FcmPushNotificationAdapter(PushSettings settings, FcmMulticastSender? customSender)
     {
         ArgumentNullException.ThrowIfNull(settings);
         _settings = settings;
+        _customSender = customSender;
     }
 
     public async Task<PushSendResult> SendAsync(
@@ -42,34 +53,23 @@ public sealed class FcmPushNotificationAdapter : IPushNotificationPort
             return new PushSendResult(0, Array.Empty<string>(), HasTransientFailure: false);
         }
 
-        FirebaseMessaging? messaging;
-        try
+        FirebaseMessaging? messaging = null;
+        if (_customSender is null)
         {
-            messaging = GetMessagingClient();
-        }
-        catch (Exception ex)
-        {
-            Trace.TraceWarning("FCM initialization failed: {0}", ex.GetType().Name);
-            return new PushSendResult(0, Array.Empty<string>(), HasTransientFailure: true);
-        }
+            try
+            {
+                messaging = GetMessagingClient();
+            }
+            catch (Exception ex)
+            {
+                Trace.TraceWarning("FCM initialization failed: {0}", ex.GetType().Name);
+                return new PushSendResult(0, Array.Empty<string>(), HasTransientFailure: true);
+            }
 
-        if (messaging is null)
-        {
-            return new PushSendResult(0, Array.Empty<string>(), HasTransientFailure: true);
-        }
-
-        var data = new Dictionary<string, string>(StringComparer.Ordinal)
-        {
-            ["type"] = message.Type.ToString()
-        };
-        if (message.TargetType.HasValue)
-        {
-            data["targetType"] = message.TargetType.Value.ToString();
-        }
-
-        if (!string.IsNullOrWhiteSpace(message.TargetId))
-        {
-            data["targetId"] = message.TargetId;
+            if (messaging is null)
+            {
+                return new PushSendResult(0, Array.Empty<string>(), HasTransientFailure: true);
+            }
         }
 
         var successCount = 0;
@@ -78,31 +78,24 @@ public sealed class FcmPushNotificationAdapter : IPushNotificationPort
 
         foreach (var batch in distinctTokens.Chunk(FcmMulticastBatchLimit))
         {
-            var multicast = new MulticastMessage
-            {
-                Fids = batch,
-                Notification = new Notification
-                {
-                    Title = message.Title,
-                    Body = message.Body
-                },
-                Data = data
-            };
+            var multicast = BuildMulticastMessage(batch, message);
 
             try
             {
-                var response = await messaging.SendEachForMulticastAsync(multicast, ct).ConfigureAwait(false);
-                successCount += response.SuccessCount;
+                var result = _customSender is not null
+                    ? await _customSender(multicast, ct).ConfigureAwait(false)
+                    : ToBatchResult(await messaging!.SendEachForMulticastAsync(multicast, ct).ConfigureAwait(false));
+                successCount += result.SuccessCount;
 
-                for (var i = 0; i < response.Responses.Count; i++)
+                for (var i = 0; i < result.Responses.Count; i++)
                 {
-                    var sendResponse = response.Responses[i];
+                    var sendResponse = result.Responses[i];
                     if (sendResponse.IsSuccess)
                     {
                         continue;
                     }
 
-                    var errorCode = sendResponse.Exception?.MessagingErrorCode;
+                    var errorCode = sendResponse.ErrorCode;
                     if (errorCode is MessagingErrorCode.Unregistered
                         or MessagingErrorCode.InvalidArgument
                         or MessagingErrorCode.SenderIdMismatch)
@@ -128,6 +121,41 @@ public sealed class FcmPushNotificationAdapter : IPushNotificationPort
 
         return new PushSendResult(successCount, invalidTokens, hasTransientFailure);
     }
+
+    internal static MulticastMessage BuildMulticastMessage(IReadOnlyList<string> tokens, PushMessage message)
+    {
+        var data = new Dictionary<string, string>(StringComparer.Ordinal)
+        {
+            ["type"] = message.Type.ToString()
+        };
+        if (message.TargetType.HasValue)
+        {
+            data["targetType"] = message.TargetType.Value.ToString();
+        }
+
+        if (!string.IsNullOrWhiteSpace(message.TargetId))
+        {
+            data["targetId"] = message.TargetId;
+        }
+
+        return new MulticastMessage
+        {
+            Fids = tokens.ToArray(),
+            Notification = new Notification
+            {
+                Title = message.Title,
+                Body = message.Body
+            },
+            Data = data
+        };
+    }
+
+    private static FcmBatchResult ToBatchResult(BatchResponse response) =>
+        new(
+            response.SuccessCount,
+            response.Responses
+                .Select(r => new FcmPerTokenOutcome(r.IsSuccess, r.Exception?.MessagingErrorCode))
+                .ToArray());
 
     private FirebaseMessaging? GetMessagingClient()
     {

@@ -40,8 +40,8 @@ public class AlertMatchingUseCasesTests
         _campusRepo.GetAllAsync(Arg.Any<CancellationToken>())
             .Returns([new Campus("ICTU", "ICTU", "ICTU", 21.5851, 105.8066, true, 1)]);
         _alertLogRepo.TryReserveAsync(
-                Arg.Any<string>(), Arg.Any<string>(), Arg.Any<bool>(), Arg.Any<string>(), Arg.Any<DateTime>(), Arg.Any<CancellationToken>())
-            .Returns(true);
+                Arg.Any<string>(), Arg.Any<string>(), Arg.Any<bool>(), Arg.Any<int>(), Arg.Any<string>(), Arg.Any<DateTime>(), Arg.Any<CancellationToken>())
+            .Returns(callInfo => new AlertReservationResult(Reserved: true, WillPush: callInfo.ArgAt<bool>(2)));
     }
 
     private static Room CreatePublishedRoom(string id = "room-1", long rentVnd = 2_000_000)
@@ -112,7 +112,7 @@ public class AlertMatchingUseCasesTests
             Arg.Any<PushMessage>(),
             Arg.Any<CancellationToken>());
         await _alertLogRepo.Received(1).TryReserveAsync(
-            search.Id, room.Id, wasPushed: true, SavedSearch.GetAlertLocalDate(FixedNow), FixedNow, Arg.Any<CancellationToken>());
+            search.Id, room.Id, canAttemptPush: true, SavedSearch.MaxDailyPushesPerSearch, SavedSearch.GetAlertLocalDate(FixedNow), FixedNow, Arg.Any<CancellationToken>());
     }
 
     [Test]
@@ -136,7 +136,7 @@ public class AlertMatchingUseCasesTests
         await _notificationRepo.Received(1).AddAsync(Arg.Any<Notification>(), Arg.Any<CancellationToken>());
         await _pushPort.DidNotReceiveWithAnyArgs().SendAsync(default!, default!, default);
         await _alertLogRepo.Received(1).TryReserveAsync(
-            search.Id, room.Id, wasPushed: false, SavedSearch.GetAlertLocalDate(FixedNow), FixedNow, Arg.Any<CancellationToken>());
+            search.Id, room.Id, canAttemptPush: false, SavedSearch.MaxDailyPushesPerSearch, SavedSearch.GetAlertLocalDate(FixedNow), FixedNow, Arg.Any<CancellationToken>());
     }
 
     [Test]
@@ -157,7 +157,7 @@ public class AlertMatchingUseCasesTests
         await _notificationRepo.Received(1).AddAsync(Arg.Any<Notification>(), Arg.Any<CancellationToken>());
         await _pushPort.DidNotReceiveWithAnyArgs().SendAsync(default!, default!, default);
         await _alertLogRepo.Received(1).TryReserveAsync(
-            search.Id, room.Id, wasPushed: false, Arg.Any<string>(), FixedNow, Arg.Any<CancellationToken>());
+            search.Id, room.Id, canAttemptPush: false, SavedSearch.MaxDailyPushesPerSearch, Arg.Any<string>(), FixedNow, Arg.Any<CancellationToken>());
     }
 
     [Test]
@@ -171,8 +171,8 @@ public class AlertMatchingUseCasesTests
             .Returns(new Dictionary<string, RecipientNotificationPreference>());
         _deviceRepo.ListByUserIdAsync(search.UserId, Arg.Any<CancellationToken>()).Returns(Array.Empty<DeviceRegistration>());
         _alertLogRepo.TryReserveAsync(
-                search.Id, room.Id, Arg.Any<bool>(), Arg.Any<string>(), Arg.Any<DateTime>(), Arg.Any<CancellationToken>())
-            .Returns(false);
+                search.Id, room.Id, Arg.Any<bool>(), Arg.Any<int>(), Arg.Any<string>(), Arg.Any<DateTime>(), Arg.Any<CancellationToken>())
+            .Returns(new AlertReservationResult(Reserved: false, WillPush: false));
 
         var useCase = BuildMatchUseCase();
         var count = await useCase.ExecuteAsync(room.Id);

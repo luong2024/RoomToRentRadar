@@ -11,5 +11,9 @@ public interface IDeviceRegistrationRepository
 
     Task<IReadOnlyList<DeviceRegistration>> ListByUserIdAsync(string userId, CancellationToken ct = default);
 
+    Task<IReadOnlyDictionary<string, IReadOnlyList<DeviceRegistration>>> ListByUserIdsAsync(
+        IReadOnlyCollection<string> userIds,
+        CancellationToken ct = default);
+
     Task DeleteByPushTokensAsync(IReadOnlyCollection<string> pushTokens, CancellationToken ct = default);
 }

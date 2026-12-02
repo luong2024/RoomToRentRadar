@@ -15,10 +15,11 @@ public sealed class SqliteAlertLogRepository : IAlertLogRepository
         _dbContext = dbContext;
     }
 
-    public async Task<bool> TryReserveAsync(
+    public async Task<AlertReservationResult> TryReserveAsync(
         string savedSearchId,
         string roomId,
-        bool wasPushed,
+        bool canAttemptPush,
+        int maxDailyPushes,
         string localDate,
         DateTime createdAtUtc,
         CancellationToken ct = default)
@@ -36,12 +37,14 @@ public sealed class SqliteAlertLogRepository : IAlertLogRepository
             """;
         cmd.Parameters.AddWithValue("@savedSearchId", savedSearchId);
         cmd.Parameters.AddWithValue("@roomId", roomId);
-        cmd.Parameters.AddWithValue("@wasPushed", wasPushed ? 1 : 0);
+        cmd.Parameters.AddWithValue("@wasPushed", canAttemptPush ? 1 : 0);
         cmd.Parameters.AddWithValue("@localDate", localDate);
         cmd.Parameters.AddWithValue("@createdAtUtc", createdAtUtc.ToString("O", CultureInfo.InvariantCulture));
 
         var rows = await cmd.ExecuteNonQueryAsync(ct).ConfigureAwait(false);
-        return rows > 0;
+        return rows > 0
+            ? new AlertReservationResult(Reserved: true, WillPush: canAttemptPush)
+            : new AlertReservationResult(Reserved: false, WillPush: false);
     }
 
     public async Task<int> CountPushedTodayAsync(

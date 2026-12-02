@@ -153,10 +153,13 @@ public class SqliteNotificationRepositoriesTests
         Assert.That(prefs["user-1"].PreferredLanguage, Is.EqualTo("vi"));
         Assert.That(prefs["user-2"].PreferredLanguage, Is.EqualTo("en"));
 
-        var firstReserve = await _alertLogRepo.TryReserveAsync("ss-active", "room-recent", wasPushed: true, "2026-12-01", FixedNow);
-        var secondReserve = await _alertLogRepo.TryReserveAsync("ss-active", "room-recent", wasPushed: true, "2026-12-01", FixedNow);
-        Assert.That(firstReserve, Is.True);
-        Assert.That(secondReserve, Is.False);
+        var firstReserve = await _alertLogRepo.TryReserveAsync(
+            "ss-active", "room-recent", canAttemptPush: true, SavedSearch.MaxDailyPushesPerSearch, "2026-12-01", FixedNow);
+        var secondReserve = await _alertLogRepo.TryReserveAsync(
+            "ss-active", "room-recent", canAttemptPush: true, SavedSearch.MaxDailyPushesPerSearch, "2026-12-01", FixedNow);
+        Assert.That(firstReserve.Reserved, Is.True);
+        Assert.That(firstReserve.WillPush, Is.True);
+        Assert.That(secondReserve.Reserved, Is.False);
         Assert.That(await _alertLogRepo.CountPushedTodayAsync("ss-active", "2026-12-01"), Is.EqualTo(1));
 
         // Once logged, room-recent is no longer returned by sweep
