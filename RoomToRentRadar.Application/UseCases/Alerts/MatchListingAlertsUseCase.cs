@@ -99,7 +99,9 @@ public sealed class MatchListingAlertsUseCase : IMatchListingAlertsUseCase
         var now = _clock.UtcNow;
         var localDate = SavedSearch.GetAlertLocalDate(now);
         var alertedCount = 0;
+        var pendingPushes = new List<(string SavedSearchId, string RoomId, List<string> Tokens, PushMessage Message)>();
 
+        // Phase 1: reserve alert logs and persist all inbox notifications first so FCM delays never block inbox delivery.
         foreach (var savedSearch in matchingSearches)
         {
             var devices = devicesByUser.TryGetValue(savedSearch.UserId, out var userDevices)
@@ -145,7 +147,7 @@ public sealed class MatchListingAlertsUseCase : IMatchListingAlertsUseCase
             await _notificationRepository.AddAsync(notification, ct).ConfigureAwait(false);
             alertedCount++;
 
-            if (reservation.WillPush)
+            if (reservation.WillPush && tokens.Count > 0)
             {
                 var pushMessage = new PushMessage(
                     Title: title,
@@ -154,15 +156,50 @@ public sealed class MatchListingAlertsUseCase : IMatchListingAlertsUseCase
                     TargetType: NotificationTargetType.Room,
                     TargetId: room.Id);
 
-                var pushed = await SendPushWithRetryAsync(tokens, pushMessage, ct).ConfigureAwait(false);
-                if (!pushed)
-                {
-                    await _alertLogRepository.UpdateWasPushedAsync(savedSearch.Id, room.Id, wasPushed: false, ct).ConfigureAwait(false);
-                }
+                pendingPushes.Add((savedSearch.Id, room.Id, tokens, pushMessage));
             }
         }
 
+        // Phase 2: dispatch pushes in bounded parallel so retries share the backoff window (BR-ALR-03, UC-09 E1).
+        if (pendingPushes.Count > 0)
+        {
+            await Parallel.ForEachAsync(
+                pendingPushes,
+                new ParallelOptions { MaxDegreeOfParallelism = 4, CancellationToken = ct },
+                async (dispatch, token) =>
+                {
+                    var pushed = false;
+                    try
+                    {
+                        pushed = await SendPushWithRetryAsync(dispatch.Tokens, dispatch.Message, token).ConfigureAwait(false);
+                    }
+                    catch (OperationCanceledException) when (!pushed)
+                    {
+                        await DowngradeWasPushedBestEffortAsync(dispatch.SavedSearchId, dispatch.RoomId).ConfigureAwait(false);
+                        throw;
+                    }
+
+                    if (!pushed)
+                    {
+                        await _alertLogRepository.UpdateWasPushedAsync(dispatch.SavedSearchId, dispatch.RoomId, wasPushed: false, token).ConfigureAwait(false);
+                    }
+                }).ConfigureAwait(false);
+        }
+
         return alertedCount;
+    }
+
+    private async Task DowngradeWasPushedBestEffortAsync(string savedSearchId, string roomId)
+    {
+        using var cleanupCts = new CancellationTokenSource(TimeSpan.FromSeconds(2));
+        try
+        {
+            await _alertLogRepository.UpdateWasPushedAsync(savedSearchId, roomId, wasPushed: false, cleanupCts.Token).ConfigureAwait(false);
+        }
+        catch
+        {
+            // Best-effort cleanup on shutdown cancellation.
+        }
     }
 
     private async Task<bool> SendPushWithRetryAsync(

@@ -1,4 +1,5 @@
 using System.Globalization;
+using System.Runtime.CompilerServices;
 using RoomToRentRadar.Datastore.Sqlite.Context;
 using RoomToRentRadar.Ports.Outbound.Repositories;
 
@@ -7,8 +8,8 @@ namespace RoomToRentRadar.Datastore.Sqlite.Repositories;
 /// <summary>SQLite persistence for saved search alert logs (<c>docs/erd.md</c> §4.11, BR-ALR-04..05).</summary>
 public sealed class SqliteAlertLogRepository : IAlertLogRepository
 {
+    private static readonly ConditionalWeakTable<SqliteDbContext, SemaphoreSlim> ReserveGates = new();
     private readonly SqliteDbContext _dbContext;
-    private readonly SemaphoreSlim _reserveGate = new(1, 1);
 
     public SqliteAlertLogRepository(SqliteDbContext dbContext)
     {
@@ -30,8 +31,9 @@ public sealed class SqliteAlertLogRepository : IAlertLogRepository
         ArgumentException.ThrowIfNullOrWhiteSpace(localDate);
         ArgumentOutOfRangeException.ThrowIfNegative(maxDailyPushes);
 
-        // Serialize shared in-memory connections while keeping the SQL statement atomic for file-backed DBs.
-        await _reserveGate.WaitAsync(ct).ConfigureAwait(false);
+        // Serialize shared in-memory connections across DI scopes while keeping SQL atomic for file-backed DBs.
+        var reserveGate = ReserveGates.GetValue(_dbContext, static _ => new SemaphoreSlim(1, 1));
+        await reserveGate.WaitAsync(ct).ConfigureAwait(false);
         try
         {
             using var lease = SqliteConnectionLease.Acquire(_dbContext);
@@ -73,7 +75,7 @@ public sealed class SqliteAlertLogRepository : IAlertLogRepository
         }
         finally
         {
-            _reserveGate.Release();
+            reserveGate.Release();
         }
     }
 
