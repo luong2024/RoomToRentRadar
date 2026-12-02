@@ -19,15 +19,15 @@ namespace RoomToRentRadar.PageModels;
 /// <summary>Grouped section (*Today* / *Earlier*) for <c>SCR-NOTI-01</c>.</summary>
 public sealed class NotificationGroup : ObservableCollection<NotificationRowItem>
 {
-    private readonly string _titleKey;
-
     public NotificationGroup(string titleKey, IEnumerable<NotificationRowItem> items)
         : base(items)
     {
-        _titleKey = titleKey;
+        TitleKey = titleKey;
     }
 
-    public string Title => AppResources.GetString(_titleKey);
+    public string TitleKey { get; }
+
+    public string Title => AppResources.GetString(TitleKey);
 
     public void RefreshLocalizedTitle()
     {
@@ -184,7 +184,7 @@ public partial class NotificationsPageModel : BasePageModel
         try
         {
             var page = await _notificationGateway.ListMyNotificationsAsync(nextPage, PageSize);
-            AppendPage(page, nextPage);
+            AppendPage(page, nextPage, resetGroups: false);
         }
         catch (Exception)
         {
@@ -313,12 +313,13 @@ public partial class NotificationsPageModel : BasePageModel
         _loadedDtos.Clear();
         Groups.Clear();
 
-        AppendPage(page, pageNumber: 1);
+        AppendPage(page, pageNumber: 1, resetGroups: true);
         return _loadedDtos.Count > 0;
     }
 
-    private void AppendPage(PagedNotifications page, int pageNumber)
+    private void AppendPage(PagedNotifications page, int pageNumber, bool resetGroups)
     {
+        var addedDtos = new List<NotificationDto>(page.Items.Count);
         foreach (var dto in page.Items)
         {
             if (_loadedDtos.Any(existing => string.Equals(existing.Id, dto.Id, StringComparison.Ordinal)))
@@ -327,6 +328,7 @@ public partial class NotificationsPageModel : BasePageModel
             }
 
             _loadedDtos.Add(dto);
+            addedDtos.Add(dto);
         }
 
         _loadedPage = pageNumber;
@@ -335,44 +337,60 @@ public partial class NotificationsPageModel : BasePageModel
         UnreadCount = Math.Max(0, page.UnreadCount);
         _badgeService.SetUnreadCount(UnreadCount);
 
-        RebuildGroups();
+        if (resetGroups)
+        {
+            RebuildGroups();
+            return;
+        }
+
+        AppendDtosToGroups(addedDtos);
+    }
+
+    private void AppendDtosToGroups(IReadOnlyList<NotificationDto> dtos)
+    {
+        if (dtos.Count == 0)
+        {
+            return;
+        }
+
+        var today = DateOnly.FromDateTime(DateTime.Today);
+        var todayGroup = Groups.FirstOrDefault(g => string.Equals(g.TitleKey, "Notifications_Group_Today", StringComparison.Ordinal));
+        var earlierGroup = Groups.FirstOrDefault(g => string.Equals(g.TitleKey, "Notifications_Group_Earlier", StringComparison.Ordinal));
+
+        foreach (var dto in dtos)
+        {
+            var local = dto.CreatedAtUtc.Kind == DateTimeKind.Utc
+                ? dto.CreatedAtUtc.ToLocalTime()
+                : dto.CreatedAtUtc;
+            var row = new NotificationRowItem(dto);
+
+            if (DateOnly.FromDateTime(local) >= today)
+            {
+                if (todayGroup is null)
+                {
+                    todayGroup = new NotificationGroup("Notifications_Group_Today", []);
+                    Groups.Insert(0, todayGroup);
+                }
+
+                todayGroup.Add(row);
+            }
+            else
+            {
+                if (earlierGroup is null)
+                {
+                    earlierGroup = new NotificationGroup("Notifications_Group_Earlier", []);
+                    Groups.Add(earlierGroup);
+                }
+
+                earlierGroup.Add(row);
+            }
+        }
     }
 
     private void RebuildGroups()
     {
         Groups.Clear();
-
-        var today = DateOnly.FromDateTime(DateTime.Today);
-        var todayItems = new List<NotificationRowItem>();
-        var earlierItems = new List<NotificationRowItem>();
-
-        foreach (var dto in _loadedDtos)
-        {
-            var local = dto.CreatedAtUtc.Kind == DateTimeKind.Utc
-                ? dto.CreatedAtUtc.ToLocalTime()
-                : dto.CreatedAtUtc;
-            var itemDate = DateOnly.FromDateTime(local);
-
-            var row = new NotificationRowItem(dto);
-            if (itemDate >= today)
-            {
-                todayItems.Add(row);
-            }
-            else
-            {
-                earlierItems.Add(row);
-            }
-        }
-
-        if (todayItems.Count > 0)
-        {
-            Groups.Add(new NotificationGroup("Notifications_Group_Today", todayItems));
-        }
-
-        if (earlierItems.Count > 0)
-        {
-            Groups.Add(new NotificationGroup("Notifications_Group_Earlier", earlierItems));
-        }
+        AppendDtosToGroups(_loadedDtos);
     }
 
     private async Task NavigateToTargetAsync(NotificationTargetType? targetType, string? targetId)
