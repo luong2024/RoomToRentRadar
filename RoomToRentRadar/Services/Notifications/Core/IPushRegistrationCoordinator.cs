@@ -8,6 +8,8 @@ public interface IPushRegistrationCoordinator
 {
     bool IsPushEnabled { get; }
 
+    bool LastPermissionDenied { get; }
+
     Task SyncOnSignedInAsync(CancellationToken ct = default);
 
     Task<bool> SetPushEnabledAsync(bool enabled, CancellationToken ct = default);

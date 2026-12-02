@@ -40,6 +40,8 @@ public sealed class PushRegistrationCoordinator : IPushRegistrationCoordinator
         }
     }
 
+    public bool LastPermissionDenied { get; private set; }
+
     public async Task SyncOnSignedInAsync(CancellationToken ct = default)
     {
         if (!IsPushEnabled)
