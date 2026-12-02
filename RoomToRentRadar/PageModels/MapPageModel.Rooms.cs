@@ -87,6 +87,12 @@ public partial class MapPageModel
     /// </summary>
     public bool HandleBack()
     {
+        if (Detail is { IsHouseRulesSheetOpen: true })
+        {
+            Detail.CloseHouseRulesSheetCommand.Execute(null);
+            return true;
+        }
+
         if (IsDirecting)
         {
             return Directions.HandleBack();
@@ -184,6 +190,17 @@ public partial class MapPageModel
         }
 
         return Task.CompletedTask;
+    }
+
+    [RelayCommand(AllowConcurrentExecutions = true)]
+    private Task ContactRoomAsync()
+    {
+        if (Detail is { IsContentVisible: true } detail && detail.TryOpenHouseRulesSheet())
+        {
+            return Task.CompletedTask;
+        }
+
+        return DragSheetUpAsync();
     }
 
     [RelayCommand(AllowConcurrentExecutions = true)]

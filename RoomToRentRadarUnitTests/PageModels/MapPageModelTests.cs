@@ -37,6 +37,7 @@ public partial class MapPageModelTests
     private MapPageModel _model = null!;
     private IShareService _share = null!;
     private ISessionStore _sessionStore = null!;
+    private IHouseRulesAcknowledgement _houseRulesAcknowledgement = null!;
 
     [SetUp]
     public void SetUp()
@@ -69,6 +70,8 @@ public partial class MapPageModelTests
         _preferences.SetString("map.locationExplained", "1");
         _share = Substitute.For<IShareService>();
         _sessionStore = Substitute.For<ISessionStore>();
+        _houseRulesAcknowledgement = Substitute.For<IHouseRulesAcknowledgement>();
+        _houseRulesAcknowledgement.HasSeen(Arg.Any<string>()).Returns(true);
         _roomDetails = Substitute.For<IRoomDetailGateway>();
         _roomDetails.GetRoomDetailAsync(Arg.Any<string>(), Arg.Any<string?>(), Arg.Any<CancellationToken>())
             .Returns(call => _rooms.GetRoomDetailAsync(
@@ -1307,11 +1310,93 @@ public partial class MapPageModelTests
         });
     }
 
+    [Test]
+    public async Task ContactRoomCommand_OpensSheetWhenUnseenAndExpandsWhenSeenOrLoading()
+    {
+        _sessionStore.HasValidTokenAsync().Returns(true);
+        _houseRulesAcknowledgement.HasSeen("a").Returns(false);
+        var rules = new HouseRulesDto(
+            "22:00", "06:00", "23:30", GuestPolicy.DaytimeOnly, null,
+            CookingPolicy.SharedKitchenOnly, true, null, false, false, null, 1, DateTime.UtcNow);
+        var roomWithRules = Detail("a") with { HouseRules = rules };
+
+        await OpenWithRoomsAsync();
+        await TapPinAsync("a");
+
+        // 1. Detail still loading -> falls back to expanding sheet
+        var pendingDetail = new TaskCompletionSource<RoomDetailDto>();
+        _rooms.GetRoomDetailAsync("a", Arg.Any<string?>(), Arg.Any<CancellationToken>())
+            .Returns(pendingDetail.Task);
+        var openTask = _model.OpenDetailsCommand.ExecuteAsync(null);
+        await _model.ContactRoomCommand.ExecuteAsync(null);
+        Assert.That(_model.Panel, Is.EqualTo(MapPanel.FullDetails));
+
+        pendingDetail.SetResult(roomWithRules);
+        await openTask;
+        _model.HandleBack(); // FullDetails -> Details
+        Assert.That(_model.Panel, Is.EqualTo(MapPanel.Details));
+
+        // 2. Detail loaded & unseen -> opens house rules sheet and stays on Details
+        await _model.ContactRoomCommand.ExecuteAsync(null);
+        Assert.Multiple(() =>
+        {
+            Assert.That(_model.Detail!.IsHouseRulesSheetOpen, Is.True);
+            Assert.That(_model.Panel, Is.EqualTo(MapPanel.Details));
+        });
+
+        // 3. After closing & seen -> ContactRoomCommand expands to FullDetails without sheet
+        _model.Detail!.CloseHouseRulesSheet();
+        _houseRulesAcknowledgement.HasSeen("a").Returns(true);
+        await _model.ContactRoomCommand.ExecuteAsync(null);
+        Assert.Multiple(() =>
+        {
+            Assert.That(_model.Detail.IsHouseRulesSheetOpen, Is.False);
+            Assert.That(_model.Panel, Is.EqualTo(MapPanel.FullDetails));
+        });
+    }
+
+    [Test]
+    public async Task HandleBack_AndCloseRoom_CloseHouseRulesSheetSafely()
+    {
+        _sessionStore.HasValidTokenAsync().Returns(true);
+        _houseRulesAcknowledgement.HasSeen("a").Returns(false);
+        var rules = new HouseRulesDto(
+            "22:00", "06:00", "23:30", GuestPolicy.DaytimeOnly, null,
+            CookingPolicy.SharedKitchenOnly, true, null, false, false, null, 1, DateTime.UtcNow);
+        _rooms.GetRoomDetailAsync("a", Arg.Any<string?>(), Arg.Any<CancellationToken>())
+            .Returns(Task.FromResult(Detail("a") with { HouseRules = rules }));
+
+        await OpenWithRoomsAsync();
+        await TapPinAsync("a");
+        await _model.OpenDetailsCommand.ExecuteAsync(null);
+        await _model.ContactRoomCommand.ExecuteAsync(null);
+        Assert.That(_model.Detail!.IsHouseRulesSheetOpen, Is.True);
+
+        // First Back closes only the house rules sheet, leaving Details open
+        bool handled = _model.HandleBack();
+        Assert.Multiple(() =>
+        {
+            Assert.That(handled, Is.True);
+            Assert.That(_model.Detail.IsHouseRulesSheetOpen, Is.False);
+            Assert.That(_model.Panel, Is.EqualTo(MapPanel.Details));
+        });
+
+        // Reopen sheet, then CloseRoom drops Detail completely
+        await _model.ContactRoomCommand.ExecuteAsync(null);
+        Assert.That(_model.Detail.IsHouseRulesSheetOpen, Is.True);
+        _model.CloseRoomCommand.Execute(null);
+        Assert.Multiple(() =>
+        {
+            Assert.That(_model.Panel, Is.EqualTo(MapPanel.None));
+            Assert.That(_model.Detail, Is.Null);
+        });
+    }
+
     // ----------------------------------------------------------------- helpers
 
     private MapPageModel CreateModel() => new(
         _rooms, _campus, _criteria, _session, _navigation, _location, _preferences, _share,
-        () => new RoomDetailPageModel(_roomDetails, _travelTimes, _sessionStore, _navigation, Substitute.For<IDeviceActions>(), Substitute.For<IHouseRulesAcknowledgement>()),
+        () => new RoomDetailPageModel(_roomDetails, _travelTimes, _sessionStore, _navigation, Substitute.For<IDeviceActions>(), _houseRulesAcknowledgement),
         Substitute.For<IDirectionsGateway>(), Substitute.For<IScreenService>(), TimeSpan.Zero);
 
     private void Grant(GeoPoint position)

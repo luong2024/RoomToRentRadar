@@ -164,7 +164,7 @@
                         <!-- The contact buttons sit at the bottom of the full sheet. -->
                         <VerticalStackLayout Grid.Column="3" Spacing="{StaticResource Space4}">
                             <Button Style="{StaticResource SheetAction}"
-                                    Command="{Binding DragSheetUpCommand}"
+                                    Command="{Binding ContactRoomCommand}"
                                     SemanticProperties.Description="{strings:LocalizedStrings Key=Map_Contact}">
                                 <Button.ImageSource>
                                     <FontImageSource FontFamily="{x:Static fonts:FluentUI.FontFamily}"
