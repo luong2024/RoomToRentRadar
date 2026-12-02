@@ -157,10 +157,17 @@ public class FavouriteCoordinatorTests
         _sut.TrackRoomState("room-1", isFavourite: true);
         _gateway.RemoveFavouriteAsync("room-1", Arg.Any<CancellationToken>())
             .ThrowsAsync(new HttpRequestException("Network error"));
+        var errorShown = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        _feedback.ShowErrorAsync("Fav_Error_SyncFailed", Arg.Any<CancellationToken>())
+            .Returns(_ =>
+            {
+                errorShown.TrySetResult();
+                return Task.CompletedTask;
+            });
 
         await _sut.RemoveWithUndoAsync("room-1", "Room 1");
         _delayProvider.CompleteAll();
-        await Task.Yield();
+        await errorShown.Task.WaitAsync(TimeSpan.FromSeconds(2));
 
         Assert.That(_sut.IsFavourite("room-1"), Is.True);
         await _feedback.Received(1).ShowErrorAsync("Fav_Error_SyncFailed", Arg.Any<CancellationToken>());

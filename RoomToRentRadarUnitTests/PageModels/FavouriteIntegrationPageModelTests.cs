@@ -157,14 +157,30 @@ public class FavouriteIntegrationPageModelTests
         ListingStatus.Available, null, 21.5851, 105.8066, null, isFavourite);
 
     private static RoomDetailDto SampleDetail(string id, bool isFavourite) => new(
-        id, $"Room {id}", "Desc", 2_500_000, 2_500_000, 25, RoomType.BoardingRoom, 2,
-        Furnishing.Full, ListingStatus.Available, true, null,
-        new RoomLocationDto("Address", "ICTU", 1.0, 21.5851, 105.8066),
-        new RoomUtilitiesDto(3500, 15000, 100000, 0, null),
-        [], new RoomSafetyDto(4, true, true, true, true),
-        new RoomHouseRulesDto("22:00 - 06:00", "Allowed", "Allowed", "Free", null),
-        new LandlordSummaryDto("ll-1", "Landlord", true, new DateTime(2025, 1, 1, 0, 0, 0, DateTimeKind.Utc), null),
-        [], isFavourite, DateTime.UtcNow, 1);
+        Id: id,
+        Title: $"Room {id}",
+        Description: "Desc",
+        RoomType: RoomType.BoardingRoom,
+        Status: ListingStatus.Available,
+        IsVerified: true,
+        MonthlyRentVnd: 2_500_000,
+        DepositVnd: 2_500_000,
+        AreaM2: 25,
+        MaxOccupants: 2,
+        Furnishing: Furnishing.Full,
+        AvailableFrom: null,
+        Address: new AddressDto("Address", "Quyet Thang", "Thai Nguyen"),
+        Location: new GeoPointDto(21.5851, 105.8066),
+        DistanceKm: 1.0,
+        Utilities: new UtilitiesView(3500, 100000, WaterPriceUnit.PerPerson, 0, 50000, null, 2_950_000),
+        Amenities: [Amenity.Wifi],
+        Safety: new SafetyDto(4, true, [SafetyFeature.Cctv]),
+        HouseRules: null,
+        Photos: [],
+        Landlord: new LandlordContactDto("ll-1", "Landlord", true, new DateTime(2025, 1, 1, 0, 0, 0, DateTimeKind.Utc), null, null),
+        IsFavourite: isFavourite,
+        PublishedAtUtc: DateTime.UtcNow.AddDays(-5),
+        LastUpdatedAtUtc: DateTime.UtcNow);
 
     private sealed class ManualDelayProvider : IDelayProvider
     {
