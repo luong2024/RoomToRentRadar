@@ -672,6 +672,43 @@ public class CreateListingViewModelTests
         Assert.That(invoked, Is.True);
     }
 
+    [Test]
+    public async Task SubmitListing_WhileInFlight_ExposesIsSubmittingForLoadingOverlayAndBlocksGoBack()
+    {
+        FillValidFormData();
+        var gate = new TaskCompletionSource<CreateListingResult>(TaskCreationOptions.RunContinuationsAsynchronously);
+        var backInvoked = false;
+        _viewModel.NavigationBackHandler = () =>
+        {
+            backInvoked = true;
+            return Task.CompletedTask;
+        };
+
+        _mockCreateListingService
+            .Setup(s => s.CreateListingAsync(It.IsAny<CreateListingRequest>(), It.IsAny<CancellationToken>()))
+            .Returns(gate.Task);
+
+        var submitTask = _viewModel.SubmitListingCommand.ExecuteAsync(null);
+        await _viewModel.GoBackCommand.ExecuteAsync(null);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(_viewModel.IsSubmitting, Is.True);
+            Assert.That(_viewModel.CanSubmit, Is.False);
+            Assert.That(backInvoked, Is.False);
+        });
+
+        gate.SetResult(CreateListingResult.Success("listing-loading-1"));
+        await submitTask;
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(_viewModel.IsSubmitting, Is.False);
+            Assert.That(_viewModel.CanSubmit, Is.True);
+            Assert.That(_viewModel.IsSuccess, Is.True);
+        });
+    }
+
     private void FillValidFormData()
     {
         _viewModel.Title = "Phòng trọ sinh viên khép kín gần cổng ICTU";

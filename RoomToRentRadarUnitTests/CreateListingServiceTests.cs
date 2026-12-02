@@ -513,6 +513,61 @@ public class CreateListingServiceTests
             It.IsAny<string>(), It.IsAny<MultipartFormDataContent>(), It.IsAny<CancellationToken>()), Times.Once);
     }
 
+    [TestCase("room.png", "", "image/png", TestName = "CreateListing_PngWithEmptyContentType_InfersImagePng")]
+    [TestCase("room.png", null, "image/png", TestName = "CreateListing_PngWithNullContentType_InfersImagePng")]
+    [TestCase("room.png", "application/octet-stream", "image/png", TestName = "CreateListing_PngWithOctetStream_InfersImagePng")]
+    [TestCase("room.jpg", "image/jpg; charset=utf-8", "image/jpeg", TestName = "CreateListing_JpgAlias_NormalizesToImageJpeg")]
+    public async Task CreateListingAsync_PhotoContentType_ResolvesCanonicalImageMimeType(
+        string fileName,
+        string? rawContentType,
+        string expectedContentType)
+    {
+        var photoBytes = new byte[] { 0x89, 0x50, 0x4E, 0x47 };
+        var request = CreateSampleRequest() with
+        {
+            Photos =
+            [
+                new ListingPhotoItem
+                {
+                    FilePath = fileName,
+                    FileName = fileName,
+                    FileSizeBytes = photoBytes.Length,
+                    ContentType = rawContentType!,
+                    ContentBytes = photoBytes
+                }
+            ]
+        };
+
+        string? capturedContentType = null;
+        _mockApiClient
+            .Setup(client => client.PostMultipartAsync<CreateListingApiResponse>(
+                "api/v1/landlord/listings",
+                It.IsAny<MultipartFormDataContent>(),
+                It.IsAny<CancellationToken>()))
+            .Returns(async (string _, MultipartFormDataContent multipart, CancellationToken _) =>
+            {
+                var photoPart = multipart.Single(p => p.Headers.ContentDisposition?.Name?.Trim('"') == "photos");
+                capturedContentType = photoPart.Headers.ContentType?.MediaType;
+                await Task.CompletedTask;
+                return new CreateListingApiResponse { ListingId = "listing-mime-1" };
+            });
+
+        var result = await _service.CreateListingAsync(request);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(result.IsSuccess, Is.True);
+            Assert.That(capturedContentType, Is.EqualTo(expectedContentType));
+        });
+    }
+
+    [Test]
+    public void ApiClient_DefaultTimeouts_GiveMultipartUploadsMoreTimeThanJsonRequests()
+    {
+        Assert.That(ApiClient.DefaultRequestTimeout, Is.EqualTo(TimeSpan.FromSeconds(15)));
+        Assert.That(ApiClient.DefaultMultipartTimeout, Is.GreaterThan(ApiClient.DefaultRequestTimeout));
+    }
+
     private static HttpClient CreateHttpClient(HttpStatusCode status, string payload) =>
         new(new ResponseHandler(status, payload)) { BaseAddress = new Uri("https://listing.example.test/") };
 
