@@ -163,7 +163,7 @@ builder.Services.AddTransientWithShellRoute<RoomDetailPage, RoomDetailPageModel>
 | Connectivity | `Connectivity.ConnectivityChanged` | ADR-004 |
 | Location (while in use) | `Permissions.LocationWhenInUse`, `Geolocation` | UC-06, UC-18, BR-LOC-01..02 |
 | Dialer / Zalo | `PhoneDialer`, `Launcher.OpenAsync("https://zalo.me/…")` | UC-16 |
-| Share image | `VisualElement.CaptureAsync()` + `Share.RequestAsync(ShareFileRequest)` | US10 AC3 |
+| Share image | SkiaSharp offscreen PNG rendering (`SkiaComparisonImageRenderer`) + `Share.RequestAsync(ShareFileRequest)` | US10 AC3 |
 | Photo picking | `MediaPicker` (multi-select where supported) | US08 |
 | SSO | `WebAuthenticator` | US13 |
 | Push | FCM plugin (ADR-010) | US07, US14 |

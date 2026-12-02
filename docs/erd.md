@@ -383,7 +383,7 @@ Separate file `roomtorentradar-cache.db3` in `FileSystem.AppDataDirectory`; sche
 | `CachedRoomDetails` | `RoomId` | JSON `RoomDetailDto`, `ETag`, `FetchedAtUtc` | last 50 viewed; 7 days |
 | `CachedFavourites` | `RoomId` | JSON `FavouriteDto` | mirror of server |
 | `PendingOperations` | `Id` | queued offline mutations (favourite add/remove, chat send) with `IdempotencyKey`, `CreatedAtUtc` | until sent |
-| `CompareTray` | `RoomId` | `AddedAtUtc` | — (BR-CPR-01) |
+| `CompareTray` | `RoomId` | `Title`, `AddedAtUtc` (cached title supports offline 4th-room replace dialog) | — (BR-CPR-01) |
 | `CachedConversations` / `CachedMessages` | `Id` | last 50 messages per conversation | 30 days |
 | `ListingDrafts` | `DraftId` | landlord wizard draft JSON (UC-30 A1) | 30 days |
 
