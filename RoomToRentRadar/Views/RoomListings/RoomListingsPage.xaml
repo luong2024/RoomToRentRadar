@@ -45,12 +45,12 @@
                         StrokeThickness="1"
                         VerticalOptions="Center"
                         WidthRequest="44">
-                        <Image Source="app_brand_logo.png" Aspect="AspectFit" />
+                        <Image Source="{StaticResource AppBrandLogo}" Aspect="AspectFit" />
                     </Border>
 
                     <!-- Title and Location in Center -->
                     <VerticalStackLayout Grid.Column="1" Spacing="2" VerticalOptions="Center">
-                        <HorizontalStackLayout Spacing="4" VerticalOptions="Center">
+                        <Grid ColumnDefinitions="Auto,*" ColumnSpacing="4" VerticalOptions="Center">
                             <Label
                                 FontFamily="{x:Static f:FluentUI.FontFamily}"
                                 FontSize="13"
@@ -58,21 +58,15 @@
                                 TextColor="{AppThemeBinding Light={StaticResource PrimaryBrand}, Dark={StaticResource PrimaryBrandDark}}"
                                 VerticalOptions="Center" />
                             <Label
-                                FontAttributes="Bold"
-                                FontFamily="OpenSansSemibold"
-                                FontSize="12"
+                                Grid.Column="1"
+                                Style="{StaticResource MainScreenAccentCaption}"
                                 Text="{loc:Translate Campus_Location}"
-                                TextColor="{AppThemeBinding Light={StaticResource PrimaryBrand}, Dark={StaticResource PrimaryBrandDark}}"
                                 VerticalOptions="Center" />
-                        </HorizontalStackLayout>
+                        </Grid>
                         <Label
-                            FontAttributes="Bold"
-                            FontFamily="OpenSansSemibold"
-                            FontSize="20"
-                            LineBreakMode="TailTruncation"
-                            MaxLines="1"
-                            Text="{Binding Title}"
-                            TextColor="{AppThemeBinding Light={StaticResource TextPrimarySlate}, Dark={StaticResource TextPrimarySlateDark}}" />
+                            Style="{StaticResource MainScreenTitle}"
+                            LineBreakMode="WordWrap"
+                            Text="{Binding Title}" />
                     </VerticalStackLayout>
 
                     <!-- Header actions for notifications and posting listings -->
@@ -156,11 +150,8 @@
 
                 <!-- Live Result Summary Text -->
                 <Label
-                    FontSize="12.5"
-                    LineBreakMode="TailTruncation"
-                    MaxLines="1"
-                    Text="{Binding ResultSummaryText}"
-                    TextColor="{AppThemeBinding Light={StaticResource TextSecondarySlate}, Dark={StaticResource TextSecondarySlateDark}}" />
+                    Style="{StaticResource Caption}"
+                    Text="{Binding ResultSummaryText}" />
 
                 <!-- 2. Search Bar + Separate Filter Button (SlidersHorizontal) -->
                 <Grid ColumnDefinitions="*,Auto" ColumnSpacing="10" VerticalOptions="Center">
@@ -672,12 +663,9 @@
 
                         <!-- Title -->
                         <Label
-                            FontAttributes="Bold"
-                            FontFamily="OpenSansSemibold"
-                            FontSize="20"
+                            Style="{StaticResource MainScreenTitle}"
                             HorizontalTextAlignment="Center"
-                            Text="{loc:Translate State_EmptyTitle}"
-                            TextColor="{AppThemeBinding Light={StaticResource TextPrimarySlate}, Dark={StaticResource TextPrimarySlateDark}}" />
+                            Text="{loc:Translate State_EmptyTitle}" />
 
                         <!-- Description -->
                         <Label
@@ -803,12 +791,9 @@
 
                         <!-- Error Title -->
                         <Label
-                            FontAttributes="Bold"
-                            FontFamily="OpenSansSemibold"
-                            FontSize="20"
+                            Style="{StaticResource MainScreenTitle}"
                             HorizontalTextAlignment="Center"
-                            Text="{loc:Translate State_ErrorTitle}"
-                            TextColor="{AppThemeBinding Light={StaticResource TextPrimarySlate}, Dark={StaticResource TextPrimarySlateDark}}" />
+                            Text="{loc:Translate State_ErrorTitle}" />
 
                         <!-- Error Description Message -->
                         <Label
@@ -822,17 +807,13 @@
                         <Button
                             Margin="0,8,0,0"
                             Padding="24,12"
-                            BackgroundColor="{AppThemeBinding Light={StaticResource PrimaryBrand}, Dark={StaticResource PrimaryBrandDark}}"
                             Command="{Binding RetryCommand}"
                             CornerRadius="16"
-                            FontAttributes="Bold"
-                            FontFamily="OpenSansSemibold"
-                            FontSize="14"
+                            Style="{StaticResource MainScreenPrimaryAction}"
                             HorizontalOptions="Center"
                             MinimumHeightRequest="48"
                             MinimumWidthRequest="160"
-                            Text="{loc:Translate Action_Retry}"
-                            TextColor="{AppThemeBinding Light={StaticResource White}, Dark={StaticResource PageBackgroundDark}}" />
+                            Text="{loc:Translate Action_Retry}" />
                     </VerticalStackLayout>
                 </ScrollView>
 

@@ -171,9 +171,7 @@
                 <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8" VerticalOptions="Center">
                     <Label
                         Grid.Column="0"
-                        FontAttributes="Bold"
-                        FontFamily="OpenSansSemibold"
-                        FontSize="20"
+                        Style="{StaticResource MainScreenTitle}"
                         LineBreakMode="TailTruncation"
                         MaxLines="1"
                         Text="{Binding FormattedPrice}"
@@ -236,14 +234,11 @@
 
                 <!-- Row 2: Two-Line Property Title -->
                 <Label
-                    FontAttributes="Bold"
-                    FontFamily="OpenSansSemibold"
-                    FontSize="16"
+                    Style="{StaticResource MainScreenSectionTitle}"
                     LineBreakMode="TailTruncation"
                     LineHeight="1.25"
                     MaxLines="2"
-                    Text="{Binding Title}"
-                    TextColor="{AppThemeBinding Light={StaticResource TextPrimarySlate}, Dark={StaticResource TextPrimarySlateDark}}" />
+                    Text="{Binding Title}" />
 
                 <!-- Row 3: Location with MapPin Icon -->
                 <Grid ColumnDefinitions="Auto,*" ColumnSpacing="6" VerticalOptions="Center">
