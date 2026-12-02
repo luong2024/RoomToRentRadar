@@ -172,13 +172,6 @@ public sealed class CosmosContainer<T> : ICosmosContainer<T> where T : class
         return results;
     }
 
-    public Task<IReadOnlyList<T>> QueryAsync(
-        Func<T, bool> predicate,
-        CancellationToken cancellationToken = default)
-    {
-        throw new NotSupportedException("In-memory predicates are for the in-memory test container. Use QueryDefinition for Cosmos DB.");
-    }
-
     public async Task ExecuteBatchAsync(
         string partitionKey,
         IReadOnlyList<CosmosBatchOperation<T>> operations,

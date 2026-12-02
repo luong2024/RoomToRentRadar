@@ -1088,51 +1088,37 @@ When multiple developers work on related features:
 
 ## 9.1. Branching Strategy
 
-Use a consistent branching strategy.
-
-Suggested branches:
+Create a branch for each backlog task from the team's agreed integration branch. Use this naming format.
 
 ```text
-main
-develop
-
-feature/<feature-name>
-fix/<issue-name>
-refactor/<scope>
-docs/<document-name>
+task/<user-story-id>-<task-id>-<short_description>
 ```
 
-Examples:
+Use the exact User Story and Task IDs from the backlog. Write the description in lowercase and separate words with underscores.
 
 ```text
-feature/room-listings
-feature/booking
-feature/payment-integration
-fix/room-search-validation
-docs/api-contract
+task/US20-T20.1-redesign_bottom_navigation
+task/US20-T20.2-unify_app_branding_and_typography
 ```
 
 The team should agree on the exact branch protection settings before implementation.
 
 ## 9.2. Commit Convention
 
-Use meaningful commit messages.
+Each commit must reference exactly one User Story and one Task from that story. Include both IDs in the commit subject and keep the changes within that task. A task can have multiple commits with the same pair of IDs.
 
-Suggested format:
+Commit incrementally on the task branch. Make a small commit as soon as a coherent, reviewable part of the task is ready. Include the tests that belong to that change and run the relevant checks before committing. Keep the intermediate commits on the branch for review throughout the task.
 
 ```text
-<type>(<scope>): <description>
+<type>(<user-story-id>/<task-id>): <description>
 ```
 
 Examples:
 
 ```text
-feat(room-listings): add room search endpoint
-feat(authentication): implement login screen
-fix(booking): prevent invalid booking transition
-refactor(persistence): isolate cosmos repository mapping
-docs(api): update room listing contract
-test(booking): add booking validation tests
+feat(US20/T20.1): redesign bottom navigation
+fix(US20/T20.1): preserve Favorites when returning from room details
+test(US20/T20.1): cover bottom navigation selection
 ```
 
 Suggested types:

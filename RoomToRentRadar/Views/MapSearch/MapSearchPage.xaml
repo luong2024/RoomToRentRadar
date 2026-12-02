@@ -2,6 +2,8 @@
 <ContentPage xmlns="http://schemas.microsoft.com/dotnet/2021/maui"
              xmlns:x="http://schemas.microsoft.com/winfx/2009/xaml"
              xmlns:local="clr-namespace:RoomToRentRadar.Views.MapSearch"
+             xmlns:sharedViews="clr-namespace:RoomToRentRadar.Views"
+             xmlns:routes="clr-namespace:RoomToRentRadar.Core.Constants"
              xmlns:f="clr-namespace:Fonts"
              xmlns:vm="clr-namespace:RoomToRentRadar.ViewModels.MapSearch"
              x:Class="RoomToRentRadar.Views.MapSearch.MapSearchPage"
@@ -26,7 +28,7 @@
         </Style>
     </ContentPage.Resources>
 
-    <Grid>
+    <Grid RowDefinitions="*,Auto">
         <!-- Layer 0: Base Google Map (Edge-to-edge full screen) -->
         <local:MapSearchMap x:Name="SearchMap"
                   IsShowingUser="True"
@@ -213,5 +215,11 @@
                 </HorizontalStackLayout>
             </Border>
         </VerticalStackLayout>
+
+        <sharedViews:BottomNavigationView
+            x:Name="BottomNavigation"
+            Grid.Row="1"
+            IsEnabled="{Binding CanSwitchBottomTabs}"
+            SelectedTab="{x:Static routes:AppRoutes.MapSearch}" />
     </Grid>
 </ContentPage>

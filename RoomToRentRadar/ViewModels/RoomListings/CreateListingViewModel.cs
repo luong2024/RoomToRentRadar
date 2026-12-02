@@ -7,6 +7,7 @@ using RoomToRentRadar.Models.MapSearch;
 using RoomToRentRadar.Models.RoomListings;
 using RoomToRentRadar.Resources.Strings;
 using RoomToRentRadar.Services.RoomListings;
+using RoomToRentRadar.Shared.Services;
 
 namespace RoomToRentRadar.ViewModels.RoomListings;
 
@@ -473,20 +474,20 @@ public partial class CreateListingViewModel : ObservableObject
             return;
         }
 
-        if (Shell.Current != null)
+        if (Shell.Current is { } shell)
         {
-            if (Shell.Current.Navigation?.NavigationStack?.Count > 1)
+            if (shell.Navigation?.NavigationStack?.Count > 1)
             {
                 try
                 {
-                    await Shell.Current.Navigation.PopAsync();
+                    await shell.Navigation.PopAsync();
                     return;
                 }
                 catch
                 {
                     try
                     {
-                        await Shell.Current.GoToAsync("..");
+                        await shell.GoToAsync("..");
                         return;
                     }
                     catch
@@ -498,11 +499,11 @@ public partial class CreateListingViewModel : ObservableObject
 
             try
             {
-                await Shell.Current.GoToAsync($"//{Core.Constants.AppRoutes.RoomListings}");
+                await shell.GoToAsync($"//{Core.Constants.AppRoutes.RoomListings}");
             }
             catch
             {
-                await Shell.Current.GoToAsync($"//{Core.Constants.AppRoutes.Home}");
+                await ShellNavigationService.NavigateAsync(shell, Core.Constants.AppRoutes.Explore);
             }
         }
     }

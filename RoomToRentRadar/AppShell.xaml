@@ -195,14 +195,6 @@
     </Shell.ItemTemplate>
 
     <ShellContent
-        x:Name="HomeShellContent"
-        Title="{loc:Translate Nav_Home}"
-        Icon="{StaticResource IconNavHome}"
-        Route="home"
-        SemanticProperties.Description="{loc:Translate Nav_Home}"
-        SemanticProperties.Hint="{loc:Translate Nav_Home_Hint}" />
-
-    <ShellContent
         x:Name="RoomListingsShellContent"
         Title="{loc:Translate Nav_Rooms}"
         Icon="{StaticResource IconNavRooms}"

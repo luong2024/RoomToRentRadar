@@ -192,7 +192,7 @@ public partial class AuthViewModel : ObservableObject
     public async Task SkipAuthAsync()
     {
         ReturnUrl = null;
-        await _navigationService.GoToAsync($"//{AppRoutes.Home}");
+        await _navigationService.GoToAsync(AppRoutes.Explore);
     }
 
     [RelayCommand]
