@@ -22,6 +22,7 @@ public sealed class SqliteDeviceRegistrationRepository : IDeviceRegistrationRepo
     {
         ArgumentNullException.ThrowIfNull(registration);
 
+        using var gate = await SqliteSharedConnectionGate.AcquireAsync(_dbContext, ct: ct).ConfigureAwait(false);
         using var lease = SqliteConnectionLease.Acquire(_dbContext);
         await using var cmd = lease.CreateCommand();
         cmd.CommandText = """
@@ -47,6 +48,7 @@ public sealed class SqliteDeviceRegistrationRepository : IDeviceRegistrationRepo
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(userId);
 
+        using var gate = await SqliteSharedConnectionGate.AcquireAsync(_dbContext, ct: ct).ConfigureAwait(false);
         using var lease = SqliteConnectionLease.Acquire(_dbContext);
         await using var cmd = lease.CreateCommand();
         cmd.CommandText = "DELETE FROM DeviceRegistrations WHERE InstallationId = @installationId AND UserId = @userId;";
@@ -60,6 +62,7 @@ public sealed class SqliteDeviceRegistrationRepository : IDeviceRegistrationRepo
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(userId);
 
+        using var gate = await SqliteSharedConnectionGate.AcquireAsync(_dbContext, ct: ct).ConfigureAwait(false);
         using var lease = SqliteConnectionLease.Acquire(_dbContext);
         await using var cmd = lease.CreateCommand();
         cmd.CommandText = """
@@ -95,6 +98,7 @@ public sealed class SqliteDeviceRegistrationRepository : IDeviceRegistrationRepo
             return new Dictionary<string, IReadOnlyList<DeviceRegistration>>(StringComparer.Ordinal);
         }
 
+        using var gate = await SqliteSharedConnectionGate.AcquireAsync(_dbContext, ct: ct).ConfigureAwait(false);
         using var lease = SqliteConnectionLease.Acquire(_dbContext);
         await using var cmd = lease.CreateCommand();
         var placeholders = new string[distinct.Length];
@@ -141,6 +145,7 @@ public sealed class SqliteDeviceRegistrationRepository : IDeviceRegistrationRepo
             return;
         }
 
+        using var gate = await SqliteSharedConnectionGate.AcquireAsync(_dbContext, alwaysSerialize: true, ct).ConfigureAwait(false);
         using var lease = SqliteConnectionLease.Acquire(_dbContext);
         await using var cmd = lease.CreateCommand();
         var placeholders = new string[distinct.Length];

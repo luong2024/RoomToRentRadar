@@ -1,3 +1,4 @@
+using System.Collections.Concurrent;
 using RoomToRentRadar.Application.Localization;
 using RoomToRentRadar.Domain.Aggregates;
 using RoomToRentRadar.Domain.Entities;
@@ -160,41 +161,57 @@ public sealed class MatchListingAlertsUseCase : IMatchListingAlertsUseCase
             }
         }
 
-        // Phase 2: dispatch pushes in bounded parallel so retries share the backoff window (BR-ALR-03, UC-09 E1).
+        // Phase 2: dispatch pushes in bounded parallel, then apply DB updates sequentially to avoid SQLite contention (BR-ALR-03, UC-09 E1).
         if (pendingPushes.Count > 0)
         {
-            await Parallel.ForEachAsync(
-                pendingPushes,
-                new ParallelOptions { MaxDegreeOfParallelism = 4, CancellationToken = ct },
-                async (dispatch, token) =>
-                {
-                    var pushed = false;
-                    try
-                    {
-                        pushed = await SendPushWithRetryAsync(dispatch.Tokens, dispatch.Message, token).ConfigureAwait(false);
-                    }
-                    catch (OperationCanceledException) when (!pushed)
-                    {
-                        await DowngradeWasPushedBestEffortAsync(dispatch.SavedSearchId, dispatch.RoomId).ConfigureAwait(false);
-                        throw;
-                    }
+            var invalidTokensToDelete = new ConcurrentBag<string>();
+            var failedReservations = new ConcurrentBag<(string SavedSearchId, string RoomId)>();
 
-                    if (!pushed)
+            try
+            {
+                await Parallel.ForEachAsync(
+                    pendingPushes,
+                    new ParallelOptions { MaxDegreeOfParallelism = 4, CancellationToken = ct },
+                    async (dispatch, token) =>
                     {
-                        await _alertLogRepository.UpdateWasPushedAsync(dispatch.SavedSearchId, dispatch.RoomId, wasPushed: false, token).ConfigureAwait(false);
-                    }
-                }).ConfigureAwait(false);
+                        var pushed = false;
+                        try
+                        {
+                            pushed = await SendPushWithRetryAsync(dispatch.Tokens, dispatch.Message, invalidTokensToDelete, token)
+                                .ConfigureAwait(false);
+                        }
+                        catch (OperationCanceledException) when (!pushed)
+                        {
+                            failedReservations.Add((dispatch.SavedSearchId, dispatch.RoomId));
+                            throw;
+                        }
+
+                        if (!pushed)
+                        {
+                            failedReservations.Add((dispatch.SavedSearchId, dispatch.RoomId));
+                        }
+                    }).ConfigureAwait(false);
+            }
+            catch (OperationCanceledException)
+            {
+                await FlushPostPushUpdatesBestEffortAsync(invalidTokensToDelete, failedReservations).ConfigureAwait(false);
+                throw;
+            }
+
+            await FlushPostPushUpdatesAsync(invalidTokensToDelete, failedReservations, ct).ConfigureAwait(false);
         }
 
         return alertedCount;
     }
 
-    private async Task DowngradeWasPushedBestEffortAsync(string savedSearchId, string roomId)
+    private async Task FlushPostPushUpdatesBestEffortAsync(
+        ConcurrentBag<string> invalidTokensToDelete,
+        ConcurrentBag<(string SavedSearchId, string RoomId)> failedReservations)
     {
         using var cleanupCts = new CancellationTokenSource(TimeSpan.FromSeconds(2));
         try
         {
-            await _alertLogRepository.UpdateWasPushedAsync(savedSearchId, roomId, wasPushed: false, cleanupCts.Token).ConfigureAwait(false);
+            await FlushPostPushUpdatesAsync(invalidTokensToDelete, failedReservations, cleanupCts.Token).ConfigureAwait(false);
         }
         catch
         {
@@ -202,9 +219,30 @@ public sealed class MatchListingAlertsUseCase : IMatchListingAlertsUseCase
         }
     }
 
+    private async Task FlushPostPushUpdatesAsync(
+        ConcurrentBag<string> invalidTokensToDelete,
+        ConcurrentBag<(string SavedSearchId, string RoomId)> failedReservations,
+        CancellationToken ct)
+    {
+        var distinctInvalidTokens = invalidTokensToDelete
+            .Where(t => !string.IsNullOrWhiteSpace(t))
+            .Distinct(StringComparer.Ordinal)
+            .ToArray();
+        if (distinctInvalidTokens.Length > 0)
+        {
+            await _deviceRepository.DeleteByPushTokensAsync(distinctInvalidTokens, ct).ConfigureAwait(false);
+        }
+
+        foreach (var (savedSearchId, targetRoomId) in failedReservations)
+        {
+            await _alertLogRepository.UpdateWasPushedAsync(savedSearchId, targetRoomId, wasPushed: false, ct).ConfigureAwait(false);
+        }
+    }
+
     private async Task<bool> SendPushWithRetryAsync(
         List<string> tokens,
         PushMessage message,
+        ConcurrentBag<string> invalidTokensToDelete,
         CancellationToken ct)
     {
         var remainingTokens = new List<string>(tokens);
@@ -221,7 +259,11 @@ public sealed class MatchListingAlertsUseCase : IMatchListingAlertsUseCase
 
             if (result.InvalidTokens.Count > 0)
             {
-                await _deviceRepository.DeleteByPushTokensAsync(result.InvalidTokens, ct).ConfigureAwait(false);
+                foreach (var invalidToken in result.InvalidTokens)
+                {
+                    invalidTokensToDelete.Add(invalidToken);
+                }
+
                 var invalidSet = new HashSet<string>(result.InvalidTokens, StringComparer.Ordinal);
                 remainingTokens.RemoveAll(invalidSet.Contains);
             }

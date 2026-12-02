@@ -19,6 +19,7 @@ public sealed class SqliteAlertMatchingReadRepository : IAlertMatchingQueryRepos
 
     public async Task<IReadOnlyList<SavedSearch>> ListActiveSavedSearchesAsync(CancellationToken ct = default)
     {
+        using var gate = await SqliteSharedConnectionGate.AcquireAsync(_dbContext, ct: ct).ConfigureAwait(false);
         using var lease = SqliteConnectionLease.Acquire(_dbContext);
         await using var cmd = lease.CreateCommand();
         cmd.CommandText = $"""
@@ -41,6 +42,7 @@ public sealed class SqliteAlertMatchingReadRepository : IAlertMatchingQueryRepos
 
     public async Task<IReadOnlyList<string>> ListRecentlyPublishedRoomIdsAsync(DateTime publishedSinceUtc, CancellationToken ct = default)
     {
+        using var gate = await SqliteSharedConnectionGate.AcquireAsync(_dbContext, ct: ct).ConfigureAwait(false);
         using var lease = SqliteConnectionLease.Acquire(_dbContext);
         await using var cmd = lease.CreateCommand();
         cmd.CommandText = """
@@ -86,6 +88,7 @@ public sealed class SqliteAlertMatchingReadRepository : IAlertMatchingQueryRepos
             return new Dictionary<string, RecipientNotificationPreference>(StringComparer.Ordinal);
         }
 
+        using var gate = await SqliteSharedConnectionGate.AcquireAsync(_dbContext, ct: ct).ConfigureAwait(false);
         using var lease = SqliteConnectionLease.Acquire(_dbContext);
         await using var cmd = lease.CreateCommand();
         var placeholders = new string[distinct.Length];

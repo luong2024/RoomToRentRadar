@@ -22,6 +22,7 @@ public sealed class SqliteNotificationRepository : INotificationRepository
     {
         ArgumentNullException.ThrowIfNull(notification);
 
+        using var gate = await SqliteSharedConnectionGate.AcquireAsync(_dbContext, ct: ct).ConfigureAwait(false);
         using var lease = SqliteConnectionLease.Acquire(_dbContext);
         await using var cmd = lease.CreateCommand();
         cmd.CommandText = """
@@ -50,6 +51,7 @@ public sealed class SqliteNotificationRepository : INotificationRepository
         ArgumentException.ThrowIfNullOrWhiteSpace(userId);
         var offset = (pageNumber - 1) * pageSize;
 
+        using var gate = await SqliteSharedConnectionGate.AcquireAsync(_dbContext, ct: ct).ConfigureAwait(false);
         using var lease = SqliteConnectionLease.Acquire(_dbContext);
 
         int totalCount;
@@ -103,6 +105,7 @@ public sealed class SqliteNotificationRepository : INotificationRepository
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(userId);
 
+        using var gate = await SqliteSharedConnectionGate.AcquireAsync(_dbContext, ct: ct).ConfigureAwait(false);
         using var lease = SqliteConnectionLease.Acquire(_dbContext);
         await using var cmd = lease.CreateCommand();
         cmd.Parameters.AddWithValue("@userId", userId);
