@@ -175,7 +175,6 @@ public partial class SavedPageModel : BasePageModel
 
         if (dto is not null)
         {
-            _recentlyRemoved.Clear();
             _recentlyRemoved[roomId] = (item, dto, index);
             _loadedDtos.RemoveAt(dtoIndex);
         }
@@ -184,6 +183,13 @@ public partial class SavedPageModel : BasePageModel
         UpdateEmptyOrContentState();
 
         await _favouriteCoordinator.RemoveWithUndoAsync(item.Card.Id, item.Card.Title);
+
+        foreach (var staleKey in _recentlyRemoved.Keys
+            .Where(k => !string.Equals(k, roomId, StringComparison.Ordinal))
+            .ToList())
+        {
+            _recentlyRemoved.Remove(staleKey);
+        }
     }
 
     [RelayCommand]

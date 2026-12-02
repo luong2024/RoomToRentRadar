@@ -798,7 +798,10 @@ public partial class RoomDetailPageModel : ObservableObject, IDisposable
             var outcome = await _favouriteCoordinator.ToggleFavouriteAsync(Room.Id, Room.Title, IsFavourite);
             if (outcome == FavouriteToggleOutcome.RequiresSignIn)
             {
-                await _navigation.RequireSignInAsync($"{AppRoutes.RoomDetail}?roomId={Uri.EscapeDataString(Room.Id)}");
+                var returnRoute = string.IsNullOrWhiteSpace(CampusId)
+                    ? $"{AppRoutes.RoomDetail}?roomId={Uri.EscapeDataString(Room.Id)}"
+                    : $"{AppRoutes.RoomDetail}?roomId={Uri.EscapeDataString(Room.Id)}&campusId={Uri.EscapeDataString(CampusId)}";
+                await _navigation.RequireSignInAsync(returnRoute);
                 return;
             }
 
