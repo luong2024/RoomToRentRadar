@@ -36,6 +36,12 @@ public interface IRoomPhotoRepository
 
     Task<IReadOnlyList<RoomPhoto>> ListExpiredUnattachedAsync(DateTime cutoffUtc, CancellationToken ct = default);
 
+    /// <summary>
+    /// Distinct storage keys referenced by any photo row (<c>OriginalPath</c>, <c>MediumPath</c> or
+    /// <c>ThumbPath</c>). Used by the media reconciliation job (BR-MED-03).
+    /// </summary>
+    Task<IReadOnlyList<string>> ListReferencedStorageKeysAsync(CancellationToken ct = default);
+
     Task<IReadOnlyList<RoomPhoto>> ListByRoomAsync(string roomId, CancellationToken ct = default);
 
     Task<IReadOnlyList<RoomPhoto>> ListOwnedByIdsAsync(

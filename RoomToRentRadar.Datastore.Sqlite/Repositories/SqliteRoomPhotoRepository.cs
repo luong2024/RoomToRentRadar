@@ -120,6 +120,41 @@ public sealed class SqliteRoomPhotoRepository : IRoomPhotoRepository
         return await ReadPhotosAsync(cmd, ct);
     }
 
+    /// <summary>
+    /// BR-MED-03: every distinct storage key referenced by a photo row. The reconciliation job compares
+    /// this set with the files on disk; <c>UNION</c> already removes duplicates.
+    /// </summary>
+    public async Task<IReadOnlyList<string>> ListReferencedStorageKeysAsync(CancellationToken ct = default)
+    {
+        using var lease = SqliteConnectionLease.Acquire(_dbContext);
+        await using var cmd = lease.CreateCommand();
+        cmd.CommandText = """
+            SELECT OriginalPath FROM RoomPhotos
+            UNION
+            SELECT MediumPath FROM RoomPhotos
+            UNION
+            SELECT ThumbPath FROM RoomPhotos;
+            """;
+
+        var keys = new List<string>();
+        await using var reader = await cmd.ExecuteReaderAsync(ct);
+        while (await reader.ReadAsync(ct))
+        {
+            if (reader.IsDBNull(0))
+            {
+                continue;
+            }
+
+            var key = reader.GetString(0);
+            if (!string.IsNullOrWhiteSpace(key))
+            {
+                keys.Add(key);
+            }
+        }
+
+        return keys;
+    }
+
     public async Task<IReadOnlyList<RoomPhoto>> ListByRoomAsync(string roomId, CancellationToken ct = default)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(roomId);

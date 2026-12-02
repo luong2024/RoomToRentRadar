@@ -61,15 +61,32 @@ public class LocalDiskPhotoStorageAdapterTests
     }
 
     [Test]
-    public async Task SaveAsync_ExistingFile_OverwritesContent()
+    public async Task SaveAsync_ExistingKey_ThrowsAndDoesNotOverwrite()
     {
         var adapter = CreateAdapter();
-        await adapter.SaveAsync("rooms/p1/original.jpg", new MemoryStream([0x01, 0x02]));
-
-        await adapter.SaveAsync("rooms/p1/original.jpg", new MemoryStream([0x03, 0x04, 0x05]));
-
         var savedPath = Path.Combine(_rootPath, "rooms", "p1", "original.jpg");
-        Assert.That(File.ReadAllBytes(savedPath), Is.EqualTo(new byte[] { 0x03, 0x04, 0x05 }));
+        Directory.CreateDirectory(Path.GetDirectoryName(savedPath)!);
+        var existing = new byte[] { 0x01, 0x02 };
+        File.WriteAllBytes(savedPath, existing);
+
+        await Assert.ThatAsync(
+            async () => await adapter.SaveAsync("rooms/p1/original.jpg", new MemoryStream([0x03, 0x04, 0x05])),
+            Throws.TypeOf<IOException>());
+
+        Assert.That(File.ReadAllBytes(savedPath), Is.EqualTo(existing), "An existing key must never be overwritten.");
+    }
+
+    [Test]
+    public async Task SaveAsync_StreamFailsMidCopy_RemovesPartialFile()
+    {
+        var adapter = CreateAdapter();
+        var savedPath = Path.Combine(_rootPath, "rooms", "p1", "original.jpg");
+
+        await Assert.ThatAsync(
+            async () => await adapter.SaveAsync("rooms/p1/original.jpg", new FailingStream(bytesBeforeFailure: 16)),
+            Throws.TypeOf<IOException>());
+
+        Assert.That(File.Exists(savedPath), Is.False, "A failed write must not leave a partial file behind.");
     }
 
     [Test]
@@ -188,7 +205,7 @@ public class LocalDiskPhotoStorageAdapterTests
     }
 
     [Test]
-    public void AddInfrastructure_RegistersBothMediaPortsWithTheSameSettingsInstance()
+    public void AddInfrastructure_RegistersBothMediaPortsAndInventoryWithTheSameSettingsInstance()
     {
         var settings = new MediaSettings
         {
@@ -207,10 +224,68 @@ public class LocalDiskPhotoStorageAdapterTests
             Assert.That(
                 provider.GetRequiredService<IImageProcessorPort>(),
                 Is.InstanceOf<ByteLevelImageProcessorAdapter>());
+            Assert.That(
+                provider.GetRequiredService<IMediaInventoryPort>(),
+                Is.InstanceOf<LocalDiskMediaInventoryAdapter>());
             Assert.That(provider.GetRequiredService<MediaSettings>(), Is.SameAs(settings));
             Assert.That(
                 storage.GetPublicUrl("rooms/p1/original.jpg"),
                 Is.EqualTo("https://cdn.example.com/media/rooms/p1/original.jpg"));
         });
+    }
+
+    /// <summary>A source stream that yields a few bytes and then fails, simulating a disk error mid-copy.</summary>
+    private sealed class FailingStream : Stream
+    {
+        private int _remaining;
+
+        public FailingStream(int bytesBeforeFailure) => _remaining = bytesBeforeFailure;
+
+        public override bool CanRead => true;
+        public override bool CanSeek => false;
+        public override bool CanWrite => false;
+        public override long Length => throw new NotSupportedException();
+
+        public override long Position
+        {
+            get => throw new NotSupportedException();
+            set => throw new NotSupportedException();
+        }
+
+        public override void Flush()
+        {
+        }
+
+        public override int Read(byte[] buffer, int offset, int count)
+        {
+            if (_remaining <= 0)
+            {
+                throw new IOException("simulated write failure");
+            }
+
+            var written = Math.Min(_remaining, count);
+            _remaining -= written;
+            Array.Fill(buffer, (byte)0xAB, offset, written);
+            return written;
+        }
+
+        public override int Read(Span<byte> buffer)
+        {
+            if (_remaining <= 0)
+            {
+                throw new IOException("simulated write failure");
+            }
+
+            var written = Math.Min(_remaining, buffer.Length);
+            _remaining -= written;
+            buffer[..written].Fill(0xAB);
+            return written;
+        }
+
+        public override long Seek(long offset, SeekOrigin origin) => throw new NotSupportedException();
+
+        public override void SetLength(long value) => throw new NotSupportedException();
+
+        public override void Write(byte[] buffer, int offset, int count) => throw new NotSupportedException();
     }
 }

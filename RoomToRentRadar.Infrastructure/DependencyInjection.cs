@@ -54,6 +54,7 @@ public static class DependencyInjection
         services.AddSingleton(effectiveMediaSettings);
         services.AddSingleton<IPhotoStoragePort, LocalDiskPhotoStorageAdapter>();
         services.AddSingleton<IImageProcessorPort, ByteLevelImageProcessorAdapter>();
+        services.AddSingleton<IMediaInventoryPort, LocalDiskMediaInventoryAdapter>();
 
         // ADR-007 / US09: clock & OpenRouteService routing (mock off by default per GUARDRAILS §1.5.4).
         services.TryAddSingleton<IClock, SystemClock>();
