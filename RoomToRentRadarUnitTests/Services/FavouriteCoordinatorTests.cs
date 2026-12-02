@@ -218,6 +218,27 @@ public class FavouriteCoordinatorTests
         Assert.That(_sut.IsFavourite("room-9"), Is.False);
     }
 
+    [Test]
+    public async Task IsPendingRemoval_WhenDeleteIsInFlight_RemainsTrueAndBlocksReplaceFavouriteSet()
+    {
+        var deleteTcs = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        _gateway.RemoveFavouriteAsync("room-1", Arg.Any<CancellationToken>()).Returns(deleteTcs.Task);
+        _sut.TrackRoomState("room-1", isFavourite: true);
+
+        await _sut.RemoveWithUndoAsync("room-1", "Room 1");
+        var flushTask = _sut.FlushPendingRemovalsAsync();
+
+        Assert.That(_sut.IsPendingRemoval("room-1"), Is.True);
+        _sut.ReplaceFavouriteSet(["room-1"]);
+        _sut.TrackRoomState("room-1", isFavourite: true);
+        Assert.That(_sut.IsFavourite("room-1"), Is.False);
+
+        deleteTcs.SetResult();
+        await flushTask;
+
+        Assert.That(_sut.IsPendingRemoval("room-1"), Is.False);
+    }
+
     private sealed class ControlledDelayProvider : IDelayProvider
     {
         private readonly List<TaskCompletionSource> _pending = [];

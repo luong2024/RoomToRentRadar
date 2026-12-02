@@ -2,6 +2,7 @@ using System.Globalization;
 using RoomToRentRadar.Client.Adapters.Abstractions;
 using RoomToRentRadar.Client.Adapters.Abstractions.Rooms;
 using RoomToRentRadar.Domain.Enums;
+using RoomToRentRadar.Domain.ValueObjects;
 using RoomToRentRadar.PageModels;
 using RoomToRentRadar.Pages.Controls.Cards.Models;
 using RoomToRentRadar.Ports.Contracts.Common;
@@ -150,6 +151,58 @@ public class FavouriteIntegrationPageModelTests
 
         Assert.That(sut.SelectedRoom!.IsBookmarked, Is.True);
         await _favouriteGateway.Received(1).AddFavouriteAsync("room-1", Arg.Any<CancellationToken>());
+    }
+
+    [Test]
+    public async Task MapPageModel_ToggleSaveRoomCommand_WhenReopeningListOrReselectingPin_PreservesBookmarkedState()
+    {
+        var roomGateway = Substitute.For<IRoomGateway>();
+        roomGateway.SearchRoomsInAreaAsync(Arg.Any<AreaSearchRequest>(), Arg.Any<CancellationToken>())
+            .Returns(new AreaSearchResultDto([SampleRoom("room-1", isFavourite: false)], 1, false));
+        var campusSelection = Substitute.For<ICampusSelectionService>();
+        campusSelection.SelectedCampusId.Returns("ICTU");
+        campusSelection.GetCampusesAsync(Arg.Any<bool>(), Arg.Any<CancellationToken>())
+            .Returns([new CampusDto("ICTU", "ICTU", "ICTU", 21.5851, 105.8066, true)]);
+        var location = Substitute.For<ILocationService>();
+        var preferences = Substitute.For<IPreferencesStore>();
+        var share = Substitute.For<IShareService>();
+        var directions = Substitute.For<IDirectionsGateway>();
+        var screen = Substitute.For<IScreenService>();
+        var detailFactory = () => new RoomDetailPageModel(
+            Substitute.For<IRoomDetailGateway>(),
+            Substitute.For<IRoomTravelTimesGateway>(),
+            Substitute.For<ISessionStore>(),
+            _navigation,
+            Substitute.For<IDeviceActions>());
+
+        var sut = new MapPageModel(
+            roomGateway,
+            campusSelection,
+            new SearchCriteriaStore(),
+            _appSession,
+            _navigation,
+            location,
+            preferences,
+            share,
+            detailFactory,
+            directions,
+            screen,
+            favouriteCoordinator: _coordinator);
+
+        await sut.InitializeAsync();
+        await sut.SelectRadiusCommand.ExecuteAsync(sut.RadiusChips[0]);
+        await sut.TapPinCommand.ExecuteAsync(new PinCluster([sut.Scene.Pins.Single()]));
+        await sut.ToggleSaveRoomCommand.ExecuteAsync(null);
+        sut.CloseRoomCommand.Execute(null);
+
+        sut.ShowRoomListCommand.Execute(null);
+
+        Assert.That(sut.ListRooms, Has.Count.EqualTo(1));
+        Assert.That(sut.ListRooms[0].IsBookmarked, Is.True);
+        Assert.That(_coordinator.IsFavourite("room-1"), Is.True);
+
+        await sut.TapPinCommand.ExecuteAsync(new PinCluster([sut.Scene.Pins.Single()]));
+        Assert.That(sut.SelectedRoom!.IsBookmarked, Is.True);
     }
 
     private static RoomCardDto SampleRoom(string id, bool isFavourite) => new(

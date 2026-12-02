@@ -235,6 +235,38 @@ public class SavedPageModelTests
         Assert.That(_sut.State, Is.EqualTo(ViewState.Content));
     }
 
+    [Test]
+    public void RetryText_UsesValidStateRetryKeyInEnglishAndVietnamese()
+    {
+        Assert.That(_sut.RetryText, Is.EqualTo(AppResources.GetString("State_Retry")));
+        Assert.That(_sut.RetryText, Does.Not.StartWith("["));
+
+        LocalizedStrings.Instance.SetCulture(CultureInfo.GetCultureInfo("vi-VN"));
+
+        Assert.That(_sut.RetryText, Is.EqualTo(AppResources.GetString("State_Retry")));
+        Assert.That(_sut.RetryText, Does.Not.StartWith("["));
+    }
+
+    [Test]
+    public async Task RemoveFavouriteCommand_WhenConsecutiveRemovalFlushFails_RestoresPreviousItemToList()
+    {
+        _gateway.ListMyFavouritesAsync("ICTU", 1, 20, Arg.Any<CancellationToken>())
+            .Returns(new PagedResult<FavouriteDto>(
+            [
+                CreateFavourite("room-1", 2_500_000, ListingStatus.Available),
+                CreateFavourite("room-2", 3_000_000, ListingStatus.Available)
+            ], 2, 1, 20));
+        _gateway.RemoveFavouriteAsync("room-1", Arg.Any<CancellationToken>())
+            .ThrowsAsync(new HttpRequestException("Network error"));
+
+        await _sut.RefreshListCommand.ExecuteAsync(null);
+        await _sut.RemoveFavouriteCommand.ExecuteAsync("room-1");
+        await _sut.RemoveFavouriteCommand.ExecuteAsync("room-2");
+
+        Assert.That(_sut.Favourites.Select(f => f.Card.Id), Is.EqualTo(new[] { "room-1" }));
+        Assert.That(_sut.State, Is.EqualTo(ViewState.Content));
+    }
+
     private static FavouriteDto CreateFavourite(string id, long rent, ListingStatus status) =>
         new(
             new RoomCardDto(
