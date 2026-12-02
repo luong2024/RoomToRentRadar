@@ -7,6 +7,7 @@ using RoomToRentRadar.Core.Constants;
 using RoomToRentRadar.Core.Interfaces;
 using RoomToRentRadar.Core.Models.Authentication;
 using RoomToRentRadar.Models.MapSearch;
+using RoomToRentRadar.Shared.Services;
 using RoomToRentRadar.ViewModels.MapSearch;
 using RoomToRentRadar.Views.Authentication;
 #if ANDROID
@@ -59,6 +60,7 @@ public partial class MapSearchPage : ContentPage
         _savedAreaActions = new SavedMapAreaActions(
             this, viewModel, authenticationSession, MoveToSavedBoundary, SynchronizeMapSession);
         BindingContext = viewModel;
+        BottomNavigation.TabCommand = ShellNavigationService.CreateBottomTabCommand();
 
         viewModel.OnNavigateBackRequested = async () =>
         {
@@ -67,7 +69,7 @@ public partial class MapSearchPage : ContentPage
 
             try
             {
-                await shell.GoToAsync($"//{AppRoutes.Home}");
+                await ShellNavigationService.NavigateAsync(shell, AppRoutes.Explore);
             }
             catch (Exception ex)
             {
