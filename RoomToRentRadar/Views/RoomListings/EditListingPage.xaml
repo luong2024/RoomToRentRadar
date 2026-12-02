@@ -3,8 +3,8 @@
     x:Class="RoomToRentRadar.Views.RoomListings.EditListingPage"
     xmlns="http://schemas.microsoft.com/dotnet/2021/maui"
     xmlns:x="http://schemas.microsoft.com/winfx/2009/xaml"
-    xmlns:f="clr-namespace:Fonts"
     xmlns:converters="clr-namespace:RoomToRentRadar.Shared.Converters"
+    xmlns:f="clr-namespace:Fonts"
     xmlns:models="clr-namespace:RoomToRentRadar.Models.RoomListings"
     xmlns:vm="clr-namespace:RoomToRentRadar.ViewModels.RoomListings"
     x:Name="ThisEditPage"
@@ -25,34 +25,69 @@
                 Padding="{OnIdiom Phone='16,14,16,24', Tablet='24,20,24,32', Desktop='24,20,24,32'}"
                 HorizontalOptions="Fill"
                 MaximumWidthRequest="880"
-                Spacing="18">
+                Spacing="16">
 
-                <!-- Header -->
+                <!-- Header matching CreateListingPage & RoomDetailPage -->
                 <Grid ColumnDefinitions="Auto,*" ColumnSpacing="12" VerticalOptions="Center">
-                    <Button
+                    <Border
                         Grid.Column="0"
                         Padding="12,0"
                         BackgroundColor="{AppThemeBinding Light={StaticResource CardBackground}, Dark={StaticResource CardBackgroundDark}}"
-                        BorderColor="{AppThemeBinding Light={StaticResource BorderSubtle}, Dark={StaticResource BorderSubtleDark}}"
-                        BorderWidth="1"
-                        Command="{Binding GoBackCommand}"
-                        CornerRadius="12"
-                        FontAttributes="Bold"
-                        FontSize="13"
-                        HeightRequest="40"
-                        Text="← Back"
-                        TextColor="{AppThemeBinding Light={StaticResource TextPrimarySlate}, Dark={StaticResource TextPrimarySlateDark}}" />
+                        HeightRequest="44"
+                        MinimumHeightRequest="44"
+                        Stroke="{AppThemeBinding Light={StaticResource BorderSubtle}, Dark={StaticResource BorderSubtleDark}}"
+                        StrokeShape="RoundRectangle 14"
+                        StrokeThickness="1"
+                        VerticalOptions="Center">
+                        <Border.GestureRecognizers>
+                            <TapGestureRecognizer Command="{Binding GoBackCommand}" />
+                        </Border.GestureRecognizers>
+                        <HorizontalStackLayout
+                            CascadeInputTransparent="True"
+                            InputTransparent="True"
+                            Spacing="6"
+                            VerticalOptions="Center">
+                            <Label
+                                FontFamily="{x:Static f:FluentUI.FontFamily}"
+                                FontSize="18"
+                                InputTransparent="True"
+                                Text="{x:Static f:FluentUI.arrow_left_20_regular}"
+                                TextColor="{AppThemeBinding Light={StaticResource TextPrimarySlate}, Dark={StaticResource TextPrimarySlateDark}}"
+                                VerticalOptions="Center" />
+                            <Label
+                                FontAttributes="Bold"
+                                FontFamily="OpenSansSemibold"
+                                FontSize="13"
+                                InputTransparent="True"
+                                Text="Back"
+                                TextColor="{AppThemeBinding Light={StaticResource TextPrimarySlate}, Dark={StaticResource TextPrimarySlateDark}}"
+                                VerticalOptions="Center" />
+                        </HorizontalStackLayout>
+                    </Border>
 
-                    <VerticalStackLayout Grid.Column="1" Spacing="2" VerticalOptions="Center">
+                    <VerticalStackLayout Grid.Column="1" Spacing="4" VerticalOptions="Center">
                         <Label
                             FontAttributes="Bold"
-                            FontSize="18"
+                            FontFamily="OpenSansSemibold"
+                            FontSize="19"
                             Text="Edit Rental Listing"
                             TextColor="{AppThemeBinding Light={StaticResource TextPrimarySlate}, Dark={StaticResource TextPrimarySlateDark}}" />
-                        <Label
-                            FontSize="12.5"
-                            Text="{Binding CurrentStatusSummary}"
-                            TextColor="{AppThemeBinding Light={StaticResource TextSecondarySlate}, Dark={StaticResource TextSecondarySlateDark}}" />
+                        <Border
+                            Padding="10,4"
+                            BackgroundColor="{AppThemeBinding Light={StaticResource PrimaryBrandSoft}, Dark={StaticResource PrimaryBrandSoftDark}}"
+                            HorizontalOptions="Start"
+                            IsVisible="{Binding CurrentStatusSummary, Converter={StaticResource StringHasValueConverter}}"
+                            StrokeShape="RoundRectangle 8"
+                            StrokeThickness="0">
+                            <Label
+                                FontAttributes="Bold"
+                                FontFamily="OpenSansSemibold"
+                                FontSize="11.5"
+                                LineBreakMode="TailTruncation"
+                                MaxLines="2"
+                                Text="{Binding CurrentStatusSummary}"
+                                TextColor="{AppThemeBinding Light={StaticResource PrimaryBrand}, Dark={StaticResource PrimaryBrandDark}}" />
+                        </Border>
                     </VerticalStackLayout>
                 </Grid>
 
@@ -61,7 +96,7 @@
                     HorizontalOptions="Center"
                     IsRunning="{Binding IsLoading}"
                     IsVisible="{Binding IsLoading}"
-                    Color="{StaticResource PrimaryBrand}" />
+                    Color="{AppThemeBinding Light={StaticResource PrimaryBrand}, Dark={StaticResource PrimaryBrandDark}}" />
 
                 <!-- Error Banner -->
                 <Border
@@ -69,7 +104,7 @@
                     BackgroundColor="#FEF2F2"
                     IsVisible="{Binding HasError}"
                     Stroke="#FCA5A5"
-                    StrokeShape="RoundRectangle 12"
+                    StrokeShape="RoundRectangle 14"
                     StrokeThickness="1">
                     <HorizontalStackLayout Spacing="10" VerticalOptions="Center">
                         <Label
@@ -90,23 +125,23 @@
                 <!-- Success Banner -->
                 <Border
                     Padding="14,10"
-                    BackgroundColor="#F0FDF4"
+                    BackgroundColor="{AppThemeBinding Light={StaticResource VerifiedBadgeBg}, Dark={StaticResource VerifiedBadgeBgDark}}"
                     IsVisible="{Binding IsSuccess}"
                     Stroke="#86EFAC"
-                    StrokeShape="RoundRectangle 12"
+                    StrokeShape="RoundRectangle 14"
                     StrokeThickness="1">
                     <HorizontalStackLayout Spacing="10" VerticalOptions="Center">
                         <Label
                             FontFamily="{x:Static f:FluentUI.FontFamily}"
                             FontSize="18"
                             Text="{x:Static f:FluentUI.checkmark_circle_20_regular}"
-                            TextColor="#16A34A"
+                            TextColor="{AppThemeBinding Light={StaticResource VerifiedBadgeText}, Dark={StaticResource VerifiedBadgeTextDark}}"
                             VerticalOptions="Center" />
                         <Label
                             FontSize="13"
                             LineBreakMode="WordWrap"
                             Text="{Binding SuccessMessage}"
-                            TextColor="#15803D"
+                            TextColor="{AppThemeBinding Light={StaticResource VerifiedBadgeText}, Dark={StaticResource VerifiedBadgeTextDark}}"
                             VerticalOptions="Center" />
                     </HorizontalStackLayout>
                 </Border>
@@ -116,20 +151,34 @@
                     Padding="16"
                     BackgroundColor="{AppThemeBinding Light={StaticResource CardBackground}, Dark={StaticResource CardBackgroundDark}}"
                     Stroke="{AppThemeBinding Light={StaticResource BorderSubtle}, Dark={StaticResource BorderSubtleDark}}"
-                    StrokeShape="RoundRectangle 16"
+                    StrokeShape="RoundRectangle 18"
                     StrokeThickness="1">
+                    <Border.Shadow>
+                        <Shadow Brush="{StaticResource Black}" Offset="0,4" Opacity="0.04" Radius="12" />
+                    </Border.Shadow>
                     <VerticalStackLayout Spacing="14">
-                        <HorizontalStackLayout Spacing="8">
-                            <Label
-                                FontFamily="{x:Static f:FluentUI.FontFamily}"
-                                FontSize="18"
-                                Text="{x:Static f:FluentUI.info_24_regular}"
-                                TextColor="{AppThemeBinding Light={StaticResource PrimaryBrand}, Dark={StaticResource PrimaryBrandDark}}" />
+                        <HorizontalStackLayout Spacing="10" VerticalOptions="Center">
+                            <Border
+                                BackgroundColor="{AppThemeBinding Light={StaticResource PrimaryBrandSoft}, Dark={StaticResource PrimaryBrandSoftDark}}"
+                                HeightRequest="32"
+                                StrokeShape="RoundRectangle 10"
+                                StrokeThickness="0"
+                                WidthRequest="32">
+                                <Label
+                                    FontFamily="{x:Static f:FluentUI.FontFamily}"
+                                    FontSize="17"
+                                    HorizontalOptions="Center"
+                                    Text="{x:Static f:FluentUI.info_24_regular}"
+                                    TextColor="{AppThemeBinding Light={StaticResource PrimaryBrand}, Dark={StaticResource PrimaryBrandDark}}"
+                                    VerticalOptions="Center" />
+                            </Border>
                             <Label
                                 FontAttributes="Bold"
-                                FontSize="15"
+                                FontFamily="OpenSansSemibold"
+                                FontSize="15.5"
                                 Text="1. Basic Information"
-                                TextColor="{AppThemeBinding Light={StaticResource TextPrimarySlate}, Dark={StaticResource TextPrimarySlateDark}}" />
+                                TextColor="{AppThemeBinding Light={StaticResource TextPrimarySlate}, Dark={StaticResource TextPrimarySlateDark}}"
+                                VerticalOptions="Center" />
                         </HorizontalStackLayout>
 
                         <BoxView HeightRequest="1" Color="{AppThemeBinding Light={StaticResource BorderSubtle}, Dark={StaticResource BorderSubtleDark}}" />
@@ -157,6 +206,7 @@
                                     CommandParameter="BoardingRoom"
                                     CornerRadius="12"
                                     FontAttributes="Bold"
+                                    FontFamily="OpenSansSemibold"
                                     FontSize="13"
                                     HeightRequest="44"
                                     Text="Boarding Room"
@@ -179,6 +229,7 @@
                                     CommandParameter="MiniApartment"
                                     CornerRadius="12"
                                     FontAttributes="Bold"
+                                    FontFamily="OpenSansSemibold"
                                     FontSize="13"
                                     HeightRequest="44"
                                     Text="Mini Apartment"
@@ -201,6 +252,7 @@
                                     CommandParameter="WholeHouse"
                                     CornerRadius="12"
                                     FontAttributes="Bold"
+                                    FontFamily="OpenSansSemibold"
                                     FontSize="13"
                                     HeightRequest="44"
                                     Text="Whole House"
@@ -223,6 +275,7 @@
                                     CommandParameter="Dormitory"
                                     CornerRadius="12"
                                     FontAttributes="Bold"
+                                    FontFamily="OpenSansSemibold"
                                     FontSize="13"
                                     HeightRequest="44"
                                     Text="Dormitory"
@@ -242,7 +295,7 @@
                         <VerticalStackLayout Spacing="6">
                             <Grid ColumnDefinitions="*,Auto">
                                 <Label FontAttributes="Bold" FontSize="13" Text="Room Area (m²) *" TextColor="{AppThemeBinding Light={StaticResource TextSecondarySlate}, Dark={StaticResource TextSecondarySlateDark}}" />
-                                <Label Grid.Column="1" FontAttributes="Bold" FontSize="12" Text="{Binding FormattedAreaPreview}" TextColor="{StaticResource PrimaryBrand}" />
+                                <Label Grid.Column="1" FontAttributes="Bold" FontSize="12" Text="{Binding FormattedAreaPreview}" TextColor="{AppThemeBinding Light={StaticResource PrimaryBrand}, Dark={StaticResource PrimaryBrandDark}}" />
                             </Grid>
                             <Border Padding="12,4" BackgroundColor="{AppThemeBinding Light={StaticResource SurfaceSubtle}, Dark={StaticResource SurfaceSubtleDark}}" Stroke="{AppThemeBinding Light={StaticResource BorderSubtle}, Dark={StaticResource BorderSubtleDark}}" StrokeShape="RoundRectangle 12" StrokeThickness="1.5">
                                 <Entry Keyboard="Numeric" Placeholder="Example: 22.5" Text="{Binding AreaText}" />
@@ -257,20 +310,34 @@
                     Padding="16"
                     BackgroundColor="{AppThemeBinding Light={StaticResource CardBackground}, Dark={StaticResource CardBackgroundDark}}"
                     Stroke="{AppThemeBinding Light={StaticResource BorderSubtle}, Dark={StaticResource BorderSubtleDark}}"
-                    StrokeShape="RoundRectangle 16"
+                    StrokeShape="RoundRectangle 18"
                     StrokeThickness="1">
+                    <Border.Shadow>
+                        <Shadow Brush="{StaticResource Black}" Offset="0,4" Opacity="0.04" Radius="12" />
+                    </Border.Shadow>
                     <VerticalStackLayout Spacing="14">
-                        <HorizontalStackLayout Spacing="8">
-                            <Label
-                                FontFamily="{x:Static f:FluentUI.FontFamily}"
-                                FontSize="18"
-                                Text="{x:Static f:FluentUI.location_24_regular}"
-                                TextColor="{AppThemeBinding Light={StaticResource PrimaryBrand}, Dark={StaticResource PrimaryBrandDark}}" />
+                        <HorizontalStackLayout Spacing="10" VerticalOptions="Center">
+                            <Border
+                                BackgroundColor="{AppThemeBinding Light={StaticResource AccentTealSoft}, Dark={StaticResource AccentTealSoftDark}}"
+                                HeightRequest="32"
+                                StrokeShape="RoundRectangle 10"
+                                StrokeThickness="0"
+                                WidthRequest="32">
+                                <Label
+                                    FontFamily="{x:Static f:FluentUI.FontFamily}"
+                                    FontSize="17"
+                                    HorizontalOptions="Center"
+                                    Text="{x:Static f:FluentUI.location_24_regular}"
+                                    TextColor="{AppThemeBinding Light={StaticResource AccentTeal}, Dark={StaticResource AccentTealDark}}"
+                                    VerticalOptions="Center" />
+                            </Border>
                             <Label
                                 FontAttributes="Bold"
-                                FontSize="15"
+                                FontFamily="OpenSansSemibold"
+                                FontSize="15.5"
                                 Text="2. Address &amp; Map Location"
-                                TextColor="{AppThemeBinding Light={StaticResource TextPrimarySlate}, Dark={StaticResource TextPrimarySlateDark}}" />
+                                TextColor="{AppThemeBinding Light={StaticResource TextPrimarySlate}, Dark={StaticResource TextPrimarySlateDark}}"
+                                VerticalOptions="Center" />
                         </HorizontalStackLayout>
 
                         <BoxView HeightRequest="1" Color="{AppThemeBinding Light={StaticResource BorderSubtle}, Dark={StaticResource BorderSubtleDark}}" />
@@ -283,27 +350,35 @@
                             <Label FontSize="12" IsVisible="{Binding AddressError, Converter={StaticResource StringHasValueConverter}}" Text="{Binding AddressError}" TextColor="#DC2626" />
                         </VerticalStackLayout>
 
-                        <Grid ColumnDefinitions="*,Auto" ColumnSpacing="10">
-                            <Label
-                                Grid.Column="0"
-                                FontSize="12.5"
-                                Text="{Binding LocationSummary}"
-                                TextColor="{AppThemeBinding Light={StaticResource TextSecondarySlate}, Dark={StaticResource TextSecondarySlateDark}}"
-                                VerticalOptions="Center" />
-                            <Button
-                                Grid.Column="1"
-                                Padding="14,0"
-                                BackgroundColor="#EFF6FF"
-                                BorderColor="#BFDBFE"
-                                BorderWidth="1"
-                                Command="{Binding OpenLocationPickerCommand}"
-                                CornerRadius="10"
-                                FontAttributes="Bold"
-                                FontSize="12.5"
-                                HeightRequest="38"
-                                Text="Update Pin"
-                                TextColor="#1D4ED8" />
-                        </Grid>
+                        <Border
+                            Padding="12"
+                            BackgroundColor="{AppThemeBinding Light={StaticResource SurfaceSubtle}, Dark={StaticResource SurfaceSubtleDark}}"
+                            Stroke="{AppThemeBinding Light={StaticResource BorderSubtle}, Dark={StaticResource BorderSubtleDark}}"
+                            StrokeShape="RoundRectangle 12"
+                            StrokeThickness="1">
+                            <Grid ColumnDefinitions="*,Auto" ColumnSpacing="10">
+                                <Label
+                                    Grid.Column="0"
+                                    FontSize="12.5"
+                                    Text="{Binding LocationSummary}"
+                                    TextColor="{AppThemeBinding Light={StaticResource TextSecondarySlate}, Dark={StaticResource TextSecondarySlateDark}}"
+                                    VerticalOptions="Center" />
+                                <Button
+                                    Grid.Column="1"
+                                    Padding="14,0"
+                                    BackgroundColor="{AppThemeBinding Light={StaticResource PrimaryBrandSoft}, Dark={StaticResource PrimaryBrandSoftDark}}"
+                                    BorderColor="{AppThemeBinding Light=#BFDBFE, Dark=#1E40AF}"
+                                    BorderWidth="1"
+                                    Command="{Binding OpenLocationPickerCommand}"
+                                    CornerRadius="10"
+                                    FontAttributes="Bold"
+                                    FontFamily="OpenSansSemibold"
+                                    FontSize="12.5"
+                                    HeightRequest="38"
+                                    Text="Update Pin"
+                                    TextColor="{AppThemeBinding Light={StaticResource PrimaryBrand}, Dark={StaticResource PrimaryBrandDark}}" />
+                            </Grid>
+                        </Border>
 
                         <Label
                             FontSize="12"
@@ -323,20 +398,34 @@
                     Padding="16"
                     BackgroundColor="{AppThemeBinding Light={StaticResource CardBackground}, Dark={StaticResource CardBackgroundDark}}"
                     Stroke="{AppThemeBinding Light={StaticResource BorderSubtle}, Dark={StaticResource BorderSubtleDark}}"
-                    StrokeShape="RoundRectangle 16"
+                    StrokeShape="RoundRectangle 18"
                     StrokeThickness="1">
+                    <Border.Shadow>
+                        <Shadow Brush="{StaticResource Black}" Offset="0,4" Opacity="0.04" Radius="12" />
+                    </Border.Shadow>
                     <VerticalStackLayout Spacing="14">
-                        <HorizontalStackLayout Spacing="8">
-                            <Label
-                                FontFamily="{x:Static f:FluentUI.FontFamily}"
-                                FontSize="18"
-                                Text="{x:Static f:FluentUI.money_24_regular}"
-                                TextColor="{AppThemeBinding Light={StaticResource PrimaryBrand}, Dark={StaticResource PrimaryBrandDark}}" />
+                        <HorizontalStackLayout Spacing="10" VerticalOptions="Center">
+                            <Border
+                                BackgroundColor="{AppThemeBinding Light={StaticResource VerifiedBadgeBg}, Dark={StaticResource VerifiedBadgeBgDark}}"
+                                HeightRequest="32"
+                                StrokeShape="RoundRectangle 10"
+                                StrokeThickness="0"
+                                WidthRequest="32">
+                                <Label
+                                    FontFamily="{x:Static f:FluentUI.FontFamily}"
+                                    FontSize="17"
+                                    HorizontalOptions="Center"
+                                    Text="{x:Static f:FluentUI.money_24_regular}"
+                                    TextColor="{AppThemeBinding Light={StaticResource VerifiedBadgeText}, Dark={StaticResource VerifiedBadgeTextDark}}"
+                                    VerticalOptions="Center" />
+                            </Border>
                             <Label
                                 FontAttributes="Bold"
-                                FontSize="15"
+                                FontFamily="OpenSansSemibold"
+                                FontSize="15.5"
                                 Text="3. Pricing &amp; Deposit"
-                                TextColor="{AppThemeBinding Light={StaticResource TextPrimarySlate}, Dark={StaticResource TextPrimarySlateDark}}" />
+                                TextColor="{AppThemeBinding Light={StaticResource TextPrimarySlate}, Dark={StaticResource TextPrimarySlateDark}}"
+                                VerticalOptions="Center" />
                         </HorizontalStackLayout>
 
                         <BoxView HeightRequest="1" Color="{AppThemeBinding Light={StaticResource BorderSubtle}, Dark={StaticResource BorderSubtleDark}}" />
@@ -344,7 +433,7 @@
                         <VerticalStackLayout Spacing="6">
                             <Grid ColumnDefinitions="*,Auto">
                                 <Label FontAttributes="Bold" FontSize="13" Text="Monthly Rent (VND) *" TextColor="{AppThemeBinding Light={StaticResource TextSecondarySlate}, Dark={StaticResource TextSecondarySlateDark}}" />
-                                <Label Grid.Column="1" FontAttributes="Bold" FontSize="12" Text="{Binding FormattedPricePreview}" TextColor="{StaticResource PrimaryBrand}" />
+                                <Label Grid.Column="1" FontAttributes="Bold" FontSize="12" Text="{Binding FormattedPricePreview}" TextColor="{AppThemeBinding Light={StaticResource PrimaryBrand}, Dark={StaticResource PrimaryBrandDark}}" />
                             </Grid>
                             <Border Padding="12,4" BackgroundColor="{AppThemeBinding Light={StaticResource SurfaceSubtle}, Dark={StaticResource SurfaceSubtleDark}}" Stroke="{AppThemeBinding Light={StaticResource BorderSubtle}, Dark={StaticResource BorderSubtleDark}}" StrokeShape="RoundRectangle 12" StrokeThickness="1.5">
                                 <Entry Keyboard="Numeric" Placeholder="Example: 2500000" Text="{Binding PriceText}" />
@@ -355,7 +444,7 @@
                         <VerticalStackLayout Spacing="6">
                             <Grid ColumnDefinitions="*,Auto">
                                 <Label FontAttributes="Bold" FontSize="13" Text="Deposit (VND) *" TextColor="{AppThemeBinding Light={StaticResource TextSecondarySlate}, Dark={StaticResource TextSecondarySlateDark}}" />
-                                <Label Grid.Column="1" FontAttributes="Bold" FontSize="12" Text="{Binding FormattedDepositPreview}" TextColor="{StaticResource PrimaryBrand}" />
+                                <Label Grid.Column="1" FontAttributes="Bold" FontSize="12" Text="{Binding FormattedDepositPreview}" TextColor="{AppThemeBinding Light={StaticResource PrimaryBrand}, Dark={StaticResource PrimaryBrandDark}}" />
                             </Grid>
                             <Border Padding="12,4" BackgroundColor="{AppThemeBinding Light={StaticResource SurfaceSubtle}, Dark={StaticResource SurfaceSubtleDark}}" Stroke="{AppThemeBinding Light={StaticResource BorderSubtle}, Dark={StaticResource BorderSubtleDark}}" StrokeShape="RoundRectangle 12" StrokeThickness="1.5">
                                 <Entry Keyboard="Numeric" Placeholder="Enter 0 if no deposit" Text="{Binding DepositText}" />
@@ -370,43 +459,95 @@
                     Padding="16"
                     BackgroundColor="{AppThemeBinding Light={StaticResource CardBackground}, Dark={StaticResource CardBackgroundDark}}"
                     Stroke="{AppThemeBinding Light={StaticResource BorderSubtle}, Dark={StaticResource BorderSubtleDark}}"
-                    StrokeShape="RoundRectangle 16"
+                    StrokeShape="RoundRectangle 18"
                     StrokeThickness="1">
+                    <Border.Shadow>
+                        <Shadow Brush="{StaticResource Black}" Offset="0,4" Opacity="0.04" Radius="12" />
+                    </Border.Shadow>
                     <VerticalStackLayout Spacing="14">
-                        <Grid ColumnDefinitions="*,Auto">
-                            <HorizontalStackLayout Spacing="8">
-                                <Label
-                                    FontFamily="{x:Static f:FluentUI.FontFamily}"
-                                    FontSize="18"
-                                    Text="{x:Static f:FluentUI.image_add_24_regular}"
-                                    TextColor="{AppThemeBinding Light={StaticResource PrimaryBrand}, Dark={StaticResource PrimaryBrandDark}}" />
+                        <Grid ColumnDefinitions="*,Auto" VerticalOptions="Center">
+                            <HorizontalStackLayout Spacing="10" VerticalOptions="Center">
+                                <Border
+                                    BackgroundColor="{AppThemeBinding Light={StaticResource AccentHighlightSoft}, Dark={StaticResource AccentHighlightSoftDark}}"
+                                    HeightRequest="32"
+                                    StrokeShape="RoundRectangle 10"
+                                    StrokeThickness="0"
+                                    WidthRequest="32">
+                                    <Label
+                                        FontFamily="{x:Static f:FluentUI.FontFamily}"
+                                        FontSize="17"
+                                        HorizontalOptions="Center"
+                                        Text="{x:Static f:FluentUI.image_add_24_regular}"
+                                        TextColor="{AppThemeBinding Light={StaticResource AccentHighlight}, Dark={StaticResource AccentHighlightDark}}"
+                                        VerticalOptions="Center" />
+                                </Border>
                                 <Label
                                     FontAttributes="Bold"
-                                    FontSize="15"
-                                    Text="4. Room Photos (Min 3) *"
-                                    TextColor="{AppThemeBinding Light={StaticResource TextPrimarySlate}, Dark={StaticResource TextPrimarySlateDark}}" />
+                                    FontFamily="OpenSansSemibold"
+                                    FontSize="15.5"
+                                    Text="4. Room Photos *"
+                                    TextColor="{AppThemeBinding Light={StaticResource TextPrimarySlate}, Dark={StaticResource TextPrimarySlateDark}}"
+                                    VerticalOptions="Center" />
                             </HorizontalStackLayout>
-                            <Label
+
+                            <Border
                                 Grid.Column="1"
-                                FontAttributes="Bold"
-                                FontSize="12"
-                                Text="{Binding PhotosCountText}"
-                                TextColor="{AppThemeBinding Light={StaticResource TextSecondarySlate}, Dark={StaticResource TextSecondarySlateDark}}" />
+                                Padding="8,4"
+                                StrokeShape="RoundRectangle 8"
+                                StrokeThickness="0">
+                                <Border.Triggers>
+                                    <DataTrigger TargetType="Border" Binding="{Binding HasMinimumPhotos}" Value="False">
+                                        <Setter Property="BackgroundColor" Value="#FEF3C7" />
+                                    </DataTrigger>
+                                    <DataTrigger TargetType="Border" Binding="{Binding HasMinimumPhotos}" Value="True">
+                                        <Setter Property="BackgroundColor" Value="#DCFCE7" />
+                                    </DataTrigger>
+                                </Border.Triggers>
+                                <Label
+                                    FontAttributes="Bold"
+                                    FontFamily="OpenSansSemibold"
+                                    FontSize="11.5"
+                                    Text="{Binding PhotosCountText}">
+                                    <Label.Triggers>
+                                        <DataTrigger TargetType="Label" Binding="{Binding HasMinimumPhotos}" Value="False">
+                                            <Setter Property="TextColor" Value="#D97706" />
+                                        </DataTrigger>
+                                        <DataTrigger TargetType="Label" Binding="{Binding HasMinimumPhotos}" Value="True">
+                                            <Setter Property="TextColor" Value="#15803D" />
+                                        </DataTrigger>
+                                    </Label.Triggers>
+                                </Label>
+                            </Border>
                         </Grid>
 
                         <BoxView HeightRequest="1" Color="{AppThemeBinding Light={StaticResource BorderSubtle}, Dark={StaticResource BorderSubtleDark}}" />
 
-                        <Button
-                            BackgroundColor="#EFF6FF"
-                            BorderColor="#93C5FD"
-                            BorderWidth="1"
-                            Command="{Binding PickPhotosCommand}"
-                            CornerRadius="12"
-                            FontAttributes="Bold"
-                            FontSize="13.5"
-                            HeightRequest="44"
-                            Text="+ Add Photos (JPG/PNG, max 10 MB)"
-                            TextColor="#1D4ED8" />
+                        <Border
+                            Padding="14,16"
+                            BackgroundColor="{AppThemeBinding Light={StaticResource SurfaceSubtle}, Dark={StaticResource SurfaceSubtleDark}}"
+                            Stroke="{AppThemeBinding Light={StaticResource PrimaryBrand}, Dark={StaticResource PrimaryBrandDark}}"
+                            StrokeDashArray="4,4"
+                            StrokeShape="RoundRectangle 14"
+                            StrokeThickness="1.5">
+                            <Border.GestureRecognizers>
+                                <TapGestureRecognizer Command="{Binding PickPhotosCommand}" />
+                            </Border.GestureRecognizers>
+                            <HorizontalStackLayout HorizontalOptions="Center" Spacing="8" VerticalOptions="Center">
+                                <Label
+                                    FontFamily="{x:Static f:FluentUI.FontFamily}"
+                                    FontSize="20"
+                                    Text="{x:Static f:FluentUI.image_add_24_regular}"
+                                    TextColor="{AppThemeBinding Light={StaticResource PrimaryBrand}, Dark={StaticResource PrimaryBrandDark}}"
+                                    VerticalOptions="Center" />
+                                <Label
+                                    FontAttributes="Bold"
+                                    FontFamily="OpenSansSemibold"
+                                    FontSize="13.5"
+                                    Text="+ Add Photos (JPG/PNG, max 10 MB)"
+                                    TextColor="{AppThemeBinding Light={StaticResource PrimaryBrand}, Dark={StaticResource PrimaryBrandDark}}"
+                                    VerticalOptions="Center" />
+                            </HorizontalStackLayout>
+                        </Border>
 
                         <FlexLayout
                             BindableLayout.ItemsSource="{Binding Photos}"
@@ -415,13 +556,22 @@
                             <BindableLayout.ItemTemplate>
                                 <DataTemplate x:DataType="models:EditListingPhotoItem">
                                     <Border
-                                        Margin="0,0,8,8"
-                                        HeightRequest="96"
+                                        Margin="0,0,10,10"
+                                        BackgroundColor="{AppThemeBinding Light={StaticResource SurfaceSubtle}, Dark={StaticResource SurfaceSubtleDark}}"
+                                        HeightRequest="104"
                                         Stroke="{AppThemeBinding Light={StaticResource BorderSubtle}, Dark={StaticResource BorderSubtleDark}}"
                                         StrokeShape="RoundRectangle 12"
                                         StrokeThickness="1"
-                                        WidthRequest="96">
+                                        WidthRequest="104">
                                         <Grid>
+                                            <Label
+                                                FontFamily="{x:Static f:FluentUI.FontFamily}"
+                                                FontSize="26"
+                                                HorizontalOptions="Center"
+                                                Text="{x:Static f:FluentUI.image_24_regular}"
+                                                TextColor="{AppThemeBinding Light={StaticResource TextMutedSlate}, Dark={StaticResource TextMutedSlateDark}}"
+                                                VerticalOptions="Center" />
+
                                             <Image Aspect="AspectFill" Source="{Binding DisplaySource}" />
 
                                             <Border
@@ -486,23 +636,37 @@
                     Padding="16"
                     BackgroundColor="{AppThemeBinding Light={StaticResource CardBackground}, Dark={StaticResource CardBackgroundDark}}"
                     Stroke="{AppThemeBinding Light={StaticResource BorderSubtle}, Dark={StaticResource BorderSubtleDark}}"
-                    StrokeShape="RoundRectangle 16"
+                    StrokeShape="RoundRectangle 18"
                     StrokeThickness="1">
+                    <Border.Shadow>
+                        <Shadow Brush="{StaticResource Black}" Offset="0,4" Opacity="0.04" Radius="12" />
+                    </Border.Shadow>
                     <VerticalStackLayout Spacing="14">
-                        <Grid ColumnDefinitions="*,Auto">
-                            <HorizontalStackLayout Spacing="8">
-                                <Label
-                                    FontFamily="{x:Static f:FluentUI.FontFamily}"
-                                    FontSize="18"
-                                    Text="{x:Static f:FluentUI.text_field_24_regular}"
-                                    TextColor="{AppThemeBinding Light={StaticResource PrimaryBrand}, Dark={StaticResource PrimaryBrandDark}}" />
+                        <Grid ColumnDefinitions="*,Auto" VerticalOptions="Center">
+                            <HorizontalStackLayout Spacing="10" VerticalOptions="Center">
+                                <Border
+                                    BackgroundColor="{AppThemeBinding Light={StaticResource PrimaryBrandSoft}, Dark={StaticResource PrimaryBrandSoftDark}}"
+                                    HeightRequest="32"
+                                    StrokeShape="RoundRectangle 10"
+                                    StrokeThickness="0"
+                                    WidthRequest="32">
+                                    <Label
+                                        FontFamily="{x:Static f:FluentUI.FontFamily}"
+                                        FontSize="17"
+                                        HorizontalOptions="Center"
+                                        Text="{x:Static f:FluentUI.text_field_24_regular}"
+                                        TextColor="{AppThemeBinding Light={StaticResource PrimaryBrand}, Dark={StaticResource PrimaryBrandDark}}"
+                                        VerticalOptions="Center" />
+                                </Border>
                                 <Label
                                     FontAttributes="Bold"
-                                    FontSize="15"
-                                    Text="5. Detailed Description (Optional)"
-                                    TextColor="{AppThemeBinding Light={StaticResource TextPrimarySlate}, Dark={StaticResource TextPrimarySlateDark}}" />
+                                    FontFamily="OpenSansSemibold"
+                                    FontSize="15.5"
+                                    Text="5. Detailed Description"
+                                    TextColor="{AppThemeBinding Light={StaticResource TextPrimarySlate}, Dark={StaticResource TextPrimarySlateDark}}"
+                                    VerticalOptions="Center" />
                             </HorizontalStackLayout>
-                            <Label Grid.Column="1" FontSize="11.5" Text="{Binding DescriptionCharacterCountText}" TextColor="{AppThemeBinding Light={StaticResource TextMutedSlate}, Dark={StaticResource TextMutedSlateDark}}" />
+                            <Label Grid.Column="1" FontSize="11.5" Text="{Binding DescriptionCharacterCountText}" TextColor="{AppThemeBinding Light={StaticResource TextMutedSlate}, Dark={StaticResource TextMutedSlateDark}}" VerticalOptions="Center" />
                         </Grid>
 
                         <BoxView HeightRequest="1" Color="{AppThemeBinding Light={StaticResource BorderSubtle}, Dark={StaticResource BorderSubtleDark}}" />
@@ -522,13 +686,16 @@
             </VerticalStackLayout>
         </ScrollView>
 
-        <!-- Bottom Action Bar -->
+        <!-- Bottom Sticky Action Bar matching CreateListingPage -->
         <Border
             Grid.Row="1"
             Padding="{OnIdiom Phone='16,12', Tablet='24,14', Desktop='24,14'}"
             BackgroundColor="{AppThemeBinding Light={StaticResource CardBackground}, Dark={StaticResource CardBackgroundDark}}"
             Stroke="{AppThemeBinding Light={StaticResource BorderSubtle}, Dark={StaticResource BorderSubtleDark}}"
             StrokeThickness="1">
+            <Border.Shadow>
+                <Shadow Brush="{StaticResource Black}" Offset="0,-4" Opacity="0.06" Radius="12" />
+            </Border.Shadow>
             <Grid ColumnDefinitions="Auto,*" ColumnSpacing="12" HorizontalOptions="Fill" MaximumWidthRequest="880">
                 <Button
                     Grid.Column="0"
@@ -537,6 +704,7 @@
                     Command="{Binding GoBackCommand}"
                     CornerRadius="12"
                     FontAttributes="Bold"
+                    FontFamily="OpenSansSemibold"
                     FontSize="14"
                     HeightRequest="48"
                     Text="Cancel"
@@ -548,11 +716,15 @@
                     Command="{Binding SaveListingCommand}"
                     CornerRadius="12"
                     FontAttributes="Bold"
+                    FontFamily="OpenSansSemibold"
                     FontSize="15"
                     HeightRequest="48"
                     IsEnabled="{Binding CanSubmit}"
                     Text="Save Changes"
                     TextColor="White">
+                    <Button.Shadow>
+                        <Shadow Brush="#2563EB" Offset="0,4" Opacity="0.25" Radius="10" />
+                    </Button.Shadow>
                     <Button.Triggers>
                         <DataTrigger TargetType="Button" Binding="{Binding IsSubmitting}" Value="True">
                             <Setter Property="Text" Value="Saving..." />
