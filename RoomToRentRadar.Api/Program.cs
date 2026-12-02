@@ -4,6 +4,7 @@ using RoomToRentRadar.Api.Repositories;
 using RoomToRentRadar.Api.Services;
 using RoomToRentRadar.Api.Services.Landlord;
 using RoomToRentRadar.Api.Services.Favourites;
+using RoomToRentRadar.Api.Services.HouseRules;
 using RoomToRentRadar.Api.Services.Moderation;
 using RoomToRentRadar.Api.Services.SavedSearches;
 
@@ -16,11 +17,13 @@ builder.Services.AddSingleton<IListingRepository>(sp => sp.GetRequiredService<In
 builder.Services.AddSingleton<ILandlordListingRepository>(sp => sp.GetRequiredService<InMemoryListingRepository>());
 builder.Services.AddSingleton<IFavouriteRepository, InMemoryFavouriteRepository>();
 builder.Services.AddSingleton<IModerationAuditRepository, InMemoryModerationAuditRepository>();
+builder.Services.AddSingleton<IHouseRulesHistoryRepository, InMemoryHouseRulesHistoryRepository>();
 builder.Services.AddScoped<IListingService, ListingService>();
 builder.Services.AddScoped<IListingDetailService, ListingDetailService>();
 builder.Services.AddScoped<IListingSearchService, ListingSearchService>();
 builder.Services.AddScoped<IFavouriteService, FavouriteService>();
 builder.Services.AddScoped<IListingModerationService, ListingModerationService>();
+builder.Services.AddScoped<IHouseRulesService, HouseRulesService>();
 builder.Services.AddScoped<ISpatialSearchService, SpatialSearchService>();
 builder.Services.AddPhotoPipeline(builder.Configuration);
 builder.Services.AddSingleton(TimeProvider.System);
