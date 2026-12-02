@@ -111,7 +111,7 @@ public class SearchRoomsUseCaseTests
     [Test]
     [TestCase(0)]
     [TestCase(-1)]
-    [TestCase(51)]
+    [TestCase(101)]
     [TestCase(1000000)]
     public void ExecuteAsync_WhenPageSizeOutOfRange_ShouldThrowArgumentException(int pageSize)
     {

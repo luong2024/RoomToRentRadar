@@ -1,7 +1,9 @@
 namespace RoomToRentRadar.Adapters.Inbound.WebApi.Controllers;
 
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
+using RoomToRentRadar.Adapters.Inbound.WebApi.Contracts;
 using RoomToRentRadar.Application.DTOs;
 using RoomToRentRadar.Application.Exceptions;
 using RoomToRentRadar.Application.Ports.Inbound;
@@ -10,32 +12,47 @@ using RoomToRentRadar.Application.Ports.Inbound;
 [Route("api/v1/rooms")]
 public sealed class RoomListingsController : ControllerBase
 {
-    private readonly IGetRoomListingsUseCase _getRoomListingsUseCase;
+    private readonly ISearchRoomsUseCase _searchRoomsUseCase;
     private readonly ISearchRoomsInPolygonUseCase? _searchRoomsInPolygonUseCase;
 
     public RoomListingsController(
-        IGetRoomListingsUseCase getRoomListingsUseCase,
+        ISearchRoomsUseCase searchRoomsUseCase,
         ISearchRoomsInPolygonUseCase? searchRoomsInPolygonUseCase = null)
     {
-        _getRoomListingsUseCase = getRoomListingsUseCase ?? throw new ArgumentNullException(nameof(getRoomListingsUseCase));
+        _searchRoomsUseCase = searchRoomsUseCase ?? throw new ArgumentNullException(nameof(searchRoomsUseCase));
         _searchRoomsInPolygonUseCase = searchRoomsInPolygonUseCase;
     }
 
     /// <summary>
-    /// Browses verified rental room listings near a student campus (US01 / T01.1).
+    /// Browses, searches, and filters verified rental room listings (unified US01 + US04 endpoint).
     /// </summary>
     [HttpGet]
+    [AllowAnonymous]
     [ProducesResponseType(typeof(PagedResult<RoomListingDto>), StatusCodes.Status200OK)]
-    [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status400BadRequest)]
+    [ProducesResponseType(typeof(ValidationProblemDetails), StatusCodes.Status400BadRequest)]
     [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status404NotFound)]
     public async Task<IActionResult> GetRoomsAsync(
-        [FromQuery] GetRoomListingsQuery query,
+        [FromQuery] GetRoomsQuery query,
         CancellationToken cancellationToken)
     {
         try
         {
-            var result = await _getRoomListingsUseCase.ExecuteAsync(query, cancellationToken);
-            return Ok(result);
+            var result = await _searchRoomsUseCase.ExecuteUnifiedAsync(query.ToSearchRoomsQuery(), cancellationToken);
+            return Ok(result.Listings with { ActiveFilters = result.ActiveFilters });
+        }
+        catch (ArgumentException ex)
+        {
+            var problemDetails = new ValidationProblemDetails(new Dictionary<string, string[]>
+            {
+                ["query"] = [ex.Message]
+            })
+            {
+                Status = StatusCodes.Status400BadRequest,
+                Title = "Validation Failed",
+                Detail = ex.Message
+            };
+
+            return BadRequest(problemDetails);
         }
         catch (ValidationException ex)
         {
