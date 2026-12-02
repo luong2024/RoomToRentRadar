@@ -47,12 +47,16 @@
 
         <!-- 4. MAIN CONTENT (SUCCESSFUL STATE) -->
         <Grid IsVisible="{Binding IsContentVisible}"
-              RowDefinitions="*, Auto">
+              RowDefinitions="Auto, *, Auto">
 
-            <!-- Scrollable Content with Pull-To-Refresh -->
-            <RefreshView Grid.Row="0"
-                         Command="{Binding RefreshCommand}"
-                         IsRefreshing="{Binding IsBusy}">
+            <feedback:OfflineBannerView Grid.Row="0"
+                                        IsVisible="{Binding IsOffline}" />
+
+            <Grid Grid.Row="1" RowDefinitions="*, Auto">
+                <!-- Scrollable Content with Pull-To-Refresh -->
+                <RefreshView Grid.Row="0"
+                             Command="{Binding RefreshCommand}"
+                             IsRefreshing="{Binding IsBusy}">
                 <ScrollView>
                     <VerticalStackLayout Spacing="0">
                         <!-- Top Hero Image Gallery (Back, Share, Fav, 360, Counter) -->
@@ -273,8 +277,18 @@
                 </ScrollView>
             </RefreshView>
 
+                <feedback:ErrorRetryView Grid.Row="1"
+                                         Compact="True"
+                                         IsVisible="{Binding HasRefreshError}"
+                                         Margin="16,8"
+                                         Title="{loc:LocalizedStrings State_Error_Title}"
+                                         ErrorMessage="{Binding RefreshErrorMessage}"
+                                         RetryText="{loc:LocalizedStrings State_Retry}"
+                                         RetryCommand="{Binding RefreshCommand}" />
+            </Grid>
+
             <!-- 5. STICKY BOTTOM ACTION BAR (Price + Call / Zalo / Message / Disabled button) -->
-            <detail:StickyBottomActionBarControl Grid.Row="1" />
+            <detail:StickyBottomActionBarControl Grid.Row="2" />
         </Grid>
     </Grid>
 </ContentPage>

@@ -96,8 +96,11 @@
                    Text="{Binding ErrorMessage}"
                    IsVisible="{Binding IsNotFound}" />
 
-            <Grid RowDefinitions="*, Auto" IsVisible="{Binding IsContentVisible}">
-                <ScrollView>
+            <Grid RowDefinitions="Auto, *, Auto" IsVisible="{Binding IsContentVisible}">
+                <feedback:OfflineBannerView Grid.Row="0"
+                                            IsVisible="{Binding IsOffline}" />
+                <Grid Grid.Row="1" RowDefinitions="*, Auto">
+                <ScrollView Grid.Row="0">
                     <VerticalStackLayout Spacing="0">
                         <Grid HeightRequest="240"
                               BackgroundColor="{AppThemeBinding Light={StaticResource SurfaceSubtleLight}, Dark={StaticResource SurfaceSubtleDark}}">
@@ -198,8 +201,17 @@
                         </VerticalStackLayout>
                     </VerticalStackLayout>
                 </ScrollView>
+                <feedback:ErrorRetryView Grid.Row="1"
+                                         Compact="True"
+                                         IsVisible="{Binding HasRefreshError}"
+                                         Margin="16,8"
+                                         Title="{loc:LocalizedStrings State_Error_Title}"
+                                         ErrorMessage="{Binding RefreshErrorMessage}"
+                                         RetryText="{loc:LocalizedStrings State_Retry}"
+                                         RetryCommand="{Binding RefreshCommand}" />
+                </Grid>
 
-                <detail:StickyBottomActionBarControl Grid.Row="1" />
+                <detail:StickyBottomActionBarControl Grid.Row="2" />
             </Grid>
         </Grid>
     </Grid>
