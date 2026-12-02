@@ -5,6 +5,7 @@ using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Options;
 using RoomToRentRadar.Adapters.Inbound.WebApi.Authentication;
 using RoomToRentRadar.Adapters.Inbound.WebApi.Authorization;
@@ -57,7 +58,27 @@ public static class ServiceCollectionExtensions
     public static IServiceCollection AddOutboundAdapters(this IServiceCollection services, IConfiguration configuration, IWebHostEnvironment? environment = null)
     {
         services.AddCachingAdapters();
-        services.AddScoped<IListingImageStorageService, ListingImageStorageService>();
+        services.AddSingleton<InMemoryListingImageStorageService>();
+        services.AddScoped<IListingImageStorageService>(sp =>
+        {
+            var resolvedEnvironment = environment ?? sp.GetService<IHostEnvironment>();
+            var hasExplicitConnectionString = !string.IsNullOrWhiteSpace(
+                configuration["ListingImageStorage:ConnectionString"] ?? configuration["AzureStorage:ConnectionString"]);
+            var provider = configuration["ListingImageStorage:Provider"];
+            var isDevOrTest = resolvedEnvironment is not null &&
+                (resolvedEnvironment.IsDevelopment() ||
+                 resolvedEnvironment.IsEnvironment("Test") ||
+                 resolvedEnvironment.IsEnvironment("Testing"));
+
+            if (!hasExplicitConnectionString &&
+                isDevOrTest &&
+                string.Equals(provider, "InMemory", StringComparison.OrdinalIgnoreCase))
+            {
+                return sp.GetRequiredService<InMemoryListingImageStorageService>();
+            }
+
+            return new ListingImageStorageService(configuration, resolvedEnvironment);
+        });
         services.AddCosmosDbPersistence(configuration);
         services
             .AddOptions<RoutingOptions>()
