@@ -17,6 +17,7 @@ using RoomToRentRadar.Ports.Contracts.Common;
 using RoomToRentRadar.Ports.Contracts.Responses.Photos;
 using RoomToRentRadar.Ports.Contracts.Responses.Rooms;
 using RoomToRentRadar.Resources.Strings;
+using RoomToRentRadar.Services.Compare.Core;
 using RoomToRentRadar.Services.Device.Core;
 using RoomToRentRadar.Services.Favourites.Core;
 using RoomToRentRadar.Services.Navigation.Core;
@@ -43,6 +44,7 @@ public partial class RoomDetailPageModel : ObservableObject, IDisposable
     private readonly IDeviceActions _deviceActions;
     private readonly IFavouriteGateway? _favouriteGateway;
     private readonly IFavouriteCoordinator? _favouriteCoordinator;
+    private readonly ICompareTrayService? _compareTrayService;
     private readonly ISearchCriteriaStore? _searchCriteriaStore;
     private readonly ILogger<RoomDetailPageModel>? _logger;
     private readonly PropertyChangedEventHandler _cultureChangedHandler;
@@ -114,6 +116,15 @@ public partial class RoomDetailPageModel : ObservableObject, IDisposable
     public partial bool IsFavourite { get; set; } = false;
 
     public string FavouriteIconGlyph => FluentUI.heart_24_regular;
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(CompareButtonDescription))]
+    public partial bool IsInCompare { get; set; } = false;
+
+    public string CompareButtonDescription => string.Format(
+        AppResources.Culture ?? CultureInfo.CurrentCulture,
+        AppResources.GetString(IsInCompare ? "Card_RemoveCompareDescription" : "Card_CompareDescription"),
+        Room?.Title ?? Title);
 
     [ObservableProperty]
     public partial RoomDetailDto? Room { get; set; }
@@ -344,7 +355,8 @@ public partial class RoomDetailPageModel : ObservableObject, IDisposable
         IFavouriteGateway? favouriteGateway = null,
         ISearchCriteriaStore? searchCriteriaStore = null,
         ILogger<RoomDetailPageModel>? logger = null,
-        IFavouriteCoordinator? favouriteCoordinator = null)
+        IFavouriteCoordinator? favouriteCoordinator = null,
+        ICompareTrayService? compareTrayService = null)
     {
         _roomDetailGateway = roomDetailGateway ?? throw new ArgumentNullException(nameof(roomDetailGateway));
         _roomTravelTimesGateway = roomTravelTimesGateway ?? throw new ArgumentNullException(nameof(roomTravelTimesGateway));
@@ -355,9 +367,18 @@ public partial class RoomDetailPageModel : ObservableObject, IDisposable
         _searchCriteriaStore = searchCriteriaStore;
         _logger = logger;
         _favouriteCoordinator = favouriteCoordinator;
+        _compareTrayService = compareTrayService;
         if (_favouriteCoordinator is not null)
         {
             _favouriteCoordinator.FavouriteChanged += OnCoordinatorFavouriteChanged;
+        }
+
+        if (_compareTrayService is not null)
+        {
+            _ = new WeakCompareTraySubscription<RoomDetailPageModel>(
+                this,
+                _compareTrayService,
+                static target => target.SyncCompareState());
         }
 
         _cultureChangedHandler = (_, _) => OnCultureChanged();
@@ -375,6 +396,10 @@ public partial class RoomDetailPageModel : ObservableObject, IDisposable
     private async Task LoadRoomAsync(bool showSkeleton)
     {
         _favouriteCoordinator?.ClearPendingSignInRoom();
+        if (_compareTrayService is not null)
+        {
+            await _compareTrayService.EnsureLoadedAsync();
+        }
         if (string.IsNullOrWhiteSpace(RoomId))
         {
             IsLoading = false;
@@ -458,6 +483,8 @@ public partial class RoomDetailPageModel : ObservableObject, IDisposable
         {
             IsFavourite = detail.IsFavourite;
         }
+        IsInCompare = _compareTrayService?.Contains(detail.Id) ?? false;
+        OnPropertyChanged(nameof(CompareButtonDescription));
         Latitude = detail.Location.Latitude;
         Longitude = detail.Location.Longitude;
 
@@ -799,6 +826,19 @@ public partial class RoomDetailPageModel : ObservableObject, IDisposable
         return _deviceActions.ShareTextAsync(Room.Title, text);
     }
 
+    [RelayCommand]
+    public async Task ToggleCompareAsync()
+    {
+        if (Room == null || _compareTrayService is null)
+        {
+            return;
+        }
+
+        await CompareTrayInteractionHelper.ToggleWithReplacePromptAsync(
+            _compareTrayService, _deviceActions, Room.Id, Room.Title);
+        SyncCompareState();
+    }
+
     public Task FlushPendingRemovalsAsync() =>
         _favouriteCoordinator?.FlushPendingRemovalsAsync() ?? Task.CompletedTask;
 
@@ -1017,6 +1057,18 @@ public partial class RoomDetailPageModel : ObservableObject, IDisposable
         {
             IsFavourite = e.IsFavourite;
         }
+    }
+
+    private void SyncCompareState()
+    {
+        if (_compareTrayService is null)
+        {
+            return;
+        }
+
+        var id = Room?.Id ?? RoomId;
+        IsInCompare = !string.IsNullOrWhiteSpace(id) && _compareTrayService.Contains(id);
+        OnPropertyChanged(nameof(CompareButtonDescription));
     }
 
     #endregion

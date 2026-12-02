@@ -214,28 +214,76 @@
                                                            TextColor="{AppThemeBinding Light={StaticResource ActionSecondaryLight}, Dark={StaticResource TextBrandDark}}" />
                                                 </VerticalStackLayout>
 
-                                                <!-- Remove Heart Button (48x48 dp) -->
-                                                <Border Grid.Column="2"
-                                                        WidthRequest="48"
-                                                        HeightRequest="48"
-                                                        Padding="0"
-                                                        StrokeThickness="0"
-                                                        StrokeShape="RoundRectangle 999"
-                                                        VerticalOptions="Start"
-                                                        BackgroundColor="Transparent"
-                                                        SemanticProperties.Description="{Binding RemoveDescription}">
-                                                    <Border.GestureRecognizers>
-                                                        <TapGestureRecognizer Command="{Binding Source={RelativeSource AncestorType={x:Type vm:SavedPageModel}}, Path=RemoveFavouriteCommand, x:DataType=vm:SavedPageModel}"
-                                                                              CommandParameter="{Binding Card.Id}" />
-                                                    </Border.GestureRecognizers>
-                                                    <Label Text="{x:Static fonts:FluentUI.heart_24_regular}"
-                                                           FontFamily="{x:Static fonts:FluentUI.FontFamily}"
-                                                           FontSize="22"
-                                                           HorizontalOptions="Center"
-                                                           VerticalOptions="Center"
-                                                           AutomationProperties.IsInAccessibleTree="False"
-                                                           TextColor="{AppThemeBinding Light={StaticResource StatusDangerLight}, Dark={StaticResource StatusDangerDark}}" />
-                                                </Border>
+                                                <!-- Actions Column: Remove Heart & Compare Toggle (each 48x48 dp) -->
+                                                <VerticalStackLayout Grid.Column="2"
+                                                                     Spacing="4"
+                                                                     VerticalOptions="Start">
+                                                    <Border WidthRequest="48"
+                                                            HeightRequest="48"
+                                                            Padding="0"
+                                                            StrokeThickness="0"
+                                                            StrokeShape="RoundRectangle 999"
+                                                            BackgroundColor="Transparent"
+                                                            SemanticProperties.Description="{Binding RemoveDescription}">
+                                                        <Border.GestureRecognizers>
+                                                            <TapGestureRecognizer Command="{Binding Source={RelativeSource AncestorType={x:Type vm:SavedPageModel}}, Path=RemoveFavouriteCommand, x:DataType=vm:SavedPageModel}"
+                                                                                  CommandParameter="{Binding Card.Id}" />
+                                                        </Border.GestureRecognizers>
+                                                        <Label Text="{x:Static fonts:FluentUI.heart_24_regular}"
+                                                               FontFamily="{x:Static fonts:FluentUI.FontFamily}"
+                                                               FontSize="22"
+                                                               HorizontalOptions="Center"
+                                                               VerticalOptions="Center"
+                                                               AutomationProperties.IsInAccessibleTree="False"
+                                                               TextColor="{AppThemeBinding Light={StaticResource StatusDangerLight}, Dark={StaticResource StatusDangerDark}}" />
+                                                    </Border>
+
+                                                    <Border WidthRequest="48"
+                                                            HeightRequest="48"
+                                                            Padding="0"
+                                                            StrokeThickness="0"
+                                                            StrokeShape="RoundRectangle 999"
+                                                            BackgroundColor="Transparent"
+                                                            SemanticProperties.Description="{Binding Card.CompareDescription}">
+                                                        <Border.Triggers>
+                                                            <DataTrigger TargetType="Border"
+                                                                         Binding="{Binding Card.IsInCompare}"
+                                                                         Value="True">
+                                                                <Setter Property="BackgroundColor" Value="{AppThemeBinding Light={StaticResource ActionAccentSubtleLight}, Dark={StaticResource ActionAccentSubtleDark}}" />
+                                                            </DataTrigger>
+                                                        </Border.Triggers>
+                                                        <Border.GestureRecognizers>
+                                                            <TapGestureRecognizer Command="{Binding Source={RelativeSource AncestorType={x:Type vm:SavedPageModel}}, Path=ToggleCompareCommand, x:DataType=vm:SavedPageModel}"
+                                                                                  CommandParameter="{Binding Card.Id}" />
+                                                        </Border.GestureRecognizers>
+                                                        <Grid HorizontalOptions="Center" VerticalOptions="Center">
+                                                            <Label Text="{x:Static fonts:FluentUI.checkmark_20_regular}"
+                                                                   FontFamily="{x:Static fonts:FluentUI.FontFamily}"
+                                                                   FontSize="20"
+                                                                   IsVisible="{Binding Card.IsInCompare}"
+                                                                   HorizontalOptions="Center"
+                                                                   VerticalOptions="Center"
+                                                                   AutomationProperties.IsInAccessibleTree="False"
+                                                                   TextColor="{AppThemeBinding Light={StaticResource StatusSuccessTextLight}, Dark={StaticResource StatusSuccessDark}}" />
+                                                            <Label Text="{x:Static fonts:FluentUI.column_double_compare_20_regular}"
+                                                                   FontFamily="{x:Static fonts:FluentUI.FontFamily}"
+                                                                   FontSize="20"
+                                                                   IsVisible="False"
+                                                                   HorizontalOptions="Center"
+                                                                   VerticalOptions="Center"
+                                                                   AutomationProperties.IsInAccessibleTree="False"
+                                                                   TextColor="{AppThemeBinding Light={StaticResource TextBrandLight}, Dark={StaticResource TextBrandDark}}">
+                                                                <Label.Triggers>
+                                                                    <DataTrigger TargetType="Label"
+                                                                                 Binding="{Binding Card.IsInCompare}"
+                                                                                 Value="False">
+                                                                        <Setter Property="IsVisible" Value="True" />
+                                                                    </DataTrigger>
+                                                                </Label.Triggers>
+                                                            </Label>
+                                                        </Grid>
+                                                    </Border>
+                                                </VerticalStackLayout>
                                             </Grid>
                                         </Border>
                                     </SwipeView>
@@ -257,11 +305,59 @@
                                                            HorizontalOptions="Center"
                                                            Command="{Binding RetryLoadMoreCommand}" />
                                     </VerticalStackLayout>
+                                    <!-- Keeps the last favourite card clear of the floating compare tray -->
+                                    <Grid IsVisible="{Binding HasCompareSelection}"
+                                          HeightRequest="60" />
                                 </VerticalStackLayout>
                             </CollectionView.Footer>
                         </CollectionView>
                     </RefreshView>
                 </feedback:StateView>
+
+                <!-- Floating Compare tray (US10 / UC-13) -->
+                <Border Grid.Row="1"
+                        IsVisible="{Binding HasCompareSelection}"
+                        Margin="16,0,16,12"
+                        HeightRequest="52"
+                        Padding="16,0"
+                        VerticalOptions="End"
+                        MaximumWidthRequest="608"
+                        StrokeThickness="0"
+                        StrokeShape="RoundRectangle 14"
+                        BackgroundColor="{StaticResource ActionPrimaryLight}"
+                        SemanticProperties.Description="{Binding CompareNowText}">
+                    <Border.GestureRecognizers>
+                        <TapGestureRecognizer Command="{Binding OpenCompareCommand}" />
+                    </Border.GestureRecognizers>
+                    <Grid ColumnDefinitions="Auto, Auto, *, Auto, Auto" ColumnSpacing="6">
+                        <Label Text="{x:Static fonts:FluentUI.column_double_compare_20_regular}"
+                               FontFamily="{x:Static fonts:FluentUI.FontFamily}"
+                               FontSize="18"
+                               VerticalOptions="Center"
+                               AutomationProperties.IsInAccessibleTree="False"
+                               TextColor="{StaticResource ActionAccentDark}" />
+                        <Label Grid.Column="1"
+                               Text="{Binding CompareCountText}"
+                               FontSize="{StaticResource FontSizeBodyMedium}"
+                               VerticalOptions="Center"
+                               TextColor="{StaticResource TextInverseLight}" />
+                        <Label Grid.Column="3"
+                               Text="{Binding CompareNowText}"
+                               FontFamily="{StaticResource FontFamilySemibold}"
+                               FontSize="{StaticResource FontSizeBodyMedium}"
+                               FontAttributes="Bold"
+                               VerticalOptions="Center"
+                               AutomationProperties.IsInAccessibleTree="False"
+                               TextColor="{StaticResource TextInverseLight}" />
+                        <Label Grid.Column="4"
+                               Text="{x:Static fonts:FluentUI.chevron_right_16_regular}"
+                               FontFamily="{x:Static fonts:FluentUI.FontFamily}"
+                               FontSize="16"
+                               VerticalOptions="Center"
+                               AutomationProperties.IsInAccessibleTree="False"
+                               TextColor="{StaticResource TextInverseLight}" />
+                    </Grid>
+                </Border>
             </Grid>
         </Grid>
 
