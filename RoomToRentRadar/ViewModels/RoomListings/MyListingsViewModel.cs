@@ -19,6 +19,7 @@ public partial class MyListingsViewModel : ObservableObject
     private long _loadVersion;
     private long? _loadedSessionEpoch;
     private string? _unpublishingListingId;
+    private int _isNavigatingToEdit;
 
     public MyListingsViewModel(
         ILandlordListingManagementService listingManagementService,
@@ -36,6 +37,7 @@ public partial class MyListingsViewModel : ObservableObject
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(IsEmpty))]
+    [NotifyPropertyChangedFor(nameof(IsInitialLoading))]
     [NotifyPropertyChangedFor(nameof(CanInteract))]
     public partial bool IsLoading { get; set; }
 
@@ -62,6 +64,16 @@ public partial class MyListingsViewModel : ObservableObject
 
     public bool IsEmpty => !IsLoading && !HasError && Listings.Count == 0;
 
+    public bool IsInitialLoading => IsLoading && Listings.Count == 0;
+
+    public bool HasListings => Listings.Count > 0;
+
+    public int TotalListingsCount => Listings.Count;
+
+    public int PublishedListingsCount => Listings.Count(l => l.IsPubliclyVisible);
+
+    public int PendingListingsCount => Listings.Count(l => !l.IsPubliclyVisible);
+
     public bool CanInteract => !IsLoading && !IsUnpublishing;
 
     public void ResetIfSessionChanged()
@@ -73,7 +85,7 @@ public partial class MyListingsViewModel : ObservableObject
             HasError = false;
             ErrorMessage = null;
             StatusMessage = null;
-            OnPropertyChanged(nameof(IsEmpty));
+            NotifyListingSummaryChanged();
         }
     }
 
@@ -106,7 +118,7 @@ public partial class MyListingsViewModel : ObservableObject
             {
                 Listings.Add(item);
             }
-            OnPropertyChanged(nameof(IsEmpty));
+            NotifyListingSummaryChanged();
         }
         catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
         {
@@ -125,7 +137,7 @@ public partial class MyListingsViewModel : ObservableObject
         {
             IsLoading = false;
             IsRefreshing = false;
-            OnPropertyChanged(nameof(IsEmpty));
+            NotifyListingSummaryChanged();
         }
     }
 
@@ -136,7 +148,8 @@ public partial class MyListingsViewModel : ObservableObject
         await LoadAsync(cancellationToken);
     }
 
-    [RelayCommand]
+    // AllowConcurrentExecutions avoids disabling EditListingCommand across every sibling card during navigation.
+    [RelayCommand(AllowConcurrentExecutions = true)]
     public async Task EditListingAsync(LandlordListingSummaryModel? listing)
     {
         if (listing is null || IsUnpublishing || string.IsNullOrWhiteSpace(listing.ListingId))
@@ -144,8 +157,20 @@ public partial class MyListingsViewModel : ObservableObject
             return;
         }
 
-        await _navigationService.GoToAsync(
-            $"{AppRoutes.EditListing}?listingId={Uri.EscapeDataString(listing.ListingId)}");
+        if (Interlocked.CompareExchange(ref _isNavigatingToEdit, 1, 0) != 0)
+        {
+            return;
+        }
+
+        try
+        {
+            await _navigationService.GoToAsync(
+                $"{AppRoutes.EditListing}?listingId={Uri.EscapeDataString(listing.ListingId)}");
+        }
+        finally
+        {
+            Volatile.Write(ref _isNavigatingToEdit, 0);
+        }
     }
 
     [RelayCommand]
@@ -207,6 +232,7 @@ public partial class MyListingsViewModel : ObservableObject
                     IsPubliclyVisible = false,
                     LastUpdatedUtc = DateTime.UtcNow
                 };
+                NotifyListingSummaryChanged();
             }
 
             StatusMessage = $"\"{listing.Title}\" has been unpublished and hidden from public search.";
@@ -248,4 +274,14 @@ public partial class MyListingsViewModel : ObservableObject
 
     [RelayCommand]
     public void OpenMenu() => _navigationService.OpenFlyout();
+
+    private void NotifyListingSummaryChanged()
+    {
+        OnPropertyChanged(nameof(IsEmpty));
+        OnPropertyChanged(nameof(IsInitialLoading));
+        OnPropertyChanged(nameof(HasListings));
+        OnPropertyChanged(nameof(TotalListingsCount));
+        OnPropertyChanged(nameof(PublishedListingsCount));
+        OnPropertyChanged(nameof(PendingListingsCount));
+    }
 }

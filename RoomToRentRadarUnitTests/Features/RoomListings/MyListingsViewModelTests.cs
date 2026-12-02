@@ -3,6 +3,7 @@ using NUnit.Framework;
 using RoomToRentRadar.Core.Constants;
 using RoomToRentRadar.Core.Interfaces;
 using RoomToRentRadar.Core.Models.Authentication;
+using RoomToRentRadar.Infrastructure.Api;
 using RoomToRentRadar.Models.RoomListings;
 using RoomToRentRadar.Services.RoomListings;
 using RoomToRentRadar.ViewModels.RoomListings;
@@ -167,6 +168,78 @@ public sealed class MyListingsViewModelTests
         await _viewModel.OpenCreateListingAsync();
 
         _mockNavigation.Verify(n => n.GoToAsync("//create-listing"), Times.Once);
+    }
+
+    [Test]
+    public async Task EditListingCommand_WhileNavigating_KeepsCanExecuteEnabledAndPreventsDoubleNavigation()
+    {
+        var navGate = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        _mockNavigation
+            .Setup(n => n.GoToAsync(It.IsAny<string>()))
+            .Returns(navGate.Task);
+
+        var first = CreateSummary("listing-1", isVerified: true, isPubliclyVisible: true);
+        var second = CreateSummary("listing-2", isVerified: false, isPubliclyVisible: false);
+
+        var inFlight = _viewModel.EditListingCommand.ExecuteAsync(first);
+
+        // Other rows' Edit Listing buttons must stay visually enabled rather than dimming together.
+        Assert.That(_viewModel.EditListingCommand.CanExecute(second), Is.True);
+
+        await _viewModel.EditListingCommand.ExecuteAsync(second);
+        navGate.SetResult();
+        await inFlight;
+
+        _mockNavigation.Verify(n => n.GoToAsync(It.IsAny<string>()), Times.Once);
+        _mockNavigation.Verify(n => n.GoToAsync($"{AppRoutes.EditListing}?listingId=listing-1"), Times.Once);
+    }
+
+    [Test]
+    public async Task PortfolioCounts_ReflectLoadedAndUnpublishedListings()
+    {
+        var live = CreateSummary("listing-1", isVerified: true, isPubliclyVisible: true);
+        var pending = CreateSummary("listing-2", isVerified: false, isPubliclyVisible: false);
+        _mockService.Setup(s => s.GetMyListingsAsync(It.IsAny<CancellationToken>())).ReturnsAsync([live, pending]);
+
+        await _viewModel.LoadAsync();
+        Assert.Multiple(() =>
+        {
+            Assert.That(_viewModel.HasListings, Is.True);
+            Assert.That(_viewModel.TotalListingsCount, Is.EqualTo(2));
+            Assert.That(_viewModel.PublishedListingsCount, Is.EqualTo(1));
+            Assert.That(_viewModel.PendingListingsCount, Is.EqualTo(1));
+        });
+
+        _viewModel.ConfirmUnpublishHandler = _ => Task.FromResult(true);
+        _mockService.Setup(s => s.UnpublishListingAsync("listing-1", It.IsAny<CancellationToken>()))
+            .ReturnsAsync(ListingManagementOperationResult.Success("listing-1"));
+
+        await _viewModel.UnpublishListingAsync(live);
+        Assert.Multiple(() =>
+        {
+            Assert.That(_viewModel.PublishedListingsCount, Is.EqualTo(0));
+            Assert.That(_viewModel.PendingListingsCount, Is.EqualTo(2));
+        });
+    }
+
+    [Test]
+    public void MediaUrlResolver_RewritesLoopbackHostForNonLoopbackApiBaseWithoutMutatingExternalUrls()
+    {
+        var emulatorBase = new Uri("http://10.0.2.2:49966/");
+        var rawLocal = "http://127.0.0.1:10000/devstoreaccount1/listing-images/sample.jpg";
+        var rawCdn = "https://cdn.roomtorentradar.com/photos/sample.jpg";
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(
+                MediaUrlResolver.ResolveImageUrl(rawLocal, emulatorBase),
+                Is.EqualTo("http://10.0.2.2:10000/devstoreaccount1/listing-images/sample.jpg"));
+            Assert.That(
+                MediaUrlResolver.ResolveImageUrl(rawLocal, new Uri("http://127.0.0.1:49966/")),
+                Is.EqualTo(rawLocal));
+            Assert.That(MediaUrlResolver.ResolveImageUrl(rawCdn, emulatorBase), Is.EqualTo(rawCdn));
+            Assert.That(MediaUrlResolver.ResolveImageUrl("  ", emulatorBase), Is.Null);
+        });
     }
 
     private static LandlordListingSummaryModel CreateSummary(string id, bool isVerified, bool isPubliclyVisible) => new(

@@ -1,3 +1,4 @@
+using RoomToRentRadar.Infrastructure.Api;
 using RoomToRentRadar.Models.MapSearch;
 
 namespace RoomToRentRadar.Models.RoomListings;
@@ -24,11 +25,24 @@ public sealed record LandlordListingSummaryModel(
     double? Latitude,
     double? Longitude)
 {
-    public string FormattedPrice => $"{MonthlyRentVnd:N0} VND / month";
+    public string? DisplayThumbnailUrl => MediaUrlResolver.ResolveImageUrl(ThumbnailUrl);
 
-    public string FormattedArea => $"{AreaM2:0.#} m²";
+    public string FormattedPrice => $"{MonthlyRentVnd:N0} ₫ / month";
+
+    public string FormattedDeposit => DepositVnd > 0 ? $"Deposit {DepositVnd:N0} ₫" : "No deposit";
+
+    public string FormattedArea => AreaM2 > 0 ? $"{AreaM2:0.#} m²" : "—";
 
     public string FormattedPhotoCount => PhotoCount == 1 ? "1 photo" : $"{PhotoCount} photos";
+
+    public string RoomTypeDisplayText => RoomType switch
+    {
+        "BoardingRoom" => "Boarding Room",
+        "MiniApartment" => "Mini Apartment",
+        "WholeHouse" => "Whole House",
+        "Dormitory" => "Dormitory",
+        _ => string.IsNullOrWhiteSpace(RoomType) ? "Room" : RoomType
+    };
 
     public string StatusDisplayText => ModerationState switch
     {
@@ -88,7 +102,9 @@ public sealed class EditListingPhotoItem
     public ListingPhotoItem? LocalPhoto { get; init; }
     public bool IsCover { get; set; }
 
-    public string DisplaySource => IsExisting ? (RemoteUrl ?? string.Empty) : (LocalPhoto?.FilePath ?? string.Empty);
+    public string DisplaySource => IsExisting
+        ? (MediaUrlResolver.ResolveImageUrl(RemoteUrl) ?? string.Empty)
+        : (LocalPhoto?.FilePath ?? string.Empty);
 
     public string DisplayBadgeText => IsExisting ? "Saved" : (LocalPhoto?.FormattedFileSize ?? "New");
 
