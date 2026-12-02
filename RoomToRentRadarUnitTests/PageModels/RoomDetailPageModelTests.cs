@@ -5,6 +5,8 @@ using NSubstitute.ExceptionExtensions;
 using NUnit.Framework;
 using RoomToRentRadar.Client.Adapters.Abstractions;
 using RoomToRentRadar.Client.Adapters.Abstractions.Rooms;
+using RoomToRentRadar.Client.Adapters.Mocks;
+using RoomToRentRadar.Client.Adapters.Session;
 using RoomToRentRadar.Domain.Enums;
 using RoomToRentRadar.PageModels;
 using RoomToRentRadar.Pages.Controls.RoomDetail.Models;
@@ -25,6 +27,7 @@ public class RoomDetailPageModelTests
     private ISessionStore _sessionStore = null!;
     private INavigationService _navigation = null!;
     private IDeviceActions _deviceActions = null!;
+    private IHouseRulesAcknowledgement _houseRulesAcknowledgement = null!;
     private IFavouriteGateway _favouriteGateway = null!;
     private RoomDetailPageModel _sut = null!;
 
@@ -38,12 +41,14 @@ public class RoomDetailPageModelTests
         _sessionStore = Substitute.For<ISessionStore>();
         _navigation = Substitute.For<INavigationService>();
         _deviceActions = Substitute.For<IDeviceActions>();
+        _houseRulesAcknowledgement = Substitute.For<IHouseRulesAcknowledgement>();
+        _houseRulesAcknowledgement.HasSeen(Arg.Any<string>()).Returns(true);
         _favouriteGateway = Substitute.For<IFavouriteGateway>();
 
         _sessionStore.HasValidTokenAsync().Returns(false);
         _sessionStore.GetCachedUserProfileAsync().Returns((UserProfileDto?)null);
 
-        _sut = new RoomDetailPageModel(_roomDetailGateway, _roomTravelTimesGateway, _sessionStore, _navigation, _deviceActions, _favouriteGateway)
+        _sut = new RoomDetailPageModel(_roomDetailGateway, _roomTravelTimesGateway, _sessionStore, _navigation, _deviceActions, _houseRulesAcknowledgement, _favouriteGateway)
         {
             RoomId = "room-test-1",
             CampusId = "ictu",
@@ -1635,7 +1640,7 @@ public class RoomDetailPageModelTests
             landlordPhone: null);
         _roomDetailGateway.GetRoomDetailAsync("room-test-1", "TNUT").Returns(testRoom);
 
-        using var sut = new RoomDetailPageModel(_roomDetailGateway, _roomTravelTimesGateway, _sessionStore, _navigation, _deviceActions, _favouriteGateway)
+        using var sut = new RoomDetailPageModel(_roomDetailGateway, _roomTravelTimesGateway, _sessionStore, _navigation, _deviceActions, _houseRulesAcknowledgement, _favouriteGateway)
         {
             RoomId = "room-test-1",
             CampusId = "TNUT"
@@ -1702,7 +1707,7 @@ public class RoomDetailPageModelTests
     {
         var searchStore = new RoomToRentRadar.Services.Search.Core.SearchCriteriaStore();
         searchStore.SetCampus("TNUE", "TNUE");
-        using var sut = new RoomDetailPageModel(_roomDetailGateway, _roomTravelTimesGateway, _sessionStore, _navigation, _deviceActions, _favouriteGateway, searchStore)
+        using var sut = new RoomDetailPageModel(_roomDetailGateway, _roomTravelTimesGateway, _sessionStore, _navigation, _deviceActions, _houseRulesAcknowledgement, _favouriteGateway, searchStore)
         {
             RoomId = "room-test-1"
         };
@@ -1873,6 +1878,271 @@ public class RoomDetailPageModelTests
         var guests = items.Single(i => i.Title == AppResources.GetString("HouseRule_Guests"));
 
         Assert.That(guests.Detail, Is.EqualTo(expectedDetail));
+    }
+
+    [Test]
+    public async Task ContactCommands_WhenFirstContactAndUnseen_OpenSheetWithoutCallingAction()
+    {
+        _sessionStore.HasValidTokenAsync().Returns(true);
+        _houseRulesAcknowledgement.HasSeen("room-test-1").Returns(false);
+
+        var testRoom = CreateSampleRoom(
+            status: ListingStatus.Available,
+            isVerified: true,
+            monthlyRent: 2500000,
+            deposit: 2500000,
+            areaM2: 25.0,
+            maxOccupants: 2,
+            furnishing: Furnishing.Full,
+            availableFrom: null,
+            distanceKm: 1.0,
+            landlordPhone: "0912345678");
+        _roomDetailGateway.GetRoomDetailAsync("room-test-1", "ictu").Returns(testRoom);
+        await _sut.InitializeAsync();
+
+        await _sut.CallLandlordAsync();
+        Assert.Multiple(() =>
+        {
+            Assert.That(_sut.IsHouseRulesSheetOpen, Is.True);
+            Assert.That(_sut.HouseRulesSheet, Is.Not.Null);
+            Assert.That(_sut.HouseRulesSheet!.Title, Is.EqualTo("Before you contact Nguyễn Thị Hoa"));
+            Assert.That(_sut.HouseRulesSheet.QuietHoursValue, Is.EqualTo("22:00 – 06:00"));
+            Assert.That(_sut.HouseRulesSheet.CurfewValue, Is.EqualTo("23:30"));
+            Assert.That(_sut.HouseRulesSheet.GuestsValue, Is.EqualTo("daytime only"));
+            Assert.That(_sut.HouseRulesSheet.CookingValue, Is.EqualTo("shared kitchen only"));
+        });
+        await _deviceActions.DidNotReceiveWithAnyArgs().DialPhoneAsync(default!);
+
+        _sut.IsHouseRulesSheetOpen = false;
+        await _sut.OpenZaloAsync();
+        Assert.That(_sut.IsHouseRulesSheetOpen, Is.True);
+        await _deviceActions.DidNotReceiveWithAnyArgs().OpenUriAsync(default!);
+
+        _sut.IsHouseRulesSheetOpen = false;
+        await _sut.MessageLandlordAsync();
+        Assert.That(_sut.IsHouseRulesSheetOpen, Is.True);
+        await _navigation.DidNotReceiveWithAnyArgs().GoToAsync(default!);
+
+        _houseRulesAcknowledgement.DidNotReceiveWithAnyArgs().MarkSeen(default!);
+    }
+
+    [Test]
+    public async Task ConfirmCommands_MarkSeenCloseSheetRunActionOnceAndBypassSheetAfterwards()
+    {
+        _sessionStore.HasValidTokenAsync().Returns(true);
+        var acknowledgement = new HouseRulesAcknowledgement(new InMemoryPreferencesStore());
+        using var sut = new RoomDetailPageModel(
+            _roomDetailGateway, _roomTravelTimesGateway, _sessionStore, _navigation, _deviceActions, acknowledgement, _favouriteGateway)
+        {
+            RoomId = "room-confirm-1",
+            CampusId = "ictu"
+        };
+
+        var testRoom = CreateSampleRoom(
+            ListingStatus.Available, true, 2500000, 2500000, 25.0, 2, Furnishing.Full, null, 1.0, "0912345678")
+            with { Id = "room-confirm-1" };
+        _roomDetailGateway.GetRoomDetailAsync("room-confirm-1", "ictu").Returns(testRoom);
+        await sut.InitializeAsync();
+
+        await sut.CallLandlordAsync();
+        Assert.That(sut.IsHouseRulesSheetOpen, Is.True);
+
+        await sut.ConfirmCallAsync();
+        Assert.Multiple(() =>
+        {
+            Assert.That(acknowledgement.HasSeen("room-confirm-1"), Is.True);
+            Assert.That(sut.IsHouseRulesSheetOpen, Is.False);
+        });
+        await _deviceActions.Received(1).DialPhoneAsync("0912345678");
+
+        await sut.CallLandlordAsync();
+        Assert.That(sut.IsHouseRulesSheetOpen, Is.False);
+        await _deviceActions.Received(2).DialPhoneAsync("0912345678");
+
+        // Reset via a fresh room id for Zalo and Chat confirmation flows.
+        var room2 = testRoom with { Id = "room-confirm-2" };
+        sut.RoomId = "room-confirm-2";
+        _roomDetailGateway.GetRoomDetailAsync("room-confirm-2", "ictu").Returns(room2);
+        await sut.InitializeAsync();
+
+        await sut.OpenZaloAsync();
+        await sut.ConfirmZaloAsync();
+        Assert.Multiple(() =>
+        {
+            Assert.That(acknowledgement.HasSeen("room-confirm-2"), Is.True);
+            Assert.That(sut.IsHouseRulesSheetOpen, Is.False);
+        });
+        await _deviceActions.Received(1).OpenUriAsync("https://zalo.me/0912345678");
+
+        await sut.OpenZaloAsync();
+        await _deviceActions.Received(2).OpenUriAsync("https://zalo.me/0912345678");
+
+        var room3 = testRoom with { Id = "room-confirm-3" };
+        sut.RoomId = "room-confirm-3";
+        _roomDetailGateway.GetRoomDetailAsync("room-confirm-3", "ictu").Returns(room3);
+        await sut.InitializeAsync();
+
+        await sut.MessageLandlordAsync();
+        await sut.ConfirmChatAsync();
+        Assert.Multiple(() =>
+        {
+            Assert.That(acknowledgement.HasSeen("room-confirm-3"), Is.True);
+            Assert.That(sut.IsHouseRulesSheetOpen, Is.False);
+        });
+        await _navigation.Received(1).GoToAsync("//messages?roomId=room-confirm-3&landlordId=landlord-1");
+
+        await sut.MessageLandlordAsync();
+        await _navigation.Received(2).GoToAsync("//messages?roomId=room-confirm-3&landlordId=landlord-1");
+    }
+
+    [Test]
+    public async Task CloseHouseRulesSheet_DoesNotMarkSeenOrRunAction_ReopensOnNextTap()
+    {
+        _sessionStore.HasValidTokenAsync().Returns(true);
+        var acknowledgement = new HouseRulesAcknowledgement(new InMemoryPreferencesStore());
+        using var sut = new RoomDetailPageModel(
+            _roomDetailGateway, _roomTravelTimesGateway, _sessionStore, _navigation, _deviceActions, acknowledgement, _favouriteGateway)
+        {
+            RoomId = "room-test-1",
+            CampusId = "ictu"
+        };
+
+        var testRoom = CreateSampleRoom(
+            ListingStatus.Available, true, 2500000, 2500000, 25.0, 2, Furnishing.Full, null, 1.0, "0912345678");
+        _roomDetailGateway.GetRoomDetailAsync("room-test-1", "ictu").Returns(testRoom);
+        await sut.InitializeAsync();
+
+        await sut.CallLandlordAsync();
+        Assert.That(sut.IsHouseRulesSheetOpen, Is.True);
+
+        sut.CloseHouseRulesSheet();
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(sut.IsHouseRulesSheetOpen, Is.False);
+            Assert.That(acknowledgement.HasSeen("room-test-1"), Is.False);
+        });
+        await _deviceActions.DidNotReceiveWithAnyArgs().DialPhoneAsync(default!);
+
+        await sut.CallLandlordAsync();
+        Assert.That(sut.IsHouseRulesSheetOpen, Is.True);
+    }
+
+    [Test]
+    public async Task ContactCommands_WhenNoRulesGuestUnavailableOrAlreadySeen_DoNotOpenSheet()
+    {
+        _houseRulesAcknowledgement.HasSeen("room-test-1").Returns(false);
+
+        // 1. Guest -> prompts sign-in, no sheet
+        var availableRoom = CreateSampleRoom(
+            ListingStatus.Available, true, 2500000, 2500000, 25.0, 2, Furnishing.Full, null, 1.0, null);
+        _roomDetailGateway.GetRoomDetailAsync("room-test-1", "ictu").Returns(availableRoom);
+        await _sut.InitializeAsync();
+        await _sut.MessageLandlordAsync();
+        Assert.That(_sut.IsHouseRulesSheetOpen, Is.False);
+        await _deviceActions.Received(1).DisplayAlertAsync(Arg.Any<string>(), Arg.Any<string>(), Arg.Any<string>(), Arg.Any<string>());
+
+        // 2. Signed in, no house rules -> goes straight to dialer
+        _sessionStore.HasValidTokenAsync().Returns(true);
+        var noRulesRoom = CreateSampleRoom(
+            ListingStatus.Available, true, 2500000, 2500000, 25.0, 2, Furnishing.Full, null, 1.0, "0912345678")
+            with { HouseRules = null };
+        _roomDetailGateway.GetRoomDetailAsync("room-test-1", "ictu").Returns(noRulesRoom);
+        await _sut.InitializeAsync();
+        await _sut.CallLandlordAsync();
+        Assert.That(_sut.IsHouseRulesSheetOpen, Is.False);
+        await _deviceActions.Received(1).DialPhoneAsync("0912345678");
+
+        // 3. Unavailable room -> sheet never opens
+        var rentedRoom = CreateSampleRoom(
+            ListingStatus.Rented, true, 2500000, 2500000, 25.0, 2, Furnishing.Full, null, 1.0, "0912345678");
+        _roomDetailGateway.GetRoomDetailAsync("room-test-1", "ictu").Returns(rentedRoom);
+        await _sut.InitializeAsync();
+        Assert.That(_sut.TryOpenHouseRulesSheet(), Is.False);
+        Assert.That(_sut.IsHouseRulesSheetOpen, Is.False);
+
+        // 4. Already seen -> goes straight to Zalo
+        _houseRulesAcknowledgement.HasSeen("room-test-1").Returns(true);
+        var seenRoom = CreateSampleRoom(
+            ListingStatus.Available, true, 2500000, 2500000, 25.0, 2, Furnishing.Full, null, 1.0, "0912345678");
+        _roomDetailGateway.GetRoomDetailAsync("room-test-1", "ictu").Returns(seenRoom);
+        await _sut.InitializeAsync();
+        await _sut.OpenZaloAsync();
+        Assert.That(_sut.IsHouseRulesSheetOpen, Is.False);
+        await _deviceActions.Received(1).OpenUriAsync("https://zalo.me/0912345678");
+    }
+
+    [Test]
+    public async Task HouseRulesSheet_ReloadClosesSheet_AndCultureChangeUpdatesContentInVietnamese()
+    {
+        _sessionStore.HasValidTokenAsync().Returns(true);
+        _houseRulesAcknowledgement.HasSeen("room-test-1").Returns(false);
+
+        var testRoom = CreateSampleRoom(
+            ListingStatus.Available, true, 2500000, 2500000, 25.0, 2, Furnishing.Full, null, 1.0, "0912345678");
+        _roomDetailGateway.GetRoomDetailAsync("room-test-1", "ictu").Returns(testRoom);
+        await _sut.InitializeAsync();
+
+        await _sut.CallLandlordAsync();
+        Assert.That(_sut.IsHouseRulesSheetOpen, Is.True);
+
+        // Switch culture while sheet is open
+        LocalizedStrings.Instance.SetCulture(new CultureInfo("vi-VN"));
+        Assert.Multiple(() =>
+        {
+            Assert.That(_sut.IsHouseRulesSheetOpen, Is.True);
+            Assert.That(_sut.HouseRulesSheet!.Title, Is.EqualTo("Trước khi liên hệ Nguyễn Thị Hoa"));
+            Assert.That(_sut.HouseRulesSheet.GuestsValue, Is.EqualTo("chỉ ban ngày"));
+            Assert.That(_sut.HouseRulesSheet.CookingValue, Is.EqualTo("chỉ dùng bếp chung"));
+        });
+
+        // Reloading closes open sheet
+        await _sut.InitializeAsync();
+        Assert.That(_sut.IsHouseRulesSheetOpen, Is.False);
+    }
+
+    [Test]
+    public async Task BuildHouseRulesSheet_AndContactAvailability_HideMissingOptionalRowsAndZaloButton()
+    {
+        _sessionStore.HasValidTokenAsync().Returns(true);
+        _houseRulesAcknowledgement.HasSeen("room-test-1").Returns(false);
+
+        var partialRules = new HouseRulesDto(
+            QuietHoursStart: "22:00",
+            QuietHoursEnd: null,
+            CurfewTime: "   ",
+            GuestPolicy: GuestPolicy.DaytimeOnly,
+            GuestPolicyNote: "until 21:00",
+            CookingPolicy: CookingPolicy.NotAllowed,
+            ParkingAvailable: true,
+            ParkingRules: null,
+            PetsAllowed: false,
+            SmokingAllowed: false,
+            OtherRules: null,
+            VersionNumber: 1,
+            UpdatedAtUtc: DateTime.UtcNow);
+
+        var roomWithoutZalo = CreateSampleRoom(
+            ListingStatus.Available, true, 2500000, 2500000, 25.0, 2, Furnishing.Full, null, 1.0, "0912345678")
+            with
+        {
+            HouseRules = partialRules,
+            Landlord = new LandlordContactDto("landlord-1", "Nguyễn Thị Hoa", true, DateTime.UtcNow, "0912345678", null)
+        };
+        _roomDetailGateway.GetRoomDetailAsync("room-test-1", "ictu").Returns(roomWithoutZalo);
+        await _sut.InitializeAsync();
+        await _sut.CallLandlordAsync();
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(_sut.IsHouseRulesSheetOpen, Is.True);
+            Assert.That(_sut.HouseRulesSheet!.HasQuietHours, Is.False);
+            Assert.That(_sut.HouseRulesSheet.HasCurfew, Is.False);
+            Assert.That(_sut.HouseRulesSheet.GuestsValue, Is.EqualTo("daytime only · until 21:00"));
+            Assert.That(_sut.HouseRulesSheet.CookingValue, Is.EqualTo("not allowed"));
+            Assert.That(_sut.CanCall, Is.True);
+            Assert.That(_sut.CanZalo, Is.False);
+        });
     }
     private static RoomDetailDto CreateSampleRoom(
         ListingStatus status,

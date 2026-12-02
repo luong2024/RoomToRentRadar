@@ -1311,7 +1311,7 @@ public partial class MapPageModelTests
 
     private MapPageModel CreateModel() => new(
         _rooms, _campus, _criteria, _session, _navigation, _location, _preferences, _share,
-        () => new RoomDetailPageModel(_roomDetails, _travelTimes, _sessionStore, _navigation, Substitute.For<IDeviceActions>()),
+        () => new RoomDetailPageModel(_roomDetails, _travelTimes, _sessionStore, _navigation, Substitute.For<IDeviceActions>(), Substitute.For<IHouseRulesAcknowledgement>()),
         Substitute.For<IDirectionsGateway>(), Substitute.For<IScreenService>(), TimeSpan.Zero);
 
     private void Grant(GeoPoint position)
