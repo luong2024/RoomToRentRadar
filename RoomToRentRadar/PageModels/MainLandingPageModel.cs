@@ -232,10 +232,13 @@ public partial class MainLandingPageModel : BasePageModel
     /// Called whenever the screen appears. Coming back to an up-to-date list keeps it and its scroll
     /// position; criteria changes reload through the store.
     /// </summary>
-    public Task InitializeAsync() =>
-        State == ViewState.Content && _searchCriteriaStore.Current.IsEquivalentTo(_loadedCriteria)
+    public Task InitializeAsync()
+    {
+        _favouriteCoordinator?.ClearPendingSignInRoom();
+        return State == ViewState.Content && _searchCriteriaStore.Current.IsEquivalentTo(_loadedCriteria)
             ? Task.CompletedTask
             : RunAsync(LoadRoomsAsync);
+    }
 
     [RelayCommand]
     private Task RefreshAsync() => RunAsync(LoadRoomsAsync, isRefresh: true);

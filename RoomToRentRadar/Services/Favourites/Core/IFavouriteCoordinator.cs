@@ -30,4 +30,6 @@ public interface IFavouriteCoordinator
     Task<bool> UndoPendingRemovalAsync(string roomId);
 
     Task FlushPendingRemovalsAsync(CancellationToken ct = default);
+
+    void ClearPendingSignInRoom();
 }

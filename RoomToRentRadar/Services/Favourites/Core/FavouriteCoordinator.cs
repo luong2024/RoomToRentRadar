@@ -19,6 +19,7 @@ public sealed class FavouriteCoordinator : IFavouriteCoordinator, IDisposable
 
     private readonly Lock _gate = new();
     private readonly HashSet<string> _favouriteIds = new(StringComparer.Ordinal);
+    private readonly HashSet<string> _pendingAdds = new(StringComparer.Ordinal);
     private PendingRemoval? _pendingRemoval;
     private string? _pendingSignInRoomId;
 
@@ -74,8 +75,9 @@ public sealed class FavouriteCoordinator : IFavouriteCoordinator, IDisposable
 
         lock (_gate)
         {
-            // Never overwrite a room that is currently in its 5-second undo window.
-            if (_pendingRemoval is not null && string.Equals(_pendingRemoval.RoomId, roomId, StringComparison.Ordinal))
+            // Never overwrite a room that is currently in its 5-second undo window or has an in-flight add.
+            if ((_pendingRemoval is not null && string.Equals(_pendingRemoval.RoomId, roomId, StringComparison.Ordinal))
+                || _pendingAdds.Contains(roomId))
             {
                 return;
             }
@@ -260,6 +262,19 @@ public sealed class FavouriteCoordinator : IFavouriteCoordinator, IDisposable
         }
     }
 
+    public void ClearPendingSignInRoom()
+    {
+        if (_appSession.CurrentRole is not null)
+        {
+            return;
+        }
+
+        lock (_gate)
+        {
+            _pendingSignInRoomId = null;
+        }
+    }
+
     public void Dispose()
     {
         _appSession.RoleChanged -= OnRoleChanged;
@@ -278,6 +293,7 @@ public sealed class FavouriteCoordinator : IFavouriteCoordinator, IDisposable
     {
         lock (_gate)
         {
+            _pendingAdds.Add(roomId);
             _favouriteIds.Add(roomId);
         }
 
@@ -304,6 +320,13 @@ public sealed class FavouriteCoordinator : IFavouriteCoordinator, IDisposable
             RollbackAdd(roomId);
             await NotifyErrorAsync("Fav_Error_SyncFailed", ct);
             return FavouriteToggleOutcome.Failed;
+        }
+        finally
+        {
+            lock (_gate)
+            {
+                _pendingAdds.Remove(roomId);
+            }
         }
     }
 

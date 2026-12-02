@@ -91,6 +91,7 @@ public partial class SavedPageModel : BasePageModel
 
         if (IsGuest)
         {
+            _favouriteCoordinator.ClearPendingSignInRoom();
             if (!wasGuest)
             {
                 ClearLoadedItems();
@@ -168,6 +169,7 @@ public partial class SavedPageModel : BasePageModel
 
         if (dto is not null)
         {
+            _recentlyRemoved.Clear();
             _recentlyRemoved[roomId] = (item, dto, index);
             _loadedDtos.RemoveAt(dtoIndex);
         }
@@ -336,10 +338,14 @@ public partial class SavedPageModel : BasePageModel
         var existingIndex = FindItemIndex(e.RoomId);
         if (existingIndex >= 0)
         {
+            var item = Favourites[existingIndex];
             Favourites.RemoveAt(existingIndex);
             var dtoIndex = _loadedDtos.FindIndex(d => string.Equals(d.Room.Id, e.RoomId, StringComparison.Ordinal));
             if (dtoIndex >= 0)
             {
+                var dto = _loadedDtos[dtoIndex];
+                _recentlyRemoved.Clear();
+                _recentlyRemoved[e.RoomId] = (item, dto, existingIndex);
                 _loadedDtos.RemoveAt(dtoIndex);
             }
 

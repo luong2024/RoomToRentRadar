@@ -373,6 +373,7 @@ public partial class RoomDetailPageModel : ObservableObject, IDisposable
 
     private async Task LoadRoomAsync(bool showSkeleton)
     {
+        _favouriteCoordinator?.ClearPendingSignInRoom();
         if (string.IsNullOrWhiteSpace(RoomId))
         {
             IsLoading = false;
