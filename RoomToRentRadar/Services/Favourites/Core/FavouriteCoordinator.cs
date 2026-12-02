@@ -20,6 +20,7 @@ public sealed class FavouriteCoordinator : IFavouriteCoordinator, IDisposable
     private readonly Lock _gate = new();
     private readonly HashSet<string> _favouriteIds = new(StringComparer.Ordinal);
     private readonly HashSet<string> _pendingAdds = new(StringComparer.Ordinal);
+    private readonly HashSet<string> _pendingDeletes = new(StringComparer.Ordinal);
     private PendingRemoval? _pendingRemoval;
     private string? _pendingSignInRoomId;
 
@@ -61,8 +62,7 @@ public sealed class FavouriteCoordinator : IFavouriteCoordinator, IDisposable
 
         lock (_gate)
         {
-            return _pendingRemoval is not null
-                && string.Equals(_pendingRemoval.RoomId, roomId, StringComparison.Ordinal);
+            return IsPendingRemovalUnsafe(roomId);
         }
     }
 
@@ -75,9 +75,8 @@ public sealed class FavouriteCoordinator : IFavouriteCoordinator, IDisposable
 
         lock (_gate)
         {
-            // Never overwrite a room that is currently in its 5-second undo window or has an in-flight add.
-            if ((_pendingRemoval is not null && string.Equals(_pendingRemoval.RoomId, roomId, StringComparison.Ordinal))
-                || _pendingAdds.Contains(roomId))
+            // Never overwrite a room that is currently in its 5-second undo window, deleting, or adding.
+            if (IsPendingRemovalUnsafe(roomId) || _pendingAdds.Contains(roomId))
             {
                 return;
             }
@@ -111,6 +110,11 @@ public sealed class FavouriteCoordinator : IFavouriteCoordinator, IDisposable
             if (_pendingRemoval is not null)
             {
                 _favouriteIds.Remove(_pendingRemoval.RoomId);
+            }
+
+            foreach (var id in _pendingDeletes)
+            {
+                _favouriteIds.Remove(id);
             }
         }
     }
@@ -187,7 +191,12 @@ public sealed class FavouriteCoordinator : IFavouriteCoordinator, IDisposable
         {
             previousPending = _pendingRemoval;
             _pendingRemoval = null;
+            if (previousPending is not null)
+            {
+                _pendingDeletes.Add(previousPending.RoomId);
+            }
 
+            _pendingDeletes.Remove(roomId);
             _favouriteIds.Remove(roomId);
             currentPending = new PendingRemoval(roomId);
             _pendingRemoval = currentPending;
@@ -249,6 +258,10 @@ public sealed class FavouriteCoordinator : IFavouriteCoordinator, IDisposable
         {
             pending = _pendingRemoval;
             _pendingRemoval = null;
+            if (pending is not null)
+            {
+                _pendingDeletes.Add(pending.RoomId);
+            }
         }
 
         if (pending is not null)
@@ -284,6 +297,10 @@ public sealed class FavouriteCoordinator : IFavouriteCoordinator, IDisposable
         {
             pending = _pendingRemoval;
             _pendingRemoval = null;
+            if (pending is not null)
+            {
+                _pendingDeletes.Add(pending.RoomId);
+            }
         }
 
         pending?.Dispose();
@@ -358,6 +375,7 @@ public sealed class FavouriteCoordinator : IFavouriteCoordinator, IDisposable
             if (shouldCommit)
             {
                 _pendingRemoval = null;
+                _pendingDeletes.Add(pending.RoomId);
             }
         }
 
@@ -390,7 +408,18 @@ public sealed class FavouriteCoordinator : IFavouriteCoordinator, IDisposable
             RestoreRemoved(roomId);
             await NotifyErrorAsync("Fav_Error_SyncFailed", CancellationToken.None);
         }
+        finally
+        {
+            lock (_gate)
+            {
+                _pendingDeletes.Remove(roomId);
+            }
+        }
     }
+
+    private bool IsPendingRemovalUnsafe(string roomId) =>
+        (_pendingRemoval is not null && string.Equals(_pendingRemoval.RoomId, roomId, StringComparison.Ordinal))
+        || _pendingDeletes.Contains(roomId);
 
     private void RestoreRemoved(string roomId)
     {

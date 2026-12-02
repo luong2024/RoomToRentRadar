@@ -415,9 +415,32 @@ public partial class MapPageModel
 
     private void OnCoordinatorFavouriteChanged(object? sender, FavouriteChangedEventArgs e)
     {
+        if (_results.Any(r => string.Equals(r.Id, e.RoomId, StringComparison.Ordinal)))
+        {
+            _results = _results
+                .Select(r => string.Equals(r.Id, e.RoomId, StringComparison.Ordinal)
+                    ? r with { IsFavourite = e.IsFavourite }
+                    : r)
+                .ToArray();
+        }
+
+        if (_selected is { } selectedDto && string.Equals(selectedDto.Id, e.RoomId, StringComparison.Ordinal))
+        {
+            _selected = selectedDto with { IsFavourite = e.IsFavourite };
+        }
+
         if (SelectedRoom is { } selected && string.Equals(selected.Id, e.RoomId, StringComparison.Ordinal))
         {
             SelectedRoom = selected with { IsBookmarked = e.IsFavourite };
+        }
+
+        if (ListRooms.Any(c => string.Equals(c.Id, e.RoomId, StringComparison.Ordinal)))
+        {
+            ListRooms = ListRooms
+                .Select(c => string.Equals(c.Id, e.RoomId, StringComparison.Ordinal)
+                    ? c with { IsBookmarked = e.IsFavourite }
+                    : c)
+                .ToArray();
         }
     }
 

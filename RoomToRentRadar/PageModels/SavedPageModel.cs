@@ -62,7 +62,7 @@ public partial class SavedPageModel : BasePageModel
     public string PromptMessage => AppResources.GetString("Prompt_SignIn_SavedMessage");
     public string PromptSignInText => AppResources.GetString("Prompt_SignIn_Button");
     public string PromptNotNowText => AppResources.GetString("Prompt_SignIn_NotNow");
-    public string RetryText => AppResources.GetString("Common_Retry");
+    public string RetryText => AppResources.GetString("State_Retry");
     public string LoadMoreErrorText => AppResources.GetString("Explore_LoadMoreError");
 
     public SavedPageModel(
