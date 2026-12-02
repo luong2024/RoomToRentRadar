@@ -80,19 +80,16 @@ public sealed class PushRegistrationCoordinator : IPushRegistrationCoordinator
 
         if (enabled)
         {
-            LastPermissionDenied = false;
             if (_permissionService is not null && !await _permissionService.IsGrantedAsync().ConfigureAwait(false))
             {
                 // UC-07 A2 / ADR-010: prompt OS permission when enabling push; keep inbox active even if denied.
-                var granted = await _permissionService.RequestAsync().ConfigureAwait(false);
-                LastPermissionDenied = !granted;
+                await _permissionService.RequestAsync().ConfigureAwait(false);
             }
 
             await SyncOnSignedInAsync(ct).ConfigureAwait(false);
             return true;
         }
 
-        LastPermissionDenied = false;
         await UnregisterBestEffortAsync(ct).ConfigureAwait(false);
         return false;
     }

@@ -1,4 +1,3 @@
-using System.Collections.Concurrent;
 using RoomToRentRadar.Infrastructure.Adapters.Push;
 using RoomToRentRadar.Ports.Inbound.UseCases.Alerts;
 using RoomToRentRadar.Ports.Outbound.ExternalServices;
@@ -11,16 +10,13 @@ namespace RoomToRentRadar.Api.BackgroundJobs;
 public sealed class AlertMatcherService : BackgroundService
 {
     private const int DefaultSweepIntervalMinutes = 5;
-    private const int MaxConcurrentRooms = 8;
 
     private readonly IServiceScopeFactory _scopeFactory;
     private readonly IDomainEventChannel _eventChannel;
     private readonly PushSettings _pushSettings;
     private readonly ILogger<AlertMatcherService> _logger;
     private readonly TimeProvider _timeProvider;
-    private readonly SemaphoreSlim _concurrencyGate = new(MaxConcurrentRooms, MaxConcurrentRooms);
-    private readonly ConcurrentDictionary<string, byte> _inFlightRooms = new(StringComparer.Ordinal);
-    private readonly ConcurrentDictionary<Task, byte> _activeTasks = new();
+    private readonly TimeProvider _timeProvider;
 
     public AlertMatcherService(
         IServiceScopeFactory scopeFactory,
@@ -52,11 +48,6 @@ public sealed class AlertMatcherService : BackgroundService
         await Task.WhenAll(
             ConsumePublishedEventsAsync(stoppingToken),
             SweepPeriodicallyAsync(stoppingToken)).ConfigureAwait(false);
-
-        if (!_activeTasks.IsEmpty)
-        {
-            await Task.WhenAll(_activeTasks.Keys).ConfigureAwait(false);
-        }
     }
 
     private async Task ConsumePublishedEventsAsync(CancellationToken stoppingToken)
@@ -65,76 +56,35 @@ public sealed class AlertMatcherService : BackgroundService
         {
             await foreach (var domainEvent in _eventChannel.ReadAllListingPublishedAsync(stoppingToken).ConfigureAwait(false))
             {
-                DispatchRoomMatch(domainEvent.RoomId, stoppingToken);
+                try
+                {
+                    await using var scope = _scopeFactory.CreateAsyncScope();
+                    var matchUseCase = scope.ServiceProvider.GetRequiredService<IMatchListingAlertsUseCase>();
+                    var matched = await matchUseCase.ExecuteAsync(domainEvent.RoomId, stoppingToken).ConfigureAwait(false);
+                    if (matched > 0)
+                    {
+                        _logger.LogInformation(
+                            "Matched {Count} saved search(es) for published listing {RoomId}.",
+                            matched,
+                            domainEvent.RoomId);
+                    }
+                }
+                catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested)
+                {
+                    break;
+                }
+                catch (Exception exception)
+                {
+                    _logger.LogError(
+                        exception,
+                        "Alert matching failed for ListingPublished event {RoomId}.",
+                        domainEvent.RoomId);
+                }
             }
         }
         catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested)
         {
             // Normal shutdown.
-        }
-    }
-
-    private void DispatchRoomMatch(string roomId, CancellationToken stoppingToken)
-    {
-        if (string.IsNullOrWhiteSpace(roomId))
-        {
-            return;
-        }
-
-        var normalizedRoomId = roomId.Trim();
-        if (!_inFlightRooms.TryAdd(normalizedRoomId, 0))
-        {
-            return;
-        }
-
-        var task = ProcessRoomMatchAsync(normalizedRoomId, stoppingToken);
-        _activeTasks.TryAdd(task, 0);
-        _ = task.ContinueWith(
-            static (completed, state) => ((ConcurrentDictionary<Task, byte>)state!).TryRemove(completed, out _),
-            _activeTasks,
-            CancellationToken.None,
-            TaskContinuationOptions.ExecuteSynchronously,
-            TaskScheduler.Default);
-    }
-
-    private async Task ProcessRoomMatchAsync(string roomId, CancellationToken stoppingToken)
-    {
-        var gateAcquired = false;
-        try
-        {
-            await _concurrencyGate.WaitAsync(stoppingToken).ConfigureAwait(false);
-            gateAcquired = true;
-
-            await using var scope = _scopeFactory.CreateAsyncScope();
-            var matchUseCase = scope.ServiceProvider.GetRequiredService<IMatchListingAlertsUseCase>();
-            var matched = await matchUseCase.ExecuteAsync(roomId, stoppingToken).ConfigureAwait(false);
-            if (matched > 0)
-            {
-                _logger.LogInformation(
-                    "Matched {Count} saved search(es) for published listing {RoomId}.",
-                    matched,
-                    roomId);
-            }
-        }
-        catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested)
-        {
-            // Normal shutdown.
-        }
-        catch (Exception exception)
-        {
-            _logger.LogError(
-                exception,
-                "Alert matching failed for ListingPublished event {RoomId}.",
-                roomId);
-        }
-        finally
-        {
-            if (gateAcquired)
-            {
-                _concurrencyGate.Release();
-            }
-
-            _inFlightRooms.TryRemove(roomId, out _);
         }
     }
 
