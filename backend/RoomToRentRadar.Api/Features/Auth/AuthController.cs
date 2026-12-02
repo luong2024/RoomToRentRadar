@@ -6,6 +6,7 @@ using RoomToRentRadar.Api.Configuration;
 using RoomToRentRadar.Ports.Inbound;
 using RoomToRentRadar.Ports.Models.Auth;
 using RoomToRentRadar.Shared.Auth;
+using RoomToRentRadar.Shared.Profile;
 using RoomToRentRadar.SqliteDataAccess.Seed;
 
 namespace RoomToRentRadar.Api.Features.Auth;
@@ -159,6 +160,41 @@ public sealed class AuthController(
         var profile = await authUseCase.UpdateDisplayNameAsync(
             CurrentUserId,
             displayName,
+            cancellationToken);
+        return profile is null
+            ? this.ToProblemResult(AuthProblemFactory.ProfileNotFoundProblem())
+            : Ok(profile);
+    }
+
+    [Authorize]
+    [HttpPut("me/details")]
+    [ProducesResponseType(typeof(UserProfileDto), StatusCodes.Status200OK, "application/json")]
+    [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status400BadRequest, "application/problem+json")]
+    [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status401Unauthorized, "application/problem+json")]
+    [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status403Forbidden, "application/problem+json")]
+    [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status404NotFound, "application/problem+json")]
+    public async Task<ActionResult<UserProfileDto>> UpdateProfileDetails(
+        [FromBody] UpdateUserProfileDetailsRequest request,
+        CancellationToken cancellationToken)
+    {
+        var role = User.IsInRole(UserRoleWire.Student)
+            ? UserRole.Student
+            : User.IsInRole(UserRoleWire.Landlord)
+                ? UserRole.Landlord
+                : (UserRole?)null;
+        if (role is null)
+        {
+            return this.ToProblemResult(AuthProblemFactory.ForbiddenProblem());
+        }
+
+        if (!ProfileDetailsValidator.TryCreate(request, role.Value, out var command, out var validationProblem))
+        {
+            return this.ToProblemResult(validationProblem!);
+        }
+
+        var profile = await authUseCase.UpdateProfileDetailsAsync(
+            CurrentUserId,
+            command,
             cancellationToken);
         return profile is null
             ? this.ToProblemResult(AuthProblemFactory.ProfileNotFoundProblem())

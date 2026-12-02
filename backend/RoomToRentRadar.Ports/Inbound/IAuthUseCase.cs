@@ -28,5 +28,10 @@ public interface IAuthUseCase
         string displayName,
         CancellationToken cancellationToken);
 
+    Task<UserProfileDto?> UpdateProfileDetailsAsync(
+        Guid userId,
+        UpdateProfileDetailsCommand command,
+        CancellationToken cancellationToken);
+
     Task LogoutAsync(string token, CancellationToken cancellationToken);
 }

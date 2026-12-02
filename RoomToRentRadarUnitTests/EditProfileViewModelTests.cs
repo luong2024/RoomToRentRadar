@@ -9,6 +9,7 @@ using RoomToRentRadar.Services.Navigation;
 using RoomToRentRadar.Services.Profile;
 using RoomToRentRadar.Services.Storage;
 using RoomToRentRadar.Shared.Auth;
+using RoomToRentRadar.Shared.Profile;
 using RoomToRentRadar.ViewModels;
 
 namespace RoomToRentRadarUnitTests;
@@ -49,10 +50,10 @@ public class EditProfileViewModelTests
     }
 
     [Test]
-    public async Task Load_WhenStudent_PopulatesFieldsFromStore()
+    public async Task Load_WhenStudent_PopulatesFieldsFromApi()
     {
         var viewModel = CreateViewModel(
-            new FakeProfileClient(),
+            new FakeProfileClient { ProfileResult = Profile(details: StudentDetails()) },
             authService: CreateAuthService(SignedInAs(AppUserRole.Student)),
             store: new InMemoryProfileDetailsStore());
 
@@ -67,7 +68,7 @@ public class EditProfileViewModelTests
             Assert.That(viewModel.CanEditProfile, Is.True);
             Assert.That(viewModel.Email, Is.EqualTo("minh@example.test"));
             Assert.That(viewModel.FullName, Is.EqualTo("Minh Anh"));
-            Assert.That(viewModel.Phone, Is.EqualTo("0901 234 567"));
+            Assert.That(viewModel.Phone, Is.EqualTo("0901234567"));
             Assert.That(viewModel.DateOfBirth, Is.EqualTo(new DateTime(2003, 5, 12)));
             Assert.That(viewModel.Gender, Is.EqualTo("Nam"));
             Assert.That(viewModel.University, Is.EqualTo("Đại học Bách khoa TP.HCM"));
@@ -75,8 +76,8 @@ public class EditProfileViewModelTests
             Assert.That(viewModel.AcademicYear, Is.EqualTo("Năm 3"));
             Assert.That(viewModel.Budget, Is.EqualTo("3 – 5 triệu/tháng"));
             Assert.That(viewModel.PreferredLocation, Is.EqualTo("Quận 10, TP.HCM"));
-            Assert.That(viewModel.MoveInDate.Date, Is.EqualTo(DateTime.Today.AddDays(30)));
-            Assert.That(viewModel.HasPets, Is.False);
+            Assert.That(viewModel.MoveInDate.Date, Is.EqualTo(new DateTime(2026, 12, 20)));
+            Assert.That(viewModel.HasPets, Is.True);
             Assert.That(viewModel.HasFullNameError, Is.False);
             Assert.That(viewModel.HasPhoneError, Is.False);
         });
@@ -86,7 +87,10 @@ public class EditProfileViewModelTests
     public async Task Load_WhenLandlord_PopulatesBusinessFields()
     {
         var viewModel = CreateViewModel(
-            new FakeProfileClient { ProfileResult = Profile("Chủ Trọ", "landlord") },
+            new FakeProfileClient
+            {
+                ProfileResult = Profile("Chủ Trọ", "landlord", details: LandlordDetails())
+            },
             authService: CreateAuthService(SignedInAs(AppUserRole.Landlord)),
             store: new InMemoryProfileDetailsStore());
 
@@ -97,10 +101,10 @@ public class EditProfileViewModelTests
             Assert.That(viewModel.State, Is.EqualTo(ProfileState.Content));
             Assert.That(viewModel.IsLandlord, Is.True);
             Assert.That(viewModel.FullName, Is.EqualTo("Chủ Trọ"));
-            Assert.That(viewModel.Phone, Is.EqualTo("0987 654 321"));
+            Assert.That(viewModel.Phone, Is.EqualTo("0987654321"));
             Assert.That(viewModel.BusinessName, Is.EqualTo("Nhà trọ Bình An"));
             Assert.That(viewModel.ContactAddress, Is.EqualTo("12 Hòa Hảo, Quận 10, TP.HCM"));
-            Assert.That(viewModel.Introduction, Is.Not.Empty);
+            Assert.That(viewModel.Introduction, Is.EqualTo("Chuyên cho thuê phòng trọ."));
         });
     }
 
@@ -163,14 +167,13 @@ public class EditProfileViewModelTests
     }
 
     [Test]
-    public async Task Save_Student_UpdatesDisplayNameAndPersistsDetails()
+    public async Task Save_Student_UpdatesDisplayNameAndSendsDetails()
     {
-        var client = new FakeProfileClient();
-        var store = new InMemoryProfileDetailsStore();
+        var client = new FakeProfileClient { ProfileResult = Profile(details: StudentDetails()) };
         var prompt = new FakeAlertPrompt();
         var navigation = new FakeNavigationService();
         var authService = CreateAuthService(SignedInAs(AppUserRole.Student));
-        var viewModel = CreateViewModel(client, authService: authService, store: store, prompt: prompt, navigation: navigation);
+        var viewModel = CreateViewModel(client, authService: authService, prompt: prompt, navigation: navigation);
         await viewModel.LoadCommand.ExecuteAsync(null);
 
         viewModel.FullName = "  Tên Mới  ";
@@ -180,16 +183,16 @@ public class EditProfileViewModelTests
         viewModel.HasPets = true;
         await viewModel.SaveCommand.ExecuteAsync(null);
 
-        var saved = store.GetStudentDetails(UserId, string.Empty);
+        var request = client.DetailsRequests.Single();
         Assert.Multiple(() =>
         {
             Assert.That(client.UpdateRequests, Is.EqualTo(new[] { "Tên Mới" }));
-            Assert.That(saved.FullName, Is.EqualTo("Tên Mới"));
-            Assert.That(saved.Phone, Is.EqualTo("0912345678"));
-            Assert.That(saved.University, Is.EqualTo("Đại học Quốc gia"));
-            Assert.That(saved.Introduction, Is.EqualTo("Giới thiệu mới"));
-            Assert.That(saved.HasPets, Is.True);
-            Assert.That(saved.DateOfBirth, Is.EqualTo(new DateTime(2003, 5, 12)));
+            Assert.That(request.Phone, Is.EqualTo("0912345678"));
+            Assert.That(request.University, Is.EqualTo("Đại học Quốc gia"));
+            Assert.That(request.Introduction, Is.EqualTo("Giới thiệu mới"));
+            Assert.That(request.HasPets, Is.True);
+            Assert.That(request.DateOfBirth, Is.EqualTo(new DateTime(2003, 5, 12)));
+            Assert.That(request.MoveInDate, Is.EqualTo(new DateTime(2026, 12, 20)));
             Assert.That(authService.CurrentDisplayName, Is.EqualTo("Tên Mới"));
             Assert.That(prompt.Shown, Has.Count.EqualTo(1));
             Assert.That(prompt.Shown[0].Title, Is.EqualTo("Đã lưu thay đổi"));
@@ -200,16 +203,14 @@ public class EditProfileViewModelTests
     }
 
     [Test]
-    public async Task Save_WithUnchangedName_DoesNotCallClientButPersistsAndReturns()
+    public async Task Save_WithUnchangedName_SkipsDisplayNameCallButSendsDetails()
     {
         var client = new FakeProfileClient();
-        var store = new InMemoryProfileDetailsStore();
         var prompt = new FakeAlertPrompt();
         var navigation = new FakeNavigationService();
         var viewModel = CreateViewModel(
             client,
             authService: CreateAuthService(SignedInAs(AppUserRole.Student)),
-            store: store,
             prompt: prompt,
             navigation: navigation);
         await viewModel.LoadCommand.ExecuteAsync(null);
@@ -220,7 +221,7 @@ public class EditProfileViewModelTests
         Assert.Multiple(() =>
         {
             Assert.That(client.UpdateRequests, Is.Empty);
-            Assert.That(store.GetStudentDetails(UserId, string.Empty).Phone, Is.EqualTo("0912345678"));
+            Assert.That(client.DetailsRequests.Single().Phone, Is.EqualTo("0912345678"));
             Assert.That(prompt.Shown, Has.Count.EqualTo(1));
             Assert.That(navigation.GoBackCalls, Is.EqualTo(1));
         });
@@ -265,6 +266,7 @@ public class EditProfileViewModelTests
             Assert.That(viewModel.PhoneError, Is.Not.Empty);
             Assert.That(viewModel.HasPhoneError, Is.True);
             Assert.That(client.UpdateRequests, Is.Empty);
+            Assert.That(client.DetailsRequests, Is.Empty);
         });
     }
 
@@ -287,28 +289,53 @@ public class EditProfileViewModelTests
     }
 
     [Test]
-    public async Task Save_WhenServerRejectsDisplayName_ShowsFieldErrorAndKeepsStore()
+    public async Task Save_WhenServerRejectsDisplayName_ShowsFieldErrorWithoutSendingDetails()
     {
         var client = new FakeProfileClient
         {
             UpdateException = new ApiException(HttpStatusCode.BadRequest, "Invalid display name.", "invalid_display_name")
         };
-        var store = new InMemoryProfileDetailsStore();
         var navigation = new FakeNavigationService();
         var viewModel = CreateViewModel(
             client,
             authService: CreateAuthService(SignedInAs(AppUserRole.Student)),
-            store: store,
             navigation: navigation);
         await viewModel.LoadCommand.ExecuteAsync(null);
         viewModel.FullName = "Tên Mới";
+        viewModel.Phone = "0901234567";
 
         await viewModel.SaveCommand.ExecuteAsync(null);
 
         Assert.Multiple(() =>
         {
             Assert.That(viewModel.FullNameError, Is.Not.Empty);
-            Assert.That(store.GetStudentDetails(UserId, string.Empty).FullName, Is.EqualTo("Minh Anh"));
+            Assert.That(client.DetailsRequests, Is.Empty);
+            Assert.That(navigation.GoBackCalls, Is.Zero);
+            Assert.That(viewModel.IsSaving, Is.False);
+        });
+    }
+
+    [Test]
+    public async Task Save_WhenServerRejectsDetails_ShowsMessageWithoutNavigating()
+    {
+        var client = new FakeProfileClient
+        {
+            DetailsException = new ApiException(HttpStatusCode.BadRequest, "Invalid profile field.", "invalid_profile_field")
+        };
+        var navigation = new FakeNavigationService();
+        var viewModel = CreateViewModel(
+            client,
+            authService: CreateAuthService(SignedInAs(AppUserRole.Student)),
+            navigation: navigation);
+        await viewModel.LoadCommand.ExecuteAsync(null);
+        viewModel.Phone = "0912345678";
+
+        await viewModel.SaveCommand.ExecuteAsync(null);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(viewModel.Message, Does.Contain("chưa hợp lệ"));
+            Assert.That(viewModel.HasMessage, Is.True);
             Assert.That(navigation.GoBackCalls, Is.Zero);
             Assert.That(viewModel.IsSaving, Is.False);
         });
@@ -328,6 +355,7 @@ public class EditProfileViewModelTests
             navigation: navigation);
         await viewModel.LoadCommand.ExecuteAsync(null);
         viewModel.FullName = "Tên Mới";
+        viewModel.Phone = "0901234567";
 
         await viewModel.SaveCommand.ExecuteAsync(null);
 
@@ -350,6 +378,7 @@ public class EditProfileViewModelTests
             errorHandler: errorHandler);
         await viewModel.LoadCommand.ExecuteAsync(null);
         viewModel.FullName = "Tên Mới";
+        viewModel.Phone = "0901234567";
 
         await viewModel.SaveCommand.ExecuteAsync(null);
 
@@ -362,14 +391,12 @@ public class EditProfileViewModelTests
     }
 
     [Test]
-    public async Task Save_Landlord_PreservesVerificationStatsAndReputation()
+    public async Task Save_Landlord_SendsBusinessFieldsOnly()
     {
         var client = new FakeProfileClient { ProfileResult = Profile("Chủ Trọ", "landlord") };
-        var store = new InMemoryProfileDetailsStore();
         var viewModel = CreateViewModel(
             client,
             authService: CreateAuthService(SignedInAs(AppUserRole.Landlord)),
-            store: store,
             prompt: new FakeAlertPrompt(),
             navigation: new FakeNavigationService());
         await viewModel.LoadCommand.ExecuteAsync(null);
@@ -378,19 +405,17 @@ public class EditProfileViewModelTests
         viewModel.Phone = "0987.654.321";
         await viewModel.SaveCommand.ExecuteAsync(null);
 
-        var saved = store.GetLandlordDetails(UserId, string.Empty);
+        var request = client.DetailsRequests.Single();
         Assert.Multiple(() =>
         {
             Assert.That(client.UpdateRequests, Is.Empty);
-            Assert.That(saved.FullName, Is.EqualTo("Chủ Trọ"));
-            Assert.That(saved.BusinessName, Is.EqualTo("Nhà trọ Mới"));
-            Assert.That(saved.Phone, Is.EqualTo("0987654321"));
-            Assert.That(saved.PhoneVerification, Is.EqualTo(ProfileVerificationStatus.Verified));
-            Assert.That(saved.EmailVerification, Is.EqualTo(ProfileVerificationStatus.Verified));
-            Assert.That(saved.IdentityVerification, Is.EqualTo(ProfileVerificationStatus.Pending));
-            Assert.That(saved.PropertyOwnershipVerification, Is.EqualTo(ProfileVerificationStatus.Unverified));
-            Assert.That(saved.RoomStats.Total, Is.EqualTo(6));
-            Assert.That(saved.Reputation.AverageRating, Is.EqualTo(4.6));
+            Assert.That(request.Phone, Is.EqualTo("0987654321"));
+            Assert.That(request.BusinessName, Is.EqualTo("Nhà trọ Mới"));
+            Assert.That(request.ContactAddress, Is.Empty);
+            Assert.That(request.Introduction, Is.Empty);
+            Assert.That(request.University, Is.Null);
+            Assert.That(request.DateOfBirth, Is.Null);
+            Assert.That(request.HasPets, Is.False);
         });
     }
 
@@ -417,10 +442,10 @@ public class EditProfileViewModelTests
             Assert.That(viewModel.HasAvatar, Is.True);
         });
 
+        viewModel.Phone = "0901234567";
         await viewModel.SaveCommand.ExecuteAsync(null);
 
-        Assert.That(store.GetStudentDetails(UserId, string.Empty).AvatarPath,
-            Is.EqualTo("/data/avatars/minh.jpg"));
+        Assert.That(store.GetAvatarPath(UserId), Is.EqualTo("/data/avatars/minh.jpg"));
     }
 
     [Test]
@@ -511,8 +536,49 @@ public class EditProfileViewModelTests
     private static UserProfileDto Profile(
         string displayName = "Minh Anh",
         string role = "student",
-        string email = "minh@example.test")
-        => new(UserId, email, displayName, role, CreatedAt);
+        string email = "minh@example.test",
+        UserProfileDetailsDto? details = null)
+        => new(UserId, email, displayName, role, CreatedAt, details);
+
+    private static UserProfileDetailsDto StudentDetails() => new(
+        Phone: "0901234567",
+        DateOfBirth: new DateTime(2003, 5, 12),
+        Gender: "Nam",
+        University: "Đại học Bách khoa TP.HCM",
+        Major: "Khoa học máy tính",
+        AcademicYear: "Năm 3",
+        Budget: "3 – 5 triệu/tháng",
+        PreferredLocation: "Quận 10, TP.HCM",
+        RoomType: "Phòng trọ",
+        MoveInDate: new DateTime(2026, 12, 20),
+        RentalDuration: "6 tháng",
+        Occupants: "1 người",
+        GenderPreference: "Không yêu cầu",
+        HasPets: true,
+        IsSmoker: false,
+        Introduction: "Sinh viên năm 3.",
+        BusinessName: string.Empty,
+        ContactAddress: string.Empty);
+
+    private static UserProfileDetailsDto LandlordDetails() => new(
+        Phone: "0987654321",
+        DateOfBirth: null,
+        Gender: string.Empty,
+        University: string.Empty,
+        Major: string.Empty,
+        AcademicYear: string.Empty,
+        Budget: string.Empty,
+        PreferredLocation: string.Empty,
+        RoomType: string.Empty,
+        MoveInDate: null,
+        RentalDuration: string.Empty,
+        Occupants: string.Empty,
+        GenderPreference: string.Empty,
+        HasPets: false,
+        IsSmoker: false,
+        Introduction: "Chuyên cho thuê phòng trọ.",
+        BusinessName: "Nhà trọ Bình An",
+        ContactAddress: "12 Hòa Hảo, Quận 10, TP.HCM");
 
     private sealed class FakeProfileClient : IProfileClient
     {
@@ -522,9 +588,13 @@ public class EditProfileViewModelTests
 
         public Exception? UpdateException { get; set; }
 
+        public Exception? DetailsException { get; set; }
+
         public int GetCalls { get; private set; }
 
         public List<string> UpdateRequests { get; } = [];
+
+        public List<UpdateUserProfileDetailsRequest> DetailsRequests { get; } = [];
 
         public Task<UserProfileDto> GetProfileAsync(CancellationToken cancellationToken = default)
         {
@@ -548,6 +618,17 @@ public class EditProfileViewModelTests
 
             ProfileResult = ProfileResult with { DisplayName = displayName };
             return Task.FromResult(ProfileResult);
+        }
+
+        public Task<UserProfileDto> UpdateProfileDetailsAsync(
+            UpdateUserProfileDetailsRequest request,
+            CancellationToken cancellationToken = default)
+        {
+            DetailsRequests.Add(request);
+
+            return DetailsException is { } exception
+                ? Task.FromException<UserProfileDto>(exception)
+                : Task.FromResult(ProfileResult);
         }
     }
 

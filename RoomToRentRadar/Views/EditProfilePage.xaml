@@ -130,11 +130,7 @@
                 <!-- Student personal info -->
                 <Border Padding="16,14" StrokeShape="RoundRectangle 20" IsVisible="{Binding IsStudent}">
                     <VerticalStackLayout Spacing="10">
-                        <Grid ColumnDefinitions="*,Auto">
-                            <Label Text="Thông tin cá nhân" Style="{StaticResource SectionTitle}" FontSize="16" />
-                            <Label Grid.Column="1" Text="Dữ liệu minh họa" Style="{StaticResource Eyebrow}"
-                                   VerticalOptions="Center" />
-                        </Grid>
+                        <Label Text="Thông tin cá nhân" Style="{StaticResource SectionTitle}" FontSize="16" />
 
                         <VerticalStackLayout Spacing="3">
                             <inputLayout:SfTextInputLayout Hint="Họ và tên *" ShowHelperText="False"
@@ -214,11 +210,7 @@
                 <!-- Student rental needs -->
                 <Border Padding="16,14" StrokeShape="RoundRectangle 20" IsVisible="{Binding IsStudent}">
                     <VerticalStackLayout Spacing="10">
-                        <Grid ColumnDefinitions="*,Auto">
-                            <Label Text="Nhu cầu thuê phòng" Style="{StaticResource SectionTitle}" FontSize="16" />
-                            <Label Grid.Column="1" Text="Dữ liệu minh họa" Style="{StaticResource Eyebrow}"
-                                   VerticalOptions="Center" />
-                        </Grid>
+                        <Label Text="Nhu cầu thuê phòng" Style="{StaticResource SectionTitle}" FontSize="16" />
 
                         <inputLayout:SfTextInputLayout Hint="Ngân sách" ShowHelperText="False">
                             <Entry Text="{Binding Budget}" MaxLength="60" ClearButtonVisibility="WhileEditing"
@@ -313,11 +305,7 @@
                 <!-- Landlord business info -->
                 <Border Padding="16,14" StrokeShape="RoundRectangle 20" IsVisible="{Binding IsLandlord}">
                     <VerticalStackLayout Spacing="10">
-                        <Grid ColumnDefinitions="*,Auto">
-                            <Label Text="Thông tin chủ phòng" Style="{StaticResource SectionTitle}" FontSize="16" />
-                            <Label Grid.Column="1" Text="Dữ liệu minh họa" Style="{StaticResource Eyebrow}"
-                                   VerticalOptions="Center" />
-                        </Grid>
+                        <Label Text="Thông tin chủ phòng" Style="{StaticResource SectionTitle}" FontSize="16" />
 
                         <VerticalStackLayout Spacing="3">
                             <inputLayout:SfTextInputLayout Hint="Họ và tên *" ShowHelperText="False"
