@@ -465,7 +465,7 @@ public partial class CreateListingViewModel : ObservableObject
     [RelayCommand]
     public async Task GoBackAsync()
     {
-        if (_isPickingLocation) return;
+        if (_isPickingLocation || IsSubmitting) return;
 
         if (NavigationBackHandler != null)
         {

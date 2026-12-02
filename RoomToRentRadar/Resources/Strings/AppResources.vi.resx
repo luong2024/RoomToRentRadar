@@ -174,6 +174,8 @@
   <data name="ListingSubmit_HttpError" xml:space="preserve"><value>Không thể gửi tin ({0}).</value></data>
   <data name="ListingSubmit_MissingPhoto" xml:space="preserve"><value>Không tìm thấy ảnh đã chọn. Hãy xóa ảnh đó khỏi biểu mẫu rồi chọn lại.</value></data>
   <data name="ListingSubmit_InvalidPhoto" xml:space="preserve"><value>Không thể đọc một ảnh đã chọn. Hãy xóa ảnh đó khỏi biểu mẫu rồi chọn lại.</value></data>
+  <data name="ListingSubmit_LoadingTitle" xml:space="preserve"><value>Đang đăng tin...</value></data>
+  <data name="ListingSubmit_LoadingSubtitle" xml:space="preserve"><value>Vui lòng chờ trong khi hệ thống tải ảnh và lưu tin đăng.</value></data>
   <data name="Favorite_SignIn" xml:space="preserve"><value>Sign in to save favorite rooms.</value></data>
   <data name="Favorite_UpdateError" xml:space="preserve"><value>Unable to update favorites. Please try again.</value></data>
   <data name="Favorite_LoadError" xml:space="preserve"><value>Unable to load favorite rooms. Please try again.</value></data>
