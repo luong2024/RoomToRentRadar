@@ -136,7 +136,7 @@ public sealed class MatchListingAlertsUseCase : IMatchListingAlertsUseCase
                 room.AreaM2);
 
             var notification = Notification.Create(
-                id: Guid.NewGuid().ToString("D"),
+                id: Guid.NewGuid().ToString("N"),
                 userId: savedSearch.UserId,
                 type: NotificationType.NewListingMatch,
                 title: title,
@@ -165,7 +165,7 @@ public sealed class MatchListingAlertsUseCase : IMatchListingAlertsUseCase
         if (pendingPushes.Count > 0)
         {
             var invalidTokensToDelete = new ConcurrentBag<string>();
-            var failedReservations = new ConcurrentBag<(string SavedSearchId, string RoomId)>();
+            var succeededReservations = new ConcurrentDictionary<(string SavedSearchId, string RoomId), byte>();
 
             try
             {
@@ -174,39 +174,48 @@ public sealed class MatchListingAlertsUseCase : IMatchListingAlertsUseCase
                     new ParallelOptions { MaxDegreeOfParallelism = 4, CancellationToken = ct },
                     async (dispatch, token) =>
                     {
-                        var pushed = false;
-                        try
+                        var pushed = await SendPushWithRetryAsync(dispatch.Tokens, dispatch.Message, invalidTokensToDelete, token)
+                            .ConfigureAwait(false);
+                        if (pushed)
                         {
-                            pushed = await SendPushWithRetryAsync(dispatch.Tokens, dispatch.Message, invalidTokensToDelete, token)
-                                .ConfigureAwait(false);
-                        }
-                        catch (OperationCanceledException) when (!pushed)
-                        {
-                            failedReservations.Add((dispatch.SavedSearchId, dispatch.RoomId));
-                            throw;
-                        }
-
-                        if (!pushed)
-                        {
-                            failedReservations.Add((dispatch.SavedSearchId, dispatch.RoomId));
+                            succeededReservations.TryAdd((dispatch.SavedSearchId, dispatch.RoomId), 0);
                         }
                     }).ConfigureAwait(false);
             }
             catch (OperationCanceledException)
             {
-                await FlushPostPushUpdatesBestEffortAsync(invalidTokensToDelete, failedReservations).ConfigureAwait(false);
+                var unpushed = CollectUnpushedReservations(pendingPushes, succeededReservations);
+                await FlushPostPushUpdatesBestEffortAsync(invalidTokensToDelete, unpushed).ConfigureAwait(false);
                 throw;
             }
 
+            var failedReservations = CollectUnpushedReservations(pendingPushes, succeededReservations);
             await FlushPostPushUpdatesAsync(invalidTokensToDelete, failedReservations, ct).ConfigureAwait(false);
         }
 
         return alertedCount;
     }
 
+    private static List<(string SavedSearchId, string RoomId)> CollectUnpushedReservations(
+        List<(string SavedSearchId, string RoomId, List<string> Tokens, PushMessage Message)> pendingPushes,
+        ConcurrentDictionary<(string SavedSearchId, string RoomId), byte> succeededReservations)
+    {
+        var unpushed = new List<(string SavedSearchId, string RoomId)>();
+        foreach (var dispatch in pendingPushes)
+        {
+            var key = (dispatch.SavedSearchId, dispatch.RoomId);
+            if (!succeededReservations.ContainsKey(key))
+            {
+                unpushed.Add(key);
+            }
+        }
+
+        return unpushed;
+    }
+
     private async Task FlushPostPushUpdatesBestEffortAsync(
         ConcurrentBag<string> invalidTokensToDelete,
-        ConcurrentBag<(string SavedSearchId, string RoomId)> failedReservations)
+        IReadOnlyList<(string SavedSearchId, string RoomId)> failedReservations)
     {
         using var cleanupCts = new CancellationTokenSource(TimeSpan.FromSeconds(2));
         try
@@ -221,7 +230,7 @@ public sealed class MatchListingAlertsUseCase : IMatchListingAlertsUseCase
 
     private async Task FlushPostPushUpdatesAsync(
         ConcurrentBag<string> invalidTokensToDelete,
-        ConcurrentBag<(string SavedSearchId, string RoomId)> failedReservations,
+        IReadOnlyList<(string SavedSearchId, string RoomId)> failedReservations,
         CancellationToken ct)
     {
         var distinctInvalidTokens = invalidTokensToDelete
