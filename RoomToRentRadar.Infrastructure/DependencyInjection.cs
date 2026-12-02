@@ -2,6 +2,7 @@ using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using RoomToRentRadar.Infrastructure.Adapters.Media;
 using RoomToRentRadar.Infrastructure.Adapters.Mocks;
+using RoomToRentRadar.Infrastructure.Adapters.Notifications;
 using RoomToRentRadar.Infrastructure.Adapters.Routing;
 using RoomToRentRadar.Infrastructure.Adapters.Security;
 using RoomToRentRadar.Infrastructure.Adapters.Time;
@@ -72,6 +73,10 @@ public static class DependencyInjection
             services.TryAddSingleton<IDirectionsPort>(sp =>
                 new OpenRouteServiceDirectionsAdapter(SharedRoutingHttpClient, sp.GetRequiredService<RoutingSettings>()));
         }
+
+        // ADR-009 / T14.1: default no-op chat delivery adapters until T14.2 (SignalR) and T07.2 (FCM) replace them.
+        services.TryAddSingleton<IRealtimeNotifierPort, NullRealtimeNotifierAdapter>();
+        services.TryAddSingleton<IPushNotificationPort, NullPushNotificationAdapter>();
 
         // No IRoomRepository fallback: SQLite is the only datastore (ADR-002).
         // InMemoryRoomRepository still lives in this (production) assembly but is deliberately NOT
