@@ -1,7 +1,6 @@
 using System.ComponentModel;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
-using System.Globalization;
 using RoomToRentRadar.Core.Constants;
 using RoomToRentRadar.Core.Interfaces;
 using RoomToRentRadar.Core.Localization;
@@ -21,6 +20,7 @@ public partial class RoomDetailViewModel : ObservableObject, IQueryAttributable
     private readonly IErrorHandler _errorHandler;
     private readonly IAuthenticationSessionService _sessionService;
     private readonly Func<string, Task>? _navigateAsync;
+    private readonly INavigationService _navigationService;
     private readonly Func<string, string, string, string?, Task<bool>>? _displayAlertAsync;
     private readonly IFavouriteIdsReader _favouriteIdsReader;
     private readonly IFavoriteFeedbackService? _favoriteFeedbackService;
@@ -28,37 +28,21 @@ public partial class RoomDetailViewModel : ObservableObject, IQueryAttributable
     private readonly IListingReportService? _listingReportService;
     private readonly Func<string, string, Task<ReportListingDialogResult?>>? _openReportDialogAsync;
     private CancellationTokenSource? _loadCts;
-    private CancellationTokenSource? _travelCts;
+    private readonly RoomTravelViewModel _travel;
     private CancellationTokenSource? _houseRulesHistoryCts;
     private CancellationTokenSource? _houseRulesSaveCts;
     private CancellationTokenSource? _reportCts;
-    private readonly ITravelTimeService? _travelTimeService;
-    private bool _travelPageActive = true;
 
     public RoomGalleryViewModel Gallery { get; }
 
-    [ObservableProperty] public partial string DestinationLatitude { get; set; } = string.Empty;
-    [ObservableProperty] public partial string DestinationLongitude { get; set; } = string.Empty;
-    [ObservableProperty] public partial bool IsTravelInfoLoading { get; set; }
-    [ObservableProperty] public partial string TravelInfoMessage { get; set; } = "Choose a destination to calculate travel information.";
-    [ObservableProperty] public partial string DistanceText { get; set; } = string.Empty;
-    [ObservableProperty] public partial string TravelTimeText { get; set; } = string.Empty;
-
-    partial void OnDestinationLatitudeChanged(string value) => CancelTravelInfo();
-    partial void OnDestinationLongitudeChanged(string value) => CancelTravelInfo();
-
-    public string DestinationCoordinates =>
-        string.IsNullOrEmpty(DestinationLatitude) || string.IsNullOrEmpty(DestinationLongitude)
-            ? "No destination selected"
-            : $"Destination: {DestinationLatitude}, {DestinationLongitude}";
-
-    public async Task SelectDestinationAsync(double latitude, double longitude)
-    {
-        DestinationLatitude = latitude.ToString("F6", CultureInfo.InvariantCulture);
-        DestinationLongitude = longitude.ToString("F6", CultureInfo.InvariantCulture);
-        OnPropertyChanged(nameof(DestinationCoordinates));
-        await LoadTravelInfoAsync();
-    }
+    public string DestinationLatitude { get => _travel.DestinationLatitude; set => _travel.DestinationLatitude = value; }
+    public string DestinationLongitude { get => _travel.DestinationLongitude; set => _travel.DestinationLongitude = value; }
+    public bool IsTravelInfoLoading { get => _travel.IsTravelInfoLoading; set => _travel.IsTravelInfoLoading = value; }
+    public string TravelInfoMessage { get => _travel.TravelInfoMessage; set => _travel.TravelInfoMessage = value; }
+    public string DistanceText { get => _travel.DistanceText; set => _travel.DistanceText = value; }
+    public string TravelTimeText { get => _travel.TravelTimeText; set => _travel.TravelTimeText = value; }
+    public string DestinationCoordinates => _travel.DestinationCoordinates;
+    public Task SelectDestinationAsync(double latitude, double longitude) => _travel.SelectDestinationAsync(latitude, longitude);
     private (string RoomId, long SessionEpoch, Guid? UserId)? _loadedFavoriteStatus;
 
     [ObservableProperty]
@@ -105,6 +89,15 @@ public partial class RoomDetailViewModel : ObservableObject, IQueryAttributable
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(CanToggleFavorite))]
     [NotifyPropertyChangedFor(nameof(CanReportListing))]
+    [NotifyPropertyChangedFor(nameof(BookButtonText))]
+    [NotifyPropertyChangedFor(nameof(RoomPriceDisplay))]
+    [NotifyPropertyChangedFor(nameof(RoomDepositDisplay))]
+    [NotifyPropertyChangedFor(nameof(RoomBedroomsDisplay))]
+    [NotifyPropertyChangedFor(nameof(RoomBathroomsDisplay))]
+    [NotifyPropertyChangedFor(nameof(RoomUpdatedDisplay))]
+    [NotifyPropertyChangedFor(nameof(RoomRatingDisplay))]
+    [NotifyPropertyChangedFor(nameof(RoomTotalDisplay))]
+    [NotifyPropertyChangedFor(nameof(LandlordNameDisplay))]
     public partial RoomDetailModel? Room { get; set; }
 
     [ObservableProperty]
@@ -171,20 +164,30 @@ public partial class RoomDetailViewModel : ObservableObject, IQueryAttributable
     public bool IsUnavailable => Room?.Status == ListingStatus.Unavailable;
     public bool IsAddressHidden => !IsAvailable;
     public bool CanBookOrContact => IsAvailable;
+    public string BookButtonText => LocalizationResourceManager.Instance[CanBookOrContact ? "Room_ActionSchedule" : "Room_ActionUnavailable"];
+    public string RoomPriceDisplay => Room is null ? string.Empty : string.Format(LocalizationResourceManager.Instance["Room_PriceFormat"], Room.Price);
+    public string RoomDepositDisplay => Room is null ? string.Empty : string.Format(LocalizationResourceManager.Instance["Room_DepositFormat"], Room.Deposit is decimal deposit ? $"{deposit:N0} ₫" : LocalizationResourceManager.Instance["Room_NotProvided"]);
+    public string RoomBedroomsDisplay => Room?.Bedrooms is int count ? string.Format(LocalizationResourceManager.Instance["Room_BedroomsFormat"], count) : string.Empty;
+    public string RoomBathroomsDisplay => Room?.Bathrooms is int count ? string.Format(LocalizationResourceManager.Instance["Room_BathroomsFormat"], count) : string.Empty;
+    public string RoomUpdatedDisplay => Room?.LastUpdated is DateTime updated ? string.Format(LocalizationResourceManager.Instance["Room_UpdatedFormat"], updated) : string.Empty;
+    public string RoomRatingDisplay => Room?.Rating is double rating ? rating.ToString("0.0") : LocalizationResourceManager.Instance["Room_NoRatings"];
+    public string RoomTotalDisplay => Room?.TotalPackage is decimal total ? $"{total:N0} ₫" : LocalizationResourceManager.Instance["Room_NotProvided"];
     public bool ShowSimilarRooms => IsRented || IsUnavailable;
     public string ListingStatusTitle => IsRented
-        ? "This room has been rented"
+        ? LocalizationResourceManager.Instance["G4_RoomStatus_11"]
         : IsUnavailable
-            ? "This listing is unavailable"
+            ? LocalizationResourceManager.Instance["G4_RoomStatus_12"]
             : string.Empty;
     public string ListingStatusMessage => Room?.UnavailableMessage ?? (IsRented
-        ? "This room is no longer available. Browse similar available rooms below."
-        : "This listing is temporarily unavailable. Browse similar available rooms below.");
+        ? LocalizationResourceManager.Instance["G4_RoomStatus_13"]
+        : LocalizationResourceManager.Instance["G4_RoomStatus_14"]);
 
     public bool HasLandlordContact => !string.IsNullOrWhiteSpace(Room?.LandlordPhone)
         && !Room.LandlordPhone.StartsWith("***", StringComparison.Ordinal);
     public bool CanCallLandlord => IsAvailable && HasLandlordContact;
-    public string DisplayPhoneNumber => Room?.LandlordPhone ?? "Contact information is unavailable";
+    public string DisplayPhoneNumber => Room?.LandlordPhone ?? LocalizationResourceManager.Instance["G4_RoomStatus_15"];
+    public string LandlordNameDisplay => string.IsNullOrWhiteSpace(Room?.LandlordName) || Room.LandlordName == "Landlord information unavailable"
+        ? LocalizationResourceManager.Instance["Room_LandlordUnavailable"] : Room.LandlordName;
 
     // House Rules & Versioning (US11)
     public bool HasStructuredHouseRules => HouseRules is not null && !HouseRules.IsLegacyFallback;
@@ -237,14 +240,17 @@ public partial class RoomDetailViewModel : ObservableObject, IQueryAttributable
         _sessionService = sessionService ?? throw new ArgumentNullException(nameof(sessionService));
         _favouritesCoordinator = favouritesCoordinator ?? throw new ArgumentNullException(nameof(favouritesCoordinator));
         _navigateAsync = navigateAsync;
+        _navigationService = navigationService ?? new ShellNavigationService();
         _displayAlertAsync = displayAlertAsync;
         _favouriteIdsReader = favouritesService ?? throw new ArgumentNullException(nameof(favouritesService));
         _favoriteFeedbackService = favoriteFeedbackService;
         _listingReportService = listingReportService;
         _openReportDialogAsync = openReportDialogAsync;
-        _travelTimeService = travelTimeService;
+        _travel = new RoomTravelViewModel(() => Room, _errorHandler, travelTimeService);
+        _travel.PropertyChanging += (_, args) => OnPropertyChanging(args.PropertyName);
+        _travel.PropertyChanged += (_, args) => OnPropertyChanged(args.PropertyName);
         Gallery = galleryViewModel ?? new RoomGalleryViewModel(
-            navigationService ?? new ShellNavigationService(),
+            _navigationService,
             roomGalleryService);
 
         var weakViewModel = new WeakReference<RoomDetailViewModel>(this);
@@ -271,6 +277,19 @@ public partial class RoomDetailViewModel : ObservableObject, IQueryAttributable
                 if (string.Equals(args.PropertyName, nameof(LocalizationResourceManager.CurrentCulture), StringComparison.Ordinal))
                 {
                     viewModel.OnPropertyChanged(nameof(FavoriteAccessibilityText));
+                    viewModel.OnPropertyChanged(nameof(DestinationCoordinates));
+                    viewModel.OnPropertyChanged(nameof(ListingStatusTitle));
+                    viewModel.OnPropertyChanged(nameof(ListingStatusMessage));
+                    viewModel.OnPropertyChanged(nameof(DisplayPhoneNumber));
+                    viewModel.OnPropertyChanged(nameof(BookButtonText));
+                    viewModel.OnPropertyChanged(nameof(RoomPriceDisplay));
+                    viewModel.OnPropertyChanged(nameof(RoomDepositDisplay));
+                    viewModel.OnPropertyChanged(nameof(RoomBedroomsDisplay));
+                    viewModel.OnPropertyChanged(nameof(RoomBathroomsDisplay));
+                    viewModel.OnPropertyChanged(nameof(RoomUpdatedDisplay));
+                    viewModel.OnPropertyChanged(nameof(RoomRatingDisplay));
+                    viewModel.OnPropertyChanged(nameof(RoomTotalDisplay));
+                    viewModel.OnPropertyChanged(nameof(LandlordNameDisplay));
                 }
             }
             else
@@ -281,73 +300,12 @@ public partial class RoomDetailViewModel : ObservableObject, IQueryAttributable
         LocalizationResourceManager.Instance.PropertyChanged += localizationHandler;
     }
 
-    public void CancelTravelInfo()
-    {
-        var previous = Interlocked.Exchange(ref _travelCts, null);
-        previous?.Cancel();
-        IsTravelInfoLoading = false;
-        DistanceText = string.Empty;
-        TravelTimeText = string.Empty;
-        TravelInfoMessage = "Choose a destination on the map.";
-    }
-
-    public void PauseTravelInfo()
-    {
-        _travelPageActive = false;
-        CancelTravelInfo();
-    }
-
-    public void ResumeTravelInfo() => _travelPageActive = true;
+    public void CancelTravelInfo() => _travel.CancelTravelInfo();
+    public void PauseTravelInfo() => _travel.PauseTravelInfo();
+    public void ResumeTravelInfo() => _travel.ResumeTravelInfo();
 
     [RelayCommand(AllowConcurrentExecutions = true)]
-    public async Task LoadTravelInfoAsync()
-    {
-        CancelTravelInfo();
-        var room = Room;
-        if (room is null || _travelTimeService is null ||
-            !double.TryParse(DestinationLatitude, NumberStyles.Float, CultureInfo.InvariantCulture, out var lat) ||
-            !double.TryParse(DestinationLongitude, NumberStyles.Float, CultureInfo.InvariantCulture, out var lon))
-        {
-            TravelInfoMessage = "Choose a destination on the map.";
-            return;
-        }
-
-        var current = new CancellationTokenSource();
-        _travelCts = current;
-        IsTravelInfoLoading = true;
-        TravelInfoMessage = "Calculating travel time...";
-        try
-        {
-            var info = await _travelTimeService.GetAsync(room.Id, room.Latitude, room.Longitude, lat, lon, current.Token);
-            if (current.IsCancellationRequested || !ReferenceEquals(_travelCts, current) || !ReferenceEquals(Room, room)) return;
-            if (info is null)
-            {
-                TravelInfoMessage = "Location unavailable. Unable to calculate distance.";
-                return;
-            }
-            DistanceText = $"{info.DistanceKm:0.0} km";
-            TravelTimeText = info.IsFallback ? "Travel time unavailable" : $"~{info.DurationMinutes} min driving";
-            TravelInfoMessage = info.IsFallback ? "Straight-line distance" : "Driving route distance";
-        }
-        catch (OperationCanceledException) when (current.IsCancellationRequested) { }
-        catch (Exception ex)
-        {
-            if (ReferenceEquals(_travelCts, current))
-            {
-                TravelInfoMessage = "Unable to calculate travel information.";
-                _errorHandler.HandleError(ex);
-            }
-        }
-        finally
-        {
-            if (ReferenceEquals(_travelCts, current))
-            {
-                _travelCts = null;
-                IsTravelInfoLoading = false;
-            }
-            current.Dispose();
-        }
-    }
+    public Task LoadTravelInfoAsync() => _travel.LoadTravelInfoAsync();
 
     public void ApplyQueryAttributes(IDictionary<string, object> query)
     {
@@ -391,7 +349,7 @@ public partial class RoomDetailViewModel : ObservableObject, IQueryAttributable
             SimilarRooms = [];
             IsNotFound = true;
             HasLoadError = false;
-            StatusMessage = "A room ID is required.";
+            StatusMessage = LocalizationResourceManager.Instance["G4_RoomStatus_8"];
             NotifyStatusPropertiesChanged();
             if (ReferenceEquals(_loadCts, currentCts))
             {
@@ -430,7 +388,7 @@ public partial class RoomDetailViewModel : ObservableObject, IQueryAttributable
                 SimilarRooms = [];
                 IsNotFound = true;
                 HasLoadError = false;
-                StatusMessage = "This room was not found or has been removed.";
+                StatusMessage = LocalizationResourceManager.Instance["G4_RoomStatus_9"];
                 NotifyStatusPropertiesChanged();
                 return;
             }
@@ -520,12 +478,7 @@ public partial class RoomDetailViewModel : ObservableObject, IQueryAttributable
             SimilarRooms = room.SimilarRooms ?? [];
 
             await Gallery.LoadAsync(room.Id, IsAvailable, room.ImageUrls, room.Title, token);
-            if (token.IsCancellationRequested || !ReferenceEquals(_loadCts, currentCts) || RoomId != roomId || !ReferenceEquals(Room, room))
-            {
-                return;
-            }
-
-            if (_travelPageActive) await LoadTravelInfoAsync();
+            if (_travel.IsPageActive) await LoadTravelInfoAsync();
         }
         catch (OperationCanceledException) when (token.IsCancellationRequested)
         {
@@ -539,7 +492,7 @@ public partial class RoomDetailViewModel : ObservableObject, IQueryAttributable
                 SimilarRooms = [];
                 IsNotFound = false;
                 HasLoadError = true;
-                StatusMessage = "Unable to load room details. Check your network connection and try again.";
+                StatusMessage = LocalizationResourceManager.Instance["G4_RoomStatus_10"];
                 _errorHandler.HandleError(ex);
                 NotifyStatusPropertiesChanged();
             }
@@ -693,9 +646,9 @@ public partial class RoomDetailViewModel : ObservableObject, IQueryAttributable
         }
 
         await DisplayAlertAsync(
-            "Coming Soon",
-            "Viewing appointment scheduling is not available yet.",
-            "OK",
+            LocalizationResourceManager.Instance["RoomDialog_0"],
+            LocalizationResourceManager.Instance["RoomDialog_1"],
+            LocalizationResourceManager.Instance["RoomDialog_2"],
             null);
     }
 
@@ -708,18 +661,7 @@ public partial class RoomDetailViewModel : ObservableObject, IQueryAttributable
                 return await _displayAlertAsync(title, message, accept, cancel);
             }
 
-#if ANDROID || IOS || MACCATALYST || WINDOWS
-            if (Shell.Current is not null)
-            {
-                if (cancel is null)
-                {
-                    await Shell.Current.DisplayAlertAsync(title, message, accept);
-                    return true;
-                }
-
-                return await Shell.Current.DisplayAlertAsync(title, message, accept, cancel);
-            }
-#endif
+            return await ShellDialogService.DisplayAlertAsync(title, message, accept, cancel);
         }
         catch (Exception ex)
         {
@@ -751,10 +693,10 @@ public partial class RoomDetailViewModel : ObservableObject, IQueryAttributable
         if (!_sessionService.IsAuthenticated)
         {
             var signIn = await DisplayAlertAsync(
-                "Sign in required",
-                "Please sign in to report this listing.",
-                "Sign in",
-                "Cancel");
+                LocalizationResourceManager.Instance["RoomDialog_3"],
+                LocalizationResourceManager.Instance["RoomDialog_4"],
+                LocalizationResourceManager.Instance["RoomDialog_5"],
+                LocalizationResourceManager.Instance["RoomDialog_6"]);
             if (signIn && IsSameRoomContext(room, roomId))
             {
                 await NavigateAsync($"//{AppRoutes.Login}");
@@ -811,8 +753,8 @@ public partial class RoomDetailViewModel : ObservableObject, IQueryAttributable
             {
                 HasSubmittedReport = true;
                 await ShowFeedbackAsync(
-                    "Report submitted",
-                    "Thank you. Your report has been submitted for moderation review.");
+                    LocalizationResourceManager.Instance["RoomDialog_7"],
+                    LocalizationResourceManager.Instance["RoomDialog_8"]);
                 return;
             }
 
@@ -822,8 +764,8 @@ public partial class RoomDetailViewModel : ObservableObject, IQueryAttributable
             }
 
             await ShowFeedbackAsync(
-                "Report could not be submitted",
-                result.ErrorMessage ?? "Unable to submit report right now. Please try again.");
+                LocalizationResourceManager.Instance["RoomDialog_9"],
+                result.ErrorMessage ?? LocalizationResourceManager.Instance["RoomDialog_10"]);
         }
         catch (OperationCanceledException) when (currentCts.IsCancellationRequested)
         {
@@ -835,8 +777,8 @@ public partial class RoomDetailViewModel : ObservableObject, IQueryAttributable
             {
                 _errorHandler.HandleError(ex);
                 await ShowFeedbackAsync(
-                    "Report could not be submitted",
-                    "Unable to submit report right now. Please try again.");
+                    LocalizationResourceManager.Instance["RoomDialog_9"],
+                    LocalizationResourceManager.Instance["RoomDialog_10"]);
             }
         }
         finally
@@ -859,7 +801,7 @@ public partial class RoomDetailViewModel : ObservableObject, IQueryAttributable
             return;
         }
 
-        await DisplayAlertAsync(title, message, "OK", null);
+        await DisplayAlertAsync(title, message, LocalizationResourceManager.Instance["RoomDialog_2"], null);
     }
 
     [RelayCommand]
@@ -1111,10 +1053,7 @@ public partial class RoomDetailViewModel : ObservableObject, IQueryAttributable
             }
 
 #if ANDROID || IOS || MACCATALYST || WINDOWS
-            if (Shell.Current is not null)
-            {
-                await Shell.Current.GoToAsync(route);
-            }
+            await _navigationService.GoToAsync(route);
 #endif
         }
         catch (Exception ex)

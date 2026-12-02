@@ -1,7 +1,7 @@
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
-using System.Text.RegularExpressions;
 using RoomToRentRadar.Core.Interfaces;
+using RoomToRentRadar.Core.Localization;
 using RoomToRentRadar.Models.Profile;
 using RoomToRentRadar.Services.Profile;
 
@@ -9,12 +9,12 @@ namespace RoomToRentRadar.ViewModels.Profile;
 
 public partial class ProfileViewModel : ObservableObject
 {
-    private const int MaxAvatarBytes = 1024 * 1024;
     private readonly IProfileService _profileService;
     private readonly IErrorHandler _errorHandler;
     private readonly IAuthenticationSessionService _sessionService;
     private readonly IProfileUiThreadDispatcher _uiThreadDispatcher;
     private readonly PendingProfileAvatar _pendingAvatar;
+    private readonly IProfileAvatarPicker _avatarPicker;
     private Guid? _loadedProfileUserId;
     private long _loadVersion;
     private bool _isSynchronizingProfile;
@@ -45,8 +45,11 @@ public partial class ProfileViewModel : ObservableObject
     public bool IsStudent => string.Equals(Role, "STUDENT", StringComparison.OrdinalIgnoreCase);
     public bool IsLandlord => string.Equals(Role, "LANDLORD", StringComparison.OrdinalIgnoreCase);
     public bool IsAdmin => string.Equals(Role, "ADMIN", StringComparison.OrdinalIgnoreCase);
-    public string RoleDisplay => IsStudent ? "Student" : IsLandlord ? "Landlord" : IsAdmin ? "Administrator" : Role;
-    public string FullNameDisplay => string.IsNullOrWhiteSpace(FullName) ? "Name not provided" : FullName;
+    public string RoleDisplay => IsStudent ? LocalizationResourceManager.Instance["Profile_RoleStudent"]
+        : IsLandlord ? LocalizationResourceManager.Instance["Profile_RoleLandlord"]
+        : IsAdmin ? LocalizationResourceManager.Instance["Profile_RoleAdmin"] : Role;
+    public string FullNameDisplay => string.IsNullOrWhiteSpace(FullName) ? LocalizationResourceManager.Instance["Profile_NameNotProvided"] : FullName;
+    public string VerificationStatusDisplay => VerificationStatus ?? LocalizationResourceManager.Instance["Profile_VerificationNotSubmitted"];
     public bool HasStatusMessage => !string.IsNullOrWhiteSpace(StatusMessage);
     public bool ShouldLoadOnAppearing
     {
@@ -72,7 +75,18 @@ public partial class ProfileViewModel : ObservableObject
             errorHandler,
             sessionService,
             uiThreadDispatcher ?? new MauiProfileUiThreadDispatcher(),
-            new PendingProfileAvatar())
+            new PendingProfileAvatar(),
+            new ProfileAvatarPicker())
+    {
+    }
+
+    public ProfileViewModel(
+        IProfileService profileService,
+        IErrorHandler errorHandler,
+        IAuthenticationSessionService sessionService,
+        IProfileUiThreadDispatcher uiThreadDispatcher,
+        IProfileAvatarPicker avatarPicker)
+        : this(profileService, errorHandler, sessionService, uiThreadDispatcher, new PendingProfileAvatar(), avatarPicker)
     {
     }
 
@@ -82,13 +96,44 @@ public partial class ProfileViewModel : ObservableObject
         IAuthenticationSessionService sessionService,
         IProfileUiThreadDispatcher uiThreadDispatcher,
         PendingProfileAvatar pendingAvatar)
+        : this(profileService, errorHandler, sessionService, uiThreadDispatcher, pendingAvatar, new ProfileAvatarPicker())
+    {
+    }
+
+    internal ProfileViewModel(
+        IProfileService profileService,
+        IErrorHandler errorHandler,
+        IAuthenticationSessionService sessionService,
+        IProfileUiThreadDispatcher uiThreadDispatcher,
+        PendingProfileAvatar pendingAvatar,
+        IProfileAvatarPicker avatarPicker)
     {
         _profileService = profileService;
         _errorHandler = errorHandler;
         _sessionService = sessionService;
         _uiThreadDispatcher = uiThreadDispatcher;
         _pendingAvatar = pendingAvatar;
+        _avatarPicker = avatarPicker;
         _sessionService.CurrentUserChanged += OnCurrentUserChanged;
+        var weakViewModel = new WeakReference<ProfileViewModel>(this);
+        System.ComponentModel.PropertyChangedEventHandler? localizationHandler = null;
+        localizationHandler = (_, args) =>
+        {
+            if (weakViewModel.TryGetTarget(out var viewModel))
+            {
+                if (args.PropertyName == nameof(LocalizationResourceManager.CurrentCulture))
+                {
+                    viewModel.OnPropertyChanged(nameof(FullNameDisplay));
+                    viewModel.OnPropertyChanged(nameof(VerificationStatusDisplay));
+                    viewModel.OnPropertyChanged(nameof(RoleDisplay));
+                }
+            }
+            else
+            {
+                LocalizationResourceManager.Instance.PropertyChanged -= localizationHandler;
+            }
+        };
+        LocalizationResourceManager.Instance.PropertyChanged += localizationHandler;
     }
 
     [RelayCommand]
@@ -108,7 +153,7 @@ public partial class ProfileViewModel : ObservableObject
                 Role = string.Empty;
                 _loadedProfileUserId = null;
                 ClearProfile(clearPendingAvatar: true);
-                StatusMessage = "Please sign in to view your profile.";
+                StatusMessage = LocalizationResourceManager.Instance["G4_ProfileStatus_0"];
                 return;
             }
 
@@ -140,7 +185,7 @@ public partial class ProfileViewModel : ObservableObject
                 return;
             }
 
-            StatusMessage = "Unable to load your profile. Please try again.";
+            StatusMessage = LocalizationResourceManager.Instance["G4_ProfileStatus_1"];
             _errorHandler.HandleError(ex);
         }
         finally
@@ -160,7 +205,7 @@ public partial class ProfileViewModel : ObservableObject
             var selectingUser = _sessionService.CurrentUser;
             if (selectingUser is null || !ProfileSessionGuard.IsCurrentSession(_sessionService, selectingUser))
             {
-                StatusMessage = "Please sign in before choosing an avatar.";
+                StatusMessage = LocalizationResourceManager.Instance["G4_ProfileStatus_2"];
                 return;
             }
 
@@ -168,27 +213,18 @@ public partial class ProfileViewModel : ObservableObject
             {
                 ClearProfile(clearPendingAvatar: true);
                 _loadedProfileUserId = null;
-                StatusMessage = "The account changed. Reload the profile before choosing an avatar.";
+                StatusMessage = LocalizationResourceManager.Instance["G4_ProfileStatus_3"];
                 return;
             }
 
-            var result = await FilePicker.Default.PickAsync(new PickOptions
-            {
-                PickerTitle = "Choose a profile photo",
-                FileTypes = new FilePickerFileType(new Dictionary<DevicePlatform, IEnumerable<string>>
-                {
-                    [DevicePlatform.Android] = ["image/jpeg", "image/png"],
-                    [DevicePlatform.iOS] = ["public.jpeg", "public.png"],
-                    [DevicePlatform.WinUI] = [".jpg", ".jpeg", ".png"]
-                })
-            });
+            var result = await _avatarPicker.PickAsync();
 
             // A user may sign out or switch accounts while the native picker is open.
             // Never retain a selection that was started by the previous session.
             if (!ProfileSessionGuard.IsCurrentSession(_sessionService, selectingUser))
             {
                 _pendingAvatar.Clear();
-                StatusMessage = "The account changed while choosing an avatar. The selection was discarded.";
+                StatusMessage = LocalizationResourceManager.Instance["G4_ProfileStatus_4"];
                 return;
             }
 
@@ -197,15 +233,15 @@ public partial class ProfileViewModel : ObservableObject
             var contentType = result.ContentType?.ToLowerInvariant();
             if (contentType is not ("image/jpeg" or "image/png"))
             {
-                StatusMessage = "Please choose a JPEG or PNG image.";
+                StatusMessage = LocalizationResourceManager.Instance["G4_ProfileStatus_5"];
                 return;
             }
 
             await using var stream = await result.OpenReadAsync();
-            var avatarRead = await ReadAvatarAsync(stream);
+            var avatarRead = await ProfileInputHelpers.ReadAvatarAsync(stream);
             if (avatarRead.TooLarge)
             {
-                StatusMessage = "Avatar image must be 1 MB or smaller.";
+                StatusMessage = LocalizationResourceManager.Instance["G4_ProfileStatus_6"];
                 return;
             }
 
@@ -213,18 +249,18 @@ public partial class ProfileViewModel : ObservableObject
             if (!ProfileSessionGuard.IsCurrentSession(_sessionService, selectingUser))
             {
                 _pendingAvatar.Clear();
-                StatusMessage = "The account changed while choosing an avatar. The selection was discarded.";
+                StatusMessage = LocalizationResourceManager.Instance["G4_ProfileStatus_4"];
                 return;
             }
 
             _pendingAvatar.Set(selectingUser.Id, $"data:{contentType};base64,{Convert.ToBase64String(bytes)}");
             AvatarPreview = ImageSource.FromStream(() => new MemoryStream(bytes));
             IsDirty = true;
-            StatusMessage = "Avatar selected. Save changes to upload it.";
+            StatusMessage = LocalizationResourceManager.Instance["G4_ProfileStatus_7"];
         }
         catch (Exception ex)
         {
-            StatusMessage = "Unable to select the avatar image.";
+            StatusMessage = LocalizationResourceManager.Instance["G4_ProfileStatus_8"];
             _errorHandler.HandleError(ex);
         }
     }
@@ -240,19 +276,19 @@ public partial class ProfileViewModel : ObservableObject
         Guid? requestedUserId = null;
         if (string.IsNullOrWhiteSpace(FullName))
         {
-            StatusMessage = "Full name is required.";
+            StatusMessage = LocalizationResourceManager.Instance["G4_ProfileStatus_9"];
             return;
         }
 
-        if (!IsValidVietnamesePhoneNumber(PhoneNumber))
+        if (!ProfileInputHelpers.IsValidVietnamesePhoneNumber(PhoneNumber))
         {
-            StatusMessage = "Phone number must be a valid Vietnamese mobile number (for example, 0912345678).";
+            StatusMessage = LocalizationResourceManager.Instance["G4_ProfileStatus_10"];
             return;
         }
 
         if (!decimal.TryParse(MaxBudgetText, out var maxBudget) && !string.IsNullOrWhiteSpace(MaxBudgetText))
         {
-            StatusMessage = "Maximum budget must be a valid number.";
+            StatusMessage = LocalizationResourceManager.Instance["G4_ProfileStatus_11"];
             return;
         }
 
@@ -261,7 +297,7 @@ public partial class ProfileViewModel : ObservableObject
             var currentUser = _sessionService.CurrentUser;
             if (currentUser is null || !ProfileSessionGuard.IsCurrentSession(_sessionService, currentUser))
             {
-                StatusMessage = "Please sign in again before saving your profile.";
+                StatusMessage = LocalizationResourceManager.Instance["G4_ProfileStatus_12"];
                 return;
             }
 
@@ -269,7 +305,7 @@ public partial class ProfileViewModel : ObservableObject
             {
                 ClearProfile(clearPendingAvatar: true);
                 _loadedProfileUserId = null;
-                StatusMessage = "The account changed. Reload the profile before saving.";
+                StatusMessage = LocalizationResourceManager.Instance["G4_ProfileStatus_13"];
                 return;
             }
 
@@ -289,7 +325,7 @@ public partial class ProfileViewModel : ObservableObject
 
             _pendingAvatar.Clear();
             Apply(saved);
-            StatusMessage = "Profile saved successfully.";
+            StatusMessage = LocalizationResourceManager.Instance["G4_ProfileStatus_14"];
         }
         catch (Exception ex)
         {
@@ -298,7 +334,7 @@ public partial class ProfileViewModel : ObservableObject
                 return;
             }
 
-            StatusMessage = "Unable to save your profile. Please check your details and try again.";
+            StatusMessage = LocalizationResourceManager.Instance["G4_ProfileStatus_15"];
             _errorHandler.HandleError(ex);
         }
         finally
@@ -315,6 +351,7 @@ public partial class ProfileViewModel : ObservableObject
     }
 
     partial void OnStatusMessageChanged(string value) => OnPropertyChanged(nameof(HasStatusMessage));
+    partial void OnVerificationStatusChanged(string? value) => OnPropertyChanged(nameof(VerificationStatusDisplay));
 
     partial void OnFullNameChanged(string value)
     {
@@ -358,7 +395,7 @@ public partial class ProfileViewModel : ObservableObject
 
         if (user is null || !_sessionService.IsAuthenticated || _sessionService.CurrentUser?.Id != user.Id)
         {
-            StatusMessage = "Please sign in to view your profile.";
+            StatusMessage = LocalizationResourceManager.Instance["G4_ProfileStatus_0"];
             return;
         }
 
@@ -456,40 +493,4 @@ public partial class ProfileViewModel : ObservableObject
             : null;
     }
 
-    private static bool IsValidVietnamesePhoneNumber(string? phoneNumber)
-    {
-        if (string.IsNullOrWhiteSpace(phoneNumber))
-        {
-            return true;
-        }
-
-        var normalized = phoneNumber.Trim()
-            .Replace(" ", string.Empty)
-            .Replace("-", string.Empty)
-            .Replace("+84", "0", StringComparison.Ordinal);
-
-        return Regex.IsMatch(normalized, "^(03|05|07|08|09)\\d{8}$");
-    }
-
-    private static async Task<(byte[]? Bytes, bool TooLarge)> ReadAvatarAsync(Stream stream)
-    {
-        using var memory = new MemoryStream();
-        var buffer = new byte[81920];
-
-        while (memory.Length < MaxAvatarBytes)
-        {
-            var bytesToRead = (int)Math.Min(buffer.Length, MaxAvatarBytes - memory.Length);
-            var read = await stream.ReadAsync(buffer.AsMemory(0, bytesToRead));
-            if (read == 0)
-            {
-                return (memory.ToArray(), false);
-            }
-
-            memory.Write(buffer, 0, read);
-        }
-
-        return (await stream.ReadAsync(buffer.AsMemory(0, 1)) == 0
-            ? (memory.ToArray(), false)
-            : (null, true));
-    }
 }
