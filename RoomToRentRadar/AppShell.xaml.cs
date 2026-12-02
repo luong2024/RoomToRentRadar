@@ -270,17 +270,22 @@ namespace RoomToRentRadar
             }
         }
 
-        internal async Task OpenAccountAsync()
+        internal Task OpenAccountAsync() =>
+            NavigateProtectedTabAsync($"//{AppRoutes.Profile}");
+
+        internal Task OpenManageRoomsAsync() =>
+            NavigateProtectedTabAsync("//my-listings");
+
+        private async Task NavigateProtectedTabAsync(string route)
         {
             if (_routeGuardService is null)
             {
                 return;
             }
 
-            // The profile route is hidden until the session has been restored.
-            var profileRoute = $"//{AppRoutes.Profile}";
-            var decision = await _routeGuardService.InterceptNavigationAsync(profileRoute);
-            var target = decision.IsAllowed ? profileRoute : decision.RedirectRoute;
+            // Guard protected top-level routes through RouteGuardService so unauthenticated taps redirect to login cleanly.
+            var decision = await _routeGuardService.InterceptNavigationAsync(route);
+            var target = decision.IsAllowed ? route : decision.RedirectRoute;
             if (target is not null)
             {
                 await ShellNavigationService.NavigateAsync(this, target);

@@ -5,6 +5,8 @@
     xmlns:x="http://schemas.microsoft.com/winfx/2009/xaml"
     xmlns:f="clr-namespace:Fonts"
     xmlns:models="clr-namespace:RoomToRentRadar.Models.RoomListings"
+    xmlns:routes="clr-namespace:RoomToRentRadar.Core.Constants"
+    xmlns:sharedViews="clr-namespace:RoomToRentRadar.Views"
     xmlns:vm="clr-namespace:RoomToRentRadar.ViewModels.RoomListings"
     x:Name="MyListingsRoot"
     Title="My Listings"
@@ -12,12 +14,14 @@
     BackgroundColor="{AppThemeBinding Light={StaticResource PageBackground}, Dark={StaticResource PageBackgroundDark}}"
     Shell.NavBarIsVisible="False">
 
-    <Grid
-        HorizontalOptions="Fill"
-        MaximumWidthRequest="980"
-        Padding="{OnIdiom Phone='16,12', Tablet='24,16', Desktop='24,16'}"
-        RowDefinitions="Auto,Auto,Auto,*"
-        RowSpacing="12">
+    <Grid RowDefinitions="*,Auto" RowSpacing="0">
+        <Grid
+            Grid.Row="0"
+            HorizontalOptions="Fill"
+            MaximumWidthRequest="980"
+            Padding="{OnIdiom Phone='16,12', Tablet='24,16', Desktop='24,16'}"
+            RowDefinitions="Auto,Auto,Auto,*"
+            RowSpacing="12">
 
         <!-- Header -->
         <Grid Grid.Row="0" ColumnDefinitions="Auto,*,Auto" ColumnSpacing="12" VerticalOptions="Center">
@@ -318,5 +322,11 @@
                 VerticalOptions="Center"
                 Color="{StaticResource PrimaryBrand}" />
         </Grid>
+        </Grid>
+
+        <sharedViews:BottomNavigationView
+            x:Name="BottomNavigation"
+            Grid.Row="1"
+            SelectedTab="{x:Static routes:AppRoutes.MyListings}" />
     </Grid>
 </ContentPage>

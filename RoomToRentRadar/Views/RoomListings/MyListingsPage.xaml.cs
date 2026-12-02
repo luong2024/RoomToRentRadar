@@ -1,4 +1,5 @@
 using RoomToRentRadar.Models.RoomListings;
+using RoomToRentRadar.Shared.Services;
 using RoomToRentRadar.ViewModels.RoomListings;
 
 namespace RoomToRentRadar.Views.RoomListings;
@@ -12,6 +13,7 @@ public partial class MyListingsPage : ContentPage
         InitializeComponent();
         BindingContext = _viewModel = viewModel;
         _viewModel.ConfirmUnpublishHandler = ConfirmUnpublishAsync;
+        BottomNavigation.TabCommand = ShellNavigationService.CreateBottomTabCommand();
     }
 
     protected override void OnAppearing()

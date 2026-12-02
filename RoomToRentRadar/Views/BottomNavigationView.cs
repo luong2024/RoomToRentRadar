@@ -1,7 +1,9 @@
 using CommunityToolkit.Mvvm.Input;
 using Fonts;
 using RoomToRentRadar.Core.Constants;
+using RoomToRentRadar.Core.Interfaces;
 using RoomToRentRadar.Core.Localization;
+using RoomToRentRadar.Core.Models.Authentication;
 
 namespace RoomToRentRadar.Views;
 
@@ -14,7 +16,8 @@ public sealed class BottomNavigationView : ContentView
     public static readonly BindableProperty TabCommandProperty = BindableProperty.Create(
         nameof(TabCommand), typeof(IAsyncRelayCommand), typeof(BottomNavigationView));
 
-    private readonly List<(string Key, Button Button, FontImageSource Icon)> _items = [];
+    private readonly List<(string Key, Button Button, FontImageSource Icon, ColumnDefinition Column)> _items = [];
+    private IAuthSessionState? _sessionState;
 
     public BottomNavigationView()
     {
@@ -28,6 +31,7 @@ public sealed class BottomNavigationView : ContentView
         AddTab(tabs, AppRoutes.ExploreTab, "BottomNav_Explore", FluentUI.compass_northwest_24_regular);
         AddTab(tabs, AppRoutes.FavoritesTab, "BottomNav_Favorites", FluentUI.heart_24_regular);
         AddTab(tabs, AppRoutes.MapSearch, "BottomNav_Map", FluentUI.map_24_regular);
+        AddTab(tabs, AppRoutes.MyListings, "BottomNav_ManageRoom", FluentUI.apps_list_detail_24_regular);
         AddTab(tabs, AppRoutes.Profile, "BottomNav_Account", FluentUI.person_24_regular);
 
         var surface = new Grid
@@ -47,6 +51,7 @@ public sealed class BottomNavigationView : ContentView
         surface.Add(tabs, 0, 1);
         Content = surface;
         UpdateSelection();
+        AttachSessionState(ResolveSessionState());
     }
 
     public string SelectedTab
@@ -59,6 +64,64 @@ public sealed class BottomNavigationView : ContentView
     {
         get => (IAsyncRelayCommand?)GetValue(TabCommandProperty);
         set => SetValue(TabCommandProperty, value);
+    }
+
+    protected override void OnHandlerChanged()
+    {
+        base.OnHandlerChanged();
+        AttachSessionState(Handler is null ? null : ResolveSessionState());
+    }
+
+    internal static bool ShouldShowManageRoomTab(AuthUser? user) =>
+        user is null ||
+        string.Equals(user.Role, UserRoleConstants.Landlord, StringComparison.OrdinalIgnoreCase) ||
+        string.Equals(user.Role, UserRoleConstants.Admin, StringComparison.OrdinalIgnoreCase);
+
+    internal void AttachSessionState(IAuthSessionState? sessionState)
+    {
+        if (!ReferenceEquals(_sessionState, sessionState))
+        {
+            if (_sessionState is not null)
+            {
+                _sessionState.CurrentUserChanged -= OnCurrentUserChanged;
+            }
+
+            _sessionState = sessionState;
+            if (_sessionState is not null)
+            {
+                _sessionState.CurrentUserChanged += OnCurrentUserChanged;
+            }
+        }
+
+        UpdateTabVisibility(_sessionState?.CurrentUser);
+    }
+
+    private IAuthSessionState? ResolveSessionState()
+    {
+        var services = Handler?.MauiContext?.Services ?? IPlatformApplication.Current?.Services;
+        return services?.GetService(typeof(IAuthSessionState)) as IAuthSessionState;
+    }
+
+    private void OnCurrentUserChanged(object? sender, AuthUser? user)
+    {
+        if (Application.Current?.Dispatcher is { IsDispatchRequired: true } dispatcher)
+        {
+            dispatcher.Dispatch(() => UpdateTabVisibility(user));
+            return;
+        }
+
+        UpdateTabVisibility(user);
+    }
+
+    private void UpdateTabVisibility(AuthUser? user)
+    {
+        var showManageRoom = ShouldShowManageRoomTab(user);
+        foreach (var (key, button, _, column) in _items)
+        {
+            var isVisible = key != AppRoutes.MyListings || showManageRoom;
+            button.IsVisible = isVisible;
+            column.Width = isVisible ? GridLength.Star : new GridLength(0);
+        }
     }
 
     private void AddTab(Grid tabs, string key, string labelKey, string glyph)
@@ -79,15 +142,16 @@ public sealed class BottomNavigationView : ContentView
         button.SetBinding(Button.TextProperty, Translation(labelKey));
         button.Clicked += async (_, _) => await SelectAsync(key);
         var column = tabs.ColumnDefinitions.Count;
-        tabs.ColumnDefinitions.Add(new ColumnDefinition(GridLength.Star));
+        var columnDefinition = new ColumnDefinition(GridLength.Star);
+        tabs.ColumnDefinitions.Add(columnDefinition);
         tabs.Add(button, column, 0);
-        _items.Add((key, button, icon));
+        _items.Add((key, button, icon, columnDefinition));
     }
 
     private void UpdateSelection()
     {
         var resources = Application.Current?.Resources;
-        foreach (var (key, button, icon) in _items)
+        foreach (var (key, button, icon, _) in _items)
         {
             var selected = key == SelectedTab;
             button.SetBinding(SemanticProperties.HintProperty, selected
