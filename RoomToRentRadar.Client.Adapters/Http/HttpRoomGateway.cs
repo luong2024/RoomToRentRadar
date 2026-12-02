@@ -1,4 +1,5 @@
 using System.Globalization;
+using System.Net;
 using System.Net.Http.Json;
 using Microsoft.Extensions.Logging;
 using RoomToRentRadar.Client.Adapters.Abstractions;
@@ -15,7 +16,8 @@ public sealed class HttpRoomGateway :
     IRoomSearchGateway,
     IRoomDetailGateway,
     IRoomComparisonGateway,
-    IRoomTravelTimesGateway
+    IRoomTravelTimesGateway,
+    IConditionalRoomDetailSource
 {
     private readonly HttpClient _httpClient;
     private readonly ILogger<HttpRoomGateway>? _logger;
@@ -50,9 +52,32 @@ public sealed class HttpRoomGateway :
 
     public async Task<RoomDetailDto> GetRoomDetailAsync(string roomId, string? campusId = null, CancellationToken ct = default)
     {
-        using var response = await _httpClient.GetAsync(BuildRoomSubResourceUrl(roomId, string.Empty, campusId), ct);
+        var result = await GetRoomDetailConditionalAsync(roomId, campusId, ifNoneMatch: null, ct);
+        return result.Detail ?? throw new ApiException("Server returned an empty body.", HttpStatusCode.OK);
+    }
+
+    public async Task<ConditionalRoomDetailResult> GetRoomDetailConditionalAsync(
+        string roomId,
+        string? campusId = null,
+        string? ifNoneMatch = null,
+        CancellationToken ct = default)
+    {
+        using var request = new HttpRequestMessage(HttpMethod.Get, BuildRoomSubResourceUrl(roomId, string.Empty, campusId));
+        if (!string.IsNullOrWhiteSpace(ifNoneMatch))
+        {
+            request.Headers.TryAddWithoutValidation("If-None-Match", ifNoneMatch);
+        }
+
+        using var response = await _httpClient.SendAsync(request, ct);
+        var eTag = response.Headers.ETag?.ToString();
+        // Check 304 before ApiResponseReader, which throws for any non-2xx status.
+        if (response.StatusCode == HttpStatusCode.NotModified)
+        {
+            return new ConditionalRoomDetailResult(Detail: null, ETag: eTag, NotModified: true);
+        }
+
         var detail = await ApiResponseReader.ReadAsync<RoomDetailDto>(response, _logger, ct);
-        return detail with
+        var rewritten = detail with
         {
             Photos = detail.Photos
                 .Select(photo => photo with
@@ -63,6 +88,7 @@ public sealed class HttpRoomGateway :
                 })
                 .ToList()
         };
+        return new ConditionalRoomDetailResult(rewritten, eTag, NotModified: false);
     }
 
     public async Task<IReadOnlyList<RoomCardDto>> GetSimilarRoomsAsync(string roomId, string? campusId = null, CancellationToken ct = default)
@@ -92,7 +118,7 @@ public sealed class HttpRoomGateway :
 
     private string? Reachable(string? mediaUrl) => MediaUrlRewriter.Rewrite(mediaUrl, _httpClient.BaseAddress);
 
-    private static string BuildSearchUrl(RoomSearchRequest request)
+    internal static string BuildSearchUrl(RoomSearchRequest request)
     {
         var query = new List<string>(10);
         if (request.CampusId is not null)

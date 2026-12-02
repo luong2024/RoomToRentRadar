@@ -27,6 +27,7 @@ public sealed class CampusSelectionService : ICampusSelectionService
     private readonly ISessionStore _sessionStore;
     private readonly IPreferencesStore _preferences;
     private readonly ILogger<CampusSelectionService>? _logger;
+    private readonly ICachedCampusReader? _cachedCampusReader;
     private readonly SemaphoreSlim _gate = new(1, 1);
 
     private IReadOnlyList<CampusDto>? _campuses;
@@ -38,7 +39,8 @@ public sealed class CampusSelectionService : ICampusSelectionService
         IAuthGateway authGateway,
         ISessionStore sessionStore,
         IPreferencesStore preferences,
-        ILogger<CampusSelectionService>? logger = null)
+        ILogger<CampusSelectionService>? logger = null,
+        ICachedCampusReader? cachedCampusReader = null)
     {
         _campusGateway = campusGateway ?? throw new ArgumentNullException(nameof(campusGateway));
         _profileGateway = profileGateway ?? throw new ArgumentNullException(nameof(profileGateway));
@@ -46,6 +48,7 @@ public sealed class CampusSelectionService : ICampusSelectionService
         _sessionStore = sessionStore ?? throw new ArgumentNullException(nameof(sessionStore));
         _preferences = preferences ?? throw new ArgumentNullException(nameof(preferences));
         _logger = logger;
+        _cachedCampusReader = cachedCampusReader;
 
         var stored = _preferences.GetString(SelectedCampusKey);
         _selectedCampusId = string.IsNullOrWhiteSpace(stored) ? DefaultCampusId : stored;
@@ -67,6 +70,16 @@ public sealed class CampusSelectionService : ICampusSelectionService
         if (!forceRefresh && _campuses is not null)
         {
             return _campuses;
+        }
+
+        if (!forceRefresh && _cachedCampusReader is not null)
+        {
+            var cached = await _cachedCampusReader.PeekCampusesAsync(ct);
+            if (cached is { Count: > 0 })
+            {
+                _campuses = cached;
+                return cached;
+            }
         }
 
         var campuses = await _campusGateway.ListCampusesAsync(ct);
