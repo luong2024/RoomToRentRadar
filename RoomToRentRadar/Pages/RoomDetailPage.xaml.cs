@@ -24,4 +24,15 @@ public partial class RoomDetailPage : ContentPage
         base.OnAppearing();
         await _viewModel.InitializeAsync();
     }
+
+    protected override bool OnBackButtonPressed()
+    {
+        if (_viewModel.IsHouseRulesSheetOpen)
+        {
+            _viewModel.CloseHouseRulesSheetCommand.Execute(null);
+            return true;
+        }
+
+        return base.OnBackButtonPressed();
+    }
 }

@@ -1,0 +1,277 @@
+<?xml version="1.0" encoding="utf-8" ?>
+<ContentView xmlns="http://schemas.microsoft.com/dotnet/2021/maui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2009/xaml"
+             xmlns:vm="clr-namespace:RoomToRentRadar.PageModels"
+             xmlns:panels="clr-namespace:RoomToRentRadar.Pages.Controls.MapPanels"
+             xmlns:fonts="clr-namespace:Fonts"
+             xmlns:loc="clr-namespace:RoomToRentRadar.Resources.Strings"
+             x:Class="RoomToRentRadar.Pages.Controls.RoomDetail.HouseRulesContactSheetControl"
+             x:DataType="vm:RoomDetailPageModel">
+
+    <ContentView.Resources>
+        <ResourceDictionary>
+            <Style x:Key="SheetOutlineButton" TargetType="Button" BasedOn="{StaticResource OutlineButton}">
+                <Setter Property="BorderColor" Value="{AppThemeBinding Light={StaticResource ActionPrimaryLight}, Dark={StaticResource ActionPrimaryDark}}" />
+                <Setter Property="TextColor" Value="{AppThemeBinding Light={StaticResource TextBrandLight}, Dark={StaticResource TextBrandDark}}" />
+                <Setter Property="CornerRadius" Value="{StaticResource RadiusLg}" />
+                <Setter Property="HeightRequest" Value="{StaticResource Space48}" />
+                <Setter Property="Padding" Value="12,0" />
+            </Style>
+            <Style x:Key="SheetRuleIcon" TargetType="Image">
+                <Setter Property="WidthRequest" Value="18" />
+                <Setter Property="HeightRequest" Value="18" />
+                <Setter Property="HorizontalOptions" Value="Start" />
+                <Setter Property="VerticalOptions" Value="Center" />
+                <Setter Property="AutomationProperties.IsInAccessibleTree" Value="False" />
+            </Style>
+        </ResourceDictionary>
+    </ContentView.Resources>
+
+    <Grid x:Name="Root">
+        <!-- Scrim: taps outside the sheet dismiss without acknowledging. -->
+        <BoxView BackgroundColor="{StaticResource Scrim}">
+            <BoxView.GestureRecognizers>
+                <TapGestureRecognizer Command="{Binding CloseHouseRulesSheetCommand}" />
+            </BoxView.GestureRecognizers>
+        </BoxView>
+
+        <!-- Bottom Sheet Container -->
+        <Border x:Name="Sheet"
+                VerticalOptions="End"
+                HorizontalOptions="Fill"
+                MaximumWidthRequest="640"
+                Padding="22,0,22,26"
+                StrokeThickness="0"
+                Shadow="{StaticResource Elevation2Shadow}"
+                BackgroundColor="{AppThemeBinding Light={StaticResource SurfaceCardLight}, Dark={StaticResource SurfaceCardDark}}"
+                SemanticProperties.Description="{loc:LocalizedStrings HouseRulesSheet_Description}">
+            <Border.StrokeShape>
+                <RoundRectangle CornerRadius="16,16,0,0" />
+            </Border.StrokeShape>
+            <!-- Consume taps on empty space inside the sheet so they never fall through to the scrim. -->
+            <Border.GestureRecognizers>
+                <TapGestureRecognizer />
+            </Border.GestureRecognizers>
+
+            <Grid RowDefinitions="Auto, Auto, Auto"
+                  RowSpacing="14">
+                <!-- Row 0: Drag/Tap Handle & Title -->
+                <panels:SheetDragView x:Name="Header"
+                                      Grid.Row="0"
+                                      Target="{x:Reference Sheet}"
+                                      DownCommand="{Binding CloseHouseRulesSheetCommand}">
+                    <VerticalStackLayout Spacing="4">
+                        <panels:SheetHandle Command="{Binding CloseHouseRulesSheetCommand}"
+                                            Description="{loc:LocalizedStrings HouseRulesSheet_Close}" />
+                        <Label Style="{StaticResource TextH2}"
+                               Text="{Binding HouseRulesSheet.Title}"
+                               LineBreakMode="WordWrap"
+                               SemanticProperties.HeadingLevel="Level1" />
+                    </VerticalStackLayout>
+                </panels:SheetDragView>
+
+                <!-- Row 1: Scrollable Intro & 4 Fixed Rule Rows (safe at 130% font scale; no BindableLayout for Map tab) -->
+                <ScrollView x:Name="Scroller"
+                            Grid.Row="1">
+                    <VerticalStackLayout x:Name="Body"
+                                         VerticalOptions="Start"
+                                         Spacing="14">
+                        <Label Style="{StaticResource TextBodyMedium}"
+                               Text="{loc:LocalizedStrings HouseRulesSheet_Intro}"
+                               TextColor="{AppThemeBinding Light={StaticResource TextSecondaryLight}, Dark={StaticResource TextSecondaryDark}}"
+                               LineBreakMode="WordWrap" />
+
+                        <Border StrokeShape="RoundRectangle 14"
+                                StrokeThickness="0"
+                                Padding="14"
+                                BackgroundColor="{AppThemeBinding Light={StaticResource SurfaceSubtleLight}, Dark={StaticResource SurfaceSubtleDark}}">
+                            <VerticalStackLayout Spacing="12">
+                                <!-- 1. Quiet hours -->
+                                <Grid ColumnDefinitions="18, *"
+                                      ColumnSpacing="10"
+                                      IsVisible="{Binding HouseRulesSheet.HasQuietHours}">
+                                    <Image Grid.Column="0" Style="{StaticResource SheetRuleIcon}">
+                                        <Image.Source>
+                                            <FontImageSource Glyph="{x:Static fonts:FluentUI.weather_moon_20_regular}"
+                                                             FontFamily="{x:Static fonts:FluentUI.FontFamily}"
+                                                             Size="18"
+                                                             Color="{AppThemeBinding Light={StaticResource ActionSecondaryLight}, Dark={StaticResource ActionAccentDark}}" />
+                                        </Image.Source>
+                                    </Image>
+                                    <Label Grid.Column="1"
+                                           VerticalTextAlignment="Center"
+                                           LineBreakMode="WordWrap">
+                                        <Label.FormattedText>
+                                            <FormattedString>
+                                                <Span Text="{loc:LocalizedStrings HouseRule_QuietHours}"
+                                                      FontFamily="{StaticResource FontFamilySemibold}"
+                                                      FontAttributes="Bold"
+                                                      FontSize="{StaticResource FontSizeBodyMedium}"
+                                                      TextColor="{AppThemeBinding Light={StaticResource TextPrimaryLight}, Dark={StaticResource TextPrimaryDark}}" />
+                                                <Span Text=" " />
+                                                <Span Text="{Binding HouseRulesSheet.QuietHoursValue}"
+                                                      FontFamily="{StaticResource FontFamilyRegular}"
+                                                      FontSize="{StaticResource FontSizeBodyMedium}"
+                                                      TextColor="{AppThemeBinding Light={StaticResource TextPrimaryLight}, Dark={StaticResource TextPrimaryDark}}" />
+                                            </FormattedString>
+                                        </Label.FormattedText>
+                                    </Label>
+                                </Grid>
+
+                                <!-- 2. Curfew -->
+                                <Grid ColumnDefinitions="18, *"
+                                      ColumnSpacing="10"
+                                      IsVisible="{Binding HouseRulesSheet.HasCurfew}">
+                                    <Image Grid.Column="0" Style="{StaticResource SheetRuleIcon}">
+                                        <Image.Source>
+                                            <FontImageSource Glyph="{x:Static fonts:FluentUI.clock_20_regular}"
+                                                             FontFamily="{x:Static fonts:FluentUI.FontFamily}"
+                                                             Size="18"
+                                                             Color="{AppThemeBinding Light={StaticResource ActionSecondaryLight}, Dark={StaticResource ActionAccentDark}}" />
+                                        </Image.Source>
+                                    </Image>
+                                    <Label Grid.Column="1"
+                                           VerticalTextAlignment="Center"
+                                           LineBreakMode="WordWrap">
+                                        <Label.FormattedText>
+                                            <FormattedString>
+                                                <Span Text="{loc:LocalizedStrings HouseRule_Curfew}"
+                                                      FontFamily="{StaticResource FontFamilySemibold}"
+                                                      FontAttributes="Bold"
+                                                      FontSize="{StaticResource FontSizeBodyMedium}"
+                                                      TextColor="{AppThemeBinding Light={StaticResource TextPrimaryLight}, Dark={StaticResource TextPrimaryDark}}" />
+                                                <Span Text=" " />
+                                                <Span Text="{Binding HouseRulesSheet.CurfewValue}"
+                                                      FontFamily="{StaticResource FontFamilyRegular}"
+                                                      FontSize="{StaticResource FontSizeBodyMedium}"
+                                                      TextColor="{AppThemeBinding Light={StaticResource TextPrimaryLight}, Dark={StaticResource TextPrimaryDark}}" />
+                                            </FormattedString>
+                                        </Label.FormattedText>
+                                    </Label>
+                                </Grid>
+
+                                <!-- 3. Guests -->
+                                <Grid ColumnDefinitions="18, *"
+                                      ColumnSpacing="10">
+                                    <Image Grid.Column="0" Style="{StaticResource SheetRuleIcon}">
+                                        <Image.Source>
+                                            <FontImageSource Glyph="{x:Static fonts:FluentUI.people_20_regular}"
+                                                             FontFamily="{x:Static fonts:FluentUI.FontFamily}"
+                                                             Size="18"
+                                                             Color="{AppThemeBinding Light={StaticResource ActionSecondaryLight}, Dark={StaticResource ActionAccentDark}}" />
+                                        </Image.Source>
+                                    </Image>
+                                    <Label Grid.Column="1"
+                                           VerticalTextAlignment="Center"
+                                           LineBreakMode="WordWrap">
+                                        <Label.FormattedText>
+                                            <FormattedString>
+                                                <Span Text="{loc:LocalizedStrings HouseRule_Guests}"
+                                                      FontFamily="{StaticResource FontFamilySemibold}"
+                                                      FontAttributes="Bold"
+                                                      FontSize="{StaticResource FontSizeBodyMedium}"
+                                                      TextColor="{AppThemeBinding Light={StaticResource TextPrimaryLight}, Dark={StaticResource TextPrimaryDark}}" />
+                                                <Span Text=" " />
+                                                <Span Text="{Binding HouseRulesSheet.GuestsValue}"
+                                                      FontFamily="{StaticResource FontFamilyRegular}"
+                                                      FontSize="{StaticResource FontSizeBodyMedium}"
+                                                      TextColor="{AppThemeBinding Light={StaticResource TextPrimaryLight}, Dark={StaticResource TextPrimaryDark}}" />
+                                            </FormattedString>
+                                        </Label.FormattedText>
+                                    </Label>
+                                </Grid>
+
+                                <!-- 4. Cooking -->
+                                <Grid ColumnDefinitions="18, *"
+                                      ColumnSpacing="10">
+                                    <Image Grid.Column="0" Style="{StaticResource SheetRuleIcon}">
+                                        <Image.Source>
+                                            <FontImageSource Glyph="{x:Static fonts:FluentUI.food_20_regular}"
+                                                             FontFamily="{x:Static fonts:FluentUI.FontFamily}"
+                                                             Size="18"
+                                                             Color="{AppThemeBinding Light={StaticResource ActionSecondaryLight}, Dark={StaticResource ActionAccentDark}}" />
+                                        </Image.Source>
+                                    </Image>
+                                    <Label Grid.Column="1"
+                                           VerticalTextAlignment="Center"
+                                           LineBreakMode="WordWrap">
+                                        <Label.FormattedText>
+                                            <FormattedString>
+                                                <Span Text="{loc:LocalizedStrings HouseRule_Cooking}"
+                                                      FontFamily="{StaticResource FontFamilySemibold}"
+                                                      FontAttributes="Bold"
+                                                      FontSize="{StaticResource FontSizeBodyMedium}"
+                                                      TextColor="{AppThemeBinding Light={StaticResource TextPrimaryLight}, Dark={StaticResource TextPrimaryDark}}" />
+                                                <Span Text=" " />
+                                                <Span Text="{Binding HouseRulesSheet.CookingValue}"
+                                                      FontFamily="{StaticResource FontFamilyRegular}"
+                                                      FontSize="{StaticResource FontSizeBodyMedium}"
+                                                      TextColor="{AppThemeBinding Light={StaticResource TextPrimaryLight}, Dark={StaticResource TextPrimaryDark}}" />
+                                            </FormattedString>
+                                        </Label.FormattedText>
+                                    </Label>
+                                </Grid>
+                            </VerticalStackLayout>
+                        </Border>
+                    </VerticalStackLayout>
+                </ScrollView>
+
+                <!-- Row 2: Pinned Action Buttons (always visible & clickable at 130% font scale) -->
+                <VerticalStackLayout x:Name="Actions"
+                                     Grid.Row="2"
+                                     Spacing="10">
+                    <Grid ColumnDefinitions="*, *"
+                          ColumnSpacing="10"
+                          IsVisible="{Binding HasPhoneOrZalo}">
+                        <Button Grid.Column="0"
+                                Style="{StaticResource SheetOutlineButton}"
+                                Text="{loc:LocalizedStrings HouseRulesSheet_Call}"
+                                ContentLayout="Left, 6"
+                                IsVisible="{Binding CanCall}"
+                                Command="{Binding ConfirmCallCommand}">
+                            <Button.ImageSource>
+                                <FontImageSource Glyph="{x:Static fonts:FluentUI.call_20_regular}"
+                                                 FontFamily="{x:Static fonts:FluentUI.FontFamily}"
+                                                 Size="18"
+                                                 Color="{AppThemeBinding Light={StaticResource TextBrandLight}, Dark={StaticResource TextBrandDark}}" />
+                            </Button.ImageSource>
+                            <Button.Triggers>
+                                <DataTrigger TargetType="Button" Binding="{Binding CanZalo}" Value="False">
+                                    <Setter Property="Grid.ColumnSpan" Value="2" />
+                                </DataTrigger>
+                            </Button.Triggers>
+                        </Button>
+
+                        <Button Grid.Column="1"
+                                Style="{StaticResource SheetOutlineButton}"
+                                Text="{loc:LocalizedStrings HouseRulesSheet_Zalo}"
+                                IsVisible="{Binding CanZalo}"
+                                Command="{Binding ConfirmZaloCommand}">
+                            <Button.Triggers>
+                                <DataTrigger TargetType="Button" Binding="{Binding CanCall}" Value="False">
+                                    <Setter Property="Grid.Column" Value="0" />
+                                    <Setter Property="Grid.ColumnSpan" Value="2" />
+                                </DataTrigger>
+                            </Button.Triggers>
+                        </Button>
+                    </Grid>
+
+                    <Button Style="{StaticResource PrimaryButton}"
+                            HeightRequest="52"
+                            CornerRadius="{StaticResource RadiusLg}"
+                            FontSize="{StaticResource FontSizeBodyLarge}"
+                            ContentLayout="Left, 8"
+                            Text="{loc:LocalizedStrings HouseRulesSheet_Chat}"
+                            Command="{Binding ConfirmChatCommand}">
+                        <Button.ImageSource>
+                            <FontImageSource Glyph="{x:Static fonts:FluentUI.chat_20_regular}"
+                                             FontFamily="{x:Static fonts:FluentUI.FontFamily}"
+                                             Size="18"
+                                             Color="{StaticResource White}" />
+                        </Button.ImageSource>
+                    </Button>
+                </VerticalStackLayout>
+            </Grid>
+        </Border>
+    </Grid>
+</ContentView>
