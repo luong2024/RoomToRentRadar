@@ -55,7 +55,7 @@ public class FavouriteIntegrationPageModelTests
         roomGateway.SearchRoomsAsync(Arg.Any<RoomSearchRequest>(), Arg.Any<CancellationToken>())
             .Returns(new PagedResult<RoomCardDto>([SampleRoom("room-1", isFavourite: false)], 1, 1, 20));
 
-        var sut = new MainLandingPageModel(roomGateway, _navigation, new SearchCriteriaStore(), _coordinator);
+        var sut = new MainLandingPageModel(roomGateway, _navigation, new SearchCriteriaStore(), favouriteCoordinator: _coordinator);
         await sut.InitializeAsync();
 
         await sut.ToggleBookmarkCommand.ExecuteAsync("room-1");
@@ -72,7 +72,7 @@ public class FavouriteIntegrationPageModelTests
         roomGateway.SearchRoomsAsync(Arg.Any<RoomSearchRequest>(), Arg.Any<CancellationToken>())
             .Returns(new PagedResult<RoomCardDto>([SampleRoom("room-1", isFavourite: false)], 1, 1, 20));
 
-        var sut = new MainLandingPageModel(roomGateway, _navigation, new SearchCriteriaStore(), _coordinator);
+        var sut = new MainLandingPageModel(roomGateway, _navigation, new SearchCriteriaStore(), favouriteCoordinator: _coordinator);
         await sut.InitializeAsync();
 
         await sut.ToggleBookmarkCommand.ExecuteAsync("room-1");

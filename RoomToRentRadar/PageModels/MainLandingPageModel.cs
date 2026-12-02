@@ -52,6 +52,8 @@ public partial class MainLandingPageModel : BasePageModel
     private readonly IRoomGateway _roomGateway;
     private readonly INavigationService _navigation;
     private readonly ISearchCriteriaStore _searchCriteriaStore;
+    private readonly ISavedSearchDraftStore? _savedSearchDraftStore;
+    private readonly IAppSession? _appSession;
     private readonly IFavouriteCoordinator? _favouriteCoordinator;
 
     // The loaded results, kept so cards can be rebuilt in another language (US15).
@@ -172,11 +174,15 @@ public partial class MainLandingPageModel : BasePageModel
         IRoomGateway roomGateway,
         INavigationService navigation,
         ISearchCriteriaStore? searchCriteriaStore = null,
+        ISavedSearchDraftStore? savedSearchDraftStore = null,
+        IAppSession? appSession = null,
         IFavouriteCoordinator? favouriteCoordinator = null)
     {
         _roomGateway = roomGateway ?? throw new ArgumentNullException(nameof(roomGateway));
         _navigation = navigation ?? throw new ArgumentNullException(nameof(navigation));
         _searchCriteriaStore = searchCriteriaStore ?? new SearchCriteriaStore();
+        _savedSearchDraftStore = savedSearchDraftStore;
+        _appSession = appSession;
         _favouriteCoordinator = favouriteCoordinator;
         if (_favouriteCoordinator is not null)
         {
@@ -235,12 +241,27 @@ public partial class MainLandingPageModel : BasePageModel
     /// Called whenever the screen appears. Coming back to an up-to-date list keeps it and its scroll
     /// position; criteria changes reload through the store.
     /// </summary>
-    public Task InitializeAsync()
+    public async Task InitializeAsync()
     {
         _favouriteCoordinator?.ClearPendingSignInRoom();
-        return State == ViewState.Content && _searchCriteriaStore.Current.IsEquivalentTo(_loadedCriteria)
-            ? Task.CompletedTask
-            : RunAsync(LoadRoomsAsync);
+
+        if (_savedSearchDraftStore?.ConsumeResumeAfterSignIn() == true)
+        {
+            if (_appSession?.CurrentRole is not null)
+            {
+                await _navigation.GoToAsync(AppRoutes.SavedSearches);
+                return;
+            }
+
+            _savedSearchDraftStore.ConsumePendingDraft();
+        }
+
+        if (State == ViewState.Content && _searchCriteriaStore.Current.IsEquivalentTo(_loadedCriteria))
+        {
+            return;
+        }
+
+        await RunAsync(LoadRoomsAsync);
     }
 
     [RelayCommand]
@@ -360,7 +381,21 @@ public partial class MainLandingPageModel : BasePageModel
     private Task OpenNotificationsAsync() => OpenForSignedInUserAsync(AppRoutes.Notifications);
 
     [RelayCommand]
-    private Task SaveSearchAsync() => OpenForSignedInUserAsync(AppRoutes.SavedSearches);
+    private async Task SaveSearchAsync()
+    {
+        var criteria = _searchCriteriaStore.Current;
+        var dto = SavedSearchHelper.ToSearchCriteriaDto(criteria, ICampusSelectionService.DefaultCampusId);
+        var draft = new SavedSearchDraft(dto, criteria.CampusDisplayName, IsAreaSearch: false);
+
+        if (await _navigation.RequireSignInAsync("//" + AppRoutes.Explore))
+        {
+            _savedSearchDraftStore?.SetPendingDraft(draft);
+            await _navigation.GoToAsync(AppRoutes.SavedSearches);
+            return;
+        }
+
+        _savedSearchDraftStore?.SetPendingDraft(draft, resumeAfterSignIn: true);
+    }
 
     [RelayCommand]
     private Task OpenMapAsync() => _navigation.GoToTabAsync(AppRoutes.Map);

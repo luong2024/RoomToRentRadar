@@ -78,6 +78,7 @@ public partial class MapPageModel : BasePageModel
     private readonly IPreferencesStore _preferences;
     private readonly IShareService _share;
     private readonly Func<RoomDetailPageModel> _detailFactory;
+    private readonly ISavedSearchDraftStore? _savedSearchDraftStore;
     private readonly IFavouriteCoordinator? _favouriteCoordinator;
     private readonly TimeSpan _liveCountDelay;
 
@@ -124,6 +125,7 @@ public partial class MapPageModel : BasePageModel
         TimeSpan? liveCountDelay = null,
         TimeSpan? rerouteCooldown = null,
         Func<DateTimeOffset>? clock = null,
+        ISavedSearchDraftStore? savedSearchDraftStore = null,
         IFavouriteCoordinator? favouriteCoordinator = null)
     {
         _rooms = rooms ?? throw new ArgumentNullException(nameof(rooms));
@@ -135,6 +137,7 @@ public partial class MapPageModel : BasePageModel
         _preferences = preferences ?? throw new ArgumentNullException(nameof(preferences));
         _share = share ?? throw new ArgumentNullException(nameof(share));
         _detailFactory = detailFactory ?? throw new ArgumentNullException(nameof(detailFactory));
+        _savedSearchDraftStore = savedSearchDraftStore;
         _favouriteCoordinator = favouriteCoordinator;
         if (_favouriteCoordinator is not null)
         {
@@ -363,6 +366,11 @@ public partial class MapPageModel : BasePageModel
                 ApplyCampus(moveCamera: false);
             }
 
+            if (await TryApplyPendingSavedAreaAsync())
+            {
+                return;
+            }
+
             if (IsDirecting)
             {
                 // Guidance watches the position itself (BR-DIR-04).
@@ -379,6 +387,11 @@ public partial class MapPageModel : BasePageModel
         await LoadCampusesAsync();
         _initialized = true;
         ApplyCampus(moveCamera: true);
+
+        if (await TryApplyPendingSavedAreaAsync())
+        {
+            return;
+        }
 
         if (!await _location.IsGrantedAsync() && _preferences.GetString(LocationExplainedKey) is null)
         {
@@ -528,6 +541,69 @@ public partial class MapPageModel : BasePageModel
         CanSearchThisArea = false;
         ShowSearchThisArea = true;
         return Task.CompletedTask;
+    }
+
+    [RelayCommand]
+    private async Task SaveAreaAsync()
+    {
+        if (IsGuest || _searchedArea is not { Count: >= 3 } area)
+        {
+            return;
+        }
+
+        var criteria = _criteria.Current;
+        var dto = SavedSearchHelper.ToSearchCriteriaDto(criteria, _campusId, area);
+        var campusDisplay = string.IsNullOrWhiteSpace(CampusName) ? _campusId : CampusName;
+        _savedSearchDraftStore?.SetPendingDraft(new SavedSearchDraft(dto, campusDisplay, IsAreaSearch: true));
+        await _navigation.GoToAsync(AppRoutes.SavedSearches);
+    }
+
+    private Task<bool> TryApplyPendingSavedAreaAsync()
+    {
+        if (_savedSearchDraftStore?.ConsumePendingMapArea() is not { Polygon.Count: >= 3 } pending)
+        {
+            return Task.FromResult(false);
+        }
+
+        if (!string.IsNullOrWhiteSpace(pending.CampusId))
+        {
+            var campus = _campusSelection.CachedCampuses?.FirstOrDefault(
+                c => string.Equals(c.Id, pending.CampusId, StringComparison.Ordinal));
+            _campusId = pending.CampusId;
+            if (campus is not null)
+            {
+                _campusPosition = new GeoPoint(campus.Latitude, campus.Longitude);
+            }
+
+            CampusName = !string.IsNullOrWhiteSpace(campus?.ShortName)
+                ? campus.ShortName
+                : (string.IsNullOrWhiteSpace(pending.CampusDisplayName) ? _campusId : pending.CampusDisplayName);
+        }
+
+        var points = pending.Polygon.Select(p => new GeoPoint(p.Latitude, p.Longitude)).ToArray();
+        ShowLocationPrompt = false;
+        CancelSearches();
+        SelectChip(null);
+        Mode = MapMode.Area;
+        Scene = Scene with
+        {
+            Campus = new MapMarker(_campusPosition, CampusName),
+            AreaPoints = points,
+            IsAreaClosed = true,
+            ShowAreaPoints = false,
+            IsAreaInvalid = false
+        };
+        UpdateTexts();
+        var centerLat = points.Average(p => p.Latitude);
+        var centerLng = points.Average(p => p.Longitude);
+        MoveCamera(new GeoPoint(centerLat, centerLng), 3500);
+        return ApplyAndReturnTrueAsync(points);
+    }
+
+    private async Task<bool> ApplyAndReturnTrueAsync(IReadOnlyList<GeoPoint> points)
+    {
+        await SearchAsync(points);
+        return true;
     }
 
     [RelayCommand]

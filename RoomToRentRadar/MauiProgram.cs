@@ -64,10 +64,12 @@ namespace RoomToRentRadar
             builder.Services.AddSingleton<INavigationService, NavigationService>();
             builder.Services.AddSingleton<IDeviceActions, MauiDeviceActions>();
             builder.Services.AddSingleton<ISearchCriteriaStore, SearchCriteriaStore>();
+            builder.Services.AddSingleton<ISavedSearchDraftStore, SavedSearchDraftStore>();
             builder.Services.AddSingleton<IPreferencesStore, MauiPreferencesStore>();
             builder.Services.AddSingleton<ICampusSelectionService, CampusSelectionService>();
             builder.Services.AddSingleton<CampusSearchBridge>();
             builder.Services.AddSingleton<ILocationService, MauiLocationService>();
+            builder.Services.AddSingleton<INotificationPermissionService, MauiNotificationPermissionService>();
             builder.Services.AddSingleton<IScreenService, MauiScreenService>();
             builder.Services.AddSingleton<IShareService, MauiShareService>();
             builder.Services.AddSingleton<IDelayProvider, SystemDelayProvider>();

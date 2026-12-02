@@ -1468,6 +1468,100 @@
   <data name="Map_ListToMap" xml:space="preserve">
     <value>Map</value>
   </data>
+  <!-- Saved Searches & Alerts (US07 / T07.1 / SCR-SAVED-01) -->
+  <data name="SavedSearches_Title" xml:space="preserve">
+    <value>Saved searches</value>
+  </data>
+  <data name="SavedSearches_Subtitle" xml:space="preserve">
+    <value>Manage saved filters &amp; new-listing alerts</value>
+  </data>
+  <data name="SavedSearches_EmptyTitle" xml:space="preserve">
+    <value>No saved searches yet</value>
+  </data>
+  <data name="SavedSearches_EmptyMessage" xml:space="preserve">
+    <value>Save your filters from Explore or draw an area on the Map to get alerts when new rooms match.</value>
+  </data>
+  <data name="SavedSearches_SaveCurrentButton" xml:space="preserve">
+    <value>Save current search</value>
+  </data>
+  <data name="SavedSearches_Alert_Active" xml:space="preserve">
+    <value>Alerts on</value>
+  </data>
+  <data name="SavedSearches_Alert_Paused" xml:space="preserve">
+    <value>Paused</value>
+  </data>
+  <data name="SavedSearches_Alert_Off" xml:space="preserve">
+    <value>Alerts off</value>
+  </data>
+  <data name="SavedSearches_Summary_DrawnArea" xml:space="preserve">
+    <value>Drawn area</value>
+  </data>
+  <data name="SavedSearches_Summary_AllNear" xml:space="preserve">
+    <value>All rooms near {0}</value>
+  </data>
+  <data name="SavedSearches_DefaultName_Near" xml:space="preserve">
+    <value>Near {0}</value>
+  </data>
+  <data name="SavedSearches_DefaultName_Area" xml:space="preserve">
+    <value>Area near {0}</value>
+  </data>
+  <data name="SavedSearches_Sheet_SaveTitle" xml:space="preserve">
+    <value>Save search</value>
+  </data>
+  <data name="SavedSearches_Sheet_RenameTitle" xml:space="preserve">
+    <value>Rename saved search</value>
+  </data>
+  <data name="SavedSearches_Sheet_NameLabel" xml:space="preserve">
+    <value>Search name</value>
+  </data>
+  <data name="SavedSearches_Sheet_NamePlaceholder" xml:space="preserve">
+    <value>e.g. Near ICTU &lt; 2M</value>
+  </data>
+  <data name="SavedSearches_Sheet_GetAlerts" xml:space="preserve">
+    <value>Get alerts for new matching rooms</value>
+  </data>
+  <data name="SavedSearches_Sheet_AlertCapHint" xml:space="preserve">
+    <value>Up to 3 push alerts per search per day; extras stay in your inbox.</value>
+  </data>
+  <data name="SavedSearches_Sheet_SaveAction" xml:space="preserve">
+    <value>Save</value>
+  </data>
+  <data name="SavedSearches_Sheet_CancelAction" xml:space="preserve">
+    <value>Cancel</value>
+  </data>
+  <data name="SavedSearches_Action_TurnOn" xml:space="preserve">
+    <value>Turn on alerts</value>
+  </data>
+  <data name="SavedSearches_Action_Pause" xml:space="preserve">
+    <value>Pause alerts</value>
+  </data>
+  <data name="SavedSearches_Action_TurnOff" xml:space="preserve">
+    <value>Turn off alerts</value>
+  </data>
+  <data name="SavedSearches_Action_Rename" xml:space="preserve">
+    <value>Rename</value>
+  </data>
+  <data name="SavedSearches_Action_Delete" xml:space="preserve">
+    <value>Delete</value>
+  </data>
+  <data name="SavedSearches_DeleteConfirmTitle" xml:space="preserve">
+    <value>Delete saved search?</value>
+  </data>
+  <data name="SavedSearches_DeleteConfirmMessage" xml:space="preserve">
+    <value>Delete "{0}" and stop its alerts?</value>
+  </data>
+  <data name="SavedSearches_NameRequiredError" xml:space="preserve">
+    <value>Please enter a name (1–50 characters).</value>
+  </data>
+  <data name="SavedSearches_MoreDescription" xml:space="preserve">
+    <value>Options for {0}</value>
+  </data>
+  <data name="SavedSearches_BackDescription" xml:space="preserve">
+    <value>Back</value>
+  </data>
+  <data name="SavedSearches_OfflineNotice" xml:space="preserve">
+    <value>Offline — cannot update saved searches right now.</value>
+  </data>
   <data name="Dir_DurationMinutes" xml:space="preserve">
     <value>{0} min</value>
   </data>

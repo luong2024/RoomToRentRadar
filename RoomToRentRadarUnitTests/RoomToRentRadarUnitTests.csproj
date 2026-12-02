@@ -60,6 +60,7 @@
     <Compile Include="..\RoomToRentRadar\PageModels\FiltersPageModel.cs" Link="PageModels\FiltersPageModel.cs" />
     <Compile Include="..\RoomToRentRadar\PageModels\UiCatalogPageModel.cs" Link="PageModels\UiCatalogPageModel.cs" />
     <Compile Include="..\RoomToRentRadar\PageModels\CampusPickerPageModel.cs" Link="PageModels\CampusPickerPageModel.cs" />
+    <Compile Include="..\RoomToRentRadar\PageModels\SavedSearchesPageModel.cs" Link="PageModels\SavedSearchesPageModel.cs" />
     <Compile Include="..\RoomToRentRadar\PageModels\MapPageModel*.cs" Link="PageModels\%(Filename)%(Extension)" />
     <Compile Include="..\RoomToRentRadar\PageModels\DirectionsPageModel.cs" Link="PageModels\DirectionsPageModel.cs" />
     <Compile Include="..\RoomToRentRadar\PageModels\SavedPageModel.cs" Link="PageModels\SavedPageModel.cs" />

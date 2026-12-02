@@ -27,6 +27,7 @@ namespace RoomToRentRadar.Datastore.Sqlite
             services.AddScoped<ITravelTimeCacheRepository, SqliteTravelTimeCacheRepository>();
             services.AddScoped<ITravelTimeCacheMaintenanceRepository, SqliteTravelTimeCacheRepository>();
             services.AddScoped<IFavouriteRepository, SqliteFavouriteRepository>();
+            services.AddScoped<ISavedSearchRepository, SqliteSavedSearchRepository>();
 
             return services;
         }
