@@ -474,6 +474,16 @@ public partial class AccountPageModel : ObservableObject
 
         var effective = await _pushRegistrationCoordinator.SetPushEnabledAsync(enabled);
         SetPushToggleSilently(effective);
+
+        if (enabled && _pushRegistrationCoordinator.LastPermissionDenied)
+        {
+            var title = GetLocalizedString("Account_Item_PushNotifications", "Push notifications");
+            var message = GetLocalizedString(
+                "Notifications_PushPermissionDeniedHint",
+                "Notification permission was denied. Alerts will still appear in your in-app inbox.");
+            var ok = GetLocalizedString("Common_Ok", "OK");
+            await ShowAlertAsync(title, message, ok);
+        }
     }
 
     private void SetPushToggleSilently(bool value)
