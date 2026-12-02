@@ -1,3 +1,4 @@
+using System.Text.Json.Serialization;
 using RoomToRentRadar.Domain.Enums;
 
 namespace RoomToRentRadar.Application.DTOs;
@@ -11,7 +12,7 @@ public sealed record SubmitListingReportCommand(
 public sealed record ListingReportSubmittedDto(
     string ReportId,
     string RoomId,
-    ReportStatus Status,
+    [property: JsonConverter(typeof(JsonStringEnumConverter))] ReportStatus Status,
     DateTimeOffset CreatedAtUtc);
 
 public sealed record GetModerationQueueQuery(

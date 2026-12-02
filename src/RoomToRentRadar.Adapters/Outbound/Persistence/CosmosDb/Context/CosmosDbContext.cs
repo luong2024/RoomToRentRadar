@@ -352,7 +352,19 @@ public sealed class CosmosDbContext : ICosmosDbContext
         var listingReportsContainerName = string.IsNullOrWhiteSpace(_options.ListingReportsContainerName)
             ? "ListingReports"
             : _options.ListingReportsContainerName;
-        await database.CreateContainerIfNotExistsAsync(listingReportsContainerName, ListingReportsPartitionKeyPath, cancellationToken: cancellationToken);
+        var listingReportsContainerProperties = new ContainerProperties(listingReportsContainerName, ListingReportsPartitionKeyPath);
+        listingReportsContainerProperties.IndexingPolicy.CompositeIndexes.Add(new Collection<CompositePath>
+        {
+            new() { Path = "/createdAtUtc", Order = CompositePathSortOrder.Ascending },
+            new() { Path = "/id", Order = CompositePathSortOrder.Ascending }
+        });
+        var listingReportsResponse = await database.CreateContainerIfNotExistsAsync(
+            listingReportsContainerProperties,
+            cancellationToken: cancellationToken);
+        await EnsureListingReportsCompositeIndexesAsync(
+            listingReportsResponse.Container,
+            listingReportsResponse.Resource,
+            cancellationToken);
         await EnsureRoomPhotosContainerOnDatabaseAsync(database, cancellationToken);
         await EnsureSavedSearchesContainersOnDatabaseAsync(database, cancellationToken);
         _favouritesContainerEnsured = true;
@@ -471,6 +483,28 @@ public sealed class CosmosDbContext : ICosmosDbContext
         {
             await container.ReplaceContainerAsync(properties, cancellationToken: cancellationToken);
         }
+    }
+
+    private static async Task EnsureListingReportsCompositeIndexesAsync(
+        Container container,
+        ContainerProperties properties,
+        CancellationToken cancellationToken)
+    {
+        var indexingPolicy = properties.IndexingPolicy ?? new IndexingPolicy();
+        properties.IndexingPolicy = indexingPolicy;
+
+        if (HasCompositeIndex(indexingPolicy, "/createdAtUtc", CompositePathSortOrder.Ascending, "/id", CompositePathSortOrder.Ascending))
+        {
+            return;
+        }
+
+        indexingPolicy.CompositeIndexes.Add(new Collection<CompositePath>
+        {
+            new() { Path = "/createdAtUtc", Order = CompositePathSortOrder.Ascending },
+            new() { Path = "/id", Order = CompositePathSortOrder.Ascending }
+        });
+
+        await container.ReplaceContainerAsync(properties, cancellationToken: cancellationToken);
     }
 
     public async Task EnsureRoomPhotosContainerAsync(CancellationToken cancellationToken = default)

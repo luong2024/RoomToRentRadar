@@ -122,6 +122,35 @@ public class ListingReportUseCasesTests
             new ReviewListingReportCommand("report:1", "room-1", Guid.NewGuid(), ReportStatus.Dismissed, "OK", "stale-etag")));
     }
 
+    [Test]
+    public async Task GetModerationQueue_WhenTotalExceedsPageSize_ReturnsAccuratePagePageSizeAndTotalCount()
+    {
+        var baseTime = new DateTimeOffset(2026, 1, 1, 0, 0, 0, TimeSpan.Zero);
+        for (var i = 0; i < 37; i++)
+        {
+            var report = ListingReport.Create(
+                roomId: $"room-{i:D2}",
+                roomTitleSnapshot: $"Room {i:D2}",
+                roomLandlordId: null,
+                reporterUserId: Guid.NewGuid(),
+                reason: ReportReason.InaccurateInfo,
+                note: null,
+                utcNow: baseTime.AddMinutes(i));
+            await _reportRepo.AddAsync(report);
+        }
+
+        var useCase = new GetModerationQueueUseCase(_reportRepo);
+        var result = await useCase.ExecuteAsync(new GetModerationQueueQuery(ReportStatus.Pending, Page: 2, PageSize: 20));
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(result.Page, Is.EqualTo(2));
+            Assert.That(result.PageSize, Is.EqualTo(20));
+            Assert.That(result.TotalCount, Is.EqualTo(37));
+            Assert.That(result.Items, Has.Count.EqualTo(17));
+        });
+    }
+
     private SubmitListingReportUseCase CreateSubmitUseCase() =>
         new(
             _roomRepo,

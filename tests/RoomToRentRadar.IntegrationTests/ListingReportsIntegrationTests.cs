@@ -134,12 +134,148 @@ public class ListingReportsIntegrationTests
         var reviewedDto = await validReview.Content.ReadFromJsonAsync<ModerationReportItemDto>();
         Assert.That(reviewedDto!.Status, Is.EqualTo(ReportStatus.Resolved));
 
-        // 9. Invalid status filter -> 400 BadRequest
+        // 9. Wrong roomId (partition mismatch) -> 404 NotFound
+        var wrongRoomRes = await SendAuthorizedAsync(
+            HttpMethod.Patch,
+            $"/api/v1/moderation/reports/{queuedItem.ReportId}",
+            adminToken,
+            new ReviewListingReportRequest("wrong-room-id", ReportStatus.Dismissed, "Wrong room"));
+        Assert.That(wrongRoomRes.StatusCode, Is.EqualTo(HttpStatusCode.NotFound));
+
+        // 10. Invalid status filter -> 400 BadRequest
         var invalidStatusRes = await SendAuthorizedAsync(
             HttpMethod.Get,
             "/api/v1/moderation/reports?status=999",
             adminToken);
         Assert.That(invalidStatusRes.StatusCode, Is.EqualTo(HttpStatusCode.BadRequest));
+
+        // 11. Reporter can submit a new report after previous report is Resolved (and Status serializes as string for MAUI client)
+        var resubmitRes = await SendAuthorizedAsync(
+            HttpMethod.Post,
+            $"/api/v1/rooms/{room.Id}/reports",
+            studentAuth.AccessToken,
+            new SubmitListingReportRequest(ReportReason.Other, "Giá vẫn chưa cập nhật"));
+        Assert.That(resubmitRes.StatusCode, Is.EqualTo(HttpStatusCode.Created));
+        var resubmitJson = await resubmitRes.Content.ReadAsStringAsync();
+        Assert.That(resubmitJson, Does.Contain("\"status\":\"Pending\""));
+    }
+
+    [Test]
+    public async Task ConcurrentDuplicateReportSubmissions_OnlyOneSucceeds_AndSecondReturns409()
+    {
+        var studentAuth = await RegisterAndLoginAsync($"concurrent.reporter.{Guid.NewGuid():N}@ictu.edu.vn", "STUDENT");
+        var room = new Room
+        {
+            Id = $"room-concurrent-report-{Guid.NewGuid():N}",
+            Title = "Phòng test gửi trùng đồng thời",
+            Price = 1500000m,
+            Area = 20,
+            Address = "Thái Nguyên",
+            LandlordId = Guid.NewGuid(),
+            Status = RoomToRentRadar.Domain.Entities.RoomStatus.Available,
+            IsVerified = true
+        };
+        _factory.RoomRepository.Upsert(room);
+
+        var payload = new SubmitListingReportRequest(ReportReason.InaccurateInfo, "Concurrent test");
+        var tasks = new[]
+        {
+            SendAuthorizedAsync(HttpMethod.Post, $"/api/v1/rooms/{room.Id}/reports", studentAuth.AccessToken, payload),
+            SendAuthorizedAsync(HttpMethod.Post, $"/api/v1/rooms/{room.Id}/reports", studentAuth.AccessToken, payload)
+        };
+        var responses = await Task.WhenAll(tasks);
+
+        var statusCodes = responses.Select(r => r.StatusCode).OrderBy(c => (int)c).ToArray();
+        Assert.That(statusCodes, Is.EqualTo(new[] { HttpStatusCode.Created, HttpStatusCode.Conflict }));
+    }
+
+    [Test]
+    public async Task ModerationQueuePagination_ReturnsAccuratePagePageSizeAndTotalCount()
+    {
+        var adminToken = await CreateAdminAccessTokenAsync();
+        for (var i = 0; i < 25; i++)
+        {
+            var student = await RegisterAndLoginAsync($"pager.student.{i}.{Guid.NewGuid():N}@ictu.edu.vn", "STUDENT");
+            var room = new Room
+            {
+                Id = $"room-page-{i:D2}-{Guid.NewGuid():N}",
+                Title = $"Phòng {i:D2}",
+                Price = 1500000m,
+                Area = 20,
+                Address = "Thái Nguyên",
+                LandlordId = Guid.NewGuid(),
+                Status = RoomToRentRadar.Domain.Entities.RoomStatus.Available,
+                IsVerified = true
+            };
+            _factory.RoomRepository.Upsert(room);
+
+            var submit = await SendAuthorizedAsync(
+                HttpMethod.Post,
+                $"/api/v1/rooms/{room.Id}/reports",
+                student.AccessToken,
+                new SubmitListingReportRequest(ReportReason.InaccurateInfo, $"Note {i}"));
+            Assert.That(submit.StatusCode, Is.EqualTo(HttpStatusCode.Created));
+        }
+
+        var page2Res = await SendAuthorizedAsync(
+            HttpMethod.Get,
+            "/api/v1/moderation/reports?status=Pending&page=2&pageSize=10",
+            adminToken);
+        Assert.That(page2Res.StatusCode, Is.EqualTo(HttpStatusCode.OK));
+        var page2 = await page2Res.Content.ReadFromJsonAsync<PagedResult<ModerationReportItemDto>>();
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(page2, Is.Not.Null);
+            Assert.That(page2!.Page, Is.EqualTo(2));
+            Assert.That(page2.PageSize, Is.EqualTo(10));
+            Assert.That(page2.TotalCount, Is.EqualTo(25));
+            Assert.That(page2.Items, Has.Count.EqualTo(10));
+        });
+    }
+
+    [Test]
+    public async Task SubmitReportRateLimitExhausted_DoesNotBlockAuthenticationEndpoints()
+    {
+        using var isolatedFactory = _factory.WithWebHostBuilder(builder =>
+        {
+            builder.UseSetting("RateLimiting:ListingReportPermitLimit", "2");
+            builder.UseSetting("RateLimiting:ListingReportWindowSeconds", "60");
+            builder.UseSetting("RateLimiting:AuthPermitLimit", "20");
+            builder.UseSetting("RateLimiting:AuthWindowSeconds", "60");
+        });
+        using var client = isolatedFactory.CreateClient();
+
+        var email = $"ratelimit.student.{Guid.NewGuid():N}@ictu.edu.vn";
+        var reg = await client.PostAsJsonAsync("/api/v1/auth/register", new RegisterUserRequest(email, "StrongPassword123!", "STUDENT"));
+        Assert.That(reg.StatusCode, Is.EqualTo(HttpStatusCode.Created));
+        var login = await client.PostAsJsonAsync("/api/v1/auth/login", new LoginWithEmailRequest(email, "StrongPassword123!"));
+        Assert.That(login.StatusCode, Is.EqualTo(HttpStatusCode.OK));
+        var auth = (await login.Content.ReadFromJsonAsync<AuthSessionResponse>())!;
+
+        for (var i = 0; i < 2; i++)
+        {
+            var req = new HttpRequestMessage(HttpMethod.Post, $"/api/v1/rooms/missing-room-{i}/reports")
+            {
+                Content = JsonContent.Create(new SubmitListingReportRequest(ReportReason.InaccurateInfo))
+            };
+            req.Headers.Authorization = new AuthenticationHeaderValue("Bearer", auth.AccessToken);
+            var res = await client.SendAsync(req);
+            Assert.That(res.StatusCode, Is.Not.EqualTo(HttpStatusCode.TooManyRequests));
+        }
+
+        // 3rd report request hits ListingReports 429
+        var limitedReq = new HttpRequestMessage(HttpMethod.Post, "/api/v1/rooms/missing-room-2/reports")
+        {
+            Content = JsonContent.Create(new SubmitListingReportRequest(ReportReason.InaccurateInfo))
+        };
+        limitedReq.Headers.Authorization = new AuthenticationHeaderValue("Bearer", auth.AccessToken);
+        var limitedRes = await client.SendAsync(limitedReq);
+        Assert.That(limitedRes.StatusCode, Is.EqualTo(HttpStatusCode.TooManyRequests));
+
+        // Authentication endpoints must NOT be affected by ListingReports quota exhaustion
+        var authAfterLimit = await client.PostAsJsonAsync("/api/v1/auth/login", new LoginWithEmailRequest(email, "StrongPassword123!"));
+        Assert.That(authAfterLimit.StatusCode, Is.EqualTo(HttpStatusCode.OK));
     }
 
     private async Task<AuthSessionResponse> RegisterAndLoginAsync(string email, string role)

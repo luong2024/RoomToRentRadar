@@ -30,7 +30,12 @@ public sealed class CosmosListingReportRepository : IListingReportRepository
         }
 
         var doc = await _dbContext.ListingReports.ReadItemAsync(reportId.Trim(), roomId.Trim(), cancellationToken);
-        return doc?.ToDomain();
+        if (doc is null || string.Equals(doc.DocumentType, ListingReportDocument.ActiveLockDocumentType, StringComparison.Ordinal))
+        {
+            return null;
+        }
+
+        return doc.ToDomain();
     }
 
     public async Task<bool> HasActiveReportByUserAsync(
@@ -48,8 +53,9 @@ public sealed class CosmosListingReportRepository : IListingReportRepository
         var inReviewStatus = (int)ReportStatus.InReview;
 
         var queryDefinition = new QueryDefinition(
-            "SELECT * FROM c WHERE c.roomId = @roomId AND c.reporterUserId = @reporterUserId AND (c.status = @pendingStatus OR c.status = @inReviewStatus)")
+            "SELECT * FROM c WHERE c.roomId = @roomId AND (c.documentType = @documentType OR NOT IS_DEFINED(c.documentType)) AND c.reporterUserId = @reporterUserId AND (c.status = @pendingStatus OR c.status = @inReviewStatus)")
             .WithParameter("@roomId", normalizedRoomId)
+            .WithParameter("@documentType", ListingReportDocument.ReportDocumentType)
             .WithParameter("@reporterUserId", reporterUserId.ToString("D"))
             .WithParameter("@pendingStatus", pendingStatus)
             .WithParameter("@inReviewStatus", inReviewStatus);
@@ -58,6 +64,7 @@ public sealed class CosmosListingReportRepository : IListingReportRepository
             queryDefinition,
             docs => docs
                 .Where(d =>
+                    IsReportDocument(d) &&
                     string.Equals(d.Value<string>("roomId"), normalizedRoomId, StringComparison.Ordinal) &&
                     Guid.TryParse(d.Value<string>("reporterUserId"), out var parsedReporter) &&
                     parsedReporter == reporterUserId &&
@@ -73,8 +80,30 @@ public sealed class CosmosListingReportRepository : IListingReportRepository
     {
         ArgumentNullException.ThrowIfNull(report);
         var doc = ListingReportDocument.FromDomain(report);
-        var created = await _dbContext.ListingReports.CreateItemAsync(doc, report.RoomId, cancellationToken);
-        report.UpdateETag(created.ETag);
+        var lockDoc = ListingReportDocument.CreateActiveLock(
+            report.RoomId,
+            report.ReporterUserId,
+            report.Id,
+            report.CreatedAtUtc);
+
+        try
+        {
+            await _dbContext.ListingReports.ExecuteTransactionalBatchAsync(
+                report.RoomId,
+                [
+                    CosmosBatchOperation<ListingReportDocument>.Create(doc.Id, doc),
+                    CosmosBatchOperation<ListingReportDocument>.Create(lockDoc.Id, lockDoc)
+                ],
+                cancellationToken);
+
+            var persisted = await _dbContext.ListingReports.ReadItemAsync(doc.Id, doc.RoomId, cancellationToken);
+            report.UpdateETag(persisted?.ETag ?? doc.ETag);
+        }
+        catch (CosmosException ex) when (ex.StatusCode == HttpStatusCode.Conflict)
+        {
+            throw new DuplicateReportException(
+                "You have already submitted an active report for this listing that is awaiting moderation.");
+        }
     }
 
     public async Task UpdateAsync(ListingReport report, CancellationToken cancellationToken = default)
@@ -84,13 +113,28 @@ public sealed class CosmosListingReportRepository : IListingReportRepository
 
         try
         {
-            var updated = await _dbContext.ListingReports.ReplaceItemAsync(
-                doc,
-                doc.Id,
+            var operations = new List<CosmosBatchOperation<ListingReportDocument>>
+            {
+                CosmosBatchOperation<ListingReportDocument>.Replace(doc.Id, doc, report.ETag)
+            };
+
+            if (report.Status is ReportStatus.Resolved or ReportStatus.Dismissed)
+            {
+                var lockId = ListingReportDocument.BuildActiveLockId(report.RoomId, report.ReporterUserId);
+                var existingLock = await _dbContext.ListingReports.ReadItemAsync(lockId, report.RoomId, cancellationToken);
+                if (existingLock is not null)
+                {
+                    operations.Add(CosmosBatchOperation<ListingReportDocument>.Delete(lockId, existingLock.ETag));
+                }
+            }
+
+            await _dbContext.ListingReports.ExecuteTransactionalBatchAsync(
                 doc.RoomId,
-                report.ETag,
+                operations,
                 cancellationToken);
-            report.UpdateETag(updated.ETag);
+
+            var persisted = await _dbContext.ListingReports.ReadItemAsync(doc.Id, doc.RoomId, cancellationToken);
+            report.UpdateETag(persisted?.ETag ?? doc.ETag);
         }
         catch (CosmosException ex) when (ex.StatusCode == HttpStatusCode.NotFound)
         {
@@ -111,39 +155,100 @@ public sealed class CosmosListingReportRepository : IListingReportRepository
     {
         var safePage = page < 1 ? 1 : page;
         var safePageSize = pageSize < 1 ? 20 : pageSize;
+        long offset = (long)(safePage - 1) * safePageSize;
 
-        CosmosReadQuery<ListingReportDocument> query;
+        var totalCount = await _dbContext.ListingReports.CountAsync(
+            CreateModerationCountQuery(status),
+            cancellationToken);
+
+        if (totalCount == 0 || offset >= totalCount)
+        {
+            return (Array.Empty<ListingReport>(), totalCount);
+        }
+
+        var docs = await _dbContext.ListingReports.QueryAsync(
+            CreateModerationPageQuery(status, (int)offset, safePageSize),
+            cancellationToken);
+
+        var items = docs.Select(d => d.ToDomain()).ToList();
+        return (items, totalCount);
+    }
+
+    private static CosmosReadQuery<ListingReportDocument> CreateModerationCountQuery(ReportStatus? status)
+    {
         if (status.HasValue)
         {
             var statusInt = (int)status.Value;
-            var queryDefinition = new QueryDefinition("SELECT * FROM c WHERE c.status = @status")
+            var definition = new QueryDefinition(
+                "SELECT VALUE COUNT(1) FROM c WHERE (c.documentType = @documentType OR NOT IS_DEFINED(c.documentType)) AND c.status = @status")
+                .WithParameter("@documentType", ListingReportDocument.ReportDocumentType)
                 .WithParameter("@status", statusInt);
-            query = new CosmosReadQuery<ListingReportDocument>(
-                queryDefinition,
-                docs => docs.Where(d => d.Value<int?>("status") == statusInt).ToList());
+
+            return new CosmosReadQuery<ListingReportDocument>(
+                definition,
+                docs => docs
+                    .Where(d => IsReportDocument(d) && d.Value<int?>("status") == statusInt)
+                    .ToList());
         }
-        else
+
+        var allDefinition = new QueryDefinition(
+            "SELECT VALUE COUNT(1) FROM c WHERE (c.documentType = @documentType OR NOT IS_DEFINED(c.documentType))")
+            .WithParameter("@documentType", ListingReportDocument.ReportDocumentType);
+
+        return new CosmosReadQuery<ListingReportDocument>(
+            allDefinition,
+            docs => docs.Where(IsReportDocument).ToList());
+    }
+
+    private static CosmosReadQuery<ListingReportDocument> CreateModerationPageQuery(
+        ReportStatus? status,
+        int offset,
+        int limit)
+    {
+        if (status.HasValue)
         {
-            query = new CosmosReadQuery<ListingReportDocument>(
-                new QueryDefinition("SELECT * FROM c"),
-                docs => docs);
+            var statusInt = (int)status.Value;
+            var definition = new QueryDefinition(
+                "SELECT * FROM c WHERE (c.documentType = @documentType OR NOT IS_DEFINED(c.documentType)) AND c.status = @status ORDER BY c.createdAtUtc ASC, c.id ASC OFFSET @offset LIMIT @limit")
+                .WithParameter("@documentType", ListingReportDocument.ReportDocumentType)
+                .WithParameter("@status", statusInt)
+                .WithParameter("@offset", offset)
+                .WithParameter("@limit", limit);
+
+            return new CosmosReadQuery<ListingReportDocument>(
+                definition,
+                docs => CosmosRawJson.ApplyOffsetLimit(
+                    docs.Where(d => IsReportDocument(d) && d.Value<int?>("status") == statusInt)
+                        .OrderBy(d => CosmosRawJson.GetDateTimeOffsetSortKey(d, "createdAtUtc").PresenceRank)
+                        .ThenBy(d => CosmosRawJson.GetDateTimeOffsetSortKey(d, "createdAtUtc").Value)
+                        .ThenBy(d => CosmosRawJson.GetStringSortKey(d, "id").PresenceRank)
+                        .ThenBy(d => CosmosRawJson.GetStringSortKey(d, "id").Value, StringComparer.Ordinal),
+                    offset,
+                    limit));
         }
 
-        var docs = await _dbContext.ListingReports.QueryAsync(query, cancellationToken);
+        var allDefinition = new QueryDefinition(
+            "SELECT * FROM c WHERE (c.documentType = @documentType OR NOT IS_DEFINED(c.documentType)) ORDER BY c.createdAtUtc ASC, c.id ASC OFFSET @offset LIMIT @limit")
+            .WithParameter("@documentType", ListingReportDocument.ReportDocumentType)
+            .WithParameter("@offset", offset)
+            .WithParameter("@limit", limit);
 
-        // FIFO ordering: oldest pending reports appear first in moderation queue
-        var ordered = docs
-            .OrderBy(d => d.CreatedAtUtc)
-            .ThenBy(d => d.Id, StringComparer.Ordinal)
-            .ToList();
+        return new CosmosReadQuery<ListingReportDocument>(
+            allDefinition,
+            docs => CosmosRawJson.ApplyOffsetLimit(
+                docs.Where(IsReportDocument)
+                    .OrderBy(d => CosmosRawJson.GetDateTimeOffsetSortKey(d, "createdAtUtc").PresenceRank)
+                    .ThenBy(d => CosmosRawJson.GetDateTimeOffsetSortKey(d, "createdAtUtc").Value)
+                    .ThenBy(d => CosmosRawJson.GetStringSortKey(d, "id").PresenceRank)
+                    .ThenBy(d => CosmosRawJson.GetStringSortKey(d, "id").Value, StringComparer.Ordinal),
+                offset,
+                limit));
+    }
 
-        var totalCount = ordered.Count;
-        var pagedItems = ordered
-            .Skip((safePage - 1) * safePageSize)
-            .Take(safePageSize)
-            .Select(d => d.ToDomain())
-            .ToList();
-
-        return (pagedItems, totalCount);
+    private static bool IsReportDocument(JObject doc)
+    {
+        var docType = doc.Value<string>("documentType");
+        return string.IsNullOrWhiteSpace(docType)
+            || string.Equals(docType, ListingReportDocument.ReportDocumentType, StringComparison.Ordinal);
     }
 }

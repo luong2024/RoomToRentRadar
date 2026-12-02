@@ -6,8 +6,14 @@ namespace RoomToRentRadar.Adapters.Outbound.Persistence.CosmosDb.Documents;
 
 public sealed class ListingReportDocument
 {
+    public const string ReportDocumentType = "report";
+    public const string ActiveLockDocumentType = "active-lock";
+
     [JsonProperty("id")]
     public string Id { get; set; } = string.Empty;
+
+    [JsonProperty("documentType")]
+    public string DocumentType { get; set; } = ReportDocumentType;
 
     [JsonProperty("roomId")]
     public string RoomId { get; set; } = string.Empty;
@@ -55,6 +61,7 @@ public sealed class ListingReportDocument
         return new ListingReportDocument
         {
             Id = report.Id,
+            DocumentType = ReportDocumentType,
             RoomId = report.RoomId,
             RoomTitleSnapshot = report.RoomTitleSnapshot,
             RoomLandlordId = report.RoomLandlordId,
@@ -87,4 +94,24 @@ public sealed class ListingReportDocument
             ReviewedAtUtc,
             ResolutionNote,
             ETag);
+
+    public static string BuildActiveLockId(string roomId, Guid reporterUserId) =>
+        $"report-lock:{roomId.Trim()}:{reporterUserId:N}";
+
+    public static ListingReportDocument CreateActiveLock(
+        string roomId,
+        Guid reporterUserId,
+        string reportId,
+        DateTimeOffset utcNow) =>
+        new()
+        {
+            Id = BuildActiveLockId(roomId, reporterUserId),
+            DocumentType = ActiveLockDocumentType,
+            RoomId = roomId.Trim(),
+            RoomTitleSnapshot = string.Empty,
+            ReporterUserId = reporterUserId,
+            Note = reportId,
+            CreatedAtUtc = utcNow,
+            UpdatedAtUtc = utcNow
+        };
 }

@@ -43,7 +43,11 @@ public sealed class GetModerationQueueUseCase : IGetModerationQueueUseCase
             cancellationToken);
 
         var dtos = items.Select(ToDto).ToList();
-        return new PagedResult<ModerationReportItemDto>(dtos, totalCount, page, pageSize);
+        return new PagedResult<ModerationReportItemDto>(
+            Items: dtos,
+            Page: page,
+            PageSize: pageSize,
+            TotalCount: totalCount);
     }
 
     internal static ModerationReportItemDto ToDto(ListingReport report) =>

@@ -68,4 +68,6 @@ public interface ICosmosContainer<T> where T : class
         CancellationToken cancellationToken = default);
 
     Task<IReadOnlyList<T>> QueryAsync(CosmosReadQuery<T> query, CancellationToken cancellationToken = default);
+
+    Task<int> CountAsync(CosmosReadQuery<T> query, CancellationToken cancellationToken = default);
 }

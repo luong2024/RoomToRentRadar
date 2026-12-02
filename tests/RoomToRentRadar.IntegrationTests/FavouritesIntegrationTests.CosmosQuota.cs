@@ -294,6 +294,9 @@ public partial class FavouritesIntegrationTests
         public Task<IReadOnlyList<FavouriteDocument>> QueryAsync(CosmosReadQuery<FavouriteDocument> query, CancellationToken token) =>
             inner.QueryAsync(query, token);
 
+        public Task<int> CountAsync(CosmosReadQuery<FavouriteDocument> query, CancellationToken token) =>
+            inner.CountAsync(query, token);
+
         public Task<IReadOnlyList<FavouriteDocument>> QueryAsync(QueryDefinition queryDefinition, CancellationToken token) =>
             inner.QueryAsync(queryDefinition, token);
 

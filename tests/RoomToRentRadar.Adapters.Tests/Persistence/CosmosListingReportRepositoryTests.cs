@@ -40,60 +40,47 @@ public class CosmosListingReportRepositoryTests
     }
 
     [Test]
-    public async Task GetModerationQueueAsync_UsesCosmosReadQueryAndOrdersFifo()
+    public async Task GetModerationQueueAsync_UsesCountAndOffsetPaginationAndOrdersFifo()
     {
-        var containerMock = new Mock<ICosmosContainer<ListingReportDocument>>(MockBehavior.Strict);
-        var dbContextMock = new Mock<ICosmosDbContext>();
-        dbContextMock.SetupGet(x => x.ListingReports).Returns(containerMock.Object);
+        using var dbContext = CosmosDbContext.CreateInMemory();
+        var repo = new CosmosListingReportRepository(dbContext);
+        var baseTime = new DateTimeOffset(2026, 1, 1, 0, 0, 0, TimeSpan.Zero);
 
-        var newer = new ListingReportDocument
-        {
-            Id = "report:2",
-            RoomId = "room-2",
-            RoomTitleSnapshot = "Phòng mới",
-            ReporterUserId = Guid.NewGuid(),
-            Reason = (int)ReportReason.SuspectedScam,
-            Status = (int)ReportStatus.Pending,
-            CreatedAtUtc = DateTimeOffset.UtcNow
-        };
-        var older = new ListingReportDocument
-        {
-            Id = "report:1",
-            RoomId = "room-1",
-            RoomTitleSnapshot = "Phòng cũ",
-            ReporterUserId = Guid.NewGuid(),
-            Reason = (int)ReportReason.InaccurateInfo,
-            Status = (int)ReportStatus.Pending,
-            CreatedAtUtc = DateTimeOffset.UtcNow.AddHours(-2)
-        };
+        var r3 = ListingReport.Create("room-3", "Phòng 3", null, Guid.NewGuid(), ReportReason.SuspectedScam, null, baseTime.AddMinutes(3));
+        var r1 = ListingReport.Create("room-1", "Phòng 1", null, Guid.NewGuid(), ReportReason.InaccurateInfo, null, baseTime.AddMinutes(1));
+        var r2 = ListingReport.Create("room-2", "Phòng 2", null, Guid.NewGuid(), ReportReason.AlreadyRented, null, baseTime.AddMinutes(2));
 
-        containerMock
-            .Setup(c => c.QueryAsync(It.IsAny<CosmosReadQuery<ListingReportDocument>>(), It.IsAny<CancellationToken>()))
-            .ReturnsAsync([newer, older]);
+        // Insert out of chronological order
+        await repo.AddAsync(r3);
+        await repo.AddAsync(r1);
+        await repo.AddAsync(r2);
 
-        var repo = new CosmosListingReportRepository(dbContextMock.Object);
-        var (items, totalCount) = await repo.GetModerationQueueAsync(ReportStatus.Pending, page: 1, pageSize: 10);
+        var (page1, total1) = await repo.GetModerationQueueAsync(ReportStatus.Pending, page: 1, pageSize: 2);
+        var (page2, total2) = await repo.GetModerationQueueAsync(ReportStatus.Pending, page: 2, pageSize: 2);
+        var (pageEmpty, total3) = await repo.GetModerationQueueAsync(ReportStatus.Pending, page: int.MaxValue, pageSize: 20);
 
         Assert.Multiple(() =>
         {
-            Assert.That(totalCount, Is.EqualTo(2));
-            Assert.That(items.Select(i => i.Id), Is.EqualTo(new[] { "report:1", "report:2" }));
+            Assert.That(total1, Is.EqualTo(3));
+            Assert.That(page1.Select(i => i.Id), Is.EqualTo(new[] { r1.Id, r2.Id }));
+            Assert.That(total2, Is.EqualTo(3));
+            Assert.That(page2.Select(i => i.Id), Is.EqualTo(new[] { r3.Id }));
+            Assert.That(total3, Is.EqualTo(3));
+            Assert.That(pageEmpty, Is.Empty);
         });
     }
 
     [Test]
-    public void UpdateAsync_WhenReplaceThrowsPreconditionFailed_ThrowsConcurrencyConflictException()
+    public void UpdateAsync_WhenBatchThrowsPreconditionFailed_ThrowsConcurrencyConflictException()
     {
         var containerMock = new Mock<ICosmosContainer<ListingReportDocument>>();
         var dbContextMock = new Mock<ICosmosDbContext>();
         dbContextMock.SetupGet(x => x.ListingReports).Returns(containerMock.Object);
 
         containerMock
-            .Setup(c => c.ReplaceItemAsync(
-                It.IsAny<ListingReportDocument>(),
+            .Setup(c => c.ExecuteTransactionalBatchAsync(
                 It.IsAny<string>(),
-                It.IsAny<string>(),
-                It.IsAny<string?>(),
+                It.IsAny<IReadOnlyList<CosmosBatchOperation<ListingReportDocument>>>(),
                 It.IsAny<CancellationToken>()))
             .ThrowsAsync(new CosmosException("Precondition failed", HttpStatusCode.PreconditionFailed, 0, "act", 1.0));
 
@@ -118,18 +105,16 @@ public class CosmosListingReportRepositoryTests
     }
 
     [Test]
-    public void UpdateAsync_WhenReplaceThrowsNotFound_ThrowsNotFoundException()
+    public void UpdateAsync_WhenBatchThrowsNotFound_ThrowsNotFoundException()
     {
         var containerMock = new Mock<ICosmosContainer<ListingReportDocument>>();
         var dbContextMock = new Mock<ICosmosDbContext>();
         dbContextMock.SetupGet(x => x.ListingReports).Returns(containerMock.Object);
 
         containerMock
-            .Setup(c => c.ReplaceItemAsync(
-                It.IsAny<ListingReportDocument>(),
+            .Setup(c => c.ExecuteTransactionalBatchAsync(
                 It.IsAny<string>(),
-                It.IsAny<string>(),
-                It.IsAny<string?>(),
+                It.IsAny<IReadOnlyList<CosmosBatchOperation<ListingReportDocument>>>(),
                 It.IsAny<CancellationToken>()))
             .ThrowsAsync(new CosmosException("Not found", HttpStatusCode.NotFound, 0, "act", 1.0));
 
@@ -161,12 +146,13 @@ public class CosmosListingReportRepositoryTests
         dbContextMock.SetupGet(x => x.ListingReports).Returns(containerMock.Object);
 
         containerMock
-            .Setup(c => c.ReplaceItemAsync(
-                It.IsAny<ListingReportDocument>(),
+            .Setup(c => c.ExecuteTransactionalBatchAsync(
                 It.IsAny<string>(),
-                It.IsAny<string>(),
-                It.IsAny<string?>(),
+                It.IsAny<IReadOnlyList<CosmosBatchOperation<ListingReportDocument>>>(),
                 It.IsAny<CancellationToken>()))
+            .Returns(Task.CompletedTask);
+        containerMock
+            .Setup(c => c.ReadItemAsync("report:1", "room-1", It.IsAny<CancellationToken>()))
             .ReturnsAsync(new ListingReportDocument { Id = "report:1", RoomId = "room-1", ETag = "etag-2" });
 
         var report = ListingReport.Rehydrate(
@@ -189,5 +175,35 @@ public class CosmosListingReportRepositoryTests
         await repo.UpdateAsync(report);
 
         Assert.That(report.ETag, Is.EqualTo("etag-2"));
+    }
+
+    [Test]
+    public async Task AddAsync_WhenConcurrentDuplicateActiveReport_ThrowsDuplicateReportException_AndAllowsResubmitAfterClose()
+    {
+        using var dbContext = CosmosDbContext.CreateInMemory();
+        var repo = new CosmosListingReportRepository(dbContext);
+        var reporterId = Guid.NewGuid();
+        var now = DateTimeOffset.UtcNow;
+
+        var first = ListingReport.Create("room-concurrent", "Room C", null, reporterId, ReportReason.InaccurateInfo, null, now);
+        var duplicate = ListingReport.Create("room-concurrent", "Room C", null, reporterId, ReportReason.SuspectedScam, null, now);
+
+        await repo.AddAsync(first);
+        Assert.ThrowsAsync<DuplicateReportException>(() => repo.AddAsync(duplicate));
+
+        // Transition first report to Resolved -> active lock must be deleted atomically
+        first.ApplyReviewDecision(ReportStatus.Resolved, Guid.NewGuid(), "Handled", now.AddMinutes(5));
+        await repo.UpdateAsync(first);
+
+        // Same reporter can now submit a new report for the same room
+        var second = ListingReport.Create("room-concurrent", "Room C", null, reporterId, ReportReason.AlreadyRented, null, now.AddMinutes(10));
+        await repo.AddAsync(second);
+
+        var (items, totalCount) = await repo.GetModerationQueueAsync(null, page: 1, pageSize: 10);
+        Assert.Multiple(() =>
+        {
+            Assert.That(totalCount, Is.EqualTo(2));
+            Assert.That(items.Select(i => i.Id), Is.EquivalentTo(new[] { first.Id, second.Id }));
+        });
     }
 }

@@ -36,7 +36,7 @@ public sealed class ListingReportsController : ControllerBase
 
     [HttpPost("api/v1/rooms/{roomId}/reports")]
     [Authorize]
-    [EnableRateLimiting(RateLimitingPolicies.Authentication)]
+    [EnableRateLimiting(RateLimitingPolicies.ListingReports)]
     [ProducesResponseType(typeof(ListingReportSubmittedDto), StatusCodes.Status201Created)]
     [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status400BadRequest)]
     [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status401Unauthorized)]
