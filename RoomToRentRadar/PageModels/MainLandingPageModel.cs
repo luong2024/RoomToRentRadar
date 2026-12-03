@@ -497,6 +497,12 @@ public partial class MainLandingPageModel : BasePageModel
     private async Task LoadWithCacheAsync()
     {
         var criteria = _searchCriteriaStore.Current;
+        if (_loadedCriteria is not null && criteria.IsEquivalentTo(_loadedCriteria) && Rooms.Count > 0)
+        {
+            await RunAsync(LoadRoomsAsync, isRefresh: true, showSpinner: false);
+            return;
+        }
+
         var version = ++_listVersion;
         var request = criteria.ToRoomSearchRequest(pageNumber: 1, PageSize);
         var cachedPage = _cachedRoomReader is null

@@ -609,6 +609,55 @@ public class MainLandingPageModelTests
         Assert.That(model.Rooms[0].IsBookmarked, Is.True);
     }
 
+    [Test]
+    public async Task InitializeAsync_ReturningWhileOffline_KeepsLoadedPages()
+    {
+        var cacheReader = Substitute.For<ICachedRoomReader>();
+        cacheReader.PeekFirstPageAsync(Arg.Any<RoomSearchRequest>(), Arg.Any<CancellationToken>())
+            .Returns(new PagedResult<RoomCardDto>([Room("p1")], 40, 1, 20));
+        var offline = false;
+        _roomGateway.SearchRoomsAsync(Arg.Any<RoomSearchRequest>()).Returns(ci => offline
+            ? Task.FromException<PagedResult<RoomCardDto>>(new ApiException("offline", 0, ApiErrorCodes.NetworkError))
+            : Task.FromResult(new PagedResult<RoomCardDto>(
+                [Room("p" + ci.Arg<RoomSearchRequest>().PageNumber)], 40, ci.Arg<RoomSearchRequest>().PageNumber, 20)));
+
+        var model = new MainLandingPageModel(_roomGateway, _navigation, cachedRoomReader: cacheReader);
+        await model.InitializeAsync();
+        await model.LoadMoreCommand.ExecuteAsync(null);
+        offline = true;
+        await model.RefreshCommand.ExecuteAsync(null);
+
+        var changes = 0;
+        model.Rooms.CollectionChanged += (_, _) => changes++;
+        await model.InitializeAsync();
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(model.State, Is.EqualTo(ViewState.Offline));
+            Assert.That(model.Rooms.Select(r => r.Id), Is.EqualTo(new[] { "p1", "p2" }));
+            Assert.That(changes, Is.Zero);
+        });
+    }
+
+    [Test]
+    public async Task InitializeAsync_SameCriteriaWithoutCache_KeepsCardsWhileOffline()
+    {
+        var cacheReader = Substitute.For<ICachedRoomReader>();
+        GatewayReturnsRooms(Room("r1"));
+        var model = new MainLandingPageModel(_roomGateway, _navigation, cachedRoomReader: cacheReader);
+        await model.InitializeAsync();
+        GatewayThrows(new ApiException("offline", 0, ApiErrorCodes.NetworkError));
+        await model.RefreshCommand.ExecuteAsync(null);
+
+        await model.InitializeAsync();
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(model.State, Is.EqualTo(ViewState.Offline));
+            Assert.That(model.Rooms, Has.Count.EqualTo(1));
+        });
+    }
+
     private static async Task WaitUntilAsync(Func<bool> condition, int timeoutMs = 2000)
     {
         var deadline = DateTime.UtcNow.AddMilliseconds(timeoutMs);
