@@ -54,6 +54,15 @@ public static class PageRegistration
         // Campus picker (US01 / T13.4)
         services.AddPage<CampusPickerPage, CampusPickerPageModel>();
 
+        // Saved searches & alerts (US07 / T07.1)
+        services.AddPage<SavedSearchesPage, SavedSearchesPageModel>();
+
+        // Notifications inbox (US07 / T07.3, SCR-NOTI-01)
+        services.AddPage<NotificationsPage, NotificationsPageModel>();
+
+        // Room comparison screen (US10 / T10.1, SCR-CMP-01)
+        services.AddPage<ComparePage, ComparePageModel>();
+
         services.AddSingleton<UiCatalogPageModel>();
         services.AddTransient<UiCatalogPage>();
 

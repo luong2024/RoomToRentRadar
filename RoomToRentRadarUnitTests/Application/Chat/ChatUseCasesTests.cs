@@ -28,6 +28,7 @@ public class ChatUseCasesTests
     private IMessageRepository _messageRepository = null!;
     private IRealtimeNotifierPort _realtimeNotifier = null!;
     private IPushNotificationPort _pushNotifier = null!;
+    private IDeviceRegistrationRepository _deviceRegistrationRepository = null!;
     private IPhotoStoragePort _photoStorage = null!;
     private IUnitOfWork _unitOfWork = null!;
     private IClock _clock = null!;
@@ -41,6 +42,13 @@ public class ChatUseCasesTests
         _messageRepository = Substitute.For<IMessageRepository>();
         _realtimeNotifier = Substitute.For<IRealtimeNotifierPort>();
         _pushNotifier = Substitute.For<IPushNotificationPort>();
+        _pushNotifier
+            .SendAsync(Arg.Any<IReadOnlyList<string>>(), Arg.Any<PushMessage>(), Arg.Any<CancellationToken>())
+            .Returns(new PushSendResult(1, Array.Empty<string>(), false));
+        _deviceRegistrationRepository = Substitute.For<IDeviceRegistrationRepository>();
+        _deviceRegistrationRepository
+            .ListByUserIdAsync(Arg.Any<string>(), Arg.Any<CancellationToken>())
+            .Returns(Array.Empty<DeviceRegistration>());
         _photoStorage = new FakePhotoStorage();
         _unitOfWork = new InlineUnitOfWork();
         _clock = Substitute.For<IClock>();
@@ -60,7 +68,16 @@ public class ChatUseCasesTests
         new(_conversationRepository, _messageRepository);
 
     private SendMessageUseCase CreateSendUseCase() =>
-        new(_conversationRepository, _roomRepository, _userRepository, _messageRepository, _realtimeNotifier, _pushNotifier, _unitOfWork, _clock);
+        new(
+            _conversationRepository,
+            _roomRepository,
+            _userRepository,
+            _messageRepository,
+            _realtimeNotifier,
+            _pushNotifier,
+            _deviceRegistrationRepository,
+            _unitOfWork,
+            _clock);
 
     private MarkConversationReadUseCase CreateMarkReadUseCase() =>
         new(_conversationRepository, _realtimeNotifier, _clock);
@@ -207,11 +224,18 @@ public class ChatUseCasesTests
         var conv = Conversation.Reconstitute("conv-1", "room-1", "student-1", "landlord-1", FixedNow);
         var room = AppTestData.NewRoom("room-1", "landlord-1", ListingStatus.Available);
         var sender = MakeUser("student-1", UserRole.Student, "Sinh Viên A");
+        var recipient = MakeUser("landlord-1", UserRole.Landlord, "Chủ Trọ A", preferredLanguage: "vi");
         var clientMsgId = Guid.NewGuid().ToString("D");
+        var device = DeviceRegistration.Create(Guid.NewGuid(), "landlord-1", "fcm-token-1", DevicePlatform.Android, FixedNow);
 
         _conversationRepository.GetByIdForParticipantAsync("conv-1", "student-1", Arg.Any<CancellationToken>()).Returns(conv);
         _roomRepository.GetByIdAsync("room-1", Arg.Any<CancellationToken>()).Returns(room);
         _userRepository.GetByIdAsync("student-1", Arg.Any<CancellationToken>()).Returns(sender);
+        _userRepository.GetByIdAsync("landlord-1", Arg.Any<CancellationToken>()).Returns(recipient);
+        _deviceRegistrationRepository.ListByUserIdAsync("landlord-1", Arg.Any<CancellationToken>()).Returns(new[] { device });
+        _pushNotifier
+            .SendAsync(Arg.Any<IReadOnlyList<string>>(), Arg.Any<PushMessage>(), Arg.Any<CancellationToken>())
+            .Returns(new PushSendResult(0, new[] { "fcm-token-1" }, false));
         _messageRepository.AddIdempotentAsync(Arg.Any<Message>(), Arg.Any<CancellationToken>())
             .Returns(ci => new MessageInsertResult(ci.Arg<Message>(), Inserted: true));
 
@@ -232,7 +256,36 @@ public class ChatUseCasesTests
         await _conversationRepository.Received(1).UpdateLastMessageAsync("conv-1", "Em muốn xem phòng tối nay ạ", FixedNow, Arg.Any<CancellationToken>());
         await _conversationRepository.Received(1).UpsertLastReadAtAsync("conv-1", "student-1", FixedNow, Arg.Any<CancellationToken>());
         await _realtimeNotifier.Received(1).NotifyMessageReceivedAsync("landlord-1", Arg.Is<MessageDto>(m => m.Id == dto.Id), Arg.Any<CancellationToken>());
-        await _pushNotifier.Received(1).NotifyNewMessageAsync("landlord-1", "Sinh Viên A", "conv-1", "Em muốn xem phòng tối nay ạ", Arg.Any<CancellationToken>());
+        await _pushNotifier.Received(1).SendAsync(
+            Arg.Is<IReadOnlyList<string>>(tokens => tokens.SequenceEqual(new[] { "fcm-token-1" })),
+            Arg.Is<PushMessage>(m =>
+                m.Title == "Tin nhắn mới từ Sinh Viên A" &&
+                m.Body == "Em muốn xem phòng tối nay ạ" &&
+                m.Type == NotificationType.NewMessage &&
+                m.TargetType == NotificationTargetType.Conversation &&
+                m.TargetId == "conv-1"),
+            Arg.Any<CancellationToken>());
+        await _deviceRegistrationRepository.Received(1).DeleteByPushTokensAsync(
+            Arg.Is<IReadOnlyCollection<string>>(invalid => invalid.SequenceEqual(new[] { "fcm-token-1" })),
+            Arg.Any<CancellationToken>());
+    }
+
+    [Test]
+    public async Task SendMessage_RecipientHasNoRegisteredDevices_SkipsPushSend()
+    {
+        var conv = Conversation.Reconstitute("conv-1", "room-1", "student-1", "landlord-1", FixedNow);
+        var room = AppTestData.NewRoom("room-1", "landlord-1", ListingStatus.Available);
+        var clientMsgId = Guid.NewGuid().ToString("D");
+
+        _conversationRepository.GetByIdForParticipantAsync("conv-1", "student-1", Arg.Any<CancellationToken>()).Returns(conv);
+        _roomRepository.GetByIdAsync("room-1", Arg.Any<CancellationToken>()).Returns(room);
+        _messageRepository.AddIdempotentAsync(Arg.Any<Message>(), Arg.Any<CancellationToken>())
+            .Returns(ci => new MessageInsertResult(ci.Arg<Message>(), Inserted: true));
+
+        await CreateSendUseCase().ExecuteAsync("student-1", "conv-1", new SendMessageRequest(clientMsgId, "Alo"));
+
+        await _realtimeNotifier.Received(1).NotifyMessageReceivedAsync("landlord-1", Arg.Any<MessageDto>(), Arg.Any<CancellationToken>());
+        await _pushNotifier.DidNotReceiveWithAnyArgs().SendAsync(default!, default!, default);
     }
 
     [Test]
@@ -253,7 +306,8 @@ public class ChatUseCasesTests
         Assert.That(dto.Id, Is.EqualTo("msg-old"));
         await _conversationRepository.DidNotReceiveWithAnyArgs().UpdateLastMessageAsync(default!, default!, default, default);
         await _realtimeNotifier.DidNotReceiveWithAnyArgs().NotifyMessageReceivedAsync(default!, default!, default);
-        await _pushNotifier.DidNotReceiveWithAnyArgs().NotifyNewMessageAsync(default!, default!, default!, default!, default);
+        await _deviceRegistrationRepository.DidNotReceiveWithAnyArgs().ListByUserIdAsync(default!, default);
+        await _pushNotifier.DidNotReceiveWithAnyArgs().SendAsync(default!, default!, default);
     }
 
     [Test]
@@ -320,7 +374,11 @@ public class ChatUseCasesTests
         await _realtimeNotifier.Received(1).NotifyConversationReadAsync("student-1", "conv-1", "landlord-1", FixedNow, Arg.Any<CancellationToken>());
     }
 
-    private static User MakeUser(string id, UserRole role, string fullName = "Test User") =>
+    private static User MakeUser(
+        string id,
+        UserRole role,
+        string fullName = "Test User",
+        string preferredLanguage = User.DefaultPreferredLanguage) =>
         User.Reconstitute(
             id: id,
             email: $"{id}@example.com",
@@ -335,7 +393,8 @@ public class ChatUseCasesTests
             failedLoginCount: 0,
             lockoutEndUtc: null,
             createdAtUtc: FixedNow,
-            updatedAtUtc: FixedNow);
+            updatedAtUtc: FixedNow,
+            preferredLanguage: preferredLanguage);
 
     private static ConversationSummaryRow MakeSummary(
         string convId,

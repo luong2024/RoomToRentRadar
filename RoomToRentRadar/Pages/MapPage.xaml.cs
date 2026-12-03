@@ -12,7 +12,7 @@ public partial class MapPage : ContentPage
     {
         InitializeComponent();
         BindingContext = _viewModel = viewModel;
-        _panels = [PreviewPanel, HalfPanel, ListPanel, FullPanel, DirectionsHost];
+        _panels = [PreviewPanel, HalfPanel, ListPanel, FullPanel, RulesPanel, DirectionsHost];
         Map.SizeChanged += (_, _) => MakeRoomForSheet();
         HalfPanel.SizeChanged += (_, _) => MakeRoomForSheet();
         HalfPanel.PropertyChanged += (_, e) =>
@@ -61,6 +61,7 @@ public partial class MapPage : ContentPage
 
         _viewModel.StopLocationUpdates();
         _viewModel.RememberView();
+        _ = _viewModel.FlushPendingRemovalsAsync();
     }
 
     // Leaving the app and coming back (for example from the system settings) does not make the page

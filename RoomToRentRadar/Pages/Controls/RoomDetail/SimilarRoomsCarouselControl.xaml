@@ -25,7 +25,7 @@
                    Text="{loc:LocalizedStrings RoomDetail_SimilarRoomsCriteria}"
                    FontFamily="{StaticResource FontFamilyRegular}"
                    FontSize="{StaticResource FontSizeCaption}"
-                   TextColor="{AppThemeBinding Light={StaticResource TextMutedLight}, Dark={StaticResource TextMutedDark}}"
+                   TextColor="{AppThemeBinding Light={StaticResource TextSecondaryLight}, Dark={StaticResource TextSecondaryDark}}"
                    VerticalTextAlignment="Center" />
         </Grid>
 
@@ -37,8 +37,9 @@
                                    Padding="0,2,0,6">
                 <BindableLayout.ItemTemplate>
                     <DataTemplate x:DataType="models:SimilarRoomDisplayModel">
-                        <Border WidthRequest="185"
-                                StrokeShape="RoundRectangle 12"
+                        <Border WidthRequest="200"
+                                Padding="0"
+                                StrokeShape="RoundRectangle 14"
                                 StrokeThickness="1"
                                 Stroke="{AppThemeBinding Light={StaticResource BorderSubtleLight}, Dark={StaticResource BorderSubtleDark}}"
                                 BackgroundColor="{AppThemeBinding Light={StaticResource SurfaceCardLight}, Dark={StaticResource SurfaceCardDark}}"
@@ -50,7 +51,7 @@
 
                             <VerticalStackLayout Spacing="0">
                                 <!-- Room Thumbnail / Fallback -->
-                                <Grid HeightRequest="105" BackgroundColor="{AppThemeBinding Light={StaticResource SurfaceSubtleLight}, Dark={StaticResource SurfaceSubtleDark}}">
+                                <Grid HeightRequest="110" BackgroundColor="{AppThemeBinding Light={StaticResource SurfaceSubtleLight}, Dark={StaticResource SurfaceSubtleDark}}">
                                     <Image IsVisible="{Binding HasNoThumbnail}"
                                            WidthRequest="28"
                                            HeightRequest="28"
@@ -66,23 +67,23 @@
                                     <Image Source="{Binding ThumbnailUrl}"
                                            IsVisible="{Binding HasThumbnail}"
                                            Aspect="AspectFill"
-                                           HeightRequest="105"
+                                           HeightRequest="110"
                                            HorizontalOptions="Fill"
                                            VerticalOptions="Fill" />
                                 </Grid>
 
                                 <!-- Room Brief Info -->
-                                <VerticalStackLayout Padding="10,8" Spacing="4">
+                                <VerticalStackLayout Padding="12,10" Spacing="3">
                                     <!-- Price -->
                                     <Label Text="{Binding PriceFormatted}"
                                            FontFamily="{StaticResource FontFamilySemibold}"
-                                           FontSize="{StaticResource FontSizeH3}"
+                                           FontSize="{StaticResource FontSizeBodyLarge}"
                                            FontAttributes="Bold"
-                                           TextColor="{AppThemeBinding Light={StaticResource TextBrandLight}, Dark={StaticResource TextBrandDark}}" />
+                                           TextColor="{AppThemeBinding Light={StaticResource TextPrimaryLight}, Dark={StaticResource TextPrimaryDark}}" />
 
                                     <!-- Title (Max 2 lines) -->
                                     <Label Text="{Binding Title}"
-                                           FontFamily="{StaticResource FontFamilyRegular}"
+                                           FontFamily="{StaticResource FontFamilySemibold}"
                                            FontSize="{StaticResource FontSizeCaption}"
                                            LineBreakMode="TailTruncation"
                                            MaxLines="2"
@@ -90,9 +91,9 @@
 
                                     <!-- Distance from target room -->
                                     <Label Text="{Binding DistanceFormatted}"
-                                           FontFamily="{StaticResource FontFamilyRegular}"
-                                           FontSize="{StaticResource FontSizeBadge}"
-                                           TextColor="{AppThemeBinding Light={StaticResource TextMutedLight}, Dark={StaticResource TextMutedDark}}" />
+                                           FontFamily="{StaticResource FontFamilySemibold}"
+                                           FontSize="{StaticResource FontSizeCaption}"
+                                           TextColor="{AppThemeBinding Light={StaticResource ActionSecondaryLight}, Dark={StaticResource ActionAccentDark}}" />
                                 </VerticalStackLayout>
                             </VerticalStackLayout>
                         </Border>

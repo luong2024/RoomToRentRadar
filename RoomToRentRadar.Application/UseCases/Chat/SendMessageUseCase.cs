@@ -1,6 +1,8 @@
 using System.Diagnostics;
+using RoomToRentRadar.Application.Localization;
 using RoomToRentRadar.Application.Mappers;
 using RoomToRentRadar.Domain.Entities;
+using RoomToRentRadar.Domain.Enums;
 using RoomToRentRadar.Domain.Exceptions;
 using RoomToRentRadar.Ports.Contracts.Common;
 using RoomToRentRadar.Ports.Contracts.Requests.Chat;
@@ -24,6 +26,7 @@ public sealed class SendMessageUseCase : ISendMessageUseCase
     private readonly IMessageRepository _messageRepository;
     private readonly IRealtimeNotifierPort _realtimeNotifier;
     private readonly IPushNotificationPort _pushNotifier;
+    private readonly IDeviceRegistrationRepository _deviceRegistrationRepository;
     private readonly IUnitOfWork _unitOfWork;
     private readonly IClock _clock;
 
@@ -34,6 +37,7 @@ public sealed class SendMessageUseCase : ISendMessageUseCase
         IMessageRepository messageRepository,
         IRealtimeNotifierPort realtimeNotifier,
         IPushNotificationPort pushNotifier,
+        IDeviceRegistrationRepository deviceRegistrationRepository,
         IUnitOfWork unitOfWork,
         IClock clock)
     {
@@ -43,6 +47,7 @@ public sealed class SendMessageUseCase : ISendMessageUseCase
         _messageRepository = messageRepository ?? throw new ArgumentNullException(nameof(messageRepository));
         _realtimeNotifier = realtimeNotifier ?? throw new ArgumentNullException(nameof(realtimeNotifier));
         _pushNotifier = pushNotifier ?? throw new ArgumentNullException(nameof(pushNotifier));
+        _deviceRegistrationRepository = deviceRegistrationRepository ?? throw new ArgumentNullException(nameof(deviceRegistrationRepository));
         _unitOfWork = unitOfWork ?? throw new ArgumentNullException(nameof(unitOfWork));
         _clock = clock ?? throw new ArgumentNullException(nameof(clock));
     }
@@ -136,12 +141,45 @@ public sealed class SendMessageUseCase : ISendMessageUseCase
                 .NotifyMessageReceivedAsync(recipientId, messageDto, ct)
                 .ConfigureAwait(false);
 
-            var sender = await _userRepository.GetByIdAsync(senderId, ct).ConfigureAwait(false);
-            var senderDisplayName = sender?.FullName ?? "User";
-
-            await _pushNotifier
-                .NotifyNewMessageAsync(recipientId, senderDisplayName, conversation.Id, preview, ct)
+            var devices = await _deviceRegistrationRepository
+                .ListByUserIdAsync(recipientId, ct)
                 .ConfigureAwait(false);
+            var tokens = devices
+                .Select(d => d.PushToken)
+                .Where(t => !string.IsNullOrWhiteSpace(t))
+                .Distinct(StringComparer.Ordinal)
+                .ToArray();
+
+            if (tokens.Length == 0)
+            {
+                return;
+            }
+
+            var sender = await _userRepository.GetByIdAsync(senderId, ct).ConfigureAwait(false);
+            var recipient = await _userRepository.GetByIdAsync(recipientId, ct).ConfigureAwait(false);
+            var senderDisplayName = sender?.FullName ?? "User";
+            var (title, body) = NotificationTextLocalizer.FormatNewMessage(
+                recipient?.PreferredLanguage,
+                senderDisplayName,
+                preview);
+
+            var pushMessage = new PushMessage(
+                Title: title,
+                Body: body,
+                Type: NotificationType.NewMessage,
+                TargetType: NotificationTargetType.Conversation,
+                TargetId: conversation.Id);
+
+            var pushResult = await _pushNotifier
+                .SendAsync(tokens, pushMessage, ct)
+                .ConfigureAwait(false);
+
+            if (pushResult.InvalidTokens.Count > 0)
+            {
+                await _deviceRegistrationRepository
+                    .DeleteByPushTokensAsync(pushResult.InvalidTokens, ct)
+                    .ConfigureAwait(false);
+            }
         }
         catch (OperationCanceledException) when (ct.IsCancellationRequested)
         {

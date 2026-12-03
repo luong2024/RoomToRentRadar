@@ -383,7 +383,7 @@ Separate file `roomtorentradar-cache.db3` in `FileSystem.AppDataDirectory`; sche
 | `CachedRoomDetails` | `RoomId` | JSON `RoomDetailDto`, `ETag`, `FetchedAtUtc` | last 50 viewed; 7 days |
 | `CachedFavourites` | `RoomId` | JSON `FavouriteDto` | mirror of server |
 | `PendingOperations` | `Id` | queued offline mutations (favourite add/remove, chat send) with `IdempotencyKey`, `CreatedAtUtc` | until sent |
-| `CompareTray` | `RoomId` | `AddedAtUtc` | — (BR-CPR-01) |
+| `CompareTray` | `RoomId` | `Title`, `AddedAtUtc` (cached title supports offline 4th-room replace dialog) | — (BR-CPR-01) |
 | `CachedConversations` / `CachedMessages` | `Id` | last 50 messages per conversation | 30 days |
 | `ListingDrafts` | `DraftId` | landlord wizard draft JSON (UC-30 A1) | 30 days |
 
@@ -408,9 +408,9 @@ Preferences (`Preferences` API, not SQLite): `SelectedCampusId` (guest), `AppLan
 | 0004 | `0004_room_photos.sql` | `RoomPhotos` | T03.1 | Hieu |
 | 0005 | `0005_travel_time_cache.sql` | `TravelTimeEstimates` | T09.1 | — |
 | 0006 | `0006_favourites.sql` | `Favourites` | T06.1 | — |
-| 0007 | `0007_chat.sql` | `Conversations`, `ConversationParticipants`, `Messages` | T14.1 | — |
-| 0008 | `0008_saved_searches.sql` | `SavedSearches` + `SavedSearchAlertLogs` | T07.1 | — |
-| 0009 | `0009_devices_notifications.sql` | `DeviceRegistrations` + `Notifications` | T07.2 | — |
+| 0007 | `0007_saved_searches.sql` | `SavedSearches` + `SavedSearchAlertLogs` | T07.1 | — |
+| 0008 | `0008_devices_notifications.sql` | `DeviceRegistrations` + `Notifications` | T07.2 | — |
+| 0009 | `0009_chat.sql` | `Conversations`, `ConversationParticipants`, `Messages` | T14.1 | — |
 | 0010 | `0010_listing_reports.sql` | `ListingReports` | T12.1 | — |
 
 Rules:

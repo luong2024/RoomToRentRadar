@@ -21,6 +21,7 @@ public sealed record RoomCardDisplayModel
     public bool IsVerified { get; init; } = true;
     public bool IsAvailable { get; init; } = true;
     public bool IsBookmarked { get; init; }
+    public bool IsInCompare { get; init; }
     public IReadOnlyList<string> Amenities { get; init; } = [];
     public RoomType? RoomType { get; init; }
     public Furnishing? Furnishing { get; init; }
@@ -87,7 +88,11 @@ public sealed record RoomCardDisplayModel
 
     public string VerifiedText => AppResources.GetString("Card_Verified");
 
-    public string CompareText => AppResources.GetString("Card_Compare");
+    public string CompareText => AppResources.GetString(IsInCompare ? "Card_InCompare" : "Card_Compare");
+
+    public string CompareDescription => Format(
+        IsInCompare ? "Card_RemoveCompareDescription" : "Card_CompareDescription",
+        Title);
 
     public string SaveDescription => Format("Card_SaveDescription", Title);
 

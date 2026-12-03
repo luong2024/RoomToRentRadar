@@ -33,6 +33,11 @@ public sealed class MauiDeviceActions : IDeviceActions
             ? Task.FromResult(false)
             : Shell.Current.DisplayAlertAsync(title, message, accept, cancel);
 
+    public Task<string?> DisplayActionSheetAsync(string title, string cancel, params string[] buttons) =>
+        Shell.Current is null
+            ? Task.FromResult<string?>(null)
+            : Shell.Current.DisplayActionSheetAsync(title, cancel, destruction: null, buttons);
+
     public Task DisplayToastAsync(string message) =>
         Shell.Current is null
             ? Task.CompletedTask

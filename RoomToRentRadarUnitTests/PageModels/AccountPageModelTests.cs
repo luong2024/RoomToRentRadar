@@ -8,6 +8,7 @@ using RoomToRentRadar.Ports.Contracts.Requests.Auth;
 using RoomToRentRadar.Ports.Contracts.Responses.Auth;
 using RoomToRentRadar.Ports.Contracts.Responses.Campuses;
 using RoomToRentRadar.Services.Navigation.Core;
+using RoomToRentRadar.Services.Notifications.Core;
 
 namespace RoomToRentRadarUnitTests.PageModels;
 
@@ -425,5 +426,64 @@ public class AccountPageModelTests
             Assert.That(model.LanguageName, Is.EqualTo("Tiếng Việt"));
             Assert.That(model.RoleBadgeText, Is.EqualTo(RoomToRentRadar.Resources.Strings.AppResources.GetString("Role_Student_IctuSso", new System.Globalization.CultureInfo("vi-VN"))));
         });
+    }
+
+    [Test]
+    public async Task NotificationsBadgeAndPushCoordinator_SyncOnInitializeToggleAndSignOut()
+    {
+        var badgeService = Substitute.For<INotificationBadgeService>();
+        badgeService.UnreadCount.Returns(120);
+        var pushCoordinator = Substitute.For<IPushRegistrationCoordinator>();
+        pushCoordinator.IsPushEnabled.Returns(true);
+        pushCoordinator.SetPushEnabledAsync(false, Arg.Any<CancellationToken>()).Returns(false);
+
+        var model = new AccountPageModel(
+            _authGateway,
+            _sessionStore,
+            notificationBadgeService: badgeService,
+            pushRegistrationCoordinator: pushCoordinator);
+
+        await model.InitializeAsync();
+        Assert.Multiple(() =>
+        {
+            Assert.That(model.NotificationsCount, Is.EqualTo("99+"));
+            Assert.That(model.HasNotifications, Is.True);
+            Assert.That(model.IsPushNotificationsEnabled, Is.True);
+        });
+
+        await model.SetPushNotificationsEnabledAsync(false);
+        Assert.That(model.IsPushNotificationsEnabled, Is.False);
+        await pushCoordinator.Received(1).SetPushEnabledAsync(false, Arg.Any<CancellationToken>());
+
+        await model.SignOutCommand.ExecuteAsync(null);
+        await pushCoordinator.Received(1).UnregisterOnSignOutAsync(Arg.Any<CancellationToken>());
+        badgeService.Received(1).Clear();
+    }
+
+    [Test]
+    public async Task SetPushNotificationsEnabledAsync_WhenPermissionDenied_ShowsPermissionDeniedHint()
+    {
+        var pushCoordinator = Substitute.For<IPushRegistrationCoordinator>();
+        pushCoordinator.IsPushEnabled.Returns(false);
+        pushCoordinator.SetPushEnabledAsync(true, Arg.Any<CancellationToken>()).Returns(true);
+        pushCoordinator.LastPermissionDenied.Returns(true);
+
+        var shownAlerts = new List<(string Title, string Message)>();
+        var model = new AccountPageModel(
+            _authGateway,
+            _sessionStore,
+            pushRegistrationCoordinator: pushCoordinator)
+        {
+            DisplayAlertOverride = (title, message, _) =>
+            {
+                shownAlerts.Add((title, message));
+                return Task.CompletedTask;
+            }
+        };
+
+        await model.SetPushNotificationsEnabledAsync(true);
+
+        Assert.That(shownAlerts, Has.Count.EqualTo(1));
+        Assert.That(shownAlerts[0].Message, Is.EqualTo(RoomToRentRadar.Resources.Strings.AppResources.GetString("Notifications_PushPermissionDeniedHint")));
     }
 }

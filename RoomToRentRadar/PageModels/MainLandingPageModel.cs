@@ -9,7 +9,11 @@ using RoomToRentRadar.Pages.Controls.Cards.Models;
 using RoomToRentRadar.Ports.Contracts.Common;
 using RoomToRentRadar.Ports.Contracts.Responses.Rooms;
 using RoomToRentRadar.Resources.Strings;
+using RoomToRentRadar.Services.Compare.Core;
+using RoomToRentRadar.Services.Device.Core;
+using RoomToRentRadar.Services.Favourites.Core;
 using RoomToRentRadar.Services.Navigation.Core;
+using RoomToRentRadar.Services.Notifications.Core;
 using RoomToRentRadar.Services.Search.Core;
 using ViewState = RoomToRentRadar.PageModels.Base.ViewState;
 
@@ -51,6 +55,12 @@ public partial class MainLandingPageModel : BasePageModel
     private readonly IRoomGateway _roomGateway;
     private readonly INavigationService _navigation;
     private readonly ISearchCriteriaStore _searchCriteriaStore;
+    private readonly ISavedSearchDraftStore? _savedSearchDraftStore;
+    private readonly IAppSession? _appSession;
+    private readonly IFavouriteCoordinator? _favouriteCoordinator;
+    private readonly INotificationBadgeService? _notificationBadgeService;
+    private readonly ICompareTrayService? _compareTrayService;
+    private readonly IDeviceActions? _deviceActions;
 
     // The loaded results, kept so cards can be rebuilt in another language (US15).
     private readonly List<RoomCardDto> _loadedRooms = [];
@@ -169,11 +179,46 @@ public partial class MainLandingPageModel : BasePageModel
     public MainLandingPageModel(
         IRoomGateway roomGateway,
         INavigationService navigation,
-        ISearchCriteriaStore? searchCriteriaStore = null)
+        ISearchCriteriaStore? searchCriteriaStore = null,
+        ISavedSearchDraftStore? savedSearchDraftStore = null,
+        IAppSession? appSession = null,
+        IFavouriteCoordinator? favouriteCoordinator = null,
+        INotificationBadgeService? notificationBadgeService = null,
+        ICompareTrayService? compareTrayService = null,
+        IDeviceActions? deviceActions = null)
     {
         _roomGateway = roomGateway ?? throw new ArgumentNullException(nameof(roomGateway));
         _navigation = navigation ?? throw new ArgumentNullException(nameof(navigation));
         _searchCriteriaStore = searchCriteriaStore ?? new SearchCriteriaStore();
+        _savedSearchDraftStore = savedSearchDraftStore;
+        _appSession = appSession;
+        _favouriteCoordinator = favouriteCoordinator;
+        _notificationBadgeService = notificationBadgeService;
+        _compareTrayService = compareTrayService;
+        _deviceActions = deviceActions;
+        if (_favouriteCoordinator is not null)
+        {
+            _ = new WeakFavouriteChangedSubscription<MainLandingPageModel>(
+                this,
+                _favouriteCoordinator,
+                static (target, args) => target.OnCoordinatorFavouriteChanged(args));
+        }
+
+        if (_notificationBadgeService is not null)
+        {
+            _ = new WeakNotificationBadgeSubscription(this, _notificationBadgeService);
+            HasUnreadNotifications = _notificationBadgeService.HasUnread;
+        }
+
+        if (_compareTrayService is not null)
+        {
+            _ = new WeakCompareTraySubscription<MainLandingPageModel>(
+                this,
+                _compareTrayService,
+                static target => target.SyncCompareState());
+            CompareCount = _compareTrayService.Count;
+        }
+
         _ = new WeakCriteriaSubscription(this, _searchCriteriaStore);
         RefreshFilterState();
     }
@@ -223,10 +268,38 @@ public partial class MainLandingPageModel : BasePageModel
     /// Called whenever the screen appears. Coming back to an up-to-date list keeps it and its scroll
     /// position; criteria changes reload through the store.
     /// </summary>
-    public Task InitializeAsync() =>
-        State == ViewState.Content && _searchCriteriaStore.Current.IsEquivalentTo(_loadedCriteria)
-            ? Task.CompletedTask
-            : RunAsync(LoadRoomsAsync);
+    public async Task InitializeAsync()
+    {
+        _favouriteCoordinator?.ClearPendingSignInRoom();
+        if (_notificationBadgeService is not null)
+        {
+            _ = _notificationBadgeService.RefreshUnreadCountAsync();
+        }
+
+        if (_compareTrayService is not null)
+        {
+            await _compareTrayService.EnsureLoadedAsync();
+            SyncCompareState();
+        }
+
+        if (_savedSearchDraftStore?.ConsumeResumeAfterSignIn() == true)
+        {
+            if (_appSession?.CurrentRole is not null)
+            {
+                await _navigation.GoToAsync(AppRoutes.SavedSearches);
+                return;
+            }
+
+            _savedSearchDraftStore.ConsumePendingDraft();
+        }
+
+        if (State == ViewState.Content && _searchCriteriaStore.Current.IsEquivalentTo(_loadedCriteria))
+        {
+            return;
+        }
+
+        await RunAsync(LoadRoomsAsync);
+    }
 
     [RelayCommand]
     private Task RefreshAsync() => RunAsync(LoadRoomsAsync, isRefresh: true);
@@ -345,10 +418,66 @@ public partial class MainLandingPageModel : BasePageModel
     private Task OpenNotificationsAsync() => OpenForSignedInUserAsync(AppRoutes.Notifications);
 
     [RelayCommand]
-    private Task SaveSearchAsync() => OpenForSignedInUserAsync(AppRoutes.SavedSearches);
+    private async Task SaveSearchAsync()
+    {
+        var criteria = _searchCriteriaStore.Current;
+        var dto = SavedSearchHelper.ToSearchCriteriaDto(criteria, ICampusSelectionService.DefaultCampusId);
+        var draft = new SavedSearchDraft(dto, criteria.CampusDisplayName, IsAreaSearch: false);
+
+        if (await _navigation.RequireSignInAsync("//" + AppRoutes.Explore))
+        {
+            _savedSearchDraftStore?.SetPendingDraft(draft);
+            await _navigation.GoToAsync(AppRoutes.SavedSearches);
+            return;
+        }
+
+        _savedSearchDraftStore?.SetPendingDraft(draft, resumeAfterSignIn: true);
+    }
 
     [RelayCommand]
     private Task OpenMapAsync() => _navigation.GoToTabAsync(AppRoutes.Map);
+
+    public Task FlushPendingRemovalsAsync() =>
+        _favouriteCoordinator?.FlushPendingRemovalsAsync() ?? Task.CompletedTask;
+
+    [RelayCommand]
+    private async Task ToggleBookmarkAsync(string? roomId)
+    {
+        if (string.IsNullOrWhiteSpace(roomId) || _favouriteCoordinator is null)
+        {
+            return;
+        }
+
+        var room = Rooms.FirstOrDefault(r => string.Equals(r.Id, roomId, StringComparison.Ordinal));
+        if (room is null)
+        {
+            return;
+        }
+
+        var outcome = await _favouriteCoordinator.ToggleFavouriteAsync(room.Id, room.Title, room.IsBookmarked);
+        if (outcome == FavouriteToggleOutcome.RequiresSignIn)
+        {
+            await _navigation.RequireSignInAsync("//" + AppRoutes.Explore);
+        }
+    }
+
+    [RelayCommand]
+    private async Task ToggleCompareAsync(string? roomId)
+    {
+        if (string.IsNullOrWhiteSpace(roomId) || _compareTrayService is null)
+        {
+            return;
+        }
+
+        var room = Rooms.FirstOrDefault(r => string.Equals(r.Id, roomId, StringComparison.Ordinal));
+        if (room is null)
+        {
+            return;
+        }
+
+        await CompareTrayInteractionHelper.ToggleWithReplacePromptAsync(
+            _compareTrayService, _deviceActions, room.Id, room.Title);
+    }
 
     [RelayCommand]
     private Task OpenCompareAsync() => _navigation.GoToAsync(AppRoutes.Compare);
@@ -399,21 +528,67 @@ public partial class MainLandingPageModel : BasePageModel
         TotalRoomCount = page.TotalCount;
     }
 
-    private RoomCardDisplayModel ToCard(RoomCardDto dto) => new()
+    private RoomCardDisplayModel ToCard(RoomCardDto dto)
     {
-        Id = dto.Id,
-        Title = dto.Title,
-        PricePerMonth = dto.MonthlyRentVnd,
-        AreaSquareMeters = dto.AreaM2,
-        DistanceMeters = dto.DistanceKm * 1000,
-        ThumbnailUrl = dto.CoverThumbUrl ?? string.Empty,
-        IsVerified = dto.IsVerified,
-        IsBookmarked = dto.IsFavourite,
-        RoomType = dto.RoomType,
-        Furnishing = dto.Furnishing,
-        CampusName = _loadedCriteria?.CampusDisplayName ?? CampusName,
-        Language = AppResources.Culture?.Name ?? string.Empty
-    };
+        _favouriteCoordinator?.TrackRoomState(dto.Id, dto.IsFavourite);
+        var isBookmarked = _favouriteCoordinator?.IsFavourite(dto.Id) ?? dto.IsFavourite;
+
+        return new()
+        {
+            Id = dto.Id,
+            Title = dto.Title,
+            PricePerMonth = dto.MonthlyRentVnd,
+            AreaSquareMeters = dto.AreaM2,
+            DistanceMeters = dto.DistanceKm * 1000,
+            ThumbnailUrl = dto.CoverThumbUrl ?? string.Empty,
+            IsVerified = dto.IsVerified,
+            IsBookmarked = isBookmarked,
+            IsInCompare = _compareTrayService?.Contains(dto.Id) ?? false,
+            RoomType = dto.RoomType,
+            Furnishing = dto.Furnishing,
+            CampusName = _loadedCriteria?.CampusDisplayName ?? CampusName,
+            Language = AppResources.Culture?.Name ?? string.Empty
+        };
+    }
+
+    private void OnCoordinatorFavouriteChanged(FavouriteChangedEventArgs e)
+    {
+        for (var i = 0; i < _loadedRooms.Count; i++)
+        {
+            if (string.Equals(_loadedRooms[i].Id, e.RoomId, StringComparison.Ordinal))
+            {
+                _loadedRooms[i] = _loadedRooms[i] with { IsFavourite = e.IsFavourite };
+                break;
+            }
+        }
+
+        for (var i = 0; i < Rooms.Count; i++)
+        {
+            if (string.Equals(Rooms[i].Id, e.RoomId, StringComparison.Ordinal))
+            {
+                Rooms[i] = Rooms[i] with { IsBookmarked = e.IsFavourite };
+                break;
+            }
+        }
+    }
+
+    private void SyncCompareState()
+    {
+        if (_compareTrayService is null)
+        {
+            return;
+        }
+
+        CompareCount = _compareTrayService.Count;
+        for (var i = 0; i < Rooms.Count; i++)
+        {
+            var isInCompare = _compareTrayService.Contains(Rooms[i].Id);
+            if (Rooms[i].IsInCompare != isInCompare)
+            {
+                Rooms[i] = Rooms[i] with { IsInCompare = isInCompare };
+            }
+        }
+    }
 
     internal void OnCriteriaChanged(RoomSearchCriteria criteria)
     {
@@ -440,4 +615,31 @@ public partial class MainLandingPageModel : BasePageModel
 
     partial void OnTotalRoomCountChanged(int value) =>
         OnPropertyChanged(nameof(ResultCountText));
+
+    internal void OnUnreadCountChanged() =>
+        HasUnreadNotifications = _notificationBadgeService?.HasUnread ?? false;
+
+    private sealed class WeakNotificationBadgeSubscription
+    {
+        private readonly WeakReference<MainLandingPageModel> _target;
+        private readonly INotificationBadgeService _service;
+
+        public WeakNotificationBadgeSubscription(MainLandingPageModel target, INotificationBadgeService service)
+        {
+            _target = new WeakReference<MainLandingPageModel>(target);
+            _service = service;
+            _service.UnreadCountChanged += OnUnreadCountChanged;
+        }
+
+        private void OnUnreadCountChanged(object? sender, EventArgs e)
+        {
+            if (_target.TryGetTarget(out var target))
+            {
+                target.OnUnreadCountChanged();
+                return;
+            }
+
+            _service.UnreadCountChanged -= OnUnreadCountChanged;
+        }
+    }
 }

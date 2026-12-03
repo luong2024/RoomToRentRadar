@@ -1,22 +1,29 @@
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.DependencyInjection.Extensions;
+using RoomToRentRadar.Application.UseCases.Alerts;
 using RoomToRentRadar.Application.UseCases.Audit;
 using RoomToRentRadar.Application.UseCases.Auth;
 using RoomToRentRadar.Application.UseCases.Campuses;
 using RoomToRentRadar.Application.UseCases.Chat;
 using RoomToRentRadar.Application.UseCases.Favourites;
 using RoomToRentRadar.Application.UseCases.Landlord;
+using RoomToRentRadar.Application.UseCases.Notifications;
 using RoomToRentRadar.Application.UseCases.Photos;
 using RoomToRentRadar.Application.UseCases.Profile;
 using RoomToRentRadar.Application.UseCases.Rooms;
+using RoomToRentRadar.Application.UseCases.SavedSearches;
+using RoomToRentRadar.Ports.Inbound.UseCases.Alerts;
 using RoomToRentRadar.Ports.Inbound.UseCases.Audit;
 using RoomToRentRadar.Ports.Inbound.UseCases.Auth;
 using RoomToRentRadar.Ports.Inbound.UseCases.Campuses;
 using RoomToRentRadar.Ports.Inbound.UseCases.Chat;
 using RoomToRentRadar.Ports.Inbound.UseCases.Favourites;
 using RoomToRentRadar.Ports.Inbound.UseCases.Landlord;
+using RoomToRentRadar.Ports.Inbound.UseCases.Notifications;
 using RoomToRentRadar.Ports.Inbound.UseCases.Photos;
 using RoomToRentRadar.Ports.Inbound.UseCases.Profile;
 using RoomToRentRadar.Ports.Inbound.UseCases.Rooms;
+using RoomToRentRadar.Ports.Inbound.UseCases.SavedSearches;
 
 namespace RoomToRentRadar.Application;
 
@@ -38,6 +45,7 @@ public static class DependencyInjection
         services.AddScoped<IGetSimilarRoomsUseCase, GetSimilarRoomsUseCase>();
         services.AddScoped<IGetRoomTravelTimesUseCase, GetRoomTravelTimesUseCase>();
         services.AddScoped<IGetRoomDirectionsUseCase, GetRoomDirectionsUseCase>();
+        services.AddScoped<ICompareRoomsUseCase, CompareRoomsUseCase>();
 
         // US08 / T08.2 — photo upload and landlord listing CRUD (UC-30..UC-33).
         services.AddScoped<IUploadPhotoUseCase, UploadPhotoUseCase>();
@@ -60,6 +68,13 @@ public static class DependencyInjection
         // T13.4 — own profile update, incl. selected campus (BR-CMP-02, UC-24).
         services.AddScoped<IUpdateMyProfileUseCase, UpdateMyProfileUseCase>();
 
+        // US07 / T07.1 — saved searches and alert rules (UC-07, UC-08, BR-SRCH-08, BR-ALR-01).
+        services.AddScoped<IListMySavedSearchesUseCase, ListMySavedSearchesUseCase>();
+        services.AddScoped<ICreateSavedSearchUseCase, CreateSavedSearchUseCase>();
+        services.AddScoped<IUpdateSavedSearchUseCase, UpdateSavedSearchUseCase>();
+        services.AddScoped<IDeleteSavedSearchUseCase, DeleteSavedSearchUseCase>();
+        services.AddScoped<ISetSavedSearchAlertUseCase, SetSavedSearchAlertUseCase>();
+
         // US06 / T06.1 — user-scoped favourites (UC-10, UC-11, BR-FAV-01..04).
         services.AddScoped<IListMyFavouritesUseCase, ListMyFavouritesUseCase>();
         services.AddScoped<IAddFavouriteUseCase, AddFavouriteUseCase>();
@@ -72,6 +87,16 @@ public static class DependencyInjection
         services.AddScoped<IGetConversationMessagesUseCase, GetConversationMessagesUseCase>();
         services.AddScoped<ISendMessageUseCase, SendMessageUseCase>();
         services.AddScoped<IMarkConversationReadUseCase, MarkConversationReadUseCase>();
+
+        // US07 / T07.2 — device push registration, notification inbox, and alert matching (UC-09, BR-ALR-02..06).
+        services.TryAddSingleton(RoomToRentRadar.Ports.Outbound.ExternalServices.PushRetryOptions.DefaultProduction);
+        services.TryAddSingleton(RoomToRentRadar.Ports.Outbound.ExternalServices.AlertSweepOptions.Default);
+        services.AddScoped<IRegisterDeviceUseCase, RegisterDeviceUseCase>();
+        services.AddScoped<IUnregisterDeviceUseCase, UnregisterDeviceUseCase>();
+        services.AddScoped<IListMyNotificationsUseCase, ListMyNotificationsUseCase>();
+        services.AddScoped<IMarkNotificationsReadUseCase, MarkNotificationsReadUseCase>();
+        services.AddScoped<IMatchListingAlertsUseCase, MatchListingAlertsUseCase>();
+        services.AddScoped<ISweepPublishedListingAlertsUseCase, SweepPublishedListingAlertsUseCase>();
 
         return services;
     }

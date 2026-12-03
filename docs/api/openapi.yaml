@@ -303,6 +303,7 @@ paths:
             application/json:
               schema: { $ref: '#/components/schemas/ComparisonDto' }
         '400': { $ref: '#/components/responses/BadRequest' }
+        '404': { $ref: '#/components/responses/NotFound' }
   /api/rooms/{roomId}:
     get:
       tags: [Rooms]
@@ -577,6 +578,7 @@ paths:
         '400': { $ref: '#/components/responses/BadRequest' }
         '401': { $ref: '#/components/responses/Unauthorized' }
         '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
 
   # ---------------------------------------------------------------- Devices & notifications
   /api/me/devices/{installationId}:
