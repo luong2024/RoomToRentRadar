@@ -27,6 +27,9 @@ public partial class SavedPageModel : BasePageModel
     private readonly ICampusSelectionService _campusSelection;
     private readonly ICompareTrayService? _compareTrayService;
     private readonly IDeviceActions? _deviceActions;
+    private readonly ICachedFavouritesReader? _cachedFavouritesReader;
+    private readonly IPendingOperationQueue? _pendingOperationQueue;
+    private readonly IPendingOperationReplayer? _replayer;
 
     private readonly List<FavouriteDto> _loadedDtos = [];
     private readonly Dictionary<string, (FavouriteRoomItemModel Item, FavouriteDto Dto, int Index)> _recentlyRemoved = new(StringComparer.Ordinal);
@@ -91,7 +94,10 @@ public partial class SavedPageModel : BasePageModel
         IFavouriteCoordinator favouriteCoordinator,
         ICampusSelectionService campusSelection,
         ICompareTrayService? compareTrayService = null,
-        IDeviceActions? deviceActions = null)
+        IDeviceActions? deviceActions = null,
+        ICachedFavouritesReader? cachedFavouritesReader = null,
+        IPendingOperationQueue? pendingOperationQueue = null,
+        IPendingOperationReplayer? replayer = null)
     {
         _appSession = appSession ?? throw new ArgumentNullException(nameof(appSession));
         _navigation = navigation ?? throw new ArgumentNullException(nameof(navigation));
@@ -100,6 +106,9 @@ public partial class SavedPageModel : BasePageModel
         _campusSelection = campusSelection ?? throw new ArgumentNullException(nameof(campusSelection));
         _compareTrayService = compareTrayService;
         _deviceActions = deviceActions;
+        _cachedFavouritesReader = cachedFavouritesReader;
+        _pendingOperationQueue = pendingOperationQueue;
+        _replayer = replayer;
 
         _ = new WeakFavouriteChangedSubscription<SavedPageModel>(
             this,
@@ -139,10 +148,37 @@ public partial class SavedPageModel : BasePageModel
             return;
         }
 
-        if (!_hasLoadedOnce || _isDirty)
+        if (!_hasLoadedOnce || _isDirty || State == ViewState.Offline)
         {
-            _ = RunAsync(LoadFirstPageAsync);
+            _ = InitializeAsync();
         }
+    }
+
+    public async Task InitializeAsync()
+    {
+        if (IsGuest)
+        {
+            return;
+        }
+
+        var campusId = _campusSelection.SelectedCampusId ?? string.Empty;
+        var cached = _cachedFavouritesReader is not null
+            ? await _cachedFavouritesReader.PeekFavouritesAsync(campusId)
+            : null;
+        var pendingRemovals = await GetPendingRemovalSetAsync();
+
+        if (cached is not null)
+        {
+            var filtered = FilterPendingRemovals(cached.Value, pendingRemovals);
+            if (filtered.Count > 0)
+            {
+                ApplyCachedFavourites(filtered);
+                await RunAsync(LoadFirstPageAsync, isRefresh: true, showSpinner: false);
+                return;
+            }
+        }
+
+        await RunAsync(LoadFirstPageAsync);
     }
 
     public Task FlushPendingRemovalsAsync() =>
@@ -155,7 +191,7 @@ public partial class SavedPageModel : BasePageModel
     [RelayCommand]
     private async Task LoadMoreAsync()
     {
-        if (IsGuest || !_hasMorePages || IsLoadingMore || IsLoading || IsRefreshing || IsLoadMoreFailed)
+        if (IsGuest || State == ViewState.Offline || !_hasMorePages || IsLoadingMore || IsLoading || IsRefreshing || IsLoadMoreFailed)
         {
             return;
         }
@@ -310,19 +346,117 @@ public partial class SavedPageModel : BasePageModel
     private async Task<bool> LoadFirstPageAsync()
     {
         IsLoadMoreFailed = false;
+        if (_replayer is not null)
+        {
+            await _replayer.ReplayPendingAsync();
+        }
+
         var campusId = _campusSelection.SelectedCampusId;
         var page = await _favouriteGateway.ListMyFavouritesAsync(campusId, pageNumber: 1, pageSize: PageSize);
+        var pendingRemovals = await GetPendingRemovalSetAsync();
+        var filtered = FilterPendingRemovals(page.Items, pendingRemovals);
 
-        _loadedDtos.Clear();
-        _recentlyRemoved.Clear();
-        Favourites.Clear();
+        if (!_hasLoadedOnce || !AreItemsIdentical(filtered))
+        {
+            _loadedDtos.Clear();
+            _recentlyRemoved.Clear();
+            Favourites.Clear();
 
-        AppendPage(page.Items, page.TotalCount, pageNumber: 1);
+            AppendPage(filtered, page.TotalCount, pageNumber: 1);
+        }
+        else
+        {
+            _loadedPage = 1;
+            _hasMorePages = _loadedDtos.Count < page.TotalCount && page.Items.Count > 0;
+        }
+
         _favouriteCoordinator.ReplaceFavouriteSet(_loadedDtos.Select(x => x.Room.Id));
 
         _hasLoadedOnce = true;
         _isDirty = false;
         return Favourites.Count > 0;
+    }
+
+    private void ApplyCachedFavourites(IReadOnlyList<FavouriteDto> items)
+    {
+        _loadedDtos.Clear();
+        _recentlyRemoved.Clear();
+        Favourites.Clear();
+
+        foreach (var dto in items)
+        {
+            _loadedDtos.Add(dto);
+            Favourites.Add(MapToItem(dto));
+        }
+
+        _loadedPage = 1;
+        _hasMorePages = false;
+        _favouriteCoordinator.ReplaceFavouriteSet(_loadedDtos.Select(x => x.Room.Id));
+        _hasLoadedOnce = true;
+        _isDirty = false;
+        HasContent = Favourites.Count > 0;
+        IsLoading = false;
+        State = HasContent ? ViewState.Content : ViewState.Empty;
+    }
+
+    private async Task<HashSet<string>> GetPendingRemovalSetAsync()
+    {
+        if (_pendingOperationQueue is null)
+        {
+            return [];
+        }
+
+        var pending = await _pendingOperationQueue.GetPendingAsync();
+        var set = new HashSet<string>(StringComparer.Ordinal);
+        foreach (var op in pending)
+        {
+            if (op.Kind == PendingOperationKind.RemoveFavourite)
+            {
+                set.Add(op.RoomId);
+            }
+        }
+
+        return set;
+    }
+
+    private IReadOnlyList<FavouriteDto> FilterPendingRemovals(
+        IReadOnlyList<FavouriteDto> items,
+        HashSet<string> pendingRemovals)
+    {
+        var list = new List<FavouriteDto>(items.Count);
+        var seen = new HashSet<string>(StringComparer.Ordinal);
+        foreach (var dto in items)
+        {
+            var id = dto.Room.Id;
+            if (_favouriteCoordinator.IsPendingRemoval(id)
+                || pendingRemovals.Contains(id)
+                || !seen.Add(id))
+            {
+                continue;
+            }
+
+            list.Add(dto);
+        }
+
+        return list;
+    }
+
+    private bool AreItemsIdentical(IReadOnlyList<FavouriteDto> incoming)
+    {
+        if (_loadedDtos.Count != incoming.Count || Favourites.Count != incoming.Count)
+        {
+            return false;
+        }
+
+        for (var i = 0; i < incoming.Count; i++)
+        {
+            if (_loadedDtos[i] != incoming[i])
+            {
+                return false;
+            }
+        }
+
+        return true;
     }
 
     private void AppendPage(IReadOnlyList<FavouriteDto> items, int totalCount, int pageNumber)

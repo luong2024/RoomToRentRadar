@@ -267,6 +267,161 @@ public class SavedPageModelTests
         Assert.That(_sut.State, Is.EqualTo(ViewState.Content));
     }
 
+    [Test] // T23: cache + slow network
+    public async Task InitializeAsync_WhenCacheExistsAndNetworkSlow_ShowsCacheImmediatelyThenReplacesFromNetwork()
+    {
+        var cacheReader = Substitute.For<ICachedFavouritesReader>();
+        cacheReader.PeekFavouritesAsync("ICTU", Arg.Any<CancellationToken>())
+            .Returns(new CacheEntry<IReadOnlyList<FavouriteDto>>(
+                [CreateFavourite("room-cached", 2_000_000, ListingStatus.Available)],
+                null,
+                DateTimeOffset.UtcNow));
+
+        var serverGate = new TaskCompletionSource<PagedResult<FavouriteDto>>(TaskCreationOptions.RunContinuationsAsynchronously);
+        _gateway.ListMyFavouritesAsync("ICTU", 1, 20, Arg.Any<CancellationToken>()).Returns(serverGate.Task);
+
+        var sut = new SavedPageModel(
+            _appSession,
+            _navigation,
+            _gateway,
+            _coordinator,
+            _campusSelection,
+            cachedFavouritesReader: cacheReader);
+
+        var initTask = sut.InitializeAsync();
+        await Task.Yield();
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(sut.State, Is.EqualTo(ViewState.Content));
+            Assert.That(sut.IsLoading, Is.False);
+            Assert.That(sut.IsRefreshing, Is.False);
+            Assert.That(sut.Favourites.Select(f => f.Card.Id), Is.EqualTo(new[] { "room-cached" }));
+        });
+
+        serverGate.SetResult(new PagedResult<FavouriteDto>(
+            [CreateFavourite("room-server", 2_500_000, ListingStatus.Available)],
+            1, 1, 20));
+        await initTask;
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(sut.State, Is.EqualTo(ViewState.Content));
+            Assert.That(sut.Favourites.Select(f => f.Card.Id), Is.EqualTo(new[] { "room-server" }));
+        });
+    }
+
+    [Test] // T23: cache + offline & no load more
+    public async Task InitializeAsync_WhenCacheExistsAndOffline_ShowsOfflineBannerAndSkipsLoadMore()
+    {
+        var cacheReader = Substitute.For<ICachedFavouritesReader>();
+        cacheReader.PeekFavouritesAsync("ICTU", Arg.Any<CancellationToken>())
+            .Returns(new CacheEntry<IReadOnlyList<FavouriteDto>>(
+                [CreateFavourite("room-1", 2_500_000, ListingStatus.Available)],
+                null,
+                DateTimeOffset.UtcNow));
+        _gateway.ListMyFavouritesAsync("ICTU", 1, 20, Arg.Any<CancellationToken>())
+            .ThrowsAsync(new ApiException("Offline", 0, ApiErrorCodes.NetworkError));
+
+        var sut = new SavedPageModel(
+            _appSession,
+            _navigation,
+            _gateway,
+            _coordinator,
+            _campusSelection,
+            cachedFavouritesReader: cacheReader);
+
+        await sut.InitializeAsync();
+        await sut.LoadMoreCommand.ExecuteAsync(null);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(sut.State, Is.EqualTo(ViewState.Offline));
+            Assert.That(sut.HasContent, Is.True);
+            Assert.That(sut.Favourites.Select(f => f.Card.Id), Is.EqualTo(new[] { "room-1" }));
+            Assert.That(_coordinator.IsFavourite("room-1"), Is.True);
+        });
+        await _gateway.DidNotReceive().ListMyFavouritesAsync("ICTU", 2, 20, Arg.Any<CancellationToken>());
+    }
+
+    [Test] // T23: no cache + offline -> Error + Retry
+    public async Task InitializeAsync_WhenNoCacheAndOffline_SetsErrorStateWithNoItems()
+    {
+        var cacheReader = Substitute.For<ICachedFavouritesReader>();
+        cacheReader.PeekFavouritesAsync("ICTU", Arg.Any<CancellationToken>())
+            .Returns((CacheEntry<IReadOnlyList<FavouriteDto>>?)null);
+        _gateway.ListMyFavouritesAsync("ICTU", 1, 20, Arg.Any<CancellationToken>())
+            .ThrowsAsync(new ApiException("Offline", 0, ApiErrorCodes.NetworkError));
+
+        var sut = new SavedPageModel(
+            _appSession,
+            _navigation,
+            _gateway,
+            _coordinator,
+            _campusSelection,
+            cachedFavouritesReader: cacheReader);
+
+        await sut.InitializeAsync();
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(sut.State, Is.EqualTo(ViewState.Error));
+            Assert.That(sut.HasContent, Is.False);
+            Assert.That(sut.Favourites, Is.Empty);
+        });
+    }
+
+    [Test] // T23: pending queue RemoveFavourite hides room X
+    public async Task InitializeAsync_WhenPendingQueueRemovesRoomX_HidesRoomXFromServerAndCacheLists()
+    {
+        var pendingOps = new List<PendingOperation>
+        {
+            new("op-x", PendingOperationKind.RemoveFavourite, "room-x", "k-x", DateTimeOffset.UtcNow, 0)
+        };
+        var queue = Substitute.For<IPendingOperationQueue>();
+        queue.GetPendingAsync(Arg.Any<CancellationToken>()).Returns(pendingOps);
+        queue.GetPendingStatesSnapshot().Returns(new Dictionary<string, PendingOperationKind>
+        {
+            ["room-x"] = PendingOperationKind.RemoveFavourite
+        });
+
+        using var coordinator = new FavouriteCoordinator(_gateway, _appSession, _delayProvider, _feedback, queue);
+        var cacheReader = Substitute.For<ICachedFavouritesReader>();
+        cacheReader.PeekFavouritesAsync("ICTU", Arg.Any<CancellationToken>())
+            .Returns(new CacheEntry<IReadOnlyList<FavouriteDto>>(
+                [
+                    CreateFavourite("room-1", 2_000_000, ListingStatus.Available),
+                    CreateFavourite("room-x", 2_500_000, ListingStatus.Available)
+                ],
+                null,
+                DateTimeOffset.UtcNow));
+        _gateway.ListMyFavouritesAsync("ICTU", 1, 20, Arg.Any<CancellationToken>())
+            .Returns(new PagedResult<FavouriteDto>(
+                [
+                    CreateFavourite("room-1", 2_000_000, ListingStatus.Available),
+                    CreateFavourite("room-x", 2_500_000, ListingStatus.Available)
+                ],
+                2, 1, 20));
+
+        var sut = new SavedPageModel(
+            _appSession,
+            _navigation,
+            _gateway,
+            coordinator,
+            _campusSelection,
+            cachedFavouritesReader: cacheReader,
+            pendingOperationQueue: queue);
+
+        await sut.InitializeAsync();
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(sut.Favourites.Select(f => f.Card.Id), Is.EqualTo(new[] { "room-1" }));
+            Assert.That(coordinator.IsFavourite("room-x"), Is.False);
+            Assert.That(coordinator.IsFavourite("room-1"), Is.True);
+        });
+    }
+
     private static FavouriteDto CreateFavourite(string id, long rent, ListingStatus status) =>
         new(
             new RoomCardDto(
