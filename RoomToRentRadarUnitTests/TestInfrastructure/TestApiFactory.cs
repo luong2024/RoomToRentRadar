@@ -1,0 +1,148 @@
+using Microsoft.AspNetCore.Hosting;
+using Microsoft.AspNetCore.Mvc.Testing;
+using Microsoft.Data.Sqlite;
+using Microsoft.Extensions.DependencyInjection;
+using RoomToRentRadar.Datastore.Sqlite.Context;
+
+namespace RoomToRentRadarUnitTests.TestInfrastructure;
+
+/// <summary>
+/// Reusable <see cref="WebApplicationFactory{TEntryPoint}"/> host for API integration tests,
+/// backed by an isolated SQLite database and deterministic JWT/mock configuration.
+/// </summary>
+public sealed class TestApiFactory : IDisposable
+{
+    private static readonly string[] SidecarSuffixes = [string.Empty, "-wal", "-shm", "-journal"];
+    private readonly WebApplicationFactory<Program> _factory;
+    private bool _disposed;
+
+    public TestApiFactory(TestApiHostOptions? options = null)
+    {
+        Options = options ?? new TestApiHostOptions();
+        Jwt = new TestJwtTokenBuilder(Options.JwtSigningKey, Options.JwtIssuer, Options.JwtAudience);
+
+        DatabasePath = Options.UseFileDatabase
+            ? Path.Combine(Path.GetTempPath(), $"rtrr-api-test-{Guid.NewGuid():N}.db")
+            : null;
+
+        var connectionString = DatabasePath is null
+            ? "Data Source=:memory:"
+            : $"Data Source={DatabasePath}";
+
+        _factory = new WebApplicationFactory<Program>().WithWebHostBuilder(webHost =>
+        {
+            webHost.UseEnvironment(Options.Environment);
+            webHost.UseSetting("DatabaseProvider", "Sqlite");
+            webHost.UseSetting("Sqlite:ConnectionString", connectionString);
+            webHost.UseSetting("Sqlite:SeedDemoRooms", BoolSetting(Options.SeedDemoRooms));
+            webHost.UseSetting("Sqlite:SeedExtendedDemoData", BoolSetting(Options.SeedExtendedDemoData));
+            webHost.UseSetting("DemoData:SeedPhotos", BoolSetting(Options.SeedDemoPhotos));
+            webHost.UseSetting("Media:PublicBaseUrl", Options.MediaPublicBaseUrl);
+            webHost.UseSetting("Jwt:SigningKey", Options.JwtSigningKey);
+            webHost.UseSetting("Jwt:Issuer", Options.JwtIssuer);
+            webHost.UseSetting("Jwt:Audience", Options.JwtAudience);
+            webHost.UseSetting("IctuSso:UseMockVerifier", BoolSetting(Options.UseMockSso));
+            webHost.UseSetting("Push:UseMock", BoolSetting(Options.UseMockPush));
+            webHost.UseSetting("Routing:UseMock", BoolSetting(Options.UseMockRouting));
+            webHost.UseSetting("Routing:OpenRouteServiceApiKey", Options.OpenRouteServiceApiKey);
+
+            if (Options.DisableMediaBackgroundJobs)
+            {
+                webHost.UseSetting("Media:PhotoCleanupEnabled", "false");
+                webHost.UseSetting("Media:Reconciliation:Enabled", "false");
+            }
+
+            if (Options.ExtraSettings is not null)
+            {
+                foreach (var (key, value) in Options.ExtraSettings)
+                {
+                    webHost.UseSetting(key, value);
+                }
+            }
+
+            Options.ConfigureWebHost?.Invoke(webHost);
+        });
+
+        Client = _factory.CreateClient();
+    }
+
+    public TestApiHostOptions Options { get; }
+
+    public TestJwtTokenBuilder Jwt { get; }
+
+    public HttpClient Client { get; }
+
+    public string? DatabasePath { get; }
+
+    public WebApplicationFactory<Program> WebApp => _factory;
+
+    public HttpClient CreateClient()
+    {
+        ObjectDisposedException.ThrowIf(_disposed, this);
+        return _factory.CreateClient();
+    }
+
+    public HttpClient CreateAuthenticatedClient(
+        string userId,
+        string role = "Student",
+        bool isVerified = true,
+        TimeSpan? lifetime = null)
+    {
+        var client = CreateClient();
+        var token = GenerateJwt(userId, role, isVerified, lifetime);
+        TestJwtTokenBuilder.AttachBearerToken(client, token);
+        return client;
+    }
+
+    public string GenerateJwt(
+        string userId,
+        string role = "Student",
+        bool isVerified = true,
+        TimeSpan? lifetime = null) =>
+        Jwt.CreateToken(userId, role, isVerified, lifetime);
+
+    public SqliteConnectionLease OpenDatabaseConnection()
+    {
+        ObjectDisposedException.ThrowIf(_disposed, this);
+        var dbContext = _factory.Services.GetRequiredService<SqliteDbContext>();
+        return SqliteConnectionLease.Acquire(dbContext);
+    }
+
+    public void Dispose()
+    {
+        if (_disposed)
+        {
+            return;
+        }
+
+        _disposed = true;
+        Client.Dispose();
+        _factory.Dispose();
+        SqliteConnection.ClearAllPools();
+
+        if (DatabasePath is null)
+        {
+            return;
+        }
+
+        foreach (var suffix in SidecarSuffixes)
+        {
+            var path = DatabasePath + suffix;
+            if (!File.Exists(path))
+            {
+                continue;
+            }
+
+            try
+            {
+                File.Delete(path);
+            }
+            catch (IOException)
+            {
+                // Best-effort cleanup for temporary SQLite sidecar files.
+            }
+        }
+    }
+
+    private static string BoolSetting(bool value) => value ? "true" : "false";
+}
