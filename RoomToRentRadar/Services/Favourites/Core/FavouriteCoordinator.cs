@@ -439,6 +439,7 @@ public sealed class FavouriteCoordinator : IFavouriteCoordinator, IDisposable
         RaiseFavouriteChanged(roomId, isFavourite: true);
 
         var generation = _pendingQueue?.CurrentGeneration ?? 0;
+        using var onlineOperation = _pendingQueue?.BeginOnlineOperation(roomId);
         try
         {
             if (_pendingQueue is not null && _connectivity is { IsOnline: false })
@@ -537,6 +538,7 @@ public sealed class FavouriteCoordinator : IFavouriteCoordinator, IDisposable
     private async Task CommitRemovalAsync(string roomId, CancellationToken ct)
     {
         var generation = _pendingQueue?.CurrentGeneration ?? 0;
+        using var onlineOperation = _pendingQueue?.BeginOnlineOperation(roomId);
         try
         {
             if (_pendingQueue is not null && _connectivity is { IsOnline: false })

@@ -54,36 +54,52 @@ public sealed class PendingOperationReplayer : IPendingOperationReplayer, IDispo
                 return;
             }
 
-            var failedIdsThisPass = new HashSet<string>(StringComparer.Ordinal);
+            var handledIdsThisPass = new HashSet<string>(StringComparer.Ordinal);
+            var handledRoomsThisPass = new HashSet<string>(StringComparer.Ordinal);
             var stopForNetwork = false;
 
             while (!stopForNetwork && !_disposed && _connectivity.IsOnline && !ct.IsCancellationRequested)
             {
                 var generation = _queue.CurrentGeneration;
                 var pending = await _queue.GetPendingAsync(ct);
-                var batch = pending.Where(op => !failedIdsThisPass.Contains(op.Id)).ToList();
-                if (batch.Count == 0)
+
+                PendingOperation? nextOp = null;
+                foreach (var candidate in pending)
+                {
+                    if (handledIdsThisPass.Contains(candidate.Id)
+                        || handledRoomsThisPass.Contains(candidate.RoomId))
+                    {
+                        continue;
+                    }
+
+                    if (_queue.ShouldSkipReplay(candidate, generation))
+                    {
+                        handledIdsThisPass.Add(candidate.Id);
+                        continue;
+                    }
+
+                    nextOp = candidate;
+                    break;
+                }
+
+                if (nextOp is null
+                    || _disposed
+                    || !_connectivity.IsOnline
+                    || ct.IsCancellationRequested
+                    || _queue.CurrentGeneration != generation)
                 {
                     break;
                 }
 
-                foreach (var op in batch)
+                var shouldContinue = await ReplaySingleAsync(
+                    nextOp,
+                    generation,
+                    handledIdsThisPass,
+                    handledRoomsThisPass,
+                    ct);
+                if (!shouldContinue)
                 {
-                    if (_disposed
-                        || !_connectivity.IsOnline
-                        || ct.IsCancellationRequested
-                        || _queue.CurrentGeneration != generation)
-                    {
-                        stopForNetwork = true;
-                        break;
-                    }
-
-                    var shouldContinue = await ReplaySingleAsync(op, generation, failedIdsThisPass, ct);
-                    if (!shouldContinue)
-                    {
-                        stopForNetwork = true;
-                        break;
-                    }
+                    stopForNetwork = true;
                 }
             }
         }
@@ -96,10 +112,17 @@ public sealed class PendingOperationReplayer : IPendingOperationReplayer, IDispo
     private async Task<bool> ReplaySingleAsync(
         PendingOperation op,
         long generation,
-        HashSet<string> failedIdsThisPass,
+        HashSet<string> handledIdsThisPass,
+        HashSet<string> handledRoomsThisPass,
         CancellationToken ct)
     {
         var sequenceBefore = _queue.GetRoomSequence(op.RoomId);
+
+        if (_queue.ShouldSkipReplay(op, generation))
+        {
+            handledIdsThisPass.Add(op.Id);
+            return true;
+        }
 
         try
         {
@@ -120,7 +143,13 @@ public sealed class PendingOperationReplayer : IPendingOperationReplayer, IDispo
 
             if (resolution.WasSuperseded && resolution.CompensatingKind is { } compensatingKind)
             {
-                await SendCompensatingAsync(compensatingKind, op.RoomId, generation, ct);
+                return await SendCompensatingAsync(
+                    op,
+                    compensatingKind,
+                    resolution.LatestRoomSequence,
+                    generation,
+                    handledRoomsThisPass,
+                    ct);
             }
             else if (!resolution.WasSuperseded)
             {
@@ -143,35 +172,13 @@ public sealed class PendingOperationReplayer : IPendingOperationReplayer, IDispo
             _logger?.LogInformation(ex, "Offline replay paused on HTTP transport failure while processing {Kind} for room {RoomId}.", op.Kind, op.RoomId);
             return false;
         }
-        catch (ApiException ex) when (ex.StatusCode == HttpStatusCode.Conflict)
+        catch (ApiException ex) when (TryMapTerminalDrop(ex, out var errorResourceKey))
         {
-            _logger?.LogWarning(ex, "Dropping queued {Kind} for room {RoomId} after 409 Conflict.", op.Kind, op.RoomId);
+            _logger?.LogWarning(ex, "Dropping queued {Kind} for room {RoomId} after {StatusCode}.", op.Kind, op.RoomId, (int)ex.StatusCode);
             if (_queue.GetRoomSequence(op.RoomId) == sequenceBefore)
             {
                 await _queue.RemoveAsync(op.Id, generation, CancellationToken.None);
-                OperationDropped?.Invoke(this, new PendingOperationDroppedEventArgs(op, ex.StatusCode, "Fav_Error_LimitReached"));
-            }
-
-            return true;
-        }
-        catch (ApiException ex) when (ex.StatusCode == HttpStatusCode.NotFound)
-        {
-            _logger?.LogWarning(ex, "Dropping queued {Kind} for room {RoomId} after 404 Not Found.", op.Kind, op.RoomId);
-            if (_queue.GetRoomSequence(op.RoomId) == sequenceBefore)
-            {
-                await _queue.RemoveAsync(op.Id, generation, CancellationToken.None);
-                OperationDropped?.Invoke(this, new PendingOperationDroppedEventArgs(op, ex.StatusCode, null));
-            }
-
-            return true;
-        }
-        catch (ApiException ex) when (ex.StatusCode == HttpStatusCode.Forbidden)
-        {
-            _logger?.LogWarning(ex, "Dropping queued {Kind} for room {RoomId} after 403 Forbidden.", op.Kind, op.RoomId);
-            if (_queue.GetRoomSequence(op.RoomId) == sequenceBefore)
-            {
-                await _queue.RemoveAsync(op.Id, generation, CancellationToken.None);
-                OperationDropped?.Invoke(this, new PendingOperationDroppedEventArgs(op, ex.StatusCode, null));
+                OperationDropped?.Invoke(this, new PendingOperationDroppedEventArgs(op, ex.StatusCode, errorResourceKey));
             }
 
             return true;
@@ -179,7 +186,7 @@ public sealed class PendingOperationReplayer : IPendingOperationReplayer, IDispo
         catch (Exception ex)
         {
             _logger?.LogWarning(ex, "Offline replay failed while processing {Kind} for room {RoomId}; keeping row for retry.", op.Kind, op.RoomId);
-            failedIdsThisPass.Add(op.Id);
+            handledIdsThisPass.Add(op.Id);
             await _queue.MarkAttemptAsync(op.Id, generation, CancellationToken.None);
             return true;
         }
@@ -207,37 +214,102 @@ public sealed class PendingOperationReplayer : IPendingOperationReplayer, IDispo
         }
     }
 
-    private async Task SendCompensatingAsync(
+    private async Task<bool> SendCompensatingAsync(
+        PendingOperation originalOp,
         PendingOperationKind compensatingKind,
-        string roomId,
+        long expectedSequence,
         long generation,
+        HashSet<string> handledRoomsThisPass,
         CancellationToken ct)
     {
+        var roomId = originalOp.RoomId;
         if (_queue.CurrentGeneration != generation)
         {
-            return;
+            return false;
         }
 
         try
         {
             await SendOperationAsync(compensatingKind, roomId, generation, ct);
             OperationSynced?.Invoke(this, EventArgs.Empty);
+            return true;
+        }
+        catch (OperationCanceledException) when (ct.IsCancellationRequested)
+        {
+            throw;
         }
         catch (ApiException ex) when (ex.IsNetworkError)
         {
             _logger?.LogInformation(ex, "Compensating replay hit network error for room {RoomId}; re-queueing final intent {Kind}.", roomId, compensatingKind);
-            if (compensatingKind == PendingOperationKind.AddFavourite)
+            await RequeueCompensatingIfLatestAsync(compensatingKind, roomId, expectedSequence);
+            return false;
+        }
+        catch (HttpRequestException ex)
+        {
+            _logger?.LogInformation(ex, "Compensating replay paused on HTTP transport failure for room {RoomId}; re-queueing final intent {Kind}.", roomId, compensatingKind);
+            await RequeueCompensatingIfLatestAsync(compensatingKind, roomId, expectedSequence);
+            return false;
+        }
+        catch (ApiException ex) when (TryMapTerminalDrop(ex, out var errorResourceKey))
+        {
+            _logger?.LogWarning(ex, "Dropping compensating {Kind} for room {RoomId} after {StatusCode}.", compensatingKind, roomId, (int)ex.StatusCode);
+            if (_queue.GetRoomSequence(roomId) == expectedSequence)
             {
-                await _queue.EnqueueAddFavouriteAsync(roomId, CancellationToken.None);
+                var droppedOp = new PendingOperation(
+                    originalOp.Id,
+                    compensatingKind,
+                    roomId,
+                    originalOp.IdempotencyKey,
+                    originalOp.CreatedAtUtc,
+                    originalOp.Attempts);
+                OperationDropped?.Invoke(this, new PendingOperationDroppedEventArgs(droppedOp, ex.StatusCode, errorResourceKey));
             }
-            else
-            {
-                await _queue.EnqueueRemoveFavouriteAsync(roomId, CancellationToken.None);
-            }
+
+            return true;
         }
         catch (Exception ex)
         {
-            _logger?.LogWarning(ex, "Compensating replay failed for room {RoomId} ({Kind}).", roomId, compensatingKind);
+            _logger?.LogWarning(ex, "Compensating replay failed for room {RoomId} ({Kind}); re-queueing final intent.", roomId, compensatingKind);
+            await RequeueCompensatingIfLatestAsync(compensatingKind, roomId, expectedSequence);
+            handledRoomsThisPass.Add(roomId);
+            return true;
+        }
+    }
+
+    private async Task RequeueCompensatingIfLatestAsync(
+        PendingOperationKind kind,
+        string roomId,
+        long expectedSequence)
+    {
+        if (_queue.GetRoomSequence(roomId) != expectedSequence)
+        {
+            return;
+        }
+
+        if (kind == PendingOperationKind.AddFavourite)
+        {
+            await _queue.EnqueueAddFavouriteAsync(roomId, CancellationToken.None);
+        }
+        else
+        {
+            await _queue.EnqueueRemoveFavouriteAsync(roomId, CancellationToken.None);
+        }
+    }
+
+    private static bool TryMapTerminalDrop(ApiException ex, out string? errorResourceKey)
+    {
+        switch (ex.StatusCode)
+        {
+            case HttpStatusCode.Conflict:
+                errorResourceKey = "Fav_Error_LimitReached";
+                return true;
+            case HttpStatusCode.NotFound:
+            case HttpStatusCode.Forbidden:
+                errorResourceKey = null;
+                return true;
+            default:
+                errorResourceKey = null;
+                return false;
         }
     }
 

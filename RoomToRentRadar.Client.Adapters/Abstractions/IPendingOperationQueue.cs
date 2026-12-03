@@ -2,7 +2,8 @@ namespace RoomToRentRadar.Client.Adapters.Abstractions;
 
 public readonly record struct InFlightReplayResolution(
     bool WasSuperseded,
-    PendingOperationKind? CompensatingKind);
+    PendingOperationKind? CompensatingKind,
+    long LatestRoomSequence = 0);
 
 /// <summary>
 /// Persistent FIFO queue for offline favourite mutations (erd.md §5, ADR-004).
@@ -12,6 +13,10 @@ public interface IPendingOperationQueue
     long CurrentGeneration { get; }
 
     event EventHandler? QueueChanged;
+
+    IDisposable BeginOnlineOperation(string roomId);
+
+    bool ShouldSkipReplay(PendingOperation operation, long expectedGeneration);
 
     Task<bool> EnqueueAddFavouriteAsync(string roomId, CancellationToken ct = default);
 

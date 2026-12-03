@@ -12,9 +12,12 @@ public sealed class SqlitePendingOperationQueue : IPendingOperationQueue, IDispo
     private readonly ICacheStore _cacheStore;
     private readonly Lock _snapshotGate = new();
     private readonly Dictionary<string, PendingOperationKind> _snapshot = new(StringComparer.Ordinal);
+    private readonly Dictionary<string, string> _snapshotIds = new(StringComparer.Ordinal);
+    private readonly Dictionary<string, int> _activeOnlineCounts = new(StringComparer.Ordinal);
     private readonly Dictionary<string, long> _roomSequences = new(StringComparer.Ordinal);
     private readonly Dictionary<string, (PendingOperationKind Kind, long Seq)> _latestOnlineActions = new(StringComparer.Ordinal);
     private long _snapshotGeneration;
+    private long _mutationEpoch;
 
     public SqlitePendingOperationQueue(ICacheStore cacheStore)
     {
@@ -26,6 +29,43 @@ public sealed class SqlitePendingOperationQueue : IPendingOperationQueue, IDispo
     public long CurrentGeneration => _cacheStore.Generation;
 
     public event EventHandler? QueueChanged;
+
+    public IDisposable BeginOnlineOperation(string roomId)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(roomId);
+        var normalizedRoomId = roomId.Trim();
+
+        lock (_snapshotGate)
+        {
+            SyncGenerationUnsafe();
+            _activeOnlineCounts[normalizedRoomId] = _activeOnlineCounts.GetValueOrDefault(normalizedRoomId) + 1;
+        }
+
+        return new OnlineOperationLease(this, normalizedRoomId);
+    }
+
+    public bool ShouldSkipReplay(PendingOperation operation, long expectedGeneration)
+    {
+        ArgumentNullException.ThrowIfNull(operation);
+        var normalizedRoomId = operation.RoomId.Trim();
+
+        lock (_snapshotGate)
+        {
+            SyncGenerationUnsafe();
+            if (_snapshotGeneration != expectedGeneration)
+            {
+                return true;
+            }
+
+            if (_activeOnlineCounts.GetValueOrDefault(normalizedRoomId) > 0)
+            {
+                return true;
+            }
+
+            return !_snapshotIds.TryGetValue(normalizedRoomId, out var liveId)
+                || !string.Equals(liveId, operation.Id, StringComparison.Ordinal);
+        }
+    }
 
     public Task<bool> EnqueueAddFavouriteAsync(string roomId, CancellationToken ct = default)
         => EnqueueAsync(PendingOperationKind.AddFavourite, roomId, ct);
@@ -55,6 +95,8 @@ public sealed class SqlitePendingOperationQueue : IPendingOperationQueue, IDispo
             _roomSequences[normalizedRoomId] = nextSeq;
             _latestOnlineActions[normalizedRoomId] = (completedKind, nextSeq);
             _snapshot.Remove(normalizedRoomId);
+            _snapshotIds.Remove(normalizedRoomId);
+            _mutationEpoch++;
             shouldDeleteFromStore = true;
         }
 
@@ -94,19 +136,22 @@ public sealed class SqlitePendingOperationQueue : IPendingOperationQueue, IDispo
         PendingOperationKind? compensatingKind = null;
         var superseded = false;
         var stillActive = false;
+        long currentSeq;
 
         lock (_snapshotGate)
         {
             SyncGenerationUnsafe();
             if (_snapshotGeneration != expectedGeneration)
             {
-                return new InFlightReplayResolution(WasSuperseded: true, CompensatingKind: null);
+                return new InFlightReplayResolution(WasSuperseded: true, CompensatingKind: null, LatestRoomSequence: 0);
             }
 
-            var currentSeq = _roomSequences.GetValueOrDefault(normalizedRoomId);
+            currentSeq = _roomSequences.GetValueOrDefault(normalizedRoomId);
             if (currentSeq == sequenceBefore)
             {
                 stillActive = true;
+                _snapshot.Remove(normalizedRoomId);
+                _snapshotIds.Remove(normalizedRoomId);
             }
             else
             {
@@ -119,6 +164,8 @@ public sealed class SqlitePendingOperationQueue : IPendingOperationQueue, IDispo
                     compensatingKind = latestOnline.Kind;
                 }
             }
+
+            _mutationEpoch++;
         }
 
         if (stillActive)
@@ -126,37 +173,57 @@ public sealed class SqlitePendingOperationQueue : IPendingOperationQueue, IDispo
             await _cacheStore.RemovePendingOperationAsync(operationId, expectedGeneration, ct);
             await GetPendingAsync(ct);
             QueueChanged?.Invoke(this, EventArgs.Empty);
-            return new InFlightReplayResolution(WasSuperseded: false, CompensatingKind: null);
+            return new InFlightReplayResolution(WasSuperseded: false, CompensatingKind: null, LatestRoomSequence: currentSeq);
         }
 
         await _cacheStore.RemovePendingOperationAsync(operationId, expectedGeneration, ct);
-        return new InFlightReplayResolution(superseded, compensatingKind);
+        return new InFlightReplayResolution(superseded, compensatingKind, currentSeq);
     }
 
     public async Task<IReadOnlyList<PendingOperation>> GetPendingAsync(CancellationToken ct = default)
     {
-        var generation = _cacheStore.Generation;
-        var items = await _cacheStore.GetPendingOperationsAsync(ct);
-
-        lock (_snapshotGate)
+        while (true)
         {
-            SyncGenerationUnsafe();
-            if (_snapshotGeneration == generation)
+            long epochBefore;
+            long genBefore;
+            lock (_snapshotGate)
             {
+                SyncGenerationUnsafe();
+                epochBefore = _mutationEpoch;
+                genBefore = _snapshotGeneration;
+            }
+
+            var items = await _cacheStore.GetPendingOperationsAsync(ct);
+
+            lock (_snapshotGate)
+            {
+                SyncGenerationUnsafe();
+                if ((_snapshotGeneration != genBefore || _mutationEpoch != epochBefore) && !ct.IsCancellationRequested)
+                {
+                    continue;
+                }
+
                 _snapshot.Clear();
+                _snapshotIds.Clear();
                 foreach (var item in items)
                 {
                     _snapshot[item.RoomId] = item.Kind;
+                    _snapshotIds[item.RoomId] = item.Id;
                 }
+
+                return items;
             }
         }
-
-        return items;
     }
 
     public async Task RemoveAsync(string operationId, long expectedGeneration, CancellationToken ct = default)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(operationId);
+        lock (_snapshotGate)
+        {
+            _mutationEpoch++;
+        }
+
         await _cacheStore.RemovePendingOperationAsync(operationId, expectedGeneration, ct);
         await GetPendingAsync(ct);
         QueueChanged?.Invoke(this, EventArgs.Empty);
@@ -192,6 +259,8 @@ public sealed class SqlitePendingOperationQueue : IPendingOperationQueue, IDispo
             if (_snapshotGeneration == generation)
             {
                 _roomSequences[normalizedRoomId] = _roomSequences.GetValueOrDefault(normalizedRoomId) + 1;
+                _snapshotIds.Remove(normalizedRoomId);
+                _mutationEpoch++;
             }
         }
 
@@ -212,6 +281,7 @@ public sealed class SqlitePendingOperationQueue : IPendingOperationQueue, IDispo
             if (_snapshotGeneration == generation)
             {
                 _snapshot[normalizedRoomId] = kind;
+                _mutationEpoch++;
             }
         }
 
@@ -219,14 +289,35 @@ public sealed class SqlitePendingOperationQueue : IPendingOperationQueue, IDispo
         return true;
     }
 
+    private void EndOnlineOperation(string normalizedRoomId)
+    {
+        lock (_snapshotGate)
+        {
+            if (_activeOnlineCounts.TryGetValue(normalizedRoomId, out var count))
+            {
+                if (count <= 1)
+                {
+                    _activeOnlineCounts.Remove(normalizedRoomId);
+                }
+                else
+                {
+                    _activeOnlineCounts[normalizedRoomId] = count - 1;
+                }
+            }
+        }
+    }
+
     private void OnCacheCleared(object? sender, EventArgs e)
     {
         lock (_snapshotGate)
         {
             _snapshot.Clear();
+            _snapshotIds.Clear();
+            _activeOnlineCounts.Clear();
             _roomSequences.Clear();
             _latestOnlineActions.Clear();
             _snapshotGeneration = _cacheStore.Generation;
+            _mutationEpoch++;
         }
 
         QueueChanged?.Invoke(this, EventArgs.Empty);
@@ -238,9 +329,25 @@ public sealed class SqlitePendingOperationQueue : IPendingOperationQueue, IDispo
         if (_snapshotGeneration != current)
         {
             _snapshot.Clear();
+            _snapshotIds.Clear();
+            _activeOnlineCounts.Clear();
             _roomSequences.Clear();
             _latestOnlineActions.Clear();
             _snapshotGeneration = current;
+            _mutationEpoch++;
+        }
+    }
+
+    private sealed class OnlineOperationLease(SqlitePendingOperationQueue owner, string normalizedRoomId) : IDisposable
+    {
+        private int _disposed;
+
+        public void Dispose()
+        {
+            if (Interlocked.Exchange(ref _disposed, 1) == 0)
+            {
+                owner.EndOnlineOperation(normalizedRoomId);
+            }
         }
     }
 }
