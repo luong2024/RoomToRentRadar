@@ -3,6 +3,7 @@ using Microsoft.Extensions.DependencyInjection.Extensions;
 using RoomToRentRadar.Infrastructure.Adapters.Events;
 using RoomToRentRadar.Infrastructure.Adapters.Media;
 using RoomToRentRadar.Infrastructure.Adapters.Mocks;
+using RoomToRentRadar.Infrastructure.Adapters.Notifications;
 using RoomToRentRadar.Infrastructure.Adapters.Push;
 using RoomToRentRadar.Infrastructure.Adapters.Routing;
 using RoomToRentRadar.Infrastructure.Adapters.Security;
@@ -76,6 +77,9 @@ public static class DependencyInjection
             services.TryAddSingleton<IDirectionsPort>(sp =>
                 new OpenRouteServiceDirectionsAdapter(SharedRoutingHttpClient, sp.GetRequiredService<RoutingSettings>()));
         }
+
+        // ADR-009 / T14.1: default no-op realtime chat notifier until T14.2 (SignalR) replaces it.
+        services.TryAddSingleton<IRealtimeNotifierPort, NullRealtimeNotifierAdapter>();
 
         // ADR-010 / US07: in-process event channel + FCM / Mock push adapter (mock off by default per GUARDRAILS §1.5.4).
         services.TryAddSingleton<ChannelDomainEventPublisher>();

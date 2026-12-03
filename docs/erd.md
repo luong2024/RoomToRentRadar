@@ -410,8 +410,8 @@ Preferences (`Preferences` API, not SQLite): `SelectedCampusId` (guest), `AppLan
 | 0006 | `0006_favourites.sql` | `Favourites` | T06.1 | — |
 | 0007 | `0007_saved_searches.sql` | `SavedSearches` + `SavedSearchAlertLogs` | T07.1 | — |
 | 0008 | `0008_devices_notifications.sql` | `DeviceRegistrations` + `Notifications` | T07.2 | — |
-| 0009 | `0009_listing_reports.sql` | `ListingReports` | T12.1 | — |
-| 0010 | `0010_chat.sql` | `Conversations`, `ConversationParticipants`, `Messages` | T14.x | — |
+| 0009 | `0009_chat.sql` | `Conversations`, `ConversationParticipants`, `Messages` | T14.1 | — |
+| 0010 | `0010_listing_reports.sql` | `ListingReports` | T12.1 | — |
 
 Rules:
 

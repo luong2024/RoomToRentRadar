@@ -58,4 +58,7 @@
   <data name="NewListingMatch_Body" xml:space="preserve">
     <value>{0} · {1} ₫/mo · {2} m²</value>
   </data>
+  <data name="NewMessage_Title" xml:space="preserve">
+    <value>New message from {0}</value>
+  </data>
 </root>

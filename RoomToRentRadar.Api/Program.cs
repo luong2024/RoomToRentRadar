@@ -229,22 +229,33 @@ builder.Services.AddRateLimiter(options =>
         await JsonSerializer.SerializeAsync(response.Body, problem, cancellationToken: ct);
     };
     options.AddPolicy("directions", httpContext =>
-    {
-        var userId = httpContext.User.FindFirst("sub")?.Value
-            ?? httpContext.User.FindFirst(ClaimTypes.NameIdentifier)?.Value
-            ?? httpContext.Connection.RemoteIpAddress?.ToString()
-            ?? "anonymous";
-        return RateLimitPartition.GetFixedWindowLimiter(
-            partitionKey: userId,
+        RateLimitPartition.GetFixedWindowLimiter(
+            partitionKey: GetUserRateLimitKey(httpContext),
             factory: _ => new FixedWindowRateLimiterOptions
             {
                 PermitLimit = 10,
                 Window = TimeSpan.FromMinutes(1),
                 QueueLimit = 0,
                 AutoReplenishment = true
-            });
-    });
+            }));
+    // BR-CHT-05: 30 chat messages per minute per authenticated user -> 429 RATE_LIMITED.
+    options.AddPolicy("chat", httpContext =>
+        RateLimitPartition.GetFixedWindowLimiter(
+            partitionKey: GetUserRateLimitKey(httpContext),
+            factory: _ => new FixedWindowRateLimiterOptions
+            {
+                PermitLimit = 30,
+                Window = TimeSpan.FromMinutes(1),
+                QueueLimit = 0,
+                AutoReplenishment = true
+            }));
 });
+
+static string GetUserRateLimitKey(HttpContext httpContext) =>
+    httpContext.User.FindFirst("sub")?.Value
+        ?? httpContext.User.FindFirst(ClaimTypes.NameIdentifier)?.Value
+        ?? httpContext.Connection.RemoteIpAddress?.ToString()
+        ?? "anonymous";
 
 // ===== 6. Request pipeline =====
 var app = builder.Build();

@@ -4,6 +4,7 @@ using RoomToRentRadar.Application.UseCases.Alerts;
 using RoomToRentRadar.Application.UseCases.Audit;
 using RoomToRentRadar.Application.UseCases.Auth;
 using RoomToRentRadar.Application.UseCases.Campuses;
+using RoomToRentRadar.Application.UseCases.Chat;
 using RoomToRentRadar.Application.UseCases.Favourites;
 using RoomToRentRadar.Application.UseCases.Landlord;
 using RoomToRentRadar.Application.UseCases.Notifications;
@@ -15,6 +16,7 @@ using RoomToRentRadar.Ports.Inbound.UseCases.Alerts;
 using RoomToRentRadar.Ports.Inbound.UseCases.Audit;
 using RoomToRentRadar.Ports.Inbound.UseCases.Auth;
 using RoomToRentRadar.Ports.Inbound.UseCases.Campuses;
+using RoomToRentRadar.Ports.Inbound.UseCases.Chat;
 using RoomToRentRadar.Ports.Inbound.UseCases.Favourites;
 using RoomToRentRadar.Ports.Inbound.UseCases.Landlord;
 using RoomToRentRadar.Ports.Inbound.UseCases.Notifications;
@@ -77,6 +79,14 @@ public static class DependencyInjection
         services.AddScoped<IListMyFavouritesUseCase, ListMyFavouritesUseCase>();
         services.AddScoped<IAddFavouriteUseCase, AddFavouriteUseCase>();
         services.AddScoped<IRemoveFavouriteUseCase, RemoveFavouriteUseCase>();
+
+        // US14 / T14.1 — in-app chat REST endpoints (UC-17, BR-CHT-01..07).
+        services.AddScoped<IStartConversationUseCase, StartConversationUseCase>();
+        services.AddScoped<IListMyConversationsUseCase, ListMyConversationsUseCase>();
+        services.AddScoped<IGetConversationUseCase, GetConversationUseCase>();
+        services.AddScoped<IGetConversationMessagesUseCase, GetConversationMessagesUseCase>();
+        services.AddScoped<ISendMessageUseCase, SendMessageUseCase>();
+        services.AddScoped<IMarkConversationReadUseCase, MarkConversationReadUseCase>();
 
         // US07 / T07.2 — device push registration, notification inbox, and alert matching (UC-09, BR-ALR-02..06).
         services.TryAddSingleton(RoomToRentRadar.Ports.Outbound.ExternalServices.PushRetryOptions.DefaultProduction);

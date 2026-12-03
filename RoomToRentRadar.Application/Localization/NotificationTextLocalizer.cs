@@ -36,6 +36,20 @@ internal static class NotificationTextLocalizer
         return (title, body);
     }
 
+    public static (string Title, string Body) FormatNewMessage(
+        string? preferredLanguage,
+        string senderDisplayName,
+        string messagePreview)
+    {
+        var culture = ResolveCulture(preferredLanguage);
+
+        var titleTemplate = ResourceManager.GetString("NewMessage_Title", culture)
+            ?? "New message from {0}";
+        var title = string.Format(culture, titleTemplate, senderDisplayName);
+
+        return (title, messagePreview);
+    }
+
     private static CultureInfo ResolveCulture(string? preferredLanguage) =>
         string.Equals(preferredLanguage, "vi", StringComparison.OrdinalIgnoreCase)
             ? CultureInfo.GetCultureInfo("vi-VN")
