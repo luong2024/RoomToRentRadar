@@ -15,6 +15,7 @@ using RoomToRentRadar.Services.Maps.Core;
 using RoomToRentRadar.Services.Media.Core;
 using RoomToRentRadar.Services.Navigation;
 using RoomToRentRadar.Services.Navigation.Core;
+using RoomToRentRadar.Services.Notifications.Core;
 using RoomToRentRadar.Services.Search.Core;
 using SkiaSharp.Views.Maui.Controls.Hosting;
 using Syncfusion.Maui.Toolkit.Hosting;
@@ -72,6 +73,9 @@ namespace RoomToRentRadar
             builder.Services.AddSingleton<CampusSearchBridge>();
             builder.Services.AddSingleton<ILocationService, MauiLocationService>();
             builder.Services.AddSingleton<INotificationPermissionService, MauiNotificationPermissionService>();
+            builder.Services.AddSingleton<IPushTokenProvider, MauiPushTokenProvider>();
+            builder.Services.AddSingleton<INotificationBadgeService, NotificationBadgeService>();
+            builder.Services.AddSingleton<IPushRegistrationCoordinator, PushRegistrationCoordinator>();
             builder.Services.AddSingleton<IScreenService, MauiScreenService>();
             builder.Services.AddSingleton<IShareService, MauiShareService>();
             builder.Services.AddSingleton<IDelayProvider, SystemDelayProvider>();

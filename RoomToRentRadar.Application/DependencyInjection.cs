@@ -1,18 +1,23 @@
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.DependencyInjection.Extensions;
+using RoomToRentRadar.Application.UseCases.Alerts;
 using RoomToRentRadar.Application.UseCases.Audit;
 using RoomToRentRadar.Application.UseCases.Auth;
 using RoomToRentRadar.Application.UseCases.Campuses;
 using RoomToRentRadar.Application.UseCases.Favourites;
 using RoomToRentRadar.Application.UseCases.Landlord;
+using RoomToRentRadar.Application.UseCases.Notifications;
 using RoomToRentRadar.Application.UseCases.Photos;
 using RoomToRentRadar.Application.UseCases.Profile;
 using RoomToRentRadar.Application.UseCases.Rooms;
 using RoomToRentRadar.Application.UseCases.SavedSearches;
+using RoomToRentRadar.Ports.Inbound.UseCases.Alerts;
 using RoomToRentRadar.Ports.Inbound.UseCases.Audit;
 using RoomToRentRadar.Ports.Inbound.UseCases.Auth;
 using RoomToRentRadar.Ports.Inbound.UseCases.Campuses;
 using RoomToRentRadar.Ports.Inbound.UseCases.Favourites;
 using RoomToRentRadar.Ports.Inbound.UseCases.Landlord;
+using RoomToRentRadar.Ports.Inbound.UseCases.Notifications;
 using RoomToRentRadar.Ports.Inbound.UseCases.Photos;
 using RoomToRentRadar.Ports.Inbound.UseCases.Profile;
 using RoomToRentRadar.Ports.Inbound.UseCases.Rooms;
@@ -72,6 +77,16 @@ public static class DependencyInjection
         services.AddScoped<IListMyFavouritesUseCase, ListMyFavouritesUseCase>();
         services.AddScoped<IAddFavouriteUseCase, AddFavouriteUseCase>();
         services.AddScoped<IRemoveFavouriteUseCase, RemoveFavouriteUseCase>();
+
+        // US07 / T07.2 — device push registration, notification inbox, and alert matching (UC-09, BR-ALR-02..06).
+        services.TryAddSingleton(RoomToRentRadar.Ports.Outbound.ExternalServices.PushRetryOptions.DefaultProduction);
+        services.TryAddSingleton(RoomToRentRadar.Ports.Outbound.ExternalServices.AlertSweepOptions.Default);
+        services.AddScoped<IRegisterDeviceUseCase, RegisterDeviceUseCase>();
+        services.AddScoped<IUnregisterDeviceUseCase, UnregisterDeviceUseCase>();
+        services.AddScoped<IListMyNotificationsUseCase, ListMyNotificationsUseCase>();
+        services.AddScoped<IMarkNotificationsReadUseCase, MarkNotificationsReadUseCase>();
+        services.AddScoped<IMatchListingAlertsUseCase, MatchListingAlertsUseCase>();
+        services.AddScoped<ISweepPublishedListingAlertsUseCase, SweepPublishedListingAlertsUseCase>();
 
         return services;
     }

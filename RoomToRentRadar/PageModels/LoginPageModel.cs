@@ -6,6 +6,7 @@ using RoomToRentRadar.PageModels.Base;
 using RoomToRentRadar.Ports.Contracts.Requests.Auth;
 using RoomToRentRadar.Resources.Strings;
 using RoomToRentRadar.Services.Navigation.Core;
+using RoomToRentRadar.Services.Notifications.Core;
 
 namespace RoomToRentRadar.PageModels;
 
@@ -16,6 +17,8 @@ public partial class LoginPageModel : ObservableObject
     private readonly IAuthGateway _authGateway;
     private readonly ISessionStore _sessionStore;
     private readonly INavigationService _navigation;
+    private readonly IPushRegistrationCoordinator? _pushRegistrationCoordinator;
+    private readonly INotificationBadgeService? _notificationBadgeService;
 
     public Func<string>? DeviceModelOverride { get; set; }
     public Func<string, string, string, Task>? DisplayAlertOverride { get; set; }
@@ -57,11 +60,15 @@ public partial class LoginPageModel : ObservableObject
     public LoginPageModel(
         IAuthGateway authGateway,
         ISessionStore sessionStore,
-        INavigationService navigation)
+        INavigationService navigation,
+        IPushRegistrationCoordinator? pushRegistrationCoordinator = null,
+        INotificationBadgeService? notificationBadgeService = null)
     {
         _authGateway = authGateway ?? throw new ArgumentNullException(nameof(authGateway));
         _sessionStore = sessionStore ?? throw new ArgumentNullException(nameof(sessionStore));
         _navigation = navigation ?? throw new ArgumentNullException(nameof(navigation));
+        _pushRegistrationCoordinator = pushRegistrationCoordinator;
+        _notificationBadgeService = notificationBadgeService;
 
         _ = new WeakLocalizationSubscription<LoginPageModel>(this, static vm => vm.OnLocalizationChanged());
     }
@@ -123,6 +130,7 @@ public partial class LoginPageModel : ObservableObject
                 try
                 {
                     await _navigation.CompleteSignInAsync();
+                    await SyncNotificationsAfterSignInAsync();
                 }
                 catch (Exception)
                 {
@@ -188,6 +196,7 @@ public partial class LoginPageModel : ObservableObject
                 try
                 {
                     await _navigation.CompleteSignInAsync();
+                    await SyncNotificationsAfterSignInAsync();
                 }
                 catch (Exception)
                 {
@@ -268,5 +277,18 @@ public partial class LoginPageModel : ObservableObject
 #else
         return "UnitTestDevice";
 #endif
+    }
+
+    private async Task SyncNotificationsAfterSignInAsync()
+    {
+        if (_pushRegistrationCoordinator != null)
+        {
+            await _pushRegistrationCoordinator.SyncOnSignedInAsync();
+        }
+
+        if (_notificationBadgeService != null)
+        {
+            _ = _notificationBadgeService.RefreshUnreadCountAsync();
+        }
     }
 }

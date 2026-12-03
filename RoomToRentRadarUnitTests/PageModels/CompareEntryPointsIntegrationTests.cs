@@ -67,7 +67,7 @@ public class CompareEntryPointsIntegrationTests
         var sessionStore = Substitute.For<ISessionStore>();
         var detail = new RoomDetailPageModel(
             detailGateway, travelGateway, sessionStore, Substitute.For<INavigationService>(), _deviceActions,
-            compareTrayService: _trayService)
+            Substitute.For<IHouseRulesAcknowledgement>(), compareTrayService: _trayService)
         {
             RoomId = "r2"
         };

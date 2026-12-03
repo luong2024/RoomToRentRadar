@@ -21,6 +21,7 @@ using RoomToRentRadar.Datastore.Sqlite;
 using RoomToRentRadar.Datastore.Sqlite.Configurations;
 using RoomToRentRadar.Infrastructure;
 using RoomToRentRadar.Infrastructure.Adapters.Media;
+using RoomToRentRadar.Infrastructure.Adapters.Push;
 using RoomToRentRadar.Infrastructure.Adapters.Routing;
 using RoomToRentRadar.Infrastructure.Adapters.Security;
 using RoomToRentRadar.Ports.Contracts.Common;
@@ -81,6 +82,13 @@ if (seedDemoPhotos)
 builder.Services.AddSqliteDatastore(sqliteSettings);
 
 // ===== 3. Application =====
+var pushSettings = builder.Configuration.GetSection(PushSettings.SectionName).Get<PushSettings>()
+    ?? new PushSettings();
+if (pushSettings.MatcherLookbackMinutes > 0)
+{
+    builder.Services.AddSingleton(new AlertSweepOptions(TimeSpan.FromMinutes(pushSettings.MatcherLookbackMinutes)));
+}
+
 builder.Services.AddApplicationServices();
 
 // ===== 4. Infrastructure =====
@@ -139,17 +147,38 @@ if (!useMockRouting)
     });
 }
 
+var useMockPush = builder.Configuration.GetValue("Push:UseMock", defaultValue: false);
+if (useMockPush && !builder.Environment.IsDevelopment())
+{
+    throw new InvalidOperationException("CRITICAL: Mock push adapter is strictly prohibited outside the Development environment.");
+}
+
+if (!useMockPush && string.IsNullOrWhiteSpace(pushSettings.FirebaseCredentialsPath))
+{
+    if (!builder.Environment.IsDevelopment())
+    {
+        throw new InvalidOperationException(
+            "CRITICAL: Push:FirebaseCredentialsPath must be configured in Production/Staging environments.");
+    }
+
+    Console.WriteLine("DEVELOPMENT WARNING: No Push:FirebaseCredentialsPath configured; FCM pushes will fail unless Push:UseMock is enabled.");
+}
+
 builder.Services.AddInfrastructure(
     jwtSettings,
     useMockSsoVerifier: useMockSso,
     mediaSettings: mediaSettings,
     useMockRouting: useMockRouting,
-    routingSettings: routingSettings);
+    routingSettings: routingSettings,
+    useMockPush: useMockPush,
+    pushSettings: pushSettings);
 
 // BR-MED-03: hourly sweep of uploads that were never attached to a listing.
 builder.Services.AddHostedService<PhotoCleanupService>();
 // BR-MED-03 / ADR-008: hourly disk ↔ DB reconciliation of orphan media files.
 builder.Services.AddHostedService<MediaReconciliationService>();
+// BR-ALR-02..06 / ADR-010: event-driven + 5-min sweep saved-search alert matcher.
+builder.Services.AddHostedService<AlertMatcherService>();
 
 // ===== 5. Authentication & authorization =====
 var signingKeyBytes = Encoding.UTF8.GetBytes(jwtSettings.SigningKey);
