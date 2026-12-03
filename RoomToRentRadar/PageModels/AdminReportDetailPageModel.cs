@@ -10,6 +10,7 @@ using RoomToRentRadar.Ports.Contracts.Requests.Reports;
 using RoomToRentRadar.Ports.Contracts.Responses.Admin;
 using RoomToRentRadar.Ports.Contracts.Responses.Reports;
 using RoomToRentRadar.Resources.Strings;
+using RoomToRentRadar.Services.Device.Core;
 using RoomToRentRadar.Services.Navigation.Core;
 using ViewState = RoomToRentRadar.PageModels.Base.ViewState;
 
@@ -76,6 +77,7 @@ public sealed partial class AdminReportDetailPageModel : BasePageModel
     private readonly IAdminGateway _adminGateway;
     private readonly ISessionStore _sessionStore;
     private readonly INavigationService _navigation;
+    private readonly IDeviceActions? _deviceActions;
     private readonly Func<DateTime> _utcNow;
 
     private readonly List<ReportDto> _loadedReports = [];
@@ -172,7 +174,8 @@ public sealed partial class AdminReportDetailPageModel : BasePageModel
         IAdminGateway adminGateway,
         ISessionStore sessionStore,
         INavigationService navigation,
-        Func<DateTime>? utcNow = null)
+        Func<DateTime>? utcNow = null,
+        IDeviceActions? deviceActions = null)
     {
         ArgumentNullException.ThrowIfNull(adminGateway);
         ArgumentNullException.ThrowIfNull(sessionStore);
@@ -182,6 +185,7 @@ public sealed partial class AdminReportDetailPageModel : BasePageModel
         _sessionStore = sessionStore;
         _navigation = navigation;
         _utcNow = utcNow ?? (() => DateTime.UtcNow);
+        _deviceActions = deviceActions;
     }
 
     public async Task InitializeAsync(CancellationToken ct = default)
@@ -190,6 +194,15 @@ public sealed partial class AdminReportDetailPageModel : BasePageModel
         {
             HasContent = false;
             ErrorMessage = AppResources.GetString("AdminReport_InvalidParams");
+            State = ViewState.Error;
+            OnPropertyChanged(nameof(CanSubmit));
+            return;
+        }
+
+        if (!await _sessionStore.HasValidTokenAsync(ct))
+        {
+            HasContent = false;
+            ErrorMessage = AppResources.GetString("Error_Unexpected");
             State = ViewState.Error;
             OnPropertyChanged(nameof(CanSubmit));
             return;
@@ -264,6 +277,11 @@ public sealed partial class AdminReportDetailPageModel : BasePageModel
             var suspend = SelectedResolution == ReportResolution.ActionTaken && SuspendListing;
             var request = new ResolveReportRequest(SelectedResolution.Value, trimmedNote, suspend);
             await _adminGateway.ResolveReportAsync(targetReportId, request, ct);
+            if (_deviceActions is not null)
+            {
+                await _deviceActions.DisplayToastAsync(AppResources.GetString("AdminReport_Success_Toast"));
+            }
+
             await _navigation.GoBackAsync();
         }
         catch (OperationCanceledException)
