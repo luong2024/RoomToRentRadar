@@ -12,6 +12,7 @@ using RoomToRentRadar.Ports.Contracts.Responses.Photos;
 using RoomToRentRadar.Ports.Contracts.Responses.Reports;
 using RoomToRentRadar.Ports.Contracts.Responses.Rooms;
 using RoomToRentRadar.Resources.Strings;
+using RoomToRentRadar.Services.Device.Core;
 using RoomToRentRadar.Services.Navigation.Core;
 
 namespace RoomToRentRadarUnitTests.PageModels;
@@ -27,6 +28,7 @@ public class AdminReportDetailPageModelTests
     private IAdminGateway _adminGateway = null!;
     private ISessionStore _sessionStore = null!;
     private INavigationService _navigation = null!;
+    private IDeviceActions _deviceActions = null!;
     private AdminReportDetailPageModel _sut = null!;
 
     [SetUp]
@@ -37,6 +39,7 @@ public class AdminReportDetailPageModelTests
         _adminGateway = Substitute.For<IAdminGateway>();
         _sessionStore = Substitute.For<ISessionStore>();
         _navigation = Substitute.For<INavigationService>();
+        _deviceActions = Substitute.For<IDeviceActions>();
 
         _sessionStore.HasValidTokenAsync(Arg.Any<CancellationToken>()).Returns(true);
 
@@ -62,7 +65,7 @@ public class AdminReportDetailPageModelTests
                 FixedNowUtc,
                 call.ArgAt<ResolveReportRequest>(1).Note));
 
-        _sut = new AdminReportDetailPageModel(_adminGateway, _sessionStore, _navigation, () => FixedNowUtc)
+        _sut = new AdminReportDetailPageModel(_adminGateway, _sessionStore, _navigation, () => FixedNowUtc, _deviceActions)
         {
             RoomId = "room-1",
             ReportId = "rpt-1"
@@ -359,6 +362,79 @@ public class AdminReportDetailPageModelTests
             Assert.That(_sut.Reports[0].RelativeTimeText, Is.EqualTo("2 giờ trước"));
             Assert.That(_sut.Reports[0].ReporterDisplayText, Is.EqualTo("bởi Lê Minh"));
             Assert.That(_sut.Reports[2].RelativeTimeText, Is.EqualTo("Hôm qua"));
+        });
+    }
+
+    [Test]
+    public async Task InitializeAsync_WhenSessionInvalid_SetsErrorAndDoesNotCallGateway()
+    {
+        _sessionStore.HasValidTokenAsync(Arg.Any<CancellationToken>()).Returns(false);
+
+        await _sut.InitializeAsync();
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(_sut.State, Is.EqualTo(ViewState.Error));
+            Assert.That(_sut.HasContent, Is.False);
+            Assert.That(_sut.ErrorMessage, Is.EqualTo(AppResources.GetString("Error_Unexpected")));
+        });
+
+        await _adminGateway.DidNotReceive().ListReportsAsync(
+            Arg.Any<ReportStatus?>(),
+            Arg.Any<int>(),
+            Arg.Any<int>(),
+            Arg.Any<CancellationToken>());
+    }
+
+    [Test]
+    public async Task ResolveReportCommand_WhenSuccess_DisplaysSuccessToastBeforeNavigatingBack()
+    {
+        await _sut.InitializeAsync();
+        _sut.SelectDismissCommand.Execute(null);
+        _sut.ResolutionNote = "Verified valid listing.";
+
+        await _sut.ResolveReportCommand.ExecuteAsync(null);
+
+        Received.InOrder(() =>
+        {
+            _deviceActions.DisplayToastAsync(AppResources.GetString("AdminReport_Success_Toast"));
+            _navigation.GoBackAsync();
+        });
+    }
+
+    [Test]
+    public async Task OpenListingDetailCommand_WithRoomId_NavigatesToRoomDetail()
+    {
+        await _sut.InitializeAsync();
+
+        await _sut.OpenListingDetailCommand.ExecuteAsync(null);
+
+        await _navigation.Received(1).GoToAsync(
+            AppRoutes.RoomDetail,
+            Arg.Is<IDictionary<string, object>?>(q => q != null && Equals(q["roomId"], "room-1")));
+    }
+
+    [Test]
+    public async Task AccessibilityText_UpdatesOnSelectionAndCultureSwitch()
+    {
+        await _sut.InitializeAsync();
+
+        _sut.SelectTakeActionCommand.Execute(null);
+        _sut.ToggleSuspendListingCommand.Execute(null);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(_sut.ListingSummaryAccessibilityText, Does.Contain("Cheap room near ICTU"));
+            Assert.That(_sut.TakeActionAccessibilityText, Does.Contain(AppResources.GetString("Campus_Row_Selected")));
+            Assert.That(_sut.SuspendListingAccessibilityText, Does.Contain(AppResources.GetString("AdminReport_Checkbox_Checked")));
+        });
+
+        LocalizedStrings.Instance.SetCulture(new CultureInfo("vi-VN"));
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(_sut.ListingSummaryAccessibilityText, Is.EqualTo("Xem chi tiết tin đăng: Cheap room near ICTU"));
+            Assert.That(_sut.SuspendListingAccessibilityText, Does.Contain("Đã chọn"));
         });
     }
 
