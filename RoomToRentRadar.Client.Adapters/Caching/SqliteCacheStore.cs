@@ -393,11 +393,41 @@ public sealed class SqliteCacheStore : ICacheStore
                     items.Add(dto);
                 }
 
-                return items.Count == 0 || batchFetchedAtUtc is null
-                    ? null
-                    : new CacheEntry<IReadOnlyList<FavouriteDto>>(items, null, batchFetchedAtUtc.Value);
+                return await ReadFavouritesOrEmptyMarkerAsync(connection, normalizedCampusId, items, batchFetchedAtUtc, nowUtc, ct);
             },
             cancellationToken);
+    }
+
+    private static async Task<CacheEntry<IReadOnlyList<FavouriteDto>>?> ReadFavouritesOrEmptyMarkerAsync(
+        SqliteConnection connection,
+        string normalizedCampusId,
+        List<FavouriteDto> items,
+        DateTimeOffset? batchFetchedAtUtc,
+        DateTimeOffset nowUtc,
+        CancellationToken ct)
+    {
+        if (items.Count > 0 && batchFetchedAtUtc is not null)
+        {
+            return new CacheEntry<IReadOnlyList<FavouriteDto>>(items, null, batchFetchedAtUtc.Value);
+        }
+
+        await using var metaCmd = connection.CreateCommand();
+        metaCmd.CommandText = """
+            SELECT FetchedAtUtc
+            FROM CachedFavouritesMeta
+            WHERE CampusId = $campusId
+            LIMIT 1;
+            """;
+        metaCmd.Parameters.AddWithValue("$campusId", normalizedCampusId);
+
+        var fetchedAtRaw = await metaCmd.ExecuteScalarAsync(ct) as string;
+        if (string.IsNullOrWhiteSpace(fetchedAtRaw)
+            || !TryParseFreshTimestamp(fetchedAtRaw, FavouritesTtl, nowUtc, out var metaFetchedAtUtc))
+        {
+            return null;
+        }
+
+        return new CacheEntry<IReadOnlyList<FavouriteDto>>([], null, metaFetchedAtUtc);
     }
 
     public Task SetFavouritesAsync(
@@ -423,6 +453,20 @@ public sealed class SqliteCacheStore : ICacheStore
                     clear.CommandText = "DELETE FROM CachedFavourites WHERE CampusId = $campusId;";
                     clear.Parameters.AddWithValue("$campusId", normalizedCampusId);
                     await clear.ExecuteNonQueryAsync(ct);
+                }
+
+                await using (var metaUpsert = connection.CreateCommand())
+                {
+                    metaUpsert.Transaction = transaction;
+                    metaUpsert.CommandText = """
+                        INSERT INTO CachedFavouritesMeta (CampusId, FetchedAtUtc)
+                        VALUES ($campusId, $fetchedAtUtc)
+                        ON CONFLICT(CampusId) DO UPDATE SET
+                            FetchedAtUtc = excluded.FetchedAtUtc;
+                        """;
+                    metaUpsert.Parameters.AddWithValue("$campusId", normalizedCampusId);
+                    metaUpsert.Parameters.AddWithValue("$fetchedAtUtc", nowText);
+                    await metaUpsert.ExecuteNonQueryAsync(ct);
                 }
 
                 foreach (var dto in favourites)
@@ -451,6 +495,27 @@ public sealed class SqliteCacheStore : ICacheStore
                 }
 
                 await transaction.CommitAsync(ct);
+            },
+            cancellationToken);
+    }
+
+    public Task RemoveFavouriteAsync(
+        string roomId,
+        long expectedGeneration,
+        CancellationToken cancellationToken = default)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(roomId);
+        var normalizedRoomId = roomId.Trim();
+
+        return ExecuteWriteAsync(
+            "RemoveFavourite",
+            expectedGeneration,
+            async (connection, ct) =>
+            {
+                await using var command = connection.CreateCommand();
+                command.CommandText = "DELETE FROM CachedFavourites WHERE RoomId = $roomId;";
+                command.Parameters.AddWithValue("$roomId", normalizedRoomId);
+                await command.ExecuteNonQueryAsync(ct);
             },
             cancellationToken);
     }
@@ -627,6 +692,7 @@ public sealed class SqliteCacheStore : ICacheStore
                     DELETE FROM CachedRoomDetails;
                     DELETE FROM CachedCampuses;
                     DELETE FROM CachedFavourites;
+                    DELETE FROM CachedFavouritesMeta;
                     DELETE FROM PendingOperations;
                     """;
                 await command.ExecuteNonQueryAsync(ct);
@@ -804,6 +870,10 @@ public sealed class SqliteCacheStore : ICacheStore
                 SavedAtUtc TEXT NOT NULL,
                 FetchedAtUtc TEXT NOT NULL,
                 PRIMARY KEY (RoomId, CampusId)
+            );
+            CREATE TABLE IF NOT EXISTS CachedFavouritesMeta (
+                CampusId TEXT PRIMARY KEY,
+                FetchedAtUtc TEXT NOT NULL
             );
             CREATE TABLE IF NOT EXISTS PendingOperations (
                 Id TEXT PRIMARY KEY,

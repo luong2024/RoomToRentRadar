@@ -14,6 +14,7 @@ public sealed class PendingOperationReplayer : IPendingOperationReplayer, IDispo
     private readonly IFavouriteGateway _favouriteGateway;
     private readonly IConnectivity _connectivity;
     private readonly ILogger<PendingOperationReplayer>? _logger;
+    private readonly ICacheStore? _cacheStore;
     private readonly SemaphoreSlim _gate = new(1, 1);
 
     private volatile bool _disposed;
@@ -22,12 +23,14 @@ public sealed class PendingOperationReplayer : IPendingOperationReplayer, IDispo
         IPendingOperationQueue queue,
         IFavouriteGateway favouriteGateway,
         IConnectivity connectivity,
-        ILogger<PendingOperationReplayer>? logger = null)
+        ILogger<PendingOperationReplayer>? logger = null,
+        ICacheStore? cacheStore = null)
     {
         _queue = queue ?? throw new ArgumentNullException(nameof(queue));
         _favouriteGateway = favouriteGateway ?? throw new ArgumentNullException(nameof(favouriteGateway));
         _connectivity = connectivity ?? throw new ArgumentNullException(nameof(connectivity));
         _logger = logger;
+        _cacheStore = cacheStore;
 
         _connectivity.ConnectivityChanged += OnConnectivityChanged;
     }
@@ -100,7 +103,7 @@ public sealed class PendingOperationReplayer : IPendingOperationReplayer, IDispo
 
         try
         {
-            await SendOperationAsync(op.Kind, op.RoomId, ct);
+            await SendOperationAsync(op.Kind, op.RoomId, generation, ct);
 
             if (_queue.CurrentGeneration != generation)
             {
@@ -182,10 +185,27 @@ public sealed class PendingOperationReplayer : IPendingOperationReplayer, IDispo
         }
     }
 
-    private Task SendOperationAsync(PendingOperationKind kind, string roomId, CancellationToken ct) =>
-        kind == PendingOperationKind.AddFavourite
-            ? _favouriteGateway.AddFavouriteAsync(roomId, ct)
-            : _favouriteGateway.RemoveFavouriteAsync(roomId, ct);
+    private async Task SendOperationAsync(PendingOperationKind kind, string roomId, long generation, CancellationToken ct)
+    {
+        if (kind == PendingOperationKind.AddFavourite)
+        {
+            await _favouriteGateway.AddFavouriteAsync(roomId, ct);
+            return;
+        }
+
+        await _favouriteGateway.RemoveFavouriteAsync(roomId, ct);
+        if (_cacheStore is not null && _queue.CurrentGeneration == generation)
+        {
+            try
+            {
+                await _cacheStore.RemoveFavouriteAsync(roomId.Trim(), generation, CancellationToken.None);
+            }
+            catch (Exception ex)
+            {
+                _logger?.LogWarning(ex, "Failed to prune room {RoomId} from offline favourites cache after replay.", roomId);
+            }
+        }
+    }
 
     private async Task SendCompensatingAsync(
         PendingOperationKind compensatingKind,
@@ -200,7 +220,7 @@ public sealed class PendingOperationReplayer : IPendingOperationReplayer, IDispo
 
         try
         {
-            await SendOperationAsync(compensatingKind, roomId, ct);
+            await SendOperationAsync(compensatingKind, roomId, generation, ct);
             OperationSynced?.Invoke(this, EventArgs.Empty);
         }
         catch (ApiException ex) when (ex.IsNetworkError)

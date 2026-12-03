@@ -37,6 +37,8 @@ public partial class SavedPageModel : BasePageModel
     private bool _hasMorePages;
     private bool _hasLoadedOnce;
     private bool _isDirty = true;
+    private string? _loadedCampusId;
+    private bool _lastRefreshWasNetworkError;
 
     public ObservableCollection<FavouriteRoomItemModel> Favourites { get; } = [];
 
@@ -162,6 +164,14 @@ public partial class SavedPageModel : BasePageModel
         }
 
         var campusId = _campusSelection.SelectedCampusId ?? string.Empty;
+        var sameCampus = string.Equals(_loadedCampusId, campusId, StringComparison.Ordinal);
+
+        if (_hasLoadedOnce && Favourites.Count > 0 && sameCampus)
+        {
+            await RunAsync(LoadFirstPageAsync, isRefresh: true, showSpinner: false);
+            return;
+        }
+
         var cached = _cachedFavouritesReader is not null
             ? await _cachedFavouritesReader.PeekFavouritesAsync(campusId)
             : null;
@@ -169,13 +179,22 @@ public partial class SavedPageModel : BasePageModel
 
         if (cached is not null)
         {
-            var filtered = FilterPendingRemovals(cached.Value, pendingRemovals);
-            if (filtered.Count > 0)
+            var filtered = FilterPendingRemovals(cached.Value, pendingRemovals, excludeRemovedInSession: true);
+            ApplyCachedFavourites(campusId, filtered);
+            _lastRefreshWasNetworkError = false;
+            await RunAsync(LoadFirstPageWithNetworkTrackingAsync, isRefresh: true, showSpinner: false);
+            if (State == ViewState.Error && _lastRefreshWasNetworkError)
             {
-                ApplyCachedFavourites(filtered);
-                await RunAsync(LoadFirstPageAsync, isRefresh: true, showSpinner: false);
-                return;
+                State = ViewState.Offline;
+                ErrorMessage = string.Empty;
             }
+
+            return;
+        }
+
+        if (!sameCampus)
+        {
+            ClearLoadedItems();
         }
 
         await RunAsync(LoadFirstPageAsync);
@@ -343,6 +362,24 @@ public partial class SavedPageModel : BasePageModel
         }
     }
 
+    private async Task<bool> LoadFirstPageWithNetworkTrackingAsync()
+    {
+        try
+        {
+            return await LoadFirstPageAsync();
+        }
+        catch (ApiException ex) when (ex.IsNetworkError)
+        {
+            _lastRefreshWasNetworkError = true;
+            throw;
+        }
+        catch (HttpRequestException)
+        {
+            _lastRefreshWasNetworkError = true;
+            throw;
+        }
+    }
+
     private async Task<bool> LoadFirstPageAsync()
     {
         IsLoadMoreFailed = false;
@@ -372,12 +409,13 @@ public partial class SavedPageModel : BasePageModel
 
         _favouriteCoordinator.ReplaceFavouriteSet(_loadedDtos.Select(x => x.Room.Id));
 
+        _loadedCampusId = campusId ?? string.Empty;
         _hasLoadedOnce = true;
         _isDirty = false;
         return Favourites.Count > 0;
     }
 
-    private void ApplyCachedFavourites(IReadOnlyList<FavouriteDto> items)
+    private void ApplyCachedFavourites(string campusId, IReadOnlyList<FavouriteDto> items)
     {
         _loadedDtos.Clear();
         _recentlyRemoved.Clear();
@@ -389,9 +427,10 @@ public partial class SavedPageModel : BasePageModel
             Favourites.Add(MapToItem(dto));
         }
 
+        _loadedCampusId = campusId;
         _loadedPage = 1;
         _hasMorePages = false;
-        _favouriteCoordinator.ReplaceFavouriteSet(_loadedDtos.Select(x => x.Room.Id));
+        _favouriteCoordinator.MergeCachedFavouriteSet(_loadedDtos.Select(x => x.Room.Id));
         _hasLoadedOnce = true;
         _isDirty = false;
         HasContent = Favourites.Count > 0;
@@ -421,7 +460,8 @@ public partial class SavedPageModel : BasePageModel
 
     private IReadOnlyList<FavouriteDto> FilterPendingRemovals(
         IReadOnlyList<FavouriteDto> items,
-        HashSet<string> pendingRemovals)
+        HashSet<string> pendingRemovals,
+        bool excludeRemovedInSession = false)
     {
         var list = new List<FavouriteDto>(items.Count);
         var seen = new HashSet<string>(StringComparer.Ordinal);
@@ -430,6 +470,7 @@ public partial class SavedPageModel : BasePageModel
             var id = dto.Room.Id;
             if (_favouriteCoordinator.IsPendingRemoval(id)
                 || pendingRemovals.Contains(id)
+                || (excludeRemovedInSession && _favouriteCoordinator.IsRemovedInSession(id))
                 || !seen.Add(id))
             {
                 continue;
@@ -579,6 +620,8 @@ public partial class SavedPageModel : BasePageModel
         _hasMorePages = false;
         _hasLoadedOnce = false;
         _isDirty = true;
+        _loadedCampusId = null;
+        _lastRefreshWasNetworkError = false;
         HasContent = false;
     }
 

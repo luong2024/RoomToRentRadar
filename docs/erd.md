@@ -383,7 +383,8 @@ Separate file `roomtorentradar-cache.db3` in `FileSystem.AppDataDirectory`; sche
 | `CachedRoomDetails` | `(RoomId, CampusId)` | JSON `RoomDetailDto` (`DistanceKm` depends on campus), `ETag`, `FetchedAtUtc` | last 50 viewed; 7 days |
 | `CachedCampuses` | `Id` (singleton row `1`) | JSON `CampusDto[]`, `FetchedAtUtc` | 7 days |
 | `CachedFavourites` | `(RoomId, CampusId)` | JSON `FavouriteDto` (`DistanceKm` depends on campus), `SavedAtUtc`, `FetchedAtUtc` | first page per campus; 24 h |
-| `PendingOperations` | `Id` (`RoomId` UNIQUE) | queued offline mutations (`Kind`: `AddFavourite`\|`RemoveFavourite`; later write supersedes or cancels add+remove), `RoomId`, `IdempotencyKey`, `CreatedAtUtc`, `Attempts` | until synced or wiped on sign-out |
+| `CachedFavouritesMeta` | `CampusId` | `FetchedAtUtc` marker distinguishing cached empty list `[]` from uncached | 24 h (same TTL as `CachedFavourites`) |
+| `PendingOperations` | `Id` (`RoomId` UNIQUE) | queued offline mutations (`Kind`: `AddFavourite`\|`RemoveFavourite`; one row per room, later write replaces previous), `RoomId`, `IdempotencyKey`, `CreatedAtUtc`, `Attempts` | until synced or wiped on sign-out |
 | `CompareTray` | `RoomId` | `Title`, `AddedAtUtc` (cached title supports offline 4th-room replace dialog) | — (BR-CPR-01) |
 | `CachedConversations` / `CachedMessages` | `Id` | last 50 messages per conversation | 30 days |
 | `ListingDrafts` | `DraftId` | landlord wizard draft JSON (UC-30 A1) | 30 days |

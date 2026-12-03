@@ -1,3 +1,4 @@
+using Microsoft.Extensions.Logging;
 using RoomToRentRadar.Client.Adapters.Abstractions;
 using RoomToRentRadar.Ports.Contracts.Common;
 using RoomToRentRadar.Ports.Contracts.Responses.Favourites;
@@ -12,11 +13,16 @@ public sealed class CachedFavouriteGateway : IFavouriteGateway, ICachedFavourite
 {
     private readonly IFavouriteGateway _inner;
     private readonly ICacheStore _cacheStore;
+    private readonly ILogger<CachedFavouriteGateway>? _logger;
 
-    public CachedFavouriteGateway(IFavouriteGateway inner, ICacheStore cacheStore)
+    public CachedFavouriteGateway(
+        IFavouriteGateway inner,
+        ICacheStore cacheStore,
+        ILogger<CachedFavouriteGateway>? logger = null)
     {
         _inner = inner ?? throw new ArgumentNullException(nameof(inner));
         _cacheStore = cacheStore ?? throw new ArgumentNullException(nameof(cacheStore));
+        _logger = logger;
     }
 
     public async Task<PagedResult<FavouriteDto>> ListMyFavouritesAsync(
@@ -39,8 +45,19 @@ public sealed class CachedFavouriteGateway : IFavouriteGateway, ICachedFavourite
     public Task AddFavouriteAsync(string roomId, CancellationToken ct = default)
         => _inner.AddFavouriteAsync(roomId, ct);
 
-    public Task RemoveFavouriteAsync(string roomId, CancellationToken ct = default)
-        => _inner.RemoveFavouriteAsync(roomId, ct);
+    public async Task RemoveFavouriteAsync(string roomId, CancellationToken ct = default)
+    {
+        var generation = _cacheStore.Generation;
+        await _inner.RemoveFavouriteAsync(roomId, ct);
+        try
+        {
+            await _cacheStore.RemoveFavouriteAsync(roomId.Trim(), generation, CancellationToken.None);
+        }
+        catch (Exception ex)
+        {
+            _logger?.LogWarning(ex, "Failed to prune room {RoomId} from offline favourites cache.", roomId);
+        }
+    }
 
     public Task<CacheEntry<IReadOnlyList<FavouriteDto>>?> PeekFavouritesAsync(
         string campusId,

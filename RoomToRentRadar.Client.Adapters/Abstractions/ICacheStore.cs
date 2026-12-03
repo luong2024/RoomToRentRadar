@@ -72,6 +72,11 @@ public interface ICacheStore
         long expectedGeneration,
         CancellationToken cancellationToken = default);
 
+    Task RemoveFavouriteAsync(
+        string roomId,
+        long expectedGeneration,
+        CancellationToken cancellationToken = default);
+
     Task<bool> EnqueuePendingOperationAsync(
         PendingOperationKind kind,
         string roomId,
