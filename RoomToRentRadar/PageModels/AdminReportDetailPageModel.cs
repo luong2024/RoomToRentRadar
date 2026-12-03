@@ -308,6 +308,19 @@ public sealed partial class AdminReportDetailPageModel : BasePageModel
     [RelayCommand]
     private Task BackAsync() => _navigation.GoBackAsync();
 
+    [RelayCommand]
+    private Task OpenListingDetailAsync()
+    {
+        if (string.IsNullOrWhiteSpace(RoomId))
+        {
+            return Task.CompletedTask;
+        }
+
+        return _navigation.GoToAsync(
+            AppRoutes.RoomDetail,
+            new Dictionary<string, object> { ["roomId"] = RoomId });
+    }
+
     partial void OnResolutionNoteChanged(string value)
     {
         if (string.IsNullOrWhiteSpace(value))

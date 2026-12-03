@@ -77,7 +77,10 @@
                             Stroke="{AppThemeBinding Light={StaticResource BorderSubtleLight}, Dark={StaticResource BorderSubtleDark}}"
                             BackgroundColor="{AppThemeBinding Light={StaticResource SurfaceCardLight}, Dark={StaticResource SurfaceCardDark}}"
                             Padding="12">
-                        <Grid ColumnDefinitions="64, *"
+                        <Border.GestureRecognizers>
+                            <TapGestureRecognizer Command="{Binding OpenListingDetailCommand}" />
+                        </Border.GestureRecognizers>
+                        <Grid ColumnDefinitions="64, *, Auto"
                               ColumnSpacing="12">
 
                             <!-- Thumbnail with fallback icon -->
@@ -125,6 +128,14 @@
                                        LineBreakMode="WordWrap"
                                        TextColor="{AppThemeBinding Light={StaticResource StatusWarningTextLight}, Dark={StaticResource StatusWarningDark}}" />
                             </VerticalStackLayout>
+
+                            <Label Grid.Column="2"
+                                   Text="{x:Static fonts:FluentUI.chevron_right_20_regular}"
+                                   FontFamily="{x:Static fonts:FluentUI.FontFamily}"
+                                   FontSize="18"
+                                   VerticalOptions="Center"
+                                   AutomationProperties.IsInAccessibleTree="False"
+                                   TextColor="{AppThemeBinding Light={StaticResource TextMutedLight}, Dark={StaticResource TextMutedDark}}" />
                         </Grid>
                     </Border>
 
