@@ -3,6 +3,10 @@ using System.Net;
 using System.Reflection;
 using System.Text.Json;
 using System.Text.RegularExpressions;
+using Microsoft.AspNetCore.Hosting;
+using Microsoft.AspNetCore.Mvc.Testing;
+using Microsoft.Extensions.DependencyInjection;
+using RoomToRentRadar.Client.Adapters;
 using RoomToRentRadar.Client.Adapters.Abstractions;
 using RoomToRentRadar.Client.Adapters.Abstractions.Rooms;
 using RoomToRentRadar.Client.Adapters.Http;
@@ -223,12 +227,31 @@ public class CompareContractsAndMockTests
     }
 
     [Test]
-    public async Task MockCompareRoomsAsync_NullRoomIdsUnknownRoomOrUnknownCampus_ThrowsExpectedException()
+    public async Task MockCompareRoomsAsync_NullInvalidCountBlankOrDuplicateIds_ThrowsExpectedException()
     {
-        // GUARDRAILS §1.5.5 & AGENTS.md §6: async exception assertions must be awaited in a public async Task test.
+        // GUARDRAILS §1.5.5 & AGENTS.md §6: runtime 0/1/4/blank/duplicate id boundaries + unknown room/campus.
         await Assert.ThatAsync(
             async () => await _mockGateway.CompareRoomsAsync(null!),
             Throws.TypeOf<ArgumentNullException>());
+
+        var invalidIdSets = new IReadOnlyList<string>[]
+        {
+            [],
+            ["seed-z115"],
+            ["seed-z115", "seed-tan-thinh", "seed-thao-nguyen", "seed-thinh-dan"],
+            ["seed-z115", "seed-z115"],
+            ["seed-z115", " seed-z115 ", "seed-tan-thinh"],
+            ["seed-z115", "   "]
+        };
+
+        foreach (var invalidIds in invalidIdSets)
+        {
+            await Assert.ThatAsync(
+                async () => await _mockGateway.CompareRoomsAsync(invalidIds),
+                Throws.TypeOf<ApiException>()
+                    .With.Property(nameof(ApiException.StatusCode)).EqualTo(HttpStatusCode.BadRequest)
+                    .And.Property(nameof(ApiException.ErrorCode)).EqualTo(ProblemCodes.ValidationFailed));
+        }
 
         await Assert.ThatAsync(
             async () => await _mockGateway.CompareRoomsAsync(["seed-z115", "does-not-exist"]),
@@ -241,6 +264,90 @@ public class CompareContractsAndMockTests
             Throws.TypeOf<ApiException>()
                 .With.Property(nameof(ApiException.StatusCode)).EqualTo(HttpStatusCode.BadRequest)
                 .And.Property(nameof(ApiException.ErrorCode)).EqualTo(ProblemCodes.CampusNotFound));
+    }
+
+    [Test]
+    public async Task MockCompareRoomsAsync_IncludesRentedSeedRoomWithUnavailableStatus()
+    {
+        // UC-13 A2: MockRoomGateway includes seed-da-thue with ListingStatus.Rented.
+        var comparison = await _mockGateway.CompareRoomsAsync(["seed-z115", "seed-da-thue"]);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(comparison.Rooms, Has.Count.EqualTo(2));
+            Assert.That(comparison.Rooms[0].Status, Is.EqualTo(ListingStatus.Available));
+            Assert.That(comparison.Rooms[1].Id, Is.EqualTo("seed-da-thue"));
+            Assert.That(comparison.Rooms[1].Status, Is.EqualTo(ListingStatus.Rented));
+        });
+    }
+
+    [Test]
+    public async Task CompareRoomsAsync_MockAndRealHttpGateway_MatchOnSeedScalarFieldsAndErrors()
+    {
+        // Parity between MockRoomGateway and real HttpRoomGateway -> WebApplicationFactory<Program> (demo seed on).
+        using var factory = new WebApplicationFactory<Program>().WithWebHostBuilder(webHost =>
+        {
+            webHost.UseEnvironment("Development");
+            webHost.UseSetting("DatabaseProvider", "Sqlite");
+            webHost.UseSetting("Sqlite:ConnectionString", "Data Source=:memory:");
+            webHost.UseSetting("Sqlite:SeedDemoRooms", "true");
+            webHost.UseSetting("Sqlite:SeedExtendedDemoData", "false");
+            webHost.UseSetting("DemoData:SeedPhotos", "false");
+            webHost.UseSetting("Jwt:SigningKey", CompareTestFactory.JwtSigningKey);
+            webHost.UseSetting("Jwt:Issuer", CompareTestFactory.JwtIssuer);
+            webHost.UseSetting("Jwt:Audience", CompareTestFactory.JwtAudience);
+            webHost.UseSetting("Routing:OpenRouteServiceApiKey", "test-ors-api-key");
+        });
+
+        var services = new ServiceCollection();
+        services.AddSingleton<ISessionStore>(new InMemorySessionStore());
+        services.ConfigureHttpClientDefaults(builder =>
+            builder.ConfigurePrimaryHttpMessageHandler(() => factory.Server.CreateHandler()));
+        services.AddClientAdapters(new ApiOptions { BaseUrl = new Uri("http://localhost") });
+        using var provider = services.BuildServiceProvider();
+        var httpGateway = provider.GetRequiredService<IRoomComparisonGateway>();
+
+        var ids = new[] { "seed-thinh-dan", "seed-z115", "seed-thao-nguyen" };
+        var mockIctu = await _mockGateway.CompareRoomsAsync(ids);
+        var realIctu = await httpGateway.CompareRoomsAsync(ids);
+        var mockTnue = await _mockGateway.CompareRoomsAsync(ids, "TNUE");
+        var realTnue = await httpGateway.CompareRoomsAsync(ids, "TNUE");
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(realIctu.CampusId, Is.EqualTo(mockIctu.CampusId));
+            Assert.That(realTnue.CampusId, Is.EqualTo(mockTnue.CampusId));
+            Assert.That(realIctu.Rooms.Select(r => r.Id), Is.EqualTo(mockIctu.Rooms.Select(r => r.Id)));
+            Assert.That(realIctu.Rooms.Select(r => r.MonthlyRentVnd), Is.EqualTo(mockIctu.Rooms.Select(r => r.MonthlyRentVnd)));
+            Assert.That(realIctu.Rooms.Select(r => r.DepositVnd), Is.EqualTo(mockIctu.Rooms.Select(r => r.DepositVnd)));
+            Assert.That(realIctu.Rooms.Select(r => r.AreaM2), Is.EqualTo(mockIctu.Rooms.Select(r => r.AreaM2)));
+            Assert.That(realIctu.Rooms.Select(r => r.RoomType), Is.EqualTo(mockIctu.Rooms.Select(r => r.RoomType)));
+            Assert.That(realIctu.Rooms.Select(r => r.DistanceKm), Is.EqualTo(mockIctu.Rooms.Select(r => r.DistanceKm)));
+            Assert.That(realIctu.Rooms.Select(r => r.EstimatedMonthlyTotalVnd), Is.EqualTo(mockIctu.Rooms.Select(r => r.EstimatedMonthlyTotalVnd)));
+            Assert.That(realTnue.Rooms.Select(r => r.DistanceKm), Is.EqualTo(mockTnue.Rooms.Select(r => r.DistanceKm)));
+        });
+
+        // Error contract parity on 0/1/4/duplicate ids, unknown campus, and missing room.
+        foreach (var badIds in new IReadOnlyList<string>[] { ["seed-z115"], ["seed-z115", "seed-z115"], ["seed-z115", "seed-tan-thinh", "seed-thao-nguyen", "seed-thinh-dan"] })
+        {
+            await Assert.ThatAsync(
+                async () => await httpGateway.CompareRoomsAsync(badIds),
+                Throws.TypeOf<ApiException>()
+                    .With.Property(nameof(ApiException.StatusCode)).EqualTo(HttpStatusCode.BadRequest)
+                    .And.Property(nameof(ApiException.ErrorCode)).EqualTo(ProblemCodes.ValidationFailed));
+        }
+
+        await Assert.ThatAsync(
+            async () => await httpGateway.CompareRoomsAsync(["seed-z115", "seed-tan-thinh"], "NO_CAMPUS"),
+            Throws.TypeOf<ApiException>()
+                .With.Property(nameof(ApiException.StatusCode)).EqualTo(HttpStatusCode.BadRequest)
+                .And.Property(nameof(ApiException.ErrorCode)).EqualTo(ProblemCodes.CampusNotFound));
+
+        await Assert.ThatAsync(
+            async () => await httpGateway.CompareRoomsAsync(["seed-z115", "does-not-exist"]),
+            Throws.TypeOf<ApiException>()
+                .With.Property(nameof(ApiException.StatusCode)).EqualTo(HttpStatusCode.NotFound)
+                .And.Property(nameof(ApiException.ErrorCode)).EqualTo(ProblemCodes.RoomNotFound));
     }
 
     private static IReadOnlyList<Amenity> ExpectedMockAmenities(Furnishing furnishing)
