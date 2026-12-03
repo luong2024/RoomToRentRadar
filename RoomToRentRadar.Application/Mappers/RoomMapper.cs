@@ -141,4 +141,44 @@ public static class RoomMapper
             IsFavourite: false,
             Furnishing: candidate.Furnishing);
     }
+
+    public static CompareRoomDto ToCompareRoomDto(
+        Room room,
+        Campus campus,
+        string? coverThumbUrl)
+    {
+        ArgumentNullException.ThrowIfNull(room);
+        ArgumentNullException.ThrowIfNull(campus);
+
+        var distanceKm = HaversineDistanceCalculator.CalculateDistanceKm(
+            room.Latitude, room.Longitude, campus.Latitude, campus.Longitude);
+
+        // BR-LST-03: estimated monthly total = rent + 100 kWh electricity + water + internet + parking.
+        var waterUnit = Enum.TryParse<WaterPriceUnit>(room.WaterPriceUnit?.Trim(), true, out var parsedUnit)
+            ? parsedUnit
+            : WaterPriceUnit.PerCubicMeter;
+
+        var totalEstimate = MonthlyCostCalculator.EstimateMonthlyTotalVnd(
+            room.MonthlyRentVnd,
+            room.ElectricityPriceVndPerKwh,
+            room.WaterPriceVnd,
+            waterUnit,
+            room.InternetFeeVnd,
+            room.ParkingFeeVnd);
+
+        return new CompareRoomDto(
+            Id: room.Id,
+            Title: room.Title,
+            CoverThumbUrl: coverThumbUrl,
+            Status: room.Status,
+            MonthlyRentVnd: room.MonthlyRentVnd,
+            DepositVnd: room.DepositVnd,
+            AreaM2: room.AreaM2,
+            RoomType: room.RoomType,
+            DistanceKm: distanceKm,
+            Amenities: room.Amenities.ToList(),
+            SafetyScore: room.SafetyScore,
+            IsSafetyVerified: room.IsSafetyVerified,
+            EstimatedMonthlyTotalVnd: totalEstimate);
+    }
 }

@@ -540,7 +540,7 @@
     <value>Allowed</value>
   </data>
   <data name="HouseRule_GuestsNotAllowed" xml:space="preserve">
-    <value>No overnight guests</value>
+    <value>Not allowed</value>
   </data>
   <data name="HouseRule_CookingShared" xml:space="preserve">
     <value>Shared kitchen only</value>
@@ -551,8 +551,8 @@
   <data name="HouseRule_CookingNotAllowed" xml:space="preserve">
     <value>No cooking</value>
   </data>
-  <data name="HouseRule_ParkingYard" xml:space="preserve">
-    <value>Motorbikes in the yard, one per room</value>
+  <data name="HouseRule_ParkingAvailable" xml:space="preserve">
+    <value>Parking available</value>
   </data>
   <data name="HouseRule_ParkingUnavailable" xml:space="preserve">
     <value>No motorbike parking</value>
@@ -577,6 +577,45 @@
   </data>
   <data name="HouseRule_OtherRules" xml:space="preserve">
     <value>Other rules</value>
+  </data>
+  <data name="HouseRulesSheet_Title" xml:space="preserve">
+    <value>Before you contact {0}</value>
+  </data>
+  <data name="HouseRulesSheet_Intro" xml:space="preserve">
+    <value>Please check the house rules. Landlords reply faster when they know you have read them.</value>
+  </data>
+  <data name="HouseRulesSheet_Call" xml:space="preserve">
+    <value>Call</value>
+  </data>
+  <data name="HouseRulesSheet_Zalo" xml:space="preserve">
+    <value>Open Zalo</value>
+  </data>
+  <data name="HouseRulesSheet_Chat" xml:space="preserve">
+    <value>Continue to chat</value>
+  </data>
+  <data name="HouseRulesSheet_Close" xml:space="preserve">
+    <value>Close</value>
+  </data>
+  <data name="HouseRulesSheet_Description" xml:space="preserve">
+    <value>House rules summary</value>
+  </data>
+  <data name="HouseRulesSheet_GuestsDaytimeOnly" xml:space="preserve">
+    <value>daytime only</value>
+  </data>
+  <data name="HouseRulesSheet_GuestsAllowed" xml:space="preserve">
+    <value>allowed</value>
+  </data>
+  <data name="HouseRulesSheet_GuestsNotAllowed" xml:space="preserve">
+    <value>not allowed</value>
+  </data>
+  <data name="HouseRulesSheet_CookingShared" xml:space="preserve">
+    <value>shared kitchen only</value>
+  </data>
+  <data name="HouseRulesSheet_CookingInRoom" xml:space="preserve">
+    <value>allowed in room</value>
+  </data>
+  <data name="HouseRulesSheet_CookingNotAllowed" xml:space="preserve">
+    <value>not allowed</value>
   </data>
   <data name="RoomDetail_GettingToCampus" xml:space="preserve">
     <value>Getting to {0} · {1} km</value>
@@ -1468,6 +1507,100 @@
   <data name="Map_ListToMap" xml:space="preserve">
     <value>Map</value>
   </data>
+  <!-- Saved Searches & Alerts (US07 / T07.1 / SCR-SAVED-01) -->
+  <data name="SavedSearches_Title" xml:space="preserve">
+    <value>Saved searches</value>
+  </data>
+  <data name="SavedSearches_Subtitle" xml:space="preserve">
+    <value>Manage saved filters &amp; new-listing alerts</value>
+  </data>
+  <data name="SavedSearches_EmptyTitle" xml:space="preserve">
+    <value>No saved searches yet</value>
+  </data>
+  <data name="SavedSearches_EmptyMessage" xml:space="preserve">
+    <value>Save your filters from Explore or draw an area on the Map to get alerts when new rooms match.</value>
+  </data>
+  <data name="SavedSearches_SaveCurrentButton" xml:space="preserve">
+    <value>Save current search</value>
+  </data>
+  <data name="SavedSearches_Alert_Active" xml:space="preserve">
+    <value>Alerts on</value>
+  </data>
+  <data name="SavedSearches_Alert_Paused" xml:space="preserve">
+    <value>Paused</value>
+  </data>
+  <data name="SavedSearches_Alert_Off" xml:space="preserve">
+    <value>Alerts off</value>
+  </data>
+  <data name="SavedSearches_Summary_DrawnArea" xml:space="preserve">
+    <value>Drawn area</value>
+  </data>
+  <data name="SavedSearches_Summary_AllNear" xml:space="preserve">
+    <value>All rooms near {0}</value>
+  </data>
+  <data name="SavedSearches_DefaultName_Near" xml:space="preserve">
+    <value>Near {0}</value>
+  </data>
+  <data name="SavedSearches_DefaultName_Area" xml:space="preserve">
+    <value>Area near {0}</value>
+  </data>
+  <data name="SavedSearches_Sheet_SaveTitle" xml:space="preserve">
+    <value>Save search</value>
+  </data>
+  <data name="SavedSearches_Sheet_RenameTitle" xml:space="preserve">
+    <value>Rename saved search</value>
+  </data>
+  <data name="SavedSearches_Sheet_NameLabel" xml:space="preserve">
+    <value>Search name</value>
+  </data>
+  <data name="SavedSearches_Sheet_NamePlaceholder" xml:space="preserve">
+    <value>e.g. Near ICTU &lt; 2M</value>
+  </data>
+  <data name="SavedSearches_Sheet_GetAlerts" xml:space="preserve">
+    <value>Get alerts for new matching rooms</value>
+  </data>
+  <data name="SavedSearches_Sheet_AlertCapHint" xml:space="preserve">
+    <value>Up to 3 push alerts per search per day; extras stay in your inbox.</value>
+  </data>
+  <data name="SavedSearches_Sheet_SaveAction" xml:space="preserve">
+    <value>Save</value>
+  </data>
+  <data name="SavedSearches_Sheet_CancelAction" xml:space="preserve">
+    <value>Cancel</value>
+  </data>
+  <data name="SavedSearches_Action_TurnOn" xml:space="preserve">
+    <value>Turn on alerts</value>
+  </data>
+  <data name="SavedSearches_Action_Pause" xml:space="preserve">
+    <value>Pause alerts</value>
+  </data>
+  <data name="SavedSearches_Action_TurnOff" xml:space="preserve">
+    <value>Turn off alerts</value>
+  </data>
+  <data name="SavedSearches_Action_Rename" xml:space="preserve">
+    <value>Rename</value>
+  </data>
+  <data name="SavedSearches_Action_Delete" xml:space="preserve">
+    <value>Delete</value>
+  </data>
+  <data name="SavedSearches_DeleteConfirmTitle" xml:space="preserve">
+    <value>Delete saved search?</value>
+  </data>
+  <data name="SavedSearches_DeleteConfirmMessage" xml:space="preserve">
+    <value>Delete "{0}" and stop its alerts?</value>
+  </data>
+  <data name="SavedSearches_NameRequiredError" xml:space="preserve">
+    <value>Please enter a name (1–50 characters).</value>
+  </data>
+  <data name="SavedSearches_MoreDescription" xml:space="preserve">
+    <value>Options for {0}</value>
+  </data>
+  <data name="SavedSearches_BackDescription" xml:space="preserve">
+    <value>Back</value>
+  </data>
+  <data name="SavedSearches_OfflineNotice" xml:space="preserve">
+    <value>Offline — cannot update saved searches right now.</value>
+  </data>
   <data name="Dir_DurationMinutes" xml:space="preserve">
     <value>{0} min</value>
   </data>
@@ -1728,5 +1861,200 @@
   </data>
   <data name="Report_Back" xml:space="preserve">
     <value>Go back</value>
+  </data>
+
+  <!-- Favourites (US06 / T06.2) -->
+  <data name="Saved_Tab_Rooms" xml:space="preserve">
+    <value>Rooms</value>
+  </data>
+  <data name="Saved_Tab_Searches" xml:space="preserve">
+    <value>Searches</value>
+  </data>
+  <data name="Fav_RemovedSnackbar" xml:space="preserve">
+    <value>Removed from saved</value>
+  </data>
+  <data name="Fav_UndoAction" xml:space="preserve">
+    <value>Undo</value>
+  </data>
+  <data name="Fav_Status_Rented" xml:space="preserve">
+    <value>Rented</value>
+  </data>
+  <data name="Fav_Status_Unpublished" xml:space="preserve">
+    <value>Unpublished</value>
+  </data>
+  <data name="Fav_Status_Unavailable" xml:space="preserve">
+    <value>Unavailable</value>
+  </data>
+  <data name="Fav_Error_LimitReached" xml:space="preserve">
+    <value>You can save up to 200 favourite rooms.</value>
+  </data>
+  <data name="Fav_Error_SyncFailed" xml:space="preserve">
+    <value>Could not update saved rooms. Please try again.</value>
+  </data>
+  <data name="Fav_RemoveDescription" xml:space="preserve">
+    <value>Remove {0} from saved rooms</value>
+  </data>
+
+  <!-- Notifications Inbox (US07 / T07.3, SCR-NOTI-01) -->
+  <data name="Notifications_Title" xml:space="preserve">
+    <value>Notifications</value>
+  </data>
+  <data name="Notifications_MarkAllRead" xml:space="preserve">
+    <value>Mark all as read</value>
+  </data>
+  <data name="Notifications_EmptyTitle" xml:space="preserve">
+    <value>No notifications yet</value>
+  </data>
+  <data name="Notifications_EmptyMessage" xml:space="preserve">
+    <value>Alerts for new rooms matching your saved searches and messages will appear here.</value>
+  </data>
+  <data name="Notifications_Group_Today" xml:space="preserve">
+    <value>Today</value>
+  </data>
+  <data name="Notifications_Group_Earlier" xml:space="preserve">
+    <value>Earlier</value>
+  </data>
+  <data name="Notifications_BackDescription" xml:space="preserve">
+    <value>Back</value>
+  </data>
+  <data name="Notifications_TimestampFormat" xml:space="preserve">
+    <value>{0} · {1}</value>
+  </data>
+  <data name="Notifications_OfflineNotice" xml:space="preserve">
+    <value>You are offline. Showing loaded notifications.</value>
+  </data>
+  <data name="Notifications_PushPermissionDeniedHint" xml:space="preserve">
+    <value>Notification permission was denied. Alerts will still appear in your in-app inbox.</value>
+  </data>
+
+  <!-- Room Comparison (US10 / T10.1) -->
+  <data name="Card_InCompare" xml:space="preserve">
+    <value>Comparing</value>
+  </data>
+  <data name="Card_CompareDescription" xml:space="preserve">
+    <value>Compare {0}</value>
+  </data>
+  <data name="Card_RemoveCompareDescription" xml:space="preserve">
+    <value>Remove {0} from comparison</value>
+  </data>
+  <data name="Compare_Title" xml:space="preserve">
+    <value>Compare rooms</value>
+  </data>
+  <data name="Compare_SubtitleCampus" xml:space="preserve">
+    <value>Distances from {0}</value>
+  </data>
+  <data name="Compare_Empty_Title" xml:space="preserve">
+    <value>Add at least 2 rooms to compare</value>
+  </data>
+  <data name="Compare_Empty_Message" xml:space="preserve">
+    <value>Pick up to 3 rooms from Explore, room details, or your saved list to compare side by side.</value>
+  </data>
+  <data name="Compare_Empty_Action" xml:space="preserve">
+    <value>Browse rooms</value>
+  </data>
+  <data name="Compare_SelectedSectionTitle" xml:space="preserve">
+    <value>Currently selected ({0}/3)</value>
+  </data>
+  <data name="Compare_Row_Rent" xml:space="preserve">
+    <value>Monthly rent</value>
+  </data>
+  <data name="Compare_Row_Deposit" xml:space="preserve">
+    <value>Deposit</value>
+  </data>
+  <data name="Compare_Row_EstimatedCost" xml:space="preserve">
+    <value>Est. monthly cost</value>
+  </data>
+  <data name="Compare_Row_Area" xml:space="preserve">
+    <value>Area</value>
+  </data>
+  <data name="Compare_Row_Distance" xml:space="preserve">
+    <value>Distance</value>
+  </data>
+  <data name="Compare_Row_RoomType" xml:space="preserve">
+    <value>Room type</value>
+  </data>
+  <data name="Compare_Row_SafetyScore" xml:space="preserve">
+    <value>Safety score</value>
+  </data>
+  <data name="Compare_Row_AmenitiesSection" xml:space="preserve">
+    <value>Amenities</value>
+  </data>
+  <data name="Compare_Row_NoAmenities" xml:space="preserve">
+    <value>No amenities listed</value>
+  </data>
+  <data name="Compare_BestValue" xml:space="preserve">
+    <value>Best Value</value>
+  </data>
+  <data name="Compare_Status_Unavailable" xml:space="preserve">
+    <value>No longer available</value>
+  </data>
+  <data name="Compare_SafetyScoreValue" xml:space="preserve">
+    <value>{0}/5</value>
+  </data>
+  <data name="Compare_SafetyVerified" xml:space="preserve">
+    <value>Verified</value>
+  </data>
+  <data name="Compare_SafetyUnverified" xml:space="preserve">
+    <value>Unverified</value>
+  </data>
+  <data name="Compare_RemoveRoom" xml:space="preserve">
+    <value>Remove</value>
+  </data>
+  <data name="Compare_RemoveRoomDescription" xml:space="preserve">
+    <value>Remove {0} from comparison</value>
+  </data>
+  <data name="Compare_ShareAsImage" xml:space="preserve">
+    <value>Share as image</value>
+  </data>
+  <data name="Compare_Sharing" xml:space="preserve">
+    <value>Preparing image…</value>
+  </data>
+  <data name="Compare_ShareSheetTitle" xml:space="preserve">
+    <value>Share room comparison</value>
+  </data>
+  <data name="Compare_ShareFailed" xml:space="preserve">
+    <value>Could not generate the comparison image. Please try again.</value>
+  </data>
+  <data name="Compare_ExportSubtitle" xml:space="preserve">
+    <value>Near {0} · {1}</value>
+  </data>
+  <data name="Compare_ExportFooter" xml:space="preserve">
+    <value>Generated by RoomToRentRadar on {0}</value>
+  </data>
+  <data name="Compare_ReplaceTitle" xml:space="preserve">
+    <value>Compare tray is full (3/3). Replace which room?</value>
+  </data>
+  <data name="Compare_ReplaceCancel" xml:space="preserve">
+    <value>Cancel</value>
+  </data>
+  <data name="Compare_Toast_Added" xml:space="preserve">
+    <value>Added to compare ({0}/3)</value>
+  </data>
+  <data name="Compare_Toast_Removed" xml:space="preserve">
+    <value>Removed from compare</value>
+  </data>
+  <data name="Compare_Toast_Replaced" xml:space="preserve">
+    <value>Replaced room in compare ({0}/3)</value>
+  </data>
+  <data name="Compare_NotFound_Title" xml:space="preserve">
+    <value>Some rooms are no longer available</value>
+  </data>
+  <data name="Compare_NotFound_Message" xml:space="preserve">
+    <value>One or more rooms in your compare tray were removed or hidden. Clear your tray and pick new rooms.</value>
+  </data>
+  <data name="Compare_NotFound_Action" xml:space="preserve">
+    <value>Clear tray</value>
+  </data>
+  <data name="Compare_Amenity_Yes" xml:space="preserve">
+    <value>Included</value>
+  </data>
+  <data name="Compare_Amenity_No" xml:space="preserve">
+    <value>Not included</value>
+  </data>
+  <data name="Compare_DistanceValue" xml:space="preserve">
+    <value>{0} km</value>
+  </data>
+  <data name="Compare_DistanceLessThan" xml:space="preserve">
+    <value>&lt; {0} km</value>
   </data>
 </root>

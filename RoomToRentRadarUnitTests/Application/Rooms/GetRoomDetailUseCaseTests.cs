@@ -117,6 +117,19 @@ public class GetRoomDetailUseCaseTests
     }
 
     [Test]
+    public async Task ExecuteAsync_RoomWithoutPhotos_ReturnsEmptyGallery()
+    {
+        // G03 / plan §8.3: a visible room with zero photos yields an empty gallery, not an error.
+        _roomRepository.GetByIdAsync("room-001", Arg.Any<CancellationToken>()).Returns(CreateSampleRoom());
+        _photoRepository.ListByRoomAsync("room-001", Arg.Any<CancellationToken>())
+            .Returns(Array.Empty<RoomPhoto>());
+
+        var detail = await _sut.ExecuteAsync("room-001");
+
+        Assert.That(detail.Photos, Is.Empty);
+    }
+
+    [Test]
     public async Task ExecuteAsync_HiddenListing_NeverReadsPhotos()
     {
         _roomRepository.GetByIdAsync("room-001", Arg.Any<CancellationToken>())

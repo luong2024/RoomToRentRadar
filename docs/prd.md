@@ -126,7 +126,7 @@ Clarifications:
 - AC3: Images are cached and load progressively.
 - AC4: A placeholder is shown when a listing has no photo.
 
-Clarifications: up to 20 standard photos + up to 3 panoramas per listing (`BR-MED-01`); server generates thumbnail + medium renditions; client shows thumbnail first, then medium/full (`BR-MED-04`). 360° = equirectangular JPG (2:1) rendered with Pannellum ([ADR-008](adr/adr-008-media-storage-and-360-viewer.md)).
+Clarifications: up to 20 standard photos + up to 3 panoramas per listing (`BR-MED-01`); server generates thumbnail + medium renditions; client shows thumbnail first, then medium/full (`BR-MED-04`; the renditions are deferred by the ADR-008 waiver). 360° = equirectangular JPEG or PNG at 2:1 (±2%) rendered with Pannellum ([ADR-008](adr/adr-008-media-storage-and-360-viewer.md), `BR-MED-02`). Metadata stripping removes EXIF Orientation, so photos may display rotated until T03.3/client normalization. The gallery DTO and API (`getRoomDetail.photos[]`, static `/media/*`) are unchanged; T03.1 makes no UI change.
 
 ### US04 — Search by filters
 - AC1: Filters include price range, area range, room type, and maximum distance to campus.

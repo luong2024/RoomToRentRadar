@@ -68,3 +68,17 @@ public sealed record SimilarRoomDisplayModel(
     public bool HasThumbnail => !string.IsNullOrWhiteSpace(ThumbnailUrl);
     public bool HasNoThumbnail => !HasThumbnail;
 }
+
+/// <summary>
+/// Display model for the pre-contact house rules confirmation sheet (SCR-ROOM-01, US11 AC2, BR-HR-03).
+/// </summary>
+public sealed record HouseRulesSheetModel(
+    string Title,
+    string? QuietHoursValue,
+    string? CurfewValue,
+    string GuestsValue,
+    string CookingValue)
+{
+    public bool HasQuietHours => !string.IsNullOrWhiteSpace(QuietHoursValue);
+    public bool HasCurfew => !string.IsNullOrWhiteSpace(CurfewValue);
+}

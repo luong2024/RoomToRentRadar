@@ -27,6 +27,7 @@ public class SeedMediaEndpointTests
             webHost.UseSetting("Jwt:Audience", "RoomToRentRadar.Client");
             // Required outside Development once real routing is configured (T09.1); never used by these tests.
             webHost.UseSetting("Routing:OpenRouteServiceApiKey", "test-ors-api-key");
+            webHost.UseSetting("Push:FirebaseCredentialsPath", "test-firebase-credentials.json");
         });
 
     [Test]

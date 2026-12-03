@@ -163,7 +163,7 @@ builder.Services.AddTransientWithShellRoute<RoomDetailPage, RoomDetailPageModel>
 | Connectivity | `Connectivity.ConnectivityChanged` | ADR-004 |
 | Location (while in use) | `Permissions.LocationWhenInUse`, `Geolocation` | UC-06, UC-18, BR-LOC-01..02 |
 | Dialer / Zalo | `PhoneDialer`, `Launcher.OpenAsync("https://zalo.me/…")` | UC-16 |
-| Share image | `VisualElement.CaptureAsync()` + `Share.RequestAsync(ShareFileRequest)` | US10 AC3 |
+| Share image | SkiaSharp offscreen PNG rendering (`SkiaComparisonImageRenderer`) + `Share.RequestAsync(ShareFileRequest)` | US10 AC3 |
 | Photo picking | `MediaPicker` (multi-select where supported) | US08 |
 | SSO | `WebAuthenticator` | US13 |
 | Push | FCM plugin (ADR-010) | US07, US14 |
@@ -209,6 +209,7 @@ RoomsController.Search(query) → ISearchRoomsUseCase.ExecuteAsync(RoomSearchReq
 |---|---|---|
 | `AlertMatcherService` | event-driven + every 5 min | BR-ALR-02..06 |
 | `PhotoCleanupService` | hourly | delete unattached photos > 24 h (BR-MED-03) |
+| `MediaReconciliationService` | hourly (`Media:Reconciliation:IntervalMinutes`, default 60; gate `Media:Reconciliation:Enabled`) | reconcile disk ↔ DB: delete unreferenced `rooms/...` files older than a 1 h grace period and log referenced keys with missing files (BR-MED-03, ADR-008); no startup sweep; a failed tick retries next interval |
 | `HousekeepingService` | daily 03:00 ICT | prune notifications > 90 d, expired refresh tokens, travel-time cache > 30 d |
 
 ## 7. Cross-cutting concerns
@@ -240,7 +241,7 @@ RoomsController.Search(query) → ISearchRoomsUseCase.ExecuteAsync(RoomSearchReq
 | `UnsupportedMediaTypeException` (not JPEG/PNG by magic bytes) | 415 | `UNSUPPORTED_MEDIA_TYPE` |
 | rate limiter | 429 | `RATE_LIMITED` |
 
-The rate limiter row (429) is added by its own task; until then no code path produces it.
+The rate limiter row (429) is added by its own task; until then no code path produces it. Structurally invalid or truncated JPEG/PNG (beyond bad magic bytes) is also `415 UNSUPPORTED_MEDIA_TYPE`, and a pixel-cap violation (BR-MED-02) is `400 VALIDATION_FAILED`; upload rate limiting/429 remains unimplemented (follow-up).
 
 ### 7.3 Concurrency & idempotency
 `Version` columns + `If-Match` ([ADR-012](adr/adr-012-api-contract-and-error-model.md)); idempotent PUT/DELETE for favourites and devices; `clientMessageId` for chat; `(SavedSearchId, RoomId)` for alerts.
@@ -255,6 +256,8 @@ The rate limiter row (429) is added by its own task; until then no code path pro
 | `Sqlite:ConnectionString` | DB path | `Data Source=roomtorentradar.db` |
 | `Sqlite:SeedDemoRooms`, `Sqlite:SeedExtendedDemoData` | demo room & child-table seeding (H4) | `false` in Production (`true` in Dev) |
 | `Media:RootPath`, `Media:PublicBaseUrl` | photo storage | `media/` |
+| `Media:Reconciliation:Enabled` | hourly disk ↔ DB orphan-media reconciliation job (BR-MED-03, ADR-008); `false` stops the job without changing the API contract | `true` |
+| `Media:Reconciliation:IntervalMinutes` | reconciliation cadence in minutes; a missing, non-numeric, non-positive or out-of-range (above the `PeriodicTimer` maximum) value falls back to 60 | `60` |
 | `Routing:OpenRouteServiceApiKey`, `Routing:UseMock` | ADR-007 | `UseMock=false` |
 | `Push:FirebaseCredentialsPath`, `Push:UseMock` | ADR-010 | `UseMock=false` |
 | `IctuSso:*`, `IctuSso:UseMockVerifier` | ADR-005 | `false` |
@@ -283,11 +286,11 @@ The rate limiter row (429) is added by its own task; until then no code path pro
 
 | Layer | Tooling | What |
 |---|---|---|
-| Domain | NUnit | invariants, state machine (all transitions), geometry, safety score, criteria matching |
+| Domain | NUnit | invariants, state machine (all transitions), geometry, safety score, criteria matching, structural JPEG/PNG validation & pixel caps |
 | Application | NUnit + NSubstitute (ports) | each use case: happy path + every `E*` flow in use-cases.md + ownership |
 | Datastore | NUnit + SQLite `:memory:` | repository contracts, concurrency (`Version`), migrations |
-| Infrastructure | NUnit | adapters with fake HTTP handlers (ORS, FCM) |
-| Api | NUnit + `WebApplicationFactory` | status codes, `errorCode`, policies, rate limits |
+| Infrastructure | NUnit | adapters with fake HTTP handlers (ORS, FCM); fail-closed image processor & metadata policy, media inventory/reconciliation |
+| Api | NUnit + `WebApplicationFactory` | status codes, `errorCode`, policies, rate limits, background job gating/scheduling |
 | Client.Adapters | NUnit + fake `HttpMessageHandler` | token refresh single-flight, cache decorators, offline queue |
 | E2E | Appium | one journey per story (`Journeys/US01_BrowseListingsJourney.cs` …) |
 | Architecture | reflection tests | dependency rule, aggregates have `ConcurrencyToken`, MAUI references |

@@ -93,13 +93,69 @@
                 </Image>
             </Border>
 
-            <!-- Actions: Share & Favourite (only shown when room is available) -->
-            <HorizontalStackLayout IsVisible="{Binding IsAvailable}"
-                                   HorizontalOptions="End"
+            <!-- Actions: Compare, Share (available only) & Favourite (available or already saved) -->
+            <HorizontalStackLayout HorizontalOptions="End"
                                    VerticalOptions="Start"
                                    Spacing="10">
+                <!-- Compare Button (US10 / UC-13) -->
+                <Border IsVisible="{Binding IsAvailable}"
+                        StrokeShape="RoundRectangle 9999"
+                        StrokeThickness="0"
+                        WidthRequest="48"
+                        HeightRequest="48"
+                        BackgroundColor="{AppThemeBinding Light={StaticResource SurfaceElevatedLight}, Dark={StaticResource SurfaceElevatedDark}}"
+                        Shadow="{StaticResource Elevation1Shadow}"
+                        SemanticProperties.Description="{Binding CompareButtonDescription}">
+                    <Border.Triggers>
+                        <DataTrigger TargetType="Border"
+                                     Binding="{Binding IsInCompare}"
+                                     Value="True">
+                            <Setter Property="IsVisible" Value="True" />
+                            <Setter Property="BackgroundColor" Value="{AppThemeBinding Light={StaticResource ActionAccentSubtleLight}, Dark={StaticResource ActionAccentSubtleDark}}" />
+                        </DataTrigger>
+                    </Border.Triggers>
+                    <Border.GestureRecognizers>
+                        <TapGestureRecognizer Command="{Binding ToggleCompareCommand}" />
+                    </Border.GestureRecognizers>
+                    <Grid WidthRequest="20"
+                          HeightRequest="20"
+                          HorizontalOptions="Center"
+                          VerticalOptions="Center">
+                        <Image WidthRequest="20"
+                               HeightRequest="20"
+                               HorizontalOptions="Center"
+                               VerticalOptions="Center"
+                               IsVisible="{Binding IsInCompare}">
+                            <Image.Source>
+                                <FontImageSource Glyph="{x:Static fonts:FluentUI.checkmark_20_regular}"
+                                                 FontFamily="{x:Static fonts:FluentUI.FontFamily}"
+                                                 Size="20"
+                                                 Color="{AppThemeBinding Light={StaticResource StatusSuccessTextLight}, Dark={StaticResource StatusSuccessDark}}" />
+                            </Image.Source>
+                        </Image>
+                        <Image WidthRequest="20"
+                               HeightRequest="20"
+                               HorizontalOptions="Center"
+                               VerticalOptions="Center"
+                               IsVisible="False">
+                            <Image.Triggers>
+                                <DataTrigger TargetType="Image" Binding="{Binding IsInCompare}" Value="False">
+                                    <Setter Property="IsVisible" Value="True" />
+                                </DataTrigger>
+                            </Image.Triggers>
+                            <Image.Source>
+                                <FontImageSource Glyph="{x:Static fonts:FluentUI.column_double_compare_20_regular}"
+                                                 FontFamily="{x:Static fonts:FluentUI.FontFamily}"
+                                                 Size="20"
+                                                 Color="{AppThemeBinding Light={StaticResource TextPrimaryLight}, Dark={StaticResource TextPrimaryDark}}" />
+                            </Image.Source>
+                        </Image>
+                    </Grid>
+                </Border>
+
                 <!-- Share Button -->
-                <Border StrokeShape="RoundRectangle 9999"
+                <Border IsVisible="{Binding IsAvailable}"
+                        StrokeShape="RoundRectangle 9999"
                         StrokeThickness="0"
                         WidthRequest="48"
                         HeightRequest="48"
@@ -123,13 +179,21 @@
                 </Border>
 
                 <!-- Favourite Button -->
-                <Border StrokeShape="RoundRectangle 9999"
+                <Border IsVisible="{Binding IsAvailable}"
+                        StrokeShape="RoundRectangle 9999"
                         StrokeThickness="0"
                         WidthRequest="48"
                         HeightRequest="48"
                         BackgroundColor="{AppThemeBinding Light={StaticResource SurfaceElevatedLight}, Dark={StaticResource SurfaceElevatedDark}}"
                         Shadow="{StaticResource Elevation1Shadow}"
                         SemanticProperties.Description="Save room to favourites">
+                    <Border.Triggers>
+                        <DataTrigger TargetType="Border"
+                                     Binding="{Binding IsFavourite}"
+                                     Value="True">
+                            <Setter Property="IsVisible" Value="True" />
+                        </DataTrigger>
+                    </Border.Triggers>
                     <Border.GestureRecognizers>
                         <TapGestureRecognizer Command="{Binding ToggleFavouriteCommand}" />
                     </Border.GestureRecognizers>

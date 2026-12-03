@@ -58,6 +58,29 @@ public sealed class GeoPolygon
     }
 
     /// <summary>
+    /// Validates vertex count and builds a <see cref="GeoPolygon"/> from coordinate pairs (BR-SRCH-07).
+    /// </summary>
+    public static GeoPolygon FromCoordinates(IReadOnlyList<(double Latitude, double Longitude)> coordinates)
+    {
+        ArgumentNullException.ThrowIfNull(coordinates);
+
+        if (coordinates.Count is < MinVertices or > MaxVertices)
+        {
+            throw new DomainValidationException(
+                $"A search area needs between {MinVertices} and {MaxVertices} points.",
+                "VALIDATION_FAILED");
+        }
+
+        var points = new GeoPoint[coordinates.Count];
+        for (var i = 0; i < coordinates.Count; i++)
+        {
+            points[i] = new GeoPoint(coordinates[i].Latitude, coordinates[i].Longitude);
+        }
+
+        return new GeoPolygon(points);
+    }
+
+    /// <summary>
     /// Returns the first rule the vertices break, or <c>null</c> when they form a valid area. The
     /// constructor applies exactly these checks.
     /// </summary>
