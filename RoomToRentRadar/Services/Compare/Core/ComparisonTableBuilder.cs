@@ -117,16 +117,7 @@ public static class ComparisonTableBuilder
 
             BuildRoomTypeRow(rooms, effectiveCulture),
 
-            BuildNumericRow(
-                ComparisonRowKind.SafetyScore,
-                AppResources.GetString("Compare_Row_SafetyScore", effectiveCulture),
-                rooms,
-                eligibleIndices,
-                r => r.SafetyScore,
-                lowerIsBetter: false,
-                r => string.Format(effectiveCulture, AppResources.GetString("Compare_SafetyScoreValue", effectiveCulture), r.SafetyScore),
-                r => AppResources.GetString(r.IsSafetyVerified ? "Compare_SafetyVerified" : "Compare_SafetyUnverified", effectiveCulture),
-                bestValueText)
+            BuildSafetyScoreRow(rooms, eligibleIndices, effectiveCulture, bestValueText)
         };
 
         AppendAmenityRows(rows, rooms, effectiveCulture);
@@ -214,6 +205,91 @@ public static class ComparisonTableBuilder
         }
 
         return new ComparisonRowModel(kind, rowLabel, cells);
+    }
+
+    private static ComparisonRowModel BuildSafetyScoreRow(
+        IReadOnlyList<CompareRoomDto> rooms,
+        IReadOnlyList<int> eligibleIndices,
+        CultureInfo culture,
+        string bestValueText)
+    {
+        var rowLabel = AppResources.GetString("Compare_Row_SafetyScore", culture);
+        var winners = FindBestSafetyScoreIndices(rooms, eligibleIndices);
+
+        var cells = new List<ComparisonCellModel>(rooms.Count);
+        for (var i = 0; i < rooms.Count; i++)
+        {
+            var room = rooms[i];
+            var displayText = string.Format(
+                culture,
+                AppResources.GetString("Compare_SafetyScoreValue", culture),
+                room.SafetyScore);
+            var subText = AppResources.GetString(
+                room.IsSafetyVerified ? "Compare_SafetyVerified" : "Compare_SafetyUnverified",
+                culture);
+            var isBest = winners.Contains(i);
+            var isUnavailable = room.Status != ListingStatus.Available;
+            var parts = new List<string>(4) { room.Title, rowLabel, displayText, subText };
+            if (isBest)
+            {
+                parts.Add(bestValueText);
+            }
+
+            cells.Add(new ComparisonCellModel(
+                RoomId: room.Id,
+                DisplayText: displayText,
+                SubText: subText,
+                IsBestValue: isBest,
+                BestValueBadgeText: isBest ? bestValueText : null,
+                HasAmenity: null,
+                IsUnavailable: isUnavailable,
+                AccessibilityText: string.Join(", ", parts)));
+        }
+
+        return new ComparisonRowModel(ComparisonRowKind.SafetyScore, rowLabel, cells);
+    }
+
+    // BR-LST-08 + BR-CPR-02: only Available rooms with an Admin-verified positive SafetyScore
+    // may win Best Value; unverified self-declared scores never beat verified rooms.
+    private static HashSet<int> FindBestSafetyScoreIndices(
+        IReadOnlyList<CompareRoomDto> rooms,
+        IReadOnlyList<int> eligibleIndices)
+    {
+        var winners = new HashSet<int>();
+        if (eligibleIndices.Count < 2)
+        {
+            return winners;
+        }
+
+        var first = rooms[eligibleIndices[0]];
+        var allEqual = eligibleIndices.All(i =>
+            rooms[i].IsSafetyVerified == first.IsSafetyVerified
+            && rooms[i].SafetyScore == first.SafetyScore);
+
+        if (allEqual)
+        {
+            return winners;
+        }
+
+        var verifiedCandidates = eligibleIndices
+            .Where(i => rooms[i].IsSafetyVerified && rooms[i].SafetyScore > 0)
+            .ToList();
+
+        if (verifiedCandidates.Count == 0)
+        {
+            return winners;
+        }
+
+        var bestScore = verifiedCandidates.Max(i => rooms[i].SafetyScore);
+        foreach (var index in verifiedCandidates)
+        {
+            if (rooms[index].SafetyScore == bestScore)
+            {
+                winners.Add(index);
+            }
+        }
+
+        return winners;
     }
 
     private static ComparisonRowModel BuildRoomTypeRow(IReadOnlyList<CompareRoomDto> rooms, CultureInfo culture)
