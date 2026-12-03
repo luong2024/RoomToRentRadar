@@ -1,17 +1,17 @@
 using RoomToRentRadar.Domain.Exceptions;
 using RoomToRentRadar.Domain.Services;
-using RoomToRentRadar.Ports.Outbound.ExternalServices;
 
 namespace RoomToRentRadar.Infrastructure.Adapters.Media;
 
 /// <summary>
 /// Zero-NuGet metadata stripper (BR-MED-04 / ADR-008). Detects JPEG/PNG from magic bytes, parses the
 /// whole structure with <see cref="ImageStructureValidator"/>, copies only the rendering-critical
-/// segments and re-validates the result. Fail-closed: malformed, truncated or unsupported input
-/// throws <see cref="UnsupportedMediaTypeException"/>; the original bytes are never returned as a
-/// successful strip.
+/// segments and re-validates the result. Reused by <see cref="SkiaImageProcessorAdapter"/> for the
+/// lossless byte-level <c>original</c> when no EXIF rotation is present. Fail-closed: malformed,
+/// truncated or unsupported input throws <see cref="UnsupportedMediaTypeException"/>; the original
+/// bytes are never returned as a successful strip.
 /// </summary>
-public sealed class ByteLevelImageProcessorAdapter : IImageProcessorPort
+public sealed class ByteLevelImageProcessorAdapter
 {
     private static ReadOnlySpan<byte> JpegMagic => [0xFF, 0xD8, 0xFF];
     private static ReadOnlySpan<byte> PngMagic => [0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A];
