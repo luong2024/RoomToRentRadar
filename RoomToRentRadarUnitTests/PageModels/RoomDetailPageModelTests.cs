@@ -10,11 +10,13 @@ using RoomToRentRadar.Client.Adapters.Session;
 using RoomToRentRadar.Domain.Enums;
 using RoomToRentRadar.PageModels;
 using RoomToRentRadar.Pages.Controls.RoomDetail.Models;
+using RoomToRentRadar.Ports.Contracts.Common;
 using RoomToRentRadar.Ports.Contracts.Responses.Auth;
 using RoomToRentRadar.Ports.Contracts.Responses.Photos;
 using RoomToRentRadar.Ports.Contracts.Responses.Rooms;
 using RoomToRentRadar.Resources.Strings;
 using RoomToRentRadar.Services.Device.Core;
+using RoomToRentRadar.Services.Favourites.Core;
 using RoomToRentRadar.Services.Navigation.Core;
 
 namespace RoomToRentRadarUnitTests.PageModels;
@@ -2537,5 +2539,214 @@ public class RoomDetailPageModelTests
             PublishedAtUtc: DateTime.UtcNow.AddDays(-10),
             LastUpdatedAtUtc: DateTime.UtcNow.AddDays(-3)
         );
+    }
+
+    [Test]
+    public async Task InitializeAsync_WhenCacheExistsAndNetworkReturnsIdentical_ShowsCacheWithoutSkeletonAndPreservesPhotoAndAmenities()
+    {
+        var cachedDetail = CreateSampleRoom(ListingStatus.Available, true, 2_500_000, 2_500_000, 25.0, 2, Furnishing.Full, new DateOnly(2099, 12, 1), 1.2, null) with { Title = "Cached Studio" };
+        var cacheReader = Substitute.For<ICachedRoomReader>();
+        cacheReader.PeekRoomDetailAsync("room-test-1", "ictu", Arg.Any<CancellationToken>())
+            .Returns(cachedDetail);
+
+        var tcs = new TaskCompletionSource<RoomDetailDto>(TaskCreationOptions.RunContinuationsAsynchronously);
+        _roomDetailGateway.GetRoomDetailAsync("room-test-1", "ictu").Returns(tcs.Task);
+        _roomTravelTimesGateway.GetRoomTravelTimesAsync("room-test-1", "ictu").Returns(new TravelTimesDto("ICTU", 1.2, true, []));
+
+        var sut = new RoomDetailPageModel(
+            _roomDetailGateway,
+            _roomTravelTimesGateway,
+            _sessionStore,
+            _navigation,
+            _deviceActions,
+            _houseRulesAcknowledgement,
+            _favouriteGateway,
+            cachedRoomReader: cacheReader)
+        {
+            RoomId = "room-test-1",
+            CampusId = "ictu"
+        };
+
+        var initTask = sut.InitializeAsync();
+        await WaitUntilAsync(() => sut.Room is not null);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(sut.IsLoading, Is.False);
+            Assert.That(sut.IsBusy, Is.False);
+            Assert.That(sut.IsContentVisible, Is.True);
+            Assert.That(sut.IsOffline, Is.False);
+            Assert.That(sut.Title, Is.EqualTo("Cached Studio"));
+        });
+
+        sut.CurrentPhotoIndex = 2;
+        sut.ToggleAllAmenitiesCommand.Execute(null);
+        Assert.That(sut.IsAllAmenitiesExpanded, Is.True);
+
+        tcs.SetResult(cachedDetail with { });
+        await initTask;
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(sut.IsContentVisible, Is.True);
+            Assert.That(sut.IsOffline, Is.False);
+            Assert.That(sut.HasRefreshError, Is.False);
+            Assert.That(sut.CurrentPhotoIndex, Is.EqualTo(2));
+            Assert.That(sut.IsAllAmenitiesExpanded, Is.True);
+        });
+    }
+
+    [Test]
+    public async Task InitializeAsync_WhenCacheExistsAndOffline_KeepsContentAndSetsIsOfflineTrue()
+    {
+        var cachedDetail = CreateSampleRoom(ListingStatus.Available, true, 2_500_000, 2_500_000, 25.0, 2, Furnishing.Full, new DateOnly(2099, 12, 1), 1.2, null) with { Title = "Saved Detail" };
+        var cacheReader = Substitute.For<ICachedRoomReader>();
+        cacheReader.PeekRoomDetailAsync("room-test-1", "ictu", Arg.Any<CancellationToken>()).Returns(cachedDetail);
+        _roomDetailGateway.GetRoomDetailAsync("room-test-1", "ictu")
+            .ThrowsAsync(new ApiException("offline", 0, ApiErrorCodes.NetworkError));
+
+        var sut = new RoomDetailPageModel(
+            _roomDetailGateway, _roomTravelTimesGateway, _sessionStore, _navigation, _deviceActions, _houseRulesAcknowledgement, _favouriteGateway,
+            cachedRoomReader: cacheReader)
+        { RoomId = "room-test-1", CampusId = "ictu" };
+
+        await sut.InitializeAsync();
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(sut.IsContentVisible, Is.True);
+            Assert.That(sut.IsOffline, Is.True);
+            Assert.That(sut.HasError, Is.False);
+            Assert.That(sut.HasRefreshError, Is.False);
+            Assert.That(sut.Title, Is.EqualTo("Saved Detail"));
+        });
+    }
+
+    [Test]
+    public async Task InitializeAsync_WhenCacheExistsAnd404_TransitionsToNotFoundAndDropsContent()
+    {
+        var cachedDetail = CreateSampleRoom(ListingStatus.Available, true, 2_500_000, 2_500_000, 25.0, 2, Furnishing.Full, new DateOnly(2099, 12, 1), 1.2, null) with { Title = "Deleted Listing" };
+        var cacheReader = Substitute.For<ICachedRoomReader>();
+        cacheReader.PeekRoomDetailAsync("room-test-1", "ictu", Arg.Any<CancellationToken>()).Returns(cachedDetail);
+        _roomDetailGateway.GetRoomDetailAsync("room-test-1", "ictu")
+            .ThrowsAsync(new ApiException("Not found", HttpStatusCode.NotFound, ProblemCodes.RoomNotFound));
+
+        var sut = new RoomDetailPageModel(
+            _roomDetailGateway, _roomTravelTimesGateway, _sessionStore, _navigation, _deviceActions, _houseRulesAcknowledgement, _favouriteGateway,
+            cachedRoomReader: cacheReader)
+        { RoomId = "room-test-1", CampusId = "ictu" };
+
+        await sut.InitializeAsync();
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(sut.IsNotFound, Is.True);
+            Assert.That(sut.IsContentVisible, Is.False);
+            Assert.That(sut.IsOffline, Is.False);
+            Assert.That(sut.Room, Is.Null);
+        });
+    }
+
+    [Test]
+    public async Task InitializeAsync_WhenNoCacheAndOffline_ShowsErrorWithoutOfflineBanner()
+    {
+        var cacheReader = Substitute.For<ICachedRoomReader>();
+        cacheReader.PeekRoomDetailAsync("room-test-1", "ictu", Arg.Any<CancellationToken>())
+            .Returns((RoomDetailDto?)null);
+        _roomDetailGateway.GetRoomDetailAsync("room-test-1", "ictu")
+            .ThrowsAsync(new ApiException("offline", 0, ApiErrorCodes.NetworkError));
+
+        var sut = new RoomDetailPageModel(
+            _roomDetailGateway, _roomTravelTimesGateway, _sessionStore, _navigation, _deviceActions, _houseRulesAcknowledgement, _favouriteGateway,
+            cachedRoomReader: cacheReader)
+        { RoomId = "room-test-1", CampusId = "ictu" };
+
+        await sut.InitializeAsync();
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(sut.HasError, Is.True);
+            Assert.That(sut.IsContentVisible, Is.False);
+            Assert.That(sut.IsOffline, Is.False);
+            Assert.That(sut.HasRefreshError, Is.False);
+        });
+    }
+
+    [Test]
+    public async Task InitializeAsync_WhenCacheExistsAndServer500_KeepsContentAndSetsHasRefreshErrorTrue()
+    {
+        var cachedDetail = CreateSampleRoom(ListingStatus.Available, true, 2_500_000, 2_500_000, 25.0, 2, Furnishing.Full, new DateOnly(2099, 12, 1), 1.2, null) with { Title = "Cached Room" };
+        var cacheReader = Substitute.For<ICachedRoomReader>();
+        cacheReader.PeekRoomDetailAsync("room-test-1", "ictu", Arg.Any<CancellationToken>()).Returns(cachedDetail);
+        _roomDetailGateway.GetRoomDetailAsync("room-test-1", "ictu")
+            .ThrowsAsync(new ApiException("Server error", HttpStatusCode.InternalServerError, ProblemCodes.InternalError));
+
+        var sut = new RoomDetailPageModel(
+            _roomDetailGateway, _roomTravelTimesGateway, _sessionStore, _navigation, _deviceActions, _houseRulesAcknowledgement, _favouriteGateway,
+            cachedRoomReader: cacheReader)
+        { RoomId = "room-test-1", CampusId = "ictu" };
+
+        await sut.InitializeAsync();
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(sut.IsContentVisible, Is.True);
+            Assert.That(sut.HasError, Is.False);
+            Assert.That(sut.IsOffline, Is.False);
+            Assert.That(sut.HasRefreshError, Is.True);
+            Assert.That(sut.RefreshErrorMessage, Is.Not.Empty);
+        });
+    }
+
+    [Test]
+    public async Task InitializeAsync_WhenLoadedFromCache_DoesNotCallTrackRoomState_WhileNetworkDoes()
+    {
+        var coordinator = Substitute.For<IFavouriteCoordinator>();
+        coordinator.IsFavourite("room-test-1").Returns(true);
+
+        var cachedDetail = CreateSampleRoom(ListingStatus.Available, true, 2_500_000, 2_500_000, 25.0, 2, Furnishing.Full, new DateOnly(2099, 12, 1), 1.2, null) with { Title = "Cached Room", IsFavourite = false };
+        var cacheReader = Substitute.For<ICachedRoomReader>();
+        cacheReader.PeekRoomDetailAsync("room-test-1", "ictu", Arg.Any<CancellationToken>()).Returns(cachedDetail);
+
+        var tcs = new TaskCompletionSource<RoomDetailDto>(TaskCreationOptions.RunContinuationsAsynchronously);
+        _roomDetailGateway.GetRoomDetailAsync("room-test-1", "ictu").Returns(tcs.Task);
+        _roomTravelTimesGateway.GetRoomTravelTimesAsync("room-test-1", "ictu").Returns(new TravelTimesDto("ICTU", 1.2, true, []));
+
+        var sut = new RoomDetailPageModel(
+            _roomDetailGateway,
+            _roomTravelTimesGateway,
+            _sessionStore,
+            _navigation,
+            _deviceActions,
+            _houseRulesAcknowledgement,
+            _favouriteGateway,
+            favouriteCoordinator: coordinator,
+            cachedRoomReader: cacheReader)
+        {
+            RoomId = "room-test-1",
+            CampusId = "ictu"
+        };
+
+        var initTask = sut.InitializeAsync();
+        await WaitUntilAsync(() => sut.Room is not null);
+
+        coordinator.DidNotReceive().TrackRoomState(Arg.Any<string>(), Arg.Any<bool>());
+        Assert.That(sut.IsFavourite, Is.True);
+
+        tcs.SetResult(cachedDetail with { IsFavourite = true });
+        await initTask;
+
+        coordinator.Received(1).TrackRoomState("room-test-1", true);
+        Assert.That(sut.IsFavourite, Is.True);
+    }
+
+    private static async Task WaitUntilAsync(Func<bool> condition, int timeoutMs = 2000)
+    {
+        var deadline = DateTime.UtcNow.AddMilliseconds(timeoutMs);
+        while (!condition() && DateTime.UtcNow < deadline)
+        {
+            await Task.Delay(10);
+        }
+        Assert.That(condition(), Is.True, "Timed out waiting for condition.");
     }
 }

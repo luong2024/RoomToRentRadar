@@ -28,6 +28,7 @@ public partial class RoomGalleryPageModel : ObservableObject, IDisposable
     private readonly IRoomGateway _roomGateway;
     private readonly IPhotoContentCache _photoCache;
     private readonly IDeviceMotionService _motionService;
+    private readonly ICachedRoomReader? _cachedRoomReader;
 #if DEBUG
     private readonly IDebugGalleryRoomSource? _debugRoomSource;
 #endif
@@ -39,7 +40,8 @@ public partial class RoomGalleryPageModel : ObservableObject, IDisposable
     public RoomGalleryPageModel(
         IRoomGateway roomGateway,
         IPhotoContentCache photoCache,
-        IDeviceMotionService motionService
+        IDeviceMotionService motionService,
+        ICachedRoomReader? cachedRoomReader = null
 #if DEBUG
         , IDebugGalleryRoomSource? debugRoomSource = null
 #endif
@@ -48,6 +50,7 @@ public partial class RoomGalleryPageModel : ObservableObject, IDisposable
         _roomGateway = roomGateway ?? throw new ArgumentNullException(nameof(roomGateway));
         _photoCache = photoCache ?? throw new ArgumentNullException(nameof(photoCache));
         _motionService = motionService ?? throw new ArgumentNullException(nameof(motionService));
+        _cachedRoomReader = cachedRoomReader;
 #if DEBUG
         _debugRoomSource = debugRoomSource;
 #endif
@@ -215,11 +218,11 @@ public partial class RoomGalleryPageModel : ObservableObject, IDisposable
         }
         catch (ApiException apiEx) when (apiEx.IsNetworkError)
         {
-            HandleOffline();
+            await HandleOfflineWithCacheFallbackAsync();
         }
         catch (HttpRequestException)
         {
-            HandleOffline();
+            await HandleOfflineWithCacheFallbackAsync();
         }
         catch (Exception ex)
         {
@@ -278,6 +281,21 @@ public partial class RoomGalleryPageModel : ObservableObject, IDisposable
         }
 
         return Photos[Math.Clamp(Index - 1, 0, Photos.Count - 1)];
+    }
+
+    private async Task HandleOfflineWithCacheFallbackAsync()
+    {
+        if (_cachedRoomReader is not null)
+        {
+            var cached = await _cachedRoomReader.PeekRoomDetailAsync(RoomId, CampusId);
+            if (cached is not null && !_disposed)
+            {
+                BuildPhotos(cached.Photos);
+                await SelectPhotoAsync(ResolveInitialPhoto());
+            }
+        }
+
+        HandleOffline();
     }
 
     private void HandleOffline()

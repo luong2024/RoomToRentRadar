@@ -301,4 +301,23 @@ public class CampusPickerPageModelTests
             }
         });
     }
+
+    [Test]
+    public async Task Initialize_WhenMemoryEmptyAndDiskCachedAndOffline_ShowsCachedCampusesInOfflineState()
+    {
+        var diskReader = Substitute.For<ICachedCampusReader>();
+        diskReader.PeekCampusesAsync(Arg.Any<CancellationToken>()).Returns(SampleCampuses.All);
+        _service.CachedCampuses.Returns((IReadOnlyList<CampusDto>?)null);
+        LoadFails(NetworkError());
+
+        var model = new CampusPickerPageModel(_service, _navigation, cachedCampusReader: diskReader);
+        await model.InitializeAsync();
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(model.State, Is.EqualTo(ViewState.Offline));
+            Assert.That(model.HasContent, Is.True);
+            Assert.That(model.VisibleCampuses, Has.Count.EqualTo(8));
+        });
+    }
 }

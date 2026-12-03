@@ -2,12 +2,14 @@ using System.Collections.ObjectModel;
 using System.ComponentModel;
 using System.Globalization;
 using System.Net;
+using System.Text.Json;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using Fonts;
 using Microsoft.Extensions.Logging;
 using RoomToRentRadar.Client.Adapters.Abstractions;
 using RoomToRentRadar.Client.Adapters.Abstractions.Rooms;
+using RoomToRentRadar.Client.Adapters.Http;
 using RoomToRentRadar.Converters;
 using RoomToRentRadar.Domain.Enums;
 using RoomToRentRadar.Domain.Services;
@@ -47,8 +49,10 @@ public partial class RoomDetailPageModel : ObservableObject, IDisposable
     private readonly IFavouriteCoordinator? _favouriteCoordinator;
     private readonly ICompareTrayService? _compareTrayService;
     private readonly ISearchCriteriaStore? _searchCriteriaStore;
+    private readonly ICachedRoomReader? _cachedRoomReader;
     private readonly ILogger<RoomDetailPageModel>? _logger;
     private readonly PropertyChangedEventHandler _cultureChangedHandler;
+    private Exception? _lastRefreshException;
     private bool _disposed;
     private bool _isNavigatingToReport;
 
@@ -84,6 +88,15 @@ public partial class RoomDetailPageModel : ObservableObject, IDisposable
 
     [ObservableProperty]
     public partial string ErrorMessage { get; set; } = string.Empty;
+
+    [ObservableProperty]
+    public partial bool IsOffline { get; set; } = false;
+
+    [ObservableProperty]
+    public partial bool HasRefreshError { get; set; } = false;
+
+    [ObservableProperty]
+    public partial string RefreshErrorMessage { get; set; } = string.Empty;
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(IsContentVisible))]
@@ -369,7 +382,8 @@ public partial class RoomDetailPageModel : ObservableObject, IDisposable
         ISearchCriteriaStore? searchCriteriaStore = null,
         ILogger<RoomDetailPageModel>? logger = null,
         IFavouriteCoordinator? favouriteCoordinator = null,
-        ICompareTrayService? compareTrayService = null)
+        ICompareTrayService? compareTrayService = null,
+        ICachedRoomReader? cachedRoomReader = null)
     {
         _roomDetailGateway = roomDetailGateway ?? throw new ArgumentNullException(nameof(roomDetailGateway));
         _roomTravelTimesGateway = roomTravelTimesGateway ?? throw new ArgumentNullException(nameof(roomTravelTimesGateway));
@@ -382,6 +396,7 @@ public partial class RoomDetailPageModel : ObservableObject, IDisposable
         _logger = logger;
         _favouriteCoordinator = favouriteCoordinator;
         _compareTrayService = compareTrayService;
+        _cachedRoomReader = cachedRoomReader;
         if (_favouriteCoordinator is not null)
         {
             _favouriteCoordinator.FavouriteChanged += OnCoordinatorFavouriteChanged;
@@ -402,12 +417,12 @@ public partial class RoomDetailPageModel : ObservableObject, IDisposable
     #region Initialization & Data Loading
 
     [RelayCommand]
-    public Task InitializeAsync() => LoadRoomAsync(showSkeleton: true);
+    public Task InitializeAsync() => LoadRoomAsync(showSkeleton: true, showPullSpinner: false);
 
     [RelayCommand]
-    public Task RefreshAsync() => LoadRoomAsync(showSkeleton: false);
+    public Task RefreshAsync() => LoadRoomAsync(showSkeleton: false, showPullSpinner: true);
 
-    private async Task LoadRoomAsync(bool showSkeleton)
+    private async Task LoadRoomAsync(bool showSkeleton, bool showPullSpinner)
     {
         IsHouseRulesSheetOpen = false;
         _favouriteCoordinator?.ClearPendingSignInRoom();
@@ -423,19 +438,16 @@ public partial class RoomDetailPageModel : ObservableObject, IDisposable
             return;
         }
 
+        var showingSpinner = false;
         try
         {
-            if (showSkeleton)
-            {
-                IsLoading = true;
-            }
-            else
-            {
-                IsBusy = true;
-            }
             HasError = false;
             IsNotFound = false;
             ErrorMessage = string.Empty;
+            IsOffline = false;
+            HasRefreshError = false;
+            RefreshErrorMessage = string.Empty;
+            _lastRefreshException = null;
             _lastTravelTimes = null;
 
             // Check authentication state for BR-AUTH-07 / BR-CNT-01 and resolve active campus (US09 AC2 / BR-CMP-02)
@@ -443,12 +455,58 @@ public partial class RoomDetailPageModel : ObservableObject, IDisposable
             _effectiveCampusId = await ResolveEffectiveCampusIdAsync();
             CampusName = _effectiveCampusId.ToUpperInvariant();
 
+            if (showSkeleton && Room is null && _cachedRoomReader is not null)
+            {
+                var cached = await _cachedRoomReader.PeekRoomDetailAsync(RoomId, _effectiveCampusId);
+                if (cached is not null)
+                {
+                    Room = cached;
+                    // Cache must never overwrite live favourite state held by FavouriteCoordinator (AC-10).
+                    PopulateRoomDetails(cached, trackFavourite: false);
+                    IsLoading = false;
+                    IsBusy = false;
+                }
+            }
+
+            if (Room is null && showSkeleton)
+            {
+                IsLoading = true;
+            }
+            else if (showPullSpinner)
+            {
+                IsBusy = true;
+                showingSpinner = true;
+            }
+
             // Load full room details via IRoomDetailGateway
             var detail = await _roomDetailGateway.GetRoomDetailAsync(RoomId, _effectiveCampusId);
-            Room = detail;
+            var previousRoom = Room;
+            var hadDisplayedRoom = previousRoom is not null;
+            var previousPhotoIndex = CurrentPhotoIndex;
+            var previousAmenitiesExpanded = IsAllAmenitiesExpanded;
 
-            // Populate UI sections
-            PopulateRoomDetails(detail);
+            _favouriteCoordinator?.TrackRoomState(detail.Id, detail.IsFavourite);
+
+            if (hadDisplayedRoom && AreDetailsEquivalent(previousRoom!, detail))
+            {
+                Room = detail;
+                IsFavourite = _favouriteCoordinator?.IsFavourite(detail.Id) ?? detail.IsFavourite;
+            }
+            else
+            {
+                Room = detail;
+                PopulateRoomDetails(detail, trackFavourite: false);
+                if (hadDisplayedRoom)
+                {
+                    CurrentPhotoIndex = Photos.Count == 0
+                        ? 1
+                        : Math.Clamp(previousPhotoIndex, 1, Photos.Count);
+                    if (previousAmenitiesExpanded && !IsAllAmenitiesExpanded && HasMoreAmenities)
+                    {
+                        ToggleAllAmenities();
+                    }
+                }
+            }
 
             // Load similar rooms (if unavailable) and travel times estimates (US09) concurrently
             if (IsUnavailable)
@@ -464,34 +522,73 @@ public partial class RoomDetailPageModel : ObservableObject, IDisposable
         }
         catch (ApiException apiEx) when (apiEx.StatusCode == HttpStatusCode.NotFound || apiEx.ErrorCode == ProblemCodes.RoomNotFound)
         {
+            Room = null;
+            IsOffline = false;
+            HasRefreshError = false;
+            RefreshErrorMessage = string.Empty;
+            HasError = false;
             IsNotFound = true;
             ErrorMessage = AppResources.GetString("RoomDetail_NotFoundMessage");
         }
         catch (Exception ex)
         {
-            HasError = true;
-            ErrorMessage = ErrorMessageMapper.Map(ex, null);
+            _lastRefreshException = ex;
+            if (Room is not null)
+            {
+                HasError = false;
+                if (ex is ApiException { IsNetworkError: true })
+                {
+                    IsOffline = true;
+                    HasRefreshError = false;
+                    RefreshErrorMessage = string.Empty;
+                    if (_lastTravelTimes is null)
+                    {
+                        ApplyTravelTimes(null);
+                    }
+                }
+                else
+                {
+                    IsOffline = false;
+                    HasRefreshError = true;
+                    RefreshErrorMessage = ErrorMessageMapper.Map(ex, null);
+                }
+            }
+            else
+            {
+                IsOffline = false;
+                HasRefreshError = false;
+                HasError = true;
+                ErrorMessage = ErrorMessageMapper.Map(ex, null);
+            }
         }
         finally
         {
-            if (showSkeleton)
-            {
-                IsLoading = false;
-            }
-            else
+            IsLoading = false;
+            if (showingSpinner)
             {
                 IsBusy = false;
             }
         }
     }
 
-    private void PopulateRoomDetails(RoomDetailDto detail)
+    private static bool AreDetailsEquivalent(RoomDetailDto current, RoomDetailDto incoming)
+    {
+        var currentJson = JsonSerializer.Serialize(current with { IsFavourite = false }, ApiResponseReader.JsonOptions);
+        var incomingJson = JsonSerializer.Serialize(incoming with { IsFavourite = false }, ApiResponseReader.JsonOptions);
+        return string.Equals(currentJson, incomingJson, StringComparison.Ordinal);
+    }
+
+    private void PopulateRoomDetails(RoomDetailDto detail, bool trackFavourite = true)
     {
         Title = detail.Title;
         Description = detail.Description?.Trim() ?? string.Empty;
         if (_favouriteCoordinator is not null)
         {
-            _favouriteCoordinator.TrackRoomState(detail.Id, detail.IsFavourite);
+            if (trackFavourite)
+            {
+                _favouriteCoordinator.TrackRoomState(detail.Id, detail.IsFavourite);
+            }
+
             IsFavourite = _favouriteCoordinator.IsFavourite(detail.Id);
         }
         else
@@ -1166,7 +1263,7 @@ public partial class RoomDetailPageModel : ObservableObject, IDisposable
     {
         if (Room != null)
         {
-            PopulateRoomDetails(Room);
+            PopulateRoomDetails(Room, trackFavourite: false);
             ApplyTravelTimes(_lastTravelTimes);
             if (IsHouseRulesSheetOpen && Room.HouseRules != null)
             {
@@ -1174,6 +1271,20 @@ public partial class RoomDetailPageModel : ObservableObject, IDisposable
                     Room.Landlord.DisplayName,
                     Room.HouseRules,
                     CultureInfo.CurrentCulture);
+            }
+        }
+
+        if (_lastRefreshException is not null)
+        {
+            var mapped = ErrorMessageMapper.Map(_lastRefreshException, null);
+            if (HasError)
+            {
+                ErrorMessage = mapped;
+            }
+
+            if (HasRefreshError)
+            {
+                RefreshErrorMessage = mapped;
             }
         }
     }

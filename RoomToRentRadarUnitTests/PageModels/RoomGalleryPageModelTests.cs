@@ -602,4 +602,34 @@ public class RoomGalleryPageModelTests
 
         public void RaiseReading(MotionAngles angles) => ReadingChanged?.Invoke(angles);
     }
+
+    [Test]
+    public async Task InitializeAsync_WhenNetworkOfflineAndCacheHasRoom_BuildsPhotosAndShowsOfflineBanner()
+    {
+        var cacheReader = Substitute.For<ICachedRoomReader>();
+        var cached = CreateRoom([
+            new PhotoDto("p1", PhotoKind.Standard, "thumb.jpg", "med.jpg", "orig.jpg", 800, 600, 0)
+        ]);
+        cacheReader.PeekRoomDetailAsync("room-test-1", "ictu", Arg.Any<CancellationToken>()).Returns(cached);
+
+        _roomGateway.GetRoomDetailAsync("room-test-1", "ictu")
+            .ThrowsAsync(new ApiException("offline", 0, ApiErrorCodes.NetworkError));
+
+        using var sut = new RoomGalleryPageModel(_roomGateway, _photoCache, _motionService, cachedRoomReader: cacheReader)
+        {
+            RoomId = "room-test-1",
+            CampusId = "ictu"
+        };
+
+        await sut.InitializeAsync();
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(sut.IsOffline, Is.True);
+            Assert.That(sut.HasContent, Is.True);
+            Assert.That(sut.ShowOfflineBanner, Is.True);
+            Assert.That(sut.HasError, Is.False);
+            Assert.That(sut.Photos, Has.Count.EqualTo(1));
+        });
+    }
 }

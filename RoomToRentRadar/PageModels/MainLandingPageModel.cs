@@ -61,6 +61,7 @@ public partial class MainLandingPageModel : BasePageModel
     private readonly INotificationBadgeService? _notificationBadgeService;
     private readonly ICompareTrayService? _compareTrayService;
     private readonly IDeviceActions? _deviceActions;
+    private readonly ICachedRoomReader? _cachedRoomReader;
 
     // The loaded results, kept so cards can be rebuilt in another language (US15).
     private readonly List<RoomCardDto> _loadedRooms = [];
@@ -185,7 +186,8 @@ public partial class MainLandingPageModel : BasePageModel
         IFavouriteCoordinator? favouriteCoordinator = null,
         INotificationBadgeService? notificationBadgeService = null,
         ICompareTrayService? compareTrayService = null,
-        IDeviceActions? deviceActions = null)
+        IDeviceActions? deviceActions = null,
+        ICachedRoomReader? cachedRoomReader = null)
     {
         _roomGateway = roomGateway ?? throw new ArgumentNullException(nameof(roomGateway));
         _navigation = navigation ?? throw new ArgumentNullException(nameof(navigation));
@@ -196,6 +198,7 @@ public partial class MainLandingPageModel : BasePageModel
         _notificationBadgeService = notificationBadgeService;
         _compareTrayService = compareTrayService;
         _deviceActions = deviceActions;
+        _cachedRoomReader = cachedRoomReader;
         if (_favouriteCoordinator is not null)
         {
             _ = new WeakFavouriteChangedSubscription<MainLandingPageModel>(
@@ -298,7 +301,7 @@ public partial class MainLandingPageModel : BasePageModel
             return;
         }
 
-        await RunAsync(LoadRoomsAsync);
+        await LoadWithCacheAsync();
     }
 
     [RelayCommand]
@@ -491,27 +494,160 @@ public partial class MainLandingPageModel : BasePageModel
         }
     }
 
+    private async Task LoadWithCacheAsync()
+    {
+        var criteria = _searchCriteriaStore.Current;
+        if (_loadedCriteria is not null && criteria.IsEquivalentTo(_loadedCriteria) && Rooms.Count > 0)
+        {
+            await RunAsync(LoadRoomsAsync, isRefresh: true, showSpinner: false);
+            return;
+        }
+
+        var version = ++_listVersion;
+        var request = criteria.ToRoomSearchRequest(pageNumber: 1, PageSize);
+        var cachedPage = _cachedRoomReader is null
+            ? null
+            : await _cachedRoomReader.PeekFirstPageAsync(request);
+
+        if (version != _listVersion || !criteria.IsEquivalentTo(_searchCriteriaStore.Current))
+        {
+            return;
+        }
+
+        if (cachedPage is not null)
+        {
+            ApplyPage(criteria, cachedPage, pageNumber: 1, isFromCache: true, trackFavourite: false);
+            await RunAsync(LoadRoomsAsync, isRefresh: true, showSpinner: false);
+            return;
+        }
+
+        // Switching criteria offline with no cached page must not keep cards from an unrelated query.
+        ClearDisplayedRooms();
+        await RunAsync(LoadRoomsAsync);
+    }
+
     private async Task<bool> LoadRoomsAsync()
     {
-        _listVersion++;
+        var version = ++_listVersion;
         IsLoadingMore = false;
         var criteria = _searchCriteriaStore.Current;
 
         var page = await _roomGateway.SearchRoomsAsync(criteria.ToRoomSearchRequest(pageNumber: 1, PageSize));
+        if (version != _listVersion || !criteria.IsEquivalentTo(_searchCriteriaStore.Current))
+        {
+            return HasContent;
+        }
 
-        _listVersion++;
+        var trackStateDone = false;
+        if (AreNonFavouriteCardsIdentical(criteria, page))
+        {
+            if (_favouriteCoordinator is not null)
+            {
+                foreach (var dto in page.Items)
+                {
+                    _favouriteCoordinator.TrackRoomState(dto.Id, dto.IsFavourite);
+                }
+
+                trackStateDone = true;
+            }
+
+            if (DoBookmarksMatch(page.Items))
+            {
+                _loadedCriteria = criteria;
+                _loadedRooms.Clear();
+                _loadedRooms.AddRange(page.Items);
+                _loadedPage = 1;
+                _hasMorePages = page.Items.Count > 0 && (long)PageSize < page.TotalCount;
+                IsLoadingMore = false;
+                IsLoadMoreFailed = false;
+                return Rooms.Count > 0;
+            }
+        }
+
+        ApplyPage(criteria, page, pageNumber: 1, isFromCache: false, trackFavourite: !trackStateDone);
+        return Rooms.Count > 0;
+    }
+
+    private void ClearDisplayedRooms()
+    {
+        _loadedCriteria = null;
+        _loadedRooms.Clear();
+        _loadedIds.Clear();
+        Rooms.Clear();
+        _loadedPage = 0;
+        _hasMorePages = false;
+        TotalRoomCount = 0;
+        IsLoadingMore = false;
+        IsLoadMoreFailed = false;
+        HasContent = false;
+    }
+
+    private void ApplyPage(
+        RoomSearchCriteria criteria,
+        PagedResult<RoomCardDto> page,
+        int pageNumber,
+        bool isFromCache,
+        bool trackFavourite)
+    {
         _loadedCriteria = criteria;
         _loadedRooms.Clear();
         _loadedIds.Clear();
         Rooms.Clear();
         IsLoadingMore = false;
         IsLoadMoreFailed = false;
-        Append(page, pageNumber: 1);
-
-        return Rooms.Count > 0;
+        Append(page, pageNumber, trackFavourite, allowPaging: !isFromCache);
+        HasContent = Rooms.Count > 0;
+        if (isFromCache)
+        {
+            IsLoading = false;
+            State = Rooms.Count > 0 ? ViewState.Content : ViewState.Empty;
+        }
     }
 
-    private void Append(PagedResult<RoomCardDto> page, int pageNumber)
+    private bool AreNonFavouriteCardsIdentical(RoomSearchCriteria criteria, PagedResult<RoomCardDto> page)
+    {
+        if (_loadedCriteria is null
+            || !criteria.IsEquivalentTo(_loadedCriteria)
+            || TotalRoomCount != page.TotalCount
+            || _loadedRooms.Count != page.Items.Count
+            || Rooms.Count != page.Items.Count)
+        {
+            return false;
+        }
+
+        var currentCampus = criteria.CampusDisplayName;
+        var currentCulture = AppResources.Culture?.Name ?? string.Empty;
+
+        for (var i = 0; i < page.Items.Count; i++)
+        {
+            var fresh = page.Items[i];
+            if ((_loadedRooms[i] with { IsFavourite = false }) != (fresh with { IsFavourite = false })
+                || !string.Equals(Rooms[i].CampusName, currentCampus, StringComparison.Ordinal)
+                || !string.Equals(Rooms[i].Language, currentCulture, StringComparison.Ordinal))
+            {
+                return false;
+            }
+        }
+
+        return true;
+    }
+
+    private bool DoBookmarksMatch(IReadOnlyList<RoomCardDto> items)
+    {
+        for (var i = 0; i < items.Count; i++)
+        {
+            var fresh = items[i];
+            var expectedBookmarked = _favouriteCoordinator?.IsFavourite(fresh.Id) ?? fresh.IsFavourite;
+            if (Rooms[i].IsBookmarked != expectedBookmarked)
+            {
+                return false;
+            }
+        }
+
+        return true;
+    }
+
+    private void Append(PagedResult<RoomCardDto> page, int pageNumber, bool trackFavourite = true, bool allowPaging = true)
     {
         foreach (var dto in page.Items)
         {
@@ -519,18 +655,22 @@ public partial class MainLandingPageModel : BasePageModel
             if (_loadedIds.Add(dto.Id))
             {
                 _loadedRooms.Add(dto);
-                Rooms.Add(ToCard(dto));
+                Rooms.Add(ToCard(dto, trackFavourite));
             }
         }
 
         _loadedPage = pageNumber;
-        _hasMorePages = page.Items.Count > 0 && (long)pageNumber * PageSize < page.TotalCount;
+        _hasMorePages = allowPaging && page.Items.Count > 0 && (long)pageNumber * PageSize < page.TotalCount;
         TotalRoomCount = page.TotalCount;
     }
 
-    private RoomCardDisplayModel ToCard(RoomCardDto dto)
+    private RoomCardDisplayModel ToCard(RoomCardDto dto, bool trackFavourite = true)
     {
-        _favouriteCoordinator?.TrackRoomState(dto.Id, dto.IsFavourite);
+        if (trackFavourite)
+        {
+            _favouriteCoordinator?.TrackRoomState(dto.Id, dto.IsFavourite);
+        }
+
         var isBookmarked = _favouriteCoordinator?.IsFavourite(dto.Id) ?? dto.IsFavourite;
 
         return new()
@@ -593,7 +733,7 @@ public partial class MainLandingPageModel : BasePageModel
     internal void OnCriteriaChanged(RoomSearchCriteria criteria)
     {
         RefreshFilterState();
-        _ = RunAsync(LoadRoomsAsync);
+        _ = LoadWithCacheAsync();
     }
 
     private void RefreshFilterState()

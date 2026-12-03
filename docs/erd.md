@@ -379,8 +379,9 @@ Separate file `roomtorentradar-cache.db3` in `FileSystem.AppDataDirectory`; sche
 
 | Table | Key | Content | Expiry |
 |---|---|---|---|
-| `CachedQueries` | `QueryKey` (hash of endpoint + params) | JSON payload of a page, `ETag`, `FetchedAtUtc` | first page of last 5 queries; 24 h |
-| `CachedRoomDetails` | `RoomId` | JSON `RoomDetailDto`, `ETag`, `FetchedAtUtc` | last 50 viewed; 7 days |
+| `CachedQueries` | `QueryKey` (SHA-256 of query URL; page 1 with `pageSize > 1` only) | JSON payload of a page, `ETag`, `FetchedAtUtc` | first page of last 5 queries; 24 h |
+| `CachedRoomDetails` | `(RoomId, CampusId)` | JSON `RoomDetailDto` (`DistanceKm` depends on campus), `ETag`, `FetchedAtUtc` | last 50 viewed; 7 days |
+| `CachedCampuses` | `Id` (singleton row `1`) | JSON `CampusDto[]`, `FetchedAtUtc` | 7 days |
 | `CachedFavourites` | `RoomId` | JSON `FavouriteDto` | mirror of server |
 | `PendingOperations` | `Id` | queued offline mutations (favourite add/remove, chat send) with `IdempotencyKey`, `CreatedAtUtc` | until sent |
 | `CompareTray` | `RoomId` | `Title`, `AddedAtUtc` (cached title supports offline 4th-room replace dialog) | — (BR-CPR-01) |

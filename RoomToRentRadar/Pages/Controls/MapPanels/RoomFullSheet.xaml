@@ -96,110 +96,122 @@
                    Text="{Binding ErrorMessage}"
                    IsVisible="{Binding IsNotFound}" />
 
-            <Grid RowDefinitions="*, Auto" IsVisible="{Binding IsContentVisible}">
-                <ScrollView>
-                    <VerticalStackLayout Spacing="0">
-                        <Grid HeightRequest="240"
-                              BackgroundColor="{AppThemeBinding Light={StaticResource SurfaceSubtleLight}, Dark={StaticResource SurfaceSubtleDark}}">
-                            <CarouselView ItemsSource="{Binding Photos}"
-                                          Position="{Binding CurrentPhotoIndexZeroBased, Mode=TwoWay}"
-                                          Loop="False"
-                                          IsVisible="{Binding HasPhotos}">
-                                <CarouselView.ItemTemplate>
-                                    <DataTemplate x:DataType="photos:PhotoDto">
-                                        <Image Source="{Binding MediumUrl}" Aspect="AspectFill" />
-                                    </DataTemplate>
-                                </CarouselView.ItemTemplate>
-                            </CarouselView>
-                            <Label Style="{StaticResource TextCaption}"
-                                   Text="{loc:LocalizedStrings RoomDetail_NoPhotos}"
-                                   HorizontalOptions="Center"
-                                   VerticalOptions="Center"
-                                   IsVisible="{Binding HasNoPhotos}" />
-                            <Border HorizontalOptions="End"
-                                    VerticalOptions="End"
-                                    Margin="{StaticResource PaddingMd}"
-                                    Padding="10,4"
-                                    StrokeThickness="0"
-                                    StrokeShape="RoundRectangle 999"
-                                    BackgroundColor="{StaticResource Scrim}"
-                                    IsVisible="{Binding HasPhotos}">
+            <Grid RowDefinitions="Auto, *, Auto" IsVisible="{Binding IsContentVisible}">
+                <feedback:OfflineBannerView Grid.Row="0"
+                                            IsVisible="{Binding IsOffline}" />
+                <Grid Grid.Row="1" RowDefinitions="*, Auto">
+                    <ScrollView Grid.Row="0">
+                        <VerticalStackLayout Spacing="0">
+                            <Grid HeightRequest="240"
+                                  BackgroundColor="{AppThemeBinding Light={StaticResource SurfaceSubtleLight}, Dark={StaticResource SurfaceSubtleDark}}">
+                                <CarouselView ItemsSource="{Binding Photos}"
+                                              Position="{Binding CurrentPhotoIndexZeroBased, Mode=TwoWay}"
+                                              Loop="False"
+                                              IsVisible="{Binding HasPhotos}">
+                                    <CarouselView.ItemTemplate>
+                                        <DataTemplate x:DataType="photos:PhotoDto">
+                                            <Image Source="{Binding MediumUrl}" Aspect="AspectFill" />
+                                        </DataTemplate>
+                                    </CarouselView.ItemTemplate>
+                                </CarouselView>
                                 <Label Style="{StaticResource TextCaption}"
-                                       TextColor="{StaticResource White}"
-                                       Text="{Binding PhotoCounterText}" />
-                            </Border>
-                        </Grid>
-
-                        <!-- Hidden here as well as inside: an empty section would still take its spacing. -->
-                        <detail:UnavailableBannerControl IsVisible="{Binding IsUnavailable}" />
-
-                        <VerticalStackLayout Padding="16,14,16,24" Spacing="{StaticResource Space16}">
-                            <VerticalStackLayout Spacing="{StaticResource Space4}">
-                                <Border HorizontalOptions="Start"
+                                       Text="{loc:LocalizedStrings RoomDetail_NoPhotos}"
+                                       HorizontalOptions="Center"
+                                       VerticalOptions="Center"
+                                       IsVisible="{Binding HasNoPhotos}" />
+                                <Border HorizontalOptions="End"
+                                        VerticalOptions="End"
+                                        Margin="{StaticResource PaddingMd}"
                                         Padding="10,4"
                                         StrokeThickness="0"
                                         StrokeShape="RoundRectangle 999"
-                                        BackgroundColor="{AppThemeBinding Light={StaticResource ActionAccentSubtleLight}, Dark={StaticResource ActionAccentSubtleDark}}">
-                                    <Border.Triggers>
-                                        <DataTrigger TargetType="Border" Binding="{Binding IsAvailable}" Value="False">
-                                            <Setter Property="BackgroundColor" Value="{AppThemeBinding Light={StaticResource StatusWarningSubtleLight}, Dark={StaticResource StatusWarningSubtleDark}}" />
-                                        </DataTrigger>
-                                    </Border.Triggers>
+                                        BackgroundColor="{StaticResource Scrim}"
+                                        IsVisible="{Binding HasPhotos}">
                                     <Label Style="{StaticResource TextCaption}"
-                                           FontFamily="{StaticResource FontFamilySemibold}"
-                                           TextColor="{AppThemeBinding Light={StaticResource StatusSuccessTextLight}, Dark={StaticResource StatusSuccessDark}}"
-                                           Text="{Binding StatusBadgeText}">
-                                        <Label.Triggers>
-                                            <DataTrigger TargetType="Label" Binding="{Binding IsAvailable}" Value="False">
-                                                <Setter Property="TextColor" Value="{AppThemeBinding Light={StaticResource StatusWarningTextLight}, Dark={StaticResource StatusWarningDark}}" />
-                                            </DataTrigger>
-                                        </Label.Triggers>
-                                    </Label>
+                                           TextColor="{StaticResource White}"
+                                           Text="{Binding PhotoCounterText}" />
                                 </Border>
-                                <HorizontalStackLayout Spacing="{StaticResource Space2}"
-                                                       IsVisible="{Binding IsAvailable}">
-                                    <Label Style="{StaticResource TextH1}" Text="{Binding PriceFormatted}" />
-                                    <Label Style="{StaticResource TextBodyLarge}"
-                                           VerticalOptions="End"
-                                           Text="{Binding PeriodFormatted}" />
-                                </HorizontalStackLayout>
-                                <Label Style="{StaticResource TextBodyMedium}"
-                                       Text="{Binding DepositFormatted}"
-                                       IsVisible="{Binding IsAvailable}" />
-                                <Label Style="{StaticResource TextBodyMedium}"
-                                       Text="{Binding UnavailableSummaryFormatted}"
-                                       IsVisible="{Binding IsUnavailable}" />
-                                <Label Style="{StaticResource TextCaption}" Text="{Binding UpdatedAgoText}" />
-                            </VerticalStackLayout>
+                            </Grid>
 
-                            <detail:SimilarRoomsCarouselControl IsVisible="{Binding HasSimilarRooms}" />
-                            <detail:RoomKeyFactsGridControl IsVisible="{Binding IsAvailable}" />
+                            <!-- Hidden here as well as inside: an empty section would still take its spacing. -->
+                            <detail:UnavailableBannerControl IsVisible="{Binding IsUnavailable}" />
 
-                            <Border IsVisible="{Binding ShowDescription}"
-                                    Padding="{StaticResource PaddingDefault}"
-                                    StrokeShape="RoundRectangle 12"
-                                    StrokeThickness="1"
-                                    Stroke="{AppThemeBinding Light={StaticResource BorderSubtleLight}, Dark={StaticResource BorderSubtleDark}}"
-                                    BackgroundColor="{AppThemeBinding Light={StaticResource SurfaceCardLight}, Dark={StaticResource SurfaceCardDark}}">
-                                <VerticalStackLayout Spacing="{StaticResource Space8}">
-                                    <Label Style="{StaticResource TextH3}"
-                                           Text="{loc:LocalizedStrings RoomDetail_Description}" />
-                                    <Label Style="{StaticResource TextBodyMedium}" Text="{Binding Description}" />
+                            <VerticalStackLayout Padding="16,14,16,24" Spacing="{StaticResource Space16}">
+                                <VerticalStackLayout Spacing="{StaticResource Space4}">
+                                    <Border HorizontalOptions="Start"
+                                            Padding="10,4"
+                                            StrokeThickness="0"
+                                            StrokeShape="RoundRectangle 999"
+                                            BackgroundColor="{AppThemeBinding Light={StaticResource ActionAccentSubtleLight}, Dark={StaticResource ActionAccentSubtleDark}}">
+                                        <Border.Triggers>
+                                            <DataTrigger TargetType="Border" Binding="{Binding IsAvailable}" Value="False">
+                                                <Setter Property="BackgroundColor" Value="{AppThemeBinding Light={StaticResource StatusWarningSubtleLight}, Dark={StaticResource StatusWarningSubtleDark}}" />
+                                            </DataTrigger>
+                                        </Border.Triggers>
+                                        <Label Style="{StaticResource TextCaption}"
+                                               FontFamily="{StaticResource FontFamilySemibold}"
+                                               TextColor="{AppThemeBinding Light={StaticResource StatusSuccessTextLight}, Dark={StaticResource StatusSuccessDark}}"
+                                               Text="{Binding StatusBadgeText}">
+                                            <Label.Triggers>
+                                                <DataTrigger TargetType="Label" Binding="{Binding IsAvailable}" Value="False">
+                                                    <Setter Property="TextColor" Value="{AppThemeBinding Light={StaticResource StatusWarningTextLight}, Dark={StaticResource StatusWarningDark}}" />
+                                                </DataTrigger>
+                                            </Label.Triggers>
+                                        </Label>
+                                    </Border>
+                                    <HorizontalStackLayout Spacing="{StaticResource Space2}"
+                                                           IsVisible="{Binding IsAvailable}">
+                                        <Label Style="{StaticResource TextH1}" Text="{Binding PriceFormatted}" />
+                                        <Label Style="{StaticResource TextBodyLarge}"
+                                               VerticalOptions="End"
+                                               Text="{Binding PeriodFormatted}" />
+                                    </HorizontalStackLayout>
+                                    <Label Style="{StaticResource TextBodyMedium}"
+                                           Text="{Binding DepositFormatted}"
+                                           IsVisible="{Binding IsAvailable}" />
+                                    <Label Style="{StaticResource TextBodyMedium}"
+                                           Text="{Binding UnavailableSummaryFormatted}"
+                                           IsVisible="{Binding IsUnavailable}" />
+                                    <Label Style="{StaticResource TextCaption}" Text="{Binding UpdatedAgoText}" />
                                 </VerticalStackLayout>
-                            </Border>
 
-                            <detail:MonthlyCostsCardControl IsVisible="{Binding IsAvailable}" />
-                            <detail:AmenitiesSectionControl IsVisible="{Binding IsAvailable}" />
-                            <detail:SafetySectionControl IsVisible="{Binding IsAvailable}" />
-                            <detail:HouseRulesSectionControl IsVisible="{Binding IsAvailable}" />
-                            <detail:LocationTravelTimesControl IsVisible="{Binding IsAvailable}" />
-                            <detail:LandlordBlockControl IsVisible="{Binding IsAvailable}" />
-                            <detail:ReportListingActionControl />
+                                <detail:SimilarRoomsCarouselControl IsVisible="{Binding HasSimilarRooms}" />
+                                <detail:RoomKeyFactsGridControl IsVisible="{Binding IsAvailable}" />
+
+                                <Border IsVisible="{Binding ShowDescription}"
+                                        Padding="{StaticResource PaddingDefault}"
+                                        StrokeShape="RoundRectangle 12"
+                                        StrokeThickness="1"
+                                        Stroke="{AppThemeBinding Light={StaticResource BorderSubtleLight}, Dark={StaticResource BorderSubtleDark}}"
+                                        BackgroundColor="{AppThemeBinding Light={StaticResource SurfaceCardLight}, Dark={StaticResource SurfaceCardDark}}">
+                                    <VerticalStackLayout Spacing="{StaticResource Space8}">
+                                        <Label Style="{StaticResource TextH3}"
+                                               Text="{loc:LocalizedStrings RoomDetail_Description}" />
+                                        <Label Style="{StaticResource TextBodyMedium}" Text="{Binding Description}" />
+                                    </VerticalStackLayout>
+                                </Border>
+
+                                <detail:MonthlyCostsCardControl IsVisible="{Binding IsAvailable}" />
+                                <detail:AmenitiesSectionControl IsVisible="{Binding IsAvailable}" />
+                                <detail:SafetySectionControl IsVisible="{Binding IsAvailable}" />
+                                <detail:HouseRulesSectionControl IsVisible="{Binding IsAvailable}" />
+                                <detail:LocationTravelTimesControl IsVisible="{Binding IsAvailable}" />
+                                <detail:LandlordBlockControl IsVisible="{Binding IsAvailable}" />
+                                <detail:ReportListingActionControl />
+                            </VerticalStackLayout>
                         </VerticalStackLayout>
-                    </VerticalStackLayout>
-                </ScrollView>
+                    </ScrollView>
+                    <feedback:ErrorRetryView Grid.Row="1"
+                                             Compact="True"
+                                             IsVisible="{Binding HasRefreshError}"
+                                             Margin="16,8"
+                                             Title="{loc:LocalizedStrings State_Error_Title}"
+                                             ErrorMessage="{Binding RefreshErrorMessage}"
+                                             RetryText="{loc:LocalizedStrings State_Retry}"
+                                             RetryCommand="{Binding RefreshCommand}" />
+                </Grid>
 
-                <detail:StickyBottomActionBarControl Grid.Row="1" />
+                <detail:StickyBottomActionBarControl Grid.Row="2" />
             </Grid>
         </Grid>
     </Grid>

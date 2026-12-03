@@ -11,6 +11,7 @@ using RoomToRentRadar.Ports.Contracts.Common;
 using RoomToRentRadar.Ports.Contracts.Requests.Rooms;
 using RoomToRentRadar.Ports.Contracts.Responses.Rooms;
 using RoomToRentRadar.Resources.Strings;
+using RoomToRentRadar.Services.Favourites.Core;
 using RoomToRentRadar.Services.Navigation.Core;
 using RoomToRentRadar.Services.Search.Core;
 
@@ -462,5 +463,208 @@ public class MainLandingPageModelTests
             Substitute.For<IRoomGateway>(),
             Substitute.For<INavigationService>(),
             store));
+    }
+
+    [Test]
+    public async Task InitializeAsync_WhenCacheExistsAndNetworkSlow_ShowsCacheImmediatelyWithoutSpinnerThenReplacesIfChanged()
+    {
+        var cacheReader = Substitute.For<ICachedRoomReader>();
+        var cachedPage = new PagedResult<RoomCardDto>([Room("cached-1") with { Title = "Cached Room" }], 1, 1, 20);
+        cacheReader.PeekFirstPageAsync(Arg.Any<RoomSearchRequest>(), Arg.Any<CancellationToken>()).Returns(cachedPage);
+
+        var tcs = new TaskCompletionSource<PagedResult<RoomCardDto>>(TaskCreationOptions.RunContinuationsAsynchronously);
+        _roomGateway.SearchRoomsAsync(Arg.Any<RoomSearchRequest>()).Returns(tcs.Task);
+
+        var model = new MainLandingPageModel(_roomGateway, _navigation, cachedRoomReader: cacheReader);
+        var initTask = model.InitializeAsync();
+
+        await WaitUntilAsync(() => model.Rooms.Count == 1);
+        Assert.Multiple(() =>
+        {
+            Assert.That(model.State, Is.EqualTo(ViewState.Content));
+            Assert.That(model.HasContent, Is.True);
+            Assert.That(model.IsLoading, Is.False);
+            Assert.That(model.IsRefreshing, Is.False);
+            Assert.That(model.Rooms[0].Title, Is.EqualTo("Cached Room"));
+        });
+
+        tcs.SetResult(new PagedResult<RoomCardDto>([Room("fresh-1") with { Title = "Fresh Room" }], 1, 1, 20));
+        await initTask;
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(model.State, Is.EqualTo(ViewState.Content));
+            Assert.That(model.Rooms.Select(r => r.Id), Is.EqualTo(new[] { "fresh-1" }));
+            Assert.That(model.Rooms[0].Title, Is.EqualTo("Fresh Room"));
+        });
+    }
+
+    [Test]
+    public async Task InitializeAsync_WhenCacheDataMatchesNetwork_KeepsExistingCardInstances()
+    {
+        var dto = Room("same-1") with { Title = "Same Room" };
+        var cacheReader = Substitute.For<ICachedRoomReader>();
+        cacheReader.PeekFirstPageAsync(Arg.Any<RoomSearchRequest>(), Arg.Any<CancellationToken>())
+            .Returns(new PagedResult<RoomCardDto>([dto], 25, 1, 20));
+        _roomGateway.SearchRoomsAsync(Arg.Any<RoomSearchRequest>())
+            .Returns(new PagedResult<RoomCardDto>([dto with { }], 25, 1, 20));
+
+        var model = new MainLandingPageModel(_roomGateway, _navigation, cachedRoomReader: cacheReader);
+        await model.InitializeAsync();
+
+        Assert.That(model.Rooms, Has.Count.EqualTo(1));
+        Assert.That(model.State, Is.EqualTo(ViewState.Content));
+        var cardBefore = model.Rooms[0];
+
+        // Switching criteria away and back wasn't needed; re-verify no unnecessary rebuild occurred on initial refresh
+        var changedEvents = 0;
+        model.Rooms.CollectionChanged += (_, _) => changedEvents++;
+        await model.RefreshCommand.ExecuteAsync(null);
+        Assert.That(changedEvents, Is.EqualTo(0));
+        Assert.That(ReferenceEquals(model.Rooms[0], cardBefore), Is.True);
+    }
+
+    [Test]
+    public async Task InitializeAsync_WhenCacheExistsAndOffline_KeepsCardsInOfflineStateAndLoadMoreDoesNotCallGateway()
+    {
+        var cacheReader = Substitute.For<ICachedRoomReader>();
+        cacheReader.PeekFirstPageAsync(Arg.Any<RoomSearchRequest>(), Arg.Any<CancellationToken>())
+            .Returns(new PagedResult<RoomCardDto>([Room("r1")], 40, 1, 20));
+        GatewayThrows(new ApiException("offline", 0, ApiErrorCodes.NetworkError));
+
+        var model = new MainLandingPageModel(_roomGateway, _navigation, cachedRoomReader: cacheReader);
+        await model.InitializeAsync();
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(model.State, Is.EqualTo(ViewState.Offline));
+            Assert.That(model.HasContent, Is.True);
+            Assert.That(model.Rooms.Select(r => r.Id), Is.EqualTo(new[] { "r1" }));
+        });
+
+        await model.LoadMoreCommand.ExecuteAsync(null);
+        await _roomGateway.Received(1).SearchRoomsAsync(Arg.Any<RoomSearchRequest>());
+        Assert.That(model.IsLoadingMore, Is.False);
+        Assert.That(model.IsLoadMoreFailed, Is.False);
+    }
+
+    [Test]
+    public async Task CriteriaChanged_WhenOfflineAndNoCacheForNewCriteria_ClearsOldCardsAndShowsErrorWithoutBanner()
+    {
+        var store = new SearchCriteriaStore();
+        var cacheReader = Substitute.For<ICachedRoomReader>();
+        cacheReader.PeekFirstPageAsync(Arg.Is<RoomSearchRequest>(r => r.Sort != "price_asc"), Arg.Any<CancellationToken>())
+            .Returns(new PagedResult<RoomCardDto>([Room("old-1")], 1, 1, 20));
+        cacheReader.PeekFirstPageAsync(Arg.Is<RoomSearchRequest>(r => r.Sort == "price_asc"), Arg.Any<CancellationToken>())
+            .Returns((PagedResult<RoomCardDto>?)null);
+
+        _roomGateway.SearchRoomsAsync(Arg.Is<RoomSearchRequest>(r => r.Sort != "price_asc"))
+            .Returns(new PagedResult<RoomCardDto>([Room("old-1")], 1, 1, 20));
+        _roomGateway.SearchRoomsAsync(Arg.Is<RoomSearchRequest>(r => r.Sort == "price_asc"))
+            .Returns(Task.FromException<PagedResult<RoomCardDto>>(new ApiException("offline", 0, ApiErrorCodes.NetworkError)));
+
+        var model = new MainLandingPageModel(_roomGateway, _navigation, store, cachedRoomReader: cacheReader);
+        await model.InitializeAsync();
+        Assert.That(model.Rooms.Select(r => r.Id), Is.EqualTo(new[] { "old-1" }));
+
+        store.SetSort("price_asc");
+        await WaitUntilAsync(() => model.State == ViewState.Error);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(model.State, Is.EqualTo(ViewState.Error));
+            Assert.That(model.HasContent, Is.False);
+            Assert.That(model.Rooms, Is.Empty);
+        });
+    }
+
+    [Test]
+    public async Task InitializeAsync_WhenBuiltFromCache_DoesNotCallTrackRoomState_WhileNetworkDoes()
+    {
+        var coordinator = Substitute.For<IFavouriteCoordinator>();
+        coordinator.IsFavourite("r1").Returns(true);
+
+        var cacheReader = Substitute.For<ICachedRoomReader>();
+        cacheReader.PeekFirstPageAsync(Arg.Any<RoomSearchRequest>(), Arg.Any<CancellationToken>())
+            .Returns(new PagedResult<RoomCardDto>([Room("r1") with { IsFavourite = false }], 1, 1, 20));
+
+        var tcs = new TaskCompletionSource<PagedResult<RoomCardDto>>(TaskCreationOptions.RunContinuationsAsynchronously);
+        _roomGateway.SearchRoomsAsync(Arg.Any<RoomSearchRequest>()).Returns(tcs.Task);
+
+        var model = new MainLandingPageModel(
+            _roomGateway,
+            _navigation,
+            favouriteCoordinator: coordinator,
+            cachedRoomReader: cacheReader);
+        var initTask = model.InitializeAsync();
+
+        await WaitUntilAsync(() => model.Rooms.Count == 1);
+        coordinator.DidNotReceive().TrackRoomState(Arg.Any<string>(), Arg.Any<bool>());
+        Assert.That(model.Rooms[0].IsBookmarked, Is.True);
+
+        tcs.SetResult(new PagedResult<RoomCardDto>([Room("r1") with { IsFavourite = true }], 1, 1, 20));
+        await initTask;
+
+        coordinator.Received(1).TrackRoomState("r1", true);
+        Assert.That(model.Rooms[0].IsBookmarked, Is.True);
+    }
+
+    [Test]
+    public async Task InitializeAsync_ReturningWhileOffline_KeepsLoadedPages()
+    {
+        var cacheReader = Substitute.For<ICachedRoomReader>();
+        cacheReader.PeekFirstPageAsync(Arg.Any<RoomSearchRequest>(), Arg.Any<CancellationToken>())
+            .Returns(new PagedResult<RoomCardDto>([Room("p1")], 40, 1, 20));
+        var offline = false;
+        _roomGateway.SearchRoomsAsync(Arg.Any<RoomSearchRequest>()).Returns(ci => offline
+            ? Task.FromException<PagedResult<RoomCardDto>>(new ApiException("offline", 0, ApiErrorCodes.NetworkError))
+            : Task.FromResult(new PagedResult<RoomCardDto>(
+                [Room("p" + ci.Arg<RoomSearchRequest>().PageNumber)], 40, ci.Arg<RoomSearchRequest>().PageNumber, 20)));
+
+        var model = new MainLandingPageModel(_roomGateway, _navigation, cachedRoomReader: cacheReader);
+        await model.InitializeAsync();
+        await model.LoadMoreCommand.ExecuteAsync(null);
+        offline = true;
+        await model.RefreshCommand.ExecuteAsync(null);
+
+        var changes = 0;
+        model.Rooms.CollectionChanged += (_, _) => changes++;
+        await model.InitializeAsync();
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(model.State, Is.EqualTo(ViewState.Offline));
+            Assert.That(model.Rooms.Select(r => r.Id), Is.EqualTo(new[] { "p1", "p2" }));
+            Assert.That(changes, Is.Zero);
+        });
+    }
+
+    [Test]
+    public async Task InitializeAsync_SameCriteriaWithoutCache_KeepsCardsWhileOffline()
+    {
+        var cacheReader = Substitute.For<ICachedRoomReader>();
+        GatewayReturnsRooms(Room("r1"));
+        var model = new MainLandingPageModel(_roomGateway, _navigation, cachedRoomReader: cacheReader);
+        await model.InitializeAsync();
+        GatewayThrows(new ApiException("offline", 0, ApiErrorCodes.NetworkError));
+        await model.RefreshCommand.ExecuteAsync(null);
+
+        await model.InitializeAsync();
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(model.State, Is.EqualTo(ViewState.Offline));
+            Assert.That(model.Rooms, Has.Count.EqualTo(1));
+        });
+    }
+
+    private static async Task WaitUntilAsync(Func<bool> condition, int timeoutMs = 2000)
+    {
+        var deadline = DateTime.UtcNow.AddMilliseconds(timeoutMs);
+        while (!condition() && DateTime.UtcNow < deadline)
+        {
+            await Task.Delay(10);
+        }
+        Assert.That(condition(), Is.True, "Timed out waiting for condition.");
     }
 }

@@ -57,11 +57,18 @@ namespace RoomToRentRadar
     		builder.Services.AddLogging(configure => configure.AddDebug());
 #endif
 
-            // Register Client Gateways (ADR-003 Decision 5 & NFR-05)
-            builder.Services.AddClientAdapters(ApiOptionsFactory.Create());
+            // Register Client Gateways (ADR-003 Decision 5 & NFR-05) and Offline Cache (ADR-004)
+            SQLitePCL.Batteries_V2.Init();
+            var apiOptions = ApiOptionsFactory.Create();
+            var cacheOptions = new CacheOptions(Path.Combine(FileSystem.AppDataDirectory, "roomtorentradar-cache.db3"));
+            builder.Services.AddClientAdapters(apiOptions);
+            builder.Services.AddOfflineCache(apiOptions, cacheOptions);
 
             // Core UI & Device Services
-            builder.Services.AddSingleton<ISessionStore, MauiSecureSessionStore>();
+            builder.Services.AddSingleton<MauiSecureSessionStore>();
+            builder.Services.AddSingleton<ISessionStore>(sp => new CacheClearingSessionStore(
+                sp.GetRequiredService<MauiSecureSessionStore>(),
+                sp.GetRequiredService<ICacheStore>()));
             builder.Services.AddSingleton<IAppSession, AppSession>();
             builder.Services.AddSingleton<INavigationService, NavigationService>();
             builder.Services.AddSingleton<IDeviceActions, MauiDeviceActions>();
@@ -83,7 +90,9 @@ namespace RoomToRentRadar
             builder.Services.AddSingleton<IFavouriteCoordinator, FavouriteCoordinator>();
 
             // Room comparison (US10 / T10.1): on-device SQLite tray + SkiaSharp PNG export.
-            builder.Services.AddSingleton<ICompareTrayStore, SqliteCompareTrayStore>();
+            builder.Services.AddSingleton<ICompareTrayStore>(sp => new SqliteCompareTrayStore(
+                cacheOptions.DatabasePath,
+                sp.GetService<ILogger<SqliteCompareTrayStore>>()));
             builder.Services.AddSingleton<ICompareTrayService, CompareTrayService>();
             builder.Services.AddSingleton<IComparisonImageRenderer, SkiaComparisonImageRenderer>();
             builder.Services.AddSingleton<IComparisonExportFileService, MauiComparisonExportFileService>();

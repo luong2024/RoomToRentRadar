@@ -8,8 +8,10 @@ public partial class BasePageModel : ObservableObject
 {
     private Func<Task<bool>>? _lastLoad;
     private bool _lastIsRefresh;
+    private bool _lastShowSpinner = true;
     private Func<Task<bool>>? _pendingLoad;
     private bool _pendingIsRefresh;
+    private bool _pendingShowSpinner = true;
     private bool _isRunning;
     private Exception? _lastException;
 
@@ -33,16 +35,18 @@ public partial class BasePageModel : ObservableObject
         _ = new WeakLocalizationSubscription<BasePageModel>(this, static target => target.OnLocalizationChanged());
     }
 
-    public async Task RunAsync(Func<Task<bool>> load, bool isRefresh = false)
+    public async Task RunAsync(Func<Task<bool>> load, bool isRefresh = false, bool showSpinner = true)
     {
         _lastLoad = load;
         _lastIsRefresh = isRefresh;
+        _lastShowSpinner = showSpinner;
 
         // Never drop a load: keep only the latest request and run it once the current one finishes (US04 AC2).
         if (_isRunning)
         {
             _pendingLoad = load;
             _pendingIsRefresh = isRefresh;
+            _pendingShowSpinner = showSpinner;
             return;
         }
 
@@ -53,7 +57,10 @@ public partial class BasePageModel : ObservableObject
         {
             if (isRefresh)
             {
-                IsRefreshing = true;
+                if (showSpinner)
+                {
+                    IsRefreshing = true;
+                }
             }
             else
             {
@@ -91,15 +98,17 @@ public partial class BasePageModel : ObservableObject
         {
             var pendingLoad = _pendingLoad;
             var pendingIsRefresh = _pendingIsRefresh;
+            var pendingShowSpinner = _pendingShowSpinner;
             _pendingLoad = null;
             _pendingIsRefresh = false;
-            await RunAsync(pendingLoad, pendingIsRefresh);
+            _pendingShowSpinner = true;
+            await RunAsync(pendingLoad, pendingIsRefresh, pendingShowSpinner);
         }
     }
 
     [RelayCommand]
     private Task RetryAsync() =>
-        _lastLoad is null ? Task.CompletedTask : RunAsync(_lastLoad, _lastIsRefresh);
+        _lastLoad is null ? Task.CompletedTask : RunAsync(_lastLoad, _lastIsRefresh, _lastShowSpinner);
 
     protected virtual void OnLanguageChanged()
     {
