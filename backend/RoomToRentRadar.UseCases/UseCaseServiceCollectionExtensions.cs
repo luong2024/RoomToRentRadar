@@ -1,6 +1,7 @@
 using Microsoft.Extensions.DependencyInjection;
 using RoomToRentRadar.Ports.Inbound;
 using RoomToRentRadar.UseCases.Auth;
+using RoomToRentRadar.UseCases.Chat;
 using RoomToRentRadar.UseCases.Favourites;
 using RoomToRentRadar.UseCases.Listings;
 using RoomToRentRadar.UseCases.Moderation;
@@ -34,6 +35,7 @@ public static class UseCaseServiceCollectionExtensions
         services.AddScoped<IListingManagementUseCase, ListingManagementService>();
         services.AddScoped<IListingPhotoWriter, ListingPhotoWriter>();
         services.AddScoped<IHouseRulesUseCase, HouseRulesService>();
+        services.AddScoped<IChatUseCase, ListingChatService>();
         services.AddScoped<ListingCandidatePageBuilder>();
 
         return services;

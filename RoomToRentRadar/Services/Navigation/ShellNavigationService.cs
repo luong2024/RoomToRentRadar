@@ -19,6 +19,15 @@ public sealed class ShellNavigationService : INavigationService
     public Task GoToRoomDetailAsync(Guid listingId)
         => NavigateAsync($"{AppRoutes.RoomDetail}?id={listingId}", DefaultAnimate);
 
+    public Task GoToListingChatAsync(Guid listingId)
+        => NavigateAsync($"{AppRoutes.ListingChat}?listingId={listingId}", DefaultAnimate);
+
+    public Task GoToChatConversationAsync(Guid conversationId)
+        => NavigateAsync($"{AppRoutes.ListingChat}?conversationId={conversationId}", DefaultAnimate);
+
+    public Task GoToChatInboxAsync()
+        => NavigateAsync(AppRoutes.ChatInbox, DefaultAnimate);
+
     public Task GoToLoginAsync()
         => NavigateAsync(AppRoutes.Login, DefaultAnimate);
 

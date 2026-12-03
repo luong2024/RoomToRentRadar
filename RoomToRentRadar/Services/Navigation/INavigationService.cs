@@ -41,5 +41,11 @@ public interface INavigationService
 
     Task GoToModerationReportReviewAsync(ModerationReportGroupItem group) => Task.CompletedTask;
 
+    Task GoToListingChatAsync(Guid listingId) => Task.CompletedTask;
+
+    Task GoToChatConversationAsync(Guid conversationId) => Task.CompletedTask;
+
+    Task GoToChatInboxAsync() => Task.CompletedTask;
+
     Task GoBackAsync();
 }

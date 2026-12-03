@@ -4,6 +4,7 @@ using Microsoft.Maui.Storage;
 using RoomToRentRadar.Constants;
 using RoomToRentRadar.Services;
 using RoomToRentRadar.Services.Auth;
+using RoomToRentRadar.Services.Chat;
 using RoomToRentRadar.Services.ErrorHandling;
 using RoomToRentRadar.Services.Interactions;
 using RoomToRentRadar.Services.Media;
@@ -58,6 +59,8 @@ public static class ServiceCollectionExtensions
         services.AddSingleton<ISavedAreaSearchStore>(provider => new FileSavedAreaSearchStore(
             FileSystem.AppDataDirectory, provider.GetRequiredService<IPreferences>()));
         services.AddSingleton<INavigationService, ShellNavigationService>();
+        services.AddApiClient<IChatApiClient, ChatApiClient>(TimeSpan.FromSeconds(25));
+        services.AddSingleton<IChatRealtimeClient, SignalRChatRealtimeClient>();
         return services;
     }
 
@@ -102,6 +105,10 @@ public static class ServiceCollectionExtensions
         services.AddTransient<ListingPhotoManagerPage>();
         services.AddTransient<MapSearchViewModel>();
         services.AddTransient<MapSearchPage>();
+        services.AddTransient<ListingChatViewModel>();
+        services.AddTransient<ListingChatPage>();
+        services.AddTransient<ChatInboxViewModel>();
+        services.AddTransient<ChatInboxPage>();
         return services;
     }
 

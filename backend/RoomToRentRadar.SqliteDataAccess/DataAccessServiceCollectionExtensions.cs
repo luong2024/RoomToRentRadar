@@ -38,6 +38,7 @@ public static class DataAccessServiceCollectionExtensions
         services.AddScoped<IListingManagementRepository, ListingManagementRepository>();
         services.AddScoped<IHouseRulesRepository, HouseRulesRepository>();
         services.AddScoped<INearbyAmenitiesCacheRepository, NearbyAmenitiesCacheRepository>();
+        services.AddScoped<IChatRepository, ChatRepository>();
 
         return services;
     }

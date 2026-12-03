@@ -34,6 +34,18 @@ public static class AuthenticationExtensions
                 };
                 options.Events = new JwtBearerEvents
                 {
+                    OnMessageReceived = context =>
+                    {
+                        var accessToken = context.Request.Query["access_token"];
+                        var path = context.HttpContext.Request.Path;
+                        if (!string.IsNullOrEmpty(accessToken) &&
+                            path.StartsWithSegments("/hubs", StringComparison.OrdinalIgnoreCase))
+                        {
+                            context.Token = accessToken;
+                        }
+
+                        return Task.CompletedTask;
+                    },
                     OnTokenValidated = async context =>
                     {
                         var token = GetRawToken(context);
@@ -101,14 +113,21 @@ public static class AuthenticationExtensions
 
     private static string? GetRawToken(TokenValidatedContext context)
     {
-        const string bearerPrefix = "Bearer ";
-        var header = context.Request.Headers.Authorization.ToString();
-        if (!header.StartsWith(bearerPrefix, StringComparison.OrdinalIgnoreCase))
+        if (context.SecurityToken is Microsoft.IdentityModel.JsonWebTokens.JsonWebToken jwt &&
+            !string.IsNullOrWhiteSpace(jwt.EncodedToken))
         {
-            return null;
+            return jwt.EncodedToken;
         }
 
-        var token = header[bearerPrefix.Length..].Trim();
-        return token.Length == 0 ? null : token;
+        const string bearerPrefix = "Bearer ";
+        var header = context.Request.Headers.Authorization.ToString();
+        if (header.StartsWith(bearerPrefix, StringComparison.OrdinalIgnoreCase))
+        {
+            var token = header[bearerPrefix.Length..].Trim();
+            return token.Length == 0 ? null : token;
+        }
+
+        var queryToken = context.Request.Query["access_token"].ToString().Trim();
+        return queryToken.Length == 0 ? null : queryToken;
     }
 }
