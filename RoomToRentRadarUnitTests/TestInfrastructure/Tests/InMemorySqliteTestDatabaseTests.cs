@@ -30,8 +30,8 @@ public class InMemorySqliteTestDatabaseTests
         {
             using var cmd = firstLease.Connection.CreateCommand();
             cmd.CommandText = """
-                INSERT INTO Campuses (Id, Name, Latitude, Longitude)
-                VALUES ('TEST_CAMPUS', 'Test Campus', 21.5851, 105.8066);
+                INSERT INTO Campuses (Id, Name, ShortName, Latitude, Longitude)
+                VALUES ('TEST_CAMPUS', 'Test Campus', 'TC', 21.5851, 105.8066);
                 """;
             cmd.ExecuteNonQuery();
         }
