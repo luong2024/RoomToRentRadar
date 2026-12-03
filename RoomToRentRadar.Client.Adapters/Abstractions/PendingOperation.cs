@@ -20,7 +20,12 @@ public sealed record PendingOperation(
     DateTimeOffset CreatedAtUtc,
     int Attempts);
 
-public sealed record PendingOperationDroppedEventArgs(
-    PendingOperation Operation,
-    HttpStatusCode StatusCode,
-    string? ErrorResourceKey);
+public sealed class PendingOperationDroppedEventArgs(
+    PendingOperation operation,
+    HttpStatusCode statusCode,
+    string? errorResourceKey) : EventArgs
+{
+    public PendingOperation Operation { get; } = operation;
+    public HttpStatusCode StatusCode { get; } = statusCode;
+    public string? ErrorResourceKey { get; } = errorResourceKey;
+}

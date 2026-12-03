@@ -141,14 +141,14 @@ public sealed class PendingOperationReplayer : IPendingOperationReplayer, IDispo
         {
             _logger?.LogWarning(ex, "Dropping queued {Kind} for room {RoomId} after 404 Not Found.", op.Kind, op.RoomId);
             await _queue.RemoveAsync(op.Id, generation, CancellationToken.None);
-            OperationDropped?.Invoke(this, new PendingOperationDroppedEventArgs(op, ex.StatusCode, ErrorResourceKey: null));
+            OperationDropped?.Invoke(this, new PendingOperationDroppedEventArgs(op, ex.StatusCode, null));
             return true;
         }
         catch (ApiException ex) when (ex.StatusCode == HttpStatusCode.Forbidden)
         {
             _logger?.LogWarning(ex, "Dropping queued {Kind} for room {RoomId} after 403 Forbidden.", op.Kind, op.RoomId);
             await _queue.RemoveAsync(op.Id, generation, CancellationToken.None);
-            OperationDropped?.Invoke(this, new PendingOperationDroppedEventArgs(op, ex.StatusCode, ErrorResourceKey: null));
+            OperationDropped?.Invoke(this, new PendingOperationDroppedEventArgs(op, ex.StatusCode, null));
             return true;
         }
         catch (Exception ex)

@@ -7,7 +7,8 @@ public enum FavouriteToggleOutcome
     Undone = 2,
     RequiresSignIn = 3,
     LimitExceeded = 4,
-    Failed = 5
+    Failed = 5,
+    QueuedOffline = 6
 }
 
 public sealed class FavouriteChangedEventArgs : EventArgs
