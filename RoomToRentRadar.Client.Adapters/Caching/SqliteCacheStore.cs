@@ -25,13 +25,11 @@ public sealed class SqliteCacheStore : ICacheStore
     private static readonly TimeSpan CampusTtl = TimeSpan.FromDays(7);
 
     private readonly string _databasePath;
-    private readonly string _connectionString;
     private readonly TimeProvider _timeProvider;
     private readonly ILogger<SqliteCacheStore>? _logger;
     private readonly SemaphoreSlim _gate = new(1, 1);
 
     private long _generation;
-    private bool _initialized;
 
     public SqliteCacheStore(
         CacheOptions options,
@@ -42,12 +40,6 @@ public sealed class SqliteCacheStore : ICacheStore
         options.Validate();
 
         _databasePath = options.DatabasePath;
-        _connectionString = new SqliteConnectionStringBuilder
-        {
-            DataSource = _databasePath,
-            Mode = SqliteOpenMode.ReadWriteCreate,
-            Pooling = false
-        }.ToString();
         _timeProvider = timeProvider ?? TimeProvider.System;
         _logger = logger;
     }
@@ -474,53 +466,17 @@ public sealed class SqliteCacheStore : ICacheStore
         }, cancellationToken);
     }
 
-    private async Task<TResult?> ExecuteWithCorruptionRecoveryAsync<TResult>(
+    private Task<TResult?> ExecuteWithCorruptionRecoveryAsync<TResult>(
         string operationName,
         Func<SqliteConnection, CancellationToken, Task<TResult?>> work,
         CancellationToken cancellationToken)
-    {
-        try
-        {
-            await using var connection = await OpenInitializedConnectionAsync(cancellationToken);
-            return await work(connection, cancellationToken);
-        }
-        catch (SqliteException ex)
-        {
-            _logger?.LogWarning(ex, "Offline cache {Operation} encountered SQLite error; recreating database.", operationName);
-            TryDeleteCorruptDatabaseFiles();
-            _initialized = false;
-
-            await using var recovered = await OpenInitializedConnectionAsync(cancellationToken);
-            return await work(recovered, cancellationToken);
-        }
-    }
-
-    private async Task<SqliteConnection> OpenInitializedConnectionAsync(CancellationToken cancellationToken)
-    {
-        var directory = Path.GetDirectoryName(_databasePath);
-        if (!string.IsNullOrWhiteSpace(directory))
-        {
-            Directory.CreateDirectory(directory);
-        }
-
-        var connection = new SqliteConnection(_connectionString);
-        try
-        {
-            await connection.OpenAsync(cancellationToken);
-            if (!_initialized)
-            {
-                await EnsureSchemaAsync(connection, cancellationToken);
-                _initialized = true;
-            }
-
-            return connection;
-        }
-        catch
-        {
-            await connection.DisposeAsync();
-            throw;
-        }
-    }
+        => SqliteCorruptionRecovery.ExecuteWithRecoveryAsync(
+            _databasePath,
+            EnsureSchemaAsync,
+            work,
+            _logger,
+            operationName,
+            cancellationToken);
 
     private static async Task EnsureSchemaAsync(SqliteConnection connection, CancellationToken cancellationToken)
     {
@@ -529,7 +485,7 @@ public sealed class SqliteCacheStore : ICacheStore
         var version = Convert.ToInt32(await pragmaCmd.ExecuteScalarAsync(cancellationToken), CultureInfo.InvariantCulture);
         if (version != 0 && version != SchemaVersion)
         {
-            throw new SqliteException($"Unexpected offline cache schema version {version}.", 11);
+            throw new SqliteException($"Unexpected offline cache schema version {version}.", SqliteCorruptionRecovery.SqliteCorruptErrorCode);
         }
 
         await using var schemaCmd = connection.CreateCommand();
@@ -556,29 +512,6 @@ public sealed class SqliteCacheStore : ICacheStore
             PRAGMA user_version = 1;
             """;
         await schemaCmd.ExecuteNonQueryAsync(cancellationToken);
-    }
-
-    private void TryDeleteCorruptDatabaseFiles()
-    {
-        try
-        {
-            SqliteConnection.ClearAllPools();
-            DeleteIfExists(_databasePath);
-            DeleteIfExists(_databasePath + "-wal");
-            DeleteIfExists(_databasePath + "-shm");
-        }
-        catch (Exception ex)
-        {
-            _logger?.LogWarning(ex, "Unable to delete corrupt offline cache files.");
-        }
-    }
-
-    private static void DeleteIfExists(string path)
-    {
-        if (File.Exists(path))
-        {
-            File.Delete(path);
-        }
     }
 
     private static string NormalizeCampusId(string? campusId)

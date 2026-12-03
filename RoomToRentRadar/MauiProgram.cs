@@ -90,7 +90,9 @@ namespace RoomToRentRadar
             builder.Services.AddSingleton<IFavouriteCoordinator, FavouriteCoordinator>();
 
             // Room comparison (US10 / T10.1): on-device SQLite tray + SkiaSharp PNG export.
-            builder.Services.AddSingleton<ICompareTrayStore, SqliteCompareTrayStore>();
+            builder.Services.AddSingleton<ICompareTrayStore>(sp => new SqliteCompareTrayStore(
+                cacheOptions.DatabasePath,
+                sp.GetService<ILogger<SqliteCompareTrayStore>>()));
             builder.Services.AddSingleton<ICompareTrayService, CompareTrayService>();
             builder.Services.AddSingleton<IComparisonImageRenderer, SkiaComparisonImageRenderer>();
             builder.Services.AddSingleton<IComparisonExportFileService, MauiComparisonExportFileService>();
