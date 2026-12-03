@@ -290,5 +290,8 @@
             <!-- 5. STICKY BOTTOM ACTION BAR (Price + Call / Zalo / Message / Disabled button) -->
             <detail:StickyBottomActionBarControl Grid.Row="2" />
         </Grid>
+
+        <!-- Pre-contact house rules summary sheet (US11 AC2, BR-HR-03) -->
+        <detail:HouseRulesContactSheetControl IsVisible="{Binding IsHouseRulesSheetOpen}" />
     </Grid>
 </ContentPage>

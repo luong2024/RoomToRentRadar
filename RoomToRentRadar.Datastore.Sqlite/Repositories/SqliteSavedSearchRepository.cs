@@ -13,7 +13,7 @@ namespace RoomToRentRadar.Datastore.Sqlite.Repositories;
 /// <summary>SQLite persistence for <see cref="SavedSearch"/> (erd.md §4.10, anti-IDOR ownership scoped).</summary>
 public sealed class SqliteSavedSearchRepository : ISavedSearchRepository
 {
-    private const string SelectColumns = """
+    internal const string SelectColumns = """
         Id, UserId, Name, CampusId, MinRentVnd, MaxRentVnd, MinAreaM2, MaxAreaM2,
         RoomTypes, MaxDistanceKm, SortBy, PolygonJson, AlertState, CreatedAtUtc, UpdatedAtUtc, Version
         """;
@@ -226,7 +226,7 @@ public sealed class SqliteSavedSearchRepository : ISavedSearchRepository
         cmd.Parameters.AddWithValue("@version", item.Version);
     }
 
-    private static SavedSearch MapSavedSearch(SqliteDataReader reader)
+    internal static SavedSearch MapSavedSearch(SqliteDataReader reader)
     {
         var id = reader.GetString(0);
         var userId = reader.GetString(1);

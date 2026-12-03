@@ -71,6 +71,7 @@
                             BackgroundColor="{AppThemeBinding Light={StaticResource SurfaceCardLight}, Dark={StaticResource SurfaceCardDark}}"
                             WidthRequest="56"
                             HeightRequest="48"
+                            Padding="0"
                             SemanticProperties.Description="Contact landlord on Zalo">
                         <Border.GestureRecognizers>
                             <TapGestureRecognizer Command="{Binding OpenZaloCommand}" />

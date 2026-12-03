@@ -271,7 +271,7 @@ public static class RoomDetailSectionMapper
             ? AppResources.GetString("HouseRule_ParkingUnavailable")
             : (!string.IsNullOrWhiteSpace(rules.ParkingRules)
                 ? rules.ParkingRules.Trim()
-                : AppResources.GetString("HouseRule_ParkingYard"));
+                : AppResources.GetString("HouseRule_ParkingAvailable"));
 
         list.Add(new HouseRuleItem(
             FluentUI.vehicle_car_20_regular,
@@ -297,6 +297,44 @@ public static class RoomDetailSectionMapper
         }
 
         return list;
+    }
+
+    public static HouseRulesSheetModel BuildHouseRulesSheet(
+        string landlordDisplayName,
+        HouseRulesDto rules,
+        CultureInfo? culture = null)
+    {
+        culture ??= CultureInfo.CurrentCulture;
+        string title = string.Format(culture, AppResources.GetString("HouseRulesSheet_Title"), landlordDisplayName.Trim());
+
+        string? quietHoursValue = !string.IsNullOrWhiteSpace(rules.QuietHoursStart)
+            && !string.IsNullOrWhiteSpace(rules.QuietHoursEnd)
+            ? $"{rules.QuietHoursStart.Trim()} – {rules.QuietHoursEnd.Trim()}"
+            : null;
+
+        string? curfewValue = !string.IsNullOrWhiteSpace(rules.CurfewTime)
+            ? rules.CurfewTime.Trim()
+            : null;
+
+        string guestsValue = rules.GuestPolicy switch
+        {
+            GuestPolicy.DaytimeOnly => AppResources.GetString("HouseRulesSheet_GuestsDaytimeOnly"),
+            GuestPolicy.Allowed => AppResources.GetString("HouseRulesSheet_GuestsAllowed"),
+            _ => AppResources.GetString("HouseRulesSheet_GuestsNotAllowed")
+        };
+        if (!string.IsNullOrWhiteSpace(rules.GuestPolicyNote))
+        {
+            guestsValue = $"{guestsValue} · {rules.GuestPolicyNote.Trim()}";
+        }
+
+        string cookingValue = rules.CookingPolicy switch
+        {
+            CookingPolicy.SharedKitchenOnly => AppResources.GetString("HouseRulesSheet_CookingShared"),
+            CookingPolicy.Allowed => AppResources.GetString("HouseRulesSheet_CookingInRoom"),
+            _ => AppResources.GetString("HouseRulesSheet_CookingNotAllowed")
+        };
+
+        return new HouseRulesSheetModel(title, quietHoursValue, curfewValue, guestsValue, cookingValue);
     }
 
     public static IReadOnlyList<CommuteModeItem> BuildCommuteItems(

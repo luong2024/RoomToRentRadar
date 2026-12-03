@@ -9,8 +9,11 @@ using RoomToRentRadar.Pages.Controls.Cards.Models;
 using RoomToRentRadar.Ports.Contracts.Common;
 using RoomToRentRadar.Ports.Contracts.Responses.Rooms;
 using RoomToRentRadar.Resources.Strings;
+using RoomToRentRadar.Services.Compare.Core;
+using RoomToRentRadar.Services.Device.Core;
 using RoomToRentRadar.Services.Favourites.Core;
 using RoomToRentRadar.Services.Navigation.Core;
+using RoomToRentRadar.Services.Notifications.Core;
 using RoomToRentRadar.Services.Search.Core;
 using ViewState = RoomToRentRadar.PageModels.Base.ViewState;
 
@@ -55,6 +58,9 @@ public partial class MainLandingPageModel : BasePageModel
     private readonly ISavedSearchDraftStore? _savedSearchDraftStore;
     private readonly IAppSession? _appSession;
     private readonly IFavouriteCoordinator? _favouriteCoordinator;
+    private readonly INotificationBadgeService? _notificationBadgeService;
+    private readonly ICompareTrayService? _compareTrayService;
+    private readonly IDeviceActions? _deviceActions;
     private readonly ICachedRoomReader? _cachedRoomReader;
 
     // The loaded results, kept so cards can be rebuilt in another language (US15).
@@ -178,6 +184,9 @@ public partial class MainLandingPageModel : BasePageModel
         ISavedSearchDraftStore? savedSearchDraftStore = null,
         IAppSession? appSession = null,
         IFavouriteCoordinator? favouriteCoordinator = null,
+        INotificationBadgeService? notificationBadgeService = null,
+        ICompareTrayService? compareTrayService = null,
+        IDeviceActions? deviceActions = null,
         ICachedRoomReader? cachedRoomReader = null)
     {
         _roomGateway = roomGateway ?? throw new ArgumentNullException(nameof(roomGateway));
@@ -186,6 +195,9 @@ public partial class MainLandingPageModel : BasePageModel
         _savedSearchDraftStore = savedSearchDraftStore;
         _appSession = appSession;
         _favouriteCoordinator = favouriteCoordinator;
+        _notificationBadgeService = notificationBadgeService;
+        _compareTrayService = compareTrayService;
+        _deviceActions = deviceActions;
         _cachedRoomReader = cachedRoomReader;
         if (_favouriteCoordinator is not null)
         {
@@ -193,6 +205,21 @@ public partial class MainLandingPageModel : BasePageModel
                 this,
                 _favouriteCoordinator,
                 static (target, args) => target.OnCoordinatorFavouriteChanged(args));
+        }
+
+        if (_notificationBadgeService is not null)
+        {
+            _ = new WeakNotificationBadgeSubscription(this, _notificationBadgeService);
+            HasUnreadNotifications = _notificationBadgeService.HasUnread;
+        }
+
+        if (_compareTrayService is not null)
+        {
+            _ = new WeakCompareTraySubscription<MainLandingPageModel>(
+                this,
+                _compareTrayService,
+                static target => target.SyncCompareState());
+            CompareCount = _compareTrayService.Count;
         }
 
         _ = new WeakCriteriaSubscription(this, _searchCriteriaStore);
@@ -247,6 +274,16 @@ public partial class MainLandingPageModel : BasePageModel
     public async Task InitializeAsync()
     {
         _favouriteCoordinator?.ClearPendingSignInRoom();
+        if (_notificationBadgeService is not null)
+        {
+            _ = _notificationBadgeService.RefreshUnreadCountAsync();
+        }
+
+        if (_compareTrayService is not null)
+        {
+            await _compareTrayService.EnsureLoadedAsync();
+            SyncCompareState();
+        }
 
         if (_savedSearchDraftStore?.ConsumeResumeAfterSignIn() == true)
         {
@@ -425,6 +462,24 @@ public partial class MainLandingPageModel : BasePageModel
         {
             await _navigation.RequireSignInAsync("//" + AppRoutes.Explore);
         }
+    }
+
+    [RelayCommand]
+    private async Task ToggleCompareAsync(string? roomId)
+    {
+        if (string.IsNullOrWhiteSpace(roomId) || _compareTrayService is null)
+        {
+            return;
+        }
+
+        var room = Rooms.FirstOrDefault(r => string.Equals(r.Id, roomId, StringComparison.Ordinal));
+        if (room is null)
+        {
+            return;
+        }
+
+        await CompareTrayInteractionHelper.ToggleWithReplacePromptAsync(
+            _compareTrayService, _deviceActions, room.Id, room.Title);
     }
 
     [RelayCommand]
@@ -622,6 +677,7 @@ public partial class MainLandingPageModel : BasePageModel
             ThumbnailUrl = dto.CoverThumbUrl ?? string.Empty,
             IsVerified = dto.IsVerified,
             IsBookmarked = isBookmarked,
+            IsInCompare = _compareTrayService?.Contains(dto.Id) ?? false,
             RoomType = dto.RoomType,
             Furnishing = dto.Furnishing,
             CampusName = _loadedCriteria?.CampusDisplayName ?? CampusName,
@@ -646,6 +702,24 @@ public partial class MainLandingPageModel : BasePageModel
             {
                 Rooms[i] = Rooms[i] with { IsBookmarked = e.IsFavourite };
                 break;
+            }
+        }
+    }
+
+    private void SyncCompareState()
+    {
+        if (_compareTrayService is null)
+        {
+            return;
+        }
+
+        CompareCount = _compareTrayService.Count;
+        for (var i = 0; i < Rooms.Count; i++)
+        {
+            var isInCompare = _compareTrayService.Contains(Rooms[i].Id);
+            if (Rooms[i].IsInCompare != isInCompare)
+            {
+                Rooms[i] = Rooms[i] with { IsInCompare = isInCompare };
             }
         }
     }
@@ -675,4 +749,31 @@ public partial class MainLandingPageModel : BasePageModel
 
     partial void OnTotalRoomCountChanged(int value) =>
         OnPropertyChanged(nameof(ResultCountText));
+
+    internal void OnUnreadCountChanged() =>
+        HasUnreadNotifications = _notificationBadgeService?.HasUnread ?? false;
+
+    private sealed class WeakNotificationBadgeSubscription
+    {
+        private readonly WeakReference<MainLandingPageModel> _target;
+        private readonly INotificationBadgeService _service;
+
+        public WeakNotificationBadgeSubscription(MainLandingPageModel target, INotificationBadgeService service)
+        {
+            _target = new WeakReference<MainLandingPageModel>(target);
+            _service = service;
+            _service.UnreadCountChanged += OnUnreadCountChanged;
+        }
+
+        private void OnUnreadCountChanged(object? sender, EventArgs e)
+        {
+            if (_target.TryGetTarget(out var target))
+            {
+                target.OnUnreadCountChanged();
+                return;
+            }
+
+            _service.UnreadCountChanged -= OnUnreadCountChanged;
+        }
+    }
 }

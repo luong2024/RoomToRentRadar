@@ -2,6 +2,7 @@ using CommunityToolkit.Maui.Alerts;
 using CommunityToolkit.Maui.Core;
 using RoomToRentRadar.Client.Adapters.Abstractions;
 using RoomToRentRadar.Services.Navigation.Core;
+using RoomToRentRadar.Services.Notifications.Core;
 using Font = Microsoft.Maui.Font;
 
 namespace RoomToRentRadar
@@ -10,12 +11,21 @@ namespace RoomToRentRadar
     {
         private readonly ISessionStore? _sessionStore;
         private readonly IAppSession? _appSession;
+        private readonly IPushRegistrationCoordinator? _pushRegistrationCoordinator;
+        private readonly INotificationBadgeService? _notificationBadgeService;
 
-        public AppShell(ISessionStore? sessionStore = null, IAppSession? appSession = null)
+        public AppShell(
+            ISessionStore? sessionStore = null,
+            IAppSession? appSession = null,
+            IPushRegistrationCoordinator? pushRegistrationCoordinator = null,
+            INotificationBadgeService? notificationBadgeService = null)
         {
             _sessionStore = sessionStore;
             // AppShell is created manually by App.CreateWindow, so fall back to platform DI (T00.15).
-            _appSession = appSession ?? IPlatformApplication.Current?.Services.GetService<IAppSession>();
+            var services = IPlatformApplication.Current?.Services;
+            _appSession = appSession ?? services?.GetService<IAppSession>();
+            _pushRegistrationCoordinator = pushRegistrationCoordinator ?? services?.GetService<IPushRegistrationCoordinator>();
+            _notificationBadgeService = notificationBadgeService ?? services?.GetService<INotificationBadgeService>();
             InitializeComponent();
 
             // Register modal/push routes
@@ -38,11 +48,17 @@ namespace RoomToRentRadar
             // Register real SavedSearchesPage (US07 / T07.1, SCR-SAVED-01)
             Routing.RegisterRoute(AppRoutes.SavedSearches, typeof(Pages.SavedSearchesPage));
 
+            // Register real NotificationsPage (US07 / T07.3, SCR-NOTI-01)
+            Routing.RegisterRoute(AppRoutes.Notifications, typeof(Pages.NotificationsPage));
+
             // Register real RoomGalleryPage (US03 / T03.2)
             Routing.RegisterRoute(AppRoutes.RoomGallery, typeof(Pages.RoomGalleryPage));
 
             // Register real ReportListingPage (US12 / T12.2, SCR-ROOM-04)
             Routing.RegisterRoute(AppRoutes.RoomReport, typeof(Pages.ReportListingPage));
+
+            // Register real ComparePage (US10 / T10.1, SCR-CMP-01)
+            Routing.RegisterRoute(AppRoutes.Compare, typeof(Pages.ComparePage));
 
             if (_appSession != null)
             {
@@ -68,8 +84,12 @@ namespace RoomToRentRadar
 
         private void OnSessionEnded(object? sender, EventArgs e)
         {
-            // SessionExpired fires from the thread pool; navigation must run on the UI thread (T00.15 AC-2).
-            MainThread.BeginInvokeOnMainThread(async () => await GoToAsync("//" + AppRoutes.Explore));
+            // SessionExpired fires from the thread pool; UI state updates and navigation must run on the UI thread (T00.15 AC-2).
+            MainThread.BeginInvokeOnMainThread(async () =>
+            {
+                _notificationBadgeService?.Clear();
+                await GoToAsync("//" + AppRoutes.Explore);
+            });
         }
 
         private async Task CheckInitialSessionAsync()
@@ -87,9 +107,22 @@ namespace RoomToRentRadar
                 // If the user already has a valid token, we stay on //explore.
                 // If on login route with a valid token, redirect to //explore.
                 bool hasValid = await _sessionStore.HasValidTokenAsync();
-                if (hasValid && CurrentState?.Location?.ToString()?.Contains("login") == true)
+                if (hasValid)
                 {
-                    await GoToAsync("//" + AppRoutes.Explore);
+                    if (_pushRegistrationCoordinator != null)
+                    {
+                        _ = _pushRegistrationCoordinator.SyncOnSignedInAsync();
+                    }
+
+                    if (_notificationBadgeService != null)
+                    {
+                        _ = _notificationBadgeService.RefreshUnreadCountAsync();
+                    }
+
+                    if (CurrentState?.Location?.ToString()?.Contains("login") == true)
+                    {
+                        await GoToAsync("//" + AppRoutes.Explore);
+                    }
                 }
             }
             catch

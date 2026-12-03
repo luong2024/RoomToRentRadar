@@ -68,12 +68,44 @@ public sealed class MockRoomGateway :
     public Task<ComparisonDto> CompareRoomsAsync(IReadOnlyList<string> roomIds, string? campusId = null, CancellationToken ct = default)
     {
         ArgumentNullException.ThrowIfNull(roomIds);
-        var campus = ResolveCampus(campusId);
-        var rooms = roomIds.Select(id =>
+        if (roomIds.Count is < 2 or > 3)
         {
-            var room = FindRoom(id);
+            throw new ApiException(
+                "Comparison requires between 2 and 3 room IDs.",
+                HttpStatusCode.BadRequest,
+                ProblemCodes.ValidationFailed);
+        }
+
+        var normalized = new List<string>(roomIds.Count);
+        var seen = new HashSet<string>(StringComparer.Ordinal);
+        foreach (var rawId in roomIds)
+        {
+            if (string.IsNullOrWhiteSpace(rawId))
+            {
+                throw new ApiException(
+                    "Room IDs cannot be empty or whitespace.",
+                    HttpStatusCode.BadRequest,
+                    ProblemCodes.ValidationFailed);
+            }
+
+            var trimmed = rawId.Trim();
+            if (!seen.Add(trimmed))
+            {
+                throw new ApiException(
+                    $"Duplicate room ID '{trimmed}' is not allowed in comparison.",
+                    HttpStatusCode.BadRequest,
+                    ProblemCodes.ValidationFailed);
+            }
+
+            normalized.Add(trimmed);
+        }
+
+        var campus = ResolveCampus(campusId);
+        var rooms = normalized.Select(id =>
+        {
+            var (room, status) = FindDetailRoom(id);
             return new CompareRoomDto(
-                room.Id, room.Title, null, ListingStatus.Available, room.MonthlyRentVnd, room.DepositVnd,
+                room.Id, room.Title, PhotosFor(room).FirstOrDefault()?.ThumbUrl, status, room.MonthlyRentVnd, room.DepositVnd,
                 room.AreaM2, room.RoomType, Distance(campus, room), AmenitiesFor(room),
                 SafetyScore(room), room.IsSafetyVerified, EstimatedMonthlyTotal(room));
         }).ToList();
