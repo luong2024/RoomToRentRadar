@@ -2156,4 +2156,13 @@
   <data name="AdminReport_Time_DaysAgo" xml:space="preserve">
     <value>{0} ngày trước</value>
   </data>
+  <data name="AdminReport_Checkbox_Checked" xml:space="preserve">
+    <value>Đã chọn</value>
+  </data>
+  <data name="AdminReport_Checkbox_Unchecked" xml:space="preserve">
+    <value>Chưa chọn</value>
+  </data>
+  <data name="AdminReport_OpenListing_Description" xml:space="preserve">
+    <value>Xem chi tiết tin đăng: {0}</value>
+  </data>
 </root>

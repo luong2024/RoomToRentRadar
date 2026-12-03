@@ -76,7 +76,8 @@
                             StrokeThickness="1"
                             Stroke="{AppThemeBinding Light={StaticResource BorderSubtleLight}, Dark={StaticResource BorderSubtleDark}}"
                             BackgroundColor="{AppThemeBinding Light={StaticResource SurfaceCardLight}, Dark={StaticResource SurfaceCardDark}}"
-                            Padding="12">
+                            Padding="12"
+                            SemanticProperties.Description="{Binding ListingSummaryAccessibilityText}">
                         <Border.GestureRecognizers>
                             <TapGestureRecognizer Command="{Binding OpenListingDetailCommand}" />
                         </Border.GestureRecognizers>
@@ -197,7 +198,8 @@
                             <!-- Radio 1: Dismiss -->
                             <Grid MinimumHeightRequest="48"
                                   ColumnDefinitions="20, *"
-                                  ColumnSpacing="12">
+                                  ColumnSpacing="12"
+                                  SemanticProperties.Description="{Binding DismissAccessibilityText}">
                                 <Grid.GestureRecognizers>
                                     <TapGestureRecognizer Command="{Binding SelectDismissCommand}" />
                                 </Grid.GestureRecognizers>
@@ -220,7 +222,8 @@
                             <!-- Radio 2: Take action -->
                             <Grid MinimumHeightRequest="48"
                                   ColumnDefinitions="20, *"
-                                  ColumnSpacing="12">
+                                  ColumnSpacing="12"
+                                  SemanticProperties.Description="{Binding TakeActionAccessibilityText}">
                                 <Grid.GestureRecognizers>
                                     <TapGestureRecognizer Command="{Binding SelectTakeActionCommand}" />
                                 </Grid.GestureRecognizers>
@@ -245,7 +248,8 @@
                                   MinimumHeightRequest="48"
                                   Padding="32,0,0,4"
                                   ColumnDefinitions="20, *"
-                                  ColumnSpacing="12">
+                                  ColumnSpacing="12"
+                                  SemanticProperties.Description="{Binding SuspendListingAccessibilityText}">
                                 <Grid.GestureRecognizers>
                                     <TapGestureRecognizer Command="{Binding ToggleSuspendListingCommand}" />
                                 </Grid.GestureRecognizers>
@@ -352,6 +356,7 @@
                         CornerRadius="12"
                         FontFamily="OpenSansSemibold"
                         FontSize="15"
+                        SemanticProperties.Description="{loc:LocalizedStrings Key=AdminReport_ResolveButton}"
                         BackgroundColor="{AppThemeBinding Light={StaticResource ActionPrimaryLight}, Dark={StaticResource ActionPrimaryDark}}"
                         TextColor="{AppThemeBinding Light={StaticResource TextInverseLight}, Dark={StaticResource TextInverseDark}}" />
 

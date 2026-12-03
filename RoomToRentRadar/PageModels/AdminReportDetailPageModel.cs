@@ -99,6 +99,7 @@ public sealed partial class AdminReportDetailPageModel : BasePageModel
     public partial bool IsOffline { get; set; }
 
     [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(ListingSummaryAccessibilityText))]
     public partial string RoomTitle { get; set; } = string.Empty;
 
     [ObservableProperty]
@@ -114,10 +115,13 @@ public sealed partial class AdminReportDetailPageModel : BasePageModel
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(IsDismissSelected))]
     [NotifyPropertyChangedFor(nameof(IsTakeActionSelected))]
+    [NotifyPropertyChangedFor(nameof(DismissAccessibilityText))]
+    [NotifyPropertyChangedFor(nameof(TakeActionAccessibilityText))]
     [NotifyPropertyChangedFor(nameof(CanSubmit))]
     public partial ReportResolution? SelectedResolution { get; set; }
 
     [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(SuspendListingAccessibilityText))]
     public partial bool SuspendListing { get; set; }
 
     [ObservableProperty]
@@ -169,6 +173,22 @@ public sealed partial class AdminReportDetailPageModel : BasePageModel
     public string ResolveButtonText => IsSubmitting
         ? string.Empty
         : AppResources.GetString("AdminReport_ResolveButton");
+
+    public string ListingSummaryAccessibilityText => string.Format(
+        CultureInfo.CurrentCulture,
+        AppResources.GetString("AdminReport_OpenListing_Description"),
+        RoomTitle);
+
+    public string DismissAccessibilityText => IsDismissSelected
+        ? $"{AppResources.GetString("AdminReport_Option_Dismiss")}, {AppResources.GetString("Campus_Row_Selected")}"
+        : AppResources.GetString("AdminReport_Option_Dismiss");
+
+    public string TakeActionAccessibilityText => IsTakeActionSelected
+        ? $"{AppResources.GetString("AdminReport_Option_TakeAction")}, {AppResources.GetString("Campus_Row_Selected")}"
+        : AppResources.GetString("AdminReport_Option_TakeAction");
+
+    public string SuspendListingAccessibilityText =>
+        $"{AppResources.GetString("AdminReport_SuspendListing")}, {AppResources.GetString(SuspendListing ? "AdminReport_Checkbox_Checked" : "AdminReport_Checkbox_Unchecked")}";
 
     public AdminReportDetailPageModel(
         IAdminGateway adminGateway,
@@ -357,6 +377,10 @@ public sealed partial class AdminReportDetailPageModel : BasePageModel
         OnPropertyChanged(nameof(HeaderTitle));
         OnPropertyChanged(nameof(NotePlaceholderText));
         OnPropertyChanged(nameof(ResolveButtonText));
+        OnPropertyChanged(nameof(ListingSummaryAccessibilityText));
+        OnPropertyChanged(nameof(DismissAccessibilityText));
+        OnPropertyChanged(nameof(TakeActionAccessibilityText));
+        OnPropertyChanged(nameof(SuspendListingAccessibilityText));
 
         if (_noteErrorKey is not null)
         {
