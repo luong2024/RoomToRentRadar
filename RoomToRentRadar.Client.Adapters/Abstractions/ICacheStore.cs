@@ -86,6 +86,11 @@ public interface ICacheStore
         long expectedGeneration,
         CancellationToken cancellationToken = default);
 
+    Task RemovePendingOperationForRoomAsync(
+        string roomId,
+        long expectedGeneration,
+        CancellationToken cancellationToken = default);
+
     Task IncrementPendingOperationAttemptAsync(
         string operationId,
         long expectedGeneration,

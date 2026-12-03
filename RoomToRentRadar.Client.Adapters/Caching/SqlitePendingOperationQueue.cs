@@ -4,14 +4,16 @@ namespace RoomToRentRadar.Client.Adapters.Caching;
 
 /// <summary>
 /// Persistent queue for offline favourite mutations backed by <see cref="ICacheStore"/> (erd.md §5).
-/// Tracks a generation-scoped in-memory state overlay so pages can apply pending add/remove state
-/// synchronously without blocking UI bindings.
+/// Tracks generation-scoped in-memory states and per-room write sequences so new online or offline
+/// actions supersede older queued rows—even if an older replay request is currently in flight.
 /// </summary>
 public sealed class SqlitePendingOperationQueue : IPendingOperationQueue, IDisposable
 {
     private readonly ICacheStore _cacheStore;
     private readonly Lock _snapshotGate = new();
     private readonly Dictionary<string, PendingOperationKind> _snapshot = new(StringComparer.Ordinal);
+    private readonly Dictionary<string, long> _roomSequences = new(StringComparer.Ordinal);
+    private readonly Dictionary<string, (PendingOperationKind Kind, long Seq)> _latestOnlineActions = new(StringComparer.Ordinal);
     private long _snapshotGeneration;
 
     public SqlitePendingOperationQueue(ICacheStore cacheStore)
@@ -25,72 +27,110 @@ public sealed class SqlitePendingOperationQueue : IPendingOperationQueue, IDispo
 
     public event EventHandler? QueueChanged;
 
-    public async Task<bool> EnqueueAddFavouriteAsync(string roomId, CancellationToken ct = default)
+    public Task<bool> EnqueueAddFavouriteAsync(string roomId, CancellationToken ct = default)
+        => EnqueueAsync(PendingOperationKind.AddFavourite, roomId, ct);
+
+    public Task<bool> EnqueueRemoveFavouriteAsync(string roomId, CancellationToken ct = default)
+        => EnqueueAsync(PendingOperationKind.RemoveFavourite, roomId, ct);
+
+    public async Task AcknowledgeOnlineOperationAsync(
+        PendingOperationKind completedKind,
+        string roomId,
+        long expectedGeneration,
+        CancellationToken ct = default)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(roomId);
         var normalizedRoomId = roomId.Trim();
-        var generation = _cacheStore.Generation;
 
-        var ok = await _cacheStore.EnqueuePendingOperationAsync(
-            PendingOperationKind.AddFavourite,
-            normalizedRoomId,
-            generation,
-            ct);
-
-        if (!ok)
-        {
-            return false;
-        }
-
+        bool shouldDeleteFromStore;
         lock (_snapshotGate)
         {
             SyncGenerationUnsafe();
-            if (_snapshotGeneration == generation)
+            if (_snapshotGeneration != expectedGeneration)
             {
-                _snapshot[normalizedRoomId] = PendingOperationKind.AddFavourite;
+                return;
             }
+
+            var nextSeq = _roomSequences.GetValueOrDefault(normalizedRoomId) + 1;
+            _roomSequences[normalizedRoomId] = nextSeq;
+            _latestOnlineActions[normalizedRoomId] = (completedKind, nextSeq);
+            _snapshot.Remove(normalizedRoomId);
+            shouldDeleteFromStore = true;
         }
 
-        QueueChanged?.Invoke(this, EventArgs.Empty);
-        return true;
+        if (shouldDeleteFromStore)
+        {
+            await _cacheStore.RemovePendingOperationForRoomAsync(normalizedRoomId, expectedGeneration, ct);
+            QueueChanged?.Invoke(this, EventArgs.Empty);
+        }
     }
 
-    public async Task<bool> EnqueueRemoveFavouriteAsync(string roomId, CancellationToken ct = default)
+    public long GetRoomSequence(string roomId)
     {
-        ArgumentException.ThrowIfNullOrWhiteSpace(roomId);
-        var normalizedRoomId = roomId.Trim();
-        var generation = _cacheStore.Generation;
-
-        var ok = await _cacheStore.EnqueuePendingOperationAsync(
-            PendingOperationKind.RemoveFavourite,
-            normalizedRoomId,
-            generation,
-            ct);
-
-        if (!ok)
+        if (string.IsNullOrWhiteSpace(roomId))
         {
-            return false;
+            return 0;
         }
 
         lock (_snapshotGate)
         {
             SyncGenerationUnsafe();
-            if (_snapshotGeneration == generation)
+            return _roomSequences.GetValueOrDefault(roomId.Trim());
+        }
+    }
+
+    public async Task<InFlightReplayResolution> ResolveAfterInFlightReplayAsync(
+        string operationId,
+        PendingOperationKind sentKind,
+        string roomId,
+        long sequenceBefore,
+        long expectedGeneration,
+        CancellationToken ct = default)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(operationId);
+        ArgumentException.ThrowIfNullOrWhiteSpace(roomId);
+        var normalizedRoomId = roomId.Trim();
+
+        PendingOperationKind? compensatingKind = null;
+        var superseded = false;
+        var stillActive = false;
+
+        lock (_snapshotGate)
+        {
+            SyncGenerationUnsafe();
+            if (_snapshotGeneration != expectedGeneration)
             {
-                if (_snapshot.TryGetValue(normalizedRoomId, out var existing)
-                    && existing == PendingOperationKind.AddFavourite)
+                return new InFlightReplayResolution(WasSuperseded: true, CompensatingKind: null);
+            }
+
+            var currentSeq = _roomSequences.GetValueOrDefault(normalizedRoomId);
+            if (currentSeq == sequenceBefore)
+            {
+                stillActive = true;
+            }
+            else
+            {
+                superseded = true;
+                if (!_snapshot.ContainsKey(normalizedRoomId)
+                    && _latestOnlineActions.TryGetValue(normalizedRoomId, out var latestOnline)
+                    && latestOnline.Seq == currentSeq
+                    && latestOnline.Kind != sentKind)
                 {
-                    _snapshot.Remove(normalizedRoomId);
-                }
-                else
-                {
-                    _snapshot[normalizedRoomId] = PendingOperationKind.RemoveFavourite;
+                    compensatingKind = latestOnline.Kind;
                 }
             }
         }
 
-        QueueChanged?.Invoke(this, EventArgs.Empty);
-        return true;
+        if (stillActive)
+        {
+            await _cacheStore.RemovePendingOperationAsync(operationId, expectedGeneration, ct);
+            await GetPendingAsync(ct);
+            QueueChanged?.Invoke(this, EventArgs.Empty);
+            return new InFlightReplayResolution(WasSuperseded: false, CompensatingKind: null);
+        }
+
+        await _cacheStore.RemovePendingOperationAsync(operationId, expectedGeneration, ct);
+        return new InFlightReplayResolution(superseded, compensatingKind);
     }
 
     public async Task<IReadOnlyList<PendingOperation>> GetPendingAsync(CancellationToken ct = default)
@@ -139,11 +179,53 @@ public sealed class SqlitePendingOperationQueue : IPendingOperationQueue, IDispo
 
     public void Dispose() => _cacheStore.Cleared -= OnCacheCleared;
 
+    private async Task<bool> EnqueueAsync(PendingOperationKind kind, string roomId, CancellationToken ct)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(roomId);
+        var normalizedRoomId = roomId.Trim();
+        var generation = _cacheStore.Generation;
+
+        // Bump sequence before awaiting SQLite so any concurrent in-flight replay detects the newer user intent immediately.
+        lock (_snapshotGate)
+        {
+            SyncGenerationUnsafe();
+            if (_snapshotGeneration == generation)
+            {
+                _roomSequences[normalizedRoomId] = _roomSequences.GetValueOrDefault(normalizedRoomId) + 1;
+            }
+        }
+
+        var ok = await _cacheStore.EnqueuePendingOperationAsync(
+            kind,
+            normalizedRoomId,
+            generation,
+            ct);
+
+        if (!ok)
+        {
+            return false;
+        }
+
+        lock (_snapshotGate)
+        {
+            SyncGenerationUnsafe();
+            if (_snapshotGeneration == generation)
+            {
+                _snapshot[normalizedRoomId] = kind;
+            }
+        }
+
+        QueueChanged?.Invoke(this, EventArgs.Empty);
+        return true;
+    }
+
     private void OnCacheCleared(object? sender, EventArgs e)
     {
         lock (_snapshotGate)
         {
             _snapshot.Clear();
+            _roomSequences.Clear();
+            _latestOnlineActions.Clear();
             _snapshotGeneration = _cacheStore.Generation;
         }
 
@@ -156,6 +238,8 @@ public sealed class SqlitePendingOperationQueue : IPendingOperationQueue, IDispo
         if (_snapshotGeneration != current)
         {
             _snapshot.Clear();
+            _roomSequences.Clear();
+            _latestOnlineActions.Clear();
             _snapshotGeneration = current;
         }
     }

@@ -52,8 +52,8 @@ public class SqliteCacheStoreFavouritesTests
         }
     }
 
-    [Test] // T17
-    public async Task Queue_AddThenRemoveSameRoomCancelsOut_AndOtherOpsPersistAcrossRestart()
+    [Test] // T17 (Round 1 P1 rule: latest operation replaces previous; no cancel-out)
+    public async Task Queue_AddThenRemoveSameRoomReplacesWithRemove_AndOtherOpsPersistAcrossRestart()
     {
         var store1 = new SqliteCacheStore(new CacheOptions(_dbPath), _clock);
         using var queue1 = new SqlitePendingOperationQueue(store1);
@@ -76,10 +76,16 @@ public class SqliteCacheStoreFavouritesTests
         using var queue2 = new SqlitePendingOperationQueue(store2);
         var pending = await queue2.GetPendingAsync();
 
-        Assert.That(pending, Has.Count.EqualTo(1));
-        Assert.That(pending[0].RoomId, Is.EqualTo("room-b"));
-        Assert.That(pending[0].Kind, Is.EqualTo(PendingOperationKind.AddFavourite));
-        Assert.That(pending[0].IdempotencyKey, Is.Not.Empty);
+        Assert.That(pending, Has.Count.EqualTo(2));
+        Assert.Multiple(() =>
+        {
+            Assert.That(pending[0].RoomId, Is.EqualTo("room-a"));
+            Assert.That(pending[0].Kind, Is.EqualTo(PendingOperationKind.RemoveFavourite));
+            Assert.That(pending[0].IdempotencyKey, Is.Not.Empty);
+            Assert.That(pending[1].RoomId, Is.EqualTo("room-b"));
+            Assert.That(pending[1].Kind, Is.EqualTo(PendingOperationKind.AddFavourite));
+            Assert.That(pending[1].IdempotencyKey, Is.Not.Empty);
+        });
     }
 
     [Test] // T18

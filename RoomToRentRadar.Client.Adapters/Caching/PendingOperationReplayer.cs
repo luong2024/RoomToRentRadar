@@ -96,24 +96,34 @@ public sealed class PendingOperationReplayer : IPendingOperationReplayer, IDispo
         HashSet<string> failedIdsThisPass,
         CancellationToken ct)
     {
+        var sequenceBefore = _queue.GetRoomSequence(op.RoomId);
+
         try
         {
-            if (op.Kind == PendingOperationKind.AddFavourite)
-            {
-                await _favouriteGateway.AddFavouriteAsync(op.RoomId, ct);
-            }
-            else
-            {
-                await _favouriteGateway.RemoveFavouriteAsync(op.RoomId, ct);
-            }
+            await SendOperationAsync(op.Kind, op.RoomId, ct);
 
             if (_queue.CurrentGeneration != generation)
             {
                 return false;
             }
 
-            await _queue.RemoveAsync(op.Id, generation, CancellationToken.None);
-            OperationSynced?.Invoke(this, EventArgs.Empty);
+            var resolution = await _queue.ResolveAfterInFlightReplayAsync(
+                op.Id,
+                op.Kind,
+                op.RoomId,
+                sequenceBefore,
+                generation,
+                CancellationToken.None);
+
+            if (resolution.WasSuperseded && resolution.CompensatingKind is { } compensatingKind)
+            {
+                await SendCompensatingAsync(compensatingKind, op.RoomId, generation, ct);
+            }
+            else if (!resolution.WasSuperseded)
+            {
+                OperationSynced?.Invoke(this, EventArgs.Empty);
+            }
+
             return true;
         }
         catch (OperationCanceledException) when (ct.IsCancellationRequested)
@@ -133,22 +143,34 @@ public sealed class PendingOperationReplayer : IPendingOperationReplayer, IDispo
         catch (ApiException ex) when (ex.StatusCode == HttpStatusCode.Conflict)
         {
             _logger?.LogWarning(ex, "Dropping queued {Kind} for room {RoomId} after 409 Conflict.", op.Kind, op.RoomId);
-            await _queue.RemoveAsync(op.Id, generation, CancellationToken.None);
-            OperationDropped?.Invoke(this, new PendingOperationDroppedEventArgs(op, ex.StatusCode, "Fav_Error_LimitReached"));
+            if (_queue.GetRoomSequence(op.RoomId) == sequenceBefore)
+            {
+                await _queue.RemoveAsync(op.Id, generation, CancellationToken.None);
+                OperationDropped?.Invoke(this, new PendingOperationDroppedEventArgs(op, ex.StatusCode, "Fav_Error_LimitReached"));
+            }
+
             return true;
         }
         catch (ApiException ex) when (ex.StatusCode == HttpStatusCode.NotFound)
         {
             _logger?.LogWarning(ex, "Dropping queued {Kind} for room {RoomId} after 404 Not Found.", op.Kind, op.RoomId);
-            await _queue.RemoveAsync(op.Id, generation, CancellationToken.None);
-            OperationDropped?.Invoke(this, new PendingOperationDroppedEventArgs(op, ex.StatusCode, null));
+            if (_queue.GetRoomSequence(op.RoomId) == sequenceBefore)
+            {
+                await _queue.RemoveAsync(op.Id, generation, CancellationToken.None);
+                OperationDropped?.Invoke(this, new PendingOperationDroppedEventArgs(op, ex.StatusCode, null));
+            }
+
             return true;
         }
         catch (ApiException ex) when (ex.StatusCode == HttpStatusCode.Forbidden)
         {
             _logger?.LogWarning(ex, "Dropping queued {Kind} for room {RoomId} after 403 Forbidden.", op.Kind, op.RoomId);
-            await _queue.RemoveAsync(op.Id, generation, CancellationToken.None);
-            OperationDropped?.Invoke(this, new PendingOperationDroppedEventArgs(op, ex.StatusCode, null));
+            if (_queue.GetRoomSequence(op.RoomId) == sequenceBefore)
+            {
+                await _queue.RemoveAsync(op.Id, generation, CancellationToken.None);
+                OperationDropped?.Invoke(this, new PendingOperationDroppedEventArgs(op, ex.StatusCode, null));
+            }
+
             return true;
         }
         catch (Exception ex)
@@ -157,6 +179,45 @@ public sealed class PendingOperationReplayer : IPendingOperationReplayer, IDispo
             failedIdsThisPass.Add(op.Id);
             await _queue.MarkAttemptAsync(op.Id, generation, CancellationToken.None);
             return true;
+        }
+    }
+
+    private Task SendOperationAsync(PendingOperationKind kind, string roomId, CancellationToken ct) =>
+        kind == PendingOperationKind.AddFavourite
+            ? _favouriteGateway.AddFavouriteAsync(roomId, ct)
+            : _favouriteGateway.RemoveFavouriteAsync(roomId, ct);
+
+    private async Task SendCompensatingAsync(
+        PendingOperationKind compensatingKind,
+        string roomId,
+        long generation,
+        CancellationToken ct)
+    {
+        if (_queue.CurrentGeneration != generation)
+        {
+            return;
+        }
+
+        try
+        {
+            await SendOperationAsync(compensatingKind, roomId, ct);
+            OperationSynced?.Invoke(this, EventArgs.Empty);
+        }
+        catch (ApiException ex) when (ex.IsNetworkError)
+        {
+            _logger?.LogInformation(ex, "Compensating replay hit network error for room {RoomId}; re-queueing final intent {Kind}.", roomId, compensatingKind);
+            if (compensatingKind == PendingOperationKind.AddFavourite)
+            {
+                await _queue.EnqueueAddFavouriteAsync(roomId, CancellationToken.None);
+            }
+            else
+            {
+                await _queue.EnqueueRemoveFavouriteAsync(roomId, CancellationToken.None);
+            }
+        }
+        catch (Exception ex)
+        {
+            _logger?.LogWarning(ex, "Compensating replay failed for room {RoomId} ({Kind}).", roomId, compensatingKind);
         }
     }
 

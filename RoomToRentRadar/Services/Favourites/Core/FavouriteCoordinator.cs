@@ -25,6 +25,7 @@ public sealed class FavouriteCoordinator : IFavouriteCoordinator, IDisposable
 
     private readonly Lock _gate = new();
     private readonly HashSet<string> _favouriteIds = new(StringComparer.Ordinal);
+    private readonly HashSet<string> _removedInSession = new(StringComparer.Ordinal);
     private readonly HashSet<string> _pendingAdds = new(StringComparer.Ordinal);
     private readonly HashSet<string> _pendingDeletes = new(StringComparer.Ordinal);
     private PendingRemoval? _pendingRemoval;
@@ -136,6 +137,61 @@ public sealed class FavouriteCoordinator : IFavouriteCoordinator, IDisposable
         }
     }
 
+    public void MergeCachedFavouriteSet(IEnumerable<string> cachedRoomIds)
+    {
+        ArgumentNullException.ThrowIfNull(cachedRoomIds);
+
+        var pending = _pendingQueue?.GetPendingStatesSnapshot();
+        lock (_gate)
+        {
+            // Cached items hydrate unvisited rooms without erasing or reversing states known in the live session (P4).
+            foreach (var id in cachedRoomIds)
+            {
+                if (string.IsNullOrWhiteSpace(id)
+                    || _removedInSession.Contains(id)
+                    || IsPendingRemovalUnsafe(id)
+                    || (pending is not null
+                        && pending.TryGetValue(id, out var pendingKind)
+                        && pendingKind == PendingOperationKind.RemoveFavourite))
+                {
+                    continue;
+                }
+
+                _favouriteIds.Add(id);
+            }
+
+            if (pending is not null)
+            {
+                foreach (var entry in pending)
+                {
+                    if (entry.Value == PendingOperationKind.AddFavourite
+                        && !IsPendingRemovalUnsafe(entry.Key))
+                    {
+                        _removedInSession.Remove(entry.Key);
+                        _favouriteIds.Add(entry.Key);
+                    }
+                    else if (entry.Value == PendingOperationKind.RemoveFavourite)
+                    {
+                        _favouriteIds.Remove(entry.Key);
+                    }
+                }
+            }
+        }
+    }
+
+    public bool IsRemovedInSession(string roomId)
+    {
+        if (string.IsNullOrWhiteSpace(roomId))
+        {
+            return false;
+        }
+
+        lock (_gate)
+        {
+            return _removedInSession.Contains(roomId);
+        }
+    }
+
     public void ReplaceFavouriteSet(IEnumerable<string> favouriteRoomIds)
     {
         ArgumentNullException.ThrowIfNull(favouriteRoomIds);
@@ -144,6 +200,7 @@ public sealed class FavouriteCoordinator : IFavouriteCoordinator, IDisposable
         lock (_gate)
         {
             _favouriteIds.Clear();
+            _removedInSession.Clear();
             foreach (var id in favouriteRoomIds)
             {
                 if (!string.IsNullOrWhiteSpace(id))
@@ -375,11 +432,13 @@ public sealed class FavouriteCoordinator : IFavouriteCoordinator, IDisposable
         lock (_gate)
         {
             _pendingAdds.Add(roomId);
+            _removedInSession.Remove(roomId);
             _favouriteIds.Add(roomId);
         }
 
         RaiseFavouriteChanged(roomId, isFavourite: true);
 
+        var generation = _pendingQueue?.CurrentGeneration ?? 0;
         try
         {
             if (_pendingQueue is not null && _connectivity is { IsOnline: false })
@@ -388,6 +447,15 @@ public sealed class FavouriteCoordinator : IFavouriteCoordinator, IDisposable
             }
 
             await _gateway.AddFavouriteAsync(roomId, ct);
+            if (_pendingQueue is not null)
+            {
+                await _pendingQueue.AcknowledgeOnlineOperationAsync(
+                    PendingOperationKind.AddFavourite,
+                    roomId,
+                    generation,
+                    CancellationToken.None);
+            }
+
             return FavouriteToggleOutcome.Added;
         }
         catch (ApiException ex) when (ex.IsNetworkError && _pendingQueue is not null)
@@ -468,18 +536,42 @@ public sealed class FavouriteCoordinator : IFavouriteCoordinator, IDisposable
 
     private async Task CommitRemovalAsync(string roomId, CancellationToken ct)
     {
+        var generation = _pendingQueue?.CurrentGeneration ?? 0;
         try
         {
             if (_pendingQueue is not null && _connectivity is { IsOnline: false })
             {
+                lock (_gate)
+                {
+                    _removedInSession.Add(roomId);
+                }
+
                 await EnqueueOfflineRemoveAsync(roomId);
                 return;
             }
 
             await _gateway.RemoveFavouriteAsync(roomId, ct);
+            lock (_gate)
+            {
+                _removedInSession.Add(roomId);
+            }
+
+            if (_pendingQueue is not null)
+            {
+                await _pendingQueue.AcknowledgeOnlineOperationAsync(
+                    PendingOperationKind.RemoveFavourite,
+                    roomId,
+                    generation,
+                    CancellationToken.None);
+            }
         }
         catch (ApiException ex) when (ex.IsNetworkError && _pendingQueue is not null)
         {
+            lock (_gate)
+            {
+                _removedInSession.Add(roomId);
+            }
+
             await EnqueueOfflineRemoveAsync(roomId);
         }
         catch (OperationCanceledException)
@@ -533,6 +625,7 @@ public sealed class FavouriteCoordinator : IFavouriteCoordinator, IDisposable
     {
         lock (_gate)
         {
+            _removedInSession.Remove(roomId);
             _favouriteIds.Add(roomId);
         }
 
@@ -582,6 +675,7 @@ public sealed class FavouriteCoordinator : IFavouriteCoordinator, IDisposable
             lock (_gate)
             {
                 _favouriteIds.Clear();
+                _removedInSession.Clear();
                 pending = _pendingRemoval;
                 _pendingRemoval = null;
             }

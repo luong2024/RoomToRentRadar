@@ -471,15 +471,6 @@ public sealed class SqliteCacheStore : ICacheStore
             {
                 await using var transaction = (SqliteTransaction)await connection.BeginTransactionAsync(ct);
 
-                string? existingKind = null;
-                await using (var select = connection.CreateCommand())
-                {
-                    select.Transaction = transaction;
-                    select.CommandText = "SELECT Kind FROM PendingOperations WHERE RoomId = $roomId;";
-                    select.Parameters.AddWithValue("$roomId", normalizedRoomId);
-                    existingKind = await select.ExecuteScalarAsync(ct) as string;
-                }
-
                 await using (var delete = connection.CreateCommand())
                 {
                     delete.Transaction = transaction;
@@ -488,17 +479,13 @@ public sealed class SqliteCacheStore : ICacheStore
                     await delete.ExecuteNonQueryAsync(ct);
                 }
 
-                // Adding offline then removing offline leaves zero net change on the server.
-                var cancelsOut = kind == PendingOperationKind.RemoveFavourite
-                    && string.Equals(existingKind, nameof(PendingOperationKind.AddFavourite), StringComparison.Ordinal);
+                // Latest offline operation replaces any prior queued operation for this room (no cancel-out).
+                var nowText = FormatUtc(_timeProvider.GetUtcNow());
+                var operationId = Guid.NewGuid().ToString("N");
+                var idempotencyKey = Guid.NewGuid().ToString("N");
 
-                if (!cancelsOut)
+                await using (var insert = connection.CreateCommand())
                 {
-                    var nowText = FormatUtc(_timeProvider.GetUtcNow());
-                    var operationId = Guid.NewGuid().ToString("N");
-                    var idempotencyKey = Guid.NewGuid().ToString("N");
-
-                    await using var insert = connection.CreateCommand();
                     insert.Transaction = transaction;
                     insert.CommandText = """
                         INSERT INTO PendingOperations (Id, Kind, RoomId, IdempotencyKey, CreatedAtUtc, Attempts)
@@ -576,6 +563,26 @@ public sealed class SqliteCacheStore : ICacheStore
                 await using var command = connection.CreateCommand();
                 command.CommandText = "DELETE FROM PendingOperations WHERE Id = $id;";
                 command.Parameters.AddWithValue("$id", operationId);
+                await command.ExecuteNonQueryAsync(ct);
+            },
+            cancellationToken);
+    }
+
+    public Task RemovePendingOperationForRoomAsync(
+        string roomId,
+        long expectedGeneration,
+        CancellationToken cancellationToken = default)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(roomId);
+
+        return ExecuteWriteAsync(
+            "RemovePendingOperationForRoom",
+            expectedGeneration,
+            async (connection, ct) =>
+            {
+                await using var command = connection.CreateCommand();
+                command.CommandText = "DELETE FROM PendingOperations WHERE RoomId = $roomId;";
+                command.Parameters.AddWithValue("$roomId", roomId.Trim());
                 await command.ExecuteNonQueryAsync(ct);
             },
             cancellationToken);
