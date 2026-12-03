@@ -8,6 +8,7 @@ using RoomToRentRadar.Client.Adapters.Caching;
 using RoomToRentRadar.Client.Adapters.Session;
 using RoomToRentRadar.DeviceAdapters;
 using RoomToRentRadar.Services;
+using RoomToRentRadar.Services.Compare.Core;
 using RoomToRentRadar.Services.Device.Core;
 using RoomToRentRadar.Services.Favourites.Core;
 using RoomToRentRadar.Services.Maps.Core;
@@ -67,6 +68,7 @@ namespace RoomToRentRadar
             builder.Services.AddSingleton<ISearchCriteriaStore, SearchCriteriaStore>();
             builder.Services.AddSingleton<ISavedSearchDraftStore, SavedSearchDraftStore>();
             builder.Services.AddSingleton<IPreferencesStore, MauiPreferencesStore>();
+            builder.Services.AddSingleton<IHouseRulesAcknowledgement, HouseRulesAcknowledgement>();
             builder.Services.AddSingleton<ICampusSelectionService, CampusSelectionService>();
             builder.Services.AddSingleton<CampusSearchBridge>();
             builder.Services.AddSingleton<ILocationService, MauiLocationService>();
@@ -79,6 +81,12 @@ namespace RoomToRentRadar
             builder.Services.AddSingleton<IDelayProvider, SystemDelayProvider>();
             builder.Services.AddSingleton<IFavouriteFeedbackService, MauiFavouriteFeedbackService>();
             builder.Services.AddSingleton<IFavouriteCoordinator, FavouriteCoordinator>();
+
+            // Room comparison (US10 / T10.1): on-device SQLite tray + SkiaSharp PNG export.
+            builder.Services.AddSingleton<ICompareTrayStore, SqliteCompareTrayStore>();
+            builder.Services.AddSingleton<ICompareTrayService, CompareTrayService>();
+            builder.Services.AddSingleton<IComparisonImageRenderer, SkiaComparisonImageRenderer>();
+            builder.Services.AddSingleton<IComparisonExportFileService, MauiComparisonExportFileService>();
 
             // Media gallery (US03 / T03.2): disk-backed photo cache + device orientation sensor.
             builder.Services.AddSingleton<IPhotoContentCache>(_ =>

@@ -1,0 +1,249 @@
+using RoomToRentRadar.Application.UseCases.Rooms;
+using RoomToRentRadar.Domain.Aggregates;
+using RoomToRentRadar.Domain.Entities;
+using RoomToRentRadar.Domain.Enums;
+using RoomToRentRadar.Domain.Exceptions;
+using RoomToRentRadar.Domain.Services;
+using RoomToRentRadar.Domain.ValueObjects;
+using RoomToRentRadar.Ports.Contracts.Common;
+using RoomToRentRadar.Ports.Outbound.ExternalServices;
+using RoomToRentRadar.Ports.Outbound.Repositories;
+
+namespace RoomToRentRadarUnitTests.Application.Rooms;
+
+/// <summary>
+/// US10 / T10.1 — <see cref="CompareRoomsUseCase"/> rules:
+/// BR-CPR-02, BR-LST-03, BR-LST-04a, BR-LST-08, BR-SRCH-03, BR-CMP-01..03, UC-13 A2.
+/// </summary>
+[TestFixture]
+public class CompareRoomsUseCaseTests
+{
+    private static readonly Campus Ictu = new(
+        "ICTU", "Trường Đại học Công nghệ Thông tin và Truyền thông", "ICTU", 21.5851, 105.8066, isDefault: true, sortOrder: 1);
+    private static readonly Campus Tnus = new(
+        "TNUS", "Trường Đại học Khoa học", "TNUS", 21.5887, 105.8098, isDefault: false, sortOrder: 2);
+
+    private IRoomRepository _roomRepository = null!;
+    private IRoomPhotoRepository _photoRepository = null!;
+    private IPhotoStoragePort _photoStorage = null!;
+    private ICampusRepository _campusRepository = null!;
+    private IUserRepository _userRepository = null!;
+    private ICurrentUserContextPort _currentUserContext = null!;
+    private CompareRoomsUseCase _sut = null!;
+
+    [SetUp]
+    public void SetUp()
+    {
+        _roomRepository = Substitute.For<IRoomRepository>();
+        _photoRepository = Substitute.For<IRoomPhotoRepository>();
+        _photoStorage = Substitute.For<IPhotoStoragePort>();
+        _campusRepository = Substitute.For<ICampusRepository>();
+        _userRepository = Substitute.For<IUserRepository>();
+        _currentUserContext = Substitute.For<ICurrentUserContextPort>();
+
+        _campusRepository.GetDefaultCampusAsync(Arg.Any<CancellationToken>()).Returns(Ictu);
+        _campusRepository.GetByIdAsync("ICTU", Arg.Any<CancellationToken>()).Returns(Ictu);
+        _campusRepository.GetByIdAsync("TNUS", Arg.Any<CancellationToken>()).Returns(Tnus);
+        _campusRepository.GetByIdAsync(Arg.Is<string>(id => id != "ICTU" && id != "TNUS"), Arg.Any<CancellationToken>())
+            .Returns((Campus?)null);
+
+        _photoRepository.ListByRoomAsync(Arg.Any<string>(), Arg.Any<CancellationToken>())
+            .Returns(Array.Empty<RoomPhoto>());
+        _photoStorage.GetPublicUrl(Arg.Any<string>())
+            .Returns(call => $"https://media.test/{call.Arg<string>()}");
+
+        _sut = new CompareRoomsUseCase(
+            _roomRepository,
+            _photoRepository,
+            _photoStorage,
+            _campusRepository,
+            _userRepository,
+            _currentUserContext);
+    }
+
+    private static Room CreateRoom(
+        string id,
+        string title,
+        long rentVnd,
+        long depositVnd,
+        double areaM2,
+        double lat,
+        double lng,
+        ListingStatus status = ListingStatus.Available,
+        string landlordId = "landlord-1",
+        IReadOnlyList<Amenity>? amenities = null,
+        IReadOnlyList<RoomSafetyFeatureEntry>? safetyFeatures = null)
+    {
+        return Room.Reconstitute(
+            id: id,
+            landlordId: landlordId,
+            title: title,
+            roomType: RoomType.BoardingRoom,
+            monthlyRentVnd: rentVnd,
+            depositVnd: depositVnd,
+            areaM2: areaM2,
+            addressLine: "123 Z115",
+            ward: "Tân Thịnh",
+            district: "TP. Thái Nguyên",
+            latitude: lat,
+            longitude: lng,
+            status: status,
+            createdAtUtc: new DateTime(2026, 11, 1, 0, 0, 0, DateTimeKind.Utc),
+            lastUpdatedAtUtc: new DateTime(2026, 11, 10, 12, 0, 0, DateTimeKind.Utc),
+            version: 1,
+            electricityPriceVndPerKwh: 3_500L,
+            waterPriceVnd: 15_000L,
+            waterPriceUnit: nameof(WaterPriceUnit.PerCubicMeter),
+            internetFeeVnd: 100_000L,
+            parkingFeeVnd: 50_000L,
+            isSafetyVerified: true,
+            verifiedAtUtc: new DateTime(2026, 11, 2, 0, 0, 0, DateTimeKind.Utc),
+            publishedAtUtc: new DateTime(2026, 11, 2, 0, 0, 0, DateTimeKind.Utc),
+            amenities: amenities ?? [Amenity.Wifi, Amenity.AirConditioner],
+            safetyFeatures: safetyFeatures ??
+            [
+                new RoomSafetyFeatureEntry(SafetyFeature.Cctv, IsConfirmed: true),
+                new RoomSafetyFeatureEntry(SafetyFeature.SecureEntrance, IsConfirmed: true)
+            ]);
+    }
+
+    private static RoomPhoto Photo(string id, string roomId, int sortOrder) => RoomPhoto.Reconstitute(
+        id: id,
+        roomId: roomId,
+        uploadedByUserId: "landlord-1",
+        kind: PhotoKind.Standard,
+        contentType: RoomPhoto.JpegContentType,
+        sizeBytes: 1200,
+        width: 1280,
+        height: 853,
+        originalPath: $"rooms/{roomId}/{id}-orig.jpg",
+        mediumPath: $"rooms/{roomId}/{id}-med.jpg",
+        thumbPath: $"rooms/{roomId}/{id}-thumb.jpg",
+        sortOrder: sortOrder,
+        createdAtUtc: new DateTime(2026, 11, 1, 0, 0, 0, DateTimeKind.Utc),
+        attachedAtUtc: new DateTime(2026, 11, 1, 0, 0, 0, DateTimeKind.Utc));
+
+    [Test]
+    public async Task ExecuteAsync_TwoRooms_PreservesOrderAndMapsAllCompareFields()
+    {
+        var r1 = CreateRoom("r1", "Phòng trọ sạch sẽ gần ICTU A", 2_000_000, 2_000_000, 22, 21.5875, 105.8080);
+        var r2 = CreateRoom("r2", "Phòng trọ khép kín gần ICTU B", 1_600_000, 1_600_000, 18, 21.5860, 105.8070);
+        _roomRepository.GetByIdAsync("r1", Arg.Any<CancellationToken>()).Returns(r1);
+        _roomRepository.GetByIdAsync("r2", Arg.Any<CancellationToken>()).Returns(r2);
+        _photoRepository.ListByRoomAsync("r2", Arg.Any<CancellationToken>())
+            .Returns(new[] { Photo("p-second", "r2", 1), Photo("p-cover", "r2", 0) });
+
+        var result = await _sut.ExecuteAsync(["r2", "r1"]);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(result.CampusId, Is.EqualTo("ICTU"));
+            Assert.That(result.Rooms.Select(r => r.Id), Is.EqualTo(new[] { "r2", "r1" }));
+            Assert.That(result.Rooms[0].CoverThumbUrl, Is.EqualTo("https://media.test/rooms/r2/p-cover-thumb.jpg"));
+            Assert.That(result.Rooms[1].CoverThumbUrl, Is.Null);
+            Assert.That(result.Rooms[0].MonthlyRentVnd, Is.EqualTo(1_600_000));
+            Assert.That(result.Rooms[0].EstimatedMonthlyTotalVnd, Is.EqualTo(
+                MonthlyCostCalculator.EstimateMonthlyTotalVnd(1_600_000, 3_500, 15_000, WaterPriceUnit.PerCubicMeter, 100_000, 50_000)));
+            Assert.That(result.Rooms[0].DistanceKm, Is.EqualTo(
+                HaversineDistanceCalculator.CalculateDistanceKm(21.5860, 105.8070, Ictu.Latitude, Ictu.Longitude)));
+            Assert.That(result.Rooms[0].SafetyScore, Is.EqualTo(2));
+            Assert.That(result.Rooms[0].IsSafetyVerified, Is.True);
+            Assert.That(result.Rooms[0].Amenities, Is.EqualTo(new[] { Amenity.Wifi, Amenity.AirConditioner }));
+        });
+    }
+
+    [Test]
+    public async Task ExecuteAsync_ThreeRoomsWithExplicitCampus_ResolvesCampusAndDistances()
+    {
+        var r1 = CreateRoom("r1", "Phòng trọ thoáng mát gần cổng 1", 1_500_000, 1_500_000, 20, 21.5851, 105.8066);
+        var r2 = CreateRoom("r2", "Phòng trọ khép kín gần cổng 2", 2_000_000, 2_000_000, 25, 21.5887, 105.8098);
+        var r3 = CreateRoom("r3", "Phòng trọ ban công gần cổng 3", 2_500_000, 2_500_000, 30, 21.5900, 105.8120);
+        _roomRepository.GetByIdAsync("r1", Arg.Any<CancellationToken>()).Returns(r1);
+        _roomRepository.GetByIdAsync("r2", Arg.Any<CancellationToken>()).Returns(r2);
+        _roomRepository.GetByIdAsync("r3", Arg.Any<CancellationToken>()).Returns(r3);
+
+        var result = await _sut.ExecuteAsync(["r1", "r2", "r3"], campusId: "TNUS");
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(result.CampusId, Is.EqualTo("TNUS"));
+            Assert.That(result.Rooms, Has.Count.EqualTo(3));
+            Assert.That(result.Rooms[1].DistanceKm, Is.EqualTo(0.0));
+        });
+    }
+
+    [Test]
+    public async Task ExecuteAsync_UnavailableRentedAndUnpublishedRooms_IncludedWithStatus()
+    {
+        var available = CreateRoom("r1", "Phòng còn trống gần cổng ICTU", 2_000_000, 2_000_000, 22, 21.5851, 105.8066, ListingStatus.Available);
+        var rented = CreateRoom("r2", "Phòng đã cho thuê đường Z115", 1_800_000, 1_800_000, 20, 21.5860, 105.8070, ListingStatus.Rented);
+        var unpublished = CreateRoom("r3", "Phòng tạm ẩn tin đường Z115", 2_200_000, 2_200_000, 24, 21.5870, 105.8080, ListingStatus.Unpublished);
+        _roomRepository.GetByIdAsync("r1", Arg.Any<CancellationToken>()).Returns(available);
+        _roomRepository.GetByIdAsync("r2", Arg.Any<CancellationToken>()).Returns(rented);
+        _roomRepository.GetByIdAsync("r3", Arg.Any<CancellationToken>()).Returns(unpublished);
+
+        var result = await _sut.ExecuteAsync(["r1", "r2", "r3"]);
+
+        Assert.That(result.Rooms.Select(r => r.Status), Is.EqualTo(
+            new[] { ListingStatus.Available, ListingStatus.Rented, ListingStatus.Unpublished }));
+    }
+
+    [TestCaseSource(nameof(InvalidIdLists))]
+    public async Task ExecuteAsync_InvalidIdCountOrDuplicates_ThrowsValidationFailed(string[] ids)
+    {
+        var ex = Assert.ThrowsAsync<DomainValidationException>(async () => await _sut.ExecuteAsync(ids));
+
+        Assert.That(ex!.ErrorCode, Is.EqualTo(ProblemCodes.ValidationFailed));
+        await _roomRepository.DidNotReceiveWithAnyArgs().GetByIdAsync(default!, default);
+    }
+
+    private static IEnumerable<TestCaseData> InvalidIdLists()
+    {
+        yield return new TestCaseData(new object[] { Array.Empty<string>() }).SetName("Empty");
+        yield return new TestCaseData(new object[] { new[] { "r1" } }).SetName("OnlyOneRoom");
+        yield return new TestCaseData(new object[] { new[] { "r1", "r2", "r3", "r4" } }).SetName("FourRooms");
+        yield return new TestCaseData(new object[] { new[] { "r1", " " } }).SetName("BlankId");
+        yield return new TestCaseData(new object[] { new[] { "r1", "r1" } }).SetName("DuplicateId");
+        yield return new TestCaseData(new object[] { new[] { "r1", " r1 " } }).SetName("DuplicateIdAfterTrim");
+    }
+
+    [Test]
+    public async Task ExecuteAsync_UnknownCampus_ThrowsCampusNotFound()
+    {
+        var ex = Assert.ThrowsAsync<DomainValidationException>(
+            async () => await _sut.ExecuteAsync(["r1", "r2"], campusId: "UNKNOWN"));
+
+        Assert.That(ex!.ErrorCode, Is.EqualTo(ProblemCodes.CampusNotFound));
+    }
+
+    [Test]
+    public async Task ExecuteAsync_MissingRoom_ThrowsRoomNotFound()
+    {
+        _roomRepository.GetByIdAsync("r1", Arg.Any<CancellationToken>())
+            .Returns(CreateRoom("r1", "Phòng trọ đầy đủ tiện nghi ICTU", 2_000_000, 2_000_000, 20, 21.5851, 105.8066));
+        _roomRepository.GetByIdAsync("missing", Arg.Any<CancellationToken>())
+            .Returns((Room?)null);
+
+        var ex = Assert.ThrowsAsync<EntityNotFoundException>(
+            async () => await _sut.ExecuteAsync(["r1", "missing"]));
+
+        Assert.That(ex!.ErrorCode, Is.EqualTo(ProblemCodes.RoomNotFound));
+    }
+
+    [TestCase(ListingStatus.PendingReview)]
+    [TestCase(ListingStatus.Rejected)]
+    [TestCase(ListingStatus.Suspended)]
+    public async Task ExecuteAsync_HiddenRoomForAnonymousCaller_ThrowsRoomNotFound(ListingStatus hiddenStatus)
+    {
+        _roomRepository.GetByIdAsync("r1", Arg.Any<CancellationToken>())
+            .Returns(CreateRoom("r1", "Phòng trọ đầy đủ tiện nghi ICTU", 2_000_000, 2_000_000, 20, 21.5851, 105.8066));
+        _roomRepository.GetByIdAsync("r-hidden", Arg.Any<CancellationToken>())
+            .Returns(CreateRoom("r-hidden", "Phòng đang chờ duyệt đường Z115", 1_500_000, 1_500_000, 18, 21.5851, 105.8066, status: hiddenStatus));
+
+        var ex = Assert.ThrowsAsync<EntityNotFoundException>(
+            async () => await _sut.ExecuteAsync(["r1", "r-hidden"]));
+
+        Assert.That(ex!.ErrorCode, Is.EqualTo(ProblemCodes.RoomNotFound));
+        await _photoRepository.DidNotReceive().ListByRoomAsync("r-hidden", Arg.Any<CancellationToken>());
+    }
+}

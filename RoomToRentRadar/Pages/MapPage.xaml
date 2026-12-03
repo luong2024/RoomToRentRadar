@@ -3,6 +3,7 @@
              xmlns:x="http://schemas.microsoft.com/winfx/2009/xaml"
              xmlns:vm="clr-namespace:RoomToRentRadar.PageModels"
              xmlns:controls="clr-namespace:RoomToRentRadar.Pages.Controls"
+             xmlns:detail="clr-namespace:RoomToRentRadar.Pages.Controls.RoomDetail"
              xmlns:nav="clr-namespace:RoomToRentRadar.Pages.Controls.Navigation"
              xmlns:panels="clr-namespace:RoomToRentRadar.Pages.Controls.MapPanels"
              xmlns:strings="clr-namespace:RoomToRentRadar.Resources.Strings"
@@ -777,6 +778,17 @@
             <panels:LazyView.ContentTemplate>
                 <DataTemplate x:DataType="vm:MapPageModel">
                     <panels:RoomFullSheet />
+                </DataTemplate>
+            </panels:LazyView.ContentTemplate>
+        </panels:LazyView>
+
+        <!-- Pre-contact house rules sheet covers map, sheets, and tab bar (US11 AC2, BR-HR-03). -->
+        <panels:LazyView x:Name="RulesPanel"
+                         Grid.RowSpan="2"
+                         IsActive="{Binding Detail.IsHouseRulesSheetOpen, FallbackValue=False}">
+            <panels:LazyView.ContentTemplate>
+                <DataTemplate x:DataType="vm:MapPageModel">
+                    <detail:HouseRulesContactSheetControl BindingContext="{Binding Detail}" />
                 </DataTemplate>
             </panels:LazyView.ContentTemplate>
         </panels:LazyView>

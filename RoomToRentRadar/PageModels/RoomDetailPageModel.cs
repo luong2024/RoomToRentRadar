@@ -17,6 +17,7 @@ using RoomToRentRadar.Ports.Contracts.Common;
 using RoomToRentRadar.Ports.Contracts.Responses.Photos;
 using RoomToRentRadar.Ports.Contracts.Responses.Rooms;
 using RoomToRentRadar.Resources.Strings;
+using RoomToRentRadar.Services.Compare.Core;
 using RoomToRentRadar.Services.Device.Core;
 using RoomToRentRadar.Services.Favourites.Core;
 using RoomToRentRadar.Services.Navigation.Core;
@@ -41,12 +42,15 @@ public partial class RoomDetailPageModel : ObservableObject, IDisposable
     private readonly ISessionStore _sessionStore;
     private readonly INavigationService _navigation;
     private readonly IDeviceActions _deviceActions;
+    private readonly IHouseRulesAcknowledgement _houseRulesAcknowledgement;
     private readonly IFavouriteGateway? _favouriteGateway;
     private readonly IFavouriteCoordinator? _favouriteCoordinator;
+    private readonly ICompareTrayService? _compareTrayService;
     private readonly ISearchCriteriaStore? _searchCriteriaStore;
     private readonly ILogger<RoomDetailPageModel>? _logger;
     private readonly PropertyChangedEventHandler _cultureChangedHandler;
     private bool _disposed;
+    private bool _isNavigatingToReport;
 
     private readonly List<AmenityDisplayItem> _allAmenities = [];
     private string _effectiveCampusId = "ICTU";
@@ -114,6 +118,15 @@ public partial class RoomDetailPageModel : ObservableObject, IDisposable
     public partial bool IsFavourite { get; set; } = false;
 
     public string FavouriteIconGlyph => FluentUI.heart_24_regular;
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(CompareButtonDescription))]
+    public partial bool IsInCompare { get; set; } = false;
+
+    public string CompareButtonDescription => string.Format(
+        AppResources.Culture ?? CultureInfo.CurrentCulture,
+        AppResources.GetString(IsInCompare ? "Card_RemoveCompareDescription" : "Card_CompareDescription"),
+        Room?.Title ?? Title);
 
     [ObservableProperty]
     public partial RoomDetailDto? Room { get; set; }
@@ -310,10 +323,20 @@ public partial class RoomDetailPageModel : ObservableObject, IDisposable
     public partial string? LandlordZaloUrl { get; set; }
 
     [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(HasPhoneOrZalo))]
     public partial bool CanCall { get; set; } = false;
 
     [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(HasPhoneOrZalo))]
     public partial bool CanZalo { get; set; } = false;
+
+    public bool HasPhoneOrZalo => CanCall || CanZalo;
+
+    [ObservableProperty]
+    public partial bool IsHouseRulesSheetOpen { get; set; }
+
+    [ObservableProperty]
+    public partial HouseRulesSheetModel? HouseRulesSheet { get; set; }
 
     #endregion
 
@@ -341,23 +364,35 @@ public partial class RoomDetailPageModel : ObservableObject, IDisposable
         ISessionStore sessionStore,
         INavigationService navigation,
         IDeviceActions deviceActions,
+        IHouseRulesAcknowledgement houseRulesAcknowledgement,
         IFavouriteGateway? favouriteGateway = null,
         ISearchCriteriaStore? searchCriteriaStore = null,
         ILogger<RoomDetailPageModel>? logger = null,
-        IFavouriteCoordinator? favouriteCoordinator = null)
+        IFavouriteCoordinator? favouriteCoordinator = null,
+        ICompareTrayService? compareTrayService = null)
     {
         _roomDetailGateway = roomDetailGateway ?? throw new ArgumentNullException(nameof(roomDetailGateway));
         _roomTravelTimesGateway = roomTravelTimesGateway ?? throw new ArgumentNullException(nameof(roomTravelTimesGateway));
         _sessionStore = sessionStore ?? throw new ArgumentNullException(nameof(sessionStore));
         _navigation = navigation ?? throw new ArgumentNullException(nameof(navigation));
         _deviceActions = deviceActions ?? throw new ArgumentNullException(nameof(deviceActions));
+        _houseRulesAcknowledgement = houseRulesAcknowledgement ?? throw new ArgumentNullException(nameof(houseRulesAcknowledgement));
         _favouriteGateway = favouriteGateway;
         _searchCriteriaStore = searchCriteriaStore;
         _logger = logger;
         _favouriteCoordinator = favouriteCoordinator;
+        _compareTrayService = compareTrayService;
         if (_favouriteCoordinator is not null)
         {
             _favouriteCoordinator.FavouriteChanged += OnCoordinatorFavouriteChanged;
+        }
+
+        if (_compareTrayService is not null)
+        {
+            _ = new WeakCompareTraySubscription<RoomDetailPageModel>(
+                this,
+                _compareTrayService,
+                static target => target.SyncCompareState());
         }
 
         _cultureChangedHandler = (_, _) => OnCultureChanged();
@@ -374,7 +409,12 @@ public partial class RoomDetailPageModel : ObservableObject, IDisposable
 
     private async Task LoadRoomAsync(bool showSkeleton)
     {
+        IsHouseRulesSheetOpen = false;
         _favouriteCoordinator?.ClearPendingSignInRoom();
+        if (_compareTrayService is not null)
+        {
+            await _compareTrayService.EnsureLoadedAsync();
+        }
         if (string.IsNullOrWhiteSpace(RoomId))
         {
             IsLoading = false;
@@ -458,6 +498,8 @@ public partial class RoomDetailPageModel : ObservableObject, IDisposable
         {
             IsFavourite = detail.IsFavourite;
         }
+        IsInCompare = _compareTrayService?.Contains(detail.Id) ?? false;
+        OnPropertyChanged(nameof(CompareButtonDescription));
         Latitude = detail.Location.Latitude;
         Longitude = detail.Location.Longitude;
 
@@ -799,6 +841,19 @@ public partial class RoomDetailPageModel : ObservableObject, IDisposable
         return _deviceActions.ShareTextAsync(Room.Title, text);
     }
 
+    [RelayCommand]
+    public async Task ToggleCompareAsync()
+    {
+        if (Room == null || _compareTrayService is null)
+        {
+            return;
+        }
+
+        await CompareTrayInteractionHelper.ToggleWithReplacePromptAsync(
+            _compareTrayService, _deviceActions, Room.Id, Room.Title);
+        SyncCompareState();
+    }
+
     public Task FlushPendingRemovalsAsync() =>
         _favouriteCoordinator?.FlushPendingRemovalsAsync() ?? Task.CompletedTask;
 
@@ -881,6 +936,29 @@ public partial class RoomDetailPageModel : ObservableObject, IDisposable
             : string.Format(AppResources.GetString("RoomDetail_SeeAllAmenities"), _allAmenities.Count);
     }
 
+    /// <summary>
+    /// Opens the pre-contact house rules summary sheet on the first contact attempt per room on this device (BR-HR-03).
+    /// </summary>
+    public bool TryOpenHouseRulesSheet()
+    {
+        if (Room is not { } room || !IsSignedIn || !IsAvailable || room.HouseRules == null)
+        {
+            return false;
+        }
+
+        if (_houseRulesAcknowledgement.HasSeen(room.Id))
+        {
+            return false;
+        }
+
+        HouseRulesSheet = RoomDetailSectionMapper.BuildHouseRulesSheet(
+            room.Landlord.DisplayName,
+            room.HouseRules,
+            CultureInfo.CurrentCulture);
+        IsHouseRulesSheetOpen = true;
+        return true;
+    }
+
     [RelayCommand]
     public async Task CallLandlordAsync()
     {
@@ -890,14 +968,12 @@ public partial class RoomDetailPageModel : ObservableObject, IDisposable
             return;
         }
 
-        try
+        if (TryOpenHouseRulesSheet())
         {
-            await _deviceActions.DialPhoneAsync(LandlordPhoneNumber);
+            return;
         }
-        catch (Exception ex)
-        {
-            _logger?.LogWarning(ex, "Failed to open phone dialer for room {RoomId}", Room?.Id);
-        }
+
+        await ExecuteCallLandlordAsync();
     }
 
     [RelayCommand]
@@ -909,14 +985,12 @@ public partial class RoomDetailPageModel : ObservableObject, IDisposable
             return;
         }
 
-        try
+        if (TryOpenHouseRulesSheet())
         {
-            await _deviceActions.OpenUriAsync(LandlordZaloUrl);
+            return;
         }
-        catch (Exception ex)
-        {
-            _logger?.LogWarning(ex, "Failed to open Zalo launcher for room {RoomId}", Room?.Id);
-        }
+
+        await ExecuteOpenZaloAsync();
     }
 
     [RelayCommand]
@@ -933,16 +1007,128 @@ public partial class RoomDetailPageModel : ObservableObject, IDisposable
             return;
         }
 
+        if (TryOpenHouseRulesSheet())
+        {
+            return;
+        }
+
+        await ExecuteMessageLandlordAsync();
+    }
+
+    [RelayCommand]
+    public async Task ConfirmCallAsync()
+    {
+        AcknowledgeAndCloseHouseRulesSheet();
+        await ExecuteCallLandlordAsync();
+    }
+
+    [RelayCommand]
+    public async Task ConfirmZaloAsync()
+    {
+        AcknowledgeAndCloseHouseRulesSheet();
+        await ExecuteOpenZaloAsync();
+    }
+
+    [RelayCommand]
+    public async Task ConfirmChatAsync()
+    {
+        AcknowledgeAndCloseHouseRulesSheet();
+        await ExecuteMessageLandlordAsync();
+    }
+
+    [RelayCommand]
+    public void CloseHouseRulesSheet()
+    {
+        IsHouseRulesSheetOpen = false;
+    }
+
+    private void AcknowledgeAndCloseHouseRulesSheet()
+    {
+        if (Room != null)
+        {
+            _houseRulesAcknowledgement.MarkSeen(Room.Id);
+        }
+
+        IsHouseRulesSheetOpen = false;
+    }
+
+    private async Task ExecuteCallLandlordAsync()
+    {
+        if (string.IsNullOrWhiteSpace(LandlordPhoneNumber))
+        {
+            return;
+        }
+
+        try
+        {
+            await _deviceActions.DialPhoneAsync(LandlordPhoneNumber);
+        }
+        catch (Exception ex)
+        {
+            _logger?.LogWarning(ex, "Failed to open phone dialer for room {RoomId}", Room?.Id);
+        }
+    }
+
+    private async Task ExecuteOpenZaloAsync()
+    {
+        if (string.IsNullOrWhiteSpace(LandlordZaloUrl))
+        {
+            return;
+        }
+
+        try
+        {
+            await _deviceActions.OpenUriAsync(LandlordZaloUrl);
+        }
+        catch (Exception ex)
+        {
+            _logger?.LogWarning(ex, "Failed to open Zalo launcher for room {RoomId}", Room?.Id);
+        }
+    }
+
+    private async Task ExecuteMessageLandlordAsync()
+    {
+        if (Room == null)
+        {
+            return;
+        }
+
         var route = $"//messages?roomId={Room.Id}&landlordId={Room.Landlord.Id}";
         await _navigation.GoToAsync(route);
     }
 
     [RelayCommand]
-    public Task ReportListingAsync()
+    public async Task ReportListingAsync()
     {
-        if (Room == null) return Task.CompletedTask;
-        var route = $"{AppRoutes.RoomReport}?roomId={Uri.EscapeDataString(Room.Id)}";
-        return _navigation.GoToAsync(route);
+        if (_isNavigatingToReport || Room == null)
+        {
+            return;
+        }
+
+        var targetRoomId = !string.IsNullOrWhiteSpace(Room.Id)
+            ? Room.Id.Trim()
+            : RoomId?.Trim();
+
+        if (string.IsNullOrWhiteSpace(targetRoomId))
+        {
+            _logger?.LogWarning("Cannot navigate to report page because room id is missing.");
+            return;
+        }
+
+        var route = $"{AppRoutes.RoomReport}?roomId={Uri.EscapeDataString(targetRoomId)}";
+        _isNavigatingToReport = true;
+        try
+        {
+            await _navigation.GoToAsync(route);
+        }
+        catch (Exception ex)
+        {
+            _logger?.LogWarning(ex, "Failed to navigate to report page for room {RoomId}", targetRoomId);
+        }
+        finally
+        {
+            _isNavigatingToReport = false;
+        }
     }
 
     [RelayCommand]
@@ -982,6 +1168,13 @@ public partial class RoomDetailPageModel : ObservableObject, IDisposable
         {
             PopulateRoomDetails(Room);
             ApplyTravelTimes(_lastTravelTimes);
+            if (IsHouseRulesSheetOpen && Room.HouseRules != null)
+            {
+                HouseRulesSheet = RoomDetailSectionMapper.BuildHouseRulesSheet(
+                    Room.Landlord.DisplayName,
+                    Room.HouseRules,
+                    CultureInfo.CurrentCulture);
+            }
         }
     }
 
@@ -1017,6 +1210,18 @@ public partial class RoomDetailPageModel : ObservableObject, IDisposable
         {
             IsFavourite = e.IsFavourite;
         }
+    }
+
+    private void SyncCompareState()
+    {
+        if (_compareTrayService is null)
+        {
+            return;
+        }
+
+        var id = Room?.Id ?? RoomId;
+        IsInCompare = !string.IsNullOrWhiteSpace(id) && _compareTrayService.Contains(id);
+        OnPropertyChanged(nameof(CompareButtonDescription));
     }
 
     #endregion

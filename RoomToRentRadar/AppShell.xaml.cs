@@ -57,6 +57,9 @@ namespace RoomToRentRadar
             // Register real ReportListingPage (US12 / T12.2, SCR-ROOM-04)
             Routing.RegisterRoute(AppRoutes.RoomReport, typeof(Pages.ReportListingPage));
 
+            // Register real ComparePage (US10 / T10.1, SCR-CMP-01)
+            Routing.RegisterRoute(AppRoutes.Compare, typeof(Pages.ComparePage));
+
             if (_appSession != null)
             {
                 _appSession.SessionEnded += OnSessionEnded;

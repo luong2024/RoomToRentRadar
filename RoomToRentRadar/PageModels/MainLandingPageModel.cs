@@ -9,6 +9,8 @@ using RoomToRentRadar.Pages.Controls.Cards.Models;
 using RoomToRentRadar.Ports.Contracts.Common;
 using RoomToRentRadar.Ports.Contracts.Responses.Rooms;
 using RoomToRentRadar.Resources.Strings;
+using RoomToRentRadar.Services.Compare.Core;
+using RoomToRentRadar.Services.Device.Core;
 using RoomToRentRadar.Services.Favourites.Core;
 using RoomToRentRadar.Services.Navigation.Core;
 using RoomToRentRadar.Services.Notifications.Core;
@@ -57,6 +59,8 @@ public partial class MainLandingPageModel : BasePageModel
     private readonly IAppSession? _appSession;
     private readonly IFavouriteCoordinator? _favouriteCoordinator;
     private readonly INotificationBadgeService? _notificationBadgeService;
+    private readonly ICompareTrayService? _compareTrayService;
+    private readonly IDeviceActions? _deviceActions;
 
     // The loaded results, kept so cards can be rebuilt in another language (US15).
     private readonly List<RoomCardDto> _loadedRooms = [];
@@ -179,7 +183,9 @@ public partial class MainLandingPageModel : BasePageModel
         ISavedSearchDraftStore? savedSearchDraftStore = null,
         IAppSession? appSession = null,
         IFavouriteCoordinator? favouriteCoordinator = null,
-        INotificationBadgeService? notificationBadgeService = null)
+        INotificationBadgeService? notificationBadgeService = null,
+        ICompareTrayService? compareTrayService = null,
+        IDeviceActions? deviceActions = null)
     {
         _roomGateway = roomGateway ?? throw new ArgumentNullException(nameof(roomGateway));
         _navigation = navigation ?? throw new ArgumentNullException(nameof(navigation));
@@ -188,6 +194,8 @@ public partial class MainLandingPageModel : BasePageModel
         _appSession = appSession;
         _favouriteCoordinator = favouriteCoordinator;
         _notificationBadgeService = notificationBadgeService;
+        _compareTrayService = compareTrayService;
+        _deviceActions = deviceActions;
         if (_favouriteCoordinator is not null)
         {
             _ = new WeakFavouriteChangedSubscription<MainLandingPageModel>(
@@ -200,6 +208,15 @@ public partial class MainLandingPageModel : BasePageModel
         {
             _ = new WeakNotificationBadgeSubscription(this, _notificationBadgeService);
             HasUnreadNotifications = _notificationBadgeService.HasUnread;
+        }
+
+        if (_compareTrayService is not null)
+        {
+            _ = new WeakCompareTraySubscription<MainLandingPageModel>(
+                this,
+                _compareTrayService,
+                static target => target.SyncCompareState());
+            CompareCount = _compareTrayService.Count;
         }
 
         _ = new WeakCriteriaSubscription(this, _searchCriteriaStore);
@@ -257,6 +274,12 @@ public partial class MainLandingPageModel : BasePageModel
         if (_notificationBadgeService is not null)
         {
             _ = _notificationBadgeService.RefreshUnreadCountAsync();
+        }
+
+        if (_compareTrayService is not null)
+        {
+            await _compareTrayService.EnsureLoadedAsync();
+            SyncCompareState();
         }
 
         if (_savedSearchDraftStore?.ConsumeResumeAfterSignIn() == true)
@@ -439,6 +462,24 @@ public partial class MainLandingPageModel : BasePageModel
     }
 
     [RelayCommand]
+    private async Task ToggleCompareAsync(string? roomId)
+    {
+        if (string.IsNullOrWhiteSpace(roomId) || _compareTrayService is null)
+        {
+            return;
+        }
+
+        var room = Rooms.FirstOrDefault(r => string.Equals(r.Id, roomId, StringComparison.Ordinal));
+        if (room is null)
+        {
+            return;
+        }
+
+        await CompareTrayInteractionHelper.ToggleWithReplacePromptAsync(
+            _compareTrayService, _deviceActions, room.Id, room.Title);
+    }
+
+    [RelayCommand]
     private Task OpenCompareAsync() => _navigation.GoToAsync(AppRoutes.Compare);
 
     // BR-AUTH-07: guests are asked to sign in first and come back to Explore.
@@ -502,6 +543,7 @@ public partial class MainLandingPageModel : BasePageModel
             ThumbnailUrl = dto.CoverThumbUrl ?? string.Empty,
             IsVerified = dto.IsVerified,
             IsBookmarked = isBookmarked,
+            IsInCompare = _compareTrayService?.Contains(dto.Id) ?? false,
             RoomType = dto.RoomType,
             Furnishing = dto.Furnishing,
             CampusName = _loadedCriteria?.CampusDisplayName ?? CampusName,
@@ -526,6 +568,24 @@ public partial class MainLandingPageModel : BasePageModel
             {
                 Rooms[i] = Rooms[i] with { IsBookmarked = e.IsFavourite };
                 break;
+            }
+        }
+    }
+
+    private void SyncCompareState()
+    {
+        if (_compareTrayService is null)
+        {
+            return;
+        }
+
+        CompareCount = _compareTrayService.Count;
+        for (var i = 0; i < Rooms.Count; i++)
+        {
+            var isInCompare = _compareTrayService.Contains(Rooms[i].Id);
+            if (Rooms[i].IsInCompare != isInCompare)
+            {
+                Rooms[i] = Rooms[i] with { IsInCompare = isInCompare };
             }
         }
     }

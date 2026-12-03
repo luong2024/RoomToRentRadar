@@ -1,0 +1,192 @@
+<?xml version="1.0" encoding="utf-8" ?>
+<ContentPage xmlns="http://schemas.microsoft.com/dotnet/2021/maui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2009/xaml"
+             xmlns:vm="clr-namespace:RoomToRentRadar.PageModels"
+             xmlns:compare="clr-namespace:RoomToRentRadar.Services.Compare.Core"
+             xmlns:common="clr-namespace:RoomToRentRadar.Pages.Controls.Common"
+             xmlns:feedback="clr-namespace:RoomToRentRadar.Pages.Controls.Feedback"
+             xmlns:fonts="clr-namespace:Fonts"
+             x:Class="RoomToRentRadar.Pages.ComparePage"
+             x:DataType="vm:ComparePageModel"
+             Shell.NavBarIsVisible="False"
+             Shell.TabBarIsVisible="False"
+             BackgroundColor="{AppThemeBinding Light={StaticResource SurfaceCanvasLight}, Dark={StaticResource SurfaceCanvasDark}}">
+
+    <Grid RowDefinitions="Auto, *, Auto">
+        <!-- 1. Top Header -->
+        <common:PageHeaderBar Grid.Row="0"
+                               Title="{Binding PageTitleText}"
+                               Subtitle="{Binding PageSubtitleText}"
+                               CanGoBack="True"
+                               BackCommand="{Binding GoBackCommand}" />
+
+        <BoxView Grid.Row="0"
+                 VerticalOptions="End"
+                 HeightRequest="1"
+                 Color="{AppThemeBinding Light={StaticResource BorderSubtleLight}, Dark={StaticResource BorderSubtleDark}}" />
+
+        <!-- 2. Main Body -->
+        <Grid Grid.Row="1">
+            <!-- Loading Skeleton -->
+            <VerticalStackLayout IsVisible="{Binding IsLoadingStateVisible}"
+                                 Padding="16"
+                                 Spacing="12"
+                                 VerticalOptions="Start">
+                <Grid ColumnDefinitions="112, *, *" ColumnSpacing="10">
+                    <Border HeightRequest="132"
+                            StrokeShape="RoundRectangle 12"
+                            StrokeThickness="0"
+                            BackgroundColor="{AppThemeBinding Light={StaticResource SurfaceSubtleLight}, Dark={StaticResource SurfaceSubtleDark}}" />
+                    <Border Grid.Column="1"
+                            HeightRequest="132"
+                            StrokeShape="RoundRectangle 12"
+                            StrokeThickness="0"
+                            BackgroundColor="{AppThemeBinding Light={StaticResource SurfaceSubtleLight}, Dark={StaticResource SurfaceSubtleDark}}" />
+                    <Border Grid.Column="2"
+                            HeightRequest="132"
+                            StrokeShape="RoundRectangle 12"
+                            StrokeThickness="0"
+                            BackgroundColor="{AppThemeBinding Light={StaticResource SurfaceSubtleLight}, Dark={StaticResource SurfaceSubtleDark}}" />
+                </Grid>
+                <feedback:SkeletonShimmer />
+            </VerticalStackLayout>
+
+            <!-- Empty (< 2 rooms) State -->
+            <ScrollView IsVisible="{Binding IsEmptyStateVisible}"
+                        Padding="16">
+                <VerticalStackLayout Spacing="16"
+                                     MaximumWidthRequest="560"
+                                     HorizontalOptions="Center"
+                                     VerticalOptions="Center">
+                    <feedback:EmptyStateView
+                        IconGlyph="{x:Static fonts:FluentUI.column_double_compare_20_regular}"
+                        Title="{Binding EmptyTitleText}"
+                        Message="{Binding EmptyMessageText}"
+                        ActionText="{Binding EmptyActionText}"
+                        HasAction="True"
+                        ActionCommand="{Binding BrowseRoomsCommand}" />
+
+                    <!-- Show currently selected single room so the user can remove it -->
+                    <VerticalStackLayout IsVisible="{Binding HasSingleTrayItem}"
+                                         Spacing="8">
+                        <Label Text="{Binding SelectedSectionTitleText}"
+                               FontFamily="{StaticResource FontFamilySemibold}"
+                               FontSize="{StaticResource FontSizeBodyMedium}"
+                               TextColor="{AppThemeBinding Light={StaticResource TextSecondaryLight}, Dark={StaticResource TextSecondaryDark}}" />
+
+                        <VerticalStackLayout BindableLayout.ItemsSource="{Binding TrayItems}"
+                                             Spacing="8">
+                            <BindableLayout.ItemTemplate>
+                                <DataTemplate x:DataType="compare:CompareTrayItem">
+                                    <Border StrokeShape="RoundRectangle 12"
+                                            StrokeThickness="1"
+                                            Padding="12,8"
+                                            Stroke="{AppThemeBinding Light={StaticResource BorderSubtleLight}, Dark={StaticResource BorderSubtleDark}}"
+                                            BackgroundColor="{AppThemeBinding Light={StaticResource SurfaceCardLight}, Dark={StaticResource SurfaceCardDark}}">
+                                        <Grid ColumnDefinitions="*, Auto" ColumnSpacing="8">
+                                            <Label Grid.Column="0"
+                                                   Text="{Binding Title}"
+                                                   FontFamily="{StaticResource FontFamilySemibold}"
+                                                   FontSize="{StaticResource FontSizeBodyMedium}"
+                                                   VerticalOptions="Center"
+                                                   MaxLines="2"
+                                                   LineBreakMode="TailTruncation"
+                                                   TextColor="{AppThemeBinding Light={StaticResource TextPrimaryLight}, Dark={StaticResource TextPrimaryDark}}" />
+                                            <Border Grid.Column="1"
+                                                    WidthRequest="48"
+                                                    HeightRequest="48"
+                                                    StrokeThickness="0"
+                                                    StrokeShape="RoundRectangle 999"
+                                                    BackgroundColor="{AppThemeBinding Light={StaticResource SurfaceSubtleLight}, Dark={StaticResource SurfaceSubtleDark}}"
+                                                    SemanticProperties.Description="{Binding Source={RelativeSource AncestorType={x:Type vm:ComparePageModel}}, Path=RemoveText, x:DataType=vm:ComparePageModel}">
+                                                <Border.GestureRecognizers>
+                                                    <TapGestureRecognizer Command="{Binding Source={RelativeSource AncestorType={x:Type vm:ComparePageModel}}, Path=RemoveRoomCommand, x:DataType=vm:ComparePageModel}"
+                                                                          CommandParameter="{Binding RoomId}" />
+                                                </Border.GestureRecognizers>
+                                                <Label Text="{x:Static fonts:FluentUI.dismiss_16_regular}"
+                                                       FontFamily="{x:Static fonts:FluentUI.FontFamily}"
+                                                       FontSize="16"
+                                                       HorizontalOptions="Center"
+                                                       VerticalOptions="Center"
+                                                       AutomationProperties.IsInAccessibleTree="False"
+                                                       TextColor="{AppThemeBinding Light={StaticResource TextPrimaryLight}, Dark={StaticResource TextPrimaryDark}}" />
+                                            </Border>
+                                        </Grid>
+                                    </Border>
+                                </DataTemplate>
+                            </BindableLayout.ItemTemplate>
+                        </VerticalStackLayout>
+                    </VerticalStackLayout>
+                </VerticalStackLayout>
+            </ScrollView>
+
+            <!-- 404 Not Found Error State (a tray room was removed/hidden on server) -->
+            <ScrollView IsVisible="{Binding IsNotFoundStateVisible}"
+                        Padding="16">
+                <feedback:EmptyStateView
+                    VerticalOptions="Center"
+                    HorizontalOptions="Center"
+                    IconGlyph="{x:Static fonts:FluentUI.warning_24_regular}"
+                    Title="{Binding NotFoundTitleText}"
+                    Message="{Binding NotFoundMessageText}"
+                    ActionText="{Binding NotFoundActionText}"
+                    HasAction="True"
+                    ActionCommand="{Binding ClearTrayAndBrowseCommand}" />
+            </ScrollView>
+
+            <!-- Generic / Network Error State -->
+            <feedback:ErrorRetryView IsVisible="{Binding IsGenericErrorStateVisible}"
+                                     ErrorMessage="{Binding ErrorMessage}"
+                                     RetryText="{Binding RetryText}"
+                                     RetryCommand="{Binding RetryCommand}"
+                                     VerticalOptions="Center"
+                                     HorizontalOptions="Center" />
+
+            <!-- Content State: Sticky Label Column + Horizontally Scrollable Room Columns -->
+            <Grid IsVisible="{Binding IsTableVisible}"
+                  RowDefinitions="Auto, *">
+                <feedback:OfflineBannerView Grid.Row="0"
+                                            IsVisible="{Binding IsOfflineBannerVisible}" />
+
+                <ScrollView Grid.Row="1"
+                            Orientation="Vertical">
+                    <Grid ColumnDefinitions="128, *"
+                          Padding="0,0,0,16">
+                        <!-- Sticky First Column (Row Labels) -->
+                        <Grid x:Name="StickyLabelsGrid"
+                              Grid.Column="0"
+                              BackgroundColor="{AppThemeBinding Light={StaticResource SurfaceCardLight}, Dark={StaticResource SurfaceCardDark}}" />
+
+                        <!-- Horizontally Scrollable Room Columns (2-3 rooms) -->
+                        <ScrollView Grid.Column="1"
+                                    Orientation="Horizontal"
+                                    HorizontalScrollBarVisibility="Default">
+                            <Grid x:Name="ColumnsGrid" />
+                        </ScrollView>
+                    </Grid>
+                </ScrollView>
+            </Grid>
+        </Grid>
+
+        <!-- 3. Bottom Sticky Primary Action Bar: Share as Image (US10 AC3 / UC-14) -->
+        <Border Grid.Row="2"
+                IsVisible="{Binding IsTableVisible}"
+                Padding="16,12"
+                StrokeThickness="0"
+                BackgroundColor="{AppThemeBinding Light={StaticResource SurfaceCardLight}, Dark={StaticResource SurfaceCardDark}}"
+                Shadow="{StaticResource Elevation2Shadow}">
+            <VerticalStackLayout Spacing="0">
+                <BoxView HeightRequest="1"
+                         Margin="-16,-12,-16,12"
+                         Color="{AppThemeBinding Light={StaticResource BorderSubtleLight}, Dark={StaticResource BorderSubtleDark}}" />
+                <common:RadaButton Text="{Binding ShareButtonText}"
+                                   Variant="Primary"
+                                   ButtonHeight="48"
+                                   CornerRadius="12"
+                                   LeadingGlyph="{x:Static fonts:FluentUI.share_24_regular}"
+                                   IsLoading="{Binding IsSharing}"
+                                   Command="{Binding ShareAsImageCommand}" />
+            </VerticalStackLayout>
+        </Border>
+    </Grid>
+</ContentPage>

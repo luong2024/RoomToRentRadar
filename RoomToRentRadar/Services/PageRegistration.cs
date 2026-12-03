@@ -60,6 +60,9 @@ public static class PageRegistration
         // Notifications inbox (US07 / T07.3, SCR-NOTI-01)
         services.AddPage<NotificationsPage, NotificationsPageModel>();
 
+        // Room comparison screen (US10 / T10.1, SCR-CMP-01)
+        services.AddPage<ComparePage, ComparePageModel>();
+
         services.AddSingleton<UiCatalogPageModel>();
         services.AddTransient<UiCatalogPage>();
 
