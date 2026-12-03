@@ -36,6 +36,8 @@ public partial class AppShell : Shell
         Routing.RegisterRoute(AppRoutes.EditProfile, typeof(EditProfilePage));
         Routing.RegisterRoute(AppRoutes.AccountSettings, typeof(AccountSettingsPage));
         Routing.RegisterRoute(AppRoutes.ModerationReportReview, typeof(ModerationReportReviewPage));
+        Routing.RegisterRoute(AppRoutes.ListingChat, typeof(ListingChatPage));
+        Routing.RegisterRoute(AppRoutes.ChatInbox, typeof(ChatInboxPage));
 
         _authService.SessionChanged += OnSessionChanged;
         _ = RefreshRoleAsync();

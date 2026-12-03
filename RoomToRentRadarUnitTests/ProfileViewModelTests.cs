@@ -88,7 +88,8 @@ public class ProfileViewModelTests
             Assert.That(viewModel.MenuItems, Has.Count.EqualTo(6));
             Assert.That(viewModel.MenuItems[0].AutomationId, Is.EqualTo("ProfileMenuFavourites"));
             Assert.That(viewModel.MenuItems[0].IsComingSoon, Is.False);
-            Assert.That(viewModel.MenuItems.Count(item => item.IsComingSoon), Is.EqualTo(5));
+            Assert.That(viewModel.MenuItems.Single(item => item.AutomationId == "ProfileMenuMessages").IsComingSoon, Is.False);
+            Assert.That(viewModel.MenuItems.Count(item => item.IsComingSoon), Is.EqualTo(4));
             Assert.That(store.GetStudentDetails(UserId, string.Empty).FullName, Is.EqualTo("Minh Anh"));
             Assert.That(authService.CurrentDisplayName, Is.EqualTo("Minh Anh"));
         });

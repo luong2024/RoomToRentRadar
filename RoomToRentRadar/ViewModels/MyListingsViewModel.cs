@@ -128,6 +128,9 @@ public partial class MyListingsViewModel : ObservableObject
     private Task ManagePhotosAsync(OwnedListingItem? item)
         => item is null ? Task.CompletedTask : _navigation.GoToListingPhotoManagerAsync(item.Id);
 
+    [RelayCommand]
+    private Task OpenChatInboxAsync() => _navigation.GoToChatInboxAsync();
+
     [RelayCommand(AllowConcurrentExecutions = false)]
     private async Task SignOutAsync(CancellationToken cancellationToken)
     {

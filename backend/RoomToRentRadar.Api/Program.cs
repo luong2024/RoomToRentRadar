@@ -2,6 +2,7 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.FileProviders;
 using RoomToRentRadar.Api.Configuration;
 using RoomToRentRadar.Api.Features.Auth;
+using RoomToRentRadar.Api.Features.Chat;
 using RoomToRentRadar.Api.Features.Nearby;
 using RoomToRentRadar.Api.Features.Travel;
 using RoomToRentRadar.Api.Seed;
@@ -10,6 +11,7 @@ using RoomToRentRadar.Infrastructure.Auth;
 using RoomToRentRadar.Infrastructure.Email;
 using RoomToRentRadar.Infrastructure.Photos;
 using RoomToRentRadar.Ports.Outbound.Services;
+using RoomToRentRadar.Shared.Chat;
 using RoomToRentRadar.SqliteDataAccess;
 using RoomToRentRadar.SqliteDataAccess.Seed;
 using RoomToRentRadar.UseCases;
@@ -51,6 +53,8 @@ builder.Services.AddMemoryCache(cache =>
 });
 
 builder.Services.AddSingleton<SeedMediaWriter>();
+builder.Services.AddSignalR();
+builder.Services.AddScoped<IChatRealtimeNotifier, SignalRChatRealtimeNotifier>();
 
 var app = builder.Build();
 
@@ -70,6 +74,14 @@ if (string.IsNullOrWhiteSpace(app.Configuration["NearbyPlaces:PlacesApiKey"]))
         "NearbyPlaces:PlacesApiKey is not configured; nearby amenity responses report unavailable until a key is set. " +
         "Configure it with 'dotnet user-secrets set \"NearbyPlaces:PlacesApiKey\" \"<key>\" --project RoomToRentRadar.Api' " +
         "or the NearbyPlaces__PlacesApiKey environment variable.");
+}
+
+if (string.IsNullOrWhiteSpace(app.Configuration["ChatAi:GeminiApiKey"]))
+{
+    app.Logger.LogWarning(
+        "ChatAi:GeminiApiKey is not configured; listing chat AI falls back to rule-based DB replies until a key is set. " +
+        "Configure it with 'dotnet user-secrets set \"ChatAi:GeminiApiKey\" \"<key>\" --project RoomToRentRadar.Api' " +
+        "or the ChatAi__GeminiApiKey environment variable.");
 }
 
 if (authTokenOptions.IsEphemeralSigningKey)
@@ -149,6 +161,7 @@ app.UseAuthorization();
 app.UseRateLimiter();
 
 app.MapControllers();
+app.MapHub<ChatHub>(ChatRules.HubPath);
 
 app.Run();
 
