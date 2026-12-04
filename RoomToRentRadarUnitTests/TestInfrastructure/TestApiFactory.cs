@@ -12,8 +12,8 @@ namespace RoomToRentRadarUnitTests.TestInfrastructure;
 /// </summary>
 public sealed class TestApiFactory : IDisposable
 {
-    private static readonly string[] SidecarSuffixes = [string.Empty, "-wal", "-shm", "-journal"];
     private readonly WebApplicationFactory<Program> _factory;
+    private readonly bool _ownsMediaRootPath;
     private bool _disposed;
 
     public TestApiFactory(TestApiHostOptions? options = null)
@@ -24,6 +24,11 @@ public sealed class TestApiFactory : IDisposable
         DatabasePath = Options.UseFileDatabase
             ? Path.Combine(Path.GetTempPath(), $"rtrr-api-test-{Guid.NewGuid():N}.db")
             : null;
+
+        _ownsMediaRootPath = string.IsNullOrWhiteSpace(Options.MediaRootPath);
+        MediaRootPath = _ownsMediaRootPath
+            ? Path.Combine(Path.GetTempPath(), $"rtrr-media-test-{Guid.NewGuid():N}")
+            : Options.MediaRootPath!;
 
         var connectionString = DatabasePath is null
             ? "Data Source=:memory:"
@@ -37,6 +42,7 @@ public sealed class TestApiFactory : IDisposable
             webHost.UseSetting("Sqlite:SeedDemoRooms", BoolSetting(Options.SeedDemoRooms));
             webHost.UseSetting("Sqlite:SeedExtendedDemoData", BoolSetting(Options.SeedExtendedDemoData));
             webHost.UseSetting("DemoData:SeedPhotos", BoolSetting(Options.SeedDemoPhotos));
+            webHost.UseSetting("Media:RootPath", MediaRootPath);
             webHost.UseSetting("Media:PublicBaseUrl", Options.MediaPublicBaseUrl);
             webHost.UseSetting("Jwt:SigningKey", Options.JwtSigningKey);
             webHost.UseSetting("Jwt:Issuer", Options.JwtIssuer);
@@ -73,6 +79,8 @@ public sealed class TestApiFactory : IDisposable
     public HttpClient Client { get; }
 
     public string? DatabasePath { get; }
+
+    public string MediaRootPath { get; }
 
     public WebApplicationFactory<Program> WebApp => _factory;
 
@@ -119,27 +127,17 @@ public sealed class TestApiFactory : IDisposable
         Client.Dispose();
         _factory.Dispose();
         SqliteConnection.ClearAllPools();
+        SqliteTempFileCleanup.DeleteWithSidecars(DatabasePath);
 
-        if (DatabasePath is null)
+        if (_ownsMediaRootPath && Directory.Exists(MediaRootPath))
         {
-            return;
-        }
-
-        foreach (var suffix in SidecarSuffixes)
-        {
-            var path = DatabasePath + suffix;
-            if (!File.Exists(path))
-            {
-                continue;
-            }
-
             try
             {
-                File.Delete(path);
+                Directory.Delete(MediaRootPath, recursive: true);
             }
             catch (IOException)
             {
-                // Best-effort cleanup for temporary SQLite sidecar files.
+                // Best-effort cleanup for temporary media root directory.
             }
         }
     }

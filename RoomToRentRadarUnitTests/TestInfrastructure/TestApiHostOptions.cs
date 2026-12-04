@@ -26,6 +26,8 @@ public sealed record TestApiHostOptions
 
     public bool DisableMediaBackgroundJobs { get; init; } = true;
 
+    public string? MediaRootPath { get; init; }
+
     public string MediaPublicBaseUrl { get; init; } = "http://localhost";
 
     public string OpenRouteServiceApiKey { get; init; } = "test-ors-api-key";

@@ -11,7 +11,6 @@ namespace RoomToRentRadarUnitTests.TestInfrastructure;
 /// </summary>
 public sealed class InMemorySqliteTestDatabase : IDisposable
 {
-    private static readonly string[] SidecarSuffixes = [string.Empty, "-wal", "-shm", "-journal"];
     private bool _disposed;
 
     public InMemorySqliteTestDatabase(
@@ -73,29 +72,7 @@ public sealed class InMemorySqliteTestDatabase : IDisposable
         _disposed = true;
         DbContext.Dispose();
         SqliteConnection.ClearAllPools();
-
-        if (DatabasePath is null)
-        {
-            return;
-        }
-
-        foreach (var suffix in SidecarSuffixes)
-        {
-            var path = DatabasePath + suffix;
-            if (!File.Exists(path))
-            {
-                continue;
-            }
-
-            try
-            {
-                File.Delete(path);
-            }
-            catch (IOException)
-            {
-                // Best-effort cleanup for temporary SQLite sidecar files.
-            }
-        }
+        SqliteTempFileCleanup.DeleteWithSidecars(DatabasePath);
     }
 
     private static SqliteSettings CreateSettings(
