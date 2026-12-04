@@ -61,4 +61,22 @@
   <data name="NewMessage_Title" xml:space="preserve">
     <value>Tin nhắn mới từ {0}</value>
   </data>
+  <data name="ListingApproved_Title" xml:space="preserve">
+    <value>Tin đăng đã được duyệt</value>
+  </data>
+  <data name="ListingApproved_Body" xml:space="preserve">
+    <value>Tin đăng "{0}" của bạn đã được duyệt và hiện đang hiển thị.</value>
+  </data>
+  <data name="ListingRejected_Title" xml:space="preserve">
+    <value>Tin đăng bị từ chối</value>
+  </data>
+  <data name="ListingRejected_Body" xml:space="preserve">
+    <value>Tin đăng "{0}" của bạn đã bị từ chối. Lý do: {1}</value>
+  </data>
+  <data name="ListingSuspended_Title" xml:space="preserve">
+    <value>Tin đăng bị tạm ngưng</value>
+  </data>
+  <data name="ListingSuspended_Body" xml:space="preserve">
+    <value>Tin đăng "{0}" của bạn đã bị tạm ngưng. Lý do: {1}</value>
+  </data>
 </root>
