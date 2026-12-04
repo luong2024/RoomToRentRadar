@@ -33,8 +33,16 @@ internal sealed class FakePhotoStorage : IPhotoStoragePort
 
     public Exception? DeleteFailure { get; set; }
 
+    /// <summary>Optional per-key save failure (T03.3 rollback tests); checked before the bytes are stored.</summary>
+    public Func<string, Exception?>? SaveFailure { get; set; }
+
     public Task SaveAsync(string storageKey, Stream content, CancellationToken ct = default)
     {
+        if (SaveFailure?.Invoke(storageKey) is { } failure)
+        {
+            throw failure;
+        }
+
         using var buffer = new MemoryStream();
         content.CopyTo(buffer);
         Files[storageKey] = buffer.ToArray();

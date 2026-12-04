@@ -61,4 +61,22 @@
   <data name="NewMessage_Title" xml:space="preserve">
     <value>New message from {0}</value>
   </data>
+  <data name="ListingApproved_Title" xml:space="preserve">
+    <value>Listing approved</value>
+  </data>
+  <data name="ListingApproved_Body" xml:space="preserve">
+    <value>Your listing "{0}" has been approved and is now live.</value>
+  </data>
+  <data name="ListingRejected_Title" xml:space="preserve">
+    <value>Listing rejected</value>
+  </data>
+  <data name="ListingRejected_Body" xml:space="preserve">
+    <value>Your listing "{0}" was rejected. Reason: {1}</value>
+  </data>
+  <data name="ListingSuspended_Title" xml:space="preserve">
+    <value>Listing suspended</value>
+  </data>
+  <data name="ListingSuspended_Body" xml:space="preserve">
+    <value>Your listing "{0}" was suspended. Reason: {1}</value>
+  </data>
 </root>

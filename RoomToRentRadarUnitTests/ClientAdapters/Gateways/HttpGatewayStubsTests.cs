@@ -49,7 +49,9 @@ public class HttpGatewayStubsTests
         "getRoomDirections", "updateMyProfile", "reportRoom", "listReports", "resolveReport",
         "listMyFavourites", "addFavourite", "removeFavourite",
         "listMySavedSearches", "createSavedSearch", "updateSavedSearch", "deleteSavedSearch", "setSavedSearchAlert",
-        "registerDevice", "unregisterDevice", "listMyNotifications", "markNotificationsRead"
+        "registerDevice", "unregisterDevice", "listMyNotifications", "markNotificationsRead",
+        "listModerationRooms", "getModerationRoom", "approveListing", "rejectListing", "suspendListing",
+        "acknowledgeListingChanges"
     ];
 
     private static IEnumerable<TestCaseData> StubCases() =>
@@ -88,7 +90,7 @@ public class HttpGatewayStubsTests
     {
         var stubMethods = GatewayMethods.Where(m => !RealOperationIds.Contains(OperationId(m))).ToArray();
         Assert.That(GatewayMethods, Has.Length.EqualTo(51));
-        Assert.That(stubMethods, Has.Length.EqualTo(27));
+        Assert.That(stubMethods, Has.Length.EqualTo(21));
         foreach (var method in stubMethods)
         {
             var task = InvokeWithDefaultArgs(method);

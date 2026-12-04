@@ -11,11 +11,15 @@ using SkiaSharp.Views.Maui.Controls;
 namespace RoomToRentRadar.Pages.Controls;
 
 // UC-06 A5: a touch that starts on a point of the area moves that point; anywhere else it moves the map.
-// The map redraws the shape under the finger and tells the page only where the point was let go.
+// UC-30 step 3: the same gesture moves the dropped pin of the listing editor.
+// The map redraws what the finger holds and tells the page only where it was let go.
 public sealed partial class RoomMap
 {
     public static readonly BindableProperty PointMovedCommandProperty = BindableProperty.Create(
         nameof(PointMovedCommand), typeof(ICommand), typeof(RoomMap));
+
+    public static readonly BindableProperty DroppedPinMovedCommandProperty = BindableProperty.Create(
+        nameof(DroppedPinMovedCommand), typeof(ICommand), typeof(RoomMap));
 
     // A finger that moved less than this tapped the point.
     private const double DragSlop = 8.0;
@@ -35,6 +39,13 @@ public sealed partial class RoomMap
     {
         get => (ICommand?)GetValue(PointMovedCommandProperty);
         set => SetValue(PointMovedCommandProperty, value);
+    }
+
+    /// <summary>Executed with a <see cref="GeoPoint"/> when the dragged house pin is let go.</summary>
+    public ICommand? DroppedPinMovedCommand
+    {
+        get => (ICommand?)GetValue(DroppedPinMovedCommandProperty);
+        set => SetValue(DroppedPinMovedCommandProperty, value);
     }
 
     private void WatchDragging()
@@ -83,7 +94,27 @@ public sealed partial class RoomMap
         CancelDrag();
         _swallowTap = false;
 
-        if (Scene is not { CanDragPoints: true } scene)
+        if (Scene is not { } scene)
+        {
+            return;
+        }
+
+        // A touch that starts on the dropped pin drags the pin; the area points take no part.
+        if (scene.CanDragDroppedPin && scene.DroppedPin is { } pin)
+        {
+            var location = _control.Map.Navigator.Viewport.WorldToScreen(ToWorld(pin.Position));
+            if (Distance(location.X, location.Y, e.ScreenPosition) <= TapRadius)
+            {
+                _drag = new PointDrag(
+                    DragTarget.DroppedPin, -1, 0, e.ScreenPosition,
+                    (location.X - e.ScreenPosition.X, location.Y - e.ScreenPosition.Y),
+                    _control.Map.Navigator.Viewport.Resolution);
+                e.Handled = true;
+                return;
+            }
+        }
+
+        if (!scene.CanDragPoints)
         {
             return;
         }
@@ -106,7 +137,8 @@ public sealed partial class RoomMap
 
         if (nearest >= 0)
         {
-            _drag = new PointDrag(nearest, scene.AreaPoints.Count, e.ScreenPosition, offset, viewport.Resolution);
+            _drag = new PointDrag(
+                DragTarget.AreaPoint, nearest, scene.AreaPoints.Count, e.ScreenPosition, offset, viewport.Resolution);
             e.Handled = true;
         }
     }
@@ -135,7 +167,7 @@ public sealed partial class RoomMap
         }
 
         _drag = drag with { Position = position, Last = e.ScreenPosition };
-        RedrawArea();
+        RedrawDragged(drag.Target);
     }
 
     private void OnPointerReleased(object? sender, MapEventArgs e)
@@ -156,11 +188,18 @@ public sealed partial class RoomMap
         _swallowTap = true;
         if (Distance(drag.Last.X, drag.Last.Y, e.ScreenPosition) <= LiftReach)
         {
-            PointMovedCommand?.Execute(new MapPointMove(drag.Index, position));
+            if (drag.Target == DragTarget.DroppedPin)
+            {
+                DroppedPinMovedCommand?.Execute(position);
+            }
+            else
+            {
+                PointMovedCommand?.Execute(new MapPointMove(drag.Index, position));
+            }
         }
 
         // Shows what the page answered, or the point back in its place.
-        RedrawArea();
+        RedrawDragged(drag.Target);
     }
 
     private void OnSurfaceTouch(object? sender, SKTouchEventArgs e)
@@ -222,31 +261,41 @@ public sealed partial class RoomMap
         _drag = null;
         if (drag.Position is not null)
         {
-            RedrawArea();
+            RedrawDragged(drag.Target);
         }
     }
 
-    private void RedrawArea()
+    // Draws what the finger holds until the page answers with the new scene.
+    private void RedrawDragged(DragTarget target)
     {
         if (_released)
         {
             return;
         }
 
-        DrawArea(Scene ?? MapScene.Empty);
+        if (target == DragTarget.DroppedPin)
+        {
+            DrawPins();
+        }
+        else
+        {
+            DrawArea(Scene ?? MapScene.Empty);
+        }
+
         _control.Map.RefreshGraphics();
     }
 
     // While a point is dragged the shape follows the finger, also when the page redraws the scene.
     private void DrawArea(MapScene scene)
     {
-        if (_drag is { } drag && (!scene.CanDragPoints || scene.AreaPoints.Count != drag.Count))
+        if (_drag is { Target: DragTarget.AreaPoint } drag &&
+            (!scene.CanDragPoints || scene.AreaPoints.Count != drag.Count))
         {
             _drag = null;
         }
 
         int? held = null;
-        if (_drag is { Position: { } position } dragged)
+        if (_drag is { Target: DragTarget.AreaPoint, Position: { } position } dragged)
         {
             var points = scene.AreaPoints.ToArray();
             points[dragged.Index] = position;
@@ -266,10 +315,17 @@ public sealed partial class RoomMap
     private static double Distance(double x, double y, ScreenPosition other) =>
         double.Hypot(x - other.X, y - other.Y);
 
-    private sealed record PointDrag(
-        int Index, int Count, ScreenPosition Start, (double X, double Y) Offset, double Resolution)
+    /// <summary>What the finger holds while a drag runs.</summary>
+    private enum DragTarget
     {
-        /// <summary>Where the point is now; null until the finger moved far enough.</summary>
+        AreaPoint,
+        DroppedPin
+    }
+
+    private sealed record PointDrag(
+        DragTarget Target, int Index, int Count, ScreenPosition Start, (double X, double Y) Offset, double Resolution)
+    {
+        /// <summary>Where the dragged thing is now; null until the finger moved far enough.</summary>
         public GeoPoint? Position { get; init; }
 
         public ScreenPosition Last { get; init; }

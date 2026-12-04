@@ -1,0 +1,193 @@
+<?xml version="1.0" encoding="utf-8" ?>
+<ContentView xmlns="http://schemas.microsoft.com/dotnet/2021/maui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2009/xaml"
+             xmlns:vm="clr-namespace:RoomToRentRadar.PageModels"
+             xmlns:core="clr-namespace:RoomToRentRadar.Services.Listings.Core"
+             xmlns:editor="clr-namespace:RoomToRentRadar.Pages.Controls.ListingEditor"
+             xmlns:fonts="clr-namespace:Fonts"
+             x:Class="RoomToRentRadar.Pages.Controls.ListingEditor.ReviewStepView"
+             x:DataType="vm:ListingEditorPageModel">
+
+    <!-- SCR-LL-02 review step (UC-30 step 5): the four groups, each with its own Edit shortcut. -->
+    <ContentView.Resources>
+        <ResourceDictionary>
+            <editor:HasTextConverter x:Key="HasText" />
+        </ResourceDictionary>
+    </ContentView.Resources>
+
+    <ScrollView>
+        <VerticalStackLayout Padding="16,8,16,104" Spacing="14">
+
+            <Label Text="{Binding ReviewTitleText}"
+                   Style="{StaticResource TextH2}"
+                   SemanticProperties.HeadingLevel="Level2" />
+            <Label Text="{Binding ReviewSubmitHintText}" Style="{StaticResource TextBodyMedium}" />
+
+            <!-- Photos -->
+            <Border Padding="14" StrokeShape="RoundRectangle 12" StrokeThickness="1"
+                    BackgroundColor="{AppThemeBinding Light={StaticResource SurfaceCardLight}, Dark={StaticResource SurfaceCardDark}}"
+                    Stroke="{AppThemeBinding Light={StaticResource BorderSubtleLight}, Dark={StaticResource BorderSubtleDark}}">
+                <VerticalStackLayout Spacing="8">
+                    <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
+                        <Label Grid.Column="0"
+                               Text="{Binding ReviewPhotosLabel}"
+                               Style="{StaticResource TextH3}"
+                               VerticalTextAlignment="Center" />
+                        <Button Grid.Column="1"
+                                Text="{Binding EditText}"
+                                Command="{Binding EditStepCommand}"
+                                CommandParameter="{x:Static core:ListingEditorStep.Photos}"
+                                Style="{StaticResource GhostButton}"
+                                HeightRequest="48"
+                                FontSize="13" />
+                    </Grid>
+                    <Grid ColumnDefinitions="Auto,*" ColumnSpacing="12">
+                        <Border Grid.Column="0"
+                                IsVisible="{Binding HasReviewCoverPhoto}"
+                                WidthRequest="88"
+                                HeightRequest="88"
+                                StrokeShape="RoundRectangle 10"
+                                StrokeThickness="1"
+                                Stroke="{AppThemeBinding Light={StaticResource BorderSubtleLight}, Dark={StaticResource BorderSubtleDark}}">
+                            <Image Source="{Binding ReviewCoverPhotoPath}"
+                                   Aspect="AspectFill"
+                                   WidthRequest="88"
+                                   HeightRequest="88" />
+                        </Border>
+                        <Label Grid.Column="1"
+                               Text="{Binding ReviewPhotoSummaryValue}"
+                               Style="{StaticResource TextBodyMedium}"
+                               VerticalTextAlignment="Center" />
+                    </Grid>
+                </VerticalStackLayout>
+            </Border>
+
+            <!-- Details -->
+            <Border Padding="14" StrokeShape="RoundRectangle 12" StrokeThickness="1"
+                    BackgroundColor="{AppThemeBinding Light={StaticResource SurfaceCardLight}, Dark={StaticResource SurfaceCardDark}}"
+                    Stroke="{AppThemeBinding Light={StaticResource BorderSubtleLight}, Dark={StaticResource BorderSubtleDark}}">
+                <VerticalStackLayout Spacing="8">
+                    <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
+                        <Label Grid.Column="0"
+                               Text="{Binding ReviewDetailsLabel}"
+                               Style="{StaticResource TextH3}"
+                               VerticalTextAlignment="Center" />
+                        <Button Grid.Column="1"
+                                Text="{Binding EditText}"
+                                Command="{Binding EditStepCommand}"
+                                CommandParameter="{x:Static core:ListingEditorStep.Details}"
+                                Style="{StaticResource GhostButton}"
+                                HeightRequest="48"
+                                FontSize="13" />
+                    </Grid>
+
+                    <Grid ColumnDefinitions="Auto,*" ColumnSpacing="12" RowSpacing="6" RowDefinitions="Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto">
+                        <Label Grid.Row="0" Grid.Column="0" Text="{Binding TitleLabelText}" Style="{StaticResource TextCaption}" />
+                        <Label Grid.Row="0" Grid.Column="1" Text="{Binding ReviewTitleValue}" Style="{StaticResource TextBodyMedium}" LineBreakMode="WordWrap" />
+                        <Label Grid.Row="1" Grid.Column="0" Text="{Binding RoomTypeLabelText}" Style="{StaticResource TextCaption}" />
+                        <Label Grid.Row="1" Grid.Column="1" Text="{Binding ReviewRoomTypeValue}" Style="{StaticResource TextBodyMedium}" />
+                        <Label Grid.Row="2" Grid.Column="0" Text="{Binding FurnishingLabelText}" Style="{StaticResource TextCaption}" />
+                        <Label Grid.Row="2" Grid.Column="1" Text="{Binding ReviewFurnishingValue}" Style="{StaticResource TextBodyMedium}" />
+                        <Label Grid.Row="3" Grid.Column="0" Text="{Binding RentLabelText}" Style="{StaticResource TextCaption}" />
+                        <Label Grid.Row="3" Grid.Column="1" Text="{Binding ReviewRentValue}" Style="{StaticResource TextBodyMedium}" />
+                        <Label Grid.Row="4" Grid.Column="0" Text="{Binding DepositLabelText}" Style="{StaticResource TextCaption}" />
+                        <Label Grid.Row="4" Grid.Column="1" Text="{Binding ReviewDepositValue}" Style="{StaticResource TextBodyMedium}" />
+                        <Label Grid.Row="5" Grid.Column="0" Text="{Binding AreaLabelText}" Style="{StaticResource TextCaption}" />
+                        <Label Grid.Row="5" Grid.Column="1" Text="{Binding ReviewAreaValue}" Style="{StaticResource TextBodyMedium}" />
+                        <Label Grid.Row="6" Grid.Column="0" Text="{Binding OccupantsLabelText}" Style="{StaticResource TextCaption}" />
+                        <Label Grid.Row="6" Grid.Column="1" Text="{Binding ReviewOccupantsValue}" Style="{StaticResource TextBodyMedium}" />
+                        <Label Grid.Row="7" Grid.Column="0" Text="{Binding AvailableFromLabelText}" Style="{StaticResource TextCaption}" />
+                        <Label Grid.Row="7" Grid.Column="1" Text="{Binding ReviewAvailableFromValue}" Style="{StaticResource TextBodyMedium}" />
+                    </Grid>
+
+                    <!-- Description (optional): an explicit "Not set" keeps the review complete (Guide §3.5) -->
+                    <VerticalStackLayout Spacing="2">
+                        <Label Text="{Binding DescriptionLabelText}" Style="{StaticResource TextCaption}" />
+                        <Label Text="{Binding ReviewDescriptionValue}" Style="{StaticResource TextBodyMedium}" LineBreakMode="WordWrap" />
+                    </VerticalStackLayout>
+                </VerticalStackLayout>
+            </Border>
+
+            <!-- Location -->
+            <Border Padding="14" StrokeShape="RoundRectangle 12" StrokeThickness="1"
+                    BackgroundColor="{AppThemeBinding Light={StaticResource SurfaceCardLight}, Dark={StaticResource SurfaceCardDark}}"
+                    Stroke="{AppThemeBinding Light={StaticResource BorderSubtleLight}, Dark={StaticResource BorderSubtleDark}}">
+                <VerticalStackLayout Spacing="8">
+                    <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
+                        <Label Grid.Column="0"
+                               Text="{Binding ReviewLocationLabel}"
+                               Style="{StaticResource TextH3}"
+                               VerticalTextAlignment="Center" />
+                        <Button Grid.Column="1"
+                                Text="{Binding EditText}"
+                                Command="{Binding EditStepCommand}"
+                                CommandParameter="{x:Static core:ListingEditorStep.Location}"
+                                Style="{StaticResource GhostButton}"
+                                HeightRequest="48"
+                                FontSize="13" />
+                    </Grid>
+                    <HorizontalStackLayout Spacing="8">
+                        <Label Text="{x:Static fonts:FluentUI.location_24_regular}"
+                               FontFamily="{x:Static fonts:FluentUI.FontFamily}"
+                               FontSize="16"
+                               VerticalTextAlignment="Center"
+                               TextColor="{AppThemeBinding Light={StaticResource ActionSecondaryLight}, Dark={StaticResource ActionAccentDark}}" />
+                        <Label Text="{Binding ReviewAddressValue}" Style="{StaticResource TextBodyMedium}" LineBreakMode="WordWrap" />
+                    </HorizontalStackLayout>
+                    <Label Text="{Binding DistanceToCampusText}"
+                           IsVisible="{Binding DistanceToCampusText, Converter={StaticResource HasText}}"
+                           Style="{StaticResource TextCaption}" />
+                </VerticalStackLayout>
+            </Border>
+
+            <!-- Amenities, costs and safety -->
+            <Border Padding="14" StrokeShape="RoundRectangle 12" StrokeThickness="1"
+                    BackgroundColor="{AppThemeBinding Light={StaticResource SurfaceCardLight}, Dark={StaticResource SurfaceCardDark}}"
+                    Stroke="{AppThemeBinding Light={StaticResource BorderSubtleLight}, Dark={StaticResource BorderSubtleDark}}">
+                <VerticalStackLayout Spacing="8">
+                    <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
+                        <Label Grid.Column="0"
+                               Text="{Binding ReviewAmenitiesLabel}"
+                               Style="{StaticResource TextH3}"
+                               VerticalTextAlignment="Center" />
+                        <Button Grid.Column="1"
+                                Text="{Binding EditText}"
+                                Command="{Binding EditStepCommand}"
+                                CommandParameter="{x:Static core:ListingEditorStep.Amenities}"
+                                Style="{StaticResource GhostButton}"
+                                HeightRequest="48"
+                                FontSize="13" />
+                    </Grid>
+                    <Label Text="{Binding ReviewAmenitiesValue}" Style="{StaticResource TextBodyMedium}" LineBreakMode="WordWrap" />
+                    <Label Text="{Binding ReviewSafetyValue}" Style="{StaticResource TextBodyMedium}" LineBreakMode="WordWrap" />
+                    <Label Text="{Binding ReviewCostsValue}" Style="{StaticResource TextBodyMedium}" LineBreakMode="WordWrap" />
+                    <Label Text="{Binding ReviewEstimatedTotalValue}" Style="{StaticResource TextPriceLarge}" />
+                </VerticalStackLayout>
+            </Border>
+
+            <!-- The listing is sent for review, never shown as published (UC-30) -->
+            <HorizontalStackLayout Spacing="8">
+                <Label Text="{x:Static fonts:FluentUI.clock_24_regular}"
+                       FontFamily="{x:Static fonts:FluentUI.FontFamily}"
+                       FontSize="16"
+                       VerticalTextAlignment="Center"
+                       TextColor="{AppThemeBinding Light={StaticResource ActionSecondaryLight}, Dark={StaticResource ActionAccentDark}}" />
+                <Label Text="{Binding ReviewStatusPendingText}"
+                       Style="{StaticResource TextCaption}"
+                       VerticalTextAlignment="Center" />
+            </HorizontalStackLayout>
+
+            <Border IsVisible="{Binding HasSubmitError}"
+                    Padding="12"
+                    StrokeShape="RoundRectangle 10"
+                    StrokeThickness="1"
+                    BackgroundColor="{AppThemeBinding Light={StaticResource SurfaceCardLight}, Dark={StaticResource SurfaceCardDark}}"
+                    Stroke="{AppThemeBinding Light={StaticResource StatusDangerBorderLight}, Dark={StaticResource StatusDangerBorderDark}}">
+                <Label Text="{Binding SubmitErrorMessage}"
+                       FontSize="{StaticResource FontSizeCaption}"
+                       LineBreakMode="WordWrap"
+                       TextColor="{AppThemeBinding Light={StaticResource StatusDangerLight}, Dark={StaticResource StatusDangerDark}}" />
+            </Border>
+        </VerticalStackLayout>
+    </ScrollView>
+</ContentView>

@@ -18,6 +18,7 @@ public static partial class AppRoutes
         Notifications, // US07 / T07.3
         Compare,       // US10 / T10.1
         AccountCampus, // US01 / T13.4
+        ListingEditor, // US08 / T08.1
         AdminReport    // US12 / T12.3
     };
 

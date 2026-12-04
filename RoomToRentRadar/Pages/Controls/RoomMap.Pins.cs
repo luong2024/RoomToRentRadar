@@ -51,15 +51,48 @@ public sealed partial class RoomMap
     private void DrawPins()
     {
         var scene = Scene ?? MapScene.Empty;
+        if (_drag is { Target: DragTarget.DroppedPin } && (!scene.CanDragDroppedPin || scene.DroppedPin is null))
+        {
+            _drag = null;
+        }
+
+        // The house pin follows the finger until the page answers with the new scene.
+        if (_drag is { Target: DragTarget.DroppedPin, Position: { } droppedAt } && scene.DroppedPin is { } moving)
+        {
+            scene = scene with { DroppedPin = moving with { Position = droppedAt } };
+        }
+
         _groupedMetersPerDip = MetersPerDip();
         // Directions show their destination only, whatever the search underneath holds. An area being
         // reshaped shows no pins, so none gets between the finger and a point.
-        _pinLayer.Features = scene.Route is { } route
-            ? [PinFeature(new PinCluster([new MapPin(string.Empty, route.Destination, route.DestinationLabel)], true))]
-            : PinClusterer.Group(scene.IsEditingArea ? [] : scene.Pins, _groupedMetersPerDip, scene.SelectedRoomId)
+        if (scene.Route is { } route)
+        {
+            _pinLayer.Features =
+                [PinFeature(new PinCluster([new MapPin(string.Empty, route.Destination, route.DestinationLabel)], true))];
+        }
+        else
+        {
+            var features = PinClusterer
+                .Group(scene.IsEditingArea ? [] : scene.Pins, _groupedMetersPerDip, scene.SelectedRoomId)
                 .Select(PinFeature)
-                .ToArray();
+                .ToList();
+            if (scene.DroppedPin is { } dropped)
+            {
+                features.Add(DroppedPinFeature(dropped));
+            }
+
+            _pinLayer.Features = features;
+        }
+
         _pinLayer.DataHasChanged();
+    }
+
+    // The house pin of SCR-LL-02 (design card ListingLocation): a teal label pin with a navy edge.
+    private static IFeature DroppedPinFeature(MapMarker dropped)
+    {
+        var feature = new PointFeature(ToWorld(dropped.Position));
+        feature.Styles.Add(new RoomPinStyle { Label = dropped.Label, Kind = PinKind.Dropped });
+        return feature;
     }
 
     private void RegroupPinsAfterZoom()
@@ -106,7 +139,8 @@ public sealed partial class RoomMap
     {
         Room,
         Selected,
-        Group
+        Group,
+        Dropped
     }
 
     private sealed class RoomPinStyle : BaseStyle
@@ -126,6 +160,7 @@ public sealed partial class RoomMap
         private readonly Lazy<PinLook> _room;
         private readonly Lazy<PinLook> _selected;
         private readonly Lazy<PinLook> _group;
+        private readonly Lazy<PinLook> _dropped;
         private readonly SKPaint _shadow = new() { IsAntialias = true, Color = new SKColor(15, 23, 42, 40) };
 
         public RoomPinRenderer()
@@ -137,6 +172,8 @@ public sealed partial class RoomMap
                 Font(15), 34, 12, Paint("Navy700", "#163A5F"), Line("Teal400", "#5CE1D6", 2), Paint("White", "#FFFFFF")));
             _group = new(() => new PinLook(
                 Font(14), GroupRadius * 2, 0, Paint("Navy700", "#163A5F"), Line("White", "#FFFFFF", 3), Paint("White", "#FFFFFF")));
+            _dropped = new(() => new PinLook(
+                Font(13), 32, 11, Paint("Teal500", "#4CB5AE"), Line("Navy700", "#163A5F", 2), Paint("Navy700", "#163A5F")));
         }
 
         public bool Draw(SKCanvas canvas, Viewport viewport, ILayer layer, IFeature feature, IStyle style,
@@ -150,6 +187,7 @@ public sealed partial class RoomMap
             var look = pin.Kind switch
             {
                 PinKind.Selected => _selected.Value,
+                PinKind.Dropped => _dropped.Value,
                 PinKind.Group => _group.Value,
                 _ => _room.Value
             };

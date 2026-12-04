@@ -787,6 +787,9 @@
   <data name="Error_LANDLORD_NOT_APPROVED" xml:space="preserve">
     <value>Tài khoản chủ trọ đang chờ duyệt.</value>
   </data>
+  <data name="Error_DUPLICATE_ROOM" xml:space="preserve">
+    <value>Bạn đã có tin đăng trùng thông tin này.</value>
+  </data>
   <data name="Error_ROOM_NOT_FOUND" xml:space="preserve">
     <value>Tin đăng không tồn tại.</value>
   </data>
@@ -2164,5 +2167,434 @@
   </data>
   <data name="AdminReport_OpenListing_Description" xml:space="preserve">
     <value>Xem chi tiết tin đăng: {0}</value>
+  </data>
+  <data name="ListingEditor_Title" xml:space="preserve">
+    <value>Đăng tin phòng</value>
+  </data>
+  <data name="ListingEditor_Header_Photos" xml:space="preserve">
+    <value>Đăng tin – ảnh</value>
+  </data>
+  <data name="ListingEditor_Header_Details" xml:space="preserve">
+    <value>Đăng tin – thông tin</value>
+  </data>
+  <data name="ListingEditor_Header_Location" xml:space="preserve">
+    <value>Đăng tin – vị trí</value>
+  </data>
+  <data name="ListingEditor_Header_Amenities" xml:space="preserve">
+    <value>Đăng tin – tiện ích &amp; an toàn</value>
+  </data>
+  <data name="ListingEditor_Header_Review" xml:space="preserve">
+    <value>Xem lại tin đăng</value>
+  </data>
+  <data name="ListingEditor_Header_Submitted" xml:space="preserve">
+    <value>Đã gửi tin</value>
+  </data>
+  <data name="ListingEditor_DraftSaved" xml:space="preserve">
+    <value>Đã lưu nháp</value>
+  </data>
+  <data name="ListingEditor_Close" xml:space="preserve">
+    <value>Đóng</value>
+  </data>
+  <data name="ListingEditor_Back" xml:space="preserve">
+    <value>Quay lại</value>
+  </data>
+  <data name="ListingEditor_Step_Photos" xml:space="preserve">
+    <value>Bước 1/4 · Ảnh</value>
+  </data>
+  <data name="ListingEditor_Step_Details" xml:space="preserve">
+    <value>Bước 2/4 · Thông tin</value>
+  </data>
+  <data name="ListingEditor_Step_Location" xml:space="preserve">
+    <value>Bước 3/4 · Vị trí</value>
+  </data>
+  <data name="ListingEditor_Step_Amenities" xml:space="preserve">
+    <value>Bước 4/4 · Tiện ích, chi phí &amp; an toàn</value>
+  </data>
+  <data name="ListingEditor_Step_Review" xml:space="preserve">
+    <value>Xem lại</value>
+  </data>
+  <data name="ListingEditor_Continue" xml:space="preserve">
+    <value>Tiếp tục</value>
+  </data>
+  <data name="ListingEditor_Submit" xml:space="preserve">
+    <value>Gửi duyệt</value>
+  </data>
+  <data name="ListingEditor_Submitting" xml:space="preserve">
+    <value>Đang gửi…</value>
+  </data>
+  <data name="ListingEditor_Edit" xml:space="preserve">
+    <value>Sửa</value>
+  </data>
+  <data name="ListingEditor_Done" xml:space="preserve">
+    <value>Xong</value>
+  </data>
+  <data name="ListingEditor_CharCounter" xml:space="preserve">
+    <value>{0}/{1}</value>
+  </data>
+  <data name="ListingEditor_Photos_Add" xml:space="preserve">
+    <value>Thêm ảnh</value>
+  </data>
+  <data name="ListingEditor_Photos_AddHint" xml:space="preserve">
+    <value>Ảnh JPEG hoặc PNG, tối đa 10 MB mỗi ảnh.</value>
+  </data>
+  <data name="ListingEditor_Photos_Counter" xml:space="preserve">
+    <value>{0}/{1} ảnh bắt buộc</value>
+  </data>
+  <data name="ListingEditor_Photos_MinHint" xml:space="preserve">
+    <value>Thêm ít nhất 3 ảnh thường.</value>
+  </data>
+  <data name="ListingEditor_Photos_LimitHint" xml:space="preserve">
+    <value>Tối đa 20 ảnh thường và 3 ảnh 360°.</value>
+  </data>
+  <data name="ListingEditor_Photos_Cover" xml:space="preserve">
+    <value>Ảnh bìa</value>
+  </data>
+  <data name="ListingEditor_Photos_360" xml:space="preserve">
+    <value>360°</value>
+  </data>
+  <data name="ListingEditor_Photos_SetCover" xml:space="preserve">
+    <value>Đặt làm ảnh bìa</value>
+  </data>
+  <data name="ListingEditor_Photos_Mark360" xml:space="preserve">
+    <value>Đánh dấu ảnh 360°</value>
+  </data>
+  <data name="ListingEditor_Photos_Unmark360" xml:space="preserve">
+    <value>Bỏ đánh dấu 360°</value>
+  </data>
+  <data name="ListingEditor_Photos_MoveLeft" xml:space="preserve">
+    <value>Di chuyển sang trái</value>
+  </data>
+  <data name="ListingEditor_Photos_MoveRight" xml:space="preserve">
+    <value>Di chuyển sang phải</value>
+  </data>
+  <data name="ListingEditor_Photos_Delete" xml:space="preserve">
+    <value>Xóa ảnh</value>
+  </data>
+  <data name="ListingEditor_Photos_SheetTitle" xml:space="preserve">
+    <value>Tùy chọn ảnh</value>
+  </data>
+  <data name="ListingEditor_Status_Queued" xml:space="preserve">
+    <value>Đang chờ</value>
+  </data>
+  <data name="ListingEditor_Status_Uploading" xml:space="preserve">
+    <value>Đang tải lên…</value>
+  </data>
+  <data name="ListingEditor_Status_Uploaded" xml:space="preserve">
+    <value>Đã tải lên</value>
+  </data>
+  <data name="ListingEditor_Status_Failed" xml:space="preserve">
+    <value>Tải lên thất bại</value>
+  </data>
+  <data name="ListingEditor_Status_Expired" xml:space="preserve">
+    <value>Đã hết hạn</value>
+  </data>
+  <data name="ListingEditor_Details_Title" xml:space="preserve">
+    <value>Tiêu đề</value>
+  </data>
+  <data name="ListingEditor_Details_TitlePlaceholder" xml:space="preserve">
+    <value>VD: Phòng sáng, cách ICTU 5 phút</value>
+  </data>
+  <data name="ListingEditor_Details_RoomType" xml:space="preserve">
+    <value>Loại phòng</value>
+  </data>
+  <data name="ListingEditor_Details_Furnishing" xml:space="preserve">
+    <value>Nội thất</value>
+  </data>
+  <data name="ListingEditor_Details_Rent" xml:space="preserve">
+    <value>Tiền thuê mỗi tháng (₫)</value>
+  </data>
+  <data name="ListingEditor_Details_RentPlaceholder" xml:space="preserve">
+    <value>VD: 2.500.000</value>
+  </data>
+  <data name="ListingEditor_Details_Deposit" xml:space="preserve">
+    <value>Tiền cọc (₫)</value>
+  </data>
+  <data name="ListingEditor_Details_DepositPlaceholder" xml:space="preserve">
+    <value>0 nếu không đặt cọc</value>
+  </data>
+  <data name="ListingEditor_Details_Area" xml:space="preserve">
+    <value>Diện tích (m²)</value>
+  </data>
+  <data name="ListingEditor_Details_AreaPlaceholder" xml:space="preserve">
+    <value>VD: 25</value>
+  </data>
+  <data name="ListingEditor_Details_Occupants" xml:space="preserve">
+    <value>Số người tối đa</value>
+  </data>
+  <data name="ListingEditor_Details_OccupantsUnlimited" xml:space="preserve">
+    <value>Không giới hạn</value>
+  </data>
+  <data name="ListingEditor_Details_AvailableFrom" xml:space="preserve">
+    <value>Có thể ở từ</value>
+  </data>
+  <data name="ListingEditor_Details_AvailableFromNone" xml:space="preserve">
+    <value>Chưa chọn</value>
+  </data>
+  <data name="ListingEditor_Details_ClearDate" xml:space="preserve">
+    <value>Xóa ngày</value>
+  </data>
+  <data name="ListingEditor_Details_Description" xml:space="preserve">
+    <value>Mô tả (không bắt buộc)</value>
+  </data>
+  <data name="ListingEditor_Details_DescriptionPlaceholder" xml:space="preserve">
+    <value>Mô tả phòng, khu vực xung quanh và những điều sinh viên cần biết.</value>
+  </data>
+  <data name="ListingEditor_Location_Address" xml:space="preserve">
+    <value>Địa chỉ</value>
+  </data>
+  <data name="ListingEditor_Location_AddressPlaceholder" xml:space="preserve">
+    <value>Số nhà và tên đường</value>
+  </data>
+  <data name="ListingEditor_Location_Ward" xml:space="preserve">
+    <value>Phường/xã</value>
+  </data>
+  <data name="ListingEditor_Location_WardPlaceholder" xml:space="preserve">
+    <value>VD: Tân Thịnh</value>
+  </data>
+  <data name="ListingEditor_Location_District" xml:space="preserve">
+    <value>Quận/huyện/TP</value>
+  </data>
+  <data name="ListingEditor_Location_DistrictPlaceholder" xml:space="preserve">
+    <value>TP. Thái Nguyên</value>
+  </data>
+  <data name="ListingEditor_Location_PinHint" xml:space="preserve">
+    <value>Chạm vào bản đồ hoặc kéo ghim đến nhà của bạn.</value>
+  </data>
+  <data name="ListingEditor_Location_PlacePinAtCenter" xml:space="preserve">
+    <value>Đặt ghim tại tâm bản đồ</value>
+  </data>
+  <data name="ListingEditor_Location_ConfirmPin" xml:space="preserve">
+    <value>Xác nhận ghim</value>
+  </data>
+  <data name="ListingEditor_Location_PinConfirmed" xml:space="preserve">
+    <value>Đã xác nhận ghim</value>
+  </data>
+  <data name="ListingEditor_Location_DistanceToCampus" xml:space="preserve">
+    <value>{0} tới {1}</value>
+  </data>
+  <data name="ListingEditor_Location_DistanceHint" xml:space="preserve">
+    <value>Ghim và địa chỉ sẽ hiển thị trên trang tin đăng.</value>
+  </data>
+  <data name="ListingEditor_Amenities_Title" xml:space="preserve">
+    <value>Tiện ích</value>
+  </data>
+  <data name="ListingEditor_Amenities_Hint" xml:space="preserve">
+    <value>Chọn tất cả tiện ích phòng có.</value>
+  </data>
+  <data name="ListingEditor_Amenities_HouseRulesNote" xml:space="preserve">
+    <value>Bạn có thể bổ sung nội quy phòng sau tại mục Phòng của tôi.</value>
+  </data>
+  <data name="ListingEditor_Safety_Title" xml:space="preserve">
+    <value>An toàn (do bạn khai báo)</value>
+  </data>
+  <data name="ListingEditor_Safety_Hint" xml:space="preserve">
+    <value>Chỉ đánh dấu mục có thật; đội ngũ có thể kiểm tra sau.</value>
+  </data>
+  <data name="ListingEditor_Costs_Title" xml:space="preserve">
+    <value>Chi phí hằng tháng</value>
+  </data>
+  <data name="ListingEditor_Costs_Electricity" xml:space="preserve">
+    <value>Điện (₫/kWh)</value>
+  </data>
+  <data name="ListingEditor_Costs_Water" xml:space="preserve">
+    <value>Nước (₫)</value>
+  </data>
+  <data name="ListingEditor_Costs_WaterUnit" xml:space="preserve">
+    <value>Đơn vị tính nước</value>
+  </data>
+  <data name="ListingEditor_Costs_Internet" xml:space="preserve">
+    <value>Internet (₫/tháng)</value>
+  </data>
+  <data name="ListingEditor_Costs_Parking" xml:space="preserve">
+    <value>Gửi xe (₫/tháng)</value>
+  </data>
+  <data name="ListingEditor_Costs_OtherFees" xml:space="preserve">
+    <value>Ghi chú phí khác</value>
+  </data>
+  <data name="ListingEditor_Costs_OtherFeesPlaceholder" xml:space="preserve">
+    <value>VD: phí vệ sinh 50.000 ₫/tháng</value>
+  </data>
+  <data name="ListingEditor_Costs_EstimatedTotal" xml:space="preserve">
+    <value>Tổng chi phí ước tính mỗi tháng (ước tính)</value>
+  </data>
+  <data name="ListingEditor_Costs_EstimatedHint" xml:space="preserve">
+    <value>Ước tính: 100 kWh điện, 4 m³ nước (hoặc 1 người).</value>
+  </data>
+  <data name="WaterPriceUnit_PerCubicMeter" xml:space="preserve">
+    <value>Theo m³</value>
+  </data>
+  <data name="WaterPriceUnit_PerPerson" xml:space="preserve">
+    <value>Theo người</value>
+  </data>
+  <data name="WaterPriceUnit_Included" xml:space="preserve">
+    <value>Đã gồm trong tiền thuê</value>
+  </data>
+  <data name="ListingEditor_Review_Title" xml:space="preserve">
+    <value>Xem lại tin đăng</value>
+  </data>
+  <data name="ListingEditor_Review_Photos" xml:space="preserve">
+    <value>Ảnh</value>
+  </data>
+  <data name="ListingEditor_Review_Details" xml:space="preserve">
+    <value>Thông tin</value>
+  </data>
+  <data name="ListingEditor_Review_Location" xml:space="preserve">
+    <value>Vị trí</value>
+  </data>
+  <data name="ListingEditor_Review_Amenities" xml:space="preserve">
+    <value>Tiện ích, chi phí &amp; an toàn</value>
+  </data>
+  <data name="ListingEditor_Review_PhotoSummary" xml:space="preserve">
+    <value>{0} ảnh thường, {1} ảnh 360°</value>
+  </data>
+  <data name="ListingEditor_Review_SubmitHint" xml:space="preserve">
+    <value>Tin đăng sẽ được gửi duyệt và thường được duyệt trong vòng 24 giờ.</value>
+  </data>
+  <data name="ListingEditor_Review_StatusPending" xml:space="preserve">
+    <value>Sẽ được gửi duyệt</value>
+  </data>
+  <data name="ListingEditor_Success_Title" xml:space="preserve">
+    <value>Đã gửi tin để duyệt</value>
+  </data>
+  <data name="ListingEditor_Success_Message" xml:space="preserve">
+    <value>Tin của bạn đang chờ duyệt (thường dưới 24 giờ). Tin sẽ hiển thị trong mục Phòng của tôi.</value>
+  </data>
+  <data name="ListingEditor_Access_SignInRequired" xml:space="preserve">
+    <value>Đăng nhập để đăng tin phòng.</value>
+  </data>
+  <data name="ListingEditor_Access_RoleForbidden" xml:space="preserve">
+    <value>Chỉ tài khoản chủ trọ mới có thể đăng tin.</value>
+  </data>
+  <data name="ListingEditor_Access_UnverifiedTitle" xml:space="preserve">
+    <value>Tài khoản của bạn đang chờ xác minh</value>
+  </data>
+  <data name="ListingEditor_Access_UnverifiedMessage" xml:space="preserve">
+    <value>Bạn có thể chuẩn bị nội dung, nhưng chỉ tải ảnh và gửi duyệt được sau khi tài khoản được xác minh.</value>
+  </data>
+  <data name="ListingEditor_Access_Checking" xml:space="preserve">
+    <value>Đang kiểm tra tài khoản…</value>
+  </data>
+  <data name="ListingEditor_Draft_RestoreTitle" xml:space="preserve">
+    <value>Khôi phục bản nháp?</value>
+  </data>
+  <data name="ListingEditor_Draft_RestoreMessage" xml:space="preserve">
+    <value>Chúng tôi đã lưu nội dung bạn đang làm.</value>
+  </data>
+  <data name="ListingEditor_Draft_Restore" xml:space="preserve">
+    <value>Khôi phục</value>
+  </data>
+  <data name="ListingEditor_Draft_Discard" xml:space="preserve">
+    <value>Bỏ bản nháp</value>
+  </data>
+  <data name="ListingEditor_Err_Title" xml:space="preserve">
+    <value>Tiêu đề phải từ 10 đến 100 ký tự.</value>
+  </data>
+  <data name="ListingEditor_Err_RoomType" xml:space="preserve">
+    <value>Chọn loại phòng.</value>
+  </data>
+  <data name="ListingEditor_Err_Rent" xml:space="preserve">
+    <value>Tiền thuê phải từ 100.000 ₫ đến 50.000.000 ₫.</value>
+  </data>
+  <data name="ListingEditor_Err_Deposit" xml:space="preserve">
+    <value>Tiền cọc phải từ 0 đến 3 tháng tiền thuê.</value>
+  </data>
+  <data name="ListingEditor_Err_Area" xml:space="preserve">
+    <value>Diện tích phải từ 5 đến 200 m².</value>
+  </data>
+  <data name="ListingEditor_Err_Occupants" xml:space="preserve">
+    <value>Số người tối đa phải từ 1 đến 10.</value>
+  </data>
+  <data name="ListingEditor_Err_Description" xml:space="preserve">
+    <value>Mô tả tối đa 2.000 ký tự.</value>
+  </data>
+  <data name="ListingEditor_Err_Address" xml:space="preserve">
+    <value>Nhập địa chỉ (tối đa 200 ký tự).</value>
+  </data>
+  <data name="ListingEditor_Err_Ward" xml:space="preserve">
+    <value>Nhập phường/xã (tối đa 100 ký tự).</value>
+  </data>
+  <data name="ListingEditor_Err_District" xml:space="preserve">
+    <value>Nhập quận/huyện (tối đa 100 ký tự).</value>
+  </data>
+  <data name="ListingEditor_Err_PinMissing" xml:space="preserve">
+    <value>Hãy đặt và xác nhận ghim trên bản đồ.</value>
+  </data>
+  <data name="ListingEditor_Err_PinOutside" xml:space="preserve">
+    <value>Ghim phải nằm trong địa phận tỉnh Thái Nguyên.</value>
+  </data>
+  <data name="ListingEditor_Err_PhotosMin" xml:space="preserve">
+    <value>Cần ít nhất 3 ảnh thường.</value>
+  </data>
+  <data name="ListingEditor_Err_PhotosMax" xml:space="preserve">
+    <value>Chỉ được tối đa 20 ảnh thường và 3 ảnh 360°.</value>
+  </data>
+  <data name="ListingEditor_Err_PanoramaRatio" xml:space="preserve">
+    <value>Ảnh 360° phải có tỷ lệ 2:1.</value>
+  </data>
+  <data name="ListingEditor_Err_PhotoTooLarge" xml:space="preserve">
+    <value>Mỗi ảnh phải từ 10 MB trở xuống.</value>
+  </data>
+  <data name="ListingEditor_Err_PhotoType" xml:space="preserve">
+    <value>Chỉ chấp nhận ảnh JPEG hoặc PNG.</value>
+  </data>
+  <data name="ListingEditor_Err_PhotoPixels" xml:space="preserve">
+    <value>Kích thước ảnh quá lớn.</value>
+  </data>
+  <data name="ListingEditor_Err_PhotoEmpty" xml:space="preserve">
+    <value>Tệp rỗng hoặc không đọc được.</value>
+  </data>
+  <data name="ListingEditor_Err_Cover" xml:space="preserve">
+    <value>Ảnh bìa phải là ảnh thường.</value>
+  </data>
+  <data name="ListingEditor_Err_PhotoDuplicate" xml:space="preserve">
+    <value>Ảnh này đã được thêm hai lần.</value>
+  </data>
+  <data name="ListingEditor_Err_UploadsPending" xml:space="preserve">
+    <value>Vui lòng chờ tất cả ảnh tải lên xong.</value>
+  </data>
+  <data name="ListingEditor_Err_UploadFailed" xml:space="preserve">
+    <value>Một số ảnh tải lên thất bại. Hãy thử lại hoặc xóa.</value>
+  </data>
+  <data name="ListingEditor_Err_UploadExpired" xml:space="preserve">
+    <value>Một số ảnh đã hết hạn tải lên. Vui lòng tải lại.</value>
+  </data>
+  <data name="ListingEditor_Err_Electricity" xml:space="preserve">
+    <value>Giá điện phải từ 0 đến 10.000 ₫/kWh.</value>
+  </data>
+  <data name="ListingEditor_Err_Water" xml:space="preserve">
+    <value>Giá nước không được âm.</value>
+  </data>
+  <data name="ListingEditor_Err_WaterUnit" xml:space="preserve">
+    <value>Chọn cách tính tiền nước.</value>
+  </data>
+  <data name="ListingEditor_Err_InternetFee" xml:space="preserve">
+    <value>Phí internet không được âm.</value>
+  </data>
+  <data name="ListingEditor_Err_ParkingFee" xml:space="preserve">
+    <value>Phí gửi xe không được âm.</value>
+  </data>
+  <data name="ListingEditor_Err_OtherFees" xml:space="preserve">
+    <value>Ghi chú phí khác tối đa 200 ký tự.</value>
+  </data>
+  <data name="ListingEditor_Err_Network" xml:space="preserve">
+    <value>Không có kết nối mạng. Bản nháp vẫn an toàn; vui lòng thử lại.</value>
+  </data>
+  <data name="ListingEditor_Err_SessionExpired" xml:space="preserve">
+    <value>Phiên đăng nhập đã hết hạn. Bản nháp vẫn an toàn – vui lòng đăng nhập lại để gửi.</value>
+  </data>
+  <data name="ListingEditor_Err_SubmitFailed" xml:space="preserve">
+    <value>Không gửi được tin đăng. Vui lòng thử lại.</value>
+  </data>
+  <data name="Error_FILE_TOO_LARGE" xml:space="preserve">
+    <value>Tệp lớn hơn 10 MB.</value>
+  </data>
+  <data name="Error_UNSUPPORTED_MEDIA_TYPE" xml:space="preserve">
+    <value>Chỉ chấp nhận ảnh JPEG hoặc PNG.</value>
+  </data>
+  <data name="ListingEditor_PostButton" xml:space="preserve">
+    <value>+ Đăng phòng</value>
+  </data>
+  <data name="ListingEditor_PinLabel" xml:space="preserve">
+    <value>Kéo ghim đến nhà của bạn</value>
   </data>
 </root>

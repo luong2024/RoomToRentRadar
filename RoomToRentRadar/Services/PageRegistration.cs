@@ -66,6 +66,9 @@ public static class PageRegistration
         // Room comparison screen (US10 / T10.1, SCR-CMP-01)
         services.AddPage<ComparePage, ComparePageModel>();
 
+        // Listing editor wizard (US08 / T08.1, SCR-LL-02)
+        services.AddPage<ListingEditorPage, ListingEditorPageModel>();
+
         services.AddSingleton<UiCatalogPageModel>();
         services.AddTransient<UiCatalogPage>();
 

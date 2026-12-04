@@ -1,5 +1,7 @@
 using Microsoft.Extensions.Logging;
 using RoomToRentRadar.Application.UseCases.Photos;
+using RoomToRentRadar.Domain.Entities;
+using RoomToRentRadar.Domain.Enums;
 using RoomToRentRadar.Domain.Exceptions;
 using RoomToRentRadar.Ports.Outbound.Repositories;
 
@@ -107,6 +109,39 @@ public class DeletePhotoUseCaseTests
                     && entry.Message.Contains("IOException", StringComparison.Ordinal)
                     && entry.Message.Contains("rooms/2026/11/photo-1/", StringComparison.Ordinal)),
                 Is.True);
+        });
+    }
+
+    [Test]
+    public async Task ExecuteAsync_LegacyPhotoWithSharedPath_DeletesTheKeyOnlyOnce()
+    {
+        // IMG-19: rows written before T03.3 store one stripped original in all three path columns;
+        // the cleanup must dedupe them so the single file is deleted exactly once.
+        var sharedKey = "rooms/2026/11/legacy-photo/original.jpg";
+        var legacy = RoomPhoto.Reconstitute(
+            id: "legacy-photo",
+            roomId: null,
+            uploadedByUserId: "landlord-1",
+            kind: PhotoKind.Standard,
+            contentType: RoomPhoto.JpegContentType,
+            sizeBytes: 204_800,
+            width: 1280,
+            height: 720,
+            originalPath: sharedKey,
+            mediumPath: sharedKey,
+            thumbPath: sharedKey,
+            sortOrder: 0,
+            createdAtUtc: AppTestData.Now);
+        _photoRepository
+            .DeleteUnattachedAsync("legacy-photo", "landlord-1", Arg.Any<CancellationToken>())
+            .Returns(new PhotoDeleteAttempt(PhotoDeleteOutcome.Deleted, legacy));
+
+        await _useCase.ExecuteAsync("landlord-1", "legacy-photo");
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(_storage.DeletedKeys, Is.EqualTo(new[] { sharedKey }), "Key trùng chỉ bị xoá một lần.");
+            Assert.That(_logger.Entries, Is.Empty);
         });
     }
 
