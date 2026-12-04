@@ -11,6 +11,7 @@ using RoomToRentRadar.Services;
 using RoomToRentRadar.Services.Compare.Core;
 using RoomToRentRadar.Services.Device.Core;
 using RoomToRentRadar.Services.Favourites.Core;
+using RoomToRentRadar.Services.Listings.Core;
 using RoomToRentRadar.Services.Maps.Core;
 using RoomToRentRadar.Services.Media.Core;
 using RoomToRentRadar.Services.Navigation;
@@ -88,6 +89,11 @@ namespace RoomToRentRadar
             builder.Services.AddSingleton<IDelayProvider, SystemDelayProvider>();
             builder.Services.AddSingleton<IFavouriteFeedbackService, MauiFavouriteFeedbackService>();
             builder.Services.AddSingleton<IFavouriteCoordinator, FavouriteCoordinator>();
+
+            // Listing editor (US08 / T08.1): per-user draft files + device photo picker.
+            builder.Services.AddSingleton<IListingDraftStore>(_ =>
+                new FileListingDraftStore(FileSystem.AppDataDirectory));
+            builder.Services.AddSingleton<IListingPhotoPickerService, MauiListingPhotoPickerService>();
 
             // Room comparison (US10 / T10.1): on-device SQLite tray + SkiaSharp PNG export.
             builder.Services.AddSingleton<ICompareTrayStore>(sp => new SqliteCompareTrayStore(
