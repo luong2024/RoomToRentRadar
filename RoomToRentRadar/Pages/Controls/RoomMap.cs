@@ -51,12 +51,18 @@ public sealed partial class RoomMap : ContentView
         nameof(AttributionOffset), typeof(double), typeof(RoomMap), 0.0,
         propertyChanged: (view, _, _) => ((RoomMap)view).PlaceAttribution());
 
+    // The listing editor's step map appears and disappears with the step; it must not release the map
+    // of the Map tab and never becomes the "latest" map that the next tab map releases.
+    public static readonly BindableProperty IsolateInstanceLifecycleProperty = BindableProperty.Create(
+        nameof(IsolateInstanceLifecycle), typeof(bool), typeof(RoomMap), false);
+
     // Each visit to the tab builds a new page and the platform keeps the old one around, so a new map
     // releases the tiles and drawing surface of the one before it.
     private static WeakReference<RoomMap>? _latest;
 
     private readonly MapControl _control = new();
     private bool _released;
+    private bool _claimed;
     private readonly TileLayer _tiles;
     // Style = null: a MemoryLayer would otherwise paint its default white style over the tiles.
     private readonly MemoryLayer _areaLayer = new("area") { Style = null };
@@ -90,10 +96,38 @@ public sealed partial class RoomMap : ContentView
 
         Content = _control;
         WatchDragging();
-        Unloaded += (_, _) => _viewportTimer?.Stop();
-        Loaded += (_, _) => ScheduleViewportReport();
+        Unloaded += (_, _) => OnUnloaded();
+        Loaded += (_, _) => OnLoaded();
+    }
 
-        if (_latest?.TryGetTarget(out var previous) == true)
+    private void OnLoaded()
+    {
+        AttachToLatest();
+        ScheduleViewportReport();
+    }
+
+    private void OnUnloaded()
+    {
+        _viewportTimer?.Stop();
+
+        // An isolated map is single-use: leaving the step disposes it so the Map tab keeps its own map.
+        if (IsolateInstanceLifecycle)
+        {
+            Release();
+        }
+    }
+
+    // Runs on the first load, when the bindable properties are already set. Only a tab map joins the
+    // chain, and only once, so re-showing the same page never releases a newer map.
+    private void AttachToLatest()
+    {
+        if (_released || _claimed || IsolateInstanceLifecycle)
+        {
+            return;
+        }
+
+        _claimed = true;
+        if (_latest?.TryGetTarget(out var previous) == true && !ReferenceEquals(previous, this))
         {
             previous.Release();
         }
@@ -103,6 +137,11 @@ public sealed partial class RoomMap : ContentView
 
     private void Release()
     {
+        if (_released)
+        {
+            return;
+        }
+
         _released = true;
         _viewportTimer?.Stop();
         var map = _control.Map;
@@ -146,6 +185,16 @@ public sealed partial class RoomMap : ContentView
     {
         get => (double)GetValue(AttributionOffsetProperty);
         set => SetValue(AttributionOffsetProperty, value);
+    }
+
+    /// <summary>
+    /// True for a map that lives inside another page (listing editor step 3): it releases itself on
+    /// unload and never releases or replaces the map of the Map tab.
+    /// </summary>
+    public bool IsolateInstanceLifecycle
+    {
+        get => (bool)GetValue(IsolateInstanceLifecycleProperty);
+        set => SetValue(IsolateInstanceLifecycleProperty, value);
     }
 
     private void OnMapTapped(object? sender, MapEventArgs e)
