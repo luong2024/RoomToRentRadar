@@ -58,6 +58,7 @@
     <Compile Include="..\RoomToRentRadar\Resources\Strings\LocalizedStrings.cs" Link="Resources\Strings\LocalizedStrings.cs" />
     <Compile Include="..\RoomToRentRadar\Services\Navigation\Core\*.cs" Link="Services\Navigation\Core\%(Filename)%(Extension)" />
     <Compile Include="..\RoomToRentRadar\Services\Search\Core\*.cs" Link="Services\Search\Core\%(Filename)%(Extension)" />
+    <Compile Include="..\RoomToRentRadar\Services\Listings\Core\*.cs" Link="Services\Listings\Core\%(Filename)%(Extension)" />
     <Compile Include="..\RoomToRentRadar\Services\Maps\Core\*.cs" Link="Services\Maps\Core\%(Filename)%(Extension)" />
     <Compile Include="..\RoomToRentRadar\PageModels\Base\*.cs" Link="PageModels\Base\%(Filename)%(Extension)" />
     <Compile Include="..\RoomToRentRadar\PageModels\MainLandingPageModel.cs" Link="PageModels\MainLandingPageModel.cs" />
