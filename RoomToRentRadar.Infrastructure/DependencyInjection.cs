@@ -58,7 +58,7 @@ public static class DependencyInjection
         var effectiveMediaSettings = mediaSettings ?? new MediaSettings();
         services.AddSingleton(effectiveMediaSettings);
         services.AddSingleton<IPhotoStoragePort, LocalDiskPhotoStorageAdapter>();
-        services.AddSingleton<IImageProcessorPort, ByteLevelImageProcessorAdapter>();
+        services.AddSingleton<IImageProcessorPort>(sp => new SkiaImageProcessorAdapter(sp.GetRequiredService<MediaSettings>()));
         services.AddSingleton<IMediaInventoryPort, LocalDiskMediaInventoryAdapter>();
 
         // ADR-007 / US09: clock & OpenRouteService routing (mock off by default per GUARDRAILS §1.5.4).

@@ -17,14 +17,15 @@ namespace RoomToRentRadar.Application.UseCases.Photos;
 /// <summary>
 /// <c>operationId: uploadPhoto</c> (US08 AC4 / UC-30, BR-MED-01..04): validate size and magic bytes,
 /// strictly parse the whole file (<see cref="ImageStructureValidator"/>), enforce the pixel caps and
-/// the 2:1 panorama ratio, strip metadata fail-closed, then store the file and the
-/// <see cref="RoomPhoto"/> row. A failed INSERT removes the just-written file again.
+/// the 2:1 panorama ratio, then store the metadata-free original plus the medium/thumb renditions
+/// (T03.3) together with the <see cref="RoomPhoto"/> row.
 /// </summary>
 /// <remarks>
-/// The zero-NuGet decision (implementation_plan §1.3 / ADR-008) rules out re-encoding the image, so no
-/// 400 px / 1280 px renditions are generated: the stripped original is stored once and
-/// <see cref="RoomPhoto.MediumPath"/>/<see cref="RoomPhoto.ThumbPath"/> point at the same key. The
-/// three URL fields therefore resolve to the same file until a resizer task exists.
+/// The rendition pipeline (T03.3, BR-MED-04 / ADR-008) stores three distinct files per photo: the
+/// metadata-free original and the JPEG <c>medium</c> (≤ 1280 px / 300,000 B) and <c>thumb</c>
+/// (≤ 400 px / 60,000 B) renditions that listing cards and the gallery load progressively
+/// (US03 AC3, NFR-03). Files are written sequentially and any failure — a storage error, the INSERT,
+/// even cancellation — removes every file already written before the original exception is rethrown.
 /// </remarks>
 public sealed class UploadPhotoUseCase : IUploadPhotoUseCase
 {
@@ -105,93 +106,106 @@ public sealed class UploadPhotoUseCase : IUploadPhotoUseCase
                 ProblemCodes.ValidationFailed);
         }
 
-        if (request.Kind == PhotoKind.Panorama && !PhotoFileRules.IsPanoramaRatio(width, height))
+        // Panorama fast guard (plan §2 / §3.5): accept either stored orientation — only when both
+        // (width, height) and (height, width) deviate from 2:1 is the upload rejected before the
+        // expensive decode. A stored-portrait panorama that the processor cannot normalize to 2:1
+        // is still caught by the post-processing check on the stored original below.
+        if (request.Kind == PhotoKind.Panorama &&
+            !PhotoFileRules.IsPanoramaRatio(width, height) &&
+            !PhotoFileRules.IsPanoramaRatio(height, width))
         {
             throw new DomainValidationException(
                 "Panorama photos must have a 2:1 aspect ratio (±2%).",
                 ProblemCodes.ValidationFailed);
         }
 
-        // Fail-closed strip (BR-MED-04): a processor failure propagates as 415 and nothing is stored.
-        // The adapter already returns one bounded, stripped buffer, so no extra copy is made here.
-        var processed = await _imageProcessor
-            .ProcessAndStripExifAsync(new MemoryStream(buffered, writable: false), extension, ct)
-            .ConfigureAwait(false);
+        // T03.3: decode the real pixels, normalize EXIF orientation and build the original/medium/thumb
+        // set. Processor failures propagate fail-closed (415/400) and nothing is stored.
+        var processed = await _imageProcessor.ProcessAsync(buffered.AsMemory(), ct).ConfigureAwait(false);
 
-        if (processed.IsEmpty)
-        {
-            throw new UnsupportedMediaTypeException("The image could not be processed.");
-        }
+        // Defense in depth: the processor must respect every format, budget and cleanliness rule.
+        var originalContentType = format == ImageFormat.Png ? RoomPhoto.PngContentType : RoomPhoto.JpegContentType;
+        ValidateVariant(processed.Original, format, extension, originalContentType, PhotoFileRules.MaxFileBytes, int.MaxValue);
+        ValidateVariant(processed.Medium, ImageFormat.Jpeg, ".jpg", RoomPhoto.JpegContentType, PhotoFileRules.MaxMediumBytes, PhotoFileRules.MediumMaxLongEdgePx);
+        ValidateVariant(processed.Thumb, ImageFormat.Jpeg, ".jpg", RoomPhoto.JpegContentType, PhotoFileRules.MaxThumbBytes, PhotoFileRules.ThumbMaxLongEdgePx);
 
-        if (processed.Length > PhotoFileRules.MaxFileBytes)
+        // The pre-check used the encoded header; the stored original must also be a 2:1 panorama.
+        if (request.Kind == PhotoKind.Panorama && !PhotoFileRules.IsPanoramaRatio(processed.Original.Width, processed.Original.Height))
         {
-            throw new FileTooLargeException();
-        }
-
-        if (!TryParse(format, processed.Span, out var outputStructure) ||
-            outputStructure is null ||
-            outputStructure.Format != format ||
-            outputStructure.Width != width ||
-            outputStructure.Height != height ||
-            outputStructure.EndOffset != processed.Length ||
-            outputStructure.Segments.Any(segment => !segment.Keep))
-        {
-            // The processor must return a structurally valid, metadata-free image with the same size.
-            throw new UnsupportedMediaTypeException("The processed image failed validation.");
+            throw new DomainValidationException(
+                "Panorama photos must have a 2:1 aspect ratio (±2%).",
+                ProblemCodes.ValidationFailed);
         }
 
         var utcNow = DateTime.UtcNow;
         var photoId = Guid.NewGuid().ToString("N");
-        var storageKey = string.Create(
+        var originalKey = string.Create(
             CultureInfo.InvariantCulture,
-            $"rooms/{utcNow:yyyy}/{utcNow:MM}/{photoId}/original{extension}");
-        var contentType = format == ImageFormat.Png ? RoomPhoto.PngContentType : RoomPhoto.JpegContentType;
+            $"rooms/{utcNow:yyyy}/{utcNow:MM}/{photoId}/original{processed.Original.Extension}");
+        var mediumKey = string.Create(
+            CultureInfo.InvariantCulture,
+            $"rooms/{utcNow:yyyy}/{utcNow:MM}/{photoId}/medium.jpg");
+        var thumbKey = string.Create(
+            CultureInfo.InvariantCulture,
+            $"rooms/{utcNow:yyyy}/{utcNow:MM}/{photoId}/thumb.jpg");
 
         var photo = RoomPhoto.Reconstitute(
             id: photoId,
             roomId: null,
             uploadedByUserId: request.UserId,
             kind: request.Kind,
-            contentType: contentType,
-            sizeBytes: processed.Length,
-            width: width,
-            height: height,
-            originalPath: storageKey,
-            mediumPath: storageKey,
-            thumbPath: storageKey,
+            contentType: processed.Original.ContentType,
+            sizeBytes: processed.Original.Bytes.Length,
+            width: processed.Original.Width,
+            height: processed.Original.Height,
+            originalPath: originalKey,
+            mediumPath: mediumKey,
+            thumbPath: thumbKey,
             sortOrder: 0,
             createdAtUtc: utcNow);
 
-        // Save first; a storage failure must not delete anything (the adapter cleans its own partial).
-        // A non-copying stream view over the processed memory avoids a third buffer for the save.
-        if (!MemoryMarshal.TryGetArray(processed, out var segment) || segment.Array is null)
-        {
-            segment = new ArraySegment<byte>(processed.ToArray());
-        }
-
-        using var output = new MemoryStream(segment.Array!, segment.Offset, segment.Count, writable: false);
-        await _storage.SaveAsync(storageKey, output, ct).ConfigureAwait(false);
-
+        // BR-MED-03: write the three files first (the storage adapter cleans its own partial write),
+        // then the row. A key enters savedKeys only after its SaveAsync succeeded, so the rollback
+        // below deletes exactly the files that exist — with CancellationToken.None, so a cancelled
+        // request never leaves an orphan behind either.
+        var savedKeys = new List<string>(3);
         try
         {
+            await SaveVariantAsync(originalKey, processed.Original, ct).ConfigureAwait(false);
+            savedKeys.Add(originalKey);
+            await SaveVariantAsync(mediumKey, processed.Medium, ct).ConfigureAwait(false);
+            savedKeys.Add(mediumKey);
+            await SaveVariantAsync(thumbKey, processed.Thumb, ct).ConfigureAwait(false);
+            savedKeys.Add(thumbKey);
+
             await _photoRepository.AddAsync(photo, ct).ConfigureAwait(false);
         }
-        catch (Exception insertException)
+        catch (Exception failure)
         {
-            // BR-MED-03: never keep a file whose row failed to persist.
-            var failures = await PhotoFileCleanup.DeleteAsync(_storage, photo).ConfigureAwait(false);
-            foreach (var failure in failures)
+            if (savedKeys.Count > 0)
             {
-                _logger.LogWarning(
-                    insertException,
-                    "Failed to delete media file {StorageKey} for photo {PhotoId}: {ExceptionType}",
-                    failure.StorageKey,
-                    photo.Id,
-                    failure.ExceptionType);
+                var failures = await PhotoFileCleanup.DeleteKeysAsync(_storage, savedKeys).ConfigureAwait(false);
+                foreach (var deleteFailure in failures)
+                {
+                    _logger.LogWarning(
+                        failure,
+                        "Failed to delete media file {StorageKey} for photo {PhotoId}: {ExceptionType}",
+                        deleteFailure.StorageKey,
+                        photo.Id,
+                        deleteFailure.ExceptionType);
+                }
             }
 
             throw;
         }
+
+        _logger.LogInformation(
+            "Stored photo {PhotoId} ({Kind}): original {OriginalBytes} B, medium {MediumBytes} B, thumb {ThumbBytes} B",
+            photo.Id,
+            photo.Kind,
+            processed.Original.Bytes.Length,
+            processed.Medium.Bytes.Length,
+            processed.Thumb.Bytes.Length);
 
         return new PhotoUploadDto(
             Id: photo.Id,
@@ -201,6 +215,58 @@ public sealed class UploadPhotoUseCase : IUploadPhotoUseCase
             Width: photo.Width,
             Height: photo.Height,
             SizeBytes: photo.SizeBytes);
+    }
+
+    /// <summary>
+    /// Saves one rendition with a non-copying stream view over its memory (falling back to a copy only
+    /// when the buffer is not array-backed).
+    /// </summary>
+    private async Task SaveVariantAsync(string storageKey, ProcessedPhotoVariant variant, CancellationToken ct)
+    {
+        if (!MemoryMarshal.TryGetArray<byte>(variant.Bytes, out var segment) || segment.Array is null)
+        {
+            segment = new ArraySegment<byte>(variant.Bytes.ToArray());
+        }
+
+        using var content = new MemoryStream(segment.Array!, segment.Offset, segment.Count, writable: false);
+        await _storage.SaveAsync(storageKey, content, ct).ConfigureAwait(false);
+    }
+
+    /// <summary>
+    /// Defense-in-depth check of one processed variant (T03.3): non-empty within its byte budget, the
+    /// expected extension/content type, within its long-edge ceiling, and a complete, metadata-free
+    /// structure whose header dimensions match the reported ones.
+    /// </summary>
+    private static void ValidateVariant(
+        ProcessedPhotoVariant variant,
+        ImageFormat format,
+        string expectedExtension,
+        string expectedContentType,
+        long maxBytes,
+        int maxLongEdgePx)
+    {
+        if (variant.Bytes.IsEmpty ||
+            variant.Bytes.Length > maxBytes ||
+            variant.Width <= 0 ||
+            variant.Height <= 0 ||
+            Math.Max(variant.Width, variant.Height) > maxLongEdgePx ||
+            !string.Equals(variant.Extension, expectedExtension, StringComparison.Ordinal) ||
+            !string.Equals(variant.ContentType, expectedContentType, StringComparison.Ordinal))
+        {
+            throw new UnsupportedMediaTypeException("The processed image failed validation.");
+        }
+
+        if (!TryParse(format, variant.Bytes.Span, out var structure) ||
+            structure is null ||
+            structure.Format != format ||
+            structure.EndOffset != variant.Bytes.Length ||
+            structure.Segments.Any(segment => !segment.Keep) ||
+            structure.Width != variant.Width ||
+            structure.Height != variant.Height)
+        {
+            // The processor must return structurally valid, metadata-free images of the reported size.
+            throw new UnsupportedMediaTypeException("The processed image failed validation.");
+        }
     }
 
     /// <summary>

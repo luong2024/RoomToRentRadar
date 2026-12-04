@@ -223,7 +223,7 @@ public class LocalDiskPhotoStorageAdapterTests
             Assert.That(storage, Is.InstanceOf<LocalDiskPhotoStorageAdapter>());
             Assert.That(
                 provider.GetRequiredService<IImageProcessorPort>(),
-                Is.InstanceOf<ByteLevelImageProcessorAdapter>());
+                Is.InstanceOf<SkiaImageProcessorAdapter>());
             Assert.That(
                 provider.GetRequiredService<IMediaInventoryPort>(),
                 Is.InstanceOf<LocalDiskMediaInventoryAdapter>());
