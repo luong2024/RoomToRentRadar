@@ -1,6 +1,7 @@
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using RoomToRentRadar.Application.UseCases.Alerts;
+using RoomToRentRadar.Application.UseCases.Admin;
 using RoomToRentRadar.Application.UseCases.Audit;
 using RoomToRentRadar.Application.UseCases.Auth;
 using RoomToRentRadar.Application.UseCases.Campuses;
@@ -13,6 +14,7 @@ using RoomToRentRadar.Application.UseCases.Profile;
 using RoomToRentRadar.Application.UseCases.Rooms;
 using RoomToRentRadar.Application.UseCases.SavedSearches;
 using RoomToRentRadar.Ports.Inbound.UseCases.Alerts;
+using RoomToRentRadar.Ports.Inbound.UseCases.Admin;
 using RoomToRentRadar.Ports.Inbound.UseCases.Audit;
 using RoomToRentRadar.Ports.Inbound.UseCases.Auth;
 using RoomToRentRadar.Ports.Inbound.UseCases.Campuses;
@@ -97,6 +99,14 @@ public static class DependencyInjection
         services.AddScoped<IMarkNotificationsReadUseCase, MarkNotificationsReadUseCase>();
         services.AddScoped<IMatchListingAlertsUseCase, MatchListingAlertsUseCase>();
         services.AddScoped<ISweepPublishedListingAlertsUseCase, SweepPublishedListingAlertsUseCase>();
+
+        // US08 / T08.4 - Admin listing moderation API (UC-41, BR-LST-04..08).
+        services.AddScoped<IListModerationRoomsUseCase, ListModerationRoomsUseCase>();
+        services.AddScoped<IGetModerationRoomUseCase, GetModerationRoomUseCase>();
+        services.AddScoped<IApproveListingUseCase, ApproveListingUseCase>();
+        services.AddScoped<IRejectListingUseCase, RejectListingUseCase>();
+        services.AddScoped<ISuspendListingUseCase, SuspendListingUseCase>();
+        services.AddScoped<IAcknowledgeListingChangesUseCase, AcknowledgeListingChangesUseCase>();
 
         return services;
     }
