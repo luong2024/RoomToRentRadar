@@ -26,14 +26,16 @@ public class TestApiFactoryTests
 
         var emptyResponse = await emptyFactory.Client.GetAsync("/api/rooms");
         var seededResponse = await seededFactory.Client.GetAsync("/api/rooms");
+        var emptyBody = await emptyResponse.Content.ReadAsStringAsync();
+        var seededBody = await seededResponse.Content.ReadAsStringAsync();
 
-        Assert.Multiple(async () =>
+        Assert.Multiple(() =>
         {
             Assert.That(emptyResponse.StatusCode, Is.EqualTo(HttpStatusCode.OK));
             Assert.That(seededResponse.StatusCode, Is.EqualTo(HttpStatusCode.OK));
 
-            using var emptyJson = JsonDocument.Parse(await emptyResponse.Content.ReadAsStringAsync());
-            using var seededJson = JsonDocument.Parse(await seededResponse.Content.ReadAsStringAsync());
+            using var emptyJson = JsonDocument.Parse(emptyBody);
+            using var seededJson = JsonDocument.Parse(seededBody);
 
             Assert.That(emptyJson.RootElement.GetProperty("totalCount").GetInt32(), Is.EqualTo(0));
             Assert.That(seededJson.RootElement.GetProperty("totalCount").GetInt32(), Is.GreaterThan(0));
@@ -53,7 +55,7 @@ public class TestApiFactoryTests
         Assert.Multiple(() =>
         {
             Assert.That(anonResponse.StatusCode, Is.EqualTo(HttpStatusCode.Unauthorized));
-            Assert.That(authResponse.StatusCode, Is.Not.EqualTo(HttpStatusCode.Unauthorized));
+            Assert.That(authResponse.StatusCode, Is.EqualTo(HttpStatusCode.OK));
         });
     }
 
@@ -70,5 +72,18 @@ public class TestApiFactoryTests
         }
 
         Assert.That(File.Exists(dbPath!), Is.False);
+    }
+
+    [Test]
+    public void Dispose_DefaultMediaRootPath_IsolatesAndCleansUpTempDirectory()
+    {
+        string mediaRoot;
+        using (var factory = new TestApiFactory())
+        {
+            mediaRoot = factory.MediaRootPath;
+            Assert.That(Directory.Exists(mediaRoot), Is.True);
+        }
+
+        Assert.That(Directory.Exists(mediaRoot), Is.False);
     }
 }

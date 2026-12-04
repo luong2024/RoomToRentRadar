@@ -68,7 +68,7 @@ public class TestJwtTokenBuilderTests
 
         Assert.Multiple(() =>
         {
-            Assert.That(validResponse.StatusCode, Is.Not.EqualTo(HttpStatusCode.Unauthorized));
+            Assert.That(validResponse.StatusCode, Is.EqualTo(HttpStatusCode.OK));
             Assert.That(expiredResponse.StatusCode, Is.EqualTo(HttpStatusCode.Unauthorized));
             Assert.That(wrongKeyResponse.StatusCode, Is.EqualTo(HttpStatusCode.Unauthorized));
         });
