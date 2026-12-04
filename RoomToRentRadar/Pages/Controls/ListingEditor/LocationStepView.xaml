@@ -1,0 +1,97 @@
+<?xml version="1.0" encoding="utf-8" ?>
+<ContentView xmlns="http://schemas.microsoft.com/dotnet/2021/maui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2009/xaml"
+             xmlns:vm="clr-namespace:RoomToRentRadar.PageModels"
+             xmlns:editor="clr-namespace:RoomToRentRadar.Pages.Controls.ListingEditor"
+             xmlns:inputs="clr-namespace:RoomToRentRadar.Pages.Controls.Inputs"
+             xmlns:controls="clr-namespace:RoomToRentRadar.Pages.Controls"
+             xmlns:fonts="clr-namespace:Fonts"
+             x:Class="RoomToRentRadar.Pages.Controls.ListingEditor.LocationStepView"
+             x:DataType="vm:ListingEditorPageModel">
+
+    <!-- SCR-LL-02 step 3 (UC-30, BR-LST-01): typed address plus the RoomMap house pin (ADR-006). -->
+    <ContentView.Resources>
+        <ResourceDictionary>
+            <editor:HasTextConverter x:Key="HasText" />
+        </ResourceDictionary>
+    </ContentView.Resources>
+
+    <ScrollView>
+        <VerticalStackLayout Padding="16,8,16,104" Spacing="14">
+
+            <inputs:ValidatedEntry LabelText="{Binding AddressLabelText}"
+                                   Placeholder="{Binding AddressPlaceholderText}"
+                                   Text="{Binding AddressLine}"
+                                   ErrorMessage="{Binding AddressError}" />
+
+            <Grid ColumnDefinitions="*,*" ColumnSpacing="12">
+                <inputs:ValidatedEntry Grid.Column="0"
+                                       LabelText="{Binding WardLabelText}"
+                                       Placeholder="{Binding WardPlaceholderText}"
+                                       Text="{Binding Ward}"
+                                       ErrorMessage="{Binding WardError}" />
+                <inputs:ValidatedEntry Grid.Column="1"
+                                       LabelText="{Binding DistrictLabelText}"
+                                       Placeholder="{Binding DistrictPlaceholderText}"
+                                       Text="{Binding District}"
+                                       ErrorMessage="{Binding DistrictError}" />
+            </Grid>
+
+            <!-- The house pin: tap or drag. Isolated lifecycle keeps the Map tab untouched (ADR-006). -->
+            <Border HeightRequest="320"
+                    StrokeShape="RoundRectangle 14"
+                    StrokeThickness="1"
+                    BackgroundColor="{AppThemeBinding Light={StaticResource SurfaceSubtleLight}, Dark={StaticResource SurfaceSubtleDark}}"
+                    Stroke="{AppThemeBinding Light={StaticResource BorderSubtleLight}, Dark={StaticResource BorderSubtleDark}}">
+                <controls:RoomMap IsolateInstanceLifecycle="True"
+                                  Scene="{Binding Scene}"
+                                  Camera="{Binding Camera}"
+                                  TapCommand="{Binding TapMapCommand}"
+                                  DroppedPinMovedCommand="{Binding MoveDroppedPinCommand}"
+                                  ViewportCommand="{Binding ViewportChangedCommand}" />
+            </Border>
+
+            <HorizontalStackLayout Spacing="8">
+                <Label Text="{x:Static fonts:FluentUI.location_24_regular}"
+                       FontFamily="{x:Static fonts:FluentUI.FontFamily}"
+                       FontSize="16"
+                       VerticalTextAlignment="Center"
+                       TextColor="{AppThemeBinding Light={StaticResource ActionSecondaryLight}, Dark={StaticResource ActionAccentDark}}" />
+                <Label Text="{Binding PinStateText}"
+                       FontFamily="{StaticResource FontFamilySemibold}"
+                       FontSize="{StaticResource FontSizeCaption}"
+                       VerticalTextAlignment="Center"
+                       TextColor="{AppThemeBinding Light={StaticResource TextPrimaryLight}, Dark={StaticResource TextPrimaryDark}}" />
+            </HorizontalStackLayout>
+
+            <Label Text="{Binding DistanceToCampusText}"
+                   IsVisible="{Binding DistanceToCampusText, Converter={StaticResource HasText}}"
+                   Style="{StaticResource TextBodyMedium}" />
+
+            <Label Text="{Binding LocationDistanceHintText}"
+                   Style="{StaticResource TextCaption}" />
+
+            <Label Text="{Binding PinError}"
+                   IsVisible="{Binding PinError, Converter={StaticResource HasText}}"
+                   FontSize="{StaticResource FontSizeCaption}"
+                   TextColor="{AppThemeBinding Light={StaticResource StatusDangerLight}, Dark={StaticResource StatusDangerDark}}" />
+
+            <!-- Visible alternatives to the map gesture (ui-ux-spec §7) -->
+            <Grid ColumnDefinitions="*,*" ColumnSpacing="12">
+                <Button Grid.Column="0"
+                        Text="{Binding PlacePinAtCenterText}"
+                        Command="{Binding PlacePinAtCenterCommand}"
+                        Style="{StaticResource OutlineButton}"
+                        HeightRequest="48"
+                        FontSize="13" />
+                <Button Grid.Column="1"
+                        Text="{Binding ConfirmPinText}"
+                        Command="{Binding ConfirmPinCommand}"
+                        IsEnabled="{Binding CanConfirmPin}"
+                        Style="{StaticResource PrimaryButton}"
+                        HeightRequest="48"
+                        FontSize="13" />
+            </Grid>
+        </VerticalStackLayout>
+    </ScrollView>
+</ContentView>
