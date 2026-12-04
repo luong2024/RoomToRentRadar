@@ -46,7 +46,7 @@ public class HttpGatewayStubsTests
     private static readonly string[] RealOperationIds =
     [
         "searchRooms", "searchRoomsInArea", "compareRooms", "listCampuses", "getRoomDetail", "getSimilarRooms", "getRoomTravelTimes",
-        "getRoomDirections", "updateMyProfile", "reportRoom",
+        "getRoomDirections", "updateMyProfile", "reportRoom", "listReports", "resolveReport",
         "listMyFavourites", "addFavourite", "removeFavourite",
         "listMySavedSearches", "createSavedSearch", "updateSavedSearch", "deleteSavedSearch", "setSavedSearchAlert",
         "registerDevice", "unregisterDevice", "listMyNotifications", "markNotificationsRead",
@@ -90,7 +90,7 @@ public class HttpGatewayStubsTests
     {
         var stubMethods = GatewayMethods.Where(m => !RealOperationIds.Contains(OperationId(m))).ToArray();
         Assert.That(GatewayMethods, Has.Length.EqualTo(51));
-        Assert.That(stubMethods, Has.Length.EqualTo(23));
+        Assert.That(stubMethods, Has.Length.EqualTo(21));
         foreach (var method in stubMethods)
         {
             var task = InvokeWithDefaultArgs(method);
@@ -125,6 +125,13 @@ public class HttpGatewayStubsTests
             "/api/me/notifications/read" => new HttpResponseMessage(HttpStatusCode.NoContent),
             "/api/rooms/room-1/reports" => Json(new ReportCreatedDto(
                 "rpt-1", ReportStatus.Open, new DateTime(2026, 11, 30, 8, 0, 0, DateTimeKind.Utc)), HttpStatusCode.Created),
+            "/api/admin/reports" => Json(new PagedResult<ReportDto>([], 0, 1, 20)),
+            "/api/admin/reports/rpt-1/resolve" => Json(new ReportDto(
+                "rpt-1", "room-1", "Room", ListingStatus.Suspended, "u-1", "Reporter",
+                ReportReason.Scam, null, ReportStatus.ActionTaken, true,
+                new DateTime(2026, 11, 30, 8, 0, 0, DateTimeKind.Utc),
+                new DateTime(2026, 11, 30, 9, 0, 0, DateTimeKind.Utc),
+                "Suspended")),
             _ => new HttpResponseMessage(HttpStatusCode.NotFound)
         });
         using var client = new HttpClient(stub) { BaseAddress = new Uri("http://localhost") };
@@ -150,6 +157,11 @@ public class HttpGatewayStubsTests
         await savedSearchGateway.DeleteSavedSearchAsync("ss-1");
         var report = await new HttpReportGateway(client)
             .ReportRoomAsync("room-1", new CreateReportRequest(ReportReason.Scam, null));
+        var adminGateway = new HttpAdminGateway(client);
+        var adminReports = await adminGateway.ListReportsAsync();
+        var resolvedReport = await adminGateway.ResolveReportAsync(
+            "rpt-1",
+            new ResolveReportRequest(ReportResolution.ActionTaken, "Suspended", true));
         var favourites = await new HttpFavouriteGateway(client).ListMyFavouritesAsync();
         await new HttpFavouriteGateway(client).AddFavouriteAsync("room-1");
         await new HttpFavouriteGateway(client).RemoveFavouriteAsync("room-1");
@@ -174,6 +186,8 @@ public class HttpGatewayStubsTests
         Assert.That(savedUpdated.Id, Is.EqualTo("ss-1"));
         Assert.That(savedAlert.Id, Is.EqualTo("ss-1"));
         Assert.That(report.Id, Is.EqualTo("rpt-1"));
+        Assert.That(adminReports.TotalCount, Is.EqualTo(0));
+        Assert.That(resolvedReport.Id, Is.EqualTo("rpt-1"));
         Assert.That(favourites.TotalCount, Is.EqualTo(0));
         Assert.That(notifications.TotalCount, Is.EqualTo(0));
         Assert.That(stub.CountForPath("/api/me/profile"), Is.EqualTo(1));

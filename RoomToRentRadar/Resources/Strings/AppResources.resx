@@ -2060,6 +2060,113 @@
   <data name="Compare_DistanceLessThan" xml:space="preserve">
     <value>&lt; {0} km</value>
   </data>
+
+  <!-- Admin Report Resolution (US12 / T12.3, SCR-ADM-03) -->
+  <data name="AdminReport_Title" xml:space="preserve">
+    <value>Report</value>
+  </data>
+  <data name="AdminReport_Title_HighPriority" xml:space="preserve">
+    <value>Report · high priority</value>
+  </data>
+  <data name="AdminReport_Back_Description" xml:space="preserve">
+    <value>Back</value>
+  </data>
+  <data name="AdminReport_OpenCount_One" xml:space="preserve">
+    <value>1 open report</value>
+  </data>
+  <data name="AdminReport_OpenCount_Many" xml:space="preserve">
+    <value>{0} open reports</value>
+  </data>
+  <data name="AdminReport_ReasonCountFormat" xml:space="preserve">
+    <value>{0} × {1}</value>
+  </data>
+  <data name="AdminReport_Summary_Format" xml:space="preserve">
+    <value>{0} · {1}</value>
+  </data>
+  <data name="AdminReport_ListingStatus_Available" xml:space="preserve">
+    <value>Live</value>
+  </data>
+  <data name="AdminReport_ListingStatus_PendingReview" xml:space="preserve">
+    <value>Pending review</value>
+  </data>
+  <data name="AdminReport_ListingStatus_Rented" xml:space="preserve">
+    <value>Rented</value>
+  </data>
+  <data name="AdminReport_ListingStatus_Rejected" xml:space="preserve">
+    <value>Rejected</value>
+  </data>
+  <data name="AdminReport_ListingStatus_Suspended" xml:space="preserve">
+    <value>Suspended</value>
+  </data>
+  <data name="AdminReport_ListingStatus_Unpublished" xml:space="preserve">
+    <value>Unpublished</value>
+  </data>
+  <data name="AdminReport_ByReporterFormat" xml:space="preserve">
+    <value>by {0}</value>
+  </data>
+  <data name="AdminReport_Resolution_Heading" xml:space="preserve">
+    <value>Resolution</value>
+  </data>
+  <data name="AdminReport_Option_Dismiss" xml:space="preserve">
+    <value>Dismiss — report not valid</value>
+  </data>
+  <data name="AdminReport_Option_TakeAction" xml:space="preserve">
+    <value>Take action</value>
+  </data>
+  <data name="AdminReport_SuspendListing" xml:space="preserve">
+    <value>Suspend this listing</value>
+  </data>
+  <data name="AdminReport_Note_Placeholder" xml:space="preserve">
+    <value>Enter resolution note (required)...</value>
+  </data>
+  <data name="AdminReport_Note_RequiredError" xml:space="preserve">
+    <value>Please enter a resolution note.</value>
+  </data>
+  <data name="AdminReport_Note_TooLongError" xml:space="preserve">
+    <value>Resolution note must be 500 characters or fewer.</value>
+  </data>
+  <data name="AdminReport_ResolveButton" xml:space="preserve">
+    <value>Resolve report</value>
+  </data>
+  <data name="AdminReport_Success_Toast" xml:space="preserve">
+    <value>Report resolved.</value>
+  </data>
+  <data name="AdminReport_Empty_Title" xml:space="preserve">
+    <value>No open reports</value>
+  </data>
+  <data name="AdminReport_Empty_Message" xml:space="preserve">
+    <value>All reports for this listing have already been resolved.</value>
+  </data>
+  <data name="AdminReport_InvalidParams" xml:space="preserve">
+    <value>Could not identify the report or listing to review.</value>
+  </data>
+  <data name="AdminReport_SessionExpired" xml:space="preserve">
+    <value>Your session has expired. Please sign in again.</value>
+  </data>
+  <data name="AdminReport_Time_JustNow" xml:space="preserve">
+    <value>Just now</value>
+  </data>
+  <data name="AdminReport_Time_MinutesAgo" xml:space="preserve">
+    <value>{0} m ago</value>
+  </data>
+  <data name="AdminReport_Time_HoursAgo" xml:space="preserve">
+    <value>{0} h ago</value>
+  </data>
+  <data name="AdminReport_Time_Yesterday" xml:space="preserve">
+    <value>Yesterday</value>
+  </data>
+  <data name="AdminReport_Time_DaysAgo" xml:space="preserve">
+    <value>{0} days ago</value>
+  </data>
+  <data name="AdminReport_Checkbox_Checked" xml:space="preserve">
+    <value>Checked</value>
+  </data>
+  <data name="AdminReport_Checkbox_Unchecked" xml:space="preserve">
+    <value>Unchecked</value>
+  </data>
+  <data name="AdminReport_OpenListing_Description" xml:space="preserve">
+    <value>View listing details: {0}</value>
+  </data>
   <data name="ListingEditor_Title" xml:space="preserve">
     <value>Post a listing</value>
   </data>
