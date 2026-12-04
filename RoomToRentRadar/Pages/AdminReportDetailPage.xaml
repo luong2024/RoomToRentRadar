@@ -12,11 +12,17 @@
              Shell.TabBarIsVisible="False"
              BackgroundColor="{AppThemeBinding Light={StaticResource SurfaceCanvasLight}, Dark={StaticResource SurfaceCanvasDark}}">
 
+    <ContentPage.Resources>
+        <!-- WCAG AA lightened danger text for small error labels on SurfaceCardDark (ui-ux-spec.md §3.1.1) -->
+        <Color x:Key="AdminReportDangerTextDark">#F87171</Color>
+    </ContentPage.Resources>
+
     <!-- SCR-ADM-03: Admin Report Resolution (US12 / T12.3, UC-42, BR-RPT-04..05, US15) -->
-    <Grid RowDefinitions="Auto, *, Auto">
+    <Grid x:Name="RootGrid" RowDefinitions="Auto, *, Auto">
 
         <!-- 1. TOP APP BAR -->
-        <Grid Grid.Row="0"
+        <Grid x:Name="HeaderGrid"
+              Grid.Row="0"
               Padding="4,10,16,10"
               ColumnDefinitions="48, *"
               ColumnSpacing="4"
@@ -216,6 +222,7 @@
                                        FontSize="15"
                                        VerticalTextAlignment="Center"
                                        LineBreakMode="WordWrap"
+                                       AutomationProperties.IsInAccessibleTree="False"
                                        TextColor="{AppThemeBinding Light={StaticResource TextPrimaryLight}, Dark={StaticResource TextPrimaryDark}}" />
                             </Grid>
 
@@ -240,6 +247,7 @@
                                        FontSize="15"
                                        VerticalTextAlignment="Center"
                                        LineBreakMode="WordWrap"
+                                       AutomationProperties.IsInAccessibleTree="False"
                                        TextColor="{AppThemeBinding Light={StaticResource TextPrimaryLight}, Dark={StaticResource TextPrimaryDark}}" />
                             </Grid>
 
@@ -288,6 +296,7 @@
                                        FontSize="15"
                                        VerticalTextAlignment="Center"
                                        LineBreakMode="WordWrap"
+                                       AutomationProperties.IsInAccessibleTree="False"
                                        TextColor="{AppThemeBinding Light={StaticResource TextPrimaryLight}, Dark={StaticResource TextPrimaryDark}}" />
                             </Grid>
 
@@ -298,14 +307,16 @@
                                     BackgroundColor="{AppThemeBinding Light={StaticResource SurfaceCardLight}, Dark={StaticResource SurfaceCardDark}}"
                                     Padding="12,8"
                                     Margin="0,4,0,0">
-                                <Editor Text="{Binding ResolutionNote}"
+                                <Editor x:Name="NoteEditor"
+                                        Text="{Binding ResolutionNote}"
                                         Placeholder="{Binding NotePlaceholderText}"
                                         PlaceholderColor="{AppThemeBinding Light={StaticResource TextPlaceholderLight}, Dark={StaticResource TextPlaceholderDark}}"
                                         TextColor="{AppThemeBinding Light={StaticResource TextPrimaryLight}, Dark={StaticResource TextPrimaryDark}}"
                                         FontSize="14"
                                         MinimumHeightRequest="80"
                                         MaxLength="500"
-                                        AutoSize="TextChanges" />
+                                        AutoSize="TextChanges"
+                                        HandlerChanged="OnNoteEditorHandlerChanged" />
                             </Border>
 
                             <!-- Note Validation & Character Counter -->
@@ -316,7 +327,7 @@
                                        IsVisible="{Binding HasNoteError}"
                                        FontSize="12"
                                        LineBreakMode="WordWrap"
-                                       TextColor="{AppThemeBinding Light={StaticResource StatusDangerLight}, Dark={StaticResource StatusDangerDark}}" />
+                                       TextColor="{AppThemeBinding Light={StaticResource StatusDangerLight}, Dark={StaticResource AdminReportDangerTextDark}}" />
 
                                 <Label Grid.Column="1"
                                        Text="{Binding NoteLengthText}"
@@ -331,12 +342,23 @@
                             StrokeShape="RoundRectangle 12"
                             StrokeThickness="1"
                             Stroke="{AppThemeBinding Light={StaticResource StatusDangerBorderLight}, Dark={StaticResource StatusDangerBorderDark}}"
-                            BackgroundColor="{AppThemeBinding Light={StaticResource StatusDangerSubtleLight}, Dark={StaticResource StatusDangerSubtleDark}}"
+                            BackgroundColor="{AppThemeBinding Light={StaticResource SurfaceCardLight}, Dark={StaticResource SurfaceElevatedDark}}"
                             Padding="12">
-                        <Label Text="{Binding SubmitErrorMessage}"
-                               FontSize="13"
-                               LineBreakMode="WordWrap"
-                               TextColor="{AppThemeBinding Light={StaticResource StatusDangerLight}, Dark={StaticResource StatusDangerDark}}" />
+                        <Grid ColumnDefinitions="Auto, *"
+                              ColumnSpacing="10">
+                            <Label Text="{x:Static fonts:FluentUI.warning_24_regular}"
+                                   FontFamily="{x:Static fonts:FluentUI.FontFamily}"
+                                   FontSize="20"
+                                   VerticalOptions="Center"
+                                   AutomationProperties.IsInAccessibleTree="False"
+                                   TextColor="{AppThemeBinding Light={StaticResource StatusDangerLight}, Dark={StaticResource StatusDangerDark}}" />
+                            <Label Grid.Column="1"
+                                   Text="{Binding SubmitErrorMessage}"
+                                   FontSize="13"
+                                   LineBreakMode="WordWrap"
+                                   VerticalOptions="Center"
+                                   TextColor="{AppThemeBinding Light={StaticResource TextPrimaryLight}, Dark={StaticResource TextPrimaryDark}}" />
+                        </Grid>
                     </Border>
                 </VerticalStackLayout>
             </ScrollView>
@@ -349,16 +371,14 @@
               BackgroundColor="{AppThemeBinding Light={StaticResource SurfaceCanvasLight}, Dark={StaticResource SurfaceCanvasDark}}">
             <Grid MaximumWidthRequest="640"
                   HorizontalOptions="Fill">
-                <Button Text="{Binding ResolveButtonText}"
+                <Button Style="{StaticResource PrimaryButton}"
+                        Text="{Binding ResolveButtonText}"
                         Command="{Binding ResolveReportCommand}"
                         IsEnabled="{Binding CanSubmit}"
                         HeightRequest="50"
                         CornerRadius="12"
-                        FontFamily="OpenSansSemibold"
                         FontSize="15"
-                        SemanticProperties.Description="{loc:LocalizedStrings Key=AdminReport_ResolveButton}"
-                        BackgroundColor="{AppThemeBinding Light={StaticResource ActionPrimaryLight}, Dark={StaticResource ActionPrimaryDark}}"
-                        TextColor="{AppThemeBinding Light={StaticResource TextInverseLight}, Dark={StaticResource TextInverseDark}}" />
+                        SemanticProperties.Description="{loc:LocalizedStrings Key=AdminReport_ResolveButton}" />
 
                 <ActivityIndicator IsRunning="{Binding IsSubmitting}"
                                    IsVisible="{Binding IsSubmitting}"
@@ -366,7 +386,8 @@
                                    HeightRequest="22"
                                    HorizontalOptions="Center"
                                    VerticalOptions="Center"
-                                   Color="{AppThemeBinding Light={StaticResource TextInverseLight}, Dark={StaticResource TextInverseDark}}" />
+                                   InputTransparent="True"
+                                   Color="{AppThemeBinding Light={StaticResource ActionPrimaryLight}, Dark={StaticResource TextPrimaryDark}}" />
             </Grid>
         </Grid>
     </Grid>
