@@ -33,6 +33,10 @@ public sealed class Room
     public const int DistrictMaxLength = 100;
     public const int OtherFeesNoteMaxLength = 200;
 
+    /// <summary>BR-LST-04: a reject/suspend reason is required and must be 5..500 characters after trim.</summary>
+    public const int StatusReasonMinLength = 5;
+    public const int StatusReasonMaxLength = 500;
+
     public string Id { get; private set; }
     public string LandlordId { get; private set; }
     public string Title { get; private set; }
@@ -391,25 +395,65 @@ public sealed class Room
     /// </summary>
     public void ConfirmSafetyFeatures(IEnumerable<SafetyFeature> confirmedFeatures, string adminUserId, DateTime? utcNow = null)
     {
-        ArgumentNullException.ThrowIfNull(confirmedFeatures);
+        var confirmedSet = ValidateConfirmedSafetyFeatures(confirmedFeatures, adminUserId);
+
+        // Idempotent: set true if present in confirmedSet, reset to false otherwise.
+        SafetyFeatures = SafetyFeatures
+            .Select(current => new RoomSafetyFeatureEntry(current.Feature, confirmedSet.Contains(current.Feature)))
+            .ToList();
+
+        IsSafetyVerified = true;
+        VerifiedByUserId = adminUserId.Trim();
+        VerifiedAtUtc ??= AsUtc(utcNow ?? DateTime.UtcNow); // D6: the first verification time is immutable
+        Touch(utcNow);
+    }
+
+    /// <summary>
+    /// Validates the Admin-confirmed safety subset (BR-LST-08): no undefined enum, no duplicates and
+    /// only features declared on this room.
+    /// </summary>
+    private HashSet<SafetyFeature> ValidateConfirmedSafetyFeatures(
+        IEnumerable<SafetyFeature> confirmedFeatures,
+        string adminUserId)
+    {
+        if (confirmedFeatures is null)
+        {
+            throw new DomainValidationException(
+                "Confirmed safety features are required.", "INVALID_SAFETY_FEATURE");
+        }
+
         if (string.IsNullOrWhiteSpace(adminUserId))
         {
             throw new DomainValidationException("Admin user ID is required to confirm safety features.");
         }
 
-        var confirmedSet = confirmedFeatures.ToHashSet();
-        var updated = new List<RoomSafetyFeatureEntry>();
-        foreach (var current in SafetyFeatures)
+        var declared = SafetyFeatures.Select(entry => entry.Feature).ToHashSet();
+        var confirmed = new HashSet<SafetyFeature>();
+        foreach (var feature in confirmedFeatures)
         {
-            // Idempotent: set true if present in confirmedSet, reset to false otherwise (Fix Medium Finding)
-            updated.Add(new RoomSafetyFeatureEntry(current.Feature, confirmedSet.Contains(current.Feature)));
+            if (!Enum.IsDefined(feature))
+            {
+                throw new DomainValidationException(
+                    $"Safety feature '{(int)feature}' is not a recognized safety feature.",
+                    "INVALID_SAFETY_FEATURE");
+            }
+
+            if (!confirmed.Add(feature))
+            {
+                throw new DomainValidationException(
+                    $"Safety feature '{feature}' is listed more than once.",
+                    "DUPLICATE_SAFETY_FEATURE");
+            }
+
+            if (!declared.Contains(feature))
+            {
+                throw new DomainValidationException(
+                    $"Safety feature '{feature}' is not declared on this room.",
+                    "UNDECLARED_SAFETY_FEATURE");
+            }
         }
 
-        SafetyFeatures = updated;
-        IsSafetyVerified = true;
-        VerifiedByUserId = adminUserId.Trim();
-        VerifiedAtUtc = AsUtc(utcNow ?? DateTime.UtcNow);
-        Touch();
+        return confirmed;
     }
 
     public HouseRuleVersion AddHouseRuleVersion(
@@ -654,23 +698,52 @@ public sealed class Room
 
         var verifiedAt = AsUtc(verifiedAtUtc)!.Value;
         Status = ListingStatus.Available;
-        VerifiedAtUtc = verifiedAt;
-        PublishedAtUtc ??= verifiedAt;
+        VerifiedAtUtc ??= verifiedAt;   // D6: first Admin approval is immutable
+        PublishedAtUtc ??= verifiedAt;  // D6: first publication is immutable
         StatusReason = null;
-        Touch();
+        NeedsReReview = false;
+        Touch(verifiedAt);
     }
 
-    public void Reject(string reason)
+    /// <summary>
+    /// Atomic approval: verifies the listing and records the Admin-confirmed safety subset in one
+    /// transition (BR-LST-08, UC-41). Version increases exactly once.
+    /// </summary>
+    public void Approve(
+        IEnumerable<SafetyFeature> confirmedSafetyFeatures,
+        string adminUserId,
+        DateTime verifiedAtUtc)
+    {
+        EnsureTransition(ListingStatus.PendingReview, nameof(Approve), ListingStatus.Available);
+
+        var confirmedSet = ValidateConfirmedSafetyFeatures(confirmedSafetyFeatures, adminUserId);
+        var verifiedAt = AsUtc(verifiedAtUtc)!.Value;
+
+        SafetyFeatures = SafetyFeatures
+            .Select(current => new RoomSafetyFeatureEntry(current.Feature, confirmedSet.Contains(current.Feature)))
+            .ToList();
+        IsSafetyVerified = true;
+        VerifiedByUserId = adminUserId.Trim();
+        VerifiedAtUtc ??= verifiedAt;
+        PublishedAtUtc ??= verifiedAt;
+        Status = ListingStatus.Available;
+        StatusReason = null;
+        NeedsReReview = false;
+        Touch(verifiedAt);
+    }
+
+    public void Reject(string reason, DateTime? utcNow = null)
     {
         EnsureTransition(ListingStatus.PendingReview, nameof(Reject), ListingStatus.Rejected);
         EnsureReason(reason, nameof(Reject));
 
         Status = ListingStatus.Rejected;
         StatusReason = reason.Trim();
-        Touch();
+        NeedsReReview = false;
+        Touch(utcNow);
     }
 
-    public void Resubmit()
+    public void Resubmit(DateTime? utcNow = null)
     {
         if (Status != ListingStatus.Rejected && Status != ListingStatus.Suspended)
         {
@@ -682,7 +755,8 @@ public sealed class Room
 
         Status = ListingStatus.PendingReview;
         StatusReason = null;
-        Touch();
+        NeedsReReview = false;
+        Touch(utcNow);
     }
 
     public void MarkRented()
@@ -720,10 +794,31 @@ public sealed class Room
         EnsureTransition(ListingStatus.Unpublished, nameof(Republish), ListingStatus.Available);
 
         Status = ListingStatus.Available;
+        // NeedsReReview is deliberately preserved: a republished material edit must stay in the queue (D2).
         Touch();
     }
 
-    public void Suspend(string reason)
+    /// <summary>
+    /// Admin clears the re-review flag after checking a material edit on a live listing (UC-41 A1).
+    /// Only <see cref="ListingStatus.Available"/> or <see cref="ListingStatus.Rented"/> with
+    /// <see cref="NeedsReReview"/> set are valid; otherwise a 409 invalid transition.
+    /// </summary>
+    public void AcknowledgeChanges(DateTime? utcNow = null)
+    {
+        if (!NeedsReReview ||
+            (Status != ListingStatus.Available && Status != ListingStatus.Rented))
+        {
+            throw InvalidTransition(
+                nameof(AcknowledgeChanges),
+                Status,
+                $"{ListingStatus.Available}, {ListingStatus.Rented} with NeedsReReview == true");
+        }
+
+        NeedsReReview = false;
+        Touch(utcNow);
+    }
+
+    public void Suspend(string reason, DateTime? utcNow = null)
     {
         if (Status != ListingStatus.Available &&
             Status != ListingStatus.Rented &&
@@ -739,7 +834,8 @@ public sealed class Room
 
         Status = ListingStatus.Suspended;
         StatusReason = reason.Trim();
-        Touch();
+        NeedsReReview = false;
+        Touch(utcNow);
     }
 
     // ----------------------------------------------------------------- helpers
@@ -753,9 +849,9 @@ public sealed class Room
         LoadedVersion = Version;
     }
 
-    private void Touch()
+    private void Touch(DateTime? utcNow = null)
     {
-        LastUpdatedAtUtc = DateTime.UtcNow;
+        LastUpdatedAtUtc = AsUtc(utcNow ?? DateTime.UtcNow)!.Value;
         Version++;
         // ERD §1: the token is derived from Version, never a second source of truth.
         ConcurrencyToken = ConcurrencyTokenFor(Version);
@@ -780,9 +876,13 @@ public sealed class Room
 
     private static void EnsureReason(string reason, string operation)
     {
-        if (string.IsNullOrWhiteSpace(reason))
+        var trimmed = reason?.Trim();
+        if (string.IsNullOrEmpty(trimmed) ||
+            trimmed.Length < StatusReasonMinLength ||
+            trimmed.Length > StatusReasonMaxLength)
         {
-            throw new DomainValidationException($"{operation} requires a reason.");
+            throw new DomainValidationException(
+                $"{operation} requires a reason between {StatusReasonMinLength} and {StatusReasonMaxLength} characters.");
         }
     }
 

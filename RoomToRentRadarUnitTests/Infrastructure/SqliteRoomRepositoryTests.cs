@@ -482,6 +482,7 @@ public class SqliteRoomRepositoryTests
             Assert.That(reloaded.PublishedAtUtc, Is.EqualTo(verifiedAtUtc),
                 "the original PublishedAtUtc is preserved because only Available rows carry one (BR-LST-04/06)");
             Assert.That(reloaded.StatusReason, Is.Null, "Approve() clears the review reason");
+            Assert.That(reloaded.NeedsReReview, Is.False, "Approve() clears the re-review flag");
         });
 
         // Every immutable descriptior field must still match the row that was inserted.
@@ -520,7 +521,8 @@ public class SqliteRoomRepositoryTests
             Assert.That(actual.InternetFeeVnd, Is.EqualTo(expected.InternetFeeVnd));
             Assert.That(actual.ParkingFeeVnd, Is.EqualTo(expected.ParkingFeeVnd));
             Assert.That(actual.OtherFeesNote, Is.EqualTo(expected.OtherFeesNote));
-            Assert.That(actual.NeedsReReview, Is.EqualTo(expected.NeedsReReview));
+            // NeedsReReview is asserted per call site: Approve()/Reject()/Suspend() now clear it (T08.4),
+            // so it is not an immutable descriptor field.
             Assert.That(actual.IsSafetyVerified, Is.EqualTo(expected.IsSafetyVerified));
             Assert.That(actual.VerifiedByUserId, Is.EqualTo(expected.VerifiedByUserId));
             Assert.That(actual.CreatedAtUtc, Is.EqualTo(expected.CreatedAtUtc));
