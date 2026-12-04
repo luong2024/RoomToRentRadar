@@ -17,7 +17,8 @@ public static partial class AppRoutes
         SavedSearches, // US07 / T07.1
         Notifications, // US07 / T07.3
         Compare,       // US10 / T10.1
-        AccountCampus  // US01 / T13.4
+        AccountCampus, // US01 / T13.4
+        ListingEditor  // US08 / T08.1
     };
 
     /// <summary>

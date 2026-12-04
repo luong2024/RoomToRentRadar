@@ -1,0 +1,235 @@
+<?xml version="1.0" encoding="utf-8" ?>
+<ContentView xmlns="http://schemas.microsoft.com/dotnet/2021/maui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2009/xaml"
+             xmlns:vm="clr-namespace:RoomToRentRadar.PageModels"
+             xmlns:core="clr-namespace:RoomToRentRadar.Services.Listings.Core"
+             xmlns:editor="clr-namespace:RoomToRentRadar.Pages.Controls.ListingEditor"
+             xmlns:fonts="clr-namespace:Fonts"
+             xmlns:loc="clr-namespace:RoomToRentRadar.Resources.Strings"
+             x:Class="RoomToRentRadar.Pages.Controls.ListingEditor.PhotosStepView"
+             x:DataType="vm:ListingEditorPageModel">
+
+    <!-- SCR-LL-02 step 1 (UC-30, BR-MED-01..03): tile grid, cover/360 badges, honest upload states. -->
+    <ContentView.Resources>
+        <ResourceDictionary>
+            <editor:ResourceKeyConverter x:Key="ResourceKey" />
+            <editor:EnumEqualsConverter x:Key="EnumEquals" />
+            <editor:InvertedBoolConverter x:Key="Invert" />
+            <editor:HasTextConverter x:Key="HasText" />
+        </ResourceDictionary>
+    </ContentView.Resources>
+
+    <ScrollView>
+        <VerticalStackLayout Padding="16,8,16,104" Spacing="14">
+
+            <Label Text="{Binding PhotosTitleText}"
+                   Style="{StaticResource TextH2}"
+                   SemanticProperties.HeadingLevel="Level2" />
+
+            <Label Text="{Binding PhotosAddHintText}"
+                   Style="{StaticResource TextBodyMedium}" />
+
+            <!-- Tiles: tapping a photo opens its option sheet; small buttons stay separate touch targets. -->
+            <FlexLayout Wrap="Wrap" BindableLayout.ItemsSource="{Binding Photos}">
+                <BindableLayout.ItemTemplate>
+                    <DataTemplate x:DataType="core:ListingPhotoItem">
+                        <Border WidthRequest="108"
+                                HeightRequest="108"
+                                Margin="0,0,8,8"
+                                StrokeShape="RoundRectangle 10"
+                                StrokeThickness="1"
+                                BackgroundColor="{AppThemeBinding Light={StaticResource SurfaceSubtleLight}, Dark={StaticResource SurfaceSubtleDark}}"
+                                Stroke="{AppThemeBinding Light={StaticResource BorderSubtleLight}, Dark={StaticResource BorderSubtleDark}}">
+                            <Grid>
+
+                                <Image Source="{Binding LocalFilePath}"
+                                       Aspect="AspectFill"
+                                       InputTransparent="False">
+                                    <Image.GestureRecognizers>
+                                        <TapGestureRecognizer Tapped="OnPhotoTapped" />
+                                    </Image.GestureRecognizers>
+                                </Image>
+
+                                <!-- Cover badge (BR-MED-05) -->
+                                <Border IsVisible="{Binding IsCover}"
+                                        InputTransparent="True"
+                                        Margin="6"
+                                        Padding="6,2"
+                                        HorizontalOptions="Start"
+                                        VerticalOptions="Start"
+                                        StrokeThickness="0"
+                                        StrokeShape="RoundRectangle 6"
+                                        BackgroundColor="{StaticResource Navy700}">
+                                    <Label Text="{loc:LocalizedStrings Key=ListingEditor_Photos_Cover}"
+                                           Style="{StaticResource TextBadgeLabel}"
+                                           TextColor="{StaticResource White}" />
+                                </Border>
+
+                                <!-- 360° badge (BR-MED-04) -->
+                                <Border IsVisible="{Binding IsPanorama}"
+                                        InputTransparent="True"
+                                        Margin="6"
+                                        Padding="6,2"
+                                        HorizontalOptions="Start"
+                                        VerticalOptions="Start"
+                                        StrokeThickness="0"
+                                        StrokeShape="RoundRectangle 6"
+                                        BackgroundColor="{StaticResource Teal500}">
+                                    <Label Text="{loc:LocalizedStrings Key=ListingEditor_Photos_360}"
+                                           Style="{StaticResource TextBadgeLabel}"
+                                           TextColor="{StaticResource Navy700}" />
+                                </Border>
+
+                                <!-- Real upload state only: an indeterminate ring, never a fake percentage. -->
+                                <Grid IsVisible="{Binding UploadStatus, Converter={StaticResource EnumEquals}, ConverterParameter=Uploading}"
+                                      InputTransparent="True"
+                                      BackgroundColor="{StaticResource OverlayScrimDark}">
+                                    <ActivityIndicator IsRunning="True"
+                                                       WidthRequest="28"
+                                                       HeightRequest="28"
+                                                       HorizontalOptions="Center"
+                                                       VerticalOptions="Center"
+                                                       Color="{StaticResource Teal400}" />
+                                </Grid>
+
+                                <!-- Localized state strip (Queued/Uploading/Failed/Expired) -->
+                                <Border IsVisible="{Binding IsUploaded, Converter={StaticResource Invert}}"
+                                        InputTransparent="True"
+                                        VerticalOptions="End"
+                                        StrokeThickness="0"
+                                        StrokeShape="Rectangle"
+                                        BackgroundColor="{StaticResource OverlayScrimDark}">
+                                    <Label Text="{Binding UploadStatusKey, Converter={StaticResource ResourceKey}}"
+                                           Style="{StaticResource TextBadgeLabel}"
+                                           Margin="6,3"
+                                           TextColor="{StaticResource White}" />
+                                </Border>
+
+                                <!-- M1: this tile's upload failure reason (e.g. 413/415), never a fake state -->
+                                <Border IsVisible="{Binding ErrorText, Converter={StaticResource HasText}}"
+                                        InputTransparent="True"
+                                        VerticalOptions="End"
+                                        Margin="0,0,0,24"
+                                        StrokeThickness="0"
+                                        StrokeShape="Rectangle"
+                                        BackgroundColor="{StaticResource Navy700}">
+                                    <Label Text="{Binding ErrorText}"
+                                           Style="{StaticResource TextBadgeLabel}"
+                                           Margin="6,3"
+                                           LineBreakMode="WordWrap"
+                                           TextColor="{StaticResource White}" />
+                                </Border>
+
+                                <!-- Retry a failed upload (BR-MED-03) -->
+                                <Grid IsVisible="{Binding CanRetry}"
+                                      HeightRequest="48"
+                                      VerticalOptions="Center"
+                                      BackgroundColor="{StaticResource Navy700}"
+                                      SemanticProperties.Description="{loc:LocalizedStrings Key=State_Retry}">
+                                    <Grid.GestureRecognizers>
+                                        <TapGestureRecognizer Command="{Binding Source={RelativeSource AncestorType={x:Type vm:ListingEditorPageModel}}, Path=RetryPhotoCommand, x:DataType=vm:ListingEditorPageModel}"
+                                                              CommandParameter="{Binding .}" />
+                                    </Grid.GestureRecognizers>
+                                    <Label Text="{x:Static fonts:FluentUI.arrow_sync_20_regular}"
+                                           FontFamily="{x:Static fonts:FluentUI.FontFamily}"
+                                           FontSize="18"
+                                           HorizontalOptions="Center"
+                                           VerticalTextAlignment="Center"
+                                           TextColor="{StaticResource White}" />
+                                </Grid>
+
+                                <!-- Delete one photo (48 dp touch target) -->
+                                <Grid WidthRequest="48"
+                                      HeightRequest="48"
+                                      HorizontalOptions="End"
+                                      VerticalOptions="Start"
+                                      SemanticProperties.Description="{loc:LocalizedStrings Key=ListingEditor_Photos_Delete}">
+                                    <Grid.GestureRecognizers>
+                                        <TapGestureRecognizer Command="{Binding Source={RelativeSource AncestorType={x:Type vm:ListingEditorPageModel}}, Path=DeletePhotoCommand, x:DataType=vm:ListingEditorPageModel}"
+                                                              CommandParameter="{Binding .}" />
+                                    </Grid.GestureRecognizers>
+                                    <Border WidthRequest="26"
+                                            HeightRequest="26"
+                                            HorizontalOptions="Center"
+                                            VerticalOptions="Center"
+                                            StrokeThickness="0"
+                                            StrokeShape="RoundRectangle 13"
+                                            BackgroundColor="{StaticResource OverlayScrimDark}">
+                                        <Label Text="{x:Static fonts:FluentUI.dismiss_24_regular}"
+                                               FontFamily="{x:Static fonts:FluentUI.FontFamily}"
+                                               FontSize="14"
+                                               HorizontalOptions="Center"
+                                               VerticalTextAlignment="Center"
+                                               TextColor="{StaticResource White}" />
+                                    </Border>
+                                </Grid>
+                            </Grid>
+                        </Border>
+                    </DataTemplate>
+                </BindableLayout.ItemTemplate>
+            </FlexLayout>
+
+            <!-- Add photos (hidden when the BR-MED-01 caps are reached) -->
+            <Border IsVisible="{Binding CanAddMorePhotos}"
+                    HeightRequest="52"
+                    StrokeThickness="2"
+                    StrokeDashArray="4,2"
+                    StrokeShape="RoundRectangle 10"
+                    Stroke="{AppThemeBinding Light={StaticResource BorderInputLight}, Dark={StaticResource BorderInputDark}}"
+                    BackgroundColor="{AppThemeBinding Light={StaticResource SurfaceCardLight}, Dark={StaticResource SurfaceCardDark}}">
+                <Border.GestureRecognizers>
+                    <TapGestureRecognizer Command="{Binding PickPhotosCommand}" />
+                </Border.GestureRecognizers>
+                <HorizontalStackLayout Spacing="8" HorizontalOptions="Center" VerticalOptions="Center">
+                    <Label Text="{x:Static fonts:FluentUI.camera_24_regular}"
+                           FontFamily="{x:Static fonts:FluentUI.FontFamily}"
+                           FontSize="20"
+                           VerticalTextAlignment="Center"
+                           TextColor="{AppThemeBinding Light={StaticResource TextBrandLight}, Dark={StaticResource TextBrandDark}}" />
+                    <Label Text="{loc:LocalizedStrings Key=ListingEditor_Photos_Add}"
+                           FontFamily="{StaticResource FontFamilySemibold}"
+                           FontSize="{StaticResource FontSizeBodyMedium}"
+                           VerticalTextAlignment="Center"
+                           TextColor="{AppThemeBinding Light={StaticResource TextBrandLight}, Dark={StaticResource TextBrandDark}}" />
+                </HorizontalStackLayout>
+            </Border>
+
+            <!-- Required-photo counter and hints (BR-MED-01) -->
+            <HorizontalStackLayout Spacing="8">
+                <Label Text="{x:Static fonts:FluentUI.checkmark_circle_24_regular}"
+                       FontFamily="{x:Static fonts:FluentUI.FontFamily}"
+                       FontSize="16"
+                       VerticalTextAlignment="Center"
+                       TextColor="{AppThemeBinding Light={StaticResource StatusSuccessTextLight}, Dark={StaticResource StatusSuccessDark}}" />
+                <Label Text="{Binding PhotoCounterText}"
+                       FontFamily="{StaticResource FontFamilySemibold}"
+                       FontSize="{StaticResource FontSizeCaption}"
+                       VerticalTextAlignment="Center"
+                       TextColor="{AppThemeBinding Light={StaticResource StatusSuccessTextLight}, Dark={StaticResource StatusSuccessDark}}" />
+            </HorizontalStackLayout>
+
+            <Label Text="{Binding PhotosMinHintText}" Style="{StaticResource TextCaption}" />
+            <Label Text="{Binding PhotosLimitHintText}" Style="{StaticResource TextCaption}" />
+
+            <!-- Photo error banner -->
+            <Border IsVisible="{Binding HasPhotosError}"
+                    Padding="12"
+                    StrokeThickness="1"
+                    StrokeShape="RoundRectangle 10"
+                    BackgroundColor="{AppThemeBinding Light={StaticResource SurfaceCardLight}, Dark={StaticResource SurfaceCardDark}}"
+                    Stroke="{AppThemeBinding Light={StaticResource StatusDangerBorderLight}, Dark={StaticResource StatusDangerBorderDark}}">
+                <HorizontalStackLayout Spacing="8">
+                    <Label Text="{x:Static fonts:FluentUI.warning_20_regular}"
+                           FontFamily="{x:Static fonts:FluentUI.FontFamily}"
+                           FontSize="16"
+                           VerticalTextAlignment="Start"
+                           TextColor="{AppThemeBinding Light={StaticResource StatusDangerLight}, Dark={StaticResource StatusDangerDark}}" />
+                    <Label Text="{Binding PhotosErrorMessage}"
+                           FontSize="{StaticResource FontSizeCaption}"
+                           LineBreakMode="WordWrap"
+                           TextColor="{AppThemeBinding Light={StaticResource StatusDangerLight}, Dark={StaticResource StatusDangerDark}}" />
+                </HorizontalStackLayout>
+            </Border>
+        </VerticalStackLayout>
+    </ScrollView>
+</ContentView>
