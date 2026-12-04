@@ -324,7 +324,7 @@ public class AdminReportDetailPageModelTests
     }
 
     [Test]
-    public async Task ResolveReportCommand_WhenNetworkError_SetsIsOfflineAndShowsNetworkError()
+    public async Task ResolveReportCommand_WhenNetworkError_ShowsNetworkErrorWithoutOfflineBanner()
     {
         await _sut.InitializeAsync();
         _sut.SelectDismissCommand.Execute(null);
@@ -337,7 +337,7 @@ public class AdminReportDetailPageModelTests
 
         Assert.Multiple(() =>
         {
-            Assert.That(_sut.IsOffline, Is.True);
+            Assert.That(_sut.IsOffline, Is.False);
             Assert.That(_sut.HasSubmitError, Is.True);
             Assert.That(_sut.SubmitErrorMessage, Is.EqualTo(AppResources.GetString("Error_NETWORK_ERROR")));
         });
@@ -376,7 +376,7 @@ public class AdminReportDetailPageModelTests
         {
             Assert.That(_sut.State, Is.EqualTo(ViewState.Error));
             Assert.That(_sut.HasContent, Is.False);
-            Assert.That(_sut.ErrorMessage, Is.EqualTo(AppResources.GetString("Error_Unexpected")));
+            Assert.That(_sut.ErrorMessage, Is.EqualTo(AppResources.GetString("AdminReport_SessionExpired")));
         });
 
         await _adminGateway.DidNotReceive().ListReportsAsync(

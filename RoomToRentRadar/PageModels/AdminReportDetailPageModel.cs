@@ -73,6 +73,8 @@ public sealed partial class AdminReportItemModel : ObservableObject
 public sealed partial class AdminReportDetailPageModel : BasePageModel
 {
     public const int MaxNoteLength = 500;
+    public const int MaxReportPages = 10;
+    private const int ReportPageSize = 50;
 
     private readonly IAdminGateway _adminGateway;
     private readonly ISessionStore _sessionStore;
@@ -83,6 +85,7 @@ public sealed partial class AdminReportDetailPageModel : BasePageModel
     private readonly List<ReportDto> _loadedReports = [];
     private ModerationRoomDto? _moderationRoom;
     private string? _noteErrorKey;
+    private string? _errorResourceKey;
     private Exception? _lastSubmitException;
 
     [ObservableProperty]
@@ -152,7 +155,7 @@ public sealed partial class AdminReportDetailPageModel : BasePageModel
     public bool IsTakeActionSelected => SelectedResolution == ReportResolution.ActionTaken;
     public bool IsNotSubmitting => !IsSubmitting;
     public int NoteLength => (ResolutionNote ?? string.Empty).Length;
-    public bool IsNoteOverLimit => NoteLength > MaxNoteLength;
+    public bool IsNoteOverLimit => (ResolutionNote ?? string.Empty).Trim().Length > MaxNoteLength;
     public string NoteLengthText => $"{NoteLength} / {MaxNoteLength}";
     public bool HasNoteError => !string.IsNullOrWhiteSpace(NoteErrorMessage);
     public bool HasSubmitError => !string.IsNullOrWhiteSpace(SubmitErrorMessage);
@@ -210,27 +213,19 @@ public sealed partial class AdminReportDetailPageModel : BasePageModel
 
     public async Task InitializeAsync(CancellationToken ct = default)
     {
-        if (string.IsNullOrWhiteSpace(RoomId) && string.IsNullOrWhiteSpace(ReportId))
-        {
-            HasContent = false;
-            ErrorMessage = AppResources.GetString("AdminReport_InvalidParams");
-            State = ViewState.Error;
-            OnPropertyChanged(nameof(CanSubmit));
-            return;
-        }
-
-        if (!await _sessionStore.HasValidTokenAsync(ct))
-        {
-            HasContent = false;
-            ErrorMessage = AppResources.GetString("Error_Unexpected");
-            State = ViewState.Error;
-            OnPropertyChanged(nameof(CanSubmit));
-            return;
-        }
-
         await RunAsync(() => LoadCoreAsync(ct));
+        if (_errorResourceKey is not null)
+        {
+            ErrorMessage = AppResources.GetString(_errorResourceKey);
+        }
+
         OnPropertyChanged(nameof(CanSubmit));
     }
+
+    public new IAsyncRelayCommand RetryCommand => RetryLoadCommand;
+
+    [RelayCommand]
+    private Task RetryLoadAsync(CancellationToken ct = default) => InitializeAsync(ct);
 
     [RelayCommand]
     private void SelectDismiss()
@@ -310,7 +305,6 @@ public sealed partial class AdminReportDetailPageModel : BasePageModel
         }
         catch (ApiException ex)
         {
-            IsOffline = ex.IsNetworkError;
             _lastSubmitException = ex;
             SubmitErrorMessage = ErrorMessageMapper.Map(ex, AppResources.Culture);
         }
@@ -382,6 +376,11 @@ public sealed partial class AdminReportDetailPageModel : BasePageModel
         OnPropertyChanged(nameof(TakeActionAccessibilityText));
         OnPropertyChanged(nameof(SuspendListingAccessibilityText));
 
+        if (_errorResourceKey is not null)
+        {
+            ErrorMessage = AppResources.GetString(_errorResourceKey);
+        }
+
         if (_noteErrorKey is not null)
         {
             NoteErrorMessage = AppResources.GetString(_noteErrorKey);
@@ -395,23 +394,50 @@ public sealed partial class AdminReportDetailPageModel : BasePageModel
 
     private async Task<bool> LoadCoreAsync(CancellationToken ct)
     {
+        _errorResourceKey = null;
         IsOffline = false;
         _loadedReports.Clear();
         Reports.Clear();
         _moderationRoom = null;
 
+        if (string.IsNullOrWhiteSpace(RoomId) && string.IsNullOrWhiteSpace(ReportId))
+        {
+            _errorResourceKey = "AdminReport_InvalidParams";
+            throw new InvalidOperationException("Missing roomId and reportId.");
+        }
+
+        if (!await _sessionStore.HasValidTokenAsync(ct))
+        {
+            _errorResourceKey = "AdminReport_SessionExpired";
+            throw new UnauthorizedAccessException("Admin session is missing or expired.");
+        }
+
         try
         {
-            var page = await _adminGateway.ListReportsAsync(ReportStatus.Open, pageNumber: 1, pageSize: 50, ct);
+            var allOpenReports = new List<ReportDto>();
+            for (var pageNumber = 1; pageNumber <= MaxReportPages; pageNumber++)
+            {
+                var page = await _adminGateway.ListReportsAsync(ReportStatus.Open, pageNumber, ReportPageSize, ct);
+                if (page.Items.Count > 0)
+                {
+                    allOpenReports.AddRange(page.Items);
+                }
+
+                if (!page.HasNextPage)
+                {
+                    break;
+                }
+            }
+
             var targetRoomId = RoomId;
 
             if (string.IsNullOrWhiteSpace(targetRoomId) && !string.IsNullOrWhiteSpace(ReportId))
             {
-                targetRoomId = page.Items.FirstOrDefault(r => r.Id == ReportId)?.RoomId ?? string.Empty;
+                targetRoomId = allOpenReports.FirstOrDefault(r => r.Id == ReportId)?.RoomId ?? string.Empty;
                 RoomId = targetRoomId;
             }
 
-            var matching = page.Items
+            var matching = allOpenReports
                 .Where(r => string.IsNullOrWhiteSpace(targetRoomId)
                     ? r.Id == ReportId
                     : string.Equals(r.RoomId, targetRoomId, StringComparison.Ordinal))

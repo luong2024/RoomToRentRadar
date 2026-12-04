@@ -2137,8 +2137,8 @@
   <data name="AdminReport_InvalidParams" xml:space="preserve">
     <value>Could not identify the report or listing to review.</value>
   </data>
-  <data name="AdminReport_OfflineNotice" xml:space="preserve">
-    <value>You are offline. Reconnect to resolve this report.</value>
+  <data name="AdminReport_SessionExpired" xml:space="preserve">
+    <value>Your session has expired. Please sign in again.</value>
   </data>
   <data name="AdminReport_Time_JustNow" xml:space="preserve">
     <value>Just now</value>
