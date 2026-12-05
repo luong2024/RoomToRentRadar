@@ -152,13 +152,28 @@ public sealed class HttpMyListingGateway : IMyListingGateway
     public Task<MyListingDetailDto> ResubmitListingAsync(string roomId, long expectedVersion, CancellationToken ct = default) =>
         PostTransitionAsync(roomId, "resubmit", expectedVersion, ct);
 
-    // ---------------------------------------------------------------- T11.1 stubs
+    // ---------------------------------------------------------------- house rules (US11, UC-34, BR-HR-01..02)
 
-    public Task<HouseRulesDto> UpdateHouseRulesAsync(string roomId, UpdateHouseRulesRequest request, CancellationToken ct = default) =>
-        Pending.For<HouseRulesDto>("T11.1", "updateHouseRules");
+    public async Task<HouseRulesDto> UpdateHouseRulesAsync(
+        string roomId,
+        UpdateHouseRulesRequest request,
+        CancellationToken ct = default)
+    {
+        ArgumentNullException.ThrowIfNull(request);
 
-    public Task<IReadOnlyList<HouseRulesDto>> ListHouseRulesVersionsAsync(string roomId, CancellationToken ct = default) =>
-        Pending.For<IReadOnlyList<HouseRulesDto>>("T11.1", "listHouseRulesVersions");
+        using var httpRequest = new HttpRequestMessage(HttpMethod.Put, $"{BuildRoomUrl(roomId)}/house-rules");
+        httpRequest.Content = JsonContent.Create(request, options: ApiResponseReader.JsonOptions);
+        using var response = await _httpClient.SendAsync(httpRequest, ct);
+        return await ApiResponseReader.ReadAsync<HouseRulesDto>(response, _logger, ct);
+    }
+
+    public async Task<IReadOnlyList<HouseRulesDto>> ListHouseRulesVersionsAsync(
+        string roomId,
+        CancellationToken ct = default)
+    {
+        using var response = await _httpClient.GetAsync($"{BuildRoomUrl(roomId)}/house-rules/versions", ct);
+        return await ApiResponseReader.ReadAsync<IReadOnlyList<HouseRulesDto>>(response, _logger, ct);
+    }
 
     // ---------------------------------------------------------------- helpers
 
