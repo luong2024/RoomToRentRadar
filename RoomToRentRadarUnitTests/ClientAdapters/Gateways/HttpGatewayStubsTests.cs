@@ -55,7 +55,8 @@ public class HttpGatewayStubsTests
         "listModerationRooms", "getModerationRoom", "approveListing", "rejectListing", "suspendListing",
         "acknowledgeListingChanges",
         "uploadPhoto", "deletePhoto", "listMyListings", "getMyListing", "createListing", "updateListing",
-        "markListingRented", "markListingAvailable", "unpublishListing", "republishListing", "resubmitListing"
+        "markListingRented", "markListingAvailable", "unpublishListing", "republishListing", "resubmitListing",
+        "updateHouseRules", "listHouseRulesVersions"
     ];
 
     private static IEnumerable<TestCaseData> StubCases() =>
@@ -94,7 +95,7 @@ public class HttpGatewayStubsTests
     {
         var stubMethods = GatewayMethods.Where(m => !RealOperationIds.Contains(OperationId(m))).ToArray();
         Assert.That(GatewayMethods, Has.Length.EqualTo(51));
-        Assert.That(stubMethods, Has.Length.EqualTo(12));
+        Assert.That(stubMethods, Has.Length.EqualTo(10));
         foreach (var method in stubMethods)
         {
             var task = InvokeWithDefaultArgs(method);
@@ -140,6 +141,8 @@ public class HttpGatewayStubsTests
             "/api/landlord/rooms/room-1/unpublish" => Json(SampleMyListingDetail()),
             "/api/landlord/rooms/room-1/republish" => Json(SampleMyListingDetail()),
             "/api/landlord/rooms/room-1/resubmit" => Json(SampleMyListingDetail()),
+            "/api/landlord/rooms/room-1/house-rules" => Json(SampleHouseRules()),
+            "/api/landlord/rooms/room-1/house-rules/versions" => Json(new[] { SampleHouseRules() }),
             _ => new HttpResponseMessage(HttpStatusCode.NotFound)
         });
         using var client = new HttpClient(stub) { BaseAddress = new Uri("http://localhost") };
@@ -187,6 +190,9 @@ public class HttpGatewayStubsTests
         var unpublishedListing = await myListingGateway.UnpublishListingAsync("room-1", 1);
         var republishedListing = await myListingGateway.RepublishListingAsync("room-1", 1);
         var resubmittedListing = await myListingGateway.ResubmitListingAsync("room-1", 1);
+        var updatedHouseRules = await myListingGateway.UpdateHouseRulesAsync("room-1", new UpdateHouseRulesRequest(
+            null, null, null, GuestPolicy.Allowed, null, CookingPolicy.Allowed, true, null, false, false, null));
+        var houseRulesVersions = await myListingGateway.ListHouseRulesVersionsAsync("room-1");
 
         Assert.That(page.TotalCount, Is.EqualTo(0));
         Assert.That(area.TotalCount, Is.EqualTo(0));
@@ -214,6 +220,8 @@ public class HttpGatewayStubsTests
         Assert.That(unpublishedListing.Id, Is.EqualTo("room-1"));
         Assert.That(republishedListing.Id, Is.EqualTo("room-1"));
         Assert.That(resubmittedListing.Id, Is.EqualTo("room-1"));
+        Assert.That(updatedHouseRules.VersionNumber, Is.EqualTo(1));
+        Assert.That(houseRulesVersions, Has.Count.EqualTo(1));
         Assert.That(stub.CountForPath("/api/me/profile"), Is.EqualTo(1));
         Assert.That(stub.CountForPath("/api/me/favourites"), Is.EqualTo(1));
         Assert.That(stub.CountForPath("/api/me/favourites/room-1"), Is.EqualTo(2));
@@ -238,6 +246,8 @@ public class HttpGatewayStubsTests
         Assert.That(stub.CountForPath("/api/landlord/rooms/room-1/unpublish"), Is.EqualTo(1));
         Assert.That(stub.CountForPath("/api/landlord/rooms/room-1/republish"), Is.EqualTo(1));
         Assert.That(stub.CountForPath("/api/landlord/rooms/room-1/resubmit"), Is.EqualTo(1));
+        Assert.That(stub.CountForPath("/api/landlord/rooms/room-1/house-rules"), Is.EqualTo(1));
+        Assert.That(stub.CountForPath("/api/landlord/rooms/room-1/house-rules/versions"), Is.EqualTo(1));
     }
 
     [Test]
@@ -402,4 +412,13 @@ public class HttpGatewayStubsTests
         null,
         new DateTime(2026, 11, 15, 0, 0, 0, DateTimeKind.Utc),
         new DateTime(2026, 11, 15, 0, 0, 0, DateTimeKind.Utc));
+
+    private static HouseRulesDto SampleHouseRules() => new(
+        null, null, null,
+        GuestPolicy.Allowed, null,
+        CookingPolicy.Allowed,
+        ParkingAvailable: true, null,
+        PetsAllowed: false, SmokingAllowed: false, null,
+        VersionNumber: 1,
+        UpdatedAtUtc: new DateTime(2026, 11, 15, 0, 0, 0, DateTimeKind.Utc));
 }
