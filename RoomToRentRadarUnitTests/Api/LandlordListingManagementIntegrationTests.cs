@@ -370,6 +370,27 @@ public class LandlordListingManagementIntegrationTests
         await AssertLandlordStatusAsync(landlordToken, "ifmatch-room", "Rented", 3);
     }
 
+    // ADR-012 §5: duplicate If-Match headers are ambiguous, so they fail closed instead of using the first value.
+    [Test]
+    public async Task StrongIfMatch_DuplicateHeaders_RejectedAsEtagMismatch()
+    {
+        const string landlord = "ifmatch-dup-landlord";
+        SeedUser(landlord, "Landlord", isVerified: true);
+        SeedRoom("ifmatch-dup-room", landlord, ListingStatus.Available, version: 2, verified: true);
+        var landlordToken = _factory.GenerateJwt(landlord, "Landlord", isVerified: true);
+
+        using var request = new HttpRequestMessage(
+            HttpMethod.Post, "/api/landlord/rooms/ifmatch-dup-room/mark-rented");
+        request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", landlordToken);
+        request.Headers.TryAddWithoutValidation("If-Match", "\"2\"");
+        request.Headers.TryAddWithoutValidation("If-Match", "\"1\"");
+
+        var response = await _client.SendAsync(request);
+
+        await AssertProblemAsync(response, HttpStatusCode.PreconditionFailed, "ETAG_MISMATCH");
+        await AssertLandlordStatusAsync(landlordToken, "ifmatch-dup-room", "Available", 2);
+    }
+
     // -------------------------------------------------------- query validation
 
     [TestCase("pageNumber=0")]

@@ -232,10 +232,9 @@ public class TransitionMyListingUseCaseTests
         var conflict = new ConcurrencyConflictException("someone else saved first.");
         _rooms.UpdateAsync(_room, Arg.Any<CancellationToken>()).Returns(Task.FromException(conflict));
 
-        var thrown = Assert.ThrowsAsync<ConcurrencyConflictException>(
-            async () => await ExecuteAsync("republish", ifMatch: "\"2\""));
-
-        Assert.That(thrown, Is.SameAs(conflict), "ADR-012: repository race surfaces as 409 CONCURRENCY_CONFLICT.");
+        await Assert.ThatAsync(
+            async () => await ExecuteAsync("republish", ifMatch: "\"2\""),
+            Throws.Exception.SameAs(conflict));
     }
 
     private void ArrangeRoom(ListingStatus status, int version)
