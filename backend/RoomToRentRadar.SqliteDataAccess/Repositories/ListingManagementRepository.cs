@@ -1,6 +1,8 @@
 using Microsoft.EntityFrameworkCore;
 using RoomToRentRadar.Domain.Entities;
+using RoomToRentRadar.Ports.Models.Profile;
 using RoomToRentRadar.Ports.Outbound.Repositories;
+using RoomToRentRadar.Shared.Listings;
 using RoomToRentRadar.Shared.Reports;
 
 namespace RoomToRentRadar.SqliteDataAccess.Repositories;
@@ -25,6 +27,23 @@ public sealed class ListingManagementRepository(AppDbContext dbContext) : IListi
             .Include(x => x.HouseRules)
             .AsSplitQuery()
             .ToListAsync(cancellationToken);
+
+    public async Task<OwnerListingCounts> GetOwnerListingCountsAsync(
+        Guid ownerId,
+        CancellationToken cancellationToken)
+    {
+        var counts = await dbContext.Listings
+            .AsNoTracking()
+            .Where(x => x.OwnerId == ownerId)
+            .GroupBy(_ => 1)
+            .Select(group => new OwnerListingCounts(
+                group.Count(),
+                group.Count(x => x.Status == ListingStatus.Published),
+                group.Count(x => x.Status == ListingStatus.PendingReview)))
+            .SingleOrDefaultAsync(cancellationToken);
+
+        return counts ?? new OwnerListingCounts(0, 0, 0);
+    }
 
     public async Task<Listing?> FindOwnedAsync(
         Guid ownerId,

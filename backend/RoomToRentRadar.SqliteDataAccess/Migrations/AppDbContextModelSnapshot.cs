@@ -875,6 +875,124 @@ namespace RoomToRentRadar.SqliteDataAccess.Migrations
                         });
                 });
 
+            modelBuilder.Entity("RoomToRentRadar.Domain.Entities.UserProfile", b =>
+                {
+                    b.Property<Guid>("UserId")
+                        .HasColumnType("TEXT")
+                        .HasColumnName("user_id");
+
+                    b.Property<string>("AcademicYear")
+                        .IsRequired()
+                        .HasMaxLength(50)
+                        .HasColumnType("TEXT")
+                        .HasColumnName("academic_year");
+
+                    b.Property<string>("Budget")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("TEXT")
+                        .HasColumnName("budget");
+
+                    b.Property<string>("BusinessName")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("TEXT")
+                        .HasColumnName("business_name");
+
+                    b.Property<string>("ContactAddress")
+                        .IsRequired()
+                        .HasMaxLength(300)
+                        .HasColumnType("TEXT")
+                        .HasColumnName("contact_address");
+
+                    b.Property<DateTime?>("DateOfBirth")
+                        .HasColumnType("TEXT")
+                        .HasColumnName("date_of_birth");
+
+                    b.Property<string>("Gender")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("TEXT")
+                        .HasColumnName("gender");
+
+                    b.Property<string>("GenderPreference")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("TEXT")
+                        .HasColumnName("gender_preference");
+
+                    b.Property<bool>("HasPets")
+                        .HasColumnType("INTEGER")
+                        .HasColumnName("has_pets");
+
+                    b.Property<string>("Introduction")
+                        .IsRequired()
+                        .HasMaxLength(1000)
+                        .HasColumnType("TEXT")
+                        .HasColumnName("introduction");
+
+                    b.Property<bool>("IsSmoker")
+                        .HasColumnType("INTEGER")
+                        .HasColumnName("is_smoker");
+
+                    b.Property<string>("Major")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("TEXT")
+                        .HasColumnName("major");
+
+                    b.Property<DateTime?>("MoveInDate")
+                        .HasColumnType("TEXT")
+                        .HasColumnName("move_in_date");
+
+                    b.Property<string>("Occupants")
+                        .IsRequired()
+                        .HasMaxLength(50)
+                        .HasColumnType("TEXT")
+                        .HasColumnName("occupants");
+
+                    b.Property<string>("Phone")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("TEXT")
+                        .HasColumnName("phone");
+
+                    b.Property<string>("PreferredLocation")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("TEXT")
+                        .HasColumnName("preferred_location");
+
+                    b.Property<string>("RentalDuration")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("TEXT")
+                        .HasColumnName("rental_duration");
+
+                    b.Property<string>("RoomType")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("TEXT")
+                        .HasColumnName("room_type");
+
+                    b.Property<string>("University")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("TEXT")
+                        .HasColumnName("university");
+
+                    b.Property<DateTime>("UpdatedAt")
+                        .HasColumnType("TEXT")
+                        .HasColumnName("updated_at");
+
+                    b.HasKey("UserId");
+
+                    b.ToTable("user_profiles", null, t =>
+                        {
+                            t.HasCheckConstraint("ck_user_profiles_gender", "gender IN ('', 'Nam', 'Nữ', 'Khác')");
+                        });
+                });
+
             modelBuilder.Entity("RoomToRentRadar.SqliteDataAccess.Entities.NearbyAmenitiesCacheEntry", b =>
                 {
                     b.Property<string>("CacheKey")
@@ -1083,6 +1201,15 @@ namespace RoomToRentRadar.SqliteDataAccess.Migrations
                         .IsRequired();
 
                     b.Navigation("SavedSearch");
+                });
+
+            modelBuilder.Entity("RoomToRentRadar.Domain.Entities.UserProfile", b =>
+                {
+                    b.HasOne("RoomToRentRadar.Domain.Entities.User", null)
+                        .WithMany()
+                        .HasForeignKey("UserId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
                 });
 
             modelBuilder.Entity("RoomToRentRadar.Domain.Entities.Listing", b =>

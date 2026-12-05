@@ -4,13 +4,9 @@ namespace RoomToRentRadar.Services.Profile;
 
 public interface IProfileDetailsStore
 {
-    StudentProfileDetails GetStudentDetails(Guid userId, string fallbackFullName);
+    string GetAvatarPath(Guid userId);
 
-    void SaveStudentDetails(Guid userId, StudentProfileDetails details);
-
-    LandlordProfileDetails GetLandlordDetails(Guid userId, string fallbackFullName);
-
-    void SaveLandlordDetails(Guid userId, LandlordProfileDetails details);
+    void SaveAvatarPath(Guid userId, string avatarPath);
 
     UserSettings GetSettings(Guid userId);
 

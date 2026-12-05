@@ -53,7 +53,7 @@ RoomToRentRadar/
 │   ├── Interactions/     Alerts, snackbars, undo
 │   ├── Media/            Device media picking (profile avatar, listing photos)
 │   ├── Navigation/       Shell navigation abstraction
-│   ├── Profile/          Session-scoped profile details store
+│   ├── Profile/          Session-scoped avatar and settings store
 │   ├── Storage/          Local preference stores
 │   └── ...               App services (favourites, comparison, security score)
 ├── Validations/          Form and photo validation
@@ -113,14 +113,19 @@ Create a folder only when it contains code. Do not add empty layers.
 - The Home account button opens the Profile tab when signed in and the login page when signed out.
   `ProfilePage` loads through `IProfileClient` (`GET /api/v1/auth/me`) and shows signed-out and error
   states of its own.
-- The Profile tab is role-adaptive: Students see personal and rental-need information, Landlords see
-  business details, verification, room stats and reputation, and staff see account identity plus the
-  settings entry point. Sections the API does not expose yet read from `IProfileDetailsStore`
-  (in-memory, per session, seeded per user) and are captioned as illustrative data.
+- The Profile tab is role-adaptive and renders API data: Students see their saved personal and
+  rental-need details, Landlords see business details, verification, listing counts and reputation,
+  and staff see account identity plus the settings entry point. `GET /api/v1/auth/me` returns the
+  details in `UserProfileDto.Details`; landlord listing counts (`LandlordStats`) are computed from
+  the owner's real listings. Fields the API has not stored yet render as "Chưa cập nhật"; only the
+  avatar and the account-settings toggles still live in `IProfileDetailsStore` (in-memory, per
+  session).
 - `EditProfilePage` (`AppRoutes.EditProfile`) is opened from the Profile tab for Students and
-  Landlords. It saves the display name through `PUT /api/v1/auth/me` and the remaining form fields
-  through `IProfileDetailsStore`; the avatar is chosen from the device gallery via `IAvatarPicker`
-  and copied under `FileSystem.AppDataDirectory`.
+  Landlords. It loads from `GET /api/v1/auth/me`, saves the display name through
+  `PUT /api/v1/auth/me` and the role-specific fields through `PUT /api/v1/auth/me/details`
+  (`UpdateUserProfileDetailsRequest`); the avatar is chosen from the device gallery via
+  `IAvatarPicker`, copied under `FileSystem.AppDataDirectory` and remembered in
+  `IProfileDetailsStore`.
 - `AccountSettingsPage` (`AppRoutes.AccountSettings`) hosts notification/privacy toggles persisted in
   `IProfileDetailsStore`, placeholder rows for features not shipped yet, and the real sign-out.
 - "Phòng yêu thích" opens the Favourites tab and "Tin đăng của tôi" opens My Listings; the remaining
@@ -285,10 +290,21 @@ root (`AddDataAccess`, `AddUseCases`, `AddInfrastructure`).
 - The mobile moderation queue uses `GET /api/v1/moderation/listings?status=pending_review`
   (cursor paginated) and `POST /api/v1/moderation/listings/{id}/approve`.
 - `GET /api/v1/auth/me` returns the signed-in account as `UserProfileDto` (user id, email, display
-  name, role, created at). `PUT /api/v1/auth/me` updates only the display name, trimmed and validated
-  with `AccountRules` (required, at most 120 characters). Both endpoints require `[Authorize]`:
-  missing/invalid tokens return 401, an invalid name returns 400 `invalid_display_name`, and a token
-  whose user row no longer exists returns 404 `profile_not_found`.
+  name, role, created at), including `Details` (`UserProfileDetailsDto`) when the account has saved
+  profile details and `LandlordStats` (`LandlordProfileStatsDto`: total, published and pending-review
+  listing counts) for landlords. `PUT /api/v1/auth/me` updates only the display name, trimmed and
+  validated with `AccountRules` (required, at most 120 characters). All three endpoints require
+  `[Authorize]`: missing/invalid tokens return 401, an invalid name returns 400
+  `invalid_display_name`, and a token whose user row no longer exists returns 404
+  `profile_not_found`.
+- `PUT /api/v1/auth/me/details` upserts the signed-in Student's or Landlord's profile details into
+  `user_profiles` (one row per user, shared by both roles; role-irrelevant fields are cleared by the
+  use case). `ProfileDetailsValidator` normalizes whitespace, validates the phone with
+  `ProfileLimits` (shared with the mobile form validators), an optional past-only date of birth, an
+  optional gender from `ProfileLimits.GenderOptions`, and per-field maximum lengths; violations
+  return 400 `invalid_profile_field` with a `field` extension. Staff roles receive 403 `forbidden`.
+  Landlord counts in `GET /auth/me` come from `IListingManagementRepository.GetOwnerListingCountsAsync`
+  and are never queried for other roles.
 
 ### 4.5 Nearby amenities discovery
 
