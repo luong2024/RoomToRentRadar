@@ -88,6 +88,10 @@ public class OfflineCacheDiAndCampusTests
             Assert.That(provider.GetRequiredService<ICachedRoomReader>(), Is.InstanceOf<CachedRoomGateway>());
             Assert.That(provider.GetRequiredService<ICampusGateway>(), Is.InstanceOf<CachedCampusGateway>());
             Assert.That(provider.GetRequiredService<ICachedCampusReader>(), Is.InstanceOf<CachedCampusGateway>());
+            Assert.That(provider.GetRequiredService<IFavouriteGateway>(), Is.InstanceOf<CachedFavouriteGateway>());
+            Assert.That(provider.GetRequiredService<ICachedFavouritesReader>(), Is.InstanceOf<CachedFavouriteGateway>());
+            Assert.That(provider.GetRequiredService<IPendingOperationQueue>(), Is.InstanceOf<SqlitePendingOperationQueue>());
+            Assert.That(provider.GetRequiredService<IPendingOperationReplayer>(), Is.InstanceOf<PendingOperationReplayer>());
         });
 
         await provider.GetRequiredService<IRoomSearchGateway>().SearchRoomsAsync(new RoomSearchRequest());

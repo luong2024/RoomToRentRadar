@@ -239,6 +239,162 @@ public class FavouriteCoordinatorTests
         Assert.That(_sut.IsPendingRemoval("room-1"), Is.False);
     }
 
+    [Test] // T21 (add offline)
+    public async Task ToggleFavouriteAsync_WhenNetworkErrorWithQueue_QueuesAddKeepsHeartAndShowsQueuedMessage()
+    {
+        var queue = Substitute.For<IPendingOperationQueue>();
+        queue.EnqueueAddFavouriteAsync("room-1", Arg.Any<CancellationToken>()).Returns(true);
+        queue.GetPendingStatesSnapshot().Returns(new Dictionary<string, PendingOperationKind>());
+        var connectivity = Substitute.For<IConnectivity>();
+        connectivity.IsOnline.Returns(true);
+        _gateway.AddFavouriteAsync("room-1", Arg.Any<CancellationToken>())
+            .ThrowsAsync(new ApiException("Offline", 0, ApiErrorCodes.NetworkError));
+
+        using var sut = new FavouriteCoordinator(_gateway, _appSession, _delayProvider, _feedback, queue, connectivity);
+
+        var outcome = await sut.ToggleFavouriteAsync("room-1", "Room 1", currentKnownState: false);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(outcome, Is.EqualTo(FavouriteToggleOutcome.QueuedOffline));
+            Assert.That(sut.IsFavourite("room-1"), Is.True);
+        });
+        await queue.Received(1).EnqueueAddFavouriteAsync("room-1", Arg.Any<CancellationToken>());
+        await _feedback.Received(1).ShowInfoAsync("Fav_Queued_Offline", Arg.Any<CancellationToken>());
+        await _feedback.DidNotReceiveWithAnyArgs().ShowErrorAsync(default!, default);
+    }
+
+    [Test] // T21 (remove after 5s offline + 500 regression)
+    public async Task RemoveWithUndoAsync_WhenOfflineAfter5Seconds_QueuesRemoveAndKeepsHeartOff_While500Restores()
+    {
+        var queue = Substitute.For<IPendingOperationQueue>();
+        queue.EnqueueRemoveFavouriteAsync("room-1", Arg.Any<CancellationToken>()).Returns(true);
+        queue.GetPendingStatesSnapshot().Returns(new Dictionary<string, PendingOperationKind>());
+        var connectivity = Substitute.For<IConnectivity>();
+        connectivity.IsOnline.Returns(false);
+
+        var infoShown = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        _feedback.ShowInfoAsync("Fav_Queued_Offline", Arg.Any<CancellationToken>())
+            .Returns(_ =>
+            {
+                infoShown.TrySetResult();
+                return Task.CompletedTask;
+            });
+
+        using var sut = new FavouriteCoordinator(_gateway, _appSession, _delayProvider, _feedback, queue, connectivity);
+        sut.TrackRoomState("room-1", isFavourite: true);
+
+        await sut.RemoveWithUndoAsync("room-1", "Room 1");
+        _delayProvider.CompleteAll();
+        await infoShown.Task.WaitAsync(TimeSpan.FromSeconds(2));
+
+        Assert.That(sut.IsFavourite("room-1"), Is.False);
+        await queue.Received(1).EnqueueRemoveFavouriteAsync("room-1", Arg.Any<CancellationToken>());
+        await _gateway.DidNotReceive().RemoveFavouriteAsync("room-1", Arg.Any<CancellationToken>());
+        await _feedback.Received(1).ShowInfoAsync("Fav_Queued_Offline", Arg.Any<CancellationToken>());
+        await _feedback.DidNotReceiveWithAnyArgs().ShowErrorAsync(default!, default);
+
+        // Server 500 still restores heart and shows sync error even when queue is present.
+        connectivity.IsOnline.Returns(true);
+        _gateway.AddFavouriteAsync("room-500", Arg.Any<CancellationToken>())
+            .ThrowsAsync(new ApiException("Server error", HttpStatusCode.InternalServerError));
+
+        var errOutcome = await sut.ToggleFavouriteAsync("room-500", "Room 500", currentKnownState: false);
+        Assert.That(errOutcome, Is.EqualTo(FavouriteToggleOutcome.Failed));
+        Assert.That(sut.IsFavourite("room-500"), Is.False);
+        await _feedback.Received(1).ShowErrorAsync("Fav_Error_SyncFailed", Arg.Any<CancellationToken>());
+    }
+
+    [Test] // T28
+    public async Task OfflineEnqueueFailure_RollsBackAddAndRestoresRemove_WithoutQueuedMessage()
+    {
+        var queue = Substitute.For<IPendingOperationQueue>();
+        queue.EnqueueAddFavouriteAsync("room-add", Arg.Any<CancellationToken>()).Returns(false);
+        queue.EnqueueRemoveFavouriteAsync("room-del", Arg.Any<CancellationToken>()).Returns(false);
+        queue.GetPendingStatesSnapshot().Returns(new Dictionary<string, PendingOperationKind>());
+        var connectivity = Substitute.For<IConnectivity>();
+        connectivity.IsOnline.Returns(false);
+
+        using var sut = new FavouriteCoordinator(_gateway, _appSession, _delayProvider, _feedback, queue, connectivity);
+        sut.TrackRoomState("room-del", isFavourite: true);
+
+        var removeErrorShown = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var errorCalls = 0;
+        _feedback.ShowErrorAsync("Fav_Error_SyncFailed", Arg.Any<CancellationToken>())
+            .Returns(_ =>
+            {
+                if (Interlocked.Increment(ref errorCalls) >= 2)
+                {
+                    removeErrorShown.TrySetResult();
+                }
+
+                return Task.CompletedTask;
+            });
+
+        var addOutcome = await sut.ToggleFavouriteAsync("room-add", "Room Add", currentKnownState: false);
+        Assert.Multiple(() =>
+        {
+            Assert.That(addOutcome, Is.EqualTo(FavouriteToggleOutcome.Failed));
+            Assert.That(sut.IsFavourite("room-add"), Is.False);
+        });
+
+        await sut.RemoveWithUndoAsync("room-del", "Room Del");
+        _delayProvider.CompleteAll();
+        await removeErrorShown.Task.WaitAsync(TimeSpan.FromSeconds(2));
+
+        Assert.That(sut.IsFavourite("room-del"), Is.True);
+        await _feedback.DidNotReceive().ShowInfoAsync("Fav_Queued_Offline", Arg.Any<CancellationToken>());
+        await _feedback.Received(2).ShowErrorAsync("Fav_Error_SyncFailed", Arg.Any<CancellationToken>());
+    }
+
+    [Test]
+    public void ReplaceFavouriteSet_AndTrackRoomState_OverlayPendingOperationsAndHandleDroppedReplayEvents()
+    {
+        var pendingState = new Dictionary<string, PendingOperationKind>
+        {
+            ["room-removed"] = PendingOperationKind.RemoveFavourite,
+            ["room-added"] = PendingOperationKind.AddFavourite
+        };
+        var queue = Substitute.For<IPendingOperationQueue>();
+        queue.GetPendingStatesSnapshot().Returns(_ => new Dictionary<string, PendingOperationKind>(pendingState));
+        var replayer = Substitute.For<IPendingOperationReplayer>();
+
+        using var sut = new FavouriteCoordinator(_gateway, _appSession, _delayProvider, _feedback, queue, replayer: replayer);
+
+        sut.ReplaceFavouriteSet(["room-removed", "room-kept"]);
+        sut.TrackRoomState("room-added", isFavourite: false);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(sut.IsFavourite("room-removed"), Is.False);
+            Assert.That(sut.IsFavourite("room-kept"), Is.True);
+            Assert.That(sut.IsFavourite("room-added"), Is.True);
+        });
+
+        // Replayer removes the row before raising OperationDropped; 409 reverts room-added and shows limit reached.
+        pendingState.Remove("room-added");
+        replayer.OperationDropped += Raise.EventWith(
+            replayer,
+            new PendingOperationDroppedEventArgs(
+                new PendingOperation("op1", PendingOperationKind.AddFavourite, "room-added", "k1", DateTimeOffset.UtcNow, 0),
+                HttpStatusCode.Conflict,
+                "Fav_Error_LimitReached"));
+
+        Assert.That(sut.IsFavourite("room-added"), Is.False);
+        _feedback.Received(1).ShowErrorAsync("Fav_Error_LimitReached", Arg.Any<CancellationToken>());
+
+        // Dropped 404 reverts heart to false as well.
+        sut.TrackRoomState("room-404", isFavourite: true);
+        replayer.OperationDropped += Raise.EventWith(
+            replayer,
+            new PendingOperationDroppedEventArgs(
+                new PendingOperation("op2", PendingOperationKind.AddFavourite, "room-404", "k2", DateTimeOffset.UtcNow, 0),
+                HttpStatusCode.NotFound,
+                null));
+
+        Assert.That(sut.IsFavourite("room-404"), Is.False);
+    }
+
     private sealed class ControlledDelayProvider : IDelayProvider
     {
         private readonly List<TaskCompletionSource> _pending = [];

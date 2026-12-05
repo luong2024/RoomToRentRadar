@@ -11,4 +11,6 @@ public interface IFavouriteFeedbackService
     Task DismissUndoAsync(CancellationToken ct = default);
 
     Task ShowErrorAsync(string errorResourceKey, CancellationToken ct = default);
+
+    Task ShowInfoAsync(string messageResourceKey, CancellationToken ct = default);
 }
