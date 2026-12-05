@@ -233,7 +233,7 @@ public sealed class LandlordRoomsController : ControllerBase
 
     private string? GetIfMatchHeader() =>
         Request.Headers.TryGetValue(IfMatchHeaderName, out var values) && values.Count > 0
-            ? values[0]
+            ? values.ToString()
             : null;
 
     private void SetEtag(long version) => Response.Headers.ETag = $"\"{version}\"";
