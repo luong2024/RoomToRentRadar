@@ -559,6 +559,74 @@ public sealed class AuthServiceTests
     }
 
     [Test]
+    public async Task UpdateProfileDetails_AsLandlord_ClearsStudentFieldsAndKeepsBusinessFields()
+    {
+        var user = CreateUser("landlord@example.test");
+        user.Role = UserRole.Landlord;
+        var profiles = new FakeUserProfileRepository();
+        var service = CreateService(
+            new FakeUserRepository { ExistingUser = user },
+            new FakeUnitOfWork(),
+            profiles: profiles);
+
+        var command = CreateDetailsCommand() with
+        {
+            BusinessName = "Nhà trọ Bình An",
+            ContactAddress = "12 Nguyễn Trãi, Quận 5"
+        };
+
+        await service.UpdateProfileDetailsAsync(user.Id, command, CancellationToken.None);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(profiles.AddedProfile, Is.Not.Null);
+            Assert.That(profiles.AddedProfile!.BusinessName, Is.EqualTo("Nhà trọ Bình An"));
+            Assert.That(profiles.AddedProfile.ContactAddress, Is.EqualTo("12 Nguyễn Trãi, Quận 5"));
+            Assert.That(profiles.AddedProfile.DateOfBirth, Is.Null);
+            Assert.That(profiles.AddedProfile.Gender, Is.Empty);
+            Assert.That(profiles.AddedProfile.University, Is.Empty);
+            Assert.That(profiles.AddedProfile.Major, Is.Empty);
+            Assert.That(profiles.AddedProfile.AcademicYear, Is.Empty);
+            Assert.That(profiles.AddedProfile.Budget, Is.Empty);
+            Assert.That(profiles.AddedProfile.PreferredLocation, Is.Empty);
+            Assert.That(profiles.AddedProfile.RoomType, Is.Empty);
+            Assert.That(profiles.AddedProfile.MoveInDate, Is.Null);
+            Assert.That(profiles.AddedProfile.RentalDuration, Is.Empty);
+            Assert.That(profiles.AddedProfile.Occupants, Is.Empty);
+            Assert.That(profiles.AddedProfile.GenderPreference, Is.Empty);
+            Assert.That(profiles.AddedProfile.HasPets, Is.False);
+            Assert.That(profiles.AddedProfile.IsSmoker, Is.False);
+        });
+    }
+
+    [Test]
+    public async Task UpdateProfileDetails_AsStudent_ClearsBusinessFields()
+    {
+        var user = CreateUser("student@example.test");
+        var profiles = new FakeUserProfileRepository();
+        var service = CreateService(
+            new FakeUserRepository { ExistingUser = user },
+            new FakeUnitOfWork(),
+            profiles: profiles);
+
+        var command = CreateDetailsCommand() with
+        {
+            BusinessName = "Nhà trọ Bình An",
+            ContactAddress = "12 Nguyễn Trãi, Quận 5"
+        };
+
+        await service.UpdateProfileDetailsAsync(user.Id, command, CancellationToken.None);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(profiles.AddedProfile, Is.Not.Null);
+            Assert.That(profiles.AddedProfile!.University, Is.EqualTo("Bách khoa"));
+            Assert.That(profiles.AddedProfile.BusinessName, Is.Empty);
+            Assert.That(profiles.AddedProfile.ContactAddress, Is.Empty);
+        });
+    }
+
+    [Test]
     public async Task UpdateProfileDetails_WithUnknownUser_ReturnsNullWithoutSaving()
     {
         var unitOfWork = new FakeUnitOfWork();

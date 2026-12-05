@@ -177,17 +177,12 @@ public sealed class AuthController(
         [FromBody] UpdateUserProfileDetailsRequest request,
         CancellationToken cancellationToken)
     {
-        var role = User.IsInRole(UserRoleWire.Student)
-            ? UserRole.Student
-            : User.IsInRole(UserRoleWire.Landlord)
-                ? UserRole.Landlord
-                : (UserRole?)null;
-        if (role is null)
+        if (!User.IsInRole(UserRoleWire.Student) && !User.IsInRole(UserRoleWire.Landlord))
         {
             return this.ToProblemResult(AuthProblemFactory.ForbiddenProblem());
         }
 
-        if (!ProfileDetailsValidator.TryCreate(request, role.Value, out var command, out var validationProblem))
+        if (!ProfileDetailsValidator.TryCreate(request, out var command, out var validationProblem))
         {
             return this.ToProblemResult(validationProblem!);
         }

@@ -38,14 +38,6 @@ public sealed class UserSettings
     public bool ShowPhoneEnabled { get; set; }
 
     public bool AllowMessagesEnabled { get; set; } = true;
-
-    public UserSettings Clone() => new()
-    {
-        NotificationsEnabled = NotificationsEnabled,
-        NewListingsEnabled = NewListingsEnabled,
-        ShowPhoneEnabled = ShowPhoneEnabled,
-        AllowMessagesEnabled = AllowMessagesEnabled
-    };
 }
 
 public sealed class ProfileMenuItem(

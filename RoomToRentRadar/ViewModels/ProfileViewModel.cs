@@ -219,15 +219,15 @@ public partial class ProfileViewModel : ObservableObject
     {
         DisplayName = profile.DisplayName;
         Email = profile.Email;
-        var role = AppUserRoleWire.TryParse(profile.Role) ?? AppUserRole.Student;
-        RoleText = FormatRole(role);
+        var role = AppUserRoleWire.TryParse(profile.Role);
+        RoleText = role is { } parsedRole ? FormatRole(parsedRole) : "Không xác định";
         MemberSinceText = string.Create(
             CultureInfo.InvariantCulture,
             $"Thành viên từ {profile.CreatedAt.ToLocalTime():dd/MM/yyyy}");
         Initials = BuildInitials(profile.DisplayName);
         IsStudent = role == AppUserRole.Student;
         IsLandlord = role == AppUserRole.Landlord;
-        IsStaff = role is AppUserRole.Moderator or AppUserRole.Admin;
+        IsStaff = role is null or AppUserRole.Moderator or AppUserRole.Admin;
         AvatarPath = _detailsStore.GetAvatarPath(profile.UserId);
         IntroductionText = profile.Details?.Introduction ?? string.Empty;
         PersonalInfoRows = [];
@@ -245,7 +245,7 @@ public partial class ProfileViewModel : ObservableObject
         }
         else if (IsLandlord)
         {
-            ApplyLandlord(profile.Details, profile.LandlordStats);
+            ApplyLandlord(profile.Details, profile.LandlordStats, profile.CreatedAt);
         }
 
         MenuSectionTitle = IsLandlord ? "Quản lý cho thuê" : "Tiện ích của bạn";
@@ -281,7 +281,7 @@ public partial class ProfileViewModel : ObservableObject
         ];
     }
 
-    private void ApplyLandlord(UserProfileDetailsDto? details, LandlordProfileStatsDto? stats)
+    private void ApplyLandlord(UserProfileDetailsDto? details, LandlordProfileStatsDto? stats, DateTime createdAt)
     {
         BusinessInfoRows =
         [
@@ -303,7 +303,7 @@ public partial class ProfileViewModel : ObservableObject
         PendingReviewListings = stats?.PendingReviewListings ?? 0;
         ReputationRows =
         [
-            new("Thành viên từ", MemberSinceText.Replace("Thành viên từ ", string.Empty))
+            new("Thành viên từ", FormatDate(createdAt.ToLocalTime()))
         ];
     }
 

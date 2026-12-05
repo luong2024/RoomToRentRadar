@@ -1,6 +1,5 @@
 using Microsoft.AspNetCore.Mvc;
 using RoomToRentRadar.Ports.Models.Auth;
-using RoomToRentRadar.Shared.Auth;
 using RoomToRentRadar.Shared.Profile;
 
 namespace RoomToRentRadar.Api.Features.Auth;
@@ -9,7 +8,6 @@ public static class ProfileDetailsValidator
 {
     public static bool TryCreate(
         UpdateUserProfileDetailsRequest request,
-        UserRole role,
         out UpdateProfileDetailsCommand command,
         out ProblemDetails? problem)
     {
@@ -56,36 +54,6 @@ public static class ProfileDetailsValidator
             dateOfBirth = birthDate.Date;
         }
 
-        if (role == UserRole.Landlord)
-        {
-            if (!TryNormalize(request.BusinessName, ProfileLimits.BusinessNameMaxLength, "business_name", out var businessName, out problem)
-                || !TryNormalize(request.ContactAddress, ProfileLimits.ContactAddressMaxLength, "contact_address", out var contactAddress, out problem))
-            {
-                return false;
-            }
-
-            command = new UpdateProfileDetailsCommand(
-                ProfileLimits.NormalizePhone(request.Phone),
-                null,
-                string.Empty,
-                string.Empty,
-                string.Empty,
-                string.Empty,
-                string.Empty,
-                string.Empty,
-                string.Empty,
-                null,
-                string.Empty,
-                string.Empty,
-                string.Empty,
-                false,
-                false,
-                introduction,
-                businessName,
-                contactAddress);
-            return true;
-        }
-
         if (!TryNormalize(request.University, ProfileLimits.UniversityMaxLength, "university", out var university, out problem)
             || !TryNormalize(request.Major, ProfileLimits.MajorMaxLength, "major", out var major, out problem)
             || !TryNormalize(request.AcademicYear, ProfileLimits.AcademicYearMaxLength, "academic_year", out var academicYear, out problem)
@@ -94,7 +62,9 @@ public static class ProfileDetailsValidator
             || !TryNormalize(request.RoomType, ProfileLimits.RoomTypeMaxLength, "room_type", out var roomType, out problem)
             || !TryNormalize(request.RentalDuration, ProfileLimits.RentalDurationMaxLength, "rental_duration", out var rentalDuration, out problem)
             || !TryNormalize(request.Occupants, ProfileLimits.OccupantsMaxLength, "occupants", out var occupants, out problem)
-            || !TryNormalize(request.GenderPreference, ProfileLimits.GenderPreferenceMaxLength, "gender_preference", out var genderPreference, out problem))
+            || !TryNormalize(request.GenderPreference, ProfileLimits.GenderPreferenceMaxLength, "gender_preference", out var genderPreference, out problem)
+            || !TryNormalize(request.BusinessName, ProfileLimits.BusinessNameMaxLength, "business_name", out var businessName, out problem)
+            || !TryNormalize(request.ContactAddress, ProfileLimits.ContactAddressMaxLength, "contact_address", out var contactAddress, out problem))
         {
             return false;
         }
@@ -116,8 +86,8 @@ public static class ProfileDetailsValidator
             request.HasPets,
             request.IsSmoker,
             introduction,
-            string.Empty,
-            string.Empty);
+            businessName,
+            contactAddress);
         return true;
     }
 

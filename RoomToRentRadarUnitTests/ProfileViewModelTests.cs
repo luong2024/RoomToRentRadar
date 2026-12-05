@@ -169,6 +169,27 @@ public class ProfileViewModelTests
     }
 
     [Test]
+    public async Task Load_WithUnknownRole_ShowsStaffWithoutEditableProfile()
+    {
+        var viewModel = CreateViewModel(
+            new FakeProfileClient { ProfileResult = Profile("Ai Đó", "auditor") },
+            authService: CreateAuthService(SignedInAs(AppUserRole.Student)));
+
+        await viewModel.LoadCommand.ExecuteAsync(null);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(viewModel.State, Is.EqualTo(ProfileState.Content));
+            Assert.That(viewModel.RoleText, Is.EqualTo("Không xác định"));
+            Assert.That(viewModel.IsStaff, Is.True);
+            Assert.That(viewModel.IsStudent, Is.False);
+            Assert.That(viewModel.IsLandlord, Is.False);
+            Assert.That(viewModel.CanEditProfile, Is.False);
+            Assert.That(viewModel.MenuItems, Is.Empty);
+        });
+    }
+
+    [Test]
     public async Task Load_WithStoredAvatar_ShowsAvatarPath()
     {
         var store = new InMemoryProfileDetailsStore();

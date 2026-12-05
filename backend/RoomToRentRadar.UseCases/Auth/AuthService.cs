@@ -243,6 +243,30 @@ public sealed class AuthService(
         profile.Introduction = command.Introduction;
         profile.BusinessName = command.BusinessName;
         profile.ContactAddress = command.ContactAddress;
+
+        if (user.Role == UserRole.Landlord)
+        {
+            profile.DateOfBirth = null;
+            profile.Gender = string.Empty;
+            profile.University = string.Empty;
+            profile.Major = string.Empty;
+            profile.AcademicYear = string.Empty;
+            profile.Budget = string.Empty;
+            profile.PreferredLocation = string.Empty;
+            profile.RoomType = string.Empty;
+            profile.MoveInDate = null;
+            profile.RentalDuration = string.Empty;
+            profile.Occupants = string.Empty;
+            profile.GenderPreference = string.Empty;
+            profile.HasPets = false;
+            profile.IsSmoker = false;
+        }
+        else
+        {
+            profile.BusinessName = string.Empty;
+            profile.ContactAddress = string.Empty;
+        }
+
         profile.UpdatedAt = DateTime.UtcNow;
 
         await unitOfWork.SaveChangesAsync(cancellationToken);

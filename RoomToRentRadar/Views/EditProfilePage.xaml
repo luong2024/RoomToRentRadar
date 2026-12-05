@@ -3,6 +3,8 @@
              xmlns:x="http://schemas.microsoft.com/winfx/2009/xaml"
              xmlns:vm="clr-namespace:RoomToRentRadar.ViewModels"
              xmlns:controls="clr-namespace:RoomToRentRadar.Controls"
+             xmlns:auth="clr-namespace:RoomToRentRadar.Shared.Auth;assembly=RoomToRentRadar.Shared"
+             xmlns:profile="clr-namespace:RoomToRentRadar.Shared.Profile;assembly=RoomToRentRadar.Shared"
              xmlns:buttons="clr-namespace:Syncfusion.Maui.Toolkit.Buttons;assembly=Syncfusion.Maui.Toolkit"
              xmlns:inputLayout="clr-namespace:Syncfusion.Maui.Toolkit.TextInputLayout;assembly=Syncfusion.Maui.Toolkit"
              xmlns:progressBar="clr-namespace:Syncfusion.Maui.Toolkit.ProgressBar;assembly=Syncfusion.Maui.Toolkit"
@@ -113,7 +115,7 @@
                                           Style="{StaticResource SoftSfButton}" HorizontalOptions="Center"
                                           HeightRequest="42" MinimumHeightRequest="42" Padding="18,0" FontSize="12.5"
                                           AutomationId="EditProfileAvatarButton" />
-                        <Label Text="Ảnh được lưu trên thiết bị trong bản demo này."
+                        <Label Text="Ảnh được lưu trên thiết bị của bạn."
                                Style="{StaticResource Caption}" FontSize="11.5" HorizontalTextAlignment="Center" />
                     </VerticalStackLayout>
                 </Border>
@@ -135,7 +137,7 @@
                         <VerticalStackLayout Spacing="3">
                             <inputLayout:SfTextInputLayout Hint="Họ và tên *" ShowHelperText="False"
                                                            HasError="{Binding HasFullNameError}">
-                                <Entry Text="{Binding FullName}" MaxLength="120" ClearButtonVisibility="WhileEditing"
+                                <Entry Text="{Binding FullName}" MaxLength="{x:Static auth:AccountRules.DisplayNameMaxLength}" ClearButtonVisibility="WhileEditing"
                                        Placeholder="Nhập họ tên của bạn"
                                        AutomationId="EditProfileFullName"
                                        SemanticProperties.Description="Họ và tên"
@@ -149,7 +151,7 @@
                         <VerticalStackLayout Spacing="3">
                             <inputLayout:SfTextInputLayout Hint="Số điện thoại *" ShowHelperText="False"
                                                            HasError="{Binding HasPhoneError}">
-                                <Entry Text="{Binding Phone}" Keyboard="Telephone" MaxLength="15"
+                                <Entry Text="{Binding Phone}" Keyboard="Telephone" MaxLength="{x:Static profile:ProfileLimits.PhoneMaxLength}"
                                        Placeholder="VD: 0901234567"
                                        AutomationId="EditProfilePhone"
                                        SemanticProperties.Description="Số điện thoại"
@@ -182,7 +184,7 @@
                         </VerticalStackLayout>
 
                         <inputLayout:SfTextInputLayout Hint="Trường đại học" ShowHelperText="False">
-                            <Entry Text="{Binding University}" MaxLength="120" ClearButtonVisibility="WhileEditing"
+                            <Entry Text="{Binding University}" MaxLength="{x:Static profile:ProfileLimits.UniversityMaxLength}" ClearButtonVisibility="WhileEditing"
                                    Placeholder="VD: Đại học Bách khoa TP.HCM"
                                    AutomationId="EditProfileUniversity"
                                    SemanticProperties.Description="Trường đại học"
@@ -190,7 +192,7 @@
                         </inputLayout:SfTextInputLayout>
 
                         <inputLayout:SfTextInputLayout Hint="Chuyên ngành" ShowHelperText="False">
-                            <Entry Text="{Binding Major}" MaxLength="120" ClearButtonVisibility="WhileEditing"
+                            <Entry Text="{Binding Major}" MaxLength="{x:Static profile:ProfileLimits.MajorMaxLength}" ClearButtonVisibility="WhileEditing"
                                    Placeholder="VD: Khoa học máy tính"
                                    AutomationId="EditProfileMajor"
                                    SemanticProperties.Description="Chuyên ngành"
@@ -198,7 +200,7 @@
                         </inputLayout:SfTextInputLayout>
 
                         <inputLayout:SfTextInputLayout Hint="Năm học" ShowHelperText="False">
-                            <Entry Text="{Binding AcademicYear}" MaxLength="40" ClearButtonVisibility="WhileEditing"
+                            <Entry Text="{Binding AcademicYear}" MaxLength="{x:Static profile:ProfileLimits.AcademicYearMaxLength}" ClearButtonVisibility="WhileEditing"
                                    Placeholder="VD: Năm 3"
                                    AutomationId="EditProfileAcademicYear"
                                    SemanticProperties.Description="Năm học"
@@ -213,7 +215,7 @@
                         <Label Text="Nhu cầu thuê phòng" Style="{StaticResource SectionTitle}" FontSize="16" />
 
                         <inputLayout:SfTextInputLayout Hint="Ngân sách" ShowHelperText="False">
-                            <Entry Text="{Binding Budget}" MaxLength="60" ClearButtonVisibility="WhileEditing"
+                            <Entry Text="{Binding Budget}" MaxLength="{x:Static profile:ProfileLimits.BudgetMaxLength}" ClearButtonVisibility="WhileEditing"
                                    Placeholder="VD: 3 – 5 triệu/tháng"
                                    AutomationId="EditProfileBudget"
                                    SemanticProperties.Description="Ngân sách thuê"
@@ -221,7 +223,7 @@
                         </inputLayout:SfTextInputLayout>
 
                         <inputLayout:SfTextInputLayout Hint="Khu vực mong muốn" ShowHelperText="False">
-                            <Entry Text="{Binding PreferredLocation}" MaxLength="120" ClearButtonVisibility="WhileEditing"
+                            <Entry Text="{Binding PreferredLocation}" MaxLength="{x:Static profile:ProfileLimits.PreferredLocationMaxLength}" ClearButtonVisibility="WhileEditing"
                                    Placeholder="VD: Quận 10, TP.HCM"
                                    AutomationId="EditProfileLocation"
                                    SemanticProperties.Description="Khu vực mong muốn"
@@ -229,7 +231,7 @@
                         </inputLayout:SfTextInputLayout>
 
                         <inputLayout:SfTextInputLayout Hint="Loại phòng" ShowHelperText="False">
-                            <Entry Text="{Binding RoomType}" MaxLength="60" ClearButtonVisibility="WhileEditing"
+                            <Entry Text="{Binding RoomType}" MaxLength="{x:Static profile:ProfileLimits.RoomTypeMaxLength}" ClearButtonVisibility="WhileEditing"
                                    Placeholder="VD: Phòng trọ"
                                    AutomationId="EditProfileRoomType"
                                    SemanticProperties.Description="Loại phòng"
@@ -246,7 +248,7 @@
                         </VerticalStackLayout>
 
                         <inputLayout:SfTextInputLayout Hint="Thời hạn thuê" ShowHelperText="False">
-                            <Entry Text="{Binding RentalDuration}" MaxLength="60" ClearButtonVisibility="WhileEditing"
+                            <Entry Text="{Binding RentalDuration}" MaxLength="{x:Static profile:ProfileLimits.RentalDurationMaxLength}" ClearButtonVisibility="WhileEditing"
                                    Placeholder="VD: 6 – 12 tháng"
                                    AutomationId="EditProfileDuration"
                                    SemanticProperties.Description="Thời hạn thuê"
@@ -254,7 +256,7 @@
                         </inputLayout:SfTextInputLayout>
 
                         <inputLayout:SfTextInputLayout Hint="Số người ở" ShowHelperText="False">
-                            <Entry Text="{Binding Occupants}" MaxLength="40" ClearButtonVisibility="WhileEditing"
+                            <Entry Text="{Binding Occupants}" MaxLength="{x:Static profile:ProfileLimits.OccupantsMaxLength}" ClearButtonVisibility="WhileEditing"
                                    Placeholder="VD: 1 người"
                                    AutomationId="EditProfileOccupants"
                                    SemanticProperties.Description="Số người ở"
@@ -262,7 +264,7 @@
                         </inputLayout:SfTextInputLayout>
 
                         <inputLayout:SfTextInputLayout Hint="Yêu cầu giới tính" ShowHelperText="False">
-                            <Entry Text="{Binding GenderPreference}" MaxLength="60" ClearButtonVisibility="WhileEditing"
+                            <Entry Text="{Binding GenderPreference}" MaxLength="{x:Static profile:ProfileLimits.GenderPreferenceMaxLength}" ClearButtonVisibility="WhileEditing"
                                    Placeholder="VD: Không yêu cầu"
                                    AutomationId="EditProfileGenderPreference"
                                    SemanticProperties.Description="Yêu cầu giới tính"
@@ -293,7 +295,7 @@
                             <Label Text="Giới thiệu" Style="{StaticResource FieldCaption}" />
                             <Border Padding="12,8" StrokeShape="RoundRectangle 13">
                                 <Editor Text="{Binding Introduction}" Placeholder="Giới thiệu ngắn về bản thân..."
-                                        AutoSize="TextChanges" HeightRequest="110" MaxLength="500"
+                                        AutoSize="TextChanges" HeightRequest="110" MaxLength="{x:Static profile:ProfileLimits.IntroductionMaxLength}"
                                         BackgroundColor="Transparent"
                                         AutomationId="EditProfileIntroduction"
                                         SemanticProperties.Description="Giới thiệu bản thân" />
@@ -310,7 +312,7 @@
                         <VerticalStackLayout Spacing="3">
                             <inputLayout:SfTextInputLayout Hint="Họ và tên *" ShowHelperText="False"
                                                            HasError="{Binding HasFullNameError}">
-                                <Entry Text="{Binding FullName}" MaxLength="120" ClearButtonVisibility="WhileEditing"
+                                <Entry Text="{Binding FullName}" MaxLength="{x:Static auth:AccountRules.DisplayNameMaxLength}" ClearButtonVisibility="WhileEditing"
                                        Placeholder="Nhập họ tên của bạn"
                                        AutomationId="EditProfileFullName"
                                        SemanticProperties.Description="Họ và tên"
@@ -324,7 +326,7 @@
                         <VerticalStackLayout Spacing="3">
                             <inputLayout:SfTextInputLayout Hint="Số điện thoại *" ShowHelperText="False"
                                                            HasError="{Binding HasPhoneError}">
-                                <Entry Text="{Binding Phone}" Keyboard="Telephone" MaxLength="15"
+                                <Entry Text="{Binding Phone}" Keyboard="Telephone" MaxLength="{x:Static profile:ProfileLimits.PhoneMaxLength}"
                                        Placeholder="VD: 0901234567"
                                        AutomationId="EditProfilePhone"
                                        SemanticProperties.Description="Số điện thoại"
@@ -336,7 +338,7 @@
                         </VerticalStackLayout>
 
                         <inputLayout:SfTextInputLayout Hint="Tên cơ sở / nhà trọ" ShowHelperText="False">
-                            <Entry Text="{Binding BusinessName}" MaxLength="120" ClearButtonVisibility="WhileEditing"
+                            <Entry Text="{Binding BusinessName}" MaxLength="{x:Static profile:ProfileLimits.BusinessNameMaxLength}" ClearButtonVisibility="WhileEditing"
                                    Placeholder="VD: Nhà trọ Bình An"
                                    AutomationId="EditProfileBusinessName"
                                    SemanticProperties.Description="Tên cơ sở"
@@ -344,7 +346,7 @@
                         </inputLayout:SfTextInputLayout>
 
                         <inputLayout:SfTextInputLayout Hint="Địa chỉ liên hệ" ShowHelperText="False">
-                            <Entry Text="{Binding ContactAddress}" MaxLength="160" ClearButtonVisibility="WhileEditing"
+                            <Entry Text="{Binding ContactAddress}" MaxLength="{x:Static profile:ProfileLimits.ContactAddressMaxLength}" ClearButtonVisibility="WhileEditing"
                                    Placeholder="VD: 12 Hòa Hảo, Quận 10, TP.HCM"
                                    AutomationId="EditProfileAddress"
                                    SemanticProperties.Description="Địa chỉ liên hệ"
@@ -355,7 +357,7 @@
                             <Label Text="Giới thiệu" Style="{StaticResource FieldCaption}" />
                             <Border Padding="12,8" StrokeShape="RoundRectangle 13">
                                 <Editor Text="{Binding Introduction}" Placeholder="Giới thiệu về cơ sở cho thuê..."
-                                        AutoSize="TextChanges" HeightRequest="110" MaxLength="500"
+                                        AutoSize="TextChanges" HeightRequest="110" MaxLength="{x:Static profile:ProfileLimits.IntroductionMaxLength}"
                                         BackgroundColor="Transparent"
                                         AutomationId="EditProfileIntroduction"
                                         SemanticProperties.Description="Giới thiệu cơ sở" />

@@ -27,6 +27,8 @@ public partial class EditProfileViewModel : ObservableObject
 
     private Guid _userId;
     private string _originalDisplayName = string.Empty;
+    private bool _hasDateOfBirth;
+    private bool _hasMoveInDate;
 
     public EditProfileViewModel(
         IProfileClient client,
@@ -68,6 +70,8 @@ public partial class EditProfileViewModel : ObservableObject
         Message = string.Empty;
         DateOfBirth = new DateTime(2000, 1, 1);
         MoveInDate = DateTime.Today.AddDays(30);
+        _hasDateOfBirth = false;
+        _hasMoveInDate = false;
     }
 
     public IReadOnlyList<string> GenderOptions { get; } = ProfileLimits.GenderOptions;
@@ -212,10 +216,10 @@ public partial class EditProfileViewModel : ObservableObject
             Email = profile.Email;
             FullName = profile.DisplayName;
             AvatarPath = _detailsStore.GetAvatarPath(profile.UserId);
-            var role = AppUserRoleWire.TryParse(profile.Role) ?? AppUserRole.Student;
+            var role = AppUserRoleWire.TryParse(profile.Role);
             IsStudent = role == AppUserRole.Student;
             IsLandlord = role == AppUserRole.Landlord;
-            IsStaff = role is AppUserRole.Moderator or AppUserRole.Admin;
+            IsStaff = role is null or AppUserRole.Moderator or AppUserRole.Admin;
 
             if (IsStudent)
             {
@@ -313,8 +317,10 @@ public partial class EditProfileViewModel : ObservableObject
         }
     }
 
-    [RelayCommand]
+    [RelayCommand(CanExecute = nameof(CanCancel))]
     private Task CancelAsync() => _navigationService.GoBackAsync();
+
+    private bool CanCancel() => !IsSaving;
 
     [RelayCommand]
     private Task SignInAsync() => _navigationService.GoToLoginAsync();
@@ -323,7 +329,15 @@ public partial class EditProfileViewModel : ObservableObject
 
     partial void OnPhoneChanged(string value) => PhoneError = string.Empty;
 
-    partial void OnDateOfBirthChanged(DateTime value) => DateOfBirthError = string.Empty;
+    partial void OnDateOfBirthChanged(DateTime value)
+    {
+        _hasDateOfBirth = true;
+        DateOfBirthError = string.Empty;
+    }
+
+    partial void OnMoveInDateChanged(DateTime value) => _hasMoveInDate = true;
+
+    partial void OnIsSavingChanged(bool value) => CancelCommand.NotifyCanExecuteChanged();
 
     private bool Validate()
     {
@@ -371,6 +385,8 @@ public partial class EditProfileViewModel : ObservableObject
         HasPets = details?.HasPets ?? false;
         IsSmoker = details?.IsSmoker ?? false;
         Introduction = details?.Introduction ?? string.Empty;
+        _hasDateOfBirth = details?.DateOfBirth is not null;
+        _hasMoveInDate = details?.MoveInDate is not null;
     }
 
     private void PopulateLandlord(UserProfileDetailsDto? details)
@@ -387,7 +403,7 @@ public partial class EditProfileViewModel : ObservableObject
         {
             return new UpdateUserProfileDetailsRequest(
                 Phone: ProfileFormValidator.NormalizePhone(Phone),
-                DateOfBirth: DateOfBirth.Date,
+                DateOfBirth: _hasDateOfBirth ? DateOfBirth.Date : null,
                 Gender: Gender,
                 University: University.Trim(),
                 Major: Major.Trim(),
@@ -395,7 +411,7 @@ public partial class EditProfileViewModel : ObservableObject
                 Budget: Budget.Trim(),
                 PreferredLocation: PreferredLocation.Trim(),
                 RoomType: RoomType.Trim(),
-                MoveInDate: MoveInDate.Date,
+                MoveInDate: _hasMoveInDate ? MoveInDate.Date : null,
                 RentalDuration: RentalDuration.Trim(),
                 Occupants: Occupants.Trim(),
                 GenderPreference: GenderPreference.Trim(),

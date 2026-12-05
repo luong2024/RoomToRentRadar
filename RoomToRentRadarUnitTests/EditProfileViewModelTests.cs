@@ -132,6 +132,25 @@ public class EditProfileViewModelTests
     }
 
     [Test]
+    public async Task Load_WithUnknownRole_ShowsStaffWithoutEditableProfile()
+    {
+        var viewModel = CreateViewModel(
+            new FakeProfileClient { ProfileResult = Profile(role: "auditor") },
+            authService: CreateAuthService(SignedInAs(AppUserRole.Student)));
+
+        await viewModel.LoadCommand.ExecuteAsync(null);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(viewModel.State, Is.EqualTo(ProfileState.Content));
+            Assert.That(viewModel.IsStaff, Is.True);
+            Assert.That(viewModel.IsStudent, Is.False);
+            Assert.That(viewModel.IsLandlord, Is.False);
+            Assert.That(viewModel.CanEditProfile, Is.False);
+        });
+    }
+
+    [Test]
     public async Task Load_WhenApiReturnsUnauthorized_ShowsSignedOut()
     {
         var client = new FakeProfileClient
@@ -420,6 +439,53 @@ public class EditProfileViewModelTests
     }
 
     [Test]
+    public async Task Save_WithoutStoredDates_SendsNullDates()
+    {
+        var details = StudentDetails() with { DateOfBirth = null, MoveInDate = null };
+        var client = new FakeProfileClient { ProfileResult = Profile(details: details) };
+        var viewModel = CreateViewModel(
+            client,
+            authService: CreateAuthService(SignedInAs(AppUserRole.Student)),
+            prompt: new FakeAlertPrompt(),
+            navigation: new FakeNavigationService());
+        await viewModel.LoadCommand.ExecuteAsync(null);
+
+        viewModel.Phone = "0912345678";
+        await viewModel.SaveCommand.ExecuteAsync(null);
+
+        var request = client.DetailsRequests.Single();
+        Assert.Multiple(() =>
+        {
+            Assert.That(request.DateOfBirth, Is.Null);
+            Assert.That(request.MoveInDate, Is.Null);
+        });
+    }
+
+    [Test]
+    public async Task Save_AfterEditingDates_SendsSelectedDates()
+    {
+        var details = StudentDetails() with { DateOfBirth = null, MoveInDate = null };
+        var client = new FakeProfileClient { ProfileResult = Profile(details: details) };
+        var viewModel = CreateViewModel(
+            client,
+            authService: CreateAuthService(SignedInAs(AppUserRole.Student)),
+            prompt: new FakeAlertPrompt(),
+            navigation: new FakeNavigationService());
+        await viewModel.LoadCommand.ExecuteAsync(null);
+
+        viewModel.DateOfBirth = new DateTime(2004, 1, 2);
+        viewModel.MoveInDate = new DateTime(2027, 2, 3);
+        await viewModel.SaveCommand.ExecuteAsync(null);
+
+        var request = client.DetailsRequests.Single();
+        Assert.Multiple(() =>
+        {
+            Assert.That(request.DateOfBirth, Is.EqualTo(new DateTime(2004, 1, 2)));
+            Assert.That(request.MoveInDate, Is.EqualTo(new DateTime(2027, 2, 3)));
+        });
+    }
+
+    [Test]
     public async Task PickAvatar_WithSelection_SetsPathAndPersistsOnSave()
     {
         var picker = new FakeAvatarPicker { ResultPath = "/data/avatars/minh.jpg" };
@@ -507,6 +573,18 @@ public class EditProfileViewModelTests
         await viewModel.CancelCommand.ExecuteAsync(null);
 
         Assert.That(navigation.GoBackCalls, Is.EqualTo(1));
+    }
+
+    [Test]
+    public void Cancel_WhileSaving_IsDisabled()
+    {
+        var viewModel = CreateViewModel(new FakeProfileClient());
+
+        viewModel.IsSaving = true;
+        Assert.That(viewModel.CancelCommand.CanExecute(null), Is.False);
+
+        viewModel.IsSaving = false;
+        Assert.That(viewModel.CancelCommand.CanExecute(null), Is.True);
     }
 
     private static EditProfileViewModel CreateViewModel(

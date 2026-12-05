@@ -1,5 +1,4 @@
 using RoomToRentRadar.Api.Features.Auth;
-using RoomToRentRadar.Shared.Auth;
 using RoomToRentRadar.Shared.Profile;
 
 namespace RoomToRentRadar.Api.Tests.Unit;
@@ -8,7 +7,7 @@ namespace RoomToRentRadar.Api.Tests.Unit;
 public sealed class ProfileDetailsValidatorTests
 {
     [Test]
-    public void TryCreate_WithStudentRequest_NormalizesFields()
+    public void TryCreate_WithCompleteRequest_NormalizesFields()
     {
         var request = new UpdateUserProfileDetailsRequest(
             "  0901 234 567 ",
@@ -27,12 +26,11 @@ public sealed class ProfileDetailsValidatorTests
             true,
             false,
             "  Giới thiệu  ",
-            "Business ignored",
-            "Address ignored");
+            "  Nhà trọ Bình An  ",
+            "  12 Nguyễn Trãi, Quận 5  ");
 
         var success = ProfileDetailsValidator.TryCreate(
             request,
-            UserRole.Student,
             out var command,
             out var problem);
 
@@ -56,37 +54,21 @@ public sealed class ProfileDetailsValidatorTests
             Assert.That(command.HasPets, Is.True);
             Assert.That(command.IsSmoker, Is.False);
             Assert.That(command.Introduction, Is.EqualTo("Giới thiệu"));
-            Assert.That(command.BusinessName, Is.Empty);
-            Assert.That(command.ContactAddress, Is.Empty);
+            Assert.That(command.BusinessName, Is.EqualTo("Nhà trọ Bình An"));
+            Assert.That(command.ContactAddress, Is.EqualTo("12 Nguyễn Trãi, Quận 5"));
         });
     }
 
     [Test]
-    public void TryCreate_WithLandlordRequest_KeepsBusinessFieldsOnly()
+    public void TryCreate_WithBusinessFields_NormalizesBusinessFields()
     {
         var request = new UpdateUserProfileDetailsRequest(
             "0901234567",
-            new DateTime(2003, 5, 12),
-            "Nam",
-            "University ignored",
-            "Major ignored",
-            "Year ignored",
-            "Budget ignored",
-            "Location ignored",
-            "Room type ignored",
-            new DateTime(2026, 12, 20),
-            "Duration ignored",
-            "Occupants ignored",
-            "Preference ignored",
-            true,
-            true,
-            " Giới thiệu ",
-            " Nhà trọ Bình An ",
-            " 12 Nguyễn Trãi, Quận 5 ");
+            BusinessName: "  Nhà trọ Bình An  ",
+            ContactAddress: "  12 Nguyễn Trãi, Quận 5  ");
 
         var success = ProfileDetailsValidator.TryCreate(
             request,
-            UserRole.Landlord,
             out var command,
             out var problem);
 
@@ -94,17 +76,8 @@ public sealed class ProfileDetailsValidatorTests
         {
             Assert.That(success, Is.True);
             Assert.That(problem, Is.Null);
-            Assert.That(command.Phone, Is.EqualTo("0901234567"));
             Assert.That(command.BusinessName, Is.EqualTo("Nhà trọ Bình An"));
             Assert.That(command.ContactAddress, Is.EqualTo("12 Nguyễn Trãi, Quận 5"));
-            Assert.That(command.Introduction, Is.EqualTo("Giới thiệu"));
-            Assert.That(command.DateOfBirth, Is.Null);
-            Assert.That(command.Gender, Is.Empty);
-            Assert.That(command.University, Is.Empty);
-            Assert.That(command.PreferredLocation, Is.Empty);
-            Assert.That(command.MoveInDate, Is.Null);
-            Assert.That(command.HasPets, Is.False);
-            Assert.That(command.IsSmoker, Is.False);
         });
     }
 
@@ -119,7 +92,6 @@ public sealed class ProfileDetailsValidatorTests
 
         var success = ProfileDetailsValidator.TryCreate(
             request,
-            UserRole.Student,
             out _,
             out var problem);
 
@@ -135,7 +107,6 @@ public sealed class ProfileDetailsValidatorTests
 
         var success = ProfileDetailsValidator.TryCreate(
             request,
-            UserRole.Student,
             out _,
             out var problem);
 
@@ -149,7 +120,6 @@ public sealed class ProfileDetailsValidatorTests
 
         var success = ProfileDetailsValidator.TryCreate(
             request,
-            UserRole.Student,
             out _,
             out var problem);
 
@@ -165,7 +135,6 @@ public sealed class ProfileDetailsValidatorTests
 
         var success = ProfileDetailsValidator.TryCreate(
             request,
-            UserRole.Student,
             out _,
             out var problem);
 
@@ -181,7 +150,6 @@ public sealed class ProfileDetailsValidatorTests
 
         var success = ProfileDetailsValidator.TryCreate(
             request,
-            UserRole.Student,
             out _,
             out var problem);
 
@@ -197,7 +165,6 @@ public sealed class ProfileDetailsValidatorTests
 
         var success = ProfileDetailsValidator.TryCreate(
             request,
-            UserRole.Landlord,
             out _,
             out var problem);
 
@@ -211,7 +178,6 @@ public sealed class ProfileDetailsValidatorTests
 
         var success = ProfileDetailsValidator.TryCreate(
             request,
-            UserRole.Student,
             out var command,
             out var problem);
 
