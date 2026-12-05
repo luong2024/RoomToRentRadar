@@ -14,7 +14,8 @@ namespace RoomToRentRadar.Application.UseCases.Landlord;
 /// Shared body of the five landlord state transitions (UC-33, BR-LST-04): <c>If-Match</c> (428/412),
 /// ownership-scoped load (404 anti-IDOR), version check against the loaded aggregate, the explicit domain
 /// transition method (409 <c>INVALID_STATE_TRANSITION</c> on a wrong state) and the optimistic-concurrency
-/// save. Returns the listing with its new <c>ETag</c> version.
+/// save. Republish also enforces the BR-LST-11 50-listing cap. Returns the listing with its new
+/// <c>ETag</c> version.
 /// </summary>
 internal static class LandlordListingTransition
 {
@@ -25,7 +26,8 @@ internal static class LandlordListingTransition
         IRoomPhotoRepository photoRepository,
         IUnitOfWork unitOfWork,
         IPhotoStoragePort storage,
-        CancellationToken ct)
+        CancellationToken ct,
+        bool enforceActiveListingCap = false)
     {
         ArgumentNullException.ThrowIfNull(command);
         ArgumentNullException.ThrowIfNull(transition);
@@ -63,7 +65,24 @@ internal static class LandlordListingTransition
 
         // The aggregate save also rewrites its child tables, so it runs in one transaction.
         await unitOfWork.ExecuteAsync(
-            innerCt => roomRepository.UpdateAsync(room, innerCt),
+            async innerCt =>
+            {
+                // BR-LST-11: republishing re-activates a listing, so it must respect the 50-listing cap. The count and update share this transaction.
+                if (enforceActiveListingCap)
+                {
+                    var activeListings = await roomRepository
+                        .CountNonArchivedByLandlordAsync(command.LandlordId, innerCt)
+                        .ConfigureAwait(false);
+                    if (activeListings >= CreateListingUseCase.MaxActiveListings)
+                    {
+                        throw new LimitExceededException(
+                            $"A landlord can have at most {CreateListingUseCase.MaxActiveListings} active listings (BR-LST-11).",
+                            ProblemCodes.LimitExceeded);
+                    }
+                }
+
+                await roomRepository.UpdateAsync(room, innerCt).ConfigureAwait(false);
+            },
             ct).ConfigureAwait(false);
 
         var photos = await photoRepository.ListByRoomAsync(room.Id, ct).ConfigureAwait(false);
