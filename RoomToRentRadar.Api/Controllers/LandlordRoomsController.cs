@@ -1,6 +1,7 @@
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using RoomToRentRadar.Api.Authorization;
+using RoomToRentRadar.Api.Binders;
 using RoomToRentRadar.Domain.Enums;
 using RoomToRentRadar.Ports.Contracts.Requests.Landlord;
 using RoomToRentRadar.Ports.Contracts.Requests.Listings;
@@ -69,7 +70,9 @@ public sealed class LandlordRoomsController : ControllerBase
     [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status401Unauthorized)]
     [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status403Forbidden)]
     public async Task<ActionResult<PagedMyListings>> ListMyListings(
-        [FromQuery] ListingStatus? status,
+        [FromQuery]
+        [ModelBinder(BinderType = typeof(ListingStatusQueryModelBinder))]
+        ListingStatus? status,
         [FromQuery] int pageNumber = 1,
         [FromQuery] int pageSize = 20,
         CancellationToken ct = default)
