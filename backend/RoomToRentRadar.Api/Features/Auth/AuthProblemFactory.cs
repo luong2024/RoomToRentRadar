@@ -20,6 +20,7 @@ public static class AuthProblemFactory
     public const string Unauthorized = "unauthorized";
     public const string Forbidden = "forbidden";
     public const string ProfileNotFound = "profile_not_found";
+    public const string InvalidProfileField = "invalid_profile_field";
     public const string RateLimited = "auth_rate_limited";
 
     public static ProblemDetails InvalidEmailProblem(string detail)
@@ -177,6 +178,17 @@ public static class AuthProblemFactory
             Detail = "The current account does not have permission to access this resource."
         };
         problem.Extensions["code"] = Forbidden;
+        return problem;
+    }
+
+    public static ProblemDetails InvalidProfileFieldProblem(string field, string detail)
+    {
+        var problem = RegistrationProblem(
+            StatusCodes.Status400BadRequest,
+            InvalidProfileField,
+            "Invalid profile field",
+            detail);
+        problem.Extensions["field"] = field;
         return problem;
     }
 

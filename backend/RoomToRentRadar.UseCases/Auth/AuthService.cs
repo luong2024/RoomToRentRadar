@@ -4,13 +4,16 @@ using RoomToRentRadar.Ports.Models.Auth;
 using RoomToRentRadar.Ports.Outbound.Repositories;
 using RoomToRentRadar.Ports.Outbound.Services;
 using RoomToRentRadar.Shared.Auth;
+using RoomToRentRadar.Shared.Profile;
 
 namespace RoomToRentRadar.UseCases.Auth;
 
 public sealed class AuthService(
     IUserRepository userRepository,
+    IUserProfileRepository userProfileRepository,
     IAuthSessionRepository authSessionRepository,
     IRegistrationChallengeRepository registrationChallengeRepository,
+    IListingManagementRepository listingManagementRepository,
     IPasswordHasher passwordHasher,
     ITokenGenerator tokenGenerator,
     IOtpGenerator otpGenerator,
@@ -185,7 +188,7 @@ public sealed class AuthService(
         CancellationToken cancellationToken)
     {
         var user = await userRepository.FindByIdAsync(userId, cancellationToken);
-        return user is null ? null : ToProfile(user);
+        return user is null ? null : await ToProfileAsync(user, cancellationToken);
     }
 
     public async Task<UserProfileDto?> UpdateDisplayNameAsync(
@@ -201,7 +204,73 @@ public sealed class AuthService(
 
         user.DisplayName = displayName.Trim();
         await unitOfWork.SaveChangesAsync(cancellationToken);
-        return ToProfile(user);
+        return await ToProfileAsync(user, cancellationToken);
+    }
+
+    public async Task<UserProfileDto?> UpdateProfileDetailsAsync(
+        Guid userId,
+        UpdateProfileDetailsCommand command,
+        CancellationToken cancellationToken)
+    {
+        var user = await userRepository.FindByIdAsync(userId, cancellationToken);
+        if (user is null)
+        {
+            return null;
+        }
+
+        var profile = await userProfileRepository.FindByUserIdAsync(userId, cancellationToken);
+        if (profile is null)
+        {
+            profile = new UserProfile { UserId = userId };
+            userProfileRepository.Add(profile);
+        }
+
+        profile.Phone = command.Phone;
+        profile.DateOfBirth = command.DateOfBirth;
+        profile.Gender = command.Gender;
+        profile.University = command.University;
+        profile.Major = command.Major;
+        profile.AcademicYear = command.AcademicYear;
+        profile.Budget = command.Budget;
+        profile.PreferredLocation = command.PreferredLocation;
+        profile.RoomType = command.RoomType;
+        profile.MoveInDate = command.MoveInDate;
+        profile.RentalDuration = command.RentalDuration;
+        profile.Occupants = command.Occupants;
+        profile.GenderPreference = command.GenderPreference;
+        profile.HasPets = command.HasPets;
+        profile.IsSmoker = command.IsSmoker;
+        profile.Introduction = command.Introduction;
+        profile.BusinessName = command.BusinessName;
+        profile.ContactAddress = command.ContactAddress;
+
+        if (user.Role == UserRole.Landlord)
+        {
+            profile.DateOfBirth = null;
+            profile.Gender = string.Empty;
+            profile.University = string.Empty;
+            profile.Major = string.Empty;
+            profile.AcademicYear = string.Empty;
+            profile.Budget = string.Empty;
+            profile.PreferredLocation = string.Empty;
+            profile.RoomType = string.Empty;
+            profile.MoveInDate = null;
+            profile.RentalDuration = string.Empty;
+            profile.Occupants = string.Empty;
+            profile.GenderPreference = string.Empty;
+            profile.HasPets = false;
+            profile.IsSmoker = false;
+        }
+        else
+        {
+            profile.BusinessName = string.Empty;
+            profile.ContactAddress = string.Empty;
+        }
+
+        profile.UpdatedAt = DateTime.UtcNow;
+
+        await unitOfWork.SaveChangesAsync(cancellationToken);
+        return await ToProfileAsync(user, cancellationToken);
     }
 
     public async Task LogoutAsync(string token, CancellationToken cancellationToken)
@@ -244,11 +313,49 @@ public sealed class AuthService(
             UserRoleWire.ToWireValue(user.Role));
     }
 
-    private static UserProfileDto ToProfile(User user)
-        => new(
+    private async Task<UserProfileDto> ToProfileAsync(User user, CancellationToken cancellationToken)
+    {
+        var details = await userProfileRepository.FindByUserIdAsync(user.Id, cancellationToken);
+        LandlordProfileStatsDto? stats = null;
+        if (user.Role == UserRole.Landlord)
+        {
+            var counts = await listingManagementRepository.GetOwnerListingCountsAsync(
+                user.Id,
+                cancellationToken);
+            stats = new LandlordProfileStatsDto(
+                counts.Total,
+                counts.Published,
+                counts.PendingReview);
+        }
+
+        return new UserProfileDto(
             user.Id,
             user.Email,
             user.DisplayName,
             UserRoleWire.ToWireValue(user.Role),
-            user.CreatedAt);
+            user.CreatedAt,
+            details is null ? null : ToDetails(details),
+            stats);
+    }
+
+    private static UserProfileDetailsDto ToDetails(UserProfile profile)
+        => new(
+            profile.Phone,
+            profile.DateOfBirth,
+            profile.Gender,
+            profile.University,
+            profile.Major,
+            profile.AcademicYear,
+            profile.Budget,
+            profile.PreferredLocation,
+            profile.RoomType,
+            profile.MoveInDate,
+            profile.RentalDuration,
+            profile.Occupants,
+            profile.GenderPreference,
+            profile.HasPets,
+            profile.IsSmoker,
+            profile.Introduction,
+            profile.BusinessName,
+            profile.ContactAddress);
 }

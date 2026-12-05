@@ -21,6 +21,7 @@ public sealed class AppDbContext(DbContextOptions<AppDbContext> options) : DbCon
     public DbSet<Notification> Notifications => Set<Notification>();
     public DbSet<ListingReport> ListingReports => Set<ListingReport>();
     public DbSet<ListingFavourite> ListingFavourites => Set<ListingFavourite>();
+    public DbSet<UserProfile> UserProfiles => Set<UserProfile>();
     public DbSet<ModerationAuditLog> ModerationAuditLogs => Set<ModerationAuditLog>();
     public DbSet<NearbyAmenitiesCacheEntry> NearbyAmenitiesCache => Set<NearbyAmenitiesCacheEntry>();
 
