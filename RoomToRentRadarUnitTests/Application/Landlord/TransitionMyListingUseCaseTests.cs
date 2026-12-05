@@ -34,6 +34,9 @@ public class TransitionMyListingUseCaseTests
         _photos
             .ListByRoomAsync(Arg.Any<string>(), Arg.Any<CancellationToken>())
             .Returns(Array.Empty<RoomPhoto>());
+        _rooms
+            .CountNonArchivedByLandlordAsync(Arg.Any<string>(), Arg.Any<CancellationToken>())
+            .Returns(Task.FromResult(0));
     }
 
     [TestCase("mark-rented", ListingStatus.Available, ListingStatus.Rented)]
@@ -65,10 +68,28 @@ public class TransitionMyListingUseCaseTests
     }
 
     [TestCase("mark-rented", ListingStatus.PendingReview)]
+    [TestCase("mark-rented", ListingStatus.Rejected)]
+    [TestCase("mark-rented", ListingStatus.Rented)]
+    [TestCase("mark-rented", ListingStatus.Unpublished)]
+    [TestCase("mark-rented", ListingStatus.Suspended)]
+    [TestCase("mark-available", ListingStatus.PendingReview)]
+    [TestCase("mark-available", ListingStatus.Rejected)]
     [TestCase("mark-available", ListingStatus.Available)]
+    [TestCase("mark-available", ListingStatus.Unpublished)]
+    [TestCase("mark-available", ListingStatus.Suspended)]
     [TestCase("unpublish", ListingStatus.PendingReview)]
+    [TestCase("unpublish", ListingStatus.Rejected)]
+    [TestCase("unpublish", ListingStatus.Unpublished)]
+    [TestCase("unpublish", ListingStatus.Suspended)]
+    [TestCase("republish", ListingStatus.PendingReview)]
+    [TestCase("republish", ListingStatus.Rejected)]
+    [TestCase("republish", ListingStatus.Available)]
     [TestCase("republish", ListingStatus.Rented)]
+    [TestCase("republish", ListingStatus.Suspended)]
+    [TestCase("resubmit", ListingStatus.PendingReview)]
     [TestCase("resubmit", ListingStatus.Available)]
+    [TestCase("resubmit", ListingStatus.Rented)]
+    [TestCase("resubmit", ListingStatus.Unpublished)]
     public async Task ExecuteAsync_WrongStartingState_ThrowsInvalidStateTransition(
         string operation,
         ListingStatus from)
@@ -79,6 +100,12 @@ public class TransitionMyListingUseCaseTests
         await Assert.ThatAsync(
             async () => await ExecuteAsync(operation, ifMatch: "\"2\""),
             Throws.TypeOf<InvalidStateTransitionException>());
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(_room.Version, Is.EqualTo(2), "A rejected transition must not mutate the aggregate.");
+            Assert.That(_unitOfWork.Executions, Is.Zero, "A rejected transition must not open a transaction.");
+        });
 
         await _rooms.DidNotReceiveWithAnyArgs().UpdateAsync(default!, default);
     }
@@ -111,6 +138,110 @@ public class TransitionMyListingUseCaseTests
         await Assert.ThatAsync(
             async () => await ExecuteAsync("unpublish", ifMatch: "\"2\""),
             Throws.TypeOf<EntityNotFoundException>().With.Property("ErrorCode").EqualTo("ROOM_NOT_FOUND"));
+    }
+
+    // ADR-012 §5: If-Match uses strong comparison, so a weak ETag never matches.
+    [Test]
+    public async Task ExecuteAsync_WeakIfMatch_ThrowsEtagMismatchWithoutLoadingRoom()
+    {
+        await Assert.ThatAsync(
+            async () => await ExecuteAsync("mark-rented", ifMatch: "W/\"2\""),
+            Throws.TypeOf<EtagMismatchException>());
+
+        await _rooms.DidNotReceiveWithAnyArgs().GetOwnedByIdAsync(default!, default!, default);
+        await _rooms.DidNotReceiveWithAnyArgs().UpdateAsync(default!, default);
+        Assert.That(_unitOfWork.Executions, Is.Zero);
+    }
+
+    // BR-LST-11: republishing re-activates a listing, so it must respect the 50-listing cap.
+    [Test]
+    public async Task ExecuteAsync_RepublishAtCap_ThrowsLimitExceededWithoutSaving()
+    {
+        ArrangeRoom(ListingStatus.Unpublished, version: 2);
+        _rooms
+            .CountNonArchivedByLandlordAsync("landlord-1", Arg.Any<CancellationToken>())
+            .Returns(Task.FromResult(50));
+
+        await Assert.ThatAsync(
+            async () => await ExecuteAsync("republish", ifMatch: "\"2\""),
+            Throws.TypeOf<LimitExceededException>()
+                .With.Property(nameof(LimitExceededException.ErrorCode)).EqualTo("LIMIT_EXCEEDED"));
+
+        await _rooms.DidNotReceiveWithAnyArgs().UpdateAsync(default!, default);
+    }
+
+    [Test]
+    public async Task ExecuteAsync_RepublishBelowCap_SucceedsToAvailable()
+    {
+        ArrangeRoom(ListingStatus.Unpublished, version: 2);
+        _rooms
+            .CountNonArchivedByLandlordAsync("landlord-1", Arg.Any<CancellationToken>())
+            .Returns(Task.FromResult(49));
+
+        var result = await ExecuteAsync("republish", ifMatch: "\"2\"");
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(result.Status, Is.EqualTo(ListingStatus.Available));
+            Assert.That(result.Version, Is.EqualTo(3));
+            Assert.That(_room.Status, Is.EqualTo(ListingStatus.Available));
+            Assert.That(_unitOfWork.Executions, Is.EqualTo(1));
+        });
+
+        await _rooms.Received(1).UpdateAsync(_room, Arg.Any<CancellationToken>());
+    }
+
+    // GUARDRAILS §1.5.6 / anti-IDOR: a foreign/missing room is 404 before any cap query.
+    [Test]
+    public async Task ExecuteAsync_RepublishNotOwned_ThrowsRoomNotFoundBeforeCapCheck()
+    {
+        _rooms.GetOwnedByIdAsync("room-1", "landlord-1", Arg.Any<CancellationToken>()).Returns((Room?)null);
+        _rooms
+            .CountNonArchivedByLandlordAsync("landlord-1", Arg.Any<CancellationToken>())
+            .Returns(Task.FromResult(50));
+
+        await Assert.ThatAsync(
+            async () => await ExecuteAsync("republish", ifMatch: "\"2\""),
+            Throws.TypeOf<EntityNotFoundException>().With.Property("ErrorCode").EqualTo("ROOM_NOT_FOUND"));
+
+        await _rooms.DidNotReceiveWithAnyArgs().CountNonArchivedByLandlordAsync(default!, default);
+        await _rooms.DidNotReceiveWithAnyArgs().UpdateAsync(default!, default);
+    }
+
+    // BR-LST-04 / ADR-011: the domain state machine is checked before the abuse cap.
+    [Test]
+    public async Task ExecuteAsync_RepublishWrongState_ThrowsInvalidStateBeforeCapCheck()
+    {
+        ArrangeRoom(ListingStatus.Rejected, version: 2);
+        _rooms
+            .CountNonArchivedByLandlordAsync("landlord-1", Arg.Any<CancellationToken>())
+            .Returns(Task.FromResult(50));
+
+        await Assert.ThatAsync(
+            async () => await ExecuteAsync("republish", ifMatch: "\"2\""),
+            Throws.TypeOf<InvalidStateTransitionException>());
+
+        await _rooms.DidNotReceiveWithAnyArgs().CountNonArchivedByLandlordAsync(default!, default);
+        await _rooms.DidNotReceiveWithAnyArgs().UpdateAsync(default!, default);
+    }
+
+    [Test]
+    public async Task ExecuteAsync_RepublishPersistenceConflict_PropagatesConcurrencyConflict()
+    {
+        ArrangeRoom(ListingStatus.Unpublished, version: 2);
+        var conflict = new ConcurrencyConflictException("someone else saved first.");
+        _rooms.UpdateAsync(_room, Arg.Any<CancellationToken>()).Returns(Task.FromException(conflict));
+
+        var thrown = Assert.ThrowsAsync<ConcurrencyConflictException>(
+            async () => await ExecuteAsync("republish", ifMatch: "\"2\""));
+
+        Assert.That(thrown, Is.SameAs(conflict), "ADR-012: repository race surfaces as 409 CONCURRENCY_CONFLICT.");
+    }
+
+    private void ArrangeRoom(ListingStatus status, int version)
+    {
+        _room = AppTestData.NewRoom("room-1", status: status, version: version);
+        _rooms.GetOwnedByIdAsync("room-1", "landlord-1", Arg.Any<CancellationToken>()).Returns(_room);
     }
 
     private Task<MyListingDetailDto> ExecuteAsync(string operation, string? ifMatch)
