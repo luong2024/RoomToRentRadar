@@ -67,6 +67,7 @@ public sealed class LandlordRoomsController : ControllerBase
     [HttpGet]
     [Authorize(Policy = AuthorizationPolicies.LandlordPolicy)]
     [ProducesResponseType(typeof(PagedMyListings), StatusCodes.Status200OK)]
+    [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status400BadRequest)]
     [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status401Unauthorized)]
     [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status403Forbidden)]
     public async Task<ActionResult<PagedMyListings>> ListMyListings(
