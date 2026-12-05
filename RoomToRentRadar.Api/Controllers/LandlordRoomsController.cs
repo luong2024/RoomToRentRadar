@@ -1,6 +1,7 @@
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using RoomToRentRadar.Api.Authorization;
+using RoomToRentRadar.Api.Binders;
 using RoomToRentRadar.Domain.Enums;
 using RoomToRentRadar.Ports.Contracts.Requests.Landlord;
 using RoomToRentRadar.Ports.Contracts.Requests.Listings;
@@ -66,10 +67,13 @@ public sealed class LandlordRoomsController : ControllerBase
     [HttpGet]
     [Authorize(Policy = AuthorizationPolicies.LandlordPolicy)]
     [ProducesResponseType(typeof(PagedMyListings), StatusCodes.Status200OK)]
+    [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status400BadRequest)]
     [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status401Unauthorized)]
     [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status403Forbidden)]
     public async Task<ActionResult<PagedMyListings>> ListMyListings(
-        [FromQuery] ListingStatus? status,
+        [FromQuery]
+        [ModelBinder(BinderType = typeof(ListingStatusQueryModelBinder))]
+        ListingStatus? status,
         [FromQuery] int pageNumber = 1,
         [FromQuery] int pageSize = 20,
         CancellationToken ct = default)
@@ -145,6 +149,10 @@ public sealed class LandlordRoomsController : ControllerBase
     [HttpPost("{roomId}/mark-rented")]
     [Authorize(Policy = AuthorizationPolicies.LandlordPolicy)]
     [ProducesResponseType(typeof(MyListingDetailDto), StatusCodes.Status200OK)]
+    [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status401Unauthorized)]
+    [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status403Forbidden)]
+    [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status404NotFound)]
+    [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status409Conflict)]
     [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status412PreconditionFailed)]
     [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status428PreconditionRequired)]
     public Task<ActionResult<MyListingDetailDto>> MarkListingRented(
@@ -155,6 +163,10 @@ public sealed class LandlordRoomsController : ControllerBase
     [HttpPost("{roomId}/mark-available")]
     [Authorize(Policy = AuthorizationPolicies.LandlordPolicy)]
     [ProducesResponseType(typeof(MyListingDetailDto), StatusCodes.Status200OK)]
+    [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status401Unauthorized)]
+    [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status403Forbidden)]
+    [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status404NotFound)]
+    [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status409Conflict)]
     [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status412PreconditionFailed)]
     [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status428PreconditionRequired)]
     public Task<ActionResult<MyListingDetailDto>> MarkListingAvailable(
@@ -165,6 +177,10 @@ public sealed class LandlordRoomsController : ControllerBase
     [HttpPost("{roomId}/unpublish")]
     [Authorize(Policy = AuthorizationPolicies.LandlordPolicy)]
     [ProducesResponseType(typeof(MyListingDetailDto), StatusCodes.Status200OK)]
+    [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status401Unauthorized)]
+    [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status403Forbidden)]
+    [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status404NotFound)]
+    [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status409Conflict)]
     [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status412PreconditionFailed)]
     [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status428PreconditionRequired)]
     public Task<ActionResult<MyListingDetailDto>> UnpublishListing(
@@ -175,6 +191,10 @@ public sealed class LandlordRoomsController : ControllerBase
     [HttpPost("{roomId}/republish")]
     [Authorize(Policy = AuthorizationPolicies.VerifiedLandlordPolicy)]
     [ProducesResponseType(typeof(MyListingDetailDto), StatusCodes.Status200OK)]
+    [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status401Unauthorized)]
+    [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status403Forbidden)]
+    [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status404NotFound)]
+    [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status409Conflict)]
     [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status412PreconditionFailed)]
     [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status428PreconditionRequired)]
     public Task<ActionResult<MyListingDetailDto>> RepublishListing(
@@ -185,6 +205,10 @@ public sealed class LandlordRoomsController : ControllerBase
     [HttpPost("{roomId}/resubmit")]
     [Authorize(Policy = AuthorizationPolicies.VerifiedLandlordPolicy)]
     [ProducesResponseType(typeof(MyListingDetailDto), StatusCodes.Status200OK)]
+    [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status401Unauthorized)]
+    [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status403Forbidden)]
+    [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status404NotFound)]
+    [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status409Conflict)]
     [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status412PreconditionFailed)]
     [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status428PreconditionRequired)]
     public Task<ActionResult<MyListingDetailDto>> ResubmitListing(
@@ -209,7 +233,7 @@ public sealed class LandlordRoomsController : ControllerBase
 
     private string? GetIfMatchHeader() =>
         Request.Headers.TryGetValue(IfMatchHeaderName, out var values) && values.Count > 0
-            ? values[0]
+            ? values.ToString()
             : null;
 
     private void SetEtag(long version) => Response.Headers.ETag = $"\"{version}\"";
