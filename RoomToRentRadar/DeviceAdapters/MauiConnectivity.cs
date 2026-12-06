@@ -1,3 +1,4 @@
+using Microsoft.Maui.ApplicationModel;
 using MauiNet = Microsoft.Maui.Networking;
 using IAppConnectivity = RoomToRentRadar.Client.Adapters.Abstractions.IConnectivity;
 
@@ -31,11 +32,21 @@ public sealed class MauiConnectivity : IAppConnectivity, IDisposable
         MauiNet.Connectivity.Current.ConnectivityChanged -= OnMauiConnectivityChanged;
     }
 
+    // Android raises this on its ConnectivityThread; subscribers (replayer -> coordinator -> page models)
+    // mutate bound collections, so hand the event over to the UI thread first (NFR-09).
     private void OnMauiConnectivityChanged(object? sender, MauiNet.ConnectivityChangedEventArgs e)
     {
-        if (!_disposed)
+        if (_disposed)
         {
-            ConnectivityChanged?.Invoke(this, EventArgs.Empty);
+            return;
         }
+
+        MainThread.BeginInvokeOnMainThread(() =>
+        {
+            if (!_disposed)
+            {
+                ConnectivityChanged?.Invoke(this, EventArgs.Empty);
+            }
+        });
     }
 }
