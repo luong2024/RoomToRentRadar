@@ -12,9 +12,13 @@ namespace RoomToRentRadar.Data
     //   AC2: Filters can be combined and results update within 1.5 seconds.
     //   AC3: Result count and active filters are supported cleanly.
     //   AC4: Clear filters restores the full list of Available & Verified rooms.
+    // Text filters (room type, keyword) ignore case for Vietnamese letters too ("ở ghép" = "Ở ghép"):
+    // SQLite's LOWER()/LIKE only fold ASCII, so a connection-scoped function rtr_fold() does it in .NET.
     // ============================================================================
     public partial class RoomListingRepository
     {
+        private const string FoldFunction = "rtr_fold";
+
         private static readonly Dictionary<string, string> SearchOrderBy = new(StringComparer.OrdinalIgnoreCase)
         {
             [SortDistanceAsc] = "ORDER BY DistanceToCampusKm ASC, MonthlyRent ASC, Id ASC",
@@ -36,6 +40,7 @@ namespace RoomToRentRadar.Data
             criteria ??= new RoomFilterCriteria();
 
             await using var connection = await Database.GetOpenConnectionAsync();
+            connection.CreateFunction<string?, string?>(FoldFunction, Fold, isDeterministic: true);
             await using var command = connection.CreateCommand();
 
             var sql = new StringBuilder(@"
@@ -71,26 +76,27 @@ namespace RoomToRentRadar.Data
         {
             if (!string.IsNullOrWhiteSpace(criteria.Keyword))
             {
-                string escaped = EscapeLikePattern(criteria.Keyword.Trim());
-                sql.Append(@"
-                  AND (Title LIKE @Keyword ESCAPE '\'
-                       OR Address LIKE @Keyword ESCAPE '\'
-                       OR Ward LIKE @Keyword ESCAPE '\')");
-                command.Parameters.AddWithValue("@Keyword", $"%{escaped}%");
+                // instr() matches literally, so "%" or "_" typed by the user are never wildcards.
+                sql.Append($@"
+                  AND (instr({FoldFunction}(Title), @Keyword) > 0
+                       OR instr({FoldFunction}(Address), @Keyword) > 0
+                       OR instr({FoldFunction}(Ward), @Keyword) > 0)");
+                command.Parameters.AddWithValue("@Keyword", Fold(criteria.Keyword));
             }
 
             if (criteria.MinPrice.HasValue)
             {
                 sql.Append(@"
                   AND MonthlyRent >= @MinPrice");
-                command.Parameters.AddWithValue("@MinPrice", criteria.MinPrice.Value);
+                // decimal is bound as TEXT by Microsoft.Data.Sqlite; bind a number so the comparison is numeric.
+                command.Parameters.AddWithValue("@MinPrice", (double)criteria.MinPrice.Value);
             }
 
             if (criteria.MaxPrice.HasValue)
             {
                 sql.Append(@"
                   AND MonthlyRent <= @MaxPrice");
-                command.Parameters.AddWithValue("@MaxPrice", criteria.MaxPrice.Value);
+                command.Parameters.AddWithValue("@MaxPrice", (double)criteria.MaxPrice.Value);
             }
 
             if (criteria.MinArea.HasValue)
@@ -109,9 +115,9 @@ namespace RoomToRentRadar.Data
 
             if (!string.IsNullOrWhiteSpace(criteria.RoomType))
             {
-                sql.Append(@"
-                  AND LOWER(RoomType) = LOWER(@RoomType)");
-                command.Parameters.AddWithValue("@RoomType", criteria.RoomType.Trim());
+                sql.Append($@"
+                  AND {FoldFunction}(RoomType) = @RoomType");
+                command.Parameters.AddWithValue("@RoomType", Fold(criteria.RoomType));
             }
 
             if (criteria.MaxDistanceKm.HasValue)
@@ -122,10 +128,11 @@ namespace RoomToRentRadar.Data
             }
         }
 
-        private static string EscapeLikePattern(string value) =>
-            value
-                .Replace(@"\", @"\\", StringComparison.Ordinal)
-                .Replace("%", @"\%", StringComparison.Ordinal)
-                .Replace("_", @"\_", StringComparison.Ordinal);
+        /// <summary>
+        /// Trims, normalizes to Unicode NFC (some keyboards send decomposed accents) and lowercases with the
+        /// invariant culture, so "Ở GHÉP", "ở ghép" and "Ở ghép" compare equal. Null stays null.
+        /// </summary>
+        private static string? Fold(string? value) =>
+            value?.Trim().Normalize(NormalizationForm.FormC).ToLowerInvariant();
     }
 }
