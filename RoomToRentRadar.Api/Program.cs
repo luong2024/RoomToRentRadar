@@ -7,6 +7,7 @@ using System.Text.Json.Serialization;
 using System.Threading.RateLimiting;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.Extensions.FileProviders;
 using Microsoft.IdentityModel.Tokens;
 using RoomToRentRadar.Api.Authorization;
@@ -14,6 +15,7 @@ using RoomToRentRadar.Api.BackgroundJobs;
 using RoomToRentRadar.Api.Binders;
 using RoomToRentRadar.Api.Configuration;
 using RoomToRentRadar.Api.Errors;
+using RoomToRentRadar.Api.Hubs;
 using RoomToRentRadar.Api.Middlewares;
 using RoomToRentRadar.Api.Security;
 using RoomToRentRadar.Application;
@@ -45,6 +47,11 @@ builder.Services.AddControllers(options =>
         options.JsonSerializerOptions.Converters.Add(new JsonStringEnumConverter());
     });
 builder.Services.AddEndpointsApiExplorer();
+builder.Services.AddSignalR()
+    .AddJsonProtocol(options =>
+    {
+        options.PayloadSerializerOptions.Converters.Add(new JsonStringEnumConverter());
+    });
 builder.Services.AddHttpContextAccessor();
 builder.Services.AddScoped<ICurrentUserContextPort, HttpContextUserContextAdapter>();
 
@@ -173,6 +180,10 @@ builder.Services.AddInfrastructure(
     useMockPush: useMockPush,
     pushSettings: pushSettings);
 
+// ADR-009 / T14.2: replace default no-op realtime notifier with SignalR ChatHub delivery.
+builder.Services.AddSingleton<ChatConnectionTracker>();
+builder.Services.Replace(ServiceDescriptor.Singleton<IRealtimeNotifierPort, SignalRRealtimeNotifierAdapter>());
+
 // BR-MED-03: hourly sweep of uploads that were never attached to a listing.
 builder.Services.AddHostedService<PhotoCleanupService>();
 // BR-MED-03 / ADR-008: hourly disk ↔ DB reconciliation of orphan media files.
@@ -199,6 +210,21 @@ builder.Services
             NameClaimType = "sub",
             RoleClaimType = "role",
             ClockSkew = TimeSpan.Zero
+        };
+        // ADR-009: SignalR WebSockets/SSE deliver the JWT via ?access_token=... on /hubs/chat.
+        options.Events = new JwtBearerEvents
+        {
+            OnMessageReceived = context =>
+            {
+                var accessToken = context.Request.Query["access_token"];
+                if (!string.IsNullOrEmpty(accessToken) &&
+                    context.HttpContext.Request.Path.StartsWithSegments("/hubs/chat"))
+                {
+                    context.Token = accessToken;
+                }
+
+                return Task.CompletedTask;
+            }
         };
     });
 
@@ -299,6 +325,7 @@ app.UseRateLimiter();
 app.UseMiddleware<AuditLoggingMiddleware>();
 
 app.MapControllers();
+app.MapHub<ChatHub>("/hubs/chat");
 app.MapGet("/api/health", () => Results.Ok(new { Status = "Healthy", Service = "RoomToRentRadar.Api" }));
 
 app.Run();
