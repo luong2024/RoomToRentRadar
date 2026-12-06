@@ -317,6 +317,68 @@ public class CosmosRoomRepository : IRoomRepository
         SearchRoomsQuery query,
         CancellationToken ct = default)
     {
+        var whereSql = BuildWhereClause(query);
+
+        // Cross-partition count query with explicit QueryRequestOptions
+        var countQueryDef = new QueryDefinition($"SELECT VALUE COUNT(1) FROM c WHERE {whereSql}");
+        countQueryDef = BindParameters(countQueryDef, query);
+
+        var countRequestOptions = new QueryRequestOptions
+        {
+            MaxItemCount = 1
+        };
+
+        var totalCount = 0;
+        using var countIterator = _container.GetItemQueryIterator<int>(countQueryDef, requestOptions: countRequestOptions);
+        while (countIterator.HasMoreResults)
+        {
+            var countResponse = await countIterator.ReadNextAsync(ct);
+            totalCount = countResponse.FirstOrDefault();
+        }
+
+        if (totalCount == 0)
+        {
+            return (Array.Empty<Room>(), 0);
+        }
+
+        // Paged items query across partitions
+        var pageNumber = Math.Max(1, query.PageNumber);
+        var pageSize = Math.Clamp(query.PageSize <= 0 ? SearchRoomsQuery.DefaultPageSize : query.PageSize, 1, SearchRoomsQuery.MaxPageSize);
+        long rawOffset = ((long)pageNumber - 1) * pageSize;
+
+        if (rawOffset >= totalCount || rawOffset > int.MaxValue)
+        {
+            return (Array.Empty<Room>(), totalCount);
+        }
+
+        var offset = (int)rawOffset;
+
+        if (RoomDistanceOrdering.IsRequested(query))
+        {
+            var page = await ReadDistancePageAsync(query, whereSql, offset, pageSize, ct);
+            return (page, totalCount);
+        }
+
+        var itemsSql = $"SELECT * FROM c WHERE {whereSql} {BuildOrderByClause(query)} OFFSET @offset LIMIT @limit";
+        var itemsQueryDef = BindParameters(new QueryDefinition(itemsSql), query)
+            .WithParameter("@offset", offset).WithParameter("@limit", pageSize);
+        var itemsRequestOptions = new QueryRequestOptions { MaxItemCount = pageSize };
+        var items = new List<Room>();
+        using var itemsIterator = _container.GetItemQueryIterator<RoomDocument>(itemsQueryDef, requestOptions: itemsRequestOptions);
+        while (itemsIterator.HasMoreResults)
+        {
+            var page = await itemsIterator.ReadNextAsync(ct);
+            foreach (var doc in page)
+            {
+                items.Add(doc.ToDomain());
+            }
+        }
+
+        return (items, totalCount);
+    }
+
+    private static string BuildWhereClause(SearchRoomsQuery query)
+    {
         var whereClauses = new List<string>
         {
             "c.status = 0",
@@ -377,64 +439,8 @@ public class CosmosRoomRepository : IRoomRepository
             }
         }
 
-        var whereSql = string.Join(" AND ", whereClauses);
+        return string.Join(" AND ", whereClauses);
 
-        // Cross-partition count query with explicit QueryRequestOptions
-        var countQueryDef = new QueryDefinition($"SELECT VALUE COUNT(1) FROM c WHERE {whereSql}");
-        countQueryDef = BindParameters(countQueryDef, query);
-
-        var countRequestOptions = new QueryRequestOptions
-        {
-            MaxItemCount = 1
-        };
-
-        var totalCount = 0;
-        using var countIterator = _container.GetItemQueryIterator<int>(countQueryDef, requestOptions: countRequestOptions);
-        while (countIterator.HasMoreResults)
-        {
-            var countResponse = await countIterator.ReadNextAsync(ct);
-            totalCount = countResponse.FirstOrDefault();
-        }
-
-        if (totalCount == 0)
-        {
-            return (Array.Empty<Room>(), 0);
-        }
-
-        // Paged items query across partitions
-        var pageNumber = Math.Max(1, query.PageNumber);
-        var pageSize = Math.Clamp(query.PageSize <= 0 ? SearchRoomsQuery.DefaultPageSize : query.PageSize, 1, SearchRoomsQuery.MaxPageSize);
-        long rawOffset = ((long)pageNumber - 1) * pageSize;
-
-        if (rawOffset >= totalCount || rawOffset > int.MaxValue)
-        {
-            return (Array.Empty<Room>(), totalCount);
-        }
-
-        var offset = (int)rawOffset;
-
-        if (RoomDistanceOrdering.IsRequested(query))
-        {
-            var page = await ReadDistancePageAsync(query, whereSql, offset, pageSize, ct);
-            return (page, totalCount);
-        }
-
-        var itemsSql = $"SELECT * FROM c WHERE {whereSql} {BuildOrderByClause(query)} OFFSET @offset LIMIT @limit";
-        var itemsQueryDef = BindParameters(new QueryDefinition(itemsSql), query)
-            .WithParameter("@offset", offset).WithParameter("@limit", pageSize);
-        var itemsRequestOptions = new QueryRequestOptions { MaxItemCount = pageSize };
-        var items = new List<Room>();
-        using var itemsIterator = _container.GetItemQueryIterator<RoomDocument>(itemsQueryDef, requestOptions: itemsRequestOptions);
-        while (itemsIterator.HasMoreResults)
-        {
-            var page = await itemsIterator.ReadNextAsync(ct);
-            foreach (var doc in page)
-            {
-                items.Add(doc.ToDomain());
-            }
-        }
-
-        return (items, totalCount);
     }
 
     private async Task<IReadOnlyList<Room>> ReadDistancePageAsync(
