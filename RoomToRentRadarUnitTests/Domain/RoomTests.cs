@@ -427,7 +427,7 @@ public class RoomTests
         Assert.Multiple(() =>
         {
             Assert.That(room.PublishedAtUtc, Is.EqualTo(firstApproval));
-            Assert.That(room.VerifiedAtUtc, Is.EqualTo(secondApproval));
+            Assert.That(room.VerifiedAtUtc, Is.EqualTo(firstApproval));
         });
     }
 

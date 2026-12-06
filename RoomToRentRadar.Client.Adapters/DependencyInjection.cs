@@ -2,6 +2,7 @@ using Microsoft.Extensions.DependencyInjection;
 using RoomToRentRadar.Client.Adapters.Abstractions;
 using RoomToRentRadar.Client.Adapters.Http;
 using RoomToRentRadar.Client.Adapters.Mocks;
+using RoomToRentRadar.Client.Adapters.Realtime;
 using RoomToRentRadar.Client.Adapters.Session;
 
 namespace RoomToRentRadar.Client.Adapters;
@@ -54,6 +55,7 @@ public static partial class DependencyInjection
 
         AddApiHttpClient<IAuthGateway, HttpAuthGateway>(services, options);
         AddFeatureGateways(services, options);
+        services.AddSingleton<IChatRealtimeConnection, SignalRChatConnection>();
 
         return services;
     }

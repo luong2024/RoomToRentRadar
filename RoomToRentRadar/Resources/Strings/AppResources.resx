@@ -187,20 +187,11 @@
   <data name="Messages_Title" xml:space="preserve">
     <value>Messages</value>
   </data>
-  <data name="Messages_Subtitle" xml:space="preserve">
-    <value>In-App Chat Radar</value>
-  </data>
-  <data name="Messages_UnreadBannerTitle" xml:space="preserve">
-    <value>You have 2 unread messages</value>
-  </data>
-  <data name="Messages_UnreadBannerSubtitle" xml:space="preserve">
-    <value>From verified landlords regarding your room inquiries near ICTU.</value>
-  </data>
   <data name="Messages_EmptyTitle" xml:space="preserve">
-    <value>Real-time Chat</value>
+    <value>No conversations yet</value>
   </data>
   <data name="Messages_EmptyMessage" xml:space="preserve">
-    <value>Chat directly with landlords, schedule viewing appointments, and ask questions before renting. Full SignalR chat integration is coming in US14.</value>
+    <value>Tap Message on a room to ask the landlord a question.</value>
   </data>
 
   <!-- Saved Screen -->
@@ -225,7 +216,7 @@
     <value>Sign in to save favorite rooms, track price changes and compare rooms (US10).</value>
   </data>
   <data name="Prompt_SignIn_MessagesMessage" xml:space="preserve">
-    <value>Sign in to chat with verified landlords and schedule viewings (US14).</value>
+    <value>Sign in to chat with verified landlords about rooms.</value>
   </data>
   <data name="Prompt_SignIn_Button" xml:space="preserve">
     <value>Sign in</value>
@@ -785,6 +776,9 @@
   </data>
   <data name="Error_LANDLORD_NOT_APPROVED" xml:space="preserve">
     <value>Landlord account is pending approval.</value>
+  </data>
+  <data name="Error_DUPLICATE_ROOM" xml:space="preserve">
+    <value>You already have a listing with the same details.</value>
   </data>
   <data name="Error_ROOM_NOT_FOUND" xml:space="preserve">
     <value>Listing does not exist.</value>
@@ -2062,5 +2056,497 @@
   </data>
   <data name="Compare_DistanceLessThan" xml:space="preserve">
     <value>&lt; {0} km</value>
+  </data>
+  <data name="ListingEditor_Title" xml:space="preserve">
+    <value>Post a listing</value>
+  </data>
+  <data name="ListingEditor_Header_Photos" xml:space="preserve">
+    <value>Post listing – photos</value>
+  </data>
+  <data name="ListingEditor_Header_Details" xml:space="preserve">
+    <value>Post listing – details</value>
+  </data>
+  <data name="ListingEditor_Header_Location" xml:space="preserve">
+    <value>Post listing – location</value>
+  </data>
+  <data name="ListingEditor_Header_Amenities" xml:space="preserve">
+    <value>Post listing – amenities and safety</value>
+  </data>
+  <data name="ListingEditor_Header_Review" xml:space="preserve">
+    <value>Review your listing</value>
+  </data>
+  <data name="ListingEditor_Header_Submitted" xml:space="preserve">
+    <value>Listing submitted</value>
+  </data>
+  <data name="ListingEditor_DraftSaved" xml:space="preserve">
+    <value>Draft saved</value>
+  </data>
+  <data name="ListingEditor_Close" xml:space="preserve">
+    <value>Close</value>
+  </data>
+  <data name="ListingEditor_Back" xml:space="preserve">
+    <value>Back</value>
+  </data>
+  <data name="ListingEditor_Step_Photos" xml:space="preserve">
+    <value>Step 1 of 4 · Photos</value>
+  </data>
+  <data name="ListingEditor_Step_Details" xml:space="preserve">
+    <value>Step 2 of 4 · Details</value>
+  </data>
+  <data name="ListingEditor_Step_Location" xml:space="preserve">
+    <value>Step 3 of 4 · Location</value>
+  </data>
+  <data name="ListingEditor_Step_Amenities" xml:space="preserve">
+    <value>Step 4 of 4 · Amenities, costs &amp; safety</value>
+  </data>
+  <data name="ListingEditor_Step_Review" xml:space="preserve">
+    <value>Review</value>
+  </data>
+  <data name="ListingEditor_Continue" xml:space="preserve">
+    <value>Continue</value>
+  </data>
+  <data name="ListingEditor_Submit" xml:space="preserve">
+    <value>Submit for review</value>
+  </data>
+  <data name="ListingEditor_Submitting" xml:space="preserve">
+    <value>Sending…</value>
+  </data>
+  <data name="ListingEditor_Edit" xml:space="preserve">
+    <value>Edit</value>
+  </data>
+  <data name="ListingEditor_Done" xml:space="preserve">
+    <value>Done</value>
+  </data>
+  <data name="ListingEditor_CharCounter" xml:space="preserve">
+    <value>{0}/{1}</value>
+  </data>
+  <data name="ListingEditor_Photos_Add" xml:space="preserve">
+    <value>Add photos</value>
+  </data>
+  <data name="ListingEditor_Photos_AddHint" xml:space="preserve">
+    <value>JPEG or PNG, up to 10 MB each.</value>
+  </data>
+  <data name="ListingEditor_Photos_Counter" xml:space="preserve">
+    <value>{0}/{1} required photos</value>
+  </data>
+  <data name="ListingEditor_Photos_MinHint" xml:space="preserve">
+    <value>Add at least 3 standard photos.</value>
+  </data>
+  <data name="ListingEditor_Photos_LimitHint" xml:space="preserve">
+    <value>Up to 20 standard photos and 3 photos 360°.</value>
+  </data>
+  <data name="ListingEditor_Photos_Cover" xml:space="preserve">
+    <value>Cover</value>
+  </data>
+  <data name="ListingEditor_Photos_360" xml:space="preserve">
+    <value>360°</value>
+  </data>
+  <data name="ListingEditor_Photos_SetCover" xml:space="preserve">
+    <value>Set as cover</value>
+  </data>
+  <data name="ListingEditor_Photos_Mark360" xml:space="preserve">
+    <value>Mark as 360° photo</value>
+  </data>
+  <data name="ListingEditor_Photos_Unmark360" xml:space="preserve">
+    <value>Remove 360° mark</value>
+  </data>
+  <data name="ListingEditor_Photos_MoveLeft" xml:space="preserve">
+    <value>Move left</value>
+  </data>
+  <data name="ListingEditor_Photos_MoveRight" xml:space="preserve">
+    <value>Move right</value>
+  </data>
+  <data name="ListingEditor_Photos_Delete" xml:space="preserve">
+    <value>Delete photo</value>
+  </data>
+  <data name="ListingEditor_Photos_SheetTitle" xml:space="preserve">
+    <value>Photo options</value>
+  </data>
+  <data name="ListingEditor_Status_Queued" xml:space="preserve">
+    <value>Queued</value>
+  </data>
+  <data name="ListingEditor_Status_Uploading" xml:space="preserve">
+    <value>Uploading…</value>
+  </data>
+  <data name="ListingEditor_Status_Uploaded" xml:space="preserve">
+    <value>Uploaded</value>
+  </data>
+  <data name="ListingEditor_Status_Failed" xml:space="preserve">
+    <value>Upload failed</value>
+  </data>
+  <data name="ListingEditor_Status_Expired" xml:space="preserve">
+    <value>Expired</value>
+  </data>
+  <data name="ListingEditor_Details_Title" xml:space="preserve">
+    <value>Title</value>
+  </data>
+  <data name="ListingEditor_Details_TitlePlaceholder" xml:space="preserve">
+    <value>e.g. Bright room 5 minutes from ICTU</value>
+  </data>
+  <data name="ListingEditor_Details_RoomType" xml:space="preserve">
+    <value>Room type</value>
+  </data>
+  <data name="ListingEditor_Details_Furnishing" xml:space="preserve">
+    <value>Furnishing</value>
+  </data>
+  <data name="ListingEditor_Details_Rent" xml:space="preserve">
+    <value>Monthly rent (₫)</value>
+  </data>
+  <data name="ListingEditor_Details_RentPlaceholder" xml:space="preserve">
+    <value>e.g. 2,500,000</value>
+  </data>
+  <data name="ListingEditor_Details_Deposit" xml:space="preserve">
+    <value>Deposit (₫)</value>
+  </data>
+  <data name="ListingEditor_Details_DepositPlaceholder" xml:space="preserve">
+    <value>0 if no deposit</value>
+  </data>
+  <data name="ListingEditor_Details_Area" xml:space="preserve">
+    <value>Area (m²)</value>
+  </data>
+  <data name="ListingEditor_Details_AreaPlaceholder" xml:space="preserve">
+    <value>e.g. 25</value>
+  </data>
+  <data name="ListingEditor_Details_Occupants" xml:space="preserve">
+    <value>Maximum occupants</value>
+  </data>
+  <data name="ListingEditor_Details_OccupantsUnlimited" xml:space="preserve">
+    <value>Unlimited</value>
+  </data>
+  <data name="ListingEditor_Details_AvailableFrom" xml:space="preserve">
+    <value>Available from</value>
+  </data>
+  <data name="ListingEditor_Details_AvailableFromNone" xml:space="preserve">
+    <value>Not set</value>
+  </data>
+  <data name="ListingEditor_Details_ClearDate" xml:space="preserve">
+    <value>Clear date</value>
+  </data>
+  <data name="ListingEditor_Details_Description" xml:space="preserve">
+    <value>Description (optional)</value>
+  </data>
+  <data name="ListingEditor_Details_DescriptionPlaceholder" xml:space="preserve">
+    <value>Describe the room, the neighbourhood and anything a student should know.</value>
+  </data>
+  <data name="ListingEditor_Location_Address" xml:space="preserve">
+    <value>Address line</value>
+  </data>
+  <data name="ListingEditor_Location_AddressPlaceholder" xml:space="preserve">
+    <value>House number and street</value>
+  </data>
+  <data name="ListingEditor_Location_Ward" xml:space="preserve">
+    <value>Ward</value>
+  </data>
+  <data name="ListingEditor_Location_WardPlaceholder" xml:space="preserve">
+    <value>e.g. Tân Thịnh</value>
+  </data>
+  <data name="ListingEditor_Location_District" xml:space="preserve">
+    <value>District / city</value>
+  </data>
+  <data name="ListingEditor_Location_DistrictPlaceholder" xml:space="preserve">
+    <value>TP. Thái Nguyên</value>
+  </data>
+  <data name="ListingEditor_Location_PinHint" xml:space="preserve">
+    <value>Tap the map or drag the pin to your house.</value>
+  </data>
+  <data name="ListingEditor_Location_PlacePinAtCenter" xml:space="preserve">
+    <value>Place pin at map centre</value>
+  </data>
+  <data name="ListingEditor_Location_ConfirmPin" xml:space="preserve">
+    <value>Confirm pin</value>
+  </data>
+  <data name="ListingEditor_Location_PinConfirmed" xml:space="preserve">
+    <value>Pin confirmed</value>
+  </data>
+  <data name="ListingEditor_Location_DistanceToCampus" xml:space="preserve">
+    <value>{0} to {1}</value>
+  </data>
+  <data name="ListingEditor_Location_DistanceHint" xml:space="preserve">
+    <value>The pin and address are shown on your listing page.</value>
+  </data>
+  <data name="ListingEditor_Amenities_Title" xml:space="preserve">
+    <value>Amenities</value>
+  </data>
+  <data name="ListingEditor_Amenities_Hint" xml:space="preserve">
+    <value>Select everything the room offers.</value>
+  </data>
+  <data name="ListingEditor_Amenities_HouseRulesNote" xml:space="preserve">
+    <value>House rules can be added later from My listings.</value>
+  </data>
+  <data name="ListingEditor_Safety_Title" xml:space="preserve">
+    <value>Safety (declared by you)</value>
+  </data>
+  <data name="ListingEditor_Safety_Hint" xml:space="preserve">
+    <value>Only tick what is really there; our team may check later.</value>
+  </data>
+  <data name="ListingEditor_Costs_Title" xml:space="preserve">
+    <value>Monthly costs</value>
+  </data>
+  <data name="ListingEditor_Costs_Electricity" xml:space="preserve">
+    <value>Electricity (₫/kWh)</value>
+  </data>
+  <data name="ListingEditor_Costs_Water" xml:space="preserve">
+    <value>Water (₫)</value>
+  </data>
+  <data name="ListingEditor_Costs_WaterUnit" xml:space="preserve">
+    <value>Water unit</value>
+  </data>
+  <data name="ListingEditor_Costs_Internet" xml:space="preserve">
+    <value>Internet (₫/month)</value>
+  </data>
+  <data name="ListingEditor_Costs_Parking" xml:space="preserve">
+    <value>Parking (₫/month)</value>
+  </data>
+  <data name="ListingEditor_Costs_OtherFees" xml:space="preserve">
+    <value>Other fees note</value>
+  </data>
+  <data name="ListingEditor_Costs_OtherFeesPlaceholder" xml:space="preserve">
+    <value>e.g. cleaning 50,000 ₫/month</value>
+  </data>
+  <data name="ListingEditor_Costs_EstimatedTotal" xml:space="preserve">
+    <value>Estimated monthly total (est.)</value>
+  </data>
+  <data name="ListingEditor_Costs_EstimatedHint" xml:space="preserve">
+    <value>Estimate: 100 kWh electricity, 4 m³ water (or 1 person).</value>
+  </data>
+  <data name="WaterPriceUnit_PerCubicMeter" xml:space="preserve">
+    <value>Per m³</value>
+  </data>
+  <data name="WaterPriceUnit_PerPerson" xml:space="preserve">
+    <value>Per person</value>
+  </data>
+  <data name="WaterPriceUnit_Included" xml:space="preserve">
+    <value>Included in rent</value>
+  </data>
+  <data name="ListingEditor_Review_Title" xml:space="preserve">
+    <value>Review your listing</value>
+  </data>
+  <data name="ListingEditor_Review_Photos" xml:space="preserve">
+    <value>Photos</value>
+  </data>
+  <data name="ListingEditor_Review_Details" xml:space="preserve">
+    <value>Details</value>
+  </data>
+  <data name="ListingEditor_Review_Location" xml:space="preserve">
+    <value>Location</value>
+  </data>
+  <data name="ListingEditor_Review_Amenities" xml:space="preserve">
+    <value>Amenities, costs &amp; safety</value>
+  </data>
+  <data name="ListingEditor_Review_PhotoSummary" xml:space="preserve">
+    <value>{0} standard photos, {1} photos 360°</value>
+  </data>
+  <data name="ListingEditor_Review_SubmitHint" xml:space="preserve">
+    <value>Your listing is sent for review and is usually approved within 24 hours.</value>
+  </data>
+  <data name="ListingEditor_Review_StatusPending" xml:space="preserve">
+    <value>Will be sent for review</value>
+  </data>
+  <data name="ListingEditor_Success_Title" xml:space="preserve">
+    <value>Listing submitted for review</value>
+  </data>
+  <data name="ListingEditor_Success_Message" xml:space="preserve">
+    <value>Your listing is pending review (usually under 24 hours). It will appear in My listings.</value>
+  </data>
+  <data name="ListingEditor_Access_SignInRequired" xml:space="preserve">
+    <value>Sign in to post a listing.</value>
+  </data>
+  <data name="ListingEditor_Access_RoleForbidden" xml:space="preserve">
+    <value>Only landlord accounts can post listings.</value>
+  </data>
+  <data name="ListingEditor_Access_UnverifiedTitle" xml:space="preserve">
+    <value>Your account is awaiting verification</value>
+  </data>
+  <data name="ListingEditor_Access_UnverifiedMessage" xml:space="preserve">
+    <value>You can prepare the form, but uploading and submitting unlock after our team verifies your account.</value>
+  </data>
+  <data name="ListingEditor_Access_Checking" xml:space="preserve">
+    <value>Checking your account…</value>
+  </data>
+  <data name="ListingEditor_Draft_RestoreTitle" xml:space="preserve">
+    <value>Resume your draft?</value>
+  </data>
+  <data name="ListingEditor_Draft_RestoreMessage" xml:space="preserve">
+    <value>We saved what you were working on.</value>
+  </data>
+  <data name="ListingEditor_Draft_Restore" xml:space="preserve">
+    <value>Restore</value>
+  </data>
+  <data name="ListingEditor_Draft_Discard" xml:space="preserve">
+    <value>Discard</value>
+  </data>
+  <data name="ListingEditor_Err_Title" xml:space="preserve">
+    <value>Title must be 10 to 100 characters.</value>
+  </data>
+  <data name="ListingEditor_Err_RoomType" xml:space="preserve">
+    <value>Choose a room type.</value>
+  </data>
+  <data name="ListingEditor_Err_Rent" xml:space="preserve">
+    <value>Monthly rent must be from 100,000 ₫ to 50,000,000 ₫.</value>
+  </data>
+  <data name="ListingEditor_Err_Deposit" xml:space="preserve">
+    <value>Deposit must be between 0 and 3 months of rent.</value>
+  </data>
+  <data name="ListingEditor_Err_Area" xml:space="preserve">
+    <value>Area must be from 5 to 200 m².</value>
+  </data>
+  <data name="ListingEditor_Err_Occupants" xml:space="preserve">
+    <value>Maximum occupants must be from 1 to 10.</value>
+  </data>
+  <data name="ListingEditor_Err_Description" xml:space="preserve">
+    <value>Description must be 2,000 characters or fewer.</value>
+  </data>
+  <data name="ListingEditor_Err_Address" xml:space="preserve">
+    <value>Enter the address (up to 200 characters).</value>
+  </data>
+  <data name="ListingEditor_Err_Ward" xml:space="preserve">
+    <value>Enter the ward (up to 100 characters).</value>
+  </data>
+  <data name="ListingEditor_Err_District" xml:space="preserve">
+    <value>Enter the district (up to 100 characters).</value>
+  </data>
+  <data name="ListingEditor_Err_PinMissing" xml:space="preserve">
+    <value>Place and confirm the pin on the map.</value>
+  </data>
+  <data name="ListingEditor_Err_PinOutside" xml:space="preserve">
+    <value>The pin must be inside Thái Nguyên province.</value>
+  </data>
+  <data name="ListingEditor_Err_PhotosMin" xml:space="preserve">
+    <value>Add at least 3 standard photos.</value>
+  </data>
+  <data name="ListingEditor_Err_PhotosMax" xml:space="preserve">
+    <value>You can add up to 20 standard photos and 3 photos 360°.</value>
+  </data>
+  <data name="ListingEditor_Err_PanoramaRatio" xml:space="preserve">
+    <value>A 360° photo must have a 2:1 aspect ratio.</value>
+  </data>
+  <data name="ListingEditor_Err_PhotoTooLarge" xml:space="preserve">
+    <value>Each photo must be 10 MB or smaller.</value>
+  </data>
+  <data name="ListingEditor_Err_PhotoType" xml:space="preserve">
+    <value>Only JPEG or PNG photos are accepted.</value>
+  </data>
+  <data name="ListingEditor_Err_PhotoPixels" xml:space="preserve">
+    <value>The photo resolution is too large.</value>
+  </data>
+  <data name="ListingEditor_Err_PhotoEmpty" xml:space="preserve">
+    <value>This file is empty or unreadable.</value>
+  </data>
+  <data name="ListingEditor_Err_Cover" xml:space="preserve">
+    <value>The cover must be a standard photo.</value>
+  </data>
+  <data name="ListingEditor_Err_PhotoDuplicate" xml:space="preserve">
+    <value>The same photo was added twice.</value>
+  </data>
+  <data name="ListingEditor_Err_UploadsPending" xml:space="preserve">
+    <value>Wait until every photo finishes uploading.</value>
+  </data>
+  <data name="ListingEditor_Err_UploadFailed" xml:space="preserve">
+    <value>Some photos failed to upload. Retry or remove them.</value>
+  </data>
+  <data name="ListingEditor_Err_UploadExpired" xml:space="preserve">
+    <value>Some uploads expired. Please upload those photos again.</value>
+  </data>
+  <data name="ListingEditor_Err_Electricity" xml:space="preserve">
+    <value>Electricity price must be from 0 to 10,000 ₫/kWh.</value>
+  </data>
+  <data name="ListingEditor_Err_Water" xml:space="preserve">
+    <value>Water price cannot be negative.</value>
+  </data>
+  <data name="ListingEditor_Err_WaterUnit" xml:space="preserve">
+    <value>Choose how water is charged.</value>
+  </data>
+  <data name="ListingEditor_Err_InternetFee" xml:space="preserve">
+    <value>Internet fee cannot be negative.</value>
+  </data>
+  <data name="ListingEditor_Err_ParkingFee" xml:space="preserve">
+    <value>Parking fee cannot be negative.</value>
+  </data>
+  <data name="ListingEditor_Err_OtherFees" xml:space="preserve">
+    <value>Other fees note must be 200 characters or fewer.</value>
+  </data>
+  <data name="ListingEditor_Err_Network" xml:space="preserve">
+    <value>No internet connection. Your draft is safe; please try again.</value>
+  </data>
+  <data name="ListingEditor_Err_SessionExpired" xml:space="preserve">
+    <value>Your session expired. Your draft is safe – sign in again to submit.</value>
+  </data>
+  <data name="ListingEditor_Err_SubmitFailed" xml:space="preserve">
+    <value>Could not submit the listing. Please try again.</value>
+  </data>
+  <data name="Error_FILE_TOO_LARGE" xml:space="preserve">
+    <value>The file is larger than 10 MB.</value>
+  </data>
+  <data name="Error_UNSUPPORTED_MEDIA_TYPE" xml:space="preserve">
+    <value>Only JPEG or PNG photos are accepted.</value>
+  </data>
+  <data name="ListingEditor_PostButton" xml:space="preserve">
+    <value>+ Post listing</value>
+  </data>
+  <data name="ListingEditor_PinLabel" xml:space="preserve">
+    <value>Drag to your house</value>
+  </data>
+  <data name="Chat_NoMessagesYet" xml:space="preserve">
+    <value>No messages yet</value>
+  </data>
+  <data name="Chat_ItemA11y" xml:space="preserve">
+    <value>{0}, {1}. {2}</value>
+  </data>
+  <data name="Chat_ItemA11yUnread" xml:space="preserve">
+    <value>{0}, {1}. {2}. {3} unread messages</value>
+  </data>
+  <data name="Chat_Status_Sending" xml:space="preserve">
+    <value>Sending</value>
+  </data>
+  <data name="Chat_Status_Sent" xml:space="preserve">
+    <value>Sent</value>
+  </data>
+  <data name="Chat_Status_Read" xml:space="preserve">
+    <value>Read</value>
+  </data>
+  <data name="Chat_Status_NotSent" xml:space="preserve">
+    <value>Not sent · Retry</value>
+  </data>
+  <data name="Chat_A11y_Mine" xml:space="preserve">
+    <value>You: {0}. {1}</value>
+  </data>
+  <data name="Chat_A11y_Other" xml:space="preserve">
+    <value>{0}. {1}</value>
+  </data>
+  <data name="Chat_Composer_Hint" xml:space="preserve">
+    <value>Write a message</value>
+  </data>
+  <data name="Chat_Send" xml:space="preserve">
+    <value>Send</value>
+  </data>
+  <data name="Chat_Back" xml:space="preserve">
+    <value>Back</value>
+  </data>
+  <data name="Chat_Role_Landlord" xml:space="preserve">
+    <value>Verified landlord</value>
+  </data>
+  <data name="Chat_Role_Student" xml:space="preserve">
+    <value>Student</value>
+  </data>
+  <data name="Chat_ViewRoom" xml:space="preserve">
+    <value>View</value>
+  </data>
+  <data name="Chat_RoomSubtitle" xml:space="preserve">
+    <value>{0} · {1}</value>
+  </data>
+  <data name="Chat_CannotSend" xml:space="preserve">
+    <value>This room is no longer taking new messages. You can still read the conversation.</value>
+  </data>
+  <data name="Chat_LoadOlderFailed" xml:space="preserve">
+    <value>Couldn't load older messages</value>
+  </data>
+  <data name="Chat_Empty_Title" xml:space="preserve">
+    <value>Start the conversation</value>
+  </data>
+  <data name="Chat_Empty_Message" xml:space="preserve">
+    <value>Ask about the room, the price or a time to visit.</value>
+  </data>
+  <data name="Chat_LoadMoreError" xml:space="preserve">
+    <value>Couldn't load more conversations</value>
   </data>
 </root>

@@ -1,0 +1,652 @@
+using System.Globalization;
+using System.Net;
+using System.Net.Http.Headers;
+using System.Net.Http.Json;
+using System.Text.Json;
+using RoomToRentRadar.Domain.Enums;
+using RoomToRentRadar.Ports.Contracts.Requests.Auth;
+using RoomToRentRadarUnitTests.TestInfrastructure;
+
+namespace RoomToRentRadarUnitTests.Api;
+
+/// <summary>
+/// US08 / T08.3 end-to-end through the real HTTP pipeline (auth policy → controller → use case →
+/// SQLite repository): the five landlord lifecycle transitions, ETag concurrency, public visibility
+/// (BR-LST-04a), anti-IDOR ownership scoping and the BR-LST-11 listing cap on republish.
+/// Photos and listing creation are covered by <c>LandlordListingFlowIntegrationTests</c>; this suite
+/// seeds the initial room rows directly.
+/// </summary>
+[TestFixture]
+public class LandlordListingManagementIntegrationTests
+{
+    private const string AdminEmail = "admin@roomtorentradar.local";
+    private const string AdminPassword = "Admin@12345";
+
+    private TestApiFactory _factory = null!;
+    private HttpClient _client = null!;
+
+    [SetUp]
+    public void SetUp()
+    {
+        _factory = new TestApiFactory(new TestApiHostOptions { SeedDemoRooms = false });
+        _client = _factory.Client;
+    }
+
+    [TearDown]
+    public void TearDown() => _factory.Dispose();
+
+    // -------------------------------------------------------- lifecycle persistence
+
+    [Test]
+    public async Task Lifecycle_PersistsEveryStep_UpdatesPublicVisibilityAndKeepsPublishedAt()
+    {
+        const string landlord = "life-landlord";
+        SeedUser(landlord, "Landlord", isVerified: true);
+        SeedRoom("life-room", landlord, ListingStatus.PendingReview, version: 1);
+        var adminToken = await LoginAdminAsync();
+        var landlordToken = _factory.GenerateJwt(landlord, "Landlord", isVerified: true);
+
+        var approved = await SendAsync(
+            HttpMethod.Post,
+            "/api/admin/rooms/life-room/approve",
+            adminToken,
+            new { confirmedSafetyFeatures = Array.Empty<string>() },
+            ifMatch: "\"1\"");
+        Assert.That(approved.StatusCode, Is.EqualTo(HttpStatusCode.OK), await approved.Content.ReadAsStringAsync());
+        Assert.That(approved.Headers.ETag!.Tag, Is.EqualTo("\"2\""));
+
+        string publishedAtUtc;
+        using (var body = JsonDocument.Parse(await approved.Content.ReadAsStringAsync()))
+        {
+            publishedAtUtc = body.RootElement.GetProperty("publishedAtUtc").GetString()!;
+            Assert.Multiple(() =>
+            {
+                Assert.That(body.RootElement.GetProperty("status").GetString(), Is.EqualTo("Available"));
+                Assert.That(body.RootElement.GetProperty("version").GetInt64(), Is.EqualTo(2));
+            });
+        }
+
+        Assert.That(publishedAtUtc, Is.Not.Null.And.Not.Empty);
+        Assert.That((await _client.GetAsync("/api/rooms/life-room")).StatusCode, Is.EqualTo(HttpStatusCode.OK));
+        await AssertSearchContainsAsync("life-room", contains: true);
+
+        var rented = await SendAsync(
+            HttpMethod.Post, "/api/landlord/rooms/life-room/mark-rented", landlordToken, ifMatch: "\"2\"");
+        Assert.That(rented.StatusCode, Is.EqualTo(HttpStatusCode.OK), await rented.Content.ReadAsStringAsync());
+        Assert.That(rented.Headers.ETag!.Tag, Is.EqualTo("\"3\""));
+        await AssertLandlordStatusAsync(landlordToken, "life-room", "Rented", 3);
+        await AssertSearchContainsAsync("life-room", contains: false);
+        await AssertPublicStatusAsync("life-room", "Rented");
+
+        var available = await SendAsync(
+            HttpMethod.Post, "/api/landlord/rooms/life-room/mark-available", landlordToken, ifMatch: "\"3\"");
+        Assert.That(available.StatusCode, Is.EqualTo(HttpStatusCode.OK), await available.Content.ReadAsStringAsync());
+        Assert.That(available.Headers.ETag!.Tag, Is.EqualTo("\"4\""));
+        await AssertSearchContainsAsync("life-room", contains: true);
+
+        var unpublished = await SendAsync(
+            HttpMethod.Post, "/api/landlord/rooms/life-room/unpublish", landlordToken, ifMatch: "\"4\"");
+        Assert.That(unpublished.StatusCode, Is.EqualTo(HttpStatusCode.OK), await unpublished.Content.ReadAsStringAsync());
+        Assert.That(unpublished.Headers.ETag!.Tag, Is.EqualTo("\"5\""));
+        await AssertSearchContainsAsync("life-room", contains: false);
+        await AssertPublicStatusAsync("life-room", "Unpublished");
+
+        var republished = await SendAsync(
+            HttpMethod.Post, "/api/landlord/rooms/life-room/republish", landlordToken, ifMatch: "\"5\"");
+        Assert.That(republished.StatusCode, Is.EqualTo(HttpStatusCode.OK), await republished.Content.ReadAsStringAsync());
+        Assert.That(republished.Headers.ETag!.Tag, Is.EqualTo("\"6\""));
+
+        var detail = await SendAsync(HttpMethod.Get, "/api/landlord/rooms/life-room", landlordToken);
+        Assert.That(detail.StatusCode, Is.EqualTo(HttpStatusCode.OK), await detail.Content.ReadAsStringAsync());
+        using (var body = JsonDocument.Parse(await detail.Content.ReadAsStringAsync()))
+        {
+            Assert.Multiple(() =>
+            {
+                Assert.That(body.RootElement.GetProperty("status").GetString(), Is.EqualTo("Available"));
+                Assert.That(body.RootElement.GetProperty("version").GetInt64(), Is.EqualTo(6));
+                Assert.That(body.RootElement.GetProperty("publishedAtUtc").GetString(), Is.EqualTo(publishedAtUtc),
+                    "BR-LST-06: PublishedAtUtc is the first publication and must not move on later transitions.");
+            });
+        }
+
+        var list = await SendAsync(HttpMethod.Get, "/api/landlord/rooms", landlordToken);
+        using (var body = JsonDocument.Parse(await list.Content.ReadAsStringAsync()))
+        {
+            var counts = body.RootElement.GetProperty("countsByStatus");
+            Assert.Multiple(() =>
+            {
+                Assert.That(body.RootElement.GetProperty("totalCount").GetInt32(), Is.EqualTo(1));
+                Assert.That(counts.GetProperty("Available").GetInt32(), Is.EqualTo(1));
+                Assert.That(counts.GetProperty("Rented").GetInt32(), Is.Zero);
+                Assert.That(counts.GetProperty("Unpublished").GetInt32(), Is.Zero);
+            });
+        }
+    }
+
+    // -------------------------------------------------------- rejected → resubmit
+
+    [Test]
+    public async Task Rejected_Resubmit_ReturnsToPendingReviewAndClearsReason()
+    {
+        const string landlord = "reject-landlord";
+        SeedUser(landlord, "Landlord", isVerified: true);
+        SeedRoom("reject-room", landlord, ListingStatus.PendingReview, version: 1);
+        var adminToken = await LoginAdminAsync();
+        var landlordToken = _factory.GenerateJwt(landlord, "Landlord", isVerified: true);
+
+        var rejected = await SendAsync(
+            HttpMethod.Post,
+            "/api/admin/rooms/reject-room/reject",
+            adminToken,
+            new { reason = "Photos do not match the listing." },
+            ifMatch: "\"1\"");
+        Assert.That(rejected.StatusCode, Is.EqualTo(HttpStatusCode.OK), await rejected.Content.ReadAsStringAsync());
+        Assert.That(rejected.Headers.ETag!.Tag, Is.EqualTo("\"2\""));
+        using (var body = JsonDocument.Parse(await rejected.Content.ReadAsStringAsync()))
+        {
+            Assert.Multiple(() =>
+            {
+                Assert.That(body.RootElement.GetProperty("status").GetString(), Is.EqualTo("Rejected"));
+                Assert.That(body.RootElement.GetProperty("statusReason").GetString(),
+                    Is.EqualTo("Photos do not match the listing."));
+            });
+        }
+
+        var rejectedList = await SendAsync(
+            HttpMethod.Get, "/api/landlord/rooms?status=Rejected", landlordToken);
+        using (var body = JsonDocument.Parse(await rejectedList.Content.ReadAsStringAsync()))
+        {
+            var item = body.RootElement.GetProperty("items").EnumerateArray()
+                .Single(entry => entry.GetProperty("id").GetString() == "reject-room");
+            Assert.That(item.GetProperty("statusReason").GetString(),
+                Is.EqualTo("Photos do not match the listing."));
+        }
+
+        var resubmitted = await SendAsync(
+            HttpMethod.Post, "/api/landlord/rooms/reject-room/resubmit", landlordToken, ifMatch: "\"2\"");
+        Assert.That(resubmitted.StatusCode, Is.EqualTo(HttpStatusCode.OK), await resubmitted.Content.ReadAsStringAsync());
+        Assert.That(resubmitted.Headers.ETag!.Tag, Is.EqualTo("\"3\""));
+        using (var body = JsonDocument.Parse(await resubmitted.Content.ReadAsStringAsync()))
+        {
+            Assert.Multiple(() =>
+            {
+                Assert.That(body.RootElement.GetProperty("status").GetString(), Is.EqualTo("PendingReview"));
+                Assert.That(body.RootElement.GetProperty("statusReason").ValueKind, Is.EqualTo(JsonValueKind.Null));
+            });
+        }
+
+        var again = await SendAsync(
+            HttpMethod.Post, "/api/landlord/rooms/reject-room/resubmit", landlordToken, ifMatch: "\"3\"");
+        await AssertProblemAsync(again, HttpStatusCode.Conflict, "INVALID_STATE_TRANSITION");
+
+        await AssertLandlordStatusAsync(landlordToken, "reject-room", "PendingReview", 3);
+
+        var list = await SendAsync(HttpMethod.Get, "/api/landlord/rooms", landlordToken);
+        using (var body = JsonDocument.Parse(await list.Content.ReadAsStringAsync()))
+        {
+            var counts = body.RootElement.GetProperty("countsByStatus");
+            Assert.Multiple(() =>
+            {
+                Assert.That(counts.GetProperty("Rejected").GetInt32(), Is.Zero);
+                Assert.That(counts.GetProperty("PendingReview").GetInt32(), Is.EqualTo(1));
+            });
+        }
+    }
+
+    // -------------------------------------------------------- suspended → resubmit
+
+    [Test]
+    public async Task Suspended_Resubmit_HidesPubliclyAndPreservesNeedsReReview()
+    {
+        const string landlord = "suspend-landlord";
+        SeedUser(landlord, "Landlord", isVerified: true);
+        SeedRoom("suspended-room", landlord, ListingStatus.Available, version: 1, verified: true);
+        SeedRoom("rereview-room", landlord, ListingStatus.Available, version: 1, verified: true, needsReReview: true);
+        var adminToken = await LoginAdminAsync();
+        var landlordToken = _factory.GenerateJwt(landlord, "Landlord", isVerified: true);
+
+        var suspended = await SendAsync(
+            HttpMethod.Post,
+            "/api/admin/rooms/suspended-room/suspend",
+            adminToken,
+            new { reason = "Reported by several students." },
+            ifMatch: "\"1\"");
+        Assert.That(suspended.StatusCode, Is.EqualTo(HttpStatusCode.OK), await suspended.Content.ReadAsStringAsync());
+        Assert.That(suspended.Headers.ETag!.Tag, Is.EqualTo("\"2\""));
+        using (var body = JsonDocument.Parse(await suspended.Content.ReadAsStringAsync()))
+        {
+            Assert.That(body.RootElement.GetProperty("status").GetString(), Is.EqualTo("Suspended"));
+        }
+
+        await AssertProblemAsync(
+            await _client.GetAsync("/api/rooms/suspended-room"),
+            HttpStatusCode.NotFound,
+            "ROOM_NOT_FOUND");
+
+        var landlordDetail = await SendAsync(
+            HttpMethod.Get, "/api/landlord/rooms/suspended-room", landlordToken);
+        Assert.That(landlordDetail.StatusCode, Is.EqualTo(HttpStatusCode.OK),
+            await landlordDetail.Content.ReadAsStringAsync());
+        using (var body = JsonDocument.Parse(await landlordDetail.Content.ReadAsStringAsync()))
+        {
+            Assert.That(body.RootElement.GetProperty("statusReason").GetString(),
+                Is.EqualTo("Reported by several students."));
+        }
+
+        var resubmitted = await SendAsync(
+            HttpMethod.Post, "/api/landlord/rooms/suspended-room/resubmit", landlordToken, ifMatch: "\"2\"");
+        Assert.That(resubmitted.StatusCode, Is.EqualTo(HttpStatusCode.OK), await resubmitted.Content.ReadAsStringAsync());
+        Assert.That(resubmitted.Headers.ETag!.Tag, Is.EqualTo("\"3\""));
+        using (var body = JsonDocument.Parse(await resubmitted.Content.ReadAsStringAsync()))
+        {
+            Assert.Multiple(() =>
+            {
+                Assert.That(body.RootElement.GetProperty("status").GetString(), Is.EqualTo("PendingReview"));
+                Assert.That(body.RootElement.GetProperty("statusReason").ValueKind, Is.EqualTo(JsonValueKind.Null));
+            });
+        }
+
+        await AssertProblemAsync(
+            await _client.GetAsync("/api/rooms/suspended-room"),
+            HttpStatusCode.NotFound,
+            "ROOM_NOT_FOUND");
+
+        // BR-LST-05 / D2: unpublish then republish keeps NeedsReReview for the Admin queue.
+        var unpublished = await SendAsync(
+            HttpMethod.Post, "/api/landlord/rooms/rereview-room/unpublish", landlordToken, ifMatch: "\"1\"");
+        Assert.That(unpublished.StatusCode, Is.EqualTo(HttpStatusCode.OK), await unpublished.Content.ReadAsStringAsync());
+
+        var republished = await SendAsync(
+            HttpMethod.Post, "/api/landlord/rooms/rereview-room/republish", landlordToken, ifMatch: "\"2\"");
+        Assert.That(republished.StatusCode, Is.EqualTo(HttpStatusCode.OK), await republished.Content.ReadAsStringAsync());
+        using (var body = JsonDocument.Parse(await republished.Content.ReadAsStringAsync()))
+        {
+            Assert.Multiple(() =>
+            {
+                Assert.That(body.RootElement.GetProperty("status").GetString(), Is.EqualTo("Available"));
+                Assert.That(body.RootElement.GetProperty("needsReReview").GetBoolean(), Is.True,
+                    "Republish must preserve the material-edit re-review flag.");
+            });
+        }
+    }
+
+    // -------------------------------------------------------- RBAC + anti-IDOR
+
+    [Test]
+    public async Task RbacAndAntiIdor_EnforcedOnLifecycleEndpoints()
+    {
+        SeedUser("idor-owner", "Landlord", isVerified: true);
+        SeedUser("idor-other", "Landlord", isVerified: true);
+        SeedUser("idor-unverified", "Landlord", isVerified: false);
+        SeedRoom("idor-owner-room", "idor-owner", ListingStatus.Available, version: 1, verified: true);
+        SeedRoom("idor-unverified-room", "idor-unverified", ListingStatus.Available, version: 1);
+
+        var ownerToken = _factory.GenerateJwt("idor-owner", "Landlord", isVerified: true);
+        var otherToken = _factory.GenerateJwt("idor-other", "Landlord", isVerified: true);
+        var unverifiedToken = _factory.GenerateJwt("idor-unverified", "Landlord", isVerified: false);
+        var studentToken = _factory.GenerateJwt("idor-student", "Student", isVerified: true);
+
+        await AssertProblemAsync(
+            await SendAsync(HttpMethod.Get, "/api/landlord/rooms/idor-owner-room"),
+            HttpStatusCode.Unauthorized,
+            "UNAUTHORIZED");
+
+        await AssertProblemAsync(
+            await SendAsync(HttpMethod.Get, "/api/landlord/rooms/idor-owner-room", studentToken),
+            HttpStatusCode.Forbidden,
+            "FORBIDDEN");
+
+        await AssertProblemAsync(
+            await SendAsync(HttpMethod.Get, "/api/landlord/rooms/idor-owner-room", otherToken),
+            HttpStatusCode.NotFound,
+            "ROOM_NOT_FOUND");
+
+        await AssertProblemAsync(
+            await SendAsync(
+                HttpMethod.Post, "/api/landlord/rooms/idor-owner-room/mark-rented", otherToken, ifMatch: "\"1\""),
+            HttpStatusCode.NotFound,
+            "ROOM_NOT_FOUND");
+
+        var rented = await SendAsync(
+            HttpMethod.Post, "/api/landlord/rooms/idor-unverified-room/mark-rented", unverifiedToken, ifMatch: "\"1\"");
+        Assert.That(rented.StatusCode, Is.EqualTo(HttpStatusCode.OK), await rented.Content.ReadAsStringAsync());
+        Assert.That(rented.Headers.ETag!.Tag, Is.EqualTo("\"2\""));
+
+        var unpublished = await SendAsync(
+            HttpMethod.Post, "/api/landlord/rooms/idor-unverified-room/unpublish", unverifiedToken, ifMatch: "\"2\"");
+        Assert.That(unpublished.StatusCode, Is.EqualTo(HttpStatusCode.OK), await unpublished.Content.ReadAsStringAsync());
+        Assert.That(unpublished.Headers.ETag!.Tag, Is.EqualTo("\"3\""));
+
+        await AssertProblemAsync(
+            await SendAsync(
+                HttpMethod.Post, "/api/landlord/rooms/idor-unverified-room/republish", unverifiedToken, ifMatch: "\"3\""),
+            HttpStatusCode.Forbidden,
+            "FORBIDDEN");
+
+        await AssertProblemAsync(
+            await SendAsync(
+                HttpMethod.Post, "/api/landlord/rooms/idor-unverified-room/resubmit", unverifiedToken, ifMatch: "\"3\""),
+            HttpStatusCode.Forbidden,
+            "FORBIDDEN");
+
+        await AssertLandlordStatusAsync(ownerToken, "idor-owner-room", "Available", 1);
+    }
+
+    // -------------------------------------------------------- strong If-Match
+
+    [Test]
+    public async Task StrongIfMatch_RequiredAndEnforced_WithoutChangingVersion()
+    {
+        const string landlord = "ifmatch-landlord";
+        SeedUser(landlord, "Landlord", isVerified: true);
+        SeedRoom("ifmatch-room", landlord, ListingStatus.Available, version: 2, verified: true);
+        var landlordToken = _factory.GenerateJwt(landlord, "Landlord", isVerified: true);
+
+        await AssertProblemAsync(
+            await SendAsync(HttpMethod.Post, "/api/landlord/rooms/ifmatch-room/mark-rented", landlordToken),
+            HttpStatusCode.PreconditionRequired,
+            "IF_MATCH_REQUIRED");
+        await AssertLandlordStatusAsync(landlordToken, "ifmatch-room", "Available", 2);
+
+        // ADR-012 §5: weak ETags never match a strong If-Match.
+        await AssertProblemAsync(
+            await SendAsync(
+                HttpMethod.Post, "/api/landlord/rooms/ifmatch-room/mark-rented", landlordToken, ifMatch: "W/\"2\""),
+            HttpStatusCode.PreconditionFailed,
+            "ETAG_MISMATCH");
+        await AssertLandlordStatusAsync(landlordToken, "ifmatch-room", "Available", 2);
+
+        await AssertProblemAsync(
+            await SendAsync(
+                HttpMethod.Post, "/api/landlord/rooms/ifmatch-room/mark-rented", landlordToken, ifMatch: "\"1\""),
+            HttpStatusCode.PreconditionFailed,
+            "ETAG_MISMATCH");
+        await AssertLandlordStatusAsync(landlordToken, "ifmatch-room", "Available", 2);
+
+        var rented = await SendAsync(
+            HttpMethod.Post, "/api/landlord/rooms/ifmatch-room/mark-rented", landlordToken, ifMatch: "\"2\"");
+        Assert.That(rented.StatusCode, Is.EqualTo(HttpStatusCode.OK), await rented.Content.ReadAsStringAsync());
+        Assert.That(rented.Headers.ETag!.Tag, Is.EqualTo("\"3\""));
+        await AssertLandlordStatusAsync(landlordToken, "ifmatch-room", "Rented", 3);
+    }
+
+    // ADR-012 §5: duplicate If-Match headers are ambiguous, so they fail closed instead of using the first value.
+    [Test]
+    public async Task StrongIfMatch_DuplicateHeaders_RejectedAsEtagMismatch()
+    {
+        const string landlord = "ifmatch-dup-landlord";
+        SeedUser(landlord, "Landlord", isVerified: true);
+        SeedRoom("ifmatch-dup-room", landlord, ListingStatus.Available, version: 2, verified: true);
+        var landlordToken = _factory.GenerateJwt(landlord, "Landlord", isVerified: true);
+
+        using var request = new HttpRequestMessage(
+            HttpMethod.Post, "/api/landlord/rooms/ifmatch-dup-room/mark-rented");
+        request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", landlordToken);
+        request.Headers.TryAddWithoutValidation("If-Match", "\"2\"");
+        request.Headers.TryAddWithoutValidation("If-Match", "\"1\"");
+
+        var response = await _client.SendAsync(request);
+
+        await AssertProblemAsync(response, HttpStatusCode.PreconditionFailed, "ETAG_MISMATCH");
+        await AssertLandlordStatusAsync(landlordToken, "ifmatch-dup-room", "Available", 2);
+    }
+
+    // -------------------------------------------------------- query validation
+
+    [TestCase("pageNumber=0")]
+    [TestCase("pageSize=0")]
+    [TestCase("pageSize=51")]
+    [TestCase("status=NotAStatus")]
+    [TestCase("status=0")]
+    [TestCase("status=2")]
+    [TestCase("status=Available,Rejected")]
+    [TestCase("status=Rejected,Rented")]
+    [TestCase("status=Available&status=Rented")]
+    public async Task ListMyListings_InvalidQuery_Returns400ValidationFailed(string query)
+    {
+        var landlordToken = _factory.GenerateJwt("query-landlord", "Landlord", isVerified: true);
+
+        var response = await SendAsync(HttpMethod.Get, $"/api/landlord/rooms?{query}", landlordToken);
+
+        await AssertProblemAsync(response, HttpStatusCode.BadRequest, "VALIDATION_FAILED");
+    }
+
+    [Test]
+    public async Task ListMyListings_ValidStatusName_Returns200()
+    {
+        const string landlord = "query-valid-landlord";
+        SeedUser(landlord, "Landlord", isVerified: true);
+        SeedRoom("query-room", landlord, ListingStatus.Available, version: 1, verified: true);
+        var landlordToken = _factory.GenerateJwt(landlord, "Landlord", isVerified: true);
+
+        var response = await SendAsync(HttpMethod.Get, "/api/landlord/rooms?status=Available", landlordToken);
+
+        Assert.That(response.StatusCode, Is.EqualTo(HttpStatusCode.OK), await response.Content.ReadAsStringAsync());
+        using var body = JsonDocument.Parse(await response.Content.ReadAsStringAsync());
+        Assert.Multiple(() =>
+        {
+            Assert.That(body.RootElement.GetProperty("totalCount").GetInt32(), Is.EqualTo(1));
+            Assert.That(body.RootElement.GetProperty("items")[0].GetProperty("status").GetString(),
+                Is.EqualTo("Available"));
+        });
+    }
+
+    [Test]
+    public async Task ListMyListings_StatusNameIsCaseInsensitive_Returns200()
+    {
+        const string landlord = "query-case-landlord";
+        SeedUser(landlord, "Landlord", isVerified: true);
+        SeedRoom("query-case-room", landlord, ListingStatus.Available, version: 1, verified: true);
+        var landlordToken = _factory.GenerateJwt(landlord, "Landlord", isVerified: true);
+
+        var response = await SendAsync(HttpMethod.Get, "/api/landlord/rooms?status=available", landlordToken);
+
+        Assert.That(response.StatusCode, Is.EqualTo(HttpStatusCode.OK), await response.Content.ReadAsStringAsync());
+        using var body = JsonDocument.Parse(await response.Content.ReadAsStringAsync());
+        Assert.That(body.RootElement.GetProperty("totalCount").GetInt32(), Is.EqualTo(1));
+    }
+
+    [Test]
+    public async Task ListMyListings_EmptyStatus_Returns200WithoutFilter()
+    {
+        const string landlord = "query-empty-landlord";
+        SeedUser(landlord, "Landlord", isVerified: true);
+        SeedRoom("query-empty-room", landlord, ListingStatus.Available, version: 1, verified: true);
+        var landlordToken = _factory.GenerateJwt(landlord, "Landlord", isVerified: true);
+
+        var response = await SendAsync(HttpMethod.Get, "/api/landlord/rooms?status=", landlordToken);
+
+        Assert.That(response.StatusCode, Is.EqualTo(HttpStatusCode.OK), await response.Content.ReadAsStringAsync());
+        using var body = JsonDocument.Parse(await response.Content.ReadAsStringAsync());
+        Assert.Multiple(() =>
+        {
+            Assert.That(body.RootElement.GetProperty("totalCount").GetInt32(), Is.EqualTo(1));
+            Assert.That(body.RootElement.GetProperty("items")[0].GetProperty("id").GetString(),
+                Is.EqualTo("query-empty-room"));
+        });
+    }
+
+    // -------------------------------------------------------- BR-LST-11 cap on republish
+
+    [Test]
+    public async Task RepublishAtListingCap_Returns409LimitExceeded_ThenSucceedsAfterUnpublish()
+    {
+        const string landlord = "cap-landlord";
+        SeedUser(landlord, "Landlord", isVerified: true);
+        for (var index = 1; index <= 50; index++)
+        {
+            SeedRoom($"cap-room-{index:D2}", landlord, ListingStatus.Available, version: 1);
+        }
+
+        SeedRoom("cap-target", landlord, ListingStatus.Unpublished, version: 2, verified: true);
+        var landlordToken = _factory.GenerateJwt(landlord, "Landlord", isVerified: true);
+
+        var blocked = await SendAsync(
+            HttpMethod.Post, "/api/landlord/rooms/cap-target/republish", landlordToken, ifMatch: "\"2\"");
+        await AssertProblemAsync(blocked, HttpStatusCode.Conflict, "LIMIT_EXCEEDED");
+        await AssertLandlordStatusAsync(landlordToken, "cap-target", "Unpublished", 2);
+
+        var unpublished = await SendAsync(
+            HttpMethod.Post, "/api/landlord/rooms/cap-room-01/unpublish", landlordToken, ifMatch: "\"1\"");
+        Assert.That(unpublished.StatusCode, Is.EqualTo(HttpStatusCode.OK), await unpublished.Content.ReadAsStringAsync());
+
+        var allowed = await SendAsync(
+            HttpMethod.Post, "/api/landlord/rooms/cap-target/republish", landlordToken, ifMatch: "\"2\"");
+        Assert.That(allowed.StatusCode, Is.EqualTo(HttpStatusCode.OK), await allowed.Content.ReadAsStringAsync());
+        Assert.That(allowed.Headers.ETag!.Tag, Is.EqualTo("\"3\""));
+        await AssertLandlordStatusAsync(landlordToken, "cap-target", "Available", 3);
+    }
+
+    // ----------------------------------------------------------------- helpers
+
+    private async Task<string> LoginAdminAsync()
+    {
+        var response = await _client.PostAsJsonAsync("/api/auth/login", new LoginRequest(AdminEmail, AdminPassword));
+        Assert.That(response.StatusCode, Is.EqualTo(HttpStatusCode.OK), await response.Content.ReadAsStringAsync());
+        using var body = JsonDocument.Parse(await response.Content.ReadAsStringAsync());
+        return body.RootElement.GetProperty("accessToken").GetString()!;
+    }
+
+    private async Task<HttpResponseMessage> SendAsync(
+        HttpMethod method,
+        string url,
+        string? token = null,
+        object? body = null,
+        string? ifMatch = null)
+    {
+        using var request = new HttpRequestMessage(method, url);
+        if (token is not null)
+        {
+            request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", token);
+        }
+
+        if (body is not null)
+        {
+            request.Content = JsonContent.Create(body);
+        }
+
+        if (ifMatch is not null)
+        {
+            request.Headers.TryAddWithoutValidation("If-Match", ifMatch);
+        }
+
+        return await _client.SendAsync(request);
+    }
+
+    private async Task AssertLandlordStatusAsync(string token, string roomId, string expectedStatus, long expectedVersion)
+    {
+        var response = await SendAsync(HttpMethod.Get, $"/api/landlord/rooms/{roomId}", token);
+        Assert.That(response.StatusCode, Is.EqualTo(HttpStatusCode.OK), await response.Content.ReadAsStringAsync());
+        using var body = JsonDocument.Parse(await response.Content.ReadAsStringAsync());
+        Assert.Multiple(() =>
+        {
+            Assert.That(body.RootElement.GetProperty("status").GetString(), Is.EqualTo(expectedStatus));
+            Assert.That(body.RootElement.GetProperty("version").GetInt64(), Is.EqualTo(expectedVersion));
+        });
+    }
+
+    private async Task AssertSearchContainsAsync(string roomId, bool contains)
+    {
+        var response = await _client.GetAsync("/api/rooms?campusId=ICTU&pageSize=50");
+        Assert.That(response.StatusCode, Is.EqualTo(HttpStatusCode.OK), await response.Content.ReadAsStringAsync());
+        using var body = JsonDocument.Parse(await response.Content.ReadAsStringAsync());
+        var ids = body.RootElement.GetProperty("items").EnumerateArray()
+            .Select(item => item.GetProperty("id").GetString())
+            .ToList();
+        Assert.That(ids.Contains(roomId), Is.EqualTo(contains), $"Public search visibility of '{roomId}'.");
+    }
+
+    private async Task AssertPublicStatusAsync(string roomId, string expectedStatus)
+    {
+        var response = await _client.GetAsync($"/api/rooms/{roomId}");
+        Assert.That(response.StatusCode, Is.EqualTo(HttpStatusCode.OK), await response.Content.ReadAsStringAsync());
+        using var body = JsonDocument.Parse(await response.Content.ReadAsStringAsync());
+        Assert.That(body.RootElement.GetProperty("status").GetString(), Is.EqualTo(expectedStatus));
+    }
+
+    private void SeedUser(string id, string role, bool isVerified)
+    {
+        using var lease = _factory.OpenDatabaseConnection();
+        using var command = lease.Connection.CreateCommand();
+        command.CommandText = """
+            INSERT INTO Users (
+                Id, Email, NormalizedEmail, FullName, PasswordHash, Role, AuthProvider,
+                SsoSubjectId, PhoneNumber, StudentCode, IsVerified, FailedLoginCount,
+                LockoutEndUtc, CreatedAtUtc, UpdatedAtUtc, SelectedCampusId, PreferredLanguage, Version
+            ) VALUES (
+                @id, @email, @normalizedEmail, @fullName, NULL, @role, 'Local',
+                NULL, '0912345678', NULL, @isVerified, 0,
+                NULL, @now, @now, 'ICTU', 'en', 1
+            );
+            """;
+        command.Parameters.AddWithValue("@id", id);
+        command.Parameters.AddWithValue("@email", id + "@example.com");
+        command.Parameters.AddWithValue("@normalizedEmail", id.ToLowerInvariant() + "@example.com");
+        command.Parameters.AddWithValue("@fullName", role + " Test");
+        command.Parameters.AddWithValue("@role", role);
+        command.Parameters.AddWithValue("@isVerified", isVerified ? 1 : 0);
+        command.Parameters.AddWithValue("@now", DateTime.UtcNow.ToString("O", CultureInfo.InvariantCulture));
+        command.ExecuteNonQuery();
+    }
+
+    private void SeedRoom(
+        string id,
+        string landlordId,
+        ListingStatus status,
+        int version = 1,
+        bool needsReReview = false,
+        bool verified = false,
+        string? statusReason = null)
+    {
+        var createdAt = DateTime.UtcNow.AddDays(-1);
+        var verifiedAtUtc = verified ? createdAt : (DateTime?)null;
+        var publishedAtUtc = verified ? createdAt : (DateTime?)null;
+        using var lease = _factory.OpenDatabaseConnection();
+        using var command = lease.Connection.CreateCommand();
+        command.CommandText = """
+            INSERT INTO Rooms (
+                Id, LandlordId, Title, Description, RoomType, MonthlyRentVnd, DepositVnd, AreaM2,
+                MaxOccupants, Furnishing, AvailableFrom, AddressLine, Ward, District, Latitude, Longitude,
+                ElectricityPriceVndPerKwh, WaterPriceVnd, WaterPriceUnit, InternetFeeVnd, ParkingFeeVnd,
+                OtherFeesNote, Status, StatusReason, NeedsReReview, IsSafetyVerified, VerifiedAtUtc,
+                VerifiedByUserId, PublishedAtUtc, LastUpdatedAtUtc, CreatedAtUtc, Version
+            ) VALUES (
+                @id, @landlordId, @title, NULL, 'BoardingRoom', 1800000, 1800000, 20.0,
+                2, 'Basic', NULL, 'So 1', 'Ward', 'District', 21.5851, 105.8066,
+                NULL, NULL, NULL, NULL, NULL,
+                NULL, @status, @statusReason, @needsReReview, @isSafetyVerified, @verifiedAtUtc,
+                @verifiedByUserId, @publishedAtUtc, @lastUpdatedAtUtc, @createdAtUtc, @version
+            );
+            """;
+        command.Parameters.AddWithValue("@id", id);
+        command.Parameters.AddWithValue("@landlordId", landlordId);
+        command.Parameters.AddWithValue("@title", $"Lifecycle room {id}");
+        command.Parameters.AddWithValue("@status", status.ToString());
+        command.Parameters.AddWithValue("@statusReason", (object?)statusReason ?? DBNull.Value);
+        command.Parameters.AddWithValue("@needsReReview", needsReReview ? 1 : 0);
+        command.Parameters.AddWithValue("@isSafetyVerified", verified ? 1 : 0);
+        command.Parameters.AddWithValue("@verifiedAtUtc", (object?)verifiedAtUtc ?? DBNull.Value);
+        command.Parameters.AddWithValue("@verifiedByUserId", verified ? "seed-admin" : DBNull.Value);
+        command.Parameters.AddWithValue("@publishedAtUtc", (object?)publishedAtUtc ?? DBNull.Value);
+        command.Parameters.AddWithValue("@lastUpdatedAtUtc", createdAt.ToString("O", CultureInfo.InvariantCulture));
+        command.Parameters.AddWithValue("@createdAtUtc", createdAt.ToString("O", CultureInfo.InvariantCulture));
+        command.Parameters.AddWithValue("@version", version);
+        command.ExecuteNonQuery();
+    }
+
+    private static async Task AssertProblemAsync(
+        HttpResponseMessage response,
+        HttpStatusCode expectedStatus,
+        string expectedCode)
+    {
+        var payload = await response.Content.ReadAsStringAsync();
+        Assert.Multiple(() =>
+        {
+            Assert.That(response.StatusCode, Is.EqualTo(expectedStatus), payload);
+            Assert.That(response.Content.Headers.ContentType?.MediaType, Is.EqualTo("application/problem+json"));
+        });
+
+        using var problem = JsonDocument.Parse(payload);
+        Assert.That(problem.RootElement.GetProperty("errorCode").GetString(), Is.EqualTo(expectedCode), payload);
+    }
+}

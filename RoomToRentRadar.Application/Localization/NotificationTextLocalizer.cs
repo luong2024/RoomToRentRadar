@@ -50,6 +50,56 @@ internal static class NotificationTextLocalizer
         return (title, messagePreview);
     }
 
+    public static (string Title, string Body) FormatListingApproved(
+        string? preferredLanguage,
+        string roomTitle)
+    {
+        var culture = ResolveCulture(preferredLanguage);
+
+        var titleTemplate = ResourceManager.GetString("ListingApproved_Title", culture)
+            ?? "Listing approved";
+        var bodyTemplate = ResourceManager.GetString("ListingApproved_Body", culture)
+            ?? "Your listing \"{0}\" has been approved and is now live.";
+
+        return (
+            titleTemplate,
+            string.Format(culture, bodyTemplate, roomTitle));
+    }
+
+    public static (string Title, string Body) FormatListingRejected(
+        string? preferredLanguage,
+        string roomTitle,
+        string reason)
+    {
+        var culture = ResolveCulture(preferredLanguage);
+
+        var titleTemplate = ResourceManager.GetString("ListingRejected_Title", culture)
+            ?? "Listing rejected";
+        var bodyTemplate = ResourceManager.GetString("ListingRejected_Body", culture)
+            ?? "Your listing \"{0}\" was rejected. Reason: {1}";
+
+        return (
+            titleTemplate,
+            string.Format(culture, bodyTemplate, roomTitle, reason));
+    }
+
+    public static (string Title, string Body) FormatListingSuspended(
+        string? preferredLanguage,
+        string roomTitle,
+        string reason)
+    {
+        var culture = ResolveCulture(preferredLanguage);
+
+        var titleTemplate = ResourceManager.GetString("ListingSuspended_Title", culture)
+            ?? "Listing suspended";
+        var bodyTemplate = ResourceManager.GetString("ListingSuspended_Body", culture)
+            ?? "Your listing \"{0}\" was suspended. Reason: {1}";
+
+        return (
+            titleTemplate,
+            string.Format(culture, bodyTemplate, roomTitle, reason));
+    }
+
     private static CultureInfo ResolveCulture(string? preferredLanguage) =>
         string.Equals(preferredLanguage, "vi", StringComparison.OrdinalIgnoreCase)
             ? CultureInfo.GetCultureInfo("vi-VN")

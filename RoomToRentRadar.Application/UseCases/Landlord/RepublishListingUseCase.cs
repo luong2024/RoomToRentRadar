@@ -43,5 +43,6 @@ public sealed class RepublishListingUseCase : IRepublishListingUseCase
             _photoRepository,
             _unitOfWork,
             _storage,
-            ct);
+            ct,
+            enforceActiveListingCap: true);
 }

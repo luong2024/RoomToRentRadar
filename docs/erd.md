@@ -234,13 +234,15 @@ Immutable rows. Current rules = max `VersionNumber` per room.
 | Width | INTEGER | NN | |
 | Height | INTEGER | NN | |
 | OriginalPath | TEXT | NN | storage key, e.g. `rooms/2026/11/<id>/original.jpg` |
-| MediumPath | TEXT | NN | target 1280 px; MVP = OriginalPath (ADR-008 amendment) |
-| ThumbPath | TEXT | NN | target 400 px; MVP = OriginalPath (ADR-008 amendment) |
+| MediumPath | TEXT | NN | `medium.jpg` rendition (JPEG, ≤1280 px, ≤300 KB; T03.3) |
+| ThumbPath | TEXT | NN | `thumb.jpg` rendition (JPEG, ≤400 px, ≤60 KB; T03.3) |
 | SortOrder | INTEGER | NN | 0 = cover |
 | CreatedAtUtc | TEXT | NN | |
 | AttachedAtUtc | TEXT | | |
 
 IX `(RoomId, SortOrder)`, IX `(UploadedByUserId, AttachedAtUtc)` for cleanup of unattached > 24 h.
+
+Rows created during the 2026-11-16 waiver may have all three path columns equal to the original key; this is supported - reads/deletes handle the identical key and file cleanup dedupes it (ADR-008 2026-12-03 amendment).
 
 Attach is race-safe without a `Version` column: `UPDATE RoomPhotos SET RoomId = @roomId, SortOrder = @order, AttachedAtUtc = @now WHERE Id = @id AND UploadedByUserId = @me AND (RoomId IS NULL OR RoomId = @roomId)`; fewer rows updated than requested ids → the whole create/update fails with `400 VALIDATION_FAILED` (photo not owned, expired, or attached elsewhere). Run inside the same transaction as the listing insert/update.
 

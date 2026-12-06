@@ -18,6 +18,18 @@ public static class PhotoFileRules
     /// <summary>BR-MED-02: maximum total pixels (width × height) of an accepted image.</summary>
     public const long MaxTotalPixels = 80_000_000L;
 
+    /// <summary>NFR-03 / T03.3: long-edge ceiling of the stored medium rendition in pixels.</summary>
+    public const int MediumMaxLongEdgePx = 1280;
+
+    /// <summary>NFR-03 / T03.3: long-edge ceiling of the stored thumbnail rendition in pixels.</summary>
+    public const int ThumbMaxLongEdgePx = 400;
+
+    /// <summary>NFR-03 / T03.3: byte budget of the stored medium rendition.</summary>
+    public const int MaxMediumBytes = 300_000;
+
+    /// <summary>NFR-03 / T03.3: byte budget of the stored thumbnail rendition.</summary>
+    public const int MaxThumbBytes = 60_000;
+
     /// <summary>
     /// BR-MED-03 / ADR-008: orphan media files younger than this grace period are left alone by
     /// the disk ↔ DB reconciliation job so an in-flight upload is never deleted.
@@ -82,5 +94,45 @@ public static class PhotoFileRules
         }
 
         return Math.Abs(width - 2.0 * height) <= 0.04 * height;
+    }
+
+    /// <summary>
+    /// NFR-03 / T03.3: proportional downscale that never upscales. The long edge lands exactly on
+    /// <paramref name="maxLongEdgePx"/> when a scale is needed and the short edge keeps the aspect
+    /// ratio (rounded away from zero, at least 1 px). An already-small image is returned unchanged.
+    /// </summary>
+    public static (int Width, int Height) CalculateScaledDimensions(
+        int sourceWidth,
+        int sourceHeight,
+        int maxLongEdgePx)
+    {
+        if (sourceWidth <= 0)
+        {
+            throw new ArgumentOutOfRangeException(nameof(sourceWidth));
+        }
+
+        if (sourceHeight <= 0)
+        {
+            throw new ArgumentOutOfRangeException(nameof(sourceHeight));
+        }
+
+        if (maxLongEdgePx <= 0)
+        {
+            throw new ArgumentOutOfRangeException(nameof(maxLongEdgePx));
+        }
+
+        var longEdge = Math.Max(sourceWidth, sourceHeight);
+        if (longEdge <= maxLongEdgePx)
+        {
+            return (sourceWidth, sourceHeight); // no upscale
+        }
+
+        var scale = (double)maxLongEdgePx / longEdge;
+        if (sourceWidth >= sourceHeight)
+        {
+            return (maxLongEdgePx, Math.Max(1, (int)Math.Round(sourceHeight * scale, MidpointRounding.AwayFromZero)));
+        }
+
+        return (Math.Max(1, (int)Math.Round(sourceWidth * scale, MidpointRounding.AwayFromZero)), maxLongEdgePx);
     }
 }

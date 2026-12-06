@@ -1,0 +1,326 @@
+<?xml version="1.0" encoding="utf-8" ?>
+<ContentPage xmlns="http://schemas.microsoft.com/dotnet/2021/maui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2009/xaml"
+             xmlns:vm="clr-namespace:RoomToRentRadar.PageModels"
+             xmlns:editor="clr-namespace:RoomToRentRadar.Pages.Controls.ListingEditor"
+             xmlns:fonts="clr-namespace:Fonts"
+             xmlns:loc="clr-namespace:RoomToRentRadar.Resources.Strings"
+             x:Class="RoomToRentRadar.Pages.ListingEditorPage"
+             x:DataType="vm:ListingEditorPageModel"
+             Title="{loc:LocalizedStrings Key=ListingEditor_Title}"
+             Shell.NavBarIsVisible="False"
+             Shell.TabBarIsVisible="False"
+             BackgroundColor="{AppThemeBinding Light={StaticResource SurfaceCanvasLight}, Dark={StaticResource SurfaceCanvasDark}}">
+
+    <!-- SCR-LL-02 listing editor (US08 / T08.1, UC-30): 4 steps, review and the PendingReview confirmation. -->
+    <ContentPage.Resources>
+        <ResourceDictionary>
+            <editor:InvertedBoolConverter x:Key="Invert" />
+            <editor:StepReachedConverter x:Key="StepReached" />
+        </ResourceDictionary>
+    </ContentPage.Resources>
+
+    <Grid RowDefinitions="Auto,*">
+
+        <!-- Header: back/close (48 dp), title, draft-saved state, then the 4-step progress (design row 1). -->
+        <Grid Grid.Row="0"
+              RowDefinitions="Auto,Auto"
+              BackgroundColor="{AppThemeBinding Light={StaticResource SurfaceCardLight}, Dark={StaticResource SurfaceCardDark}}">
+
+            <Grid Grid.Row="0" Padding="12,8,16,8" ColumnDefinitions="48,*,Auto" ColumnSpacing="4">
+                <Grid IsVisible="{Binding IsBackVisible}"
+                      WidthRequest="48"
+                      HeightRequest="48"
+                      SemanticProperties.Description="{Binding BackText}">
+                    <Grid.GestureRecognizers>
+                        <TapGestureRecognizer Command="{Binding BackCommand}" />
+                    </Grid.GestureRecognizers>
+                    <Label Text="{x:Static fonts:FluentUI.arrow_left_24_regular}"
+                           FontFamily="{x:Static fonts:FluentUI.FontFamily}"
+                           FontSize="22"
+                           HorizontalOptions="Center"
+                           VerticalTextAlignment="Center"
+                           TextColor="{AppThemeBinding Light={StaticResource TextPrimaryLight}, Dark={StaticResource TextPrimaryDark}}" />
+                </Grid>
+
+                <Grid IsVisible="{Binding IsBackVisible, Converter={StaticResource Invert}}"
+                      WidthRequest="48"
+                      HeightRequest="48"
+                      SemanticProperties.Description="{Binding CloseText}">
+                    <Grid.GestureRecognizers>
+                        <TapGestureRecognizer Command="{Binding CloseCommand}" />
+                    </Grid.GestureRecognizers>
+                    <Label Text="{x:Static fonts:FluentUI.dismiss_24_regular}"
+                           FontFamily="{x:Static fonts:FluentUI.FontFamily}"
+                           FontSize="22"
+                           HorizontalOptions="Center"
+                           VerticalTextAlignment="Center"
+                           TextColor="{AppThemeBinding Light={StaticResource TextPrimaryLight}, Dark={StaticResource TextPrimaryDark}}" />
+                </Grid>
+
+                <Label Grid.Column="1"
+                       Text="{Binding HeaderTitleText}"
+                       FontFamily="{StaticResource FontFamilySemibold}"
+                       FontSize="17"
+                       FontAttributes="Bold"
+                       LineBreakMode="TailTruncation"
+                       VerticalTextAlignment="Center"
+                       SemanticProperties.HeadingLevel="Level1"
+                       TextColor="{AppThemeBinding Light={StaticResource TextPrimaryLight}, Dark={StaticResource TextPrimaryDark}}" />
+
+                <Label Grid.Column="2"
+                       Text="{Binding DraftSavedText}"
+                       IsVisible="{Binding IsDraftSavedVisible}"
+                       FontSize="{StaticResource FontSizeCaption}"
+                       FontFamily="{StaticResource FontFamilySemibold}"
+                       VerticalTextAlignment="Center"
+                       TextColor="{AppThemeBinding Light={StaticResource TextSecondaryLight}, Dark={StaticResource TextSecondaryDark}}" />
+            </Grid>
+
+            <VerticalStackLayout Grid.Row="1" Padding="20,0,20,12" Spacing="6" IsVisible="{Binding IsInputStep}">
+                <Grid ColumnDefinitions="*,*,*,*" ColumnSpacing="6">
+                    <BoxView Grid.Column="0" HeightRequest="4" CornerRadius="2"
+                             Color="{AppThemeBinding Light={StaticResource BorderSubtleLight}, Dark={StaticResource BorderSubtleDark}}">
+                        <BoxView.Triggers>
+                            <DataTrigger TargetType="BoxView" Binding="{Binding CurrentStep, Converter={StaticResource StepReached}, ConverterParameter=1}" Value="True">
+                                <Setter Property="Color" Value="{AppThemeBinding Light={StaticResource ActionPrimaryLight}, Dark={StaticResource ActionAccentDark}}" />
+                            </DataTrigger>
+                        </BoxView.Triggers>
+                    </BoxView>
+                    <BoxView Grid.Column="1" HeightRequest="4" CornerRadius="2"
+                             Color="{AppThemeBinding Light={StaticResource BorderSubtleLight}, Dark={StaticResource BorderSubtleDark}}">
+                        <BoxView.Triggers>
+                            <DataTrigger TargetType="BoxView" Binding="{Binding CurrentStep, Converter={StaticResource StepReached}, ConverterParameter=2}" Value="True">
+                                <Setter Property="Color" Value="{AppThemeBinding Light={StaticResource ActionPrimaryLight}, Dark={StaticResource ActionAccentDark}}" />
+                            </DataTrigger>
+                        </BoxView.Triggers>
+                    </BoxView>
+                    <BoxView Grid.Column="2" HeightRequest="4" CornerRadius="2"
+                             Color="{AppThemeBinding Light={StaticResource BorderSubtleLight}, Dark={StaticResource BorderSubtleDark}}">
+                        <BoxView.Triggers>
+                            <DataTrigger TargetType="BoxView" Binding="{Binding CurrentStep, Converter={StaticResource StepReached}, ConverterParameter=3}" Value="True">
+                                <Setter Property="Color" Value="{AppThemeBinding Light={StaticResource ActionPrimaryLight}, Dark={StaticResource ActionAccentDark}}" />
+                            </DataTrigger>
+                        </BoxView.Triggers>
+                    </BoxView>
+                    <BoxView Grid.Column="3" HeightRequest="4" CornerRadius="2"
+                             Color="{AppThemeBinding Light={StaticResource BorderSubtleLight}, Dark={StaticResource BorderSubtleDark}}">
+                        <BoxView.Triggers>
+                            <DataTrigger TargetType="BoxView" Binding="{Binding CurrentStep, Converter={StaticResource StepReached}, ConverterParameter=4}" Value="True">
+                                <Setter Property="Color" Value="{AppThemeBinding Light={StaticResource ActionPrimaryLight}, Dark={StaticResource ActionAccentDark}}" />
+                            </DataTrigger>
+                        </BoxView.Triggers>
+                    </BoxView>
+                </Grid>
+                <Label Text="{Binding StepLabelText}"
+                       FontFamily="{StaticResource FontFamilySemibold}"
+                       FontSize="13"
+                       FontAttributes="Bold"
+                       TextColor="{AppThemeBinding Light={StaticResource ActionSecondaryLight}, Dark={StaticResource TextBrandDark}}" />
+            </VerticalStackLayout>
+        </Grid>
+
+        <BoxView Grid.Row="0" VerticalOptions="End" HeightRequest="1"
+                 Color="{AppThemeBinding Light={StaticResource BorderSubtleLight}, Dark={StaticResource BorderSubtleDark}}" />
+
+        <!-- Body: one access state at a time, then the wizard with its sticky footer. -->
+        <Grid Grid.Row="1">
+
+            <VerticalStackLayout IsVisible="{Binding IsChecking}"
+                                 Padding="24"
+                                 Spacing="12"
+                                 HorizontalOptions="Center"
+                                 VerticalOptions="Center">
+                <ActivityIndicator IsRunning="{Binding IsChecking}"
+                                   WidthRequest="32"
+                                   HeightRequest="32"
+                                   HorizontalOptions="Center"
+                                   Color="{AppThemeBinding Light={StaticResource ActionPrimaryLight}, Dark={StaticResource ActionAccentDark}}" />
+                <Label Text="{Binding AccessCheckingText}"
+                       Style="{StaticResource TextBodyMedium}"
+                       HorizontalTextAlignment="Center" />
+            </VerticalStackLayout>
+
+            <VerticalStackLayout IsVisible="{Binding IsGuest}"
+                                 Padding="24"
+                                 Spacing="16"
+                                 MaximumWidthRequest="520"
+                                 VerticalOptions="Center">
+                <Label Text="{x:Static fonts:FluentUI.person_24_regular}"
+                       FontFamily="{x:Static fonts:FluentUI.FontFamily}"
+                       FontSize="34"
+                       HorizontalOptions="Center"
+                       TextColor="{AppThemeBinding Light={StaticResource ActionSecondaryLight}, Dark={StaticResource ActionAccentDark}}" />
+                <Label Text="{Binding SignInRequiredText}"
+                       Style="{StaticResource TextBodyLarge}"
+                       HorizontalTextAlignment="Center" />
+                <Button Text="{loc:LocalizedStrings Key=Account_Guest_SignIn}"
+                        Command="{Binding SignInCommand}"
+                        Style="{StaticResource PrimaryButton}"
+                        HeightRequest="52"
+                        CornerRadius="12" />
+            </VerticalStackLayout>
+
+            <VerticalStackLayout IsVisible="{Binding IsForbiddenRole}"
+                                 Padding="24"
+                                 Spacing="16"
+                                 MaximumWidthRequest="520"
+                                 VerticalOptions="Center">
+                <Label Text="{x:Static fonts:FluentUI.building_24_regular}"
+                       FontFamily="{x:Static fonts:FluentUI.FontFamily}"
+                       FontSize="34"
+                       HorizontalOptions="Center"
+                       TextColor="{AppThemeBinding Light={StaticResource ActionSecondaryLight}, Dark={StaticResource ActionAccentDark}}" />
+                <Label Text="{Binding RoleForbiddenText}"
+                       Style="{StaticResource TextBodyLarge}"
+                       HorizontalTextAlignment="Center" />
+                <Button Text="{Binding CloseText}"
+                        Command="{Binding CloseCommand}"
+                        Style="{StaticResource OutlineButton}"
+                        HeightRequest="52"
+                        CornerRadius="12" />
+            </VerticalStackLayout>
+
+            <Grid IsVisible="{Binding IsWizardVisible}" RowDefinitions="Auto,*">
+
+                <VerticalStackLayout Grid.Row="0" Padding="16,8,16,0" Spacing="8">
+
+                    <!-- BR-AUTH-03: an unverified landlord may prepare, never upload or submit. -->
+                    <Border IsVisible="{Binding IsUnverifiedLandlord}"
+                            Padding="14"
+                            StrokeThickness="0"
+                            StrokeShape="RoundRectangle 12"
+                            BackgroundColor="{AppThemeBinding Light={StaticResource SurfaceSubtleLight}, Dark={StaticResource SurfaceSubtleDark}}">
+                        <Grid ColumnDefinitions="Auto,*" ColumnSpacing="12">
+                            <Label Grid.Column="0"
+                                   Text="{x:Static fonts:FluentUI.clock_24_regular}"
+                                   FontFamily="{x:Static fonts:FluentUI.FontFamily}"
+                                   FontSize="20"
+                                   VerticalTextAlignment="Start"
+                                   TextColor="{AppThemeBinding Light={StaticResource ActionSecondaryLight}, Dark={StaticResource ActionAccentDark}}" />
+                            <VerticalStackLayout Grid.Column="1" Spacing="4">
+                                <Label Text="{Binding UnverifiedTitleText}"
+                                       FontFamily="{StaticResource FontFamilySemibold}"
+                                       FontSize="14"
+                                       FontAttributes="Bold"
+                                       TextColor="{AppThemeBinding Light={StaticResource TextPrimaryLight}, Dark={StaticResource TextPrimaryDark}}" />
+                                <Label Text="{Binding UnverifiedMessageText}"
+                                       FontSize="{StaticResource FontSizeCaption}"
+                                       LineBreakMode="WordWrap"
+                                       TextColor="{AppThemeBinding Light={StaticResource TextSecondaryLight}, Dark={StaticResource TextSecondaryDark}}" />
+                            </VerticalStackLayout>
+                        </Grid>
+                    </Border>
+
+                    <!-- UC-30 A1: a local draft is offered, never silently restored. -->
+                    <Border IsVisible="{Binding HasDraftToRestore}"
+                            Padding="14"
+                            StrokeThickness="1"
+                            StrokeShape="RoundRectangle 12"
+                            BackgroundColor="{AppThemeBinding Light={StaticResource SurfaceCardLight}, Dark={StaticResource SurfaceCardDark}}"
+                            Stroke="{AppThemeBinding Light={StaticResource BorderSubtleLight}, Dark={StaticResource BorderSubtleDark}}">
+                        <VerticalStackLayout Spacing="8">
+                            <Label Text="{Binding DraftRestoreTitle}"
+                                   FontFamily="{StaticResource FontFamilySemibold}"
+                                   FontSize="14"
+                                   FontAttributes="Bold"
+                                   TextColor="{AppThemeBinding Light={StaticResource TextPrimaryLight}, Dark={StaticResource TextPrimaryDark}}" />
+                            <Label Text="{Binding DraftRestoreMessage}"
+                                   FontSize="{StaticResource FontSizeCaption}"
+                                   TextColor="{AppThemeBinding Light={StaticResource TextSecondaryLight}, Dark={StaticResource TextSecondaryDark}}" />
+                            <Grid ColumnDefinitions="*,*" ColumnSpacing="8">
+                                <Button Grid.Column="0"
+                                        Text="{Binding DraftRestoreText}"
+                                        Command="{Binding RestoreDraftCommand}"
+                                        Style="{StaticResource PrimaryButton}"
+                                        HeightRequest="48"
+                                        FontSize="13" />
+                                <Button Grid.Column="1"
+                                        Text="{Binding DraftDiscardText}"
+                                        Command="{Binding DiscardDraftCommand}"
+                                        Style="{StaticResource GhostButton}"
+                                        HeightRequest="48"
+                                        FontSize="13" />
+                            </Grid>
+                        </VerticalStackLayout>
+                    </Border>
+                </VerticalStackLayout>
+
+                <Grid Grid.Row="1">
+                    <editor:PhotosStepView IsVisible="{Binding IsPhotosStep}" />
+                    <editor:DetailsStepView IsVisible="{Binding IsDetailsStep}" />
+                    <editor:LocationStepView IsVisible="{Binding IsLocationStep}" />
+                    <editor:AmenitiesStepView IsVisible="{Binding IsAmenitiesStep}" />
+                    <editor:ReviewStepView IsVisible="{Binding IsReviewStep}" />
+
+                    <!-- Confirmation: the listing is pending review, never "published" (UC-30). -->
+                    <ScrollView IsVisible="{Binding IsSubmittedStep}">
+                        <VerticalStackLayout Padding="24,32,24,24" Spacing="16" MaximumWidthRequest="520">
+                            <Label Text="{x:Static fonts:FluentUI.checkmark_circle_24_regular}"
+                                   FontFamily="{x:Static fonts:FluentUI.FontFamily}"
+                                   FontSize="56"
+                                   HorizontalOptions="Center"
+                                   TextColor="{AppThemeBinding Light={StaticResource StatusSuccessTextLight}, Dark={StaticResource StatusSuccessDark}}" />
+                            <Label Text="{Binding SuccessTitleText}"
+                                   Style="{StaticResource TextH2}"
+                                   HorizontalTextAlignment="Center"
+                                   SemanticProperties.HeadingLevel="Level2" />
+                            <Label Text="{Binding SuccessMessageText}"
+                                   Style="{StaticResource TextBodyMedium}"
+                                   HorizontalTextAlignment="Center" />
+                            <Border Padding="14"
+                                    StrokeShape="RoundRectangle 12"
+                                    StrokeThickness="0"
+                                    BackgroundColor="{AppThemeBinding Light={StaticResource SurfaceSubtleLight}, Dark={StaticResource SurfaceSubtleDark}}">
+                                <Label Text="{Binding SubmittedListingTitle}"
+                                       FontFamily="{StaticResource FontFamilySemibold}"
+                                       FontSize="14"
+                                       HorizontalTextAlignment="Center"
+                                       LineBreakMode="WordWrap"
+                                       TextColor="{AppThemeBinding Light={StaticResource TextPrimaryLight}, Dark={StaticResource TextPrimaryDark}}" />
+                            </Border>
+                            <Button Text="{Binding DoneText}"
+                                    Command="{Binding DoneCommand}"
+                                    Style="{StaticResource PrimaryButton}"
+                                    HeightRequest="52"
+                                    CornerRadius="12"
+                                    Margin="0,8,0,0" />
+                        </VerticalStackLayout>
+                    </ScrollView>
+                </Grid>
+            </Grid>
+
+            <!-- Sticky thumb-zone footer: one primary action, the steps scroll behind it. -->
+            <Grid Grid.Row="1" VerticalOptions="End" IsVisible="{Binding IsWizardVisible}">
+                <VerticalStackLayout IsVisible="{Binding IsInputStep}"
+                                     Padding="16,12,16,20"
+                                     Spacing="8"
+                                     BackgroundColor="{AppThemeBinding Light={StaticResource SurfaceCardLight}, Dark={StaticResource SurfaceCardDark}}">
+                    <BoxView HeightRequest="1" Margin="-16,-12,-16,8"
+                             Color="{AppThemeBinding Light={StaticResource BorderSubtleLight}, Dark={StaticResource BorderSubtleDark}}" />
+                    <Button Text="{Binding ContinueText}"
+                            Command="{Binding ContinueCommand}"
+                            Style="{StaticResource PrimaryButton}"
+                            HeightRequest="52"
+                            CornerRadius="12"
+                            FontSize="15" />
+                </VerticalStackLayout>
+
+                <VerticalStackLayout IsVisible="{Binding IsReviewStep}"
+                                     Padding="16,12,16,20"
+                                     Spacing="8"
+                                     BackgroundColor="{AppThemeBinding Light={StaticResource SurfaceCardLight}, Dark={StaticResource SurfaceCardDark}}">
+                    <BoxView HeightRequest="1" Margin="-16,-12,-16,8"
+                             Color="{AppThemeBinding Light={StaticResource BorderSubtleLight}, Dark={StaticResource BorderSubtleDark}}" />
+                    <Button Text="{Binding SubmitButtonText}"
+                            Command="{Binding SubmitCommand}"
+                            IsEnabled="{Binding CanSubmit}"
+                            Style="{StaticResource PrimaryButton}"
+                            HeightRequest="52"
+                            CornerRadius="12"
+                            FontSize="15" />
+                </VerticalStackLayout>
+            </Grid>
+        </Grid>
+    </Grid>
+</ContentPage>

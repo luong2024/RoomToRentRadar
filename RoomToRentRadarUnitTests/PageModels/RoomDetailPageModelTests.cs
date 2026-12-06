@@ -1274,7 +1274,7 @@ public class RoomDetailPageModelTests
         await _sut.MessageLandlordAsync();
 
         // Assert
-        await _navigation.Received(1).GoToAsync("//messages?roomId=room-test-1&landlordId=landlord-1");
+        await _navigation.Received(1).GoToAsync("chat/conversation?roomId=room-test-1");
     }
 
     [Test]
@@ -2155,10 +2155,10 @@ public class RoomDetailPageModelTests
             Assert.That(acknowledgement.HasSeen("room-confirm-3"), Is.True);
             Assert.That(sut.IsHouseRulesSheetOpen, Is.False);
         });
-        await _navigation.Received(1).GoToAsync("//messages?roomId=room-confirm-3&landlordId=landlord-1");
+        await _navigation.Received(1).GoToAsync("chat/conversation?roomId=room-confirm-3");
 
         await sut.MessageLandlordAsync();
-        await _navigation.Received(2).GoToAsync("//messages?roomId=room-confirm-3&landlordId=landlord-1");
+        await _navigation.Received(2).GoToAsync("chat/conversation?roomId=room-confirm-3");
     }
 
     [Test]

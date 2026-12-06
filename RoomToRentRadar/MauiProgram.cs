@@ -8,9 +8,12 @@ using RoomToRentRadar.Client.Adapters.Caching;
 using RoomToRentRadar.Client.Adapters.Session;
 using RoomToRentRadar.DeviceAdapters;
 using RoomToRentRadar.Services;
+using RoomToRentRadar.Services.Chat;
+using RoomToRentRadar.Services.Chat.Core;
 using RoomToRentRadar.Services.Compare.Core;
 using RoomToRentRadar.Services.Device.Core;
 using RoomToRentRadar.Services.Favourites.Core;
+using RoomToRentRadar.Services.Listings.Core;
 using RoomToRentRadar.Services.Maps.Core;
 using RoomToRentRadar.Services.Media.Core;
 using RoomToRentRadar.Services.Navigation;
@@ -91,6 +94,16 @@ namespace RoomToRentRadar
             builder.Services.AddSingleton<IFavouriteFeedbackService, MauiFavouriteFeedbackService>();
             builder.Services.AddSingleton<IFavouriteCoordinator, FavouriteCoordinator>();
 
+            // In-app chat (US14 / T14.2): one realtime connection + the Messages tab badge state.
+            builder.Services.AddSingleton<IUiDispatcher, MauiUiDispatcher>();
+            builder.Services.AddSingleton<IChatUnreadState, ChatUnreadState>();
+            builder.Services.AddSingleton<IChatRealtimeCoordinator, ChatRealtimeCoordinator>();
+
+            // Listing editor (US08 / T08.1): per-user draft files + device photo picker.
+            builder.Services.AddSingleton<IListingDraftStore>(_ =>
+                new FileListingDraftStore(FileSystem.AppDataDirectory));
+            builder.Services.AddSingleton<IListingPhotoPickerService, MauiListingPhotoPickerService>();
+
             // Room comparison (US10 / T10.1): on-device SQLite tray + SkiaSharp PNG export.
             builder.Services.AddSingleton<ICompareTrayStore>(sp => new SqliteCompareTrayStore(
                 cacheOptions.DatabasePath,
@@ -117,6 +130,8 @@ namespace RoomToRentRadar
             // Created eagerly: the stored campus must apply before the first search, and sign-in/connectivity must be observed.
             app.Services.GetRequiredService<CampusSearchBridge>();
             app.Services.GetRequiredService<IPendingOperationReplayer>();
+            // Created eagerly so chat starts listening as soon as the user is signed in (ADR-009).
+            app.Services.GetRequiredService<IChatRealtimeCoordinator>().Start();
 
             return app;
         }

@@ -141,6 +141,30 @@ public class AuditLoggingMiddlewareTests
     }
 
     [Test]
+    public async Task InvokeAsync_SignalRNegotiateWithAccessTokenQuery_DoesNotLogQueryString()
+    {
+        var context = new DefaultHttpContext();
+        context.Request.Method = "POST";
+        context.Request.Path = "/hubs/chat/negotiate";
+        context.Request.QueryString = new QueryString("?negotiateVersion=1&access_token=super-secret-jwt-token");
+
+        RequestDelegate next = ctx =>
+        {
+            ctx.Response.StatusCode = StatusCodes.Status200OK;
+            return Task.CompletedTask;
+        };
+
+        var middleware = new AuditLoggingMiddleware(next);
+        await middleware.InvokeAsync(context, _repository);
+
+        await _repository.Received(1).InsertAsync(
+            Arg.Is<AuditLogEntry>(e =>
+                e.Action == "POST" &&
+                e.DetailsJson == null),
+            Arg.Any<CancellationToken>());
+    }
+
+    [Test]
     public async Task InvokeAsync_WhenRepositoryThrowsException_DoesNotCrashRequestPipeline()
     {
         var context = new DefaultHttpContext();

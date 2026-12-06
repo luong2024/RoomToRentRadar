@@ -30,7 +30,9 @@ public static class PageRegistration
         services.AddSingleton<Func<RoomDetailPageModel>>(
             provider => () => ActivatorUtilities.CreateInstance<RoomDetailPageModel>(provider));
         services.AddPage<SavedPlaceholderPage, SavedPageModel>();
-        services.AddPage<MessagesPlaceholderPage, MessagesPageModel>();
+        services.AddPage<MessagesPage, MessagesPageModel>();
+        // Conversation (US14 / T14.2, SCR-CHAT-02)
+        services.AddPage<ChatConversationPage, ChatConversationPageModel>();
 
         services.AddPage<LoginPage, LoginPageModel>();
         services.AddPage<RegisterPage, RegisterPageModel>();
@@ -62,6 +64,9 @@ public static class PageRegistration
 
         // Room comparison screen (US10 / T10.1, SCR-CMP-01)
         services.AddPage<ComparePage, ComparePageModel>();
+
+        // Listing editor wizard (US08 / T08.1, SCR-LL-02)
+        services.AddPage<ListingEditorPage, ListingEditorPageModel>();
 
         services.AddSingleton<UiCatalogPageModel>();
         services.AddTransient<UiCatalogPage>();

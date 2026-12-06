@@ -17,6 +17,7 @@ public partial class UiCatalogPage : ContentPage
 
 #if DEBUG
         AddDebugGallerySection();
+        AddDebugListingEditorSection();
 #endif
     }
 

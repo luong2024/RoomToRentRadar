@@ -35,6 +35,12 @@ public sealed record MapScene
 
     public string? SelectedRoomId { get; init; }
 
+    /// <summary>The pin of the listing editor's location step (SCR-LL-02, UC-30).</summary>
+    public MapMarker? DroppedPin { get; init; }
+
+    /// <summary>A touch that starts on the dropped pin drags the pin, not the map.</summary>
+    public bool CanDragDroppedPin { get; init; }
+
     /// <summary>Active turn-by-turn or route-preview overlay (SCR-MAP-02, T05.4).</summary>
     public MapRouteScene? Route { get; init; }
 }
