@@ -2058,6 +2058,113 @@
   <data name="Compare_DistanceLessThan" xml:space="preserve">
     <value>&lt; {0} km</value>
   </data>
+
+  <!-- Admin Report Resolution (US12 / T12.3, SCR-ADM-03) -->
+  <data name="AdminReport_Title" xml:space="preserve">
+    <value>Báo cáo</value>
+  </data>
+  <data name="AdminReport_Title_HighPriority" xml:space="preserve">
+    <value>Báo cáo · ưu tiên cao</value>
+  </data>
+  <data name="AdminReport_Back_Description" xml:space="preserve">
+    <value>Quay lại</value>
+  </data>
+  <data name="AdminReport_OpenCount_One" xml:space="preserve">
+    <value>1 báo cáo đang mở</value>
+  </data>
+  <data name="AdminReport_OpenCount_Many" xml:space="preserve">
+    <value>{0} báo cáo đang mở</value>
+  </data>
+  <data name="AdminReport_ReasonCountFormat" xml:space="preserve">
+    <value>{0} × {1}</value>
+  </data>
+  <data name="AdminReport_Summary_Format" xml:space="preserve">
+    <value>{0} · {1}</value>
+  </data>
+  <data name="AdminReport_ListingStatus_Available" xml:space="preserve">
+    <value>Đang hiển thị</value>
+  </data>
+  <data name="AdminReport_ListingStatus_PendingReview" xml:space="preserve">
+    <value>Chờ duyệt</value>
+  </data>
+  <data name="AdminReport_ListingStatus_Rented" xml:space="preserve">
+    <value>Đã cho thuê</value>
+  </data>
+  <data name="AdminReport_ListingStatus_Rejected" xml:space="preserve">
+    <value>Từ chối</value>
+  </data>
+  <data name="AdminReport_ListingStatus_Suspended" xml:space="preserve">
+    <value>Đã tạm ẩn</value>
+  </data>
+  <data name="AdminReport_ListingStatus_Unpublished" xml:space="preserve">
+    <value>Đã ẩn</value>
+  </data>
+  <data name="AdminReport_ByReporterFormat" xml:space="preserve">
+    <value>bởi {0}</value>
+  </data>
+  <data name="AdminReport_Resolution_Heading" xml:space="preserve">
+    <value>Hướng xử lý</value>
+  </data>
+  <data name="AdminReport_Option_Dismiss" xml:space="preserve">
+    <value>Bỏ qua — báo cáo không hợp lệ</value>
+  </data>
+  <data name="AdminReport_Option_TakeAction" xml:space="preserve">
+    <value>Xử lý vi phạm</value>
+  </data>
+  <data name="AdminReport_SuspendListing" xml:space="preserve">
+    <value>Tạm ẩn tin đăng này</value>
+  </data>
+  <data name="AdminReport_Note_Placeholder" xml:space="preserve">
+    <value>Nhập ghi chú xử lý (bắt buộc)...</value>
+  </data>
+  <data name="AdminReport_Note_RequiredError" xml:space="preserve">
+    <value>Vui lòng nhập ghi chú xử lý.</value>
+  </data>
+  <data name="AdminReport_Note_TooLongError" xml:space="preserve">
+    <value>Ghi chú xử lý không được vượt quá 500 ký tự.</value>
+  </data>
+  <data name="AdminReport_ResolveButton" xml:space="preserve">
+    <value>Xác nhận xử lý</value>
+  </data>
+  <data name="AdminReport_Success_Toast" xml:space="preserve">
+    <value>Đã xử lý báo cáo.</value>
+  </data>
+  <data name="AdminReport_Empty_Title" xml:space="preserve">
+    <value>Không có báo cáo đang mở</value>
+  </data>
+  <data name="AdminReport_Empty_Message" xml:space="preserve">
+    <value>Tất cả báo cáo cho tin đăng này đã được xử lý.</value>
+  </data>
+  <data name="AdminReport_InvalidParams" xml:space="preserve">
+    <value>Không xác định được báo cáo hoặc tin đăng cần xem xét.</value>
+  </data>
+  <data name="AdminReport_SessionExpired" xml:space="preserve">
+    <value>Phiên đăng nhập đã hết hạn. Vui lòng đăng nhập lại.</value>
+  </data>
+  <data name="AdminReport_Time_JustNow" xml:space="preserve">
+    <value>Vừa xong</value>
+  </data>
+  <data name="AdminReport_Time_MinutesAgo" xml:space="preserve">
+    <value>{0} phút trước</value>
+  </data>
+  <data name="AdminReport_Time_HoursAgo" xml:space="preserve">
+    <value>{0} giờ trước</value>
+  </data>
+  <data name="AdminReport_Time_Yesterday" xml:space="preserve">
+    <value>Hôm qua</value>
+  </data>
+  <data name="AdminReport_Time_DaysAgo" xml:space="preserve">
+    <value>{0} ngày trước</value>
+  </data>
+  <data name="AdminReport_Checkbox_Checked" xml:space="preserve">
+    <value>Đã chọn</value>
+  </data>
+  <data name="AdminReport_Checkbox_Unchecked" xml:space="preserve">
+    <value>Chưa chọn</value>
+  </data>
+  <data name="AdminReport_OpenListing_Description" xml:space="preserve">
+    <value>Xem chi tiết tin đăng: {0}</value>
+  </data>
   <data name="ListingEditor_Title" xml:space="preserve">
     <value>Đăng tin phòng</value>
   </data>

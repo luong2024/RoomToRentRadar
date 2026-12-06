@@ -22,7 +22,6 @@ namespace RoomToRentRadar.Client.Adapters.Http;
 public sealed class HttpAdminGateway : IAdminGateway
 {
     private const string IfMatchHeaderName = "If-Match";
-
     private readonly HttpClient _httpClient;
     private readonly ILogger<HttpAdminGateway>? _logger;
 
@@ -122,11 +121,28 @@ public sealed class HttpAdminGateway : IAdminGateway
 
     // ---------------------------------------------------------------- T12.3 stubs
 
-    public Task<PagedResult<ReportDto>> ListReportsAsync(ReportStatus? status = null, int pageNumber = 1, int pageSize = 20, CancellationToken ct = default) =>
-        Pending.For<PagedResult<ReportDto>>("T12.3", "listReports");
+    public async Task<PagedResult<ReportDto>> ListReportsAsync(ReportStatus? status = null, int pageNumber = 1, int pageSize = 20, CancellationToken ct = default)
+    {
+        ArgumentOutOfRangeException.ThrowIfLessThan(pageNumber, 1);
+        ArgumentOutOfRangeException.ThrowIfLessThan(pageSize, 1);
 
-    public Task<ReportDto> ResolveReportAsync(string reportId, ResolveReportRequest request, CancellationToken ct = default) =>
-        Pending.For<ReportDto>("T12.3", "resolveReport");
+        var url = status.HasValue
+            ? $"/api/admin/reports?status={Uri.EscapeDataString(status.Value.ToString())}&pageNumber={pageNumber}&pageSize={pageSize}"
+            : $"/api/admin/reports?pageNumber={pageNumber}&pageSize={pageSize}";
+
+        using var response = await _httpClient.GetAsync(url, ct);
+        return await ApiResponseReader.ReadAsync<PagedResult<ReportDto>>(response, _logger, ct);
+    }
+
+    public async Task<ReportDto> ResolveReportAsync(string reportId, ResolveReportRequest request, CancellationToken ct = default)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(reportId);
+        ArgumentNullException.ThrowIfNull(request);
+
+        var url = $"/api/admin/reports/{Uri.EscapeDataString(reportId.Trim())}/resolve";
+        using var response = await _httpClient.PostAsJsonAsync(url, request, ApiResponseReader.JsonOptions, ct);
+        return await ApiResponseReader.ReadAsync<ReportDto>(response, _logger, ct);
+    }
 
     // ---------------------------------------------------------------- helpers
 
