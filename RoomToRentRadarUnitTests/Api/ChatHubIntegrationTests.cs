@@ -199,12 +199,16 @@ public class ChatHubIntegrationTests
         await using var cmd = db.Connection.CreateCommand();
         cmd.CommandText = "SELECT EntityType, DetailsJson FROM AuditLogs WHERE EntityType = 'hubs' OR DetailsJson LIKE '%access_token%';";
         await using var reader = await cmd.ExecuteReaderAsync();
+        var rowCount = 0;
         while (await reader.ReadAsync())
         {
+            rowCount++;
             var details = reader.IsDBNull(1) ? null : reader.GetString(1);
             Assert.That(details, Is.Null.Or.Not.Contains("access_token"));
             Assert.That(details, Is.Null.Or.Not.Contains(student.Token));
         }
+
+        Assert.That(rowCount, Is.GreaterThanOrEqualTo(1), "Expected at least one /hubs audit entry to be verified.");
     }
 
     private HubConnection BuildHubConnection(string? accessToken)
