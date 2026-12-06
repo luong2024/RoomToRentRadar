@@ -28,11 +28,39 @@ public sealed class ShellNavigationService : INavigationService
             DefaultAnimate);
 
     public Task GoToBookingDetailAsync(Guid bookingId, string? paymentResult = null)
-        => NavigateAsync(
-            string.IsNullOrEmpty(paymentResult)
-                ? $"{AppRoutes.BookingDetail}?id={bookingId}"
-                : $"{AppRoutes.BookingDetail}?id={bookingId}&result={Uri.EscapeDataString(paymentResult)}",
-            DefaultAnimate);
+        => NavigateAsync(BuildBookingDetailRoute(bookingId, paymentResult), DefaultAnimate);
+
+    public Task GoToBookingDetailReplacingPaymentFlowAsync(Guid bookingId, string? paymentResult = null)
+        => RunNavigationAsync(async shell =>
+        {
+            var route = BuildBookingDetailRoute(bookingId, paymentResult);
+            var sectionNavigation = shell.CurrentItem?.CurrentItem?.Navigation;
+
+            await shell.GoToAsync(route, DefaultAnimate);
+
+            if (sectionNavigation is { } navigation)
+            {
+                var stack = navigation.NavigationStack;
+                var toRemove = new List<Page>();
+                for (var i = 1; i < stack.Count - 1; i++)
+                {
+                    if (stack[i] is Views.SePayPaymentPage or Views.CheckoutPage or Views.BookingDetailPage)
+                    {
+                        toRemove.Add(stack[i]);
+                    }
+                }
+
+                foreach (var page in toRemove)
+                {
+                    navigation.RemovePage(page);
+                }
+            }
+        });
+
+    private static string BuildBookingDetailRoute(Guid bookingId, string? paymentResult)
+        => string.IsNullOrEmpty(paymentResult)
+            ? $"{AppRoutes.BookingDetail}?id={bookingId}"
+            : $"{AppRoutes.BookingDetail}?id={bookingId}&result={Uri.EscapeDataString(paymentResult)}";
 
     public Task GoToLoginAsync()
         => NavigateAsync(AppRoutes.Login, DefaultAnimate);

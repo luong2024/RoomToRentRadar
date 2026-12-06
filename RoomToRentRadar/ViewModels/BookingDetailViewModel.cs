@@ -2,6 +2,7 @@ using System.Globalization;
 using System.Net;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
+using RoomToRentRadar.Helpers;
 using RoomToRentRadar.Services.Api;
 using RoomToRentRadar.Services.ErrorHandling;
 using RoomToRentRadar.Services.Interactions;
@@ -345,7 +346,7 @@ public partial class BookingDetailViewModel : ObservableObject, IQueryAttributab
 #if DEBUG
             if (isDemoRefund)
             {
-                var amount = $"{booking.Amount.ToString("N0", CultureInfo.GetCultureInfo("vi-VN"))} đ";
+                var amount = BookingDetailFormatter.FormatVnd(booking.Amount);
                 var confirmed = await _alertPrompt.ConfirmAsync(
                     "Hủy đặt cọc?",
                     $"Bạn sẽ được hoàn lại toàn bộ {amount} về phương thức thanh toán ban đầu. Phòng sẽ không còn được giữ cho bạn và có thể được người khác đặt cọc.",
@@ -373,8 +374,8 @@ public partial class BookingDetailViewModel : ObservableObject, IQueryAttributab
                 "Hủy đặt cọc?",
                 isPending
                     ? "Bạn có chắc muốn hủy lượt đặt cọc đang chờ thanh toán này? Phòng sẽ không còn được giữ cho bạn."
-                    : "Bạn có chắc muốn hủy lượt đặt cọc này? Phòng sẽ không còn được giữ cho bạn.",
-                isPending ? "Hủy đặt cọc" : "Xác nhận hủy",
+                    : "Lưu ý: Hủy sau khi đã đặt cọc sẽ KHÔNG tự động hoàn lại tiền cọc. Phòng sẽ không còn được giữ cho bạn và bạn cần liên hệ chủ phòng/hỗ trợ nếu có thỏa thuận hoàn cọc. Bạn vẫn muốn hủy?",
+                isPending ? "Hủy đặt cọc" : "Chấp nhận hủy",
                 isPending ? "Giữ lại" : "Giữ đặt cọc",
                 token);
 
@@ -403,16 +404,7 @@ public partial class BookingDetailViewModel : ObservableObject, IQueryAttributab
         {
             if (!IsCurrentRequest(version, token)) return;
             IsSignInRequired = ex.StatusCode == HttpStatusCode.Unauthorized;
-            CancelErrorMessage = ex.StatusCode switch
-            {
-                HttpStatusCode.Unauthorized => "Phiên đăng nhập đã hết hạn. Vui lòng đăng nhập lại rồi làm mới trạng thái đặt cọc.",
-                HttpStatusCode.NotFound => "Không tìm thấy lượt đặt cọc hoặc chức năng hủy hiện không khả dụng. Vui lòng làm mới trạng thái.",
-                HttpStatusCode.Conflict => isDemoRefund
-                    ? "Lượt đặt cọc này không còn đủ điều kiện hủy và hoàn tiền. Vui lòng làm mới trạng thái."
-                    : "Lượt đặt cọc này không còn đủ điều kiện hủy. Vui lòng làm mới trạng thái.",
-                HttpStatusCode.TooManyRequests => "Bạn thao tác quá nhanh. Vui lòng đợi một lát rồi làm mới trạng thái.",
-                _ => "Chưa xác nhận được kết quả hủy đặt cọc. Vui lòng kiểm tra kết nối và làm mới trạng thái."
-            };
+            CancelErrorMessage = BookingDetailFormatter.FormatCancelApiError(ex.StatusCode, isDemoRefund);
         }
         catch (Exception)
         {
@@ -479,7 +471,7 @@ public partial class BookingDetailViewModel : ObservableObject, IQueryAttributab
             if (!IsCurrentRequest(version, token)) return;
             await _navigationService.GoToLoginAsync();
         }
-        catch (ApiException ex) when (TryMapPayNowError(ex, out var message))
+        catch (ApiException ex) when (BookingDetailFormatter.TryFormatPayNowError(ex, out var message))
         {
             if (!IsCurrentRequest(version, token)) return;
             PayNowErrorMessage = message;
@@ -544,65 +536,17 @@ public partial class BookingDetailViewModel : ObservableObject, IQueryAttributab
     private bool IsCurrentRequest(long version, CancellationToken token)
         => version == Volatile.Read(ref _requestVersion) && !token.IsCancellationRequested;
 
-    private static bool TryMapPayNowError(ApiException exception, out string message)
-    {
-        message = exception.Code switch
-        {
-            "booking_expired" =>
-                "Lượt đặt cọc này đã hết hạn thanh toán. Vui lòng đặt cọc lại từ trang phòng.",
-            "booking_not_payable" =>
-                "Lượt đặt cọc này không còn ở trạng thái chờ thanh toán. Vui lòng làm mới trạng thái.",
-            "payment_provider_unavailable" =>
-                "Cổng thanh toán chưa sẵn sàng. Vui lòng thử lại sau.",
-            "payment_rate_limited" =>
-                "Bạn thao tác quá nhanh. Vui lòng đợi một lát rồi thử lại.",
-            _ => string.Empty
-        };
-        return message.Length > 0;
-    }
-
     private void ShowBooking(BookingDetailDto booking)
     {
-        var vi = CultureInfo.GetCultureInfo("vi-VN");
         ListingTitleText = booking.ListingTitle;
         ListingAddressText = booking.ListingAddress;
-        AmountDisplayText = $"{booking.Amount.ToString("N0", vi)} đ";
+        AmountDisplayText = BookingDetailFormatter.FormatVnd(booking.Amount);
         TxnRefText = booking.TxnRef ?? "—";
-        CreatedAtText = booking.CreatedAt.ToLocalTime().ToString("dd/MM/yyyy HH:mm", CultureInfo.InvariantCulture);
-        ExpiresAtText = booking.ExpiresAt.ToLocalTime().ToString("dd/MM/yyyy HH:mm", CultureInfo.InvariantCulture);
-        StatusDisplayText = booking.Status switch
-        {
-            BookingStatus.PendingPayment => "Đang chờ thanh toán",
-            BookingStatus.Deposited => "Đã đặt cọc thành công",
-            BookingStatus.Cancelled when booking.PaymentStatus == PaymentStatus.Refunded => "Đã hoàn tiền",
-            BookingStatus.Cancelled => "Đã hủy",
-            BookingStatus.Expired => "Đã hết hạn",
-            _ => booking.Status.ToString()
-        };
-        StatusNoteText = booking.Status switch
-        {
-            BookingStatus.PendingPayment =>
-                "Hoàn tất thanh toán trước hạn để giữ phòng.",
-            BookingStatus.Deposited when booking.TxnRef?.StartsWith("demo-", StringComparison.OrdinalIgnoreCase) == true =>
-                "Bạn có thể kiểm tra thông tin và trạng thái tại chi tiết đặt cọc.",
-            BookingStatus.Deposited =>
-                "Chủ phòng đã được thông báo và sẽ liên hệ với bạn để hoàn tất nhận phòng.",
-            BookingStatus.Cancelled =>
-                "Lượt giữ chỗ đã bị hủy. Bạn có thể đặt cọc lại với một giao dịch mới.",
-            BookingStatus.Expired =>
-                "Đã hết thời gian giữ chỗ. Bạn có thể đặt cọc lại từ trang phòng.",
-            _ => string.Empty
-        };
-        PaymentStatusText = booking.PaymentStatus switch
-        {
-            null => "—",
-            PaymentStatus.Pending => "Chờ thanh toán",
-            PaymentStatus.Succeeded => "Thành công",
-            PaymentStatus.Failed => "Thất bại",
-            PaymentStatus.Expired => "Hết hạn",
-            PaymentStatus.Refunded => "Đã hoàn tiền",
-            _ => booking.PaymentStatus.ToString()!
-        };
+        CreatedAtText = BookingDetailFormatter.FormatLocalTimestamp(booking.CreatedAt);
+        ExpiresAtText = BookingDetailFormatter.FormatLocalTimestamp(booking.ExpiresAt);
+        StatusDisplayText = BookingDetailFormatter.FormatBookingStatus(booking.Status, booking.PaymentStatus);
+        StatusNoteText = BookingDetailFormatter.FormatBookingStatusNote(booking.Status, booking.TxnRef);
+        PaymentStatusText = BookingDetailFormatter.FormatPaymentStatus(booking.PaymentStatus);
         IsPendingPayment = booking.Status == BookingStatus.PendingPayment;
         Booking = booking;
     }

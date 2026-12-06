@@ -34,7 +34,7 @@ public sealed class PaymentReturnHandler(INavigationService navigationService)
 
         try
         {
-            await navigationService.GoToBookingDetailAsync(bookingId, paymentResult);
+            await navigationService.GoToBookingDetailReplacingPaymentFlowAsync(bookingId, paymentResult);
         }
         catch (Exception)
         {

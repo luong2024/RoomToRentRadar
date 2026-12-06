@@ -84,17 +84,17 @@ public sealed class BookingsController(
         Guid id,
         CancellationToken cancellationToken)
     {
-        var result = await bookingPaymentsUseCase.CancelPendingBookingAsync(
+        var result = await bookingPaymentsUseCase.CancelBookingAsync(
             User.GetUserId(),
             id,
             cancellationToken);
 
         return result.Outcome switch
         {
-            CancelDemoBookingOutcome.Cancelled => Ok(result.Booking!),
-            CancelDemoBookingOutcome.BookingNotFound =>
+            CancelBookingOutcome.Cancelled => Ok(result.Booking!),
+            CancelBookingOutcome.BookingNotFound =>
                 this.ToProblemResult(PaymentProblemFactory.BookingNotFoundProblem()),
-            CancelDemoBookingOutcome.CancellationNotAllowed =>
+            CancelBookingOutcome.CancellationNotAllowed =>
                 this.ToProblemResult(PaymentProblemFactory.PendingBookingCancellationNotAllowedProblem()),
             _ => throw new ArgumentOutOfRangeException(nameof(result.Outcome), result.Outcome, null)
         };
@@ -175,9 +175,11 @@ public sealed class BookingsController(
         => Ok(await bookingPaymentsUseCase.GetBookingsAsync(User.GetUserId(), cancellationToken));
 
     [HttpGet("{id:guid}")]
+    [EnableRateLimiting(PaymentsReadRateLimitPolicy.Name)]
     [ProducesResponseType(typeof(BookingDetailDto), StatusCodes.Status200OK, "application/json")]
     [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status401Unauthorized, "application/problem+json")]
     [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status404NotFound, "application/problem+json")]
+    [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status429TooManyRequests, "application/problem+json")]
     public async Task<ActionResult<BookingDetailDto>> GetBooking(
         Guid id,
         CancellationToken cancellationToken)

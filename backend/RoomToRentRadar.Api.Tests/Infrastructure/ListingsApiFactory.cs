@@ -21,6 +21,8 @@ public sealed class ListingsApiFactory : WebApplicationFactory<Program>
 
     public const string TestSePaySecretKey = "spsk_test_rtrr_0123456789abcdef";
 
+    public const string TestSePayIpnSecretKey = "spsk_ipn_test_9876543210fedcba";
+
     public const string TestSePayReturnBaseUrl = "https://localhost";
 
     private const string CreateNoUpdateTriggerSql =
@@ -75,6 +77,7 @@ public sealed class ListingsApiFactory : WebApplicationFactory<Program>
         builder.UseSetting("Payments:SePay:Environment", "sandbox");
         builder.UseSetting("Payments:SePay:MerchantId", TestSePayMerchantId);
         builder.UseSetting("Payments:SePay:SecretKey", TestSePaySecretKey);
+        builder.UseSetting("Payments:SePay:IpnSecretKey", TestSePayIpnSecretKey);
         builder.UseSetting("Payments:SePay:ReturnBaseUrl", TestSePayReturnBaseUrl);
         builder.UseSetting("Payments:WorkerEnabled", "false");
         builder.ConfigureTestServices(services =>

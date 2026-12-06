@@ -12,6 +12,16 @@ public static class PaymentsRateLimitPolicy
     public const string Name = "payments";
 }
 
+public static class PaymentsCallbackRateLimitPolicy
+{
+    public const string Name = "payments-callback";
+}
+
+public static class PaymentsReadRateLimitPolicy
+{
+    public const string Name = "payments-read";
+}
+
 public static class PaymentsRateLimitingExtensions
 {
     public static IServiceCollection AddPaymentsRateLimiting(this IServiceCollection services)
@@ -32,6 +42,38 @@ public static class PaymentsRateLimitingExtensions
                     _ => new FixedWindowRateLimiterOptions
                     {
                         PermitLimit = Math.Max(1, paymentsOptions.RateLimitPerMinute),
+                        Window = TimeSpan.FromMinutes(1),
+                        QueueLimit = 0
+                    });
+            });
+            rateLimiter.AddPolicy(PaymentsCallbackRateLimitPolicy.Name, context =>
+            {
+                var paymentsOptions = context.RequestServices
+                    .GetRequiredService<IOptions<PaymentsOptions>>()
+                    .Value;
+                var partitionKey = context.Connection.RemoteIpAddress?.ToString() ?? "unknown";
+                return RateLimitPartition.GetFixedWindowLimiter(
+                    partitionKey,
+                    _ => new FixedWindowRateLimiterOptions
+                    {
+                        PermitLimit = Math.Max(1, paymentsOptions.CallbackRateLimitPerMinute),
+                        Window = TimeSpan.FromMinutes(1),
+                        QueueLimit = 0
+                    });
+            });
+            rateLimiter.AddPolicy(PaymentsReadRateLimitPolicy.Name, context =>
+            {
+                var paymentsOptions = context.RequestServices
+                    .GetRequiredService<IOptions<PaymentsOptions>>()
+                    .Value;
+                var partitionKey = context.User.FindFirstValue(ClaimTypes.NameIdentifier)
+                    ?? context.Connection.RemoteIpAddress?.ToString()
+                    ?? "unknown";
+                return RateLimitPartition.GetFixedWindowLimiter(
+                    partitionKey,
+                    _ => new FixedWindowRateLimiterOptions
+                    {
+                        PermitLimit = Math.Max(1, paymentsOptions.ReadRateLimitPerMinute),
                         Window = TimeSpan.FromMinutes(1),
                         QueueLimit = 0
                     });

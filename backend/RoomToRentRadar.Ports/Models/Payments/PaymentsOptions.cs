@@ -13,4 +13,8 @@ public sealed class PaymentsOptions
     public int ExpirySweepBatchSize { get; set; } = 200;
 
     public int RateLimitPerMinute { get; set; } = 10;
+
+    public int CallbackRateLimitPerMinute { get; set; } = 120;
+
+    public int ReadRateLimitPerMinute { get; set; } = 60;
 }

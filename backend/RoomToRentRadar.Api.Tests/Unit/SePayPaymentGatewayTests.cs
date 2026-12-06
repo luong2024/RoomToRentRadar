@@ -1,5 +1,4 @@
 using System.Net;
-using System.Security.Cryptography;
 using System.Text;
 using Microsoft.Extensions.Configuration;
 using RoomToRentRadar.Infrastructure.Payments;
@@ -12,6 +11,7 @@ public sealed class SePayPaymentGatewayTests
 {
     private const string MerchantId = "SP-TEST-RTRR01";
     private const string SecretKey = "spsk_test_rtrr_0123456789abcdef";
+    private const string IpnSecretKey = "spsk_ipn_test_9876543210fedcba";
     private const string ReturnBaseUrl = "https://localhost";
 
     private static readonly Guid BookingId = new("11111111-2222-3333-4444-555555555555");
@@ -20,7 +20,7 @@ public sealed class SePayPaymentGatewayTests
     private static readonly DateTime ExpiresAtUtc = new(2026, 12, 1, 1, 15, 0, DateTimeKind.Utc);
 
     [Test]
-    public void BuildCheckout_SandboxWithoutPaymentMethod_ProducesExactOrderedFieldsAndBase64HmacSignature()
+    public void BuildCheckout_SandboxWithoutPaymentMethod_ProducesCanonicalOrderAndPrecomputedBase64HmacSignature()
     {
         var gateway = CreateGateway();
 
@@ -33,19 +33,9 @@ public sealed class SePayPaymentGatewayTests
             CreatedAtUtc,
             ExpiresAtUtc));
 
-        var expectedSigningString =
-            "merchant=SP-TEST-RTRR01,"
-            + "currency=VND,"
-            + "order_amount=5000000,"
-            + "operation=PURCHASE,"
-            + "order_description=Thanh toan dat coc phong 1111,"
-            + "order_invoice_number=0123456789abcdef0123,"
-            + "customer_id=aaaaaaaabbbbccccddddeeeeeeeeeeee,"
-            + "success_url=https://localhost/api/v1/payments/sepay/return?booking_id=11111111-2222-3333-4444-555555555555&result=success,"
-            + "error_url=https://localhost/api/v1/payments/sepay/return?booking_id=11111111-2222-3333-4444-555555555555&result=error,"
-            + "cancel_url=https://localhost/api/v1/payments/sepay/return?booking_id=11111111-2222-3333-4444-555555555555&result=cancel";
-        var expectedSignature = Convert.ToBase64String(
-            HMACSHA256.HashData(Encoding.UTF8.GetBytes(SecretKey), Encoding.UTF8.GetBytes(expectedSigningString)));
+        // Independently pre-computed Base64 HMAC-SHA256 over canonical SePay signedFields order:
+        // order_amount=5000000,merchant=SP-TEST-RTRR01,currency=VND,operation=PURCHASE,order_description=Thanh toan dat coc phong 1111,order_invoice_number=0123456789abcdef0123,customer_id=aaaaaaaabbbbccccddddeeeeeeeeeeee,success_url=https://localhost/api/v1/payments/sepay/return?booking_id=11111111-2222-3333-4444-555555555555&result=success,error_url=https://localhost/api/v1/payments/sepay/return?booking_id=11111111-2222-3333-4444-555555555555&result=error,cancel_url=https://localhost/api/v1/payments/sepay/return?booking_id=11111111-2222-3333-4444-555555555555&result=cancel
+        const string expectedSignature = "r0ytAeb3mLqUwvORJj0V3fIC7irsMwNsDxnrfQuyxZE=";
 
         Assert.Multiple(() =>
         {
@@ -56,9 +46,9 @@ public sealed class SePayPaymentGatewayTests
                 payload.FormFields.Keys.ToArray(),
                 Is.EqualTo(new[]
                 {
+                    "order_amount",
                     "merchant",
                     "currency",
-                    "order_amount",
                     "operation",
                     "order_description",
                     "order_invoice_number",
@@ -75,13 +65,14 @@ public sealed class SePayPaymentGatewayTests
     }
 
     [Test]
-    public void BuildCheckout_ProductionWithPaymentMethod_UsesProductionCheckoutUrlAndIncludesPaymentMethodInOrder()
+    public void BuildCheckout_ProductionWithCustomerIdAndPaymentMethod_LocksRelativeOrderAndPrecomputedSignature()
     {
         var gateway = new SePayPaymentGateway(new SePayOptions
         {
             Environment = SePayOptions.ProductionEnvironment,
             MerchantId = MerchantId,
             SecretKey = SecretKey,
+            IpnSecretKey = IpnSecretKey,
             PaymentMethod = "BANK_TRANSFER",
             ReturnBaseUrl = ReturnBaseUrl
         });
@@ -95,6 +86,10 @@ public sealed class SePayPaymentGatewayTests
             CreatedAtUtc,
             ExpiresAtUtc));
 
+        // Independently pre-computed Base64 HMAC-SHA256 with BOTH customer_id and payment_method:
+        // order_amount=3000000,merchant=SP-TEST-RTRR01,currency=VND,operation=PURCHASE,order_description=Deposit room,order_invoice_number=inv_2026_01,customer_id=aaaaaaaabbbbccccddddeeeeeeeeeeee,payment_method=BANK_TRANSFER,success_url=https://localhost/api/v1/payments/sepay/return?booking_id=11111111-2222-3333-4444-555555555555&result=success,error_url=https://localhost/api/v1/payments/sepay/return?booking_id=11111111-2222-3333-4444-555555555555&result=error,cancel_url=https://localhost/api/v1/payments/sepay/return?booking_id=11111111-2222-3333-4444-555555555555&result=cancel
+        const string expectedSignature = "G9TQ617eTx8WoafSLc9wj8wi9qb+yCClxbr3auWoHLM=";
+
         Assert.Multiple(() =>
         {
             Assert.That(payload.CheckoutUrl.ToString(), Is.EqualTo("https://pay.sepay.vn/v1/checkout/init"));
@@ -103,40 +98,38 @@ public sealed class SePayPaymentGatewayTests
                 payload.FormFields.Keys.ToArray(),
                 Is.EqualTo(new[]
                 {
+                    "order_amount",
                     "merchant",
                     "currency",
-                    "order_amount",
                     "operation",
                     "order_description",
-                    "payment_method",
                     "order_invoice_number",
                     "customer_id",
+                    "payment_method",
                     "success_url",
                     "error_url",
                     "cancel_url",
                     "signature"
                 }));
+            Assert.That(payload.FormFields["signature"], Is.EqualTo(expectedSignature));
         });
     }
 
     [Test]
-    public void SignFields_IgnoresDisallowedFieldsAndPreservesInsertionOrder()
+    public void TryVerifyIpn_CheckoutSecretKeyInsteadOfIpnSecretKey_RejectsWithSecretInvalid()
     {
         var gateway = CreateGateway();
-        var fields = new KeyValuePair<string, string>[]
+        const string json = """{"notification_type":"ORDER_PAID","order":{"order_amount":50000,"order_invoice_number":"txn_1"}}""";
+
+        var secretOnly = gateway.TryVerifySecretKey(SecretKey);
+        var verified = gateway.TryVerifyIpn(SecretKey, json, out _, out var isSecretValid);
+
+        Assert.Multiple(() =>
         {
-            new("merchant", MerchantId),
-            new("ignored_custom", "should_not_be_signed"),
-            new("order_amount", "100000"),
-            new("agreement_id", "agr_01")
-        };
-
-        var actual = gateway.SignFields(fields);
-        var expectedSigning = $"merchant={MerchantId},order_amount=100000,agreement_id=agr_01";
-        var expected = Convert.ToBase64String(
-            HMACSHA256.HashData(Encoding.UTF8.GetBytes(SecretKey), Encoding.UTF8.GetBytes(expectedSigning)));
-
-        Assert.That(actual, Is.EqualTo(expected));
+            Assert.That(secretOnly, Is.False);
+            Assert.That(verified, Is.False);
+            Assert.That(isSecretValid, Is.False);
+        });
     }
 
     [Test]
@@ -149,11 +142,22 @@ public sealed class SePayPaymentGatewayTests
             Assert.Throws<InvalidOperationException>(() => SePayOptions.Resolve(missingConfig, isDevelopment: false));
         });
 
+        var missingIpnSecret = new ConfigurationBuilder()
+            .AddInMemoryCollection(new Dictionary<string, string?>
+            {
+                ["Payments:SePay:MerchantId"] = MerchantId,
+                ["Payments:SePay:SecretKey"] = SecretKey,
+                ["Payments:SePay:ReturnBaseUrl"] = ReturnBaseUrl
+            })
+            .Build();
+        Assert.Throws<InvalidOperationException>(() => SePayOptions.Resolve(missingIpnSecret, isDevelopment: false));
+
         var invalidMethod = new ConfigurationBuilder()
             .AddInMemoryCollection(new Dictionary<string, string?>
             {
                 ["Payments:SePay:MerchantId"] = MerchantId,
                 ["Payments:SePay:SecretKey"] = SecretKey,
+                ["Payments:SePay:IpnSecretKey"] = IpnSecretKey,
                 ["Payments:SePay:ReturnBaseUrl"] = ReturnBaseUrl,
                 ["Payments:SePay:PaymentMethod"] = "BITCOIN"
             })
@@ -166,6 +170,7 @@ public sealed class SePayPaymentGatewayTests
                 ["Payments:SePay:Environment"] = "production",
                 ["Payments:SePay:MerchantId"] = MerchantId,
                 ["Payments:SePay:SecretKey"] = SecretKey,
+                ["Payments:SePay:IpnSecretKey"] = IpnSecretKey,
                 ["Payments:SePay:ReturnBaseUrl"] = "https://api.example.com/",
                 ["Payments:SePay:PaymentMethod"] = "napas_bank_transfer"
             })
@@ -174,6 +179,7 @@ public sealed class SePayPaymentGatewayTests
         Assert.Multiple(() =>
         {
             Assert.That(resolved.IsConfigured, Is.True);
+            Assert.That(resolved.IsIpnConfigured, Is.True);
             Assert.That(resolved.IsProduction, Is.True);
             Assert.That(resolved.CheckoutUrl, Is.EqualTo("https://pay.sepay.vn/v1/checkout/init"));
             Assert.That(resolved.ApiBaseUrl, Is.EqualTo("https://pgapi.sepay.vn"));
@@ -205,7 +211,7 @@ public sealed class SePayPaymentGatewayTests
             }
             """;
 
-        var verified = gateway.TryVerifyIpn(SecretKey, json, out var data, out var isSecretValid);
+        var verified = gateway.TryVerifyIpn(IpnSecretKey, json, out var data, out var isSecretValid);
 
         Assert.Multiple(() =>
         {
@@ -236,7 +242,7 @@ public sealed class SePayPaymentGatewayTests
             }
             """;
 
-        var verified = gateway.TryVerifyIpn(SecretKey, json, out var data, out var isSecretValid);
+        var verified = gateway.TryVerifyIpn(IpnSecretKey, json, out var data, out var isSecretValid);
 
         Assert.Multiple(() =>
         {
@@ -265,7 +271,7 @@ public sealed class SePayPaymentGatewayTests
             }
             """;
 
-        var verified = gateway.TryVerifyIpn(SecretKey, json, out _, out var isSecretValid);
+        var verified = gateway.TryVerifyIpn(IpnSecretKey, json, out _, out var isSecretValid);
 
         Assert.Multiple(() =>
         {
@@ -296,7 +302,7 @@ public sealed class SePayPaymentGatewayTests
     {
         var gateway = CreateGateway();
 
-        var verified = gateway.TryVerifyIpn(SecretKey, "{not-valid-json", out _, out var isSecretValid);
+        var verified = gateway.TryVerifyIpn(IpnSecretKey, "{not-valid-json", out _, out var isSecretValid);
 
         Assert.Multiple(() =>
         {
@@ -306,7 +312,7 @@ public sealed class SePayPaymentGatewayTests
     }
 
     [Test]
-    public async Task GetOrderStatusAsync_CapturedWithDecimalStringAmount_ReturnsCapturedStatusWithBasicAuth()
+    public async Task GetOrderStatusAsync_CapturedWithDecimalStringAmount_ReturnsFoundCapturedWithBasicAuth()
     {
         HttpRequestMessage? capturedRequest = null;
         const string json = """
@@ -335,7 +341,7 @@ public sealed class SePayPaymentGatewayTests
         }));
         var gateway = new SePayPaymentGateway(CreateOptions(), new StubHttpClientFactory(httpClient));
 
-        var status = await gateway.GetOrderStatusAsync("txn_captured_1", CancellationToken.None);
+        var result = await gateway.GetOrderStatusAsync("txn_captured_1", CancellationToken.None);
 
         var expectedAuth = Convert.ToBase64String(Encoding.UTF8.GetBytes($"{MerchantId}:{SecretKey}"));
         Assert.Multiple(() =>
@@ -346,16 +352,17 @@ public sealed class SePayPaymentGatewayTests
                 Is.EqualTo("https://pgapi-sandbox.sepay.vn/v1/order/detail/txn_captured_1"));
             Assert.That(capturedRequest.Headers.Authorization?.Scheme, Is.EqualTo("Basic"));
             Assert.That(capturedRequest.Headers.Authorization?.Parameter, Is.EqualTo(expectedAuth));
-            Assert.That(status, Is.Not.Null);
-            Assert.That(status!.TxnRef, Is.EqualTo("txn_captured_1"));
-            Assert.That(status.Amount, Is.EqualTo(300_000L));
-            Assert.That(status.IsCaptured, Is.True);
-            Assert.That(status.ProviderTransactionId, Is.EqualTo("tx-approved-42"));
+            Assert.That(result.Outcome, Is.EqualTo(PaymentOrderStatusOutcome.Found));
+            Assert.That(result.Status, Is.Not.Null);
+            Assert.That(result.Status!.TxnRef, Is.EqualTo("txn_captured_1"));
+            Assert.That(result.Status.Amount, Is.EqualTo(300_000L));
+            Assert.That(result.Status.IsCaptured, Is.True);
+            Assert.That(result.Status.ProviderTransactionId, Is.EqualTo("tx-approved-42"));
         });
     }
 
     [Test]
-    public async Task GetOrderStatusAsync_PendingOrder_ReturnsNotCaptured()
+    public async Task GetOrderStatusAsync_PendingOrder_ReturnsFoundNotCaptured()
     {
         const string json = """
             {
@@ -374,31 +381,52 @@ public sealed class SePayPaymentGatewayTests
             }));
         var gateway = new SePayPaymentGateway(CreateOptions(), new StubHttpClientFactory(httpClient));
 
-        var status = await gateway.GetOrderStatusAsync("txn_pending_1", CancellationToken.None);
+        var result = await gateway.GetOrderStatusAsync("txn_pending_1", CancellationToken.None);
 
         Assert.Multiple(() =>
         {
-            Assert.That(status, Is.Not.Null);
-            Assert.That(status!.IsCaptured, Is.False);
-            Assert.That(status.Amount, Is.EqualTo(500_000L));
-            Assert.That(status.ProviderTransactionId, Is.EqualTo("ord-100"));
+            Assert.That(result.Outcome, Is.EqualTo(PaymentOrderStatusOutcome.Found));
+            Assert.That(result.Status, Is.Not.Null);
+            Assert.That(result.Status!.IsCaptured, Is.False);
+            Assert.That(result.Status.Amount, Is.EqualTo(500_000L));
+            Assert.That(result.Status.ProviderTransactionId, Is.EqualTo("ord-100"));
         });
     }
 
     [Test]
-    public async Task GetOrderStatusAsync_NotFound_ReturnsNull()
+    public async Task GetOrderStatusAsync_NotFound_ReturnsNotFoundOutcome()
     {
         using var httpClient = new HttpClient(new StubHttpMessageHandler(_ =>
             new HttpResponseMessage(HttpStatusCode.NotFound)));
         var gateway = new SePayPaymentGateway(CreateOptions(), new StubHttpClientFactory(httpClient));
 
-        var status = await gateway.GetOrderStatusAsync("txn_missing", CancellationToken.None);
+        var result = await gateway.GetOrderStatusAsync("txn_missing", CancellationToken.None);
 
-        Assert.That(status, Is.Null);
+        Assert.Multiple(() =>
+        {
+            Assert.That(result.Outcome, Is.EqualTo(PaymentOrderStatusOutcome.NotFound));
+            Assert.That(result.Status, Is.Null);
+        });
     }
 
     [Test]
-    public async Task GetOrderStatusAsync_UnconfiguredGateway_ReturnsNullWithoutHttpCall()
+    public async Task GetOrderStatusAsync_ServerError_ReturnsProviderErrorOutcome()
+    {
+        using var httpClient = new HttpClient(new StubHttpMessageHandler(_ =>
+            new HttpResponseMessage(HttpStatusCode.InternalServerError)));
+        var gateway = new SePayPaymentGateway(CreateOptions(), new StubHttpClientFactory(httpClient));
+
+        var result = await gateway.GetOrderStatusAsync("txn_err", CancellationToken.None);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(result.Outcome, Is.EqualTo(PaymentOrderStatusOutcome.ProviderError));
+            Assert.That(result.Status, Is.Null);
+        });
+    }
+
+    [Test]
+    public async Task GetOrderStatusAsync_UnconfiguredGateway_ReturnsUnconfiguredWithoutHttpCall()
     {
         var called = false;
         using var httpClient = new HttpClient(new StubHttpMessageHandler(_ =>
@@ -408,11 +436,12 @@ public sealed class SePayPaymentGatewayTests
         }));
         var gateway = new SePayPaymentGateway(new SePayOptions(), new StubHttpClientFactory(httpClient));
 
-        var status = await gateway.GetOrderStatusAsync("txn_unconfigured", CancellationToken.None);
+        var result = await gateway.GetOrderStatusAsync("txn_unconfigured", CancellationToken.None);
 
         Assert.Multiple(() =>
         {
-            Assert.That(status, Is.Null);
+            Assert.That(result.Outcome, Is.EqualTo(PaymentOrderStatusOutcome.Unconfigured));
+            Assert.That(result.Status, Is.Null);
             Assert.That(called, Is.False);
         });
     }
@@ -422,6 +451,7 @@ public sealed class SePayPaymentGatewayTests
         Environment = SePayOptions.SandboxEnvironment,
         MerchantId = MerchantId,
         SecretKey = SecretKey,
+        IpnSecretKey = IpnSecretKey,
         ReturnBaseUrl = ReturnBaseUrl
     };
 

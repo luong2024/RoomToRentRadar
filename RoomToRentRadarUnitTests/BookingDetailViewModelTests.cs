@@ -1271,7 +1271,7 @@ public class BookingDetailViewModelTests
         Assert.Multiple(() =>
         {
             Assert.That(prompt.ConfirmationCount, Is.EqualTo(1));
-            Assert.That(prompt.Message, Does.Contain("hủy lượt đặt cọc"));
+            Assert.That(prompt.Message, Does.Contain("KHÔNG tự động hoàn lại tiền cọc"));
             Assert.That(client.CancelledPendingBookingIds, Is.EqualTo(new[] { BookingId }));
             Assert.That(client.CancelledBookingIds, Is.Empty);
             Assert.That(viewModel.IsDeposited, Is.False);

@@ -1,3 +1,4 @@
+using Microsoft.Extensions.Logging;
 using RoomToRentRadar.Ports.Inbound;
 using RoomToRentRadar.Ports.Models.Payments;
 using RoomToRentRadar.Ports.Outbound.Repositories;
@@ -15,11 +16,13 @@ namespace RoomToRentRadar.UseCases.Payments;
 /// transition is a conditional update.
 /// </summary>
 public sealed class PaymentCallbackService(
-    IPaymentGateway paymentGateway,
+    IPaymentIpnVerifier paymentIpnVerifier,
     IPaymentRepository paymentRepository,
     IBookingRepository bookingRepository,
     INotificationRepository notificationRepository,
-    IUnitOfWork unitOfWork) : IPaymentCallbackUseCase
+    IUnitOfWork unitOfWork,
+    IPaymentSettlement paymentSettlement,
+    ILogger<PaymentCallbackService> logger) : IPaymentCallbackUseCase
 {
     private const int MaximumFailureCodeLength = 20;
 
@@ -28,7 +31,7 @@ public sealed class PaymentCallbackService(
         string rawJsonBody,
         CancellationToken cancellationToken)
     {
-        if (!paymentGateway.TryVerifyIpn(providedSecretKey, rawJsonBody, out var ipn, out var isSecretValid))
+        if (!paymentIpnVerifier.TryVerifyIpn(providedSecretKey, rawJsonBody, out var ipn, out var isSecretValid))
         {
             return isSecretValid
                 ? new PaymentIpnResult(PaymentIpnOutcome.InvalidPayload, "Invalid IPN payload.")
@@ -41,9 +44,26 @@ public sealed class PaymentCallbackService(
             return new PaymentIpnResult(PaymentIpnOutcome.OrderNotFound, "Order not found.");
         }
 
-        if (state.Status is PaymentStatus.Succeeded or PaymentStatus.Failed or PaymentStatus.Expired
-            or PaymentStatus.Refunded)
+        if (state.Status == PaymentStatus.Succeeded)
         {
+            return AlreadyConfirmed();
+        }
+
+        if (state.Status is PaymentStatus.Failed or PaymentStatus.Expired or PaymentStatus.Refunded)
+        {
+            if (IsPaidEvent(ipn))
+            {
+                logger.LogWarning(
+                    "Paid IPN received after terminal payment state {PaymentStatus} for booking {BookingId} (payment {PaymentId}, txn {TxnRef}, providerTx {ProviderTransactionId}, amount {Amount}); manual reconciliation required.",
+                    state.Status,
+                    state.BookingId,
+                    state.PaymentId,
+                    ipn.TxnRef,
+                    ipn.ProviderTransactionId,
+                    ipn.Amount);
+                return PaidAfterTerminal();
+            }
+
             return AlreadyConfirmed();
         }
 
@@ -56,18 +76,19 @@ public sealed class PaymentCallbackService(
 
         if (IsPaidEvent(ipn))
         {
-            var paid = await PaymentSettlement.TryConfirmPaidAsync(
+            var outcome = await paymentSettlement.TryConfirmPaidAsync(
                 state,
                 ipn.ProviderTransactionId,
                 now,
-                paymentRepository,
-                bookingRepository,
-                notificationRepository,
-                unitOfWork,
                 cancellationToken);
-            return paid
-                ? new PaymentIpnResult(PaymentIpnOutcome.Confirmed, "Payment confirmed.")
-                : AlreadyConfirmed();
+            return outcome switch
+            {
+                PaymentSettlementOutcome.Settled =>
+                    new PaymentIpnResult(PaymentIpnOutcome.Confirmed, "Payment confirmed."),
+                PaymentSettlementOutcome.BookingAlreadyTerminal =>
+                    PaidAfterTerminal(),
+                _ => AlreadyConfirmed()
+            };
         }
 
         if (IsFailedOrCancelledEvent(ipn))
@@ -122,13 +143,9 @@ public sealed class PaymentCallbackService(
             var pending = await paymentRepository.FindLatestPendingByBookingIdAsync(bookingId, cancellationToken);
             if (pending is not null)
             {
-                await PaymentSettlement.TryVerifyAndConfirmFromGatewayAsync(
+                await paymentSettlement.TryVerifyAndConfirmFromGatewayAsync(
                     pending,
-                    paymentGateway,
-                    paymentRepository,
-                    bookingRepository,
-                    notificationRepository,
-                    unitOfWork,
+                    bypassCooldown: true,
                     cancellationToken);
             }
 
@@ -161,4 +178,7 @@ public sealed class PaymentCallbackService(
 
     private static PaymentIpnResult AlreadyConfirmed()
         => new(PaymentIpnOutcome.AlreadyConfirmed, "Order already confirmed.");
+
+    private static PaymentIpnResult PaidAfterTerminal()
+        => new(PaymentIpnOutcome.PaidAfterTerminal, "Payment received after booking reached a terminal state.");
 }

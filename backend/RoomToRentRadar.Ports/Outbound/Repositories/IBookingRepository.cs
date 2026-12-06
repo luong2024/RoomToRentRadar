@@ -49,10 +49,10 @@ public interface IBookingRepository
         CancellationToken cancellationToken);
 
     /// <summary>
-    /// Atomically cancels an owned pending-payment booking and marks its pending payments failed.
-    /// A false result leaves both tables unchanged.
+    /// Atomically cancels an owned pending-payment or deposited booking and marks any pending payments failed.
+    /// Succeeded payments are left untouched. A false result leaves both tables unchanged.
     /// </summary>
-    Task<bool> TryCancelPendingBookingAsync(
+    Task<bool> TryCancelActiveBookingAsync(
         Guid renterId,
         Guid bookingId,
         DateTime closedAtUtc,

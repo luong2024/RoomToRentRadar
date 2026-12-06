@@ -31,7 +31,9 @@ public static class RateLimitResponseWriter
         {
             TravelRateLimitPolicy.Name => TravelProblemFactory.RateLimitedProblem(),
             NearbyRateLimitPolicy.Name => NearbyProblemFactory.RateLimitedProblem(),
-            PaymentsRateLimitPolicy.Name => PaymentProblemFactory.RateLimitedProblem(),
+            PaymentsRateLimitPolicy.Name
+                or PaymentsCallbackRateLimitPolicy.Name
+                or PaymentsReadRateLimitPolicy.Name => PaymentProblemFactory.RateLimitedProblem(),
             _ => AuthProblemFactory.RateLimitedProblem()
         };
 

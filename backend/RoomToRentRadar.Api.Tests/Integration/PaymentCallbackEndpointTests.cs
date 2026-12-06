@@ -37,7 +37,12 @@ public sealed class PaymentCallbackEndpointTests
     public async Task OneTimeSetUp()
     {
         _factory = new ListingsApiFactory(services =>
-            services.Configure<PaymentsOptions>(options => options.RateLimitPerMinute = 1000));
+            services.Configure<PaymentsOptions>(options =>
+            {
+                options.RateLimitPerMinute = 1000;
+                options.CallbackRateLimitPerMinute = 1000;
+                options.ReadRateLimitPerMinute = 1000;
+            }));
         await _factory.InitializeDatabaseAsync();
         _webClient = _factory.CreateClient();
         _httpsClient = _factory.CreateClient(new WebApplicationFactoryClientOptions
@@ -161,6 +166,7 @@ public sealed class PaymentCallbackEndpointTests
 
     [TestCase(null)]
     [TestCase("a-different-secret")]
+    [TestCase(ListingsApiFactory.TestSePaySecretKey)]
     public async Task Ipn_InvalidOrMissingSecret_Returns401WithoutStateChange(string? secretKey)
     {
         var json = PaymentTestHelpers.CreateIpnJson(_checkout.TxnRef, _checkout.Amount);
@@ -315,7 +321,7 @@ public sealed class PaymentCallbackEndpointTests
     }
 
     [Test]
-    public async Task Ipn_AfterExpiry_ReturnsAlreadyConfirmedAndKeepsExpiredState()
+    public async Task Ipn_AfterExpiry_ReturnsPaidAfterTerminalAndKeepsExpiredState()
     {
         await using (var scope = _factory.Services.CreateAsyncScope())
         {
@@ -334,7 +340,7 @@ public sealed class PaymentCallbackEndpointTests
 
         using var response = await SendIpnAsync(_checkout.TxnRef, _checkout.Amount);
 
-        await AssertIpnAsync(response, "already_confirmed");
+        await AssertIpnAsync(response, "paid_after_terminal");
         await AssertPaymentStateAsync(PaymentStatus.Expired, BookingStatus.Expired);
         await using var verifyScope = _factory.Services.CreateAsyncScope();
         var verifyContext = verifyScope.ServiceProvider.GetRequiredService<AppDbContext>();
@@ -400,8 +406,13 @@ public sealed class PaymentCallbackEndpointTests
     {
         public bool IsConfigured => true;
 
+        public bool IsIpnConfigured => true;
+
         public PaymentCheckoutPayload BuildCheckout(PaymentRequest request)
             => throw new InvalidOperationException("Unexpected checkout call.");
+
+        public bool TryVerifySecretKey(string? providedSecretKey)
+            => throw new InvalidOperationException("Unexpected IPN secret check.");
 
         public bool TryVerifyIpn(
             string? providedSecretKey,
@@ -410,8 +421,10 @@ public sealed class PaymentCallbackEndpointTests
             out bool isSecretValid)
             => throw new InvalidOperationException("Unexpected IPN call.");
 
-        public Task<PaymentOrderStatus?> GetOrderStatusAsync(string txnRef, CancellationToken cancellationToken)
-            => Task.FromResult(status);
+        public Task<PaymentOrderStatusResult> GetOrderStatusAsync(string txnRef, CancellationToken cancellationToken)
+            => Task.FromResult(status is null
+                ? PaymentOrderStatusResult.NotFound()
+                : PaymentOrderStatusResult.Found(status));
     }
 
     private async Task<HttpResponseMessage> SendIpnAsync(

@@ -47,6 +47,9 @@ public static class InfrastructureServiceCollectionExtensions
             client.Timeout = TimeSpan.FromSeconds(5);
         });
         services.AddSingleton<IPaymentGateway, SePayPaymentGateway>();
+        services.AddSingleton<IPaymentCheckoutGateway>(sp => sp.GetRequiredService<IPaymentGateway>());
+        services.AddSingleton<IPaymentIpnVerifier>(sp => sp.GetRequiredService<IPaymentGateway>());
+        services.AddSingleton<IPaymentStatusReader>(sp => sp.GetRequiredService<IPaymentGateway>());
 
         services.Configure<GooglePlacesOptions>(configuration.GetSection(NearbyOptions.SectionName));
         services.Configure<OsmOverpassOptions>(configuration.GetSection(NearbyOptions.SectionName));

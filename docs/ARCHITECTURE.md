@@ -440,23 +440,28 @@ root (`AddDataAccess`, `AddUseCases`, `AddInfrastructure`).
   `POST /api/v1/bookings/{id:guid}/checkout` rebuilds the signed SePay `DepositCheckoutDto` for an
   owned unexpired `PendingPayment` booking (404 `booking_not_found`, 409 `booking_not_payable` /
   `booking_expired`, 503 `payment_provider_unavailable`);
-  `POST /api/v1/bookings/{id:guid}/cancel` cancels an owned `PendingPayment` or `Deposited` booking
-  in all environments, releasing the listing hold immediately (marking pending payments `Failed` and
-  leaving succeeded payments unchanged; 404 `booking_not_found`, 409
-  `booking_cancellation_not_allowed`);
-  `GET /api/v1/bookings/{id:guid}` returns `BookingDetailDto` to the renter (404 `booking_not_found`)
-  and, for non-demo `PendingPayment` bookings, performs best-effort active server-to-server
-  verification against SePay's `GET /v1/order/detail/{txnRef}` API to transition captured orders to
-  `Deposited` immediately.
-  `GET /api/v1/payments/sepay/return` verifies booking existence, performs the same best-effort
-  server-to-server SePay Order Detail verification (`GET /v1/order/detail/{txnRef}`) when
-  `result=success` (never trusting the query string alone), and redirects (302) to the app deep link
-  with `result=processing` (`success`), `result=cancelled` (`cancel`), or `result=invalid` (`error`
-  or unknown booking). `POST /api/v1/payments/sepay/ipn` is the primary state-changing webhook
-  callback: it verifies the `X-Secret-Key` header in constant time (401 `invalid_payment_secret`
-  when missing/invalid), parses the SePay JSON webhook (400 `invalid_payment_payload` when
-  malformed), and answers 200 `{ success: true, status, message }` across `confirmed`,
-  `already_confirmed`, `order_not_found`, `amount_mismatch`, and `ignored`.
+  `POST /api/v1/bookings/{id:guid}/cancel` (`IBookingPaymentsUseCase.CancelBookingAsync`) cancels
+  an owned `PendingPayment` or `Deposited` booking in all environments, releasing the listing hold
+  immediately (marking pending payments `Failed` and leaving succeeded payments unchanged; 404
+  `booking_not_found`, 409 `booking_cancellation_not_allowed`);
+  `GET /api/v1/bookings/{id:guid}` (rate-limited via `PaymentsReadRateLimitPolicy`, default 60/min
+  per user) returns `BookingDetailDto` to the renter (404 `booking_not_found`) and, for non-demo
+  `PendingPayment` bookings, performs best-effort active server-to-server verification against
+  SePay's `GET /v1/order/detail/{txnRef}` API (subject to a 3-second per-booking cooldown) to
+  transition captured orders to `Deposited` immediately.
+  `GET /api/v1/payments/sepay/return` (IP rate-limited via `PaymentsCallbackRateLimitPolicy`,
+  default 120/min) verifies booking existence, performs the same best-effort server-to-server SePay
+  Order Detail verification (`GET /v1/order/detail/{txnRef}`) when `result=success` (never trusting
+  the query string alone), and redirects (302) to the app deep link with `result=processing`
+  (`success`), `result=cancelled` (`cancel`), or `result=invalid` (`error` or unknown booking).
+  `POST /api/v1/payments/sepay/ipn` (IP rate-limited via `PaymentsCallbackRateLimitPolicy`, 64 KiB
+  body limit) is the primary state-changing webhook callback: it verifies the `X-Secret-Key` header
+  against the dedicated `Payments:SePay:IpnSecretKey` in constant time **before** reading the body
+  (401 `invalid_payment_secret` when missing/invalid), parses the SePay JSON webhook (400
+  `invalid_payment_payload` when malformed), and answers 200 `{ success: true, status, message }`
+  across `confirmed`, `already_confirmed`, `paid_after_terminal` (paid IPN received after the
+  booking/payment already reached a terminal non-succeeded state, logged for manual reconciliation),
+  `order_not_found`, `amount_mismatch`, and `ignored`.
   Callbacks are rejected with 400 `invalid_payment_callback` unless the request is HTTPS or the host
   is Development.
 - States: `BookingStatus` = `PendingPayment` → `Deposited` | `Cancelled` | `Expired`;
@@ -478,12 +483,13 @@ root (`AddDataAccess`, `AddUseCases`, `AddInfrastructure`).
   `PaymentExpiryWorker` (Infrastructure) sweeps due bookings every
   `Payments:ExpirySweepIntervalMinutes` (default 1, batch `ExpirySweepBatchSize`) through
   `IPaymentExpiryUseCase`; `Payments:WorkerEnabled=false` disables it.
-- SePay signing & IPN verification (`Infrastructure/Payments`): checkout fields (`merchant`,
-  `currency=VND`, integer VND `order_amount`, `operation=PURCHASE`, `order_description`, optional
-  `payment_method`, `order_invoice_number`, `customer_id`, `success_url`, `error_url`, `cancel_url`)
-  stay in exact insertion order, formatted as `key=value` without URL encoding, joined with `,`, and
-  signed with Base64 HMAC-SHA256 using `SecretKey`. Credentials come from `Payments:SePay`
-  (`Environment` default `sandbox`, `MerchantId`, `SecretKey`, `PaymentMethod` default empty,
+- SePay signing & IPN verification (`Infrastructure/Payments`): checkout fields use SePay's exact
+  canonical `signedFields` order (`order_amount`, `merchant`, `currency=VND`, `operation=PURCHASE`,
+  `order_description`, `order_invoice_number`, `customer_id`, `payment_method`, `success_url`,
+  `error_url`, `cancel_url`, omitting null/empty values), formatted as `key=value` without URL
+  encoding, joined with `,`, and signed with Base64 HMAC-SHA256 using `SecretKey`. Credentials come
+  from `Payments:SePay` (`Environment` default `sandbox`, `MerchantId`, `SecretKey`, dedicated
+  `IpnSecretKey`, `PaymentMethod` default empty,
   `ReturnBaseUrl`, `AppReturnUrl` default `roomtoradar://payment/return`) via user-secrets or
   `Payments__SePay__*` environment variables;
   missing credentials fail startup outside Development, and Development checkout answers 503

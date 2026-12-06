@@ -31,6 +31,8 @@ public sealed class SePayOptions
 
     public string SecretKey { get; init; } = string.Empty;
 
+    public string IpnSecretKey { get; init; } = string.Empty;
+
     public string PaymentMethod { get; init; } = string.Empty;
 
     public string ReturnBaseUrl { get; init; } = string.Empty;
@@ -48,6 +50,8 @@ public sealed class SePayOptions
         !string.IsNullOrWhiteSpace(MerchantId)
         && !string.IsNullOrWhiteSpace(SecretKey)
         && !string.IsNullOrWhiteSpace(ReturnBaseUrl);
+
+    public bool IsIpnConfigured => !string.IsNullOrWhiteSpace(IpnSecretKey);
 
     /// <summary>
     /// Reads <c>Payments:SePay</c> settings. Outside development missing merchant
@@ -68,6 +72,7 @@ public sealed class SePayOptions
 
         var merchantId = configuration[$"{SectionName}:MerchantId"]?.Trim() ?? string.Empty;
         var secretKey = configuration[$"{SectionName}:SecretKey"]?.Trim() ?? string.Empty;
+        var ipnSecretKey = configuration[$"{SectionName}:IpnSecretKey"]?.Trim() ?? string.Empty;
         var rawPaymentMethod = configuration[$"{SectionName}:PaymentMethod"]?.Trim() ?? string.Empty;
         var paymentMethod = string.IsNullOrWhiteSpace(rawPaymentMethod)
             ? string.Empty
@@ -86,6 +91,7 @@ public sealed class SePayOptions
             Environment = environment,
             MerchantId = merchantId,
             SecretKey = secretKey,
+            IpnSecretKey = ipnSecretKey,
             PaymentMethod = paymentMethod,
             ReturnBaseUrl = returnBaseUrl,
             AppReturnUrl = string.IsNullOrWhiteSpace(appReturnUrl) ? DefaultAppReturnUrl : appReturnUrl
@@ -96,15 +102,15 @@ public sealed class SePayOptions
             throw new InvalidOperationException($"{SectionName}:AppReturnUrl must be an absolute URL.");
         }
 
-        if (!options.IsConfigured)
+        if (!options.IsConfigured || (!isDevelopment && !options.IsIpnConfigured))
         {
             if (!isDevelopment)
             {
                 throw new InvalidOperationException(
-                    $"{SectionName}:MerchantId, {SectionName}:SecretKey and {SectionName}:ReturnBaseUrl are required. "
+                    $"{SectionName}:MerchantId, {SectionName}:SecretKey, {SectionName}:IpnSecretKey and {SectionName}:ReturnBaseUrl are required. "
                     + $"Configure them with 'dotnet user-secrets set \"{SectionName}:MerchantId\" \"<merchant>\" "
-                    + "--project backend/RoomToRentRadar.Api' (and SecretKey/ReturnBaseUrl) or the "
-                    + "Payments__SePay__MerchantId / Payments__SePay__SecretKey / Payments__SePay__ReturnBaseUrl "
+                    + "--project backend/RoomToRentRadar.Api' (and SecretKey/IpnSecretKey/ReturnBaseUrl) or the "
+                    + "Payments__SePay__MerchantId / Payments__SePay__SecretKey / Payments__SePay__IpnSecretKey / Payments__SePay__ReturnBaseUrl "
                     + "environment variables.");
             }
 

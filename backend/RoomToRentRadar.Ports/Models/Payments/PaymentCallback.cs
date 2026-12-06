@@ -21,10 +21,44 @@ public sealed record PaymentOrderStatus(
     bool IsCaptured,
     string? ProviderTransactionId);
 
+public enum PaymentOrderStatusOutcome
+{
+    Found,
+    NotFound,
+    Unconfigured,
+    ProviderError
+}
+
+public sealed record PaymentOrderStatusResult(
+    PaymentOrderStatusOutcome Outcome,
+    PaymentOrderStatus? Status)
+{
+    public static PaymentOrderStatusResult Found(PaymentOrderStatus status)
+        => new(PaymentOrderStatusOutcome.Found, status);
+
+    public static PaymentOrderStatusResult NotFound()
+        => new(PaymentOrderStatusOutcome.NotFound, null);
+
+    public static PaymentOrderStatusResult Unconfigured()
+        => new(PaymentOrderStatusOutcome.Unconfigured, null);
+
+    public static PaymentOrderStatusResult ProviderError()
+        => new(PaymentOrderStatusOutcome.ProviderError, null);
+}
+
+public enum PaymentSettlementOutcome
+{
+    Settled,
+    AlreadySettled,
+    BookingAlreadyTerminal,
+    NotCaptured
+}
+
 public enum PaymentIpnOutcome
 {
     Confirmed,
     AlreadyConfirmed,
+    PaidAfterTerminal,
     InvalidSecret,
     InvalidPayload,
     OrderNotFound,

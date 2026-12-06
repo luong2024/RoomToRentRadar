@@ -12,9 +12,8 @@ namespace RoomToRentRadar.UseCases.Payments;
 public sealed class BookingCheckoutService(
     IBookingRepository bookingRepository,
     IPaymentRepository paymentRepository,
-    INotificationRepository notificationRepository,
-    IUnitOfWork unitOfWork,
-    IPaymentGateway paymentGateway,
+    IPaymentCheckoutGateway paymentCheckoutGateway,
+    IPaymentSettlement paymentSettlement,
     IOptions<PaymentsOptions> options) : IBookingPaymentsUseCase
 {
     public Task<CreateBookingResult> CreateBookingAsync(
@@ -61,7 +60,7 @@ public sealed class BookingCheckoutService(
             : CancelDemoBookingResult.Success(booking);
     }
 
-    public async Task<CancelDemoBookingResult> CancelPendingBookingAsync(
+    public async Task<CancelBookingResult> CancelBookingAsync(
         Guid renterId,
         Guid bookingId,
         CancellationToken cancellationToken)
@@ -69,24 +68,24 @@ public sealed class BookingCheckoutService(
         var row = await bookingRepository.GetDetailAsync(bookingId, renterId, cancellationToken);
         if (row is null)
         {
-            return CancelDemoBookingResult.Failure(CancelDemoBookingOutcome.BookingNotFound);
+            return CancelBookingResult.Failure(CancelBookingOutcome.BookingNotFound);
         }
 
         if (row.Status is not (BookingStatus.PendingPayment or BookingStatus.Deposited))
         {
-            return CancelDemoBookingResult.Failure(CancelDemoBookingOutcome.CancellationNotAllowed);
+            return CancelBookingResult.Failure(CancelBookingOutcome.CancellationNotAllowed);
         }
 
-        if (!await bookingRepository.TryCancelPendingBookingAsync(
+        if (!await bookingRepository.TryCancelActiveBookingAsync(
             renterId, bookingId, DateTime.UtcNow, cancellationToken))
         {
-            return CancelDemoBookingResult.Failure(CancelDemoBookingOutcome.CancellationNotAllowed);
+            return CancelBookingResult.Failure(CancelBookingOutcome.CancellationNotAllowed);
         }
 
         var booking = await GetBookingAsync(renterId, bookingId, cancellationToken);
         return booking is null
-            ? CancelDemoBookingResult.Failure(CancelDemoBookingOutcome.BookingNotFound)
-            : CancelDemoBookingResult.Success(booking);
+            ? CancelBookingResult.Failure(CancelBookingOutcome.BookingNotFound)
+            : CancelBookingResult.Success(booking);
     }
 
     public async Task<ResumeBookingCheckoutResult> ResumeCheckoutAsync(
@@ -112,12 +111,12 @@ public sealed class BookingCheckoutService(
             return ResumeBookingCheckoutResult.Failure(ResumeBookingCheckoutOutcome.BookingExpired);
         }
 
-        if (!paymentGateway.IsConfigured)
+        if (!paymentCheckoutGateway.IsConfigured)
         {
             return ResumeBookingCheckoutResult.Failure(ResumeBookingCheckoutOutcome.PaymentUnavailable);
         }
 
-        var payload = paymentGateway.BuildCheckout(new PaymentRequest(
+        var payload = paymentCheckoutGateway.BuildCheckout(new PaymentRequest(
             row.BookingId,
             renterId,
             row.TxnRef,
@@ -178,7 +177,7 @@ public sealed class BookingCheckoutService(
             return CreateBookingResult.Failure(CreateBookingOutcome.ListingAlreadyReserved);
         }
 
-        if (!simulatePayment && !paymentGateway.IsConfigured)
+        if (!simulatePayment && !paymentCheckoutGateway.IsConfigured)
         {
             return CreateBookingResult.Failure(CreateBookingOutcome.PaymentUnavailable);
         }
@@ -217,7 +216,7 @@ public sealed class BookingCheckoutService(
         IReadOnlyDictionary<string, string>? checkoutFields = null;
         if (!simulatePayment)
         {
-            var payload = paymentGateway.BuildCheckout(new PaymentRequest(
+            var payload = paymentCheckoutGateway.BuildCheckout(new PaymentRequest(
                 bookingId,
                 renterId,
                 payment.TxnRef,
@@ -269,19 +268,14 @@ public sealed class BookingCheckoutService(
     {
         var row = await bookingRepository.GetDetailAsync(bookingId, renterId, cancellationToken);
         if (row is { Status: BookingStatus.PendingPayment, PaymentStatus: PaymentStatus.Pending, TxnRef: { Length: > 0 } txnRef }
-            && !txnRef.StartsWith("demo-", StringComparison.OrdinalIgnoreCase)
-            && paymentGateway.IsConfigured)
+            && !txnRef.StartsWith("demo-", StringComparison.OrdinalIgnoreCase))
         {
             var state = await paymentRepository.FindByTxnRefAsync(txnRef, cancellationToken);
             if (state is not null
-                && await PaymentSettlement.TryVerifyAndConfirmFromGatewayAsync(
+                && await paymentSettlement.TryVerifyAndConfirmFromGatewayAsync(
                     state,
-                    paymentGateway,
-                    paymentRepository,
-                    bookingRepository,
-                    notificationRepository,
-                    unitOfWork,
-                    cancellationToken))
+                    bypassCooldown: false,
+                    cancellationToken) == PaymentSettlementOutcome.Settled)
             {
                 row = await bookingRepository.GetDetailAsync(bookingId, renterId, cancellationToken);
             }

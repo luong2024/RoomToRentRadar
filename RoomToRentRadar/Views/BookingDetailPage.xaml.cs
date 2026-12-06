@@ -18,7 +18,8 @@ public partial class BookingDetailPage : ContentPage
         base.OnAppearing();
         _model.PropertyChanged -= OnViewModelPropertyChanged;
         _model.PropertyChanged += OnViewModelPropertyChanged;
-        if (_model.State == BookingDetailState.Initial && _model.LoadCommand.CanExecute(null))
+        if ((_model.State == BookingDetailState.Initial || _model.IsPendingPayment)
+            && _model.LoadCommand.CanExecute(null))
         {
             _model.LoadCommand.Execute(null);
         }

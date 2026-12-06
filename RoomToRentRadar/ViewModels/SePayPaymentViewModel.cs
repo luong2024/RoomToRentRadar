@@ -3,6 +3,7 @@ using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using RoomToRentRadar.Constants;
 using RoomToRentRadar.Services.Api;
+using RoomToRentRadar.Services.ErrorHandling;
 using RoomToRentRadar.Services.Navigation;
 using RoomToRentRadar.Services.Payments;
 using RoomToRentRadar.Shared.Payments;
@@ -18,6 +19,7 @@ public partial class SePayPaymentViewModel : ObservableObject, IQueryAttributabl
     private readonly IBookingPaymentsApiClient _paymentsApiClient;
     private readonly INavigationService _navigationService;
     private readonly PaymentReturnHandler _paymentReturnHandler;
+    private readonly IErrorHandler _errorHandler;
 
     private CancellationTokenSource? _pollCancellation;
     private int _completed;
@@ -37,12 +39,14 @@ public partial class SePayPaymentViewModel : ObservableObject, IQueryAttributabl
         ISePayCheckoutStore checkoutStore,
         IBookingPaymentsApiClient paymentsApiClient,
         INavigationService navigationService,
-        PaymentReturnHandler paymentReturnHandler)
+        PaymentReturnHandler paymentReturnHandler,
+        IErrorHandler errorHandler)
     {
         _checkoutStore = checkoutStore;
         _paymentsApiClient = paymentsApiClient;
         _navigationService = navigationService;
         _paymentReturnHandler = paymentReturnHandler;
+        _errorHandler = errorHandler;
         ErrorMessage = string.Empty;
     }
 
@@ -106,7 +110,7 @@ public partial class SePayPaymentViewModel : ObservableObject, IQueryAttributabl
             return false;
         }
 
-        _ = HandleReturnUriAsync(uri);
+        _ = HandleReturnUriSafeAsync(uri);
         return true;
     }
 
@@ -125,17 +129,20 @@ public partial class SePayPaymentViewModel : ObservableObject, IQueryAttributabl
         StopPolling();
         RemoveStoredSession();
 
-        try
-        {
-            await _navigationService.GoBackAsync();
-        }
-        catch (Exception)
-        {
-            // Continue opening the booking detail even if the payment page was already popped.
-        }
-
         await _paymentReturnHandler.HandleAsync(uri);
         return true;
+    }
+
+    private async Task HandleReturnUriSafeAsync(Uri uri)
+    {
+        try
+        {
+            await HandleReturnUriAsync(uri);
+        }
+        catch (Exception ex)
+        {
+            _errorHandler.HandleError(ex);
+        }
     }
 
     public void OnWebNavigated(bool succeeded)
@@ -258,13 +265,11 @@ public partial class SePayPaymentViewModel : ObservableObject, IQueryAttributabl
 
         try
         {
-            await _navigationService.GoBackAsync();
+            await _navigationService.GoToBookingDetailReplacingPaymentFlowAsync(bookingId);
         }
-        catch (Exception)
+        catch (Exception ex)
         {
-            // Continue opening the booking detail even if the payment page was already popped.
+            _errorHandler.HandleError(ex);
         }
-
-        await _navigationService.GoToBookingDetailAsync(bookingId);
     }
 }

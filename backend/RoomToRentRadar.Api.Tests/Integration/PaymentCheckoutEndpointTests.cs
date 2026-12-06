@@ -43,7 +43,12 @@ public sealed class PaymentCheckoutEndpointTests
     public async Task OneTimeSetUp()
     {
         _factory = new ListingsApiFactory(services =>
-            services.Configure<PaymentsOptions>(options => options.RateLimitPerMinute = 1000));
+            services.Configure<PaymentsOptions>(options =>
+            {
+                options.RateLimitPerMinute = 1000;
+                options.CallbackRateLimitPerMinute = 1000;
+                options.ReadRateLimitPerMinute = 1000;
+            }));
         await _factory.InitializeDatabaseAsync();
         _client = _factory.CreateClient();
         // Isolate the environment/credentials from the existing SePay test host.
@@ -1011,10 +1016,11 @@ public sealed class PaymentCheckoutEndpointTests
         // Act: use the configured merchant host for a valid signed callback to the same database.
         using var response = await _client.SendAsync(ipnRequest);
 
-        // Assert: the terminal guard precedes amount validation, so even that callback is already confirmed.
+        // Assert: the terminal guard precedes amount validation; paid IPN reports paid_after_terminal, cancel reports already_confirmed.
         Assert.That(response.StatusCode, Is.EqualTo(HttpStatusCode.OK));
         var payload = await response.Content.ReadFromJsonAsync<SePayIpnResponse>(ApiJson.Options);
-        Assert.That(payload!.Status, Is.EqualTo("already_confirmed"));
+        var expectedStatus = notificationType == "ORDER_PAID" ? "paid_after_terminal" : "already_confirmed";
+        Assert.That(payload!.Status, Is.EqualTo(expectedStatus));
         Assert.That(await ReadCancellationSnapshotAsync(checkout.BookingId), Is.EqualTo(before));
         await AssertPaymentRowCountsAsync(1);
     }
@@ -1549,8 +1555,13 @@ public sealed class PaymentCheckoutEndpointTests
     {
         public bool IsConfigured => throw new InvalidOperationException("Demo must not inspect the gateway.");
 
+        public bool IsIpnConfigured => throw new InvalidOperationException("Demo must not inspect the gateway.");
+
         public PaymentCheckoutPayload BuildCheckout(PaymentRequest request)
             => throw new InvalidOperationException("Demo must not build a gateway checkout payload.");
+
+        public bool TryVerifySecretKey(string? providedSecretKey)
+            => throw new InvalidOperationException("Demo must not invoke callbacks.");
 
         public bool TryVerifyIpn(
             string? providedSecretKey,
@@ -1572,9 +1583,9 @@ public sealed class PaymentCheckoutEndpointTests
             throw new InvalidOperationException("Demo cancellation must not run outside Development.");
         }
 
-        public Task<CancelDemoBookingResult> CancelPendingBookingAsync(
+        public Task<CancelBookingResult> CancelBookingAsync(
             Guid renterId, Guid bookingId, CancellationToken cancellationToken)
-            => throw new InvalidOperationException("Unexpected pending booking cancellation.");
+            => throw new InvalidOperationException("Unexpected booking cancellation.");
 
         public Task<CreateBookingResult> CreateDemoBookingAsync(
             Guid renterId, Guid listingId, CancellationToken cancellationToken)

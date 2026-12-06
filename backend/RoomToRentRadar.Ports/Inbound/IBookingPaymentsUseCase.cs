@@ -35,9 +35,9 @@ public interface IBookingPaymentsUseCase
         CancellationToken cancellationToken);
 
     /// <summary>
-    /// Cancels an owned pending-payment booking in any environment, releasing the listing hold immediately.
+    /// Cancels an owned pending-payment or deposited booking in any environment, releasing the listing hold immediately.
     /// </summary>
-    Task<CancelDemoBookingResult> CancelPendingBookingAsync(
+    Task<CancelBookingResult> CancelBookingAsync(
         Guid renterId,
         Guid bookingId,
         CancellationToken cancellationToken);

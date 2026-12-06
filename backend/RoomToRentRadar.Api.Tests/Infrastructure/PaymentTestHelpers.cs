@@ -52,7 +52,7 @@ public static class PaymentTestHelpers
 
     public static HttpRequestMessage CreateIpnRequest(
         string rawJsonBody,
-        string? secretKey = ListingsApiFactory.TestSePaySecretKey,
+        string? secretKey = ListingsApiFactory.TestSePayIpnSecretKey,
         string requestUri = IpnPath)
     {
         var request = new HttpRequestMessage(HttpMethod.Post, requestUri)

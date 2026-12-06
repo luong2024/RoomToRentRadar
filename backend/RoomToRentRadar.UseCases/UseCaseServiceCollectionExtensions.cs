@@ -23,6 +23,7 @@ public static class UseCaseServiceCollectionExtensions
         services.AddScoped<INotificationsUseCase, NotificationsService>();
         services.AddScoped<IBookingPaymentsUseCase, BookingCheckoutService>();
         services.AddScoped<IPaymentCallbackUseCase, PaymentCallbackService>();
+        services.AddScoped<IPaymentSettlement, PaymentSettlement>();
         services.AddScoped<IPaymentExpiryUseCase, PaymentExpiryService>();
         services.AddScoped<ISavedSearchesUseCase, SavedSearchService>();
         services.AddScoped<ISavedSearchAlertUseCase, SavedSearchAlertEvaluator>();

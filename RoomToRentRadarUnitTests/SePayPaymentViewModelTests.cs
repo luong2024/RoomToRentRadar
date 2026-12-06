@@ -1,5 +1,6 @@
 using RoomToRentRadar.Models;
 using RoomToRentRadar.Services.Api;
+using RoomToRentRadar.Services.ErrorHandling;
 using RoomToRentRadar.Services.Navigation;
 using RoomToRentRadar.Services.Payments;
 using RoomToRentRadar.Shared.Payments;
@@ -169,7 +170,7 @@ public class SePayPaymentViewModelTests
     [TestCase("processing")]
     [TestCase("cancelled")]
     [TestCase("invalid")]
-    public async Task HandleReturnUriAsync_WhenReturnLink_CleansStoreGoesBackAndDelegatesToReturnHandler(
+    public async Task HandleReturnUriAsync_WhenReturnLink_CleansStoreAndDelegatesToReturnHandler(
         string resultHint)
     {
         var store = new SePayCheckoutStore();
@@ -186,10 +187,10 @@ public class SePayPaymentViewModelTests
         {
             Assert.That(handled, Is.True);
             Assert.That(store.TryGet(BookingId, out _), Is.False);
-            Assert.That(navigation.GoBackCount, Is.EqualTo(1));
-            Assert.That(navigation.BookingDetailCalls, Has.Count.EqualTo(1));
-            Assert.That(navigation.BookingDetailCalls[0].BookingId, Is.EqualTo(BookingId));
-            Assert.That(navigation.BookingDetailCalls[0].PaymentResult, Is.EqualTo(resultHint));
+            Assert.That(navigation.GoBackCount, Is.Zero);
+            Assert.That(navigation.ReplacingPaymentFlowCalls, Has.Count.EqualTo(1));
+            Assert.That(navigation.ReplacingPaymentFlowCalls[0].BookingId, Is.EqualTo(BookingId));
+            Assert.That(navigation.ReplacingPaymentFlowCalls[0].PaymentResult, Is.EqualTo(resultHint));
         });
     }
 
@@ -211,41 +212,40 @@ public class SePayPaymentViewModelTests
         {
             Assert.That(first, Is.True);
             Assert.That(second, Is.True);
-            Assert.That(navigation.GoBackCount, Is.EqualTo(1));
-            Assert.That(navigation.BookingDetailCalls, Has.Count.EqualTo(1));
+            Assert.That(navigation.GoBackCount, Is.Zero);
+            Assert.That(navigation.ReplacingPaymentFlowCalls, Has.Count.EqualTo(1));
         });
     }
 
     [Test]
-    public async Task HandleReturnUriAsync_WhenGoBackThrows_StillOpensBookingDetail()
+    public async Task Polling_WhenNavigationThrows_ReportsErrorToErrorHandler()
     {
         var store = new SePayCheckoutStore();
         store.Set(BookingId, CreateSession());
-        var navigation = new FakeNavigationService
-        {
-            GoBackException = new InvalidOperationException("Already popped.")
-        };
-        var viewModel = CreateViewModel(store, navigation: navigation);
-        viewModel.PollInterval = TimeSpan.FromMinutes(5);
-        ApplyBookingId(viewModel, BookingId);
+        var errorReported = new TaskCompletionSource<Exception>(TaskCreationOptions.RunContinuationsAsynchronously);
+        var errorHandler = new FakeErrorHandler { OnError = ex => errorReported.TrySetResult(ex) };
+        var navException = new InvalidOperationException("Navigation stack busy.");
+        var navigation = new FakeNavigationService { ReplacingPaymentFlowException = navException };
+        var paymentsClient = new FakeBookingPaymentsApiClient();
+        paymentsClient.EnqueueResult(CreateBooking(BookingStatus.Deposited, PaymentStatus.Succeeded));
 
-        var returnUri = new Uri($"roomtoradar://payment/return?booking_id={BookingId}&result=cancelled");
-        var handled = await viewModel.HandleReturnUriAsync(returnUri);
+        var viewModel = CreateViewModel(store, paymentsClient, navigation, errorHandler);
+        viewModel.PollInterval = TimeSpan.FromMilliseconds(10);
+
+        ApplyBookingId(viewModel, BookingId);
+        var reported = await errorReported.Task.WaitAsync(TimeSpan.FromSeconds(5));
 
         Assert.Multiple(() =>
         {
-            Assert.That(handled, Is.True);
+            Assert.That(reported, Is.SameAs(navException));
             Assert.That(store.TryGet(BookingId, out _), Is.False);
-            Assert.That(navigation.BookingDetailCalls, Has.Count.EqualTo(1));
-            Assert.That(navigation.BookingDetailCalls[0].BookingId, Is.EqualTo(BookingId));
-            Assert.That(navigation.BookingDetailCalls[0].PaymentResult, Is.EqualTo("cancelled"));
         });
     }
 
     [TestCase(BookingStatus.Deposited, PaymentStatus.Succeeded)]
     [TestCase(BookingStatus.Cancelled, PaymentStatus.Failed)]
     [TestCase(BookingStatus.Expired, PaymentStatus.Expired)]
-    public async Task Polling_WhenBookingReachesTerminalStatus_CleansStoreAndOpensBookingDetail(
+    public async Task Polling_WhenBookingReachesTerminalStatus_CleansStoreAndReplacesPaymentFlow(
         BookingStatus terminalStatus,
         PaymentStatus terminalPaymentStatus)
     {
@@ -268,10 +268,47 @@ public class SePayPaymentViewModelTests
         {
             Assert.That(paymentsClient.CallCount, Is.EqualTo(3));
             Assert.That(store.TryGet(BookingId, out _), Is.False);
-            Assert.That(navigation.GoBackCount, Is.EqualTo(1));
-            Assert.That(navigation.BookingDetailCalls, Has.Count.EqualTo(1));
-            Assert.That(navigation.BookingDetailCalls[0].BookingId, Is.EqualTo(BookingId));
-            Assert.That(navigation.BookingDetailCalls[0].PaymentResult, Is.Null);
+            Assert.That(navigation.GoBackCount, Is.Zero);
+            Assert.That(navigation.ReplacingPaymentFlowCalls, Has.Count.EqualTo(1));
+            Assert.That(navigation.ReplacingPaymentFlowCalls[0].BookingId, Is.EqualTo(BookingId));
+            Assert.That(navigation.ReplacingPaymentFlowCalls[0].PaymentResult, Is.Null);
+        });
+    }
+
+    [Test]
+    public void SePayCheckoutStore_WhenEntryExpires_TryGetReturnsFalse()
+    {
+        var time = new AdjustableTimeProvider(new DateTimeOffset(2026, 12, 6, 12, 0, 0, TimeSpan.Zero));
+        var store = new SePayCheckoutStore(time, ttl: TimeSpan.FromMinutes(10));
+        store.Set(BookingId, CreateSession());
+
+        Assert.That(store.TryGet(BookingId, out _), Is.True);
+
+        time.Advance(TimeSpan.FromMinutes(10));
+
+        Assert.That(store.TryGet(BookingId, out _), Is.False);
+    }
+
+    [Test]
+    public void SePayCheckoutStore_WhenAtCapacity_EvictsOldestEntry()
+    {
+        var time = new AdjustableTimeProvider(new DateTimeOffset(2026, 12, 6, 12, 0, 0, TimeSpan.Zero));
+        var store = new SePayCheckoutStore(time, ttl: TimeSpan.FromMinutes(30), maxEntries: 2);
+        var first = Guid.NewGuid();
+        var second = Guid.NewGuid();
+        var third = Guid.NewGuid();
+
+        store.Set(first, CreateSession());
+        time.Advance(TimeSpan.FromSeconds(1));
+        store.Set(second, CreateSession());
+        time.Advance(TimeSpan.FromSeconds(1));
+        store.Set(third, CreateSession());
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(store.TryGet(first, out _), Is.False);
+            Assert.That(store.TryGet(second, out _), Is.True);
+            Assert.That(store.TryGet(third, out _), Is.True);
         });
     }
 
@@ -345,14 +382,16 @@ public class SePayPaymentViewModelTests
     private static SePayPaymentViewModel CreateViewModel(
         ISePayCheckoutStore? store = null,
         FakeBookingPaymentsApiClient? paymentsClient = null,
-        FakeNavigationService? navigation = null)
+        FakeNavigationService? navigation = null,
+        FakeErrorHandler? errorHandler = null)
     {
         var nav = navigation ?? new FakeNavigationService();
         return new SePayPaymentViewModel(
             store ?? new SePayCheckoutStore(),
             paymentsClient ?? new FakeBookingPaymentsApiClient(),
             nav,
-            new PaymentReturnHandler(nav));
+            new PaymentReturnHandler(nav),
+            errorHandler ?? new FakeErrorHandler());
     }
 
     private static void ApplyBookingId(SePayPaymentViewModel viewModel, Guid bookingId)
@@ -439,9 +478,13 @@ public class SePayPaymentViewModelTests
 
         public Exception? GoBackException { get; set; }
 
+        public Exception? ReplacingPaymentFlowException { get; set; }
+
         public Action? OnGoToBookingDetail { get; set; }
 
         public List<(Guid BookingId, string? PaymentResult)> BookingDetailCalls { get; } = [];
+
+        public List<(Guid BookingId, string? PaymentResult)> ReplacingPaymentFlowCalls { get; } = [];
 
         public Task GoBackAsync()
         {
@@ -457,6 +500,18 @@ public class SePayPaymentViewModelTests
         public Task GoToBookingDetailAsync(Guid bookingId, string? paymentResult = null)
         {
             BookingDetailCalls.Add((bookingId, paymentResult));
+            OnGoToBookingDetail?.Invoke();
+            return Task.CompletedTask;
+        }
+
+        public Task GoToBookingDetailReplacingPaymentFlowAsync(Guid bookingId, string? paymentResult = null)
+        {
+            if (ReplacingPaymentFlowException is { } ex)
+            {
+                return Task.FromException(ex);
+            }
+
+            ReplacingPaymentFlowCalls.Add((bookingId, paymentResult));
             OnGoToBookingDetail?.Invoke();
             return Task.CompletedTask;
         }
@@ -479,5 +534,27 @@ public class SePayPaymentViewModelTests
             => Task.CompletedTask;
 
         public Task GoToComparisonAsync() => Task.CompletedTask;
+    }
+
+    private sealed class FakeErrorHandler : IErrorHandler
+    {
+        public List<Exception> HandledExceptions { get; } = [];
+
+        public Action<Exception>? OnError { get; set; }
+
+        public void HandleError(Exception ex)
+        {
+            HandledExceptions.Add(ex);
+            OnError?.Invoke(ex);
+        }
+    }
+
+    private sealed class AdjustableTimeProvider(DateTimeOffset utcNow) : TimeProvider
+    {
+        private DateTimeOffset _utcNow = utcNow;
+
+        public override DateTimeOffset GetUtcNow() => _utcNow;
+
+        public void Advance(TimeSpan delta) => _utcNow = _utcNow.Add(delta);
     }
 }

@@ -1,10 +1,12 @@
 using System.Text;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.RateLimiting;
 using Microsoft.AspNetCore.WebUtilities;
 using RoomToRentRadar.Api.Configuration;
 using RoomToRentRadar.Infrastructure.Payments;
 using RoomToRentRadar.Ports.Inbound;
 using RoomToRentRadar.Ports.Models.Payments;
+using RoomToRentRadar.Ports.Outbound.Services;
 
 namespace RoomToRentRadar.Api.Features.Payments;
 
@@ -21,14 +23,18 @@ public sealed record SePayIpnResponse(bool Success, string Status, string Messag
 [Route("api/v1/payments/sepay")]
 public sealed class SePayCallbacksController(
     IPaymentCallbackUseCase paymentCallbackUseCase,
+    IPaymentIpnVerifier paymentIpnVerifier,
     SePayOptions sePayOptions,
     IHostEnvironment hostEnvironment) : ControllerBase
 {
     public const string SecretKeyHeaderName = "X-Secret-Key";
+    private const long MaximumIpnBodyBytes = 64 * 1024;
 
     [HttpGet("return")]
+    [EnableRateLimiting(PaymentsCallbackRateLimitPolicy.Name)]
     [ProducesResponseType(StatusCodes.Status302Found)]
     [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status400BadRequest, "application/problem+json")]
+    [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status429TooManyRequests, "application/problem+json")]
     public async Task<IActionResult> Return(
         [FromQuery(Name = "booking_id")] string? bookingIdRaw,
         [FromQuery(Name = "result")] string? result,
@@ -60,9 +66,12 @@ public sealed class SePayCallbacksController(
     }
 
     [HttpPost("ipn")]
+    [EnableRateLimiting(PaymentsCallbackRateLimitPolicy.Name)]
+    [RequestSizeLimit(MaximumIpnBodyBytes)]
     [ProducesResponseType(typeof(SePayIpnResponse), StatusCodes.Status200OK, "application/json")]
     [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status400BadRequest, "application/problem+json")]
     [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status401Unauthorized, "application/problem+json")]
+    [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status429TooManyRequests, "application/problem+json")]
     public async Task<ActionResult<SePayIpnResponse>> Ipn(CancellationToken cancellationToken)
     {
         if (!IsSecureCallbackTransport())
@@ -71,6 +80,11 @@ public sealed class SePayCallbacksController(
         }
 
         var providedSecretKey = Request.Headers[SecretKeyHeaderName].FirstOrDefault();
+        if (!paymentIpnVerifier.TryVerifySecretKey(providedSecretKey))
+        {
+            return this.ToProblemResult(PaymentProblemFactory.InvalidIpnSecretProblem());
+        }
+
         using var reader = new StreamReader(Request.Body, Encoding.UTF8);
         var rawBody = await reader.ReadToEndAsync(cancellationToken);
 
@@ -89,6 +103,8 @@ public sealed class SePayCallbacksController(
                 Ok(new SePayIpnResponse(true, "confirmed", ipnResult.Message)),
             PaymentIpnOutcome.AlreadyConfirmed =>
                 Ok(new SePayIpnResponse(true, "already_confirmed", ipnResult.Message)),
+            PaymentIpnOutcome.PaidAfterTerminal =>
+                Ok(new SePayIpnResponse(true, "paid_after_terminal", ipnResult.Message)),
             PaymentIpnOutcome.OrderNotFound =>
                 Ok(new SePayIpnResponse(true, "order_not_found", ipnResult.Message)),
             PaymentIpnOutcome.AmountMismatch =>

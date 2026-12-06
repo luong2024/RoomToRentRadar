@@ -22,6 +22,14 @@ public interface INavigationService
     /// </summary>
     Task GoToBookingDetailAsync(Guid bookingId, string? paymentResult = null) => Task.CompletedTask;
 
+    /// <summary>
+    /// Opens the booking detail page and removes payment-flow pages
+    /// (<c>SePayPaymentPage</c>, <c>CheckoutPage</c>, or a previous <c>BookingDetailPage</c>)
+    /// from the active navigation stack so navigating back does not revisit stale payment screens.
+    /// </summary>
+    Task GoToBookingDetailReplacingPaymentFlowAsync(Guid bookingId, string? paymentResult = null)
+        => GoToBookingDetailAsync(bookingId, paymentResult);
+
     Task GoToLoginAsync();
 
     Task GoToRegisterAsync();

@@ -1,3 +1,4 @@
+using Microsoft.Data.Sqlite;
 using Microsoft.EntityFrameworkCore;
 using RoomToRentRadar.Domain.Entities;
 using RoomToRentRadar.Ports.Models.Payments;
@@ -109,13 +110,29 @@ public sealed class BookingRepository(AppDbContext dbContext) : IBookingReposito
             await dbContext.SaveChangesAsync(cancellationToken);
             return true;
         }
-        catch (DbUpdateException)
+        catch (DbUpdateException ex) when (IsActiveBookingUniqueViolation(ex))
         {
             // The partial unique index rejected a concurrent active booking.
             dbContext.Entry(booking).State = EntityState.Detached;
             dbContext.Entry(payment).State = EntityState.Detached;
             return false;
         }
+    }
+
+    private static bool IsActiveBookingUniqueViolation(DbUpdateException exception)
+    {
+        if (exception.InnerException is not SqliteException sqliteException)
+        {
+            return false;
+        }
+
+        const int sqliteConstraint = 19;
+        const int sqliteConstraintUnique = 2067;
+        return sqliteException.SqliteErrorCode == sqliteConstraint
+            && (sqliteException.SqliteExtendedErrorCode == sqliteConstraintUnique
+                || sqliteException.Message.Contains("UNIQUE constraint failed", StringComparison.OrdinalIgnoreCase))
+            && (sqliteException.Message.Contains("bookings.listing_id", StringComparison.OrdinalIgnoreCase)
+                || sqliteException.Message.Contains("ux_bookings_listing_id_active", StringComparison.OrdinalIgnoreCase));
     }
 
     public async Task<bool> TryCancelDemoBookingAsync(
@@ -187,7 +204,7 @@ public sealed class BookingRepository(AppDbContext dbContext) : IBookingReposito
         return true;
     }
 
-    public async Task<bool> TryCancelPendingBookingAsync(
+    public async Task<bool> TryCancelActiveBookingAsync(
         Guid renterId,
         Guid bookingId,
         DateTime closedAtUtc,
