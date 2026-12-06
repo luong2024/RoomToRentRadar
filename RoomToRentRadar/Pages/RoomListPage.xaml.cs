@@ -7,6 +7,7 @@ using Microsoft.Maui.Controls;
 using Microsoft.Maui.Graphics;
 using RoomToRentRadar.Models;
 using RoomToRentRadar.PageModels;
+using RoomToRentRadar.Services;
 
 namespace RoomToRentRadar.Pages;
 
@@ -123,89 +124,73 @@ public partial class RoomListPage : ContentPage
                     new("Trịnh Lan Phương", "SV K20 CNTT", 3.1, false, "⚠️📋 Chưa thuộc danh sách ICTU kiểm duyệt nên cần đọc kỹ hợp đồng cọc và giá điện 4.000đ/số trước khi ký.", "1 tuần trước")
                 }),
 
+            // --- 4 PHÒNG TƯƠNG TỰ BỔ SUNG ---
             new("7",
-                "Phòng khép kín độc lập khu vực Phan Đình Phùng (Cách ICTU 4.1 km)",
-                "Ngõ 56 Đường Phan Đình Phùng, P. Phan Đình Phùng, TP. Thái Nguyên",
+                "Phòng khép kín cửa sổ lớn hướng vườn gần ICTU",
+                "Ngõ 28 Đường Z115, Quyết Thắng, Thái Nguyên",
                 "https://images.unsplash.com/photo-1513694203232-719a280e022f?auto=format&fit=crop&w=900&q=80",
-                21.592150, 105.834220,
-                1_850_000m, 4.1, 25, "Phòng khép kín", false,
-                "⏳ CHƯA DUYỆT · NGOÀI BỘ PHẬN ICTU",
-                "⚡ Điện giá dân tự chia công tơ (~3.200đ/kWh) · 💧 Nước máy: 20.000đ/m³",
-                4.2, 14,
-                "Khu phố sầm uất • Phù hợp sinh viên đi làm thêm buổi tối • Không chung chủ",
+                21.586750, 105.806120,
+                1_550_000m, 0.4, 23, "Phòng khép kín", true,
+                "✓ ICTU ĐÃ DUYỆT",
+                "⚡ Điện: 3.500đ/kWh · 💧 Nước: 65.000đ/người/tháng · 🌐 Wi-Fi miễn phí",
+                4.8, 31,
+                "Khung cửa kính đón sáng • Sân phơi tách biệt • Yên tĩnh dễ học tập",
                 new() { "Wi-Fi", "Nóng lạnh", "Ban công" },
                 new()
                 {
-                    new("Vũ Hoàng Long", "SV K19 Điện tử", 4.5, true, "🌟⚡ Tiền điện chia theo bậc thang nhà nước nên cuối tháng rẻ hơn nhiều dãy trọ kinh doanh.", "5 ngày trước"),
-                    new("Lê Bảo Ngọc", "SV K21 Kế toán", 3.0, false, "⚠️🛵 Cách trường hơn 4km, sáng 7h học tiết 1 phải đi sớm tránh tắc đường trục chính.", "2 tuần trước")
+                    new("Trần Gia Bảo", "SV K20 CNTT", 4.9, true, "🌟☀️ Phòng sáng sủa suốt ngày, ít phải bật đèn ban ngày, gần trường rất tiện.", "4 ngày trước"),
+                    new("Đỗ Khánh Vy", "SV K21 Kinh tế", 3.4, false, "⚠️🛵 Chỗ để xe máy buổi trưa hơi sát nhau nếu tất cả cùng về cùng lúc.", "2 tuần trước")
                 }),
 
             new("8",
-                "Dãy trọ giá mềm khu Tích Lương – Gang Thép (Ngoài khu vực ICTU)",
-                "Tổ 14, Phường Tích Lương, TP. Thái Nguyên",
+                "Phòng trọ sinh viên thoáng mát ngõ Gò Móc 2",
+                "Ngõ 6 Xóm Gò Móc, Quyết Thắng, Thái Nguyên",
                 "https://images.unsplash.com/photo-1536376072261-38c75010e6c9?auto=format&fit=crop&w=900&q=80",
-                21.556400, 105.821900,
-                1_150_000m, 4.8, 22, "Phòng trọ", false,
-                "⏳ CHƯA DUYỆT · KHÔNG THUỘC ICTU",
-                "⚡ Điện: 3.500đ/kWh · 💧 Nước giếng khoan lọc + nước máy: 50.000đ/người",
-                4.0, 11,
-                "Giá thuê cực rẻ • Sân phơi rộng thoáng • Khu dân cư lâu năm",
+                21.584420, 105.803410,
+                1_300_000m, 0.6, 21, "Phòng trọ", true,
+                "✓ ICTU ĐÃ DUYỆT",
+                "⚡ Điện: 3.300đ/kWh · 💧 Nước: 60.000đ/người/tháng · 🛵 Gửi xe miễn phí",
+                4.5, 24,
+                "Chi phí tiết kiệm • Không chung chủ • Gần quán ăn sinh viên",
                 new() { "Wi-Fi", "Chỗ để xe" },
                 new()
                 {
-                    new("Đặng Quốc Việt", "SV K20 Cơ khí", 4.4, true, "🌟💵 Giá phòng chỉ 1.150.000đ/tháng, phù hợp bạn nào muốn tiết kiệm tối đa chi phí.", "1 tuần trước"),
-                    new("Hoàng Thị Yến", "SV K21 Kinh tế", 2.9, false, "⚠️📍 Chưa được nhà trường xác thực và ở khá xa ICTU, phù hợp với bạn có xe máy riêng.", "3 tuần trước")
+                    new("Lê Quang Minh", "SV K21 Tự động hóa", 4.7, true, "🌟💰 Giá thuê và điện nước đều dễ chịu, hợp cho sinh viên ở 1-2 người.", "5 ngày trước"),
+                    new("Phạm Thu Trang", "SV K20 Kế toán", 3.2, false, "⚠️🌧️ Khi mưa lớn kéo dài nên che chắn đồ phơi ở sân chung.", "3 tuần trước")
                 }),
 
             new("9",
-                "Phòng khép kín mới xây ngõ Đồng Quang (Chưa qua kiểm duyệt ICTU)",
-                "Ngõ 19 Đường Đồng Quang, P. Đồng Quang, TP. Thái Nguyên",
+                "Chung cư mini ICTU Loft có gác lửng & bàn học",
+                "Số 78 Đường Z115, Tân Thịnh, Thái Nguyên",
                 "https://images.unsplash.com/photo-1554995207-c18c203602cb?auto=format&fit=crop&w=900&q=80",
-                21.584200, 105.825600,
-                1_650_000m, 2.7, 24, "Phòng khép kín", false,
-                "⏳ CHƯA DUYỆT · NGOÀI BỘ PHẬN ICTU",
-                "⚡ Điện: 3.700đ/kWh · 💧 Nước máy: 22.000đ/m³ · 🌐 Wi-Fi: 60.000đ/phòng",
-                4.4, 16,
-                "Gạch ốp sạch sẽ • Cửa sổ thoáng • Gần khu ẩm thực Đồng Quang",
-                new() { "Wi-Fi", "Nóng lạnh", "Điều hòa" },
+                21.589180, 105.808870,
+                2_700_000m, 0.9, 31, "Chung cư mini", true,
+                "✓ ICTU ĐÃ DUYỆT",
+                "⚡ Điện: 3.700đ/kWh · 💧 Nước máy: 22.000đ/m³ · 🧹 Vệ sinh chung: 40.000đ/phòng",
+                4.9, 46,
+                "Gác lửng tách khu ngủ • Có thang máy • Camera an ninh mọi tầng",
+                new() { "Wi-Fi", "Điều hòa", "Nóng lạnh", "Máy giặt" },
                 new()
                 {
-                    new("Phạm Minh Đức", "SV K20 CNTT", 4.7, true, "🌟✨ Phòng mới xây sạch sẽ, nhà vệ sinh thiết bị mới dùng rất thích.", "4 ngày trước"),
-                    new("Nguyễn Thu Uyên", "SV K21 Truyền thông", 3.3, false, "⚠️💧 Tháng đầu mới bàn giao nên cần kiểm tra kỹ đồng hồ nước trước khi nhận phòng.", "2 tuần trước")
+                    new("Vũ Nhật Anh", "SV K19 Kỹ thuật phần mềm", 5.0, true, "🌟🏢 Thiết kế gác lửng rất gọn gàng, thang máy chạy êm, ở sướng như căn hộ nhỏ.", "2 ngày trước"),
+                    new("Ngô Minh Phương", "SV K20 Truyền thông", 3.5, false, "⚠️💸 Mức giá cao hơn phòng trọ thường nhưng đổi lại không gian và tiện nghi rất tốt.", "1 tuần trước")
                 }),
 
             new("10",
-                "Chung cư mini GreenView khu vực Thịnh Đán mở rộng",
-                "Tổ 11, Phường Thịnh Đán, TP. Thái Nguyên",
+                "Phòng khép kín sân hiên rộng khu Thịnh Đán",
+                "Tổ 8, Phường Thịnh Đán, TP. Thái Nguyên",
                 "https://images.unsplash.com/photo-1484154218962-a197022b5858?auto=format&fit=crop&w=900&q=80",
-                21.577850, 105.818900,
-                2_350_000m, 2.4, 29, "Chung cư mini", false,
-                "⏳ CHƯA DUYỆT · KHÔNG THUỘC ICTU",
-                "⚡ Điện: 3.800đ/kWh · 💧 Nước: 75.000đ/người · 🧹 Vệ sinh & rác: 30.000đ/tháng",
-                4.5, 21,
-                "Ban công hướng công viên • Có bếp từ âm • An ninh khóa vân tay",
-                new() { "Wi-Fi", "Điều hòa", "Nóng lạnh", "Ban công" },
+                21.579620, 105.812350,
+                1_650_000m, 1.5, 25, "Phòng khép kín", false,
+                "⏳ CHƯA DUYỆT · NGOÀI BỘ PHẬN ICTU",
+                "⚡ Điện: 3.600đ/kWh · 💧 Nước: 70.000đ/người/tháng · 🌐 Wi-Fi miễn phí",
+                4.2, 17,
+                "Sân hiên thoáng rộng • Dễ di chuyển ra đường lớn • Tự thỏa thuận hợp đồng",
+                new() { "Wi-Fi", "Nóng lạnh", "Ban công" },
                 new()
                 {
-                    new("Trần Gia Hân", "SV K19 Thương mại", 4.8, true, "🌟🌿 View thoáng mát, buổi chiều mở cửa ban công gió lùa không cần bật điều hòa.", "6 ngày trước"),
-                    new("Lý Văn Thành", "SV K20 Hệ thống thông tin", 3.4, false, "⚠️🔌 Tin đăng tự do chưa thuộc bộ phận quản lý sinh viên ICTU, nên hẹn xem trực tiếp ban ngày.", "3 tuần trước")
-                }),
-
-            new("11",
-                "Phòng trọ sinh viên ngõ Việt Bắc – Quang Trung (Xa ICTU 3.6 km)",
-                "Ngõ 32 Đường Việt Bắc, P. Quang Trung, TP. Thái Nguyên",
-                "https://images.unsplash.com/photo-1540518614846-7eded433c457?auto=format&fit=crop&w=900&q=80",
-                21.596300, 105.829750,
-                1_350_000m, 3.6, 21, "Phòng trọ", false,
-                "⏳ CHƯA DUYỆT · NGOÀI KHU VỰC ICTU",
-                "⚡ Điện: 3.500đ/kWh · 💧 Nước: 65.000đ/người · 🌐 Miễn phí Wi-Fi & rác",
-                4.1, 12,
-                "Gần tuyến xe buýt • Chợ dân sinh ngay đầu ngõ • Chủ nhà ở riêng",
-                new() { "Wi-Fi", "Chỗ để xe" },
-                new()
-                {
-                    new("Mai Anh Tuấn", "SV K21 Tự động hóa", 4.3, true, "🌟🚌 Có tuyến xe buýt chạy qua gần đầu ngõ nên hôm nào mưa không phải đi xe máy.", "1 tuần trước"),
-                    new("Đào Ngọc Linh", "SV K20 Kế toán", 3.0, false, "⚠️⚡ Mùa hè dùng nhiều thiết bị cùng lúc aptomat tổng đôi khi nhảy nếu bật bếp từ công suất lớn.", "1 tháng trước")
+                    new("Hoàng Đức Mạnh", "SV K19 CNTT", 4.4, true, "🌟🌿 Có sân hiên ngồi học nhóm hoặc hóng gió buổi tối khá thích.", "1 tuần trước"),
+                    new("Đinh Ngọc Hà", "SV K21 Quản trị", 3.1, false, "⚠️📋 Tin ngoài danh sách ICTU duyệt nên cần xác nhận rõ tiền cọc và lịch thu tiền phòng.", "2 tuần trước")
                 })
         };
 
@@ -218,6 +203,14 @@ public partial class RoomListPage : ContentPage
     }
 
     private void OnOpenFilterClicked(object? sender, EventArgs e) => FilterSheet.Open();
+
+    private void OnRemoveTagTapped(object? sender, TappedEventArgs e)
+    {
+        if (sender is BindableObject bindable && bindable.BindingContext is ActiveFilterTag tag)
+        {
+            _filterVm.RemoveTagCommand.Execute(tag);
+        }
+    }
 
     private async void OnBackClicked(object? sender, EventArgs e)
     {
@@ -247,10 +240,7 @@ public partial class RoomListPage : ContentPage
             await MainScrollView.ScrollToAsync(0, 0, true);
     }
 
-    private async void OnScrollToTopClicked(object? sender, EventArgs e)
-    {
-        await MainScrollView.ScrollToAsync(0, 0, true);
-    }
+    private async void OnScrollToTopClicked(object? sender, EventArgs e) => await MainScrollView.ScrollToAsync(0, 0, true);
 
     private void OnSearchTextChanged(object? sender, TextChangedEventArgs e)
     {
@@ -268,6 +258,113 @@ public partial class RoomListPage : ContentPage
         {
             await DisplayAlertAsync("Không mở được bản đồ", $"Liên kết chỉ đường: {room.DirectionsUrl}\nChi tiết: {ex.Message}", "OK");
         }
+    }
+
+    private async Task OpenRoomDetailAsync(FilterableRoomItem item)
+    {
+        var isAvailable = item.Id != "2" && item.Id != "9";
+        var availabilityWindow = isAvailable
+            ? "Có thể thuê từ 08/12/2026"
+            : "Đã có người thuê — Trống lại 01/02/2027";
+        var leaseTerm = item.RoomType.Contains("Chung cư", StringComparison.OrdinalIgnoreCase)
+            ? "Hạn thuê tối thiểu 6–12 tháng"
+            : "Hạn thuê tối thiểu 3–6 tháng";
+
+        var lockType = item.Id switch
+        {
+            "2" or "5" or "9" => "Khóa thông minh",
+            "1" or "4" or "7" => "Khóa tự động",
+            _ => "Ổ khóa sắt"
+        };
+
+        var viewCount = 90 + (int.TryParse(item.Id, out var parsedId) ? parsedId * 17 : 25);
+
+        var hotlineMap = new Dictionary<string, string>
+        {
+            ["1"] = "0987654321",
+            ["2"] = "0912345678",
+            ["3"] = "0978112233",
+            ["4"] = "0965443322",
+            ["5"] = "0944556677",
+            ["6"] = "0933221100",
+            ["7"] = "0981223344",
+            ["8"] = "0975667788",
+            ["9"] = "0919887766",
+            ["10"] = "0904556611"
+        };
+        var hotline = hotlineMap.TryGetValue(item.Id, out var foundPhone) ? foundPhone : "0987654321";
+
+        var attractions = new List<AttractionHighlightItem>
+        {
+            new("📍", $"Cách ICTU {item.DistanceKm:0.#} km — {item.ServiceHighlight}"),
+            new("🔐", $"Hệ thống {lockType} — {(isAvailable ? "Chưa có người thuê" : "Đã có người thuê")}"),
+            new("💸", $"Giá {item.Price:N0} đ/tháng cho {item.AreaM2:0.#} m² ({item.RoomType})")
+        };
+
+        var realisticRoomPhotos = new List<string>
+        {
+            "https://images.unsplash.com/photo-1540518614846-7eded433c457?auto=format&fit=crop&w=900&q=80",
+            "https://images.unsplash.com/photo-1560185893-a55cbc8c57e8?auto=format&fit=crop&w=900&q=80",
+            "https://images.unsplash.com/photo-1584622650111-993a426fbf0a?auto=format&fit=crop&w=900&q=80",
+            "https://images.unsplash.com/photo-1522708323590-d24dbb6b0267?auto=format&fit=crop&w=900&q=80",
+            "https://images.unsplash.com/photo-1505693416388-ac5ce068fe85?auto=format&fit=crop&w=900&q=80",
+            "https://images.unsplash.com/photo-1493809842364-78817add7ffb?auto=format&fit=crop&w=900&q=80"
+        };
+        if (!realisticRoomPhotos.Contains(item.ImageUrl))
+            realisticRoomPhotos[0] = item.ImageUrl;
+
+        var tour360Photo = realisticRoomPhotos[3];
+        var tour360Video = $"https://www.youtube.com/results?search_query={Uri.EscapeDataString("360 room tour " + item.RoomType + " Thai Nguyen")}";
+
+        var notes = new List<string>
+        {
+            "Giữ gìn vệ sinh chung và không tự ý khoan đục tường phòng.",
+            item.IsVerified
+                ? "Phòng thuộc danh sách được ICTU xác minh thông tin cơ bản."
+                : "Khu vực ngoài phê duyệt ICTU: kiểm tra kỹ hợp đồng, cọc và đồng hồ điện nước trước khi thuê."
+        };
+
+        var reviews = item.Reviews
+            .Select((r, idx) => new RoomDetailReview(
+                r.AuthorName,
+                r.AuthorRole,
+                r.Rating,
+                r.IsPositive,
+                r.Comment,
+                r.CreatedAt,
+                realisticRoomPhotos[(idx + 1) % realisticRoomPhotos.Count]))
+            .ToList();
+
+        var detailItem = new RoomDetailItem(
+            Id: item.Id,
+            Title: item.Title,
+            RoomType: item.RoomType,
+            Address: item.Address,
+            Latitude: item.Latitude,
+            Longitude: item.Longitude,
+            MonthlyPrice: item.Price,
+            DepositAmount: item.Price,
+            UtilitySummary: item.UtilityPricingNote,
+            AreaM2: item.AreaM2,
+            IsAvailable: isAvailable,
+            AvailabilityWindow: availabilityWindow,
+            LeaseTermSummary: leaseTerm,
+            LockType: lockType,
+            ViewCount: viewCount,
+            StarRating: item.Rating,
+            TotalReviewCount: item.ReviewCount,
+            HotlinePhone: hotline,
+            Tour360PhotoUrl: tour360Photo,
+            Tour360VideoUrl: tour360Video,
+            AttractionHighlights: attractions,
+            GalleryImages: realisticRoomPhotos,
+            HighlightedAmenities: item.Amenities.ToList(),
+            ImportantNotes: notes,
+            Reviews: reviews);
+
+        RoomPersistenceService.MarkAsViewed(item.Id);
+        await Navigation.PushAsync(new RoomDetailPage(detailItem));
+        RenderRooms(_filterVm.FilteredRooms);
     }
 
     private void RenderRooms(IEnumerable<FilterableRoomItem> rooms)
@@ -297,6 +394,11 @@ public partial class RoomListPage : ContentPage
                 StrokeShape = new Microsoft.Maui.Controls.Shapes.RoundRectangle { CornerRadius = 20 },
                 Padding = 16
             };
+
+            var targetRoom = item;
+            var tapCard = new TapGestureRecognizer();
+            tapCard.Tapped += async (_, _) => await OpenRoomDetailAsync(targetRoom);
+            card.GestureRecognizers.Add(tapCard);
 
             var stack = new VerticalStackLayout { Spacing = 11 };
 
@@ -373,6 +475,38 @@ public partial class RoomListPage : ContentPage
                 FontAttributes = FontAttributes.Bold,
                 TextColor = Color.FromArgb("#0F172A")
             }, 0, 0);
+
+                        var stateStrip = new HorizontalStackLayout { Spacing = 8 };
+            if (RoomPersistenceService.IsSaved(item.Id))
+            {
+                var savedPill = new Border
+                {
+                    BackgroundColor = Color.FromArgb("#EEF2FF"),
+                    Stroke = Color.FromArgb("#818CF8"),
+                    StrokeThickness = 1,
+                    StrokeShape = new Microsoft.Maui.Controls.Shapes.RoundRectangle { CornerRadius = 8 },
+                    Padding = new Thickness(8, 3)
+                };
+                savedPill.Content = new Label { Text = "📌 Đã lưu vĩnh viễn", FontSize = 11, FontAttributes = FontAttributes.Bold, TextColor = Color.FromArgb("#3730A3") };
+                stateStrip.Children.Add(savedPill);
+            }
+            if (RoomPersistenceService.IsViewed(item.Id))
+            {
+                var viewedPill = new Border
+                {
+                    BackgroundColor = Color.FromArgb("#DCFCE7"),
+                    Stroke = Color.FromArgb("#86EFAC"),
+                    StrokeThickness = 1,
+                    StrokeShape = new Microsoft.Maui.Controls.Shapes.RoundRectangle { CornerRadius = 8 },
+                    Padding = new Thickness(8, 3)
+                };
+                viewedPill.Content = new Label { Text = "✓ Đã xem", FontSize = 11, FontAttributes = FontAttributes.Bold, TextColor = Color.FromArgb("#166534") };
+                stateStrip.Children.Add(viewedPill);
+            }
+            if (stateStrip.Children.Count > 0)
+            {
+                stack.Children.Add(stateStrip);
+            }
 
             var ratingBadge = new Border
             {
@@ -451,39 +585,11 @@ public partial class RoomListPage : ContentPage
                 Padding = new Thickness(12, 6),
                 HeightRequest = 34
             };
-            var targetRoom = item;
             directionsBtn.Clicked += async (_, _) => await OpenMapDirectionsAsync(targetRoom);
 
             geoGrid.Add(coordBox, 0, 0);
             geoGrid.Add(directionsBtn, 1, 0);
             stack.Children.Add(geoGrid);
-
-            var serviceBanner = new Border
-            {
-                BackgroundColor = Color.FromArgb("#F5F3FF"),
-                Stroke = Color.FromArgb("#DDD6FE"),
-                StrokeThickness = 1,
-                StrokeShape = new Microsoft.Maui.Controls.Shapes.RoundRectangle { CornerRadius = 10 },
-                Padding = new Thickness(10, 6)
-            };
-            serviceBanner.Content = new Label
-            {
-                Text = $"✨ Chất lượng & dịch vụ: {item.ServiceHighlight}",
-                FontSize = 12,
-                TextColor = Color.FromArgb("#5B21B6"),
-                FontAttributes = FontAttributes.Bold
-            };
-            stack.Children.Add(serviceBanner);
-
-            if (item.Reviews.Count > 0)
-            {
-                var reviewSection = new VerticalStackLayout { Spacing = 8 };
-                foreach (var rev in item.Reviews)
-                {
-                    reviewSection.Children.Add(BuildSingleReviewView(rev));
-                }
-                stack.Children.Add(reviewSection);
-            }
 
             var footer = new Grid
             {
@@ -524,56 +630,13 @@ public partial class RoomListPage : ContentPage
             RoomsContainer.Children.Add(card);
         }
 
-        ResultSummaryLabel.Text = $"Hiển thị {count} phòng trọ & chung cư mini (gồm cả khu ICTU & khu vực mở rộng)";
-    }
-
-    private static View BuildSingleReviewView(RoomReviewItem review)
-    {
-        var bgColor = review.IsPositive ? Color.FromArgb("#F0FDF4") : Color.FromArgb("#FFF7ED");
-        var borderColor = review.IsPositive ? Color.FromArgb("#BBF7D0") : Color.FromArgb("#FED7AA");
-        var tagText = review.IsPositive ? "Tích cực" : "Cần lưu ý";
-        var tagColor = review.IsPositive ? Color.FromArgb("#15803D") : Color.FromArgb("#C2410C");
-
-        var box = new Border
-        {
-            BackgroundColor = bgColor,
-            Stroke = borderColor,
-            StrokeThickness = 1,
-            StrokeShape = new Microsoft.Maui.Controls.Shapes.RoundRectangle { CornerRadius = 12 },
-            Padding = 11
-        };
-
-        var container = new VerticalStackLayout { Spacing = 4 };
-
-        var header = new Grid
-        {
-            ColumnDefinitions = { new ColumnDefinition(GridLength.Star), new ColumnDefinition(GridLength.Auto) }
-        };
-        header.Add(new Label
-        {
-            Text = $"{review.Icon} {review.AuthorName} • {review.AuthorRole}",
-            FontSize = 12,
-            FontAttributes = FontAttributes.Bold,
-            TextColor = Color.FromArgb("#0F172A")
-        }, 0, 0);
-
-        header.Add(new Label
-        {
-            Text = $"[{tagText}] ⭐ {review.Rating:0.0} · {review.CreatedAt}",
-            FontSize = 11,
-            FontAttributes = FontAttributes.Bold,
-            TextColor = tagColor
-        }, 1, 0);
-
-        container.Add(header);
-        container.Add(new Label
-        {
-            Text = review.Comment,
-            FontSize = 12,
-            TextColor = Color.FromArgb("#334155")
-        });
-
-        box.Content = container;
-        return box;
+        ResultSummaryLabel.Text = $"Hiển thị {count} phòng trọ & chung cư mini — Bấm vào phòng để xem chi tiết";
     }
 }
+
+
+
+
+
+
+

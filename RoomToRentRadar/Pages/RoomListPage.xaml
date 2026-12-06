@@ -37,7 +37,7 @@
 
                     <VerticalStackLayout Grid.Column="1" VerticalOptions="Center">
                         <Label Text="RoomToRentRadar · ICTU" FontSize="19" FontAttributes="Bold" TextColor="White" />
-                        <Label x:Name="ResultSummaryLabel" Text="Khám phá 11 phòng trọ &amp; chung cư mini" FontSize="12" TextColor="#E0E7FF" />
+                        <Label x:Name="ResultSummaryLabel" Text="Khám phá phòng trọ &amp; chung cư mini" FontSize="12" TextColor="#E0E7FF" />
                     </VerticalStackLayout>
 
                     <Button Grid.Column="2"
@@ -99,8 +99,7 @@
                                             <Label Text="{Binding Label}" FontSize="12" FontAttributes="Bold" TextColor="#4338CA" VerticalOptions="Center" />
                                             <Label Text="✕" FontSize="12" FontAttributes="Bold" TextColor="#4338CA" VerticalOptions="Center">
                                                 <Label.GestureRecognizers>
-                                                    <TapGestureRecognizer Command="{Binding Source={RelativeSource AncestorType={x:Type ContentPage}}, Path=BindingContext.RemoveTagCommand}"
-                                                                          CommandParameter="{Binding .}" />
+                                                    <TapGestureRecognizer Tapped="OnRemoveTagTapped" />
                                                 </Label.GestureRecognizers>
                                             </Label>
                                         </HorizontalStackLayout>

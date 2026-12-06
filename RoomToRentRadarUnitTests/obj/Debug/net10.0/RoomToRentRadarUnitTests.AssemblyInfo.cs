@@ -13,7 +13,7 @@ using System.Reflection;
 [assembly: System.Reflection.AssemblyCompanyAttribute("RoomToRentRadarUnitTests")]
 [assembly: System.Reflection.AssemblyConfigurationAttribute("Debug")]
 [assembly: System.Reflection.AssemblyFileVersionAttribute("1.0.0.0")]
-[assembly: System.Reflection.AssemblyInformationalVersionAttribute("1.0.0+cefaa0a59ed1f4d9e44e317a81142d199d653701")]
+[assembly: System.Reflection.AssemblyInformationalVersionAttribute("1.0.0+0f53c81383bf5f86d81dd3ee4bccf5965ae2e2e8")]
 [assembly: System.Reflection.AssemblyProductAttribute("RoomToRentRadarUnitTests")]
 [assembly: System.Reflection.AssemblyTitleAttribute("RoomToRentRadarUnitTests")]
 [assembly: System.Reflection.AssemblyVersionAttribute("1.0.0.0")]

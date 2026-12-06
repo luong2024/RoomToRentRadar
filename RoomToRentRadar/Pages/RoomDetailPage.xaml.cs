@@ -1,23 +1,40 @@
+﻿using System.ComponentModel;
+using Microsoft.Maui.Controls;
+using RoomToRentRadar.Models;
 using RoomToRentRadar.PageModels;
 
 namespace RoomToRentRadar.Pages;
 
 public partial class RoomDetailPage : ContentPage
 {
-    private readonly RoomDetailPageModel _viewModel;
+    public RoomDetailPage()
+        : this(new RoomDetailPageModel())
+    {
+    }
+
+    public RoomDetailPage(RoomDetailItem room)
+        : this(new RoomDetailPageModel(room))
+    {
+    }
 
     public RoomDetailPage(RoomDetailPageModel viewModel)
     {
         InitializeComponent();
-        BindingContext = _viewModel = viewModel;
+        BindingContext = viewModel;
+        viewModel.PropertyChanged += OnViewModelPropertyChanged;
+        UpdateStatusBanner(viewModel.StatusBannerText);
     }
 
-    protected override async void OnAppearing()
+    private void OnViewModelPropertyChanged(object? sender, PropertyChangedEventArgs e)
     {
-        base.OnAppearing();
-        if (_viewModel.Room.Id == 0)
-            await _viewModel.LoadRoomAsync(1);
-        else
-            await _viewModel.RefreshAuthStateAsync();
+        if (e.PropertyName == nameof(RoomDetailPageModel.StatusBannerText) && sender is RoomDetailPageModel vm)
+        {
+            UpdateStatusBanner(vm.StatusBannerText);
+        }
+    }
+
+    private void UpdateStatusBanner(string? text)
+    {
+        StatusBannerBorder.IsVisible = !string.IsNullOrWhiteSpace(text);
     }
 }
