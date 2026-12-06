@@ -172,6 +172,38 @@ public sealed class CosmosContainer<T> : ICosmosContainer<T> where T : class
         return results;
     }
 
+    public async Task<int> CountAsync(
+        CosmosReadQuery<T> query,
+        CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(query);
+        cancellationToken.ThrowIfCancellationRequested();
+
+        var requestOptions = query.PartitionKey is not null
+            ? new QueryRequestOptions { PartitionKey = new PartitionKey(query.PartitionKey) }
+            : null;
+
+        using var iterator = _container.GetItemQueryIterator<int>(query.Definition, requestOptions: requestOptions);
+        long total = 0;
+        while (iterator.HasMoreResults)
+        {
+            var page = await iterator.ReadNextAsync(cancellationToken);
+            foreach (var count in page)
+            {
+                total += count;
+            }
+        }
+
+        return total > int.MaxValue ? int.MaxValue : (int)total;
+    }
+
+    public Task<IReadOnlyList<T>> QueryAsync(
+        Func<T, bool> predicate,
+        CancellationToken cancellationToken = default)
+    {
+        throw new NotSupportedException("In-memory predicates are for the in-memory test container. Use QueryDefinition for Cosmos DB.");
+    }
+
     public async Task ExecuteBatchAsync(
         string partitionKey,
         IReadOnlyList<CosmosBatchOperation<T>> operations,

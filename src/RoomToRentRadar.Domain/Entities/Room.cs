@@ -13,6 +13,7 @@ public enum RoomStatus
 public class Room
 {
     public string Id { get; set; } = string.Empty;
+    public string CampusId { get; set; } = string.Empty;
     public string Title { get; set; } = string.Empty;
     public string Description { get; set; } = string.Empty;
     public decimal Price { get; set; }

@@ -4,7 +4,10 @@ using RoomToRentRadar;
 using RoomToRentRadar.Core.Constants;
 using RoomToRentRadar.Core.Interfaces;
 using RoomToRentRadar.Infrastructure.Services;
+using RoomToRentRadar.Models.RoomListings;
+using RoomToRentRadar.Services.RoomListings;
 using RoomToRentRadar.Shared.Services;
+using RoomToRentRadar.ViewModels.RoomListings;
 
 namespace RoomToRentRadarUnitTests;
 
@@ -60,5 +63,52 @@ public class ShellNavigationServiceTests
         Assert.That(redirect, Is.EqualTo(signingOut ? null : loginRedirect));
         guard.Verify(service => service.EvaluateRouteAccess(profile, null), signingOut ? Times.Never() : Times.Once());
         guard.Verify(service => service.BuildLoginRedirectRoute(profile), signingOut ? Times.Never() : Times.Once());
+    }
+
+    [Test]
+    public async Task ShouldCancelNavigationForActiveSubmission_ProtectsActiveSubmitButAllowsSessionExpiryRedirect()
+    {
+        var gate = new TaskCompletionSource<CreateListingResult>(TaskCreationOptions.RunContinuationsAsynchronously);
+        var createListingService = new Mock<ICreateListingService>();
+        createListingService
+            .Setup(s => s.CreateListingAsync(It.IsAny<CreateListingRequest>(), It.IsAny<CancellationToken>()))
+            .Returns(gate.Task);
+        var mediaPicker = new Mock<IMediaPickerService>();
+        var session = new Mock<IAuthenticationSessionService>();
+        session.SetupGet(s => s.IsAuthenticated).Returns(true);
+        session.SetupGet(s => s.SessionEpoch).Returns(1L);
+
+        var vm = new CreateListingViewModel(createListingService.Object, mediaPicker.Object, session.Object)
+        {
+            Title = "Valid listing title near campus",
+            Address = "12 Z115 Street",
+            AreaText = "20",
+            PriceText = "1500000",
+            DepositText = "500000"
+        };
+        vm.SelectRoomType("BoardingRoom");
+        for (var i = 0; i < 3; i++)
+        {
+            vm.Photos.Add(new ListingPhotoItem
+            {
+                FilePath = $"photo_{i}.jpg",
+                FileName = $"photo_{i}.jpg",
+                FileSizeBytes = 1024
+            });
+        }
+
+        var submitTask = vm.SubmitListingCommand.ExecuteAsync(null);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(AppShell.ShouldCancelNavigationForActiveSubmission(vm, isRedirecting: false, isAuthenticated: true), Is.True);
+            Assert.That(AppShell.ShouldCancelNavigationForActiveSubmission(vm, isRedirecting: true, isAuthenticated: true), Is.False);
+            Assert.That(AppShell.ShouldCancelNavigationForActiveSubmission(vm, isRedirecting: false, isAuthenticated: false), Is.False);
+        });
+
+        gate.SetResult(CreateListingResult.Success("listing-shell-1"));
+        await submitTask;
+
+        Assert.That(AppShell.ShouldCancelNavigationForActiveSubmission(vm, isRedirecting: false, isAuthenticated: true), Is.False);
     }
 }

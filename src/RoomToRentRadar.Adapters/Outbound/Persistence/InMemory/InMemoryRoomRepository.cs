@@ -148,8 +148,34 @@ public class InMemoryRoomRepository : IRoomRepository
         SearchRoomsQuery query,
         CancellationToken ct = default)
     {
+        var filtered = ApplyFilters(query);
+        var ordered = ApplySorting(filtered, query);
+
+        var list = ordered.ToList();
+        var totalCount = list.Count;
+
+        // 7. Phân trang (Pagination)
+        var pageNumber = Math.Max(1, query.PageNumber);
+        var pageSize = Math.Clamp(query.PageSize <= 0 ? SearchRoomsQuery.DefaultPageSize : query.PageSize, 1, SearchRoomsQuery.MaxPageSize);
+        long rawOffset = ((long)pageNumber - 1) * pageSize;
+
+        var pagedItems = rawOffset >= totalCount || rawOffset > int.MaxValue
+            ? new List<Room>()
+            : list.Skip((int)rawOffset).Take(pageSize).ToList();
+
+        return Task.FromResult<(IReadOnlyList<Room> Items, int TotalCount)>((pagedItems, totalCount));
+    }
+    private IEnumerable<Room> ApplyFilters(SearchRoomsQuery query)
+    {
         // 1. Lọc Available và Verified (AC4)
         var filtered = _rooms.Values.Where(r => r.Status == RoomStatus.Available && r.IsVerified);
+
+        // 1b. Lọc theo CampusId (nếu có)
+        if (!string.IsNullOrWhiteSpace(query.CampusId))
+        {
+            var campusId = query.CampusId.Trim();
+            filtered = filtered.Where(r => string.Equals(r.CampusId, campusId, StringComparison.Ordinal));
+        }
 
         // 2. Lọc Giá (Price)
         if (query.MinPrice.HasValue)
@@ -199,7 +225,7 @@ public class InMemoryRoomRepository : IRoomRepository
             filtered = filtered.Where(r =>
                 r.Latitude.HasValue &&
                 r.Longitude.HasValue &&
-                CalculateHaversineDistanceKm(userLat, userLon, r.Latitude.Value, r.Longitude.Value) <= radius);
+                GeoDistanceCalculator.ExactDistanceKm(userLat, userLon, r.Latitude.Value, r.Longitude.Value) <= radius);
         }
 
         // 7. Lọc Tiện ích (Amenities) - Phòng phải chứa TẤT CẢ tiện ích được yêu cầu
@@ -221,51 +247,25 @@ public class InMemoryRoomRepository : IRoomRepository
             }
         }
 
+        return filtered;
+    }
+
+    private static IEnumerable<Room> ApplySorting(IEnumerable<Room> filtered, SearchRoomsQuery query)
+    {
         // Sắp xếp (Sorting) trước khi phân trang (Pagination)
         var normalizedSort = query.SortBy?.Trim().ToLowerInvariant();
         IEnumerable<Room> ordered = normalizedSort switch
         {
             "priceasc" or "price_asc" => filtered.OrderBy(r => r.Price).ThenBy(r => r.Id, StringComparer.Ordinal),
             "pricedesc" or "price_desc" => filtered.OrderByDescending(r => r.Price).ThenBy(r => r.Id, StringComparer.Ordinal),
-            "distanceasc" or "distance_asc" when query.Latitude.HasValue && query.Longitude.HasValue =>
-                filtered.OrderBy(r => (r.Latitude.HasValue && r.Longitude.HasValue)
-                    ? CalculateHaversineDistanceKm(query.Latitude.Value, query.Longitude.Value, r.Latitude.Value, r.Longitude.Value)
-                    : double.MaxValue).ThenBy(r => r.Id, StringComparer.Ordinal),
+            "areaasc" or "area_asc" => filtered.OrderBy(r => r.Area).ThenBy(r => r.Id, StringComparer.Ordinal),
+            "areadesc" or "area_desc" => filtered.OrderByDescending(r => r.Area).ThenBy(r => r.Id, StringComparer.Ordinal),
+            "distanceasc" or "distance_asc" or "distancedesc" or "distance_desc" when query.Latitude.HasValue && query.Longitude.HasValue =>
+                RoomDistanceOrdering.Apply(filtered, query),
             "newest" => filtered.OrderByDescending(r => r.CreatedAt).ThenByDescending(r => r.Id, StringComparer.Ordinal),
             _ => filtered.OrderBy(r => r.Id, StringComparer.Ordinal)
         };
 
-        var list = ordered.ToList();
-        var totalCount = list.Count;
-
-        // 7. Phân trang (Pagination)
-        var pageNumber = Math.Max(1, query.PageNumber);
-        var pageSize = Math.Clamp(query.PageSize <= 0 ? 10 : query.PageSize, 1, 50);
-        long rawOffset = ((long)pageNumber - 1) * pageSize;
-
-        var pagedItems = rawOffset >= totalCount || rawOffset > int.MaxValue
-            ? new List<Room>()
-            : list.Skip((int)rawOffset).Take(pageSize).ToList();
-
-        return Task.FromResult<(IReadOnlyList<Room> Items, int TotalCount)>((pagedItems, totalCount));
+        return ordered;
     }
-
-    private static double CalculateHaversineDistanceKm(double lat1, double lon1, double lat2, double lon2)
-    {
-        const double EarthRadiusKm = 6371.0;
-
-        var dLat = DegreesToRadians(lat2 - lat1);
-        var dLon = DegreesToRadians(lon2 - lon1);
-
-        var rLat1 = DegreesToRadians(lat1);
-        var rLat2 = DegreesToRadians(lat2);
-
-        var a = Math.Sin(dLat / 2.0) * Math.Sin(dLat / 2.0) +
-                Math.Sin(dLon / 2.0) * Math.Sin(dLon / 2.0) * Math.Cos(rLat1) * Math.Cos(rLat2);
-        var c = 2.0 * Math.Atan2(Math.Sqrt(a), Math.Sqrt(1.0 - a));
-
-        return EarthRadiusKm * c;
-    }
-
-    private static double DegreesToRadians(double degrees) => degrees * Math.PI / 180.0;
 }

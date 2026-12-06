@@ -183,6 +183,24 @@ public sealed class GlobalExceptionHandler : IExceptionHandler
                 profileDomainEx.Message,
                 null),
 
+            InvalidConversationException conversationEx => (
+                StatusCodes.Status400BadRequest,
+                "Invalid Conversation",
+                conversationEx.Message,
+                null),
+
+            InvalidMessageException messageEx => (
+                StatusCodes.Status400BadRequest,
+                "Invalid Message",
+                messageEx.Message,
+                null),
+
+            ConversationAccessDeniedException chatAccessEx => (
+                StatusCodes.Status403Forbidden,
+                "Conversation Access Denied",
+                chatAccessEx.Message,
+                null),
+
             HouseRulesOwnershipException houseRulesOwnershipEx => (
                 StatusCodes.Status403Forbidden,
                 "Forbidden",
@@ -193,6 +211,18 @@ public sealed class GlobalExceptionHandler : IExceptionHandler
                 StatusCodes.Status400BadRequest,
                 "House Rules Validation Error",
                 houseRulesDomainEx.Message,
+                null),
+
+            ReportDomainException reportDomainEx => (
+                StatusCodes.Status400BadRequest,
+                "Listing Report Validation Error",
+                reportDomainEx.Message,
+                null),
+
+            DuplicateReportException duplicateReportEx => (
+                StatusCodes.Status409Conflict,
+                "Duplicate Listing Report",
+                duplicateReportEx.Message,
                 null),
 
             InvalidRoomPhotoException invalidPhotoEx => (

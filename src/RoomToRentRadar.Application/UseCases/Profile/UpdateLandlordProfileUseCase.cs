@@ -161,7 +161,7 @@ public sealed class UpdateLandlordProfileUseCase : IUpdateLandlordProfileUseCase
             throw;
         }
 
-        return await GetMyProfileUseCase.MapToDtoAsync(profile, _kycStorage, cancellationToken);
+        return await UserProfileMapper.MapToDtoAsync(profile, _kycStorage, cancellationToken);
     }
 
     private async Task CompensatePromotedBlobsAsync(List<string> blobNames)

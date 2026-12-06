@@ -11,6 +11,7 @@ using RoomToRentRadar.Core.Models.Authentication;
 using RoomToRentRadar.Views.Authentication;
 using RoomToRentRadar.Views.Profile;
 using RoomToRentRadar.Views.RoomListings;
+using RoomToRentRadar.ViewModels.RoomListings;
 using RoomToRentRadar.Shared.Services;
 using Font = Microsoft.Maui.Font;
 
@@ -85,6 +86,15 @@ namespace RoomToRentRadar
         protected override async void OnNavigating(ShellNavigatingEventArgs args)
         {
             base.OnNavigating(args);
+
+            if (ShouldCancelNavigationForActiveSubmission(
+                CurrentPage,
+                _isRedirecting,
+                _sessionService?.IsAuthenticated ?? true))
+            {
+                args.Cancel();
+                return;
+            }
 
             if (_isRedirecting || _routeGuardService == null || _sessionService == null
                 || args.Source == ShellNavigationSource.Pop || args.Source == ShellNavigationSource.PopToRoot)
@@ -212,6 +222,28 @@ namespace RoomToRentRadar
                 : null;
         }
 
+        internal static bool ShouldCancelNavigationForActiveSubmission(
+            Page? currentPage,
+            bool isRedirecting,
+            bool isAuthenticated)
+        {
+            var viewModel = currentPage?.BindingContext as CreateListingViewModel;
+            return ShouldCancelNavigationForActiveSubmission(viewModel, isRedirecting, isAuthenticated);
+        }
+
+        internal static bool ShouldCancelNavigationForActiveSubmission(
+            CreateListingViewModel? viewModel,
+            bool isRedirecting,
+            bool isAuthenticated)
+        {
+            if (isRedirecting || !isAuthenticated || viewModel is null)
+            {
+                return false;
+            }
+
+            return viewModel.ShouldBlockNavigation();
+        }
+
         public void ConfigureSession(IAuthenticationSessionService sessionService)
         {
             if (ReferenceEquals(_sessionService, sessionService)) return;
@@ -287,6 +319,15 @@ namespace RoomToRentRadar
 
         internal async Task RequestLogoutAsync()
         {
+            if (ShouldCancelNavigationForActiveSubmission(
+                CurrentPage,
+                _isRedirecting,
+                _sessionService?.IsAuthenticated ?? true))
+            {
+                FlyoutIsPresented = false;
+                return;
+            }
+
             if (_isLogoutInProgress || _sessionService is not { IsAuthenticated: true } session)
             {
                 return;

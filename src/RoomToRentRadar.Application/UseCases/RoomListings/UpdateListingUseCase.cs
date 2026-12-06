@@ -100,6 +100,7 @@ public sealed class UpdateListingUseCase : IUpdateListingUseCase
     private static Room CopyRoom(Room room) => new()
     {
         Id = room.Id,
+        CampusId = room.CampusId,
         LandlordId = room.LandlordId,
         Title = room.Title,
         Description = room.Description,

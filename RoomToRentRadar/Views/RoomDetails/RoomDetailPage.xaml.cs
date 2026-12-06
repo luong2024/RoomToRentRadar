@@ -30,7 +30,7 @@ public partial class RoomDetailPage : ContentPage
 #else
         DestinationMapHost.IsVisible = false;
         DestinationSearch.IsVisible = false;
-        MapStatus.Text = "Map selection is not supported on this platform.";
+        MapStatus.Text = RoomToRentRadar.Core.Localization.LocalizationResourceManager.Instance["RoomMap_0"];
 #endif
     }
 
@@ -103,7 +103,7 @@ public partial class RoomDetailPage : ContentPage
         var search = DestinationSearch.Text?.Trim();
         if (string.IsNullOrEmpty(search)) return;
         var version = ++_searchVersion;
-        MapStatus.Text = "Searching...";
+        MapStatus.Text = RoomToRentRadar.Core.Localization.LocalizationResourceManager.Instance["RoomMap_1"];
         try
         {
             var locations = await Geocoding.Default.GetLocationsAsync(search);
@@ -111,16 +111,16 @@ public partial class RoomDetailPage : ContentPage
             var location = locations?.FirstOrDefault();
             if (location is null)
             {
-                MapStatus.Text = "No matching place found. Move the map and tap a location.";
+                MapStatus.Text = RoomToRentRadar.Core.Localization.LocalizationResourceManager.Instance["RoomMap_2"];
                 return;
             }
             _destinationMap.MoveToRegion(MapSpan.FromCenterAndRadius(location, Distance.FromKilometers(1)));
-            MapStatus.Text = "Tap the map to select your destination.";
+            MapStatus.Text = RoomToRentRadar.Core.Localization.LocalizationResourceManager.Instance["RoomMap_3"];
         }
         catch (Exception ex)
         {
             System.Diagnostics.Debug.WriteLine($"Destination search failed: {ex.Message}");
-            if (version == _searchVersion) MapStatus.Text = "Search unavailable. Move the map and tap a location.";
+            if (version == _searchVersion) MapStatus.Text = RoomToRentRadar.Core.Localization.LocalizationResourceManager.Instance["RoomMap_4"];
         }
 #else
         await Task.CompletedTask;
@@ -145,16 +145,16 @@ public partial class RoomDetailPage : ContentPage
         {
             _destinationMap.Pins.Clear();
             _destinationPin = null;
-            MapStatus.Text = "Room location unavailable.";
+            MapStatus.Text = RoomToRentRadar.Core.Localization.LocalizationResourceManager.Instance["RoomMap_5"];
             return;
         }
 
         var location = new Location(lat, lon);
         _destinationMap.Pins.Clear();
-        _destinationMap.Pins.Add(new Pin { Label = "Room", Location = location });
+        _destinationMap.Pins.Add(new Pin { Label = RoomToRentRadar.Core.Localization.LocalizationResourceManager.Instance["RoomMap_6"], Location = location });
         if (_destinationPin is not null) _destinationMap.Pins.Add(_destinationPin);
         _destinationMap.MoveToRegion(MapSpan.FromCenterAndRadius(location, Distance.FromKilometers(2)));
-        MapStatus.Text = "Tap the map to select your destination.";
+        MapStatus.Text = RoomToRentRadar.Core.Localization.LocalizationResourceManager.Instance["RoomMap_3"];
     }
 
     private async void OnDestinationMapClicked(object? sender, MapClickedEventArgs e)
@@ -162,9 +162,9 @@ public partial class RoomDetailPage : ContentPage
         if (BindingContext is not RoomDetailViewModel vm || vm.Room is null) return;
         _searchVersion++;
         if (_destinationPin is not null) _destinationMap.Pins.Remove(_destinationPin);
-        _destinationPin = new Pin { Label = "Destination", Location = e.Location };
+        _destinationPin = new Pin { Label = RoomToRentRadar.Core.Localization.LocalizationResourceManager.Instance["RoomMap_7"], Location = e.Location };
         _destinationMap.Pins.Add(_destinationPin);
-        MapStatus.Text = "Destination selected.";
+        MapStatus.Text = RoomToRentRadar.Core.Localization.LocalizationResourceManager.Instance["RoomMap_8"];
         await vm.SelectDestinationAsync(e.Location.Latitude, e.Location.Longitude);
     }
 #endif

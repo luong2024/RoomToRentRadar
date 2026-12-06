@@ -5,12 +5,14 @@ using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.FileProviders;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Options;
+using RoomToRentRadar.Adapters.Inbound.WebApi.Controllers;
 using RoomToRentRadar.Adapters.Outbound.Authentication;
 using RoomToRentRadar.Adapters.Outbound.Persistence.CosmosDb.Configurations;
 using RoomToRentRadar.Adapters.Outbound.Persistence.CosmosDb.Context;
 using RoomToRentRadar.Adapters.Outbound.Routing;
 using RoomToRentRadar.Adapters.Outbound.Storage;
 using RoomToRentRadar.Application.DTOs;
+using RoomToRentRadar.Application.Ports.Inbound;
 using RoomToRentRadar.Application.Ports.Outbound;
 using RoomToRentRadar.Bootstrap.DependencyInjection;
 
@@ -18,6 +20,26 @@ namespace RoomToRentRadar.IntegrationTests;
 
 public class BootstrapSmokeTests
 {
+    [Test]
+    public void RoomSearch_ResolvesWithProductionRegistrations()
+    {
+        var config = new ConfigurationBuilder().AddInMemoryCollection(new Dictionary<string, string?>
+        {
+            ["CosmosDb:AccountEndpoint"] = "https://localhost:8081",
+            ["CosmosDb:AuthKey"] = Convert.ToBase64String(new byte[64])
+        }).Build();
+        var services = new ServiceCollection();
+        services.AddLogging();
+        services.AddApplicationUseCases().AddOutboundAdapters(config).AddRoomDetailServices(config);
+        using var provider = services.BuildServiceProvider();
+        using var scope = provider.CreateScope();
+        var scoped = scope.ServiceProvider;
+        Assert.That(scoped.GetRequiredService<ICampusRepository>(), Is.Not.Null);
+        Assert.That(scoped.GetRequiredService<ICacheService>(), Is.Not.Null);
+        Assert.That(scoped.GetRequiredService<ISearchRoomsUseCase>(), Is.Not.Null);
+        Assert.That(ActivatorUtilities.CreateInstance<RoomListingsController>(scoped), Is.Not.Null);
+    }
+
     [TestCase(false)]
     [TestCase(true)]
     public void RoomReaderResolution_ReusesRepositoryInstanceAndPreservesLifetime(bool useCosmos)

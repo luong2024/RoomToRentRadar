@@ -58,7 +58,7 @@ public static class ServiceCollectionExtensions
             var httpClient = new HttpClient(handler)
             {
                 BaseAddress = ApiConfiguration.GetBaseAddress(),
-                Timeout = TimeSpan.FromSeconds(15)
+                Timeout = ApiClient.DefaultMultipartTimeout
             };
             return new ApiClient(httpClient);
         });
@@ -71,6 +71,7 @@ public static class ServiceCollectionExtensions
 
         services.AddSingleton<IGoogleAuthAdapter, GoogleAuthAdapter>();
         services.AddSingleton<IProfileService, ProfileService>();
+        services.AddSingleton<IProfileAvatarPicker, ProfileAvatarPicker>();
         services.AddSingleton<IProfileUiThreadDispatcher, MauiProfileUiThreadDispatcher>();
         services.AddSingleton<IRoomDetailService, RoomDetailService>();
         services.AddSingleton<IRoomGalleryService, RoomGalleryService>();

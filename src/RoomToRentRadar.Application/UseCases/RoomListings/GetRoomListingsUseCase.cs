@@ -11,9 +11,6 @@ using RoomToRentRadar.Domain.Enums;
 /// </summary>
 public sealed class GetRoomListingsUseCase : IGetRoomListingsUseCase
 {
-    // Reduced TTL from 10 minutes to 2 minutes for faster convergence with real-time updates
-    private static readonly TimeSpan CacheTtl = TimeSpan.FromMinutes(2);
-
     private static readonly HashSet<string> AllowedSortBy = new(StringComparer.OrdinalIgnoreCase)
     {
         "distance",
@@ -110,7 +107,7 @@ public sealed class GetRoomListingsUseCase : IGetRoomListingsUseCase
         var result = new PagedResult<RoomListingDto>(pageItems, query.Page, query.PageSize, listingsPage.TotalCount);
 
         // Store in cache
-        await _cacheService.SetAsync(cacheKey, result, CacheTtl, cancellationToken);
+        await _cacheService.SetAsync(cacheKey, result, RoomListingCachePolicy.CacheTtl, cancellationToken);
 
         return result;
     }

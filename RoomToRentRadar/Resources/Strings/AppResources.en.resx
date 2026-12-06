@@ -148,6 +148,8 @@
   <data name="Logout_Confirm_Yes" xml:space="preserve"><value>Log Out</value></data>
   <data name="Logout_Confirm_No" xml:space="preserve"><value>Cancel</value></data>
   <data name="Logout_Success" xml:space="preserve"><value>Logged out successfully</value></data>
+  <data name="ListingSubmit_LoadingTitle" xml:space="preserve"><value>Submitting listing...</value></data>
+  <data name="ListingSubmit_LoadingSubtitle" xml:space="preserve"><value>Please wait while your listing and photos are uploaded.</value></data>
   <data name="Favorite_SignIn" xml:space="preserve"><value>Sign in to save favorite rooms.</value></data>
   <data name="Favorite_UpdateError" xml:space="preserve"><value>Unable to update favorites. Please try again.</value></data>
   <data name="Favorite_LoadError" xml:space="preserve"><value>Unable to load favorite rooms. Please try again.</value></data>
@@ -176,4 +178,130 @@
   <data name="AlertSettings_ActionDelete" xml:space="preserve"><value>Delete</value></data>
   <data name="AlertSettings_RecentAlertsHeader" xml:space="preserve"><value>Recent Matched Rooms</value></data>
   <data name="AlertSettings_EmptyRecentAlerts" xml:space="preserve"><value>No new room alerts yet. Matching listings will appear here within 15 minutes.</value></data>
+  <data name="G4_Profile_0" xml:space="preserve"><value>Profile</value></data>
+  <data name="G4_Profile_1" xml:space="preserve"><value>Manage your account information</value></data>
+  <data name="G4_Profile_2" xml:space="preserve"><value>Change profile picture</value></data>
+  <data name="G4_Profile_3" xml:space="preserve"><value>Personal information</value></data>
+  <data name="G4_Profile_4" xml:space="preserve"><value>Full name</value></data>
+  <data name="G4_Profile_5" xml:space="preserve"><value>Enter your full name</value></data>
+  <data name="G4_Profile_6" xml:space="preserve"><value>Phone number</value></data>
+  <data name="G4_Profile_7" xml:space="preserve"><value>Example: 0912 345 678</value></data>
+  <data name="G4_Profile_8" xml:space="preserve"><value>Short bio</value></data>
+  <data name="G4_Profile_9" xml:space="preserve"><value>Tell landlords or tenants a little about yourself</value></data>
+  <data name="G4_Profile_10" xml:space="preserve"><value>Student information</value></data>
+  <data name="G4_Profile_11" xml:space="preserve"><value>Student ID</value></data>
+  <data name="G4_Profile_12" xml:space="preserve"><value>Enter your student ID</value></data>
+  <data name="G4_Profile_13" xml:space="preserve"><value>College / university</value></data>
+  <data name="G4_Profile_14" xml:space="preserve"><value>Enter your school name</value></data>
+  <data name="G4_Profile_15" xml:space="preserve"><value>Faculty / major</value></data>
+  <data name="G4_Profile_16" xml:space="preserve"><value>Enter your faculty or major</value></data>
+  <data name="G4_Profile_17" xml:space="preserve"><value>Maximum monthly budget</value></data>
+  <data name="G4_Profile_18" xml:space="preserve"><value>Example: 2500000</value></data>
+  <data name="G4_Profile_19" xml:space="preserve"><value>Landlord information</value></data>
+  <data name="G4_Profile_20" xml:space="preserve"><value>Business / property name</value></data>
+  <data name="G4_Profile_21" xml:space="preserve"><value>Enter your business name</value></data>
+  <data name="G4_Profile_22" xml:space="preserve"><value>Contact address</value></data>
+  <data name="G4_Profile_23" xml:space="preserve"><value>Enter your address</value></data>
+  <data name="G4_Profile_24" xml:space="preserve"><value>Verification status</value></data>
+  <data name="G4_Profile_25" xml:space="preserve"><value>Administrator information</value></data>
+  <data name="G4_Profile_26" xml:space="preserve"><value>Staff ID</value></data>
+  <data name="G4_Profile_27" xml:space="preserve"><value>Enter your staff ID</value></data>
+  <data name="G4_Profile_28" xml:space="preserve"><value>Department</value></data>
+  <data name="G4_Profile_29" xml:space="preserve"><value>Enter your department</value></data>
+  <data name="G4_Profile_30" xml:space="preserve"><value>Job title</value></data>
+  <data name="G4_Profile_31" xml:space="preserve"><value>Enter your job title</value></data>
+  <data name="G4_Profile_32" xml:space="preserve"><value>Save changes</value></data>
+  <data name="G4_Room_0" xml:space="preserve"><value>Listings</value></data>
+  <data name="G4_Room_1" xml:space="preserve"><value>Report</value></data>
+  <data name="G4_Room_2" xml:space="preserve"><value>Back to room listings</value></data>
+  <data name="G4_Room_3" xml:space="preserve"><value>Retry</value></data>
+  <data name="G4_Room_4" xml:space="preserve"><value>360° View</value></data>
+  <data name="G4_Room_5" xml:space="preserve"><value>100% Verified</value></data>
+  <data name="G4_Room_6" xml:space="preserve"><value>Travel information</value></data>
+  <data name="G4_Room_7" xml:space="preserve"><value>Search for a place, then tap the map to choose a destination.</value></data>
+  <data name="G4_Room_8" xml:space="preserve"><value>Search for a place</value></data>
+  <data name="G4_Room_9" xml:space="preserve"><value>MONTHLY RENT</value></data>
+  <data name="G4_Room_10" xml:space="preserve"><value>Area</value></data>
+  <data name="G4_Room_11" xml:space="preserve"><value>Room type</value></data>
+  <data name="G4_Room_12" xml:space="preserve"><value>Bedrooms</value></data>
+  <data name="G4_Room_13" xml:space="preserve"><value>Bathrooms</value></data>
+  <data name="G4_Room_14" xml:space="preserve"><value>Description</value></data>
+  <data name="G4_Room_15" xml:space="preserve"><value>Amenities</value></data>
+  <data name="G4_Room_16" xml:space="preserve"><value>House rules</value></data>
+  <data name="G4_Room_17" xml:space="preserve"><value>Call landlord</value></data>
+  <data name="G4_Room_18" xml:space="preserve"><value>Similar rooms near ICTU</value></data>
+  <data name="G4_Room_19" xml:space="preserve"><value>Available alternatives in a similar price range and area</value></data>
+  <data name="G4_Room_20" xml:space="preserve"><value>INITIAL PAYMENT</value></data>
+  <data name="G4_Room_21" xml:space="preserve"><value>(Room rent + deposit)</value></data>
+  <data name="G4_ProfileStatus_0" xml:space="preserve"><value>Please sign in to view your profile.</value></data>
+  <data name="G4_ProfileStatus_1" xml:space="preserve"><value>Unable to load your profile. Please try again.</value></data>
+  <data name="G4_ProfileStatus_2" xml:space="preserve"><value>Please sign in before choosing an avatar.</value></data>
+  <data name="G4_ProfileStatus_3" xml:space="preserve"><value>The account changed. Reload the profile before choosing an avatar.</value></data>
+  <data name="G4_ProfileStatus_4" xml:space="preserve"><value>The account changed while choosing an avatar. The selection was discarded.</value></data>
+  <data name="G4_ProfileStatus_5" xml:space="preserve"><value>Please choose a JPEG or PNG image.</value></data>
+  <data name="G4_ProfileStatus_6" xml:space="preserve"><value>Avatar image must be 1 MB or smaller.</value></data>
+  <data name="G4_ProfileStatus_7" xml:space="preserve"><value>Avatar selected. Save changes to upload it.</value></data>
+  <data name="G4_ProfileStatus_8" xml:space="preserve"><value>Unable to select the avatar image.</value></data>
+  <data name="G4_ProfileStatus_9" xml:space="preserve"><value>Full name is required.</value></data>
+  <data name="G4_ProfileStatus_10" xml:space="preserve"><value>Phone number must be a valid Vietnamese mobile number (for example, 0912345678).</value></data>
+  <data name="G4_ProfileStatus_11" xml:space="preserve"><value>Maximum budget must be a valid number.</value></data>
+  <data name="G4_ProfileStatus_12" xml:space="preserve"><value>Please sign in again before saving your profile.</value></data>
+  <data name="G4_ProfileStatus_13" xml:space="preserve"><value>The account changed. Reload the profile before saving.</value></data>
+  <data name="G4_ProfileStatus_14" xml:space="preserve"><value>Profile saved successfully.</value></data>
+  <data name="G4_ProfileStatus_15" xml:space="preserve"><value>Unable to save your profile. Please check your details and try again.</value></data>
+  <data name="G4_RoomStatus_0" xml:space="preserve"><value>Choose a destination to calculate travel information.</value></data>
+  <data name="G4_RoomStatus_1" xml:space="preserve"><value>Choose a destination on the map.</value></data>
+  <data name="G4_RoomStatus_2" xml:space="preserve"><value>Calculating travel time...</value></data>
+  <data name="G4_RoomStatus_3" xml:space="preserve"><value>Location unavailable. Unable to calculate distance.</value></data>
+  <data name="G4_RoomStatus_4" xml:space="preserve"><value>Travel time unavailable</value></data>
+  <data name="G4_RoomStatus_5" xml:space="preserve"><value>Straight-line distance</value></data>
+  <data name="G4_RoomStatus_6" xml:space="preserve"><value>Driving route distance</value></data>
+  <data name="G4_RoomStatus_7" xml:space="preserve"><value>Unable to calculate travel information.</value></data>
+  <data name="G4_RoomStatus_8" xml:space="preserve"><value>A room ID is required.</value></data>
+  <data name="G4_RoomStatus_9" xml:space="preserve"><value>This room was not found or has been removed.</value></data>
+  <data name="G4_RoomStatus_10" xml:space="preserve"><value>Unable to load room details. Check your network connection and try again.</value></data>
+  <data name="G4_RoomStatus_11" xml:space="preserve"><value>This room has been rented</value></data>
+  <data name="G4_RoomStatus_12" xml:space="preserve"><value>This listing is unavailable</value></data>
+  <data name="G4_RoomStatus_13" xml:space="preserve"><value>This room is no longer available. Browse similar available rooms below.</value></data>
+  <data name="G4_RoomStatus_14" xml:space="preserve"><value>This listing is temporarily unavailable. Browse similar available rooms below.</value></data>
+  <data name="G4_RoomStatus_15" xml:space="preserve"><value>Contact information is unavailable</value></data>
+  <data name="G4_RoomStatus_16" xml:space="preserve"><value>No destination selected</value></data>
+  <data name="Profile_NameNotProvided" xml:space="preserve"><value>Name not provided</value></data>
+  <data name="Profile_VerificationNotSubmitted" xml:space="preserve"><value>Verification not submitted</value></data>
+  <data name="RoomTravel_DestinationFormat" xml:space="preserve"><value>Destination: {0}, {1}</value></data>
+  <data name="RoomTravel_DrivingMinutesFormat" xml:space="preserve"><value>~{0} min driving</value></data>
+  <data name="RoomDialog_0" xml:space="preserve"><value>Coming Soon</value></data>
+  <data name="RoomDialog_1" xml:space="preserve"><value>Viewing appointment scheduling is not available yet.</value></data>
+  <data name="RoomDialog_2" xml:space="preserve"><value>OK</value></data>
+  <data name="RoomDialog_3" xml:space="preserve"><value>Sign in required</value></data>
+  <data name="RoomDialog_4" xml:space="preserve"><value>Please sign in to report this listing.</value></data>
+  <data name="RoomDialog_5" xml:space="preserve"><value>Sign in</value></data>
+  <data name="RoomDialog_6" xml:space="preserve"><value>Cancel</value></data>
+  <data name="RoomDialog_7" xml:space="preserve"><value>Report submitted</value></data>
+  <data name="RoomDialog_8" xml:space="preserve"><value>Thank you. Your report has been submitted for moderation review.</value></data>
+  <data name="RoomDialog_9" xml:space="preserve"><value>Report could not be submitted</value></data>
+  <data name="RoomDialog_10" xml:space="preserve"><value>Unable to submit report right now. Please try again.</value></data>
+  <data name="Room_ActionSchedule" xml:space="preserve"><value>Schedule a viewing</value></data>
+  <data name="Room_ActionUnavailable" xml:space="preserve"><value>Room unavailable</value></data>
+  <data name="RoomMap_0" xml:space="preserve"><value>Map selection is not supported on this platform.</value></data>
+  <data name="RoomMap_1" xml:space="preserve"><value>Searching...</value></data>
+  <data name="RoomMap_2" xml:space="preserve"><value>No matching place found. Move the map and tap a location.</value></data>
+  <data name="RoomMap_3" xml:space="preserve"><value>Tap the map to select your destination.</value></data>
+  <data name="RoomMap_4" xml:space="preserve"><value>Search unavailable. Move the map and tap a location.</value></data>
+  <data name="RoomMap_5" xml:space="preserve"><value>Room location unavailable.</value></data>
+  <data name="RoomMap_6" xml:space="preserve"><value>Room</value></data>
+  <data name="RoomMap_7" xml:space="preserve"><value>Destination</value></data>
+  <data name="RoomMap_8" xml:space="preserve"><value>Destination selected.</value></data>
+  <data name="Profile_RoleStudent" xml:space="preserve"><value>Student</value></data>
+  <data name="Profile_RoleLandlord" xml:space="preserve"><value>Landlord</value></data>
+  <data name="Profile_RoleAdmin" xml:space="preserve"><value>Administrator</value></data>
+  <data name="Profile_ChoosePhoto" xml:space="preserve"><value>Choose a profile photo</value></data>
+  <data name="Room_PriceFormat" xml:space="preserve"><value>₫{0:N0}/month</value></data>
+  <data name="Room_DepositFormat" xml:space="preserve"><value>Deposit: {0}</value></data>
+  <data name="Room_BedroomsFormat" xml:space="preserve"><value>{0} bedrooms</value></data>
+  <data name="Room_BathroomsFormat" xml:space="preserve"><value>{0} bathrooms</value></data>
+  <data name="Room_UpdatedFormat" xml:space="preserve"><value>Updated: {0:dd/MM/yyyy}</value></data>
+  <data name="Room_NoRatings" xml:space="preserve"><value>No ratings yet</value></data>
+  <data name="Room_NotProvided" xml:space="preserve"><value>Not provided</value></data>
+  <data name="Room_LandlordUnavailable" xml:space="preserve"><value>Landlord information unavailable</value></data>
 </root>
