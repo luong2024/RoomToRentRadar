@@ -68,6 +68,33 @@ public class ChatHubIntegrationTests
     }
 
     [Test]
+    public async Task ChatHub_ExpiredOrMalformedToken_RejectedWithUnauthorized()
+    {
+        var expiredToken = _factory.Jwt.CreateExpiredToken("user-expired", "Student");
+        await using var expiredHub = BuildHubConnection(expiredToken);
+        await using var malformedHub = BuildHubConnection("not-a-valid-jwt");
+
+        var expiredEx = Assert.ThrowsAsync<HttpRequestException>(async () => await expiredHub.StartAsync());
+        var malformedEx = Assert.ThrowsAsync<HttpRequestException>(async () => await malformedHub.StartAsync());
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(expiredEx!.StatusCode, Is.EqualTo(HttpStatusCode.Unauthorized));
+            Assert.That(malformedEx!.StatusCode, Is.EqualTo(HttpStatusCode.Unauthorized));
+        });
+    }
+
+    [Test]
+    public async Task RestEndpoint_QueryAccessTokenOutsideHub_RejectedWithUnauthorized()
+    {
+        var student = await RegisterUserAsync("rest-query-auth@ictu.edu.vn", "Rest Query", UserRole.Student);
+
+        var resp = await _factory.Client.GetAsync($"/api/me/conversations?access_token={Uri.EscapeDataString(student.Token)}");
+
+        Assert.That(resp.StatusCode, Is.EqualTo(HttpStatusCode.Unauthorized));
+    }
+
+    [Test]
     [CancelAfter(15000)]
     public async Task ChatHub_BothParticipantsOnline_DeliversMessageRealtimeAndSkipsFcmPush()
     {
@@ -209,6 +236,94 @@ public class ChatHubIntegrationTests
         }
 
         Assert.That(rowCount, Is.GreaterThanOrEqualTo(1), "Expected at least one /hubs audit entry to be verified.");
+    }
+
+    [Test]
+    [CancelAfter(15000)]
+    public async Task ChatHub_MultiConnectionPerUser_OnlyFallsBackToPushAfterLastConnectionCloses()
+    {
+        var landlord = await RegisterUserAsync("landlord-multi@example.com", "Chủ Trọ Multi", UserRole.Landlord);
+        var student = await RegisterUserAsync("student-multi@ictu.edu.vn", "Sinh Viên Multi", UserRole.Student);
+        SeedRoom(landlord.UserId, "room-multi-1", ListingStatus.Available);
+        await RegisterDeviceAsync(landlord.Token, Guid.NewGuid(), "fcm-landlord-multi");
+        var conversationId = await StartConversationAsync(student.Token, "room-multi-1");
+
+        await using var hub1 = BuildHubConnection(landlord.Token);
+        await using var hub2 = BuildHubConnection(landlord.Token);
+        var secondDeviceReceived = new TaskCompletionSource<MessageDto>(TaskCreationOptions.RunContinuationsAsynchronously);
+        hub2.On<MessageDto>("MessageReceived", msg => secondDeviceReceived.TrySetResult(msg));
+
+        await hub1.StartAsync();
+        await hub2.StartAsync();
+
+        // Close first socket while second remains active -> still online, no FCM push.
+        await hub1.StopAsync();
+        await Task.Delay(100);
+
+        var firstSend = await SendJsonAsync(
+            HttpMethod.Post,
+            $"/api/conversations/{conversationId}/messages",
+            student.Token,
+            new SendMessageRequest(Guid.NewGuid().ToString("D"), "Tin khi còn 1 kết nối"));
+        Assert.That(firstSend.StatusCode, Is.EqualTo(HttpStatusCode.Created));
+
+        var received = await secondDeviceReceived.Task.WaitAsync(TimeSpan.FromSeconds(5));
+        Assert.That(received.Body, Is.EqualTo("Tin khi còn 1 kết nối"));
+        Assert.That(_pushSpy.Calls, Is.Empty);
+
+        // Close second (last) socket -> offline, triggers FCM push.
+        await hub2.StopAsync();
+        await Task.Delay(100);
+
+        var secondSend = await SendJsonAsync(
+            HttpMethod.Post,
+            $"/api/conversations/{conversationId}/messages",
+            student.Token,
+            new SendMessageRequest(Guid.NewGuid().ToString("D"), "Tin khi đã offline hết"));
+        Assert.That(secondSend.StatusCode, Is.EqualTo(HttpStatusCode.Created));
+        Assert.That(_pushSpy.Calls, Has.Count.EqualTo(1));
+    }
+
+    [Test]
+    [CancelAfter(15000)]
+    public async Task ChatHub_IdempotentResendWhileOnline_BroadcastsMessageReceivedOnlyOnce()
+    {
+        var landlord = await RegisterUserAsync("landlord-idem@example.com", "Chủ Trọ Idem", UserRole.Landlord);
+        var student = await RegisterUserAsync("student-idem@ictu.edu.vn", "Sinh Viên Idem", UserRole.Student);
+        SeedRoom(landlord.UserId, "room-idem-1", ListingStatus.Available);
+        var conversationId = await StartConversationAsync(student.Token, "room-idem-1");
+
+        await using var landlordHub = BuildHubConnection(landlord.Token);
+        var receivedCount = 0;
+        var firstReceived = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
+        landlordHub.On<MessageDto>("MessageReceived", _ =>
+        {
+            Interlocked.Increment(ref receivedCount);
+            firstReceived.TrySetResult(true);
+        });
+        await landlordHub.StartAsync();
+
+        var clientMsgId = Guid.NewGuid().ToString("D");
+        var resp1 = await SendJsonAsync(
+            HttpMethod.Post,
+            $"/api/conversations/{conversationId}/messages",
+            student.Token,
+            new SendMessageRequest(clientMsgId, "Gửi 1 lần"));
+        var resp2 = await SendJsonAsync(
+            HttpMethod.Post,
+            $"/api/conversations/{conversationId}/messages",
+            student.Token,
+            new SendMessageRequest(clientMsgId, "Gửi 1 lần"));
+
+        await firstReceived.Task.WaitAsync(TimeSpan.FromSeconds(5));
+        await Task.Delay(150);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(resp1.StatusCode, Is.EqualTo(HttpStatusCode.Created));
+            Assert.That(resp2.StatusCode, Is.EqualTo(HttpStatusCode.Created));
+            Assert.That(receivedCount, Is.EqualTo(1));
+        });
     }
 
     private HubConnection BuildHubConnection(string? accessToken)
