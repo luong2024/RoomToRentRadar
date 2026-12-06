@@ -1,5 +1,11 @@
+using System.Diagnostics;
 using RoomToRentRadar.Client.Adapters.Abstractions;
 using DevicePlatform = RoomToRentRadar.Domain.Enums.DevicePlatform;
+#if ANDROID
+using Plugin.Firebase.CloudMessaging;
+using Plugin.Firebase.CloudMessaging.EventArgs;
+using Plugin.Firebase.Core.Platforms.Android;
+#endif
 
 namespace RoomToRentRadar.DeviceAdapters;
 
@@ -13,6 +19,9 @@ public sealed class MauiPushTokenProvider : IPushTokenProvider
     public const string InstallationIdPreferenceKey = "InstallationId";
 
     private readonly IPreferencesStore _preferences;
+#if ANDROID
+    private bool _subscribed;
+#endif
 
     public MauiPushTokenProvider(IPreferencesStore preferences)
     {
@@ -26,11 +35,7 @@ public sealed class MauiPushTokenProvider : IPushTokenProvider
         DevicePlatform.Android;
 #endif
 
-    public event EventHandler<string>? TokenRefreshed
-    {
-        add { }
-        remove { }
-    }
+    public event EventHandler<string>? TokenRefreshed;
 
     public Guid GetOrCreateInstallationId()
     {
@@ -45,5 +50,51 @@ public sealed class MauiPushTokenProvider : IPushTokenProvider
         return created;
     }
 
-    public Task<string?> GetTokenAsync(CancellationToken ct = default) => Task.FromResult<string?>(null);
+    public async Task<string?> GetTokenAsync(CancellationToken ct = default)
+    {
+        ct.ThrowIfCancellationRequested();
+
+#if ANDROID
+        try
+        {
+            if (!CrossFirebase.TryGetDefaultApp(out _) || !CrossFirebaseCloudMessaging.IsSupported)
+            {
+                return null;
+            }
+
+            EnsureTokenRefreshSubscription();
+            var token = await CrossFirebaseCloudMessaging.Current.GetTokenAsync().ConfigureAwait(false);
+            return string.IsNullOrWhiteSpace(token) ? null : token.Trim();
+        }
+        catch (Exception ex)
+        {
+            Trace.TraceWarning("FCM token retrieval failed: {0}", ex.GetType().Name);
+            return null;
+        }
+#else
+        await Task.CompletedTask;
+        return null;
+#endif
+    }
+
+#if ANDROID
+    private void EnsureTokenRefreshSubscription()
+    {
+        if (_subscribed)
+        {
+            return;
+        }
+
+        _subscribed = true;
+        CrossFirebaseCloudMessaging.Current.TokenChanged += OnFirebaseTokenChanged;
+    }
+
+    private void OnFirebaseTokenChanged(object? sender, FCMTokenChangedEventArgs e)
+    {
+        if (!string.IsNullOrWhiteSpace(e.Token))
+        {
+            TokenRefreshed?.Invoke(this, e.Token.Trim());
+        }
+    }
+#endif
 }

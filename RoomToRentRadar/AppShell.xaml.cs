@@ -15,6 +15,15 @@ namespace RoomToRentRadar
         private readonly IPushRegistrationCoordinator? _pushRegistrationCoordinator;
         private readonly INotificationBadgeService? _notificationBadgeService;
         private readonly IPendingOperationReplayer? _pendingOperationReplayer;
+        private static string? _pendingDeepLinkRoute;
+
+        internal static void SetPendingDeepLink(string route)
+        {
+            if (!string.IsNullOrWhiteSpace(route))
+            {
+                Volatile.Write(ref _pendingDeepLinkRoute, route);
+            }
+        }
 
         public AppShell(
             ISessionStore? sessionStore = null,
@@ -140,6 +149,12 @@ namespace RoomToRentRadar
                     if (CurrentState?.Location?.ToString()?.Contains("login") == true)
                     {
                         await GoToAsync("//" + AppRoutes.Explore);
+                    }
+
+                    var pendingDeepLink = Interlocked.Exchange(ref _pendingDeepLinkRoute, null);
+                    if (!string.IsNullOrWhiteSpace(pendingDeepLink))
+                    {
+                        await GoToAsync(pendingDeepLink);
                     }
                 }
             }

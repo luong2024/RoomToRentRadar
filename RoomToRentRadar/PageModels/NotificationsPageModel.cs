@@ -395,23 +395,10 @@ public partial class NotificationsPageModel : BasePageModel
 
     private async Task NavigateToTargetAsync(NotificationTargetType? targetType, string? targetId)
     {
-        switch (targetType)
+        var route = PushDeepLinkMapper.TryBuildRoute(targetType, targetId, _campusSelection?.SelectedCampusId);
+        if (!string.IsNullOrWhiteSpace(route))
         {
-            case NotificationTargetType.Room when !string.IsNullOrWhiteSpace(targetId):
-            {
-                var campusId = _campusSelection?.SelectedCampusId;
-                var route = string.IsNullOrWhiteSpace(campusId)
-                    ? $"{AppRoutes.RoomDetail}?roomId={Uri.EscapeDataString(targetId)}"
-                    : $"{AppRoutes.RoomDetail}?roomId={Uri.EscapeDataString(targetId)}&campusId={Uri.EscapeDataString(campusId)}";
-                await _navigation.GoToAsync(route);
-                break;
-            }
-            case NotificationTargetType.SavedSearch:
-                await _navigation.GoToAsync(AppRoutes.SavedSearches);
-                break;
-            case NotificationTargetType.Conversation when !string.IsNullOrWhiteSpace(targetId):
-                await _navigation.GoToAsync($"{AppRoutes.ChatConversation}?id={Uri.EscapeDataString(targetId)}");
-                break;
+            await _navigation.GoToAsync(route);
         }
     }
 }
