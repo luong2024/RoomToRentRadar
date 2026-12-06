@@ -85,18 +85,58 @@ public sealed class RoomListing
         RejectionReason = rejectionReason;
     }
 
+    /// <summary>
+    /// Validates all required fields needed to create a public <see cref="RoomListing"/> projection from a <see cref="Room"/>.
+    /// Returns an empty dictionary when eligible.
+    /// </summary>
+    public static IReadOnlyDictionary<string, string[]> GetPublishEligibilityErrors(Room room)
+    {
+        ArgumentNullException.ThrowIfNull(room);
+
+        var errors = new Dictionary<string, string[]>(StringComparer.Ordinal);
+        if (string.IsNullOrWhiteSpace(room.Id))
+        {
+            errors["id"] = ["Room identifier is required before approval."];
+        }
+
+        if (string.IsNullOrWhiteSpace(room.CampusId))
+        {
+            errors["campusId"] = ["Room must belong to a campus before it can be approved and published."];
+        }
+
+        if (string.IsNullOrWhiteSpace(room.Title))
+        {
+            errors["title"] = ["Room title is required before approval."];
+        }
+
+        if (string.IsNullOrWhiteSpace(room.Address))
+        {
+            errors["address"] = ["Room address is required before approval."];
+        }
+
+        if (room.Price <= 0m)
+        {
+            errors["price"] = ["Room monthly rent must be greater than zero before approval."];
+        }
+
+        if (!double.IsFinite(room.Area) || room.Area <= 0.0)
+        {
+            errors["area"] = ["Room area must be a finite number greater than zero before approval."];
+        }
+
+        if (room.GetLocation() is null)
+        {
+            errors["coordinates"] = ["Room must have valid latitude and longitude coordinates before it can be approved and published."];
+        }
+
+        return errors;
+    }
+
     public static RoomListing? TryCreateFromRoom(Room room)
     {
         ArgumentNullException.ThrowIfNull(room);
 
-        if (string.IsNullOrWhiteSpace(room.Id) ||
-            string.IsNullOrWhiteSpace(room.CampusId) ||
-            string.IsNullOrWhiteSpace(room.Title) ||
-            string.IsNullOrWhiteSpace(room.Address) ||
-            room.Price <= 0m ||
-            !double.IsFinite(room.Area) ||
-            room.Area <= 0.0 ||
-            room.GetLocation() is not { } location)
+        if (GetPublishEligibilityErrors(room).Count > 0 || room.GetLocation() is not { } location)
         {
             return null;
         }
@@ -188,6 +228,7 @@ public sealed class RoomListing
         {
             ModerationStatus.Approved when room.IsVerified => VerificationStatus.Verified,
             ModerationStatus.Rejected => VerificationStatus.Rejected,
+            ModerationStatus.Unpublished => VerificationStatus.Unverified,
             _ => VerificationStatus.Pending
         };
 

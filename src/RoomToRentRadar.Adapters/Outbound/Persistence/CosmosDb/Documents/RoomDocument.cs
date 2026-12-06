@@ -154,7 +154,7 @@ public sealed class RoomDocument : IProjectionVersionedDocument
             detail.ModeratedBy = listing.ModeratedBy ?? detail.ModeratedBy;
             detail.ModeratedAt = listing.ModeratedAt ?? detail.ModeratedAt;
         }
-        else if (existingDetail?.ModerationStatus != (int)Domain.Enums.ModerationStatus.Rejected)
+        else if (existingDetail?.ModerationStatus is not ((int)Domain.Enums.ModerationStatus.Rejected or (int)Domain.Enums.ModerationStatus.Unpublished))
         {
             detail.ModerationStatus = (int)Domain.Enums.ModerationStatus.Pending;
         }

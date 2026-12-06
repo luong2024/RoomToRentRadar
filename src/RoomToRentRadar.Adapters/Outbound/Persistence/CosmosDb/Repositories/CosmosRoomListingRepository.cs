@@ -280,9 +280,8 @@ public sealed class CosmosRoomListingRepository : IRoomListingRepository, IRoomL
         var listing = RoomListing.TryCreateFromRoom(authoritativeRoom);
         if (listing is null)
         {
-            return !string.IsNullOrWhiteSpace(authoritativeRoom.CampusId)
-                ? [authoritativeRoom.CampusId.Trim()]
-                : Array.Empty<string>();
+            throw new InvalidOperationException(
+                $"Approved room '{authoritativeRoom.Id}' is missing required fields to build a public listing projection.");
         }
 
         var doc = listing.ToDocument();

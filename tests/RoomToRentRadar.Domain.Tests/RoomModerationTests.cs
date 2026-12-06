@@ -301,4 +301,59 @@ public class RoomModerationTests
             Assert.That(rejectedProjection.RejectionReason, Is.EqualTo("Địa chỉ không tồn tại trên thực tế"));
         });
     }
+
+    [Test]
+    public void Room_MarkAsUnpublished_ExcludesFromPendingModerationAndPreventsApproveOrReject()
+    {
+        var room = new Room
+        {
+            Id = "room-unpub",
+            CampusId = "campus-ictu",
+            Status = DetailRoomStatus.Available,
+            IsVerified = true,
+            ModerationStatus = ModerationStatus.Approved
+        };
+
+        room.MarkAsUnpublished(FixedNow);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(room.ModerationStatus, Is.EqualTo(ModerationStatus.Unpublished));
+            Assert.That(room.Status, Is.EqualTo(DetailRoomStatus.Pending));
+            Assert.That(room.IsVerified, Is.False);
+            Assert.That(room.IsDisplayable, Is.False);
+            Assert.That(room.IsPendingModeration, Is.False);
+            Assert.Throws<InvalidRoomModerationTransitionException>(() => room.Approve(ModeratorId, FixedNow.AddMinutes(1)));
+            Assert.Throws<InvalidRoomModerationTransitionException>(() => room.Reject(ModeratorId, "Lý do không hợp lệ", FixedNow.AddMinutes(1)));
+        });
+    }
+
+    [Test]
+    public void RoomListing_GetPublishEligibilityErrors_ReportsMissingCoordinatesCampusPriceAreaTitleAndAddress()
+    {
+        var incomplete = new Room
+        {
+            Id = "room-incomplete",
+            CampusId = "",
+            Title = " ",
+            Address = "",
+            Price = 0,
+            Area = 0,
+            Latitude = null,
+            Longitude = null
+        };
+
+        var errors = RoomListing.GetPublishEligibilityErrors(incomplete);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(errors.ContainsKey("campusId"), Is.True);
+            Assert.That(errors.ContainsKey("title"), Is.True);
+            Assert.That(errors.ContainsKey("address"), Is.True);
+            Assert.That(errors.ContainsKey("price"), Is.True);
+            Assert.That(errors.ContainsKey("area"), Is.True);
+            Assert.That(errors.ContainsKey("coordinates"), Is.True);
+            Assert.That(RoomListing.TryCreateFromRoom(incomplete), Is.Null);
+        });
+    }
 }

@@ -147,6 +147,18 @@ public class Room
         LastUpdatedDate = updatedAt.UtcDateTime;
     }
 
+    /// <summary>
+    /// Marks a listing as unpublished by its landlord. Unlike <see cref="ResetModerationForResubmission"/>,
+    /// an unpublished listing is excluded from the admin moderation queue until the landlord explicitly resubmits it.
+    /// </summary>
+    public void MarkAsUnpublished(DateTimeOffset updatedAt)
+    {
+        ModerationStatus = ModerationStatus.Unpublished;
+        IsVerified = false;
+        Status = RoomStatus.Pending;
+        LastUpdatedDate = updatedAt.UtcDateTime;
+    }
+
     private ModerationStatus DeriveModerationStatus()
     {
         if (!string.IsNullOrWhiteSpace(RejectionReason))

@@ -313,7 +313,9 @@ public class RoomModerationIntegrationTests
             adminToken,
             new RejectRoomModerationRequest("Từ chối lặp lại"));
 
-        // 5. Landlord updates rejected listing -> returns to Pending queue and can be approved
+        // 5. Landlord updates rejected listing -> returns to Pending queue and (with campus assigned) can be approved
+        var rejectedBeforeEdit = (await _factory.RoomRepository.GetByIdAsync(createdListing.ListingId))!;
+        rejectedBeforeEdit.CampusId = "campus-ictu";
         using var updateForm = CreateMultipartListingForm("Phòng trọ đã bổ sung ảnh rõ nét và địa chỉ", includeNewPhotos: false);
         using var updateReq = new HttpRequestMessage(HttpMethod.Put, $"/api/v1/landlord/listings/{createdListing.ListingId}") { Content = updateForm };
         updateReq.Headers.Authorization = new AuthenticationHeaderValue("Bearer", landlord.AccessToken);
@@ -471,6 +473,75 @@ public class RoomModerationIntegrationTests
             Assert.That(publicListing, Is.Not.Null);
             Assert.That(publicListing!.IsDisplayable, Is.True);
             Assert.That(listingSink.GetProjectionVersion(room.Id), Is.GreaterThan(0));
+        });
+    }
+
+    [Test]
+    public async Task UnpublishListing_ExcludesRoomFromPendingModerationQueueAndBlocksAdminApproveWith409()
+    {
+        var landlord = await RegisterAndLoginAsync("landlord.unpub@ictu.edu.vn", "LANDLORD");
+        var (_, adminToken) = await CreateAdminSessionAsync("admin.unpub@ictu.edu.vn");
+
+        var room = CreatePendingRoom("room-to-unpublish", "campus-ictu", landlord.UserId);
+        _factory.RoomRepository.Upsert(room);
+
+        // 1. Admin approves room -> published
+        var approveRes = await SendAuthorizedAsync(HttpMethod.Post, "/api/v1/admin/rooms/room-to-unpublish/approve", adminToken);
+        Assert.That(approveRes.StatusCode, Is.EqualTo(HttpStatusCode.OK));
+
+        // 2. Landlord unpublishes room -> 204 NoContent, ModerationStatus = Unpublished
+        var unpublishRes = await SendAuthorizedAsync(
+            HttpMethod.Post,
+            "/api/v1/landlord/listings/room-to-unpublish/unpublish",
+            landlord.AccessToken);
+        Assert.That(unpublishRes.StatusCode, Is.EqualTo(HttpStatusCode.NoContent));
+
+        // 3. Unpublished room MUST NOT appear in pending moderation queue and MUST NOT be approvable by Admin
+        var pendingRes = await SendAuthorizedAsync(HttpMethod.Get, "/api/v1/admin/rooms/pending?campusId=campus-ictu", adminToken);
+        var pendingPage = (await pendingRes.Content.ReadFromJsonAsync<PagedResult<PendingRoomModerationDto>>())!;
+        var reApproveRes = await SendAuthorizedAsync(HttpMethod.Post, "/api/v1/admin/rooms/room-to-unpublish/approve", adminToken);
+        var storedAfterUnpublish = (await _factory.RoomRepository.GetByIdAsync("room-to-unpublish"))!;
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(pendingPage.Items.Any(x => x.Id == "room-to-unpublish"), Is.False);
+            Assert.That(reApproveRes.StatusCode, Is.EqualTo(HttpStatusCode.Conflict));
+            Assert.That(storedAfterUnpublish.ModerationStatus, Is.EqualTo(ModerationStatus.Unpublished));
+            Assert.That(storedAfterUnpublish.IsVerified, Is.False);
+            Assert.That(storedAfterUnpublish.IsDisplayable, Is.False);
+        });
+    }
+
+    [Test]
+    public async Task ApproveRoom_WhenMissingCoordinatesOrCampusId_Returns400AndKeepsRoomPending()
+    {
+        var landlord = await RegisterAndLoginAsync("landlord.nocoords@ictu.edu.vn", "LANDLORD");
+        var (_, adminToken) = await CreateAdminSessionAsync("admin.nocoords@ictu.edu.vn");
+
+        var missingCoordsRoom = CreatePendingRoom("room-missing-coords", "campus-ictu", landlord.UserId);
+        missingCoordsRoom.Latitude = null;
+        missingCoordsRoom.Longitude = null;
+        _factory.RoomRepository.Upsert(missingCoordsRoom);
+
+        var approveRes = await SendAuthorizedAsync(
+            HttpMethod.Post,
+            "/api/v1/admin/rooms/room-missing-coords/approve",
+            adminToken);
+
+        var persisted = (await _factory.RoomRepository.GetByIdAsync("room-missing-coords"))!;
+        var pendingRes = await SendAuthorizedAsync(
+            HttpMethod.Get,
+            "/api/v1/admin/rooms/pending?campusId=campus-ictu",
+            adminToken);
+        var pendingPage = (await pendingRes.Content.ReadFromJsonAsync<PagedResult<PendingRoomModerationDto>>())!;
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(approveRes.StatusCode, Is.EqualTo(HttpStatusCode.BadRequest));
+            Assert.That(persisted.ModerationStatus, Is.EqualTo(ModerationStatus.Pending));
+            Assert.That(persisted.IsVerified, Is.False);
+            Assert.That(persisted.IsDisplayable, Is.False);
+            Assert.That(pendingPage.Items.Any(x => x.Id == "room-missing-coords"), Is.True);
         });
     }
 

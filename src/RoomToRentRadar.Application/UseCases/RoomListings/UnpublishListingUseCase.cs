@@ -31,9 +31,11 @@ public sealed class UnpublishListingUseCase : IUnpublishListingUseCase
             throw new NotFoundException("Listing was not found.");
         }
 
-        if (room.Status != RoomStatus.Pending || room.IsVerified || room.ModerationStatus != RoomToRentRadar.Domain.Enums.ModerationStatus.Pending)
+        if (room.Status != RoomStatus.Pending ||
+            room.IsVerified ||
+            room.ModerationStatus != RoomToRentRadar.Domain.Enums.ModerationStatus.Unpublished)
         {
-            room.ResetModerationForResubmission(DateTimeOffset.UtcNow);
+            room.MarkAsUnpublished(DateTimeOffset.UtcNow);
             await _roomRepository.UpdateAsync(room, cancellationToken: cancellationToken);
         }
 

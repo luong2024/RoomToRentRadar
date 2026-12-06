@@ -344,6 +344,11 @@ public class RoomModerationUseCasesTests
             Id = "room-cancel-after-save",
             CampusId = "campus-ictu",
             Title = "Phòng trọ",
+            Address = "Ngõ 89 Z115",
+            Price = 1_800_000m,
+            Area = 22,
+            Latitude = 21.585,
+            Longitude = 105.807,
             Status = DetailRoomStatus.Pending,
             IsVerified = false
         };
@@ -374,6 +379,11 @@ public class RoomModerationUseCasesTests
             Id = "room-partial-fail",
             CampusId = "campus-ictu",
             Title = "Phòng trọ",
+            Address = "Ngõ 89 Z115",
+            Price = 1_800_000m,
+            Area = 22,
+            Latitude = 21.585,
+            Longitude = 105.807,
             Status = DetailRoomStatus.Pending,
             IsVerified = false
         };
@@ -402,6 +412,11 @@ public class RoomModerationUseCasesTests
             Id = "room-superseded",
             CampusId = "campus-ictu",
             Title = "Phòng trọ",
+            Address = "Ngõ 89 Z115",
+            Price = 1_800_000m,
+            Area = 22,
+            Latitude = 21.585,
+            Longitude = 105.807,
             Status = DetailRoomStatus.Pending,
             IsVerified = false
         };
@@ -415,6 +430,45 @@ public class RoomModerationUseCasesTests
         await useCase.ExecuteAsync(new ApproveRoomModerationCommand(room.Id, ModeratorId));
 
         Assert.That(cacheInvalidator.InvalidatedCampuses, Is.Empty);
+    }
+
+    [Test]
+    public void ApproveRoomListingUseCase_WhenMissingCoordinatesOrCampusId_ThrowsRequestValidationWithoutSaving()
+    {
+        var incompleteRoom = new Room
+        {
+            Id = "room-no-coords",
+            CampusId = "",
+            Title = "Phòng thiếu tọa độ",
+            Address = "Ngõ 89 Z115",
+            Price = 1_500_000m,
+            Area = 20,
+            Latitude = null,
+            Longitude = null,
+            Status = DetailRoomStatus.Pending,
+            IsVerified = false,
+            ModerationStatus = ModerationStatus.Pending
+        };
+
+        var moderationRepo = new FakeModerationRepository();
+        moderationRepo.Rooms[incompleteRoom.Id] = incompleteRoom;
+        var synchronizer = new FakeProjectionSynchronizer();
+        var cacheInvalidator = new FakeCacheInvalidator();
+        var useCase = new ApproveRoomListingUseCase(moderationRepo, synchronizer, cacheInvalidator, new FixedTimeProvider(FixedNow));
+
+        var ex = Assert.ThrowsAsync<RequestValidationException>(() =>
+            useCase.ExecuteAsync(new ApproveRoomModerationCommand(incompleteRoom.Id, ModeratorId)));
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(ex!.Errors.ContainsKey("campusId"), Is.True);
+            Assert.That(ex.Errors.ContainsKey("coordinates"), Is.True);
+            Assert.That(moderationRepo.SavedRooms, Is.Empty);
+            Assert.That(incompleteRoom.ModerationStatus, Is.EqualTo(ModerationStatus.Pending));
+            Assert.That(incompleteRoom.IsVerified, Is.False);
+            Assert.That(synchronizer.PublishedCalls, Is.Empty);
+            Assert.That(cacheInvalidator.InvalidatedCampuses, Is.Empty);
+        });
     }
 
     [Test]

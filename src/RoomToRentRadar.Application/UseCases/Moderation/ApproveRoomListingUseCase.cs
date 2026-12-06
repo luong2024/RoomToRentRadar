@@ -3,6 +3,7 @@ using RoomToRentRadar.Application.Exceptions;
 using RoomToRentRadar.Application.Ports.Inbound;
 using RoomToRentRadar.Application.Ports.Outbound;
 using RoomToRentRadar.Application.Validators;
+using RoomToRentRadar.Domain.Entities;
 
 namespace RoomToRentRadar.Application.UseCases.Moderation;
 
@@ -33,6 +34,17 @@ public sealed class ApproveRoomListingUseCase : IApproveRoomListingUseCase
 
         var room = await _moderationRepository.GetByIdForModerationAsync(roomId, cancellationToken)
             ?? throw new NotFoundException($"Room '{roomId}' was not found.");
+
+        // Validate projection eligibility BEFORE persisting Approved so an unpublishable room
+        // (e.g., missing campusId or coordinates) cannot become Approved without a public projection.
+        if (room.IsPendingModeration)
+        {
+            var eligibilityErrors = RoomListing.GetPublishEligibilityErrors(room);
+            if (eligibilityErrors.Count > 0)
+            {
+                throw new RequestValidationException(eligibilityErrors);
+            }
+        }
 
         var moderatedAt = _timeProvider.GetUtcNow();
         room.Approve(moderatorId, moderatedAt);
