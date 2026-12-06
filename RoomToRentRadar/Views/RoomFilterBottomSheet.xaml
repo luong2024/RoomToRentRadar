@@ -1,0 +1,187 @@
+﻿<?xml version="1.0" encoding="utf-8" ?>
+<ContentView xmlns="http://schemas.microsoft.com/dotnet/2021/maui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2009/xaml"
+             x:Class="RoomToRentRadar.Views.RoomFilterBottomSheet"
+             IsVisible="False">
+
+    <Grid BackgroundColor="#660F172A" RowDefinitions="*,Auto">
+        <BoxView Grid.Row="0" BackgroundColor="Transparent">
+            <BoxView.GestureRecognizers>
+                <TapGestureRecognizer Tapped="OnBackdropTapped" />
+            </BoxView.GestureRecognizers>
+        </BoxView>
+
+        <Border Grid.Row="1"
+                BackgroundColor="#FFFFFF"
+                Stroke="#E2E8F0"
+                StrokeThickness="1"
+                Padding="22,14,22,22"
+                MaximumHeightRequest="690">
+            <Border.StrokeShape>
+                <RoundRectangle CornerRadius="28,28,0,0" />
+            </Border.StrokeShape>
+
+            <Grid RowDefinitions="Auto,*,Auto" RowSpacing="16">
+                <!-- Header với nút lùi lại + thanh kéo + nút đặt lại -->
+                <VerticalStackLayout Grid.Row="0" Spacing="10">
+                    <BoxView WidthRequest="48" HeightRequest="5" CornerRadius="3" Color="#CBD5E1" HorizontalOptions="Center">
+                        <BoxView.GestureRecognizers>
+                            <TapGestureRecognizer Tapped="OnBackdropTapped" />
+                        </BoxView.GestureRecognizers>
+                    </BoxView>
+                    <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="10">
+                        <Button Grid.Column="0"
+                                Text="← Lùi lại"
+                                BackgroundColor="#EEF2FF"
+                                TextColor="#4F46E5"
+                                FontSize="13"
+                                FontAttributes="Bold"
+                                CornerRadius="12"
+                                Padding="12,6"
+                                Clicked="OnCloseClicked" />
+                        <VerticalStackLayout Grid.Column="1" HorizontalOptions="Center" VerticalOptions="Center">
+                            <Label Text="Bộ lọc tìm kiếm" FontSize="18" FontAttributes="Bold" TextColor="#0F172A" HorizontalOptions="Center" />
+                            <Label Text="Kéo xuống hoặc bấm Lùi lại để đóng" FontSize="11" TextColor="#64748B" HorizontalOptions="Center" />
+                        </VerticalStackLayout>
+                        <Button Grid.Column="2"
+                                Text="Đặt lại"
+                                BackgroundColor="#FEF2F2"
+                                TextColor="#DC2626"
+                                FontSize="13"
+                                FontAttributes="Bold"
+                                CornerRadius="12"
+                                Padding="12,6"
+                                Clicked="OnResetClicked" />
+                    </Grid>
+                    <BoxView HeightRequest="1" Color="#F1F5F9" />
+                </VerticalStackLayout>
+
+                <ScrollView Grid.Row="1">
+                    <VerticalStackLayout Spacing="18">
+                        <VerticalStackLayout Spacing="8">
+                            <Label Text="Mức giá thuê tối đa" FontSize="14" FontAttributes="Bold" TextColor="#0F172A" />
+                            <FlexLayout x:Name="PriceChipGroup" Wrap="Wrap" JustifyContent="Start">
+                                <Button Text="≤ 1.5 triệu" Margin="0,0,10,10" Clicked="OnPriceChipClicked" CommandParameter="1500000" />
+                                <Button Text="≤ 2.2 triệu" Margin="0,0,10,10" Clicked="OnPriceChipClicked" CommandParameter="2200000" />
+                                <Button Text="≤ 3.2 triệu" Margin="0,0,10,10" Clicked="OnPriceChipClicked" CommandParameter="3200000" />
+                            </FlexLayout>
+                        </VerticalStackLayout>
+
+                        <VerticalStackLayout Spacing="8">
+                            <Label Text="Khoảng cách tới ICTU (gần &amp; khu vực xa)" FontSize="14" FontAttributes="Bold" TextColor="#0F172A" />
+                            <FlexLayout x:Name="DistanceChipGroup" Wrap="Wrap" JustifyContent="Start">
+                                <Button Text="≤ 0.5 km" Margin="0,0,10,10" Clicked="OnDistanceChipClicked" CommandParameter="0.5" />
+                                <Button Text="≤ 1.5 km" Margin="0,0,10,10" Clicked="OnDistanceChipClicked" CommandParameter="1.5" />
+                                <Button Text="≤ 5.0 km" Margin="0,0,10,10" Clicked="OnDistanceChipClicked" CommandParameter="5.0" />
+                            </FlexLayout>
+                        </VerticalStackLayout>
+
+                        <VerticalStackLayout Spacing="8">
+                            <Label Text="Loại hình lưu trú" FontSize="14" FontAttributes="Bold" TextColor="#0F172A" />
+                            <FlexLayout x:Name="RoomTypeChipGroup" Wrap="Wrap" JustifyContent="Start">
+                                <Button Text="Phòng khép kín" Margin="0,0,10,10" Clicked="OnRoomTypeChipClicked" CommandParameter="Phòng khép kín" />
+                                <Button Text="Phòng trọ" Margin="0,0,10,10" Clicked="OnRoomTypeChipClicked" CommandParameter="Phòng trọ" />
+                                <Button Text="Chung cư mini" Margin="0,0,10,10" Clicked="OnRoomTypeChipClicked" CommandParameter="Chung cư mini" />
+                            </FlexLayout>
+                        </VerticalStackLayout>
+
+                        <VerticalStackLayout Spacing="8">
+                            <Label Text="Đánh giá chất lượng &amp; điện nước" FontSize="14" FontAttributes="Bold" TextColor="#0F172A" />
+                            <FlexLayout x:Name="RatingChipGroup" Wrap="Wrap" JustifyContent="Start">
+                                <Button Text="⭐ Từ 4.8 sao" Margin="0,0,10,10" Clicked="OnRatingChipClicked" CommandParameter="4.8" />
+                                <Button Text="⭐ Từ 4.5 sao" Margin="0,0,10,10" Clicked="OnRatingChipClicked" CommandParameter="4.5" />
+                                <Button Text="⭐ Từ 4.0 sao" Margin="0,0,10,10" Clicked="OnRatingChipClicked" CommandParameter="4.0" />
+                            </FlexLayout>
+                        </VerticalStackLayout>
+
+                        <VerticalStackLayout Spacing="10">
+                            <Label Text="Trạng thái phê duyệt ICTU" FontSize="14" FontAttributes="Bold" TextColor="#0F172A" />
+
+                            <Border x:Name="VerifiedCard"
+                                    BackgroundColor="#F8FAFC"
+                                    Stroke="#E2E8F0"
+                                    StrokeThickness="1.5"
+                                    StrokeShape="RoundRectangle 16"
+                                    Padding="14,11">
+                                <Border.GestureRecognizers>
+                                    <TapGestureRecognizer Tapped="OnVerifiedCardTapped" />
+                                </Border.GestureRecognizers>
+                                <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="12">
+                                    <Border x:Name="VerifiedCheckBox"
+                                            Grid.Column="0"
+                                            WidthRequest="24"
+                                            HeightRequest="24"
+                                            BackgroundColor="#FFFFFF"
+                                            Stroke="#CBD5E1"
+                                            StrokeThickness="1.5"
+                                            StrokeShape="RoundRectangle 7"
+                                            VerticalOptions="Center">
+                                        <Label x:Name="VerifiedCheckIcon"
+                                               Text="✓"
+                                               TextColor="White"
+                                               FontSize="14"
+                                               FontAttributes="Bold"
+                                               HorizontalOptions="Center"
+                                               VerticalOptions="Center"
+                                               IsVisible="False" />
+                                    </Border>
+                                    <VerticalStackLayout Grid.Column="1" Spacing="2" VerticalOptions="Center">
+                                        <Label Text="Chỉ hiện phòng ICTU đã duyệt" FontSize="13" FontAttributes="Bold" TextColor="#0F172A" />
+                                        <Label Text="Đã xác minh chủ trọ, giá điện nước &amp; an ninh" FontSize="11" TextColor="#64748B" />
+                                    </VerticalStackLayout>
+                                    <Label Grid.Column="2" Text="🛡️" FontSize="18" VerticalOptions="Center" />
+                                </Grid>
+                            </Border>
+
+                            <Border x:Name="UnverifiedCard"
+                                    BackgroundColor="#F8FAFC"
+                                    Stroke="#E2E8F0"
+                                    StrokeThickness="1.5"
+                                    StrokeShape="RoundRectangle 16"
+                                    Padding="14,11">
+                                <Border.GestureRecognizers>
+                                    <TapGestureRecognizer Tapped="OnUnverifiedCardTapped" />
+                                </Border.GestureRecognizers>
+                                <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="12">
+                                    <Border x:Name="UnverifiedCheckBox"
+                                            Grid.Column="0"
+                                            WidthRequest="24"
+                                            HeightRequest="24"
+                                            BackgroundColor="#FFFFFF"
+                                            Stroke="#CBD5E1"
+                                            StrokeThickness="1.5"
+                                            StrokeShape="RoundRectangle 7"
+                                            VerticalOptions="Center">
+                                        <Label x:Name="UnverifiedCheckIcon"
+                                               Text="✓"
+                                               TextColor="White"
+                                               FontSize="14"
+                                               FontAttributes="Bold"
+                                               HorizontalOptions="Center"
+                                               VerticalOptions="Center"
+                                               IsVisible="False" />
+                                    </Border>
+                                    <VerticalStackLayout Grid.Column="1" Spacing="2" VerticalOptions="Center">
+                                        <Label Text="Phòng ngoài hệ thống / Chưa duyệt ICTU" FontSize="13" FontAttributes="Bold" TextColor="#0F172A" />
+                                        <Label Text="Khu vực xung quanh hoặc ở xa chưa qua bộ phận ICTU" FontSize="11" TextColor="#64748B" />
+                                    </VerticalStackLayout>
+                                    <Label Grid.Column="2" Text="🧭" FontSize="18" VerticalOptions="Center" />
+                                </Grid>
+                            </Border>
+                        </VerticalStackLayout>
+                    </VerticalStackLayout>
+                </ScrollView>
+
+                <Button Grid.Row="2"
+                        Text="{Binding MatchingRoomCount, StringFormat='Xem {0} phòng phù hợp'}"
+                        BackgroundColor="#4F46E5"
+                        TextColor="White"
+                        FontAttributes="Bold"
+                        FontSize="15"
+                        HeightRequest="50"
+                        CornerRadius="16"
+                        Clicked="OnApplyClicked" />
+            </Grid>
+        </Border>
+    </Grid>
+</ContentView>

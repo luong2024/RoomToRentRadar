@@ -5,7 +5,11 @@
        x:Class="RoomToRentRadar.AppShell"
        Shell.FlyoutBehavior="Flyout">
 
-    <ShellContent Title="Chi tiết phòng"
+    <ShellContent Title="Phòng trọ gần ICTU"
+                  ContentTemplate="{DataTemplate pages:RoomListPage}"
+                  Route="RoomListPage" />
+
+    <ShellContent Title="Chi tiết phòng (T03.2)"
                   ContentTemplate="{DataTemplate pages:RoomDetailPage}"
                   Route="RoomDetailPage" />
 
