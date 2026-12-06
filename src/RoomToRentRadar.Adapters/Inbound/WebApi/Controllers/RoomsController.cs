@@ -45,12 +45,7 @@ public class RoomsController : ControllerBase
     {
         try
         {
-            if (query.PageSize > 50)
-            {
-                throw new ArgumentException("PageSize không được vượt quá 50.");
-            }
-
-            var unified = await _searchRoomsUseCase.ExecuteUnifiedAsync(query, cancellationToken);
+            var unified = await _searchRoomsUseCase.ExecuteUnifiedAsync(query.ToSearchRoomsQuery(), cancellationToken);
             return Ok(LegacyRoomSearchAdapter.ToLegacyResult(unified));
         }
         catch (ArgumentException ex)

@@ -34,11 +34,12 @@ public static class ServiceCollectionExtensions
 {
     public static IServiceCollection AddApplicationUseCases(this IServiceCollection services)
     {
+        services.AddRoomSearchComponents();
         services.AddScoped<GetRoomListingsUseCase>();
         services.AddScoped<IGetRoomListingsUseCase>(sp => sp.GetRequiredService<GetRoomListingsUseCase>());
         services.AddScoped<IRoomListingCacheInvalidator, RoomListingCacheInvalidator>();
         services.AddScoped<IGetRoomDetailsUseCase, GetRoomDetailsUseCase>();
-        services.AddScoped<ISearchRoomsUseCase, SearchRoomsUseCase>();
+        services.AddScoped<ISearchRoomsUseCase>(RoomDetailServiceRegistration.CreateRoomSearchUseCase);
         services.AddScoped<ISearchRoomsInPolygonUseCase, SearchRoomsInPolygonUseCase>();
         services.AddScoped<IRoutingService, RoutingService>();
         services.AddScoped<IGetListingCoordinatesUseCase, GetListingCoordinatesUseCase>();

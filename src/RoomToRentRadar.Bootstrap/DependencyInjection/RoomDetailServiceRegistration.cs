@@ -19,6 +19,7 @@ public static class RoomDetailServiceRegistration
         this IServiceCollection services,
         IConfiguration configuration)
     {
+        services.AddRoomSearchComponents();
         var cosmosOptions = configuration.GetSection(CosmosDbOptions.SectionName).Get<CosmosDbOptions>() ?? new CosmosDbOptions();
         var endpoint = !string.IsNullOrWhiteSpace(cosmosOptions.AccountEndpoint)
             ? cosmosOptions.AccountEndpoint
@@ -36,7 +37,7 @@ public static class RoomDetailServiceRegistration
             services.AddSingleton<InMemoryRoomRepository>();
             services.AddScoped<IRoomRepository>(sp => sp.GetRequiredService<InMemoryRoomRepository>());
             services.TryAddScoped<IGetRoomDetailsUseCase, GetRoomDetailsUseCase>();
-            services.TryAddScoped<ISearchRoomsUseCase, SearchRoomsUseCase>();
+            services.TryAddScoped<ISearchRoomsUseCase>(CreateRoomSearchUseCase);
             return services;
         }
 
@@ -50,8 +51,25 @@ public static class RoomDetailServiceRegistration
 
         services.AddScoped<IRoomRepository, CosmosRoomRepository>();
         services.TryAddScoped<IGetRoomDetailsUseCase, GetRoomDetailsUseCase>();
-        services.TryAddScoped<ISearchRoomsUseCase, SearchRoomsUseCase>();
+        services.TryAddScoped<ISearchRoomsUseCase>(CreateRoomSearchUseCase);
 
         return services;
     }
+
+    internal static IServiceCollection AddRoomSearchComponents(this IServiceCollection services)
+    {
+        services.TryAddScoped<SearchQueryNormalizer>();
+        services.TryAddScoped<CampusLocationResolver>();
+        services.TryAddScoped<RoomListingMapper>();
+        services.TryAddScoped<RoomDetailsMapper>();
+        services.TryAddScoped<RoomDetailsQueryValidator>();
+        return services;
+    }
+
+    internal static SearchRoomsUseCase CreateRoomSearchUseCase(IServiceProvider services) =>
+        new(services.GetRequiredService<IRoomRepository>(),
+            services.GetRequiredService<SearchQueryNormalizer>(),
+            services.GetRequiredService<CampusLocationResolver>(),
+            services.GetRequiredService<RoomListingMapper>(),
+            services.GetService<ICacheService>());
 }
