@@ -6,7 +6,7 @@
              x:Class="RoomToRentRadar.Pages.Controls.PanoramaViewer">
 
     <!-- SCR-ROOM-03: equirectangular 360° view rendered by the bundled Pannellum inside a HybridWebView. -->
-    <Grid BackgroundColor="{StaticResource SurfaceCanvasDark}">
+    <Grid BackgroundColor="{AppThemeBinding Light={StaticResource SurfaceCanvasLight}, Dark={StaticResource SurfaceCanvasDark}}">
 
         <HybridWebView x:Name="PanoramaWebView"
                        HybridRoot="pannellum"
@@ -14,7 +14,8 @@
                        HorizontalOptions="Fill"
                        VerticalOptions="Fill" />
 
-        <!-- "Drag to look around" hint card (design/Gallery360.dc.html) -->
+        <!-- "Drag to look around" hint card (design/Gallery360.dc.html). It floats over the media,
+             so the scrim and its light text stay the same in both themes. -->
         <Border x:Name="HintCard"
                 IsVisible="False"
                 InputTransparent="True"
@@ -50,17 +51,17 @@
         <!-- Loading state while Pannellum decodes the panorama -->
         <Grid x:Name="LoadingOverlay"
               InputTransparent="True"
-              BackgroundColor="{StaticResource SurfaceCanvasDark}">
+              BackgroundColor="{AppThemeBinding Light={StaticResource SurfaceCanvasLight}, Dark={StaticResource SurfaceCanvasDark}}">
             <VerticalStackLayout Spacing="12"
                                  HorizontalOptions="Center"
                                  VerticalOptions="Center">
                 <ActivityIndicator IsRunning="True"
-                                   Color="{StaticResource ActionAccentDark}"
+                                   Color="{AppThemeBinding Light={StaticResource ActionPrimaryLight}, Dark={StaticResource ActionAccentDark}}"
                                    HorizontalOptions="Center" />
                 <Label Text="{loc:LocalizedStrings Gallery_Loading360}"
                        FontFamily="{StaticResource FontFamilySemibold}"
                        FontSize="{StaticResource FontSizeBodyMedium}"
-                       TextColor="{StaticResource TextSecondaryDark}"
+                       TextColor="{AppThemeBinding Light={StaticResource TextSecondaryLight}, Dark={StaticResource TextSecondaryDark}}"
                        HorizontalTextAlignment="Center" />
             </VerticalStackLayout>
         </Grid>
