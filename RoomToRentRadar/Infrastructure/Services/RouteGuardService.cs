@@ -80,6 +80,17 @@ public class RouteGuardService : IRouteGuardService
             RouteRequirement.Roles,
             [UserRoleConstants.Landlord, UserRoleConstants.Admin]),
         new(
+            [AppRoutes.MyListings, AppRoutes.EditListing],
+            [],
+            RouteRequirement.Roles,
+            [UserRoleConstants.Landlord],
+            IsRelativeStackRoute: true),
+        new(
+            ["my-listings"],
+            ["my-listings/"],
+            RouteRequirement.Roles,
+            [UserRoleConstants.Landlord]),
+        new(
             [AppRoutes.RoommateMatching],
             ["roommates/"],
             RouteRequirement.Roles,

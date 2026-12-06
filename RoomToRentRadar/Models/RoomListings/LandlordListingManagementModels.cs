@@ -1,0 +1,166 @@
+using CommunityToolkit.Mvvm.ComponentModel;
+using RoomToRentRadar.Infrastructure.Api;
+using RoomToRentRadar.Models.MapSearch;
+
+namespace RoomToRentRadar.Models.RoomListings;
+
+/// <summary>
+/// Summary projection of a landlord-owned listing displayed in My Listings.
+/// </summary>
+public sealed record LandlordListingSummaryModel(
+    string ListingId,
+    string Title,
+    string Address,
+    decimal MonthlyRentVnd,
+    decimal DepositVnd,
+    double AreaM2,
+    string RoomType,
+    string Status,
+    string ModerationState,
+    bool IsVerified,
+    bool IsPubliclyVisible,
+    string? ThumbnailUrl,
+    int PhotoCount,
+    DateTime CreatedAtUtc,
+    DateTime? LastUpdatedUtc,
+    double? Latitude,
+    double? Longitude)
+{
+    public string? DisplayThumbnailUrl => MediaUrlResolver.ResolveImageUrl(ThumbnailUrl);
+
+    public string FormattedPrice => $"{MonthlyRentVnd:N0} ₫ / month";
+
+    public string FormattedDeposit => DepositVnd > 0 ? $"Deposit {DepositVnd:N0} ₫" : "No deposit";
+
+    public string FormattedArea => AreaM2 > 0 ? $"{AreaM2:0.#} m²" : "—";
+
+    public string FormattedPhotoCount => PhotoCount == 1 ? "1 photo" : $"{PhotoCount} photos";
+
+    public string RoomTypeDisplayText => RoomType switch
+    {
+        "BoardingRoom" => "Boarding Room",
+        "MiniApartment" => "Mini Apartment",
+        "WholeHouse" => "Whole House",
+        "Dormitory" => "Dormitory",
+        _ => string.IsNullOrWhiteSpace(RoomType) ? "Room" : RoomType
+    };
+
+    public string StatusDisplayText => ModerationState switch
+    {
+        "Verified" when IsPubliclyVisible => "Published & Verified",
+        "PendingReview" => "Pending Review / Hidden",
+        "Rented" => "Rented",
+        "UnderMaintenance" => "Under Maintenance",
+        _ => Status
+    };
+
+    public string StatusBadgeBackgroundHex => IsPubliclyVisible ? "#DCFCE7" : "#FEF3C7";
+
+    public string StatusBadgeTextHex => IsPubliclyVisible ? "#166534" : "#92400E";
+
+    public bool CanUnpublish => IsPubliclyVisible || IsVerified;
+
+    public string LastUpdatedDisplay =>
+        $"Updated {(LastUpdatedUtc ?? CreatedAtUtc).ToLocalTime():MMM dd, yyyy HH:mm}";
+}
+
+/// <summary>
+/// Full landlord-owned listing projection used to prefill the edit form.
+/// </summary>
+public sealed record LandlordListingDetailModel(
+    string ListingId,
+    string Title,
+    string Address,
+    decimal MonthlyRentVnd,
+    decimal DepositVnd,
+    double AreaM2,
+    string RoomType,
+    string Description,
+    string Status,
+    string ModerationState,
+    bool IsVerified,
+    bool IsPubliclyVisible,
+    IReadOnlyList<string> ImageUrls,
+    DateTime CreatedAtUtc,
+    DateTime? LastUpdatedUtc,
+    double? Latitude,
+    double? Longitude)
+{
+    public GeoCoordinate? Location =>
+        Latitude is double lat && Longitude is double lon && ListingLocation.IsValid(new GeoCoordinate(lat, lon))
+            ? new GeoCoordinate(lat, lon)
+            : null;
+}
+
+/// <summary>
+/// Represents either a retained remote listing image or a newly picked local photo.
+/// </summary>
+public sealed partial class EditListingPhotoItem : ObservableObject
+{
+    public string Id { get; init; } = Guid.NewGuid().ToString("N");
+    public bool IsExisting { get; init; }
+    public string? RemoteUrl { get; init; }
+    public ListingPhotoItem? LocalPhoto { get; init; }
+
+    [ObservableProperty]
+    public partial bool IsCover { get; set; }
+
+    public string DisplaySource => IsExisting
+        ? (MediaUrlResolver.ResolveImageUrl(RemoteUrl) ?? string.Empty)
+        : (LocalPhoto?.FilePath ?? string.Empty);
+
+    public string DisplayBadgeText => IsExisting ? "Saved" : (LocalPhoto?.FormattedFileSize ?? "New");
+
+    public static EditListingPhotoItem FromRemoteUrl(string url) => new()
+    {
+        IsExisting = true,
+        RemoteUrl = url
+    };
+
+    public static EditListingPhotoItem FromLocalPhoto(ListingPhotoItem photo) => new()
+    {
+        IsExisting = false,
+        LocalPhoto = photo
+    };
+}
+
+/// <summary>
+/// Payload for updating an existing landlord listing.
+/// </summary>
+public sealed record UpdateListingRequest(
+    string ListingId,
+    string Title,
+    string Address,
+    decimal MonthlyRentVnd,
+    decimal DepositVnd,
+    double AreaM2,
+    string RoomType,
+    string? Description,
+    IReadOnlyList<string> RetainedImageUrls,
+    IReadOnlyList<ListingPhotoItem> NewPhotos,
+    GeoCoordinate? Location = null);
+
+/// <summary>
+/// Result of an update or unpublish listing operation.
+/// </summary>
+public sealed record ListingManagementOperationResult(
+    bool IsSuccess,
+    string? ErrorMessage = null,
+    string? ListingId = null,
+    IReadOnlyList<string>? UpdatedImageUrls = null,
+    GeoCoordinate? PersistedLocation = null,
+    bool HasLocationError = false,
+    bool HasConflictError = false)
+{
+    public static ListingManagementOperationResult Success(
+        string? listingId = null,
+        IReadOnlyList<string>? updatedImageUrls = null,
+        GeoCoordinate? persistedLocation = null) =>
+        new(true, null, listingId, updatedImageUrls, persistedLocation);
+
+    public static ListingManagementOperationResult Failure(
+        string errorMessage,
+        bool hasLocationError = false,
+        bool hasConflictError = false) =>
+        new(false, errorMessage, null, null, null, hasLocationError, hasConflictError);
+}

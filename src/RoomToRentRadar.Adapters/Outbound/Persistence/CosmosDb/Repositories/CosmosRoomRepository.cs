@@ -9,7 +9,7 @@ using RoomToRentRadar.Domain.ValueObjects;
 
 namespace RoomToRentRadar.Adapters.Outbound.Persistence.CosmosDb.Repositories;
 
-public class CosmosRoomRepository : IRoomRepository
+public class CosmosRoomRepository : IRoomRepository, ILandlordRoomReader
 {
     private readonly Container _container;
 
@@ -271,6 +271,39 @@ public class CosmosRoomRepository : IRoomRepository
                             results.Add(doc.ToDomain());
                         }
                     }
+                }
+            }
+        }
+
+        return results;
+    }
+
+    public async Task<IReadOnlyList<Room>> GetByLandlordIdAsync(Guid landlordId, CancellationToken cancellationToken = default)
+    {
+        if (landlordId == Guid.Empty)
+        {
+            return Array.Empty<Room>();
+        }
+
+        var query = new QueryDefinition(
+            "SELECT * FROM c WHERE c.landlordId = @landlordId AND (NOT IS_DEFINED(c.isDeleted) OR c.isDeleted = false)")
+            .WithParameter("@landlordId", landlordId);
+
+        var results = new List<Room>();
+        using var iterator = _container.GetItemQueryIterator<RoomDocument>(query);
+        if (iterator is null)
+        {
+            return results;
+        }
+
+        while (iterator.HasMoreResults)
+        {
+            var page = await iterator.ReadNextAsync(cancellationToken);
+            foreach (var doc in page)
+            {
+                if (!doc.IsDeleted)
+                {
+                    results.Add(doc.ToDomain());
                 }
             }
         }

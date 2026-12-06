@@ -179,6 +179,7 @@
   <data name="BottomNav_Explore" xml:space="preserve"><value>Khám phá</value></data>
   <data name="BottomNav_Favorites" xml:space="preserve"><value>Yêu thích</value></data>
   <data name="BottomNav_Map" xml:space="preserve"><value>Bản đồ</value></data>
+  <data name="BottomNav_ManageRoom" xml:space="preserve"><value>Quản lý</value></data>
   <data name="BottomNav_Account" xml:space="preserve"><value>Tài khoản</value></data>
   <data name="BottomNav_Selected" xml:space="preserve"><value>Đang chọn</value></data>
   <data name="BottomNav_ErrorTitle" xml:space="preserve"><value>Không thể điều hướng</value></data>

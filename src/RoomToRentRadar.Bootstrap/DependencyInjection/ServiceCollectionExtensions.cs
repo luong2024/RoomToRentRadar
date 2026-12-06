@@ -5,6 +5,7 @@ using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Options;
 using RoomToRentRadar.Adapters.Inbound.WebApi.Authentication;
@@ -45,6 +46,11 @@ public static class ServiceCollectionExtensions
         services.AddScoped<ISearchRoomsInPolygonUseCase, SearchRoomsInPolygonUseCase>();
         services.AddScoped<IRoutingService, RoutingService>();
         services.AddScoped<IGetListingCoordinatesUseCase, GetListingCoordinatesUseCase>();
+        services.TryAddScoped<ILandlordRoomReader>(sp =>
+            sp.GetRequiredService<IRoomRepository>() as ILandlordRoomReader
+            ?? throw new InvalidOperationException("Configured IRoomRepository does not implement ILandlordRoomReader."));
+        services.AddScoped<IGetLandlordListingsUseCase, GetLandlordListingsUseCase>();
+        services.AddScoped<IGetLandlordListingDetailUseCase, GetLandlordListingDetailUseCase>();
         services.AddScoped<ICreateListingUseCase, CreateListingUseCase>();
         services.AddScoped<IUpdateListingUseCase, UpdateListingUseCase>();
         services.AddScoped<IUnpublishListingUseCase, UnpublishListingUseCase>();

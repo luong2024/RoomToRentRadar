@@ -103,6 +103,9 @@ public sealed class ShellNavigationService : INavigationService
                     case AppRoutes.MapSearch:
                         await NavigateAsync(shell, $"//{AppRoutes.MapSearch}");
                         break;
+                    case AppRoutes.MyListings when shell is AppShell appShell:
+                        await appShell.OpenManageRoomsAsync();
+                        break;
                     case AppRoutes.Profile when shell is AppShell appShell:
                         await appShell.OpenAccountAsync();
                         break;

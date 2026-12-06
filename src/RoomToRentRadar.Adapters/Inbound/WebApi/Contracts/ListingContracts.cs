@@ -27,3 +27,41 @@ public sealed record ListingWriteResponse(
     double? Longitude = null);
 
 public sealed record ListingCoordinatesResponse(string ListingId, double? Latitude, double? Longitude);
+
+public sealed record LandlordListingSummaryResponse(
+    string ListingId,
+    string Title,
+    string Address,
+    decimal MonthlyRentVnd,
+    decimal DepositVnd,
+    double AreaM2,
+    string RoomType,
+    string Status,
+    string ModerationState,
+    bool IsVerified,
+    bool IsPubliclyVisible,
+    string? ThumbnailUrl,
+    int PhotoCount,
+    DateTime CreatedAtUtc,
+    DateTime? LastUpdatedUtc,
+    double? Latitude,
+    double? Longitude);
+
+public sealed record LandlordListingDetailResponse(
+    string ListingId,
+    string Title,
+    string Address,
+    decimal MonthlyRentVnd,
+    decimal DepositVnd,
+    double AreaM2,
+    string RoomType,
+    string Description,
+    string Status,
+    string ModerationState,
+    bool IsVerified,
+    bool IsPubliclyVisible,
+    IReadOnlyList<string> ImageUrls,
+    DateTime CreatedAtUtc,
+    DateTime? LastUpdatedUtc,
+    double? Latitude,
+    double? Longitude);

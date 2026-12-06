@@ -674,6 +674,69 @@ public class CreateListingViewModelTests
     }
 
     [Test]
+    public async Task SubmitListing_WhenSuccess_ShowsSuccessPopupThenNavigatesBack()
+    {
+        FillValidFormData();
+        var events = new List<string>();
+
+        _mockCreateListingService
+            .Setup(s => s.CreateListingAsync(It.IsAny<CreateListingRequest>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync(CreateListingResult.Success("listing-123"));
+
+        _viewModel.ResultPopupHandler = (_, _, isSuccess) =>
+        {
+            events.Add($"popup:{isSuccess}");
+            return Task.CompletedTask;
+        };
+        _viewModel.NavigationBackHandler = () =>
+        {
+            events.Add("back");
+            return Task.CompletedTask;
+        };
+
+        await _viewModel.SubmitListingCommand.ExecuteAsync(null);
+
+        Assert.That(events, Is.EqualTo(new[] { "popup:True", "back" }));
+    }
+
+    [Test]
+    public async Task SubmitListing_WhenInvalidOrFailed_ShowsFailurePopupWithoutNavigatingBack()
+    {
+        var popupResults = new List<bool>();
+        var navigatedBack = false;
+
+        _viewModel.ResultPopupHandler = (_, _, isSuccess) =>
+        {
+            popupResults.Add(isSuccess);
+            return Task.CompletedTask;
+        };
+        _viewModel.NavigationBackHandler = () =>
+        {
+            navigatedBack = true;
+            return Task.CompletedTask;
+        };
+
+        await _viewModel.SubmitListingCommand.ExecuteAsync(null);
+        Assert.Multiple(() =>
+        {
+            Assert.That(popupResults, Is.EqualTo(new[] { false }));
+            Assert.That(navigatedBack, Is.False);
+        });
+
+        FillValidFormData();
+        _mockCreateListingService
+            .Setup(s => s.CreateListingAsync(It.IsAny<CreateListingRequest>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync(CreateListingResult.Failure("Upload failed"));
+
+        await _viewModel.SubmitListingCommand.ExecuteAsync(null);
+        Assert.Multiple(() =>
+        {
+            Assert.That(popupResults, Is.EqualTo(new[] { false, false }));
+            Assert.That(navigatedBack, Is.False);
+        });
+    }
+
+    [Test]
     public async Task SubmitListing_WhileInFlight_ExposesIsSubmittingForLoadingOverlayAndBlocksGoBack()
     {
         FillValidFormData();
@@ -757,8 +820,11 @@ public class CreateListingViewModelTests
         sessionEpoch = 10L;
         Assert.That(viewModel.ShouldBlockNavigation(), Is.True);
 
-        gate.SetResult(CreateListingResult.Success("listing-nav-1"));
+        // After a non-navigating completion (failure), the back guard releases cleanly for manual Back.
+        gate.SetResult(CreateListingResult.Failure("listing-nav-1 failure"));
         await submitTask;
+        Assert.That(backHandlerCalls, Is.Zero);
+
         await viewModel.GoBackCommand.ExecuteAsync(null);
 
         Assert.Multiple(() =>

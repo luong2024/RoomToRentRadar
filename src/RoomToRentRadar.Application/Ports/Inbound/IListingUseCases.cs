@@ -47,3 +47,49 @@ public interface IUnpublishListingUseCase
 {
     Task ExecuteAsync(Guid ownerId, string listingId, CancellationToken cancellationToken = default);
 }
+
+public sealed record LandlordListingSummary(
+    string ListingId,
+    string Title,
+    string Address,
+    decimal MonthlyRentVnd,
+    decimal DepositVnd,
+    double AreaM2,
+    string RoomType,
+    string Status,
+    string ModerationState,
+    bool IsVerified,
+    bool IsPubliclyVisible,
+    string? ThumbnailUrl,
+    int PhotoCount,
+    DateTime CreatedAtUtc,
+    DateTime? LastUpdatedUtc,
+    GeoLocation? Location);
+
+public sealed record LandlordListingDetail(
+    string ListingId,
+    string Title,
+    string Address,
+    decimal MonthlyRentVnd,
+    decimal DepositVnd,
+    double AreaM2,
+    string RoomType,
+    string Description,
+    string Status,
+    string ModerationState,
+    bool IsVerified,
+    bool IsPubliclyVisible,
+    IReadOnlyList<string> ImageUrls,
+    DateTime CreatedAtUtc,
+    DateTime? LastUpdatedUtc,
+    GeoLocation? Location);
+
+public interface IGetLandlordListingsUseCase
+{
+    Task<IReadOnlyList<LandlordListingSummary>> ExecuteAsync(Guid ownerId, CancellationToken cancellationToken = default);
+}
+
+public interface IGetLandlordListingDetailUseCase
+{
+    Task<LandlordListingDetail> ExecuteAsync(Guid ownerId, string listingId, CancellationToken cancellationToken = default);
+}
