@@ -13,7 +13,8 @@ namespace RoomToRentRadar.Features.Rooms
             // T02.2 (Hieu): the frontend reads rooms from the backend Web API (GET /api/rooms, ETag cache) instead of
             // the local SQLite RoomListingRepository of T02.1, which now runs inside the backend (Docker).
             // T03.2 added the room detail calls (GET /api/rooms/{id} and /similar).
-            // Methods not yet implemented by T05.2/T09.1 raise a clear "chưa có API" error (no fake data).
+            // T05.2 added the filtered search (GET /api/rooms/search of T05.1).
+            // Methods not yet implemented by T09.1 raise a clear "chưa có API" error (no fake data).
             services.AddSingleton<IRoomListingRepository, RoomToRentRadar.Services.Api.ApiRoomListingRepository>();
 
             // T02.2 (Hieu): listing screen with room cards and infinite scroll.
@@ -24,7 +25,8 @@ namespace RoomToRentRadar.Features.Rooms
             // ApiPhotoGalleryClient reads GET /api/rooms/{id}/photos (T04.1); singleton so its gallery cache is shared.
             services.AddSingleton<RoomToRentRadar.Services.Api.ApiPhotoGalleryClient>();
             services.AddTransientWithShellRoute<PhotoGallery360Page, PhotoGallery360PageModel>(Constants.Routes.RoomGallery360);
-            // T05.2 (Nam):   services.AddTransientWithShellRoute<RoomFilterModalPage, RoomFilterPageModel>(Constants.Routes.RoomFilter);
+            // T05.2 (Nam): search + filter screen "room-filter" (US05), opened from the room list's filter bar.
+            services.AddTransientWithShellRoute<RoomFilterModalPage, RoomFilterPageModel>(Constants.Routes.RoomFilter);
             // T12.1 (Nam):   services.AddSingleton<IHouseRuleRepository, HouseRuleRepository>();
             return services;
         }
