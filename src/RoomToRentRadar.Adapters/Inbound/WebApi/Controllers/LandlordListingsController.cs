@@ -22,23 +22,23 @@ public sealed class LandlordListingsController : ControllerBase
     private readonly ICreateListingUseCase _createListing;
     private readonly IUpdateListingUseCase _updateListing;
     private readonly IUnpublishListingUseCase _unpublishListing;
-    private readonly IGetLandlordListingsUseCase? _getLandlordListings;
-    private readonly IGetLandlordListingDetailUseCase? _getLandlordListingDetail;
+    private readonly IGetLandlordListingsUseCase _getLandlordListings;
+    private readonly IGetLandlordListingDetailUseCase _getLandlordListingDetail;
 
     public LandlordListingsController(
         ICreateListingUseCase createListing,
         IUpdateListingUseCase updateListing,
         IUnpublishListingUseCase unpublishListing,
         IGetListingCoordinatesUseCase getCoordinates,
-        IGetLandlordListingsUseCase? getLandlordListings = null,
-        IGetLandlordListingDetailUseCase? getLandlordListingDetail = null)
+        IGetLandlordListingsUseCase getLandlordListings,
+        IGetLandlordListingDetailUseCase getLandlordListingDetail)
     {
-        _createListing = createListing;
-        _updateListing = updateListing;
-        _unpublishListing = unpublishListing;
-        _getCoordinates = getCoordinates;
-        _getLandlordListings = getLandlordListings;
-        _getLandlordListingDetail = getLandlordListingDetail;
+        _createListing = createListing ?? throw new ArgumentNullException(nameof(createListing));
+        _updateListing = updateListing ?? throw new ArgumentNullException(nameof(updateListing));
+        _unpublishListing = unpublishListing ?? throw new ArgumentNullException(nameof(unpublishListing));
+        _getCoordinates = getCoordinates ?? throw new ArgumentNullException(nameof(getCoordinates));
+        _getLandlordListings = getLandlordListings ?? throw new ArgumentNullException(nameof(getLandlordListings));
+        _getLandlordListingDetail = getLandlordListingDetail ?? throw new ArgumentNullException(nameof(getLandlordListingDetail));
     }
 
     [HttpGet]
@@ -48,10 +48,6 @@ public sealed class LandlordListingsController : ControllerBase
     public async Task<IActionResult> GetMyListings(CancellationToken cancellationToken)
     {
         if (!TryGetLandlordId(out var ownerId)) return Unauthorized();
-        if (_getLandlordListings is null)
-        {
-            throw new InvalidOperationException("Landlord listings reader is not configured.");
-        }
 
         var items = await _getLandlordListings.ExecuteAsync(ownerId, cancellationToken);
         var response = items.Select(item => new LandlordListingSummaryResponse(
@@ -84,10 +80,6 @@ public sealed class LandlordListingsController : ControllerBase
     public async Task<IActionResult> GetListingDetail(string listingId, CancellationToken cancellationToken)
     {
         if (!TryGetLandlordId(out var ownerId)) return Unauthorized();
-        if (_getLandlordListingDetail is null)
-        {
-            throw new InvalidOperationException("Landlord listing detail reader is not configured.");
-        }
 
         var item = await _getLandlordListingDetail.ExecuteAsync(ownerId, listingId, cancellationToken);
         return Ok(new LandlordListingDetailResponse(
