@@ -200,14 +200,17 @@ public class SqliteRoomRepositoryChildrenTests
     [Test]
     public async Task CountNonArchivedByLandlordAsync_ExcludesUnpublishedAndOtherLandlords()
     {
-        await _repository.AddAsync(NewRoom("room-pending", "landlord-1"));
+        await _repository.AddAsync(NewRoom("room-pending", "landlord-1", status: ListingStatus.PendingReview));
+        await _repository.AddAsync(NewRoom("room-rejected", "landlord-1", status: ListingStatus.Rejected));
         await _repository.AddAsync(NewRoom("room-available", "landlord-1", status: ListingStatus.Available));
+        await _repository.AddAsync(NewRoom("room-rented", "landlord-1", status: ListingStatus.Rented));
         await _repository.AddAsync(NewRoom("room-unpublished", "landlord-1", status: ListingStatus.Unpublished));
-        await _repository.AddAsync(NewRoom("room-other", "landlord-2"));
+        await _repository.AddAsync(NewRoom("room-suspended", "landlord-1", status: ListingStatus.Suspended));
+        await _repository.AddAsync(NewRoom("room-other", "landlord-2", status: ListingStatus.Available));
 
         var count = await _repository.CountNonArchivedByLandlordAsync("landlord-1");
 
-        Assert.That(count, Is.EqualTo(2), "BR-LST-11: phòng Unpublished đã lưu trữ, không tính vào hạn mức 50.");
+        Assert.That(count, Is.EqualTo(5), "BR-LST-11: phòng Unpublished đã lưu trữ, không tính vào hạn mức 50.");
     }
 
     [Test]
@@ -246,14 +249,21 @@ public class SqliteRoomRepositoryChildrenTests
     public async Task ListByLandlordAsync_CoverThumbPath_IsTheLowestSortOrderPhotoOfTheRoom()
     {
         await _repository.AddAsync(NewRoom("room-cover", "landlord-1"));
+        await _repository.AddAsync(NewRoom("room-no-photo", "landlord-1"));
         var photoRepository = new SqliteRoomPhotoRepository(_dbContext);
         await photoRepository.AddAsync(NewPhoto("photo-later", roomId: "room-cover", sortOrder: 1, thumb: "rooms/cover/thumb-later.jpg"));
         await photoRepository.AddAsync(NewPhoto("photo-cover", roomId: "room-cover", sortOrder: 0, thumb: "rooms/cover/thumb-cover.jpg"));
 
         var page = await _repository.ListByLandlordAsync("landlord-1", status: null, pageNumber: 1, pageSize: 20);
+        var items = page.Items.ToDictionary(item => item.Room.Id, StringComparer.Ordinal);
 
-        Assert.That(page.Items.Single().CoverThumbPath, Is.EqualTo("rooms/cover/thumb-cover.jpg"),
-            "ERD §4.4 CoverPhoto = ảnh SortOrder nhỏ nhất.");
+        Assert.Multiple(() =>
+        {
+            Assert.That(items["room-cover"].CoverThumbPath, Is.EqualTo("rooms/cover/thumb-cover.jpg"),
+                "ERD §4.4 CoverPhoto = ảnh SortOrder nhỏ nhất.");
+            Assert.That(items["room-no-photo"].CoverThumbPath, Is.Null,
+                "BR-MED-05: phòng chưa có ảnh thì coverThumbUrl = null.");
+        });
     }
 
     [Test]
