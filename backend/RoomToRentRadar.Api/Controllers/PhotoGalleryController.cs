@@ -73,6 +73,9 @@ namespace RoomToRentRadar.Api.Controllers
             }
 
             Response.Headers[HeaderNames.CacheControl] = "public, max-age=31536000, immutable";
+            // Public images: the 360° viewer (Pannellum in a WebView, origin "null") loads them with
+            // crossOrigin = "anonymous" and needs this header to draw them on its WebGL canvas.
+            Response.Headers[HeaderNames.AccessControlAllowOrigin] = "*";
             // The file name is unique per upload, so it doubles as a strong ETag.
             var etag = new EntityTagHeaderValue($"\"{Path.GetFileNameWithoutExtension(fileName)}\"");
             return File(file.Content, file.ContentType, file.LastModified, etag, enableRangeProcessing: true);

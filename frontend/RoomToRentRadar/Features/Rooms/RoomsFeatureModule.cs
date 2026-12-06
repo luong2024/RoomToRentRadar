@@ -20,7 +20,10 @@ namespace RoomToRentRadar.Features.Rooms
             services.AddTransientWithShellRoute<RoomListPage, RoomListPageModel>(Constants.Routes.RoomList);
             // T03.2 (Nam): room detail screen, opened with "room-detail?roomId={id}" (US03).
             services.AddTransientWithShellRoute<RoomDetailPage, RoomDetailPageModel>(Constants.Routes.RoomDetail);
-            // T04.2 (Hieu):  services.AddTransientWithShellRoute<PhotoGallery360Page, PhotoGallery360PageModel>(Constants.Routes.RoomGallery360);
+            // T04.2 (Hieu): photo gallery + 360° viewer, opened with "room-gallery-360?roomId={id}[&tab=360]" (US04).
+            // ApiPhotoGalleryClient reads GET /api/rooms/{id}/photos (T04.1); singleton so its gallery cache is shared.
+            services.AddSingleton<RoomToRentRadar.Services.Api.ApiPhotoGalleryClient>();
+            services.AddTransientWithShellRoute<PhotoGallery360Page, PhotoGallery360PageModel>(Constants.Routes.RoomGallery360);
             // T05.2 (Nam):   services.AddTransientWithShellRoute<RoomFilterModalPage, RoomFilterPageModel>(Constants.Routes.RoomFilter);
             // T12.1 (Nam):   services.AddSingleton<IHouseRuleRepository, HouseRuleRepository>();
             return services;
