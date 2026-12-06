@@ -39,10 +39,8 @@ public sealed class RoomComparisonSelection(IAuthenticationSessionService sessio
         lock (_gate)
         {
             SynchronizeSession();
-            var index = _rooms.FindIndex(item => item.Id == id);
-            if (index >= 0)
+            if (_rooms.Exists(item => item.Id == id))
             {
-                _rooms[index] = CreateSnapshot(room, id);
                 return AddRoomToComparisonResult.AlreadySelected;
             }
 

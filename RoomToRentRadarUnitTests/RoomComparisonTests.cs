@@ -301,15 +301,33 @@ public sealed class RoomComparisonTests
     }
 
     [Test]
-    public void Add_WhenRoomIsAlreadySelected_UpdatesFactsWithoutAddingAColumn()
+    public async Task Refresh_WhenStaleRoomIsAddedAgainAndReloadFails_KeepsLastSuccessfulSnapshot()
     {
         var selection = new RoomComparisonSelection(Mock.Of<IAuthenticationSessionService>());
-        selection.Add(Room("a"));
+        var staleDetail = Room("a");
+        selection.Add(staleDetail);
         var latest = Room("a");
         latest.Price = 1_900_000;
+        var details = new Mock<IRoomDetailService>();
+        details.SetupSequence(service => service.GetRoomDetailAsync("a", It.IsAny<CancellationToken>()))
+            .ReturnsAsync(latest)
+            .ThrowsAsync(new HttpRequestException("Details failed", null, HttpStatusCode.ServiceUnavailable));
+        var viewModel = CreateViewModel(selection, Mock.Of<ITravelTimeService>(), new AmenityRoomSecurityInfoProvider(), details.Object);
 
-        Assert.That(selection.Add(latest), Is.EqualTo(AddRoomToComparisonResult.AlreadySelected));
-        Assert.That(selection.GetRooms().Single().Rent, Is.EqualTo(1_900_000));
+        await viewModel.RefreshAsync();
+        var lastSuccessfulSnapshot = viewModel.Columns.Single().Room;
+
+        Assert.That(selection.Add(staleDetail), Is.EqualTo(AddRoomToComparisonResult.AlreadySelected));
+        await viewModel.RefreshAsync();
+
+        var column = viewModel.Columns.Single();
+        Assert.Multiple(() =>
+        {
+            Assert.That(column.IsStale, Is.True);
+            Assert.That(column.Room.Rent, Is.EqualTo(1_900_000));
+            Assert.That(column.Room, Is.SameAs(lastSuccessfulSnapshot));
+            Assert.That(selection.GetRooms().Single(), Is.SameAs(lastSuccessfulSnapshot));
+        });
     }
 
     [TestCase(ListingStatus.Available, "Card_Available", 1)]
