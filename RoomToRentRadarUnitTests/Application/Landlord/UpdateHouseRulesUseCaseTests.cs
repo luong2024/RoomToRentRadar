@@ -20,6 +20,7 @@ public class UpdateHouseRulesUseCaseTests
     private static readonly DateTime FixedNow = new(2026, 12, 5, 10, 0, 0, DateTimeKind.Utc);
 
     private IRoomRepository _rooms = null!;
+    private InlineUnitOfWork _unitOfWork = null!;
     private IClock _clock = null!;
     private UpdateHouseRulesUseCase _useCase = null!;
     private Room _room = null!;
@@ -28,9 +29,10 @@ public class UpdateHouseRulesUseCaseTests
     public void SetUp()
     {
         _rooms = Substitute.For<IRoomRepository>();
+        _unitOfWork = new InlineUnitOfWork();
         _clock = Substitute.For<IClock>();
         _clock.UtcNow.Returns(FixedNow);
-        _useCase = new UpdateHouseRulesUseCase(_rooms, _clock);
+        _useCase = new UpdateHouseRulesUseCase(_rooms, _unitOfWork, _clock);
 
         _room = AppTestData.NewRoom("room-1", status: ListingStatus.Available, version: 1);
         _rooms.GetOwnedByIdAsync("room-1", "landlord-1", Arg.Any<CancellationToken>()).Returns(_room);

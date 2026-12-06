@@ -6,24 +6,28 @@ using RoomToRentRadar.Ports.Contracts.Responses.Rooms;
 using RoomToRentRadar.Ports.Inbound.UseCases.Landlord;
 using RoomToRentRadar.Ports.Outbound.ExternalServices;
 using RoomToRentRadar.Ports.Outbound.Repositories;
+using RoomToRentRadar.Ports.Outbound.Transactions;
 
 namespace RoomToRentRadar.Application.UseCases.Landlord;
 
 /// <summary>
 /// <c>operationId: updateHouseRules</c> (US11 AC3, UC-34, BR-HR-01..02):
 /// ownership-scoped load (anti-IDOR), appends an immutable house-rules version, and persists via
-/// optimistic concurrency.
+/// <see cref="IUnitOfWork"/> with optimistic concurrency.
 /// </summary>
 public sealed class UpdateHouseRulesUseCase : IUpdateHouseRulesUseCase
 {
     private readonly IRoomRepository _roomRepository;
+    private readonly IUnitOfWork _unitOfWork;
     private readonly IClock _clock;
 
-    public UpdateHouseRulesUseCase(IRoomRepository roomRepository, IClock clock)
+    public UpdateHouseRulesUseCase(IRoomRepository roomRepository, IUnitOfWork unitOfWork, IClock clock)
     {
         ArgumentNullException.ThrowIfNull(roomRepository);
+        ArgumentNullException.ThrowIfNull(unitOfWork);
         ArgumentNullException.ThrowIfNull(clock);
         _roomRepository = roomRepository;
+        _unitOfWork = unitOfWork;
         _clock = clock;
     }
 
@@ -66,7 +70,9 @@ public sealed class UpdateHouseRulesUseCase : IUpdateHouseRulesUseCase
             otherRules: rules.OtherRules,
             utcNow: _clock.UtcNow);
 
-        await _roomRepository.UpdateAsync(room, ct).ConfigureAwait(false);
+        await _unitOfWork.ExecuteAsync(
+            innerCt => _roomRepository.UpdateAsync(room, innerCt),
+            ct).ConfigureAwait(false);
 
         return LandlordListingMapper.ToHouseRulesDto(version)!;
     }
