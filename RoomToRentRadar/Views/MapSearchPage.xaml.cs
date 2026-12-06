@@ -104,8 +104,10 @@ public partial class MapSearchPage : ContentPage
                 });
         };
         map.Layers.Add(_draftLayer);
-        map.Layers.Add(_pinsLayer);
+        // Pins sit above amenity dots so the visible tap target matches the hit-test
+        // order in OnMapTapped (listing pins are checked before amenity clusters).
         map.Layers.Add(_amenityLayer);
+        map.Layers.Add(_pinsLayer);
         var (x, y) = SphericalMercator.FromLonLat(106.7009, 10.7769);
         // Mapsui takes metres per pixel here, not a zoom level. Start near a
         // neighbourhood so phone taps can place distinct street-scale vertices.
@@ -191,7 +193,11 @@ public partial class MapSearchPage : ContentPage
     {
         var viewport = MapView.Map.Navigator.Viewport;
         var (lng, lat) = SphericalMercator.ToLonLat(viewport.CenterX, viewport.CenterY);
-        _model.RefreshAmenitiesForViewport(lat, lng);
+        // Viewport sizes are in metres; half the diagonal in kilometres is the radius
+        // that covers everything on screen. The controller clamps it to 0.5–5 km.
+        var radiusKm = Math.Sqrt(
+            viewport.Width * viewport.Width + viewport.Height * viewport.Height) / 2000d;
+        _model.RefreshAmenitiesForViewport(lat, lng, radiusKm);
     }
 
     private void QueueRender()

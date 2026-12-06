@@ -10,6 +10,7 @@ namespace RoomToRentRadar.Infrastructure.Places;
 
 public sealed class GooglePlacesProvider(
     HttpClient httpClient,
+    IOptions<GooglePlacesOptions> placesOptions,
     IOptions<NearbyOptions> options,
     PlacesQuotaGuard quotaGuard,
     ILogger<GooglePlacesProvider> logger) : IPlacesProvider
@@ -19,11 +20,15 @@ public sealed class GooglePlacesProvider(
 
     private const int MaxResultCount = 20;
 
+    public string ProviderKey => PlacesProviderSelector.GoogleProviderKey;
+
+    public string Attribution => options.Value.Attribution;
+
     public async Task<PlacesSearchResult?> SearchAsync(
         PlacesSearchRequest request,
         CancellationToken cancellationToken)
     {
-        var apiKey = options.Value.PlacesApiKey;
+        var apiKey = placesOptions.Value.PlacesApiKey;
         if (string.IsNullOrWhiteSpace(apiKey))
         {
             return null;

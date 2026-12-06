@@ -8,10 +8,10 @@ using RoomToRentRadar.Shared.Serialization;
 namespace RoomToRentRadarUnitTests;
 
 [TestFixture]
-public class AmenitiesApiClientTests
+public class NearbyAmenitiesClientTests
 {
     [Test]
-    public async Task GetForAreaAsync_SendsInvariantCoordinatesAndCategoryWireValues()
+    public async Task GetForAreaAsync_SendsInvariantCoordinatesRadiusAndCategoryWireValues()
     {
         Uri? requestedUri = null;
         var handler = new StubHandler(request =>
@@ -23,14 +23,15 @@ public class AmenitiesApiClientTests
         var result = await Client(handler).GetForAreaAsync(
             10.703,
             106.703,
+            1.5,
             [AmenityCategory.Education, AmenityCategory.FoodLeisure]);
 
         Assert.Multiple(() =>
         {
             Assert.That(requestedUri!.AbsolutePath, Is.EqualTo("/api/v1/amenities/nearby"));
             Assert.That(requestedUri.Query, Is.EqualTo(
-                "?lat=10.703&lng=106.703&categories=education,food_leisure"));
-            Assert.That(result.Outcome, Is.EqualTo(AmenitiesFetchOutcome.Found));
+                "?lat=10.703&lng=106.703&radius_km=1.5&categories=education,food_leisure"));
+            Assert.That(result.Outcome, Is.EqualTo(NearbyAmenitiesFetchOutcome.Found));
             Assert.That(result.Amenities, Is.Not.Null);
             Assert.That(result.Amenities!.Attribution, Is.EqualTo("Powered by Google"));
             Assert.That(result.Amenities.Stale, Is.True);
@@ -54,9 +55,9 @@ public class AmenitiesApiClientTests
             return Task.FromResult(JsonResponse(Response()));
         });
 
-        await Client(handler).GetForAreaAsync(10.5, 106.25);
+        await Client(handler).GetForAreaAsync(10.5, 106.25, 3);
 
-        Assert.That(requestedUri!.Query, Is.EqualTo("?lat=10.5&lng=106.25"));
+        Assert.That(requestedUri!.Query, Is.EqualTo("?lat=10.5&lng=106.25&radius_km=3"));
     }
 
     [Test]
@@ -64,20 +65,19 @@ public class AmenitiesApiClientTests
     {
         var handler = new StubHandler(_ => Task.FromResult(new HttpResponseMessage(HttpStatusCode.NotFound)));
 
-        var result = await Client(handler).GetForAreaAsync(10.7, 106.7);
+        var result = await Client(handler).GetForAreaAsync(10.7, 106.7, 1);
 
-        Assert.That(result.Outcome, Is.EqualTo(AmenitiesFetchOutcome.NotFound));
+        Assert.That(result.Outcome, Is.EqualTo(NearbyAmenitiesFetchOutcome.NotFound));
     }
 
     [Test]
-    public async Task GetForAreaAsync_UnprocessableEntity_ReturnsMissingCoordinatesOutcome()
+    public async Task GetForAreaAsync_BadRequest_ReturnsMissingCoordinatesOutcome()
     {
-        var handler = new StubHandler(_ => Task.FromResult(
-            new HttpResponseMessage(HttpStatusCode.UnprocessableEntity)));
+        var handler = new StubHandler(_ => Task.FromResult(new HttpResponseMessage(HttpStatusCode.BadRequest)));
 
-        var result = await Client(handler).GetForAreaAsync(10.7, 106.7);
+        var result = await Client(handler).GetForAreaAsync(10.7, 106.7, 1);
 
-        Assert.That(result.Outcome, Is.EqualTo(AmenitiesFetchOutcome.MissingCoordinates));
+        Assert.That(result.Outcome, Is.EqualTo(NearbyAmenitiesFetchOutcome.MissingCoordinates));
     }
 
     [Test]
@@ -91,11 +91,11 @@ public class AmenitiesApiClientTests
             return Task.FromResult(response);
         });
 
-        var result = await Client(handler).GetForAreaAsync(10.7, 106.7);
+        var result = await Client(handler).GetForAreaAsync(10.7, 106.7, 1);
 
         Assert.Multiple(() =>
         {
-            Assert.That(result.Outcome, Is.EqualTo(AmenitiesFetchOutcome.RateLimited));
+            Assert.That(result.Outcome, Is.EqualTo(NearbyAmenitiesFetchOutcome.RateLimited));
             Assert.That(result.RetryAfter, Is.EqualTo(TimeSpan.FromSeconds(45)));
         });
     }
@@ -106,10 +106,10 @@ public class AmenitiesApiClientTests
         var handler = new StubHandler(_ => Task.FromResult(
             new HttpResponseMessage(HttpStatusCode.InternalServerError)));
 
-        Assert.ThrowsAsync<HttpRequestException>(() => Client(handler).GetForAreaAsync(10.7, 106.7));
+        Assert.ThrowsAsync<HttpRequestException>(() => Client(handler).GetForAreaAsync(10.7, 106.7, 1));
     }
 
-    private static AmenitiesApiClient Client(HttpMessageHandler handler)
+    private static NearbyAmenitiesClient Client(HttpMessageHandler handler)
         => new(new HttpClient(handler) { BaseAddress = new Uri("http://localhost/") });
 
     private static NearbyAmenitiesDto Response() => new(

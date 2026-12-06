@@ -6,6 +6,7 @@ public enum NearbyAmenitiesFetchOutcome
 {
     Found,
     NotFound,
+    MissingCoordinates,
     RateLimited
 }
 

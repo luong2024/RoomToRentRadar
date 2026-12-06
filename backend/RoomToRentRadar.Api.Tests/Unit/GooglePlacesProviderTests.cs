@@ -105,17 +105,18 @@ public sealed class GooglePlacesProviderTests
     public async Task SearchAsync_QuotaExhausted_ReturnsNullWithoutCallingTheProvider()
     {
         var handler = new StubHttpMessageHandler((_, _) => Task.FromResult(JsonResponse("{}")));
-        var options = Options.Create(new NearbyOptions
+        var placesOptions = Options.Create(new GooglePlacesOptions { PlacesApiKey = "test-key" });
+        var nearbyOptions = Options.Create(new NearbyOptions
         {
-            PlacesApiKey = "test-key",
             RateLimitPerMinute = 1,
             DailyCallBudget = 1
         });
-        var quotaGuard = new PlacesQuotaGuard(options);
+        var quotaGuard = new PlacesQuotaGuard(nearbyOptions);
         Assert.That(quotaGuard.TryAcquire(DateTime.UtcNow), Is.True);
         var provider = new GooglePlacesProvider(
             new HttpClient(handler) { BaseAddress = new Uri("https://places.googleapis.com/") },
-            options,
+            placesOptions,
+            nearbyOptions,
             quotaGuard,
             NullLogger<GooglePlacesProvider>.Instance);
 
@@ -239,11 +240,13 @@ public sealed class GooglePlacesProviderTests
 
     private static GooglePlacesProvider CreateProvider(HttpMessageHandler handler, string? apiKey)
     {
-        var options = Options.Create(new NearbyOptions { PlacesApiKey = apiKey });
+        var placesOptions = Options.Create(new GooglePlacesOptions { PlacesApiKey = apiKey });
+        var nearbyOptions = Options.Create(new NearbyOptions());
         return new GooglePlacesProvider(
             new HttpClient(handler) { BaseAddress = new Uri("https://places.googleapis.com/") },
-            options,
-            new PlacesQuotaGuard(options),
+            placesOptions,
+            nearbyOptions,
+            new PlacesQuotaGuard(nearbyOptions),
             NullLogger<GooglePlacesProvider>.Instance);
     }
 

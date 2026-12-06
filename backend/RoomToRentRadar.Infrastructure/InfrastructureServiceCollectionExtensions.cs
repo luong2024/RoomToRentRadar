@@ -38,6 +38,25 @@ public static class InfrastructureServiceCollectionExtensions
         services.Configure<AlertsOptions>(configuration.GetSection(AlertsOptions.SectionName));
         services.Configure<TravelOptions>(configuration.GetSection(TravelOptions.SectionName));
         services.Configure<NearbyOptions>(configuration.GetSection(NearbyOptions.SectionName));
+        services.Configure<GooglePlacesOptions>(configuration.GetSection(NearbyOptions.SectionName));
+        services.Configure<OsmOverpassOptions>(configuration.GetSection(NearbyOptions.SectionName));
+
+        // Provider endpoints are validated here so a misconfigured URI fails at startup
+        // instead of on the first nearby-amenities request.
+        var nearbySection = configuration.GetSection(NearbyOptions.SectionName);
+        var placesBaseUrl = nearbySection["PlacesApiBaseUrl"] ?? GooglePlacesOptions.DefaultBaseUrl;
+        if (!Uri.TryCreate(placesBaseUrl, UriKind.Absolute, out _))
+        {
+            throw new InvalidOperationException(
+                $"NearbyPlaces:PlacesApiBaseUrl '{placesBaseUrl}' is not a valid absolute URI.");
+        }
+
+        var overpassBaseUrl = nearbySection["OverpassApiBaseUrl"] ?? OsmOverpassOptions.DefaultBaseUrl;
+        if (!Uri.TryCreate(overpassBaseUrl, UriKind.Absolute, out _))
+        {
+            throw new InvalidOperationException(
+                $"NearbyPlaces:OverpassApiBaseUrl '{overpassBaseUrl}' is not a valid absolute URI.");
+        }
 
         services
             .AddHttpClient<IRoutingEstimatesProvider, GoogleRoutesEstimatesProvider>(client =>
@@ -56,7 +75,7 @@ public static class InfrastructureServiceCollectionExtensions
         services
             .AddHttpClient<GooglePlacesProvider>((serviceProvider, client) =>
             {
-                var baseUrl = serviceProvider.GetRequiredService<IOptions<NearbyOptions>>()
+                var baseUrl = serviceProvider.GetRequiredService<IOptions<GooglePlacesOptions>>()
                     .Value.PlacesApiBaseUrl;
                 client.BaseAddress = new Uri(baseUrl.EndsWith('/') ? baseUrl : baseUrl + "/");
                 client.Timeout = TimeSpan.FromSeconds(10);
@@ -71,7 +90,7 @@ public static class InfrastructureServiceCollectionExtensions
         services
             .AddHttpClient<OsmPlacesProvider>((serviceProvider, client) =>
             {
-                var overpassUrl = serviceProvider.GetRequiredService<IOptions<NearbyOptions>>()
+                var overpassUrl = serviceProvider.GetRequiredService<IOptions<OsmOverpassOptions>>()
                     .Value.OverpassApiBaseUrl;
                 client.BaseAddress = new Uri(overpassUrl);
                 client.Timeout = TimeSpan.FromSeconds(35);
@@ -90,7 +109,9 @@ public static class InfrastructureServiceCollectionExtensions
         services.AddTransient<IPlacesProvider>(serviceProvider =>
         {
             var nearby = serviceProvider.GetRequiredService<IOptions<NearbyOptions>>().Value;
-            return nearby.UsesGoogleProvider
+            var apiKey = serviceProvider.GetRequiredService<IOptions<GooglePlacesOptions>>()
+                .Value.PlacesApiKey;
+            return PlacesProviderSelector.UsesGoogleProvider(nearby.Provider, apiKey)
                 ? serviceProvider.GetRequiredService<GooglePlacesProvider>()
                 : serviceProvider.GetRequiredService<OsmPlacesProvider>();
         });

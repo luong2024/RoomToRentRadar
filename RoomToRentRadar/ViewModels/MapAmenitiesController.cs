@@ -16,16 +16,21 @@ public sealed partial class MapAmenitiesController : ObservableObject
 {
     public const int MaximumMarkers = 60;
 
+    public const double MinRadiusKm = 0.5;
+
+    public const double MaxRadiusKm = 5;
+
     public static readonly TimeSpan DefaultDebounceDelay = TimeSpan.FromMilliseconds(350);
 
-    private readonly IAmenitiesApiClient _client;
+    private readonly INearbyAmenitiesClient _client;
     private readonly TimeSpan _debounceDelay;
 
     private CancellationTokenSource? _refreshCancellation;
     private double? _lastLat;
     private double? _lastLng;
+    private double? _lastRadiusKm;
 
-    public MapAmenitiesController(IAmenitiesApiClient client, TimeSpan? debounceDelay = null)
+    public MapAmenitiesController(INearbyAmenitiesClient client, TimeSpan? debounceDelay = null)
     {
         _client = client;
         _debounceDelay = debounceDelay ?? DefaultDebounceDelay;
@@ -112,24 +117,27 @@ public sealed partial class MapAmenitiesController : ObservableObject
         RequestRefresh();
     }
 
-    /// <summary>Stores the viewport centre; the page also redraws clusters itself.</summary>
-    public void UpdateViewport(double lat, double lng)
+    /// <summary>Stores the viewport centre and radius; the page also redraws clusters itself.</summary>
+    public void UpdateViewport(double lat, double lng, double radiusKm)
     {
         _lastLat = lat;
         _lastLng = lng;
+        _lastRadiusKm = ClampRadius(radiusKm);
         RequestRefresh();
     }
 
     /// <summary>Runs (or joins) the debounced refresh for the given centre.</summary>
-    public Task RequestRefreshAsync(double lat, double lng)
+    public Task RequestRefreshAsync(double lat, double lng, double radiusKm)
     {
         _lastLat = lat;
         _lastLng = lng;
+        var clampedRadius = ClampRadius(radiusKm);
+        _lastRadiusKm = clampedRadius;
         CancelPending();
 
         var cancellation = new CancellationTokenSource();
         _refreshCancellation = cancellation;
-        PendingRefresh = RunRefreshAsync(lat, lng, cancellation);
+        PendingRefresh = RunRefreshAsync(lat, lng, clampedRadius, cancellation);
         return PendingRefresh;
     }
 
@@ -141,7 +149,10 @@ public sealed partial class MapAmenitiesController : ObservableObject
 
     private void RequestRefresh()
     {
-        if (!IsEnabled || _lastLat is not { } lat || _lastLng is not { } lng)
+        if (!IsEnabled
+            || _lastLat is not { } lat
+            || _lastLng is not { } lng
+            || _lastRadiusKm is not { } radiusKm)
         {
             return;
         }
@@ -149,8 +160,11 @@ public sealed partial class MapAmenitiesController : ObservableObject
         CancelPending();
         var cancellation = new CancellationTokenSource();
         _refreshCancellation = cancellation;
-        PendingRefresh = RunRefreshAsync(lat, lng, cancellation);
+        PendingRefresh = RunRefreshAsync(lat, lng, radiusKm, cancellation);
     }
+
+    private static double ClampRadius(double radiusKm)
+        => Math.Clamp(radiusKm, MinRadiusKm, MaxRadiusKm);
 
     private void CancelPending()
     {
@@ -161,6 +175,7 @@ public sealed partial class MapAmenitiesController : ObservableObject
     private async Task RunRefreshAsync(
         double lat,
         double lng,
+        double radiusKm,
         CancellationTokenSource cancellation)
     {
         try
@@ -175,7 +190,7 @@ public sealed partial class MapAmenitiesController : ObservableObject
                 return;
             }
 
-            await LoadAsync(lat, lng, cancellation.Token);
+            await LoadAsync(lat, lng, radiusKm, cancellation.Token);
         }
         catch (OperationCanceledException)
         {
@@ -196,7 +211,11 @@ public sealed partial class MapAmenitiesController : ObservableObject
         }
     }
 
-    private async Task LoadAsync(double lat, double lng, CancellationToken cancellationToken)
+    private async Task LoadAsync(
+        double lat,
+        double lng,
+        double radiusKm,
+        CancellationToken cancellationToken)
     {
         var categories = Chips
             .Where(chip => chip.IsSelected)
@@ -212,13 +231,13 @@ public sealed partial class MapAmenitiesController : ObservableObject
         IsLoading = true;
         try
         {
-            var result = await _client.GetForAreaAsync(lat, lng, categories, cancellationToken);
+            var result = await _client.GetForAreaAsync(lat, lng, radiusKm, categories, cancellationToken);
             if (cancellationToken.IsCancellationRequested)
             {
                 return;
             }
 
-            if (result.Outcome != AmenitiesFetchOutcome.Found || result.Amenities is not { } amenities)
+            if (result.Outcome != NearbyAmenitiesFetchOutcome.Found || result.Amenities is not { } amenities)
             {
                 StatusMessage = DescribeFailure(result.Outcome, result.RetryAfter);
                 return;
@@ -253,7 +272,7 @@ public sealed partial class MapAmenitiesController : ObservableObject
                 ? "Không tìm thấy tiện ích nào quanh khu vực này."
                 : null;
         }
-        catch (OperationCanceledException)
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
         {
             throw;
         }
@@ -271,13 +290,13 @@ public sealed partial class MapAmenitiesController : ObservableObject
         }
     }
 
-    private static string DescribeFailure(AmenitiesFetchOutcome outcome, TimeSpan? retryAfter)
+    private static string DescribeFailure(NearbyAmenitiesFetchOutcome outcome, TimeSpan? retryAfter)
         => outcome switch
         {
-            AmenitiesFetchOutcome.RateLimited => retryAfter is { } delay
+            NearbyAmenitiesFetchOutcome.RateLimited => retryAfter is { } delay
                 ? $"Hệ thống đang nhận nhiều yêu cầu. Thử lại sau {(int)Math.Ceiling(delay.TotalSeconds)} giây."
                 : "Hệ thống đang nhận nhiều yêu cầu. Thử lại sau ít phút.",
-            AmenitiesFetchOutcome.NotFound or AmenitiesFetchOutcome.MissingCoordinates
+            NearbyAmenitiesFetchOutcome.NotFound or NearbyAmenitiesFetchOutcome.MissingCoordinates
                 => "Không xác định được vị trí trên bản đồ để tải tiện ích.",
             _ => "Không tải được tiện ích quanh khu vực này. Kiểm tra kết nối rồi thử lại."
         };

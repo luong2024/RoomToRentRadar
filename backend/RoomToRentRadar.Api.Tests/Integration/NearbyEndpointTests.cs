@@ -40,7 +40,6 @@ public sealed class NearbyEndpointTests
             // the quota guard singleton would otherwise reject calls past its budget.
             services.Configure<NearbyOptions>(options =>
             {
-                options.PlacesApiKey = "test-key";
                 options.RateLimitPerMinute = 1000;
                 options.DailyCallBudget = 100_000;
             });
@@ -131,12 +130,13 @@ public sealed class NearbyEndpointTests
         {
             Assert.That(response.StatusCode, Is.EqualTo(HttpStatusCode.OK));
             Assert.That(_provider.CallCount, Is.EqualTo(4));
+            // Plans now run in parallel, so the call order is nondeterministic.
             Assert.That(
                 _provider.Calls.Select(call => call.RadiusKm),
-                Is.EqualTo(new[] { 1d, 1.5d, 2d, 3d }));
+                Is.EquivalentTo(new[] { 1d, 1.5d, 2d, 3d }));
             Assert.That(
                 _provider.Calls.Select(call => call.Categories.Count),
-                Is.EqualTo(new[] { 2, 1, 1, 2 }));
+                Is.EquivalentTo(new[] { 2, 1, 1, 2 }));
             Assert.That(
                 payload.Groups.Select(group => group.Category),
                 Is.EqualTo(new[]
@@ -322,6 +322,64 @@ public sealed class NearbyEndpointTests
             Assert.That(first.Unavailable, Is.True);
             Assert.That(second.Unavailable, Is.True);
             Assert.That(_provider.CallCount, Is.EqualTo(1), "the negative cache must protect the quota");
+        });
+    }
+
+    [Test]
+    public async Task GetListingNearby_ProviderReturnsEmpty_ReportsCleanEmptyResultAndCachesIt()
+    {
+        _provider.Handler = _ => new PlacesSearchResult([]);
+
+        var first = await ReadPayloadAsync(
+            await GetListingNearbyAsync(PublishedListingId, "categories=education"));
+        var second = await ReadPayloadAsync(
+            await GetListingNearbyAsync(PublishedListingId, "categories=education"));
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(first.Unavailable, Is.False);
+            Assert.That(first.Stale, Is.False);
+            Assert.That(first.Groups, Is.Empty);
+            Assert.That(first.Attribution, Is.Null);
+            Assert.That(second.Unavailable, Is.False);
+            Assert.That(
+                _provider.CallCount,
+                Is.EqualTo(1),
+                "a genuine empty result is cacheable, unlike a provider failure");
+        });
+    }
+
+    [Test]
+    public async Task GetListingNearby_PartialProviderFailure_FlagsUnavailableWithRemainingGroups()
+    {
+        _provider.Handler = request => request.RadiusKm == 1.5d
+            ? null
+            : new PlacesSearchResult(
+            [
+                Place(
+                    $"place-{request.RadiusKm:0.###}",
+                    ProviderTypeFor(request.Categories[0]),
+                    request.Latitude + 0.0005,
+                    request.Longitude + 0.0005)
+            ]);
+
+        var response = await GetListingNearbyAsync(PublishedListingId, query: null);
+        var payload = await ReadPayloadAsync(response);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(response.StatusCode, Is.EqualTo(HttpStatusCode.OK));
+            Assert.That(payload.Unavailable, Is.True);
+            Assert.That(payload.Stale, Is.False);
+            Assert.That(payload.Attribution, Is.EqualTo("Powered by Google"));
+            Assert.That(
+                payload.Groups.Select(group => group.Category),
+                Is.EqualTo(new[]
+                {
+                    AmenityCategory.Shopping,
+                    AmenityCategory.Administration,
+                    AmenityCategory.Education
+                }));
         });
     }
 

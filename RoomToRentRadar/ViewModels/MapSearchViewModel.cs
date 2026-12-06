@@ -39,7 +39,7 @@ public partial class MapSearchViewModel : ObservableObject
         ISavedAreaSearchStore savedAreaStore,
         IErrorHandler errorHandler,
         INavigationService? navigationService = null,
-        IAmenitiesApiClient? amenitiesApiClient = null)
+        INearbyAmenitiesClient? amenitiesApiClient = null)
     {
         _listingsApiClient = listingsApiClient;
         _notifications = new MapNotificationsController(
@@ -52,6 +52,7 @@ public partial class MapSearchViewModel : ObservableObject
         if (_amenities is not null)
         {
             _amenities.PropertyChanged += OnAmenitiesPropertyChanged;
+            _amenities.MarkersChanged += OnAmenitiesMarkersChanged;
         }
         _errorHandler = errorHandler;
         _navigationService = navigationService;
@@ -153,7 +154,7 @@ public partial class MapSearchViewModel : ObservableObject
     public bool HasSelectedAmenity => SelectedAmenity is not null;
 
     public bool ShowAmenityPreview => HasSelectedAmenity
-        && !IsSavedPanelOpen && !IsNotificationsPanelOpen;
+        && !IsSavedPanelOpen && !IsNotificationsPanelOpen && !IsDrawing;
 
     public bool AmenityLayerEnabled => _amenities?.IsEnabled ?? false;
 
@@ -213,6 +214,7 @@ public partial class MapSearchViewModel : ObservableObject
         OnPropertyChanged(nameof(CanSaveCurrentArea));
         OnPropertyChanged(nameof(ShowSearchButton));
         OnPropertyChanged(nameof(ShowAmenityFilters));
+        OnPropertyChanged(nameof(ShowAmenityPreview));
         NotifyPresentationChanged();
     }
 
@@ -308,6 +310,7 @@ public partial class MapSearchViewModel : ObservableObject
         HasCompletedSearch = false;
         SearchFailed = false;
         SelectedListing = null;
+        SelectedAmenity = null;
         Listings.Clear();
         _listingIds.Clear();
         _nextCursor = null;
@@ -647,8 +650,8 @@ public partial class MapSearchViewModel : ObservableObject
     public bool IsAmenitySelected(MapAmenityMarkerItem marker)
         => SelectedAmenity?.Id == marker.Id;
 
-    public void RefreshAmenitiesForViewport(double lat, double lng)
-        => _amenities?.UpdateViewport(lat, lng);
+    public void RefreshAmenitiesForViewport(double lat, double lng, double radiusKm)
+        => _amenities?.UpdateViewport(lat, lng, radiusKm);
 
     public void CancelAmenityRefresh() => _amenities?.Cancel();
 
@@ -658,6 +661,19 @@ public partial class MapSearchViewModel : ObservableObject
         if (!IsSavedPanelOpen)
             IsNotificationsPanelOpen = false;
         IsSavedPanelOpen = !IsSavedPanelOpen;
+    }
+
+    private void OnAmenitiesMarkersChanged(object? sender, EventArgs e)
+    {
+        // A refreshed or filtered marker set can no longer contain the selected amenity;
+        // never leave the preview card pointing at a marker that is not on the map.
+        if (SelectedAmenity is { } selected
+            && (_amenities is null
+                || !_amenities.Markers.Any(marker => marker.Id == selected.Id)
+                || !_amenities.IsCategorySelected(selected.Category)))
+        {
+            SelectedAmenity = null;
+        }
     }
 
     private void OnAmenitiesPropertyChanged(object? sender, System.ComponentModel.PropertyChangedEventArgs e)

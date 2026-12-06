@@ -1,6 +1,7 @@
 using System.Globalization;
 using System.Text.Json;
 using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Options;
 using Polly.Timeout;
 using RoomToRentRadar.Ports.Models.Nearby;
 using RoomToRentRadar.Ports.Outbound.Services;
@@ -15,17 +16,28 @@ namespace RoomToRentRadar.Infrastructure.Places;
 /// </summary>
 public sealed class OsmPlacesProvider(
     HttpClient httpClient,
+    IOptions<NearbyOptions> options,
     ILogger<OsmPlacesProvider> logger) : IPlacesProvider
 {
     public const string UserAgent = "RoomToRentRadar/1.0 (nearby-amenities)";
 
+    // Overpass answers runtime failures (query timeout, out of memory) with HTTP 200 plus a
+    // "remark" describing the error; treat those as provider failures, not as empty results.
+    private const string OverpassRemarkProperty = "remark";
+
     private const string OverpassHeader = "[out:json][timeout:25];";
 
-    private const string OverpassFooter = ";out center tags;";
+    // The quadtile sort spreads the per-request cap evenly across the query area instead of
+    // letting the first emitted clauses (and therefore categories) crowd the others out.
+    private const string OverpassFooter = ";out center tags qt 300;";
+
+    public string ProviderKey => PlacesProviderSelector.OsmProviderKey;
+
+    public string Attribution => options.Value.OsmAttribution;
 
     // Fixed order: it decides both the emitted clauses and which type wins for an element that
     // carries several matching tags.
-    private static readonly IReadOnlyList<OsmTagMapping> TagMappings =
+    public static IReadOnlyList<OsmTagMapping> TagMappings { get; } =
     [
         // Education
         new(AmenityCategory.Education, "amenity", "school", "school"),
@@ -94,7 +106,7 @@ public sealed class OsmPlacesProvider(
 
             await using var stream = await response.Content.ReadAsStreamAsync(cancellationToken);
             using var document = await JsonDocument.ParseAsync(stream, cancellationToken: cancellationToken);
-            return ParseElements(document.RootElement);
+            return ParseResponse(document.RootElement);
         }
         catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
         {
@@ -146,12 +158,22 @@ public sealed class OsmPlacesProvider(
         return string.Concat(OverpassHeader, "(", string.Concat(clauses), ")", OverpassFooter);
     }
 
-    private static PlacesSearchResult ParseElements(JsonElement root)
+    private static PlacesSearchResult? ParseResponse(JsonElement root)
     {
+        // Overpass reports runtime failures (timeout, out of memory, rate limit) as HTTP 200
+        // with a "remark" describing the error. Treating them as empty results would cache
+        // "no amenities" for the whole cache TTL.
+        if (root.TryGetProperty(OverpassRemarkProperty, out var remark)
+            && remark.ValueKind != JsonValueKind.Null)
+        {
+            return null;
+        }
+
         if (!root.TryGetProperty("elements", out var elements)
             || elements.ValueKind != JsonValueKind.Array)
         {
-            return new PlacesSearchResult([]);
+            // A payload without an elements array is malformed, not an empty result.
+            return null;
         }
 
         var parsed = new List<PlacesPlace>();
@@ -286,7 +308,7 @@ public sealed class OsmPlacesProvider(
         }
     }
 
-    private sealed record OsmTagMapping(
+    public sealed record OsmTagMapping(
         AmenityCategory Category,
         string Key,
         string Value,

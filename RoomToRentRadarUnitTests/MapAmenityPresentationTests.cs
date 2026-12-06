@@ -179,8 +179,8 @@ public partial class MapSearchViewModelTests
     public async Task ControllerResults_ForwardAttributionAndStaleFlag()
     {
         var model = CreateModelWithAmenities(out var client, out _);
-        client.Result = new AmenitiesFetchResult(
-            AmenitiesFetchOutcome.Found,
+        client.Result = new NearbyAmenitiesFetchResult(
+            NearbyAmenitiesFetchOutcome.Found,
             new NearbyAmenitiesDto(
                 new DateTime(2026, 11, 30, 8, 0, 0, DateTimeKind.Utc),
                 Stale: true,
@@ -194,7 +194,7 @@ public partial class MapSearchViewModelTests
                 ]),
             null);
 
-        model.RefreshAmenitiesForViewport(10.7, 106.7);
+        model.RefreshAmenitiesForViewport(10.7, 106.7, 3d);
         await model.Amenities!.PendingRefresh;
 
         Assert.Multiple(() =>
@@ -205,6 +205,65 @@ public partial class MapSearchViewModelTests
             Assert.That(model.IsAmenityDataStale, Is.True);
             Assert.That(model.HasAmenityStatus, Is.False);
         });
+    }
+
+    [Test]
+    public async Task RefreshingMarkersThatNoLongerContainTheSelectedAmenity_ClearsTheSelection()
+    {
+        var model = CreateModelWithAmenities(out var client, out _);
+        client.Result = FoundResult(
+            Group(
+                AmenityCategory.Education,
+                3d,
+                new NearbyAmenityItemDto("Trường A", AmenityCategory.Education, 300, 10.7, 106.7, null, null)));
+        model.RefreshAmenitiesForViewport(10.7, 106.7, 3d);
+        await model.Amenities!.PendingRefresh;
+
+        var marker = model.Amenities.Markers.Single();
+        model.SelectAmenity(marker);
+        Assert.That(model.HasSelectedAmenity, Is.True);
+
+        client.Result = FoundResult();
+        model.RefreshAmenitiesForViewport(10.7, 106.7, 3d);
+        await model.Amenities.PendingRefresh;
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(model.SelectedAmenity, Is.Null);
+            Assert.That(model.HasSelectedAmenity, Is.False);
+            Assert.That(model.ShowAmenityPreview, Is.False);
+        });
+    }
+
+    [Test]
+    public void DeselectingTheSelectedAmenitysCategory_ClearsTheSelection()
+    {
+        var model = CreateModelWithAmenities(out _, out _);
+        var marker = Marker("Trường ĐH", 0.3);
+        model.SelectAmenity(marker);
+
+        model.ToggleAmenityCategoryCommand.Execute(
+            model.AmenityChips.First(chip => chip.Category == AmenityCategory.Education));
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(model.SelectedAmenity, Is.Null);
+            Assert.That(model.HasSelectedAmenity, Is.False);
+        });
+    }
+
+    [Test]
+    public void DrawingHidesTheAmenityPreview()
+    {
+        var model = CreateModelWithAmenities(out _, out _);
+        model.SelectAmenity(Marker("Trường ĐH", 0.3));
+        Assert.That(model.ShowAmenityPreview, Is.True);
+
+        model.IsDrawing = true;
+        Assert.That(model.ShowAmenityPreview, Is.False);
+
+        model.IsDrawing = false;
+        Assert.That(model.ShowAmenityPreview, Is.True);
     }
 
     [Test]
@@ -243,22 +302,37 @@ public partial class MapSearchViewModelTests
             null,
             null));
 
-    private sealed class FakeAmenitiesApiClient : IAmenitiesApiClient
-    {
-        public AmenitiesFetchResult Result { get; set; } = new(
-            AmenitiesFetchOutcome.Found,
+    private static NearbyAmenityGroupDto Group(
+        AmenityCategory category,
+        double radiusKm,
+        params NearbyAmenityItemDto[] items)
+        => new(category, radiusKm, items);
+
+    private static NearbyAmenitiesFetchResult FoundResult(params NearbyAmenityGroupDto[] groups)
+        => new(
+            NearbyAmenitiesFetchOutcome.Found,
             new NearbyAmenitiesDto(
                 new DateTime(2026, 11, 30, 8, 0, 0, DateTimeKind.Utc),
                 false,
                 false,
                 "Powered by Google",
-                []),
+                groups),
             null);
 
-        public Task<AmenitiesFetchResult> GetForAreaAsync(
-            double lat,
-            double lng,
+    private sealed class FakeAmenitiesApiClient : INearbyAmenitiesClient
+    {
+        public NearbyAmenitiesFetchResult Result { get; set; } = FoundResult();
+
+        public Task<NearbyAmenitiesFetchResult> GetForAreaAsync(
+            double latitude,
+            double longitude,
+            double radiusKm,
             IReadOnlyList<AmenityCategory>? categories = null,
+            CancellationToken cancellationToken = default)
+            => Task.FromResult(Result);
+
+        public Task<NearbyAmenitiesFetchResult> GetForListingAsync(
+            Guid listingId,
             CancellationToken cancellationToken = default)
             => Task.FromResult(Result);
     }

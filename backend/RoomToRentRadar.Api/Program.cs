@@ -9,6 +9,7 @@ using RoomToRentRadar.Infrastructure;
 using RoomToRentRadar.Infrastructure.Auth;
 using RoomToRentRadar.Infrastructure.Email;
 using RoomToRentRadar.Infrastructure.Photos;
+using RoomToRentRadar.Infrastructure.Places;
 using RoomToRentRadar.Ports.Models.Nearby;
 using RoomToRentRadar.Ports.Outbound.Services;
 using RoomToRentRadar.SqliteDataAccess;
@@ -65,11 +66,12 @@ if (string.IsNullOrWhiteSpace(app.Configuration["Travel:GoogleRoutesApiKey"]))
         "or the Travel__GoogleRoutesApiKey environment variable.");
 }
 
-var nearbyOptions = app.Configuration
-    .GetSection(NearbyOptions.SectionName)
-    .Get<NearbyOptions>() ?? new NearbyOptions();
+var nearbySection = app.Configuration.GetSection(NearbyOptions.SectionName);
+var nearbyOptions = nearbySection.Get<NearbyOptions>() ?? new NearbyOptions();
+var placesApiKey = nearbySection["PlacesApiKey"];
+var usesGoogle = PlacesProviderSelector.UsesGoogleProvider(nearbyOptions.Provider, placesApiKey);
 
-if (nearbyOptions.UsesGoogleProvider && string.IsNullOrWhiteSpace(nearbyOptions.PlacesApiKey))
+if (usesGoogle && string.IsNullOrWhiteSpace(placesApiKey))
 {
     app.Logger.LogWarning(
         "NearbyPlaces:Provider is set to Google but NearbyPlaces:PlacesApiKey is not configured, so nearby " +
@@ -77,11 +79,11 @@ if (nearbyOptions.UsesGoogleProvider && string.IsNullOrWhiteSpace(nearbyOptions.
         "\"NearbyPlaces:PlacesApiKey\" \"<key>\" --project RoomToRentRadar.Api' or the " +
         "NearbyPlaces__PlacesApiKey environment variable, or set NearbyPlaces:Provider to 'osm'.");
 }
-else if (!nearbyOptions.UsesGoogleProvider)
+else if (!usesGoogle)
 {
     app.Logger.LogInformation(
         "Nearby amenities use the OpenStreetMap Overpass provider ({Endpoint}).",
-        nearbyOptions.OverpassApiBaseUrl);
+        nearbySection["OverpassApiBaseUrl"] ?? OsmOverpassOptions.DefaultBaseUrl);
 }
 
 if (authTokenOptions.IsEphemeralSigningKey)

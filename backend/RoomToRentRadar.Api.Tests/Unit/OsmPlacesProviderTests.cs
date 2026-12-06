@@ -1,9 +1,11 @@
 using System.Net;
 using System.Text;
 using Microsoft.Extensions.Logging.Abstractions;
+using Microsoft.Extensions.Options;
 using RoomToRentRadar.Infrastructure.Places;
 using RoomToRentRadar.Ports.Models.Nearby;
 using RoomToRentRadar.Shared.Nearby;
+using RoomToRentRadar.UseCases.Nearby;
 
 namespace RoomToRentRadar.Api.Tests.Unit;
 
@@ -134,7 +136,7 @@ public sealed class OsmPlacesProviderTests
             Assert.That(query, Does.Contain("[\"shop\"=\"supermarket\"]"));
             Assert.That(query, Does.Contain("[\"shop\"=\"mall\"]"));
             Assert.That(query, Does.Not.Contain("[\"amenity\"=\"hospital\"]"));
-            Assert.That(query, Does.EndWith(");out center tags;"));
+            Assert.That(query, Does.EndWith(");out center tags qt 300;"));
         });
     }
 
@@ -182,13 +184,11 @@ public sealed class OsmPlacesProviderTests
         });
     }
 
-    [TestCase("{}")]
-    [TestCase("""{"elements":[]}""")]
-    [TestCase("""{"elements":"none"}""")]
-    [TestCase("""{"remark":"runtime error"}""")]
-    public async Task SearchAsync_MissingElements_ReturnsEmptyResult(string responseBody)
+    [Test]
+    public async Task SearchAsync_EmptyElementsArray_ReturnsEmptyResult()
     {
-        var handler = new StubHttpMessageHandler((_, _) => Task.FromResult(JsonResponse(responseBody)));
+        var handler = new StubHttpMessageHandler((_, _) => Task.FromResult(
+            JsonResponse("""{"elements":[]}""")));
         var provider = CreateProvider(handler);
 
         var result = await provider.SearchAsync(Request, CancellationToken.None);
@@ -198,6 +198,17 @@ public sealed class OsmPlacesProviderTests
             Assert.That(result, Is.Not.Null);
             Assert.That(result!.Places, Is.Empty);
         });
+    }
+
+    [TestCase("{}")]
+    [TestCase("""{"elements":"none"}""")]
+    [TestCase("""{"remark":"runtime error: Query timed out"}""")]
+    public async Task SearchAsync_MalformedOrFailedResponse_ReturnsNull(string responseBody)
+    {
+        var handler = new StubHttpMessageHandler((_, _) => Task.FromResult(JsonResponse(responseBody)));
+        var provider = CreateProvider(handler);
+
+        Assert.That(await provider.SearchAsync(Request, CancellationToken.None), Is.Null);
     }
 
     [Test]
@@ -245,9 +256,35 @@ public sealed class OsmPlacesProviderTests
             Throws.InstanceOf<OperationCanceledException>());
     }
 
+    [Test]
+    public void TagMappings_EverySynthesisedGoogleType_MapsToItsCategory()
+    {
+        foreach (var mapping in OsmPlacesProvider.TagMappings)
+        {
+            var place = new PlacesPlace(
+                "Test place",
+                mapping.GoogleType,
+                [mapping.GoogleType],
+                10.7,
+                106.7,
+                null,
+                null);
+
+            Assert.That(
+                PlacesTypeMapper.TryMap(place, out var category),
+                Is.True,
+                $"Google type '{mapping.GoogleType}' (OSM {mapping.Key}={mapping.Value}) is not mapped");
+            Assert.That(
+                category,
+                Is.EqualTo(mapping.Category),
+                $"Google type '{mapping.GoogleType}' maps to the wrong category");
+        }
+    }
+
     private static OsmPlacesProvider CreateProvider(HttpMessageHandler handler)
         => new(
             new HttpClient(handler) { BaseAddress = OverpassUri },
+            Options.Create(new NearbyOptions()),
             NullLogger<OsmPlacesProvider>.Instance);
 
     private static HttpResponseMessage JsonResponse(string json) => new(HttpStatusCode.OK)
