@@ -1,3 +1,4 @@
+using System.Globalization;
 using RoomToRentRadar.Api.Models;
 using RoomToRentRadar.Api.Repositories;
 using RoomToRentRadar.Api.Services.Mapping;
@@ -97,9 +98,14 @@ public sealed class SavedSearchService(
         return new SavedSearchMatchesDto { SavedSearchId = doc.Id, TotalCount = items.Count, Items = items };
     }
 
-    /// <summary>Tên mặc định khi UI không gửi tên, ví dụ "Khu vực đã vẽ 25/11 09:30" (giờ VN).</summary>
+    /// <summary>
+    /// Tên mặc định khi UI không gửi tên, ví dụ "Khu vực đã vẽ 25/11 09:30" (giờ VN).
+    /// Dùng InvariantCulture để "/" và ":" không bị đổi theo culture của máy (vd. Windows vi-VN).
+    /// </summary>
     public static string DefaultName(bool hasPolygon, DateTimeOffset now) =>
-        $"{(hasPolygon ? "Khu vực đã vẽ" : "Tìm kiếm đã lưu")} {now.ToVietnamTime():dd/MM HH:mm}";
+        string.Create(
+            CultureInfo.InvariantCulture,
+            $"{(hasPolygon ? "Khu vực đã vẽ" : "Tìm kiếm đã lưu")} {now.ToVietnamTime():dd/MM HH:mm}");
 
     private async Task EnsureQuotaAsync(string userId, CancellationToken cancellationToken)
     {

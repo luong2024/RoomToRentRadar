@@ -1,0 +1,71 @@
+using RoomToRentRadar.Api.Filters;
+using RoomToRentRadar.Api.Repositories;
+using RoomToRentRadar.Api.Services;
+using RoomToRentRadar.Api.Services.Favourites;
+using RoomToRentRadar.Api.Services.HouseRules;
+using RoomToRentRadar.Api.Services.Landlord;
+using RoomToRentRadar.Api.Services.Moderation;
+using RoomToRentRadar.Api.Services.Notifications;
+using RoomToRentRadar.Api.Services.SavedSearches;
+
+namespace RoomToRentRadar.Api.DependencyInjection;
+
+/// <summary>
+/// Tách cấu hình DI khỏi <c>Program.cs</c> theo từng nhóm trách nhiệm (SRP).
+/// </summary>
+public static class ApiServiceCollectionExtensions
+{
+    public static IServiceCollection AddRadarPersistence(this IServiceCollection services)
+    {
+        // Factory bắt buộc: nếu để DI tự chọn constructor, nó sẽ chọn overload (IEnumerable<ListingDocument>)
+        // và inject một danh sách RỖNG => API chạy không có dữ liệu seed.
+        services.AddSingleton(_ => new InMemoryListingRepository());
+        services.AddSingleton<IListingRepository>(sp => sp.GetRequiredService<InMemoryListingRepository>());
+        services.AddSingleton<ILandlordListingRepository>(sp => sp.GetRequiredService<InMemoryListingRepository>());
+        services.AddSingleton<IFavouriteRepository, InMemoryFavouriteRepository>();
+        services.AddSingleton<IModerationAuditRepository, InMemoryModerationAuditRepository>();
+        services.AddSingleton<ISavedSearchRepository, InMemorySavedSearchRepository>();
+        services.AddSingleton<IHouseRulesHistoryRepository, InMemoryHouseRulesHistoryRepository>();
+        return services;
+    }
+
+    public static IServiceCollection AddRadarApplicationServices(
+        this IServiceCollection services,
+        IConfiguration configuration)
+    {
+        services.AddSingleton(TimeProvider.System);
+        services.AddScoped<IListingService, ListingService>();
+        services.AddScoped<IListingDetailService, ListingDetailService>();
+        services.AddScoped<IListingSearchService, ListingSearchService>();
+        services.AddScoped<IFavouriteService, FavouriteService>();
+        services.AddScoped<IListingModerationService, ListingModerationService>();
+        services.AddScoped<IHouseRulesService, HouseRulesService>();
+        services.AddScoped<ISpatialSearchService, SpatialSearchService>();
+        services.AddScoped<ISavedSearchService, SavedSearchService>();
+        services.AddScoped<ISavedSearchAlertRules, SavedSearchAlertRules>();
+        services.AddScoped<ILandlordListingService, LandlordListingService>();
+        services.AddSingleton<IVerifiedListingAlertQueue, InMemoryVerifiedListingAlertQueue>();
+        services.AddSingleton<IPushNotificationSender, InMemoryPushNotificationSender>();
+        services.AddSingleton<IPushNotificationStore, InMemoryPushNotificationStore>();
+        services.AddScoped<IVerifiedListingNotificationProcessor, VerifiedListingNotificationProcessor>();
+        services.AddHostedService<VerifiedListingNotificationWorker>();
+        services.AddPhotoPipeline(configuration);
+        return services;
+    }
+
+    public static IServiceCollection AddRadarApiDocs(this IServiceCollection services)
+    {
+        services.AddControllers(options => options.Filters.Add<RequestValidationExceptionFilter>());
+        services.AddEndpointsApiExplorer();
+        services.AddSwaggerGen(options =>
+        {
+            options.CustomSchemaIds(type => type.FullName?.Replace("+", "."));
+            var xml = Path.Combine(AppContext.BaseDirectory, $"{typeof(Program).Assembly.GetName().Name}.xml");
+            if (File.Exists(xml))
+            {
+                options.IncludeXmlComments(xml);
+            }
+        });
+        return services;
+    }
+}

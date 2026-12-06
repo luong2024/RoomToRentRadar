@@ -1,16 +1,21 @@
-using System.Collections.Concurrent;
-using System.Runtime.CompilerServices;
 using RoomToRentRadar.Api.Models;
 using RoomToRentRadar.Api.Repositories;
+using RoomToRentRadar.Api.Services.Concurrency;
+using RoomToRentRadar.Api.Services.Mapping;
+using RoomToRentRadar.Api.Services.Notifications;
 using RoomToRentRadar.Shared.Dtos;
 
 namespace RoomToRentRadar.Api.Services.Moderation;
 
+/// <summary>
+/// US08 / T08.3 — Kiểm duyệt tin đăng và quản lý trạng thái tin của chủ trọ.
+/// </summary>
 public sealed class ListingModerationService(
     IListingRepository listingRepository,
-    IModerationAuditRepository auditRepository) : IListingModerationService
+    IModerationAuditRepository auditRepository,
+    IVerifiedListingAlertQueue? alertQueue = null) : IListingModerationService
 {
-    private static readonly ConditionalWeakTable<IListingRepository, ConcurrentDictionary<string, SemaphoreSlim>> RepositoryLocks = new();
+    private const string DefaultApprovalNote = "Đã kiểm duyệt và xác minh thông tin phòng trọ.";
 
     public async Task<ModerationQueueResponse> GetModerationQueueAsync(
         string? moderationStatus = null,
@@ -18,37 +23,32 @@ public sealed class ListingModerationService(
         CancellationToken cancellationToken = default)
     {
         var filter = NormalizeModerationFilter(moderationStatus);
-        var all = (await listingRepository.GetAllCanonicalAsync(cancellationToken))
-            .Where(l => !string.Equals(l.Status, ListingAvailabilityStatus.Archived, StringComparison.OrdinalIgnoreCase))
-            .Where(l => string.IsNullOrWhiteSpace(campusId)
-                        || string.Equals(l.CampusId, campusId.Trim(), StringComparison.OrdinalIgnoreCase))
+        var activeListings = (await listingRepository.GetAllCanonicalAsync(cancellationToken))
+            .Where(l => !IsStatus(l.Status, ListingAvailabilityStatus.Archived))
+            .Where(l => string.IsNullOrWhiteSpace(campusId) || IsStatus(l.CampusId, campusId.Trim()))
             .ToList();
 
-        int pendingCount = all.Count(l => string.Equals(l.ModerationStatus, ListingModerationStatus.PendingReview, StringComparison.OrdinalIgnoreCase));
-        int approvedCount = all.Count(l => string.Equals(l.ModerationStatus, ListingModerationStatus.Approved, StringComparison.OrdinalIgnoreCase));
-        int rejectedCount = all.Count(l => string.Equals(l.ModerationStatus, ListingModerationStatus.Rejected, StringComparison.OrdinalIgnoreCase));
+        var modCounts = CountByKey(activeListings, l => l.ModerationStatus);
 
-        IEnumerable<ListingDocument> filtered = string.Equals(filter, "All", StringComparison.OrdinalIgnoreCase)
-            ? all
-            : all.Where(l => string.Equals(l.ModerationStatus, filter, StringComparison.OrdinalIgnoreCase));
+        var filtered = string.Equals(filter, "All", StringComparison.OrdinalIgnoreCase)
+            ? activeListings
+            : activeListings.Where(l => IsStatus(l.ModerationStatus, filter));
 
-        // Hàng đợi chờ duyệt ưu tiên tin cũ trước (FIFO), các trạng thái khác mới nhất trước.
-        var ordered = string.Equals(filter, ListingModerationStatus.PendingReview, StringComparison.OrdinalIgnoreCase)
-            ? filtered.OrderBy(l => l.UpdatedAt).ToList()
-            : filtered.OrderByDescending(l => l.UpdatedAt).ToList();
+        var ordered = (IsStatus(filter, ListingModerationStatus.PendingReview)
+                ? filtered.OrderBy(l => l.UpdatedAt)
+                : filtered.OrderByDescending(l => l.UpdatedAt))
+            .ToList();
 
-        var latestAudits = await auditRepository.GetLatestByListingIdsAsync(
-            ordered.Select(l => l.Id),
-            cancellationToken);
+        var latestAudits = await auditRepository.GetLatestByListingIdsAsync(ordered.Select(l => l.Id), cancellationToken);
 
         return new ModerationQueueResponse
         {
             ModerationStatusFilter = filter,
             TotalCount = ordered.Count,
-            PendingCount = pendingCount,
-            ApprovedCount = approvedCount,
-            RejectedCount = rejectedCount,
-            Items = ordered.Select(l => ToModerationItem(l, latestAudits.GetValueOrDefault(l.Id)?.Note)).ToList()
+            PendingCount = modCounts.GetValueOrDefault(ListingModerationStatus.PendingReview),
+            ApprovedCount = modCounts.GetValueOrDefault(ListingModerationStatus.Approved),
+            RejectedCount = modCounts.GetValueOrDefault(ListingModerationStatus.Rejected),
+            Items = ordered.Select(l => ModerationMapper.ToModerationItem(l, latestAudits.GetValueOrDefault(l.Id)?.Note)).ToList()
         };
     }
 
@@ -58,43 +58,29 @@ public sealed class ListingModerationService(
         ModerationDecisionRequest request,
         CancellationToken cancellationToken = default)
     {
-        if (string.IsNullOrWhiteSpace(listingId))
-        {
-            throw new ListingManagementValidationException("Mã phòng (listingId) không được để trống.");
-        }
-
-        if (string.IsNullOrWhiteSpace(moderatorId))
-        {
-            throw new ListingManagementValidationException("Thiếu mã người kiểm duyệt.");
-        }
-
+        var normalizedId = RequireNonEmpty(listingId, "Mã phòng (listingId) không được để trống.");
+        var normalizedModeratorId = RequireNonEmpty(moderatorId, "Thiếu mã người kiểm duyệt.");
         if (request is null)
         {
             throw new ListingManagementValidationException("Dữ liệu kiểm duyệt không được để trống.");
         }
 
-        bool isApprove = ParseDecision(request.Decision);
-        var trimmedNote = request.Note?.Trim() ?? string.Empty;
-
-        if (!isApprove && string.IsNullOrWhiteSpace(trimmedNote))
+        var isApprove = ParseDecision(request.Decision);
+        var note = request.Note?.Trim() ?? string.Empty;
+        if (!isApprove && string.IsNullOrWhiteSpace(note))
         {
             throw new ListingManagementValidationException("Bắt buộc nhập lý do (note) khi từ chối tin đăng.");
         }
 
-        var normalizedId = listingId.Trim();
-        var gate = GetListingLock(normalizedId);
-        await gate.WaitAsync(cancellationToken);
-        try
+        return await WithListingLockAsync(normalizedId, async () =>
         {
-            var listing = await listingRepository.GetByIdAsync(normalizedId, cancellationToken)
-                ?? throw new ListingManagementNotFoundException(normalizedId);
-
-            if (string.Equals(listing.Status, ListingAvailabilityStatus.Archived, StringComparison.OrdinalIgnoreCase))
+            var listing = await RequireListingAsync(normalizedId, cancellationToken);
+            if (IsStatus(listing.Status, ListingAvailabilityStatus.Archived))
             {
                 throw new ListingManagementValidationException("Không thể kiểm duyệt tin đăng đã bị lưu trữ (Archived).");
             }
 
-            var prevModerationStatus = listing.ModerationStatus;
+            var prevModStatus = listing.ModerationStatus;
             var prevStatus = listing.Status;
             var now = DateTimeOffset.UtcNow;
 
@@ -102,15 +88,15 @@ public sealed class ListingModerationService(
             {
                 listing.ModerationStatus = ListingModerationStatus.Approved;
                 listing.IsVerified = true;
-                if (string.Equals(listing.Status, ListingAvailabilityStatus.PendingReview, StringComparison.OrdinalIgnoreCase)
-                    || string.Equals(listing.Status, ListingAvailabilityStatus.Rejected, StringComparison.OrdinalIgnoreCase))
+                if (IsStatus(listing.Status, ListingAvailabilityStatus.PendingReview)
+                    || IsStatus(listing.Status, ListingAvailabilityStatus.Rejected))
                 {
                     listing.Status = ListingAvailabilityStatus.Available;
                 }
 
-                if (string.IsNullOrWhiteSpace(trimmedNote))
+                if (string.IsNullOrWhiteSpace(note))
                 {
-                    trimmedNote = "Đã kiểm duyệt và xác minh thông tin phòng trọ.";
+                    note = DefaultApprovalNote;
                 }
             }
             else
@@ -123,17 +109,22 @@ public sealed class ListingModerationService(
             listing.UpdatedAt = now;
             await listingRepository.UpsertAsync(listing, cancellationToken);
 
+            if (isApprove && alertQueue is not null)
+            {
+                await alertQueue.EnqueueVerifiedListingAsync(listing.Id, cancellationToken);
+            }
+
             var auditEntry = new ModerationAuditDocument
             {
                 Id = Guid.NewGuid().ToString("N"),
                 ListingId = listing.Id,
-                ModeratorId = moderatorId.Trim(),
+                ModeratorId = normalizedModeratorId,
                 Action = isApprove ? "Approve" : "Reject",
-                PreviousModerationStatus = prevModerationStatus,
+                PreviousModerationStatus = prevModStatus,
                 NewModerationStatus = listing.ModerationStatus,
                 PreviousStatus = prevStatus,
                 NewStatus = listing.Status,
-                Note = trimmedNote,
+                Note = note,
                 CreatedAt = now
             };
             await auditRepository.AddAsync(auditEntry, cancellationToken);
@@ -141,36 +132,25 @@ public sealed class ListingModerationService(
             return new ModerationDecisionResponse
             {
                 ListingId = listing.Id,
-                PreviousModerationStatus = prevModerationStatus,
+                PreviousModerationStatus = prevModStatus,
                 ModerationStatus = listing.ModerationStatus,
                 Status = listing.Status,
                 IsVerified = listing.IsVerified,
-                Note = trimmedNote,
+                Note = note,
                 ModeratedAt = now,
-                AuditLog = ToAuditDto(auditEntry)
+                AuditLog = ModerationMapper.ToAuditDto(auditEntry)
             };
-        }
-        finally
-        {
-            gate.Release();
-        }
+        }, cancellationToken);
     }
 
     public async Task<IReadOnlyList<ModerationAuditLogDto>> GetModerationHistoryAsync(
         string listingId,
         CancellationToken cancellationToken = default)
     {
-        if (string.IsNullOrWhiteSpace(listingId))
-        {
-            throw new ListingManagementValidationException("Mã phòng (listingId) không được để trống.");
-        }
-
-        var normalizedId = listingId.Trim();
-        var listing = await listingRepository.GetByIdAsync(normalizedId, cancellationToken)
-            ?? throw new ListingManagementNotFoundException(normalizedId);
-
+        var normalizedId = RequireNonEmpty(listingId, "Mã phòng (listingId) không được để trống.");
+        var listing = await RequireListingAsync(normalizedId, cancellationToken);
         var logs = await auditRepository.GetByListingIdAsync(listing.Id, cancellationToken);
-        return logs.Select(ToAuditDto).ToList();
+        return logs.Select(ModerationMapper.ToAuditDto).ToList();
     }
 
     public async Task<LandlordListingsResponse> GetLandlordListingsAsync(
@@ -179,45 +159,32 @@ public sealed class ListingModerationService(
         string? moderationStatus = null,
         CancellationToken cancellationToken = default)
     {
-        if (string.IsNullOrWhiteSpace(landlordId))
-        {
-            throw new ListingManagementValidationException("Mã chủ trọ (landlordId) không được để trống.");
-        }
-
-        var normalizedLandlordId = landlordId.Trim();
+        var normalizedLandlordId = RequireNonEmpty(landlordId, "Mã chủ trọ (landlordId) không được để trống.");
         var ownListings = (await listingRepository.GetAllCanonicalAsync(cancellationToken))
-            .Where(l => string.Equals(l.Landlord.Id, normalizedLandlordId, StringComparison.OrdinalIgnoreCase))
-            .Where(l => !string.Equals(l.Status, ListingAvailabilityStatus.Archived, StringComparison.OrdinalIgnoreCase))
+            .Where(l => IsStatus(l.Landlord.Id, normalizedLandlordId))
+            .Where(l => !IsStatus(l.Status, ListingAvailabilityStatus.Archived))
             .ToList();
 
-        IEnumerable<ListingDocument> filtered = ownListings;
-        if (!string.IsNullOrWhiteSpace(status))
-        {
-            var statusTrimmed = status.Trim();
-            filtered = filtered.Where(l => string.Equals(l.Status, statusTrimmed, StringComparison.OrdinalIgnoreCase));
-        }
+        var statusCounts = CountByKey(ownListings, l => l.Status);
 
-        if (!string.IsNullOrWhiteSpace(moderationStatus))
-        {
-            var modTrimmed = moderationStatus.Trim();
-            filtered = filtered.Where(l => string.Equals(l.ModerationStatus, modTrimmed, StringComparison.OrdinalIgnoreCase));
-        }
+        var ordered = ownListings
+            .Where(l => string.IsNullOrWhiteSpace(status) || IsStatus(l.Status, status.Trim()))
+            .Where(l => string.IsNullOrWhiteSpace(moderationStatus) || IsStatus(l.ModerationStatus, moderationStatus.Trim()))
+            .OrderByDescending(l => l.UpdatedAt)
+            .ToList();
 
-        var ordered = filtered.OrderByDescending(l => l.UpdatedAt).ToList();
-        var latestAudits = await auditRepository.GetLatestByListingIdsAsync(
-            ordered.Select(l => l.Id),
-            cancellationToken);
+        var latestAudits = await auditRepository.GetLatestByListingIdsAsync(ordered.Select(l => l.Id), cancellationToken);
 
         return new LandlordListingsResponse
         {
             LandlordId = normalizedLandlordId,
             TotalCount = ordered.Count,
-            PendingReviewCount = ownListings.Count(l => string.Equals(l.Status, ListingAvailabilityStatus.PendingReview, StringComparison.OrdinalIgnoreCase)),
-            AvailableCount = ownListings.Count(l => string.Equals(l.Status, ListingAvailabilityStatus.Available, StringComparison.OrdinalIgnoreCase)),
-            RentedCount = ownListings.Count(l => string.Equals(l.Status, ListingAvailabilityStatus.Rented, StringComparison.OrdinalIgnoreCase)),
-            HiddenCount = ownListings.Count(l => string.Equals(l.Status, ListingAvailabilityStatus.Hidden, StringComparison.OrdinalIgnoreCase)),
-            RejectedCount = ownListings.Count(l => string.Equals(l.Status, ListingAvailabilityStatus.Rejected, StringComparison.OrdinalIgnoreCase)),
-            Items = ordered.Select(l => ToModerationItem(l, latestAudits.GetValueOrDefault(l.Id)?.Note)).ToList()
+            PendingReviewCount = statusCounts.GetValueOrDefault(ListingAvailabilityStatus.PendingReview),
+            AvailableCount = statusCounts.GetValueOrDefault(ListingAvailabilityStatus.Available),
+            RentedCount = statusCounts.GetValueOrDefault(ListingAvailabilityStatus.Rented),
+            HiddenCount = statusCounts.GetValueOrDefault(ListingAvailabilityStatus.Hidden),
+            RejectedCount = statusCounts.GetValueOrDefault(ListingAvailabilityStatus.Rejected),
+            Items = ordered.Select(l => ModerationMapper.ToModerationItem(l, latestAudits.GetValueOrDefault(l.Id)?.Note)).ToList()
         };
     }
 
@@ -227,47 +194,26 @@ public sealed class ListingModerationService(
         UpdateListingAvailabilityRequest request,
         CancellationToken cancellationToken = default)
     {
-        if (string.IsNullOrWhiteSpace(listingId))
-        {
-            throw new ListingManagementValidationException("Mã phòng (listingId) không được để trống.");
-        }
-
-        if (string.IsNullOrWhiteSpace(landlordId))
-        {
-            throw new ListingManagementValidationException("Mã chủ trọ (landlordId) không được để trống.");
-        }
-
+        var normalizedId = RequireNonEmpty(listingId, "Mã phòng (listingId) không được để trống.");
+        var normalizedLandlordId = RequireNonEmpty(landlordId, "Mã chủ trọ (landlordId) không được để trống.");
         if (request is null || string.IsNullOrWhiteSpace(request.Status))
         {
             throw new ListingManagementValidationException("Trạng thái mới (status) không được để trống.");
         }
 
         var targetStatus = NormalizeLandlordTargetStatus(request.Status);
-        var normalizedId = listingId.Trim();
-        var normalizedLandlordId = landlordId.Trim();
 
-        var gate = GetListingLock(normalizedId);
-        await gate.WaitAsync(cancellationToken);
-        try
+        return await WithListingLockAsync(normalizedId, async () =>
         {
-            var listing = await listingRepository.GetByIdAsync(normalizedId, cancellationToken)
-                ?? throw new ListingManagementNotFoundException(normalizedId);
-
-            if (!string.Equals(listing.Landlord.Id, normalizedLandlordId, StringComparison.OrdinalIgnoreCase))
-            {
-                throw new ListingManagementForbiddenException(
-                    $"Bạn không có quyền chỉnh sửa tin đăng '{listing.Id}'.");
-            }
-
-            if (string.Equals(listing.Status, ListingAvailabilityStatus.Archived, StringComparison.OrdinalIgnoreCase))
+            var listing = await RequireOwnedListingAsync(normalizedId, normalizedLandlordId, "chỉnh sửa", cancellationToken);
+            if (IsStatus(listing.Status, ListingAvailabilityStatus.Archived))
             {
                 throw new ListingManagementValidationException("Tin đăng đã bị xóa/lưu trữ, không thể đổi trạng thái.");
             }
 
             // US08 AC2: Chủ trọ không được tự chuyển phòng chưa duyệt sang Available.
-            if (string.Equals(targetStatus, ListingAvailabilityStatus.Available, StringComparison.OrdinalIgnoreCase)
-                && (!listing.IsVerified
-                    || !string.Equals(listing.ModerationStatus, ListingModerationStatus.Approved, StringComparison.OrdinalIgnoreCase)))
+            if (IsStatus(targetStatus, ListingAvailabilityStatus.Available)
+                && (!listing.IsVerified || !IsStatus(listing.ModerationStatus, ListingModerationStatus.Approved)))
             {
                 throw new ListingManagementValidationException(
                     "Phòng chưa được kiểm duyệt (Approved) nên chưa thể chuyển sang trạng thái Available.");
@@ -276,7 +222,6 @@ public sealed class ListingModerationService(
             var prevStatus = listing.Status;
             listing.Status = targetStatus;
             listing.UpdatedAt = DateTimeOffset.UtcNow;
-
             await listingRepository.UpsertAsync(listing, cancellationToken);
 
             return new UpdateListingAvailabilityResponse
@@ -289,11 +234,7 @@ public sealed class ListingModerationService(
                 IsVerified = listing.IsVerified,
                 UpdatedAt = listing.UpdatedAt
             };
-        }
-        finally
-        {
-            gate.Release();
-        }
+        }, cancellationToken);
     }
 
     public async Task<ArchiveListingResponse> ArchiveLandlordListingAsync(
@@ -301,36 +242,15 @@ public sealed class ListingModerationService(
         string landlordId,
         CancellationToken cancellationToken = default)
     {
-        if (string.IsNullOrWhiteSpace(listingId))
+        var normalizedId = RequireNonEmpty(listingId, "Mã phòng (listingId) không được để trống.");
+        var normalizedLandlordId = RequireNonEmpty(landlordId, "Mã chủ trọ (landlordId) không được để trống.");
+
+        return await WithListingLockAsync(normalizedId, async () =>
         {
-            throw new ListingManagementValidationException("Mã phòng (listingId) không được để trống.");
-        }
-
-        if (string.IsNullOrWhiteSpace(landlordId))
-        {
-            throw new ListingManagementValidationException("Mã chủ trọ (landlordId) không được để trống.");
-        }
-
-        var normalizedId = listingId.Trim();
-        var normalizedLandlordId = landlordId.Trim();
-
-        var gate = GetListingLock(normalizedId);
-        await gate.WaitAsync(cancellationToken);
-        try
-        {
-            var listing = await listingRepository.GetByIdAsync(normalizedId, cancellationToken)
-                ?? throw new ListingManagementNotFoundException(normalizedId);
-
-            if (!string.Equals(listing.Landlord.Id, normalizedLandlordId, StringComparison.OrdinalIgnoreCase))
-            {
-                throw new ListingManagementForbiddenException(
-                    $"Bạn không có quyền xóa tin đăng '{listing.Id}'.");
-            }
-
+            var listing = await RequireOwnedListingAsync(normalizedId, normalizedLandlordId, "xóa", cancellationToken);
             listing.Status = ListingAvailabilityStatus.Archived;
             listing.IsVerified = false;
             listing.UpdatedAt = DateTimeOffset.UtcNow;
-
             await listingRepository.UpsertAsync(listing, cancellationToken);
 
             return new ArchiveListingResponse
@@ -341,6 +261,16 @@ public sealed class ListingModerationService(
                 IsVerified = listing.IsVerified,
                 ArchivedAt = listing.UpdatedAt
             };
+        }, cancellationToken);
+    }
+
+    private async Task<T> WithListingLockAsync<T>(string listingId, Func<Task<T>> action, CancellationToken cancellationToken)
+    {
+        var gate = KeyedAsyncLock<IListingRepository>.GetLock(listingRepository, listingId);
+        await gate.WaitAsync(cancellationToken);
+        try
+        {
+            return await action();
         }
         finally
         {
@@ -348,47 +278,60 @@ public sealed class ListingModerationService(
         }
     }
 
-    private SemaphoreSlim GetListingLock(string listingId)
-    {
-        var locks = RepositoryLocks.GetValue(
-            listingRepository,
-            static _ => new ConcurrentDictionary<string, SemaphoreSlim>(StringComparer.OrdinalIgnoreCase));
-        return locks.GetOrAdd(listingId, static _ => new SemaphoreSlim(1, 1));
-    }
+    private async Task<ListingDocument> RequireListingAsync(string listingId, CancellationToken cancellationToken) =>
+        await listingRepository.GetByIdAsync(listingId, cancellationToken)
+            ?? throw new ListingManagementNotFoundException(listingId);
 
-    private static string NormalizeModerationFilter(string? moderationStatus)
+    private async Task<ListingDocument> RequireOwnedListingAsync(
+        string listingId,
+        string landlordId,
+        string actionName,
+        CancellationToken cancellationToken)
     {
-        if (string.IsNullOrWhiteSpace(moderationStatus))
+        var listing = await RequireListingAsync(listingId, cancellationToken);
+        if (!IsStatus(listing.Landlord.Id, landlordId))
         {
-            return ListingModerationStatus.PendingReview;
+            throw new ListingManagementForbiddenException($"Bạn không có quyền {actionName} tin đăng '{listing.Id}'.");
         }
 
-        return moderationStatus.Trim().ToLowerInvariant() switch
-        {
-            "pending" or "pendingreview" => ListingModerationStatus.PendingReview,
-            "approved" => ListingModerationStatus.Approved,
-            "rejected" => ListingModerationStatus.Rejected,
-            "all" => "All",
-            _ => throw new ListingManagementValidationException(
-                $"Trạng thái lọc kiểm duyệt '{moderationStatus}' không hợp lệ. Chỉ chấp nhận PendingReview, Approved, Rejected hoặc All.")
-        };
+        return listing;
     }
 
-    private static bool ParseDecision(string? decision)
-    {
-        if (string.IsNullOrWhiteSpace(decision))
-        {
-            throw new ListingManagementValidationException("Quyết định kiểm duyệt (decision) không được để trống.");
-        }
+    private static Dictionary<string, int> CountByKey(IEnumerable<ListingDocument> listings, Func<ListingDocument, string> selector) =>
+        listings.GroupBy(selector, StringComparer.OrdinalIgnoreCase)
+            .ToDictionary(g => g.Key, g => g.Count(), StringComparer.OrdinalIgnoreCase);
 
-        return decision.Trim().ToLowerInvariant() switch
-        {
-            "approve" or "approved" => true,
-            "reject" or "rejected" => false,
-            _ => throw new ListingManagementValidationException(
-                $"Quyết định '{decision}' không hợp lệ. Chỉ chấp nhận 'Approve' hoặc 'Reject'.")
-        };
-    }
+    private static bool IsStatus(string? left, string right) =>
+        string.Equals(left, right, StringComparison.OrdinalIgnoreCase);
+
+    private static string RequireNonEmpty(string? value, string errorMessage) =>
+        string.IsNullOrWhiteSpace(value)
+            ? throw new ListingManagementValidationException(errorMessage)
+            : value.Trim();
+
+    private static string NormalizeModerationFilter(string? moderationStatus) =>
+        string.IsNullOrWhiteSpace(moderationStatus)
+            ? ListingModerationStatus.PendingReview
+            : moderationStatus.Trim().ToLowerInvariant() switch
+            {
+                "pending" or "pendingreview" => ListingModerationStatus.PendingReview,
+                "approved" => ListingModerationStatus.Approved,
+                "rejected" => ListingModerationStatus.Rejected,
+                "all" => "All",
+                _ => throw new ListingManagementValidationException(
+                    $"Trạng thái lọc kiểm duyệt '{moderationStatus}' không hợp lệ. Chỉ chấp nhận PendingReview, Approved, Rejected hoặc All.")
+            };
+
+    private static bool ParseDecision(string? decision) =>
+        string.IsNullOrWhiteSpace(decision)
+            ? throw new ListingManagementValidationException("Quyết định kiểm duyệt (decision) không được để trống.")
+            : decision.Trim().ToLowerInvariant() switch
+            {
+                "approve" or "approved" => true,
+                "reject" or "rejected" => false,
+                _ => throw new ListingManagementValidationException(
+                    $"Quyết định '{decision}' không hợp lệ. Chỉ chấp nhận 'Approve' hoặc 'Reject'.")
+            };
 
     private static string NormalizeLandlordTargetStatus(string status) =>
         status.Trim().ToLowerInvariant() switch
@@ -399,37 +342,4 @@ public sealed class ListingModerationService(
             _ => throw new ListingManagementValidationException(
                 $"Trạng thái '{status}' không hợp lệ. Chủ trọ chỉ được chuyển sang Available, Rented hoặc Hidden.")
         };
-
-    private static ModerationListingItemDto ToModerationItem(ListingDocument listing, string? latestNote) => new()
-    {
-        ListingId = listing.Id,
-        CampusId = listing.CampusId,
-        Title = listing.Title,
-        LandlordId = listing.Landlord.Id,
-        LandlordName = listing.Landlord.Name,
-        Rent = listing.Rent,
-        Area = listing.Area,
-        RoomType = listing.RoomType,
-        Address = listing.Address,
-        Status = listing.Status,
-        IsVerified = listing.IsVerified,
-        ModerationStatus = listing.ModerationStatus,
-        PhotoCount = listing.Photos.Count,
-        LatestModerationNote = latestNote,
-        UpdatedAt = listing.UpdatedAt
-    };
-
-    private static ModerationAuditLogDto ToAuditDto(ModerationAuditDocument doc) => new()
-    {
-        Id = doc.Id,
-        ListingId = doc.ListingId,
-        ModeratorId = doc.ModeratorId,
-        Action = doc.Action,
-        PreviousModerationStatus = doc.PreviousModerationStatus,
-        NewModerationStatus = doc.NewModerationStatus,
-        PreviousStatus = doc.PreviousStatus,
-        NewStatus = doc.NewStatus,
-        Note = doc.Note,
-        CreatedAt = doc.CreatedAt
-    };
 }
