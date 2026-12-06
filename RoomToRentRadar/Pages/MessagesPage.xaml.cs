@@ -2,19 +2,25 @@ using RoomToRentRadar.PageModels;
 
 namespace RoomToRentRadar.Pages;
 
-public partial class MessagesPlaceholderPage : ContentPage
+public partial class MessagesPage : ContentPage
 {
     private readonly MessagesPageModel _viewModel;
 
-    public MessagesPlaceholderPage(MessagesPageModel viewModel)
+    public MessagesPage(MessagesPageModel viewModel)
     {
         InitializeComponent();
         BindingContext = _viewModel = viewModel;
     }
 
-    protected override void OnAppearing()
+    protected override async void OnAppearing()
     {
         base.OnAppearing();
-        _viewModel.Refresh();
+        await _viewModel.AppearAsync();
+    }
+
+    protected override void OnDisappearing()
+    {
+        base.OnDisappearing();
+        _viewModel.Disappear();
     }
 }

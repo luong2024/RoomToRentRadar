@@ -60,6 +60,9 @@ namespace RoomToRentRadar
             // Register real ComparePage (US10 / T10.1, SCR-CMP-01)
             Routing.RegisterRoute(AppRoutes.Compare, typeof(Pages.ComparePage));
 
+            // Register real ChatConversationPage (US14 / T14.2, SCR-CHAT-02)
+            Routing.RegisterRoute(AppRoutes.ChatConversation, typeof(Pages.ChatConversationPage));
+
             // Register real ListingEditorPage (US08 / T08.1, SCR-LL-02)
             Routing.RegisterRoute(AppRoutes.ListingEditor, typeof(Pages.ListingEditorPage));
 
