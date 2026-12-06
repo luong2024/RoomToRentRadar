@@ -2,6 +2,7 @@ using System.Collections.ObjectModel;
 using System.Globalization;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
+using RoomToRentRadar.Core.Constants;
 using RoomToRentRadar.Core.Localization;
 using RoomToRentRadar.Models.RoomListings;
 using RoomToRentRadar.Services.RoomListings;
@@ -21,8 +22,8 @@ public abstract partial class SearchRoomsViewModel : ObservableObject
 
     protected static readonly CultureInfo ViCulture = new("vi-VN");
     public const double DefaultRadiusKm = 5.0;
-    public const double IctuLatitude = 21.5852;
-    public const double IctuLongitude = 105.8073;
+    public const double IctuLatitude = CampusLocation.IctuLatitude;
+    public const double IctuLongitude = CampusLocation.IctuLongitude;
 
     protected readonly IRoomListingsService RoomListingsService;
     private bool _isUpdatingPricePreset;

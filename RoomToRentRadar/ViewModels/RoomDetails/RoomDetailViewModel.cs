@@ -31,6 +31,7 @@ public partial class RoomDetailViewModel : ObservableObject, IQueryAttributable
     private readonly RoomTravelViewModel _travel;
     private CancellationTokenSource? _houseRulesHistoryCts;
     private CancellationTokenSource? _houseRulesSaveCts;
+    private readonly RoomComparisonSelection? _comparisonSelection;
     private CancellationTokenSource? _reportCts;
 
     public RoomGalleryViewModel Gallery { get; }
@@ -51,6 +52,7 @@ public partial class RoomDetailViewModel : ObservableObject, IQueryAttributable
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(CanToggleFavorite))]
     [NotifyPropertyChangedFor(nameof(CanReportListing))]
+    [NotifyPropertyChangedFor(nameof(CanAddToComparison))]
     public partial bool IsBusy { get; set; }
 
     [ObservableProperty]
@@ -89,6 +91,7 @@ public partial class RoomDetailViewModel : ObservableObject, IQueryAttributable
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(CanToggleFavorite))]
     [NotifyPropertyChangedFor(nameof(CanReportListing))]
+    [NotifyPropertyChangedFor(nameof(CanAddToComparison))]
     [NotifyPropertyChangedFor(nameof(BookButtonText))]
     [NotifyPropertyChangedFor(nameof(RoomPriceDisplay))]
     [NotifyPropertyChangedFor(nameof(RoomDepositDisplay))]
@@ -99,6 +102,52 @@ public partial class RoomDetailViewModel : ObservableObject, IQueryAttributable
     [NotifyPropertyChangedFor(nameof(RoomTotalDisplay))]
     [NotifyPropertyChangedFor(nameof(LandlordNameDisplay))]
     public partial RoomDetailModel? Room { get; set; }
+
+    private string? _comparisonMessageKey;
+
+    public string? ComparisonMessage => _comparisonMessageKey is { } key
+        ? LocalizationResourceManager.Instance[key]
+        : null;
+
+    public bool HasComparison => _comparisonSelection is not null;
+    public bool CanAddToComparison => HasComparison && !IsBusy && Room is not null;
+    public string ViewComparisonText => string.Format(
+        LocalizationResourceManager.Instance.CurrentCulture,
+        LocalizationResourceManager.Instance["Comparison_View"],
+        _comparisonSelection?.GetRooms().Count ?? 0,
+        RoomComparisonSelection.MaximumRooms);
+
+    partial void OnRoomChanged(RoomDetailModel? value) => SetComparisonMessage(null);
+
+    private void SetComparisonMessage(string? key) =>
+        SetProperty(ref _comparisonMessageKey, key, nameof(ComparisonMessage));
+
+    public void RefreshComparison()
+    {
+        SetComparisonMessage(null);
+        OnPropertyChanged(nameof(ViewComparisonText));
+    }
+
+    [RelayCommand]
+    private void AddToComparison()
+    {
+        if (!CanAddToComparison || Room is not { } room || _comparisonSelection is null)
+        {
+            return;
+        }
+
+        SetComparisonMessage(_comparisonSelection.Add(room) switch
+        {
+            AddRoomToComparisonResult.Added => "Comparison_Added",
+            AddRoomToComparisonResult.AlreadySelected => "Comparison_Duplicate",
+            AddRoomToComparisonResult.LimitReached => "Comparison_LimitReached",
+            _ => "Comparison_UnavailableRoom"
+        });
+        OnPropertyChanged(nameof(ViewComparisonText));
+    }
+
+    [RelayCommand]
+    private Task OpenComparisonAsync() => NavigateAsync(AppRoutes.RoomComparison);
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(CanReportListing))]
@@ -233,7 +282,8 @@ public partial class RoomDetailViewModel : ObservableObject, IQueryAttributable
         ITravelTimeService? travelTimeService = null,
         IRoomGalleryService? roomGalleryService = null,
         INavigationService? navigationService = null,
-        RoomGalleryViewModel? galleryViewModel = null)
+        RoomGalleryViewModel? galleryViewModel = null,
+        RoomComparisonSelection? comparisonSelection = null)
     {
         _roomDetailService = roomDetailService ?? throw new ArgumentNullException(nameof(roomDetailService));
         _errorHandler = errorHandler ?? throw new ArgumentNullException(nameof(errorHandler));
@@ -246,6 +296,7 @@ public partial class RoomDetailViewModel : ObservableObject, IQueryAttributable
         _favoriteFeedbackService = favoriteFeedbackService;
         _listingReportService = listingReportService;
         _openReportDialogAsync = openReportDialogAsync;
+        _comparisonSelection = comparisonSelection;
         _travel = new RoomTravelViewModel(() => Room, _errorHandler, travelTimeService);
         _travel.PropertyChanging += (_, args) => OnPropertyChanging(args.PropertyName);
         _travel.PropertyChanged += (_, args) => OnPropertyChanged(args.PropertyName);
@@ -265,7 +316,7 @@ public partial class RoomDetailViewModel : ObservableObject, IQueryAttributable
         {
             if (weakViewModel.TryGetTarget(out var viewModel))
             {
-                viewModel.OnPropertyChanged(nameof(CanEditHouseRules));
+                viewModel.OnSessionChanged();
             }
             else
             {
@@ -295,6 +346,8 @@ public partial class RoomDetailViewModel : ObservableObject, IQueryAttributable
                     viewModel.OnPropertyChanged(nameof(RoomRatingDisplay));
                     viewModel.OnPropertyChanged(nameof(RoomTotalDisplay));
                     viewModel.OnPropertyChanged(nameof(LandlordNameDisplay));
+                    viewModel.OnPropertyChanged(nameof(ViewComparisonText));
+                    viewModel.OnPropertyChanged(nameof(ComparisonMessage));
                 }
             }
             else
@@ -303,6 +356,19 @@ public partial class RoomDetailViewModel : ObservableObject, IQueryAttributable
             }
         };
         LocalizationResourceManager.Instance.PropertyChanged += localizationHandler;
+    }
+
+    private void OnSessionChanged()
+    {
+#if ANDROID || IOS || MACCATALYST || WINDOWS
+        if (!MainThread.IsMainThread)
+        {
+            MainThread.BeginInvokeOnMainThread(OnSessionChanged);
+            return;
+        }
+#endif
+        OnPropertyChanged(nameof(CanEditHouseRules));
+        RefreshComparison();
     }
 
     public void CancelTravelInfo() => _travel.CancelTravelInfo();

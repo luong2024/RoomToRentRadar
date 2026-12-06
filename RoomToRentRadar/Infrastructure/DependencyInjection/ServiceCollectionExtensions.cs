@@ -72,6 +72,8 @@ public static class ServiceCollectionExtensions
         services.AddSingleton<IRoomDetailService, RoomDetailService>();
         services.AddSingleton<IRoomGalleryService, RoomGalleryService>();
         services.AddSingleton<IPanoramaViewerHtmlBuilder, PanoramaViewerHtmlBuilder>();
+        services.AddSingleton<RoomComparisonSelection>();
+        services.AddSingleton<IRoomSecurityInfoProvider, AmenityRoomSecurityInfoProvider>();
         services.AddSingleton<IListingReportService, ListingReportService>();
         services.AddSingleton<ITravelTimeService, TravelTimeService>();
         services.AddSingleton<IMediaPickerService, MediaPickerService>();
@@ -114,6 +116,8 @@ public static class ServiceCollectionExtensions
         services.AddTransient<PhotoGalleryViewerPage>();
         services.AddTransient<Panorama360ViewerViewModel>();
         services.AddTransient<Panorama360ViewerPage>();
+        services.AddTransient<RoomComparisonViewModel>();
+        services.AddTransient<RoomComparisonPage>();
         services.AddSingleton(_ => new SavedMapAreaStore(
             Path.Combine(FileSystem.AppDataDirectory, "saved-map-areas.json")));
         services.AddTransient<IMapRoomSearchService, MapRoomSearchService>();

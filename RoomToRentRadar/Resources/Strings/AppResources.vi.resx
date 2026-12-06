@@ -199,6 +199,37 @@
   <data name="Favorite_ButtonRemove" xml:space="preserve"><value>Remove from favorites</value></data>
   <data name="Favorite_TabDescription" xml:space="preserve"><value>Show my favorite rooms</value></data>
   <data name="Favorite_TabCount_Format" xml:space="preserve"><value>Favorites ({0})</value></data>
+  <data name="Comparison_Title" xml:space="preserve"><value>So sánh phòng</value></data>
+  <data name="Comparison_Add" xml:space="preserve"><value>Thêm vào so sánh</value></data>
+  <data name="Comparison_View" xml:space="preserve"><value>Xem so sánh ({0}/{1})</value></data>
+  <data name="Comparison_Added" xml:space="preserve"><value>Đã thêm phòng vào bảng so sánh.</value></data>
+  <data name="Comparison_Duplicate" xml:space="preserve"><value>Phòng này đã có trong bảng so sánh.</value></data>
+  <data name="Comparison_LimitReached" xml:space="preserve"><value>Bạn có thể so sánh tối đa 3 phòng. Hãy bỏ một phòng để thêm phòng khác.</value></data>
+  <data name="Comparison_UnavailableRoom" xml:space="preserve"><value>Không thể thêm phòng này.</value></data>
+  <data name="Comparison_Empty" xml:space="preserve"><value>Mở một phòng và chọn Thêm vào so sánh để bắt đầu.</value></data>
+  <data name="Comparison_DrivingToCampus" xml:space="preserve"><value>Tuyến ô tô đến ICTU</value></data>
+  <data name="Comparison_Refresh" xml:space="preserve"><value>Cập nhật bảng</value></data>
+  <data name="Comparison_Room" xml:space="preserve"><value>Phòng</value></data>
+  <data name="Comparison_Rent" xml:space="preserve"><value>Giá thuê tháng</value></data>
+  <data name="Comparison_Deposit" xml:space="preserve"><value>Tiền cọc</value></data>
+  <data name="Comparison_Area" xml:space="preserve"><value>Diện tích</value></data>
+  <data name="Comparison_Route" xml:space="preserve"><value>Quãng đường và thời gian</value></data>
+  <data name="Comparison_Security" xml:space="preserve"><value>Thông tin an ninh</value></data>
+  <data name="Comparison_SecurityFeature_Camera" xml:space="preserve"><value>Camera an ninh</value></data>
+  <data name="Comparison_SecurityFeature_LockedGate" xml:space="preserve"><value>Cổng có khóa</value></data>
+  <data name="Comparison_SecurityFeature_Guard" xml:space="preserve"><value>Bảo vệ</value></data>
+  <data name="Comparison_SecurityFeature_AccessControl" xml:space="preserve"><value>Kiểm soát ra vào</value></data>
+  <data name="Comparison_SecurityRating" xml:space="preserve"><value>{0:0.##}/{1} · {3} ({2:N0})</value></data>
+  <data name="Comparison_SecuritySource_TenantReviews" xml:space="preserve"><value>Đánh giá của người thuê</value></data>
+  <data name="Comparison_Remove" xml:space="preserve"><value>Bỏ phòng</value></data>
+  <data name="Comparison_RemoveRoom" xml:space="preserve"><value>Bỏ {0} khỏi bảng so sánh</value></data>
+  <data name="Comparison_RentValue" xml:space="preserve"><value>{0:N0} ₫ / tháng</value></data>
+  <data name="Comparison_Status" xml:space="preserve"><value>Trạng thái tin đăng</value></data>
+  <data name="Comparison_StaleDetails" xml:space="preserve"><value>Cập nhật thất bại. Đang hiển thị thông tin gần nhất.</value></data>
+  <data name="Comparison_Unknown" xml:space="preserve"><value>Chưa có thông tin</value></data>
+  <data name="Comparison_LoadingRoute" xml:space="preserve"><value>Đang tính tuyến…</value></data>
+  <data name="Comparison_NoRoute" xml:space="preserve"><value>Chưa tính được tuyến</value></data>
+  <data name="Comparison_RouteMetrics" xml:space="preserve"><value>{0:0.##} km · {1} phút</value></data>
   <data name="G4_Profile_0" xml:space="preserve"><value>Hồ sơ</value></data>
   <data name="G4_Profile_1" xml:space="preserve"><value>Quản lý thông tin tài khoản</value></data>
   <data name="G4_Profile_2" xml:space="preserve"><value>Đổi ảnh đại diện</value></data>

@@ -1,4 +1,5 @@
 using System.Globalization;
+using RoomToRentRadar.Core.Constants;
 using RoomToRentRadar.Infrastructure.Api;
 using RoomToRentRadar.Models.RoomListings;
 
@@ -11,8 +12,8 @@ namespace RoomToRentRadar.Services.RoomListings;
 public sealed class RoomListingsService : IRoomListingsService
 {
     public const string DefaultCampusId = "campus-ictu";
-    public const double IctuCampusLatitude = 21.5852;
-    public const double IctuCampusLongitude = 105.8073;
+    public const double IctuCampusLatitude = CampusLocation.IctuLatitude;
+    public const double IctuCampusLongitude = CampusLocation.IctuLongitude;
 
     private const string ListingsEndpoint = "api/v1/rooms";
 
