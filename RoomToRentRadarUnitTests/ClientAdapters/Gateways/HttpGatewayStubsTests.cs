@@ -58,6 +58,7 @@ public class HttpGatewayStubsTests
         "acknowledgeListingChanges",
         "uploadPhoto", "deletePhoto", "listMyListings", "getMyListing", "createListing", "updateListing",
         "markListingRented", "markListingAvailable", "unpublishListing", "republishListing", "resubmitListing",
+        "updateHouseRules", "listHouseRulesVersions",
         "startConversation", "listMyConversations", "getConversation", "getConversationMessages", "sendMessage", "markConversationRead"
     ];
 
@@ -97,7 +98,7 @@ public class HttpGatewayStubsTests
     {
         var stubMethods = GatewayMethods.Where(m => !RealOperationIds.Contains(OperationId(m))).ToArray();
         Assert.That(GatewayMethods, Has.Length.EqualTo(51));
-        Assert.That(stubMethods, Has.Length.EqualTo(4));
+        Assert.That(stubMethods, Has.Length.EqualTo(2));
         foreach (var method in stubMethods)
         {
             var task = InvokeWithDefaultArgs(method);
@@ -150,6 +151,8 @@ public class HttpGatewayStubsTests
             "/api/landlord/rooms/room-1/unpublish" => Json(SampleMyListingDetail()),
             "/api/landlord/rooms/room-1/republish" => Json(SampleMyListingDetail()),
             "/api/landlord/rooms/room-1/resubmit" => Json(SampleMyListingDetail()),
+            "/api/landlord/rooms/room-1/house-rules" => Json(SampleHouseRules()),
+            "/api/landlord/rooms/room-1/house-rules/versions" => Json(new[] { SampleHouseRules() }),
             "/api/rooms/room-1/conversations" => Json(SampleConversation(), HttpStatusCode.Created),
             "/api/me/conversations" => Json(new PagedResult<ConversationDto>([], 0, 1, 20)),
             "/api/conversations/conv-1" => Json(SampleConversation()),
@@ -208,6 +211,9 @@ public class HttpGatewayStubsTests
         var unpublishedListing = await myListingGateway.UnpublishListingAsync("room-1", 1);
         var republishedListing = await myListingGateway.RepublishListingAsync("room-1", 1);
         var resubmittedListing = await myListingGateway.ResubmitListingAsync("room-1", 1);
+        var updatedHouseRules = await myListingGateway.UpdateHouseRulesAsync("room-1", new UpdateHouseRulesRequest(
+            null, null, null, GuestPolicy.Allowed, null, CookingPolicy.Allowed, true, null, false, false, null));
+        var houseRulesVersions = await myListingGateway.ListHouseRulesVersionsAsync("room-1");
         var chatGateway = new HttpChatGateway(client);
         var startedConv = await chatGateway.StartConversationAsync("room-1");
         var convList = await chatGateway.ListMyConversationsAsync();
@@ -244,6 +250,8 @@ public class HttpGatewayStubsTests
         Assert.That(unpublishedListing.Id, Is.EqualTo("room-1"));
         Assert.That(republishedListing.Id, Is.EqualTo("room-1"));
         Assert.That(resubmittedListing.Id, Is.EqualTo("room-1"));
+        Assert.That(updatedHouseRules.VersionNumber, Is.EqualTo(1));
+        Assert.That(houseRulesVersions, Has.Count.EqualTo(1));
         Assert.That(startedConv.Id, Is.EqualTo("conv-1"));
         Assert.That(convList.TotalCount, Is.EqualTo(0));
         Assert.That(convDetail.Id, Is.EqualTo("conv-1"));
@@ -273,6 +281,8 @@ public class HttpGatewayStubsTests
         Assert.That(stub.CountForPath("/api/landlord/rooms/room-1/unpublish"), Is.EqualTo(1));
         Assert.That(stub.CountForPath("/api/landlord/rooms/room-1/republish"), Is.EqualTo(1));
         Assert.That(stub.CountForPath("/api/landlord/rooms/room-1/resubmit"), Is.EqualTo(1));
+        Assert.That(stub.CountForPath("/api/landlord/rooms/room-1/house-rules"), Is.EqualTo(1));
+        Assert.That(stub.CountForPath("/api/landlord/rooms/room-1/house-rules/versions"), Is.EqualTo(1));
         Assert.That(stub.CountForPath("/api/rooms/room-1/conversations"), Is.EqualTo(1));
         Assert.That(stub.CountForPath("/api/me/conversations"), Is.EqualTo(1));
         Assert.That(stub.CountForPath("/api/conversations/conv-1"), Is.EqualTo(1));
@@ -442,6 +452,15 @@ public class HttpGatewayStubsTests
         null,
         new DateTime(2026, 11, 15, 0, 0, 0, DateTimeKind.Utc),
         new DateTime(2026, 11, 15, 0, 0, 0, DateTimeKind.Utc));
+
+    private static HouseRulesDto SampleHouseRules() => new(
+        null, null, null,
+        GuestPolicy.Allowed, null,
+        CookingPolicy.Allowed,
+        ParkingAvailable: true, null,
+        PetsAllowed: false, SmokingAllowed: false, null,
+        VersionNumber: 1,
+        UpdatedAtUtc: new DateTime(2026, 11, 15, 0, 0, 0, DateTimeKind.Utc));
 
     private static ConversationDto SampleConversation() => new(
         "conv-1",

@@ -64,6 +64,10 @@ public static class DependencyInjection
         services.AddScoped<IRepublishListingUseCase, RepublishListingUseCase>();
         services.AddScoped<IResubmitListingUseCase, ResubmitListingUseCase>();
 
+        // US11 / T11.1 — versioned house rules (UC-34, BR-HR-01..02).
+        services.AddScoped<IUpdateHouseRulesUseCase, UpdateHouseRulesUseCase>();
+        services.AddScoped<IListHouseRulesVersionsUseCase, ListHouseRulesVersionsUseCase>();
+
         // T00.8 — campuses reference list (BR-CMP-01).
         services.AddScoped<IListCampusesUseCase, ListCampusesUseCase>();
 
