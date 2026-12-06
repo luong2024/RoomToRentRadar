@@ -39,4 +39,11 @@ public static class PushDeepLinkMapper
                 return null;
         }
     }
+
+    /// <summary>
+    /// Filters a cold-start pending deep-link route by session state so guests can still open
+    /// public room details while auth-only destinations are dropped instead of lingering statically.
+    /// </summary>
+    public static string? ResolvePendingRouteForSession(string? pendingRoute, bool isSignedIn) =>
+        throw new NotImplementedException();
 }

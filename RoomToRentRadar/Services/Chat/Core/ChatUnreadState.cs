@@ -54,6 +54,9 @@ public sealed class ChatUnreadState : IChatUnreadState
         Apply(() => _byConversation.Remove(conversationId));
     }
 
+    public bool TryGetUnread(string conversationId, out int unreadCount) =>
+        throw new NotImplementedException();
+
     public int GetUnread(string conversationId)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(conversationId);
