@@ -135,6 +135,53 @@ namespace RoomToRentRadarUnitTests
             Assert.That(results, Is.Empty, "SQL LIKE wildcards in user input must be escaped.");
         }
 
+        // Seed (Available + Verified): 1 Quyết Thắng 1.5M, 2 Tân Thịnh 2.2M, 3 Quyết Thắng 950k,
+        // 4 Tân Thịnh 1.8M, 5 Thịnh Đán 800k "Ở ghép". SQLite LOWER()/LIKE fold only ASCII letters,
+        // so these cases use a Vietnamese capital letter ("Ở", "Ế", "Ắ") on purpose.
+
+        [TestCase("ở ghép")]
+        [TestCase("Ở GHÉP")]
+        [TestCase("  Ở ghép  ")]
+        public async Task SearchAsync_AC1_RoomTypeFilter_IgnoresCaseOfVietnameseLetters(string roomType)
+        {
+            var results = await _repo.SearchAsync(new RoomFilterCriteria { RoomType = roomType });
+
+            Assert.That(results.Select(r => r.Id), Is.EqualTo(new[] { 5 }));
+        }
+
+        [Test]
+        public async Task SearchAsync_AC1_KeywordFilter_IgnoresCaseOfVietnameseLetters()
+        {
+            var results = await _repo.SearchAsync(new RoomFilterCriteria { Keyword = "QUYẾT THẮNG" });
+
+            Assert.That(results.Select(r => r.Id), Is.EquivalentTo(new[] { 1, 3 }));
+        }
+
+        [Test]
+        public async Task SearchAsync_AC1_KeywordFilter_AcceptsDecomposedAccents()
+        {
+            // Some keyboards send the base letter and the accent as two characters (Unicode NFD).
+            string decomposed = "Tân Thịnh".Normalize(System.Text.NormalizationForm.FormD);
+
+            var results = await _repo.SearchAsync(new RoomFilterCriteria { Keyword = decomposed });
+
+            Assert.That(results.Select(r => r.Id), Is.EquivalentTo(new[] { 2, 4 }));
+        }
+
+        [Test]
+        public async Task SearchAsync_AC1_PriceBounds_AreInclusiveAndNumeric()
+        {
+            var exact = await _repo.SearchAsync(new RoomFilterCriteria { MinPrice = 950000m, MaxPrice = 950000m });
+            var justAbove = await _repo.SearchAsync(new RoomFilterCriteria { MinPrice = 950000.5m });
+
+            Assert.Multiple(() =>
+            {
+                Assert.That(exact.Select(r => r.Id), Is.EqualTo(new[] { 3 }));
+                Assert.That(justAbove.Select(r => r.Id), Does.Not.Contain(3));
+                Assert.That(justAbove.Select(r => r.Id), Is.EquivalentTo(new[] { 1, 2, 4 }));
+            });
+        }
+
         [Test]
         public async Task SearchAsync_AC2_CombinedFilters_AppliesAllCriteriaWithAnd()
         {
