@@ -274,7 +274,7 @@ public class FavouriteCoordinatorTests
         connectivity.IsOnline.Returns(false);
 
         var infoShown = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
-        _feedback.ShowInfoAsync("Fav_Queued_Offline", Arg.Any<CancellationToken>())
+        _feedback.ShowInfoAsync("Fav_Queued_Offline_Removed", Arg.Any<CancellationToken>())
             .Returns(_ =>
             {
                 infoShown.TrySetResult();
@@ -291,7 +291,8 @@ public class FavouriteCoordinatorTests
         Assert.That(sut.IsFavourite("room-1"), Is.False);
         await queue.Received(1).EnqueueRemoveFavouriteAsync("room-1", Arg.Any<CancellationToken>());
         await _gateway.DidNotReceive().RemoveFavouriteAsync("room-1", Arg.Any<CancellationToken>());
-        await _feedback.Received(1).ShowInfoAsync("Fav_Queued_Offline", Arg.Any<CancellationToken>());
+        await _feedback.Received(1).ShowInfoAsync("Fav_Queued_Offline_Removed", Arg.Any<CancellationToken>());
+        await _feedback.DidNotReceive().ShowInfoAsync("Fav_Queued_Offline", Arg.Any<CancellationToken>());
         await _feedback.DidNotReceiveWithAnyArgs().ShowErrorAsync(default!, default);
 
         // Server 500 still restores heart and shows sync error even when queue is present.

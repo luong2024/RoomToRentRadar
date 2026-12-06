@@ -611,7 +611,7 @@ public sealed class FavouriteCoordinator : IFavouriteCoordinator, IDisposable
     {
         if (_pendingQueue is not null && await _pendingQueue.EnqueueRemoveFavouriteAsync(roomId, CancellationToken.None))
         {
-            await NotifyInfoAsync("Fav_Queued_Offline", CancellationToken.None);
+            await NotifyInfoAsync("Fav_Queued_Offline_Removed", CancellationToken.None);
             return;
         }
 
@@ -706,53 +706,69 @@ public sealed class FavouriteCoordinator : IFavouriteCoordinator, IDisposable
 
     private async Task ResumeSignedInWorkAsync(string? pendingSignInRoomId)
     {
+        // Read the offline queue first so the cached hearts are overlaid with what the user changed offline
+        // (US06 AC1, UC-10 A3). Last queued change per room wins; true = pending add, false = pending remove.
+        var pendingState = new Dictionary<string, bool>(StringComparer.Ordinal);
+        if (_pendingQueue is not null)
+        {
+            foreach (var op in await _pendingQueue.GetPendingAsync())
+            {
+                pendingState[op.RoomId] = op.Kind == PendingOperationKind.AddFavourite;
+            }
+        }
+
+        var changed = new List<(string RoomId, bool IsFavourite)>();
+
         if (_cachedFavouritesReader is not null)
         {
             var campusId = _campusSelection?.SelectedCampusId ?? string.Empty;
             var cached = await _cachedFavouritesReader.PeekFavouritesAsync(campusId);
             if (cached is not null)
             {
-                var changed = new List<string>();
                 lock (_gate)
                 {
                     if (_favouriteIds.Count == 0)
                     {
                         foreach (var dto in cached.Value)
                         {
-                            if (!string.IsNullOrWhiteSpace(dto.Room.Id)
-                                && !IsPendingRemovalUnsafe(dto.Room.Id)
-                                && _favouriteIds.Add(dto.Room.Id))
+                            var id = dto.Room.Id;
+                            if (!string.IsNullOrWhiteSpace(id)
+                                && !IsPendingRemovalUnsafe(id)
+                                && !(pendingState.TryGetValue(id, out var queuedAdd) && !queuedAdd)
+                                && _favouriteIds.Add(id))
                             {
-                                changed.Add(dto.Room.Id);
+                                changed.Add((id, true));
                             }
                         }
                     }
                 }
+            }
+        }
 
-                foreach (var id in changed)
+        if (pendingState.Count > 0)
+        {
+            lock (_gate)
+            {
+                foreach (var (roomId, isAdd) in pendingState)
                 {
-                    RaiseFavouriteChanged(id, isFavourite: true);
+                    if (isAdd)
+                    {
+                        if (_favouriteIds.Add(roomId))
+                        {
+                            changed.Add((roomId, true));
+                        }
+                    }
+                    else if (_favouriteIds.Remove(roomId))
+                    {
+                        changed.Add((roomId, false));
+                    }
                 }
             }
         }
 
-        if (_pendingQueue is not null)
+        foreach (var (roomId, isFavourite) in changed)
         {
-            var pending = await _pendingQueue.GetPendingAsync();
-            lock (_gate)
-            {
-                foreach (var op in pending)
-                {
-                    if (op.Kind == PendingOperationKind.AddFavourite)
-                    {
-                        _favouriteIds.Add(op.RoomId);
-                    }
-                    else
-                    {
-                        _favouriteIds.Remove(op.RoomId);
-                    }
-                }
-            }
+            RaiseFavouriteChanged(roomId, isFavourite);
         }
 
         if (!string.IsNullOrWhiteSpace(pendingSignInRoomId))

@@ -1898,6 +1898,9 @@
   <data name="Fav_Queued_Offline" xml:space="preserve">
     <value>Đã lưu trên máy. Sẽ đồng bộ khi có mạng.</value>
   </data>
+  <data name="Fav_Queued_Offline_Removed" xml:space="preserve">
+    <value>Đã bỏ lưu trên máy. Sẽ đồng bộ khi có mạng.</value>
+  </data>
 
   <!-- Notifications Inbox (US07 / T07.3, SCR-NOTI-01) -->
   <data name="Notifications_Title" xml:space="preserve">
