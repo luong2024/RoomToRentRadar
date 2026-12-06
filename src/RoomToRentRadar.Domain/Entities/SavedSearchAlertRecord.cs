@@ -174,10 +174,24 @@ public sealed class SavedSearchAlertRecord
         return BuildIdFromNormalized(savedSearchId, trimmedRoomId.ToLowerInvariant());
     }
 
+    public void MarkDispatching(DateTimeOffset claimedAtUtc)
+    {
+        DispatchStatus = AlertDispatchStatus.Dispatching;
+        DispatchedAtUtc = claimedAtUtc;
+        FailureReason = null;
+    }
+
     public void MarkSent(DateTimeOffset dispatchedAtUtc)
     {
         DispatchStatus = AlertDispatchStatus.Sent;
         DispatchedAtUtc = dispatchedAtUtc;
+        FailureReason = null;
+    }
+
+    public void MarkSimulated(DateTimeOffset simulatedAtUtc)
+    {
+        DispatchStatus = AlertDispatchStatus.Simulated;
+        DispatchedAtUtc = simulatedAtUtc;
         FailureReason = null;
     }
 

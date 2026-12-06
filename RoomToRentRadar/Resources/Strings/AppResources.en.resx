@@ -175,6 +175,7 @@
   <data name="AlertSettings_ActionPause" xml:space="preserve"><value>Pause</value></data>
   <data name="AlertSettings_ActionResume" xml:space="preserve"><value>Resume</value></data>
   <data name="AlertSettings_ActionEnable" xml:space="preserve"><value>Enable</value></data>
+  <data name="AlertSettings_ActionDisable" xml:space="preserve"><value>Turn off</value></data>
   <data name="AlertSettings_ActionDelete" xml:space="preserve"><value>Delete</value></data>
   <data name="AlertSettings_RecentAlertsHeader" xml:space="preserve"><value>Recent Matched Rooms</value></data>
   <data name="AlertSettings_EmptyRecentAlerts" xml:space="preserve"><value>No new room alerts yet. Matching listings will appear here within 15 minutes.</value></data>

@@ -73,6 +73,7 @@
 
                             <Switch
                                 Grid.Column="1"
+                                IsEnabled="{Binding IsGlobalPushToggleEnabled}"
                                 IsToggled="{Binding GlobalPushEnabled, Mode=TwoWay}"
                                 OnColor="{AppThemeBinding Light={StaticResource PrimaryBrand}, Dark={StaticResource PrimaryBrandDark}}"
                                 VerticalOptions="Center" />
@@ -214,6 +215,21 @@
                                             IsVisible="{Binding IsDisabled}"
                                             Text="{loc:Translate AlertSettings_ActionEnable}"
                                             TextColor="{AppThemeBinding Light={StaticResource AccentTeal}, Dark={StaticResource AccentTealDark}}" />
+
+                                        <Button
+                                            Margin="0,0,8,6"
+                                            Padding="12,6"
+                                            BackgroundColor="{AppThemeBinding Light={StaticResource SurfaceSubtle}, Dark={StaticResource SurfaceSubtleDark}}"
+                                            Command="{Binding Source={x:Reference AlertSettingsRoot}, Path=BindingContext.DisableAlertCommand}"
+                                            CommandParameter="{Binding .}"
+                                            CornerRadius="10"
+                                            FontAttributes="Bold"
+                                            FontSize="12"
+                                            HeightRequest="36"
+                                            IsEnabled="{Binding IsNotUpdating}"
+                                            IsVisible="{Binding CanDisable}"
+                                            Text="{loc:Translate AlertSettings_ActionDisable}"
+                                            TextColor="{AppThemeBinding Light={StaticResource TextSecondarySlate}, Dark={StaticResource TextSecondarySlateDark}}" />
 
                                         <Button
                                             Margin="0,0,8,6"

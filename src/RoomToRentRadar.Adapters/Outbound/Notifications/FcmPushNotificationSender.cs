@@ -1,4 +1,3 @@
-using System.Net;
 using System.Net.Http.Headers;
 using System.Net.Http.Json;
 using System.Text.Json;
@@ -12,7 +11,7 @@ namespace RoomToRentRadar.Adapters.Outbound.Notifications;
 
 /// <summary>
 /// Outbound adapter that delivers push notifications via Firebase Cloud Messaging (FCM) HTTP v1 API.
-/// Falls back to a structured Failure result (never throws NotSupportedException) if credentials or network fail.
+/// Parses structured FCM error responses so only verified registration-token errors mark IsInvalidToken = true.
 /// </summary>
 public sealed class FcmPushNotificationSender : IPushNotificationSender
 {
@@ -77,9 +76,7 @@ public sealed class FcmPushNotificationSender : IPushNotificationSender
                 return PushDeliveryResult.Delivered(providerMessageId);
             }
 
-            var isInvalidToken = response.StatusCode == HttpStatusCode.NotFound
-                || body.Contains("UNREGISTERED", StringComparison.OrdinalIgnoreCase)
-                || body.Contains("INVALID_ARGUMENT", StringComparison.OrdinalIgnoreCase);
+            var isInvalidToken = IsRegistrationTokenError(body);
 
             _logger.LogWarning(
                 "FCM push delivery failed with status {StatusCode} for device {DeviceId}. InvalidToken={IsInvalidToken}.",
@@ -94,6 +91,86 @@ public sealed class FcmPushNotificationSender : IPushNotificationSender
             _logger.LogWarning(ex, "FCM push request failed for device {DeviceId}.", device.Id);
             return PushDeliveryResult.Failed($"FCM transport error: {ex.Message}");
         }
+    }
+
+    /// <summary>
+    /// Parses Google FCM HTTP v1 structured error JSON and returns true ONLY when the error
+    /// specifically indicates an invalid or unregistered registration token (never for wrong project,
+    /// wrong endpoint 404, auth failure, or non-token payload errors).
+    /// </summary>
+    internal static bool IsRegistrationTokenError(string responseBody)
+    {
+        if (string.IsNullOrWhiteSpace(responseBody))
+        {
+            return false;
+        }
+
+        try
+        {
+            using var doc = JsonDocument.Parse(responseBody);
+            if (!doc.RootElement.TryGetProperty("error", out var errorObj) ||
+                errorObj.ValueKind != JsonValueKind.Object)
+            {
+                return false;
+            }
+
+            if (errorObj.TryGetProperty("details", out var details) && details.ValueKind == JsonValueKind.Array)
+            {
+                foreach (var detail in details.EnumerateArray())
+                {
+                    if (detail.ValueKind != JsonValueKind.Object)
+                    {
+                        continue;
+                    }
+
+                    // 1. Official FCM v1 FcmError detail: errorCode == "UNREGISTERED"
+                    if (detail.TryGetProperty("@type", out var typeProp) &&
+                        typeProp.GetString()?.EndsWith("FcmError", StringComparison.OrdinalIgnoreCase) == true &&
+                        detail.TryGetProperty("errorCode", out var fcmCodeProp) &&
+                        string.Equals(fcmCodeProp.GetString(), "UNREGISTERED", StringComparison.OrdinalIgnoreCase))
+                    {
+                        return true;
+                    }
+
+                    // 2. Official Google RPC BadRequest detail specifically flagging message.token
+                    if (detail.TryGetProperty("fieldViolations", out var violations) &&
+                        violations.ValueKind == JsonValueKind.Array)
+                    {
+                        foreach (var violation in violations.EnumerateArray())
+                        {
+                            if (violation.ValueKind == JsonValueKind.Object &&
+                                violation.TryGetProperty("field", out var fieldProp))
+                            {
+                                var field = fieldProp.GetString();
+                                if (string.Equals(field, "message.token", StringComparison.OrdinalIgnoreCase) ||
+                                    string.Equals(field, "token", StringComparison.OrdinalIgnoreCase))
+                                {
+                                    return true;
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+
+            // 3. Fallback when FCM returns INVALID_ARGUMENT with explicit registration-token message and no fieldViolations
+            if (errorObj.TryGetProperty("status", out var statusProp) &&
+                string.Equals(statusProp.GetString(), "INVALID_ARGUMENT", StringComparison.OrdinalIgnoreCase) &&
+                errorObj.TryGetProperty("message", out var messageProp))
+            {
+                var msg = messageProp.GetString() ?? string.Empty;
+                if (msg.Contains("registration token", StringComparison.OrdinalIgnoreCase))
+                {
+                    return true;
+                }
+            }
+        }
+        catch (JsonException)
+        {
+            // Non-JSON (e.g., proxy/gateway HTML 404) must never deactivate a valid device token.
+        }
+
+        return false;
     }
 
     private static string? TryExtractName(string responseBody)

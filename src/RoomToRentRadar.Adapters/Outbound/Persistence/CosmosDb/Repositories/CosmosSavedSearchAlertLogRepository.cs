@@ -193,6 +193,106 @@ public sealed class CosmosSavedSearchAlertLogRepository : ISavedSearchAlertLogRe
         }
     }
 
+    public async Task<IReadOnlyList<SavedSearchAlertRecord>> GetRecoverableByRoomIdAsync(
+        string roomId,
+        bool includeSimulated,
+        DateTimeOffset staleClaimBeforeUtc,
+        CancellationToken cancellationToken = default)
+    {
+        if (string.IsNullOrWhiteSpace(roomId))
+        {
+            return [];
+        }
+
+        await _dbContext.EnsureSavedSearchesContainersAsync(cancellationToken);
+
+        var trimmedRoomId = roomId.Trim();
+        var pendingStatus = (int)Domain.Enums.AlertDispatchStatus.Pending;
+        var simulatedStatus = (int)Domain.Enums.AlertDispatchStatus.Simulated;
+        var dispatchingStatus = (int)Domain.Enums.AlertDispatchStatus.Dispatching;
+
+        var sql = includeSimulated
+            ? "SELECT * FROM c WHERE c.roomId = @roomId AND c.quotaConsumed = true AND (c.dispatchStatus = @pending OR c.dispatchStatus = @simulated OR (c.dispatchStatus = @dispatching AND c.dispatchedAtUtc < @staleBefore))"
+            : "SELECT * FROM c WHERE c.roomId = @roomId AND c.quotaConsumed = true AND (c.dispatchStatus = @pending OR (c.dispatchStatus = @dispatching AND c.dispatchedAtUtc < @staleBefore))";
+
+        var queryDefinition = new QueryDefinition(sql)
+            .WithParameter("@roomId", trimmedRoomId)
+            .WithParameter("@pending", pendingStatus)
+            .WithParameter("@simulated", simulatedStatus)
+            .WithParameter("@dispatching", dispatchingStatus)
+            .WithParameter("@staleBefore", staleClaimBeforeUtc);
+
+        var query = new CosmosReadQuery<SavedSearchAlertRecordDocument>(
+            queryDefinition,
+            docs => docs
+                .Where(doc =>
+                {
+                    if (!CosmosRawJson.EqualsString(doc, "roomId", trimmedRoomId) ||
+                        !CosmosRawJson.EqualsBoolean(doc, "quotaConsumed", true))
+                    {
+                        return false;
+                    }
+
+                    var status = doc.Value<int?>("dispatchStatus");
+                    if (status == pendingStatus)
+                    {
+                        return true;
+                    }
+
+                    if (includeSimulated && status == simulatedStatus)
+                    {
+                        return true;
+                    }
+
+                    if (status == dispatchingStatus)
+                    {
+                        var claimedAt = doc.Value<DateTimeOffset?>("dispatchedAtUtc");
+                        return !claimedAt.HasValue || claimedAt.Value < staleClaimBeforeUtc;
+                    }
+
+                    return false;
+                })
+                .ToList());
+
+        var docs = await _dbContext.SavedSearchAlerts.QueryAsync(query, cancellationToken);
+        return docs
+            .OrderBy(d => d.MatchedAtUtc)
+            .Select(d => d.ToDomain())
+            .ToList();
+    }
+
+    public async Task<bool> TryClaimForDispatchAsync(
+        SavedSearchAlertRecord record,
+        DateTimeOffset claimedAtUtc,
+        CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(record);
+        await _dbContext.EnsureSavedSearchesContainersAsync(cancellationToken);
+
+        var document = SavedSearchAlertRecordDocument.FromDomain(record);
+        document.DispatchStatus = (int)Domain.Enums.AlertDispatchStatus.Dispatching;
+        document.DispatchedAtUtc = claimedAtUtc;
+        document.FailureReason = null;
+
+        try
+        {
+            var replaced = await _dbContext.SavedSearchAlerts.ReplaceItemAsync(
+                document,
+                document.Id,
+                document.SavedSearchId,
+                ifMatchEtag: record.ConcurrencyToken,
+                cancellationToken: cancellationToken);
+
+            record.MarkDispatching(claimedAtUtc);
+            record.ConcurrencyToken = replaced.ETag;
+            return true;
+        }
+        catch (CosmosException ex) when (ex.StatusCode is HttpStatusCode.PreconditionFailed or HttpStatusCode.NotFound)
+        {
+            return false;
+        }
+    }
+
     public async Task DeleteBySavedSearchIdAsync(
         Guid savedSearchId,
         CancellationToken cancellationToken = default)

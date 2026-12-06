@@ -3,7 +3,7 @@ using RoomToRentRadar.Models.Notifications;
 namespace RoomToRentRadar.Services.Notifications;
 
 /// <summary>
-/// Coordinates mobile push-notification permission, device token registration, and alert deep-linking.
+/// Coordinates mobile push-notification permission and native device token registration (SRP/ISP).
 /// </summary>
 public interface IPushNotificationService
 {
@@ -12,6 +12,4 @@ public interface IPushNotificationService
     Task<NotificationPermissionStatus> EnsurePermissionAndRegisterAsync(CancellationToken cancellationToken = default);
 
     Task UnregisterCurrentDeviceAsync(CancellationToken cancellationToken = default);
-
-    Task OpenRoomFromAlertAsync(string roomId, CancellationToken cancellationToken = default);
 }

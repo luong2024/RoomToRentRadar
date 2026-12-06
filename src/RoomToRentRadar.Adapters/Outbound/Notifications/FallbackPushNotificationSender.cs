@@ -13,6 +13,8 @@ public sealed class FallbackPushNotificationSender : IPushNotificationSender
 {
     private readonly ILogger<FallbackPushNotificationSender> _logger;
 
+    public bool IsSimulatedProvider => true;
+
     public FallbackPushNotificationSender(ILogger<FallbackPushNotificationSender> logger)
     {
         _logger = logger ?? throw new ArgumentNullException(nameof(logger));

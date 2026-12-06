@@ -58,6 +58,30 @@ public interface ISavedSearchAlertLogRepository
         SavedSearchAlertRecord record,
         CancellationToken cancellationToken = default);
 
+    /// <summary>
+    /// Queries quota-consumed alert records for a room that still need dispatch recovery
+    /// (e.g., Pending after a crash, stale Dispatching lease, or Simulated when upgrading to a real push provider).
+    /// </summary>
+    Task<IReadOnlyList<SavedSearchAlertRecord>> GetRecoverableByRoomIdAsync(
+        string roomId,
+        bool includeSimulated,
+        DateTimeOffset staleClaimBeforeUtc,
+        CancellationToken cancellationToken = default) =>
+        Task.FromResult<IReadOnlyList<SavedSearchAlertRecord>>(Array.Empty<SavedSearchAlertRecord>());
+
+    /// <summary>
+    /// Atomically claims an alert record for dispatch using optimistic concurrency (ETag) so concurrent
+    /// workers cannot double-send the same alert.
+    /// </summary>
+    Task<bool> TryClaimForDispatchAsync(
+        SavedSearchAlertRecord record,
+        DateTimeOffset claimedAtUtc,
+        CancellationToken cancellationToken = default)
+    {
+        record.MarkDispatching(claimedAtUtc);
+        return Task.FromResult(true);
+    }
+
     Task DeleteBySavedSearchIdAsync(
         Guid savedSearchId,
         CancellationToken cancellationToken = default);

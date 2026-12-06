@@ -21,7 +21,23 @@ public enum AlertDispatchStatusModel
 {
     Pending = 0,
     Sent = 1,
-    Failed = 2
+    Failed = 2,
+    Simulated = 3,
+    Dispatching = 4
+}
+
+/// <summary>
+/// Result of querying the native platform push provider (FCM/APNs/WNS) for a registration token.
+/// Distinguishes real native tokens from simulated/unavailable states so fake tokens are never registered as real FCM devices.
+/// </summary>
+public sealed record PushTokenResult(
+    string? Token,
+    bool IsSimulated,
+    bool IsAvailable)
+{
+    public static PushTokenResult Real(string token) => new(token, IsSimulated: false, IsAvailable: true);
+    public static PushTokenResult Simulated(string token) => new(token, IsSimulated: true, IsAvailable: true);
+    public static PushTokenResult Unavailable() => new(null, IsSimulated: false, IsAvailable: false);
 }
 
 public enum NotificationPermissionStatus

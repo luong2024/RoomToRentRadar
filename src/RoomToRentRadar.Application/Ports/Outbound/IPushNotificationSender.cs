@@ -9,6 +9,11 @@ namespace RoomToRentRadar.Application.Ports.Outbound;
 /// </summary>
 public interface IPushNotificationSender
 {
+    /// <summary>
+    /// Indicates whether this provider only simulates delivery without sending a real remote push.
+    /// </summary>
+    bool IsSimulatedProvider => false;
+
     Task<PushDeliveryResult> SendAsync(
         PushDeviceRegistration device,
         PushNotificationMessage message,

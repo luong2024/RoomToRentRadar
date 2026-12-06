@@ -1,6 +1,7 @@
 using System.Collections.ObjectModel;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
+using RoomToRentRadar.Core.Constants;
 using RoomToRentRadar.Core.Interfaces;
 using RoomToRentRadar.Models.Notifications;
 using RoomToRentRadar.Services.Notifications;
@@ -10,6 +11,7 @@ namespace RoomToRentRadar.ViewModels.Notifications;
 /// <summary>
 /// Manages global push-notification settings, saved-search alert rules (AC1, AC3, AC4),
 /// and recent matched room alerts (US07 / T07.2).
+/// Serializes global push updates with monotonic version tracking to prevent toggle/refresh races.
 /// </summary>
 public partial class AlertSettingsViewModel : ObservableObject
 {
@@ -20,14 +22,22 @@ public partial class AlertSettingsViewModel : ObservableObject
     private readonly INotificationPreferencesClient _preferencesClient;
     private readonly IPushNotificationService _pushNotificationService;
     private readonly ISavedSearchCriteriaSummaryFormatter _criteriaFormatter;
+    private readonly INavigationService _navigationService;
     private readonly IErrorHandler _errorHandler;
+    private readonly SemaphoreSlim _globalPushGate = new(1, 1);
+
     private bool _suppressGlobalPushToggle;
+    private long _globalPushVersion;
+    private bool _lastConfirmedGlobalPush = true;
 
     [ObservableProperty]
     private bool _isBusy;
 
     [ObservableProperty]
     private bool _isRefreshing;
+
+    [ObservableProperty]
+    private bool _isUpdatingGlobalPush;
 
     [ObservableProperty]
     private bool _globalPushEnabled = true;
@@ -55,12 +65,14 @@ public partial class AlertSettingsViewModel : ObservableObject
         INotificationPreferencesClient preferencesClient,
         IPushNotificationService pushNotificationService,
         ISavedSearchCriteriaSummaryFormatter criteriaFormatter,
+        INavigationService navigationService,
         IErrorHandler errorHandler)
     {
         _savedSearchAlertsClient = savedSearchAlertsClient ?? throw new ArgumentNullException(nameof(savedSearchAlertsClient));
         _preferencesClient = preferencesClient ?? throw new ArgumentNullException(nameof(preferencesClient));
         _pushNotificationService = pushNotificationService ?? throw new ArgumentNullException(nameof(pushNotificationService));
         _criteriaFormatter = criteriaFormatter ?? throw new ArgumentNullException(nameof(criteriaFormatter));
+        _navigationService = navigationService ?? throw new ArgumentNullException(nameof(navigationService));
         _errorHandler = errorHandler ?? throw new ArgumentNullException(nameof(errorHandler));
     }
 
@@ -69,12 +81,13 @@ public partial class AlertSettingsViewModel : ObservableObject
     public bool HasNoSavedSearches => !IsBusy && SavedSearches.Count == 0;
     public bool HasNoRecentAlerts => !IsBusy && RecentAlerts.Count == 0;
     public bool ShowPermissionBanner => PermissionStatus == NotificationPermissionStatus.Denied;
+    public bool IsGlobalPushToggleEnabled => !IsBusy && !IsUpdatingGlobalPush;
 
     public string PermissionSummary => PermissionStatus switch
     {
         NotificationPermissionStatus.Granted => ActiveDeviceCount > 0
             ? $"Push notifications active ({ActiveDeviceCount} device(s) registered)"
-            : "Permission granted — device ready to register",
+            : "Permission granted — waiting for native push registration",
         NotificationPermissionStatus.Denied => "System notification permission is denied",
         NotificationPermissionStatus.Unsupported => "In-app alerts active on this platform",
         _ => "Checking notification permission..."
@@ -84,7 +97,11 @@ public partial class AlertSettingsViewModel : ObservableObject
     {
         OnPropertyChanged(nameof(HasNoSavedSearches));
         OnPropertyChanged(nameof(HasNoRecentAlerts));
+        OnPropertyChanged(nameof(IsGlobalPushToggleEnabled));
     }
+
+    partial void OnIsUpdatingGlobalPushChanged(bool value) =>
+        OnPropertyChanged(nameof(IsGlobalPushToggleEnabled));
 
     partial void OnStatusMessageChanged(string? value) => OnPropertyChanged(nameof(HasStatusMessage));
     partial void OnErrorMessageChanged(string? value) => OnPropertyChanged(nameof(HasErrorMessage));
@@ -115,6 +132,7 @@ public partial class AlertSettingsViewModel : ObservableObject
 
         IsBusy = true;
         ErrorMessage = null;
+        var versionAtLoadStart = Volatile.Read(ref _globalPushVersion);
         try
         {
             var permissionTask = _pushNotificationService.GetPermissionStatusAsync();
@@ -126,8 +144,14 @@ public partial class AlertSettingsViewModel : ObservableObject
 
             PermissionStatus = await permissionTask;
             var settings = await settingsTask;
-            SetGlobalPushSilently(settings.PushEnabled);
-            ActiveDeviceCount = settings.ActiveDeviceCount;
+
+            // Do not overwrite a newer user toggle that happened while LoadAsync/RefreshAsync was in flight.
+            if (Volatile.Read(ref _globalPushVersion) == versionAtLoadStart && !IsUpdatingGlobalPush)
+            {
+                _lastConfirmedGlobalPush = settings.PushEnabled;
+                SetGlobalPushSilently(settings.PushEnabled);
+                ActiveDeviceCount = settings.ActiveDeviceCount;
+            }
 
             SavedSearches.Clear();
             foreach (var search in await searchesTask)
@@ -174,7 +198,7 @@ public partial class AlertSettingsViewModel : ObservableObject
             var settings = await _preferencesClient.GetSettingsAsync();
             ActiveDeviceCount = settings.ActiveDeviceCount;
             StatusMessage = PermissionStatus == NotificationPermissionStatus.Granted
-                ? "Push notifications enabled on this device."
+                ? "Push notification permission granted."
                 : "Notification permission was not granted.";
         }
         catch (Exception ex)
@@ -186,27 +210,51 @@ public partial class AlertSettingsViewModel : ObservableObject
 
     public async Task UpdateGlobalPushAsync(bool enabled)
     {
+        var requestVersion = Interlocked.Increment(ref _globalPushVersion);
+        await _globalPushGate.WaitAsync();
+        IsUpdatingGlobalPush = true;
         ErrorMessage = null;
         StatusMessage = null;
         try
         {
+            // Skip stale queued request if a newer user toggle already superseded it.
+            if (Volatile.Read(ref _globalPushVersion) != requestVersion)
+            {
+                return;
+            }
+
             if (enabled)
             {
                 PermissionStatus = await _pushNotificationService.EnsurePermissionAndRegisterAsync();
             }
 
             var updated = await _preferencesClient.UpdateSettingsAsync(enabled);
-            SetGlobalPushSilently(updated.PushEnabled);
-            ActiveDeviceCount = updated.ActiveDeviceCount;
-            StatusMessage = updated.PushEnabled
-                ? "Push notifications turned on."
-                : "All push notifications paused.";
+
+            if (Volatile.Read(ref _globalPushVersion) == requestVersion)
+            {
+                _lastConfirmedGlobalPush = updated.PushEnabled;
+                SetGlobalPushSilently(updated.PushEnabled);
+                ActiveDeviceCount = updated.ActiveDeviceCount;
+                StatusMessage = updated.PushEnabled
+                    ? "Push notifications turned on."
+                    : "All push notifications paused.";
+            }
         }
         catch (Exception ex)
         {
-            SetGlobalPushSilently(!enabled);
-            ErrorMessage = "Could not update notification settings.";
+            // Only roll back if no newer toggle has taken precedence.
+            if (Volatile.Read(ref _globalPushVersion) == requestVersion)
+            {
+                SetGlobalPushSilently(_lastConfirmedGlobalPush);
+                ErrorMessage = "Could not update notification settings.";
+            }
+
             _errorHandler.HandleError(ex);
+        }
+        finally
+        {
+            IsUpdatingGlobalPush = false;
+            _globalPushGate.Release();
         }
     }
 
@@ -290,7 +338,11 @@ public partial class AlertSettingsViewModel : ObservableObject
 
         try
         {
-            await _pushNotificationService.OpenRoomFromAlertAsync(alert.RoomId);
+            var parameters = new Dictionary<string, object>
+            {
+                ["roomId"] = alert.RoomId.Trim()
+            };
+            await _navigationService.GoToAsync(AppRoutes.RoomDetail, parameters);
         }
         catch (Exception ex)
         {

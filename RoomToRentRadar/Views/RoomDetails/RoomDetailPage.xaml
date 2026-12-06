@@ -613,6 +613,13 @@
                                 Text="{Binding FavoriteErrorMessage}"
                                 TextColor="{AppThemeBinding Light={StaticResource AccentHighlight}, Dark={StaticResource AccentHighlightDark}}" />
 
+                            <VerticalStackLayout IsVisible="{Binding HasComparison}" Spacing="6">
+                                <Button Text="{loc:Translate Key=Comparison_Add}"
+                                        Command="{Binding AddToComparisonCommand}" IsEnabled="{Binding CanAddToComparison}" />
+                                <Button Text="{Binding ViewComparisonText}" Command="{Binding OpenComparisonCommand}" />
+                                <Label Text="{Binding ComparisonMessage}" FontSize="12" />
+                            </VerticalStackLayout>
+
                             <BoxView HeightRequest="1" Color="{AppThemeBinding Light={StaticResource BorderSubtle}, Dark={StaticResource BorderSubtleDark}}" />
 
                             <!-- Quick Specs Grid: 2x2 on Phone for breathing room, 4 columns on Tablet/Desktop -->

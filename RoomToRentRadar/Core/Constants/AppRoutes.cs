@@ -9,6 +9,7 @@ public static class AppRoutes
     public const string RoomDetail = "room-detail";
     public const string PhotoViewer = "room-photo-viewer";
     public const string PanoramaViewer = "room-360-viewer";
+    public const string RoomComparison = "room-comparison";
     public const string RoomListings = "rooms";
     public const string RoomListingsTabQueryKey = "bottomTab";
     public const string ExploreTab = "explore";

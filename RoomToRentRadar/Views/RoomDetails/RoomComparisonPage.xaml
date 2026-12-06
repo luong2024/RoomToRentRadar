@@ -1,0 +1,40 @@
+<?xml version="1.0" encoding="utf-8" ?>
+<ContentPage
+    x:Class="RoomToRentRadar.Views.RoomDetails.RoomComparisonPage"
+    xmlns="http://schemas.microsoft.com/dotnet/2021/maui"
+    xmlns:x="http://schemas.microsoft.com/winfx/2009/xaml"
+    xmlns:loc="clr-namespace:RoomToRentRadar.Core.Localization"
+    xmlns:vm="clr-namespace:RoomToRentRadar.ViewModels.RoomDetails"
+    x:DataType="vm:RoomComparisonViewModel"
+    Title="{loc:Translate Key=Comparison_Title}"
+    BackgroundColor="{AppThemeBinding Light={StaticResource PageBackground}, Dark={StaticResource PageBackgroundDark}}"
+    Shell.NavBarIsVisible="True">
+
+    <ContentPage.Resources>
+        <Style x:Key="ComparisonCellStyle" TargetType="Border">
+            <Setter Property="Padding" Value="12" />
+            <Setter Property="StrokeThickness" Value="0" />
+            <Setter Property="BackgroundColor" Value="{AppThemeBinding Light={StaticResource Surface}, Dark={StaticResource SurfaceDark}}" />
+        </Style>
+        <Style x:Key="ComparisonHeaderStyle" TargetType="Border" BasedOn="{StaticResource ComparisonCellStyle}">
+            <Setter Property="BackgroundColor" Value="{AppThemeBinding Light={StaticResource SurfaceSubtle}, Dark={StaticResource SurfaceSubtleDark}}" />
+        </Style>
+    </ContentPage.Resources>
+
+    <Grid RowDefinitions="Auto,*" RowSpacing="12" Padding="16">
+        <Grid ColumnDefinitions="*,Auto" ColumnSpacing="12" IsVisible="{Binding HasRooms}">
+            <Label Text="{loc:Translate Key=Comparison_DrivingToCampus}" VerticalOptions="Center" />
+            <Button Grid.Column="1" Text="{loc:Translate Key=Comparison_Refresh}"
+                    IsEnabled="{Binding CanRefresh}" Command="{Binding RefreshCommand}" />
+        </Grid>
+
+        <Label Grid.Row="1" IsVisible="{Binding IsEmpty}" Text="{loc:Translate Key=Comparison_Empty}"
+               HorizontalTextAlignment="Center" VerticalOptions="Center" />
+
+        <ScrollView Grid.Row="1" Orientation="Both" IsVisible="{Binding HasRooms}">
+            <Grid x:Name="ComparisonTable" ColumnSpacing="1" RowSpacing="1" HorizontalOptions="Start"
+                  RowDefinitions="Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto"
+                  BackgroundColor="{AppThemeBinding Light={StaticResource BorderSubtle}, Dark={StaticResource BorderSubtleDark}}" />
+        </ScrollView>
+    </Grid>
+</ContentPage>

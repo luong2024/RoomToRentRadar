@@ -41,6 +41,7 @@ public partial class SavedSearchAlertItemViewModel : ObservableObject
     public bool IsActive => Status == SavedSearchAlertStatusModel.Active;
     public bool IsPaused => Status == SavedSearchAlertStatusModel.Paused;
     public bool IsDisabled => Status == SavedSearchAlertStatusModel.Disabled;
+    public bool CanDisable => !IsDisabled;
     public bool IsNotUpdating => !IsUpdating;
 
     public string StatusLabel => Status switch
@@ -81,6 +82,7 @@ public partial class SavedSearchAlertItemViewModel : ObservableObject
         OnPropertyChanged(nameof(IsActive));
         OnPropertyChanged(nameof(IsPaused));
         OnPropertyChanged(nameof(IsDisabled));
+        OnPropertyChanged(nameof(CanDisable));
         OnPropertyChanged(nameof(StatusLabel));
         OnPropertyChanged(nameof(QuotaSummary));
         OnPropertyChanged(nameof(DailyLimitLabel));

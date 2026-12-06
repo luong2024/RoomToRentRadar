@@ -1,4 +1,5 @@
 using Moq;
+using RoomToRentRadar.Core.Constants;
 using RoomToRentRadar.Core.Interfaces;
 using RoomToRentRadar.Models.Notifications;
 using RoomToRentRadar.Services.Notifications;
@@ -13,6 +14,7 @@ public sealed class AlertSettingsViewModelTests
     private Mock<INotificationPreferencesClient> _preferencesClient = null!;
     private Mock<IPushNotificationService> _pushService = null!;
     private ISavedSearchCriteriaSummaryFormatter _formatter = null!;
+    private Mock<INavigationService> _navigationService = null!;
     private Mock<IErrorHandler> _errorHandler = null!;
     private AlertSettingsViewModel _viewModel = null!;
 
@@ -23,6 +25,7 @@ public sealed class AlertSettingsViewModelTests
         _preferencesClient = new Mock<INotificationPreferencesClient>();
         _pushService = new Mock<IPushNotificationService>();
         _formatter = new SavedSearchCriteriaSummaryFormatter();
+        _navigationService = new Mock<INavigationService>();
         _errorHandler = new Mock<IErrorHandler>();
 
         _viewModel = new AlertSettingsViewModel(
@@ -30,6 +33,7 @@ public sealed class AlertSettingsViewModelTests
             _preferencesClient.Object,
             _pushService.Object,
             _formatter,
+            _navigationService.Object,
             _errorHandler.Object);
     }
 
@@ -65,15 +69,18 @@ public sealed class AlertSettingsViewModelTests
     }
 
     [Test]
-    public async Task PauseResumeAndCycleDailyLimit_UpdatesItemAlertRule()
+    public async Task PauseDisableAndCycleDailyLimit_UpdatesItemAlertRule()
     {
         var id = Guid.NewGuid();
         var initial = CreateSavedSearch(id, "Budget Room", SavedSearchAlertStatusModel.Active, dailyLimit: 3, sentToday: 0);
         var paused = CreateSavedSearch(id, "Budget Room", SavedSearchAlertStatusModel.Paused, dailyLimit: 3, sentToday: 0);
-        var limited = CreateSavedSearch(id, "Budget Room", SavedSearchAlertStatusModel.Paused, dailyLimit: 1, sentToday: 0);
+        var disabled = CreateSavedSearch(id, "Budget Room", SavedSearchAlertStatusModel.Disabled, dailyLimit: 3, sentToday: 0);
+        var limited = CreateSavedSearch(id, "Budget Room", SavedSearchAlertStatusModel.Disabled, dailyLimit: 1, sentToday: 0);
 
         _savedSearchClient.Setup(x => x.UpdateAlertRuleAsync(id, SavedSearchAlertStatusModel.Paused, null, It.IsAny<CancellationToken>()))
             .ReturnsAsync(paused);
+        _savedSearchClient.Setup(x => x.UpdateAlertRuleAsync(id, SavedSearchAlertStatusModel.Disabled, null, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(disabled);
         _savedSearchClient.Setup(x => x.UpdateAlertRuleAsync(id, null, 1, It.IsAny<CancellationToken>()))
             .ReturnsAsync(limited);
 
@@ -84,7 +91,16 @@ public sealed class AlertSettingsViewModelTests
         Assert.Multiple(() =>
         {
             Assert.That(item.IsPaused, Is.True);
-            Assert.That(item.StatusLabel, Is.EqualTo("Paused"));
+            Assert.That(item.CanDisable, Is.True);
+        });
+
+        await _viewModel.DisableAlertCommand.ExecuteAsync(item);
+        Assert.Multiple(() =>
+        {
+            Assert.That(item.IsDisabled, Is.True);
+            Assert.That(item.CanDisable, Is.False);
+            Assert.That(item.StatusLabel, Is.EqualTo("Off"));
+            Assert.That(_viewModel.SavedSearches, Has.Count.EqualTo(1));
         });
 
         await _viewModel.CycleDailyLimitCommand.ExecuteAsync(item);
@@ -92,6 +108,56 @@ public sealed class AlertSettingsViewModelTests
         {
             Assert.That(item.DailyLimit, Is.EqualTo(1));
             Assert.That(item.DailyLimitLabel, Is.EqualTo("Max 1/day"));
+        });
+    }
+
+    [Test]
+    public async Task UpdateGlobalPushAsync_RapidTogglesAndConcurrentLoad_PreservesLatestUserChoice()
+    {
+        var firstRequestStarted = new TaskCompletionSource();
+        var releaseFirstRequest = new TaskCompletionSource<UserNotificationSettingsModel>();
+        var staleLoadSettings = new TaskCompletionSource<UserNotificationSettingsModel>();
+
+        _pushService.Setup(x => x.GetPermissionStatusAsync(It.IsAny<CancellationToken>()))
+            .ReturnsAsync(NotificationPermissionStatus.Granted);
+        _pushService.Setup(x => x.EnsurePermissionAndRegisterAsync(It.IsAny<CancellationToken>()))
+            .ReturnsAsync(NotificationPermissionStatus.Granted);
+        _savedSearchClient.Setup(x => x.GetMySavedSearchesAsync(It.IsAny<CancellationToken>()))
+            .ReturnsAsync([]);
+        _preferencesClient.Setup(x => x.GetAlertHistoryAsync(20, It.IsAny<CancellationToken>()))
+            .ReturnsAsync([]);
+        _preferencesClient.Setup(x => x.GetSettingsAsync(It.IsAny<CancellationToken>()))
+            .Returns(() => staleLoadSettings.Task);
+
+        _preferencesClient.Setup(x => x.UpdateSettingsAsync(false, It.IsAny<CancellationToken>()))
+            .Returns(() =>
+            {
+                firstRequestStarted.TrySetResult();
+                return releaseFirstRequest.Task;
+            });
+        _preferencesClient.Setup(x => x.UpdateSettingsAsync(true, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new UserNotificationSettingsModel(true, 1, DateTimeOffset.UtcNow));
+
+        // Start a slow refresh/load that will eventually return PushEnabled = false (stale)
+        var loadTask = _viewModel.LoadAsync();
+
+        // User toggles OFF (in-flight), then rapidly toggles ON again before first request finishes.
+        var toggleOffTask = _viewModel.UpdateGlobalPushAsync(false);
+        await firstRequestStarted.Task;
+        var toggleOnTask = _viewModel.UpdateGlobalPushAsync(true);
+
+        // Complete the first (stale) toggle and stale load
+        releaseFirstRequest.SetResult(new UserNotificationSettingsModel(false, 1, DateTimeOffset.UtcNow));
+        staleLoadSettings.SetResult(new UserNotificationSettingsModel(false, 0, DateTimeOffset.UtcNow));
+
+        await Task.WhenAll(loadTask, toggleOffTask, toggleOnTask);
+
+        // Final state MUST reflect the user's latest choice (true), not the stale load or earlier toggle.
+        Assert.Multiple(() =>
+        {
+            Assert.That(_viewModel.GlobalPushEnabled, Is.True);
+            Assert.That(_viewModel.IsUpdatingGlobalPush, Is.False);
+            Assert.That(_viewModel.IsGlobalPushToggleEnabled, Is.True);
         });
     }
 
@@ -128,7 +194,7 @@ public sealed class AlertSettingsViewModelTests
     }
 
     [Test]
-    public async Task OpenAlertRoomCommand_NavigatesViaPushNotificationService()
+    public async Task OpenAlertRoomCommand_NavigatesDirectlyViaNavigationService()
     {
         var alert = new AlertHistoryItemModel(
             "rec-9", Guid.NewGuid(), "ICTU", "room-42", "Nice Room", 1_500_000m, "Main St",
@@ -136,7 +202,11 @@ public sealed class AlertSettingsViewModelTests
 
         await _viewModel.OpenAlertRoomCommand.ExecuteAsync(alert);
 
-        _pushService.Verify(x => x.OpenRoomFromAlertAsync("room-42", It.IsAny<CancellationToken>()), Times.Once);
+        _navigationService.Verify(
+            x => x.GoToAsync(
+                AppRoutes.RoomDetail,
+                It.Is<IDictionary<string, object>>(d => d.ContainsKey("roomId") && (string)d["roomId"] == "room-42")),
+            Times.Once);
     }
 
     private static SavedSearchModel CreateSavedSearch(
