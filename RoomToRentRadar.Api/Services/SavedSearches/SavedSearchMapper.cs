@@ -6,6 +6,8 @@ namespace RoomToRentRadar.Api.Services.SavedSearches;
 /// <summary>Map document ↔ DTO cho saved search (tách khỏi service để service chỉ lo luồng nghiệp vụ).</summary>
 public static class SavedSearchMapper
 {
+    /// <summary>Document → DTO trả cho MAUI.</summary>
+    /// <param name="search">Tìm kiếm đã lưu cần map.</param>
     /// <param name="today">Ngày hiện tại giờ VN — bộ đếm alert của ngày khác được hiển thị là 0.</param>
     public static SavedSearchDto ToDto(SavedSearchDocument search, DateOnly today) => new()
     {
