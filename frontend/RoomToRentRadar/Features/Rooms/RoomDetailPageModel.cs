@@ -169,6 +169,22 @@ namespace RoomToRentRadar.Features.Rooms
         public Task OpenSimilarRoomAsync(RoomListing? room) =>
             room is null ? Task.CompletedTask : NavigateAsync($"{Constants.Routes.RoomDetail}?roomId={room.Id}");
 
+        /// <summary>
+        /// US04 / T04.2: opens the photo gallery ("Photos") or the 360° viewer ("360") of this room.
+        /// The gallery page loads the photos itself and shows a placeholder when there are none.
+        /// </summary>
+        [RelayCommand]
+        public Task OpenGalleryAsync(string? tab)
+        {
+            if (Room is null)
+            {
+                return Task.CompletedTask;
+            }
+
+            var route = string.Create(CultureInfo.InvariantCulture, $"{Constants.Routes.RoomGallery360}?roomId={Room.Id}");
+            return NavigateAsync(tab == PhotoGallery360PageModel.PanoramaTab ? $"{route}&tab={tab}" : route);
+        }
+
         /// <summary>AC4: guests sign in to see the full number.</summary>
         [RelayCommand]
         public Task SignInToSeePhoneAsync() => NavigateAsync(Constants.Routes.Login);
