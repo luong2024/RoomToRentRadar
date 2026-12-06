@@ -437,7 +437,8 @@ public class ChatConversationPageModelTests
         var enRole = vm.RoleText;
         var enSubtitle = vm.RoomSubtitle;
         var enSeparator = vm.Items.First(i => i.IsSeparator).SeparatorText;
-        var enMineMeta = vm.Items.Last(i => i.IsMineMessage).MetaText;
+        var enSentMeta = vm.Items.First(i => i.IsMineMessage).MetaText;
+        var enNotSentMeta = vm.Items.Last(i => i.IsMineMessage).MetaText;
 
         LocalizedStrings.Instance.SetCulture(CultureInfo.GetCultureInfo("vi-VN"));
 
@@ -449,8 +450,10 @@ public class ChatConversationPageModelTests
             Assert.That(vm.RoleText, Is.EqualTo(AppResources.GetString("Chat_Role_Landlord", CultureInfo.GetCultureInfo("vi-VN"))));
             Assert.That(vm.RoomSubtitle, Is.Not.EqualTo(enSubtitle));
             Assert.That(vm.Items.First(i => i.IsSeparator).SeparatorText, Is.Not.EqualTo(enSeparator));
-            Assert.That(vm.Items.Last(i => i.IsMineMessage).MetaText, Is.Not.EqualTo(enMineMeta));
-            Assert.That(vm.Items.Last(i => i.IsMineMessage).MetaText, Does.Contain(AppResources.GetString("Chat_Status_Sent", CultureInfo.GetCultureInfo("vi-VN"))));
+            Assert.That(vm.Items.First(i => i.IsMineMessage).MetaText, Is.Not.EqualTo(enSentMeta));
+            Assert.That(vm.Items.First(i => i.IsMineMessage).MetaText, Does.Contain(AppResources.GetString("Chat_Status_Sent", CultureInfo.GetCultureInfo("vi-VN"))));
+            Assert.That(vm.Items.Last(i => i.IsMineMessage).MetaText, Is.Not.EqualTo(enNotSentMeta));
+            Assert.That(vm.Items.Last(i => i.IsMineMessage).MetaText, Does.Contain(AppResources.GetString("Chat_Status_NotSent", CultureInfo.GetCultureInfo("vi-VN"))));
         });
     }
 }

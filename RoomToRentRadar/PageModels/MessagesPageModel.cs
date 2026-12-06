@@ -124,6 +124,7 @@ public partial class MessagesPageModel : BasePageModel
             _loadedPage = next;
             _hasMorePages = page.HasNextPage;
             MergePage(page.Items, replaceAll: false);
+            TrackUnread(page.Items);
         }
         catch (Exception)
         {
@@ -192,23 +193,31 @@ public partial class MessagesPageModel : BasePageModel
             _loadedPage = 1;
             _hasMorePages = page.HasNextPage;
             MergePage(page.Items, replaceAll: true);
-            foreach (var dto in page.Items)
-            {
-                _unread.Set(dto.Id, dto.UnreadCount);
-            }
+            TrackUnread(page.Items);
 
             return Conversations.Count > 0;
         }
         catch (Exception ex) when (HasContent && ex is not OperationCanceledException and not ApiException { IsNetworkError: true })
         {
             // A quiet refresh that fails (not offline) keeps what is already on screen,
-            // while still syncing each row's unread count with the shared unread state (e.g. just read).
+            // while still syncing tracked rows' unread counts with the shared unread state (e.g. just read).
             foreach (var item in Conversations)
             {
-                item.UnreadCount = _unread.GetUnread(item.Id);
+                if (_unread.TryGetUnread(item.Id, out var unread))
+                {
+                    item.UnreadCount = unread;
+                }
             }
 
             return true;
+        }
+    }
+
+    private void TrackUnread(IReadOnlyList<ConversationDto> items)
+    {
+        foreach (var dto in items)
+        {
+            _unread.Set(dto.Id, dto.UnreadCount);
         }
     }
 

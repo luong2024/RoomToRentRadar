@@ -23,7 +23,5 @@ public interface IChatUnreadState
 
     bool TryGetUnread(string conversationId, out int unreadCount);
 
-    int GetUnread(string conversationId);
-
     void Clear();
 }

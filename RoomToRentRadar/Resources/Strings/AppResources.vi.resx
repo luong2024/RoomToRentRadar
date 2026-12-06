@@ -1939,6 +1939,9 @@
   <data name="Notifications_PushPermissionDeniedHint" xml:space="preserve">
     <value>Quyền thông báo bị từ chối. Cảnh báo vẫn được lưu vào hộp thư trong ứng dụng.</value>
   </data>
+  <data name="Notification_ChannelName" xml:space="preserve">
+    <value>Thông báo RoomToRentRadar</value>
+  </data>
 
   <!-- Room Comparison (US10 / T10.1) -->
   <data name="Card_InCompare" xml:space="preserve">

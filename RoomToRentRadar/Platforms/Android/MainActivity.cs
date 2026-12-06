@@ -8,6 +8,7 @@ using Plugin.Firebase.CloudMessaging;
 using Plugin.Firebase.CloudMessaging.EventArgs;
 using Plugin.Firebase.Core.Platforms.Android;
 using RoomToRentRadar.Client.Adapters.Abstractions;
+using RoomToRentRadar.Resources.Strings;
 using RoomToRentRadar.Services.Notifications.Core;
 
 namespace RoomToRentRadar
@@ -22,14 +23,14 @@ namespace RoomToRentRadar
         {
             base.OnCreate(savedInstanceState);
             InitializeFirebaseSafe();
-            HandlePushIntent(Intent);
+            ProcessPushIntent(Intent);
         }
 
         protected override void OnNewIntent(Intent? intent)
         {
             base.OnNewIntent(intent);
             Intent = intent;
-            HandlePushIntent(intent);
+            ProcessPushIntent(intent);
         }
 
         private void InitializeFirebaseSafe()
@@ -45,10 +46,15 @@ namespace RoomToRentRadar
 
                 CrossFirebase.Initialize(this, () => Platform.CurrentActivity ?? this);
 
-                if (!_pushTappedSubscribed && CrossFirebaseCloudMessaging.IsSupported)
+                if (CrossFirebaseCloudMessaging.IsSupported)
                 {
-                    _pushTappedSubscribed = true;
-                    CrossFirebaseCloudMessaging.Current.NotificationTapped += OnFirebaseNotificationTapped;
+                    FirebaseCloudMessagingImplementation.ChannelId = DefaultNotificationChannelId;
+
+                    if (!_pushTappedSubscribed)
+                    {
+                        _pushTappedSubscribed = true;
+                        CrossFirebaseCloudMessaging.Current.NotificationTapped += OnFirebaseNotificationTapped;
+                    }
                 }
             }
             catch (Exception ex)
@@ -74,11 +80,51 @@ namespace RoomToRentRadar
                 return;
             }
 
+            var channelName = AppResources.GetString("Notification_ChannelName");
+            if (string.IsNullOrWhiteSpace(channelName) || channelName.StartsWith('['))
+            {
+                channelName = "RoomToRentRadar Notifications";
+            }
+
             var channel = new NotificationChannel(
                 DefaultNotificationChannelId,
-                "RoomToRentRadar Notifications",
+                channelName,
                 NotificationImportance.Default);
             manager.CreateNotificationChannel(channel);
+        }
+
+        private static void ProcessPushIntent(Intent? intent)
+        {
+            if (intent is null)
+            {
+                return;
+            }
+
+            var hasPluginPayload = intent.HasExtra(FirebaseCloudMessagingImplementation.IntentKeyFCMNotification);
+            if (hasPluginPayload)
+            {
+                ForwardFirebaseIntentSafe(intent);
+                return;
+            }
+
+            HandlePushIntent(intent);
+        }
+
+        private static void ForwardFirebaseIntentSafe(Intent intent)
+        {
+            try
+            {
+                if (!CrossFirebase.TryGetDefaultApp(out _) || !CrossFirebaseCloudMessaging.IsSupported)
+                {
+                    return;
+                }
+
+                FirebaseCloudMessagingImplementation.OnNewIntent(intent);
+            }
+            catch (Exception ex)
+            {
+                System.Diagnostics.Trace.TraceWarning("Firebase notification intent handling skipped: {0}", ex.GetType().Name);
+            }
         }
 
         private static void OnFirebaseNotificationTapped(object? sender, FCMNotificationTappedEventArgs e)

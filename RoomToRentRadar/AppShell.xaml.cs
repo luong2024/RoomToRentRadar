@@ -150,12 +150,13 @@ namespace RoomToRentRadar
                     {
                         await GoToAsync("//" + AppRoutes.Explore);
                     }
+                }
 
-                    var pendingDeepLink = Interlocked.Exchange(ref _pendingDeepLinkRoute, null);
-                    if (!string.IsNullOrWhiteSpace(pendingDeepLink))
-                    {
-                        await GoToAsync(pendingDeepLink);
-                    }
+                var pendingDeepLink = Interlocked.Exchange(ref _pendingDeepLinkRoute, null);
+                var resolvedDeepLink = PushDeepLinkMapper.ResolvePendingRouteForSession(pendingDeepLink, hasValid);
+                if (!string.IsNullOrWhiteSpace(resolvedDeepLink))
+                {
+                    await GoToAsync(resolvedDeepLink);
                 }
             }
             catch

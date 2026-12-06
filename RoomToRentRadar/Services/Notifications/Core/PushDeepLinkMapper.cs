@@ -44,6 +44,23 @@ public static class PushDeepLinkMapper
     /// Filters a cold-start pending deep-link route by session state so guests can still open
     /// public room details while auth-only destinations are dropped instead of lingering statically.
     /// </summary>
-    public static string? ResolvePendingRouteForSession(string? pendingRoute, bool isSignedIn) =>
-        throw new NotImplementedException();
+    public static string? ResolvePendingRouteForSession(string? pendingRoute, bool isSignedIn)
+    {
+        if (string.IsNullOrWhiteSpace(pendingRoute))
+        {
+            return null;
+        }
+
+        var normalized = pendingRoute.Trim();
+        if (isSignedIn)
+        {
+            return normalized;
+        }
+
+        return IsGuestAccessibleRoute(normalized) ? normalized : null;
+    }
+
+    private static bool IsGuestAccessibleRoute(string route) =>
+        string.Equals(route, AppRoutes.RoomDetail, StringComparison.Ordinal) ||
+        route.StartsWith(AppRoutes.RoomDetail + "?", StringComparison.Ordinal);
 }

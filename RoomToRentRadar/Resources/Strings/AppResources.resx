@@ -1938,6 +1938,9 @@
   <data name="Notifications_PushPermissionDeniedHint" xml:space="preserve">
     <value>Notification permission was denied. Alerts will still appear in your in-app inbox.</value>
   </data>
+  <data name="Notification_ChannelName" xml:space="preserve">
+    <value>RoomToRentRadar Notifications</value>
+  </data>
 
   <!-- Room Comparison (US10 / T10.1) -->
   <data name="Card_InCompare" xml:space="preserve">
