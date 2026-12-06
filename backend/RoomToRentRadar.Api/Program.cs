@@ -19,6 +19,11 @@ var dbFile = builder.Configuration["Database:Path"] is { Length: > 0 } configure
 Directory.CreateDirectory(Path.GetDirectoryName(Path.GetFullPath(dbFile))!);
 builder.Services.AddRentalInfrastructure($"Data Source={dbFile}");
 
+// US04 / T04.1: photo gallery. Uploaded files sit next to the database so Docker keeps them on the volume.
+builder.Services.AddSingleton(new PhotoStorageOptions(
+    Path.Combine(Path.GetDirectoryName(Path.GetFullPath(dbFile))!, "photos")));
+builder.Services.AddSingleton<IPhotoGalleryService, PhotoGalleryService>();
+
 // MVC Web API: controllers in Controllers/, models in Models/.
 // Invalid request bodies get the same Vietnamese ErrorResponse shape as every other error.
 builder.Services
@@ -73,7 +78,6 @@ app.MapControllers();
 // ISOLATED FEATURE ENDPOINT MODULES (LOCKED COMPOSITION ROOT)
 // Legacy Minimal API endpoints; each task migrates its file to Controllers/<Feature>Controller.cs.
 // ============================================================================
-app.MapPhotoGalleryEndpoints();
 app.MapRoomSearchEndpoints();
 app.MapRoomPublishEndpoints();
 app.MapFavoriteEndpoints();
