@@ -54,7 +54,9 @@ public static class ServiceCollectionExtensions
         services.AddSingleton<IModerationAlertAckStore, PreferencesModerationAlertAckStore>();
         services.AddSingleton<IRoomComparisonStore, RoomComparisonStore>();
         services.AddApiClient<ITravelEstimatesClient, TravelEstimatesClient>(TimeSpan.FromSeconds(15));
-        services.AddApiClient<INearbyAmenitiesClient, NearbyAmenitiesClient>(TimeSpan.FromSeconds(15));
+        // The backend may run several provider calls (attempt up to ~30 s) behind one
+        // area request, so the client budget must exceed the server's worst case.
+        services.AddApiClient<INearbyAmenitiesClient, NearbyAmenitiesClient>(TimeSpan.FromSeconds(45));
         services.AddSingleton<ISavedAreaSearchStore>(provider => new FileSavedAreaSearchStore(
             FileSystem.AppDataDirectory, provider.GetRequiredService<IPreferences>()));
         services.AddSingleton<INavigationService, ShellNavigationService>();

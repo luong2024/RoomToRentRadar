@@ -141,13 +141,17 @@ Create a folder only when it contains code. Do not add empty layers.
 - `IApiClient` is the aggregate client. Prefer the feature interfaces `IListingsApiClient`,
   `IAuthApiClient`, `ISavedSearchesApiClient`, `INotificationsApiClient` and
   `INearbyAmenitiesClient` for the areas a view model actually uses; the composition root maps them
-  to the same `ApiClient` singleton (nearby amenities uses its own singleton client).
-- Nearby amenity results surface as outcome records (`Found` / `NotFound` / `RateLimited` with
-  `RetryAfter`), never exceptions, so the Room Detail travel/nearby sections can render dedicated
-  states. The map loads amenities from the viewport through `MapAmenitiesController`
-  (`MapSearchPage` debounces navigator viewport changes and feeds the controller); the controller
-  clusters markers by geohash cell prefix at low zoom with `GeohashCell` from
-  `Shared/Nearby`, filters the six categories client-side and caps markers.
+  to the same `ApiClient` singleton (nearby amenities use their own singleton client).
+- Nearby amenity results surface as outcome records (`Found` / `NotFound` / `MissingCoordinates` /
+  `RateLimited` with `RetryAfter`), never exceptions, so the Room Detail travel/nearby sections can
+  render dedicated states. Both Room Detail (listing endpoint) and the map use
+  `INearbyAmenitiesClient`; there is no second area-amenity client. `MapSearchPage` debounces
+  navigator viewport changes into `MapAmenitiesController`, sending the viewport-derived radius
+  (half the screen diagonal in km, clamped to 0.5–5 km by the controller). The controller owns the
+  six category chips, the stale/attribution state and the 60-marker cap, and its client timeout
+  (45 s) exceeds the server's worst-case provider budget; the page renders the controller's markers
+  as `AmenityClusterer` screen-space clusters in Mapsui and formats distances with
+  `AmenityDistanceFormatter`.
 - Failures are reported through `IErrorHandler`; do not show alerts from ViewModels.
 - `AuthService` owns the session: it stores the token and role through `ITokenStore`
   (`AppUserRole`), exposes `CurrentRole` and `CurrentDisplayName`, and raises `SessionChanged`. ViewModels
@@ -315,7 +319,11 @@ root (`AddDataAccess`, `AddUseCases`, `AddInfrastructure`).
 - `NearbyAmenitiesService` (UseCases) owns the caching semantics. Requests are bucketed into
   geohash-7 cells (`Shared/Nearby/GeohashCell`, ~153 m); the provider is queried at the cell centre
   and distances are recomputed from the actual anchor at serve time, so neighbouring anchors share
-  one cache row. The row key is the cell + radius + sorted category wire codes.
+  one cache row. The row key is the cell + radius + sorted category wire codes + provider code.
+  Radius-based plans (one per default radius) run in parallel, so the response budget is the
+  slowest provider call, not their sum. `unavailable=true` reports provider failures only: at
+  least one plan failed with nothing served. A successful search with zero matches is a legitimate
+  empty area — cacheable like any result — and answers `unavailable=false` with empty groups.
 - Cache lifecycle: fresh rows (`expiresAtUtc > now`) are served without a provider call; expired
   rows within `staleUntilUtc` are still served with `stale=true` when the provider fails; past that
   they are reported `unavailable`. A 60 s in-memory negative marker (same key, `Size = 1`) prevents
@@ -330,9 +338,29 @@ root (`AddDataAccess`, `AddUseCases`, `AddInfrastructure`).
   falls back to cache. `PlacesQuotaGuard` bounds calls with a sliding one-minute window and a UTC
   daily budget; the guard is per process, which is correct for the single-instance deployment the
   project targets.
-- Configuration: `NearbyPlaces` section — `PlacesApiKey` (user-secrets or
-  `NearbyPlaces__PlacesApiKey`; startup logs a warning when blank), `CacheTtlDays`, `StaleGraceHours`,
-  `RateLimitPerMinute`, `DailyCallBudget`, `Attribution`.
+- `OsmPlacesProvider` (Infrastructure) is the keyless alternative: it posts an Overpass QL query to
+  the configured Overpass interpreter and translates OSM tags into the Google Places type strings
+  `PlacesTypeMapper` already understands (the public `TagMappings` list is drift-tested against the
+  mapper). Only categories in the request are queried, elements without coordinates, name or a
+  recognised tag are dropped, and OSM has no rating. The output is capped at 300 elements with a
+  quadtile sort (`out center tags qt 300;`) so dense areas cannot blow up the response. An HTTP 200
+  payload carrying an Overpass `remark` (runtime error) or missing the `elements` array is a
+  failure, not an empty result — only a genuine `elements: []` is cacheable. The provider returns
+  `null` on any failure and never touches `PlacesQuotaGuard` (Overpass is free).
+- Provider selection lives in `PlacesProviderSelector` (Infrastructure): `Provider=google` forces
+  Google, `Provider=osm` forces Overpass, `auto` (default) picks Google only when a Places API key
+  is configured. `IPlacesProvider` exposes `ProviderKey` and `Attribution`; the cache key carries
+  the provider code (`nearby:{provider}:{geohash}:{radius}:{categories}`), so switching providers
+  cannot serve the other provider's rows.
+- Configuration: everything binds the `NearbyPlaces` section. `NearbyOptions` (Ports) keeps only
+  cross-provider settings: `Provider`, `CacheTtlDays`, `StaleGraceHours`, `RateLimitPerMinute`,
+  `DailyCallBudget`, `Attribution` (Google) and `OsmAttribution`. Provider-specific options live in
+  Infrastructure — `GooglePlacesOptions` (`PlacesApiKey`, `PlacesApiBaseUrl`, default
+  `https://places.googleapis.com/`) and `OsmOverpassOptions` (`OverpassApiBaseUrl`, default
+  `https://maps.mail.ru/osm/tools/overpass/api/interpreter`); both URLs are validated at startup
+  (`AddInfrastructure` throws on a malformed URI). `PlacesApiKey` comes from user-secrets or
+  `NearbyPlaces__PlacesApiKey`; startup logs a warning when the resolved provider is Google and the
+  key is blank, otherwise it logs the resolved provider and Overpass endpoint.
 - Both endpoints use the fixed-window `nearby` rate-limit policy (per `ClaimTypes.NameIdentifier`
   when authenticated, otherwise per client IP; `RateLimitPerMinute`). Exceeded requests answer 429
   `nearby_rate_limited` with `Retry-After`; validation errors use `nearby_coordinates_missing`,
