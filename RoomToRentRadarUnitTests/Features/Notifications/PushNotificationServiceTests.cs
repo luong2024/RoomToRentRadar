@@ -86,4 +86,25 @@ public sealed class PushNotificationServiceTests
             Times.Once);
         storage.Verify(x => x.SetAsync("push_notification_device_token", "fcm-real-token-xyz"), Times.Once);
     }
+
+    [Test]
+    public async Task UnregisterCurrentDeviceAsync_WhenTokenStored_UnregistersOnBackendAndClearsLocalStorage()
+    {
+        var prefsClient = new Mock<INotificationPreferencesClient>();
+        var permService = new Mock<IPlatformNotificationPermissionService>();
+        var tokenProvider = new Mock<INativePushTokenProvider>();
+        var storage = new Mock<ISecureStorageService>();
+        var authState = new Mock<IAuthSessionState>();
+
+        storage.Setup(x => x.GetAsync("push_notification_device_token"))
+            .ReturnsAsync("fcm-real-token-xyz");
+
+        var service = new PushNotificationService(
+            prefsClient.Object, permService.Object, tokenProvider.Object, storage.Object, authState.Object);
+
+        await service.UnregisterCurrentDeviceAsync();
+
+        prefsClient.Verify(x => x.UnregisterDeviceAsync("fcm-real-token-xyz", It.IsAny<CancellationToken>()), Times.Once);
+        storage.Verify(x => x.Remove("push_notification_device_token"), Times.Once);
+    }
 }

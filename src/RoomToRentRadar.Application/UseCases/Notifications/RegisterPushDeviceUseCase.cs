@@ -37,7 +37,12 @@ public sealed class RegisterPushDeviceUseCase : IRegisterPushDeviceUseCase
         }
 
         var nowUtc = _timeProvider.GetUtcNow();
-        var existing = await _deviceRepository.GetByTokenAsync(userId, command.Token.Trim(), cancellationToken);
+        var trimmedToken = command.Token.Trim();
+
+        // Enforce single-account ownership per device token to prevent cross-account notification leakage (P1).
+        await _deviceRepository.DeactivateTokenForOtherUsersAsync(trimmedToken, userId, nowUtc, cancellationToken);
+
+        var existing = await _deviceRepository.GetByTokenAsync(userId, trimmedToken, cancellationToken);
 
         PushDeviceRegistration registration;
         if (existing is not null)

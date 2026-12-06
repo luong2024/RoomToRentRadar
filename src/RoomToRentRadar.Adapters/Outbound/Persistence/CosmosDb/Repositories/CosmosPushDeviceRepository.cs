@@ -101,4 +101,47 @@ public sealed class CosmosPushDeviceRepository : IPushDeviceRepository
         await UpsertAsync(existing, cancellationToken);
         return true;
     }
+
+    public async Task<int> DeactivateTokenForOtherUsersAsync(
+        string token,
+        Guid activeUserId,
+        DateTimeOffset nowUtc,
+        CancellationToken cancellationToken = default)
+    {
+        if (string.IsNullOrWhiteSpace(token) || activeUserId == Guid.Empty)
+        {
+            return 0;
+        }
+
+        await _dbContext.EnsureNotificationsContainersAsync(cancellationToken);
+
+        var trimmedToken = token.Trim();
+        var activeUserPartition = activeUserId.ToString("D");
+
+        var queryDefinition = new QueryDefinition(
+            "SELECT * FROM c WHERE c.token = @token AND c.userId != @activeUserId AND c.isActive = true")
+            .WithParameter("@token", trimmedToken)
+            .WithParameter("@activeUserId", activeUserPartition);
+
+        var query = new CosmosReadQuery<PushDeviceDocument>(
+            queryDefinition,
+            docs => docs
+                .Where(doc => CosmosRawJson.EqualsString(doc, "token", trimmedToken) &&
+                              !CosmosRawJson.EqualsString(doc, "userId", activeUserPartition) &&
+                              CosmosRawJson.EqualsBoolean(doc, "isActive", true))
+                .ToList());
+
+        var otherUserDocs = await _dbContext.PushDevices.QueryAsync(query, cancellationToken);
+        var deactivatedCount = 0;
+
+        foreach (var doc in otherUserDocs)
+        {
+            var domain = doc.ToDomain();
+            domain.Deactivate(nowUtc);
+            await UpsertAsync(domain, cancellationToken);
+            deactivatedCount++;
+        }
+
+        return deactivatedCount;
+    }
 }

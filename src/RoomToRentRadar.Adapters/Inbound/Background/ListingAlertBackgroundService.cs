@@ -72,17 +72,31 @@ public sealed class ListingAlertBackgroundService : BackgroundService
         }
     }
 
+    private static readonly TimeSpan CheckpointOverlapMargin = TimeSpan.FromMinutes(1);
+
     public async Task<int> RunSingleCycleAsync(CancellationToken cancellationToken)
     {
+        var cycleStartedUtc = _timeProvider.GetUtcNow();
         var lookbackMinutes = Math.Clamp(_options.LookbackMinutes, 1, 1440);
-        var sinceUtc = _timeProvider.GetUtcNow().AddMinutes(-lookbackMinutes);
 
         await using var scope = _scopeFactory.CreateAsyncScope();
         var roomsReader = scope.ServiceProvider.GetRequiredService<IRecentDisplayableRoomsReader>();
         var dispatchUseCase = scope.ServiceProvider.GetRequiredService<IDispatchListingAlertsUseCase>();
+        var checkpointRepository = scope.ServiceProvider.GetService<IListingAlertCheckpointRepository>();
+
+        // Use durable scan checkpoint when available so rooms published during extended downtime (> LookbackMinutes)
+        // are still discovered and evaluated; overlap by 1 minute to absorb clock skew (deduplicated downstream).
+        DateTimeOffset? lastScanUtc = checkpointRepository is not null
+            ? await checkpointRepository.GetLastScanUtcAsync(cancellationToken)
+            : null;
+
+        var sinceUtc = lastScanUtc.HasValue
+            ? lastScanUtc.Value.Subtract(CheckpointOverlapMargin)
+            : cycleStartedUtc.AddMinutes(-lookbackMinutes);
 
         var recentRooms = await roomsReader.GetDisplayableUpdatedSinceAsync(sinceUtc, cancellationToken);
         var totalDispatched = 0;
+        var allRoomsSucceeded = true;
 
         foreach (var room in recentRooms)
         {
@@ -99,8 +113,15 @@ public sealed class ListingAlertBackgroundService : BackgroundService
             }
             catch (Exception ex)
             {
+                allRoomsSucceeded = false;
                 _logger.LogWarning(ex, "Failed to dispatch alerts for room {RoomId}.", room.Id);
             }
+        }
+
+        // Only advance the durable checkpoint when all rooms in this cycle were processed without unhandled errors.
+        if (allRoomsSucceeded && checkpointRepository is not null)
+        {
+            await checkpointRepository.SaveLastScanUtcAsync(cycleStartedUtc, cancellationToken);
         }
 
         // Independently recover any Pending, stale Dispatching, retryable transient Failed, or Simulated records

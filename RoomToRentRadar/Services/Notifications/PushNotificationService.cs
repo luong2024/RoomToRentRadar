@@ -70,6 +70,13 @@ public sealed class PushNotificationService : IPushNotificationService
             return;
         }
 
-        await _preferencesClient.UnregisterDeviceAsync(existingToken, cancellationToken);
+        try
+        {
+            await _preferencesClient.UnregisterDeviceAsync(existingToken, cancellationToken);
+        }
+        finally
+        {
+            _secureStorage.Remove(DevicePushTokenStorageKey);
+        }
     }
 }

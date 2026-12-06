@@ -26,4 +26,15 @@ public interface IPushDeviceRepository
         string token,
         DateTimeOffset nowUtc,
         CancellationToken cancellationToken = default);
+
+    /// <summary>
+    /// Deactivates any active registrations of the same device token belonging to OTHER users,
+    /// ensuring a single physical device token belongs to at most one active account at a time.
+    /// </summary>
+    Task<int> DeactivateTokenForOtherUsersAsync(
+        string token,
+        Guid activeUserId,
+        DateTimeOffset nowUtc,
+        CancellationToken cancellationToken = default) =>
+        Task.FromResult(0);
 }

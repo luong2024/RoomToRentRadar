@@ -21,6 +21,7 @@ public static class PushNotificationServiceCollectionExtensions
 
         services.AddSingleton<IPushDeviceRepository, CosmosPushDeviceRepository>();
         services.AddSingleton<IUserNotificationSettingsRepository, CosmosUserNotificationSettingsRepository>();
+        services.AddSingleton<IListingAlertCheckpointRepository, CosmosListingAlertCheckpointRepository>();
         services.AddScoped<IRecentDisplayableRoomsReader, RecentDisplayableRoomsReader>();
         services.AddSingleton<IAlertNotificationPayloadBuilder, AlertNotificationPayloadBuilder>();
 

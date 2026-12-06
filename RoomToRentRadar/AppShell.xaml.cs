@@ -12,6 +12,7 @@ using RoomToRentRadar.Views.Authentication;
 using RoomToRentRadar.Views.Profile;
 using RoomToRentRadar.Views.RoomListings;
 using RoomToRentRadar.ViewModels.RoomListings;
+using RoomToRentRadar.Services.Notifications;
 using RoomToRentRadar.Shared.Services;
 using Font = Microsoft.Maui.Font;
 
@@ -21,6 +22,7 @@ namespace RoomToRentRadar
     {
         private IAuthenticationSessionService? _sessionService;
         private readonly IRouteGuardService? _routeGuardService;
+        private readonly IPushNotificationService? _pushNotificationService;
         private bool _isRedirecting;
         private bool _isLogoutInProgress;
         private volatile bool _isSigningOut;
@@ -58,12 +60,14 @@ namespace RoomToRentRadar
             AuthPage authPage,
             ProfilePage profilePage,
             IAuthenticationSessionService sessionService,
-            IRouteGuardService routeGuardService)
+            IRouteGuardService routeGuardService,
+            IPushNotificationService? pushNotificationService = null)
         {
             LocalizationResourceManager.Instance.SetCulture(new CultureInfo("en"));
             InitializeComponent();
             _sessionService = sessionService;
             _routeGuardService = routeGuardService;
+            _pushNotificationService = pushNotificationService;
             UpdateAuthVisibility();
 
             RoomListingsShellContent.Content = roomListingsPage;
@@ -345,6 +349,20 @@ namespace RoomToRentRadar
                 }
 
                 _isSigningOut = true;
+                if (_pushNotificationService is not null)
+                {
+                    try
+                    {
+                        // Best-effort device unregistration before clearing auth credentials so the previous account
+                        // stops receiving push notifications on this device (P1).
+                        await _pushNotificationService.UnregisterCurrentDeviceAsync();
+                    }
+                    catch
+                    {
+                        // Never block user logout if offline or server unreachable; Backend also enforces single-owner on next login.
+                    }
+                }
+
                 await session.LogoutAsync();
                 await ShellNavigationService.NavigateAsync(this, AppRoutes.Explore);
 
