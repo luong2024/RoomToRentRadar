@@ -1190,7 +1190,8 @@ public partial class RoomDetailPageModel : ObservableObject, IDisposable
             return;
         }
 
-        var route = $"//messages?roomId={Room.Id}&landlordId={Room.Landlord.Id}";
+        // UC-17: the conversation screen starts (or reopens) the conversation for this listing (BR-CHT-01).
+        var route = $"{AppRoutes.ChatConversation}?roomId={Uri.EscapeDataString(Room.Id)}";
         await _navigation.GoToAsync(route);
     }
 

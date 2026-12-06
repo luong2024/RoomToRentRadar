@@ -135,12 +135,30 @@ public sealed class SendMessageUseCase : ISendMessageUseCase
     {
         var recipientId = conversation.GetOtherParticipantId(senderId);
 
+        var deliveredRealtime = false;
         try
         {
-            await _realtimeNotifier
+            deliveredRealtime = await _realtimeNotifier
                 .NotifyMessageReceivedAsync(recipientId, messageDto, ct)
                 .ConfigureAwait(false);
+        }
+        catch (OperationCanceledException) when (ct.IsCancellationRequested)
+        {
+            throw;
+        }
+        catch (Exception ex)
+        {
+            Trace.TraceWarning($"[CHAT_REALTIME_ERROR] Conversation '{conversation.Id}': {ex.Message}");
+        }
 
+        // US14 AC2 / BR-CHT-06 / ADR-009: skip FCM push when an active SignalR connection received the message.
+        if (deliveredRealtime)
+        {
+            return;
+        }
+
+        try
+        {
             var devices = await _deviceRegistrationRepository
                 .ListByUserIdAsync(recipientId, ct)
                 .ConfigureAwait(false);

@@ -1,6 +1,7 @@
 using CommunityToolkit.Maui.Alerts;
 using CommunityToolkit.Maui.Core;
 using RoomToRentRadar.Client.Adapters.Abstractions;
+using RoomToRentRadar.Services.Favourites.Core;
 using RoomToRentRadar.Services.Navigation.Core;
 using RoomToRentRadar.Services.Notifications.Core;
 using Font = Microsoft.Maui.Font;
@@ -13,12 +14,15 @@ namespace RoomToRentRadar
         private readonly IAppSession? _appSession;
         private readonly IPushRegistrationCoordinator? _pushRegistrationCoordinator;
         private readonly INotificationBadgeService? _notificationBadgeService;
+        private readonly IPendingOperationReplayer? _pendingOperationReplayer;
 
         public AppShell(
             ISessionStore? sessionStore = null,
             IAppSession? appSession = null,
             IPushRegistrationCoordinator? pushRegistrationCoordinator = null,
-            INotificationBadgeService? notificationBadgeService = null)
+            INotificationBadgeService? notificationBadgeService = null,
+            IFavouriteCoordinator? favouriteCoordinator = null,
+            IPendingOperationReplayer? pendingOperationReplayer = null)
         {
             _sessionStore = sessionStore;
             // AppShell is created manually by App.CreateWindow, so fall back to platform DI (T00.15).
@@ -26,6 +30,9 @@ namespace RoomToRentRadar
             _appSession = appSession ?? services?.GetService<IAppSession>();
             _pushRegistrationCoordinator = pushRegistrationCoordinator ?? services?.GetService<IPushRegistrationCoordinator>();
             _notificationBadgeService = notificationBadgeService ?? services?.GetService<INotificationBadgeService>();
+            // Ensure FavouriteCoordinator subscribes to AppSession.RoleChanged before initial session refresh.
+            _ = favouriteCoordinator ?? services?.GetService<IFavouriteCoordinator>();
+            _pendingOperationReplayer = pendingOperationReplayer ?? services?.GetService<IPendingOperationReplayer>();
             InitializeComponent();
 
             // Register modal/push routes
@@ -62,6 +69,9 @@ namespace RoomToRentRadar
 
             // Register real ComparePage (US10 / T10.1, SCR-CMP-01)
             Routing.RegisterRoute(AppRoutes.Compare, typeof(Pages.ComparePage));
+
+            // Register real ChatConversationPage (US14 / T14.2, SCR-CHAT-02)
+            Routing.RegisterRoute(AppRoutes.ChatConversation, typeof(Pages.ChatConversationPage));
 
             // Register real ListingEditorPage (US08 / T08.1, SCR-LL-02)
             Routing.RegisterRoute(AppRoutes.ListingEditor, typeof(Pages.ListingEditorPage));
@@ -123,6 +133,11 @@ namespace RoomToRentRadar
                     if (_notificationBadgeService != null)
                     {
                         _ = _notificationBadgeService.RefreshUnreadCountAsync();
+                    }
+
+                    if (_pendingOperationReplayer != null)
+                    {
+                        _ = _pendingOperationReplayer.ReplayPendingAsync();
                     }
 
                     if (CurrentState?.Location?.ToString()?.Contains("login") == true)

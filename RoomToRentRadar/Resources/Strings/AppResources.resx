@@ -187,20 +187,11 @@
   <data name="Messages_Title" xml:space="preserve">
     <value>Messages</value>
   </data>
-  <data name="Messages_Subtitle" xml:space="preserve">
-    <value>In-App Chat Radar</value>
-  </data>
-  <data name="Messages_UnreadBannerTitle" xml:space="preserve">
-    <value>You have 2 unread messages</value>
-  </data>
-  <data name="Messages_UnreadBannerSubtitle" xml:space="preserve">
-    <value>From verified landlords regarding your room inquiries near ICTU.</value>
-  </data>
   <data name="Messages_EmptyTitle" xml:space="preserve">
-    <value>Real-time Chat</value>
+    <value>No conversations yet</value>
   </data>
   <data name="Messages_EmptyMessage" xml:space="preserve">
-    <value>Chat directly with landlords, schedule viewing appointments, and ask questions before renting. Full SignalR chat integration is coming in US14.</value>
+    <value>Tap Message on a room to ask the landlord a question.</value>
   </data>
 
   <!-- Saved Screen -->
@@ -225,7 +216,7 @@
     <value>Sign in to save favorite rooms, track price changes and compare rooms (US10).</value>
   </data>
   <data name="Prompt_SignIn_MessagesMessage" xml:space="preserve">
-    <value>Sign in to chat with verified landlords and schedule viewings (US14).</value>
+    <value>Sign in to chat with verified landlords about rooms.</value>
   </data>
   <data name="Prompt_SignIn_Button" xml:space="preserve">
     <value>Sign in</value>
@@ -1897,6 +1888,12 @@
   <data name="Fav_RemoveDescription" xml:space="preserve">
     <value>Remove {0} from saved rooms</value>
   </data>
+  <data name="Fav_Queued_Offline" xml:space="preserve">
+    <value>Saved on this device. It will sync when you are online.</value>
+  </data>
+  <data name="Fav_Queued_Offline_Removed" xml:space="preserve">
+    <value>Removed on this device. It will sync when you are online.</value>
+  </data>
 
   <!-- Notifications Inbox (US07 / T07.3, SCR-NOTI-01) -->
   <data name="Notifications_Title" xml:space="preserve">
@@ -2595,5 +2592,68 @@
   </data>
   <data name="ListingEditor_PinLabel" xml:space="preserve">
     <value>Drag to your house</value>
+  </data>
+  <data name="Chat_NoMessagesYet" xml:space="preserve">
+    <value>No messages yet</value>
+  </data>
+  <data name="Chat_ItemA11y" xml:space="preserve">
+    <value>{0}, {1}. {2}</value>
+  </data>
+  <data name="Chat_ItemA11yUnread" xml:space="preserve">
+    <value>{0}, {1}. {2}. {3} unread messages</value>
+  </data>
+  <data name="Chat_Status_Sending" xml:space="preserve">
+    <value>Sending</value>
+  </data>
+  <data name="Chat_Status_Sent" xml:space="preserve">
+    <value>Sent</value>
+  </data>
+  <data name="Chat_Status_Read" xml:space="preserve">
+    <value>Read</value>
+  </data>
+  <data name="Chat_Status_NotSent" xml:space="preserve">
+    <value>Not sent · Retry</value>
+  </data>
+  <data name="Chat_A11y_Mine" xml:space="preserve">
+    <value>You: {0}. {1}</value>
+  </data>
+  <data name="Chat_A11y_Other" xml:space="preserve">
+    <value>{0}. {1}</value>
+  </data>
+  <data name="Chat_Composer_Hint" xml:space="preserve">
+    <value>Write a message</value>
+  </data>
+  <data name="Chat_Send" xml:space="preserve">
+    <value>Send</value>
+  </data>
+  <data name="Chat_Back" xml:space="preserve">
+    <value>Back</value>
+  </data>
+  <data name="Chat_Role_Landlord" xml:space="preserve">
+    <value>Verified landlord</value>
+  </data>
+  <data name="Chat_Role_Student" xml:space="preserve">
+    <value>Student</value>
+  </data>
+  <data name="Chat_ViewRoom" xml:space="preserve">
+    <value>View</value>
+  </data>
+  <data name="Chat_RoomSubtitle" xml:space="preserve">
+    <value>{0} · {1}</value>
+  </data>
+  <data name="Chat_CannotSend" xml:space="preserve">
+    <value>This room is no longer taking new messages. You can still read the conversation.</value>
+  </data>
+  <data name="Chat_LoadOlderFailed" xml:space="preserve">
+    <value>Couldn't load older messages</value>
+  </data>
+  <data name="Chat_Empty_Title" xml:space="preserve">
+    <value>Start the conversation</value>
+  </data>
+  <data name="Chat_Empty_Message" xml:space="preserve">
+    <value>Ask about the room, the price or a time to visit.</value>
+  </data>
+  <data name="Chat_LoadMoreError" xml:space="preserve">
+    <value>Couldn't load more conversations</value>
   </data>
 </root>

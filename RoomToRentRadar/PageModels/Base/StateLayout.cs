@@ -48,7 +48,7 @@ public readonly record struct StateLayout(
         ViewState.Offline => new StateLayout(
             ShowSkeleton: false,
             ShowContent: hasContent,
-            ShowEmpty: false,
+            ShowEmpty: !hasContent,
             ShowFullError: false,
             ShowInlineError: false,
             ShowBanner: true),

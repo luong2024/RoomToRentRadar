@@ -8,6 +8,8 @@ using RoomToRentRadar.Client.Adapters.Caching;
 using RoomToRentRadar.Client.Adapters.Session;
 using RoomToRentRadar.DeviceAdapters;
 using RoomToRentRadar.Services;
+using RoomToRentRadar.Services.Chat;
+using RoomToRentRadar.Services.Chat.Core;
 using RoomToRentRadar.Services.Compare.Core;
 using RoomToRentRadar.Services.Device.Core;
 using RoomToRentRadar.Services.Favourites.Core;
@@ -20,6 +22,7 @@ using RoomToRentRadar.Services.Notifications.Core;
 using RoomToRentRadar.Services.Search.Core;
 using SkiaSharp.Views.Maui.Controls.Hosting;
 using Syncfusion.Maui.Toolkit.Hosting;
+using IAppConnectivity = RoomToRentRadar.Client.Adapters.Abstractions.IConnectivity;
 #if DEBUG
 using RoomToRentRadar.Services.Media;
 #endif
@@ -62,6 +65,7 @@ namespace RoomToRentRadar
             SQLitePCL.Batteries_V2.Init();
             var apiOptions = ApiOptionsFactory.Create();
             var cacheOptions = new CacheOptions(Path.Combine(FileSystem.AppDataDirectory, "roomtorentradar-cache.db3"));
+            builder.Services.AddSingleton<IAppConnectivity, MauiConnectivity>();
             builder.Services.AddClientAdapters(apiOptions);
             builder.Services.AddOfflineCache(apiOptions, cacheOptions);
 
@@ -89,6 +93,11 @@ namespace RoomToRentRadar
             builder.Services.AddSingleton<IDelayProvider, SystemDelayProvider>();
             builder.Services.AddSingleton<IFavouriteFeedbackService, MauiFavouriteFeedbackService>();
             builder.Services.AddSingleton<IFavouriteCoordinator, FavouriteCoordinator>();
+
+            // In-app chat (US14 / T14.2): one realtime connection + the Messages tab badge state.
+            builder.Services.AddSingleton<IUiDispatcher, MauiUiDispatcher>();
+            builder.Services.AddSingleton<IChatUnreadState, ChatUnreadState>();
+            builder.Services.AddSingleton<IChatRealtimeCoordinator, ChatRealtimeCoordinator>();
 
             // Listing editor (US08 / T08.1): per-user draft files + device photo picker.
             builder.Services.AddSingleton<IListingDraftStore>(_ =>
@@ -118,8 +127,11 @@ namespace RoomToRentRadar
 
             var app = builder.Build();
 
-            // Created eagerly: the stored campus must apply before the first search, and sign-in must be observed.
+            // Created eagerly: the stored campus must apply before the first search, and sign-in/connectivity must be observed.
             app.Services.GetRequiredService<CampusSearchBridge>();
+            app.Services.GetRequiredService<IPendingOperationReplayer>();
+            // Created eagerly so chat starts listening as soon as the user is signed in (ADR-009).
+            app.Services.GetRequiredService<IChatRealtimeCoordinator>().Start();
 
             return app;
         }
