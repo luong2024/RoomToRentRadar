@@ -174,4 +174,155 @@
   <data name="ListingSubmit_HttpError" xml:space="preserve"><value>Không thể gửi tin ({0}).</value></data>
   <data name="ListingSubmit_MissingPhoto" xml:space="preserve"><value>Không tìm thấy ảnh đã chọn. Hãy xóa ảnh đó khỏi biểu mẫu rồi chọn lại.</value></data>
   <data name="ListingSubmit_InvalidPhoto" xml:space="preserve"><value>Không thể đọc một ảnh đã chọn. Hãy xóa ảnh đó khỏi biểu mẫu rồi chọn lại.</value></data>
+  <data name="ListingSubmit_LoadingTitle" xml:space="preserve"><value>Đang đăng tin...</value></data>
+  <data name="ListingSubmit_LoadingSubtitle" xml:space="preserve"><value>Vui lòng chờ trong khi hệ thống tải ảnh và lưu tin đăng.</value></data>
+  <data name="BottomNav_Explore" xml:space="preserve"><value>Khám phá</value></data>
+  <data name="BottomNav_Favorites" xml:space="preserve"><value>Yêu thích</value></data>
+  <data name="BottomNav_Map" xml:space="preserve"><value>Bản đồ</value></data>
+  <data name="BottomNav_Account" xml:space="preserve"><value>Tài khoản</value></data>
+  <data name="BottomNav_Selected" xml:space="preserve"><value>Đang chọn</value></data>
+  <data name="BottomNav_ErrorTitle" xml:space="preserve"><value>Không thể điều hướng</value></data>
+  <data name="BottomNav_ErrorMessage" xml:space="preserve"><value>Hãy thử mở lại màn hình này.</value></data>
+  <data name="Favorite_SignIn" xml:space="preserve"><value>Sign in to save favorite rooms.</value></data>
+  <data name="Favorite_UpdateError" xml:space="preserve"><value>Unable to update favorites. Please try again.</value></data>
+  <data name="Favorite_LoadError" xml:space="preserve"><value>Unable to load favorite rooms. Please try again.</value></data>
+  <data name="Favorite_Empty" xml:space="preserve"><value>No favorite rooms yet. Tap the heart icon on any room card to save it!</value></data>
+  <data name="Favorite_Removed_Format" xml:space="preserve"><value>Removed {0} from favorites</value></data>
+  <data name="Favorite_Undo" xml:space="preserve"><value>Undo</value></data>
+  <data name="Favorite_Restored_Format" xml:space="preserve"><value>Restored {0} to favorites</value></data>
+  <data name="Favorite_RestoreError" xml:space="preserve"><value>Unable to restore this favorite. Please try again.</value></data>
+  <data name="Favorite_StatusLoadError" xml:space="preserve"><value>Unable to load favorite status. Reopen this room to try again.</value></data>
+  <data name="Favorite_SessionChanged" xml:space="preserve"><value>Sign-in session changed. Reopen this room to load favorite status.</value></data>
+  <data name="Favorite_AccessibilityRemove" xml:space="preserve"><value>Remove room from favorites</value></data>
+  <data name="Favorite_AccessibilityAdd" xml:space="preserve"><value>Add room to favorites</value></data>
+  <data name="Favorite_ButtonSave" xml:space="preserve"><value>Save to favorites</value></data>
+  <data name="Favorite_ButtonRemove" xml:space="preserve"><value>Remove from favorites</value></data>
+  <data name="Favorite_TabDescription" xml:space="preserve"><value>Show my favorite rooms</value></data>
+  <data name="Favorite_TabCount_Format" xml:space="preserve"><value>Favorites ({0})</value></data>
+  <data name="G4_Profile_0" xml:space="preserve"><value>Hồ sơ</value></data>
+  <data name="G4_Profile_1" xml:space="preserve"><value>Quản lý thông tin tài khoản</value></data>
+  <data name="G4_Profile_2" xml:space="preserve"><value>Đổi ảnh đại diện</value></data>
+  <data name="G4_Profile_3" xml:space="preserve"><value>Thông tin cá nhân</value></data>
+  <data name="G4_Profile_4" xml:space="preserve"><value>Họ và tên</value></data>
+  <data name="G4_Profile_5" xml:space="preserve"><value>Nhập họ và tên</value></data>
+  <data name="G4_Profile_6" xml:space="preserve"><value>Số điện thoại</value></data>
+  <data name="G4_Profile_7" xml:space="preserve"><value>Ví dụ: 0912 345 678</value></data>
+  <data name="G4_Profile_8" xml:space="preserve"><value>Giới thiệu ngắn</value></data>
+  <data name="G4_Profile_9" xml:space="preserve"><value>Giới thiệu đôi chút về bản thân</value></data>
+  <data name="G4_Profile_10" xml:space="preserve"><value>Thông tin sinh viên</value></data>
+  <data name="G4_Profile_11" xml:space="preserve"><value>Mã sinh viên</value></data>
+  <data name="G4_Profile_12" xml:space="preserve"><value>Nhập mã sinh viên</value></data>
+  <data name="G4_Profile_13" xml:space="preserve"><value>Trường cao đẳng / đại học</value></data>
+  <data name="G4_Profile_14" xml:space="preserve"><value>Nhập tên trường</value></data>
+  <data name="G4_Profile_15" xml:space="preserve"><value>Khoa / ngành</value></data>
+  <data name="G4_Profile_16" xml:space="preserve"><value>Nhập khoa hoặc ngành</value></data>
+  <data name="G4_Profile_17" xml:space="preserve"><value>Ngân sách tối đa mỗi tháng</value></data>
+  <data name="G4_Profile_18" xml:space="preserve"><value>Ví dụ: 2500000</value></data>
+  <data name="G4_Profile_19" xml:space="preserve"><value>Thông tin chủ trọ</value></data>
+  <data name="G4_Profile_20" xml:space="preserve"><value>Tên doanh nghiệp / bất động sản</value></data>
+  <data name="G4_Profile_21" xml:space="preserve"><value>Nhập tên doanh nghiệp</value></data>
+  <data name="G4_Profile_22" xml:space="preserve"><value>Địa chỉ liên hệ</value></data>
+  <data name="G4_Profile_23" xml:space="preserve"><value>Nhập địa chỉ</value></data>
+  <data name="G4_Profile_24" xml:space="preserve"><value>Trạng thái xác minh</value></data>
+  <data name="G4_Profile_25" xml:space="preserve"><value>Thông tin quản trị viên</value></data>
+  <data name="G4_Profile_26" xml:space="preserve"><value>Mã nhân viên</value></data>
+  <data name="G4_Profile_27" xml:space="preserve"><value>Nhập mã nhân viên</value></data>
+  <data name="G4_Profile_28" xml:space="preserve"><value>Phòng ban</value></data>
+  <data name="G4_Profile_29" xml:space="preserve"><value>Nhập phòng ban</value></data>
+  <data name="G4_Profile_30" xml:space="preserve"><value>Chức danh</value></data>
+  <data name="G4_Profile_31" xml:space="preserve"><value>Nhập chức danh</value></data>
+  <data name="G4_Profile_32" xml:space="preserve"><value>Lưu thay đổi</value></data>
+  <data name="G4_Room_0" xml:space="preserve"><value>Danh sách phòng</value></data>
+  <data name="G4_Room_1" xml:space="preserve"><value>Báo cáo</value></data>
+  <data name="G4_Room_2" xml:space="preserve"><value>Quay lại danh sách phòng</value></data>
+  <data name="G4_Room_3" xml:space="preserve"><value>Thử lại</value></data>
+  <data name="G4_Room_4" xml:space="preserve"><value>Xem 360°</value></data>
+  <data name="G4_Room_5" xml:space="preserve"><value>Đã xác minh 100%</value></data>
+  <data name="G4_Room_6" xml:space="preserve"><value>Thông tin di chuyển</value></data>
+  <data name="G4_Room_7" xml:space="preserve"><value>Tìm địa điểm, sau đó chạm vào bản đồ để chọn điểm đến.</value></data>
+  <data name="G4_Room_8" xml:space="preserve"><value>Tìm địa điểm</value></data>
+  <data name="G4_Room_9" xml:space="preserve"><value>TIỀN THUÊ HÀNG THÁNG</value></data>
+  <data name="G4_Room_10" xml:space="preserve"><value>Diện tích</value></data>
+  <data name="G4_Room_11" xml:space="preserve"><value>Loại phòng</value></data>
+  <data name="G4_Room_12" xml:space="preserve"><value>Phòng ngủ</value></data>
+  <data name="G4_Room_13" xml:space="preserve"><value>Phòng tắm</value></data>
+  <data name="G4_Room_14" xml:space="preserve"><value>Mô tả</value></data>
+  <data name="G4_Room_15" xml:space="preserve"><value>Tiện nghi</value></data>
+  <data name="G4_Room_16" xml:space="preserve"><value>Nội quy</value></data>
+  <data name="G4_Room_17" xml:space="preserve"><value>Gọi chủ trọ</value></data>
+  <data name="G4_Room_18" xml:space="preserve"><value>Phòng tương tự gần ICTU</value></data>
+  <data name="G4_Room_19" xml:space="preserve"><value>Các phòng còn trống có giá và diện tích tương tự</value></data>
+  <data name="G4_Room_20" xml:space="preserve"><value>THANH TOÁN BAN ĐẦU</value></data>
+  <data name="G4_Room_21" xml:space="preserve"><value>(Tiền thuê + tiền đặt cọc)</value></data>
+  <data name="G4_ProfileStatus_0" xml:space="preserve"><value>Vui lòng đăng nhập để xem hồ sơ.</value></data>
+  <data name="G4_ProfileStatus_1" xml:space="preserve"><value>Không thể tải hồ sơ. Vui lòng thử lại.</value></data>
+  <data name="G4_ProfileStatus_2" xml:space="preserve"><value>Vui lòng đăng nhập trước khi chọn ảnh đại diện.</value></data>
+  <data name="G4_ProfileStatus_3" xml:space="preserve"><value>Tài khoản đã thay đổi. Hãy tải lại hồ sơ trước khi chọn ảnh.</value></data>
+  <data name="G4_ProfileStatus_4" xml:space="preserve"><value>Tài khoản đã thay đổi khi chọn ảnh. Ảnh đã chọn đã bị hủy.</value></data>
+  <data name="G4_ProfileStatus_5" xml:space="preserve"><value>Vui lòng chọn ảnh JPEG hoặc PNG.</value></data>
+  <data name="G4_ProfileStatus_6" xml:space="preserve"><value>Ảnh đại diện phải có dung lượng tối đa 1 MB.</value></data>
+  <data name="G4_ProfileStatus_7" xml:space="preserve"><value>Đã chọn ảnh. Lưu thay đổi để tải ảnh lên.</value></data>
+  <data name="G4_ProfileStatus_8" xml:space="preserve"><value>Không thể chọn ảnh đại diện.</value></data>
+  <data name="G4_ProfileStatus_9" xml:space="preserve"><value>Vui lòng nhập họ và tên.</value></data>
+  <data name="G4_ProfileStatus_10" xml:space="preserve"><value>Số điện thoại phải là số di động Việt Nam hợp lệ (ví dụ: 0912345678).</value></data>
+  <data name="G4_ProfileStatus_11" xml:space="preserve"><value>Ngân sách tối đa phải là một số hợp lệ.</value></data>
+  <data name="G4_ProfileStatus_12" xml:space="preserve"><value>Vui lòng đăng nhập lại trước khi lưu hồ sơ.</value></data>
+  <data name="G4_ProfileStatus_13" xml:space="preserve"><value>Tài khoản đã thay đổi. Hãy tải lại hồ sơ trước khi lưu.</value></data>
+  <data name="G4_ProfileStatus_14" xml:space="preserve"><value>Đã lưu hồ sơ thành công.</value></data>
+  <data name="G4_ProfileStatus_15" xml:space="preserve"><value>Không thể lưu hồ sơ. Hãy kiểm tra thông tin và thử lại.</value></data>
+  <data name="G4_RoomStatus_0" xml:space="preserve"><value>Chọn điểm đến để tính thông tin di chuyển.</value></data>
+  <data name="G4_RoomStatus_1" xml:space="preserve"><value>Chọn điểm đến trên bản đồ.</value></data>
+  <data name="G4_RoomStatus_2" xml:space="preserve"><value>Đang tính thời gian di chuyển...</value></data>
+  <data name="G4_RoomStatus_3" xml:space="preserve"><value>Không có vị trí. Không thể tính khoảng cách.</value></data>
+  <data name="G4_RoomStatus_4" xml:space="preserve"><value>Không có thời gian di chuyển</value></data>
+  <data name="G4_RoomStatus_5" xml:space="preserve"><value>Khoảng cách đường chim bay</value></data>
+  <data name="G4_RoomStatus_6" xml:space="preserve"><value>Khoảng cách theo đường đi</value></data>
+  <data name="G4_RoomStatus_7" xml:space="preserve"><value>Không thể tính thông tin di chuyển.</value></data>
+  <data name="G4_RoomStatus_8" xml:space="preserve"><value>Cần có mã phòng.</value></data>
+  <data name="G4_RoomStatus_9" xml:space="preserve"><value>Không tìm thấy phòng hoặc phòng đã bị xóa.</value></data>
+  <data name="G4_RoomStatus_10" xml:space="preserve"><value>Không thể tải chi tiết phòng. Hãy kiểm tra kết nối mạng và thử lại.</value></data>
+  <data name="G4_RoomStatus_11" xml:space="preserve"><value>Phòng này đã được thuê</value></data>
+  <data name="G4_RoomStatus_12" xml:space="preserve"><value>Tin đăng này không khả dụng</value></data>
+  <data name="G4_RoomStatus_13" xml:space="preserve"><value>Phòng này không còn trống. Xem các phòng tương tự bên dưới.</value></data>
+  <data name="G4_RoomStatus_14" xml:space="preserve"><value>Tin đăng tạm thời không khả dụng. Xem các phòng tương tự bên dưới.</value></data>
+  <data name="G4_RoomStatus_15" xml:space="preserve"><value>Không có thông tin liên hệ</value></data>
+  <data name="G4_RoomStatus_16" xml:space="preserve"><value>Chưa chọn điểm đến</value></data>
+  <data name="Profile_NameNotProvided" xml:space="preserve"><value>Chưa cung cấp họ tên</value></data>
+  <data name="Profile_VerificationNotSubmitted" xml:space="preserve"><value>Chưa gửi xác minh</value></data>
+  <data name="RoomTravel_DestinationFormat" xml:space="preserve"><value>Điểm đến: {0}, {1}</value></data>
+  <data name="RoomTravel_DrivingMinutesFormat" xml:space="preserve"><value>~{0} phút lái xe</value></data>
+  <data name="RoomDialog_0" xml:space="preserve"><value>Sắp ra mắt</value></data>
+  <data name="RoomDialog_1" xml:space="preserve"><value>Chức năng đặt lịch xem phòng hiện chưa khả dụng.</value></data>
+  <data name="RoomDialog_2" xml:space="preserve"><value>Đồng ý</value></data>
+  <data name="RoomDialog_3" xml:space="preserve"><value>Cần đăng nhập</value></data>
+  <data name="RoomDialog_4" xml:space="preserve"><value>Vui lòng đăng nhập để báo cáo tin đăng này.</value></data>
+  <data name="RoomDialog_5" xml:space="preserve"><value>Đăng nhập</value></data>
+  <data name="RoomDialog_6" xml:space="preserve"><value>Hủy</value></data>
+  <data name="RoomDialog_7" xml:space="preserve"><value>Đã gửi báo cáo</value></data>
+  <data name="RoomDialog_8" xml:space="preserve"><value>Cảm ơn bạn. Báo cáo đã được gửi để kiểm duyệt.</value></data>
+  <data name="RoomDialog_9" xml:space="preserve"><value>Không thể gửi báo cáo</value></data>
+  <data name="RoomDialog_10" xml:space="preserve"><value>Hiện không thể gửi báo cáo. Vui lòng thử lại.</value></data>
+  <data name="Room_ActionSchedule" xml:space="preserve"><value>Đặt lịch xem phòng</value></data>
+  <data name="Room_ActionUnavailable" xml:space="preserve"><value>Phòng không khả dụng</value></data>
+  <data name="RoomMap_0" xml:space="preserve"><value>Nền tảng này không hỗ trợ chọn vị trí trên bản đồ.</value></data>
+  <data name="RoomMap_1" xml:space="preserve"><value>Đang tìm kiếm...</value></data>
+  <data name="RoomMap_2" xml:space="preserve"><value>Không tìm thấy địa điểm phù hợp. Di chuyển bản đồ và chạm để chọn vị trí.</value></data>
+  <data name="RoomMap_3" xml:space="preserve"><value>Chạm vào bản đồ để chọn điểm đến.</value></data>
+  <data name="RoomMap_4" xml:space="preserve"><value>Không thể tìm kiếm. Di chuyển bản đồ và chạm để chọn vị trí.</value></data>
+  <data name="RoomMap_5" xml:space="preserve"><value>Không có vị trí phòng.</value></data>
+  <data name="RoomMap_6" xml:space="preserve"><value>Phòng</value></data>
+  <data name="RoomMap_7" xml:space="preserve"><value>Điểm đến</value></data>
+  <data name="RoomMap_8" xml:space="preserve"><value>Đã chọn điểm đến.</value></data>
+  <data name="Profile_RoleStudent" xml:space="preserve"><value>Sinh viên</value></data>
+  <data name="Profile_RoleLandlord" xml:space="preserve"><value>Chủ trọ</value></data>
+  <data name="Profile_RoleAdmin" xml:space="preserve"><value>Quản trị viên</value></data>
+  <data name="Profile_ChoosePhoto" xml:space="preserve"><value>Chọn ảnh đại diện</value></data>
+  <data name="Room_PriceFormat" xml:space="preserve"><value>{0:N0} ₫/tháng</value></data>
+  <data name="Room_DepositFormat" xml:space="preserve"><value>Tiền cọc: {0}</value></data>
+  <data name="Room_BedroomsFormat" xml:space="preserve"><value>{0} phòng ngủ</value></data>
+  <data name="Room_BathroomsFormat" xml:space="preserve"><value>{0} phòng tắm</value></data>
+  <data name="Room_UpdatedFormat" xml:space="preserve"><value>Cập nhật: {0:dd/MM/yyyy}</value></data>
+  <data name="Room_NoRatings" xml:space="preserve"><value>Chưa có đánh giá</value></data>
+  <data name="Room_NotProvided" xml:space="preserve"><value>Chưa cung cấp</value></data>
+  <data name="Room_LandlordUnavailable" xml:space="preserve"><value>Không có thông tin chủ trọ</value></data>
 </root>

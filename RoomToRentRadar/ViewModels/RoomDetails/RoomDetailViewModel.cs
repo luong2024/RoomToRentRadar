@@ -1,8 +1,10 @@
+using System.ComponentModel;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
-using System.Globalization;
 using RoomToRentRadar.Core.Constants;
 using RoomToRentRadar.Core.Interfaces;
+using RoomToRentRadar.Core.Localization;
+using RoomToRentRadar.Core.Models.Authentication;
 using RoomToRentRadar.Models.RoomDetails;
 using RoomToRentRadar.Services.RoomDetails;
 using RoomToRentRadar.Services.RoomGallery;
@@ -18,40 +20,29 @@ public partial class RoomDetailViewModel : ObservableObject, IQueryAttributable
     private readonly IErrorHandler _errorHandler;
     private readonly IAuthenticationSessionService _sessionService;
     private readonly Func<string, Task>? _navigateAsync;
+    private readonly INavigationService _navigationService;
     private readonly Func<string, string, string, string?, Task<bool>>? _displayAlertAsync;
-    private readonly IFavouritesService? _favouritesService;
+    private readonly IFavouriteIdsReader _favouriteIdsReader;
     private readonly IFavoriteFeedbackService? _favoriteFeedbackService;
+    private readonly IFavouritesCoordinator _favouritesCoordinator;
     private readonly IListingReportService? _listingReportService;
     private readonly Func<string, string, Task<ReportListingDialogResult?>>? _openReportDialogAsync;
     private CancellationTokenSource? _loadCts;
-    private CancellationTokenSource? _travelCts;
-    private readonly ITravelTimeService? _travelTimeService;
-    private bool _travelPageActive = true;
+    private readonly RoomTravelViewModel _travel;
+    private CancellationTokenSource? _houseRulesHistoryCts;
+    private CancellationTokenSource? _houseRulesSaveCts;
+    private CancellationTokenSource? _reportCts;
 
     public RoomGalleryViewModel Gallery { get; }
 
-    [ObservableProperty] public partial string DestinationLatitude { get; set; } = string.Empty;
-    [ObservableProperty] public partial string DestinationLongitude { get; set; } = string.Empty;
-    [ObservableProperty] public partial bool IsTravelInfoLoading { get; set; }
-    [ObservableProperty] public partial string TravelInfoMessage { get; set; } = "Choose a destination to calculate travel information.";
-    [ObservableProperty] public partial string DistanceText { get; set; } = string.Empty;
-    [ObservableProperty] public partial string TravelTimeText { get; set; } = string.Empty;
-
-    partial void OnDestinationLatitudeChanged(string value) => CancelTravelInfo();
-    partial void OnDestinationLongitudeChanged(string value) => CancelTravelInfo();
-
-    public string DestinationCoordinates =>
-        string.IsNullOrEmpty(DestinationLatitude) || string.IsNullOrEmpty(DestinationLongitude)
-            ? "No destination selected"
-            : $"Destination: {DestinationLatitude}, {DestinationLongitude}";
-
-    public async Task SelectDestinationAsync(double latitude, double longitude)
-    {
-        DestinationLatitude = latitude.ToString("F6", CultureInfo.InvariantCulture);
-        DestinationLongitude = longitude.ToString("F6", CultureInfo.InvariantCulture);
-        OnPropertyChanged(nameof(DestinationCoordinates));
-        await LoadTravelInfoAsync();
-    }
+    public string DestinationLatitude { get => _travel.DestinationLatitude; set => _travel.DestinationLatitude = value; }
+    public string DestinationLongitude { get => _travel.DestinationLongitude; set => _travel.DestinationLongitude = value; }
+    public bool IsTravelInfoLoading { get => _travel.IsTravelInfoLoading; set => _travel.IsTravelInfoLoading = value; }
+    public string TravelInfoMessage { get => _travel.TravelInfoMessage; set => _travel.TravelInfoMessage = value; }
+    public string DistanceText { get => _travel.DistanceText; set => _travel.DistanceText = value; }
+    public string TravelTimeText { get => _travel.TravelTimeText; set => _travel.TravelTimeText = value; }
+    public string DestinationCoordinates => _travel.DestinationCoordinates;
+    public Task SelectDestinationAsync(double latitude, double longitude) => _travel.SelectDestinationAsync(latitude, longitude);
     private (string RoomId, long SessionEpoch, Guid? UserId)? _loadedFavoriteStatus;
 
     [ObservableProperty]
@@ -84,10 +75,12 @@ public partial class RoomDetailViewModel : ObservableObject, IQueryAttributable
     public partial string FavoriteErrorMessage { get; set; } = string.Empty;
 
     public bool CanToggleFavorite =>
-        !IsBusy && !IsFavoriteBusy && _favouritesService is not null && Room is { } room &&
+        !IsBusy && !IsFavoriteBusy && Room is { } room &&
         (!_sessionService.IsAuthenticated || HasCurrentFavoriteStatus(room.Id));
     public bool HasFavoriteError => !string.IsNullOrWhiteSpace(FavoriteErrorMessage);
-    public string FavoriteAccessibilityText => IsFavorite ? "Remove room from favorites" : "Add room to favorites";
+    public string FavoriteAccessibilityText => IsFavorite
+        ? LocalizationResourceManager.Instance["Favorite_AccessibilityRemove"]
+        : LocalizationResourceManager.Instance["Favorite_AccessibilityAdd"];
 
     partial void OnIsFavoriteChanged(bool value) => OnPropertyChanged(nameof(FavoriteAccessibilityText));
     partial void OnIsFavoriteBusyChanged(bool value) => OnPropertyChanged(nameof(CanToggleFavorite));
@@ -96,6 +89,15 @@ public partial class RoomDetailViewModel : ObservableObject, IQueryAttributable
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(CanToggleFavorite))]
     [NotifyPropertyChangedFor(nameof(CanReportListing))]
+    [NotifyPropertyChangedFor(nameof(BookButtonText))]
+    [NotifyPropertyChangedFor(nameof(RoomPriceDisplay))]
+    [NotifyPropertyChangedFor(nameof(RoomDepositDisplay))]
+    [NotifyPropertyChangedFor(nameof(RoomBedroomsDisplay))]
+    [NotifyPropertyChangedFor(nameof(RoomBathroomsDisplay))]
+    [NotifyPropertyChangedFor(nameof(RoomUpdatedDisplay))]
+    [NotifyPropertyChangedFor(nameof(RoomRatingDisplay))]
+    [NotifyPropertyChangedFor(nameof(RoomTotalDisplay))]
+    [NotifyPropertyChangedFor(nameof(LandlordNameDisplay))]
     public partial RoomDetailModel? Room { get; set; }
 
     [ObservableProperty]
@@ -113,6 +115,46 @@ public partial class RoomDetailViewModel : ObservableObject, IQueryAttributable
     [ObservableProperty]
     public partial List<SimilarRoomModel> SimilarRooms { get; set; } = [];
 
+    [ObservableProperty]
+    public partial RoomHouseRulesModel? HouseRules { get; set; }
+
+    [ObservableProperty]
+    public partial List<HouseRulesVersionModel> HouseRulesHistory { get; set; } = [];
+
+    [ObservableProperty]
+    public partial bool IsHouseRulesHistoryVisible { get; set; }
+
+    [ObservableProperty]
+    public partial bool IsLoadingHistory { get; set; }
+
+    [ObservableProperty]
+    public partial bool IsEditHouseRulesVisible { get; set; }
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(CanSaveHouseRules))]
+    public partial bool IsSavingHouseRules { get; set; }
+
+    [ObservableProperty]
+    public partial string HouseRulesEditError { get; set; } = string.Empty;
+
+    [ObservableProperty]
+    public partial string EditQuietHours { get; set; } = string.Empty;
+
+    [ObservableProperty]
+    public partial string EditGuestPolicy { get; set; } = string.Empty;
+
+    [ObservableProperty]
+    public partial string EditCookingRules { get; set; } = string.Empty;
+
+    [ObservableProperty]
+    public partial string EditParkingRules { get; set; } = string.Empty;
+
+    [ObservableProperty]
+    public partial string EditAdditionalRulesText { get; set; } = string.Empty;
+
+    [ObservableProperty]
+    public partial string EditChangeNote { get; set; } = string.Empty;
+
     public bool HasRoom => Room is not null;
     public bool IsLoadStateVisible => IsNotFound || HasLoadError;
 
@@ -122,28 +164,69 @@ public partial class RoomDetailViewModel : ObservableObject, IQueryAttributable
     public bool IsUnavailable => Room?.Status == ListingStatus.Unavailable;
     public bool IsAddressHidden => !IsAvailable;
     public bool CanBookOrContact => IsAvailable;
+    public string BookButtonText => LocalizationResourceManager.Instance[CanBookOrContact ? "Room_ActionSchedule" : "Room_ActionUnavailable"];
+    public string RoomPriceDisplay => Room is null ? string.Empty : string.Format(LocalizationResourceManager.Instance["Room_PriceFormat"], Room.Price);
+    public string RoomDepositDisplay => Room is null ? string.Empty : string.Format(LocalizationResourceManager.Instance["Room_DepositFormat"], Room.Deposit is decimal deposit ? $"{deposit:N0} ₫" : LocalizationResourceManager.Instance["Room_NotProvided"]);
+    public string RoomBedroomsDisplay => Room?.Bedrooms is int count ? string.Format(LocalizationResourceManager.Instance["Room_BedroomsFormat"], count) : string.Empty;
+    public string RoomBathroomsDisplay => Room?.Bathrooms is int count ? string.Format(LocalizationResourceManager.Instance["Room_BathroomsFormat"], count) : string.Empty;
+    public string RoomUpdatedDisplay => Room?.LastUpdated is DateTime updated ? string.Format(LocalizationResourceManager.Instance["Room_UpdatedFormat"], updated) : string.Empty;
+    public string RoomRatingDisplay => Room?.Rating is double rating ? rating.ToString("0.0") : LocalizationResourceManager.Instance["Room_NoRatings"];
+    public string RoomTotalDisplay => Room?.TotalPackage is decimal total ? $"{total:N0} ₫" : LocalizationResourceManager.Instance["Room_NotProvided"];
     public bool ShowSimilarRooms => IsRented || IsUnavailable;
     public string ListingStatusTitle => IsRented
-        ? "This room has been rented"
+        ? LocalizationResourceManager.Instance["G4_RoomStatus_11"]
         : IsUnavailable
-            ? "This listing is unavailable"
+            ? LocalizationResourceManager.Instance["G4_RoomStatus_12"]
             : string.Empty;
     public string ListingStatusMessage => Room?.UnavailableMessage ?? (IsRented
-        ? "This room is no longer available. Browse similar available rooms below."
-        : "This listing is temporarily unavailable. Browse similar available rooms below.");
+        ? LocalizationResourceManager.Instance["G4_RoomStatus_13"]
+        : LocalizationResourceManager.Instance["G4_RoomStatus_14"]);
 
     public bool HasLandlordContact => !string.IsNullOrWhiteSpace(Room?.LandlordPhone)
         && !Room.LandlordPhone.StartsWith("***", StringComparison.Ordinal);
     public bool CanCallLandlord => IsAvailable && HasLandlordContact;
-    public string DisplayPhoneNumber => Room?.LandlordPhone ?? "Contact information is unavailable";
+    public string DisplayPhoneNumber => Room?.LandlordPhone ?? LocalizationResourceManager.Instance["G4_RoomStatus_15"];
+    public string LandlordNameDisplay => string.IsNullOrWhiteSpace(Room?.LandlordName) || Room.LandlordName == "Landlord information unavailable"
+        ? LocalizationResourceManager.Instance["Room_LandlordUnavailable"] : Room.LandlordName;
+
+    // House Rules & Versioning (US11)
+    public bool HasStructuredHouseRules => HouseRules is not null && !HouseRules.IsLegacyFallback;
+    public bool ShowLegacyHouseRulesFallback =>
+        !HasStructuredHouseRules && ((HouseRules?.AdditionalRules.Count ?? 0) > 0 || (Room?.HouseRules.Count ?? 0) > 0);
+    public bool ShowEmptyHouseRulesState => !HasStructuredHouseRules && !ShowLegacyHouseRulesFallback;
+    public string HouseRulesVersionText => HouseRules?.VersionBadgeText ?? "Legacy";
+    public string HouseRulesSubtitleText => HasStructuredHouseRules
+        ? HouseRules!.NaturalStatusText
+        : "Building & living guidelines";
+    public bool CanViewHouseRulesHistory => HasStructuredHouseRules;
+    public bool HasHouseRulesHistory => HouseRulesHistory.Count > 0;
+    public bool HasHouseRulesEditError => !string.IsNullOrWhiteSpace(HouseRulesEditError);
+    public bool CanSaveHouseRules => !IsSavingHouseRules;
+    public bool CanEditHouseRules
+    {
+        get
+        {
+            var user = _sessionService.CurrentUser;
+            if (user is null || Room is null)
+            {
+                return false;
+            }
+
+            return string.Equals(user.Role, UserRoleConstants.Landlord, StringComparison.OrdinalIgnoreCase)
+                && HouseRules?.LandlordId is Guid landlordId
+                && landlordId != Guid.Empty
+                && landlordId == user.Id;
+        }
+    }
 
     public RoomDetailViewModel(
         IRoomDetailService roomDetailService,
         IErrorHandler errorHandler,
         IAuthenticationSessionService sessionService,
+        IFavouritesCoordinator favouritesCoordinator,
+        IFavouriteIdsReader favouritesService,
         Func<string, Task>? navigateAsync = null,
         Func<string, string, string, string?, Task<bool>>? displayAlertAsync = null,
-        IFavouritesService? favouritesService = null,
         IFavoriteFeedbackService? favoriteFeedbackService = null,
         IListingReportService? listingReportService = null,
         Func<string, string, Task<ReportListingDialogResult?>>? openReportDialogAsync = null,
@@ -155,85 +238,79 @@ public partial class RoomDetailViewModel : ObservableObject, IQueryAttributable
         _roomDetailService = roomDetailService ?? throw new ArgumentNullException(nameof(roomDetailService));
         _errorHandler = errorHandler ?? throw new ArgumentNullException(nameof(errorHandler));
         _sessionService = sessionService ?? throw new ArgumentNullException(nameof(sessionService));
+        _favouritesCoordinator = favouritesCoordinator ?? throw new ArgumentNullException(nameof(favouritesCoordinator));
         _navigateAsync = navigateAsync;
+        _navigationService = navigationService ?? new ShellNavigationService();
         _displayAlertAsync = displayAlertAsync;
-        _favouritesService = favouritesService;
+        _favouriteIdsReader = favouritesService ?? throw new ArgumentNullException(nameof(favouritesService));
         _favoriteFeedbackService = favoriteFeedbackService;
         _listingReportService = listingReportService;
         _openReportDialogAsync = openReportDialogAsync;
-        _travelTimeService = travelTimeService;
+        _travel = new RoomTravelViewModel(() => Room, _errorHandler, travelTimeService);
+        _travel.PropertyChanging += (_, args) => OnPropertyChanging(args.PropertyName);
+        _travel.PropertyChanged += (_, args) => OnPropertyChanged(args.PropertyName);
         Gallery = galleryViewModel ?? new RoomGalleryViewModel(
-            navigationService ?? new ShellNavigationService(),
+            _navigationService,
             roomGalleryService);
+
+        SubscribeToChanges(sessionService);
     }
 
-    public void CancelTravelInfo()
+    private void SubscribeToChanges(IAuthenticationSessionService sessionService)
     {
-        var previous = Interlocked.Exchange(ref _travelCts, null);
-        previous?.Cancel();
-        IsTravelInfoLoading = false;
-        DistanceText = string.Empty;
-        TravelTimeText = string.Empty;
-        TravelInfoMessage = "Choose a destination on the map.";
+        var weakViewModel = new WeakReference<RoomDetailViewModel>(this);
+
+        EventHandler<AuthUser?>? currentUserChangedHandler = null;
+        currentUserChangedHandler = (_, _) =>
+        {
+            if (weakViewModel.TryGetTarget(out var viewModel))
+            {
+                viewModel.OnPropertyChanged(nameof(CanEditHouseRules));
+            }
+            else
+            {
+                sessionService.CurrentUserChanged -= currentUserChangedHandler;
+            }
+        };
+        sessionService.CurrentUserChanged += currentUserChangedHandler;
+
+        PropertyChangedEventHandler? localizationHandler = null;
+        localizationHandler = (_, args) =>
+        {
+            if (weakViewModel.TryGetTarget(out var viewModel))
+            {
+                if (string.Equals(args.PropertyName, nameof(LocalizationResourceManager.CurrentCulture), StringComparison.Ordinal))
+                {
+                    viewModel.OnPropertyChanged(nameof(FavoriteAccessibilityText));
+                    viewModel.OnPropertyChanged(nameof(DestinationCoordinates));
+                    viewModel.OnPropertyChanged(nameof(ListingStatusTitle));
+                    viewModel.OnPropertyChanged(nameof(ListingStatusMessage));
+                    viewModel.OnPropertyChanged(nameof(DisplayPhoneNumber));
+                    viewModel.OnPropertyChanged(nameof(BookButtonText));
+                    viewModel.OnPropertyChanged(nameof(RoomPriceDisplay));
+                    viewModel.OnPropertyChanged(nameof(RoomDepositDisplay));
+                    viewModel.OnPropertyChanged(nameof(RoomBedroomsDisplay));
+                    viewModel.OnPropertyChanged(nameof(RoomBathroomsDisplay));
+                    viewModel.OnPropertyChanged(nameof(RoomUpdatedDisplay));
+                    viewModel.OnPropertyChanged(nameof(RoomRatingDisplay));
+                    viewModel.OnPropertyChanged(nameof(RoomTotalDisplay));
+                    viewModel.OnPropertyChanged(nameof(LandlordNameDisplay));
+                }
+            }
+            else
+            {
+                LocalizationResourceManager.Instance.PropertyChanged -= localizationHandler;
+            }
+        };
+        LocalizationResourceManager.Instance.PropertyChanged += localizationHandler;
     }
 
-    public void PauseTravelInfo()
-    {
-        _travelPageActive = false;
-        CancelTravelInfo();
-    }
-
-    public void ResumeTravelInfo() => _travelPageActive = true;
+    public void CancelTravelInfo() => _travel.CancelTravelInfo();
+    public void PauseTravelInfo() => _travel.PauseTravelInfo();
+    public void ResumeTravelInfo() => _travel.ResumeTravelInfo();
 
     [RelayCommand(AllowConcurrentExecutions = true)]
-    public async Task LoadTravelInfoAsync()
-    {
-        CancelTravelInfo();
-        var room = Room;
-        if (room is null || _travelTimeService is null ||
-            !double.TryParse(DestinationLatitude, NumberStyles.Float, CultureInfo.InvariantCulture, out var lat) ||
-            !double.TryParse(DestinationLongitude, NumberStyles.Float, CultureInfo.InvariantCulture, out var lon))
-        {
-            TravelInfoMessage = "Choose a destination on the map.";
-            return;
-        }
-
-        var current = new CancellationTokenSource();
-        _travelCts = current;
-        IsTravelInfoLoading = true;
-        TravelInfoMessage = "Calculating travel time...";
-        try
-        {
-            var info = await _travelTimeService.GetAsync(room.Id, room.Latitude, room.Longitude, lat, lon, current.Token);
-            if (current.IsCancellationRequested || !ReferenceEquals(_travelCts, current) || !ReferenceEquals(Room, room)) return;
-            if (info is null)
-            {
-                TravelInfoMessage = "Location unavailable. Unable to calculate distance.";
-                return;
-            }
-            DistanceText = $"{info.DistanceKm:0.0} km";
-            TravelTimeText = info.IsFallback ? "Travel time unavailable" : $"~{info.DurationMinutes} min driving";
-            TravelInfoMessage = info.IsFallback ? "Straight-line distance" : "Driving route distance";
-        }
-        catch (OperationCanceledException) when (current.IsCancellationRequested) { }
-        catch (Exception ex)
-        {
-            if (ReferenceEquals(_travelCts, current))
-            {
-                TravelInfoMessage = "Unable to calculate travel information.";
-                _errorHandler.HandleError(ex);
-            }
-        }
-        finally
-        {
-            if (ReferenceEquals(_travelCts, current))
-            {
-                _travelCts = null;
-                IsTravelInfoLoading = false;
-            }
-            current.Dispose();
-        }
-    }
+    public Task LoadTravelInfoAsync() => _travel.LoadTravelInfoAsync();
 
     public void ApplyQueryAttributes(IDictionary<string, object> query)
     {
@@ -260,6 +337,11 @@ public partial class RoomDetailViewModel : ObservableObject, IQueryAttributable
     public async Task LoadRoomDetailsAsync()
     {
         CancelTravelInfo();
+        CancelPendingHouseRulesOperations();
+        ResetHouseRulesUiState();
+        Interlocked.Exchange(ref _reportCts, null)?.Cancel();
+        IsReportSubmitting = false;
+        HasSubmittedReport = false;
         var currentCts = new CancellationTokenSource();
         var previousCts = Interlocked.Exchange(ref _loadCts, currentCts);
         previousCts?.Cancel();
@@ -272,7 +354,7 @@ public partial class RoomDetailViewModel : ObservableObject, IQueryAttributable
             SimilarRooms = [];
             IsNotFound = true;
             HasLoadError = false;
-            StatusMessage = "A room ID is required.";
+            StatusMessage = LocalizationResourceManager.Instance["G4_RoomStatus_8"];
             NotifyStatusPropertiesChanged();
             if (ReferenceEquals(_loadCts, currentCts))
             {
@@ -289,6 +371,8 @@ public partial class RoomDetailViewModel : ObservableObject, IQueryAttributable
         {
             IsBusy = true;
             Room = null;
+            HouseRules = null;
+            HouseRulesHistory = [];
             Gallery.Reset();
             IsNotFound = false;
             HasLoadError = false;
@@ -309,7 +393,7 @@ public partial class RoomDetailViewModel : ObservableObject, IQueryAttributable
                 SimilarRooms = [];
                 IsNotFound = true;
                 HasLoadError = false;
-                StatusMessage = "This room was not found or has been removed.";
+                StatusMessage = LocalizationResourceManager.Instance["G4_RoomStatus_9"];
                 NotifyStatusPropertiesChanged();
                 return;
             }
@@ -319,13 +403,13 @@ public partial class RoomDetailViewModel : ObservableObject, IQueryAttributable
             IsFavorite = false;
             FavoriteErrorMessage = string.Empty;
             HasSubmittedReport = false;
-            if (_sessionService.IsAuthenticated && _favouritesService is not null)
+            if (_sessionService.IsAuthenticated)
             {
                 var sessionEpoch = _sessionService.SessionEpoch;
                 var userId = _sessionService.CurrentUser?.Id;
                 try
                 {
-                    var favouriteIds = await _favouritesService.GetMyFavouriteIdsAsync(token);
+                    var favouriteIds = await _favouriteIdsReader.GetMyFavouriteIdsAsync(token);
                     token.ThrowIfCancellationRequested();
                     if (!ReferenceEquals(_loadCts, currentCts) || RoomId != roomId || !ReferenceEquals(Room, room))
                     {
@@ -342,18 +426,55 @@ public partial class RoomDetailViewModel : ObservableObject, IQueryAttributable
                     if (ReferenceEquals(_loadCts, currentCts) && RoomId == roomId && ReferenceEquals(Room, room) &&
                         IsCurrentFavoriteSession(sessionEpoch, userId) && !HasCurrentFavoriteStatus(room.Id))
                     {
-                        FavoriteErrorMessage = "Unable to load favorite status. Reopen this room to try again.";
+                        FavoriteErrorMessage = LocalizationResourceManager.Instance["Favorite_StatusLoadError"];
                         _errorHandler.HandleError(ex);
                     }
                 }
 
                 if (_sessionService.IsAuthenticated && !IsCurrentFavoriteSession(sessionEpoch, userId) && !HasCurrentFavoriteStatus(room.Id))
                 {
-                    FavoriteErrorMessage = "Sign-in session changed. Reopen this room to load favorite status.";
+                    FavoriteErrorMessage = LocalizationResourceManager.Instance["Favorite_SessionChanged"];
                 }
             }
             IsNotFound = false;
             HasLoadError = false;
+
+            if (room.StructuredHouseRules is not null)
+            {
+                HouseRules = room.StructuredHouseRules;
+            }
+            else
+            {
+                try
+                {
+                    var loadedHouseRules = await _roomDetailService.GetHouseRulesAsync(room.Id, token);
+                    token.ThrowIfCancellationRequested();
+                    if (!ReferenceEquals(_loadCts, currentCts) || RoomId != roomId || !ReferenceEquals(Room, room))
+                    {
+                        return;
+                    }
+
+                    HouseRules = loadedHouseRules;
+                }
+                catch (OperationCanceledException) when (token.IsCancellationRequested)
+                {
+                    throw;
+                }
+                catch
+                {
+                    if (!ReferenceEquals(_loadCts, currentCts) || RoomId != roomId || !ReferenceEquals(Room, room))
+                    {
+                        return;
+                    }
+
+                    HouseRules = null;
+                }
+            }
+
+            if (token.IsCancellationRequested || !ReferenceEquals(_loadCts, currentCts) || RoomId != roomId || !ReferenceEquals(Room, room))
+            {
+                return;
+            }
 
             // Refresh computed properties
             NotifyStatusPropertiesChanged();
@@ -362,7 +483,7 @@ public partial class RoomDetailViewModel : ObservableObject, IQueryAttributable
             SimilarRooms = room.SimilarRooms ?? [];
 
             await Gallery.LoadAsync(room.Id, IsAvailable, room.ImageUrls, room.Title, token);
-            if (_travelPageActive) await LoadTravelInfoAsync();
+            if (_travel.IsPageActive) await LoadTravelInfoAsync();
         }
         catch (OperationCanceledException) when (token.IsCancellationRequested)
         {
@@ -376,7 +497,7 @@ public partial class RoomDetailViewModel : ObservableObject, IQueryAttributable
                 SimilarRooms = [];
                 IsNotFound = false;
                 HasLoadError = true;
-                StatusMessage = "Unable to load room details. Check your network connection and try again.";
+                StatusMessage = LocalizationResourceManager.Instance["G4_RoomStatus_10"];
                 _errorHandler.HandleError(ex);
                 NotifyStatusPropertiesChanged();
             }
@@ -396,25 +517,23 @@ public partial class RoomDetailViewModel : ObservableObject, IQueryAttributable
     [RelayCommand(AllowConcurrentExecutions = false)]
     public async Task ToggleFavoriteAsync()
     {
-        if (!CanToggleFavorite || Room is not { } room || _favouritesService is null)
+        if (!CanToggleFavorite || Room is not { } room)
         {
             return;
         }
         if (!_sessionService.IsAuthenticated)
         {
-            FavoriteErrorMessage = "Sign in to save favorite rooms.";
+            FavoriteErrorMessage = LocalizationResourceManager.Instance["Favorite_SignIn"];
             return;
         }
-        var sessionEpoch = _sessionService.SessionEpoch;
-        var userId = _sessionService.CurrentUser?.Id;
+        var session = _favouritesCoordinator.CaptureSession();
         FavoriteErrorMessage = string.Empty;
         IsFavoriteBusy = true;
         try
         {
             if (IsFavorite)
             {
-                await _favouritesService.RemoveFavouriteAsync(room.Id);
-                if (!IsCurrentFavoriteSession(sessionEpoch, userId))
+                if (!await _favouritesCoordinator.SetFavouriteAsync(room.Id, false, session))
                 {
                     return;
                 }
@@ -424,18 +543,18 @@ public partial class RoomDetailViewModel : ObservableObject, IQueryAttributable
                     IsFavorite = false;
                 }
 
-                if (_favoriteFeedbackService is not null && userId is Guid removedByUserId)
+                if (_favoriteFeedbackService is not null && session.UserId is Guid)
                 {
                     await _favoriteFeedbackService.ShowUndoAsync(
-                        $"Removed {room.Title} from favorites",
-                        "Undo",
-                        () => RestoreFavouriteAsync(room, sessionEpoch, removedByUserId));
+                        string.Format(LocalizationResourceManager.Instance.CurrentCulture,
+                            LocalizationResourceManager.Instance["Favorite_Removed_Format"], room.Title),
+                        LocalizationResourceManager.Instance["Favorite_Undo"],
+                        () => RestoreFavouriteAsync(room, session));
                 }
             }
             else
             {
-                await _favouritesService.AddFavouriteAsync(room.Id);
-                if (IsCurrentFavoriteSession(sessionEpoch, userId) && Room?.Id == room.Id)
+                if (await _favouritesCoordinator.SetFavouriteAsync(room.Id, true, session) && Room?.Id == room.Id)
                 {
                     IsFavorite = true;
                 }
@@ -443,7 +562,7 @@ public partial class RoomDetailViewModel : ObservableObject, IQueryAttributable
         }
         catch (Exception ex)
         {
-            FavoriteErrorMessage = "Unable to update favorites. Please try again.";
+            FavoriteErrorMessage = LocalizationResourceManager.Instance["Favorite_UpdateError"];
             _errorHandler.HandleError(ex);
         }
         finally
@@ -453,9 +572,7 @@ public partial class RoomDetailViewModel : ObservableObject, IQueryAttributable
     }
 
     private bool IsCurrentFavoriteSession(long sessionEpoch, Guid? userId) =>
-        _sessionService.IsAuthenticated
-        && _sessionService.SessionEpoch == sessionEpoch
-        && _sessionService.CurrentUser?.Id == userId;
+        _favouritesCoordinator.IsCurrentSession(new FavouriteSessionStamp(sessionEpoch, userId));
 
     private bool HasCurrentFavoriteStatus(string roomId) =>
         _loadedFavoriteStatus is { } status &&
@@ -469,35 +586,35 @@ public partial class RoomDetailViewModel : ObservableObject, IQueryAttributable
         OnPropertyChanged(nameof(CanToggleFavorite));
     }
 
-    private async Task RestoreFavouriteAsync(RoomDetailModel room, long sessionEpoch, Guid userId)
+    private async Task RestoreFavouriteAsync(RoomDetailModel room, FavouriteSessionStamp session)
     {
-        if (_favouritesService is null || !IsCurrentFavoriteSession(sessionEpoch, userId) || IsFavoriteBusy)
+        if (!_favouritesCoordinator.IsCurrentSession(session) || IsFavoriteBusy || _favouritesCoordinator.IsMutationInFlight(room.Id))
         {
             return;
         }
         IsFavoriteBusy = true;
         try
         {
-            await _favouritesService.AddFavouriteAsync(room.Id);
-            if (!IsCurrentFavoriteSession(sessionEpoch, userId))
+            if (!await _favouritesCoordinator.SetFavouriteAsync(room.Id, true, session))
             {
                 return;
             }
 
             if (Room?.Id == room.Id)
             {
-                SetFavoriteStatus(room.Id, sessionEpoch, userId, true);
+                SetFavoriteStatus(room.Id, session.Epoch, session.UserId, true);
                 FavoriteErrorMessage = string.Empty;
             }
 
             if (_favoriteFeedbackService is not null)
             {
-                await _favoriteFeedbackService.ShowMessageAsync($"Restored {room.Title} to favorites");
+                await _favoriteFeedbackService.ShowMessageAsync(string.Format(LocalizationResourceManager.Instance.CurrentCulture,
+                    LocalizationResourceManager.Instance["Favorite_Restored_Format"], room.Title));
             }
         }
         catch (Exception ex)
         {
-            FavoriteErrorMessage = "Unable to restore this favorite. Please try again.";
+            FavoriteErrorMessage = LocalizationResourceManager.Instance["Favorite_RestoreError"];
             _errorHandler.HandleError(ex);
         }
         finally
@@ -534,9 +651,9 @@ public partial class RoomDetailViewModel : ObservableObject, IQueryAttributable
         }
 
         await DisplayAlertAsync(
-            "Coming Soon",
-            "Viewing appointment scheduling is not available yet.",
-            "OK",
+            LocalizationResourceManager.Instance["RoomDialog_0"],
+            LocalizationResourceManager.Instance["RoomDialog_1"],
+            LocalizationResourceManager.Instance["RoomDialog_2"],
             null);
     }
 
@@ -549,18 +666,7 @@ public partial class RoomDetailViewModel : ObservableObject, IQueryAttributable
                 return await _displayAlertAsync(title, message, accept, cancel);
             }
 
-#if ANDROID || IOS || MACCATALYST || WINDOWS
-            if (Shell.Current is not null)
-            {
-                if (cancel is null)
-                {
-                    await Shell.Current.DisplayAlertAsync(title, message, accept);
-                    return true;
-                }
-
-                return await Shell.Current.DisplayAlertAsync(title, message, accept, cancel);
-            }
-#endif
+            return await ShellDialogService.DisplayAlertAsync(title, message, accept, cancel);
         }
         catch (Exception ex)
         {
@@ -588,14 +694,15 @@ public partial class RoomDetailViewModel : ObservableObject, IQueryAttributable
             return;
         }
 
+        var roomId = RoomId;
         if (!_sessionService.IsAuthenticated)
         {
             var signIn = await DisplayAlertAsync(
-                "Sign in required",
-                "Please sign in to report this listing.",
-                "Sign in",
-                "Cancel");
-            if (signIn)
+                LocalizationResourceManager.Instance["RoomDialog_3"],
+                LocalizationResourceManager.Instance["RoomDialog_4"],
+                LocalizationResourceManager.Instance["RoomDialog_5"],
+                LocalizationResourceManager.Instance["RoomDialog_6"]);
+            if (signIn && IsSameRoomContext(room, roomId))
             {
                 await NavigateAsync($"//{AppRoutes.Login}");
             }
@@ -616,14 +723,20 @@ public partial class RoomDetailViewModel : ObservableObject, IQueryAttributable
         }
         catch (Exception ex)
         {
-            _errorHandler.HandleError(ex);
+            if (IsSameRoomContext(room, roomId))
+            {
+                _errorHandler.HandleError(ex);
+            }
             return;
         }
 
-        if (dialogResult is null || _listingReportService is null)
+        if (dialogResult is null || _listingReportService is null || !IsSameRoomContext(room, roomId))
         {
             return;
         }
+
+        var currentCts = new CancellationTokenSource();
+        Interlocked.Exchange(ref _reportCts, currentCts)?.Cancel();
 
         IsReportSubmitting = true;
         try
@@ -631,14 +744,22 @@ public partial class RoomDetailViewModel : ObservableObject, IQueryAttributable
             var result = await _listingReportService.SubmitReportAsync(
                 room.Id,
                 dialogResult.Reason,
-                dialogResult.Note);
+                dialogResult.Note,
+                currentCts.Token);
+
+            if (currentCts.IsCancellationRequested ||
+                !ReferenceEquals(_reportCts, currentCts) ||
+                !IsSameRoomContext(room, roomId))
+            {
+                return;
+            }
 
             if (result.IsSuccess)
             {
                 HasSubmittedReport = true;
                 await ShowFeedbackAsync(
-                    "Report submitted",
-                    "Thank you. Your report has been submitted for moderation review.");
+                    LocalizationResourceManager.Instance["RoomDialog_7"],
+                    LocalizationResourceManager.Instance["RoomDialog_8"]);
                 return;
             }
 
@@ -648,19 +769,32 @@ public partial class RoomDetailViewModel : ObservableObject, IQueryAttributable
             }
 
             await ShowFeedbackAsync(
-                "Report could not be submitted",
-                result.ErrorMessage ?? "Unable to submit report right now. Please try again.");
+                LocalizationResourceManager.Instance["RoomDialog_9"],
+                result.ErrorMessage ?? LocalizationResourceManager.Instance["RoomDialog_10"]);
+        }
+        catch (OperationCanceledException) when (currentCts.IsCancellationRequested)
+        {
+            // Superseded by room navigation or a newer report request.
         }
         catch (Exception ex)
         {
-            _errorHandler.HandleError(ex);
-            await ShowFeedbackAsync(
-                "Report could not be submitted",
-                "Unable to submit report right now. Please try again.");
+            if (ReferenceEquals(_reportCts, currentCts) && IsSameRoomContext(room, roomId))
+            {
+                _errorHandler.HandleError(ex);
+                await ShowFeedbackAsync(
+                    LocalizationResourceManager.Instance["RoomDialog_9"],
+                    LocalizationResourceManager.Instance["RoomDialog_10"]);
+            }
         }
         finally
         {
-            IsReportSubmitting = false;
+            if (ReferenceEquals(_reportCts, currentCts))
+            {
+                _reportCts = null;
+                IsReportSubmitting = false;
+            }
+
+            currentCts.Dispose();
         }
     }
 
@@ -672,13 +806,245 @@ public partial class RoomDetailViewModel : ObservableObject, IQueryAttributable
             return;
         }
 
-        await DisplayAlertAsync(title, message, "OK", null);
+        await DisplayAlertAsync(title, message, LocalizationResourceManager.Instance["RoomDialog_2"], null);
     }
 
     [RelayCommand]
     public async Task GoBackAsync()
     {
         await NavigateAsync("..");
+    }
+
+    [RelayCommand]
+    public async Task OpenHouseRulesHistoryAsync()
+    {
+        var room = Room;
+        if (room is null || string.IsNullOrWhiteSpace(room.Id))
+        {
+            return;
+        }
+
+        var roomId = RoomId;
+        var currentCts = new CancellationTokenSource();
+        Interlocked.Exchange(ref _houseRulesHistoryCts, currentCts)?.Cancel();
+
+        IsHouseRulesHistoryVisible = true;
+        IsLoadingHistory = true;
+        OnPropertyChanged(nameof(HasHouseRulesHistory));
+
+        try
+        {
+            var history = await _roomDetailService.GetHouseRulesHistoryAsync(room.Id, currentCts.Token);
+            if (currentCts.IsCancellationRequested ||
+                !ReferenceEquals(_houseRulesHistoryCts, currentCts) ||
+                !IsSameRoomContext(room, roomId))
+            {
+                return;
+            }
+
+            HouseRulesHistory = history;
+            OnPropertyChanged(nameof(HasHouseRulesHistory));
+        }
+        catch (OperationCanceledException) when (currentCts.IsCancellationRequested)
+        {
+            // Superseded by room switch or a newer history request.
+        }
+        catch (Exception ex)
+        {
+            if (ReferenceEquals(_houseRulesHistoryCts, currentCts) && IsSameRoomContext(room, roomId))
+            {
+                _errorHandler.HandleError(ex);
+            }
+        }
+        finally
+        {
+            if (ReferenceEquals(_houseRulesHistoryCts, currentCts))
+            {
+                _houseRulesHistoryCts = null;
+                IsLoadingHistory = false;
+            }
+
+            currentCts.Dispose();
+        }
+    }
+
+    [RelayCommand]
+    public void CloseHouseRulesHistory()
+    {
+        IsHouseRulesHistoryVisible = false;
+    }
+
+    [RelayCommand]
+    public void OpenEditHouseRules()
+    {
+        if (!CanEditHouseRules)
+        {
+            return;
+        }
+
+        HouseRulesEditError = string.Empty;
+        OnPropertyChanged(nameof(HasHouseRulesEditError));
+
+        if (HouseRules is not null && !HouseRules.IsLegacyFallback)
+        {
+            EditQuietHours = HouseRules.QuietHours;
+            EditGuestPolicy = HouseRules.GuestPolicy;
+            EditCookingRules = HouseRules.CookingRules;
+            EditParkingRules = HouseRules.ParkingRules;
+            EditAdditionalRulesText = string.Join(Environment.NewLine, HouseRules.AdditionalRules);
+        }
+        else
+        {
+            EditQuietHours = string.Empty;
+            EditGuestPolicy = string.Empty;
+            EditCookingRules = string.Empty;
+            EditParkingRules = string.Empty;
+            EditAdditionalRulesText = Room is not null
+                ? string.Join(Environment.NewLine, Room.HouseRules)
+                : string.Empty;
+        }
+
+        EditChangeNote = string.Empty;
+        IsEditHouseRulesVisible = true;
+    }
+
+    [RelayCommand]
+    public void CloseEditHouseRules()
+    {
+        IsEditHouseRulesVisible = false;
+        HouseRulesEditError = string.Empty;
+        OnPropertyChanged(nameof(HasHouseRulesEditError));
+    }
+
+    [RelayCommand]
+    public async Task SaveHouseRulesAsync()
+    {
+        var room = Room;
+        if (IsSavingHouseRules || room is null || !CanEditHouseRules)
+        {
+            return;
+        }
+
+        if (string.IsNullOrWhiteSpace(EditQuietHours) ||
+            string.IsNullOrWhiteSpace(EditGuestPolicy) ||
+            string.IsNullOrWhiteSpace(EditCookingRules) ||
+            string.IsNullOrWhiteSpace(EditParkingRules))
+        {
+            HouseRulesEditError = "Quiet hours, guest policy, cooking rules, and parking rules are all required.";
+            OnPropertyChanged(nameof(HasHouseRulesEditError));
+            return;
+        }
+
+        var roomId = RoomId;
+        var currentCts = new CancellationTokenSource();
+        Interlocked.Exchange(ref _houseRulesSaveCts, currentCts)?.Cancel();
+
+        IsSavingHouseRules = true;
+        HouseRulesEditError = string.Empty;
+        OnPropertyChanged(nameof(HasHouseRulesEditError));
+
+        try
+        {
+            var additional = EditAdditionalRulesText
+                .Split(['\r', '\n'], StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
+                .ToList();
+
+            var expectedVersion = HouseRules is not null && !HouseRules.IsLegacyFallback
+                ? HouseRules.Version
+                : 0;
+
+            var request = new UpdateHouseRulesApiRequest(
+                QuietHours: EditQuietHours.Trim(),
+                GuestPolicy: EditGuestPolicy.Trim(),
+                CookingRules: EditCookingRules.Trim(),
+                ParkingRules: EditParkingRules.Trim(),
+                AdditionalRules: additional,
+                ChangeNote: string.IsNullOrWhiteSpace(EditChangeNote) ? null : EditChangeNote.Trim(),
+                ExpectedVersion: expectedVersion);
+
+            var updated = await _roomDetailService.UpdateHouseRulesAsync(room.Id, request, currentCts.Token);
+            if (currentCts.IsCancellationRequested ||
+                !ReferenceEquals(_houseRulesSaveCts, currentCts) ||
+                !IsSameRoomContext(room, roomId))
+            {
+                return;
+            }
+
+            if (updated is null)
+            {
+                HouseRulesEditError = "Unable to confirm house rules update. Please try again.";
+                OnPropertyChanged(nameof(HasHouseRulesEditError));
+                return;
+            }
+
+            HouseRules = updated;
+            room.StructuredHouseRules = updated;
+            room.HouseRules =
+            [
+                $"Quiet hours: {updated.QuietHours}",
+                $"Guest policy: {updated.GuestPolicy}",
+                $"Cooking rules: {updated.CookingRules}",
+                $"Parking rules: {updated.ParkingRules}",
+                .. updated.AdditionalRules
+            ];
+            NotifyStatusPropertiesChanged();
+
+            IsEditHouseRulesVisible = false;
+            await DisplayAlertAsync(
+                "House Rules Updated",
+                $"House rules saved (version {HouseRules.VersionBadgeText}).",
+                "OK",
+                null);
+        }
+        catch (OperationCanceledException) when (currentCts.IsCancellationRequested)
+        {
+            // Superseded by room switch or a newer save request.
+        }
+        catch (Exception ex)
+        {
+            if (ReferenceEquals(_houseRulesSaveCts, currentCts) && IsSameRoomContext(room, roomId))
+            {
+                var isConflict = ex.Message.Contains("409", StringComparison.OrdinalIgnoreCase)
+                    || ex.Message.Contains("conflict", StringComparison.OrdinalIgnoreCase);
+
+                HouseRulesEditError = isConflict
+                    ? "House rules were updated by another session. Please close and reload the room before saving."
+                    : ex.Message;
+                OnPropertyChanged(nameof(HasHouseRulesEditError));
+            }
+        }
+        finally
+        {
+            if (ReferenceEquals(_houseRulesSaveCts, currentCts))
+            {
+                _houseRulesSaveCts = null;
+                IsSavingHouseRules = false;
+            }
+
+            currentCts.Dispose();
+        }
+    }
+
+    private bool IsSameRoomContext(RoomDetailModel room, string? expectedRoomId) =>
+        ReferenceEquals(Room, room) &&
+        string.Equals(RoomId, expectedRoomId, StringComparison.Ordinal);
+
+    private void CancelPendingHouseRulesOperations()
+    {
+        Interlocked.Exchange(ref _houseRulesHistoryCts, null)?.Cancel();
+        Interlocked.Exchange(ref _houseRulesSaveCts, null)?.Cancel();
+    }
+
+    private void ResetHouseRulesUiState()
+    {
+        IsHouseRulesHistoryVisible = false;
+        IsLoadingHistory = false;
+        HouseRulesHistory = [];
+        IsEditHouseRulesVisible = false;
+        IsSavingHouseRules = false;
+        HouseRulesEditError = string.Empty;
+        OnPropertyChanged(nameof(HasHouseRulesHistory));
+        OnPropertyChanged(nameof(HasHouseRulesEditError));
     }
 
     private async Task NavigateAsync(string route)
@@ -692,10 +1058,7 @@ public partial class RoomDetailViewModel : ObservableObject, IQueryAttributable
             }
 
 #if ANDROID || IOS || MACCATALYST || WINDOWS
-            if (Shell.Current is not null)
-            {
-                await Shell.Current.GoToAsync(route);
-            }
+            await _navigationService.GoToAsync(route);
 #endif
         }
         catch (Exception ex)
@@ -719,5 +1082,14 @@ public partial class RoomDetailViewModel : ObservableObject, IQueryAttributable
         OnPropertyChanged(nameof(HasLandlordContact));
         OnPropertyChanged(nameof(CanCallLandlord));
         OnPropertyChanged(nameof(DisplayPhoneNumber));
+        OnPropertyChanged(nameof(HasStructuredHouseRules));
+        OnPropertyChanged(nameof(ShowLegacyHouseRulesFallback));
+        OnPropertyChanged(nameof(ShowEmptyHouseRulesState));
+        OnPropertyChanged(nameof(HouseRulesVersionText));
+        OnPropertyChanged(nameof(HouseRulesSubtitleText));
+        OnPropertyChanged(nameof(CanViewHouseRulesHistory));
+        OnPropertyChanged(nameof(CanEditHouseRules));
+        OnPropertyChanged(nameof(HasHouseRulesHistory));
+        OnPropertyChanged(nameof(HasHouseRulesEditError));
     }
 }

@@ -5,6 +5,7 @@ using RoomToRentRadar.Models.RoomDetails;
 using RoomToRentRadar.Models.RoomGallery;
 using RoomToRentRadar.Services.RoomDetails;
 using RoomToRentRadar.Services.RoomGallery;
+using RoomToRentRadar.Services.RoomListings;
 using RoomToRentRadar.ViewModels.RoomDetails;
 using RoomToRentRadar.ViewModels.RoomGallery;
 
@@ -240,6 +241,8 @@ public class RoomGalleryViewModelTests
             detailServiceMock.Object,
             errorHandlerMock.Object,
             sessionMock.Object,
+            Mock.Of<IFavouritesCoordinator>(),
+            Mock.Of<IFavouriteIdsReader>(),
             galleryViewModel: galleryVm)
         {
             RoomId = "room-001"

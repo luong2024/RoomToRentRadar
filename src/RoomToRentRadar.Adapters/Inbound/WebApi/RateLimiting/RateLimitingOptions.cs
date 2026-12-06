@@ -5,6 +5,7 @@ public static class RateLimitingPolicies
     public const string Authentication = "AuthenticationRateLimit";
     public const string Routing = "RoutingRateLimit";
     public const string Chat = "ChatRateLimit";
+    public const string ListingReports = "ListingReportsRateLimit";
 }
 
 public sealed class RateLimitingOptions
@@ -22,4 +23,7 @@ public sealed class RateLimitingOptions
     public int ChatPermitLimit { get; init; } = 30;
 
     public int ChatWindowSeconds { get; init; } = 60;
+    public int ListingReportPermitLimit { get; init; } = 10;
+
+    public int ListingReportWindowSeconds { get; init; } = 60;
 }

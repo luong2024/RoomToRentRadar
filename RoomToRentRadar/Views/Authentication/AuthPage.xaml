@@ -50,7 +50,7 @@
                                 <RoundRectangle CornerRadius="8" />
                             </Border.StrokeShape>
                             <Image
-                                Source="app_brand_logo.png"
+                                Source="{StaticResource AppBrandLogo}"
                                 Aspect="AspectFit"
                                 HorizontalOptions="Center"
                                 VerticalOptions="Center" />

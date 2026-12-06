@@ -14,20 +14,20 @@ namespace RoomToRentRadar.Adapters.Tests.Persistence;
 public class CosmosHouseRulesRepositoryTests
 {
     [Test]
-    public async Task GetRevisionsByRoomIdAsync_UsesQueryDefinition_AndNeverUsesInMemoryPredicate()
+    public async Task GetRevisionsByRoomIdAsync_UsesCosmosReadQuery_AndNeverUsesInMemoryPredicate()
     {
         var containerMock = new Mock<ICosmosContainer<RoomHouseRulesDocument>>(MockBehavior.Strict);
         var dbContextMock = new Mock<ICosmosDbContext>();
         dbContextMock.SetupGet(x => x.HouseRules).Returns(containerMock.Object);
 
-        QueryDefinition? capturedQuery = null;
+        CosmosReadQuery<RoomHouseRulesDocument>? capturedQuery = null;
         var policy = HouseRulesPolicy.Create("22:00", "No overnight guests", "Electric only", "1 bike");
         var rev1 = new HouseRulesRevision("room-1", 1, policy, "v1", Guid.NewGuid(), DateTimeOffset.UtcNow.AddMinutes(-10));
         var rev2 = new HouseRulesRevision("room-1", 2, policy, "v2", Guid.NewGuid(), DateTimeOffset.UtcNow);
 
         containerMock
-            .Setup(c => c.QueryAsync(It.IsAny<QueryDefinition>(), It.IsAny<CancellationToken>()))
-            .Callback<QueryDefinition, CancellationToken>((q, _) => capturedQuery = q)
+            .Setup(c => c.QueryAsync(It.IsAny<CosmosReadQuery<RoomHouseRulesDocument>>(), It.IsAny<CancellationToken>()))
+            .Callback<CosmosReadQuery<RoomHouseRulesDocument>, CancellationToken>((q, _) => capturedQuery = q)
             .ReturnsAsync([
                 RoomHouseRulesDocument.FromRevisionDomain(rev1),
                 RoomHouseRulesDocument.FromRevisionDomain(rev2)
@@ -39,14 +39,11 @@ public class CosmosHouseRulesRepositoryTests
         Assert.Multiple(() =>
         {
             Assert.That(capturedQuery, Is.Not.Null);
-            Assert.That(capturedQuery!.QueryText, Does.Contain("c.roomId = @roomId"));
-            Assert.That(capturedQuery.QueryText, Does.Contain("c.documentType = @documentType"));
+            Assert.That(capturedQuery!.PartitionKey, Is.EqualTo("room-1"));
+            Assert.That(capturedQuery.Definition.QueryText, Does.Contain("c.roomId = @roomId"));
+            Assert.That(capturedQuery.Definition.QueryText, Does.Contain("c.documentType = @documentType"));
             Assert.That(results.Select(r => r.Version), Is.EqualTo(new[] { 2, 1 }));
         });
-
-        containerMock.Verify(
-            c => c.QueryAsync(It.IsAny<Func<RoomHouseRulesDocument, bool>>(), It.IsAny<CancellationToken>()),
-            Times.Never);
     }
 
     [Test]
@@ -148,5 +145,93 @@ public class CosmosHouseRulesRepositoryTests
         var afterFailure = await repository.GetByRoomIdAsync("room-atomic");
         Assert.That(afterFailure!.CurrentVersion, Is.EqualTo(1));
         Assert.That(afterFailure.CurrentPolicy.QuietHours, Is.EqualTo("22:00"));
+    }
+
+    private static RoomHouseRulesDocument CreateSampleDocument(string roomId = "room-batch")
+    {
+        var landlordId = Guid.NewGuid();
+        var (rules, _) = RoomHouseRules.CreateInitial(
+            roomId,
+            landlordId,
+            HouseRulesPolicy.Create("22:00", "No guests", "Electric only", "1 bike"),
+            landlordId,
+            false,
+            null,
+            DateTimeOffset.UtcNow);
+        return RoomHouseRulesDocument.FromCurrentDomain(rules);
+    }
+
+    [Test]
+    public void ExecuteBatchAsync_WhenReplaceMissingOperationId_ThrowsArgumentException()
+    {
+        var container = new InMemoryCosmosContainer<RoomHouseRulesDocument>();
+        var doc = CreateSampleDocument();
+
+        Assert.ThrowsAsync<ArgumentException>(() =>
+            container.ExecuteBatchAsync(
+                "room-batch",
+                [CosmosBatchOperation<RoomHouseRulesDocument>.Replace(string.Empty, doc)]));
+    }
+
+    [Test]
+    public void ExecuteBatchAsync_WhenOperationIdMismatchesDocumentId_ThrowsArgumentException()
+    {
+        var container = new InMemoryCosmosContainer<RoomHouseRulesDocument>();
+        var doc = CreateSampleDocument();
+
+        Assert.ThrowsAsync<ArgumentException>(() =>
+            container.ExecuteBatchAsync(
+                "room-batch",
+                [CosmosBatchOperation<RoomHouseRulesDocument>.Create("wrong-id", doc)]));
+    }
+
+    [Test]
+    public void ExecuteBatchAsync_WhenPartitionKeyIsEmpty_ThrowsArgumentException()
+    {
+        var container = new InMemoryCosmosContainer<RoomHouseRulesDocument>();
+        var doc = CreateSampleDocument();
+
+        Assert.ThrowsAsync<ArgumentException>(() =>
+            container.ExecuteBatchAsync(
+                " ",
+                [CosmosBatchOperation<RoomHouseRulesDocument>.Create(doc.Id, doc)]));
+    }
+
+    [Test]
+    public void ExecuteBatchAsync_WhenCancelled_ThrowsOperationCanceledException()
+    {
+        var container = new InMemoryCosmosContainer<RoomHouseRulesDocument>();
+        var doc = CreateSampleDocument();
+        using var cts = new CancellationTokenSource();
+        cts.Cancel();
+
+        Assert.ThrowsAsync<OperationCanceledException>(() =>
+            container.ExecuteBatchAsync(
+                "room-batch",
+                [CosmosBatchOperation<RoomHouseRulesDocument>.Create(doc.Id, doc)],
+                cts.Token));
+    }
+
+    [Test]
+    public async Task ExecuteBatchAsync_WhenSucceeds_UpdatesItemETag()
+    {
+        var container = new InMemoryCosmosContainer<RoomHouseRulesDocument>();
+        var doc = CreateSampleDocument();
+
+        await container.ExecuteBatchAsync(
+            "room-batch",
+            [CosmosBatchOperation<RoomHouseRulesDocument>.Create(doc.Id, doc)]);
+
+        Assert.That(doc.ETag, Is.Not.Null.And.Not.Empty);
+    }
+
+    [Test]
+    public void QueryAsync_RawQueryDefinition_ThrowsNotSupportedException()
+    {
+        var container = new InMemoryCosmosContainer<RoomHouseRulesDocument>();
+        var query = new QueryDefinition("SELECT * FROM c WHERE c.roomId = @roomId")
+            .WithParameter("@roomId", "room-1");
+
+        Assert.ThrowsAsync<NotSupportedException>(() => container.QueryAsync(query));
     }
 }

@@ -80,6 +80,6 @@ public sealed class UpdateAdminProfileUseCase : IUpdateAdminProfileUseCase
             await _profileRepository.UpdateAsync(profile, cancellationToken);
         }
 
-        return await GetMyProfileUseCase.MapToDtoAsync(profile, cancellationToken: cancellationToken);
+        return await UserProfileMapper.MapToDtoAsync(profile, cancellationToken: cancellationToken);
     }
 }

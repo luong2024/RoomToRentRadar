@@ -10,7 +10,7 @@ namespace RoomToRentRadar.Infrastructure.Adapters;
 /// <summary>
 /// Infrastructure adapter handling Google OAuth 2.0 + PKCE authentication on mobile platforms via MAUI WebAuthenticator.
 /// </summary>
-public class GoogleAuthAdapter : IGoogleAuthAdapter
+public class GoogleAuthAdapter : IGoogleAuthAdapter, IDisposable
 {
     private const string GoogleAuthorizationEndpoint = "https://accounts.google.com/o/oauth2/v2/auth";
     private const string GoogleTokenEndpoint = "https://oauth2.googleapis.com/token";
@@ -18,6 +18,7 @@ public class GoogleAuthAdapter : IGoogleAuthAdapter
 
     private readonly string _clientId;
     private readonly HttpClient _oauthHttpClient;
+    private readonly bool _ownsHttpClient;
 
     public GoogleAuthAdapter()
         : this(DefaultClientId, null)
@@ -27,7 +28,18 @@ public class GoogleAuthAdapter : IGoogleAuthAdapter
     public GoogleAuthAdapter(string? clientId, HttpClient? oauthHttpClient = null)
     {
         _clientId = !string.IsNullOrWhiteSpace(clientId) ? clientId.Trim() : DefaultClientId;
+        _ownsHttpClient = oauthHttpClient is null;
         _oauthHttpClient = oauthHttpClient ?? new HttpClient { Timeout = TimeSpan.FromSeconds(15) };
+    }
+
+    public void Dispose()
+    {
+        if (_ownsHttpClient)
+        {
+            _oauthHttpClient.Dispose();
+        }
+
+        GC.SuppressFinalize(this);
     }
 
     public virtual async Task<GoogleAuthResult> AuthenticateWithGoogleAsync(CancellationToken cancellationToken = default)

@@ -6,22 +6,100 @@ namespace RoomToRentRadar.Infrastructure.Services;
 
 /// <summary>
 /// Evaluates route authorization rules, role restrictions, session hydration readiness,
-/// and returnUrl preservation.
+/// and returnUrl preservation using declarative route policy rules.
 /// </summary>
 public class RouteGuardService : IRouteGuardService
 {
     public const string RoleMismatchAlertMessage =
         "This page is not available for your current account role.";
 
-    private readonly IAuthenticationSessionService? _sessionService;
+    private enum RouteRequirement
+    {
+        GuestOnly,
+        Public,
+        Authenticated,
+        Roles
+    }
+
+    private sealed record RoutePolicyRule(
+        string[] ExactRoutes,
+        string[] PrefixRoutes,
+        RouteRequirement Requirement,
+        string[] AllowedRoles,
+        bool IsRelativeStackRoute = false)
+    {
+        public bool Matches(string normalizedRoute)
+        {
+            foreach (var exact in ExactRoutes)
+            {
+                if (string.Equals(normalizedRoute, exact, StringComparison.OrdinalIgnoreCase))
+                {
+                    return true;
+                }
+            }
+
+            foreach (var prefix in PrefixRoutes)
+            {
+                if (normalizedRoute.StartsWith(prefix, StringComparison.OrdinalIgnoreCase))
+                {
+                    return true;
+                }
+            }
+
+            return false;
+        }
+    }
+
+    private static readonly IReadOnlyList<RoutePolicyRule> DefaultRules =
+    [
+        new(
+            [AppRoutes.Login, "login", "auth", "auth/login", "register", "auth/register"],
+            [],
+            RouteRequirement.GuestOnly,
+            []),
+        new(
+            ["..", AppRoutes.Home, AppRoutes.RoomListings, AppRoutes.MapSearch],
+            [],
+            RouteRequirement.Public,
+            []),
+        new(
+            [AppRoutes.RoomDetail, AppRoutes.RoomDetails],
+            [],
+            RouteRequirement.Public,
+            [],
+            IsRelativeStackRoute: true),
+        new(
+            [AppRoutes.CreateListing],
+            [],
+            RouteRequirement.Roles,
+            [UserRoleConstants.Landlord, UserRoleConstants.Admin],
+            IsRelativeStackRoute: true),
+        new(
+            ["create-listing"],
+            [],
+            RouteRequirement.Roles,
+            [UserRoleConstants.Landlord, UserRoleConstants.Admin]),
+        new(
+            [AppRoutes.RoommateMatching],
+            ["roommates/"],
+            RouteRequirement.Roles,
+            [UserRoleConstants.Student, UserRoleConstants.Admin]),
+        new(
+            [AppRoutes.Booking, AppRoutes.Profile],
+            ["booking/", "profile/"],
+            RouteRequirement.Authenticated,
+            [])
+    ];
+
+    private readonly IAuthSessionState? _sessionState;
 
     public RouteGuardService()
     {
     }
 
-    public RouteGuardService(IAuthenticationSessionService sessionService)
+    public RouteGuardService(IAuthSessionState sessionState)
     {
-        _sessionService = sessionService;
+        _sessionState = sessionState;
     }
 
     public RouteAccessStatus EvaluateRouteAccess(string? routeUri, AuthUser? currentUser)
@@ -37,55 +115,28 @@ public class RouteGuardService : IRouteGuardService
             return RouteAccessStatus.Allowed;
         }
 
-        // 1. Guest-only routes (Login / Registration)
-        if (IsGuestOnlyRoute(normalizedRoute))
+        var matchedRule = FindMatchingRule(normalizedRoute);
+        if (matchedRule is null)
         {
-            return currentUser != null
+            return RouteAccessStatus.Allowed;
+        }
+
+        return matchedRule.Requirement switch
+        {
+            RouteRequirement.GuestOnly => currentUser is not null
                 ? RouteAccessStatus.RedirectGuestOnlyToHome
-                : RouteAccessStatus.Allowed;
-        }
+                : RouteAccessStatus.Allowed,
 
-        // 2. Publicly accessible routes
-        if (IsPublicRoute(normalizedRoute))
-        {
-            return RouteAccessStatus.Allowed;
-        }
+            RouteRequirement.Public => RouteAccessStatus.Allowed,
 
-        // 3. Protected routes requiring authentication
-        if (currentUser == null)
-        {
-            return RouteAccessStatus.RequiresAuthentication;
-        }
+            RouteRequirement.Authenticated => currentUser is null
+                ? RouteAccessStatus.RequiresAuthentication
+                : RouteAccessStatus.Allowed,
 
-        // 4. Role-restricted routes
-        if (IsCreateListingRoute(normalizedRoute))
-        {
-            var isLandlordOrAdmin = string.Equals(currentUser.Role, UserRoleConstants.Landlord, StringComparison.OrdinalIgnoreCase)
-                                   || string.Equals(currentUser.Role, UserRoleConstants.Admin, StringComparison.OrdinalIgnoreCase);
+            RouteRequirement.Roles => EvaluateRoleRequirement(currentUser, matchedRule.AllowedRoles),
 
-            return isLandlordOrAdmin
-                ? RouteAccessStatus.Allowed
-                : RouteAccessStatus.AccessDeniedRoleMismatch;
-        }
-
-        if (IsRoommateMatchingRoute(normalizedRoute))
-        {
-            var isStudentOrAdmin = string.Equals(currentUser.Role, UserRoleConstants.Student, StringComparison.OrdinalIgnoreCase)
-                                   || string.Equals(currentUser.Role, UserRoleConstants.Admin, StringComparison.OrdinalIgnoreCase);
-
-            return isStudentOrAdmin
-                ? RouteAccessStatus.Allowed
-                : RouteAccessStatus.AccessDeniedRoleMismatch;
-        }
-
-        // 5. Booking and Profile routes allow all authenticated roles (STUDENT, LANDLORD, ADMIN)
-        if (IsBookingRoute(normalizedRoute) || IsProfileRoute(normalizedRoute))
-        {
-            return RouteAccessStatus.Allowed;
-        }
-
-        // Default: Unrecognized/open routes are permitted
-        return RouteAccessStatus.Allowed;
+            _ => RouteAccessStatus.Allowed
+        };
     }
 
     public async Task<RouteGuardDecision> InterceptNavigationAsync(
@@ -94,12 +145,12 @@ public class RouteGuardService : IRouteGuardService
     {
         try
         {
-            if (_sessionService != null)
+            if (_sessionState is not null)
             {
-                await _sessionService.EnsureInitializedAsync(cancellationToken);
+                await _sessionState.EnsureInitializedAsync(cancellationToken);
             }
 
-            var currentUser = _sessionService?.CurrentUser;
+            var currentUser = _sessionState?.CurrentUser;
             var status = EvaluateRouteAccess(routeUri, currentUser);
 
             return status switch
@@ -116,18 +167,18 @@ public class RouteGuardService : IRouteGuardService
                 RouteAccessStatus.RedirectGuestOnlyToHome => new RouteGuardDecision(
                     RouteAccessStatus.RedirectGuestOnlyToHome,
                     IsAllowed: false,
-                    RedirectRoute: $"//{AppRoutes.Home}"),
+                    RedirectRoute: AppRoutes.Explore),
 
                 RouteAccessStatus.AccessDeniedRoleMismatch => new RouteGuardDecision(
                     RouteAccessStatus.AccessDeniedRoleMismatch,
                     IsAllowed: false,
-                    RedirectRoute: $"//{AppRoutes.Home}",
+                    RedirectRoute: AppRoutes.Explore,
                     AlertMessage: RoleMismatchAlertMessage),
 
                 _ => new RouteGuardDecision(
                     RouteAccessStatus.RequiresAuthentication,
                     IsAllowed: false,
-                    RedirectRoute: $"//{AppRoutes.Home}")
+                    RedirectRoute: AppRoutes.Explore)
             };
         }
         catch
@@ -136,37 +187,40 @@ public class RouteGuardService : IRouteGuardService
             return new RouteGuardDecision(
                 RouteAccessStatus.RequiresAuthentication,
                 IsAllowed: false,
-                RedirectRoute: $"//{AppRoutes.Home}");
+                RedirectRoute: AppRoutes.Explore);
         }
     }
 
     public string ResolvePostLoginRedirectRoute(string? returnUrl, AuthUser? authenticatedUser)
     {
-        if (string.IsNullOrWhiteSpace(returnUrl) || authenticatedUser == null)
+        if (string.IsNullOrWhiteSpace(returnUrl) || authenticatedUser is null)
         {
-            return $"//{AppRoutes.Home}";
+            return AppRoutes.Explore;
         }
 
         var candidate = returnUrl.Trim();
         if (string.IsNullOrWhiteSpace(candidate) || IsExternalOrInvalidUri(candidate))
         {
-            return $"//{AppRoutes.Home}";
+            return AppRoutes.Explore;
         }
 
         var normalizedBase = NormalizeRoute(candidate);
         if (string.IsNullOrEmpty(normalizedBase) || IsGuestOnlyRoute(normalizedBase))
         {
-            return $"//{AppRoutes.Home}";
+            return AppRoutes.Explore;
         }
 
         var accessStatus = EvaluateRouteAccess(candidate, authenticatedUser);
         if (accessStatus != RouteAccessStatus.Allowed)
         {
-            return $"//{AppRoutes.Home}";
+            return AppRoutes.Explore;
         }
 
         return FormatInternalNavigationRoute(candidate, normalizedBase);
     }
+
+    string IRouteGuardService.BuildLoginRedirectRoute(string? targetRouteUri) =>
+        BuildLoginRedirectRoute(targetRouteUri);
 
     public static string BuildLoginRedirectRoute(string? targetRouteUri)
     {
@@ -205,31 +259,63 @@ public class RouteGuardService : IRouteGuardService
     {
         var cleaned = rawRoute.Trim();
 
-        // Strip query strings
         var queryIndex = cleaned.IndexOf('?');
         if (queryIndex >= 0)
         {
             cleaned = cleaned[..queryIndex];
         }
 
-        // Strip fragments
         var hashIndex = cleaned.IndexOf('#');
         if (hashIndex >= 0)
         {
             cleaned = cleaned[..hashIndex];
         }
 
-        // Strip leading "//" or "/"
-        cleaned = cleaned.TrimStart('/');
-
-        // Strip trailing "/"
-        cleaned = cleaned.TrimEnd('/');
-
+        cleaned = cleaned.TrimStart('/').TrimEnd('/');
         return cleaned.ToLowerInvariant();
     }
 
+    private static RouteAccessStatus EvaluateRoleRequirement(AuthUser? currentUser, string[] allowedRoles)
+    {
+        if (currentUser is null)
+        {
+            return RouteAccessStatus.RequiresAuthentication;
+        }
+
+        foreach (var role in allowedRoles)
+        {
+            if (string.Equals(currentUser.Role, role, StringComparison.OrdinalIgnoreCase))
+            {
+                return RouteAccessStatus.Allowed;
+            }
+        }
+
+        return RouteAccessStatus.AccessDeniedRoleMismatch;
+    }
+
+    private static RoutePolicyRule? FindMatchingRule(string normalizedRoute)
+    {
+        foreach (var rule in DefaultRules)
+        {
+            if (rule.Matches(normalizedRoute))
+            {
+                return rule;
+            }
+        }
+
+        return null;
+    }
+
+    private static bool IsGuestOnlyRoute(string normalizedRoute) =>
+        FindMatchingRule(normalizedRoute)?.Requirement == RouteRequirement.GuestOnly;
+
     private static string FormatInternalNavigationRoute(string rawRouteWithQuery, string normalizedBase)
     {
+        if (normalizedBase == AppRoutes.Home)
+        {
+            return AppRoutes.Explore;
+        }
+
         var querySuffix = string.Empty;
         var queryIndex = rawRouteWithQuery.IndexOf('?');
         if (queryIndex >= 0)
@@ -240,15 +326,10 @@ public class RouteGuardService : IRouteGuardService
                 : rawRouteWithQuery[queryIndex..];
         }
 
-        // Relative detail routes (room-detail and rooms/details) are pushed onto the stack without leading "//"
-        if (normalizedBase == AppRoutes.RoomDetail.ToLowerInvariant() ||
-            normalizedBase == AppRoutes.RoomDetails.ToLowerInvariant() ||
-            normalizedBase == AppRoutes.CreateListing.ToLowerInvariant())
-        {
-            return $"{normalizedBase}{querySuffix}";
-        }
-
-        return $"//{normalizedBase}{querySuffix}";
+        var rule = FindMatchingRule(normalizedBase);
+        return rule?.IsRelativeStackRoute == true
+            ? $"{normalizedBase}{querySuffix}"
+            : $"//{normalizedBase}{querySuffix}";
     }
 
     private static bool IsExternalOrInvalidUri(string candidate)
@@ -262,50 +343,5 @@ public class RouteGuardService : IRouteGuardService
                candidate.StartsWith("javascript:", StringComparison.OrdinalIgnoreCase) ||
                pathSegment.Contains(':', StringComparison.Ordinal) ||
                pathSegment.Contains('%', StringComparison.Ordinal);
-    }
-
-    private static bool IsGuestOnlyRoute(string normalizedRoute)
-    {
-        return normalizedRoute == AppRoutes.Login.ToLowerInvariant()
-               || normalizedRoute == "login"
-               || normalizedRoute == "auth"
-               || normalizedRoute == "auth/login"
-               || normalizedRoute == "register"
-               || normalizedRoute == "auth/register";
-    }
-
-    private static bool IsPublicRoute(string normalizedRoute)
-    {
-        return normalizedRoute == ".."
-               || normalizedRoute == AppRoutes.Home.ToLowerInvariant()
-               || normalizedRoute == AppRoutes.RoomListings.ToLowerInvariant()
-               || normalizedRoute == AppRoutes.MapSearch
-               || normalizedRoute == AppRoutes.RoomDetail.ToLowerInvariant()
-               || normalizedRoute == AppRoutes.RoomDetails.ToLowerInvariant();
-    }
-
-    private static bool IsCreateListingRoute(string normalizedRoute)
-    {
-        return normalizedRoute == AppRoutes.CreateListing.ToLowerInvariant()
-               || normalizedRoute == "create-listing"
-               || normalizedRoute == "rooms/create";
-    }
-
-    private static bool IsProfileRoute(string normalizedRoute)
-    {
-        return normalizedRoute == AppRoutes.Profile.ToLowerInvariant()
-               || normalizedRoute.StartsWith("profile/", StringComparison.OrdinalIgnoreCase);
-    }
-
-    private static bool IsBookingRoute(string normalizedRoute)
-    {
-        return normalizedRoute == AppRoutes.Booking.ToLowerInvariant()
-               || normalizedRoute.StartsWith("booking/", StringComparison.OrdinalIgnoreCase);
-    }
-
-    private static bool IsRoommateMatchingRoute(string normalizedRoute)
-    {
-        return normalizedRoute == AppRoutes.RoommateMatching.ToLowerInvariant()
-               || normalizedRoute.StartsWith("roommates/", StringComparison.OrdinalIgnoreCase);
     }
 }

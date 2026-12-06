@@ -38,6 +38,7 @@ public static class ServiceCollectionExtensions
 
         // Authentication session manager & state provider
         services.AddSingleton<IAuthenticationSessionService, AuthenticationSessionService>();
+        services.AddSingleton<IAuthSessionState>(sp => sp.GetRequiredService<IAuthenticationSessionService>());
 
         // Base HttpClient for Auth endpoints and general HTTP access
         services.AddSingleton(sp => new HttpClient
@@ -48,22 +49,25 @@ public static class ServiceCollectionExtensions
         services.AddSingleton<IAuthenticationPort, HttpAuthAdapter>();
 
         // ApiClient with AuthenticationHeaderHandler for authorized API requests
-        services.AddSingleton<IApiClient>(sp =>
+        services.AddSingleton<ApiClient>(sp =>
         {
             var handler = sp.GetRequiredService<AuthenticationHeaderHandler>();
             var httpClient = new HttpClient(handler)
             {
                 BaseAddress = ApiConfiguration.GetBaseAddress(),
-                Timeout = TimeSpan.FromSeconds(15)
+                Timeout = ApiClient.DefaultMultipartTimeout
             };
             return new ApiClient(httpClient);
         });
+        services.AddSingleton<IApiClient>(sp => sp.GetRequiredService<ApiClient>());
+        services.AddSingleton<IDeleteApiClient>(sp => sp.GetRequiredService<ApiClient>());
 
         // Route guard service
         services.AddSingleton<IRouteGuardService, RouteGuardService>();
 
         services.AddSingleton<IGoogleAuthAdapter, GoogleAuthAdapter>();
         services.AddSingleton<IProfileService, ProfileService>();
+        services.AddSingleton<IProfileAvatarPicker, ProfileAvatarPicker>();
         services.AddSingleton<IProfileUiThreadDispatcher, MauiProfileUiThreadDispatcher>();
         services.AddSingleton<IRoomDetailService, RoomDetailService>();
         services.AddSingleton<IRoomGalleryService, RoomGalleryService>();
@@ -91,6 +95,10 @@ public static class ServiceCollectionExtensions
         services.AddTransient<IRoomListingsService, RoomListingsService>();
 #endif
         services.AddTransient<IFavouritesService, FavouritesService>();
+        services.AddTransient<IFavouriteIdsReader>(provider => provider.GetRequiredService<IFavouritesService>());
+        services.AddSingleton<IFavouritesCoordinator, FavouritesCoordinator>();
+        services.AddTransient<FavouritesCache>();
+        services.AddTransient<FavouritesListStore>();
         services.AddTransient<IFavoriteFeedbackService, FavoriteFeedbackService>();
         services.AddTransient<RoomListingsViewModel>();
         services.AddTransient<RoomListingsPage>();

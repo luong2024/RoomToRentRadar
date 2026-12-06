@@ -78,7 +78,7 @@ public class MediaPickerService : IMediaPickerService
                     FilePath = file.FullPath,
                     FileName = file.FileName,
                     FileSizeBytes = sizeBytes,
-                    ContentType = file.ContentType ?? "image/jpeg",
+                    ContentType = ListingPhotoItem.ResolveContentType(file.ContentType, file.FileName),
                     StreamOpener = () => file.OpenReadAsync()
                 });
             }
