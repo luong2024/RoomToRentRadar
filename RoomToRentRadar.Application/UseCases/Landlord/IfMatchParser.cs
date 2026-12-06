@@ -4,9 +4,9 @@ using RoomToRentRadar.Domain.Exceptions;
 namespace RoomToRentRadar.Application.UseCases.Landlord;
 
 /// <summary>
-/// Parses the <c>If-Match</c> header of the landlord mutations (ADR-012 §5). A missing header is
-/// <c>428 IF_MATCH_REQUIRED</c>; anything that is not a positive integer version (optionally wrapped
-/// in quotes or a weak <c>W/</c> prefix) is <c>412 ETAG_MISMATCH</c>.
+/// Parses the strong <c>If-Match</c> header of the landlord mutations (ADR-012 §5/§6). A missing header
+/// is <c>428 IF_MATCH_REQUIRED</c>; a weak <c>W/</c> prefix, a non-positive value or anything that is
+/// not a version number is <c>412 ETAG_MISMATCH</c>. There is no weak fallback.
 /// </summary>
 internal static class IfMatchParser
 {
@@ -18,9 +18,9 @@ internal static class IfMatchParser
         }
 
         var value = ifMatch.Trim();
-        if (value.StartsWith("W/", StringComparison.Ordinal))
+        if (value.StartsWith("W/", StringComparison.OrdinalIgnoreCase))
         {
-            value = value[2..].Trim();
+            throw new EtagMismatchException("Weak If-Match values are not accepted for listing mutations.");
         }
 
         if (value.Length >= 2 && value[0] == '"' && value[^1] == '"')
