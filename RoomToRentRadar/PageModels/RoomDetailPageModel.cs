@@ -127,6 +127,9 @@ public partial class RoomDetailPageModel : ObservableObject, IDisposable
     public bool IsGuest => !IsSignedIn;
 
     [ObservableProperty]
+    public partial bool CanStartChat { get; set; } = true;
+
+    [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(FavouriteIconGlyph))]
     public partial bool IsFavourite { get; set; } = false;
 

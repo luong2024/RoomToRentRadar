@@ -54,6 +54,8 @@ public sealed class ChatUnreadState : IChatUnreadState
         Apply(() => _byConversation.Remove(conversationId));
     }
 
+    public int GetUnread(string conversationId) => 0;
+
     public void Clear() => Apply(_byConversation.Clear);
 
     private void Apply(Action mutate)
