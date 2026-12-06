@@ -113,7 +113,8 @@ public sealed class LandlordListingsController : ControllerBase
             photos,
             retainedUrls,
             ParseCoordinate("latitude", request.Latitude),
-            ParseCoordinate("longitude", request.Longitude));
+            ParseCoordinate("longitude", request.Longitude),
+            request.CampusId);
     }
 
     private double? ParseCoordinate(string field, string? value)

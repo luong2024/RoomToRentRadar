@@ -65,6 +65,14 @@ public sealed class UpdateListingUseCase : IUpdateListingUseCase
             if (finalUrls.Count < 3) throw new RequestValidationException("photos", "The listing must have at least three valid photos after the update.");
 
             updated = CopyRoom(existing);
+            if (!string.IsNullOrWhiteSpace(request.CampusId))
+            {
+                updated.CampusId = request.CampusId.Trim();
+            }
+            else if (string.IsNullOrWhiteSpace(updated.CampusId))
+            {
+                updated.CampusId = ListingRequestValidator.DefaultCampusId;
+            }
             updated.Title = request.Title!.Trim();
             updated.Address = request.Address!.Trim();
             updated.Price = request.MonthlyRentVnd;

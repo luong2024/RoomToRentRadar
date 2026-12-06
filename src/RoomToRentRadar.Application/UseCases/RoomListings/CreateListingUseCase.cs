@@ -48,6 +48,8 @@ public sealed class CreateListingUseCase : ICreateListingUseCase
 
 internal static class ListingRequestValidator
 {
+    public const string DefaultCampusId = "campus-ictu";
+
     private static readonly HashSet<string> RoomTypes = new(StringComparer.Ordinal)
     {
         "BoardingRoom", "MiniApartment", "WholeHouse", "Dormitory"
@@ -85,9 +87,13 @@ internal static class ListingRequestValidator
         string id, Guid ownerId, ListingWriteRequest request, IReadOnlyList<string> imageUrls, GeoLocation? location)
     {
         var now = DateTime.UtcNow;
+        var campusId = string.IsNullOrWhiteSpace(request.CampusId)
+            ? DefaultCampusId
+            : request.CampusId.Trim();
         var room = new Room
         {
             Id = id,
+            CampusId = campusId,
             LandlordId = ownerId,
             Title = request.Title!.Trim(),
             Address = request.Address!.Trim(),

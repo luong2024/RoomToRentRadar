@@ -313,9 +313,7 @@ public class RoomModerationIntegrationTests
             adminToken,
             new RejectRoomModerationRequest("Từ chối lặp lại"));
 
-        // 5. Landlord updates rejected listing -> returns to Pending queue and (with campus assigned) can be approved
-        var rejectedBeforeEdit = (await _factory.RoomRepository.GetByIdAsync(createdListing.ListingId))!;
-        rejectedBeforeEdit.CampusId = "campus-ictu";
+        // 5. Landlord updates rejected listing -> returns to Pending queue and can be approved without touching repository
         using var updateForm = CreateMultipartListingForm("Phòng trọ đã bổ sung ảnh rõ nét và địa chỉ", includeNewPhotos: false);
         using var updateReq = new HttpRequestMessage(HttpMethod.Put, $"/api/v1/landlord/listings/{createdListing.ListingId}") { Content = updateForm };
         updateReq.Headers.Authorization = new AuthenticationHeaderValue("Bearer", landlord.AccessToken);
@@ -545,6 +543,49 @@ public class RoomModerationIntegrationTests
         });
     }
 
+    [TestCase("campus-ictu")]
+    [TestCase(null)]
+    public async Task CreateListingApi_ThenPendingQueue_ThenApprove_PublishesToPublicSearchWithoutTouchingRepository(string? explicitCampusId)
+    {
+        var landlord = await RegisterAndLoginAsync($"landlord.e2e.{explicitCampusId ?? "default"}@ictu.edu.vn", "LANDLORD");
+        var (_, adminToken) = await CreateAdminSessionAsync($"admin.e2e.{explicitCampusId ?? "default"}@ictu.edu.vn");
+
+        // 1. Landlord creates a listing via HTTP API (NO direct repository manipulation)
+        using var createForm = CreateMultipartListingForm("Phòng trọ tạo qua API cần duyệt", includeNewPhotos: true, campusId: explicitCampusId);
+        using var createReq = new HttpRequestMessage(HttpMethod.Post, "/api/v1/landlord/listings") { Content = createForm };
+        createReq.Headers.Authorization = new AuthenticationHeaderValue("Bearer", landlord.AccessToken);
+        var createRes = await _client.SendAsync(createReq);
+        Assert.That(createRes.StatusCode, Is.EqualTo(HttpStatusCode.Created));
+        var created = (await createRes.Content.ReadFromJsonAsync<ListingWriteResponse>())!;
+
+        // 2. Listing appears in pending moderation queue for campus-ictu
+        var pendingRes = await SendAuthorizedAsync(HttpMethod.Get, "/api/v1/admin/rooms/pending?campusId=campus-ictu", adminToken);
+        Assert.That(pendingRes.StatusCode, Is.EqualTo(HttpStatusCode.OK));
+        var pendingPage = (await pendingRes.Content.ReadFromJsonAsync<PagedResult<PendingRoomModerationDto>>())!;
+
+        // 3. Admin approves listing via HTTP API -> 200 OK
+        var approveRes = await SendAuthorizedAsync(HttpMethod.Post, $"/api/v1/admin/rooms/{created.ListingId}/approve", adminToken);
+        Assert.That(approveRes.StatusCode, Is.EqualTo(HttpStatusCode.OK));
+        var decision = (await approveRes.Content.ReadFromJsonAsync<RoomModerationDecisionDto>())!;
+
+        // 4. Listing immediately appears in public campus search AND has public RoomListing projection
+        var publicRes = await _client.GetAsync("/api/v1/rooms?campusId=campus-ictu");
+        Assert.That(publicRes.StatusCode, Is.EqualTo(HttpStatusCode.OK));
+        var publicPage = (await publicRes.Content.ReadFromJsonAsync<PagedResult<RoomListingDto>>())!;
+        var projectedListing = _factory.RoomListingRepository.GetById(created.ListingId);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(pendingPage.Items.Select(x => x.Id), Does.Contain(created.ListingId));
+            Assert.That(decision.CampusId, Is.EqualTo("campus-ictu"));
+            Assert.That(decision.ModerationStatus, Is.EqualTo(ModerationStatus.Approved));
+            Assert.That(decision.IsVerified, Is.True);
+            Assert.That(publicPage.Items.Select(x => x.Id), Does.Contain(created.ListingId));
+            Assert.That(projectedListing, Is.Not.Null);
+            Assert.That(projectedListing!.IsDisplayable, Is.True);
+        });
+    }
+
     [Test]
     public void ModerationDiRegistration_ResolvesInMemoryWithoutCosmosAndCosmosInCosmosMode()
     {
@@ -648,7 +689,10 @@ public class RoomModerationIntegrationTests
             CreatedAt = DateTime.UtcNow
         };
 
-    private static MultipartFormDataContent CreateMultipartListingForm(string title, bool includeNewPhotos = true)
+    private static MultipartFormDataContent CreateMultipartListingForm(
+        string title,
+        bool includeNewPhotos = true,
+        string? campusId = "campus-ictu")
     {
         var form = new MultipartFormDataContent
         {
@@ -662,6 +706,11 @@ public class RoomModerationIntegrationTests
             { new StringContent("21.5865"), "latitude" },
             { new StringContent("105.8080"), "longitude" }
         };
+
+        if (!string.IsNullOrWhiteSpace(campusId))
+        {
+            form.Add(new StringContent(campusId), "campusId");
+        }
 
         if (includeNewPhotos)
         {
