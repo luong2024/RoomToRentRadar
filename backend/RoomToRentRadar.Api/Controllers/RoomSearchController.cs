@@ -34,6 +34,7 @@ namespace RoomToRentRadar.Api.Controllers
 
         /// <summary>
         /// GET /api/rooms/search?keyword=...&amp;minPrice=...&amp;maxPrice=...&amp;minArea=...&amp;maxArea=...&amp;roomType=...&amp;maxDistanceKm=...&amp;sortBy=DistanceAsc
+        /// → 200 results | 400 invalid range or unknown sortBy (DistanceAsc, PriceAsc, PriceDesc).
         /// </summary>
         [HttpGet("search")]
         [ProducesResponseType<RoomSearchResponse>(StatusCodes.Status200OK)]
@@ -53,7 +54,12 @@ namespace RoomToRentRadar.Api.Controllers
                 return BadRequest(new ErrorResponse(validationError));
             }
 
-            string effectiveSort = ResolveSort(sortBy);
+            // Same rule as GET /api/rooms (T02.1): an unknown sort is a client error, not silently ignored.
+            if (ResolveSort(sortBy) is not { } effectiveSort)
+            {
+                return BadRequest(new ErrorResponse($"sortBy không hợp lệ. Chỉ hỗ trợ: {string.Join(", ", SupportedSorts)}."));
+            }
+
             var criteria = new RoomFilterCriteria
             {
                 Keyword = string.IsNullOrWhiteSpace(keyword) ? null : keyword.Trim(),
@@ -112,7 +118,8 @@ namespace RoomToRentRadar.Api.Controllers
             return null;
         }
 
-        private static string ResolveSort(string? sortBy)
+        /// <summary>Canonical sort name (case-insensitive match), DistanceAsc when empty, or null when unknown.</summary>
+        private static string? ResolveSort(string? sortBy)
         {
             if (string.IsNullOrWhiteSpace(sortBy))
             {
@@ -120,8 +127,7 @@ namespace RoomToRentRadar.Api.Controllers
             }
 
             return SupportedSorts.FirstOrDefault(s =>
-                       string.Equals(s, sortBy.Trim(), StringComparison.OrdinalIgnoreCase))
-                   ?? RoomListingRepository.SortDistanceAsc;
+                string.Equals(s, sortBy.Trim(), StringComparison.OrdinalIgnoreCase));
         }
 
         private static RoomCardResponse ToCard(RoomListing room) => new(
