@@ -58,7 +58,26 @@
                     <!-- HEADER: photo, title, status + updated date (AC2) -->
                     <Image Source="{Binding Room.ThumbnailUrl}"
                            Aspect="AspectFill"
-                           HeightRequest="200" />
+                           HeightRequest="200"
+                           AutomationId="RoomDetailPhoto">
+                        <!-- US04 / T04.2: tapping the photo opens the gallery -->
+                        <Image.GestureRecognizers>
+                            <TapGestureRecognizer Command="{Binding OpenGalleryCommand}" CommandParameter="Photos" />
+                        </Image.GestureRecognizers>
+                    </Image>
+
+                    <!-- US04 / T04.2: photo gallery and 360° viewer -->
+                    <Grid ColumnDefinitions="*,*" ColumnSpacing="8">
+                        <Button Text="🖼 Xem ảnh"
+                                Command="{Binding OpenGalleryCommand}"
+                                CommandParameter="Photos"
+                                AutomationId="RoomDetailGalleryButton" />
+                        <Button Grid.Column="1"
+                                Text="🔄 Xem 360°"
+                                Command="{Binding OpenGalleryCommand}"
+                                CommandParameter="360"
+                                AutomationId="RoomDetail360Button" />
+                    </Grid>
 
                     <Label Text="{Binding Room.Title}"
                            Style="{StaticResource Title2}"
