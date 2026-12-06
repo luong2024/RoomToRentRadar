@@ -1,0 +1,81 @@
+<?xml version="1.0" encoding="utf-8" ?>
+<ContentPage xmlns="http://schemas.microsoft.com/dotnet/2021/maui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2009/xaml"
+             xmlns:vm="clr-namespace:RoomToRentRadar.ViewModels"
+             xmlns:controls="clr-namespace:RoomToRentRadar.Controls"
+             xmlns:buttons="clr-namespace:Syncfusion.Maui.Toolkit.Buttons;assembly=Syncfusion.Maui.Toolkit"
+             x:Class="RoomToRentRadar.Views.SePayPaymentPage"
+             x:DataType="vm:SePayPaymentViewModel"
+             Title="Thanh toán đặt cọc"
+             Shell.NavBarIsVisible="False"
+             Shell.TabBarIsVisible="False"
+             SafeAreaEdges="Container">
+    <Grid>
+        <controls:LiquidBackdropView />
+
+        <Grid RowDefinitions="Auto,*" RowSpacing="0"
+              MaximumWidthRequest="1120" HorizontalOptions="Fill">
+            <!-- Floating Liquid Glass Header -->
+            <ContentView Padding="16,10,16,6">
+                <Border Style="{StaticResource LiquidFloatingPanel}" Padding="12,10">
+                    <Grid ColumnDefinitions="Auto,*" ColumnSpacing="12">
+                        <Border Style="{StaticResource LiquidOrbBorder}"
+                                AutomationId="SePayPaymentBack"
+                                SemanticProperties.Description="Đóng trang thanh toán">
+                            <Border.GestureRecognizers>
+                                <TapGestureRecognizer Command="{Binding CloseCommand}" />
+                            </Border.GestureRecognizers>
+                            <Image Source="back_icon.png" WidthRequest="18" HeightRequest="18"
+                                   HorizontalOptions="Center" VerticalOptions="Center" />
+                        </Border>
+                        <VerticalStackLayout Grid.Column="1" Spacing="1" VerticalOptions="Center">
+                            <Label Text="Thanh toán đặt cọc" Style="{StaticResource ScreenTitle}" FontSize="19"
+                                   SemanticProperties.HeadingLevel="Level1" />
+                            <Label Text="Hoàn tất thanh toán ngay trong ứng dụng"
+                                   Style="{StaticResource Caption}" FontSize="11.5" />
+                        </VerticalStackLayout>
+                    </Grid>
+                </Border>
+            </ContentView>
+
+            <!-- Payment WebView and overlay states -->
+            <Grid Grid.Row="1" Padding="16,6,16,16">
+                <Border IsVisible="{Binding HasCheckoutHtml}"
+                        Style="{StaticResource LiquidGlassCard}" Padding="0">
+                    <WebView x:Name="PaymentWebView"
+                             HorizontalOptions="Fill"
+                             VerticalOptions="Fill"
+                             AutomationId="SePayPaymentWebView" />
+                </Border>
+
+                <!-- Loading Overlay -->
+                <VerticalStackLayout IsVisible="{Binding IsLoading}"
+                                     InputTransparent="True"
+                                     Spacing="12"
+                                     VerticalOptions="Center"
+                                     HorizontalOptions="Center"
+                                     Padding="24">
+                    <ActivityIndicator IsRunning="{Binding IsLoading}" Color="{StaticResource Accent}" />
+                    <Label Text="Đang kết nối cổng thanh toán…"
+                           Style="{StaticResource Caption}" FontSize="13" />
+                </VerticalStackLayout>
+
+                <!-- Error Panel -->
+                <ScrollView IsVisible="{Binding HasError}" Padding="0,14">
+                    <Border Padding="24,28" StrokeShape="RoundRectangle 22" VerticalOptions="Start"
+                            MaximumWidthRequest="460" HorizontalOptions="Fill">
+                        <VerticalStackLayout Spacing="14">
+                            <Label Text="THANH TOÁN ĐẶT CỌC" Style="{StaticResource Eyebrow}"
+                                   TextColor="{AppThemeBinding Light={StaticResource Accent}, Dark={StaticResource AccentDark}}" />
+                            <Label Text="Chưa thể mở cổng thanh toán" FontSize="22" FontFamily="FontSemiBold" />
+                            <Label Text="{Binding ErrorMessage}" Style="{StaticResource Caption}" FontSize="13.5"
+                                   LineHeight="1.35" AutomationId="SePayPaymentErrorMessage" />
+                            <buttons:SfButton Text="Quay lại" Command="{Binding CloseCommand}" HorizontalOptions="Start"
+                                              AutomationId="SePayPaymentErrorBack" />
+                        </VerticalStackLayout>
+                    </Border>
+                </ScrollView>
+            </Grid>
+        </Grid>
+    </Grid>
+</ContentPage>

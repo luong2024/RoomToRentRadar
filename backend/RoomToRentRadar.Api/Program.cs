@@ -3,11 +3,13 @@ using Microsoft.Extensions.FileProviders;
 using RoomToRentRadar.Api.Configuration;
 using RoomToRentRadar.Api.Features.Auth;
 using RoomToRentRadar.Api.Features.Nearby;
+using RoomToRentRadar.Api.Features.Payments;
 using RoomToRentRadar.Api.Features.Travel;
 using RoomToRentRadar.Api.Seed;
 using RoomToRentRadar.Infrastructure;
 using RoomToRentRadar.Infrastructure.Auth;
 using RoomToRentRadar.Infrastructure.Email;
+using RoomToRentRadar.Infrastructure.Payments;
 using RoomToRentRadar.Infrastructure.Photos;
 using RoomToRentRadar.Infrastructure.Places;
 using RoomToRentRadar.Ports.Models.Nearby;
@@ -30,9 +32,14 @@ var smtpEmailOptions = SmtpEmailOptions.Resolve(
     builder.Configuration,
     builder.Environment.IsDevelopment());
 
+var sePayOptions = SePayOptions.Resolve(
+    builder.Configuration,
+    builder.Environment.IsDevelopment());
+
 builder.Services
     .AddSingleton(authTokenOptions)
     .AddSingleton(smtpEmailOptions)
+    .AddSingleton(sePayOptions)
     .AddDataAccess(connectionString)
     .AddUseCases()
     .AddInfrastructure(builder.Configuration)
@@ -44,6 +51,7 @@ builder.Services
     .AddBearerAuthentication(authTokenOptions)
     .AddTravelRateLimiting()
     .AddNearbyRateLimiting()
+    .AddPaymentsRateLimiting()
     .AddAuthRateLimiting(builder.Configuration);
 
 builder.Services.AddMemoryCache(cache =>
@@ -100,6 +108,16 @@ if (!smtpEmailOptions.IsConfigured)
         "Auth:Email:Smtp:Host is not configured; registration OTP emails are written to {OutboxDirectory}. " +
         "Configure Auth:Email:Smtp with user-secrets or environment variables to send real email.",
         FileEmailSender.ResolveOutboxDirectory(smtpEmailOptions, app.Environment.ContentRootPath));
+}
+
+if (!sePayOptions.IsConfigured)
+{
+    app.Logger.LogWarning(
+        "Payments:SePay:MerchantId/SecretKey/ReturnBaseUrl are not configured; deposit checkout reports the " +
+        "payment provider as unavailable. Configure them with 'dotnet user-secrets set " +
+        "\"Payments:SePay:SecretKey\" \"<secret>\" --project backend/RoomToRentRadar.Api' (and MerchantId/ReturnBaseUrl) " +
+        "or the Payments__SePay__MerchantId / Payments__SePay__SecretKey / Payments__SePay__ReturnBaseUrl " +
+        "environment variables.");
 }
 
 await SqliteDatabaseSetup.EnableWalAsync(connectionString);

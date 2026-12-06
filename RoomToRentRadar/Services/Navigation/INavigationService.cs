@@ -6,6 +6,30 @@ public interface INavigationService
 {
     Task GoToRoomDetailAsync(Guid listingId);
 
+    Task GoToCheckoutAsync(Guid listingId) => Task.CompletedTask;
+
+    /// <summary>
+    /// Opens the signed SePay payment form in an in-app WebView so the payer
+    /// sees the QR/checkout without leaving the app; the page pops itself when
+    /// SePay redirects back through the app deep link or polling detects a terminal status.
+    /// </summary>
+    Task GoToSePayPaymentAsync(Guid bookingId) => Task.CompletedTask;
+
+    /// <summary>
+    /// Opens the booking detail page. <paramref name="paymentResult"/> carries the
+    /// SePay return hint (for example "processing", "cancelled", or "invalid") without ever
+    /// treating it as proof of payment.
+    /// </summary>
+    Task GoToBookingDetailAsync(Guid bookingId, string? paymentResult = null) => Task.CompletedTask;
+
+    /// <summary>
+    /// Opens the booking detail page and removes payment-flow pages
+    /// (<c>SePayPaymentPage</c>, <c>CheckoutPage</c>, or a previous <c>BookingDetailPage</c>)
+    /// from the active navigation stack so navigating back does not revisit stale payment screens.
+    /// </summary>
+    Task GoToBookingDetailReplacingPaymentFlowAsync(Guid bookingId, string? paymentResult = null)
+        => GoToBookingDetailAsync(bookingId, paymentResult);
+
     Task GoToLoginAsync();
 
     Task GoToRegisterAsync();
@@ -26,6 +50,8 @@ public interface INavigationService
     Task GoToFavouritesAsync() => Task.CompletedTask;
 
     Task GoToMyListingsAsync() => Task.CompletedTask;
+
+    Task GoToMyBookingsAsync() => Task.CompletedTask;
 
     Task GoToListingEditorAsync(Guid? listingId = null);
 

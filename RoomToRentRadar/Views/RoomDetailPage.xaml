@@ -638,36 +638,52 @@
                     Style="{StaticResource LiquidFloatingPanel}"
                     Margin="14,4,14,12"
                     Padding="18,12">
-                <Grid ColumnDefinitions="*,Auto" ColumnSpacing="12" VerticalOptions="Center">
-                    <VerticalStackLayout Grid.Column="0" Spacing="2" VerticalOptions="Center">
-                        <Label Text="Liên hệ chủ phòng" Style="{StaticResource Caption}" FontSize="11.5" />
-                        <Label IsVisible="{Binding IsPhoneVisible}"
-                               Text="{Binding LandlordPhone}"
-                               FontFamily="FontBold"
-                               FontSize="17"
-                               TextColor="{AppThemeBinding Light={StaticResource Ink}, Dark={StaticResource InkDark}}" />
-                        <Label IsVisible="{Binding IsSignInPromptVisible}"
-                               Text="Đăng nhập để mở khóa SĐT"
-                               FontFamily="FontSemiBold"
-                               FontSize="13.5"
-                               TextColor="{AppThemeBinding Light={StaticResource Ink}, Dark={StaticResource InkDark}}" />
-                    </VerticalStackLayout>
+                <VerticalStackLayout Spacing="10">
+                    <Grid ColumnDefinitions="*,Auto" ColumnSpacing="12" VerticalOptions="Center">
+                        <VerticalStackLayout Grid.Column="0" Spacing="2" VerticalOptions="Center">
+                            <Label Text="Liên hệ chủ phòng" Style="{StaticResource Caption}" FontSize="11.5" />
+                            <Label IsVisible="{Binding IsPhoneVisible}"
+                                   Text="{Binding LandlordPhone}"
+                                   FontFamily="FontBold"
+                                   FontSize="17"
+                                   TextColor="{AppThemeBinding Light={StaticResource Ink}, Dark={StaticResource InkDark}}" />
+                            <Label IsVisible="{Binding IsSignInPromptVisible}"
+                                   Text="Đăng nhập để mở khóa SĐT"
+                                   FontFamily="FontSemiBold"
+                                   FontSize="13.5"
+                                   TextColor="{AppThemeBinding Light={StaticResource Ink}, Dark={StaticResource InkDark}}" />
+                            <Label IsVisible="{Binding IsPhoneUnavailableVisible}"
+                                   Text="Chủ phòng chưa cập nhật số điện thoại"
+                                   FontFamily="FontSemiBold"
+                                   FontSize="13.5"
+                                   TextColor="{AppThemeBinding Light={StaticResource Ink}, Dark={StaticResource InkDark}}" />
+                        </VerticalStackLayout>
 
-                    <buttons:SfButton Grid.Column="1"
-                                      IsVisible="{Binding IsPhoneVisible}"
-                                      Text="Gọi ngay"
-                                      Clicked="OnCallClicked"
-                                      Style="{StaticResource LiquidPrimaryButton}"
-                                      HeightRequest="46" />
+                        <buttons:SfButton Grid.Column="1"
+                                          IsVisible="{Binding IsPhoneVisible}"
+                                          Text="Gọi ngay"
+                                          Clicked="OnCallClicked"
+                                          Style="{StaticResource LiquidPrimaryButton}"
+                                          HeightRequest="46" />
 
-                    <buttons:SfButton Grid.Column="1"
-                                      IsVisible="{Binding IsSignInPromptVisible}"
-                                      Text="Đăng nhập"
-                                      Command="{Binding ShowLoginCommand}"
+                        <buttons:SfButton Grid.Column="1"
+                                          IsVisible="{Binding IsSignInPromptVisible}"
+                                          Text="Đăng nhập"
+                                          Command="{Binding ShowLoginCommand}"
+                                          Style="{StaticResource LiquidPrimaryButton}"
+                                          HeightRequest="46"
+                                          AutomationId="DetailSignInButton" />
+                    </Grid>
+
+                    <buttons:SfButton IsVisible="{Binding IsReserveVisible}"
+                                      Text="Đặt cọc giữ chỗ"
+                                      Command="{Binding ReserveCommand}"
                                       Style="{StaticResource LiquidPrimaryButton}"
-                                      HeightRequest="46"
-                                      AutomationId="DetailSignInButton" />
-                </Grid>
+                                      HorizontalOptions="Fill"
+                                      HeightRequest="44"
+                                      AutomationId="DetailReserveButton"
+                                      SemanticProperties.Description="Đặt cọc giữ chỗ phòng này" />
+                </VerticalStackLayout>
             </Border>
 
         </Grid>

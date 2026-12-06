@@ -1,0 +1,151 @@
+<?xml version="1.0" encoding="utf-8" ?>
+<ContentPage xmlns="http://schemas.microsoft.com/dotnet/2021/maui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2009/xaml"
+             xmlns:vm="clr-namespace:RoomToRentRadar.ViewModels"
+             xmlns:controls="clr-namespace:RoomToRentRadar.Controls"
+             xmlns:buttons="clr-namespace:Syncfusion.Maui.Toolkit.Buttons;assembly=Syncfusion.Maui.Toolkit"
+             x:Class="RoomToRentRadar.Views.CheckoutPage"
+             x:DataType="vm:CheckoutViewModel"
+             Title="{Binding HeaderTitleText}"
+             Shell.NavBarIsVisible="False"
+             Shell.TabBarIsVisible="False"
+             SafeAreaEdges="Container">
+    <Grid>
+        <controls:LiquidBackdropView />
+
+        <Grid RowDefinitions="Auto,*" RowSpacing="0"
+              MaximumWidthRequest="1120" HorizontalOptions="Fill">
+            <!-- Floating Liquid Glass Header -->
+            <ContentView Padding="16,10,16,6">
+                <Border Style="{StaticResource LiquidFloatingPanel}" Padding="12,10">
+                    <Grid ColumnDefinitions="Auto,*" ColumnSpacing="12">
+                        <Border Style="{StaticResource LiquidOrbBorder}"
+                                AutomationId="CheckoutBack"
+                                SemanticProperties.Description="Quay lại trang phòng">
+                            <Border.GestureRecognizers>
+                                <TapGestureRecognizer Command="{Binding GoBackCommand}" />
+                            </Border.GestureRecognizers>
+                            <Image Source="back_icon.png" WidthRequest="18" HeightRequest="18"
+                                   HorizontalOptions="Center" VerticalOptions="Center" />
+                        </Border>
+                        <VerticalStackLayout Grid.Column="1" Spacing="1" VerticalOptions="Center">
+                            <Label Text="{Binding HeaderTitleText}" Style="{StaticResource ScreenTitle}" FontSize="19"
+                                   SemanticProperties.HeadingLevel="Level1" />
+                            <Label Text="{Binding HeaderSubtitleText}"
+                                   Style="{StaticResource Caption}" FontSize="11.5" />
+                        </VerticalStackLayout>
+                    </Grid>
+                </Border>
+            </ContentView>
+
+            <!-- Loading -->
+            <VerticalStackLayout Grid.Row="1" IsVisible="{Binding IsLoadingVisible}" Spacing="12"
+                                 VerticalOptions="Center" HorizontalOptions="Center" Padding="24">
+                <ActivityIndicator IsRunning="{Binding IsLoadingVisible}" Color="{StaticResource Accent}" />
+                <Label Text="Đang chuẩn bị thanh toán…" Style="{StaticResource Caption}" FontSize="13" />
+            </VerticalStackLayout>
+
+            <!-- Problem -->
+            <ScrollView Grid.Row="1" Padding="16,20" IsVisible="{Binding IsProblemVisible}">
+                <Border Padding="24,28" StrokeShape="RoundRectangle 22" VerticalOptions="Start"
+                        MaximumWidthRequest="460" HorizontalOptions="Fill">
+                    <VerticalStackLayout Spacing="14">
+                        <Label Text="CHƯA THỂ ĐẶT CỌC" Style="{StaticResource Eyebrow}"
+                               TextColor="{AppThemeBinding Light={StaticResource Accent}, Dark={StaticResource AccentDark}}" />
+                        <Label Text="Chưa thể đặt cọc" FontSize="22" FontFamily="FontSemiBold" />
+                        <Label Text="{Binding ProblemMessage}" Style="{StaticResource Caption}" FontSize="13.5" LineHeight="1.35"
+                               AutomationId="CheckoutProblemMessage" />
+                        <buttons:SfButton Text="Quay lại" Command="{Binding GoBackCommand}" HorizontalOptions="Start"
+                                          AutomationId="CheckoutProblemBack" />
+                    </VerticalStackLayout>
+                </Border>
+            </ScrollView>
+
+            <!-- Error -->
+            <ScrollView Grid.Row="1" Padding="16,20" IsVisible="{Binding IsErrorVisible}">
+                <Border Padding="24,28" StrokeShape="RoundRectangle 22" VerticalOptions="Start"
+                        MaximumWidthRequest="460" HorizontalOptions="Fill">
+                    <VerticalStackLayout Spacing="12">
+                        <Label Text="Chưa tải được thông tin thanh toán" FontSize="22" FontFamily="FontSemiBold" />
+                        <Label Text="Kiểm tra kết nối mạng rồi thử lại." Style="{StaticResource Caption}" FontSize="13.5" LineHeight="1.35" />
+                        <buttons:SfButton Text="Thử lại" Command="{Binding LoadCommand}" HorizontalOptions="Start"
+                                          AutomationId="CheckoutRetry" />
+                    </VerticalStackLayout>
+                </Border>
+            </ScrollView>
+
+            <!-- Ready -->
+            <ScrollView Grid.Row="1" IsVisible="{Binding IsReadyVisible}">
+                <VerticalStackLayout x:Name="ReadyContainer" Padding="16,16,16,28" Spacing="14" MaximumWidthRequest="640" HorizontalOptions="Fill">
+                    <Border Padding="16,14" StrokeShape="RoundRectangle 20">
+                        <VerticalStackLayout Spacing="6">
+                            <Label Text="PHÒNG BẠN CHỌN" Style="{StaticResource Eyebrow}" />
+                            <Label Text="{Binding ListingTitleText}" Style="{StaticResource CardTitle}" FontSize="18"
+                                   MaxLines="2" LineBreakMode="TailTruncation" AutomationId="CheckoutListingTitle" />
+                            <Label Text="{Binding ListingAddressText}" Style="{StaticResource Caption}" FontSize="12.5"
+                                   MaxLines="2" LineBreakMode="TailTruncation" />
+                        </VerticalStackLayout>
+                    </Border>
+
+                    <Border Padding="16,14" StrokeShape="RoundRectangle 20">
+                        <VerticalStackLayout Spacing="8">
+                            <Grid ColumnDefinitions="*,Auto" ColumnSpacing="10">
+                                <Label Text="Tiền cọc giữ chỗ" Style="{StaticResource SectionTitle}" FontSize="15"
+                                       VerticalOptions="Center" />
+                                <Label Grid.Column="1" Text="{Binding DepositDisplayText}" FontFamily="FontBold" FontSize="18"
+                                       VerticalOptions="Center" AutomationId="CheckoutDepositAmount"
+                                       TextColor="{AppThemeBinding Light={StaticResource Brand}, Dark={StaticResource BrandDark}}" />
+                            </Grid>
+                            <BoxView HeightRequest="1" Color="{AppThemeBinding Light={StaticResource SubtleLine}, Dark={StaticResource LineDark}}" />
+                            <Label Text="Phương thức thanh toán" Style="{StaticResource Caption}" FontSize="11.5" />
+                            <Label Text="{Binding PaymentMethodText}" FontFamily="FontSemiBold" FontSize="13.5"
+                                   TextColor="{AppThemeBinding Light={StaticResource Ink}, Dark={StaticResource InkDark}}" />
+                        </VerticalStackLayout>
+                    </Border>
+
+                    <Label Text="{Binding PaymentNoticeText}"
+                           Style="{StaticResource Caption}" FontSize="12" LineHeight="1.35" />
+
+                    <Border IsVisible="{Binding IsStatusVisible}" Padding="12,10" StrokeShape="RoundRectangle 14"
+                            BackgroundColor="{AppThemeBinding Light={StaticResource DangerSoft}, Dark={StaticResource DangerSoftDark}}">
+                        <VerticalStackLayout Spacing="2">
+                            <Label Text="{Binding StatusMessage}" FontFamily="FontSemiBold" FontSize="12.5" LineHeight="1.3"
+                                   TextColor="{AppThemeBinding Light={StaticResource Danger}, Dark={StaticResource DangerDark}}"
+                                   AutomationId="CheckoutStatusMessage" />
+                            <buttons:SfButton IsVisible="{Binding IsBookingLinkVisible}" Command="{Binding OpenBookingsCommand}"
+                                              Text="Mở chi tiết đặt cọc để xem trạng thái"
+                                              Style="{StaticResource GhostSfButton}" Padding="0,8" HeightRequest="-1"
+                                              TextColor="{AppThemeBinding Light={StaticResource Danger}, Dark={StaticResource DangerDark}}"
+                                              MinimumHeightRequest="44" HorizontalOptions="Fill"
+                                              AutomationId="CheckoutBookingsLink"
+                                              SemanticProperties.Description="Mở chi tiết đặt cọc để xem trạng thái"
+                                              SemanticProperties.Hint="Chuyển đến tab Phòng đã đặt cọc">
+                                <buttons:SfButton.Content>
+                                    <DataTemplate x:DataType="vm:CheckoutViewModel">
+                                        <Label Text="Mở chi tiết đặt cọc để xem trạng thái" TextDecorations="Underline"
+                                               FontFamily="FontSemiBold" FontSize="13" LineBreakMode="WordWrap"
+                                               InputTransparent="True" VerticalOptions="Center"
+                                               TextColor="{AppThemeBinding Light={StaticResource Danger}, Dark={StaticResource DangerDark}}" />
+                                    </DataTemplate>
+                                </buttons:SfButton.Content>
+                            </buttons:SfButton>
+                        </VerticalStackLayout>
+                    </Border>
+
+                    <Grid>
+                        <buttons:SfButton Text="{Binding PayButtonText}"
+                                          Command="{Binding PayCommand}"
+                                          IsEnabled="{Binding IsPayEnabled}"
+                                          Style="{StaticResource LiquidPrimaryButton}"
+                                          HorizontalOptions="Fill" HeightRequest="50"
+                                          AutomationId="CheckoutPayButton"
+                                          SemanticProperties.Description="{Binding PayAccessibilityText}" />
+                        <ActivityIndicator IsRunning="{Binding IsPaying}" IsVisible="{Binding IsPaying}"
+                                           HorizontalOptions="Center" VerticalOptions="Center"
+                                           Color="{StaticResource Accent}" />
+                    </Grid>
+                </VerticalStackLayout>
+            </ScrollView>
+        </Grid>
+    </Grid>
+</ContentPage>

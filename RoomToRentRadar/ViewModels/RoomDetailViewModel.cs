@@ -74,8 +74,10 @@ public partial class RoomDetailViewModel : ObservableObject, IQueryAttributable
     private readonly IFavouritesService _favouritesService;
     private readonly IUndoService _undoService;
     private readonly AuthService _authService;
+    private readonly SynchronizationContext? _uiContext;
 
     private Guid? _listingId;
+    private bool _authSubscribed;
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(IsLoadingVisible))]
@@ -84,9 +86,12 @@ public partial class RoomDetailViewModel : ObservableObject, IQueryAttributable
     [NotifyPropertyChangedFor(nameof(IsNotFoundVisible))]
     [NotifyPropertyChangedFor(nameof(IsErrorVisible))]
     [NotifyPropertyChangedFor(nameof(IsSignInPromptVisible))]
+    [NotifyPropertyChangedFor(nameof(IsPhoneUnavailableVisible))]
+    [NotifyPropertyChangedFor(nameof(IsReserveVisible))]
     public partial RoomDetailState State { get; set; }
 
     [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(IsReserveVisible))]
     public partial ListingDetailDto? Listing { get; set; }
 
     [ObservableProperty]
@@ -152,7 +157,13 @@ public partial class RoomDetailViewModel : ObservableObject, IQueryAttributable
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(IsPhoneVisible))]
     [NotifyPropertyChangedFor(nameof(IsSignInPromptVisible))]
+    [NotifyPropertyChangedFor(nameof(IsPhoneUnavailableVisible))]
     public partial string LandlordPhone { get; set; }
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(IsSignInPromptVisible))]
+    [NotifyPropertyChangedFor(nameof(IsPhoneUnavailableVisible))]
+    public partial bool IsSignedIn { get; set; }
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(HasSimilarRooms))]
@@ -199,6 +210,10 @@ public partial class RoomDetailViewModel : ObservableObject, IQueryAttributable
         _authService = authService;
         Report = reportViewModel;
         Report.PropertyChanged += OnReportPropertyChanged;
+        _uiContext = SynchronizationContext.Current;
+        _authService.SessionChanged += OnSessionChanged;
+        _authSubscribed = true;
+        IsSignedIn = _authService.IsSignedIn;
         PostedOnText = string.Empty;
         UpdatedOnText = string.Empty;
         StatusText = string.Empty;
@@ -239,6 +254,57 @@ public partial class RoomDetailViewModel : ObservableObject, IQueryAttributable
             OnPropertyChanged(nameof(IsTabBarVisible));
     }
 
+    public void AttachAuthSession()
+    {
+        if (!_authSubscribed)
+        {
+            _authService.SessionChanged += OnSessionChanged;
+            _authSubscribed = true;
+        }
+
+        SyncContactAuthState();
+    }
+
+    public void DetachAuthSession()
+    {
+        if (!_authSubscribed)
+            return;
+
+        _authService.SessionChanged -= OnSessionChanged;
+        _authSubscribed = false;
+    }
+
+    private void OnSessionChanged(object? sender, EventArgs e)
+    {
+        if (_uiContext is not null && SynchronizationContext.Current != _uiContext)
+        {
+            _uiContext.Post(_ => SyncContactAuthState(), null);
+            return;
+        }
+
+        SyncContactAuthState();
+    }
+
+    private void SyncContactAuthState()
+    {
+        IsSignedIn = _authService.IsSignedIn;
+        OnPropertyChanged(nameof(IsReportVisible));
+
+        if (State != RoomDetailState.Content || _listingId is not { })
+            return;
+
+        if (IsSignedIn)
+        {
+            // A sign-in can happen while this page sits under the login page;
+            // re-fetch so the phone unlocks without re-opening the room.
+            _ = RefreshContactAsync(CancellationToken.None);
+        }
+        else
+        {
+            LandlordPhone = string.Empty;
+        }
+    }
+
     public bool IsLoadingVisible => State is RoomDetailState.Initial or RoomDetailState.Loading;
 
     public bool IsContentVisible => State == RoomDetailState.Content;
@@ -261,7 +327,11 @@ public partial class RoomDetailViewModel : ObservableObject, IQueryAttributable
 
     public bool IsPhoneVisible => !string.IsNullOrEmpty(LandlordPhone);
 
-    public bool IsSignInPromptVisible => IsContentVisible && !IsPhoneVisible;
+    public bool IsSignInPromptVisible => IsContentVisible && !IsPhoneVisible && !IsSignedIn;
+
+    public bool IsPhoneUnavailableVisible => IsContentVisible && !IsPhoneVisible && IsSignedIn;
+
+    public bool IsReserveVisible => IsContentVisible && Listing is { Deposit: > 0 };
 
     public bool IsReportVisible => _authService.CurrentRole == AppUserRole.Student;
 
@@ -368,6 +438,28 @@ public partial class RoomDetailViewModel : ObservableObject, IQueryAttributable
         try
         {
             await _navigationService.GoToLoginAsync();
+        }
+        catch (Exception ex)
+        {
+            _errorHandler.HandleError(ex);
+        }
+    }
+
+    [RelayCommand(AllowConcurrentExecutions = false)]
+    private async Task ReserveAsync(CancellationToken cancellationToken)
+    {
+        if (Listing is not { } listing)
+            return;
+
+        try
+        {
+            if (!await _authService.IsSignedInAsync(cancellationToken))
+            {
+                await _navigationService.GoToLoginAsync();
+                return;
+            }
+
+            await _navigationService.GoToCheckoutAsync(listing.Id);
         }
         catch (Exception ex)
         {
