@@ -7,7 +7,7 @@
 
     <!-- SCR-ROOM-02: progressive photo (thumb under medium) with pinch/double-tap zoom. -->
     <Grid x:Name="Root"
-          BackgroundColor="{StaticResource SurfaceCanvasDark}"
+          BackgroundColor="{AppThemeBinding Light={StaticResource SurfaceCanvasLight}, Dark={StaticResource SurfaceCanvasDark}}"
           IsClippedToBounds="True"
           SemanticProperties.Description="{loc:LocalizedStrings Gallery_StandardPhotoDescription}">
 
@@ -32,7 +32,7 @@
                     <FontImageSource Glyph="{x:Static fonts:FluentUI.image_48_regular}"
                                      FontFamily="{x:Static fonts:FluentUI.FontFamily}"
                                      Size="48"
-                                     Color="{StaticResource TextMutedDark}" />
+                                     Color="{AppThemeBinding Light={StaticResource TextMutedLight}, Dark={StaticResource TextMutedDark}}" />
                 </Image.Source>
             </Image>
         </VerticalStackLayout>

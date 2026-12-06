@@ -8,8 +8,6 @@ namespace RoomToRentRadar.Pages;
 public partial class RoomGalleryPage : ContentPage
 {
     private readonly RoomGalleryPageModel _viewModel;
-    private AppTheme _previousUserAppTheme = AppTheme.Unspecified;
-    private bool _themeOverridden;
     private bool _initialized;
     private bool _disposed;
 
@@ -30,18 +28,6 @@ public partial class RoomGalleryPage : ContentPage
     {
         base.OnAppearing();
 
-        // SCR-ROOM-02/03 are full-screen dark media views; keep shared light/dark feedback controls readable.
-        if (!_themeOverridden)
-        {
-            _previousUserAppTheme = Application.Current?.UserAppTheme ?? AppTheme.Unspecified;
-            if (Application.Current is not null)
-            {
-                Application.Current.UserAppTheme = AppTheme.Dark;
-            }
-
-            _themeOverridden = true;
-        }
-
         Panorama.Refresh();
 
         // Re-appearing after backgrounding must keep the photos and the selected index.
@@ -58,23 +44,7 @@ public partial class RoomGalleryPage : ContentPage
     {
         _viewModel.StopMotion();
         Panorama.DisposeViewer();
-        RestoreTheme();
         base.OnDisappearing();
-    }
-
-    private void RestoreTheme()
-    {
-        if (!_themeOverridden)
-        {
-            return;
-        }
-
-        if (Application.Current is not null)
-        {
-            Application.Current.UserAppTheme = _previousUserAppTheme;
-        }
-
-        _themeOverridden = false;
     }
 
     private void OnUnloaded(object? sender, EventArgs e)
@@ -90,7 +60,6 @@ public partial class RoomGalleryPage : ContentPage
         PhotoView.SwipedLeft -= OnSwipeLeft;
         PhotoView.SwipedRight -= OnSwipeRight;
         _viewModel.Dispose();
-        RestoreTheme();
     }
 
     private void OnMotionReading(MotionAngles angles)

@@ -92,7 +92,7 @@ Use semantic tokens only; method in `.agents/skills/ui/02-design-system`. The pa
 | `SurfaceElevated` | `#FFFFFF` | `#22334B` | sheets, dialogs |
 | `SurfaceSubtle` | `#E8EEF5` | `#1A283C` | chips, input fill |
 | `SurfaceSelected` | `#EEF7F6` | `#1E3947` | selected list row, e.g. campus picker (text: `TextPrimary` / `TextSecondary`) |
-| `OverlayScrimDark` | — | `#B80B131E` | dark-only scrim over full-screen media (SCR-ROOM-02/03 hint card) |
+| `OverlayScrimDark` | — | `#B80B131E` | scrim over full-screen media in both themes (SCR-ROOM-02/03 hint card; text stays `TextPrimaryDark`) |
 | `BorderInput` | `#CBD5E1` | `#3A5273` | outlined search field border |
 | `TextPlaceholder` | `#64748B` | `#94A3B8` | input placeholder and its icon, unselected radio ring (on `SurfaceCard`) |
 | `TextPrimary` | `#1E293B` | `#F4F7FA` | body text, **prices** (bold, not coloured) |
@@ -259,7 +259,7 @@ Order (inverted pyramid, US11 AC2 rules before contact):
 States: header renders from card data instantly; sections skeleton; 404 → "Listing does not exist". First contact tap → house-rules summary sheet (BR-HR-03). API: `getRoomDetail`, `getSimilarRooms`, `getRoomTravelTimes`. US02, US03, US09, US11.
 
 ### SCR-ROOM-02 Gallery · SCR-ROOM-03 360° viewer
-Full-screen black, swipe, pinch-zoom, counter; panorama: drag + gyro toggle, *Close*. Progressive thumb→medium. US03.
+Full-screen viewer that follows the app light/dark theme, swipe, pinch-zoom, counter; panorama: drag + gyro toggle, *Close*. Progressive thumb→medium. US03.
 
 ### SCR-ROOM-04 Report sheet
 Reason radio list (BR-RPT-01), note field (required for *Other*), primary *Send report*; confirmation state "Thank you…". US12.
