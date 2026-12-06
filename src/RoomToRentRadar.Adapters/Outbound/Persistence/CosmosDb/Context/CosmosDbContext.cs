@@ -14,6 +14,8 @@ public sealed class CosmosDbContext : ICosmosDbContext
     private readonly bool _ownsCosmosClient;
     private readonly SemaphoreSlim _favouritesInitLock = new(1, 1);
     private volatile bool _favouritesContainerEnsured;
+    private readonly SemaphoreSlim _chatInitLock = new(1, 1);
+    private volatile bool _chatContainerEnsured;
     private readonly SemaphoreSlim _roomPhotosInitLock = new(1, 1);
     private volatile bool _roomPhotosContainerEnsured;
     private readonly SemaphoreSlim _savedSearchesInitLock = new(1, 1);
@@ -28,6 +30,7 @@ public sealed class CosmosDbContext : ICosmosDbContext
     private readonly ICosmosContainer<RoomHouseRulesDocument> _houseRulesContainer;
     private readonly ICosmosContainer<ListingReportDocument> _listingReportsContainer;
     private readonly ICosmosContainer<RoomPhotoDocument> _roomPhotosContainer;
+    private readonly ICosmosContainer<ChatDocument> _chatContainer;
     private readonly ICosmosContainer<SavedSearchDocument> _savedSearchesContainer;
     private readonly ICosmosContainer<SavedSearchAlertRecordDocument> _savedSearchAlertsContainer;
     private readonly Container? _roomsCosmosContainer;
@@ -71,6 +74,7 @@ public sealed class CosmosDbContext : ICosmosDbContext
             _houseRulesContainer = new InMemoryCosmosContainer<RoomHouseRulesDocument>();
             _listingReportsContainer = new InMemoryCosmosContainer<ListingReportDocument>();
             _roomPhotosContainer = new InMemoryCosmosContainer<RoomPhotoDocument>();
+            _chatContainer = new InMemoryCosmosContainer<ChatDocument>();
             _savedSearchesContainer = new InMemoryCosmosContainer<SavedSearchDocument>();
             _savedSearchAlertsContainer = new InMemoryCosmosContainer<SavedSearchAlertRecordDocument>();
             _roomsCosmosContainer = null;
@@ -169,6 +173,7 @@ public sealed class CosmosDbContext : ICosmosDbContext
                 : options.ListingReportsContainerName;
             var listingReportsCosmosContainer = _cosmosClient.GetContainer(options.DatabaseName, listingReportsContainerName);
             var roomPhotosCosmosContainer = _cosmosClient.GetContainer(options.DatabaseName, roomPhotosContainerName);
+            var chatCosmosContainer = _cosmosClient.GetContainer(options.DatabaseName, options.ChatContainerName);
             var savedSearchesCosmosContainer = _cosmosClient.GetContainer(options.DatabaseName, savedSearchesContainerName);
             var savedSearchAlertsCosmosContainer = _cosmosClient.GetContainer(options.DatabaseName, savedSearchAlertsContainerName);
             _roomsCosmosContainer = _cosmosClient.GetContainer(options.DatabaseName, options.RoomsContainerName);
@@ -182,6 +187,7 @@ public sealed class CosmosDbContext : ICosmosDbContext
             _houseRulesContainer = new CosmosContainer<RoomHouseRulesDocument>(houseRulesCosmosContainer);
             _listingReportsContainer = new CosmosContainer<ListingReportDocument>(listingReportsCosmosContainer);
             _roomPhotosContainer = new CosmosContainer<RoomPhotoDocument>(roomPhotosCosmosContainer);
+            _chatContainer = new CosmosContainer<ChatDocument>(chatCosmosContainer);
             _savedSearchesContainer = new CosmosContainer<SavedSearchDocument>(savedSearchesCosmosContainer);
             _savedSearchAlertsContainer = new CosmosContainer<SavedSearchAlertRecordDocument>(savedSearchAlertsCosmosContainer);
         }
@@ -204,6 +210,8 @@ public sealed class CosmosDbContext : ICosmosDbContext
     public ICosmosContainer<ListingReportDocument> ListingReports => _listingReportsContainer;
 
     public ICosmosContainer<RoomPhotoDocument> RoomPhotos => _roomPhotosContainer;
+
+    public ICosmosContainer<ChatDocument> Chat => _chatContainer;
 
     public ICosmosContainer<SavedSearchDocument> SavedSearches => _savedSearchesContainer;
 
@@ -247,6 +255,39 @@ public sealed class CosmosDbContext : ICosmosDbContext
         finally
         {
             _favouritesInitLock.Release();
+        }
+    }
+
+    public async Task EnsureChatContainerAsync(CancellationToken cancellationToken = default)
+    {
+        if (_isInMemory || _cosmosClient is null || _chatContainerEnsured)
+            return;
+
+        await _chatInitLock.WaitAsync(cancellationToken);
+        try
+        {
+            if (_chatContainerEnsured)
+                return;
+
+            var database = await _cosmosClient.CreateDatabaseIfNotExistsAsync(_options.DatabaseName, cancellationToken: cancellationToken);
+            var response = await database.Database.CreateContainerIfNotExistsAsync(_options.ChatContainerName, "/conversationId", cancellationToken: cancellationToken);
+            var properties = response.Resource;
+            if (!properties.IndexingPolicy.CompositeIndexes.Any(index => index.Count == 2 &&
+                index[0].Path == "/updatedAt" && index[0].Order == CompositePathSortOrder.Descending &&
+                index[1].Path == "/id" && index[1].Order == CompositePathSortOrder.Descending))
+            {
+                properties.IndexingPolicy.CompositeIndexes.Add(new Collection<CompositePath>
+                {
+                    new() { Path = "/updatedAt", Order = CompositePathSortOrder.Descending },
+                    new() { Path = "/id", Order = CompositePathSortOrder.Descending }
+                });
+                await response.Container.ReplaceContainerAsync(properties, cancellationToken: cancellationToken);
+            }
+            _chatContainerEnsured = true;
+        }
+        finally
+        {
+            _chatInitLock.Release();
         }
     }
 
@@ -366,6 +407,8 @@ public sealed class CosmosDbContext : ICosmosDbContext
             listingReportsResponse.Resource,
             cancellationToken);
         await EnsureRoomPhotosContainerOnDatabaseAsync(database, cancellationToken);
+        await EnsureChatContainerAsync(cancellationToken);
+
         await EnsureSavedSearchesContainersOnDatabaseAsync(database, cancellationToken);
         _favouritesContainerEnsured = true;
         _roomPhotosContainerEnsured = true;
@@ -779,6 +822,7 @@ public sealed class CosmosDbContext : ICosmosDbContext
     public void Dispose()
     {
         _favouritesInitLock.Dispose();
+        _chatInitLock.Dispose();
         _roomPhotosInitLock.Dispose();
         _savedSearchesInitLock.Dispose();
         if (_ownsCosmosClient)
