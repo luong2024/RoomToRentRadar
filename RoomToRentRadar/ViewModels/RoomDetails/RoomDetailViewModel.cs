@@ -32,6 +32,7 @@ public partial class RoomDetailViewModel : ObservableObject, IQueryAttributable
     private CancellationTokenSource? _houseRulesHistoryCts;
     private CancellationTokenSource? _houseRulesSaveCts;
     private readonly ITravelTimeService? _travelTimeService;
+    private readonly RoomComparisonSelection? _comparisonSelection;
     private bool _travelPageActive = true;
 
     public RoomGalleryViewModel Gallery { get; }
@@ -66,6 +67,7 @@ public partial class RoomDetailViewModel : ObservableObject, IQueryAttributable
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(CanToggleFavorite))]
     [NotifyPropertyChangedFor(nameof(CanReportListing))]
+    [NotifyPropertyChangedFor(nameof(CanAddToComparison))]
     public partial bool IsBusy { get; set; }
 
     [ObservableProperty]
@@ -104,7 +106,48 @@ public partial class RoomDetailViewModel : ObservableObject, IQueryAttributable
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(CanToggleFavorite))]
     [NotifyPropertyChangedFor(nameof(CanReportListing))]
+    [NotifyPropertyChangedFor(nameof(CanAddToComparison))]
     public partial RoomDetailModel? Room { get; set; }
+
+    [ObservableProperty]
+    public partial string? ComparisonMessage { get; set; }
+
+    public bool HasComparison => _comparisonSelection is not null;
+    public bool CanAddToComparison => HasComparison && !IsBusy && Room is not null;
+    public string ViewComparisonText => string.Format(
+        LocalizationResourceManager.Instance.CurrentCulture,
+        LocalizationResourceManager.Instance["Comparison_View"],
+        _comparisonSelection?.GetRooms().Count ?? 0,
+        RoomComparisonSelection.MaximumRooms);
+
+    partial void OnRoomChanged(RoomDetailModel? value) => ComparisonMessage = null;
+
+    public void RefreshComparison()
+    {
+        ComparisonMessage = null;
+        OnPropertyChanged(nameof(ViewComparisonText));
+    }
+
+    [RelayCommand]
+    private void AddToComparison()
+    {
+        if (!CanAddToComparison || Room is not { } room || _comparisonSelection is null)
+        {
+            return;
+        }
+
+        ComparisonMessage = LocalizationResourceManager.Instance[_comparisonSelection.Add(room) switch
+        {
+            AddRoomToComparisonResult.Added => "Comparison_Added",
+            AddRoomToComparisonResult.AlreadySelected => "Comparison_Duplicate",
+            AddRoomToComparisonResult.LimitReached => "Comparison_LimitReached",
+            _ => "Comparison_UnavailableRoom"
+        }];
+        OnPropertyChanged(nameof(ViewComparisonText));
+    }
+
+    [RelayCommand]
+    private Task OpenComparisonAsync() => NavigateAsync(AppRoutes.RoomComparison);
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(CanReportListing))]
@@ -229,7 +272,8 @@ public partial class RoomDetailViewModel : ObservableObject, IQueryAttributable
         ITravelTimeService? travelTimeService = null,
         IRoomGalleryService? roomGalleryService = null,
         INavigationService? navigationService = null,
-        RoomGalleryViewModel? galleryViewModel = null)
+        RoomGalleryViewModel? galleryViewModel = null,
+        RoomComparisonSelection? comparisonSelection = null)
     {
         _roomDetailService = roomDetailService ?? throw new ArgumentNullException(nameof(roomDetailService));
         _errorHandler = errorHandler ?? throw new ArgumentNullException(nameof(errorHandler));
@@ -278,6 +322,7 @@ public partial class RoomDetailViewModel : ObservableObject, IQueryAttributable
             }
         };
         LocalizationResourceManager.Instance.PropertyChanged += localizationHandler;
+        _comparisonSelection = comparisonSelection;
     }
 
     public void CancelTravelInfo()

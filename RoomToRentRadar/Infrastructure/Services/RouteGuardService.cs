@@ -63,7 +63,7 @@ public class RouteGuardService : IRouteGuardService
             RouteRequirement.Public,
             []),
         new(
-            [AppRoutes.RoomDetail, AppRoutes.RoomDetails],
+            [AppRoutes.RoomDetail, AppRoutes.RoomDetails, AppRoutes.RoomComparison],
             [],
             RouteRequirement.Public,
             [],

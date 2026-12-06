@@ -93,6 +93,7 @@ public partial class RoomDetailPage : ContentPage
             ShowRoomOnMap();
 #endif
             viewModel.ResumeTravelInfo();
+            viewModel.RefreshComparison();
             if (viewModel.Room is not null) _ = viewModel.LoadTravelInfoAsync();
         }
     }
