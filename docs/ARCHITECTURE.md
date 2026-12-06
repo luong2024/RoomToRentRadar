@@ -125,6 +125,44 @@ Create a folder only when it contains code. Do not add empty layers.
   `IProfileDetailsStore`, placeholder rows for features not shipped yet, and the real sign-out.
 - "Phòng yêu thích" opens the Favourites tab and "Tin đăng của tôi" opens My Listings; the remaining
   profile menu entries are coming-soon alerts.
+- Deposit checkout: `RoomDetailPage` shows a "Đặt cọc giữ chỗ" action only for listings with a
+  deposit; it opens `CheckoutPage` (`AppRoutes.Checkout`) through
+  `INavigationService.GoToCheckoutAsync`. `CheckoutPage` always uses the real SePay checkout flow:
+  it creates a booking via `POST /api/v1/bookings`, stores the signed checkout session in
+  `ISePayCheckoutStore`, and opens `SePayPaymentPage` (`AppRoutes.SePayPayment`) via
+  `INavigationService.GoToSePayPaymentAsync`, which auto-submits the signed SePay `POST` form in an
+  in-app `WebView` so the payer sees the QR/checkout without leaving the app and polls
+  `GET /api/v1/bookings/{id}` for terminal status. When SePay redirects back through the return URL
+  (carrying the booking id) or polling detects a terminal state, the app opens `BookingDetailPage`
+  (`AppRoutes.BookingDetail`, `INavigationService.GoToBookingDetailAsync`), which refreshes through
+  `GET /api/v1/bookings/{id}`. Mobile UI copy is kept provider-neutral (avoiding internal gateway
+  branding in user-facing labels). While a booking is in `PendingPayment`, `BookingDetailPage` shows
+  a "Thanh toán ngay" action that calls `POST /api/v1/bookings/{id}/checkout` to resume SePay
+  checkout in `SePayPaymentPage`, and a "Hủy đặt cọc" action that calls
+  `POST /api/v1/bookings/{id}/cancel` to cancel the booking and release the room hold immediately.
+  Once a booking is `Deposited`, `BookingDetailPage` displays a celebratory "Đặt phòng thành công!"
+  panel with a return-to-bookings action, and also allows cancelling the owned deposited booking via
+  `POST /api/v1/bookings/{id}/cancel` (releasing the listing hold without real gateway refunds).
+- `MyBookingsPage` (`AppRoutes.MyBookings`, `//my-bookings`) is the "Phòng đã đặt cọc" tab for
+  users who can browse and reserve rooms. It loads the current renter's booking history through
+  `GET /api/v1/bookings`, including pending, deposited, cancelled and expired states, newest first,
+  and displays a summary strip alongside status filter pills. Selecting a booking opens
+  `BookingDetailPage`; returning to the tab refreshes the list. The underlined link in checkout's
+  `active_booking_exists` message switches to this tab through
+  `INavigationService.GoToMyBookingsAsync`. Other checkout errors do not show that link.
+- In Debug builds, demo deposits (`demo-` `TxnRef`) additionally use
+  `POST /api/v1/bookings/demo/{id}/cancel` for simulated refunds: an `IAlertPrompt` confirmation
+  precedes the request; the page displays the refunded amount and a return-to-bookings action only
+  when the server reports `BookingStatus.Cancelled` and `PaymentStatus.Refunded`. Refreshing or
+  reopening the booking preserves this result, and history distinguishes refunded cancellations from
+  other cancelled bookings. This does not implement real SePay gateway refunds.
+- The SePay checkout page (in-app or browser) finishes on the API (`/api/v1/payments/sepay/return`), which redirects (302) to the app deep link
+  `roomtoradar://payment/return?booking_id=..&result=processing|cancelled|invalid`. In the WebView the
+  `Navigating` event intercepts that link and `PaymentReturnHandler` (`Services/Payments`) pops the
+  payment page and navigates to the booking detail; `App.OnAppLinkRequestReceived` delegates to the
+  same handler for browser/cold-start returns. The URL result never marks a payment as successful,
+  the booking state always comes from the API. Android registers the scheme with an `[IntentFilter]`
+  on `MainActivity`; iOS declares it under `CFBundleURLTypes` in `Info.plist`.
 
 ### 3.5 API communication
 
@@ -133,9 +171,13 @@ Create a folder only when it contains code. Do not add empty layers.
   Android emulator. Android debug builds allow cleartext traffic for local development.
 - Request/response types come from `RoomToRentRadar.Shared`.
 - `IApiClient` is the aggregate client. Prefer the feature interfaces `IListingsApiClient`,
-  `IAuthApiClient`, `ISavedSearchesApiClient`, `INotificationsApiClient` and
-  `INearbyAmenitiesClient` for the areas a view model actually uses; the composition root maps them
-  to the same `ApiClient` singleton (nearby amenities uses its own singleton client).
+  `IAuthApiClient`, `ISavedSearchesApiClient`, `INotificationsApiClient`,
+  `INearbyAmenitiesClient` and `IBookingPaymentsApiClient` for the areas a view model actually
+  uses; the composition root maps them to the same `ApiClient` singleton (nearby amenities and
+  booking payments use their own singleton clients).
+- Payment return links (`roomtoradar://payment/return`) are recognized and routed by
+  `PaymentReturnHandler` (`Services/Payments`) — both for the in-app WebView interception and for
+  `App.OnAppLinkRequestReceived` — so view models never call MAUI statics.
 - Nearby amenity results surface as outcome records (`Found` / `NotFound` / `RateLimited` with
   `RetryAfter`), never exceptions, so the Room Detail travel/nearby sections can render dedicated
   states. The map loads amenities from the viewport through `MapAmenitiesController`
@@ -323,6 +365,92 @@ root (`AddDataAccess`, `AddUseCases`, `AddInfrastructure`).
   `nearby_rate_limited` with `Retry-After`; validation errors use `nearby_coordinates_missing`,
   `nearby_invalid_radius` and `nearby_invalid_categories`, and the listing endpoint reuses
   `listing_not_found` for unpublished or unknown listings.
+
+### 4.6 Deposit payments (SePay Payment Gateway and development simulation)
+
+- Development-only Visa demo: authenticated, rate-limited `POST /api/v1/bookings/demo` accepts
+  `CreateBookingRequest` and returns 201 `DepositCheckoutDto` with an empty `PaymentUrl` and `null`
+  `CheckoutFields`.
+  The host rejects this endpoint with 404 outside Development. It preserves the normal listing,
+  ownership, deposit and reservation checks, but requires no SePay credentials or external calls.
+  One repository save atomically creates a deposited booking and succeeded payment with timestamps
+  and a `demo-` transaction reference; it cannot settle an existing real payment. No real money is
+  transferred, no card data is accepted, and no landlord payment notifications are sent. Demo
+  bookings reserve rooms in the development database, so repeated payment attempts receive the
+  existing active-booking conflict rather than creating a second deposit.
+- Development-only `POST /api/v1/bookings/demo/{id:guid}/cancel` returns the updated
+  `BookingDetailDto` for the authenticated renter. A successful demo deposit transitions atomically
+  to booking `Cancelled` and payment `Refunded`, releasing the active-booking guard so the room can
+  be reserved again. Original transaction references and payment timestamps remain unchanged;
+  booking `ClosedAt` records cancellation. Repeated requests return the same refunded result.
+  Missing/other-renter bookings return 404 `booking_not_found`; real payments and ineligible states
+  return 409 `booking_cancellation_not_allowed`. The endpoint is unavailable outside Development,
+  accepts no card data, and makes no gateway transfers or landlord notifications.
+
+- `GET /api/v1/bookings` returns a `BookingDetailDto` array for the authenticated renter, ordered
+  by creation time descending with booking id as a stable tie-breaker. It includes every booking
+  state and the latest payment details; an empty history returns `[]`. The renter id always comes
+  from the authenticated identity, never from request parameters.
+- Endpoints: `POST /api/v1/bookings` (authenticated renter) reserves an approved available listing
+  with a positive deposit and returns `DepositCheckoutDto` (booking id, payment id, unique `TxnRef`,
+  deposit amount in VND, SePay checkout `PaymentUrl`, signed `CheckoutFields` dictionary, expiry);
+  `POST /api/v1/bookings/{id:guid}/checkout` rebuilds the signed SePay `DepositCheckoutDto` for an
+  owned unexpired `PendingPayment` booking (404 `booking_not_found`, 409 `booking_not_payable` /
+  `booking_expired`, 503 `payment_provider_unavailable`);
+  `POST /api/v1/bookings/{id:guid}/cancel` cancels an owned `PendingPayment` or `Deposited` booking
+  in all environments, releasing the listing hold immediately (marking pending payments `Failed` and
+  leaving succeeded payments unchanged; 404 `booking_not_found`, 409
+  `booking_cancellation_not_allowed`);
+  `GET /api/v1/bookings/{id:guid}` returns `BookingDetailDto` to the renter (404 `booking_not_found`)
+  and, for non-demo `PendingPayment` bookings, performs best-effort active server-to-server
+  verification against SePay's `GET /v1/order/detail/{txnRef}` API to transition captured orders to
+  `Deposited` immediately.
+  `GET /api/v1/payments/sepay/return` verifies booking existence, performs the same best-effort
+  server-to-server SePay Order Detail verification (`GET /v1/order/detail/{txnRef}`) when
+  `result=success` (never trusting the query string alone), and redirects (302) to the app deep link
+  with `result=processing` (`success`), `result=cancelled` (`cancel`), or `result=invalid` (`error`
+  or unknown booking). `POST /api/v1/payments/sepay/ipn` is the primary state-changing webhook
+  callback: it verifies the `X-Secret-Key` header in constant time (401 `invalid_payment_secret`
+  when missing/invalid), parses the SePay JSON webhook (400 `invalid_payment_payload` when
+  malformed), and answers 200 `{ success: true, status, message }` across `confirmed`,
+  `already_confirmed`, `order_not_found`, `amount_mismatch`, and `ignored`.
+  Callbacks are rejected with 400 `invalid_payment_callback` unless the request is HTTPS or the host
+  is Development.
+- States: `BookingStatus` = `PendingPayment` → `Deposited` | `Cancelled` | `Expired`;
+  `PaymentStatus` = `Pending` → `Succeeded` | `Failed` | `Expired`, with successful demo payments
+  additionally eligible for `Succeeded` → `Refunded` and their booking `Deposited` → `Cancelled`.
+  `Refunded` is terminal for gateway callbacks. A migration extends the payment status CHECK
+  constraint to include `refunded`. This migration cannot be downgraded; recovery requires a verified
+  pre-migration backup to avoid rewriting refund audit records. Each booking/payment transition is atomic and conditional;
+  gateway success also notifies the
+  renter and the landlord, failure/expiry notifies the renter, and expiry releases the hold. A retry
+  creates a new booking with a new `TxnRef`.
+- Guard rails: every booking records an expiry (`Payments:HoldMinutes`, default 15) enforced by a
+  CHECK constraint; the filtered unique index `ux_bookings_listing_id_active` (`status IN
+  ('pending_payment','deposited')`) guarantees one active booking per room, so a concurrent second
+  checkout fails with 409 `listing_already_reserved`. A renter with an active booking for the same
+  listing gets 409 `active_booking_exists`. Other checkout failures: 404 `listing_not_found`, 409
+  `listing_not_available`, 409 `deposit_not_available`, 422 `self_booking_not_allowed`, 503
+  `payment_provider_unavailable`; an empty listing id is 400 `invalid_listing_id`.
+  `PaymentExpiryWorker` (Infrastructure) sweeps due bookings every
+  `Payments:ExpirySweepIntervalMinutes` (default 1, batch `ExpirySweepBatchSize`) through
+  `IPaymentExpiryUseCase`; `Payments:WorkerEnabled=false` disables it.
+- SePay signing & IPN verification (`Infrastructure/Payments`): checkout fields (`merchant`,
+  `currency=VND`, integer VND `order_amount`, `operation=PURCHASE`, `order_description`, optional
+  `payment_method`, `order_invoice_number`, `customer_id`, `success_url`, `error_url`, `cancel_url`)
+  stay in exact insertion order, formatted as `key=value` without URL encoding, joined with `,`, and
+  signed with Base64 HMAC-SHA256 using `SecretKey`. Credentials come from `Payments:SePay`
+  (`Environment` default `sandbox`, `MerchantId`, `SecretKey`, `PaymentMethod` default empty,
+  `ReturnBaseUrl`, `AppReturnUrl` default `roomtoradar://payment/return`) via user-secrets or
+  `Payments__SePay__*` environment variables;
+  missing credentials fail startup outside Development, and Development checkout answers 503
+  `payment_provider_unavailable`. Secrets, signatures and payer data are never logged — only
+  booking/payment ids and resulting states.
+- `POST /api/v1/bookings` uses the fixed-window `payments` rate-limit policy per user claim (per IP
+  when unauthenticated, `Payments:RateLimitPerMinute` default 10); exceeded requests answer 429
+  `payment_rate_limited` with `Retry-After`.
+- Migration `AddBookingsAndPayments` creates `bookings` and `payments` and makes
+  `notifications.saved_search_id` nullable so payment notifications can omit the saved search.
 
 ## 5. Testing
 

@@ -4,6 +4,17 @@
 <dict>
 	<key>NSLocationWhenInUseUsageDescription</key>
 	<string>Room Radar dùng vị trí khi bạn bấm định vị để khám phá phòng quanh bạn.</string>
+	<key>CFBundleURLTypes</key>
+	<array>
+		<dict>
+			<key>CFBundleURLName</key>
+			<string>com.companyname.roomtorentradar.payment</string>
+			<key>CFBundleURLSchemes</key>
+			<array>
+				<string>roomtoradar</string>
+			</array>
+		</dict>
+	</array>
 	<key>LSRequiresIPhoneOS</key>
 	<true/>
 	<key>UIDeviceFamily</key>

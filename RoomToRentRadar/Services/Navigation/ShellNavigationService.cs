@@ -19,6 +19,21 @@ public sealed class ShellNavigationService : INavigationService
     public Task GoToRoomDetailAsync(Guid listingId)
         => NavigateAsync($"{AppRoutes.RoomDetail}?id={listingId}", DefaultAnimate);
 
+    public Task GoToCheckoutAsync(Guid listingId)
+        => NavigateAsync($"{AppRoutes.Checkout}?id={listingId}", DefaultAnimate);
+
+    public Task GoToSePayPaymentAsync(Guid bookingId)
+        => NavigateAsync(
+            $"{AppRoutes.SePayPayment}?{AppRoutes.SePayPaymentBookingIdParameter}={bookingId}",
+            DefaultAnimate);
+
+    public Task GoToBookingDetailAsync(Guid bookingId, string? paymentResult = null)
+        => NavigateAsync(
+            string.IsNullOrEmpty(paymentResult)
+                ? $"{AppRoutes.BookingDetail}?id={bookingId}"
+                : $"{AppRoutes.BookingDetail}?id={bookingId}&result={Uri.EscapeDataString(paymentResult)}",
+            DefaultAnimate);
+
     public Task GoToLoginAsync()
         => NavigateAsync(AppRoutes.Login, DefaultAnimate);
 
@@ -80,6 +95,9 @@ public sealed class ShellNavigationService : INavigationService
 
     public Task GoToMyListingsAsync()
         => GetShell().GoToAsync($"//{AppRoutes.MyListings}");
+
+    public Task GoToMyBookingsAsync()
+        => NavigateAsync($"//{AppRoutes.MyBookings}", DefaultAnimate);
 
     public Task GoToListingEditorAsync(Guid? listingId = null)
         => NavigateAsync(

@@ -24,6 +24,10 @@
                       Title="Bản đồ"
                       Icon="map_tab.png"
                       Route="map" />
+        <ShellContent x:Name="MyBookingsTab"
+                      Title="{OnPlatform Android='Đã đặt cọc', Default='Phòng đã đặt cọc'}"
+                      Icon="listings_tab.png"
+                      Route="my-bookings" />
         <ShellContent x:Name="MyListingsTab"
                       Title="Tin của tôi"
                       Icon="listings_tab.png"

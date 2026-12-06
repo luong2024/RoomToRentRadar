@@ -4,10 +4,12 @@ using Microsoft.Extensions.Hosting;
 using RoomToRentRadar.Infrastructure.Auth;
 using RoomToRentRadar.Infrastructure.BackgroundJobs;
 using RoomToRentRadar.Infrastructure.Email;
+using RoomToRentRadar.Infrastructure.Payments;
 using RoomToRentRadar.Infrastructure.Photos;
 using RoomToRentRadar.Infrastructure.Places;
 using RoomToRentRadar.Infrastructure.Travel;
 using RoomToRentRadar.Ports.Models.Nearby;
+using RoomToRentRadar.Ports.Models.Payments;
 using RoomToRentRadar.Ports.Models.SavedSearches;
 using RoomToRentRadar.Ports.Models.Travel;
 using RoomToRentRadar.Ports.Outbound.Services;
@@ -37,6 +39,13 @@ public static class InfrastructureServiceCollectionExtensions
         services.Configure<AlertsOptions>(configuration.GetSection(AlertsOptions.SectionName));
         services.Configure<TravelOptions>(configuration.GetSection(TravelOptions.SectionName));
         services.Configure<NearbyOptions>(configuration.GetSection(NearbyOptions.SectionName));
+        services.Configure<PaymentsOptions>(configuration.GetSection(PaymentsOptions.SectionName));
+
+        services.AddHttpClient(SePayPaymentGateway.HttpClientName, client =>
+        {
+            client.Timeout = TimeSpan.FromSeconds(5);
+        });
+        services.AddSingleton<IPaymentGateway, SePayPaymentGateway>();
 
         services
             .AddHttpClient<IRoutingEstimatesProvider, GoogleRoutesEstimatesProvider>(client =>
@@ -66,6 +75,7 @@ public static class InfrastructureServiceCollectionExtensions
             });
 
         services.AddHostedService<SavedSearchAlertWorker>();
+        services.AddHostedService<PaymentExpiryWorker>();
 
         return services;
     }

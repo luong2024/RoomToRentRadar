@@ -3,6 +3,7 @@ using RoomToRentRadar.Domain.Entities;
 using RoomToRentRadar.Shared.Auth;
 using RoomToRentRadar.Shared.Listings;
 using RoomToRentRadar.Shared.Moderation;
+using RoomToRentRadar.Shared.Payments;
 using RoomToRentRadar.Shared.Reports;
 using RoomToRentRadar.Shared.SavedSearches;
 
@@ -175,5 +176,63 @@ public sealed class AmenityCodeConverter : ValueConverter<AmenityCode, string>
         "pool" => AmenityCode.Pool,
         "pet_allowed" => AmenityCode.PetAllowed,
         _ => throw new InvalidOperationException($"Unknown amenity code '{value}'.")
+    };
+}
+
+public sealed class BookingStatusConverter : ValueConverter<BookingStatus, string>
+{
+    public BookingStatusConverter()
+        : base(
+            value => ToWireValue(value),
+            value => FromWireValue(value))
+    {
+    }
+
+    public static string ToWireValue(BookingStatus status) => status switch
+    {
+        BookingStatus.PendingPayment => "pending_payment",
+        BookingStatus.Deposited => "deposited",
+        BookingStatus.Cancelled => "cancelled",
+        BookingStatus.Expired => "expired",
+        _ => throw new ArgumentOutOfRangeException(nameof(status), status, null)
+    };
+
+    public static BookingStatus FromWireValue(string value) => value switch
+    {
+        "pending_payment" => BookingStatus.PendingPayment,
+        "deposited" => BookingStatus.Deposited,
+        "cancelled" => BookingStatus.Cancelled,
+        "expired" => BookingStatus.Expired,
+        _ => throw new InvalidOperationException($"Unknown booking status '{value}'.")
+    };
+}
+
+public sealed class PaymentStatusConverter : ValueConverter<PaymentStatus, string>
+{
+    public PaymentStatusConverter()
+        : base(
+            value => ToWireValue(value),
+            value => FromWireValue(value))
+    {
+    }
+
+    public static string ToWireValue(PaymentStatus status) => status switch
+    {
+        PaymentStatus.Pending => "pending",
+        PaymentStatus.Succeeded => "succeeded",
+        PaymentStatus.Failed => "failed",
+        PaymentStatus.Expired => "expired",
+        PaymentStatus.Refunded => "refunded",
+        _ => throw new ArgumentOutOfRangeException(nameof(status), status, null)
+    };
+
+    public static PaymentStatus FromWireValue(string value) => value switch
+    {
+        "pending" => PaymentStatus.Pending,
+        "succeeded" => PaymentStatus.Succeeded,
+        "failed" => PaymentStatus.Failed,
+        "expired" => PaymentStatus.Expired,
+        "refunded" => PaymentStatus.Refunded,
+        _ => throw new InvalidOperationException($"Unknown payment status '{value}'.")
     };
 }

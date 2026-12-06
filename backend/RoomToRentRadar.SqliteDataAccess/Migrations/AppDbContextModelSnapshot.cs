@@ -54,6 +54,77 @@ namespace RoomToRentRadar.SqliteDataAccess.Migrations
                     b.ToTable("auth_sessions", (string)null);
                 });
 
+            modelBuilder.Entity("RoomToRentRadar.Domain.Entities.Booking", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("TEXT")
+                        .HasColumnName("id");
+
+                    b.Property<long>("Amount")
+                        .HasColumnType("INTEGER")
+                        .HasColumnName("amount");
+
+                    b.Property<DateTime?>("ClosedAt")
+                        .HasColumnType("TEXT")
+                        .HasColumnName("closed_at");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("TEXT")
+                        .HasColumnName("created_at");
+
+                    b.Property<string>("Currency")
+                        .IsRequired()
+                        .HasMaxLength(3)
+                        .HasColumnType("TEXT")
+                        .HasColumnName("currency");
+
+                    b.Property<DateTime?>("DepositedAt")
+                        .HasColumnType("TEXT")
+                        .HasColumnName("deposited_at");
+
+                    b.Property<DateTime>("ExpiresAt")
+                        .HasColumnType("TEXT")
+                        .HasColumnName("expires_at");
+
+                    b.Property<Guid>("ListingId")
+                        .HasColumnType("TEXT")
+                        .HasColumnName("listing_id");
+
+                    b.Property<Guid>("RenterId")
+                        .HasColumnType("TEXT")
+                        .HasColumnName("renter_id");
+
+                    b.Property<string>("Status")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("TEXT")
+                        .HasColumnName("status");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("ListingId")
+                        .IsUnique()
+                        .HasDatabaseName("ux_bookings_listing_id_active")
+                        .HasFilter("status IN ('pending_payment', 'deposited')");
+
+                    b.HasIndex("RenterId");
+
+                    b.HasIndex("Status", "ExpiresAt")
+                        .HasDatabaseName("ix_bookings_status_expires_at");
+
+                    b.ToTable("bookings", null, t =>
+                        {
+                            t.HasCheckConstraint("ck_bookings_amount_positive", "amount > 0");
+
+                            t.HasCheckConstraint("ck_bookings_currency", "currency = 'VND'");
+
+                            t.HasCheckConstraint("ck_bookings_expiry", "expires_at >= created_at");
+
+                            t.HasCheckConstraint("ck_bookings_status", "status IN ('pending_payment', 'deposited', 'cancelled', 'expired')");
+                        });
+                });
+
             modelBuilder.Entity("RoomToRentRadar.Domain.Entities.Listing", b =>
                 {
                     b.Property<Guid>("Id")
@@ -636,7 +707,7 @@ namespace RoomToRentRadar.SqliteDataAccess.Migrations
                         .HasColumnType("TEXT")
                         .HasColumnName("listing_id");
 
-                    b.Property<Guid>("SavedSearchId")
+                    b.Property<Guid?>("SavedSearchId")
                         .HasColumnType("TEXT")
                         .HasColumnName("saved_search_id");
 
@@ -657,6 +728,80 @@ namespace RoomToRentRadar.SqliteDataAccess.Migrations
                         .HasDatabaseName("ix_notifications_user_created_at");
 
                     b.ToTable("notifications", (string)null);
+                });
+
+            modelBuilder.Entity("RoomToRentRadar.Domain.Entities.Payment", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("TEXT")
+                        .HasColumnName("id");
+
+                    b.Property<long>("Amount")
+                        .HasColumnType("INTEGER")
+                        .HasColumnName("amount");
+
+                    b.Property<Guid>("BookingId")
+                        .HasColumnType("TEXT")
+                        .HasColumnName("booking_id");
+
+                    b.Property<DateTime?>("CompletedAt")
+                        .HasColumnType("TEXT")
+                        .HasColumnName("completed_at");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("TEXT")
+                        .HasColumnName("created_at");
+
+                    b.Property<string>("Currency")
+                        .IsRequired()
+                        .HasMaxLength(3)
+                        .HasColumnType("TEXT")
+                        .HasColumnName("currency");
+
+                    b.Property<DateTime>("ExpiresAt")
+                        .HasColumnType("TEXT")
+                        .HasColumnName("expires_at");
+
+                    b.Property<string>("FailureCode")
+                        .HasMaxLength(20)
+                        .HasColumnType("TEXT")
+                        .HasColumnName("failure_code");
+
+                    b.Property<string>("ProviderTransactionId")
+                        .HasMaxLength(64)
+                        .HasColumnType("TEXT")
+                        .HasColumnName("provider_transaction_id");
+
+                    b.Property<string>("Status")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("TEXT")
+                        .HasColumnName("status");
+
+                    b.Property<string>("TxnRef")
+                        .IsRequired()
+                        .HasMaxLength(34)
+                        .HasColumnType("TEXT")
+                        .HasColumnName("txn_ref");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("BookingId")
+                        .HasDatabaseName("ix_payments_booking_id");
+
+                    b.HasIndex("TxnRef")
+                        .IsUnique()
+                        .HasDatabaseName("ux_payments_txn_ref");
+
+                    b.ToTable("payments", null, t =>
+                        {
+                            t.HasCheckConstraint("ck_payments_amount_positive", "amount > 0");
+
+                            t.HasCheckConstraint("ck_payments_currency", "currency = 'VND'");
+
+                            t.HasCheckConstraint("ck_payments_status", "status IN ('pending', 'succeeded', 'failed', 'expired', 'refunded')");
+                        });
                 });
 
             modelBuilder.Entity("RoomToRentRadar.Domain.Entities.RegistrationChallenge", b =>
@@ -940,6 +1085,25 @@ namespace RoomToRentRadar.SqliteDataAccess.Migrations
                     b.Navigation("User");
                 });
 
+            modelBuilder.Entity("RoomToRentRadar.Domain.Entities.Booking", b =>
+                {
+                    b.HasOne("RoomToRentRadar.Domain.Entities.Listing", "Listing")
+                        .WithMany()
+                        .HasForeignKey("ListingId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("RoomToRentRadar.Domain.Entities.User", "Renter")
+                        .WithMany()
+                        .HasForeignKey("RenterId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.Navigation("Listing");
+
+                    b.Navigation("Renter");
+                });
+
             modelBuilder.Entity("RoomToRentRadar.Domain.Entities.ListingAmenity", b =>
                 {
                     b.HasOne("RoomToRentRadar.Domain.Entities.Listing", "Listing")
@@ -1063,6 +1227,17 @@ namespace RoomToRentRadar.SqliteDataAccess.Migrations
                     b.Navigation("User");
                 });
 
+            modelBuilder.Entity("RoomToRentRadar.Domain.Entities.Payment", b =>
+                {
+                    b.HasOne("RoomToRentRadar.Domain.Entities.Booking", "Booking")
+                        .WithMany("Payments")
+                        .HasForeignKey("BookingId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("Booking");
+                });
+
             modelBuilder.Entity("RoomToRentRadar.Domain.Entities.SavedSearch", b =>
                 {
                     b.HasOne("RoomToRentRadar.Domain.Entities.User", "User")
@@ -1083,6 +1258,11 @@ namespace RoomToRentRadar.SqliteDataAccess.Migrations
                         .IsRequired();
 
                     b.Navigation("SavedSearch");
+                });
+
+            modelBuilder.Entity("RoomToRentRadar.Domain.Entities.Booking", b =>
+                {
+                    b.Navigation("Payments");
                 });
 
             modelBuilder.Entity("RoomToRentRadar.Domain.Entities.Listing", b =>
