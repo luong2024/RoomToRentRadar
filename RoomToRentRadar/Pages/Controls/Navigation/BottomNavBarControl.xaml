@@ -68,8 +68,9 @@
                                 </Image.Source>
                             </Image>
 
-                            <Border WidthRequest="18"
+                            <Border MinimumWidthRequest="18"
                                     HeightRequest="18"
+                                    Padding="4,0"
                                     HorizontalOptions="End"
                                     VerticalOptions="Start"
                                     StrokeThickness="0"
@@ -79,7 +80,7 @@
                                     <RoundRectangle CornerRadius="9" />
                                 </Border.StrokeShape>
 
-                                <Label Text="{Binding BadgeCount}"
+                                <Label Text="{Binding BadgeText}"
                                        TextColor="White"
                                        FontSize="10"
                                        FontAttributes="Bold"

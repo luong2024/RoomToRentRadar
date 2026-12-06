@@ -3,6 +3,7 @@ using System.Windows.Input;
 using CommunityToolkit.Mvvm.ComponentModel;
 using Microsoft.Extensions.DependencyInjection;
 using RoomToRentRadar.Resources.Strings;
+using RoomToRentRadar.Services.Chat.Core;
 using RoomToRentRadar.Services.Navigation.Core;
 
 namespace RoomToRentRadar.Pages.Controls.Navigation;
@@ -16,6 +17,7 @@ public partial class BottomNavBarControl : ContentView
 
     private readonly IAppSession? _appSession;
     private readonly INavigationService? _navigation;
+    private readonly IChatUnreadState? _chatUnread;
     private IReadOnlyList<TabDescriptor> _currentDescriptors = Array.Empty<TabDescriptor>();
 
     public static readonly BindableProperty ActiveRouteProperty =
@@ -59,6 +61,7 @@ public partial class BottomNavBarControl : ContentView
         var services = IPlatformApplication.Current?.Services;
         _appSession = services?.GetService<IAppSession>();
         _navigation = services?.GetService<INavigationService>();
+        _chatUnread = services?.GetService<IChatUnreadState>();
 
         RebuildTabs();
 
@@ -74,6 +77,10 @@ public partial class BottomNavBarControl : ContentView
             _appSession.RoleChanged += OnRoleChanged;
         }
 
+        // Messages tab badge follows the shared unread state (UC-17 step 4, US14 AC3). Subscribed while the
+        // control is on screen, so a retained tab page that is shown again picks the badge up again.
+        Loaded += OnControlLoaded;
+        Unloaded += OnChatUnloaded;
         Unloaded += OnControlUnloaded;
     }
 
@@ -89,6 +96,33 @@ public partial class BottomNavBarControl : ContentView
         {
             _appSession.RoleChanged -= OnRoleChanged;
         }
+    }
+
+    private void OnControlLoaded(object? sender, EventArgs e)
+    {
+        if (_chatUnread == null)
+        {
+            return;
+        }
+
+        _chatUnread.Changed -= OnChatUnreadChanged;
+        _chatUnread.Changed += OnChatUnreadChanged;
+        UnreadMessagesCount = _chatUnread.TotalUnread;
+    }
+
+    private void OnChatUnloaded(object? sender, EventArgs e)
+    {
+        if (_chatUnread != null)
+        {
+            _chatUnread.Changed -= OnChatUnreadChanged;
+        }
+    }
+
+    private void OnChatUnreadChanged(object? sender, EventArgs e)
+    {
+        // Raised from any thread (hub callbacks); bindable properties must be set on the UI thread.
+        var total = _chatUnread?.TotalUnread ?? 0;
+        MainThread.BeginInvokeOnMainThread(() => UnreadMessagesCount = total);
     }
 
     private void OnLocalizedStringsPropertyChanged(object? sender, System.ComponentModel.PropertyChangedEventArgs e)
@@ -228,7 +262,13 @@ public partial class BottomNavItem : ObservableObject
     public partial bool HasBadge { get; set; }
 
     [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(BadgeText))]
     public partial int BadgeCount { get; set; }
+
+    /// <summary>"99+" once the count no longer fits the small badge.</summary>
+    public string BadgeText => BadgeCount > 99
+        ? "99+"
+        : BadgeCount.ToString(System.Globalization.CultureInfo.InvariantCulture);
 
     private static string GetGlyph(TabIcon icon) => icon switch
     {

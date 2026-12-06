@@ -30,7 +30,9 @@ public static class PageRegistration
         services.AddSingleton<Func<RoomDetailPageModel>>(
             provider => () => ActivatorUtilities.CreateInstance<RoomDetailPageModel>(provider));
         services.AddPage<SavedPlaceholderPage, SavedPageModel>();
-        services.AddPage<MessagesPlaceholderPage, MessagesPageModel>();
+        services.AddPage<MessagesPage, MessagesPageModel>();
+        // Conversation (US14 / T14.2, SCR-CHAT-02)
+        services.AddPage<ChatConversationPage, ChatConversationPageModel>();
 
         services.AddPage<LoginPage, LoginPageModel>();
         services.AddPage<RegisterPage, RegisterPageModel>();

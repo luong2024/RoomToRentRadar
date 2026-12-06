@@ -187,20 +187,11 @@
   <data name="Messages_Title" xml:space="preserve">
     <value>Tin nhắn</value>
   </data>
-  <data name="Messages_Subtitle" xml:space="preserve">
-    <value>Kênh trò chuyện Radar</value>
-  </data>
-  <data name="Messages_UnreadBannerTitle" xml:space="preserve">
-    <value>Bạn có 2 tin nhắn chưa đọc</value>
-  </data>
-  <data name="Messages_UnreadBannerSubtitle" xml:space="preserve">
-    <value>Từ các chủ trọ đã xác minh phản hồi về các câu hỏi thuê phòng gần ICTU.</value>
-  </data>
   <data name="Messages_EmptyTitle" xml:space="preserve">
-    <value>Trò chuyện trực tiếp</value>
+    <value>Chưa có cuộc trò chuyện</value>
   </data>
   <data name="Messages_EmptyMessage" xml:space="preserve">
-    <value>Trò chuyện trực tiếp với chủ trọ, đặt lịch hẹn xem phòng và hỏi đáp trước khi thuê. Tính năng trò chuyện SignalR đầy đủ sẽ ra mắt trong US14.</value>
+    <value>Nhấn Nhắn tin ở một phòng để hỏi chủ trọ.</value>
   </data>
 
   <!-- Saved Screen -->
@@ -225,7 +216,7 @@
     <value>Đăng nhập để lưu phòng yêu thích, theo dõi biến động giá và so sánh phòng (US10).</value>
   </data>
   <data name="Prompt_SignIn_MessagesMessage" xml:space="preserve">
-    <value>Đăng nhập để trò chuyện với chủ trọ đã xác minh và đặt lịch xem phòng (US14).</value>
+    <value>Đăng nhập để trò chuyện với chủ trọ đã xác minh về các phòng.</value>
   </data>
   <data name="Prompt_SignIn_Button" xml:space="preserve">
     <value>Đăng nhập</value>
@@ -2489,5 +2480,68 @@
   </data>
   <data name="ListingEditor_PinLabel" xml:space="preserve">
     <value>Kéo ghim đến nhà của bạn</value>
+  </data>
+  <data name="Chat_NoMessagesYet" xml:space="preserve">
+    <value>Chưa có tin nhắn</value>
+  </data>
+  <data name="Chat_ItemA11y" xml:space="preserve">
+    <value>{0}, {1}. {2}</value>
+  </data>
+  <data name="Chat_ItemA11yUnread" xml:space="preserve">
+    <value>{0}, {1}. {2}. {3} tin nhắn chưa đọc</value>
+  </data>
+  <data name="Chat_Status_Sending" xml:space="preserve">
+    <value>Đang gửi</value>
+  </data>
+  <data name="Chat_Status_Sent" xml:space="preserve">
+    <value>Đã gửi</value>
+  </data>
+  <data name="Chat_Status_Read" xml:space="preserve">
+    <value>Đã xem</value>
+  </data>
+  <data name="Chat_Status_NotSent" xml:space="preserve">
+    <value>Chưa gửi · Thử lại</value>
+  </data>
+  <data name="Chat_A11y_Mine" xml:space="preserve">
+    <value>Bạn: {0}. {1}</value>
+  </data>
+  <data name="Chat_A11y_Other" xml:space="preserve">
+    <value>{0}. {1}</value>
+  </data>
+  <data name="Chat_Composer_Hint" xml:space="preserve">
+    <value>Nhập tin nhắn</value>
+  </data>
+  <data name="Chat_Send" xml:space="preserve">
+    <value>Gửi</value>
+  </data>
+  <data name="Chat_Back" xml:space="preserve">
+    <value>Quay lại</value>
+  </data>
+  <data name="Chat_Role_Landlord" xml:space="preserve">
+    <value>Chủ trọ đã xác minh</value>
+  </data>
+  <data name="Chat_Role_Student" xml:space="preserve">
+    <value>Sinh viên</value>
+  </data>
+  <data name="Chat_ViewRoom" xml:space="preserve">
+    <value>Xem</value>
+  </data>
+  <data name="Chat_RoomSubtitle" xml:space="preserve">
+    <value>{0} · {1}</value>
+  </data>
+  <data name="Chat_CannotSend" xml:space="preserve">
+    <value>Phòng này không còn nhận tin nhắn mới. Bạn vẫn đọc được cuộc trò chuyện.</value>
+  </data>
+  <data name="Chat_LoadOlderFailed" xml:space="preserve">
+    <value>Không tải được tin nhắn cũ hơn</value>
+  </data>
+  <data name="Chat_Empty_Title" xml:space="preserve">
+    <value>Bắt đầu cuộc trò chuyện</value>
+  </data>
+  <data name="Chat_Empty_Message" xml:space="preserve">
+    <value>Hỏi về phòng, giá thuê hoặc giờ đến xem phòng.</value>
+  </data>
+  <data name="Chat_LoadMoreError" xml:space="preserve">
+    <value>Không tải thêm được cuộc trò chuyện</value>
   </data>
 </root>

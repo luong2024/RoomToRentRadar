@@ -39,7 +39,7 @@
     <!-- 4. MESSAGES TAB -->
     <ShellContent
         Title="Messages"
-        ContentTemplate="{DataTemplate pages:MessagesPlaceholderPage}"
+        ContentTemplate="{DataTemplate pages:MessagesPage}"
         Route="messages"
         Shell.NavBarIsVisible="False"
         SemanticProperties.Description="Messages"
