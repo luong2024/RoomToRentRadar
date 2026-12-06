@@ -269,3 +269,41 @@ Content-Type: application/json
 ### Remove the uploaded photo → 200 "Đã xoá ảnh."; the file URL then answers 404
 DELETE {{baseUrl}}/api/rooms/1/photos?key={{upload.response.body.$.photo.key}}
 Authorization: Bearer {{landlordLogin.response.body.$.accessToken}}
+
+### ===========================================================================
+### US05 / T05.1 — GET /api/rooms/search (public)
+### AC1 price, area, room type, max distance (+ keyword), AC2 combined with AND,
+### AC3 totalCount + activeFilterCount + appliedFilters, AC4 no filter → full Available + Verified list.
+### Seed (Available + Verified): 1 Quyết Thắng 1.5M, 2 Tân Thịnh 2.2M, 3 Quyết Thắng 950k, 4 Tân Thịnh 1.8M,
+### 5 Thịnh Đán 800k "Ở ghép". Text filters ignore case for Vietnamese letters too.
+### ===========================================================================
+
+### AC4 no filter → 200, totalCount 5, activeFilterCount 0 (rooms 6 Unavailable and 7 PendingReview are excluded)
+GET {{baseUrl}}/api/rooms/search
+
+### AC1 price range → 200, rooms 1, 3 (bounds are inclusive)
+GET {{baseUrl}}/api/rooms/search?minPrice=900000&maxPrice=1600000&sortBy=PriceAsc
+
+### AC1 area range → 200, rooms with 20..30 m²
+GET {{baseUrl}}/api/rooms/search?minArea=20&maxArea=30
+
+### AC1 room type, any case → 200, room 5 ("Ở GHÉP" = "Ở ghép")
+GET {{baseUrl}}/api/rooms/search?roomType=%E1%BB%9E%20GH%C3%89P
+
+### AC1 max distance to ICTU → 200, rooms within 0.7 km
+GET {{baseUrl}}/api/rooms/search?maxDistanceKm=0.7
+
+### Keyword in title, address or ward, any case → 200, rooms 1, 3 ("quyết thắng")
+GET {{baseUrl}}/api/rooms/search?keyword=quy%E1%BA%BFt%20th%E1%BA%AFng
+
+### AC2 + AC3 combined filters → 200, activeFilterCount 4, appliedFilters echoes the criteria
+GET {{baseUrl}}/api/rooms/search?minPrice=1000000&maxPrice=2000000&minArea=18&roomType=Ph%C3%B2ng%20kh%C3%A9p%20k%C3%ADn&maxDistanceKm=1.5
+
+### min > max → 400 "Giá tối thiểu không được lớn hơn giá tối đa."
+GET {{baseUrl}}/api/rooms/search?minPrice=2000000&maxPrice=1000000
+
+### Negative distance → 400 "Khoảng cách tối đa tới trường không được nhỏ hơn 0."
+GET {{baseUrl}}/api/rooms/search?maxDistanceKm=-1
+
+### Unsupported sort → 400 "sortBy không hợp lệ. Chỉ hỗ trợ: DistanceAsc, PriceAsc, PriceDesc."
+GET {{baseUrl}}/api/rooms/search?sortBy=Newest
