@@ -39,8 +39,10 @@ public sealed class RoomComparisonSelection(IAuthenticationSessionService sessio
         lock (_gate)
         {
             SynchronizeSession();
-            if (_rooms.Exists(item => item.Id == id))
+            var index = _rooms.FindIndex(item => item.Id == id);
+            if (index >= 0)
             {
+                _rooms[index] = CreateSnapshot(room, id);
                 return AddRoomToComparisonResult.AlreadySelected;
             }
 
@@ -49,16 +51,44 @@ public sealed class RoomComparisonSelection(IAuthenticationSessionService sessio
                 return AddRoomToComparisonResult.LimitReached;
             }
 
-            var amenities = room.Amenities
-                .Select(amenity => amenity.Name)
-                .Where(name => !string.IsNullOrWhiteSpace(name))
-                .Select(name => name.Trim())
-                .Distinct(StringComparer.OrdinalIgnoreCase)
-                .ToArray();
-            _rooms.Add(new RoomComparisonItem(id, room.Title, room.Price, room.Deposit,
-                room.AreaSquareMeters, room.Latitude, room.Longitude, Array.AsReadOnly(amenities)));
+            _rooms.Add(CreateSnapshot(room, id));
             return AddRoomToComparisonResult.Added;
         }
+    }
+
+    public RoomComparisonItem? Update(RoomComparisonItem expected, RoomDetailModel? latest)
+    {
+        lock (_gate)
+        {
+            SynchronizeSession();
+            var index = _rooms.FindIndex(item => ReferenceEquals(item, expected));
+            if (index < 0)
+            {
+                return null;
+            }
+
+            var updated = latest is not null
+                ? CreateSnapshot(latest, expected.Id)
+                : new RoomComparisonItem(expected.Id, expected.Title, null, null, null, null, null, [], ListingStatus.Unavailable);
+            if (updated != expected)
+            {
+                _rooms[index] = updated;
+            }
+
+            return _rooms[index];
+        }
+    }
+
+    private static RoomComparisonItem CreateSnapshot(RoomDetailModel room, string id)
+    {
+        var amenities = room.Amenities
+            .Select(amenity => amenity.Name)
+            .Where(name => !string.IsNullOrWhiteSpace(name))
+            .Select(name => name.Trim())
+            .Distinct(StringComparer.OrdinalIgnoreCase)
+            .ToArray();
+        return new RoomComparisonItem(id, room.Title, room.Price, room.Deposit,
+            room.AreaSquareMeters, room.Latitude, room.Longitude, Array.AsReadOnly(amenities), room.Status);
     }
 
     public void Remove(string id)

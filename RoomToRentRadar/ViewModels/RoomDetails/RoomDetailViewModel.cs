@@ -103,8 +103,11 @@ public partial class RoomDetailViewModel : ObservableObject, IQueryAttributable
     [NotifyPropertyChangedFor(nameof(LandlordNameDisplay))]
     public partial RoomDetailModel? Room { get; set; }
 
-    [ObservableProperty]
-    public partial string? ComparisonMessage { get; set; }
+    private string? _comparisonMessageKey;
+
+    public string? ComparisonMessage => _comparisonMessageKey is { } key
+        ? LocalizationResourceManager.Instance[key]
+        : null;
 
     public bool HasComparison => _comparisonSelection is not null;
     public bool CanAddToComparison => HasComparison && !IsBusy && Room is not null;
@@ -114,11 +117,14 @@ public partial class RoomDetailViewModel : ObservableObject, IQueryAttributable
         _comparisonSelection?.GetRooms().Count ?? 0,
         RoomComparisonSelection.MaximumRooms);
 
-    partial void OnRoomChanged(RoomDetailModel? value) => ComparisonMessage = null;
+    partial void OnRoomChanged(RoomDetailModel? value) => SetComparisonMessage(null);
+
+    private void SetComparisonMessage(string? key) =>
+        SetProperty(ref _comparisonMessageKey, key, nameof(ComparisonMessage));
 
     public void RefreshComparison()
     {
-        ComparisonMessage = null;
+        SetComparisonMessage(null);
         OnPropertyChanged(nameof(ViewComparisonText));
     }
 
@@ -130,13 +136,13 @@ public partial class RoomDetailViewModel : ObservableObject, IQueryAttributable
             return;
         }
 
-        ComparisonMessage = LocalizationResourceManager.Instance[_comparisonSelection.Add(room) switch
+        SetComparisonMessage(_comparisonSelection.Add(room) switch
         {
             AddRoomToComparisonResult.Added => "Comparison_Added",
             AddRoomToComparisonResult.AlreadySelected => "Comparison_Duplicate",
             AddRoomToComparisonResult.LimitReached => "Comparison_LimitReached",
             _ => "Comparison_UnavailableRoom"
-        }];
+        });
         OnPropertyChanged(nameof(ViewComparisonText));
     }
 
@@ -310,7 +316,7 @@ public partial class RoomDetailViewModel : ObservableObject, IQueryAttributable
         {
             if (weakViewModel.TryGetTarget(out var viewModel))
             {
-                viewModel.OnPropertyChanged(nameof(CanEditHouseRules));
+                viewModel.OnSessionChanged();
             }
             else
             {
@@ -340,6 +346,8 @@ public partial class RoomDetailViewModel : ObservableObject, IQueryAttributable
                     viewModel.OnPropertyChanged(nameof(RoomRatingDisplay));
                     viewModel.OnPropertyChanged(nameof(RoomTotalDisplay));
                     viewModel.OnPropertyChanged(nameof(LandlordNameDisplay));
+                    viewModel.OnPropertyChanged(nameof(ViewComparisonText));
+                    viewModel.OnPropertyChanged(nameof(ComparisonMessage));
                 }
             }
             else
@@ -348,6 +356,19 @@ public partial class RoomDetailViewModel : ObservableObject, IQueryAttributable
             }
         };
         LocalizationResourceManager.Instance.PropertyChanged += localizationHandler;
+    }
+
+    private void OnSessionChanged()
+    {
+#if ANDROID || IOS || MACCATALYST || WINDOWS
+        if (!MainThread.IsMainThread)
+        {
+            MainThread.BeginInvokeOnMainThread(OnSessionChanged);
+            return;
+        }
+#endif
+        OnPropertyChanged(nameof(CanEditHouseRules));
+        RefreshComparison();
     }
 
     public void CancelTravelInfo() => _travel.CancelTravelInfo();

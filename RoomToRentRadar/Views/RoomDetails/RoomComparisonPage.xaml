@@ -33,7 +33,7 @@
 
         <ScrollView Grid.Row="1" Orientation="Both" IsVisible="{Binding HasRooms}">
             <Grid x:Name="ComparisonTable" ColumnSpacing="1" RowSpacing="1" HorizontalOptions="Start"
-                  RowDefinitions="Auto,Auto,Auto,Auto,Auto,Auto,Auto"
+                  RowDefinitions="Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto"
                   BackgroundColor="{AppThemeBinding Light={StaticResource BorderSubtle}, Dark={StaticResource BorderSubtleDark}}" />
         </ScrollView>
     </Grid>

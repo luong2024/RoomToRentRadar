@@ -26,6 +26,7 @@ public partial class RoomComparisonPage : ContentPage
         _isVisible = true;
         _viewModel.PropertyChanged += OnViewModelPropertyChanged;
         _session.CurrentUserChanged += OnCurrentUserChanged;
+        LocalizationResourceManager.Instance.PropertyChanged += OnCultureChanged;
         await _viewModel.RefreshAsync();
     }
 
@@ -33,6 +34,7 @@ public partial class RoomComparisonPage : ContentPage
     {
         _isVisible = false;
         _session.CurrentUserChanged -= OnCurrentUserChanged;
+        LocalizationResourceManager.Instance.PropertyChanged -= OnCultureChanged;
         _viewModel.PropertyChanged -= OnViewModelPropertyChanged;
         _viewModel.CancelLoad();
         base.OnDisappearing();
@@ -45,6 +47,20 @@ public partial class RoomComparisonPage : ContentPage
             await _viewModel.SynchronizeSessionAsync();
         }
     });
+
+    private void OnCultureChanged(object? sender, PropertyChangedEventArgs e)
+    {
+        if (e.PropertyName == nameof(LocalizationResourceManager.CurrentCulture))
+        {
+            Dispatcher.Dispatch(() =>
+            {
+                if (_isVisible)
+                {
+                    RenderTable();
+                }
+            });
+        }
+    }
 
     private void OnViewModelPropertyChanged(object? sender, PropertyChangedEventArgs e)
     {
@@ -72,44 +88,42 @@ public partial class RoomComparisonPage : ContentPage
         AddCell(4, 0, MakeLabel(strings["Comparison_Route"], isHeader: true), isHeader: true);
         AddCell(5, 0, MakeLabel(strings["Filter_Amenities"], isHeader: true), isHeader: true);
         AddCell(6, 0, MakeLabel(strings["Comparison_Security"], isHeader: true), isHeader: true);
+        AddCell(7, 0, MakeLabel(strings["Comparison_Status"], isHeader: true), isHeader: true);
 
         for (var index = 0; index < _viewModel.Columns.Count; index++)
         {
             var column = _viewModel.Columns[index];
-            var room = column.Room;
             var gridColumn = index + 1;
             ComparisonTable.ColumnDefinitions.Add(new ColumnDefinition(new GridLength(176)));
 
-            var title = MakeLabel(room.Title, isHeader: true);
+            var title = MakeBoundLabel(column, Binding.Create(static (RoomComparisonColumn item) => item.Title), isHeader: true);
             var removeButton = new Button
             {
                 Text = strings["Comparison_Remove"],
                 Command = _viewModel.RemoveRoomCommand,
-                CommandParameter = room.Id,
+                CommandParameter = column.Room.Id,
+                BindingContext = column,
                 HorizontalOptions = LayoutOptions.Start
             };
-            SemanticProperties.SetDescription(removeButton, string.Format(strings.CurrentCulture,
-                strings["Comparison_RemoveRoom"], room.Title));
+            removeButton.SetBinding(SemanticProperties.DescriptionProperty,
+                Binding.Create(static (RoomComparisonColumn item) => item.RemoveDescription));
             AddCell(0, gridColumn, new VerticalStackLayout { Spacing = 8, Children = { title, removeButton } }, isHeader: true);
-            AddCell(1, gridColumn, MakeLabel(string.Format(strings.CurrentCulture, strings["Comparison_RentValue"], room.Rent)));
-            AddCell(2, gridColumn, MakeLabel(room.Deposit is decimal deposit
-                ? string.Format(strings.CurrentCulture, "{0:N0} ₫", deposit)
-                : strings["Comparison_Unknown"]));
-            AddCell(3, gridColumn, MakeLabel(string.Format(strings.CurrentCulture, "{0:0.#} m²", room.AreaSquareMeters)));
-
-            var travelLabel = MakeLabel(string.Empty);
-            travelLabel.BindingContext = column;
-            travelLabel.SetBinding(Label.TextProperty, Binding.Create(static (RoomComparisonColumn item) => item.TravelText));
-            AddCell(4, gridColumn, travelLabel);
-            AddCell(5, gridColumn, MakeLabel(room.Amenities.Count > 0
-                ? string.Join(Environment.NewLine, room.Amenities)
-                : strings["Comparison_Unknown"]));
-
-            var securityLabel = MakeLabel(string.Empty);
-            securityLabel.BindingContext = column;
-            securityLabel.SetBinding(Label.TextProperty, Binding.Create(static (RoomComparisonColumn item) => item.SecurityText));
-            AddCell(6, gridColumn, securityLabel);
+            AddCell(1, gridColumn, MakeBoundLabel(column, Binding.Create(static (RoomComparisonColumn item) => item.RentText)));
+            AddCell(2, gridColumn, MakeBoundLabel(column, Binding.Create(static (RoomComparisonColumn item) => item.DepositText)));
+            AddCell(3, gridColumn, MakeBoundLabel(column, Binding.Create(static (RoomComparisonColumn item) => item.AreaText)));
+            AddCell(4, gridColumn, MakeBoundLabel(column, Binding.Create(static (RoomComparisonColumn item) => item.TravelText)));
+            AddCell(5, gridColumn, MakeBoundLabel(column, Binding.Create(static (RoomComparisonColumn item) => item.AmenitiesText)));
+            AddCell(6, gridColumn, MakeBoundLabel(column, Binding.Create(static (RoomComparisonColumn item) => item.SecurityText)));
+            AddCell(7, gridColumn, MakeBoundLabel(column, Binding.Create(static (RoomComparisonColumn item) => item.StatusText)));
         }
+    }
+
+    private static Label MakeBoundLabel(RoomComparisonColumn column, BindingBase binding, bool isHeader = false)
+    {
+        var label = MakeLabel(string.Empty, isHeader);
+        label.BindingContext = column;
+        label.SetBinding(Label.TextProperty, binding);
+        return label;
     }
 
     private void AddCell(int row, int column, View content, bool isHeader = false)

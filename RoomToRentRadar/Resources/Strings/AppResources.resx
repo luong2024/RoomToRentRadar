@@ -224,6 +224,8 @@
   <data name="Comparison_Remove" xml:space="preserve"><value>Remove</value></data>
   <data name="Comparison_RemoveRoom" xml:space="preserve"><value>Remove {0} from comparison</value></data>
   <data name="Comparison_RentValue" xml:space="preserve"><value>{0:N0} ₫ / month</value></data>
+  <data name="Comparison_Status" xml:space="preserve"><value>Listing status</value></data>
+  <data name="Comparison_StaleDetails" xml:space="preserve"><value>Refresh failed. Showing last known details.</value></data>
   <data name="Comparison_Unknown" xml:space="preserve"><value>No information</value></data>
   <data name="Comparison_LoadingRoute" xml:space="preserve"><value>Calculating route…</value></data>
   <data name="Comparison_NoRoute" xml:space="preserve"><value>Route unavailable</value></data>
