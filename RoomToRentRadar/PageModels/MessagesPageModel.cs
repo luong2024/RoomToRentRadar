@@ -201,7 +201,13 @@ public partial class MessagesPageModel : BasePageModel
         }
         catch (Exception ex) when (HasContent && ex is not OperationCanceledException and not ApiException { IsNetworkError: true })
         {
-            // A quiet refresh that fails (not offline) keeps what is already on screen.
+            // A quiet refresh that fails (not offline) keeps what is already on screen,
+            // while still syncing each row's unread count with the shared unread state (e.g. just read).
+            foreach (var item in Conversations)
+            {
+                item.UnreadCount = _unread.GetUnread(item.Id);
+            }
+
             return true;
         }
     }

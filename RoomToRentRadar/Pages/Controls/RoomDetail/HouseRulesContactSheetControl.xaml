@@ -257,6 +257,7 @@
                     </Grid>
 
                     <Button Style="{StaticResource PrimaryButton}"
+                            IsVisible="{Binding CanStartChat}"
                             HeightRequest="52"
                             CornerRadius="{StaticResource RadiusLg}"
                             FontSize="{StaticResource FontSizeBodyLarge}"

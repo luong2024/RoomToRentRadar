@@ -642,6 +642,18 @@
   <data name="RoomDetail_ActionMessage" xml:space="preserve">
     <value>Nhắn tin</value>
   </data>
+  <data name="RoomDetail_ActionCallDescription" xml:space="preserve">
+    <value>Gọi cho chủ trọ</value>
+  </data>
+  <data name="RoomDetail_ActionZaloDescription" xml:space="preserve">
+    <value>Liên hệ chủ trọ qua Zalo</value>
+  </data>
+  <data name="RoomDetail_ActionMessageDescription" xml:space="preserve">
+    <value>Nhắn tin trong ứng dụng cho chủ trọ</value>
+  </data>
+  <data name="RoomDetail_SignInToContactDescription" xml:space="preserve">
+    <value>Đăng nhập để liên hệ chủ trọ</value>
+  </data>
   <data name="RoomDetail_ContactDisabled" xml:space="preserve">
     <value>Tính năng liên hệ bị tắt đối với phòng đã hết</value>
   </data>
