@@ -4,7 +4,7 @@ using System.Text.Json;
 
 namespace RoomToRentRadar.Infrastructure.Api;
 
-public class ApiClient : IApiClient, IDeleteApiClient
+public class ApiClient : IApiClient, IDeleteApiClient, IPatchApiClient
 {
     private readonly HttpClient _httpClient;
 
@@ -75,5 +75,15 @@ public class ApiClient : IApiClient, IDeleteApiClient
     {
         using var response = await _httpClient.DeleteAsync(endpoint, cancellationToken);
         response.EnsureSuccessStatusCode();
+    }
+
+    public async Task<TResponse?> PatchAsync<TRequest, TResponse>(
+        string endpoint,
+        TRequest request,
+        CancellationToken cancellationToken = default)
+    {
+        using var response = await _httpClient.PatchAsJsonAsync(endpoint, request, cancellationToken);
+        response.EnsureSuccessStatusCode();
+        return await response.Content.ReadFromJsonAsync<TResponse>(cancellationToken);
     }
 }

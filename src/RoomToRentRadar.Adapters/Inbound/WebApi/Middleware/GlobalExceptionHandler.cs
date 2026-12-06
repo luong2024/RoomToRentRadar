@@ -261,6 +261,12 @@ public sealed class GlobalExceptionHandler : IExceptionHandler
                 alertDailyLimitEx.Message,
                 null),
 
+            NotificationDomainException notificationEx => (
+                StatusCodes.Status400BadRequest,
+                "Invalid Notification Request",
+                notificationEx.Message,
+                null),
+
             _ => (
                 StatusCodes.Status500InternalServerError,
                 "Internal Server Error",

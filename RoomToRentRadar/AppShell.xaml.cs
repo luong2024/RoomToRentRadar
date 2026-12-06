@@ -42,6 +42,7 @@ namespace RoomToRentRadar
             Routing.RegisterRoute(AppRoutes.PanoramaViewer, typeof(RoomToRentRadar.Views.RoomGallery.Panorama360ViewerPage));
             Routing.RegisterRoute(AppRoutes.RoomDetails, typeof(RoomDetailsPage));
             Routing.RegisterRoute(AppRoutes.CreateListing, typeof(CreateListingPage));
+            Routing.RegisterRoute(AppRoutes.AlertSettings, typeof(RoomToRentRadar.Views.Notifications.AlertSettingsPage));
 
             if (_sessionService != null)
             {
@@ -72,6 +73,7 @@ namespace RoomToRentRadar
             Routing.RegisterRoute(AppRoutes.PanoramaViewer, typeof(RoomToRentRadar.Views.RoomGallery.Panorama360ViewerPage));
             Routing.RegisterRoute(AppRoutes.RoomDetails, typeof(RoomDetailsPage));
             Routing.RegisterRoute(AppRoutes.CreateListing, typeof(CreateListingPage));
+            Routing.RegisterRoute(AppRoutes.AlertSettings, typeof(RoomToRentRadar.Views.Notifications.AlertSettingsPage));
 
             if (_sessionService != null)
             {
@@ -247,6 +249,12 @@ namespace RoomToRentRadar
             if (LogoutMenuItem != null)
             {
                 Shell.SetFlyoutItemIsVisible(LogoutMenuItem, isAuthenticated);
+            }
+
+            if (AlertSettingsShellContent != null)
+            {
+                AlertSettingsShellContent.IsVisible = isAuthenticated;
+                Shell.SetFlyoutItemIsVisible(AlertSettingsShellContent, isAuthenticated);
             }
 
             if (CreateListingShellContent != null)

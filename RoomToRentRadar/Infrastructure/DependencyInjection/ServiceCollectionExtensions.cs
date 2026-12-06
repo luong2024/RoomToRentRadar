@@ -14,6 +14,9 @@ using RoomToRentRadar.Services.MapSearch;
 using RoomToRentRadar.ViewModels.RoomListings;
 using RoomToRentRadar.Views.RoomListings;
 using RoomToRentRadar.Services.Profile;
+using RoomToRentRadar.Services.Notifications;
+using RoomToRentRadar.ViewModels.Notifications;
+using RoomToRentRadar.Views.Notifications;
 using RoomToRentRadar.ViewModels.Profile;
 using RoomToRentRadar.Views.Profile;
 using RoomToRentRadar.Infrastructure.Adapters;
@@ -61,6 +64,7 @@ public static class ServiceCollectionExtensions
         });
         services.AddSingleton<IApiClient>(sp => sp.GetRequiredService<ApiClient>());
         services.AddSingleton<IDeleteApiClient>(sp => sp.GetRequiredService<ApiClient>());
+        services.AddSingleton<IPatchApiClient>(sp => sp.GetRequiredService<ApiClient>());
 
         // Route guard service
         services.AddSingleton<IRouteGuardService, RouteGuardService>();
@@ -123,6 +127,14 @@ public static class ServiceCollectionExtensions
         services.AddTransient<CreateListingPage>();
         services.AddTransient<ListingLocationPickerViewModel>();
         services.AddTransient<ListingLocationPickerPage>();
+
+        services.AddSingleton<IPlatformNotificationPermissionService, PlatformNotificationPermissionService>();
+        services.AddSingleton<ISavedSearchCriteriaSummaryFormatter, SavedSearchCriteriaSummaryFormatter>();
+        services.AddSingleton<ISavedSearchAlertsClient, SavedSearchAlertsClient>();
+        services.AddSingleton<INotificationPreferencesClient, NotificationPreferencesClient>();
+        services.AddSingleton<IPushNotificationService, PushNotificationService>();
+        services.AddTransient<AlertSettingsViewModel>();
+        services.AddTransient<AlertSettingsPage>();
         return services;
     }
 }

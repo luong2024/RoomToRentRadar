@@ -245,12 +245,15 @@ public partial class FavouritesIntegrationTests
         public ICosmosContainer<RoomPhotoDocument> RoomPhotos => inner.RoomPhotos;
         public ICosmosContainer<SavedSearchDocument> SavedSearches => inner.SavedSearches;
         public ICosmosContainer<SavedSearchAlertRecordDocument> SavedSearchAlerts => inner.SavedSearchAlerts;
+        public ICosmosContainer<PushDeviceDocument> PushDevices => inner.PushDevices;
+        public ICosmosContainer<UserNotificationSettingsDocument> UserNotificationSettings => inner.UserNotificationSettings;
         public ICosmosContainer<RoomHouseRulesDocument> HouseRules => inner.HouseRules;
         public Container? RoomsContainer => inner.RoomsContainer;
         public Task EnsureDatabaseAndContainersAsync(CancellationToken token = default) => inner.EnsureDatabaseAndContainersAsync(token);
         public Task EnsureFavouritesContainerAsync(CancellationToken token = default) => inner.EnsureFavouritesContainerAsync(token);
         public Task EnsureRoomPhotosContainerAsync(CancellationToken token = default) => inner.EnsureRoomPhotosContainerAsync(token);
         public Task EnsureSavedSearchesContainersAsync(CancellationToken token = default) => inner.EnsureSavedSearchesContainersAsync(token);
+        public Task EnsureNotificationsContainersAsync(CancellationToken token = default) => inner.EnsureNotificationsContainersAsync(token);
         public void Dispose() { }
     }
 

@@ -20,5 +20,6 @@ public static class AppRoutes
     public const string Booking = "booking";
     public const string RoommateMatching = "roommates";
     public const string Profile = "profile";
+    public const string AlertSettings = "alert-settings";
     public const string Login = "auth/login";
 }

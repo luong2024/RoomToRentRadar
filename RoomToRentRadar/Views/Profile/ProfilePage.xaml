@@ -239,6 +239,17 @@
                     TextColor="White" />
 
                 <Button
+                    BackgroundColor="{AppThemeBinding Light={StaticResource PrimaryBrandSoft}, Dark={StaticResource PrimaryBrandSoftDark}}"
+                    BorderColor="{AppThemeBinding Light={StaticResource BorderSubtle}, Dark={StaticResource BorderSubtleDark}}"
+                    BorderWidth="1"
+                    Clicked="OnAlertSettingsClicked"
+                    CornerRadius="16"
+                    FontAttributes="Bold"
+                    MinimumHeightRequest="48"
+                    Text="{loc:Translate AlertSettings_Title}"
+                    TextColor="{AppThemeBinding Light={StaticResource PrimaryBrand}, Dark={StaticResource PrimaryBrandDark}}" />
+
+                <Button
                     BackgroundColor="{AppThemeBinding Light={StaticResource CardBackground}, Dark={StaticResource CardBackgroundDark}}"
                     BorderColor="{AppThemeBinding Light={StaticResource BorderSubtle}, Dark={StaticResource BorderSubtleDark}}"
                     BorderWidth="1"

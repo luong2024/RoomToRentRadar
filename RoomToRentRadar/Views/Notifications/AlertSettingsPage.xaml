@@ -1,0 +1,320 @@
+<?xml version="1.0" encoding="utf-8" ?>
+<ContentPage
+    x:Class="RoomToRentRadar.Views.Notifications.AlertSettingsPage"
+    xmlns="http://schemas.microsoft.com/dotnet/2021/maui"
+    xmlns:x="http://schemas.microsoft.com/winfx/2009/xaml"
+    xmlns:f="clr-namespace:Fonts"
+    xmlns:loc="clr-namespace:RoomToRentRadar.Core.Localization"
+    xmlns:models="clr-namespace:RoomToRentRadar.Models.Notifications"
+    xmlns:vm="clr-namespace:RoomToRentRadar.ViewModels.Notifications"
+    x:Name="AlertSettingsRoot"
+    Title="{loc:Translate AlertSettings_Title}"
+    x:DataType="vm:AlertSettingsViewModel"
+    BackgroundColor="{AppThemeBinding Light={StaticResource PageBackground}, Dark={StaticResource PageBackgroundDark}}">
+
+    <RefreshView Command="{Binding RefreshCommand}" IsRefreshing="{Binding IsRefreshing}">
+        <ScrollView>
+            <VerticalStackLayout
+                MaximumWidthRequest="760"
+                Padding="16,14,16,32"
+                Spacing="16">
+
+                <ActivityIndicator
+                    Color="{AppThemeBinding Light={StaticResource PrimaryBrand}, Dark={StaticResource PrimaryBrandDark}}"
+                    IsRunning="{Binding IsBusy}"
+                    IsVisible="{Binding IsBusy}" />
+
+                <!-- Status / Error Banners -->
+                <Border
+                    IsVisible="{Binding HasStatusMessage}"
+                    Padding="12"
+                    BackgroundColor="{AppThemeBinding Light={StaticResource AccentTealSoft}, Dark={StaticResource AccentTealSoftDark}}"
+                    StrokeShape="RoundRectangle 12"
+                    StrokeThickness="0">
+                    <Label
+                        FontSize="13"
+                        Text="{Binding StatusMessage}"
+                        TextColor="{AppThemeBinding Light={StaticResource AccentTeal}, Dark={StaticResource AccentTealDark}}" />
+                </Border>
+
+                <Border
+                    IsVisible="{Binding HasErrorMessage}"
+                    Padding="12"
+                    BackgroundColor="{AppThemeBinding Light=#FEE2E2, Dark=#450A0A}"
+                    StrokeShape="RoundRectangle 12"
+                    StrokeThickness="0">
+                    <Label
+                        FontSize="13"
+                        Text="{Binding ErrorMessage}"
+                        TextColor="{AppThemeBinding Light={StaticResource Error}, Dark=#FCA5A5}" />
+                </Border>
+
+                <!-- Global Push Notification Card -->
+                <Border
+                    Padding="16"
+                    BackgroundColor="{AppThemeBinding Light={StaticResource CardBackground}, Dark={StaticResource CardBackgroundDark}}"
+                    Stroke="{AppThemeBinding Light={StaticResource BorderSubtle}, Dark={StaticResource BorderSubtleDark}}"
+                    StrokeShape="RoundRectangle 18"
+                    StrokeThickness="1">
+                    <VerticalStackLayout Spacing="12">
+                        <Grid ColumnDefinitions="*,Auto" ColumnSpacing="12">
+                            <VerticalStackLayout Grid.Column="0" Spacing="3">
+                                <Label
+                                    FontAttributes="Bold"
+                                    FontFamily="OpenSansSemibold"
+                                    FontSize="16"
+                                    Text="{loc:Translate AlertSettings_GlobalPushTitle}"
+                                    TextColor="{AppThemeBinding Light={StaticResource TextPrimarySlate}, Dark={StaticResource TextPrimarySlateDark}}" />
+                                <Label
+                                    FontSize="12.5"
+                                    Text="{Binding PermissionSummary}"
+                                    TextColor="{AppThemeBinding Light={StaticResource TextSecondarySlate}, Dark={StaticResource TextSecondarySlateDark}}" />
+                            </VerticalStackLayout>
+
+                            <Switch
+                                Grid.Column="1"
+                                IsToggled="{Binding GlobalPushEnabled, Mode=TwoWay}"
+                                OnColor="{AppThemeBinding Light={StaticResource PrimaryBrand}, Dark={StaticResource PrimaryBrandDark}}"
+                                VerticalOptions="Center" />
+                        </Grid>
+
+                        <Button
+                            IsVisible="{Binding ShowPermissionBanner}"
+                            BackgroundColor="{AppThemeBinding Light={StaticResource PrimaryBrandSoft}, Dark={StaticResource PrimaryBrandSoftDark}}"
+                            Command="{Binding RequestPermissionCommand}"
+                            CornerRadius="12"
+                            FontAttributes="Bold"
+                            FontSize="13"
+                            HeightRequest="42"
+                            Text="{loc:Translate AlertSettings_EnablePermission}"
+                            TextColor="{AppThemeBinding Light={StaticResource PrimaryBrand}, Dark={StaticResource PrimaryBrandDark}}" />
+                    </VerticalStackLayout>
+                </Border>
+
+                <!-- Saved Search Alerts Section -->
+                <VerticalStackLayout Spacing="8">
+                    <Label
+                        FontAttributes="Bold"
+                        FontFamily="OpenSansSemibold"
+                        FontSize="17"
+                        Text="{loc:Translate AlertSettings_SavedSearchesHeader}"
+                        TextColor="{AppThemeBinding Light={StaticResource TextPrimarySlate}, Dark={StaticResource TextPrimarySlateDark}}" />
+                    <Label
+                        FontSize="12.5"
+                        Text="{loc:Translate AlertSettings_SavedSearchesSubtitle}"
+                        TextColor="{AppThemeBinding Light={StaticResource TextMutedSlate}, Dark={StaticResource TextMutedSlateDark}}" />
+                </VerticalStackLayout>
+
+                <Border
+                    IsVisible="{Binding HasNoSavedSearches}"
+                    Padding="20"
+                    BackgroundColor="{AppThemeBinding Light={StaticResource CardBackground}, Dark={StaticResource CardBackgroundDark}}"
+                    Stroke="{AppThemeBinding Light={StaticResource BorderSubtle}, Dark={StaticResource BorderSubtleDark}}"
+                    StrokeShape="RoundRectangle 16"
+                    StrokeThickness="1">
+                    <Label
+                        FontSize="13.5"
+                        HorizontalTextAlignment="Center"
+                        Text="{loc:Translate AlertSettings_EmptySavedSearches}"
+                        TextColor="{AppThemeBinding Light={StaticResource TextSecondarySlate}, Dark={StaticResource TextSecondarySlateDark}}" />
+                </Border>
+
+                <VerticalStackLayout
+                    BindableLayout.ItemsSource="{Binding SavedSearches}"
+                    Spacing="12">
+                    <BindableLayout.ItemTemplate>
+                        <DataTemplate x:DataType="vm:SavedSearchAlertItemViewModel">
+                            <Border
+                                Padding="16"
+                                BackgroundColor="{AppThemeBinding Light={StaticResource CardBackground}, Dark={StaticResource CardBackgroundDark}}"
+                                Stroke="{AppThemeBinding Light={StaticResource BorderSubtle}, Dark={StaticResource BorderSubtleDark}}"
+                                StrokeShape="RoundRectangle 16"
+                                StrokeThickness="1">
+                                <VerticalStackLayout Spacing="10">
+                                    <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
+                                        <Label
+                                            Grid.Column="0"
+                                            FontAttributes="Bold"
+                                            FontFamily="OpenSansSemibold"
+                                            FontSize="15.5"
+                                            LineBreakMode="TailTruncation"
+                                            MaxLines="1"
+                                            Text="{Binding Name}"
+                                            TextColor="{AppThemeBinding Light={StaticResource TextPrimarySlate}, Dark={StaticResource TextPrimarySlateDark}}" />
+                                        <Border
+                                            Grid.Column="1"
+                                            Padding="10,4"
+                                            BackgroundColor="{AppThemeBinding Light={StaticResource PrimaryBrandSoft}, Dark={StaticResource PrimaryBrandSoftDark}}"
+                                            StrokeShape="RoundRectangle 10"
+                                            StrokeThickness="0">
+                                            <Label
+                                                FontAttributes="Bold"
+                                                FontSize="11.5"
+                                                Text="{Binding StatusLabel}"
+                                                TextColor="{AppThemeBinding Light={StaticResource PrimaryBrand}, Dark={StaticResource PrimaryBrandDark}}" />
+                                        </Border>
+                                    </Grid>
+
+                                    <Label
+                                        FontSize="13"
+                                        Text="{Binding CriteriaSummary}"
+                                        TextColor="{AppThemeBinding Light={StaticResource TextSecondarySlate}, Dark={StaticResource TextSecondarySlateDark}}" />
+
+                                    <Label
+                                        FontSize="12"
+                                        Text="{Binding QuotaSummary}"
+                                        TextColor="{AppThemeBinding Light={StaticResource TextMutedSlate}, Dark={StaticResource TextMutedSlateDark}}" />
+
+                                    <!-- Actions Row: Pause/Resume/Enable, Daily Limit (1-3), Delete -->
+                                    <FlexLayout
+                                        AlignItems="Center"
+                                        JustifyContent="Start"
+                                        Wrap="Wrap">
+                                        <Button
+                                            Margin="0,0,8,6"
+                                            Padding="12,6"
+                                            BackgroundColor="{AppThemeBinding Light={StaticResource PrimaryBrandSoft}, Dark={StaticResource PrimaryBrandSoftDark}}"
+                                            Command="{Binding Source={x:Reference AlertSettingsRoot}, Path=BindingContext.PauseAlertCommand}"
+                                            CommandParameter="{Binding .}"
+                                            CornerRadius="10"
+                                            FontAttributes="Bold"
+                                            FontSize="12"
+                                            HeightRequest="36"
+                                            IsEnabled="{Binding IsNotUpdating}"
+                                            IsVisible="{Binding IsActive}"
+                                            Text="{loc:Translate AlertSettings_ActionPause}"
+                                            TextColor="{AppThemeBinding Light={StaticResource PrimaryBrand}, Dark={StaticResource PrimaryBrandDark}}" />
+
+                                        <Button
+                                            Margin="0,0,8,6"
+                                            Padding="12,6"
+                                            BackgroundColor="{AppThemeBinding Light={StaticResource AccentTealSoft}, Dark={StaticResource AccentTealSoftDark}}"
+                                            Command="{Binding Source={x:Reference AlertSettingsRoot}, Path=BindingContext.ResumeAlertCommand}"
+                                            CommandParameter="{Binding .}"
+                                            CornerRadius="10"
+                                            FontAttributes="Bold"
+                                            FontSize="12"
+                                            HeightRequest="36"
+                                            IsEnabled="{Binding IsNotUpdating}"
+                                            IsVisible="{Binding IsPaused}"
+                                            Text="{loc:Translate AlertSettings_ActionResume}"
+                                            TextColor="{AppThemeBinding Light={StaticResource AccentTeal}, Dark={StaticResource AccentTealDark}}" />
+
+                                        <Button
+                                            Margin="0,0,8,6"
+                                            Padding="12,6"
+                                            BackgroundColor="{AppThemeBinding Light={StaticResource AccentTealSoft}, Dark={StaticResource AccentTealSoftDark}}"
+                                            Command="{Binding Source={x:Reference AlertSettingsRoot}, Path=BindingContext.EnableAlertCommand}"
+                                            CommandParameter="{Binding .}"
+                                            CornerRadius="10"
+                                            FontAttributes="Bold"
+                                            FontSize="12"
+                                            HeightRequest="36"
+                                            IsEnabled="{Binding IsNotUpdating}"
+                                            IsVisible="{Binding IsDisabled}"
+                                            Text="{loc:Translate AlertSettings_ActionEnable}"
+                                            TextColor="{AppThemeBinding Light={StaticResource AccentTeal}, Dark={StaticResource AccentTealDark}}" />
+
+                                        <Button
+                                            Margin="0,0,8,6"
+                                            Padding="12,6"
+                                            BackgroundColor="{AppThemeBinding Light={StaticResource SurfaceSubtle}, Dark={StaticResource SurfaceSubtleDark}}"
+                                            Command="{Binding Source={x:Reference AlertSettingsRoot}, Path=BindingContext.CycleDailyLimitCommand}"
+                                            CommandParameter="{Binding .}"
+                                            CornerRadius="10"
+                                            FontSize="12"
+                                            HeightRequest="36"
+                                            IsEnabled="{Binding IsNotUpdating}"
+                                            Text="{Binding DailyLimitLabel}"
+                                            TextColor="{AppThemeBinding Light={StaticResource TextPrimarySlate}, Dark={StaticResource TextPrimarySlateDark}}" />
+
+                                        <Button
+                                            Margin="0,0,0,6"
+                                            Padding="12,6"
+                                            BackgroundColor="Transparent"
+                                            BorderColor="{AppThemeBinding Light={StaticResource BorderSubtle}, Dark={StaticResource BorderSubtleDark}}"
+                                            BorderWidth="1"
+                                            Command="{Binding Source={x:Reference AlertSettingsRoot}, Path=BindingContext.DeleteSavedSearchCommand}"
+                                            CommandParameter="{Binding .}"
+                                            CornerRadius="10"
+                                            FontAttributes="Bold"
+                                            FontSize="12"
+                                            HeightRequest="36"
+                                            IsEnabled="{Binding IsNotUpdating}"
+                                            Text="{loc:Translate AlertSettings_ActionDelete}"
+                                            TextColor="{AppThemeBinding Light={StaticResource Error}, Dark=#FCA5A5}" />
+                                    </FlexLayout>
+                                </VerticalStackLayout>
+                            </Border>
+                        </DataTemplate>
+                    </BindableLayout.ItemTemplate>
+                </VerticalStackLayout>
+
+                <!-- Recent Matched Alerts Section -->
+                <VerticalStackLayout Margin="0,8,0,0" Spacing="6">
+                    <Label
+                        FontAttributes="Bold"
+                        FontFamily="OpenSansSemibold"
+                        FontSize="17"
+                        Text="{loc:Translate AlertSettings_RecentAlertsHeader}"
+                        TextColor="{AppThemeBinding Light={StaticResource TextPrimarySlate}, Dark={StaticResource TextPrimarySlateDark}}" />
+                </VerticalStackLayout>
+
+                <Border
+                    IsVisible="{Binding HasNoRecentAlerts}"
+                    Padding="20"
+                    BackgroundColor="{AppThemeBinding Light={StaticResource CardBackground}, Dark={StaticResource CardBackgroundDark}}"
+                    Stroke="{AppThemeBinding Light={StaticResource BorderSubtle}, Dark={StaticResource BorderSubtleDark}}"
+                    StrokeShape="RoundRectangle 16"
+                    StrokeThickness="1">
+                    <Label
+                        FontSize="13.5"
+                        HorizontalTextAlignment="Center"
+                        Text="{loc:Translate AlertSettings_EmptyRecentAlerts}"
+                        TextColor="{AppThemeBinding Light={StaticResource TextSecondarySlate}, Dark={StaticResource TextSecondarySlateDark}}" />
+                </Border>
+
+                <VerticalStackLayout
+                    BindableLayout.ItemsSource="{Binding RecentAlerts}"
+                    Spacing="10">
+                    <BindableLayout.ItemTemplate>
+                        <DataTemplate x:DataType="models:AlertHistoryItemModel">
+                            <Border
+                                Padding="14"
+                                BackgroundColor="{AppThemeBinding Light={StaticResource CardBackground}, Dark={StaticResource CardBackgroundDark}}"
+                                Stroke="{AppThemeBinding Light={StaticResource BorderSubtle}, Dark={StaticResource BorderSubtleDark}}"
+                                StrokeShape="RoundRectangle 14"
+                                StrokeThickness="1">
+                                <Border.GestureRecognizers>
+                                    <TapGestureRecognizer
+                                        Command="{Binding Source={x:Reference AlertSettingsRoot}, Path=BindingContext.OpenAlertRoomCommand}"
+                                        CommandParameter="{Binding .}" />
+                                </Border.GestureRecognizers>
+                                <VerticalStackLayout Spacing="4">
+                                    <Label
+                                        FontAttributes="Bold"
+                                        FontSize="14.5"
+                                        LineBreakMode="TailTruncation"
+                                        MaxLines="1"
+                                        Text="{Binding RoomTitle, TargetNullValue='Matching room listing'}"
+                                        TextColor="{AppThemeBinding Light={StaticResource TextPrimarySlate}, Dark={StaticResource TextPrimarySlateDark}}" />
+                                    <Label
+                                        FontSize="12.5"
+                                        LineBreakMode="TailTruncation"
+                                        MaxLines="1"
+                                        Text="{Binding RoomAddress}"
+                                        TextColor="{AppThemeBinding Light={StaticResource TextSecondarySlate}, Dark={StaticResource TextSecondarySlateDark}}" />
+                                    <Label
+                                        FontSize="11.5"
+                                        Text="{Binding SavedSearchName, StringFormat='Matched: {0}'}"
+                                        TextColor="{AppThemeBinding Light={StaticResource PrimaryBrand}, Dark={StaticResource PrimaryBrandDark}}" />
+                                </VerticalStackLayout>
+                            </Border>
+                        </DataTemplate>
+                    </BindableLayout.ItemTemplate>
+                </VerticalStackLayout>
+
+            </VerticalStackLayout>
+        </ScrollView>
+    </RefreshView>
+</ContentPage>
