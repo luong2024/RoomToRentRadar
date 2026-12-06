@@ -1,0 +1,434 @@
+using System.Net;
+using System.Net.Http.Headers;
+using System.Net.Http.Json;
+using Microsoft.Extensions.DependencyInjection;
+using RoomToRentRadar.Adapters.Inbound.WebApi.Contracts;
+using RoomToRentRadar.Application.DTOs;
+using RoomToRentRadar.Application.Ports.Outbound;
+using RoomToRentRadar.Domain.Entities;
+using RoomToRentRadar.Domain.Enums;
+using RoomToRentRadar.Domain.ValueObjects;
+using DetailRoomStatus = RoomToRentRadar.Domain.Entities.RoomStatus;
+
+namespace RoomToRentRadar.IntegrationTests;
+
+[TestFixture]
+public class RoomModerationIntegrationTests
+{
+    private static readonly byte[] OnePixelPng = Convert.FromBase64String(
+        "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=");
+
+    private AuthWebApplicationFactory _factory = null!;
+    private HttpClient _client = null!;
+
+    [SetUp]
+    public void SetUp()
+    {
+        Environment.SetEnvironmentVariable("CosmosDb__AccountEndpoint", "in-memory");
+        Environment.SetEnvironmentVariable("CosmosDb__DatabaseName", "IntegrationTestDb");
+
+        _factory = new AuthWebApplicationFactory();
+        _client = _factory.CreateClient();
+    }
+
+    [TearDown]
+    public void TearDown()
+    {
+        _client.Dispose();
+        _factory.Dispose();
+    }
+
+    [Test]
+    public async Task ModerationEndpoints_Authorization_Returns401ForAnonymous403ForStudentAndLandlordAnd200ForAdmin()
+    {
+        var student = await RegisterAndLoginAsync("student.mod@ictu.edu.vn", "STUDENT");
+        var landlord = await RegisterAndLoginAsync("landlord.mod@ictu.edu.vn", "LANDLORD");
+        var (adminId, adminToken) = await CreateAdminSessionAsync("admin.rbac@ictu.edu.vn");
+
+        _factory.RoomRepository.Upsert(CreatePendingRoom("room-rbac-approve", "campus-ictu", landlord.UserId));
+        _factory.RoomRepository.Upsert(CreatePendingRoom("room-rbac-reject", "campus-ictu", landlord.UserId));
+
+        // 1. Anonymous -> 401 Unauthorized
+        var anonPending = await _client.GetAsync("/api/v1/admin/rooms/pending");
+        var anonApprove = await _client.PostAsync("/api/v1/admin/rooms/room-rbac-approve/approve", null);
+        var anonReject = await _client.PostAsJsonAsync(
+            "/api/v1/admin/rooms/room-rbac-reject/reject",
+            new RejectRoomModerationRequest("Thông tin chưa hợp lệ"));
+
+        // 2. Student -> 403 Forbidden
+        var studentPending = await SendAuthorizedAsync(HttpMethod.Get, "/api/v1/admin/rooms/pending", student.AccessToken);
+        var studentApprove = await SendAuthorizedAsync(HttpMethod.Post, "/api/v1/admin/rooms/room-rbac-approve/approve", student.AccessToken);
+        var studentReject = await SendAuthorizedAsync(
+            HttpMethod.Post,
+            "/api/v1/admin/rooms/room-rbac-reject/reject",
+            student.AccessToken,
+            new RejectRoomModerationRequest("Thông tin chưa hợp lệ"));
+
+        // 3. Landlord -> 403 Forbidden
+        var landlordPending = await SendAuthorizedAsync(HttpMethod.Get, "/api/v1/admin/rooms/pending", landlord.AccessToken);
+        var landlordApprove = await SendAuthorizedAsync(HttpMethod.Post, "/api/v1/admin/rooms/room-rbac-approve/approve", landlord.AccessToken);
+        var landlordReject = await SendAuthorizedAsync(
+            HttpMethod.Post,
+            "/api/v1/admin/rooms/room-rbac-reject/reject",
+            landlord.AccessToken,
+            new RejectRoomModerationRequest("Thông tin chưa hợp lệ"));
+
+        // 4. Admin -> 200 OK
+        var adminPending = await SendAuthorizedAsync(HttpMethod.Get, "/api/v1/admin/rooms/pending", adminToken);
+        var adminApprove = await SendAuthorizedAsync(HttpMethod.Post, "/api/v1/admin/rooms/room-rbac-approve/approve", adminToken);
+        var adminReject = await SendAuthorizedAsync(
+            HttpMethod.Post,
+            "/api/v1/admin/rooms/room-rbac-reject/reject",
+            adminToken,
+            new RejectRoomModerationRequest("Địa chỉ phòng trọ không chính xác"));
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(anonPending.StatusCode, Is.EqualTo(HttpStatusCode.Unauthorized));
+            Assert.That(anonApprove.StatusCode, Is.EqualTo(HttpStatusCode.Unauthorized));
+            Assert.That(anonReject.StatusCode, Is.EqualTo(HttpStatusCode.Unauthorized));
+
+            Assert.That(studentPending.StatusCode, Is.EqualTo(HttpStatusCode.Forbidden));
+            Assert.That(studentApprove.StatusCode, Is.EqualTo(HttpStatusCode.Forbidden));
+            Assert.That(studentReject.StatusCode, Is.EqualTo(HttpStatusCode.Forbidden));
+
+            Assert.That(landlordPending.StatusCode, Is.EqualTo(HttpStatusCode.Forbidden));
+            Assert.That(landlordApprove.StatusCode, Is.EqualTo(HttpStatusCode.Forbidden));
+            Assert.That(landlordReject.StatusCode, Is.EqualTo(HttpStatusCode.Forbidden));
+
+            Assert.That(adminPending.StatusCode, Is.EqualTo(HttpStatusCode.OK));
+            Assert.That(adminApprove.StatusCode, Is.EqualTo(HttpStatusCode.OK));
+            Assert.That(adminReject.StatusCode, Is.EqualTo(HttpStatusCode.OK));
+            Assert.That(adminId, Is.Not.EqualTo(Guid.Empty));
+        });
+    }
+
+    [Test]
+    public async Task GetPendingRooms_FiltersByCampusSortsAscDescPaginatesAndExcludesApprovedOrRejected()
+    {
+        var landlord = await RegisterAndLoginAsync("landlord.queue@ictu.edu.vn", "LANDLORD");
+        var (_, adminToken) = await CreateAdminSessionAsync("admin.queue@ictu.edu.vn");
+
+        var oldestPending = CreatePendingRoom("room-p-old", "campus-ictu", landlord.UserId);
+        oldestPending.CreatedAt = new DateTime(2026, 12, 1, 8, 0, 0, DateTimeKind.Utc);
+
+        var middlePending = CreatePendingRoom("room-p-mid", "campus-ictu", landlord.UserId);
+        middlePending.CreatedAt = new DateTime(2026, 12, 2, 8, 0, 0, DateTimeKind.Utc);
+
+        var newestPending = CreatePendingRoom("room-p-new", "campus-ictu", landlord.UserId);
+        newestPending.CreatedAt = new DateTime(2026, 12, 3, 8, 0, 0, DateTimeKind.Utc);
+
+        var otherCampusPending = CreatePendingRoom("room-other-campus", "campus-tnut", landlord.UserId);
+        var approvedRoom = CreatePendingRoom("room-already-approved", "campus-ictu", landlord.UserId);
+        approvedRoom.Approve(Guid.NewGuid(), DateTimeOffset.UtcNow);
+
+        var rejectedRoom = CreatePendingRoom("room-already-rejected", "campus-ictu", landlord.UserId);
+        rejectedRoom.Reject(Guid.NewGuid(), "Ảnh phòng không đạt yêu cầu", DateTimeOffset.UtcNow);
+
+        _factory.RoomRepository.Upsert(newestPending);
+        _factory.RoomRepository.Upsert(oldestPending);
+        _factory.RoomRepository.Upsert(middlePending);
+        _factory.RoomRepository.Upsert(otherCampusPending);
+        _factory.RoomRepository.Upsert(approvedRoom);
+        _factory.RoomRepository.Upsert(rejectedRoom);
+
+        var fifoPage1Res = await SendAuthorizedAsync(
+            HttpMethod.Get,
+            "/api/v1/admin/rooms/pending?campusId=campus-ictu&page=1&pageSize=2&sortOrder=asc",
+            adminToken);
+        var fifoPage1 = (await fifoPage1Res.Content.ReadFromJsonAsync<PagedResult<PendingRoomModerationDto>>())!;
+
+        var descPageRes = await SendAuthorizedAsync(
+            HttpMethod.Get,
+            "/api/v1/admin/rooms/pending?campusId=campus-ictu&page=1&pageSize=10&sortOrder=desc",
+            adminToken);
+        var descPage = (await descPageRes.Content.ReadFromJsonAsync<PagedResult<PendingRoomModerationDto>>())!;
+
+        var invalidPageSizeRes = await SendAuthorizedAsync(
+            HttpMethod.Get,
+            "/api/v1/admin/rooms/pending?pageSize=101",
+            adminToken);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(fifoPage1Res.StatusCode, Is.EqualTo(HttpStatusCode.OK));
+            Assert.That(fifoPage1.TotalCount, Is.EqualTo(3));
+            Assert.That(fifoPage1.Items.Select(x => x.Id), Is.EqualTo(new[] { "room-p-old", "room-p-mid" }));
+            Assert.That(fifoPage1.Items[0].LandlordEmail, Is.EqualTo("landlord.queue@ictu.edu.vn"));
+
+            Assert.That(descPageRes.StatusCode, Is.EqualTo(HttpStatusCode.OK));
+            Assert.That(descPage.Items.Select(x => x.Id), Is.EqualTo(new[] { "room-p-new", "room-p-mid", "room-p-old" }));
+
+            Assert.That(invalidPageSizeRes.StatusCode, Is.EqualTo(HttpStatusCode.BadRequest));
+        });
+    }
+
+    [Test]
+    public async Task ApproveRoom_InvalidatesCampusCacheImmediatelyAndPublishesRoomToPublicListingApi()
+    {
+        var landlord = await RegisterAndLoginAsync("landlord.approve@ictu.edu.vn", "LANDLORD");
+        var (adminId, adminToken) = await CreateAdminSessionAsync("admin.approve@ictu.edu.vn");
+
+        var existingPublic = CreatePendingRoom("room-public-existing", "campus-ictu", landlord.UserId);
+        existingPublic.Approve(adminId, DateTimeOffset.UtcNow.AddHours(-1));
+        _factory.RoomRepository.Upsert(existingPublic);
+
+        var pendingRoom = CreatePendingRoom("room-pending-to-approve", "campus-ictu", landlord.UserId);
+        _factory.RoomRepository.Upsert(pendingRoom);
+
+        // 1. Prime public campus search cache before approval
+        var beforeApprovePublicRes = await _client.GetAsync("/api/v1/rooms?campusId=campus-ictu");
+        Assert.That(beforeApprovePublicRes.StatusCode, Is.EqualTo(HttpStatusCode.OK));
+        var beforeApprovePublic = (await beforeApprovePublicRes.Content.ReadFromJsonAsync<PagedResult<RoomListingDto>>())!;
+        Assert.That(beforeApprovePublic.Items.Select(x => x.Id), Is.EqualTo(new[] { "room-public-existing" }));
+
+        // 2. Admin approves the pending room
+        var approveRes = await SendAuthorizedAsync(
+            HttpMethod.Post,
+            "/api/v1/admin/rooms/room-pending-to-approve/approve",
+            adminToken);
+        Assert.That(approveRes.StatusCode, Is.EqualTo(HttpStatusCode.OK));
+        var decision = (await approveRes.Content.ReadFromJsonAsync<RoomModerationDecisionDto>())!;
+
+        // 3. Public endpoint immediately reflects the approved room without waiting for cache TTL
+        var afterApprovePublicRes = await _client.GetAsync("/api/v1/rooms?campusId=campus-ictu");
+        Assert.That(afterApprovePublicRes.StatusCode, Is.EqualTo(HttpStatusCode.OK));
+        var afterApprovePublic = (await afterApprovePublicRes.Content.ReadFromJsonAsync<PagedResult<RoomListingDto>>())!;
+
+        // 4. Approved room is removed from pending moderation queue
+        var pendingQueueRes = await SendAuthorizedAsync(
+            HttpMethod.Get,
+            "/api/v1/admin/rooms/pending?campusId=campus-ictu",
+            adminToken);
+        var pendingQueue = (await pendingQueueRes.Content.ReadFromJsonAsync<PagedResult<PendingRoomModerationDto>>())!;
+
+        var persistedRoom = await _factory.RoomRepository.GetByIdAsync("room-pending-to-approve");
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(decision.ModerationStatus, Is.EqualTo(ModerationStatus.Approved));
+            Assert.That(decision.IsVerified, Is.True);
+            Assert.That(decision.Status, Is.EqualTo("Available"));
+            Assert.That(decision.ModeratedBy, Is.EqualTo(adminId));
+            Assert.That(decision.RejectionReason, Is.Null);
+
+            Assert.That(persistedRoom, Is.Not.Null);
+            Assert.That(persistedRoom!.ModerationStatus, Is.EqualTo(ModerationStatus.Approved));
+            Assert.That(persistedRoom.IsDisplayable, Is.True);
+
+            Assert.That(afterApprovePublic.Items.Select(x => x.Id), Does.Contain("room-pending-to-approve"));
+            Assert.That(pendingQueue.Items.Any(x => x.Id == "room-pending-to-approve"), Is.False);
+        });
+    }
+
+    [Test]
+    public async Task ApproveRoom_Returns404WhenMissingAnd409WhenAlreadyApprovedOrRejected()
+    {
+        var (_, adminToken) = await CreateAdminSessionAsync("admin.approve.errors@ictu.edu.vn");
+
+        var missingRes = await SendAuthorizedAsync(HttpMethod.Post, "/api/v1/admin/rooms/non-existent-room/approve", adminToken);
+
+        var approved = CreatePendingRoom("room-conflict-approved", "campus-ictu", Guid.NewGuid());
+        approved.Approve(Guid.NewGuid(), DateTimeOffset.UtcNow);
+        _factory.RoomRepository.Upsert(approved);
+
+        var rejected = CreatePendingRoom("room-conflict-rejected", "campus-ictu", Guid.NewGuid());
+        rejected.Reject(Guid.NewGuid(), "Giá thuê không hợp lệ", DateTimeOffset.UtcNow);
+        _factory.RoomRepository.Upsert(rejected);
+
+        var reApproveRes = await SendAuthorizedAsync(HttpMethod.Post, "/api/v1/admin/rooms/room-conflict-approved/approve", adminToken);
+        var approveRejectedRes = await SendAuthorizedAsync(HttpMethod.Post, "/api/v1/admin/rooms/room-conflict-rejected/approve", adminToken);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(missingRes.StatusCode, Is.EqualTo(HttpStatusCode.NotFound));
+            Assert.That(reApproveRes.StatusCode, Is.EqualTo(HttpStatusCode.Conflict));
+            Assert.That(approveRejectedRes.StatusCode, Is.EqualTo(HttpStatusCode.Conflict));
+        });
+    }
+
+    [Test]
+    public async Task RejectRoom_PersistsReasonKeepsRoomHiddenReturns400OnInvalidReason404OnMissingAndAllowsLandlordResubmission()
+    {
+        var landlord = await RegisterAndLoginAsync("landlord.reject@ictu.edu.vn", "LANDLORD");
+        var (adminId, adminToken) = await CreateAdminSessionAsync("admin.reject@ictu.edu.vn");
+
+        // Landlord creates a real listing via POST /api/v1/landlord/listings
+        using var createForm = CreateMultipartListingForm("Phòng trọ mới đăng cần kiểm duyệt");
+        using var createReq = new HttpRequestMessage(HttpMethod.Post, "/api/v1/landlord/listings") { Content = createForm };
+        createReq.Headers.Authorization = new AuthenticationHeaderValue("Bearer", landlord.AccessToken);
+        var createRes = await _client.SendAsync(createReq);
+        Assert.That(createRes.StatusCode, Is.EqualTo(HttpStatusCode.Created));
+        var createdListing = (await createRes.Content.ReadFromJsonAsync<ListingWriteResponse>())!;
+
+        // 1. Missing/empty/too-short/too-long reason -> 400 Bad Request
+        var emptyReasonRes = await SendAuthorizedAsync(
+            HttpMethod.Post,
+            $"/api/v1/admin/rooms/{createdListing.ListingId}/reject",
+            adminToken,
+            new RejectRoomModerationRequest("   "));
+        var shortReasonRes = await SendAuthorizedAsync(
+            HttpMethod.Post,
+            $"/api/v1/admin/rooms/{createdListing.ListingId}/reject",
+            adminToken,
+            new RejectRoomModerationRequest("ngắn"));
+        var longReasonRes = await SendAuthorizedAsync(
+            HttpMethod.Post,
+            $"/api/v1/admin/rooms/{createdListing.ListingId}/reject",
+            adminToken,
+            new RejectRoomModerationRequest(new string('r', 501)));
+
+        // 2. Non-existent room -> 404 Not Found
+        var notFoundRes = await SendAuthorizedAsync(
+            HttpMethod.Post,
+            "/api/v1/admin/rooms/room-does-not-exist/reject",
+            adminToken,
+            new RejectRoomModerationRequest("Tin đăng không tồn tại"));
+
+        // 3. Valid rejection -> 200 OK, stores RejectionReason, excludes from public & pending queues
+        var rejectRes = await SendAuthorizedAsync(
+            HttpMethod.Post,
+            $"/api/v1/admin/rooms/{createdListing.ListingId}/reject",
+            adminToken,
+            new RejectRoomModerationRequest("  Ảnh chụp mờ và địa chỉ chưa có số nhà  "));
+        Assert.That(rejectRes.StatusCode, Is.EqualTo(HttpStatusCode.OK));
+        var rejectDecision = (await rejectRes.Content.ReadFromJsonAsync<RoomModerationDecisionDto>())!;
+
+        var rejectedEntity = await _factory.RoomRepository.GetByIdAsync(createdListing.ListingId);
+        var publicRes = await _client.GetAsync("/api/v1/rooms");
+        var publicPage = (await publicRes.Content.ReadFromJsonAsync<PagedResult<RoomListingDto>>())!;
+        var pendingAfterRejectRes = await SendAuthorizedAsync(HttpMethod.Get, "/api/v1/admin/rooms/pending", adminToken);
+        var pendingAfterReject = (await pendingAfterRejectRes.Content.ReadFromJsonAsync<PagedResult<PendingRoomModerationDto>>())!;
+
+        // 4. Rejecting an already rejected room -> 409 Conflict
+        var duplicateRejectRes = await SendAuthorizedAsync(
+            HttpMethod.Post,
+            $"/api/v1/admin/rooms/{createdListing.ListingId}/reject",
+            adminToken,
+            new RejectRoomModerationRequest("Từ chối lặp lại"));
+
+        // 5. Landlord updates rejected listing -> returns to Pending queue and can be approved
+        using var updateForm = CreateMultipartListingForm("Phòng trọ đã bổ sung ảnh rõ nét và địa chỉ", includeNewPhotos: false);
+        using var updateReq = new HttpRequestMessage(HttpMethod.Put, $"/api/v1/landlord/listings/{createdListing.ListingId}") { Content = updateForm };
+        updateReq.Headers.Authorization = new AuthenticationHeaderValue("Bearer", landlord.AccessToken);
+        var updateRes = await _client.SendAsync(updateReq);
+        Assert.That(updateRes.StatusCode, Is.EqualTo(HttpStatusCode.OK));
+
+        var approveResubmittedRes = await SendAuthorizedAsync(
+            HttpMethod.Post,
+            $"/api/v1/admin/rooms/{createdListing.ListingId}/approve",
+            adminToken);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(emptyReasonRes.StatusCode, Is.EqualTo(HttpStatusCode.BadRequest));
+            Assert.That(shortReasonRes.StatusCode, Is.EqualTo(HttpStatusCode.BadRequest));
+            Assert.That(longReasonRes.StatusCode, Is.EqualTo(HttpStatusCode.BadRequest));
+            Assert.That(notFoundRes.StatusCode, Is.EqualTo(HttpStatusCode.NotFound));
+
+            Assert.That(rejectDecision.ModerationStatus, Is.EqualTo(ModerationStatus.Rejected));
+            Assert.That(rejectDecision.IsVerified, Is.False);
+            Assert.That(rejectDecision.ModeratedBy, Is.EqualTo(adminId));
+            Assert.That(rejectDecision.RejectionReason, Is.EqualTo("Ảnh chụp mờ và địa chỉ chưa có số nhà"));
+
+            Assert.That(rejectedEntity, Is.Not.Null);
+            Assert.That(rejectedEntity!.RejectionReason, Is.EqualTo("Ảnh chụp mờ và địa chỉ chưa có số nhà"));
+            Assert.That(publicPage.Items.Any(x => x.Id == createdListing.ListingId), Is.False);
+            Assert.That(pendingAfterReject.Items.Any(x => x.Id == createdListing.ListingId), Is.False);
+            Assert.That(duplicateRejectRes.StatusCode, Is.EqualTo(HttpStatusCode.Conflict));
+            Assert.That(approveResubmittedRes.StatusCode, Is.EqualTo(HttpStatusCode.OK));
+        });
+    }
+
+    private static Room CreatePendingRoom(string id, string campusId, Guid landlordId) =>
+        new()
+        {
+            Id = id,
+            CampusId = campusId,
+            Title = $"Phòng trọ {id}",
+            Description = "Phòng trọ sạch đẹp gần trường",
+            Price = 1_800_000m,
+            Deposit = 500_000m,
+            Area = 22.0,
+            RoomType = "BoardingRoom",
+            Address = "Ngõ 89 Đường Z115, Quyết Thắng",
+            ThumbnailUrl = "https://listing-images.test/thumb.png",
+            ImageUrls = ["https://listing-images.test/1.png", "https://listing-images.test/2.png", "https://listing-images.test/3.png"],
+            Latitude = 21.5865,
+            Longitude = 105.8080,
+            LandlordId = landlordId,
+            Status = DetailRoomStatus.Pending,
+            IsVerified = false,
+            ModerationStatus = ModerationStatus.Pending,
+            CreatedAt = DateTime.UtcNow
+        };
+
+    private static MultipartFormDataContent CreateMultipartListingForm(string title, bool includeNewPhotos = true)
+    {
+        var form = new MultipartFormDataContent
+        {
+            { new StringContent(title), "title" },
+            { new StringContent("Số 15 Ngõ 89 Đường Z115"), "address" },
+            { new StringContent("1800000"), "monthlyRentVnd" },
+            { new StringContent("500000"), "depositVnd" },
+            { new StringContent("22"), "areaM2" },
+            { new StringContent("BoardingRoom"), "roomType" },
+            { new StringContent("Phòng khép kín đầy đủ tiện nghi"), "description" },
+            { new StringContent("21.5865"), "latitude" },
+            { new StringContent("105.8080"), "longitude" }
+        };
+
+        if (includeNewPhotos)
+        {
+            for (var i = 1; i <= 3; i++)
+            {
+                var photoContent = new ByteArrayContent(OnePixelPng);
+                photoContent.Headers.ContentType = new MediaTypeHeaderValue("image/png");
+                form.Add(photoContent, "photos", $"room-{i}.png");
+            }
+        }
+
+        return form;
+    }
+
+    private async Task<AuthSessionResponse> RegisterAndLoginAsync(string email, string role)
+    {
+        var reg = await _client.PostAsJsonAsync("/api/v1/auth/register", new RegisterUserRequest(email, "StrongPassword123!", role));
+        Assert.That(reg.StatusCode, Is.EqualTo(HttpStatusCode.Created));
+
+        var login = await _client.PostAsJsonAsync("/api/v1/auth/login", new LoginWithEmailRequest(email, "StrongPassword123!"));
+        Assert.That(login.StatusCode, Is.EqualTo(HttpStatusCode.OK));
+
+        return (await login.Content.ReadFromJsonAsync<AuthSessionResponse>())!;
+    }
+
+    private async Task<(Guid AdminId, string AccessToken)> CreateAdminSessionAsync(string email)
+    {
+        using var scope = _factory.Services.CreateScope();
+        var userRepository = scope.ServiceProvider.GetRequiredService<IUserRepository>();
+        var unitOfWork = scope.ServiceProvider.GetRequiredService<IUnitOfWork>();
+        var tokenService = scope.ServiceProvider.GetRequiredService<ITokenService>();
+
+        var adminUser = User.ProvisionAdminUser(
+            EmailAddress.Create(email),
+            "hashed-password",
+            DateTimeOffset.UtcNow);
+
+        await userRepository.AddAsync(adminUser);
+        await unitOfWork.SaveChangesAsync();
+
+        var token = tokenService.GenerateAccessToken(adminUser, DateTimeOffset.UtcNow).Token;
+        return (adminUser.Id, token);
+    }
+
+    private Task<HttpResponseMessage> SendAuthorizedAsync(HttpMethod method, string url, string token, object? body = null)
+    {
+        var request = new HttpRequestMessage(method, url);
+        if (body is not null)
+        {
+            request.Content = JsonContent.Create(body);
+        }
+        request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", token);
+        return _client.SendAsync(request);
+    }
+}

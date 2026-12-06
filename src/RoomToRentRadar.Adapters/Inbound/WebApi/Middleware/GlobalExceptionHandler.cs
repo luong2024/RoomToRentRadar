@@ -207,6 +207,18 @@ public sealed class GlobalExceptionHandler : IExceptionHandler
                 duplicateReportEx.Message,
                 null),
 
+            InvalidRoomModerationTransitionException moderationTransitionEx => (
+                StatusCodes.Status409Conflict,
+                "Invalid Room Moderation State",
+                moderationTransitionEx.Message,
+                null),
+
+            RoomModerationDomainException moderationDomainEx => (
+                StatusCodes.Status400BadRequest,
+                "Room Moderation Validation Error",
+                moderationDomainEx.Message,
+                null),
+
             InvalidRoomPhotoException invalidPhotoEx => (
                 StatusCodes.Status400BadRequest,
                 "Invalid Room Photo",

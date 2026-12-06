@@ -4,6 +4,7 @@ using RoomToRentRadar.Application.Exceptions;
 using RoomToRentRadar.Application.Ports.Inbound;
 using RoomToRentRadar.Application.Ports.Outbound;
 using RoomToRentRadar.Domain.Entities;
+using RoomToRentRadar.Domain.Enums;
 using RoomToRentRadar.Domain.Exceptions;
 using RoomToRentRadar.Domain.ValueObjects;
 
@@ -98,7 +99,8 @@ internal static class ListingRequestValidator
             ImageUrls = imageUrls.ToList(),
             ThumbnailUrl = imageUrls.FirstOrDefault(),
             IsVerified = false,
-            Status = RoomStatus.Pending,
+            Status = RoomToRentRadar.Domain.Entities.RoomStatus.Pending,
+            ModerationStatus = ModerationStatus.Pending,
             CreatedAt = now,
             LastUpdatedDate = now
         };

@@ -29,6 +29,8 @@ public class InMemoryRoomRepository : IRoomRepository
         _rooms[room.Id] = room;
     }
 
+    internal IReadOnlyList<Room> GetAllSnapshot() => _rooms.Values.ToList();
+
     public bool Remove(string id)
     {
         if (string.IsNullOrWhiteSpace(id))

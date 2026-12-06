@@ -74,9 +74,7 @@ public sealed class UpdateListingUseCase : IUpdateListingUseCase
             updated.Description = request.Description?.Trim() ?? string.Empty;
             updated.ImageUrls = finalUrls;
             updated.ThumbnailUrl = finalUrls.FirstOrDefault();
-            updated.Status = RoomStatus.Pending;
-            updated.IsVerified = false;
-            updated.LastUpdatedDate = DateTime.UtcNow;
+            updated.ResetModerationForResubmission(DateTimeOffset.UtcNow);
             await _roomRepository.UpdateAsync(updated, locationUpdate, cancellationToken);
         }
         catch
@@ -111,6 +109,10 @@ public sealed class UpdateListingUseCase : IUpdateListingUseCase
         ImageUrls = room.ImageUrls.ToList(),
         IsVerified = room.IsVerified,
         Status = room.Status,
+        ModerationStatus = room.ModerationStatus,
+        ModeratedBy = room.ModeratedBy,
+        ModeratedAt = room.ModeratedAt,
+        RejectionReason = room.RejectionReason,
         Deposit = room.Deposit,
         RoomType = room.RoomType,
         ConcurrencyToken = room.ConcurrencyToken,

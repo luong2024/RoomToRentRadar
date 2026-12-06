@@ -22,7 +22,11 @@ public static class CosmosMappingExtensions
             verificationStatus: (VerificationStatus)doc.VerificationStatus,
             campusId: doc.CampusId,
             thumbnailUrl: doc.ThumbnailUrl,
-            createdAtUtc: doc.CreatedAtUtc);
+            createdAtUtc: doc.CreatedAtUtc,
+            landlordId: doc.LandlordId,
+            moderatedBy: doc.ModeratedBy,
+            moderatedAt: doc.ModeratedAt,
+            rejectionReason: doc.RejectionReason);
     }
 
     public static RoomListingDocument ToDocument(this RoomListing entity)
@@ -43,6 +47,10 @@ public static class CosmosMappingExtensions
             Status = (int)entity.Status,
             VerificationStatus = (int)entity.VerificationStatus,
             ThumbnailUrl = entity.ThumbnailUrl,
+            LandlordId = entity.LandlordId,
+            ModeratedBy = entity.ModeratedBy,
+            ModeratedAt = entity.ModeratedAt,
+            RejectionReason = entity.RejectionReason,
             CreatedAtUtc = entity.CreatedAtUtc
         };
     }

@@ -1,5 +1,7 @@
 namespace RoomToRentRadar.Domain.Entities;
 
+using RoomToRentRadar.Domain.Enums;
+using RoomToRentRadar.Domain.Exceptions;
 using RoomToRentRadar.Domain.ValueObjects;
 
 public enum RoomStatus
@@ -12,6 +14,11 @@ public enum RoomStatus
 
 public class Room
 {
+    public const int MinRejectionReasonLength = 5;
+    public const int MaxRejectionReasonLength = 500;
+
+    private ModerationStatus? _moderationStatus;
+
     public string Id { get; set; } = string.Empty;
     public string CampusId { get; set; } = string.Empty;
     public string Title { get; set; } = string.Empty;
@@ -23,6 +30,14 @@ public class Room
     public List<string> ImageUrls { get; set; } = [];
     public bool IsVerified { get; set; }
     public RoomStatus Status { get; set; } = RoomStatus.Available;
+    public ModerationStatus ModerationStatus
+    {
+        get => _moderationStatus ?? DeriveModerationStatus();
+        set => _moderationStatus = value;
+    }
+    public Guid? ModeratedBy { get; set; }
+    public DateTimeOffset? ModeratedAt { get; set; }
+    public string? RejectionReason { get; set; }
     public decimal? Deposit { get; set; }
     public string RoomType { get; set; } = string.Empty;
     public int? Bedrooms { get; set; }
@@ -43,6 +58,11 @@ public class Room
 
     public bool IsDisplayable => Status == RoomStatus.Available && IsVerified;
 
+    public bool IsPendingModeration =>
+        !IsVerified &&
+        ModerationStatus == ModerationStatus.Pending &&
+        Status is RoomStatus.Pending or RoomStatus.Available;
+
     // Older documents can contain an incomplete or invalid pair.
     public GeoLocation? GetLocation() =>
         Latitude is double latitude && Longitude is double longitude && GeoLocation.IsValid(latitude, longitude)
@@ -53,5 +73,87 @@ public class Room
     {
         Latitude = location.Latitude;
         Longitude = location.Longitude;
+    }
+
+    public void Approve(Guid moderatorId, DateTimeOffset moderatedAt)
+    {
+        if (moderatorId == Guid.Empty)
+        {
+            throw new RoomModerationDomainException("Moderator identifier is required.");
+        }
+
+        if (!IsPendingModeration)
+        {
+            throw new InvalidRoomModerationTransitionException(
+                $"Cannot approve room '{Id}' from moderation status '{ModerationStatus}' (room status '{Status}'). Only pending listings can be approved.");
+        }
+
+        ModerationStatus = ModerationStatus.Approved;
+        IsVerified = true;
+        Status = RoomStatus.Available;
+        RejectionReason = null;
+        ModeratedBy = moderatorId;
+        ModeratedAt = moderatedAt;
+        LastUpdatedDate = moderatedAt.UtcDateTime;
+    }
+
+    public void Reject(Guid moderatorId, string? reason, DateTimeOffset moderatedAt)
+    {
+        if (moderatorId == Guid.Empty)
+        {
+            throw new RoomModerationDomainException("Moderator identifier is required.");
+        }
+
+        if (string.IsNullOrWhiteSpace(reason))
+        {
+            throw new RoomModerationDomainException("Rejection reason is required.");
+        }
+
+        var trimmedReason = reason.Trim();
+        if (trimmedReason.Length < MinRejectionReasonLength || trimmedReason.Length > MaxRejectionReasonLength)
+        {
+            throw new RoomModerationDomainException(
+                $"Rejection reason must be between {MinRejectionReasonLength} and {MaxRejectionReasonLength} characters.");
+        }
+
+        if (!IsPendingModeration)
+        {
+            throw new InvalidRoomModerationTransitionException(
+                $"Cannot reject room '{Id}' from moderation status '{ModerationStatus}' (room status '{Status}'). Only pending listings can be rejected.");
+        }
+
+        ModerationStatus = ModerationStatus.Rejected;
+        IsVerified = false;
+        Status = RoomStatus.Pending;
+        RejectionReason = trimmedReason;
+        ModeratedBy = moderatorId;
+        ModeratedAt = moderatedAt;
+        LastUpdatedDate = moderatedAt.UtcDateTime;
+    }
+
+    public void ResetModerationForResubmission(DateTimeOffset updatedAt)
+    {
+        ModerationStatus = ModerationStatus.Pending;
+        IsVerified = false;
+        Status = RoomStatus.Pending;
+        RejectionReason = null;
+        ModeratedBy = null;
+        ModeratedAt = null;
+        LastUpdatedDate = updatedAt.UtcDateTime;
+    }
+
+    private ModerationStatus DeriveModerationStatus()
+    {
+        if (!string.IsNullOrWhiteSpace(RejectionReason))
+        {
+            return ModerationStatus.Rejected;
+        }
+
+        if (IsVerified)
+        {
+            return ModerationStatus.Approved;
+        }
+
+        return ModerationStatus.Pending;
     }
 }
