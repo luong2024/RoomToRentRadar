@@ -1,5 +1,7 @@
 using System.Net;
 using System.Text;
+using Microsoft.Extensions.Logging;
+using Moq;
 using RoomToRentRadar.Infrastructure.Api;
 using RoomToRentRadar.Services.RoomDetails;
 
@@ -39,6 +41,23 @@ public class TravelTimeServiceTests
             Assert.That(result.DurationMinutes, Is.Null);
             Assert.That(result.IsFallback, Is.True);
         });
+    }
+
+    [Test]
+    public async Task GetAsync_RoutingUnavailable_LogsWarningAndReturnsFallback()
+    {
+        var logger = new Mock<ILogger<TravelTimeService>>();
+        var handler = new StubHandler((_, _) => throw new HttpRequestException("offline"));
+        var service = new TravelTimeService(
+            new ApiClient(new HttpClient(handler) { BaseAddress = new Uri("https://example.test/") }), logger.Object);
+
+        var result = await service.GetAsync("room-1", 0, 0, 0, 1);
+
+        Assert.That(result!.IsFallback, Is.True);
+        logger.Verify(x => x.Log(LogLevel.Warning, It.IsAny<EventId>(),
+            It.Is<It.IsAnyType>((state, _) => state != null && state.ToString()!.Contains("straight-line distance")),
+            It.Is<HttpRequestException>(ex => ex != null && ex.Message == "offline"),
+            It.IsAny<Func<It.IsAnyType, Exception?, string>>()), Times.Once);
     }
 
     [Test]

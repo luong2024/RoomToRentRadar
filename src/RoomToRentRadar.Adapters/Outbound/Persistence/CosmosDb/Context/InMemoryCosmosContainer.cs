@@ -115,7 +115,8 @@ public sealed class InMemoryCosmosContainer<T> : ICosmosContainer<T> where T : c
         T? snapshot;
         lock (_syncRoot)
         {
-            if (_storage.TryGetValue(id, out var entry))
+            if (_storage.TryGetValue(id, out var entry) &&
+                (entry.PartitionKey is null || string.Equals(entry.PartitionKey, partitionKey, StringComparison.Ordinal)))
             {
                 snapshot = JsonConvert.DeserializeObject<T>(entry.Json)!;
                 SetItemETag(snapshot, entry.ETag);
@@ -296,6 +297,28 @@ public sealed class InMemoryCosmosContainer<T> : ICosmosContainer<T> where T : c
         }
 
         return Task.FromResult<IReadOnlyList<T>>(results);
+    }
+
+    public Task<int> CountAsync(
+        CosmosReadQuery<T> query,
+        CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(query);
+        cancellationToken.ThrowIfCancellationRequested();
+
+        List<JObject> entries;
+        lock (_syncRoot)
+        {
+            entries = _storage.Values
+                .Where(entry =>
+                    query.PartitionKey is null ||
+                    entry.PartitionKey is null ||
+                    string.Equals(entry.PartitionKey, query.PartitionKey, StringComparison.Ordinal))
+                .Select(entry => JObject.Parse(entry.Json))
+                .ToList();
+        }
+
+        return Task.FromResult(query.EvaluateInMemory(entries).Count);
     }
 
     public Task<IReadOnlyList<T>> QueryAsync(

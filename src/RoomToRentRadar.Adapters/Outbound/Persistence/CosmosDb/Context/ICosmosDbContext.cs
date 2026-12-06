@@ -19,6 +19,8 @@ public interface ICosmosDbContext : IDisposable
 
     ICosmosContainer<RoomHouseRulesDocument> HouseRules { get; }
 
+    ICosmosContainer<ListingReportDocument> ListingReports { get; }
+
     ICosmosContainer<RoomPhotoDocument> RoomPhotos { get; }
 
     ICosmosContainer<SavedSearchDocument> SavedSearches { get; }

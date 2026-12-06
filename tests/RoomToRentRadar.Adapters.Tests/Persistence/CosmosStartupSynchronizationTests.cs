@@ -140,8 +140,9 @@ public class CosmosStartupSynchronizationTests
             It.IsAny<RoomDocument>(), It.IsAny<string>(), It.IsAny<PartitionKey?>(), It.IsAny<ItemRequestOptions>(), It.IsAny<CancellationToken>()), Times.Never);
     }
 
-    [Test]
-    public async Task Synchronize_WhenDetailHasSameVersionAndMatchingContent_SkipsRedundantWrite()
+    [TestCase("campus-ictu", 0)]
+    [TestCase("", 1)]
+    public async Task Synchronize_MatchingProjectionOnlyWritesWhenCampusNeedsBackfill(string storedCampus, int writes)
     {
         // 3. Chạy startup synchronization nhiều lần không làm sai dữ liệu và không ghi lại bản ghi có cùng version
         var listing = new RoomListingDocument
@@ -165,6 +166,7 @@ public class CosmosStartupSynchronizationTests
         var matchingDetail = new RoomDocument
         {
             Id = "room-matched",
+            CampusId = storedCampus,
             Title = "Cozy Studio",
             Description = "Near university",
             Price = 2_000_000m,
@@ -184,9 +186,9 @@ public class CosmosStartupSynchronizationTests
 
         await (Task)_synchronizeMethod.Invoke(_initializer, [_mockListingsContainer.Object, _mockRoomDetailsContainer.Object, CancellationToken.None])!;
 
-        // Must NOT issue redundant ReplaceItemAsync write to CosmosDB
         _mockRoomDetailsContainer.Verify(c => c.ReplaceItemAsync(
-            It.IsAny<RoomDocument>(), It.IsAny<string>(), It.IsAny<PartitionKey?>(), It.IsAny<ItemRequestOptions>(), It.IsAny<CancellationToken>()), Times.Never);
+            It.IsAny<RoomDocument>(), It.IsAny<string>(), It.IsAny<PartitionKey?>(), It.IsAny<ItemRequestOptions>(), It.IsAny<CancellationToken>()), Times.Exactly(writes));
+        Assert.That(matchingDetail.CampusId, Is.EqualTo(listing.CampusId));
     }
 
     [Test]

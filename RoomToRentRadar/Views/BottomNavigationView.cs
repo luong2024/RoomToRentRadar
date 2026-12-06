@@ -131,14 +131,13 @@ public sealed class BottomNavigationView : ContentView
         {
             ImageSource = icon,
             ContentLayout = new Button.ButtonContentLayout(Button.ButtonContentLayout.ImagePosition.Top, 3),
-            FontFamily = "OpenSansSemibold",
-            FontSize = 11,
             MinimumHeightRequest = 54,
             Padding = new Thickness(2, 4),
             BorderWidth = 0,
             CornerRadius = 14,
             TextTransform = TextTransform.None
         };
+        button.SetDynamicResource(StyleProperty, "BottomNavigationTabText");
         button.SetBinding(Button.TextProperty, Translation(labelKey));
         button.Clicked += async (_, _) => await SelectAsync(key);
         var column = tabs.ColumnDefinitions.Count;
@@ -164,7 +163,7 @@ public sealed class BottomNavigationView : ContentView
             }
 
             var light = (Color)resources[selected ? "PrimaryBrand" : "TextMutedSlate"];
-            var dark = (Color)resources[selected ? "PrimaryBrandDark" : "TextMutedSlateDark"];
+            var dark = (Color)resources[selected ? "SecondaryDarkText" : "TextMutedSlateDark"];
             button.SetAppThemeColor(Button.TextColorProperty, light, dark);
             icon.SetAppThemeColor(FontImageSource.ColorProperty, light, dark);
             button.SetAppThemeColor(BackgroundColorProperty,

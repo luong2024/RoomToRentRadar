@@ -1,10 +1,12 @@
+using System.Globalization;
 using RoomToRentRadar.Infrastructure.Api;
 using RoomToRentRadar.Models.RoomListings;
 
 namespace RoomToRentRadar.Services.RoomListings;
 
 /// <summary>
-/// Fetches paginated, sorted, and searched room listings from the backend API via <see cref="IApiClient"/>.
+/// Fetches paginated, sorted, and searched room listings from the unified backend API (GET api/v1/rooms)
+/// via <see cref="IApiClient"/>.
 /// </summary>
 public sealed class RoomListingsService : IRoomListingsService
 {
@@ -32,7 +34,48 @@ public sealed class RoomListingsService : IRoomListingsService
         ArgumentOutOfRangeException.ThrowIfLessThan(pageSize, 1);
 
         var (sortByParam, sortOrderParam) = sortBy.ToApiSortParameters();
-        var endpoint = $"api/v1/rooms?campusId={DefaultCampusId}&page={page}&pageSize={pageSize}&sortBy={sortByParam}&sortOrder={sortOrderParam}";
+        var queryParams = new List<string>
+        {
+            $"campusId={DefaultCampusId}",
+            $"page={page}",
+            $"pageSize={pageSize}",
+            $"sortBy={sortByParam}",
+            $"sortOrder={sortOrderParam}"
+        };
+
+        if (!string.IsNullOrWhiteSpace(search))
+        {
+            queryParams.Add($"keyword={Uri.EscapeDataString(search.Trim())}");
+        }
+
+        if (filter is not null)
+        {
+            if (filter.MinPrice.HasValue)
+            {
+                queryParams.Add($"minPrice={filter.MinPrice.Value.ToString(CultureInfo.InvariantCulture)}");
+            }
+
+            if (filter.MaxPrice.HasValue)
+            {
+                queryParams.Add($"maxPrice={filter.MaxPrice.Value.ToString(CultureInfo.InvariantCulture)}");
+            }
+
+            if (!string.IsNullOrWhiteSpace(filter.RoomType) &&
+                !string.Equals(filter.RoomType, "all", StringComparison.OrdinalIgnoreCase))
+            {
+                queryParams.Add($"roomType={Uri.EscapeDataString(filter.RoomType.Trim())}");
+            }
+
+            if (filter.Amenities is { Count: > 0 })
+            {
+                foreach (var amenity in filter.Amenities.Where(a => !string.IsNullOrWhiteSpace(a)))
+                {
+                    queryParams.Add($"amenities={Uri.EscapeDataString(amenity.Trim())}");
+                }
+            }
+        }
+
+        var endpoint = $"api/v1/rooms?{string.Join("&", queryParams)}";
 
         var response = await _apiClient.GetAsync<PagedResponse<RoomListingApiDto>>(
             endpoint,
@@ -51,7 +94,7 @@ public sealed class RoomListingsService : IRoomListingsService
             Items: mappedItems,
             Page: response.Page > 0 ? response.Page : page,
             PageSize: response.PageSize > 0 ? response.PageSize : pageSize,
-            TotalCount: response.TotalCount);
+            TotalCount: response.TotalCount) { ActiveFilters = response.ActiveFilters };
     }
 
     public async Task<RoomListItemModel?> GetRoomByIdAsync(
@@ -74,9 +117,29 @@ public sealed class RoomListingsService : IRoomListingsService
         ArgumentNullException.ThrowIfNull(criteria);
 
         var queryString = criteria.ToQueryString();
-        var endpoint = string.IsNullOrEmpty(queryString) ? "api/rooms" : $"api/rooms?{queryString}";
+        var endpoint = string.IsNullOrEmpty(queryString) ? "api/v1/rooms" : $"api/v1/rooms?{queryString}";
 
-        var response = await _apiClient.GetAsync<SearchRoomsResult>(endpoint, cancellationToken);
-        return response ?? new SearchRoomsResult([], 0, 0, criteria.PageNumber, []);
+        var response = await _apiClient.GetAsync<PagedResponse<RoomListingApiDto>>(endpoint, cancellationToken);
+        if (response is null)
+        {
+            return new SearchRoomsResult([], 0, 0, criteria.PageNumber, []);
+        }
+
+        var items = (response.Items ?? [])
+            .Select(RoomListingApiMapper.ToSummaryDto)
+            .ToList();
+
+        var effectivePageSize = response.PageSize > 0 ? response.PageSize : Math.Max(1, criteria.PageSize);
+        var currentPage = response.Page > 0 ? response.Page : Math.Max(1, criteria.PageNumber);
+        var totalPages = response.TotalCount == 0
+            ? 0
+            : (int)Math.Ceiling((double)response.TotalCount / effectivePageSize);
+
+        return new SearchRoomsResult(
+            Items: items,
+            TotalCount: response.TotalCount,
+            TotalPages: totalPages,
+            CurrentPage: currentPage,
+            ActiveFilters: response.ActiveFilters);
     }
 }

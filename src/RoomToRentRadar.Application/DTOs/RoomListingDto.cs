@@ -1,7 +1,7 @@
 namespace RoomToRentRadar.Application.DTOs;
 
 /// <summary>
-/// Data transfer object representing a room listing on the student browsing screen (AC2).
+/// Canonical data transfer object representing a room listing returned by GET /api/v1/rooms.
 /// </summary>
 public sealed record RoomListingDto(
     string Id,
@@ -9,8 +9,11 @@ public sealed record RoomListingDto(
     decimal MonthlyRent,
     string Currency,
     double AreaSquareMeters,
-    double DistanceToCampusKm,
+    double? DistanceToCampusKm,
     bool IsVerified,
     string Address,
     string? ThumbnailUrl,
-    string CampusId);
+    string CampusId,
+    string RoomType = "",
+    IReadOnlyList<string>? Amenities = null,
+    DateTimeOffset? CreatedAt = null);

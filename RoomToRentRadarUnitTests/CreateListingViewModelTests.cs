@@ -6,6 +6,7 @@ using RoomToRentRadar.Models.RoomListings;
 using RoomToRentRadar.Resources.Strings;
 using RoomToRentRadar.Services.RoomListings;
 using RoomToRentRadar.ViewModels.RoomListings;
+using RoomToRentRadar.Views.RoomListings;
 
 namespace RoomToRentRadarUnitTests;
 
@@ -735,23 +736,163 @@ public class CreateListingViewModelTests
         });
     }
 
-    private void FillValidFormData()
+    [Test]
+    public async Task SubmitListing_WhileInFlight_ExposesIsSubmittingForLoadingOverlayAndBlocksGoBack()
     {
-        _viewModel.Title = "Phòng trọ sinh viên khép kín gần cổng ICTU";
-        _viewModel.SelectRoomType("BoardingRoom");
-        _viewModel.AreaText = "25";
-        _viewModel.Address = "Ngõ 12 Đường Z115, Xã Quyết Thắng, TP. Thái Nguyên";
-        _viewModel.PriceText = "1500000";
-        _viewModel.DepositText = "1000000";
-        _viewModel.Description = "Phòng đầy đủ nóng lạnh, điều hòa, wifi tốc độ cao.";
-        AddTestPhotos(3);
+        FillValidFormData();
+        var gate = new TaskCompletionSource<CreateListingResult>(TaskCreationOptions.RunContinuationsAsynchronously);
+        var backInvoked = false;
+        _viewModel.NavigationBackHandler = () =>
+        {
+            backInvoked = true;
+            return Task.CompletedTask;
+        };
+
+        _mockCreateListingService
+            .Setup(s => s.CreateListingAsync(It.IsAny<CreateListingRequest>(), It.IsAny<CancellationToken>()))
+            .Returns(gate.Task);
+
+        var submitTask = _viewModel.SubmitListingCommand.ExecuteAsync(null);
+        await _viewModel.GoBackCommand.ExecuteAsync(null);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(_viewModel.IsSubmitting, Is.True);
+            Assert.That(_viewModel.CanSubmit, Is.False);
+            Assert.That(backInvoked, Is.False);
+        });
+
+        gate.SetResult(CreateListingResult.Success("listing-loading-1"));
+        await submitTask;
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(_viewModel.IsSubmitting, Is.False);
+            Assert.That(_viewModel.CanSubmit, Is.True);
+            Assert.That(_viewModel.IsSuccess, Is.True);
+        });
     }
 
-    private void AddTestPhotos(int count)
+    [Test]
+    public async Task NavigationGuard_WhileSubmitting_BlocksBackUntilCompleteAndAllowsSessionExpiry()
     {
+        var isAuthenticated = true;
+        var sessionEpoch = 10L;
+        var session = new Mock<IAuthenticationSessionService>();
+        session.SetupGet(s => s.IsAuthenticated).Returns(() => isAuthenticated);
+        session.SetupGet(s => s.SessionEpoch).Returns(() => sessionEpoch);
+
+        var viewModel = new CreateListingViewModel(
+            _mockCreateListingService.Object,
+            _mockMediaPickerService.Object,
+            session.Object);
+        FillValidFormData(viewModel);
+
+        var gate = new TaskCompletionSource<CreateListingResult>(TaskCreationOptions.RunContinuationsAsynchronously);
+        _mockCreateListingService
+            .Setup(s => s.CreateListingAsync(It.IsAny<CreateListingRequest>(), It.IsAny<CancellationToken>()))
+            .Returns(gate.Task);
+
+        var backHandlerCalls = 0;
+        viewModel.NavigationBackHandler = () =>
+        {
+            backHandlerCalls++;
+            return Task.CompletedTask;
+        };
+
+        var submitTask = viewModel.SubmitListingCommand.ExecuteAsync(null);
+        await viewModel.GoBackCommand.ExecuteAsync(null);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(viewModel.ShouldBlockNavigation(), Is.True);
+            Assert.That(viewModel.ShouldBlockNavigation(isForcedSessionRedirect: true), Is.False);
+            Assert.That(backHandlerCalls, Is.Zero);
+        });
+
+        // Simulate forced session expiry while submission is still in flight
+        isAuthenticated = false;
+        sessionEpoch++;
+        Assert.That(viewModel.ShouldBlockNavigation(), Is.False);
+
+        // Restore active session and finish submission cleanly
+        isAuthenticated = true;
+        sessionEpoch = 10L;
+        Assert.That(viewModel.ShouldBlockNavigation(), Is.True);
+
+        // After a non-navigating completion (failure), the back guard releases cleanly for manual Back.
+        gate.SetResult(CreateListingResult.Failure("listing-nav-1 failure"));
+        await submitTask;
+        Assert.That(backHandlerCalls, Is.Zero);
+
+        await viewModel.GoBackCommand.ExecuteAsync(null);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(viewModel.ShouldBlockNavigation(), Is.False);
+            Assert.That(backHandlerCalls, Is.EqualTo(1));
+        });
+    }
+
+    [Test]
+    public async Task CreateListingPage_ShouldBlockBackNavigation_BlocksHardwareBackWhileSubmitting()
+    {
+        var isAuthenticated = true;
+        var session = new Mock<IAuthenticationSessionService>();
+        session.SetupGet(s => s.IsAuthenticated).Returns(() => isAuthenticated);
+        session.SetupGet(s => s.SessionEpoch).Returns(1L);
+
+        var viewModel = new CreateListingViewModel(
+            _mockCreateListingService.Object,
+            _mockMediaPickerService.Object,
+            session.Object);
+        FillValidFormData(viewModel);
+
+        var gate = new TaskCompletionSource<CreateListingResult>(TaskCreationOptions.RunContinuationsAsynchronously);
+        _mockCreateListingService
+            .Setup(s => s.CreateListingAsync(It.IsAny<CreateListingRequest>(), It.IsAny<CancellationToken>()))
+            .Returns(gate.Task);
+
+        Assert.That(CreateListingPage.ShouldBlockBackNavigation(viewModel), Is.False);
+
+        var submitTask = viewModel.SubmitListingCommand.ExecuteAsync(null);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(CreateListingPage.ShouldBlockBackNavigation(viewModel), Is.True);
+            Assert.That(CreateListingPage.ShouldBlockBackNavigation(viewModel, isForcedSessionRedirect: true), Is.False);
+        });
+
+        isAuthenticated = false;
+        Assert.That(CreateListingPage.ShouldBlockBackNavigation(viewModel), Is.False);
+
+        isAuthenticated = true;
+        gate.SetResult(CreateListingResult.Success("listing-page-1"));
+        await submitTask;
+
+        Assert.That(CreateListingPage.ShouldBlockBackNavigation(viewModel), Is.False);
+    }
+
+    private void FillValidFormData() => FillValidFormData(_viewModel);
+
+    private void FillValidFormData(CreateListingViewModel target)
+    {
+        target.Title = "Phòng trọ sinh viên khép kín gần cổng ICTU";
+        target.SelectRoomType("BoardingRoom");
+        target.AreaText = "25";
+        target.Address = "Ngõ 12 Đường Z115, Xã Quyết Thắng, TP. Thái Nguyên";
+        target.PriceText = "1500000";
+        target.DepositText = "1000000";
+        target.Description = "Phòng đầy đủ nóng lạnh, điều hòa, wifi tốc độ cao.";
+        AddTestPhotos(3, target);
+    }
+
+    private void AddTestPhotos(int count, CreateListingViewModel? target = null)
+    {
+        target ??= _viewModel;
         for (int i = 1; i <= count; i++)
         {
-            _viewModel.Photos.Add(new ListingPhotoItem
+            target.Photos.Add(new ListingPhotoItem
             {
                 FilePath = $"C:/photos/photo_{i}.jpg",
                 FileName = $"photo_{i}.jpg",

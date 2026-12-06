@@ -23,6 +23,7 @@ public partial class CreateListingViewModel : ObservableObject
     private readonly IAuthenticationSessionService? _sessionService;
     private GeoCoordinate? _confirmedLocation;
     private long? _locationSessionEpoch;
+    private long? _submissionSessionEpoch;
     private bool _isConfirmedLocationSaved;
     private bool _isPickingLocation;
 
@@ -403,6 +404,7 @@ public partial class CreateListingViewModel : ObservableObject
         var shouldNavigateBack = false;
         try
         {
+            _submissionSessionEpoch = sessionEpoch;
             IsSubmitting = true;
 
             TryParsePrice(PriceText, out var price);
@@ -474,6 +476,7 @@ public partial class CreateListingViewModel : ObservableObject
         finally
         {
             IsSubmitting = false;
+            _submissionSessionEpoch = null;
         }
 
         if (shouldNavigateBack)
@@ -482,10 +485,30 @@ public partial class CreateListingViewModel : ObservableObject
         }
     }
 
+    internal bool ShouldBlockNavigation(bool isForcedSessionRedirect = false)
+    {
+        if (isForcedSessionRedirect)
+        {
+            return false;
+        }
+
+        if (_sessionService is { IsAuthenticated: false })
+        {
+            return false;
+        }
+
+        if (IsSubmitting && _sessionService is not null && _submissionSessionEpoch != _sessionService.SessionEpoch)
+        {
+            return false;
+        }
+
+        return IsSubmitting || _isPickingLocation;
+    }
+
     [RelayCommand]
     public async Task GoBackAsync()
     {
-        if (_isPickingLocation) return;
+        if (ShouldBlockNavigation()) return;
 
         if (NavigationBackHandler != null)
         {

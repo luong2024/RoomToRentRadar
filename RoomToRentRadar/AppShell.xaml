@@ -42,34 +42,25 @@
                     <Grid ColumnDefinitions="Auto,*" ColumnSpacing="12" VerticalOptions="Center">
                         <Border
                             Grid.Column="0"
-                            Padding="0"
-                            Background="{StaticResource PrimaryBrandGradient}"
+                            Padding="2"
+                            BackgroundColor="{AppThemeBinding Light={StaticResource CardBackground}, Dark={StaticResource CardBackgroundDark}}"
                             HeightRequest="42"
                             StrokeShape="RoundRectangle 12"
                             StrokeThickness="0"
                             VerticalOptions="Center"
                             WidthRequest="42">
-                            <Label
-                                FontFamily="{x:Static f:FluentUI.FontFamily}"
-                                FontSize="22"
-                                HorizontalOptions="Center"
-                                Text="{x:Static f:FluentUI.building_home_24_regular}"
-                                TextColor="{StaticResource White}"
-                                VerticalOptions="Center" />
+                            <Image Source="{StaticResource AppBrandLogo}" Aspect="AspectFit" />
                         </Border>
 
                         <VerticalStackLayout Grid.Column="1" Spacing="2" VerticalOptions="Center">
                             <Label
-                                FontAttributes="Bold"
-                                FontSize="15"
-                                Text="{loc:Translate App_Name}"
-                                TextColor="{AppThemeBinding Light={StaticResource TextPrimarySlate}, Dark={StaticResource TextPrimarySlateDark}}" />
+                                Style="{StaticResource MainScreenSectionTitle}"
+                                Text="{loc:Translate App_Name}" />
                             <Label
-                                FontSize="12"
+                                Style="{StaticResource Caption}"
                                 LineBreakMode="TailTruncation"
                                 MaxLines="1"
-                                Text="{loc:Translate Campus_Location}"
-                                TextColor="{AppThemeBinding Light={StaticResource TextSecondarySlate}, Dark={StaticResource TextSecondarySlateDark}}" />
+                                Text="{loc:Translate Campus_Location}" />
                         </VerticalStackLayout>
                     </Grid>
 

@@ -32,6 +32,117 @@ public class RoomDetailViewModelTests
     }
 
     [Test]
+    public void RoomDisplays_WhenLanguageChanges_UseLocalizedFormats()
+    {
+        var resources = LocalizationResourceManager.Instance;
+        var originalCulture = resources.CurrentCulture;
+        try
+        {
+            resources.SetCulture(CultureInfo.GetCultureInfo("en"));
+            _viewModel.Room = new RoomDetailModel { Price = 2000000, Deposit = 1000000, Bedrooms = 2, Bathrooms = 1, LastUpdated = new DateTime(2026, 12, 1) };
+            var similarRoom = new SimilarRoomModel { Price = 1500000 };
+            var similarChanges = new List<string?>();
+            similarRoom.PropertyChanged += (_, args) => similarChanges.Add(args.PropertyName);
+            var changed = new List<string?>();
+            _viewModel.PropertyChanged += (_, args) => changed.Add(args.PropertyName);
+            resources.SetCulture(CultureInfo.GetCultureInfo("vi"));
+
+            Assert.That(_viewModel.RoomPriceDisplay, Does.EndWith(" ₫/tháng"));
+            Assert.That(_viewModel.RoomDepositDisplay, Does.StartWith("Tiền cọc: "));
+            Assert.That(_viewModel.RoomBedroomsDisplay, Is.EqualTo("2 phòng ngủ"));
+            Assert.That(_viewModel.RoomBathroomsDisplay, Is.EqualTo("1 phòng tắm"));
+            Assert.That(_viewModel.RoomUpdatedDisplay, Is.EqualTo("Cập nhật: 01/12/2026"));
+            Assert.That(_viewModel.RoomRatingDisplay, Is.EqualTo("Chưa có đánh giá"));
+            Assert.That(_viewModel.LandlordNameDisplay, Is.EqualTo("Không có thông tin chủ trọ"));
+            Assert.That(similarRoom.FormattedPrice, Does.EndWith(" ₫/tháng"));
+            Assert.That(similarChanges, Does.Contain(nameof(SimilarRoomModel.FormattedPrice)));
+            Assert.That(changed, Does.Contain(nameof(RoomDetailViewModel.RoomPriceDisplay)));
+            Assert.That(changed, Does.Contain(nameof(RoomDetailViewModel.RoomRatingDisplay)));
+        }
+        finally
+        {
+            resources.SetCulture(originalCulture);
+        }
+    }
+
+    [Test]
+    public void BookButtonText_ReflectsRoomAvailabilityAndLanguage()
+    {
+        var resources = LocalizationResourceManager.Instance;
+        var originalCulture = resources.CurrentCulture;
+        try
+        {
+            resources.SetCulture(CultureInfo.GetCultureInfo("vi"));
+            var changed = new List<string?>();
+            _viewModel.PropertyChanged += (_, args) => changed.Add(args.PropertyName);
+            _viewModel.Room = new RoomDetailModel { Status = ListingStatus.Available };
+            Assert.That(_viewModel.BookButtonText, Is.EqualTo("Đặt lịch xem phòng"));
+            Assert.That(changed, Does.Contain(nameof(RoomDetailViewModel.BookButtonText)));
+
+            _viewModel.Room = new RoomDetailModel { Status = ListingStatus.Rented };
+            Assert.That(_viewModel.BookButtonText, Is.EqualTo("Phòng không khả dụng"));
+        }
+        finally
+        {
+            resources.SetCulture(originalCulture);
+        }
+    }
+
+    [Test]
+    public async Task SelectDestinationAsync_WhenVietnamese_ShowsLocalizedTravelText()
+    {
+        var resources = LocalizationResourceManager.Instance;
+        var originalCulture = resources.CurrentCulture;
+        try
+        {
+            resources.SetCulture(CultureInfo.GetCultureInfo("vi"));
+            var travel = new Mock<ITravelTimeService>();
+            travel.Setup(s => s.GetAsync("room-01", 21.5, 105.8, 21.6, 105.9, It.IsAny<CancellationToken>()))
+                .ReturnsAsync(new TravelInfo(3.4, 10, false));
+            _viewModel = new RoomDetailViewModel(_serviceMock.Object, _errorHandlerMock.Object,
+                _sessionServiceMock.Object, CreateCoordinator(), favouritesService: Mock.Of<IFavouritesService>(),
+                travelTimeService: travel.Object)
+            {
+                Room = new RoomDetailModel { Id = "room-01", Latitude = 21.5, Longitude = 105.8 }
+            };
+
+            await _viewModel.SelectDestinationAsync(21.6, 105.9);
+
+            Assert.That(_viewModel.DestinationCoordinates, Is.EqualTo("Điểm đến: 21.600000, 105.900000"));
+            Assert.That(_viewModel.TravelTimeText, Is.EqualTo("~10 phút lái xe"));
+        }
+        finally
+        {
+            resources.SetCulture(originalCulture);
+        }
+    }
+
+    [Test]
+    public async Task SelectDestinationAsync_NotifiesParentBindingsWhenTravelStateChanges()
+    {
+        var travel = new Mock<ITravelTimeService>();
+        travel.Setup(s => s.GetAsync("room-01", 21.5, 105.8, 21.6, 105.9, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new TravelInfo(3.4, 10, false));
+        _viewModel = new RoomDetailViewModel(_serviceMock.Object, _errorHandlerMock.Object,
+            _sessionServiceMock.Object, CreateCoordinator(), favouritesService: Mock.Of<IFavouritesService>(),
+            travelTimeService: travel.Object)
+        {
+            Room = new RoomDetailModel { Id = "room-01", Latitude = 21.5, Longitude = 105.8 }
+        };
+        var changed = new List<string?>();
+        var changing = new List<string?>();
+        _viewModel.PropertyChanged += (_, args) => changed.Add(args.PropertyName);
+        _viewModel.PropertyChanging += (_, args) => changing.Add(args.PropertyName);
+
+        await _viewModel.SelectDestinationAsync(21.6, 105.9);
+
+        Assert.That(changed, Does.Contain(nameof(RoomDetailViewModel.DestinationCoordinates)));
+        Assert.That(changed, Does.Contain(nameof(RoomDetailViewModel.DistanceText)));
+        Assert.That(changed, Does.Contain(nameof(RoomDetailViewModel.IsTravelInfoLoading)));
+        Assert.That(changing, Does.Contain(nameof(RoomDetailViewModel.DistanceText)));
+    }
+
+    [Test]
     public async Task SelectDestinationAsync_UsesRoomAsOriginAndDisplaysSelectedCoordinates()
     {
         var travel = new Mock<ITravelTimeService>();
@@ -1418,5 +1529,105 @@ public class RoomDetailViewModelTests
             Assert.That(_viewModel.IsLoadingHistory, Is.False);
             Assert.That(_viewModel.HouseRulesHistory, Is.Empty);
         });
+    }
+
+    [Test]
+    public async Task ReportListingAsync_WhenRoomChangesWhileDialogOpen_DoesNotSubmitOrMutateNewRoom()
+    {
+        _sessionServiceMock.SetupGet(s => s.IsAuthenticated).Returns(true);
+        var dialogOpened = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
+        var dialogTcs = new TaskCompletionSource<ReportListingDialogResult?>(TaskCreationOptions.RunContinuationsAsynchronously);
+        var reportService = new Mock<IListingReportService>();
+
+        _serviceMock.Setup(s => s.GetRoomDetailAsync("room-B", It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new RoomDetailModel { Id = "room-B", Title = "Room B", Status = ListingStatus.Available });
+
+        _viewModel = new RoomDetailViewModel(
+            _serviceMock.Object,
+            _errorHandlerMock.Object,
+            _sessionServiceMock.Object,
+            CreateCoordinator(),
+            listingReportService: reportService.Object,
+            openReportDialogAsync: (_, _) =>
+            {
+                dialogOpened.TrySetResult(true);
+                return dialogTcs.Task;
+            },
+            favouritesService: Mock.Of<IFavouritesService>())
+        {
+            RoomId = "room-A",
+            Room = new RoomDetailModel { Id = "room-A", Title = "Room A", Status = ListingStatus.Available }
+        };
+
+        var reportTask = _viewModel.ReportListingAsync();
+        await dialogOpened.Task;
+
+        _viewModel.RoomId = "room-B";
+        await _viewModel.LoadRoomDetailsAsync();
+
+        dialogTcs.TrySetResult(new ReportListingDialogResult(ReportReasonCode.InaccurateInfo, "Stale"));
+        await reportTask;
+
+        reportService.Verify(
+            s => s.SubmitReportAsync(It.IsAny<string>(), It.IsAny<ReportReasonCode>(), It.IsAny<string?>(), It.IsAny<CancellationToken>()),
+            Times.Never);
+        Assert.Multiple(() =>
+        {
+            Assert.That(_viewModel.Room?.Id, Is.EqualTo("room-B"));
+            Assert.That(_viewModel.HasSubmittedReport, Is.False);
+            Assert.That(_viewModel.IsReportSubmitting, Is.False);
+        });
+    }
+
+    [Test]
+    public async Task ReportListingAsync_WhenRoomChangesDuringSubmit_IgnoresStaleResultAndDoesNotMarkNewRoomReported()
+    {
+        _sessionServiceMock.SetupGet(s => s.IsAuthenticated).Returns(true);
+        var submitStarted = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
+        var submitTcs = new TaskCompletionSource<SubmitListingReportResult>(TaskCreationOptions.RunContinuationsAsynchronously);
+        var feedback = new Mock<IFavoriteFeedbackService>();
+        var reportService = new Mock<IListingReportService>();
+        reportService
+            .Setup(s => s.SubmitReportAsync("room-A", ReportReasonCode.InaccurateInfo, "Wrong price", It.IsAny<CancellationToken>()))
+            .Returns<string, ReportReasonCode, string?, CancellationToken>((_, _, _, _) =>
+            {
+                submitStarted.TrySetResult(true);
+                return submitTcs.Task;
+            });
+
+        _serviceMock.Setup(s => s.GetRoomDetailAsync("room-B", It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new RoomDetailModel { Id = "room-B", Title = "Room B", Status = ListingStatus.Available });
+
+        _viewModel = new RoomDetailViewModel(
+            _serviceMock.Object,
+            _errorHandlerMock.Object,
+            _sessionServiceMock.Object,
+            CreateCoordinator(),
+            favoriteFeedbackService: feedback.Object,
+            listingReportService: reportService.Object,
+            openReportDialogAsync: (_, _) => Task.FromResult<ReportListingDialogResult?>(
+                new ReportListingDialogResult(ReportReasonCode.InaccurateInfo, "Wrong price")),
+            favouritesService: Mock.Of<IFavouritesService>())
+        {
+            RoomId = "room-A",
+            Room = new RoomDetailModel { Id = "room-A", Title = "Room A", Status = ListingStatus.Available }
+        };
+
+        var reportTask = _viewModel.ReportListingAsync();
+        await submitStarted.Task;
+
+        _viewModel.RoomId = "room-B";
+        await _viewModel.LoadRoomDetailsAsync();
+
+        submitTcs.TrySetResult(SubmitListingReportResult.Success("rep-A", "Pending", DateTimeOffset.UtcNow));
+        await reportTask;
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(_viewModel.Room?.Id, Is.EqualTo("room-B"));
+            Assert.That(_viewModel.HasSubmittedReport, Is.False);
+            Assert.That(_viewModel.IsReportSubmitting, Is.False);
+        });
+        feedback.Verify(f => f.ShowMessageAsync(It.IsAny<string>()), Times.Never);
     }
 }
