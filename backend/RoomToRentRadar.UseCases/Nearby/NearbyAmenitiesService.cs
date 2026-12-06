@@ -67,24 +67,35 @@ public sealed class NearbyAmenitiesService(
         var (cellLatitude, cellLongitude) = GeohashCell.DecodeCenter(geohash);
         var plans = NearbyRequestPlanner.Plan(cellLatitude, cellLongitude, categories, radiusKm);
 
-        var groups = new List<NearbyAmenityGroupDto>();
-        var anyStale = false;
-        var refreshAttempted = false;
-        DateTime? oldestFetchedAtUtc = null;
-
-        foreach (var plan in plans)
-        {
-            var cacheKey = NearbyCacheKey.Build(geohash, plan.RadiusKm, plan.Categories);
-            var (payload, refreshed) = await LoadAsync(
-                cacheKey,
+        // Plans share a cell anchor but differ by radius, so their provider calls are
+        // independent. Running them in parallel keeps the slowest provider response,
+        // not the sum of all responses, as the request budget.
+        var loads = await Task.WhenAll(plans
+            .Select(plan => LoadAsync(
+                NearbyCacheKey.Build(
+                    geohash,
+                    plan.RadiusKm,
+                    plan.Categories,
+                    placesProvider.ProviderKey),
                 geohash,
                 plan,
                 nowUtc,
-                cancellationToken);
+                cancellationToken)));
+
+        var groups = new List<NearbyAmenityGroupDto>();
+        var anyStale = false;
+        var anyFailed = false;
+        var refreshAttempted = false;
+        DateTime? oldestFetchedAtUtc = null;
+
+        foreach (var (plan, (payload, refreshed)) in plans.Zip(loads))
+        {
             refreshAttempted |= refreshed;
 
             if (payload is null)
             {
+                // The provider failed and no stale entry was left to serve.
+                anyFailed = true;
                 continue;
             }
 
@@ -103,12 +114,14 @@ public sealed class NearbyAmenitiesService(
             await cacheRepository.DeleteExpiredAsync(cleanupCutoffUtc, cancellationToken);
         }
 
+        // Unavailable reports provider failures only; a successful search with zero
+        // matches is a legitimate (and cacheable) empty area.
         var hasData = groups.Count > 0;
         return new NearbyAmenitiesDto(
             hasData ? oldestFetchedAtUtc ?? nowUtc : nowUtc,
             hasData && anyStale,
-            !hasData,
-            hasData ? options.Value.Attribution : null,
+            anyFailed,
+            hasData ? placesProvider.Attribution : null,
             groups);
     }
 
@@ -169,7 +182,7 @@ public sealed class NearbyAmenitiesService(
                         fetchedAtUtc,
                         expiresAtUtc,
                         staleUntilUtc,
-                        options.Value.Attribution),
+                        placesProvider.Attribution),
                     cancellationToken);
 
                 return (new ServedPayload(items, fetchedAtUtc, Stale: false), true);

@@ -53,7 +53,7 @@ RoomToRentRadar/
 │   ├── Interactions/     Alerts, snackbars, undo
 │   ├── Media/            Device media picking (profile avatar, listing photos)
 │   ├── Navigation/       Shell navigation abstraction
-│   ├── Profile/          Session-scoped profile details store
+│   ├── Profile/          Session-scoped avatar and settings store
 │   ├── Storage/          Local preference stores
 │   └── ...               App services (favourites, comparison, security score)
 ├── Validations/          Form and photo validation
@@ -113,14 +113,20 @@ Create a folder only when it contains code. Do not add empty layers.
 - The Home account button opens the Profile tab when signed in and the login page when signed out.
   `ProfilePage` loads through `IProfileClient` (`GET /api/v1/auth/me`) and shows signed-out and error
   states of its own.
-- The Profile tab is role-adaptive: Students see personal and rental-need information, Landlords see
-  business details, verification, room stats and reputation, and staff see account identity plus the
-  settings entry point. Sections the API does not expose yet read from `IProfileDetailsStore`
-  (in-memory, per session, seeded per user) and are captioned as illustrative data.
+- The Profile tab is role-adaptive and renders API data: Students see their saved personal and
+  rental-need details, Landlords see business details, listing counts and reputation, and staff see
+  account identity plus the settings entry point. The landlord verification card states that
+  identity verification is not supported yet instead of faking statuses. `GET /api/v1/auth/me`
+  returns the details in `UserProfileDto.Details`; landlord listing counts (`LandlordStats`) are
+  computed from the owner's real listings. Fields the API has not stored yet render as
+  "Chưa cập nhật"; only the avatar and the account-settings toggles still live in
+  `IProfileDetailsStore` (in-memory, per session).
 - `EditProfilePage` (`AppRoutes.EditProfile`) is opened from the Profile tab for Students and
-  Landlords. It saves the display name through `PUT /api/v1/auth/me` and the remaining form fields
-  through `IProfileDetailsStore`; the avatar is chosen from the device gallery via `IAvatarPicker`
-  and copied under `FileSystem.AppDataDirectory`.
+  Landlords. It loads from `GET /api/v1/auth/me`, saves the display name through
+  `PUT /api/v1/auth/me` and the role-specific fields through `PUT /api/v1/auth/me/details`
+  (`UpdateUserProfileDetailsRequest`); the avatar is chosen from the device gallery via
+  `IAvatarPicker`, copied under `FileSystem.AppDataDirectory` and remembered in
+  `IProfileDetailsStore`.
 - `AccountSettingsPage` (`AppRoutes.AccountSettings`) hosts notification/privacy toggles persisted in
   `IProfileDetailsStore`, placeholder rows for features not shipped yet, and the real sign-out.
 - "Phòng yêu thích" opens the Favourites tab and "Tin đăng của tôi" opens My Listings; the remaining
@@ -178,12 +184,16 @@ Create a folder only when it contains code. Do not add empty layers.
 - Payment return links (`roomtoradar://payment/return`) are recognized and routed by
   `PaymentReturnHandler` (`Services/Payments`) — both for the in-app WebView interception and for
   `App.OnAppLinkRequestReceived` — so view models never call MAUI statics.
-- Nearby amenity results surface as outcome records (`Found` / `NotFound` / `RateLimited` with
-  `RetryAfter`), never exceptions, so the Room Detail travel/nearby sections can render dedicated
-  states. The map loads amenities from the viewport through `MapAmenitiesController`
-  (`MapSearchPage` debounces navigator viewport changes and feeds the controller); the controller
-  clusters markers by geohash cell prefix at low zoom with `GeohashCell` from
-  `Shared/Nearby`, filters the six categories client-side and caps markers.
+- Nearby amenity results surface as outcome records (`Found` / `NotFound` / `MissingCoordinates` /
+  `RateLimited` with `RetryAfter`), never exceptions, so the Room Detail travel/nearby sections can
+  render dedicated states. Both Room Detail (listing endpoint) and the map use
+  `INearbyAmenitiesClient`; there is no second area-amenity client. `MapSearchPage` debounces
+  navigator viewport changes into `MapAmenitiesController`, sending the viewport-derived radius
+  (half the screen diagonal in km, clamped to 0.5–5 km by the controller). The controller owns the
+  six category chips, the stale/attribution state and the 60-marker cap, and its client timeout
+  (45 s) exceeds the server's worst-case provider budget; the page renders the controller's markers
+  as `AmenityClusterer` screen-space clusters in Mapsui and formats distances with
+  `AmenityDistanceFormatter`.
 - Failures are reported through `IErrorHandler`; do not show alerts from ViewModels.
 - `AuthService` owns the session: it stores the token and role through `ITokenStore`
   (`AppUserRole`), exposes `CurrentRole` and `CurrentDisplayName`, and raises `SessionChanged`. ViewModels
@@ -244,12 +254,10 @@ root (`AddDataAccess`, `AddUseCases`, `AddInfrastructure`).
   `AddUseCases`; `ManagedListingMapper` is a static mapper and is not registered.
 - Validation limits (max lengths, upload caps) live once in `Ports/Models/<Area>` (for example
   `ListingLimits`, `PhotoUploadLimits`) and are shared by API validators and EF configurations.
-  Photo limits shared with the mobile client live in `Shared/Listings/ListingPhotoRules`; both
-  `PhotoUploadLimits` and the mobile validators read from it. `Shared/Auth/AccountRules` is the
-  deliberate exception: the mobile client cannot reference `Ports`, so every registration limit
-  (email/display name/password lengths, OTP length, lifetime, attempts and the hash/salt column
-  lengths) lives in `Shared` and is shared by the API validator,
-  EF configurations and the mobile form.
+  When the mobile client needs the same rules, they live in `Shared/<Area>` instead because the
+  app cannot reference `Ports`: `Shared/Listings/ListingPhotoRules` feeds `PhotoUploadLimits` and
+  the mobile validators, and `Shared/Auth/AccountRules` plus `Shared/Profile/ProfileLimits` are
+  shared by the API validators, EF configurations and the mobile forms.
 - Multi-write operations use `IUnitOfWork.BeginTransactionAsync`; the port exposes
   `CommitAsync` and async disposal so use cases stay storage-agnostic.
 
@@ -327,10 +335,21 @@ root (`AddDataAccess`, `AddUseCases`, `AddInfrastructure`).
 - The mobile moderation queue uses `GET /api/v1/moderation/listings?status=pending_review`
   (cursor paginated) and `POST /api/v1/moderation/listings/{id}/approve`.
 - `GET /api/v1/auth/me` returns the signed-in account as `UserProfileDto` (user id, email, display
-  name, role, created at). `PUT /api/v1/auth/me` updates only the display name, trimmed and validated
-  with `AccountRules` (required, at most 120 characters). Both endpoints require `[Authorize]`:
-  missing/invalid tokens return 401, an invalid name returns 400 `invalid_display_name`, and a token
-  whose user row no longer exists returns 404 `profile_not_found`.
+  name, role, created at), including `Details` (`UserProfileDetailsDto`) when the account has saved
+  profile details and `LandlordStats` (`LandlordProfileStatsDto`: total, published and pending-review
+  listing counts) for landlords. `PUT /api/v1/auth/me` updates only the display name, trimmed and
+  validated with `AccountRules` (required, at most 120 characters). All three endpoints require
+  `[Authorize]`: missing/invalid tokens return 401, an invalid name returns 400
+  `invalid_display_name`, and a token whose user row no longer exists returns 404
+  `profile_not_found`.
+- `PUT /api/v1/auth/me/details` upserts the signed-in Student's or Landlord's profile details into
+  `user_profiles` (one row per user, shared by both roles; role-irrelevant fields are cleared by the
+  use case). `ProfileDetailsValidator` normalizes whitespace, validates the phone with
+  `ProfileLimits` (shared with the mobile form validators), an optional past-only date of birth, an
+  optional gender from `ProfileLimits.GenderOptions`, and per-field maximum lengths; violations
+  return 400 `invalid_profile_field` with a `field` extension. Staff roles receive 403 `forbidden`.
+  Landlord counts in `GET /auth/me` come from `IListingManagementRepository.GetOwnerListingCountsAsync`
+  and are never queried for other roles.
 
 ### 4.5 Nearby amenities discovery
 
@@ -342,7 +361,11 @@ root (`AddDataAccess`, `AddUseCases`, `AddInfrastructure`).
 - `NearbyAmenitiesService` (UseCases) owns the caching semantics. Requests are bucketed into
   geohash-7 cells (`Shared/Nearby/GeohashCell`, ~153 m); the provider is queried at the cell centre
   and distances are recomputed from the actual anchor at serve time, so neighbouring anchors share
-  one cache row. The row key is the cell + radius + sorted category wire codes.
+  one cache row. The row key is the cell + radius + sorted category wire codes + provider code.
+  Radius-based plans (one per default radius) run in parallel, so the response budget is the
+  slowest provider call, not their sum. `unavailable=true` reports provider failures only: at
+  least one plan failed with nothing served. A successful search with zero matches is a legitimate
+  empty area — cacheable like any result — and answers `unavailable=false` with empty groups.
 - Cache lifecycle: fresh rows (`expiresAtUtc > now`) are served without a provider call; expired
   rows within `staleUntilUtc` are still served with `stale=true` when the provider fails; past that
   they are reported `unavailable`. A 60 s in-memory negative marker (same key, `Size = 1`) prevents
@@ -357,9 +380,29 @@ root (`AddDataAccess`, `AddUseCases`, `AddInfrastructure`).
   falls back to cache. `PlacesQuotaGuard` bounds calls with a sliding one-minute window and a UTC
   daily budget; the guard is per process, which is correct for the single-instance deployment the
   project targets.
-- Configuration: `NearbyPlaces` section — `PlacesApiKey` (user-secrets or
-  `NearbyPlaces__PlacesApiKey`; startup logs a warning when blank), `CacheTtlDays`, `StaleGraceHours`,
-  `RateLimitPerMinute`, `DailyCallBudget`, `Attribution`.
+- `OsmPlacesProvider` (Infrastructure) is the keyless alternative: it posts an Overpass QL query to
+  the configured Overpass interpreter and translates OSM tags into the Google Places type strings
+  `PlacesTypeMapper` already understands (the public `TagMappings` list is drift-tested against the
+  mapper). Only categories in the request are queried, elements without coordinates, name or a
+  recognised tag are dropped, and OSM has no rating. The output is capped at 300 elements with a
+  quadtile sort (`out center tags qt 300;`) so dense areas cannot blow up the response. An HTTP 200
+  payload carrying an Overpass `remark` (runtime error) or missing the `elements` array is a
+  failure, not an empty result — only a genuine `elements: []` is cacheable. The provider returns
+  `null` on any failure and never touches `PlacesQuotaGuard` (Overpass is free).
+- Provider selection lives in `PlacesProviderSelector` (Infrastructure): `Provider=google` forces
+  Google, `Provider=osm` forces Overpass, `auto` (default) picks Google only when a Places API key
+  is configured. `IPlacesProvider` exposes `ProviderKey` and `Attribution`; the cache key carries
+  the provider code (`nearby:{provider}:{geohash}:{radius}:{categories}`), so switching providers
+  cannot serve the other provider's rows.
+- Configuration: everything binds the `NearbyPlaces` section. `NearbyOptions` (Ports) keeps only
+  cross-provider settings: `Provider`, `CacheTtlDays`, `StaleGraceHours`, `RateLimitPerMinute`,
+  `DailyCallBudget`, `Attribution` (Google) and `OsmAttribution`. Provider-specific options live in
+  Infrastructure — `GooglePlacesOptions` (`PlacesApiKey`, `PlacesApiBaseUrl`, default
+  `https://places.googleapis.com/`) and `OsmOverpassOptions` (`OverpassApiBaseUrl`, default
+  `https://maps.mail.ru/osm/tools/overpass/api/interpreter`); both URLs are validated at startup
+  (`AddInfrastructure` throws on a malformed URI). `PlacesApiKey` comes from user-secrets or
+  `NearbyPlaces__PlacesApiKey`; startup logs a warning when the resolved provider is Google and the
+  key is blank, otherwise it logs the resolved provider and Overpass endpoint.
 - Both endpoints use the fixed-window `nearby` rate-limit policy (per `ClaimTypes.NameIdentifier`
   when authenticated, otherwise per client IP; `RateLimitPerMinute`). Exceeded requests answer 429
   `nearby_rate_limited` with `Retry-After`; validation errors use `nearby_coordinates_missing`,

@@ -1,6 +1,7 @@
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
+using Microsoft.Extensions.Options;
 using RoomToRentRadar.Infrastructure.Auth;
 using RoomToRentRadar.Infrastructure.BackgroundJobs;
 using RoomToRentRadar.Infrastructure.Email;
@@ -47,6 +48,26 @@ public static class InfrastructureServiceCollectionExtensions
         });
         services.AddSingleton<IPaymentGateway, SePayPaymentGateway>();
 
+        services.Configure<GooglePlacesOptions>(configuration.GetSection(NearbyOptions.SectionName));
+        services.Configure<OsmOverpassOptions>(configuration.GetSection(NearbyOptions.SectionName));
+
+        // Provider endpoints are validated here so a misconfigured URI fails at startup
+        // instead of on the first nearby-amenities request.
+        var nearbySection = configuration.GetSection(NearbyOptions.SectionName);
+        var placesBaseUrl = nearbySection["PlacesApiBaseUrl"] ?? GooglePlacesOptions.DefaultBaseUrl;
+        if (!Uri.TryCreate(placesBaseUrl, UriKind.Absolute, out _))
+        {
+            throw new InvalidOperationException(
+                $"NearbyPlaces:PlacesApiBaseUrl '{placesBaseUrl}' is not a valid absolute URI.");
+        }
+
+        var overpassBaseUrl = nearbySection["OverpassApiBaseUrl"] ?? OsmOverpassOptions.DefaultBaseUrl;
+        if (!Uri.TryCreate(overpassBaseUrl, UriKind.Absolute, out _))
+        {
+            throw new InvalidOperationException(
+                $"NearbyPlaces:OverpassApiBaseUrl '{overpassBaseUrl}' is not a valid absolute URI.");
+        }
+
         services
             .AddHttpClient<IRoutingEstimatesProvider, GoogleRoutesEstimatesProvider>(client =>
             {
@@ -62,9 +83,11 @@ public static class InfrastructureServiceCollectionExtensions
 
         services.AddSingleton<PlacesQuotaGuard>();
         services
-            .AddHttpClient<IPlacesProvider, GooglePlacesProvider>(client =>
+            .AddHttpClient<GooglePlacesProvider>((serviceProvider, client) =>
             {
-                client.BaseAddress = new Uri("https://places.googleapis.com/");
+                var baseUrl = serviceProvider.GetRequiredService<IOptions<GooglePlacesOptions>>()
+                    .Value.PlacesApiBaseUrl;
+                client.BaseAddress = new Uri(baseUrl.EndsWith('/') ? baseUrl : baseUrl + "/");
                 client.Timeout = TimeSpan.FromSeconds(10);
             })
             .AddStandardResilienceHandler(resilience =>
@@ -73,6 +96,35 @@ public static class InfrastructureServiceCollectionExtensions
                 resilience.TotalRequestTimeout.Timeout = TimeSpan.FromSeconds(8);
                 resilience.Retry.MaxRetryAttempts = 1;
             });
+
+        services
+            .AddHttpClient<OsmPlacesProvider>((serviceProvider, client) =>
+            {
+                var overpassUrl = serviceProvider.GetRequiredService<IOptions<OsmOverpassOptions>>()
+                    .Value.OverpassApiBaseUrl;
+                client.BaseAddress = new Uri(overpassUrl);
+                client.Timeout = TimeSpan.FromSeconds(35);
+                client.DefaultRequestHeaders.UserAgent.ParseAdd(OsmPlacesProvider.UserAgent);
+            })
+            .AddStandardResilienceHandler(resilience =>
+            {
+                resilience.AttemptTimeout.Timeout = TimeSpan.FromSeconds(25);
+                resilience.TotalRequestTimeout.Timeout = TimeSpan.FromSeconds(30);
+                resilience.Retry.MaxRetryAttempts = 1;
+                // The standard handler requires a sampling duration of at least double the attempt
+                // timeout; the 30 s default would fail startup validation for a 25 s attempt.
+                resilience.CircuitBreaker.SamplingDuration = TimeSpan.FromSeconds(60);
+            });
+
+        services.AddTransient<IPlacesProvider>(serviceProvider =>
+        {
+            var nearby = serviceProvider.GetRequiredService<IOptions<NearbyOptions>>().Value;
+            var apiKey = serviceProvider.GetRequiredService<IOptions<GooglePlacesOptions>>()
+                .Value.PlacesApiKey;
+            return PlacesProviderSelector.UsesGoogleProvider(nearby.Provider, apiKey)
+                ? serviceProvider.GetRequiredService<GooglePlacesProvider>()
+                : serviceProvider.GetRequiredService<OsmPlacesProvider>();
+        });
 
         services.AddHostedService<SavedSearchAlertWorker>();
         services.AddHostedService<PaymentExpiryWorker>();

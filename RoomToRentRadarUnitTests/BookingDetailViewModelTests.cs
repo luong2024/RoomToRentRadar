@@ -336,10 +336,11 @@ public class BookingDetailViewModelTests
         Assert.Multiple(() =>
         {
             Assert.That(model.IsCancelBookingVisible, Is.False);
-            Assert.That(model.CancelBookingCommand.CanExecute(null), Is.False);
-            Assert.That(prompt.ConfirmationCount, Is.Zero);
+            Assert.That(prompt.ConfirmationCount, Is.EqualTo(1));
             Assert.That(client.CancelledBookingIds, Is.Empty);
+            Assert.That(client.CancelledPendingBookingIds, Is.EqualTo(new[] { BookingId }));
             Assert.That(model.IsRefunded, Is.False);
+            Assert.That(model.IsCancelSuccessVisible, Is.True);
         });
 #endif
     }

@@ -48,6 +48,12 @@ public sealed class NearbyAmenitiesClient(HttpClient httpClient) : INearbyAmenit
             return new NearbyAmenitiesFetchResult(NearbyAmenitiesFetchOutcome.NotFound, null);
         }
 
+        // The area endpoint answers invalid or missing coordinates with 400.
+        if (response.StatusCode == HttpStatusCode.BadRequest)
+        {
+            return new NearbyAmenitiesFetchResult(NearbyAmenitiesFetchOutcome.MissingCoordinates, null);
+        }
+
         if (response.StatusCode == HttpStatusCode.TooManyRequests)
         {
             return new NearbyAmenitiesFetchResult(

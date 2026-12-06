@@ -1,5 +1,6 @@
 using RoomToRentRadar.Domain.Entities;
 using RoomToRentRadar.Ports.Models.Auth;
+using RoomToRentRadar.Ports.Models.Listings;
 using RoomToRentRadar.Ports.Outbound.Repositories;
 using RoomToRentRadar.Ports.Outbound.Services;
 using RoomToRentRadar.Shared.Auth;
@@ -432,6 +433,218 @@ public sealed class AuthServiceTests
     }
 
     [Test]
+    public async Task GetProfile_WithStoredDetails_MapsDetails()
+    {
+        var user = CreateUser("profile@example.test");
+        var repository = new FakeUserRepository { ExistingUser = user };
+        var profiles = new FakeUserProfileRepository
+        {
+            ExistingProfile = new UserProfile
+            {
+                UserId = user.Id,
+                Phone = "0901234567",
+                Gender = "Nam",
+                University = "Đại học Bách khoa",
+                HasPets = true,
+                Introduction = "Xin chào"
+            }
+        };
+        var service = CreateService(repository, new FakeUnitOfWork(), profiles: profiles);
+
+        var profile = await service.GetProfileAsync(user.Id, CancellationToken.None);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(profile, Is.Not.Null);
+            Assert.That(profile!.Details, Is.Not.Null);
+            Assert.That(profile.Details!.Phone, Is.EqualTo("0901234567"));
+            Assert.That(profile.Details.University, Is.EqualTo("Đại học Bách khoa"));
+            Assert.That(profile.Details.HasPets, Is.True);
+            Assert.That(profile.LandlordStats, Is.Null);
+        });
+    }
+
+    [Test]
+    public async Task GetProfile_AsLandlord_IncludesListingStats()
+    {
+        var user = CreateUser("landlord@example.test");
+        user.Role = UserRole.Landlord;
+        var listings = new FakeListingManagementRepository
+        {
+            Counts = new OwnerListingCounts(6, 4, 1)
+        };
+        var service = CreateService(
+            new FakeUserRepository { ExistingUser = user },
+            new FakeUnitOfWork(),
+            listings: listings);
+
+        var profile = await service.GetProfileAsync(user.Id, CancellationToken.None);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(profile!.LandlordStats, Is.Not.Null);
+            Assert.That(profile.LandlordStats!.TotalListings, Is.EqualTo(6));
+            Assert.That(profile.LandlordStats.PublishedListings, Is.EqualTo(4));
+            Assert.That(profile.LandlordStats.PendingReviewListings, Is.EqualTo(1));
+        });
+    }
+
+    [Test]
+    public async Task GetProfile_AsStudent_DoesNotQueryListingStats()
+    {
+        var user = CreateUser("student@example.test");
+        var listings = new FakeListingManagementRepository { ThrowOnCounts = true };
+        var service = CreateService(
+            new FakeUserRepository { ExistingUser = user },
+            new FakeUnitOfWork(),
+            listings: listings);
+
+        var profile = await service.GetProfileAsync(user.Id, CancellationToken.None);
+
+        Assert.That(profile!.LandlordStats, Is.Null);
+    }
+
+    [Test]
+    public async Task UpdateProfileDetails_WithNewProfile_AddsAndSavesFields()
+    {
+        var user = CreateUser("student@example.test");
+        var profiles = new FakeUserProfileRepository();
+        var unitOfWork = new FakeUnitOfWork();
+        var service = CreateService(
+            new FakeUserRepository { ExistingUser = user },
+            unitOfWork,
+            profiles: profiles);
+
+        var profile = await service.UpdateProfileDetailsAsync(
+            user.Id,
+            CreateDetailsCommand(),
+            CancellationToken.None);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(profile, Is.Not.Null);
+            Assert.That(profiles.AddedProfile, Is.Not.Null);
+            Assert.That(profiles.AddedProfile!.UserId, Is.EqualTo(user.Id));
+            Assert.That(profiles.AddedProfile.Phone, Is.EqualTo("0901234567"));
+            Assert.That(profiles.AddedProfile.University, Is.EqualTo("Bách khoa"));
+            Assert.That(profiles.AddedProfile.HasPets, Is.True);
+            Assert.That(profiles.AddedProfile.BusinessName, Is.Empty);
+            Assert.That(profiles.AddedProfile.UpdatedAt, Is.Not.EqualTo(default(DateTime)));
+            Assert.That(unitOfWork.SaveCount, Is.EqualTo(1));
+            Assert.That(profile!.Details!.Phone, Is.EqualTo("0901234567"));
+        });
+    }
+
+    [Test]
+    public async Task UpdateProfileDetails_WithExistingProfile_UpdatesFields()
+    {
+        var user = CreateUser("student@example.test");
+        var existing = new UserProfile { UserId = user.Id, Phone = "0900000000" };
+        var profiles = new FakeUserProfileRepository { ExistingProfile = existing };
+        var unitOfWork = new FakeUnitOfWork();
+        var service = CreateService(
+            new FakeUserRepository { ExistingUser = user },
+            unitOfWork,
+            profiles: profiles);
+
+        await service.UpdateProfileDetailsAsync(user.Id, CreateDetailsCommand(), CancellationToken.None);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(profiles.AddedProfile, Is.Null);
+            Assert.That(existing.Phone, Is.EqualTo("0901234567"));
+            Assert.That(existing.Introduction, Is.EqualTo("Giới thiệu"));
+            Assert.That(unitOfWork.SaveCount, Is.EqualTo(1));
+        });
+    }
+
+    [Test]
+    public async Task UpdateProfileDetails_AsLandlord_ClearsStudentFieldsAndKeepsBusinessFields()
+    {
+        var user = CreateUser("landlord@example.test");
+        user.Role = UserRole.Landlord;
+        var profiles = new FakeUserProfileRepository();
+        var service = CreateService(
+            new FakeUserRepository { ExistingUser = user },
+            new FakeUnitOfWork(),
+            profiles: profiles);
+
+        var command = CreateDetailsCommand() with
+        {
+            BusinessName = "Nhà trọ Bình An",
+            ContactAddress = "12 Nguyễn Trãi, Quận 5"
+        };
+
+        await service.UpdateProfileDetailsAsync(user.Id, command, CancellationToken.None);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(profiles.AddedProfile, Is.Not.Null);
+            Assert.That(profiles.AddedProfile!.BusinessName, Is.EqualTo("Nhà trọ Bình An"));
+            Assert.That(profiles.AddedProfile.ContactAddress, Is.EqualTo("12 Nguyễn Trãi, Quận 5"));
+            Assert.That(profiles.AddedProfile.DateOfBirth, Is.Null);
+            Assert.That(profiles.AddedProfile.Gender, Is.Empty);
+            Assert.That(profiles.AddedProfile.University, Is.Empty);
+            Assert.That(profiles.AddedProfile.Major, Is.Empty);
+            Assert.That(profiles.AddedProfile.AcademicYear, Is.Empty);
+            Assert.That(profiles.AddedProfile.Budget, Is.Empty);
+            Assert.That(profiles.AddedProfile.PreferredLocation, Is.Empty);
+            Assert.That(profiles.AddedProfile.RoomType, Is.Empty);
+            Assert.That(profiles.AddedProfile.MoveInDate, Is.Null);
+            Assert.That(profiles.AddedProfile.RentalDuration, Is.Empty);
+            Assert.That(profiles.AddedProfile.Occupants, Is.Empty);
+            Assert.That(profiles.AddedProfile.GenderPreference, Is.Empty);
+            Assert.That(profiles.AddedProfile.HasPets, Is.False);
+            Assert.That(profiles.AddedProfile.IsSmoker, Is.False);
+        });
+    }
+
+    [Test]
+    public async Task UpdateProfileDetails_AsStudent_ClearsBusinessFields()
+    {
+        var user = CreateUser("student@example.test");
+        var profiles = new FakeUserProfileRepository();
+        var service = CreateService(
+            new FakeUserRepository { ExistingUser = user },
+            new FakeUnitOfWork(),
+            profiles: profiles);
+
+        var command = CreateDetailsCommand() with
+        {
+            BusinessName = "Nhà trọ Bình An",
+            ContactAddress = "12 Nguyễn Trãi, Quận 5"
+        };
+
+        await service.UpdateProfileDetailsAsync(user.Id, command, CancellationToken.None);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(profiles.AddedProfile, Is.Not.Null);
+            Assert.That(profiles.AddedProfile!.University, Is.EqualTo("Bách khoa"));
+            Assert.That(profiles.AddedProfile.BusinessName, Is.Empty);
+            Assert.That(profiles.AddedProfile.ContactAddress, Is.Empty);
+        });
+    }
+
+    [Test]
+    public async Task UpdateProfileDetails_WithUnknownUser_ReturnsNullWithoutSaving()
+    {
+        var unitOfWork = new FakeUnitOfWork();
+        var service = CreateService(new FakeUserRepository(), unitOfWork);
+
+        var profile = await service.UpdateProfileDetailsAsync(
+            Guid.NewGuid(),
+            CreateDetailsCommand(),
+            CancellationToken.None);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(profile, Is.Null);
+            Assert.That(unitOfWork.SaveCount, Is.Zero);
+        });
+    }
+
+    [Test]
     public async Task UpdateDisplayName_WithKnownUser_TrimsAndSaves()
     {
         var user = CreateUser("profile@example.test");
@@ -479,11 +692,15 @@ public sealed class AuthServiceTests
         FakeTokenGenerator? tokenGenerator = null,
         FakeRegistrationChallengeRepository? challenges = null,
         FakeEmailSender? emailSender = null,
-        IOtpGenerator? otpGenerator = null)
+        IOtpGenerator? otpGenerator = null,
+        FakeUserProfileRepository? profiles = null,
+        FakeListingManagementRepository? listings = null)
         => new(
             repository,
+            profiles ?? new FakeUserProfileRepository(),
             authSessions ?? new FakeAuthSessionRepository(),
             challenges ?? new FakeRegistrationChallengeRepository(),
+            listings ?? new FakeListingManagementRepository(),
             passwordHasher ?? new FakePasswordHasher(),
             tokenGenerator ?? new FakeTokenGenerator(),
             otpGenerator ?? new FakeOtpGenerator(),
@@ -523,6 +740,27 @@ public sealed class AuthServiceTests
             CreatedAt = DateTime.UtcNow
         };
 
+    private static UpdateProfileDetailsCommand CreateDetailsCommand()
+        => new(
+            "0901234567",
+            new DateTime(2003, 5, 12),
+            "Nam",
+            "Bách khoa",
+            "Khoa học máy tính",
+            "Năm 3",
+            "3 – 5 triệu/tháng",
+            "Quận 10",
+            "Phòng trọ",
+            new DateTime(2026, 12, 20),
+            "6 tháng",
+            "1 người",
+            "Không yêu cầu",
+            true,
+            false,
+            "Giới thiệu",
+            string.Empty,
+            string.Empty);
+
     private sealed class FakeUserRepository : IUserRepository
     {
         public User? ExistingUser { get; init; }
@@ -542,6 +780,73 @@ public sealed class AuthServiceTests
             AttemptedUser = user;
             return Task.FromResult(TryAddResult);
         }
+    }
+
+    private sealed class FakeUserProfileRepository : IUserProfileRepository
+    {
+        public UserProfile? ExistingProfile { get; set; }
+
+        public UserProfile? AddedProfile { get; private set; }
+
+        public Task<UserProfile?> FindByUserIdAsync(Guid userId, CancellationToken cancellationToken)
+            => Task.FromResult(ExistingProfile);
+
+        public void Add(UserProfile profile)
+        {
+            AddedProfile = profile;
+            ExistingProfile = profile;
+        }
+    }
+
+    private sealed class FakeListingManagementRepository : IListingManagementRepository
+    {
+        public OwnerListingCounts Counts { get; init; } = new(0, 0, 0);
+
+        public bool ThrowOnCounts { get; init; }
+
+        public Task<OwnerListingCounts> GetOwnerListingCountsAsync(
+            Guid ownerId,
+            CancellationToken cancellationToken)
+            => ThrowOnCounts
+                ? throw new InvalidOperationException("Listing stats must not be queried for non-landlords.")
+                : Task.FromResult(Counts);
+
+        public Task<IReadOnlyList<Listing>> GetMineAsync(
+            Guid ownerId,
+            int limit,
+            int offset,
+            CancellationToken cancellationToken)
+            => throw new NotSupportedException();
+
+        public Task<Listing?> FindOwnedAsync(
+            Guid ownerId,
+            Guid listingId,
+            CancellationToken cancellationToken)
+            => throw new NotSupportedException();
+
+        public Task<Listing?> GetManagedAsync(
+            Guid ownerId,
+            Guid listingId,
+            CancellationToken cancellationToken)
+            => throw new NotSupportedException();
+
+        public void Add(Listing listing) => throw new NotSupportedException();
+
+        public void AddPhotoRange(IReadOnlyList<ListingPhoto> photos) => throw new NotSupportedException();
+
+        public Task<bool> HasModerationAuditLogsAsync(
+            Guid listingId,
+            CancellationToken cancellationToken)
+            => throw new NotSupportedException();
+
+        public Task CleanupExternalReferencesAsync(
+            Guid listingId,
+            CancellationToken cancellationToken)
+            => throw new NotSupportedException();
+
+        public void Remove(Listing listing) => throw new NotSupportedException();
+
+        public void RemovePhotoRange(IEnumerable<ListingPhoto> photos) => throw new NotSupportedException();
     }
 
     private sealed class FakeRegistrationChallengeRepository : IRegistrationChallengeRepository
