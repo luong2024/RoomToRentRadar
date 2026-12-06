@@ -14,6 +14,8 @@ public sealed class RoomListingsService : IRoomListingsService
     public const double IctuCampusLatitude = 21.5852;
     public const double IctuCampusLongitude = 105.8073;
 
+    private const string ListingsEndpoint = "api/v1/rooms";
+
     private readonly IApiClient _apiClient;
 
     public RoomListingsService(IApiClient apiClient)
@@ -33,6 +35,31 @@ public sealed class RoomListingsService : IRoomListingsService
         ArgumentOutOfRangeException.ThrowIfLessThan(page, 1);
         ArgumentOutOfRangeException.ThrowIfLessThan(pageSize, 1);
 
+        var endpoint = BuildListingsEndpoint(page, pageSize, sortBy, search, filter);
+
+        var response = await _apiClient.GetAsync<PagedResponse<RoomListingApiDto>>(
+            endpoint,
+            cancellationToken);
+
+        if (response is null)
+        {
+            return new PagedResponse<RoomListItemModel>([], page, pageSize, 0);
+        }
+
+        var mappedItems = (response.Items ?? [])
+            .Select(RoomListingApiMapper.ToModel)
+            .ToList();
+
+        return new PagedResponse<RoomListItemModel>(
+            Items: mappedItems,
+            Page: response.Page > 0 ? response.Page : page,
+            PageSize: response.PageSize > 0 ? response.PageSize : pageSize,
+            TotalCount: response.TotalCount) { ActiveFilters = response.ActiveFilters };
+    }
+
+    private static string BuildListingsEndpoint(
+        int page, int pageSize, RoomSortOption sortBy, string? search, RoomFilterCriteria? filter)
+    {
         var (sortByParam, sortOrderParam) = sortBy.ToApiSortParameters();
         var queryParams = new List<string>
         {
@@ -75,26 +102,7 @@ public sealed class RoomListingsService : IRoomListingsService
             }
         }
 
-        var endpoint = $"api/v1/rooms?{string.Join("&", queryParams)}";
-
-        var response = await _apiClient.GetAsync<PagedResponse<RoomListingApiDto>>(
-            endpoint,
-            cancellationToken);
-
-        if (response is null)
-        {
-            return new PagedResponse<RoomListItemModel>([], page, pageSize, 0);
-        }
-
-        var mappedItems = (response.Items ?? [])
-            .Select(RoomListingApiMapper.ToModel)
-            .ToList();
-
-        return new PagedResponse<RoomListItemModel>(
-            Items: mappedItems,
-            Page: response.Page > 0 ? response.Page : page,
-            PageSize: response.PageSize > 0 ? response.PageSize : pageSize,
-            TotalCount: response.TotalCount) { ActiveFilters = response.ActiveFilters };
+        return $"{ListingsEndpoint}?{string.Join("&", queryParams)}";
     }
 
     public async Task<RoomListItemModel?> GetRoomByIdAsync(
@@ -117,7 +125,7 @@ public sealed class RoomListingsService : IRoomListingsService
         ArgumentNullException.ThrowIfNull(criteria);
 
         var queryString = criteria.ToQueryString();
-        var endpoint = string.IsNullOrEmpty(queryString) ? "api/v1/rooms" : $"api/v1/rooms?{queryString}";
+        var endpoint = string.IsNullOrEmpty(queryString) ? ListingsEndpoint : $"{ListingsEndpoint}?{queryString}";
 
         var response = await _apiClient.GetAsync<PagedResponse<RoomListingApiDto>>(endpoint, cancellationToken);
         if (response is null)

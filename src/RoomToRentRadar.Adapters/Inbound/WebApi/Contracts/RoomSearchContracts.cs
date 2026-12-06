@@ -1,4 +1,5 @@
 using RoomToRentRadar.Application.DTOs;
+using RoomToRentRadar.Application.UseCases;
 
 namespace RoomToRentRadar.Adapters.Inbound.WebApi.Contracts;
 
@@ -73,4 +74,10 @@ public static class LegacyRoomSearchAdapter
 public sealed record LegacyRoomSearchQuery : SearchRoomsQuery
 {
     public LegacyRoomSearchQuery() => PageSize = 10;
+
+    public SearchRoomsQuery ToSearchRoomsQuery()
+    {
+        SearchQueryNormalizer.ValidateLegacyPageSize(PageSize);
+        return this;
+    }
 }
