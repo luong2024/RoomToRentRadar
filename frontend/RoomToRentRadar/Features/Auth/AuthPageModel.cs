@@ -100,7 +100,23 @@ namespace RoomToRentRadar.Features.Auth
         [RelayCommand]
         private Task GoToLoginAsync() => Shell.Current.GoToAsync("..");
 
-        /// <summary>Calls the API once (IsBusy blocks double taps); on success goes to Home, otherwise shows the reason.</summary>
+        /// <summary>
+        /// Where to go after signing in. When the login/register pages were pushed on top of another screen
+        /// (e.g. "Đăng nhập để xem số" on the room detail, US03 AC4), pop them and return to that screen so it can
+        /// reload with the token. When opened from the flyout (nothing underneath), go to Home as before.
+        /// </summary>
+        private static string AfterSignInRoute()
+        {
+            var stack = Shell.Current.Navigation.NavigationStack;
+            var authPages = stack.Reverse().TakeWhile(page => page is LoginPage or RegisterPage).Count();
+            var hasScreenUnderneath = stack.Count - authPages > 1; // index 0 is the tab's root (null on Android)
+
+            return hasScreenUnderneath && authPages > 0
+                ? string.Join("/", Enumerable.Repeat("..", authPages))
+                : $"//{Constants.Routes.Home}";
+        }
+
+        /// <summary>Calls the API once (IsBusy blocks double taps); on success returns to the previous screen or Home.</summary>
         private async Task SubmitAsync(Func<Task<UserAccount?>> authCall)
         {
             if (IsBusy)
@@ -122,7 +138,7 @@ namespace RoomToRentRadar.Features.Auth
 
                 Password = string.Empty;
                 ConfirmPassword = string.Empty;
-                await Shell.Current.GoToAsync($"//{Constants.Routes.Home}");
+                await Shell.Current.GoToAsync(AfterSignInRoute());
             }
             catch (Exception ex)
             {
