@@ -9,13 +9,13 @@ namespace RoomToRentRadar.Application.UseCases.Notifications;
 
 /// <summary>
 /// Orchestrates evaluating a newly published/verified room against active saved searches,
-/// recovering any previously quota-consumed but undelivered alert records without double-charging quota,
-/// and dispatching push notifications with atomic claim, per-candidate fault isolation,
-/// and distinct Sent vs Simulated persistence (US07 / T07.2).
+/// recovering quota-consumed undelivered alert records (independent of room lookback),
+/// enforcing atomic state+ETag claims, bounded transient retries, displayability guards,
+/// and per-candidate fault isolation (US07 / T07.2).
 /// </summary>
 public sealed class DispatchListingAlertsUseCase : IDispatchListingAlertsUseCase
 {
-    private static readonly TimeSpan StaleDispatchClaimWindow = TimeSpan.FromMinutes(5);
+    public static readonly TimeSpan StaleDispatchClaimWindow = TimeSpan.FromMinutes(5);
 
     private readonly IEvaluateListingAlertsUseCase _evaluateUseCase;
     private readonly IRoomReader _roomReader;
@@ -73,13 +73,27 @@ public sealed class DispatchListingAlertsUseCase : IDispatchListingAlertsUseCase
     {
         ArgumentNullException.ThrowIfNull(room);
 
+        // Guard both background worker and admin dispatch endpoint against non-displayable rooms (P2).
+        if (!room.IsDisplayable)
+        {
+            return new DispatchListingAlertsResultDto(
+                RoomId: room.Id,
+                EvaluatedSavedSearches: 0,
+                CandidatesCount: 0,
+                SentCount: 0,
+                SimulatedCount: 0,
+                SkippedMutedCount: 0,
+                FailedCount: 0);
+        }
+
         var evaluation = await _evaluateUseCase.ExecuteAsync(room, cancellationToken);
         var nowUtc = _timeProvider.GetUtcNow();
+        var includeSimulated = !_pushSender.IsSimulatedProvider;
+        var staleClaimBeforeUtc = nowUtc.Subtract(StaleDispatchClaimWindow);
 
-        // Build unified dispatch queue: newly evaluated candidates + recoverable quota-consumed records
-        // (Pending from crash, stale Dispatching lease, or Simulated when upgrading to a real push provider).
         var workItems = new List<(AlertDispatchCandidateDto Candidate, SavedSearchAlertRecord? PreloadedRecord)>();
         var seenRecordIds = new HashSet<string>(StringComparer.Ordinal);
+        var failedCount = evaluation.FailedSavedSearches;
 
         foreach (var candidate in evaluation.AlertsToDispatch)
         {
@@ -91,36 +105,51 @@ public sealed class DispatchListingAlertsUseCase : IDispatchListingAlertsUseCase
 
         var recoverableRecords = await _alertLogRepository.GetRecoverableByRoomIdAsync(
             room.Id,
-            includeSimulated: !_pushSender.IsSimulatedProvider,
-            staleClaimBeforeUtc: nowUtc.Subtract(StaleDispatchClaimWindow),
+            includeSimulated,
+            nowUtc,
+            staleClaimBeforeUtc,
             cancellationToken);
 
         foreach (var record in recoverableRecords)
         {
+            cancellationToken.ThrowIfCancellationRequested();
+
             if (!seenRecordIds.Add(record.Id))
             {
                 continue;
             }
 
-            var savedSearch = await _savedSearchRepository.GetByIdAsync(record.UserId, record.SavedSearchId, cancellationToken);
-            if (savedSearch is null || !savedSearch.IsAlertActive)
+            try
             {
-                continue;
+                var savedSearch = await _savedSearchRepository.GetByIdAsync(record.UserId, record.SavedSearchId, cancellationToken);
+                if (savedSearch is null || !savedSearch.IsAlertActive)
+                {
+                    continue;
+                }
+
+                var recoveredCandidate = new AlertDispatchCandidateDto(
+                    AlertRecordId: record.Id,
+                    SavedSearchId: record.SavedSearchId,
+                    SavedSearchName: savedSearch.Name,
+                    UserId: record.UserId,
+                    RoomId: room.Id,
+                    RoomTitle: room.Title,
+                    RoomPrice: room.Price,
+                    RoomAddress: room.Address,
+                    MatchedAtUtc: record.MatchedAtUtc,
+                    RemainingAlertsToday: savedSearch.AlertRule.GetRemainingAlertsToday(nowUtc));
+
+                workItems.Add((recoveredCandidate, record));
             }
-
-            var recoveredCandidate = new AlertDispatchCandidateDto(
-                AlertRecordId: record.Id,
-                SavedSearchId: record.SavedSearchId,
-                SavedSearchName: savedSearch.Name,
-                UserId: record.UserId,
-                RoomId: room.Id,
-                RoomTitle: room.Title,
-                RoomPrice: room.Price,
-                RoomAddress: room.Address,
-                MatchedAtUtc: record.MatchedAtUtc,
-                RemainingAlertsToday: savedSearch.AlertRule.GetRemainingAlertsToday(nowUtc));
-
-            workItems.Add((recoveredCandidate, record));
+            catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+            {
+                throw;
+            }
+            catch
+            {
+                // Isolate recovery queue lookup failures per record so valid candidates still proceed.
+                failedCount++;
+            }
         }
 
         if (workItems.Count == 0)
@@ -132,13 +161,12 @@ public sealed class DispatchListingAlertsUseCase : IDispatchListingAlertsUseCase
                 SentCount: 0,
                 SimulatedCount: 0,
                 SkippedMutedCount: 0,
-                FailedCount: evaluation.FailedSavedSearches);
+                FailedCount: failedCount);
         }
 
         var sentCount = 0;
         var simulatedCount = 0;
         var skippedMutedCount = 0;
-        var failedCount = evaluation.FailedSavedSearches;
 
         foreach (var (candidate, preloadedRecord) in workItems)
         {
@@ -171,9 +199,8 @@ public sealed class DispatchListingAlertsUseCase : IDispatchListingAlertsUseCase
             }
             catch (Exception ex)
             {
-                // Isolate per-candidate failures so one failure never drops remaining notifications.
                 failedCount++;
-                await TryMarkFailureBestEffortAsync(candidate, preloadedRecord, ex.Message);
+                await TryMarkTransientFailureBestEffortAsync(candidate, preloadedRecord, ex.Message);
             }
         }
 
@@ -187,29 +214,123 @@ public sealed class DispatchListingAlertsUseCase : IDispatchListingAlertsUseCase
             FailedCount: failedCount);
     }
 
+    public async Task<int> RecoverPendingAlertsAsync(
+        int maxBatchSize = 50,
+        CancellationToken cancellationToken = default)
+    {
+        var nowUtc = _timeProvider.GetUtcNow();
+        var includeSimulated = !_pushSender.IsSimulatedProvider;
+        var staleClaimBeforeUtc = nowUtc.Subtract(StaleDispatchClaimWindow);
+        var clampedBatch = Math.Clamp(maxBatchSize, 1, 200);
+
+        var recoverableRecords = await _alertLogRepository.GetRecoverableBatchAsync(
+            includeSimulated,
+            nowUtc,
+            staleClaimBeforeUtc,
+            clampedBatch,
+            cancellationToken);
+
+        if (recoverableRecords.Count == 0)
+        {
+            return 0;
+        }
+
+        var roomIds = recoverableRecords.Select(r => r.RoomId).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
+        var rooms = await _roomReader.GetByIdsAsync(roomIds, cancellationToken);
+        var roomsById = rooms.ToDictionary(r => r.Id, StringComparer.OrdinalIgnoreCase);
+
+        var dispatchedCount = 0;
+
+        foreach (var record in recoverableRecords)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+
+            try
+            {
+                if (!roomsById.TryGetValue(record.RoomId, out var room) || !room.IsDisplayable)
+                {
+                    // Room is no longer displayable: do not send notification; mark permanently failed so it won't loop.
+                    var claimed = await _alertLogRepository.TryClaimForDispatchAsync(
+                        record,
+                        nowUtc,
+                        staleClaimBeforeUtc,
+                        includeSimulated,
+                        cancellationToken);
+                    if (claimed)
+                    {
+                        record.MarkFailed("Room is no longer displayable.", nowUtc);
+                        await _alertLogRepository.UpdateStatusAsync(record, cancellationToken);
+                    }
+
+                    continue;
+                }
+
+                var savedSearch = await _savedSearchRepository.GetByIdAsync(record.UserId, record.SavedSearchId, cancellationToken);
+                if (savedSearch is null || !savedSearch.IsAlertActive)
+                {
+                    continue;
+                }
+
+                var candidate = new AlertDispatchCandidateDto(
+                    AlertRecordId: record.Id,
+                    SavedSearchId: record.SavedSearchId,
+                    SavedSearchName: savedSearch.Name,
+                    UserId: record.UserId,
+                    RoomId: room.Id,
+                    RoomTitle: room.Title,
+                    RoomPrice: room.Price,
+                    RoomAddress: room.Address,
+                    MatchedAtUtc: record.MatchedAtUtc,
+                    RemainingAlertsToday: savedSearch.AlertRule.GetRemainingAlertsToday(nowUtc));
+
+                var outcome = await DispatchSingleCandidateAsync(candidate, record, cancellationToken);
+                if (outcome is CandidateOutcome.Sent or CandidateOutcome.Simulated)
+                {
+                    dispatchedCount++;
+                }
+            }
+            catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+            {
+                throw;
+            }
+            catch (Exception ex)
+            {
+                await TryMarkTransientFailureBestEffortAsync(
+                    new AlertDispatchCandidateDto(record.Id, record.SavedSearchId, string.Empty, record.UserId, record.RoomId, string.Empty, 0, string.Empty, record.MatchedAtUtc, 0),
+                    record,
+                    ex.Message);
+            }
+        }
+
+        return dispatchedCount;
+    }
+
     private async Task<CandidateOutcome> DispatchSingleCandidateAsync(
         AlertDispatchCandidateDto candidate,
         SavedSearchAlertRecord? preloadedRecord,
         CancellationToken cancellationToken)
     {
         var nowUtc = _timeProvider.GetUtcNow();
+        var includeSimulated = !_pushSender.IsSimulatedProvider;
+        var staleClaimBeforeUtc = nowUtc.Subtract(StaleDispatchClaimWindow);
+
         var record = preloadedRecord
             ?? await _alertLogRepository.GetByIdAsync(candidate.SavedSearchId, candidate.RoomId, cancellationToken);
 
         if (record is not null)
         {
-            if (record.DispatchStatus == AlertDispatchStatus.Sent)
+            if (!record.CanClaimForDispatch(nowUtc, staleClaimBeforeUtc, includeSimulated))
             {
                 return CandidateOutcome.AlreadyClaimed;
             }
 
-            if (record.DispatchStatus == AlertDispatchStatus.Simulated && _pushSender.IsSimulatedProvider)
-            {
-                return CandidateOutcome.AlreadyClaimed;
-            }
-
-            // Atomically claim the alert record before sending so concurrent workers never double-send.
-            var claimed = await _alertLogRepository.TryClaimForDispatchAsync(record, nowUtc, cancellationToken);
+            // Atomically claim the alert record with state-guard + ETag so concurrent workers never double-send.
+            var claimed = await _alertLogRepository.TryClaimForDispatchAsync(
+                record,
+                nowUtc,
+                staleClaimBeforeUtc,
+                includeSimulated,
+                cancellationToken);
             if (!claimed)
             {
                 return CandidateOutcome.AlreadyClaimed;
@@ -243,6 +364,7 @@ public sealed class DispatchListingAlertsUseCase : IDispatchListingAlertsUseCase
         var message = _payloadBuilder.BuildNewListingAlert(candidate);
         var anyDelivered = false;
         var anySimulated = false;
+        var anyTransientFailure = false;
         string? lastError = null;
 
         foreach (var device in devices)
@@ -260,6 +382,11 @@ public sealed class DispatchListingAlertsUseCase : IDispatchListingAlertsUseCase
             else
             {
                 lastError = result.ErrorMessage ?? "Push delivery failed.";
+                if (result.IsTransient)
+                {
+                    anyTransientFailure = true;
+                }
+
                 if (result.IsInvalidToken)
                 {
                     await _deviceRepository.DeactivateByTokenAsync(device.UserId, device.Token, nowUtc, cancellationToken);
@@ -282,7 +409,6 @@ public sealed class DispatchListingAlertsUseCase : IDispatchListingAlertsUseCase
         {
             if (record is not null)
             {
-                // Persist Simulated distinctly from Sent so switching to a real provider can still deliver it.
                 record.MarkSimulated(nowUtc);
                 await _alertLogRepository.UpdateStatusAsync(record, cancellationToken);
             }
@@ -292,14 +418,22 @@ public sealed class DispatchListingAlertsUseCase : IDispatchListingAlertsUseCase
 
         if (record is not null)
         {
-            record.MarkFailed(lastError ?? "All push delivery attempts failed.", nowUtc);
+            if (anyTransientFailure)
+            {
+                record.MarkTransientFailed(lastError ?? "Transient push delivery failure.", nowUtc);
+            }
+            else
+            {
+                record.MarkFailed(lastError ?? "Permanent push delivery failure.", nowUtc);
+            }
+
             await _alertLogRepository.UpdateStatusAsync(record, cancellationToken);
         }
 
         return CandidateOutcome.Failed;
     }
 
-    private async Task TryMarkFailureBestEffortAsync(
+    private async Task TryMarkTransientFailureBestEffortAsync(
         AlertDispatchCandidateDto candidate,
         SavedSearchAlertRecord? preloadedRecord,
         string errorMessage)
@@ -313,7 +447,7 @@ public sealed class DispatchListingAlertsUseCase : IDispatchListingAlertsUseCase
                 return;
             }
 
-            record.MarkFailed(errorMessage, _timeProvider.GetUtcNow());
+            record.MarkTransientFailed(errorMessage, _timeProvider.GetUtcNow());
             await _alertLogRepository.UpdateStatusAsync(record, CancellationToken.None);
         }
         catch

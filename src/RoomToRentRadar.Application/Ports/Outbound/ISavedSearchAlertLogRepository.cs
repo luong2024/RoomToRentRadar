@@ -59,25 +59,44 @@ public interface ISavedSearchAlertLogRepository
         CancellationToken cancellationToken = default);
 
     /// <summary>
-    /// Queries quota-consumed alert records for a room that still need dispatch recovery
-    /// (e.g., Pending after a crash, stale Dispatching lease, or Simulated when upgrading to a real push provider).
+    /// Queries quota-consumed alert records for a specific room that still need dispatch recovery.
     /// </summary>
     Task<IReadOnlyList<SavedSearchAlertRecord>> GetRecoverableByRoomIdAsync(
         string roomId,
         bool includeSimulated,
+        DateTimeOffset nowUtc,
         DateTimeOffset staleClaimBeforeUtc,
         CancellationToken cancellationToken = default) =>
         Task.FromResult<IReadOnlyList<SavedSearchAlertRecord>>(Array.Empty<SavedSearchAlertRecord>());
 
     /// <summary>
-    /// Atomically claims an alert record for dispatch using optimistic concurrency (ETag) so concurrent
-    /// workers cannot double-send the same alert.
+    /// Queries a batch of quota-consumed recoverable alert records across ALL rooms (independent of room lookback).
+    /// </summary>
+    Task<IReadOnlyList<SavedSearchAlertRecord>> GetRecoverableBatchAsync(
+        bool includeSimulated,
+        DateTimeOffset nowUtc,
+        DateTimeOffset staleClaimBeforeUtc,
+        int maxBatchSize = 50,
+        CancellationToken cancellationToken = default) =>
+        Task.FromResult<IReadOnlyList<SavedSearchAlertRecord>>(Array.Empty<SavedSearchAlertRecord>());
+
+    /// <summary>
+    /// Atomically claims an alert record for dispatch ONLY if its current state is eligible
+    /// (Pending, Simulated when includeSimulated, expired Dispatching lease, or due transient Failed)
+    /// protected by optimistic concurrency (ETag) on the same record version.
     /// </summary>
     Task<bool> TryClaimForDispatchAsync(
         SavedSearchAlertRecord record,
         DateTimeOffset claimedAtUtc,
+        DateTimeOffset staleClaimBeforeUtc,
+        bool includeSimulated,
         CancellationToken cancellationToken = default)
     {
+        if (!record.CanClaimForDispatch(claimedAtUtc, staleClaimBeforeUtc, includeSimulated))
+        {
+            return Task.FromResult(false);
+        }
+
         record.MarkDispatching(claimedAtUtc);
         return Task.FromResult(true);
     }

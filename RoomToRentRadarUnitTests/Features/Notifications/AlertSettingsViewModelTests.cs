@@ -162,6 +162,41 @@ public sealed class AlertSettingsViewModelTests
     }
 
     [Test]
+    public async Task UpdateGlobalPushAsync_WhenRequestASucceedsAndRequestBFails_ShouldRollbackToRequestAState()
+    {
+        var requestAStarted = new TaskCompletionSource();
+        var releaseRequestA = new TaskCompletionSource<UserNotificationSettingsModel>();
+
+        _pushService.Setup(x => x.EnsurePermissionAndRegisterAsync(It.IsAny<CancellationToken>()))
+            .ReturnsAsync(NotificationPermissionStatus.Granted);
+
+        // Request A (false) succeeds on server; Request B (true) fails with network error.
+        _preferencesClient.Setup(x => x.UpdateSettingsAsync(false, It.IsAny<CancellationToken>()))
+            .Returns(() =>
+            {
+                requestAStarted.TrySetResult();
+                return releaseRequestA.Task;
+            });
+        _preferencesClient.Setup(x => x.UpdateSettingsAsync(true, It.IsAny<CancellationToken>()))
+            .ThrowsAsync(new HttpRequestException("Server error on request B"));
+
+        // Initial state is true; user toggles OFF (Request A), then immediately toggles ON (Request B)
+        var taskA = _viewModel.UpdateGlobalPushAsync(false);
+        await requestAStarted.Task;
+        var taskB = _viewModel.UpdateGlobalPushAsync(true);
+
+        releaseRequestA.SetResult(new UserNotificationSettingsModel(false, 1, DateTimeOffset.UtcNow));
+        await Task.WhenAll(taskA, taskB);
+
+        // Request A was confirmed as false on the server, so Request B's rollback MUST restore false (not initial true).
+        Assert.Multiple(() =>
+        {
+            Assert.That(_viewModel.GlobalPushEnabled, Is.False);
+            Assert.That(_viewModel.HasErrorMessage, Is.True);
+        });
+    }
+
+    [Test]
     public async Task DeleteSavedSearchCommand_WhenConfirmed_RemovesItem()
     {
         var id = Guid.NewGuid();

@@ -10,6 +10,8 @@ using RoomToRentRadar.Domain.Exceptions;
 /// </summary>
 public sealed class SavedSearchAlertRecord
 {
+    public const int MaxRetryAttempts = 3;
+
     public string Id { get; }
     public Guid SavedSearchId { get; }
     public Guid UserId { get; }
@@ -21,6 +23,9 @@ public sealed class SavedSearchAlertRecord
     public bool QuotaConsumed { get; private set; }
     public DateTimeOffset? DispatchedAtUtc { get; private set; }
     public string? FailureReason { get; private set; }
+    public int RetryCount { get; private set; }
+    public DateTimeOffset? NextRetryAtUtc { get; private set; }
+    public bool IsTransientFailure { get; private set; }
     public string? ConcurrencyToken { get; set; }
 
     private SavedSearchAlertRecord(
@@ -35,6 +40,9 @@ public sealed class SavedSearchAlertRecord
         bool quotaConsumed,
         DateTimeOffset? dispatchedAtUtc,
         string? failureReason,
+        int retryCount,
+        DateTimeOffset? nextRetryAtUtc,
+        bool isTransientFailure,
         string? concurrencyToken)
     {
         Id = id;
@@ -48,6 +56,9 @@ public sealed class SavedSearchAlertRecord
         QuotaConsumed = quotaConsumed;
         DispatchedAtUtc = dispatchedAtUtc;
         FailureReason = failureReason;
+        RetryCount = retryCount;
+        NextRetryAtUtc = nextRetryAtUtc;
+        IsTransientFailure = isTransientFailure;
         ConcurrencyToken = concurrencyToken;
     }
 
@@ -103,6 +114,9 @@ public sealed class SavedSearchAlertRecord
             quotaConsumed,
             dispatchedAtUtc: null,
             failureReason: null,
+            retryCount: 0,
+            nextRetryAtUtc: null,
+            isTransientFailure: false,
             concurrencyToken: null);
     }
 
@@ -117,7 +131,10 @@ public sealed class SavedSearchAlertRecord
         DateTimeOffset? dispatchedAtUtc,
         string? failureReason,
         bool quotaConsumed = true,
-        string? concurrencyToken = null)
+        string? concurrencyToken = null,
+        int retryCount = 0,
+        DateTimeOffset? nextRetryAtUtc = null,
+        bool isTransientFailure = false)
     {
         if (string.IsNullOrWhiteSpace(id))
         {
@@ -151,6 +168,9 @@ public sealed class SavedSearchAlertRecord
             quotaConsumed,
             dispatchedAtUtc,
             failureReason,
+            Math.Max(0, retryCount),
+            nextRetryAtUtc,
+            isTransientFailure,
             concurrencyToken);
     }
 
@@ -174,6 +194,25 @@ public sealed class SavedSearchAlertRecord
         return BuildIdFromNormalized(savedSearchId, trimmedRoomId.ToLowerInvariant());
     }
 
+    public bool CanClaimForDispatch(DateTimeOffset nowUtc, DateTimeOffset staleClaimBeforeUtc, bool includeSimulated)
+    {
+        if (!QuotaConsumed)
+        {
+            return false;
+        }
+
+        return DispatchStatus switch
+        {
+            AlertDispatchStatus.Pending => true,
+            AlertDispatchStatus.Simulated => includeSimulated,
+            AlertDispatchStatus.Dispatching => !DispatchedAtUtc.HasValue || DispatchedAtUtc.Value < staleClaimBeforeUtc,
+            AlertDispatchStatus.Failed => IsTransientFailure
+                && RetryCount < MaxRetryAttempts
+                && (!NextRetryAtUtc.HasValue || NextRetryAtUtc.Value <= nowUtc),
+            _ => false
+        };
+    }
+
     public void MarkDispatching(DateTimeOffset claimedAtUtc)
     {
         DispatchStatus = AlertDispatchStatus.Dispatching;
@@ -186,6 +225,8 @@ public sealed class SavedSearchAlertRecord
         DispatchStatus = AlertDispatchStatus.Sent;
         DispatchedAtUtc = dispatchedAtUtc;
         FailureReason = null;
+        IsTransientFailure = false;
+        NextRetryAtUtc = null;
     }
 
     public void MarkSimulated(DateTimeOffset simulatedAtUtc)
@@ -193,6 +234,35 @@ public sealed class SavedSearchAlertRecord
         DispatchStatus = AlertDispatchStatus.Simulated;
         DispatchedAtUtc = simulatedAtUtc;
         FailureReason = null;
+        IsTransientFailure = false;
+        NextRetryAtUtc = null;
+    }
+
+    public void MarkTransientFailed(string reason, DateTimeOffset failedAtUtc)
+    {
+        RetryCount++;
+        DispatchStatus = AlertDispatchStatus.Failed;
+        DispatchedAtUtc = failedAtUtc;
+        FailureReason = string.IsNullOrWhiteSpace(reason) ? "Transient delivery failure." : reason.Trim();
+
+        if (RetryCount < MaxRetryAttempts)
+        {
+            IsTransientFailure = true;
+            // Bounded exponential backoff: 1 min -> 5 min -> 15 min
+            var delayMinutes = RetryCount switch
+            {
+                1 => 1,
+                2 => 5,
+                _ => 15
+            };
+            NextRetryAtUtc = failedAtUtc.AddMinutes(delayMinutes);
+        }
+        else
+        {
+            // Retry budget exhausted: transition to permanent failure (no infinite retries).
+            IsTransientFailure = false;
+            NextRetryAtUtc = null;
+        }
     }
 
     public void MarkFailed(string reason, DateTimeOffset failedAtUtc)
@@ -200,6 +270,8 @@ public sealed class SavedSearchAlertRecord
         DispatchStatus = AlertDispatchStatus.Failed;
         DispatchedAtUtc = failedAtUtc;
         FailureReason = string.IsNullOrWhiteSpace(reason) ? "Unknown delivery failure." : reason.Trim();
+        IsTransientFailure = false;
+        NextRetryAtUtc = null;
     }
 
     private static string BuildIdFromNormalized(Guid savedSearchId, string normalizedRoomId) =>

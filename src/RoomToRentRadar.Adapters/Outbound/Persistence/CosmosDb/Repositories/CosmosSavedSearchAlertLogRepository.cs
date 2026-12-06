@@ -196,6 +196,7 @@ public sealed class CosmosSavedSearchAlertLogRepository : ISavedSearchAlertLogRe
     public async Task<IReadOnlyList<SavedSearchAlertRecord>> GetRecoverableByRoomIdAsync(
         string roomId,
         bool includeSimulated,
+        DateTimeOffset nowUtc,
         DateTimeOffset staleClaimBeforeUtc,
         CancellationToken cancellationToken = default)
     {
@@ -210,48 +211,28 @@ public sealed class CosmosSavedSearchAlertLogRepository : ISavedSearchAlertLogRe
         var pendingStatus = (int)Domain.Enums.AlertDispatchStatus.Pending;
         var simulatedStatus = (int)Domain.Enums.AlertDispatchStatus.Simulated;
         var dispatchingStatus = (int)Domain.Enums.AlertDispatchStatus.Dispatching;
+        var failedStatus = (int)Domain.Enums.AlertDispatchStatus.Failed;
 
-        var sql = includeSimulated
-            ? "SELECT * FROM c WHERE c.roomId = @roomId AND c.quotaConsumed = true AND (c.dispatchStatus = @pending OR c.dispatchStatus = @simulated OR (c.dispatchStatus = @dispatching AND c.dispatchedAtUtc < @staleBefore))"
-            : "SELECT * FROM c WHERE c.roomId = @roomId AND c.quotaConsumed = true AND (c.dispatchStatus = @pending OR (c.dispatchStatus = @dispatching AND c.dispatchedAtUtc < @staleBefore))";
+        var recoverablePredicate = includeSimulated
+            ? "(c.dispatchStatus = @pending OR c.dispatchStatus = @simulated OR (c.dispatchStatus = @dispatching AND c.dispatchedAtUtc < @staleBefore) OR (c.dispatchStatus = @failed AND c.isTransientFailure = true AND c.retryCount < @maxRetries AND (NOT IS_DEFINED(c.nextRetryAtUtc) OR IS_NULL(c.nextRetryAtUtc) OR c.nextRetryAtUtc <= @nowUtc)))"
+            : "(c.dispatchStatus = @pending OR (c.dispatchStatus = @dispatching AND c.dispatchedAtUtc < @staleBefore) OR (c.dispatchStatus = @failed AND c.isTransientFailure = true AND c.retryCount < @maxRetries AND (NOT IS_DEFINED(c.nextRetryAtUtc) OR IS_NULL(c.nextRetryAtUtc) OR c.nextRetryAtUtc <= @nowUtc)))";
 
-        var queryDefinition = new QueryDefinition(sql)
+        var queryDefinition = new QueryDefinition(
+            $"SELECT * FROM c WHERE c.roomId = @roomId AND c.quotaConsumed = true AND {recoverablePredicate}")
             .WithParameter("@roomId", trimmedRoomId)
             .WithParameter("@pending", pendingStatus)
             .WithParameter("@simulated", simulatedStatus)
             .WithParameter("@dispatching", dispatchingStatus)
-            .WithParameter("@staleBefore", staleClaimBeforeUtc);
+            .WithParameter("@failed", failedStatus)
+            .WithParameter("@maxRetries", SavedSearchAlertRecord.MaxRetryAttempts)
+            .WithParameter("@staleBefore", staleClaimBeforeUtc)
+            .WithParameter("@nowUtc", nowUtc);
 
         var query = new CosmosReadQuery<SavedSearchAlertRecordDocument>(
             queryDefinition,
             docs => docs
-                .Where(doc =>
-                {
-                    if (!CosmosRawJson.EqualsString(doc, "roomId", trimmedRoomId) ||
-                        !CosmosRawJson.EqualsBoolean(doc, "quotaConsumed", true))
-                    {
-                        return false;
-                    }
-
-                    var status = doc.Value<int?>("dispatchStatus");
-                    if (status == pendingStatus)
-                    {
-                        return true;
-                    }
-
-                    if (includeSimulated && status == simulatedStatus)
-                    {
-                        return true;
-                    }
-
-                    if (status == dispatchingStatus)
-                    {
-                        var claimedAt = doc.Value<DateTimeOffset?>("dispatchedAtUtc");
-                        return !claimedAt.HasValue || claimedAt.Value < staleClaimBeforeUtc;
-                    }
-
-                    return false;
-                })
+                .Where(doc => CosmosRawJson.EqualsString(doc, "roomId", trimmedRoomId) &&
+                              IsRecoverableDocument(doc, includeSimulated, nowUtc, staleClaimBeforeUtc))
                 .ToList());
 
         var docs = await _dbContext.SavedSearchAlerts.QueryAsync(query, cancellationToken);
@@ -261,18 +242,78 @@ public sealed class CosmosSavedSearchAlertLogRepository : ISavedSearchAlertLogRe
             .ToList();
     }
 
+    public async Task<IReadOnlyList<SavedSearchAlertRecord>> GetRecoverableBatchAsync(
+        bool includeSimulated,
+        DateTimeOffset nowUtc,
+        DateTimeOffset staleClaimBeforeUtc,
+        int maxBatchSize = 50,
+        CancellationToken cancellationToken = default)
+    {
+        await _dbContext.EnsureSavedSearchesContainersAsync(cancellationToken);
+
+        var clampedBatch = Math.Clamp(maxBatchSize, 1, 200);
+        var pendingStatus = (int)Domain.Enums.AlertDispatchStatus.Pending;
+        var simulatedStatus = (int)Domain.Enums.AlertDispatchStatus.Simulated;
+        var dispatchingStatus = (int)Domain.Enums.AlertDispatchStatus.Dispatching;
+        var failedStatus = (int)Domain.Enums.AlertDispatchStatus.Failed;
+
+        var recoverablePredicate = includeSimulated
+            ? "(c.dispatchStatus = @pending OR c.dispatchStatus = @simulated OR (c.dispatchStatus = @dispatching AND c.dispatchedAtUtc < @staleBefore) OR (c.dispatchStatus = @failed AND c.isTransientFailure = true AND c.retryCount < @maxRetries AND (NOT IS_DEFINED(c.nextRetryAtUtc) OR IS_NULL(c.nextRetryAtUtc) OR c.nextRetryAtUtc <= @nowUtc)))"
+            : "(c.dispatchStatus = @pending OR (c.dispatchStatus = @dispatching AND c.dispatchedAtUtc < @staleBefore) OR (c.dispatchStatus = @failed AND c.isTransientFailure = true AND c.retryCount < @maxRetries AND (NOT IS_DEFINED(c.nextRetryAtUtc) OR IS_NULL(c.nextRetryAtUtc) OR c.nextRetryAtUtc <= @nowUtc)))";
+
+        var queryDefinition = new QueryDefinition(
+            $"SELECT TOP @limit * FROM c WHERE c.quotaConsumed = true AND {recoverablePredicate}")
+            .WithParameter("@limit", clampedBatch)
+            .WithParameter("@pending", pendingStatus)
+            .WithParameter("@simulated", simulatedStatus)
+            .WithParameter("@dispatching", dispatchingStatus)
+            .WithParameter("@failed", failedStatus)
+            .WithParameter("@maxRetries", SavedSearchAlertRecord.MaxRetryAttempts)
+            .WithParameter("@staleBefore", staleClaimBeforeUtc)
+            .WithParameter("@nowUtc", nowUtc);
+
+        var query = new CosmosReadQuery<SavedSearchAlertRecordDocument>(
+            queryDefinition,
+            docs => docs
+                .Where(doc => IsRecoverableDocument(doc, includeSimulated, nowUtc, staleClaimBeforeUtc))
+                .Take(clampedBatch)
+                .ToList());
+
+        var docs = await _dbContext.SavedSearchAlerts.QueryAsync(query, cancellationToken);
+        return docs
+            .OrderBy(d => d.MatchedAtUtc)
+            .Take(clampedBatch)
+            .Select(d => d.ToDomain())
+            .ToList();
+    }
+
     public async Task<bool> TryClaimForDispatchAsync(
         SavedSearchAlertRecord record,
         DateTimeOffset claimedAtUtc,
+        DateTimeOffset staleClaimBeforeUtc,
+        bool includeSimulated,
         CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(record);
         await _dbContext.EnsureSavedSearchesContainersAsync(cancellationToken);
 
-        var document = SavedSearchAlertRecordDocument.FromDomain(record);
-        document.DispatchStatus = (int)Domain.Enums.AlertDispatchStatus.Dispatching;
-        document.DispatchedAtUtc = claimedAtUtc;
-        document.FailureReason = null;
+        var partitionKey = record.SavedSearchId.ToString("D");
+
+        // Re-read the authoritative stored version so state-eligibility and ETag match the exact same document version.
+        var latestDoc = await _dbContext.SavedSearchAlerts.ReadItemAsync(record.Id, partitionKey, cancellationToken);
+        if (latestDoc is null)
+        {
+            return false;
+        }
+
+        var latest = latestDoc.ToDomain();
+        if (!latest.CanClaimForDispatch(claimedAtUtc, staleClaimBeforeUtc, includeSimulated))
+        {
+            return false;
+        }
+
+        latest.MarkDispatching(claimedAtUtc);
+        var document = SavedSearchAlertRecordDocument.FromDomain(latest);
 
         try
         {
@@ -280,7 +321,7 @@ public sealed class CosmosSavedSearchAlertLogRepository : ISavedSearchAlertLogRe
                 document,
                 document.Id,
                 document.SavedSearchId,
-                ifMatchEtag: record.ConcurrencyToken,
+                ifMatchEtag: latestDoc.ETag,
                 cancellationToken: cancellationToken);
 
             record.MarkDispatching(claimedAtUtc);
@@ -291,6 +332,50 @@ public sealed class CosmosSavedSearchAlertLogRepository : ISavedSearchAlertLogRe
         {
             return false;
         }
+    }
+
+    private static bool IsRecoverableDocument(
+        Newtonsoft.Json.Linq.JObject doc,
+        bool includeSimulated,
+        DateTimeOffset nowUtc,
+        DateTimeOffset staleClaimBeforeUtc)
+    {
+        if (!CosmosRawJson.EqualsBoolean(doc, "quotaConsumed", true))
+        {
+            return false;
+        }
+
+        var status = doc.Value<int?>("dispatchStatus");
+        if (status == (int)Domain.Enums.AlertDispatchStatus.Pending)
+        {
+            return true;
+        }
+
+        if (includeSimulated && status == (int)Domain.Enums.AlertDispatchStatus.Simulated)
+        {
+            return true;
+        }
+
+        if (status == (int)Domain.Enums.AlertDispatchStatus.Dispatching)
+        {
+            var claimedAt = doc.Value<DateTimeOffset?>("dispatchedAtUtc");
+            return !claimedAt.HasValue || claimedAt.Value < staleClaimBeforeUtc;
+        }
+
+        if (status == (int)Domain.Enums.AlertDispatchStatus.Failed &&
+            CosmosRawJson.EqualsBoolean(doc, "isTransientFailure", true))
+        {
+            var retryCount = doc.Value<int?>("retryCount") ?? 0;
+            if (retryCount >= SavedSearchAlertRecord.MaxRetryAttempts)
+            {
+                return false;
+            }
+
+            var nextRetry = doc.Value<DateTimeOffset?>("nextRetryAtUtc");
+            return !nextRetry.HasValue || nextRetry.Value <= nowUtc;
+        }
+
+        return false;
     }
 
     public async Task DeleteBySavedSearchIdAsync(

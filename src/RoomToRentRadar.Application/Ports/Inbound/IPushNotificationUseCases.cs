@@ -51,4 +51,12 @@ public interface IDispatchListingAlertsUseCase
     Task<DispatchListingAlertsResultDto> ExecuteByRoomIdAsync(
         string roomId,
         CancellationToken cancellationToken = default);
+
+    /// <summary>
+    /// Recovers and dispatches quota-consumed alert records independent of room lookback windows
+    /// (Pending, expired Dispatching lease, retryable transient Failed, or Simulated on real providers).
+    /// </summary>
+    Task<int> RecoverPendingAlertsAsync(
+        int maxBatchSize = 50,
+        CancellationToken cancellationToken = default);
 }

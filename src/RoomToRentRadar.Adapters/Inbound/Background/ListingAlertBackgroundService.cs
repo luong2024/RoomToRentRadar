@@ -103,6 +103,21 @@ public sealed class ListingAlertBackgroundService : BackgroundService
             }
         }
 
+        // Independently recover any Pending, stale Dispatching, retryable transient Failed, or Simulated records
+        // even when their room is outside the recent-rooms lookback window (P1).
+        try
+        {
+            totalDispatched += await dispatchUseCase.RecoverPendingAlertsAsync(cancellationToken: cancellationToken);
+        }
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+        {
+            throw;
+        }
+        catch (Exception ex)
+        {
+            _logger.LogWarning(ex, "Failed during independent pending-alert recovery batch.");
+        }
+
         return totalDispatched;
     }
 }

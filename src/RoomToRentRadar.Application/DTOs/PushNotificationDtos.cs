@@ -16,7 +16,8 @@ public sealed record PushDeliveryResult(
     PushDeliveryStatus Status,
     string? ProviderMessageId = null,
     string? ErrorMessage = null,
-    bool IsInvalidToken = false)
+    bool IsInvalidToken = false,
+    bool IsTransient = false)
 {
     public bool IsSuccessful => Status is PushDeliveryStatus.Delivered or PushDeliveryStatus.Simulated;
 
@@ -26,8 +27,8 @@ public sealed record PushDeliveryResult(
     public static PushDeliveryResult Simulated(string? providerMessageId = null) =>
         new(PushDeliveryStatus.Simulated, providerMessageId);
 
-    public static PushDeliveryResult Failed(string errorMessage, bool isInvalidToken = false) =>
-        new(PushDeliveryStatus.Failed, ProviderMessageId: null, ErrorMessage: errorMessage, IsInvalidToken: isInvalidToken);
+    public static PushDeliveryResult Failed(string errorMessage, bool isInvalidToken = false, bool isTransient = false) =>
+        new(PushDeliveryStatus.Failed, ProviderMessageId: null, ErrorMessage: errorMessage, IsInvalidToken: isInvalidToken, IsTransient: isTransient);
 }
 
 public sealed record RegisterPushDeviceCommand(

@@ -266,6 +266,130 @@ public class DispatchListingAlertsUseCaseTests
         });
     }
 
+    [Test]
+    public async Task ExecuteAsync_WhenRoomNotDisplayable_ShouldSkipEvaluationAndRecovery()
+    {
+        var userId = Guid.NewGuid();
+        var savedSearch = CreateSavedSearch(userId, "Near ICTU");
+        var unavailableRoom = CreateDisplayableRoom("room-rented");
+        unavailableRoom.Status = RoomToRentRadar.Domain.Entities.RoomStatus.Rented;
+        var pendingRecord = SavedSearchAlertRecord.CreatePending(savedSearch.Id, userId, unavailableRoom.Id, FixedNowUtc.AddMinutes(-2));
+
+        var sender = new FakePushSender(_ => PushDeliveryResult.Delivered("msg"), isSimulatedProvider: false);
+        var useCase = new DispatchListingAlertsUseCase(
+            new FakeEvaluateUseCase(unavailableRoom.Id, []),
+            new FakeRoomReader(unavailableRoom),
+            new FakeSavedSearchRepo([savedSearch]),
+            new FakeAlertLogRepo([pendingRecord]),
+            new FakeSettingsRepo(),
+            new FakeDeviceRepo([PushDeviceRegistration.Create(userId, "tok-1", PushPlatform.Android, null, FixedNowUtc)]),
+            sender,
+            new AlertNotificationPayloadBuilder(),
+            new FixedTimeProvider(FixedNowUtc));
+
+        var result = await useCase.ExecuteAsync(unavailableRoom);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(result.SentCount, Is.EqualTo(0));
+            Assert.That(result.CandidatesCount, Is.EqualTo(0));
+            Assert.That(sender.SentMessages, Is.Empty);
+        });
+    }
+
+    [Test]
+    public async Task RecoverPendingAlertsAsync_WhenTransientFailureOccurs_ShouldRetryWithBackoffWithoutRechargingQuota()
+    {
+        var userId = Guid.NewGuid();
+        var savedSearch = CreateSavedSearch(userId, "Transient Retry Search");
+        var room = CreateDisplayableRoom("room-transient");
+        var record = SavedSearchAlertRecord.CreatePending(savedSearch.Id, userId, room.Id, FixedNowUtc);
+        var time = new MutableTimeProvider(FixedNowUtc);
+
+        var attempt = 0;
+        var sender = new FakePushSender(_ =>
+        {
+            attempt++;
+            return attempt == 1
+                ? PushDeliveryResult.Failed("FCM HTTP 503", isInvalidToken: false, isTransient: true)
+                : PushDeliveryResult.Delivered("fcm-retry-ok");
+        }, isSimulatedProvider: false);
+
+        var evalUseCase = new FakeEvaluateUseCase(room.Id, []);
+        var useCase = new DispatchListingAlertsUseCase(
+            evalUseCase,
+            new FakeRoomReader(room),
+            new FakeSavedSearchRepo([savedSearch]),
+            new FakeAlertLogRepo([record]),
+            new FakeSettingsRepo(),
+            new FakeDeviceRepo([PushDeviceRegistration.Create(userId, "tok-1", PushPlatform.Android, null, FixedNowUtc)]),
+            sender,
+            new AlertNotificationPayloadBuilder(),
+            time);
+
+        // Attempt 1 -> transient 503 failure sets RetryCount=1, NextRetryAtUtc=T+1m
+        var dispatched1 = await useCase.RecoverPendingAlertsAsync();
+        Assert.Multiple(() =>
+        {
+            Assert.That(dispatched1, Is.EqualTo(0));
+            Assert.That(record.DispatchStatus, Is.EqualTo(AlertDispatchStatus.Failed));
+            Assert.That(record.IsTransientFailure, Is.True);
+            Assert.That(record.RetryCount, Is.EqualTo(1));
+            Assert.That(record.NextRetryAtUtc, Is.EqualTo(FixedNowUtc.AddMinutes(1)));
+        });
+
+        // Before backoff window expires (T+30s) -> not retried yet
+        time.UtcNow = FixedNowUtc.AddSeconds(30);
+        var dispatchedTooEarly = await useCase.RecoverPendingAlertsAsync();
+        Assert.That(dispatchedTooEarly, Is.EqualTo(0));
+        Assert.That(attempt, Is.EqualTo(1));
+
+        // After backoff window expires (T+2m) -> retried and succeeds WITHOUT calling evaluator / recharging quota
+        time.UtcNow = FixedNowUtc.AddMinutes(2);
+        var dispatched2 = await useCase.RecoverPendingAlertsAsync();
+        Assert.Multiple(() =>
+        {
+            Assert.That(dispatched2, Is.EqualTo(1));
+            Assert.That(record.DispatchStatus, Is.EqualTo(AlertDispatchStatus.Sent));
+            Assert.That(record.IsTransientFailure, Is.False);
+            Assert.That(evalUseCase.ExecuteCalls, Is.EqualTo(0));
+        });
+    }
+
+    [Test]
+    public async Task ExecuteAsync_WhenOneRecoverableLookupThrows_ShouldIsolateAndStillDispatchOtherCandidates()
+    {
+        var user1 = Guid.NewGuid();
+        var user2 = Guid.NewGuid();
+        var brokenSearchId = Guid.NewGuid();
+        var healthySearch = CreateSavedSearch(user2, "Healthy Search");
+        var room = CreateDisplayableRoom("room-queue-isolation");
+
+        var brokenRecord = SavedSearchAlertRecord.CreatePending(brokenSearchId, user1, room.Id, FixedNowUtc.AddMinutes(-3));
+        var healthyRecord = SavedSearchAlertRecord.CreatePending(healthySearch.Id, user2, room.Id, FixedNowUtc.AddMinutes(-2));
+
+        var sender = new FakePushSender(_ => PushDeliveryResult.Delivered("fcm-ok"), isSimulatedProvider: false);
+        var useCase = new DispatchListingAlertsUseCase(
+            new FakeEvaluateUseCase(room.Id, []),
+            new FakeRoomReader(room),
+            new ThrowingForIdSavedSearchRepo([healthySearch], brokenSearchId),
+            new FakeAlertLogRepo([brokenRecord, healthyRecord]),
+            new FakeSettingsRepo(),
+            new FakeDeviceRepo([PushDeviceRegistration.Create(user2, "tok-2", PushPlatform.Android, null, FixedNowUtc)]),
+            sender,
+            new AlertNotificationPayloadBuilder(),
+            new FixedTimeProvider(FixedNowUtc));
+
+        var result = await useCase.ExecuteAsync(room);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(result.FailedCount, Is.EqualTo(1));
+            Assert.That(result.SentCount, Is.EqualTo(1));
+            Assert.That(healthyRecord.DispatchStatus, Is.EqualTo(AlertDispatchStatus.Sent));
+        });
+    }
+
     private static SavedSearch CreateSavedSearch(Guid userId, string name) =>
         SavedSearch.Create(userId, name, SavedSearchCriteria.Create(maxPrice: 3_000_000m), alertEnabled: true, dailyLimit: 3, nowUtc: FixedNowUtc);
 
@@ -288,13 +412,27 @@ public class DispatchListingAlertsUseCaseTests
         public override DateTimeOffset GetUtcNow() => now;
     }
 
+    private sealed class MutableTimeProvider(DateTimeOffset initial) : TimeProvider
+    {
+        public DateTimeOffset UtcNow { get; set; } = initial;
+        public override DateTimeOffset GetUtcNow() => UtcNow;
+    }
+
     private sealed class FakeEvaluateUseCase(string roomId, IReadOnlyList<AlertDispatchCandidateDto> candidates) : IEvaluateListingAlertsUseCase
     {
-        public Task<EvaluateListingAlertsResultDto> ExecuteAsync(Room room, CancellationToken cancellationToken = default) =>
-            Task.FromResult(new EvaluateListingAlertsResultDto(roomId, candidates.Count, candidates));
+        public int ExecuteCalls { get; private set; }
 
-        public Task<EvaluateListingAlertsResultDto> ExecuteByRoomIdAsync(string id, CancellationToken cancellationToken = default) =>
-            Task.FromResult(new EvaluateListingAlertsResultDto(id, candidates.Count, candidates));
+        public Task<EvaluateListingAlertsResultDto> ExecuteAsync(Room room, CancellationToken cancellationToken = default)
+        {
+            ExecuteCalls++;
+            return Task.FromResult(new EvaluateListingAlertsResultDto(roomId, candidates.Count, candidates));
+        }
+
+        public Task<EvaluateListingAlertsResultDto> ExecuteByRoomIdAsync(string id, CancellationToken cancellationToken = default)
+        {
+            ExecuteCalls++;
+            return Task.FromResult(new EvaluateListingAlertsResultDto(id, candidates.Count, candidates));
+        }
     }
 
     private sealed class FakeRoomReader(Room room) : IRoomReader
@@ -307,6 +445,33 @@ public class DispatchListingAlertsUseCaseTests
     {
         public Task<SavedSearch?> GetByIdAsync(Guid userId, Guid savedSearchId, CancellationToken cancellationToken = default) =>
             Task.FromResult(searches.FirstOrDefault(s => s.UserId == userId && s.Id == savedSearchId));
+        public Task<SavedSearch?> GetByIdIncludingDeletingAsync(Guid userId, Guid savedSearchId, CancellationToken cancellationToken = default) =>
+            GetByIdAsync(userId, savedSearchId, cancellationToken);
+        public Task<IReadOnlyList<SavedSearch>> GetByUserIdAsync(Guid userId, CancellationToken cancellationToken = default) =>
+            Task.FromResult<IReadOnlyList<SavedSearch>>(searches.Where(s => s.UserId == userId).ToList());
+        public Task<int> CountByUserIdAsync(Guid userId, CancellationToken cancellationToken = default) =>
+            Task.FromResult(searches.Count(s => s.UserId == userId));
+        public Task<IReadOnlyList<SavedSearch>> GetActiveAlertSearchesAsync(CancellationToken cancellationToken = default) =>
+            Task.FromResult<IReadOnlyList<SavedSearch>>(searches.Where(s => s.IsAlertActive).ToList());
+        public Task<SavedSearch> CreateAsync(SavedSearch savedSearch, CancellationToken cancellationToken = default) => Task.FromResult(savedSearch);
+        public Task<(SavedSearch? SavedSearch, SavedSearchCreateStatus Status)> TryCreateWithQuotaAsync(SavedSearch savedSearch, int maxAllowed, CancellationToken cancellationToken = default) =>
+            Task.FromResult<(SavedSearch?, SavedSearchCreateStatus)>((savedSearch, SavedSearchCreateStatus.Created));
+        public Task<SavedSearch> UpdateAsync(SavedSearch savedSearch, CancellationToken cancellationToken = default) => Task.FromResult(savedSearch);
+        public Task<bool> DeleteAsync(Guid userId, Guid savedSearchId, CancellationToken cancellationToken = default) => Task.FromResult(true);
+    }
+
+    private sealed class ThrowingForIdSavedSearchRepo(IReadOnlyList<SavedSearch> searches, Guid throwingSearchId) : ISavedSearchRepository
+    {
+        public Task<SavedSearch?> GetByIdAsync(Guid userId, Guid savedSearchId, CancellationToken cancellationToken = default)
+        {
+            if (savedSearchId == throwingSearchId)
+            {
+                throw new InvalidOperationException("Simulated repository lookup error");
+            }
+
+            return Task.FromResult(searches.FirstOrDefault(s => s.UserId == userId && s.Id == savedSearchId));
+        }
+
         public Task<SavedSearch?> GetByIdIncludingDeletingAsync(Guid userId, Guid savedSearchId, CancellationToken cancellationToken = default) =>
             GetByIdAsync(userId, savedSearchId, cancellationToken);
         public Task<IReadOnlyList<SavedSearch>> GetByUserIdAsync(Guid userId, CancellationToken cancellationToken = default) =>
@@ -342,22 +507,42 @@ public class DispatchListingAlertsUseCaseTests
         public Task<IReadOnlyList<SavedSearchAlertRecord>> GetRecoverableByRoomIdAsync(
             string roomId,
             bool includeSimulated,
+            DateTimeOffset nowUtc,
             DateTimeOffset staleClaimBeforeUtc,
             CancellationToken cancellationToken = default)
         {
-            var matched = records.Where(r =>
-                r.RoomId == roomId &&
-                r.QuotaConsumed &&
-                (r.DispatchStatus == AlertDispatchStatus.Pending ||
-                 (includeSimulated && r.DispatchStatus == AlertDispatchStatus.Simulated) ||
-                 (r.DispatchStatus == AlertDispatchStatus.Dispatching && (!r.DispatchedAtUtc.HasValue || r.DispatchedAtUtc.Value < staleClaimBeforeUtc))))
+            var matched = records
+                .Where(r => r.RoomId == roomId && r.CanClaimForDispatch(nowUtc, staleClaimBeforeUtc, includeSimulated))
                 .ToList();
-
             return Task.FromResult<IReadOnlyList<SavedSearchAlertRecord>>(matched);
         }
 
-        public Task<bool> TryClaimForDispatchAsync(SavedSearchAlertRecord record, DateTimeOffset claimedAtUtc, CancellationToken cancellationToken = default)
+        public Task<IReadOnlyList<SavedSearchAlertRecord>> GetRecoverableBatchAsync(
+            bool includeSimulated,
+            DateTimeOffset nowUtc,
+            DateTimeOffset staleClaimBeforeUtc,
+            int maxBatchSize = 50,
+            CancellationToken cancellationToken = default)
         {
+            var matched = records
+                .Where(r => r.CanClaimForDispatch(nowUtc, staleClaimBeforeUtc, includeSimulated))
+                .Take(maxBatchSize)
+                .ToList();
+            return Task.FromResult<IReadOnlyList<SavedSearchAlertRecord>>(matched);
+        }
+
+        public Task<bool> TryClaimForDispatchAsync(
+            SavedSearchAlertRecord record,
+            DateTimeOffset claimedAtUtc,
+            DateTimeOffset staleClaimBeforeUtc,
+            bool includeSimulated,
+            CancellationToken cancellationToken = default)
+        {
+            if (!record.CanClaimForDispatch(claimedAtUtc, staleClaimBeforeUtc, includeSimulated))
+            {
+                return Task.FromResult(false);
+            }
+
             record.MarkDispatching(claimedAtUtc);
             return Task.FromResult(true);
         }

@@ -230,9 +230,12 @@ public partial class AlertSettingsViewModel : ObservableObject
 
             var updated = await _preferencesClient.UpdateSettingsAsync(enabled);
 
+            // Always record the latest server-confirmed state inside the semaphore so a subsequent
+            // failed request rolls back to the actual server state rather than an older stale value (P2).
+            _lastConfirmedGlobalPush = updated.PushEnabled;
+
             if (Volatile.Read(ref _globalPushVersion) == requestVersion)
             {
-                _lastConfirmedGlobalPush = updated.PushEnabled;
                 SetGlobalPushSilently(updated.PushEnabled);
                 ActiveDeviceCount = updated.ActiveDeviceCount;
                 StatusMessage = updated.PushEnabled

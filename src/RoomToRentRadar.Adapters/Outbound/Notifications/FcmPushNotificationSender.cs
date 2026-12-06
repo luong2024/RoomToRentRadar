@@ -77,19 +77,22 @@ public sealed class FcmPushNotificationSender : IPushNotificationSender
             }
 
             var isInvalidToken = IsRegistrationTokenError(body);
+            var statusCode = (int)response.StatusCode;
+            var isTransient = !isInvalidToken && (statusCode == 429 || statusCode >= 500 || statusCode == 408);
 
             _logger.LogWarning(
-                "FCM push delivery failed with status {StatusCode} for device {DeviceId}. InvalidToken={IsInvalidToken}.",
-                (int)response.StatusCode,
+                "FCM push delivery failed with status {StatusCode} for device {DeviceId}. InvalidToken={IsInvalidToken}, Transient={IsTransient}.",
+                statusCode,
                 device.Id,
-                isInvalidToken);
+                isInvalidToken,
+                isTransient);
 
-            return PushDeliveryResult.Failed($"FCM HTTP {(int)response.StatusCode}", isInvalidToken);
+            return PushDeliveryResult.Failed($"FCM HTTP {statusCode}", isInvalidToken, isTransient);
         }
         catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException)
         {
             _logger.LogWarning(ex, "FCM push request failed for device {DeviceId}.", device.Id);
-            return PushDeliveryResult.Failed($"FCM transport error: {ex.Message}");
+            return PushDeliveryResult.Failed($"FCM transport error: {ex.Message}", isInvalidToken: false, isTransient: true);
         }
     }
 
