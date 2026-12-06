@@ -120,18 +120,44 @@ public sealed class AuthWebApplicationFactory : WebApplicationFactory<Program>
 public sealed class InMemoryRoomListingRepository : IRoomListingRepository, IRoomListingVisibilityWriter, IInMemoryRoomListingProjectionSink
 {
     private readonly Dictionary<string, RoomListing> _listings = new(StringComparer.Ordinal);
+    private readonly Dictionary<string, long> _projectionVersions = new(StringComparer.Ordinal);
 
     public RoomListing? GetById(string roomId) => _listings.TryGetValue(roomId, out var listing) ? listing : null;
+
+    public long GetProjectionVersion(string roomId) => _projectionVersions.TryGetValue(roomId, out var version) ? version : 0;
 
     public Task UpsertAsync(RoomListing listing, CancellationToken cancellationToken = default) =>
         AddAsync(listing, cancellationToken);
 
-    public Task<IReadOnlyList<string>> HideAsync(string roomId, CancellationToken cancellationToken = default)
+    public Task UpsertAsync(RoomListing listing, long projectionVersion, CancellationToken cancellationToken = default)
+    {
+        if (_projectionVersions.TryGetValue(listing.Id, out var current) && projectionVersion < current)
+        {
+            return Task.CompletedTask;
+        }
+
+        _projectionVersions[listing.Id] = projectionVersion;
+        _listings[listing.Id] = listing;
+        return Task.CompletedTask;
+    }
+
+    public Task<IReadOnlyList<string>> HideAsync(string roomId, CancellationToken cancellationToken = default) =>
+        HideAsync(roomId, maximumProjectionVersion: null, cancellationToken);
+
+    public Task<IReadOnlyList<string>> HideAsync(string roomId, long? maximumProjectionVersion, CancellationToken cancellationToken = default)
     {
         if (!_listings.TryGetValue(roomId, out var listing))
         {
             return Task.FromResult<IReadOnlyList<string>>([]);
         }
+
+        if (maximumProjectionVersion.HasValue &&
+            _projectionVersions.TryGetValue(roomId, out var currentVersion) &&
+            currentVersion > maximumProjectionVersion.Value)
+        {
+            return Task.FromResult<IReadOnlyList<string>>([]);
+        }
+
         listing.UpdateStatus(ListingRoomStatus.Hidden);
         listing.UpdateVerificationStatus(VerificationStatus.Unverified);
         return Task.FromResult<IReadOnlyList<string>>([listing.CampusId]);

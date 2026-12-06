@@ -22,7 +22,7 @@ public sealed class CosmosRoomModerationProjectionSynchronizer : IRoomModeration
         Room room,
         Guid? syncId,
         CancellationToken cancellationToken = default) =>
-        _roomListingRepository.HideAsync(room.Id, cancellationToken);
+        _roomListingRepository.HideRejectedRoomAsync(room, syncId, cancellationToken);
 
     public Task CompleteSyncAsync(
         string roomId,

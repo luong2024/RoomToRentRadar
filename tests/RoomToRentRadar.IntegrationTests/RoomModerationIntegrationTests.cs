@@ -432,6 +432,49 @@ public class RoomModerationIntegrationTests
     }
 
     [Test]
+    public async Task InMemory_DelayedHideRejected_AfterResubmitAndApprove_PreservesNewlyApprovedProjection()
+    {
+        var landlordId = Guid.NewGuid();
+        var moderatorId = Guid.NewGuid();
+        var roomRepo = new InMemoryRoomRepository();
+        var listingSink = new InMemoryRoomListingRepository();
+        var moderationRepo = new InMemoryRoomModerationRepository(roomRepo);
+        var synchronizer = new InMemoryRoomModerationProjectionSynchronizer(roomRepo, listingSink);
+
+        var room = CreatePendingRoom("room-inmem-delayed-reject", "campus-ictu", landlordId);
+        await roomRepo.CreateAsync(room);
+
+        // 1. Admin rejects room (captures staleRejectSyncId)
+        var toReject = (await moderationRepo.GetByIdForModerationAsync(room.Id))!;
+        toReject.Reject(moderatorId, "Ảnh chưa đủ sáng", DateTimeOffset.UtcNow);
+        await moderationRepo.SaveModerationAsync(toReject);
+        var staleRejectSyncId = toReject.PendingSyncId;
+
+        // 2. Landlord edits & resubmits -> Admin approves -> publishes public projection
+        var toResubmit = (await roomRepo.GetByIdAsync(room.Id))!;
+        toResubmit.ResetModerationForResubmission(DateTimeOffset.UtcNow.AddMinutes(1));
+        await roomRepo.UpdateAsync(toResubmit);
+
+        var toApprove = (await moderationRepo.GetByIdForModerationAsync(room.Id))!;
+        toApprove.Approve(moderatorId, DateTimeOffset.UtcNow.AddMinutes(2));
+        await moderationRepo.SaveModerationAsync(toApprove);
+        await synchronizer.PublishApprovedAsync(toApprove, toApprove.PendingSyncId);
+        await synchronizer.CompleteSyncAsync(toApprove.Id, toApprove.PendingSyncId, isPublication: true);
+
+        // 3. Delayed HideRejectedAsync from the old rejection arrives -> MUST be a no-op
+        var hiddenCampuses = await synchronizer.HideRejectedAsync(toReject, staleRejectSyncId);
+        var publicListing = listingSink.GetById(room.Id);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(hiddenCampuses, Is.Empty);
+            Assert.That(publicListing, Is.Not.Null);
+            Assert.That(publicListing!.IsDisplayable, Is.True);
+            Assert.That(listingSink.GetProjectionVersion(room.Id), Is.GreaterThan(0));
+        });
+    }
+
+    [Test]
     public void ModerationDiRegistration_ResolvesInMemoryWithoutCosmosAndCosmosInCosmosMode()
     {
         // 1. InMemory mode: must resolve cleanly WITHOUT AuthWebApplicationFactory overrides and WITHOUT CosmosClient

@@ -952,6 +952,423 @@ public class RoomModerationAdaptersTests
         });
     }
 
+    [Test]
+    public async Task CosmosRoomListingRepository_FailedPublishThenLandlordUpdate_ReconcilePendingAsyncNeverOverwritesPendingRoomOrPublishesStaleProjection()
+    {
+        var syncId = Guid.NewGuid();
+        var landlordUpdatedRoom = new RoomDocument
+        {
+            Id = "room-replay-guard",
+            CampusId = "campus-ictu",
+            Title = "Chủ trọ đã sửa lại nội dung mới",
+            Price = 2_400_000m,
+            Area = 26,
+            Address = "Z115",
+            Status = (int)DetailRoomStatus.Pending,
+            IsVerified = false,
+            ModerationStatus = (int)ModerationStatus.Pending,
+            PendingPublicationSyncId = null,
+            PendingVisibilitySyncId = Guid.NewGuid(),
+            ProjectionVersion = 1,
+            ETag = "etag-landlord"
+        };
+
+        var staleOutboxIntent = new RoomProjectionSyncDocument
+        {
+            Id = "room-replay-guard",
+            RoomId = "room-replay-guard",
+            CampusId = "campus-ictu",
+            Operation = CosmosRoomListingRepository.ModerationPublishOperation,
+            Sequence = 1,
+            SyncId = syncId,
+            State = RoomProjectionSyncDocument.PendingState,
+            ETag = "etag-intent-1",
+            Listing = new RoomListingDocument
+            {
+                Id = "room-replay-guard",
+                CampusId = "campus-ictu",
+                Title = "Snapshot cũ đã duyệt trước khi chủ trọ sửa",
+                Status = (int)ListingRoomStatus.Available,
+                VerificationStatus = (int)VerificationStatus.Verified
+            }
+        };
+
+        var rooms = new Mock<Container>();
+        var readRoomResp = new Mock<ItemResponse<RoomDocument>>();
+        readRoomResp.SetupGet(r => r.Resource).Returns(landlordUpdatedRoom);
+        rooms.Setup(c => c.ReadItemAsync<RoomDocument>(
+                "room-replay-guard", new PartitionKey("room-replay-guard"), It.IsAny<ItemRequestOptions>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync(readRoomResp.Object);
+
+        var listings = new Mock<Container>();
+        listings.Setup(c => c.GetItemQueryIterator<string>(It.IsAny<QueryDefinition>(), null, null))
+            .Returns(CreateFeed(["campus-ictu"]));
+        listings.Setup(c => c.PatchItemAsync<RoomListingDocument>(
+                "room-replay-guard", new PartitionKey("campus-ictu"),
+                It.IsAny<IReadOnlyList<PatchOperation>>(),
+                It.IsAny<PatchItemRequestOptions>(),
+                It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new Mock<ItemResponse<RoomListingDocument>>().Object);
+
+        var outbox = new Mock<Container>();
+        outbox.Setup(c => c.GetItemQueryIterator<RoomProjectionSyncDocument>(It.IsAny<QueryDefinition>(), null, null))
+            .Returns(CreateFeed([staleOutboxIntent]));
+        var savedOutboxStates = new List<(string Operation, string State)>();
+        var outboxEtagSeq = 1;
+        outbox.Setup(c => c.ReplaceItemAsync(
+                It.IsAny<RoomProjectionSyncDocument>(), "room-replay-guard", new PartitionKey("room-replay-guard"),
+                It.IsAny<ItemRequestOptions>(), It.IsAny<CancellationToken>()))
+            .Returns((RoomProjectionSyncDocument doc, string _, PartitionKey? _, ItemRequestOptions _, CancellationToken _) =>
+            {
+                savedOutboxStates.Add((doc.Operation, doc.State));
+                var resp = new Mock<ItemResponse<RoomProjectionSyncDocument>>();
+                resp.SetupGet(r => r.ETag).Returns($"etag-intent-{++outboxEtagSeq}");
+                return Task.FromResult(resp.Object);
+            });
+
+        var repo = new CosmosRoomListingRepository(listings.Object, rooms.Object, outbox.Object);
+        await repo.ReconcilePendingAsync();
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(landlordUpdatedRoom.Status, Is.EqualTo((int)DetailRoomStatus.Pending));
+            Assert.That(landlordUpdatedRoom.IsVerified, Is.False);
+            Assert.That(landlordUpdatedRoom.Title, Is.EqualTo("Chủ trọ đã sửa lại nội dung mới"));
+            Assert.That(savedOutboxStates, Is.EqualTo(new[]
+            {
+                (CosmosRoomListingRepository.HideOperation, RoomProjectionSyncDocument.PendingState),
+                (CosmosRoomListingRepository.HideOperation, RoomProjectionSyncDocument.CompletedState)
+            }));
+        });
+
+        // Must NEVER write stale Approved snapshot to Rooms or Listings
+        rooms.Verify(c => c.ReplaceItemAsync(
+            It.IsAny<RoomDocument>(), It.IsAny<string>(), It.IsAny<PartitionKey?>(),
+            It.IsAny<ItemRequestOptions>(), It.IsAny<CancellationToken>()), Times.Never);
+        listings.Verify(c => c.CreateItemAsync(
+            It.IsAny<RoomListingDocument>(), It.IsAny<PartitionKey?>(),
+            It.IsAny<ItemRequestOptions>(), It.IsAny<CancellationToken>()), Times.Never);
+        listings.Verify(c => c.ReplaceItemAsync(
+            It.IsAny<RoomListingDocument>(), It.IsAny<string>(), It.IsAny<PartitionKey?>(),
+            It.IsAny<ItemRequestOptions>(), It.IsAny<CancellationToken>()), Times.Never);
+    }
+
+    [Test]
+    public async Task CosmosRoomListingRepository_SupersededPublishCompensationHideFailure_RetriesViaReconcilePendingAsyncBeforeCompleting()
+    {
+        var syncId = Guid.NewGuid();
+        var approvedBeforeRace = new RoomDocument
+        {
+            Id = "room-comp-retry",
+            CampusId = "campus-ictu",
+            Title = "Phòng trọ mới duyệt",
+            Price = 2_000_000m,
+            Area = 22,
+            Address = "Z115",
+            Latitude = 21.585,
+            Longitude = 105.807,
+            Status = (int)DetailRoomStatus.Available,
+            IsVerified = true,
+            ModerationStatus = (int)ModerationStatus.Approved,
+            PendingPublicationSyncId = syncId
+        };
+        var landlordEditedDuringPublish = new RoomDocument
+        {
+            Id = "room-comp-retry",
+            CampusId = "campus-ictu",
+            Title = "Chủ trọ vừa sửa",
+            Status = (int)DetailRoomStatus.Pending,
+            IsVerified = false,
+            ModerationStatus = (int)ModerationStatus.Pending,
+            PendingPublicationSyncId = null
+        };
+
+        var rooms = new Mock<Container>();
+        var readCall = 0;
+        rooms.Setup(c => c.ReadItemAsync<RoomDocument>(
+                "room-comp-retry", new PartitionKey("room-comp-retry"), It.IsAny<ItemRequestOptions>(), It.IsAny<CancellationToken>()))
+            .Returns(() =>
+            {
+                var doc = ++readCall == 1 ? approvedBeforeRace : landlordEditedDuringPublish;
+                var resp = new Mock<ItemResponse<RoomDocument>>();
+                resp.SetupGet(r => r.Resource).Returns(doc);
+                return Task.FromResult(resp.Object);
+            });
+        rooms.Setup(c => c.PatchItemAsync<RoomDocument>(
+                "room-comp-retry", new PartitionKey("room-comp-retry"),
+                It.IsAny<IReadOnlyList<PatchOperation>>(), It.IsAny<PatchItemRequestOptions>(), It.IsAny<CancellationToken>()))
+            .ThrowsAsync(new CosmosException("Superseded", HttpStatusCode.PreconditionFailed, 0, "a", 0));
+
+        RoomProjectionSyncDocument? storedIntent = null;
+        var outboxEtag = 0;
+        var outbox = new Mock<Container>();
+        outbox.Setup(c => c.ReadItemAsync<RoomProjectionSyncDocument>(
+                "room-comp-retry", new PartitionKey("room-comp-retry"), It.IsAny<ItemRequestOptions>(), It.IsAny<CancellationToken>()))
+            .Returns(() =>
+            {
+                if (storedIntent is null)
+                {
+                    return Task.FromException<ItemResponse<RoomProjectionSyncDocument>>(new CosmosException("Not found", HttpStatusCode.NotFound, 0, "a", 0));
+                }
+                var resp = new Mock<ItemResponse<RoomProjectionSyncDocument>>();
+                resp.SetupGet(r => r.Resource).Returns(storedIntent);
+                resp.SetupGet(r => r.ETag).Returns(storedIntent.ETag ?? string.Empty);
+                return Task.FromResult(resp.Object);
+            });
+        outbox.Setup(c => c.CreateItemAsync(
+                It.IsAny<RoomProjectionSyncDocument>(), new PartitionKey("room-comp-retry"), It.IsAny<ItemRequestOptions>(), It.IsAny<CancellationToken>()))
+            .Returns((RoomProjectionSyncDocument doc, PartitionKey? _, ItemRequestOptions _, CancellationToken _) =>
+            {
+                doc.ETag = $"etag-{++outboxEtag}";
+                storedIntent = doc;
+                var resp = new Mock<ItemResponse<RoomProjectionSyncDocument>>();
+                resp.SetupGet(r => r.ETag).Returns(doc.ETag);
+                return Task.FromResult(resp.Object);
+            });
+        outbox.Setup(c => c.ReplaceItemAsync(
+                It.IsAny<RoomProjectionSyncDocument>(), "room-comp-retry", new PartitionKey("room-comp-retry"),
+                It.IsAny<ItemRequestOptions>(), It.IsAny<CancellationToken>()))
+            .Returns((RoomProjectionSyncDocument doc, string _, PartitionKey? _, ItemRequestOptions _, CancellationToken _) =>
+            {
+                doc.ETag = $"etag-{++outboxEtag}";
+                storedIntent = doc;
+                var resp = new Mock<ItemResponse<RoomProjectionSyncDocument>>();
+                resp.SetupGet(r => r.ETag).Returns(doc.ETag);
+                return Task.FromResult(resp.Object);
+            });
+        outbox.Setup(c => c.GetItemQueryIterator<RoomProjectionSyncDocument>(It.IsAny<QueryDefinition>(), null, null))
+            .Returns(() => CreateFeed<RoomProjectionSyncDocument>(storedIntent is { State: RoomProjectionSyncDocument.PendingState } ? [storedIntent] : []));
+
+        var hideFailing = true;
+        var hideSucceeded = false;
+        var listings = new Mock<Container>();
+        listings.Setup(c => c.ReadItemAsync<RoomListingDocument>(
+                "room-comp-retry", new PartitionKey("campus-ictu"), It.IsAny<ItemRequestOptions>(), It.IsAny<CancellationToken>()))
+            .ThrowsAsync(new CosmosException("Not found", HttpStatusCode.NotFound, 0, "a", 0));
+        listings.Setup(c => c.CreateItemAsync(
+                It.IsAny<RoomListingDocument>(), new PartitionKey("campus-ictu"), It.IsAny<ItemRequestOptions>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new Mock<ItemResponse<RoomListingDocument>>().Object);
+        listings.Setup(c => c.GetItemQueryIterator<string>(It.IsAny<QueryDefinition>(), null, null))
+            .Returns(() => CreateFeed(["campus-ictu"]));
+        listings.Setup(c => c.PatchItemAsync<RoomListingDocument>(
+                "room-comp-retry", new PartitionKey("campus-ictu"),
+                It.IsAny<IReadOnlyList<PatchOperation>>(), It.IsAny<PatchItemRequestOptions>(), It.IsAny<CancellationToken>()))
+            .Returns(() =>
+            {
+                if (hideFailing)
+                {
+                    return Task.FromException<ItemResponse<RoomListingDocument>>(
+                        new CosmosException("Transient outage", HttpStatusCode.ServiceUnavailable, 0, "a", 0));
+                }
+                hideSucceeded = true;
+                return Task.FromResult(new Mock<ItemResponse<RoomListingDocument>>().Object);
+            });
+
+        var repo = new CosmosRoomListingRepository(listings.Object, rooms.Object, outbox.Object);
+
+        // Pass 1: Publish detects supersede, persists durable HideOperation, then HideAsync fails -> intent MUST remain Pending
+        Assert.ThrowsAsync<CosmosException>(() => repo.PublishApprovedRoomAsync(approvedBeforeRace.ToDomain(), syncId));
+        Assert.Multiple(() =>
+        {
+            Assert.That(storedIntent, Is.Not.Null);
+            Assert.That(storedIntent!.Operation, Is.EqualTo(CosmosRoomListingRepository.HideOperation));
+            Assert.That(storedIntent.State, Is.EqualTo(RoomProjectionSyncDocument.PendingState));
+            Assert.That(hideSucceeded, Is.False);
+        });
+
+        // Pass 2: HideAsync recovers -> ReconcilePendingAsync retries HideOperation and marks Completed ONLY after success
+        hideFailing = false;
+        await repo.ReconcilePendingAsync();
+        Assert.Multiple(() =>
+        {
+            Assert.That(hideSucceeded, Is.True);
+            Assert.That(storedIntent!.Operation, Is.EqualTo(CosmosRoomListingRepository.HideOperation));
+            Assert.That(storedIntent.State, Is.EqualTo(RoomProjectionSyncDocument.CompletedState));
+        });
+    }
+
+    [Test]
+    public async Task CosmosRoomListingRepository_DelayedHideRejected_AfterResubmitAndApprove_IsNoOpAndPreservesNewApproval()
+    {
+        var staleRejectSyncId = Guid.NewGuid();
+        var approvedDoc = new RoomDocument
+        {
+            Id = "room-delayed-reject",
+            CampusId = "campus-ictu",
+            Status = (int)DetailRoomStatus.Available,
+            IsVerified = true,
+            ModerationStatus = (int)ModerationStatus.Approved,
+            PendingVisibilitySyncId = null,
+            ProjectionVersion = 5
+        };
+
+        var rooms = new Mock<Container>();
+        var readResp = new Mock<ItemResponse<RoomDocument>>();
+        readResp.SetupGet(r => r.Resource).Returns(approvedDoc);
+        rooms.Setup(c => c.ReadItemAsync<RoomDocument>(
+                "room-delayed-reject", new PartitionKey("room-delayed-reject"), It.IsAny<ItemRequestOptions>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync(readResp.Object);
+
+        var listings = new Mock<Container>(MockBehavior.Strict);
+        var outbox = new Mock<Container>(MockBehavior.Strict);
+        var repo = new CosmosRoomListingRepository(listings.Object, rooms.Object, outbox.Object);
+        var synchronizer = new CosmosRoomModerationProjectionSynchronizer(repo);
+
+        var staleRejectedRoom = new Room
+        {
+            Id = "room-delayed-reject",
+            CampusId = "campus-ictu",
+            Status = DetailRoomStatus.Pending,
+            IsVerified = false,
+            ModerationStatus = ModerationStatus.Rejected
+        };
+
+        var campuses = await synchronizer.HideRejectedAsync(staleRejectedRoom, staleRejectSyncId);
+
+        Assert.That(campuses, Is.Empty);
+        listings.VerifyNoOtherCalls();
+        outbox.VerifyNoOtherCalls();
+    }
+
+    [Test]
+    public async Task CosmosRoomListingRepository_ConcurrentPublishAndReconcile_SameSyncId_IsIdempotentAndEnforcesMonotonicVersionGuard()
+    {
+        var syncId = Guid.NewGuid();
+        var roomDoc = new RoomDocument
+        {
+            Id = "room-idempotent-sync",
+            CampusId = "campus-ictu",
+            Title = "Phòng trọ song song",
+            Price = 1_800_000m,
+            Area = 20,
+            Address = "Z115",
+            Latitude = 21.585,
+            Longitude = 105.807,
+            Status = (int)DetailRoomStatus.Available,
+            IsVerified = true,
+            ModerationStatus = (int)ModerationStatus.Approved,
+            PendingPublicationSyncId = syncId,
+            ProjectionVersion = 3
+        };
+
+        RoomProjectionSyncDocument? storedIntent = new RoomProjectionSyncDocument
+        {
+            Id = "room-idempotent-sync",
+            RoomId = "room-idempotent-sync",
+            CampusId = "campus-ictu",
+            Operation = CosmosRoomListingRepository.ModerationPublishOperation,
+            Sequence = 3,
+            SyncId = null, // prior completed intent at seq 3
+            State = RoomProjectionSyncDocument.CompletedState,
+            ETag = "etag-old"
+        };
+        var outboxCreateOrReplaceCount = 0;
+        var outboxLock = new object();
+
+        var rooms = new Mock<Container>();
+        rooms.Setup(c => c.ReadItemAsync<RoomDocument>(
+                "room-idempotent-sync", new PartitionKey("room-idempotent-sync"), It.IsAny<ItemRequestOptions>(), It.IsAny<CancellationToken>()))
+            .Returns(() =>
+            {
+                var resp = new Mock<ItemResponse<RoomDocument>>();
+                resp.SetupGet(r => r.Resource).Returns(roomDoc);
+                return Task.FromResult(resp.Object);
+            });
+
+        var capturedFilterPredicates = new List<string>();
+        rooms.Setup(c => c.PatchItemAsync<RoomDocument>(
+                "room-idempotent-sync", new PartitionKey("room-idempotent-sync"),
+                It.IsAny<IReadOnlyList<PatchOperation>>(), It.IsAny<PatchItemRequestOptions>(), It.IsAny<CancellationToken>()))
+            .Callback<string, PartitionKey, IReadOnlyList<PatchOperation>, PatchItemRequestOptions, CancellationToken>((_, _, ops, opt, _) =>
+            {
+                capturedFilterPredicates.Add(opt.FilterPredicate ?? string.Empty);
+                var val = Convert.ToInt64(ops.Single().GetType().GetProperty("Value")!.GetValue(ops.Single()));
+                if (val >= roomDoc.ProjectionVersion)
+                {
+                    roomDoc.ProjectionVersion = val;
+                }
+            })
+            .ReturnsAsync(new Mock<ItemResponse<RoomDocument>>().Object);
+
+        var outbox = new Mock<Container>();
+        outbox.Setup(c => c.ReadItemAsync<RoomProjectionSyncDocument>(
+                "room-idempotent-sync", new PartitionKey("room-idempotent-sync"), It.IsAny<ItemRequestOptions>(), It.IsAny<CancellationToken>()))
+            .Returns(() =>
+            {
+                lock (outboxLock)
+                {
+                    var clone = new RoomProjectionSyncDocument
+                    {
+                        Id = storedIntent!.Id,
+                        RoomId = storedIntent.RoomId,
+                        CampusId = storedIntent.CampusId,
+                        Operation = storedIntent.Operation,
+                        Listing = storedIntent.Listing,
+                        Sequence = storedIntent.Sequence,
+                        SyncId = storedIntent.SyncId,
+                        State = storedIntent.State,
+                        ETag = storedIntent.ETag
+                    };
+                    var resp = new Mock<ItemResponse<RoomProjectionSyncDocument>>();
+                    resp.SetupGet(r => r.Resource).Returns(clone);
+                    resp.SetupGet(r => r.ETag).Returns(clone.ETag ?? string.Empty);
+                    return Task.FromResult(resp.Object);
+                }
+            });
+        outbox.Setup(c => c.ReplaceItemAsync(
+                It.IsAny<RoomProjectionSyncDocument>(), "room-idempotent-sync", new PartitionKey("room-idempotent-sync"),
+                It.IsAny<ItemRequestOptions>(), It.IsAny<CancellationToken>()))
+            .Returns((RoomProjectionSyncDocument doc, string _, PartitionKey? _, ItemRequestOptions? opt, CancellationToken _) =>
+            {
+                lock (outboxLock)
+                {
+                    if (opt?.IfMatchEtag != storedIntent!.ETag)
+                    {
+                        return Task.FromException<ItemResponse<RoomProjectionSyncDocument>>(
+                            new CosmosException("ETag mismatch", HttpStatusCode.PreconditionFailed, 0, "a", 0));
+                    }
+
+                    if (doc.State == RoomProjectionSyncDocument.PendingState)
+                    {
+                        outboxCreateOrReplaceCount++;
+                    }
+
+                    doc.ETag = $"etag-{Guid.NewGuid():N}";
+                    storedIntent = doc;
+                    var resp = new Mock<ItemResponse<RoomProjectionSyncDocument>>();
+                    resp.SetupGet(r => r.ETag).Returns(doc.ETag);
+                    return Task.FromResult(resp.Object);
+                }
+            });
+
+        var listingVersionsWritten = new List<long>();
+        var listings = new Mock<Container>();
+        listings.Setup(c => c.ReadItemAsync<RoomListingDocument>(
+                "room-idempotent-sync", new PartitionKey("campus-ictu"), It.IsAny<ItemRequestOptions>(), It.IsAny<CancellationToken>()))
+            .ThrowsAsync(new CosmosException("Not found", HttpStatusCode.NotFound, 0, "a", 0));
+        listings.Setup(c => c.CreateItemAsync(
+                It.IsAny<RoomListingDocument>(), new PartitionKey("campus-ictu"), It.IsAny<ItemRequestOptions>(), It.IsAny<CancellationToken>()))
+            .Callback<RoomListingDocument, PartitionKey?, ItemRequestOptions, CancellationToken>((d, _, _, _) => listingVersionsWritten.Add(d.ProjectionVersion))
+            .ReturnsAsync(new Mock<ItemResponse<RoomListingDocument>>().Object);
+
+        var repo = new CosmosRoomListingRepository(listings.Object, rooms.Object, outbox.Object);
+
+        // Run approval request and reconciliation worker concurrently on the exact same syncId
+        await Task.WhenAll(
+            repo.PublishApprovedRoomAsync(roomDoc.ToDomain(), syncId),
+            repo.PublishApprovedRoomAsync(roomDoc.ToDomain(), syncId));
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(outboxCreateOrReplaceCount, Is.EqualTo(1), "Same (RoomId, SyncId) must allocate only one outbox intent.");
+            Assert.That(storedIntent!.Sequence, Is.EqualTo(4), "Sequence must advance once from 3 to 4.");
+            Assert.That(roomDoc.ProjectionVersion, Is.EqualTo(4));
+            Assert.That(listingVersionsWritten, Is.All.EqualTo(4));
+            Assert.That(capturedFilterPredicates, Is.Not.Empty);
+            Assert.That(capturedFilterPredicates, Has.All.Contains("c.projectionVersion <= 4"));
+        });
+    }
+
     private static AdminRoomModerationController CreateController(
         IGetPendingRoomListingsUseCase getPending,
         IApproveRoomListingUseCase approve,

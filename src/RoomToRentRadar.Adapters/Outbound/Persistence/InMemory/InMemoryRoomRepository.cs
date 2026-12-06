@@ -12,6 +12,8 @@ namespace RoomToRentRadar.Adapters.Outbound.Persistence.InMemory;
 public class InMemoryRoomRepository : IRoomRepository
 {
     private readonly ConcurrentDictionary<string, Room> _rooms = new(StringComparer.OrdinalIgnoreCase);
+    private readonly Dictionary<string, long> _projectionVersions = new(StringComparer.OrdinalIgnoreCase);
+    private readonly Dictionary<(string RoomId, Guid SyncId), long> _syncSequences = new();
     private readonly object _mutationLock = new();
     private long _etagSequence;
 
@@ -117,6 +119,72 @@ public class InMemoryRoomRepository : IRoomRepository
             }
 
             existing.PendingSyncId = null;
+            return true;
+        }
+    }
+
+    internal long GetProjectionVersion(string roomId)
+    {
+        if (string.IsNullOrWhiteSpace(roomId))
+        {
+            return 0;
+        }
+
+        lock (_mutationLock)
+        {
+            return _projectionVersions.TryGetValue(roomId.Trim(), out var version) ? version : 0;
+        }
+    }
+
+    internal long GetOrAllocateSyncSequence(string roomId, Guid? syncId)
+    {
+        var key = roomId.Trim();
+        lock (_mutationLock)
+        {
+            if (syncId.HasValue && _syncSequences.TryGetValue((key.ToLowerInvariant(), syncId.Value), out var existingSeq))
+            {
+                return existingSeq;
+            }
+
+            var current = _projectionVersions.TryGetValue(key, out var v) ? v : 0;
+            var next = current + 1;
+            if (syncId.HasValue)
+            {
+                _syncSequences[(key.ToLowerInvariant(), syncId.Value)] = next;
+            }
+            return next;
+        }
+    }
+
+    internal bool TryStampProjectionVersion(string roomId, Guid? syncId, long sequence)
+    {
+        if (string.IsNullOrWhiteSpace(roomId))
+        {
+            return false;
+        }
+
+        var key = roomId.Trim();
+        lock (_mutationLock)
+        {
+            if (!_rooms.TryGetValue(key, out var existing) ||
+                !existing.IsDisplayable ||
+                existing.ModerationStatus != ModerationStatus.Approved)
+            {
+                return false;
+            }
+
+            if (syncId.HasValue && existing.PendingSyncId != syncId.Value)
+            {
+                return false;
+            }
+
+            var current = _projectionVersions.TryGetValue(key, out var v) ? v : 0;
+            if (sequence < current)
+            {
+                return false;
+            }
+
+            _projectionVersions[key] = sequence;
             return true;
         }
     }
