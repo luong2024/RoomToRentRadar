@@ -1,3 +1,4 @@
+using CommunityToolkit.Mvvm.ComponentModel;
 using RoomToRentRadar.Infrastructure.Api;
 using RoomToRentRadar.Models.MapSearch;
 
@@ -94,13 +95,15 @@ public sealed record LandlordListingDetailModel(
 /// <summary>
 /// Represents either a retained remote listing image or a newly picked local photo.
 /// </summary>
-public sealed class EditListingPhotoItem
+public sealed partial class EditListingPhotoItem : ObservableObject
 {
     public string Id { get; init; } = Guid.NewGuid().ToString("N");
     public bool IsExisting { get; init; }
     public string? RemoteUrl { get; init; }
     public ListingPhotoItem? LocalPhoto { get; init; }
-    public bool IsCover { get; set; }
+
+    [ObservableProperty]
+    public partial bool IsCover { get; set; }
 
     public string DisplaySource => IsExisting
         ? (MediaUrlResolver.ResolveImageUrl(RemoteUrl) ?? string.Empty)

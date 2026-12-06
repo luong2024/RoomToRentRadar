@@ -22,6 +22,8 @@ public partial class EditListingViewModel : ObservableObject, IQueryAttributable
 
     private GeoCoordinate? _confirmedLocation;
     private long? _locationSessionEpoch;
+    private long? _loadedSessionEpoch;
+    private string? _loadedListingId;
     private bool _isConfirmedLocationSaved;
     private bool _isPickingLocation;
     private long _loadVersion;
@@ -147,6 +149,10 @@ public partial class EditListingViewModel : ObservableObject, IQueryAttributable
     [ObservableProperty]
     public partial bool HasLocationSubmissionError { get; private set; }
 
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(CanSubmit))]
+    public partial bool HasLoadedDetail { get; private set; }
+
     public GeoCoordinate? ConfirmedLocation =>
         _locationSessionEpoch == _sessionState?.SessionEpoch ? _confirmedLocation : null;
 
@@ -156,6 +162,9 @@ public partial class EditListingViewModel : ObservableObject, IQueryAttributable
         !IsLoading &&
         !IsSubmitting &&
         !_isPickingLocation &&
+        HasLoadedDetail &&
+        string.Equals(_loadedListingId, ListingId, StringComparison.Ordinal) &&
+        _loadedSessionEpoch == _sessionState?.SessionEpoch &&
         !string.IsNullOrWhiteSpace(ListingId);
 
     public string TitleCharacterCountText => $"{Title?.Length ?? 0} / 100";
@@ -217,7 +226,12 @@ public partial class EditListingViewModel : ObservableObject, IQueryAttributable
             var decoded = Uri.UnescapeDataString(rawId.ToString() ?? string.Empty).Trim();
             if (!string.IsNullOrWhiteSpace(decoded))
             {
-                _pendingListingId = decoded;
+                if (!string.Equals(decoded, _loadedListingId, StringComparison.Ordinal) || !HasLoadedDetail)
+                {
+                    InvalidateLoadedDetail();
+                    _pendingListingId = decoded;
+                }
+
                 ListingId = decoded;
             }
         }
@@ -234,12 +248,13 @@ public partial class EditListingViewModel : ObservableObject, IQueryAttributable
         }
     }
 
-    [RelayCommand]
+    [RelayCommand(AllowConcurrentExecutions = true)]
     public async Task LoadListingAsync(string? listingId = null, CancellationToken cancellationToken = default)
     {
         var targetId = string.IsNullOrWhiteSpace(listingId) ? ListingId : listingId.Trim();
         if (string.IsNullOrWhiteSpace(targetId))
         {
+            InvalidateLoadedDetail();
             HasError = true;
             ErrorMessage = "Listing ID is missing.";
             return;
@@ -247,6 +262,7 @@ public partial class EditListingViewModel : ObservableObject, IQueryAttributable
 
         var loadVersion = Interlocked.Increment(ref _loadVersion);
         var sessionEpoch = _sessionState?.SessionEpoch;
+        InvalidateLoadedDetail();
         ClearStatusMessages();
         IsLoading = true;
 
@@ -281,7 +297,10 @@ public partial class EditListingViewModel : ObservableObject, IQueryAttributable
         }
         finally
         {
-            IsLoading = false;
+            if (loadVersion == _loadVersion)
+            {
+                IsLoading = false;
+            }
         }
     }
 
@@ -306,16 +325,33 @@ public partial class EditListingViewModel : ObservableObject, IQueryAttributable
         }
 
         SetConfirmedLocation(detail.Location, sessionEpoch, saved: detail.Location is not null);
+        _loadedListingId = detail.ListingId;
+        _loadedSessionEpoch = sessionEpoch;
+        HasLoadedDetail = true;
+        OnPropertyChanged(nameof(CanSubmit));
         ClearFieldErrors();
     }
 
     public void RefreshLocationForSession()
     {
+        if (HasLoadedDetail && _loadedSessionEpoch != _sessionState?.SessionEpoch)
+        {
+            InvalidateLoadedDetail();
+        }
+
         if (_confirmedLocation is not null && ConfirmedLocation is null)
         {
             SetConfirmedLocation(null, _sessionState?.SessionEpoch, saved: false);
             HasLocationSubmissionError = false;
         }
+    }
+
+    private void InvalidateLoadedDetail()
+    {
+        _loadedListingId = null;
+        _loadedSessionEpoch = null;
+        HasLoadedDetail = false;
+        OnPropertyChanged(nameof(CanSubmit));
     }
 
     private bool CanOpenLocationPicker() => !IsLoading && !IsSubmitting && !_isPickingLocation;

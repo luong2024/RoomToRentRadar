@@ -208,6 +208,112 @@ public sealed class EditListingViewModelTests
         _mockNavigation.Verify(n => n.GoToAsync(It.IsAny<string>()), Times.Never);
     }
 
+    [Test]
+    public async Task CanSubmit_RemainsFalseBeforeLoadAndWhenDetailLoadFails()
+    {
+        Assert.Multiple(() =>
+        {
+            Assert.That(_viewModel.HasLoadedDetail, Is.False);
+            Assert.That(_viewModel.CanSubmit, Is.False);
+        });
+
+        _mockService
+            .Setup(s => s.GetListingDetailAsync("listing-1", It.IsAny<CancellationToken>()))
+            .ThrowsAsync(new HttpRequestException("Down"));
+
+        _viewModel.ApplyQueryAttributes(new Dictionary<string, object> { { "listingId", "listing-1" } });
+        await _viewModel.InitializeIfNeededAsync();
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(_viewModel.HasLoadedDetail, Is.False);
+            Assert.That(_viewModel.CanSubmit, Is.False);
+            Assert.That(_viewModel.HasError, Is.True);
+        });
+
+        await _viewModel.SaveListingAsync();
+        _mockService.Verify(s => s.UpdateListingAsync(It.IsAny<UpdateListingRequest>(), It.IsAny<CancellationToken>()), Times.Never);
+
+        _mockService
+            .Setup(s => s.GetListingDetailAsync("listing-1", It.IsAny<CancellationToken>()))
+            .ReturnsAsync(CreateSampleDetail());
+
+        await _viewModel.LoadListingAsync("listing-1");
+        Assert.Multiple(() =>
+        {
+            Assert.That(_viewModel.HasLoadedDetail, Is.True);
+            Assert.That(_viewModel.CanSubmit, Is.True);
+        });
+
+        _sessionState.SessionEpoch++;
+        _viewModel.RefreshLocationForSession();
+        Assert.Multiple(() =>
+        {
+            Assert.That(_viewModel.HasLoadedDetail, Is.False);
+            Assert.That(_viewModel.CanSubmit, Is.False);
+        });
+    }
+
+    [Test]
+    public async Task LoadListingAsync_ConcurrentRequests_StaleCompletionDoesNotClearIsLoading()
+    {
+        var firstGate = new TaskCompletionSource<LandlordListingDetailModel?>(TaskCreationOptions.RunContinuationsAsynchronously);
+        var secondGate = new TaskCompletionSource<LandlordListingDetailModel?>(TaskCreationOptions.RunContinuationsAsynchronously);
+
+        _mockService
+            .Setup(s => s.GetListingDetailAsync("listing-1", It.IsAny<CancellationToken>()))
+            .Returns(firstGate.Task);
+        _mockService
+            .Setup(s => s.GetListingDetailAsync("listing-2", It.IsAny<CancellationToken>()))
+            .Returns(secondGate.Task);
+
+        var firstLoad = _viewModel.LoadListingAsync("listing-1");
+        var secondLoad = _viewModel.LoadListingAsync("listing-2");
+
+        Assert.That(_viewModel.IsLoading, Is.True);
+
+        firstGate.SetException(new HttpRequestException("Old failure"));
+        await firstLoad;
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(_viewModel.IsLoading, Is.True);
+            Assert.That(_viewModel.HasError, Is.False);
+            Assert.That(_viewModel.HasLoadedDetail, Is.False);
+        });
+
+        secondGate.SetResult(CreateSampleDetail() with { ListingId = "listing-2" });
+        await secondLoad;
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(_viewModel.IsLoading, Is.False);
+            Assert.That(_viewModel.HasLoadedDetail, Is.True);
+            Assert.That(_viewModel.ListingId, Is.EqualTo("listing-2"));
+        });
+    }
+
+    [Test]
+    public void RemovePhoto_WhenRemovingFirstPhoto_UpdatesIsCoverAndRaisesPropertyChanged()
+    {
+        _viewModel.ApplyDetail(CreateSampleDetail(), _sessionState.SessionEpoch);
+        var nextPhoto = _viewModel.Photos[1];
+        var changedProperties = new List<string?>();
+        nextPhoto.PropertyChanged += (_, args) => changedProperties.Add(args.PropertyName);
+
+        Assert.That(_viewModel.Photos[0].IsCover, Is.True);
+        Assert.That(nextPhoto.IsCover, Is.False);
+
+        _viewModel.RemovePhoto(_viewModel.Photos[0]);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(_viewModel.Photos[0], Is.SameAs(nextPhoto));
+            Assert.That(nextPhoto.IsCover, Is.True);
+            Assert.That(changedProperties, Does.Contain(nameof(EditListingPhotoItem.IsCover)));
+        });
+    }
+
     private static LandlordListingDetailModel CreateSampleDetail() => new(
         "listing-1",
         "Bright Studio Near ICTU",

@@ -242,6 +242,46 @@ public sealed class MyListingsViewModelTests
         });
     }
 
+    [Test]
+    public async Task RefreshAndUnpublish_AreSynchronizedSoRefreshDoesNotOverwriteUnpublish()
+    {
+        var live = CreateSummary("listing-1", isVerified: true, isPubliclyVisible: true);
+        _viewModel.Listings.Add(live);
+
+        var unpublishGate = new TaskCompletionSource<ListingManagementOperationResult>(TaskCreationOptions.RunContinuationsAsynchronously);
+        _mockService
+            .Setup(s => s.UnpublishListingAsync("listing-1", It.IsAny<CancellationToken>()))
+            .Returns(unpublishGate.Task);
+
+        var unpublishTask = _viewModel.UnpublishListingAsync(live);
+        _viewModel.IsRefreshing = true;
+        await _viewModel.RefreshAsync();
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(_viewModel.IsUnpublishing, Is.True);
+            Assert.That(_viewModel.IsRefreshing, Is.False);
+        });
+        _mockService.Verify(s => s.GetMyListingsAsync(It.IsAny<CancellationToken>()), Times.Never);
+
+        unpublishGate.SetResult(ListingManagementOperationResult.Success("listing-1"));
+        await unpublishTask;
+        Assert.That(_viewModel.Listings[0].IsPubliclyVisible, Is.False);
+
+        // Also ensure Unpublish cannot start while a Load/Refresh is already in flight.
+        var loadGate = new TaskCompletionSource<IReadOnlyList<LandlordListingSummaryModel>>(TaskCreationOptions.RunContinuationsAsynchronously);
+        _mockService
+            .Setup(s => s.GetMyListingsAsync(It.IsAny<CancellationToken>()))
+            .Returns(loadGate.Task);
+
+        var loadTask = _viewModel.LoadAsync();
+        await _viewModel.UnpublishListingAsync(_viewModel.Listings[0]);
+
+        _mockService.Verify(s => s.UnpublishListingAsync("listing-1", It.IsAny<CancellationToken>()), Times.Once);
+        loadGate.SetResult([_viewModel.Listings[0]]);
+        await loadTask;
+    }
+
     private static LandlordListingSummaryModel CreateSummary(string id, bool isVerified, bool isPubliclyVisible) => new(
         id,
         "Room near ICTU",

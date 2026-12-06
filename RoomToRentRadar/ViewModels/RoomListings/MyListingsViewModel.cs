@@ -17,6 +17,7 @@ public partial class MyListingsViewModel : ObservableObject
     private readonly INavigationService _navigationService;
     private readonly IAuthSessionState? _sessionState;
     private long _loadVersion;
+    private long _mutationVersion;
     private long? _loadedSessionEpoch;
     private string? _unpublishingListingId;
     private int _isNavigatingToEdit;
@@ -92,12 +93,14 @@ public partial class MyListingsViewModel : ObservableObject
     [RelayCommand]
     public async Task LoadAsync(CancellationToken cancellationToken = default)
     {
-        if (IsLoading)
+        if (!CanInteract)
         {
+            IsRefreshing = false;
             return;
         }
 
         var loadVersion = Interlocked.Increment(ref _loadVersion);
+        var mutationVersion = Interlocked.Read(ref _mutationVersion);
         var sessionEpoch = _sessionState?.SessionEpoch;
 
         HasError = false;
@@ -107,7 +110,10 @@ public partial class MyListingsViewModel : ObservableObject
         try
         {
             var items = await _listingManagementService.GetMyListingsAsync(cancellationToken);
-            if (loadVersion != _loadVersion || sessionEpoch != _sessionState?.SessionEpoch)
+            if (loadVersion != _loadVersion ||
+                mutationVersion != Interlocked.Read(ref _mutationVersion) ||
+                IsUnpublishing ||
+                sessionEpoch != _sessionState?.SessionEpoch)
             {
                 return;
             }
@@ -126,7 +132,10 @@ public partial class MyListingsViewModel : ObservableObject
         }
         catch (Exception)
         {
-            if (loadVersion == _loadVersion && sessionEpoch == _sessionState?.SessionEpoch)
+            if (loadVersion == _loadVersion &&
+                mutationVersion == Interlocked.Read(ref _mutationVersion) &&
+                !IsUnpublishing &&
+                sessionEpoch == _sessionState?.SessionEpoch)
             {
                 HasError = true;
                 ErrorMessage = "Could not load your listings. Pull to refresh or try again.";
@@ -135,15 +144,24 @@ public partial class MyListingsViewModel : ObservableObject
         }
         finally
         {
-            IsLoading = false;
-            IsRefreshing = false;
-            NotifyListingSummaryChanged();
+            if (loadVersion == _loadVersion)
+            {
+                IsLoading = false;
+                IsRefreshing = false;
+                NotifyListingSummaryChanged();
+            }
         }
     }
 
     [RelayCommand]
     public async Task RefreshAsync(CancellationToken cancellationToken = default)
     {
+        if (!CanInteract)
+        {
+            IsRefreshing = false;
+            return;
+        }
+
         StatusMessage = null;
         await LoadAsync(cancellationToken);
     }
@@ -176,7 +194,7 @@ public partial class MyListingsViewModel : ObservableObject
     [RelayCommand]
     public async Task UnpublishListingAsync(LandlordListingSummaryModel? listing, CancellationToken cancellationToken = default)
     {
-        if (listing is null || IsUnpublishing || string.IsNullOrWhiteSpace(listing.ListingId))
+        if (listing is null || !CanInteract || string.IsNullOrWhiteSpace(listing.ListingId))
         {
             return;
         }
@@ -184,7 +202,7 @@ public partial class MyListingsViewModel : ObservableObject
         if (ConfirmUnpublishHandler is not null)
         {
             var confirmed = await ConfirmUnpublishHandler(listing);
-            if (!confirmed)
+            if (!confirmed || !CanInteract)
             {
                 return;
             }
@@ -193,6 +211,7 @@ public partial class MyListingsViewModel : ObservableObject
         var sessionEpoch = _sessionState?.SessionEpoch;
         _unpublishingListingId = listing.ListingId;
         IsUnpublishing = true;
+        Interlocked.Increment(ref _mutationVersion);
         HasError = false;
         ErrorMessage = null;
         StatusMessage = null;
@@ -212,6 +231,7 @@ public partial class MyListingsViewModel : ObservableObject
                 return;
             }
 
+            Interlocked.Increment(ref _mutationVersion);
             var index = -1;
             for (var i = 0; i < Listings.Count; i++)
             {
