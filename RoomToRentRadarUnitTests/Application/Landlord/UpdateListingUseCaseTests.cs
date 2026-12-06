@@ -102,6 +102,18 @@ public class UpdateListingUseCaseTests
             Throws.TypeOf<EtagMismatchException>());
     }
 
+    // ADR-012 §5: If-Match uses strong comparison, so a weak ETag never matches.
+    [Test]
+    public async Task ExecuteAsync_WeakIfMatch_ThrowsEtagMismatchWithoutLoadingRoom()
+    {
+        await Assert.ThatAsync(
+            async () => await _useCase.ExecuteAsync(Command(ifMatch: "W/\"3\"", "p1", "p2", "p3")),
+            Throws.TypeOf<EtagMismatchException>());
+
+        await _rooms.DidNotReceiveWithAnyArgs().GetOwnedByIdAsync(default!, default!, default);
+        Assert.That(_unitOfWork.Executions, Is.Zero);
+    }
+
     [Test]
     public async Task ExecuteAsync_StaleIfMatch_ThrowsEtagMismatch()
     {
