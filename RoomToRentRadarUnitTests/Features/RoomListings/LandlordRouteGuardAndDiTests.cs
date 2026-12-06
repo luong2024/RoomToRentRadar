@@ -20,7 +20,7 @@ public sealed class LandlordRouteGuardAndDiTests
     [TestCase("my-listings")]
     [TestCase(AppRoutes.EditListing)]
     [TestCase("//my-listings/edit-listing?listingId=room-1")]
-    public void RouteGuard_AllowsLandlordAndAdmin_DeniesStudentAndGuest(string route)
+    public void RouteGuard_AllowsLandlordOnly_DeniesStudentAdminAndGuest(string route)
     {
         var guard = new RouteGuardService();
         var guest = guard.EvaluateRouteAccess(route, null);
@@ -33,7 +33,7 @@ public sealed class LandlordRouteGuardAndDiTests
             Assert.That(guest, Is.EqualTo(RouteAccessStatus.RequiresAuthentication));
             Assert.That(student, Is.EqualTo(RouteAccessStatus.AccessDeniedRoleMismatch));
             Assert.That(landlord, Is.EqualTo(RouteAccessStatus.Allowed));
-            Assert.That(admin, Is.EqualTo(RouteAccessStatus.Allowed));
+            Assert.That(admin, Is.EqualTo(RouteAccessStatus.AccessDeniedRoleMismatch));
         });
     }
 

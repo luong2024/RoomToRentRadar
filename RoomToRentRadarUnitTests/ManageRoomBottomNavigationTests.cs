@@ -58,7 +58,7 @@ public class ManageRoomBottomNavigationTests
     [TestCase(null, true)]
     [TestCase(UserRoleConstants.Landlord, true)]
     [TestCase("landlord", true)]
-    [TestCase(UserRoleConstants.Admin, true)]
+    [TestCase(UserRoleConstants.Admin, false)]
     [TestCase(UserRoleConstants.Student, false)]
     [TestCase("student", false)]
     public void ShouldShowManageRoomTab_ReflectsUserRole(string? role, bool expectedVisible)
@@ -89,6 +89,10 @@ public class ManageRoomBottomNavigationTests
             Assert.That(manageColumn.Width, Is.EqualTo(GridLength.Star));
 
             session.SetUser(new AuthUser(Guid.NewGuid(), "student@example.com", UserRoleConstants.Student, "LOCAL", true));
+            Assert.That(manageButton.IsVisible, Is.False);
+            Assert.That(manageColumn.Width.Value, Is.EqualTo(0));
+
+            session.SetUser(new AuthUser(Guid.NewGuid(), "admin@example.com", UserRoleConstants.Admin, "LOCAL", true));
             Assert.That(manageButton.IsVisible, Is.False);
             Assert.That(manageColumn.Width.Value, Is.EqualTo(0));
 
@@ -127,6 +131,10 @@ public class ManageRoomBottomNavigationTests
         session.SetUser(new AuthUser(Guid.NewGuid(), "student@example.com", UserRoleConstants.Student, "LOCAL", true));
         var studentDecision = await guard.InterceptNavigationAsync("//my-listings");
         Assert.That(studentDecision.Status, Is.EqualTo(RouteAccessStatus.AccessDeniedRoleMismatch));
+
+        session.SetUser(new AuthUser(Guid.NewGuid(), "admin@example.com", UserRoleConstants.Admin, "LOCAL", true));
+        var adminDecision = await guard.InterceptNavigationAsync("//my-listings");
+        Assert.That(adminDecision.Status, Is.EqualTo(RouteAccessStatus.AccessDeniedRoleMismatch));
 
         session.SetUser(new AuthUser(Guid.NewGuid(), "landlord@example.com", UserRoleConstants.Landlord, "LOCAL", true));
         var landlordDecision = await guard.InterceptNavigationAsync("//my-listings");

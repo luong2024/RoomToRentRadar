@@ -74,8 +74,7 @@ public sealed class BottomNavigationView : ContentView
 
     internal static bool ShouldShowManageRoomTab(AuthUser? user) =>
         user is null ||
-        string.Equals(user.Role, UserRoleConstants.Landlord, StringComparison.OrdinalIgnoreCase) ||
-        string.Equals(user.Role, UserRoleConstants.Admin, StringComparison.OrdinalIgnoreCase);
+        string.Equals(user.Role, UserRoleConstants.Landlord, StringComparison.OrdinalIgnoreCase);
 
     internal void AttachSessionState(IAuthSessionState? sessionState)
     {
