@@ -1,0 +1,296 @@
+<?xml version="1.0" encoding="utf-8" ?>
+<!-- US05 / T05.2: search + filter screen (route "room-filter").
+     Row 0: collapsible filter panel (AC1). Row 1: bar that never scrolls away with the result count and the
+     active-filter chips (AC3) + "Xoá bộ lọc" (AC4). Row 2: results, refreshed automatically (AC2). -->
+<ContentPage xmlns="http://schemas.microsoft.com/dotnet/2021/maui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2009/xaml"
+             xmlns:models="clr-namespace:RoomToRentRadar.Models;assembly=RoomToRentRadar.Core"
+             xmlns:rooms="clr-namespace:RoomToRentRadar.Features.Rooms"
+             xmlns:controls="clr-namespace:RoomToRentRadar.Pages.Controls"
+             xmlns:toolkit="http://schemas.microsoft.com/dotnet/2022/maui/toolkit"
+             x:Class="RoomToRentRadar.Features.Rooms.RoomFilterModalPage"
+             x:DataType="rooms:RoomFilterPageModel"
+             Title="Tìm &amp; lọc phòng">
+
+    <ContentPage.Resources>
+        <ResourceDictionary>
+            <toolkit:InvertedBoolConverter x:Key="InvertedBoolConverter" />
+
+            <Style x:Key="FieldLabel" TargetType="Label">
+                <Setter Property="FontSize" Value="12" />
+                <Setter Property="FontAttributes" Value="Bold" />
+                <Setter Property="TextColor" Value="{AppThemeBinding Light={StaticResource Gray600}, Dark={StaticResource Gray300}}" />
+            </Style>
+
+            <Style x:Key="FieldBorder" TargetType="Border">
+                <Setter Property="StrokeShape" Value="RoundRectangle 10" />
+                <Setter Property="Stroke" Value="{AppThemeBinding Light={StaticResource Gray200}, Dark={StaticResource Gray600}}" />
+                <Setter Property="StrokeThickness" Value="1" />
+                <Setter Property="BackgroundColor" Value="{AppThemeBinding Light={StaticResource White}, Dark={StaticResource DarkSecondaryBackground}}" />
+                <Setter Property="Padding" Value="10,0" />
+                <Setter Property="HeightRequest" Value="44" />
+            </Style>
+        </ResourceDictionary>
+    </ContentPage.Resources>
+
+    <Grid RowDefinitions="Auto, Auto, *">
+
+        <!-- ============================== FILTER PANEL (AC1) ============================== -->
+        <VerticalStackLayout Grid.Row="0"
+                             Padding="16,12,16,4"
+                             Spacing="10"
+                             BackgroundColor="{AppThemeBinding Light={StaticResource LightBackground}, Dark={StaticResource DarkBackground}}">
+
+            <!-- Keyword + show/hide filters -->
+            <Grid ColumnDefinitions="*, Auto" ColumnSpacing="8">
+                <Border Style="{StaticResource FieldBorder}">
+                    <Entry Text="{Binding Keyword}"
+                           Placeholder="Tìm theo tên, địa chỉ, phường..."
+                           ClearButtonVisibility="WhileEditing"
+                           ReturnType="Search"
+                           ReturnCommand="{Binding SearchNowCommand}"
+                           VerticalOptions="Center"
+                           AutomationId="FilterKeywordEntry" />
+                </Border>
+                <Button Grid.Column="1"
+                        Command="{Binding ToggleFiltersCommand}"
+                        FontSize="12"
+                        HeightRequest="44"
+                        Padding="12,0"
+                        CornerRadius="10"
+                        AutomationId="FilterToggleButton">
+                    <Button.Triggers>
+                        <DataTrigger TargetType="Button" Binding="{Binding AreFiltersExpanded}" Value="True">
+                            <Setter Property="Text" Value="Ẩn bộ lọc ▲" />
+                        </DataTrigger>
+                        <DataTrigger TargetType="Button" Binding="{Binding AreFiltersExpanded}" Value="False">
+                            <Setter Property="Text" Value="Bộ lọc ▼" />
+                        </DataTrigger>
+                    </Button.Triggers>
+                </Button>
+            </Grid>
+
+            <VerticalStackLayout IsVisible="{Binding AreFiltersExpanded}" Spacing="10">
+
+                <!-- Price range, million VND -->
+                <Label Text="Giá thuê (triệu đồng/tháng)" Style="{StaticResource FieldLabel}" />
+                <Grid ColumnDefinitions="*, Auto, *" ColumnSpacing="8">
+                    <Border Grid.Column="0" Style="{StaticResource FieldBorder}">
+                        <Entry Text="{Binding MinPriceText}"
+                               Placeholder="Từ, vd 1"
+                               Keyboard="Numeric"
+                               VerticalOptions="Center"
+                               AutomationId="FilterMinPriceEntry" />
+                    </Border>
+                    <Label Grid.Column="1" Text="–" VerticalOptions="Center" />
+                    <Border Grid.Column="2" Style="{StaticResource FieldBorder}">
+                        <Entry Text="{Binding MaxPriceText}"
+                               Placeholder="Đến, vd 2.5"
+                               Keyboard="Numeric"
+                               VerticalOptions="Center"
+                               AutomationId="FilterMaxPriceEntry" />
+                    </Border>
+                </Grid>
+
+                <!-- Area range, m² -->
+                <Label Text="Diện tích (m²)" Style="{StaticResource FieldLabel}" />
+                <Grid ColumnDefinitions="*, Auto, *" ColumnSpacing="8">
+                    <Border Grid.Column="0" Style="{StaticResource FieldBorder}">
+                        <Entry Text="{Binding MinAreaText}"
+                               Placeholder="Từ, vd 15"
+                               Keyboard="Numeric"
+                               VerticalOptions="Center"
+                               AutomationId="FilterMinAreaEntry" />
+                    </Border>
+                    <Label Grid.Column="1" Text="–" VerticalOptions="Center" />
+                    <Border Grid.Column="2" Style="{StaticResource FieldBorder}">
+                        <Entry Text="{Binding MaxAreaText}"
+                               Placeholder="Đến, vd 30"
+                               Keyboard="Numeric"
+                               VerticalOptions="Center"
+                               AutomationId="FilterMaxAreaEntry" />
+                    </Border>
+                </Grid>
+
+                <!-- Room type + sort -->
+                <Grid ColumnDefinitions="*, *" ColumnSpacing="8" RowDefinitions="Auto, Auto" RowSpacing="4">
+                    <Label Grid.Column="0" Text="Loại phòng" Style="{StaticResource FieldLabel}" />
+                    <Label Grid.Column="1" Text="Sắp xếp" Style="{StaticResource FieldLabel}" />
+                    <Border Grid.Row="1" Grid.Column="0" Style="{StaticResource FieldBorder}">
+                        <Picker ItemsSource="{Binding RoomTypes}"
+                                SelectedItem="{Binding SelectedRoomType}"
+                                Title="Loại phòng"
+                                VerticalOptions="Center"
+                                AutomationId="FilterRoomTypePicker" />
+                    </Border>
+                    <Border Grid.Row="1" Grid.Column="1" Style="{StaticResource FieldBorder}">
+                        <Picker ItemsSource="{Binding SortOptions}"
+                                SelectedItem="{Binding SelectedSort}"
+                                ItemDisplayBinding="{Binding Label, x:DataType=rooms:SortOption}"
+                                Title="Sắp xếp"
+                                VerticalOptions="Center"
+                                AutomationId="FilterSortPicker" />
+                    </Border>
+                </Grid>
+
+                <!-- Max distance to ICTU: 0 = no limit -->
+                <Label Text="{Binding MaxDistanceText}"
+                       Style="{StaticResource FieldLabel}"
+                       AutomationId="FilterDistanceLabel" />
+                <Slider Minimum="0"
+                        Maximum="{x:Static rooms:RoomFilterPageModel.MaxDistanceSliderKm}"
+                        Value="{Binding MaxDistanceKm}"
+                        MinimumTrackColor="{StaticResource Primary}"
+                        AutomationId="FilterDistanceSlider" />
+            </VerticalStackLayout>
+        </VerticalStackLayout>
+
+        <!-- ======================= STICKY RESULT BAR (AC3, AC4) ======================= -->
+        <VerticalStackLayout Grid.Row="1"
+                             Padding="16,8"
+                             Spacing="8"
+                             BackgroundColor="{AppThemeBinding Light={StaticResource Gray100}, Dark={StaticResource DarkSecondaryBackground}}">
+
+            <Grid ColumnDefinitions="*, Auto, Auto" ColumnSpacing="8">
+                <Label Text="{Binding ResultCountText}"
+                       FontAttributes="Bold"
+                       FontSize="15"
+                       VerticalOptions="Center"
+                       AutomationId="FilterResultCountLabel" />
+                <ActivityIndicator Grid.Column="1"
+                                   IsRunning="{Binding IsBusy}"
+                                   IsVisible="{Binding IsBusy}"
+                                   Color="{StaticResource Primary}"
+                                   HeightRequest="20"
+                                   WidthRequest="20"
+                                   VerticalOptions="Center" />
+                <Button Grid.Column="2"
+                        Text="Xoá bộ lọc"
+                        Command="{Binding ClearFiltersCommand}"
+                        IsVisible="{Binding HasActiveFilters}"
+                        FontSize="12"
+                        HeightRequest="32"
+                        Padding="12,0"
+                        CornerRadius="16"
+                        AutomationId="FilterClearButton" />
+            </Grid>
+
+            <!-- Active-filter chips: tap one to remove only that filter -->
+            <ScrollView Orientation="Horizontal"
+                        HorizontalScrollBarVisibility="Never"
+                        IsVisible="{Binding HasActiveFilters}">
+                <HorizontalStackLayout Spacing="6"
+                                       BindableLayout.ItemsSource="{Binding ActiveFilters}"
+                                       AutomationId="FilterActiveChips">
+                    <BindableLayout.ItemTemplate>
+                        <DataTemplate x:DataType="rooms:ActiveFilterChip">
+                            <Border StrokeShape="RoundRectangle 14"
+                                    StrokeThickness="0"
+                                    BackgroundColor="{StaticResource Primary}"
+                                    Padding="10,5">
+                                <Border.GestureRecognizers>
+                                    <TapGestureRecognizer
+                                        Command="{Binding Source={RelativeSource AncestorType={x:Type rooms:RoomFilterPageModel}}, Path=RemoveFilterCommand, x:DataType=rooms:RoomFilterPageModel}"
+                                        CommandParameter="{Binding .}" />
+                                </Border.GestureRecognizers>
+                                <Label FontSize="12" TextColor="{StaticResource White}">
+                                    <Label.FormattedText>
+                                        <FormattedString>
+                                            <Span Text="{Binding Label}" />
+                                            <Span Text="  ✕" FontAttributes="Bold" />
+                                        </FormattedString>
+                                    </Label.FormattedText>
+                                </Label>
+                            </Border>
+                        </DataTemplate>
+                    </BindableLayout.ItemTemplate>
+                </HorizontalStackLayout>
+            </ScrollView>
+
+            <!-- Input problem found on the device: no request is sent -->
+            <Label Text="{Binding ValidationMessage}"
+                   IsVisible="{Binding HasValidationError}"
+                   FontSize="12"
+                   TextColor="{AppThemeBinding Light=#B3261E, Dark=#F2B8B5}"
+                   AutomationId="FilterValidationLabel" />
+
+            <!-- Network / server error with retry -->
+            <Border IsVisible="{Binding HasError}"
+                    Padding="12,8"
+                    StrokeThickness="0"
+                    StrokeShape="RoundRectangle 10"
+                    BackgroundColor="{AppThemeBinding Light=#FDECEA, Dark=#5C1F1A}">
+                <Grid ColumnDefinitions="*, Auto" ColumnSpacing="8">
+                    <Label Text="{Binding ErrorMessage}"
+                           TextColor="{AppThemeBinding Light=#B3261E, Dark=#F2B8B5}"
+                           VerticalOptions="Center"
+                           AutomationId="FilterErrorLabel" />
+                    <Button Grid.Column="1"
+                            Text="Thử lại"
+                            Command="{Binding SearchNowCommand}"
+                            FontSize="12"
+                            HeightRequest="32"
+                            Padding="12,0"
+                            CornerRadius="16"
+                            AutomationId="FilterRetryButton" />
+                </Grid>
+            </Border>
+        </VerticalStackLayout>
+
+        <!-- ============================== RESULTS (AC2) ============================== -->
+        <Grid Grid.Row="2">
+            <VerticalStackLayout IsVisible="{Binding ShowEmptyState}"
+                                 HorizontalOptions="Center"
+                                 VerticalOptions="Center"
+                                 Spacing="12"
+                                 Padding="30"
+                                 AutomationId="FilterEmptyState">
+                <Label Text="Không có phòng nào khớp bộ lọc"
+                       Style="{StaticResource Title3}"
+                       FontAttributes="Bold"
+                       HorizontalTextAlignment="Center" />
+                <Label Text="Hãy nới khoảng giá, diện tích hoặc khoảng cách, hoặc xoá bớt bộ lọc."
+                       FontSize="14"
+                       TextColor="{AppThemeBinding Light={StaticResource Gray500}, Dark={StaticResource Gray400}}"
+                       HorizontalTextAlignment="Center" />
+                <Button Text="Xoá bộ lọc"
+                        Command="{Binding ClearFiltersCommand}"
+                        IsVisible="{Binding HasActiveFilters}"
+                        BackgroundColor="{StaticResource Primary}"
+                        TextColor="{StaticResource White}"
+                        CornerRadius="20"
+                        HeightRequest="40"
+                        Padding="20,0"
+                        HorizontalOptions="Center" />
+            </VerticalStackLayout>
+
+            <CollectionView ItemsSource="{Binding Results}"
+                            IsVisible="{Binding ShowEmptyState, Converter={StaticResource InvertedBoolConverter}}"
+                            SelectionMode="None"
+                            Margin="16,8,16,16"
+                            AutomationId="FilterResultsList">
+                <CollectionView.ItemsLayout>
+                    <LinearItemsLayout Orientation="Vertical" ItemSpacing="12" />
+                </CollectionView.ItemsLayout>
+                <CollectionView.ItemTemplate>
+                    <DataTemplate x:DataType="models:RoomListing">
+                        <!-- RoomCardView's own tap is bound to RoomListPageModel; the transparent layer on top
+                             takes the tap here and opens the room detail (room-detail?roomId={id}). -->
+                        <Grid>
+                            <controls:RoomCardView />
+                            <ContentView BackgroundColor="Transparent">
+                                <ContentView.GestureRecognizers>
+                                    <TapGestureRecognizer
+                                        Command="{Binding Source={RelativeSource AncestorType={x:Type rooms:RoomFilterPageModel}}, Path=OpenRoomCommand, x:DataType=rooms:RoomFilterPageModel}"
+                                        CommandParameter="{Binding .}" />
+                                </ContentView.GestureRecognizers>
+                            </ContentView>
+                        </Grid>
+                    </DataTemplate>
+                </CollectionView.ItemTemplate>
+            </CollectionView>
+        </Grid>
+
+    </Grid>
+
+</ContentPage>
