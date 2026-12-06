@@ -119,12 +119,14 @@ public class LocalizedStringsTests
         Assert.That(LocalizedStrings.Instance["RoomDetail_ActionZaloDescription"], Is.EqualTo("Contact landlord on Zalo"));
         Assert.That(LocalizedStrings.Instance["RoomDetail_ActionMessageDescription"], Is.EqualTo("Send in-app message to landlord"));
         Assert.That(LocalizedStrings.Instance["RoomDetail_SignInToContactDescription"], Is.EqualTo("Sign in to contact landlord"));
+        Assert.That(LocalizedStrings.Instance["Notification_ChannelName"], Is.EqualTo("RoomToRentRadar Notifications"));
 
         LocalizedStrings.Instance.SetCulture(new CultureInfo("vi-VN"));
         Assert.That(LocalizedStrings.Instance["RoomDetail_ActionCallDescription"], Is.EqualTo("Gọi cho chủ trọ"));
         Assert.That(LocalizedStrings.Instance["RoomDetail_ActionZaloDescription"], Is.EqualTo("Liên hệ chủ trọ qua Zalo"));
         Assert.That(LocalizedStrings.Instance["RoomDetail_ActionMessageDescription"], Is.EqualTo("Nhắn tin trong ứng dụng cho chủ trọ"));
         Assert.That(LocalizedStrings.Instance["RoomDetail_SignInToContactDescription"], Is.EqualTo("Đăng nhập để liên hệ chủ trọ"));
+        Assert.That(LocalizedStrings.Instance["Notification_ChannelName"], Is.EqualTo("Thông báo RoomToRentRadar"));
     }
 
     [Test]

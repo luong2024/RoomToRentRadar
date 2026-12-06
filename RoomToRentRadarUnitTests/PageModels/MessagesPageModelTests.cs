@@ -276,4 +276,30 @@ public class MessagesPageModelTests
             Assert.That(vm.Conversations[0].PreviewText, Is.EqualTo(AppResources.GetString("Chat_NoMessagesYet", CultureInfo.GetCultureInfo("vi-VN"))));
         });
     }
+
+    [Test]
+    public async Task LoadMoreAsync_SubsequentRefreshFailure_PreservesPageTwoUnreadCount()
+    {
+        _gateway.ListMyConversationsAsync(1, 20, Arg.Any<CancellationToken>())
+            .Returns(new PagedResult<ConversationDto>([Conversation("a", lastAtUtc: Now, unread: 1)], 40, 1, 20));
+        _gateway.ListMyConversationsAsync(2, 20, Arg.Any<CancellationToken>())
+            .Returns(new PagedResult<ConversationDto>([Conversation("b", lastAtUtc: Now.AddMinutes(-10), unread: 2)], 40, 2, 20));
+
+        var vm = NewVm();
+        await vm.AppearAsync();
+        await vm.LoadMoreCommand.ExecuteAsync(null);
+
+        _gateway.ListMyConversationsAsync(1, 20, Arg.Any<CancellationToken>())
+            .Throws(new ApiException("boom", System.Net.HttpStatusCode.InternalServerError, "INTERNAL_ERROR"));
+
+        await vm.AppearAsync();
+
+        var pageTwoRow = vm.Conversations.Single(c => c.Id == "b");
+        Assert.Multiple(() =>
+        {
+            Assert.That(pageTwoRow.UnreadCount, Is.EqualTo(2));
+            Assert.That(pageTwoRow.HasUnread, Is.True);
+            Assert.That(_unread.TotalUnread, Is.EqualTo(3));
+        });
+    }
 }

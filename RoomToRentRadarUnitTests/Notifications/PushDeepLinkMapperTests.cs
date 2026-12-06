@@ -48,4 +48,22 @@ public class PushDeepLinkMapperTests
     {
         Assert.That(PushDeepLinkMapper.TryBuildRoute(targetType, targetId), Is.Null);
     }
+
+    [TestCase("room/detail?roomId=room-1", false, "room/detail?roomId=room-1")]
+    [TestCase("room/detail?roomId=room-1&campusId=ICTU", false, "room/detail?roomId=room-1&campusId=ICTU")]
+    [TestCase("chat/conversation?id=conv-1", false, null)]
+    [TestCase("saved-searches", false, null)]
+    [TestCase("chat/conversation?id=conv-1", true, "chat/conversation?id=conv-1")]
+    [TestCase("saved-searches", true, "saved-searches")]
+    [TestCase("  ", true, null)]
+    [TestCase(null, false, null)]
+    public void ResolvePendingRouteForSession_FiltersAuthOnlyRoutesForGuests(
+        string? pendingRoute,
+        bool isSignedIn,
+        string? expectedRoute)
+    {
+        var resolved = PushDeepLinkMapper.ResolvePendingRouteForSession(pendingRoute, isSignedIn);
+
+        Assert.That(resolved, Is.EqualTo(expectedRoute));
+    }
 }
