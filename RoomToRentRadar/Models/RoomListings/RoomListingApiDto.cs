@@ -22,7 +22,7 @@ public sealed class RoomListingApiDto
 
     public double? Area { get; set; }
 
-    public double DistanceToCampusKm { get; set; }
+    public double? DistanceToCampusKm { get; set; }
 
     public bool IsVerified { get; set; }
 
@@ -39,4 +39,6 @@ public sealed class RoomListingApiDto
     public string? District { get; set; }
 
     public List<string>? Amenities { get; set; }
+
+    public DateTimeOffset? CreatedAt { get; set; }
 }

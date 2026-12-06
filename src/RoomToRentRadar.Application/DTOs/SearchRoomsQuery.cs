@@ -2,6 +2,9 @@ namespace RoomToRentRadar.Application.DTOs;
 
 public record SearchRoomsQuery
 {
+    public const int DefaultPageSize = 20;
+    public const int MaxPageSize = 100;
+
     public decimal? MinPrice { get; init; }
     public decimal? MaxPrice { get; init; }
     public double? MinArea { get; init; }
@@ -13,8 +16,10 @@ public record SearchRoomsQuery
     public double? RadiusInKm { get; init; }
     public string? SortBy { get; init; }
     public IReadOnlyList<string>? Amenities { get; init; }
+    public string? CampusId { get; init; }
+    public string? SortOrder { get; init; }
     public int PageNumber { get; init; } = 1;
-    public int PageSize { get; init; } = 10;
+    public int PageSize { get; init; } = DefaultPageSize;
 
     public SearchRoomsQuery()
     {
@@ -31,7 +36,7 @@ public record SearchRoomsQuery
         double? longitude = null,
         double? radiusInKm = null,
         int pageNumber = 1,
-        int pageSize = 10,
+        int pageSize = DefaultPageSize,
         string? sortBy = null,
         IReadOnlyList<string>? amenities = null)
     {

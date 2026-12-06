@@ -1,6 +1,7 @@
 using System.Globalization;
 using System.Net.Http;
 using System.Text.Json;
+using Microsoft.Extensions.Logging;
 using RoomToRentRadar.Infrastructure.Api;
 
 namespace RoomToRentRadar.Services.RoomDetails;
@@ -13,7 +14,7 @@ public interface ITravelTimeService
         double destinationLatitude, double destinationLongitude, CancellationToken cancellationToken = default);
 }
 
-public sealed class TravelTimeService(IApiClient apiClient) : ITravelTimeService
+public sealed class TravelTimeService(IApiClient apiClient, ILogger<TravelTimeService>? logger = null) : ITravelTimeService
 {
     private sealed class RouteResponse
     {
@@ -35,16 +36,26 @@ public sealed class TravelTimeService(IApiClient apiClient) : ITravelTimeService
                 return new TravelInfo(response.DistanceKm, response.DurationMinutes, false);
         }
         catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested) { throw; }
-        catch (Exception ex) when (ex is HttpRequestException or OperationCanceledException or JsonException or NotSupportedException) { }
+        catch (Exception ex) when (ex is HttpRequestException or OperationCanceledException or JsonException or NotSupportedException)
+        {
+            logger?.LogWarning(ex, "Routing request failed; using straight-line distance.");
+        }
 
         cancellationToken.ThrowIfCancellationRequested();
+        return new TravelInfo(CalculateHaversineDistanceKm(latitude!.Value, longitude!.Value,
+            destinationLatitude, destinationLongitude), null, true);
+    }
+
+    private static double CalculateHaversineDistanceKm(double latitude, double longitude,
+        double destinationLatitude, double destinationLongitude)
+    {
         const double radius = 6371;
         static double Radians(double degrees) => degrees * Math.PI / 180;
-        var dLat = Radians(destinationLatitude - latitude!.Value);
-        var dLon = Radians(destinationLongitude - longitude!.Value);
-        var a = Math.Pow(Math.Sin(dLat / 2), 2) + Math.Cos(Radians(latitude.Value)) *
+        var dLat = Radians(destinationLatitude - latitude);
+        var dLon = Radians(destinationLongitude - longitude);
+        var a = Math.Pow(Math.Sin(dLat / 2), 2) + Math.Cos(Radians(latitude)) *
             Math.Cos(Radians(destinationLatitude)) * Math.Pow(Math.Sin(dLon / 2), 2);
-        return new TravelInfo(2 * radius * Math.Asin(Math.Sqrt(Math.Clamp(a, 0, 1))), null, true);
+        return 2 * radius * Math.Asin(Math.Sqrt(Math.Clamp(a, 0, 1)));
     }
 
     private static bool Valid(double? latitude, double? longitude) =>

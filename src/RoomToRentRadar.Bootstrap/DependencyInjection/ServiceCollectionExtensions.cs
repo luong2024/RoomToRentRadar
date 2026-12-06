@@ -189,6 +189,19 @@ public static class ServiceCollectionExtensions
                 limiterOptions,
                 RateLimitingPolicies.Routing,
                 options => (options.RoutingPermitLimit, options.RoutingWindowSeconds, 60, 60));
+
+            AddFixedWindowPolicy(
+                limiterOptions,
+                RateLimitingPolicies.ListingReports,
+                options => (options.ListingReportPermitLimit, options.ListingReportWindowSeconds, 10, 60),
+                httpContext =>
+                {
+                    var userId = httpContext.User.FindFirst(System.Security.Claims.ClaimTypes.NameIdentifier)?.Value
+                        ?? httpContext.User.FindFirst("sub")?.Value;
+                    return !string.IsNullOrWhiteSpace(userId)
+                        ? $"user:{userId}"
+                        : httpContext.Connection.RemoteIpAddress?.ToString() ?? "local-client";
+                });
         });
 
         services
@@ -201,7 +214,8 @@ public static class ServiceCollectionExtensions
     private static void AddFixedWindowPolicy(
         Microsoft.AspNetCore.RateLimiting.RateLimiterOptions limiterOptions,
         string policyName,
-        Func<RateLimitingOptions, (int PermitLimit, int WindowSeconds, int DefaultPermitLimit, int DefaultWindowSeconds)> selector)
+        Func<RateLimitingOptions, (int PermitLimit, int WindowSeconds, int DefaultPermitLimit, int DefaultWindowSeconds)> selector,
+        Func<HttpContext, string>? partitionKeySelector = null)
     {
         limiterOptions.AddPolicy(policyName, httpContext =>
         {
@@ -212,7 +226,9 @@ public static class ServiceCollectionExtensions
             var (rawPermitLimit, rawWindowSeconds, defaultPermitLimit, defaultWindowSeconds) = selector(rateOptions);
             var permitLimit = rawPermitLimit > 0 ? rawPermitLimit : defaultPermitLimit;
             var windowSeconds = rawWindowSeconds > 0 ? rawWindowSeconds : defaultWindowSeconds;
-            var partitionKey = httpContext.Connection.RemoteIpAddress?.ToString() ?? "local-client";
+            var partitionKey = partitionKeySelector is not null
+                ? partitionKeySelector(httpContext)
+                : httpContext.Connection.RemoteIpAddress?.ToString() ?? "local-client";
 
             return RateLimitPartition.GetFixedWindowLimiter(
                 partitionKey,

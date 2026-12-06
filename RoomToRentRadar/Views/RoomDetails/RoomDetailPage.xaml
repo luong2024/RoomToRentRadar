@@ -47,7 +47,7 @@
                         <Label
                             FontAttributes="Bold"
                             FontSize="13"
-                            Text="Listings"
+                            Text="{loc:Translate G4_Room_0}"
                             TextColor="{AppThemeBinding Light={StaticResource TextPrimarySlate}, Dark={StaticResource TextPrimarySlateDark}}"
                             VerticalOptions="Center" />
                     </HorizontalStackLayout>
@@ -89,7 +89,7 @@
                         <Label
                             FontAttributes="Bold"
                             FontSize="12.5"
-                            Text="Report"
+                            Text="{loc:Translate G4_Room_1}"
                             TextColor="{AppThemeBinding Light={StaticResource TextPrimarySlate}, Dark={StaticResource TextPrimarySlateDark}}"
                             VerticalOptions="Center">
                             <Label.Triggers>
@@ -150,7 +150,7 @@
                             Margin="0,8,0,0"
                             Padding="20,10"
                             TextColor="White"
-                            Text="Back to room listings" />
+                            Text="{loc:Translate G4_Room_2}" />
                         <Button
                             BackgroundColor="{AppThemeBinding Light={StaticResource PrimaryBrand}, Dark={StaticResource PrimaryBrandDark}}"
                             Command="{Binding LoadRoomDetailsCommand}"
@@ -161,7 +161,7 @@
                             Margin="0,8,0,0"
                             Padding="20,10"
                             TextColor="White"
-                            Text="Retry" />
+                            Text="{loc:Translate G4_Room_3}" />
                     </VerticalStackLayout>
                 </Border>
 
@@ -271,7 +271,7 @@
                                             <Label
                                                 FontAttributes="Bold"
                                                 FontSize="12"
-                                                Text="360° View"
+                                                Text="{loc:Translate G4_Room_4}"
                                                 TextColor="White"
                                                 VerticalOptions="Center" />
                                         </HorizontalStackLayout>
@@ -335,7 +335,7 @@
                                         <Label
                                             FontAttributes="Bold"
                                             FontSize="12"
-                                            Text="100% Verified"
+                                            Text="{loc:Translate G4_Room_5}"
                                             TextColor="{AppThemeBinding Light={StaticResource VerifiedBadgeText}, Dark={StaticResource VerifiedBadgeTextDark}}"
                                             VerticalOptions="Center" />
                                     </HorizontalStackLayout>
@@ -502,7 +502,7 @@
                                         <Label
                                             FontAttributes="Bold"
                                             FontSize="12.5"
-                                            Text="{Binding Room.RatingDisplay}"
+                                            Text="{Binding RoomRatingDisplay}"
                                             TextColor="{AppThemeBinding Light={StaticResource TextPrimarySlate}, Dark={StaticResource TextPrimarySlateDark}}"
                                             VerticalOptions="Center" />
                                     </HorizontalStackLayout>
@@ -534,11 +534,11 @@
                             <BoxView HeightRequest="1" Color="{AppThemeBinding Light={StaticResource BorderSubtle}, Dark={StaticResource BorderSubtleDark}}" />
 
                             <VerticalStackLayout Spacing="8" IsVisible="{Binding IsAvailable}">
-                                <Label Text="Travel information" FontAttributes="Bold" FontSize="16"
+                                <Label Text="{loc:Translate G4_Room_6}" FontAttributes="Bold" FontSize="16"
                                        TextColor="{AppThemeBinding Light={StaticResource TextPrimarySlate}, Dark={StaticResource TextPrimarySlateDark}}" />
-                                <Label Text="Search for a place, then tap the map to choose a destination." FontSize="12"
+                                <Label Text="{loc:Translate G4_Room_7}" FontSize="12"
                                        TextColor="{AppThemeBinding Light={StaticResource TextSecondarySlate}, Dark={StaticResource TextSecondarySlateDark}}" />
-                                <SearchBar x:Name="DestinationSearch" Placeholder="Search for a place" SearchButtonPressed="OnDestinationSearch" />
+                                <SearchBar x:Name="DestinationSearch" Placeholder="{loc:Translate G4_Room_8}" SearchButtonPressed="OnDestinationSearch" />
                                 <ContentView x:Name="DestinationMapHost" HeightRequest="280" />
                                 <Label x:Name="MapStatus" FontSize="12" TextColor="{AppThemeBinding Light={StaticResource TextMutedSlate}, Dark={StaticResource TextMutedSlateDark}}" />
                                 <Label Text="{Binding DestinationCoordinates}" FontSize="12" TextColor="{AppThemeBinding Light={StaticResource TextSecondarySlate}, Dark={StaticResource TextSecondarySlateDark}}" />
@@ -556,18 +556,18 @@
                                 <VerticalStackLayout Grid.Column="0" Spacing="3">
                                     <Label
                                         FontSize="12"
-                                        Text="MONTHLY RENT"
+                                        Text="{loc:Translate G4_Room_9}"
                                         TextColor="{AppThemeBinding Light={StaticResource TextMutedSlate}, Dark={StaticResource TextMutedSlateDark}}" />
                                     <HorizontalStackLayout Spacing="6" VerticalOptions="End">
                                         <Label
                                             FontAttributes="Bold"
                                             FontSize="22"
-                                            Text="{Binding Room.FormattedPrice}"
+                                            Text="{Binding RoomPriceDisplay}"
                                             TextColor="{StaticResource AccentHighlight}" />
                                     </HorizontalStackLayout>
                                     <Label
                                         FontSize="12.5"
-                                        Text="{Binding Room.FormattedDeposit, StringFormat='Deposit: {0}'}"
+                                        Text="{Binding RoomDepositDisplay}"
                                         TextColor="{AppThemeBinding Light={StaticResource TextSecondarySlate}, Dark={StaticResource TextSecondarySlateDark}}" />
                                 </VerticalStackLayout>
 
@@ -581,7 +581,7 @@
                                             VerticalOptions="Center" />
                                         <Label
                                             FontSize="12"
-                                            Text="{Binding Room.FormattedLastUpdated}"
+                                            Text="{Binding RoomUpdatedDisplay}"
                                             TextColor="{AppThemeBinding Light={StaticResource TextMutedSlate}, Dark={StaticResource TextMutedSlateDark}}"
                                             VerticalOptions="Center" />
                                     </HorizontalStackLayout>
@@ -697,7 +697,7 @@
                                         <Label
                                             FontSize="11"
                                             HorizontalOptions="Center"
-                                            Text="Area"
+                                            Text="{loc:Translate G4_Room_10}"
                                             TextColor="{AppThemeBinding Light={StaticResource TextMutedSlate}, Dark={StaticResource TextMutedSlateDark}}" />
                                     </VerticalStackLayout>
                                 </Border>
@@ -726,7 +726,7 @@
                                         <Label
                                             FontSize="11"
                                             HorizontalOptions="Center"
-                                            Text="Room type"
+                                            Text="{loc:Translate G4_Room_11}"
                                             TextColor="{AppThemeBinding Light={StaticResource TextMutedSlate}, Dark={StaticResource TextMutedSlateDark}}" />
                                     </VerticalStackLayout>
                                 </Border>
@@ -750,12 +750,12 @@
                                             FontAttributes="Bold"
                                             FontSize="13"
                                             HorizontalOptions="Center"
-                                            Text="{Binding Room.Bedrooms, StringFormat='{0} bedrooms'}"
+                                            Text="{Binding RoomBedroomsDisplay}"
                                             TextColor="{AppThemeBinding Light={StaticResource TextPrimarySlate}, Dark={StaticResource TextPrimarySlateDark}}" />
                                         <Label
                                             FontSize="11"
                                             HorizontalOptions="Center"
-                                            Text="Bedrooms"
+                                            Text="{loc:Translate G4_Room_12}"
                                             TextColor="{AppThemeBinding Light={StaticResource TextMutedSlate}, Dark={StaticResource TextMutedSlateDark}}" />
                                     </VerticalStackLayout>
                                 </Border>
@@ -779,12 +779,12 @@
                                             FontAttributes="Bold"
                                             FontSize="13"
                                             HorizontalOptions="Center"
-                                            Text="{Binding Room.Bathrooms, StringFormat='{0} bathrooms'}"
+                                            Text="{Binding RoomBathroomsDisplay}"
                                             TextColor="{AppThemeBinding Light={StaticResource TextPrimarySlate}, Dark={StaticResource TextPrimarySlateDark}}" />
                                         <Label
                                             FontSize="11"
                                             HorizontalOptions="Center"
-                                            Text="Bathrooms"
+                                            Text="{loc:Translate G4_Room_13}"
                                             TextColor="{AppThemeBinding Light={StaticResource TextMutedSlate}, Dark={StaticResource TextMutedSlateDark}}" />
                                     </VerticalStackLayout>
                                 </Border>
@@ -803,7 +803,7 @@
                             <Label
                                 FontAttributes="Bold"
                                 FontSize="16"
-                                Text="Description"
+                                Text="{loc:Translate G4_Room_14}"
                                 TextColor="{AppThemeBinding Light={StaticResource TextPrimarySlate}, Dark={StaticResource TextPrimarySlateDark}}" />
                             <Label
                                 FontSize="13.5"
@@ -824,7 +824,7 @@
                             <Label
                                 FontAttributes="Bold"
                                 FontSize="16"
-                                Text="Amenities"
+                                Text="{loc:Translate G4_Room_15}"
                                 TextColor="{AppThemeBinding Light={StaticResource TextPrimarySlate}, Dark={StaticResource TextPrimarySlateDark}}" />
 
                             <FlexLayout
@@ -876,7 +876,7 @@
                                     <Label
                                         FontAttributes="Bold"
                                         FontSize="16"
-                                        Text="House rules"
+                                        Text="{loc:Translate G4_Room_16}"
                                         TextColor="{AppThemeBinding Light={StaticResource TextPrimarySlate}, Dark={StaticResource TextPrimarySlateDark}}" />
                                     <Label
                                         FontSize="12"
@@ -1126,7 +1126,7 @@
                                 <Label
                                     FontAttributes="Bold"
                                     FontSize="14.5"
-                                    Text="{Binding Room.LandlordName}"
+                                    Text="{Binding LandlordNameDisplay}"
                                     TextColor="{AppThemeBinding Light={StaticResource TextPrimarySlate}, Dark={StaticResource TextPrimarySlateDark}}" />
                                 <Label
                                     FontSize="13"
@@ -1146,7 +1146,7 @@
                                 IsEnabled="{Binding CanCallLandlord}"
                                 Padding="14,0"
                                 TextColor="White"
-                                Text="Call landlord" />
+                                Text="{loc:Translate G4_Room_17}" />
                         </Grid>
                     </Border>
 
@@ -1156,11 +1156,11 @@
                             <Label
                                 FontAttributes="Bold"
                                 FontSize="18"
-                                Text="Similar rooms near ICTU"
+                                Text="{loc:Translate G4_Room_18}"
                                 TextColor="{AppThemeBinding Light={StaticResource TextPrimarySlate}, Dark={StaticResource TextPrimarySlateDark}}" />
                             <Label
                                 FontSize="13"
-                                Text="Available alternatives in a similar price range and area"
+                                Text="{loc:Translate G4_Room_19}"
                                 TextColor="{AppThemeBinding Light={StaticResource TextMutedSlate}, Dark={StaticResource TextMutedSlateDark}}" />
                         </VerticalStackLayout>
 
@@ -1255,16 +1255,16 @@
                 <VerticalStackLayout Grid.Column="0" Spacing="2" VerticalOptions="Center">
                     <Label
                         FontSize="11.5"
-                        Text="INITIAL PAYMENT"
+                        Text="{loc:Translate G4_Room_20}"
                         TextColor="{AppThemeBinding Light={StaticResource TextMutedSlate}, Dark={StaticResource TextMutedSlateDark}}" />
                     <Label
                         FontAttributes="Bold"
                         FontSize="18"
-                        Text="{Binding Room.FormattedTotalPackage}"
+                        Text="{Binding RoomTotalDisplay}"
                         TextColor="{StaticResource AccentHighlight}" />
                     <Label
                         FontSize="11"
-                        Text="(Room rent + deposit)"
+                        Text="{loc:Translate G4_Room_21}"
                         TextColor="{AppThemeBinding Light={StaticResource TextMutedSlate}, Dark={StaticResource TextMutedSlateDark}}" />
                 </VerticalStackLayout>
 
@@ -1280,16 +1280,7 @@
                     IsEnabled="{Binding CanBookOrContact}"
                     Padding="22,0"
                     TextColor="White"
-                    Text="{Binding CanBookOrContact, Converter={x:Null}, StringFormat='{0}'}">
-                    <Button.Triggers>
-                        <DataTrigger Binding="{Binding CanBookOrContact}" TargetType="Button" Value="True">
-                            <Setter Property="Text" Value="Schedule a viewing" />
-                        </DataTrigger>
-                        <DataTrigger Binding="{Binding CanBookOrContact}" TargetType="Button" Value="False">
-                            <Setter Property="Text" Value="Room unavailable" />
-                        </DataTrigger>
-                    </Button.Triggers>
-                </Button>
+                    Text="{Binding BookButtonText}" />
             </Grid>
         </Border>
 

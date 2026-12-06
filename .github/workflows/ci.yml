@@ -196,7 +196,6 @@ jobs:
 
           dotnet test RoomToRentRadarUIAppiumTests/RoomToRentRadarUIAppiumTests.csproj \
             --configuration Release \
-            --no-build \
             --logger "trx;LogFileName=maui-ui-appium-tests.trx" \
             --collect:"XPlat Code Coverage" \
             --results-directory ./TestResults/MauiClient

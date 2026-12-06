@@ -324,6 +324,11 @@ public class CosmosRoomRepository : IRoomRepository
             "(NOT IS_DEFINED(c.isDeleted) OR c.isDeleted = false)"
         };
 
+        if (!string.IsNullOrWhiteSpace(query.CampusId))
+        {
+            whereClauses.Add("c.campusId = @campusId");
+        }
+
         if (query.MinPrice.HasValue)
         {
             whereClauses.Add("c.price >= @minPrice");
@@ -398,7 +403,7 @@ public class CosmosRoomRepository : IRoomRepository
 
         // Paged items query across partitions
         var pageNumber = Math.Max(1, query.PageNumber);
-        var pageSize = Math.Clamp(query.PageSize <= 0 ? 10 : query.PageSize, 1, 50);
+        var pageSize = Math.Clamp(query.PageSize <= 0 ? SearchRoomsQuery.DefaultPageSize : query.PageSize, 1, SearchRoomsQuery.MaxPageSize);
         long rawOffset = ((long)pageNumber - 1) * pageSize;
 
         if (rawOffset >= totalCount || rawOffset > int.MaxValue)
@@ -408,28 +413,16 @@ public class CosmosRoomRepository : IRoomRepository
 
         var offset = (int)rawOffset;
 
-        var normalizedSort = query.SortBy?.Trim().ToLowerInvariant();
-        var orderByClause = normalizedSort switch
+        if (RoomDistanceOrdering.IsRequested(query))
         {
-            "priceasc" or "price_asc" => "ORDER BY c.price ASC, c.id ASC",
-            "pricedesc" or "price_desc" => "ORDER BY c.price DESC, c.id DESC",
-            "distanceasc" or "distance_asc" when query.Latitude.HasValue && query.Longitude.HasValue =>
-                "ORDER BY ST_DISTANCE(c.location, @location) ASC",
-            "newest" => "ORDER BY c.createdAt DESC, c.id DESC",
-            _ => "ORDER BY c.id ASC"
-        };
+            var page = await ReadDistancePageAsync(query, whereSql, offset, pageSize, ct);
+            return (page, totalCount);
+        }
 
-        var itemsSql = $"SELECT * FROM c WHERE {whereSql} {orderByClause} OFFSET @offset LIMIT @limit";
-        var itemsQueryDef = new QueryDefinition(itemsSql);
-        itemsQueryDef = BindParameters(itemsQueryDef, query);
-        itemsQueryDef = itemsQueryDef.WithParameter("@offset", offset);
-        itemsQueryDef = itemsQueryDef.WithParameter("@limit", pageSize);
-
-        var itemsRequestOptions = new QueryRequestOptions
-        {
-            MaxItemCount = pageSize
-        };
-
+        var itemsSql = $"SELECT * FROM c WHERE {whereSql} {BuildOrderByClause(query)} OFFSET @offset LIMIT @limit";
+        var itemsQueryDef = BindParameters(new QueryDefinition(itemsSql), query)
+            .WithParameter("@offset", offset).WithParameter("@limit", pageSize);
+        var itemsRequestOptions = new QueryRequestOptions { MaxItemCount = pageSize };
         var items = new List<Room>();
         using var itemsIterator = _container.GetItemQueryIterator<RoomDocument>(itemsQueryDef, requestOptions: itemsRequestOptions);
         while (itemsIterator.HasMoreResults)
@@ -444,8 +437,69 @@ public class CosmosRoomRepository : IRoomRepository
         return (items, totalCount);
     }
 
+    private async Task<IReadOnlyList<Room>> ReadDistancePageAsync(
+        SearchRoomsQuery query, string whereSql, int offset, int pageSize, CancellationToken ct)
+    {
+        var origin = new GeoLocation(query.Latitude!.Value, query.Longitude!.Value);
+        var descending = query.SortBy!.Trim().EndsWith("desc", StringComparison.OrdinalIgnoreCase);
+        var comparer = Comparer<(double Distance, string Id)>.Create((a, b) =>
+        {
+            var distance = a.Distance.CompareTo(b.Distance);
+            return distance != 0 ? distance : StringComparer.Ordinal.Compare(a.Id, b.Id);
+        });
+        var best = new SortedSet<(double Distance, string Id)>(comparer);
+        // Older documents can store coordinates only in a GeoJSON point.
+        var projection = BindParameters(new QueryDefinition(
+            $"SELECT c.id, c.latitude, c.longitude, IIF(IS_DEFINED(c.location), c.location, c.Location) AS location FROM c WHERE {whereSql}"), query);
+        using var coordinates = _container.GetItemQueryIterator<RoomDocument>(projection);
+        while (coordinates.HasMoreResults)
+        {
+            foreach (var row in await coordinates.ReadNextAsync(ct))
+            {
+                var location = row.ToDomain().GetLocation();
+                best.Add((RoomDistanceOrdering.SortKey(origin, location, descending), row.Id));
+                if (best.Count > (long)offset + pageSize) best.Remove(best.Max);
+            }
+        }
+
+        var ids = best.Skip(offset).Select(entry => entry.Id).ToArray();
+        if (ids.Length == 0) return [];
+
+        var details = BindParameters(new QueryDefinition(
+            $"SELECT * FROM c WHERE ARRAY_CONTAINS(@ids, c.id) AND {whereSql}"), query)
+            .WithParameter("@ids", ids);
+        using var iterator = _container.GetItemQueryIterator<RoomDocument>(details,
+            requestOptions: new QueryRequestOptions { MaxItemCount = ids.Length });
+        var rooms = new Dictionary<string, Room>(StringComparer.Ordinal);
+        while (iterator.HasMoreResults)
+        {
+            foreach (var doc in await iterator.ReadNextAsync(ct)) rooms.Add(doc.Id, doc.ToDomain());
+        }
+
+        return ids.Where(rooms.ContainsKey).Select(id => rooms[id]).ToList();
+    }
+
+    internal static string BuildOrderByClause(SearchRoomsQuery query)
+    {
+        var normalizedSort = query.SortBy?.Trim().ToLowerInvariant();
+        return normalizedSort switch
+        {
+            "priceasc" or "price_asc" => "ORDER BY c.price ASC, c.id ASC",
+            "pricedesc" or "price_desc" => "ORDER BY c.price DESC, c.id ASC",
+            "areaasc" or "area_asc" => "ORDER BY c.area ASC, c.id ASC",
+            "areadesc" or "area_desc" => "ORDER BY c.area DESC, c.id ASC",
+            "newest" => "ORDER BY c.createdAt DESC, c.id DESC",
+            _ => "ORDER BY c.id ASC"
+        };
+    }
+
     private static QueryDefinition BindParameters(QueryDefinition queryDef, SearchRoomsQuery query)
     {
+        if (!string.IsNullOrWhiteSpace(query.CampusId))
+        {
+            queryDef = queryDef.WithParameter("@campusId", query.CampusId.Trim());
+        }
+
         if (query.MinPrice.HasValue)
         {
             queryDef = queryDef.WithParameter("@minPrice", query.MinPrice.Value);
