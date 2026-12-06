@@ -54,29 +54,6 @@
             </Border>
         </DataTemplate>
 
-        <DataTemplate x:Key="ProfileVerificationTemplate" x:DataType="models:ProfileVerificationItem">
-            <Grid ColumnDefinitions="*,Auto" Padding="0,7" ColumnSpacing="10">
-                <Label Text="{Binding Title}" FontFamily="FontMedium" FontSize="13.5" VerticalOptions="Center" />
-                <Border Grid.Column="1" IsVisible="{Binding IsVerified}" Padding="10,3" StrokeThickness="0"
-                        StrokeShape="RoundRectangle 10" VerticalOptions="Center"
-                        BackgroundColor="{AppThemeBinding Light={StaticResource AvailableBg}, Dark={StaticResource AvailableBgDark}}">
-                    <Label Text="Đã xác thực" FontFamily="FontSemiBold" FontSize="10.5"
-                           TextColor="{AppThemeBinding Light={StaticResource Available}, Dark={StaticResource AvailableDark}}" />
-                </Border>
-                <Border Grid.Column="1" IsVisible="{Binding IsPending}" Padding="10,3" StrokeThickness="0"
-                        StrokeShape="RoundRectangle 10" VerticalOptions="Center"
-                        BackgroundColor="{AppThemeBinding Light={StaticResource WarmSoft}, Dark={StaticResource WarmSoftDark}}">
-                    <Label Text="Đang chờ duyệt" FontFamily="FontSemiBold" FontSize="10.5"
-                           TextColor="{AppThemeBinding Light={StaticResource WarmAccent}, Dark=#F2C48F}" />
-                </Border>
-                <Border Grid.Column="1" IsVisible="{Binding IsUnverified}" Padding="10,3" StrokeThickness="0"
-                        StrokeShape="RoundRectangle 10" VerticalOptions="Center"
-                        BackgroundColor="{AppThemeBinding Light={StaticResource SoftSurface}, Dark={StaticResource SoftSurfaceDark}}">
-                    <Label Text="Chưa xác thực" FontFamily="FontSemiBold" FontSize="10.5"
-                           TextColor="{AppThemeBinding Light={StaticResource Muted}, Dark={StaticResource MutedDark}}" />
-                </Border>
-            </Grid>
-        </DataTemplate>
     </ContentPage.Resources>
 
     <Grid>
@@ -291,10 +268,7 @@
                                     <Label Grid.Column="1" Text="Xác minh tài khoản" Style="{StaticResource SectionTitle}"
                                            FontSize="16" VerticalOptions="Center" />
                                 </Grid>
-                                <VerticalStackLayout BindableLayout.ItemsSource="{Binding VerificationItems}"
-                                                     BindableLayout.ItemTemplate="{StaticResource ProfileVerificationTemplate}"
-                                                     Spacing="0" />
-                                <Label Text="Tài liệu xác minh không hiển thị công khai."
+                                <Label Text="Tính năng xác minh danh tính chưa được hỗ trợ."
                                        Style="{StaticResource Caption}" FontSize="11.5" Margin="0,4,0,0" />
                             </VerticalStackLayout>
                         </Border>
@@ -344,7 +318,7 @@
                                 <VerticalStackLayout BindableLayout.ItemsSource="{Binding ReputationRows}"
                                                      BindableLayout.ItemTemplate="{StaticResource ProfileInfoRowTemplate}"
                                                      Spacing="0" />
-                                <Label Text="Chưa có đánh giá nào." Style="{StaticResource Caption}" FontSize="12.5" />
+                                <Label Text="Tính năng đánh giá chưa được hỗ trợ." Style="{StaticResource Caption}" FontSize="12.5" />
                             </VerticalStackLayout>
                         </Border>
 

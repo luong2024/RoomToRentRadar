@@ -70,24 +70,24 @@ public static class ProfileDetailsValidator
         }
 
         command = new UpdateProfileDetailsCommand(
-            ProfileLimits.NormalizePhone(request.Phone),
-            dateOfBirth,
-            gender,
-            university,
-            major,
-            academicYear,
-            budget,
-            preferredLocation,
-            roomType,
-            request.MoveInDate?.Date,
-            rentalDuration,
-            occupants,
-            genderPreference,
-            request.HasPets,
-            request.IsSmoker,
-            introduction,
-            businessName,
-            contactAddress);
+            Phone: ProfileLimits.NormalizePhone(request.Phone),
+            DateOfBirth: dateOfBirth,
+            Gender: gender,
+            University: university,
+            Major: major,
+            AcademicYear: academicYear,
+            Budget: budget,
+            PreferredLocation: preferredLocation,
+            RoomType: roomType,
+            MoveInDate: request.MoveInDate?.Date,
+            RentalDuration: rentalDuration,
+            Occupants: occupants,
+            GenderPreference: genderPreference,
+            HasPets: request.HasPets,
+            IsSmoker: request.IsSmoker,
+            Introduction: introduction,
+            BusinessName: businessName,
+            ContactAddress: contactAddress);
         return true;
     }
 

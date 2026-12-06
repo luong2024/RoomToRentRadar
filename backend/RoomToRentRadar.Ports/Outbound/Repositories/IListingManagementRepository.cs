@@ -1,5 +1,5 @@
 using RoomToRentRadar.Domain.Entities;
-using RoomToRentRadar.Ports.Models.Profile;
+using RoomToRentRadar.Ports.Models.Listings;
 
 namespace RoomToRentRadar.Ports.Outbound.Repositories;
 

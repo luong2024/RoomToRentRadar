@@ -1,6 +1,6 @@
 using Microsoft.EntityFrameworkCore;
 using RoomToRentRadar.Domain.Entities;
-using RoomToRentRadar.Ports.Models.Profile;
+using RoomToRentRadar.Ports.Models.Listings;
 using RoomToRentRadar.Ports.Outbound.Repositories;
 using RoomToRentRadar.Shared.Listings;
 using RoomToRentRadar.Shared.Reports;
