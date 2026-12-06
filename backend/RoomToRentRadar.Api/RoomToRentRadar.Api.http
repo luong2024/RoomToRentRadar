@@ -169,3 +169,103 @@ GET {{baseUrl}}/api/rooms/6/similar?limit=5
 
 ### limit out of range (1..20) → 400
 GET {{baseUrl}}/api/rooms/6/similar?limit=50
+
+### ===========================================================================
+### US04 / T04.1 — /api/rooms/{roomId}/photos (view: public; change: Landlord of the room or Admin)
+### AC1 up to 20 photos (meetsMinimumPhotoCount when >= 8), AC2 panorama for the 360° viewer,
+### AC3 photo files cached 1 year (immutable) + Range support, AC4 hasPhotos = false → placeholder.
+### Upload requests read a local image: change the path after "<" to a JPEG/PNG/WebP on your machine
+### (at least 200×200; the 360° photo must be 2:1). Files are kept next to the database (Docker volume).
+### ===========================================================================
+
+### Gallery of room 1 → 200, 8 seed photos, panorama (pannellum URL), hasPhotos = true, meetsMinimumPhotoCount = true
+GET {{baseUrl}}/api/rooms/1/photos
+
+### Unknown room → 404 "Không tìm thấy phòng trọ."
+GET {{baseUrl}}/api/rooms/9999/photos
+
+### Login as the landlord of rooms 1..7 (user 2)
+# @name landlordLogin
+POST {{baseUrl}}/api/auth/login
+Content-Type: application/json
+
+{
+  "email": "landlord@ictu.edu.vn",
+  "password": "123456"
+}
+
+### Upload a photo as the landlord → 201 { message "Đã thêm ảnh.", photo { key "u/<32 hex>.jpg", url .../photos/files/<file> } }
+# @name upload
+POST {{baseUrl}}/api/rooms/1/photos
+Authorization: Bearer {{landlordLogin.response.body.$.accessToken}}
+Content-Type: multipart/form-data; boundary=RtrBoundary
+
+--RtrBoundary
+Content-Disposition: form-data; name="file"; filename="room.jpg"
+Content-Type: image/jpeg
+
+< ./sample-photos/room.jpg
+--RtrBoundary
+Content-Disposition: form-data; name="isPanorama"
+
+false
+--RtrBoundary--
+
+### Download the uploaded file → 200 image/jpeg, Cache-Control: public, max-age=31536000, immutable
+GET {{upload.response.body.$.photo.url}}
+
+### Upload a 360° photo (2:1) → 201, replaces the room's panorama; not 2:1 → 400 "Ảnh 360° phải có tỉ lệ 2:1."
+POST {{baseUrl}}/api/rooms/1/photos
+Authorization: Bearer {{landlordLogin.response.body.$.accessToken}}
+Content-Type: multipart/form-data; boundary=RtrBoundary
+
+--RtrBoundary
+Content-Disposition: form-data; name="file"; filename="panorama.jpg"
+Content-Type: image/jpeg
+
+< ./sample-photos/panorama.jpg
+--RtrBoundary
+Content-Disposition: form-data; name="isPanorama"
+
+true
+--RtrBoundary--
+
+### Not an image → 415 "Chỉ nhận ảnh JPEG, PNG hoặc WebP."
+POST {{baseUrl}}/api/rooms/1/photos
+Authorization: Bearer {{landlordLogin.response.body.$.accessToken}}
+Content-Type: multipart/form-data; boundary=RtrBoundary
+
+--RtrBoundary
+Content-Disposition: form-data; name="file"; filename="note.txt"
+Content-Type: text/plain
+
+hello
+--RtrBoundary--
+
+### Student token → 403 (role is not Landlord/Admin)
+POST {{baseUrl}}/api/rooms/1/photos
+Authorization: Bearer {{login.response.body.$.accessToken}}
+Content-Type: multipart/form-data; boundary=RtrBoundary
+
+--RtrBoundary
+Content-Disposition: form-data; name="file"; filename="room.jpg"
+Content-Type: image/jpeg
+
+< ./sample-photos/room.jpg
+--RtrBoundary--
+
+### No token → 401
+DELETE {{baseUrl}}/api/rooms/1/photos?key=dotnet_bot.png
+
+### Reorder: keys must be exactly the current photo keys → 400 "Danh sách sắp xếp phải gồm đúng các ảnh hiện có."
+PUT {{baseUrl}}/api/rooms/1/photos/order
+Authorization: Bearer {{landlordLogin.response.body.$.accessToken}}
+Content-Type: application/json
+
+{
+  "keys": ["dotnet_bot.png"]
+}
+
+### Remove the uploaded photo → 200 "Đã xoá ảnh."; the file URL then answers 404
+DELETE {{baseUrl}}/api/rooms/1/photos?key={{upload.response.body.$.photo.key}}
+Authorization: Bearer {{landlordLogin.response.body.$.accessToken}}
