@@ -160,9 +160,6 @@ namespace RoomToRentRadar.Services.Api
         // instead of silently returning fake data.
         // ---------------------------------------------------------------------------------------------
 
-        // T05.2 → ApiRoomListingRepository.Search.cs (GET /api/rooms/search, RoomSearchController of T05.1)
-        public Task<List<RoomListing>> SearchAsync(RoomFilterCriteria criteria) => NotAvailableYet<List<RoomListing>>("T05.2");
-
         // T09.1 → ApiRoomListingRepository.Publish.cs (RoomPublishController of T09.2)
         public Task<int> SaveListingAsync(RoomListing listing) => NotAvailableYet<int>("T09.1");
 
