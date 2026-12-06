@@ -148,6 +148,25 @@ public class InMemoryRoomRepository : IRoomRepository, ILandlordRoomReader
         SearchRoomsQuery query,
         CancellationToken ct = default)
     {
+        var filtered = ApplyFilters(query);
+        var ordered = ApplySorting(filtered, query);
+
+        var list = ordered.ToList();
+        var totalCount = list.Count;
+
+        // 7. Phân trang (Pagination)
+        var pageNumber = Math.Max(1, query.PageNumber);
+        var pageSize = Math.Clamp(query.PageSize <= 0 ? SearchRoomsQuery.DefaultPageSize : query.PageSize, 1, SearchRoomsQuery.MaxPageSize);
+        long rawOffset = ((long)pageNumber - 1) * pageSize;
+
+        var pagedItems = rawOffset >= totalCount || rawOffset > int.MaxValue
+            ? new List<Room>()
+            : list.Skip((int)rawOffset).Take(pageSize).ToList();
+
+        return Task.FromResult<(IReadOnlyList<Room> Items, int TotalCount)>((pagedItems, totalCount));
+    }
+    private IEnumerable<Room> ApplyFilters(SearchRoomsQuery query)
+    {
         // 1. Lọc Available và Verified (AC4)
         var filtered = _rooms.Values.Where(r => r.Status == RoomStatus.Available && r.IsVerified);
 
@@ -206,7 +225,7 @@ public class InMemoryRoomRepository : IRoomRepository, ILandlordRoomReader
             filtered = filtered.Where(r =>
                 r.Latitude.HasValue &&
                 r.Longitude.HasValue &&
-                CalculateHaversineDistanceKm(userLat, userLon, r.Latitude.Value, r.Longitude.Value) <= radius);
+                GeoDistanceCalculator.ExactDistanceKm(userLat, userLon, r.Latitude.Value, r.Longitude.Value) <= radius);
         }
 
         // 7. Lọc Tiện ích (Amenities) - Phòng phải chứa TẤT CẢ tiện ích được yêu cầu
@@ -228,6 +247,11 @@ public class InMemoryRoomRepository : IRoomRepository, ILandlordRoomReader
             }
         }
 
+        return filtered;
+    }
+
+    private static IEnumerable<Room> ApplySorting(IEnumerable<Room> filtered, SearchRoomsQuery query)
+    {
         // Sắp xếp (Sorting) trước khi phân trang (Pagination)
         var normalizedSort = query.SortBy?.Trim().ToLowerInvariant();
         IEnumerable<Room> ordered = normalizedSort switch
@@ -242,39 +266,8 @@ public class InMemoryRoomRepository : IRoomRepository, ILandlordRoomReader
             _ => filtered.OrderBy(r => r.Id, StringComparer.Ordinal)
         };
 
-        var list = ordered.ToList();
-        var totalCount = list.Count;
-
-        // 7. Phân trang (Pagination)
-        var pageNumber = Math.Max(1, query.PageNumber);
-        var pageSize = Math.Clamp(query.PageSize <= 0 ? SearchRoomsQuery.DefaultPageSize : query.PageSize, 1, SearchRoomsQuery.MaxPageSize);
-        long rawOffset = ((long)pageNumber - 1) * pageSize;
-
-        var pagedItems = rawOffset >= totalCount || rawOffset > int.MaxValue
-            ? new List<Room>()
-            : list.Skip((int)rawOffset).Take(pageSize).ToList();
-
-        return Task.FromResult<(IReadOnlyList<Room> Items, int TotalCount)>((pagedItems, totalCount));
+        return ordered;
     }
-
-    private static double CalculateHaversineDistanceKm(double lat1, double lon1, double lat2, double lon2)
-    {
-        const double EarthRadiusKm = 6371.0;
-
-        var dLat = DegreesToRadians(lat2 - lat1);
-        var dLon = DegreesToRadians(lon2 - lon1);
-
-        var rLat1 = DegreesToRadians(lat1);
-        var rLat2 = DegreesToRadians(lat2);
-
-        var a = Math.Sin(dLat / 2.0) * Math.Sin(dLat / 2.0) +
-                Math.Sin(dLon / 2.0) * Math.Sin(dLon / 2.0) * Math.Cos(rLat1) * Math.Cos(rLat2);
-        var c = 2.0 * Math.Atan2(Math.Sqrt(a), Math.Sqrt(1.0 - a));
-
-        return EarthRadiusKm * c;
-    }
-
-    private static double DegreesToRadians(double degrees) => degrees * Math.PI / 180.0;
 
     public Task<IReadOnlyList<Room>> GetByLandlordIdAsync(Guid landlordId, CancellationToken cancellationToken = default)
     {

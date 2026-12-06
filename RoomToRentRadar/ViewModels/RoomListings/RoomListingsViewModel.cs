@@ -21,6 +21,8 @@ public partial class RoomListingsViewModel : SearchRoomsViewModel
     , IQueryAttributable
 #endif
 {
+    private const string AmenityFilterPrefix = "Amenity_";
+
     public const int DefaultPageSize = 6;
 
     private readonly record struct SessionIdentity(bool IsAuthenticated, long Epoch, Guid? UserId);
@@ -1248,9 +1250,9 @@ public partial class RoomListingsViewModel : SearchRoomsViewModel
 
     protected override void OnFilterRemoved(string key)
     {
-        if (key.StartsWith("Amenity_", StringComparison.OrdinalIgnoreCase))
+        if (key.StartsWith(AmenityFilterPrefix, StringComparison.OrdinalIgnoreCase))
         {
-            var amenity = key["Amenity_".Length..];
+            var amenity = key[AmenityFilterPrefix.Length..];
             switch (amenity.ToLowerInvariant())
             {
                 case "aircon":
@@ -1279,62 +1281,22 @@ public partial class RoomListingsViewModel : SearchRoomsViewModel
     {
         base.PopulateActiveFilters();
 
-        if (IsAmenityAirConSelected)
-        {
-            ActiveFilters.Add(new ActiveFilterItem
-            {
-                Key = "Amenity_aircon",
-                DisplayText = LocalizationResourceManager.Instance["Filter_Amenity_AirCon"],
-                FilterType = "amenity"
-            });
-        }
+        AddAmenityFilterChip(IsAmenityAirConSelected, "aircon", "Filter_Amenity_AirCon");
+        AddAmenityFilterChip(IsAmenityWifiSelected, "wifi", "Filter_Amenity_Wifi");
+        AddAmenityFilterChip(IsAmenityParkingSelected, "parking", "Filter_Amenity_Parking");
+        AddAmenityFilterChip(IsAmenityBathroomSelected, "bathroom", "Filter_Amenity_Bathroom");
+        AddAmenityFilterChip(IsAmenityWashingSelected, "washing", "Filter_Amenity_Washing");
+        AddAmenityFilterChip(IsAmenityKitchenSelected, "kitchen", "Filter_Amenity_Kitchen");
+    }
 
-        if (IsAmenityWifiSelected)
+    private void AddAmenityFilterChip(bool isSelected, string amenity, string resourceKey)
+    {
+        if (isSelected)
         {
             ActiveFilters.Add(new ActiveFilterItem
             {
-                Key = "Amenity_wifi",
-                DisplayText = LocalizationResourceManager.Instance["Filter_Amenity_Wifi"],
-                FilterType = "amenity"
-            });
-        }
-
-        if (IsAmenityParkingSelected)
-        {
-            ActiveFilters.Add(new ActiveFilterItem
-            {
-                Key = "Amenity_parking",
-                DisplayText = LocalizationResourceManager.Instance["Filter_Amenity_Parking"],
-                FilterType = "amenity"
-            });
-        }
-
-        if (IsAmenityBathroomSelected)
-        {
-            ActiveFilters.Add(new ActiveFilterItem
-            {
-                Key = "Amenity_bathroom",
-                DisplayText = LocalizationResourceManager.Instance["Filter_Amenity_Bathroom"],
-                FilterType = "amenity"
-            });
-        }
-
-        if (IsAmenityWashingSelected)
-        {
-            ActiveFilters.Add(new ActiveFilterItem
-            {
-                Key = "Amenity_washing",
-                DisplayText = LocalizationResourceManager.Instance["Filter_Amenity_Washing"],
-                FilterType = "amenity"
-            });
-        }
-
-        if (IsAmenityKitchenSelected)
-        {
-            ActiveFilters.Add(new ActiveFilterItem
-            {
-                Key = "Amenity_kitchen",
-                DisplayText = LocalizationResourceManager.Instance["Filter_Amenity_Kitchen"],
+                Key = AmenityFilterPrefix + amenity,
+                DisplayText = LocalizationResourceManager.Instance[resourceKey],
                 FilterType = "amenity"
             });
         }

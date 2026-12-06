@@ -40,6 +40,8 @@ public sealed class CosmosDbOptions
 
     public string RoomPhotosContainerName { get; set; } = "RoomPhotos";
 
+    public string ChatContainerName { get; set; } = "Chat";
+
     public string SavedSearchesContainerName { get; set; } = "SavedSearches";
 
     public string SavedSearchAlertsContainerName { get; set; } = "SavedSearchAlerts";

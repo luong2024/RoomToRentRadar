@@ -1,3 +1,5 @@
+using RoomToRentRadar.Application.UseCases;
+
 namespace RoomToRentRadar.Application.DTOs;
 
 /// <summary>
@@ -18,18 +20,7 @@ public sealed record UnifiedRoomSearchResult(
     public SearchRoomsResult ToLegacyResult()
     {
         var items = Listings.Items
-            .Select(item => new RoomSummaryDto(
-                Id: item.Id,
-                Title: item.Title,
-                Price: item.MonthlyRent,
-                Area: item.AreaSquareMeters,
-                RoomType: item.RoomType,
-                IsVerified: item.IsVerified,
-                DistanceInKm: item.DistanceToCampusKm,
-                Address: item.Address,
-                ThumbnailUrl: item.ThumbnailUrl,
-                Amenities: item.Amenities,
-                CreatedAt: item.CreatedAt))
+            .Select(RoomListingMapper.ToSummary)
             .ToList();
 
         return new SearchRoomsResult(

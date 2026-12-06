@@ -20,11 +20,13 @@ using RoomToRentRadar.Adapters.Outbound.Persistence.CosmosDb.Context;
 using RoomToRentRadar.Adapters.Outbound.Persistence.CosmosDb.Repositories;
 using RoomToRentRadar.Adapters.Outbound.Routing;
 using RoomToRentRadar.Adapters.Outbound.Storage;
+using RoomToRentRadar.Adapters.Outbound.Realtime;
 using RoomToRentRadar.Application.Ports.Outbound;
 using RoomToRentRadar.Application.UseCases;
 using RoomToRentRadar.Application.UseCases.Authentication;
 using RoomToRentRadar.Application.Ports.Inbound;
 using RoomToRentRadar.Application.UseCases.RoomListings;
+using RoomToRentRadar.Application.UseCases.Chat;
 
 namespace RoomToRentRadar.Bootstrap.DependencyInjection;
 
@@ -35,11 +37,12 @@ public static class ServiceCollectionExtensions
 {
     public static IServiceCollection AddApplicationUseCases(this IServiceCollection services)
     {
+        services.AddRoomSearchComponents();
         services.AddScoped<GetRoomListingsUseCase>();
         services.AddScoped<IGetRoomListingsUseCase>(sp => sp.GetRequiredService<GetRoomListingsUseCase>());
         services.AddScoped<IRoomListingCacheInvalidator, RoomListingCacheInvalidator>();
         services.AddScoped<IGetRoomDetailsUseCase, GetRoomDetailsUseCase>();
-        services.AddScoped<ISearchRoomsUseCase, SearchRoomsUseCase>();
+        services.AddScoped<ISearchRoomsUseCase>(RoomDetailServiceRegistration.CreateRoomSearchUseCase);
         services.AddScoped<ISearchRoomsInPolygonUseCase, SearchRoomsInPolygonUseCase>();
         services.AddScoped<IRoutingService, RoutingService>();
         services.AddScoped<IGetListingCoordinatesUseCase, GetListingCoordinatesUseCase>();
@@ -58,6 +61,13 @@ public static class ServiceCollectionExtensions
         services.AddScoped<IRefreshSessionUseCase, RefreshSessionUseCase>();
         services.AddScoped<ILogoutUseCase, LogoutUseCase>();
         services.AddScoped<IAccountSecurityValidator, AccountSecurityValidator>();
+        services.AddScoped<ICreateConversationUseCase, CreateConversationUseCase>();
+        services.AddScoped<IGetConversationsUseCase, GetConversationsUseCase>();
+        services.AddScoped<IGetConversationDetailUseCase, GetConversationDetailUseCase>();
+        services.AddScoped<IGetMessagesUseCase, GetMessagesUseCase>();
+        services.AddScoped<ISendMessageUseCase, SendMessageUseCase>();
+        services.AddScoped<IMarkConversationAsReadUseCase, MarkConversationAsReadUseCase>();
+        services.AddScoped<IGetUnreadCountUseCase, GetUnreadCountUseCase>();
         return services;
     }
 
@@ -121,9 +131,13 @@ public static class ServiceCollectionExtensions
         services.AddScoped<IUserRepository, CosmosUserRepository>();
         services.AddScoped<IUserReader>(sp => sp.GetRequiredService<IUserRepository>());
         services.AddScoped<IRefreshTokenRepository, CosmosRefreshTokenRepository>();
+        services.AddScoped<CosmosChatRepository>();
+        services.AddScoped<IConversationRepository>(sp => sp.GetRequiredService<CosmosChatRepository>());
+        services.AddScoped<IMessageRepository>(sp => sp.GetRequiredService<CosmosChatRepository>());
         services.AddSingleton<IPasswordHasher, BcryptPasswordHasher>();
         services.AddSingleton<IGoogleIdentityVerifier, GoogleIdentityVerifier>();
         services.AddSingleton<ITokenService, JwtTokenService>();
+        services.AddScoped<IChatRealtimeService, SignalRChatRealtimeService>();
         return services;
     }
 
@@ -132,6 +146,7 @@ public static class ServiceCollectionExtensions
         IConfiguration? configuration = null)
     {
         services.AddProblemDetails();
+        services.AddSignalR();
         services.AddExceptionHandler<GlobalExceptionHandler>();
 
         if (configuration is not null)
@@ -195,6 +210,11 @@ public static class ServiceCollectionExtensions
                 limiterOptions,
                 RateLimitingPolicies.Routing,
                 options => (options.RoutingPermitLimit, options.RoutingWindowSeconds, 60, 60));
+
+            AddFixedWindowPolicy(
+                limiterOptions,
+                RateLimitingPolicies.Chat,
+                options => (options.ChatPermitLimit, options.ChatWindowSeconds, 30, 60));
 
             AddFixedWindowPolicy(
                 limiterOptions,
