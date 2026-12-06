@@ -909,6 +909,49 @@ public class RoomModerationAdaptersTests
         Assert.ThrowsAsync<ConcurrencyConflictException>(() => repo.SaveModerationAsync(snapshotB));
     }
 
+    [TestCase(DetailRoomStatus.Available, true)]
+    [TestCase(DetailRoomStatus.Available, false)]
+    [TestCase(DetailRoomStatus.Pending, false)]
+    [TestCase(DetailRoomStatus.Rented, true)]
+    public async Task InMemoryRoomRepository_And_Moderation_HandleNullCollectionsGracefully(
+        DetailRoomStatus status,
+        bool isVerified)
+    {
+        var room = new Room
+        {
+            Id = "room-null-collections",
+            Status = status,
+            IsVerified = isVerified,
+            ImageUrls = null!,
+            Amenities = null!,
+            HouseRules = null!
+        };
+
+        var inMemory = new InMemoryRoomRepository([room]);
+        var moderationRepo = new InMemoryRoomModerationRepository(inMemory);
+
+        var stored = await inMemory.GetByIdAsync("room-null-collections");
+        var moderationSnapshot = await moderationRepo.GetByIdForModerationAsync("room-null-collections");
+        var doc = RoomDocument.FromDomain(room);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(stored, Is.Not.Null);
+            Assert.That(stored!.ImageUrls, Is.Empty);
+            Assert.That(stored.Amenities, Is.Empty);
+            Assert.That(stored.HouseRules, Is.Empty);
+
+            Assert.That(moderationSnapshot, Is.Not.Null);
+            Assert.That(moderationSnapshot!.ImageUrls, Is.Empty);
+            Assert.That(moderationSnapshot.Amenities, Is.Empty);
+            Assert.That(moderationSnapshot.HouseRules, Is.Empty);
+
+            Assert.That(doc.ImageUrls, Is.Empty);
+            Assert.That(doc.Amenities, Is.Empty);
+            Assert.That(doc.HouseRules, Is.Empty);
+        });
+    }
+
     private static AdminRoomModerationController CreateController(
         IGetPendingRoomListingsUseCase getPending,
         IApproveRoomListingUseCase approve,

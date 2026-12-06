@@ -114,7 +114,7 @@ public sealed class RoomListing
             status: listingStatus,
             verificationStatus: verificationStatus,
             campusId: room.CampusId.Trim(),
-            thumbnailUrl: room.ThumbnailUrl ?? room.ImageUrls.FirstOrDefault(),
+            thumbnailUrl: room.ThumbnailUrl ?? room.ImageUrls?.FirstOrDefault(),
             createdAtUtc: room.CreatedAt != default ? room.CreatedAt : DateTime.UtcNow,
             landlordId: room.LandlordId,
             moderatedBy: room.ModeratedBy,
@@ -163,7 +163,7 @@ public sealed class RoomListing
 
         RoomType = NormalizeRoomType(room.RoomType);
         Amenities = NormalizeAmenities(room.Amenities);
-        ThumbnailUrl = room.ThumbnailUrl ?? room.ImageUrls.FirstOrDefault();
+        ThumbnailUrl = room.ThumbnailUrl ?? room.ImageUrls?.FirstOrDefault();
         LandlordId = room.LandlordId;
         Status = listingStatus;
         VerificationStatus = verificationStatus;

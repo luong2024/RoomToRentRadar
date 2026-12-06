@@ -49,7 +49,7 @@ public static class CosmosMappingExtensions
             Status = (int)entity.Status,
             VerificationStatus = (int)entity.VerificationStatus,
             RoomType = entity.RoomType,
-            Amenities = entity.Amenities.ToList(),
+            Amenities = entity.Amenities?.ToList() ?? [],
             ThumbnailUrl = entity.ThumbnailUrl,
             LandlordId = entity.LandlordId,
             ModeratedBy = entity.ModeratedBy,
