@@ -189,7 +189,7 @@
                                   AutomationId="GalleryCarousel"
                                   ItemsSource="{Binding Photos}"
                                   Position="{Binding CurrentPhotoIndex, Mode=TwoWay}"
-                                  Loop="True"
+                                  Loop="False"
                                   HorizontalScrollBarVisibility="Never">
                         <CarouselView.ItemTemplate>
                             <DataTemplate x:DataType="ImageSource">
