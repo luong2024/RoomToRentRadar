@@ -8,8 +8,8 @@ namespace RoomToRentRadar.Infrastructure.Adapters.Notifications;
 /// </summary>
 public sealed class NullRealtimeNotifierAdapter : IRealtimeNotifierPort
 {
-    public Task NotifyMessageReceivedAsync(string recipientUserId, MessageDto message, CancellationToken ct = default) =>
-        Task.CompletedTask;
+    public Task<bool> NotifyMessageReceivedAsync(string recipientUserId, MessageDto message, CancellationToken ct = default) =>
+        Task.FromResult(false);
 
     public Task NotifyConversationReadAsync(
         string otherUserId,
