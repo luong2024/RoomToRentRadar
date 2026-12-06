@@ -184,7 +184,7 @@ public sealed class LandlordListingManagementService : ILandlordListingManagemen
 
         try
         {
-            await _apiClient.PostAsync<object, object>(
+            await _apiClient.PostAsync(
                 $"api/v1/landlord/listings/{Uri.EscapeDataString(listingId.Trim())}/unpublish",
                 new { },
                 cancellationToken);

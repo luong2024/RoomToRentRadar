@@ -42,9 +42,34 @@ public class ApiClient : IApiClient, IDeleteApiClient, IMultipartPutApiClient
     public async Task<TResponse?> PostAsync<TRequest, TResponse>(string endpoint, TRequest request, CancellationToken cancellationToken = default)
     {
         using var timeoutCts = CreateTimeoutTokenSource(_requestTimeout, cancellationToken);
-        using var response = await _httpClient.PostAsJsonAsync(endpoint, request, timeoutCts.Token);
-        response.EnsureSuccessStatusCode();
+        using var response = await SendPostJsonAsync(endpoint, request, timeoutCts.Token);
+        if (response.StatusCode == HttpStatusCode.NoContent || response.Content.Headers.ContentLength == 0)
+        {
+            return default;
+        }
+
         return await response.Content.ReadFromJsonAsync<TResponse>(timeoutCts.Token);
+    }
+
+    public async Task PostAsync<TRequest>(string endpoint, TRequest request, CancellationToken cancellationToken = default)
+    {
+        using var timeoutCts = CreateTimeoutTokenSource(_requestTimeout, cancellationToken);
+        using var _ = await SendPostJsonAsync(endpoint, request, timeoutCts.Token);
+    }
+
+    private async Task<HttpResponseMessage> SendPostJsonAsync<TRequest>(string endpoint, TRequest request, CancellationToken cancellationToken)
+    {
+        var response = await _httpClient.PostAsJsonAsync(endpoint, request, cancellationToken);
+        try
+        {
+            response.EnsureSuccessStatusCode();
+            return response;
+        }
+        catch
+        {
+            response.Dispose();
+            throw;
+        }
     }
 
     public Task<TResponse?> PostMultipartAsync<TResponse>(string endpoint, MultipartFormDataContent content, CancellationToken cancellationToken = default) =>

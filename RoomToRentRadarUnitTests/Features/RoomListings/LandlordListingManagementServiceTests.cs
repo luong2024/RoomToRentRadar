@@ -149,18 +149,46 @@ public sealed class LandlordListingManagementServiceTests
     public async Task UnpublishListingAsync_PostsToUnpublishEndpointAndMapsErrors()
     {
         _mockApiClient
-            .Setup(c => c.PostAsync<object, object>("api/v1/landlord/listings/id-1/unpublish", It.IsAny<object>(), It.IsAny<CancellationToken>()))
-            .ReturnsAsync((object?)null);
+            .Setup(c => c.PostAsync("api/v1/landlord/listings/id-1/unpublish", It.IsAny<object>(), It.IsAny<CancellationToken>()))
+            .Returns(Task.CompletedTask);
 
         var okResult = await _service.UnpublishListingAsync("id-1");
         Assert.That(okResult.IsSuccess, Is.True);
 
         _mockApiClient
-            .Setup(c => c.PostAsync<object, object>("api/v1/landlord/listings/id-2/unpublish", It.IsAny<object>(), It.IsAny<CancellationToken>()))
+            .Setup(c => c.PostAsync("api/v1/landlord/listings/id-2/unpublish", It.IsAny<object>(), It.IsAny<CancellationToken>()))
             .ThrowsAsync(new HttpRequestException("Not Found", null, HttpStatusCode.NotFound));
 
         var notFoundResult = await _service.UnpublishListingAsync("id-2");
         Assert.That(notFoundResult.IsSuccess, Is.False);
+    }
+
+    [Test]
+    public async Task UnpublishListingAsync_WithRealApiClientAndHttp204NoContent_ReturnsSuccess()
+    {
+        HttpMethod? seenMethod = null;
+        string? seenPath = null;
+        var handler = new StubHttpMessageHandler(req =>
+        {
+            seenMethod = req.Method;
+            seenPath = req.RequestUri?.PathAndQuery;
+            return new HttpResponseMessage(HttpStatusCode.NoContent);
+        });
+        using var httpClient = new HttpClient(handler) { BaseAddress = new Uri("https://api.test/") };
+        var realApiClient = new ApiClient(httpClient);
+        var service = new LandlordListingManagementService(realApiClient, realApiClient);
+
+        var result = await service.UnpublishListingAsync("listing-204");
+        var generic204 = await realApiClient.PostAsync<object, object>("api/v1/landlord/listings/listing-204/unpublish", new { });
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(result.IsSuccess, Is.True);
+            Assert.That(result.ListingId, Is.EqualTo("listing-204"));
+            Assert.That(seenMethod, Is.EqualTo(HttpMethod.Post));
+            Assert.That(seenPath, Is.EqualTo("/api/v1/landlord/listings/listing-204/unpublish"));
+            Assert.That(generic204, Is.Null);
+        });
     }
 
     [Test]
