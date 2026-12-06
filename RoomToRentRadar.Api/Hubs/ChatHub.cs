@@ -23,8 +23,8 @@ public sealed class ChatHub : Hub
     public override async Task OnConnectedAsync()
     {
         var userId = Context.User.GetRequiredUserId();
-        _tracker.AddConnection(userId, Context.ConnectionId);
         await Groups.AddToGroupAsync(Context.ConnectionId, UserGroupName(userId));
+        _tracker.AddConnection(userId, Context.ConnectionId);
         await base.OnConnectedAsync();
     }
 
