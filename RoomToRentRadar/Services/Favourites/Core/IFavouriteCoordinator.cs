@@ -16,6 +16,16 @@ public interface IFavouriteCoordinator
 
     void ReplaceFavouriteSet(IEnumerable<string> favouriteRoomIds);
 
+    void MergeCachedFavouriteSet(IEnumerable<string> cachedRoomIds)
+    {
+        foreach (var id in cachedRoomIds)
+        {
+            TrackRoomState(id, isFavourite: true);
+        }
+    }
+
+    bool IsRemovedInSession(string roomId) => false;
+
     Task<FavouriteToggleOutcome> ToggleFavouriteAsync(
         string roomId,
         string roomTitle,

@@ -22,6 +22,7 @@ using RoomToRentRadar.Services.Notifications.Core;
 using RoomToRentRadar.Services.Search.Core;
 using SkiaSharp.Views.Maui.Controls.Hosting;
 using Syncfusion.Maui.Toolkit.Hosting;
+using IAppConnectivity = RoomToRentRadar.Client.Adapters.Abstractions.IConnectivity;
 #if DEBUG
 using RoomToRentRadar.Services.Media;
 #endif
@@ -64,6 +65,7 @@ namespace RoomToRentRadar
             SQLitePCL.Batteries_V2.Init();
             var apiOptions = ApiOptionsFactory.Create();
             var cacheOptions = new CacheOptions(Path.Combine(FileSystem.AppDataDirectory, "roomtorentradar-cache.db3"));
+            builder.Services.AddSingleton<IAppConnectivity, MauiConnectivity>();
             builder.Services.AddClientAdapters(apiOptions);
             builder.Services.AddOfflineCache(apiOptions, cacheOptions);
 
@@ -125,8 +127,9 @@ namespace RoomToRentRadar
 
             var app = builder.Build();
 
-            // Created eagerly: the stored campus must apply before the first search, and sign-in must be observed.
+            // Created eagerly: the stored campus must apply before the first search, and sign-in/connectivity must be observed.
             app.Services.GetRequiredService<CampusSearchBridge>();
+            app.Services.GetRequiredService<IPendingOperationReplayer>();
             // Created eagerly so chat starts listening as soon as the user is signed in (ADR-009).
             app.Services.GetRequiredService<IChatRealtimeCoordinator>().Start();
 

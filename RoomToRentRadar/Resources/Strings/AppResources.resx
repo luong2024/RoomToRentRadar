@@ -1888,6 +1888,12 @@
   <data name="Fav_RemoveDescription" xml:space="preserve">
     <value>Remove {0} from saved rooms</value>
   </data>
+  <data name="Fav_Queued_Offline" xml:space="preserve">
+    <value>Saved on this device. It will sync when you are online.</value>
+  </data>
+  <data name="Fav_Queued_Offline_Removed" xml:space="preserve">
+    <value>Removed on this device. It will sync when you are online.</value>
+  </data>
 
   <!-- Notifications Inbox (US07 / T07.3, SCR-NOTI-01) -->
   <data name="Notifications_Title" xml:space="preserve">

@@ -285,6 +285,8 @@ public partial class MainLandingPageModel : BasePageModel
             SyncCompareState();
         }
 
+        SyncBookmarkState();
+
         if (_savedSearchDraftStore?.ConsumeResumeAfterSignIn() == true)
         {
             if (_appSession?.CurrentRole is not null)
@@ -708,6 +710,23 @@ public partial class MainLandingPageModel : BasePageModel
             {
                 Rooms[i] = Rooms[i] with { IsBookmarked = e.IsFavourite };
                 break;
+            }
+        }
+    }
+
+    private void SyncBookmarkState()
+    {
+        if (_favouriteCoordinator is null)
+        {
+            return;
+        }
+
+        for (var i = 0; i < Rooms.Count; i++)
+        {
+            var isBookmarked = _favouriteCoordinator.IsFavourite(Rooms[i].Id);
+            if (Rooms[i].IsBookmarked != isBookmarked)
+            {
+                Rooms[i] = Rooms[i] with { IsBookmarked = isBookmarked };
             }
         }
     }
