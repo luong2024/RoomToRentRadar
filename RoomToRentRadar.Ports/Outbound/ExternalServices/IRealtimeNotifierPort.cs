@@ -7,7 +7,12 @@ namespace RoomToRentRadar.Ports.Outbound.ExternalServices;
 /// </summary>
 public interface IRealtimeNotifierPort
 {
-    Task NotifyMessageReceivedAsync(string recipientUserId, MessageDto message, CancellationToken ct = default);
+    /// <summary>
+    /// Attempts to deliver <paramref name="message"/> in real time to <paramref name="recipientUserId"/>.
+    /// Returns <c>true</c> if at least one active real-time connection received the notification;
+    /// returns <c>false</c> when the recipient is offline so push fallback should run (US14 AC2, BR-CHT-06).
+    /// </summary>
+    Task<bool> NotifyMessageReceivedAsync(string recipientUserId, MessageDto message, CancellationToken ct = default);
 
     Task NotifyConversationReadAsync(
         string otherUserId,

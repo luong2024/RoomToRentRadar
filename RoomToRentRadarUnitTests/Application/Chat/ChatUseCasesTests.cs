@@ -289,6 +289,61 @@ public class ChatUseCasesTests
     }
 
     [Test]
+    public async Task SendMessage_RecipientOnline_SkipsPushSendAndDeviceLookup()
+    {
+        var conv = Conversation.Reconstitute("conv-1", "room-1", "student-1", "landlord-1", FixedNow);
+        var room = AppTestData.NewRoom("room-1", "landlord-1", ListingStatus.Available);
+        var student = MakeUser("student-1", UserRole.Student, "Sinh Viên A");
+        var landlord = MakeUser("landlord-1", UserRole.Landlord, "Chủ Trọ A", preferredLanguage: "vi");
+        var clientMsgId = Guid.NewGuid().ToString("D");
+
+        _conversationRepository.GetByIdForParticipantAsync("conv-1", "student-1", Arg.Any<CancellationToken>()).Returns(conv);
+        _roomRepository.GetByIdAsync("room-1", Arg.Any<CancellationToken>()).Returns(room);
+        _userRepository.GetByIdAsync("student-1", Arg.Any<CancellationToken>()).Returns(student);
+        _userRepository.GetByIdAsync("landlord-1", Arg.Any<CancellationToken>()).Returns(landlord);
+        _messageRepository.AddIdempotentAsync(Arg.Any<Message>(), Arg.Any<CancellationToken>())
+            .Returns(ci => new MessageInsertResult(ci.Arg<Message>(), Inserted: true));
+        _realtimeNotifier.NotifyMessageReceivedAsync("landlord-1", Arg.Any<MessageDto>(), Arg.Any<CancellationToken>())
+            .Returns(true);
+        _deviceRegistrationRepository.ListByUserIdAsync("landlord-1", Arg.Any<CancellationToken>())
+            .Returns([DeviceRegistration.Create(Guid.NewGuid(), "landlord-1", "fcm-token-1", DevicePlatform.Android, FixedNow)]);
+
+        await CreateSendUseCase().ExecuteAsync("student-1", "conv-1", new SendMessageRequest(clientMsgId, "Em đến xem phòng nhé"));
+
+        await _realtimeNotifier.Received(1).NotifyMessageReceivedAsync("landlord-1", Arg.Any<MessageDto>(), Arg.Any<CancellationToken>());
+        await _deviceRegistrationRepository.DidNotReceiveWithAnyArgs().ListByUserIdAsync(default!, default);
+        await _pushNotifier.DidNotReceiveWithAnyArgs().SendAsync(default!, default!, default);
+    }
+
+    [Test]
+    public async Task SendMessage_RealtimeNotifierThrows_FallsBackToPushSend()
+    {
+        var conv = Conversation.Reconstitute("conv-1", "room-1", "student-1", "landlord-1", FixedNow);
+        var room = AppTestData.NewRoom("room-1", "landlord-1", ListingStatus.Available);
+        var student = MakeUser("student-1", UserRole.Student, "Sinh Viên A");
+        var landlord = MakeUser("landlord-1", UserRole.Landlord, "Chủ Trọ A", preferredLanguage: "vi");
+        var clientMsgId = Guid.NewGuid().ToString("D");
+
+        _conversationRepository.GetByIdForParticipantAsync("conv-1", "student-1", Arg.Any<CancellationToken>()).Returns(conv);
+        _roomRepository.GetByIdAsync("room-1", Arg.Any<CancellationToken>()).Returns(room);
+        _userRepository.GetByIdAsync("student-1", Arg.Any<CancellationToken>()).Returns(student);
+        _userRepository.GetByIdAsync("landlord-1", Arg.Any<CancellationToken>()).Returns(landlord);
+        _messageRepository.AddIdempotentAsync(Arg.Any<Message>(), Arg.Any<CancellationToken>())
+            .Returns(ci => new MessageInsertResult(ci.Arg<Message>(), Inserted: true));
+        _realtimeNotifier.NotifyMessageReceivedAsync("landlord-1", Arg.Any<MessageDto>(), Arg.Any<CancellationToken>())
+            .Returns<bool>(_ => throw new InvalidOperationException("SignalR transient error"));
+        _deviceRegistrationRepository.ListByUserIdAsync("landlord-1", Arg.Any<CancellationToken>())
+            .Returns([DeviceRegistration.Create(Guid.NewGuid(), "landlord-1", "fcm-token-1", DevicePlatform.Android, FixedNow)]);
+
+        await CreateSendUseCase().ExecuteAsync("student-1", "conv-1", new SendMessageRequest(clientMsgId, "Alo"));
+
+        await _pushNotifier.Received(1).SendAsync(
+            Arg.Is<IReadOnlyList<string>>(tokens => tokens.SequenceEqual(new[] { "fcm-token-1" })),
+            Arg.Is<PushMessage>(m => m.Type == NotificationType.NewMessage && m.TargetId == "conv-1"),
+            Arg.Any<CancellationToken>());
+    }
+
+    [Test]
     public async Task SendMessage_IdempotentReplay_ReturnsStoredMessageWithoutRenotifying()
     {
         var conv = Conversation.Reconstitute("conv-1", "room-1", "student-1", "landlord-1", FixedNow);

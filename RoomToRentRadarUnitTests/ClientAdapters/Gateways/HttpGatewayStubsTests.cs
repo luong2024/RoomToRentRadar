@@ -7,6 +7,7 @@ using RoomToRentRadar.Client.Adapters.Abstractions;
 using RoomToRentRadar.Client.Adapters.Http;
 using RoomToRentRadar.Domain.Enums;
 using RoomToRentRadar.Ports.Contracts.Common;
+using RoomToRentRadar.Ports.Contracts.Requests.Chat;
 using RoomToRentRadar.Ports.Contracts.Requests.Listings;
 using RoomToRentRadar.Ports.Contracts.Requests.Notifications;
 using RoomToRentRadar.Ports.Contracts.Requests.Profile;
@@ -15,6 +16,7 @@ using RoomToRentRadar.Ports.Contracts.Requests.Rooms;
 using RoomToRentRadar.Ports.Contracts.Requests.SavedSearches;
 using RoomToRentRadar.Ports.Contracts.Responses.Auth;
 using RoomToRentRadar.Ports.Contracts.Responses.Campuses;
+using RoomToRentRadar.Ports.Contracts.Responses.Chat;
 using RoomToRentRadar.Ports.Contracts.Responses.Favourites;
 using RoomToRentRadar.Ports.Contracts.Responses.Listings;
 using RoomToRentRadar.Ports.Contracts.Responses.Notifications;
@@ -55,7 +57,8 @@ public class HttpGatewayStubsTests
         "listModerationRooms", "getModerationRoom", "approveListing", "rejectListing", "suspendListing",
         "acknowledgeListingChanges",
         "uploadPhoto", "deletePhoto", "listMyListings", "getMyListing", "createListing", "updateListing",
-        "markListingRented", "markListingAvailable", "unpublishListing", "republishListing", "resubmitListing"
+        "markListingRented", "markListingAvailable", "unpublishListing", "republishListing", "resubmitListing",
+        "startConversation", "listMyConversations", "getConversation", "getConversationMessages", "sendMessage", "markConversationRead"
     ];
 
     private static IEnumerable<TestCaseData> StubCases() =>
@@ -94,7 +97,7 @@ public class HttpGatewayStubsTests
     {
         var stubMethods = GatewayMethods.Where(m => !RealOperationIds.Contains(OperationId(m))).ToArray();
         Assert.That(GatewayMethods, Has.Length.EqualTo(51));
-        Assert.That(stubMethods, Has.Length.EqualTo(12));
+        Assert.That(stubMethods, Has.Length.EqualTo(6));
         foreach (var method in stubMethods)
         {
             var task = InvokeWithDefaultArgs(method);
@@ -140,6 +143,12 @@ public class HttpGatewayStubsTests
             "/api/landlord/rooms/room-1/unpublish" => Json(SampleMyListingDetail()),
             "/api/landlord/rooms/room-1/republish" => Json(SampleMyListingDetail()),
             "/api/landlord/rooms/room-1/resubmit" => Json(SampleMyListingDetail()),
+            "/api/rooms/room-1/conversations" => Json(SampleConversation(), HttpStatusCode.Created),
+            "/api/me/conversations" => Json(new PagedResult<ConversationDto>([], 0, 1, 20)),
+            "/api/conversations/conv-1" => Json(SampleConversation()),
+            "/api/conversations/conv-1/messages" when request.Method == HttpMethod.Get => Json(new MessagePage([], null)),
+            "/api/conversations/conv-1/messages" => Json(SampleMessage(), HttpStatusCode.Created),
+            "/api/conversations/conv-1/read" => new HttpResponseMessage(HttpStatusCode.NoContent),
             _ => new HttpResponseMessage(HttpStatusCode.NotFound)
         });
         using var client = new HttpClient(stub) { BaseAddress = new Uri("http://localhost") };
@@ -187,6 +196,13 @@ public class HttpGatewayStubsTests
         var unpublishedListing = await myListingGateway.UnpublishListingAsync("room-1", 1);
         var republishedListing = await myListingGateway.RepublishListingAsync("room-1", 1);
         var resubmittedListing = await myListingGateway.ResubmitListingAsync("room-1", 1);
+        var chatGateway = new HttpChatGateway(client);
+        var startedConv = await chatGateway.StartConversationAsync("room-1");
+        var convList = await chatGateway.ListMyConversationsAsync();
+        var convDetail = await chatGateway.GetConversationAsync("conv-1");
+        var convMsgs = await chatGateway.GetConversationMessagesAsync("conv-1");
+        var sentMsg = await chatGateway.SendMessageAsync("conv-1", new SendMessageRequest(Guid.NewGuid().ToString("D"), "Hello"));
+        await chatGateway.MarkConversationReadAsync("conv-1");
 
         Assert.That(page.TotalCount, Is.EqualTo(0));
         Assert.That(area.TotalCount, Is.EqualTo(0));
@@ -214,6 +230,11 @@ public class HttpGatewayStubsTests
         Assert.That(unpublishedListing.Id, Is.EqualTo("room-1"));
         Assert.That(republishedListing.Id, Is.EqualTo("room-1"));
         Assert.That(resubmittedListing.Id, Is.EqualTo("room-1"));
+        Assert.That(startedConv.Id, Is.EqualTo("conv-1"));
+        Assert.That(convList.TotalCount, Is.EqualTo(0));
+        Assert.That(convDetail.Id, Is.EqualTo("conv-1"));
+        Assert.That(convMsgs.Items, Is.Empty);
+        Assert.That(sentMsg.Id, Is.EqualTo("msg-1"));
         Assert.That(stub.CountForPath("/api/me/profile"), Is.EqualTo(1));
         Assert.That(stub.CountForPath("/api/me/favourites"), Is.EqualTo(1));
         Assert.That(stub.CountForPath("/api/me/favourites/room-1"), Is.EqualTo(2));
@@ -238,6 +259,11 @@ public class HttpGatewayStubsTests
         Assert.That(stub.CountForPath("/api/landlord/rooms/room-1/unpublish"), Is.EqualTo(1));
         Assert.That(stub.CountForPath("/api/landlord/rooms/room-1/republish"), Is.EqualTo(1));
         Assert.That(stub.CountForPath("/api/landlord/rooms/room-1/resubmit"), Is.EqualTo(1));
+        Assert.That(stub.CountForPath("/api/rooms/room-1/conversations"), Is.EqualTo(1));
+        Assert.That(stub.CountForPath("/api/me/conversations"), Is.EqualTo(1));
+        Assert.That(stub.CountForPath("/api/conversations/conv-1"), Is.EqualTo(1));
+        Assert.That(stub.CountForPath("/api/conversations/conv-1/messages"), Is.EqualTo(2));
+        Assert.That(stub.CountForPath("/api/conversations/conv-1/read"), Is.EqualTo(1));
     }
 
     [Test]
@@ -402,4 +428,22 @@ public class HttpGatewayStubsTests
         null,
         new DateTime(2026, 11, 15, 0, 0, 0, DateTimeKind.Utc),
         new DateTime(2026, 11, 15, 0, 0, 0, DateTimeKind.Utc));
+
+    private static ConversationDto SampleConversation() => new(
+        "conv-1",
+        new ConversationRoomDto("room-1", "Phòng đẹp", null, 2_000_000, ListingStatus.Available),
+        new ConversationPartyDto("landlord-1", "Chủ Trọ", UserRole.Landlord),
+        null,
+        null,
+        0,
+        true,
+        new DateTime(2026, 11, 15, 0, 0, 0, DateTimeKind.Utc));
+
+    private static MessageDto SampleMessage() => new(
+        "msg-1",
+        "conv-1",
+        "student-1",
+        "11111111-1111-1111-1111-111111111111",
+        "Hello",
+        new DateTime(2026, 11, 15, 0, 1, 0, DateTimeKind.Utc));
 }
