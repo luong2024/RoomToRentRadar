@@ -1,0 +1,46 @@
+﻿<?xml version="1.0" encoding="utf-8" ?>
+<ContentPage xmlns="http://schemas.microsoft.com/dotnet/2021/maui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2009/xaml"
+             x:Class="RoomToRentRadar.Pages.RoomListPage"
+             Title="Phòng trọ gần ICTU"
+             BackgroundColor="#F5F6FA">
+
+    <ScrollView Padding="16">
+        <VerticalStackLayout Spacing="14">
+
+            <Grid ColumnDefinitions="*,Auto" ColumnSpacing="10">
+                <VerticalStackLayout Grid.Column="0" Spacing="2">
+                    <Label Text="Phòng trọ gần ICTU" FontSize="22" FontAttributes="Bold" TextColor="#111827" />
+                    <Label Text="Sắp xếp theo khoảng cách gần trường nhất" FontSize="13" TextColor="#6B7280" />
+                </VerticalStackLayout>
+                <Border Grid.Column="1" WidthRequest="42" HeightRequest="42" Stroke="#E5E7EB" BackgroundColor="White" StrokeShape="RoundRectangle 12">
+                    <Label Text="🗺" HorizontalOptions="Center" VerticalOptions="Center" FontSize="18" />
+                </Border>
+            </Grid>
+
+            <Grid ColumnDefinitions="*,Auto" ColumnSpacing="10">
+                <Border Grid.Column="0" BackgroundColor="White" Stroke="#E5E7EB" StrokeShape="RoundRectangle 14" Padding="12,4">
+                    <SearchBar Placeholder="Lọc theo giá, diện tích, khoảng cách..." TextColor="#111827" PlaceholderColor="#9CA3AF" BackgroundColor="Transparent" />
+                </Border>
+                <Border Grid.Column="1" WidthRequest="46" HeightRequest="46" BackgroundColor="#6D28D9" StrokeThickness="0" StrokeShape="RoundRectangle 14">
+                    <Label Text="≡" TextColor="White" HorizontalOptions="Center" VerticalOptions="Center" FontSize="20" FontAttributes="Bold" />
+                </Border>
+            </Grid>
+
+            <HorizontalStackLayout Spacing="8">
+                <Border BackgroundColor="#6D28D9" StrokeThickness="0" StrokeShape="RoundRectangle 18" Padding="14,8">
+                    <Label Text="↑ Gần ICTU nhất" TextColor="White" FontSize="13" FontAttributes="Bold" />
+                </Border>
+                <Border BackgroundColor="White" Stroke="#E5E7EB" StrokeShape="RoundRectangle 18" Padding="14,8">
+                    <Label Text="💰 Giá thấp nhất" TextColor="#374151" FontSize="13" />
+                </Border>
+                <Border BackgroundColor="White" Stroke="#E5E7EB" StrokeShape="RoundRectangle 18" Padding="14,8">
+                    <Label Text="💎 Giá cao nhất" TextColor="#374151" FontSize="13" />
+                </Border>
+            </HorizontalStackLayout>
+
+            <VerticalStackLayout x:Name="RoomsContainer" Spacing="14" />
+
+        </VerticalStackLayout>
+    </ScrollView>
+</ContentPage>

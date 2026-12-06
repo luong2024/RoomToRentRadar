@@ -1,4 +1,4 @@
-﻿using Microsoft.Extensions.DependencyInjection;
+﻿using Microsoft.Maui.Controls;
 
 namespace RoomToRentRadar
 {
@@ -7,6 +7,7 @@ namespace RoomToRentRadar
         public App()
         {
             InitializeComponent();
+            UserAppTheme = AppTheme.Light;
         }
 
         protected override Window CreateWindow(IActivationState? activationState)
