@@ -344,6 +344,61 @@ public class SavedPageModelTests
         await _gateway.DidNotReceive().ListMyFavouritesAsync("ICTU", 2, 20, Arg.Any<CancellationToken>());
     }
 
+    [Test] // Review R3-L1: unsave while showing the offline cache keeps the banner
+    public async Task RemoveFavouriteCommand_WhileOfflineCacheShown_KeepsOfflineState()
+    {
+        var sut = await CreateOfflineSutAsync(["room-1", "room-2"]);
+
+        await sut.RemoveFavouriteCommand.ExecuteAsync("room-1");
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(sut.State, Is.EqualTo(ViewState.Offline));
+            Assert.That(sut.HasContent, Is.True);
+            Assert.That(sut.Favourites.Select(f => f.Card.Id), Is.EqualTo(new[] { "room-2" }));
+        });
+    }
+
+    [Test] // Review R3-L1: removing the last cached item offline must not drop the banner either
+    public async Task RemoveFavouriteCommand_WhenLastCachedItemRemovedOffline_KeepsOfflineStateWithoutContent()
+    {
+        var sut = await CreateOfflineSutAsync(["room-1"]);
+
+        await sut.RemoveFavouriteCommand.ExecuteAsync("room-1");
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(sut.State, Is.EqualTo(ViewState.Offline));
+            Assert.That(sut.HasContent, Is.False);
+        });
+    }
+
+    [Test] // Review R3-L1: pull-to-refresh offline with an empty cache stays Offline, not Error
+    public async Task RefreshListCommand_WhenOfflineWithEmptyCache_StaysOffline()
+    {
+        var sut = await CreateOfflineSutAsync([]);
+        Assert.That(sut.State, Is.EqualTo(ViewState.Offline));
+
+        await sut.RefreshListCommand.ExecuteAsync(null);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(sut.State, Is.EqualTo(ViewState.Offline));
+            Assert.That(sut.HasContent, Is.False);
+        });
+    }
+
+    [Test] // Review R3-L1: first-ever load failing offline (no cache shown) is still an Error
+    public async Task RefreshListCommand_WhenNeverShownCacheAndOffline_SetsErrorState()
+    {
+        _gateway.ListMyFavouritesAsync("ICTU", 1, 20, Arg.Any<CancellationToken>())
+            .ThrowsAsync(new ApiException("Offline", 0, ApiErrorCodes.NetworkError));
+
+        await _sut.RefreshListCommand.ExecuteAsync(null);
+
+        Assert.That(_sut.State, Is.EqualTo(ViewState.Error));
+    }
+
     [Test] // T23: no cache + offline -> Error + Retry
     public async Task InitializeAsync_WhenNoCacheAndOffline_SetsErrorStateWithNoItems()
     {
@@ -420,6 +475,29 @@ public class SavedPageModelTests
             Assert.That(coordinator.IsFavourite("room-x"), Is.False);
             Assert.That(coordinator.IsFavourite("room-1"), Is.True);
         });
+    }
+
+    private async Task<SavedPageModel> CreateOfflineSutAsync(string[] cachedRoomIds)
+    {
+        var cacheReader = Substitute.For<ICachedFavouritesReader>();
+        cacheReader.PeekFavouritesAsync("ICTU", Arg.Any<CancellationToken>())
+            .Returns(new CacheEntry<IReadOnlyList<FavouriteDto>>(
+                cachedRoomIds.Select(id => CreateFavourite(id, 2_500_000, ListingStatus.Available)).ToList(),
+                null,
+                DateTimeOffset.UtcNow));
+        _gateway.ListMyFavouritesAsync("ICTU", 1, 20, Arg.Any<CancellationToken>())
+            .ThrowsAsync(new ApiException("Offline", 0, ApiErrorCodes.NetworkError));
+
+        var sut = new SavedPageModel(
+            _appSession,
+            _navigation,
+            _gateway,
+            _coordinator,
+            _campusSelection,
+            cachedFavouritesReader: cacheReader);
+
+        await sut.InitializeAsync();
+        return sut;
     }
 
     private static FavouriteDto CreateFavourite(string id, long rent, ListingStatus status) =>

@@ -204,8 +204,24 @@ public partial class SavedPageModel : BasePageModel
         _favouriteCoordinator.FlushPendingRemovalsAsync();
 
     [RelayCommand]
-    private Task RefreshListAsync() =>
-        IsGuest ? Task.CompletedTask : RunAsync(LoadFirstPageAsync, isRefresh: true);
+    private async Task RefreshListAsync()
+    {
+        if (IsGuest)
+        {
+            return;
+        }
+
+        var wasOffline = State == ViewState.Offline;
+        _lastRefreshWasNetworkError = false;
+        await RunAsync(LoadFirstPageWithNetworkTrackingAsync, isRefresh: true);
+
+        // Still no network while showing the cache (even an empty one): stay Offline rather than Error.
+        if (wasOffline && State == ViewState.Error && _lastRefreshWasNetworkError)
+        {
+            State = ViewState.Offline;
+            ErrorMessage = string.Empty;
+        }
+    }
 
     [RelayCommand]
     private async Task LoadMoreAsync()
@@ -641,6 +657,13 @@ public partial class SavedPageModel : BasePageModel
     private void UpdateEmptyOrContentState()
     {
         HasContent = Favourites.Count > 0;
+
+        // Keep the offline banner while the list is still served from the offline cache (NFR-07).
+        if (State == ViewState.Offline)
+        {
+            return;
+        }
+
         State = HasContent ? ViewState.Content : ViewState.Empty;
     }
 
