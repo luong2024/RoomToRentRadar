@@ -1,5 +1,6 @@
 using System.Globalization;
 using System.Text;
+using Microsoft.Data.Sqlite;
 using Microsoft.EntityFrameworkCore;
 using RoomToRentRadar.Domain.Entities;
 using RoomToRentRadar.Ports.Outbound.Repositories;
@@ -205,11 +206,44 @@ public sealed class ChatRepository(AppDbContext dbContext) : IChatRepository
         return rows;
     }
 
-    public void AddConversation(ChatConversation conversation) =>
+    public async Task<bool> TryCreateConversationAsync(
+        ChatConversation conversation,
+        ChatMessage welcomeMessage,
+        CancellationToken cancellationToken)
+    {
         dbContext.ChatConversations.Add(conversation);
+        dbContext.ChatMessages.Add(welcomeMessage);
+        try
+        {
+            await dbContext.SaveChangesAsync(cancellationToken);
+            return true;
+        }
+        catch (DbUpdateException ex) when (IsConversationUniqueViolation(ex))
+        {
+            dbContext.Entry(welcomeMessage).State = EntityState.Detached;
+            dbContext.Entry(conversation).State = EntityState.Detached;
+            return false;
+        }
+    }
 
     public void AddMessage(ChatMessage message) =>
         dbContext.ChatMessages.Add(message);
+
+    private static bool IsConversationUniqueViolation(DbUpdateException exception)
+    {
+        if (exception.InnerException is not SqliteException sqliteException)
+        {
+            return false;
+        }
+
+        const int sqliteConstraint = 19;
+        const int sqliteConstraintUnique = 2067;
+        return sqliteException.SqliteErrorCode == sqliteConstraint
+            && (sqliteException.SqliteExtendedErrorCode == sqliteConstraintUnique
+                || sqliteException.Message.Contains("UNIQUE constraint failed", StringComparison.OrdinalIgnoreCase))
+            && (sqliteException.Message.Contains("chat_conversations.listing_id", StringComparison.OrdinalIgnoreCase)
+                || sqliteException.Message.Contains("ux_chat_conversations_listing_student", StringComparison.OrdinalIgnoreCase));
+    }
 
     private static string EncodeCursor(DateTime timestampUtc, Guid id)
     {

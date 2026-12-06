@@ -160,13 +160,13 @@ public partial class RegisterViewModel : ObservableObject, IQueryAttributable
             ConfirmPassword = string.Empty;
             await _navigationService.GoToOtpVerificationAsync(challenge.ChallengeId, challenge.Email);
         }
-        catch (ApiException ex) when (ex.Code == "email_already_registered")
+        catch (ApiException ex) when (ex.Code == AuthErrorCodes.EmailAlreadyRegistered)
         {
             const string duplicateMessage = "Email này đã được đăng ký. Hãy đăng nhập hoặc dùng email khác.";
             EmailError = duplicateMessage;
             ErrorMessage = duplicateMessage;
         }
-        catch (ApiException ex) when (ex.Code == "email_delivery_failed")
+        catch (ApiException ex) when (ex.Code == AuthErrorCodes.EmailDeliveryFailed)
         {
             ErrorMessage = "Không gửi được email xác nhận. Kiểm tra địa chỉ email và thử lại.";
         }
@@ -245,16 +245,16 @@ public partial class RegisterViewModel : ObservableObject, IQueryAttributable
     {
         switch (code)
         {
-            case "invalid_display_name":
+            case AuthErrorCodes.InvalidDisplayName:
                 DisplayNameError = $"Nhập họ tên (tối đa {AccountRules.DisplayNameMaxLength} ký tự).";
                 break;
-            case "invalid_email":
+            case AuthErrorCodes.InvalidEmail:
                 EmailError = "Email không hợp lệ.";
                 break;
-            case "weak_password":
+            case AuthErrorCodes.WeakPassword:
                 PasswordError = $"Mật khẩu cần {AccountRules.PasswordMinLength}-{AccountRules.PasswordMaxLength} ký tự, gồm cả chữ và số.";
                 break;
-            case "invalid_role":
+            case AuthErrorCodes.InvalidRole:
                 RoleError = "Chọn vai trò Sinh viên hoặc Chủ phòng.";
                 break;
         }

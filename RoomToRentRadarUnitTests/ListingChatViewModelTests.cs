@@ -1,3 +1,5 @@
+using System.Text;
+using System.Text.Json;
 using RoomToRentRadar.Models;
 using RoomToRentRadar.Services.Api;
 using RoomToRentRadar.Services.Auth;
@@ -17,13 +19,15 @@ public sealed class ListingChatViewModelTests
     private static readonly Guid ListingId = Guid.Parse("aaaaaaaa-0000-0000-0000-000000000010");
     private static readonly Guid ConversationId = Guid.Parse("bbbbbbbb-0000-0000-0000-000000000010");
     private static readonly Guid StudentId = Guid.Parse("cccccccc-0000-0000-0000-000000000010");
+    private static readonly Guid LandlordId = Guid.Parse("dddddddd-0000-0000-0000-000000000010");
+    private static readonly Guid OtherLandlordId = Guid.Parse("eeeeeeee-0000-0000-0000-000000000010");
 
     [Test]
     public async Task Load_WithListingId_LoadsConversationMessagesAndJoinsSignalR()
     {
         var api = new FakeChatApiClient();
         var realtime = new FakeChatRealtimeClient();
-        var auth = await CreateSignedInAuthServiceAsync();
+        var auth = await CreateSignedInAuthServiceAsync(StudentId, AppUserRole.Student);
         var vm = CreateViewModel(api, realtime, auth);
 
         vm.ApplyQueryAttributes(new Dictionary<string, object> { ["listingId"] = ListingId.ToString() });
@@ -32,12 +36,140 @@ public sealed class ListingChatViewModelTests
         Assert.Multiple(() =>
         {
             Assert.That(vm.Conversation, Is.Not.Null);
+            Assert.That(vm.IsLandlordView, Is.False);
             Assert.That(vm.ListingTitle, Is.EqualTo("Phòng trọ Bách Khoa"));
             Assert.That(vm.Messages, Has.Count.EqualTo(1));
             Assert.That(vm.Messages[0].IsAi, Is.True);
             Assert.That(vm.CanRequestHandoff, Is.True);
             Assert.That(realtime.JoinedConversationId, Is.EqualTo(ConversationId));
         });
+    }
+
+    [Test]
+    public async Task Load_WhenLandlordChatsOnAnotherLandlordsListing_UsesStudentConversationRole()
+    {
+        var api = new FakeChatApiClient
+        {
+            ConversationStudentId = OtherLandlordId,
+            ConversationLandlordId = LandlordId
+        };
+        var realtime = new FakeChatRealtimeClient();
+        var auth = await CreateSignedInAuthServiceAsync(OtherLandlordId, AppUserRole.Landlord);
+        var vm = CreateViewModel(api, realtime, auth);
+
+        vm.ApplyQueryAttributes(new Dictionary<string, object> { ["listingId"] = ListingId.ToString() });
+        await vm.LoadCommand.ExecuteAsync(null);
+
+        vm.DraftMessage = "Phòng này còn trống không?";
+        await vm.SendMessageCommand.ExecuteAsync(null);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(vm.IsLandlordView, Is.False);
+            Assert.That(vm.CanRequestHandoff, Is.True);
+            Assert.That(vm.ShowQuickPrompts, Is.True);
+            Assert.That(vm.Messages[1].SenderRole, Is.EqualTo(ChatSenderRole.Student));
+            Assert.That(vm.Messages[1].IsMine, Is.True);
+            Assert.That(vm.Messages[2].IsAi, Is.True);
+        });
+    }
+
+    [Test]
+    public async Task Load_WhenLandlordOpensOwnedListingConversation_UsesLandlordConversationRole()
+    {
+        var api = new FakeChatApiClient
+        {
+            ConversationStudentId = StudentId,
+            ConversationLandlordId = LandlordId,
+            InitialStatus = ChatConversationStatus.HandoffPending,
+            NextStatusAfterSend = ChatConversationStatus.LandlordActive,
+            SendAsLandlord = true
+        };
+        var realtime = new FakeChatRealtimeClient();
+        var auth = await CreateSignedInAuthServiceAsync(LandlordId, AppUserRole.Landlord);
+        var vm = CreateViewModel(api, realtime, auth);
+
+        vm.ApplyQueryAttributes(new Dictionary<string, object> { ["conversationId"] = ConversationId.ToString() });
+        await vm.LoadCommand.ExecuteAsync(null);
+
+        vm.DraftMessage = "Chào bạn, sáng mai qua xem nhé";
+        await vm.SendMessageCommand.ExecuteAsync(null);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(vm.IsLandlordView, Is.True);
+            Assert.That(vm.CanRequestHandoff, Is.False);
+            Assert.That(vm.ShowQuickPrompts, Is.False);
+            Assert.That(vm.Messages[^1].SenderRole, Is.EqualTo(ChatSenderRole.Landlord));
+            Assert.That(vm.Messages[^1].IsMine, Is.True);
+        });
+    }
+
+    [Test]
+    public async Task LoadOlderMessages_WhenCursorExists_PrependsChronologicallyAndDeduplicates()
+    {
+        var m1 = new ChatMessageDto(Guid.NewGuid(), ConversationId, ChatSenderRole.Student, StudentId, "Minh", "Tin 1", false, DateTime.UtcNow.AddMinutes(-4));
+        var m2 = new ChatMessageDto(Guid.NewGuid(), ConversationId, ChatSenderRole.AiAssistant, null, "AI", "Tin 2", false, DateTime.UtcNow.AddMinutes(-3));
+        var m3 = new ChatMessageDto(Guid.NewGuid(), ConversationId, ChatSenderRole.Student, StudentId, "Minh", "Tin 3", false, DateTime.UtcNow.AddMinutes(-2));
+        var m4 = new ChatMessageDto(Guid.NewGuid(), ConversationId, ChatSenderRole.AiAssistant, null, "AI", "Tin 4", false, DateTime.UtcNow.AddMinutes(-1));
+
+        var api = new FakeChatApiClient();
+        api.MessagePages[string.Empty] = new PagedResult<ChatMessageDto>([m3, m4], new PaginationInfo(2, "cursor-older", true));
+        api.MessagePages["cursor-older"] = new PagedResult<ChatMessageDto>([m1, m2, m3], new PaginationInfo(2, null, false));
+
+        var realtime = new FakeChatRealtimeClient();
+        var auth = await CreateSignedInAuthServiceAsync(StudentId, AppUserRole.Student);
+        var vm = CreateViewModel(api, realtime, auth);
+
+        vm.ApplyQueryAttributes(new Dictionary<string, object> { ["conversationId"] = ConversationId.ToString() });
+        await vm.LoadCommand.ExecuteAsync(null);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(vm.HasMoreMessages, Is.True);
+            Assert.That(vm.Messages.Select(m => m.Content), Is.EqualTo(new[] { "Tin 3", "Tin 4" }));
+        });
+
+        await vm.LoadOlderMessagesCommand.ExecuteAsync(null);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(vm.HasMoreMessages, Is.False);
+            Assert.That(vm.Messages.Select(m => m.Content), Is.EqualTo(new[] { "Tin 1", "Tin 2", "Tin 3", "Tin 4" }));
+            Assert.That(api.RequestedMessageCursors, Is.EqualTo(new string?[] { null, "cursor-older" }));
+        });
+    }
+
+    [Test]
+    public async Task RealtimeReconnected_SyncsLatestMessagesWithoutDroppingOlderHistory()
+    {
+        var m1 = new ChatMessageDto(Guid.NewGuid(), ConversationId, ChatSenderRole.Student, StudentId, "Minh", "Tin cũ", false, DateTime.UtcNow.AddMinutes(-3));
+        var m2 = new ChatMessageDto(Guid.NewGuid(), ConversationId, ChatSenderRole.AiAssistant, null, "AI", "Tin hiện tại", false, DateTime.UtcNow.AddMinutes(-2));
+        var m3 = new ChatMessageDto(Guid.NewGuid(), ConversationId, ChatSenderRole.Landlord, LandlordId, "Chủ trọ", "Tin gửi lúc mất mạng", false, DateTime.UtcNow.AddMinutes(-1));
+
+        var api = new FakeChatApiClient();
+        api.MessagePages[string.Empty] = new PagedResult<ChatMessageDto>([m2], new PaginationInfo(1, "older", true));
+        api.MessagePages["older"] = new PagedResult<ChatMessageDto>([m1], new PaginationInfo(1, null, false));
+
+        var realtime = new FakeChatRealtimeClient();
+        var auth = await CreateSignedInAuthServiceAsync(StudentId, AppUserRole.Student);
+        var vm = CreateViewModel(api, realtime, auth);
+
+        vm.ApplyQueryAttributes(new Dictionary<string, object> { ["conversationId"] = ConversationId.ToString() });
+        await vm.LoadCommand.ExecuteAsync(null);
+        await vm.LoadOlderMessagesCommand.ExecuteAsync(null);
+
+        var synced = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        api.MessagePages[string.Empty] = new PagedResult<ChatMessageDto>([m2, m3], new PaginationInfo(2, "older", true));
+        api.OnGetMessagesCompleted = () => synced.TrySetResult();
+
+        realtime.EmitReconnected();
+        await synced.Task.WaitAsync(TimeSpan.FromSeconds(2));
+        await Task.Yield();
+
+        Assert.That(
+            vm.Messages.Select(m => m.Content),
+            Is.EqualTo(new[] { "Tin cũ", "Tin hiện tại", "Tin gửi lúc mất mạng" }));
     }
 
     [Test]
@@ -49,7 +181,7 @@ public sealed class ListingChatViewModelTests
             NextSuggestedHandoff = true
         };
         var realtime = new FakeChatRealtimeClient();
-        var auth = await CreateSignedInAuthServiceAsync();
+        var auth = await CreateSignedInAuthServiceAsync(StudentId, AppUserRole.Student);
         var vm = CreateViewModel(api, realtime, auth);
 
         vm.ApplyQueryAttributes(new Dictionary<string, object> { ["listingId"] = ListingId.ToString() });
@@ -75,7 +207,7 @@ public sealed class ListingChatViewModelTests
     {
         var api = new FakeChatApiClient();
         var realtime = new FakeChatRealtimeClient();
-        var auth = await CreateSignedInAuthServiceAsync();
+        var auth = await CreateSignedInAuthServiceAsync(StudentId, AppUserRole.Student);
         var vm = CreateViewModel(api, realtime, auth);
 
         vm.ApplyQueryAttributes(new Dictionary<string, object> { ["listingId"] = ListingId.ToString() });
@@ -85,7 +217,7 @@ public sealed class ListingChatViewModelTests
             Guid.NewGuid(),
             ConversationId,
             ChatSenderRole.Landlord,
-            Guid.NewGuid(),
+            LandlordId,
             "Chủ trọ",
             "Sáng mai 9h bạn qua nhé",
             false,
@@ -128,19 +260,39 @@ public sealed class ListingChatViewModelTests
         AuthService auth) =>
         new(api, realtime, auth, new StubNavigationService(), new StubErrorHandler());
 
-    private static async Task<AuthService> CreateSignedInAuthServiceAsync()
+    private static async Task<AuthService> CreateSignedInAuthServiceAsync(Guid userId, AppUserRole role)
     {
         var tokenStore = new InMemoryTokenStore();
-        await tokenStore.SaveAsync("token-123", DateTime.UtcNow.AddDays(1), AppUserRole.Student);
+        await tokenStore.SaveAsync(CreateJwtWithSubject(userId), DateTime.UtcNow.AddDays(1), role);
         var auth = new AuthService(new StubAuthApiClient(), tokenStore);
         await auth.EnsureSignedInAsync();
         return auth;
     }
 
+    internal static string CreateJwtWithSubject(Guid userId)
+    {
+        var header = Base64UrlEncode("""{"alg":"HS256","typ":"JWT"}""");
+        var payload = Base64UrlEncode(JsonSerializer.Serialize(new { sub = userId.ToString() }));
+        return $"{header}.{payload}.signature";
+    }
+
+    private static string Base64UrlEncode(string json) =>
+        Convert.ToBase64String(Encoding.UTF8.GetBytes(json))
+            .TrimEnd('=')
+            .Replace('+', '-')
+            .Replace('/', '_');
+
     private sealed class FakeChatApiClient : IChatApiClient
     {
+        public Guid ConversationStudentId { get; set; } = StudentId;
+        public Guid? ConversationLandlordId { get; set; } = LandlordId;
+        public ChatConversationStatus InitialStatus { get; set; } = ChatConversationStatus.AiActive;
         public ChatConversationStatus NextStatusAfterSend { get; set; } = ChatConversationStatus.AiActive;
         public bool NextSuggestedHandoff { get; set; }
+        public bool SendAsLandlord { get; set; }
+        public Dictionary<string, PagedResult<ChatMessageDto>> MessagePages { get; } = [];
+        public List<string?> RequestedMessageCursors { get; } = [];
+        public Action? OnGetMessagesCompleted { get; set; }
 
         private ChatConversationDto Conversation(ChatConversationStatus status) => new(
             ConversationId,
@@ -149,9 +301,9 @@ public sealed class ListingChatViewModelTests
             3_500_000,
             "12 Tạ Quang Bửu",
             null,
-            StudentId,
+            ConversationStudentId,
             "Minh",
-            Guid.NewGuid(),
+            ConversationLandlordId,
             "Chủ trọ",
             status,
             null,
@@ -160,10 +312,10 @@ public sealed class ListingChatViewModelTests
             DateTime.UtcNow);
 
         public Task<ChatConversationDto> GetOrCreateListingConversationAsync(Guid listingId, CancellationToken cancellationToken = default)
-            => Task.FromResult(Conversation(ChatConversationStatus.AiActive));
+            => Task.FromResult(Conversation(InitialStatus));
 
         public Task<ChatConversationDto> GetConversationAsync(Guid conversationId, CancellationToken cancellationToken = default)
-            => Task.FromResult(Conversation(ChatConversationStatus.AiActive));
+            => Task.FromResult(Conversation(InitialStatus));
 
         public Task<PagedResult<ChatConversationSummaryDto>> GetConversationsAsync(
             bool asLandlord = false, ChatConversationStatus? status = null, Guid? listingId = null,
@@ -172,16 +324,34 @@ public sealed class ListingChatViewModelTests
 
         public Task<PagedResult<ChatMessageDto>> GetMessagesAsync(
             Guid conversationId, string? cursor = null, int limit = ChatRules.DefaultPageSize, CancellationToken cancellationToken = default)
-            => Task.FromResult(new PagedResult<ChatMessageDto>(
-                [
-                    new ChatMessageDto(Guid.NewGuid(), ConversationId, ChatSenderRole.AiAssistant, null, "Trợ lý AI RoomRadar", "Xin chào!", false, DateTime.UtcNow)
-                ],
-                new PaginationInfo(limit, null, false)));
+        {
+            RequestedMessageCursors.Add(cursor);
+            var key = cursor ?? string.Empty;
+            var result = MessagePages.TryGetValue(key, out var page)
+                ? page
+                : new PagedResult<ChatMessageDto>(
+                    [
+                        new ChatMessageDto(Guid.NewGuid(), ConversationId, ChatSenderRole.AiAssistant, null, "Trợ lý AI RoomRadar", "Xin chào!", false, DateTime.UtcNow)
+                    ],
+                    new PaginationInfo(limit, null, false));
+            OnGetMessagesCompleted?.Invoke();
+            return Task.FromResult(result);
+        }
 
         public Task<SendChatMessageResponse> SendMessageAsync(Guid conversationId, string content, CancellationToken cancellationToken = default)
         {
-            var userMsg = new ChatMessageDto(Guid.NewGuid(), ConversationId, ChatSenderRole.Student, StudentId, "Minh", content, false, DateTime.UtcNow);
-            var aiMsg = new ChatMessageDto(Guid.NewGuid(), ConversationId, ChatSenderRole.AiAssistant, null, "Trợ lý AI RoomRadar", "Phản hồi AI", NextSuggestedHandoff, DateTime.UtcNow);
+            var userMsg = new ChatMessageDto(
+                Guid.NewGuid(),
+                ConversationId,
+                SendAsLandlord ? ChatSenderRole.Landlord : ChatSenderRole.Student,
+                SendAsLandlord ? ConversationLandlordId : ConversationStudentId,
+                SendAsLandlord ? "Chủ trọ" : "Minh",
+                content,
+                false,
+                DateTime.UtcNow);
+            var aiMsg = SendAsLandlord
+                ? null
+                : new ChatMessageDto(Guid.NewGuid(), ConversationId, ChatSenderRole.AiAssistant, null, "Trợ lý AI RoomRadar", "Phản hồi AI", NextSuggestedHandoff, DateTime.UtcNow);
             return Task.FromResult(new SendChatMessageResponse(Conversation(NextStatusAfterSend), userMsg, aiMsg));
         }
 
@@ -197,6 +367,7 @@ public sealed class ListingChatViewModelTests
         public Guid? JoinedConversationId { get; private set; }
         public event Action<ChatMessageDto>? MessageReceived;
         public event Action<ChatConversationDto>? ConversationUpdated;
+        public event Action? Reconnected;
 
         public Task EnsureConnectedAsync(CancellationToken cancellationToken = default) => Task.CompletedTask;
         public Task JoinConversationAsync(Guid conversationId, CancellationToken cancellationToken = default)
@@ -210,6 +381,7 @@ public sealed class ListingChatViewModelTests
 
         public void EmitMessage(ChatMessageDto message) => MessageReceived?.Invoke(message);
         public void EmitConversationUpdated(ChatConversationDto conv) => ConversationUpdated?.Invoke(conv);
+        public void EmitReconnected() => Reconnected?.Invoke();
     }
 
     private sealed class InMemoryTokenStore : ITokenStore

@@ -10,6 +10,7 @@ using RoomToRentRadar.Services.Interactions;
 using RoomToRentRadar.Services.Navigation;
 using RoomToRentRadar.Services.Profile;
 using RoomToRentRadar.Shared.Auth;
+using RoomToRentRadar.Shared.Profile;
 
 namespace RoomToRentRadar.ViewModels;
 
@@ -23,8 +24,6 @@ public enum ProfileState
 
 public partial class ProfileViewModel : ObservableObject
 {
-    private static readonly CultureInfo VietnameseCulture = CultureInfo.GetCultureInfo("vi-VN");
-
     private readonly IProfileClient _client;
     private readonly AuthService _authService;
     private readonly INavigationService _navigationService;
@@ -55,14 +54,11 @@ public partial class ProfileViewModel : ObservableObject
         AvatarPath = string.Empty;
         IntroductionText = string.Empty;
         MenuSectionTitle = string.Empty;
-        AverageRatingText = string.Empty;
-        TotalReviewsText = string.Empty;
         Message = string.Empty;
         PersonalInfoRows = [];
         RentalPreferenceRows = [];
         BusinessInfoRows = [];
         ReputationRows = [];
-        VerificationItems = [];
         MenuItems = [];
     }
 
@@ -123,28 +119,16 @@ public partial class ProfileViewModel : ObservableObject
     public partial IReadOnlyList<ProfileInfoRow> ReputationRows { get; set; }
 
     [ObservableProperty]
-    public partial IReadOnlyList<ProfileVerificationItem> VerificationItems { get; set; }
-
-    [ObservableProperty]
     public partial IReadOnlyList<ProfileMenuItem> MenuItems { get; set; }
 
     [ObservableProperty]
-    public partial int TotalRooms { get; set; }
+    public partial int TotalListings { get; set; }
 
     [ObservableProperty]
-    public partial int AvailableRooms { get; set; }
+    public partial int PublishedListings { get; set; }
 
     [ObservableProperty]
-    public partial int OccupiedRooms { get; set; }
-
-    [ObservableProperty]
-    public partial int PendingRooms { get; set; }
-
-    [ObservableProperty]
-    public partial string AverageRatingText { get; set; }
-
-    [ObservableProperty]
-    public partial string TotalReviewsText { get; set; }
+    public partial int PendingReviewListings { get; set; }
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(HasMessage))]
@@ -231,30 +215,32 @@ public partial class ProfileViewModel : ObservableObject
     {
         DisplayName = profile.DisplayName;
         Email = profile.Email;
-        var role = AppUserRoleWire.TryParse(profile.Role) ?? AppUserRole.Student;
-        RoleText = FormatRole(role);
+        var role = AppUserRoleWire.TryParse(profile.Role);
+        RoleText = role is { } parsedRole ? FormatRole(parsedRole) : "Không xác định";
         MemberSinceText = string.Create(
             CultureInfo.InvariantCulture,
             $"Thành viên từ {profile.CreatedAt.ToLocalTime():dd/MM/yyyy}");
         Initials = BuildInitials(profile.DisplayName);
         IsStudent = role == AppUserRole.Student;
         IsLandlord = role == AppUserRole.Landlord;
-        IsStaff = role is AppUserRole.Moderator or AppUserRole.Admin;
-        AvatarPath = string.Empty;
-        IntroductionText = string.Empty;
+        IsStaff = role is null or AppUserRole.Moderator or AppUserRole.Admin;
+        AvatarPath = _detailsStore.GetAvatarPath(profile.UserId);
+        IntroductionText = profile.Details?.Introduction ?? string.Empty;
         PersonalInfoRows = [];
         RentalPreferenceRows = [];
         BusinessInfoRows = [];
         ReputationRows = [];
-        VerificationItems = [];
+        TotalListings = 0;
+        PublishedListings = 0;
+        PendingReviewListings = 0;
 
         if (IsStudent)
         {
-            ApplyStudent(_detailsStore.GetStudentDetails(profile.UserId, profile.DisplayName));
+            ApplyStudent(profile.Details);
         }
         else if (IsLandlord)
         {
-            ApplyLandlord(_detailsStore.GetLandlordDetails(profile.UserId, profile.DisplayName));
+            ApplyLandlord(profile.Details, profile.LandlordStats, profile.CreatedAt);
         }
 
         MenuSectionTitle = IsLandlord ? "Quản lý cho thuê" : "Tiện ích của bạn";
@@ -263,65 +249,49 @@ public partial class ProfileViewModel : ObservableObject
         _authService.UpdateCurrentDisplayName(profile.DisplayName);
     }
 
-    private void ApplyStudent(StudentProfileDetails details)
+    private void ApplyStudent(UserProfileDetailsDto? details)
     {
-        AvatarPath = details.AvatarPath;
-        IntroductionText = details.Introduction;
         PersonalInfoRows =
         [
-            new("Họ và tên", ValueOrFallback(details.FullName)),
-            new("Ngày sinh", FormatDate(details.DateOfBirth)),
-            new("Giới tính", ValueOrFallback(details.Gender)),
-            new("Số điện thoại", ValueOrFallback(details.Phone)),
+            new("Họ và tên", ValueOrFallback(DisplayName)),
+            new("Ngày sinh", FormatDate(details?.DateOfBirth)),
+            new("Giới tính", ValueOrFallback(details?.Gender)),
+            new("Số điện thoại", ValueOrFallback(details?.Phone)),
             new("Email", Email),
-            new("Trường đại học", ValueOrFallback(details.University)),
-            new("Chuyên ngành", ValueOrFallback(details.Major)),
-            new("Năm học", ValueOrFallback(details.AcademicYear))
+            new("Trường đại học", ValueOrFallback(details?.University)),
+            new("Chuyên ngành", ValueOrFallback(details?.Major)),
+            new("Năm học", ValueOrFallback(details?.AcademicYear))
         ];
         RentalPreferenceRows =
         [
-            new("Ngân sách", ValueOrFallback(details.Budget)),
-            new("Khu vực mong muốn", ValueOrFallback(details.PreferredLocation)),
-            new("Loại phòng", ValueOrFallback(details.RoomType)),
-            new("Ngày dọn vào", FormatDate(details.MoveInDate)),
-            new("Thời hạn thuê", ValueOrFallback(details.RentalDuration)),
-            new("Số người ở", ValueOrFallback(details.Occupants)),
-            new("Yêu cầu giới tính", ValueOrFallback(details.GenderPreference)),
-            new("Thú cưng", details.HasPets ? "Có" : "Không"),
-            new("Hút thuốc", details.IsSmoker ? "Có" : "Không")
+            new("Ngân sách", ValueOrFallback(details?.Budget)),
+            new("Khu vực mong muốn", ValueOrFallback(details?.PreferredLocation)),
+            new("Loại phòng", ValueOrFallback(details?.RoomType)),
+            new("Ngày dọn vào", FormatDate(details?.MoveInDate)),
+            new("Thời hạn thuê", ValueOrFallback(details?.RentalDuration)),
+            new("Số người ở", ValueOrFallback(details?.Occupants)),
+            new("Yêu cầu giới tính", ValueOrFallback(details?.GenderPreference)),
+            new("Thú cưng", FormatYesNo(details is null ? null : details.HasPets)),
+            new("Hút thuốc", FormatYesNo(details is null ? null : details.IsSmoker))
         ];
     }
 
-    private void ApplyLandlord(LandlordProfileDetails details)
+    private void ApplyLandlord(UserProfileDetailsDto? details, LandlordProfileStatsDto? stats, DateTime createdAt)
     {
-        AvatarPath = details.AvatarPath;
-        IntroductionText = details.Introduction;
         BusinessInfoRows =
         [
-            new("Họ và tên", ValueOrFallback(details.FullName)),
-            new("Số điện thoại", ValueOrFallback(details.Phone)),
+            new("Họ và tên", ValueOrFallback(DisplayName)),
+            new("Số điện thoại", ValueOrFallback(details?.Phone)),
             new("Email", Email),
-            new("Loại tài khoản", ValueOrFallback(details.AccountType)),
-            new("Tên cơ sở", ValueOrFallback(details.BusinessName)),
-            new("Địa chỉ liên hệ", ValueOrFallback(details.ContactAddress))
+            new("Tên cơ sở", ValueOrFallback(details?.BusinessName)),
+            new("Địa chỉ liên hệ", ValueOrFallback(details?.ContactAddress))
         ];
-        VerificationItems =
-        [
-            new("Số điện thoại", details.PhoneVerification),
-            new("Email", details.EmailVerification),
-            new("Danh tính (CCCD)", details.IdentityVerification),
-            new("Quyền sở hữu phòng", details.PropertyOwnershipVerification)
-        ];
-        TotalRooms = details.RoomStats.Total;
-        AvailableRooms = details.RoomStats.Available;
-        OccupiedRooms = details.RoomStats.Occupied;
-        PendingRooms = details.RoomStats.Pending;
-        AverageRatingText = details.Reputation.AverageRating.ToString("0.0", VietnameseCulture);
-        TotalReviewsText = $"{details.Reputation.TotalReviews} đánh giá";
+        TotalListings = stats?.TotalListings ?? 0;
+        PublishedListings = stats?.PublishedListings ?? 0;
+        PendingReviewListings = stats?.PendingReviewListings ?? 0;
         ReputationRows =
         [
-            new("Thành viên từ", MemberSinceText.Replace("Thành viên từ ", string.Empty)),
-            new("Tỷ lệ phản hồi", $"{details.Reputation.ResponseRatePercent}%")
+            new("Thành viên từ", FormatDate(createdAt.ToLocalTime()))
         ];
     }
 
@@ -453,13 +423,9 @@ public partial class ProfileViewModel : ObservableObject
         RentalPreferenceRows = [];
         BusinessInfoRows = [];
         ReputationRows = [];
-        VerificationItems = [];
-        TotalRooms = 0;
-        AvailableRooms = 0;
-        OccupiedRooms = 0;
-        PendingRooms = 0;
-        AverageRatingText = string.Empty;
-        TotalReviewsText = string.Empty;
+        TotalListings = 0;
+        PublishedListings = 0;
+        PendingReviewListings = 0;
     }
 
     private static string FormatRole(AppUserRole role) => role switch
@@ -470,13 +436,20 @@ public partial class ProfileViewModel : ObservableObject
         _ => "Sinh viên"
     };
 
-    private static string ValueOrFallback(string value)
+    private static string ValueOrFallback(string? value)
         => string.IsNullOrWhiteSpace(value) ? "Chưa cập nhật" : value;
 
     private static string FormatDate(DateTime? date)
         => date is { } value
             ? value.ToString("dd/MM/yyyy", CultureInfo.InvariantCulture)
             : "Chưa cập nhật";
+
+    private static string FormatYesNo(bool? value) => value switch
+    {
+        true => "Có",
+        false => "Không",
+        null => "Chưa cập nhật"
+    };
 
     private static string BuildInitials(string displayName)
     {

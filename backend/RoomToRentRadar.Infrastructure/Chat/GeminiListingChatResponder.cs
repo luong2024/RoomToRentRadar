@@ -4,6 +4,7 @@ using System.Text.Json;
 using System.Text.Json.Serialization;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
+using Polly.Timeout;
 using RoomToRentRadar.Ports.Models.Chat;
 using RoomToRentRadar.Ports.Outbound.Services;
 using RoomToRentRadar.Shared.Chat;
@@ -15,6 +16,7 @@ public sealed class GeminiListingChatResponder(
     IOptions<ChatAiOptions> optionsAccessor,
     ILogger<GeminiListingChatResponder> logger) : IListingChatAiResponder
 {
+    private const string ApiKeyHeaderName = "x-goog-api-key";
     private static readonly JsonSerializerOptions JsonOptions = new(JsonSerializerDefaults.Web);
 
     public async Task<AiChatReply> GenerateReplyAsync(
@@ -23,18 +25,29 @@ public sealed class GeminiListingChatResponder(
         CancellationToken cancellationToken)
     {
         var options = optionsAccessor.Value;
-        if (string.IsNullOrWhiteSpace(options.GeminiApiKey))
+        var apiKey = options.GeminiApiKey?.Trim();
+        if (string.IsNullOrWhiteSpace(apiKey))
         {
             return BuildFallbackReply(context, userMessage);
         }
 
+        var timeoutSeconds = Math.Clamp(options.TimeoutSeconds, 1, 120);
+        using var timeoutCts = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+        timeoutCts.CancelAfter(TimeSpan.FromSeconds(timeoutSeconds));
+
         try
         {
             var model = string.IsNullOrWhiteSpace(options.Model) ? "gemini-3.5-flash-lite" : options.Model.Trim();
-            var requestUri = $"v1beta/models/{Uri.EscapeDataString(model)}:generateContent?key={Uri.EscapeDataString(options.GeminiApiKey.Trim())}";
+            var requestUri = $"v1beta/models/{Uri.EscapeDataString(model)}:generateContent";
 
             var payload = BuildGeminiRequest(context, userMessage, options);
-            using var response = await httpClient.PostAsJsonAsync(requestUri, payload, JsonOptions, cancellationToken);
+            using var request = new HttpRequestMessage(HttpMethod.Post, requestUri)
+            {
+                Content = JsonContent.Create(payload, options: JsonOptions)
+            };
+            request.Headers.Add(ApiKeyHeaderName, apiKey);
+
+            using var response = await httpClient.SendAsync(request, timeoutCts.Token);
             if (!response.IsSuccessStatusCode)
             {
                 logger.LogWarning(
@@ -44,7 +57,7 @@ public sealed class GeminiListingChatResponder(
                 return BuildFallbackReply(context, userMessage);
             }
 
-            var body = await response.Content.ReadFromJsonAsync<GeminiGenerateContentResponse>(JsonOptions, cancellationToken);
+            var body = await response.Content.ReadFromJsonAsync<GeminiGenerateContentResponse>(JsonOptions, timeoutCts.Token);
             var text = body?.Candidates?
                 .FirstOrDefault()?.Content?.Parts?
                 .FirstOrDefault()?.Text;
@@ -62,7 +75,28 @@ public sealed class GeminiListingChatResponder(
 
             return new AiChatReply(text.Trim(), false, null);
         }
-        catch (Exception ex) when (ex is not OperationCanceledException)
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+        {
+            throw;
+        }
+        catch (OperationCanceledException ex)
+        {
+            logger.LogWarning(
+                ex,
+                "Gemini API call timed out after {TimeoutSeconds}s for listing {ListingId}; falling back to rule-based reply.",
+                timeoutSeconds,
+                context.ListingId);
+            return BuildFallbackReply(context, userMessage);
+        }
+        catch (TimeoutRejectedException ex)
+        {
+            logger.LogWarning(
+                ex,
+                "Gemini API call timed out for listing {ListingId}; falling back to rule-based reply.",
+                context.ListingId);
+            return BuildFallbackReply(context, userMessage);
+        }
+        catch (Exception ex) when (ex is HttpRequestException or JsonException)
         {
             logger.LogWarning(
                 ex,
@@ -127,7 +161,7 @@ public sealed class GeminiListingChatResponder(
         sb.AppendLine("CHỈ sử dụng dữ liệu phòng trọ dưới đây để trả lời. Không tự bịa thông tin không có trong dữ liệu.");
         sb.AppendLine("Trả lời bằng tiếng Việt, ngắn gọn, thân thiện, rõ ràng.");
         sb.AppendLine("Nếu sinh viên hỏi về: thương lượng giá/cọc, đặt lịch xem phòng trực tiếp, tình trạng phòng trống tức thời, hoặc thông tin KHÔNG có trong dữ liệu, hãy trả lời lịch sự và đặt suggest_handoff = true để kết nối với chủ nhà.");
-        sb.AppendLine("Bắt buộc trả về đúng JSON object theo schema: {\"reply\": string, \"suggest_handoff\": boolean, \"handoff_reason\": string | null}.");
+        sb.AppendLine($"Bắt buộc trả về đúng JSON object theo schema: {{\"reply\": string, \"suggest_handoff\": boolean, \"handoff_reason\": string | null}}. Giới hạn reply tối đa {ChatRules.MaxMessageLength} ký tự, handoff_reason tối đa {ChatRules.MaxHandoffReasonLength} ký tự.");
         sb.AppendLine();
         sb.AppendLine("=== DỮ LIỆU PHÒNG TRỌ TỪ DATABASE ===");
         sb.AppendLine($"- Tiêu đề: {context.Title}");

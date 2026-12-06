@@ -1,7 +1,6 @@
 using System.Collections.ObjectModel;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
-using RoomToRentRadar.Constants;
 using RoomToRentRadar.Models;
 using RoomToRentRadar.Services.Api;
 using RoomToRentRadar.Services.Auth;
@@ -23,6 +22,8 @@ public sealed partial class ListingChatViewModel : ObservableObject, IQueryAttri
     private Guid? _pendingListingId;
     private Guid? _pendingConversationId;
     private Guid? _activeConversationId;
+    private Guid? _currentUserId;
+    private string? _nextMessagesCursor;
     private bool _isSubscribed;
 
     public ListingChatViewModel(
@@ -58,7 +59,16 @@ public sealed partial class ListingChatViewModel : ObservableObject, IQueryAttri
     private string _draftMessage = string.Empty;
 
     [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(CanLoadMoreMessages))]
     private bool _isLoading;
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(CanLoadMoreMessages))]
+    private bool _isLoadingMoreMessages;
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(CanLoadMoreMessages))]
+    private bool _hasMoreMessages;
 
     [ObservableProperty]
     private bool _isSending;
@@ -74,12 +84,16 @@ public sealed partial class ListingChatViewModel : ObservableObject, IQueryAttri
 
     public bool IsChatVisible => !IsSignInRequired;
 
+    public bool CanLoadMoreMessages => HasMoreMessages && !IsLoadingMoreMessages && !IsLoading;
+
     partial void OnIsSignInRequiredChanged(bool value)
     {
         OnPropertyChanged(nameof(IsChatVisible));
     }
 
-    public bool IsLandlordView => _authService.CurrentRole == AppUserRole.Landlord;
+    public bool IsLandlordView => Conversation is not null && _currentUserId.HasValue
+        ? Conversation.LandlordId == _currentUserId.Value
+        : _authService.CurrentRole == AppUserRole.Landlord;
 
     public string ListingTitle => Conversation?.ListingTitle ?? "Hỏi đáp phòng trọ";
 
@@ -150,15 +164,20 @@ public sealed partial class ListingChatViewModel : ObservableObject, IQueryAttri
 
         if (!await _authService.IsSignedInAsync())
         {
+            _currentUserId = null;
             IsSignInRequired = true;
             return;
         }
 
         IsSignInRequired = false;
-
         IsLoading = true;
+        _nextMessagesCursor = null;
+        HasMoreMessages = false;
+
         try
         {
+            _currentUserId = await _authService.GetCurrentUserIdAsync();
+
             ChatConversationDto conv;
             if (_pendingConversationId.HasValue)
             {
@@ -182,6 +201,9 @@ public sealed partial class ListingChatViewModel : ObservableObject, IQueryAttri
                 Messages.Add(CreateItem(msg));
             }
 
+            _nextMessagesCursor = page.Pagination.NextCursor;
+            HasMoreMessages = page.Pagination.HasMore && !string.IsNullOrEmpty(page.Pagination.NextCursor);
+
             await ConnectRealtimeAsync(conv.Id);
         }
         catch (Exception ex)
@@ -191,6 +213,46 @@ public sealed partial class ListingChatViewModel : ObservableObject, IQueryAttri
         finally
         {
             IsLoading = false;
+        }
+    }
+
+    [RelayCommand]
+    private async Task LoadOlderMessagesAsync()
+    {
+        if (Conversation is null
+            || IsLoading
+            || IsLoadingMoreMessages
+            || !HasMoreMessages
+            || string.IsNullOrWhiteSpace(_nextMessagesCursor))
+        {
+            return;
+        }
+
+        IsLoadingMoreMessages = true;
+        try
+        {
+            var page = await _chatApiClient.GetMessagesAsync(Conversation.Id, cursor: _nextMessagesCursor);
+            var existingIds = Messages.Select(m => m.Id).ToHashSet();
+            var insertIndex = 0;
+
+            foreach (var msg in page.Data)
+            {
+                if (existingIds.Add(msg.Id))
+                {
+                    Messages.Insert(insertIndex++, CreateItem(msg));
+                }
+            }
+
+            _nextMessagesCursor = page.Pagination.NextCursor;
+            HasMoreMessages = page.Pagination.HasMore && !string.IsNullOrEmpty(page.Pagination.NextCursor);
+        }
+        catch (Exception ex)
+        {
+            _errorHandler.HandleError(ex);
+        }
+        finally
+        {
+            IsLoadingMoreMessages = false;
         }
     }
 
@@ -218,7 +280,7 @@ public sealed partial class ListingChatViewModel : ObservableObject, IQueryAttri
             tempId,
             Conversation.Id,
             IsLandlordView ? ChatSenderRole.Landlord : ChatSenderRole.Student,
-            null,
+            _currentUserId,
             _authService.CurrentDisplayName ?? (IsLandlordView ? "Chủ nhà" : "Bạn"),
             content,
             false,
@@ -334,6 +396,7 @@ public sealed partial class ListingChatViewModel : ObservableObject, IQueryAttri
         {
             _realtimeClient.MessageReceived -= OnRealtimeMessageReceived;
             _realtimeClient.ConversationUpdated -= OnRealtimeConversationUpdated;
+            _realtimeClient.Reconnected -= OnRealtimeReconnected;
             _isSubscribed = false;
         }
 
@@ -357,6 +420,7 @@ public sealed partial class ListingChatViewModel : ObservableObject, IQueryAttri
         {
             _realtimeClient.MessageReceived += OnRealtimeMessageReceived;
             _realtimeClient.ConversationUpdated += OnRealtimeConversationUpdated;
+            _realtimeClient.Reconnected += OnRealtimeReconnected;
             _isSubscribed = true;
         }
 
@@ -388,6 +452,38 @@ public sealed partial class ListingChatViewModel : ObservableObject, IQueryAttri
         }
 
         ApplyConversation(updated);
+    }
+
+    private void OnRealtimeReconnected()
+    {
+        if (Conversation is { } conv && !IsLoading)
+        {
+            _ = SyncLatestAfterReconnectAsync(conv.Id);
+        }
+    }
+
+    private async Task SyncLatestAfterReconnectAsync(Guid conversationId)
+    {
+        try
+        {
+            var latestConversation = await _chatApiClient.GetConversationAsync(conversationId);
+            if (Conversation is null || Conversation.Id != conversationId)
+            {
+                return;
+            }
+
+            ApplyConversation(latestConversation);
+
+            var latestPage = await _chatApiClient.GetMessagesAsync(conversationId);
+            foreach (var msg in latestPage.Data)
+            {
+                UpsertMessage(msg);
+            }
+        }
+        catch
+        {
+            // Best effort catch-up sync after reconnect.
+        }
     }
 
     private void ApplyConversation(ChatConversationDto conv)

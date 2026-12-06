@@ -636,8 +636,8 @@
             <Border Grid.Row="1"
                     IsVisible="{Binding IsContentVisible}"
                     Style="{StaticResource LiquidFloatingPanel}"
-                    Margin="14,4,14,10"
-                    Padding="14,10">
+                    Margin="14,4,14,12"
+                    Padding="16,10">
                 <VerticalStackLayout Spacing="8">
                     <Grid ColumnDefinitions="Auto,*" ColumnSpacing="6" VerticalOptions="Center">
                         <Label Grid.Column="0"
@@ -649,14 +649,23 @@
                                IsVisible="{Binding IsPhoneVisible}"
                                Text="{Binding LandlordPhone}"
                                FontFamily="FontBold"
-                               FontSize="13.5"
+                               FontSize="14.5"
                                MaxLines="1"
                                LineBreakMode="TailTruncation"
                                VerticalOptions="Center"
                                TextColor="{AppThemeBinding Light={StaticResource Ink}, Dark={StaticResource InkDark}}" />
                         <Label Grid.Column="1"
                                IsVisible="{Binding IsSignInPromptVisible}"
-                               Text="Đăng nhập để xem SĐT chủ phòng"
+                               Text="Đăng nhập để mở khóa SĐT"
+                               FontFamily="FontSemiBold"
+                               FontSize="12.5"
+                               MaxLines="1"
+                               LineBreakMode="TailTruncation"
+                               VerticalOptions="Center"
+                               TextColor="{AppThemeBinding Light={StaticResource Ink}, Dark={StaticResource InkDark}}" />
+                        <Label Grid.Column="1"
+                               IsVisible="{Binding IsPhoneUnavailableVisible}"
+                               Text="Chủ phòng chưa cập nhật số điện thoại"
                                FontFamily="FontSemiBold"
                                FontSize="12.5"
                                MaxLines="1"
@@ -697,6 +706,15 @@
                                           FontSize="13"
                                           AutomationId="DetailSignInButton" />
                     </Grid>
+
+                    <buttons:SfButton IsVisible="{Binding IsReserveVisible}"
+                                      Text="Đặt cọc giữ chỗ"
+                                      Command="{Binding ReserveCommand}"
+                                      Style="{StaticResource LiquidPrimaryButton}"
+                                      HorizontalOptions="Fill"
+                                      HeightRequest="42"
+                                      AutomationId="DetailReserveButton"
+                                      SemanticProperties.Description="Đặt cọc giữ chỗ phòng này" />
                 </VerticalStackLayout>
             </Border>
 

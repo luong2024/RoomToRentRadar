@@ -1,5 +1,6 @@
 using System.Net.Http.Json;
 using RoomToRentRadar.Shared.Auth;
+using RoomToRentRadar.Shared.Profile;
 using RoomToRentRadar.Shared.Serialization;
 
 namespace RoomToRentRadar.Services.Api;
@@ -19,6 +20,19 @@ public sealed class ProfileClient(HttpClient httpClient) : IProfileClient
         using var response = await httpClient.PutAsJsonAsync(
             "api/v1/auth/me",
             new UpdateProfileRequest(displayName),
+            ApiJson.Options,
+            cancellationToken);
+
+        return await ReadProfileAsync(response, cancellationToken);
+    }
+
+    public async Task<UserProfileDto> UpdateProfileDetailsAsync(
+        UpdateUserProfileDetailsRequest request,
+        CancellationToken cancellationToken = default)
+    {
+        using var response = await httpClient.PutAsJsonAsync(
+            "api/v1/auth/me/details",
+            request,
             ApiJson.Options,
             cancellationToken);
 

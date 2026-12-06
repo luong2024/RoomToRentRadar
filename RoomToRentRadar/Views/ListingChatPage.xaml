@@ -108,6 +108,24 @@
                             ItemsSource="{Binding Messages}"
                             Margin="16,0"
                             ItemsUpdatingScrollMode="KeepLastItemInView">
+                <CollectionView.Header>
+                    <VerticalStackLayout Padding="0,8,0,4"
+                                         Spacing="6"
+                                         IsVisible="{Binding HasMoreMessages}">
+                        <buttons:SfButton Text="Tải tin nhắn cũ hơn"
+                                          Command="{Binding LoadOlderMessagesCommand}"
+                                          IsVisible="{Binding CanLoadMoreMessages}"
+                                          Style="{StaticResource OutlineSfButton}"
+                                          HorizontalOptions="Center"
+                                          HeightRequest="36"
+                                          Padding="16,0"
+                                          FontSize="12"
+                                          AutomationId="LoadOlderMessagesButton" />
+                        <ActivityIndicator IsRunning="{Binding IsLoadingMoreMessages}"
+                                           IsVisible="{Binding IsLoadingMoreMessages}"
+                                           HorizontalOptions="Center" />
+                    </VerticalStackLayout>
+                </CollectionView.Header>
                 <CollectionView.ItemTemplate>
                     <DataTemplate x:DataType="vm:ChatMessageItem">
                         <Grid Padding="0,5">

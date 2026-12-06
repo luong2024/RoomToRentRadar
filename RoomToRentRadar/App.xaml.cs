@@ -2,6 +2,7 @@ using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Maui.Graphics;
 using Microsoft.Maui.Storage;
 using RoomToRentRadar.Services.Auth;
+using RoomToRentRadar.Services.Payments;
 
 namespace RoomToRentRadar;
 
@@ -36,6 +37,12 @@ public partial class App : Application
         app.UserAppTheme = next;
         Preferences.Default.Set(ThemePreferenceKey, next == AppTheme.Dark ? "Dark" : "Light");
         ThemeChanged?.Invoke(app, EventArgs.Empty);
+    }
+
+    protected override void OnAppLinkRequestReceived(Uri uri)
+    {
+        base.OnAppLinkRequestReceived(uri);
+        _ = _services.GetRequiredService<PaymentReturnHandler>().HandleAsync(uri);
     }
 
     protected override Window CreateWindow(IActivationState? activationState)

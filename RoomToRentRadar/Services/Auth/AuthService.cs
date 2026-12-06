@@ -2,11 +2,15 @@ using System.Net;
 using System.Text.Json;
 using RoomToRentRadar.Models;
 using RoomToRentRadar.Services.Api;
+using RoomToRentRadar.Services.Chat;
 using RoomToRentRadar.Shared.Auth;
 
 namespace RoomToRentRadar.Services.Auth;
 
-public sealed class AuthService(IAuthApiClient apiClient, ITokenStore tokenStore)
+public sealed class AuthService(
+    IAuthApiClient apiClient,
+    ITokenStore tokenStore,
+    IChatRealtimeClient? chatRealtimeClient = null)
 {
     public AppUserRole? CurrentRole { get; private set; }
 
@@ -109,6 +113,7 @@ public sealed class AuthService(IAuthApiClient apiClient, ITokenStore tokenStore
         }
         finally
         {
+            await DisconnectRealtimeBestEffortAsync();
             await tokenStore.ClearAsync(cancellationToken);
             CurrentRole = null;
             CurrentDisplayName = null;
@@ -179,6 +184,7 @@ public sealed class AuthService(IAuthApiClient apiClient, ITokenStore tokenStore
 
     private async Task ApplySessionAsync(LoginResponse response, CancellationToken cancellationToken)
     {
+        await DisconnectRealtimeBestEffortAsync();
         var role = AppUserRoleWire.TryParse(response.Role) ?? AppUserRole.Student;
         await tokenStore.SaveAsync(response.AccessToken, response.ExpiresAt, role, cancellationToken);
         CurrentRole = role;
@@ -186,5 +192,22 @@ public sealed class AuthService(IAuthApiClient apiClient, ITokenStore tokenStore
             ? null
             : response.DisplayName.Trim();
         SessionChanged?.Invoke(this, EventArgs.Empty);
+    }
+
+    private async Task DisconnectRealtimeBestEffortAsync()
+    {
+        if (chatRealtimeClient is null)
+        {
+            return;
+        }
+
+        try
+        {
+            await chatRealtimeClient.DisconnectAsync();
+        }
+        catch (Exception)
+        {
+            // Best-effort realtime cleanup must not block authentication state transitions.
+        }
     }
 }

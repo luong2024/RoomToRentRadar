@@ -23,12 +23,15 @@ public static class DataAccessServiceCollectionExtensions
 
         services.AddScoped<IUnitOfWork, UnitOfWork>();
         services.AddScoped<IUserRepository, UserRepository>();
+        services.AddScoped<IUserProfileRepository, UserProfileRepository>();
         services.AddScoped<IAuthSessionRepository, AuthSessionRepository>();
         services.AddScoped<IRegistrationChallengeRepository, RegistrationChallengeRepository>();
         services.AddScoped<IListingLookupRepository, ListingLookupRepository>();
         services.AddScoped<IListingFavouriteRepository, ListingFavouriteRepository>();
         services.AddScoped<IListingPhotoRepository, ListingPhotoRepository>();
         services.AddScoped<INotificationRepository, NotificationRepository>();
+        services.AddScoped<IBookingRepository, BookingRepository>();
+        services.AddScoped<IPaymentRepository, PaymentRepository>();
         services.AddScoped<ISavedSearchRepository, SavedSearchRepository>();
         services.AddScoped<ISavedSearchAlertLogRepository, SavedSearchAlertLogRepository>();
         services.AddScoped<IListingReportRepository, ListingReportRepository>();

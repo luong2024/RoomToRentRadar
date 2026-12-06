@@ -43,7 +43,7 @@ Project-wide rules for AI agents and human contributors. If a nested `AGENTS.md`
 - Dependency rule: `Api → UseCases → Ports ← SqliteDataAccess / Infrastructure`, and everything may reference `Domain` and `Shared`. Never reference `Api` from lower layers, and never reference an adapter from `Ports` or `UseCases`.
 - `Ports` and `UseCases` must never reference ASP.NET Core, EF Core, SQLite or adapter projects. HTTP-only types (`ProblemDetails`, `IFormFile`, status codes) stay in `Api`.
 - Place new code by layer: ports and use-case models in `Ports`, orchestration in `UseCases`, EF queries and migrations in `SqliteDataAccess`, external calls in `Infrastructure`, controllers/validators/problem factories under `Api/Features/<Feature>`.
-- Validation limits shared by API validators and EF configurations live once in `Ports/Models/<Area>` (for example `ListingLimits`, `PhotoUploadLimits`).
+- Validation limits shared by API validators and EF configurations live once in `Ports/Models/<Area>` (for example `ListingLimits`, `PhotoUploadLimits`). When the mobile client needs the same limits or helpers, they live in `RoomToRentRadar.Shared/<Area>` and are referenced by the API, EF configurations and the app (for example `AccountRules`, `ProfileLimits`).
 - Endpoints return `Shared` DTOs, never EF entities. Controllers map stable use-case error codes to `ProblemDetails`; use cases stay HTTP-agnostic.
 - `Program.cs` is only a composition root; feature registration stays in the `Add*` extension methods.
 - Schema changes use EF Core migrations; never use `EnsureCreated`.

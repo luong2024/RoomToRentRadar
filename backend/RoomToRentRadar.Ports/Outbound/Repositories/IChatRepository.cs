@@ -39,7 +39,10 @@ public interface IChatRepository
         int limit,
         CancellationToken cancellationToken);
 
-    void AddConversation(ChatConversation conversation);
+    Task<bool> TryCreateConversationAsync(
+        ChatConversation conversation,
+        ChatMessage welcomeMessage,
+        CancellationToken cancellationToken);
 
     void AddMessage(ChatMessage message);
 }

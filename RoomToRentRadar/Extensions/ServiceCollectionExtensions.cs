@@ -9,6 +9,7 @@ using RoomToRentRadar.Services.ErrorHandling;
 using RoomToRentRadar.Services.Interactions;
 using RoomToRentRadar.Services.Media;
 using RoomToRentRadar.Services.Navigation;
+using RoomToRentRadar.Services.Payments;
 using RoomToRentRadar.Services.Profile;
 using RoomToRentRadar.Services.Storage;
 using RoomToRentRadar.ViewModels;
@@ -29,6 +30,9 @@ public static class ServiceCollectionExtensions
         services.AddSingleton<ISavedSearchesApiClient>(provider => provider.GetRequiredService<IApiClient>());
         services.AddSingleton<INotificationsApiClient>(provider => provider.GetRequiredService<IApiClient>());
         services.AddApiClient<IFavouritesApiClient, FavouritesApiClient>(TimeSpan.FromSeconds(15));
+        services.AddApiClient<IBookingPaymentsApiClient, BookingPaymentsApiClient>(TimeSpan.FromSeconds(30));
+        services.AddSingleton<ISePayCheckoutStore, SePayCheckoutStore>();
+        services.AddSingleton<PaymentReturnHandler>();
         services.AddApiClient<PhotosApiClient, PhotosApiClient>(TimeSpan.FromSeconds(15));
         services.AddSingleton<IPhotosApiClient>(provider => provider.GetRequiredService<PhotosApiClient>());
         services.AddSingleton<IMediaBytesClient>(provider => provider.GetRequiredService<PhotosApiClient>());
@@ -55,7 +59,9 @@ public static class ServiceCollectionExtensions
         services.AddSingleton<IModerationAlertAckStore, PreferencesModerationAlertAckStore>();
         services.AddSingleton<IRoomComparisonStore, RoomComparisonStore>();
         services.AddApiClient<ITravelEstimatesClient, TravelEstimatesClient>(TimeSpan.FromSeconds(15));
-        services.AddApiClient<INearbyAmenitiesClient, NearbyAmenitiesClient>(TimeSpan.FromSeconds(15));
+        // The backend may run several provider calls (attempt up to ~30 s) behind one
+        // area request, so the client budget must exceed the server's worst case.
+        services.AddApiClient<INearbyAmenitiesClient, NearbyAmenitiesClient>(TimeSpan.FromSeconds(45));
         services.AddSingleton<ISavedAreaSearchStore>(provider => new FileSavedAreaSearchStore(
             FileSystem.AppDataDirectory, provider.GetRequiredService<IPreferences>()));
         services.AddSingleton<INavigationService, ShellNavigationService>();
@@ -74,6 +80,14 @@ public static class ServiceCollectionExtensions
         services.AddTransient<RoomDetailNearbyViewModel>();
         services.AddTransient<RoomReportViewModel>();
         services.AddTransient<RoomDetailPage>();
+        services.AddTransient<CheckoutViewModel>();
+        services.AddTransient<CheckoutPage>();
+        services.AddTransient<SePayPaymentViewModel>();
+        services.AddTransient<SePayPaymentPage>();
+        services.AddTransient<BookingDetailViewModel>();
+        services.AddTransient<BookingDetailPage>();
+        services.AddTransient<MyBookingsViewModel>();
+        services.AddTransient<MyBookingsPage>();
         services.AddTransient<FavouritesViewModel>();
         services.AddTransient<FavouritesPage>();
         services.AddTransient<DirectionsPage>();

@@ -1,0 +1,347 @@
+<?xml version="1.0" encoding="utf-8" ?>
+<ContentPage xmlns="http://schemas.microsoft.com/dotnet/2021/maui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2009/xaml"
+             xmlns:vm="clr-namespace:RoomToRentRadar.ViewModels"
+             xmlns:controls="clr-namespace:RoomToRentRadar.Controls"
+             xmlns:buttons="clr-namespace:Syncfusion.Maui.Toolkit.Buttons;assembly=Syncfusion.Maui.Toolkit"
+             x:Class="RoomToRentRadar.Views.BookingDetailPage"
+             x:DataType="vm:BookingDetailViewModel"
+             Title="Chi tiết đặt cọc"
+             Shell.NavBarIsVisible="False"
+             Shell.TabBarIsVisible="False"
+             SafeAreaEdges="Container">
+    <Grid>
+        <controls:LiquidBackdropView />
+
+        <Grid RowDefinitions="Auto,*" RowSpacing="0"
+              MaximumWidthRequest="1120" HorizontalOptions="Fill">
+            <!-- Floating Liquid Glass Header -->
+            <ContentView Padding="16,10,16,6">
+                <Border Style="{StaticResource LiquidFloatingPanel}" Padding="12,10">
+                    <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="12">
+                        <Border Style="{StaticResource LiquidOrbBorder}"
+                                IsEnabled="{Binding IsNavigationEnabled}"
+                                AutomationId="BookingDetailBack"
+                                SemanticProperties.Description="Quay lại">
+                            <Border.GestureRecognizers>
+                                <TapGestureRecognizer Command="{Binding GoBackCommand}" />
+                            </Border.GestureRecognizers>
+                            <Image Source="back_icon.png" WidthRequest="18" HeightRequest="18"
+                                   HorizontalOptions="Center" VerticalOptions="Center" />
+                        </Border>
+                        <VerticalStackLayout Grid.Column="1" Spacing="1" VerticalOptions="Center">
+                            <Label Text="Chi tiết đặt cọc" Style="{StaticResource ScreenTitle}" FontSize="19"
+                                   SemanticProperties.HeadingLevel="Level1" />
+                            <Label Text="Theo dõi trạng thái giữ chỗ và thanh toán" Style="{StaticResource Caption}" FontSize="11.5" />
+                        </VerticalStackLayout>
+                        <buttons:SfButton Grid.Column="2"
+                                          Text="Làm mới"
+                                          Command="{Binding LoadCommand}"
+                                          IsVisible="{Binding IsRefreshButtonVisible}"
+                                          IsEnabled="{Binding IsRefreshEnabled}"
+                                          Style="{StaticResource GhostSfButton}"
+                                          MinimumHeightRequest="44"
+                                          VerticalOptions="Center"
+                                          AutomationId="BookingDetailRefreshButton"
+                                          SemanticProperties.Description="Làm mới trạng thái đặt cọc" />
+                    </Grid>
+                </Border>
+            </ContentView>
+
+            <!-- Loading -->
+            <VerticalStackLayout Grid.Row="1" IsVisible="{Binding IsLoadingVisible}" Spacing="12"
+                                 VerticalOptions="Center" HorizontalOptions="Center" Padding="24">
+                <ActivityIndicator IsRunning="{Binding IsLoadingVisible}" Color="{StaticResource Accent}" />
+                <Label Text="Đang tải trạng thái đặt cọc…" Style="{StaticResource Caption}" FontSize="13" />
+            </VerticalStackLayout>
+
+            <!-- Not found -->
+            <ScrollView Grid.Row="1" Padding="16,20" IsVisible="{Binding IsNotFoundVisible}">
+                <Border Style="{StaticResource LiquidGlassCard}" Padding="24,28" StrokeShape="RoundRectangle 24" VerticalOptions="Start"
+                        MaximumWidthRequest="460" HorizontalOptions="Fill">
+                    <VerticalStackLayout Spacing="12">
+                        <Label Text="Không tìm thấy lượt đặt cọc" FontSize="22" FontFamily="FontSemiBold" />
+                        <Label Text="Lượt đặt cọc này không tồn tại hoặc không thuộc tài khoản đang đăng nhập."
+                               Style="{StaticResource Caption}" FontSize="13.5" LineHeight="1.35" />
+                        <buttons:SfButton Text="Quay lại" Command="{Binding GoBackCommand}" HorizontalOptions="Start"
+                                          AutomationId="BookingDetailNotFoundBack" />
+                    </VerticalStackLayout>
+                </Border>
+            </ScrollView>
+
+            <!-- Error -->
+            <ScrollView Grid.Row="1" Padding="16,20" IsVisible="{Binding IsErrorVisible}">
+                <Border Style="{StaticResource LiquidGlassCard}" Padding="24,28" StrokeShape="RoundRectangle 24" VerticalOptions="Start"
+                        MaximumWidthRequest="460" HorizontalOptions="Fill">
+                    <VerticalStackLayout Spacing="12">
+                        <Label Text="Chưa tải được trạng thái đặt cọc" FontSize="22" FontFamily="FontSemiBold" />
+                        <Label Text="Kiểm tra kết nối mạng rồi bấm làm mới." Style="{StaticResource Caption}" FontSize="13.5" LineHeight="1.35" />
+                        <buttons:SfButton Text="Thử lại" Command="{Binding LoadCommand}" HorizontalOptions="Start"
+                                          AutomationId="BookingDetailRetry" />
+                    </VerticalStackLayout>
+                </Border>
+            </ScrollView>
+
+            <!-- Content -->
+            <ScrollView Grid.Row="1" IsVisible="{Binding IsContentVisible}">
+                <VerticalStackLayout x:Name="ContentContainer" Padding="16,14,16,32" Spacing="16"
+                                     MaximumWidthRequest="640" HorizontalOptions="Fill">
+                    <!-- Return hint: processing, never proof of payment -->
+                    <Border IsVisible="{Binding IsProcessingReturnVisible}" Padding="14,12" StrokeShape="RoundRectangle 16"
+                            BackgroundColor="{AppThemeBinding Light={StaticResource BrandTint}, Dark={StaticResource BrandTintDark}}">
+                        <Label Text="Đang xác nhận giao dịch thanh toán — bấm Làm mới ở góc trên sau ít giây."
+                               FontFamily="FontSemiBold" FontSize="12.5" LineHeight="1.35"
+                               TextColor="{AppThemeBinding Light={StaticResource Ink}, Dark={StaticResource InkDark}}"
+                               AutomationId="BookingDetailProcessingNote" />
+                    </Border>
+
+                    <Border IsVisible="{Binding IsInvalidReturnVisible}" Padding="14,12" StrokeShape="RoundRectangle 16"
+                            BackgroundColor="{AppThemeBinding Light={StaticResource DangerSoft}, Dark={StaticResource DangerSoftDark}}">
+                        <Label Text="Không xác thực được kết quả trả về. Trạng thái bên dưới là thông tin chính thức."
+                               FontFamily="FontSemiBold" FontSize="12.5" LineHeight="1.35"
+                               TextColor="{AppThemeBinding Light={StaticResource Danger}, Dark={StaticResource DangerDark}}"
+                               AutomationId="BookingDetailInvalidNote" />
+                    </Border>
+
+                    <!-- Celebratory Deposited Hero Card -->
+                    <Border IsVisible="{Binding IsDeposited}" Padding="24,28" StrokeShape="RoundRectangle 26"
+                            BackgroundColor="{AppThemeBinding Light={StaticResource AvailableTint}, Dark={StaticResource AvailableTintDark}}"
+                            Stroke="{AppThemeBinding Light={StaticResource Available}, Dark={StaticResource AvailableDark}}"
+                            AutomationId="BookingDepositedPanel">
+                        <VerticalStackLayout Spacing="16">
+                            <Border x:Name="DepositedBadge" WidthRequest="64" HeightRequest="64" Padding="16" StrokeThickness="2"
+                                    StrokeShape="RoundRectangle 32" HorizontalOptions="Center"
+                                    Stroke="{AppThemeBinding Light={StaticResource Available}, Dark={StaticResource AvailableDark}}"
+                                    BackgroundColor="{AppThemeBinding Light={StaticResource Surface}, Dark={StaticResource SurfaceDark}}"
+                                    AutomationProperties.IsInAccessibleTree="False">
+                                <Path Data="M 3,13 L 10,20 L 24,5" StrokeThickness="3"
+                                      StrokeLineCap="Round" HorizontalOptions="Center" VerticalOptions="Center"
+                                      Stroke="{AppThemeBinding Light={StaticResource Available}, Dark={StaticResource AvailableDark}}" />
+                            </Border>
+                            <VerticalStackLayout Spacing="6">
+                                <Label Text="Đặt phòng thành công!" FontFamily="FontBold" FontSize="25"
+                                       HorizontalTextAlignment="Center" SemanticProperties.HeadingLevel="Level2"
+                                       TextColor="{AppThemeBinding Light={StaticResource Ink}, Dark={StaticResource InkDark}}"
+                                       AutomationId="BookingDepositedTitle" />
+                                <Label Text="{Binding AmountDisplayText}" FontFamily="FontBold" FontSize="30"
+                                       HorizontalTextAlignment="Center" LineBreakMode="WordWrap"
+                                       TextColor="{AppThemeBinding Light={StaticResource Available}, Dark={StaticResource AvailableDark}}"
+                                       AutomationId="BookingDepositedAmount" />
+                                <Label Text="Tiền cọc đã được xác nhận. Chủ phòng sẽ sớm liên hệ với bạn."
+                                       FontSize="13.5" LineHeight="1.4" HorizontalTextAlignment="Center"
+                                       TextColor="{AppThemeBinding Light={StaticResource InkSecondary}, Dark={StaticResource InkSecondaryDark}}" />
+                            </VerticalStackLayout>
+                            <buttons:SfButton Text="Về phòng đã đặt cọc" Command="{Binding OpenBookingsCommand}"
+                                              Style="{StaticResource LiquidPrimaryButton}"
+                                              HeightRequest="50" Padding="16,12"
+                                              HorizontalOptions="Fill" AutomationId="BookingDepositedBookingsButton"
+                                              SemanticProperties.Description="Về phòng đã đặt cọc"
+                                              SemanticProperties.Hint="Mở danh sách các lượt đặt cọc của bạn" />
+                        </VerticalStackLayout>
+                    </Border>
+
+                    <!-- Refunded Hero Card -->
+                    <Border IsVisible="{Binding IsRefunded}" Padding="24,28" StrokeShape="RoundRectangle 26"
+                            BackgroundColor="{AppThemeBinding Light={StaticResource AvailableTint}, Dark={StaticResource AvailableTintDark}}"
+                            Stroke="{AppThemeBinding Light={StaticResource Available}, Dark={StaticResource AvailableDark}}"
+                            AutomationId="BookingRefundPanel">
+                        <VerticalStackLayout Spacing="16">
+                            <Border x:Name="RefundBadge" WidthRequest="64" HeightRequest="64" Padding="16" StrokeThickness="2"
+                                    StrokeShape="RoundRectangle 32" HorizontalOptions="Center"
+                                    Stroke="{AppThemeBinding Light={StaticResource Available}, Dark={StaticResource AvailableDark}}"
+                                    BackgroundColor="{AppThemeBinding Light={StaticResource Surface}, Dark={StaticResource SurfaceDark}}"
+                                    AutomationProperties.IsInAccessibleTree="False">
+                                <Path Data="M 3,13 L 10,20 L 24,5" StrokeThickness="3"
+                                      StrokeLineCap="Round" HorizontalOptions="Center" VerticalOptions="Center"
+                                      Stroke="{AppThemeBinding Light={StaticResource Available}, Dark={StaticResource AvailableDark}}" />
+                            </Border>
+                            <VerticalStackLayout Spacing="6">
+                                <Label Text="Đã hoàn tiền" FontFamily="FontBold" FontSize="25"
+                                       HorizontalTextAlignment="Center" SemanticProperties.HeadingLevel="Level2"
+                                       TextColor="{AppThemeBinding Light={StaticResource Ink}, Dark={StaticResource InkDark}}"
+                                       AutomationId="BookingRefundTitle" />
+                                <Label Text="{Binding AmountDisplayText}" FontFamily="FontBold" FontSize="30"
+                                       HorizontalTextAlignment="Center" LineBreakMode="WordWrap"
+                                       TextColor="{AppThemeBinding Light={StaticResource Available}, Dark={StaticResource AvailableDark}}"
+                                       AutomationId="BookingRefundAmount" />
+                                <Label Text="Đặt cọc đã được hủy" FontFamily="FontSemiBold" FontSize="15"
+                                       HorizontalTextAlignment="Center"
+                                       TextColor="{AppThemeBinding Light={StaticResource InkSecondary}, Dark={StaticResource InkSecondaryDark}}" />
+                                <Label Text="Số tiền đã được hoàn về phương thức thanh toán ban đầu."
+                                       FontSize="13.5" LineHeight="1.35" HorizontalTextAlignment="Center"
+                                       TextColor="{AppThemeBinding Light={StaticResource InkSecondary}, Dark={StaticResource InkSecondaryDark}}" />
+                            </VerticalStackLayout>
+                            <buttons:SfButton Text="Về phòng đã đặt cọc" Command="{Binding OpenBookingsCommand}"
+                                              Style="{StaticResource LiquidPrimaryButton}"
+                                              HeightRequest="50" Padding="16,12"
+                                              HorizontalOptions="Fill" AutomationId="BookingRefundBookingsButton"
+                                              SemanticProperties.Description="Về phòng đã đặt cọc"
+                                              SemanticProperties.Hint="Mở danh sách các lượt đặt cọc của bạn" />
+                        </VerticalStackLayout>
+                    </Border>
+
+                    <!-- Cancel Success Banner -->
+                    <Border x:Name="CancelSuccessBanner" IsVisible="{Binding IsCancelSuccessVisible}" Padding="16,14" StrokeShape="RoundRectangle 20"
+                            BackgroundColor="{AppThemeBinding Light={StaticResource AvailableTint}, Dark={StaticResource AvailableTintDark}}"
+                            Stroke="{AppThemeBinding Light={StaticResource Available}, Dark={StaticResource AvailableDark}}"
+                            AutomationId="BookingCancelSuccess">
+                        <VerticalStackLayout Spacing="8">
+                            <Label Text="{Binding CancelSuccessMessage}" FontFamily="FontBold" FontSize="15" LineHeight="1.35"
+                                   TextColor="{AppThemeBinding Light={StaticResource Ink}, Dark={StaticResource InkDark}}" />
+                            <buttons:SfButton Text="Về phòng đã đặt cọc" Command="{Binding OpenBookingsCommand}"
+                                              Style="{StaticResource GhostSfButton}"
+                                              MinimumHeightRequest="44" HorizontalOptions="Start"
+                                              AutomationId="BookingCancelSuccessBookingsButton"
+                                              SemanticProperties.Description="Về phòng đã đặt cọc" />
+                        </VerticalStackLayout>
+                    </Border>
+
+                    <!-- Refined Status Hero Card (Pending / Cancelled / Expired) -->
+                    <Border IsVisible="{Binding IsStatusPanelVisible}" Style="{StaticResource LiquidGlassCard}"
+                            Padding="20,18" StrokeShape="RoundRectangle 24">
+                        <VerticalStackLayout Spacing="10">
+                            <Border Padding="10,5" StrokeThickness="0" StrokeShape="RoundRectangle 12" HorizontalOptions="Start"
+                                    BackgroundColor="{AppThemeBinding Light={StaticResource DangerSoft}, Dark={StaticResource DangerSoftDark}}">
+                                <Border.Triggers>
+                                    <DataTrigger TargetType="Border" Binding="{Binding IsPendingPayment}" Value="True">
+                                        <Setter Property="BackgroundColor" Value="{AppThemeBinding Light=#FEF3C7, Dark=#3B2809}" />
+                                    </DataTrigger>
+                                </Border.Triggers>
+                                <Label Text="{Binding StatusDisplayText}" FontFamily="FontSemiBold" FontSize="12"
+                                       TextColor="{AppThemeBinding Light={StaticResource Danger}, Dark={StaticResource DangerDark}}">
+                                    <Label.Triggers>
+                                        <DataTrigger TargetType="Label" Binding="{Binding IsPendingPayment}" Value="True">
+                                            <Setter Property="TextColor" Value="{AppThemeBinding Light=#B45309, Dark=#FBBF24}" />
+                                        </DataTrigger>
+                                    </Label.Triggers>
+                                </Label>
+                            </Border>
+
+                            <Label Text="{Binding StatusDisplayText}" FontFamily="FontBold" FontSize="22"
+                                   AutomationId="BookingDetailStatus"
+                                   TextColor="{AppThemeBinding Light={StaticResource Ink}, Dark={StaticResource InkDark}}" />
+                            <Label Text="{Binding StatusNoteText}" Style="{StaticResource Caption}" FontSize="13" LineHeight="1.4" />
+
+                            <BoxView HeightRequest="1" Color="{AppThemeBinding Light={StaticResource SubtleLine}, Dark={StaticResource LineDark}}" />
+
+                            <Grid ColumnDefinitions="*,Auto" ColumnSpacing="10">
+                                <Label Text="Tiền cọc giữ chỗ" Style="{StaticResource Caption}" FontSize="12.5" VerticalOptions="Center" />
+                                <Label Grid.Column="1" Text="{Binding AmountDisplayText}" FontFamily="FontBold" FontSize="20"
+                                       TextColor="{AppThemeBinding Light={StaticResource Brand}, Dark={StaticResource BrandDark}}" />
+                            </Grid>
+                        </VerticalStackLayout>
+                    </Border>
+
+                    <!-- Structured Fintech Receipt Card -->
+                    <Border Style="{StaticResource LiquidGlassCard}" Padding="20,18" StrokeShape="RoundRectangle 24">
+                        <VerticalStackLayout Spacing="14">
+                            <VerticalStackLayout Spacing="4">
+                                <Label Text="THÔNG TIN PHÒNG" Style="{StaticResource Eyebrow}" />
+                                <Label Text="{Binding ListingTitleText}" Style="{StaticResource CardTitle}" FontSize="17"
+                                       MaxLines="2" LineBreakMode="TailTruncation" />
+                                <Label Text="{Binding ListingAddressText}" Style="{StaticResource Caption}" FontSize="12.5"
+                                       MaxLines="2" LineBreakMode="TailTruncation" />
+                            </VerticalStackLayout>
+
+                            <BoxView HeightRequest="1" Color="{AppThemeBinding Light={StaticResource SubtleLine}, Dark={StaticResource LineDark}}" />
+
+                            <Label Text="CHI TIẾT GIAO DỊCH" Style="{StaticResource Eyebrow}" />
+
+                            <Grid ColumnDefinitions="*,Auto" ColumnSpacing="12">
+                                <Label Text="Số tiền cọc" Style="{StaticResource Caption}" FontSize="13" VerticalOptions="Center" />
+                                <Label Grid.Column="1" Text="{Binding AmountDisplayText}" FontFamily="FontBold" FontSize="17"
+                                       AutomationId="BookingDetailAmount"
+                                       TextColor="{AppThemeBinding Light={StaticResource Brand}, Dark={StaticResource BrandDark}}" />
+                            </Grid>
+
+                            <Grid ColumnDefinitions="*,Auto" ColumnSpacing="12">
+                                <Label Text="Trạng thái thanh toán" Style="{StaticResource Caption}" FontSize="13" VerticalOptions="Center" />
+                                <Border Grid.Column="1" Padding="10,4" StrokeThickness="0" StrokeShape="RoundRectangle 10"
+                                        BackgroundColor="{AppThemeBinding Light={StaticResource BrandTint}, Dark={StaticResource BrandTintDark}}">
+                                    <Label Text="{Binding PaymentStatusText}" FontFamily="FontSemiBold" FontSize="12.5"
+                                           TextColor="{AppThemeBinding Light={StaticResource BrandDeep}, Dark={StaticResource BrandDark}}" />
+                                </Border>
+                            </Grid>
+
+                            <VerticalStackLayout Spacing="6">
+                                <Label Text="Mã giao dịch" Style="{StaticResource Caption}" FontSize="13" />
+                                <Border Padding="12,8" StrokeThickness="1" StrokeShape="RoundRectangle 12"
+                                        BackgroundColor="{AppThemeBinding Light={StaticResource Surface}, Dark={StaticResource SurfaceDark}}"
+                                        Stroke="{AppThemeBinding Light={StaticResource SubtleLine}, Dark={StaticResource LineDark}}">
+                                    <Label Text="{Binding TxnRefText}" FontFamily="FontSemiBold" FontSize="12.5"
+                                           LineBreakMode="CharacterWrap" AutomationId="BookingDetailTxnRef"
+                                           TextColor="{AppThemeBinding Light={StaticResource Ink}, Dark={StaticResource InkDark}}" />
+                                </Border>
+                            </VerticalStackLayout>
+
+                            <Grid ColumnDefinitions="*,Auto" ColumnSpacing="12">
+                                <Label Text="Hạn thanh toán" Style="{StaticResource Caption}" FontSize="13" VerticalOptions="Center" />
+                                <Label Grid.Column="1" Text="{Binding ExpiresAtText}" FontFamily="FontSemiBold" FontSize="13"
+                                       TextColor="{AppThemeBinding Light={StaticResource Ink}, Dark={StaticResource InkDark}}" />
+                            </Grid>
+
+                            <Grid ColumnDefinitions="*,Auto" ColumnSpacing="12">
+                                <Label Text="Tạo lúc" Style="{StaticResource Caption}" FontSize="13" VerticalOptions="Center" />
+                                <Label Grid.Column="1" Text="{Binding CreatedAtText}" FontFamily="FontSemiBold" FontSize="13"
+                                       TextColor="{AppThemeBinding Light={StaticResource Ink}, Dark={StaticResource InkDark}}" />
+                            </Grid>
+                        </VerticalStackLayout>
+                    </Border>
+
+                    <!-- Clean Action Footer -->
+                    <Border IsVisible="{Binding IsPayNowErrorVisible}" Padding="14,12" StrokeShape="RoundRectangle 16"
+                            BackgroundColor="{AppThemeBinding Light={StaticResource DangerSoft}, Dark={StaticResource DangerSoftDark}}">
+                        <Label Text="{Binding PayNowErrorMessage}" FontFamily="FontSemiBold" FontSize="13" LineHeight="1.35"
+                               TextColor="{AppThemeBinding Light={StaticResource Danger}, Dark={StaticResource DangerDark}}"
+                               AutomationId="BookingDetailPayNowError" />
+                    </Border>
+
+                    <Grid IsVisible="{Binding IsPayNowVisible}">
+                        <buttons:SfButton Text="Thanh toán ngay"
+                                          Command="{Binding PayNowCommand}"
+                                          IsEnabled="{Binding IsPayNowEnabled}"
+                                          Style="{StaticResource LiquidPrimaryButton}"
+                                          HorizontalOptions="Fill" HeightRequest="52"
+                                          AutomationId="BookingDetailPayNowButton"
+                                          SemanticProperties.Description="Thanh toán đặt cọc ngay" />
+                        <ActivityIndicator IsRunning="{Binding IsResumingPayment}" IsVisible="{Binding IsResumingPayment}"
+                                           HorizontalOptions="Center" VerticalOptions="Center"
+                                           Color="{StaticResource Accent}" />
+                    </Grid>
+
+                    <buttons:SfButton Text="Hủy đặt cọc" Command="{Binding CancelBookingCommand}"
+                                      IsVisible="{Binding IsCancelBookingVisible}" IsEnabled="{Binding IsCancelEnabled}"
+                                      Style="{StaticResource GhostSfButton}"
+                                      TextColor="{AppThemeBinding Light={StaticResource Danger}, Dark={StaticResource DangerDark}}"
+                                      FontFamily="FontSemiBold"
+                                      MinimumHeightRequest="44" Padding="16,10"
+                                      HorizontalOptions="Center" AutomationId="BookingCancelButton"
+                                      SemanticProperties.Description="Hủy đặt cọc"
+                                      SemanticProperties.Hint="Xác nhận hủy giữ phòng" />
+
+                    <Grid IsVisible="{Binding IsCancelling}" ColumnDefinitions="Auto,*" ColumnSpacing="12" Padding="12,4"
+                          AutomationId="BookingCancelProgress">
+                        <ActivityIndicator IsRunning="{Binding IsCancelling}" WidthRequest="24" HeightRequest="24"
+                                           Color="{AppThemeBinding Light={StaticResource Accent}, Dark={StaticResource AccentDark}}" />
+                        <Label Grid.Column="1" Text="Đang xử lý yêu cầu hủy đặt cọc…" VerticalOptions="Center"
+                               Style="{StaticResource Caption}" FontSize="13" />
+                    </Grid>
+
+                    <Border IsVisible="{Binding IsCancelErrorVisible}" Padding="14,12" StrokeShape="RoundRectangle 16"
+                            BackgroundColor="{AppThemeBinding Light={StaticResource DangerSoft}, Dark={StaticResource DangerSoftDark}}">
+                        <VerticalStackLayout Spacing="8">
+                            <Label Text="{Binding CancelErrorMessage}" FontFamily="FontSemiBold" FontSize="13" LineHeight="1.35"
+                                   TextColor="{AppThemeBinding Light={StaticResource Ink}, Dark={StaticResource InkDark}}"
+                                   AutomationId="BookingCancelError" />
+                            <buttons:SfButton Text="Đăng nhập lại" Command="{Binding SignInCommand}"
+                                              IsVisible="{Binding IsSignInRequired}" Style="{StaticResource GhostSfButton}"
+                                              MinimumHeightRequest="44" HorizontalOptions="Start"
+                                              AutomationId="BookingCancelSignInButton"
+                                              SemanticProperties.Description="Đăng nhập lại để kiểm tra trạng thái đặt cọc" />
+                        </VerticalStackLayout>
+                    </Border>
+                </VerticalStackLayout>
+            </ScrollView>
+        </Grid>
+    </Grid>
+</ContentPage>

@@ -37,11 +37,25 @@ public static class ChatProblemFactory
                 StatusCodes.Status400BadRequest,
                 "Invalid chat request",
                 error),
+            ChatErrorCodes.RateLimited => RateLimitedProblem(),
             _ => Create(
                 StatusCodes.Status400BadRequest,
                 "Chat error",
                 error)
         };
+
+    public static ProblemDetails RateLimitedProblem()
+    {
+        var problem = new ProblemDetails
+        {
+            Type = "https://tools.ietf.org/html/rfc6585#section-4",
+            Status = StatusCodes.Status429TooManyRequests,
+            Title = "Too many chat requests",
+            Detail = "Chat messages are rate limited per user. Retry after a short delay."
+        };
+        problem.Extensions["code"] = ChatErrorCodes.RateLimited;
+        return problem;
+    }
 
     private static ProblemDetails Create(int status, string title, ApplicationError error)
     {

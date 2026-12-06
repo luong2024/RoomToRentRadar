@@ -1,0 +1,356 @@
+<?xml version="1.0" encoding="utf-8" ?>
+<ContentPage xmlns="http://schemas.microsoft.com/dotnet/2021/maui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2009/xaml"
+             xmlns:vm="clr-namespace:RoomToRentRadar.ViewModels"
+             xmlns:controls="clr-namespace:RoomToRentRadar.Controls"
+             xmlns:buttons="clr-namespace:Syncfusion.Maui.Toolkit.Buttons;assembly=Syncfusion.Maui.Toolkit"
+             x:Class="RoomToRentRadar.Views.MyBookingsPage"
+             x:DataType="vm:MyBookingsViewModel"
+             Title="Phòng đã đặt cọc"
+             Shell.NavBarIsVisible="False"
+             SafeAreaEdges="Container">
+    <Grid>
+        <controls:LiquidBackdropView />
+        <Grid RowDefinitions="Auto,Auto,*" RowSpacing="0" MaximumWidthRequest="960" HorizontalOptions="Fill">
+            <!-- Floating Glass Header -->
+            <ContentView x:Name="HeaderPanel" Padding="16,10,16,6">
+                <Border Style="{StaticResource LiquidFloatingPanel}" Padding="16,12">
+                    <Grid ColumnDefinitions="*,Auto" ColumnSpacing="12">
+                        <VerticalStackLayout Spacing="2" VerticalOptions="Center">
+                            <Label Text="Phòng đã đặt cọc" Style="{StaticResource ScreenTitle}" FontSize="20"
+                                   SemanticProperties.HeadingLevel="Level1" />
+                            <Label Text="Quản lý giữ chỗ và lịch sử đặt cọc"
+                                   Style="{StaticResource Caption}" FontSize="12" />
+                        </VerticalStackLayout>
+                        <buttons:SfButton Grid.Column="1" Text="Làm mới" Command="{Binding LoadCommand}"
+                                          Style="{StaticResource GhostSfButton}" HeightRequest="40" MinimumHeightRequest="40"
+                                          Padding="12,0" VerticalOptions="Center" AutomationId="MyBookingsRefresh" />
+                    </Grid>
+                </Border>
+            </ContentView>
+
+            <!-- Summary Metrics Strip + Horizontal Filter Pills -->
+            <VerticalStackLayout x:Name="SummarySection" Grid.Row="1" IsVisible="{Binding HasBookings}"
+                                 Padding="16,6,16,6" Spacing="10">
+                <Grid ColumnDefinitions="*,*,*" ColumnSpacing="10">
+                    <Border Padding="12,10" StrokeShape="RoundRectangle 16" StrokeThickness="1"
+                            BackgroundColor="{AppThemeBinding Light={StaticResource AvailableTint}, Dark={StaticResource AvailableTintDark}}"
+                            Stroke="{AppThemeBinding Light={StaticResource Available}, Dark={StaticResource AvailableDark}}">
+                        <VerticalStackLayout Spacing="2" HorizontalOptions="Center">
+                            <Label Text="{Binding DepositedCount}" FontFamily="FontBold" FontSize="20"
+                                   HorizontalTextAlignment="Center"
+                                   TextColor="{AppThemeBinding Light={StaticResource Available}, Dark={StaticResource AvailableDark}}" />
+                            <Label Text="Đã đặt cọc" FontFamily="FontSemiBold" FontSize="11"
+                                   HorizontalTextAlignment="Center"
+                                   TextColor="{AppThemeBinding Light={StaticResource InkSecondary}, Dark={StaticResource InkSecondaryDark}}" />
+                        </VerticalStackLayout>
+                    </Border>
+
+                    <Border Grid.Column="1" Padding="12,10" StrokeShape="RoundRectangle 16" StrokeThickness="1"
+                            BackgroundColor="{AppThemeBinding Light=#FEF3C7, Dark=#3B2809}"
+                            Stroke="{AppThemeBinding Light=#F59E0B, Dark=#B45309}">
+                        <VerticalStackLayout Spacing="2" HorizontalOptions="Center">
+                            <Label Text="{Binding PendingCount}" FontFamily="FontBold" FontSize="20"
+                                   HorizontalTextAlignment="Center"
+                                   TextColor="{AppThemeBinding Light=#B45309, Dark=#FBBF24}" />
+                            <Label Text="Chờ thanh toán" FontFamily="FontSemiBold" FontSize="11"
+                                   HorizontalTextAlignment="Center"
+                                   TextColor="{AppThemeBinding Light={StaticResource InkSecondary}, Dark={StaticResource InkSecondaryDark}}" />
+                        </VerticalStackLayout>
+                    </Border>
+
+                    <Border Grid.Column="2" Padding="12,10" StrokeShape="RoundRectangle 16" StrokeThickness="1"
+                            BackgroundColor="{AppThemeBinding Light={StaticResource BrandTint}, Dark={StaticResource BrandTintDark}}"
+                            Stroke="{AppThemeBinding Light={StaticResource Brand}, Dark={StaticResource BrandDark}}">
+                        <VerticalStackLayout Spacing="2" HorizontalOptions="Center">
+                            <Label Text="{Binding TotalCount}" FontFamily="FontBold" FontSize="20"
+                                   HorizontalTextAlignment="Center"
+                                   TextColor="{AppThemeBinding Light={StaticResource Brand}, Dark={StaticResource BrandDark}}" />
+                            <Label Text="Tổng lượt" FontFamily="FontSemiBold" FontSize="11"
+                                   HorizontalTextAlignment="Center"
+                                   TextColor="{AppThemeBinding Light={StaticResource InkSecondary}, Dark={StaticResource InkSecondaryDark}}" />
+                        </VerticalStackLayout>
+                    </Border>
+                </Grid>
+
+                <ScrollView Orientation="Horizontal" HorizontalScrollBarVisibility="Never">
+                    <HorizontalStackLayout Spacing="8">
+                        <Border Padding="14,8" StrokeShape="RoundRectangle 18" StrokeThickness="1"
+                                BackgroundColor="{AppThemeBinding Light={StaticResource Surface}, Dark={StaticResource SurfaceDark}}"
+                                Stroke="{AppThemeBinding Light={StaticResource SubtleLine}, Dark={StaticResource LineDark}}"
+                                AutomationId="MyBookingsFilterAll">
+                            <Border.Triggers>
+                                <DataTrigger TargetType="Border" Binding="{Binding IsAllFilterSelected}" Value="True">
+                                    <Setter Property="BackgroundColor" Value="{AppThemeBinding Light={StaticResource Brand}, Dark={StaticResource BrandDark}}" />
+                                    <Setter Property="Stroke" Value="{AppThemeBinding Light={StaticResource Brand}, Dark={StaticResource BrandDark}}" />
+                                </DataTrigger>
+                            </Border.Triggers>
+                            <Border.GestureRecognizers>
+                                <TapGestureRecognizer Command="{Binding SelectFilterCommand}" CommandParameter="All" />
+                            </Border.GestureRecognizers>
+                            <Label Text="Tất cả" FontFamily="FontSemiBold" FontSize="12.5"
+                                   TextColor="{AppThemeBinding Light={StaticResource Ink}, Dark={StaticResource InkDark}}">
+                                <Label.Triggers>
+                                    <DataTrigger TargetType="Label" Binding="{Binding IsAllFilterSelected}" Value="True">
+                                        <Setter Property="TextColor" Value="{StaticResource White}" />
+                                    </DataTrigger>
+                                </Label.Triggers>
+                            </Label>
+                        </Border>
+
+                        <Border Padding="14,8" StrokeShape="RoundRectangle 18" StrokeThickness="1"
+                                BackgroundColor="{AppThemeBinding Light={StaticResource Surface}, Dark={StaticResource SurfaceDark}}"
+                                Stroke="{AppThemeBinding Light={StaticResource SubtleLine}, Dark={StaticResource LineDark}}"
+                                AutomationId="MyBookingsFilterDeposited">
+                            <Border.Triggers>
+                                <DataTrigger TargetType="Border" Binding="{Binding IsDepositedFilterSelected}" Value="True">
+                                    <Setter Property="BackgroundColor" Value="{AppThemeBinding Light={StaticResource Brand}, Dark={StaticResource BrandDark}}" />
+                                    <Setter Property="Stroke" Value="{AppThemeBinding Light={StaticResource Brand}, Dark={StaticResource BrandDark}}" />
+                                </DataTrigger>
+                            </Border.Triggers>
+                            <Border.GestureRecognizers>
+                                <TapGestureRecognizer Command="{Binding SelectFilterCommand}" CommandParameter="Deposited" />
+                            </Border.GestureRecognizers>
+                            <Label Text="Đã đặt cọc" FontFamily="FontSemiBold" FontSize="12.5"
+                                   TextColor="{AppThemeBinding Light={StaticResource Ink}, Dark={StaticResource InkDark}}">
+                                <Label.Triggers>
+                                    <DataTrigger TargetType="Label" Binding="{Binding IsDepositedFilterSelected}" Value="True">
+                                        <Setter Property="TextColor" Value="{StaticResource White}" />
+                                    </DataTrigger>
+                                </Label.Triggers>
+                            </Label>
+                        </Border>
+
+                        <Border Padding="14,8" StrokeShape="RoundRectangle 18" StrokeThickness="1"
+                                BackgroundColor="{AppThemeBinding Light={StaticResource Surface}, Dark={StaticResource SurfaceDark}}"
+                                Stroke="{AppThemeBinding Light={StaticResource SubtleLine}, Dark={StaticResource LineDark}}"
+                                AutomationId="MyBookingsFilterPending">
+                            <Border.Triggers>
+                                <DataTrigger TargetType="Border" Binding="{Binding IsPendingFilterSelected}" Value="True">
+                                    <Setter Property="BackgroundColor" Value="{AppThemeBinding Light={StaticResource Brand}, Dark={StaticResource BrandDark}}" />
+                                    <Setter Property="Stroke" Value="{AppThemeBinding Light={StaticResource Brand}, Dark={StaticResource BrandDark}}" />
+                                </DataTrigger>
+                            </Border.Triggers>
+                            <Border.GestureRecognizers>
+                                <TapGestureRecognizer Command="{Binding SelectFilterCommand}" CommandParameter="Pending" />
+                            </Border.GestureRecognizers>
+                            <Label Text="Chờ thanh toán" FontFamily="FontSemiBold" FontSize="12.5"
+                                   TextColor="{AppThemeBinding Light={StaticResource Ink}, Dark={StaticResource InkDark}}">
+                                <Label.Triggers>
+                                    <DataTrigger TargetType="Label" Binding="{Binding IsPendingFilterSelected}" Value="True">
+                                        <Setter Property="TextColor" Value="{StaticResource White}" />
+                                    </DataTrigger>
+                                </Label.Triggers>
+                            </Label>
+                        </Border>
+
+                        <Border Padding="14,8" StrokeShape="RoundRectangle 18" StrokeThickness="1"
+                                BackgroundColor="{AppThemeBinding Light={StaticResource Surface}, Dark={StaticResource SurfaceDark}}"
+                                Stroke="{AppThemeBinding Light={StaticResource SubtleLine}, Dark={StaticResource LineDark}}"
+                                AutomationId="MyBookingsFilterClosed">
+                            <Border.Triggers>
+                                <DataTrigger TargetType="Border" Binding="{Binding IsClosedFilterSelected}" Value="True">
+                                    <Setter Property="BackgroundColor" Value="{AppThemeBinding Light={StaticResource Brand}, Dark={StaticResource BrandDark}}" />
+                                    <Setter Property="Stroke" Value="{AppThemeBinding Light={StaticResource Brand}, Dark={StaticResource BrandDark}}" />
+                                </DataTrigger>
+                            </Border.Triggers>
+                            <Border.GestureRecognizers>
+                                <TapGestureRecognizer Command="{Binding SelectFilterCommand}" CommandParameter="Closed" />
+                            </Border.GestureRecognizers>
+                            <Label Text="Đã hủy / Hết hạn" FontFamily="FontSemiBold" FontSize="12.5"
+                                   TextColor="{AppThemeBinding Light={StaticResource Ink}, Dark={StaticResource InkDark}}">
+                                <Label.Triggers>
+                                    <DataTrigger TargetType="Label" Binding="{Binding IsClosedFilterSelected}" Value="True">
+                                        <Setter Property="TextColor" Value="{StaticResource White}" />
+                                    </DataTrigger>
+                                </Label.Triggers>
+                            </Label>
+                        </Border>
+                    </HorizontalStackLayout>
+                </ScrollView>
+            </VerticalStackLayout>
+
+            <!-- Loading -->
+            <VerticalStackLayout Grid.Row="2" IsVisible="{Binding IsLoadingVisible}" Spacing="12"
+                                 VerticalOptions="Center" HorizontalOptions="Center" Padding="24">
+                <ActivityIndicator IsRunning="{Binding IsLoadingVisible}"
+                                   Color="{AppThemeBinding Light={StaticResource Brand}, Dark={StaticResource BrandDark}}" />
+                <Label Text="Đang tải danh sách đặt cọc…" Style="{StaticResource Caption}"
+                       AutomationId="MyBookingsLoading" />
+            </VerticalStackLayout>
+
+            <!-- Signed Out -->
+            <ScrollView Grid.Row="2" IsVisible="{Binding IsSignedOutVisible}" Padding="16,20">
+                <Border Style="{StaticResource LiquidGlassCard}" Padding="24,28" StrokeShape="RoundRectangle 24"
+                        VerticalOptions="Start" MaximumWidthRequest="460" HorizontalOptions="Fill">
+                    <VerticalStackLayout Spacing="14" HorizontalOptions="Fill">
+                        <Border WidthRequest="56" HeightRequest="56" StrokeThickness="0" StrokeShape="RoundRectangle 28"
+                                HorizontalOptions="Center"
+                                BackgroundColor="{AppThemeBinding Light={StaticResource BrandTint}, Dark={StaticResource BrandTintDark}}"
+                                AutomationProperties.IsInAccessibleTree="False">
+                            <Path Data="M 12,12 A 5,5 0 1 1 12,2 A 5,5 0 1 1 12,12 M 4,21 C 4,16.5 7.5,14 12,14 C 16.5,14 20,16.5 20,21"
+                                  StrokeThickness="2" StrokeLineCap="Round" HorizontalOptions="Center" VerticalOptions="Center"
+                                  Stroke="{AppThemeBinding Light={StaticResource Brand}, Dark={StaticResource BrandDark}}" />
+                        </Border>
+                        <Label Text="Các lượt đặt cọc của bạn" Style="{StaticResource SectionTitle}" HorizontalTextAlignment="Center" />
+                        <Label Text="{Binding Message}" Style="{StaticResource Caption}" HorizontalTextAlignment="Center"
+                               LineHeight="1.35" AutomationId="MyBookingsSignedOut" />
+                        <buttons:SfButton Text="Đăng nhập" Command="{Binding SignInCommand}"
+                                          Style="{StaticResource LiquidPrimaryButton}" MinimumHeightRequest="46"
+                                          AutomationId="MyBookingsSignIn" />
+                    </VerticalStackLayout>
+                </Border>
+            </ScrollView>
+
+            <!-- Error -->
+            <ScrollView Grid.Row="2" IsVisible="{Binding IsErrorVisible}" Padding="16,20">
+                <Border Style="{StaticResource LiquidGlassCard}" Padding="24,28" StrokeShape="RoundRectangle 24"
+                        VerticalOptions="Start" MaximumWidthRequest="460" HorizontalOptions="Fill">
+                    <VerticalStackLayout Spacing="14">
+                        <Border WidthRequest="56" HeightRequest="56" StrokeThickness="0" StrokeShape="RoundRectangle 28"
+                                HorizontalOptions="Center"
+                                BackgroundColor="{AppThemeBinding Light={StaticResource DangerSoft}, Dark={StaticResource DangerSoftDark}}"
+                                AutomationProperties.IsInAccessibleTree="False">
+                            <Path Data="M 12,6 L 12,14 M 12,18 L 12,18.5"
+                                  StrokeThickness="2.5" StrokeLineCap="Round" HorizontalOptions="Center" VerticalOptions="Center"
+                                  Stroke="{AppThemeBinding Light={StaticResource Danger}, Dark={StaticResource DangerDark}}" />
+                        </Border>
+                        <Label Text="Chưa tải được danh sách đặt cọc" Style="{StaticResource SectionTitle}" HorizontalTextAlignment="Center" />
+                        <Label Text="{Binding Message}" Style="{StaticResource Caption}" HorizontalTextAlignment="Center"
+                               LineHeight="1.35" AutomationId="MyBookingsError" />
+                        <buttons:SfButton Text="Thử lại" Command="{Binding LoadCommand}"
+                                          Style="{StaticResource LiquidPrimaryButton}" MinimumHeightRequest="46"
+                                          AutomationId="MyBookingsRetry" />
+                    </VerticalStackLayout>
+                </Border>
+            </ScrollView>
+
+            <!-- The star row bounds the native list; never wrap it in a vertical ScrollView. -->
+            <RefreshView x:Name="ListContainer" Grid.Row="2" IsVisible="{Binding IsListVisible}" IsRefreshing="{Binding IsRefreshing}"
+                         Command="{Binding LoadCommand}"
+                         RefreshColor="{AppThemeBinding Light={StaticResource Brand}, Dark={StaticResource BrandDark}}">
+                <CollectionView ItemsSource="{Binding FilteredBookings}" SelectionMode="None"
+                                Margin="16,6,16,16" AutomationId="MyBookingsList">
+                    <CollectionView.EmptyView>
+                        <ContentView Padding="8,24">
+                            <Border Style="{StaticResource LiquidGlassCard}" Padding="24,28" StrokeShape="RoundRectangle 24"
+                                    VerticalOptions="Start" MaximumWidthRequest="460" HorizontalOptions="Fill">
+                                <VerticalStackLayout Spacing="12" VerticalOptions="Center">
+                                    <Border WidthRequest="56" HeightRequest="56" StrokeThickness="0" StrokeShape="RoundRectangle 28"
+                                            HorizontalOptions="Center"
+                                            BackgroundColor="{AppThemeBinding Light={StaticResource BrandTint}, Dark={StaticResource BrandTintDark}}"
+                                            AutomationProperties.IsInAccessibleTree="False">
+                                        <Path Data="M 4,10 L 12,3 L 20,10 L 20,20 L 4,20 Z"
+                                              StrokeThickness="2" StrokeLineJoin="Round" HorizontalOptions="Center" VerticalOptions="Center"
+                                              Stroke="{AppThemeBinding Light={StaticResource Brand}, Dark={StaticResource BrandDark}}" />
+                                    </Border>
+                                    <Label Text="{Binding EmptyTitleText}" Style="{StaticResource SectionTitle}"
+                                           HorizontalTextAlignment="Center" AutomationId="MyBookingsEmpty" />
+                                    <Label Text="{Binding EmptySubtitleText}"
+                                           Style="{StaticResource Caption}" HorizontalTextAlignment="Center" LineHeight="1.35" />
+                                </VerticalStackLayout>
+                            </Border>
+                        </ContentView>
+                    </CollectionView.EmptyView>
+                    <CollectionView.ItemTemplate>
+                        <DataTemplate x:DataType="vm:MyBookingItem">
+                            <Border Style="{StaticResource LiquidGlassCard}" StrokeShape="RoundRectangle 22"
+                                    Padding="18,16" Margin="0,0,0,12">
+                                <Border.GestureRecognizers>
+                                    <TapGestureRecognizer
+                                        Command="{Binding OpenBookingCommand, Source={RelativeSource AncestorType={x:Type vm:MyBookingsViewModel}}, x:DataType=vm:MyBookingsViewModel}"
+                                        CommandParameter="{Binding .}" />
+                                </Border.GestureRecognizers>
+                                <VerticalStackLayout Spacing="10">
+                                    <!-- Top Row: Status Pill + Created Date -->
+                                    <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
+                                        <Border Padding="10,5" StrokeThickness="0" StrokeShape="RoundRectangle 12"
+                                                HorizontalOptions="Start"
+                                                BackgroundColor="{AppThemeBinding Light={StaticResource DangerSoft}, Dark={StaticResource DangerSoftDark}}">
+                                            <Border.Triggers>
+                                                <DataTrigger TargetType="Border" Binding="{Binding IsSuccessTone}" Value="True">
+                                                    <Setter Property="BackgroundColor" Value="{AppThemeBinding Light={StaticResource AvailableTint}, Dark={StaticResource AvailableTintDark}}" />
+                                                </DataTrigger>
+                                                <DataTrigger TargetType="Border" Binding="{Binding IsPending}" Value="True">
+                                                    <Setter Property="BackgroundColor" Value="{AppThemeBinding Light=#FEF3C7, Dark=#3B2809}" />
+                                                </DataTrigger>
+                                            </Border.Triggers>
+                                            <HorizontalStackLayout Spacing="6" VerticalOptions="Center">
+                                                <BoxView WidthRequest="7" HeightRequest="7" CornerRadius="4" VerticalOptions="Center"
+                                                         Color="{AppThemeBinding Light={StaticResource Danger}, Dark={StaticResource DangerDark}}">
+                                                    <BoxView.Triggers>
+                                                        <DataTrigger TargetType="BoxView" Binding="{Binding IsSuccessTone}" Value="True">
+                                                            <Setter Property="Color" Value="{AppThemeBinding Light={StaticResource Available}, Dark={StaticResource AvailableDark}}" />
+                                                        </DataTrigger>
+                                                        <DataTrigger TargetType="BoxView" Binding="{Binding IsPending}" Value="True">
+                                                            <Setter Property="Color" Value="{AppThemeBinding Light=#B45309, Dark=#FBBF24}" />
+                                                        </DataTrigger>
+                                                    </BoxView.Triggers>
+                                                </BoxView>
+                                                <Label Text="{Binding StatusText}" FontFamily="FontSemiBold" FontSize="11.5"
+                                                       VerticalOptions="Center"
+                                                       TextColor="{AppThemeBinding Light={StaticResource Danger}, Dark={StaticResource DangerDark}}">
+                                                    <Label.Triggers>
+                                                        <DataTrigger TargetType="Label" Binding="{Binding IsSuccessTone}" Value="True">
+                                                            <Setter Property="TextColor" Value="{AppThemeBinding Light={StaticResource Available}, Dark={StaticResource AvailableDark}}" />
+                                                        </DataTrigger>
+                                                        <DataTrigger TargetType="Label" Binding="{Binding IsPending}" Value="True">
+                                                            <Setter Property="TextColor" Value="{AppThemeBinding Light=#B45309, Dark=#FBBF24}" />
+                                                        </DataTrigger>
+                                                    </Label.Triggers>
+                                                </Label>
+                                            </HorizontalStackLayout>
+                                        </Border>
+
+                                        <Label Grid.Column="1" Text="{Binding CreatedAtText}" Style="{StaticResource Caption}"
+                                               FontSize="11.5" VerticalOptions="Center" />
+                                    </Grid>
+
+                                    <!-- Middle: Room Title & Address -->
+                                    <VerticalStackLayout Spacing="4">
+                                        <Label Text="{Binding ListingTitle}" Style="{StaticResource CardTitle}" FontSize="17"
+                                               MaxLines="2" LineBreakMode="TailTruncation" />
+                                        <Label Text="{Binding ListingAddress}" Style="{StaticResource Caption}" FontSize="12.5"
+                                               MaxLines="2" LineBreakMode="TailTruncation" />
+                                        <Label Text="{Binding ShortExpiresText}" IsVisible="{Binding HasShortExpiresText}"
+                                               FontFamily="FontSemiBold" FontSize="11.5"
+                                               TextColor="{AppThemeBinding Light=#B45309, Dark=#FBBF24}" />
+                                    </VerticalStackLayout>
+
+                                    <BoxView HeightRequest="1" Color="{AppThemeBinding Light={StaticResource SubtleLine}, Dark={StaticResource LineDark}}" />
+
+                                    <!-- Bottom Row: Deposit Amount + CTA Pill -->
+                                    <Grid ColumnDefinitions="*,Auto" ColumnSpacing="12">
+                                        <VerticalStackLayout Spacing="1" VerticalOptions="Center">
+                                            <Label Text="Tiền cọc" Style="{StaticResource Caption}" FontSize="11" />
+                                            <Label Text="{Binding AmountText}" FontFamily="FontBold" FontSize="18"
+                                                   TextColor="{AppThemeBinding Light={StaticResource Brand}, Dark={StaticResource BrandDark}}" />
+                                        </VerticalStackLayout>
+
+                                        <buttons:SfButton Grid.Column="1" Text="{Binding ActionButtonText}"
+                                                          Command="{Binding OpenBookingCommand, Source={RelativeSource AncestorType={x:Type vm:MyBookingsViewModel}}, x:DataType=vm:MyBookingsViewModel}"
+                                                          CommandParameter="{Binding .}"
+                                                          Style="{StaticResource OutlineSfButton}"
+                                                          HeightRequest="40" MinimumHeightRequest="40" Padding="14,0"
+                                                          VerticalOptions="Center"
+                                                          SemanticProperties.Description="{Binding OpenAccessibilityText}"
+                                                          AutomationId="MyBookingsOpenDetail">
+                                            <buttons:SfButton.Triggers>
+                                                <DataTrigger TargetType="buttons:SfButton" Binding="{Binding IsPending}" Value="True">
+                                                    <Setter Property="Style" Value="{StaticResource LiquidPrimaryButton}" />
+                                                </DataTrigger>
+                                            </buttons:SfButton.Triggers>
+                                        </buttons:SfButton>
+                                    </Grid>
+                                </VerticalStackLayout>
+                            </Border>
+                        </DataTemplate>
+                    </CollectionView.ItemTemplate>
+                    <CollectionView.Footer>
+                        <BoxView HeightRequest="{OnPlatform Android=80, Default=28}" Color="Transparent" />
+                    </CollectionView.Footer>
+                </CollectionView>
+            </RefreshView>
+        </Grid>
+    </Grid>
+</ContentPage>

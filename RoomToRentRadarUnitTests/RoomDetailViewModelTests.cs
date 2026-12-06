@@ -203,6 +203,104 @@ public class RoomDetailViewModelTests
     }
 
     [Test]
+    public async Task LoadAsync_WhenSignedInAndContactHasNoPhone_ShowsUnavailableInsteadOfSignInPrompt()
+    {
+        var apiClient = new FakeApiClient(
+            new ListingDetailFetchResult(ListingDetailFetchOutcome.Found, CreateDetail(DateTime.UtcNow)))
+        {
+            ContactResult = new ListingContactFetchResult(
+                ListingContactFetchOutcome.Found,
+                new ListingContactDto("Landlord An", string.Empty))
+        };
+        var viewModel = CreateViewModel(
+            apiClient,
+            new FakeErrorHandler(),
+            new FakeNavigationService(),
+            authService: CreateSignedInAuthService(AppUserRole.Student));
+        ApplyListingId(viewModel, ListingId);
+
+        await AwaitAutoStartedLoadAsync(viewModel);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(viewModel.State, Is.EqualTo(RoomDetailState.Content));
+            Assert.That(viewModel.IsSignedIn, Is.True);
+            Assert.That(viewModel.LandlordPhone, Is.Empty);
+            Assert.That(viewModel.IsPhoneVisible, Is.False);
+            Assert.That(viewModel.IsSignInPromptVisible, Is.False);
+            Assert.That(viewModel.IsPhoneUnavailableVisible, Is.True);
+        });
+    }
+
+    [Test]
+    public async Task SignIn_WhileContentLoaded_RefreshesContactAndShowsPhone()
+    {
+        var apiClient = new FakeApiClient(
+            new ListingDetailFetchResult(ListingDetailFetchOutcome.Found, CreateDetail(DateTime.UtcNow)));
+        var authService = CreateSignedOutAuthService();
+        var viewModel = CreateViewModel(
+            apiClient,
+            new FakeErrorHandler(),
+            new FakeNavigationService(),
+            authService: authService);
+        ApplyListingId(viewModel, ListingId);
+
+        await AwaitAutoStartedLoadAsync(viewModel);
+
+        Assert.That(viewModel.IsSignInPromptVisible, Is.True);
+
+        apiClient.ContactResult = new ListingContactFetchResult(
+            ListingContactFetchOutcome.Found,
+            new ListingContactDto("Landlord An", "+84 900 000 000"));
+
+        await authService.SignInAsync("student@test.local", "Password@123");
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(viewModel.IsSignedIn, Is.True);
+            Assert.That(viewModel.LandlordPhone, Is.EqualTo("+84 900 000 000"));
+            Assert.That(viewModel.IsPhoneVisible, Is.True);
+            Assert.That(viewModel.IsSignInPromptVisible, Is.False);
+            Assert.That(viewModel.IsPhoneUnavailableVisible, Is.False);
+            Assert.That(apiClient.RequestedContactIds, Has.Count.EqualTo(2));
+        });
+    }
+
+    [Test]
+    public async Task SignOut_WhileContentLoaded_ClearsPhoneAndRestoresSignInPrompt()
+    {
+        var apiClient = new FakeApiClient(
+            new ListingDetailFetchResult(ListingDetailFetchOutcome.Found, CreateDetail(DateTime.UtcNow)))
+        {
+            ContactResult = new ListingContactFetchResult(
+                ListingContactFetchOutcome.Found,
+                new ListingContactDto("Landlord An", "+84 900 000 000"))
+        };
+        var authService = CreateSignedInAuthService(AppUserRole.Student);
+        var viewModel = CreateViewModel(
+            apiClient,
+            new FakeErrorHandler(),
+            new FakeNavigationService(),
+            authService: authService);
+        ApplyListingId(viewModel, ListingId);
+
+        await AwaitAutoStartedLoadAsync(viewModel);
+
+        Assert.That(viewModel.IsPhoneVisible, Is.True);
+
+        await authService.SignOutAsync();
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(viewModel.IsSignedIn, Is.False);
+            Assert.That(viewModel.LandlordPhone, Is.Empty);
+            Assert.That(viewModel.IsPhoneVisible, Is.False);
+            Assert.That(viewModel.IsSignInPromptVisible, Is.True);
+            Assert.That(viewModel.IsPhoneUnavailableVisible, Is.False);
+        });
+    }
+
+    [Test]
     public async Task LoadAsync_WhenListingUnavailable_ShowsUnavailableStateAndLoadsSimilarRooms()
     {
         var similar = new[]
@@ -1153,6 +1251,91 @@ public class RoomDetailViewModelTests
 
     private static Guid PhotoId(int index) => new(index, 0, 0, new byte[8]);
 
+    [Test]
+    public async Task LoadAsync_WhenDepositIsPositive_ShowsReserveAction()
+    {
+        var viewModel = CreateViewModel(
+            new FakeApiClient(new ListingDetailFetchResult(
+                ListingDetailFetchOutcome.Found,
+                CreateDetail(DateTime.UtcNow))),
+            new FakeErrorHandler(),
+            new FakeNavigationService());
+        ApplyListingId(viewModel, ListingId);
+
+        await AwaitAutoStartedLoadAsync(viewModel);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(viewModel.State, Is.EqualTo(RoomDetailState.Content));
+            Assert.That(viewModel.IsReserveVisible, Is.True);
+        });
+    }
+
+    [Test]
+    public async Task LoadAsync_WhenDepositIsZero_HidesReserveAction()
+    {
+        var viewModel = CreateViewModel(
+            new FakeApiClient(new ListingDetailFetchResult(
+                ListingDetailFetchOutcome.Found,
+                CreateDetail(DateTime.UtcNow) with { Deposit = 0 })),
+            new FakeErrorHandler(),
+            new FakeNavigationService());
+        ApplyListingId(viewModel, ListingId);
+
+        await AwaitAutoStartedLoadAsync(viewModel);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(viewModel.State, Is.EqualTo(RoomDetailState.Content));
+            Assert.That(viewModel.IsReserveVisible, Is.False);
+        });
+    }
+
+    [Test]
+    public async Task ReserveCommand_WhenSignedOut_NavigatesToLogin()
+    {
+        var navigation = new FakeNavigationService();
+        var viewModel = CreateViewModel(
+            new FakeApiClient(new ListingDetailFetchResult(
+                ListingDetailFetchOutcome.Found,
+                CreateDetail(DateTime.UtcNow))),
+            new FakeErrorHandler(),
+            navigation);
+        ApplyListingId(viewModel, ListingId);
+        await AwaitAutoStartedLoadAsync(viewModel);
+
+        await viewModel.ReserveCommand.ExecuteAsync(null);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(navigation.GoToLoginCount, Is.EqualTo(1));
+            Assert.That(navigation.RequestedCheckoutListingIds, Is.Empty);
+        });
+    }
+
+    [Test]
+    public async Task ReserveCommand_WhenSignedIn_NavigatesToCheckout()
+    {
+        var navigation = new FakeNavigationService();
+        var viewModel = CreateViewModel(
+            new FakeApiClient(new ListingDetailFetchResult(
+                ListingDetailFetchOutcome.Found,
+                CreateDetail(DateTime.UtcNow))),
+            new FakeErrorHandler(),
+            navigation,
+            authService: CreateSignedInAuthService(AppUserRole.Student));
+        ApplyListingId(viewModel, ListingId);
+        await AwaitAutoStartedLoadAsync(viewModel);
+
+        await viewModel.ReserveCommand.ExecuteAsync(null);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(navigation.RequestedCheckoutListingIds, Is.EqualTo(new[] { ListingId }));
+            Assert.That(navigation.GoToLoginCount, Is.Zero);
+        });
+    }
+
     private static RoomDetailViewModel CreateViewModel(
         IApiClient apiClient,
         IErrorHandler errorHandler,
@@ -1592,6 +1775,8 @@ public class RoomDetailViewModelTests
 
         public List<Guid> RequestedListingIds { get; } = new();
 
+        public List<Guid> RequestedCheckoutListingIds { get; } = new();
+
         public int GoBackCount { get; private set; }
 
         public int GoToLoginCount { get; private set; }
@@ -1599,6 +1784,12 @@ public class RoomDetailViewModelTests
         public Task GoToRoomDetailAsync(Guid listingId)
         {
             RequestedListingIds.Add(listingId);
+            return Task.CompletedTask;
+        }
+
+        public Task GoToCheckoutAsync(Guid listingId)
+        {
+            RequestedCheckoutListingIds.Add(listingId);
             return Task.CompletedTask;
         }
 

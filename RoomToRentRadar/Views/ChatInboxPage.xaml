@@ -33,8 +33,45 @@
                                    VerticalOptions="Center" />
                         </Grid>
 
+                        <Grid ColumnDefinitions="*,*"
+                              ColumnSpacing="8"
+                              IsVisible="{Binding IsLandlordAccount}">
+                            <buttons:SfButton Grid.Column="0"
+                                              Text="Khách hỏi phòng"
+                                              Command="{Binding SelectLandlordInboxCommand}"
+                                              Style="{StaticResource OutlineSfButton}"
+                                              HeightRequest="36"
+                                              Padding="8,0"
+                                              FontSize="12"
+                                              AutomationId="InboxLandlordModeButton">
+                                <buttons:SfButton.Triggers>
+                                    <DataTrigger TargetType="buttons:SfButton" Binding="{Binding IsViewingLandlordInbox}" Value="True">
+                                        <Setter Property="Background" Value="{AppThemeBinding Light={StaticResource AccentSoftBrush}, Dark={StaticResource AccentSoftDarkBrush}}" />
+                                        <Setter Property="TextColor" Value="{AppThemeBinding Light={StaticResource AccentPressed}, Dark={StaticResource AccentDark}}" />
+                                        <Setter Property="Stroke" Value="{StaticResource AccentBrush}" />
+                                    </DataTrigger>
+                                </buttons:SfButton.Triggers>
+                            </buttons:SfButton>
+                            <buttons:SfButton Grid.Column="1"
+                                              Text="Phòng tôi hỏi"
+                                              Command="{Binding SelectStudentInboxCommand}"
+                                              Style="{StaticResource OutlineSfButton}"
+                                              HeightRequest="36"
+                                              Padding="8,0"
+                                              FontSize="12"
+                                              AutomationId="InboxStudentModeButton">
+                                <buttons:SfButton.Triggers>
+                                    <DataTrigger TargetType="buttons:SfButton" Binding="{Binding IsViewingLandlordInbox}" Value="False">
+                                        <Setter Property="Background" Value="{AppThemeBinding Light={StaticResource AccentSoftBrush}, Dark={StaticResource AccentSoftDarkBrush}}" />
+                                        <Setter Property="TextColor" Value="{AppThemeBinding Light={StaticResource AccentPressed}, Dark={StaticResource AccentDark}}" />
+                                        <Setter Property="Stroke" Value="{StaticResource AccentBrush}" />
+                                    </DataTrigger>
+                                </buttons:SfButton.Triggers>
+                            </buttons:SfButton>
+                        </Grid>
+
                         <Grid ColumnDefinitions="*,Auto"
-                              IsVisible="{Binding IsLandlord}"
+                              IsVisible="{Binding ShowHandoffFilter}"
                               VerticalOptions="Center">
                             <Label Grid.Column="0"
                                    Text="Chỉ hiện hội thoại đang chờ chủ nhà"
@@ -78,7 +115,27 @@
                          IsRefreshing="{Binding IsRefreshing}"
                          Command="{Binding LoadCommand}">
                 <CollectionView ItemsSource="{Binding Conversations}"
+                                RemainingItemsThreshold="3"
+                                RemainingItemsThresholdReachedCommand="{Binding LoadMoreCommand}"
                                 Margin="16,0,16,12">
+                    <CollectionView.Footer>
+                        <VerticalStackLayout Padding="0,8,0,12"
+                                             Spacing="6"
+                                             IsVisible="{Binding HasMoreConversations}">
+                            <buttons:SfButton Text="Tải thêm hội thoại"
+                                              Command="{Binding LoadMoreCommand}"
+                                              IsVisible="{Binding CanLoadMore}"
+                                              Style="{StaticResource OutlineSfButton}"
+                                              HorizontalOptions="Center"
+                                              HeightRequest="36"
+                                              Padding="16,0"
+                                              FontSize="12"
+                                              AutomationId="LoadMoreConversationsButton" />
+                            <ActivityIndicator IsRunning="{Binding IsLoadingMore}"
+                                               IsVisible="{Binding IsLoadingMore}"
+                                               HorizontalOptions="Center" />
+                        </VerticalStackLayout>
+                    </CollectionView.Footer>
                     <CollectionView.EmptyView>
                         <VerticalStackLayout Padding="24,48" Spacing="8" HorizontalOptions="Center">
                             <Label Text="Chưa có cuộc trò chuyện nào"

@@ -8,6 +8,8 @@ public static class AppRoutes
 
     public const string MyListings = "my-listings";
 
+    public const string MyBookings = "my-bookings";
+
     public const string Moderation = "moderation";
 
     public const string ModerationReports = "moderation-reports";
@@ -23,6 +25,14 @@ public static class AppRoutes
     public const string AccountSettings = "account-settings";
 
     public const string RoomDetail = "listing-detail";
+
+    public const string Checkout = "checkout";
+
+    public const string SePayPayment = "sepay-payment";
+
+    public const string SePayPaymentBookingIdParameter = "booking_id";
+
+    public const string BookingDetail = "booking-detail";
 
     public const string Login = "login";
 

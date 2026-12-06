@@ -60,6 +60,8 @@ public partial class RoomDetailPage : ContentPage
             _viewModel.Report.PropertyChanged += OnReportStateChanged;
         }
 
+        _viewModel.AttachAuthSession();
+
         Shell.SetTabBarIsVisible(this, false);
 
         if (_viewModel.State == RoomDetailState.Initial && _viewModel.LoadCommand.CanExecute(null))
@@ -154,6 +156,7 @@ public partial class RoomDetailPage : ContentPage
         _observing = false;
         _viewModel.PropertyChanged -= OnDetailStateChanged;
         _viewModel.Report.PropertyChanged -= OnReportStateChanged;
+        _viewModel.DetachAuthSession();
         _travelViewModel.Cancel();
         _nearbyViewModel.Cancel();
         DetailContent.CancelAnimations();

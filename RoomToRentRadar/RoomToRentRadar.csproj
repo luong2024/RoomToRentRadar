@@ -50,6 +50,7 @@
 
 	<ItemGroup>
 		<ProjectReference Include="..\RoomToRentRadar.Shared\RoomToRentRadar.Shared.csproj" />
+		<InternalsVisibleTo Include="RoomToRentRadarUnitTests" />
 	</ItemGroup>
 
 </Project>

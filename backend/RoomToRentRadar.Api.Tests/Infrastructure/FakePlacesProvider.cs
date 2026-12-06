@@ -8,6 +8,10 @@ public sealed class FakePlacesProvider : IPlacesProvider
     private readonly object _gate = new();
     private readonly List<PlacesSearchRequest> _calls = [];
 
+    public string ProviderKey { get; set; } = "google";
+
+    public string Attribution { get; set; } = "Powered by Google";
+
     public Func<PlacesSearchRequest, PlacesSearchResult?>? Handler { get; set; }
 
     public int CallCount

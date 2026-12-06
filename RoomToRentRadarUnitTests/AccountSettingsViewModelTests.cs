@@ -8,6 +8,7 @@ using RoomToRentRadar.Services.Navigation;
 using RoomToRentRadar.Services.Profile;
 using RoomToRentRadar.Services.Storage;
 using RoomToRentRadar.Shared.Auth;
+using RoomToRentRadar.Shared.Profile;
 using RoomToRentRadar.ViewModels;
 
 namespace RoomToRentRadarUnitTests;
@@ -320,6 +321,11 @@ public class AccountSettingsViewModelTests
             string displayName,
             CancellationToken cancellationToken = default)
             => throw new NotSupportedException("The settings screen does not update the display name.");
+
+        public Task<UserProfileDto> UpdateProfileDetailsAsync(
+            UpdateUserProfileDetailsRequest request,
+            CancellationToken cancellationToken = default)
+            => throw new NotSupportedException("The settings screen does not update profile details.");
     }
 
     private sealed class FakeErrorHandler : IErrorHandler

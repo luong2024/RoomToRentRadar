@@ -11,6 +11,7 @@ using RoomToRentRadar.Services.Navigation;
 using RoomToRentRadar.Shared.Auth;
 using RoomToRentRadar.Shared.Listings;
 using RoomToRentRadar.Shared.Moderation;
+using RoomToRentRadar.Shared.Profile;
 using RoomToRentRadar.Shared.Reports;
 using RoomToRentRadar.ViewModels;
 
@@ -911,6 +912,11 @@ public class ModerationReportReviewViewModelTests
             string displayName,
             CancellationToken cancellationToken = default)
             => throw new NotSupportedException("The review dashboard does not update the profile.");
+
+        public Task<UserProfileDto> UpdateProfileDetailsAsync(
+            UpdateUserProfileDetailsRequest request,
+            CancellationToken cancellationToken = default)
+            => throw new NotSupportedException("The review dashboard does not update profile details.");
     }
 
     private sealed class FakeErrorHandler : IErrorHandler

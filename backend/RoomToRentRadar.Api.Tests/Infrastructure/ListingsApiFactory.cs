@@ -1,3 +1,4 @@
+using System.Net;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.AspNetCore.TestHost;
@@ -5,7 +6,9 @@ using Microsoft.Data.Sqlite;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Diagnostics;
 using Microsoft.Extensions.DependencyInjection;
+using RoomToRentRadar.Infrastructure.Payments;
 using RoomToRentRadar.Ports.Models.Auth;
+using RoomToRentRadar.Ports.Models.Chat;
 using RoomToRentRadar.Ports.Outbound.Services;
 using RoomToRentRadar.SqliteDataAccess;
 
@@ -14,6 +17,14 @@ namespace RoomToRentRadar.Api.Tests.Infrastructure;
 public sealed class ListingsApiFactory : WebApplicationFactory<Program>
 {
     public const string TestSigningKey = "rtrr-test-signing-key-0123456789abcdef";
+
+    public const string TestSePayMerchantId = "SP-TEST-RTRR01";
+
+    public const string TestSePaySecretKey = "spsk_test_rtrr_0123456789abcdef";
+
+    public const string TestSePayIpnSecretKey = "spsk_ipn_test_9876543210fedcba";
+
+    public const string TestSePayReturnBaseUrl = "https://localhost";
 
     private const string CreateNoUpdateTriggerSql =
         """
@@ -64,6 +75,12 @@ public sealed class ListingsApiFactory : WebApplicationFactory<Program>
         builder.UseSetting("Alerts:Enabled", "false");
         builder.UseSetting("Auth:Token:SigningKey", TestSigningKey);
         builder.UseSetting("Auth:Email:Smtp:Host", "smtp.test.invalid");
+        builder.UseSetting("Payments:SePay:Environment", "sandbox");
+        builder.UseSetting("Payments:SePay:MerchantId", TestSePayMerchantId);
+        builder.UseSetting("Payments:SePay:SecretKey", TestSePaySecretKey);
+        builder.UseSetting("Payments:SePay:IpnSecretKey", TestSePayIpnSecretKey);
+        builder.UseSetting("Payments:SePay:ReturnBaseUrl", TestSePayReturnBaseUrl);
+        builder.UseSetting("Payments:WorkerEnabled", "false");
         builder.ConfigureTestServices(services =>
         {
             services.AddSingleton<DbCommandInterceptor>(QueryCounter);
@@ -73,8 +90,14 @@ public sealed class ListingsApiFactory : WebApplicationFactory<Program>
                 options.RateLimitPerMinute = 1000;
                 options.VerifyRateLimitPerMinute = 1000;
             });
+            services.Configure<ChatAiOptions>(options =>
+            {
+                options.RateLimitPerMinute = 1000;
+            });
             services.AddSingleton<IOtpGenerator>(OtpCodes);
             services.AddSingleton<IEmailSender>(EmailSink);
+            services.AddHttpClient(SePayPaymentGateway.HttpClientName)
+                .ConfigurePrimaryHttpMessageHandler(() => new StubNotFoundHttpMessageHandler());
             _configureTestServices?.Invoke(services);
         });
     }
@@ -100,6 +123,10 @@ public sealed class ListingsApiFactory : WebApplicationFactory<Program>
 
         await dbContext.ModerationAuditLogs.ExecuteDeleteAsync();
         await dbContext.ListingReports.ExecuteDeleteAsync();
+        await dbContext.ChatMessages.ExecuteDeleteAsync();
+        await dbContext.ChatConversations.ExecuteDeleteAsync();
+        await dbContext.Payments.ExecuteDeleteAsync();
+        await dbContext.Bookings.ExecuteDeleteAsync();
         await dbContext.ListingFavourites.ExecuteDeleteAsync();
         await dbContext.Notifications.ExecuteDeleteAsync();
         await dbContext.SavedSearchAlertLogs.ExecuteDeleteAsync();
@@ -158,5 +185,13 @@ public sealed class ListingsApiFactory : WebApplicationFactory<Program>
                 Thread.Sleep(100);
             }
         }
+    }
+
+    private sealed class StubNotFoundHttpMessageHandler : HttpMessageHandler
+    {
+        protected override Task<HttpResponseMessage> SendAsync(
+            HttpRequestMessage request,
+            CancellationToken cancellationToken)
+            => Task.FromResult(new HttpResponseMessage(HttpStatusCode.NotFound));
     }
 }

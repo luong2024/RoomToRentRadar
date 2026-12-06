@@ -54,29 +54,6 @@
             </Border>
         </DataTemplate>
 
-        <DataTemplate x:Key="ProfileVerificationTemplate" x:DataType="models:ProfileVerificationItem">
-            <Grid ColumnDefinitions="*,Auto" Padding="0,7" ColumnSpacing="10">
-                <Label Text="{Binding Title}" FontFamily="FontMedium" FontSize="13.5" VerticalOptions="Center" />
-                <Border Grid.Column="1" IsVisible="{Binding IsVerified}" Padding="10,3" StrokeThickness="0"
-                        StrokeShape="RoundRectangle 10" VerticalOptions="Center"
-                        BackgroundColor="{AppThemeBinding Light={StaticResource AvailableBg}, Dark={StaticResource AvailableBgDark}}">
-                    <Label Text="Đã xác thực" FontFamily="FontSemiBold" FontSize="10.5"
-                           TextColor="{AppThemeBinding Light={StaticResource Available}, Dark={StaticResource AvailableDark}}" />
-                </Border>
-                <Border Grid.Column="1" IsVisible="{Binding IsPending}" Padding="10,3" StrokeThickness="0"
-                        StrokeShape="RoundRectangle 10" VerticalOptions="Center"
-                        BackgroundColor="{AppThemeBinding Light={StaticResource WarmSoft}, Dark={StaticResource WarmSoftDark}}">
-                    <Label Text="Đang chờ duyệt" FontFamily="FontSemiBold" FontSize="10.5"
-                           TextColor="{AppThemeBinding Light={StaticResource WarmAccent}, Dark=#F2C48F}" />
-                </Border>
-                <Border Grid.Column="1" IsVisible="{Binding IsUnverified}" Padding="10,3" StrokeThickness="0"
-                        StrokeShape="RoundRectangle 10" VerticalOptions="Center"
-                        BackgroundColor="{AppThemeBinding Light={StaticResource SoftSurface}, Dark={StaticResource SoftSurfaceDark}}">
-                    <Label Text="Chưa xác thực" FontFamily="FontSemiBold" FontSize="10.5"
-                           TextColor="{AppThemeBinding Light={StaticResource Muted}, Dark={StaticResource MutedDark}}" />
-                </Border>
-            </Grid>
-        </DataTemplate>
     </ContentPage.Resources>
 
     <Grid>
@@ -243,11 +220,7 @@
                         <!-- Student personal info -->
                         <Border Padding="16,14" StrokeShape="RoundRectangle 20" IsVisible="{Binding IsStudent}">
                             <VerticalStackLayout Spacing="6">
-                                <Grid ColumnDefinitions="*,Auto">
-                                    <Label Text="Thông tin cá nhân" Style="{StaticResource SectionTitle}" FontSize="16" />
-                                    <Label Grid.Column="1" Text="Dữ liệu minh họa" Style="{StaticResource Eyebrow}"
-                                           VerticalOptions="Center" />
-                                </Grid>
+                                <Label Text="Thông tin cá nhân" Style="{StaticResource SectionTitle}" FontSize="16" />
                                 <VerticalStackLayout BindableLayout.ItemsSource="{Binding PersonalInfoRows}"
                                                      BindableLayout.ItemTemplate="{StaticResource ProfileInfoRowTemplate}"
                                                      Spacing="0" />
@@ -257,11 +230,7 @@
                         <!-- Student rental needs -->
                         <Border Padding="16,14" StrokeShape="RoundRectangle 20" IsVisible="{Binding IsStudent}">
                             <VerticalStackLayout Spacing="6">
-                                <Grid ColumnDefinitions="*,Auto">
-                                    <Label Text="Nhu cầu thuê phòng" Style="{StaticResource SectionTitle}" FontSize="16" />
-                                    <Label Grid.Column="1" Text="Dữ liệu minh họa" Style="{StaticResource Eyebrow}"
-                                           VerticalOptions="Center" />
-                                </Grid>
+                                <Label Text="Nhu cầu thuê phòng" Style="{StaticResource SectionTitle}" FontSize="16" />
                                 <VerticalStackLayout BindableLayout.ItemsSource="{Binding RentalPreferenceRows}"
                                                      BindableLayout.ItemTemplate="{StaticResource ProfileInfoRowTemplate}"
                                                      Spacing="0" />
@@ -277,11 +246,7 @@
                         <!-- Landlord business info -->
                         <Border Padding="16,14" StrokeShape="RoundRectangle 20" IsVisible="{Binding IsLandlord}">
                             <VerticalStackLayout Spacing="6">
-                                <Grid ColumnDefinitions="*,Auto">
-                                    <Label Text="Thông tin chủ phòng" Style="{StaticResource SectionTitle}" FontSize="16" />
-                                    <Label Grid.Column="1" Text="Dữ liệu minh họa" Style="{StaticResource Eyebrow}"
-                                           VerticalOptions="Center" />
-                                </Grid>
+                                <Label Text="Thông tin chủ phòng" Style="{StaticResource SectionTitle}" FontSize="16" />
                                 <VerticalStackLayout BindableLayout.ItemsSource="{Binding BusinessInfoRows}"
                                                      BindableLayout.ItemTemplate="{StaticResource ProfileInfoRowTemplate}"
                                                      Spacing="0" />
@@ -303,55 +268,42 @@
                                     <Label Grid.Column="1" Text="Xác minh tài khoản" Style="{StaticResource SectionTitle}"
                                            FontSize="16" VerticalOptions="Center" />
                                 </Grid>
-                                <VerticalStackLayout BindableLayout.ItemsSource="{Binding VerificationItems}"
-                                                     BindableLayout.ItemTemplate="{StaticResource ProfileVerificationTemplate}"
-                                                     Spacing="0" />
-                                <Label Text="Tài liệu xác minh không hiển thị công khai."
+                                <Label Text="Tính năng xác minh danh tính chưa được hỗ trợ."
                                        Style="{StaticResource Caption}" FontSize="11.5" Margin="0,4,0,0" />
                             </VerticalStackLayout>
                         </Border>
                     </VerticalStackLayout>
 
                     <VerticalStackLayout x:Name="SecondaryColumn" Grid.Row="1" Grid.ColumnSpan="2" Spacing="14">
-                        <!-- Landlord room stats -->
+                        <!-- Landlord listing stats -->
                         <Border Padding="16,14" StrokeShape="RoundRectangle 20" IsVisible="{Binding IsLandlord}">
                             <VerticalStackLayout Spacing="10">
-                                <Grid ColumnDefinitions="*,Auto">
-                                    <Label Text="Thống kê phòng" Style="{StaticResource SectionTitle}" FontSize="16" />
-                                    <Label Grid.Column="1" Text="Dữ liệu minh họa" Style="{StaticResource Eyebrow}"
-                                           VerticalOptions="Center" />
-                                </Grid>
-                                <Grid ColumnDefinitions="*,*" RowDefinitions="Auto,Auto" ColumnSpacing="10" RowSpacing="10">
+                                <Label Text="Thống kê tin đăng" Style="{StaticResource SectionTitle}" FontSize="16" />
+                                <Grid ColumnDefinitions="*,*,*" ColumnSpacing="10">
                                     <Border Padding="12,10" StrokeThickness="0" StrokeShape="RoundRectangle 14"
                                             BackgroundColor="{AppThemeBinding Light={StaticResource SoftSurface}, Dark={StaticResource SoftSurfaceDark}}">
                                         <VerticalStackLayout Spacing="1">
-                                            <Label Text="{Binding TotalRooms}" FontFamily="FontSemiBold" FontSize="22"
+                                            <Label Text="{Binding TotalListings}" FontFamily="FontSemiBold" FontSize="22"
                                                    TextColor="{AppThemeBinding Light={StaticResource Accent}, Dark={StaticResource AccentDark}}"
-                                                   AutomationId="ProfileTotalRooms" />
-                                            <Label Text="Tổng số phòng" Style="{StaticResource Caption}" FontSize="11.5" />
+                                                   AutomationId="ProfileTotalListings" />
+                                            <Label Text="Tổng tin đăng" Style="{StaticResource Caption}" FontSize="11.5" />
                                         </VerticalStackLayout>
                                     </Border>
                                     <Border Grid.Column="1" Padding="12,10" StrokeThickness="0" StrokeShape="RoundRectangle 14"
                                             BackgroundColor="{AppThemeBinding Light={StaticResource SoftSurface}, Dark={StaticResource SoftSurfaceDark}}">
                                         <VerticalStackLayout Spacing="1">
-                                            <Label Text="{Binding AvailableRooms}" FontFamily="FontSemiBold" FontSize="22"
-                                                   TextColor="{AppThemeBinding Light={StaticResource Available}, Dark={StaticResource AvailableDark}}" />
-                                            <Label Text="Còn trống" Style="{StaticResource Caption}" FontSize="11.5" />
+                                            <Label Text="{Binding PublishedListings}" FontFamily="FontSemiBold" FontSize="22"
+                                                   TextColor="{AppThemeBinding Light={StaticResource Available}, Dark={StaticResource AvailableDark}}"
+                                                   AutomationId="ProfilePublishedListings" />
+                                            <Label Text="Đang đăng" Style="{StaticResource Caption}" FontSize="11.5" />
                                         </VerticalStackLayout>
                                     </Border>
-                                    <Border Grid.Row="1" Padding="12,10" StrokeThickness="0" StrokeShape="RoundRectangle 14"
+                                    <Border Grid.Column="2" Padding="12,10" StrokeThickness="0" StrokeShape="RoundRectangle 14"
                                             BackgroundColor="{AppThemeBinding Light={StaticResource SoftSurface}, Dark={StaticResource SoftSurfaceDark}}">
                                         <VerticalStackLayout Spacing="1">
-                                            <Label Text="{Binding OccupiedRooms}" FontFamily="FontSemiBold" FontSize="22"
-                                                   TextColor="{AppThemeBinding Light={StaticResource Ink}, Dark={StaticResource InkDark}}" />
-                                            <Label Text="Đang thuê" Style="{StaticResource Caption}" FontSize="11.5" />
-                                        </VerticalStackLayout>
-                                    </Border>
-                                    <Border Grid.Row="1" Grid.Column="1" Padding="12,10" StrokeThickness="0" StrokeShape="RoundRectangle 14"
-                                            BackgroundColor="{AppThemeBinding Light={StaticResource SoftSurface}, Dark={StaticResource SoftSurfaceDark}}">
-                                        <VerticalStackLayout Spacing="1">
-                                            <Label Text="{Binding PendingRooms}" FontFamily="FontSemiBold" FontSize="22"
-                                                   TextColor="{AppThemeBinding Light={StaticResource WarmAccent}, Dark=#F2C48F}" />
+                                            <Label Text="{Binding PendingReviewListings}" FontFamily="FontSemiBold" FontSize="22"
+                                                   TextColor="{AppThemeBinding Light={StaticResource WarmAccent}, Dark=#F2C48F}"
+                                                   AutomationId="ProfilePendingReviewListings" />
                                             <Label Text="Chờ duyệt" Style="{StaticResource Caption}" FontSize="11.5" />
                                         </VerticalStackLayout>
                                     </Border>
@@ -362,24 +314,11 @@
                         <!-- Landlord reputation -->
                         <Border Padding="16,14" StrokeShape="RoundRectangle 20" IsVisible="{Binding IsLandlord}">
                             <VerticalStackLayout Spacing="8">
-                                <Grid ColumnDefinitions="*,Auto">
-                                    <Label Text="Uy tín &amp; đánh giá" Style="{StaticResource SectionTitle}" FontSize="16" />
-                                    <Label Grid.Column="1" Text="Dữ liệu minh họa" Style="{StaticResource Eyebrow}"
-                                           VerticalOptions="Center" />
-                                </Grid>
-                                <HorizontalStackLayout Spacing="6">
-                                    <Image Source="icon_rating_star.png" WidthRequest="20" HeightRequest="20"
-                                           VerticalOptions="Center" />
-                                    <Label Text="{Binding AverageRatingText}" FontFamily="FontSemiBold" FontSize="26"
-                                           VerticalOptions="Center" AutomationId="ProfileAverageRating" />
-                                    <Label Text="/ 5" Style="{StaticResource Caption}" FontSize="13"
-                                           VerticalOptions="End" Margin="0,0,0,5" />
-                                    <Label Text="{Binding TotalReviewsText}" Style="{StaticResource Caption}" FontSize="12.5"
-                                           VerticalOptions="End" Margin="8,0,0,5" AutomationId="ProfileTotalReviews" />
-                                </HorizontalStackLayout>
+                                <Label Text="Uy tín &amp; đánh giá" Style="{StaticResource SectionTitle}" FontSize="16" />
                                 <VerticalStackLayout BindableLayout.ItemsSource="{Binding ReputationRows}"
                                                      BindableLayout.ItemTemplate="{StaticResource ProfileInfoRowTemplate}"
                                                      Spacing="0" />
+                                <Label Text="Tính năng đánh giá chưa được hỗ trợ." Style="{StaticResource Caption}" FontSize="12.5" />
                             </VerticalStackLayout>
                         </Border>
 

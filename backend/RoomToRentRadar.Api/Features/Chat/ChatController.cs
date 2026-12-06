@@ -1,5 +1,6 @@
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.RateLimiting;
 using RoomToRentRadar.Api.Features.Auth;
 using RoomToRentRadar.Ports.Inbound;
 using RoomToRentRadar.Shared.Chat;
@@ -116,11 +117,13 @@ public sealed class ChatController(IChatUseCase chatUseCase) : ControllerBase
     }
 
     [HttpPost("api/v1/chat/conversations/{conversationId:guid}/messages")]
+    [EnableRateLimiting(ChatRateLimitPolicy.Name)]
     [ProducesResponseType<SendChatMessageResponse>(StatusCodes.Status200OK)]
     [ProducesResponseType<ProblemDetails>(StatusCodes.Status400BadRequest)]
     [ProducesResponseType<ProblemDetails>(StatusCodes.Status403Forbidden)]
     [ProducesResponseType<ProblemDetails>(StatusCodes.Status404NotFound)]
     [ProducesResponseType<ProblemDetails>(StatusCodes.Status409Conflict)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status429TooManyRequests)]
     public async Task<IActionResult> SendMessage(
         Guid conversationId,
         [FromBody] SendChatMessageRequest request,

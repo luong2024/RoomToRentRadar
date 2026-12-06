@@ -19,8 +19,11 @@ public sealed class AppDbContext(DbContextOptions<AppDbContext> options) : DbCon
     public DbSet<SavedSearch> SavedSearches => Set<SavedSearch>();
     public DbSet<SavedSearchAlertLog> SavedSearchAlertLogs => Set<SavedSearchAlertLog>();
     public DbSet<Notification> Notifications => Set<Notification>();
+    public DbSet<Booking> Bookings => Set<Booking>();
+    public DbSet<Payment> Payments => Set<Payment>();
     public DbSet<ListingReport> ListingReports => Set<ListingReport>();
     public DbSet<ListingFavourite> ListingFavourites => Set<ListingFavourite>();
+    public DbSet<UserProfile> UserProfiles => Set<UserProfile>();
     public DbSet<ModerationAuditLog> ModerationAuditLogs => Set<ModerationAuditLog>();
     public DbSet<NearbyAmenitiesCacheEntry> NearbyAmenitiesCache => Set<NearbyAmenitiesCacheEntry>();
     public DbSet<ChatConversation> ChatConversations => Set<ChatConversation>();
