@@ -1,0 +1,271 @@
+### RoomToRentRadar.Api — sample requests: US01 / T01.1 (AuthController + JWT), US02 / T02.1 (RoomListingController)
+### 1. Start the backend, either way (both listen on port 8080):
+###    a) Docker (recommended, same as the demo):
+###         cd backend; Copy-Item .env.example .env   # once, then set JWT_SIGNING_KEY in backend/.env
+###         docker compose up --build -d
+###    b) Without Docker, Development mode (dev JWT key from appsettings.Development.json):
+###         $env:ASPNETCORE_ENVIRONMENT = "Development"; dotnet run --project backend/RoomToRentRadar.Api --urls http://localhost:8080
+### 2. Click "Send Request" above each request (VS Code "REST Client" extension or Visual Studio).
+### 3. Send "Login OK (student)" first: its token is reused by the /me requests below.
+### Demo accounts come from IctuSeedData (password 123456).
+### Validation errors return 400 { "message": "...", "errors": { "Field": ["..."] } } in Vietnamese.
+
+@baseUrl = http://localhost:8080
+
+### Health check (Web API + SQLite) → 200
+GET {{baseUrl}}/api/health
+
+### Login OK (student) → 200 { accessToken, tokenType, expiresAtUtc, user } (no password hash)
+# @name login
+POST {{baseUrl}}/api/auth/login
+Content-Type: application/json
+
+{
+  "email": "student@ictu.edu.vn",
+  "password": "123456"
+}
+
+### Who am I, with the token from "login" → 200
+GET {{baseUrl}}/api/auth/me
+Authorization: Bearer {{login.response.body.$.accessToken}}
+
+### Who am I, without a token → 401 "Bạn cần đăng nhập để thực hiện thao tác này."
+GET {{baseUrl}}/api/auth/me
+
+### Who am I, with a fake token → 401
+GET {{baseUrl}}/api/auth/me
+Authorization: Bearer eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiIxIiwicm9sZSI6IkFkbWluIn0.fake-signature
+
+### Login OK (landlord) → 200
+POST {{baseUrl}}/api/auth/login
+Content-Type: application/json
+
+{
+  "email": "landlord@ictu.edu.vn",
+  "password": "123456"
+}
+
+### Login wrong password → 401
+POST {{baseUrl}}/api/auth/login
+Content-Type: application/json
+
+{
+  "email": "student@ictu.edu.vn",
+  "password": "wrong-password"
+}
+
+### Login missing fields → 400
+POST {{baseUrl}}/api/auth/login
+Content-Type: application/json
+
+{
+  "email": "",
+  "password": ""
+}
+
+### Register new student → 201 with a token (send twice: the second time → 400, email already used)
+POST {{baseUrl}}/api/auth/register
+Content-Type: application/json
+
+{
+  "fullName": "Sinh viên Thử Nghiệm",
+  "email": "sinhvien.test@ictu.edu.vn",
+  "password": "123456",
+  "phone": "0988000111",
+  "role": "Student"
+}
+
+### Register landlord (role is case-insensitive) → 201 with a token
+POST {{baseUrl}}/api/auth/register
+Content-Type: application/json
+
+{
+  "fullName": "Chủ Trọ Thử Nghiệm",
+  "email": "chutro.test@ictu.edu.vn",
+  "password": "123456",
+  "phone": "0912000222",
+  "role": "landlord"
+}
+
+### Register as Admin is not allowed → 400
+POST {{baseUrl}}/api/auth/register
+Content-Type: application/json
+
+{
+  "fullName": "Hacker",
+  "email": "admin2@ictu.edu.vn",
+  "password": "123456",
+  "phone": "0900000000",
+  "role": "Admin"
+}
+
+### Register with a short password → 400
+POST {{baseUrl}}/api/auth/register
+Content-Type: application/json
+
+{
+  "fullName": "Mật Khẩu Ngắn",
+  "email": "short.pw@ictu.edu.vn",
+  "password": "123",
+  "phone": "0900000001",
+  "role": "Student"
+}
+
+### ===========================================================================
+### US02 / T02.1 — GET /api/rooms (public, no token needed)
+### Only Available + Verified rooms (AC4); each card has title, rent, area, distance, isVerified (AC2).
+### ===========================================================================
+
+### Default page: sorted by distance to ICTU (AC1) → 200 + ETag + Cache-Control: no-cache
+# @name rooms
+GET {{baseUrl}}/api/rooms
+
+### Same request with the ETag from "rooms" → 304 Not Modified (no body: the client keeps its cached copy)
+GET {{baseUrl}}/api/rooms
+If-None-Match: {{rooms.response.headers.ETag}}
+
+### Sort by price, cheapest first (sortBy is case-insensitive) → 200
+GET {{baseUrl}}/api/rooms?sortBy=PriceAsc&pageSize=3
+
+### Sort by price, most expensive first, second page of 2 → 200, hasMore tells if a next page exists
+GET {{baseUrl}}/api/rooms?sortBy=PriceDesc&pageSize=2&pageIndex=1
+
+### Page past the end → 200 with an empty list and hasMore = false
+GET {{baseUrl}}/api/rooms?pageIndex=50
+
+### Unsupported sort → 400 "sortBy không hợp lệ. Chỉ hỗ trợ: DistanceAsc, PriceAsc, PriceDesc."
+GET {{baseUrl}}/api/rooms?sortBy=Newest
+
+### pageSize out of range (1..100) → 400
+GET {{baseUrl}}/api/rooms?pageSize=0
+
+### ===========================================================================
+### US03 / T03.1 — GET /api/rooms/{id} and /api/rooms/{id}/similar (public)
+### AC1 every detail section, AC2 status + updatedAt, AC3 unavailable → message + similarRooms,
+### AC4 landlord phone masked for guests, full number with a valid token.
+### ===========================================================================
+
+### Guest → 200, landlord.phone "0912 *** 444", isPhoneMasked = true, similarRooms = [] (room is available)
+GET {{baseUrl}}/api/rooms/1
+
+### Signed in (send "Login OK (student)" first) → 200, landlord.phone "0912333444", isPhoneMasked = false
+GET {{baseUrl}}/api/rooms/1
+Authorization: Bearer {{login.response.body.$.accessToken}}
+
+### Unavailable room → 200, isAvailable = false, statusMessage in Vietnamese, similarRooms = rooms 1, 3, 4
+GET {{baseUrl}}/api/rooms/6
+
+### Not verified (PendingReview) → 404 "Không tìm thấy phòng trọ." (not public yet)
+GET {{baseUrl}}/api/rooms/7
+
+### Unknown room → 404
+GET {{baseUrl}}/api/rooms/9999
+
+### Invalid id → 400 "Mã phòng phải lớn hơn 0."
+GET {{baseUrl}}/api/rooms/0
+
+### Similar rooms: same ward first, then closest rent → 200 list of room cards
+GET {{baseUrl}}/api/rooms/6/similar?limit=5
+
+### limit out of range (1..20) → 400
+GET {{baseUrl}}/api/rooms/6/similar?limit=50
+
+### ===========================================================================
+### US04 / T04.1 — /api/rooms/{roomId}/photos (view: public; change: Landlord of the room or Admin)
+### AC1 up to 20 photos (meetsMinimumPhotoCount when >= 8), AC2 panorama for the 360° viewer,
+### AC3 photo files cached 1 year (immutable) + Range support, AC4 hasPhotos = false → placeholder.
+### Upload requests read a local image: change the path after "<" to a JPEG/PNG/WebP on your machine
+### (at least 200×200; the 360° photo must be 2:1). Files are kept next to the database (Docker volume).
+### ===========================================================================
+
+### Gallery of room 1 → 200, 8 seed photos, panorama (pannellum URL), hasPhotos = true, meetsMinimumPhotoCount = true
+GET {{baseUrl}}/api/rooms/1/photos
+
+### Unknown room → 404 "Không tìm thấy phòng trọ."
+GET {{baseUrl}}/api/rooms/9999/photos
+
+### Login as the landlord of rooms 1..7 (user 2)
+# @name landlordLogin
+POST {{baseUrl}}/api/auth/login
+Content-Type: application/json
+
+{
+  "email": "landlord@ictu.edu.vn",
+  "password": "123456"
+}
+
+### Upload a photo as the landlord → 201 { message "Đã thêm ảnh.", photo { key "u/<32 hex>.jpg", url .../photos/files/<file> } }
+# @name upload
+POST {{baseUrl}}/api/rooms/1/photos
+Authorization: Bearer {{landlordLogin.response.body.$.accessToken}}
+Content-Type: multipart/form-data; boundary=RtrBoundary
+
+--RtrBoundary
+Content-Disposition: form-data; name="file"; filename="room.jpg"
+Content-Type: image/jpeg
+
+< ./sample-photos/room.jpg
+--RtrBoundary
+Content-Disposition: form-data; name="isPanorama"
+
+false
+--RtrBoundary--
+
+### Download the uploaded file → 200 image/jpeg, Cache-Control: public, max-age=31536000, immutable
+GET {{upload.response.body.$.photo.url}}
+
+### Upload a 360° photo (2:1) → 201, replaces the room's panorama; not 2:1 → 400 "Ảnh 360° phải có tỉ lệ 2:1."
+POST {{baseUrl}}/api/rooms/1/photos
+Authorization: Bearer {{landlordLogin.response.body.$.accessToken}}
+Content-Type: multipart/form-data; boundary=RtrBoundary
+
+--RtrBoundary
+Content-Disposition: form-data; name="file"; filename="panorama.jpg"
+Content-Type: image/jpeg
+
+< ./sample-photos/panorama.jpg
+--RtrBoundary
+Content-Disposition: form-data; name="isPanorama"
+
+true
+--RtrBoundary--
+
+### Not an image → 415 "Chỉ nhận ảnh JPEG, PNG hoặc WebP."
+POST {{baseUrl}}/api/rooms/1/photos
+Authorization: Bearer {{landlordLogin.response.body.$.accessToken}}
+Content-Type: multipart/form-data; boundary=RtrBoundary
+
+--RtrBoundary
+Content-Disposition: form-data; name="file"; filename="note.txt"
+Content-Type: text/plain
+
+hello
+--RtrBoundary--
+
+### Student token → 403 (role is not Landlord/Admin)
+POST {{baseUrl}}/api/rooms/1/photos
+Authorization: Bearer {{login.response.body.$.accessToken}}
+Content-Type: multipart/form-data; boundary=RtrBoundary
+
+--RtrBoundary
+Content-Disposition: form-data; name="file"; filename="room.jpg"
+Content-Type: image/jpeg
+
+< ./sample-photos/room.jpg
+--RtrBoundary--
+
+### No token → 401
+DELETE {{baseUrl}}/api/rooms/1/photos?key=dotnet_bot.png
+
+### Reorder: keys must be exactly the current photo keys → 400 "Danh sách sắp xếp phải gồm đúng các ảnh hiện có."
+PUT {{baseUrl}}/api/rooms/1/photos/order
+Authorization: Bearer {{landlordLogin.response.body.$.accessToken}}
+Content-Type: application/json
+
+{
+  "keys": ["dotnet_bot.png"]
+}
+
+### Remove the uploaded photo → 200 "Đã xoá ảnh."; the file URL then answers 404
+DELETE {{baseUrl}}/api/rooms/1/photos?key={{upload.response.body.$.photo.key}}
+Authorization: Bearer {{landlordLogin.response.body.$.accessToken}}
