@@ -9,7 +9,7 @@ using RoomToRentRadar.Models.Contracts;
 namespace RoomToRentRadar.Services;
 
 /// <summary>
-/// Gửi yêu cầu đăng tin phòng trọ lên Backend T08.2 qua Refit;
+/// Gửi yêu cầu đăng tin phòng trọ dạng multipart/form-data lên Backend T08.2 qua Refit;
 /// tự động fallback sang MockLandlordListingService nếu API T08.2 chưa bật.
 /// </summary>
 public sealed class LandlordListingService : ILandlordListingService
@@ -28,13 +28,19 @@ public sealed class LandlordListingService : ILandlordListingService
         _logger = logger;
     }
 
+    public static Task<MultipartFormDataContent> BuildMultipartContentAsync(
+        CreateListingRequestContract request,
+        CancellationToken cancellationToken = default)
+        => CreateListingMultipartBuilder.BuildAsync(request, cancellationToken);
+
     public async Task<CreateListingSubmitResult> SubmitListingAsync(
         CreateListingRequestContract request,
         CancellationToken cancellationToken = default)
     {
         try
         {
-            var response = await _apiService.CreateListingAsync(request, cancellationToken);
+            using var content = await BuildMultipartContentAsync(request, cancellationToken);
+            var response = await _apiService.CreateListingAsync(content, cancellationToken: cancellationToken);
             return new CreateListingSubmitResult(response, IsFromLiveApi: true);
         }
         catch (Exception ex) when (!cancellationToken.IsCancellationRequested

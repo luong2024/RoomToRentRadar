@@ -1,10 +1,16 @@
 using System;
+using System.Collections.Generic;
+using System.Linq;
+using System.Net.Http;
+using System.Text.Json;
 using System.Threading;
 using System.Threading.Tasks;
 using NUnit.Framework;
 using RoomToRentRadar.Models.Contracts;
 using RoomToRentRadar.PageModels;
 using RoomToRentRadar.Services;
+using RoomToRentRadar.Shared.Dtos;
+using RoomToRentRadar.Utilities;
 
 namespace RoomToRentRadarUnitTests;
 
@@ -250,5 +256,169 @@ public class CreateListingViewModelTests
     public void CreateListingViewModel_NullService_ThrowsArgumentNullException()
     {
         Assert.Throws<ArgumentNullException>(() => new CreateListingViewModel(null!));
+    }
+
+    [Test]
+    public async Task BuildMultipartContentAsync_ValidRequest_IncludesBackendDtoFieldsAndPngPhotos()
+    {
+        var request = new CreateListingRequestContract
+        {
+            CampusId = "ictu-main",
+            Title = "Phòng khép kín ban công thoáng cách ICTU 350m",
+            Description = "Phòng mới xây sạch đẹp, có điều hòa, nóng lạnh, khóa vân tay 24/7.",
+            Rent = 1_800_000m,
+            Deposit = 1_800_000m,
+            Area = 22.5,
+            RoomType = "Studio",
+            Address = "Ngõ 23 Đường Z115, Quyết Thắng, Thái Nguyên",
+            Latitude = 21.5850,
+            Longitude = 105.8066,
+            LandlordName = "Cô Lan",
+            LandlordPhone = "0987654321",
+            Amenities = ["Wifi", "PrivateWC"],
+            HouseRules = new CreateListingHouseRulesPayload
+            {
+                QuietHours = "23:00 - 05:30",
+                GuestPolicy = "Báo trước chủ trọ",
+                CookingRules = "Bếp từ",
+                ParkingRules = "Tầng 1"
+            },
+            Photos =
+            [
+                new CreateListingPhotoPayload { FileName = "p1.jpg", ContentType = "image/jpeg", Is360 = false, Order = 1 },
+                new CreateListingPhotoPayload { FileName = "p2.png", ContentType = "image/png", Is360 = false, Order = 2 },
+                new CreateListingPhotoPayload { FileName = "p3_360.jpg", ContentType = "image/jpeg", Is360 = true, Order = 3 }
+            ]
+        };
+
+        using var multipart = await CreateListingMultipartBuilder.BuildAsync(request);
+        var parts = multipart.ToList();
+        var fieldMap = new Dictionary<string, List<string>>();
+        var photoParts = new List<(string? FileName, byte[] Bytes)>();
+
+        foreach (var part in parts)
+        {
+            var name = part.Headers.ContentDisposition?.Name?.Trim('"') ?? string.Empty;
+            var fileName = part.Headers.ContentDisposition?.FileName?.Trim('"');
+            if (!string.IsNullOrEmpty(fileName))
+            {
+                photoParts.Add((fileName, await part.ReadAsByteArrayAsync()));
+            }
+            else
+            {
+                if (!fieldMap.TryGetValue(name, out var values))
+                {
+                    values = [];
+                    fieldMap[name] = values;
+                }
+                values.Add(await part.ReadAsStringAsync());
+            }
+        }
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(fieldMap["contactName"].Single(), Is.EqualTo("Cô Lan"));
+            Assert.That(fieldMap["contactPhone"].Single(), Is.EqualTo("0987654321"));
+            Assert.That(fieldMap["latitude"].Single(), Is.EqualTo("21.585"));
+            Assert.That(fieldMap["longitude"].Single(), Is.EqualTo("105.8066"));
+            Assert.That(fieldMap["quietHours"].Single(), Is.EqualTo("23:00 - 05:30"));
+            Assert.That(fieldMap["is360"], Is.EqualTo(new[] { "false", "false", "true" }));
+            Assert.That(photoParts, Has.Count.EqualTo(3));
+            Assert.That(photoParts.All(p => p.Bytes.Length > 8 && p.Bytes[0] == 0x89 && p.Bytes[1] == 0x50 && p.Bytes[2] == 0x4E && p.Bytes[3] == 0x47), Is.True);
+        });
+    }
+
+    [Test]
+    public void CreateListingResponseContract_DeserializesBackendLandlordListingDtoJson()
+    {
+        const string backendJson = """
+        {
+          "id": "room-12345",
+          "status": "PendingReview",
+          "statusLabel": "Đang chờ duyệt (Pending Review)",
+          "moderationStatus": "PendingReview",
+          "isVerified": false,
+          "createdAt": "2026-11-30T02:00:00Z"
+        }
+        """;
+
+        var contract = JsonSerializer.Deserialize<CreateListingResponseContract>(backendJson);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(contract, Is.Not.Null);
+            Assert.That(contract!.ListingId, Is.EqualTo("room-12345"));
+            Assert.That(contract.Id, Is.EqualTo("room-12345"));
+            Assert.That(contract.Status, Is.EqualTo("PendingReview"));
+            Assert.That(contract.IsVerified, Is.False);
+            Assert.That(contract.Message, Is.EqualTo("Đang chờ duyệt (Pending Review)"));
+        });
+    }
+
+    [Test]
+    public void RoomPhotoFallbackProvider_RelativeMediaUrl_PrependsBackendBaseUrl()
+    {
+        var resolved = RoomPhotoFallbackProvider.ResolveRoomPhotoUrl("room-2026-001", "/media/listings/room-2026-001/photo.jpg");
+
+        Assert.That(resolved, Is.EqualTo("http://localhost:5000/media/listings/room-2026-001/photo.jpg"));
+    }
+
+    [Test]
+    public void CreateListingValidator_LimitsMatchBackendListingCreationRules()
+    {
+        Assert.Multiple(() =>
+        {
+            Assert.That(CreateListingValidator.MaxPhotos, Is.EqualTo(ListingCreationRules.MaxPhotosPerRequest));
+            Assert.That(CreateListingValidator.MaxTitleLength, Is.EqualTo(ListingCreationRules.TitleMaxLength));
+            Assert.That(CreateListingValidator.MaxDescriptionLength, Is.EqualTo(ListingCreationRules.DescriptionMaxLength));
+        });
+    }
+
+    [Test]
+    public async Task BuildMultipartContentAsync_ClosedRoomType_NormalizesToKhepKin()
+    {
+        var request = new CreateListingRequestContract
+        {
+            Title = "Phòng khép kín ban công thoáng cách ICTU 350m",
+            Description = "Phòng mới xây sạch đẹp, có điều hòa, nóng lạnh, khóa vân tay 24/7.",
+            Rent = 1_650_000m,
+            Deposit = 1_650_000m,
+            Area = 21,
+            RoomType = "Phòng khép kín",
+            Address = "Ngõ 23 Đường Z115, Quyết Thắng, Thái Nguyên",
+            LandlordName = "Cô Lan",
+            LandlordPhone = "0987654321",
+            Photos =
+            [
+                new CreateListingPhotoPayload { FileName = "p1.jpg", ContentType = "image/jpeg", Order = 1 },
+                new CreateListingPhotoPayload { FileName = "p2.jpg", ContentType = "image/jpeg", Order = 2 },
+                new CreateListingPhotoPayload { FileName = "p3.jpg", ContentType = "image/jpeg", Order = 3 }
+            ]
+        };
+
+        using var multipart = await CreateListingMultipartBuilder.BuildAsync(request);
+        var roomTypePart = multipart.First(p => p.Headers.ContentDisposition?.Name?.Trim('"') == "roomType");
+        var roomTypeValue = await roomTypePart.ReadAsStringAsync();
+
+        Assert.That(roomTypeValue, Is.EqualTo("Khép kín"));
+    }
+
+    [Test]
+    public void RoomDetailMapper_BuildRoomPhotos_UsesRelativeBackendMediaUrlsWhenPresent()
+    {
+        var photos = new List<PhotoContract>
+        {
+            new() { Url = "/media/listings/r1/1.jpg", Order = 1 },
+            new() { Url = "/media/listings/r1/2.jpg", Order = 2 }
+        };
+
+        var (heroUrl, gallery) = RoomDetailMapper.BuildRoomPhotos("r1", photos);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(heroUrl, Is.EqualTo("http://localhost:5000/media/listings/r1/1.jpg"));
+            Assert.That(gallery[0].ImageUrl, Is.EqualTo("http://localhost:5000/media/listings/r1/1.jpg"));
+            Assert.That(gallery[1].ImageUrl, Is.EqualTo("http://localhost:5000/media/listings/r1/2.jpg"));
+        });
     }
 }

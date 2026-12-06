@@ -8,7 +8,7 @@ public class AmenityChipItem
 {
     public string Icon { get; set; } = string.Empty;
     public string Name { get; set; } = string.Empty;
-    public string DisplayText => $"{Icon}  {Name}";
+    public string DisplayText => string.IsNullOrEmpty(Icon) ? Name : $"{Icon}  {Name}";
 }
 
 public class RoomPhotoItem : ObservableObject
@@ -30,7 +30,7 @@ public class RoomPhotoItem : ObservableObject
         }
     }
 
-    public string BorderStrokeColorHex => IsSelected ? "#FFFFFF" : "#44FFFFFF";
+    public string BorderStrokeColorHex => IsSelected ? "#0F172A" : "#CBD5E1";
 }
 
 public class SimilarRoomItemDto : ObservableObject
@@ -43,9 +43,9 @@ public class SimilarRoomItemDto : ObservableObject
     public string Address { get; set; } = string.Empty;
     public int DistanceMeters { get; set; }
     public bool IsVerified { get; set; } = true;
-    public string AccentColorHex { get; set; } = "#512BD4";
+    public string AccentColorHex { get; set; } = "#0F172A";
     public string ImageUrl { get; set; } = string.Empty;
-    public string PhotoBadgeText { get; set; } = "📷 6 ảnh • 360°";
+    public string PhotoBadgeText { get; set; } = "6 ảnh • 360°";
 
     public string FormattedRent => string.Format(CultureInfo.GetCultureInfo("vi-VN"), "{0:N0} đ/tháng", Rent);
     public string FormattedSpecs => $"{Area:0.#} m² • {RoomType} • Cách ICTU {DistanceMeters}m";

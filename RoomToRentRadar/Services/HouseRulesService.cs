@@ -36,7 +36,7 @@ public sealed class HouseRulesService : IHouseRulesService
     {
         try
         {
-            var response = await _apiService.UpdateHouseRulesAsync(listingId, request, cancellationToken);
+            var response = await _apiService.UpdateHouseRulesAsync(listingId, request, cancellationToken: cancellationToken);
             return new HouseRulesUpdateResult(response, IsFromLiveApi: true);
         }
         catch (Exception ex) when (!cancellationToken.IsCancellationRequested

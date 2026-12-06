@@ -47,9 +47,9 @@ public class ListingPhotoDraftModel : ObservableObject
         ? string.Format(CultureInfo.GetCultureInfo("vi-VN"), "{0:0.0} MB", SizeBytes / (1024.0 * 1024.0))
         : string.Format(CultureInfo.GetCultureInfo("vi-VN"), "{0:0} KB", Math.Max(1, SizeBytes / 1024.0));
 
-    public string Badge360Text => Is360 ? "🌐 Ảnh 360°" : "📷 Ảnh thường";
+    public string Badge360Text => Is360 ? "360° VR" : "Ảnh thường";
 
-    public string Badge360BackgroundHex => Is360 ? "#512BD4" : "#E2E8F0";
+    public string Badge360BackgroundHex => Is360 ? "#0F172A" : "#F1F5F9";
 
     public string Badge360TextColorHex => Is360 ? "#FFFFFF" : "#334155";
 }
@@ -61,7 +61,7 @@ public class SelectableAmenityModel : ObservableObject
     public string Code { get; set; } = string.Empty;
     public string Icon { get; set; } = string.Empty;
     public string Label { get; set; } = string.Empty;
-    public string DisplayText => $"{Icon} {Label}";
+    public string DisplayText => string.IsNullOrEmpty(Icon) ? Label : $"{Icon} {Label}";
 
     public bool IsSelected
     {
@@ -77,9 +77,9 @@ public class SelectableAmenityModel : ObservableObject
         }
     }
 
-    public string ChipBackgroundHex => IsSelected ? "#512BD4" : "#F1F5F9";
+    public string ChipBackgroundHex => IsSelected ? "#0F172A" : "#F8FAFC";
     public string ChipTextColorHex => IsSelected ? "#FFFFFF" : "#334155";
-    public string ChipStrokeHex => IsSelected ? "#512BD4" : "#CBD5E1";
+    public string ChipStrokeHex => IsSelected ? "#0F172A" : "#CBD5E1";
 }
 
 public class ListingRoomTypeOptionModel : ObservableObject
@@ -88,7 +88,7 @@ public class ListingRoomTypeOptionModel : ObservableObject
 
     public string Value { get; set; } = string.Empty;
     public string Icon { get; set; } = string.Empty;
-    public string DisplayName => $"{Icon} {Value}";
+    public string DisplayName => string.IsNullOrEmpty(Icon) ? Value : $"{Icon} {Value}";
 
     public bool IsSelected
     {
@@ -103,6 +103,6 @@ public class ListingRoomTypeOptionModel : ObservableObject
         }
     }
 
-    public string ChipBackgroundHex => IsSelected ? "#512BD4" : "#F1F5F9";
+    public string ChipBackgroundHex => IsSelected ? "#0F172A" : "#F8FAFC";
     public string ChipTextColorHex => IsSelected ? "#FFFFFF" : "#334155";
 }

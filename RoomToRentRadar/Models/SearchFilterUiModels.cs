@@ -17,7 +17,7 @@ public class ActiveFilterChipModel : ObservableObject
 {
     public string Key { get; set; } = string.Empty;
     public string Label { get; set; } = string.Empty;
-    public string DisplayText => $"{Label}  ✕";
+    public string DisplayText => $"{Label}  ×";
 }
 
 public class RoomTypeOptionModel : ObservableObject
@@ -26,7 +26,7 @@ public class RoomTypeOptionModel : ObservableObject
 
     public string Value { get; set; } = string.Empty;
     public string Icon { get; set; } = string.Empty;
-    public string DisplayName => $"{Icon} {Value}";
+    public string DisplayName => string.IsNullOrEmpty(Icon) ? Value : $"{Icon} {Value}";
 
     public bool IsSelected
     {
@@ -41,12 +41,14 @@ public class RoomTypeOptionModel : ObservableObject
         }
     }
 
-    public string ChipBackgroundHex => IsSelected ? "#512BD4" : "#F3F4F6";
-    public string ChipTextColorHex => IsSelected ? "#FFFFFF" : "#374151";
+    public string ChipBackgroundHex => IsSelected ? "#0F172A" : "#F8FAFC";
+    public string ChipTextColorHex => IsSelected ? "#FFFFFF" : "#334155";
 }
 
 public class FilteredRoomCardModel : ObservableObject
 {
+    private bool _isSaved;
+
     public string Id { get; set; } = string.Empty;
     public string Title { get; set; } = string.Empty;
     public decimal Rent { get; set; }
@@ -57,12 +59,37 @@ public class FilteredRoomCardModel : ObservableObject
     public bool IsVerified { get; set; } = true;
     public double SecurityScore { get; set; } = 4.7;
     public string ImageUrl { get; set; } = string.Empty;
-    public string PhotoBadgeText { get; set; } = "📷 5 ảnh • 360°";
-    public string FallbackColorHex { get; set; } = "#4F46E5";
+    public string PhotoBadgeText { get; set; } = "5 ảnh • 360°";
+    public string FallbackColorHex { get; set; } = "#0F172A";
+
+    public bool IsSaved
+    {
+        get => _isSaved;
+        set
+        {
+            if (SetProperty(ref _isSaved, value))
+            {
+                OnPropertyChanged(nameof(SavedButtonBgHex));
+                OnPropertyChanged(nameof(SavedButtonTextHex));
+                OnPropertyChanged(nameof(SavedActionLabel));
+            }
+        }
+    }
+
+    public string SavedButtonBgHex => IsSaved ? "#0F172A" : "#F2FFFFFF";
+    public string SavedButtonTextHex => IsSaved ? "#FFFFFF" : "#0F172A";
+    public string SavedActionLabel => IsSaved ? "Đã lưu" : "Lưu";
 
     public string FormattedRent => string.Format(CultureInfo.GetCultureInfo("vi-VN"), "{0:N0} đ/tháng", Rent);
-    public string FormattedSpecs => $"📐 {Area:0.#} m²  •  🛵 Cách ICTU {DistanceMeters}m";
-    public string FormattedSecurity => $"★ {SecurityScore:0.0}";
+    public string FormattedAreaBadge => $"{Area:0.#} m²";
+    public string FormattedDistanceBadge => $"{DistanceMeters} m tới ICTU";
+    public string FormattedSpecs => $"{Area:0.#} m²  •  Cách ICTU {DistanceMeters} m";
+    public string FormattedSecurity => $"{SecurityScore:0.0}";
+    public string CommuteEstimateText => DistanceMeters <= 500 ? "Đi bộ ~5 phút tới ICTU" : "Đi xe ~3 phút tới ICTU";
+    public string PrimaryAmenityTag => RoomType.Contains("Studio", StringComparison.OrdinalIgnoreCase)
+        ? "Điều hòa • Vân tay"
+        : "Wifi • Khép kín";
+    public string ExtraAmenityCountBadge => "+3";
 }
 
 /// <summary>
@@ -71,15 +98,15 @@ public class FilteredRoomCardModel : ObservableObject
 public static class SearchFilterLinqHelper
 {
     private static readonly CultureInfo ViCulture = CultureInfo.GetCultureInfo("vi-VN");
-    private static readonly string[] CardAccentColors = ["#4F46E5", "#7C3AED", "#0D9488", "#2563EB", "#4338CA"];
+    private static readonly string[] CardAccentColors = ["#0F172A", "#1E3A8A", "#1E293B", "#1D4ED8", "#334155"];
 
     public static IReadOnlyList<RoomTypeOptionModel> CreateRoomTypeOptions(string allRoomTypesValue) =>
     [
-        new() { Value = allRoomTypesValue, Icon = "🏘️", IsSelected = true },
-        new() { Value = "Studio", Icon = "✨" },
-        new() { Value = "Phòng khép kín", Icon = "🚪" },
-        new() { Value = "Gác xép", Icon = "🪜" },
-        new() { Value = "Chung cư mini", Icon = "🏢" }
+        new() { Value = allRoomTypesValue, Icon = string.Empty, IsSelected = true },
+        new() { Value = "Studio", Icon = string.Empty },
+        new() { Value = "Phòng khép kín", Icon = string.Empty },
+        new() { Value = "Gác xép", Icon = string.Empty },
+        new() { Value = "Chung cư mini", Icon = string.Empty }
     ];
 
     public static IReadOnlyList<ActiveFilterChipModel> BuildActiveFilterChips(
@@ -118,9 +145,19 @@ public static class SearchFilterLinqHelper
 
     public static IReadOnlyList<FilteredRoomCardModel> MapFilteredRooms(
         IEnumerable<ListingCardDto> items,
-        bool onlyVerified) =>
-        items
+        bool onlyVerified,
+        string? searchText = null,
+        bool onlySaved = false,
+        IReadOnlySet<string>? savedRoomIds = null)
+    {
+        var query = searchText?.Trim();
+        return items
             .Where(item => !onlyVerified || item.IsVerified)
+            .Where(item => string.IsNullOrEmpty(query)
+                || item.Title.Contains(query, StringComparison.OrdinalIgnoreCase)
+                || item.Address.Contains(query, StringComparison.OrdinalIgnoreCase)
+                || item.RoomType.Contains(query, StringComparison.OrdinalIgnoreCase))
+            .Where(item => !onlySaved || (savedRoomIds is not null && savedRoomIds.Contains(item.Id)))
             .Select((item, i) => new FilteredRoomCardModel
             {
                 Id = item.Id,
@@ -134,9 +171,11 @@ public static class SearchFilterLinqHelper
                 SecurityScore = 4.8,
                 ImageUrl = RoomPhotoFallbackProvider.ResolveRoomPhotoUrl(item.Id, item.ThumbnailUrl, 700, 460),
                 PhotoBadgeText = RoomPhotoFallbackProvider.ResolvePhotoBadge(item.Id),
-                FallbackColorHex = CardAccentColors[i % CardAccentColors.Length]
+                FallbackColorHex = CardAccentColors[i % CardAccentColors.Length],
+                IsSaved = savedRoomIds is not null && savedRoomIds.Contains(item.Id)
             })
             .ToList();
+    }
 
     public static decimal? ParseOptionalDecimal(string? input)
     {

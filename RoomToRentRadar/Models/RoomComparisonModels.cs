@@ -75,9 +75,9 @@ public class RoomComparisonItemModel : ObservableObject
         set => SetProperty(ref _isHighestSecurity, value);
     }
 
-    public string PickerActionText => IsInComparison ? "✓ Đã chọn" : "+ Thêm";
+    public string PickerActionText => IsInComparison ? "Đã chọn" : "+ Thêm";
 
-    public string PickerButtonBgHex => IsInComparison ? "#0D9488" : "#512BD4";
+    public string PickerButtonBgHex => IsInComparison ? "#047857" : "#0F172A";
 
     public string FormattedRent => string.Format(ViCulture, "{0:N0} đ", Rent);
 
@@ -91,9 +91,9 @@ public class RoomComparisonItemModel : ObservableObject
         ? $"{DistanceMeters:0} m"
         : $"{DistanceMeters / 1000.0:0.1} km";
 
-    public string FormattedSecurity => $"★ {SecurityScore:0.0}/5.0";
+    public string FormattedSecurity => $"{SecurityScore:0.0}/5.0";
 
-    public string VerifiedText => IsVerified ? "✓ Đã xác minh" : "Chưa xác minh";
+    public string VerifiedText => IsVerified ? "Đã xác minh" : "Chưa xác minh";
 
     public string ResolvedImageUrl => RoomPhotoFallbackProvider.ResolveRoomPhotoUrl(Id, ThumbnailUrl, 600, 400);
 
@@ -141,7 +141,7 @@ public sealed class ComparisonAttributeRowModel
     public string Icon { get; set; } = string.Empty;
     public string AttributeLabel { get; set; } = string.Empty;
 
-    public string DisplayLabel => $"{Icon} {AttributeLabel}";
+    public string DisplayLabel => string.IsNullOrEmpty(Icon) ? AttributeLabel : $"{Icon} {AttributeLabel}";
 
     public string Value1 { get; set; } = "-";
     public string Value2 { get; set; } = "-";
@@ -220,23 +220,23 @@ public static class RoomComparisonMatrixBuilder
 
         var rows = new List<ComparisonAttributeRowModel>
         {
-            Row("rent", "💰", "Giá thuê/tháng", r1.FormattedRent, r1.IsBestRent, r2?.FormattedRent, r2?.IsBestRent ?? false, r3?.FormattedRent, r3?.IsBestRent ?? false),
-            Row("deposit", "🏦", "Tiền cọc", r1.FormattedDeposit, false, r2?.FormattedDeposit, false, r3?.FormattedDeposit, false),
-            Row("area", "📐", "Diện tích", r1.FormattedArea, r1.IsLargestArea, r2?.FormattedArea, r2?.IsLargestArea ?? false, r3?.FormattedArea, r3?.IsLargestArea ?? false),
-            Row("unitPrice", "📊", "Đơn giá / m²", r1.FormattedPricePerSqm, evaluate && r1.PricePerSqm == minUnitPrice, r2?.FormattedPricePerSqm, r2 is not null && evaluate && r2.PricePerSqm == minUnitPrice, r3?.FormattedPricePerSqm, r3 is not null && evaluate && r3.PricePerSqm == minUnitPrice),
-            Row("distance", "🛵", "Cách ICTU", r1.FormattedDistance, r1.IsClosestToIctu, r2?.FormattedDistance, r2?.IsClosestToIctu ?? false, r3?.FormattedDistance, r3?.IsClosestToIctu ?? false),
-            Row("roomType", "🏠", "Loại phòng", r1.RoomType, false, r2?.RoomType, false, r3?.RoomType, false),
-            Row("security", "🛡️", "Điểm an ninh", r1.FormattedSecurity, r1.IsHighestSecurity, r2?.FormattedSecurity, r2?.IsHighestSecurity ?? false, r3?.FormattedSecurity, r3?.IsHighestSecurity ?? false),
-            Row("amenities", "✨", "Tiện ích chính", r1.AmenitiesSummary, false, r2?.AmenitiesSummary, false, r3?.AmenitiesSummary, false),
-            Row("quietHours", "🌙", "Giờ giấc", r1.QuietHours, false, r2?.QuietHours, false, r3?.QuietHours, false),
-            Row("verified", "✅", "Kiểm duyệt", r1.VerifiedText, false, r2?.VerifiedText, false, r3?.VerifiedText, false)
+            Row("rent", string.Empty, "Giá thuê/tháng", r1.FormattedRent, r1.IsBestRent, r2?.FormattedRent, r2?.IsBestRent ?? false, r3?.FormattedRent, r3?.IsBestRent ?? false),
+            Row("deposit", string.Empty, "Tiền cọc", r1.FormattedDeposit, false, r2?.FormattedDeposit, false, r3?.FormattedDeposit, false),
+            Row("area", string.Empty, "Diện tích", r1.FormattedArea, r1.IsLargestArea, r2?.FormattedArea, r2?.IsLargestArea ?? false, r3?.FormattedArea, r3?.IsLargestArea ?? false),
+            Row("unitPrice", string.Empty, "Đơn giá / m²", r1.FormattedPricePerSqm, evaluate && r1.PricePerSqm == minUnitPrice, r2?.FormattedPricePerSqm, r2 is not null && evaluate && r2.PricePerSqm == minUnitPrice, r3?.FormattedPricePerSqm, r3 is not null && evaluate && r3.PricePerSqm == minUnitPrice),
+            Row("distance", string.Empty, "Cách ICTU", r1.FormattedDistance, r1.IsClosestToIctu, r2?.FormattedDistance, r2?.IsClosestToIctu ?? false, r3?.FormattedDistance, r3?.IsClosestToIctu ?? false),
+            Row("roomType", string.Empty, "Loại phòng", r1.RoomType, false, r2?.RoomType, false, r3?.RoomType, false),
+            Row("security", string.Empty, "Điểm an ninh", r1.FormattedSecurity, r1.IsHighestSecurity, r2?.FormattedSecurity, r2?.IsHighestSecurity ?? false, r3?.FormattedSecurity, r3?.IsHighestSecurity ?? false),
+            Row("amenities", string.Empty, "Tiện ích chính", r1.AmenitiesSummary, false, r2?.AmenitiesSummary, false, r3?.AmenitiesSummary, false),
+            Row("quietHours", string.Empty, "Giờ giấc", r1.QuietHours, false, r2?.QuietHours, false, r3?.QuietHours, false),
+            Row("verified", string.Empty, "Kiểm duyệt", r1.VerifiedText, false, r2?.VerifiedText, false, r3?.VerifiedText, false)
         };
 
         if (evaluate)
         {
             var cheapest = comparedRooms.OrderBy(r => r.Rent).First();
             var closest = comparedRooms.OrderBy(r => r.DistanceMeters).First();
-            bestValueSummary = $"💡 Rẻ nhất: {cheapest.ShortTitle} ({cheapest.FormattedRent}) • Gần ICTU nhất: {closest.ShortTitle} ({closest.FormattedDistance})";
+            bestValueSummary = $"Rẻ nhất: {cheapest.ShortTitle} ({cheapest.FormattedRent}) • Gần ICTU nhất: {closest.ShortTitle} ({closest.FormattedDistance})";
         }
         else
         {

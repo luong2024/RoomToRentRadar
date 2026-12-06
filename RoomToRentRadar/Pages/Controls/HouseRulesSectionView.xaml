@@ -6,45 +6,57 @@
              x:DataType="pageModels:HouseRulesSectionViewModel">
 
     <Border AutomationId="HouseRulesContainer"
-            BackgroundColor="{AppThemeBinding Light={StaticResource White}, Dark=#1C1C22}"
-            Stroke="{AppThemeBinding Light=#ECEEF5, Dark=#2D2D38}"
+            BackgroundColor="{AppThemeBinding Light=#FFFFFF, Dark=#1E293B}"
+            Stroke="{AppThemeBinding Light=#E2E8F0, Dark=#334155}"
             StrokeThickness="1"
-            StrokeShape="RoundRectangle 22"
-            Padding="18">
-        <VerticalStackLayout Spacing="14">
+            StrokeShape="RoundRectangle 5"
+            Padding="16">
+        <VerticalStackLayout Spacing="12">
 
-            <!-- HEADER ROW: Title + Version Badge + Edit Button -->
+            <!-- HEADER ROW: Lucide Icon + Title + Version Badge + Edit Button -->
             <Grid ColumnDefinitions="*,Auto"
                   ColumnSpacing="8">
                 <VerticalStackLayout Grid.Column="0"
-                                     Spacing="4">
+                                     Spacing="6">
                     <HorizontalStackLayout Spacing="8">
-                        <Label Text="📋"
-                               FontSize="18" />
+                        <Path Data="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8zM14 2v6h6M16 13H8M16 17H8M10 9H8"
+                              Stroke="{AppThemeBinding Light=#0F172A, Dark=#F8FAFC}"
+                              StrokeThickness="1.75"
+                              StrokeLineCap="Round"
+                              StrokeLineJoin="Round"
+                              WidthRequest="16"
+                              HeightRequest="16"
+                              Aspect="Uniform"
+                              VerticalOptions="Center" />
                         <Label Text="Nội quy khu trọ"
-                               FontSize="17"
-                               FontAttributes="Bold" />
+                               FontSize="16"
+                               FontAttributes="Bold"
+                               TextColor="{AppThemeBinding Light=#0F172A, Dark=#F8FAFC}"
+                               VerticalOptions="Center" />
                     </HorizontalStackLayout>
 
                     <HorizontalStackLayout Spacing="6">
-                        <Border BackgroundColor="#EDE9FE"
-                                StrokeThickness="0"
-                                StrokeShape="RoundRectangle 8"
+                        <Border BackgroundColor="#EFF6FF"
+                                Stroke="#BFDBFE"
+                                StrokeThickness="1"
+                                StrokeShape="RoundRectangle 4"
                                 Padding="8,3">
                             <Label AutomationId="RulesVersionLabel"
                                    Text="{Binding VersionBadgeText}"
+                                   FontFamily="{OnPlatform WinUI='Cascadia Mono', Android='monospace'}"
                                    FontSize="11"
                                    FontAttributes="Bold"
-                                   TextColor="#512BD4" />
+                                   TextColor="#1D4ED8" />
                         </Border>
-                        <Border BackgroundColor="{AppThemeBinding Light=#F1F5F9, Dark=#272730}"
-                                StrokeThickness="0"
-                                StrokeShape="RoundRectangle 8"
-                                Padding="7,3">
+                        <Border BackgroundColor="{AppThemeBinding Light=#F8FAFC, Dark=#0F172A}"
+                                Stroke="{AppThemeBinding Light=#E2E8F0, Dark=#334155}"
+                                StrokeThickness="1"
+                                StrokeShape="RoundRectangle 4"
+                                Padding="8,3">
                             <Label Text="{Binding DataSourceBadgeText}"
                                    FontSize="10.5"
                                    FontAttributes="Bold"
-                                   TextColor="#64748B" />
+                                   TextColor="{AppThemeBinding Light=#475569, Dark=#CBD5E1}" />
                         </Border>
                     </HorizontalStackLayout>
                 </VerticalStackLayout>
@@ -53,14 +65,14 @@
                         AutomationId="EditRulesButton"
                         Text="{Binding EditButtonText}"
                         Command="{Binding ToggleEditModeCommand}"
-                        BackgroundColor="#F5F3FF"
-                        TextColor="#512BD4"
-                        BorderColor="#DDD6FE"
+                        BackgroundColor="{AppThemeBinding Light=#F8FAFC, Dark=#0F172A}"
+                        TextColor="{AppThemeBinding Light=#0F172A, Dark=#F8FAFC}"
+                        BorderColor="{AppThemeBinding Light=#CBD5E1, Dark=#475569}"
                         BorderWidth="1"
                         FontSize="12"
                         FontAttributes="Bold"
-                        CornerRadius="10"
-                        Padding="10,6"
+                        CornerRadius="5"
+                        Padding="12,6"
                         HeightRequest="34"
                         VerticalOptions="Start" />
             </Grid>
@@ -68,9 +80,9 @@
             <!-- STATUS CONFIRMATION BANNER -->
             <Border IsVisible="{Binding HasStatusMessage}"
                     BackgroundColor="#ECFDF5"
-                    Stroke="#10B981"
+                    Stroke="#047857"
                     StrokeThickness="1"
-                    StrokeShape="RoundRectangle 12"
+                    StrokeShape="RoundRectangle 4"
                     Padding="10,8">
                 <Label Text="{Binding StatusMessage}"
                        FontSize="12"
@@ -78,154 +90,157 @@
                        TextColor="#065F46" />
             </Border>
 
-            <!-- DISPLAY MODE -->
-            <VerticalStackLayout IsVisible="{Binding IsNotEditing}"
-                                 Spacing="10">
-                <Border BackgroundColor="{AppThemeBinding Light=#F9FAFB, Dark=#24242E}"
-                        StrokeThickness="0"
-                        StrokeShape="RoundRectangle 14"
-                        Padding="12,10">
-                    <Grid ColumnDefinitions="Auto,*"
-                          ColumnSpacing="10">
-                        <Label Grid.Column="0" Text="🌙" FontSize="18" VerticalOptions="Center" />
+            <!-- DISPLAY MODE: 2-Column Quantitative Rule Grid + Lucide Outline Icons -->
+            <Grid IsVisible="{Binding IsNotEditing}"
+                  ColumnDefinitions="*,*"
+                  RowDefinitions="Auto,Auto"
+                  ColumnSpacing="8"
+                  RowSpacing="8">
+                <Border Grid.Row="0" Grid.Column="0"
+                        BackgroundColor="{AppThemeBinding Light=#F8FAFC, Dark=#0F172A}"
+                        Stroke="{AppThemeBinding Light=#E2E8F0, Dark=#334155}"
+                        StrokeThickness="1"
+                        StrokeShape="RoundRectangle 4"
+                        Padding="10">
+                    <Grid ColumnDefinitions="Auto,*" ColumnSpacing="8">
+                        <Path Grid.Column="0"
+                              Data="M12 2a10 10 0 1 0 0 20 10 10 0 1 0 0-20zM12 6v6l4 2"
+                              Stroke="#64748B"
+                              StrokeThickness="1.75"
+                              WidthRequest="14"
+                              HeightRequest="14"
+                              Aspect="Uniform"
+                              VerticalOptions="Start"
+                              Margin="0,2,0,0" />
                         <VerticalStackLayout Grid.Column="1" Spacing="2">
-                            <Label Text="Giờ giấc yên lặng" FontSize="12" TextColor="{StaticResource Gray500}" />
-                            <Label Text="{Binding QuietHours}" FontSize="13" FontAttributes="Bold" />
+                            <Label Text="Giờ giấc yên lặng" FontSize="11" TextColor="#64748B" />
+                            <Label Text="{Binding QuietHours}"
+                                   FontFamily="{OnPlatform WinUI='Cascadia Mono', Android='monospace'}"
+                                   FontSize="12.5"
+                                   FontAttributes="Bold"
+                                   TextColor="{AppThemeBinding Light=#0F172A, Dark=#F8FAFC}" />
                         </VerticalStackLayout>
                     </Grid>
                 </Border>
 
-                <Border BackgroundColor="{AppThemeBinding Light=#F9FAFB, Dark=#24242E}"
-                        StrokeThickness="0"
-                        StrokeShape="RoundRectangle 14"
-                        Padding="12,10">
-                    <Grid ColumnDefinitions="Auto,*"
-                          ColumnSpacing="10">
-                        <Label Grid.Column="0" Text="👥" FontSize="18" VerticalOptions="Center" />
+                <Border Grid.Row="0" Grid.Column="1"
+                        BackgroundColor="{AppThemeBinding Light=#F8FAFC, Dark=#0F172A}"
+                        Stroke="{AppThemeBinding Light=#E2E8F0, Dark=#334155}"
+                        StrokeThickness="1"
+                        StrokeShape="RoundRectangle 4"
+                        Padding="10">
+                    <Grid ColumnDefinitions="Auto,*" ColumnSpacing="8">
+                        <Path Grid.Column="0"
+                              Data="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2M13 7a4 4 0 1 1-8 0 4 4 0 0 1 8 0z"
+                              Stroke="#64748B"
+                              StrokeThickness="1.75"
+                              WidthRequest="14"
+                              HeightRequest="14"
+                              Aspect="Uniform"
+                              VerticalOptions="Start"
+                              Margin="0,2,0,0" />
                         <VerticalStackLayout Grid.Column="1" Spacing="2">
-                            <Label Text="Chính sách khách tới chơi" FontSize="12" TextColor="{StaticResource Gray500}" />
-                            <Label Text="{Binding GuestPolicy}" FontSize="13" FontAttributes="Bold" />
+                            <Label Text="Chính sách khách" FontSize="11" TextColor="#64748B" />
+                            <Label Text="{Binding GuestPolicy}"
+                                   FontSize="12.5"
+                                   FontAttributes="Bold"
+                                   TextColor="{AppThemeBinding Light=#0F172A, Dark=#F8FAFC}" />
                         </VerticalStackLayout>
                     </Grid>
                 </Border>
 
-                <Border BackgroundColor="{AppThemeBinding Light=#F9FAFB, Dark=#24242E}"
-                        StrokeThickness="0"
-                        StrokeShape="RoundRectangle 14"
-                        Padding="12,10">
-                    <Grid ColumnDefinitions="Auto,*"
-                          ColumnSpacing="10">
-                        <Label Grid.Column="0" Text="🍳" FontSize="18" VerticalOptions="Center" />
+                <Border Grid.Row="1" Grid.Column="0"
+                        BackgroundColor="{AppThemeBinding Light=#F8FAFC, Dark=#0F172A}"
+                        Stroke="{AppThemeBinding Light=#E2E8F0, Dark=#334155}"
+                        StrokeThickness="1"
+                        StrokeShape="RoundRectangle 4"
+                        Padding="10">
+                    <Grid ColumnDefinitions="Auto,*" ColumnSpacing="8">
+                        <Path Grid.Column="0"
+                              Data="M8.5 14.5A2.5 2.5 0 0 0 11 12c0-1.38-.5-2-1-3-1.07-2.14-.22-4.05 2-6 .5 2.5 2 4.9 4 6.5 2 1.6 3 3.5 3 5.5a7 7 0 1 1-14 0c0-1.15.43-2.29 1-3a2.5 2.5 0 0 0 2.5 2.5z"
+                              Stroke="#64748B"
+                              StrokeThickness="1.75"
+                              WidthRequest="14"
+                              HeightRequest="14"
+                              Aspect="Uniform"
+                              VerticalOptions="Start"
+                              Margin="0,2,0,0" />
                         <VerticalStackLayout Grid.Column="1" Spacing="2">
-                            <Label Text="Quy định nấu ăn" FontSize="12" TextColor="{StaticResource Gray500}" />
-                            <Label Text="{Binding CookingRules}" FontSize="13" FontAttributes="Bold" />
+                            <Label Text="Quy định nấu ăn" FontSize="11" TextColor="#64748B" />
+                            <Label Text="{Binding CookingRules}"
+                                   FontSize="12.5"
+                                   FontAttributes="Bold"
+                                   TextColor="{AppThemeBinding Light=#0F172A, Dark=#F8FAFC}" />
                         </VerticalStackLayout>
                     </Grid>
                 </Border>
 
-                <Border BackgroundColor="{AppThemeBinding Light=#F9FAFB, Dark=#24242E}"
-                        StrokeThickness="0"
-                        StrokeShape="RoundRectangle 14"
-                        Padding="12,10">
-                    <Grid ColumnDefinitions="Auto,*"
-                          ColumnSpacing="10">
-                        <Label Grid.Column="0" Text="🛵" FontSize="18" VerticalOptions="Center" />
+                <Border Grid.Row="1" Grid.Column="1"
+                        BackgroundColor="{AppThemeBinding Light=#F8FAFC, Dark=#0F172A}"
+                        Stroke="{AppThemeBinding Light=#E2E8F0, Dark=#334155}"
+                        StrokeThickness="1"
+                        StrokeShape="RoundRectangle 4"
+                        Padding="10">
+                    <Grid ColumnDefinitions="Auto,*" ColumnSpacing="8">
+                        <Path Grid.Column="0"
+                              Data="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"
+                              Stroke="#64748B"
+                              StrokeThickness="1.75"
+                              WidthRequest="14"
+                              HeightRequest="14"
+                              Aspect="Uniform"
+                              VerticalOptions="Start"
+                              Margin="0,2,0,0" />
                         <VerticalStackLayout Grid.Column="1" Spacing="2">
-                            <Label Text="Quy định để xe" FontSize="12" TextColor="{StaticResource Gray500}" />
-                            <Label Text="{Binding ParkingRules}" FontSize="13" FontAttributes="Bold" />
+                            <Label Text="Quy định để xe" FontSize="11" TextColor="#64748B" />
+                            <Label Text="{Binding ParkingRules}"
+                                   FontSize="12.5"
+                                   FontAttributes="Bold"
+                                   TextColor="{AppThemeBinding Light=#0F172A, Dark=#F8FAFC}" />
                         </VerticalStackLayout>
                     </Grid>
                 </Border>
-            </VerticalStackLayout>
+            </Grid>
 
             <!-- EDIT MODE -->
             <VerticalStackLayout IsVisible="{Binding IsEditing}"
                                  Spacing="10">
                 <VerticalStackLayout Spacing="3">
-                    <Label Text="🌙 Giờ giấc yên lặng" FontSize="12" FontAttributes="Bold" />
-                    <Border BackgroundColor="{AppThemeBinding Light=#F8FAFC, Dark=#25252E}"
-                            Stroke="{AppThemeBinding Light=#CBD5E1, Dark=#3F3F46}"
-                            StrokeThickness="1"
-                            StrokeShape="RoundRectangle 10"
-                            Padding="10,2">
-                        <Entry AutomationId="EditQuietHoursEntry"
-                               Text="{Binding DraftQuietHours}"
-                               FontSize="13" />
+                    <Label Text="Giờ giấc yên lặng" FontSize="12" FontAttributes="Bold" TextColor="{AppThemeBinding Light=#334155, Dark=#CBD5E1}" />
+                    <Border BackgroundColor="{AppThemeBinding Light=#F8FAFC, Dark=#0F172A}" Stroke="{AppThemeBinding Light=#CBD5E1, Dark=#475569}" StrokeThickness="1" StrokeShape="RoundRectangle 5" Padding="10,2">
+                        <Entry AutomationId="EditQuietHoursEntry" Text="{Binding DraftQuietHours}" FontFamily="{OnPlatform WinUI='Cascadia Mono', Android='monospace'}" FontSize="13" />
                     </Border>
                 </VerticalStackLayout>
 
                 <VerticalStackLayout Spacing="3">
-                    <Label Text="👥 Chính sách khách tới chơi" FontSize="12" FontAttributes="Bold" />
-                    <Border BackgroundColor="{AppThemeBinding Light=#F8FAFC, Dark=#25252E}"
-                            Stroke="{AppThemeBinding Light=#CBD5E1, Dark=#3F3F46}"
-                            StrokeThickness="1"
-                            StrokeShape="RoundRectangle 10"
-                            Padding="10,2">
-                        <Entry AutomationId="EditGuestPolicyEntry"
-                               Text="{Binding DraftGuestPolicy}"
-                               FontSize="13" />
+                    <Label Text="Chính sách khách tới chơi" FontSize="12" FontAttributes="Bold" TextColor="{AppThemeBinding Light=#334155, Dark=#CBD5E1}" />
+                    <Border BackgroundColor="{AppThemeBinding Light=#F8FAFC, Dark=#0F172A}" Stroke="{AppThemeBinding Light=#CBD5E1, Dark=#475569}" StrokeThickness="1" StrokeShape="RoundRectangle 5" Padding="10,2">
+                        <Entry AutomationId="EditGuestPolicyEntry" Text="{Binding DraftGuestPolicy}" FontSize="13" />
                     </Border>
                 </VerticalStackLayout>
 
                 <VerticalStackLayout Spacing="3">
-                    <Label Text="🍳 Quy định nấu ăn" FontSize="12" FontAttributes="Bold" />
-                    <Border BackgroundColor="{AppThemeBinding Light=#F8FAFC, Dark=#25252E}"
-                            Stroke="{AppThemeBinding Light=#CBD5E1, Dark=#3F3F46}"
-                            StrokeThickness="1"
-                            StrokeShape="RoundRectangle 10"
-                            Padding="10,2">
-                        <Entry AutomationId="EditCookingRulesEntry"
-                               Text="{Binding DraftCookingRules}"
-                               FontSize="13" />
+                    <Label Text="Quy định nấu ăn" FontSize="12" FontAttributes="Bold" TextColor="{AppThemeBinding Light=#334155, Dark=#CBD5E1}" />
+                    <Border BackgroundColor="{AppThemeBinding Light=#F8FAFC, Dark=#0F172A}" Stroke="{AppThemeBinding Light=#CBD5E1, Dark=#475569}" StrokeThickness="1" StrokeShape="RoundRectangle 5" Padding="10,2">
+                        <Entry AutomationId="EditCookingRulesEntry" Text="{Binding DraftCookingRules}" FontSize="13" />
                     </Border>
                 </VerticalStackLayout>
 
                 <VerticalStackLayout Spacing="3">
-                    <Label Text="🛵 Quy định để xe" FontSize="12" FontAttributes="Bold" />
-                    <Border BackgroundColor="{AppThemeBinding Light=#F8FAFC, Dark=#25252E}"
-                            Stroke="{AppThemeBinding Light=#CBD5E1, Dark=#3F3F46}"
-                            StrokeThickness="1"
-                            StrokeShape="RoundRectangle 10"
-                            Padding="10,2">
-                        <Entry AutomationId="EditParkingRulesEntry"
-                               Text="{Binding DraftParkingRules}"
-                               FontSize="13" />
+                    <Label Text="Quy định để xe" FontSize="12" FontAttributes="Bold" TextColor="{AppThemeBinding Light=#334155, Dark=#CBD5E1}" />
+                    <Border BackgroundColor="{AppThemeBinding Light=#F8FAFC, Dark=#0F172A}" Stroke="{AppThemeBinding Light=#CBD5E1, Dark=#475569}" StrokeThickness="1" StrokeShape="RoundRectangle 5" Padding="10,2">
+                        <Entry AutomationId="EditParkingRulesEntry" Text="{Binding DraftParkingRules}" FontSize="13" />
                     </Border>
                 </VerticalStackLayout>
 
-                <Label Text="{Binding ValidationError}"
-                       IsVisible="{Binding HasValidationError}"
-                       FontSize="12"
-                       TextColor="#DC2626" />
+                <Label Text="{Binding ValidationError}" IsVisible="{Binding HasValidationError}" FontSize="12" TextColor="#DC2626" />
 
-                <Grid ColumnDefinitions="*,Auto,Auto"
-                      ColumnSpacing="8">
-                    <Button Grid.Column="0"
-                            AutomationId="SaveRulesButton"
-                            Text="💾 Lưu phiên bản mới"
-                            Command="{Binding SaveRulesCommand}"
-                            BackgroundColor="#512BD4"
-                            TextColor="White"
-                            FontSize="12.5"
-                            FontAttributes="Bold"
-                            CornerRadius="10"
-                            Padding="12,9" />
-
-                    <Button Grid.Column="1"
-                            AutomationId="CancelEditRulesButton"
-                            Text="Hủy"
-                            Command="{Binding CancelEditCommand}"
-                            BackgroundColor="#E2E8F0"
-                            TextColor="#0F172A"
-                            FontSize="12.5"
-                            FontAttributes="Bold"
-                            CornerRadius="10"
-                            Padding="12,9" />
-
-                    <ActivityIndicator Grid.Column="2"
-                                       IsRunning="{Binding IsSaving}"
-                                       IsVisible="{Binding IsSaving}"
-                                       VerticalOptions="Center" />
+                <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="8">
+                    <Button Grid.Column="0" AutomationId="SaveRulesButton" Text="Lưu phiên bản mới" Command="{Binding SaveRulesCommand}"
+                            BackgroundColor="#0F172A" TextColor="White" FontSize="12.5" FontAttributes="Bold" CornerRadius="5" Padding="12,9" />
+                    <Button Grid.Column="1" AutomationId="CancelEditRulesButton" Text="Hủy" Command="{Binding CancelEditCommand}"
+                            BackgroundColor="#F1F5F9" TextColor="#0F172A" BorderColor="#CBD5E1" BorderWidth="1" FontSize="12.5" FontAttributes="Bold" CornerRadius="5" Padding="12,9" />
+                    <ActivityIndicator Grid.Column="2" IsRunning="{Binding IsSaving}" IsVisible="{Binding IsSaving}" VerticalOptions="Center" />
                 </Grid>
             </VerticalStackLayout>
 
@@ -235,11 +250,13 @@
                 <Button AutomationId="ToggleHistoryButton"
                         Text="{Binding HistoryToggleText}"
                         Command="{Binding ToggleHistoryCommand}"
-                        BackgroundColor="{AppThemeBinding Light=#F8FAFC, Dark=#24242E}"
-                        TextColor="#475569"
+                        BackgroundColor="{AppThemeBinding Light=#F8FAFC, Dark=#0F172A}"
+                        TextColor="{AppThemeBinding Light=#334155, Dark=#CBD5E1}"
+                        BorderColor="{AppThemeBinding Light=#E2E8F0, Dark=#334155}"
+                        BorderWidth="1"
                         FontSize="12"
                         FontAttributes="Bold"
-                        CornerRadius="10"
+                        CornerRadius="5"
                         Padding="10,7" />
 
                 <VerticalStackLayout IsVisible="{Binding IsHistoryExpanded}"
@@ -247,55 +264,28 @@
                                      Spacing="8">
                     <BindableLayout.ItemTemplate>
                         <DataTemplate x:DataType="pageModels:HouseRulesHistoryItemModel">
-                            <Border BackgroundColor="{AppThemeBinding Light=#F8FAFC, Dark=#24242E}"
-                                    Stroke="{AppThemeBinding Light=#E2E8F0, Dark=#32323C}"
+                            <Border BackgroundColor="{AppThemeBinding Light=#F8FAFC, Dark=#0F172A}"
+                                    Stroke="{AppThemeBinding Light=#E2E8F0, Dark=#334155}"
                                     StrokeThickness="1"
-                                    StrokeShape="RoundRectangle 12"
+                                    StrokeShape="RoundRectangle 5"
                                     Padding="12">
                                 <VerticalStackLayout Spacing="6">
-                                    <Grid ColumnDefinitions="Auto,*,Auto"
-                                          ColumnSpacing="8">
-                                        <Border Grid.Column="0"
-                                                BackgroundColor="#E2E8F0"
-                                                StrokeThickness="0"
-                                                StrokeShape="RoundRectangle 6"
-                                                Padding="7,2"
-                                                VerticalOptions="Center">
-                                            <Label Text="{Binding VersionBadgeText}"
-                                                   FontSize="11"
-                                                   FontAttributes="Bold"
-                                                   TextColor="#334155" />
+                                    <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="8">
+                                        <Border Grid.Column="0" BackgroundColor="#0F172A" StrokeThickness="0" StrokeShape="RoundRectangle 4" Padding="7,2" VerticalOptions="Center">
+                                            <Label Text="{Binding VersionBadgeText}" FontFamily="{OnPlatform WinUI='Cascadia Mono', Android='monospace'}" FontSize="11" FontAttributes="Bold" TextColor="White" />
                                         </Border>
-                                        <Label Grid.Column="1"
-                                               Text="{Binding FormattedUpdatedAt}"
-                                               FontSize="11"
-                                               TextColor="#64748B"
-                                               VerticalOptions="Center" />
-                                        <Button Grid.Column="2"
-                                                Text="Khôi phục"
+                                        <Label Grid.Column="1" Text="{Binding FormattedUpdatedAt}" FontFamily="{OnPlatform WinUI='Cascadia Mono', Android='monospace'}" FontSize="11" TextColor="#64748B" VerticalOptions="Center" />
+                                        <Button Grid.Column="2" Text="Khôi phục"
                                                 Command="{Binding Source={RelativeSource AncestorType={x:Type pageModels:HouseRulesSectionViewModel}}, Path=RestoreVersionCommand, x:DataType=pageModels:HouseRulesSectionViewModel}"
                                                 CommandParameter="{Binding .}"
-                                                BackgroundColor="#EDE9FE"
-                                                TextColor="#512BD4"
-                                                FontSize="11"
-                                                FontAttributes="Bold"
-                                                Padding="8,4"
-                                                HeightRequest="28"
-                                                CornerRadius="8" />
+                                                BackgroundColor="#EFF6FF" TextColor="#1D4ED8" BorderColor="#BFDBFE" BorderWidth="1"
+                                                FontSize="11" FontAttributes="Bold" Padding="8,4" HeightRequest="28" CornerRadius="4" />
                                     </Grid>
 
-                                    <Label Text="{Binding QuietHours, StringFormat='🌙 Giờ yên tĩnh: {0}'}"
-                                           FontSize="11.5"
-                                           TextColor="#475569" />
-                                    <Label Text="{Binding GuestPolicy, StringFormat='👥 Khách chơi: {0}'}"
-                                           FontSize="11.5"
-                                           TextColor="#475569" />
-                                    <Label Text="{Binding CookingRules, StringFormat='🍳 Nấu ăn: {0}'}"
-                                           FontSize="11.5"
-                                           TextColor="#475569" />
-                                    <Label Text="{Binding ParkingRules, StringFormat='🛵 Để xe: {0}'}"
-                                           FontSize="11.5"
-                                           TextColor="#475569" />
+                                    <Label Text="{Binding QuietHours, StringFormat='Giờ yên tĩnh: {0}'}" FontFamily="{OnPlatform WinUI='Cascadia Mono', Android='monospace'}" FontSize="11.5" TextColor="{AppThemeBinding Light=#475569, Dark=#CBD5E1}" />
+                                    <Label Text="{Binding GuestPolicy, StringFormat='Khách chơi: {0}'}" FontSize="11.5" TextColor="{AppThemeBinding Light=#475569, Dark=#CBD5E1}" />
+                                    <Label Text="{Binding CookingRules, StringFormat='Nấu ăn: {0}'}" FontSize="11.5" TextColor="{AppThemeBinding Light=#475569, Dark=#CBD5E1}" />
+                                    <Label Text="{Binding ParkingRules, StringFormat='Để xe: {0}'}" FontSize="11.5" TextColor="{AppThemeBinding Light=#475569, Dark=#CBD5E1}" />
                                 </VerticalStackLayout>
                             </Border>
                         </DataTemplate>

@@ -31,11 +31,12 @@ public sealed record CreateListingValidationResult(
 public static class CreateListingValidator
 {
     public const int MinimumRequiredPhotos = 3;
-    public const int MaxPhotos = 12;
+    public const int MaxPhotos = 10;
     public const long MaxPhotoSizeBytes = 10L * 1024L * 1024L;
     public const int MinTitleLength = 10;
-    public const int MaxTitleLength = 120;
+    public const int MaxTitleLength = 150;
     public const int MinDescriptionLength = 20;
+    public const int MaxDescriptionLength = 3000;
     public const decimal MinRent = 300_000m;
     public const decimal MaxRent = 50_000_000m;
     public const double MinArea = 5.0;
@@ -91,8 +92,8 @@ public static class CreateListingValidator
         if (!string.IsNullOrEmpty(titleError)) errors.Add(titleError);
 
         var trimmedDescription = (description ?? string.Empty).Trim();
-        var descriptionError = trimmedDescription.Length < MinDescriptionLength
-            ? $"Mô tả phòng trọ cần tối thiểu {MinDescriptionLength} ký tự."
+        var descriptionError = trimmedDescription.Length < MinDescriptionLength || trimmedDescription.Length > MaxDescriptionLength
+            ? $"Mô tả phải từ {MinDescriptionLength} đến {MaxDescriptionLength} ký tự."
             : string.Empty;
         if (!string.IsNullOrEmpty(descriptionError)) errors.Add(descriptionError);
 

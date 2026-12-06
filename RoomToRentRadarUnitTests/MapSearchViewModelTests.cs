@@ -251,7 +251,7 @@ public class MapSearchViewModelTests
             Assert.That(vm.SelectedPin, Is.SameAs(thirdPin));
             Assert.That(vm.MapPins[0].IsSelected, Is.False);
             Assert.That(thirdPin.IsSelected, Is.True);
-            Assert.That(thirdPin.PinBackgroundHex, Is.EqualTo("#512BD4"));
+            Assert.That(thirdPin.PinBackgroundHex, Is.EqualTo("#0F172A"));
             Assert.That(vm.SelectedPinPositionText, Is.EqualTo("Ghim 3/8"));
         });
 

@@ -8,6 +8,8 @@ namespace RoomToRentRadar.Utilities;
 /// </summary>
 public static class RoomPhotoFallbackProvider
 {
+    public const string DefaultBackendBaseUrl = "http://localhost:5000";
+
     private const string SamplePngBase64 =
         "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8DwHwAFBQIAX8jx0gAAAABJRU5ErkJggg==";
 
@@ -15,11 +17,19 @@ public static class RoomPhotoFallbackProvider
 
     public static string ResolveRoomPhotoUrl(string roomId, string? rawUrl, int width = 700, int height = 460)
     {
-        if (!string.IsNullOrWhiteSpace(rawUrl)
-            && !rawUrl.Equals("placeholder_room.png", StringComparison.OrdinalIgnoreCase)
-            && !rawUrl.Contains("cdn.example", StringComparison.OrdinalIgnoreCase))
+        if (!string.IsNullOrWhiteSpace(rawUrl))
         {
-            return rawUrl;
+            var trimmed = rawUrl.Trim();
+            if (trimmed.StartsWith("/media/", StringComparison.OrdinalIgnoreCase))
+            {
+                return $"{DefaultBackendBaseUrl}{trimmed}";
+            }
+
+            if (!trimmed.Equals("placeholder_room.png", StringComparison.OrdinalIgnoreCase)
+                && !trimmed.Contains("cdn.example", StringComparison.OrdinalIgnoreCase))
+            {
+                return trimmed;
+            }
         }
 
         var normalized = (roomId ?? string.Empty).Trim().ToLowerInvariant();
@@ -40,10 +50,10 @@ public static class RoomPhotoFallbackProvider
 
     public static string ResolvePhotoBadge(string roomId) => (roomId ?? string.Empty).Trim().ToLowerInvariant() switch
     {
-        "room-2026-001" => "📷 6 ảnh • 🌐 360°",
-        "room-2026-002" => "📷 8 ảnh • 🌐 360°",
-        "room-2026-005" => "📷 10 ảnh • 🌐 360°",
-        "room-2026-008" => "📷 9 ảnh • 🌐 360°",
-        _ => "📷 5 ảnh"
+        "room-2026-001" => "6 ảnh • 360°",
+        "room-2026-002" => "8 ảnh • 360°",
+        "room-2026-005" => "10 ảnh • 360°",
+        "room-2026-008" => "9 ảnh • 360°",
+        _ => "5 ảnh"
     };
 }

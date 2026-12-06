@@ -67,14 +67,14 @@ public static class RoomDetailMapper
 
     public static (string Icon, string Label) MapAmenityDisplay(string code) => code.Trim() switch
     {
-        "Wifi" => ("📶", "Wifi tốc độ cao"),
-        "WaterHeater" => ("🚿", "Bình nóng lạnh"),
-        "AirConditioner" => ("❄️", "Điều hòa Inverter"),
-        "PrivateWC" => ("🚽", "WC khép kín"),
-        "FingerprintLock" => ("🔐", "Khóa vân tay 24/7"),
-        "Balcony" => ("🌤️", "Ban công thoáng"),
-        "Parking" => ("🛵", "Chỗ để xe máy"),
-        _ => ("✨", code)
+        "Wifi" => (string.Empty, "Wifi tốc độ cao"),
+        "WaterHeater" => (string.Empty, "Bình nóng lạnh"),
+        "AirConditioner" => (string.Empty, "Điều hòa Inverter"),
+        "PrivateWC" => (string.Empty, "WC khép kín"),
+        "FingerprintLock" => (string.Empty, "Khóa vân tay 24/7"),
+        "Balcony" => (string.Empty, "Ban công thoáng"),
+        "Parking" => (string.Empty, "Chỗ để xe máy"),
+        _ => (string.Empty, code)
     };
 
     public static IReadOnlyList<AmenityChipItem> MapAmenityChips(IEnumerable<string> rawAmenities) =>
@@ -91,9 +91,9 @@ public static class RoomDetailMapper
         var gallery = new List<RoomPhotoItem>
         {
             new() { ImageUrl = primaryUrl, Caption = "Không gian chính & Ban công", IsSelected = true },
-            new() { ImageUrl = RoomPhotoFallbackProvider.ResolveRoomPhotoUrl("room-2026-002", null, 900, 600), Caption = "Góc bàn học & Cửa sổ lớn" },
-            new() { ImageUrl = RoomPhotoFallbackProvider.ResolveRoomPhotoUrl("room-2026-005", null, 900, 600), Caption = "Khu vực kệ bếp & Tủ gỗ" },
-            new() { ImageUrl = RoomPhotoFallbackProvider.ResolveRoomPhotoUrl("room-2026-006", null, 900, 600), Caption = "Toàn cảnh 360° VR" }
+            new() { ImageUrl = RoomPhotoFallbackProvider.ResolveRoomPhotoUrl("room-2026-002", apiPhotos?.ElementAtOrDefault(1)?.Url, 900, 600), Caption = "Góc bàn học & Cửa sổ lớn" },
+            new() { ImageUrl = RoomPhotoFallbackProvider.ResolveRoomPhotoUrl("room-2026-005", apiPhotos?.ElementAtOrDefault(2)?.Url, 900, 600), Caption = "Khu vực kệ bếp & Tủ gỗ" },
+            new() { ImageUrl = RoomPhotoFallbackProvider.ResolveRoomPhotoUrl("room-2026-006", apiPhotos?.ElementAtOrDefault(3)?.Url, 900, 600), Caption = "Toàn cảnh 360° VR" }
         };
 
         return (primaryUrl, gallery);

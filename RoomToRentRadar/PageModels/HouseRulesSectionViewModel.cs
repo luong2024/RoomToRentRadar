@@ -76,11 +76,11 @@ public partial class HouseRulesSectionViewModel : ObservableObject
 
     public string VersionBadgeText => $"Phiên bản v{Version} • Cập nhật {UpdatedAt.ToLocalTime():dd/MM/yyyy HH:mm}";
     public bool IsNotEditing => !IsEditing;
-    public string EditButtonText => IsEditing ? "Đóng chỉnh sửa" : "✏️ Sửa nội quy";
+    public string EditButtonText => IsEditing ? "Đóng chỉnh sửa" : "Sửa nội quy";
     public bool HasHistory => VersionHistory.Count > 0;
     public string HistoryToggleText => IsHistoryExpanded
-        ? $"▲ Ẩn lịch sử phiên bản ({VersionHistory.Count})"
-        : $"▼ Xem lịch sử phiên bản ({VersionHistory.Count})";
+        ? $"Ẩn lịch sử phiên bản ({VersionHistory.Count})"
+        : $"Xem lịch sử phiên bản ({VersionHistory.Count})";
 
     public bool IsEditing
     {
@@ -105,7 +105,7 @@ public partial class HouseRulesSectionViewModel : ObservableObject
     public string StatusMessage { get => _statusMessage; private set { if (SetProperty(ref _statusMessage, value)) OnPropertyChanged(nameof(HasStatusMessage)); } }
     public bool HasStatusMessage => !string.IsNullOrEmpty(StatusMessage);
     public bool IsFromLiveApi { get => _isFromLiveApi; private set { if (SetProperty(ref _isFromLiveApi, value)) OnPropertyChanged(nameof(DataSourceBadgeText)); } }
-    public string DataSourceBadgeText => IsFromLiveApi ? "🟢 API T11.1 trực tuyến" : "⚡ Phiên bản Offline";
+    public string DataSourceBadgeText => IsFromLiveApi ? "API T11.1 trực tuyến" : "Phiên bản Offline";
 
     private void ToggleEditMode()
     {

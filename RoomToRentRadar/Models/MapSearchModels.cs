@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Globalization;
 using CommunityToolkit.Mvvm.ComponentModel;
 using RoomToRentRadar.Models.Contracts;
+using RoomToRentRadar.Utilities;
 
 namespace RoomToRentRadar.PageModels;
 
@@ -44,38 +45,25 @@ public class MapPinItemModel : ObservableObject
 
     public string PriceShortLabel => string.Format(ViCulture, "{0:0.#} tr", Rent / 1_000_000m);
 
-    public string PinBadgeText => $"📍 {PriceShortLabel}";
+    public string PinBadgeText => PriceShortLabel;
 
     public string FormattedRent => string.Format(ViCulture, "{0:N0} đ/tháng", Rent);
 
-    public string FormattedSpecs => $"📐 {Area:0.#} m² • {RoomType} • 🛵 Cách ICTU {DistanceMeters:0}m";
+    public string FormattedSpecs => $"{Area:0.#} m² • {RoomType} • {DistanceMeters:0} m tới ICTU";
 
-    public string FormattedCoordinates => $"📍 {Latitude:0.0000}, {Longitude:0.0000}";
+    public string FormattedCoordinates => $"{Latitude:0.0000}, {Longitude:0.0000}";
 
-    public string VerifiedBadgeText => IsVerified ? "✓ Đã xác minh" : "Chờ xác minh";
+    public string VerifiedBadgeText => IsVerified ? "Đã xác minh" : "Chờ xác minh";
 
-    public string ResolvedImageUrl =>
-        !string.IsNullOrWhiteSpace(ThumbnailUrl)
-        && !ThumbnailUrl.Contains("cdn.example", StringComparison.OrdinalIgnoreCase)
-            ? ThumbnailUrl
-            : Id.ToLowerInvariant() switch
-            {
-                "room-map-001" => "https://images.unsplash.com/photo-1522708323590-d24dbb6b0267?auto=format&fit=crop&w=700&q=80",
-                "room-map-002" => "https://images.unsplash.com/photo-1502672260266-1c1ef2d93688?auto=format&fit=crop&w=700&q=80",
-                "room-map-003" => "https://images.unsplash.com/photo-1598928506311-c55ded91a20c?auto=format&fit=crop&w=700&q=80",
-                "room-map-004" => "https://images.unsplash.com/photo-1560448204-e02f11c3d0e2?auto=format&fit=crop&w=700&q=80",
-                "room-map-005" => "https://images.unsplash.com/photo-1505693416388-ac5ce068fe85?auto=format&fit=crop&w=700&q=80",
-                "room-map-006" => "https://images.unsplash.com/photo-1616594039964-ae9021a400a0?auto=format&fit=crop&w=700&q=80",
-                "room-map-007" => "https://images.unsplash.com/photo-1595526114035-0d45ed16cfbf?auto=format&fit=crop&w=700&q=80",
-                "room-map-008" => "https://images.unsplash.com/photo-1555854877-bab0e564b8d5?auto=format&fit=crop&w=700&q=80",
-                _ => "https://images.unsplash.com/photo-1522708323590-d24dbb6b0267?auto=format&fit=crop&w=700&q=80"
-            };
+    public string VerifiedBadgeBgHex => IsVerified ? "#047857" : "#D97706";
 
-    public string PinBackgroundHex => IsSelected ? "#512BD4" : "#FFFFFF";
+    public string ResolvedImageUrl => RoomPhotoFallbackProvider.ResolveRoomPhotoUrl(Id, ThumbnailUrl, 700, 460);
+
+    public string PinBackgroundHex => IsSelected ? "#0F172A" : "#FFFFFF";
 
     public string PinTextColorHex => IsSelected ? "#FFFFFF" : "#0F172A";
 
-    public string PinStrokeHex => IsSelected ? "#F59E0B" : "#CBD5E1";
+    public string PinStrokeHex => IsSelected ? "#1D4ED8" : "#CBD5E1";
 
     public static MapPinItemModel FromDto(SpatialSearchPinDto dto) => new()
     {
@@ -133,11 +121,11 @@ public class SavedSearchAreaModel : ObservableObject
         }
     }
 
-    public string DisplaySummary => MatchedRoomCount > 0 ? $"📌 {Name} ({MatchedRoomCount})" : $"📌 {Name}";
+    public string DisplaySummary => MatchedRoomCount > 0 ? $"{Name} ({MatchedRoomCount})" : Name;
 
-    public string ChipBackgroundHex => IsActive ? "#512BD4" : "#F1F5F9";
+    public string ChipBackgroundHex => IsActive ? "#0F172A" : "#FFFFFF";
 
-    public string ChipTextColorHex => IsActive ? "#FFFFFF" : "#0F172A";
+    public string ChipTextColorHex => IsActive ? "#FFFFFF" : "#334155";
 
-    public string ChipStrokeHex => IsActive ? "#512BD4" : "#CBD5E1";
+    public string ChipStrokeHex => IsActive ? "#0F172A" : "#CBD5E1";
 }

@@ -125,7 +125,7 @@ public partial class CreateListingViewModel : ObservableObject
     public bool HasPhotos => Photos.Count > 0;
 
     public string PhotoCountSummaryText => Photos.Count >= MinimumRequiredPhotos
-        ? $"✓ Đã chọn {Photos.Count} ảnh hợp lệ (đạt tối thiểu {MinimumRequiredPhotos} ảnh)"
+        ? $"Đã chọn {Photos.Count} ảnh hợp lệ (đạt tối thiểu {MinimumRequiredPhotos} ảnh)"
         : $"Đã chọn {Photos.Count}/{MinimumRequiredPhotos} ảnh bắt buộc (JPG/PNG ≤ 10MB)";
 
     public string FormErrorSummary { get => _formErrorSummary; private set { if (SetProperty(ref _formErrorSummary, value)) OnPropertyChanged(nameof(HasFormErrorSummary)); } }
@@ -137,10 +137,10 @@ public partial class CreateListingViewModel : ObservableObject
     public string SubmittedStatus { get => _submittedStatus; private set => SetProperty(ref _submittedStatus, value); }
     public bool SubmittedIsVerified { get => _submittedIsVerified; private set => SetProperty(ref _submittedIsVerified, value); }
     public string SubmissionStatusText { get => _submissionStatusText; private set => SetProperty(ref _submissionStatusText, value); }
-    public string ModerationStatusBadgeText => "⏳ PendingReview • Chờ kiểm duyệt";
+    public string ModerationStatusBadgeText => "PendingReview • Chờ kiểm duyệt";
 
     public bool IsFromLiveApi { get => _isFromLiveApi; private set { if (SetProperty(ref _isFromLiveApi, value)) OnPropertyChanged(nameof(DataSourceBadgeText)); } }
-    public string DataSourceBadgeText => IsFromLiveApi ? "🟢 API T08.2 trực tuyến" : "⚡ Chế độ kiểm thử Offline (PendingReview)";
+    public string DataSourceBadgeText => IsFromLiveApi ? "API T08.2 trực tuyến" : "Chế độ kiểm thử Offline (PendingReview)";
 
     private void InitializeOptions()
     {
