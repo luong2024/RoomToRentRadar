@@ -2,31 +2,11 @@ using System.Windows.Input;
 
 namespace RoomToRentRadar.Models;
 
-public enum ProfileVerificationStatus
-{
-    Unverified,
-    Pending,
-    Verified
-}
-
 public sealed class ProfileInfoRow(string label, string value)
 {
     public string Label { get; } = label;
 
     public string Value { get; } = value;
-}
-
-public sealed class ProfileVerificationItem(string title, ProfileVerificationStatus status)
-{
-    public string Title { get; } = title;
-
-    public ProfileVerificationStatus Status { get; } = status;
-
-    public bool IsVerified => Status == ProfileVerificationStatus.Verified;
-
-    public bool IsPending => Status == ProfileVerificationStatus.Pending;
-
-    public bool IsUnverified => Status == ProfileVerificationStatus.Unverified;
 }
 
 public sealed class UserSettings

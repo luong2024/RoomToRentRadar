@@ -87,7 +87,6 @@ public class ProfileViewModelTests
             Assert.That(ValueOf(viewModel.RentalPreferenceRows, "Thú cưng"), Is.EqualTo("Có"));
             Assert.That(viewModel.IntroductionText, Is.EqualTo("Sinh viên năm 3."));
             Assert.That(viewModel.BusinessInfoRows, Is.Empty);
-            Assert.That(viewModel.VerificationItems, Is.Empty);
             Assert.That(viewModel.TotalListings, Is.Zero);
             Assert.That(viewModel.MenuSectionTitle, Is.EqualTo("Tiện ích của bạn"));
             Assert.That(viewModel.MenuItems, Has.Count.EqualTo(6));
@@ -128,11 +127,6 @@ public class ProfileViewModelTests
             Assert.That(ValueOf(viewModel.BusinessInfoRows, "Tên cơ sở"), Is.EqualTo("Nhà trọ Bình An"));
             Assert.That(ValueOf(viewModel.BusinessInfoRows, "Địa chỉ liên hệ"), Is.EqualTo("12 Hòa Hảo, Quận 10, TP.HCM"));
             Assert.That(viewModel.IntroductionText, Is.EqualTo("Chuyên cho thuê phòng trọ."));
-            Assert.That(viewModel.VerificationItems, Has.Count.EqualTo(4));
-            Assert.That(viewModel.VerificationItems[0].IsUnverified, Is.True);
-            Assert.That(viewModel.VerificationItems[1].IsVerified, Is.True);
-            Assert.That(viewModel.VerificationItems[2].IsUnverified, Is.True);
-            Assert.That(viewModel.VerificationItems[3].IsUnverified, Is.True);
             Assert.That(viewModel.TotalListings, Is.EqualTo(6));
             Assert.That(viewModel.PublishedListings, Is.EqualTo(4));
             Assert.That(viewModel.PendingReviewListings, Is.EqualTo(1));

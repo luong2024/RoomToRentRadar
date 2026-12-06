@@ -29,6 +29,7 @@ public partial class EditProfileViewModel : ObservableObject
     private string _originalDisplayName = string.Empty;
     private bool _hasDateOfBirth;
     private bool _hasMoveInDate;
+    private bool _isPopulating;
 
     public EditProfileViewModel(
         IProfileClient client,
@@ -68,8 +69,10 @@ public partial class EditProfileViewModel : ObservableObject
         PhoneError = string.Empty;
         DateOfBirthError = string.Empty;
         Message = string.Empty;
+        _isPopulating = true;
         DateOfBirth = new DateTime(2000, 1, 1);
         MoveInDate = DateTime.Today.AddDays(30);
+        _isPopulating = false;
         _hasDateOfBirth = false;
         _hasMoveInDate = false;
     }
@@ -275,12 +278,12 @@ public partial class EditProfileViewModel : ObservableObject
             await _navigationService.GoBackAsync();
         }
         catch (ApiException ex) when (ex.StatusCode == HttpStatusCode.BadRequest
-            && ex.Code == "invalid_display_name")
+            && ex.Code == AuthErrorCodes.InvalidDisplayName)
         {
             FullNameError = $"Họ tên không hợp lệ (tối đa {AccountRules.DisplayNameMaxLength} ký tự).";
         }
         catch (ApiException ex) when (ex.StatusCode == HttpStatusCode.BadRequest
-            && ex.Code == "invalid_profile_field")
+            && ex.Code == AuthErrorCodes.InvalidProfileField)
         {
             Message = "Một số thông tin chưa hợp lệ. Kiểm tra lại số điện thoại, ngày sinh và độ dài nội dung.";
         }
@@ -331,11 +334,24 @@ public partial class EditProfileViewModel : ObservableObject
 
     partial void OnDateOfBirthChanged(DateTime value)
     {
+        if (_isPopulating)
+        {
+            return;
+        }
+
         _hasDateOfBirth = true;
         DateOfBirthError = string.Empty;
     }
 
-    partial void OnMoveInDateChanged(DateTime value) => _hasMoveInDate = true;
+    partial void OnMoveInDateChanged(DateTime value)
+    {
+        if (_isPopulating)
+        {
+            return;
+        }
+
+        _hasMoveInDate = true;
+    }
 
     partial void OnIsSavingChanged(bool value) => CancelCommand.NotifyCanExecuteChanged();
 
@@ -369,22 +385,31 @@ public partial class EditProfileViewModel : ObservableObject
 
     private void PopulateStudent(UserProfileDetailsDto? details)
     {
-        Phone = details?.Phone ?? string.Empty;
-        DateOfBirth = details?.DateOfBirth ?? DateTime.Today.AddYears(-20);
-        Gender = details?.Gender ?? string.Empty;
-        University = details?.University ?? string.Empty;
-        Major = details?.Major ?? string.Empty;
-        AcademicYear = details?.AcademicYear ?? string.Empty;
-        Budget = details?.Budget ?? string.Empty;
-        PreferredLocation = details?.PreferredLocation ?? string.Empty;
-        RoomType = details?.RoomType ?? string.Empty;
-        MoveInDate = details?.MoveInDate ?? DateTime.Today.AddDays(30);
-        RentalDuration = details?.RentalDuration ?? string.Empty;
-        Occupants = details?.Occupants ?? string.Empty;
-        GenderPreference = details?.GenderPreference ?? string.Empty;
-        HasPets = details?.HasPets ?? false;
-        IsSmoker = details?.IsSmoker ?? false;
-        Introduction = details?.Introduction ?? string.Empty;
+        _isPopulating = true;
+        try
+        {
+            Phone = details?.Phone ?? string.Empty;
+            DateOfBirth = details?.DateOfBirth ?? DateTime.Today.AddYears(-20);
+            Gender = details?.Gender ?? string.Empty;
+            University = details?.University ?? string.Empty;
+            Major = details?.Major ?? string.Empty;
+            AcademicYear = details?.AcademicYear ?? string.Empty;
+            Budget = details?.Budget ?? string.Empty;
+            PreferredLocation = details?.PreferredLocation ?? string.Empty;
+            RoomType = details?.RoomType ?? string.Empty;
+            MoveInDate = details?.MoveInDate ?? DateTime.Today.AddDays(30);
+            RentalDuration = details?.RentalDuration ?? string.Empty;
+            Occupants = details?.Occupants ?? string.Empty;
+            GenderPreference = details?.GenderPreference ?? string.Empty;
+            HasPets = details?.HasPets ?? false;
+            IsSmoker = details?.IsSmoker ?? false;
+            Introduction = details?.Introduction ?? string.Empty;
+        }
+        finally
+        {
+            _isPopulating = false;
+        }
+
         _hasDateOfBirth = details?.DateOfBirth is not null;
         _hasMoveInDate = details?.MoveInDate is not null;
     }

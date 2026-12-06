@@ -7,20 +7,20 @@ public static class AuthProblemFactory
 {
     public const string InvalidLoginRequest = "invalid_login_request";
     public const string InvalidCredentials = "invalid_credentials";
-    public const string InvalidEmail = "invalid_email";
-    public const string WeakPassword = "weak_password";
-    public const string InvalidDisplayName = "invalid_display_name";
-    public const string InvalidRole = "invalid_role";
-    public const string EmailAlreadyRegistered = "email_already_registered";
+    public const string InvalidEmail = AuthErrorCodes.InvalidEmail;
+    public const string WeakPassword = AuthErrorCodes.WeakPassword;
+    public const string InvalidDisplayName = AuthErrorCodes.InvalidDisplayName;
+    public const string InvalidRole = AuthErrorCodes.InvalidRole;
+    public const string EmailAlreadyRegistered = AuthErrorCodes.EmailAlreadyRegistered;
     public const string InvalidOtpRequest = "invalid_otp_request";
-    public const string InvalidOtpChallenge = "invalid_otp_challenge";
-    public const string InvalidOtp = "invalid_otp";
-    public const string OtpAttemptsExceeded = "otp_attempts_exceeded";
-    public const string EmailDeliveryFailed = "email_delivery_failed";
+    public const string InvalidOtpChallenge = AuthErrorCodes.InvalidOtpChallenge;
+    public const string InvalidOtp = AuthErrorCodes.InvalidOtp;
+    public const string OtpAttemptsExceeded = AuthErrorCodes.OtpAttemptsExceeded;
+    public const string EmailDeliveryFailed = AuthErrorCodes.EmailDeliveryFailed;
     public const string Unauthorized = "unauthorized";
     public const string Forbidden = "forbidden";
     public const string ProfileNotFound = "profile_not_found";
-    public const string InvalidProfileField = "invalid_profile_field";
+    public const string InvalidProfileField = AuthErrorCodes.InvalidProfileField;
     public const string RateLimited = "auth_rate_limited";
 
     public static ProblemDetails InvalidEmailProblem(string detail)

@@ -59,7 +59,6 @@ public partial class ProfileViewModel : ObservableObject
         RentalPreferenceRows = [];
         BusinessInfoRows = [];
         ReputationRows = [];
-        VerificationItems = [];
         MenuItems = [];
     }
 
@@ -118,9 +117,6 @@ public partial class ProfileViewModel : ObservableObject
 
     [ObservableProperty]
     public partial IReadOnlyList<ProfileInfoRow> ReputationRows { get; set; }
-
-    [ObservableProperty]
-    public partial IReadOnlyList<ProfileVerificationItem> VerificationItems { get; set; }
 
     [ObservableProperty]
     public partial IReadOnlyList<ProfileMenuItem> MenuItems { get; set; }
@@ -234,7 +230,6 @@ public partial class ProfileViewModel : ObservableObject
         RentalPreferenceRows = [];
         BusinessInfoRows = [];
         ReputationRows = [];
-        VerificationItems = [];
         TotalListings = 0;
         PublishedListings = 0;
         PendingReviewListings = 0;
@@ -290,13 +285,6 @@ public partial class ProfileViewModel : ObservableObject
             new("Email", Email),
             new("Tên cơ sở", ValueOrFallback(details?.BusinessName)),
             new("Địa chỉ liên hệ", ValueOrFallback(details?.ContactAddress))
-        ];
-        VerificationItems =
-        [
-            new("Số điện thoại", ProfileVerificationStatus.Unverified),
-            new("Email", ProfileVerificationStatus.Verified),
-            new("Danh tính (CCCD)", ProfileVerificationStatus.Unverified),
-            new("Quyền sở hữu phòng", ProfileVerificationStatus.Unverified)
         ];
         TotalListings = stats?.TotalListings ?? 0;
         PublishedListings = stats?.PublishedListings ?? 0;
@@ -428,7 +416,6 @@ public partial class ProfileViewModel : ObservableObject
         RentalPreferenceRows = [];
         BusinessInfoRows = [];
         ReputationRows = [];
-        VerificationItems = [];
         TotalListings = 0;
         PublishedListings = 0;
         PendingReviewListings = 0;

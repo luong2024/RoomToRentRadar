@@ -246,31 +246,41 @@ public sealed class AuthService(
 
         if (user.Role == UserRole.Landlord)
         {
-            profile.DateOfBirth = null;
-            profile.Gender = string.Empty;
-            profile.University = string.Empty;
-            profile.Major = string.Empty;
-            profile.AcademicYear = string.Empty;
-            profile.Budget = string.Empty;
-            profile.PreferredLocation = string.Empty;
-            profile.RoomType = string.Empty;
-            profile.MoveInDate = null;
-            profile.RentalDuration = string.Empty;
-            profile.Occupants = string.Empty;
-            profile.GenderPreference = string.Empty;
-            profile.HasPets = false;
-            profile.IsSmoker = false;
+            ClearStudentFields(profile);
         }
         else
         {
-            profile.BusinessName = string.Empty;
-            profile.ContactAddress = string.Empty;
+            ClearBusinessFields(profile);
         }
 
         profile.UpdatedAt = DateTime.UtcNow;
 
         await unitOfWork.SaveChangesAsync(cancellationToken);
         return await ToProfileAsync(user, cancellationToken);
+    }
+
+    private static void ClearStudentFields(UserProfile profile)
+    {
+        profile.DateOfBirth = null;
+        profile.Gender = string.Empty;
+        profile.University = string.Empty;
+        profile.Major = string.Empty;
+        profile.AcademicYear = string.Empty;
+        profile.Budget = string.Empty;
+        profile.PreferredLocation = string.Empty;
+        profile.RoomType = string.Empty;
+        profile.MoveInDate = null;
+        profile.RentalDuration = string.Empty;
+        profile.Occupants = string.Empty;
+        profile.GenderPreference = string.Empty;
+        profile.HasPets = false;
+        profile.IsSmoker = false;
+    }
+
+    private static void ClearBusinessFields(UserProfile profile)
+    {
+        profile.BusinessName = string.Empty;
+        profile.ContactAddress = string.Empty;
     }
 
     public async Task LogoutAsync(string token, CancellationToken cancellationToken)
@@ -340,22 +350,22 @@ public sealed class AuthService(
 
     private static UserProfileDetailsDto ToDetails(UserProfile profile)
         => new(
-            profile.Phone,
-            profile.DateOfBirth,
-            profile.Gender,
-            profile.University,
-            profile.Major,
-            profile.AcademicYear,
-            profile.Budget,
-            profile.PreferredLocation,
-            profile.RoomType,
-            profile.MoveInDate,
-            profile.RentalDuration,
-            profile.Occupants,
-            profile.GenderPreference,
-            profile.HasPets,
-            profile.IsSmoker,
-            profile.Introduction,
-            profile.BusinessName,
-            profile.ContactAddress);
+            Phone: profile.Phone,
+            DateOfBirth: profile.DateOfBirth,
+            Gender: profile.Gender,
+            University: profile.University,
+            Major: profile.Major,
+            AcademicYear: profile.AcademicYear,
+            Budget: profile.Budget,
+            PreferredLocation: profile.PreferredLocation,
+            RoomType: profile.RoomType,
+            MoveInDate: profile.MoveInDate,
+            RentalDuration: profile.RentalDuration,
+            Occupants: profile.Occupants,
+            GenderPreference: profile.GenderPreference,
+            HasPets: profile.HasPets,
+            IsSmoker: profile.IsSmoker,
+            Introduction: profile.Introduction,
+            BusinessName: profile.BusinessName,
+            ContactAddress: profile.ContactAddress);
 }

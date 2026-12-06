@@ -114,12 +114,13 @@ Create a folder only when it contains code. Do not add empty layers.
   `ProfilePage` loads through `IProfileClient` (`GET /api/v1/auth/me`) and shows signed-out and error
   states of its own.
 - The Profile tab is role-adaptive and renders API data: Students see their saved personal and
-  rental-need details, Landlords see business details, verification, listing counts and reputation,
-  and staff see account identity plus the settings entry point. `GET /api/v1/auth/me` returns the
-  details in `UserProfileDto.Details`; landlord listing counts (`LandlordStats`) are computed from
-  the owner's real listings. Fields the API has not stored yet render as "Chưa cập nhật"; only the
-  avatar and the account-settings toggles still live in `IProfileDetailsStore` (in-memory, per
-  session).
+  rental-need details, Landlords see business details, listing counts and reputation, and staff see
+  account identity plus the settings entry point. The landlord verification card states that
+  identity verification is not supported yet instead of faking statuses. `GET /api/v1/auth/me`
+  returns the details in `UserProfileDto.Details`; landlord listing counts (`LandlordStats`) are
+  computed from the owner's real listings. Fields the API has not stored yet render as
+  "Chưa cập nhật"; only the avatar and the account-settings toggles still live in
+  `IProfileDetailsStore` (in-memory, per session).
 - `EditProfilePage` (`AppRoutes.EditProfile`) is opened from the Profile tab for Students and
   Landlords. It loads from `GET /api/v1/auth/me`, saves the display name through
   `PUT /api/v1/auth/me` and the role-specific fields through `PUT /api/v1/auth/me/details`
@@ -207,12 +208,10 @@ root (`AddDataAccess`, `AddUseCases`, `AddInfrastructure`).
   `AddUseCases`; `ManagedListingMapper` is a static mapper and is not registered.
 - Validation limits (max lengths, upload caps) live once in `Ports/Models/<Area>` (for example
   `ListingLimits`, `PhotoUploadLimits`) and are shared by API validators and EF configurations.
-  Photo limits shared with the mobile client live in `Shared/Listings/ListingPhotoRules`; both
-  `PhotoUploadLimits` and the mobile validators read from it. `Shared/Auth/AccountRules` is the
-  deliberate exception: the mobile client cannot reference `Ports`, so every registration limit
-  (email/display name/password lengths, OTP length, lifetime, attempts and the hash/salt column
-  lengths) lives in `Shared` and is shared by the API validator,
-  EF configurations and the mobile form.
+  When the mobile client needs the same rules, they live in `Shared/<Area>` instead because the
+  app cannot reference `Ports`: `Shared/Listings/ListingPhotoRules` feeds `PhotoUploadLimits` and
+  the mobile validators, and `Shared/Auth/AccountRules` plus `Shared/Profile/ProfileLimits` are
+  shared by the API validators, EF configurations and the mobile forms.
 - Multi-write operations use `IUnitOfWork.BeginTransactionAsync`; the port exposes
   `CommitAsync` and async disposal so use cases stay storage-agnostic.
 

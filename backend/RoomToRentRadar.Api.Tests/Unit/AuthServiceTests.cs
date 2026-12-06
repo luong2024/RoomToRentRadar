@@ -1,6 +1,6 @@
 using RoomToRentRadar.Domain.Entities;
 using RoomToRentRadar.Ports.Models.Auth;
-using RoomToRentRadar.Ports.Models.Profile;
+using RoomToRentRadar.Ports.Models.Listings;
 using RoomToRentRadar.Ports.Outbound.Repositories;
 using RoomToRentRadar.Ports.Outbound.Services;
 using RoomToRentRadar.Shared.Auth;
