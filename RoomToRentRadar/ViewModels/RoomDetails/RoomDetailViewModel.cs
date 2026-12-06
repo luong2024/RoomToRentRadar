@@ -253,6 +253,11 @@ public partial class RoomDetailViewModel : ObservableObject, IQueryAttributable
             _navigationService,
             roomGalleryService);
 
+        SubscribeToChanges(sessionService);
+    }
+
+    private void SubscribeToChanges(IAuthenticationSessionService sessionService)
+    {
         var weakViewModel = new WeakReference<RoomDetailViewModel>(this);
 
         EventHandler<AuthUser?>? currentUserChangedHandler = null;
