@@ -6,6 +6,7 @@ using RoomToRentRadar.Models.MapSearch;
 using RoomToRentRadar.Models.RoomListings;
 using RoomToRentRadar.Services.RoomListings;
 using RoomToRentRadar.ViewModels.RoomListings;
+using RoomToRentRadar.Views.RoomListings;
 
 namespace RoomToRentRadarUnitTests.Features.RoomListings;
 
@@ -314,6 +315,89 @@ public sealed class EditListingViewModelTests
         });
     }
 
+    [Test]
+    public async Task SaveListingAsync_WhileInFlight_BlocksBackCancelAndShellNavigationThenNavigatesOnceWhenActive()
+    {
+        _viewModel.ApplyDetail(CreateSampleDetail(), _sessionState.SessionEpoch);
+        var saveGate = new TaskCompletionSource<ListingManagementOperationResult>(TaskCreationOptions.RunContinuationsAsynchronously);
+        _mockService
+            .Setup(s => s.UpdateListingAsync(It.IsAny<UpdateListingRequest>(), It.IsAny<CancellationToken>()))
+            .Returns(saveGate.Task);
+
+        var popupCalls = 0;
+        _viewModel.ResultPopupHandler = (_, _, _) =>
+        {
+            popupCalls++;
+            return Task.CompletedTask;
+        };
+        var isPageActive = true;
+        _viewModel.IsPageActiveHandler = () => isPageActive;
+
+        var saveTask = _viewModel.SaveListingAsync();
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(_viewModel.IsSubmitting, Is.True);
+            Assert.That(_viewModel.CanGoBack, Is.False);
+            Assert.That(_viewModel.GoBackCommand.CanExecute(null), Is.False);
+            Assert.That(_viewModel.ShouldBlockNavigation(), Is.True);
+            Assert.That(EditListingPage.ShouldBlockBackNavigation(_viewModel), Is.True);
+            Assert.That(EditListingPage.ShouldBlockBackNavigation(_viewModel, isForcedSessionRedirect: true), Is.False);
+            Assert.That(RoomToRentRadar.AppShell.ShouldCancelNavigationForActiveSubmission(_viewModel, isRedirecting: false, isAuthenticated: true), Is.True);
+            Assert.That(RoomToRentRadar.AppShell.ShouldCancelNavigationForActiveSubmission(_viewModel, isRedirecting: true, isAuthenticated: true), Is.False);
+            Assert.That(RoomToRentRadar.AppShell.ShouldCancelNavigationForActiveSubmission(_viewModel, isRedirecting: false, isAuthenticated: false), Is.False);
+        });
+
+        await _viewModel.GoBackAsync();
+        await _viewModel.GoBackCommand.ExecuteAsync(null);
+        _mockNavigation.Verify(n => n.GoToAsync(It.IsAny<string>()), Times.Never);
+
+        saveGate.SetResult(ListingManagementOperationResult.Success("listing-1"));
+        await saveTask;
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(_viewModel.IsSubmitting, Is.False);
+            Assert.That(_viewModel.CanGoBack, Is.True);
+            Assert.That(_viewModel.ShouldBlockNavigation(), Is.False);
+            Assert.That(popupCalls, Is.EqualTo(1));
+        });
+        _mockNavigation.Verify(n => n.GoToAsync(".."), Times.Once);
+    }
+
+    [Test]
+    public async Task SaveListingAsync_WhenPageBecomesInactiveDuringSaveOrPopup_SkipsNavigation()
+    {
+        _viewModel.ApplyDetail(CreateSampleDetail(), _sessionState.SessionEpoch);
+        var saveGate = new TaskCompletionSource<ListingManagementOperationResult>(TaskCreationOptions.RunContinuationsAsynchronously);
+        _mockService
+            .Setup(s => s.UpdateListingAsync(It.IsAny<UpdateListingRequest>(), It.IsAny<CancellationToken>()))
+            .Returns(saveGate.Task);
+
+        var isPageActive = true;
+        var popupCalls = 0;
+        _viewModel.IsPageActiveHandler = () => isPageActive;
+        _viewModel.ResultPopupHandler = (_, _, _) =>
+        {
+            popupCalls++;
+            return Task.CompletedTask;
+        };
+
+        var saveTask = _viewModel.SaveListingAsync();
+
+        // Simulate forced session expiry / leaving the page while update is still running.
+        _sessionState.IsAuthenticated = false;
+        Assert.That(_viewModel.ShouldBlockNavigation(), Is.False);
+        isPageActive = false;
+        _sessionState.IsAuthenticated = true;
+
+        saveGate.SetResult(ListingManagementOperationResult.Success("listing-1"));
+        await saveTask;
+
+        Assert.That(popupCalls, Is.Zero);
+        _mockNavigation.Verify(n => n.GoToAsync(It.IsAny<string>()), Times.Never);
+    }
+
     private static LandlordListingDetailModel CreateSampleDetail() => new(
         "listing-1",
         "Bright Studio Near ICTU",
@@ -336,7 +420,7 @@ public sealed class EditListingViewModelTests
     private sealed class StubAuthSessionState : IAuthSessionState
     {
         public AuthUser? CurrentUser => new(Guid.NewGuid(), "landlord@example.test", "LANDLORD", "email", true);
-        public bool IsAuthenticated => true;
+        public bool IsAuthenticated { get; set; } = true;
         public bool IsInitialized => true;
         public long SessionEpoch { get; set; } = 1;
         public event EventHandler<AuthUser?>? CurrentUserChanged { add { } remove { } }

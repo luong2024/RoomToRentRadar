@@ -229,21 +229,21 @@ namespace RoomToRentRadar
             bool isRedirecting,
             bool isAuthenticated)
         {
-            var viewModel = currentPage?.BindingContext as CreateListingViewModel;
-            return ShouldCancelNavigationForActiveSubmission(viewModel, isRedirecting, isAuthenticated);
+            var guard = currentPage?.BindingContext as ISubmissionNavigationGuard;
+            return ShouldCancelNavigationForActiveSubmission(guard, isRedirecting, isAuthenticated);
         }
 
         internal static bool ShouldCancelNavigationForActiveSubmission(
-            CreateListingViewModel? viewModel,
+            ISubmissionNavigationGuard? guard,
             bool isRedirecting,
             bool isAuthenticated)
         {
-            if (isRedirecting || !isAuthenticated || viewModel is null)
+            if (isRedirecting || !isAuthenticated || guard is null)
             {
                 return false;
             }
 
-            return viewModel.ShouldBlockNavigation();
+            return guard.ShouldBlockNavigation();
         }
 
         public void ConfigureSession(IAuthenticationSessionService sessionService)

@@ -11,7 +11,7 @@ using RoomToRentRadar.Shared.Services;
 
 namespace RoomToRentRadar.ViewModels.RoomListings;
 
-public partial class CreateListingViewModel : ObservableObject
+public partial class CreateListingViewModel : ObservableObject, ISubmissionNavigationGuard
 {
     private static readonly CultureInfo ViCulture = new("vi-VN");
     public const long MaxPhotoSizeBytes = 10 * 1024 * 1024; // 10 MB per BR-MED-02
@@ -485,7 +485,7 @@ public partial class CreateListingViewModel : ObservableObject
         }
     }
 
-    internal bool ShouldBlockNavigation(bool isForcedSessionRedirect = false)
+    public bool ShouldBlockNavigation(bool isForcedSessionRedirect = false)
     {
         if (isForcedSessionRedirect)
         {

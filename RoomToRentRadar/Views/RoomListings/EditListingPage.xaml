@@ -39,6 +39,11 @@
                         StrokeShape="RoundRectangle 14"
                         StrokeThickness="1"
                         VerticalOptions="Center">
+                        <Border.Triggers>
+                            <DataTrigger TargetType="Border" Binding="{Binding CanGoBack}" Value="False">
+                                <Setter Property="Opacity" Value="0.45" />
+                            </DataTrigger>
+                        </Border.Triggers>
                         <Border.GestureRecognizers>
                             <TapGestureRecognizer Command="{Binding GoBackCommand}" />
                         </Border.GestureRecognizers>

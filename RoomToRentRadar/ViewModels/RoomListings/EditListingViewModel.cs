@@ -13,7 +13,7 @@ namespace RoomToRentRadar.ViewModels.RoomListings;
 /// <summary>
 /// ViewModel for editing an existing landlord-owned room listing while preserving existing photos and coordinates.
 /// </summary>
-public partial class EditListingViewModel : ObservableObject, IQueryAttributable
+public partial class EditListingViewModel : ObservableObject, IQueryAttributable, ISubmissionNavigationGuard
 {
     private readonly ILandlordListingManagementService _listingManagementService;
     private readonly IMediaPickerService _mediaPickerService;
@@ -23,6 +23,7 @@ public partial class EditListingViewModel : ObservableObject, IQueryAttributable
     private GeoCoordinate? _confirmedLocation;
     private long? _locationSessionEpoch;
     private long? _loadedSessionEpoch;
+    private long? _submissionSessionEpoch;
     private string? _loadedListingId;
     private bool _isConfirmedLocationSaved;
     private bool _isPickingLocation;
@@ -52,6 +53,8 @@ public partial class EditListingViewModel : ObservableObject, IQueryAttributable
     public Func<Task>? NavigationBackHandler { get; set; }
 
     public Func<string, string, bool, Task>? ResultPopupHandler { get; set; }
+
+    internal Func<bool>? IsPageActiveHandler { get; set; }
 
     internal Func<GeoCoordinate?, Task<ListingLocationPickerResult>>? LocationPickerHandler { get; set; }
 
@@ -128,7 +131,9 @@ public partial class EditListingViewModel : ObservableObject, IQueryAttributable
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(CanSubmit))]
+    [NotifyPropertyChangedFor(nameof(CanGoBack))]
     [NotifyCanExecuteChangedFor(nameof(OpenLocationPickerCommand))]
+    [NotifyCanExecuteChangedFor(nameof(GoBackCommand))]
     public partial bool IsSubmitting { get; set; }
 
     [ObservableProperty]
@@ -166,6 +171,8 @@ public partial class EditListingViewModel : ObservableObject, IQueryAttributable
         string.Equals(_loadedListingId, ListingId, StringComparison.Ordinal) &&
         _loadedSessionEpoch == _sessionState?.SessionEpoch &&
         !string.IsNullOrWhiteSpace(ListingId);
+
+    public bool CanGoBack => !ShouldBlockNavigation();
 
     public string TitleCharacterCountText => $"{Title?.Length ?? 0} / 100";
 
@@ -508,6 +515,7 @@ public partial class EditListingViewModel : ObservableObject, IQueryAttributable
 
         var sessionEpoch = _sessionState?.SessionEpoch;
         var shouldNavigateBack = false;
+        _submissionSessionEpoch = sessionEpoch;
         IsSubmitting = true;
 
         try
@@ -536,7 +544,7 @@ public partial class EditListingViewModel : ObservableObject, IQueryAttributable
                 Location: ConfirmedLocation);
 
             var result = await _listingManagementService.UpdateListingAsync(request, cancellationToken);
-            if (sessionEpoch != _sessionState?.SessionEpoch)
+            if (sessionEpoch != _sessionState?.SessionEpoch || !IsPageStillActive())
             {
                 return;
             }
@@ -577,7 +585,7 @@ public partial class EditListingViewModel : ObservableObject, IQueryAttributable
         }
         catch (Exception)
         {
-            if (sessionEpoch == _sessionState?.SessionEpoch)
+            if (sessionEpoch == _sessionState?.SessionEpoch && IsPageStillActive())
             {
                 HasError = true;
                 ErrorMessage = "Could not save listing changes. Please try again.";
@@ -587,18 +595,39 @@ public partial class EditListingViewModel : ObservableObject, IQueryAttributable
         finally
         {
             IsSubmitting = false;
+            _submissionSessionEpoch = null;
         }
 
-        if (shouldNavigateBack)
+        if (shouldNavigateBack && sessionEpoch == _sessionState?.SessionEpoch && IsPageStillActive())
         {
             await GoBackAsync();
         }
     }
 
-    [RelayCommand]
+    public bool ShouldBlockNavigation(bool isForcedSessionRedirect = false)
+    {
+        if (isForcedSessionRedirect)
+        {
+            return false;
+        }
+
+        if (_sessionState is { IsAuthenticated: false })
+        {
+            return false;
+        }
+
+        if (IsSubmitting && _sessionState is not null && _submissionSessionEpoch != _sessionState.SessionEpoch)
+        {
+            return false;
+        }
+
+        return IsSubmitting || _isPickingLocation;
+    }
+
+    [RelayCommand(CanExecute = nameof(CanGoBack))]
     public async Task GoBackAsync()
     {
-        if (_isPickingLocation)
+        if (ShouldBlockNavigation())
         {
             return;
         }
@@ -611,6 +640,8 @@ public partial class EditListingViewModel : ObservableObject, IQueryAttributable
 
         await _navigationService.GoToAsync("..");
     }
+
+    private bool IsPageStillActive() => IsPageActiveHandler?.Invoke() ?? true;
 
     private Task ShowResultPopupAsync(string title, string message, bool isSuccess) =>
         ResultPopupHandler is { } handler
@@ -632,7 +663,9 @@ public partial class EditListingViewModel : ObservableObject, IQueryAttributable
     {
         _isPickingLocation = value;
         OnPropertyChanged(nameof(CanSubmit));
+        OnPropertyChanged(nameof(CanGoBack));
         OpenLocationPickerCommand.NotifyCanExecuteChanged();
+        GoBackCommand.NotifyCanExecuteChanged();
     }
 
     private void SetConfirmedLocation(GeoCoordinate? location, long? sessionEpoch, bool saved)
