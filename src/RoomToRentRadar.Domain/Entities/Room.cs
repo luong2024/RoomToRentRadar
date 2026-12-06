@@ -51,6 +51,11 @@ public class Room
     /// It is not part of the room's serialized document or API contract.
     /// </summary>
     public string? ConcurrencyToken { get; set; }
+    /// <summary>
+    /// Durable projection/visibility synchronization intent identifier stamped atomically on moderation writes.
+    /// It is not part of the room's public API contract.
+    /// </summary>
+    public Guid? PendingSyncId { get; set; }
     public DateTime? LastUpdatedDate { get; set; }
     public double? Latitude { get; set; }
     public double? Longitude { get; set; }

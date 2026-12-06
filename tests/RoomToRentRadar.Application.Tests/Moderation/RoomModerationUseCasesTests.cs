@@ -31,6 +31,7 @@ public class RoomModerationUseCasesTests
         public (string? CampusId, int Page, int PageSize, bool Descending)? LastPendingCall { get; private set; }
         public int GetByIdCalls { get; private set; }
         public List<Room> SavedRooms { get; } = [];
+        public Action<Room>? OnSave { get; set; }
 
         public Task<(IReadOnlyList<Room> Items, int TotalCount)> GetPendingAsync(
             string? campusId,
@@ -60,8 +61,64 @@ public class RoomModerationUseCasesTests
 
         public Task SaveModerationAsync(Room room, CancellationToken cancellationToken = default)
         {
+            room.PendingSyncId = Guid.NewGuid();
             SavedRooms.Add(room);
             Rooms[room.Id] = room;
+            OnSave?.Invoke(room);
+            return Task.CompletedTask;
+        }
+    }
+
+    private sealed class FakeProjectionSynchronizer : IRoomModerationProjectionSynchronizer
+    {
+        public List<(Room Room, Guid? SyncId, CancellationToken Token)> PublishedCalls { get; } = [];
+        public List<(Room Room, Guid? SyncId, CancellationToken Token)> HiddenCalls { get; } = [];
+        public List<(string RoomId, Guid? SyncId, bool IsPublication)> CompletedSyncs { get; } = [];
+        public IReadOnlyList<string>? PublishCampusesOverride { get; set; }
+        public IReadOnlyList<string> HideCampuses { get; set; } = [];
+        public Exception? ExceptionOnPublish { get; set; }
+
+        public Task<IReadOnlyList<string>> PublishApprovedAsync(
+            Room room,
+            Guid? syncId,
+            CancellationToken cancellationToken = default)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            PublishedCalls.Add((room, syncId, cancellationToken));
+            if (ExceptionOnPublish is not null)
+            {
+                throw ExceptionOnPublish;
+            }
+
+            if (PublishCampusesOverride is not null)
+            {
+                return Task.FromResult(PublishCampusesOverride);
+            }
+
+            IReadOnlyList<string> campuses = !string.IsNullOrWhiteSpace(room.CampusId)
+                ? [room.CampusId.Trim()]
+                : Array.Empty<string>();
+            return Task.FromResult(campuses);
+        }
+
+        public Task<IReadOnlyList<string>> HideRejectedAsync(
+            Room room,
+            Guid? syncId,
+            CancellationToken cancellationToken = default)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            HiddenCalls.Add((room, syncId, cancellationToken));
+            return Task.FromResult(HideCampuses);
+        }
+
+        public Task CompleteSyncAsync(
+            string roomId,
+            Guid? syncId,
+            bool isPublication,
+            CancellationToken cancellationToken = default)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            CompletedSyncs.Add((roomId, syncId, isPublication));
             return Task.CompletedTask;
         }
     }
@@ -69,46 +126,18 @@ public class RoomModerationUseCasesTests
     private sealed class FakeCacheInvalidator : IRoomListingCacheInvalidator
     {
         public List<string> InvalidatedCampuses { get; } = [];
+        public Exception? ExceptionToThrow { get; set; }
 
         public Task InvalidateCampusAsync(string campusId, CancellationToken cancellationToken = default)
         {
+            cancellationToken.ThrowIfCancellationRequested();
+            if (ExceptionToThrow is not null)
+            {
+                throw ExceptionToThrow;
+            }
+
             InvalidatedCampuses.Add(campusId);
             return Task.CompletedTask;
-        }
-    }
-
-    private sealed class FakeRoomListingRepository : IRoomListingRepository
-    {
-        public List<RoomListing> PublishedListings { get; } = [];
-
-        public Task AddAsync(RoomListing roomListing, CancellationToken cancellationToken = default)
-        {
-            PublishedListings.Add(roomListing);
-            return Task.CompletedTask;
-        }
-
-        public Task DeleteAsync(string roomId, string campusId, CancellationToken cancellationToken = default) =>
-            Task.CompletedTask;
-
-        public Task<PagedResult<RoomListing>> GetAvailableVerifiedRoomsByCampusAsync(
-            string campusId,
-            GeoLocation campusLocation,
-            int page,
-            int pageSize,
-            string sortBy,
-            bool descending,
-            CancellationToken cancellationToken = default) =>
-            Task.FromResult(new PagedResult<RoomListing>([], page, pageSize, 0));
-    }
-
-    private sealed class FakeVisibilityWriter(params string[] campuses) : IRoomListingVisibilityWriter
-    {
-        public List<string> HiddenRoomIds { get; } = [];
-
-        public Task<IReadOnlyList<string>> HideAsync(string roomId, CancellationToken cancellationToken = default)
-        {
-            HiddenRoomIds.Add(roomId);
-            return Task.FromResult<IReadOnlyList<string>>(campuses);
         }
     }
 
@@ -252,7 +281,7 @@ public class RoomModerationUseCasesTests
     }
 
     [Test]
-    public async Task ApproveRoomListingUseCase_PendingRoom_SavesPublishesProjectionAndInvalidatesCampusCache()
+    public async Task ApproveRoomListingUseCase_PendingRoom_SavesPublishesProjectionInvalidatesCacheAndCompletesSync()
     {
         var room = new Room
         {
@@ -262,6 +291,8 @@ public class RoomModerationUseCasesTests
             Description = "Đầy đủ điều hòa nóng lạnh",
             Price = 1_800_000m,
             Area = 22.0,
+            RoomType = "MiniApartment",
+            Amenities = ["Wifi", "AirConditioner"],
             Address = "15 Ngõ 89 Đường Z115",
             Latitude = 21.5865,
             Longitude = 105.8080,
@@ -274,13 +305,13 @@ public class RoomModerationUseCasesTests
 
         var moderationRepo = new FakeModerationRepository();
         moderationRepo.Rooms[room.Id] = room;
-        var listingRepo = new FakeRoomListingRepository();
+        var synchronizer = new FakeProjectionSynchronizer();
         var cacheInvalidator = new FakeCacheInvalidator();
 
         var useCase = new ApproveRoomListingUseCase(
             moderationRepo,
+            synchronizer,
             cacheInvalidator,
-            listingRepo,
             new FixedTimeProvider(FixedNow));
 
         var decision = await useCase.ExecuteAsync(new ApproveRoomModerationCommand("  room-approve-1  ", ModeratorId));
@@ -296,19 +327,103 @@ public class RoomModerationUseCasesTests
             Assert.That(decision.RejectionReason, Is.Null);
 
             Assert.That(moderationRepo.SavedRooms, Has.Count.EqualTo(1));
-            Assert.That(listingRepo.PublishedListings, Has.Count.EqualTo(1));
-            Assert.That(listingRepo.PublishedListings[0].IsDisplayable, Is.True);
-            Assert.That(listingRepo.PublishedListings[0].ModeratedBy, Is.EqualTo(ModeratorId));
+            Assert.That(synchronizer.PublishedCalls, Has.Count.EqualTo(1));
+            Assert.That(synchronizer.PublishedCalls[0].SyncId, Is.EqualTo(room.PendingSyncId));
             Assert.That(cacheInvalidator.InvalidatedCampuses, Is.EqualTo(new[] { "campus-ictu" }));
+            Assert.That(synchronizer.CompletedSyncs, Has.Count.EqualTo(1));
+            Assert.That(synchronizer.CompletedSyncs[0], Is.EqualTo(("room-approve-1", room.PendingSyncId, true)));
         });
+    }
+
+    [Test]
+    public async Task ApproveRoomListingUseCase_WhenCallerCancelsAfterSave_CompletesProjectionSyncAndCacheInvalidationWithNoneToken()
+    {
+        using var cts = new CancellationTokenSource();
+        var room = new Room
+        {
+            Id = "room-cancel-after-save",
+            CampusId = "campus-ictu",
+            Title = "Phòng trọ",
+            Status = DetailRoomStatus.Pending,
+            IsVerified = false
+        };
+
+        var moderationRepo = new FakeModerationRepository { OnSave = _ => cts.Cancel() };
+        moderationRepo.Rooms[room.Id] = room;
+        var synchronizer = new FakeProjectionSynchronizer();
+        var cacheInvalidator = new FakeCacheInvalidator();
+        var useCase = new ApproveRoomListingUseCase(moderationRepo, synchronizer, cacheInvalidator, new FixedTimeProvider(FixedNow));
+
+        var decision = await useCase.ExecuteAsync(new ApproveRoomModerationCommand(room.Id, ModeratorId), cts.Token);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(decision.ModerationStatus, Is.EqualTo(ModerationStatus.Approved));
+            Assert.That(synchronizer.PublishedCalls, Has.Count.EqualTo(1));
+            Assert.That(synchronizer.PublishedCalls[0].Token, Is.EqualTo(CancellationToken.None));
+            Assert.That(cacheInvalidator.InvalidatedCampuses, Is.EqualTo(new[] { "campus-ictu" }));
+            Assert.That(synchronizer.CompletedSyncs, Has.Count.EqualTo(1));
+        });
+    }
+
+    [Test]
+    public void ApproveRoomListingUseCase_WhenCacheInvalidationFails_LeavesSyncIntentUncompletedForReconciliation()
+    {
+        var room = new Room
+        {
+            Id = "room-partial-fail",
+            CampusId = "campus-ictu",
+            Title = "Phòng trọ",
+            Status = DetailRoomStatus.Pending,
+            IsVerified = false
+        };
+
+        var moderationRepo = new FakeModerationRepository();
+        moderationRepo.Rooms[room.Id] = room;
+        var synchronizer = new FakeProjectionSynchronizer();
+        var cacheInvalidator = new FakeCacheInvalidator { ExceptionToThrow = new IOException("Cache unavailable") };
+        var useCase = new ApproveRoomListingUseCase(moderationRepo, synchronizer, cacheInvalidator, new FixedTimeProvider(FixedNow));
+
+        Assert.ThrowsAsync<IOException>(() => useCase.ExecuteAsync(new ApproveRoomModerationCommand(room.Id, ModeratorId)));
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(room.PendingSyncId, Is.Not.Null);
+            Assert.That(synchronizer.PublishedCalls, Has.Count.EqualTo(1));
+            Assert.That(synchronizer.CompletedSyncs, Is.Empty);
+        });
+    }
+
+    [Test]
+    public async Task ApproveRoomListingUseCase_WhenSupersededByConcurrentLandlordUpdate_SkipsCacheInvalidationOfStaleSnapshot()
+    {
+        var room = new Room
+        {
+            Id = "room-superseded",
+            CampusId = "campus-ictu",
+            Title = "Phòng trọ",
+            Status = DetailRoomStatus.Pending,
+            IsVerified = false
+        };
+
+        var moderationRepo = new FakeModerationRepository();
+        moderationRepo.Rooms[room.Id] = room;
+        var synchronizer = new FakeProjectionSynchronizer { PublishCampusesOverride = Array.Empty<string>() };
+        var cacheInvalidator = new FakeCacheInvalidator();
+        var useCase = new ApproveRoomListingUseCase(moderationRepo, synchronizer, cacheInvalidator, new FixedTimeProvider(FixedNow));
+
+        await useCase.ExecuteAsync(new ApproveRoomModerationCommand(room.Id, ModeratorId));
+
+        Assert.That(cacheInvalidator.InvalidatedCampuses, Is.Empty);
     }
 
     [Test]
     public void ApproveRoomListingUseCase_MissingRoom_ThrowsNotFoundException()
     {
         var moderationRepo = new FakeModerationRepository();
+        var synchronizer = new FakeProjectionSynchronizer();
         var cacheInvalidator = new FakeCacheInvalidator();
-        var useCase = new ApproveRoomListingUseCase(moderationRepo, cacheInvalidator);
+        var useCase = new ApproveRoomListingUseCase(moderationRepo, synchronizer, cacheInvalidator);
 
         Assert.ThrowsAsync<NotFoundException>(() =>
             useCase.ExecuteAsync(new ApproveRoomModerationCommand("missing", ModeratorId)));
@@ -329,8 +444,9 @@ public class RoomModerationUseCasesTests
 
         var moderationRepo = new FakeModerationRepository();
         moderationRepo.Rooms[approvedRoom.Id] = approvedRoom;
+        var synchronizer = new FakeProjectionSynchronizer();
         var cacheInvalidator = new FakeCacheInvalidator();
-        var useCase = new ApproveRoomListingUseCase(moderationRepo, cacheInvalidator);
+        var useCase = new ApproveRoomListingUseCase(moderationRepo, synchronizer, cacheInvalidator);
 
         Assert.ThrowsAsync<InvalidRoomModerationTransitionException>(() =>
             useCase.ExecuteAsync(new ApproveRoomModerationCommand("room-already-approved", ModeratorId)));
@@ -338,12 +454,13 @@ public class RoomModerationUseCasesTests
         Assert.Multiple(() =>
         {
             Assert.That(moderationRepo.SavedRooms, Is.Empty);
+            Assert.That(synchronizer.PublishedCalls, Is.Empty);
             Assert.That(cacheInvalidator.InvalidatedCampuses, Is.Empty);
         });
     }
 
     [Test]
-    public async Task RejectRoomListingUseCase_PendingRoom_SavesHidesProjectionAndInvalidatesCampusCache()
+    public async Task RejectRoomListingUseCase_PendingRoom_SavesHidesProjectionInvalidatesCacheAndCompletesSync()
     {
         var room = new Room
         {
@@ -357,13 +474,13 @@ public class RoomModerationUseCasesTests
 
         var moderationRepo = new FakeModerationRepository();
         moderationRepo.Rooms[room.Id] = room;
-        var visibilityWriter = new FakeVisibilityWriter("campus-ictu", "campus-secondary");
+        var synchronizer = new FakeProjectionSynchronizer { HideCampuses = ["campus-ictu", "campus-secondary"] };
         var cacheInvalidator = new FakeCacheInvalidator();
 
         var useCase = new RejectRoomListingUseCase(
             moderationRepo,
+            synchronizer,
             cacheInvalidator,
-            visibilityWriter,
             new FixedTimeProvider(FixedNow));
 
         var decision = await useCase.ExecuteAsync(new RejectRoomModerationCommand(
@@ -382,8 +499,10 @@ public class RoomModerationUseCasesTests
             Assert.That(decision.RejectionReason, Is.EqualTo("Hình ảnh tải lên không phải ảnh thật của phòng trọ"));
 
             Assert.That(moderationRepo.SavedRooms, Has.Count.EqualTo(1));
-            Assert.That(visibilityWriter.HiddenRoomIds, Is.EqualTo(new[] { "room-reject-1" }));
+            Assert.That(synchronizer.HiddenCalls, Has.Count.EqualTo(1));
             Assert.That(cacheInvalidator.InvalidatedCampuses, Is.EquivalentTo(new[] { "campus-ictu", "campus-secondary" }));
+            Assert.That(synchronizer.CompletedSyncs, Has.Count.EqualTo(1));
+            Assert.That(synchronizer.CompletedSyncs[0], Is.EqualTo(("room-reject-1", room.PendingSyncId, false)));
         });
     }
 
@@ -391,8 +510,9 @@ public class RoomModerationUseCasesTests
     public void RejectRoomListingUseCase_InvalidReason_ThrowsRequestValidationBeforeLoadingRoom()
     {
         var moderationRepo = new FakeModerationRepository();
+        var synchronizer = new FakeProjectionSynchronizer();
         var cacheInvalidator = new FakeCacheInvalidator();
-        var useCase = new RejectRoomListingUseCase(moderationRepo, cacheInvalidator);
+        var useCase = new RejectRoomListingUseCase(moderationRepo, synchronizer, cacheInvalidator);
 
         var ex = Assert.ThrowsAsync<RequestValidationException>(() =>
             useCase.ExecuteAsync(new RejectRoomModerationCommand("room-1", ModeratorId, "   ")));
@@ -408,8 +528,9 @@ public class RoomModerationUseCasesTests
     public void RejectRoomListingUseCase_MissingRoom_ThrowsNotFoundException()
     {
         var moderationRepo = new FakeModerationRepository();
+        var synchronizer = new FakeProjectionSynchronizer();
         var cacheInvalidator = new FakeCacheInvalidator();
-        var useCase = new RejectRoomListingUseCase(moderationRepo, cacheInvalidator);
+        var useCase = new RejectRoomListingUseCase(moderationRepo, synchronizer, cacheInvalidator);
 
         Assert.ThrowsAsync<NotFoundException>(() =>
             useCase.ExecuteAsync(new RejectRoomModerationCommand("missing", ModeratorId, "Thông tin liên hệ giả mạo")));

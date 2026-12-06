@@ -231,7 +231,166 @@ public sealed class CosmosRoomListingRepository : IRoomListingRepository, IRoomL
         }
     }
 
-    private async Task CompleteVisibilitySyncAsync(string roomId, Guid syncId, CancellationToken cancellationToken)
+    public async Task<IReadOnlyList<string>> PublishApprovedRoomAsync(
+        Room room,
+        Guid? syncId,
+        CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(room);
+
+        // Version/intent guard: verify the authoritative Room document has not been
+        // concurrently edited back to Pending (e.g., by a landlord update) before publishing.
+        var currentDetail = await ReadDetailOrNullAsync(room.Id, cancellationToken);
+        if (currentDetail is null ||
+            currentDetail.IsDeleted ||
+            !currentDetail.IsVerified ||
+            currentDetail.Status != (int)RoomToRentRadar.Domain.Entities.RoomStatus.Available ||
+            currentDetail.ModerationStatus == (int)ModerationStatus.Rejected ||
+            currentDetail.ModerationStatus == (int)ModerationStatus.Pending)
+        {
+            return Array.Empty<string>();
+        }
+
+        if (syncId.HasValue && currentDetail.PendingPublicationSyncId != syncId.Value)
+        {
+            return Array.Empty<string>();
+        }
+
+        var authoritativeRoom = currentDetail.ToDomain();
+        var listing = RoomListing.TryCreateFromRoom(authoritativeRoom);
+        if (listing is null)
+        {
+            return !string.IsNullOrWhiteSpace(authoritativeRoom.CampusId)
+                ? [authoritativeRoom.CampusId.Trim()]
+                : Array.Empty<string>();
+        }
+
+        var doc = listing.ToDocument();
+        var intent = await CreateIntentAsync(listing.Id, doc.CampusId, UpsertOperation, doc, cancellationToken);
+        await WriteProjectionIfNewerAsync(_listingsContainer, doc, doc.Id, new PartitionKey(doc.CampusId), intent.Sequence, cancellationToken);
+
+        var affectedCampuses = new HashSet<string>(StringComparer.Ordinal) { doc.CampusId };
+        if (intent.PreviousCampusIds is not null)
+        {
+            foreach (var previousCampusId in intent.PreviousCampusIds)
+            {
+                if (!string.IsNullOrWhiteSpace(previousCampusId) &&
+                    !string.Equals(previousCampusId, doc.CampusId, StringComparison.Ordinal))
+                {
+                    await DeleteProjectionIfNotNewerAsync(
+                        _listingsContainer,
+                        new RoomListingDocument { Id = doc.Id, CampusId = previousCampusId },
+                        doc.Id,
+                        new PartitionKey(previousCampusId),
+                        intent.Sequence,
+                        cancellationToken);
+                    affectedCampuses.Add(previousCampusId);
+                }
+            }
+        }
+
+        // Conditionally stamp the outbox sequence onto the authoritative RoomDocument only if
+        // the approval intent is still active. If a landlord edited the room concurrently after
+        // the listing write above, compensate by immediately hiding the stale projection.
+        var filterPredicate = syncId.HasValue
+            ? $"FROM c WHERE c.pendingPublicationSyncId = \"{syncId.Value:D}\" AND c.isVerified = true AND c.status = {(int)RoomToRentRadar.Domain.Entities.RoomStatus.Available} AND (NOT IS_DEFINED(c.isDeleted) OR c.isDeleted = false)"
+            : $"FROM c WHERE c.isVerified = true AND c.status = {(int)RoomToRentRadar.Domain.Entities.RoomStatus.Available} AND (NOT IS_DEFINED(c.isDeleted) OR c.isDeleted = false)";
+
+        try
+        {
+            await ExecuteWriteAsync(room.Id, "stamp-approved-projection-version", () =>
+                _roomsContainer.PatchItemAsync<RoomDocument>(
+                    room.Id,
+                    new PartitionKey(room.Id),
+                    [PatchOperation.Set("/projectionVersion", intent.Sequence)],
+                    new PatchItemRequestOptions
+                    {
+                        FilterPredicate = filterPredicate,
+                        EnableContentResponseOnWrite = false
+                    },
+                    cancellationToken), cancellationToken);
+        }
+        catch (CosmosException ex) when (ex.StatusCode is HttpStatusCode.NotFound or HttpStatusCode.PreconditionFailed)
+        {
+            _logger.LogInformation(
+                "Approval publication intent {SyncId} for room {RoomId} was superseded concurrently; hiding stale listing projection.",
+                syncId,
+                room.Id);
+            await CompleteIntentAsync(intent, cancellationToken);
+            var hiddenCampuses = await HideAsync(room.Id, intent.Sequence, cancellationToken);
+            affectedCampuses.UnionWith(hiddenCampuses);
+            return affectedCampuses.ToList();
+        }
+
+        await CompleteIntentAsync(intent, cancellationToken);
+        return affectedCampuses.ToList();
+    }
+
+    public async Task ReconcilePendingPublicationsAsync(
+        IRoomListingCacheInvalidator cacheInvalidator,
+        CancellationToken cancellationToken = default)
+    {
+        var query = new QueryDefinition(
+                "SELECT * FROM c " +
+                "WHERE IS_STRING(c.pendingPublicationSyncId) AND c.status = @available AND c.isVerified = true " +
+                "AND (NOT IS_DEFINED(c.isDeleted) OR c.isDeleted = false)")
+            .WithParameter("@available", (int)RoomToRentRadar.Domain.Entities.RoomStatus.Available);
+
+        using var iterator = _roomsContainer.GetItemQueryIterator<RoomDocument>(
+            query,
+            requestOptions: new QueryRequestOptions { MaxItemCount = 100 });
+
+        while (iterator.HasMoreResults)
+        {
+            var page = await iterator.ReadNextAsync(cancellationToken);
+            foreach (var roomDoc in page)
+            {
+                if (roomDoc.PendingPublicationSyncId is not Guid syncId)
+                {
+                    continue;
+                }
+
+                try
+                {
+                    var campusIds = await PublishApprovedRoomAsync(roomDoc.ToDomain(), syncId, cancellationToken);
+                    foreach (var campusId in campusIds)
+                    {
+                        await cacheInvalidator.InvalidateCampusAsync(campusId, cancellationToken);
+                    }
+
+                    await CompletePublicationSyncAsync(roomDoc.Id, syncId, cancellationToken);
+                }
+                catch (Exception ex) when (!cancellationToken.IsCancellationRequested)
+                {
+                    _logger.LogWarning(ex, "Could not synchronize approved publication for room {RoomId}; it will be retried.", roomDoc.Id);
+                }
+            }
+        }
+    }
+
+    public async Task CompletePublicationSyncAsync(string roomId, Guid syncId, CancellationToken cancellationToken = default)
+    {
+        try
+        {
+            await ExecuteWriteAsync(roomId, "complete-publication-sync", () =>
+                _roomsContainer.PatchItemAsync<RoomDocument>(
+                    roomId,
+                    new PartitionKey(roomId),
+                    [PatchOperation.Remove("/pendingPublicationSyncId")],
+                    new PatchItemRequestOptions
+                    {
+                        FilterPredicate = $"FROM c WHERE c.pendingPublicationSyncId = \"{syncId:D}\"",
+                        EnableContentResponseOnWrite = false
+                    },
+                    cancellationToken), cancellationToken);
+        }
+        catch (CosmosException ex) when (ex.StatusCode is HttpStatusCode.NotFound or HttpStatusCode.PreconditionFailed)
+        {
+            // The detail was removed or this intent was superseded.
+        }
+    }
+
+    public async Task CompleteVisibilitySyncAsync(string roomId, Guid syncId, CancellationToken cancellationToken = default)
     {
         try
         {

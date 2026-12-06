@@ -107,6 +107,9 @@ public sealed class RoomDocument : IProjectionVersionedDocument
     [JsonProperty("pendingVisibilitySyncId", NullValueHandling = NullValueHandling.Ignore)]
     public Guid? PendingVisibilitySyncId { get; set; }
 
+    [JsonProperty("pendingPublicationSyncId", NullValueHandling = NullValueHandling.Ignore)]
+    public Guid? PendingPublicationSyncId { get; set; }
+
     [JsonProperty("isDeleted")]
     public bool IsDeleted { get; set; }
 

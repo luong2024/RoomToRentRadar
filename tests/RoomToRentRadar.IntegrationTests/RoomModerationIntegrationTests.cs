@@ -1,10 +1,16 @@
 using System.Net;
 using System.Net.Http.Headers;
 using System.Net.Http.Json;
+using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using RoomToRentRadar.Adapters.Inbound.WebApi.Contracts;
+using RoomToRentRadar.Adapters.Outbound.Persistence.CosmosDb.Repositories;
+using RoomToRentRadar.Adapters.Outbound.Persistence.InMemory;
 using RoomToRentRadar.Application.DTOs;
+using RoomToRentRadar.Application.Ports.Inbound;
 using RoomToRentRadar.Application.Ports.Outbound;
+using RoomToRentRadar.Application.UseCases.Moderation;
+using RoomToRentRadar.Bootstrap.DependencyInjection;
 using RoomToRentRadar.Domain.Entities;
 using RoomToRentRadar.Domain.Enums;
 using RoomToRentRadar.Domain.ValueObjects;
@@ -338,6 +344,171 @@ public class RoomModerationIntegrationTests
             Assert.That(duplicateRejectRes.StatusCode, Is.EqualTo(HttpStatusCode.Conflict));
             Assert.That(approveResubmittedRes.StatusCode, Is.EqualTo(HttpStatusCode.OK));
         });
+    }
+
+    [Test]
+    public async Task ApproveRoom_PreservesRoomTypeAndAmenitiesInPublicListingAndSearchFilters()
+    {
+        var landlord = await RegisterAndLoginAsync("landlord.amenities@ictu.edu.vn", "LANDLORD");
+        var (_, adminToken) = await CreateAdminSessionAsync("admin.amenities@ictu.edu.vn");
+
+        var pendingRoom = CreatePendingRoom("room-with-amenities", "campus-ictu", landlord.UserId);
+        pendingRoom.RoomType = "MiniApartment";
+        pendingRoom.Amenities = ["Wifi", "AirConditioner", "WashingMachine"];
+        _factory.RoomRepository.Upsert(pendingRoom);
+
+        var approveRes = await SendAuthorizedAsync(
+            HttpMethod.Post,
+            "/api/v1/admin/rooms/room-with-amenities/approve",
+            adminToken);
+        Assert.That(approveRes.StatusCode, Is.EqualTo(HttpStatusCode.OK));
+
+        // 1. Public RoomListing projection preserves RoomType & Amenities for spatial search
+        var projectedListing = _factory.RoomListingRepository.GetById("room-with-amenities");
+
+        // 2. Public filtered search by roomType & amenities returns the approved listing
+        var searchRes = await _client.GetAsync(
+            "/api/v1/rooms?campusId=campus-ictu&roomType=MiniApartment&amenities=Wifi&amenities=AirConditioner");
+        Assert.That(searchRes.StatusCode, Is.EqualTo(HttpStatusCode.OK));
+        var searchPage = (await searchRes.Content.ReadFromJsonAsync<PagedResult<RoomListingDto>>())!;
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(projectedListing, Is.Not.Null);
+            Assert.That(projectedListing!.RoomType, Is.EqualTo("MiniApartment"));
+            Assert.That(projectedListing.Amenities, Is.EqualTo(new[] { "Wifi", "AirConditioner", "WashingMachine" }));
+            Assert.That(projectedListing.IsDisplayable, Is.True);
+
+            Assert.That(searchPage.Items.Select(x => x.Id), Does.Contain("room-with-amenities"));
+            var matched = searchPage.Items.Single(x => x.Id == "room-with-amenities");
+            Assert.That(matched.RoomType, Is.EqualTo("MiniApartment"));
+            Assert.That(matched.Amenities, Does.Contain("Wifi"));
+            Assert.That(matched.Amenities, Does.Contain("AirConditioner"));
+        });
+    }
+
+    [Test]
+    public async Task ApproveRoom_InterleavedWithLandlordUpdate_NeverOverwritesPendingRoomToPublic()
+    {
+        var landlordId = Guid.NewGuid();
+        var moderatorId = Guid.NewGuid();
+        var roomRepo = new InMemoryRoomRepository();
+        var listingSink = new InMemoryRoomListingRepository();
+        var room = CreatePendingRoom("room-interleaved", "campus-ictu", landlordId);
+        await roomRepo.CreateAsync(room);
+
+        var moderationRepo = new InMemoryRoomModerationRepository(roomRepo);
+        var synchronizer = new InMemoryRoomModerationProjectionSynchronizer(roomRepo, listingSink);
+        var cacheInvalidator = new RoomToRentRadar.Application.UseCases.RoomListings.RoomListingCacheInvalidator(
+            new RoomToRentRadar.Adapters.Outbound.Caching.MemoryCacheService(
+                new Microsoft.Extensions.Caching.Memory.MemoryCache(new Microsoft.Extensions.Caching.Memory.MemoryCacheOptions())));
+
+        // 1. Admin saves approval (room transitions to Approved with PendingSyncId = syncIdA)
+        var loadedForAdmin = (await moderationRepo.GetByIdForModerationAsync("room-interleaved"))!;
+        loadedForAdmin.Approve(moderatorId, DateTimeOffset.UtcNow);
+        await moderationRepo.SaveModerationAsync(loadedForAdmin);
+        var staleApproveSyncId = loadedForAdmin.PendingSyncId;
+
+        // 2. Interleaved: BEFORE Approve writes the public projection, landlord edits room back to Pending
+        var loadedForLandlord = (await roomRepo.GetByIdAsync("room-interleaved"))!;
+        loadedForLandlord.Title = "Chủ trọ vừa chỉnh sửa lại tin";
+        loadedForLandlord.ResetModerationForResubmission(DateTimeOffset.UtcNow.AddSeconds(1));
+        await roomRepo.UpdateAsync(loadedForLandlord);
+
+        // 3. Stale Approve continues to PublishApprovedAsync with staleApproveSyncId -> MUST abort
+        var affectedCampuses = await synchronizer.PublishApprovedAsync(loadedForAdmin, staleApproveSyncId);
+        var finalRoom = (await roomRepo.GetByIdAsync("room-interleaved"))!;
+        var projected = listingSink.GetById("room-interleaved");
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(affectedCampuses, Is.Empty);
+            Assert.That(projected, Is.Null, "Stale approval snapshot must not be written to public projection.");
+            Assert.That(finalRoom.Status, Is.EqualTo(DetailRoomStatus.Pending));
+            Assert.That(finalRoom.IsVerified, Is.False);
+            Assert.That(finalRoom.ModerationStatus, Is.EqualTo(ModerationStatus.Pending));
+            Assert.That(finalRoom.Title, Is.EqualTo("Chủ trọ vừa chỉnh sửa lại tin"));
+        });
+    }
+
+    [Test]
+    public void ModerationDiRegistration_ResolvesInMemoryWithoutCosmosAndCosmosInCosmosMode()
+    {
+        // 1. InMemory mode: must resolve cleanly WITHOUT AuthWebApplicationFactory overrides and WITHOUT CosmosClient
+        var inMemoryConfig = new ConfigurationBuilder()
+            .AddInMemoryCollection(new Dictionary<string, string?>
+            {
+                ["CosmosDb:AccountEndpoint"] = "in-memory",
+                ["CosmosDb:DatabaseName"] = "InMemoryTestDb",
+                ["Jwt:Issuer"] = AuthWebApplicationFactory.TestIssuer,
+                ["Jwt:Audience"] = AuthWebApplicationFactory.TestAudience,
+                ["Jwt:Secret"] = AuthWebApplicationFactory.TestJwtSecret
+            })
+            .Build();
+
+        var inMemoryServices = new ServiceCollection();
+        inMemoryServices.AddLogging();
+        inMemoryServices
+            .AddApplicationUseCases()
+            .AddOutboundAdapters(inMemoryConfig)
+            .AddRoomDetailServices(inMemoryConfig)
+            .AddRoomModerationServices(inMemoryConfig);
+
+        using (var inMemoryProvider = inMemoryServices.BuildServiceProvider())
+        using (var scope = inMemoryProvider.CreateScope())
+        {
+            var modRepo = scope.ServiceProvider.GetRequiredService<IRoomModerationRepository>();
+            var sync = scope.ServiceProvider.GetRequiredService<IRoomModerationProjectionSynchronizer>();
+            var approveUseCase = scope.ServiceProvider.GetRequiredService<IApproveRoomListingUseCase>();
+            var rejectUseCase = scope.ServiceProvider.GetRequiredService<IRejectRoomListingUseCase>();
+
+            Assert.Multiple(() =>
+            {
+                Assert.That(modRepo, Is.TypeOf<InMemoryRoomModerationRepository>());
+                Assert.That(sync, Is.TypeOf<InMemoryRoomModerationProjectionSynchronizer>());
+                Assert.That(approveUseCase, Is.TypeOf<ApproveRoomListingUseCase>());
+                Assert.That(rejectUseCase, Is.TypeOf<RejectRoomListingUseCase>());
+            });
+        }
+
+        // 2. Cosmos mode: must resolve CosmosRoomModerationRepository + CosmosRoomModerationProjectionSynchronizer
+        var cosmosConfig = new ConfigurationBuilder()
+            .AddInMemoryCollection(new Dictionary<string, string?>
+            {
+                ["CosmosDb:AccountEndpoint"] = "https://localhost:8081/",
+                ["CosmosDb:AuthKey"] = "C2y6yDjf5/R+ob0N8A7Cgv30VRDJIWEHLM+4QDU5DE2nQ9nDuVTqobD4b8mGGyPMbIZnqyMsEcaGQy67XIw/Jw==",
+                ["CosmosDb:DatabaseName"] = "RoomToRentRadarDb",
+                ["CosmosDb:IsEmulator"] = "true",
+                ["Jwt:Issuer"] = AuthWebApplicationFactory.TestIssuer,
+                ["Jwt:Audience"] = AuthWebApplicationFactory.TestAudience,
+                ["Jwt:Secret"] = AuthWebApplicationFactory.TestJwtSecret
+            })
+            .Build();
+
+        var cosmosServices = new ServiceCollection();
+        cosmosServices.AddLogging();
+        cosmosServices
+            .AddApplicationUseCases()
+            .AddOutboundAdapters(cosmosConfig)
+            .AddRoomDetailServices(cosmosConfig)
+            .AddRoomModerationServices(cosmosConfig);
+
+        using (var cosmosProvider = cosmosServices.BuildServiceProvider())
+        using (var scope = cosmosProvider.CreateScope())
+        {
+            var modRepo = scope.ServiceProvider.GetRequiredService<IRoomModerationRepository>();
+            var sync = scope.ServiceProvider.GetRequiredService<IRoomModerationProjectionSynchronizer>();
+            var approveUseCase = scope.ServiceProvider.GetRequiredService<IApproveRoomListingUseCase>();
+            var rejectUseCase = scope.ServiceProvider.GetRequiredService<IRejectRoomListingUseCase>();
+
+            Assert.Multiple(() =>
+            {
+                Assert.That(modRepo, Is.TypeOf<CosmosRoomModerationRepository>());
+                Assert.That(sync, Is.TypeOf<CosmosRoomModerationProjectionSynchronizer>());
+                Assert.That(approveUseCase, Is.TypeOf<ApproveRoomListingUseCase>());
+                Assert.That(rejectUseCase, Is.TypeOf<RejectRoomListingUseCase>());
+            });
+        }
     }
 
     private static Room CreatePendingRoom(string id, string campusId, Guid landlordId) =>

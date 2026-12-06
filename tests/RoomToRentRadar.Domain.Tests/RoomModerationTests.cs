@@ -228,55 +228,77 @@ public class RoomModerationTests
     }
 
     [Test]
-    public void RoomListing_ApproveAndReject_EnforceStateTransitionsAndReasonBounds()
+    public void RoomListing_TryCreateFromRoom_And_SyncFromRoom_MirrorRoomModerationStateAndPreserveRoomTypeAndAmenities()
     {
-        var toApprove = new RoomListing(
-            "listing-1",
-            "Phòng gần cổng chính",
-            "Mô tả",
-            new Money(1_800_000m, "VND"),
-            20,
-            "Z115",
-            new GeoLocation(21.5852, 105.8074),
-            ListingRoomStatus.Reserved,
-            VerificationStatus.Pending,
-            "campus-ictu");
+        var room = new Room
+        {
+            Id = "listing-1",
+            CampusId = "campus-ictu",
+            Title = "Phòng gần cổng chính",
+            Description = "Mô tả",
+            Price = 1_800_000m,
+            Area = 20,
+            Address = "Z115",
+            Latitude = 21.5852,
+            Longitude = 105.8074,
+            RoomType = "MiniApartment",
+            Amenities = ["Wifi", "AirConditioner", "Balcony"],
+            Status = DetailRoomStatus.Pending,
+            IsVerified = false,
+            ModerationStatus = ModerationStatus.Pending
+        };
 
-        toApprove.Approve(ModeratorId, FixedNow);
-
+        var pendingProjection = RoomListing.TryCreateFromRoom(room);
+        Assert.That(pendingProjection, Is.Not.Null);
         Assert.Multiple(() =>
         {
-            Assert.That(toApprove.VerificationStatus, Is.EqualTo(VerificationStatus.Verified));
-            Assert.That(toApprove.Status, Is.EqualTo(ListingRoomStatus.Available));
-            Assert.That(toApprove.IsDisplayable, Is.True);
-            Assert.That(toApprove.ModeratedBy, Is.EqualTo(ModeratorId));
-            Assert.That(toApprove.ModeratedAt, Is.EqualTo(FixedNow));
-            Assert.Throws<InvalidRoomModerationTransitionException>(() => toApprove.Approve(ModeratorId, FixedNow));
+            Assert.That(pendingProjection!.VerificationStatus, Is.EqualTo(VerificationStatus.Pending));
+            Assert.That(pendingProjection.Status, Is.EqualTo(ListingRoomStatus.Hidden));
+            Assert.That(pendingProjection.IsDisplayable, Is.False);
+            Assert.That(pendingProjection.RoomType, Is.EqualTo("MiniApartment"));
+            Assert.That(pendingProjection.Amenities, Is.EqualTo(new[] { "Wifi", "AirConditioner", "Balcony" }));
         });
 
-        var toReject = new RoomListing(
-            "listing-2",
-            "Phòng trọ khu B",
-            "Mô tả",
-            new Money(1_500_000m, "VND"),
-            18,
-            "Tân Thịnh",
-            new GeoLocation(21.5840, 105.8060),
-            ListingRoomStatus.Available,
-            VerificationStatus.Unverified,
-            "campus-ictu");
-
-        Assert.Throws<RoomModerationDomainException>(() => toReject.Reject(ModeratorId, "ngắn", FixedNow));
-        toReject.Reject(ModeratorId, "Địa chỉ không tồn tại trên thực tế", FixedNow);
+        room.Approve(ModeratorId, FixedNow);
+        pendingProjection.SyncFromRoom(room);
 
         Assert.Multiple(() =>
         {
-            Assert.That(toReject.VerificationStatus, Is.EqualTo(VerificationStatus.Rejected));
-            Assert.That(toReject.Status, Is.EqualTo(ListingRoomStatus.Hidden));
-            Assert.That(toReject.IsDisplayable, Is.False);
-            Assert.That(toReject.RejectionReason, Is.EqualTo("Địa chỉ không tồn tại trên thực tế"));
-            Assert.Throws<InvalidRoomModerationTransitionException>(() =>
-                toReject.Reject(ModeratorId, "Từ chối lần hai không hợp lệ", FixedNow));
+            Assert.That(pendingProjection.VerificationStatus, Is.EqualTo(VerificationStatus.Verified));
+            Assert.That(pendingProjection.Status, Is.EqualTo(ListingRoomStatus.Available));
+            Assert.That(pendingProjection.IsDisplayable, Is.True);
+            Assert.That(pendingProjection.ModeratedBy, Is.EqualTo(ModeratorId));
+            Assert.That(pendingProjection.ModeratedAt, Is.EqualTo(FixedNow));
+            Assert.That(pendingProjection.RoomType, Is.EqualTo("MiniApartment"));
+            Assert.That(pendingProjection.Amenities, Is.EqualTo(new[] { "Wifi", "AirConditioner", "Balcony" }));
+        });
+
+        var rejectedRoom = new Room
+        {
+            Id = "listing-2",
+            CampusId = "campus-ictu",
+            Title = "Phòng trọ khu B",
+            Description = "Mô tả",
+            Price = 1_500_000m,
+            Area = 18,
+            Address = "Tân Thịnh",
+            Latitude = 21.5840,
+            Longitude = 105.8060,
+            RoomType = "BoardingRoom",
+            Amenities = ["Wifi"],
+            Status = DetailRoomStatus.Pending,
+            IsVerified = false
+        };
+        rejectedRoom.Reject(ModeratorId, "Địa chỉ không tồn tại trên thực tế", FixedNow);
+
+        var rejectedProjection = RoomListing.TryCreateFromRoom(rejectedRoom);
+        Assert.That(rejectedProjection, Is.Not.Null);
+        Assert.Multiple(() =>
+        {
+            Assert.That(rejectedProjection!.VerificationStatus, Is.EqualTo(VerificationStatus.Rejected));
+            Assert.That(rejectedProjection.Status, Is.EqualTo(ListingRoomStatus.Hidden));
+            Assert.That(rejectedProjection.IsDisplayable, Is.False);
+            Assert.That(rejectedProjection.RejectionReason, Is.EqualTo("Địa chỉ không tồn tại trên thực tế"));
         });
     }
 }

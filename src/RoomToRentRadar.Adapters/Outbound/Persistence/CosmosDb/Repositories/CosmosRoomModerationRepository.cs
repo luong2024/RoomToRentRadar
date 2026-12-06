@@ -142,16 +142,24 @@ public sealed class CosmosRoomModerationRepository : IRoomModerationRepository
         document.Latitude = existing.Latitude;
         document.Longitude = existing.Longitude;
         document.Location = existing.Location;
-        document.ProjectionVersion = existing.ProjectionVersion + 1;
+        // ProjectionVersion is owned exclusively by the projection outbox sequence;
+        // never increment it independently here so outbox reconciliation stays strictly monotonic.
+        document.ProjectionVersion = existing.ProjectionVersion;
 
-        if (room.ModerationStatus == ModerationStatus.Rejected &&
-            room.LandlordId is Guid landlordId &&
-            landlordId != Guid.Empty)
+        var syncId = Guid.NewGuid();
+        if (room.ModerationStatus == ModerationStatus.Approved)
         {
-            document.PendingVisibilitySyncId = Guid.NewGuid();
+            document.PendingPublicationSyncId = syncId;
+            document.PendingVisibilitySyncId = null;
+        }
+        else if (room.ModerationStatus == ModerationStatus.Rejected)
+        {
+            document.PendingVisibilitySyncId = syncId;
+            document.PendingPublicationSyncId = null;
         }
         else
         {
+            document.PendingPublicationSyncId = null;
             document.PendingVisibilitySyncId = null;
         }
 
@@ -172,6 +180,9 @@ public sealed class CosmosRoomModerationRepository : IRoomModerationRepository
                 requestOptions,
                 cancellationToken);
             room.ConcurrencyToken = response?.ETag ?? response?.Resource?.ETag;
+            room.PendingSyncId = room.ModerationStatus is ModerationStatus.Approved or ModerationStatus.Rejected
+                ? syncId
+                : null;
         }
         catch (CosmosException ex) when (ex.StatusCode == HttpStatusCode.PreconditionFailed)
         {

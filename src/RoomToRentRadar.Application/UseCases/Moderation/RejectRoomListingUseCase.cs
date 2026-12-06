@@ -9,19 +9,19 @@ namespace RoomToRentRadar.Application.UseCases.Moderation;
 public sealed class RejectRoomListingUseCase : IRejectRoomListingUseCase
 {
     private readonly IRoomModerationRepository _moderationRepository;
+    private readonly IRoomModerationProjectionSynchronizer _projectionSynchronizer;
     private readonly IRoomListingCacheInvalidator _cacheInvalidator;
-    private readonly IRoomListingVisibilityWriter? _visibilityWriter;
     private readonly TimeProvider _timeProvider;
 
     public RejectRoomListingUseCase(
         IRoomModerationRepository moderationRepository,
+        IRoomModerationProjectionSynchronizer projectionSynchronizer,
         IRoomListingCacheInvalidator cacheInvalidator,
-        IRoomListingVisibilityWriter? visibilityWriter = null,
         TimeProvider? timeProvider = null)
     {
         _moderationRepository = moderationRepository ?? throw new ArgumentNullException(nameof(moderationRepository));
+        _projectionSynchronizer = projectionSynchronizer ?? throw new ArgumentNullException(nameof(projectionSynchronizer));
         _cacheInvalidator = cacheInvalidator ?? throw new ArgumentNullException(nameof(cacheInvalidator));
-        _visibilityWriter = visibilityWriter;
         _timeProvider = timeProvider ?? TimeProvider.System;
     }
 
@@ -39,28 +39,37 @@ public sealed class RejectRoomListingUseCase : IRejectRoomListingUseCase
 
         await _moderationRepository.SaveModerationAsync(room, cancellationToken);
 
-        var campusesToInvalidate = new HashSet<string>(StringComparer.Ordinal);
+        // Complete visibility hiding and cache invalidation even if the caller disconnects.
+        // If either step fails transiently, PendingSyncId remains durably stored for background reconciliation.
+        var affectedCampuses = new HashSet<string>(StringComparer.Ordinal);
         if (!string.IsNullOrWhiteSpace(room.CampusId))
         {
-            campusesToInvalidate.Add(room.CampusId.Trim());
+            affectedCampuses.Add(room.CampusId.Trim());
         }
 
-        if (_visibilityWriter is not null)
+        var hiddenCampuses = await _projectionSynchronizer.HideRejectedAsync(
+            room,
+            room.PendingSyncId,
+            CancellationToken.None);
+
+        foreach (var campusId in hiddenCampuses)
         {
-            var hiddenCampuses = await _visibilityWriter.HideAsync(room.Id, cancellationToken);
-            foreach (var campusId in hiddenCampuses)
+            if (!string.IsNullOrWhiteSpace(campusId))
             {
-                if (!string.IsNullOrWhiteSpace(campusId))
-                {
-                    campusesToInvalidate.Add(campusId.Trim());
-                }
+                affectedCampuses.Add(campusId.Trim());
             }
         }
 
-        foreach (var campusId in campusesToInvalidate)
+        foreach (var campusId in affectedCampuses)
         {
-            await _cacheInvalidator.InvalidateCampusAsync(campusId, cancellationToken);
+            await _cacheInvalidator.InvalidateCampusAsync(campusId, CancellationToken.None);
         }
+
+        await _projectionSynchronizer.CompleteSyncAsync(
+            room.Id,
+            room.PendingSyncId,
+            isPublication: false,
+            CancellationToken.None);
 
         return RoomModerationMapper.ToDecisionDto(room);
     }

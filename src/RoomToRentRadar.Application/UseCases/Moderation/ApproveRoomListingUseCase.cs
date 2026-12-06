@@ -3,29 +3,25 @@ using RoomToRentRadar.Application.Exceptions;
 using RoomToRentRadar.Application.Ports.Inbound;
 using RoomToRentRadar.Application.Ports.Outbound;
 using RoomToRentRadar.Application.Validators;
-using RoomToRentRadar.Domain.Entities;
-using RoomToRentRadar.Domain.Enums;
-using RoomToRentRadar.Domain.ValueObjects;
-using ListingRoomStatus = RoomToRentRadar.Domain.Enums.RoomStatus;
 
 namespace RoomToRentRadar.Application.UseCases.Moderation;
 
 public sealed class ApproveRoomListingUseCase : IApproveRoomListingUseCase
 {
     private readonly IRoomModerationRepository _moderationRepository;
+    private readonly IRoomModerationProjectionSynchronizer _projectionSynchronizer;
     private readonly IRoomListingCacheInvalidator _cacheInvalidator;
-    private readonly IRoomListingRepository? _roomListingRepository;
     private readonly TimeProvider _timeProvider;
 
     public ApproveRoomListingUseCase(
         IRoomModerationRepository moderationRepository,
+        IRoomModerationProjectionSynchronizer projectionSynchronizer,
         IRoomListingCacheInvalidator cacheInvalidator,
-        IRoomListingRepository? roomListingRepository = null,
         TimeProvider? timeProvider = null)
     {
         _moderationRepository = moderationRepository ?? throw new ArgumentNullException(nameof(moderationRepository));
+        _projectionSynchronizer = projectionSynchronizer ?? throw new ArgumentNullException(nameof(projectionSynchronizer));
         _cacheInvalidator = cacheInvalidator ?? throw new ArgumentNullException(nameof(cacheInvalidator));
-        _roomListingRepository = roomListingRepository;
         _timeProvider = timeProvider ?? TimeProvider.System;
     }
 
@@ -43,48 +39,24 @@ public sealed class ApproveRoomListingUseCase : IApproveRoomListingUseCase
 
         await _moderationRepository.SaveModerationAsync(room, cancellationToken);
 
-        await PublishListingProjectionIfEligibleAsync(room, cancellationToken);
+        // Complete projection synchronization and cache invalidation even if the caller disconnects.
+        // If either step fails transiently, PendingSyncId remains durably stored for background reconciliation.
+        var affectedCampuses = await _projectionSynchronizer.PublishApprovedAsync(
+            room,
+            room.PendingSyncId,
+            CancellationToken.None);
 
-        if (!string.IsNullOrWhiteSpace(room.CampusId))
+        foreach (var campusId in affectedCampuses.Where(c => !string.IsNullOrWhiteSpace(c)).Distinct(StringComparer.Ordinal))
         {
-            await _cacheInvalidator.InvalidateCampusAsync(room.CampusId.Trim(), cancellationToken);
+            await _cacheInvalidator.InvalidateCampusAsync(campusId.Trim(), CancellationToken.None);
         }
+
+        await _projectionSynchronizer.CompleteSyncAsync(
+            room.Id,
+            room.PendingSyncId,
+            isPublication: true,
+            CancellationToken.None);
 
         return RoomModerationMapper.ToDecisionDto(room);
-    }
-
-    private async Task PublishListingProjectionIfEligibleAsync(Room room, CancellationToken cancellationToken)
-    {
-        if (_roomListingRepository is null ||
-            string.IsNullOrWhiteSpace(room.CampusId) ||
-            string.IsNullOrWhiteSpace(room.Title) ||
-            string.IsNullOrWhiteSpace(room.Address) ||
-            room.Price <= 0m ||
-            !double.IsFinite(room.Area) ||
-            room.Area <= 0.0 ||
-            room.GetLocation() is not { } location)
-        {
-            return;
-        }
-
-        var listing = new RoomListing(
-            id: room.Id,
-            title: room.Title,
-            description: room.Description,
-            monthlyRent: new Money(room.Price, "VND"),
-            areaSquareMeters: room.Area,
-            address: room.Address,
-            location: location,
-            status: ListingRoomStatus.Available,
-            verificationStatus: VerificationStatus.Verified,
-            campusId: room.CampusId.Trim(),
-            thumbnailUrl: room.ThumbnailUrl ?? room.ImageUrls.FirstOrDefault(),
-            createdAtUtc: room.CreatedAt != default ? room.CreatedAt : DateTime.UtcNow,
-            landlordId: room.LandlordId,
-            moderatedBy: room.ModeratedBy,
-            moderatedAt: room.ModeratedAt,
-            rejectionReason: null);
-
-        await _roomListingRepository.AddAsync(listing, cancellationToken);
     }
 }

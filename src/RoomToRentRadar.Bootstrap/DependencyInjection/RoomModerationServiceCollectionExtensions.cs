@@ -24,10 +24,12 @@ public static class RoomModerationServiceCollectionExtensions
         if (string.Equals(endpoint, "in-memory", StringComparison.OrdinalIgnoreCase))
         {
             services.TryAddScoped<IRoomModerationRepository, InMemoryRoomModerationRepository>();
+            services.TryAddScoped<IRoomModerationProjectionSynchronizer, InMemoryRoomModerationProjectionSynchronizer>();
         }
         else
         {
             services.TryAddScoped<IRoomModerationRepository, CosmosRoomModerationRepository>();
+            services.TryAddScoped<IRoomModerationProjectionSynchronizer, CosmosRoomModerationProjectionSynchronizer>();
         }
 
         services.TryAddScoped<IGetPendingRoomListingsUseCase, GetPendingRoomListingsUseCase>();

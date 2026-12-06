@@ -54,7 +54,7 @@ public sealed class InMemoryRoomModerationRepository : IRoomModerationRepository
         CancellationToken cancellationToken = default)
     {
         cancellationToken.ThrowIfCancellationRequested();
-        return _roomRepository.GetByIdAsync(roomId, cancellationToken);
+        return Task.FromResult(_roomRepository.GetSnapshotById(roomId));
     }
 
     public Task SaveModerationAsync(
@@ -62,6 +62,7 @@ public sealed class InMemoryRoomModerationRepository : IRoomModerationRepository
         CancellationToken cancellationToken = default)
     {
         cancellationToken.ThrowIfCancellationRequested();
-        return _roomRepository.UpdateAsync(room, cancellationToken: cancellationToken);
+        _roomRepository.CompareAndSwapModeration(room);
+        return Task.CompletedTask;
     }
 }

@@ -57,6 +57,22 @@ public sealed class RoomProjectionReconciliationService : BackgroundService
 
             try
             {
+                await using var scope = _scopeFactory.CreateAsyncScope();
+                var repository = scope.ServiceProvider.GetRequiredService<CosmosRoomListingRepository>();
+                var cacheInvalidator = scope.ServiceProvider.GetRequiredService<IRoomListingCacheInvalidator>();
+                await repository.ReconcilePendingPublicationsAsync(cacheInvalidator, stoppingToken);
+            }
+            catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested)
+            {
+                break;
+            }
+            catch (Exception ex)
+            {
+                _logger.LogError(ex, "Room publication reconciliation pass failed; pending rooms will be retried.");
+            }
+
+            try
+            {
                 await Task.Delay(ReconciliationInterval, stoppingToken);
             }
             catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested)

@@ -87,6 +87,8 @@ public sealed class AuthWebApplicationFactory : WebApplicationFactory<Program>
             services.AddSingleton<IRoomListingSpatialSearch>(SpatialSearch);
             services.RemoveAll<IRoomListingVisibilityWriter>();
             services.AddSingleton<IRoomListingVisibilityWriter>(RoomListingRepository);
+            services.RemoveAll<IInMemoryRoomListingProjectionSink>();
+            services.AddSingleton<IInMemoryRoomListingProjectionSink>(RoomListingRepository);
             services.RemoveAll<ICampusRepository>();
             services.AddSingleton<ICampusRepository, IntegrationCampusRepository>();
 
@@ -115,9 +117,14 @@ public sealed class AuthWebApplicationFactory : WebApplicationFactory<Program>
     }
 }
 
-public sealed class InMemoryRoomListingRepository : IRoomListingRepository, IRoomListingVisibilityWriter
+public sealed class InMemoryRoomListingRepository : IRoomListingRepository, IRoomListingVisibilityWriter, IInMemoryRoomListingProjectionSink
 {
     private readonly Dictionary<string, RoomListing> _listings = new(StringComparer.Ordinal);
+
+    public RoomListing? GetById(string roomId) => _listings.TryGetValue(roomId, out var listing) ? listing : null;
+
+    public Task UpsertAsync(RoomListing listing, CancellationToken cancellationToken = default) =>
+        AddAsync(listing, cancellationToken);
 
     public Task<IReadOnlyList<string>> HideAsync(string roomId, CancellationToken cancellationToken = default)
     {
