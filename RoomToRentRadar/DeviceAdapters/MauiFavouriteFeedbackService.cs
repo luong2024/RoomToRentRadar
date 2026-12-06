@@ -91,6 +91,36 @@ public sealed class MauiFavouriteFeedbackService : IFavouriteFeedbackService, ID
         });
     }
 
+    public async Task ShowInfoAsync(string messageResourceKey, CancellationToken ct = default)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(messageResourceKey);
+
+        var message = AppResources.GetString(messageResourceKey);
+        var snackbarCts = ReplaceActiveSnackbarCts(ct);
+
+        await MainThread.InvokeOnMainThreadAsync(async () =>
+        {
+            if (Shell.Current is null || snackbarCts.IsCancellationRequested)
+            {
+                return;
+            }
+
+            var options = BuildUndoSnackbarOptions();
+            var snackbar = Snackbar.Make(
+                message,
+                duration: TimeSpan.FromSeconds(3),
+                visualOptions: options);
+
+            try
+            {
+                await snackbar.Show(snackbarCts.Token);
+            }
+            catch (OperationCanceledException)
+            {
+            }
+        });
+    }
+
     public void Dispose()
     {
         CancellationTokenSource? cts;
