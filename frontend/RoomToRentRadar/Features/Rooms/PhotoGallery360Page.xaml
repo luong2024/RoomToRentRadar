@@ -7,7 +7,7 @@
              x:Class="RoomToRentRadar.Features.Rooms.PhotoGallery360Page"
              x:DataType="rooms:PhotoGallery360PageModel"
              BackgroundColor="#121214"
-             NavigationPage.HasNavigationBar="False"
+             Shell.NavBarIsVisible="False"
              Title="Thư viện ảnh &amp; 360°">
 
     <ContentPage.Resources>
