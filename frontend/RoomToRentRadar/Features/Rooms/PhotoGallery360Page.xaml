@@ -16,7 +16,7 @@
         </ResourceDictionary>
     </ContentPage.Resources>
 
-    <Grid RowDefinitions="Auto, Auto, *">
+    <Grid RowDefinitions="Auto, Auto, Auto, *">
 
         <!-- TOP BAR: BACK BUTTON, TITLE & PRICE -->
         <Grid Grid.Row="0"
@@ -109,11 +109,48 @@
             </HorizontalStackLayout>
         </Border>
 
+        <!-- ERROR BANNER (no network / room not found) + RETRY; cached photos stay visible underneath -->
+        <Border Grid.Row="2"
+                IsVisible="{Binding HasError}"
+                Margin="16, 0, 16, 8"
+                Padding="12, 8"
+                StrokeShape="RoundRectangle 10"
+                Stroke="Transparent"
+                BackgroundColor="#4A1C1C"
+                AutomationId="GalleryErrorBanner">
+            <Grid ColumnDefinitions="*, Auto" ColumnSpacing="8">
+                <Label Text="{Binding ErrorMessage}"
+                       FontSize="13"
+                       TextColor="#FFCDD2"
+                       VerticalOptions="Center" />
+                <Button Grid.Column="1"
+                        Text="Thử lại"
+                        Command="{Binding LoadMediaCommand}"
+                        FontSize="13"
+                        HeightRequest="34"
+                        Padding="12, 0"
+                        CornerRadius="10"
+                        AutomationId="GalleryRetryButton" />
+            </Grid>
+        </Border>
+
+        <!-- LOADING INDICATOR (first load, before any cached photo is shown) -->
+        <ActivityIndicator Grid.Row="3"
+                           IsRunning="{Binding IsBusy}"
+                           IsVisible="{Binding IsBusy}"
+                           Color="{StaticResource Primary}"
+                           HorizontalOptions="Center"
+                           VerticalOptions="Start"
+                           Margin="0, 12"
+                           ZIndex="10"
+                           AutomationId="GalleryLoading" />
+
         <!-- VIEW MODE 1: PHOTO GALLERY CAROUSEL (US04 AC1, AC3, AC4) -->
-        <Grid Grid.Row="2" IsVisible="{Binding IsPhotosTabSelected}">
+        <Grid Grid.Row="3" IsVisible="{Binding IsPhotosTabSelected}">
 
             <!-- PLACEHOLDER WHEN LISTING HAS NO PHOTO (US04 AC4) -->
             <VerticalStackLayout IsVisible="{Binding IsEmptyPhotos}"
+                                 AutomationId="GalleryPlaceholder"
                                  HorizontalOptions="Center"
                                  VerticalOptions="Center"
                                  Spacing="16"
@@ -149,12 +186,13 @@
                 <!-- MAIN CAROUSEL VIEW -->
                 <Grid Grid.Row="0">
                     <CarouselView x:Name="PhotoCarousel"
+                                  AutomationId="GalleryCarousel"
                                   ItemsSource="{Binding Photos}"
                                   Position="{Binding CurrentPhotoIndex, Mode=TwoWay}"
                                   Loop="True"
                                   HorizontalScrollBarVisibility="Never">
                         <CarouselView.ItemTemplate>
-                            <DataTemplate x:DataType="x:String">
+                            <DataTemplate x:DataType="ImageSource">
                                 <Grid Padding="12">
                                     <!-- Cached Image with progressive loading (US04 AC3) -->
                                     <Image Source="{Binding .}"
@@ -222,7 +260,7 @@
                             <LinearItemsLayout Orientation="Horizontal" ItemSpacing="8" />
                         </CollectionView.ItemsLayout>
                         <CollectionView.ItemTemplate>
-                            <DataTemplate x:DataType="x:String">
+                            <DataTemplate x:DataType="ImageSource">
                                 <Border StrokeShape="RoundRectangle 8"
                                         Stroke="{StaticResource Primary}"
                                         StrokeThickness="1"
@@ -249,9 +287,10 @@
         </Grid>
 
         <!-- VIEW MODE 2: INTERACTIVE 360° VIEWER (US04 AC2) -->
-        <Grid Grid.Row="2" IsVisible="{Binding Is360TabSelected}">
+        <Grid Grid.Row="3" IsVisible="{Binding Is360TabSelected}">
             <!-- 360 PANNELLUM WEBVIEW -->
             <WebView x:Name="PanoramaWebView"
+                     AutomationId="PanoramaWebView"
                      HorizontalOptions="Fill"
                      VerticalOptions="Fill" />
         </Grid>
