@@ -532,10 +532,13 @@ public sealed class CosmosDbInitializer
         {
             ("/price", CompositePathSortOrder.Ascending), ("/price", CompositePathSortOrder.Descending),
             ("/area", CompositePathSortOrder.Ascending), ("/area", CompositePathSortOrder.Descending),
+            ("/createdAt", CompositePathSortOrder.Ascending),
             ("/createdAt", CompositePathSortOrder.Descending)
         })
         {
-            var idOrder = path == "/createdAt" ? CompositePathSortOrder.Descending : CompositePathSortOrder.Ascending;
+            var idOrder = path == "/createdAt" && order == CompositePathSortOrder.Descending
+                ? CompositePathSortOrder.Descending
+                : CompositePathSortOrder.Ascending;
             if (HasCompositeIndex(policy, path, order, "/id", idOrder)) continue;
             policy.CompositeIndexes.Add([
                 new CompositePath { Path = path, Order = order },

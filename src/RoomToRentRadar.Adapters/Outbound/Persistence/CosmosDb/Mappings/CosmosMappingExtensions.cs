@@ -22,7 +22,13 @@ public static class CosmosMappingExtensions
             verificationStatus: (VerificationStatus)doc.VerificationStatus,
             campusId: doc.CampusId,
             thumbnailUrl: doc.ThumbnailUrl,
-            createdAtUtc: doc.CreatedAtUtc);
+            createdAtUtc: doc.CreatedAtUtc,
+            landlordId: doc.LandlordId,
+            moderatedBy: doc.ModeratedBy,
+            moderatedAt: doc.ModeratedAt,
+            rejectionReason: doc.RejectionReason,
+            roomType: doc.RoomType,
+            amenities: doc.Amenities);
     }
 
     public static RoomListingDocument ToDocument(this RoomListing entity)
@@ -42,7 +48,13 @@ public static class CosmosMappingExtensions
             Location = new Microsoft.Azure.Cosmos.Spatial.Point(entity.Location.Longitude, entity.Location.Latitude),
             Status = (int)entity.Status,
             VerificationStatus = (int)entity.VerificationStatus,
+            RoomType = entity.RoomType,
+            Amenities = entity.Amenities?.ToList() ?? [],
             ThumbnailUrl = entity.ThumbnailUrl,
+            LandlordId = entity.LandlordId,
+            ModeratedBy = entity.ModeratedBy,
+            ModeratedAt = entity.ModeratedAt,
+            RejectionReason = entity.RejectionReason,
             CreatedAtUtc = entity.CreatedAtUtc
         };
     }

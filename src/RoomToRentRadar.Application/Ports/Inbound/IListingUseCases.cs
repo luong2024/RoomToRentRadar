@@ -21,7 +21,8 @@ public sealed record ListingWriteRequest(
     IReadOnlyList<ListingImageUpload> Photos,
     IReadOnlyList<string>? ImageUrlsToRetain = null,
     double? Latitude = null,
-    double? Longitude = null);
+    double? Longitude = null,
+    string? CampusId = null);
 
 public sealed record ListingWriteResult(string ListingId, string Status, IReadOnlyList<string> ImageUrls, GeoLocation? Location = null);
 

@@ -2,10 +2,12 @@ namespace RoomToRentRadar.Domain.Entities;
 
 using RoomToRentRadar.Domain.Enums;
 using RoomToRentRadar.Domain.ValueObjects;
+using DetailRoomStatus = RoomToRentRadar.Domain.Entities.RoomStatus;
 using ListingRoomStatus = RoomToRentRadar.Domain.Enums.RoomStatus;
 
 /// <summary>
-/// Represents a rental room listing in the system.
+/// Represents a rental room listing projection in the system.
+/// Moderation rules are owned exclusively by <see cref="Room"/>; this projection mirrors state derived from <see cref="Room"/>.
 /// </summary>
 public sealed class RoomListing
 {
@@ -19,8 +21,14 @@ public sealed class RoomListing
     public ListingRoomStatus Status { get; private set; }
     public VerificationStatus VerificationStatus { get; private set; }
     public string CampusId { get; private set; }
+    public string? RoomType { get; private set; }
+    public IReadOnlyList<string> Amenities { get; private set; }
     public string? ThumbnailUrl { get; private set; }
     public DateTime CreatedAtUtc { get; }
+    public Guid? LandlordId { get; private set; }
+    public Guid? ModeratedBy { get; private set; }
+    public DateTimeOffset? ModeratedAt { get; private set; }
+    public string? RejectionReason { get; private set; }
 
     /// <summary>
     /// Business rule (AC4): Only listings with status Available and Verified are displayed to students.
@@ -39,7 +47,13 @@ public sealed class RoomListing
         VerificationStatus verificationStatus,
         string campusId,
         string? thumbnailUrl = null,
-        DateTime? createdAtUtc = null)
+        DateTime? createdAtUtc = null,
+        Guid? landlordId = null,
+        Guid? moderatedBy = null,
+        DateTimeOffset? moderatedAt = null,
+        string? rejectionReason = null,
+        string? roomType = null,
+        IEnumerable<string>? amenities = null)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(id);
         ArgumentException.ThrowIfNullOrWhiteSpace(title);
@@ -61,8 +75,141 @@ public sealed class RoomListing
         Status = status;
         VerificationStatus = verificationStatus;
         CampusId = campusId;
+        RoomType = NormalizeRoomType(roomType);
+        Amenities = NormalizeAmenities(amenities);
         ThumbnailUrl = thumbnailUrl;
         CreatedAtUtc = createdAtUtc ?? DateTime.UtcNow;
+        LandlordId = landlordId;
+        ModeratedBy = moderatedBy;
+        ModeratedAt = moderatedAt;
+        RejectionReason = rejectionReason;
+    }
+
+    /// <summary>
+    /// Validates all required fields needed to create a public <see cref="RoomListing"/> projection from a <see cref="Room"/>.
+    /// Returns an empty dictionary when eligible.
+    /// </summary>
+    public static IReadOnlyDictionary<string, string[]> GetPublishEligibilityErrors(Room room)
+    {
+        ArgumentNullException.ThrowIfNull(room);
+
+        var errors = new Dictionary<string, string[]>(StringComparer.Ordinal);
+        if (string.IsNullOrWhiteSpace(room.Id))
+        {
+            errors["id"] = ["Room identifier is required before approval."];
+        }
+
+        if (string.IsNullOrWhiteSpace(room.CampusId))
+        {
+            errors["campusId"] = ["Room must belong to a campus before it can be approved and published."];
+        }
+
+        if (string.IsNullOrWhiteSpace(room.Title))
+        {
+            errors["title"] = ["Room title is required before approval."];
+        }
+
+        if (string.IsNullOrWhiteSpace(room.Address))
+        {
+            errors["address"] = ["Room address is required before approval."];
+        }
+
+        if (room.Price <= 0m)
+        {
+            errors["price"] = ["Room monthly rent must be greater than zero before approval."];
+        }
+
+        if (!double.IsFinite(room.Area) || room.Area <= 0.0)
+        {
+            errors["area"] = ["Room area must be a finite number greater than zero before approval."];
+        }
+
+        if (room.GetLocation() is null)
+        {
+            errors["coordinates"] = ["Room must have valid latitude and longitude coordinates before it can be approved and published."];
+        }
+
+        return errors;
+    }
+
+    public static RoomListing? TryCreateFromRoom(Room room)
+    {
+        ArgumentNullException.ThrowIfNull(room);
+
+        if (GetPublishEligibilityErrors(room).Count > 0 || room.GetLocation() is not { } location)
+        {
+            return null;
+        }
+
+        var (listingStatus, verificationStatus) = MapProjectionState(room);
+
+        return new RoomListing(
+            id: room.Id.Trim(),
+            title: room.Title.Trim(),
+            description: room.Description ?? string.Empty,
+            monthlyRent: new Money(room.Price, "VND"),
+            areaSquareMeters: room.Area,
+            address: room.Address.Trim(),
+            location: location,
+            status: listingStatus,
+            verificationStatus: verificationStatus,
+            campusId: room.CampusId.Trim(),
+            thumbnailUrl: room.ThumbnailUrl ?? room.ImageUrls?.FirstOrDefault(),
+            createdAtUtc: room.CreatedAt != default ? room.CreatedAt : DateTime.UtcNow,
+            landlordId: room.LandlordId,
+            moderatedBy: room.ModeratedBy,
+            moderatedAt: room.ModeratedAt,
+            rejectionReason: room.RejectionReason,
+            roomType: room.RoomType,
+            amenities: room.Amenities);
+    }
+
+    public void SyncFromRoom(Room room)
+    {
+        ArgumentNullException.ThrowIfNull(room);
+
+        var (listingStatus, verificationStatus) = MapProjectionState(room);
+
+        if (!string.IsNullOrWhiteSpace(room.Title))
+        {
+            Title = room.Title.Trim();
+        }
+
+        Description = room.Description ?? string.Empty;
+        if (room.Price > 0m)
+        {
+            MonthlyRent = new Money(room.Price, MonthlyRent.Currency);
+        }
+
+        if (double.IsFinite(room.Area) && room.Area > 0.0)
+        {
+            AreaSquareMeters = room.Area;
+        }
+
+        if (!string.IsNullOrWhiteSpace(room.Address))
+        {
+            Address = room.Address.Trim();
+        }
+
+        if (room.GetLocation() is { } location)
+        {
+            Location = location;
+        }
+
+        if (!string.IsNullOrWhiteSpace(room.CampusId))
+        {
+            CampusId = room.CampusId.Trim();
+        }
+
+        RoomType = NormalizeRoomType(room.RoomType);
+        Amenities = NormalizeAmenities(room.Amenities);
+        ThumbnailUrl = room.ThumbnailUrl ?? room.ImageUrls?.FirstOrDefault();
+        LandlordId = room.LandlordId;
+        Status = listingStatus;
+        VerificationStatus = verificationStatus;
+        ModeratedBy = room.ModeratedBy;
+        ModeratedAt = room.ModeratedAt;
+        RejectionReason = room.RejectionReason;
     }
 
     public void UpdateStatus(ListingRoomStatus newStatus)
@@ -74,4 +221,35 @@ public sealed class RoomListing
     {
         VerificationStatus = newStatus;
     }
+
+    private static (ListingRoomStatus Status, VerificationStatus VerificationStatus) MapProjectionState(Room room)
+    {
+        var verificationStatus = room.ModerationStatus switch
+        {
+            ModerationStatus.Approved when room.IsVerified => VerificationStatus.Verified,
+            ModerationStatus.Rejected => VerificationStatus.Rejected,
+            ModerationStatus.Unpublished => VerificationStatus.Unverified,
+            _ => VerificationStatus.Pending
+        };
+
+        var listingStatus = room.IsDisplayable
+            ? ListingRoomStatus.Available
+            : room.Status == DetailRoomStatus.Rented
+                ? ListingRoomStatus.Occupied
+                : ListingRoomStatus.Hidden;
+
+        return (listingStatus, verificationStatus);
+    }
+
+    private static string? NormalizeRoomType(string? roomType) =>
+        string.IsNullOrWhiteSpace(roomType) ? null : roomType.Trim();
+
+    private static IReadOnlyList<string> NormalizeAmenities(IEnumerable<string>? amenities) =>
+        amenities is null
+            ? Array.Empty<string>()
+            : amenities
+                .Where(a => !string.IsNullOrWhiteSpace(a))
+                .Select(a => a.Trim())
+                .Distinct(StringComparer.OrdinalIgnoreCase)
+                .ToList();
 }

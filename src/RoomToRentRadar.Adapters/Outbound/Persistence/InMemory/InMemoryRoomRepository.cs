@@ -3,13 +3,19 @@ using RoomToRentRadar.Application.DTOs;
 using RoomToRentRadar.Application.Exceptions;
 using RoomToRentRadar.Application.Ports.Outbound;
 using RoomToRentRadar.Domain.Entities;
+using RoomToRentRadar.Domain.Enums;
 using RoomToRentRadar.Domain.ValueObjects;
+using DetailRoomStatus = RoomToRentRadar.Domain.Entities.RoomStatus;
 
 namespace RoomToRentRadar.Adapters.Outbound.Persistence.InMemory;
 
 public class InMemoryRoomRepository : IRoomRepository
 {
     private readonly ConcurrentDictionary<string, Room> _rooms = new(StringComparer.OrdinalIgnoreCase);
+    private readonly Dictionary<string, long> _projectionVersions = new(StringComparer.OrdinalIgnoreCase);
+    private readonly Dictionary<(string RoomId, Guid SyncId), long> _syncSequences = new();
+    private readonly object _mutationLock = new();
+    private long _etagSequence;
 
     public InMemoryRoomRepository()
     {
@@ -19,14 +25,168 @@ public class InMemoryRoomRepository : IRoomRepository
     {
         foreach (var room in initialRooms)
         {
-            _rooms[room.Id] = room;
+            Upsert(room);
         }
     }
 
     public void Upsert(Room room)
     {
         ArgumentNullException.ThrowIfNull(room);
-        _rooms[room.Id] = room;
+        lock (_mutationLock)
+        {
+            var etag = NextEtag();
+            var stored = Clone(room);
+            stored.ConcurrencyToken = etag;
+            _rooms[stored.Id] = stored;
+            room.ConcurrencyToken = etag;
+        }
+    }
+
+    internal IReadOnlyList<Room> GetAllSnapshot()
+    {
+        lock (_mutationLock)
+        {
+            return _rooms.Values.Select(Clone).ToList();
+        }
+    }
+
+    internal Room? GetSnapshotById(string roomId)
+    {
+        if (string.IsNullOrWhiteSpace(roomId))
+        {
+            return null;
+        }
+
+        lock (_mutationLock)
+        {
+            return _rooms.TryGetValue(roomId.Trim(), out var existing) ? Clone(existing) : null;
+        }
+    }
+
+    internal void CompareAndSwapModeration(Room room)
+    {
+        ArgumentNullException.ThrowIfNull(room);
+        if (string.IsNullOrWhiteSpace(room.Id))
+        {
+            throw new ArgumentException("Room ID is required.", nameof(room));
+        }
+
+        lock (_mutationLock)
+        {
+            var key = room.Id.Trim();
+            if (!_rooms.TryGetValue(key, out var existing))
+            {
+                throw new NotFoundException($"Room '{room.Id}' was not found.");
+            }
+
+            if (string.IsNullOrWhiteSpace(room.ConcurrencyToken) ||
+                !string.Equals(existing.ConcurrencyToken, room.ConcurrencyToken, StringComparison.Ordinal))
+            {
+                throw new ConcurrencyConflictException(
+                    $"Room '{room.Id}' was modified concurrently. Please refresh and retry.");
+            }
+
+            var newEtag = NextEtag();
+            var syncId = room.ModerationStatus is ModerationStatus.Approved or ModerationStatus.Rejected
+                ? Guid.NewGuid()
+                : (Guid?)null;
+
+            var updated = Clone(room);
+            updated.Id = existing.Id;
+            updated.Latitude = existing.Latitude;
+            updated.Longitude = existing.Longitude;
+            updated.ConcurrencyToken = newEtag;
+            updated.PendingSyncId = syncId;
+
+            _rooms[existing.Id] = updated;
+            room.ConcurrencyToken = newEtag;
+            room.PendingSyncId = syncId;
+        }
+    }
+
+    internal bool TryCompleteModerationSync(string roomId, Guid syncId)
+    {
+        if (string.IsNullOrWhiteSpace(roomId) || syncId == Guid.Empty)
+        {
+            return false;
+        }
+
+        lock (_mutationLock)
+        {
+            if (!_rooms.TryGetValue(roomId.Trim(), out var existing) || existing.PendingSyncId != syncId)
+            {
+                return false;
+            }
+
+            existing.PendingSyncId = null;
+            return true;
+        }
+    }
+
+    internal long GetProjectionVersion(string roomId)
+    {
+        if (string.IsNullOrWhiteSpace(roomId))
+        {
+            return 0;
+        }
+
+        lock (_mutationLock)
+        {
+            return _projectionVersions.TryGetValue(roomId.Trim(), out var version) ? version : 0;
+        }
+    }
+
+    internal long GetOrAllocateSyncSequence(string roomId, Guid? syncId)
+    {
+        var key = roomId.Trim();
+        lock (_mutationLock)
+        {
+            if (syncId.HasValue && _syncSequences.TryGetValue((key.ToLowerInvariant(), syncId.Value), out var existingSeq))
+            {
+                return existingSeq;
+            }
+
+            var current = _projectionVersions.TryGetValue(key, out var v) ? v : 0;
+            var next = current + 1;
+            if (syncId.HasValue)
+            {
+                _syncSequences[(key.ToLowerInvariant(), syncId.Value)] = next;
+            }
+            return next;
+        }
+    }
+
+    internal bool TryStampProjectionVersion(string roomId, Guid? syncId, long sequence)
+    {
+        if (string.IsNullOrWhiteSpace(roomId))
+        {
+            return false;
+        }
+
+        var key = roomId.Trim();
+        lock (_mutationLock)
+        {
+            if (!_rooms.TryGetValue(key, out var existing) ||
+                !existing.IsDisplayable ||
+                existing.ModerationStatus != ModerationStatus.Approved)
+            {
+                return false;
+            }
+
+            if (syncId.HasValue && existing.PendingSyncId != syncId.Value)
+            {
+                return false;
+            }
+
+            var current = _projectionVersions.TryGetValue(key, out var v) ? v : 0;
+            if (sequence < current)
+            {
+                return false;
+            }
+
+            _projectionVersions[key] = sequence;
+            return true;
+        }
     }
 
     public bool Remove(string id)
@@ -36,39 +196,74 @@ public class InMemoryRoomRepository : IRoomRepository
             return false;
         }
 
-        return _rooms.TryRemove(id.Trim(), out _);
+        lock (_mutationLock)
+        {
+            return _rooms.TryRemove(id.Trim(), out _);
+        }
     }
 
     public Task<Room> CreateAsync(Room room, CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(room);
         _ = GeoLocation.FromOptional(room.Latitude, room.Longitude);
-        if (!_rooms.TryAdd(room.Id, room))
+        lock (_mutationLock)
         {
-            throw new InvalidOperationException($"A room with id '{room.Id}' already exists.");
+            if (_rooms.ContainsKey(room.Id))
+            {
+                throw new InvalidOperationException($"A room with id '{room.Id}' already exists.");
+            }
+
+            var etag = NextEtag();
+            var stored = Clone(room);
+            stored.ConcurrencyToken = etag;
+            _rooms[stored.Id] = stored;
+            room.ConcurrencyToken = etag;
+            return Task.FromResult(Clone(stored));
         }
-        return Task.FromResult(room);
     }
 
     public Task UpdateAsync(Room room, GeoLocation? locationUpdate = null, CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(room);
-        if (!_rooms.TryGetValue(room.Id, out var existing))
+        lock (_mutationLock)
         {
-            throw new NotFoundException($"Room '{room.Id}' was not found.");
-        }
-        if (locationUpdate is { } location)
-        {
-            room.SetLocation(location);
-        }
-        else
-        {
-            room.Latitude = existing.Latitude;
-            room.Longitude = existing.Longitude;
-        }
+            if (!_rooms.TryGetValue(room.Id, out var existing))
+            {
+                throw new NotFoundException($"Room '{room.Id}' was not found.");
+            }
 
-        _rooms[room.Id] = room;
-        return Task.CompletedTask;
+            if (!string.IsNullOrWhiteSpace(room.ConcurrencyToken) &&
+                !string.Equals(existing.ConcurrencyToken, room.ConcurrencyToken, StringComparison.Ordinal))
+            {
+                throw new ConcurrencyConflictException("The listing was changed by another request. Reload it and retry.");
+            }
+
+            var stored = Clone(room);
+            if (locationUpdate is { } location)
+            {
+                stored.SetLocation(location);
+                room.SetLocation(location);
+            }
+            else
+            {
+                stored.Latitude = existing.Latitude;
+                stored.Longitude = existing.Longitude;
+                room.Latitude = existing.Latitude;
+                room.Longitude = existing.Longitude;
+            }
+
+            var newEtag = NextEtag();
+            stored.ConcurrencyToken = newEtag;
+            // Landlord edit/unpublish supersedes any prior publication sync intent.
+            stored.PendingSyncId = stored.Status == DetailRoomStatus.Pending && !stored.IsVerified
+                ? Guid.NewGuid()
+                : null;
+
+            _rooms[stored.Id] = stored;
+            room.ConcurrencyToken = newEtag;
+            room.PendingSyncId = stored.PendingSyncId;
+            return Task.CompletedTask;
+        }
     }
 
     public Task<Room?> GetByIdAsync(string id, CancellationToken cancellationToken = default)
@@ -78,8 +273,11 @@ public class InMemoryRoomRepository : IRoomRepository
             return Task.FromResult<Room?>(null);
         }
 
-        _rooms.TryGetValue(id.Trim(), out var room);
-        return Task.FromResult(room);
+        lock (_mutationLock)
+        {
+            _rooms.TryGetValue(id.Trim(), out var room);
+            return Task.FromResult(room);
+        }
     }
 
     public Task<bool> AssignLandlordAsync(string roomId, Guid landlordId, CancellationToken cancellationToken = default)
@@ -89,13 +287,17 @@ public class InMemoryRoomRepository : IRoomRepository
             return Task.FromResult(false);
         }
 
-        if (!_rooms.TryGetValue(roomId.Trim(), out var room))
+        lock (_mutationLock)
         {
-            return Task.FromResult(false);
-        }
+            if (!_rooms.TryGetValue(roomId.Trim(), out var room))
+            {
+                return Task.FromResult(false);
+            }
 
-        room.LandlordId = landlordId;
-        return Task.FromResult(true);
+            room.LandlordId = landlordId;
+            room.ConcurrencyToken = NextEtag();
+            return Task.FromResult(true);
+        }
     }
 
     public Task<IReadOnlyList<Room>> GetByIdsAsync(IReadOnlyCollection<string> ids, CancellationToken cancellationToken = default)
@@ -105,24 +307,66 @@ public class InMemoryRoomRepository : IRoomRepository
             return Task.FromResult<IReadOnlyList<Room>>(Array.Empty<Room>());
         }
 
-        var results = new List<Room>();
-        var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-
-        foreach (var rawId in ids)
+        lock (_mutationLock)
         {
-            if (string.IsNullOrWhiteSpace(rawId))
+            var results = new List<Room>();
+            var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+
+            foreach (var rawId in ids)
             {
-                continue;
+                if (string.IsNullOrWhiteSpace(rawId))
+                {
+                    continue;
+                }
+
+                var trimmed = rawId.Trim();
+                if (seen.Add(trimmed) && _rooms.TryGetValue(trimmed, out var room))
+                {
+                    results.Add(Clone(room));
+                }
             }
 
-            var trimmed = rawId.Trim();
-            if (seen.Add(trimmed) && _rooms.TryGetValue(trimmed, out var room))
-            {
-                results.Add(room);
-            }
+            return Task.FromResult<IReadOnlyList<Room>>(results);
         }
+    }
 
-        return Task.FromResult<IReadOnlyList<Room>>(results);
+    private string NextEtag() => $"etag-{Interlocked.Increment(ref _etagSequence)}";
+
+    internal static Room Clone(Room source)
+    {
+        var copy = new Room
+        {
+            Id = source.Id,
+            CampusId = source.CampusId,
+            Title = source.Title,
+            Description = source.Description,
+            Price = source.Price,
+            Area = source.Area,
+            Address = source.Address,
+            ThumbnailUrl = source.ThumbnailUrl,
+            ImageUrls = source.ImageUrls?.ToList() ?? [],
+            IsVerified = source.IsVerified,
+            Status = source.Status,
+            ModerationStatus = source.ModerationStatus,
+            ModeratedBy = source.ModeratedBy,
+            ModeratedAt = source.ModeratedAt,
+            RejectionReason = source.RejectionReason,
+            Deposit = source.Deposit,
+            RoomType = source.RoomType,
+            Bedrooms = source.Bedrooms,
+            Bathrooms = source.Bathrooms,
+            Amenities = source.Amenities?.ToList() ?? [],
+            HouseRules = source.HouseRules?.ToList() ?? [],
+            LandlordId = source.LandlordId,
+            LandlordPhone = source.LandlordPhone,
+            ConcurrencyToken = source.ConcurrencyToken,
+            PendingSyncId = source.PendingSyncId,
+            LastUpdatedDate = source.LastUpdatedDate,
+            Latitude = source.Latitude,
+            Longitude = source.Longitude,
+            CreatedAt = source.CreatedAt
+        };
+        return copy;
     }
 
     public Task<IReadOnlyList<Room>> GetSimilarRoomsAsync(string roomId, decimal price, double area, CancellationToken cancellationToken = default)
@@ -132,9 +376,9 @@ public class InMemoryRoomRepository : IRoomRepository
         var minArea = area * 0.7;
         var maxArea = area * 1.3;
 
-        var similar = _rooms.Values
+        var similar = GetAllSnapshot()
             .Where(r => !string.Equals(r.Id, roomId, StringComparison.OrdinalIgnoreCase) &&
-                        r.Status == RoomStatus.Available &&
+                        r.Status == DetailRoomStatus.Available &&
                         r.IsVerified &&
                         r.Price >= minPrice && r.Price <= maxPrice &&
                         r.Area >= minArea && r.Area <= maxArea)
@@ -168,7 +412,7 @@ public class InMemoryRoomRepository : IRoomRepository
     private IEnumerable<Room> ApplyFilters(SearchRoomsQuery query)
     {
         // 1. Lọc Available và Verified (AC4)
-        var filtered = _rooms.Values.Where(r => r.Status == RoomStatus.Available && r.IsVerified);
+        var filtered = GetAllSnapshot().Where(r => r.Status == DetailRoomStatus.Available && r.IsVerified);
 
         // 1b. Lọc theo CampusId (nếu có)
         if (!string.IsNullOrWhiteSpace(query.CampusId))
