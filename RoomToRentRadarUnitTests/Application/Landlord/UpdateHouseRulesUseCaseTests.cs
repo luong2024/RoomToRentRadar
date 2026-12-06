@@ -86,6 +86,7 @@ public class UpdateHouseRulesUseCaseTests
             Assert.That(result.SmokingAllowed, Is.False);
             Assert.That(result.OtherRules, Is.EqualTo("Keep common hallway clean"));
             Assert.That(_room.HouseRuleHistory, Has.Count.EqualTo(1));
+            Assert.That(_unitOfWork.Executions, Is.EqualTo(1));
         });
 
         await _rooms.Received(1).UpdateAsync(_room, Arg.Any<CancellationToken>());
@@ -120,11 +121,11 @@ public class UpdateHouseRulesUseCaseTests
         _rooms.GetOwnedByIdAsync("room-1", "other-landlord", Arg.Any<CancellationToken>())
             .Returns((Room?)null);
 
-        var ex = Assert.ThrowsAsync<EntityNotFoundException>(async () =>
-            await _useCase.ExecuteAsync(
-                new UpdateHouseRulesCommand("other-landlord", "room-1", ValidRequest())));
-
-        Assert.That(ex!.ErrorCode, Is.EqualTo(ProblemCodes.RoomNotFound));
+        await Assert.ThatAsync(
+            async () => await _useCase.ExecuteAsync(
+                new UpdateHouseRulesCommand("other-landlord", "room-1", ValidRequest())),
+            Throws.TypeOf<EntityNotFoundException>()
+                .With.Property(nameof(EntityNotFoundException.ErrorCode)).EqualTo(ProblemCodes.RoomNotFound));
         await _rooms.DidNotReceive().UpdateAsync(Arg.Any<Room>(), Arg.Any<CancellationToken>());
     }
 
@@ -132,17 +133,19 @@ public class UpdateHouseRulesUseCaseTests
     [TestCase("   ", "room-1")]
     [TestCase("landlord-1", "")]
     [TestCase("landlord-1", "   ")]
-    public void ExecuteAsync_BlankIdentifiers_ThrowsDomainValidationException(string landlordId, string roomId)
+    public async Task ExecuteAsync_BlankIdentifiers_ThrowsDomainValidationException(string landlordId, string roomId)
     {
-        Assert.ThrowsAsync<DomainValidationException>(async () =>
-            await _useCase.ExecuteAsync(new UpdateHouseRulesCommand(landlordId, roomId, ValidRequest())));
+        await Assert.ThatAsync(
+            async () => await _useCase.ExecuteAsync(new UpdateHouseRulesCommand(landlordId, roomId, ValidRequest())),
+            Throws.TypeOf<DomainValidationException>());
     }
 
     [Test]
-    public void ExecuteAsync_NullRules_ThrowsDomainValidationException()
+    public async Task ExecuteAsync_NullRules_ThrowsDomainValidationException()
     {
-        Assert.ThrowsAsync<DomainValidationException>(async () =>
-            await _useCase.ExecuteAsync(new UpdateHouseRulesCommand("landlord-1", "room-1", null!)));
+        await Assert.ThatAsync(
+            async () => await _useCase.ExecuteAsync(new UpdateHouseRulesCommand("landlord-1", "room-1", null!)),
+            Throws.TypeOf<DomainValidationException>());
     }
 
     [TestCase("25:00")]
@@ -150,57 +153,63 @@ public class UpdateHouseRulesUseCaseTests
     [TestCase("invalid")]
     public async Task ExecuteAsync_InvalidTimeFormat_ThrowsDomainValidationException(string badTime)
     {
-        Assert.ThrowsAsync<DomainValidationException>(async () =>
-            await _useCase.ExecuteAsync(
-                new UpdateHouseRulesCommand("landlord-1", "room-1", ValidRequest(quietHoursStart: badTime))));
+        await Assert.ThatAsync(
+            async () => await _useCase.ExecuteAsync(
+                new UpdateHouseRulesCommand("landlord-1", "room-1", ValidRequest(quietHoursStart: badTime))),
+            Throws.TypeOf<DomainValidationException>());
 
         await _rooms.DidNotReceive().UpdateAsync(Arg.Any<Room>(), Arg.Any<CancellationToken>());
     }
 
     [Test]
-    public void ExecuteAsync_OverlongTextFields_ThrowsDomainValidationException()
+    public async Task ExecuteAsync_OverlongTextFields_ThrowsDomainValidationException()
     {
-        Assert.ThrowsAsync<DomainValidationException>(async () =>
-            await _useCase.ExecuteAsync(
+        await Assert.ThatAsync(
+            async () => await _useCase.ExecuteAsync(
                 new UpdateHouseRulesCommand(
                     "landlord-1",
                     "room-1",
-                    ValidRequest(guestPolicyNote: new string('a', 201)))));
+                    ValidRequest(guestPolicyNote: new string('a', 201)))),
+            Throws.TypeOf<DomainValidationException>());
 
-        Assert.ThrowsAsync<DomainValidationException>(async () =>
-            await _useCase.ExecuteAsync(
+        await Assert.ThatAsync(
+            async () => await _useCase.ExecuteAsync(
                 new UpdateHouseRulesCommand(
                     "landlord-1",
                     "room-1",
-                    ValidRequest(parkingRules: new string('b', 301)))));
+                    ValidRequest(parkingRules: new string('b', 301)))),
+            Throws.TypeOf<DomainValidationException>());
 
-        Assert.ThrowsAsync<DomainValidationException>(async () =>
-            await _useCase.ExecuteAsync(
+        await Assert.ThatAsync(
+            async () => await _useCase.ExecuteAsync(
                 new UpdateHouseRulesCommand(
                     "landlord-1",
                     "room-1",
-                    ValidRequest(otherRules: new string('c', 1001)))));
+                    ValidRequest(otherRules: new string('c', 1001)))),
+            Throws.TypeOf<DomainValidationException>());
     }
 
     [Test]
-    public void ExecuteAsync_UnrecognizedEnumValue_ThrowsDomainValidationException()
+    public async Task ExecuteAsync_UnrecognizedEnumValue_ThrowsDomainValidationException()
     {
-        Assert.ThrowsAsync<DomainValidationException>(async () =>
-            await _useCase.ExecuteAsync(
+        await Assert.ThatAsync(
+            async () => await _useCase.ExecuteAsync(
                 new UpdateHouseRulesCommand(
                     "landlord-1",
                     "room-1",
-                    ValidRequest(guestPolicy: (GuestPolicy)999))));
+                    ValidRequest(guestPolicy: (GuestPolicy)999))),
+            Throws.TypeOf<DomainValidationException>());
     }
 
     [Test]
-    public void ExecuteAsync_RepositoryConcurrencyConflict_PropagatesConcurrencyConflictException()
+    public async Task ExecuteAsync_RepositoryConcurrencyConflict_PropagatesConcurrencyConflictException()
     {
         _rooms.UpdateAsync(Arg.Any<Room>(), Arg.Any<CancellationToken>())
             .Returns<Task>(_ => throw new ConcurrencyConflictException("Version mismatch"));
 
-        Assert.ThrowsAsync<ConcurrencyConflictException>(async () =>
-            await _useCase.ExecuteAsync(
-                new UpdateHouseRulesCommand("landlord-1", "room-1", ValidRequest())));
+        await Assert.ThatAsync(
+            async () => await _useCase.ExecuteAsync(
+                new UpdateHouseRulesCommand("landlord-1", "room-1", ValidRequest())),
+            Throws.TypeOf<ConcurrencyConflictException>());
     }
 }

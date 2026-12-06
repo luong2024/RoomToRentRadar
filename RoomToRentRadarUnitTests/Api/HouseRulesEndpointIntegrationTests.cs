@@ -250,5 +250,79 @@ public class HouseRulesEndpointIntegrationTests
 
         Assert.That(putResp.StatusCode, Is.EqualTo(HttpStatusCode.BadRequest));
         Assert.That(putResp.Content.Headers.ContentType?.MediaType, Is.EqualTo("application/problem+json"));
+
+        using var problem = JsonDocument.Parse(await putResp.Content.ReadAsStringAsync());
+        Assert.That(problem.RootElement.GetProperty("errorCode").GetString(), Is.EqualTo("INVALID_TIME_FORMAT"));
+    }
+
+    [Test]
+    public async Task UpdateHouseRules_MissingRequiredBooleans_Returns400BadRequest()
+    {
+        _client.DefaultRequestHeaders.Authorization =
+            new AuthenticationHeaderValue("Bearer", GenerateJwt(_landlordId, "Landlord"));
+
+        using var content = new StringContent(
+            """{"guestPolicy":"Allowed","cookingPolicy":"Allowed"}""",
+            Encoding.UTF8,
+            "application/json");
+        var putResp = await _client.PutAsync($"/api/landlord/rooms/{RoomId}/house-rules", content);
+
+        Assert.That(putResp.StatusCode, Is.EqualTo(HttpStatusCode.BadRequest));
+    }
+
+    [Test]
+    public async Task UpdateHouseRules_InvalidEnumValueInJson_Returns400BadRequest()
+    {
+        _client.DefaultRequestHeaders.Authorization =
+            new AuthenticationHeaderValue("Bearer", GenerateJwt(_landlordId, "Landlord"));
+
+        using var content = new StringContent(
+            """{"guestPolicy":"Bogus","cookingPolicy":"Allowed","parkingAvailable":true,"petsAllowed":false,"smokingAllowed":false}""",
+            Encoding.UTF8,
+            "application/json");
+        var putResp = await _client.PutAsync($"/api/landlord/rooms/{RoomId}/house-rules", content);
+
+        Assert.That(putResp.StatusCode, Is.EqualTo(HttpStatusCode.BadRequest));
+    }
+
+    [Test]
+    public async Task ListHouseRulesVersions_NoRulesDeclared_Returns200EmptyArray()
+    {
+        _client.DefaultRequestHeaders.Authorization =
+            new AuthenticationHeaderValue("Bearer", GenerateJwt(_landlordId, "Landlord"));
+
+        var getResp = await _client.GetAsync($"/api/landlord/rooms/{RoomId}/house-rules/versions");
+
+        Assert.That(getResp.StatusCode, Is.EqualTo(HttpStatusCode.OK));
+        var versions = await getResp.Content.ReadFromJsonAsync<List<HouseRulesDto>>(JsonOptions);
+        Assert.That(versions, Is.Empty);
+    }
+
+    [Test]
+    public async Task UpdateHouseRules_ConcurrencyConflict_Returns409ProblemDetails()
+    {
+        var conflictRepo = Substitute.For<IRoomRepository>();
+        var room = AppTestData.NewRoom(RoomId, landlordId: _landlordId, status: ListingStatus.Available, version: 1);
+        conflictRepo.GetOwnedByIdAsync(RoomId, _landlordId, Arg.Any<CancellationToken>()).Returns(room);
+        conflictRepo.UpdateAsync(Arg.Any<Room>(), Arg.Any<CancellationToken>())
+            .Returns<Task>(_ => throw new RoomToRentRadar.Domain.Exceptions.ConcurrencyConflictException("Version mismatch"));
+
+        using var conflictFactory = _factory.WithWebHostBuilder(builder =>
+            builder.ConfigureServices(services =>
+                services.AddScoped<IRoomRepository>(_ => conflictRepo)));
+        using var conflictClient = conflictFactory.CreateClient();
+        conflictClient.DefaultRequestHeaders.Authorization =
+            new AuthenticationHeaderValue("Bearer", GenerateJwt(_landlordId, "Landlord"));
+
+        var putResp = await conflictClient.PutAsJsonAsync(
+            $"/api/landlord/rooms/{RoomId}/house-rules",
+            SampleRules(),
+            JsonOptions);
+
+        Assert.That(putResp.StatusCode, Is.EqualTo(HttpStatusCode.Conflict));
+        Assert.That(putResp.Content.Headers.ContentType?.MediaType, Is.EqualTo("application/problem+json"));
+
+        using var problem = JsonDocument.Parse(await putResp.Content.ReadAsStringAsync());
+        Assert.That(problem.RootElement.GetProperty("errorCode").GetString(), Is.EqualTo("CONCURRENCY_CONFLICT"));
     }
 }

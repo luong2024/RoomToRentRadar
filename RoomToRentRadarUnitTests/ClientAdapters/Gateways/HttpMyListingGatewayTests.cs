@@ -589,7 +589,7 @@ public class HttpMyListingGatewayTests
     }
 
     [Test]
-    public void UpdateHouseRulesAsync_Server404_ThrowsApiException()
+    public async Task UpdateHouseRulesAsync_Server404_ThrowsApiException()
     {
         var (gateway, _, client) = Create(_ => Problem(HttpStatusCode.NotFound, "ROOM_NOT_FOUND"));
         using var _ = client;
@@ -601,11 +601,49 @@ public class HttpMyListingGatewayTests
             ParkingAvailable: true, null,
             PetsAllowed: false, SmokingAllowed: false, null);
 
-        var ex = Assert.ThrowsAsync<ApiException>(async () =>
-            await gateway.UpdateHouseRulesAsync("missing-room", request));
+        await Assert.ThatAsync(
+            async () => await gateway.UpdateHouseRulesAsync("missing-room", request),
+            Throws.TypeOf<ApiException>()
+                .With.Property(nameof(ApiException.StatusCode)).EqualTo(HttpStatusCode.NotFound)
+                .And.Property(nameof(ApiException.ErrorCode)).EqualTo("ROOM_NOT_FOUND"));
+    }
 
-        Assert.That(ex!.StatusCode, Is.EqualTo(HttpStatusCode.NotFound));
-        Assert.That(ex.ErrorCode, Is.EqualTo("ROOM_NOT_FOUND"));
+    [Test]
+    public async Task ListHouseRulesVersionsAsync_Server404_ThrowsApiException()
+    {
+        var (gateway, _, client) = Create(_ => Problem(HttpStatusCode.NotFound, "ROOM_NOT_FOUND"));
+        using var _ = client;
+
+        await Assert.ThatAsync(
+            async () => await gateway.ListHouseRulesVersionsAsync("missing-room"),
+            Throws.TypeOf<ApiException>()
+                .With.Property(nameof(ApiException.StatusCode)).EqualTo(HttpStatusCode.NotFound)
+                .And.Property(nameof(ApiException.ErrorCode)).EqualTo("ROOM_NOT_FOUND"));
+    }
+
+    [TestCase("")]
+    [TestCase("   ")]
+    public async Task HouseRulesOperations_BlankRoomId_ThrowsArgumentExceptionWithoutNetworkCall(string blankRoomId)
+    {
+        var (gateway, stub, client) = Create(_ => new HttpResponseMessage(HttpStatusCode.OK));
+        using var _ = client;
+
+        var request = new UpdateHouseRulesRequest(
+            null, null, null,
+            GuestPolicy.Allowed, null,
+            CookingPolicy.Allowed,
+            ParkingAvailable: true, null,
+            PetsAllowed: false, SmokingAllowed: false, null);
+
+        await Assert.ThatAsync(
+            async () => await gateway.UpdateHouseRulesAsync(blankRoomId, request),
+            Throws.InstanceOf<ArgumentException>());
+
+        await Assert.ThatAsync(
+            async () => await gateway.ListHouseRulesVersionsAsync(blankRoomId),
+            Throws.InstanceOf<ArgumentException>());
+
+        Assert.That(stub.Requests, Is.Empty);
     }
 
     // ----------------------------------------------------------------- DI pipeline (token, 401 refresh, network)

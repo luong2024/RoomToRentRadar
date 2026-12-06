@@ -82,24 +82,25 @@ public class ListHouseRulesVersionsUseCaseTests
     }
 
     [Test]
-    public void ExecuteAsync_MissingOrForeignRoom_ThrowsEntityNotFound_AntiIdor()
+    public async Task ExecuteAsync_MissingOrForeignRoom_ThrowsEntityNotFound_AntiIdor()
     {
         _rooms.GetOwnedByIdAsync("room-1", "other-landlord", Arg.Any<CancellationToken>())
             .Returns((Room?)null);
 
-        var ex = Assert.ThrowsAsync<EntityNotFoundException>(async () =>
-            await _useCase.ExecuteAsync("other-landlord", "room-1"));
-
-        Assert.That(ex!.ErrorCode, Is.EqualTo(ProblemCodes.RoomNotFound));
+        await Assert.ThatAsync(
+            async () => await _useCase.ExecuteAsync("other-landlord", "room-1"),
+            Throws.TypeOf<EntityNotFoundException>()
+                .With.Property(nameof(EntityNotFoundException.ErrorCode)).EqualTo(ProblemCodes.RoomNotFound));
     }
 
     [TestCase("", "room-1")]
     [TestCase("   ", "room-1")]
     [TestCase("landlord-1", "")]
     [TestCase("landlord-1", "   ")]
-    public void ExecuteAsync_BlankIdentifiers_ThrowsDomainValidationException(string landlordId, string roomId)
+    public async Task ExecuteAsync_BlankIdentifiers_ThrowsDomainValidationException(string landlordId, string roomId)
     {
-        Assert.ThrowsAsync<DomainValidationException>(async () =>
-            await _useCase.ExecuteAsync(landlordId, roomId));
+        await Assert.ThatAsync(
+            async () => await _useCase.ExecuteAsync(landlordId, roomId),
+            Throws.TypeOf<DomainValidationException>());
     }
 }
