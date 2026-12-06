@@ -1,0 +1,235 @@
+<?xml version="1.0" encoding="utf-8" ?>
+<ContentPage xmlns="http://schemas.microsoft.com/dotnet/2021/maui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2009/xaml"
+             xmlns:models="clr-namespace:RoomToRentRadar.Models;assembly=RoomToRentRadar.Core"
+             xmlns:rooms="clr-namespace:RoomToRentRadar.Features.Rooms"
+             x:Class="RoomToRentRadar.Features.Rooms.RoomDetailPage"
+             x:DataType="rooms:RoomDetailPageModel"
+             Title="Chi tiết phòng">
+
+    <ContentPage.Resources>
+        <ResourceDictionary>
+            <Style x:Key="SectionCard" TargetType="Border">
+                <Setter Property="Padding" Value="14" />
+                <Setter Property="StrokeShape" Value="RoundRectangle 12" />
+                <Setter Property="Stroke" Value="{AppThemeBinding Light={StaticResource Gray200}, Dark={StaticResource Gray600}}" />
+                <Setter Property="BackgroundColor" Value="{AppThemeBinding Light={StaticResource White}, Dark={StaticResource DarkSecondaryBackground}}" />
+            </Style>
+            <Style x:Key="SectionTitle" TargetType="Label">
+                <Setter Property="FontSize" Value="16" />
+                <Setter Property="FontAttributes" Value="Bold" />
+                <Setter Property="Margin" Value="0,0,0,6" />
+            </Style>
+            <Style x:Key="FieldLabel" TargetType="Label">
+                <Setter Property="FontSize" Value="13" />
+                <Setter Property="TextColor" Value="{AppThemeBinding Light={StaticResource Gray500}, Dark={StaticResource Gray400}}" />
+            </Style>
+        </ResourceDictionary>
+    </ContentPage.Resources>
+
+    <Grid>
+        <ScrollView>
+            <VerticalStackLayout Padding="16" Spacing="12">
+
+                <!-- Error (404 / network) with retry -->
+                <Border IsVisible="{Binding HasError}"
+                        Padding="12,8"
+                        StrokeThickness="0"
+                        StrokeShape="RoundRectangle 10"
+                        BackgroundColor="{AppThemeBinding Light=#FDECEA, Dark=#5C1F1A}">
+                    <Grid ColumnDefinitions="*, Auto" ColumnSpacing="8">
+                        <Label Text="{Binding ErrorMessage}"
+                               TextColor="{AppThemeBinding Light=#B3261E, Dark=#F2B8B5}"
+                               VerticalOptions="Center"
+                               AutomationId="RoomDetailErrorLabel" />
+                        <Button Grid.Column="1"
+                                Text="Thử lại"
+                                Command="{Binding LoadRoomCommand}"
+                                FontSize="12"
+                                HeightRequest="32"
+                                Padding="12,0"
+                                CornerRadius="16"
+                                AutomationId="RoomDetailRetryButton" />
+                    </Grid>
+                </Border>
+
+                <VerticalStackLayout IsVisible="{Binding HasRoom}" Spacing="12">
+
+                    <!-- HEADER: photo, title, status + updated date (AC2) -->
+                    <Image Source="{Binding Room.ThumbnailUrl}"
+                           Aspect="AspectFill"
+                           HeightRequest="200" />
+
+                    <Label Text="{Binding Room.Title}"
+                           Style="{StaticResource Title2}"
+                           FontAttributes="Bold"
+                           AutomationId="RoomDetailTitle" />
+
+                    <HorizontalStackLayout Spacing="8">
+                        <Border Padding="10,4" StrokeThickness="0" StrokeShape="RoundRectangle 10"
+                                BackgroundColor="#E3F5E8">
+                            <Border.Triggers>
+                                <DataTrigger TargetType="Border" Binding="{Binding IsUnavailable}" Value="True">
+                                    <Setter Property="BackgroundColor" Value="#FDECEA" />
+                                </DataTrigger>
+                            </Border.Triggers>
+                            <Label Text="{Binding StatusText}" FontSize="12" FontAttributes="Bold"
+                                   TextColor="#1E7B34" AutomationId="RoomDetailStatus">
+                                <Label.Triggers>
+                                    <DataTrigger TargetType="Label" Binding="{Binding IsUnavailable}" Value="True">
+                                        <Setter Property="TextColor" Value="#B3261E" />
+                                    </DataTrigger>
+                                </Label.Triggers>
+                            </Label>
+                        </Border>
+                        <Label Text="✓ Đã xác minh" IsVisible="{Binding Room.IsVerified}"
+                               FontSize="12" TextColor="{StaticResource Primary}" VerticalOptions="Center" />
+                    </HorizontalStackLayout>
+
+                    <Label Text="{Binding UpdatedAtText}" Style="{StaticResource FieldLabel}"
+                           AutomationId="RoomDetailUpdatedAt" />
+
+                    <!-- AC3: unavailable message -->
+                    <Border IsVisible="{Binding IsUnavailable}"
+                            Padding="12,8" StrokeThickness="0" StrokeShape="RoundRectangle 10"
+                            BackgroundColor="{AppThemeBinding Light=#FFF4E5, Dark=#5A3D10}">
+                        <Label Text="{Binding UnavailableText}"
+                               TextColor="{AppThemeBinding Light=#8A5300, Dark=#FFD59E}"
+                               AutomationId="RoomDetailUnavailableMessage" />
+                    </Border>
+
+                    <!-- AC1: price & basic info -->
+                    <Border Style="{StaticResource SectionCard}">
+                        <Grid ColumnDefinitions="*, *" RowDefinitions="Auto, Auto, Auto, Auto" RowSpacing="8" ColumnSpacing="12">
+                            <VerticalStackLayout Grid.Row="0" Grid.Column="0">
+                                <Label Text="Giá thuê / tháng" Style="{StaticResource FieldLabel}" />
+                                <Label Text="{Binding Room.MonthlyRent, StringFormat='{0:N0} đ'}"
+                                       FontAttributes="Bold" TextColor="{StaticResource Primary}" />
+                            </VerticalStackLayout>
+                            <VerticalStackLayout Grid.Row="0" Grid.Column="1">
+                                <Label Text="Tiền cọc" Style="{StaticResource FieldLabel}" />
+                                <Label Text="{Binding Room.Deposit, StringFormat='{0:N0} đ'}" FontAttributes="Bold" />
+                            </VerticalStackLayout>
+                            <VerticalStackLayout Grid.Row="1" Grid.Column="0">
+                                <Label Text="Diện tích" Style="{StaticResource FieldLabel}" />
+                                <Label Text="{Binding Room.Area, StringFormat='{0:0.#} m²'}" />
+                            </VerticalStackLayout>
+                            <VerticalStackLayout Grid.Row="1" Grid.Column="1">
+                                <Label Text="Loại phòng" Style="{StaticResource FieldLabel}" />
+                                <Label Text="{Binding Room.RoomType}" />
+                            </VerticalStackLayout>
+                            <VerticalStackLayout Grid.Row="2" Grid.ColumnSpan="2">
+                                <Label Text="Địa chỉ" Style="{StaticResource FieldLabel}" />
+                                <Label Text="{Binding Room.Address}" />
+                                <Label Text="{Binding Room.Ward, StringFormat='Phường {0}'}" Style="{StaticResource FieldLabel}" />
+                            </VerticalStackLayout>
+                            <VerticalStackLayout Grid.Row="3" Grid.ColumnSpan="2">
+                                <Label Text="Khoảng cách tới ICTU" Style="{StaticResource FieldLabel}" />
+                                <Label Text="{Binding Room.DistanceToCampusKm, StringFormat='{0:0.0} km'}" />
+                            </VerticalStackLayout>
+                        </Grid>
+                    </Border>
+
+                    <!-- AC1: description -->
+                    <Border Style="{StaticResource SectionCard}">
+                        <VerticalStackLayout>
+                            <Label Text="Mô tả" Style="{StaticResource SectionTitle}" />
+                            <Label Text="{Binding Room.Description}" AutomationId="RoomDetailDescription" />
+                        </VerticalStackLayout>
+                    </Border>
+
+                    <!-- AC1: amenities -->
+                    <Border Style="{StaticResource SectionCard}">
+                        <VerticalStackLayout>
+                            <Label Text="Tiện ích" Style="{StaticResource SectionTitle}" />
+                            <FlexLayout BindableLayout.ItemsSource="{Binding Amenities}" Wrap="Wrap">
+                                <BindableLayout.ItemTemplate>
+                                    <DataTemplate x:DataType="x:String">
+                                        <Border Margin="0,0,6,6" Padding="10,4" StrokeThickness="0"
+                                                StrokeShape="RoundRectangle 12"
+                                                BackgroundColor="{AppThemeBinding Light={StaticResource Gray100}, Dark={StaticResource Gray600}}">
+                                            <Label Text="{Binding .}" FontSize="12" />
+                                        </Border>
+                                    </DataTemplate>
+                                </BindableLayout.ItemTemplate>
+                            </FlexLayout>
+                        </VerticalStackLayout>
+                    </Border>
+
+                    <!-- AC1 + AC4: landlord contact (phone masked for guests by the API) -->
+                    <Border Style="{StaticResource SectionCard}">
+                        <VerticalStackLayout Spacing="6">
+                            <Label Text="Liên hệ chủ trọ" Style="{StaticResource SectionTitle}" />
+                            <Label Text="{Binding Room.LandlordName}" FontAttributes="Bold" />
+                            <Label Text="{Binding Room.LandlordPhone}" FontSize="16" AutomationId="RoomDetailLandlordPhone" />
+                            <Label Text="Đăng nhập để xem đầy đủ số điện thoại của chủ trọ."
+                                   IsVisible="{Binding IsPhoneMasked}" Style="{StaticResource FieldLabel}" />
+                            <Button Text="Đăng nhập để xem số"
+                                    IsVisible="{Binding IsPhoneMasked}"
+                                    Command="{Binding SignInToSeePhoneCommand}"
+                                    CornerRadius="20" HeightRequest="40"
+                                    AutomationId="RoomDetailSignInButton" />
+                            <Button Text="📞 Gọi chủ trọ"
+                                    IsVisible="{Binding CanCallLandlord}"
+                                    Command="{Binding CallLandlordCommand}"
+                                    CornerRadius="20" HeightRequest="40"
+                                    AutomationId="RoomDetailCallButton" />
+                        </VerticalStackLayout>
+                    </Border>
+
+                    <!-- AC1: house rules -->
+                    <Border Style="{StaticResource SectionCard}">
+                        <VerticalStackLayout Spacing="6">
+                            <Label Text="Nội quy" Style="{StaticResource SectionTitle}" />
+                            <Label Text="Giờ yên tĩnh" Style="{StaticResource FieldLabel}" />
+                            <Label Text="{Binding Room.QuietHours}" />
+                            <Label Text="Khách đến chơi" Style="{StaticResource FieldLabel}" />
+                            <Label Text="{Binding Room.GuestPolicy}" />
+                            <Label Text="Nấu ăn" Style="{StaticResource FieldLabel}" />
+                            <Label Text="{Binding Room.CookingRules}" />
+                            <Label Text="Để xe" Style="{StaticResource FieldLabel}" />
+                            <Label Text="{Binding Room.ParkingRules}" />
+                            <Label Text="{Binding RulesVersionText}" Style="{StaticResource FieldLabel}" FontSize="11" />
+                        </VerticalStackLayout>
+                    </Border>
+
+                    <!-- AC3: similar rooms (only when unavailable) -->
+                    <VerticalStackLayout IsVisible="{Binding HasSimilarRooms}" Spacing="8">
+                        <Label Text="Phòng tương tự" Style="{StaticResource SectionTitle}" />
+                        <VerticalStackLayout BindableLayout.ItemsSource="{Binding SimilarRooms}" Spacing="8">
+                            <BindableLayout.ItemTemplate>
+                                <DataTemplate x:DataType="models:RoomListing">
+                                    <Border Style="{StaticResource SectionCard}" AutomationId="RoomDetailSimilarRoom">
+                                        <Border.GestureRecognizers>
+                                            <TapGestureRecognizer
+                                                Command="{Binding Source={RelativeSource AncestorType={x:Type rooms:RoomDetailPageModel}}, Path=OpenSimilarRoomCommand}"
+                                                CommandParameter="{Binding .}" />
+                                        </Border.GestureRecognizers>
+                                        <Grid ColumnDefinitions="80, *" ColumnSpacing="10">
+                                            <Image Source="{Binding ThumbnailUrl}" Aspect="AspectFill"
+                                                   HeightRequest="64" WidthRequest="80" />
+                                            <VerticalStackLayout Grid.Column="1" Spacing="2">
+                                                <Label Text="{Binding Title}" FontAttributes="Bold" MaxLines="2" />
+                                                <Label Text="{Binding MonthlyRent, StringFormat='{0:N0} đ/tháng'}"
+                                                       TextColor="{StaticResource Primary}" />
+                                                <Label Text="{Binding DistanceToCampusKm, StringFormat='{0:0.0} km tới ICTU'}"
+                                                       Style="{StaticResource FieldLabel}" />
+                                            </VerticalStackLayout>
+                                        </Grid>
+                                    </Border>
+                                </DataTemplate>
+                            </BindableLayout.ItemTemplate>
+                        </VerticalStackLayout>
+                    </VerticalStackLayout>
+
+                </VerticalStackLayout>
+            </VerticalStackLayout>
+        </ScrollView>
+
+        <ActivityIndicator IsRunning="{Binding IsBusy}"
+                           IsVisible="{Binding IsBusy}"
+                           Color="{StaticResource Primary}"
+                           HorizontalOptions="Center"
+                           VerticalOptions="Center" />
+    </Grid>
+</ContentPage>
