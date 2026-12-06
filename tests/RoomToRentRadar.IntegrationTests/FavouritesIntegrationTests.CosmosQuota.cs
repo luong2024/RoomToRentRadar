@@ -252,6 +252,7 @@ public partial class FavouritesIntegrationTests
         public Container? RoomsContainer => inner.RoomsContainer;
         public Task EnsureDatabaseAndContainersAsync(CancellationToken token = default) => inner.EnsureDatabaseAndContainersAsync(token);
         public Task EnsureFavouritesContainerAsync(CancellationToken token = default) => inner.EnsureFavouritesContainerAsync(token);
+        public Task EnsureChatContainerAsync(CancellationToken token = default) => inner.EnsureChatContainerAsync(token);
         public Task EnsureRoomPhotosContainerAsync(CancellationToken token = default) => inner.EnsureRoomPhotosContainerAsync(token);
         public Task EnsureSavedSearchesContainersAsync(CancellationToken token = default) => inner.EnsureSavedSearchesContainersAsync(token);
         public void Dispose() { }

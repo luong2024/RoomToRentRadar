@@ -14,6 +14,8 @@ public sealed class CosmosDbContext : ICosmosDbContext
     private readonly bool _ownsCosmosClient;
     private readonly SemaphoreSlim _favouritesInitLock = new(1, 1);
     private volatile bool _favouritesContainerEnsured;
+    private readonly SemaphoreSlim _chatInitLock = new(1, 1);
+    private volatile bool _chatContainerEnsured;
     private readonly SemaphoreSlim _roomPhotosInitLock = new(1, 1);
     private volatile bool _roomPhotosContainerEnsured;
     private readonly SemaphoreSlim _savedSearchesInitLock = new(1, 1);
@@ -256,6 +258,39 @@ public sealed class CosmosDbContext : ICosmosDbContext
         }
     }
 
+    public async Task EnsureChatContainerAsync(CancellationToken cancellationToken = default)
+    {
+        if (_isInMemory || _cosmosClient is null || _chatContainerEnsured)
+            return;
+
+        await _chatInitLock.WaitAsync(cancellationToken);
+        try
+        {
+            if (_chatContainerEnsured)
+                return;
+
+            var database = await _cosmosClient.CreateDatabaseIfNotExistsAsync(_options.DatabaseName, cancellationToken: cancellationToken);
+            var response = await database.Database.CreateContainerIfNotExistsAsync(_options.ChatContainerName, "/conversationId", cancellationToken: cancellationToken);
+            var properties = response.Resource;
+            if (!properties.IndexingPolicy.CompositeIndexes.Any(index => index.Count == 2 &&
+                index[0].Path == "/updatedAt" && index[0].Order == CompositePathSortOrder.Descending &&
+                index[1].Path == "/id" && index[1].Order == CompositePathSortOrder.Descending))
+            {
+                properties.IndexingPolicy.CompositeIndexes.Add(new Collection<CompositePath>
+                {
+                    new() { Path = "/updatedAt", Order = CompositePathSortOrder.Descending },
+                    new() { Path = "/id", Order = CompositePathSortOrder.Descending }
+                });
+                await response.Container.ReplaceContainerAsync(properties, cancellationToken: cancellationToken);
+            }
+            _chatContainerEnsured = true;
+        }
+        finally
+        {
+            _chatInitLock.Release();
+        }
+    }
+
     public async Task EnsureDatabaseAndContainersAsync(CancellationToken cancellationToken = default)
     {
         if (_isInMemory || _cosmosClient is null)
@@ -372,19 +407,7 @@ public sealed class CosmosDbContext : ICosmosDbContext
             listingReportsResponse.Resource,
             cancellationToken);
         await EnsureRoomPhotosContainerOnDatabaseAsync(database, cancellationToken);
-        var chatResponse = await database.CreateContainerIfNotExistsAsync(_options.ChatContainerName, "/conversationId", cancellationToken: cancellationToken);
-        var chatProperties = chatResponse.Resource;
-        if (!chatProperties.IndexingPolicy.CompositeIndexes.Any(index => index.Count == 2 &&
-            index[0].Path == "/updatedAt" && index[0].Order == CompositePathSortOrder.Descending &&
-            index[1].Path == "/id" && index[1].Order == CompositePathSortOrder.Descending))
-        {
-            chatProperties.IndexingPolicy.CompositeIndexes.Add(new Collection<CompositePath>
-            {
-                new() { Path = "/updatedAt", Order = CompositePathSortOrder.Descending },
-                new() { Path = "/id", Order = CompositePathSortOrder.Descending }
-            });
-            await chatResponse.Container.ReplaceContainerAsync(chatProperties, cancellationToken: cancellationToken);
-        }
+        await EnsureChatContainerAsync(cancellationToken);
 
         await EnsureSavedSearchesContainersOnDatabaseAsync(database, cancellationToken);
         _favouritesContainerEnsured = true;
@@ -799,6 +822,7 @@ public sealed class CosmosDbContext : ICosmosDbContext
     public void Dispose()
     {
         _favouritesInitLock.Dispose();
+        _chatInitLock.Dispose();
         _roomPhotosInitLock.Dispose();
         _savedSearchesInitLock.Dispose();
         if (_ownsCosmosClient)

@@ -35,6 +35,8 @@ public interface ICosmosDbContext : IDisposable
 
     Task EnsureFavouritesContainerAsync(CancellationToken cancellationToken = default);
 
+    Task EnsureChatContainerAsync(CancellationToken cancellationToken = default);
+
     Task EnsureRoomPhotosContainerAsync(CancellationToken cancellationToken = default);
 
     Task EnsureSavedSearchesContainersAsync(CancellationToken cancellationToken = default);

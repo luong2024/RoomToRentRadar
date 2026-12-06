@@ -28,7 +28,7 @@ public sealed class CosmosChatRepository : IConversationRepository, IMessageRepo
             return null;
         }
 
-        await _dbContext.EnsureDatabaseAndContainersAsync(cancellationToken);
+        await _dbContext.EnsureChatContainerAsync(cancellationToken);
         var document = await _dbContext.Chat.ReadItemAsync(conversationId, conversationId, cancellationToken);
         return document is null || document.Type != ChatDocument.ConversationType ? null : document.ToConversation();
     }
@@ -39,7 +39,7 @@ public sealed class CosmosChatRepository : IConversationRepository, IMessageRepo
     public async Task<ConversationCreateResult> CreateIfNotExistsAsync(Conversation conversation, CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(conversation);
-        await _dbContext.EnsureDatabaseAndContainersAsync(cancellationToken);
+        await _dbContext.EnsureChatContainerAsync(cancellationToken);
 
         try
         {
@@ -65,7 +65,7 @@ public sealed class CosmosChatRepository : IConversationRepository, IMessageRepo
             return Array.Empty<Conversation>();
         }
 
-        await _dbContext.EnsureDatabaseAndContainersAsync(cancellationToken);
+        await _dbContext.EnsureChatContainerAsync(cancellationToken);
         var userIdValue = userId.ToString("D");
         var queryText = cursor is null
             ? "SELECT TOP @limit * FROM c WHERE c.type = @type AND (c.tenantId = @userId OR c.landlordId = @userId) ORDER BY c.updatedAt DESC, c.id DESC"
@@ -99,7 +99,7 @@ public sealed class CosmosChatRepository : IConversationRepository, IMessageRepo
         DateTimeOffset utcNow,
         CancellationToken cancellationToken = default)
     {
-        await _dbContext.EnsureDatabaseAndContainersAsync(cancellationToken);
+        await _dbContext.EnsureChatContainerAsync(cancellationToken);
         var document = await _dbContext.Chat.ReadItemAsync(conversationId, conversationId, cancellationToken)
             ?? throw new NotFoundException("Conversation was not found.");
         var conversation = document.ToConversation();
@@ -128,7 +128,7 @@ public sealed class CosmosChatRepository : IConversationRepository, IMessageRepo
             return null;
         }
 
-        await _dbContext.EnsureDatabaseAndContainersAsync(cancellationToken);
+        await _dbContext.EnsureChatContainerAsync(cancellationToken);
         var id = Message.BuildId(conversationId, senderId, clientMessageId);
         var document = await _dbContext.Chat.ReadItemAsync(id, conversationId.Trim(), cancellationToken);
         return document is null ? null : document.ToMessage();
@@ -138,7 +138,7 @@ public sealed class CosmosChatRepository : IConversationRepository, IMessageRepo
     {
         ArgumentNullException.ThrowIfNull(updatedConversation);
         ArgumentNullException.ThrowIfNull(message);
-        await _dbContext.EnsureDatabaseAndContainersAsync(cancellationToken);
+        await _dbContext.EnsureChatContainerAsync(cancellationToken);
 
         var existing = await FindByClientMessageIdAsync(message.ConversationId, message.SenderId, message.ClientMessageId, cancellationToken);
         if (existing is not null)
@@ -188,7 +188,7 @@ public sealed class CosmosChatRepository : IConversationRepository, IMessageRepo
             return Array.Empty<Message>();
         }
 
-        await _dbContext.EnsureDatabaseAndContainersAsync(cancellationToken);
+        await _dbContext.EnsureChatContainerAsync(cancellationToken);
         var query = new QueryDefinition(beforeSequence is null
             ? "SELECT TOP @limit * FROM c WHERE c.type = @type AND c.conversationId = @conversationId ORDER BY c.sequence DESC"
             : "SELECT TOP @limit * FROM c WHERE c.type = @type AND c.conversationId = @conversationId AND c.sequence < @beforeSequence ORDER BY c.sequence DESC")
@@ -204,7 +204,7 @@ public sealed class CosmosChatRepository : IConversationRepository, IMessageRepo
 
     public async Task<int> CountUnreadAsync(string conversationId, Guid userId, long lastReadSequence, CancellationToken cancellationToken = default)
     {
-        await _dbContext.EnsureDatabaseAndContainersAsync(cancellationToken);
+        await _dbContext.EnsureChatContainerAsync(cancellationToken);
         var senderId = userId.ToString("D");
         var query = new QueryDefinition("SELECT VALUE COUNT(1) FROM c WHERE c.type = @type AND c.conversationId = @conversationId AND c.sequence > @lastReadSequence AND c.senderId != @userId")
             .WithParameter("@type", ChatDocument.MessageType)

@@ -102,9 +102,11 @@ public sealed class CosmosChatRepositoryTests
             .ReturnsAsync(Array.Empty<ChatDocument>());
         var context = new Mock<ICosmosDbContext>();
         context.SetupGet(c => c.Chat).Returns(container.Object);
-        context.Setup(c => c.EnsureDatabaseAndContainersAsync(It.IsAny<CancellationToken>())).Returns(Task.CompletedTask);
+        context.Setup(c => c.EnsureChatContainerAsync(It.IsAny<CancellationToken>())).Returns(Task.CompletedTask);
         var repository = new CosmosChatRepository(context.Object);
         await repository.GetByConversationAsync("conversation", 3, 10);
+        context.Verify(c => c.EnsureChatContainerAsync(It.IsAny<CancellationToken>()), Times.Once);
+        context.Verify(c => c.EnsureDatabaseAndContainersAsync(It.IsAny<CancellationToken>()), Times.Never);
         Assert.Multiple(() =>
         {
             Assert.That(captured!.PartitionKey, Is.EqualTo("conversation"));
