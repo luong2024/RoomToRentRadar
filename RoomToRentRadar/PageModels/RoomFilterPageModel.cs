@@ -171,3 +171,4 @@ public partial class RoomFilterPageModel : ObservableObject
         ApplyFilters();
     }
 }
+

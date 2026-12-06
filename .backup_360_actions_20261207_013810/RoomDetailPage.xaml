@@ -1,0 +1,455 @@
+<?xml version="1.0" encoding="utf-8" ?>
+<ContentPage xmlns="http://schemas.microsoft.com/dotnet/2021/maui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2009/xaml"
+             x:Class="RoomToRentRadar.Pages.RoomDetailPage"
+             Title="Chi tiết phòng"
+             BackgroundColor="#F8FAFC">
+    <Grid RowDefinitions="*,Auto">
+        <ScrollView x:Name="DetailScrollView" Grid.Row="0">
+            <VerticalStackLayout Padding="14,12,14,24" Spacing="14" MaximumWidthRequest="700" HorizontalOptions="Center">
+
+                <!-- 1. Hình ảnh review cho khách thuê -->
+                <Border BackgroundColor="White" Stroke="#E2E8F0" StrokeThickness="1" Padding="0">
+                    <Border.StrokeShape>
+                        <RoundRectangle CornerRadius="18" />
+                    </Border.StrokeShape>
+                    <VerticalStackLayout Spacing="10">
+                        <Grid HeightRequest="250">
+                            <Image x:Name="MainGalleryImage"
+                                   Source="rev_qt_1.jpg"
+                                   Aspect="AspectFill" />
+
+                            <Grid ColumnDefinitions="*,Auto" Padding="10" VerticalOptions="Start">
+                                <Button Grid.Column="0"
+                                        Text="‹"
+                                        WidthRequest="36"
+                                        HeightRequest="36"
+                                        CornerRadius="18"
+                                        BackgroundColor="#D9FFFFFF"
+                                        TextColor="#0F172A"
+                                        FontSize="19"
+                                        Padding="0"
+                                        HorizontalOptions="Start"
+                                        Clicked="OnBackClicked" />
+
+                                <Button x:Name="TopShareBtn"
+                                        Grid.Column="1"
+                                        Text="↑"
+                                        WidthRequest="36"
+                                        HeightRequest="36"
+                                        CornerRadius="18"
+                                        BackgroundColor="#D9FFFFFF"
+                                        TextColor="#1E293B"
+                                        FontSize="14"
+                                        Padding="0"
+                                        Clicked="OnShareRoomClicked" />
+                            </Grid>
+
+                            <Grid ColumnDefinitions="Auto,*,Auto" Padding="8,0" VerticalOptions="Center">
+                                <Button Grid.Column="0"
+                                        Text="‹"
+                                        WidthRequest="32"
+                                        HeightRequest="32"
+                                        CornerRadius="16"
+                                        BackgroundColor="#880F172A"
+                                        TextColor="White"
+                                        FontSize="17"
+                                        Padding="0"
+                                        Clicked="OnPrevPhotoClicked" />
+                                <Button Grid.Column="2"
+                                        Text="›"
+                                        WidthRequest="32"
+                                        HeightRequest="32"
+                                        CornerRadius="16"
+                                        BackgroundColor="#880F172A"
+                                        TextColor="White"
+                                        FontSize="17"
+                                        Padding="0"
+                                        Clicked="OnNextPhotoClicked" />
+                            </Grid>
+
+                            <Border HorizontalOptions="End"
+                                    VerticalOptions="End"
+                                    Margin="12"
+                                    BackgroundColor="#B30F172A"
+                                    StrokeThickness="0"
+                                    Padding="10,4">
+                                <Border.StrokeShape>
+                                    <RoundRectangle CornerRadius="12" />
+                                </Border.StrokeShape>
+                                <Label x:Name="PhotoCounterLabel"
+                                       Text="1/5"
+                                       FontSize="12"
+                                       FontAttributes="Bold"
+                                       TextColor="White" />
+                            </Border>
+                        </Grid>
+
+                        <Grid ColumnDefinitions="*,*,*,*,*"
+                              ColumnSpacing="6"
+                              Padding="10,0,10,8"
+                              HeightRequest="58">
+                            <Border x:Name="ThumbBorder0" Grid.Column="0" Stroke="#2563EB" StrokeThickness="2" Padding="0">
+                                <Border.StrokeShape><RoundRectangle CornerRadius="8" /></Border.StrokeShape>
+                                <Image x:Name="Thumb0" Source="rev_qt_1.jpg" Aspect="AspectFill" />
+                            </Border>
+                            <Border x:Name="ThumbBorder1" Grid.Column="1" Stroke="#E2E8F0" StrokeThickness="1" Padding="0">
+                                <Border.StrokeShape><RoundRectangle CornerRadius="8" /></Border.StrokeShape>
+                                <Image x:Name="Thumb1" Source="rev_qt_2.jpg" Aspect="AspectFill" />
+                            </Border>
+                            <Border x:Name="ThumbBorder2" Grid.Column="2" Stroke="#E2E8F0" StrokeThickness="1" Padding="0">
+                                <Border.StrokeShape><RoundRectangle CornerRadius="8" /></Border.StrokeShape>
+                                <Image x:Name="Thumb2" Source="rev_gate_1.jpg" Aspect="AspectFill" />
+                            </Border>
+                            <Border x:Name="ThumbBorder3" Grid.Column="3" Stroke="#E2E8F0" StrokeThickness="1" Padding="0">
+                                <Border.StrokeShape><RoundRectangle CornerRadius="8" /></Border.StrokeShape>
+                                <Image x:Name="Thumb3" Source="rev_tl_1.jpg" Aspect="AspectFill" />
+                            </Border>
+                            <Border x:Name="ThumbBorder4" Grid.Column="4" Stroke="#E2E8F0" StrokeThickness="1" Padding="0">
+                                <Border.StrokeShape><RoundRectangle CornerRadius="8" /></Border.StrokeShape>
+                                <Image x:Name="Thumb4" Source="rev_sl_1.jpg" Aspect="AspectFill" />
+                            </Border>
+                        </Grid>
+
+                        <Label x:Name="PhotoReviewCaptionLabel"
+                               Text="Khách thuê review: Phòng có ban công thoáng mát, chủ nhà hỗ trợ nhanh khi có sự cố."
+                               FontSize="12"
+                               TextColor="#334155"
+                               Padding="12,0,12,12" />
+                    </VerticalStackLayout>
+                </Border>
+
+                <!-- 2. Thông tin phòng trọ ICTU & tiện ích -->
+                <Border BackgroundColor="White" Stroke="#E2E8F0" StrokeThickness="1" Padding="16">
+                    <Border.StrokeShape>
+                        <RoundRectangle CornerRadius="18" />
+                    </Border.StrokeShape>
+                    <VerticalStackLayout Spacing="8">
+                        <FlexLayout Wrap="Wrap" JustifyContent="Start" AlignItems="Center">
+                            <Border x:Name="IctuBadgeBorder" BackgroundColor="#ECFDF5" Stroke="#A7F3D0" StrokeThickness="1" Padding="10,4" Margin="0,0,6,6">
+                                <Border.StrokeShape><RoundRectangle CornerRadius="10" /></Border.StrokeShape>
+                                <Label x:Name="IctuStatusLabel" Text="Đã duyệt ICTU" FontSize="11" FontAttributes="Bold" TextColor="#047857" />
+                            </Border>
+                            <Border BackgroundColor="#F1F5F9" StrokeThickness="0" Padding="10,4" Margin="0,0,6,6">
+                                <Border.StrokeShape><RoundRectangle CornerRadius="10" /></Border.StrokeShape>
+                                <Label x:Name="RoomMetaChipLabel" Text="Phòng trọ • 24 m² • Cách ICTU 0.8 km" FontSize="11" FontAttributes="Bold" TextColor="#334155" />
+                            </Border>
+                            <Border BackgroundColor="#EEF2FF" StrokeThickness="0" Padding="10,4" Margin="0,0,6,6">
+                                <Border.StrokeShape><RoundRectangle CornerRadius="10" /></Border.StrokeShape>
+                                <Label x:Name="WebsiteVisitsBadgeLabel" Text="🌐 1.248 lượt ghé xem trang • Phòng: 342 lượt" FontSize="11" FontAttributes="Bold" TextColor="#1D4ED8" />
+                            </Border>
+                        </FlexLayout>
+
+                        <Label x:Name="RoomTitleLabel"
+                               Text="Khu trọ Quyết Thắng - Phòng ban công thoáng"
+                               FontSize="20"
+                               FontAttributes="Bold"
+                               TextColor="#0F172A" />
+
+                        <Label x:Name="PriceMainLabel"
+                               Text="2.400.000 đ/tháng"
+                               FontSize="18"
+                               FontAttributes="Bold"
+                               TextColor="#2563EB" />
+
+                        <Label x:Name="AddressDetailLabel"
+                               Text="📍 Số 18, Ngõ 142 đường Quyết Thắng, TP. Thái Nguyên"
+                               FontSize="13"
+                               TextColor="#475569" />
+
+                        <Label x:Name="DescriptionLabel"
+                               Text="Khu trọ yên tĩnh, có camera an ninh, giờ giấc tự do, gần chợ Quyết Thắng và khuôn viên ICTU."
+                               FontSize="13"
+                               TextColor="#334155" />
+
+                        <Label Text="Tiện ích nổi bật"
+                               FontSize="13"
+                               FontAttributes="Bold"
+                               TextColor="#0F172A"
+                               Margin="0,2,0,0" />
+
+                        <FlexLayout x:Name="AmenitiesWrapLayout" Wrap="Wrap" JustifyContent="Start" AlignItems="Center">
+                            <Border BackgroundColor="#EFF6FF" StrokeThickness="0" Padding="10,6" Margin="0,0,6,6">
+                                <Border.StrokeShape><RoundRectangle CornerRadius="10" /></Border.StrokeShape>
+                                <Label Text="❄️ Điều hòa" FontSize="11" FontAttributes="Bold" TextColor="#1D4ED8" />
+                            </Border>
+                            <Border BackgroundColor="#EFF6FF" StrokeThickness="0" Padding="10,6" Margin="0,0,6,6">
+                                <Border.StrokeShape><RoundRectangle CornerRadius="10" /></Border.StrokeShape>
+                                <Label Text="🚿 Nóng lạnh" FontSize="11" FontAttributes="Bold" TextColor="#1D4ED8" />
+                            </Border>
+                            <Border BackgroundColor="#EFF6FF" StrokeThickness="0" Padding="10,6" Margin="0,0,6,6">
+                                <Border.StrokeShape><RoundRectangle CornerRadius="10" /></Border.StrokeShape>
+                                <Label Text="📶 Wifi" FontSize="11" FontAttributes="Bold" TextColor="#1D4ED8" />
+                            </Border>
+                            <Border BackgroundColor="#EFF6FF" StrokeThickness="0" Padding="10,6" Margin="0,0,6,6">
+                                <Border.StrokeShape><RoundRectangle CornerRadius="10" /></Border.StrokeShape>
+                                <Label Text="🛵 Chỗ để xe" FontSize="11" FontAttributes="Bold" TextColor="#1D4ED8" />
+                            </Border>
+                        </FlexLayout>
+
+                        <Grid ColumnDefinitions="*,Auto" Margin="0,2,0,0">
+                            <Label Grid.Column="0"
+                                   Text="⚡ Điện 3.500đ/kWh • 💧 Nước 70.000đ/người/tháng"
+                                   FontSize="12"
+                                   TextColor="#64748B"
+                                   VerticalOptions="Center" />
+                            <Button Grid.Column="1"
+                                    Text="Chỉ đường"
+                                    BackgroundColor="#EFF6FF"
+                                    TextColor="#2563EB"
+                                    FontSize="12"
+                                    FontAttributes="Bold"
+                                    CornerRadius="10"
+                                    Padding="12,6"
+                                    Clicked="OnOpenMapClicked" />
+                        </Grid>
+                    </VerticalStackLayout>
+                </Border>
+
+                <!-- 3. Bản thảo quy định phòng trọ -->
+                <Border BackgroundColor="White" Stroke="#E2E8F0" StrokeThickness="1" Padding="16">
+                    <Border.StrokeShape>
+                        <RoundRectangle CornerRadius="18" />
+                    </Border.StrokeShape>
+                    <VerticalStackLayout Spacing="8">
+                        <Grid ColumnDefinitions="*,Auto">
+                            <Label Grid.Column="0"
+                                   Text="📜 Bản thảo quy định phòng trọ"
+                                   FontSize="15"
+                                   FontAttributes="Bold"
+                                   TextColor="#0F172A"
+                                   VerticalOptions="Center" />
+                            <Button Grid.Column="1"
+                                    Text="Sao chép quy định"
+                                    BackgroundColor="#F1F5F9"
+                                    TextColor="#334155"
+                                    FontSize="11"
+                                    FontAttributes="Bold"
+                                    CornerRadius="8"
+                                    Padding="10,5"
+                                    Clicked="OnCopyRulesDraftClicked" />
+                        </Grid>
+
+                        <Border BackgroundColor="#F8FAFC" Stroke="#CBD5E1" StrokeThickness="1" Padding="12">
+                            <Border.StrokeShape>
+                                <RoundRectangle CornerRadius="12" />
+                            </Border.StrokeShape>
+                            <Label x:Name="RoomRulesDraftLabel"
+                                   Text="BẢN THẢO QUY ĐỊNH PHÒNG TRỌ&#10;1. Giờ giấc &amp; lối đi: Ra vào tự do trong khung giờ quy định, đóng cổng &amp; khóa cửa tầng sau 23:00 để đảm bảo an toàn.&#10;2. Điện, nước &amp; phí chung: Chốt công tơ điện/nước hàng tháng minh bạch; thanh toán đúng hạn từ ngày 01 đến mùng 05.&#10;3. An ninh &amp; khách lưu trú: Không tự ý giao chìa khóa cho người lạ; khách ở qua đêm cần báo trước cho chủ trọ.&#10;4. Vệ sinh &amp; bảo quản tài sản: Giữ vệ sinh khu vực chung, không khoan đục tường hoặc tự ý thay đổi kết cấu phòng."
+                                   FontSize="12"
+                                   TextColor="#334155" />
+                        </Border>
+                    </VerticalStackLayout>
+                </Border>
+
+                <!-- 4. Đánh giá & Phản hồi khách thuê (chạm để xem tổng hợp 1-5 sao) -->
+                <Border BackgroundColor="White" Stroke="#E2E8F0" StrokeThickness="1" Padding="16">
+                    <Border.StrokeShape>
+                        <RoundRectangle CornerRadius="18" />
+                    </Border.StrokeShape>
+                    <VerticalStackLayout Spacing="12">
+                        <Border x:Name="RatingHeaderCard"
+                                BackgroundColor="#FFFBEB"
+                                Stroke="#FDE68A"
+                                StrokeThickness="1"
+                                Padding="14">
+                            <Border.StrokeShape>
+                                <RoundRectangle CornerRadius="14" />
+                            </Border.StrokeShape>
+                            <Grid ColumnDefinitions="*,Auto" VerticalOptions="Center">
+                                <VerticalStackLayout Grid.Column="0" Spacing="2">
+                                    <Label Text="Đánh giá &amp; phản hồi khách thuê"
+                                           FontSize="15"
+                                           FontAttributes="Bold"
+                                           TextColor="#78350F" />
+                                    <Label x:Name="RatingSubtitleLabel"
+                                           Text="Chạm để xem tổng hợp phản hồi 1–5 sao từ khách thuê"
+                                           FontSize="12"
+                                           TextColor="#92400E" />
+                                </VerticalStackLayout>
+                                <HorizontalStackLayout Grid.Column="1" Spacing="6" VerticalOptions="Center">
+                                    <Label x:Name="RatingAverageLabel"
+                                           Text="★ 4.8"
+                                           FontSize="16"
+                                           FontAttributes="Bold"
+                                           TextColor="#D97706" />
+                                    <Label x:Name="RatingExpandArrowLabel"
+                                           Text="▾"
+                                           FontSize="14"
+                                           FontAttributes="Bold"
+                                           TextColor="#92400E" />
+                                </HorizontalStackLayout>
+                            </Grid>
+                        </Border>
+
+                        <VerticalStackLayout x:Name="ReviewBreakdownPanel" IsVisible="False" Spacing="10">
+                            <Border BackgroundColor="#F8FAFC" Stroke="#E2E8F0" StrokeThickness="1" Padding="12">
+                                <Border.StrokeShape><RoundRectangle CornerRadius="12" /></Border.StrokeShape>
+                                <VerticalStackLayout Spacing="7">
+                                    <Grid ColumnDefinitions="44,*,68" ColumnSpacing="8">
+                                        <Label Grid.Column="0" Text="5 ★" FontSize="12" FontAttributes="Bold" TextColor="#334155" />
+                                        <ProgressBar Grid.Column="1" Progress="0.72" ProgressColor="#F59E0B" VerticalOptions="Center" />
+                                        <Label Grid.Column="2" Text="28 lượt" FontSize="12" TextColor="#475569" HorizontalTextAlignment="End" />
+                                    </Grid>
+                                    <Grid ColumnDefinitions="44,*,68" ColumnSpacing="8">
+                                        <Label Grid.Column="0" Text="4 ★" FontSize="12" FontAttributes="Bold" TextColor="#334155" />
+                                        <ProgressBar Grid.Column="1" Progress="0.18" ProgressColor="#F59E0B" VerticalOptions="Center" />
+                                        <Label Grid.Column="2" Text="7 lượt" FontSize="12" TextColor="#475569" HorizontalTextAlignment="End" />
+                                    </Grid>
+                                    <Grid ColumnDefinitions="44,*,68" ColumnSpacing="8">
+                                        <Label Grid.Column="0" Text="3 ★" FontSize="12" FontAttributes="Bold" TextColor="#334155" />
+                                        <ProgressBar Grid.Column="1" Progress="0.05" ProgressColor="#F59E0B" VerticalOptions="Center" />
+                                        <Label Grid.Column="2" Text="2 lượt" FontSize="12" TextColor="#475569" HorizontalTextAlignment="End" />
+                                    </Grid>
+                                    <Grid ColumnDefinitions="44,*,68" ColumnSpacing="8">
+                                        <Label Grid.Column="0" Text="2 ★" FontSize="12" FontAttributes="Bold" TextColor="#334155" />
+                                        <ProgressBar Grid.Column="1" Progress="0.03" ProgressColor="#F59E0B" VerticalOptions="Center" />
+                                        <Label Grid.Column="2" Text="1 lượt" FontSize="12" TextColor="#475569" HorizontalTextAlignment="End" />
+                                    </Grid>
+                                    <Grid ColumnDefinitions="44,*,68" ColumnSpacing="8">
+                                        <Label Grid.Column="0" Text="1 ★" FontSize="12" FontAttributes="Bold" TextColor="#334155" />
+                                        <ProgressBar Grid.Column="1" Progress="0.02" ProgressColor="#F59E0B" VerticalOptions="Center" />
+                                        <Label Grid.Column="2" Text="1 lượt" FontSize="12" TextColor="#475569" HorizontalTextAlignment="End" />
+                                    </Grid>
+                                </VerticalStackLayout>
+                            </Border>
+
+                            <VerticalStackLayout x:Name="TenantFeedbackList" Spacing="8">
+                                <Border BackgroundColor="#FFFFFF" Stroke="#E2E8F0" StrokeThickness="1" Padding="12">
+                                    <Border.StrokeShape><RoundRectangle CornerRadius="12" /></Border.StrokeShape>
+                                    <VerticalStackLayout Spacing="3">
+                                        <Label Text="★ 5.0 • Minh Anh (Khách thuê 1 năm)" FontSize="12" FontAttributes="Bold" TextColor="#0F172A" />
+                                        <Label Text="“Phòng sạch, thoáng mát, đi học gần ICTU rất tiện, chủ nhà hỗ trợ nhanh.”" FontSize="12" TextColor="#475569" />
+                                    </VerticalStackLayout>
+                                </Border>
+                                <Border BackgroundColor="#FFFFFF" Stroke="#E2E8F0" StrokeThickness="1" Padding="12">
+                                    <Border.StrokeShape><RoundRectangle CornerRadius="12" /></Border.StrokeShape>
+                                    <VerticalStackLayout Spacing="3">
+                                        <Label Text="★ 4.0 • Hoàng Nam (Khách thuê 6 tháng)" FontSize="12" FontAttributes="Bold" TextColor="#0F172A" />
+                                        <Label Text="“Wifi ổn định, chỗ để xe rộng rãi; giờ cao điểm buổi chiều hơi đông một chút.”" FontSize="12" TextColor="#475569" />
+                                    </VerticalStackLayout>
+                                </Border>
+                                <Border BackgroundColor="#FFFFFF" Stroke="#E2E8F0" StrokeThickness="1" Padding="12">
+                                    <Border.StrokeShape><RoundRectangle CornerRadius="12" /></Border.StrokeShape>
+                                    <VerticalStackLayout Spacing="3">
+                                        <Label Text="★ 3.0 • Thu Trang (Khách thuê 3 tháng)" FontSize="12" FontAttributes="Bold" TextColor="#0F172A" />
+                                        <Label Text="“Phòng ổn trong tầm giá, cần vệ sinh hành lang chung thường xuyên hơn.”" FontSize="12" TextColor="#475569" />
+                                    </VerticalStackLayout>
+                                </Border>
+                            </VerticalStackLayout>
+                        </VerticalStackLayout>
+                    </VerticalStackLayout>
+                </Border>
+
+                <!-- 5. Thông tin chủ đăng minh bạch (không sử dụng AI) -->
+                <Border BackgroundColor="White" Stroke="#E2E8F0" StrokeThickness="1" Padding="16">
+                    <Border.StrokeShape>
+                        <RoundRectangle CornerRadius="18" />
+                    </Border.StrokeShape>
+                    <VerticalStackLayout Spacing="10">
+                        <Grid ColumnDefinitions="*,Auto">
+                            <Label Grid.Column="0"
+                                   Text="Thông tin chủ đăng (Minh bạch)"
+                                   FontSize="15"
+                                   FontAttributes="Bold"
+                                   TextColor="#0F172A"
+                                   VerticalOptions="Center" />
+                            <Border Grid.Column="1" BackgroundColor="#ECFDF5" StrokeThickness="0" Padding="10,4">
+                                <Border.StrokeShape><RoundRectangle CornerRadius="10" /></Border.StrokeShape>
+                                <Label x:Name="OwnerVerifyBadgeLabel" Text="Đã duyệt ICTU" FontSize="11" FontAttributes="Bold" TextColor="#047857" />
+                            </Border>
+                        </Grid>
+
+                        <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="10" VerticalOptions="Center">
+                            <Border Grid.Column="0" BackgroundColor="#EFF6FF" WidthRequest="44" HeightRequest="44" StrokeThickness="0">
+                                <Border.StrokeShape><RoundRectangle CornerRadius="22" /></Border.StrokeShape>
+                                <Label Text="👤" HorizontalOptions="Center" VerticalOptions="Center" FontSize="18" />
+                            </Border>
+                            <VerticalStackLayout Grid.Column="1" Spacing="2">
+                                <Label x:Name="OwnerNameLabel" Text="Cô Lan" FontSize="15" FontAttributes="Bold" TextColor="#0F172A" />
+                                <Label x:Name="OwnerSinceLabel" Text="Chủ nhà • Hoạt động từ năm 2019" FontSize="12" TextColor="#475569" />
+                                <Label x:Name="OwnerPhoneLabel" Text="SĐT đang được ẩn (Đăng nhập để xem đầy đủ)" FontSize="12" TextColor="#64748B" />
+                            </VerticalStackLayout>
+                            <HorizontalStackLayout Grid.Column="2" Spacing="6">
+                                <Button Text="Gọi"
+                                        BackgroundColor="#EFF6FF"
+                                        TextColor="#2563EB"
+                                        FontSize="12"
+                                        FontAttributes="Bold"
+                                        CornerRadius="10"
+                                        Padding="10,6"
+                                        Clicked="OnCallOwnerClicked" />
+                                <Button Text="Sao chép"
+                                        BackgroundColor="#F1F5F9"
+                                        TextColor="#334155"
+                                        FontSize="12"
+                                        FontAttributes="Bold"
+                                        CornerRadius="10"
+                                        Padding="10,6"
+                                        Clicked="OnCopyOwnerPhoneClicked" />
+                            </HorizontalStackLayout>
+                        </Grid>
+
+                        <Border BackgroundColor="#F8FAFC" Stroke="#CBD5E1" StrokeThickness="1" Padding="12">
+                            <Border.StrokeShape>
+                                <RoundRectangle CornerRadius="12" />
+                            </Border.StrokeShape>
+                            <VerticalStackLayout Spacing="4">
+                                <Label Text="Cam kết &amp; thông tin minh bạch từ chủ đăng"
+                                       FontSize="12"
+                                       FontAttributes="Bold"
+                                       TextColor="#0F172A" />
+                                <Label x:Name="OwnerTransparencyLabel"
+                                       Text="Chủ nhà trực tiếp quản lý tại Quyết Thắng; niêm yết rõ giá phòng, công tơ điện 3.500đ/kWh, nước 70.000đ/người/tháng, cọc 1 tháng."
+                                       FontSize="12"
+                                       TextColor="#334155" />
+                            </VerticalStackLayout>
+                        </Border>
+                    </VerticalStackLayout>
+                </Border>
+
+            </VerticalStackLayout>
+        </ScrollView>
+
+        <!-- 6. Tối giản phần Báo cáo, Đã lưu, Tin nhắn thành các khung nhỏ gọn -->
+        <Border Grid.Row="1"
+                BackgroundColor="White"
+                Stroke="#E2E8F0"
+                StrokeThickness="1"
+                Padding="12,8">
+            <Grid ColumnDefinitions="Auto,Auto,*" ColumnSpacing="8">
+                <Button Grid.Column="0"
+                        Text="⚑ Báo cáo"
+                        BackgroundColor="#F8FAFC"
+                        TextColor="#64748B"
+                        FontSize="12"
+                        FontAttributes="Bold"
+                        CornerRadius="10"
+                        HeightRequest="36"
+                        Padding="10,0"
+                        Clicked="OnReportRoomClicked" />
+                <Button x:Name="BottomSaveBtn"
+                        Grid.Column="1"
+                        Text="♡ Lưu"
+                        BackgroundColor="#F8FAFC"
+                        TextColor="#334155"
+                        FontSize="12"
+                        FontAttributes="Bold"
+                        CornerRadius="10"
+                        HeightRequest="36"
+                        Padding="12,0"
+                        Clicked="OnToggleSaveClicked" />
+                <Button Grid.Column="2"
+                        Text="💬 Tin nhắn"
+                        BackgroundColor="#2563EB"
+                        TextColor="White"
+                        FontSize="12"
+                        FontAttributes="Bold"
+                        CornerRadius="10"
+                        HeightRequest="36"
+                        Padding="12,0"
+                        Clicked="OnSendMessageClicked" />
+            </Grid>
+        </Border>
+    </Grid>
+</ContentPage>

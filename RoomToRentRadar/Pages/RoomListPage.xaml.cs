@@ -1,642 +1,1408 @@
-﻿using System;
+using System;
 using System.Collections.Generic;
+using System.Collections.ObjectModel;
+using System.Globalization;
 using System.Linq;
 using System.Threading.Tasks;
-using Microsoft.Maui.ApplicationModel;
 using Microsoft.Maui.Controls;
-using Microsoft.Maui.Graphics;
-using RoomToRentRadar.Models;
-using RoomToRentRadar.PageModels;
-using RoomToRentRadar.Services;
+using Microsoft.Maui.Controls.Shapes;
+using Microsoft.Maui.Layouts;
 
-namespace RoomToRentRadar.Pages;
-
-public partial class RoomListPage : ContentPage
+namespace RoomToRentRadar.Pages
 {
-    private readonly RoomFilterPageModel _filterVm;
-    private string _searchKeyword = string.Empty;
-
-    public RoomListPage()
+    public class FilterableRoomItem
     {
-        InitializeComponent();
-
-        var sampleRooms = new List<FilterableRoomItem>
-        {
-            new("1",
-                "Phòng khép kín ban công thoáng sát cổng chính ICTU",
-                "Ngõ 12 Đường Z115, Quyết Thắng, Thái Nguyên",
-                "https://images.unsplash.com/photo-1522708323590-d24dbb6b0267?auto=format&fit=crop&w=900&q=80",
-                21.586120, 105.805410,
-                1_500_000m, 0.3, 22, "Phòng khép kín", true,
-                "✓ ICTU ĐÃ DUYỆT",
-                "⚡ Điện: 3.500đ/kWh · 💧 Nước: 70.000đ/người/tháng · 🌐 Wi-Fi miễn phí",
-                4.8, 38,
-                "Phòng thoáng nắng • Nóng lạnh & Wi-Fi mạnh • Gần cổng ICTU",
-                new() { "Wi-Fi", "Nóng lạnh", "Ban công" },
-                new()
-                {
-                    new("Nguyễn Minh Tuấn", "SV K20 CNTT", 5.0, true, "🌟⚡ Tiền điện tính đúng công tơ riêng từng phòng, mùa hè bật quạt + tủ lạnh chỉ hết ~140k/tháng.", "2 ngày trước"),
-                    new("Lê Thu Hà", "SV K21 Kinh tế", 3.5, false, "⚠️🔊 Giờ tan học buổi chiều ngõ hơi đông xe, cần dắt xe gọn khi ra cổng.", "1 tuần trước")
-                }),
-
-            new("2",
-                "Chung cư mini Green Home đầy đủ điều hòa, máy giặt",
-                "Số 45 Đường Z115, Tân Thịnh, Thái Nguyên",
-                "https://images.unsplash.com/photo-1502672260266-1c1ef2d93688?auto=format&fit=crop&w=900&q=80",
-                21.588450, 105.808120,
-                2_600_000m, 0.8, 30, "Chung cư mini", true,
-                "✓ ICTU ĐÃ DUYỆT",
-                "⚡ Điện: 3.800đ/kWh · 💧 Nước máy: 22.000đ/m³ · 🧹 Phí vệ sinh & thang máy: 50.000đ/phòng",
-                4.7, 52,
-                "Thang máy & khóa vân tay • Vệ sinh hành lang định kỳ • Hầm để xe",
-                new() { "Wi-Fi", "Điều hòa", "Nóng lạnh", "Máy giặt" },
-                new()
-                {
-                    new("Trần Hoàng Nam", "SV K19 Kỹ thuật phần mềm", 5.0, true, "🌟💧 Nước máy sạch khỏe 24/24, chốt chỉ số điện nước qua app cuối tháng rất minh bạch.", "3 ngày trước"),
-                    new("Phạm Ngọc Ánh", "SV K20 Truyền thông", 3.2, false, "⚠️💸 Giá điện 3.800đ/số nên tháng nào bật điều hòa liên tục hóa đơn hơi cao.", "2 tuần trước")
-                }),
-
-            new("3",
-                "Phòng trọ sinh viên giá rẻ khu Quyết Thắng an ninh tốt",
-                "Xóm Gò Móc, Quyết Thắng, Thái Nguyên",
-                "https://images.unsplash.com/photo-1598928506311-c55ded91a20c?auto=format&fit=crop&w=900&q=80",
-                21.583910, 105.802760,
-                1_250_000m, 0.5, 20, "Phòng trọ", true,
-                "✓ ICTU ĐÃ DUYỆT",
-                "⚡ Điện: 3.300đ/kWh · 💧 Nước: 60.000đ/người/tháng · 🛵 Gửi xe miễn phí",
-                4.4, 27,
-                "Không chung chủ • Giờ giấc tự do • Giá tiết kiệm cho sinh viên",
-                new() { "Wi-Fi", "Chỗ để xe" },
-                new()
-                {
-                    new("Đỗ Văn Hùng", "SV K21 Tự động hóa", 4.7, true, "🌟💰 Giá điện 3.300đ/kWh rẻ nhất quanh cổng trường, tổng chi phí cả tháng chưa tới 1.5tr.", "5 ngày trước"),
-                    new("Vũ Thị Mai", "SV K20 Kế toán", 3.0, false, "⚠️🌧️ Mưa lớn đoạn đầu ngõ hơi đọng nước nhẹ, nên đi chậm qua khúc cua.", "3 tuần trước")
-                }),
-
-            new("4",
-                "Phòng khép kín gác xép cao rộng rãi gần chợ Z115",
-                "Ngõ 88 Đường Z115, Quyết Thắng, Thái Nguyên",
-                "https://images.unsplash.com/photo-1560448204-e02f11c3d0e2?auto=format&fit=crop&w=900&q=80",
-                21.587290, 105.806890,
-                1_750_000m, 0.4, 26, "Phòng khép kín", true,
-                "✓ ICTU ĐÃ DUYỆT",
-                "⚡ Điện: 3.500đ/kWh · 💧 Nước: 20.000đ/m³ · 🌐 Internet tốc độ cao: 50.000đ/phòng",
-                4.6, 41,
-                "Gác xép đứng thẳng • Gần chợ sinh viên • Không gian nấu ăn riêng",
-                new() { "Wi-Fi", "Nóng lạnh", "Gác xép" },
-                new()
-                {
-                    new("Hoàng Gia Bảo", "SV K19 An toàn thông tin", 4.9, true, "🌟🏠 Gác xép cao thoáng, ở ghép 2 người chia tiền phòng + điện nước rất nhẹ.", "4 ngày trước"),
-                    new("Ngô Quỳnh Trang", "SV K21 Quản trị", 3.4, false, "⚠️📶 Wi-Fi buổi tối giờ cao điểm tầng 3 đôi lúc hơi chập chờn.", "1 tháng trước")
-                }),
-
-            new("5",
-                "Chung cư mini Sunrise Studio nội thất mới 100%",
-                "Ngõ 102 Đường Z115, Tân Thịnh, Thái Nguyên",
-                "https://images.unsplash.com/photo-1505693416388-ac5ce068fe85?auto=format&fit=crop&w=900&q=80",
-                21.590110, 105.809540,
-                2_900_000m, 1.1, 32, "Chung cư mini", true,
-                "✓ ICTU ĐÃ DUYỆT",
-                "⚡ Điện: 3.800đ/kWh · 💧 Nước: 25.000đ/m³ · 🧺 Máy giặt chung miễn phí",
-                4.5, 33,
-                "Full nội thất giường tủ • PCCC đầy đủ • Không gian hiện đại",
-                new() { "Wi-Fi", "Điều hòa", "Nóng lạnh", "Nội thất" },
-                new()
-                {
-                    new("Bùi Quang Huy", "SV K18 CNTT", 4.8, true, "🌟🛋️ Nội thất mới tinh, máy giặt sấy dùng chung không thu thêm phí nên tiết kiệm nhiều.", "6 ngày trước"),
-                    new("Đinh Thảo Vy", "SV K20 Thương mại điện tử", 3.3, false, "⚠️🛵 Khu để xe tầng 1 hơi hẹp nếu cuối tuần có bạn bè đến chơi.", "2 tuần trước")
-                }),
-
-            new("6",
-                "Chung cư mini Hoàng Gia đường Quang Trung (Ngoài khu ICTU)",
-                "Số 214 Đường Quang Trung, P. Quang Trung, TP. Thái Nguyên",
-                "https://images.unsplash.com/photo-1493809842364-78817add7ffb?auto=format&fit=crop&w=900&q=80",
-                21.594820, 105.826410,
-                2_750_000m, 3.2, 34, "Chung cư mini", false,
-                "⏳ CHƯA DUYỆT · KHÔNG THUỘC ICTU",
-                "⚡ Điện: 4.000đ/kWh · 💧 Nước: 85.000đ/người · 🅿️ Phí dịch vụ & gửi xe: 100.000đ/tháng",
-                4.3, 18,
-                "Khu dân cư trung tâm • Gần siêu thị & bến xe • Tự thỏa thuận hợp đồng với chủ nhà",
-                new() { "Wi-Fi", "Điều hòa", "Nóng lạnh", "Nội thất" },
-                new()
-                {
-                    new("Nguyễn Hải Đăng", "Người đi làm & SV năm cuối", 4.6, true, "🌟🏙️ Phòng rộng như căn hộ mini, gần trung tâm thương mại nên sinh hoạt rất tiện.", "3 ngày trước"),
-                    new("Trịnh Lan Phương", "SV K20 CNTT", 3.1, false, "⚠️📋 Chưa thuộc danh sách ICTU kiểm duyệt nên cần đọc kỹ hợp đồng cọc và giá điện 4.000đ/số trước khi ký.", "1 tuần trước")
-                }),
-
-            // --- 4 PHÒNG TƯƠNG TỰ BỔ SUNG ---
-            new("7",
-                "Phòng khép kín cửa sổ lớn hướng vườn gần ICTU",
-                "Ngõ 28 Đường Z115, Quyết Thắng, Thái Nguyên",
-                "https://images.unsplash.com/photo-1513694203232-719a280e022f?auto=format&fit=crop&w=900&q=80",
-                21.586750, 105.806120,
-                1_550_000m, 0.4, 23, "Phòng khép kín", true,
-                "✓ ICTU ĐÃ DUYỆT",
-                "⚡ Điện: 3.500đ/kWh · 💧 Nước: 65.000đ/người/tháng · 🌐 Wi-Fi miễn phí",
-                4.8, 31,
-                "Khung cửa kính đón sáng • Sân phơi tách biệt • Yên tĩnh dễ học tập",
-                new() { "Wi-Fi", "Nóng lạnh", "Ban công" },
-                new()
-                {
-                    new("Trần Gia Bảo", "SV K20 CNTT", 4.9, true, "🌟☀️ Phòng sáng sủa suốt ngày, ít phải bật đèn ban ngày, gần trường rất tiện.", "4 ngày trước"),
-                    new("Đỗ Khánh Vy", "SV K21 Kinh tế", 3.4, false, "⚠️🛵 Chỗ để xe máy buổi trưa hơi sát nhau nếu tất cả cùng về cùng lúc.", "2 tuần trước")
-                }),
-
-            new("8",
-                "Phòng trọ sinh viên thoáng mát ngõ Gò Móc 2",
-                "Ngõ 6 Xóm Gò Móc, Quyết Thắng, Thái Nguyên",
-                "https://images.unsplash.com/photo-1536376072261-38c75010e6c9?auto=format&fit=crop&w=900&q=80",
-                21.584420, 105.803410,
-                1_300_000m, 0.6, 21, "Phòng trọ", true,
-                "✓ ICTU ĐÃ DUYỆT",
-                "⚡ Điện: 3.300đ/kWh · 💧 Nước: 60.000đ/người/tháng · 🛵 Gửi xe miễn phí",
-                4.5, 24,
-                "Chi phí tiết kiệm • Không chung chủ • Gần quán ăn sinh viên",
-                new() { "Wi-Fi", "Chỗ để xe" },
-                new()
-                {
-                    new("Lê Quang Minh", "SV K21 Tự động hóa", 4.7, true, "🌟💰 Giá thuê và điện nước đều dễ chịu, hợp cho sinh viên ở 1-2 người.", "5 ngày trước"),
-                    new("Phạm Thu Trang", "SV K20 Kế toán", 3.2, false, "⚠️🌧️ Khi mưa lớn kéo dài nên che chắn đồ phơi ở sân chung.", "3 tuần trước")
-                }),
-
-            new("9",
-                "Chung cư mini ICTU Loft có gác lửng & bàn học",
-                "Số 78 Đường Z115, Tân Thịnh, Thái Nguyên",
-                "https://images.unsplash.com/photo-1554995207-c18c203602cb?auto=format&fit=crop&w=900&q=80",
-                21.589180, 105.808870,
-                2_700_000m, 0.9, 31, "Chung cư mini", true,
-                "✓ ICTU ĐÃ DUYỆT",
-                "⚡ Điện: 3.700đ/kWh · 💧 Nước máy: 22.000đ/m³ · 🧹 Vệ sinh chung: 40.000đ/phòng",
-                4.9, 46,
-                "Gác lửng tách khu ngủ • Có thang máy • Camera an ninh mọi tầng",
-                new() { "Wi-Fi", "Điều hòa", "Nóng lạnh", "Máy giặt" },
-                new()
-                {
-                    new("Vũ Nhật Anh", "SV K19 Kỹ thuật phần mềm", 5.0, true, "🌟🏢 Thiết kế gác lửng rất gọn gàng, thang máy chạy êm, ở sướng như căn hộ nhỏ.", "2 ngày trước"),
-                    new("Ngô Minh Phương", "SV K20 Truyền thông", 3.5, false, "⚠️💸 Mức giá cao hơn phòng trọ thường nhưng đổi lại không gian và tiện nghi rất tốt.", "1 tuần trước")
-                }),
-
-            new("10",
-                "Phòng khép kín sân hiên rộng khu Thịnh Đán",
-                "Tổ 8, Phường Thịnh Đán, TP. Thái Nguyên",
-                "https://images.unsplash.com/photo-1484154218962-a197022b5858?auto=format&fit=crop&w=900&q=80",
-                21.579620, 105.812350,
-                1_650_000m, 1.5, 25, "Phòng khép kín", false,
-                "⏳ CHƯA DUYỆT · NGOÀI BỘ PHẬN ICTU",
-                "⚡ Điện: 3.600đ/kWh · 💧 Nước: 70.000đ/người/tháng · 🌐 Wi-Fi miễn phí",
-                4.2, 17,
-                "Sân hiên thoáng rộng • Dễ di chuyển ra đường lớn • Tự thỏa thuận hợp đồng",
-                new() { "Wi-Fi", "Nóng lạnh", "Ban công" },
-                new()
-                {
-                    new("Hoàng Đức Mạnh", "SV K19 CNTT", 4.4, true, "🌟🌿 Có sân hiên ngồi học nhóm hoặc hóng gió buổi tối khá thích.", "1 tuần trước"),
-                    new("Đinh Ngọc Hà", "SV K21 Quản trị", 3.1, false, "⚠️📋 Tin ngoài danh sách ICTU duyệt nên cần xác nhận rõ tiền cọc và lịch thu tiền phòng.", "2 tuần trước")
-                })
-        };
-
-        _filterVm = new RoomFilterPageModel(sampleRooms);
-        BindingContext = _filterVm;
-        FilterSheet.BindingContext = _filterVm;
-
-        _filterVm.FiltersApplied += _ => RenderRooms(_filterVm.FilteredRooms);
-        _filterVm.ApplyFiltersCommand.Execute(null);
+        public string Id { get; set; } = string.Empty;
+        public string Title { get; set; } = string.Empty;
+        public string Area { get; set; } = string.Empty;
+        public string AddressDetail { get; set; } = string.Empty;
+        public string OwnerName { get; set; } = string.Empty;
+        public string OwnerPhone { get; set; } = string.Empty;
+        public string OwnerSince { get; set; } = string.Empty;
+        public string OwnerTransparencyNote { get; set; } = string.Empty;
+        public string ReviewHighlight { get; set; } = string.Empty;
+        public string Description { get; set; } = string.Empty;
+        public string PriceText { get; set; } = string.Empty;
+        public double MonthlyPriceVnd { get; set; }
+        public double AreaSquareMeters { get; set; }
+        public double DistanceToIctuKm { get; set; }
+        public int PageViews { get; set; }
+        public string RoomType { get; set; } = "Phòng trọ";
+        public List<string> Amenities { get; set; } = new();
+        public List<string> PhotoSources { get; set; } = new();
+        public bool IsAvailable { get; set; } = true;
+        public bool IsIctuApproved { get; set; }
+        public string IctuApprovalNote { get; set; } = string.Empty;
+        public bool IsSaved { get; set; }
+        public bool IsViewed { get; set; }
     }
 
-    private void OnOpenFilterClicked(object? sender, EventArgs e) => FilterSheet.Open();
-
-    private void OnRemoveTagTapped(object? sender, TappedEventArgs e)
+    public partial class RoomListPage : ContentPage
     {
-        if (sender is BindableObject bindable && bindable.BindingContext is ActiveFilterTag tag)
+        private readonly ObservableCollection<FilterableRoomItem> _allRooms = new();
+
+        private string _quickTabMode = "ALL";
+        private string _bottomStatusFilter = "ALL";
+        private string _ictuApprovalFilter = "ALL";
+        private string _searchQuery = string.Empty;
+
+        private double _maxPriceVnd = 6_000_000;
+        private double _minAreaSqm = 0;
+        private double _maxDistanceIctuKm = 10;
+        private string _selectedRoomType = "Tất cả";
+        private readonly HashSet<string> _selectedAmenities = new(StringComparer.OrdinalIgnoreCase);
+
+        private readonly ScrollView _mainScrollView;
+        private readonly VerticalStackLayout _roomsContainer;
+        private readonly Entry _searchEntry;
+        private readonly Label _summaryLabel;
+        private readonly HorizontalStackLayout _activeFiltersRow;
+
+        private readonly Button _ictuAllBtn;
+        private readonly Button _ictuApprovedBtn;
+        private readonly Button _ictuPendingBtn;
+
+        private readonly Grid _filterSheetBackdrop;
+        private readonly Border _filterSheetCard;
+        private readonly Slider _priceSlider;
+        private readonly Label _priceValueLabel;
+        private readonly Slider _areaSlider;
+        private readonly Label _areaValueLabel;
+        private readonly Slider _distanceSlider;
+        private readonly Label _distanceValueLabel;
+        private readonly Picker _roomTypePicker;
+        private readonly FlexLayout _amenitiesWrap;
+        private readonly Label _sheetMatchCountLabel;
+
+        public RoomListPage()
         {
-            _filterVm.RemoveTagCommand.Execute(tag);
-        }
-    }
+            InitializeComponent();
+            Title = "Danh sách phòng & khu trọ";
 
-    private async void OnBackClicked(object? sender, EventArgs e)
-    {
-        if (FilterSheet.IsVisible)
-        {
-            FilterSheet.Close();
-            return;
-        }
+            var headerBanner = new Border
+            {
+                StrokeThickness = 0,
+                StrokeShape = new RoundRectangle { CornerRadius = 18 },
+                Padding = new Thickness(18),
+                Background = new LinearGradientBrush
+                {
+                    StartPoint = new Point(0, 0),
+                    EndPoint = new Point(1, 1),
+                    GradientStops = new GradientStopCollection
+                    {
+                        new GradientStop { Color = Color.FromArgb("#1D4ED8"), Offset = 0.0f },
+                        new GradientStop { Color = Color.FromArgb("#2563EB"), Offset = 0.55f },
+                        new GradientStop { Color = Color.FromArgb("#0284C7"), Offset = 1.0f }
+                    }
+                },
+                Content = new VerticalStackLayout
+                {
+                    Spacing = 4,
+                    Children =
+                    {
+                        new Label
+                        {
+                            Text = "RoomToRentRadar • Khu vực ICTU",
+                            FontSize = 12,
+                            FontAttributes = FontAttributes.Bold,
+                            TextColor = Color.FromArgb("#DBEAFE")
+                        },
+                        new Label
+                        {
+                            Text = "Phòng trọ & Chung cư mini quanh ICTU",
+                            FontSize = 20,
+                            FontAttributes = FontAttributes.Bold,
+                            TextColor = Colors.White
+                        },
+                        new Label
+                        {
+                            Text = "Hình ảnh phòng thực tế • Cam 360° review • Thông tin chủ đăng minh bạch",
+                            FontSize = 12,
+                            TextColor = Color.FromArgb("#EFF6FF")
+                        }
+                    }
+                }
+            };
 
-        if (!string.IsNullOrWhiteSpace(KeywordSearchBar.Text))
-        {
-            KeywordSearchBar.Text = string.Empty;
-            _searchKeyword = string.Empty;
-            RenderRooms(_filterVm.FilteredRooms);
-            return;
-        }
+            _searchEntry = new Entry
+            {
+                Placeholder = "Tìm tên khu trọ, chung cư mini, khu vực hoặc tiện ích...",
+                ClearButtonVisibility = ClearButtonVisibility.WhileEditing,
+                TextColor = Color.FromArgb("#0F172A"),
+                PlaceholderColor = Color.FromArgb("#94A3B8")
+            };
+            _searchEntry.TextChanged += OnSearchTextChanged;
 
-        if (_filterVm.HasActiveFilters)
-        {
-            _filterVm.ResetFiltersCommand.Execute(null);
-            return;
-        }
-
-        if (Shell.Current?.Navigation?.NavigationStack?.Count > 1)
-            await Shell.Current.GoToAsync("..");
-        else
-            await MainScrollView.ScrollToAsync(0, 0, true);
-    }
-
-    private async void OnScrollToTopClicked(object? sender, EventArgs e) => await MainScrollView.ScrollToAsync(0, 0, true);
-
-    private void OnSearchTextChanged(object? sender, TextChangedEventArgs e)
-    {
-        _searchKeyword = e.NewTextValue?.Trim() ?? string.Empty;
-        RenderRooms(_filterVm.FilteredRooms);
-    }
-
-    private async Task OpenMapDirectionsAsync(FilterableRoomItem room)
-    {
-        try
-        {
-            await Launcher.Default.OpenAsync(room.DirectionsUrl);
-        }
-        catch (Exception ex)
-        {
-            await DisplayAlertAsync("Không mở được bản đồ", $"Liên kết chỉ đường: {room.DirectionsUrl}\nChi tiết: {ex.Message}", "OK");
-        }
-    }
-
-    private async Task OpenRoomDetailAsync(FilterableRoomItem item)
-    {
-        var isAvailable = item.Id != "2" && item.Id != "9";
-        var availabilityWindow = isAvailable
-            ? "Có thể thuê từ 08/12/2026"
-            : "Đã có người thuê — Trống lại 01/02/2027";
-        var leaseTerm = item.RoomType.Contains("Chung cư", StringComparison.OrdinalIgnoreCase)
-            ? "Hạn thuê tối thiểu 6–12 tháng"
-            : "Hạn thuê tối thiểu 3–6 tháng";
-
-        var lockType = item.Id switch
-        {
-            "2" or "5" or "9" => "Khóa thông minh",
-            "1" or "4" or "7" => "Khóa tự động",
-            _ => "Ổ khóa sắt"
-        };
-
-        var viewCount = 90 + (int.TryParse(item.Id, out var parsedId) ? parsedId * 17 : 25);
-
-        var hotlineMap = new Dictionary<string, string>
-        {
-            ["1"] = "0987654321",
-            ["2"] = "0912345678",
-            ["3"] = "0978112233",
-            ["4"] = "0965443322",
-            ["5"] = "0944556677",
-            ["6"] = "0933221100",
-            ["7"] = "0981223344",
-            ["8"] = "0975667788",
-            ["9"] = "0919887766",
-            ["10"] = "0904556611"
-        };
-        var hotline = hotlineMap.TryGetValue(item.Id, out var foundPhone) ? foundPhone : "0987654321";
-
-        var attractions = new List<AttractionHighlightItem>
-        {
-            new("📍", $"Cách ICTU {item.DistanceKm:0.#} km — {item.ServiceHighlight}"),
-            new("🔐", $"Hệ thống {lockType} — {(isAvailable ? "Chưa có người thuê" : "Đã có người thuê")}"),
-            new("💸", $"Giá {item.Price:N0} đ/tháng cho {item.AreaM2:0.#} m² ({item.RoomType})")
-        };
-
-        var realisticRoomPhotos = new List<string>
-        {
-            "https://images.unsplash.com/photo-1540518614846-7eded433c457?auto=format&fit=crop&w=900&q=80",
-            "https://images.unsplash.com/photo-1560185893-a55cbc8c57e8?auto=format&fit=crop&w=900&q=80",
-            "https://images.unsplash.com/photo-1584622650111-993a426fbf0a?auto=format&fit=crop&w=900&q=80",
-            "https://images.unsplash.com/photo-1522708323590-d24dbb6b0267?auto=format&fit=crop&w=900&q=80",
-            "https://images.unsplash.com/photo-1505693416388-ac5ce068fe85?auto=format&fit=crop&w=900&q=80",
-            "https://images.unsplash.com/photo-1493809842364-78817add7ffb?auto=format&fit=crop&w=900&q=80"
-        };
-        if (!realisticRoomPhotos.Contains(item.ImageUrl))
-            realisticRoomPhotos[0] = item.ImageUrl;
-
-        var tour360Photo = realisticRoomPhotos[3];
-        var tour360Video = $"https://www.youtube.com/results?search_query={Uri.EscapeDataString("360 room tour " + item.RoomType + " Thai Nguyen")}";
-
-        var notes = new List<string>
-        {
-            "Giữ gìn vệ sinh chung và không tự ý khoan đục tường phòng.",
-            item.IsVerified
-                ? "Phòng thuộc danh sách được ICTU xác minh thông tin cơ bản."
-                : "Khu vực ngoài phê duyệt ICTU: kiểm tra kỹ hợp đồng, cọc và đồng hồ điện nước trước khi thuê."
-        };
-
-        var reviews = item.Reviews
-            .Select((r, idx) => new RoomDetailReview(
-                r.AuthorName,
-                r.AuthorRole,
-                r.Rating,
-                r.IsPositive,
-                r.Comment,
-                r.CreatedAt,
-                realisticRoomPhotos[(idx + 1) % realisticRoomPhotos.Count]))
-            .ToList();
-
-        var detailItem = new RoomDetailItem(
-            Id: item.Id,
-            Title: item.Title,
-            RoomType: item.RoomType,
-            Address: item.Address,
-            Latitude: item.Latitude,
-            Longitude: item.Longitude,
-            MonthlyPrice: item.Price,
-            DepositAmount: item.Price,
-            UtilitySummary: item.UtilityPricingNote,
-            AreaM2: item.AreaM2,
-            IsAvailable: isAvailable,
-            AvailabilityWindow: availabilityWindow,
-            LeaseTermSummary: leaseTerm,
-            LockType: lockType,
-            ViewCount: viewCount,
-            StarRating: item.Rating,
-            TotalReviewCount: item.ReviewCount,
-            HotlinePhone: hotline,
-            Tour360PhotoUrl: tour360Photo,
-            Tour360VideoUrl: tour360Video,
-            AttractionHighlights: attractions,
-            GalleryImages: realisticRoomPhotos,
-            HighlightedAmenities: item.Amenities.ToList(),
-            ImportantNotes: notes,
-            Reviews: reviews);
-
-        RoomPersistenceService.MarkAsViewed(item.Id);
-        await Navigation.PushAsync(new RoomDetailPage(detailItem));
-        RenderRooms(_filterVm.FilteredRooms);
-    }
-
-    private void RenderRooms(IEnumerable<FilterableRoomItem> rooms)
-    {
-        RoomsContainer.Children.Clear();
-
-        var query = _searchKeyword;
-        var visibleRooms = string.IsNullOrWhiteSpace(query)
-            ? rooms.ToList()
-            : rooms.Where(r =>
-                r.Title.Contains(query, StringComparison.OrdinalIgnoreCase) ||
-                r.Address.Contains(query, StringComparison.OrdinalIgnoreCase) ||
-                r.RoomType.Contains(query, StringComparison.OrdinalIgnoreCase) ||
-                r.UtilityPricingNote.Contains(query, StringComparison.OrdinalIgnoreCase) ||
-                r.ApprovalBadgeText.Contains(query, StringComparison.OrdinalIgnoreCase)).ToList();
-
-        int count = 0;
-
-        foreach (var item in visibleRooms)
-        {
-            count++;
-            var card = new Border
+            var searchBox = new Border
             {
                 BackgroundColor = Colors.White,
-                Stroke = item.IsVerified ? Color.FromArgb("#C7D2FE") : Color.FromArgb("#FDE68A"),
-                StrokeThickness = 1.5,
-                StrokeShape = new Microsoft.Maui.Controls.Shapes.RoundRectangle { CornerRadius = 20 },
-                Padding = 16
-            };
-
-            var targetRoom = item;
-            var tapCard = new TapGestureRecognizer();
-            tapCard.Tapped += async (_, _) => await OpenRoomDetailAsync(targetRoom);
-            card.GestureRecognizers.Add(tapCard);
-
-            var stack = new VerticalStackLayout { Spacing = 11 };
-
-            var imageFrame = new Border
-            {
-                HeightRequest = 185,
-                BackgroundColor = Color.FromArgb("#E2E8F0"),
-                StrokeThickness = 0,
-                StrokeShape = new Microsoft.Maui.Controls.Shapes.RoundRectangle { CornerRadius = 14 }
-            };
-
-            var imageOverlayGrid = new Grid();
-            imageOverlayGrid.Children.Add(new Image
-            {
-                Source = item.ImageUrl,
-                Aspect = Aspect.AspectFill,
-                HeightRequest = 185
-            });
-
-            var topPhotoBar = new Grid
-            {
-                Padding = 10,
-                VerticalOptions = LayoutOptions.Start,
-                ColumnDefinitions = { new ColumnDefinition(GridLength.Star), new ColumnDefinition(GridLength.Auto) }
-            };
-
-            var approvalPill = new Border
-            {
-                BackgroundColor = item.IsVerified ? Color.FromArgb("#1D4ED8") : Color.FromArgb("#D97706"),
-                StrokeThickness = 0,
-                StrokeShape = new Microsoft.Maui.Controls.Shapes.RoundRectangle { CornerRadius = 9 },
-                Padding = new Thickness(10, 5),
-                HorizontalOptions = LayoutOptions.Start
-            };
-            approvalPill.Content = new Label
-            {
-                Text = item.ApprovalBadgeText,
-                TextColor = Colors.White,
-                FontSize = 11,
-                FontAttributes = FontAttributes.Bold
-            };
-
-            var distancePill = new Border
-            {
-                BackgroundColor = Color.FromArgb("#CC0F172A"),
-                StrokeThickness = 0,
-                StrokeShape = new Microsoft.Maui.Controls.Shapes.RoundRectangle { CornerRadius = 9 },
-                Padding = new Thickness(10, 5)
-            };
-            distancePill.Content = new Label
-            {
-                Text = $"📍 {item.DistanceKm:0.#} km tới ICTU",
-                TextColor = Colors.White,
-                FontSize = 11,
-                FontAttributes = FontAttributes.Bold
-            };
-
-            topPhotoBar.Add(approvalPill, 0, 0);
-            topPhotoBar.Add(distancePill, 1, 0);
-            imageOverlayGrid.Children.Add(topPhotoBar);
-            imageFrame.Content = imageOverlayGrid;
-            stack.Children.Add(imageFrame);
-
-            var titleGrid = new Grid
-            {
-                ColumnDefinitions = { new ColumnDefinition(GridLength.Star), new ColumnDefinition(GridLength.Auto) },
-                ColumnSpacing = 10
-            };
-
-            titleGrid.Add(new Label
-            {
-                Text = item.Title,
-                FontSize = 17,
-                FontAttributes = FontAttributes.Bold,
-                TextColor = Color.FromArgb("#0F172A")
-            }, 0, 0);
-
-                        var stateStrip = new HorizontalStackLayout { Spacing = 8 };
-            if (RoomPersistenceService.IsSaved(item.Id))
-            {
-                var savedPill = new Border
-                {
-                    BackgroundColor = Color.FromArgb("#EEF2FF"),
-                    Stroke = Color.FromArgb("#818CF8"),
-                    StrokeThickness = 1,
-                    StrokeShape = new Microsoft.Maui.Controls.Shapes.RoundRectangle { CornerRadius = 8 },
-                    Padding = new Thickness(8, 3)
-                };
-                savedPill.Content = new Label { Text = "📌 Đã lưu vĩnh viễn", FontSize = 11, FontAttributes = FontAttributes.Bold, TextColor = Color.FromArgb("#3730A3") };
-                stateStrip.Children.Add(savedPill);
-            }
-            if (RoomPersistenceService.IsViewed(item.Id))
-            {
-                var viewedPill = new Border
-                {
-                    BackgroundColor = Color.FromArgb("#DCFCE7"),
-                    Stroke = Color.FromArgb("#86EFAC"),
-                    StrokeThickness = 1,
-                    StrokeShape = new Microsoft.Maui.Controls.Shapes.RoundRectangle { CornerRadius = 8 },
-                    Padding = new Thickness(8, 3)
-                };
-                viewedPill.Content = new Label { Text = "✓ Đã xem", FontSize = 11, FontAttributes = FontAttributes.Bold, TextColor = Color.FromArgb("#166534") };
-                stateStrip.Children.Add(viewedPill);
-            }
-            if (stateStrip.Children.Count > 0)
-            {
-                stack.Children.Add(stateStrip);
-            }
-
-            var ratingBadge = new Border
-            {
-                BackgroundColor = Color.FromArgb("#FEF3C7"),
-                Stroke = Color.FromArgb("#FCD34D"),
-                StrokeThickness = 1,
-                StrokeShape = new Microsoft.Maui.Controls.Shapes.RoundRectangle { CornerRadius = 10 },
-                Padding = new Thickness(10, 4),
-                VerticalOptions = LayoutOptions.Start
-            };
-            ratingBadge.Content = new Label
-            {
-                Text = $"⭐ {item.Rating:0.0} ({item.ReviewCount})",
-                TextColor = Color.FromArgb("#B45309"),
-                FontSize = 12,
-                FontAttributes = FontAttributes.Bold
-            };
-            titleGrid.Add(ratingBadge, 1, 0);
-            stack.Children.Add(titleGrid);
-
-            stack.Children.Add(new Label
-            {
-                Text = $"📌 {item.Address}",
-                FontSize = 12,
-                TextColor = Color.FromArgb("#475569")
-            });
-
-            var utilityBanner = new Border
-            {
-                BackgroundColor = Color.FromArgb("#EFF6FF"),
-                Stroke = Color.FromArgb("#BFDBFE"),
-                StrokeThickness = 1,
-                StrokeShape = new Microsoft.Maui.Controls.Shapes.RoundRectangle { CornerRadius = 11 },
-                Padding = new Thickness(11, 7)
-            };
-            utilityBanner.Content = new Label
-            {
-                Text = item.UtilityPricingNote,
-                FontSize = 12,
-                FontAttributes = FontAttributes.Bold,
-                TextColor = Color.FromArgb("#1E40AF")
-            };
-            stack.Children.Add(utilityBanner);
-
-            var geoGrid = new Grid
-            {
-                ColumnDefinitions = { new ColumnDefinition(GridLength.Star), new ColumnDefinition(GridLength.Auto) },
-                ColumnSpacing = 10
-            };
-
-            var coordBox = new Border
-            {
-                BackgroundColor = Color.FromArgb("#F8FAFC"),
                 Stroke = Color.FromArgb("#E2E8F0"),
                 StrokeThickness = 1,
-                StrokeShape = new Microsoft.Maui.Controls.Shapes.RoundRectangle { CornerRadius = 10 },
-                Padding = new Thickness(10, 6)
-            };
-            coordBox.Content = new Label
-            {
-                Text = $"🌐 Vĩ độ: {item.Latitude:0.000000} · Kinh độ: {item.Longitude:0.000000}",
-                FontSize = 11,
-                FontAttributes = FontAttributes.Bold,
-                TextColor = Color.FromArgb("#334155"),
-                VerticalOptions = LayoutOptions.Center
+                StrokeShape = new RoundRectangle { CornerRadius = 14 },
+                Padding = new Thickness(12, 2),
+                Content = _searchEntry
             };
 
-            var directionsBtn = new Button
+            var openFilterSheetBtn = new Button
             {
-                Text = "🧭 Chỉ đường Map",
-                BackgroundColor = Color.FromArgb("#4F46E5"),
+                Text = "Bộ lọc nâng cao",
+                BackgroundColor = Color.FromArgb("#2563EB"),
                 TextColor = Colors.White,
+                FontAttributes = FontAttributes.Bold,
+                CornerRadius = 12,
+                Padding = new Thickness(14, 10)
+            };
+            openFilterSheetBtn.Clicked += OnOpenFilterClicked;
+
+            var resetAllBtn = new Button
+            {
+                Text = "Đặt lại",
+                BackgroundColor = Color.FromArgb("#E2E8F0"),
+                TextColor = Color.FromArgb("#1E293B"),
+                FontAttributes = FontAttributes.Bold,
+                CornerRadius = 12,
+                Padding = new Thickness(14, 10)
+            };
+            resetAllBtn.Clicked += OnBottomResetFilterClicked;
+
+            var topBar = new HorizontalStackLayout
+            {
+                Spacing = 8,
+                Children = { openFilterSheetBtn, resetAllBtn }
+            };
+
+            _ictuAllBtn = new Button
+            {
+                Text = "Tất cả khu trọ",
                 FontSize = 12,
                 FontAttributes = FontAttributes.Bold,
-                CornerRadius = 10,
-                Padding = new Thickness(12, 6),
-                HeightRequest = 34
+                CornerRadius = 16,
+                Padding = new Thickness(12, 6)
             };
-            directionsBtn.Clicked += async (_, _) => await OpenMapDirectionsAsync(targetRoom);
+            _ictuAllBtn.Clicked += (_, _) => SetIctuFilter("ALL");
 
-            geoGrid.Add(coordBox, 0, 0);
-            geoGrid.Add(directionsBtn, 1, 0);
-            stack.Children.Add(geoGrid);
-
-            var footer = new Grid
+            _ictuApprovedBtn = new Button
             {
-                ColumnDefinitions = { new ColumnDefinition(GridLength.Star), new ColumnDefinition(GridLength.Auto), new ColumnDefinition(GridLength.Auto) },
-                ColumnSpacing = 8
-            };
-            footer.Add(new Label
-            {
-                Text = $"{item.Price:N0} đ /tháng",
-                FontSize = 16,
+                Text = "Đã duyệt ICTU",
+                FontSize = 12,
                 FontAttributes = FontAttributes.Bold,
-                TextColor = Color.FromArgb("#4F46E5"),
+                CornerRadius = 16,
+                Padding = new Thickness(12, 6)
+            };
+            _ictuApprovedBtn.Clicked += (_, _) => SetIctuFilter("APPROVED");
+
+            _ictuPendingBtn = new Button
+            {
+                Text = "Chưa duyệt ICTU",
+                FontSize = 12,
+                FontAttributes = FontAttributes.Bold,
+                CornerRadius = 16,
+                Padding = new Thickness(12, 6)
+            };
+            _ictuPendingBtn.Clicked += (_, _) => SetIctuFilter("PENDING");
+
+            var ictuFilterScroll = new ScrollView
+            {
+                Orientation = ScrollOrientation.Horizontal,
+                HorizontalScrollBarVisibility = ScrollBarVisibility.Never,
+                Content = new HorizontalStackLayout
+                {
+                    Spacing = 8,
+                    Children = { _ictuAllBtn, _ictuApprovedBtn, _ictuPendingBtn }
+                }
+            };
+
+            _activeFiltersRow = new HorizontalStackLayout
+            {
+                Spacing = 6,
+                IsVisible = false
+            };
+
+            var activeFiltersScroll = new ScrollView
+            {
+                Orientation = ScrollOrientation.Horizontal,
+                HorizontalScrollBarVisibility = ScrollBarVisibility.Never,
+                Content = _activeFiltersRow
+            };
+
+            _summaryLabel = new Label
+            {
+                FontSize = 14,
+                FontAttributes = FontAttributes.Bold,
+                TextColor = Color.FromArgb("#0F172A")
+            };
+
+            _roomsContainer = new VerticalStackLayout
+            {
+                Spacing = 14,
+                Padding = new Thickness(0, 4, 0, 28)
+            };
+
+            var pageContent = new VerticalStackLayout
+            {
+                Padding = new Thickness(14),
+                Spacing = 12,
+                Children =
+                {
+                    headerBanner,
+                    searchBox,
+                    topBar,
+                    ictuFilterScroll,
+                    activeFiltersScroll,
+                    _summaryLabel,
+                    _roomsContainer
+                }
+            };
+
+            _mainScrollView = new ScrollView
+            {
+                BackgroundColor = Color.FromArgb("#F8FAFC"),
+                Content = pageContent
+            };
+
+            _priceValueLabel = new Label { FontSize = 13, FontAttributes = FontAttributes.Bold, TextColor = Color.FromArgb("#0F172A") };
+            _priceSlider = new Slider { Minimum = 1_000_000, Maximum = 8_000_000, Value = _maxPriceVnd };
+            _priceSlider.ValueChanged += (_, e) =>
+            {
+                _maxPriceVnd = Math.Round(e.NewValue / 100_000) * 100_000;
+                UpdateSheetLabels();
+            };
+
+            _areaValueLabel = new Label { FontSize = 13, FontAttributes = FontAttributes.Bold, TextColor = Color.FromArgb("#0F172A") };
+            _areaSlider = new Slider { Minimum = 0, Maximum = 60, Value = _minAreaSqm };
+            _areaSlider.ValueChanged += (_, e) =>
+            {
+                _minAreaSqm = Math.Round(e.NewValue);
+                UpdateSheetLabels();
+            };
+
+            _distanceValueLabel = new Label { FontSize = 13, FontAttributes = FontAttributes.Bold, TextColor = Color.FromArgb("#0F172A") };
+            _distanceSlider = new Slider { Minimum = 0.5, Maximum = 10, Value = _maxDistanceIctuKm };
+            _distanceSlider.ValueChanged += (_, e) =>
+            {
+                _maxDistanceIctuKm = Math.Round(e.NewValue * 2) / 2.0;
+                UpdateSheetLabels();
+            };
+
+            _roomTypePicker = new Picker
+            {
+                Title = "Chọn loại phòng",
+                ItemsSource = new List<string> { "Tất cả", "Phòng trọ", "Căn hộ mini", "Studio", "Ở ghép" },
+                SelectedIndex = 0
+            };
+            _roomTypePicker.SelectedIndexChanged += (_, _) =>
+            {
+                _selectedRoomType = _roomTypePicker.SelectedItem?.ToString() ?? "Tất cả";
+                UpdateSheetLabels();
+            };
+
+            _amenitiesWrap = new FlexLayout
+            {
+                Wrap = FlexWrap.Wrap,
+                Direction = FlexDirection.Row,
+                JustifyContent = FlexJustify.Start,
+                AlignItems = FlexAlignItems.Center
+            };
+
+            var amenityOptions = new[] { "Điều hòa", "Nóng lạnh", "Máy giặt", "Wifi", "Chỗ để xe", "Gác xép" };
+            foreach (var amenity in amenityOptions)
+            {
+                var chip = new Button
+                {
+                    Text = $"{GetAmenityIcon(amenity)} {amenity}",
+                    FontSize = 12,
+                    CornerRadius = 16,
+                    Padding = new Thickness(12, 6),
+                    Margin = new Thickness(0, 0, 6, 6),
+                    BackgroundColor = Color.FromArgb("#F1F5F9"),
+                    TextColor = Color.FromArgb("#334155")
+                };
+
+                chip.Clicked += (_, _) =>
+                {
+                    if (_selectedAmenities.Contains(amenity))
+                    {
+                        _selectedAmenities.Remove(amenity);
+                        chip.BackgroundColor = Color.FromArgb("#F1F5F9");
+                        chip.TextColor = Color.FromArgb("#334155");
+                    }
+                    else
+                    {
+                        _selectedAmenities.Add(amenity);
+                        chip.BackgroundColor = Color.FromArgb("#2563EB");
+                        chip.TextColor = Colors.White;
+                    }
+                    UpdateSheetLabels();
+                };
+
+                _amenitiesWrap.Children.Add(chip);
+            }
+
+            _sheetMatchCountLabel = new Label
+            {
+                FontSize = 13,
+                FontAttributes = FontAttributes.Bold,
+                TextColor = Color.FromArgb("#2563EB")
+            };
+
+            var applySheetBtn = new Button
+            {
+                Text = "Áp dụng bộ lọc",
+                BackgroundColor = Color.FromArgb("#2563EB"),
+                TextColor = Colors.White,
+                CornerRadius = 10,
+                Padding = new Thickness(14, 10)
+            };
+            applySheetBtn.Clicked += async (_, e) =>
+            {
+                OnApplyBottomFilterClicked(applySheetBtn, e);
+                await HideFilterBottomSheetAsync();
+            };
+
+            var clearSheetBtn = new Button
+            {
+                Text = "Xóa lọc",
+                BackgroundColor = Color.FromArgb("#E2E8F0"),
+                TextColor = Color.FromArgb("#1E293B"),
+                CornerRadius = 10,
+                Padding = new Thickness(14, 10)
+            };
+            clearSheetBtn.Clicked += (_, _) => ResetAdvancedFilterValues();
+
+            var closeSheetBtn = new Button
+            {
+                Text = "Đóng",
+                BackgroundColor = Colors.Transparent,
+                TextColor = Color.FromArgb("#64748B"),
+                Padding = new Thickness(8, 4)
+            };
+            closeSheetBtn.Clicked += async (_, _) => await HideFilterBottomSheetAsync();
+
+            var sheetHeader = new Grid
+            {
+                ColumnDefinitions =
+                {
+                    new ColumnDefinition { Width = GridLength.Star },
+                    new ColumnDefinition { Width = GridLength.Auto }
+                }
+            };
+            sheetHeader.Add(new Label
+            {
+                Text = "Bộ lọc phòng trọ nâng cao",
+                FontSize = 17,
+                FontAttributes = FontAttributes.Bold,
+                TextColor = Color.FromArgb("#0F172A"),
                 VerticalOptions = LayoutOptions.Center
             }, 0, 0);
+            sheetHeader.Add(closeSheetBtn, 1, 0);
 
-            var areaTag = new Border
+            var sheetStack = new VerticalStackLayout
+            {
+                Spacing = 10,
+                Children =
+                {
+                    sheetHeader,
+                    _priceValueLabel,
+                    _priceSlider,
+                    _areaValueLabel,
+                    _areaSlider,
+                    _distanceValueLabel,
+                    _distanceSlider,
+                    new Label { Text = "Loại phòng", FontSize = 13, FontAttributes = FontAttributes.Bold, TextColor = Color.FromArgb("#0F172A") },
+                    _roomTypePicker,
+                    new Label { Text = "Tiện ích", FontSize = 13, FontAttributes = FontAttributes.Bold, TextColor = Color.FromArgb("#0F172A") },
+                    _amenitiesWrap,
+                    _sheetMatchCountLabel,
+                    new HorizontalStackLayout
+                    {
+                        Spacing = 10,
+                        Children = { clearSheetBtn, applySheetBtn }
+                    }
+                }
+            };
+
+            _filterSheetCard = new Border
+            {
+                VerticalOptions = LayoutOptions.End,
+                BackgroundColor = Colors.White,
+                Padding = new Thickness(16),
+                StrokeThickness = 0,
+                StrokeShape = new RoundRectangle { CornerRadius = new CornerRadius(20, 20, 0, 0) },
+                TranslationY = 650,
+                Content = new ScrollView
+                {
+                    MaximumHeightRequest = 520,
+                    Content = sheetStack
+                }
+            };
+
+            var backdropTap = new TapGestureRecognizer();
+            backdropTap.Tapped += async (_, _) => await HideFilterBottomSheetAsync();
+
+            _filterSheetBackdrop = new Grid
+            {
+                BackgroundColor = Color.FromArgb("#80000000"),
+                IsVisible = false,
+                Opacity = 0
+            };
+            _filterSheetBackdrop.GestureRecognizers.Add(backdropTap);
+            _filterSheetBackdrop.Children.Add(_filterSheetCard);
+
+            var rootGrid = new Grid();
+            rootGrid.Children.Add(_mainScrollView);
+            rootGrid.Children.Add(_filterSheetBackdrop);
+            Content = rootGrid;
+
+            SeedSampleRooms();
+            UpdateIctuFilterButtons();
+            UpdateSheetLabels();
+            RefreshRoomList();
+        }
+
+        private static string GetAmenityIcon(string amenity)
+        {
+            return amenity.Trim().ToLowerInvariant() switch
+            {
+                var s when s.Contains("điều hòa") => "❄️",
+                var s when s.Contains("nóng lạnh") => "🚿",
+                var s when s.Contains("máy giặt") => "🧺",
+                var s when s.Contains("wifi") => "📶",
+                var s when s.Contains("để xe") => "🛵",
+                var s when s.Contains("gác") => "🪜",
+                var s when s.Contains("giường") => "🛏️",
+                var s when s.Contains("an ninh") => "🛡️",
+                _ => "✨"
+            };
+        }
+
+        private void SeedSampleRooms()
+        {
+            if (_allRooms.Count > 0)
+            {
+                return;
+            }
+
+            // Giữ nguyên số code / mã Id ban đầu (1, 2, 3, 4, 9, 10, 11, 12, 13)
+            _allRooms.Add(new FilterableRoomItem
+            {
+                Id = "1",
+                Title = "Khu trọ Quyết Thắng - Phòng ban công thoáng",
+                Area = "Quyết Thắng, TP. Thái Nguyên",
+                AddressDetail = "Số 18, Ngõ 142 đường Quyết Thắng, TP. Thái Nguyên",
+                OwnerName = "Cô Lan",
+                OwnerPhone = "0912345678",
+                OwnerSince = "Hoạt động từ năm 2019",
+                OwnerTransparencyNote = "Chủ nhà trực tiếp quản lý tại Quyết Thắng; niêm yết rõ giá phòng, công tơ điện 3.500đ/kWh, nước 70.000đ/người/tháng, cọc 1 tháng.",
+                ReviewHighlight = "Khách thuê review: Phòng có ban công thoáng mát, chủ nhà hỗ trợ nhanh khi có sự cố.",
+                Description = "Khu trọ yên tĩnh, có camera an ninh, giờ giấc tự do, gần chợ Quyết Thắng và khuôn viên ICTU.",
+                PriceText = "2.400.000 đ/tháng",
+                MonthlyPriceVnd = 2_400_000,
+                AreaSquareMeters = 24,
+                DistanceToIctuKm = 0.8,
+                PageViews = 342,
+                RoomType = "Phòng trọ",
+                Amenities = new List<string> { "Điều hòa", "Nóng lạnh", "Wifi", "Chỗ để xe" },
+                PhotoSources = new List<string> { "real_qt_1.jpg", "real_qt_2.jpg", "detail_qt_room.jpg", "rev_qt_1.jpg", "room_real_1.jpg" },
+                IsAvailable = true,
+                IsIctuApproved = true,
+                IctuApprovalNote = "Đã kiểm duyệt hồ sơ & PCCC thông qua ICTU",
+                IsSaved = true
+            });
+
+            _allRooms.Add(new FilterableRoomItem
+            {
+                Id = "2",
+                Title = "Khu căn hộ mini Tích Lương gần cổng ICTU",
+                Area = "Tích Lương, TP. Thái Nguyên",
+                AddressDetail = "Số 45 đường Tích Lương, TP. Thái Nguyên",
+                OwnerName = "Chú Hùng",
+                OwnerPhone = "0987654321",
+                OwnerSince = "Hoạt động từ năm 2018",
+                OwnerTransparencyNote = "Chủ nhà trực tiếp đứng tên cho thuê tại Tích Lương; chốt chỉ số điện/nước hàng tháng công khai, hợp đồng rõ ràng.",
+                ReviewHighlight = "Khách thuê review: Căn hộ mini khép kín, khu để xe có mái che, môi trường sống ổn định.",
+                Description = "Căn hộ mini khép kín, có thang bộ rộng, khu vực để xe riêng có mái che.",
+                PriceText = "4.200.000 đ/tháng",
+                MonthlyPriceVnd = 4_200_000,
+                AreaSquareMeters = 35,
+                DistanceToIctuKm = 1.2,
+                PageViews = 218,
+                RoomType = "Căn hộ mini",
+                Amenities = new List<string> { "Điều hòa", "Nóng lạnh", "Máy giặt", "Wifi" },
+                PhotoSources = new List<string> { "real_tl_1.jpg", "real_tl_2.jpg", "detail_tl_living.jpg", "rev_tl_1.jpg", "room_real_2.jpg" },
+                IsAvailable = false,
+                IsIctuApproved = true,
+                IctuApprovalNote = "Đã xác thực danh sách nhà trọ sinh viên ICTU",
+                IsViewed = true
+            });
+
+            _allRooms.Add(new FilterableRoomItem
+            {
+                Id = "3",
+                Title = "Khu trọ Gia Sàng phòng có gác xép sáng",
+                Area = "Gia Sàng, TP. Thái Nguyên",
+                AddressDetail = "Ngõ 88 đường Cách Mạng Tháng 8, Gia Sàng",
+                OwnerName = "Anh Minh",
+                OwnerPhone = "0934567890",
+                OwnerSince = "Hoạt động từ năm 2021",
+                OwnerTransparencyNote = "Chủ đăng tại Gia Sàng; thông báo cụ thể tình trạng chưa duyệt ICTU để người thuê đối chiếu khi đến xem phòng thực tế.",
+                ReviewHighlight = "Khách thuê review: Gác xép rộng rãi, hợp ở nhóm 2 sinh viên, giá thuê vừa phải.",
+                Description = "Phòng sáng, gác xép gỗ chắc chắn, phù hợp nhóm 2 sinh viên muốn không gian học tập riêng.",
+                PriceText = "2.800.000 đ/tháng",
+                MonthlyPriceVnd = 2_800_000,
+                AreaSquareMeters = 28,
+                DistanceToIctuKm = 2.4,
+                PageViews = 165,
+                RoomType = "Phòng trọ",
+                Amenities = new List<string> { "Nóng lạnh", "Wifi", "Chỗ để xe", "Gác xép" },
+                PhotoSources = new List<string> { "real_gs_1.jpg", "detail_gs_loft.jpg", "rev_gs_1.jpg", "room_real_3.jpg", "real_qt_2.jpg" },
+                IsAvailable = true,
+                IsIctuApproved = false,
+                IctuApprovalNote = "Chưa duyệt ICTU — Đang chờ cập nhật hồ sơ xác nhận"
+            });
+
+            _allRooms.Add(new FilterableRoomItem
+            {
+                Id = "4",
+                Title = "Khu Studio Tân Thịnh full nội thất",
+                Area = "Tân Thịnh, TP. Thái Nguyên",
+                AddressDetail = "Số 12, đường Z115, Tân Thịnh, TP. Thái Nguyên",
+                OwnerName = "Chị Thảo",
+                OwnerPhone = "0978112233",
+                OwnerSince = "Hoạt động từ năm 2020",
+                OwnerTransparencyNote = "Chủ quản lý trực tiếp khu Studio Tân Thịnh; liệt kê rõ danh mục thiết bị bàn giao và mức phí sinh hoạt hàng tháng.",
+                ReviewHighlight = "Khách thuê review: Phòng sạch sẽ, đầy đủ thiết bị cơ bản, thuận tiện đi lại quanh Tân Thịnh.",
+                Description = "Không gian studio hiện đại, cửa sổ lớn đón gió, máy giặt riêng từng tầng.",
+                PriceText = "3.600.000 đ/tháng",
+                MonthlyPriceVnd = 3_600_000,
+                AreaSquareMeters = 32,
+                DistanceToIctuKm = 3.5,
+                PageViews = 289,
+                RoomType = "Studio",
+                Amenities = new List<string> { "Điều hòa", "Nóng lạnh", "Máy giặt", "Wifi", "Chỗ để xe" },
+                PhotoSources = new List<string> { "real_tt_1.jpg", "detail_tt_studio.jpg", "rev_tt_1.jpg", "room_real_4.jpg", "real_sl_1.jpg" },
+                IsAvailable = true,
+                IsIctuApproved = true,
+                IctuApprovalNote = "Đã duyệt ICTU — Khu trọ đạt chuẩn an toàn sinh viên",
+                IsSaved = true
+            });
+
+            _allRooms.Add(new FilterableRoomItem
+            {
+                Id = "9",
+                Title = "Khu trọ Phú Xá phòng ở ghép sinh viên",
+                Area = "Phú Xá, TP. Thái Nguyên",
+                AddressDetail = "Số 64, đường Phú Xá, TP. Thái Nguyên",
+                OwnerName = "Bác Hòa",
+                OwnerPhone = "0905123987",
+                OwnerSince = "Hoạt động từ năm 2017",
+                OwnerTransparencyNote = "Chủ nhà tại Phú Xá; công khai mức giá theo đầu người, quy định sinh hoạt chung và tình trạng hiện hết phòng.",
+                ReviewHighlight = "Khách thuê review: Gần tuyến xe buýt, sân phơi thoáng, phù hợp sinh viên cần tiết kiệm.",
+                Description = "Phòng rộng rãi cho sinh viên, sân phơi thoáng mát, gần tuyến xe buýt đi học.",
+                PriceText = "1.500.000 đ/tháng",
+                MonthlyPriceVnd = 1_500_000,
+                AreaSquareMeters = 40,
+                DistanceToIctuKm = 1.9,
+                PageViews = 134,
+                RoomType = "Ở ghép",
+                Amenities = new List<string> { "Wifi", "Chỗ để xe", "Máy giặt" },
+                PhotoSources = new List<string> { "real_px_1.jpg", "detail_px_shared.jpg", "rev_px_1.jpg", "room_real_5.jpg", "real_tlap_1.jpg" },
+                IsAvailable = false,
+                IsIctuApproved = false,
+                IctuApprovalNote = "Chưa duyệt ICTU — Cần đối chiếu thông tin chủ trọ"
+            });
+
+            _allRooms.Add(new FilterableRoomItem
+            {
+                Id = "10",
+                Title = "Khu trọ Sinh Viên ICTU Gate - Phòng đôi có gác",
+                Area = "Quyết Thắng, TP. Thái Nguyên",
+                AddressDetail = "Số 07, đường vào cổng phụ ICTU, Quyết Thắng",
+                OwnerName = "Cô Mai",
+                OwnerPhone = "0916889900",
+                OwnerSince = "Hoạt động từ năm 2019",
+                OwnerTransparencyNote = "Chủ khu trọ sát cổng phụ ICTU; ghi nhận công tơ riêng từng phòng, niêm yết giá rõ ràng và hỗ trợ đăng ký tạm trú.",
+                ReviewHighlight = "Khách thuê review: Rất gần ICTU, đi lại thuận tiện, cổng khóa an toàn.",
+                Description = "Đi bộ vài phút tới giảng đường ICTU, cổng vân tay, bảo vệ 24/7, điện nước theo công tơ minh bạch.",
+                PriceText = "2.900.000 đ/tháng",
+                MonthlyPriceVnd = 2_900_000,
+                AreaSquareMeters = 30,
+                DistanceToIctuKm = 0.4,
+                PageViews = 412,
+                RoomType = "Phòng trọ",
+                Amenities = new List<string> { "Điều hòa", "Nóng lạnh", "Wifi", "Chỗ để xe", "Gác xép" },
+                PhotoSources = new List<string> { "real_qt_1.jpg", "real_qt_1.jpg", "real_qt_1.jpg", "real_qt_1.jpg", "real_qt_1.jpg" },
+                IsAvailable = true,
+                IsIctuApproved = true,
+                IctuApprovalNote = "Đã duyệt ICTU — Khu trọ đối tác ưu tiên cho sinh viên ICTU"
+            });
+
+            _allRooms.Add(new FilterableRoomItem
+            {
+                Id = "11",
+                Title = "Khu trọ Hoàng Gia Mini - Căn hộ 1 ngủ thoáng",
+                Area = "Tích Lương, TP. Thái Nguyên",
+                AddressDetail = "Số 105, đường Quang Trung / Tích Lương, TP. Thái Nguyên",
+                OwnerName = "Anh Đức",
+                OwnerPhone = "0944223344",
+                OwnerSince = "Hoạt động từ năm 2021",
+                OwnerTransparencyNote = "Chủ quản lý khu Hoàng Gia Mini tại Tích Lương; cung cấp đầy đủ thông tin diện tích, giá thuê và phí dịch vụ chung trước khi ký hợp đồng.",
+                ReviewHighlight = "Khách thuê review: Phòng sáng, khu bếp tách biệt, chỗ để xe máy thoải mái.",
+                Description = "Thiết kế trẻ trung, khu bếp tách biệt, có máy giặt chung sân thượng và chỗ để xe rộng.",
+                PriceText = "3.800.000 đ/tháng",
+                MonthlyPriceVnd = 3_800_000,
+                AreaSquareMeters = 34,
+                DistanceToIctuKm = 1.5,
+                PageViews = 256,
+                RoomType = "Căn hộ mini",
+                Amenities = new List<string> { "Điều hòa", "Nóng lạnh", "Máy giặt", "Wifi", "Chỗ để xe" },
+                PhotoSources = new List<string> { "real_qt_1.jpg", "real_qt_1.jpg", "real_qt_1.jpg", "real_qt_1.jpg", "real_qt_1.jpg" },
+                IsAvailable = true,
+                IsIctuApproved = true,
+                IctuApprovalNote = "Đã duyệt ICTU — Đầy đủ thông tin niêm yết giá rõ ràng"
+            });
+
+            _allRooms.Add(new FilterableRoomItem
+            {
+                Id = "12",
+                Title = "Khu trọ Ngõ 52 Tân Lập - Phòng khép kín giá tốt",
+                Area = "Tân Lập, TP. Thái Nguyên",
+                AddressDetail = "Ngõ 52, đường Tân Lập, TP. Thái Nguyên",
+                OwnerName = "Chú Thành",
+                OwnerPhone = "0962778899",
+                OwnerSince = "Hoạt động từ năm 2018",
+                OwnerTransparencyNote = "Chủ nhà ngõ 52 Tân Lập; trao đổi thẳng thắn về mức giá, thời hạn thuê và tình trạng chưa duyệt ICTU của tin đăng.",
+                ReviewHighlight = "Khách thuê review: Phòng khép kín gọn gàng, mức giá tiết kiệm cho sinh viên.",
+                Description = "Giá thuê tiết kiệm cho sinh viên, đường ô tô vào được, có sân để xe máy và mạng wifi ổn định.",
+                PriceText = "1.900.000 đ/tháng",
+                MonthlyPriceVnd = 1_900_000,
+                AreaSquareMeters = 20,
+                DistanceToIctuKm = 2.1,
+                PageViews = 148,
+                RoomType = "Phòng trọ",
+                Amenities = new List<string> { "Nóng lạnh", "Wifi", "Chỗ để xe" },
+                PhotoSources = new List<string> { "real_qt_1.jpg", "real_qt_1.jpg", "real_qt_1.jpg", "real_qt_1.jpg", "real_qt_1.jpg" },
+                IsAvailable = true,
+                IsIctuApproved = false,
+                IctuApprovalNote = "Chưa duyệt ICTU — Mới đăng, chưa hoàn tất xác thực ICTU"
+            });
+
+            _allRooms.Add(new FilterableRoomItem
+            {
+                Id = "13",
+                Title = "Khu Studio Xanh Đồng Quang - Ban công chill",
+                Area = "Đồng Quang, TP. Thái Nguyên",
+                AddressDetail = "Số 29, đường Lương Ngọc Quyến, Đồng Quang",
+                OwnerName = "Chị Linh",
+                OwnerPhone = "0983556677",
+                OwnerSince = "Hoạt động từ năm 2022",
+                OwnerTransparencyNote = "Chủ quản lý tại Đồng Quang; cung cấp rõ thông tin đặt cọc, hóa đơn điện nước hàng tháng và lưu ý xác minh trực tiếp khi xem phòng.",
+                ReviewHighlight = "Khách thuê review: Ban công đón nắng sáng, không gian gọn gàng, dễ bố trí đồ đạc.",
+                Description = "Phòng studio sáng đẹp, có điều hòa, nóng lạnh, phù hợp ở 1-2 người, gần trung tâm mua sắm.",
+                PriceText = "3.400.000 đ/tháng",
+                MonthlyPriceVnd = 3_400_000,
+                AreaSquareMeters = 29,
+                DistanceToIctuKm = 2.8,
+                PageViews = 197,
+                RoomType = "Studio",
+                Amenities = new List<string> { "Điều hòa", "Nóng lạnh", "Wifi", "Chỗ để xe" },
+                PhotoSources = new List<string> { "real_qt_1.jpg", "real_qt_1.jpg", "real_qt_1.jpg", "real_qt_1.jpg", "real_qt_1.jpg" },
+                IsAvailable = true,
+                IsIctuApproved = false,
+                IctuApprovalNote = "Chưa duyệt ICTU — Vui lòng xác minh trực tiếp khi tới xem phòng"
+            });
+
+            // Khu trọ mới & phòng chung cư mini bổ sung (Id 14 - 17)
+            _allRooms.Add(new FilterableRoomItem
+            {
+                Id = "14",
+                Title = "Chung cư mini SkyView Quyết Thắng - 1 ngủ ban công",
+                Area = "Quyết Thắng, TP. Thái Nguyên",
+                AddressDetail = "Số 210 đường Quyết Thắng, gần cổng chính ICTU",
+                OwnerName = "Anh Tuấn",
+                OwnerPhone = "0919334455",
+                OwnerSince = "Hoạt động từ năm 2022",
+                OwnerTransparencyNote = "Chủ đầu tư và quản lý chung cư mini SkyView tại Quyết Thắng; niêm yết công khai giá thuê, phí sinh hoạt và quy trình bàn giao phòng.",
+                ReviewHighlight = "Khách thuê review: Phòng mới, ban công thoáng, gần cổng chính ICTU.",
+                Description = "Chung cư mini xây mới, khóa vân tay, cửa sổ rộng đón sáng, khu bếp nấu ăn riêng biệt.",
+                PriceText = "3.900.000 đ/tháng",
+                MonthlyPriceVnd = 3_900_000,
+                AreaSquareMeters = 36,
+                DistanceToIctuKm = 0.6,
+                PageViews = 315,
+                RoomType = "Căn hộ mini",
+                Amenities = new List<string> { "Điều hòa", "Nóng lạnh", "Máy giặt", "Wifi", "Chỗ để xe" },
+                PhotoSources = new List<string> { "real_qt_1.jpg", "real_qt_1.jpg", "real_qt_1.jpg", "real_qt_1.jpg", "real_qt_1.jpg" },
+                IsAvailable = true,
+                IsIctuApproved = true,
+                IctuApprovalNote = "Đã duyệt ICTU — Chung cư mini đạt chuẩn an toàn sinh viên"
+            });
+
+            _allRooms.Add(new FilterableRoomItem
+            {
+                Id = "15",
+                Title = "Chung cư mini GreenHome Tích Lương - Full nội thất",
+                Area = "Tích Lương, TP. Thái Nguyên",
+                AddressDetail = "Số 78 ngõ Tích Lương, TP. Thái Nguyên",
+                OwnerName = "Chị Hà",
+                OwnerPhone = "0977665544",
+                OwnerSince = "Hoạt động từ năm 2020",
+                OwnerTransparencyNote = "Chủ quản lý chung cư mini GreenHome tại Tích Lương; kiểm kê rõ trang thiết bị phòng khi nhận và trả phòng, không phát sinh phụ phí ẩn.",
+                ReviewHighlight = "Khách thuê review: Đầy đủ nội thất cơ bản, sạch sẽ, vào ở ngay.",
+                Description = "Phòng chung cư mini đầy đủ giường đệm, tủ quần áo, điều hòa, bình nóng lạnh, dọn vào ở ngay.",
+                PriceText = "4.100.000 đ/tháng",
+                MonthlyPriceVnd = 4_100_000,
+                AreaSquareMeters = 38,
+                DistanceToIctuKm = 1.1,
+                PageViews = 274,
+                RoomType = "Căn hộ mini",
+                Amenities = new List<string> { "Điều hòa", "Nóng lạnh", "Máy giặt", "Wifi", "Chỗ để xe" },
+                PhotoSources = new List<string> { "real_qt_1.jpg", "real_qt_1.jpg", "real_qt_1.jpg", "real_qt_1.jpg", "real_qt_1.jpg" },
+                IsAvailable = true,
+                IsIctuApproved = true,
+                IctuApprovalNote = "Đã duyệt ICTU — Xác thực thông tin minh bạch"
+            });
+
+            _allRooms.Add(new FilterableRoomItem
+            {
+                Id = "16",
+                Title = "Khu trọ mới Hưng Thịnh Gia Sàng - Phòng có gác",
+                Area = "Gia Sàng, TP. Thái Nguyên",
+                AddressDetail = "Số 19 ngõ Hưng Thịnh, Gia Sàng, TP. Thái Nguyên",
+                OwnerName = "Bác Sơn",
+                OwnerPhone = "0908443322",
+                OwnerSince = "Hoạt động từ năm 2024",
+                OwnerTransparencyNote = "Chủ khu trọ mới Hưng Thịnh tại Gia Sàng; thông tin rõ ràng về khu trọ mới hoàn thiện và trạng thái hồ sơ đang chờ duyệt ICTU.",
+                ReviewHighlight = "Khách thuê review: Khu trọ mới sạch sẽ, sân để xe rộng, gần chợ.",
+                Description = "Khu trọ mới hoàn thiện, gác xép thoáng mát, sân để xe rộng rãi, gần chợ và trạm xe buýt.",
+                PriceText = "2.200.000 đ/tháng",
+                MonthlyPriceVnd = 2_200_000,
+                AreaSquareMeters = 26,
+                DistanceToIctuKm = 2.2,
+                PageViews = 152,
+                RoomType = "Phòng trọ",
+                Amenities = new List<string> { "Điều hòa", "Nóng lạnh", "Wifi", "Chỗ để xe", "Gác xép" },
+                PhotoSources = new List<string> { "real_gs_1.jpg", "detail_gs_loft.jpg", "rev_gs_1.jpg", "room_real_3.jpg", "real_qt_2.jpg" },
+                IsAvailable = true,
+                IsIctuApproved = false,
+                IctuApprovalNote = "Chưa duyệt ICTU — Đang chờ kiểm duyệt hồ sơ khu trọ mới"
+            });
+
+            _allRooms.Add(new FilterableRoomItem
+            {
+                Id = "17",
+                Title = "Chung cư mini SunLight Tân Thịnh - Ban công rộng",
+                Area = "Tân Thịnh, TP. Thái Nguyên",
+                AddressDetail = "Số 54 đường Tân Thịnh, TP. Thái Nguyên",
+                OwnerName = "Anh Phong",
+                OwnerPhone = "0936998811",
+                OwnerSince = "Hoạt động từ năm 2023",
+                OwnerTransparencyNote = "Chủ quản lý chung cư mini SunLight tại Tân Thịnh; công khai giá thuê, điện nước theo công tơ và khuyến khích khách thuê xem phòng trực tiếp.",
+                ReviewHighlight = "Khách thuê review: Cửa sổ đón nắng, không gian thoáng, khu vực dân cư ổn định.",
+                Description = "Phòng chung cư mini sáng thoáng, ban công phơi đồ riêng, camera giám sát 24/7.",
+                PriceText = "3.500.000 đ/tháng",
+                MonthlyPriceVnd = 3_500_000,
+                AreaSquareMeters = 33,
+                DistanceToIctuKm = 2.6,
+                PageViews = 183,
+                RoomType = "Căn hộ mini",
+                Amenities = new List<string> { "Điều hòa", "Nóng lạnh", "Wifi", "Chỗ để xe" },
+                PhotoSources = new List<string> { "real_qt_1.jpg", "real_qt_1.jpg", "real_qt_1.jpg", "real_qt_1.jpg", "real_qt_1.jpg" },
+                IsAvailable = true,
+                IsIctuApproved = false,
+                IctuApprovalNote = "Chưa duyệt ICTU — Vui lòng kiểm tra thông tin khi đặt cọc"
+            });
+        }
+
+        private void SetIctuFilter(string mode)
+        {
+            _ictuApprovalFilter = mode;
+            UpdateIctuFilterButtons();
+            RefreshRoomList();
+        }
+
+        private void UpdateIctuFilterButtons()
+        {
+            void StyleBtn(Button btn, bool active, Color activeBg)
+            {
+                btn.BackgroundColor = active ? activeBg : Colors.White;
+                btn.TextColor = active ? Colors.White : Color.FromArgb("#334155");
+            }
+
+            StyleBtn(_ictuAllBtn, _ictuApprovalFilter == "ALL", Color.FromArgb("#0F172A"));
+            StyleBtn(_ictuApprovedBtn, _ictuApprovalFilter == "APPROVED", Color.FromArgb("#0D9488"));
+            StyleBtn(_ictuPendingBtn, _ictuApprovalFilter == "PENDING", Color.FromArgb("#D97706"));
+        }
+
+        private void ResetAdvancedFilterValues()
+        {
+            _maxPriceVnd = 6_000_000;
+            _minAreaSqm = 0;
+            _maxDistanceIctuKm = 10;
+            _selectedRoomType = "Tất cả";
+            _selectedAmenities.Clear();
+
+            _priceSlider.Value = _maxPriceVnd;
+            _areaSlider.Value = _minAreaSqm;
+            _distanceSlider.Value = _maxDistanceIctuKm;
+            _roomTypePicker.SelectedIndex = 0;
+
+            foreach (var child in _amenitiesWrap.Children)
+            {
+                if (child is Button chip)
+                {
+                    chip.BackgroundColor = Color.FromArgb("#F1F5F9");
+                    chip.TextColor = Color.FromArgb("#334155");
+                }
+            }
+
+            UpdateSheetLabels();
+        }
+
+        private void UpdateSheetLabels()
+        {
+            var vi = CultureInfo.GetCultureInfo("vi-VN");
+            _priceValueLabel.Text = $"Giá tối đa: {_maxPriceVnd.ToString("N0", vi)}đ/tháng";
+            _areaValueLabel.Text = $"Diện tích tối thiểu: {_minAreaSqm:0} m²";
+            _distanceValueLabel.Text = $"Khoảng cách tới ICTU tối đa: {_maxDistanceIctuKm:0.0} km";
+
+            int previewCount = GetFilteredRooms().Count();
+            _sheetMatchCountLabel.Text = $"Số phòng phù hợp hiện tại: {previewCount} phòng";
+        }
+
+        private async Task ShowFilterBottomSheetAsync()
+        {
+            UpdateSheetLabels();
+            _filterSheetBackdrop.IsVisible = true;
+            await Task.WhenAll(
+                _filterSheetBackdrop.FadeToAsync(1, 180, Easing.CubicOut),
+                _filterSheetCard.TranslateToAsync(0, 0, 240, Easing.CubicOut)
+            );
+        }
+
+        private async Task HideFilterBottomSheetAsync()
+        {
+            await Task.WhenAll(
+                _filterSheetBackdrop.FadeToAsync(0, 160, Easing.CubicIn),
+                _filterSheetCard.TranslateToAsync(0, 650, 200, Easing.CubicIn)
+            );
+            _filterSheetBackdrop.IsVisible = false;
+        }
+
+        private IEnumerable<FilterableRoomItem> GetFilteredRooms()
+        {
+            IEnumerable<FilterableRoomItem> query = _allRooms;
+
+            if (!string.IsNullOrWhiteSpace(_searchQuery))
+            {
+                query = query.Where(r =>
+                    r.Title.Contains(_searchQuery, StringComparison.OrdinalIgnoreCase) ||
+                    r.Area.Contains(_searchQuery, StringComparison.OrdinalIgnoreCase) ||
+                    r.AddressDetail.Contains(_searchQuery, StringComparison.OrdinalIgnoreCase) ||
+                    r.RoomType.Contains(_searchQuery, StringComparison.OrdinalIgnoreCase) ||
+                    r.Amenities.Any(a => a.Contains(_searchQuery, StringComparison.OrdinalIgnoreCase)));
+            }
+
+            if (_ictuApprovalFilter == "APPROVED")
+            {
+                query = query.Where(r => r.IsIctuApproved);
+            }
+            else if (_ictuApprovalFilter == "PENDING")
+            {
+                query = query.Where(r => !r.IsIctuApproved);
+            }
+
+            if (_quickTabMode == "SAVED")
+            {
+                query = query.Where(r => r.IsSaved);
+            }
+            else if (_quickTabMode == "VIEWED")
+            {
+                query = query.Where(r => r.IsViewed);
+            }
+
+            if (_bottomStatusFilter == "AVAILABLE")
+            {
+                query = query.Where(r => HasVacancy(r));
+            }
+            else if (_bottomStatusFilter == "FULL")
+            {
+                query = query.Where(r => !HasVacancy(r));
+            }
+
+            query = query.Where(r =>
+                r.MonthlyPriceVnd <= _maxPriceVnd &&
+                r.AreaSquareMeters >= _minAreaSqm &&
+                r.DistanceToIctuKm <= _maxDistanceIctuKm);
+
+            if (!string.Equals(_selectedRoomType, "Tất cả", StringComparison.OrdinalIgnoreCase))
+            {
+                query = query.Where(r => string.Equals(r.RoomType, _selectedRoomType, StringComparison.OrdinalIgnoreCase));
+            }
+
+            if (_selectedAmenities.Count > 0)
+            {
+                query = query.Where(r => _selectedAmenities.All(req => r.Amenities.Contains(req, StringComparer.OrdinalIgnoreCase)));
+            }
+
+            return query.ToList();
+        }
+
+        private void RenderActiveFilterChips()
+        {
+            _activeFiltersRow.Children.Clear();
+            var vi = CultureInfo.GetCultureInfo("vi-VN");
+
+            var chips = new List<(string Label, Action OnRemove)>();
+
+            if (_ictuApprovalFilter == "APPROVED")
+            {
+                chips.Add(("Đã duyệt ICTU", () => SetIctuFilter("ALL")));
+            }
+            else if (_ictuApprovalFilter == "PENDING")
+            {
+                chips.Add(("Chưa duyệt ICTU", () => SetIctuFilter("ALL")));
+            }
+
+            if (_maxPriceVnd < 8_000_000)
+            {
+                chips.Add(($"Giá <= {_maxPriceVnd.ToString("N0", vi)}đ", () =>
+                {
+                    _maxPriceVnd = 8_000_000;
+                    _priceSlider.Value = _maxPriceVnd;
+                    RefreshRoomList();
+                }));
+            }
+
+            if (_minAreaSqm > 0)
+            {
+                chips.Add(($"Diện tích >= {_minAreaSqm:0}m²", () =>
+                {
+                    _minAreaSqm = 0;
+                    _areaSlider.Value = 0;
+                    RefreshRoomList();
+                }));
+            }
+
+            if (_maxDistanceIctuKm < 10)
+            {
+                chips.Add(($"Cách ICTU <= {_maxDistanceIctuKm:0.0}km", () =>
+                {
+                    _maxDistanceIctuKm = 10;
+                    _distanceSlider.Value = 10;
+                    RefreshRoomList();
+                }));
+            }
+
+            if (!string.Equals(_selectedRoomType, "Tất cả", StringComparison.OrdinalIgnoreCase))
+            {
+                chips.Add(($"Loại: {_selectedRoomType}", () =>
+                {
+                    _selectedRoomType = "Tất cả";
+                    _roomTypePicker.SelectedIndex = 0;
+                    RefreshRoomList();
+                }));
+            }
+
+            foreach (var amenity in _selectedAmenities.ToList())
+            {
+                string capturedAmenity = amenity;
+                chips.Add(($"Tiện ích: {capturedAmenity}", () =>
+                {
+                    _selectedAmenities.Remove(capturedAmenity);
+                    RefreshRoomList();
+                }));
+            }
+
+            if (!string.IsNullOrWhiteSpace(_searchQuery))
+            {
+                chips.Add(($"Từ khóa: {_searchQuery}", () =>
+                {
+                    _searchQuery = string.Empty;
+                    _searchEntry.Text = string.Empty;
+                    RefreshRoomList();
+                }));
+            }
+
+            _activeFiltersRow.IsVisible = chips.Count > 0;
+
+            foreach (var item in chips)
+            {
+                var badge = new Border
+                {
+                    BackgroundColor = Color.FromArgb("#EFF6FF"),
+                    Stroke = Color.FromArgb("#BFDBFE"),
+                    StrokeShape = new RoundRectangle { CornerRadius = 14 },
+                    Padding = new Thickness(10, 4)
+                };
+
+                var row = new HorizontalStackLayout { Spacing = 6 };
+                row.Add(new Label
+                {
+                    Text = item.Label,
+                    FontSize = 12,
+                    TextColor = Color.FromArgb("#1D4ED8"),
+                    VerticalOptions = LayoutOptions.Center
+                });
+
+                var removeBtn = new Label
+                {
+                    Text = "✕",
+                    FontSize = 12,
+                    FontAttributes = FontAttributes.Bold,
+                    TextColor = Color.FromArgb("#2563EB"),
+                    VerticalOptions = LayoutOptions.Center
+                };
+                var tap = new TapGestureRecognizer();
+                tap.Tapped += (_, _) => item.OnRemove();
+                removeBtn.GestureRecognizers.Add(tap);
+                row.Add(removeBtn);
+
+                badge.Content = row;
+                _activeFiltersRow.Children.Add(badge);
+            }
+        }
+
+        private void RefreshRoomList()
+        {
+            RenderActiveFilterChips();
+            UpdateSheetLabels();
+            var items = GetFilteredRooms().ToList();
+            RenderRooms(items);
+        }
+
+        private void RenderRooms(IEnumerable<FilterableRoomItem> rooms)
+        {
+            var list = rooms.ToList();
+            int approvedCount = list.Count(r => r.IsIctuApproved);
+            int pendingCount = list.Count - approvedCount;
+
+            _summaryLabel.Text = $"Hiển thị {list.Count} phòng/khu trọ • Đã duyệt ICTU: {approvedCount} • Chưa duyệt ICTU: {pendingCount}";
+            _roomsContainer.Children.Clear();
+
+            if (list.Count == 0)
+            {
+                _roomsContainer.Children.Add(new Border
+                {
+                    BackgroundColor = Colors.White,
+                    StrokeShape = new RoundRectangle { CornerRadius = 16 },
+                    Padding = new Thickness(18),
+                    Content = new Label
+                    {
+                        Text = "Không có phòng hoặc khu trọ nào khớp với tiêu chí lọc hiện tại.",
+                        TextColor = Color.FromArgb("#64748B"),
+                        HorizontalTextAlignment = TextAlignment.Center
+                    }
+                });
+                return;
+            }
+
+            foreach (var room in list)
+            {
+                room.IsViewed = true;
+                _roomsContainer.Children.Add(BuildRoomCard(room));
+            }
+        }
+
+        private Border BuildRoomCard(FilterableRoomItem room)
+        {
+            string dotIcon = GetAvailabilityDotIcon(room);
+            string statusText = HasVacancy(room) ? "Còn phòng" : "Hết phòng";
+            string mainPhoto = room.PhotoSources.FirstOrDefault() ?? "real_qt_1.jpg";
+
+            var coverImage = new Image
+            {
+                Source = mainPhoto,
+                Aspect = Aspect.AspectFill,
+                HeightRequest = 175
+            };
+
+            var ictuBadge = new Border
+            {
+                BackgroundColor = room.IsIctuApproved ? Color.FromArgb("#ECFDF5") : Color.FromArgb("#FFFBEB"),
+                Stroke = room.IsIctuApproved ? Color.FromArgb("#6EE7B7") : Color.FromArgb("#FCD34D"),
+                StrokeThickness = 1,
+                StrokeShape = new RoundRectangle { CornerRadius = 10 },
+                Padding = new Thickness(10, 4)
+            };
+            ictuBadge.Content = new Label
+            {
+                Text = room.IsIctuApproved ? "Đã duyệt ICTU" : "Chưa duyệt ICTU",
+                FontSize = 11,
+                FontAttributes = FontAttributes.Bold,
+                TextColor = room.IsIctuApproved ? Color.FromArgb("#047857") : Color.FromArgb("#B45309")
+            };
+
+            var vacancyBadge = new Border
+            {
+                BackgroundColor = HasVacancy(room) ? Color.FromArgb("#F0FDF4") : Color.FromArgb("#FEF2F2"),
+                StrokeThickness = 0,
+                StrokeShape = new RoundRectangle { CornerRadius = 10 },
+                Padding = new Thickness(10, 4)
+            };
+            vacancyBadge.Content = new Label
+            {
+                Text = $"{dotIcon} {statusText}",
+                FontSize = 11,
+                FontAttributes = FontAttributes.Bold,
+                TextColor = HasVacancy(room) ? Color.FromArgb("#15803D") : Color.FromArgb("#B91C1C")
+            };
+
+            var viewsBadge = new Border
             {
                 BackgroundColor = Color.FromArgb("#F1F5F9"),
                 StrokeThickness = 0,
-                StrokeShape = new Microsoft.Maui.Controls.Shapes.RoundRectangle { CornerRadius = 8 },
-                Padding = new Thickness(10, 5)
+                StrokeShape = new RoundRectangle { CornerRadius = 10 },
+                Padding = new Thickness(10, 4)
             };
-            areaTag.Content = new Label { Text = $"{item.AreaM2:0} m²", FontSize = 12, FontAttributes = FontAttributes.Bold, TextColor = Color.FromArgb("#0F172A") };
-            footer.Add(areaTag, 1, 0);
-
-            var typeTag = new Border
+            viewsBadge.Content = new Label
             {
-                BackgroundColor = Color.FromArgb("#EEF2FF"),
-                StrokeThickness = 0,
-                StrokeShape = new Microsoft.Maui.Controls.Shapes.RoundRectangle { CornerRadius = 8 },
-                Padding = new Thickness(10, 5)
+                Text = $"👁 {room.PageViews} lượt xem",
+                FontSize = 11,
+                FontAttributes = FontAttributes.Bold,
+                TextColor = Color.FromArgb("#475569")
             };
-            typeTag.Content = new Label { Text = item.RoomType, FontSize = 12, FontAttributes = FontAttributes.Bold, TextColor = Color.FromArgb("#4338CA") };
-            footer.Add(typeTag, 2, 0);
 
-            stack.Children.Add(footer);
-            card.Content = stack;
-            RoomsContainer.Children.Add(card);
+            var titleLabel = new Label
+            {
+                Text = room.Title,
+                FontSize = 16,
+                FontAttributes = FontAttributes.Bold,
+                TextColor = Color.FromArgb("#0F172A")
+            };
+
+            var priceLabel = new Label
+            {
+                Text = room.PriceText,
+                FontSize = 16,
+                FontAttributes = FontAttributes.Bold,
+                TextColor = Color.FromArgb("#2563EB")
+            };
+
+            var metaLabel = new Label
+            {
+                Text = $"Cách ICTU {room.DistanceToIctuKm:0.0} km • {room.AreaSquareMeters:0} m² • Chủ đăng: {room.OwnerName}",
+                FontSize = 13,
+                TextColor = Color.FromArgb("#475569")
+            };
+
+            var reviewLabel = new Label
+            {
+                Text = room.ReviewHighlight,
+                FontSize = 12,
+                TextColor = Color.FromArgb("#334155")
+            };
+
+            var amenityText = room.Amenities.Count > 0
+                ? string.Join("  •  ", room.Amenities.Select(a => $"{GetAmenityIcon(a)} {a}"))
+                : "✨ Cơ bản";
+            var detailLabel = new Label
+            {
+                Text = amenityText,
+                FontSize = 12,
+                TextColor = Color.FromArgb("#64748B")
+            };
+
+            var viewDetailBtn = new Button
+            {
+                Text = "Xem chi tiết & 360°",
+                FontSize = 12,
+                FontAttributes = FontAttributes.Bold,
+                BackgroundColor = Color.FromArgb("#2563EB"),
+                TextColor = Colors.White,
+                CornerRadius = 10,
+                Padding = new Thickness(14, 6)
+            };
+            viewDetailBtn.Clicked += async (_, _) => await OpenRoomDetailAsync(room);
+
+            var saveBtn = new Button
+            {
+                Text = room.IsSaved ? "♥ Đã lưu" : "♡ Lưu",
+                FontSize = 12,
+                FontAttributes = FontAttributes.Bold,
+                BackgroundColor = room.IsSaved ? Color.FromArgb("#EFF6FF") : Color.FromArgb("#F1F5F9"),
+                TextColor = room.IsSaved ? Color.FromArgb("#2563EB") : Color.FromArgb("#334155"),
+                CornerRadius = 10,
+                Padding = new Thickness(12, 6)
+            };
+            saveBtn.Clicked += (_, _) =>
+            {
+                room.IsSaved = !room.IsSaved;
+                RefreshRoomList();
+            };
+
+            var cardBorder = new Border
+            {
+                StrokeShape = new RoundRectangle { CornerRadius = 18 },
+                Stroke = Color.FromArgb("#E2E8F0"),
+                StrokeThickness = 1,
+                BackgroundColor = Colors.White,
+                Padding = new Thickness(0),
+                Content = new VerticalStackLayout
+                {
+                    Spacing = 0,
+                    Children =
+                    {
+                        coverImage,
+                        new VerticalStackLayout
+                        {
+                            Padding = new Thickness(14),
+                            Spacing = 6,
+                            Children =
+                            {
+                                new HorizontalStackLayout
+                                {
+                                    Spacing = 8,
+                                    Children = { ictuBadge, vacancyBadge, viewsBadge }
+                                },
+                                titleLabel,
+                                priceLabel,
+                                metaLabel,
+                                reviewLabel,
+                                detailLabel,
+                                new HorizontalStackLayout
+                                {
+                                    Spacing = 8,
+                                    Margin = new Thickness(0, 4, 0, 0),
+                                    Children = { viewDetailBtn, saveBtn }
+                                }
+                            }
+                        }
+                    }
+                }
+            };
+
+            var cardTap = new TapGestureRecognizer();
+            cardTap.Tapped += async (_, _) => await OpenRoomDetailAsync(room);
+            cardBorder.GestureRecognizers.Add(cardTap);
+
+            return cardBorder;
         }
 
-        ResultSummaryLabel.Text = $"Hiển thị {count} phòng trọ & chung cư mini — Bấm vào phòng để xem chi tiết";
+        private async Task OpenRoomDetailAsync(FilterableRoomItem room)
+        {
+            room.PageViews += 1;
+            try
+            {
+                var detailType = typeof(RoomDetailPage);
+                RoomDetailPage? targetPage = null;
+
+                foreach (var ctor in detailType.GetConstructors())
+                {
+                    var parms = ctor.GetParameters();
+                    if (parms.Length == 1 && parms[0].ParameterType.IsAssignableFrom(room.GetType()))
+                    {
+                        targetPage = ctor.Invoke(new object[] { room }) as RoomDetailPage;
+                        break;
+                    }
+                }
+
+                if (targetPage == null)
+                {
+                    var defaultCtor = detailType.GetConstructor(Type.EmptyTypes);
+                    if (defaultCtor != null)
+                    {
+                        targetPage = defaultCtor.Invoke(null) as RoomDetailPage;
+                        if (targetPage != null)
+                        {
+                            targetPage.BindingContext = room;
+                        }
+                    }
+                }
+
+                if (targetPage != null && Navigation != null)
+                {
+                    await Navigation.PushAsync(targetPage);
+                    return;
+                }
+            }
+            catch
+            {
+                // Fallback bên dưới
+            }
+
+            await DisplayAlertAsync(room.Title, $"{room.PriceText} • {room.AddressDetail}", "Đóng");
+        }
+
+        private static bool HasVacancy(FilterableRoomItem room)
+        {
+            return room.IsAvailable && room.Id != "2" && room.Id != "9";
+        }
+
+        private static string GetAvailabilityDotIcon(FilterableRoomItem room)
+        {
+            return HasVacancy(room) ? "🟢" : "🔴";
+        }
+
+        private async void OnBackClicked(object? sender, EventArgs e)
+        {
+            if (Navigation?.ModalStack?.Count > 0)
+            {
+                await Navigation.PopModalAsync();
+            }
+            else if (Navigation?.NavigationStack?.Count > 1)
+            {
+                await Navigation.PopAsync();
+            }
+            else if (Shell.Current != null)
+            {
+                await Shell.Current.GoToAsync("..");
+            }
+        }
+
+        private async void OnScrollToTopClicked(object? sender, EventArgs e)
+        {
+            await _mainScrollView.ScrollToAsync(0, 0, true);
+        }
+
+        private void OnSearchTextChanged(object? sender, TextChangedEventArgs e)
+        {
+            _searchQuery = e.NewTextValue?.Trim() ?? string.Empty;
+            RefreshRoomList();
+        }
+
+        private async void OnOpenFilterClicked(object? sender, EventArgs e)
+        {
+            await ShowFilterBottomSheetAsync();
+        }
+
+        private void OnRemoveTagTapped(object? sender, TappedEventArgs e)
+        {
+            OnBottomResetFilterClicked(sender, e);
+        }
+
+        private void OnApplyBottomFilterClicked(object? sender, EventArgs e)
+        {
+            RefreshRoomList();
+        }
+
+        private void OnBottomResetFilterClicked(object? sender, EventArgs e)
+        {
+            _bottomStatusFilter = "ALL";
+            _quickTabMode = "ALL";
+            _ictuApprovalFilter = "ALL";
+            _searchQuery = string.Empty;
+            _searchEntry.Text = string.Empty;
+            UpdateIctuFilterButtons();
+            ResetAdvancedFilterValues();
+            RefreshRoomList();
+        }
+
+        private void OnSelectActiveZoneClicked(object? sender, EventArgs e)
+        {
+            _bottomStatusFilter = _bottomStatusFilter == "ACTIVE_ZONE" ? "ALL" : "ACTIVE_ZONE";
+            RefreshRoomList();
+        }
+
+        private void OnSelectAvailableClicked(object? sender, EventArgs e)
+        {
+            _bottomStatusFilter = _bottomStatusFilter == "AVAILABLE" ? "ALL" : "AVAILABLE";
+            RefreshRoomList();
+        }
+
+        private void OnSelectSoldOutClicked(object? sender, EventArgs e)
+        {
+            _bottomStatusFilter = _bottomStatusFilter == "FULL" ? "ALL" : "FULL";
+            RefreshRoomList();
+        }
     }
 }
-
-
-
-
-
-
-

@@ -1,0 +1,165 @@
+﻿<?xml version="1.0" encoding="utf-8" ?>
+<ContentPage xmlns="http://schemas.microsoft.com/dotnet/2021/maui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2009/xaml"
+             xmlns:views="clr-namespace:RoomToRentRadar.Views"
+             xmlns:models="clr-namespace:RoomToRentRadar.Models"
+             xmlns:pageModels="clr-namespace:RoomToRentRadar.PageModels"
+             x:Class="RoomToRentRadar.Pages.RoomListPage"
+             x:DataType="pageModels:RoomFilterPageModel"
+             Title="Khám phá phòng trọ ICTU"
+             Shell.NavBarIsVisible="False"
+             BackgroundColor="#F4F6FB">
+
+    <Grid RowDefinitions="Auto,*">
+        <Border Grid.Row="0" StrokeThickness="0" Padding="18,14,18,18">
+            <Border.Background>
+                <LinearGradientBrush StartPoint="0,0" EndPoint="1,1">
+                    <GradientStop Color="#4338CA" Offset="0.0" />
+                    <GradientStop Color="#6D28D9" Offset="0.55" />
+                    <GradientStop Color="#7C3AED" Offset="1.0" />
+                </LinearGradientBrush>
+            </Border.Background>
+            <Border.StrokeShape>
+                <RoundRectangle CornerRadius="0,0,26,26" />
+            </Border.StrokeShape>
+
+            <VerticalStackLayout Spacing="12" MaximumWidthRequest="920" HorizontalOptions="Fill">
+                <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="12">
+                    <Button Grid.Column="0"
+                            Text="← Quay lại"
+                            BackgroundColor="#33FFFFFF"
+                            TextColor="White"
+                            FontSize="13"
+                            FontAttributes="Bold"
+                            CornerRadius="12"
+                            Padding="12,6"
+                            Clicked="OnBackClicked" />
+
+                    <VerticalStackLayout Grid.Column="1" VerticalOptions="Center">
+                        <Label Text="RoomToRentRadar · ICTU" FontSize="19" FontAttributes="Bold" TextColor="White" />
+                        <Label x:Name="ResultSummaryLabel" Text="Khám phá phòng trọ &amp; chung cư mini" FontSize="12" TextColor="#E0E7FF" />
+                    </VerticalStackLayout>
+
+                    <Button Grid.Column="2"
+                            Text="↑ Đầu trang"
+                            BackgroundColor="#33FFFFFF"
+                            TextColor="White"
+                            FontSize="12"
+                            FontAttributes="Bold"
+                            CornerRadius="12"
+                            Padding="10,6"
+                            Clicked="OnScrollToTopClicked" />
+                </Grid>
+
+                <Grid ColumnDefinitions="*,Auto" ColumnSpacing="10">
+                    <Border Grid.Column="0" BackgroundColor="#FFFFFF" StrokeThickness="0" StrokeShape="RoundRectangle 14" Padding="10,2">
+                        <SearchBar x:Name="KeywordSearchBar"
+                                   Placeholder="Tìm đường Z115, Quang Trung, giá điện nước, chung cư..."
+                                   TextColor="#0F172A"
+                                   PlaceholderColor="#94A3B8"
+                                   BackgroundColor="Transparent"
+                                   TextChanged="OnSearchTextChanged" />
+                    </Border>
+                    <Button Grid.Column="1"
+                            Text="≡ Bộ lọc"
+                            HeightRequest="46"
+                            Padding="16,0"
+                            BackgroundColor="#F59E0B"
+                            TextColor="#1E1B4B"
+                            FontAttributes="Bold"
+                            CornerRadius="14"
+                            Clicked="OnOpenFilterClicked" />
+                </Grid>
+            </VerticalStackLayout>
+        </Border>
+
+        <ScrollView x:Name="MainScrollView"
+                    Grid.Row="1"
+                    VerticalScrollBarVisibility="Always"
+                    Padding="18,16,18,28">
+            <VerticalStackLayout Spacing="16" MaximumWidthRequest="920" HorizontalOptions="Fill">
+        <!-- Đồng hồ giờ chuẩn hiện tại & Bộ đếm kết quả phòng tốt/phù hợp/đã lưu/đã xem -->
+        <Border BackgroundColor="#FFFFFF" Stroke="#CBD5E1" StrokeThickness="1" StrokeShape="RoundRectangle 16" Padding="14,10">
+            <VerticalStackLayout Spacing="8">
+                <Grid ColumnDefinitions="*,Auto">
+                    <Label Grid.Column="0" Text="🕒 Đồng hồ giờ chuẩn hiện tại" FontSize="12" FontAttributes="Bold" TextColor="#475569" VerticalOptions="Center" />
+                    <Label x:Name="LiveClockLabel" Grid.Column="1" Text="--:--:--" FontSize="14" FontAttributes="Bold" TextColor="#4338CA" />
+                </Grid>
+                <Grid ColumnDefinitions="*,*,*" ColumnSpacing="8">
+                    <Border Grid.Column="0" BackgroundColor="#EEF2FF" StrokeThickness="0" StrokeShape="RoundRectangle 10" Padding="8,6">
+                        <Label x:Name="GoodMatchedCountLabel" Text="Phù hợp: 0" FontSize="11" FontAttributes="Bold" TextColor="#3730A3" HorizontalTextAlignment="Center" />
+                    </Border>
+                    <Border Grid.Column="1" BackgroundColor="#FEF3C7" StrokeThickness="0" StrokeShape="RoundRectangle 10" Padding="8,6">
+                        <Label x:Name="SavedCounterLabel" Text="Đã lưu: 0" FontSize="11" FontAttributes="Bold" TextColor="#92400E" HorizontalTextAlignment="Center" />
+                    </Border>
+                    <Border Grid.Column="2" BackgroundColor="#DCFCE7" StrokeThickness="0" StrokeShape="RoundRectangle 10" Padding="8,6">
+                        <Label x:Name="ViewedCounterLabel" Text="Đã xem: 0" FontSize="11" FontAttributes="Bold" TextColor="#166534" HorizontalTextAlignment="Center" />
+                    </Border>
+                </Grid>
+            </VerticalStackLayout>
+        </Border>
+
+                <Border IsVisible="{Binding HasActiveFilters}"
+                        BackgroundColor="#FFFFFF"
+                        Stroke="#C7D2FE"
+                        StrokeThickness="1.5"
+                        StrokeShape="RoundRectangle 16"
+                        Padding="14,10">
+                    <VerticalStackLayout Spacing="8">
+                        <Grid ColumnDefinitions="*,Auto">
+                            <Label Text="✓ Bộ lọc đang áp dụng:" FontSize="12" FontAttributes="Bold" TextColor="#4338CA" VerticalOptions="Center" />
+                            <Button Grid.Column="1" Text="Xóa tất cả" FontSize="12" FontAttributes="Bold" TextColor="#DC2626" BackgroundColor="Transparent" Padding="6,0" Command="{Binding ResetFiltersCommand}" />
+                        </Grid>
+
+                        <CollectionView ItemsSource="{Binding ActiveTags}" HeightRequest="38" ItemsLayout="HorizontalList">
+                            <CollectionView.ItemTemplate>
+                                <DataTemplate x:DataType="models:ActiveFilterTag">
+                                    <Border BackgroundColor="#EEF2FF" Stroke="#A5B4FC" StrokeThickness="1" StrokeShape="RoundRectangle 16" Padding="12,5" Margin="0,0,8,0">
+                                        <HorizontalStackLayout Spacing="8" VerticalOptions="Center">
+                                            <Label Text="{Binding Label}" FontSize="12" FontAttributes="Bold" TextColor="#4338CA" VerticalOptions="Center" />
+                                            <Label Text="✕" FontSize="12" FontAttributes="Bold" TextColor="#4338CA" VerticalOptions="Center">
+                                                <Label.GestureRecognizers>
+                                                    <TapGestureRecognizer Tapped="OnRemoveTagTapped" />
+                                                </Label.GestureRecognizers>
+                                            </Label>
+                                        </HorizontalStackLayout>
+                                    </Border>
+                                </DataTemplate>
+                            </CollectionView.ItemTemplate>
+                        </CollectionView>
+                    </VerticalStackLayout>
+                </Border>
+
+                <VerticalStackLayout x:Name="RoomsContainer" Spacing="18" />
+            </VerticalStackLayout>
+        </ScrollView>
+
+        <views:RoomFilterBottomSheet x:Name="FilterSheet" Grid.RowSpan="2" />
+    
+    <!-- Bảng lọc ở dưới: Khu trọ còn hoạt động / Còn phòng / Đã hết phòng -->
+    <Border x:Name="BottomFilterPanel"
+            Grid.Row="1"
+            VerticalOptions="End"
+            BackgroundColor="#FFFFFF"
+            Stroke="#A5B4FC"
+            StrokeThickness="1.5"
+            StrokeShape="RoundRectangle 22,22,0,0"
+            Padding="16,14">
+        <VerticalStackLayout Spacing="10">
+            <Grid ColumnDefinitions="*,Auto">
+                <Label Grid.Column="0" Text="🎛️ Bảng lọc nhanh (T05.2 · US05)" FontSize="14" FontAttributes="Bold" TextColor="#1E1B4B" VerticalOptions="Center" />
+                <Button Grid.Column="1" Text="Đặt lại" FontSize="11" FontAttributes="Bold" BackgroundColor="#F1F5F9" TextColor="#334155" CornerRadius="8" Padding="10,4" Clicked="OnBottomResetFilterClicked" />
+            </Grid>
+
+            <Grid ColumnDefinitions="*,*,*" ColumnSpacing="8">
+                <Button x:Name="FilterActiveZoneBtn" Grid.Column="0" Text="Khu hoạt động" FontSize="11" FontAttributes="Bold" CornerRadius="10" Padding="6,8" Clicked="OnSelectActiveZoneClicked" />
+                <Button x:Name="FilterAvailableBtn" Grid.Column="1" Text="Còn phòng" FontSize="11" FontAttributes="Bold" CornerRadius="10" Padding="6,8" Clicked="OnSelectAvailableClicked" />
+                <Button x:Name="FilterSoldOutBtn" Grid.Column="2" Text="Đã hết phòng" FontSize="11" FontAttributes="Bold" CornerRadius="10" Padding="6,8" Clicked="OnSelectSoldOutClicked" />
+            </Grid>
+
+            <Button Text="Áp dụng bộ lọc" BackgroundColor="#4F46E5" TextColor="White" FontAttributes="Bold" CornerRadius="12" Clicked="OnApplyBottomFilterClicked" />
+        </VerticalStackLayout>
+    </Border>
+    </Grid>
+</ContentPage>
+

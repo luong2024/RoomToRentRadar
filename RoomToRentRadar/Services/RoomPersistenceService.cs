@@ -20,6 +20,8 @@ public static class RoomPersistenceService
     private const string ViewedRoomIdsKey = "RoomToRentRadar_Permanent_ViewedRoomIds_v1";
     private const string ReportsKey = "RoomToRentRadar_Permanent_Reports_v1";
 
+    public static event Action? PersistenceChanged;
+
     public static HashSet<string> GetSavedRoomIds() => ReadIdSet(SavedRoomIdsKey);
 
     public static HashSet<string> GetViewedRoomIds() => ReadIdSet(ViewedRoomIdsKey);
@@ -44,7 +46,27 @@ public static class RoomPersistenceService
         }
 
         WriteIdSet(SavedRoomIdsKey, set);
+        PersistenceChanged?.Invoke();
         return nowSaved;
+    }
+
+    public static void RemoveSavedRoom(string roomId)
+    {
+        if (string.IsNullOrWhiteSpace(roomId))
+            return;
+
+        var set = GetSavedRoomIds();
+        if (set.Remove(roomId))
+        {
+            WriteIdSet(SavedRoomIdsKey, set);
+            PersistenceChanged?.Invoke();
+        }
+    }
+
+    public static void ClearAllSavedRooms()
+    {
+        WriteIdSet(SavedRoomIdsKey, new HashSet<string>(StringComparer.OrdinalIgnoreCase));
+        PersistenceChanged?.Invoke();
     }
 
     public static void MarkAsViewed(string roomId)
@@ -56,7 +78,14 @@ public static class RoomPersistenceService
         if (set.Add(roomId))
         {
             WriteIdSet(ViewedRoomIdsKey, set);
+            PersistenceChanged?.Invoke();
         }
+    }
+
+    public static void ClearViewedRooms()
+    {
+        WriteIdSet(ViewedRoomIdsKey, new HashSet<string>(StringComparer.OrdinalIgnoreCase));
+        PersistenceChanged?.Invoke();
     }
 
     public static List<RoomReportEntry> GetReports()
@@ -81,6 +110,13 @@ public static class RoomPersistenceService
         list.Insert(0, entry);
         var json = JsonSerializer.Serialize(list);
         Preferences.Default.Set(ReportsKey, json);
+        PersistenceChanged?.Invoke();
+    }
+
+    public static void ClearReports()
+    {
+        Preferences.Default.Set(ReportsKey, JsonSerializer.Serialize(new List<RoomReportEntry>()));
+        PersistenceChanged?.Invoke();
     }
 
     private static HashSet<string> ReadIdSet(string key)

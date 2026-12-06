@@ -1,0 +1,75 @@
+<?xml version="1.0" encoding="utf-8" ?>
+<ContentPage xmlns="http://schemas.microsoft.com/dotnet/2021/maui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2009/xaml"
+             x:Class="RoomToRentRadar.Pages.LoginPage"
+             Title="Đăng nhập"
+             BackgroundColor="#F8FAFC">
+    <ScrollView>
+        <VerticalStackLayout Padding="20" Spacing="14" MaximumWidthRequest="460">
+            <Label Text="Đăng nhập RoomToRentRadar"
+                   FontSize="22"
+                   FontAttributes="Bold"
+                   TextColor="#0F172A" />
+
+            <Label Text="Nhập email hoặc số điện thoại và mật khẩu để truy cập tài khoản."
+                   FontSize="13"
+                   TextColor="#475569" />
+
+            <Border Stroke="#CBD5E1" StrokeThickness="1" BackgroundColor="White" Padding="10,4">
+                <Border.StrokeShape>
+                    <RoundRectangle CornerRadius="10" />
+                </Border.StrokeShape>
+                <Entry x:Name="EmailOrPhoneEntry"
+                       Placeholder="Email hoặc số điện thoại"
+                       Keyboard="Email"
+                       TextColor="#0F172A" />
+            </Border>
+
+            <Border Stroke="#CBD5E1" StrokeThickness="1" BackgroundColor="White" Padding="10,4">
+                <Border.StrokeShape>
+                    <RoundRectangle CornerRadius="10" />
+                </Border.StrokeShape>
+                <Entry x:Name="PasswordEntry"
+                       Placeholder="Mật khẩu"
+                       IsPassword="True"
+                       TextColor="#0F172A" />
+            </Border>
+
+            <Label x:Name="ErrorLabel"
+                   TextColor="#DC2626"
+                   FontSize="13"
+                   IsVisible="False" />
+
+            <Label x:Name="TokenStatusLabel"
+                   TextColor="#0F766E"
+                   FontSize="12"
+                   IsVisible="False" />
+
+            <Button x:Name="LoginButton"
+                    Text="Đăng nhập"
+                    BackgroundColor="#4F46E5"
+                    TextColor="White"
+                    CornerRadius="10"
+                    Padding="12"
+                    Clicked="OnLoginClicked" />
+
+            <Button x:Name="ClearTokenButton"
+                    Text="Xóa token đã lưu"
+                    BackgroundColor="#E2E8F0"
+                    TextColor="#1E293B"
+                    CornerRadius="10"
+                    Padding="10"
+                    Clicked="OnClearTokenClicked" />
+
+            <HorizontalStackLayout Spacing="6" HorizontalOptions="Center" Margin="0,8,0,0">
+                <Label Text="Chưa có tài khoản?" TextColor="#475569" VerticalOptions="Center" />
+                <Button Text="Đăng ký ngay"
+                        BackgroundColor="Transparent"
+                        TextColor="#4F46E5"
+                        FontAttributes="Bold"
+                        Padding="4,0"
+                        Clicked="OnGoToRegisterClicked" />
+            </HorizontalStackLayout>
+        </VerticalStackLayout>
+    </ScrollView>
+</ContentPage>
