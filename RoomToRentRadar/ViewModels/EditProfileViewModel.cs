@@ -10,6 +10,7 @@ using RoomToRentRadar.Services.Media;
 using RoomToRentRadar.Services.Navigation;
 using RoomToRentRadar.Services.Profile;
 using RoomToRentRadar.Shared.Auth;
+using RoomToRentRadar.Shared.Profile;
 using RoomToRentRadar.Validations;
 
 namespace RoomToRentRadar.ViewModels;
@@ -26,8 +27,9 @@ public partial class EditProfileViewModel : ObservableObject
 
     private Guid _userId;
     private string _originalDisplayName = string.Empty;
-    private StudentProfileDetails? _studentSource;
-    private LandlordProfileDetails? _landlordSource;
+    private bool _hasDateOfBirth;
+    private bool _hasMoveInDate;
+    private bool _isPopulating;
 
     public EditProfileViewModel(
         IProfileClient client,
@@ -67,11 +69,15 @@ public partial class EditProfileViewModel : ObservableObject
         PhoneError = string.Empty;
         DateOfBirthError = string.Empty;
         Message = string.Empty;
+        _isPopulating = true;
         DateOfBirth = new DateTime(2000, 1, 1);
         MoveInDate = DateTime.Today.AddDays(30);
+        _isPopulating = false;
+        _hasDateOfBirth = false;
+        _hasMoveInDate = false;
     }
 
-    public IReadOnlyList<string> GenderOptions { get; } = ["Nam", "Nữ", "Khác"];
+    public IReadOnlyList<string> GenderOptions { get; } = ProfileLimits.GenderOptions;
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(IsLoadingState))]
@@ -211,18 +217,20 @@ public partial class EditProfileViewModel : ObservableObject
             _userId = profile.UserId;
             _originalDisplayName = profile.DisplayName;
             Email = profile.Email;
-            var role = AppUserRoleWire.TryParse(profile.Role) ?? AppUserRole.Student;
+            FullName = profile.DisplayName;
+            AvatarPath = _detailsStore.GetAvatarPath(profile.UserId);
+            var role = AppUserRoleWire.TryParse(profile.Role);
             IsStudent = role == AppUserRole.Student;
             IsLandlord = role == AppUserRole.Landlord;
-            IsStaff = role is AppUserRole.Moderator or AppUserRole.Admin;
+            IsStaff = role is null or AppUserRole.Moderator or AppUserRole.Admin;
 
             if (IsStudent)
             {
-                PopulateStudent(_detailsStore.GetStudentDetails(profile.UserId, profile.DisplayName));
+                PopulateStudent(profile.Details);
             }
             else if (IsLandlord)
             {
-                PopulateLandlord(_detailsStore.GetLandlordDetails(profile.UserId, profile.DisplayName));
+                PopulateLandlord(profile.Details);
             }
 
             State = ProfileState.Content;
@@ -258,15 +266,9 @@ public partial class EditProfileViewModel : ObservableObject
                 _originalDisplayName = fullName;
             }
 
+            await _client.UpdateProfileDetailsAsync(BuildDetailsRequest(), cancellationToken);
+            _detailsStore.SaveAvatarPath(_userId, AvatarPath);
             _authService.UpdateCurrentDisplayName(fullName);
-            if (IsStudent)
-            {
-                SaveStudent(fullName);
-            }
-            else if (IsLandlord)
-            {
-                SaveLandlord(fullName);
-            }
 
             await _alertPrompt.ShowAsync(
                 "Đã lưu thay đổi",
@@ -276,9 +278,14 @@ public partial class EditProfileViewModel : ObservableObject
             await _navigationService.GoBackAsync();
         }
         catch (ApiException ex) when (ex.StatusCode == HttpStatusCode.BadRequest
-            && ex.Code == "invalid_display_name")
+            && ex.Code == AuthErrorCodes.InvalidDisplayName)
         {
             FullNameError = $"Họ tên không hợp lệ (tối đa {AccountRules.DisplayNameMaxLength} ký tự).";
+        }
+        catch (ApiException ex) when (ex.StatusCode == HttpStatusCode.BadRequest
+            && ex.Code == AuthErrorCodes.InvalidProfileField)
+        {
+            Message = "Một số thông tin chưa hợp lệ. Kiểm tra lại số điện thoại, ngày sinh và độ dài nội dung.";
         }
         catch (ApiException ex) when (ex.StatusCode == HttpStatusCode.Unauthorized)
         {
@@ -313,8 +320,10 @@ public partial class EditProfileViewModel : ObservableObject
         }
     }
 
-    [RelayCommand]
+    [RelayCommand(CanExecute = nameof(CanCancel))]
     private Task CancelAsync() => _navigationService.GoBackAsync();
+
+    private bool CanCancel() => !IsSaving;
 
     [RelayCommand]
     private Task SignInAsync() => _navigationService.GoToLoginAsync();
@@ -323,7 +332,28 @@ public partial class EditProfileViewModel : ObservableObject
 
     partial void OnPhoneChanged(string value) => PhoneError = string.Empty;
 
-    partial void OnDateOfBirthChanged(DateTime value) => DateOfBirthError = string.Empty;
+    partial void OnDateOfBirthChanged(DateTime value)
+    {
+        if (_isPopulating)
+        {
+            return;
+        }
+
+        _hasDateOfBirth = true;
+        DateOfBirthError = string.Empty;
+    }
+
+    partial void OnMoveInDateChanged(DateTime value)
+    {
+        if (_isPopulating)
+        {
+            return;
+        }
+
+        _hasMoveInDate = true;
+    }
+
+    partial void OnIsSavingChanged(bool value) => CancelCommand.NotifyCanExecuteChanged();
 
     private bool Validate()
     {
@@ -353,83 +383,72 @@ public partial class EditProfileViewModel : ObservableObject
         return isValid;
     }
 
-    private void PopulateStudent(StudentProfileDetails details)
+    private void PopulateStudent(UserProfileDetailsDto? details)
     {
-        _studentSource = details;
-        AvatarPath = details.AvatarPath;
-        FullName = details.FullName;
-        Phone = details.Phone;
-        DateOfBirth = details.DateOfBirth ?? DateTime.Today.AddYears(-20);
-        Gender = details.Gender;
-        University = details.University;
-        Major = details.Major;
-        AcademicYear = details.AcademicYear;
-        Budget = details.Budget;
-        PreferredLocation = details.PreferredLocation;
-        RoomType = details.RoomType;
-        MoveInDate = details.MoveInDate ?? DateTime.Today.AddDays(30);
-        RentalDuration = details.RentalDuration;
-        Occupants = details.Occupants;
-        GenderPreference = details.GenderPreference;
-        HasPets = details.HasPets;
-        IsSmoker = details.IsSmoker;
-        Introduction = details.Introduction;
-    }
-
-    private void PopulateLandlord(LandlordProfileDetails details)
-    {
-        _landlordSource = details;
-        AvatarPath = details.AvatarPath;
-        FullName = details.FullName;
-        Phone = details.Phone;
-        BusinessName = details.BusinessName;
-        ContactAddress = details.ContactAddress;
-        Introduction = details.Introduction;
-    }
-
-    private void SaveStudent(string fullName)
-    {
-        _detailsStore.SaveStudentDetails(_userId, new StudentProfileDetails
+        _isPopulating = true;
+        try
         {
-            FullName = fullName,
-            AvatarPath = AvatarPath,
-            DateOfBirth = DateOfBirth.Date,
-            Gender = Gender,
-            Phone = ProfileFormValidator.NormalizePhone(Phone),
-            University = University.Trim(),
-            Major = Major.Trim(),
-            AcademicYear = AcademicYear.Trim(),
-            Budget = Budget.Trim(),
-            PreferredLocation = PreferredLocation.Trim(),
-            RoomType = RoomType.Trim(),
-            MoveInDate = MoveInDate.Date,
-            RentalDuration = RentalDuration.Trim(),
-            Occupants = Occupants.Trim(),
-            GenderPreference = GenderPreference.Trim(),
-            HasPets = HasPets,
-            IsSmoker = IsSmoker,
-            Introduction = Introduction.Trim()
-        });
+            Phone = details?.Phone ?? string.Empty;
+            DateOfBirth = details?.DateOfBirth ?? DateTime.Today.AddYears(-20);
+            Gender = details?.Gender ?? string.Empty;
+            University = details?.University ?? string.Empty;
+            Major = details?.Major ?? string.Empty;
+            AcademicYear = details?.AcademicYear ?? string.Empty;
+            Budget = details?.Budget ?? string.Empty;
+            PreferredLocation = details?.PreferredLocation ?? string.Empty;
+            RoomType = details?.RoomType ?? string.Empty;
+            MoveInDate = details?.MoveInDate ?? DateTime.Today.AddDays(30);
+            RentalDuration = details?.RentalDuration ?? string.Empty;
+            Occupants = details?.Occupants ?? string.Empty;
+            GenderPreference = details?.GenderPreference ?? string.Empty;
+            HasPets = details?.HasPets ?? false;
+            IsSmoker = details?.IsSmoker ?? false;
+            Introduction = details?.Introduction ?? string.Empty;
+        }
+        finally
+        {
+            _isPopulating = false;
+        }
+
+        _hasDateOfBirth = details?.DateOfBirth is not null;
+        _hasMoveInDate = details?.MoveInDate is not null;
     }
 
-    private void SaveLandlord(string fullName)
+    private void PopulateLandlord(UserProfileDetailsDto? details)
     {
-        var source = _landlordSource;
-        _detailsStore.SaveLandlordDetails(_userId, new LandlordProfileDetails
+        Phone = details?.Phone ?? string.Empty;
+        BusinessName = details?.BusinessName ?? string.Empty;
+        ContactAddress = details?.ContactAddress ?? string.Empty;
+        Introduction = details?.Introduction ?? string.Empty;
+    }
+
+    private UpdateUserProfileDetailsRequest BuildDetailsRequest()
+    {
+        if (IsStudent)
         {
-            FullName = fullName,
-            AvatarPath = AvatarPath,
-            Phone = ProfileFormValidator.NormalizePhone(Phone),
-            AccountType = source?.AccountType ?? "Cá nhân",
-            BusinessName = BusinessName.Trim(),
-            ContactAddress = ContactAddress.Trim(),
-            Introduction = Introduction.Trim(),
-            PhoneVerification = source?.PhoneVerification ?? ProfileVerificationStatus.Pending,
-            EmailVerification = source?.EmailVerification ?? ProfileVerificationStatus.Verified,
-            IdentityVerification = source?.IdentityVerification ?? ProfileVerificationStatus.Pending,
-            PropertyOwnershipVerification = source?.PropertyOwnershipVerification ?? ProfileVerificationStatus.Unverified,
-            RoomStats = source?.RoomStats.Clone() ?? new ProfileRoomStats(),
-            Reputation = source?.Reputation.Clone() ?? new ProfileReputation()
-        });
+            return new UpdateUserProfileDetailsRequest(
+                Phone: ProfileFormValidator.NormalizePhone(Phone),
+                DateOfBirth: _hasDateOfBirth ? DateOfBirth.Date : null,
+                Gender: Gender,
+                University: University.Trim(),
+                Major: Major.Trim(),
+                AcademicYear: AcademicYear.Trim(),
+                Budget: Budget.Trim(),
+                PreferredLocation: PreferredLocation.Trim(),
+                RoomType: RoomType.Trim(),
+                MoveInDate: _hasMoveInDate ? MoveInDate.Date : null,
+                RentalDuration: RentalDuration.Trim(),
+                Occupants: Occupants.Trim(),
+                GenderPreference: GenderPreference.Trim(),
+                HasPets: HasPets,
+                IsSmoker: IsSmoker,
+                Introduction: Introduction.Trim());
+        }
+
+        return new UpdateUserProfileDetailsRequest(
+            Phone: ProfileFormValidator.NormalizePhone(Phone),
+            Introduction: Introduction.Trim(),
+            BusinessName: BusinessName.Trim(),
+            ContactAddress: ContactAddress.Trim());
     }
 }

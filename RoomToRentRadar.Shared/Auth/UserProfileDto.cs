@@ -1,3 +1,5 @@
+using RoomToRentRadar.Shared.Profile;
+
 namespace RoomToRentRadar.Shared.Auth;
 
 public sealed record UserProfileDto(
@@ -5,4 +7,6 @@ public sealed record UserProfileDto(
     string Email,
     string DisplayName,
     string Role,
-    DateTime CreatedAt);
+    DateTime CreatedAt,
+    UserProfileDetailsDto? Details = null,
+    LandlordProfileStatsDto? LandlordStats = null);

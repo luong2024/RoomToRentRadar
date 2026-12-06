@@ -87,22 +87,22 @@ public partial class OtpVerificationViewModel : ObservableObject, IQueryAttribut
             await _authService.VerifyRegistrationAsync(_challengeId, code, cancellationToken);
             await _navigationService.GoToRoleRootAsync(_authService.CurrentRole);
         }
-        catch (ApiException ex) when (ex.Code == "invalid_otp")
+        catch (ApiException ex) when (ex.Code == AuthErrorCodes.InvalidOtp)
         {
             CodeError = ex.AttemptsRemaining is { } remaining
                 ? $"Mã xác nhận không đúng. Bạn còn {remaining} lần thử."
                 : "Mã xác nhận không đúng. Kiểm tra lại mã trong email.";
             ErrorMessage = CodeError;
         }
-        catch (ApiException ex) when (ex.Code == "invalid_otp_challenge")
+        catch (ApiException ex) when (ex.Code == AuthErrorCodes.InvalidOtpChallenge)
         {
             ErrorMessage = "Mã xác nhận đã hết hiệu lực. Hãy quay lại và đăng ký lại để nhận mã mới.";
         }
-        catch (ApiException ex) when (ex.Code == "otp_attempts_exceeded")
+        catch (ApiException ex) when (ex.Code == AuthErrorCodes.OtpAttemptsExceeded)
         {
             ErrorMessage = "Bạn đã nhập sai quá số lần cho phép. Hãy quay lại và đăng ký lại để nhận mã mới.";
         }
-        catch (ApiException ex) when (ex.Code == "email_already_registered")
+        catch (ApiException ex) when (ex.Code == AuthErrorCodes.EmailAlreadyRegistered)
         {
             ErrorMessage = "Email này đã được đăng ký. Hãy quay lại và đăng nhập.";
         }

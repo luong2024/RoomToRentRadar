@@ -1,4 +1,5 @@
 using RoomToRentRadar.Domain.Entities;
+using RoomToRentRadar.Ports.Models.Listings;
 
 namespace RoomToRentRadar.Ports.Outbound.Repositories;
 
@@ -8,6 +9,10 @@ public interface IListingManagementRepository
         Guid ownerId,
         int limit,
         int offset,
+        CancellationToken cancellationToken);
+
+    Task<OwnerListingCounts> GetOwnerListingCountsAsync(
+        Guid ownerId,
         CancellationToken cancellationToken);
 
     /// <summary>Tracked listing owned by the user, including photos, amenities and rules.</summary>

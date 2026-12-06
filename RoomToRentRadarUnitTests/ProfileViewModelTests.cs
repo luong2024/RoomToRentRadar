@@ -1,4 +1,3 @@
-using System.Globalization;
 using System.Net;
 using CommunityToolkit.Mvvm.Input;
 using RoomToRentRadar.Models;
@@ -10,6 +9,7 @@ using RoomToRentRadar.Services.Navigation;
 using RoomToRentRadar.Services.Profile;
 using RoomToRentRadar.Services.Storage;
 using RoomToRentRadar.Shared.Auth;
+using RoomToRentRadar.Shared.Profile;
 using RoomToRentRadar.ViewModels;
 
 namespace RoomToRentRadarUnitTests;
@@ -55,7 +55,7 @@ public class ProfileViewModelTests
     {
         var client = new FakeProfileClient
         {
-            ProfileResult = Profile("Minh Anh", "student", "minh@example.test")
+            ProfileResult = Profile("Minh Anh", "student", "minh@example.test", StudentDetails())
         };
         var store = new InMemoryProfileDetailsStore();
         var authService = CreateAuthService(SignedInAs(AppUserRole.Student));
@@ -76,20 +76,23 @@ public class ProfileViewModelTests
             Assert.That(viewModel.IsLandlord, Is.False);
             Assert.That(viewModel.IsStaff, Is.False);
             Assert.That(viewModel.CanEditProfile, Is.True);
+            Assert.That(viewModel.HasAvatar, Is.False);
             Assert.That(ValueOf(viewModel.PersonalInfoRows, "Họ và tên"), Is.EqualTo("Minh Anh"));
-            Assert.That(ValueOf(viewModel.PersonalInfoRows, "Số điện thoại"), Is.EqualTo("0901 234 567"));
+            Assert.That(ValueOf(viewModel.PersonalInfoRows, "Số điện thoại"), Is.EqualTo("0901234567"));
+            Assert.That(ValueOf(viewModel.PersonalInfoRows, "Ngày sinh"), Is.EqualTo("12/05/2003"));
             Assert.That(ValueOf(viewModel.PersonalInfoRows, "Trường đại học"), Is.EqualTo("Đại học Bách khoa TP.HCM"));
             Assert.That(ValueOf(viewModel.PersonalInfoRows, "Email"), Is.EqualTo("minh@example.test"));
             Assert.That(viewModel.RentalPreferenceRows, Has.Count.EqualTo(9));
             Assert.That(ValueOf(viewModel.RentalPreferenceRows, "Ngân sách"), Is.EqualTo("3 – 5 triệu/tháng"));
+            Assert.That(ValueOf(viewModel.RentalPreferenceRows, "Thú cưng"), Is.EqualTo("Có"));
+            Assert.That(viewModel.IntroductionText, Is.EqualTo("Sinh viên năm 3."));
             Assert.That(viewModel.BusinessInfoRows, Is.Empty);
-            Assert.That(viewModel.VerificationItems, Is.Empty);
+            Assert.That(viewModel.TotalListings, Is.Zero);
             Assert.That(viewModel.MenuSectionTitle, Is.EqualTo("Tiện ích của bạn"));
             Assert.That(viewModel.MenuItems, Has.Count.EqualTo(6));
             Assert.That(viewModel.MenuItems[0].AutomationId, Is.EqualTo("ProfileMenuFavourites"));
             Assert.That(viewModel.MenuItems[0].IsComingSoon, Is.False);
             Assert.That(viewModel.MenuItems.Count(item => item.IsComingSoon), Is.EqualTo(5));
-            Assert.That(store.GetStudentDetails(UserId, string.Empty).FullName, Is.EqualTo("Minh Anh"));
             Assert.That(authService.CurrentDisplayName, Is.EqualTo("Minh Anh"));
         });
     }
@@ -99,7 +102,12 @@ public class ProfileViewModelTests
     {
         var client = new FakeProfileClient
         {
-            ProfileResult = Profile("Nhà trọ Bình An", "landlord", "landlord@example.test")
+            ProfileResult = Profile(
+                "Nhà trọ Bình An",
+                "landlord",
+                "landlord@example.test",
+                LandlordDetails(),
+                new LandlordProfileStatsDto(6, 4, 1))
         };
         var viewModel = CreateViewModel(
             client,
@@ -114,20 +122,16 @@ public class ProfileViewModelTests
             Assert.That(viewModel.IsLandlord, Is.True);
             Assert.That(viewModel.IsStudent, Is.False);
             Assert.That(viewModel.RoleText, Is.EqualTo("Chủ phòng"));
+            Assert.That(ValueOf(viewModel.BusinessInfoRows, "Họ và tên"), Is.EqualTo("Nhà trọ Bình An"));
+            Assert.That(ValueOf(viewModel.BusinessInfoRows, "Số điện thoại"), Is.EqualTo("0987654321"));
             Assert.That(ValueOf(viewModel.BusinessInfoRows, "Tên cơ sở"), Is.EqualTo("Nhà trọ Bình An"));
             Assert.That(ValueOf(viewModel.BusinessInfoRows, "Địa chỉ liên hệ"), Is.EqualTo("12 Hòa Hảo, Quận 10, TP.HCM"));
-            Assert.That(viewModel.VerificationItems, Has.Count.EqualTo(4));
-            Assert.That(viewModel.VerificationItems[0].IsVerified, Is.True);
-            Assert.That(viewModel.VerificationItems[2].IsPending, Is.True);
-            Assert.That(viewModel.VerificationItems[3].IsUnverified, Is.True);
-            Assert.That(viewModel.TotalRooms, Is.EqualTo(6));
-            Assert.That(viewModel.AvailableRooms, Is.EqualTo(3));
-            Assert.That(viewModel.OccupiedRooms, Is.EqualTo(2));
-            Assert.That(viewModel.PendingRooms, Is.EqualTo(1));
-            Assert.That(viewModel.AverageRatingText,
-                Is.EqualTo(4.6.ToString("0.0", CultureInfo.GetCultureInfo("vi-VN"))));
-            Assert.That(viewModel.TotalReviewsText, Is.EqualTo("28 đánh giá"));
-            Assert.That(ValueOf(viewModel.ReputationRows, "Tỷ lệ phản hồi"), Is.EqualTo("92%"));
+            Assert.That(viewModel.IntroductionText, Is.EqualTo("Chuyên cho thuê phòng trọ."));
+            Assert.That(viewModel.TotalListings, Is.EqualTo(6));
+            Assert.That(viewModel.PublishedListings, Is.EqualTo(4));
+            Assert.That(viewModel.PendingReviewListings, Is.EqualTo(1));
+            Assert.That(ValueOf(viewModel.ReputationRows, "Thành viên từ"),
+                Is.EqualTo(CreatedAt.ToLocalTime().ToString("dd/MM/yyyy")));
             Assert.That(viewModel.MenuSectionTitle, Is.EqualTo("Quản lý cho thuê"));
             Assert.That(viewModel.MenuItems[0].AutomationId, Is.EqualTo("ProfileMenuMyListings"));
             Assert.That(viewModel.MenuItems[0].IsComingSoon, Is.False);
@@ -159,17 +163,33 @@ public class ProfileViewModelTests
     }
 
     [Test]
-    public async Task Load_WhenStoreHasSavedDetails_ShowsSavedValues()
+    public async Task Load_WithUnknownRole_ShowsStaffWithoutEditableProfile()
+    {
+        var viewModel = CreateViewModel(
+            new FakeProfileClient { ProfileResult = Profile("Ai Đó", "auditor") },
+            authService: CreateAuthService(SignedInAs(AppUserRole.Student)));
+
+        await viewModel.LoadCommand.ExecuteAsync(null);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(viewModel.State, Is.EqualTo(ProfileState.Content));
+            Assert.That(viewModel.RoleText, Is.EqualTo("Không xác định"));
+            Assert.That(viewModel.IsStaff, Is.True);
+            Assert.That(viewModel.IsStudent, Is.False);
+            Assert.That(viewModel.IsLandlord, Is.False);
+            Assert.That(viewModel.CanEditProfile, Is.False);
+            Assert.That(viewModel.MenuItems, Is.Empty);
+        });
+    }
+
+    [Test]
+    public async Task Load_WithStoredAvatar_ShowsAvatarPath()
     {
         var store = new InMemoryProfileDetailsStore();
-        store.SaveStudentDetails(UserId, new StudentProfileDetails
-        {
-            FullName = "Minh Anh",
-            University = "Đại học Quốc gia TP.HCM",
-            Phone = "0912345678"
-        });
+        store.SaveAvatarPath(UserId, "avatar.png");
         var viewModel = CreateViewModel(
-            new FakeProfileClient(),
+            new FakeProfileClient { ProfileResult = Profile() },
             authService: CreateAuthService(SignedInAs(AppUserRole.Student)),
             store: store);
 
@@ -177,8 +197,27 @@ public class ProfileViewModelTests
 
         Assert.Multiple(() =>
         {
-            Assert.That(ValueOf(viewModel.PersonalInfoRows, "Trường đại học"), Is.EqualTo("Đại học Quốc gia TP.HCM"));
-            Assert.That(ValueOf(viewModel.PersonalInfoRows, "Số điện thoại"), Is.EqualTo("0912345678"));
+            Assert.That(viewModel.AvatarPath, Is.EqualTo("avatar.png"));
+            Assert.That(viewModel.HasAvatar, Is.True);
+        });
+    }
+
+    [Test]
+    public async Task Load_WhenNoDetails_ShowsFallbackValues()
+    {
+        var viewModel = CreateViewModel(
+            new FakeProfileClient { ProfileResult = Profile() },
+            authService: CreateAuthService(SignedInAs(AppUserRole.Student)));
+
+        await viewModel.LoadCommand.ExecuteAsync(null);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(ValueOf(viewModel.PersonalInfoRows, "Số điện thoại"), Is.EqualTo("Chưa cập nhật"));
+            Assert.That(ValueOf(viewModel.PersonalInfoRows, "Ngày sinh"), Is.EqualTo("Chưa cập nhật"));
+            Assert.That(ValueOf(viewModel.RentalPreferenceRows, "Thú cưng"), Is.EqualTo("Chưa cập nhật"));
+            Assert.That(viewModel.IntroductionText, Is.Empty);
+            Assert.That(viewModel.HasIntroduction, Is.False);
         });
     }
 
@@ -413,8 +452,50 @@ public class ProfileViewModelTests
     private static UserProfileDto Profile(
         string displayName = "Minh Anh",
         string role = "student",
-        string email = "minh@example.test")
-        => new(UserId, email, displayName, role, CreatedAt);
+        string email = "minh@example.test",
+        UserProfileDetailsDto? details = null,
+        LandlordProfileStatsDto? stats = null)
+        => new(UserId, email, displayName, role, CreatedAt, details, stats);
+
+    private static UserProfileDetailsDto StudentDetails() => new(
+        Phone: "0901234567",
+        DateOfBirth: new DateTime(2003, 5, 12),
+        Gender: "Nam",
+        University: "Đại học Bách khoa TP.HCM",
+        Major: "Khoa học máy tính",
+        AcademicYear: "Năm 3",
+        Budget: "3 – 5 triệu/tháng",
+        PreferredLocation: "Quận 10, TP.HCM",
+        RoomType: "Phòng trọ",
+        MoveInDate: new DateTime(2026, 12, 20),
+        RentalDuration: "6 tháng",
+        Occupants: "1 người",
+        GenderPreference: "Không yêu cầu",
+        HasPets: true,
+        IsSmoker: false,
+        Introduction: "Sinh viên năm 3.",
+        BusinessName: string.Empty,
+        ContactAddress: string.Empty);
+
+    private static UserProfileDetailsDto LandlordDetails() => new(
+        Phone: "0987654321",
+        DateOfBirth: null,
+        Gender: string.Empty,
+        University: string.Empty,
+        Major: string.Empty,
+        AcademicYear: string.Empty,
+        Budget: string.Empty,
+        PreferredLocation: string.Empty,
+        RoomType: string.Empty,
+        MoveInDate: null,
+        RentalDuration: string.Empty,
+        Occupants: string.Empty,
+        GenderPreference: string.Empty,
+        HasPets: false,
+        IsSmoker: false,
+        Introduction: "Chuyên cho thuê phòng trọ.",
+        BusinessName: "Nhà trọ Bình An",
+        ContactAddress: "12 Hòa Hảo, Quận 10, TP.HCM");
 
     private sealed class FakeProfileClient : IProfileClient
     {
@@ -427,6 +508,8 @@ public class ProfileViewModelTests
         public int GetCalls { get; private set; }
 
         public List<string> UpdateRequests { get; } = [];
+
+        public List<UpdateUserProfileDetailsRequest> DetailsRequests { get; } = [];
 
         public Task<UserProfileDto> GetProfileAsync(CancellationToken cancellationToken = default)
         {
@@ -449,6 +532,14 @@ public class ProfileViewModelTests
             }
 
             ProfileResult = ProfileResult with { DisplayName = displayName };
+            return Task.FromResult(ProfileResult);
+        }
+
+        public Task<UserProfileDto> UpdateProfileDetailsAsync(
+            UpdateUserProfileDetailsRequest request,
+            CancellationToken cancellationToken = default)
+        {
+            DetailsRequests.Add(request);
             return Task.FromResult(ProfileResult);
         }
     }
