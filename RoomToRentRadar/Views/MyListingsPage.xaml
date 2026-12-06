@@ -30,8 +30,8 @@
                             <Label Text="Quản lý và cập nhật phòng cho thuê của bạn" Style="{StaticResource Caption}" FontSize="11.5" />
                         </VerticalStackLayout>
 
-                        <Grid ColumnDefinitions="*,*"
-                              ColumnSpacing="10"
+                        <Grid ColumnDefinitions="*,*,*"
+                              ColumnSpacing="8"
                               IsVisible="{Binding IsAuthenticated}">
                             <buttons:SfButton Grid.Column="0"
                                               Text="+ Đăng tin"
@@ -40,17 +40,27 @@
                                               HorizontalOptions="Fill"
                                               HeightRequest="42"
                                               MinimumHeightRequest="42"
-                                              Padding="12,0"
-                                              FontSize="13" />
+                                              Padding="10,0"
+                                              FontSize="12.5" />
                             <buttons:SfButton Grid.Column="1"
+                                              Text="Tin nhắn"
+                                              Command="{Binding OpenChatInboxCommand}"
+                                              Style="{StaticResource OutlineSfButton}"
+                                              HorizontalOptions="Fill"
+                                              HeightRequest="42"
+                                              MinimumHeightRequest="42"
+                                              Padding="10,0"
+                                              FontSize="12.5"
+                                              AutomationId="MyListingsChatInbox" />
+                            <buttons:SfButton Grid.Column="2"
                                               Text="Đăng xuất"
                                               Command="{Binding SignOutCommand}"
                                               Style="{StaticResource OutlineSfButton}"
                                               HorizontalOptions="Fill"
                                               HeightRequest="42"
                                               MinimumHeightRequest="42"
-                                              Padding="12,0"
-                                              FontSize="13"
+                                              Padding="10,0"
+                                              FontSize="12.5"
                                               AutomationId="MyListingsSignOut" />
                         </Grid>
                     </VerticalStackLayout>

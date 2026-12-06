@@ -4,11 +4,13 @@ using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Options;
 using RoomToRentRadar.Infrastructure.Auth;
 using RoomToRentRadar.Infrastructure.BackgroundJobs;
+using RoomToRentRadar.Infrastructure.Chat;
 using RoomToRentRadar.Infrastructure.Email;
 using RoomToRentRadar.Infrastructure.Payments;
 using RoomToRentRadar.Infrastructure.Photos;
 using RoomToRentRadar.Infrastructure.Places;
 using RoomToRentRadar.Infrastructure.Travel;
+using RoomToRentRadar.Ports.Models.Chat;
 using RoomToRentRadar.Ports.Models.Nearby;
 using RoomToRentRadar.Ports.Models.Payments;
 using RoomToRentRadar.Ports.Models.SavedSearches;
@@ -40,6 +42,33 @@ public static class InfrastructureServiceCollectionExtensions
         services.Configure<AlertsOptions>(configuration.GetSection(AlertsOptions.SectionName));
         services.Configure<TravelOptions>(configuration.GetSection(TravelOptions.SectionName));
         services.Configure<NearbyOptions>(configuration.GetSection(NearbyOptions.SectionName));
+        services.Configure<ChatAiOptions>(configuration.GetSection(ChatAiOptions.SectionName));
+        services.AddSingleton(sp => sp.GetRequiredService<IOptions<ChatAiOptions>>().Value);
+
+        var chatAiOptions = configuration.GetSection(ChatAiOptions.SectionName).Get<ChatAiOptions>()
+            ?? new ChatAiOptions();
+        var chatTimeoutSeconds = Math.Clamp(chatAiOptions.TimeoutSeconds, 1, 120);
+        var chatAttemptTimeout = TimeSpan.FromSeconds(chatTimeoutSeconds);
+
+        services
+            .AddHttpClient<IListingChatAiResponder, GeminiListingChatResponder>((serviceProvider, client) =>
+            {
+                var currentTimeoutSeconds = Math.Clamp(
+                    serviceProvider.GetRequiredService<IOptions<ChatAiOptions>>().Value.TimeoutSeconds,
+                    1,
+                    120);
+                client.BaseAddress = new Uri("https://generativelanguage.googleapis.com/");
+                client.Timeout = TimeSpan.FromSeconds(currentTimeoutSeconds + 2);
+            })
+            .AddStandardResilienceHandler(resilience =>
+            {
+                resilience.AttemptTimeout.Timeout = chatAttemptTimeout;
+                resilience.TotalRequestTimeout.Timeout = TimeSpan.FromSeconds(chatTimeoutSeconds + 1);
+                resilience.Retry.MaxRetryAttempts = 1;
+                resilience.CircuitBreaker.SamplingDuration = TimeSpan.FromSeconds(
+                    Math.Max(30, chatTimeoutSeconds * 2));
+            });
+
         services.Configure<PaymentsOptions>(configuration.GetSection(PaymentsOptions.SectionName));
 
         services.AddHttpClient(SePayPaymentGateway.HttpClientName, client =>

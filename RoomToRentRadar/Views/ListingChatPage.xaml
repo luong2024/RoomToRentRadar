@@ -1,0 +1,302 @@
+<?xml version="1.0" encoding="utf-8" ?>
+<ContentPage xmlns="http://schemas.microsoft.com/dotnet/2021/maui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2009/xaml"
+             xmlns:vm="clr-namespace:RoomToRentRadar.ViewModels"
+             xmlns:controls="clr-namespace:RoomToRentRadar.Controls"
+             xmlns:buttons="clr-namespace:Syncfusion.Maui.Toolkit.Buttons;assembly=Syncfusion.Maui.Toolkit"
+             x:Class="RoomToRentRadar.Views.ListingChatPage"
+             x:DataType="vm:ListingChatViewModel"
+             Title="Hỏi đáp phòng trọ"
+             Shell.TabBarIsVisible="False"
+             Shell.NavBarIsVisible="False"
+             SafeAreaEdges="Container">
+    <Grid>
+        <controls:LiquidBackdropView />
+
+        <Grid RowDefinitions="Auto,Auto,*,Auto,Auto,Auto" RowSpacing="0">
+            <!-- Header -->
+            <ContentView Grid.Row="0" Padding="16,10,16,6">
+                <Border Style="{StaticResource LiquidFloatingPanel}" Padding="14,10">
+                    <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="10" VerticalOptions="Center">
+                        <buttons:SfButton Grid.Column="0"
+                                          Text="‹"
+                                          Command="{Binding GoBackCommand}"
+                                          Style="{StaticResource OutlineSfButton}"
+                                          WidthRequest="38"
+                                          HeightRequest="38"
+                                          Padding="0"
+                                          FontSize="20" />
+                        <VerticalStackLayout Grid.Column="1" Spacing="2" VerticalOptions="Center">
+                            <Label Text="{Binding ListingTitle}"
+                                   Style="{StaticResource ScreenTitle}"
+                                   FontSize="16"
+                                   LineBreakMode="TailTruncation"
+                                   MaxLines="1" />
+                            <Label Text="{Binding ListingSubtitle}"
+                                   Style="{StaticResource Caption}"
+                                   FontSize="11.5"
+                                   LineBreakMode="TailTruncation"
+                                   MaxLines="1" />
+                        </VerticalStackLayout>
+                        <Border Grid.Column="2"
+                                Padding="10,5"
+                                StrokeThickness="0"
+                                StrokeShape="RoundRectangle 10"
+                                VerticalOptions="Center"
+                                BackgroundColor="{AppThemeBinding Light={StaticResource AccentSoft}, Dark={StaticResource AccentSoftDark}}">
+                            <Label Text="{Binding StatusBadgeText}"
+                                   FontSize="11"
+                                   FontFamily="FontSemiBold"
+                                   TextColor="{AppThemeBinding Light={StaticResource AccentPressed}, Dark={StaticResource AccentDark}}" />
+                        </Border>
+                    </Grid>
+                </Border>
+            </ContentView>
+
+            <!-- Status & Handoff Banner -->
+            <ContentView Grid.Row="1" Padding="16,2,16,6" IsVisible="{Binding IsChatVisible}">
+                <Border Style="{StaticResource SubtleCard}" Padding="12,10">
+                    <Grid ColumnDefinitions="*,Auto" ColumnSpacing="10" VerticalOptions="Center">
+                        <Label Grid.Column="0"
+                               Text="{Binding StatusDescription}"
+                               Style="{StaticResource Caption}"
+                               FontSize="12"
+                               VerticalOptions="Center" />
+                        <buttons:SfButton Grid.Column="1"
+                                          Text="Gặp chủ nhà"
+                                          Command="{Binding RequestHandoffCommand}"
+                                          IsVisible="{Binding CanRequestHandoff}"
+                                          Style="{StaticResource OutlineSfButton}"
+                                          HeightRequest="34"
+                                          Padding="10,0"
+                                          FontSize="12"
+                                          VerticalOptions="Center" />
+                    </Grid>
+                </Border>
+            </ContentView>
+
+            <!-- Sign-In Required State -->
+            <VerticalStackLayout Grid.Row="2"
+                                 IsVisible="{Binding IsSignInRequired}"
+                                 VerticalOptions="Center"
+                                 HorizontalOptions="Center"
+                                 Padding="24"
+                                 Spacing="12">
+                <Border Style="{StaticResource CalmReadingCard}" Padding="20" MaximumWidthRequest="360">
+                    <VerticalStackLayout Spacing="12">
+                        <Label Text="Đăng nhập để tiếp tục"
+                               Style="{StaticResource SectionTitle}"
+                               HorizontalTextAlignment="Center" />
+                        <Label Text="Vui lòng đăng nhập để hỏi Trợ lý AI về phòng trọ này và kết nối với chủ phòng khi cần."
+                               Style="{StaticResource Caption}"
+                               HorizontalTextAlignment="Center" />
+                        <buttons:SfButton Text="Đăng nhập ngay"
+                                          Command="{Binding GoToLoginCommand}"
+                                          Style="{StaticResource LiquidPrimaryButton}"
+                                          HeightRequest="44" />
+                        <buttons:SfButton Text="Quay lại"
+                                          Command="{Binding GoBackCommand}"
+                                          Style="{StaticResource OutlineSfButton}"
+                                          HeightRequest="42" />
+                    </VerticalStackLayout>
+                </Border>
+            </VerticalStackLayout>
+
+            <!-- Message List -->
+            <CollectionView Grid.Row="2"
+                            IsVisible="{Binding IsChatVisible}"
+                            ItemsSource="{Binding Messages}"
+                            Margin="16,0"
+                            ItemsUpdatingScrollMode="KeepLastItemInView">
+                <CollectionView.Header>
+                    <VerticalStackLayout Padding="0,8,0,4"
+                                         Spacing="6"
+                                         IsVisible="{Binding HasMoreMessages}">
+                        <buttons:SfButton Text="Tải tin nhắn cũ hơn"
+                                          Command="{Binding LoadOlderMessagesCommand}"
+                                          IsVisible="{Binding CanLoadMoreMessages}"
+                                          Style="{StaticResource OutlineSfButton}"
+                                          HorizontalOptions="Center"
+                                          HeightRequest="36"
+                                          Padding="16,0"
+                                          FontSize="12"
+                                          AutomationId="LoadOlderMessagesButton" />
+                        <ActivityIndicator IsRunning="{Binding IsLoadingMoreMessages}"
+                                           IsVisible="{Binding IsLoadingMoreMessages}"
+                                           HorizontalOptions="Center" />
+                    </VerticalStackLayout>
+                </CollectionView.Header>
+                <CollectionView.ItemTemplate>
+                    <DataTemplate x:DataType="vm:ChatMessageItem">
+                        <Grid Padding="0,5">
+                            <!-- System Message -->
+                            <Border IsVisible="{Binding IsSystem}"
+                                    HorizontalOptions="Center"
+                                    Padding="12,6"
+                                    StrokeThickness="0"
+                                    StrokeShape="RoundRectangle 12"
+                                    BackgroundColor="{AppThemeBinding Light={StaticResource SoftSurface}, Dark={StaticResource SoftSurfaceDark}}">
+                                <Label Text="{Binding Content}"
+                                       Style="{StaticResource Caption}"
+                                       FontSize="11.5"
+                                       HorizontalTextAlignment="Center" />
+                            </Border>
+
+                            <!-- Incoming Message (AI or counterpart) -->
+                            <Border IsVisible="{Binding IsIncoming}"
+                                    HorizontalOptions="Start"
+                                    MaximumWidthRequest="300"
+                                    Padding="13,10"
+                                    StrokeThickness="1"
+                                    Stroke="{AppThemeBinding Light={StaticResource Line}, Dark={StaticResource LineDark}}"
+                                    StrokeShape="RoundRectangle 16,16,16,4"
+                                    BackgroundColor="{AppThemeBinding Light={StaticResource Surface}, Dark={StaticResource SurfaceDark}}">
+                                <VerticalStackLayout Spacing="4">
+                                    <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
+                                        <Label Grid.Column="0"
+                                               Text="{Binding SenderName}"
+                                               FontFamily="FontSemiBold"
+                                               FontSize="11"
+                                               TextColor="{AppThemeBinding Light={StaticResource Brand}, Dark={StaticResource BrandDark}}" />
+                                        <Label Grid.Column="1"
+                                               Text="{Binding RoleBadgeText}"
+                                               FontSize="10"
+                                               Style="{StaticResource Caption}" />
+                                    </Grid>
+                                    <Label Text="{Binding Content}"
+                                           FontSize="13.5"
+                                           TextColor="{AppThemeBinding Light={StaticResource Ink}, Dark={StaticResource InkDark}}" />
+                                    <Label Text="{Binding TimeText}"
+                                           Style="{StaticResource Caption}"
+                                           FontSize="10"
+                                           HorizontalOptions="End" />
+                                </VerticalStackLayout>
+                            </Border>
+
+                            <!-- Outgoing Message (Mine) -->
+                            <Border IsVisible="{Binding IsMine}"
+                                    HorizontalOptions="End"
+                                    MaximumWidthRequest="300"
+                                    Padding="13,10"
+                                    StrokeThickness="0"
+                                    StrokeShape="RoundRectangle 16,16,4,16"
+                                    BackgroundColor="{AppThemeBinding Light={StaticResource Brand}, Dark={StaticResource BrandDark}}">
+                                <VerticalStackLayout Spacing="4">
+                                    <Label Text="{Binding Content}"
+                                           FontSize="13.5"
+                                           TextColor="White" />
+                                    <Label Text="{Binding TimeText}"
+                                           FontSize="10"
+                                           TextColor="#D8FFFFFF"
+                                           HorizontalOptions="End" />
+                                </VerticalStackLayout>
+                            </Border>
+                        </Grid>
+                    </DataTemplate>
+                </CollectionView.ItemTemplate>
+            </CollectionView>
+
+            <!-- AI Typing Indicator -->
+            <ContentView Grid.Row="3"
+                         IsVisible="{Binding IsAiTyping}"
+                         Padding="16,4,16,4">
+                <Border HorizontalOptions="Start"
+                        Padding="14,10"
+                        StrokeThickness="1"
+                        Stroke="{AppThemeBinding Light={StaticResource Line}, Dark={StaticResource LineDark}}"
+                        StrokeShape="RoundRectangle 16,16,16,4"
+                        BackgroundColor="{AppThemeBinding Light={StaticResource Surface}, Dark={StaticResource SurfaceDark}}">
+                    <HorizontalStackLayout Spacing="8" VerticalOptions="Center">
+                        <Label Text="Trợ lý AI đang phản hồi"
+                               FontFamily="FontSemiBold"
+                               FontSize="12"
+                               VerticalOptions="Center"
+                               TextColor="{AppThemeBinding Light={StaticResource Brand}, Dark={StaticResource BrandDark}}" />
+                        <HorizontalStackLayout Spacing="4" VerticalOptions="Center">
+                            <BoxView x:Name="TypingDot1"
+                                     WidthRequest="7"
+                                     HeightRequest="7"
+                                     CornerRadius="3.5"
+                                     Color="{AppThemeBinding Light={StaticResource Brand}, Dark={StaticResource BrandDark}}" />
+                            <BoxView x:Name="TypingDot2"
+                                     WidthRequest="7"
+                                     HeightRequest="7"
+                                     CornerRadius="3.5"
+                                     Color="{AppThemeBinding Light={StaticResource Brand}, Dark={StaticResource BrandDark}}" />
+                            <BoxView x:Name="TypingDot3"
+                                     WidthRequest="7"
+                                     HeightRequest="7"
+                                     CornerRadius="3.5"
+                                     Color="{AppThemeBinding Light={StaticResource Brand}, Dark={StaticResource BrandDark}}" />
+                        </HorizontalStackLayout>
+                    </HorizontalStackLayout>
+                </Border>
+            </ContentView>
+
+            <!-- Quick Question Chips -->
+            <CollectionView Grid.Row="4"
+                            ItemsSource="{Binding QuickPrompts}"
+                            IsVisible="{Binding ShowQuickPrompts}"
+                            ItemsLayout="HorizontalList"
+                            HeightRequest="44"
+                            Margin="16,4,16,2">
+                <CollectionView.ItemTemplate>
+                    <DataTemplate x:DataType="x:String">
+                        <Border Margin="0,4,8,4"
+                                Padding="12,6"
+                                StrokeThickness="1"
+                                Stroke="{AppThemeBinding Light={StaticResource Line}, Dark={StaticResource LineDark}}"
+                                StrokeShape="RoundRectangle 14"
+                                BackgroundColor="{AppThemeBinding Light={StaticResource Surface}, Dark={StaticResource SurfaceDark}}">
+                            <Border.GestureRecognizers>
+                                <TapGestureRecognizer Command="{Binding Source={RelativeSource AncestorType={x:Type vm:ListingChatViewModel}}, Path=SendQuickPromptCommand}"
+                                                      CommandParameter="{Binding .}" />
+                            </Border.GestureRecognizers>
+                            <Label Text="{Binding .}"
+                                   FontSize="12"
+                                   VerticalOptions="Center"
+                                   TextColor="{AppThemeBinding Light={StaticResource Ink}, Dark={StaticResource InkDark}}" />
+                        </Border>
+                    </DataTemplate>
+                </CollectionView.ItemTemplate>
+            </CollectionView>
+
+            <!-- Input Bar -->
+            <ContentView Grid.Row="5" Padding="16,6,16,12" IsVisible="{Binding IsChatVisible}">
+                <Border Style="{StaticResource LiquidFloatingPanel}" Padding="10,8">
+                    <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="8" VerticalOptions="Center">
+                        <buttons:SfButton Grid.Column="0"
+                                          Text="@AI"
+                                          Command="{Binding InsertAiMentionCommand}"
+                                          IsVisible="{Binding ShowAiMentionButton}"
+                                          Style="{StaticResource OutlineSfButton}"
+                                          HeightRequest="38"
+                                          Padding="10,0"
+                                          FontSize="12"
+                                          VerticalOptions="Center" />
+                        <Entry Grid.Column="1"
+                               Text="{Binding DraftMessage}"
+                               Placeholder="{Binding InputPlaceholder}"
+                               IsEnabled="{Binding CanSendMessage}"
+                               ReturnType="Send"
+                               ReturnCommand="{Binding SendMessageCommand}"
+                               VerticalOptions="Center" />
+                        <buttons:SfButton Grid.Column="2"
+                                          Text="Gửi"
+                                          Command="{Binding SendMessageCommand}"
+                                          IsEnabled="{Binding CanSendMessage}"
+                                          Style="{StaticResource LiquidPrimaryButton}"
+                                          HeightRequest="40"
+                                          Padding="16,0"
+                                          FontSize="13" />
+                    </Grid>
+                </Border>
+            </ContentView>
+        </Grid>
+
+        <ActivityIndicator IsRunning="{Binding IsLoading}"
+                           IsVisible="{Binding IsLoading}"
+                           HorizontalOptions="Center"
+                           VerticalOptions="Center" />
+    </Grid>
+</ContentPage>

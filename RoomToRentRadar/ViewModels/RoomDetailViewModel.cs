@@ -433,6 +433,22 @@ public partial class RoomDetailViewModel : ObservableObject, IQueryAttributable
     }
 
     [RelayCommand]
+    private async Task OpenChatAsync()
+    {
+        if (Listing is not { } listing)
+            return;
+
+        try
+        {
+            await _navigationService.GoToListingChatAsync(listing.Id);
+        }
+        catch (Exception ex)
+        {
+            _errorHandler.HandleError(ex);
+        }
+    }
+
+    [RelayCommand]
     private async Task ShowLoginAsync()
     {
         try

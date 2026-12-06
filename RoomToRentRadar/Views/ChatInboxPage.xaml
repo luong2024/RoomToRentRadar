@@ -1,0 +1,209 @@
+<?xml version="1.0" encoding="utf-8" ?>
+<ContentPage xmlns="http://schemas.microsoft.com/dotnet/2021/maui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2009/xaml"
+             xmlns:vm="clr-namespace:RoomToRentRadar.ViewModels"
+             xmlns:controls="clr-namespace:RoomToRentRadar.Controls"
+             xmlns:buttons="clr-namespace:Syncfusion.Maui.Toolkit.Buttons;assembly=Syncfusion.Maui.Toolkit"
+             x:Class="RoomToRentRadar.Views.ChatInboxPage"
+             x:DataType="vm:ChatInboxViewModel"
+             Title="Hội thoại"
+             Shell.TabBarIsVisible="False"
+             Shell.NavBarIsVisible="False"
+             SafeAreaEdges="Container">
+    <Grid>
+        <controls:LiquidBackdropView />
+
+        <Grid RowDefinitions="Auto,*" RowSpacing="0">
+            <ContentView Grid.Row="0" Padding="16,10,16,8">
+                <Border Style="{StaticResource LiquidFloatingPanel}" Padding="14,12">
+                    <VerticalStackLayout Spacing="8">
+                        <Grid ColumnDefinitions="Auto,*" ColumnSpacing="10" VerticalOptions="Center">
+                            <buttons:SfButton Grid.Column="0"
+                                              Text="‹"
+                                              Command="{Binding GoBackCommand}"
+                                              Style="{StaticResource OutlineSfButton}"
+                                              WidthRequest="38"
+                                              HeightRequest="38"
+                                              Padding="0"
+                                              FontSize="20" />
+                            <Label Grid.Column="1"
+                                   Text="{Binding ScreenTitle}"
+                                   Style="{StaticResource ScreenTitle}"
+                                   FontSize="18"
+                                   VerticalOptions="Center" />
+                        </Grid>
+
+                        <Grid ColumnDefinitions="*,*"
+                              ColumnSpacing="8"
+                              IsVisible="{Binding IsLandlordAccount}">
+                            <buttons:SfButton Grid.Column="0"
+                                              Text="Khách hỏi phòng"
+                                              Command="{Binding SelectLandlordInboxCommand}"
+                                              Style="{StaticResource OutlineSfButton}"
+                                              HeightRequest="36"
+                                              Padding="8,0"
+                                              FontSize="12"
+                                              AutomationId="InboxLandlordModeButton">
+                                <buttons:SfButton.Triggers>
+                                    <DataTrigger TargetType="buttons:SfButton" Binding="{Binding IsViewingLandlordInbox}" Value="True">
+                                        <Setter Property="Background" Value="{AppThemeBinding Light={StaticResource AccentSoftBrush}, Dark={StaticResource AccentSoftDarkBrush}}" />
+                                        <Setter Property="TextColor" Value="{AppThemeBinding Light={StaticResource AccentPressed}, Dark={StaticResource AccentDark}}" />
+                                        <Setter Property="Stroke" Value="{StaticResource AccentBrush}" />
+                                    </DataTrigger>
+                                </buttons:SfButton.Triggers>
+                            </buttons:SfButton>
+                            <buttons:SfButton Grid.Column="1"
+                                              Text="Phòng tôi hỏi"
+                                              Command="{Binding SelectStudentInboxCommand}"
+                                              Style="{StaticResource OutlineSfButton}"
+                                              HeightRequest="36"
+                                              Padding="8,0"
+                                              FontSize="12"
+                                              AutomationId="InboxStudentModeButton">
+                                <buttons:SfButton.Triggers>
+                                    <DataTrigger TargetType="buttons:SfButton" Binding="{Binding IsViewingLandlordInbox}" Value="False">
+                                        <Setter Property="Background" Value="{AppThemeBinding Light={StaticResource AccentSoftBrush}, Dark={StaticResource AccentSoftDarkBrush}}" />
+                                        <Setter Property="TextColor" Value="{AppThemeBinding Light={StaticResource AccentPressed}, Dark={StaticResource AccentDark}}" />
+                                        <Setter Property="Stroke" Value="{StaticResource AccentBrush}" />
+                                    </DataTrigger>
+                                </buttons:SfButton.Triggers>
+                            </buttons:SfButton>
+                        </Grid>
+
+                        <Grid ColumnDefinitions="*,Auto"
+                              IsVisible="{Binding ShowHandoffFilter}"
+                              VerticalOptions="Center">
+                            <Label Grid.Column="0"
+                                   Text="Chỉ hiện hội thoại đang chờ chủ nhà"
+                                   Style="{StaticResource Caption}"
+                                   FontSize="12.5"
+                                   VerticalOptions="Center" />
+                            <Switch Grid.Column="1"
+                                    IsToggled="{Binding OnlyHandoffPending}" />
+                        </Grid>
+                    </VerticalStackLayout>
+                </Border>
+            </ContentView>
+
+            <VerticalStackLayout Grid.Row="1"
+                                 IsVisible="{Binding IsSignInRequired}"
+                                 VerticalOptions="Center"
+                                 HorizontalOptions="Center"
+                                 Padding="24">
+                <Border Style="{StaticResource CalmReadingCard}" Padding="20" MaximumWidthRequest="360">
+                    <VerticalStackLayout Spacing="12">
+                        <Label Text="Đăng nhập để xem tin nhắn"
+                               Style="{StaticResource SectionTitle}"
+                               HorizontalTextAlignment="Center" />
+                        <Label Text="Vui lòng đăng nhập để xem lịch sử hỏi đáp AI và hội thoại với chủ phòng."
+                               Style="{StaticResource Caption}"
+                               HorizontalTextAlignment="Center" />
+                        <buttons:SfButton Text="Đăng nhập ngay"
+                                          Command="{Binding GoToLoginCommand}"
+                                          Style="{StaticResource LiquidPrimaryButton}"
+                                          HeightRequest="44" />
+                        <buttons:SfButton Text="Quay lại"
+                                          Command="{Binding GoBackCommand}"
+                                          Style="{StaticResource OutlineSfButton}"
+                                          HeightRequest="42" />
+                    </VerticalStackLayout>
+                </Border>
+            </VerticalStackLayout>
+
+            <RefreshView Grid.Row="1"
+                         IsVisible="{Binding IsInboxVisible}"
+                         IsRefreshing="{Binding IsRefreshing}"
+                         Command="{Binding LoadCommand}">
+                <CollectionView ItemsSource="{Binding Conversations}"
+                                RemainingItemsThreshold="3"
+                                RemainingItemsThresholdReachedCommand="{Binding LoadMoreCommand}"
+                                Margin="16,0,16,12">
+                    <CollectionView.Footer>
+                        <VerticalStackLayout Padding="0,8,0,12"
+                                             Spacing="6"
+                                             IsVisible="{Binding HasMoreConversations}">
+                            <buttons:SfButton Text="Tải thêm hội thoại"
+                                              Command="{Binding LoadMoreCommand}"
+                                              IsVisible="{Binding CanLoadMore}"
+                                              Style="{StaticResource OutlineSfButton}"
+                                              HorizontalOptions="Center"
+                                              HeightRequest="36"
+                                              Padding="16,0"
+                                              FontSize="12"
+                                              AutomationId="LoadMoreConversationsButton" />
+                            <ActivityIndicator IsRunning="{Binding IsLoadingMore}"
+                                               IsVisible="{Binding IsLoadingMore}"
+                                               HorizontalOptions="Center" />
+                        </VerticalStackLayout>
+                    </CollectionView.Footer>
+                    <CollectionView.EmptyView>
+                        <VerticalStackLayout Padding="24,48" Spacing="8" HorizontalOptions="Center">
+                            <Label Text="Chưa có cuộc trò chuyện nào"
+                                   Style="{StaticResource SectionTitle}"
+                                   HorizontalTextAlignment="Center" />
+                            <Label Text="Các cuộc hỏi đáp AI và trao đổi với chủ nhà sẽ hiển thị tại đây."
+                                   Style="{StaticResource Caption}"
+                                   HorizontalTextAlignment="Center" />
+                        </VerticalStackLayout>
+                    </CollectionView.EmptyView>
+
+                    <CollectionView.ItemTemplate>
+                        <DataTemplate x:DataType="vm:ChatConversationItem">
+                            <Border Style="{StaticResource CalmReadingCard}"
+                                    Margin="0,6"
+                                    Padding="14,12">
+                                <Border.GestureRecognizers>
+                                    <TapGestureRecognizer Command="{Binding Source={RelativeSource AncestorType={x:Type vm:ChatInboxViewModel}}, Path=OpenConversationCommand}"
+                                                          CommandParameter="{Binding .}" />
+                                </Border.GestureRecognizers>
+                                <VerticalStackLayout Spacing="6">
+                                    <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
+                                        <Label Grid.Column="0"
+                                               Text="{Binding ListingTitle}"
+                                               FontFamily="FontSemiBold"
+                                               FontSize="15"
+                                               LineBreakMode="TailTruncation"
+                                               MaxLines="1"
+                                               TextColor="{AppThemeBinding Light={StaticResource Ink}, Dark={StaticResource InkDark}}" />
+                                        <Border Grid.Column="1"
+                                                Padding="8,3"
+                                                StrokeThickness="0"
+                                                StrokeShape="RoundRectangle 8"
+                                                BackgroundColor="{AppThemeBinding Light={StaticResource AccentSoft}, Dark={StaticResource AccentSoftDark}}">
+                                            <Label Text="{Binding StatusBadgeText}"
+                                                   FontSize="10.5"
+                                                   FontFamily="FontSemiBold"
+                                                   TextColor="{AppThemeBinding Light={StaticResource AccentPressed}, Dark={StaticResource AccentDark}}" />
+                                        </Border>
+                                    </Grid>
+
+                                    <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
+                                        <Label Grid.Column="0"
+                                               Text="{Binding CounterpartName}"
+                                               Style="{StaticResource Caption}"
+                                               FontSize="12" />
+                                        <Label Grid.Column="1"
+                                               Text="{Binding TimeText}"
+                                               Style="{StaticResource Caption}"
+                                               FontSize="11" />
+                                    </Grid>
+
+                                    <Label Text="{Binding LastMessagePreview}"
+                                           Style="{StaticResource Caption}"
+                                           FontSize="12.5"
+                                           LineBreakMode="TailTruncation"
+                                           MaxLines="2" />
+                                </VerticalStackLayout>
+                            </Border>
+                        </DataTemplate>
+                    </CollectionView.ItemTemplate>
+                </CollectionView>
+            </RefreshView>
+        </Grid>
+
+        <ActivityIndicator IsRunning="{Binding IsLoading}"
+                           IsVisible="{Binding IsLoading}"
+                           HorizontalOptions="Center"
+                           VerticalOptions="Center" />
+    </Grid>
+</ContentPage>

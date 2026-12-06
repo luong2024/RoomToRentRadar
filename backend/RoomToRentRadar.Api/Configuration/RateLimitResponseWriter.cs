@@ -2,6 +2,7 @@ using System.Globalization;
 using System.Threading.RateLimiting;
 using Microsoft.AspNetCore.RateLimiting;
 using RoomToRentRadar.Api.Features.Auth;
+using RoomToRentRadar.Api.Features.Chat;
 using RoomToRentRadar.Api.Features.Nearby;
 using RoomToRentRadar.Api.Features.Payments;
 using RoomToRentRadar.Api.Features.Travel;
@@ -31,6 +32,7 @@ public static class RateLimitResponseWriter
         {
             TravelRateLimitPolicy.Name => TravelProblemFactory.RateLimitedProblem(),
             NearbyRateLimitPolicy.Name => NearbyProblemFactory.RateLimitedProblem(),
+            ChatRateLimitPolicy.Name => ChatProblemFactory.RateLimitedProblem(),
             PaymentsRateLimitPolicy.Name
                 or PaymentsCallbackRateLimitPolicy.Name
                 or PaymentsReadRateLimitPolicy.Name => PaymentProblemFactory.RateLimitedProblem(),

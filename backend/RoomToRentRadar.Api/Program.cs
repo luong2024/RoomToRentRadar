@@ -2,6 +2,7 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.FileProviders;
 using RoomToRentRadar.Api.Configuration;
 using RoomToRentRadar.Api.Features.Auth;
+using RoomToRentRadar.Api.Features.Chat;
 using RoomToRentRadar.Api.Features.Nearby;
 using RoomToRentRadar.Api.Features.Payments;
 using RoomToRentRadar.Api.Features.Travel;
@@ -14,6 +15,7 @@ using RoomToRentRadar.Infrastructure.Photos;
 using RoomToRentRadar.Infrastructure.Places;
 using RoomToRentRadar.Ports.Models.Nearby;
 using RoomToRentRadar.Ports.Outbound.Services;
+using RoomToRentRadar.Shared.Chat;
 using RoomToRentRadar.SqliteDataAccess;
 using RoomToRentRadar.SqliteDataAccess.Seed;
 using RoomToRentRadar.UseCases;
@@ -51,6 +53,7 @@ builder.Services
     .AddBearerAuthentication(authTokenOptions)
     .AddTravelRateLimiting()
     .AddNearbyRateLimiting()
+    .AddChatRateLimiting()
     .AddPaymentsRateLimiting()
     .AddAuthRateLimiting(builder.Configuration);
 
@@ -61,6 +64,8 @@ builder.Services.AddMemoryCache(cache =>
 });
 
 builder.Services.AddSingleton<SeedMediaWriter>();
+builder.Services.AddSignalR();
+builder.Services.AddScoped<IChatRealtimeNotifier, SignalRChatRealtimeNotifier>();
 
 var app = builder.Build();
 
@@ -92,6 +97,14 @@ else if (!usesGoogle)
     app.Logger.LogInformation(
         "Nearby amenities use the OpenStreetMap Overpass provider ({Endpoint}).",
         nearbySection["OverpassApiBaseUrl"] ?? OsmOverpassOptions.DefaultBaseUrl);
+}
+
+if (string.IsNullOrWhiteSpace(app.Configuration["ChatAi:GeminiApiKey"]))
+{
+    app.Logger.LogWarning(
+        "ChatAi:GeminiApiKey is not configured; listing chat AI falls back to rule-based DB replies until a key is set. " +
+        "Configure it with 'dotnet user-secrets set \"ChatAi:GeminiApiKey\" \"<key>\" --project RoomToRentRadar.Api' " +
+        "or the ChatAi__GeminiApiKey environment variable.");
 }
 
 if (authTokenOptions.IsEphemeralSigningKey)
@@ -181,6 +194,7 @@ app.UseAuthorization();
 app.UseRateLimiter();
 
 app.MapControllers();
+app.MapHub<ChatHub>(ChatRules.HubPath);
 
 app.Run();
 

@@ -47,4 +47,8 @@ public static class AppRoutes
     public const string Directions = "directions";
 
     public const string Comparison = "compare";
+
+    public const string ListingChat = "listing-chat";
+
+    public const string ChatInbox = "chat-inbox";
 }

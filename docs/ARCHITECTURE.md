@@ -129,8 +129,24 @@ Create a folder only when it contains code. Do not add empty layers.
   `IProfileDetailsStore`.
 - `AccountSettingsPage` (`AppRoutes.AccountSettings`) hosts notification/privacy toggles persisted in
   `IProfileDetailsStore`, placeholder rows for features not shipped yet, and the real sign-out.
-- "Phòng yêu thích" opens the Favourites tab and "Tin đăng của tôi" opens My Listings; the remaining
+- "Phòng yêu thích" opens the Favourites tab, "Tin đăng của tôi" opens My Listings, and "Tin nhắn"
+  opens `ChatInboxPage` (`AppRoutes.ChatInbox`) for both Students and Landlords; the remaining
   profile menu entries are coming-soon alerts.
+- Listing chat & landlord handoff: `RoomDetailPage` shows a "Hỏi AI" action opening
+  `ListingChatPage` (`AppRoutes.ListingChat`) via `INavigationService.GoToListingChatAsync`;
+  `ChatInboxPage` (`AppRoutes.ChatInbox`) opens existing conversations via
+  `INavigationService.GoToChatConversationAsync`. `ListingChatViewModel` derives `IsLandlordView`
+  from the signed-in user's participant role in the loaded conversation (`Conversation.LandlordId == currentUserId`),
+  not from the account role, so landlords who ask about another landlord's listing get the exact
+  student-side experience expected by the server. `ChatInboxViewModel` lets landlords toggle between
+  landlord inquiries (`as_landlord=true`, with handoff-pending filter) and renter inquiries
+  (`as_landlord=false`), derives each card's counterpart from the user's role in that conversation,
+  and paginates via cursors (`LoadMoreCommand` / `RemainingItemsThreshold`). `ListingChatViewModel`
+  loads older message pages via cursor (`LoadOlderMessagesCommand` in the list header).
+  `SignalRChatRealtimeClient` (`Services/Chat`) tracks joined conversation groups, re-joins them
+  automatically on SignalR reconnect, and raises `Reconnected` for catch-up sync; `AuthService`
+  disconnects the singleton realtime client on sign-out and session switch so stale authenticated
+  connections never leak across accounts.
 - Deposit checkout: `RoomDetailPage` shows a "Đặt cọc giữ chỗ" action only for listings with a
   deposit; it opens `CheckoutPage` (`AppRoutes.Checkout`) through
   `INavigationService.GoToCheckoutAsync`. `CheckoutPage` always uses the real SePay checkout flow:
@@ -178,9 +194,9 @@ Create a folder only when it contains code. Do not add empty layers.
 - Request/response types come from `RoomToRentRadar.Shared`.
 - `IApiClient` is the aggregate client. Prefer the feature interfaces `IListingsApiClient`,
   `IAuthApiClient`, `ISavedSearchesApiClient`, `INotificationsApiClient`,
-  `INearbyAmenitiesClient` and `IBookingPaymentsApiClient` for the areas a view model actually
-  uses; the composition root maps them to the same `ApiClient` singleton (nearby amenities and
-  booking payments use their own singleton clients).
+  `INearbyAmenitiesClient`, `IBookingPaymentsApiClient` and `IChatApiClient` for the areas a view
+  model actually uses; the composition root maps them to the same `ApiClient` singleton (nearby
+  amenities, booking payments and chat use their own singleton clients).
 - Payment return links (`roomtoradar://payment/return`) are recognized and routed by
   `PaymentReturnHandler` (`Services/Payments`) — both for the in-app WebView interception and for
   `App.OnAppLinkRequestReceived` — so view models never call MAUI statics.
@@ -500,6 +516,49 @@ root (`AddDataAccess`, `AddUseCases`, `AddInfrastructure`).
   `payment_rate_limited` with `Retry-After`.
 - Migration `AddBookingsAndPayments` creates `bookings` and `payments` and makes
   `notifications.saved_search_id` nullable so payment notifications can omit the saved search.
+
+### 4.7 Listing chat & AI-first landlord handoff
+
+- Endpoints (`Features/Chat/ChatController`, all `[Authorize]`):
+  - `POST /api/v1/listings/{listingId:guid}/chat` — gets or creates the `(listing_id, student_id)`
+    conversation with an initial AI welcome message (404 `listing_not_found`, 409
+    `listing_unavailable`, 422 `cannot_chat_own_listing`). Concurrent creation races on
+    `ux_chat_conversations_listing_student` are handled by `IChatRepository.TryCreateConversationAsync`,
+    which detaches entities on unique-constraint violations so the use case reloads and returns the
+    winning conversation instead of failing with 500.
+  - `GET /api/v1/chat/conversations?as_landlord=&status=&listing_id=&cursor=&limit=` — cursor-paginated
+    inbox ordered by `LastMessageAt DESC, Id DESC`.
+  - `GET /api/v1/chat/conversations/{id:guid}` and
+    `GET /api/v1/chat/conversations/{id:guid}/messages?cursor=&limit=` — participant-checked detail
+    and cursor-paginated message history (returned chronologically oldest-to-newest per page;
+    `nextCursor` fetches older history).
+  - `POST /api/v1/chat/conversations/{id:guid}/messages` — participant-checked, fixed-window
+    rate-limited per user via `ChatRateLimitPolicy` (`ChatAi:RateLimitPerMinute`, default 20; 429
+    `chat_rate_limited` with `Retry-After`). Validates message length (`1..1000`), transitions a
+    landlord reply to `LandlordActive`, and invokes AI for non-landlord messages while `AiActive`,
+    `HandoffPending`, or when `@AI` is mentioned.
+  - `POST /api/v1/chat/conversations/{id:guid}/handoff` — student-only handoff request
+    (`reason <= 300`) and `POST /api/v1/chat/conversations/{id:guid}/close` — participant close.
+- Use-case decomposition (`UseCases/Chat`): `ListingChatService` (`IChatUseCase`) delegates queries
+  to `IListingChatQueryService` (`ListingChatQueryService`), AI orchestration to
+  `IListingChatAiOrchestrator` (`ListingChatAiOrchestrator`), DTO/context mapping to `ChatDtoMapper`,
+  and length/fallback normalization to `ChatTextSanitizer` (clamping AI replies to `<= 1000`,
+  handoff reasons to `<= 300`, and sender names to `<= 120` before persistence so DB CHECK
+  constraints can never fail with 500).
+- AI adapter (`Infrastructure/Chat/GeminiListingChatResponder`): calls Gemini `generateContent`
+  passing `ChatAi:GeminiApiKey` in the `x-goog-api-key` header (never in the query string), enforces
+  `ChatAi:TimeoutSeconds` in both HTTP resilience options and a per-call timeout token, and falls
+  back to deterministic DB-grounded replies when the key is blank, Gemini errors, or the request
+  times out.
+- Realtime (`Features/Chat/ChatHub`, `SignalRChatRealtimeNotifier`): SignalR hub at `/hubs/chat`
+  authenticates via Bearer token (or `access_token` query string for WebSockets), adds every
+  connected user to `user:{userId}`, and verifies conversation participation on
+  `JoinConversationAsync`. Every saved message broadcasts `MessageReceived` to `conv:{id}` AND
+  `ConversationUpdated` to `conv:{id}` plus both participant user groups so inboxes update on
+  regular messages, not only status transitions.
+- Migration `AddListingChat` creates `chat_conversations` and `chat_messages` with unique index
+  `ux_chat_conversations_listing_student` and CHECK constraints on status, sender role, message
+  content length (`1..1000`) and handoff reason length (`<= 300`).
 
 ## 5. Testing
 

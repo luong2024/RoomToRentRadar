@@ -125,6 +125,126 @@ namespace RoomToRentRadar.SqliteDataAccess.Migrations
                         });
                 });
 
+            modelBuilder.Entity("RoomToRentRadar.Domain.Entities.ChatConversation", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("TEXT")
+                        .HasColumnName("id");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("TEXT")
+                        .HasColumnName("created_at");
+
+                    b.Property<string>("HandoffReason")
+                        .HasMaxLength(300)
+                        .HasColumnType("TEXT")
+                        .HasColumnName("handoff_reason");
+
+                    b.Property<DateTime?>("HandoffRequestedAt")
+                        .HasColumnType("TEXT")
+                        .HasColumnName("handoff_requested_at");
+
+                    b.Property<Guid?>("LandlordId")
+                        .HasColumnType("TEXT")
+                        .HasColumnName("landlord_id");
+
+                    b.Property<DateTime>("LastMessageAt")
+                        .HasColumnType("TEXT")
+                        .HasColumnName("last_message_at");
+
+                    b.Property<Guid>("ListingId")
+                        .HasColumnType("TEXT")
+                        .HasColumnName("listing_id");
+
+                    b.Property<string>("Status")
+                        .IsRequired()
+                        .HasMaxLength(24)
+                        .HasColumnType("TEXT")
+                        .HasColumnName("status");
+
+                    b.Property<Guid>("StudentId")
+                        .HasColumnType("TEXT")
+                        .HasColumnName("student_id");
+
+                    b.Property<DateTime>("UpdatedAt")
+                        .HasColumnType("TEXT")
+                        .HasColumnName("updated_at");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("LandlordId", "Status", "LastMessageAt")
+                        .HasDatabaseName("ix_chat_conversations_landlord_status_last_message");
+
+                    b.HasIndex("ListingId", "StudentId")
+                        .IsUnique()
+                        .HasDatabaseName("ux_chat_conversations_listing_student");
+
+                    b.HasIndex("StudentId", "LastMessageAt")
+                        .HasDatabaseName("ix_chat_conversations_student_last_message");
+
+                    b.ToTable("chat_conversations", null, t =>
+                        {
+                            t.HasCheckConstraint("ck_chat_conversations_handoff_reason_length", "handoff_reason IS NULL OR length(handoff_reason) <= 300");
+
+                            t.HasCheckConstraint("ck_chat_conversations_status", "status IN ('ai_active', 'handoff_pending', 'landlord_active', 'closed')");
+                        });
+                });
+
+            modelBuilder.Entity("RoomToRentRadar.Domain.Entities.ChatMessage", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("TEXT")
+                        .HasColumnName("id");
+
+                    b.Property<string>("Content")
+                        .IsRequired()
+                        .HasMaxLength(1000)
+                        .HasColumnType("TEXT")
+                        .HasColumnName("content");
+
+                    b.Property<Guid>("ConversationId")
+                        .HasColumnType("TEXT")
+                        .HasColumnName("conversation_id");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("TEXT")
+                        .HasColumnName("created_at");
+
+                    b.Property<string>("SenderName")
+                        .IsRequired()
+                        .HasMaxLength(120)
+                        .HasColumnType("TEXT")
+                        .HasColumnName("sender_name");
+
+                    b.Property<string>("SenderRole")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("TEXT")
+                        .HasColumnName("sender_role");
+
+                    b.Property<Guid?>("SenderUserId")
+                        .HasColumnType("TEXT")
+                        .HasColumnName("sender_user_id");
+
+                    b.Property<bool>("SuggestedHandoff")
+                        .HasColumnType("INTEGER")
+                        .HasColumnName("suggested_handoff");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("ConversationId", "CreatedAt", "Id")
+                        .HasDatabaseName("ix_chat_messages_conversation_created_at");
+
+                    b.ToTable("chat_messages", null, t =>
+                        {
+                            t.HasCheckConstraint("ck_chat_messages_content_length", "length(content) >= 1 AND length(content) <= 1000");
+
+                            t.HasCheckConstraint("ck_chat_messages_sender_role", "sender_role IN ('student', 'ai_assistant', 'landlord', 'system')");
+                        });
+                });
+
             modelBuilder.Entity("RoomToRentRadar.Domain.Entities.Listing", b =>
                 {
                     b.Property<Guid>("Id")
@@ -1222,6 +1342,43 @@ namespace RoomToRentRadar.SqliteDataAccess.Migrations
                     b.Navigation("Renter");
                 });
 
+            modelBuilder.Entity("RoomToRentRadar.Domain.Entities.ChatConversation", b =>
+                {
+                    b.HasOne("RoomToRentRadar.Domain.Entities.User", "Landlord")
+                        .WithMany()
+                        .HasForeignKey("LandlordId")
+                        .OnDelete(DeleteBehavior.SetNull);
+
+                    b.HasOne("RoomToRentRadar.Domain.Entities.Listing", "Listing")
+                        .WithMany()
+                        .HasForeignKey("ListingId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.HasOne("RoomToRentRadar.Domain.Entities.User", "Student")
+                        .WithMany()
+                        .HasForeignKey("StudentId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("Landlord");
+
+                    b.Navigation("Listing");
+
+                    b.Navigation("Student");
+                });
+
+            modelBuilder.Entity("RoomToRentRadar.Domain.Entities.ChatMessage", b =>
+                {
+                    b.HasOne("RoomToRentRadar.Domain.Entities.ChatConversation", "Conversation")
+                        .WithMany("Messages")
+                        .HasForeignKey("ConversationId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("Conversation");
+                });
+
             modelBuilder.Entity("RoomToRentRadar.Domain.Entities.ListingAmenity", b =>
                 {
                     b.HasOne("RoomToRentRadar.Domain.Entities.Listing", "Listing")
@@ -1390,6 +1547,11 @@ namespace RoomToRentRadar.SqliteDataAccess.Migrations
             modelBuilder.Entity("RoomToRentRadar.Domain.Entities.Booking", b =>
                 {
                     b.Navigation("Payments");
+                });
+
+            modelBuilder.Entity("RoomToRentRadar.Domain.Entities.ChatConversation", b =>
+                {
+                    b.Navigation("Messages");
                 });
 
             modelBuilder.Entity("RoomToRentRadar.Domain.Entities.Listing", b =>

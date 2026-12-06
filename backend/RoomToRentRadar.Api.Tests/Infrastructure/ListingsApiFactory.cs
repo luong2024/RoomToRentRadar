@@ -8,6 +8,7 @@ using Microsoft.EntityFrameworkCore.Diagnostics;
 using Microsoft.Extensions.DependencyInjection;
 using RoomToRentRadar.Infrastructure.Payments;
 using RoomToRentRadar.Ports.Models.Auth;
+using RoomToRentRadar.Ports.Models.Chat;
 using RoomToRentRadar.Ports.Outbound.Services;
 using RoomToRentRadar.SqliteDataAccess;
 
@@ -89,6 +90,10 @@ public sealed class ListingsApiFactory : WebApplicationFactory<Program>
                 options.RateLimitPerMinute = 1000;
                 options.VerifyRateLimitPerMinute = 1000;
             });
+            services.Configure<ChatAiOptions>(options =>
+            {
+                options.RateLimitPerMinute = 1000;
+            });
             services.AddSingleton<IOtpGenerator>(OtpCodes);
             services.AddSingleton<IEmailSender>(EmailSink);
             services.AddHttpClient(SePayPaymentGateway.HttpClientName)
@@ -118,6 +123,8 @@ public sealed class ListingsApiFactory : WebApplicationFactory<Program>
 
         await dbContext.ModerationAuditLogs.ExecuteDeleteAsync();
         await dbContext.ListingReports.ExecuteDeleteAsync();
+        await dbContext.ChatMessages.ExecuteDeleteAsync();
+        await dbContext.ChatConversations.ExecuteDeleteAsync();
         await dbContext.Payments.ExecuteDeleteAsync();
         await dbContext.Bookings.ExecuteDeleteAsync();
         await dbContext.ListingFavourites.ExecuteDeleteAsync();

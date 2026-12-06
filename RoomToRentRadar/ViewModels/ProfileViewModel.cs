@@ -307,6 +307,12 @@ public partial class ProfileViewModel : ObservableObject
                     "listings_tab.png",
                     "ProfileMenuMyListings",
                     () => _navigationService.GoToMyListingsAsync()),
+                CreateMenuItem(
+                    "Tin nhắn",
+                    "Hội thoại & yêu cầu kết nối từ sinh viên",
+                    "icon_chat.png",
+                    "ProfileMenuLandlordMessages",
+                    () => _navigationService.GoToChatInboxAsync()),
                 CreateComingSoonItem(
                     "Quản lý phòng",
                     "Tình trạng các phòng đang cho thuê",
@@ -355,11 +361,12 @@ public partial class ProfileViewModel : ObservableObject
                     "Các buổi hẹn xem phòng sắp tới",
                     "icon_calendar.png",
                     "ProfileMenuViewingAppointments"),
-                CreateComingSoonItem(
+                CreateMenuItem(
                     "Tin nhắn",
-                    "Trao đổi với chủ phòng",
+                    "Hỏi trợ lý AI & trao đổi với chủ phòng",
                     "icon_chat.png",
-                    "ProfileMenuMessages"),
+                    "ProfileMenuMessages",
+                    () => _navigationService.GoToChatInboxAsync()),
                 CreateComingSoonItem(
                     "Đánh giá của tôi",
                     "Đánh giá bạn đã gửi",
