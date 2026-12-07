@@ -2671,4 +2671,148 @@
   <data name="Chat_LoadMoreError" xml:space="preserve">
     <value>Couldn't load more conversations</value>
   </data>
+  <data name="AdminMod_Title" xml:space="preserve">
+    <value>Moderation</value>
+  </data>
+  <data name="AdminMod_Badge_Admin" xml:space="preserve">
+    <value>Admin</value>
+  </data>
+  <data name="AdminMod_Tab_Landlords" xml:space="preserve">
+    <value>Landlords</value>
+  </data>
+  <data name="AdminMod_Tab_Listings" xml:space="preserve">
+    <value>Listings</value>
+  </data>
+  <data name="AdminMod_Tab_Changes" xml:space="preserve">
+    <value>Changes</value>
+  </data>
+  <data name="AdminMod_Tab_Reports" xml:space="preserve">
+    <value>Reports</value>
+  </data>
+  <data name="AdminMod_Tab_AccessibilityFormat" xml:space="preserve">
+    <value>{0}, {1}</value>
+  </data>
+  <data name="AdminMod_Help_Landlords" xml:space="preserve">
+    <value>Call each landlord to confirm they own the rooms, then approve.</value>
+  </data>
+  <data name="AdminMod_Help_Listings" xml:space="preserve">
+    <value>Listings waiting for review · oldest first</value>
+  </data>
+  <data name="AdminMod_Help_Changes" xml:space="preserve">
+    <value>Listings edited after going live · oldest first</value>
+  </data>
+  <data name="AdminMod_Help_Reports" xml:space="preserve">
+    <value>Open reports · high priority first</value>
+  </data>
+  <data name="AdminMod_Empty_Landlords_Title" xml:space="preserve">
+    <value>No landlords waiting</value>
+  </data>
+  <data name="AdminMod_Empty_Landlords_Message" xml:space="preserve">
+    <value>Every landlord account has been reviewed.</value>
+  </data>
+  <data name="AdminMod_Empty_Listings_Title" xml:space="preserve">
+    <value>No listings waiting</value>
+  </data>
+  <data name="AdminMod_Empty_Listings_Message" xml:space="preserve">
+    <value>New listings appear here for review.</value>
+  </data>
+  <data name="AdminMod_Empty_Changes_Title" xml:space="preserve">
+    <value>No changes to review</value>
+  </data>
+  <data name="AdminMod_Empty_Changes_Message" xml:space="preserve">
+    <value>Edited live listings appear here.</value>
+  </data>
+  <data name="AdminMod_Empty_Reports_Title" xml:space="preserve">
+    <value>No open reports</value>
+  </data>
+  <data name="AdminMod_Empty_Reports_Message" xml:space="preserve">
+    <value>Reports from students appear here.</value>
+  </data>
+  <data name="AdminMod_ReportsWait_Title" xml:space="preserve">
+    <value>Reports are coming soon</value>
+  </data>
+  <data name="AdminMod_ReportsWait_Message" xml:space="preserve">
+    <value>Report review is not available in this version. Please check back later.</value>
+  </data>
+  <data name="AdminMod_ReportsBadge_Unavailable" xml:space="preserve">
+    <value>—</value>
+  </data>
+  <data name="AdminMod_Registered_JustNow" xml:space="preserve">
+    <value>Registered just now</value>
+  </data>
+  <data name="AdminMod_Registered_Hours" xml:space="preserve">
+    <value>Registered {0} h ago</value>
+  </data>
+  <data name="AdminMod_Registered_OneDay" xml:space="preserve">
+    <value>Registered 1 day ago</value>
+  </data>
+  <data name="AdminMod_Registered_Days" xml:space="preserve">
+    <value>Registered {0} days ago</value>
+  </data>
+  <data name="AdminMod_Registered_Date" xml:space="preserve">
+    <value>Registered {0}</value>
+  </data>
+  <data name="AdminMod_Waiting_JustNow" xml:space="preserve">
+    <value>Waiting under 1 h</value>
+  </data>
+  <data name="AdminMod_Waiting_Hours" xml:space="preserve">
+    <value>Waiting {0} h</value>
+  </data>
+  <data name="AdminMod_Waiting_OneDay" xml:space="preserve">
+    <value>Waiting 1 day</value>
+  </data>
+  <data name="AdminMod_Waiting_Days" xml:space="preserve">
+    <value>Waiting {0} days</value>
+  </data>
+  <data name="AdminMod_OpenReports_One" xml:space="preserve">
+    <value>1 open report</value>
+  </data>
+  <data name="AdminMod_OpenReports_Many" xml:space="preserve">
+    <value>{0} open reports</value>
+  </data>
+  <data name="AdminMod_Approve" xml:space="preserve">
+    <value>Approve</value>
+  </data>
+  <data name="AdminMod_Cancel" xml:space="preserve">
+    <value>Cancel</value>
+  </data>
+  <data name="AdminMod_Approve_ConfirmTitle" xml:space="preserve">
+    <value>Approve landlord?</value>
+  </data>
+  <data name="AdminMod_Approve_ConfirmMessage" xml:space="preserve">
+    <value>Approve {0} as a verified landlord? They can then publish listings.</value>
+  </data>
+  <data name="AdminMod_Approve_Toast" xml:space="preserve">
+    <value>Landlord approved.</value>
+  </data>
+  <data name="AdminMod_Approve_NotFound" xml:space="preserve">
+    <value>This landlord no longer exists. The list has been refreshed.</value>
+  </data>
+  <data name="AdminMod_Call_Description" xml:space="preserve">
+    <value>Call {0}</value>
+  </data>
+  <data name="AdminMod_Phone_Missing" xml:space="preserve">
+    <value>No phone number to call.</value>
+  </data>
+  <data name="AdminMod_Item_AccessibilityFormat" xml:space="preserve">
+    <value>{0}. {1}. {2}</value>
+  </data>
+  <data name="AdminMod_HighPriority_Title" xml:space="preserve">
+    <value>High priority report</value>
+  </data>
+  <data name="AdminMod_HighPriority_MessageFormat" xml:space="preserve">
+    <value>{0} users reported “{1}” as a scam</value>
+  </data>
+  <data name="AdminMod_Retry" xml:space="preserve">
+    <value>Try again</value>
+  </data>
+  <data name="AdminMod_LoadMore" xml:space="preserve">
+    <value>Load more</value>
+  </data>
+  <data name="AdminMod_LoadMore_Failed" xml:space="preserve">
+    <value>Couldn't load more</value>
+  </data>
+  <data name="AdminMod_LoadMore_Description" xml:space="preserve">
+    <value>Load more items in this queue</value>
+  </data>
 </root>

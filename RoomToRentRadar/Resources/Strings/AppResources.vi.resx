@@ -2672,4 +2672,148 @@
   <data name="Chat_LoadMoreError" xml:space="preserve">
     <value>Không tải thêm được cuộc trò chuyện</value>
   </data>
+  <data name="AdminMod_Title" xml:space="preserve">
+    <value>Kiểm duyệt</value>
+  </data>
+  <data name="AdminMod_Badge_Admin" xml:space="preserve">
+    <value>Quản trị</value>
+  </data>
+  <data name="AdminMod_Tab_Landlords" xml:space="preserve">
+    <value>Chủ trọ</value>
+  </data>
+  <data name="AdminMod_Tab_Listings" xml:space="preserve">
+    <value>Tin đăng</value>
+  </data>
+  <data name="AdminMod_Tab_Changes" xml:space="preserve">
+    <value>Thay đổi</value>
+  </data>
+  <data name="AdminMod_Tab_Reports" xml:space="preserve">
+    <value>Báo cáo</value>
+  </data>
+  <data name="AdminMod_Tab_AccessibilityFormat" xml:space="preserve">
+    <value>{0}, {1}</value>
+  </data>
+  <data name="AdminMod_Help_Landlords" xml:space="preserve">
+    <value>Gọi từng chủ trọ để xác nhận họ sở hữu phòng, sau đó duyệt.</value>
+  </data>
+  <data name="AdminMod_Help_Listings" xml:space="preserve">
+    <value>Tin đăng chờ duyệt · lâu nhất trước</value>
+  </data>
+  <data name="AdminMod_Help_Changes" xml:space="preserve">
+    <value>Tin đăng đã chỉnh sửa sau khi hiển thị · lâu nhất trước</value>
+  </data>
+  <data name="AdminMod_Help_Reports" xml:space="preserve">
+    <value>Báo cáo chưa xử lý · ưu tiên cao trước</value>
+  </data>
+  <data name="AdminMod_Empty_Landlords_Title" xml:space="preserve">
+    <value>Không có chủ trọ chờ duyệt</value>
+  </data>
+  <data name="AdminMod_Empty_Landlords_Message" xml:space="preserve">
+    <value>Mọi tài khoản chủ trọ đã được xét duyệt.</value>
+  </data>
+  <data name="AdminMod_Empty_Listings_Title" xml:space="preserve">
+    <value>Không có tin đăng chờ duyệt</value>
+  </data>
+  <data name="AdminMod_Empty_Listings_Message" xml:space="preserve">
+    <value>Tin đăng mới sẽ xuất hiện ở đây để duyệt.</value>
+  </data>
+  <data name="AdminMod_Empty_Changes_Title" xml:space="preserve">
+    <value>Không có thay đổi cần duyệt</value>
+  </data>
+  <data name="AdminMod_Empty_Changes_Message" xml:space="preserve">
+    <value>Tin đăng đã chỉnh sửa sẽ xuất hiện ở đây.</value>
+  </data>
+  <data name="AdminMod_Empty_Reports_Title" xml:space="preserve">
+    <value>Không có báo cáo chưa xử lý</value>
+  </data>
+  <data name="AdminMod_Empty_Reports_Message" xml:space="preserve">
+    <value>Báo cáo từ sinh viên sẽ xuất hiện ở đây.</value>
+  </data>
+  <data name="AdminMod_ReportsWait_Title" xml:space="preserve">
+    <value>Báo cáo sẽ sớm khả dụng</value>
+  </data>
+  <data name="AdminMod_ReportsWait_Message" xml:space="preserve">
+    <value>Tính năng xem báo cáo chưa khả dụng trong phiên bản này. Vui lòng quay lại sau.</value>
+  </data>
+  <data name="AdminMod_ReportsBadge_Unavailable" xml:space="preserve">
+    <value>—</value>
+  </data>
+  <data name="AdminMod_Registered_JustNow" xml:space="preserve">
+    <value>Đăng ký vừa xong</value>
+  </data>
+  <data name="AdminMod_Registered_Hours" xml:space="preserve">
+    <value>Đăng ký {0} giờ trước</value>
+  </data>
+  <data name="AdminMod_Registered_OneDay" xml:space="preserve">
+    <value>Đăng ký 1 ngày trước</value>
+  </data>
+  <data name="AdminMod_Registered_Days" xml:space="preserve">
+    <value>Đăng ký {0} ngày trước</value>
+  </data>
+  <data name="AdminMod_Registered_Date" xml:space="preserve">
+    <value>Đăng ký {0}</value>
+  </data>
+  <data name="AdminMod_Waiting_JustNow" xml:space="preserve">
+    <value>Chờ dưới 1 giờ</value>
+  </data>
+  <data name="AdminMod_Waiting_Hours" xml:space="preserve">
+    <value>Chờ {0} giờ</value>
+  </data>
+  <data name="AdminMod_Waiting_OneDay" xml:space="preserve">
+    <value>Chờ 1 ngày</value>
+  </data>
+  <data name="AdminMod_Waiting_Days" xml:space="preserve">
+    <value>Chờ {0} ngày</value>
+  </data>
+  <data name="AdminMod_OpenReports_One" xml:space="preserve">
+    <value>1 báo cáo</value>
+  </data>
+  <data name="AdminMod_OpenReports_Many" xml:space="preserve">
+    <value>{0} báo cáo</value>
+  </data>
+  <data name="AdminMod_Approve" xml:space="preserve">
+    <value>Duyệt</value>
+  </data>
+  <data name="AdminMod_Cancel" xml:space="preserve">
+    <value>Huỷ</value>
+  </data>
+  <data name="AdminMod_Approve_ConfirmTitle" xml:space="preserve">
+    <value>Duyệt chủ trọ?</value>
+  </data>
+  <data name="AdminMod_Approve_ConfirmMessage" xml:space="preserve">
+    <value>Duyệt {0} thành chủ trọ đã xác minh? Sau đó họ có thể đăng tin.</value>
+  </data>
+  <data name="AdminMod_Approve_Toast" xml:space="preserve">
+    <value>Đã duyệt chủ trọ.</value>
+  </data>
+  <data name="AdminMod_Approve_NotFound" xml:space="preserve">
+    <value>Chủ trọ này không còn tồn tại. Danh sách đã được làm mới.</value>
+  </data>
+  <data name="AdminMod_Call_Description" xml:space="preserve">
+    <value>Gọi {0}</value>
+  </data>
+  <data name="AdminMod_Phone_Missing" xml:space="preserve">
+    <value>Chưa có số điện thoại để gọi.</value>
+  </data>
+  <data name="AdminMod_Item_AccessibilityFormat" xml:space="preserve">
+    <value>{0}. {1}. {2}</value>
+  </data>
+  <data name="AdminMod_HighPriority_Title" xml:space="preserve">
+    <value>Báo cáo ưu tiên cao</value>
+  </data>
+  <data name="AdminMod_HighPriority_MessageFormat" xml:space="preserve">
+    <value>{0} người đã báo cáo “{1}” là lừa đảo</value>
+  </data>
+  <data name="AdminMod_Retry" xml:space="preserve">
+    <value>Thử lại</value>
+  </data>
+  <data name="AdminMod_LoadMore" xml:space="preserve">
+    <value>Tải thêm</value>
+  </data>
+  <data name="AdminMod_LoadMore_Failed" xml:space="preserve">
+    <value>Không tải thêm được</value>
+  </data>
+  <data name="AdminMod_LoadMore_Description" xml:space="preserve">
+    <value>Tải thêm mục trong hàng đợi này</value>
+  </data>
 </root>
