@@ -1,7 +1,6 @@
 using System.Collections.ObjectModel;
 using System.Globalization;
 using CommunityToolkit.Mvvm.ComponentModel;
-using RoomToRentRadar.Converters;
 using RoomToRentRadar.Domain.Enums;
 using RoomToRentRadar.Ports.Contracts.Responses.Admin;
 using RoomToRentRadar.Ports.Contracts.Responses.Photos;
@@ -109,8 +108,12 @@ public sealed partial class PendingLandlordItemModel : ObservableObject
             return string.Format(Culture, L("AdminMod_Registered_Days"), (int)elapsed.TotalDays);
         }
 
-        var local = createdAtUtc.Kind == DateTimeKind.Utc ? createdAtUtc.ToLocalTime() : createdAtUtc;
-        return string.Format(Culture, L("AdminMod_Registered_Date"), CultureFormatting.FormatDate(local, Culture));
+        // ui-ux-spec §6 "relative ≤ 7 days, else absolute": CultureFormatting.FormatDate keeps its own
+        // 7-day window and would answer "7 days ago" for a 7.1-day gap, so the short date is formatted directly.
+        var absoluteDate = createdAtUtc.Kind == DateTimeKind.Utc
+            ? createdAtUtc.ToLocalTime().ToString("d", Culture)
+            : createdAtUtc.ToString("d", Culture);
+        return string.Format(Culture, L("AdminMod_Registered_Date"), absoluteDate);
     }
 
     private static string BuildInitials(string fullName)
@@ -138,6 +141,7 @@ public sealed partial class PendingLandlordItemModel : ObservableObject
 public sealed partial class ModerationListingItemModel : ObservableObject
 {
     private const double LongWaitHours = 12;
+    private const double RelativeDayLimit = 7;
 
     public ModerationListingItemModel(ModerationRoomSummaryDto dto, bool isReReviewQueue, DateTime utcNow)
     {
@@ -197,7 +201,7 @@ public sealed partial class ModerationListingItemModel : ObservableObject
             elapsed = TimeSpan.Zero;
         }
 
-        WaitingText = FormatWaiting(elapsed);
+        WaitingText = FormatWaiting(elapsed, WaitingBasisUtc);
         IsLongWait = elapsed.TotalHours >= LongWaitHours;
         OpenReportsBadgeText = OpenReportCount switch
         {
@@ -212,7 +216,7 @@ public sealed partial class ModerationListingItemModel : ObservableObject
 
     private static string L(string key) => AppResources.GetString(key);
 
-    private static string FormatWaiting(TimeSpan elapsed)
+    private static string FormatWaiting(TimeSpan elapsed, DateTime waitingBasisUtc)
     {
         if (elapsed.TotalHours < 1)
         {
@@ -227,6 +231,15 @@ public sealed partial class ModerationListingItemModel : ObservableObject
         if (elapsed.TotalDays < 2)
         {
             return L("AdminMod_Waiting_OneDay");
+        }
+
+        if (elapsed.TotalDays > RelativeDayLimit)
+        {
+            // ui-ux-spec §6 "relative ≤ 7 days, else absolute": outside the window the absolute short date is shown.
+            var absoluteDate = waitingBasisUtc.Kind == DateTimeKind.Utc
+                ? waitingBasisUtc.ToLocalTime().ToString("d", Culture)
+                : waitingBasisUtc.ToString("d", Culture);
+            return string.Format(Culture, L("AdminMod_Waiting_Since"), absoluteDate);
         }
 
         return string.Format(Culture, L("AdminMod_Waiting_Days"), (int)elapsed.TotalDays);
@@ -334,13 +347,16 @@ public sealed partial class ModerationReportGroupItemModel : ObservableObject
             return L("AdminReport_Time_Yesterday");
         }
 
-        if (days <= 7)
+        // ui-ux-spec §6 "relative ≤ 7 days, else absolute": compare the exact gap, not the whole-day count,
+        // so 7 days 2 hours is already outside the relative window.
+        if (elapsed.TotalDays <= 7)
         {
             return string.Format(Culture, L("AdminReport_Time_DaysAgo"), days);
         }
 
-        var local = createdAtUtc.Kind == DateTimeKind.Utc ? createdAtUtc.ToLocalTime() : createdAtUtc;
-        return CultureFormatting.FormatDate(local, Culture);
+        return createdAtUtc.Kind == DateTimeKind.Utc
+            ? createdAtUtc.ToLocalTime().ToString("d", Culture)
+            : createdAtUtc.ToString("d", Culture);
     }
 }
 

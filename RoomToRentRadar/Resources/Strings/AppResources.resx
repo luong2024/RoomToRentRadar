@@ -2764,6 +2764,9 @@
   <data name="AdminMod_Waiting_Days" xml:space="preserve">
     <value>Waiting {0} days</value>
   </data>
+  <data name="AdminMod_Waiting_Since" xml:space="preserve">
+    <value>Waiting since {0}</value>
+  </data>
   <data name="AdminMod_OpenReports_One" xml:space="preserve">
     <value>1 open report</value>
   </data>

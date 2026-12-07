@@ -2765,6 +2765,9 @@
   <data name="AdminMod_Waiting_Days" xml:space="preserve">
     <value>Chờ {0} ngày</value>
   </data>
+  <data name="AdminMod_Waiting_Since" xml:space="preserve">
+    <value>Chờ từ {0}</value>
+  </data>
   <data name="AdminMod_OpenReports_One" xml:space="preserve">
     <value>1 báo cáo</value>
   </data>
