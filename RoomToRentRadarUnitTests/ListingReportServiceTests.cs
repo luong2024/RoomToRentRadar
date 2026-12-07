@@ -1,4 +1,12 @@
 using FluentAssertions;
+using Microsoft.AspNetCore.Hosting;
+using Microsoft.AspNetCore.Http;
+using Microsoft.AspNetCore.Mvc;
+using Microsoft.Extensions.Configuration;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.FileProviders;
+using Microsoft.Extensions.Hosting;
+using RoomToRentRadar.Api.Controllers;
 using RoomToRentRadar.Api.Models;
 using RoomToRentRadar.Api.Repositories;
 using RoomToRentRadar.Api.Services;
@@ -67,6 +75,22 @@ public class ListingReportServiceTests
     public async Task Create_UnknownListing_ReturnsNull()
     {
         (await _service.CreateAsync("room-missing", "user-1", Request(ListingReportReasons.RentedOut))).Should().BeNull();
+    }
+
+    [Theory]
+    [InlineData(ListingModerationStatus.PendingReview, ListingAvailabilityStatus.PendingReview)]
+    [InlineData(ListingModerationStatus.Rejected, ListingAvailabilityStatus.Rejected)]
+    [InlineData(ListingModerationStatus.Approved, ListingAvailabilityStatus.Archived)]
+    public async Task Create_NonPublicListing_ReturnsNullAndStoresNothing(string moderationStatus, string status)
+    {
+        var reports = new InMemoryListingReportRepository();
+        var service = new ListingReportService(
+            new InMemoryListingRepository([new ListingDocument { Id = "room-hidden", ModerationStatus = moderationStatus, Status = status }]),
+            reports,
+            _clock);
+
+        (await service.CreateAsync("room-hidden", "user-1", Request(ListingReportReasons.FakePhoto))).Should().BeNull();
+        (await reports.GetAllAsync()).Should().BeEmpty();
     }
 
     [Fact]
@@ -177,5 +201,89 @@ public class ListingReportServiceTests
         private DateTimeOffset _now = start;
 
         public override DateTimeOffset GetUtcNow() => _now = _now.AddMinutes(1);
+    }
+}
+
+/// <summary>US12 / T12.1 — POST báo cáo qua controller: 201 / 404 / 409 và không nhầm DevAuth fallback là một người dùng.</summary>
+public class ListingReportsControllerTests
+{
+    private const string ListingId = "room-report-api";
+
+    private readonly ListingReportService _service = new(
+        new InMemoryListingRepository(
+        [
+            new ListingDocument { Id = ListingId, Title = "Phòng test" },
+            new ListingDocument { Id = "room-pending", ModerationStatus = ListingModerationStatus.PendingReview }
+        ]),
+        new InMemoryListingReportRepository(),
+        TimeProvider.System);
+
+    [Fact]
+    public async Task AnonymousRequestsInDevelopment_AreNotTreatedAsDuplicates()
+    {
+        var first = await Post(headerUserId: null);
+        var second = await Post(headerUserId: null);
+
+        first.Should().BeOfType<CreatedResult>();
+        second.Should().BeOfType<CreatedResult>();
+        ((ListingReportCreatedResponse)((CreatedResult)second).Value!).ReportId.Should().NotBeNullOrWhiteSpace();
+    }
+
+    [Fact]
+    public async Task SameExplicitUserTwice_Returns409()
+    {
+        (await Post("user-42")).Should().BeOfType<CreatedResult>();
+
+        var duplicate = await Post("user-42");
+
+        duplicate.Should().BeOfType<ObjectResult>().Which.StatusCode.Should().Be(StatusCodes.Status409Conflict);
+    }
+
+    [Theory]
+    [InlineData("room-missing")]
+    [InlineData("room-pending")]
+    public async Task UnknownOrNonPublicListing_Returns404(string listingId)
+    {
+        var result = await Post("user-1", listingId);
+
+        result.Should().BeOfType<ObjectResult>().Which.StatusCode.Should().Be(StatusCodes.Status404NotFound);
+    }
+
+    private async Task<ActionResult?> Post(string? headerUserId, string listingId = ListingId)
+    {
+        var services = new ServiceCollection()
+            .AddLogging()
+            .AddSingleton<IWebHostEnvironment>(new DevelopmentEnvironment())
+            .AddSingleton<IConfiguration>(new ConfigurationBuilder()
+                .AddInMemoryCollection(new Dictionary<string, string?> { ["DevAuth:FallbackUserId"] = "usr-dev-01" })
+                .Build());
+        services.AddControllers();
+
+        var httpContext = new DefaultHttpContext { RequestServices = services.BuildServiceProvider() };
+        if (headerUserId is not null)
+        {
+            httpContext.Request.Headers[ControllerIdentityHelper.UserIdHeader] = headerUserId;
+        }
+
+        var controller = new ListingReportsController(_service)
+        {
+            ControllerContext = new ControllerContext { HttpContext = httpContext }
+        };
+
+        var response = await controller.Create(
+            listingId,
+            new CreateListingReportRequest { Reason = ListingReportReasons.FakePhoto },
+            CancellationToken.None);
+        return response.Result;
+    }
+
+    private sealed class DevelopmentEnvironment : IWebHostEnvironment
+    {
+        public string EnvironmentName { get; set; } = Environments.Development;
+        public string ApplicationName { get; set; } = "RoomToRentRadar.Api";
+        public string WebRootPath { get; set; } = string.Empty;
+        public IFileProvider WebRootFileProvider { get; set; } = new NullFileProvider();
+        public string ContentRootPath { get; set; } = string.Empty;
+        public IFileProvider ContentRootFileProvider { get; set; } = new NullFileProvider();
     }
 }

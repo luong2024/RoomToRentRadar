@@ -13,14 +13,7 @@ public static class ControllerIdentityHelper
         out string userId,
         out ActionResult? errorResult)
     {
-        var claimId = controller.User?.FindFirstValue(ClaimTypes.NameIdentifier)
-            ?? controller.User?.FindFirstValue("sub");
-        var headerId = controller.Request?.Headers[UserIdHeader].FirstOrDefault();
-        var raw = !string.IsNullOrWhiteSpace(claimId) ? claimId : headerId;
-        if (string.IsNullOrWhiteSpace(raw))
-        {
-            raw = GetDevelopmentFallbackUserId(controller);
-        }
+        var raw = GetExplicitUserId(controller) ?? GetDevelopmentFallbackUserId(controller);
 
         if (string.IsNullOrWhiteSpace(raw) || raw.Trim().Length > 100)
         {
@@ -35,6 +28,20 @@ public static class ControllerIdentityHelper
         userId = raw.Trim();
         errorResult = null;
         return true;
+    }
+
+    /// <summary>
+    /// Định danh do client gửi thật (JWT claim hoặc header <see cref="UserIdHeader"/>), KHÔNG dùng DevAuth fallback;
+    /// null nếu không có. Dùng khi cần phân biệt từng người dùng (vd. chặn báo cáo trùng US12).
+    /// </summary>
+    public static string? GetExplicitUserId(ControllerBase controller)
+    {
+        var claimId = controller.User?.FindFirstValue(ClaimTypes.NameIdentifier)
+            ?? controller.User?.FindFirstValue("sub");
+        var raw = !string.IsNullOrWhiteSpace(claimId)
+            ? claimId
+            : controller.Request?.Headers[UserIdHeader].FirstOrDefault();
+        return string.IsNullOrWhiteSpace(raw) ? null : raw;
     }
 
     /// <summary>

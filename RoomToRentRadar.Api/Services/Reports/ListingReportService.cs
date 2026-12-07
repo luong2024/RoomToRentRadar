@@ -1,5 +1,6 @@
 using RoomToRentRadar.Api.Models;
 using RoomToRentRadar.Api.Repositories;
+using RoomToRentRadar.Api.Services.Mapping;
 using RoomToRentRadar.Shared.Dtos;
 
 namespace RoomToRentRadar.Api.Services.Reports;
@@ -7,7 +8,7 @@ namespace RoomToRentRadar.Api.Services.Reports;
 public interface IListingReportService
 {
     /// <summary>Tạo báo cáo và đưa vào hàng đợi kiểm duyệt.</summary>
-    /// <returns>null nếu không tìm thấy tin đăng.</returns>
+    /// <returns>null nếu không tìm thấy tin đăng hoặc tin không hiển thị công khai (chưa duyệt / đã xóa).</returns>
     /// <exception cref="RequestValidationException">Lý do / ghi chú không hợp lệ.</exception>
     /// <exception cref="ListingReportConflictException">Người dùng đã có báo cáo đang mở cho tin này.</exception>
     Task<ListingReportCreatedResponse?> CreateAsync(
@@ -60,7 +61,7 @@ public sealed class ListingReportService(
         var note = NormalizeNote(request.Note);
 
         var listing = await listingRepository.GetByIdAsync(listingId, cancellationToken);
-        if (listing is null)
+        if (listing is null || !listing.IsDetailVisible())
         {
             return null;
         }

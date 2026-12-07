@@ -23,8 +23,8 @@ public sealed class ListingReportsController(IListingReportService reportService
         [FromBody] CreateListingReportRequest request,
         CancellationToken cancellationToken)
     {
-        // Cho phép báo cáo ẩn danh; nếu có định danh thì dùng để chặn báo cáo trùng.
-        var reporterId = ControllerIdentityHelper.TryResolveUserId(this, out var userId, out _) ? userId : null;
+        // Cho phép báo cáo ẩn danh; chỉ định danh thật (không phải DevAuth fallback dùng chung) mới dùng để chặn báo cáo trùng.
+        var reporterId = ControllerIdentityHelper.GetExplicitUserId(this)?.Trim() is { Length: <= 100 } id ? id : null;
 
         try
         {
