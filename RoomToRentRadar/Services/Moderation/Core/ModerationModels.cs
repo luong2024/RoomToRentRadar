@@ -4,6 +4,7 @@ using CommunityToolkit.Mvvm.ComponentModel;
 using RoomToRentRadar.Converters;
 using RoomToRentRadar.Domain.Enums;
 using RoomToRentRadar.Ports.Contracts.Responses.Admin;
+using RoomToRentRadar.Ports.Contracts.Responses.Photos;
 using RoomToRentRadar.Ports.Contracts.Responses.Reports;
 using RoomToRentRadar.Resources.Strings;
 
@@ -378,4 +379,124 @@ public sealed partial class ModerationTabState<T> : ObservableObject
 
     [ObservableProperty]
     public partial bool IsLoadMoreFailed { get; set; }
+}
+
+/// <summary>What SCR-ADM-02 (US08/T08.5, UC-41) may do with the listing it shows.</summary>
+public enum ReviewModerationMode
+{
+    PendingApproval = 0,
+    ReReviewChanges = 1,
+    ReadOnly = 2
+}
+
+/// <summary>BR-LST-04..05: a PendingReview listing can be approved/rejected; a re-review edit can be acknowledged/suspended.</summary>
+public static class ReviewModerationModeMapper
+{
+    public static ReviewModerationMode Resolve(ListingStatus status, bool needsReReview)
+    {
+        if (status == ListingStatus.PendingReview)
+        {
+            return ReviewModerationMode.PendingApproval;
+        }
+
+        if (needsReReview && status is ListingStatus.Available or ListingStatus.Rented)
+        {
+            return ReviewModerationMode.ReReviewChanges;
+        }
+
+        return ReviewModerationMode.ReadOnly;
+    }
+}
+
+/// <summary>
+/// One row of the safety checklist on SCR-ADM-02 (US08/T08.5, UC-41, BR-LST-08).
+/// The Admin can confirm only features the landlord declared; undeclared and read-only rows stay unticked.
+/// </summary>
+public sealed partial class SafetyChecklistItemModel : ObservableObject
+{
+    public SafetyChecklistItemModel(SafetyFeature feature, bool isDeclared, bool isReadOnly)
+    {
+        Feature = feature;
+        IsDeclared = isDeclared;
+        IsReadOnly = isReadOnly;
+        RefreshLocalizedText();
+    }
+
+    public SafetyFeature Feature { get; }
+
+    public bool IsDeclared { get; }
+
+    [ObservableProperty]
+    public partial bool IsConfirmed { get; set; }
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(CanToggle))]
+    public partial bool IsReadOnly { get; set; }
+
+    [ObservableProperty]
+    public partial string TagText { get; set; } = string.Empty;
+
+    public string Label => Feature switch
+    {
+        SafetyFeature.Cctv => AppResources.GetString("Safety_Cctv"),
+        SafetyFeature.SecureEntrance => AppResources.GetString("Safety_SecureEntrance"),
+        SafetyFeature.FireSafety => AppResources.GetString("Safety_FireExtinguisher"),
+        SafetyFeature.OwnerOrGuardOnSite => AppResources.GetString("Safety_OwnerLivesOnSite"),
+        SafetyFeature.WellLitAccess => AppResources.GetString("Safety_WellLitAccessPath"),
+        _ => Feature.ToString()
+    };
+
+    public bool CanToggle => IsDeclared && !IsReadOnly;
+
+    public void Toggle()
+    {
+        if (!CanToggle)
+        {
+            return;
+        }
+
+        IsConfirmed = !IsConfirmed;
+    }
+
+    public void RefreshLocalizedText()
+    {
+        TagText = AppResources.GetString(IsDeclared ? "AdminReview_Safety_Declared" : "AdminReview_Safety_NotDeclared");
+        OnPropertyChanged(nameof(Label));
+    }
+
+    partial void OnIsReadOnlyChanged(bool value)
+    {
+        if (value)
+        {
+            IsConfirmed = false;
+        }
+    }
+}
+
+/// <summary>Preview tile on SCR-ADM-02; only the fourth tile can carry the "+N" overflow overlay (US08/T08.5).</summary>
+public sealed class ReviewPhotoPreviewItem
+{
+    public ReviewPhotoPreviewItem(PhotoDto photo, int index1Based, int overflowCount)
+    {
+        ArgumentNullException.ThrowIfNull(photo);
+
+        PhotoId = photo.Id;
+        ThumbUrl = photo.ThumbUrl;
+        Index1Based = index1Based;
+        IsPanorama = photo.Kind == PhotoKind.Panorama;
+        HasOverflowOverlay = overflowCount > 0;
+        OverflowText = $"+{overflowCount}";
+    }
+
+    public string PhotoId { get; }
+
+    public string ThumbUrl { get; }
+
+    public int Index1Based { get; }
+
+    public bool IsPanorama { get; }
+
+    public bool HasOverflowOverlay { get; }
+
+    public string OverflowText { get; }
 }

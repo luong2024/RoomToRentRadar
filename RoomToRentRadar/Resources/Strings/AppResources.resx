@@ -2815,4 +2815,250 @@
   <data name="AdminMod_LoadMore_Description" xml:space="preserve">
     <value>Load more items in this queue</value>
   </data>
+  <data name="AdminReview_Title" xml:space="preserve">
+    <value>Review listing</value>
+  </data>
+  <data name="AdminReview_Back_Description" xml:space="preserve">
+    <value>Back</value>
+  </data>
+  <data name="AdminReview_Section_Photos" xml:space="preserve">
+    <value>Photos</value>
+  </data>
+  <data name="AdminReview_Section_Landlord" xml:space="preserve">
+    <value>Landlord</value>
+  </data>
+  <data name="AdminReview_Section_Safety" xml:space="preserve">
+    <value>Confirm safety features</value>
+  </data>
+  <data name="AdminReview_Status_PendingFormat" xml:space="preserve">
+    <value>Pending review · waiting {0}</value>
+  </data>
+  <data name="AdminReview_Status_Changes" xml:space="preserve">
+    <value>Changes waiting for review</value>
+  </data>
+  <data name="AdminReview_StatusFormat" xml:space="preserve">
+    <value>Status: {0}</value>
+  </data>
+  <data name="AdminReview_Time_JustNow" xml:space="preserve">
+    <value>just now</value>
+  </data>
+  <data name="AdminReview_Time_Hours" xml:space="preserve">
+    <value>{0} h</value>
+  </data>
+  <data name="AdminReview_Time_Days" xml:space="preserve">
+    <value>{0} days</value>
+  </data>
+  <data name="AdminReview_Time_Yesterday" xml:space="preserve">
+    <value>yesterday</value>
+  </data>
+  <data name="AdminReview_PriceDepositFormat" xml:space="preserve">
+    <value>{0} / month · deposit {1}</value>
+  </data>
+  <data name="AdminReview_AvailableFrom" xml:space="preserve">
+    <value>from {0}</value>
+  </data>
+  <data name="AdminReview_PeopleFormat" xml:space="preserve">
+    <value>{0} people</value>
+  </data>
+  <data name="AdminReview_AddressFormat" xml:space="preserve">
+    <value>{0}, {1}</value>
+  </data>
+  <data name="AdminReview_DistanceFormat" xml:space="preserve">
+    <value>{0} km to {1}</value>
+  </data>
+  <data name="AdminReview_DistanceUnder" xml:space="preserve">
+    <value>&lt; {0}</value>
+  </data>
+  <data name="AdminReview_Utilities_Electricity" xml:space="preserve">
+    <value>Electricity {0}/kWh</value>
+  </data>
+  <data name="AdminReview_Utilities_WaterPerPerson" xml:space="preserve">
+    <value>Water {0}/person</value>
+  </data>
+  <data name="AdminReview_Utilities_WaterPerCubicMeter" xml:space="preserve">
+    <value>Water {0}/m³</value>
+  </data>
+  <data name="AdminReview_Utilities_WaterIncluded" xml:space="preserve">
+    <value>Water included</value>
+  </data>
+  <data name="AdminReview_Utilities_Internet" xml:space="preserve">
+    <value>Internet {0}</value>
+  </data>
+  <data name="AdminReview_Utilities_Parking" xml:space="preserve">
+    <value>Parking {0}</value>
+  </data>
+  <data name="AdminReview_Utilities_Other" xml:space="preserve">
+    <value>Other: {0}</value>
+  </data>
+  <data name="AdminReview_HouseRules_Title" xml:space="preserve">
+    <value>House rules</value>
+  </data>
+  <data name="AdminReview_HouseRules_Summary" xml:space="preserve">
+    <value>House rules: {0}</value>
+  </data>
+  <data name="AdminReview_HouseRules_QuietHours" xml:space="preserve">
+    <value>Quiet hours {0}–{1}</value>
+  </data>
+  <data name="AdminReview_HouseRules_Curfew" xml:space="preserve">
+    <value>Curfew {0}</value>
+  </data>
+  <data name="AdminReview_HouseRules_Guest" xml:space="preserve">
+    <value>Guests: {0}</value>
+  </data>
+  <data name="AdminReview_HouseRules_Cooking" xml:space="preserve">
+    <value>Cooking: {0}</value>
+  </data>
+  <data name="AdminReview_HouseRules_Parking" xml:space="preserve">
+    <value>Parking: {0}</value>
+  </data>
+  <data name="AdminReview_HouseRules_Pets" xml:space="preserve">
+    <value>Pets: {0}</value>
+  </data>
+  <data name="AdminReview_HouseRules_Smoking" xml:space="preserve">
+    <value>Smoking: {0}</value>
+  </data>
+  <data name="AdminReview_HouseRules_Other" xml:space="preserve">
+    <value>Other: {0}</value>
+  </data>
+  <data name="AdminReview_Guest_Allowed" xml:space="preserve">
+    <value>allowed</value>
+  </data>
+  <data name="AdminReview_Guest_DaytimeOnly" xml:space="preserve">
+    <value>daytime only</value>
+  </data>
+  <data name="AdminReview_Guest_NotAllowed" xml:space="preserve">
+    <value>not allowed</value>
+  </data>
+  <data name="AdminReview_Cooking_Allowed" xml:space="preserve">
+    <value>allowed</value>
+  </data>
+  <data name="AdminReview_Cooking_SharedKitchenOnly" xml:space="preserve">
+    <value>shared kitchen only</value>
+  </data>
+  <data name="AdminReview_Cooking_NotAllowed" xml:space="preserve">
+    <value>not allowed</value>
+  </data>
+  <data name="AdminReview_Yes" xml:space="preserve">
+    <value>Yes</value>
+  </data>
+  <data name="AdminReview_No" xml:space="preserve">
+    <value>No</value>
+  </data>
+  <data name="AdminReview_Landlord_Verified" xml:space="preserve">
+    <value>Verified landlord</value>
+  </data>
+  <data name="AdminReview_Landlord_Unverified" xml:space="preserve">
+    <value>Unverified landlord</value>
+  </data>
+  <data name="AdminReview_Call_Description" xml:space="preserve">
+    <value>Call landlord</value>
+  </data>
+  <data name="AdminReview_Safety_Title" xml:space="preserve">
+    <value>Confirm safety features</value>
+  </data>
+  <data name="AdminReview_Safety_Help" xml:space="preserve">
+    <value>Tick only what you verified (photos or a call). Unticked items do not count toward the Safety Score.</value>
+  </data>
+  <data name="AdminReview_Safety_Declared" xml:space="preserve">
+    <value>Declared</value>
+  </data>
+  <data name="AdminReview_Safety_NotDeclared" xml:space="preserve">
+    <value>Not declared</value>
+  </data>
+  <data name="AdminReview_SafetyScoreLabel" xml:space="preserve">
+    <value>Safety Score after approval</value>
+  </data>
+  <data name="AdminReview_SafetyScoreFormat" xml:space="preserve">
+    <value>{0}/5</value>
+  </data>
+  <data name="AdminReview_Reason_Label" xml:space="preserve">
+    <value>Reason (required to reject or suspend)</value>
+  </data>
+  <data name="AdminReview_Reason_Placeholder" xml:space="preserve">
+    <value>e.g. Photos are too dark</value>
+  </data>
+  <data name="AdminReview_Reason_RequiredError" xml:space="preserve">
+    <value>Enter a reason of at least 5 characters.</value>
+  </data>
+  <data name="AdminReview_Reason_LengthError" xml:space="preserve">
+    <value>The reason must be 500 characters or fewer.</value>
+  </data>
+  <data name="AdminReview_Reason_LengthFormat" xml:space="preserve">
+    <value>{0}/500</value>
+  </data>
+  <data name="AdminReview_Approve" xml:space="preserve">
+    <value>Approve</value>
+  </data>
+  <data name="AdminReview_Reject" xml:space="preserve">
+    <value>Reject</value>
+  </data>
+  <data name="AdminReview_Suspend" xml:space="preserve">
+    <value>Suspend</value>
+  </data>
+  <data name="AdminReview_AcknowledgeChanges" xml:space="preserve">
+    <value>Acknowledge changes</value>
+  </data>
+  <data name="AdminReview_Confirm_ApproveTitle" xml:space="preserve">
+    <value>Approve listing?</value>
+  </data>
+  <data name="AdminReview_Confirm_ApproveMessage" xml:space="preserve">
+    <value>Approve "{1}" with safety score {0}? It will become visible to students.</value>
+  </data>
+  <data name="AdminReview_Confirm_RejectTitle" xml:space="preserve">
+    <value>Reject listing?</value>
+  </data>
+  <data name="AdminReview_Confirm_RejectMessage" xml:space="preserve">
+    <value>Reject "{0}" with this reason? The landlord will be notified.</value>
+  </data>
+  <data name="AdminReview_Confirm_SuspendTitle" xml:space="preserve">
+    <value>Suspend listing?</value>
+  </data>
+  <data name="AdminReview_Confirm_SuspendMessage" xml:space="preserve">
+    <value>Suspend "{0}" with this reason? It will be hidden from students.</value>
+  </data>
+  <data name="AdminReview_Confirm_AcknowledgeTitle" xml:space="preserve">
+    <value>Acknowledge changes?</value>
+  </data>
+  <data name="AdminReview_Confirm_AcknowledgeMessage" xml:space="preserve">
+    <value>Accept the changes to "{0}" and clear them from the review queue?</value>
+  </data>
+  <data name="AdminReview_Toast_Approved" xml:space="preserve">
+    <value>Listing approved</value>
+  </data>
+  <data name="AdminReview_Toast_Rejected" xml:space="preserve">
+    <value>Listing rejected</value>
+  </data>
+  <data name="AdminReview_Toast_Suspended" xml:space="preserve">
+    <value>Listing suspended</value>
+  </data>
+  <data name="AdminReview_Toast_Acknowledged" xml:space="preserve">
+    <value>Changes acknowledged</value>
+  </data>
+  <data name="AdminReview_Toast_Gone" xml:space="preserve">
+    <value>This listing no longer exists</value>
+  </data>
+  <data name="AdminReview_Error_EtagMismatch" xml:space="preserve">
+    <value>Data has changed. The latest version has been loaded.</value>
+  </data>
+  <data name="AdminReview_Error_StateChanged" xml:space="preserve">
+    <value>This listing can no longer be changed in its current state.</value>
+  </data>
+  <data name="AdminReview_InvalidParams" xml:space="preserve">
+    <value>This listing could not be opened.</value>
+  </data>
+  <data name="AdminReview_Photo360" xml:space="preserve">
+    <value>360°</value>
+  </data>
+  <data name="AdminReview_Photos_Description" xml:space="preserve">
+    <value>Open all photos</value>
+  </data>
+  <data name="AdminReview_OpenMap" xml:space="preserve">
+    <value>Open in map</value>
+  </data>
+  <data name="AdminReview_Map_Description" xml:space="preserve">
+    <value>Open the listing location in the maps app</value>
+  </data>
+  <data name="AdminReview_Load_Failed" xml:space="preserve">
+    <value>Couldn't load this listing. Check your connection and try again.</value>
+  </data>
 </root>

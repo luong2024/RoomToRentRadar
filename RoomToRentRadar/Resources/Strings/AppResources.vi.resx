@@ -2816,4 +2816,250 @@
   <data name="AdminMod_LoadMore_Description" xml:space="preserve">
     <value>Tải thêm mục trong hàng đợi này</value>
   </data>
+  <data name="AdminReview_Title" xml:space="preserve">
+    <value>Xem tin đăng</value>
+  </data>
+  <data name="AdminReview_Back_Description" xml:space="preserve">
+    <value>Quay lại</value>
+  </data>
+  <data name="AdminReview_Section_Photos" xml:space="preserve">
+    <value>Ảnh</value>
+  </data>
+  <data name="AdminReview_Section_Landlord" xml:space="preserve">
+    <value>Chủ trọ</value>
+  </data>
+  <data name="AdminReview_Section_Safety" xml:space="preserve">
+    <value>Xác nhận các tiêu chí an toàn</value>
+  </data>
+  <data name="AdminReview_Status_PendingFormat" xml:space="preserve">
+    <value>Chờ duyệt · đã chờ {0}</value>
+  </data>
+  <data name="AdminReview_Status_Changes" xml:space="preserve">
+    <value>Thay đổi chờ duyệt</value>
+  </data>
+  <data name="AdminReview_StatusFormat" xml:space="preserve">
+    <value>Trạng thái: {0}</value>
+  </data>
+  <data name="AdminReview_Time_JustNow" xml:space="preserve">
+    <value>vừa xong</value>
+  </data>
+  <data name="AdminReview_Time_Hours" xml:space="preserve">
+    <value>{0} giờ</value>
+  </data>
+  <data name="AdminReview_Time_Days" xml:space="preserve">
+    <value>{0} ngày</value>
+  </data>
+  <data name="AdminReview_Time_Yesterday" xml:space="preserve">
+    <value>hôm qua</value>
+  </data>
+  <data name="AdminReview_PriceDepositFormat" xml:space="preserve">
+    <value>{0}/tháng · tiền cọc {1}</value>
+  </data>
+  <data name="AdminReview_AvailableFrom" xml:space="preserve">
+    <value>từ {0}</value>
+  </data>
+  <data name="AdminReview_PeopleFormat" xml:space="preserve">
+    <value>{0} người</value>
+  </data>
+  <data name="AdminReview_AddressFormat" xml:space="preserve">
+    <value>{0}, {1}</value>
+  </data>
+  <data name="AdminReview_DistanceFormat" xml:space="preserve">
+    <value>{0} km tới {1}</value>
+  </data>
+  <data name="AdminReview_DistanceUnder" xml:space="preserve">
+    <value>&lt; {0}</value>
+  </data>
+  <data name="AdminReview_Utilities_Electricity" xml:space="preserve">
+    <value>Điện {0}/kWh</value>
+  </data>
+  <data name="AdminReview_Utilities_WaterPerPerson" xml:space="preserve">
+    <value>Nước {0}/người</value>
+  </data>
+  <data name="AdminReview_Utilities_WaterPerCubicMeter" xml:space="preserve">
+    <value>Nước {0}/m³</value>
+  </data>
+  <data name="AdminReview_Utilities_WaterIncluded" xml:space="preserve">
+    <value>Nước đã bao gồm</value>
+  </data>
+  <data name="AdminReview_Utilities_Internet" xml:space="preserve">
+    <value>Internet {0}</value>
+  </data>
+  <data name="AdminReview_Utilities_Parking" xml:space="preserve">
+    <value>Gửi xe {0}</value>
+  </data>
+  <data name="AdminReview_Utilities_Other" xml:space="preserve">
+    <value>Khác: {0}</value>
+  </data>
+  <data name="AdminReview_HouseRules_Title" xml:space="preserve">
+    <value>Nội quy</value>
+  </data>
+  <data name="AdminReview_HouseRules_Summary" xml:space="preserve">
+    <value>Nội quy: {0}</value>
+  </data>
+  <data name="AdminReview_HouseRules_QuietHours" xml:space="preserve">
+    <value>Giờ yên tĩnh {0}–{1}</value>
+  </data>
+  <data name="AdminReview_HouseRules_Curfew" xml:space="preserve">
+    <value>Giờ đóng cửa {0}</value>
+  </data>
+  <data name="AdminReview_HouseRules_Guest" xml:space="preserve">
+    <value>Khách: {0}</value>
+  </data>
+  <data name="AdminReview_HouseRules_Cooking" xml:space="preserve">
+    <value>Nấu ăn: {0}</value>
+  </data>
+  <data name="AdminReview_HouseRules_Parking" xml:space="preserve">
+    <value>Gửi xe: {0}</value>
+  </data>
+  <data name="AdminReview_HouseRules_Pets" xml:space="preserve">
+    <value>Thú nuôi: {0}</value>
+  </data>
+  <data name="AdminReview_HouseRules_Smoking" xml:space="preserve">
+    <value>Hút thuốc: {0}</value>
+  </data>
+  <data name="AdminReview_HouseRules_Other" xml:space="preserve">
+    <value>Khác: {0}</value>
+  </data>
+  <data name="AdminReview_Guest_Allowed" xml:space="preserve">
+    <value>được phép</value>
+  </data>
+  <data name="AdminReview_Guest_DaytimeOnly" xml:space="preserve">
+    <value>chỉ ban ngày</value>
+  </data>
+  <data name="AdminReview_Guest_NotAllowed" xml:space="preserve">
+    <value>không được phép</value>
+  </data>
+  <data name="AdminReview_Cooking_Allowed" xml:space="preserve">
+    <value>được phép</value>
+  </data>
+  <data name="AdminReview_Cooking_SharedKitchenOnly" xml:space="preserve">
+    <value>chỉ bếp chung</value>
+  </data>
+  <data name="AdminReview_Cooking_NotAllowed" xml:space="preserve">
+    <value>không được phép</value>
+  </data>
+  <data name="AdminReview_Yes" xml:space="preserve">
+    <value>Có</value>
+  </data>
+  <data name="AdminReview_No" xml:space="preserve">
+    <value>Không</value>
+  </data>
+  <data name="AdminReview_Landlord_Verified" xml:space="preserve">
+    <value>Chủ trọ đã xác minh</value>
+  </data>
+  <data name="AdminReview_Landlord_Unverified" xml:space="preserve">
+    <value>Chủ trọ chưa xác minh</value>
+  </data>
+  <data name="AdminReview_Call_Description" xml:space="preserve">
+    <value>Gọi chủ trọ</value>
+  </data>
+  <data name="AdminReview_Safety_Title" xml:space="preserve">
+    <value>Xác nhận các tiêu chí an toàn</value>
+  </data>
+  <data name="AdminReview_Safety_Help" xml:space="preserve">
+    <value>Chỉ đánh dấu những gì bạn đã kiểm chứng (qua ảnh hoặc gọi điện). Mục không đánh dấu không được tính vào Điểm an toàn.</value>
+  </data>
+  <data name="AdminReview_Safety_Declared" xml:space="preserve">
+    <value>Đã khai báo</value>
+  </data>
+  <data name="AdminReview_Safety_NotDeclared" xml:space="preserve">
+    <value>Chưa khai báo</value>
+  </data>
+  <data name="AdminReview_SafetyScoreLabel" xml:space="preserve">
+    <value>Điểm an toàn sau khi duyệt</value>
+  </data>
+  <data name="AdminReview_SafetyScoreFormat" xml:space="preserve">
+    <value>{0}/5</value>
+  </data>
+  <data name="AdminReview_Reason_Label" xml:space="preserve">
+    <value>Lý do (bắt buộc khi từ chối hoặc tạm ngưng)</value>
+  </data>
+  <data name="AdminReview_Reason_Placeholder" xml:space="preserve">
+    <value>Ví dụ: Ảnh quá tối</value>
+  </data>
+  <data name="AdminReview_Reason_RequiredError" xml:space="preserve">
+    <value>Vui lòng nhập lý do dài ít nhất 5 ký tự.</value>
+  </data>
+  <data name="AdminReview_Reason_LengthError" xml:space="preserve">
+    <value>Lý do không được vượt quá 500 ký tự.</value>
+  </data>
+  <data name="AdminReview_Reason_LengthFormat" xml:space="preserve">
+    <value>{0}/500</value>
+  </data>
+  <data name="AdminReview_Approve" xml:space="preserve">
+    <value>Duyệt</value>
+  </data>
+  <data name="AdminReview_Reject" xml:space="preserve">
+    <value>Từ chối</value>
+  </data>
+  <data name="AdminReview_Suspend" xml:space="preserve">
+    <value>Tạm ngưng</value>
+  </data>
+  <data name="AdminReview_AcknowledgeChanges" xml:space="preserve">
+    <value>Xác nhận thay đổi</value>
+  </data>
+  <data name="AdminReview_Confirm_ApproveTitle" xml:space="preserve">
+    <value>Duyệt tin đăng?</value>
+  </data>
+  <data name="AdminReview_Confirm_ApproveMessage" xml:space="preserve">
+    <value>Duyệt "{1}" với điểm an toàn {0}? Tin sẽ hiển thị cho sinh viên.</value>
+  </data>
+  <data name="AdminReview_Confirm_RejectTitle" xml:space="preserve">
+    <value>Từ chối tin đăng?</value>
+  </data>
+  <data name="AdminReview_Confirm_RejectMessage" xml:space="preserve">
+    <value>Từ chối "{0}" với lý do này? Chủ trọ sẽ được thông báo.</value>
+  </data>
+  <data name="AdminReview_Confirm_SuspendTitle" xml:space="preserve">
+    <value>Tạm ngưng tin đăng?</value>
+  </data>
+  <data name="AdminReview_Confirm_SuspendMessage" xml:space="preserve">
+    <value>Tạm ngưng "{0}" với lý do này? Tin sẽ bị ẩn khỏi sinh viên.</value>
+  </data>
+  <data name="AdminReview_Confirm_AcknowledgeTitle" xml:space="preserve">
+    <value>Xác nhận thay đổi?</value>
+  </data>
+  <data name="AdminReview_Confirm_AcknowledgeMessage" xml:space="preserve">
+    <value>Chấp nhận thay đổi của "{0}" và xóa khỏi hàng đợi duyệt?</value>
+  </data>
+  <data name="AdminReview_Toast_Approved" xml:space="preserve">
+    <value>Đã duyệt tin đăng</value>
+  </data>
+  <data name="AdminReview_Toast_Rejected" xml:space="preserve">
+    <value>Đã từ chối tin đăng</value>
+  </data>
+  <data name="AdminReview_Toast_Suspended" xml:space="preserve">
+    <value>Đã tạm ngưng tin đăng</value>
+  </data>
+  <data name="AdminReview_Toast_Acknowledged" xml:space="preserve">
+    <value>Đã xác nhận thay đổi</value>
+  </data>
+  <data name="AdminReview_Toast_Gone" xml:space="preserve">
+    <value>Tin đăng này không còn tồn tại</value>
+  </data>
+  <data name="AdminReview_Error_EtagMismatch" xml:space="preserve">
+    <value>Dữ liệu đã thay đổi. Đã tải phiên bản mới nhất.</value>
+  </data>
+  <data name="AdminReview_Error_StateChanged" xml:space="preserve">
+    <value>Không thể thay đổi tin đăng ở trạng thái hiện tại.</value>
+  </data>
+  <data name="AdminReview_InvalidParams" xml:space="preserve">
+    <value>Không thể mở tin đăng này.</value>
+  </data>
+  <data name="AdminReview_Photo360" xml:space="preserve">
+    <value>360°</value>
+  </data>
+  <data name="AdminReview_Photos_Description" xml:space="preserve">
+    <value>Mở tất cả ảnh</value>
+  </data>
+  <data name="AdminReview_OpenMap" xml:space="preserve">
+    <value>Mở bản đồ</value>
+  </data>
+  <data name="AdminReview_Map_Description" xml:space="preserve">
+    <value>Mở vị trí tin đăng trong ứng dụng bản đồ</value>
+  </data>
+  <data name="AdminReview_Load_Failed" xml:space="preserve">
+    <value>Không tải được tin đăng. Kiểm tra kết nối và thử lại.</value>
+  </data>
 </root>
