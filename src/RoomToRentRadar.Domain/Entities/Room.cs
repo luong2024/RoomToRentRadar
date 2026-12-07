@@ -88,17 +88,26 @@ public class Room
         Longitude = location.Longitude;
     }
 
-    public void UpdateAvailability(int? availableRoomCount, int? maxOccupants, DateOnly? availableFrom)
+    public static void ValidateAvailableRoomCount(int? availableRoomCount)
     {
         if (availableRoomCount is < 0)
         {
             throw new ListingDomainException("availableRoomCount", "AvailableRoomCount cannot be negative.");
         }
+    }
 
+    public static void ValidateMaxOccupants(int? maxOccupants)
+    {
         if (maxOccupants is <= 0)
         {
             throw new ListingDomainException("maxOccupants", "MaxOccupants must be greater than zero.");
         }
+    }
+
+    public void UpdateAvailability(int? availableRoomCount, int? maxOccupants, DateOnly? availableFrom)
+    {
+        ValidateAvailableRoomCount(availableRoomCount);
+        ValidateMaxOccupants(maxOccupants);
 
         AvailableRoomCount = availableRoomCount;
         MaxOccupants = maxOccupants;
