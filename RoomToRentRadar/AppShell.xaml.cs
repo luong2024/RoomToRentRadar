@@ -102,6 +102,9 @@ namespace RoomToRentRadar
             // Register real ListingEditorPage (US08 / T08.1, SCR-LL-02)
             Routing.RegisterRoute(AppRoutes.ListingEditor, typeof(Pages.ListingEditorPage));
 
+            // Register real HouseRulesEditorPage (US11 / T11.2, SCR-LL-03)
+            Routing.RegisterRoute(AppRoutes.HouseRulesEditor, typeof(Pages.HouseRulesEditorPage));
+
             if (_appSession != null)
             {
                 _appSession.SessionEnded += OnSessionEnded;

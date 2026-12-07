@@ -2671,6 +2671,105 @@
   <data name="Chat_LoadMoreError" xml:space="preserve">
     <value>Couldn't load more conversations</value>
   </data>
+  <data name="HouseRulesEditor_Title" xml:space="preserve">
+    <value>House rules</value>
+  </data>
+  <data name="HouseRulesEditor_Back_Description" xml:space="preserve">
+    <value>Go back</value>
+  </data>
+  <data name="HouseRulesEditor_Subtitle" xml:space="preserve">
+    <value>Every save creates a new version so tenants can see up-to-date rules.</value>
+  </data>
+  <data name="HouseRulesEditor_QuietHours_Toggle" xml:space="preserve">
+    <value>Set quiet hours</value>
+  </data>
+  <data name="HouseRulesEditor_QuietHours_Start" xml:space="preserve">
+    <value>From</value>
+  </data>
+  <data name="HouseRulesEditor_QuietHours_End" xml:space="preserve">
+    <value>To</value>
+  </data>
+  <data name="HouseRulesEditor_Curfew_Toggle" xml:space="preserve">
+    <value>Set curfew</value>
+  </data>
+  <data name="HouseRulesEditor_Curfew_Time" xml:space="preserve">
+    <value>Gate closes at</value>
+  </data>
+  <data name="HouseRulesEditor_GuestPolicy_Title" xml:space="preserve">
+    <value>Guest policy</value>
+  </data>
+  <data name="HouseRulesEditor_GuestNote_Placeholder" xml:space="preserve">
+    <value>Optional note (max 200 characters)</value>
+  </data>
+  <data name="HouseRulesEditor_CookingPolicy_Title" xml:space="preserve">
+    <value>Cooking</value>
+  </data>
+  <data name="HouseRulesEditor_Parking_Available" xml:space="preserve">
+    <value>Parking available</value>
+  </data>
+  <data name="HouseRulesEditor_ParkingRules_Placeholder" xml:space="preserve">
+    <value>Parking details (max 300 characters)</value>
+  </data>
+  <data name="HouseRulesEditor_Pets_Allowed" xml:space="preserve">
+    <value>Pets allowed</value>
+  </data>
+  <data name="HouseRulesEditor_Smoking_Allowed" xml:space="preserve">
+    <value>Smoking allowed</value>
+  </data>
+  <data name="HouseRulesEditor_OtherRules_Title" xml:space="preserve">
+    <value>Other rules</value>
+  </data>
+  <data name="HouseRulesEditor_OtherRules_Placeholder" xml:space="preserve">
+    <value>Additional house rules (max 1,000 characters)</value>
+  </data>
+  <data name="HouseRulesEditor_Save" xml:space="preserve">
+    <value>Save new version</value>
+  </data>
+  <data name="HouseRulesEditor_SaveSuccessFormat" xml:space="preserve">
+    <value>Saved version v{0}.</value>
+  </data>
+  <data name="HouseRulesEditor_History_Title" xml:space="preserve">
+    <value>Version history</value>
+  </data>
+  <data name="HouseRulesEditor_History_Empty" xml:space="preserve">
+    <value>No saved versions yet. Saving creates version v1.</value>
+  </data>
+  <data name="HouseRulesEditor_Empty_Title" xml:space="preserve">
+    <value>No house rules yet</value>
+  </data>
+  <data name="HouseRulesEditor_Empty_Message" xml:space="preserve">
+    <value>Set the rules for this room and save to create version v1.</value>
+  </data>
+  <data name="HouseRulesEditor_Err_GuestPolicyInvalid" xml:space="preserve">
+    <value>Please select a valid guest policy.</value>
+  </data>
+  <data name="HouseRulesEditor_Err_CookingPolicyInvalid" xml:space="preserve">
+    <value>Please select a valid cooking policy.</value>
+  </data>
+  <data name="HouseRulesEditor_Err_GuestNoteTooLong" xml:space="preserve">
+    <value>Guest policy note must be at most 200 characters.</value>
+  </data>
+  <data name="HouseRulesEditor_Err_ParkingRulesTooLong" xml:space="preserve">
+    <value>Parking rules must be at most 300 characters.</value>
+  </data>
+  <data name="HouseRulesEditor_Err_OtherRulesTooLong" xml:space="preserve">
+    <value>Other rules must be at most 1,000 characters.</value>
+  </data>
+  <data name="HouseRulesEditor_Err_TimeInvalid" xml:space="preserve">
+    <value>Please choose a valid time.</value>
+  </data>
+  <data name="Error_INVALID_TIME_FORMAT" xml:space="preserve">
+    <value>Time must be in HH:mm format.</value>
+  </data>
+  <data name="Error_GUEST_POLICY_NOTE_TOO_LONG" xml:space="preserve">
+    <value>Guest policy note must be at most 200 characters.</value>
+  </data>
+  <data name="Error_PARKING_RULES_TOO_LONG" xml:space="preserve">
+    <value>Parking rules must be at most 300 characters.</value>
+  </data>
+  <data name="Error_OTHER_RULES_TOO_LONG" xml:space="preserve">
+    <value>Other rules must be at most 1,000 characters.</value>
+  </data>
   <data name="Auth_ContinueWithGoogle" xml:space="preserve">
     <value>Continue with Google</value>
   </data>
