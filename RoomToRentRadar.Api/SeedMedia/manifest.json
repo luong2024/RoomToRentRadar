@@ -132,6 +132,62 @@
       "width": 1280,
       "height": 853,
       "mediumSizeBytes": 70087
+    },
+    {
+      "key": "boarding-pano-01",
+      "group": "BoardingRoom",
+      "width": 2048,
+      "height": 1024,
+      "mediumSizeBytes": 322131
+    },
+    {
+      "key": "boarding-pano-02",
+      "group": "BoardingRoom",
+      "width": 2048,
+      "height": 1024,
+      "mediumSizeBytes": 207231
+    },
+    {
+      "key": "dormitory-pano-01",
+      "group": "Dormitory",
+      "width": 2048,
+      "height": 1024,
+      "mediumSizeBytes": 361062
+    },
+    {
+      "key": "dormitory-pano-02",
+      "group": "Dormitory",
+      "width": 2048,
+      "height": 1024,
+      "mediumSizeBytes": 168564
+    },
+    {
+      "key": "apartment-pano-01",
+      "group": "MiniApartment",
+      "width": 2048,
+      "height": 1024,
+      "mediumSizeBytes": 92031
+    },
+    {
+      "key": "apartment-pano-02",
+      "group": "MiniApartment",
+      "width": 2048,
+      "height": 1024,
+      "mediumSizeBytes": 244613
+    },
+    {
+      "key": "house-pano-01",
+      "group": "WholeHouse",
+      "width": 2048,
+      "height": 1024,
+      "mediumSizeBytes": 179867
+    },
+    {
+      "key": "house-pano-02",
+      "group": "WholeHouse",
+      "width": 2048,
+      "height": 1024,
+      "mediumSizeBytes": 287145
     }
   ]
 }
