@@ -364,6 +364,14 @@ public class InMemoryRoomRepository : IRoomRepository, ILandlordRoomReader
             LastUpdatedDate = source.LastUpdatedDate,
             Latitude = source.Latitude,
             Longitude = source.Longitude,
+            AvailableRoomCount = source.AvailableRoomCount,
+            MaxOccupants = source.MaxOccupants,
+            AvailableFrom = source.AvailableFrom,
+            RentalFees = source.RentalFees,
+            AdministrativeAddress = source.AdministrativeAddress,
+            ContactInformation = source.ContactInformation,
+            Facilities = source.Facilities,
+            RentalRules = source.RentalRules,
             CreatedAt = source.CreatedAt
         };
         return copy;
