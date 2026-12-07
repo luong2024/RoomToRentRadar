@@ -1,3 +1,5 @@
+using CommunityToolkit.Maui;
+
 namespace RoomToRentRadar.Features.Comparison
 {
     /// <summary>
@@ -7,7 +9,8 @@ namespace RoomToRentRadar.Features.Comparison
     {
         public static IServiceCollection AddComparisonFeature(this IServiceCollection services)
         {
-            // T11.1 (Hieu): services.AddTransientWithShellRoute<RoomComparePage, RoomComparePageModel>(Constants.Routes.RoomCompare);
+            // T11.1 (Hieu): RoomComparePage + RoomComparePageModel
+            services.AddTransientWithShellRoute<RoomComparePage, RoomComparePageModel>(Constants.Routes.RoomCompare);
             return services;
         }
     }

@@ -7,6 +7,7 @@
     xmlns:home="clr-namespace:RoomToRentRadar.Features.Home"
     xmlns:auth="clr-namespace:RoomToRentRadar.Features.Auth"
     xmlns:rooms="clr-namespace:RoomToRentRadar.Features.Rooms"
+    xmlns:comparison="clr-namespace:RoomToRentRadar.Features.Comparison"
     Shell.FlyoutBehavior="Flyout"
     Title="RoomToRentRadar - ICTU">
 
@@ -34,6 +35,14 @@
         Route="room-list-menu"
         SemanticProperties.Description="Danh sách phòng trọ đã xác thực"
         SemanticProperties.Hint="Khám phá phòng trọ quanh ICTU"/>
+    <!-- T11.1: route "room-compare-menu" (not "room-compare") because "room-compare" is registered in ComparisonFeatureModule. -->
+    <ShellContent
+        Title="So sánh phòng"
+        Icon="{StaticResource IconCompare}"
+        ContentTemplate="{DataTemplate comparison:RoomComparePage}"
+        Route="room-compare-menu"
+        SemanticProperties.Description="So sánh tối đa 3 phòng trọ"
+        SemanticProperties.Hint="So sánh giá, diện tích, khoảng cách và tiện ích"/>
 
     <!-- [ZONE 1: LEAD DEV NGUYEN DANG QUANG - T09.1 PublishListingPage] -->
 

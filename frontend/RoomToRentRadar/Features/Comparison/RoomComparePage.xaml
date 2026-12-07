@@ -1,0 +1,190 @@
+<?xml version="1.0" encoding="utf-8" ?>
+<ContentPage xmlns="http://schemas.microsoft.com/dotnet/2021/maui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2009/xaml"
+             xmlns:comp="clr-namespace:RoomToRentRadar.Features.Comparison"
+             xmlns:models="clr-namespace:RoomToRentRadar.Models;assembly=RoomToRentRadar.Core"
+             x:Class="RoomToRentRadar.Features.Comparison.RoomComparePage"
+             x:DataType="comp:RoomComparePageModel"
+             Title="So sánh phòng trọ">
+
+    <Grid RowDefinitions="Auto,*,Auto">
+
+        <!-- Top status + actions -->
+        <Border Grid.Row="0"
+                Padding="14,10"
+                StrokeThickness="0"
+                BackgroundColor="{AppThemeBinding Light=#E8F5E9, Dark=#1B2E1E}">
+            <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="8">
+                <Label Grid.Column="0"
+                       Text="{Binding StatusMessage}"
+                       FontSize="13"
+                       FontAttributes="Bold"
+                       VerticalOptions="Center" />
+                <Button Grid.Column="1"
+                        Text="Xóa hết"
+                        Command="{Binding ClearAllCommand}"
+                        BackgroundColor="#EF5350"
+                        TextColor="White"
+                        FontSize="12"
+                        Padding="10,4"
+                        MinimumHeightRequest="32"
+                        CornerRadius="6" />
+                <Button Grid.Column="2"
+                        Text="Chia sẻ ảnh"
+                        Clicked="OnShareAsImageClicked"
+                        BackgroundColor="{StaticResource Primary}"
+                        TextColor="White"
+                        FontSize="12"
+                        Padding="10,4"
+                        MinimumHeightRequest="32"
+                        CornerRadius="6" />
+            </Grid>
+        </Border>
+
+        <ScrollView Grid.Row="1">
+            <VerticalStackLayout Padding="12" Spacing="14">
+
+                <!-- Comparison Matrix (captured as PNG for US11 AC3) -->
+                <Border x:Name="ComparisonTableContainer"
+                        Padding="12"
+                        StrokeShape="RoundRectangle 12"
+                        StrokeThickness="1"
+                        Stroke="{AppThemeBinding Light=#CFD8DC, Dark=#37474F}"
+                        BackgroundColor="{AppThemeBinding Light=White, Dark=#1E1E1E}"
+                        IsVisible="{Binding HasRooms}">
+                    <VerticalStackLayout Spacing="10">
+                        <Label Text="Bảng so sánh phòng trọ quanh ICTU"
+                               FontSize="16"
+                               FontAttributes="Bold"
+                               HorizontalOptions="Center" />
+
+                        <!-- Column headers -->
+                        <Grid ColumnDefinitions="110,*,*,*" ColumnSpacing="8">
+                            <Label Grid.Column="0"
+                                   Text="Tiêu chí"
+                                   FontSize="12"
+                                   FontAttributes="Bold"
+                                   Opacity="0.7"
+                                   VerticalOptions="Center" />
+
+                            <VerticalStackLayout Grid.Column="1" Spacing="2" IsVisible="{Binding HasRoom1}">
+                                <Label Text="{Binding Room1.Title}" FontSize="12" FontAttributes="Bold" MaxLines="2" LineBreakMode="TailTruncation" />
+                                <Button Text="Bỏ"
+                                        Command="{Binding RemoveRoomCommand}"
+                                        CommandParameter="{Binding Room1.Id}"
+                                        FontSize="10"
+                                        Padding="6,2"
+                                        MinimumHeightRequest="24"
+                                        BackgroundColor="#ECEFF1"
+                                        TextColor="#37474F" />
+                            </VerticalStackLayout>
+
+                            <VerticalStackLayout Grid.Column="2" Spacing="2" IsVisible="{Binding HasRoom2}">
+                                <Label Text="{Binding Room2.Title}" FontSize="12" FontAttributes="Bold" MaxLines="2" LineBreakMode="TailTruncation" />
+                                <Button Text="Bỏ"
+                                        Command="{Binding RemoveRoomCommand}"
+                                        CommandParameter="{Binding Room2.Id}"
+                                        FontSize="10"
+                                        Padding="6,2"
+                                        MinimumHeightRequest="24"
+                                        BackgroundColor="#ECEFF1"
+                                        TextColor="#37474F" />
+                            </VerticalStackLayout>
+
+                            <VerticalStackLayout Grid.Column="3" Spacing="2" IsVisible="{Binding HasRoom3}">
+                                <Label Text="{Binding Room3.Title}" FontSize="12" FontAttributes="Bold" MaxLines="2" LineBreakMode="TailTruncation" />
+                                <Button Text="Bỏ"
+                                        Command="{Binding RemoveRoomCommand}"
+                                        CommandParameter="{Binding Room3.Id}"
+                                        FontSize="10"
+                                        Padding="6,2"
+                                        MinimumHeightRequest="24"
+                                        BackgroundColor="#ECEFF1"
+                                        TextColor="#37474F" />
+                            </VerticalStackLayout>
+                        </Grid>
+
+                        <BoxView HeightRequest="1" Color="#CFD8DC" />
+
+                        <!-- Metric rows -->
+                        <VerticalStackLayout BindableLayout.ItemsSource="{Binding MetricRows}" Spacing="8">
+                            <BindableLayout.ItemTemplate>
+                                <DataTemplate x:DataType="comp:ComparisonMetricRow">
+                                    <Grid ColumnDefinitions="110,*,*,*" ColumnSpacing="8" Padding="0,4">
+                                        <Label Grid.Column="0"
+                                               Text="{Binding Label}"
+                                               FontSize="12"
+                                               FontAttributes="Bold"
+                                               VerticalOptions="Center" />
+                                        <Label Grid.Column="1"
+                                               Text="{Binding Value1}"
+                                               FontSize="12"
+                                               IsVisible="{Binding HasColumn1}"
+                                               VerticalOptions="Center" />
+                                        <Label Grid.Column="2"
+                                               Text="{Binding Value2}"
+                                               FontSize="12"
+                                               IsVisible="{Binding HasColumn2}"
+                                               VerticalOptions="Center" />
+                                        <Label Grid.Column="3"
+                                               Text="{Binding Value3}"
+                                               FontSize="12"
+                                               IsVisible="{Binding HasColumn3}"
+                                               VerticalOptions="Center" />
+                                    </Grid>
+                                </DataTemplate>
+                            </BindableLayout.ItemTemplate>
+                        </VerticalStackLayout>
+                    </VerticalStackLayout>
+                </Border>
+
+                <!-- Quick picker to add up to 3 rooms (US11 AC1) -->
+                <Label Text="Thêm phòng vào bảng so sánh (tối đa 3 phòng)"
+                       FontSize="14"
+                       FontAttributes="Bold" />
+
+                <VerticalStackLayout BindableLayout.ItemsSource="{Binding AvailableToAdd}" Spacing="8">
+                    <BindableLayout.ItemTemplate>
+                        <DataTemplate x:DataType="models:RoomListing">
+                            <Border Padding="12"
+                                    StrokeShape="RoundRectangle 10"
+                                    StrokeThickness="1"
+                                    Stroke="{AppThemeBinding Light=#E0E0E0, Dark=#424242}">
+                                <Grid ColumnDefinitions="*,Auto" ColumnSpacing="10">
+                                    <VerticalStackLayout Grid.Column="0" Spacing="2">
+                                        <Label Text="{Binding Title}" FontSize="14" FontAttributes="Bold" MaxLines="1" LineBreakMode="TailTruncation" />
+                                        <Label FontSize="12" Opacity="0.75">
+                                            <Label.Text>
+                                                <MultiBinding StringFormat="{}{0:N0} đ/tháng · {1:F0} m² · {2:F1} km">
+                                                    <Binding Path="MonthlyRent" />
+                                                    <Binding Path="Area" />
+                                                    <Binding Path="DistanceToCampusKm" />
+                                                </MultiBinding>
+                                            </Label.Text>
+                                        </Label>
+                                    </VerticalStackLayout>
+                                    <Button Grid.Column="1"
+                                            Text="+ So sánh"
+                                            Command="{Binding Source={RelativeSource AncestorType={x:Type comp:RoomComparePageModel}}, Path=AddRoomCommand}"
+                                            CommandParameter="{Binding .}"
+                                            BackgroundColor="{StaticResource Primary}"
+                                            TextColor="White"
+                                            FontSize="12"
+                                            Padding="12,6"
+                                            MinimumHeightRequest="32"
+                                            CornerRadius="6" />
+                                </Grid>
+                            </Border>
+                        </DataTemplate>
+                    </BindableLayout.ItemTemplate>
+                </VerticalStackLayout>
+
+            </VerticalStackLayout>
+        </ScrollView>
+
+        <ActivityIndicator Grid.Row="2"
+                           IsRunning="{Binding IsBusy}"
+                           IsVisible="{Binding IsBusy}"
+                           Margin="8" />
+    </Grid>
+</ContentPage>
