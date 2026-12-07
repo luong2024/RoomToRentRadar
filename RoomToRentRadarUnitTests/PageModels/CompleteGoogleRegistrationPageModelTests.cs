@@ -76,6 +76,7 @@ public class CompleteGoogleRegistrationPageModelTests
     public async Task CompleteRegistrationCommand_ValidStudent_SubmitsStep2SavesSessionClearsPendingAndCompletesSignIn()
     {
         _sut.InitializeFromPending();
+        _sut.IsAgreedToTerms = true;
         var tokens = new AuthTokensDto(
             AccessToken: "jwt-1",
             RefreshToken: "ref-1",
@@ -96,11 +97,51 @@ public class CompleteGoogleRegistrationPageModelTests
                 r.IdToken == "google-id-token-step2"
                 && r.Role == "Student"
                 && r.FullName == "Nguyen Minh"
-                && r.StudentCode == "DTC235210045"),
+                && r.StudentCode == "DTC235210045"
+                && r.AcceptedTerms
+                && r.TermsVersion == TermsAcceptanceCoordinator.CurrentTermsVersion),
             Arg.Any<CancellationToken>());
         await _sessionStore.Received(1).SaveSessionAsync(tokens, Arg.Any<CancellationToken>());
         await _navigation.Received(1).CompleteSignInAsync();
         Assert.That(_pendingStore.Current, Is.Null);
+    }
+
+    [Test]
+    public async Task CompleteRegistrationCommand_WithoutTermsAccepted_SetsInlineTermsErrorAndDoesNotCallGateway()
+    {
+        _sut.InitializeFromPending();
+        _sut.IsAgreedToTerms = false;
+
+        await _sut.CompleteRegistrationCommand.ExecuteAsync(null);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(_sut.HasTermsError, Is.True);
+            Assert.That(_sut.TermsError, Is.Not.Empty);
+        });
+        await _authGateway.DidNotReceive().LoginWithGoogleAsync(Arg.Any<GoogleLoginRequest>(), Arg.Any<CancellationToken>());
+
+        _sut.IsAgreedToTerms = true;
+        Assert.That(_sut.HasTermsError, Is.False);
+    }
+
+    [Test]
+    public async Task OpenTermsCommand_PreparesCoordinatorNavigatesAndChecksTermsOnAccept()
+    {
+        var coordinator = new TermsAcceptanceCoordinator();
+        var sut = new CompleteGoogleRegistrationPageModel(
+            _authGateway,
+            _sessionStore,
+            _navigation,
+            _pendingStore,
+            termsCoordinator: coordinator);
+        sut.InitializeFromPending();
+
+        await sut.OpenTermsCommand.ExecuteAsync(null);
+
+        await _navigation.Received(1).GoToAsync(AppRoutes.TermsAndPrivacy);
+        coordinator.Accept();
+        Assert.That(sut.IsAgreedToTerms, Is.True);
     }
 
     [Test]

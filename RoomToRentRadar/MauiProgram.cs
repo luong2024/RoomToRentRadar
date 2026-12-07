@@ -81,6 +81,7 @@ namespace RoomToRentRadar
             builder.Services.AddSingleton(_ => GoogleAuthOptionsFactory.Create());
             builder.Services.AddSingleton<IGoogleAuthClient, MauiGoogleAuthClient>();
             builder.Services.AddSingleton<IGooglePendingRegistrationStore, GooglePendingRegistrationStore>();
+            builder.Services.AddSingleton<ITermsAcceptanceCoordinator, TermsAcceptanceCoordinator>();
             builder.Services.AddSingleton<IDeviceActions, MauiDeviceActions>();
             builder.Services.AddSingleton<ISearchCriteriaStore, SearchCriteriaStore>();
             builder.Services.AddSingleton<ISavedSearchDraftStore, SavedSearchDraftStore>();

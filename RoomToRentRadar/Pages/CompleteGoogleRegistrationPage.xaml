@@ -167,12 +167,14 @@
                         <inputs:ValidatedEntry LabelText="{Binding FullNameLabelText}"
                                                Placeholder="{Binding FullNamePlaceholderText}"
                                                Text="{Binding FullName, Mode=TwoWay}"
-                                               ErrorMessage="{Binding FullNameError}" />
+                                               ErrorMessage="{Binding FullNameError}"
+                                               ReturnType="Next" />
 
                         <!-- Optional Student Code -->
                         <inputs:ValidatedEntry LabelText="{Binding StudentCodeLabelText}"
                                                Placeholder="{Binding StudentCodePlaceholderText}"
                                                Text="{Binding StudentCode, Mode=TwoWay}"
+                                               ReturnType="Done"
                                                IsVisible="{Binding IsStudent}" />
 
                         <!-- Required Phone Number for Landlord (BR-AUTH-03) -->
@@ -181,6 +183,7 @@
                                                Text="{Binding PhoneNumber, Mode=TwoWay}"
                                                ErrorMessage="{Binding PhoneNumberError}"
                                                Keyboard="Telephone"
+                                               ReturnType="Done"
                                                IsVisible="{Binding IsLandlord}" />
 
                         <!-- Landlord Verification Notice -->
@@ -195,6 +198,52 @@
                                    TextColor="{AppThemeBinding Light={StaticResource StatusWarningTextLight}, Dark={StaticResource StatusWarningDark}}"
                                    LineBreakMode="WordWrap" />
                         </Border>
+
+                        <!-- Terms & Privacy Acceptance (BR-AUTH-08, T13.8) -->
+                        <VerticalStackLayout Spacing="4">
+                            <Grid ColumnDefinitions="Auto, *" ColumnSpacing="8" VerticalOptions="Center">
+                                <CheckBox Grid.Column="0"
+                                          IsChecked="{Binding IsAgreedToTerms, Mode=TwoWay}"
+                                          Color="{AppThemeBinding Light={StaticResource ActionPrimaryLight}, Dark={StaticResource ActionAccentDark}}"
+                                          VerticalOptions="Center"
+                                          SemanticProperties.Description="{Binding TermsCheckboxAccessibilityText}" />
+                                <HorizontalStackLayout Grid.Column="1" VerticalOptions="Center" Spacing="0">
+                                    <Label Style="{StaticResource TextCaption}"
+                                           LineBreakMode="WordWrap"
+                                           VerticalTextAlignment="Center"
+                                           MinimumHeightRequest="48">
+                                        <Label.GestureRecognizers>
+                                            <TapGestureRecognizer Command="{Binding OpenTermsCommand}" />
+                                        </Label.GestureRecognizers>
+                                        <Label.FormattedText>
+                                            <FormattedString>
+                                                <Span Text="{Binding TermsPrefixText}"
+                                                      TextColor="{AppThemeBinding Light={StaticResource TextSecondaryLight}, Dark={StaticResource TextSecondaryDark}}" />
+                                                <Span Text="{Binding TermsLinkText}"
+                                                      TextColor="{AppThemeBinding Light={StaticResource TextBrandLight}, Dark={StaticResource TextBrandDark}}"
+                                                      TextDecorations="Underline"
+                                                      FontAttributes="Bold" />
+                                            </FormattedString>
+                                        </Label.FormattedText>
+                                    </Label>
+                                </HorizontalStackLayout>
+                            </Grid>
+
+                            <Grid ColumnDefinitions="Auto, *" ColumnSpacing="6" IsVisible="{Binding HasTermsError}">
+                                <Label Grid.Column="0"
+                                       Text="{x:Static fonts:FluentUI.warning_20_regular}"
+                                       FontFamily="{x:Static fonts:FluentUI.FontFamily}"
+                                       FontSize="14"
+                                       TextColor="{AppThemeBinding Light={StaticResource StatusDangerLight}, Dark={StaticResource StatusDangerDark}}"
+                                       VerticalTextAlignment="Start"
+                                       Margin="0,2,0,0" />
+                                <Label Grid.Column="1"
+                                       Text="{Binding TermsError}"
+                                       Style="{StaticResource TextCaption}"
+                                       TextColor="{AppThemeBinding Light={StaticResource StatusDangerLight}, Dark={StaticResource StatusDangerDark}}"
+                                       LineBreakMode="WordWrap" />
+                            </Grid>
+                        </VerticalStackLayout>
 
                         <common:RadaButton Text="{Binding SubmitText}"
                                            Variant="Primary"

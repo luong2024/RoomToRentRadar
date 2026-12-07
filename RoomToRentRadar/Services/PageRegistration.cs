@@ -38,6 +38,7 @@ public static class PageRegistration
         services.AddPage<CompleteGoogleRegistrationPage, CompleteGoogleRegistrationPageModel>();
         services.AddPage<RegisterPage, RegisterPageModel>();
         services.AddPage<RoleSelectionPage, RoleSelectionPageModel>();
+        services.AddPage<TermsAndPrivacyPage, TermsAndPrivacyPageModel>();
 
         // One shared placeholder for the 12 detail routes and the my-listings / moderation tabs (T00.15).
         services.AddPage<PlaceholderPage, PlaceholderPageModel>();

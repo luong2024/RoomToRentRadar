@@ -174,10 +174,13 @@ Format: **Purpose · Primary action · Content · States/edge cases · API · St
 Retired 2026-11-12: there is no onboarding step; campus selection lives in SCR-ACC-02 (§2.3). The ID is not reused.
 
 ### SCR-AUTH-01 Sign in
-Primary: *Sign in*. Content: email, password (show/hide), *Continue with Google* (outlined, all Student/Landlord users; `WebAuthenticator` + PKCE), *Forgot password?* (post-MVP: hidden), link *Create account*. States: inline field errors; `ACCOUNT_LOCKED` shows unlock time; cancelled Google prompt returns silently; new Google user navigates to Step 2 completion. API: `loginUser`, `loginWithGoogle`. US13.
+Primary: *Sign in*. Content: email, password (show/hide), *Continue with Google* (outlined, all Student/Landlord users; `WebAuthenticator` + PKCE), *Forgot password?* (post-MVP: hidden), link *Create account*, *Continue as guest*. States: inline field errors; `ACCOUNT_LOCKED` shows unlock time; cancelled Google prompt returns silently; new Google user navigates to Step 2 completion. Full EN/VI localization (US15). API: `loginUser`, `loginWithGoogle`. US13.
 
 ### SCR-AUTH-02 Register & Google Sign-Up Completion
-Step 1 role cards: *I am a student* / *I am a landlord*. Step 2 form (phone required for landlord, password rules shown live). Landlord success → banner "Your account is awaiting verification (usually within 24 h)". For new Google users (`requiresRegistration = true`), `CompleteGoogleRegistrationPage` shows the verified Google email, editable full name, role selector (*Student* / *Landlord*), optional student code (auto-suggested for `@ictu.edu.vn`), and required phone for landlord. API: `registerUser`, `loginWithGoogle`. US13.
+Step 1 role cards: *I am a student* / *I am a landlord*. Step 2 form (phone required for landlord, live password rules checklist, landlord pending-verification notice, mandatory Terms & Privacy checkbox with link to SCR-AUTH-03 and inline error when unchecked). For new Google users (`requiresRegistration = true`), `CompleteGoogleRegistrationPage` shows the verified Google email, editable full name, role selector (*Student* / *Landlord*), optional student code (auto-suggested for `@ictu.edu.vn`), required phone for landlord, and mandatory Terms & Privacy checkbox with link to SCR-AUTH-03. Both flows block signup until Terms & Privacy (`v1.0`) are accepted (`BR-AUTH-08`). API: `registerUser`, `loginWithGoogle`. US13.
+
+### SCR-AUTH-03 Terms of Service & Privacy Policy
+Dedicated bilingual (EN/VI) page (`TermsAndPrivacyPage`, route `auth/terms-privacy`) showing the current version (`v1.0`), Terms of Service sections (roles, verified listings, acceptable use, moderation), and Privacy Policy sections (minimal personal data per NFR-06, phone visibility gating, session storage). Opened from SCR-AUTH-02 in **accept mode** (primary *Accept & Continue* button marks the signup checkbox and returns) or from SCR-ACC-01 (*Help, terms & privacy*) in **read-only mode**. US13, BR-AUTH-08.
 
 ### SCR-HOME-01 Explore (list)
 ```
@@ -280,7 +283,7 @@ Horizontal table, sticky first column (row labels), up to 3 columns with cover +
 List: listing thumb, other party name, last message, time, unread badge. Conversation: pinned listing card (tap → detail), bubbles (mine right / Primary), status *Sending / Sent / Not sent · Retry*, date separators, composer with send button (disabled when empty), load older on scroll top. Landlord sees the student's name only (no phone). API: chat ops + hub. US14.
 
 ### SCR-ACC-01 Account · SCR-ACC-02 Campus picker · SCR-ACC-03 Language
-Account: profile, role badge, landlord verification status, *Campus*, *Language* (shows current: "English" / "Tiếng Việt"), notification settings (push on/off), *Sign out*. Guest: sign-in/register CTAs plus *Campus* and *Language* rows. API: `getCurrentUser`, `updateMyProfile`. US13.
+Account: profile, role badge, landlord verification status, *Campus*, *Language* (shows current: "English" / "Tiếng Việt"), *Help, terms & privacy* (opens SCR-AUTH-03 in read-only mode), notification settings (push on/off), *Sign out*. Guest: sign-in/register CTAs plus *Campus*, *Language* and *Help, terms & privacy* rows. API: `getCurrentUser`, `updateMyProfile`. US13.
 Language (SCR-ACC-03): bottom sheet titled "Language / Ngôn ngữ" (always bilingual so a user who picked the wrong language can find it), two radio rows each written in its own language — *English*, *Tiếng Việt* — current one checked; selecting applies immediately and closes the sheet. API: `updateMyProfile { preferredLanguage }` when signed in. US15, UC-25.
 
 ### SCR-LL-01 My listings (landlord)
