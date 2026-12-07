@@ -24,14 +24,14 @@ public class GatewayOperationMapTests
     private static readonly MethodInfo[] GatewayMethods =
         GatewayInterfaces.SelectMany(t => t.GetMethods()).ToArray();
 
-    // Explicit exclusions (PLAN §5.3, Q3): the 6 auth operations already on IAuthGateway (T00.13);
+    // Explicit exclusions (PLAN §5.3, Q3): the auth operations already on IAuthGateway (T00.13 + T13.6);
     // getHealth is a liveness probe, not a feature operation; getAuditLogs is a server-side audit query
     // outside the client gateway scope.
     private static readonly string[] ExcludedOperationIds =
     [
         "registerUser",
         "loginUser",
-        "loginWithIctuSso",
+        "loginWithGoogle",
         "refreshToken",
         "revokeToken",
         "getCurrentUser",

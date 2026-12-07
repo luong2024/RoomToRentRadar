@@ -1,0 +1,16 @@
+{
+  "GoogleAuth": {
+    "UseMockVerifier": false,
+    "AllowedClientIds": [
+      "<YOUR_ANDROID_OAUTH_CLIENT_ID>.apps.googleusercontent.com"
+    ]
+  },
+  "Routing": {
+    "UseMock": false,
+    "OpenRouteServiceApiKey": "<OPTIONAL_OPENROUTESERVICE_API_KEY>"
+  },
+  "Push": {
+    "UseMock": true,
+    "FirebaseCredentialsPath": ""
+  }
+}

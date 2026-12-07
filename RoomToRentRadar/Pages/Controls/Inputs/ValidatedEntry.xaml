@@ -19,22 +19,23 @@
         <Border x:Name="EntryBorder"
                 StrokeShape="RoundRectangle 8"
                 StrokeThickness="1.5"
+                MinimumHeightRequest="48"
                 HeightRequest="{StaticResource InputHeight}"
-                Padding="12,0"
+                Padding="12,0,4,0"
                 BackgroundColor="{AppThemeBinding Light={StaticResource SurfaceCardLight}, Dark={StaticResource SurfaceCardDark}}"
-                Stroke="{AppThemeBinding Light={StaticResource BorderSubtleLight}, Dark={StaticResource BorderSubtleDark}}">
+                Stroke="{AppThemeBinding Light={StaticResource BorderInputLight}, Dark={StaticResource BorderInputDark}}">
 
             <Grid ColumnDefinitions="*, Auto" VerticalOptions="Center">
-                <!-- Native Entry with Compiled Binding -->
+                <!-- Native Entry -->
                 <Entry Grid.Column="0"
                        x:Name="InnerEntry"
                        Text="{Binding Source={x:Reference RootEntryView}, Path=Text, Mode=TwoWay}"
                        Placeholder="{Binding Source={x:Reference RootEntryView}, Path=Placeholder}"
-                       PlaceholderColor="{AppThemeBinding Light={StaticResource TextMutedLight}, Dark={StaticResource TextMutedDark}}"
+                       PlaceholderColor="{AppThemeBinding Light={StaticResource TextPlaceholderLight}, Dark={StaticResource TextPlaceholderDark}}"
                        TextColor="{AppThemeBinding Light={StaticResource TextPrimaryLight}, Dark={StaticResource TextPrimaryDark}}"
                        FontFamily="{StaticResource FontFamilyRegular}"
                        FontSize="{StaticResource FontSizeBodyMedium}"
-                       IsPassword="{Binding Source={x:Reference RootEntryView}, Path=IsPassword}"
+                       IsPassword="{Binding Source={x:Reference RootEntryView}, Path=IsPasswordMasked}"
                        Keyboard="{Binding Source={x:Reference RootEntryView}, Path=Keyboard}"
                        VerticalOptions="Center"
                        Focused="InnerEntry_Focused"
@@ -42,33 +43,47 @@
                        SemanticProperties.Description="{Binding Source={x:Reference RootEntryView}, Path=LabelText}"
                        SemanticProperties.Hint="{Binding Source={x:Reference RootEntryView}, Path=Placeholder}" />
 
-                <!-- Clear Text Button -->
-                <ImageButton Grid.Column="1"
-                             x:Name="ClearButton"
-                             Source="{StaticResource IconMeta}"
-                             WidthRequest="18"
-                             HeightRequest="18"
-                             VerticalOptions="Center"
-                             IsVisible="False"
-                             Clicked="ClearButton_Clicked" />
+                <!-- Show / Hide Password Toggle (Password fields only, >= 48 dp touch target) -->
+                <Button Grid.Column="1"
+                        x:Name="PasswordToggleButton"
+                        Text="{Binding Source={x:Reference RootEntryView}, Path=PasswordToggleGlyph}"
+                        FontFamily="{x:Static fonts:FluentUI.FontFamily}"
+                        FontSize="20"
+                        TextColor="{AppThemeBinding Light={StaticResource TextSecondaryLight}, Dark={StaticResource TextSecondaryDark}}"
+                        BackgroundColor="Transparent"
+                        BorderWidth="0"
+                        Padding="0"
+                        WidthRequest="48"
+                        HeightRequest="48"
+                        MinimumWidthRequest="48"
+                        MinimumHeightRequest="48"
+                        VerticalOptions="Center"
+                        HorizontalOptions="Center"
+                        IsVisible="{Binding Source={x:Reference RootEntryView}, Path=IsPassword}"
+                        Clicked="PasswordToggleButton_Clicked"
+                        SemanticProperties.Description="{Binding Source={x:Reference RootEntryView}, Path=PasswordToggleAccessibilityLabel}" />
             </Grid>
         </Border>
 
         <!-- Error Message Row (Visible when HasError is True) -->
-        <HorizontalStackLayout Spacing="6"
-                               x:Name="ErrorLayout"
-                               IsVisible="{Binding Source={x:Reference RootEntryView}, Path=HasError}">
-            <Label Text="{x:Static fonts:FluentUI.warning_20_regular}"
+        <Grid ColumnDefinitions="Auto, *"
+              ColumnSpacing="6"
+              x:Name="ErrorLayout"
+              IsVisible="{Binding Source={x:Reference RootEntryView}, Path=HasError}">
+            <Label Grid.Column="0"
+                   Text="{x:Static fonts:FluentUI.warning_20_regular}"
                    FontFamily="{x:Static fonts:FluentUI.FontFamily}"
                    FontSize="14"
                    TextColor="{AppThemeBinding Light={StaticResource StatusDangerLight}, Dark={StaticResource StatusDangerDark}}"
-                   VerticalTextAlignment="Center" />
-            <Label Text="{Binding Source={x:Reference RootEntryView}, Path=ErrorMessage}"
+                   VerticalTextAlignment="Start"
+                   Margin="0,2,0,0" />
+            <Label Grid.Column="1"
+                   Text="{Binding Source={x:Reference RootEntryView}, Path=ErrorMessage}"
                    TextColor="{AppThemeBinding Light={StaticResource StatusDangerLight}, Dark={StaticResource StatusDangerDark}}"
                    FontFamily="{StaticResource FontFamilyRegular}"
                    FontSize="{StaticResource FontSizeCaption}"
+                   LineBreakMode="WordWrap"
                    VerticalTextAlignment="Center" />
-        </HorizontalStackLayout>
+        </Grid>
     </VerticalStackLayout>
 </ContentView>
-

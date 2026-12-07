@@ -19,6 +19,7 @@ public static partial class AppRoutes
     public const string Login = "login";
     public const string Register = "register";
     public const string RoleSelection = "roleselection";
+    public const string GoogleCompleteRegistration = "google-complete-registration";
 
     // Detail routes (12). ROOM-03/ROOM-04/LL-03 are out of scope for T00.15.
     public const string RoomDetail = "room/detail";
