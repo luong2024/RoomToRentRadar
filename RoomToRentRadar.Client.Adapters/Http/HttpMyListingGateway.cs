@@ -13,10 +13,10 @@ using RoomToRentRadar.Ports.Contracts.Responses.Rooms;
 namespace RoomToRentRadar.Client.Adapters.Http;
 
 /// <summary>
-/// Landlord listing &amp; photo HTTP gateway (T08.7 / US08, UC-30..UC-33, BR-LST-01..07, BR-MED-01..05).
+/// Landlord listing &amp; photo HTTP gateway (T08.7 / US08, T11.1 / US11, UC-30..UC-34, BR-LST-01..07, BR-HR-01..02, BR-MED-01..05).
 /// Auth tokens, 401 refresh/replay and network error normalization are provided by the shared
-/// <c>NetworkErrorHandler</c> / <c>AuthTokenHandler</c> pipeline (ADR-003). Mutations send a strong
-/// <c>If-Match: "&lt;expectedVersion&gt;"</c> header (ADR-012). House rules stay pending until T11.1.
+/// <c>NetworkErrorHandler</c> / <c>AuthTokenHandler</c> pipeline (ADR-003). Listing mutations send a strong
+/// <c>If-Match: "&lt;expectedVersion&gt;"</c> header (ADR-012).
 /// </summary>
 public sealed class HttpMyListingGateway : IMyListingGateway
 {
@@ -152,13 +152,28 @@ public sealed class HttpMyListingGateway : IMyListingGateway
     public Task<MyListingDetailDto> ResubmitListingAsync(string roomId, long expectedVersion, CancellationToken ct = default) =>
         PostTransitionAsync(roomId, "resubmit", expectedVersion, ct);
 
-    // ---------------------------------------------------------------- T11.1 stubs
+    // ---------------------------------------------------------------- house rules (US11, UC-34, BR-HR-01..02)
 
-    public Task<HouseRulesDto> UpdateHouseRulesAsync(string roomId, UpdateHouseRulesRequest request, CancellationToken ct = default) =>
-        Pending.For<HouseRulesDto>("T11.1", "updateHouseRules");
+    public async Task<HouseRulesDto> UpdateHouseRulesAsync(
+        string roomId,
+        UpdateHouseRulesRequest request,
+        CancellationToken ct = default)
+    {
+        ArgumentNullException.ThrowIfNull(request);
 
-    public Task<IReadOnlyList<HouseRulesDto>> ListHouseRulesVersionsAsync(string roomId, CancellationToken ct = default) =>
-        Pending.For<IReadOnlyList<HouseRulesDto>>("T11.1", "listHouseRulesVersions");
+        using var httpRequest = new HttpRequestMessage(HttpMethod.Put, $"{BuildRoomUrl(roomId)}/house-rules");
+        httpRequest.Content = JsonContent.Create(request, options: ApiResponseReader.JsonOptions);
+        using var response = await _httpClient.SendAsync(httpRequest, ct);
+        return await ApiResponseReader.ReadAsync<HouseRulesDto>(response, _logger, ct);
+    }
+
+    public async Task<IReadOnlyList<HouseRulesDto>> ListHouseRulesVersionsAsync(
+        string roomId,
+        CancellationToken ct = default)
+    {
+        using var response = await _httpClient.GetAsync($"{BuildRoomUrl(roomId)}/house-rules/versions", ct);
+        return await ApiResponseReader.ReadAsync<IReadOnlyList<HouseRulesDto>>(response, _logger, ct);
+    }
 
     // ---------------------------------------------------------------- helpers
 

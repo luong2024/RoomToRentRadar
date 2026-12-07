@@ -35,7 +35,15 @@ public sealed class MauiPushTokenProvider : IPushTokenProvider
         DevicePlatform.Android;
 #endif
 
+#if ANDROID
     public event EventHandler<string>? TokenRefreshed;
+#else
+    public event EventHandler<string>? TokenRefreshed
+    {
+        add { }
+        remove { }
+    }
+#endif
 
     public Guid GetOrCreateInstallationId()
     {

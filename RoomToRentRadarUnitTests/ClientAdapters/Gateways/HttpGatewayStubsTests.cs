@@ -50,7 +50,7 @@ public class HttpGatewayStubsTests
     private static readonly string[] RealOperationIds =
     [
         "searchRooms", "searchRoomsInArea", "compareRooms", "listCampuses", "getRoomDetail", "getSimilarRooms", "getRoomTravelTimes",
-        "getRoomDirections", "updateMyProfile", "reportRoom",
+        "getRoomDirections", "updateMyProfile", "reportRoom", "listReports", "resolveReport",
         "listMyFavourites", "addFavourite", "removeFavourite",
         "listMySavedSearches", "createSavedSearch", "updateSavedSearch", "deleteSavedSearch", "setSavedSearchAlert",
         "registerDevice", "unregisterDevice", "listMyNotifications", "markNotificationsRead",
@@ -58,6 +58,7 @@ public class HttpGatewayStubsTests
         "acknowledgeListingChanges",
         "uploadPhoto", "deletePhoto", "listMyListings", "getMyListing", "createListing", "updateListing",
         "markListingRented", "markListingAvailable", "unpublishListing", "republishListing", "resubmitListing",
+        "updateHouseRules", "listHouseRulesVersions",
         "startConversation", "listMyConversations", "getConversation", "getConversationMessages", "sendMessage", "markConversationRead"
     ];
 
@@ -97,7 +98,7 @@ public class HttpGatewayStubsTests
     {
         var stubMethods = GatewayMethods.Where(m => !RealOperationIds.Contains(OperationId(m))).ToArray();
         Assert.That(GatewayMethods, Has.Length.EqualTo(51));
-        Assert.That(stubMethods, Has.Length.EqualTo(6));
+        Assert.That(stubMethods, Has.Length.EqualTo(2));
         foreach (var method in stubMethods)
         {
             var task = InvokeWithDefaultArgs(method);
@@ -132,6 +133,13 @@ public class HttpGatewayStubsTests
             "/api/me/notifications/read" => new HttpResponseMessage(HttpStatusCode.NoContent),
             "/api/rooms/room-1/reports" => Json(new ReportCreatedDto(
                 "rpt-1", ReportStatus.Open, new DateTime(2026, 11, 30, 8, 0, 0, DateTimeKind.Utc)), HttpStatusCode.Created),
+            "/api/admin/reports" => Json(new PagedResult<ReportDto>([], 0, 1, 20)),
+            "/api/admin/reports/rpt-1/resolve" => Json(new ReportDto(
+                "rpt-1", "room-1", "Room", ListingStatus.Suspended, "u-1", "Reporter",
+                ReportReason.Scam, null, ReportStatus.ActionTaken, true,
+                new DateTime(2026, 11, 30, 8, 0, 0, DateTimeKind.Utc),
+                new DateTime(2026, 11, 30, 9, 0, 0, DateTimeKind.Utc),
+                "Suspended")),
             "/api/landlord/photos" => Json(SamplePhotoUpload(), HttpStatusCode.Created),
             "/api/landlord/photos/photo-1" => new HttpResponseMessage(HttpStatusCode.NoContent),
             "/api/landlord/rooms" when request.Method == HttpMethod.Get => Json(
@@ -143,6 +151,8 @@ public class HttpGatewayStubsTests
             "/api/landlord/rooms/room-1/unpublish" => Json(SampleMyListingDetail()),
             "/api/landlord/rooms/room-1/republish" => Json(SampleMyListingDetail()),
             "/api/landlord/rooms/room-1/resubmit" => Json(SampleMyListingDetail()),
+            "/api/landlord/rooms/room-1/house-rules" => Json(SampleHouseRules()),
+            "/api/landlord/rooms/room-1/house-rules/versions" => Json(new[] { SampleHouseRules() }),
             "/api/rooms/room-1/conversations" => Json(SampleConversation(), HttpStatusCode.Created),
             "/api/me/conversations" => Json(new PagedResult<ConversationDto>([], 0, 1, 20)),
             "/api/conversations/conv-1" => Json(SampleConversation()),
@@ -174,6 +184,11 @@ public class HttpGatewayStubsTests
         await savedSearchGateway.DeleteSavedSearchAsync("ss-1");
         var report = await new HttpReportGateway(client)
             .ReportRoomAsync("room-1", new CreateReportRequest(ReportReason.Scam, null));
+        var adminGateway = new HttpAdminGateway(client);
+        var adminReports = await adminGateway.ListReportsAsync();
+        var resolvedReport = await adminGateway.ResolveReportAsync(
+            "rpt-1",
+            new ResolveReportRequest(ReportResolution.ActionTaken, "Suspended", true));
         var favourites = await new HttpFavouriteGateway(client).ListMyFavouritesAsync();
         await new HttpFavouriteGateway(client).AddFavouriteAsync("room-1");
         await new HttpFavouriteGateway(client).RemoveFavouriteAsync("room-1");
@@ -196,6 +211,9 @@ public class HttpGatewayStubsTests
         var unpublishedListing = await myListingGateway.UnpublishListingAsync("room-1", 1);
         var republishedListing = await myListingGateway.RepublishListingAsync("room-1", 1);
         var resubmittedListing = await myListingGateway.ResubmitListingAsync("room-1", 1);
+        var updatedHouseRules = await myListingGateway.UpdateHouseRulesAsync("room-1", new UpdateHouseRulesRequest(
+            null, null, null, GuestPolicy.Allowed, null, CookingPolicy.Allowed, true, null, false, false, null));
+        var houseRulesVersions = await myListingGateway.ListHouseRulesVersionsAsync("room-1");
         var chatGateway = new HttpChatGateway(client);
         var startedConv = await chatGateway.StartConversationAsync("room-1");
         var convList = await chatGateway.ListMyConversationsAsync();
@@ -218,6 +236,8 @@ public class HttpGatewayStubsTests
         Assert.That(savedUpdated.Id, Is.EqualTo("ss-1"));
         Assert.That(savedAlert.Id, Is.EqualTo("ss-1"));
         Assert.That(report.Id, Is.EqualTo("rpt-1"));
+        Assert.That(adminReports.TotalCount, Is.EqualTo(0));
+        Assert.That(resolvedReport.Id, Is.EqualTo("rpt-1"));
         Assert.That(favourites.TotalCount, Is.EqualTo(0));
         Assert.That(notifications.TotalCount, Is.EqualTo(0));
         Assert.That(uploadedPhoto.Id, Is.EqualTo("photo-1"));
@@ -230,6 +250,8 @@ public class HttpGatewayStubsTests
         Assert.That(unpublishedListing.Id, Is.EqualTo("room-1"));
         Assert.That(republishedListing.Id, Is.EqualTo("room-1"));
         Assert.That(resubmittedListing.Id, Is.EqualTo("room-1"));
+        Assert.That(updatedHouseRules.VersionNumber, Is.EqualTo(1));
+        Assert.That(houseRulesVersions, Has.Count.EqualTo(1));
         Assert.That(startedConv.Id, Is.EqualTo("conv-1"));
         Assert.That(convList.TotalCount, Is.EqualTo(0));
         Assert.That(convDetail.Id, Is.EqualTo("conv-1"));
@@ -259,6 +281,8 @@ public class HttpGatewayStubsTests
         Assert.That(stub.CountForPath("/api/landlord/rooms/room-1/unpublish"), Is.EqualTo(1));
         Assert.That(stub.CountForPath("/api/landlord/rooms/room-1/republish"), Is.EqualTo(1));
         Assert.That(stub.CountForPath("/api/landlord/rooms/room-1/resubmit"), Is.EqualTo(1));
+        Assert.That(stub.CountForPath("/api/landlord/rooms/room-1/house-rules"), Is.EqualTo(1));
+        Assert.That(stub.CountForPath("/api/landlord/rooms/room-1/house-rules/versions"), Is.EqualTo(1));
         Assert.That(stub.CountForPath("/api/rooms/room-1/conversations"), Is.EqualTo(1));
         Assert.That(stub.CountForPath("/api/me/conversations"), Is.EqualTo(1));
         Assert.That(stub.CountForPath("/api/conversations/conv-1"), Is.EqualTo(1));
@@ -428,6 +452,15 @@ public class HttpGatewayStubsTests
         null,
         new DateTime(2026, 11, 15, 0, 0, 0, DateTimeKind.Utc),
         new DateTime(2026, 11, 15, 0, 0, 0, DateTimeKind.Utc));
+
+    private static HouseRulesDto SampleHouseRules() => new(
+        null, null, null,
+        GuestPolicy.Allowed, null,
+        CookingPolicy.Allowed,
+        ParkingAvailable: true, null,
+        PetsAllowed: false, SmokingAllowed: false, null,
+        VersionNumber: 1,
+        UpdatedAtUtc: new DateTime(2026, 11, 15, 0, 0, 0, DateTimeKind.Utc));
 
     private static ConversationDto SampleConversation() => new(
         "conv-1",

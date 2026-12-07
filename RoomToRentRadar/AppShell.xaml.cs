@@ -15,13 +15,29 @@ namespace RoomToRentRadar
         private readonly IPushRegistrationCoordinator? _pushRegistrationCoordinator;
         private readonly INotificationBadgeService? _notificationBadgeService;
         private readonly IPendingOperationReplayer? _pendingOperationReplayer;
+        private static readonly object PendingDeepLinkLock = new();
         private static string? _pendingDeepLinkRoute;
 
-        internal static void SetPendingDeepLink(string route)
+        public static void SetPendingDeepLink(string? route)
         {
-            if (!string.IsNullOrWhiteSpace(route))
+            if (string.IsNullOrWhiteSpace(route))
             {
-                Volatile.Write(ref _pendingDeepLinkRoute, route);
+                return;
+            }
+
+            lock (PendingDeepLinkLock)
+            {
+                _pendingDeepLinkRoute = route.Trim();
+            }
+        }
+
+        private static string? TakePendingDeepLink()
+        {
+            lock (PendingDeepLinkLock)
+            {
+                var route = _pendingDeepLinkRoute;
+                _pendingDeepLinkRoute = null;
+                return route;
             }
         }
 
@@ -72,6 +88,9 @@ namespace RoomToRentRadar
 
             // Register real ReportListingPage (US12 / T12.2, SCR-ROOM-04)
             Routing.RegisterRoute(AppRoutes.RoomReport, typeof(Pages.ReportListingPage));
+
+            // Register real AdminReportDetailPage (US12 / T12.3, SCR-ADM-03)
+            Routing.RegisterRoute(AppRoutes.AdminReport, typeof(Pages.AdminReportDetailPage));
 
             // Register real ComparePage (US10 / T10.1, SCR-CMP-01)
             Routing.RegisterRoute(AppRoutes.Compare, typeof(Pages.ComparePage));
@@ -152,7 +171,7 @@ namespace RoomToRentRadar
                     }
                 }
 
-                var pendingDeepLink = Interlocked.Exchange(ref _pendingDeepLinkRoute, null);
+                var pendingDeepLink = TakePendingDeepLink();
                 var resolvedDeepLink = PushDeepLinkMapper.ResolvePendingRouteForSession(pendingDeepLink, hasValid);
                 if (!string.IsNullOrWhiteSpace(resolvedDeepLink))
                 {

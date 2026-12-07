@@ -1,18 +1,19 @@
-namespace RoomToRentRadar.Ports.Contracts.Requests.Listings;
-
+using System.Text.Json.Serialization;
 using RoomToRentRadar.Domain.Enums;
+
+namespace RoomToRentRadar.Ports.Contracts.Requests.Listings;
 
 /// <summary>Matches <c>UpdateHouseRulesRequest</c> in <c>docs/api/openapi.yaml</c> 1:1 (a $ref alias of HouseRulesFields).</summary>
 public sealed record UpdateHouseRulesRequest(
     string? QuietHoursStart,
     string? QuietHoursEnd,
     string? CurfewTime,
-    GuestPolicy GuestPolicy,
+    [property: JsonRequired] GuestPolicy GuestPolicy,
     string? GuestPolicyNote,
-    CookingPolicy CookingPolicy,
-    bool ParkingAvailable,
+    [property: JsonRequired] CookingPolicy CookingPolicy,
+    [property: JsonRequired] bool ParkingAvailable,
     string? ParkingRules,
-    bool PetsAllowed,
-    bool SmokingAllowed,
+    [property: JsonRequired] bool PetsAllowed,
+    [property: JsonRequired] bool SmokingAllowed,
     string? OtherRules
 );

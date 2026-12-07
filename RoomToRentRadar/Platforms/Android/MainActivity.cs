@@ -1,4 +1,3 @@
-﻿using System.Diagnostics;
 using Android.App;
 using Android.Content;
 using Android.Content.PM;

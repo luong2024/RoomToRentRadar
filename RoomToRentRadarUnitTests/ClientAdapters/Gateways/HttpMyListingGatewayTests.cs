@@ -515,31 +515,135 @@ public class HttpMyListingGatewayTests
     }
 
     [Test]
-    public void HouseRulesOperations_RemainPendingT11_1Stubs()
+    public async Task UpdateHouseRulesAsync_SendsPutRequestAndDeserializesNewVersion()
     {
-        var (gateway, stub, client) = Create(_ => new HttpResponseMessage(HttpStatusCode.OK));
+        var expected = new HouseRulesDto(
+            "22:00", "06:00", "23:30",
+            GuestPolicy.DaytimeOnly, "Daytime only",
+            CookingPolicy.SharedKitchenOnly,
+            ParkingAvailable: true, "Ground floor",
+            PetsAllowed: false, SmokingAllowed: false,
+            OtherRules: "Keep quiet",
+            VersionNumber: 2,
+            UpdatedAtUtc: FixedNow);
+
+        var (gateway, stub, client) = Create(_ => Json(expected));
         using var _ = client;
 
-        var updateTask = gateway.UpdateHouseRulesAsync(
-            "room-1",
-            new UpdateHouseRulesRequest(
+        var request = new UpdateHouseRulesRequest(
+            "22:00", "06:00", "23:30",
+            GuestPolicy.DaytimeOnly, "Daytime only",
+            CookingPolicy.SharedKitchenOnly,
+            ParkingAvailable: true, "Ground floor",
+            PetsAllowed: false, SmokingAllowed: false,
+            OtherRules: "Keep quiet");
+
+        var actual = await gateway.UpdateHouseRulesAsync("room-1", request);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(actual, Is.EqualTo(expected));
+            Assert.That(stub.Requests, Has.Count.EqualTo(1));
+            Assert.That(stub.Requests[0].Method, Is.EqualTo(HttpMethod.Put));
+            Assert.That(stub.Requests[0].Uri.PathAndQuery, Is.EqualTo("/api/landlord/rooms/room-1/house-rules"));
+            Assert.That(stub.Requests[0].BodyAsString, Does.Contain("\"guestPolicy\":\"DaytimeOnly\""));
+            Assert.That(stub.Requests[0].BodyAsString, Does.Contain("\"cookingPolicy\":\"SharedKitchenOnly\""));
+        });
+    }
+
+    [Test]
+    public async Task ListHouseRulesVersionsAsync_SendsGetRequestAndReturnsVersionsNewestFirst()
+    {
+        IReadOnlyList<HouseRulesDto> expected =
+        [
+            new HouseRulesDto(
+                null, null, null,
+                GuestPolicy.NotAllowed, null,
+                CookingPolicy.NotAllowed,
+                ParkingAvailable: false, null,
+                PetsAllowed: false, SmokingAllowed: false, "v2",
+                VersionNumber: 2, UpdatedAtUtc: FixedNow),
+            new HouseRulesDto(
                 null, null, null,
                 GuestPolicy.Allowed, null,
                 CookingPolicy.Allowed,
                 ParkingAvailable: true, null,
-                PetsAllowed: false, SmokingAllowed: false, null));
-        var listTask = gateway.ListHouseRulesVersionsAsync("room-1");
+                PetsAllowed: false, SmokingAllowed: false, "v1",
+                VersionNumber: 1, UpdatedAtUtc: FixedNow.AddDays(-1))
+        ];
+
+        var (gateway, stub, client) = Create(_ => Json(expected));
+        using var _ = client;
+
+        var actual = await gateway.ListHouseRulesVersionsAsync("room-1");
 
         Assert.Multiple(() =>
         {
-            Assert.That(updateTask.IsFaulted, Is.True);
-            Assert.That(updateTask.Exception!.InnerException, Is.InstanceOf<NotImplementedException>());
-            Assert.That(updateTask.Exception.InnerException!.Message, Does.StartWith("T11.1: updateHouseRules "));
-            Assert.That(listTask.IsFaulted, Is.True);
-            Assert.That(listTask.Exception!.InnerException, Is.InstanceOf<NotImplementedException>());
-            Assert.That(listTask.Exception.InnerException!.Message, Does.StartWith("T11.1: listHouseRulesVersions "));
-            Assert.That(stub.Requests, Is.Empty);
+            Assert.That(actual, Has.Count.EqualTo(2));
+            Assert.That(actual[0].VersionNumber, Is.EqualTo(2));
+            Assert.That(actual[1].VersionNumber, Is.EqualTo(1));
+            Assert.That(stub.Requests, Has.Count.EqualTo(1));
+            Assert.That(stub.Requests[0].Method, Is.EqualTo(HttpMethod.Get));
+            Assert.That(stub.Requests[0].Uri.PathAndQuery, Is.EqualTo("/api/landlord/rooms/room-1/house-rules/versions"));
         });
+    }
+
+    [Test]
+    public async Task UpdateHouseRulesAsync_Server404_ThrowsApiException()
+    {
+        var (gateway, _, client) = Create(_ => Problem(HttpStatusCode.NotFound, "ROOM_NOT_FOUND"));
+        using var _ = client;
+
+        var request = new UpdateHouseRulesRequest(
+            null, null, null,
+            GuestPolicy.Allowed, null,
+            CookingPolicy.Allowed,
+            ParkingAvailable: true, null,
+            PetsAllowed: false, SmokingAllowed: false, null);
+
+        await Assert.ThatAsync(
+            async () => await gateway.UpdateHouseRulesAsync("missing-room", request),
+            Throws.TypeOf<ApiException>()
+                .With.Property(nameof(ApiException.StatusCode)).EqualTo(HttpStatusCode.NotFound)
+                .And.Property(nameof(ApiException.ErrorCode)).EqualTo("ROOM_NOT_FOUND"));
+    }
+
+    [Test]
+    public async Task ListHouseRulesVersionsAsync_Server404_ThrowsApiException()
+    {
+        var (gateway, _, client) = Create(_ => Problem(HttpStatusCode.NotFound, "ROOM_NOT_FOUND"));
+        using var _ = client;
+
+        await Assert.ThatAsync(
+            async () => await gateway.ListHouseRulesVersionsAsync("missing-room"),
+            Throws.TypeOf<ApiException>()
+                .With.Property(nameof(ApiException.StatusCode)).EqualTo(HttpStatusCode.NotFound)
+                .And.Property(nameof(ApiException.ErrorCode)).EqualTo("ROOM_NOT_FOUND"));
+    }
+
+    [TestCase("")]
+    [TestCase("   ")]
+    public async Task HouseRulesOperations_BlankRoomId_ThrowsArgumentExceptionWithoutNetworkCall(string blankRoomId)
+    {
+        var (gateway, stub, client) = Create(_ => new HttpResponseMessage(HttpStatusCode.OK));
+        using var _ = client;
+
+        var request = new UpdateHouseRulesRequest(
+            null, null, null,
+            GuestPolicy.Allowed, null,
+            CookingPolicy.Allowed,
+            ParkingAvailable: true, null,
+            PetsAllowed: false, SmokingAllowed: false, null);
+
+        await Assert.ThatAsync(
+            async () => await gateway.UpdateHouseRulesAsync(blankRoomId, request),
+            Throws.InstanceOf<ArgumentException>());
+
+        await Assert.ThatAsync(
+            async () => await gateway.ListHouseRulesVersionsAsync(blankRoomId),
+            Throws.InstanceOf<ArgumentException>());
+
+        Assert.That(stub.Requests, Is.Empty);
     }
 
     // ----------------------------------------------------------------- DI pipeline (token, 401 refresh, network)
