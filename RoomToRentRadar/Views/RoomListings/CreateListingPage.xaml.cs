@@ -20,7 +20,8 @@ public partial class CreateListingPage : ContentPage
     {
         InitializeComponent();
         BindingContext = _viewModel = viewModel;
-        _viewModel.LocationPickerHandler = OpenLocationPickerAsync;
+        _viewModel.LocationPickerHandler = initialLocation => ListingPageUiHelper.OpenLocationPickerAsync(this, initialLocation);
+        _viewModel.ResultPopupHandler = (title, message, isSuccess) => ListingPageUiHelper.ShowResultPopupAsync(this, title, message, isSuccess);
     }
 
     protected override void OnAppearing()
@@ -29,14 +30,15 @@ public partial class CreateListingPage : ContentPage
         _viewModel.RefreshLocationForSession();
     }
 
-    private Task<ListingLocationPickerResult> OpenLocationPickerAsync(GeoCoordinate? initialLocation)
-    {
-        var services = Handler?.MauiContext?.Services ?? IPlatformApplication.Current?.Services;
-        return services?.GetService<ListingLocationPickerPage>() is { } picker
-            ? picker.PickAsync(this, initialLocation)
-            : Task.FromResult(new ListingLocationPickerResult(ListingLocationPickerOutcome.Failed));
-    }
+    protected override bool OnBackButtonPressed() => HandleBackButtonPressed();
 
+    internal bool HandleBackButtonPressed(bool isForcedSessionRedirect = false) =>
+        ShouldBlockBackNavigation(_viewModel, isForcedSessionRedirect) || base.OnBackButtonPressed();
+
+    internal static bool ShouldBlockBackNavigation(
+        CreateListingViewModel? viewModel,
+        bool isForcedSessionRedirect = false) =>
+        viewModel?.ShouldBlockNavigation(isForcedSessionRedirect) == true;
     private static CreateListingViewModel ResolveViewModel()
     {
         if (IPlatformApplication.Current?.Services != null)

@@ -14,8 +14,12 @@ public sealed class CosmosDbContext : ICosmosDbContext
     private readonly bool _ownsCosmosClient;
     private readonly SemaphoreSlim _favouritesInitLock = new(1, 1);
     private volatile bool _favouritesContainerEnsured;
+    private readonly SemaphoreSlim _chatInitLock = new(1, 1);
+    private volatile bool _chatContainerEnsured;
     private readonly SemaphoreSlim _roomPhotosInitLock = new(1, 1);
     private volatile bool _roomPhotosContainerEnsured;
+    private readonly SemaphoreSlim _savedSearchesInitLock = new(1, 1);
+    private volatile bool _savedSearchesContainersEnsured;
 
     private readonly ICosmosContainer<UserDocument> _usersContainer;
     private readonly ICosmosContainer<RefreshTokenDocument> _refreshTokensContainer;
@@ -23,12 +27,21 @@ public sealed class CosmosDbContext : ICosmosDbContext
     private readonly ICosmosContainer<ExternalLoginIndexDocument> _externalLoginIndexContainer;
     private readonly ICosmosContainer<UserProfileDocument> _userProfilesContainer;
     private readonly ICosmosContainer<FavouriteDocument> _favouritesContainer;
+    private readonly ICosmosContainer<RoomHouseRulesDocument> _houseRulesContainer;
+    private readonly ICosmosContainer<ListingReportDocument> _listingReportsContainer;
     private readonly ICosmosContainer<RoomPhotoDocument> _roomPhotosContainer;
+    private readonly ICosmosContainer<ChatDocument> _chatContainer;
+    private readonly ICosmosContainer<SavedSearchDocument> _savedSearchesContainer;
+    private readonly ICosmosContainer<SavedSearchAlertRecordDocument> _savedSearchAlertsContainer;
     private readonly Container? _roomsCosmosContainer;
 
     public const string PartitionKeyPath = "/id";
     public const string FavouritesPartitionKeyPath = "/userId";
+    public const string HouseRulesPartitionKeyPath = "/roomId";
+    public const string ListingReportsPartitionKeyPath = "/roomId";
     public const string RoomPhotosPartitionKeyPath = "/roomId";
+    public const string SavedSearchesPartitionKeyPath = "/userId";
+    public const string SavedSearchAlertsPartitionKeyPath = "/savedSearchId";
     public const string UniqueTokenHashPath = "/tokenHash";
 
     public CosmosDbContext(IOptions<CosmosDbOptions> options)
@@ -58,10 +71,16 @@ public sealed class CosmosDbContext : ICosmosDbContext
             _externalLoginIndexContainer = new InMemoryCosmosContainer<ExternalLoginIndexDocument>();
             _userProfilesContainer = new InMemoryCosmosContainer<UserProfileDocument>();
             _favouritesContainer = new InMemoryCosmosContainer<FavouriteDocument>();
+            _houseRulesContainer = new InMemoryCosmosContainer<RoomHouseRulesDocument>();
+            _listingReportsContainer = new InMemoryCosmosContainer<ListingReportDocument>();
             _roomPhotosContainer = new InMemoryCosmosContainer<RoomPhotoDocument>();
+            _chatContainer = new InMemoryCosmosContainer<ChatDocument>();
+            _savedSearchesContainer = new InMemoryCosmosContainer<SavedSearchDocument>();
+            _savedSearchAlertsContainer = new InMemoryCosmosContainer<SavedSearchAlertRecordDocument>();
             _roomsCosmosContainer = null;
             _favouritesContainerEnsured = true;
             _roomPhotosContainerEnsured = true;
+            _savedSearchesContainersEnsured = true;
         }
         else
         {
@@ -132,6 +151,12 @@ public sealed class CosmosDbContext : ICosmosDbContext
             var roomPhotosContainerName = string.IsNullOrWhiteSpace(options.RoomPhotosContainerName)
                 ? "RoomPhotos"
                 : options.RoomPhotosContainerName;
+            var savedSearchesContainerName = string.IsNullOrWhiteSpace(options.SavedSearchesContainerName)
+                ? "SavedSearches"
+                : options.SavedSearchesContainerName;
+            var savedSearchAlertsContainerName = string.IsNullOrWhiteSpace(options.SavedSearchAlertsContainerName)
+                ? "SavedSearchAlerts"
+                : options.SavedSearchAlertsContainerName;
 
             var usersCosmosContainer = _cosmosClient.GetContainer(options.DatabaseName, options.UsersContainerName);
             var refreshTokensCosmosContainer = _cosmosClient.GetContainer(options.DatabaseName, options.RefreshTokensContainerName);
@@ -139,7 +164,18 @@ public sealed class CosmosDbContext : ICosmosDbContext
             var externalLoginIndexCosmosContainer = _cosmosClient.GetContainer(options.DatabaseName, options.ExternalLoginIndexContainerName);
             var userProfilesCosmosContainer = _cosmosClient.GetContainer(options.DatabaseName, options.UserProfilesContainerName);
             var favouritesCosmosContainer = _cosmosClient.GetContainer(options.DatabaseName, favouritesContainerName);
+            var houseRulesContainerName = string.IsNullOrWhiteSpace(options.HouseRulesContainerName)
+                ? "RoomHouseRules"
+                : options.HouseRulesContainerName;
+            var houseRulesCosmosContainer = _cosmosClient.GetContainer(options.DatabaseName, houseRulesContainerName);
+            var listingReportsContainerName = string.IsNullOrWhiteSpace(options.ListingReportsContainerName)
+                ? "ListingReports"
+                : options.ListingReportsContainerName;
+            var listingReportsCosmosContainer = _cosmosClient.GetContainer(options.DatabaseName, listingReportsContainerName);
             var roomPhotosCosmosContainer = _cosmosClient.GetContainer(options.DatabaseName, roomPhotosContainerName);
+            var chatCosmosContainer = _cosmosClient.GetContainer(options.DatabaseName, options.ChatContainerName);
+            var savedSearchesCosmosContainer = _cosmosClient.GetContainer(options.DatabaseName, savedSearchesContainerName);
+            var savedSearchAlertsCosmosContainer = _cosmosClient.GetContainer(options.DatabaseName, savedSearchAlertsContainerName);
             _roomsCosmosContainer = _cosmosClient.GetContainer(options.DatabaseName, options.RoomsContainerName);
 
             _usersContainer = new CosmosContainer<UserDocument>(usersCosmosContainer);
@@ -148,7 +184,12 @@ public sealed class CosmosDbContext : ICosmosDbContext
             _externalLoginIndexContainer = new CosmosContainer<ExternalLoginIndexDocument>(externalLoginIndexCosmosContainer);
             _userProfilesContainer = new CosmosContainer<UserProfileDocument>(userProfilesCosmosContainer);
             _favouritesContainer = new CosmosContainer<FavouriteDocument>(favouritesCosmosContainer);
+            _houseRulesContainer = new CosmosContainer<RoomHouseRulesDocument>(houseRulesCosmosContainer);
+            _listingReportsContainer = new CosmosContainer<ListingReportDocument>(listingReportsCosmosContainer);
             _roomPhotosContainer = new CosmosContainer<RoomPhotoDocument>(roomPhotosCosmosContainer);
+            _chatContainer = new CosmosContainer<ChatDocument>(chatCosmosContainer);
+            _savedSearchesContainer = new CosmosContainer<SavedSearchDocument>(savedSearchesCosmosContainer);
+            _savedSearchAlertsContainer = new CosmosContainer<SavedSearchAlertRecordDocument>(savedSearchAlertsCosmosContainer);
         }
     }
 
@@ -164,7 +205,17 @@ public sealed class CosmosDbContext : ICosmosDbContext
 
     public ICosmosContainer<FavouriteDocument> Favourites => _favouritesContainer;
 
+    public ICosmosContainer<RoomHouseRulesDocument> HouseRules => _houseRulesContainer;
+
+    public ICosmosContainer<ListingReportDocument> ListingReports => _listingReportsContainer;
+
     public ICosmosContainer<RoomPhotoDocument> RoomPhotos => _roomPhotosContainer;
+
+    public ICosmosContainer<ChatDocument> Chat => _chatContainer;
+
+    public ICosmosContainer<SavedSearchDocument> SavedSearches => _savedSearchesContainer;
+
+    public ICosmosContainer<SavedSearchAlertRecordDocument> SavedSearchAlerts => _savedSearchAlertsContainer;
 
     public Container? RoomsContainer => _roomsCosmosContainer;
 
@@ -204,6 +255,39 @@ public sealed class CosmosDbContext : ICosmosDbContext
         finally
         {
             _favouritesInitLock.Release();
+        }
+    }
+
+    public async Task EnsureChatContainerAsync(CancellationToken cancellationToken = default)
+    {
+        if (_isInMemory || _cosmosClient is null || _chatContainerEnsured)
+            return;
+
+        await _chatInitLock.WaitAsync(cancellationToken);
+        try
+        {
+            if (_chatContainerEnsured)
+                return;
+
+            var database = await _cosmosClient.CreateDatabaseIfNotExistsAsync(_options.DatabaseName, cancellationToken: cancellationToken);
+            var response = await database.Database.CreateContainerIfNotExistsAsync(_options.ChatContainerName, "/conversationId", cancellationToken: cancellationToken);
+            var properties = response.Resource;
+            if (!properties.IndexingPolicy.CompositeIndexes.Any(index => index.Count == 2 &&
+                index[0].Path == "/updatedAt" && index[0].Order == CompositePathSortOrder.Descending &&
+                index[1].Path == "/id" && index[1].Order == CompositePathSortOrder.Descending))
+            {
+                properties.IndexingPolicy.CompositeIndexes.Add(new Collection<CompositePath>
+                {
+                    new() { Path = "/updatedAt", Order = CompositePathSortOrder.Descending },
+                    new() { Path = "/id", Order = CompositePathSortOrder.Descending }
+                });
+                await response.Container.ReplaceContainerAsync(properties, cancellationToken: cancellationToken);
+            }
+            _chatContainerEnsured = true;
+        }
+        finally
+        {
+            _chatInitLock.Release();
         }
     }
 
@@ -301,9 +385,34 @@ public sealed class CosmosDbContext : ICosmosDbContext
         await EnsureUserProfileCompositeIndexesAsync(userProfilesResponse.Container, userProfilesResponse.Resource, cancellationToken);
 
         await EnsureFavouritesContainerOnDatabaseAsync(database, cancellationToken);
+        var houseRulesContainerName = string.IsNullOrWhiteSpace(_options.HouseRulesContainerName)
+            ? "RoomHouseRules"
+            : _options.HouseRulesContainerName;
+        await database.CreateContainerIfNotExistsAsync(houseRulesContainerName, HouseRulesPartitionKeyPath, cancellationToken: cancellationToken);
+
+        var listingReportsContainerName = string.IsNullOrWhiteSpace(_options.ListingReportsContainerName)
+            ? "ListingReports"
+            : _options.ListingReportsContainerName;
+        var listingReportsContainerProperties = new ContainerProperties(listingReportsContainerName, ListingReportsPartitionKeyPath);
+        listingReportsContainerProperties.IndexingPolicy.CompositeIndexes.Add(new Collection<CompositePath>
+        {
+            new() { Path = "/createdAtUtc", Order = CompositePathSortOrder.Ascending },
+            new() { Path = "/id", Order = CompositePathSortOrder.Ascending }
+        });
+        var listingReportsResponse = await database.CreateContainerIfNotExistsAsync(
+            listingReportsContainerProperties,
+            cancellationToken: cancellationToken);
+        await EnsureListingReportsCompositeIndexesAsync(
+            listingReportsResponse.Container,
+            listingReportsResponse.Resource,
+            cancellationToken);
         await EnsureRoomPhotosContainerOnDatabaseAsync(database, cancellationToken);
+        await EnsureChatContainerAsync(cancellationToken);
+
+        await EnsureSavedSearchesContainersOnDatabaseAsync(database, cancellationToken);
         _favouritesContainerEnsured = true;
         _roomPhotosContainerEnsured = true;
+        _savedSearchesContainersEnsured = true;
 
         var roomsContainerName = string.IsNullOrWhiteSpace(_options.RoomsContainerName) ? "Rooms" : _options.RoomsContainerName;
         var roomsContainerProperties = new ContainerProperties(roomsContainerName, PartitionKeyPath);
@@ -419,6 +528,28 @@ public sealed class CosmosDbContext : ICosmosDbContext
         }
     }
 
+    private static async Task EnsureListingReportsCompositeIndexesAsync(
+        Container container,
+        ContainerProperties properties,
+        CancellationToken cancellationToken)
+    {
+        var indexingPolicy = properties.IndexingPolicy ?? new IndexingPolicy();
+        properties.IndexingPolicy = indexingPolicy;
+
+        if (HasCompositeIndex(indexingPolicy, "/createdAtUtc", CompositePathSortOrder.Ascending, "/id", CompositePathSortOrder.Ascending))
+        {
+            return;
+        }
+
+        indexingPolicy.CompositeIndexes.Add(new Collection<CompositePath>
+        {
+            new() { Path = "/createdAtUtc", Order = CompositePathSortOrder.Ascending },
+            new() { Path = "/id", Order = CompositePathSortOrder.Ascending }
+        });
+
+        await container.ReplaceContainerAsync(properties, cancellationToken: cancellationToken);
+    }
+
     public async Task EnsureRoomPhotosContainerAsync(CancellationToken cancellationToken = default)
     {
         if (_isInMemory || _cosmosClient is null || _roomPhotosContainerEnsured)
@@ -472,6 +603,71 @@ public sealed class CosmosDbContext : ICosmosDbContext
 
         await database.CreateContainerIfNotExistsAsync(
             roomPhotosContainerProperties,
+            cancellationToken: cancellationToken);
+    }
+
+    public async Task EnsureSavedSearchesContainersAsync(CancellationToken cancellationToken = default)
+    {
+        if (_isInMemory || _cosmosClient is null || _savedSearchesContainersEnsured)
+        {
+            return;
+        }
+
+        await _savedSearchesInitLock.WaitAsync(cancellationToken);
+        try
+        {
+            if (_savedSearchesContainersEnsured)
+            {
+                return;
+            }
+
+            var databaseResponse = await _cosmosClient.CreateDatabaseIfNotExistsAsync(
+                _options.DatabaseName,
+                cancellationToken: cancellationToken);
+
+            await EnsureSavedSearchesContainersOnDatabaseAsync(databaseResponse.Database, cancellationToken);
+            _savedSearchesContainersEnsured = true;
+        }
+        finally
+        {
+            _savedSearchesInitLock.Release();
+        }
+    }
+
+    private async Task EnsureSavedSearchesContainersOnDatabaseAsync(
+        Database database,
+        CancellationToken cancellationToken)
+    {
+        var savedSearchesContainerName = string.IsNullOrWhiteSpace(_options.SavedSearchesContainerName)
+            ? "SavedSearches"
+            : _options.SavedSearchesContainerName;
+
+        var savedSearchesProps = new ContainerProperties(savedSearchesContainerName, SavedSearchesPartitionKeyPath)
+        {
+            IndexingPolicy = new IndexingPolicy
+            {
+                CompositeIndexes =
+                {
+                    new Collection<CompositePath>
+                    {
+                        new CompositePath { Path = "/userId", Order = CompositePathSortOrder.Ascending },
+                        new CompositePath { Path = "/updatedAtUtc", Order = CompositePathSortOrder.Descending }
+                    }
+                }
+            }
+        };
+
+        await database.CreateContainerIfNotExistsAsync(
+            savedSearchesProps,
+            cancellationToken: cancellationToken);
+
+        var alertsContainerName = string.IsNullOrWhiteSpace(_options.SavedSearchAlertsContainerName)
+            ? "SavedSearchAlerts"
+            : _options.SavedSearchAlertsContainerName;
+
+        var alertsProps = new ContainerProperties(alertsContainerName, SavedSearchAlertsPartitionKeyPath);
+        await database.CreateContainerIfNotExistsAsync(
+            alertsProps,
             cancellationToken: cancellationToken);
     }
 
@@ -626,7 +822,9 @@ public sealed class CosmosDbContext : ICosmosDbContext
     public void Dispose()
     {
         _favouritesInitLock.Dispose();
+        _chatInitLock.Dispose();
         _roomPhotosInitLock.Dispose();
+        _savedSearchesInitLock.Dispose();
         if (_ownsCosmosClient)
         {
             _cosmosClient?.Dispose();

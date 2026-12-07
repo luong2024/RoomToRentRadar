@@ -22,17 +22,84 @@ public sealed class LandlordListingsController : ControllerBase
     private readonly ICreateListingUseCase _createListing;
     private readonly IUpdateListingUseCase _updateListing;
     private readonly IUnpublishListingUseCase _unpublishListing;
+    private readonly IGetLandlordListingsUseCase _getLandlordListings;
+    private readonly IGetLandlordListingDetailUseCase _getLandlordListingDetail;
 
     public LandlordListingsController(
         ICreateListingUseCase createListing,
         IUpdateListingUseCase updateListing,
         IUnpublishListingUseCase unpublishListing,
-        IGetListingCoordinatesUseCase getCoordinates)
+        IGetListingCoordinatesUseCase getCoordinates,
+        IGetLandlordListingsUseCase getLandlordListings,
+        IGetLandlordListingDetailUseCase getLandlordListingDetail)
     {
-        _createListing = createListing;
-        _updateListing = updateListing;
-        _unpublishListing = unpublishListing;
-        _getCoordinates = getCoordinates;
+        _createListing = createListing ?? throw new ArgumentNullException(nameof(createListing));
+        _updateListing = updateListing ?? throw new ArgumentNullException(nameof(updateListing));
+        _unpublishListing = unpublishListing ?? throw new ArgumentNullException(nameof(unpublishListing));
+        _getCoordinates = getCoordinates ?? throw new ArgumentNullException(nameof(getCoordinates));
+        _getLandlordListings = getLandlordListings ?? throw new ArgumentNullException(nameof(getLandlordListings));
+        _getLandlordListingDetail = getLandlordListingDetail ?? throw new ArgumentNullException(nameof(getLandlordListingDetail));
+    }
+
+    [HttpGet]
+    [ProducesResponseType(typeof(IReadOnlyList<LandlordListingSummaryResponse>), StatusCodes.Status200OK)]
+    [ProducesResponseType(StatusCodes.Status401Unauthorized)]
+    [ProducesResponseType(StatusCodes.Status403Forbidden)]
+    public async Task<IActionResult> GetMyListings(CancellationToken cancellationToken)
+    {
+        if (!TryGetLandlordId(out var ownerId)) return Unauthorized();
+
+        var items = await _getLandlordListings.ExecuteAsync(ownerId, cancellationToken);
+        var response = items.Select(item => new LandlordListingSummaryResponse(
+            item.ListingId,
+            item.Title,
+            item.Address,
+            item.MonthlyRentVnd,
+            item.DepositVnd,
+            item.AreaM2,
+            item.RoomType,
+            item.Status,
+            item.ModerationState,
+            item.IsVerified,
+            item.IsPubliclyVisible,
+            item.ThumbnailUrl,
+            item.PhotoCount,
+            item.CreatedAtUtc,
+            item.LastUpdatedUtc,
+            item.Location?.Latitude,
+            item.Location?.Longitude)).ToList();
+
+        return Ok(response);
+    }
+
+    [HttpGet("{listingId}/detail")]
+    [ProducesResponseType(typeof(LandlordListingDetailResponse), StatusCodes.Status200OK)]
+    [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status404NotFound)]
+    [ProducesResponseType(StatusCodes.Status401Unauthorized)]
+    [ProducesResponseType(StatusCodes.Status403Forbidden)]
+    public async Task<IActionResult> GetListingDetail(string listingId, CancellationToken cancellationToken)
+    {
+        if (!TryGetLandlordId(out var ownerId)) return Unauthorized();
+
+        var item = await _getLandlordListingDetail.ExecuteAsync(ownerId, listingId, cancellationToken);
+        return Ok(new LandlordListingDetailResponse(
+            item.ListingId,
+            item.Title,
+            item.Address,
+            item.MonthlyRentVnd,
+            item.DepositVnd,
+            item.AreaM2,
+            item.RoomType,
+            item.Description,
+            item.Status,
+            item.ModerationState,
+            item.IsVerified,
+            item.IsPubliclyVisible,
+            item.ImageUrls,
+            item.CreatedAtUtc,
+            item.LastUpdatedUtc,
+            item.Location?.Latitude,
+            item.Location?.Longitude));
     }
 
     [HttpGet("{listingId}")]
@@ -113,7 +180,8 @@ public sealed class LandlordListingsController : ControllerBase
             photos,
             retainedUrls,
             ParseCoordinate("latitude", request.Latitude),
-            ParseCoordinate("longitude", request.Longitude));
+            ParseCoordinate("longitude", request.Longitude),
+            request.CampusId);
     }
 
     private double? ParseCoordinate(string field, string? value)

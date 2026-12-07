@@ -100,31 +100,15 @@ public sealed class LoginWithGoogleUseCase : ILoginWithGoogleUseCase
         }, cancellationToken);
     }
 
-    private async Task<AuthenticationResult> IssueTokensForUserAsync(
+    private Task<AuthenticationResult> IssueTokensForUserAsync(
         User user,
         DateTimeOffset utcNow,
-        CancellationToken cancellationToken)
-    {
-        var accessToken = _tokenService.GenerateAccessToken(user, utcNow);
-        var refreshToken = _tokenService.GenerateRefreshToken(utcNow);
-
-        var refreshTokenEntity = RefreshToken.Create(
-            user.Id,
-            refreshToken.TokenHash,
-            Guid.NewGuid(),
+        CancellationToken cancellationToken) =>
+        AuthTokenSessionHelper.IssueSessionAsync(
+            user,
+            _refreshTokenRepository,
+            _tokenService,
+            _unitOfWork,
             utcNow,
-            refreshToken.ExpiresAt);
-
-        await _refreshTokenRepository.AddAsync(refreshTokenEntity, cancellationToken);
-        await _unitOfWork.SaveChangesAsync(cancellationToken);
-
-        return new AuthenticationResult(
-            user.Id,
-            user.Email.Value,
-            user.Role.ToRoleName(),
-            accessToken.Token,
-            accessToken.ExpiresAt,
-            refreshToken.RawToken,
-            refreshToken.ExpiresAt);
-    }
+            cancellationToken);
 }

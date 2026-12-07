@@ -1,3 +1,4 @@
+using RoomToRentRadar.Application.Ports.Outbound;
 using RoomToRentRadar.Application.UseCases.Authentication;
 using RoomToRentRadar.Domain.Entities;
 using RoomToRentRadar.Domain.Enums;
@@ -104,5 +105,31 @@ public class AccountSecurityValidatorTests
             "ADMIN");
 
         Assert.That(isValid, Is.False);
+    }
+
+    [Test]
+    public async Task ValidateTokenSecurityStateAsync_ShouldOperateWithNarrowIUserReaderContractOnly()
+    {
+        var user = User.RegisterLocalUser(
+            EmailAddress.Create("reader.only@example.com"),
+            "hash",
+            UserRole.Student,
+            FixedNow);
+
+        IUserReader readerOnly = new StubUserReader(user);
+        var validator = new AccountSecurityValidator(readerOnly);
+
+        var isValid = await validator.ValidateTokenSecurityStateAsync(
+            user.Id,
+            user.SecurityStamp,
+            "STUDENT");
+
+        Assert.That(isValid, Is.True);
+    }
+
+    private sealed class StubUserReader(User user) : IUserReader
+    {
+        public Task<User?> GetByIdAsync(Guid id, CancellationToken cancellationToken = default) =>
+            Task.FromResult<User?>(id == user.Id ? user : null);
     }
 }

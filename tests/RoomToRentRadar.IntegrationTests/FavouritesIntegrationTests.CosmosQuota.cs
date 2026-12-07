@@ -243,10 +243,18 @@ public partial class FavouritesIntegrationTests
         public ICosmosContainer<UserProfileDocument> UserProfiles => inner.UserProfiles;
         public ICosmosContainer<FavouriteDocument> Favourites => favourites;
         public ICosmosContainer<RoomPhotoDocument> RoomPhotos => inner.RoomPhotos;
+        public ICosmosContainer<ChatDocument> Chat => inner.Chat;
+
+        public ICosmosContainer<SavedSearchDocument> SavedSearches => inner.SavedSearches;
+        public ICosmosContainer<SavedSearchAlertRecordDocument> SavedSearchAlerts => inner.SavedSearchAlerts;
+        public ICosmosContainer<RoomHouseRulesDocument> HouseRules => inner.HouseRules;
+        public ICosmosContainer<ListingReportDocument> ListingReports => inner.ListingReports;
         public Container? RoomsContainer => inner.RoomsContainer;
         public Task EnsureDatabaseAndContainersAsync(CancellationToken token = default) => inner.EnsureDatabaseAndContainersAsync(token);
         public Task EnsureFavouritesContainerAsync(CancellationToken token = default) => inner.EnsureFavouritesContainerAsync(token);
+        public Task EnsureChatContainerAsync(CancellationToken token = default) => inner.EnsureChatContainerAsync(token);
         public Task EnsureRoomPhotosContainerAsync(CancellationToken token = default) => inner.EnsureRoomPhotosContainerAsync(token);
+        public Task EnsureSavedSearchesContainersAsync(CancellationToken token = default) => inner.EnsureSavedSearchesContainersAsync(token);
         public void Dispose() { }
     }
 
@@ -288,5 +296,14 @@ public partial class FavouritesIntegrationTests
 
         public Task<IReadOnlyList<FavouriteDocument>> QueryAsync(CosmosReadQuery<FavouriteDocument> query, CancellationToken token) =>
             inner.QueryAsync(query, token);
+
+        public Task<int> CountAsync(CosmosReadQuery<FavouriteDocument> query, CancellationToken token) =>
+            inner.CountAsync(query, token);
+
+        public Task<IReadOnlyList<FavouriteDocument>> QueryAsync(QueryDefinition queryDefinition, CancellationToken token) =>
+            inner.QueryAsync(queryDefinition, token);
+
+        public Task ExecuteBatchAsync(string partitionKey, IReadOnlyList<CosmosBatchOperation<FavouriteDocument>> operations, CancellationToken token) =>
+            inner.ExecuteBatchAsync(partitionKey, operations, token);
     }
 }

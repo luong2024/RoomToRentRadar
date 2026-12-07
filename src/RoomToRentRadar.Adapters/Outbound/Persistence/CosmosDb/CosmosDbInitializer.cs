@@ -55,21 +55,7 @@ public sealed class CosmosDbInitializer
                 Path = "/location/*",
                 SpatialTypes = { SpatialType.Point }
             });
-            roomsProps.IndexingPolicy.CompositeIndexes.Add(new System.Collections.ObjectModel.Collection<CompositePath>
-            {
-                new() { Path = "/price", Order = CompositePathSortOrder.Ascending },
-                new() { Path = "/id", Order = CompositePathSortOrder.Ascending }
-            });
-            roomsProps.IndexingPolicy.CompositeIndexes.Add(new System.Collections.ObjectModel.Collection<CompositePath>
-            {
-                new() { Path = "/price", Order = CompositePathSortOrder.Descending },
-                new() { Path = "/id", Order = CompositePathSortOrder.Descending }
-            });
-            roomsProps.IndexingPolicy.CompositeIndexes.Add(new System.Collections.ObjectModel.Collection<CompositePath>
-            {
-                new() { Path = "/createdAt", Order = CompositePathSortOrder.Descending },
-                new() { Path = "/id", Order = CompositePathSortOrder.Descending }
-            });
+            EnsureRoomSortIndexes(roomsProps.IndexingPolicy);
 
             var roomsRepositoryContainerResponse = await database.CreateContainerIfNotExistsAsync(
                 roomsProps,
@@ -532,11 +518,36 @@ public sealed class CosmosDbInitializer
     private static bool HasCompositeIndex(IndexingPolicy policy, string path1, CompositePathSortOrder order1, string path2, CompositePathSortOrder order2)
     {
         return policy.CompositeIndexes.Any(ci =>
-            ci.Count >= 2 &&
+            ci.Count == 2 &&
             string.Equals(ci[0].Path, path1, StringComparison.Ordinal) &&
             ci[0].Order == order1 &&
             string.Equals(ci[1].Path, path2, StringComparison.Ordinal) &&
             ci[1].Order == order2);
+    }
+
+    private static bool EnsureRoomSortIndexes(IndexingPolicy policy)
+    {
+        var added = false;
+        foreach (var (path, order) in new[]
+        {
+            ("/price", CompositePathSortOrder.Ascending), ("/price", CompositePathSortOrder.Descending),
+            ("/area", CompositePathSortOrder.Ascending), ("/area", CompositePathSortOrder.Descending),
+            ("/createdAt", CompositePathSortOrder.Ascending),
+            ("/createdAt", CompositePathSortOrder.Descending)
+        })
+        {
+            var idOrder = path == "/createdAt" && order == CompositePathSortOrder.Descending
+                ? CompositePathSortOrder.Descending
+                : CompositePathSortOrder.Ascending;
+            if (HasCompositeIndex(policy, path, order, "/id", idOrder)) continue;
+            policy.CompositeIndexes.Add([
+                new CompositePath { Path = path, Order = order },
+                new CompositePath { Path = "/id", Order = idOrder }
+            ]);
+            added = true;
+        }
+
+        return added;
     }
 
     private static async Task EnsureRoomsContainerIndexesAsync(Container container, ContainerProperties properties, CancellationToken cancellationToken)
@@ -563,35 +574,7 @@ public sealed class CosmosDbInitializer
             modified = true;
         }
 
-        if (!HasCompositeIndex(indexingPolicy, "/price", CompositePathSortOrder.Ascending, "/id", CompositePathSortOrder.Ascending))
-        {
-            indexingPolicy.CompositeIndexes.Add(new System.Collections.ObjectModel.Collection<CompositePath>
-            {
-                new() { Path = "/price", Order = CompositePathSortOrder.Ascending },
-                new() { Path = "/id", Order = CompositePathSortOrder.Ascending }
-            });
-            modified = true;
-        }
-
-        if (!HasCompositeIndex(indexingPolicy, "/price", CompositePathSortOrder.Descending, "/id", CompositePathSortOrder.Descending))
-        {
-            indexingPolicy.CompositeIndexes.Add(new System.Collections.ObjectModel.Collection<CompositePath>
-            {
-                new() { Path = "/price", Order = CompositePathSortOrder.Descending },
-                new() { Path = "/id", Order = CompositePathSortOrder.Descending }
-            });
-            modified = true;
-        }
-
-        if (!HasCompositeIndex(indexingPolicy, "/createdAt", CompositePathSortOrder.Descending, "/id", CompositePathSortOrder.Descending))
-        {
-            indexingPolicy.CompositeIndexes.Add(new System.Collections.ObjectModel.Collection<CompositePath>
-            {
-                new() { Path = "/createdAt", Order = CompositePathSortOrder.Descending },
-                new() { Path = "/id", Order = CompositePathSortOrder.Descending }
-            });
-            modified = true;
-        }
+        modified |= EnsureRoomSortIndexes(indexingPolicy);
 
         if (modified)
         {
@@ -860,6 +843,7 @@ public sealed class CosmosDbInitializer
 
     private static bool HasListingFieldsDiverged(RoomListingDocument listing, RoomDocument detail)
     {
+        if (!string.Equals(detail.CampusId, listing.CampusId, StringComparison.Ordinal)) return true;
         if (!string.Equals(detail.Title, listing.Title, StringComparison.Ordinal)) return true;
         if (!string.Equals(detail.Description, listing.Description, StringComparison.Ordinal)) return true;
         if (detail.Price != listing.MonthlyRentAmount) return true;
@@ -870,6 +854,7 @@ public sealed class CosmosDbInitializer
         if (detail.Status != listing.Status) return true;
         if (detail.Latitude != listing.Latitude) return true;
         if (detail.Longitude != listing.Longitude) return true;
+        if (detail.LandlordId is null && listing.LandlordId is not null) return true;
 
         return false;
     }

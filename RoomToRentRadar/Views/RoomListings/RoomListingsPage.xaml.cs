@@ -1,4 +1,5 @@
 using System.ComponentModel;
+using RoomToRentRadar.Shared.Services;
 using RoomToRentRadar.ViewModels.RoomListings;
 
 namespace RoomToRentRadar.Views.RoomListings;
@@ -12,6 +13,7 @@ public partial class RoomListingsPage : ContentPage
         InitializeComponent();
         _viewModel = viewModel;
         BindingContext = _viewModel;
+        BottomNavigation.TabCommand = ShellNavigationService.CreateBottomTabCommand(_viewModel.SelectBottomTabCommand);
 
         _viewModel.PropertyChanged += OnViewModelPropertyChanged;
         RootPageGrid.SizeChanged += OnRootPageGridSizeChanged;

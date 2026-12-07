@@ -6,6 +6,7 @@
     xmlns:f="clr-namespace:Fonts"
     xmlns:loc="clr-namespace:RoomToRentRadar.Core.Localization"
     x:Class="RoomToRentRadar.Views.Authentication.LogoutConfirmationPopup"
+    BackgroundColor="{AppThemeBinding Light={StaticResource CardBackground}, Dark={StaticResource CardBackgroundDark}}"
     CanBeDismissedByTappingOutsideOfPopup="True">
 
     <VerticalStackLayout
@@ -69,7 +70,7 @@
                 FontSize="14"
                 HeightRequest="46"
                 Padding="0"
-                TextColor="{StaticResource White}" />
+                TextColor="{AppThemeBinding Light={StaticResource White}, Dark={StaticResource Black}}" />
         </Grid>
     </VerticalStackLayout>
 

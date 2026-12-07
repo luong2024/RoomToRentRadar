@@ -115,7 +115,8 @@ public sealed class InMemoryCosmosContainer<T> : ICosmosContainer<T> where T : c
         T? snapshot;
         lock (_syncRoot)
         {
-            if (_storage.TryGetValue(id, out var entry))
+            if (_storage.TryGetValue(id, out var entry) &&
+                (entry.PartitionKey is null || string.Equals(entry.PartitionKey, partitionKey, StringComparison.Ordinal)))
             {
                 snapshot = JsonConvert.DeserializeObject<T>(entry.Json)!;
                 SetItemETag(snapshot, entry.ETag);
@@ -298,6 +299,28 @@ public sealed class InMemoryCosmosContainer<T> : ICosmosContainer<T> where T : c
         return Task.FromResult<IReadOnlyList<T>>(results);
     }
 
+    public Task<int> CountAsync(
+        CosmosReadQuery<T> query,
+        CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(query);
+        cancellationToken.ThrowIfCancellationRequested();
+
+        List<JObject> entries;
+        lock (_syncRoot)
+        {
+            entries = _storage.Values
+                .Where(entry =>
+                    query.PartitionKey is null ||
+                    entry.PartitionKey is null ||
+                    string.Equals(entry.PartitionKey, query.PartitionKey, StringComparison.Ordinal))
+                .Select(entry => JObject.Parse(entry.Json))
+                .ToList();
+        }
+
+        return Task.FromResult(query.EvaluateInMemory(entries).Count);
+    }
+
     public Task<IReadOnlyList<T>> QueryAsync(
         QueryDefinition queryDefinition,
         CancellationToken cancellationToken = default)
@@ -327,6 +350,112 @@ public sealed class InMemoryCosmosContainer<T> : ICosmosContainer<T> where T : c
                 .ToList();
 
             return Task.FromResult<IReadOnlyList<T>>(items);
+        }
+    }
+
+    public Task ExecuteBatchAsync(
+        string partitionKey,
+        IReadOnlyList<CosmosBatchOperation<T>> operations,
+        CancellationToken cancellationToken = default)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(partitionKey);
+        ArgumentNullException.ThrowIfNull(operations);
+        cancellationToken.ThrowIfCancellationRequested();
+
+        if (operations.Count == 0)
+        {
+            return Task.CompletedTask;
+        }
+
+        lock (_syncRoot)
+        {
+            var staged = new Dictionary<string, StoredEntry>(_storage, StringComparer.Ordinal);
+            var stagedItems = new List<(T Item, string Id, string NewEtag)>(operations.Count);
+
+            foreach (var op in operations)
+            {
+                ArgumentNullException.ThrowIfNull(op.Item);
+                var rawDocId = GetRawItemId(op.Item);
+
+                if (!string.IsNullOrWhiteSpace(op.Id) &&
+                    !string.IsNullOrWhiteSpace(rawDocId) &&
+                    !string.Equals(op.Id, rawDocId, StringComparison.Ordinal))
+                {
+                    throw new ArgumentException(
+                        $"Batch operation id '{op.Id}' does not match document id '{rawDocId}'.",
+                        nameof(operations));
+                }
+
+                if (op.Type == CosmosBatchOperationType.Replace && string.IsNullOrWhiteSpace(op.Id))
+                {
+                    throw new ArgumentException("Item id is required for a replace batch operation.", nameof(operations));
+                }
+
+                var id = !string.IsNullOrWhiteSpace(op.Id)
+                    ? op.Id
+                    : !string.IsNullOrWhiteSpace(rawDocId)
+                        ? rawDocId
+                        : throw new ArgumentException($"Item id is required for a {op.Type.ToString().ToLowerInvariant()} batch operation.", nameof(operations));
+
+                switch (op.Type)
+                {
+                    case CosmosBatchOperationType.Create:
+                        if (staged.ContainsKey(id))
+                        {
+                            throw CreateConflictException($"Document with id '{id}' already exists.");
+                        }
+
+                        ValidateUniqueConstraints(op.Item);
+                        break;
+
+                    case CosmosBatchOperationType.Upsert:
+                        ValidateUniqueConstraints(op.Item, id);
+                        break;
+
+                    case CosmosBatchOperationType.Replace:
+                        if (!staged.TryGetValue(id, out var existing))
+                        {
+                            throw new CosmosException(
+                                $"Document with id '{id}' was not found.",
+                                HttpStatusCode.NotFound,
+                                0,
+                                Guid.NewGuid().ToString("N"),
+                                1.0);
+                        }
+
+                        if (op.IfMatchEtag is not null &&
+                            !string.Equals(existing.ETag, op.IfMatchEtag, StringComparison.Ordinal))
+                        {
+                            throw new CosmosException(
+                                $"Precondition failed: ETag '{op.IfMatchEtag}' does not match current document ETag '{existing.ETag}'.",
+                                HttpStatusCode.PreconditionFailed,
+                                0,
+                                Guid.NewGuid().ToString("N"),
+                                1.0);
+                        }
+
+                        ValidateUniqueConstraints(op.Item, id);
+                        break;
+
+                    default:
+                        throw new ArgumentOutOfRangeException(nameof(operations), op.Type, "Unsupported batch operation type.");
+                }
+
+                var newEtag = Guid.NewGuid().ToString("N");
+                var clone = Clone(op.Item);
+                SetItemETag(clone, newEtag);
+                var json = JsonConvert.SerializeObject(clone);
+                staged[id] = new StoredEntry(json, newEtag, partitionKey);
+                stagedItems.Add((op.Item, id, newEtag));
+            }
+
+            foreach (var (item, id, newEtag) in stagedItems)
+            {
+                SetItemETag(item, newEtag);
+                _storage[id] = staged[id];
+            }
+
+            return Task.CompletedTask;
         }
     }
 
@@ -380,11 +509,16 @@ public sealed class InMemoryCosmosContainer<T> : ICosmosContainer<T> where T : c
         }
     }
 
-    private static string GetItemId(T item)
+    private static string? GetRawItemId(T item)
     {
         var idProp = typeof(T).GetProperty("Id", BindingFlags.Public | BindingFlags.Instance);
         var val = idProp?.GetValue(item)?.ToString();
-        return val ?? Guid.NewGuid().ToString();
+        return string.IsNullOrWhiteSpace(val) ? null : val;
+    }
+
+    private static string GetItemId(T item)
+    {
+        return GetRawItemId(item) ?? Guid.NewGuid().ToString();
     }
 
     private static void SetItemETag(T item, string etag)

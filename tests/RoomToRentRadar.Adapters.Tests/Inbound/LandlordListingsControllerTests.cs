@@ -61,10 +61,38 @@ public sealed class LandlordListingsControllerTests
         Assert.That(authorization.Policy, Is.EqualTo(AuthorizationPolicies.LandlordOnly));
     }
 
+    [Test]
+    public void Constructor_NullRequiredDependencies_ThrowsArgumentNullException()
+    {
+        Assert.Multiple(() =>
+        {
+            Assert.Throws<ArgumentNullException>(() => new LandlordListingsController(
+                new CaptureCreateUseCase(),
+                new NoOpUpdateUseCase(),
+                new NoOpUnpublishUseCase(),
+                new NoOpGetListingCoordinatesUseCase(),
+                null!,
+                new NoOpGetLandlordListingDetailUseCase()));
+
+            Assert.Throws<ArgumentNullException>(() => new LandlordListingsController(
+                new CaptureCreateUseCase(),
+                new NoOpUpdateUseCase(),
+                new NoOpUnpublishUseCase(),
+                new NoOpGetListingCoordinatesUseCase(),
+                new NoOpGetLandlordListingsUseCase(),
+                null!));
+        });
+    }
+
     private static LandlordListingsController CreateController(CaptureCreateUseCase create, Guid? ownerId)
     {
-        var controller = new LandlordListingsController(create, new NoOpUpdateUseCase(), new NoOpUnpublishUseCase(),
-            new NoOpGetListingCoordinatesUseCase());
+        var controller = new LandlordListingsController(
+            create,
+            new NoOpUpdateUseCase(),
+            new NoOpUnpublishUseCase(),
+            new NoOpGetListingCoordinatesUseCase(),
+            new NoOpGetLandlordListingsUseCase(),
+            new NoOpGetLandlordListingDetailUseCase());
         var claims = ownerId.HasValue ? new[] { new Claim(ClaimTypes.NameIdentifier, ownerId.Value.ToString("D")) } : [];
         controller.ControllerContext = new ControllerContext
         {
@@ -102,5 +130,17 @@ public sealed class LandlordListingsControllerTests
     private sealed class NoOpUnpublishUseCase : IUnpublishListingUseCase
     {
         public Task ExecuteAsync(Guid ownerId, string listingId, CancellationToken cancellationToken = default) => Task.CompletedTask;
+    }
+
+    private sealed class NoOpGetLandlordListingsUseCase : IGetLandlordListingsUseCase
+    {
+        public Task<IReadOnlyList<LandlordListingSummary>> ExecuteAsync(Guid landlordId, CancellationToken cancellationToken = default) =>
+            Task.FromResult<IReadOnlyList<LandlordListingSummary>>([]);
+    }
+
+    private sealed class NoOpGetLandlordListingDetailUseCase : IGetLandlordListingDetailUseCase
+    {
+        public Task<LandlordListingDetail> ExecuteAsync(Guid landlordId, string listingId, CancellationToken cancellationToken = default) =>
+            throw new NotSupportedException();
     }
 }

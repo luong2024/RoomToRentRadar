@@ -9,10 +9,10 @@ using RoomToRentRadar.Core.Interfaces;
 using RoomToRentRadar.Core.Localization;
 using RoomToRentRadar.Core.Models.Authentication;
 using RoomToRentRadar.Views.Authentication;
-using RoomToRentRadar.Views.Home;
 using RoomToRentRadar.Views.Profile;
 using RoomToRentRadar.Views.RoomListings;
-using RoomToRentRadar.Infrastructure.Services;
+using RoomToRentRadar.ViewModels.RoomListings;
+using RoomToRentRadar.Shared.Services;
 using Font = Microsoft.Maui.Font;
 
 namespace RoomToRentRadar
@@ -22,6 +22,8 @@ namespace RoomToRentRadar
         private IAuthenticationSessionService? _sessionService;
         private readonly IRouteGuardService? _routeGuardService;
         private bool _isRedirecting;
+        private bool _isLogoutInProgress;
+        private volatile bool _isSigningOut;
 
         public AppShell() : this(null, null)
         {
@@ -39,18 +41,20 @@ namespace RoomToRentRadar
             Routing.RegisterRoute(AppRoutes.RoomDetail, typeof(RoomToRentRadar.Views.RoomDetails.RoomDetailPage));
             Routing.RegisterRoute(AppRoutes.PhotoViewer, typeof(RoomToRentRadar.Views.RoomGallery.PhotoGalleryViewerPage));
             Routing.RegisterRoute(AppRoutes.PanoramaViewer, typeof(RoomToRentRadar.Views.RoomGallery.Panorama360ViewerPage));
+            Routing.RegisterRoute(AppRoutes.RoomComparison, typeof(RoomToRentRadar.Views.RoomDetails.RoomComparisonPage));
             Routing.RegisterRoute(AppRoutes.RoomDetails, typeof(RoomDetailsPage));
             Routing.RegisterRoute(AppRoutes.CreateListing, typeof(CreateListingPage));
+            Routing.RegisterRoute(AppRoutes.MyListings, typeof(MyListingsPage));
+            Routing.RegisterRoute(AppRoutes.EditListing, typeof(EditListingPage));
 
             if (_sessionService != null)
             {
                 _sessionService.CurrentUserChanged += OnCurrentUserChanged;
             }
-            UpdateProfileVisibility();
+            UpdateAuthVisibility();
         }
 
         public AppShell(
-            HomePage homePage,
             RoomListingsPage roomListingsPage,
             AuthPage authPage,
             ProfilePage profilePage,
@@ -63,7 +67,6 @@ namespace RoomToRentRadar
             _routeGuardService = routeGuardService;
             UpdateAuthVisibility();
 
-            HomeShellContent.Content = homePage;
             RoomListingsShellContent.Content = roomListingsPage;
             AuthShellContent.Content = authPage;
             ProfileShellContent.Content = profilePage;
@@ -71,19 +74,31 @@ namespace RoomToRentRadar
             Routing.RegisterRoute(AppRoutes.RoomDetail, typeof(RoomToRentRadar.Views.RoomDetails.RoomDetailPage));
             Routing.RegisterRoute(AppRoutes.PhotoViewer, typeof(RoomToRentRadar.Views.RoomGallery.PhotoGalleryViewerPage));
             Routing.RegisterRoute(AppRoutes.PanoramaViewer, typeof(RoomToRentRadar.Views.RoomGallery.Panorama360ViewerPage));
+            Routing.RegisterRoute(AppRoutes.RoomComparison, typeof(RoomToRentRadar.Views.RoomDetails.RoomComparisonPage));
             Routing.RegisterRoute(AppRoutes.RoomDetails, typeof(RoomDetailsPage));
             Routing.RegisterRoute(AppRoutes.CreateListing, typeof(CreateListingPage));
+            Routing.RegisterRoute(AppRoutes.MyListings, typeof(MyListingsPage));
+            Routing.RegisterRoute(AppRoutes.EditListing, typeof(EditListingPage));
 
             if (_sessionService != null)
             {
                 _sessionService.CurrentUserChanged += OnCurrentUserChanged;
             }
-            UpdateProfileVisibility();
+            UpdateAuthVisibility();
         }
 
         protected override async void OnNavigating(ShellNavigatingEventArgs args)
         {
             base.OnNavigating(args);
+
+            if (ShouldCancelNavigationForActiveSubmission(
+                CurrentPage,
+                _isRedirecting,
+                _sessionService?.IsAuthenticated ?? true))
+            {
+                args.Cancel();
+                return;
+            }
 
             if (_isRedirecting || _routeGuardService == null || _sessionService == null
                 || args.Source == ShellNavigationSource.Pop || args.Source == ShellNavigationSource.PopToRoot)
@@ -109,7 +124,7 @@ namespace RoomToRentRadar
                 decision = new RouteGuardDecision(
                     RouteAccessStatus.RequiresAuthentication,
                     IsAllowed: false,
-                    RedirectRoute: $"//{AppRoutes.Home}");
+                    RedirectRoute: AppRoutes.Explore);
             }
 
             if (decision.IsAllowed)
@@ -121,7 +136,7 @@ namespace RoomToRentRadar
             args.Cancel();
             deferral.Complete();
 
-            var redirectRoute = decision.RedirectRoute ?? $"//{AppRoutes.Home}";
+            var redirectRoute = decision.RedirectRoute ?? AppRoutes.Explore;
             var alertMessage = decision.AlertMessage;
             var isRoleMismatch = decision.Status == RouteAccessStatus.AccessDeniedRoleMismatch;
 
@@ -137,7 +152,7 @@ namespace RoomToRentRadar
                     _isRedirecting = true;
                     if (Current != null)
                     {
-                        await Current.GoToAsync(redirectRoute);
+                        await ShellNavigationService.NavigateAsync(Current, redirectRoute);
                     }
 
                     if (isRoleMismatch && !string.IsNullOrWhiteSpace(alertMessage))
@@ -165,40 +180,72 @@ namespace RoomToRentRadar
 
         private void OnCurrentUserChanged(object? sender, AuthUser? user)
         {
+            // Capture the owner of the redirect before dispatching the session notification to the UI.
+            var wasSigningOut = _isSigningOut;
             MainThread.BeginInvokeOnMainThread(async () =>
             {
-                UpdateProfileVisibility();
+                UpdateAuthVisibility();
 
-                if (user != null || _routeGuardService == null)
+                if (user != null || _isRedirecting || Current is not { } shell)
                 {
                     return;
                 }
 
-                if (_isRedirecting || Current?.CurrentState?.Location == null)
+                var loginRedirect = GetSessionLossRedirect(
+                    _routeGuardService, shell.CurrentState?.Location?.OriginalString, wasSigningOut || _isSigningOut);
+                if (loginRedirect is null)
                 {
                     return;
                 }
 
-                var currentUri = Current.CurrentState.Location.OriginalString;
-                var accessStatus = _routeGuardService.EvaluateRouteAccess(currentUri, null);
-                if (accessStatus == RouteAccessStatus.RequiresAuthentication)
+                try
                 {
-                    try
-                    {
-                        _isRedirecting = true;
-                        var loginRedirect = RouteGuardService.BuildLoginRedirectRoute(currentUri);
-                        await Current.GoToAsync(loginRedirect);
-                    }
-                    catch
-                    {
-                        // Suppress navigation exceptions on background session teardown
-                    }
-                    finally
-                    {
-                        _isRedirecting = false;
-                    }
+                    _isRedirecting = true;
+                    await shell.GoToAsync(loginRedirect);
+                }
+                catch
+                {
+                    // Suppress navigation exceptions on background session teardown
+                }
+                finally
+                {
+                    _isRedirecting = false;
                 }
             });
+        }
+
+        internal static string? GetSessionLossRedirect(IRouteGuardService? guard, string? currentUri, bool isSigningOut)
+        {
+            if (isSigningOut || guard is null || string.IsNullOrWhiteSpace(currentUri))
+            {
+                return null;
+            }
+
+            return guard.EvaluateRouteAccess(currentUri, null) == RouteAccessStatus.RequiresAuthentication
+                ? guard.BuildLoginRedirectRoute(currentUri)
+                : null;
+        }
+
+        internal static bool ShouldCancelNavigationForActiveSubmission(
+            Page? currentPage,
+            bool isRedirecting,
+            bool isAuthenticated)
+        {
+            var guard = currentPage?.BindingContext as ISubmissionNavigationGuard;
+            return ShouldCancelNavigationForActiveSubmission(guard, isRedirecting, isAuthenticated);
+        }
+
+        internal static bool ShouldCancelNavigationForActiveSubmission(
+            ISubmissionNavigationGuard? guard,
+            bool isRedirecting,
+            bool isAuthenticated)
+        {
+            if (isRedirecting || !isAuthenticated || guard is null)
+            {
+                return false;
+            }
+
+            return guard.ShouldBlockNavigation();
         }
 
         public void ConfigureSession(IAuthenticationSessionService sessionService)
@@ -212,17 +259,15 @@ namespace RoomToRentRadar
 
             _sessionService = sessionService;
             _sessionService.CurrentUserChanged += OnCurrentUserChanged;
-            UpdateProfileVisibility();
+            UpdateAuthVisibility();
         }
 
-        private void UpdateProfileVisibility() => UpdateAuthVisibility();
         private void UpdateAuthVisibility()
         {
             var isAuthenticated = _sessionService?.IsAuthenticated == true;
             if (ProfileShellContent != null)
             {
-                ProfileShellContent.IsVisible = isAuthenticated;
-                Shell.SetFlyoutItemIsVisible(ProfileShellContent, isAuthenticated);
+                Shell.SetFlyoutItemIsVisible(ProfileShellContent, false);
             }
 
             if (AuthFlyoutItem != null)
@@ -244,51 +289,98 @@ namespace RoomToRentRadar
 
             if (CreateListingShellContent != null)
             {
-                var role = _sessionService?.CurrentUser?.Role;
-                var isLandlordOrAdmin = string.Equals(role, UserRoleConstants.Landlord, StringComparison.OrdinalIgnoreCase)
-                                        || string.Equals(role, UserRoleConstants.Admin, StringComparison.OrdinalIgnoreCase);
-                CreateListingShellContent.IsVisible = isLandlordOrAdmin;
-                Shell.SetFlyoutItemIsVisible(CreateListingShellContent, isLandlordOrAdmin);
+                var canAccessCreateListing = _routeGuardService != null &&
+                    _routeGuardService.EvaluateRouteAccess(AppRoutes.CreateListing, _sessionService?.CurrentUser) == RouteAccessStatus.Allowed;
+                CreateListingShellContent.IsVisible = canAccessCreateListing;
+                Shell.SetFlyoutItemIsVisible(CreateListingShellContent, canAccessCreateListing);
+            }
+
+            if (MyListingsShellContent != null)
+            {
+                var canAccessMyListings = _routeGuardService != null &&
+                    _routeGuardService.EvaluateRouteAccess(AppRoutes.MyListings, _sessionService?.CurrentUser) == RouteAccessStatus.Allowed;
+                MyListingsShellContent.IsVisible = canAccessMyListings;
+                Shell.SetFlyoutItemIsVisible(MyListingsShellContent, canAccessMyListings);
             }
         }
 
-        private async void OnLogoutMenuItemClicked(object? sender, EventArgs e)
+        internal Task OpenAccountAsync() =>
+            NavigateProtectedTabAsync($"//{AppRoutes.Profile}");
+
+        internal Task OpenManageRoomsAsync() =>
+            NavigateProtectedTabAsync("//my-listings");
+
+        private async Task NavigateProtectedTabAsync(string route)
         {
-            FlyoutIsPresented = false;
-
-            bool shouldLogout = false;
-            try
-            {
-                var popup = new LogoutConfirmationPopup();
-                var targetPage = CurrentPage ?? (Page)this;
-                targetPage.ShowPopup(popup);
-                shouldLogout = await popup.WaitForDecisionAsync();
-            }
-            catch
-            {
-                var confirmTitle = LocalizationResourceManager.Instance["Logout_Confirm_Title"] ?? "Log Out";
-                var confirmMessage = LocalizationResourceManager.Instance["Logout_Confirm_Message"] ?? "Are you sure you want to log out?";
-                var confirmYes = LocalizationResourceManager.Instance["Logout_Confirm_Yes"] ?? "Log Out";
-                var confirmNo = LocalizationResourceManager.Instance["Logout_Confirm_No"] ?? "Cancel";
-
-                var page = CurrentPage ?? this;
-                shouldLogout = await page.DisplayAlertAsync(confirmTitle, confirmMessage, confirmYes, confirmNo);
-            }
-
-            if (!shouldLogout)
+            if (_routeGuardService is null)
             {
                 return;
             }
 
-            if (_sessionService != null)
+            // Guard protected top-level routes through RouteGuardService so unauthenticated taps redirect to login cleanly.
+            var decision = await _routeGuardService.InterceptNavigationAsync(route);
+            var target = decision.IsAllowed ? route : decision.RedirectRoute;
+            if (target is not null)
             {
-                await _sessionService.LogoutAsync();
+                await ShellNavigationService.NavigateAsync(this, target);
+            }
+        }
+
+        private async void OnLogoutMenuItemClicked(object? sender, EventArgs e) => await RequestLogoutAsync();
+
+        internal async Task RequestLogoutAsync()
+        {
+            if (ShouldCancelNavigationForActiveSubmission(
+                CurrentPage,
+                _isRedirecting,
+                _sessionService?.IsAuthenticated ?? true))
+            {
+                FlyoutIsPresented = false;
+                return;
             }
 
-            await GoToAsync($"//{AppRoutes.Home}");
+            if (_isLogoutInProgress || _sessionService is not { IsAuthenticated: true } session)
+            {
+                return;
+            }
 
-            var successMsg = LocalizationResourceManager.Instance["Logout_Success"] ?? "Logged out successfully";
-            await DisplayToastAsync(successMsg);
+            _isLogoutInProgress = true;
+            try
+            {
+                FlyoutIsPresented = false;
+                if (!await ConfirmLogoutAsync(CurrentPage ?? this) || !session.IsAuthenticated)
+                {
+                    return;
+                }
+
+                _isSigningOut = true;
+                await session.LogoutAsync();
+                await ShellNavigationService.NavigateAsync(this, AppRoutes.Explore);
+
+                var successMsg = LocalizationResourceManager.Instance["Logout_Success"];
+                await DisplayToastAsync(successMsg);
+            }
+            finally
+            {
+                _isSigningOut = false;
+                _isLogoutInProgress = false;
+            }
+        }
+
+        private static async Task<bool> ConfirmLogoutAsync(Page page)
+        {
+            try
+            {
+                var popup = new LogoutConfirmationPopup();
+                await page.ShowPopupAsync(popup);
+                return await popup.WaitForDecisionAsync();
+            }
+            catch
+            {
+                var strings = LocalizationResourceManager.Instance;
+                return await page.DisplayAlertAsync(strings["Logout_Confirm_Title"], strings["Logout_Confirm_Message"],
+                    strings["Logout_Confirm_Yes"], strings["Logout_Confirm_No"]);
+            }
         }
 
         public void UpdateDesktopPaneCompactState(bool isCompact)

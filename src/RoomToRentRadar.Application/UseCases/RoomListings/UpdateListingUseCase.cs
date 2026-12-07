@@ -65,6 +65,14 @@ public sealed class UpdateListingUseCase : IUpdateListingUseCase
             if (finalUrls.Count < 3) throw new RequestValidationException("photos", "The listing must have at least three valid photos after the update.");
 
             updated = CopyRoom(existing);
+            if (!string.IsNullOrWhiteSpace(request.CampusId))
+            {
+                updated.CampusId = request.CampusId.Trim();
+            }
+            else if (string.IsNullOrWhiteSpace(updated.CampusId))
+            {
+                updated.CampusId = ListingRequestValidator.DefaultCampusId;
+            }
             updated.Title = request.Title!.Trim();
             updated.Address = request.Address!.Trim();
             updated.Price = request.MonthlyRentVnd;
@@ -74,9 +82,7 @@ public sealed class UpdateListingUseCase : IUpdateListingUseCase
             updated.Description = request.Description?.Trim() ?? string.Empty;
             updated.ImageUrls = finalUrls;
             updated.ThumbnailUrl = finalUrls.FirstOrDefault();
-            updated.Status = RoomStatus.Pending;
-            updated.IsVerified = false;
-            updated.LastUpdatedDate = DateTime.UtcNow;
+            updated.ResetModerationForResubmission(DateTimeOffset.UtcNow);
             await _roomRepository.UpdateAsync(updated, locationUpdate, cancellationToken);
         }
         catch
@@ -100,6 +106,7 @@ public sealed class UpdateListingUseCase : IUpdateListingUseCase
     private static Room CopyRoom(Room room) => new()
     {
         Id = room.Id,
+        CampusId = room.CampusId,
         LandlordId = room.LandlordId,
         Title = room.Title,
         Description = room.Description,
@@ -110,6 +117,10 @@ public sealed class UpdateListingUseCase : IUpdateListingUseCase
         ImageUrls = room.ImageUrls.ToList(),
         IsVerified = room.IsVerified,
         Status = room.Status,
+        ModerationStatus = room.ModerationStatus,
+        ModeratedBy = room.ModeratedBy,
+        ModeratedAt = room.ModeratedAt,
+        RejectionReason = room.RejectionReason,
         Deposit = room.Deposit,
         RoomType = room.RoomType,
         ConcurrencyToken = room.ConcurrencyToken,

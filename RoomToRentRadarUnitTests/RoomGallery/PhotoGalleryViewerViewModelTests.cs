@@ -5,6 +5,7 @@ using RoomToRentRadar.Core.Interfaces;
 using RoomToRentRadar.Models.RoomGallery;
 using RoomToRentRadar.Services.RoomDetails;
 using RoomToRentRadar.Services.RoomGallery;
+using RoomToRentRadar.Services.RoomListings;
 using RoomToRentRadar.ViewModels.RoomDetails;
 using RoomToRentRadar.ViewModels.RoomGallery;
 
@@ -84,6 +85,8 @@ public class PhotoGalleryViewerViewModelTests
         services.AddSingleton(Mock.Of<IRoomDetailService>());
         services.AddSingleton(Mock.Of<IErrorHandler>());
         services.AddSingleton(Mock.Of<IAuthenticationSessionService>());
+        services.AddSingleton(Mock.Of<IFavouritesCoordinator>());
+        services.AddSingleton(Mock.Of<IFavouriteIdsReader>());
         services.AddTransient<RoomGalleryViewModel>();
         services.AddTransient<PhotoGalleryViewerViewModel>();
         services.AddTransient<Panorama360ViewerViewModel>();

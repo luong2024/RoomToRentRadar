@@ -85,8 +85,8 @@ public class CreateListingService : ICreateListingService
                         return Failure("ListingSubmit_InvalidPhoto");
                     }
 
-                    var contentType = string.IsNullOrWhiteSpace(photo.ContentType) ? "image/jpeg" : photo.ContentType;
                     var fileName = string.IsNullOrWhiteSpace(photo.FileName) ? $"photo_{i}.jpg" : photo.FileName;
+                    var contentType = ListingPhotoItem.ResolveContentType(photo.ContentType, fileName);
                     var streamContent = new StreamContent(stream);
                     try
                     {

@@ -9,9 +9,16 @@ public static class AppRoutes
     public const string RoomDetail = "room-detail";
     public const string PhotoViewer = "room-photo-viewer";
     public const string PanoramaViewer = "room-360-viewer";
+    public const string RoomComparison = "room-comparison";
     public const string RoomListings = "rooms";
+    public const string RoomListingsTabQueryKey = "bottomTab";
+    public const string ExploreTab = "explore";
+    public const string FavoritesTab = "favorites";
+    public const string Explore = $"//{RoomListings}?{RoomListingsTabQueryKey}={ExploreTab}";
     public const string MapSearch = "map";
     public const string CreateListing = "rooms/create";
+    public const string MyListings = "rooms/my";
+    public const string EditListing = "edit-listing";
     public const string RoomDetails = "rooms/details";
     public const string Booking = "booking";
     public const string RoommateMatching = "roommates";

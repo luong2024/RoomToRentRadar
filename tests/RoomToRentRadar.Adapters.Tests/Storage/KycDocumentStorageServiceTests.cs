@@ -7,6 +7,7 @@ using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.FileProviders;
 using Microsoft.Extensions.Hosting;
 using RoomToRentRadar.Adapters.Outbound.Storage;
+using Moq;
 
 namespace RoomToRentRadar.Adapters.Tests.Storage;
 
@@ -655,6 +656,55 @@ public class KycDocumentStorageServiceTests
             await service.ValidateUploadedDocumentAsync(userId, upload.BlobName));
 
         Assert.That(ex!.Message, Does.Contain("JPEG").And.Contain("missing scan header (SOS)").Or.Contain("truncated"));
+    }
+
+    [Test]
+    public void ValidateUploadedDocumentAsync_OversizeAzureBlob_DeletesWithoutDownloading()
+    {
+        var response = Mock.Of<Response>();
+        var properties = BlobsModelFactory.BlobProperties(contentLength: 5 * 1024 * 1024 + 1, contentType: "image/jpeg");
+        var blob = new Mock<BlobClient>();
+        blob.Setup(x => x.GetPropertiesAsync(It.IsAny<BlobRequestConditions?>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync(Response.FromValue(properties, response));
+        blob.Setup(x => x.DeleteIfExistsAsync(It.IsAny<DeleteSnapshotsOption>(), It.IsAny<BlobRequestConditions?>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync(Response.FromValue(true, response));
+        var service = new KycDocumentStorageService(new ConfigurationBuilder().Build(),
+            new TestHostEnvironment("Development"), blobContainerClient: new FakeThrowingBlobContainerClient(blob.Object));
+        var userId = Guid.NewGuid();
+        var blobName = $"staging/{userId:D}/front/{Guid.NewGuid():N}.jpg";
+
+        var error = Assert.ThrowsAsync<InvalidOperationException>(async () =>
+            await service.ValidateUploadedDocumentAsync(userId, blobName));
+
+        Assert.That(error!.Message, Does.Contain("maximum allowed limit"));
+        blob.Verify(x => x.DownloadToAsync(It.IsAny<Stream>(), It.IsAny<CancellationToken>()), Times.Never);
+        blob.Verify(x => x.DeleteIfExistsAsync(It.IsAny<DeleteSnapshotsOption>(), It.IsAny<BlobRequestConditions?>(), It.IsAny<CancellationToken>()), Times.Once);
+    }
+
+    [Test]
+    public async Task ValidateUploadedDocumentAsync_ValidAzureBlob_ReadsAndValidatesContents()
+    {
+        var bytes = KycDocumentStorageService.CreateMinimalImage("image/jpeg");
+        var response = Mock.Of<Response>();
+        var properties = BlobsModelFactory.BlobProperties(contentLength: bytes.Length, contentType: "image/jpeg");
+        var blob = new Mock<BlobClient>();
+        blob.Setup(x => x.GetPropertiesAsync(It.IsAny<BlobRequestConditions?>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync(Response.FromValue(properties, response));
+        blob.Setup(x => x.DownloadToAsync(It.IsAny<Stream>(), It.IsAny<CancellationToken>()))
+            .Returns<Stream, CancellationToken>((stream, _) =>
+            {
+                stream.Write(bytes);
+                return Task.FromResult(response);
+            });
+        var container = new FakeThrowingBlobContainerClient(blob.Object);
+        var service = new KycDocumentStorageService(new ConfigurationBuilder().Build(),
+            new TestHostEnvironment("Development"), blobContainerClient: container);
+        var userId = Guid.NewGuid();
+        var blobName = $"staging/{userId:D}/front/{Guid.NewGuid():N}.jpg";
+
+        await service.ValidateUploadedDocumentAsync(userId, blobName);
+
+        blob.Verify(x => x.DownloadToAsync(It.IsAny<Stream>(), It.IsAny<CancellationToken>()), Times.Once);
     }
 
     [Test]

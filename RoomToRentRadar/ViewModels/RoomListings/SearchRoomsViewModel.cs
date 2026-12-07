@@ -2,6 +2,7 @@ using System.Collections.ObjectModel;
 using System.Globalization;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
+using RoomToRentRadar.Core.Constants;
 using RoomToRentRadar.Core.Localization;
 using RoomToRentRadar.Models.RoomListings;
 using RoomToRentRadar.Services.RoomListings;
@@ -13,10 +14,16 @@ namespace RoomToRentRadar.ViewModels.RoomListings;
 /// </summary>
 public abstract partial class SearchRoomsViewModel : ObservableObject
 {
+    private const string AllRoomTypes = "all";
+    private const string PriceFilterKey = "Price";
+    private const string AreaFilterKey = "Area";
+    private const string DistanceFilterKey = "Distance";
+    private const string RoomTypeFilterKey = "RoomType";
+
     protected static readonly CultureInfo ViCulture = new("vi-VN");
     public const double DefaultRadiusKm = 5.0;
-    public const double IctuLatitude = 21.5852;
-    public const double IctuLongitude = 105.8073;
+    public const double IctuLatitude = CampusLocation.IctuLatitude;
+    public const double IctuLongitude = CampusLocation.IctuLongitude;
 
     protected readonly IRoomListingsService RoomListingsService;
     private bool _isUpdatingPricePreset;
@@ -111,7 +118,7 @@ public abstract partial class SearchRoomsViewModel : ObservableObject
 
     // --- Room Type Filter ---
     [ObservableProperty]
-    public partial string SelectedRoomType { get; set; } = "all";
+    public partial string SelectedRoomType { get; set; } = AllRoomTypes;
 
     public bool IsPriceUnder1MSelected =>
         string.Equals(SelectedPricePreset, "under1m", StringComparison.OrdinalIgnoreCase);
@@ -124,7 +131,7 @@ public abstract partial class SearchRoomsViewModel : ObservableObject
 
     public bool IsAllRoomTypeSelected =>
         string.IsNullOrWhiteSpace(SelectedRoomType) ||
-        string.Equals(SelectedRoomType, "all", StringComparison.OrdinalIgnoreCase);
+        string.Equals(SelectedRoomType, AllRoomTypes, StringComparison.OrdinalIgnoreCase);
 
     public bool IsPrivateRoomSelected =>
         string.Equals(SelectedRoomType, "private", StringComparison.OrdinalIgnoreCase);
@@ -355,7 +362,7 @@ public abstract partial class SearchRoomsViewModel : ObservableObject
     public void SelectRoomType(string? roomType)
     {
         SelectedRoomType = string.IsNullOrWhiteSpace(roomType)
-            ? "all"
+            ? AllRoomTypes
             : roomType.Trim().ToLowerInvariant();
     }
 
@@ -375,28 +382,13 @@ public abstract partial class SearchRoomsViewModel : ObservableObject
     [RelayCommand]
     public virtual async Task ResetFiltersAsync()
     {
-        _isUpdatingPricePreset = true;
-        try
-        {
-            FilterMinPriceText = string.Empty;
-            FilterMaxPriceText = string.Empty;
-            MinPrice = null;
-            MaxPrice = null;
-            SelectedPricePreset = string.Empty;
-        }
-        finally
-        {
-            _isUpdatingPricePreset = false;
-        }
+        ResetPriceFilter();
 
-        FilterMinAreaText = string.Empty;
-        FilterMaxAreaText = string.Empty;
-        MinArea = null;
-        MaxArea = null;
+        ResetAreaFilter();
 
         IsDistanceFilterActive = false;
         RadiusInKm = DefaultRadiusKm;
-        SelectedRoomType = "all";
+        SelectedRoomType = AllRoomTypes;
 
         HasPriceError = false;
         PriceErrorMessage = string.Empty;
@@ -421,36 +413,21 @@ public abstract partial class SearchRoomsViewModel : ObservableObject
 
         switch (item.Key)
         {
-            case "Price":
-                _isUpdatingPricePreset = true;
-                try
-                {
-                    FilterMinPriceText = string.Empty;
-                    FilterMaxPriceText = string.Empty;
-                    MinPrice = null;
-                    MaxPrice = null;
-                    SelectedPricePreset = string.Empty;
-                }
-                finally
-                {
-                    _isUpdatingPricePreset = false;
-                }
+            case PriceFilterKey:
+                ResetPriceFilter();
                 break;
 
-            case "Area":
-                FilterMinAreaText = string.Empty;
-                FilterMaxAreaText = string.Empty;
-                MinArea = null;
-                MaxArea = null;
+            case AreaFilterKey:
+                ResetAreaFilter();
                 break;
 
-            case "Distance":
+            case DistanceFilterKey:
                 IsDistanceFilterActive = false;
                 RadiusInKm = DefaultRadiusKm;
                 break;
 
-            case "RoomType":
-                SelectedRoomType = "all";
+            case RoomTypeFilterKey:
+                SelectedRoomType = AllRoomTypes;
                 break;
 
             default:
@@ -460,6 +437,31 @@ public abstract partial class SearchRoomsViewModel : ObservableObject
 
         ValidateFilters();
         await ExecuteSearchAsync();
+    }
+
+    private void ResetPriceFilter()
+    {
+        _isUpdatingPricePreset = true;
+        try
+        {
+            FilterMinPriceText = string.Empty;
+            FilterMaxPriceText = string.Empty;
+            MinPrice = null;
+            MaxPrice = null;
+            SelectedPricePreset = string.Empty;
+        }
+        finally
+        {
+            _isUpdatingPricePreset = false;
+        }
+    }
+
+    private void ResetAreaFilter()
+    {
+        FilterMinAreaText = string.Empty;
+        FilterMaxAreaText = string.Empty;
+        MinArea = null;
+        MaxArea = null;
     }
 
     protected virtual void OnFilterRemoved(string key)
@@ -482,7 +484,7 @@ public abstract partial class SearchRoomsViewModel : ObservableObject
             MaxPrice = MaxPrice,
             MinArea = MinArea,
             MaxArea = MaxArea,
-            RoomType = string.Equals(SelectedRoomType, "all", StringComparison.OrdinalIgnoreCase) ? null : SelectedRoomType,
+            RoomType = string.Equals(SelectedRoomType, AllRoomTypes, StringComparison.OrdinalIgnoreCase) ? null : SelectedRoomType,
             RadiusInKm = (IsDistanceFilterActive && RadiusInKm > 0) ? RadiusInKm : null,
             Latitude = hasActiveDistance ? IctuLatitude : null,
             Longitude = hasActiveDistance ? IctuLongitude : null,
@@ -498,7 +500,14 @@ public abstract partial class SearchRoomsViewModel : ObservableObject
     {
         ActiveFilters.Clear();
 
-        // 1. Price tag
+        AddPriceFilterChip();
+        AddAreaFilterChip();
+        AddDistanceFilterChip();
+        AddRoomTypeFilterChip();
+    }
+
+    private void AddPriceFilterChip()
+    {
         if (MinPrice.HasValue || MaxPrice.HasValue)
         {
             string priceText;
@@ -517,13 +526,15 @@ public abstract partial class SearchRoomsViewModel : ObservableObject
 
             ActiveFilters.Add(new ActiveFilterItem
             {
-                Key = "Price",
+                Key = PriceFilterKey,
                 DisplayText = priceText,
                 FilterType = "price"
             });
         }
+    }
 
-        // 2. Area tag
+    private void AddAreaFilterChip()
+    {
         if (MinArea.HasValue || MaxArea.HasValue)
         {
             string areaText;
@@ -542,26 +553,30 @@ public abstract partial class SearchRoomsViewModel : ObservableObject
 
             ActiveFilters.Add(new ActiveFilterItem
             {
-                Key = "Area",
+                Key = AreaFilterKey,
                 DisplayText = areaText,
                 FilterType = "area"
             });
         }
+    }
 
-        // 3. Distance tag (only if distance filter is active)
+    private void AddDistanceFilterChip()
+    {
         if (IsDistanceFilterActive && RadiusInKm > 0)
         {
             ActiveFilters.Add(new ActiveFilterItem
             {
-                Key = "Distance",
+                Key = DistanceFilterKey,
                 DisplayText = $"≤ {RadiusInKm:0.#} km",
                 FilterType = "distance"
             });
         }
+    }
 
-        // 4. Room type tag
+    private void AddRoomTypeFilterChip()
+    {
         if (!string.IsNullOrWhiteSpace(SelectedRoomType) &&
-            !string.Equals(SelectedRoomType, "all", StringComparison.OrdinalIgnoreCase))
+            !string.Equals(SelectedRoomType, AllRoomTypes, StringComparison.OrdinalIgnoreCase))
         {
             var roomTypeText = SelectedRoomType switch
             {
@@ -573,7 +588,7 @@ public abstract partial class SearchRoomsViewModel : ObservableObject
 
             ActiveFilters.Add(new ActiveFilterItem
             {
-                Key = "RoomType",
+                Key = RoomTypeFilterKey,
                 DisplayText = roomTypeText,
                 FilterType = "roomType"
             });

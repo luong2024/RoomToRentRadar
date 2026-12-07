@@ -34,7 +34,17 @@ public sealed class CosmosDbOptions
 
     public string FavouritesContainerName { get; set; } = "Favourites";
 
+    public string HouseRulesContainerName { get; set; } = "RoomHouseRules";
+
+    public string ListingReportsContainerName { get; set; } = "ListingReports";
+
     public string RoomPhotosContainerName { get; set; } = "RoomPhotos";
+
+    public string ChatContainerName { get; set; } = "Chat";
+
+    public string SavedSearchesContainerName { get; set; } = "SavedSearches";
+
+    public string SavedSearchAlertsContainerName { get; set; } = "SavedSearchAlerts";
 
     private string _roomsContainerName = "Rooms";
     private string? _containerName;

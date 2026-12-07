@@ -23,6 +23,46 @@ public class CosmosRoomRepositoryTests
         _repository = new CosmosRoomRepository(_containerMock.Object);
     }
 
+    [TestCase("distance_asc", 0)]
+    [TestCase("distance_desc", 4)]
+    public async Task DistancePage_ReadsOnlySelectedFullDocuments(string sort, int latitude)
+    {
+        var rows = Enumerable.Range(0, 250).Reverse().Select(i => new RoomDocument
+        {
+            Id = $"room-{i:D3}", Latitude = i % 5, Longitude = 0
+        }).ToArray();
+        var expected = rows.Where(row => row.Latitude == latitude).Select(row => row.Id)
+            .Order(StringComparer.Ordinal).Skip(10).Take(10).ToArray();
+        _containerMock.Setup(c => c.GetItemQueryIterator<int>(It.IsAny<QueryDefinition>(), null, It.IsAny<QueryRequestOptions>()))
+            .Returns(Feed(new[] { rows.Length }));
+        _containerMock.Setup(c => c.GetItemQueryIterator<RoomDocument>(
+            It.Is<QueryDefinition>(q => q.QueryText.StartsWith("SELECT c.id, c.latitude, c.longitude") && !q.QueryText.Contains('*')), null, null))
+            .Returns(Feed(rows));
+        _containerMock.Setup(c => c.GetItemQueryIterator<RoomDocument>(
+            It.Is<QueryDefinition>(q => q.QueryText.StartsWith("SELECT * FROM c WHERE ARRAY_CONTAINS(@ids, c.id)")), null, It.IsAny<QueryRequestOptions>()))
+            .Returns((QueryDefinition q, string _, QueryRequestOptions options) =>
+            {
+                var ids = (string[])q.GetQueryParameters().Single(p => p.Name == "@ids").Value;
+                Assert.That(ids, Is.EqualTo(expected));
+                return Feed(rows.Where(row => ids.Contains(row.Id)).ToArray());
+            });
+
+        var query = new SearchRoomsQuery(latitude: 0, longitude: 0, sortBy: sort, pageNumber: 2, pageSize: 10);
+        var page = await _repository.SearchAsync(query);
+        Assert.That(page.TotalCount, Is.EqualTo(250));
+        Assert.That(page.Items.Select(room => room.Id), Is.EqualTo(expected));
+    }
+
+    private static FeedIterator<T> Feed<T>(T[] items)
+    {
+        var response = new Mock<FeedResponse<T>>();
+        response.Setup(r => r.GetEnumerator()).Returns(() => ((IEnumerable<T>)items).GetEnumerator());
+        var iterator = new Mock<FeedIterator<T>>();
+        iterator.SetupSequence(i => i.HasMoreResults).Returns(true).Returns(false);
+        iterator.Setup(i => i.ReadNextAsync(It.IsAny<CancellationToken>())).ReturnsAsync(response.Object);
+        return iterator.Object;
+    }
+
     [Test]
     public async Task CreateAsync_ShouldPersistRoomThroughRoomDocumentWithGeoJsonLocation()
     {
@@ -324,6 +364,49 @@ public class CosmosRoomRepositoryTests
             Assert.That(merged.LastUpdatedDate, Is.EqualTo(new DateTime(2026, 11, 18, 9, 30, 0, DateTimeKind.Utc)));
             Assert.That(merged.ImageUrls, Is.EqualTo(["https://images.example/gallery-1.jpg", "https://images.example/gallery-2.jpg"]));
         });
+    }
+
+    [Test]
+    public void MergeListingFields_WhenExistingDetailLacksLandlordId_BackfillsFromListing()
+    {
+        var landlordId = Guid.NewGuid();
+        var existing = new RoomDocument
+        {
+            Id = "room-legacy-1",
+            LandlordId = null
+        };
+        var listing = new RoomListingDocument
+        {
+            Id = "room-legacy-1",
+            LandlordId = landlordId,
+            CreatedAtUtc = DateTime.UtcNow
+        };
+
+        var merged = RoomDocument.MergeListingFields(listing, existing);
+
+        Assert.That(merged.LandlordId, Is.EqualTo(landlordId));
+    }
+
+    [Test]
+    public void MergeListingFields_WhenExistingDetailHasLandlordId_PreservesExistingLandlordId()
+    {
+        var existingLandlordId = Guid.NewGuid();
+        var listingLandlordId = Guid.NewGuid();
+        var existing = new RoomDocument
+        {
+            Id = "room-detail-2",
+            LandlordId = existingLandlordId
+        };
+        var listing = new RoomListingDocument
+        {
+            Id = "room-detail-2",
+            LandlordId = listingLandlordId,
+            CreatedAtUtc = DateTime.UtcNow
+        };
+
+        var merged = RoomDocument.MergeListingFields(listing, existing);
+
+        Assert.That(merged.LandlordId, Is.EqualTo(existingLandlordId));
     }
 
     [Test]

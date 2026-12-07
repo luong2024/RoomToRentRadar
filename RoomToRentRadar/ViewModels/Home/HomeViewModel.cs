@@ -9,11 +9,11 @@ namespace RoomToRentRadar.ViewModels.Home;
 public partial class HomeViewModel : ObservableObject
 {
     private readonly INavigationService _navigationService;
-    private readonly IAuthenticationSessionService? _sessionService;
+    private readonly IAuthSessionState? _sessionService;
 
     public HomeViewModel(
         INavigationService navigationService,
-        IAuthenticationSessionService? sessionService = null)
+        IAuthSessionState? sessionService = null)
     {
         ArgumentNullException.ThrowIfNull(navigationService);
 
@@ -87,8 +87,9 @@ public partial class HomeViewModel : ObservableObject
     }
 
     [RelayCommand]
-    public void OpenProfile()
+    public async Task OpenProfile()
     {
+        await NavigateToRouteAsync($"//{AppRoutes.Profile}");
     }
 
     [RelayCommand]

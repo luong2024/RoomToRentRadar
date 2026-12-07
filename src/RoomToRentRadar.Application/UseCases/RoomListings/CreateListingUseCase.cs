@@ -4,6 +4,7 @@ using RoomToRentRadar.Application.Exceptions;
 using RoomToRentRadar.Application.Ports.Inbound;
 using RoomToRentRadar.Application.Ports.Outbound;
 using RoomToRentRadar.Domain.Entities;
+using RoomToRentRadar.Domain.Enums;
 using RoomToRentRadar.Domain.Exceptions;
 using RoomToRentRadar.Domain.ValueObjects;
 
@@ -47,6 +48,8 @@ public sealed class CreateListingUseCase : ICreateListingUseCase
 
 internal static class ListingRequestValidator
 {
+    public const string DefaultCampusId = "campus-ictu";
+
     private static readonly HashSet<string> RoomTypes = new(StringComparer.Ordinal)
     {
         "BoardingRoom", "MiniApartment", "WholeHouse", "Dormitory"
@@ -84,9 +87,13 @@ internal static class ListingRequestValidator
         string id, Guid ownerId, ListingWriteRequest request, IReadOnlyList<string> imageUrls, GeoLocation? location)
     {
         var now = DateTime.UtcNow;
+        var campusId = string.IsNullOrWhiteSpace(request.CampusId)
+            ? DefaultCampusId
+            : request.CampusId.Trim();
         var room = new Room
         {
             Id = id,
+            CampusId = campusId,
             LandlordId = ownerId,
             Title = request.Title!.Trim(),
             Address = request.Address!.Trim(),
@@ -98,7 +105,8 @@ internal static class ListingRequestValidator
             ImageUrls = imageUrls.ToList(),
             ThumbnailUrl = imageUrls.FirstOrDefault(),
             IsVerified = false,
-            Status = RoomStatus.Pending,
+            Status = RoomToRentRadar.Domain.Entities.RoomStatus.Pending,
+            ModerationStatus = ModerationStatus.Pending,
             CreatedAt = now,
             LastUpdatedDate = now
         };

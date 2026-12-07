@@ -7,10 +7,11 @@ using RoomToRentRadar.Models.MapSearch;
 using RoomToRentRadar.Models.RoomListings;
 using RoomToRentRadar.Resources.Strings;
 using RoomToRentRadar.Services.RoomListings;
+using RoomToRentRadar.Shared.Services;
 
 namespace RoomToRentRadar.ViewModels.RoomListings;
 
-public partial class CreateListingViewModel : ObservableObject
+public partial class CreateListingViewModel : ObservableObject, ISubmissionNavigationGuard
 {
     private static readonly CultureInfo ViCulture = new("vi-VN");
     public const long MaxPhotoSizeBytes = 10 * 1024 * 1024; // 10 MB per BR-MED-02
@@ -22,6 +23,7 @@ public partial class CreateListingViewModel : ObservableObject
     private readonly IAuthenticationSessionService? _sessionService;
     private GeoCoordinate? _confirmedLocation;
     private long? _locationSessionEpoch;
+    private long? _submissionSessionEpoch;
     private bool _isConfirmedLocationSaved;
     private bool _isPickingLocation;
 
@@ -44,6 +46,8 @@ public partial class CreateListingViewModel : ObservableObject
     public ObservableCollection<ListingPhotoItem> Photos { get; }
 
     public Func<Task>? NavigationBackHandler { get; set; }
+
+    public Func<string, string, bool, Task>? ResultPopupHandler { get; set; }
 
     internal Func<GeoCoordinate?, Task<ListingLocationPickerResult>>? LocationPickerHandler { get; set; }
 
@@ -389,12 +393,18 @@ public partial class CreateListingViewModel : ObservableObject
         {
             HasError = true;
             ErrorMessage = "Vui lòng kiểm tra lại các trường thông tin có đánh dấu lỗi.";
+            await ShowResultPopupAsync(
+                "Check Listing Details",
+                "Please review and fix the highlighted fields before submitting.",
+                isSuccess: false);
             return;
         }
 
         var sessionEpoch = _sessionService?.SessionEpoch;
+        var shouldNavigateBack = false;
         try
         {
+            _submissionSessionEpoch = sessionEpoch;
             IsSubmitting = true;
 
             TryParsePrice(PriceText, out var price);
@@ -434,6 +444,11 @@ public partial class CreateListingViewModel : ObservableObject
 
                 IsSuccess = true;
                 SuccessMessage = "Tin đăng của bạn đã được gửi thành công và đang chờ quản trị viên duyệt!";
+                await ShowResultPopupAsync(
+                    "Listing Submitted!",
+                    "Your rental listing has been submitted successfully and is now pending moderation review.",
+                    isSuccess: true);
+                shouldNavigateBack = true;
             }
             else
             {
@@ -442,6 +457,7 @@ public partial class CreateListingViewModel : ObservableObject
                 ErrorMessage = result.HasLocationError
                     ? AppResources.GetString("ListingSubmit_InvalidForm")
                     : result.ErrorMessage ?? AppResources.GetString("ListingSubmit_Unconfirmed");
+                await ShowResultPopupAsync("Submission Failed", ErrorMessage, isSuccess: false);
             }
         }
         catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
@@ -454,18 +470,45 @@ public partial class CreateListingViewModel : ObservableObject
             {
                 HasError = true;
                 ErrorMessage = AppResources.GetString("ListingSubmit_Unconfirmed");
+                await ShowResultPopupAsync("Submission Failed", ErrorMessage, isSuccess: false);
             }
         }
         finally
         {
             IsSubmitting = false;
+            _submissionSessionEpoch = null;
         }
+
+        if (shouldNavigateBack)
+        {
+            await GoBackAsync();
+        }
+    }
+
+    public bool ShouldBlockNavigation(bool isForcedSessionRedirect = false)
+    {
+        if (isForcedSessionRedirect)
+        {
+            return false;
+        }
+
+        if (_sessionService is { IsAuthenticated: false })
+        {
+            return false;
+        }
+
+        if (IsSubmitting && _sessionService is not null && _submissionSessionEpoch != _sessionService.SessionEpoch)
+        {
+            return false;
+        }
+
+        return IsSubmitting || _isPickingLocation;
     }
 
     [RelayCommand]
     public async Task GoBackAsync()
     {
-        if (_isPickingLocation) return;
+        if (ShouldBlockNavigation()) return;
 
         if (NavigationBackHandler != null)
         {
@@ -473,20 +516,20 @@ public partial class CreateListingViewModel : ObservableObject
             return;
         }
 
-        if (Shell.Current != null)
+        if (Shell.Current is { } shell)
         {
-            if (Shell.Current.Navigation?.NavigationStack?.Count > 1)
+            if (shell.Navigation?.NavigationStack?.Count > 1)
             {
                 try
                 {
-                    await Shell.Current.Navigation.PopAsync();
+                    await shell.Navigation.PopAsync();
                     return;
                 }
                 catch
                 {
                     try
                     {
-                        await Shell.Current.GoToAsync("..");
+                        await shell.GoToAsync("..");
                         return;
                     }
                     catch
@@ -498,14 +541,19 @@ public partial class CreateListingViewModel : ObservableObject
 
             try
             {
-                await Shell.Current.GoToAsync($"//{Core.Constants.AppRoutes.RoomListings}");
+                await shell.GoToAsync($"//{Core.Constants.AppRoutes.RoomListings}");
             }
             catch
             {
-                await Shell.Current.GoToAsync($"//{Core.Constants.AppRoutes.Home}");
+                await ShellNavigationService.NavigateAsync(shell, Core.Constants.AppRoutes.Explore);
             }
         }
     }
+
+    private Task ShowResultPopupAsync(string title, string message, bool isSuccess) =>
+        ResultPopupHandler is { } handler
+            ? handler(title, message, isSuccess)
+            : Task.CompletedTask;
 
     public bool ValidateForm()
     {

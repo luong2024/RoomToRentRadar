@@ -376,6 +376,30 @@ public class AuthenticationSessionServiceLogoutTests
         });
     }
 
+    [Test]
+    public async Task LogoutAsync_WhenCancellationTokenIsCancelledMidRequest_ShouldStillClearLocalSession()
+    {
+        var user = new AuthUser(Guid.NewGuid(), "cancelled.logout@test.com", "STUDENT", "LOCAL", true);
+        await _service.SaveSessionAsync("access-token", "refresh-token", user);
+
+        using var cts = new CancellationTokenSource();
+        _authPort.ThrowOnLogout = new OperationCanceledException(cts.Token);
+        cts.Cancel();
+
+        var result = await _service.LogoutAsync(cts.Token);
+
+        Assert.Multiple(async () =>
+        {
+            Assert.That(result.LocalSessionCleared, Is.True);
+            Assert.That(result.ServerRevoked, Is.False);
+            Assert.That(_service.IsAuthenticated, Is.False);
+            Assert.That(_service.CurrentUser, Is.Null);
+            Assert.That(await _storage.GetAsync(AuthenticationSessionService.AccessTokenKey), Is.Null);
+            Assert.That(await _storage.GetAsync(AuthenticationSessionService.RefreshTokenKey), Is.Null);
+            Assert.That(await _storage.GetAsync(AuthenticationSessionService.UserDataKey), Is.Null);
+        });
+    }
+
     private static string CreateValidJwt()
     {
         var exp = DateTimeOffset.UtcNow.AddHours(1).ToUnixTimeSeconds();

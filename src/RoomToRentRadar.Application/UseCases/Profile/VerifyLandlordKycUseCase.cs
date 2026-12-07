@@ -33,6 +33,6 @@ public sealed class VerifyLandlordKycUseCase : IVerifyLandlordKycUseCase
             profile.RejectKyc(command.Reason ?? "Information did not match verification criteria.", now);
 
         await _repository.UpdateAsync(profile, cancellationToken);
-        return await GetMyProfileUseCase.MapToDtoAsync(profile, _kycStorage, cancellationToken);
+        return await UserProfileMapper.MapToDtoAsync(profile, _kycStorage, cancellationToken);
     }
 }

@@ -4,12 +4,84 @@ using RoomToRentRadar.Models.Profile;
 using RoomToRentRadar.Services.Profile;
 using RoomToRentRadar.ViewModels.Profile;
 using RoomToRentRadar.Infrastructure.Api;
+using Moq;
+using System.Globalization;
+using RoomToRentRadar.Core.Localization;
 
 namespace RoomToRentRadarUnitTests;
 
 [TestFixture]
 public class ProfileSessionSafetyTests
 {
+    [Test]
+    public void ProfileFallbacks_WhenLanguageChanges_RefreshDisplayedValues()
+    {
+        var resources = LocalizationResourceManager.Instance;
+        var originalCulture = resources.CurrentCulture;
+        try
+        {
+            resources.SetCulture(CultureInfo.GetCultureInfo("en"));
+            var user = new AuthUser(Guid.NewGuid(), "a@example.com", "STUDENT", "LOCAL", true);
+            var viewModel = new ProfileViewModel(new StaticProfileService(new ProfileApiDto()),
+                new NoOpErrorHandler(), new FakeSession(user));
+            viewModel.Role = "STUDENT";
+            var changed = new List<string?>();
+            viewModel.PropertyChanged += (_, args) => changed.Add(args.PropertyName);
+
+            resources.SetCulture(CultureInfo.GetCultureInfo("vi"));
+
+            Assert.That(viewModel.FullNameDisplay, Is.EqualTo("Chưa cung cấp họ tên"));
+            Assert.That(viewModel.VerificationStatusDisplay, Is.EqualTo("Chưa gửi xác minh"));
+            Assert.That(viewModel.RoleDisplay, Is.EqualTo("Sinh viên"));
+            Assert.That(changed, Does.Contain(nameof(ProfileViewModel.FullNameDisplay)));
+            Assert.That(changed, Does.Contain(nameof(ProfileViewModel.VerificationStatusDisplay)));
+            Assert.That(changed, Does.Contain(nameof(ProfileViewModel.RoleDisplay)));
+        }
+        finally
+        {
+            resources.SetCulture(originalCulture);
+        }
+    }
+
+    [Test]
+    public async Task ChooseAvatarAsync_WhenPickerIsCancelled_LeavesProfileUnchanged()
+    {
+        var user = new AuthUser(Guid.NewGuid(), "a@example.com", "STUDENT", "LOCAL", true);
+        var picker = new Mock<IProfileAvatarPicker>();
+        picker.Setup(p => p.PickAsync()).ReturnsAsync((Microsoft.Maui.Storage.FileResult?)null);
+        var viewModel = new ProfileViewModel(
+            new StaticProfileService(new ProfileApiDto { UserId = user.Id, Role = "STUDENT", FullName = "User A" }),
+            new NoOpErrorHandler(), new FakeSession(user), new RecordingDispatcher(), picker.Object);
+        await viewModel.LoadAsync();
+
+        await viewModel.ChooseAvatarAsync();
+
+        Assert.That(viewModel.IsDirty, Is.False);
+        picker.Verify(p => p.PickAsync(), Times.Once);
+    }
+
+    [Test]
+    public async Task ChooseAvatarAsync_WhenUserSignsOutDuringPicker_DiscardsSelection()
+    {
+        var user = new AuthUser(Guid.NewGuid(), "a@example.com", "STUDENT", "LOCAL", true);
+        var session = new FakeSession(user);
+        var selection = new TaskCompletionSource<Microsoft.Maui.Storage.FileResult?>(TaskCreationOptions.RunContinuationsAsynchronously);
+        var picker = new Mock<IProfileAvatarPicker>();
+        picker.Setup(p => p.PickAsync()).Returns(selection.Task);
+        var viewModel = new ProfileViewModel(
+            new StaticProfileService(new ProfileApiDto { UserId = user.Id, Role = "STUDENT", FullName = "User A" }),
+            new NoOpErrorHandler(), session, new RecordingDispatcher(), picker.Object);
+        await viewModel.LoadAsync();
+        var picking = viewModel.ChooseAvatarAsync();
+        await session.ClearSessionAsync();
+        selection.SetResult(null);
+
+        await picking;
+
+        Assert.That(viewModel.StatusMessage, Is.EqualTo("The account changed while choosing an avatar. The selection was discarded."));
+        Assert.That(viewModel.AvatarPreview, Is.Null);
+    }
+
     [Test]
     public void CanApplyProfile_WhenSessionChangedAfterRequest_ReturnsFalse()
     {
