@@ -53,28 +53,6 @@ public static class MyListingStateRules
     public static bool RequiresVerifiedLandlord(MyListingTransitionAction action) =>
         action is MyListingTransitionAction.Republish or MyListingTransitionAction.Resubmit;
 
-    /// <summary>The allowed actions in display order; an empty list means no self-service action.</summary>
-    public static IReadOnlyList<MyListingTransitionAction> ActionsFor(ListingStatus status) => status switch
-    {
-        ListingStatus.Available => [MyListingTransitionAction.MarkRented, MyListingTransitionAction.Unpublish],
-        ListingStatus.Rented => [MyListingTransitionAction.MarkAvailable, MyListingTransitionAction.Unpublish],
-        ListingStatus.Unpublished => [MyListingTransitionAction.Republish],
-        ListingStatus.Rejected => [MyListingTransitionAction.Resubmit],
-        ListingStatus.Suspended => [MyListingTransitionAction.Resubmit],
-        _ => []
-    };
-
-    /// <summary>Status reached after the transition; null when the action is unknown.</summary>
-    public static ListingStatus? TargetStatus(MyListingTransitionAction action) => action switch
-    {
-        MyListingTransitionAction.MarkRented => ListingStatus.Rented,
-        MyListingTransitionAction.MarkAvailable => ListingStatus.Available,
-        MyListingTransitionAction.Unpublish => ListingStatus.Unpublished,
-        MyListingTransitionAction.Republish => ListingStatus.Available,
-        MyListingTransitionAction.Resubmit => ListingStatus.PendingReview,
-        _ => null
-    };
-
     /// <summary>
     /// "All" chip count. Sums every status count when the server supplied them; otherwise falls back to
     /// <paramref name="totalCount"/> only for the unfiltered view, so a filtered page never reuses its own total.
@@ -163,7 +141,6 @@ public sealed partial class MyListingCardItem : ObservableObject
     private string _needsReReviewText = string.Empty;
     private string _priceText = string.Empty;
     private string _updatedText = string.Empty;
-    private string _coverDescription = string.Empty;
     private string _statusReasonText = string.Empty;
     private string _accessibilityText = string.Empty;
 
@@ -190,8 +167,6 @@ public sealed partial class MyListingCardItem : ObservableObject
             : null;
 
     public bool HasCover => CoverUri is not null;
-
-    public string CoverDescription => _coverDescription;
 
     public string StatusLabel => _statusLabel;
 
@@ -279,11 +254,6 @@ public sealed partial class MyListingCardItem : ObservableObject
             AppResources.GetString("MyListings_UpdatedFormat", effective),
             CultureFormatting.FormatDate(updatedLocal, effective));
 
-        _coverDescription = string.Format(
-            effective,
-            AppResources.GetString("MyListings_CoverDescription", effective),
-            Title);
-
         _statusReasonText = HasStatusReason
             ? string.Format(
                 effective,
@@ -302,7 +272,6 @@ public sealed partial class MyListingCardItem : ObservableObject
         OnPropertyChanged(nameof(NeedsReReviewText));
         OnPropertyChanged(nameof(PriceText));
         OnPropertyChanged(nameof(UpdatedText));
-        OnPropertyChanged(nameof(CoverDescription));
         OnPropertyChanged(nameof(StatusReasonText));
         OnPropertyChanged(nameof(HasStatusReason));
         OnPropertyChanged(nameof(StatusReason));

@@ -2682,9 +2682,6 @@
   <data name="MyListings_PostListingDescription" xml:space="preserve">
     <value>Đăng tin phòng mới</value>
   </data>
-  <data name="MyListings_PostListingDisabledHint" xml:space="preserve">
-    <value>Xác minh tài khoản để đăng tin.</value>
-  </data>
   <data name="MyListings_Filter_All" xml:space="preserve">
     <value>Tất cả</value>
   </data>
@@ -2720,9 +2717,6 @@
   </data>
   <data name="MyListings_Card_DescriptionFormat" xml:space="preserve">
     <value>{0}. {1}. {2}</value>
-  </data>
-  <data name="MyListings_CoverDescription" xml:space="preserve">
-    <value>Ảnh bìa của {0}</value>
   </data>
   <data name="MyListings_EmptyAll_Title" xml:space="preserve">
     <value>Chưa có tin đăng</value>

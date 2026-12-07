@@ -168,12 +168,12 @@ public class MyListingsPageModelTests
         Assert.That(_sut.IsGuest, Is.True);
         Assert.That(_sut.State, Is.EqualTo(ViewState.Empty));
         Assert.That(_sut.Items, Is.Empty);
-        await _navigation.Received(1).RequireSignInAsync(AppRoutes.MyListings);
+        await _navigation.Received(1).RequireSignInAsync("//" + AppRoutes.MyListings);
         await _listingGateway.DidNotReceiveWithAnyArgs().ListMyListingsAsync();
 
         await _sut.AppearAsync();
 
-        await _navigation.Received(1).RequireSignInAsync(AppRoutes.MyListings);
+        await _navigation.Received(1).RequireSignInAsync("//" + AppRoutes.MyListings);
     }
 
     [TestCase("Student")]
@@ -567,7 +567,20 @@ public class MyListingsPageModelTests
 
         await _sut.SignInCommand.ExecuteAsync(null);
 
-        await _navigation.Received(1).RequireSignInAsync(AppRoutes.MyListings);
+        await _navigation.Received(1).RequireSignInAsync("//" + AppRoutes.MyListings);
+    }
+
+    [Test]
+    public async Task ML26_SignInAndRepeatedAppear_UseAbsoluteMyListingsReturnRoute()
+    {
+        _sessionStore.HasValidTokenAsync().Returns(false);
+
+        await _sut.AppearAsync();
+        await _sut.SignInCommand.ExecuteAsync(null);
+        await _sut.AppearAsync();
+
+        await _navigation.Received(2).RequireSignInAsync("//" + AppRoutes.MyListings);
+        await _navigation.DidNotReceive().RequireSignInAsync(AppRoutes.MyListings);
     }
 
     [Test]
@@ -618,7 +631,7 @@ public class MyListingsPageModelTests
         await _sut.AppearAsync();
         await _sut.AppearAsync();
 
-        await _navigation.Received(1).RequireSignInAsync(AppRoutes.MyListings);
+        await _navigation.Received(1).RequireSignInAsync("//" + AppRoutes.MyListings);
     }
 
     // ----------------------------------------------------------------- 5 self-service transitions (UC-33)
@@ -1032,6 +1045,143 @@ public class MyListingsPageModelTests
 
         Assert.That(_sut.SelectedStatus, Is.EqualTo(ListingStatus.Rented));
         Assert.That(card.IsActionBusy, Is.False);
+        await _listingGateway.Received(1).ListMyListingsAsync(
+            ListingStatus.Rented, 1, MyListingsPageModel.PageSize, Arg.Any<CancellationToken>());
+    }
+
+    [Test]
+    public async Task ML29_ConflictInvalidStateTransition_ShowsMappedAlertReloadsOnceAndNeverRetries()
+    {
+        SetupLandlord(cachedVerified: true, latestVerified: true);
+        _listingGateway.ListMyListingsAsync(
+                null, 1, MyListingsPageModel.PageSize, Arg.Any<CancellationToken>())
+            .Returns(Page([Listing("room-1", ListingStatus.Available)], 1,
+                Counts((ListingStatus.Available, 1))));
+
+        await _sut.AppearAsync();
+        var card = _sut.Items.Single();
+        _listingGateway.ClearReceivedCalls();
+
+        var alerts = new List<string>();
+        _sut.ShowAlertOverride = message =>
+        {
+            alerts.Add(message);
+            return Task.CompletedTask;
+        };
+        _sut.ConfirmTransitionOverride = (_, _) => Task.FromResult(true);
+        _listingGateway.GetMyListingAsync("room-1", Arg.Any<CancellationToken>())
+            .Returns(Detail("room-1", ListingStatus.Available, version: 4));
+        _listingGateway.MarkListingRentedAsync(
+                Arg.Any<string>(), Arg.Any<long>(), Arg.Any<CancellationToken>())
+            .Returns(Task.FromException<MyListingDetailDto>(
+                new ApiException("conflict", HttpStatusCode.Conflict, ProblemCodes.InvalidStateTransition)));
+
+        await _sut.MarkRentedCommand.ExecuteAsync(card);
+
+        Assert.That(alerts, Is.EqualTo(new[] { AppResources.GetString("Error_INVALID_STATE_TRANSITION") }));
+        Assert.That(card.IsActionBusy, Is.False);
+        await _listingGateway.Received(1).MarkListingRentedAsync(
+            "room-1", 4, Arg.Any<CancellationToken>());
+        await _listingGateway.Received(1).ListMyListingsAsync(
+            null, 1, MyListingsPageModel.PageSize, Arg.Any<CancellationToken>());
+    }
+
+    [Test]
+    public async Task ML30_PreconditionRequired_ShowsEtagMismatchAndReloadsOnceWithoutRetry()
+    {
+        SetupLandlord(cachedVerified: true, latestVerified: true);
+        _listingGateway.ListMyListingsAsync(
+                null, 1, MyListingsPageModel.PageSize, Arg.Any<CancellationToken>())
+            .Returns(Page([Listing("room-1", ListingStatus.Available)], 1,
+                Counts((ListingStatus.Available, 1))));
+
+        await _sut.AppearAsync();
+        var card = _sut.Items.Single();
+        _listingGateway.ClearReceivedCalls();
+
+        var alerts = new List<string>();
+        _sut.ShowAlertOverride = message =>
+        {
+            alerts.Add(message);
+            return Task.CompletedTask;
+        };
+        _sut.ConfirmTransitionOverride = (_, _) => Task.FromResult(true);
+        _listingGateway.GetMyListingAsync("room-1", Arg.Any<CancellationToken>())
+            .Returns(Detail("room-1", ListingStatus.Available, version: 4));
+        _listingGateway.MarkListingRentedAsync(
+                Arg.Any<string>(), Arg.Any<long>(), Arg.Any<CancellationToken>())
+            .Returns(Task.FromException<MyListingDetailDto>(
+                new ApiException("missing precondition", HttpStatusCode.PreconditionRequired, ProblemCodes.IfMatchRequired)));
+
+        await _sut.MarkRentedCommand.ExecuteAsync(card);
+
+        Assert.That(alerts, Is.EqualTo(new[] { AppResources.GetString("Error_ETAG_MISMATCH") }));
+        Assert.That(card.IsActionBusy, Is.False);
+        await _listingGateway.Received(1).MarkListingRentedAsync(
+            "room-1", 4, Arg.Any<CancellationToken>());
+        await _listingGateway.Received(1).ListMyListingsAsync(
+            null, 1, MyListingsPageModel.PageSize, Arg.Any<CancellationToken>());
+    }
+
+    [Test]
+    public async Task ML31_RefreshNetworkFailureAfterContent_ShowsOfflineAndKeepsItems()
+    {
+        SetupLandlord(cachedVerified: true, latestVerified: true);
+        _listingGateway.ListMyListingsAsync(
+                null, 1, MyListingsPageModel.PageSize, Arg.Any<CancellationToken>())
+            .Returns(
+                Task.FromResult(Page([Listing("room-1", ListingStatus.Available)], 1, Counts((ListingStatus.Available, 1)))),
+                Task.FromException<PagedMyListings>(
+                    new ApiException("offline", (HttpStatusCode)0, ApiErrorCodes.NetworkError)));
+
+        await _sut.AppearAsync();
+        var existing = _sut.Items.Single();
+
+        Assert.That(_sut.State, Is.EqualTo(ViewState.Content));
+        Assert.That(_sut.HasContent, Is.True);
+
+        await _sut.RefreshCommand.ExecuteAsync(null);
+
+        Assert.That(_sut.State, Is.EqualTo(ViewState.Offline));
+        Assert.That(_sut.HasContent, Is.True);
+        Assert.That(_sut.Items, Has.Count.EqualTo(1));
+        Assert.That(_sut.Items[0], Is.SameAs(existing));
+    }
+
+    [Test]
+    public async Task ML32_TransitionUnderRentedFilter_ReloadedEmptyPageClearsItemsAndCounts()
+    {
+        SetupLandlord(cachedVerified: true, latestVerified: true);
+        _listingGateway.ListMyListingsAsync(
+                null, 1, MyListingsPageModel.PageSize, Arg.Any<CancellationToken>())
+            .Returns(Page([Listing("room-a", ListingStatus.Available)], 1,
+                Counts((ListingStatus.Available, 1))));
+        _listingGateway.ListMyListingsAsync(
+                ListingStatus.Rented, 1, MyListingsPageModel.PageSize, Arg.Any<CancellationToken>())
+            .Returns(
+                Task.FromResult(Page([Listing("room-r", ListingStatus.Rented)], 1, Counts((ListingStatus.Rented, 1)))),
+                Task.FromResult(Page([], 0, Counts())));
+
+        await _sut.AppearAsync();
+        await _sut.SelectStatusCommand.ExecuteAsync(Chip(ListingStatus.Rented));
+        var card = _sut.Items.Single();
+        _listingGateway.ClearReceivedCalls();
+
+        _sut.ConfirmTransitionOverride = (_, _) => Task.FromResult(true);
+        _sut.ShowAlertOverride = _ => Task.CompletedTask;
+        _listingGateway.GetMyListingAsync("room-r", Arg.Any<CancellationToken>())
+            .Returns(Detail("room-r", ListingStatus.Rented, version: 3));
+        _listingGateway.MarkListingAvailableAsync(
+                Arg.Any<string>(), Arg.Any<long>(), Arg.Any<CancellationToken>())
+            .Returns(Detail("room-r", ListingStatus.Available, version: 4));
+
+        await _sut.MarkAvailableCommand.ExecuteAsync(card);
+
+        Assert.That(_sut.SelectedStatus, Is.EqualTo(ListingStatus.Rented));
+        Assert.That(_sut.Items, Is.Empty);
+        Assert.That(_sut.State, Is.EqualTo(ViewState.Empty));
+        Assert.That(Chip(ListingStatus.Rented).Count, Is.Zero);
+        Assert.That(_sut.AllCount, Is.Zero);
         await _listingGateway.Received(1).ListMyListingsAsync(
             ListingStatus.Rented, 1, MyListingsPageModel.PageSize, Arg.Any<CancellationToken>());
     }

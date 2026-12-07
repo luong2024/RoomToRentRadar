@@ -125,8 +125,6 @@ public partial class MyListingsPageModel : BasePageModel
 
     public string PostListingDescription => AppResources.GetString("MyListings_PostListingDescription");
 
-    public string PostListingDisabledHint => AppResources.GetString("MyListings_PostListingDisabledHint");
-
     public string PendingBannerTitle => AppResources.GetString("MyListings_Pending_Title");
 
     public string PendingBannerMessage => AppResources.GetString("MyListings_Pending_Message");
@@ -358,7 +356,7 @@ public partial class MyListingsPageModel : BasePageModel
     private Task SignInAsync()
     {
         _signInRequested = true;
-        return _navigation.RequireSignInAsync(AppRoutes.MyListings);
+        return _navigation.RequireSignInAsync("//" + AppRoutes.MyListings);
     }
 
     [RelayCommand]
@@ -381,7 +379,6 @@ public partial class MyListingsPageModel : BasePageModel
         OnPropertyChanged(nameof(PageTitle));
         OnPropertyChanged(nameof(PostListingText));
         OnPropertyChanged(nameof(PostListingDescription));
-        OnPropertyChanged(nameof(PostListingDisabledHint));
         OnPropertyChanged(nameof(PendingBannerTitle));
         OnPropertyChanged(nameof(PendingBannerMessage));
         OnPropertyChanged(nameof(CheckContactDetailsText));
@@ -482,7 +479,7 @@ public partial class MyListingsPageModel : BasePageModel
     }
 
     /// <summary>
-    /// Best-effort token rotation after the cached verification flag may have changed (ML-18).
+    /// Best-effort token rotation after the cached verification flag may have changed (BR-AUTH-03).
     /// Returns <c>true</c> only when a refreshed profile confirmed the account is verified.
     /// </summary>
     private async Task<bool> TryRefreshSessionAsync()
@@ -520,7 +517,7 @@ public partial class MyListingsPageModel : BasePageModel
 
     /// <summary>
     /// Runs one of the five self-service transitions (UC-33, BR-LST-04/07): guard, latest GET for the
-    /// <c>Version</c>, confirmation, exactly one <c>If-Match</c> call, then a list+counts reload (ML-11..ML-21, ML-28).
+    /// <c>Version</c>, confirmation, exactly one <c>If-Match</c> call, then a list+counts reload (UC-33, BR-LST-04/07, ADR-011/012).
     /// </summary>
     private async Task RunTransitionAsync(MyListingCardItem? card, MyListingTransitionAction action)
     {
@@ -533,7 +530,7 @@ public partial class MyListingsPageModel : BasePageModel
             return;
         }
 
-        // ML-21: set busy before the first await so a double tap cannot send a second request.
+        // UC-33: set busy before the first await so a double tap cannot send a second request.
         card.IsActionBusy = true;
         try
         {
@@ -550,7 +547,7 @@ public partial class MyListingsPageModel : BasePageModel
 
             if (detail is null || detail.Status != card.Status || !MyListingStateRules.CanApply(detail.Status, action))
             {
-                // ML-19: the listing moved on (or is no longer actionable); never send the stale transition.
+                // ADR-012: the listing moved on (or is no longer actionable); never send the stale transition.
                 await ShowAlertAsync(AppResources.GetString("Error_ETAG_MISMATCH"));
                 await ReloadCurrentFilterAsync();
                 return;
@@ -573,7 +570,7 @@ public partial class MyListingsPageModel : BasePageModel
                 return;
             }
 
-            // ML-28: reloading the current filter makes the changed item leave a filter it no longer matches.
+            // ADR-011: reloading the current filter makes the changed item leave a filter it no longer matches.
             await ReloadCurrentFilterAsync();
         }
         finally
@@ -600,7 +597,7 @@ public partial class MyListingsPageModel : BasePageModel
     {
         if (exception is ApiException { IsNetworkError: true })
         {
-            // ML-20: offline means an unknown outcome; keep the cards and never claim success.
+            // UC-33: offline means an unknown outcome; keep the cards and never claim success.
             await ShowAlertAsync(AppResources.GetString("Error_NETWORK_ERROR"));
             return;
         }
@@ -619,14 +616,14 @@ public partial class MyListingsPageModel : BasePageModel
                     return;
 
                 case HttpStatusCode.NotFound:
-                    // ML-27: missing/not-owned listing; refresh the list and counts.
+                    // ADR-012: missing/not-owned listing; refresh the list and counts.
                     await ShowAlertAsync(AppResources.GetString("Error_ROOM_NOT_FOUND"));
                     await ReloadCurrentFilterAsync();
                     return;
 
                 case HttpStatusCode.Conflict:
                 case HttpStatusCode.PreconditionFailed:
-                    // ML-19: show the mapped conflict, reload, and never resend the mutation.
+                    // ADR-012: show the mapped conflict, reload, and never resend the mutation.
                     await ShowAlertAsync(ErrorMessageMapper.Map(apiException, AppResources.Culture));
                     await ReloadCurrentFilterAsync();
                     return;
@@ -929,7 +926,7 @@ public partial class MyListingsPageModel : BasePageModel
         }
 
         _signInRequested = true;
-        await _navigation.RequireSignInAsync(AppRoutes.MyListings);
+        await _navigation.RequireSignInAsync("//" + AppRoutes.MyListings);
     }
 
     private long BeginRead(out CancellationToken cancellationToken)

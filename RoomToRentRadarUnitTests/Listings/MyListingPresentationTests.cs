@@ -73,37 +73,6 @@ public sealed class MyListingPresentationTests
         Assert.That(MyListingStateRules.RequiresVerifiedLandlord(action), Is.EqualTo(expected));
     }
 
-    [Test]
-    public void ActionsFor_ReturnsOrderedAllowedActions()
-    {
-        Assert.That(
-            MyListingStateRules.ActionsFor(ListingStatus.Available),
-            Is.EqualTo(new[] { MyListingTransitionAction.MarkRented, MyListingTransitionAction.Unpublish }));
-        Assert.That(
-            MyListingStateRules.ActionsFor(ListingStatus.Rented),
-            Is.EqualTo(new[] { MyListingTransitionAction.MarkAvailable, MyListingTransitionAction.Unpublish }));
-        Assert.That(
-            MyListingStateRules.ActionsFor(ListingStatus.Unpublished),
-            Is.EqualTo(new[] { MyListingTransitionAction.Republish }));
-        Assert.That(
-            MyListingStateRules.ActionsFor(ListingStatus.Rejected),
-            Is.EqualTo(new[] { MyListingTransitionAction.Resubmit }));
-        Assert.That(
-            MyListingStateRules.ActionsFor(ListingStatus.Suspended),
-            Is.EqualTo(new[] { MyListingTransitionAction.Resubmit }));
-        Assert.That(MyListingStateRules.ActionsFor(ListingStatus.PendingReview), Is.Empty);
-    }
-
-    [TestCase(MyListingTransitionAction.MarkRented, ListingStatus.Rented)]
-    [TestCase(MyListingTransitionAction.MarkAvailable, ListingStatus.Available)]
-    [TestCase(MyListingTransitionAction.Unpublish, ListingStatus.Unpublished)]
-    [TestCase(MyListingTransitionAction.Republish, ListingStatus.Available)]
-    [TestCase(MyListingTransitionAction.Resubmit, ListingStatus.PendingReview)]
-    public void TargetStatus_MapsEachAction(MyListingTransitionAction action, ListingStatus expected)
-    {
-        Assert.That(MyListingStateRules.TargetStatus(action), Is.EqualTo(expected));
-    }
-
     // ── "All" chip count ───────────────────────────────────────────────────────
 
     [Test]
@@ -337,7 +306,6 @@ public sealed class MyListingPresentationTests
         Assert.That(card.NeedsReReviewText, Is.EqualTo("Đang kiểm tra thay đổi"));
         Assert.That(card.StatusReasonText, Is.EqualTo("Lý do: Ảnh mờ"));
         Assert.That(card.UpdatedText, Does.StartWith("Cập nhật "));
-        Assert.That(card.CoverDescription, Is.EqualTo("Ảnh bìa của Sunny room"));
         Assert.That(card.AccessibilityText, Does.Contain("Đang hiển thị"));
         Assert.That(card.AccessibilityText, Does.Contain("2,5 tr/tháng"));
     }
@@ -459,7 +427,6 @@ public sealed class MyListingPresentationTests
         Assert.That(card.PriceText, Is.EqualTo("2,5 tr/tháng"));
         Assert.That(card.UpdatedText, Does.StartWith("Cập nhật "));
         Assert.That(card.NeedsReReviewText, Is.EqualTo("Đang kiểm tra thay đổi"));
-        Assert.That(card.CoverDescription, Is.EqualTo("Ảnh bìa của Sunny room"));
         Assert.That(card.AccessibilityText, Does.Contain("Đang hiển thị"));
         Assert.That(card.AccessibilityText, Does.Contain("2,5 tr/tháng"));
 
@@ -479,7 +446,6 @@ public sealed class MyListingPresentationTests
         "MyListings_Title",
         "MyListings_PostListing",
         "MyListings_PostListingDescription",
-        "MyListings_PostListingDisabledHint",
         "MyListings_Filter_All",
         "MyListings_Status_Available",
         "MyListings_Status_PendingReview",
@@ -492,7 +458,6 @@ public sealed class MyListingPresentationTests
         "MyListings_StatusReasonFormat",
         "MyListings_ChipFormat",
         "MyListings_Card_DescriptionFormat",
-        "MyListings_CoverDescription",
         "MyListings_EmptyAll_Title",
         "MyListings_EmptyAll_MessageVerified",
         "MyListings_EmptyAll_MessageUnverified",

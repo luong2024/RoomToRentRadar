@@ -159,7 +159,7 @@
                     </Grid>
                 </Border>
 
-                <!-- Cached profile in use while offline; never implies rejection (ML-24). -->
+                <!-- Cached profile in use while offline; never implies rejection (BR-AUTH-03). -->
                 <Border Grid.Row="1"
                         IsVisible="{Binding IsCachedProfileNoticeVisible}"
                         Margin="16,0,16,8"
