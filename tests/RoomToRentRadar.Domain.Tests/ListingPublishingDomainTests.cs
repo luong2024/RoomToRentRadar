@@ -133,10 +133,32 @@ public sealed class ListingPublishingDomainTests
         Assert.Multiple(() =>
         {
             Assert.That(room.IsPublished, Is.False);
+            Assert.That(room.RequiresAdminApproval, Is.True);
             Assert.That(room.IsDisplayable, Is.False);
             Assert.That(room.IsEligibleForFavourites, Is.False);
             Assert.Throws<InvalidRoomModerationTransitionException>(() => room.PublishDirectly(FixedNow.AddMinutes(1)));
             Assert.Throws<InvalidRoomModerationTransitionException>(() => room.MarkAsUnpublished(FixedNow.AddMinutes(1)));
+        });
+
+        // Resubmitting after admin rejection enters Pending queue but still blocks direct publish until admin approves.
+        room.ResetModerationForResubmission(FixedNow.AddMinutes(2));
+        Assert.Multiple(() =>
+        {
+            Assert.That(room.ModerationStatus, Is.EqualTo(ModerationStatus.Pending));
+            Assert.That(room.RequiresAdminApproval, Is.True);
+            Assert.That(room.IsPublished, Is.False);
+            Assert.That(room.IsDisplayable, Is.False);
+            Assert.Throws<InvalidRoomModerationTransitionException>(() => room.PublishDirectly(FixedNow.AddMinutes(3)));
+        });
+
+        // Administrator approval clears RequiresAdminApproval and restores visibility.
+        room.Approve(ModeratorId, FixedNow.AddMinutes(4));
+        Assert.Multiple(() =>
+        {
+            Assert.That(room.RequiresAdminApproval, Is.False);
+            Assert.That(room.IsVerified, Is.True);
+            Assert.That(room.IsPublished, Is.True);
+            Assert.That(room.IsDisplayable, Is.True);
         });
     }
 
