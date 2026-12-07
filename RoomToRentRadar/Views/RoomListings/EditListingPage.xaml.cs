@@ -1,0 +1,44 @@
+using RoomToRentRadar.ViewModels.RoomListings;
+
+namespace RoomToRentRadar.Views.RoomListings;
+
+public partial class EditListingPage : ContentPage
+{
+    private readonly EditListingViewModel _viewModel;
+    private bool _isPageActive;
+
+    public EditListingPage(EditListingViewModel viewModel)
+    {
+        InitializeComponent();
+        BindingContext = _viewModel = viewModel;
+        _viewModel.LocationPickerHandler = initialLocation => ListingPageUiHelper.OpenLocationPickerAsync(this, initialLocation);
+        _viewModel.ResultPopupHandler = (title, message, isSuccess) => ListingPageUiHelper.ShowResultPopupAsync(this, title, message, isSuccess);
+        _viewModel.IsPageActiveHandler = IsStillActiveInNavigation;
+    }
+
+    protected override void OnAppearing()
+    {
+        base.OnAppearing();
+        _isPageActive = true;
+        _ = _viewModel.InitializeIfNeededAsync();
+    }
+
+    protected override void OnDisappearing()
+    {
+        _isPageActive = false;
+        base.OnDisappearing();
+    }
+
+    protected override bool OnBackButtonPressed() => HandleBackButtonPressed();
+
+    internal bool HandleBackButtonPressed(bool isForcedSessionRedirect = false) =>
+        ShouldBlockBackNavigation(_viewModel, isForcedSessionRedirect) || base.OnBackButtonPressed();
+
+    internal static bool ShouldBlockBackNavigation(
+        EditListingViewModel? viewModel,
+        bool isForcedSessionRedirect = false) =>
+        viewModel?.ShouldBlockNavigation(isForcedSessionRedirect) == true;
+
+    private bool IsStillActiveInNavigation() =>
+        _isPageActive && (Shell.Current is not { CurrentPage: { } current } || ReferenceEquals(current, this));
+}

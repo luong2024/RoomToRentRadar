@@ -11,7 +11,7 @@ using RoomToRentRadar.Shared.Services;
 
 namespace RoomToRentRadar.ViewModels.RoomListings;
 
-public partial class CreateListingViewModel : ObservableObject
+public partial class CreateListingViewModel : ObservableObject, ISubmissionNavigationGuard
 {
     private static readonly CultureInfo ViCulture = new("vi-VN");
     public const long MaxPhotoSizeBytes = 10 * 1024 * 1024; // 10 MB per BR-MED-02
@@ -46,6 +46,8 @@ public partial class CreateListingViewModel : ObservableObject
     public ObservableCollection<ListingPhotoItem> Photos { get; }
 
     public Func<Task>? NavigationBackHandler { get; set; }
+
+    public Func<string, string, bool, Task>? ResultPopupHandler { get; set; }
 
     internal Func<GeoCoordinate?, Task<ListingLocationPickerResult>>? LocationPickerHandler { get; set; }
 
@@ -391,10 +393,15 @@ public partial class CreateListingViewModel : ObservableObject
         {
             HasError = true;
             ErrorMessage = "Vui lòng kiểm tra lại các trường thông tin có đánh dấu lỗi.";
+            await ShowResultPopupAsync(
+                "Check Listing Details",
+                "Please review and fix the highlighted fields before submitting.",
+                isSuccess: false);
             return;
         }
 
         var sessionEpoch = _sessionService?.SessionEpoch;
+        var shouldNavigateBack = false;
         try
         {
             _submissionSessionEpoch = sessionEpoch;
@@ -437,6 +444,11 @@ public partial class CreateListingViewModel : ObservableObject
 
                 IsSuccess = true;
                 SuccessMessage = "Tin đăng của bạn đã được gửi thành công và đang chờ quản trị viên duyệt!";
+                await ShowResultPopupAsync(
+                    "Listing Submitted!",
+                    "Your rental listing has been submitted successfully and is now pending moderation review.",
+                    isSuccess: true);
+                shouldNavigateBack = true;
             }
             else
             {
@@ -445,6 +457,7 @@ public partial class CreateListingViewModel : ObservableObject
                 ErrorMessage = result.HasLocationError
                     ? AppResources.GetString("ListingSubmit_InvalidForm")
                     : result.ErrorMessage ?? AppResources.GetString("ListingSubmit_Unconfirmed");
+                await ShowResultPopupAsync("Submission Failed", ErrorMessage, isSuccess: false);
             }
         }
         catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
@@ -457,6 +470,7 @@ public partial class CreateListingViewModel : ObservableObject
             {
                 HasError = true;
                 ErrorMessage = AppResources.GetString("ListingSubmit_Unconfirmed");
+                await ShowResultPopupAsync("Submission Failed", ErrorMessage, isSuccess: false);
             }
         }
         finally
@@ -464,9 +478,14 @@ public partial class CreateListingViewModel : ObservableObject
             IsSubmitting = false;
             _submissionSessionEpoch = null;
         }
+
+        if (shouldNavigateBack)
+        {
+            await GoBackAsync();
+        }
     }
 
-    internal bool ShouldBlockNavigation(bool isForcedSessionRedirect = false)
+    public bool ShouldBlockNavigation(bool isForcedSessionRedirect = false)
     {
         if (isForcedSessionRedirect)
         {
@@ -530,6 +549,11 @@ public partial class CreateListingViewModel : ObservableObject
             }
         }
     }
+
+    private Task ShowResultPopupAsync(string title, string message, bool isSuccess) =>
+        ResultPopupHandler is { } handler
+            ? handler(title, message, isSuccess)
+            : Task.CompletedTask;
 
     public bool ValidateForm()
     {

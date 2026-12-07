@@ -48,6 +48,9 @@ public sealed class RoomProjectionSyncDocument
     [JsonProperty("sequence")]
     public long Sequence { get; set; }
 
+    [JsonProperty("syncId", NullValueHandling = NullValueHandling.Ignore)]
+    public Guid? SyncId { get; set; }
+
     [JsonProperty("state")]
     public string State { get; set; } = PendingState;
 

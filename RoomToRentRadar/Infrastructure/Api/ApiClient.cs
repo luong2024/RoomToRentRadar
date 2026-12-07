@@ -4,7 +4,7 @@ using System.Text.Json;
 
 namespace RoomToRentRadar.Infrastructure.Api;
 
-public class ApiClient : IApiClient, IDeleteApiClient, IPatchApiClient
+public class ApiClient : IApiClient, IDeleteApiClient, IPatchApiClient, IMultipartPutApiClient
 {
     public static readonly TimeSpan DefaultRequestTimeout = TimeSpan.FromSeconds(15);
     public static readonly TimeSpan DefaultMultipartTimeout = TimeSpan.FromSeconds(120);
@@ -42,15 +42,51 @@ public class ApiClient : IApiClient, IDeleteApiClient, IPatchApiClient
     public async Task<TResponse?> PostAsync<TRequest, TResponse>(string endpoint, TRequest request, CancellationToken cancellationToken = default)
     {
         using var timeoutCts = CreateTimeoutTokenSource(_requestTimeout, cancellationToken);
-        using var response = await _httpClient.PostAsJsonAsync(endpoint, request, timeoutCts.Token);
-        response.EnsureSuccessStatusCode();
+        using var response = await SendPostJsonAsync(endpoint, request, timeoutCts.Token);
+        if (response.StatusCode == HttpStatusCode.NoContent || response.Content.Headers.ContentLength == 0)
+        {
+            return default;
+        }
+
         return await response.Content.ReadFromJsonAsync<TResponse>(timeoutCts.Token);
     }
 
-    public async Task<TResponse?> PostMultipartAsync<TResponse>(string endpoint, MultipartFormDataContent content, CancellationToken cancellationToken = default)
+    public async Task PostAsync<TRequest>(string endpoint, TRequest request, CancellationToken cancellationToken = default)
+    {
+        using var timeoutCts = CreateTimeoutTokenSource(_requestTimeout, cancellationToken);
+        using var _ = await SendPostJsonAsync(endpoint, request, timeoutCts.Token);
+    }
+
+    private async Task<HttpResponseMessage> SendPostJsonAsync<TRequest>(string endpoint, TRequest request, CancellationToken cancellationToken)
+    {
+        var response = await _httpClient.PostAsJsonAsync(endpoint, request, cancellationToken);
+        try
+        {
+            response.EnsureSuccessStatusCode();
+            return response;
+        }
+        catch
+        {
+            response.Dispose();
+            throw;
+        }
+    }
+
+    public Task<TResponse?> PostMultipartAsync<TResponse>(string endpoint, MultipartFormDataContent content, CancellationToken cancellationToken = default) =>
+        SendMultipartAsync<TResponse>(HttpMethod.Post, endpoint, content, cancellationToken);
+
+    public Task<TResponse?> PutMultipartAsync<TResponse>(string endpoint, MultipartFormDataContent content, CancellationToken cancellationToken = default) =>
+        SendMultipartAsync<TResponse>(HttpMethod.Put, endpoint, content, cancellationToken);
+
+    private async Task<TResponse?> SendMultipartAsync<TResponse>(
+        HttpMethod method,
+        string endpoint,
+        MultipartFormDataContent content,
+        CancellationToken cancellationToken)
     {
         using var timeoutCts = CreateTimeoutTokenSource(_multipartTimeout, cancellationToken);
-        using var response = await _httpClient.PostAsync(endpoint, content, timeoutCts.Token);
+        using var request = new HttpRequestMessage(method, endpoint) { Content = content };
+        using var response = await _httpClient.SendAsync(request, timeoutCts.Token);
         if (response.StatusCode == HttpStatusCode.BadRequest &&
             await ReadValidationFieldsAsync(response.Content, timeoutCts.Token) is { Length: > 0 } fields)
         {
@@ -123,8 +159,9 @@ public class ApiClient : IApiClient, IDeleteApiClient, IPatchApiClient
         TRequest request,
         CancellationToken cancellationToken = default)
     {
-        using var response = await _httpClient.PatchAsJsonAsync(endpoint, request, cancellationToken);
+        using var timeoutCts = CreateTimeoutTokenSource(_requestTimeout, cancellationToken);
+        using var response = await _httpClient.PatchAsJsonAsync(endpoint, request, timeoutCts.Token);
         response.EnsureSuccessStatusCode();
-        return await response.Content.ReadFromJsonAsync<TResponse>(cancellationToken);
+        return await response.Content.ReadFromJsonAsync<TResponse>(timeoutCts.Token);
     }
 }

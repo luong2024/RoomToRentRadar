@@ -1,0 +1,110 @@
+<?xml version="1.0" encoding="utf-8" ?>
+<toolkit:Popup
+    xmlns="http://schemas.microsoft.com/dotnet/2021/maui"
+    xmlns:x="http://schemas.microsoft.com/winfx/2009/xaml"
+    xmlns:f="clr-namespace:Fonts"
+    xmlns:toolkit="clr-namespace:CommunityToolkit.Maui.Views;assembly=CommunityToolkit.Maui"
+    x:Class="RoomToRentRadar.Views.RoomListings.ListingResultPopup"
+    BackgroundColor="{AppThemeBinding Light={StaticResource CardBackground}, Dark={StaticResource CardBackgroundDark}}"
+    CanBeDismissedByTappingOutsideOfPopup="True"
+    Margin="0"
+    Padding="0">
+
+    <VerticalStackLayout
+        HorizontalOptions="Center"
+        Spacing="0"
+        VerticalOptions="Center"
+        WidthRequest="{OnIdiom Phone='324', Tablet='380', Desktop='400'}">
+
+        <!-- Top Status Accent Strip -->
+        <BoxView
+            x:Name="AccentStrip"
+            HeightRequest="5"
+            Color="{StaticResource PrimaryBrand}" />
+
+        <VerticalStackLayout
+            Padding="22,22,22,20"
+            Spacing="14">
+
+            <!-- Circular Status Icon Badge -->
+            <Border
+                x:Name="IconBadge"
+                BackgroundColor="{AppThemeBinding Light={StaticResource VerifiedBadgeBg}, Dark={StaticResource VerifiedBadgeBgDark}}"
+                HeightRequest="72"
+                HorizontalOptions="Center"
+                StrokeShape="RoundRectangle 36"
+                StrokeThickness="0"
+                WidthRequest="72">
+                <Label
+                    x:Name="IconGlyph"
+                    FontFamily="{x:Static f:FluentUI.FontFamily}"
+                    FontSize="34"
+                    HorizontalOptions="Center"
+                    Text="{x:Static f:FluentUI.checkmark_circle_20_regular}"
+                    TextColor="{AppThemeBinding Light={StaticResource VerifiedBadgeText}, Dark={StaticResource VerifiedBadgeTextDark}}"
+                    VerticalOptions="Center" />
+            </Border>
+
+            <!-- Compact Status Pill -->
+            <Border
+                x:Name="StatusPill"
+                Padding="12,5"
+                BackgroundColor="{AppThemeBinding Light={StaticResource PrimaryBrandSoft}, Dark={StaticResource PrimaryBrandSoftDark}}"
+                HorizontalOptions="Center"
+                StrokeShape="RoundRectangle 12"
+                StrokeThickness="0">
+                <Label
+                    x:Name="StatusPillLabel"
+                    FontAttributes="Bold"
+                    FontFamily="OpenSansSemibold"
+                    FontSize="11"
+                    Text="PENDING MODERATION"
+                    TextColor="{AppThemeBinding Light={StaticResource PrimaryBrand}, Dark={StaticResource PrimaryBrandDark}}" />
+            </Border>
+
+            <!-- Title & English Detail Message -->
+            <VerticalStackLayout Spacing="6">
+                <Label
+                    x:Name="TitleLabel"
+                    FontAttributes="Bold"
+                    FontFamily="OpenSansSemibold"
+                    FontSize="19"
+                    HorizontalTextAlignment="Center"
+                    Text="Listing Submitted"
+                    TextColor="{AppThemeBinding Light={StaticResource TextPrimarySlate}, Dark={StaticResource TextPrimarySlateDark}}" />
+
+                <Label
+                    x:Name="MessageLabel"
+                    FontSize="13.5"
+                    HorizontalTextAlignment="Center"
+                    LineBreakMode="WordWrap"
+                    LineHeight="1.35"
+                    TextColor="{AppThemeBinding Light={StaticResource TextSecondarySlate}, Dark={StaticResource TextSecondarySlateDark}}" />
+            </VerticalStackLayout>
+
+            <!-- Primary Dismiss Action -->
+            <Border
+                x:Name="ConfirmButton"
+                Margin="0,6,0,0"
+                Padding="16,12"
+                BackgroundColor="{StaticResource PrimaryBrand}"
+                HeightRequest="48"
+                StrokeShape="RoundRectangle 14"
+                StrokeThickness="0">
+                <Border.GestureRecognizers>
+                    <TapGestureRecognizer Tapped="OnActionTapped" />
+                </Border.GestureRecognizers>
+                <Label
+                    x:Name="ConfirmButtonLabel"
+                    FontAttributes="Bold"
+                    FontFamily="OpenSansSemibold"
+                    FontSize="14.5"
+                    HorizontalOptions="Center"
+                    InputTransparent="True"
+                    Text="Back to Listings"
+                    TextColor="White"
+                    VerticalOptions="Center" />
+            </Border>
+        </VerticalStackLayout>
+    </VerticalStackLayout>
+</toolkit:Popup>

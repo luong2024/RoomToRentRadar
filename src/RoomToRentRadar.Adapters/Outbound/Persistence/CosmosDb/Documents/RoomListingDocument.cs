@@ -56,6 +56,15 @@ public sealed class RoomListingDocument : IProjectionVersionedDocument
     [JsonProperty("landlordId")]
     public Guid? LandlordId { get; set; }
 
+    [JsonProperty("moderatedBy", NullValueHandling = NullValueHandling.Ignore)]
+    public Guid? ModeratedBy { get; set; }
+
+    [JsonProperty("moderatedAt", NullValueHandling = NullValueHandling.Ignore)]
+    public DateTimeOffset? ModeratedAt { get; set; }
+
+    [JsonProperty("rejectionReason", NullValueHandling = NullValueHandling.Ignore)]
+    public string? RejectionReason { get; set; }
+
     [JsonProperty("createdAtUtc")]
     public DateTime CreatedAtUtc { get; set; }
 

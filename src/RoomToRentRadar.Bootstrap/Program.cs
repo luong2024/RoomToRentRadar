@@ -16,6 +16,7 @@ builder.Services
     .AddProfileFeature()
     .AddFavouritesFeature()
     .AddListingReportServices()
+    .AddRoomModerationServices(builder.Configuration)
     .AddSavedSearchesFeature()
     .AddPushNotificationsFeature(builder.Configuration)
     .AddRoomGalleryFeature(builder.Configuration, builder.Environment);

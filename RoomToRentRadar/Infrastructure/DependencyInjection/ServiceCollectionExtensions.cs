@@ -65,6 +65,7 @@ public static class ServiceCollectionExtensions
         services.AddSingleton<IApiClient>(sp => sp.GetRequiredService<ApiClient>());
         services.AddSingleton<IDeleteApiClient>(sp => sp.GetRequiredService<ApiClient>());
         services.AddSingleton<IPatchApiClient>(sp => sp.GetRequiredService<ApiClient>());
+        services.AddSingleton<IMultipartPutApiClient>(sp => sp.GetRequiredService<ApiClient>());
 
         // Route guard service
         services.AddSingleton<IRouteGuardService, RouteGuardService>();
@@ -130,6 +131,11 @@ public static class ServiceCollectionExtensions
         services.AddTransient<ICreateListingService, CreateListingService>();
         services.AddTransient<CreateListingViewModel>();
         services.AddTransient<CreateListingPage>();
+        services.AddTransient<ILandlordListingManagementService, LandlordListingManagementService>();
+        services.AddTransient<MyListingsViewModel>();
+        services.AddTransient<MyListingsPage>();
+        services.AddTransient<EditListingViewModel>();
+        services.AddTransient<EditListingPage>();
         services.AddTransient<ListingLocationPickerViewModel>();
         services.AddTransient<ListingLocationPickerPage>();
 
