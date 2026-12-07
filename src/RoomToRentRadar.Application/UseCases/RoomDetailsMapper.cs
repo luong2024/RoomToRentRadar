@@ -9,9 +9,14 @@ public sealed class RoomDetailsMapper
 {
     private readonly IAdministrativeDivisionCatalog? _divisionCatalog;
 
-    public RoomDetailsMapper(IAdministrativeDivisionCatalog? divisionCatalog = null)
+    // Parameterless constructor retained for legacy unit tests; DI registers RoomDetailsMapper(IAdministrativeDivisionCatalog).
+    public RoomDetailsMapper()
     {
-        _divisionCatalog = divisionCatalog;
+    }
+
+    public RoomDetailsMapper(IAdministrativeDivisionCatalog divisionCatalog)
+    {
+        _divisionCatalog = divisionCatalog ?? throw new ArgumentNullException(nameof(divisionCatalog));
     }
 
     public RoomDetailsDto ToDetails(Room room, bool isUserVerified)

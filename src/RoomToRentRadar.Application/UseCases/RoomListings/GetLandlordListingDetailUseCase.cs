@@ -7,14 +7,14 @@ using RoomToRentRadar.Application.Ports.Outbound;
 public sealed class GetLandlordListingDetailUseCase : IGetLandlordListingDetailUseCase
 {
     private readonly IRoomReader _roomReader;
-    private readonly IAdministrativeDivisionCatalog? _divisionCatalog;
+    private readonly IAdministrativeDivisionCatalog _divisionCatalog;
 
     public GetLandlordListingDetailUseCase(
         IRoomReader roomReader,
-        IAdministrativeDivisionCatalog? divisionCatalog = null)
+        IAdministrativeDivisionCatalog divisionCatalog)
     {
         _roomReader = roomReader ?? throw new ArgumentNullException(nameof(roomReader));
-        _divisionCatalog = divisionCatalog;
+        _divisionCatalog = divisionCatalog ?? throw new ArgumentNullException(nameof(divisionCatalog));
     }
 
     public async Task<LandlordListingDetail> ExecuteAsync(Guid ownerId, string listingId, CancellationToken cancellationToken = default)

@@ -11,18 +11,18 @@ public sealed class CreateListingUseCase : ICreateListingUseCase
 {
     private readonly IRoomRepository _roomRepository;
     private readonly IListingImageStorageService _imageStorage;
-    private readonly IAdministrativeDivisionCatalog? _divisionCatalog;
+    private readonly IAdministrativeDivisionCatalog _divisionCatalog;
     private readonly ListingValidationOptions _validationOptions;
 
     public CreateListingUseCase(
         IRoomRepository roomRepository,
         IListingImageStorageService imageStorage,
-        IAdministrativeDivisionCatalog? divisionCatalog = null,
+        IAdministrativeDivisionCatalog divisionCatalog,
         ListingValidationOptions? validationOptions = null)
     {
         _roomRepository = roomRepository ?? throw new ArgumentNullException(nameof(roomRepository));
         _imageStorage = imageStorage ?? throw new ArgumentNullException(nameof(imageStorage));
-        _divisionCatalog = divisionCatalog;
+        _divisionCatalog = divisionCatalog ?? throw new ArgumentNullException(nameof(divisionCatalog));
         _validationOptions = validationOptions ?? new ListingValidationOptions();
     }
 

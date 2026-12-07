@@ -11,20 +11,20 @@ public sealed class UpdateListingUseCase : IUpdateListingUseCase
     private readonly IListingImageStorageService _imageStorage;
     private readonly IRoomListingVisibilityWriter _visibilityWriter;
     private readonly IRoomListingCacheInvalidator _cacheInvalidator;
-    private readonly IAdministrativeDivisionCatalog? _divisionCatalog;
+    private readonly IAdministrativeDivisionCatalog _divisionCatalog;
 
     public UpdateListingUseCase(
         IRoomRepository roomRepository,
         IListingImageStorageService imageStorage,
         IRoomListingVisibilityWriter visibilityWriter,
         IRoomListingCacheInvalidator cacheInvalidator,
-        IAdministrativeDivisionCatalog? divisionCatalog = null)
+        IAdministrativeDivisionCatalog divisionCatalog)
     {
         _roomRepository = roomRepository ?? throw new ArgumentNullException(nameof(roomRepository));
         _imageStorage = imageStorage ?? throw new ArgumentNullException(nameof(imageStorage));
         _visibilityWriter = visibilityWriter ?? throw new ArgumentNullException(nameof(visibilityWriter));
         _cacheInvalidator = cacheInvalidator ?? throw new ArgumentNullException(nameof(cacheInvalidator));
-        _divisionCatalog = divisionCatalog;
+        _divisionCatalog = divisionCatalog ?? throw new ArgumentNullException(nameof(divisionCatalog));
     }
 
     public async Task<ListingWriteResult> ExecuteAsync(Guid ownerId, string listingId, ListingWriteRequest request, CancellationToken cancellationToken = default)
