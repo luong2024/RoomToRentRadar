@@ -36,7 +36,12 @@ public class GatewayOperationMapTests
         "revokeToken",
         "getCurrentUser",
         "getHealth",
-        "getAuditLogs"
+        "getAuditLogs",
+        // T16.1 backend-only until T16.2 wires the MAUI review gateway & UI.
+        "listRoomReviews",
+        "createRoomReview",
+        "updateRoomReview",
+        "deleteRoomReview"
     ];
 
     // Per-interface method counts from the operationId -> gateway table in PLAN §5.3 + T05.4 IDirectionsGateway.
