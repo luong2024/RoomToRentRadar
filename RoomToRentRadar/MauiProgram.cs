@@ -44,7 +44,8 @@ namespace RoomToRentRadar
 
             builder.Services
                 .AddMobileInfrastructure()
-                .AddMobileFeatures();
+                .AddMobileFeatures()
+                .AddAdminModerationFeature();
 
             return builder.Build();
         }
