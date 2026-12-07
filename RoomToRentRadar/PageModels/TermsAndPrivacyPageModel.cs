@@ -50,6 +50,11 @@ public partial class TermsAndPrivacyPageModel : ObservableObject
         IsAcceptMode = _coordinator.Mode == TermsDisplayMode.AcceptForSignup;
     }
 
+    public void OnDisappearing()
+    {
+        _coordinator.Clear();
+    }
+
     private void OnLocalizationChanged()
     {
         OnPropertyChanged(nameof(TitleText));
