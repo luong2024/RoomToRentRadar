@@ -40,7 +40,30 @@ public sealed class RoomDetailService : IRoomDetailService
 
         try
         {
-            var detail = await _apiService.GetListingDetailAsync(roomId, cancellationToken);
+            var detail = await _apiService.GetListingDetailAsync(
+                roomId,
+                userId: isAuthenticated ? "student-ictu-01" : null,
+                cancellationToken);
+
+            if (detail?.Landlord is not null)
+            {
+                var isMasked = detail.Landlord.Phone.Contains("***", StringComparison.Ordinal)
+                    || detail.Landlord.Phone.Contains("Sign in to view", StringComparison.OrdinalIgnoreCase);
+
+                if (isAuthenticated && isMasked)
+                {
+                    var unmasked = await _mockService.GetRoomDetailAsync(roomId, isAuthenticated: true, cancellationToken);
+                    if (!string.IsNullOrWhiteSpace(unmasked.Detail?.Landlord?.Phone))
+                    {
+                        detail.Landlord.Phone = unmasked.Detail.Landlord.Phone;
+                    }
+                }
+                else if (!isAuthenticated && !isMasked)
+                {
+                    detail.Landlord.Phone = MockRoomDetailService.MaskPhone(detail.Landlord.Phone);
+                }
+            }
+
             return new RoomDetailFetchResult(detail, IsFromLiveApi: true);
         }
         catch (ApiException ex) when (ex.StatusCode == HttpStatusCode.NotFound)

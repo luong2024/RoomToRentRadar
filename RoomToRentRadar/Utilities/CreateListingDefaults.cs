@@ -18,21 +18,21 @@ public static class CreateListingDefaults
 
     public static IReadOnlyList<ListingRoomTypeOptionModel> CreateRoomTypeOptions() =>
     [
-        new() { Value = "Phòng khép kín", Icon = "🚪", IsSelected = true },
-        new() { Value = "Studio", Icon = "✨", IsSelected = false },
-        new() { Value = "Gác xép", Icon = "🪜", IsSelected = false },
-        new() { Value = "Chung cư mini", Icon = "🏢", IsSelected = false }
+        new() { Value = "Phòng khép kín", Icon = string.Empty, IsSelected = true },
+        new() { Value = "Studio", Icon = string.Empty, IsSelected = false },
+        new() { Value = "Gác xép", Icon = string.Empty, IsSelected = false },
+        new() { Value = "Chung cư mini", Icon = string.Empty, IsSelected = false }
     ];
 
     public static IReadOnlyList<SelectableAmenityModel> CreateAmenities() =>
     [
-        new() { Code = "Wifi", Icon = "📶", Label = "Wifi tốc độ cao", IsSelected = true },
-        new() { Code = "PrivateWC", Icon = "🚽", Label = "WC khép kín", IsSelected = true },
-        new() { Code = "WaterHeater", Icon = "🚿", Label = "Bình nóng lạnh", IsSelected = false },
-        new() { Code = "AirConditioner", Icon = "❄️", Label = "Điều hòa", IsSelected = false },
-        new() { Code = "FingerprintLock", Icon = "🔐", Label = "Khóa vân tay", IsSelected = false },
-        new() { Code = "Balcony", Icon = "🌤️", Label = "Ban công thoáng", IsSelected = false },
-        new() { Code = "Parking", Icon = "🛵", Label = "Chỗ để xe máy", IsSelected = false }
+        new() { Code = "Wifi", Icon = string.Empty, Label = "Wifi tốc độ cao", IsSelected = true },
+        new() { Code = "PrivateWC", Icon = string.Empty, Label = "WC khép kín", IsSelected = true },
+        new() { Code = "WaterHeater", Icon = string.Empty, Label = "Bình nóng lạnh", IsSelected = false },
+        new() { Code = "AirConditioner", Icon = string.Empty, Label = "Điều hòa", IsSelected = false },
+        new() { Code = "FingerprintLock", Icon = string.Empty, Label = "Khóa vân tay", IsSelected = false },
+        new() { Code = "Balcony", Icon = string.Empty, Label = "Ban công thoáng", IsSelected = false },
+        new() { Code = "Parking", Icon = string.Empty, Label = "Chỗ để xe máy", IsSelected = false }
     ];
 
     public static IReadOnlyList<(string FileName, string Mime, long Size, string Url, bool Is360)> GetSamplePhotos() =>

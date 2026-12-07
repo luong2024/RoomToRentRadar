@@ -8,155 +8,148 @@
              Title="So sánh phòng trọ">
 
     <Grid RowDefinitions="*,Auto"
-          BackgroundColor="{AppThemeBinding Light=#F8FAFC, Dark=#121216}">
+          BackgroundColor="{AppThemeBinding Light=#F8FAFC, Dark=#0F172A}">
 
         <ScrollView Grid.Row="0">
             <VerticalStackLayout Padding="14"
                                  Spacing="12"
-                                 MaximumWidthRequest="820"
+                                 MaximumWidthRequest="920"
                                  HorizontalOptions="Fill">
 
-                <!-- HEADER BANNER & ACTION BUTTONS -->
-                <Border StrokeThickness="0"
-                        StrokeShape="RoundRectangle 20"
+                <!-- SHARP HEADER CARD & ACTION BAR -->
+                <Border BackgroundColor="{AppThemeBinding Light=#FFFFFF, Dark=#1E293B}"
+                        Stroke="{AppThemeBinding Light=#E2E8F0, Dark=#334155}"
+                        StrokeThickness="1"
+                        StrokeShape="RoundRectangle 5"
                         Padding="16">
-                    <Border.Background>
-                        <LinearGradientBrush StartPoint="0,0" EndPoint="1,1">
-                            <GradientStop Color="#3B1D8F" Offset="0.0" />
-                            <GradientStop Color="#512BD4" Offset="0.6" />
-                            <GradientStop Color="#7C4DFF" Offset="1.0" />
-                        </LinearGradientBrush>
-                    </Border.Background>
                     <VerticalStackLayout Spacing="10">
-                        <Grid ColumnDefinitions="*,Auto">
+                        <Grid ColumnDefinitions="*,Auto"
+                              ColumnSpacing="10">
                             <VerticalStackLayout Grid.Column="0"
-                                                 Spacing="2">
+                                                 Spacing="4">
                                 <Label Text="So sánh phòng trọ cạnh nhau"
-                                       FontSize="17.5"
+                                       FontSize="18"
                                        FontAttributes="Bold"
-                                       TextColor="White" />
-                                <Label AutomationId="CompareCountLabel"
-                                       Text="{Binding CompareCountText}"
-                                       FontSize="12.5"
-                                       TextColor="#E9D5FF" />
+                                       TextColor="{AppThemeBinding Light=#0F172A, Dark=#F8FAFC}" />
+                                <Border BackgroundColor="#EFF6FF"
+                                        Stroke="#BFDBFE"
+                                        StrokeThickness="1"
+                                        StrokeShape="RoundRectangle 4"
+                                        HorizontalOptions="Start"
+                                        Padding="8,3">
+                                    <Label AutomationId="CompareCountLabel"
+                                           Text="{Binding CompareCountText}"
+                                           FontFamily="{OnPlatform WinUI='Cascadia Mono', Android='monospace'}"
+                                           FontSize="12"
+                                           FontAttributes="Bold"
+                                           TextColor="#1D4ED8" />
+                                </Border>
                             </VerticalStackLayout>
 
                             <Button Grid.Column="1"
                                     AutomationId="ClearComparisonButton"
                                     Text="Xóa hết"
                                     Command="{Binding ClearComparisonCommand}"
-                                    BackgroundColor="#28FFFFFF"
-                                    TextColor="White"
+                                    BackgroundColor="#F1F5F9"
+                                    TextColor="#0F172A"
+                                    BorderColor="#CBD5E1"
+                                    BorderWidth="1"
                                     FontSize="12"
                                     FontAttributes="Bold"
-                                    CornerRadius="10"
+                                    CornerRadius="5"
                                     Padding="12,6"
                                     VerticalOptions="Start" />
                         </Grid>
 
                         <Border IsVisible="{Binding HasBestValueSummary}"
-                                BackgroundColor="#22FFFFFF"
-                                StrokeThickness="0"
-                                StrokeShape="RoundRectangle 12"
+                                BackgroundColor="{AppThemeBinding Light=#ECFDF5, Dark=#064E3B}"
+                                Stroke="#047857"
+                                StrokeThickness="1"
+                                StrokeShape="RoundRectangle 4"
                                 Padding="10,7">
                             <Label AutomationId="BestValueSummaryLabel"
                                    Text="{Binding BestValueSummaryText}"
+                                   FontFamily="{OnPlatform WinUI='Cascadia Mono', Android='monospace'}"
                                    FontSize="12"
-                                   TextColor="White" />
+                                   FontAttributes="Bold"
+                                   TextColor="{AppThemeBinding Light=#047857, Dark=#A7F3D0}" />
                         </Border>
 
                         <Grid ColumnDefinitions="*,Auto"
                               ColumnSpacing="8">
                             <Button Grid.Column="0"
                                     AutomationId="AddRoomToCompareButton"
-                                    Text="➕ Thêm phòng so sánh"
+                                    Text="+ Thêm phòng so sánh"
                                     Command="{Binding ToggleRoomPickerCommand}"
-                                    BackgroundColor="White"
-                                    TextColor="#3B1D8F"
+                                    BackgroundColor="#0F172A"
+                                    TextColor="White"
                                     FontSize="12.5"
                                     FontAttributes="Bold"
-                                    CornerRadius="12"
+                                    CornerRadius="5"
                                     Padding="12,9" />
 
                             <Button Grid.Column="1"
                                     AutomationId="ShareComparisonImageButton"
-                                    Text="📤 Chia sẻ ảnh"
+                                    Text="Chia sẻ ảnh"
                                     Command="{Binding ShareComparisonImageCommand}"
-                                    BackgroundColor="#10B981"
+                                    BackgroundColor="#047857"
                                     TextColor="White"
                                     FontSize="12.5"
                                     FontAttributes="Bold"
-                                    CornerRadius="12"
-                                    Padding="12,9" />
+                                    CornerRadius="5"
+                                    Padding="14,9" />
                         </Grid>
                     </VerticalStackLayout>
                 </Border>
 
-                <!-- ROOM PICKER PANEL (Collapsible) -->
+                <!-- ROOM PICKER PANEL -->
                 <Border IsVisible="{Binding IsPickerOpen}"
-                        BackgroundColor="{AppThemeBinding Light=#FFFFFF, Dark=#1C1C22}"
-                        Stroke="{AppThemeBinding Light=#CBD5E1, Dark=#3F3F46}"
+                        BackgroundColor="{AppThemeBinding Light=#FFFFFF, Dark=#1E293B}"
+                        Stroke="{AppThemeBinding Light=#94A3B8, Dark=#475569}"
                         StrokeThickness="1"
-                        StrokeShape="RoundRectangle 18"
+                        StrokeShape="RoundRectangle 5"
                         Padding="14">
                     <VerticalStackLayout Spacing="10">
                         <Grid ColumnDefinitions="*,Auto">
                             <Label Grid.Column="0"
                                    Text="Chọn tối đa 3 phòng quanh ICTU"
                                    FontSize="14.5"
-                                   FontAttributes="Bold" />
+                                   FontAttributes="Bold"
+                                   TextColor="{AppThemeBinding Light=#0F172A, Dark=#F8FAFC}"
+                                   VerticalOptions="Center" />
                             <Button Grid.Column="1"
                                     Text="Đóng"
                                     Command="{Binding ToggleRoomPickerCommand}"
                                     BackgroundColor="#F1F5F9"
                                     TextColor="#0F172A"
+                                    BorderColor="#CBD5E1"
+                                    BorderWidth="1"
                                     FontSize="11.5"
+                                    FontAttributes="Bold"
                                     Padding="10,4"
                                     HeightRequest="28"
-                                    CornerRadius="8" />
+                                    CornerRadius="4" />
                         </Grid>
 
-                        <VerticalStackLayout BindableLayout.ItemsSource="{Binding AvailableRooms}"
-                                             Spacing="8">
+                        <VerticalStackLayout BindableLayout.ItemsSource="{Binding AvailableRooms}" Spacing="8">
                             <BindableLayout.ItemTemplate>
                                 <DataTemplate x:DataType="models:RoomComparisonItemModel">
-                                    <Border BackgroundColor="{AppThemeBinding Light=#F8FAFC, Dark=#25252E}"
-                                            Stroke="{AppThemeBinding Light=#E2E8F0, Dark=#3F3F46}"
+                                    <Border BackgroundColor="{AppThemeBinding Light=#F8FAFC, Dark=#0F172A}"
+                                            Stroke="{AppThemeBinding Light=#E2E8F0, Dark=#334155}"
                                             StrokeThickness="1"
-                                            StrokeShape="RoundRectangle 12"
+                                            StrokeShape="RoundRectangle 5"
                                             Padding="10">
-                                        <Grid ColumnDefinitions="56,*,Auto"
-                                              ColumnSpacing="10">
-                                            <Border Grid.Column="0"
-                                                    WidthRequest="56"
-                                                    HeightRequest="56"
-                                                    Padding="0"
-                                                    BackgroundColor="#EDE9FE"
-                                                    StrokeThickness="0"
-                                                    StrokeShape="RoundRectangle 10">
+                                        <Grid ColumnDefinitions="56,*,Auto" ColumnSpacing="10">
+                                            <Border Grid.Column="0" WidthRequest="56" HeightRequest="56" Padding="0" BackgroundColor="#E2E8F0" StrokeThickness="0" StrokeShape="RoundRectangle 4">
                                                 <Grid IsClippedToBounds="True">
-                                                    <Image Source="{Binding ResolvedImageUrl}"
-                                                           WidthRequest="56"
-                                                           HeightRequest="56"
-                                                           Aspect="AspectFill"
-                                                           HorizontalOptions="Fill"
-                                                           VerticalOptions="Fill" />
+                                                    <Image Source="{Binding ResolvedImageUrl}" WidthRequest="56" HeightRequest="56" Aspect="AspectFill" HorizontalOptions="Fill" VerticalOptions="Fill" />
                                                 </Grid>
                                             </Border>
 
-                                            <VerticalStackLayout Grid.Column="1"
-                                                                 Spacing="2"
-                                                                 VerticalOptions="Center">
-                                                <Label Text="{Binding Title}"
-                                                       FontSize="12.5"
-                                                       FontAttributes="Bold"
-                                                       LineBreakMode="TailTruncation" />
-                                                <Label Text="{Binding FormattedRent}"
-                                                       FontSize="12"
-                                                       FontAttributes="Bold"
-                                                       TextColor="#512BD4" />
-                                                <Label FontSize="11"
-                                                       TextColor="#64748B">
+                                            <VerticalStackLayout Grid.Column="1" Spacing="2" VerticalOptions="Center">
+                                                <Label Text="{Binding Title}" FontSize="12.5" FontAttributes="Bold" TextColor="{AppThemeBinding Light=#0F172A, Dark=#F8FAFC}" LineBreakMode="TailTruncation" />
+                                                <Label Text="{Binding FormattedRent}" FontFamily="{OnPlatform WinUI='Cascadia Mono', Android='monospace'}" FontSize="12" FontAttributes="Bold" TextColor="#1D4ED8" />
+                                                <Label FontFamily="{OnPlatform WinUI='Cascadia Mono', Android='monospace'}" FontSize="11" TextColor="#64748B">
                                                     <Label.Text>
                                                         <MultiBinding StringFormat="{}{0} • Cách ICTU {1}">
                                                             <Binding Path="FormattedArea" />
@@ -176,7 +169,7 @@
                                                     FontAttributes="Bold"
                                                     Padding="10,6"
                                                     HeightRequest="34"
-                                                    CornerRadius="10"
+                                                    CornerRadius="5"
                                                     VerticalOptions="Center" />
                                         </Grid>
                                     </Border>
@@ -188,20 +181,27 @@
 
                 <!-- EMPTY STATE -->
                 <Border IsVisible="{Binding HasNoComparedRooms}"
-                        BackgroundColor="{AppThemeBinding Light=#FFFFFF, Dark=#1C1C22}"
-                        Stroke="{AppThemeBinding Light=#E2E8F0, Dark=#2D2D38}"
+                        BackgroundColor="{AppThemeBinding Light=#FFFFFF, Dark=#1E293B}"
+                        Stroke="{AppThemeBinding Light=#E2E8F0, Dark=#334155}"
                         StrokeThickness="1"
-                        StrokeShape="RoundRectangle 18"
-                        Padding="22">
-                    <VerticalStackLayout Spacing="8"
-                                         HorizontalOptions="Center">
-                        <Label Text="⚖️ Chưa có phòng nào được chọn để so sánh"
+                        StrokeShape="RoundRectangle 5"
+                        Padding="24">
+                    <VerticalStackLayout Spacing="8" HorizontalOptions="Center">
+                        <Path Data="M12 3v18M3 7l9-4 9 4M5 7l-2 9h4l-2-9zM19 7l-2 9h4l-2-9z"
+                              Stroke="#64748B"
+                              StrokeThickness="1.75"
+                              WidthRequest="24"
+                              HeightRequest="24"
+                              Aspect="Uniform"
+                              HorizontalOptions="Center" />
+                        <Label Text="Chưa có phòng nào được chọn để so sánh"
                                FontSize="15"
                                FontAttributes="Bold"
+                               TextColor="{AppThemeBinding Light=#0F172A, Dark=#F8FAFC}"
                                HorizontalTextAlignment="Center" />
-                        <Label Text="Bấm nút 'Thêm phòng so sánh' ở trên để chọn 2 đến 3 phòng trọ đối chiếu giá thuê, diện tích, khoảng cách và tiện ích."
+                        <Label Text="Bấm nút '+ Thêm phòng so sánh' ở trên để chọn 2 đến 3 phòng trọ đối chiếu giá thuê, diện tích, khoảng cách và tiện ích."
                                FontSize="12.5"
-                               TextColor="#64748B"
+                               TextColor="{AppThemeBinding Light=#475569, Dark=#94A3B8}"
                                HorizontalTextAlignment="Center" />
                     </VerticalStackLayout>
                 </Border>
@@ -210,232 +210,87 @@
                 <Border x:Name="ComparisonGrid"
                         AutomationId="ComparisonGrid"
                         IsVisible="{Binding HasComparedRooms}"
-                        BackgroundColor="{AppThemeBinding Light=#FFFFFF, Dark=#1C1C22}"
-                        Stroke="{AppThemeBinding Light=#CBD5E1, Dark=#32323C}"
+                        BackgroundColor="{AppThemeBinding Light=#FFFFFF, Dark=#1E293B}"
+                        Stroke="{AppThemeBinding Light=#E2E8F0, Dark=#334155}"
                         StrokeThickness="1"
-                        StrokeShape="RoundRectangle 20"
+                        StrokeShape="RoundRectangle 5"
                         Padding="12">
                     <VerticalStackLayout Spacing="10">
 
-                        <!-- Room Header Cards Row (1 - 3 Columns) -->
-                        <Grid ColumnDefinitions="92,*,*,*"
-                              ColumnSpacing="6">
-                            <VerticalStackLayout Grid.Column="0"
-                                                 VerticalOptions="Center"
-                                                 Padding="4">
-                                <Label Text="Tiêu chí"
-                                       FontSize="12.5"
-                                       FontAttributes="Bold"
-                                       TextColor="#64748B" />
-                                <Label Text="Đối chiếu"
-                                       FontSize="11"
-                                       TextColor="#94A3B8" />
+                        <Grid ColumnDefinitions="92,*,*,*" ColumnSpacing="6">
+                            <VerticalStackLayout Grid.Column="0" VerticalOptions="Center" Padding="4">
+                                <Label Text="Tiêu chí" FontSize="12.5" FontAttributes="Bold" TextColor="{AppThemeBinding Light=#0F172A, Dark=#F8FAFC}" />
+                                <Label Text="Đối chiếu" FontSize="11" TextColor="#64748B" />
                             </VerticalStackLayout>
 
                             <!-- Slot 1 -->
-                            <Border Grid.Column="1"
-                                    IsVisible="{Binding HasSlot1}"
-                                    BackgroundColor="#F5F3FF"
-                                    Stroke="#DDD6FE"
-                                    StrokeThickness="1"
-                                    StrokeShape="RoundRectangle 12"
-                                    Padding="6">
+                            <Border Grid.Column="1" IsVisible="{Binding HasSlot1}" BackgroundColor="{AppThemeBinding Light=#F8FAFC, Dark=#0F172A}" Stroke="{AppThemeBinding Light=#CBD5E1, Dark=#334155}" StrokeThickness="1" StrokeShape="RoundRectangle 5" Padding="6">
                                 <VerticalStackLayout Spacing="4">
                                     <Grid>
-                                        <Border HeightRequest="110"
-                                                Padding="0"
-                                                BackgroundColor="#EDE9FE"
-                                                StrokeThickness="0"
-                                                StrokeShape="RoundRectangle 8">
+                                        <Border HeightRequest="110" Padding="0" BackgroundColor="#E2E8F0" StrokeThickness="0" StrokeShape="RoundRectangle 4">
                                             <Grid IsClippedToBounds="True">
-                                                <Image Source="{Binding Slot1.ResolvedImageUrl}"
-                                                       HeightRequest="110"
-                                                       Aspect="AspectFill"
-                                                       HorizontalOptions="Fill"
-                                                       VerticalOptions="Fill" />
+                                                <Image Source="{Binding Slot1.ResolvedImageUrl}" HeightRequest="110" Aspect="AspectFill" HorizontalOptions="Fill" VerticalOptions="Fill" />
                                             </Grid>
                                         </Border>
-                                        <Button Text="✕"
-                                                Command="{Binding RemoveRoomCommand}"
-                                                CommandParameter="{Binding Slot1}"
-                                                BackgroundColor="#AA0F172A"
-                                                TextColor="White"
-                                                FontSize="10"
-                                                WidthRequest="22"
-                                                HeightRequest="22"
-                                                Padding="0"
-                                                CornerRadius="11"
-                                                HorizontalOptions="End"
-                                                VerticalOptions="Start"
-                                                Margin="3" />
+                                        <Button Text="✕" Command="{Binding RemoveRoomCommand}" CommandParameter="{Binding Slot1}" BackgroundColor="#E60F172A" TextColor="White" FontSize="10" WidthRequest="22" HeightRequest="22" Padding="0" CornerRadius="4" HorizontalOptions="End" VerticalOptions="Start" Margin="4" />
                                     </Grid>
-                                    <Label Text="{Binding Slot1.ShortTitle}"
-                                           FontSize="11"
-                                           FontAttributes="Bold"
-                                           MaxLines="2"
-                                           LineBreakMode="TailTruncation" />
-                                    <Label Text="{Binding Slot1.FormattedRent}"
-                                           FontSize="11"
-                                           FontAttributes="Bold"
-                                           TextColor="#512BD4" />
+                                    <Label Text="{Binding Slot1.ShortTitle}" FontSize="11.5" FontAttributes="Bold" TextColor="{AppThemeBinding Light=#0F172A, Dark=#F8FAFC}" MaxLines="2" LineBreakMode="TailTruncation" />
+                                    <Label Text="{Binding Slot1.FormattedRent}" FontFamily="{OnPlatform WinUI='Cascadia Mono', Android='monospace'}" FontSize="11.5" FontAttributes="Bold" TextColor="#1D4ED8" />
                                 </VerticalStackLayout>
                             </Border>
 
                             <!-- Slot 2 -->
-                            <Border Grid.Column="2"
-                                    IsVisible="{Binding HasSlot2}"
-                                    BackgroundColor="#F5F3FF"
-                                    Stroke="#DDD6FE"
-                                    StrokeThickness="1"
-                                    StrokeShape="RoundRectangle 12"
-                                    Padding="6">
+                            <Border Grid.Column="2" IsVisible="{Binding HasSlot2}" BackgroundColor="{AppThemeBinding Light=#F8FAFC, Dark=#0F172A}" Stroke="{AppThemeBinding Light=#CBD5E1, Dark=#334155}" StrokeThickness="1" StrokeShape="RoundRectangle 5" Padding="6">
                                 <VerticalStackLayout Spacing="4">
                                     <Grid>
-                                        <Border HeightRequest="110"
-                                                Padding="0"
-                                                BackgroundColor="#EDE9FE"
-                                                StrokeThickness="0"
-                                                StrokeShape="RoundRectangle 8">
+                                        <Border HeightRequest="110" Padding="0" BackgroundColor="#E2E8F0" StrokeThickness="0" StrokeShape="RoundRectangle 4">
                                             <Grid IsClippedToBounds="True">
-                                                <Image Source="{Binding Slot2.ResolvedImageUrl}"
-                                                       HeightRequest="110"
-                                                       Aspect="AspectFill"
-                                                       HorizontalOptions="Fill"
-                                                       VerticalOptions="Fill" />
+                                                <Image Source="{Binding Slot2.ResolvedImageUrl}" HeightRequest="110" Aspect="AspectFill" HorizontalOptions="Fill" VerticalOptions="Fill" />
                                             </Grid>
                                         </Border>
-                                        <Button Text="✕"
-                                                Command="{Binding RemoveRoomCommand}"
-                                                CommandParameter="{Binding Slot2}"
-                                                BackgroundColor="#AA0F172A"
-                                                TextColor="White"
-                                                FontSize="10"
-                                                WidthRequest="22"
-                                                HeightRequest="22"
-                                                Padding="0"
-                                                CornerRadius="11"
-                                                HorizontalOptions="End"
-                                                VerticalOptions="Start"
-                                                Margin="3" />
+                                        <Button Text="✕" Command="{Binding RemoveRoomCommand}" CommandParameter="{Binding Slot2}" BackgroundColor="#E60F172A" TextColor="White" FontSize="10" WidthRequest="22" HeightRequest="22" Padding="0" CornerRadius="4" HorizontalOptions="End" VerticalOptions="Start" Margin="4" />
                                     </Grid>
-                                    <Label Text="{Binding Slot2.ShortTitle}"
-                                           FontSize="11"
-                                           FontAttributes="Bold"
-                                           MaxLines="2"
-                                           LineBreakMode="TailTruncation" />
-                                    <Label Text="{Binding Slot2.FormattedRent}"
-                                           FontSize="11"
-                                           FontAttributes="Bold"
-                                           TextColor="#512BD4" />
+                                    <Label Text="{Binding Slot2.ShortTitle}" FontSize="11.5" FontAttributes="Bold" TextColor="{AppThemeBinding Light=#0F172A, Dark=#F8FAFC}" MaxLines="2" LineBreakMode="TailTruncation" />
+                                    <Label Text="{Binding Slot2.FormattedRent}" FontFamily="{OnPlatform WinUI='Cascadia Mono', Android='monospace'}" FontSize="11.5" FontAttributes="Bold" TextColor="#1D4ED8" />
                                 </VerticalStackLayout>
                             </Border>
 
                             <!-- Slot 3 -->
-                            <Border Grid.Column="3"
-                                    IsVisible="{Binding HasSlot3}"
-                                    BackgroundColor="#F5F3FF"
-                                    Stroke="#DDD6FE"
-                                    StrokeThickness="1"
-                                    StrokeShape="RoundRectangle 12"
-                                    Padding="6">
+                            <Border Grid.Column="3" IsVisible="{Binding HasSlot3}" BackgroundColor="{AppThemeBinding Light=#F8FAFC, Dark=#0F172A}" Stroke="{AppThemeBinding Light=#CBD5E1, Dark=#334155}" StrokeThickness="1" StrokeShape="RoundRectangle 5" Padding="6">
                                 <VerticalStackLayout Spacing="4">
                                     <Grid>
-                                        <Border HeightRequest="110"
-                                                Padding="0"
-                                                BackgroundColor="#EDE9FE"
-                                                StrokeThickness="0"
-                                                StrokeShape="RoundRectangle 8">
+                                        <Border HeightRequest="110" Padding="0" BackgroundColor="#E2E8F0" StrokeThickness="0" StrokeShape="RoundRectangle 4">
                                             <Grid IsClippedToBounds="True">
-                                                <Image Source="{Binding Slot3.ResolvedImageUrl}"
-                                                       HeightRequest="110"
-                                                       Aspect="AspectFill"
-                                                       HorizontalOptions="Fill"
-                                                       VerticalOptions="Fill" />
+                                                <Image Source="{Binding Slot3.ResolvedImageUrl}" HeightRequest="110" Aspect="AspectFill" HorizontalOptions="Fill" VerticalOptions="Fill" />
                                             </Grid>
                                         </Border>
-                                        <Button Text="✕"
-                                                Command="{Binding RemoveRoomCommand}"
-                                                CommandParameter="{Binding Slot3}"
-                                                BackgroundColor="#AA0F172A"
-                                                TextColor="White"
-                                                FontSize="10"
-                                                WidthRequest="22"
-                                                HeightRequest="22"
-                                                Padding="0"
-                                                CornerRadius="11"
-                                                HorizontalOptions="End"
-                                                VerticalOptions="Start"
-                                                Margin="3" />
+                                        <Button Text="✕" Command="{Binding RemoveRoomCommand}" CommandParameter="{Binding Slot3}" BackgroundColor="#E60F172A" TextColor="White" FontSize="10" WidthRequest="22" HeightRequest="22" Padding="0" CornerRadius="4" HorizontalOptions="End" VerticalOptions="Start" Margin="4" />
                                     </Grid>
-                                    <Label Text="{Binding Slot3.ShortTitle}"
-                                           FontSize="11"
-                                           FontAttributes="Bold"
-                                           MaxLines="2"
-                                           LineBreakMode="TailTruncation" />
-                                    <Label Text="{Binding Slot3.FormattedRent}"
-                                           FontSize="11"
-                                           FontAttributes="Bold"
-                                           TextColor="#512BD4" />
+                                    <Label Text="{Binding Slot3.ShortTitle}" FontSize="11.5" FontAttributes="Bold" TextColor="{AppThemeBinding Light=#0F172A, Dark=#F8FAFC}" MaxLines="2" LineBreakMode="TailTruncation" />
+                                    <Label Text="{Binding Slot3.FormattedRent}" FontFamily="{OnPlatform WinUI='Cascadia Mono', Android='monospace'}" FontSize="11.5" FontAttributes="Bold" TextColor="#1D4ED8" />
                                 </VerticalStackLayout>
                             </Border>
                         </Grid>
 
-                        <BoxView HeightRequest="1"
-                                 Color="{AppThemeBinding Light=#E2E8F0, Dark=#32323C}" />
+                        <BoxView HeightRequest="1" Color="{AppThemeBinding Light=#E2E8F0, Dark=#334155}" />
 
                         <!-- Comparison Matrix Rows -->
-                        <VerticalStackLayout BindableLayout.ItemsSource="{Binding ComparisonRows}"
-                                             Spacing="6">
+                        <VerticalStackLayout BindableLayout.ItemsSource="{Binding ComparisonRows}" Spacing="6">
                             <BindableLayout.ItemTemplate>
                                 <DataTemplate x:DataType="models:ComparisonAttributeRowModel">
-                                    <Grid ColumnDefinitions="92,*,*,*"
-                                          ColumnSpacing="6">
-                                        <Label Grid.Column="0"
-                                               Text="{Binding DisplayLabel}"
-                                               FontSize="11.5"
-                                               FontAttributes="Bold"
-                                               TextColor="{AppThemeBinding Light=#475569, Dark=#CBD5E1}"
-                                               VerticalOptions="Center" />
+                                    <Grid ColumnDefinitions="92,*,*,*" ColumnSpacing="6">
+                                        <Label Grid.Column="0" Text="{Binding DisplayLabel}" FontSize="11.5" FontAttributes="Bold" TextColor="{AppThemeBinding Light=#475569, Dark=#CBD5E1}" VerticalOptions="Center" />
 
-                                        <Border Grid.Column="1"
-                                                BackgroundColor="{Binding Slot1BgHex}"
-                                                StrokeThickness="0"
-                                                StrokeShape="RoundRectangle 8"
-                                                Padding="6,6">
-                                            <Label Text="{Binding Value1}"
-                                                   FontSize="11"
-                                                   FontAttributes="Bold"
-                                                   TextColor="{Binding Slot1TextHex}"
-                                                   HorizontalTextAlignment="Center"
-                                                   VerticalOptions="Center" />
+                                        <Border Grid.Column="1" BackgroundColor="{Binding Slot1BgHex}" Stroke="#E2E8F0" StrokeThickness="1" StrokeShape="RoundRectangle 4" Padding="6">
+                                            <Label Text="{Binding Value1}" FontFamily="{OnPlatform WinUI='Cascadia Mono', Android='monospace'}" FontSize="11" FontAttributes="Bold" TextColor="{Binding Slot1TextHex}" HorizontalTextAlignment="Center" VerticalOptions="Center" />
                                         </Border>
 
-                                        <Border Grid.Column="2"
-                                                IsVisible="{Binding HasSlot2}"
-                                                BackgroundColor="{Binding Slot2BgHex}"
-                                                StrokeThickness="0"
-                                                StrokeShape="RoundRectangle 8"
-                                                Padding="6,6">
-                                            <Label Text="{Binding Value2}"
-                                                   FontSize="11"
-                                                   FontAttributes="Bold"
-                                                   TextColor="{Binding Slot2TextHex}"
-                                                   HorizontalTextAlignment="Center"
-                                                   VerticalOptions="Center" />
+                                        <Border Grid.Column="2" IsVisible="{Binding HasSlot2}" BackgroundColor="{Binding Slot2BgHex}" Stroke="#E2E8F0" StrokeThickness="1" StrokeShape="RoundRectangle 4" Padding="6">
+                                            <Label Text="{Binding Value2}" FontFamily="{OnPlatform WinUI='Cascadia Mono', Android='monospace'}" FontSize="11" FontAttributes="Bold" TextColor="{Binding Slot2TextHex}" HorizontalTextAlignment="Center" VerticalOptions="Center" />
                                         </Border>
 
-                                        <Border Grid.Column="3"
-                                                IsVisible="{Binding HasSlot3}"
-                                                BackgroundColor="{Binding Slot3BgHex}"
-                                                StrokeThickness="0"
-                                                StrokeShape="RoundRectangle 8"
-                                                Padding="6,6">
-                                            <Label Text="{Binding Value3}"
-                                                   FontSize="11"
-                                                   FontAttributes="Bold"
-                                                   TextColor="{Binding Slot3TextHex}"
-                                                   HorizontalTextAlignment="Center"
-                                                   VerticalOptions="Center" />
+                                        <Border Grid.Column="3" IsVisible="{Binding HasSlot3}" BackgroundColor="{Binding Slot3BgHex}" Stroke="#E2E8F0" StrokeThickness="1" StrokeShape="RoundRectangle 4" Padding="6">
+                                            <Label Text="{Binding Value3}" FontFamily="{OnPlatform WinUI='Cascadia Mono', Android='monospace'}" FontSize="11" FontAttributes="Bold" TextColor="{Binding Slot3TextHex}" HorizontalTextAlignment="Center" VerticalOptions="Center" />
                                         </Border>
                                     </Grid>
                                 </DataTemplate>
@@ -449,28 +304,17 @@
         <!-- BOTTOM STATUS BAR -->
         <Border Grid.Row="1"
                 Padding="14,10"
-                BackgroundColor="{AppThemeBinding Light=#FFFFFF, Dark=#1C1C22}"
-                Stroke="{AppThemeBinding Light=#E2E8F0, Dark=#32323C}"
+                BackgroundColor="{AppThemeBinding Light=#FFFFFF, Dark=#1E293B}"
+                Stroke="{AppThemeBinding Light=#E2E8F0, Dark=#334155}"
                 StrokeThickness="1"
                 StrokeShape="RoundRectangle 0">
-            <Grid ColumnDefinitions="*,Auto"
-                  ColumnSpacing="10">
-                <VerticalStackLayout Grid.Column="0"
-                                     Spacing="2"
-                                     VerticalOptions="Center">
-                    <Label Text="{Binding StatusMessage}"
-                           FontSize="12.5"
-                           FontAttributes="Bold" />
-                    <Label Text="{Binding ErrorMessage}"
-                           IsVisible="{Binding HasError}"
-                           FontSize="11.5"
-                           TextColor="#DC2626" />
+            <Grid ColumnDefinitions="*,Auto" ColumnSpacing="10">
+                <VerticalStackLayout Grid.Column="0" Spacing="2" VerticalOptions="Center">
+                    <Label Text="{Binding StatusMessage}" FontSize="12.5" FontAttributes="Bold" TextColor="{AppThemeBinding Light=#0F172A, Dark=#F8FAFC}" />
+                    <Label Text="{Binding ErrorMessage}" IsVisible="{Binding HasError}" FontSize="11.5" TextColor="#DC2626" />
                 </VerticalStackLayout>
 
-                <ActivityIndicator Grid.Column="1"
-                                   IsRunning="{Binding IsBusy}"
-                                   IsVisible="{Binding IsBusy}"
-                                   VerticalOptions="Center" />
+                <ActivityIndicator Grid.Column="1" IsRunning="{Binding IsBusy}" IsVisible="{Binding IsBusy}" VerticalOptions="Center" />
             </Grid>
         </Border>
     </Grid>

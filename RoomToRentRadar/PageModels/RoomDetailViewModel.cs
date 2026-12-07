@@ -54,7 +54,7 @@ public class RoomDetailViewModel : ObservableObject
 
     public string HeroImageUrl { get => _heroImageUrl; set => SetProperty(ref _heroImageUrl, value); }
     public bool IsUnavailable => !IsAvailable;
-    public string AvailabilityBadgeText => IsAvailable ? "● Đang còn trống" : "● Đã cho thuê";
+    public string AvailabilityBadgeText => IsAvailable ? "Đang còn trống" : "Đã cho thuê";
     public string AvailabilityToggleButtonText => IsAvailable ? "Thử chế độ: Hết phòng" : "Thử chế độ: Còn trống";
     public string AuthStatusBadgeText => IsAuthenticated ? "Đã xác thực sinh viên ICTU" : "Chưa đăng nhập • Đang ẩn SĐT";
     public bool IsBusy { get => _isBusy; set => SetProperty(ref _isBusy, value); }
@@ -95,7 +95,7 @@ public class RoomDetailViewModel : ObservableObject
     }
 
     public bool IsFromLiveApi { get => _isFromLiveApi; private set { if (SetProperty(ref _isFromLiveApi, value)) OnPropertyChanged(nameof(DataSourceBadgeText)); } }
-    public string DataSourceBadgeText => IsFromLiveApi ? "🟢 API T02.1 trực tuyến" : "⚡ Dữ liệu mẫu Offline";
+    public string DataSourceBadgeText => IsFromLiveApi ? "API T02.1 trực tuyến" : "Dữ liệu mẫu Offline";
 
     public decimal Rent { get => _rent; set { if (SetProperty(ref _rent, value)) OnPropertyChanged(nameof(FormattedRent)); } }
     public decimal Deposit { get => _deposit; set { if (SetProperty(ref _deposit, value)) OnPropertyChanged(nameof(FormattedDeposit)); } }
@@ -146,13 +146,13 @@ public class RoomDetailViewModel : ObservableObject
     public string FormattedArea => $"{Area:0.#} m²";
     public string FormattedDistance => RoomDetailMapper.FormatDistance(DistanceMeters);
     public string CommuteEstimateText => RoomDetailMapper.FormatCommuteEstimate(DistanceMeters);
-    public string FormattedSecurityScore => $"★ {SecurityScore:0.0} An ninh";
+    public string FormattedSecurityScore => $"{SecurityScore:0.0} An ninh";
     public string FormattedUpdatedAt => $"Cập nhật: {UpdatedAt:dd/MM/yyyy HH:mm}";
     public string LandlordInitials => RoomDetailMapper.FormatInitials(LandlordName);
 
     public string DisplayedLandlordPhone => IsAuthenticated
-        ? $"📞 {RawLandlordPhone}"
-        : $"🔒 {(!string.IsNullOrWhiteSpace(_maskedOrApiLandlordPhone) ? _maskedOrApiLandlordPhone : RoomDetailDisplayHelper.MaskPhone(RawLandlordPhone))}";
+        ? RawLandlordPhone
+        : (!string.IsNullOrWhiteSpace(_maskedOrApiLandlordPhone) ? _maskedOrApiLandlordPhone : RoomDetailDisplayHelper.MaskPhone(RawLandlordPhone));
 
     public string LandlordContactButtonText => IsAuthenticated
         ? $"Gọi ngay • {RawLandlordPhone}"

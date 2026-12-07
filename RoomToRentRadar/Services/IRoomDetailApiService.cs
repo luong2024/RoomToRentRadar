@@ -10,5 +10,6 @@ public interface IRoomDetailApiService
     [Get("/api/v1/listings/{id}")]
     Task<ListingDetailContract> GetListingDetailAsync(
         string id,
+        [Header("X-User-Id")] string? userId = null,
         CancellationToken cancellationToken = default);
 }

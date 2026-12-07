@@ -12,7 +12,7 @@ using RoomToRentRadar.Services;
 namespace RoomToRentRadar.PageModels;
 
 /// <summary>
-/// ViewModel bộ lọc tìm kiếm nhiều tiêu chí &amp; chip active filter (US04 / T04.2).
+/// ViewModel bộ lọc tìm kiếm nhiều tiêu chí theo kiến trúc STAY.TN (US04 / T04.2).
 /// </summary>
 public class SearchFilterViewModel : ObservableObject
 {
@@ -23,13 +23,20 @@ public class SearchFilterViewModel : ObservableObject
 
     private readonly ISearchFilterService _searchFilterService;
     private readonly IAppNavigationService? _navigationService;
+    private readonly HashSet<string> _savedRoomIds = ["room-2026-001"];
     private CancellationTokenSource? _searchCts;
+    private CancellationTokenSource? _toastCts;
 
-    private string _minRentText = string.Empty, _maxRentText = string.Empty, _selectedRoomType = AllRoomTypesValue;
+    private string _searchText = string.Empty, _minRentText = string.Empty, _maxRentText = string.Empty;
+    private string _selectedRoomType = AllRoomTypesValue, _toastMessage = string.Empty;
+    private string? _lastToggledSavedId;
+    private bool _lastToggledWasSaved;
     private double _minArea = DefaultMinArea, _maxArea = DefaultMaxArea, _maxDistanceMeters = DefaultMaxDistanceMeters;
-    private bool _onlyVerified = true, _isSearching, _isFromLiveApi;
-    private int _totalResultCount;
+    private bool _onlyVerified = true, _onlySaved, _isSearching, _isFromLiveApi;
+    private bool _isMobilePreviewMode, _isFilterDrawerOpen, _isQuickViewOpen, _isToastVisible;
+    private int _totalResultCount, _totalCatalogCount = 8;
     private SearchSortOptionModel _selectedSortOption;
+    private FilteredRoomCardModel? _selectedQuickViewRoom;
 
     public SearchFilterViewModel(
         ISearchFilterService searchFilterService,
@@ -42,11 +49,22 @@ public class SearchFilterViewModel : ObservableObject
 
         ClearFiltersCommand = new AsyncRelayCommand(ClearFiltersAsync);
         ApplyFiltersCommand = new AsyncRelayCommand(() => ApplyFiltersAsync());
+        ApplyDrawerAndCloseCommand = new AsyncRelayCommand(ApplyDrawerAndCloseAsync);
         SelectRoomTypeCommand = new RelayCommand<RoomTypeOptionModel>(SelectRoomType);
         RemoveFilterChipCommand = new RelayCommand<ActiveFilterChipModel>(RemoveFilterChip);
         ApplyPricePresetCommand = new RelayCommand<string>(ApplyPricePreset);
         ApplyAreaPresetCommand = new RelayCommand<string>(ApplyAreaPreset);
         OpenRoomDetailCommand = new AsyncRelayCommand<FilteredRoomCardModel>(OpenRoomDetailAsync);
+        ClearSearchCommand = new RelayCommand(() => SearchText = string.Empty);
+        ToggleFilterDrawerCommand = new RelayCommand(() => IsFilterDrawerOpen = !IsFilterDrawerOpen);
+        CloseFilterDrawerCommand = new RelayCommand(() => IsFilterDrawerOpen = false);
+        SetDesktopModeCommand = new RelayCommand(() => IsMobilePreviewMode = false);
+        SetMobileModeCommand = new RelayCommand(() => IsMobilePreviewMode = true);
+        ToggleOnlySavedCommand = new RelayCommand(() => OnlySaved = !OnlySaved);
+        ToggleSaveRoomCommand = new RelayCommand<FilteredRoomCardModel>(ToggleSaveRoom);
+        UndoSaveCommand = new RelayCommand(UndoSave);
+        OpenQuickViewCommand = new RelayCommand<FilteredRoomCardModel>(OpenQuickView);
+        CloseQuickViewCommand = new RelayCommand(() => IsQuickViewOpen = false);
 
         foreach (var option in SearchFilterLinqHelper.CreateRoomTypeOptions(AllRoomTypesValue))
         {
@@ -70,40 +88,77 @@ public class SearchFilterViewModel : ObservableObject
 
     public IAsyncRelayCommand ClearFiltersCommand { get; }
     public IAsyncRelayCommand ApplyFiltersCommand { get; }
+    public IAsyncRelayCommand ApplyDrawerAndCloseCommand { get; }
     public IRelayCommand<RoomTypeOptionModel> SelectRoomTypeCommand { get; }
     public IRelayCommand<ActiveFilterChipModel> RemoveFilterChipCommand { get; }
     public IRelayCommand<string> ApplyPricePresetCommand { get; }
     public IRelayCommand<string> ApplyAreaPresetCommand { get; }
     public IAsyncRelayCommand<FilteredRoomCardModel> OpenRoomDetailCommand { get; }
+    public IRelayCommand ClearSearchCommand { get; }
+    public IRelayCommand ToggleFilterDrawerCommand { get; }
+    public IRelayCommand CloseFilterDrawerCommand { get; }
+    public IRelayCommand SetDesktopModeCommand { get; }
+    public IRelayCommand SetMobileModeCommand { get; }
+    public IRelayCommand ToggleOnlySavedCommand { get; }
+    public IRelayCommand<FilteredRoomCardModel> ToggleSaveRoomCommand { get; }
+    public IRelayCommand UndoSaveCommand { get; }
+    public IRelayCommand<FilteredRoomCardModel> OpenQuickViewCommand { get; }
+    public IRelayCommand CloseQuickViewCommand { get; }
 
+    public string SearchText { get => _searchText; set { if (SetProperty(ref _searchText, value)) { OnPropertyChanged(nameof(HasSearchText)); TriggerApplyFilters(); } } }
+    public bool HasSearchText => !string.IsNullOrEmpty(SearchText);
     public string MinRentText { get => _minRentText; set { if (SetProperty(ref _minRentText, value)) TriggerApplyFilters(); } }
     public string MaxRentText { get => _maxRentText; set { if (SetProperty(ref _maxRentText, value)) TriggerApplyFilters(); } }
     public bool OnlyVerified { get => _onlyVerified; set { if (SetProperty(ref _onlyVerified, value)) TriggerApplyFilters(); } }
     public bool IsSearching { get => _isSearching; private set => SetProperty(ref _isSearching, value); }
     public bool IsFromLiveApi { get => _isFromLiveApi; private set { if (SetProperty(ref _isFromLiveApi, value)) OnPropertyChanged(nameof(DataSourceBadgeText)); } }
-    public string DataSourceBadgeText => IsFromLiveApi ? "🟢 API T04.1 trực tuyến" : "⚡ Bộ lọc Offline";
+    public string DataSourceBadgeText => IsFromLiveApi ? "API T04.1 trực tuyến" : "Bộ lọc Offline";
     public string ResultCountText => $"Tìm thấy {TotalResultCount} phòng phù hợp";
+    public string TotalSummaryText => $"Hiển thị {FilteredRooms.Count} / {Math.Max(_totalCatalogCount, FilteredRooms.Count)} kết quả";
+    public int ActiveFilterCount => ActiveFilterChips.Count;
     public bool HasActiveFilters => ActiveFilterChips.Count > 0;
     public bool HasNoResults => !IsSearching && FilteredRooms.Count == 0;
-    public int TotalResultCount { get => _totalResultCount; private set { if (SetProperty(ref _totalResultCount, value)) OnPropertyChanged(nameof(ResultCountText)); } }
+    public int SavedCount => _savedRoomIds.Count;
+    public bool OnlySaved { get => _onlySaved; set { if (SetProperty(ref _onlySaved, value)) { OnPropertyChanged(nameof(OnlySavedBgHex)); OnPropertyChanged(nameof(OnlySavedTextHex)); TriggerApplyFilters(); } } }
+    public string OnlySavedBgHex => OnlySaved ? "#0F172A" : "#FFFFFF";
+    public string OnlySavedTextHex => OnlySaved ? "#FFFFFF" : "#334155";
+    public bool IsFilterDrawerOpen { get => _isFilterDrawerOpen; set => SetProperty(ref _isFilterDrawerOpen, value); }
+    public bool IsQuickViewOpen { get => _isQuickViewOpen; set => SetProperty(ref _isQuickViewOpen, value); }
+    public FilteredRoomCardModel? SelectedQuickViewRoom { get => _selectedQuickViewRoom; private set => SetProperty(ref _selectedQuickViewRoom, value); }
+    public bool IsToastVisible { get => _isToastVisible; private set => SetProperty(ref _isToastVisible, value); }
+    public string ToastMessage { get => _toastMessage; private set => SetProperty(ref _toastMessage, value); }
 
-    public double MinArea
+    public int TotalResultCount
     {
-        get => _minArea;
-        set { if (SetProperty(ref _minArea, value)) { OnPropertyChanged(nameof(FormattedAreaRange)); TriggerApplyFilters(); } }
+        get => _totalResultCount;
+        private set { if (SetProperty(ref _totalResultCount, value)) { OnPropertyChanged(nameof(ResultCountText)); OnPropertyChanged(nameof(TotalSummaryText)); } }
     }
 
-    public double MaxArea
+    public bool IsMobilePreviewMode
     {
-        get => _maxArea;
-        set { if (SetProperty(ref _maxArea, value)) { OnPropertyChanged(nameof(FormattedAreaRange)); TriggerApplyFilters(); } }
+        get => _isMobilePreviewMode;
+        set
+        {
+            if (!SetProperty(ref _isMobilePreviewMode, value)) return;
+            OnPropertyChanged(nameof(ViewportMaxWidth));
+            OnPropertyChanged(nameof(GridSpan));
+            OnPropertyChanged(nameof(DesktopModeBgHex));
+            OnPropertyChanged(nameof(DesktopModeTextHex));
+            OnPropertyChanged(nameof(MobileModeBgHex));
+            OnPropertyChanged(nameof(MobileModeTextHex));
+        }
     }
 
-    public double MaxDistanceMeters
-    {
-        get => _maxDistanceMeters;
-        set { if (SetProperty(ref _maxDistanceMeters, value)) { OnPropertyChanged(nameof(FormattedMaxDistance)); TriggerApplyFilters(); } }
-    }
+    public double ViewportMaxWidth => IsMobilePreviewMode ? 430 : 1280;
+    public int GridSpan => IsMobilePreviewMode ? 1 : 3;
+    public string DesktopModeBgHex => IsMobilePreviewMode ? "#F1F5F9" : "#0F172A";
+    public string DesktopModeTextHex => IsMobilePreviewMode ? "#475569" : "#FFFFFF";
+    public string MobileModeBgHex => IsMobilePreviewMode ? "#0F172A" : "#F1F5F9";
+    public string MobileModeTextHex => IsMobilePreviewMode ? "#FFFFFF" : "#475569";
+
+    public double MinArea { get => _minArea; set { if (SetProperty(ref _minArea, value)) { OnPropertyChanged(nameof(FormattedAreaRange)); TriggerApplyFilters(); } } }
+    public double MaxArea { get => _maxArea; set { if (SetProperty(ref _maxArea, value)) { OnPropertyChanged(nameof(FormattedAreaRange)); TriggerApplyFilters(); } } }
+    public double MaxDistanceMeters { get => _maxDistanceMeters; set { if (SetProperty(ref _maxDistanceMeters, value)) { OnPropertyChanged(nameof(FormattedMaxDistance)); TriggerApplyFilters(); } } }
 
     public string SelectedRoomType
     {
@@ -111,41 +166,30 @@ public class SearchFilterViewModel : ObservableObject
         set
         {
             if (!SetProperty(ref _selectedRoomType, value)) return;
-            foreach (var opt in RoomTypeOptions)
-            {
-                opt.IsSelected = string.Equals(opt.Value, value, StringComparison.OrdinalIgnoreCase);
-            }
+            foreach (var opt in RoomTypeOptions) opt.IsSelected = string.Equals(opt.Value, value, StringComparison.OrdinalIgnoreCase);
             TriggerApplyFilters();
         }
     }
 
-    public SearchSortOptionModel SelectedSortOption
-    {
-        get => _selectedSortOption;
-        set { if (value is not null && SetProperty(ref _selectedSortOption, value)) TriggerApplyFilters(); }
-    }
-
-    public string FormattedMaxDistance => MaxDistanceMeters < 1000
-        ? $"≤ {MaxDistanceMeters:0} m từ cổng ICTU"
-        : $"≤ {MaxDistanceMeters / 1000.0:0.1} km từ cổng ICTU";
-
+    public SearchSortOptionModel SelectedSortOption { get => _selectedSortOption; set { if (value is not null && SetProperty(ref _selectedSortOption, value)) TriggerApplyFilters(); } }
+    public string FormattedMaxDistance => MaxDistanceMeters < 1000 ? $"≤ {MaxDistanceMeters:0} m" : $"≤ {MaxDistanceMeters / 1000.0:0.1} km";
     public string FormattedAreaRange => $"{MinArea:0.#} m² – {MaxArea:0.#} m²";
 
     public async Task ClearFiltersAsync()
     {
-        _minRentText = _maxRentText = string.Empty;
+        _searchText = _minRentText = _maxRentText = string.Empty;
         _minArea = DefaultMinArea;
         _maxArea = DefaultMaxArea;
         _maxDistanceMeters = DefaultMaxDistanceMeters;
         _selectedRoomType = AllRoomTypesValue;
         _onlyVerified = true;
+        _onlySaved = false;
         _selectedSortOption = SortOptions[0];
 
-        foreach (var opt in RoomTypeOptions)
-        {
-            opt.IsSelected = string.Equals(opt.Value, AllRoomTypesValue, StringComparison.OrdinalIgnoreCase);
-        }
+        foreach (var opt in RoomTypeOptions) opt.IsSelected = string.Equals(opt.Value, AllRoomTypesValue, StringComparison.OrdinalIgnoreCase);
 
+        OnPropertyChanged(nameof(SearchText));
+        OnPropertyChanged(nameof(HasSearchText));
         OnPropertyChanged(nameof(MinRentText));
         OnPropertyChanged(nameof(MaxRentText));
         OnPropertyChanged(nameof(MinArea));
@@ -155,8 +199,12 @@ public class SearchFilterViewModel : ObservableObject
         OnPropertyChanged(nameof(FormattedMaxDistance));
         OnPropertyChanged(nameof(SelectedRoomType));
         OnPropertyChanged(nameof(OnlyVerified));
+        OnPropertyChanged(nameof(OnlySaved));
+        OnPropertyChanged(nameof(OnlySavedBgHex));
+        OnPropertyChanged(nameof(OnlySavedTextHex));
         OnPropertyChanged(nameof(SelectedSortOption));
 
+        IsFilterDrawerOpen = false;
         await ApplyFiltersAsync();
     }
 
@@ -173,12 +221,10 @@ public class SearchFilterViewModel : ObservableObject
             ActiveFilterChips.Add(chip);
         }
         OnPropertyChanged(nameof(HasActiveFilters));
+        OnPropertyChanged(nameof(ActiveFilterCount));
 
         _searchCts?.Cancel();
-        _searchCts = cancellationToken == default
-            ? new CancellationTokenSource()
-            : CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
-
+        _searchCts = cancellationToken == default ? new CancellationTokenSource() : CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
         var token = _searchCts.Token;
 
         try
@@ -205,34 +251,90 @@ public class SearchFilterViewModel : ObservableObject
 
             var response = fetchResult.Response;
             IsFromLiveApi = fetchResult.IsFromLiveApi;
+            _totalCatalogCount = Math.Max(response.TotalCount, _totalCatalogCount);
 
             FilteredRooms.Clear();
-            foreach (var card in SearchFilterLinqHelper.MapFilteredRooms(response.Items, OnlyVerified))
+            foreach (var card in SearchFilterLinqHelper.MapFilteredRooms(response.Items, OnlyVerified, SearchText, OnlySaved, _savedRoomIds))
             {
                 FilteredRooms.Add(card);
             }
 
-            TotalResultCount = OnlyVerified
-                ? Math.Min(response.TotalCount, FilteredRooms.Count == response.Items.Count ? response.TotalCount : FilteredRooms.Count)
+            TotalResultCount = (!string.IsNullOrWhiteSpace(SearchText) || OnlySaved || OnlyVerified)
+                ? (FilteredRooms.Count == response.Items.Count ? response.TotalCount : FilteredRooms.Count)
                 : response.TotalCount;
         }
-        catch (OperationCanceledException)
-        {
-            // Expected when rapid filter edits supersede an earlier request
-        }
+        catch (OperationCanceledException) { }
         finally
         {
             IsSearching = false;
             OnPropertyChanged(nameof(HasActiveFilters));
+            OnPropertyChanged(nameof(ActiveFilterCount));
             OnPropertyChanged(nameof(HasNoResults));
             OnPropertyChanged(nameof(ResultCountText));
+            OnPropertyChanged(nameof(TotalSummaryText));
         }
     }
 
-    private void SelectRoomType(RoomTypeOptionModel? option)
+    private async Task ApplyDrawerAndCloseAsync()
     {
-        if (option is not null) SelectedRoomType = option.Value;
+        IsFilterDrawerOpen = false;
+        await ApplyFiltersAsync();
     }
+
+    private void ToggleSaveRoom(FilteredRoomCardModel? room)
+    {
+        if (room is null) return;
+        _lastToggledWasSaved = _savedRoomIds.Contains(room.Id);
+        _lastToggledSavedId = room.Id;
+
+        if (_lastToggledWasSaved) _savedRoomIds.Remove(room.Id);
+        else _savedRoomIds.Add(room.Id);
+
+        room.IsSaved = !_lastToggledWasSaved;
+        OnPropertyChanged(nameof(SavedCount));
+        ShowToastWithTimeout(_lastToggledWasSaved ? "Đã bỏ lưu phòng trọ." : "Đã lưu vào danh sách yêu thích.");
+        if (OnlySaved) TriggerApplyFilters();
+    }
+
+    private void UndoSave()
+    {
+        if (string.IsNullOrEmpty(_lastToggledSavedId)) return;
+        if (_lastToggledWasSaved) _savedRoomIds.Add(_lastToggledSavedId);
+        else _savedRoomIds.Remove(_lastToggledSavedId);
+
+        foreach (var card in FilteredRooms) card.IsSaved = _savedRoomIds.Contains(card.Id);
+        _lastToggledSavedId = null;
+        IsToastVisible = false;
+        OnPropertyChanged(nameof(SavedCount));
+        if (OnlySaved) TriggerApplyFilters();
+    }
+
+    private void ShowToastWithTimeout(string message)
+    {
+        ToastMessage = message;
+        IsToastVisible = true;
+        _toastCts?.Cancel();
+        _toastCts = new CancellationTokenSource();
+        var token = _toastCts.Token;
+        _ = Task.Run(async () =>
+        {
+            try
+            {
+                await Task.Delay(5000, token);
+                IsToastVisible = false;
+            }
+            catch (OperationCanceledException) { }
+        }, token);
+    }
+
+    private void OpenQuickView(FilteredRoomCardModel? room)
+    {
+        if (room is null) return;
+        SelectedQuickViewRoom = room;
+        IsQuickViewOpen = true;
+    }
+
+    private void SelectRoomType(RoomTypeOptionModel? option) { if (option is not null) SelectedRoomType = option.Value; }
 
     private void ApplyPricePreset(string? presetKey)
     {
@@ -280,9 +382,11 @@ public class SearchFilterViewModel : ObservableObject
 
     private async Task OpenRoomDetailAsync(FilteredRoomCardModel? room)
     {
-        if (room is not null && _navigationService is not null)
+        var target = room ?? SelectedQuickViewRoom;
+        IsQuickViewOpen = false;
+        if (target is not null && _navigationService is not null)
         {
-            await _navigationService.NavigateToRoomDetailAsync(room.Id);
+            await _navigationService.NavigateToRoomDetailAsync(target.Id);
         }
     }
 }
