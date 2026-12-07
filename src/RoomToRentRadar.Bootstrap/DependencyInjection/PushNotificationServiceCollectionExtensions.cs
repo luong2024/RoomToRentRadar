@@ -29,10 +29,18 @@ public static class PushNotificationServiceCollectionExtensions
             .GetSection(PushNotificationsOptions.SectionName)
             .Get<PushNotificationsOptions>() ?? new PushNotificationsOptions();
 
+        var hasFcmServiceAccount = !string.IsNullOrWhiteSpace(pushOptions.FcmServiceAccountJsonPath);
+        var hasStaticFcmToken = !string.IsNullOrWhiteSpace(pushOptions.FcmProjectId) &&
+                                !string.IsNullOrWhiteSpace(pushOptions.FcmAccessToken);
+
         if (string.Equals(pushOptions.Provider, "Fcm", StringComparison.OrdinalIgnoreCase) &&
-            !string.IsNullOrWhiteSpace(pushOptions.FcmProjectId) &&
-            !string.IsNullOrWhiteSpace(pushOptions.FcmAccessToken))
+            (hasFcmServiceAccount || hasStaticFcmToken))
         {
+            services.AddHttpClient<IFcmAccessTokenProvider, FcmAccessTokenProvider>(client =>
+            {
+                client.Timeout = TimeSpan.FromSeconds(Math.Clamp(pushOptions.TimeoutSeconds, 2, 60));
+            });
+
             services.AddHttpClient<IPushNotificationSender, FcmPushNotificationSender>((sp, client) =>
             {
                 var opts = sp.GetRequiredService<IOptions<PushNotificationsOptions>>().Value;

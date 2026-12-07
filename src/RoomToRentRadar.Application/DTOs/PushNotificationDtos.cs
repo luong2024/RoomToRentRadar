@@ -74,4 +74,5 @@ public sealed record DispatchListingAlertsResultDto(
     int SentCount,
     int SimulatedCount,
     int SkippedMutedCount,
-    int FailedCount);
+    int FailedCount,
+    int EvaluationFailedCount = 0);

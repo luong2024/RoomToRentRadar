@@ -102,6 +102,63 @@ public class FcmPushNotificationSenderTests
     }
 
     [Test]
+    public async Task FcmAccessTokenProvider_WithServiceAccountJson_ShouldSignJwtExchangeAndCacheToken()
+    {
+        using var rsa = System.Security.Cryptography.RSA.Create(2048);
+        var privateKeyPem = rsa.ExportPkcs8PrivateKeyPem();
+        var tempPath = Path.Combine(Path.GetTempPath(), $"fcm-sa-test-{Guid.NewGuid():N}.json");
+        try
+        {
+            var serviceAccountJson = System.Text.Json.JsonSerializer.Serialize(new
+            {
+                project_id = "ictu-radar-test",
+                client_email = "firebase-adminsdk@ictu-radar-test.iam.gserviceaccount.com",
+                private_key = privateKeyPem,
+                token_uri = "https://oauth2.googleapis.com/token"
+            });
+            await File.WriteAllTextAsync(tempPath, serviceAccountJson);
+
+            var callCount = 0;
+            var handler = new CountingHttpMessageHandler(() =>
+            {
+                callCount++;
+                return new HttpResponseMessage(HttpStatusCode.OK)
+                {
+                    Content = new StringContent("""{"access_token":"ya29.minted-token","expires_in":3600}""", Encoding.UTF8, "application/json")
+                };
+            });
+
+            using var httpClient = new HttpClient(handler);
+            using var provider = new FcmAccessTokenProvider(
+                httpClient,
+                Options.Create(new PushNotificationsOptions { FcmServiceAccountJsonPath = tempPath }),
+                NullLogger<FcmAccessTokenProvider>.Instance);
+
+            var first = await provider.GetCredentialsAsync();
+            var second = await provider.GetCredentialsAsync();
+
+            Assert.Multiple(() =>
+            {
+                Assert.That(first, Is.Not.Null);
+                Assert.That(first!.ProjectId, Is.EqualTo("ictu-radar-test"));
+                Assert.That(first.AccessToken, Is.EqualTo("ya29.minted-token"));
+                Assert.That(second!.AccessToken, Is.EqualTo("ya29.minted-token"));
+                Assert.That(callCount, Is.EqualTo(1), "Second call should hit in-memory token cache.");
+            });
+        }
+        finally
+        {
+            if (File.Exists(tempPath)) File.Delete(tempPath);
+        }
+    }
+
+    private sealed class CountingHttpMessageHandler(Func<HttpResponseMessage> factory) : HttpMessageHandler
+    {
+        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken) =>
+            Task.FromResult(factory());
+    }
+
+    [Test]
     public async Task SendAsync_WhenInvalidArgumentIsPayloadError_ShouldNotMarkInvalidToken()
     {
         const string payloadErrorJson = """

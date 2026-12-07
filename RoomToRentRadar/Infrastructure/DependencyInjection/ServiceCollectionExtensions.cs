@@ -140,7 +140,11 @@ public static class ServiceCollectionExtensions
         services.AddTransient<ListingLocationPickerPage>();
 
         services.AddSingleton<IPlatformNotificationPermissionService, PlatformNotificationPermissionService>();
+#if ANDROID
+        services.AddSingleton<INativePushTokenProvider, RoomToRentRadar.Platforms.Android.FirebasePushTokenProvider>();
+#else
         services.AddSingleton<INativePushTokenProvider, NativePushTokenProvider>();
+#endif
         services.AddSingleton<ISavedSearchCriteriaSummaryFormatter, SavedSearchCriteriaSummaryFormatter>();
         services.AddSingleton<ISavedSearchAlertsClient, SavedSearchAlertsClient>();
         services.AddSingleton<INotificationPreferencesClient, NotificationPreferencesClient>();

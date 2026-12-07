@@ -87,6 +87,10 @@ Thumbs.db
 .env
 .env.*
 appsettings.Development.Local.json
+google-services.json
+GoogleService-Info.plist
+*firebase-adminsdk*.json
+firebase-service-account*.json
 
 # Local Database Artifacts (SEC-002)
 *.db

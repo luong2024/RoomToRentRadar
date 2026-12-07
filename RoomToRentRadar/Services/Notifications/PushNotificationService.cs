@@ -5,7 +5,8 @@ namespace RoomToRentRadar.Services.Notifications;
 
 public sealed class PushNotificationService : IPushNotificationService
 {
-    private const string DevicePushTokenStorageKey = "push_notification_device_token";
+    internal const string DevicePushTokenStorageKey = "push_notification_device_token";
+    internal const string PendingUnregisterTokenStorageKey = "push_notification_pending_unregister_token";
 
     private readonly INotificationPreferencesClient _preferencesClient;
     private readonly IPlatformNotificationPermissionService _permissionService;
@@ -52,14 +53,46 @@ public sealed class PushNotificationService : IPushNotificationService
         }
 
         var trimmedToken = tokenResult.Token.Trim();
-        await _preferencesClient.RegisterDeviceAsync(
-            trimmedToken,
-            _permissionService.CurrentPlatform,
-            _permissionService.DeviceDisplayName,
-            cancellationToken);
-        await _secureStorage.SetAsync(DevicePushTokenStorageKey, trimmedToken);
+        await FlushPendingUnregisterIfDifferentAsync(trimmedToken, cancellationToken);
+        await RegisterTokenAsync(trimmedToken, cancellationToken);
 
         return permissionStatus;
+    }
+
+    public async Task RegisterIfPermissionGrantedAsync(CancellationToken cancellationToken = default)
+    {
+        if (!_authSessionState.IsAuthenticated)
+        {
+            return;
+        }
+
+        var permissionStatus = await _permissionService.GetPermissionStatusAsync(cancellationToken);
+        if (permissionStatus != NotificationPermissionStatus.Granted)
+        {
+            return;
+        }
+
+        var tokenResult = await _tokenProvider.GetRegistrationTokenAsync(cancellationToken);
+        if (!tokenResult.IsAvailable || tokenResult.IsSimulated || string.IsNullOrWhiteSpace(tokenResult.Token))
+        {
+            return;
+        }
+
+        var trimmedToken = tokenResult.Token.Trim();
+        await FlushPendingUnregisterIfDifferentAsync(trimmedToken, cancellationToken);
+        await RegisterTokenAsync(trimmedToken, cancellationToken);
+    }
+
+    public async Task SyncRefreshedTokenAsync(string token, CancellationToken cancellationToken = default)
+    {
+        if (string.IsNullOrWhiteSpace(token) || !_authSessionState.IsAuthenticated)
+        {
+            return;
+        }
+
+        var trimmedToken = token.Trim();
+        await FlushPendingUnregisterIfDifferentAsync(trimmedToken, cancellationToken);
+        await RegisterTokenAsync(trimmedToken, cancellationToken);
     }
 
     public async Task UnregisterCurrentDeviceAsync(CancellationToken cancellationToken = default)
@@ -67,16 +100,84 @@ public sealed class PushNotificationService : IPushNotificationService
         var existingToken = await _secureStorage.GetAsync(DevicePushTokenStorageKey);
         if (string.IsNullOrWhiteSpace(existingToken))
         {
+            await FlushPendingUnregisterAsync(cancellationToken);
             return;
         }
 
         try
         {
             await _preferencesClient.UnregisterDeviceAsync(existingToken, cancellationToken);
+            _secureStorage.Remove(DevicePushTokenStorageKey);
+            _secureStorage.Remove(PendingUnregisterTokenStorageKey);
+        }
+        catch
+        {
+            // Preserve the token for retry when offline during logout so it can be unregistered once online (P1).
+            await _secureStorage.SetAsync(PendingUnregisterTokenStorageKey, existingToken);
+            _secureStorage.Remove(DevicePushTokenStorageKey);
+            throw;
         }
         finally
         {
-            _secureStorage.Remove(DevicePushTokenStorageKey);
+            // Always rotate/delete the native FCM token on logout (even if offline) so Google Play Services
+            // stops delivering notifications for the signed-out account to this device.
+            try
+            {
+                await _tokenProvider.DeleteRegistrationTokenAsync(CancellationToken.None);
+            }
+            catch
+            {
+                // Best-effort native token cleanup.
+            }
         }
+    }
+
+    public async Task FlushPendingUnregisterAsync(CancellationToken cancellationToken = default)
+    {
+        var pendingToken = await _secureStorage.GetAsync(PendingUnregisterTokenStorageKey);
+        if (string.IsNullOrWhiteSpace(pendingToken) || !_authSessionState.IsAuthenticated)
+        {
+            return;
+        }
+
+        await _preferencesClient.UnregisterDeviceAsync(pendingToken, cancellationToken);
+        _secureStorage.Remove(PendingUnregisterTokenStorageKey);
+    }
+
+    private async Task FlushPendingUnregisterIfDifferentAsync(string activeToken, CancellationToken cancellationToken)
+    {
+        var pendingToken = await _secureStorage.GetAsync(PendingUnregisterTokenStorageKey);
+        if (string.IsNullOrWhiteSpace(pendingToken))
+        {
+            return;
+        }
+
+        if (string.Equals(pendingToken.Trim(), activeToken, StringComparison.Ordinal))
+        {
+            // Registering the same token for the newly signed-in user will atomically deactivate other accounts server-side.
+            _secureStorage.Remove(PendingUnregisterTokenStorageKey);
+            return;
+        }
+
+        try
+        {
+            await _preferencesClient.UnregisterDeviceAsync(pendingToken, cancellationToken);
+            _secureStorage.Remove(PendingUnregisterTokenStorageKey);
+        }
+        catch
+        {
+            // Keep pending token for a subsequent retry.
+        }
+    }
+
+    private async Task RegisterTokenAsync(string trimmedToken, CancellationToken cancellationToken)
+    {
+        await _preferencesClient.RegisterDeviceAsync(
+            trimmedToken,
+            _permissionService.CurrentPlatform,
+            _permissionService.DeviceDisplayName,
+            cancellationToken);
+        await _secureStorage.SetAsync(DevicePushTokenStorageKey, trimmedToken);
+        _secureStorage.Remove(PendingUnregisterTokenStorageKey);
     }
 }

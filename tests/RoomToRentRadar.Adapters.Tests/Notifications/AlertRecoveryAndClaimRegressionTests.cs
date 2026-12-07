@@ -168,6 +168,90 @@ public class AlertRecoveryAndClaimRegressionTests
         });
     }
 
+    [Test]
+    public async Task BackgroundWorker_WhenEvaluationFailsWithoutThrowing_ShouldNotAdvanceCheckpoint()
+    {
+        using var dbContext = CosmosDbContext.CreateInMemory();
+        var checkpointRepo = new CosmosListingAlertCheckpointRepository(dbContext);
+        await checkpointRepo.SaveLastScanUtcAsync(FixedNowUtc);
+
+        var time = new MutableTimeProvider(FixedNowUtc.AddMinutes(10));
+        var room = new Room
+        {
+            Id = "room-eval-fail",
+            Title = "Room",
+            Price = 1_500_000m,
+            Area = 20,
+            Status = RoomToRentRadar.Domain.Entities.RoomStatus.Available,
+            IsVerified = true,
+            CreatedAt = FixedNowUtc.AddMinutes(2).UtcDateTime,
+            LastUpdatedDate = FixedNowUtc.AddMinutes(2).UtcDateTime
+        };
+
+        var services = new ServiceCollection();
+        services.AddScoped<IRecentDisplayableRoomsReader>(_ => new SingleRoomReader(room));
+        services.AddScoped<IDispatchListingAlertsUseCase>(_ => new EvaluationFailedDispatchUseCase());
+        services.AddSingleton<IListingAlertCheckpointRepository>(checkpointRepo);
+
+        using var provider = services.BuildServiceProvider();
+        var worker = new ListingAlertBackgroundService(
+            provider.GetRequiredService<IServiceScopeFactory>(),
+            Options.Create(new PushNotificationsOptions { BackgroundWorkerEnabled = true }),
+            NullLogger<ListingAlertBackgroundService>.Instance,
+            time);
+
+        await worker.RunSingleCycleAsync(CancellationToken.None);
+
+        var checkpointAfter = await checkpointRepo.GetLastScanUtcAsync();
+        Assert.That(checkpointAfter, Is.EqualTo(FixedNowUtc), "Checkpoint must NOT advance when EvaluationFailedCount > 0.");
+    }
+
+    [Test]
+    public async Task BackgroundWorker_WhenCheckpointOlderThanMaxLag_ShouldClampSinceUtcToMaxCheckpointLagHours()
+    {
+        using var dbContext = CosmosDbContext.CreateInMemory();
+        var checkpointRepo = new CosmosListingAlertCheckpointRepository(dbContext);
+        await checkpointRepo.SaveLastScanUtcAsync(FixedNowUtc.AddDays(-5)); // 5 days old > 24h max lag
+
+        var capturingReader = new CapturingRecentRoomsReader();
+        var services = new ServiceCollection();
+        services.AddScoped<IRecentDisplayableRoomsReader>(_ => capturingReader);
+        services.AddScoped<IDispatchListingAlertsUseCase>(_ => new StubDispatchUseCase(0));
+        services.AddSingleton<IListingAlertCheckpointRepository>(checkpointRepo);
+
+        using var provider = services.BuildServiceProvider();
+        var worker = new ListingAlertBackgroundService(
+            provider.GetRequiredService<IServiceScopeFactory>(),
+            Options.Create(new PushNotificationsOptions
+            {
+                BackgroundWorkerEnabled = true,
+                MaxCheckpointLagHours = 24
+            }),
+            NullLogger<ListingAlertBackgroundService>.Instance,
+            new FixedTimeProvider(FixedNowUtc));
+
+        await worker.RunSingleCycleAsync(CancellationToken.None);
+
+        Assert.That(capturingReader.RequestedSinceTimestamps, Has.Count.EqualTo(1));
+        Assert.That(capturingReader.RequestedSinceTimestamps[0], Is.EqualTo(FixedNowUtc.AddHours(-24)));
+    }
+
+    private sealed class SingleRoomReader(Room room) : IRecentDisplayableRoomsReader
+    {
+        public Task<IReadOnlyList<Room>> GetDisplayableUpdatedSinceAsync(DateTimeOffset sinceUtc, CancellationToken cancellationToken = default) =>
+            Task.FromResult<IReadOnlyList<Room>>([room]);
+    }
+
+    private sealed class EvaluationFailedDispatchUseCase : IDispatchListingAlertsUseCase
+    {
+        public Task<DispatchListingAlertsResultDto> ExecuteAsync(Room room, CancellationToken cancellationToken = default) =>
+            Task.FromResult(new DispatchListingAlertsResultDto(room.Id, 2, 0, 0, 0, 0, FailedCount: 1, EvaluationFailedCount: 1));
+        public Task<DispatchListingAlertsResultDto> ExecuteByRoomIdAsync(string roomId, CancellationToken cancellationToken = default) =>
+            Task.FromResult(new DispatchListingAlertsResultDto(roomId, 0, 0, 0, 0, 0, 0, 0));
+        public Task<int> RecoverPendingAlertsAsync(int maxBatchSize = 50, CancellationToken cancellationToken = default) =>
+            Task.FromResult(0);
+    }
+
     private sealed class MutableTimeProvider(DateTimeOffset initial) : TimeProvider
     {
         public DateTimeOffset UtcNow { get; set; } = initial;

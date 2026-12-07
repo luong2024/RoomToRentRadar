@@ -192,7 +192,27 @@ namespace RoomToRentRadar
             {
                 UpdateAuthVisibility();
 
-                if (user != null || _isRedirecting || Current is not { } shell)
+                if (user != null)
+                {
+                    if (_pushNotificationService is not null)
+                    {
+                        _ = Task.Run(async () =>
+                        {
+                            try
+                            {
+                                await _pushNotificationService.RegisterIfPermissionGrantedAsync();
+                            }
+                            catch
+                            {
+                                // Best-effort silent token ownership sync on sign-in / account switch.
+                            }
+                        });
+                    }
+
+                    return;
+                }
+
+                if (_isRedirecting || Current is not { } shell)
                 {
                     return;
                 }

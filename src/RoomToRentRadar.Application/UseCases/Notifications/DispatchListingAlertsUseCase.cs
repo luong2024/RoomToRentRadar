@@ -161,7 +161,8 @@ public sealed class DispatchListingAlertsUseCase : IDispatchListingAlertsUseCase
                 SentCount: 0,
                 SimulatedCount: 0,
                 SkippedMutedCount: 0,
-                FailedCount: failedCount);
+                FailedCount: failedCount,
+                EvaluationFailedCount: evaluation.FailedSavedSearches);
         }
 
         var sentCount = 0;
@@ -211,7 +212,8 @@ public sealed class DispatchListingAlertsUseCase : IDispatchListingAlertsUseCase
             SentCount: sentCount,
             SimulatedCount: simulatedCount,
             SkippedMutedCount: skippedMutedCount,
-            FailedCount: failedCount);
+            FailedCount: failedCount,
+            EvaluationFailedCount: evaluation.FailedSavedSearches);
     }
 
     public async Task<int> RecoverPendingAlertsAsync(

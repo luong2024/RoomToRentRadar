@@ -20,17 +20,28 @@ public sealed class PushNotificationsOptions
     public int PollIntervalMinutes { get; set; } = 5;
 
     /// <summary>
-    /// Lookback window in minutes used on each polling cycle to tolerate clock skew and restarts.
+    /// Lookback window in minutes used on each polling cycle when no durable checkpoint exists yet.
     /// </summary>
     public int LookbackMinutes { get; set; } = 15;
 
     /// <summary>
-    /// Firebase Cloud Messaging project ID (required when Provider == "Fcm").
+    /// Maximum age in hours that the durable scan checkpoint can lag behind nowUtc (prevents unbounded scans).
+    /// </summary>
+    public int MaxCheckpointLagHours { get; set; } = 24;
+
+    /// <summary>
+    /// Firebase Cloud Messaging project ID (auto-detected from Service Account JSON if omitted).
     /// </summary>
     public string FcmProjectId { get; set; } = string.Empty;
 
     /// <summary>
-    /// OAuth2 Bearer access token or server credential for FCM HTTP v1 (injected via secret config).
+    /// Path to a Firebase Service Account JSON file used to mint and auto-refresh OAuth2 Bearer tokens for FCM HTTP v1.
+    /// Keep the file out of source control (gitignored).
+    /// </summary>
+    public string FcmServiceAccountJsonPath { get; set; } = string.Empty;
+
+    /// <summary>
+    /// Optional static OAuth2 Bearer access token for FCM HTTP v1 (used when Service Account JSON is not configured).
     /// </summary>
     public string FcmAccessToken { get; set; } = string.Empty;
 

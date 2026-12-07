@@ -90,9 +90,17 @@ public sealed class ListingAlertBackgroundService : BackgroundService
             ? await checkpointRepository.GetLastScanUtcAsync(cancellationToken)
             : null;
 
+        var maxLagHours = Math.Clamp(_options.MaxCheckpointLagHours, 1, 168);
+        var earliestAllowedUtc = cycleStartedUtc.AddHours(-maxLagHours);
+
         var sinceUtc = lastScanUtc.HasValue
             ? lastScanUtc.Value.Subtract(CheckpointOverlapMargin)
             : cycleStartedUtc.AddMinutes(-lookbackMinutes);
+
+        if (sinceUtc < earliestAllowedUtc)
+        {
+            sinceUtc = earliestAllowedUtc;
+        }
 
         var recentRooms = await roomsReader.GetDisplayableUpdatedSinceAsync(sinceUtc, cancellationToken);
         var totalDispatched = 0;
@@ -106,6 +114,11 @@ public sealed class ListingAlertBackgroundService : BackgroundService
             {
                 var result = await dispatchUseCase.ExecuteAsync(room, cancellationToken);
                 totalDispatched += result.SentCount + result.SimulatedCount;
+                if (result.EvaluationFailedCount > 0)
+                {
+                    // Saved-search evaluation failed before creating alert records, so do not advance checkpoint (P2).
+                    allRoomsSucceeded = false;
+                }
             }
             catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
             {

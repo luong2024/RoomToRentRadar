@@ -19,16 +19,19 @@ public sealed class FcmPushNotificationSender : IPushNotificationSender
 
     private readonly HttpClient _httpClient;
     private readonly PushNotificationsOptions _options;
+    private readonly IFcmAccessTokenProvider? _tokenProvider;
     private readonly ILogger<FcmPushNotificationSender> _logger;
 
     public FcmPushNotificationSender(
         HttpClient httpClient,
         IOptions<PushNotificationsOptions> options,
-        ILogger<FcmPushNotificationSender> logger)
+        ILogger<FcmPushNotificationSender> logger,
+        IFcmAccessTokenProvider? tokenProvider = null)
     {
         _httpClient = httpClient ?? throw new ArgumentNullException(nameof(httpClient));
         _options = options?.Value ?? throw new ArgumentNullException(nameof(options));
         _logger = logger ?? throw new ArgumentNullException(nameof(logger));
+        _tokenProvider = tokenProvider;
     }
 
     public async Task<PushDeliveryResult> SendAsync(
@@ -39,12 +42,18 @@ public sealed class FcmPushNotificationSender : IPushNotificationSender
         ArgumentNullException.ThrowIfNull(device);
         ArgumentNullException.ThrowIfNull(message);
 
-        if (string.IsNullOrWhiteSpace(_options.FcmProjectId) || string.IsNullOrWhiteSpace(_options.FcmAccessToken))
+        FcmCredentials? credentials = _tokenProvider is not null
+            ? await _tokenProvider.GetCredentialsAsync(cancellationToken)
+            : (!string.IsNullOrWhiteSpace(_options.FcmProjectId) && !string.IsNullOrWhiteSpace(_options.FcmAccessToken)
+                ? new FcmCredentials(_options.FcmProjectId.Trim(), _options.FcmAccessToken.Trim())
+                : null);
+
+        if (credentials is null)
         {
             return PushDeliveryResult.Failed("FCM credentials are not configured.");
         }
 
-        var endpoint = $"v1/projects/{Uri.EscapeDataString(_options.FcmProjectId.Trim())}/messages:send";
+        var endpoint = $"v1/projects/{Uri.EscapeDataString(credentials.ProjectId)}/messages:send";
         var payload = new
         {
             message = new
@@ -63,7 +72,7 @@ public sealed class FcmPushNotificationSender : IPushNotificationSender
         {
             Content = JsonContent.Create(payload)
         };
-        request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", _options.FcmAccessToken.Trim());
+        request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", credentials.AccessToken);
 
         try
         {
