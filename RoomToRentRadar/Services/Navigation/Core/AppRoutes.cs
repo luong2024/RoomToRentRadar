@@ -38,6 +38,9 @@ public static partial class AppRoutes
     // SCR-ROOM-04 (US12 / T12.2) — kept outside the 12 T00.15 placeholder DetailRoutes.
     public const string RoomReport = "report";
 
+    // SCR-LL-03 (US11 / T11.2) — House rules editor with versioning.
+    public const string HouseRulesEditor = "house-rules-editor";
+
     public static readonly IReadOnlyList<string> DetailRoutes = new[]
     {
         RoomDetail,
