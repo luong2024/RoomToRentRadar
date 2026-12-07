@@ -113,4 +113,24 @@ public class CompleteGoogleRegistrationPageModelTests
         Assert.That(_pendingStore.Current, Is.Null);
         await _navigation.Received(1).GoToAsync("//" + AppRoutes.Login);
     }
+
+    [Test]
+    public void InitializeFromPending_CalledAgainWithSameToken_PreservesUserEnteredFormState()
+    {
+        _sut.InitializeFromPending();
+        _sut.SelectLandlordCommand.Execute(null);
+        _sut.FullName = "Edited Landlord Name";
+        _sut.PhoneNumber = "0912345678";
+
+        // Simulates OnAppearing firing again after returning from another app.
+        _sut.InitializeFromPending();
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(_sut.IsLandlord, Is.True);
+            Assert.That(_sut.IsStudent, Is.False);
+            Assert.That(_sut.FullName, Is.EqualTo("Edited Landlord Name"));
+            Assert.That(_sut.PhoneNumber, Is.EqualTo("0912345678"));
+        });
+    }
 }

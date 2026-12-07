@@ -59,6 +59,14 @@ public class GoogleAuthEndpointIntegrationTests
         var repeatResponse = await host.Client.PostAsJsonAsync("/api/auth/google", new GoogleLoginRequest(mockToken));
         Assert.That(repeatResponse.StatusCode, Is.EqualTo(HttpStatusCode.OK));
 
+        // Existing user retrying with Role populated still receives 200 OK (not 201 Created) and omits internal flags
+        var repeatWithRoleResponse = await host.Client.PostAsJsonAsync(
+            "/api/auth/google",
+            new GoogleLoginRequest(mockToken, Role: "Student"));
+        Assert.That(repeatWithRoleResponse.StatusCode, Is.EqualTo(HttpStatusCode.OK));
+        var repeatRawJson = await repeatWithRoleResponse.Content.ReadAsStringAsync();
+        Assert.That(repeatRawJson, Does.Not.Contain("isNewlyRegistered").IgnoreCase);
+
         var repeatBody = await repeatResponse.Content.ReadFromJsonAsync<GoogleLoginResultDto>(JsonOptions);
         Assert.Multiple(() =>
         {
