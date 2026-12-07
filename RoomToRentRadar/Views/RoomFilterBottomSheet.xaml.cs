@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Globalization;
 using Microsoft.Maui.Controls;
 using Microsoft.Maui.Graphics;
@@ -49,8 +49,8 @@ public partial class RoomFilterBottomSheet : ContentView
     {
         if (BindingContext is RoomFilterPageModel vm && sender is Button btn)
         {
-            var type = btn.CommandParameter?.ToString();
-            vm.SelectedRoomType = vm.SelectedRoomType == type ? null : type;
+            var type = (btn.CommandParameter?.ToString()) ?? string.Empty;
+            vm.SelectedRoomType = (vm.SelectedRoomType == type ? null : type) ?? string.Empty;
             SyncSelectionVisuals();
         }
     }

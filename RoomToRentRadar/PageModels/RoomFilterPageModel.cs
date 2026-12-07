@@ -1,174 +1,375 @@
-﻿using System;
+using System;
 using System.Collections.Generic;
 using System.Collections.ObjectModel;
+using System.Globalization;
 using System.Linq;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using RoomToRentRadar.Models;
+using RoomToRentRadar.Pages;
 
-namespace RoomToRentRadar.PageModels;
-
-public record FilterableRoomItem(
-    string Id,
-    string Title,
-    string Address,
-    string ImageUrl,
-    double Latitude,
-    double Longitude,
-    decimal Price,
-    double DistanceKm,
-    double AreaM2,
-    string RoomType,
-    bool IsVerified,
-    string ApprovalBadgeText,
-    string UtilityPricingNote,
-    double Rating,
-    int ReviewCount,
-    string ServiceHighlight,
-    List<string> Amenities,
-    List<RoomReviewItem> Reviews)
+namespace RoomToRentRadar.PageModels
 {
-    public string DirectionsUrl => GeoDirectionsHelper.BuildDirectionsUrl(Latitude, Longitude, "driving");
-}
-
-public partial class RoomFilterPageModel : ObservableObject
-{
-    private readonly List<FilterableRoomItem> _allRooms;
-
-    [ObservableProperty] public partial decimal? SelectedMaxPrice { get; set; }
-    [ObservableProperty] public partial double? SelectedMaxDistanceKm { get; set; }
-    [ObservableProperty] public partial double? SelectedMinAreaM2 { get; set; }
-    [ObservableProperty] public partial double? SelectedMinRating { get; set; }
-    [ObservableProperty] public partial string? SelectedRoomType { get; set; }
-    [ObservableProperty] public partial bool VerifiedOnly { get; set; }
-    [ObservableProperty] public partial bool UnverifiedOnly { get; set; }
-    [ObservableProperty] public partial int MatchingRoomCount { get; set; }
-    [ObservableProperty] public partial bool HasActiveFilters { get; set; }
-
-    public ObservableCollection<string> SelectedAmenities { get; } = new();
-    public ObservableCollection<ActiveFilterTag> ActiveTags { get; } = new();
-    public ObservableCollection<FilterableRoomItem> FilteredRooms { get; } = new();
-
-    public event Action<RoomFilterCriteria>? FiltersApplied;
-
-    public RoomFilterPageModel(IEnumerable<FilterableRoomItem> sourceRooms)
+    public class RoomReviewItem
     {
-        _allRooms = sourceRooms.ToList();
-        RecalculatePreview();
+        public string ReviewerName { get; set; } = string.Empty;
+        public string StayDuration { get; set; } = string.Empty;
+        public double Rating { get; set; } = 5.0;
+        public string Comment { get; set; } = string.Empty;
     }
 
-    partial void OnSelectedMaxPriceChanged(decimal? value) => RecalculatePreview();
-    partial void OnSelectedMaxDistanceKmChanged(double? value) => RecalculatePreview();
-    partial void OnSelectedMinAreaM2Changed(double? value) => RecalculatePreview();
-    partial void OnSelectedMinRatingChanged(double? value) => RecalculatePreview();
-    partial void OnSelectedRoomTypeChanged(string? value) => RecalculatePreview();
-    partial void OnVerifiedOnlyChanged(bool value)
+    public partial class RoomFilterPageModel : ObservableObject
     {
-        if (value && UnverifiedOnly) UnverifiedOnly = false;
-        RecalculatePreview();
-    }
-    partial void OnUnverifiedOnlyChanged(bool value)
-    {
-        if (value && VerifiedOnly) VerifiedOnly = false;
-        RecalculatePreview();
-    }
+        private readonly IReadOnlyList<FilterableRoomItem> _sourceRooms;
+        private readonly Action<IReadOnlyList<FilterableRoomItem>>? _onResultsChanged;
 
-    public RoomFilterCriteria BuildCriteria() => new()
-    {
-        MaxPrice = SelectedMaxPrice,
-        MaxDistanceKm = SelectedMaxDistanceKm,
-        MinAreaM2 = SelectedMinAreaM2,
-        MinRating = SelectedMinRating,
-        RoomType = SelectedRoomType,
-        VerifiedOnly = VerifiedOnly,
-        UnverifiedOnly = UnverifiedOnly,
-        SelectedAmenities = SelectedAmenities.ToList()
-    };
+        public ObservableCollection<ActiveFilterTag> ActiveTags { get; } = new();
 
-    public List<FilterableRoomItem> EvaluateRooms(RoomFilterCriteria criteria)
-    {
-        return _allRooms.Where(r =>
-            (!criteria.MinPrice.HasValue || r.Price >= criteria.MinPrice.Value) &&
-            (!criteria.MaxPrice.HasValue || r.Price <= criteria.MaxPrice.Value) &&
-            (!criteria.MaxDistanceKm.HasValue || r.DistanceKm <= criteria.MaxDistanceKm.Value) &&
-            (!criteria.MinAreaM2.HasValue || r.AreaM2 >= criteria.MinAreaM2.Value) &&
-            (!criteria.MinRating.HasValue || r.Rating >= criteria.MinRating.Value) &&
-            (string.IsNullOrWhiteSpace(criteria.RoomType) || string.Equals(r.RoomType, criteria.RoomType, StringComparison.OrdinalIgnoreCase)) &&
-            (!criteria.VerifiedOnly || r.IsVerified) &&
-            (!criteria.UnverifiedOnly || !r.IsVerified) &&
-            criteria.SelectedAmenities.All(a => r.Amenities.Contains(a, StringComparer.OrdinalIgnoreCase))
-        ).ToList();
-    }
+        [ObservableProperty]
+        private string searchQuery = string.Empty;
 
-    public void RecalculatePreview()
-    {
-        var matches = EvaluateRooms(BuildCriteria());
-        MatchingRoomCount = matches.Count;
-    }
+        [ObservableProperty]
+        private double maxPriceVnd = 6_000_000;
 
-    [RelayCommand]
-    private void ToggleAmenity(string amenity)
-    {
-        if (SelectedAmenities.Contains(amenity))
-            SelectedAmenities.Remove(amenity);
-        else
-            SelectedAmenities.Add(amenity);
+        [ObservableProperty]
+        private double minAreaSqm = 0;
 
-        RecalculatePreview();
-    }
+        [ObservableProperty]
+        private double maxDistanceIctuKm = 10.0;
 
-    [RelayCommand]
-    private void ApplyFilters()
-    {
-        var criteria = BuildCriteria();
-        var matches = EvaluateRooms(criteria);
+        [ObservableProperty]
+        private string selectedRoomType = "Tất cả";
 
-        FilteredRooms.Clear();
-        foreach (var item in matches)
-            FilteredRooms.Add(item);
+        [ObservableProperty]
+        private string ictuApprovalFilter = "ALL";
 
-        ActiveTags.Clear();
-        foreach (var tag in criteria.GetActiveTags())
-            ActiveTags.Add(tag);
+        [ObservableProperty]
+        private string vacancyFilter = "ALL";
 
-        HasActiveFilters = ActiveTags.Count > 0;
-        MatchingRoomCount = matches.Count;
-        FiltersApplied?.Invoke(criteria);
-    }
+        [ObservableProperty]
+        private int matchingCount;
 
-    [RelayCommand]
-    private void RemoveTag(ActiveFilterTag? tag)
-    {
-        if (tag is null) return;
+        [ObservableProperty]
+        private bool isFilterSheetOpen;
 
-        if (tag.Key == "Price") SelectedMaxPrice = null;
-        else if (tag.Key == "Distance") SelectedMaxDistanceKm = null;
-        else if (tag.Key == "Area") SelectedMinAreaM2 = null;
-        else if (tag.Key == "Rating") SelectedMinRating = null;
-        else if (tag.Key == "RoomType") SelectedRoomType = null;
-        else if (tag.Key == "Verified") VerifiedOnly = false;
-        else if (tag.Key == "Unverified") UnverifiedOnly = false;
-        else if (tag.Key.StartsWith("Amenity:", StringComparison.Ordinal))
+        private readonly HashSet<string> _selectedAmenities = new(StringComparer.OrdinalIgnoreCase);
+        public IReadOnlyCollection<string> SelectedAmenities => _selectedAmenities;
+
+        public bool HasActiveFilters => ActiveTags.Count > 0;
+        private decimal? _selectedMaxPrice;
+        public decimal? SelectedMaxPrice
         {
-            var amenityName = tag.Key["Amenity:".Length..];
-            SelectedAmenities.Remove(amenityName);
+            get => _selectedMaxPrice ?? (decimal)MaxPriceVnd;
+            set
+            {
+                _selectedMaxPrice = value;
+                if (value.HasValue)
+                {
+                    double nextDouble = (double)value.Value;
+                    if (Math.Abs(MaxPriceVnd - nextDouble) > 0.01)
+                    {
+                        MaxPriceVnd = nextDouble;
+                    }
+                }
+                OnPropertyChanged(nameof(SelectedMaxPrice));
+                RecalculateMatches();
+            }
         }
 
-        ApplyFilters();
-    }
+        private double? _selectedMaxDistanceKm;
+        public double? SelectedMaxDistanceKm
+        {
+            get => _selectedMaxDistanceKm;
+            set
+            {
+                _selectedMaxDistanceKm = value;
+                if (value.HasValue && Math.Abs(MaxDistanceIctuKm - value.Value) > 0.001)
+                {
+                    MaxDistanceIctuKm = value.Value;
+                }
+                OnPropertyChanged(nameof(SelectedMaxDistanceKm));
+                RecalculateMatches();
+            }
+        }
 
-    [RelayCommand]
-    private void ResetFilters()
-    {
-        SelectedMaxPrice = null;
-        SelectedMaxDistanceKm = null;
-        SelectedMinAreaM2 = null;
-        SelectedMinRating = null;
-        SelectedRoomType = null;
-        VerifiedOnly = false;
-        UnverifiedOnly = false;
-        SelectedAmenities.Clear();
-        ApplyFilters();
+        private double? _selectedMinRating;
+        public double? SelectedMinRating
+        {
+            get => _selectedMinRating;
+            set
+            {
+                _selectedMinRating = value;
+                OnPropertyChanged(nameof(SelectedMinRating));
+                RecalculateMatches();
+            }
+        }
+
+        public bool VerifiedOnly
+        {
+            get => string.Equals(IctuApprovalFilter, "APPROVED", StringComparison.OrdinalIgnoreCase);
+            set
+            {
+                string next = value ? "APPROVED" : (UnverifiedOnly ? "PENDING" : "ALL");
+                if (!string.Equals(IctuApprovalFilter, next, StringComparison.OrdinalIgnoreCase))
+                {
+                    IctuApprovalFilter = next;
+                    OnPropertyChanged(nameof(VerifiedOnly));
+                    OnPropertyChanged(nameof(UnverifiedOnly));
+                }
+            }
+        }
+
+        public bool UnverifiedOnly
+        {
+            get => string.Equals(IctuApprovalFilter, "PENDING", StringComparison.OrdinalIgnoreCase);
+            set
+            {
+                string next = value ? "PENDING" : (VerifiedOnly ? "APPROVED" : "ALL");
+                if (!string.Equals(IctuApprovalFilter, next, StringComparison.OrdinalIgnoreCase))
+                {
+                    IctuApprovalFilter = next;
+                    OnPropertyChanged(nameof(UnverifiedOnly));
+                    OnPropertyChanged(nameof(VerifiedOnly));
+                }
+            }
+        }
+
+        public IRelayCommand ResetFiltersCommand => ResetAllFiltersCommand;
+
+        public string MaxPriceFormatted =>
+            $"{MaxPriceVnd.ToString("N0", CultureInfo.GetCultureInfo("vi-VN"))}đ/tháng";
+
+        public string MinAreaFormatted => $"{MinAreaSqm:0} m²";
+
+        public string MaxDistanceFormatted => $"{MaxDistanceIctuKm:0.0} km";
+
+        public RoomFilterPageModel()
+            : this(Array.Empty<FilterableRoomItem>(), null)
+        {
+        }
+
+        public RoomFilterPageModel(
+            IEnumerable<FilterableRoomItem> sourceRooms,
+            Action<IReadOnlyList<FilterableRoomItem>>? onResultsChanged = null)
+        {
+            _sourceRooms = sourceRooms?.ToList() ?? new List<FilterableRoomItem>();
+            _onResultsChanged = onResultsChanged;
+            MatchingCount = _sourceRooms.Count;
+            RebuildActiveTags();
+        }
+
+        partial void OnSearchQueryChanged(string value) => RecalculateMatches();
+        partial void OnMaxPriceVndChanged(double value)
+        {
+            OnPropertyChanged(nameof(MaxPriceFormatted));
+            RecalculateMatches();
+        }
+        partial void OnMinAreaSqmChanged(double value)
+        {
+            OnPropertyChanged(nameof(MinAreaFormatted));
+            RecalculateMatches();
+        }
+        partial void OnMaxDistanceIctuKmChanged(double value)
+        {
+            OnPropertyChanged(nameof(MaxDistanceFormatted));
+            RecalculateMatches();
+        }
+        partial void OnSelectedRoomTypeChanged(string value) => RecalculateMatches();
+        partial void OnIctuApprovalFilterChanged(string value) => RecalculateMatches();
+        partial void OnVacancyFilterChanged(string value) => RecalculateMatches();
+
+        public RoomFilterCriteria BuildCriteria()
+        {
+            return new RoomFilterCriteria
+            {
+                SearchQuery = SearchQuery?.Trim() ?? string.Empty,
+                MaxPriceVnd = MaxPriceVnd,
+                MinAreaSqm = MinAreaSqm,
+                MaxDistanceIctuKm = MaxDistanceIctuKm,
+                RoomType = SelectedRoomType,
+                IctuApprovalFilter = IctuApprovalFilter,
+                VacancyFilter = VacancyFilter,
+                Amenities = new HashSet<string>(_selectedAmenities, StringComparer.OrdinalIgnoreCase)
+            };
+        }
+
+        public bool ToggleAmenity(string amenity)
+        {
+            if (string.IsNullOrWhiteSpace(amenity)) return false;
+            bool added;
+            if (_selectedAmenities.Contains(amenity))
+            {
+                _selectedAmenities.Remove(amenity);
+                added = false;
+            }
+            else
+            {
+                _selectedAmenities.Add(amenity);
+                added = true;
+            }
+            RecalculateMatches();
+            return added;
+        }
+
+        [RelayCommand]
+        public void RemoveTag(ActiveFilterTag? tag)
+        {
+            if (tag == null) return;
+            ClearSingleCriterion(tag.Key, tag.Payload);
+        }
+
+        public void ClearSingleCriterion(string criterionKey, string? payload = null)
+        {
+            switch (criterionKey)
+            {
+                case "SEARCH":
+                    SearchQuery = string.Empty;
+                    break;
+                case "PRICE":
+                    MaxPriceVnd = 8_000_000;
+                    break;
+                case "AREA":
+                    MinAreaSqm = 0;
+                    break;
+                case "DISTANCE":
+                    MaxDistanceIctuKm = 10.0;
+                    break;
+                case "ROOM_TYPE":
+                    SelectedRoomType = "Tất cả";
+                    break;
+                case "ICTU":
+                    IctuApprovalFilter = "ALL";
+                    break;
+                case "VACANCY":
+                    VacancyFilter = "ALL";
+                    break;
+                case "AMENITY" when !string.IsNullOrWhiteSpace(payload):
+                    _selectedAmenities.Remove(payload);
+                    RecalculateMatches();
+                    break;
+            }
+            ApplyFilters();
+        }
+
+        [RelayCommand]
+        public void OpenFilterSheet()
+        {
+            RecalculateMatches();
+            IsFilterSheetOpen = true;
+        }
+
+        [RelayCommand]
+        public void CloseFilterSheet()
+        {
+            IsFilterSheetOpen = false;
+        }
+
+        [RelayCommand]
+        public void ApplyFilters()
+        {
+            var matches = QueryRooms(BuildCriteria()).ToList();
+            MatchingCount = matches.Count;
+            IsFilterSheetOpen = false;
+            RebuildActiveTags();
+            _onResultsChanged?.Invoke(matches);
+        }
+
+        [RelayCommand]
+        public void ResetAllFilters()
+        {
+            SearchQuery = string.Empty;
+            MaxPriceVnd = 6_000_000;
+            MinAreaSqm = 0;
+            MaxDistanceIctuKm = 10.0;
+            SelectedRoomType = "Tất cả";
+            IctuApprovalFilter = "ALL";
+            VacancyFilter = "ALL";
+            _selectedAmenities.Clear();
+            ApplyFilters();
+        }
+
+        public void RebuildActiveTags()
+        {
+            var vi = CultureInfo.GetCultureInfo("vi-VN");
+            ActiveTags.Clear();
+
+            if (!string.IsNullOrWhiteSpace(SearchQuery))
+                ActiveTags.Add(new ActiveFilterTag("SEARCH", $"Từ khóa: {SearchQuery.Trim()}"));
+
+            if (IctuApprovalFilter == "APPROVED")
+                ActiveTags.Add(new ActiveFilterTag("ICTU", "Đã duyệt ICTU"));
+            else if (IctuApprovalFilter == "PENDING")
+                ActiveTags.Add(new ActiveFilterTag("ICTU", "Chưa duyệt ICTU"));
+
+            if (VacancyFilter == "AVAILABLE")
+                ActiveTags.Add(new ActiveFilterTag("VACANCY", "Còn phòng"));
+            else if (VacancyFilter == "FULL")
+                ActiveTags.Add(new ActiveFilterTag("VACANCY", "Hết phòng"));
+
+            if (MaxPriceVnd < 8_000_000)
+                ActiveTags.Add(new ActiveFilterTag("PRICE", $"Giá <= {MaxPriceVnd.ToString("N0", vi)}đ"));
+
+            if (MinAreaSqm > 0)
+                ActiveTags.Add(new ActiveFilterTag("AREA", $"Diện tích >= {MinAreaSqm:0}m²"));
+
+            if (MaxDistanceIctuKm < 10.0)
+                ActiveTags.Add(new ActiveFilterTag("DISTANCE", $"Cách ICTU <= {MaxDistanceIctuKm:0.0}km"));
+
+            if (!string.Equals(SelectedRoomType, "Tất cả", StringComparison.OrdinalIgnoreCase))
+                ActiveTags.Add(new ActiveFilterTag("ROOM_TYPE", $"Loại: {SelectedRoomType}"));
+
+            foreach (var amenity in _selectedAmenities)
+                ActiveTags.Add(new ActiveFilterTag("AMENITY", $"Tiện ích: {amenity}", amenity));
+
+            OnPropertyChanged(nameof(HasActiveFilters));
+        }
+
+        public void RecalculateMatches()
+        {
+            MatchingCount = QueryRooms(BuildCriteria()).Count();
+        }
+
+        public IEnumerable<FilterableRoomItem> QueryRooms(RoomFilterCriteria criteria)
+        {
+            IEnumerable<FilterableRoomItem> q = _sourceRooms;
+
+            if (!string.IsNullOrWhiteSpace(criteria.SearchQuery))
+            {
+                string kw = criteria.SearchQuery;
+                q = q.Where(r =>
+                    r.Title.Contains(kw, StringComparison.OrdinalIgnoreCase) ||
+                    r.Area.Contains(kw, StringComparison.OrdinalIgnoreCase) ||
+                    r.AddressDetail.Contains(kw, StringComparison.OrdinalIgnoreCase) ||
+                    r.RoomType.Contains(kw, StringComparison.OrdinalIgnoreCase) ||
+                    r.Amenities.Any(a => a.Contains(kw, StringComparison.OrdinalIgnoreCase)));
+            }
+
+            if (criteria.IctuApprovalFilter == "APPROVED")
+                q = q.Where(r => r.IsIctuApproved);
+            else if (criteria.IctuApprovalFilter == "PENDING")
+                q = q.Where(r => !r.IsIctuApproved);
+
+            if (criteria.VacancyFilter == "AVAILABLE")
+                q = q.Where(r => r.IsAvailable);
+            else if (criteria.VacancyFilter == "FULL")
+                q = q.Where(r => !r.IsAvailable);
+
+            q = q.Where(r =>
+                r.MonthlyPriceVnd <= criteria.MaxPriceVnd &&
+                r.AreaSquareMeters >= criteria.MinAreaSqm &&
+                r.DistanceToIctuKm <= criteria.MaxDistanceIctuKm);
+
+            if (!string.Equals(criteria.RoomType, "Tất cả", StringComparison.OrdinalIgnoreCase))
+            {
+                q = q.Where(r => string.Equals(r.RoomType, criteria.RoomType, StringComparison.OrdinalIgnoreCase));
+            }
+
+            if (criteria.Amenities.Count > 0)
+            {
+                q = q.Where(r => criteria.Amenities.All(req => r.Amenities.Contains(req, StringComparer.OrdinalIgnoreCase)));
+            }
+
+            return q;
+        }
     }
 }
-
