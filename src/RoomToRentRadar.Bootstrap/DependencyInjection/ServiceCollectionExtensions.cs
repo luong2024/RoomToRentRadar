@@ -22,6 +22,7 @@ using RoomToRentRadar.Adapters.Outbound.Persistence.CosmosDb.Repositories;
 using RoomToRentRadar.Adapters.Outbound.Routing;
 using RoomToRentRadar.Adapters.Outbound.Storage;
 using RoomToRentRadar.Adapters.Outbound.Realtime;
+using RoomToRentRadar.Application.Options;
 using RoomToRentRadar.Application.Ports.Outbound;
 using RoomToRentRadar.Application.UseCases;
 using RoomToRentRadar.Application.UseCases.Authentication;
@@ -55,6 +56,7 @@ public static class ServiceCollectionExtensions
         services.AddScoped<ICreateListingUseCase, CreateListingUseCase>();
         services.AddScoped<IUpdateListingUseCase, UpdateListingUseCase>();
         services.AddScoped<IUnpublishListingUseCase, UnpublishListingUseCase>();
+        services.TryAddSingleton(_ => new ListingValidationOptions());
         services.AddSingleton(TimeProvider.System);
         services.AddScoped<IRegisterUserUseCase, RegisterUserUseCase>();
         services.AddScoped<ILoginWithEmailUseCase, LoginWithEmailUseCase>();
@@ -156,6 +158,12 @@ public static class ServiceCollectionExtensions
             services
                 .AddOptions<RateLimitingOptions>()
                 .Bind(configuration.GetSection(RateLimitingOptions.SectionName));
+            services.AddSingleton(_ =>
+            {
+                var options = new ListingValidationOptions();
+                configuration.GetSection(ListingValidationOptions.SectionName).Bind(options);
+                return options;
+            });
         }
         else
         {

@@ -11,17 +11,20 @@ public sealed class UpdateListingUseCase : IUpdateListingUseCase
     private readonly IListingImageStorageService _imageStorage;
     private readonly IRoomListingVisibilityWriter _visibilityWriter;
     private readonly IRoomListingCacheInvalidator _cacheInvalidator;
+    private readonly IAdministrativeDivisionCatalog? _divisionCatalog;
 
     public UpdateListingUseCase(
         IRoomRepository roomRepository,
         IListingImageStorageService imageStorage,
         IRoomListingVisibilityWriter visibilityWriter,
-        IRoomListingCacheInvalidator cacheInvalidator)
+        IRoomListingCacheInvalidator cacheInvalidator,
+        IAdministrativeDivisionCatalog? divisionCatalog = null)
     {
         _roomRepository = roomRepository ?? throw new ArgumentNullException(nameof(roomRepository));
         _imageStorage = imageStorage ?? throw new ArgumentNullException(nameof(imageStorage));
         _visibilityWriter = visibilityWriter ?? throw new ArgumentNullException(nameof(visibilityWriter));
         _cacheInvalidator = cacheInvalidator ?? throw new ArgumentNullException(nameof(cacheInvalidator));
+        _divisionCatalog = divisionCatalog;
     }
 
     public async Task<ListingWriteResult> ExecuteAsync(Guid ownerId, string listingId, ListingWriteRequest request, CancellationToken cancellationToken = default)
@@ -34,7 +37,11 @@ public sealed class UpdateListingUseCase : IUpdateListingUseCase
             throw new NotFoundException("Listing was not found.");
         }
 
-        var locationUpdate = ListingRequestValidator.Validate(request, requireNewPhotos: false);
+        var locationUpdate = ListingRequestValidator.ValidateBaseAndPhotos(
+            request,
+            requireNewPhotos: false,
+            isCreate: false,
+            options: null);
         var retained = request.ImageUrlsToRetain ?? existing.ImageUrls;
         if (retained.Any(url => string.IsNullOrWhiteSpace(url) || !existing.ImageUrls.Contains(url, StringComparer.Ordinal)))
         {
@@ -51,8 +58,27 @@ public sealed class UpdateListingUseCase : IUpdateListingUseCase
             throw new RequestValidationException("photos", "The listing must have at least three valid photos after the update.");
         }
 
+        var updated = CopyRoom(existing);
+        if (!string.IsNullOrWhiteSpace(request.CampusId))
+        {
+            updated.CampusId = request.CampusId.Trim();
+        }
+        else if (string.IsNullOrWhiteSpace(updated.CampusId))
+        {
+            updated.CampusId = ListingRequestValidator.DefaultCampusId;
+        }
+
+        updated.Title = request.Title!.Trim();
+        updated.Price = request.MonthlyRentVnd;
+        updated.Deposit = request.DepositVnd;
+        updated.Area = request.AreaM2;
+        updated.RoomType = request.RoomType!;
+        updated.Description = request.Description?.Trim() ?? string.Empty;
+
+        // Merge and validate all extended fields and address/coordinate rules before uploading photos.
+        ListingFieldMerger.ApplyForUpdate(existing, updated, request, locationUpdate, _divisionCatalog);
+
         var storedUrls = new List<string>();
-        Room updated;
         try
         {
             foreach (var photo in request.Photos)
@@ -64,22 +90,6 @@ public sealed class UpdateListingUseCase : IUpdateListingUseCase
             var finalUrls = retained.Concat(storedUrls).Distinct(StringComparer.Ordinal).ToList();
             if (finalUrls.Count < 3) throw new RequestValidationException("photos", "The listing must have at least three valid photos after the update.");
 
-            updated = CopyRoom(existing);
-            if (!string.IsNullOrWhiteSpace(request.CampusId))
-            {
-                updated.CampusId = request.CampusId.Trim();
-            }
-            else if (string.IsNullOrWhiteSpace(updated.CampusId))
-            {
-                updated.CampusId = ListingRequestValidator.DefaultCampusId;
-            }
-            updated.Title = request.Title!.Trim();
-            updated.Address = request.Address!.Trim();
-            updated.Price = request.MonthlyRentVnd;
-            updated.Deposit = request.DepositVnd;
-            updated.Area = request.AreaM2;
-            updated.RoomType = request.RoomType!;
-            updated.Description = request.Description?.Trim() ?? string.Empty;
             updated.ImageUrls = finalUrls;
             updated.ThumbnailUrl = finalUrls.FirstOrDefault();
             updated.ResetModerationForResubmission(DateTimeOffset.UtcNow);
@@ -132,6 +142,14 @@ public sealed class UpdateListingUseCase : IUpdateListingUseCase
         LastUpdatedDate = room.LastUpdatedDate,
         Latitude = room.Latitude,
         Longitude = room.Longitude,
+        AvailableRoomCount = room.AvailableRoomCount,
+        MaxOccupants = room.MaxOccupants,
+        AvailableFrom = room.AvailableFrom,
+        RentalFees = room.RentalFees,
+        AdministrativeAddress = room.AdministrativeAddress,
+        ContactInformation = room.ContactInformation,
+        Facilities = room.Facilities,
+        RentalRules = room.RentalRules,
         CreatedAt = room.CreatedAt
     };
 }

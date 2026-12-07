@@ -7,10 +7,14 @@ using RoomToRentRadar.Application.Ports.Outbound;
 public sealed class GetLandlordListingDetailUseCase : IGetLandlordListingDetailUseCase
 {
     private readonly IRoomReader _roomReader;
+    private readonly IAdministrativeDivisionCatalog? _divisionCatalog;
 
-    public GetLandlordListingDetailUseCase(IRoomReader roomReader)
+    public GetLandlordListingDetailUseCase(
+        IRoomReader roomReader,
+        IAdministrativeDivisionCatalog? divisionCatalog = null)
     {
         _roomReader = roomReader ?? throw new ArgumentNullException(nameof(roomReader));
+        _divisionCatalog = divisionCatalog;
     }
 
     public async Task<LandlordListingDetail> ExecuteAsync(Guid ownerId, string listingId, CancellationToken cancellationToken = default)
@@ -31,6 +35,6 @@ public sealed class GetLandlordListingDetailUseCase : IGetLandlordListingDetailU
             throw new NotFoundException("Listing was not found.");
         }
 
-        return LandlordListingMapper.ToDetail(room);
+        return LandlordListingMapper.ToDetail(room, _divisionCatalog);
     }
 }
