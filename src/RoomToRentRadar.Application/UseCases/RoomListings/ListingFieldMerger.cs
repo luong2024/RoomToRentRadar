@@ -187,6 +187,11 @@ internal static class ListingFieldMerger
 
         if (!anyStructuredSpecified)
         {
+            if (existing.AdministrativeAddress is not null && request.Address is null)
+            {
+                return (existing.AdministrativeAddress, existing.Address, false, true);
+            }
+
             if (string.IsNullOrWhiteSpace(request.Address))
             {
                 errors["address"] = ["address is required."];
