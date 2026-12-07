@@ -1225,6 +1225,73 @@ public class MyListingsPageModelTests
         Assert.That(captured, Is.EqualTo(expected));
     }
 
+    [Test]
+    public async Task Transition401_RequiresSignInAbsoluteOnceAndDoesNotSendMutation()
+    {
+        SetupLandlord(cachedVerified: true, latestVerified: true);
+        _listingGateway.ListMyListingsAsync(
+                null, 1, MyListingsPageModel.PageSize, Arg.Any<CancellationToken>())
+            .Returns(Page([Listing("room-1", ListingStatus.Available)], 1,
+                Counts((ListingStatus.Available, 1))));
+
+        await _sut.AppearAsync();
+        var card = _sut.Items.Single();
+        _listingGateway.ClearReceivedCalls();
+
+        var confirmed = false;
+        _sut.ConfirmTransitionOverride = (_, _) =>
+        {
+            confirmed = true;
+            return Task.FromResult(true);
+        };
+        _sut.ShowAlertOverride = _ => Task.CompletedTask;
+        _listingGateway.GetMyListingAsync("room-1", Arg.Any<CancellationToken>())
+            .Returns(Task.FromException<MyListingDetailDto>(
+                new ApiException("unauthorized", HttpStatusCode.Unauthorized, "UNAUTHORIZED")));
+
+        await _sut.MarkRentedCommand.ExecuteAsync(card);
+
+        Assert.That(confirmed, Is.False);
+        Assert.That(card.IsActionBusy, Is.False);
+        await _navigation.Received(1).RequireSignInAsync("//" + AppRoutes.MyListings);
+        await _listingGateway.DidNotReceive().MarkListingRentedAsync(
+            Arg.Any<string>(), Arg.Any<long>(), Arg.Any<CancellationToken>());
+        await _listingGateway.DidNotReceiveWithAnyArgs().ListMyListingsAsync();
+    }
+
+    [Test]
+    public async Task Transition403ForbiddenRole_EntersForbiddenStateAndSendsNoMutation()
+    {
+        SetupLandlord(cachedVerified: true, latestVerified: true);
+        _listingGateway.ListMyListingsAsync(
+                null, 1, MyListingsPageModel.PageSize, Arg.Any<CancellationToken>())
+            .Returns(Page([Listing("room-1", ListingStatus.Available)], 1,
+                Counts((ListingStatus.Available, 1))));
+
+        await _sut.AppearAsync();
+        var card = _sut.Items.Single();
+        _listingGateway.ClearReceivedCalls();
+
+        _sut.ConfirmTransitionOverride = (_, _) => Task.FromResult(true);
+        _sut.ShowAlertOverride = _ => Task.CompletedTask;
+        _listingGateway.GetMyListingAsync("room-1", Arg.Any<CancellationToken>())
+            .Returns(Detail("room-1", ListingStatus.Available, version: 4));
+        _listingGateway.MarkListingRentedAsync(
+                Arg.Any<string>(), Arg.Any<long>(), Arg.Any<CancellationToken>())
+            .Returns(Task.FromException<MyListingDetailDto>(
+                new ApiException("forbidden", HttpStatusCode.Forbidden, ProblemCodes.ForbiddenRole)));
+
+        await _sut.MarkRentedCommand.ExecuteAsync(card);
+
+        Assert.That(_sut.ProfileState, Is.EqualTo(LandlordProfileState.ForbiddenRole));
+        Assert.That(_sut.IsForbiddenRole, Is.True);
+        Assert.That(_sut.Items, Is.Empty);
+        Assert.That(card.IsActionBusy, Is.False);
+        await _listingGateway.Received(1).MarkListingRentedAsync(
+            "room-1", 4, Arg.Any<CancellationToken>());
+        await _listingGateway.DidNotReceiveWithAnyArgs().ListMyListingsAsync();
+    }
+
     private Task ExecuteTransitionAsync(MyListingTransitionAction action, MyListingCardItem card) => action switch
     {
         MyListingTransitionAction.MarkRented => _sut.MarkRentedCommand.ExecuteAsync(card),
