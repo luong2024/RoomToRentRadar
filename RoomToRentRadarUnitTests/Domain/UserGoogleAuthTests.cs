@@ -12,7 +12,7 @@ public class UserGoogleAuthTests
     [Test]
     public void RegisterGoogle_PersonalGmailStudent_SetsGoogleProviderAndVerified()
     {
-        // BR-AUTH-04a
+        // BR-AUTH-04
         var user = User.RegisterGoogle(
             email: "Minh.Student@Gmail.com",
             fullName: "Nguyen Minh",
@@ -61,7 +61,7 @@ public class UserGoogleAuthTests
     [Test]
     public void RegisterGoogle_LandlordWithValidVietnamesePhone_SetsGoogleProviderAndUnverified()
     {
-        // BR-AUTH-03, BR-AUTH-04a
+        // BR-AUTH-03, BR-AUTH-04
         var user = User.RegisterGoogle(
             email: "co.hoa@gmail.com",
             fullName: "Co Hoa",
@@ -100,7 +100,7 @@ public class UserGoogleAuthTests
     [Test]
     public void RegisterGoogle_AdminRole_ThrowsForbiddenRoleException()
     {
-        // BR-AUTH-02, BR-AUTH-04a
+        // BR-AUTH-02, BR-AUTH-04
         Assert.Throws<ForbiddenRoleException>(() =>
             User.RegisterGoogle(
                 email: "evil@gmail.com",
@@ -116,7 +116,7 @@ public class UserGoogleAuthTests
     [Test]
     public void LinkGoogleAccount_PendingLandlord_PreservesUnverifiedStatus()
     {
-        // BR-AUTH-03, BR-AUTH-04a: linking Google must never auto-verify a pending Landlord.
+        // BR-AUTH-03, BR-AUTH-04: linking Google must never auto-verify a pending Landlord.
         var landlord = User.RegisterLocal(
             email: "landlord@gmail.com",
             passwordHash: "hashed-pw",
@@ -139,7 +139,7 @@ public class UserGoogleAuthTests
     [Test]
     public void LinkGoogleAccount_ExistingAdmin_ThrowsForbiddenRoleException()
     {
-        // BR-AUTH-02, BR-AUTH-04a: Admin accounts are strictly blocked from Google Sign-In.
+        // BR-AUTH-02, BR-AUTH-04: Admin accounts are strictly blocked from Google Sign-In.
         var admin = User.Reconstitute(
             id: "seed-admin",
             email: "admin@gmail.com",

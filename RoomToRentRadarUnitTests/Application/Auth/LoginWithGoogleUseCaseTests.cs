@@ -51,7 +51,7 @@ public class LoginWithGoogleUseCaseTests
     [Test]
     public async Task ExecuteAsync_Step1_NewPersonalGmailUser_ReturnsRequiresRegistrationWithoutPersisting()
     {
-        // BR-AUTH-04a, UC-22 A1
+        // BR-AUTH-04, UC-22 A1
         _googleVerifier.VerifyIdTokenAsync("valid-token", Arg.Any<CancellationToken>())
             .Returns(new GoogleUserPayload(
                 Email: "newuser@gmail.com",
@@ -81,7 +81,7 @@ public class LoginWithGoogleUseCaseTests
     [Test]
     public async Task ExecuteAsync_Step1_NewIctuUser_ReturnsPendingRegistrationWithSuggestedStudentCode()
     {
-        // BR-AUTH-04, BR-AUTH-04a
+        // BR-AUTH-04
         _googleVerifier.VerifyIdTokenAsync("ictu-token", Arg.Any<CancellationToken>())
             .Returns(new GoogleUserPayload(
                 Email: "dtc235210045@ictu.edu.vn",
@@ -137,7 +137,7 @@ public class LoginWithGoogleUseCaseTests
     [Test]
     public async Task ExecuteAsync_Step1_ExistingPendingLandlord_SignsInWithoutAutoVerifying()
     {
-        // BR-AUTH-03, BR-AUTH-04a
+        // BR-AUTH-03, BR-AUTH-04
         var landlord = User.RegisterLocal(
             email: "landlord@gmail.com",
             passwordHash: "hash",
@@ -165,7 +165,7 @@ public class LoginWithGoogleUseCaseTests
     [Test]
     public async Task ExecuteAsync_ExistingAdmin_BlocksLoginWithForbiddenRoleException()
     {
-        // BR-AUTH-02, BR-AUTH-04a: Admin strictly blocked from Google Sign-In.
+        // BR-AUTH-02, BR-AUTH-04: Admin strictly blocked from Google Sign-In.
         var admin = User.Reconstitute(
             id: "seed-admin",
             email: "admin@gmail.com",

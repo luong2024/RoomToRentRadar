@@ -42,7 +42,7 @@ public static class GoogleOAuthPkceHelper
         var state = Base64UrlEncode(RandomNumberGenerator.GetBytes(24));
         var nonce = Base64UrlEncode(RandomNumberGenerator.GetBytes(24));
 
-        // All-user Google Sign-In (T13.6 / BR-AUTH-04a): intentionally omit hd= so every Google account can sign in.
+        // All-user Google Sign-In (T13.6 / BR-AUTH-04): intentionally omit hd= so every Google account can sign in.
         var query = string.Join("&", new[]
         {
             $"client_id={Uri.EscapeDataString(options.ClientId.Trim())}",

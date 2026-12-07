@@ -9,7 +9,7 @@ using RoomToRentRadar.Ports.Outbound.ExternalServices;
 namespace RoomToRentRadar.Infrastructure.Adapters.Security;
 
 /// <summary>
-/// Cryptographically verifies Google OIDC <c>id_token</c>s against Google JWKS (ADR-005, BR-AUTH-04/04a).
+/// Cryptographically verifies Google OIDC <c>id_token</c>s against Google JWKS (ADR-005, BR-AUTH-04).
 /// </summary>
 public sealed class GoogleIdTokenVerifierAdapter : IGoogleIdTokenVerifierPort
 {
