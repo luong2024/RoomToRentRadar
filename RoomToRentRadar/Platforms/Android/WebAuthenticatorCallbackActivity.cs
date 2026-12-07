@@ -12,8 +12,7 @@ namespace RoomToRentRadar;
 [IntentFilter(
     new[] { Intent.ActionView },
     Categories = new[] { Intent.CategoryDefault, Intent.CategoryBrowsable },
-    DataScheme = "com.companyname.roomtorentradar",
-    DataPath = "/oauth2redirect")]
+    DataScheme = "com.companyname.roomtorentradar")]
 public sealed class WebAuthenticatorCallbackActivity : Microsoft.Maui.Authentication.WebAuthenticatorCallbackActivity
 {
 }

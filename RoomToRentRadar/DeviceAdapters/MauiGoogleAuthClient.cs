@@ -59,7 +59,8 @@ public sealed class MauiGoogleAuthClient : IGoogleAuthClient
         }
         catch (Exception ex)
         {
-            System.Diagnostics.Trace.TraceWarning("Google OAuth sign-in failed: {0}", ex.GetType().Name);
+            System.Diagnostics.Debug.WriteLine($"[MauiGoogleAuthClient] OAuth sign-in failed: {ex.GetType().Name}: {ex.Message}");
+            System.Diagnostics.Trace.TraceWarning("Google OAuth sign-in failed: {0} - {1}", ex.GetType().Name, ex.Message);
             return GoogleAuthClientResult.Failed("GOOGLE_OAUTH_FAILED");
         }
     }
@@ -81,6 +82,9 @@ public sealed class MauiGoogleAuthClient : IGoogleAuthClient
         using var response = await _httpClient.PostAsync(GoogleAuthOptions.TokenEndpoint, form, ct);
         if (!response.IsSuccessStatusCode)
         {
+            var errBody = await response.Content.ReadAsStringAsync(ct);
+            System.Diagnostics.Debug.WriteLine($"[MauiGoogleAuthClient] Token exchange failed HTTP {(int)response.StatusCode}: {errBody}");
+            System.Diagnostics.Trace.TraceWarning("Google token exchange failed HTTP {0}", (int)response.StatusCode);
             return null;
         }
 
