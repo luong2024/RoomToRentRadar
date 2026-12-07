@@ -112,6 +112,9 @@ public static class DependencyInjection
         services.AddScoped<ISuspendListingUseCase, SuspendListingUseCase>();
         services.AddScoped<IAcknowledgeListingChangesUseCase, AcknowledgeListingChangesUseCase>();
 
+        // US08 / T08.5 — Admin pending-landlord queue (UC-40, BR-AUTH-03).
+        services.AddScoped<IListPendingLandlordsUseCase, ListPendingLandlordsUseCase>();
+
         return services;
     }
 }
