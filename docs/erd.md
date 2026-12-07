@@ -128,7 +128,7 @@ erDiagram
 | PasswordHash | TEXT | | null for SSO-only |
 | Role | TEXT | NN | `Student`·`Landlord`·`Admin` |
 | AuthProvider | TEXT | NN | `Local`·`Google` |
-| SsoSubjectId | TEXT | | |
+| SsoSubjectId | TEXT | | partial IX `IX_Users_SsoSubjectId` (`WHERE SsoSubjectId IS NOT NULL`) |
 | PhoneNumber | TEXT | | required for Landlord (BR-AUTH-03) |
 | StudentCode | TEXT | | |
 | IsVerified | INTEGER | NN | landlord approval (BR-AUTH-03) |

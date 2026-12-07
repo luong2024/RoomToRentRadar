@@ -1,3 +1,5 @@
+using System.Text.Json.Serialization;
+
 namespace RoomToRentRadar.Ports.Contracts.Responses.Auth;
 
 public record GooglePendingRegistrationDto(
@@ -11,7 +13,11 @@ public record GoogleLoginResultDto(
     bool RequiresRegistration,
     AuthTokensDto? Tokens = null,
     GooglePendingRegistrationDto? PendingRegistration = null
-);
+)
+{
+    [JsonIgnore]
+    public bool IsNewlyRegistered { get; init; }
+}
 
 public record GoogleUserPayload(
     string Email,

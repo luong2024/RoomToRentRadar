@@ -78,8 +78,7 @@ public sealed class AuthController : ControllerBase
         CancellationToken ct)
     {
         var result = await _loginWithGoogleUseCase.ExecuteAsync(request, ct);
-        var isNewRegistrationCompletion = !result.RequiresRegistration && !string.IsNullOrWhiteSpace(request.Role);
-        return isNewRegistrationCompletion
+        return result.IsNewlyRegistered
             ? CreatedAtAction(nameof(GetMe), new { }, result)
             : Ok(result);
     }

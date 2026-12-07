@@ -11,7 +11,7 @@ using RoomToRentRadar.Ports.Outbound.Repositories;
 namespace RoomToRentRadar.Application.UseCases.Auth;
 
 /// <summary>
-/// All-user Google Sign-In use case (BR-AUTH-02, BR-AUTH-03, BR-AUTH-04a, UC-22, T13.6).
+/// All-user Google Sign-In use case (BR-AUTH-02, BR-AUTH-03, BR-AUTH-04, UC-22, T13.6).
 /// Implements Option A 2-step flow for new users and blocks Admin accounts.
 /// </summary>
 public sealed class LoginWithGoogleUseCase : ILoginWithGoogleUseCase
@@ -142,7 +142,10 @@ public sealed class LoginWithGoogleUseCase : ILoginWithGoogleUseCase
         return new GoogleLoginResultDto(
             RequiresRegistration: false,
             Tokens: newTokens,
-            PendingRegistration: null);
+            PendingRegistration: null)
+        {
+            IsNewlyRegistered = true
+        };
     }
 
     private static UserRole ParsePublicRole(string rawRole)
