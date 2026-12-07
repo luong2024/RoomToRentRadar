@@ -55,10 +55,10 @@ public sealed class PublishListingUseCase : IPublishListingUseCase
             throw new NotFoundException("Listing was not found.");
         }
 
-        if (room.ModerationStatus == ModerationStatus.Rejected)
+        if (room.ModerationStatus == ModerationStatus.Rejected || room.RequiresAdminApproval)
         {
             throw new InvalidRoomModerationTransitionException(
-                "Rejected listings cannot be published by the landlord.");
+                "Rejected listings require administrator approval and cannot be published directly by the landlord.");
         }
 
         ValidatePublishEligibility(room);

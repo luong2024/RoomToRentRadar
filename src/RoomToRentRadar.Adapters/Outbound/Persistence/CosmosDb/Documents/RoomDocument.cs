@@ -174,6 +174,9 @@ public sealed class RoomDocument : IProjectionVersionedDocument
     [JsonProperty("isPublished")]
     public bool IsPublished { get; set; }
 
+    [JsonProperty("requiresAdminApproval", NullValueHandling = NullValueHandling.Ignore)]
+    public bool RequiresAdminApproval { get; set; }
+
     [JsonProperty("galleryStateVersion", NullValueHandling = NullValueHandling.Ignore)]
     public long GalleryStateVersion { get; set; }
 
@@ -305,6 +308,7 @@ public sealed class RoomDocument : IProjectionVersionedDocument
         if (listing.VerificationStatus == 2)
         {
             detail.ModerationStatus = (int)Domain.Enums.ModerationStatus.Approved;
+            detail.RequiresAdminApproval = false;
             detail.RejectionReason = null;
             detail.ModeratedBy = listing.ModeratedBy ?? detail.ModeratedBy;
             detail.ModeratedAt = listing.ModeratedAt ?? detail.ModeratedAt;
@@ -312,6 +316,7 @@ public sealed class RoomDocument : IProjectionVersionedDocument
         else if (listing.VerificationStatus == 3)
         {
             detail.ModerationStatus = (int)Domain.Enums.ModerationStatus.Rejected;
+            detail.RequiresAdminApproval = true;
             detail.RejectionReason = listing.RejectionReason ?? detail.RejectionReason;
             detail.ModeratedBy = listing.ModeratedBy ?? detail.ModeratedBy;
             detail.ModeratedAt = listing.ModeratedAt ?? detail.ModeratedAt;
@@ -362,6 +367,7 @@ public sealed class RoomDocument : IProjectionVersionedDocument
             ImageUrls = room.ImageUrls?.ToList() ?? [],
             IsVerified = room.IsVerified,
             IsPublished = room.IsPublished,
+            RequiresAdminApproval = room.RequiresAdminApproval,
             GalleryStateVersion = room.GalleryStateVersion,
             Status = (int)room.Status,
             ModerationStatus = (int)room.ModerationStatus,
@@ -463,6 +469,9 @@ public sealed class RoomDocument : IProjectionVersionedDocument
         {
             room.ModerationStatus = (Domain.Enums.ModerationStatus)ModerationStatus.Value;
         }
+
+        room.RequiresAdminApproval = RequiresAdminApproval ||
+            room.ModerationStatus == Domain.Enums.ModerationStatus.Rejected;
 
         return room;
     }

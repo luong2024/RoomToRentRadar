@@ -56,12 +56,6 @@ public sealed class UpdateListingUseCase : IUpdateListingUseCase
             throw new NotFoundException("Listing was not found.");
         }
 
-        if (existing.ModerationStatus == ModerationStatus.Rejected)
-        {
-            throw new InvalidRoomModerationTransitionException(
-                "Rejected listings cannot be updated by the landlord.");
-        }
-
         var locationUpdate = ListingRequestValidator.ValidateBaseAndPhotos(
             request,
             requireNewPhotos: false,
@@ -309,7 +303,13 @@ public sealed class UpdateListingUseCase : IUpdateListingUseCase
                 nextGalleryVersion);
 
             var verifiedContentChanged = HasVerifiedContentChanged(existing, updated, locationUpdate, photosAddedOrRemoved);
-            if (verifiedContentChanged)
+            if (existing.ModerationStatus == ModerationStatus.Rejected)
+            {
+                // Resubmitting an admin-rejected listing returns it to the hidden Pending
+                // admin moderation queue while keeping direct publishing blocked until an admin approves it.
+                updated.ResetModerationForResubmission(nowOffset);
+            }
+            else if (verifiedContentChanged)
             {
                 updated.InvalidateVerificationForContentChange(nowOffset);
             }
@@ -560,6 +560,7 @@ public sealed class UpdateListingUseCase : IUpdateListingUseCase
         ImageUrls = room.ImageUrls.ToList(),
         IsVerified = room.IsVerified,
         IsPublished = room.IsPublished,
+        RequiresAdminApproval = room.RequiresAdminApproval,
         GalleryStateVersion = room.GalleryStateVersion,
         Status = room.Status,
         ModerationStatus = room.ModerationStatus,

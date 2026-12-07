@@ -357,6 +357,7 @@ public class InMemoryRoomRepository : IRoomRepository, ILandlordRoomReader
             ImageUrls = source.ImageUrls?.ToList() ?? [],
             IsVerified = source.IsVerified,
             IsPublished = source.IsPublished,
+            RequiresAdminApproval = source.RequiresAdminApproval,
             GalleryStateVersion = source.GalleryStateVersion,
             Status = source.Status,
             ModerationStatus = source.ModerationStatus,

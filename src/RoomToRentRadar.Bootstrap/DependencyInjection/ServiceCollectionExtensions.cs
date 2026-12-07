@@ -141,6 +141,7 @@ public static class ServiceCollectionExtensions
         services.AddScoped<CosmosChatRepository>();
         services.AddScoped<IConversationRepository>(sp => sp.GetRequiredService<CosmosChatRepository>());
         services.AddScoped<IMessageRepository>(sp => sp.GetRequiredService<CosmosChatRepository>());
+        services.TryAddScoped<IRoomPhotoRepository, CosmosRoomPhotoRepository>();
         services.AddSingleton<IPasswordHasher, BcryptPasswordHasher>();
         services.AddSingleton<IGoogleIdentityVerifier, GoogleIdentityVerifier>();
         services.AddSingleton<ITokenService, JwtTokenService>();

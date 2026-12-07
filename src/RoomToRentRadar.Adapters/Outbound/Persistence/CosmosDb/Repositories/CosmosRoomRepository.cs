@@ -13,7 +13,7 @@ namespace RoomToRentRadar.Adapters.Outbound.Persistence.CosmosDb.Repositories;
 public class CosmosRoomRepository : IRoomRepository, ILandlordRoomReader
 {
     private const string PublicVisibilitySqlClause =
-        "c.status = 0 AND (NOT IS_DEFINED(c.moderationStatus) OR (c.moderationStatus != 2 AND c.moderationStatus != 3)) AND (c.isVerified = true OR c.isPublished = true) AND (NOT IS_DEFINED(c.isDeleted) OR c.isDeleted = false)";
+        "c.status = 0 AND (NOT IS_DEFINED(c.requiresAdminApproval) OR c.requiresAdminApproval = false) AND (NOT IS_DEFINED(c.moderationStatus) OR (c.moderationStatus != 2 AND c.moderationStatus != 3)) AND (c.isVerified = true OR c.isPublished = true) AND (NOT IS_DEFINED(c.isDeleted) OR c.isDeleted = false)";
 
     private readonly Container _container;
 

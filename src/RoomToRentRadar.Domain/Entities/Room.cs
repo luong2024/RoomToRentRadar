@@ -31,6 +31,7 @@ public class Room
     public List<string> ImageUrls { get; set; } = [];
     public bool IsVerified { get; set; }
     public bool IsPublished { get; set; }
+    public bool RequiresAdminApproval { get; set; }
     public long GalleryStateVersion { get; set; }
     public RoomStatus Status { get; set; } = RoomStatus.Available;
     public ModerationStatus ModerationStatus
@@ -80,6 +81,7 @@ public class Room
     /// </summary>
     public bool IsDisplayable =>
         Status == RoomStatus.Available &&
+        !RequiresAdminApproval &&
         ModerationStatus != ModerationStatus.Rejected &&
         ModerationStatus != ModerationStatus.Unpublished &&
         (IsVerified || IsPublished);
@@ -196,6 +198,7 @@ public class Room
         ModerationStatus = ModerationStatus.Approved;
         IsVerified = true;
         IsPublished = true;
+        RequiresAdminApproval = false;
         Status = RoomStatus.Available;
         RejectionReason = null;
         ModeratedBy = moderatorId;
@@ -231,6 +234,7 @@ public class Room
         ModerationStatus = ModerationStatus.Rejected;
         IsVerified = false;
         IsPublished = false;
+        RequiresAdminApproval = true;
         Status = RoomStatus.Pending;
         RejectionReason = trimmedReason;
         ModeratedBy = moderatorId;
@@ -245,10 +249,10 @@ public class Room
     /// </summary>
     public void PublishDirectly(DateTimeOffset publishedAt)
     {
-        if (ModerationStatus == ModerationStatus.Rejected)
+        if (ModerationStatus == ModerationStatus.Rejected || RequiresAdminApproval)
         {
             throw new InvalidRoomModerationTransitionException(
-                $"Listing '{Id}' was rejected by an administrator and cannot be published by its owner.");
+                $"Listing '{Id}' was rejected by an administrator and requires administrator approval before it can be published.");
         }
 
         IsPublished = true;
@@ -313,6 +317,7 @@ public class Room
 
     public void ResetModerationForResubmission(DateTimeOffset updatedAt)
     {
+        RequiresAdminApproval = RequiresAdminApproval || ModerationStatus == ModerationStatus.Rejected;
         ModerationStatus = ModerationStatus.Pending;
         IsVerified = false;
         IsPublished = false;

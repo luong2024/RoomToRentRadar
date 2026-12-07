@@ -170,7 +170,8 @@ public sealed class CosmosRoomListingRepository : IRoomListingRepository, IRoomL
         var patch = new[]
         {
             PatchOperation.Set("/status", (int)ListingRoomStatus.Hidden),
-            PatchOperation.Set("/verificationStatus", (int)VerificationStatus.Unverified)
+            PatchOperation.Set("/verificationStatus", (int)VerificationStatus.Unverified),
+            PatchOperation.Set("/isPublished", false)
         };
 
         foreach (var campusId in campusIds)
@@ -312,6 +313,7 @@ public sealed class CosmosRoomListingRepository : IRoomListingRepository, IRoomL
     {
         if (detail is null ||
             detail.IsDeleted ||
+            detail.RequiresAdminApproval ||
             detail.Status != (int)RoomToRentRadar.Domain.Entities.RoomStatus.Available ||
             detail.ModerationStatus == (int)ModerationStatus.Rejected ||
             detail.ModerationStatus == (int)ModerationStatus.Unpublished)
