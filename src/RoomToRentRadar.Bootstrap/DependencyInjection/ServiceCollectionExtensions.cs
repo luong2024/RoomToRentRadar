@@ -14,6 +14,7 @@ using RoomToRentRadar.Adapters.Inbound.WebApi.Controllers;
 using RoomToRentRadar.Adapters.Outbound.Persistence.CosmosDb;
 using RoomToRentRadar.Adapters.Inbound.WebApi.Middleware;
 using RoomToRentRadar.Adapters.Inbound.WebApi.RateLimiting;
+using RoomToRentRadar.Adapters.Outbound.AdministrativeDivisions;
 using RoomToRentRadar.Adapters.Outbound.Authentication;
 using RoomToRentRadar.Adapters.Outbound.Persistence.CosmosDb.Configurations;
 using RoomToRentRadar.Adapters.Outbound.Persistence.CosmosDb.Context;
@@ -138,6 +139,7 @@ public static class ServiceCollectionExtensions
         services.AddSingleton<IGoogleIdentityVerifier, GoogleIdentityVerifier>();
         services.AddSingleton<ITokenService, JwtTokenService>();
         services.AddScoped<IChatRealtimeService, SignalRChatRealtimeService>();
+        services.AddSingleton<IAdministrativeDivisionCatalog, VietnamAdministrativeDivisionCatalog>();
         return services;
     }
 
