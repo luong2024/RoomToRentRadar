@@ -1,14 +1,29 @@
+using System.Globalization;
 using RoomToRentRadar.Application.DTOs;
+using RoomToRentRadar.Application.Ports.Outbound;
 using RoomToRentRadar.Domain.Entities;
 
 namespace RoomToRentRadar.Application.UseCases;
 
 public sealed class RoomDetailsMapper
 {
+    private readonly IAdministrativeDivisionCatalog? _divisionCatalog;
+
+    // Parameterless constructor retained for legacy unit tests; DI registers RoomDetailsMapper(IAdministrativeDivisionCatalog).
+    public RoomDetailsMapper()
+    {
+    }
+
+    public RoomDetailsMapper(IAdministrativeDivisionCatalog divisionCatalog)
+    {
+        _divisionCatalog = divisionCatalog ?? throw new ArgumentNullException(nameof(divisionCatalog));
+    }
+
     public RoomDetailsDto ToDetails(Room room, bool isUserVerified)
     {
         var isAvailable = room.Status == RoomStatus.Available;
         var location = room.IsDisplayable ? room.GetLocation() : null;
+        var rawPhone = room.ContactInformation?.ContactPhone ?? room.LandlordPhone;
 
         return new RoomDetailsDto
         {
@@ -30,7 +45,7 @@ public sealed class RoomDetailsMapper
             Amenities = room.Amenities ?? [],
             HouseRules = room.HouseRules ?? [],
             LandlordPhone = isAvailable
-                ? (isUserVerified ? room.LandlordPhone : "*** (Yêu cầu xác thực để xem)")
+                ? (isUserVerified ? rawPhone : "*** (Yêu cầu xác thực để xem)")
                 : string.Empty,
             LastUpdatedDate = room.LastUpdatedDate,
             Latitude = location?.Latitude,
@@ -38,7 +53,17 @@ public sealed class RoomDetailsMapper
             IsVerified = room.IsVerified,
             Status = room.Status.ToString(),
             IsAvailable = isAvailable,
-            UnavailableMessage = isAvailable ? null : "Phòng này hiện không khả dụng."
+            UnavailableMessage = isAvailable ? null : "Phòng này hiện không khả dụng.",
+            AvailableRoomCount = room.AvailableRoomCount,
+            MaxOccupants = room.MaxOccupants,
+            AvailableFrom = room.AvailableFrom?.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture),
+            RentalFees = ListingDetailDtoMapper.ToDto(room.RentalFees),
+            AdministrativeAddress = isAvailable
+                ? ListingDetailDtoMapper.ToDto(room.AdministrativeAddress, _divisionCatalog)
+                : null,
+            ContactInformation = ListingDetailDtoMapper.ToPublicMaskedDto(room.ContactInformation, isAvailable, isUserVerified),
+            Facilities = ListingDetailDtoMapper.ToDto(room.Facilities),
+            RentalRules = ListingDetailDtoMapper.ToDto(room.RentalRules)
         };
     }
 

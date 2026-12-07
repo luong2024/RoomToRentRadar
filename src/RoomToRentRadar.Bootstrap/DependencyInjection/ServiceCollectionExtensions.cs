@@ -14,6 +14,7 @@ using RoomToRentRadar.Adapters.Inbound.WebApi.Controllers;
 using RoomToRentRadar.Adapters.Outbound.Persistence.CosmosDb;
 using RoomToRentRadar.Adapters.Inbound.WebApi.Middleware;
 using RoomToRentRadar.Adapters.Inbound.WebApi.RateLimiting;
+using RoomToRentRadar.Adapters.Outbound.AdministrativeDivisions;
 using RoomToRentRadar.Adapters.Outbound.Authentication;
 using RoomToRentRadar.Adapters.Outbound.Persistence.CosmosDb.Configurations;
 using RoomToRentRadar.Adapters.Outbound.Persistence.CosmosDb.Context;
@@ -21,6 +22,7 @@ using RoomToRentRadar.Adapters.Outbound.Persistence.CosmosDb.Repositories;
 using RoomToRentRadar.Adapters.Outbound.Routing;
 using RoomToRentRadar.Adapters.Outbound.Storage;
 using RoomToRentRadar.Adapters.Outbound.Realtime;
+using RoomToRentRadar.Application.Options;
 using RoomToRentRadar.Application.Ports.Outbound;
 using RoomToRentRadar.Application.UseCases;
 using RoomToRentRadar.Application.UseCases.Authentication;
@@ -54,6 +56,8 @@ public static class ServiceCollectionExtensions
         services.AddScoped<ICreateListingUseCase, CreateListingUseCase>();
         services.AddScoped<IUpdateListingUseCase, UpdateListingUseCase>();
         services.AddScoped<IUnpublishListingUseCase, UnpublishListingUseCase>();
+        services.AddScoped(sp => new RoomDetailsMapper(sp.GetRequiredService<IAdministrativeDivisionCatalog>()));
+        services.TryAddSingleton(_ => new ListingValidationOptions());
         services.AddSingleton(TimeProvider.System);
         services.AddScoped<IRegisterUserUseCase, RegisterUserUseCase>();
         services.AddScoped<ILoginWithEmailUseCase, LoginWithEmailUseCase>();
@@ -138,6 +142,7 @@ public static class ServiceCollectionExtensions
         services.AddSingleton<IGoogleIdentityVerifier, GoogleIdentityVerifier>();
         services.AddSingleton<ITokenService, JwtTokenService>();
         services.AddScoped<IChatRealtimeService, SignalRChatRealtimeService>();
+        services.AddSingleton<IAdministrativeDivisionCatalog, VietnamAdministrativeDivisionCatalog>();
         return services;
     }
 
@@ -154,6 +159,12 @@ public static class ServiceCollectionExtensions
             services
                 .AddOptions<RateLimitingOptions>()
                 .Bind(configuration.GetSection(RateLimitingOptions.SectionName));
+            services.AddSingleton(_ =>
+            {
+                var options = new ListingValidationOptions();
+                configuration.GetSection(ListingValidationOptions.SectionName).Bind(options);
+                return options;
+            });
         }
         else
         {

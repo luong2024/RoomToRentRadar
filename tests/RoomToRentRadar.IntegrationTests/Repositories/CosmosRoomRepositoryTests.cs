@@ -2,6 +2,7 @@ using System.Net;
 using System.Text.Json;
 using Microsoft.Azure.Cosmos;
 using Microsoft.Extensions.Caching.Memory;
+using RoomToRentRadar.Adapters.Outbound.AdministrativeDivisions;
 using RoomToRentRadar.Adapters.Outbound.Caching;
 using RoomToRentRadar.Adapters.Outbound.Persistence.CosmosDb.Documents;
 using RoomToRentRadar.Adapters.Outbound.Persistence.CosmosDb.Repositories;
@@ -374,11 +375,12 @@ public class CosmosRoomRepositoryTests
         var images = new FakeListingImageStorageService();
         using var cache = new MemoryCache(new MemoryCacheOptions());
         var cacheInvalidator = new RoomListingCacheInvalidator(new MemoryCacheService(cache));
-        var update = new UpdateListingUseCase(repository, images, new InMemoryRoomListingRepository(), cacheInvalidator);
+        var divisionCatalog = new VietnamAdministrativeDivisionCatalog();
+        var update = new UpdateListingUseCase(repository, images, new InMemoryRoomListingRepository(), cacheInvalidator, divisionCatalog);
         var original = new GeoLocation(21.5944123456789, 105.8482123456789);
         var replacement = new GeoLocation(-33.857123456789, 151.213123456789);
 
-        var created = await new CreateListingUseCase(repository, images).ExecuteAsync(
+        var created = await new CreateListingUseCase(repository, images, divisionCatalog).ExecuteAsync(
             owner, ListingRequest(original, photoCount: 3));
         var createdDocument = await ReadFreshRoomDocumentAsync(created.ListingId);
         AssertStoredLocation(createdDocument, original);

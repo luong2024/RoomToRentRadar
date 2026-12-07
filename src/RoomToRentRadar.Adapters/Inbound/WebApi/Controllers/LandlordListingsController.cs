@@ -7,6 +7,7 @@ using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
 using RoomToRentRadar.Adapters.Inbound.WebApi.Authorization;
 using RoomToRentRadar.Adapters.Inbound.WebApi.Contracts;
+using RoomToRentRadar.Application.DTOs;
 using RoomToRentRadar.Application.Exceptions;
 using RoomToRentRadar.Application.Ports.Inbound;
 
@@ -99,7 +100,16 @@ public sealed class LandlordListingsController : ControllerBase
             item.CreatedAtUtc,
             item.LastUpdatedUtc,
             item.Location?.Latitude,
-            item.Location?.Longitude));
+            item.Location?.Longitude,
+            item.AvailableRoomCount,
+            item.MaxOccupants,
+            item.AvailableFrom?.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture),
+            ListingDetailDtoMapper.ToDto(item.RentalFees),
+            ListingDetailDtoMapper.ToDto(item.AdministrativeAddress),
+            ListingDetailDtoMapper.ToDto(item.ContactInformation),
+            item.Amenities,
+            ListingDetailDtoMapper.ToDto(item.Facilities),
+            ListingDetailDtoMapper.ToDto(item.RentalRules)));
     }
 
     [HttpGet("{listingId}")]
@@ -181,7 +191,21 @@ public sealed class LandlordListingsController : ControllerBase
             retainedUrls,
             ParseCoordinate("latitude", request.Latitude),
             ParseCoordinate("longitude", request.Longitude),
-            request.CampusId);
+            request.CampusId)
+        {
+            AvailableRoomCount = ListingFormJsonParser.ParseOptionalInt(Request, "availableRoomCount", request.AvailableRoomCount),
+            MaxOccupants = ListingFormJsonParser.ParseOptionalInt(Request, "maxOccupants", request.MaxOccupants),
+            AvailableFrom = ListingFormJsonParser.ParseOptionalDate(Request, "availableFrom", request.AvailableFrom),
+            ProvinceCode = ListingFormJsonParser.ParseOptionalText(Request, "provinceCode", request.ProvinceCode),
+            WardCode = ListingFormJsonParser.ParseOptionalText(Request, "wardCode", request.WardCode),
+            StreetAddress = ListingFormJsonParser.ParseOptionalText(Request, "streetAddress", request.StreetAddress),
+            Fees = ListingFormJsonParser.ParseFees(Request, request.Fees),
+            OtherFees = ListingFormJsonParser.ParseOtherFees(Request, request.OtherFees),
+            ContactInformation = ListingFormJsonParser.ParseContactInformation(Request, request.ContactInformation),
+            Amenities = ListingFormJsonParser.ParseAmenities(Request, request.Amenities),
+            Facilities = ListingFormJsonParser.ParseFacilities(Request, request.Facilities),
+            RentalRules = ListingFormJsonParser.ParseRentalRules(Request, request.RentalRules)
+        };
     }
 
     private double? ParseCoordinate(string field, string? value)
