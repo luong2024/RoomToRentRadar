@@ -1,9 +1,13 @@
 namespace RoomToRentRadar.Application.UseCases.RoomListings;
 
+using RoomToRentRadar.Application.DTOs;
 using RoomToRentRadar.Application.Exceptions;
 using RoomToRentRadar.Application.Ports.Inbound;
 using RoomToRentRadar.Application.Ports.Outbound;
 using RoomToRentRadar.Domain.Entities;
+using RoomToRentRadar.Domain.Enums;
+using RoomToRentRadar.Domain.Exceptions;
+using RoomToRentRadar.Domain.ValueObjects;
 
 public sealed class UpdateListingUseCase : IUpdateListingUseCase
 {
@@ -12,19 +16,34 @@ public sealed class UpdateListingUseCase : IUpdateListingUseCase
     private readonly IRoomListingVisibilityWriter _visibilityWriter;
     private readonly IRoomListingCacheInvalidator _cacheInvalidator;
     private readonly IAdministrativeDivisionCatalog _divisionCatalog;
+    private readonly IRoomPhotoRepository? _photoRepository;
+    private readonly IImageCompressionService? _compressionService;
+    private readonly IRoomPhotoStorageService? _roomPhotoStorage;
+    private readonly IListingGallerySyncService? _gallerySyncService;
+    private readonly TimeProvider _timeProvider;
 
     public UpdateListingUseCase(
         IRoomRepository roomRepository,
         IListingImageStorageService imageStorage,
         IRoomListingVisibilityWriter visibilityWriter,
         IRoomListingCacheInvalidator cacheInvalidator,
-        IAdministrativeDivisionCatalog divisionCatalog)
+        IAdministrativeDivisionCatalog divisionCatalog,
+        IRoomPhotoRepository? photoRepository = null,
+        IImageCompressionService? compressionService = null,
+        IRoomPhotoStorageService? roomPhotoStorage = null,
+        IListingGallerySyncService? gallerySyncService = null,
+        TimeProvider? timeProvider = null)
     {
         _roomRepository = roomRepository ?? throw new ArgumentNullException(nameof(roomRepository));
         _imageStorage = imageStorage ?? throw new ArgumentNullException(nameof(imageStorage));
         _visibilityWriter = visibilityWriter ?? throw new ArgumentNullException(nameof(visibilityWriter));
         _cacheInvalidator = cacheInvalidator ?? throw new ArgumentNullException(nameof(cacheInvalidator));
         _divisionCatalog = divisionCatalog ?? throw new ArgumentNullException(nameof(divisionCatalog));
+        _photoRepository = photoRepository;
+        _compressionService = compressionService;
+        _roomPhotoStorage = roomPhotoStorage;
+        _gallerySyncService = gallerySyncService;
+        _timeProvider = timeProvider ?? TimeProvider.System;
     }
 
     public async Task<ListingWriteResult> ExecuteAsync(Guid ownerId, string listingId, ListingWriteRequest request, CancellationToken cancellationToken = default)
@@ -37,25 +56,119 @@ public sealed class UpdateListingUseCase : IUpdateListingUseCase
             throw new NotFoundException("Listing was not found.");
         }
 
+        if (existing.ModerationStatus == ModerationStatus.Rejected)
+        {
+            throw new InvalidRoomModerationTransitionException(
+                "Rejected listings cannot be updated by the landlord.");
+        }
+
         var locationUpdate = ListingRequestValidator.ValidateBaseAndPhotos(
             request,
             requireNewPhotos: false,
             isCreate: false,
             options: null);
-        var retained = request.ImageUrlsToRetain ?? existing.ImageUrls;
-        if (retained.Any(url => string.IsNullOrWhiteSpace(url) || !existing.ImageUrls.Contains(url, StringComparer.Ordinal)))
+
+        var existingGallery = _gallerySyncService is not null
+            ? await _gallerySyncService.ResolveEffectiveGalleryAsync(existing, cancellationToken)
+            : BuildFallbackGallery(existing);
+        var existingStandard = existingGallery.Where(p => !p.Is360).ToList();
+        var existing360 = existingGallery.Where(p => p.Is360).ToList();
+        var existingByUrl = existingGallery
+            .GroupBy(p => p.Url, StringComparer.Ordinal)
+            .ToDictionary(g => g.Key, g => g.First(), StringComparer.Ordinal);
+
+        List<RoomPhoto> retainedStandard;
+        List<RoomPhoto> retained360;
+        if (request.ImageUrlsToRetain is null)
         {
-            throw new RequestValidationException("imageUrlsToRetain", "Only images already attached to this listing can be retained.");
+            retainedStandard = existingStandard.ToList();
+            retained360 = existing360.ToList();
         }
-        var oldUrls = existing.ImageUrls.ToList();
-        var finalImageCount = retained.Distinct(StringComparer.Ordinal).Count() + request.Photos.Count;
-        if (finalImageCount > ListingPhotoLimits.MaxCount)
+        else
+        {
+            if (request.ImageUrlsToRetain.Any(url => string.IsNullOrWhiteSpace(url) || !existingByUrl.ContainsKey(url)))
+            {
+                throw new RequestValidationException("imageUrlsToRetain", "Only images already attached to this listing can be retained.");
+            }
+
+            var retainedDistinctUrls = request.ImageUrlsToRetain.Distinct(StringComparer.Ordinal).ToList();
+            if (retainedDistinctUrls.Count == 0)
+            {
+                // Explicit replaceGallery = true clears both standard and 360° photos and replaces with new uploads.
+                retainedStandard = [];
+                retained360 = [];
+            }
+            else
+            {
+                retainedStandard = retainedDistinctUrls
+                    .Select(url => existingByUrl[url])
+                    .Where(p => !p.Is360)
+                    .ToList();
+
+                var explicitlyRetained360 = retainedDistinctUrls
+                    .Select(url => existingByUrl[url])
+                    .Where(p => p.Is360)
+                    .ToList();
+
+                // Legacy clients only know standard imageUrls; preserve existing 360° photos unless explicitly replaced.
+                retained360 = explicitlyRetained360.Count > 0 || (request.PanoramaPhotos is { Count: > 0 })
+                    ? explicitlyRetained360
+                    : existing360.ToList();
+            }
+        }
+
+        var panoramaUploads = request.PanoramaPhotos ?? [];
+        if (panoramaUploads.Count > 0 && (_compressionService is null || _roomPhotoStorage is null))
+        {
+            throw new RequestValidationException(
+                "panoramaPhotos",
+                "Panorama uploads require gallery photo compression and storage services.");
+        }
+
+        var finalStandardCount = retainedStandard.Count + request.Photos.Count;
+        var final360Count = retained360.Count + panoramaUploads.Count;
+        var finalTotalCount = finalStandardCount + final360Count;
+
+        if (finalTotalCount > ListingPhotoLimits.MaxCount)
         {
             throw new RequestValidationException("photos", $"A listing cannot have more than {ListingPhotoLimits.MaxCount} photos.");
         }
-        if (finalImageCount < 3)
+
+        if (final360Count > ListingPhotoLimits.Max360Count)
         {
-            throw new RequestValidationException("photos", "The listing must have at least three valid photos after the update.");
+            throw new RequestValidationException("panoramaPhotos", $"A listing cannot have more than {ListingPhotoLimits.Max360Count} 360-degree photos.");
+        }
+
+        var isGalleryMutated = request.ImageUrlsToRetain is not null ||
+            request.Photos.Count > 0 ||
+            panoramaUploads.Count > 0 ||
+            !string.IsNullOrWhiteSpace(request.CoverImageId) ||
+            request.CoverPhotoIndex.HasValue;
+
+        var requiresMinimumStandardPhotos = existing.IsDisplayable ||
+            existingStandard.Count >= ListingPhotoLimits.MinStandardCountForPublish ||
+            request.ImageUrlsToRetain is not null ||
+            request.Photos.Count > 0;
+
+        if (requiresMinimumStandardPhotos && finalStandardCount < ListingPhotoLimits.MinStandardCountForPublish)
+        {
+            throw new RequestValidationException("photos", "The listing must have at least three valid standard photos after the update.");
+        }
+
+        var normalizedCoverId = string.IsNullOrWhiteSpace(request.CoverImageId) ? null : request.CoverImageId.Trim();
+        if (normalizedCoverId is not null)
+        {
+            var matchedRetained = retainedStandard.Concat(retained360)
+                .FirstOrDefault(p => string.Equals(p.Id, normalizedCoverId, StringComparison.Ordinal));
+            if (matchedRetained is null)
+            {
+                throw new RequestValidationException("coverImageId", "Selected cover image must belong to the retained photos of this listing.");
+            }
+
+            if (matchedRetained.Is360)
+            {
+                throw new RequestValidationException("coverImageId", "A 360-degree panorama photo cannot be selected as the cover image.");
+            }
         }
 
         var updated = CopyRoom(existing);
@@ -78,39 +191,358 @@ public sealed class UpdateListingUseCase : IUpdateListingUseCase
         // Merge and validate all extended fields and address/coordinate rules before uploading photos.
         ListingFieldMerger.ApplyForUpdate(existing, updated, request, locationUpdate, _divisionCatalog);
 
-        var storedUrls = new List<string>();
+        var nowOffset = _timeProvider.GetUtcNow();
+        var storedStandardUrls = new List<string>();
+        var storedPanoramaObjects = new List<(string ObjectKey, string ThumbnailObjectKey)>();
+        var finalGallery = new List<RoomPhoto>();
+        var photosAddedOrRemoved = false;
+
         try
         {
+            var newStandardPhotos = new List<RoomPhoto>(request.Photos.Count);
             foreach (var photo in request.Photos)
             {
                 await using var content = photo.OpenReadStream();
-                storedUrls.Add(await _imageStorage.StoreAsync(ownerId, listingId, content, photo.FileName, photo.ContentType, photo.Length, cancellationToken));
+                var url = await _imageStorage.StoreAsync(ownerId, existing.Id, content, photo.FileName, photo.ContentType, photo.Length, cancellationToken);
+                storedStandardUrls.Add(url);
+
+                var isAzureManaged = _imageStorage.OwnsUrl(url);
+                newStandardPhotos.Add(RoomPhoto.CreateLegacy(
+                    roomId: existing.Id,
+                    url: url,
+                    displayOrder: 0,
+                    isCover: false,
+                    uploadedByUserId: ownerId,
+                    uploadedAtUtc: nowOffset,
+                    isAzureManaged: isAzureManaged));
             }
 
-            var finalUrls = retained.Concat(storedUrls).Distinct(StringComparer.Ordinal).ToList();
-            if (finalUrls.Count < 3) throw new RequestValidationException("photos", "The listing must have at least three valid photos after the update.");
+            var newPanoramaPhotos = new List<RoomPhoto>(panoramaUploads.Count);
+            foreach (var pano in panoramaUploads)
+            {
+                var rawBytes = await ReadUploadBytesAsync(pano, cancellationToken);
+                var processed = await _compressionService!.ProcessAsync(rawBytes, pano.ContentType, is360: true, cancellationToken);
+                var photoId = $"photo-{Guid.NewGuid():N}";
+                var stored = await _roomPhotoStorage!.UploadAsync(existing.Id, photoId, processed, cancellationToken);
+                storedPanoramaObjects.Add((stored.ObjectKey, stored.ThumbnailObjectKey));
 
-            updated.ImageUrls = finalUrls;
-            updated.ThumbnailUrl = finalUrls.FirstOrDefault();
-            updated.ResetModerationForResubmission(DateTimeOffset.UtcNow);
+                newPanoramaPhotos.Add(RoomPhoto.Create(
+                    id: photoId,
+                    roomId: existing.Id,
+                    url: stored.Url,
+                    thumbnailUrl: stored.ThumbnailUrl,
+                    objectKey: stored.ObjectKey,
+                    thumbnailObjectKey: stored.ThumbnailObjectKey,
+                    contentType: processed.ContentType,
+                    sizeBytes: processed.CompressedBytes.LongLength,
+                    width: processed.Width,
+                    height: processed.Height,
+                    is360: true,
+                    isCover: false,
+                    displayOrder: 0,
+                    caption: null,
+                    uploadedByUserId: ownerId,
+                    uploadedAtUtc: nowOffset));
+            }
+
+            var combinedStandard = retainedStandard.Concat(newStandardPhotos).ToList();
+            var combined360 = retained360.Concat(newPanoramaPhotos).ToList();
+            var combinedAll = combinedStandard.Concat(combined360).ToList();
+
+            string? targetCoverId = null;
+            if (request.CoverPhotoIndex.HasValue)
+            {
+                targetCoverId = newStandardPhotos[request.CoverPhotoIndex.Value].Id;
+            }
+            else if (normalizedCoverId is not null)
+            {
+                targetCoverId = normalizedCoverId;
+            }
+            else
+            {
+                targetCoverId = combinedStandard.FirstOrDefault(p => p.IsCover)?.Id
+                    ?? combinedStandard.FirstOrDefault()?.Id;
+            }
+
+            for (var i = 0; i < combinedAll.Count; i++)
+            {
+                var p = combinedAll[i];
+                var isCover = !p.Is360 && targetCoverId is not null && string.Equals(p.Id, targetCoverId, StringComparison.Ordinal);
+                finalGallery.Add(RoomPhoto.Reconstitute(
+                    id: p.Id,
+                    roomId: existing.Id,
+                    url: p.Url,
+                    thumbnailUrl: p.ThumbnailUrl,
+                    objectKey: p.ObjectKey,
+                    thumbnailObjectKey: p.ThumbnailObjectKey,
+                    contentType: p.ContentType,
+                    sizeBytes: p.SizeBytes,
+                    width: p.Width,
+                    height: p.Height,
+                    is360: p.Is360,
+                    isCover: isCover,
+                    displayOrder: i,
+                    caption: p.Caption,
+                    uploadedByUserId: p.UploadedByUserId,
+                    uploadedAtUtc: p.UploadedAtUtc));
+            }
+
+            var oldPhotoIds = existingGallery.Select(p => p.Id).ToHashSet(StringComparer.Ordinal);
+            var newPhotoIds = finalGallery.Select(p => p.Id).ToHashSet(StringComparer.Ordinal);
+            photosAddedOrRemoved = !oldPhotoIds.SetEquals(newPhotoIds);
+
+            var finalStandard = finalGallery.Where(p => !p.Is360).ToList();
+            var coverPhoto = finalStandard.FirstOrDefault(p => p.IsCover) ?? finalStandard.FirstOrDefault();
+            var coverThumbnailUrl = coverPhoto is null
+                ? null
+                : !string.IsNullOrWhiteSpace(coverPhoto.ThumbnailUrl)
+                    ? coverPhoto.ThumbnailUrl
+                    : coverPhoto.Url;
+
+            var nextGalleryVersion = isGalleryMutated
+                ? existing.GalleryStateVersion + 1
+                : existing.GalleryStateVersion;
+            updated.TryApplyGalleryProjection(
+                coverPhoto?.Id,
+                coverThumbnailUrl,
+                finalStandard.Select(p => p.Url).ToList(),
+                nextGalleryVersion);
+
+            var verifiedContentChanged = HasVerifiedContentChanged(existing, updated, locationUpdate, photosAddedOrRemoved);
+            if (verifiedContentChanged)
+            {
+                updated.InvalidateVerificationForContentChange(nowOffset);
+            }
+            else
+            {
+                updated.LastUpdatedDate = nowOffset.UtcDateTime;
+            }
+
             await _roomRepository.UpdateAsync(updated, locationUpdate, cancellationToken);
+
+            if (isGalleryMutated && _photoRepository is not null)
+            {
+                await _photoRepository.ReplaceGallerySnapshotAsync(
+                    updated.Id,
+                    finalGallery,
+                    minStandardPhotosRequired: updated.IsDisplayable ? RoomPhoto.MinStandardPhotosForPublish : 0,
+                    cancellationToken);
+            }
         }
         catch
         {
-            await ListingImageCleanup.DeleteBestEffortAsync(_imageStorage, storedUrls, cancellationToken);
+            await ListingImageCleanup.DeleteBestEffortAsync(_imageStorage, storedStandardUrls, cancellationToken);
+            await DeletePanoramaObjectsBestEffortAsync(storedPanoramaObjects);
             throw;
         }
 
-        // Finish updating public visibility after the save, even if the client disconnected.
-        var campusIds = await _visibilityWriter.HideAsync(updated.Id, CancellationToken.None);
-        foreach (var campusId in campusIds)
+        // Synchronize public projection and campus caches according to updated visibility state.
+        var effectiveLocation = locationUpdate ?? existing.GetLocation();
+        if (updated.IsDisplayable)
         {
-            await _cacheInvalidator.InvalidateCampusAsync(campusId, CancellationToken.None);
+            try
+            {
+                var campusesToInvalidate = new HashSet<string>(StringComparer.Ordinal);
+                if (!string.IsNullOrWhiteSpace(existing.CampusId))
+                {
+                    campusesToInvalidate.Add(existing.CampusId.Trim());
+                }
+
+                if (!string.IsNullOrWhiteSpace(updated.CampusId))
+                {
+                    campusesToInvalidate.Add(updated.CampusId.Trim());
+                }
+
+                if (effectiveLocation is not null)
+                {
+                    var campuses = await _visibilityWriter.PublishAsync(updated, updated.PendingSyncId, cancellationToken);
+                    campusesToInvalidate.UnionWith(campuses);
+                }
+
+                foreach (var campusId in campusesToInvalidate)
+                {
+                    await _cacheInvalidator.InvalidateCampusAsync(campusId, cancellationToken);
+                }
+
+                if (effectiveLocation is not null)
+                {
+                    await _visibilityWriter.CompletePublicationSyncAsync(updated.Id, updated.PendingSyncId, cancellationToken);
+                }
+            }
+            catch (Exception ex) when (!cancellationToken.IsCancellationRequested)
+            {
+                throw new ListingPublicationSyncException(
+                    updated.Id,
+                    "Listing changes were saved, but Explore, Search, and Map synchronization could not be confirmed. Retry safely.",
+                    ex);
+            }
+        }
+        else if (!updated.IsDisplayable)
+        {
+            var campusIds = await _visibilityWriter.HideAsync(updated.Id, CancellationToken.None);
+            var campusesToInvalidate = new HashSet<string>(campusIds, StringComparer.Ordinal);
+            if (!string.IsNullOrWhiteSpace(existing.CampusId))
+            {
+                campusesToInvalidate.Add(existing.CampusId.Trim());
+            }
+
+            foreach (var campusId in campusesToInvalidate)
+            {
+                await _cacheInvalidator.InvalidateCampusAsync(campusId, CancellationToken.None);
+            }
+
+            await _visibilityWriter.CompleteVisibilitySyncAsync(updated.Id, updated.PendingSyncId, CancellationToken.None);
         }
 
-        var removed = oldUrls.Except(updated.ImageUrls, StringComparer.Ordinal);
-        await ListingImageCleanup.DeleteBestEffortAsync(_imageStorage, removed, CancellationToken.None);
-        return new ListingWriteResult(updated.Id, updated.Status.ToString(), updated.ImageUrls, locationUpdate ?? existing.GetLocation());
+        // Delete removed blobs only AFTER authoritative Room and Gallery commits have succeeded.
+        var retainedIds = finalGallery.Select(p => p.Id).ToHashSet(StringComparer.Ordinal);
+        var removedPhotos = existingGallery.Where(p => !retainedIds.Contains(p.Id)).ToList();
+        await CleanupRemovedPhotosBestEffortAsync(removedPhotos);
+
+        var finalCover = finalGallery.FirstOrDefault(p => p.IsCover && !p.Is360) ?? finalGallery.FirstOrDefault(p => !p.Is360);
+        return new ListingWriteResult(
+            ListingId: updated.Id,
+            Status: updated.Status.ToString(),
+            ImageUrls: updated.ImageUrls.ToList(),
+            Location: effectiveLocation,
+            IsPublished: updated.IsPublished,
+            IsVerified: updated.IsVerified,
+            IsPubliclyVisible: updated.IsDisplayable,
+            CoverImageId: finalCover?.Id,
+            CoverImageUrl: finalCover?.Url,
+            Images: ListingDetailDtoMapper.ToImageDtos(finalGallery));
+    }
+
+    internal static bool HasVerifiedContentChanged(
+        Room before,
+        Room after,
+        GeoLocation? locationUpdate,
+        bool photosAddedOrRemoved)
+    {
+        if (photosAddedOrRemoved) return true;
+        if (!string.Equals(before.Title, after.Title, StringComparison.Ordinal)) return true;
+        if (!string.Equals(before.Description, after.Description, StringComparison.Ordinal)) return true;
+        if (before.Price != after.Price) return true;
+        if (before.Deposit != after.Deposit) return true;
+        if (!before.Area.Equals(after.Area)) return true;
+        if (!string.Equals(before.RoomType, after.RoomType, StringComparison.Ordinal)) return true;
+        if (!string.Equals(before.CampusId, after.CampusId, StringComparison.Ordinal)) return true;
+        if (!string.Equals(before.Address, after.Address, StringComparison.Ordinal)) return true;
+        if (!Equals(before.AdministrativeAddress, after.AdministrativeAddress)) return true;
+        if (locationUpdate is { } nextLocation && !Equals(before.GetLocation(), nextLocation)) return true;
+        if (before.MaxOccupants != after.MaxOccupants) return true;
+        if (!AreRentalFeesEqual(before.RentalFees, after.RentalFees)) return true;
+        if (!Equals(before.ContactInformation, after.ContactInformation)) return true;
+        if (!Equals(before.Facilities, after.Facilities)) return true;
+        if (!Equals(before.RentalRules, after.RentalRules)) return true;
+
+        var beforeAmenities = (before.Amenities ?? []).OrderBy(a => a, StringComparer.Ordinal);
+        var afterAmenities = (after.Amenities ?? []).OrderBy(a => a, StringComparer.Ordinal);
+        if (!beforeAmenities.SequenceEqual(afterAmenities, StringComparer.Ordinal)) return true;
+
+        // Intentionally excludes AvailableRoomCount, AvailableFrom, cover-only changes,
+        // photo reorder-only changes, and exact no-op edits from clearing verification.
+        return false;
+    }
+
+    private static bool AreRentalFeesEqual(RentalFees? left, RentalFees? right)
+    {
+        if (ReferenceEquals(left, right)) return true;
+        if (left is null || right is null) return false;
+        return Equals(left.ElectricityFee, right.ElectricityFee) &&
+               Equals(left.WaterFee, right.WaterFee) &&
+               Equals(left.GarbageFee, right.GarbageFee) &&
+               Equals(left.InternetFee, right.InternetFee) &&
+               Equals(left.ParkingFee, right.ParkingFee) &&
+               left.OtherFees.SequenceEqual(right.OtherFees);
+    }
+
+    private IReadOnlyList<RoomPhoto> BuildFallbackGallery(Room room)
+    {
+        var urls = (room.ImageUrls ?? [])
+            .Where(u => !string.IsNullOrWhiteSpace(u))
+            .Select(u => u.Trim())
+            .Distinct(StringComparer.Ordinal)
+            .ToList();
+        var ownerId = room.LandlordId ?? Guid.Empty;
+        var uploadedAt = room.CreatedAt != default
+            ? new DateTimeOffset(DateTime.SpecifyKind(room.CreatedAt, DateTimeKind.Utc))
+            : _timeProvider.GetUtcNow();
+
+        var coverIndex = !string.IsNullOrWhiteSpace(room.ThumbnailUrl)
+            ? urls.FindIndex(u => string.Equals(u, room.ThumbnailUrl.Trim(), StringComparison.Ordinal))
+            : 0;
+        if (coverIndex < 0) coverIndex = 0;
+
+        var photos = new List<RoomPhoto>(urls.Count);
+        for (var i = 0; i < urls.Count; i++)
+        {
+            var url = urls[i];
+            photos.Add(RoomPhoto.CreateLegacy(
+                roomId: room.Id,
+                url: url,
+                displayOrder: i,
+                isCover: i == coverIndex,
+                uploadedByUserId: ownerId,
+                uploadedAtUtc: uploadedAt,
+                isAzureManaged: _imageStorage.OwnsUrl(url) || _gallerySyncService is null));
+        }
+
+        return photos;
+    }
+
+    private async Task CleanupRemovedPhotosBestEffortAsync(IReadOnlyList<RoomPhoto> removedPhotos)
+    {
+        foreach (var photo in removedPhotos)
+        {
+            if (photo.IsLegacyExternalPhoto)
+            {
+                continue;
+            }
+
+            if (photo.IsLegacyAzurePhoto)
+            {
+                try { await _imageStorage.DeleteAsync(photo.Url, CancellationToken.None); }
+                catch { /* Best-effort cleanup only. */ }
+            }
+            else if (_roomPhotoStorage is not null)
+            {
+                try { await _roomPhotoStorage.DeleteAsync(photo.ObjectKey, photo.ThumbnailObjectKey, CancellationToken.None); }
+                catch { /* Best-effort cleanup only. */ }
+            }
+        }
+    }
+
+    private static async Task<byte[]> ReadUploadBytesAsync(ListingImageUpload upload, CancellationToken cancellationToken)
+    {
+        if (upload.Length <= 0)
+        {
+            throw new RequestValidationException("panoramaPhotos", "Panorama image files must not be empty.");
+        }
+
+        if (upload.Length > ListingPhotoLimits.MaxBytesPerPhoto)
+        {
+            throw new RequestValidationException("panoramaPhotos", "Each panorama image must be at most 10 MiB.");
+        }
+
+        await using var stream = upload.OpenReadStream();
+        await using var ms = new MemoryStream((int)upload.Length);
+        await stream.CopyToAsync(ms, cancellationToken);
+        return ms.ToArray();
+    }
+
+    private async Task DeletePanoramaObjectsBestEffortAsync(IReadOnlyList<(string ObjectKey, string ThumbnailObjectKey)> objects)
+    {
+        if (_roomPhotoStorage is null)
+        {
+            return;
+        }
+
+        foreach (var (objectKey, thumbKey) in objects)
+        {
+            try { await _roomPhotoStorage.DeleteAsync(objectKey, thumbKey, CancellationToken.None); }
+            catch { /* Best-effort cleanup only. */ }
+        }
     }
 
     private static Room CopyRoom(Room room) => new()
@@ -124,8 +556,11 @@ public sealed class UpdateListingUseCase : IUpdateListingUseCase
         Area = room.Area,
         Address = room.Address,
         ThumbnailUrl = room.ThumbnailUrl,
+        CoverImageId = room.CoverImageId,
         ImageUrls = room.ImageUrls.ToList(),
         IsVerified = room.IsVerified,
+        IsPublished = room.IsPublished,
+        GalleryStateVersion = room.GalleryStateVersion,
         Status = room.Status,
         ModerationStatus = room.ModerationStatus,
         ModeratedBy = room.ModeratedBy,
@@ -134,6 +569,7 @@ public sealed class UpdateListingUseCase : IUpdateListingUseCase
         Deposit = room.Deposit,
         RoomType = room.RoomType,
         ConcurrencyToken = room.ConcurrencyToken,
+        PendingSyncId = room.PendingSyncId,
         Bedrooms = room.Bedrooms,
         Bathrooms = room.Bathrooms,
         Amenities = room.Amenities.ToList(),

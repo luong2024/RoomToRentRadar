@@ -56,6 +56,8 @@ public static class ServiceCollectionExtensions
         services.AddScoped<ICreateListingUseCase, CreateListingUseCase>();
         services.AddScoped<IUpdateListingUseCase, UpdateListingUseCase>();
         services.AddScoped<IUnpublishListingUseCase, UnpublishListingUseCase>();
+        services.AddScoped<IPublishListingUseCase, PublishListingUseCase>();
+        services.AddScoped<ISelectListingCoverUseCase, SelectListingCoverUseCase>();
         services.AddScoped<IListingGallerySyncService, ListingGallerySyncService>();
         services.AddScoped(sp => new RoomDetailsMapper(sp.GetRequiredService<IAdministrativeDivisionCatalog>()));
         services.TryAddSingleton(_ => new ListingValidationOptions());
