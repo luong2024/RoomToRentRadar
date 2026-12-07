@@ -57,6 +57,9 @@ public static class PageRegistration
         // Moderation hub (US08 / T08.5, SCR-ADM-01)
         services.AddPage<ModerationPage, ModerationPageModel>();
 
+        // Review listing (US08 / T08.5, SCR-ADM-02)
+        services.AddPage<ReviewListingPage, ReviewListingPageModel>();
+
         // Filters panel (US04 / T04.2)
         services.AddPage<FiltersPage, FiltersPageModel>();
 

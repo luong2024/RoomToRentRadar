@@ -20,6 +20,7 @@ public static partial class AppRoutes
         AccountCampus, // US01 / T13.4
         ListingEditor,    // US08 / T08.1
         ChatConversation, // US14 / T14.2
+        AdminReview,      // US08 / T08.5
         AdminReport       // US12 / T12.3
     };
 
