@@ -236,6 +236,36 @@ public class AlertRecoveryAndClaimRegressionTests
         Assert.That(capturingReader.RequestedSinceTimestamps[0], Is.EqualTo(FixedNowUtc.AddHours(-24)));
     }
 
+    [Test]
+    public async Task CosmosPushDeviceRepository_WhenTwoAccountsConcurrentlyRegisterSameToken_ShouldLeaveExactlyOneActiveOwner()
+    {
+        using var dbContext = CosmosDbContext.CreateInMemory();
+        var repo = new CosmosPushDeviceRepository(dbContext);
+        var userA = Guid.NewGuid();
+        var userB = Guid.NewGuid();
+        const string sharedToken = "fcm-shared-device-token-atomic-test";
+
+        var tasks = Enumerable.Range(0, 20).Select(i => Task.Run(async () =>
+        {
+            var userId = i % 2 == 0 ? userA : userB;
+            var reg = PushDeviceRegistration.Create(
+                userId,
+                sharedToken,
+                PushPlatform.Android,
+                $"Device-{i}",
+                FixedNowUtc.AddMilliseconds(i));
+            await repo.ClaimAndUpsertAsync(reg);
+        }));
+
+        await Task.WhenAll(tasks);
+
+        var activeForA = await repo.GetByUserIdAsync(userA, activeOnly: true);
+        var activeForB = await repo.GetByUserIdAsync(userB, activeOnly: true);
+
+        Assert.That(activeForA.Count + activeForB.Count, Is.EqualTo(1),
+            "Exactly one account must be the active owner of the physical device token.");
+    }
+
     private sealed class SingleRoomReader(Room room) : IRecentDisplayableRoomsReader
     {
         public Task<IReadOnlyList<Room>> GetDisplayableUpdatedSinceAsync(DateTimeOffset sinceUtc, CancellationToken cancellationToken = default) =>

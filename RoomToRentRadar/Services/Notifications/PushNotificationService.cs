@@ -7,6 +7,8 @@ public sealed class PushNotificationService : IPushNotificationService
 {
     internal const string DevicePushTokenStorageKey = "push_notification_device_token";
     internal const string PendingUnregisterTokenStorageKey = "push_notification_pending_unregister_token";
+    internal const string PendingUnregisterUserIdStorageKey = "push_notification_pending_unregister_user_id";
+    internal const string PendingNativeTokenDeleteStorageKey = "push_notification_pending_native_token_delete";
 
     private readonly INotificationPreferencesClient _preferencesClient;
     private readonly IPlatformNotificationPermissionService _permissionService;
@@ -45,6 +47,8 @@ public sealed class PushNotificationService : IPushNotificationService
             return permissionStatus;
         }
 
+        await RetryPendingNativeTokenDeleteIfNeededAsync(cancellationToken);
+
         // Only register genuine tokens issued by a native push provider (never register fake/simulated tokens).
         var tokenResult = await _tokenProvider.GetRegistrationTokenAsync(cancellationToken);
         if (!tokenResult.IsAvailable || tokenResult.IsSimulated || string.IsNullOrWhiteSpace(tokenResult.Token))
@@ -72,6 +76,8 @@ public sealed class PushNotificationService : IPushNotificationService
             return;
         }
 
+        await RetryPendingNativeTokenDeleteIfNeededAsync(cancellationToken);
+
         var tokenResult = await _tokenProvider.GetRegistrationTokenAsync(cancellationToken);
         if (!tokenResult.IsAvailable || tokenResult.IsSimulated || string.IsNullOrWhiteSpace(tokenResult.Token))
         {
@@ -98,6 +104,8 @@ public sealed class PushNotificationService : IPushNotificationService
     public async Task UnregisterCurrentDeviceAsync(CancellationToken cancellationToken = default)
     {
         var existingToken = await _secureStorage.GetAsync(DevicePushTokenStorageKey);
+        var currentUserId = GetCurrentUserId();
+
         if (string.IsNullOrWhiteSpace(existingToken))
         {
             await FlushPendingUnregisterAsync(cancellationToken);
@@ -108,12 +116,22 @@ public sealed class PushNotificationService : IPushNotificationService
         {
             await _preferencesClient.UnregisterDeviceAsync(existingToken, cancellationToken);
             _secureStorage.Remove(DevicePushTokenStorageKey);
-            _secureStorage.Remove(PendingUnregisterTokenStorageKey);
+            ClearPendingUnregisterState();
         }
         catch
         {
-            // Preserve the token for retry when offline during logout so it can be unregistered once online (P1).
+            // Preserve both the token and the owning userId when offline during logout so another account
+            // cannot falsely mark this user's registration as unregistered (P1).
             await _secureStorage.SetAsync(PendingUnregisterTokenStorageKey, existingToken);
+            if (!string.IsNullOrWhiteSpace(currentUserId))
+            {
+                await _secureStorage.SetAsync(PendingUnregisterUserIdStorageKey, currentUserId);
+            }
+            else
+            {
+                _secureStorage.Remove(PendingUnregisterUserIdStorageKey);
+            }
+
             _secureStorage.Remove(DevicePushTokenStorageKey);
             throw;
         }
@@ -124,10 +142,12 @@ public sealed class PushNotificationService : IPushNotificationService
             try
             {
                 await _tokenProvider.DeleteRegistrationTokenAsync(CancellationToken.None);
+                _secureStorage.Remove(PendingNativeTokenDeleteStorageKey);
             }
             catch
             {
-                // Best-effort native token cleanup.
+                // Record failure so the next login/startup retries native token rotation before registering.
+                await _secureStorage.SetAsync(PendingNativeTokenDeleteStorageKey, "1");
             }
         }
     }
@@ -140,8 +160,16 @@ public sealed class PushNotificationService : IPushNotificationService
             return;
         }
 
+        if (!await CanCurrentUserUnregisterPendingTokenAsync())
+        {
+            // Do not call DELETE /devices under a different account's identity and do not clear
+            // the previous account's pending state (P1).
+            await RetryPendingNativeTokenDeleteIfNeededAsync(cancellationToken);
+            return;
+        }
+
         await _preferencesClient.UnregisterDeviceAsync(pendingToken, cancellationToken);
-        _secureStorage.Remove(PendingUnregisterTokenStorageKey);
+        ClearPendingUnregisterState();
     }
 
     private async Task FlushPendingUnregisterIfDifferentAsync(string activeToken, CancellationToken cancellationToken)
@@ -154,15 +182,21 @@ public sealed class PushNotificationService : IPushNotificationService
 
         if (string.Equals(pendingToken.Trim(), activeToken, StringComparison.Ordinal))
         {
-            // Registering the same token for the newly signed-in user will atomically deactivate other accounts server-side.
-            _secureStorage.Remove(PendingUnregisterTokenStorageKey);
+            // Keep pending state until RegisterTokenAsync succeeds and atomically claims ownership server-side.
+            return;
+        }
+
+        if (!await CanCurrentUserUnregisterPendingTokenAsync())
+        {
+            // Pending token belongs to a different signed-out account; do not issue a no-op DELETE as the new user
+            // and do not discard the pending token.
             return;
         }
 
         try
         {
             await _preferencesClient.UnregisterDeviceAsync(pendingToken, cancellationToken);
-            _secureStorage.Remove(PendingUnregisterTokenStorageKey);
+            ClearPendingUnregisterState();
         }
         catch
         {
@@ -178,6 +212,58 @@ public sealed class PushNotificationService : IPushNotificationService
             _permissionService.DeviceDisplayName,
             cancellationToken);
         await _secureStorage.SetAsync(DevicePushTokenStorageKey, trimmedToken);
+
+        // Clear pending unregister ONLY if it referred to this exact token (now atomically owned by current user)
+        // or belonged to the current user. Never clear another account's unrotated pending token.
+        var pendingToken = await _secureStorage.GetAsync(PendingUnregisterTokenStorageKey);
+        if (!string.IsNullOrWhiteSpace(pendingToken) &&
+            (string.Equals(pendingToken.Trim(), trimmedToken, StringComparison.Ordinal) ||
+             await CanCurrentUserUnregisterPendingTokenAsync()))
+        {
+            ClearPendingUnregisterState();
+        }
+    }
+
+    private async Task RetryPendingNativeTokenDeleteIfNeededAsync(CancellationToken cancellationToken)
+    {
+        var pendingDelete = await _secureStorage.GetAsync(PendingNativeTokenDeleteStorageKey);
+        if (string.IsNullOrWhiteSpace(pendingDelete))
+        {
+            return;
+        }
+
+        try
+        {
+            await _tokenProvider.DeleteRegistrationTokenAsync(cancellationToken);
+            _secureStorage.Remove(PendingNativeTokenDeleteStorageKey);
+        }
+        catch
+        {
+            // Keep flag for next retry; atomic server-side ownership claim still prevents cross-account push if token is reused.
+        }
+    }
+
+    private async Task<bool> CanCurrentUserUnregisterPendingTokenAsync()
+    {
+        var pendingUserId = await _secureStorage.GetAsync(PendingUnregisterUserIdStorageKey);
+        if (string.IsNullOrWhiteSpace(pendingUserId))
+        {
+            return true;
+        }
+
+        var currentUserId = GetCurrentUserId();
+        return !string.IsNullOrWhiteSpace(currentUserId) &&
+               string.Equals(pendingUserId.Trim(), currentUserId, StringComparison.OrdinalIgnoreCase);
+    }
+
+    private string? GetCurrentUserId() =>
+        _authSessionState.CurrentUser is { } user && user.Id != Guid.Empty
+            ? user.Id.ToString("D")
+            : null;
+
+    private void ClearPendingUnregisterState()
+    {
         _secureStorage.Remove(PendingUnregisterTokenStorageKey);
+        _secureStorage.Remove(PendingUnregisterUserIdStorageKey);
     }
 }

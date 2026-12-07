@@ -24,6 +24,12 @@ public sealed class PushDeviceDocument
     [JsonProperty("isActive")]
     public bool IsActive { get; set; } = true;
 
+    /// <summary>
+    /// Populated only on authoritative single-owner token lease documents (partition key "__token_owner__:{tokenHash}").
+    /// </summary>
+    [JsonProperty("ownerUserId", NullValueHandling = NullValueHandling.Ignore)]
+    public string? OwnerUserId { get; set; }
+
     [JsonProperty("createdAtUtc")]
     public DateTimeOffset CreatedAtUtc { get; set; }
 

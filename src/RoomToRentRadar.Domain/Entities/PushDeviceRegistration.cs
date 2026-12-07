@@ -138,6 +138,16 @@ public sealed class PushDeviceRegistration
         return $"{userId:D}:{hashHex[..24]}";
     }
 
+    /// <summary>
+    /// Computes a deterministic SHA-256 hash of a normalized device token for single-owner lease keys.
+    /// </summary>
+    public static string ComputeTokenHash(string token)
+    {
+        var normalizedToken = ValidateAndNormalizeToken(token);
+        var hashBytes = SHA256.HashData(Encoding.UTF8.GetBytes(normalizedToken));
+        return Convert.ToHexString(hashBytes).ToLowerInvariant();
+    }
+
     private static string ValidateAndNormalizeToken(string? token)
     {
         if (string.IsNullOrWhiteSpace(token))

@@ -189,4 +189,84 @@ public sealed class PushNotificationServiceTests
             x => x.RegisterDeviceAsync(It.IsAny<string>(), It.IsAny<PushPlatformModel>(), It.IsAny<string?>(), It.IsAny<CancellationToken>()),
             Times.Never);
     }
+
+    [Test]
+    public async Task OfflineLogoutThenDifferentAccountLogin_ShouldNotFalseUnregisterOldAccountOrDiscardPendingToken()
+    {
+        var userAId = Guid.NewGuid();
+        var userBId = Guid.NewGuid();
+        var currentUser = new RoomToRentRadar.Core.Models.Authentication.AuthUser(userAId, "a@ictu.edu.vn", "Student", "Local", true);
+
+        var store = new Dictionary<string, string?>
+        {
+            [PushNotificationService.DevicePushTokenStorageKey] = "fcm-token-A"
+        };
+
+        var prefsClient = new Mock<INotificationPreferencesClient>();
+        var permService = new Mock<IPlatformNotificationPermissionService>();
+        var tokenProvider = new Mock<INativePushTokenProvider>();
+        var storage = new Mock<ISecureStorageService>();
+        var authState = new Mock<IAuthSessionState>();
+
+        storage.Setup(x => x.GetAsync(It.IsAny<string>()))
+            .ReturnsAsync((string key) => store.TryGetValue(key, out var val) ? val : null);
+        storage.Setup(x => x.SetAsync(It.IsAny<string>(), It.IsAny<string>()))
+            .Callback((string key, string val) => store[key] = val)
+            .Returns(Task.CompletedTask);
+        storage.Setup(x => x.Remove(It.IsAny<string>()))
+            .Callback((string key) => store.Remove(key));
+
+        authState.SetupGet(x => x.IsAuthenticated).Returns(true);
+        authState.SetupGet(x => x.CurrentUser).Returns(() => currentUser);
+        permService.SetupGet(x => x.CurrentPlatform).Returns(PushPlatformModel.Android);
+        permService.SetupGet(x => x.DeviceDisplayName).Returns("Pixel");
+        permService.Setup(x => x.GetPermissionStatusAsync(It.IsAny<CancellationToken>()))
+            .ReturnsAsync(NotificationPermissionStatus.Granted);
+
+        // 1. Account A logs out offline: backend unregister fails AND native token delete fails
+        prefsClient.Setup(x => x.UnregisterDeviceAsync("fcm-token-A", It.IsAny<CancellationToken>()))
+            .ThrowsAsync(new HttpRequestException("Offline"));
+        tokenProvider.Setup(x => x.DeleteRegistrationTokenAsync(It.IsAny<CancellationToken>()))
+            .ThrowsAsync(new InvalidOperationException("Play Services offline"));
+
+        var service = new PushNotificationService(
+            prefsClient.Object, permService.Object, tokenProvider.Object, storage.Object, authState.Object);
+
+        Assert.ThrowsAsync<HttpRequestException>(() => service.UnregisterCurrentDeviceAsync());
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(store[PushNotificationService.PendingUnregisterTokenStorageKey], Is.EqualTo("fcm-token-A"));
+            Assert.That(store[PushNotificationService.PendingUnregisterUserIdStorageKey], Is.EqualTo(userAId.ToString("D")));
+            Assert.That(store[PushNotificationService.PendingNativeTokenDeleteStorageKey], Is.EqualTo("1"));
+        });
+
+        // 2. Account B logs in online: native token delete succeeds & rotates token to fcm-token-B
+        currentUser = new RoomToRentRadar.Core.Models.Authentication.AuthUser(userBId, "b@ictu.edu.vn", "Student", "Local", true);
+        prefsClient.Setup(x => x.UnregisterDeviceAsync("fcm-token-A", It.IsAny<CancellationToken>()))
+            .Returns(Task.CompletedTask);
+        tokenProvider.Setup(x => x.DeleteRegistrationTokenAsync(It.IsAny<CancellationToken>()))
+            .Returns(Task.CompletedTask);
+        tokenProvider.Setup(x => x.GetRegistrationTokenAsync(It.IsAny<CancellationToken>()))
+            .ReturnsAsync(PushTokenResult.Real("fcm-token-B"));
+
+        await service.RegisterIfPermissionGrantedAsync();
+
+        // Account B MUST NOT have called UnregisterDeviceAsync for Account A's token and MUST NOT have discarded A's pending state
+        prefsClient.Verify(x => x.UnregisterDeviceAsync("fcm-token-A", It.IsAny<CancellationToken>()), Times.Once); // only the failed attempt during A's logout
+        prefsClient.Verify(x => x.RegisterDeviceAsync("fcm-token-B", PushPlatformModel.Android, "Pixel", It.IsAny<CancellationToken>()), Times.Once);
+        Assert.Multiple(() =>
+        {
+            Assert.That(store.ContainsKey(PushNotificationService.PendingNativeTokenDeleteStorageKey), Is.False);
+            Assert.That(store[PushNotificationService.PendingUnregisterTokenStorageKey], Is.EqualTo("fcm-token-A"));
+            Assert.That(store[PushNotificationService.PendingUnregisterUserIdStorageKey], Is.EqualTo(userAId.ToString("D")));
+        });
+
+        // 3. When Account A signs back in, FlushPendingUnregisterAsync cleanly unregisters fcm-token-A
+        currentUser = new RoomToRentRadar.Core.Models.Authentication.AuthUser(userAId, "a@ictu.edu.vn", "Student", "Local", true);
+        await service.FlushPendingUnregisterAsync();
+
+        prefsClient.Verify(x => x.UnregisterDeviceAsync("fcm-token-A", It.IsAny<CancellationToken>()), Times.Exactly(2));
+        Assert.That(store.ContainsKey(PushNotificationService.PendingUnregisterTokenStorageKey), Is.False);
+    }
 }

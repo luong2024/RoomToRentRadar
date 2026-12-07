@@ -298,6 +298,93 @@ public class DispatchListingAlertsUseCaseTests
     }
 
     [Test]
+    public async Task RecoverPendingAlertsAsync_WhenSavedSearchPausedOrDeleted_ShouldTerminateRecordsAndPreventQueueStarvation()
+    {
+        var user1 = Guid.NewGuid();
+        var user2 = Guid.NewGuid();
+        var user3 = Guid.NewGuid();
+
+        var pausedSearch = CreateSavedSearch(user1, "Paused Search");
+        pausedSearch.PauseAlerts(FixedNowUtc);
+        var deletedSearchId = Guid.NewGuid(); // does not exist in repo
+        var activeSearch = CreateSavedSearch(user3, "Active Search");
+
+        var room = CreateDisplayableRoom("room-starvation-check");
+        var recPaused = SavedSearchAlertRecord.CreatePending(pausedSearch.Id, user1, room.Id, FixedNowUtc.AddMinutes(-3));
+        var recDeleted = SavedSearchAlertRecord.CreatePending(deletedSearchId, user2, room.Id, FixedNowUtc.AddMinutes(-2));
+        var recActive = SavedSearchAlertRecord.CreatePending(activeSearch.Id, user3, room.Id, FixedNowUtc.AddMinutes(-1));
+
+        var alertLogRepo = new FakeAlertLogRepo([recPaused, recDeleted, recActive]);
+        var sender = new FakePushSender(_ => PushDeliveryResult.Delivered("msg-ok"), isSimulatedProvider: false);
+        var useCase = new DispatchListingAlertsUseCase(
+            new FakeEvaluateUseCase(room.Id, []),
+            new FakeRoomReader(room),
+            new FakeSavedSearchRepo([pausedSearch, activeSearch]),
+            alertLogRepo,
+            new FakeSettingsRepo(),
+            new FakeDeviceRepo([PushDeviceRegistration.Create(user3, "tok-u3", PushPlatform.Android, null, FixedNowUtc)]),
+            sender,
+            new AlertNotificationPayloadBuilder(),
+            new FixedTimeProvider(FixedNowUtc));
+
+        // Cycle 1 with batch size 2 picks up the two ineligible records and terminates them
+        var dispatchedCycle1 = await useCase.RecoverPendingAlertsAsync(maxBatchSize: 2);
+        // Cycle 2 must now reach the valid 3rd record instead of starving on the first 2
+        var dispatchedCycle2 = await useCase.RecoverPendingAlertsAsync(maxBatchSize: 2);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(dispatchedCycle1, Is.EqualTo(0));
+            Assert.That(recPaused.DispatchStatus, Is.EqualTo(AlertDispatchStatus.Failed));
+            Assert.That(recPaused.IsTransientFailure, Is.False);
+            Assert.That(recDeleted.DispatchStatus, Is.EqualTo(AlertDispatchStatus.Failed));
+            Assert.That(recDeleted.IsTransientFailure, Is.False);
+            Assert.That(dispatchedCycle2, Is.EqualTo(1));
+            Assert.That(recActive.DispatchStatus, Is.EqualTo(AlertDispatchStatus.Sent));
+            Assert.That(sender.SentMessages, Has.Count.EqualTo(1));
+        });
+    }
+
+    [Test]
+    public async Task RecoverPendingAlertsAsync_WhenRoomPriceNoLongerMatchesSavedSearch_ShouldNotSendAndTerminateRecord()
+    {
+        var userId = Guid.NewGuid();
+        var savedSearch = SavedSearch.Create(
+            userId,
+            "Under 2M",
+            SavedSearchCriteria.Create(maxPrice: 2_000_000m),
+            alertEnabled: true,
+            dailyLimit: 3,
+            nowUtc: FixedNowUtc);
+        var room = CreateDisplayableRoom("room-price-increased");
+        room.Price = 3_000_000m; // Landlord raised price above student's 2M budget
+
+        var pendingRecord = SavedSearchAlertRecord.CreatePending(savedSearch.Id, userId, room.Id, FixedNowUtc.AddMinutes(-2));
+        var sender = new FakePushSender(_ => PushDeliveryResult.Delivered("msg-should-not-send"), isSimulatedProvider: false);
+        var useCase = new DispatchListingAlertsUseCase(
+            new FakeEvaluateUseCase(room.Id, []),
+            new FakeRoomReader(room),
+            new FakeSavedSearchRepo([savedSearch]),
+            new FakeAlertLogRepo([pendingRecord]),
+            new FakeSettingsRepo(),
+            new FakeDeviceRepo([PushDeviceRegistration.Create(userId, "tok-budget", PushPlatform.Android, null, FixedNowUtc)]),
+            sender,
+            new AlertNotificationPayloadBuilder(),
+            new FixedTimeProvider(FixedNowUtc));
+
+        var dispatched = await useCase.RecoverPendingAlertsAsync(maxBatchSize: 10);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(dispatched, Is.EqualTo(0));
+            Assert.That(sender.SentMessages, Is.Empty);
+            Assert.That(pendingRecord.DispatchStatus, Is.EqualTo(AlertDispatchStatus.Failed));
+            Assert.That(pendingRecord.IsTransientFailure, Is.False);
+            Assert.That(pendingRecord.FailureReason, Does.Contain("no longer matches"));
+        });
+    }
+
+    [Test]
     public async Task RecoverPendingAlertsAsync_WhenTransientFailureOccurs_ShouldRetryWithBackoffWithoutRechargingQuota()
     {
         var userId = Guid.NewGuid();

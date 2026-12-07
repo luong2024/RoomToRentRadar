@@ -21,6 +21,18 @@ public interface IPushDeviceRepository
         PushDeviceRegistration registration,
         CancellationToken cancellationToken = default);
 
+    /// <summary>
+    /// Atomically claims single-account ownership for <paramref name="registration"/>'s device token
+    /// and persists the registration, ensuring a physical device token belongs to at most one active account.
+    /// </summary>
+    async Task<PushDeviceRegistration> ClaimAndUpsertAsync(
+        PushDeviceRegistration registration,
+        CancellationToken cancellationToken = default)
+    {
+        await DeactivateTokenForOtherUsersAsync(registration.Token, registration.UserId, registration.UpdatedAtUtc, cancellationToken);
+        return await UpsertAsync(registration, cancellationToken);
+    }
+
     Task<bool> DeactivateByTokenAsync(
         Guid userId,
         string token,

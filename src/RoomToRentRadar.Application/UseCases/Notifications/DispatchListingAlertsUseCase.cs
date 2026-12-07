@@ -4,6 +4,7 @@ using RoomToRentRadar.Application.Ports.Inbound;
 using RoomToRentRadar.Application.Ports.Outbound;
 using RoomToRentRadar.Domain.Entities;
 using RoomToRentRadar.Domain.Enums;
+using RoomToRentRadar.Domain.Services;
 
 namespace RoomToRentRadar.Application.UseCases.Notifications;
 
@@ -25,6 +26,7 @@ public sealed class DispatchListingAlertsUseCase : IDispatchListingAlertsUseCase
     private readonly IPushDeviceRepository _deviceRepository;
     private readonly IPushNotificationSender _pushSender;
     private readonly IAlertNotificationPayloadBuilder _payloadBuilder;
+    private readonly SavedSearchAlertEvaluator _alertEvaluator;
     private readonly TimeProvider _timeProvider;
 
     public DispatchListingAlertsUseCase(
@@ -36,7 +38,8 @@ public sealed class DispatchListingAlertsUseCase : IDispatchListingAlertsUseCase
         IPushDeviceRepository deviceRepository,
         IPushNotificationSender pushSender,
         IAlertNotificationPayloadBuilder payloadBuilder,
-        TimeProvider? timeProvider = null)
+        TimeProvider? timeProvider = null,
+        SavedSearchAlertEvaluator? alertEvaluator = null)
     {
         _evaluateUseCase = evaluateUseCase ?? throw new ArgumentNullException(nameof(evaluateUseCase));
         _roomReader = roomReader ?? throw new ArgumentNullException(nameof(roomReader));
@@ -47,6 +50,7 @@ public sealed class DispatchListingAlertsUseCase : IDispatchListingAlertsUseCase
         _pushSender = pushSender ?? throw new ArgumentNullException(nameof(pushSender));
         _payloadBuilder = payloadBuilder ?? throw new ArgumentNullException(nameof(payloadBuilder));
         _timeProvider = timeProvider ?? TimeProvider.System;
+        _alertEvaluator = alertEvaluator ?? new SavedSearchAlertEvaluator();
     }
 
     public async Task<DispatchListingAlertsResultDto> ExecuteByRoomIdAsync(
@@ -122,15 +126,22 @@ public sealed class DispatchListingAlertsUseCase : IDispatchListingAlertsUseCase
             try
             {
                 var savedSearch = await _savedSearchRepository.GetByIdAsync(record.UserId, record.SavedSearchId, cancellationToken);
-                if (savedSearch is null || !savedSearch.IsAlertActive)
+                if (TryGetIneligibleReason(savedSearch, room, out var ineligibleReason))
                 {
+                    await TryTerminateIneligibleAlertAsync(
+                        record,
+                        ineligibleReason!,
+                        nowUtc,
+                        staleClaimBeforeUtc,
+                        includeSimulated,
+                        cancellationToken);
                     continue;
                 }
 
                 var recoveredCandidate = new AlertDispatchCandidateDto(
                     AlertRecordId: record.Id,
                     SavedSearchId: record.SavedSearchId,
-                    SavedSearchName: savedSearch.Name,
+                    SavedSearchName: savedSearch!.Name,
                     UserId: record.UserId,
                     RoomId: room.Id,
                     RoomTitle: room.Title,
@@ -268,15 +279,22 @@ public sealed class DispatchListingAlertsUseCase : IDispatchListingAlertsUseCase
                 }
 
                 var savedSearch = await _savedSearchRepository.GetByIdAsync(record.UserId, record.SavedSearchId, cancellationToken);
-                if (savedSearch is null || !savedSearch.IsAlertActive)
+                if (TryGetIneligibleReason(savedSearch, room, out var ineligibleReason))
                 {
+                    await TryTerminateIneligibleAlertAsync(
+                        record,
+                        ineligibleReason!,
+                        nowUtc,
+                        staleClaimBeforeUtc,
+                        includeSimulated,
+                        cancellationToken);
                     continue;
                 }
 
                 var candidate = new AlertDispatchCandidateDto(
                     AlertRecordId: record.Id,
                     SavedSearchId: record.SavedSearchId,
-                    SavedSearchName: savedSearch.Name,
+                    SavedSearchName: savedSearch!.Name,
                     UserId: record.UserId,
                     RoomId: room.Id,
                     RoomTitle: room.Title,
@@ -433,6 +451,57 @@ public sealed class DispatchListingAlertsUseCase : IDispatchListingAlertsUseCase
         }
 
         return CandidateOutcome.Failed;
+    }
+
+    private bool TryGetIneligibleReason(SavedSearch? savedSearch, Room room, out string? reason)
+    {
+        if (savedSearch is null)
+        {
+            reason = "Saved search no longer exists.";
+            return true;
+        }
+
+        if (!savedSearch.IsAlertActive)
+        {
+            reason = "Saved search alerts are paused or disabled.";
+            return true;
+        }
+
+        if (room.LandlordId.HasValue && room.LandlordId.Value == savedSearch.UserId)
+        {
+            reason = "Landlords do not receive alerts for their own listings.";
+            return true;
+        }
+
+        if (!_alertEvaluator.MatchesCriteria(savedSearch.Criteria, room))
+        {
+            reason = "Listing no longer matches saved search criteria.";
+            return true;
+        }
+
+        reason = null;
+        return false;
+    }
+
+    private async Task TryTerminateIneligibleAlertAsync(
+        SavedSearchAlertRecord record,
+        string reason,
+        DateTimeOffset nowUtc,
+        DateTimeOffset staleClaimBeforeUtc,
+        bool includeSimulated,
+        CancellationToken cancellationToken)
+    {
+        var claimed = await _alertLogRepository.TryClaimForDispatchAsync(
+            record,
+            nowUtc,
+            staleClaimBeforeUtc,
+            includeSimulated,
+            cancellationToken);
+        if (claimed)
+        {
+            record.MarkFailed(reason, nowUtc);
+            await _alertLogRepository.UpdateStatusAsync(record, cancellationToken);
+        }
     }
 
     private async Task TryMarkTransientFailureBestEffortAsync(
