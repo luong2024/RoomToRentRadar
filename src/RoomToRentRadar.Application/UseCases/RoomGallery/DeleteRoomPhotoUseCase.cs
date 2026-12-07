@@ -1,6 +1,9 @@
 using RoomToRentRadar.Application.Exceptions;
 using RoomToRentRadar.Application.Ports.Inbound;
 using RoomToRentRadar.Application.Ports.Outbound;
+using RoomToRentRadar.Application.UseCases.RoomListings;
+using RoomToRentRadar.Domain.Entities;
+using RoomToRentRadar.Domain.Enums;
 using RoomToRentRadar.Domain.Exceptions;
 
 namespace RoomToRentRadar.Application.UseCases.RoomGallery;
@@ -13,19 +16,25 @@ public sealed class DeleteRoomPhotoUseCase : IDeleteRoomPhotoUseCase
     private readonly IRoomRepository _roomRepository;
     private readonly IRoomPhotoRepository _photoRepository;
     private readonly IRoomPhotoStorageService _storageService;
+    private readonly IListingImageStorageService? _listingImageStorage;
+    private readonly IListingGallerySyncService? _gallerySyncService;
     private readonly int _maxStorageDeleteAttempts;
     private readonly TimeSpan _storageDeleteRetryDelay;
 
     public DeleteRoomPhotoUseCase(
         IRoomRepository roomRepository,
         IRoomPhotoRepository photoRepository,
-        IRoomPhotoStorageService storageService)
+        IRoomPhotoStorageService storageService,
+        IListingImageStorageService? listingImageStorage = null,
+        IListingGallerySyncService? gallerySyncService = null)
         : this(
             roomRepository,
             photoRepository,
             storageService,
             DefaultMaxStorageDeleteAttempts,
-            DefaultStorageDeleteRetryDelay)
+            DefaultStorageDeleteRetryDelay,
+            listingImageStorage,
+            gallerySyncService)
     {
     }
 
@@ -34,11 +43,15 @@ public sealed class DeleteRoomPhotoUseCase : IDeleteRoomPhotoUseCase
         IRoomPhotoRepository photoRepository,
         IRoomPhotoStorageService storageService,
         int maxStorageDeleteAttempts,
-        TimeSpan storageDeleteRetryDelay)
+        TimeSpan storageDeleteRetryDelay,
+        IListingImageStorageService? listingImageStorage = null,
+        IListingGallerySyncService? gallerySyncService = null)
     {
         _roomRepository = roomRepository ?? throw new ArgumentNullException(nameof(roomRepository));
         _photoRepository = photoRepository ?? throw new ArgumentNullException(nameof(photoRepository));
         _storageService = storageService ?? throw new ArgumentNullException(nameof(storageService));
+        _listingImageStorage = listingImageStorage;
+        _gallerySyncService = gallerySyncService;
         _maxStorageDeleteAttempts = Math.Max(1, maxStorageDeleteAttempts);
         _storageDeleteRetryDelay = storageDeleteRetryDelay < TimeSpan.Zero ? TimeSpan.Zero : storageDeleteRetryDelay;
     }
@@ -71,13 +84,27 @@ public sealed class DeleteRoomPhotoUseCase : IDeleteRoomPhotoUseCase
 
         RoomGalleryAuthorization.EnsureCanManageGallery(room, actorUserId, isAdmin);
 
+        if (!isAdmin && room.ModerationStatus == ModerationStatus.Rejected)
+        {
+            throw new InvalidRoomModerationTransitionException(
+                "Rejected listings cannot be modified by the landlord.");
+        }
+
         var canonicalRoomId = room.Id;
+        var legacySeedPhotos = _gallerySyncService?.BuildLegacySeedPhotos(room);
+        var minStandardPhotosRequired = room.IsDisplayable &&
+            (room.ImageUrls?.Count ?? 0) >= RoomPhoto.MinStandardPhotosForPublish
+                ? RoomPhoto.MinStandardPhotosForPublish
+                : 0;
 
         // Phase 1 (Atomic DB): Mark photo as pending deletion (IsDeleted = true), hide from gallery,
-        // free quota slot, and promote the next cover photo in one transactional batch.
-        // If a previous DELETE already marked it pending deletion before R2 failed/cancelled,
-        // resume cleanup for that pending tombstone instead of returning 404.
-        var targetPhoto = await _photoRepository.MarkPendingDeletionAsync(canonicalRoomId, normalizedPhotoId, cancellationToken);
+        // enforce published min-standard invariant, free quota slot, and promote the next Standard cover.
+        var targetPhoto = await _photoRepository.MarkPendingDeletionAsync(
+            canonicalRoomId,
+            normalizedPhotoId,
+            minStandardPhotosRequired,
+            legacySeedPhotos,
+            cancellationToken);
         if (targetPhoto is null)
         {
             var pending = await _photoRepository.GetPendingDeletionAsync(canonicalRoomId, cancellationToken);
@@ -89,9 +116,19 @@ public sealed class DeleteRoomPhotoUseCase : IDeleteRoomPhotoUseCase
             throw new RoomPhotoNotFoundException($"Photo '{normalizedPhotoId}' was not found in room '{canonicalRoomId}'.");
         }
 
-        // Phase 2 (Storage + Hard-delete): Delete R2 objects with retry; if storage fails or is cancelled,
-        // the photo stays hidden in pending-deletion state and can be cleaned up safely later without broken URLs.
-        await DeleteStorageWithRetryAsync(targetPhoto.ObjectKey, targetPhoto.ThumbnailObjectKey, cancellationToken);
+        if (_gallerySyncService is not null)
+        {
+            await _gallerySyncService.SyncRoomFromGalleryAsync(
+                canonicalRoomId,
+                invalidatesVerification: true,
+                blockIfRejectedForNonAdmin: false,
+                throwOnProjectionSyncFailure: false,
+                cancellationToken);
+        }
+
+        // Phase 2 (Storage + Hard-delete): Delete backing objects according to photo storage provider;
+        // external legacy URLs are never deleted from third-party hosts.
+        await DeletePhotoStorageWithRetryAsync(targetPhoto, cancellationToken);
         await _photoRepository.DeleteAsync(canonicalRoomId, normalizedPhotoId, CancellationToken.None);
     }
 
@@ -110,7 +147,7 @@ public sealed class DeleteRoomPhotoUseCase : IDeleteRoomPhotoUseCase
 
         foreach (var photo in pending)
         {
-            await DeleteStorageWithRetryAsync(photo.ObjectKey, photo.ThumbnailObjectKey, cancellationToken);
+            await DeletePhotoStorageWithRetryAsync(photo, cancellationToken);
             await _photoRepository.DeleteAsync(normalizedRoomId, photo.Id, CancellationToken.None);
             cleanedCount++;
         }
@@ -118,16 +155,42 @@ public sealed class DeleteRoomPhotoUseCase : IDeleteRoomPhotoUseCase
         return cleanedCount;
     }
 
-    private async Task DeleteStorageWithRetryAsync(
-        string objectKey,
-        string thumbnailObjectKey,
+    private async Task DeletePhotoStorageWithRetryAsync(
+        RoomPhoto photo,
+        CancellationToken cancellationToken)
+    {
+        if (photo.IsLegacyExternalPhoto)
+        {
+            return;
+        }
+
+        if (photo.IsLegacyAzurePhoto)
+        {
+            if (_listingImageStorage is null)
+            {
+                return;
+            }
+
+            await ExecuteWithRetryAsync(
+                () => _listingImageStorage.DeleteAsync(photo.Url, cancellationToken),
+                cancellationToken);
+            return;
+        }
+
+        await ExecuteWithRetryAsync(
+            () => _storageService.DeleteAsync(photo.ObjectKey, photo.ThumbnailObjectKey, cancellationToken),
+            cancellationToken);
+    }
+
+    private async Task ExecuteWithRetryAsync(
+        Func<Task> action,
         CancellationToken cancellationToken)
     {
         for (var attempt = 1; ; attempt++)
         {
             try
             {
-                await _storageService.DeleteAsync(objectKey, thumbnailObjectKey, cancellationToken);
+                await action();
                 return;
             }
             catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)

@@ -41,6 +41,14 @@ public sealed class RoomPhotoDocument
     [JsonPropertyName("stateVersion")]
     public long StateVersion { get; set; }
 
+    [JsonProperty("minStandardPhotosRequired", NullValueHandling = NullValueHandling.Ignore)]
+    [JsonPropertyName("minStandardPhotosRequired")]
+    public int MinStandardPhotosRequired { get; set; }
+
+    [JsonProperty("clientUploadId", NullValueHandling = NullValueHandling.Ignore)]
+    [JsonPropertyName("clientUploadId")]
+    public string? ClientUploadId { get; set; }
+
     [JsonProperty("url")]
     [JsonPropertyName("url")]
     public string Url { get; set; } = string.Empty;

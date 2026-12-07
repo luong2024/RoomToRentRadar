@@ -267,6 +267,13 @@ public class Room
     /// </summary>
     public void InvalidateVerificationForContentChange(DateTimeOffset updatedAt)
     {
+        if (IsDisplayable)
+        {
+            // Keep already-live listings (including legacy verified rooms) publicly visible
+            // when verification is cleared by a content edit rather than hiding them back to pre-moderation.
+            IsPublished = true;
+        }
+
         IsVerified = false;
         ModeratedBy = null;
         ModeratedAt = null;
