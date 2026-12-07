@@ -172,7 +172,7 @@ public class CreateListingViewModelTests
         _viewModel.ValidateForm();
 
         Assert.That(_viewModel.TitleError, Is.Not.Null);
-        Assert.That(_viewModel.TitleError, Does.Contain("nhập tiêu đề"));
+        Assert.That(_viewModel.TitleError, Does.Contain("enter a listing title"));
     }
 
     [Test]
@@ -182,7 +182,7 @@ public class CreateListingViewModelTests
         _viewModel.ValidateForm();
 
         Assert.That(_viewModel.TitleError, Is.Not.Null);
-        Assert.That(_viewModel.TitleError, Does.Contain("từ 10 đến 100 ký tự"));
+        Assert.That(_viewModel.TitleError, Does.Contain("between 10 and 100 characters"));
     }
 
     [Test]
@@ -192,7 +192,7 @@ public class CreateListingViewModelTests
         _viewModel.ValidateForm();
 
         Assert.That(_viewModel.TitleError, Is.Not.Null);
-        Assert.That(_viewModel.TitleError, Does.Contain("từ 10 đến 100 ký tự"));
+        Assert.That(_viewModel.TitleError, Does.Contain("between 10 and 100 characters"));
     }
 
     [Test]
@@ -215,7 +215,7 @@ public class CreateListingViewModelTests
         _viewModel.ValidateForm();
 
         Assert.That(_viewModel.RoomTypeError, Is.Not.Null);
-        Assert.That(_viewModel.RoomTypeError, Does.Contain("chọn loại hình"));
+        Assert.That(_viewModel.RoomTypeError, Does.Contain("select a property type"));
     }
 
     [Test]
@@ -225,7 +225,7 @@ public class CreateListingViewModelTests
         _viewModel.ValidateForm();
 
         Assert.That(_viewModel.RoomTypeError, Is.Not.Null);
-        Assert.That(_viewModel.RoomTypeError, Does.Contain("không hợp lệ"));
+        Assert.That(_viewModel.RoomTypeError, Does.Contain("invalid"));
     }
 
     [TestCase("BoardingRoom")]
@@ -253,7 +253,7 @@ public class CreateListingViewModelTests
         _viewModel.ValidateForm();
 
         Assert.That(_viewModel.AreaError, Is.Not.Null);
-        Assert.That(_viewModel.AreaError, Does.Contain("nhập diện tích"));
+        Assert.That(_viewModel.AreaError, Does.Contain("enter the room area"));
     }
 
     [TestCase("abc")]
@@ -267,7 +267,7 @@ public class CreateListingViewModelTests
         _viewModel.AreaText = areaText;
         _viewModel.ValidateForm();
 
-        Assert.That(_viewModel.AreaError, Does.Contain("định dạng số").Or.Contain("từ 5 m² đến 200 m²"));
+        Assert.That(_viewModel.AreaError, Does.Contain("valid number").Or.Contain("between 5 m² and 200 m²"));
     }
 
     [TestCase("4.9")]
@@ -278,7 +278,7 @@ public class CreateListingViewModelTests
         _viewModel.AreaText = areaText;
         _viewModel.ValidateForm();
 
-        Assert.That(_viewModel.AreaError, Does.Contain("từ 5 m² đến 200 m²"));
+        Assert.That(_viewModel.AreaError, Does.Contain("between 5 m² and 200 m²"));
     }
 
     [TestCase("200.1")]
@@ -288,7 +288,7 @@ public class CreateListingViewModelTests
         _viewModel.AreaText = areaText;
         _viewModel.ValidateForm();
 
-        Assert.That(_viewModel.AreaError, Does.Contain("từ 5 m² đến 200 m²"));
+        Assert.That(_viewModel.AreaError, Does.Contain("between 5 m² and 200 m²"));
     }
 
     [TestCase("25")]
@@ -315,7 +315,7 @@ public class CreateListingViewModelTests
         _viewModel.Address = address;
         _viewModel.ValidateForm();
 
-        Assert.That(_viewModel.AddressError, Does.Contain("nhập địa chỉ"));
+        Assert.That(_viewModel.AddressError, Does.Contain("enter the room address"));
     }
 
     [Test]
@@ -324,7 +324,7 @@ public class CreateListingViewModelTests
         _viewModel.Address = new string('X', 201);
         _viewModel.ValidateForm();
 
-        Assert.That(_viewModel.AddressError, Does.Contain("vượt quá 200 ký tự"));
+        Assert.That(_viewModel.AddressError, Does.Contain("exceed 200 characters"));
     }
 
     [Test]
@@ -357,7 +357,7 @@ public class CreateListingViewModelTests
         _viewModel.PriceText = priceText;
         _viewModel.ValidateForm();
 
-        Assert.That(_viewModel.PriceError, Does.Contain("từ 100.000 ₫ đến 50.000.000 ₫"));
+        Assert.That(_viewModel.PriceError, Does.Contain("between 100,000 ₫ and 50,000,000 ₫"));
     }
 
     [TestCase("1500000")]
@@ -370,6 +370,7 @@ public class CreateListingViewModelTests
 
         Assert.That(_viewModel.PriceError, Is.Null);
         Assert.That(_viewModel.FormattedPricePreview, Does.Contain("1.500.000"));
+        Assert.That(_viewModel.FormattedPricePreview, Does.Contain("month"));
     }
 
     [TestCase("-1000")]
@@ -379,7 +380,7 @@ public class CreateListingViewModelTests
         _viewModel.DepositText = depositText;
         _viewModel.ValidateForm();
 
-        Assert.That(_viewModel.DepositError, Does.Contain("không được là số âm"));
+        Assert.That(_viewModel.DepositError, Does.Contain("cannot be negative"));
     }
 
     [TestCase("0")]
@@ -390,7 +391,7 @@ public class CreateListingViewModelTests
         _viewModel.ValidateForm();
 
         Assert.That(_viewModel.DepositError, Is.Null);
-        Assert.That(_viewModel.FormattedDepositPreview, Does.Contain("Không yêu cầu"));
+        Assert.That(_viewModel.FormattedDepositPreview, Does.Contain("No deposit required"));
     }
 
     [Test]
@@ -400,7 +401,7 @@ public class CreateListingViewModelTests
         _viewModel.DepositText = "6000001"; // > 3 * 2,000,000
         _viewModel.ValidateForm();
 
-        Assert.That(_viewModel.DepositError, Does.Contain("không được vượt quá 3 lần tiền thuê"));
+        Assert.That(_viewModel.DepositError, Does.Contain("cannot exceed 3 times the monthly rent"));
     }
 
     [Test]
@@ -424,7 +425,7 @@ public class CreateListingViewModelTests
 
         _viewModel.ValidateForm();
 
-        Assert.That(_viewModel.PhotosError, Does.Contain("ít nhất 3 hình ảnh"));
+        Assert.That(_viewModel.PhotosError, Does.Contain("at least 3 room photos"));
         Assert.That(_viewModel.HasMinimumPhotos, Is.False);
     }
 
@@ -453,7 +454,7 @@ public class CreateListingViewModelTests
 
         _viewModel.ValidateForm();
 
-        Assert.That(_viewModel.PhotosError, Does.Contain("vượt quá dung lượng"));
+        Assert.That(_viewModel.PhotosError, Does.Contain("exceeds the maximum allowed size"));
     }
 
     [Test]
@@ -487,7 +488,7 @@ public class CreateListingViewModelTests
         Assert.That(_viewModel.Photos.Count, Is.EqualTo(2));
         Assert.That(_viewModel.Photos[0], Is.EqualTo(secondPhoto));
         Assert.That(_viewModel.Photos[0].IsCover, Is.True);
-        Assert.That(_viewModel.PhotosError, Does.Contain("ít nhất 3 hình ảnh"));
+        Assert.That(_viewModel.PhotosError, Does.Contain("at least 3 room photos"));
     }
 
     #endregion

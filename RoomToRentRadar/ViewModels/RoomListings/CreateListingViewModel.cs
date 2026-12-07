@@ -194,7 +194,7 @@ public partial class CreateListingViewModel : ObservableObject, ISubmissionNavig
         {
             if (TryParsePrice(PriceText, out var price) && price > 0)
             {
-                return string.Format(ViCulture, "₫ {0:N0} / tháng", price);
+                return string.Format(ViCulture, "₫ {0:N0} / month", price);
             }
             return string.Empty;
         }
@@ -208,7 +208,7 @@ public partial class CreateListingViewModel : ObservableObject, ISubmissionNavig
             {
                 if (deposit == 0)
                 {
-                    return "Không yêu cầu đặt cọc (0 ₫)";
+                    return "No deposit required (0 ₫)";
                 }
                 return string.Format(ViCulture, "₫ {0:N0}", deposit);
             }
@@ -323,7 +323,7 @@ public partial class CreateListingViewModel : ObservableObject, ISubmissionNavig
             {
                 if (Photos.Count >= MaxPhotosCount)
                 {
-                    PhotosError = $"Chỉ được chọn tối đa {MaxPhotosCount} hình ảnh.";
+                    PhotosError = $"You can select up to {MaxPhotosCount} photos.";
                     break;
                 }
 
@@ -331,14 +331,14 @@ public partial class CreateListingViewModel : ObservableObject, ISubmissionNavig
                 var ext = Path.GetExtension(photo.FileName)?.ToLowerInvariant();
                 if (ext is not ".jpg" and not ".jpeg" and not ".png")
                 {
-                    PhotosError = $"Ảnh '{photo.FileName}' không đúng định dạng JPG hoặc PNG.";
+                    PhotosError = $"Photo '{photo.FileName}' must be in JPG or PNG format.";
                     continue;
                 }
 
                 // Check size (<= 10MB)
                 if (photo.FileSizeBytes > MaxPhotoSizeBytes)
                 {
-                    PhotosError = $"Ảnh '{photo.FileName}' vượt quá dung lượng cho phép (tối đa 10 MB).";
+                    PhotosError = $"Photo '{photo.FileName}' exceeds the maximum allowed size (10 MB).";
                     continue;
                 }
 
@@ -356,7 +356,7 @@ public partial class CreateListingViewModel : ObservableObject, ISubmissionNavig
             }
             else if (Photos.Count < MinPhotosCount)
             {
-                PhotosError = $"Vui lòng chọn ít nhất {MinPhotosCount} hình ảnh phòng.";
+                PhotosError = $"Please select at least {MinPhotosCount} room photos.";
             }
         }
         catch (OperationCanceledException)
@@ -365,7 +365,7 @@ public partial class CreateListingViewModel : ObservableObject, ISubmissionNavig
         }
         catch (Exception ex)
         {
-            PhotosError = $"Không thể tải hình ảnh: {ex.Message}";
+            PhotosError = $"Unable to load photos: {ex.Message}";
         }
     }
 
@@ -378,7 +378,7 @@ public partial class CreateListingViewModel : ObservableObject, ISubmissionNavig
 
         if (Photos.Count < MinPhotosCount)
         {
-            PhotosError = $"Vui lòng chọn ít nhất {MinPhotosCount} hình ảnh phòng.";
+            PhotosError = $"Please select at least {MinPhotosCount} room photos.";
         }
         else if (Photos.Count <= MaxPhotosCount)
         {
@@ -637,12 +637,12 @@ public partial class CreateListingViewModel : ObservableObject, ISubmissionNavig
         // 1. Title validation (10 - 100 chars, BR-LST-01)
         if (string.IsNullOrWhiteSpace(Title))
         {
-            TitleError = "Vui lòng nhập tiêu đề bài đăng.";
+            TitleError = "Please enter a listing title.";
             isValid = false;
         }
         else if (Title.Trim().Length < 10 || Title.Trim().Length > 100)
         {
-            TitleError = "Tiêu đề bài đăng phải từ 10 đến 100 ký tự.";
+            TitleError = "Listing title must be between 10 and 100 characters.";
             isValid = false;
         }
         else
@@ -653,12 +653,12 @@ public partial class CreateListingViewModel : ObservableObject, ISubmissionNavig
         // 2. Room Type validation
         if (string.IsNullOrWhiteSpace(SelectedRoomType))
         {
-            RoomTypeError = "Vui lòng chọn loại hình phòng trọ.";
+            RoomTypeError = "Please select a property type.";
             isValid = false;
         }
         else if (RoomTypeOptions.All(o => o.Code != SelectedRoomType))
         {
-            RoomTypeError = "Loại hình phòng trọ không hợp lệ.";
+            RoomTypeError = "Selected property type is invalid.";
             isValid = false;
         }
         else
@@ -669,17 +669,17 @@ public partial class CreateListingViewModel : ObservableObject, ISubmissionNavig
         // 3. Area validation (5 - 200 m², BR-LST-01)
         if (string.IsNullOrWhiteSpace(AreaText))
         {
-            AreaError = "Vui lòng nhập diện tích phòng.";
+            AreaError = "Please enter the room area.";
             isValid = false;
         }
         else if (!TryParseArea(AreaText, out var area))
         {
-            AreaError = "Diện tích phòng không đúng định dạng số.";
+            AreaError = "Room area must be a valid number.";
             isValid = false;
         }
         else if (!double.IsFinite(area) || area < 5 || area > 200)
         {
-            AreaError = "Diện tích phòng phải từ 5 m² đến 200 m².";
+            AreaError = "Room area must be between 5 m² and 200 m².";
             isValid = false;
         }
         else
@@ -690,12 +690,12 @@ public partial class CreateListingViewModel : ObservableObject, ISubmissionNavig
         // 4. Address validation (<= 200 chars, BR-LST-01)
         if (string.IsNullOrWhiteSpace(Address))
         {
-            AddressError = "Vui lòng nhập địa chỉ phòng trọ.";
+            AddressError = "Please enter the room address.";
             isValid = false;
         }
         else if (Address.Trim().Length > 200)
         {
-            AddressError = "Địa chỉ phòng trọ không được vượt quá 200 ký tự.";
+            AddressError = "Room address cannot exceed 200 characters.";
             isValid = false;
         }
         else
@@ -709,17 +709,17 @@ public partial class CreateListingViewModel : ObservableObject, ISubmissionNavig
 
         if (string.IsNullOrWhiteSpace(PriceText))
         {
-            PriceError = "Vui lòng nhập giá thuê phòng.";
+            PriceError = "Please enter the monthly rent.";
             isValid = false;
         }
         else if (!TryParsePrice(PriceText, out parsedPrice))
         {
-            PriceError = "Giá thuê không đúng định dạng số.";
+            PriceError = "Monthly rent must be a valid number.";
             isValid = false;
         }
         else if (parsedPrice < 100_000 || parsedPrice > 50_000_000)
         {
-            PriceError = "Giá thuê phải từ 100.000 ₫ đến 50.000.000 ₫/tháng.";
+            PriceError = "Monthly rent must be between 100,000 ₫ and 50,000,000 ₫/month.";
             isValid = false;
         }
         else
@@ -731,22 +731,22 @@ public partial class CreateListingViewModel : ObservableObject, ISubmissionNavig
         // 6. Deposit validation (>= 0 and <= 3 * rent, BR-LST-01)
         if (string.IsNullOrWhiteSpace(DepositText))
         {
-            DepositError = "Vui lòng nhập tiền đặt cọc (nhập 0 nếu không cần cọc).";
+            DepositError = "Please enter the deposit amount (enter 0 if no deposit is required).";
             isValid = false;
         }
         else if (!TryParseDeposit(DepositText, out var parsedDeposit))
         {
-            DepositError = "Tiền đặt cọc không đúng định dạng số.";
+            DepositError = "Deposit amount must be a valid number.";
             isValid = false;
         }
         else if (parsedDeposit < 0)
         {
-            DepositError = "Tiền đặt cọc không được là số âm.";
+            DepositError = "Deposit amount cannot be negative.";
             isValid = false;
         }
         else if (hasValidPrice && parsedDeposit > 3 * parsedPrice)
         {
-            DepositError = "Tiền đặt cọc không được vượt quá 3 lần tiền thuê tháng.";
+            DepositError = "Deposit amount cannot exceed 3 times the monthly rent.";
             isValid = false;
         }
         else
@@ -757,12 +757,12 @@ public partial class CreateListingViewModel : ObservableObject, ISubmissionNavig
         // 7. Photos validation (Min 3, Max 20, <= 10MB each, BR-MED-01..02)
         if (Photos.Count < MinPhotosCount)
         {
-            PhotosError = $"Vui lòng chọn ít nhất {MinPhotosCount} hình ảnh phòng.";
+            PhotosError = $"Please select at least {MinPhotosCount} room photos.";
             isValid = false;
         }
         else if (Photos.Count > MaxPhotosCount)
         {
-            PhotosError = $"Chỉ được chọn tối đa {MaxPhotosCount} hình ảnh phòng.";
+            PhotosError = $"You can select up to {MaxPhotosCount} room photos.";
             isValid = false;
         }
         else
@@ -770,7 +770,7 @@ public partial class CreateListingViewModel : ObservableObject, ISubmissionNavig
             var oversizedPhoto = Photos.FirstOrDefault(p => p.FileSizeBytes > MaxPhotoSizeBytes);
             if (oversizedPhoto != null)
             {
-                PhotosError = $"Ảnh '{oversizedPhoto.FileName}' vượt quá dung lượng cho phép (tối đa 10 MB).";
+                PhotosError = $"Photo '{oversizedPhoto.FileName}' exceeds the maximum allowed size (10 MB).";
                 isValid = false;
             }
             else
@@ -782,7 +782,7 @@ public partial class CreateListingViewModel : ObservableObject, ISubmissionNavig
         // 8. Description validation (<= 2000 chars, BR-LST-02)
         if (!string.IsNullOrWhiteSpace(Description) && Description.Trim().Length > 2000)
         {
-            DescriptionError = "Mô tả chi tiết không được vượt quá 2.000 ký tự.";
+            DescriptionError = "Detailed description cannot exceed 2,000 characters.";
             isValid = false;
         }
         else
