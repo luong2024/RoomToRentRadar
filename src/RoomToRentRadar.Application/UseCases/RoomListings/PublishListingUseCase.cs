@@ -61,6 +61,11 @@ public sealed class PublishListingUseCase : IPublishListingUseCase
                 "Rejected listings require administrator approval and cannot be published directly by the landlord.");
         }
 
+        if (room.PendingGallerySync is not null)
+        {
+            await _gallerySyncService.CompletePendingGallerySyncAsync(room, cancellationToken);
+        }
+
         ValidatePublishEligibility(room);
 
         var legacySeedPhotos = _gallerySyncService.BuildLegacySeedPhotos(room);

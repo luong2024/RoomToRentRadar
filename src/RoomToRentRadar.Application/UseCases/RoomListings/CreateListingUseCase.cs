@@ -71,6 +71,7 @@ public sealed class CreateListingUseCase : ICreateListingUseCase
                     throw new ConcurrencyConflictException("An idempotency key conflict occurred. Use a fresh key and retry.");
                 }
 
+                await CompletePendingGalleryAndPublicationSyncAsync(existing, isInitialCreate: false, cancellationToken);
                 return await BuildWriteResultAsync(existing, cancellationToken);
             }
         }
@@ -189,7 +190,16 @@ public sealed class CreateListingUseCase : ICreateListingUseCase
                 coverPhoto?.Id,
                 coverThumbnailUrl,
                 standardPhotos.Select(p => p.Url).ToList(),
-                galleryPhotos.Count > 0 ? 1 : 0);
+                0);
+
+            if (_photoRepository is not null && galleryPhotos.Count > 0)
+            {
+                room.PendingGallerySync = PendingGallerySyncState.FromPhotos(
+                    Guid.NewGuid(),
+                    expectedStateVersion: 0,
+                    minStandardPhotosRequired: shouldPublish ? RoomPhoto.MinStandardPhotosForPublish : 0,
+                    galleryPhotos);
+            }
 
             if (shouldPublish)
             {
@@ -198,7 +208,8 @@ public sealed class CreateListingUseCase : ICreateListingUseCase
 
             // Claim exclusive ownership of the deterministic listing ID via conditional Room creation
             // BEFORE writing to RoomPhotos so a concurrent request with the same Idempotency-Key can never
-            // overwrite or delete the winning listing's gallery.
+            // overwrite or delete the winning listing's gallery, and PendingGallerySync preserves all photos
+            // (including 360° panoramas) for idempotent retry if gallery persistence fails transiently.
             await _roomRepository.CreateAsync(room, cancellationToken);
         }
         catch (Exception ex)
@@ -217,10 +228,9 @@ public sealed class CreateListingUseCase : ICreateListingUseCase
                         throw new ConcurrencyConflictException("An idempotency key conflict occurred. Use a fresh key and retry.", ex);
                     }
 
-                    if (galleryPhotos.Count == 0 ||
-                        _photoRepository is null ||
-                        (await _photoRepository.GetGallerySnapshotAsync(id, cancellationToken)).StateVersion > 0)
+                    if (existingAfterConflict.PendingGallerySync is null)
                     {
+                        await CompletePendingGalleryAndPublicationSyncAsync(existingAfterConflict, isInitialCreate: false, cancellationToken);
                         return await BuildWriteResultAsync(existingAfterConflict, cancellationToken);
                     }
 
@@ -233,17 +243,52 @@ public sealed class CreateListingUseCase : ICreateListingUseCase
             throw;
         }
 
-        // Room now references the uploaded images; never delete them if gallery snapshot persistence fails transiently.
-        if (_photoRepository is not null && galleryPhotos.Count > 0)
+        // Room now durably owns all uploaded image references (standard + 360° in PendingGallerySync);
+        // never delete them if gallery or projection sync fails transiently.
+        await CompletePendingGalleryAndPublicationSyncAsync(room, isInitialCreate: true, cancellationToken);
+
+        var cover = galleryPhotos.FirstOrDefault(p => p.IsCover && !p.Is360) ?? galleryPhotos.FirstOrDefault(p => !p.Is360);
+        return new ListingWriteResult(
+            ListingId: id,
+            Status: room.Status.ToString(),
+            ImageUrls: room.ImageUrls.ToList(),
+            Location: location,
+            IsPublished: room.IsPublished,
+            IsVerified: room.IsVerified,
+            IsPubliclyVisible: room.IsDisplayable,
+            CoverImageId: cover?.Id,
+            CoverImageUrl: cover?.Url,
+            Images: ListingDetailDtoMapper.ToImageDtos(galleryPhotos));
+    }
+
+    private async Task CompletePendingGalleryAndPublicationSyncAsync(
+        Room room,
+        bool isInitialCreate,
+        CancellationToken cancellationToken)
+    {
+        var hadPendingGallerySync = room.PendingGallerySync is not null;
+        if (hadPendingGallerySync && _photoRepository is not null)
         {
             try
             {
-                await _photoRepository.ReplaceGallerySnapshotAsync(
-                    id,
-                    galleryPhotos,
-                    minStandardPhotosRequired: shouldPublish ? RoomPhoto.MinStandardPhotosForPublish : 0,
-                    expectedStateVersion: 0,
-                    cancellationToken);
+                if (_gallerySyncService is not null)
+                {
+                    await _gallerySyncService.CompletePendingGallerySyncAsync(room, cancellationToken);
+                }
+                else
+                {
+                    var pending = room.PendingGallerySync!;
+                    var committed = await _photoRepository.ReplaceGallerySnapshotAsync(
+                        room.Id,
+                        pending.ToDomainPhotos(),
+                        pending.MinStandardPhotosRequired,
+                        expectedStateVersion: pending.ExpectedStateVersion,
+                        reservationSyncId: pending.SyncId,
+                        cancellationToken);
+                    room.PendingGallerySync = null;
+                    room.GalleryStateVersion = Math.Max(room.GalleryStateVersion, committed.StateVersion);
+                    await _roomRepository.UpdateAsync(room, locationUpdate: null, cancellationToken);
+                }
             }
             catch (Exception ex) when (!cancellationToken.IsCancellationRequested)
             {
@@ -254,7 +299,7 @@ public sealed class CreateListingUseCase : ICreateListingUseCase
             }
         }
 
-        if (shouldPublish)
+        if (room.IsDisplayable && (isInitialCreate || hadPendingGallerySync || room.PendingSyncId.HasValue))
         {
             try
             {
@@ -291,19 +336,6 @@ public sealed class CreateListingUseCase : ICreateListingUseCase
                     ex);
             }
         }
-
-        var cover = galleryPhotos.FirstOrDefault(p => p.IsCover && !p.Is360) ?? galleryPhotos.FirstOrDefault(p => !p.Is360);
-        return new ListingWriteResult(
-            ListingId: id,
-            Status: room.Status.ToString(),
-            ImageUrls: room.ImageUrls.ToList(),
-            Location: location,
-            IsPublished: room.IsPublished,
-            IsVerified: room.IsVerified,
-            IsPubliclyVisible: room.IsDisplayable,
-            CoverImageId: cover?.Id,
-            CoverImageUrl: cover?.Url,
-            Images: ListingDetailDtoMapper.ToImageDtos(galleryPhotos));
     }
 
     private async Task<ListingWriteResult> BuildWriteResultAsync(Room room, CancellationToken cancellationToken)

@@ -90,6 +90,11 @@ public sealed class DeleteRoomPhotoUseCase : IDeleteRoomPhotoUseCase
                 "Rejected listings cannot be modified by the landlord.");
         }
 
+        if (room.PendingGallerySync is not null && _gallerySyncService is not null)
+        {
+            await _gallerySyncService.CompletePendingGallerySyncAsync(room, cancellationToken);
+        }
+
         var canonicalRoomId = room.Id;
         var legacySeedPhotos = _gallerySyncService?.BuildLegacySeedPhotos(room);
         var minStandardPhotosRequired = room.IsDisplayable &&

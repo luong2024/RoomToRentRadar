@@ -49,6 +49,14 @@ public sealed class RoomPhotoDocument
     [JsonPropertyName("legacyUrlsMerged")]
     public bool LegacyUrlsMerged { get; set; }
 
+    [JsonProperty("pendingReplaceSyncId", NullValueHandling = NullValueHandling.Ignore)]
+    [JsonPropertyName("pendingReplaceSyncId")]
+    public string? PendingReplaceSyncId { get; set; }
+
+    [JsonProperty("pendingReplaceStartedAtUtc", NullValueHandling = NullValueHandling.Ignore)]
+    [JsonPropertyName("pendingReplaceStartedAtUtc")]
+    public DateTimeOffset? PendingReplaceStartedAtUtc { get; set; }
+
     [JsonProperty("clientUploadId", NullValueHandling = NullValueHandling.Ignore)]
     [JsonPropertyName("clientUploadId")]
     public string? ClientUploadId { get; set; }

@@ -60,6 +60,11 @@ public class Room
     /// It is not part of the room's public API contract.
     /// </summary>
     public Guid? PendingSyncId { get; set; }
+    /// <summary>
+    /// Durable gallery snapshot awaiting synchronization to the RoomPhotos container after an
+    /// authoritative Room create/update commit. Not exposed in public API contracts.
+    /// </summary>
+    public PendingGallerySyncState? PendingGallerySync { get; set; }
     public DateTime? LastUpdatedDate { get; set; }
     public double? Latitude { get; set; }
     public double? Longitude { get; set; }
@@ -361,4 +366,88 @@ public class Room
 
         return ModerationStatus.Pending;
     }
+}
+
+public sealed record PendingGallerySyncState(
+    Guid SyncId,
+    long? ExpectedStateVersion,
+    int MinStandardPhotosRequired,
+    IReadOnlyList<PendingGalleryPhotoRecord> Photos)
+{
+    public static PendingGallerySyncState FromPhotos(
+        Guid syncId,
+        long? expectedStateVersion,
+        int minStandardPhotosRequired,
+        IReadOnlyList<RoomPhoto> photos) =>
+        new(
+            syncId,
+            expectedStateVersion,
+            minStandardPhotosRequired,
+            photos.Select(PendingGalleryPhotoRecord.FromDomain).ToList());
+
+    public IReadOnlyList<RoomPhoto> ToDomainPhotos() =>
+        Photos.Select(p => p.ToDomain()).ToList();
+
+    public PendingGallerySyncState DeepCopy() =>
+        new(SyncId, ExpectedStateVersion, MinStandardPhotosRequired, Photos.ToList());
+}
+
+public sealed record PendingGalleryPhotoRecord(
+    string Id,
+    string RoomId,
+    string Url,
+    string ThumbnailUrl,
+    string ObjectKey,
+    string ThumbnailObjectKey,
+    string ContentType,
+    long SizeBytes,
+    int Width,
+    int Height,
+    bool Is360,
+    bool IsCover,
+    int DisplayOrder,
+    string? Caption,
+    Guid UploadedByUserId,
+    DateTimeOffset UploadedAtUtc)
+{
+    public static PendingGalleryPhotoRecord FromDomain(RoomPhoto photo)
+    {
+        ArgumentNullException.ThrowIfNull(photo);
+        return new PendingGalleryPhotoRecord(
+            photo.Id,
+            photo.RoomId,
+            photo.Url,
+            photo.ThumbnailUrl,
+            photo.ObjectKey,
+            photo.ThumbnailObjectKey,
+            photo.ContentType,
+            photo.SizeBytes,
+            photo.Width,
+            photo.Height,
+            photo.Is360,
+            photo.IsCover,
+            photo.DisplayOrder,
+            photo.Caption,
+            photo.UploadedByUserId,
+            photo.UploadedAtUtc);
+    }
+
+    public RoomPhoto ToDomain() =>
+        RoomPhoto.Reconstitute(
+            Id,
+            RoomId,
+            Url,
+            ThumbnailUrl,
+            ObjectKey,
+            ThumbnailObjectKey,
+            ContentType,
+            SizeBytes,
+            Width,
+            Height,
+            Is360,
+            IsCover,
+            DisplayOrder,
+            Caption,
+            UploadedByUserId,
+            UploadedAtUtc);
 }

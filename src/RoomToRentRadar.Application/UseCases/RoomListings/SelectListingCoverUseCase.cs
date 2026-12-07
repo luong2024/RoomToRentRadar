@@ -56,6 +56,11 @@ public sealed class SelectListingCoverUseCase : ISelectListingCoverUseCase
                 "Rejected listings cannot be modified by the landlord.");
         }
 
+        if (room.PendingGallerySync is not null)
+        {
+            await _gallerySyncService.CompletePendingGallerySyncAsync(room, cancellationToken);
+        }
+
         var legacySeedPhotos = _gallerySyncService.BuildLegacySeedPhotos(room);
         var updatedPhotos = await _photoRepository.ReorderAsync(
             room.Id,

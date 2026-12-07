@@ -267,6 +267,9 @@ public sealed class RoomDocument : IProjectionVersionedDocument
     [JsonProperty("pendingPublicationSyncId", NullValueHandling = NullValueHandling.Ignore)]
     public Guid? PendingPublicationSyncId { get; set; }
 
+    [JsonProperty("pendingGallerySync", NullValueHandling = NullValueHandling.Ignore)]
+    public PendingGallerySyncDocument? PendingGallerySync { get; set; }
+
     [JsonProperty("isDeleted")]
     public bool IsDeleted { get; set; }
 
@@ -393,7 +396,8 @@ public sealed class RoomDocument : IProjectionVersionedDocument
             AdministrativeAddress = ToDocument(room.AdministrativeAddress),
             ContactInformation = ToDocument(room.ContactInformation),
             Facilities = ToDocument(room.Facilities),
-            RentalRules = ToDocument(room.RentalRules)
+            RentalRules = ToDocument(room.RentalRules),
+            PendingGallerySync = ToDocument(room.PendingGallerySync)
         };
 
         if (room.GetLocation() is { } location)
@@ -462,7 +466,8 @@ public sealed class RoomDocument : IProjectionVersionedDocument
             AdministrativeAddress = ToDomain(AdministrativeAddress),
             ContactInformation = ToDomain(ContactInformation),
             Facilities = ToDomain(Facilities),
-            RentalRules = ToDomain(RentalRules)
+            RentalRules = ToDomain(RentalRules),
+            PendingGallerySync = ToDomain(PendingGallerySync)
         };
 
         if (ModerationStatus.HasValue && Enum.IsDefined((Domain.Enums.ModerationStatus)ModerationStatus.Value))
@@ -666,4 +671,134 @@ public sealed class RoomDocument : IProjectionVersionedDocument
 
     private static TEnum? ParseNullableEnum<TEnum>(string? raw) where TEnum : struct, Enum =>
         string.IsNullOrWhiteSpace(raw) ? null : ParseEnum<TEnum>(raw);
+
+    private static PendingGallerySyncDocument? ToDocument(PendingGallerySyncState? state)
+    {
+        if (state is null)
+        {
+            return null;
+        }
+
+        return new PendingGallerySyncDocument
+        {
+            SyncId = state.SyncId,
+            ExpectedStateVersion = state.ExpectedStateVersion,
+            MinStandardPhotosRequired = state.MinStandardPhotosRequired,
+            Photos = state.Photos.Select(p => new PendingGalleryPhotoDocument
+            {
+                Id = p.Id,
+                RoomId = p.RoomId,
+                Url = p.Url,
+                ThumbnailUrl = p.ThumbnailUrl,
+                ObjectKey = p.ObjectKey,
+                ThumbnailObjectKey = p.ThumbnailObjectKey,
+                ContentType = p.ContentType,
+                SizeBytes = p.SizeBytes,
+                Width = p.Width,
+                Height = p.Height,
+                Is360 = p.Is360,
+                IsCover = p.IsCover,
+                DisplayOrder = p.DisplayOrder,
+                Caption = p.Caption,
+                UploadedByUserId = p.UploadedByUserId,
+                UploadedAtUtc = p.UploadedAtUtc
+            }).ToList()
+        };
+    }
+
+    private static PendingGallerySyncState? ToDomain(PendingGallerySyncDocument? doc)
+    {
+        if (doc is null || doc.SyncId == Guid.Empty)
+        {
+            return null;
+        }
+
+        return new PendingGallerySyncState(
+            doc.SyncId,
+            doc.ExpectedStateVersion,
+            doc.MinStandardPhotosRequired,
+            (doc.Photos ?? []).Select(p => new PendingGalleryPhotoRecord(
+                p.Id,
+                p.RoomId,
+                p.Url,
+                p.ThumbnailUrl,
+                p.ObjectKey,
+                p.ThumbnailObjectKey,
+                p.ContentType,
+                p.SizeBytes,
+                p.Width,
+                p.Height,
+                p.Is360,
+                p.IsCover,
+                p.DisplayOrder,
+                p.Caption,
+                p.UploadedByUserId,
+                p.UploadedAtUtc)).ToList());
+    }
+}
+
+public sealed class PendingGallerySyncDocument
+{
+    [JsonProperty("syncId")]
+    public Guid SyncId { get; set; }
+
+    [JsonProperty("expectedStateVersion", NullValueHandling = NullValueHandling.Ignore)]
+    public long? ExpectedStateVersion { get; set; }
+
+    [JsonProperty("minStandardPhotosRequired")]
+    public int MinStandardPhotosRequired { get; set; }
+
+    [JsonProperty("photos")]
+    public List<PendingGalleryPhotoDocument> Photos { get; set; } = [];
+}
+
+public sealed class PendingGalleryPhotoDocument
+{
+    [JsonProperty("id")]
+    public string Id { get; set; } = string.Empty;
+
+    [JsonProperty("roomId")]
+    public string RoomId { get; set; } = string.Empty;
+
+    [JsonProperty("url")]
+    public string Url { get; set; } = string.Empty;
+
+    [JsonProperty("thumbnailUrl")]
+    public string ThumbnailUrl { get; set; } = string.Empty;
+
+    [JsonProperty("objectKey")]
+    public string ObjectKey { get; set; } = string.Empty;
+
+    [JsonProperty("thumbnailObjectKey")]
+    public string ThumbnailObjectKey { get; set; } = string.Empty;
+
+    [JsonProperty("contentType")]
+    public string ContentType { get; set; } = "image/jpeg";
+
+    [JsonProperty("sizeBytes")]
+    public long SizeBytes { get; set; }
+
+    [JsonProperty("width")]
+    public int Width { get; set; }
+
+    [JsonProperty("height")]
+    public int Height { get; set; }
+
+    [JsonProperty("is360")]
+    public bool Is360 { get; set; }
+
+    [JsonProperty("isCover")]
+    public bool IsCover { get; set; }
+
+    [JsonProperty("displayOrder")]
+    public int DisplayOrder { get; set; }
+
+    [JsonProperty("caption", NullValueHandling = NullValueHandling.Ignore)]
+    public string? Caption { get; set; }
+
+    [JsonProperty("uploadedByUserId")]
+    public Guid UploadedByUserId { get; set; }
+
+    [JsonProperty("uploadedAtUtc")]
+    public DateTimeOffset UploadedAtUtc { get; set; }
 }

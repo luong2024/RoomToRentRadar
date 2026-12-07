@@ -56,6 +56,11 @@ public sealed class UpdateListingUseCase : IUpdateListingUseCase
             throw new NotFoundException("Listing was not found.");
         }
 
+        if (existing.PendingGallerySync is not null && _photoRepository is not null)
+        {
+            await FlushPendingGallerySyncAsync(existing, cancellationToken);
+        }
+
         var locationUpdate = ListingRequestValidator.ValidateBaseAndPhotos(
             request,
             requireNewPhotos: false,
@@ -205,10 +210,8 @@ public sealed class UpdateListingUseCase : IUpdateListingUseCase
         var storedPanoramaObjects = new List<(string ObjectKey, string ThumbnailObjectKey)>();
         var finalGallery = new List<RoomPhoto>();
         var photosAddedOrRemoved = false;
-        GallerySnapshot? committedGallerySnapshot = null;
+        Guid? galleryReplaceReservationId = null;
         var roomCommitted = false;
-        var existingMinStandard = initialGallerySnapshot?.MinStandardPhotosRequired
-            ?? (existing.IsDisplayable ? RoomPhoto.MinStandardPhotosForPublish : 0);
 
         try
         {
@@ -328,51 +331,58 @@ public sealed class UpdateListingUseCase : IUpdateListingUseCase
                 updated.LastUpdatedDate = nowOffset.UtcDateTime;
             }
 
-            // Persist the authoritative gallery snapshot with expectedStateVersion BEFORE saving Room
-            // so concurrent Gallery API uploads are rejected with 409 Conflict instead of being overwritten,
-            // and Room never references newly uploaded URLs if gallery persistence fails.
-            if (isGalleryMutated && _photoRepository is not null)
-            {
-                committedGallerySnapshot = await _photoRepository.ReplaceGallerySnapshotAsync(
-                    updated.Id,
-                    finalGallery,
-                    minStandardPhotosRequired: updated.IsDisplayable ? RoomPhoto.MinStandardPhotosForPublish : 0,
-                    expectedStateVersion: initialGallerySnapshot?.StateVersion,
-                    cancellationToken);
-            }
-
-            var nextGalleryVersion = committedGallerySnapshot?.StateVersion
-                ?? (isGalleryMutated ? existing.GalleryStateVersion + 1 : existing.GalleryStateVersion);
+            var expectedGalleryVersion = initialGallerySnapshot?.StateVersion ?? existing.GalleryStateVersion;
             updated.TryApplyGalleryProjection(
                 coverPhoto?.Id,
                 coverThumbnailUrl,
                 finalStandard.Select(p => p.Url).ToList(),
-                nextGalleryVersion);
+                isGalleryMutated && _photoRepository is null ? existing.GalleryStateVersion + 1 : expectedGalleryVersion);
 
+            // Phase 1: Reserve gallery replace on gallery-state without modifying or deleting any photo
+            // document. This blocks concurrent Gallery API uploads from interleaving and fails fast with 409
+            // if a concurrent upload already committed, while preserving all existing photos and ClientUploadIds
+            // intact if Room.UpdateAsync fails.
+            if (isGalleryMutated && _photoRepository is not null)
+            {
+                var syncId = Guid.NewGuid();
+                await _photoRepository.ReserveGalleryReplaceAsync(
+                    updated.Id,
+                    expectedGalleryVersion,
+                    syncId,
+                    cancellationToken);
+                galleryReplaceReservationId = syncId;
+                updated.PendingGallerySync = PendingGallerySyncState.FromPhotos(
+                    syncId,
+                    expectedStateVersion: expectedGalleryVersion,
+                    minStandardPhotosRequired: updated.IsDisplayable ? RoomPhoto.MinStandardPhotosForPublish : 0,
+                    finalGallery);
+            }
+
+            // Phase 2: Authoritative commit point in Room (including PendingGallerySync).
             await _roomRepository.UpdateAsync(updated, locationUpdate, cancellationToken);
             roomCommitted = true;
         }
         catch
         {
-            var canDeleteNewBlobs = !roomCommitted;
-            if (canDeleteNewBlobs && committedGallerySnapshot is not null && _photoRepository is not null)
+            if (!roomCommitted)
             {
-                // Gallery already references the uploaded files; only delete them if conditional rollback
-                // cleanly restores the previous snapshot without racing another writer.
-                canDeleteNewBlobs = await TryRollbackGallerySnapshotAsync(
-                    existing.Id,
-                    existingGallery,
-                    existingMinStandard,
-                    expectedStateVersion: committedGallerySnapshot.StateVersion);
-            }
+                if (galleryReplaceReservationId.HasValue && _photoRepository is not null)
+                {
+                    await ReleaseGalleryReservationBestEffortAsync(existing.Id, galleryReplaceReservationId.Value);
+                }
 
-            if (canDeleteNewBlobs)
-            {
                 await ListingImageCleanup.DeleteBestEffortAsync(_imageStorage, storedStandardUrls, cancellationToken);
                 await DeletePanoramaObjectsBestEffortAsync(storedPanoramaObjects);
             }
 
             throw;
+        }
+
+        // Phase 3: Apply the committed PendingGallerySync to RoomPhotos outside the blob-cleanup catch
+        // so uploaded files referenced by Room are NEVER deleted on transient gallery failures.
+        if (updated.PendingGallerySync is not null && _photoRepository is not null)
+        {
+            await FlushPendingGallerySyncAsync(updated, cancellationToken);
         }
 
         // Synchronize public projection and campus caches according to updated visibility state.
@@ -570,31 +580,57 @@ public sealed class UpdateListingUseCase : IUpdateListingUseCase
         return ms.ToArray();
     }
 
-    private async Task<bool> TryRollbackGallerySnapshotAsync(
-        string roomId,
-        IReadOnlyList<RoomPhoto> previousGallery,
-        int previousMinStandardPhotosRequired,
-        long expectedStateVersion)
+    private async Task FlushPendingGallerySyncAsync(Room room, CancellationToken cancellationToken)
     {
-        if (_photoRepository is null)
+        if (room.PendingGallerySync is null || _photoRepository is null)
         {
-            return true;
+            return;
         }
 
         try
         {
-            await _photoRepository.ReplaceGallerySnapshotAsync(
-                roomId,
-                previousGallery,
-                previousMinStandardPhotosRequired,
-                expectedStateVersion: expectedStateVersion,
-                CancellationToken.None);
-            return true;
+            if (_gallerySyncService is not null)
+            {
+                await _gallerySyncService.CompletePendingGallerySyncAsync(room, cancellationToken);
+            }
+            else
+            {
+                var pending = room.PendingGallerySync;
+                var committed = await _photoRepository.ReplaceGallerySnapshotAsync(
+                    room.Id,
+                    pending.ToDomainPhotos(),
+                    pending.MinStandardPhotosRequired,
+                    expectedStateVersion: pending.ExpectedStateVersion,
+                    reservationSyncId: pending.SyncId,
+                    cancellationToken);
+                room.PendingGallerySync = null;
+                room.GalleryStateVersion = Math.Max(room.GalleryStateVersion, committed.StateVersion);
+                await _roomRepository.UpdateAsync(room, locationUpdate: null, cancellationToken);
+            }
+        }
+        catch (Exception ex) when (!cancellationToken.IsCancellationRequested)
+        {
+            throw new ListingPublicationSyncException(
+                room.Id,
+                "Listing changes were saved, but gallery metadata synchronization could not be confirmed. Retry safely without re-uploading photos.",
+                ex);
+        }
+    }
+
+    private async Task ReleaseGalleryReservationBestEffortAsync(string roomId, Guid reservationSyncId)
+    {
+        if (_photoRepository is null)
+        {
+            return;
+        }
+
+        try
+        {
+            await _photoRepository.ReleaseGalleryReplaceReservationAsync(roomId, reservationSyncId, CancellationToken.None);
         }
         catch
         {
-            // Keep uploaded blobs intact whenever the authoritative gallery snapshot could not be reverted.
-            return false;
+            // Reservation TTL guarantees eventual expiry even if release encounters a transient error.
         }
     }
 
@@ -638,6 +674,7 @@ public sealed class UpdateListingUseCase : IUpdateListingUseCase
         RoomType = room.RoomType,
         ConcurrencyToken = room.ConcurrencyToken,
         PendingSyncId = room.PendingSyncId,
+        PendingGallerySync = room.PendingGallerySync?.DeepCopy(),
         Bedrooms = room.Bedrooms,
         Bathrooms = room.Bathrooms,
         Amenities = room.Amenities.ToList(),

@@ -374,6 +374,7 @@ public class InMemoryRoomRepository : IRoomRepository, ILandlordRoomReader
             LandlordPhone = source.LandlordPhone,
             ConcurrencyToken = source.ConcurrencyToken,
             PendingSyncId = source.PendingSyncId,
+            PendingGallerySync = source.PendingGallerySync?.DeepCopy(),
             LastUpdatedDate = source.LastUpdatedDate,
             Latitude = source.Latitude,
             Longitude = source.Longitude,

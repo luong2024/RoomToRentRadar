@@ -81,6 +81,11 @@ public sealed class UploadRoomPhotoUseCase : IUploadRoomPhotoUseCase
                 "Rejected listings cannot be modified by the landlord.");
         }
 
+        if (room.PendingGallerySync is not null && _gallerySyncService is not null)
+        {
+            await _gallerySyncService.CompletePendingGallerySyncAsync(room, cancellationToken);
+        }
+
         var canonicalRoomId = room.Id;
         var normalizedClientUploadId = string.IsNullOrWhiteSpace(command.ClientUploadId)
             ? null

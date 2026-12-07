@@ -32,6 +32,11 @@ public interface IListingGallerySyncService
         bool blockIfRejectedForNonAdmin = false,
         bool throwOnProjectionSyncFailure = false,
         CancellationToken cancellationToken = default);
+
+    Task<GallerySnapshot?> CompletePendingGallerySyncAsync(
+        Room room,
+        CancellationToken cancellationToken = default) =>
+        Task.FromResult<GallerySnapshot?>(null);
 }
 
 public sealed class ListingGallerySyncService : IListingGallerySyncService
@@ -154,6 +159,16 @@ public sealed class ListingGallerySyncService : IListingGallerySyncService
         CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(room);
+
+        if (room.PendingGallerySync is { } pending)
+        {
+            return new GallerySnapshot(
+                Photos: pending.ToDomainPhotos(),
+                StateVersion: Math.Max(room.GalleryStateVersion, (pending.ExpectedStateVersion ?? 0) + 1),
+                MinStandardPhotosRequired: pending.MinStandardPhotosRequired,
+                LegacyUrlsMerged: true,
+                PendingReplaceSyncId: pending.SyncId.ToString("D"));
+        }
 
         var snapshot = await _photoRepository.GetGallerySnapshotAsync(room.Id, cancellationToken);
         if (snapshot.LegacyUrlsMerged)
@@ -379,5 +394,69 @@ public sealed class ListingGallerySyncService : IListingGallerySyncService
         }
 
         return new GallerySyncOutcome(true, false, persistedRoom);
+    }
+
+    public async Task<GallerySnapshot?> CompletePendingGallerySyncAsync(
+        Room room,
+        CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(room);
+        var pending = room.PendingGallerySync;
+        if (pending is null)
+        {
+            return null;
+        }
+
+        var syncKey = pending.SyncId.ToString("D");
+        var currentSnapshot = await _photoRepository.GetGallerySnapshotAsync(room.Id, cancellationToken);
+        var alreadyApplied = pending.ExpectedStateVersion.HasValue &&
+            currentSnapshot.StateVersion > pending.ExpectedStateVersion.Value &&
+            !string.Equals(currentSnapshot.PendingReplaceSyncId, syncKey, StringComparison.Ordinal);
+
+        var committedSnapshot = alreadyApplied
+            ? currentSnapshot
+            : await _photoRepository.ReplaceGallerySnapshotAsync(
+                room.Id,
+                pending.ToDomainPhotos(),
+                pending.MinStandardPhotosRequired,
+                expectedStateVersion: pending.ExpectedStateVersion,
+                reservationSyncId: pending.SyncId,
+                cancellationToken);
+
+        for (var attempt = 1; attempt <= MaxRoomUpdateRetries; attempt++)
+        {
+            var latest = await _roomRepository.GetByIdAsync(room.Id, cancellationToken);
+            if (latest is null)
+            {
+                break;
+            }
+
+            if (latest.PendingGallerySync?.SyncId != pending.SyncId)
+            {
+                room.PendingGallerySync = latest.PendingGallerySync;
+                room.GalleryStateVersion = latest.GalleryStateVersion;
+                room.ConcurrencyToken = latest.ConcurrencyToken;
+                room.PendingSyncId = latest.PendingSyncId;
+                break;
+            }
+
+            latest.PendingGallerySync = null;
+            latest.GalleryStateVersion = Math.Max(latest.GalleryStateVersion, committedSnapshot.StateVersion);
+            try
+            {
+                await _roomRepository.UpdateAsync(latest, locationUpdate: null, cancellationToken);
+                room.PendingGallerySync = null;
+                room.GalleryStateVersion = latest.GalleryStateVersion;
+                room.ConcurrencyToken = latest.ConcurrencyToken;
+                room.PendingSyncId = latest.PendingSyncId;
+                break;
+            }
+            catch (ConcurrencyConflictException) when (attempt < MaxRoomUpdateRetries)
+            {
+                // Reload latest Room document and retry clearing PendingGallerySync.
+            }
+        }
+
+        return committedSnapshot;
     }
 }
