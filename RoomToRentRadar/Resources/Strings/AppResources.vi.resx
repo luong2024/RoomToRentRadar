@@ -2672,4 +2672,158 @@
   <data name="Chat_LoadMoreError" xml:space="preserve">
     <value>Không tải thêm được cuộc trò chuyện</value>
   </data>
+  <!-- My listings SCR-LL-01 (T08.6 / US08) -->
+  <data name="MyListings_Title" xml:space="preserve">
+    <value>Tin đăng của tôi</value>
+  </data>
+  <data name="MyListings_PostListing" xml:space="preserve">
+    <value>+ Đăng tin</value>
+  </data>
+  <data name="MyListings_PostListingDescription" xml:space="preserve">
+    <value>Đăng tin phòng mới</value>
+  </data>
+  <data name="MyListings_PostListingDisabledHint" xml:space="preserve">
+    <value>Xác minh tài khoản để đăng tin.</value>
+  </data>
+  <data name="MyListings_Filter_All" xml:space="preserve">
+    <value>Tất cả</value>
+  </data>
+  <data name="MyListings_Status_Available" xml:space="preserve">
+    <value>Đang hiển thị</value>
+  </data>
+  <data name="MyListings_Status_PendingReview" xml:space="preserve">
+    <value>Chờ duyệt</value>
+  </data>
+  <data name="MyListings_Status_Rented" xml:space="preserve">
+    <value>Đã cho thuê</value>
+  </data>
+  <data name="MyListings_Status_Rejected" xml:space="preserve">
+    <value>Bị từ chối</value>
+  </data>
+  <data name="MyListings_Status_Unpublished" xml:space="preserve">
+    <value>Đã gỡ đăng</value>
+  </data>
+  <data name="MyListings_Status_Suspended" xml:space="preserve">
+    <value>Tạm đình chỉ</value>
+  </data>
+  <data name="MyListings_NeedsReReview" xml:space="preserve">
+    <value>Đang kiểm tra thay đổi</value>
+  </data>
+  <data name="MyListings_UpdatedFormat" xml:space="preserve">
+    <value>Cập nhật {0}</value>
+  </data>
+  <data name="MyListings_StatusReasonFormat" xml:space="preserve">
+    <value>Lý do: {0}</value>
+  </data>
+  <data name="MyListings_ChipFormat" xml:space="preserve">
+    <value>{0} ({1})</value>
+  </data>
+  <data name="MyListings_Card_DescriptionFormat" xml:space="preserve">
+    <value>{0}. {1}. {2}</value>
+  </data>
+  <data name="MyListings_CoverDescription" xml:space="preserve">
+    <value>Ảnh bìa của {0}</value>
+  </data>
+  <data name="MyListings_EmptyAll_Title" xml:space="preserve">
+    <value>Chưa có tin đăng</value>
+  </data>
+  <data name="MyListings_EmptyAll_MessageVerified" xml:space="preserve">
+    <value>Đăng phòng đầu tiên để bắt đầu nhận tin nhắn từ sinh viên.</value>
+  </data>
+  <data name="MyListings_EmptyAll_MessageUnverified" xml:space="preserve">
+    <value>Bạn chưa có tin đăng nào. Hãy hoàn tất thông tin liên hệ trong khi tài khoản chờ xác minh.</value>
+  </data>
+  <data name="MyListings_EmptyFiltered_Title" xml:space="preserve">
+    <value>Không có tin đăng ở trạng thái này</value>
+  </data>
+  <data name="MyListings_EmptyFiltered_Message" xml:space="preserve">
+    <value>Hãy chọn trạng thái khác hoặc xem tất cả tin đăng.</value>
+  </data>
+  <data name="MyListings_ShowAll" xml:space="preserve">
+    <value>Xem tất cả tin đăng</value>
+  </data>
+  <data name="MyListings_Pending_Title" xml:space="preserve">
+    <value>Tài khoản của bạn đang chờ xác minh</value>
+  </data>
+  <data name="MyListings_Pending_Message" xml:space="preserve">
+    <value>Bạn có thể kiểm tra thông tin liên hệ và chuẩn bị ảnh phòng ngay bây giờ. Chức năng đăng tin, đăng lại và gửi duyệt lại sẽ mở khóa sau khi quản trị viên xác minh tài khoản.</value>
+  </data>
+  <data name="MyListings_CheckContactDetails" xml:space="preserve">
+    <value>Kiểm tra thông tin liên hệ</value>
+  </data>
+  <data name="MyListings_CachedProfileNotice" xml:space="preserve">
+    <value>Ngoại tuyến: đang dùng thông tin tài khoản đã lưu. Trạng thái xác minh có thể chưa được cập nhật.</value>
+  </data>
+  <data name="MyListings_ProfileError_Message" xml:space="preserve">
+    <value>Không thể tải tài khoản của bạn. Vui lòng kiểm tra kết nối và thử lại.</value>
+  </data>
+  <data name="MyListings_Guest_Title" xml:space="preserve">
+    <value>Đăng nhập để quản lý tin đăng</value>
+  </data>
+  <data name="MyListings_Guest_Message" xml:space="preserve">
+    <value>Đăng nhập bằng tài khoản chủ trọ để xem và quản lý phòng của bạn.</value>
+  </data>
+  <data name="MyListings_Forbidden_Title" xml:space="preserve">
+    <value>Cần tài khoản chủ trọ</value>
+  </data>
+  <data name="MyListings_Forbidden_Message" xml:space="preserve">
+    <value>Mục Tin đăng của tôi chỉ dành cho tài khoản chủ trọ.</value>
+  </data>
+  <data name="MyListings_Action_MarkRented" xml:space="preserve">
+    <value>Đánh dấu đã thuê</value>
+  </data>
+  <data name="MyListings_Action_MarkAvailable" xml:space="preserve">
+    <value>Đánh dấu còn trống</value>
+  </data>
+  <data name="MyListings_Action_Unpublish" xml:space="preserve">
+    <value>Gỡ đăng</value>
+  </data>
+  <data name="MyListings_Action_Republish" xml:space="preserve">
+    <value>Đăng lại</value>
+  </data>
+  <data name="MyListings_Action_Resubmit" xml:space="preserve">
+    <value>Gửi duyệt lại</value>
+  </data>
+  <data name="MyListings_RequiresVerifiedHint" xml:space="preserve">
+    <value>Cần tài khoản đã xác minh</value>
+  </data>
+  <data name="MyListings_FilterDescription" xml:space="preserve">
+    <value>Lọc tin đăng theo trạng thái</value>
+  </data>
+  <data name="MyListings_Confirm" xml:space="preserve">
+    <value>Xác nhận</value>
+  </data>
+  <data name="MyListings_Confirm_MarkRented_Title" xml:space="preserve">
+    <value>Đánh dấu đã thuê?</value>
+  </data>
+  <data name="MyListings_Confirm_MarkRented_Message" xml:space="preserve">
+    <value>Phòng này sẽ không còn hiển thị là còn trống với sinh viên.</value>
+  </data>
+  <data name="MyListings_Confirm_MarkAvailable_Title" xml:space="preserve">
+    <value>Đánh dấu còn trống?</value>
+  </data>
+  <data name="MyListings_Confirm_MarkAvailable_Message" xml:space="preserve">
+    <value>Sinh viên sẽ thấy phòng này còn trống trở lại.</value>
+  </data>
+  <data name="MyListings_Confirm_Unpublish_Title" xml:space="preserve">
+    <value>Gỡ đăng tin này?</value>
+  </data>
+  <data name="MyListings_Confirm_Unpublish_Message" xml:space="preserve">
+    <value>Tin đăng sẽ bị gỡ khỏi danh sách công khai cho đến khi bạn đăng lại.</value>
+  </data>
+  <data name="MyListings_Confirm_Republish_Title" xml:space="preserve">
+    <value>Đăng lại tin này?</value>
+  </data>
+  <data name="MyListings_Confirm_Republish_Message" xml:space="preserve">
+    <value>Tin đăng sẽ hiển thị lại với sinh viên.</value>
+  </data>
+  <data name="MyListings_Confirm_Resubmit_Title" xml:space="preserve">
+    <value>Gửi duyệt lại?</value>
+  </data>
+  <data name="MyListings_Confirm_Resubmit_Message" xml:space="preserve">
+    <value>Tin đăng của bạn sẽ được gửi lại vào hàng đợi kiểm duyệt.</value>
+  </data>
+  <data name="MyListings_Confirm_ResubmitReasonFormat" xml:space="preserve">
+    <value>Lý do từ người kiểm duyệt: {0}</value>
+  </data>
 </root>
