@@ -2657,4 +2657,7 @@
   <data name="Chat_LoadMoreError" xml:space="preserve">
     <value>Không tải thêm được cuộc trò chuyện</value>
   </data>
+  <data name="Notification_ChannelName" xml:space="preserve">
+    <value>Thông báo RoomToRentRadar</value>
+  </data>
 </root>
