@@ -17,6 +17,18 @@ public enum MyListingTransitionAction
     Resubmit
 }
 
+/// <summary>Profile load state of SCR-LL-01 (BR-AUTH-03); a network failure is never "unverified".</summary>
+public enum LandlordProfileState
+{
+    Checking,
+    LoadedCached,
+    Confirmed,
+    CachedOffline,
+    Error,
+    Guest,
+    ForbiddenRole
+}
+
 /// <summary>
 /// Pure mapping of <see cref="ListingStatus"/> to the actions a landlord may run (BR-LST-04 / ADR-011).
 /// Kept free of MAUI types so the PageModel and unit tests can share it.

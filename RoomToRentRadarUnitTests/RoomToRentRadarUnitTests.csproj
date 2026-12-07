@@ -75,6 +75,7 @@
     <Compile Include="..\RoomToRentRadar\PageModels\ComparePageModel.cs" Link="PageModels\ComparePageModel.cs" />
     <Compile Include="..\RoomToRentRadar\PageModels\ListingEditorPageModel.cs" Link="PageModels\ListingEditorPageModel.cs" />
     <Compile Include="..\RoomToRentRadar\PageModels\SavedPageModel.cs" Link="PageModels\SavedPageModel.cs" />
+    <Compile Include="..\RoomToRentRadar\PageModels\MyListingsPageModel.cs" Link="PageModels\MyListingsPageModel.cs" />
     <Compile Include="..\RoomToRentRadar\Pages\Controls\Cards\Models\*.cs" Link="Pages\Controls\Cards\Models\%(Filename)%(Extension)" />
     <EmbeddedResource Include="..\RoomToRentRadar\Resources\Strings\AppResources.resx" Link="Resources\Strings\AppResources.resx">
       <LogicalName>RoomToRentRadar.Resources.Strings.AppResources.resources</LogicalName>
