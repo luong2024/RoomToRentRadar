@@ -815,6 +815,18 @@
                         </VerticalStackLayout>
                     </Border>
 
+                    <Border Padding="20" IsVisible="{Binding Room.HasAdditionalDetails}"
+                            BackgroundColor="{AppThemeBinding Light={StaticResource CardBackground}, Dark={StaticResource CardBackgroundDark}}"
+                            Stroke="{AppThemeBinding Light={StaticResource BorderSubtle}, Dark={StaticResource BorderSubtleDark}}"
+                            StrokeShape="RoundRectangle 18" StrokeThickness="1">
+                        <VerticalStackLayout Spacing="10">
+                            <Label Text="{Binding AdditionalDetailsTitle}" FontAttributes="Bold" FontSize="16"
+                                   TextColor="{AppThemeBinding Light={StaticResource TextPrimarySlate}, Dark={StaticResource TextPrimarySlateDark}}" />
+                            <Label Text="{Binding AdditionalDetailsDisplay}" FontSize="13.5" LineHeight="1.5"
+                                   TextColor="{AppThemeBinding Light={StaticResource TextSecondarySlate}, Dark={StaticResource TextSecondarySlateDark}}" />
+                        </VerticalStackLayout>
+                    </Border>
+
                     <!-- Amenities Card -->
                     <Border
                         Padding="20"
