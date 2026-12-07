@@ -140,7 +140,7 @@ public class ClientAdaptersEndToEndTests
 
     private async Task<AuthTokensDto> RegisterAndLoginAsync()
     {
-        await _gateway.RegisterAsync(new RegisterUserRequest(Email, Password, "E2E Client", "Student"));
+        await _gateway.RegisterAsync(new RegisterUserRequest(Email, Password, "E2E Client", "Student", AcceptedTerms: true, TermsVersion: "1.0"));
         var tokens = await _gateway.LoginAsync(new LoginRequest(Email, Password));
         await _store.SaveSessionAsync(tokens);
         return tokens;

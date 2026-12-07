@@ -226,7 +226,7 @@ public class FavouritesEndpointIntegrationTests
         var phoneNumber = role == UserRole.Landlord ? "0912345678" : null;
         var response = await _client.PostAsJsonAsync(
             "/api/auth/register",
-            new RegisterUserRequest(email, Password, "Test User", role.ToString(), phoneNumber));
+            new RegisterUserRequest(email, Password, "Test User", role.ToString(), phoneNumber, AcceptedTerms: true, TermsVersion: "1.0"));
         response.EnsureSuccessStatusCode();
         using var doc = JsonDocument.Parse(await response.Content.ReadAsStringAsync());
         return doc.RootElement.GetProperty("accessToken").GetString()!;

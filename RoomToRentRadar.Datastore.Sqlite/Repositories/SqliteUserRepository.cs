@@ -121,11 +121,13 @@ public sealed class SqliteUserRepository : IUserRepository, ISsoUserLookupReposi
                     INSERT INTO Users (
                         Id, Email, NormalizedEmail, FullName, PasswordHash, Role, AuthProvider,
                         SsoSubjectId, PhoneNumber, StudentCode, IsVerified, FailedLoginCount,
-                        LockoutEndUtc, CreatedAtUtc, UpdatedAtUtc, SelectedCampusId, PreferredLanguage, Version
+                        LockoutEndUtc, CreatedAtUtc, UpdatedAtUtc, SelectedCampusId, PreferredLanguage,
+                        TermsAcceptedAtUtc, TermsVersion, Version
                     ) VALUES (
                         @id, @email, @normalizedEmail, @fullName, @passwordHash, @role, @authProvider,
                         @ssoSubjectId, @phoneNumber, @studentCode, @isVerified, @failedLoginCount,
-                        @lockoutEndUtc, @createdAtUtc, @updatedAtUtc, @selectedCampusId, @preferredLanguage, @version
+                        @lockoutEndUtc, @createdAtUtc, @updatedAtUtc, @selectedCampusId, @preferredLanguage,
+                        @termsAcceptedAtUtc, @termsVersion, @version
                     );
                     """;
                 BindUserParameters(cmd, user);
@@ -177,6 +179,8 @@ public sealed class SqliteUserRepository : IUserRepository, ISsoUserLookupReposi
                     LockoutEndUtc = @lockoutEndUtc,
                     SelectedCampusId = @selectedCampusId,
                     PreferredLanguage = @preferredLanguage,
+                    TermsAcceptedAtUtc = @termsAcceptedAtUtc,
+                    TermsVersion = @termsVersion,
                     Version = @expectedVersion + 1,
                     UpdatedAtUtc = @updatedAtUtc
                 WHERE Id = @id AND Version = @expectedVersion;
@@ -211,7 +215,8 @@ public sealed class SqliteUserRepository : IUserRepository, ISsoUserLookupReposi
         cmd.CommandText = $"""
             SELECT Id, Email, FullName, PasswordHash, Role, AuthProvider, SsoSubjectId,
                    PhoneNumber, StudentCode, IsVerified, FailedLoginCount, LockoutEndUtc,
-                   CreatedAtUtc, UpdatedAtUtc, SelectedCampusId, PreferredLanguage, Version
+                   CreatedAtUtc, UpdatedAtUtc, SelectedCampusId, PreferredLanguage, Version,
+                   TermsAcceptedAtUtc, TermsVersion
             FROM Users
             {whereClause}
             LIMIT 1;
@@ -241,6 +246,8 @@ public sealed class SqliteUserRepository : IUserRepository, ISsoUserLookupReposi
         var selectedCampusId = reader.GetString(14);
         var preferredLanguage = reader.GetString(15);
         var version = reader.GetInt32(16);
+        var termsAcceptedAtUtc = reader.IsDBNull(17) ? (DateTime?)null : ParseUtc(reader.GetString(17));
+        var termsVersion = reader.IsDBNull(18) ? null : reader.GetString(18);
         await reader.CloseAsync();
 
         var tokens = await ReadRefreshTokensAsync(conn, id, ct);
@@ -263,7 +270,9 @@ public sealed class SqliteUserRepository : IUserRepository, ISsoUserLookupReposi
             refreshTokens: tokens,
             selectedCampusId: selectedCampusId,
             preferredLanguage: preferredLanguage,
-            version: version);
+            version: version,
+            termsAcceptedAtUtc: termsAcceptedAtUtc,
+            termsVersion: termsVersion);
     }
 
     private static async Task<List<RefreshTokenSession>> ReadRefreshTokensAsync(
@@ -355,6 +364,10 @@ public sealed class SqliteUserRepository : IUserRepository, ISsoUserLookupReposi
         cmd.Parameters.AddWithValue("@updatedAtUtc", user.UpdatedAtUtc.ToString("O", CultureInfo.InvariantCulture));
         cmd.Parameters.AddWithValue("@selectedCampusId", user.SelectedCampusId);
         cmd.Parameters.AddWithValue("@preferredLanguage", user.PreferredLanguage);
+        cmd.Parameters.AddWithValue("@termsAcceptedAtUtc", user.TermsAcceptedAtUtc.HasValue
+            ? user.TermsAcceptedAtUtc.Value.ToString("O", CultureInfo.InvariantCulture)
+            : DBNull.Value);
+        cmd.Parameters.AddWithValue("@termsVersion", (object?)user.TermsVersion ?? DBNull.Value);
         cmd.Parameters.AddWithValue("@version", user.Version);
     }
 

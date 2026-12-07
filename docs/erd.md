@@ -138,6 +138,8 @@ erDiagram
 | **PreferredLanguage** | TEXT | NN, default `'en'`, CHECK IN (`'en'`,`'vi'`) | **new** — BR-I18N-02/04 (language of push and inbox text) |
 | CreatedAtUtc | TEXT | NN | |
 | UpdatedAtUtc | TEXT | NN | |
+| **TermsAcceptedAtUtc** | TEXT | | ISO-8601 UTC set by server on registration (BR-AUTH-08, migration 0011); null for legacy/seeded accounts |
+| **TermsVersion** | TEXT | | accepted Terms & Privacy version, e.g. `'1.0'` (BR-AUTH-08, migration 0011); null for legacy/seeded accounts |
 | **Version** | INTEGER | NN, default 1 | **new** — replaces the unused `ConcurrencyToken` gap in SQLite (GUARDRAILS 1.5.2) |
 
 ### 4.3 `UserRefreshTokens` *(exists, unchanged)*
