@@ -540,6 +540,8 @@
                                        TextColor="{AppThemeBinding Light={StaticResource TextSecondarySlate}, Dark={StaticResource TextSecondarySlateDark}}" />
                                 <SearchBar x:Name="DestinationSearch" Placeholder="{loc:Translate G4_Room_8}" SearchButtonPressed="OnDestinationSearch" />
                                 <ContentView x:Name="DestinationMapHost" HeightRequest="280" />
+                                <Button x:Name="OpenDirectionsButton" Text="Open directions in Google Maps"
+                                        IsEnabled="False" Clicked="OnOpenDirectionsClicked" />
                                 <Label x:Name="MapStatus" FontSize="12" TextColor="{AppThemeBinding Light={StaticResource TextMutedSlate}, Dark={StaticResource TextMutedSlateDark}}" />
                                 <Label Text="{Binding DestinationCoordinates}" FontSize="12" TextColor="{AppThemeBinding Light={StaticResource TextSecondarySlate}, Dark={StaticResource TextSecondarySlateDark}}" />
                                 <ActivityIndicator IsRunning="{Binding IsTravelInfoLoading}" IsVisible="{Binding IsTravelInfoLoading}" />
