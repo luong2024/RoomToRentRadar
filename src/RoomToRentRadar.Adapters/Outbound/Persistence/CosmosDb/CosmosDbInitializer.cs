@@ -6,6 +6,7 @@ using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 using RoomToRentRadar.Adapters.Outbound.Persistence.CosmosDb.Configurations;
 using RoomToRentRadar.Adapters.Outbound.Persistence.CosmosDb.Documents;
+using RoomToRentRadar.Domain.Enums;
 using DetailRoomStatus = RoomToRentRadar.Domain.Entities.RoomStatus;
 
 public sealed class CosmosDbInitializer
@@ -792,12 +793,14 @@ public sealed class CosmosDbInitializer
                     }
 
                     if (existingDetail.ProjectionVersion == listing.ProjectionVersion &&
-                        existingDetail.LandlordId is Guid landlordId && landlordId != Guid.Empty &&
-                        existingDetail.Status == (int)DetailRoomStatus.Pending &&
-                        !existingDetail.IsVerified)
+                        ((existingDetail.LandlordId is Guid landlordId && landlordId != Guid.Empty &&
+                          existingDetail.Status == (int)DetailRoomStatus.Pending &&
+                          !existingDetail.IsVerified &&
+                          !existingDetail.IsPublished) ||
+                         existingDetail.ModerationStatus is (int)ModerationStatus.Rejected or (int)ModerationStatus.Unpublished))
                     {
-                        // Landlord edits keep the last projection version until a new review is published.
-                        _logger.LogDebug("Preserved pending landlord listing {RoomId} during startup synchronization.", listing.Id);
+                        // Preserve non-public landlord rooms (pending, rejected, or owner-unpublished) during startup sync.
+                        _logger.LogDebug("Preserved non-public landlord listing {RoomId} during startup synchronization.", listing.Id);
                         continue;
                     }
 
@@ -851,6 +854,7 @@ public sealed class CosmosDbInitializer
         if (!string.Equals(detail.Address, listing.Address, StringComparison.Ordinal)) return true;
         if (!string.Equals(detail.ThumbnailUrl, listing.ThumbnailUrl, StringComparison.Ordinal)) return true;
         if (detail.IsVerified != (listing.VerificationStatus == 2)) return true;
+        if (detail.IsPublished != listing.IsPublished) return true;
         if (detail.Status != listing.Status) return true;
         if (detail.Latitude != listing.Latitude) return true;
         if (detail.Longitude != listing.Longitude) return true;

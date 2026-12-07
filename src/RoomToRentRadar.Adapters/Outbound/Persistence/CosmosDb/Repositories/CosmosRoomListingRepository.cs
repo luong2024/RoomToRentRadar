@@ -70,10 +70,11 @@ public sealed class CosmosRoomListingRepository : IRoomListingRepository, IRoomL
         CancellationToken cancellationToken = default)
     {
         var totalRu = 0.0;
-        var filter = "c.campusId = @campusId AND c.status = @status AND c.verificationStatus = @verificationStatus AND (NOT IS_DEFINED(c.isDeleted) OR c.isDeleted = false)";
+        var filter = "c.campusId = @campusId AND c.status = @status AND c.verificationStatus != @rejectedStatus AND (c.verificationStatus = @verificationStatus OR c.isPublished = true) AND (NOT IS_DEFINED(c.isDeleted) OR c.isDeleted = false)";
         var countDefinition = new QueryDefinition($"SELECT VALUE COUNT(1) FROM c WHERE {filter}")
             .WithParameter("@campusId", campusId)
             .WithParameter("@status", (int)ListingRoomStatus.Available)
+            .WithParameter("@rejectedStatus", (int)VerificationStatus.Rejected)
             .WithParameter("@verificationStatus", (int)VerificationStatus.Verified);
         using var countIterator = _listingsContainer.GetItemQueryIterator<int>(countDefinition, requestOptions: new QueryRequestOptions
         {
@@ -110,6 +111,7 @@ public sealed class CosmosRoomListingRepository : IRoomListingRepository, IRoomL
             $"SELECT * FROM c WHERE {filter} {orderByClause} OFFSET @offset LIMIT @limit")
             .WithParameter("@campusId", campusId)
             .WithParameter("@status", (int)ListingRoomStatus.Available)
+            .WithParameter("@rejectedStatus", (int)VerificationStatus.Rejected)
             .WithParameter("@verificationStatus", (int)VerificationStatus.Verified)
             .WithParameter("@offset", offset)
             .WithParameter("@limit", pageSize);
@@ -199,9 +201,13 @@ public sealed class CosmosRoomListingRepository : IRoomListingRepository, IRoomL
     {
         var query = new QueryDefinition(
                 "SELECT c.id, c.projectionVersion, c.pendingVisibilitySyncId FROM c " +
-                "WHERE IS_STRING(c.pendingVisibilitySyncId) AND c.status = @pending AND c.isVerified = false " +
+                "WHERE IS_STRING(c.pendingVisibilitySyncId) " +
+                "AND ((c.status = @pending AND c.isVerified = false AND (NOT IS_DEFINED(c.isPublished) OR c.isPublished = false)) " +
+                "OR c.moderationStatus = @rejected OR c.moderationStatus = @unpublished) " +
                 "AND (NOT IS_DEFINED(c.isDeleted) OR c.isDeleted = false)")
-            .WithParameter("@pending", (int)RoomToRentRadar.Domain.Entities.RoomStatus.Pending);
+            .WithParameter("@pending", (int)RoomToRentRadar.Domain.Entities.RoomStatus.Pending)
+            .WithParameter("@rejected", (int)ModerationStatus.Rejected)
+            .WithParameter("@unpublished", (int)ModerationStatus.Unpublished);
         using var iterator = _roomsContainer.GetItemQueryIterator<RoomDocument>(
             query, requestOptions: new QueryRequestOptions { MaxItemCount = 100 });
 
@@ -246,9 +252,8 @@ public sealed class CosmosRoomListingRepository : IRoomListingRepository, IRoomL
             return Array.Empty<string>();
         }
 
-        // Guard against delayed rejection hiding a room that was already resubmitted & approved.
-        if (currentDetail.IsVerified &&
-            currentDetail.Status == (int)RoomToRentRadar.Domain.Entities.RoomStatus.Available)
+        // Guard against delayed rejection hiding a room that is currently displayable (re-approved or published).
+        if (currentDetail.ToDomain().IsDisplayable)
         {
             return Array.Empty<string>();
         }
@@ -261,6 +266,12 @@ public sealed class CosmosRoomListingRepository : IRoomListingRepository, IRoomL
         return await HideAsync(room.Id, currentDetail.ProjectionVersion, cancellationToken);
     }
 
+    public Task<IReadOnlyList<string>> PublishAsync(
+        Room room,
+        Guid? syncId = null,
+        CancellationToken cancellationToken = default) =>
+        PublishApprovedRoomAsync(room, syncId, cancellationToken);
+
     public async Task<IReadOnlyList<string>> PublishApprovedRoomAsync(
         Room room,
         Guid? syncId,
@@ -269,9 +280,9 @@ public sealed class CosmosRoomListingRepository : IRoomListingRepository, IRoomL
         ArgumentNullException.ThrowIfNull(room);
 
         // Version/intent guard: verify the authoritative Room document has not been
-        // concurrently edited back to Pending (e.g., by a landlord update) before publishing.
+        // concurrently edited back to Pending, Unpublished, or Rejected before publishing.
         var currentDetail = await ReadDetailOrNullAsync(room.Id, cancellationToken);
-        if (!IsEligibleForApprovedPublication(currentDetail, syncId))
+        if (!IsEligibleForPublication(currentDetail, syncId))
         {
             return Array.Empty<string>();
         }
@@ -281,7 +292,7 @@ public sealed class CosmosRoomListingRepository : IRoomListingRepository, IRoomL
         if (listing is null)
         {
             throw new InvalidOperationException(
-                $"Approved room '{authoritativeRoom.Id}' is missing required fields to build a public listing projection.");
+                $"Published room '{authoritativeRoom.Id}' is missing required fields to build a public listing projection.");
         }
 
         var doc = listing.ToDocument();
@@ -297,14 +308,18 @@ public sealed class CosmosRoomListingRepository : IRoomListingRepository, IRoomL
         return await ExecuteModerationPublishIntentAsync(intent, cancellationToken);
     }
 
-    private static bool IsEligibleForApprovedPublication(RoomDocument? detail, Guid? syncId)
+    private static bool IsEligibleForPublication(RoomDocument? detail, Guid? syncId)
     {
         if (detail is null ||
             detail.IsDeleted ||
-            !detail.IsVerified ||
             detail.Status != (int)RoomToRentRadar.Domain.Entities.RoomStatus.Available ||
             detail.ModerationStatus == (int)ModerationStatus.Rejected ||
-            detail.ModerationStatus == (int)ModerationStatus.Pending)
+            detail.ModerationStatus == (int)ModerationStatus.Unpublished)
+        {
+            return false;
+        }
+
+        if (!detail.IsVerified && !detail.IsPublished)
         {
             return false;
         }
@@ -354,13 +369,18 @@ public sealed class CosmosRoomListingRepository : IRoomListingRepository, IRoomL
         }
 
         // Conditionally stamp the outbox sequence onto the authoritative RoomDocument only if:
-        // 1) the approval syncId & Approved+Available state are still active, AND
+        // 1) the publication syncId & publicly displayable state are still active, AND
         // 2) ProjectionVersion is strictly monotonic (never regresses a higher sequence).
         var versionGuard = FormattableString.Invariant(
             $"(NOT IS_DEFINED(c.projectionVersion) OR c.projectionVersion <= {intent.Sequence})");
+        var visibilityGuard =
+            $"c.status = {(int)RoomToRentRadar.Domain.Entities.RoomStatus.Available} " +
+            $"AND (NOT IS_DEFINED(c.moderationStatus) OR (c.moderationStatus != {(int)ModerationStatus.Rejected} AND c.moderationStatus != {(int)ModerationStatus.Unpublished})) " +
+            "AND (c.isVerified = true OR c.isPublished = true) " +
+            "AND (NOT IS_DEFINED(c.isDeleted) OR c.isDeleted = false)";
         var filterPredicate = intent.SyncId.HasValue
-            ? $"FROM c WHERE c.pendingPublicationSyncId = \"{intent.SyncId.Value:D}\" AND c.isVerified = true AND c.status = {(int)RoomToRentRadar.Domain.Entities.RoomStatus.Available} AND (NOT IS_DEFINED(c.isDeleted) OR c.isDeleted = false) AND {versionGuard}"
-            : $"FROM c WHERE c.isVerified = true AND c.status = {(int)RoomToRentRadar.Domain.Entities.RoomStatus.Available} AND (NOT IS_DEFINED(c.isDeleted) OR c.isDeleted = false) AND {versionGuard}";
+            ? $"FROM c WHERE c.pendingPublicationSyncId = \"{intent.SyncId.Value:D}\" AND {visibilityGuard} AND {versionGuard}"
+            : $"FROM c WHERE {visibilityGuard} AND {versionGuard}";
 
         try
         {
@@ -378,10 +398,10 @@ public sealed class CosmosRoomListingRepository : IRoomListingRepository, IRoomL
         }
         catch (CosmosException ex) when (ex.StatusCode is HttpStatusCode.NotFound or HttpStatusCode.PreconditionFailed)
         {
-            // Distinguish between a monotonic version guard (a newer sequence already won for this still-approved room)
-            // vs an actual state supersede (landlord edited back to Pending / rejected / deleted).
+            // Distinguish between a monotonic version guard (a newer sequence already won for this still-displayable room)
+            // vs an actual state supersede (landlord unpublished, admin rejected, or deleted).
             var latestDetail = await ReadDetailOrNullAsync(intent.RoomId, cancellationToken);
-            if (IsEligibleForApprovedPublication(latestDetail, intent.SyncId) &&
+            if (IsEligibleForPublication(latestDetail, syncId: null) &&
                 latestDetail!.ProjectionVersion > intent.Sequence)
             {
                 _logger.LogInformation(
@@ -424,9 +444,13 @@ public sealed class CosmosRoomListingRepository : IRoomListingRepository, IRoomL
     {
         var query = new QueryDefinition(
                 "SELECT * FROM c " +
-                "WHERE IS_STRING(c.pendingPublicationSyncId) AND c.status = @available AND c.isVerified = true " +
+                "WHERE IS_STRING(c.pendingPublicationSyncId) AND c.status = @available " +
+                "AND (NOT IS_DEFINED(c.moderationStatus) OR (c.moderationStatus != @rejected AND c.moderationStatus != @unpublished)) " +
+                "AND (c.isVerified = true OR c.isPublished = true) " +
                 "AND (NOT IS_DEFINED(c.isDeleted) OR c.isDeleted = false)")
-            .WithParameter("@available", (int)RoomToRentRadar.Domain.Entities.RoomStatus.Available);
+            .WithParameter("@available", (int)RoomToRentRadar.Domain.Entities.RoomStatus.Available)
+            .WithParameter("@rejected", (int)ModerationStatus.Rejected)
+            .WithParameter("@unpublished", (int)ModerationStatus.Unpublished);
 
         using var iterator = _roomsContainer.GetItemQueryIterator<RoomDocument>(
             query,
@@ -459,6 +483,16 @@ public sealed class CosmosRoomListingRepository : IRoomListingRepository, IRoomL
             }
         }
     }
+
+    Task IRoomListingVisibilityWriter.CompletePublicationSyncAsync(string roomId, Guid? syncId, CancellationToken cancellationToken) =>
+        syncId.HasValue && !string.IsNullOrWhiteSpace(roomId)
+            ? CompletePublicationSyncAsync(roomId, syncId.Value, cancellationToken)
+            : Task.CompletedTask;
+
+    Task IRoomListingVisibilityWriter.CompleteVisibilitySyncAsync(string roomId, Guid? syncId, CancellationToken cancellationToken) =>
+        syncId.HasValue && !string.IsNullOrWhiteSpace(roomId)
+            ? CompleteVisibilitySyncAsync(roomId, syncId.Value, cancellationToken)
+            : Task.CompletedTask;
 
     public async Task CompletePublicationSyncAsync(string roomId, Guid syncId, CancellationToken cancellationToken = default)
     {
@@ -530,7 +564,8 @@ public sealed class CosmosRoomListingRepository : IRoomListingRepository, IRoomL
         {
             spatialFilter,
             "c.status = @status",
-            "c.verificationStatus = @verificationStatus",
+            "c.verificationStatus != @rejectedStatus",
+            "(c.verificationStatus = @verificationStatus OR c.isPublished = true)",
             "(NOT IS_DEFINED(c.isDeleted) OR c.isDeleted = false)"
         };
 
@@ -569,6 +604,7 @@ public sealed class CosmosRoomListingRepository : IRoomListingRepository, IRoomL
         var countDefinition = new QueryDefinition($"SELECT VALUE COUNT(1) FROM c WHERE {whereSql}")
             .WithParameter("@polygon", spatialPolygons[0])
             .WithParameter("@status", (int)ListingRoomStatus.Available)
+            .WithParameter("@rejectedStatus", (int)VerificationStatus.Rejected)
             .WithParameter("@verificationStatus", (int)VerificationStatus.Verified);
 
         if (spatialPolygons.Count > 1)
@@ -626,6 +662,7 @@ public sealed class CosmosRoomListingRepository : IRoomListingRepository, IRoomL
         var itemsDefinition = new QueryDefinition($"SELECT * FROM c WHERE {whereSql} {orderByClause} OFFSET @offset LIMIT @limit")
             .WithParameter("@polygon", spatialPolygons[0])
             .WithParameter("@status", (int)ListingRoomStatus.Available)
+            .WithParameter("@rejectedStatus", (int)VerificationStatus.Rejected)
             .WithParameter("@verificationStatus", (int)VerificationStatus.Verified)
             .WithParameter("@offset", offset)
             .WithParameter("@limit", pageSize);
@@ -724,7 +761,7 @@ public sealed class CosmosRoomListingRepository : IRoomListingRepository, IRoomL
                     else if (string.Equals(intent.Operation, ModerationPublishOperation, StringComparison.Ordinal))
                     {
                         var currentDetail = await ReadDetailOrNullAsync(intent.RoomId, cancellationToken);
-                        if (!IsEligibleForApprovedPublication(currentDetail, intent.SyncId))
+                        if (!IsEligibleForPublication(currentDetail, intent.SyncId))
                         {
                             // Superseded (e.g., landlord edited back to Pending or room was rejected):
                             // NEVER overwrite Room with stale approval snapshot; ensure any partial projection is hidden durably.

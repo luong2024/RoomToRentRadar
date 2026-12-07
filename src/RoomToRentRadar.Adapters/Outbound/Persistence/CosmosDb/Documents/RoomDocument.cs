@@ -162,11 +162,20 @@ public sealed class RoomDocument : IProjectionVersionedDocument
     [JsonProperty("thumbnailUrl")]
     public string? ThumbnailUrl { get; set; }
 
+    [JsonProperty("coverImageId", NullValueHandling = NullValueHandling.Ignore)]
+    public string? CoverImageId { get; set; }
+
     [JsonProperty("imageUrls")]
     public List<string> ImageUrls { get; set; } = [];
 
     [JsonProperty("isVerified")]
     public bool IsVerified { get; set; }
+
+    [JsonProperty("isPublished")]
+    public bool IsPublished { get; set; }
+
+    [JsonProperty("galleryStateVersion", NullValueHandling = NullValueHandling.Ignore)]
+    public long GalleryStateVersion { get; set; }
 
     [JsonProperty("status")]
     public int Status { get; set; }
@@ -284,6 +293,14 @@ public sealed class RoomDocument : IProjectionVersionedDocument
         detail.Address = listing.Address;
         detail.ThumbnailUrl = listing.ThumbnailUrl;
         detail.IsVerified = listing.VerificationStatus == 2;
+        if (listing.VerificationStatus == 3 || listing.Status == (int)Domain.Enums.RoomStatus.Hidden)
+        {
+            detail.IsPublished = false;
+        }
+        else if (listing.IsPublished)
+        {
+            detail.IsPublished = true;
+        }
         detail.Status = listing.Status;
         if (listing.VerificationStatus == 2)
         {
@@ -341,8 +358,11 @@ public sealed class RoomDocument : IProjectionVersionedDocument
             Area = room.Area,
             Address = room.Address,
             ThumbnailUrl = room.ThumbnailUrl,
+            CoverImageId = room.CoverImageId,
             ImageUrls = room.ImageUrls?.ToList() ?? [],
             IsVerified = room.IsVerified,
+            IsPublished = room.IsPublished,
+            GalleryStateVersion = room.GalleryStateVersion,
             Status = (int)room.Status,
             ModerationStatus = (int)room.ModerationStatus,
             ModeratedBy = room.ModeratedBy,
@@ -407,8 +427,11 @@ public sealed class RoomDocument : IProjectionVersionedDocument
             Area = Area,
             Address = Address,
             ThumbnailUrl = ThumbnailUrl,
+            CoverImageId = CoverImageId,
             ImageUrls = ImageUrls ?? [],
             IsVerified = IsVerified,
+            IsPublished = IsPublished,
+            GalleryStateVersion = GalleryStateVersion,
             Status = (DetailRoomStatus)Status,
             ModeratedBy = ModeratedBy,
             ModeratedAt = ModeratedAt,
