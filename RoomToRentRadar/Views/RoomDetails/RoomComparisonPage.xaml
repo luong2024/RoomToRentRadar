@@ -21,20 +21,29 @@
         </Style>
     </ContentPage.Resources>
 
-    <Grid RowDefinitions="Auto,*" RowSpacing="12" Padding="16">
-        <Grid ColumnDefinitions="*,Auto" ColumnSpacing="12" IsVisible="{Binding HasRooms}">
-            <Label Text="{loc:Translate Key=Comparison_DrivingToCampus}" VerticalOptions="Center" />
-            <Button Grid.Column="1" Text="{loc:Translate Key=Comparison_Refresh}"
-                    IsEnabled="{Binding CanRefresh}" Command="{Binding RefreshCommand}" />
+    <Grid>
+        <AbsoluteLayout x:Name="ExportHost" InputTransparent="True" IsClippedToBounds="True"
+                        AutomationProperties.ExcludedWithChildren="True" />
+        <Grid RowDefinitions="Auto,*" RowSpacing="12" Padding="16"
+              BackgroundColor="{AppThemeBinding Light={StaticResource PageBackground}, Dark={StaticResource PageBackgroundDark}}">
+            <VerticalStackLayout Spacing="8" IsVisible="{Binding HasRooms}">
+                <Label Text="{loc:Translate Key=Comparison_DrivingToCampus}" />
+                <Grid ColumnDefinitions="*,*" ColumnSpacing="8">
+                    <Button Text="{loc:Translate Key=Comparison_Refresh}"
+                            IsEnabled="{Binding CanRefresh}" Command="{Binding RefreshCommand}" />
+                    <Button x:Name="ShareImageButton" Grid.Column="1" Text="{loc:Translate Key=Comparison_ShareImage}"
+                            IsEnabled="{Binding CanShare}" Clicked="OnShareImageClicked" />
+                </Grid>
+            </VerticalStackLayout>
+
+            <Label Grid.Row="1" IsVisible="{Binding IsEmpty}" Text="{loc:Translate Key=Comparison_Empty}"
+                   HorizontalTextAlignment="Center" VerticalOptions="Center" />
+
+            <ScrollView Grid.Row="1" Orientation="Both" IsVisible="{Binding HasRooms}">
+                <Grid x:Name="ComparisonTable" ColumnSpacing="1" RowSpacing="1" HorizontalOptions="Start"
+                      RowDefinitions="Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto"
+                      BackgroundColor="{AppThemeBinding Light={StaticResource BorderSubtle}, Dark={StaticResource BorderSubtleDark}}" />
+            </ScrollView>
         </Grid>
-
-        <Label Grid.Row="1" IsVisible="{Binding IsEmpty}" Text="{loc:Translate Key=Comparison_Empty}"
-               HorizontalTextAlignment="Center" VerticalOptions="Center" />
-
-        <ScrollView Grid.Row="1" Orientation="Both" IsVisible="{Binding HasRooms}">
-            <Grid x:Name="ComparisonTable" ColumnSpacing="1" RowSpacing="1" HorizontalOptions="Start"
-                  RowDefinitions="Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto"
-                  BackgroundColor="{AppThemeBinding Light={StaticResource BorderSubtle}, Dark={StaticResource BorderSubtleDark}}" />
-        </ScrollView>
     </Grid>
 </ContentPage>

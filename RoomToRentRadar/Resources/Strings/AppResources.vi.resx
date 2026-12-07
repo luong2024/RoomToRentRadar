@@ -210,6 +210,8 @@
   <data name="Comparison_Empty" xml:space="preserve"><value>Mở một phòng và chọn Thêm vào so sánh để bắt đầu.</value></data>
   <data name="Comparison_DrivingToCampus" xml:space="preserve"><value>Tuyến ô tô đến ICTU</value></data>
   <data name="Comparison_Refresh" xml:space="preserve"><value>Cập nhật bảng</value></data>
+  <data name="Comparison_ShareImage" xml:space="preserve"><value>Chia sẻ ảnh</value></data>
+  <data name="Comparison_ShareImageError" xml:space="preserve"><value>Không thể chia sẻ ảnh so sánh. Vui lòng thử lại.</value></data>
   <data name="Comparison_Room" xml:space="preserve"><value>Phòng</value></data>
   <data name="Comparison_Rent" xml:space="preserve"><value>Giá thuê tháng</value></data>
   <data name="Comparison_Deposit" xml:space="preserve"><value>Tiền cọc</value></data>

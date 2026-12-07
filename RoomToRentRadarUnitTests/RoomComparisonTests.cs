@@ -497,6 +497,118 @@ public sealed class RoomComparisonTests
         }
     }
 
+    [TestCase(1)]
+    [TestCase(3)]
+    public async Task ShareImage_WhenRoomsAreReady_SnapshotsEveryDisplayedRowAndRoomInOrder(int roomCount)
+    {
+        var selection = new RoomComparisonSelection(Mock.Of<IAuthenticationSessionService>());
+        for (var i = 1; i <= roomCount; i++)
+        {
+            var room = Room($"room-{i}");
+            room.Title = $"Phòng trọ số {i}";
+            room.Deposit = 200_000 * i;
+            room.Amenities.Add(new RoomAmenityModel { Name = "CCTV" });
+            selection.Add(room);
+        }
+
+        var viewModel = CreateViewModel(selection, Mock.Of<ITravelTimeService>(), new AmenityRoomSecurityInfoProvider());
+        await viewModel.RefreshAsync();
+        RoomComparisonImage? captured = null;
+
+        await viewModel.ShareImageAsync((image, _) =>
+        {
+            captured = image;
+            return Task.CompletedTask;
+        }, CancellationToken.None);
+
+        Assert.That(captured, Is.Not.Null);
+        var image = captured!;
+        var strings = LocalizationResourceManager.Instance;
+        var column = viewModel.Columns[0];
+        Assert.Multiple(() =>
+        {
+            Assert.That(image.Title, Is.EqualTo(strings["Comparison_Title"]));
+            Assert.That(image.RouteDescription, Is.EqualTo(strings["Comparison_DrivingToCampus"]));
+            Assert.That(image.Headings, Has.Count.EqualTo(8));
+            Assert.That(image.Columns.Select(values => values[0]),
+                Is.EqualTo(Enumerable.Range(1, roomCount).Select(i => $"Phòng trọ số {i}")));
+            Assert.That(image.Columns[0], Is.EqualTo(new[]
+            {
+                column.Title, column.RentText, column.DepositText, column.AreaText,
+                column.TravelText, column.AmenitiesText, column.SecurityText, column.StatusText
+            }));
+        });
+    }
+
+    [Test]
+    public async Task ShareImage_WhenComparisonIsEmptyOrLoading_DoesNotExport()
+    {
+        var selection = new RoomComparisonSelection(Mock.Of<IAuthenticationSessionService>());
+        var pending = new TaskCompletionSource<RoomDetailModel?>(TaskCreationOptions.RunContinuationsAsynchronously);
+        var details = new Mock<IRoomDetailService>();
+        details.Setup(service => service.GetRoomDetailAsync("a", It.IsAny<CancellationToken>())).Returns(pending.Task);
+        var viewModel = CreateViewModel(selection, Mock.Of<ITravelTimeService>(), new AmenityRoomSecurityInfoProvider(), details.Object);
+        var exports = 0;
+        Task Export(RoomComparisonImage _, CancellationToken token)
+        {
+            exports++;
+            return Task.CompletedTask;
+        }
+
+        await viewModel.ShareImageAsync(Export, CancellationToken.None);
+        selection.Add(Room("a"));
+        var refresh = viewModel.RefreshAsync();
+        await viewModel.ShareImageAsync(Export, CancellationToken.None);
+        pending.SetResult(Room("a"));
+        await refresh;
+
+        Assert.That(exports, Is.Zero);
+        Assert.That(viewModel.CanShare, Is.True);
+    }
+
+    [Test]
+    public async Task ShareImage_WhenAlreadySharing_IgnoresSecondRequestAndAllowsRetryAfterFailure()
+    {
+        var selection = new RoomComparisonSelection(Mock.Of<IAuthenticationSessionService>());
+        selection.Add(Room("a"));
+        var viewModel = CreateViewModel(selection, Mock.Of<ITravelTimeService>(), new AmenityRoomSecurityInfoProvider());
+        await viewModel.RefreshAsync();
+        var pending = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var exports = 0;
+
+        var firstShare = viewModel.ShareImageAsync((_, _) => pending.Task, CancellationToken.None);
+        await viewModel.ShareImageAsync((_, _) =>
+        {
+            exports++;
+            return Task.CompletedTask;
+        }, CancellationToken.None);
+        pending.SetException(new IOException("Cannot write image"));
+        Assert.ThrowsAsync<IOException>(async () => await firstShare);
+
+        Assert.That(exports, Is.Zero);
+        Assert.That(viewModel.CanShare, Is.True);
+    }
+
+    [Test]
+    public async Task ShareImage_WhenSessionChangesBeforePageRefresh_DoesNotExportOldRooms()
+    {
+        var session = new Mock<IAuthenticationSessionService>();
+        var selection = new RoomComparisonSelection(session.Object);
+        selection.Add(Room("a"));
+        var viewModel = CreateViewModel(selection, Mock.Of<ITravelTimeService>(), new AmenityRoomSecurityInfoProvider());
+        await viewModel.RefreshAsync();
+        session.SetupGet(service => service.SessionEpoch).Returns(2L);
+        var exports = 0;
+
+        await viewModel.ShareImageAsync((_, _) =>
+        {
+            exports++;
+            return Task.CompletedTask;
+        }, CancellationToken.None);
+
+        Assert.That(exports, Is.Zero);
+    }
+
     private static RoomDetailViewModel CreateDetailViewModel(IAuthenticationSessionService session, RoomComparisonSelection selection) =>
         new(Mock.Of<IRoomDetailService>(), Mock.Of<IErrorHandler>(), session,
             Mock.Of<IFavouritesCoordinator>(), Mock.Of<IFavouriteIdsReader>(), comparisonSelection: selection);

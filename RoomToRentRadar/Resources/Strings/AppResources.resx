@@ -210,6 +210,8 @@
   <data name="Comparison_Empty" xml:space="preserve"><value>Open a room and select Add to comparison to get started.</value></data>
   <data name="Comparison_DrivingToCampus" xml:space="preserve"><value>Driving route to ICTU (car)</value></data>
   <data name="Comparison_Refresh" xml:space="preserve"><value>Refresh comparison</value></data>
+  <data name="Comparison_ShareImage" xml:space="preserve"><value>Share image</value></data>
+  <data name="Comparison_ShareImageError" xml:space="preserve"><value>Could not share the comparison image. Please try again.</value></data>
   <data name="Comparison_Room" xml:space="preserve"><value>Room</value></data>
   <data name="Comparison_Rent" xml:space="preserve"><value>Monthly rent</value></data>
   <data name="Comparison_Deposit" xml:space="preserve"><value>Deposit</value></data>

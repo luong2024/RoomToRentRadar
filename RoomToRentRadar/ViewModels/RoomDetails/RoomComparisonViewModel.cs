@@ -22,15 +22,41 @@ public sealed partial class RoomComparisonViewModel(
     [NotifyPropertyChangedFor(nameof(HasRooms))]
     [NotifyPropertyChangedFor(nameof(IsEmpty))]
     [NotifyPropertyChangedFor(nameof(CanRefresh))]
+    [NotifyPropertyChangedFor(nameof(CanShare))]
     public partial IReadOnlyList<RoomComparisonColumn> Columns { get; private set; } = [];
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(CanRefresh))]
+    [NotifyPropertyChangedFor(nameof(CanShare))]
     public partial bool IsLoading { get; private set; }
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(CanShare))]
+    public partial bool IsSharing { get; private set; }
 
     public bool HasRooms => Columns.Count > 0;
     public bool IsEmpty => !HasRooms;
     public bool CanRefresh => HasRooms && !IsLoading;
+    public bool CanShare => CanRefresh && !IsSharing;
+
+    internal async Task ShareImageAsync(
+        Func<RoomComparisonImage, CancellationToken, Task> shareAsync, CancellationToken cancellationToken)
+    {
+        if (!CanShare || cancellationToken.IsCancellationRequested || !SelectionMatchesColumns())
+        {
+            return;
+        }
+
+        IsSharing = true;
+        try
+        {
+            await shareAsync(RoomComparisonImage.From(Columns), cancellationToken);
+        }
+        finally
+        {
+            IsSharing = false;
+        }
+    }
 
     [RelayCommand]
     public async Task RefreshAsync()
@@ -64,10 +90,12 @@ public sealed partial class RoomComparisonViewModel(
         }
     }
 
-    public Task SynchronizeSessionAsync() => Columns.Select(column => column.Room)
-        .SequenceEqual(selection.GetRooms(), ReferenceEqualityComparer.Instance)
+    public Task SynchronizeSessionAsync() => SelectionMatchesColumns()
         ? Task.CompletedTask
         : RefreshAsync();
+
+    private bool SelectionMatchesColumns() => Columns.Select(column => column.Room)
+        .SequenceEqual(selection.GetRooms(), ReferenceEqualityComparer.Instance);
 
     public void CancelLoad()
     {
