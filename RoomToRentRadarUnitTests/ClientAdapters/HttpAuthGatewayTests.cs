@@ -286,18 +286,18 @@ public class HttpAuthGatewayTests
     }
 
     [Test]
-    public async Task LoginWithIctuSsoAsync_ValidToken_ReturnsTokensDto()
+    public async Task LoginWithGoogleAsync_ValidToken_ReturnsTokensDto()
     {
         // Arrange
         var expectedTokens = new AuthTokensDto(
-            AccessToken: "sso-access-token",
-            RefreshToken: "sso-refresh-token",
+            AccessToken: "google-access-token",
+            RefreshToken: "google-refresh-token",
             AccessTokenExpiresAtUtc: DateTime.UtcNow.AddMinutes(30),
             RefreshTokenExpiresAtUtc: DateTime.UtcNow.AddDays(7),
             User: new UserProfileDto(
-                Id: "sso-user-1",
-                Email: "sso@ictu.edu.vn",
-                FullName: "SSO User",
+                Id: "google-user-1",
+                Email: "student@ictu.edu.vn",
+                FullName: "Google User",
                 Role: "Student",
                 AuthProvider: "Google",
                 PhoneNumber: null,
@@ -306,14 +306,15 @@ public class HttpAuthGatewayTests
                 CreatedAtUtc: DateTime.UtcNow
             )
         );
+        var expectedResult = new GoogleLoginResultDto(false, expectedTokens, null);
 
         var handler = new MockHttpMessageHandler(req =>
         {
-            Assert.That(req.RequestUri!.AbsolutePath, Is.EqualTo("/api/auth/sso/ictu"));
+            Assert.That(req.RequestUri!.AbsolutePath, Is.EqualTo("/api/auth/google"));
             Assert.That(req.Method, Is.EqualTo(HttpMethod.Post));
             return new HttpResponseMessage(HttpStatusCode.OK)
             {
-                Content = JsonContent.Create(expectedTokens)
+                Content = JsonContent.Create(expectedResult)
             };
         });
 
@@ -321,16 +322,20 @@ public class HttpAuthGatewayTests
         var gateway = new HttpAuthGateway(client);
 
         // Act
-        var result = await gateway.LoginWithIctuSsoAsync(new IctuSsoLoginRequest("google-id-token", "Pixel 8"));
+        var result = await gateway.LoginWithGoogleAsync(new GoogleLoginRequest("google-id-token", DeviceInfo: "Pixel 8"));
 
         // Assert
-        Assert.That(result, Is.Not.Null);
-        Assert.That(result.AccessToken, Is.EqualTo("sso-access-token"));
-        Assert.That(result.User.AuthProvider, Is.EqualTo("Google"));
+        Assert.Multiple(() =>
+        {
+            Assert.That(result, Is.Not.Null);
+            Assert.That(result.RequiresRegistration, Is.False);
+            Assert.That(result.Tokens!.AccessToken, Is.EqualTo("google-access-token"));
+            Assert.That(result.Tokens.User.AuthProvider, Is.EqualTo("Google"));
+        });
     }
 
     [Test]
-    public async Task LoginWithIctuSsoAsync_InvalidToken_ThrowsApiException()
+    public async Task LoginWithGoogleAsync_InvalidToken_ThrowsApiException()
     {
         // Arrange
         var handler = new MockHttpMessageHandler(req =>
@@ -341,7 +346,7 @@ public class HttpAuthGatewayTests
                 title = "Unauthorized",
                 status = 401,
                 detail = "Invalid Google ID token.",
-                errorCode = "INVALID_SSO_TOKEN"
+                errorCode = "INVALID_TOKEN"
             };
             return new HttpResponseMessage(HttpStatusCode.Unauthorized)
             {
@@ -354,10 +359,10 @@ public class HttpAuthGatewayTests
 
         // Act & Assert
         await Assert.ThatAsync(
-            async () => await gateway.LoginWithIctuSsoAsync(new IctuSsoLoginRequest("invalid-token", "Device")),
+            async () => await gateway.LoginWithGoogleAsync(new GoogleLoginRequest("invalid-token", DeviceInfo: "Device")),
             Throws.TypeOf<ApiException>()
                 .With.Property(nameof(ApiException.StatusCode)).EqualTo(HttpStatusCode.Unauthorized)
-                .And.Property(nameof(ApiException.ErrorCode)).EqualTo("INVALID_SSO_TOKEN"));
+                .And.Property(nameof(ApiException.ErrorCode)).EqualTo("INVALID_TOKEN"));
     }
 
     [Test]
@@ -489,5 +494,55 @@ public class HttpAuthGatewayTests
             async () => await gateway.GetCurrentUserProfileAsync("expired-or-missing-token"),
             Throws.TypeOf<ApiException>()
                 .With.Property(nameof(ApiException.StatusCode)).EqualTo(HttpStatusCode.Unauthorized));
+    }
+
+    [Test]
+    public async Task LoginWithGoogleAsync_RequiresRegistration_ReturnsPendingRegistrationPayload()
+    {
+        var payload = new GoogleLoginResultDto(
+            RequiresRegistration: true,
+            Tokens: null,
+            PendingRegistration: new GooglePendingRegistrationDto("user@gmail.com", "User Gmail", false, null));
+
+        Uri? capturedUri = null;
+        var handler = new MockHttpMessageHandler(req =>
+        {
+            capturedUri = req.RequestUri;
+            return new HttpResponseMessage(HttpStatusCode.OK)
+            {
+                Content = new StringContent(JsonSerializer.Serialize(payload), System.Text.Encoding.UTF8, "application/json")
+            };
+        });
+
+        var client = new HttpClient(handler) { BaseAddress = new Uri("http://localhost:5000") };
+        var gateway = new HttpAuthGateway(client);
+
+        var result = await gateway.LoginWithGoogleAsync(new GoogleLoginRequest("google-token-1"));
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(capturedUri?.AbsolutePath, Is.EqualTo("/api/auth/google"));
+            Assert.That(result.RequiresRegistration, Is.True);
+            Assert.That(result.PendingRegistration!.Email, Is.EqualTo("user@gmail.com"));
+        });
+    }
+
+    [Test]
+    public async Task LoginWithGoogleAsync_AdminForbidden_ThrowsApiExceptionWithForbiddenRole()
+    {
+        var problemJson = """{"status":403,"title":"Access Forbidden","detail":"Admin blocked","errorCode":"FORBIDDEN_ROLE"}""";
+        var handler = new MockHttpMessageHandler(_ => new HttpResponseMessage(HttpStatusCode.Forbidden)
+        {
+            Content = new StringContent(problemJson, System.Text.Encoding.UTF8, "application/problem+json")
+        });
+
+        var client = new HttpClient(handler) { BaseAddress = new Uri("http://localhost:5000") };
+        var gateway = new HttpAuthGateway(client);
+
+        await Assert.ThatAsync(
+            async () => await gateway.LoginWithGoogleAsync(new GoogleLoginRequest("admin-google-token")),
+            Throws.TypeOf<ApiException>()
+                .With.Property(nameof(ApiException.StatusCode)).EqualTo(HttpStatusCode.Forbidden)
+                .And.Property(nameof(ApiException.ErrorCode)).EqualTo("FORBIDDEN_ROLE"));
     }
 }

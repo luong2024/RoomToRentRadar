@@ -21,7 +21,7 @@ public class AuthControllerAndRbacTests
 {
     private IRegisterUserUseCase _registerUseCase = null!;
     private ILoginUserUseCase _loginUseCase = null!;
-    private ILoginWithIctuSsoUseCase _ssoUseCase = null!;
+    private ILoginWithGoogleUseCase _googleUseCase = null!;
     private IRefreshTokenUseCase _refreshUseCase = null!;
     private IRevokeTokenUseCase _revokeUseCase = null!;
     private IGetCurrentUserProfileUseCase _getProfileUseCase = null!;
@@ -33,7 +33,7 @@ public class AuthControllerAndRbacTests
     {
         _registerUseCase = Substitute.For<IRegisterUserUseCase>();
         _loginUseCase = Substitute.For<ILoginUserUseCase>();
-        _ssoUseCase = Substitute.For<ILoginWithIctuSsoUseCase>();
+        _googleUseCase = Substitute.For<ILoginWithGoogleUseCase>();
         _refreshUseCase = Substitute.For<IRefreshTokenUseCase>();
         _revokeUseCase = Substitute.For<IRevokeTokenUseCase>();
         _getProfileUseCase = Substitute.For<IGetCurrentUserProfileUseCase>();
@@ -42,7 +42,7 @@ public class AuthControllerAndRbacTests
         _controller = new AuthController(
             _registerUseCase,
             _loginUseCase,
-            _ssoUseCase,
+            _googleUseCase,
             _refreshUseCase,
             _revokeUseCase,
             _getProfileUseCase,
