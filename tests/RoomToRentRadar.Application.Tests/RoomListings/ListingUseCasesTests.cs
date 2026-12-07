@@ -17,6 +17,7 @@ public sealed class ListingUseCasesTests
     private FakeImageStorage _storage = null!;
     private FakeRoomListingRepository _listingRepository = null!;
     private FakeCacheInvalidator _cacheInvalidator = null!;
+    private ExtendedListingUseCasesTests.StubAdministrativeCatalog _catalog = null!;
     private UpdateListingUseCase _updateListing = null!;
 
     [SetUp]
@@ -26,13 +27,14 @@ public sealed class ListingUseCasesTests
         _storage = new FakeImageStorage();
         _listingRepository = new FakeRoomListingRepository();
         _cacheInvalidator = new FakeCacheInvalidator();
-        _updateListing = new UpdateListingUseCase(_repository, _storage, _listingRepository, _cacheInvalidator);
+        _catalog = new ExtendedListingUseCasesTests.StubAdministrativeCatalog();
+        _updateListing = new UpdateListingUseCase(_repository, _storage, _listingRepository, _cacheInvalidator, _catalog);
     }
 
     [Test]
     public async Task CreateListing_ValidRequest_SetsTrustedOwnerAndPendingReview()
     {
-        var result = await new CreateListingUseCase(_repository, _storage).ExecuteAsync(OwnerId, ValidRequest(3));
+        var result = await new CreateListingUseCase(_repository, _storage, _catalog).ExecuteAsync(OwnerId, ValidRequest(3));
         var created = await _repository.GetByIdAsync(result.ListingId);
 
         Assert.Multiple(() =>
@@ -49,7 +51,7 @@ public sealed class ListingUseCasesTests
     [Test]
     public async Task CreateListing_WithCoordinates_PersistsValidatedPairAndPendingStatus()
     {
-        var result = await new CreateListingUseCase(_repository, _storage).ExecuteAsync(
+        var result = await new CreateListingUseCase(_repository, _storage, _catalog).ExecuteAsync(
             OwnerId, ValidRequest(3) with { Latitude = 21.5944123456789, Longitude = 105.8482123456789 });
 
         var room = await _repository.GetByIdAsync(result.ListingId);
@@ -74,7 +76,7 @@ public sealed class ListingUseCasesTests
         var request = ValidRequest(3) with { Latitude = latitude, Longitude = longitude };
 
         var createError = Assert.ThrowsAsync<RequestValidationException>(
-            () => new CreateListingUseCase(_repository, _storage).ExecuteAsync(OwnerId, request));
+            () => new CreateListingUseCase(_repository, _storage, _catalog).ExecuteAsync(OwnerId, request));
         var updateError = Assert.ThrowsAsync<RequestValidationException>(
             () => _updateListing.ExecuteAsync(OwnerId, room.Id, request));
         var saved = await _repository.GetByIdAsync(room.Id);
@@ -110,7 +112,7 @@ public sealed class ListingUseCasesTests
     [Test]
     public async Task CreateListing_MoreThanThreePhotos_PersistsAllValidPhotos()
     {
-        var result = await new CreateListingUseCase(_repository, _storage).ExecuteAsync(OwnerId, ValidRequest(5));
+        var result = await new CreateListingUseCase(_repository, _storage, _catalog).ExecuteAsync(OwnerId, ValidRequest(5));
 
         Assert.That((await _repository.GetByIdAsync(result.ListingId))!.ImageUrls, Has.Count.EqualTo(5));
     }
@@ -121,7 +123,7 @@ public sealed class ListingUseCasesTests
         _storage.FailOnStoreCall = 2;
 
         Assert.ThrowsAsync<IOException>(async () =>
-            await new CreateListingUseCase(_repository, _storage).ExecuteAsync(OwnerId, ValidRequest(3)));
+            await new CreateListingUseCase(_repository, _storage, _catalog).ExecuteAsync(OwnerId, ValidRequest(3)));
 
         Assert.Multiple(() =>
         {
@@ -151,7 +153,7 @@ public sealed class ListingUseCasesTests
         };
 
         var exception = Assert.ThrowsAsync<RequestValidationException>(async () =>
-            await new CreateListingUseCase(_repository, _storage).ExecuteAsync(OwnerId, request));
+            await new CreateListingUseCase(_repository, _storage, _catalog).ExecuteAsync(OwnerId, request));
         Assert.That(exception!.Errors.ContainsKey(field), Is.True);
         Assert.That(_storage.StoredUrls, Is.Empty);
     }
@@ -162,7 +164,7 @@ public sealed class ListingUseCasesTests
     public void CreateListing_FewerThanThreePhotos_IsRejectedBeforeStorage(int count)
     {
         Assert.ThrowsAsync<RequestValidationException>(async () =>
-            await new CreateListingUseCase(_repository, _storage).ExecuteAsync(OwnerId, ValidRequest(count)));
+            await new CreateListingUseCase(_repository, _storage, _catalog).ExecuteAsync(OwnerId, ValidRequest(count)));
         Assert.That(_storage.StoredUrls, Is.Empty);
     }
 
@@ -170,7 +172,7 @@ public sealed class ListingUseCasesTests
     public void CreateListing_MoreThanTwentyPhotos_IsRejectedBeforeStorage()
     {
         Assert.ThrowsAsync<RequestValidationException>(async () =>
-            await new CreateListingUseCase(_repository, _storage).ExecuteAsync(OwnerId, ValidRequest(21)));
+            await new CreateListingUseCase(_repository, _storage, _catalog).ExecuteAsync(OwnerId, ValidRequest(21)));
         Assert.That(_storage.StoredUrls, Is.Empty);
     }
 

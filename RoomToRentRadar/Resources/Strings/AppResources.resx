@@ -176,6 +176,7 @@
   <data name="ListingSubmit_InvalidPhoto" xml:space="preserve"><value>A selected photo could not be read. Remove it and select it again.</value></data>
   <data name="ListingSubmit_LoadingTitle" xml:space="preserve"><value>Submitting listing...</value></data>
   <data name="ListingSubmit_LoadingSubtitle" xml:space="preserve"><value>Please wait while your listing and photos are uploaded.</value></data>
+  <data name="ListingSubmit_StopWaiting" xml:space="preserve"><value>Stop waiting</value></data>
   <data name="BottomNav_Explore" xml:space="preserve"><value>Explore</value></data>
   <data name="BottomNav_Favorites" xml:space="preserve"><value>Favorites</value></data>
   <data name="BottomNav_Map" xml:space="preserve"><value>Map</value></data>
