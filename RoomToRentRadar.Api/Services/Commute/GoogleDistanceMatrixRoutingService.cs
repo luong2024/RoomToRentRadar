@@ -27,22 +27,42 @@ public sealed class GoogleDistanceMatrixRoutingService(
             return null;
         }
 
+        // Gọi song song 3 chế độ để độ trễ ~ 1 lần timeout thay vì cộng dồn 3 lần.
+        var walkingTask = TryGetOptionalLegAsync(origin, destination, Walking, cancellationToken);
+        var transitTask = TryGetOptionalLegAsync(origin, destination, Transit, cancellationToken);
         var driving = await GetLegAsync(origin, destination, Driving, cancellationToken);
+        var walking = await walkingTask;
+        var transit = await transitTask;
+
         if (driving is null)
         {
             return null;
         }
 
-        var walking = await GetLegAsync(origin, destination, Walking, cancellationToken);
-        // Nhiều tuyến ở Thái Nguyên không có dữ liệu xe buýt => ước tính theo quãng đường lái xe.
-        var transit = await GetLegAsync(origin, destination, Transit, cancellationToken);
-
+        // Thiếu dữ liệu đi bộ / xe buýt (nhiều tuyến ở Thái Nguyên không có transit) => ước tính theo quãng đường lái xe.
         var roadKm = driving.Value.DistanceKm;
         return new RouteEstimate(
             Math.Round(roadKm, 2),
             driving.Value.Minutes,
             transit?.Minutes ?? TravelTimeEstimator.BusMinutes(roadKm),
             walking?.Minutes ?? TravelTimeEstimator.WalkMinutes(roadKm));
+    }
+
+    /// <summary>Chế độ phụ (đi bộ / xe buýt): lỗi mạng, HTTP hoặc timeout chỉ làm mất chế độ đó, không làm hỏng cả tuyến.</summary>
+    private async Task<(double DistanceKm, int Minutes)?> TryGetOptionalLegAsync(
+        GeoCoordinate origin,
+        GeoCoordinate destination,
+        string mode,
+        CancellationToken cancellationToken)
+    {
+        try
+        {
+            return await GetLegAsync(origin, destination, mode, cancellationToken);
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException || !cancellationToken.IsCancellationRequested)
+        {
+            return null;
+        }
     }
 
     private async Task<(double DistanceKm, int Minutes)?> GetLegAsync(

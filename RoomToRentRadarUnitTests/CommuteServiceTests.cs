@@ -67,6 +67,60 @@ public class CommuteServiceTests
     }
 
     [Fact]
+    public async Task GoogleRouting_CallsModesInParallel_AndEstimatesFailedOptionalModes()
+    {
+        var handler = new ModeHandler(mode => mode switch
+        {
+            "driving" => Json("""{"status":"OK","rows":[{"elements":[{"status":"OK","distance":{"value":3000},"duration":{"value":420}}]}]}"""),
+            "transit" => Json("""{"status":"OK","rows":[{"elements":[{"status":"ZERO_RESULTS"}]}]}"""),
+            _ => new HttpResponseMessage(System.Net.HttpStatusCode.InternalServerError)
+        });
+        var service = new GoogleDistanceMatrixRoutingService(
+            new HttpClient(handler),
+            Options.Create(new RoutingOptions { GoogleMapsApiKey = "test-key" }));
+
+        var route = await service.GetRouteAsync(new GeoCoordinate(21.59, 105.81), new GeoCoordinate(21.585, 105.8066));
+
+        handler.MaxConcurrent.Should().Be(3);
+        route.Should().Be(new RouteEstimate(
+            3,
+            7,
+            TravelTimeEstimator.BusMinutes(3),
+            TravelTimeEstimator.WalkMinutes(3)));
+    }
+
+    [Fact]
+    public async Task GoogleRouting_DrivingHasNoRoute_ReturnsNull()
+    {
+        var handler = new ModeHandler(_ => Json("""{"status":"OK","rows":[{"elements":[{"status":"NOT_FOUND"}]}]}"""));
+        var service = new GoogleDistanceMatrixRoutingService(
+            new HttpClient(handler),
+            Options.Create(new RoutingOptions { GoogleMapsApiKey = "test-key" }));
+
+        (await service.GetRouteAsync(new GeoCoordinate(21.59, 105.81), new GeoCoordinate(21.585, 105.8066)))
+            .Should().BeNull();
+    }
+
+    [Theory]
+    [InlineData(ListingModerationStatus.PendingReview, ListingAvailabilityStatus.PendingReview)]
+    [InlineData(ListingModerationStatus.Rejected, ListingAvailabilityStatus.Rejected)]
+    [InlineData(ListingModerationStatus.Approved, ListingAvailabilityStatus.Archived)]
+    public async Task GetEstimate_ListingNotPublic_ReturnsNull(string moderationStatus, string status)
+    {
+        var service = CreateService(new StubRoutingService(null), moderationStatus, status);
+
+        (await service.GetEstimateAsync(ListingId, null)).Should().BeNull();
+    }
+
+    [Fact]
+    public async Task GetEstimate_RentedButApprovedListing_StillReturnsEstimate()
+    {
+        var service = CreateService(new StubRoutingService(null), ListingModerationStatus.Approved, ListingAvailabilityStatus.Rented);
+
+        (await service.GetEstimateAsync(ListingId, null)).Should().NotBeNull();
+    }
+
+    [Fact]
     public async Task CachedRouting_CachesSuccessfulRouteOnly()
     {
         var inner = new StubRoutingService(new RouteEstimate(2.5, 6, 12, 30));
@@ -171,11 +225,19 @@ public class CommuteServiceTests
             CampusIds.Default, CampusIds.IctuDorm, CampusIds.TnuCenter, CampusIds.TuafMain);
     }
 
-    private static CommuteService CreateService(IRoutingService routing)
+    private static HttpResponseMessage Json(string body) =>
+        new(System.Net.HttpStatusCode.OK) { Content = new StringContent(body, System.Text.Encoding.UTF8, "application/json") };
+
+    private static CommuteService CreateService(
+        IRoutingService routing,
+        string moderationStatus = ListingModerationStatus.Approved,
+        string status = ListingAvailabilityStatus.Available)
     {
         var listing = new ListingDocument
         {
             Id = ListingId,
+            ModerationStatus = moderationStatus,
+            Status = status,
             Location = new GeoJsonPoint { Coordinates = [105.8100, 21.5900] }
         };
         return new CommuteService(
@@ -194,6 +256,42 @@ public class CommuteServiceTests
         {
             Calls++;
             return Error is null ? Task.FromResult(Result) : Task.FromException<RouteEstimate?>(Error);
+        }
+    }
+
+    /// <summary>Trả lời theo <c>mode</c>; giữ request tới khi đủ 3 request đồng thời (tối đa 2s) để đo việc gọi song song.</summary>
+    private sealed class ModeHandler(Func<string, HttpResponseMessage> respond) : HttpMessageHandler
+    {
+        private readonly TaskCompletionSource _allArrived = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        private readonly object _gate = new();
+        private int _inFlight;
+
+        public int MaxConcurrent { get; private set; }
+
+        protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
+        {
+            var inFlight = Interlocked.Increment(ref _inFlight);
+            lock (_gate)
+            {
+                MaxConcurrent = Math.Max(MaxConcurrent, inFlight);
+            }
+
+            if (inFlight >= 3)
+            {
+                _allArrived.TrySetResult();
+            }
+
+            try
+            {
+                await Task.WhenAny(_allArrived.Task, Task.Delay(TimeSpan.FromSeconds(2), cancellationToken));
+                var query = request.RequestUri!.Query;
+                var mode = new[] { "driving", "walking", "transit" }.First(m => query.Contains($"mode={m}", StringComparison.Ordinal));
+                return respond(mode);
+            }
+            finally
+            {
+                Interlocked.Decrement(ref _inFlight);
+            }
         }
     }
 

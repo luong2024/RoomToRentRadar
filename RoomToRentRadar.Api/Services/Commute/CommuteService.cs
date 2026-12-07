@@ -1,6 +1,7 @@
 using RoomToRentRadar.Api.Models;
 using RoomToRentRadar.Api.Repositories;
 using RoomToRentRadar.Api.Services.Landlord;
+using RoomToRentRadar.Api.Services.Mapping;
 using RoomToRentRadar.Shared.Dtos;
 
 namespace RoomToRentRadar.Api.Services.Commute;
@@ -8,7 +9,7 @@ namespace RoomToRentRadar.Api.Services.Commute;
 public interface ICommuteService
 {
     /// <summary>Thời gian di chuyển xe máy / xe buýt / đi bộ từ phòng tới campus.</summary>
-    /// <returns>null nếu không tìm thấy tin đăng.</returns>
+    /// <returns>null nếu không tìm thấy tin đăng hoặc tin không hiển thị công khai (chưa duyệt / đã xóa).</returns>
     /// <exception cref="RequestValidationException">campusId không hợp lệ hoặc tin chưa có tọa độ.</exception>
     Task<CommuteEstimateDto?> GetEstimateAsync(string listingId, string? campusId, CancellationToken cancellationToken = default);
 }
@@ -29,7 +30,7 @@ public sealed class CommuteService(
     {
         var campus = ResolveCampus(campusId);
         var listing = await listingRepository.GetByIdAsync(listingId, cancellationToken);
-        if (listing is null)
+        if (listing is null || !listing.IsDetailVisible())
         {
             return null;
         }
