@@ -5,7 +5,6 @@
              xmlns:common="clr-namespace:RoomToRentRadar.Pages.Controls.Common"
              xmlns:inputs="clr-namespace:RoomToRentRadar.Pages.Controls.Inputs"
              xmlns:fonts="clr-namespace:Fonts"
-             xmlns:loc="clr-namespace:RoomToRentRadar.Resources.Strings"
              x:Class="RoomToRentRadar.Pages.LoginPage"
              x:DataType="vm:LoginPageModel"
              Shell.NavBarIsVisible="False"
