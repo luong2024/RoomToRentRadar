@@ -28,3 +28,21 @@ They do not show the rooms described by the demo listings.
 | `bathroom-01` | Bathroom | https://www.pexels.com/photo/bathroom-interior-with-toilet-near-shower-6782566/ |
 | `bathroom-02` | Bathroom | https://www.pexels.com/photo/interior-of-modern-bathroom-with-shower-cabin-6436787/ |
 | `bathroom-03` | Bathroom | https://www.pexels.com/photo/bathtub-and-shower-cabin-in-light-bathroom-with-white-furniture-and-tiled-walls-6933779/ |
+
+## 360 demo panoramas
+
+Equirectangular room panoramas for the SCR-ROOM-03 viewer. Poly Haven releases these
+HDRIs under CC0 (no attribution required; listed for traceability). Downloaded as the
+tonemapped JPG, cropped to 2:1 where needed, resized to 2048x1024 (`medium`) and
+400x200 (`thumb`), and re-encoded without metadata.
+
+| File key | Group | Source |
+|---|---|---|
+| `boarding-pano-01` | BoardingRoom | https://polyhaven.com/a/artist_workshop |
+| `boarding-pano-02` | BoardingRoom | https://polyhaven.com/a/brown_photostudio_02 |
+| `dormitory-pano-01` | Dormitory | https://polyhaven.com/a/pine_attic |
+| `dormitory-pano-02` | Dormitory | https://polyhaven.com/a/brown_photostudio_05 |
+| `apartment-pano-01` | MiniApartment | https://polyhaven.com/a/lebombo |
+| `apartment-pano-02` | MiniApartment | https://polyhaven.com/a/brown_photostudio_01 |
+| `house-pano-01` | WholeHouse | https://polyhaven.com/a/hotel_room |
+| `house-pano-02` | WholeHouse | https://polyhaven.com/a/brown_photostudio_04 |
