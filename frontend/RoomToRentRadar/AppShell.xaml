@@ -7,6 +7,7 @@
     xmlns:home="clr-namespace:RoomToRentRadar.Features.Home"
     xmlns:auth="clr-namespace:RoomToRentRadar.Features.Auth"
     xmlns:rooms="clr-namespace:RoomToRentRadar.Features.Rooms"
+    xmlns:map="clr-namespace:RoomToRentRadar.Features.Map"
     Shell.FlyoutBehavior="Flyout"
     Title="RoomToRentRadar - ICTU">
 
@@ -34,6 +35,14 @@
         Route="room-list-menu"
         SemanticProperties.Description="Danh sách phòng trọ đã xác thực"
         SemanticProperties.Hint="Khám phá phòng trọ quanh ICTU"/>
+    <!-- T06.1: route "room-map-menu" (not "room-map") because "room-map" is registered in MapFeatureModule. -->
+    <ShellContent
+        Title="Bản đồ ICTU"
+        Icon="{StaticResource IconMap}"
+        ContentTemplate="{DataTemplate map:RoomMapPage}"
+        Route="room-map-menu"
+        SemanticProperties.Description="Bản đồ phòng trọ quanh ICTU"
+        SemanticProperties.Hint="Xem vị trí các phòng trọ trên bản đồ"/>
 
     <!-- [ZONE 1: LEAD DEV NGUYEN DANG QUANG - T09.1 PublishListingPage] -->
 

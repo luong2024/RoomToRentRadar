@@ -1,0 +1,106 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<ContentPage xmlns="http://schemas.microsoft.com/dotnet/2021/maui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2009/xaml"
+             xmlns:map="clr-namespace:RoomToRentRadar.Features.Map"
+             x:Class="RoomToRentRadar.Features.Map.RoomMapPage"
+             x:DataType="map:RoomMapPageModel"
+             Title="Bản đồ phòng trọ ICTU"
+             Shell.NavBarIsVisible="True">
+
+    <Grid RowDefinitions="Auto,*,Auto">
+
+        <!-- Top status bar -->
+        <Border Grid.Row="0"
+                Padding="12,8"
+                StrokeThickness="0"
+                BackgroundColor="{AppThemeBinding Light=#1565C0, Dark=#0D47A1}">
+            <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="8">
+                <Label Grid.Column="0"
+                       Text="{Binding StatusMessage}"
+                       TextColor="White"
+                       FontSize="13"
+                       VerticalOptions="Center"/>
+                <Button Grid.Column="1"
+                        Text="Về ICTU"
+                        Clicked="OnCenterIctuClicked"
+                        BackgroundColor="#1E88E5"
+                        TextColor="White"
+                        FontSize="12"
+                        Padding="10,4"
+                        MinimumHeightRequest="32"
+                        CornerRadius="6"
+                        SemanticProperties.Description="Đưa bản đồ về trung tâm ICTU"/>
+                <ActivityIndicator Grid.Column="2"
+                                   IsRunning="{Binding IsBusy}"
+                                   IsVisible="{Binding IsBusy}"
+                                   Color="White"
+                                   WidthRequest="20"
+                                   HeightRequest="20"/>
+            </Grid>
+        </Border>
+
+        <!-- Leaflet / OpenStreetMap WebView -->
+        <WebView Grid.Row="1"
+                 x:Name="MapWebView"
+                 Source="{Binding MapHtmlSource}"
+                 Navigating="OnMapWebViewNavigating"
+                 IsEnabled="True"/>
+
+        <!-- Error overlay -->
+        <Grid Grid.Row="1"
+              IsVisible="{Binding HasError}"
+              BackgroundColor="{AppThemeBinding Light=#F5F5F5, Dark=#1C1C1C}"
+              ZIndex="10">
+            <VerticalStackLayout VerticalOptions="Center"
+                                 HorizontalOptions="Center"
+                                 Spacing="12"
+                                 Padding="24">
+                <Label Text="🗺️"
+                       FontSize="56"
+                       HorizontalOptions="Center"/>
+                <Label Text="Không tải được bản đồ"
+                       FontSize="17"
+                       FontAttributes="Bold"
+                       HorizontalOptions="Center"/>
+                <Label Text="{Binding ErrorMessage}"
+                       FontSize="13"
+                       Opacity="0.7"
+                       HorizontalOptions="Center"
+                       HorizontalTextAlignment="Center"/>
+                <Button Text="Thử lại"
+                        Command="{Binding ReloadCommand}"
+                        BackgroundColor="#1565C0"
+                        TextColor="White"
+                        CornerRadius="8"
+                        Padding="24,10"
+                        HorizontalOptions="Center"/>
+            </VerticalStackLayout>
+        </Grid>
+
+        <!-- Bottom legend bar -->
+        <Border Grid.Row="2"
+                Padding="12,8"
+                StrokeThickness="0"
+                BackgroundColor="{AppThemeBinding Light=White, Dark=#1E1E1E}">
+            <HorizontalStackLayout Spacing="16" HorizontalOptions="Center">
+                <HorizontalStackLayout Spacing="4">
+                    <Label Text="🏫" FontSize="16"/>
+                    <Label Text="Trường ICTU"
+                           FontSize="12"
+                           VerticalOptions="Center"/>
+                </HorizontalStackLayout>
+                <HorizontalStackLayout Spacing="4">
+                    <Label Text="🏠" FontSize="16"/>
+                    <Label Text="Phòng trọ"
+                           FontSize="12"
+                           VerticalOptions="Center"/>
+                </HorizontalStackLayout>
+                <Label Text="{Binding RoomCountLabel}"
+                       FontSize="12"
+                       Opacity="0.6"
+                       VerticalOptions="Center"/>
+            </HorizontalStackLayout>
+        </Border>
+
+    </Grid>
+</ContentPage>
