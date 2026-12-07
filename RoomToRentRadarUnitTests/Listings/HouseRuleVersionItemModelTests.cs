@@ -1,6 +1,7 @@
 using System.Globalization;
 using RoomToRentRadar.Domain.Enums;
 using RoomToRentRadar.Ports.Contracts.Responses.Rooms;
+using RoomToRentRadar.Resources.Strings;
 using RoomToRentRadar.Services.Listings.Core;
 
 namespace RoomToRentRadarUnitTests.Listings;
@@ -67,6 +68,7 @@ public sealed class HouseRuleVersionItemModelTests
             var en = CultureInfo.GetCultureInfo("en-US");
             CultureInfo.CurrentCulture = en;
             CultureInfo.CurrentUICulture = en;
+            LocalizedStrings.Instance.SetCulture(en);
 
             var dto = new HouseRulesDto(
                 QuietHoursStart: null,
@@ -89,6 +91,7 @@ public sealed class HouseRuleVersionItemModelTests
             var vi = CultureInfo.GetCultureInfo("vi-VN");
             CultureInfo.CurrentCulture = vi;
             CultureInfo.CurrentUICulture = vi;
+            LocalizedStrings.Instance.SetCulture(vi);
 
             item.RefreshLocalizedText();
 
@@ -98,6 +101,7 @@ public sealed class HouseRuleVersionItemModelTests
         {
             CultureInfo.CurrentCulture = previousCulture;
             CultureInfo.CurrentUICulture = previousUiCulture;
+            LocalizedStrings.Instance.SetCulture(previousCulture);
         }
     }
 }
