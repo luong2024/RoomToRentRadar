@@ -502,7 +502,7 @@ public partial class CreateListingViewModel : ObservableObject, ISubmissionNavig
             return false;
         }
 
-        return IsSubmitting || _isPickingLocation;
+        return IsSubmitting;
     }
 
     [RelayCommand]

@@ -91,6 +91,7 @@ public class CreateListingViewModelTests
         {
             Assert.That(opens, Is.EqualTo(1));
             Assert.That(_viewModel.CanSubmit, Is.False);
+            Assert.That(_viewModel.ShouldBlockNavigation(), Is.False);
             Assert.That(_viewModel.HasError, Is.False);
         });
         _mockCreateListingService.VerifyNoOtherCalls();

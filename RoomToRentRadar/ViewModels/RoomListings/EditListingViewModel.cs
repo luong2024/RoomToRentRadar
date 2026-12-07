@@ -621,7 +621,7 @@ public partial class EditListingViewModel : ObservableObject, IQueryAttributable
             return false;
         }
 
-        return IsSubmitting || _isPickingLocation;
+        return IsSubmitting;
     }
 
     [RelayCommand(CanExecute = nameof(CanGoBack))]
