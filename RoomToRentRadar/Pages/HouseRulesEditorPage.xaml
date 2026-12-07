@@ -13,6 +13,11 @@
              Shell.TabBarIsVisible="False"
              BackgroundColor="{AppThemeBinding Light={StaticResource SurfaceCanvasLight}, Dark={StaticResource SurfaceCanvasDark}}">
 
+    <ContentPage.Resources>
+        <!-- WCAG AA lightened danger text for small error labels on SurfaceCardDark (ui-ux-spec.md §3.1.1) -->
+        <Color x:Key="HouseRulesDangerTextDark">#F87171</Color>
+    </ContentPage.Resources>
+
     <!-- SCR-LL-03: House rules editor with versioning (US11 AC3, UC-34, BR-HR-01..02, US15) -->
     <Grid RowDefinitions="Auto, *, Auto">
 
@@ -55,8 +60,8 @@
                     BackgroundColor="{AppThemeBinding Light={StaticResource ActionAccentSubtleLight}, Dark={StaticResource ActionAccentSubtleDark}}">
                 <Label Text="{Binding CurrentVersionBadgeText}"
                        FontFamily="{StaticResource FontFamilySemibold}"
-                       FontSize="12"
-                       TextColor="{AppThemeBinding Light={StaticResource ActionAccentLight}, Dark={StaticResource ActionAccentDark}}" />
+                       FontSize="{StaticResource FontSizeCaption}"
+                       TextColor="{AppThemeBinding Light={StaticResource TextBrandLight}, Dark={StaticResource ActionAccentDark}}" />
             </Border>
         </Grid>
 
@@ -66,23 +71,18 @@
                  HeightRequest="1"
                  Color="{AppThemeBinding Light={StaticResource BorderSubtleLight}, Dark={StaticResource BorderSubtleDark}}" />
 
-        <!-- 2. MAIN CONTENT (Loading / Empty / Error / Offline / Content) -->
+        <!-- 2. MAIN CONTENT (Loading / Error / Offline / Content; StateView already hosts OfflineBannerView) -->
         <feedback:StateView Grid.Row="1"
                             State="{Binding State}"
                             HasContent="{Binding HasContent}"
                             ErrorMessage="{Binding ErrorMessage}"
-                            RetryCommand="{Binding RetryCommand}"
-                            EmptyGlyph="{x:Static fonts:FluentUI.history_24_regular}"
-                            EmptyTitle="{loc:LocalizedStrings Key=HouseRulesEditor_Empty_Title}"
-                            EmptyMessage="{loc:LocalizedStrings Key=HouseRulesEditor_Empty_Message}">
+                            RetryCommand="{Binding RetryCommand}">
 
             <ScrollView>
                 <VerticalStackLayout Padding="16,16,16,24"
                                      Spacing="14"
                                      MaximumWidthRequest="640"
                                      HorizontalOptions="Fill">
-
-                    <feedback:OfflineBannerView IsVisible="{Binding IsOffline}" />
 
                     <Label Text="{loc:LocalizedStrings Key=HouseRulesEditor_Subtitle}"
                            Style="{StaticResource TextCaption}"
@@ -207,17 +207,26 @@
                                 </BindableLayout.ItemTemplate>
                             </FlexLayout>
 
-                            <Editor Text="{Binding GuestPolicyNote}"
-                                    Placeholder="{loc:LocalizedStrings Key=HouseRulesEditor_GuestNote_Placeholder}"
-                                    AutoSize="TextChanges"
-                                    MinimumHeightRequest="64"
-                                    MaxLength="250" />
+                            <Border StrokeShape="RoundRectangle 10"
+                                    StrokeThickness="1"
+                                    Padding="10,6"
+                                    Stroke="{AppThemeBinding Light={StaticResource BorderInputLight}, Dark={StaticResource BorderInputDark}}"
+                                    BackgroundColor="{AppThemeBinding Light={StaticResource SurfaceCanvasLight}, Dark={StaticResource SurfaceElevatedDark}}">
+                                <Editor Text="{Binding GuestPolicyNote}"
+                                        Placeholder="{loc:LocalizedStrings Key=HouseRulesEditor_GuestNote_Placeholder}"
+                                        PlaceholderColor="{AppThemeBinding Light={StaticResource TextPlaceholderLight}, Dark={StaticResource TextPlaceholderDark}}"
+                                        TextColor="{AppThemeBinding Light={StaticResource TextPrimaryLight}, Dark={StaticResource TextPrimaryDark}}"
+                                        BackgroundColor="Transparent"
+                                        AutoSize="TextChanges"
+                                        MinimumHeightRequest="64"
+                                        MaxLength="250" />
+                            </Border>
                             <Grid ColumnDefinitions="*, Auto">
                                 <Label Grid.Column="0"
                                        Text="{Binding GuestPolicyNoteError}"
                                        IsVisible="{Binding HasGuestPolicyNoteError}"
                                        Style="{StaticResource TextCaption}"
-                                       TextColor="{AppThemeBinding Light={StaticResource StatusDangerLight}, Dark={StaticResource StatusDangerDark}}" />
+                                       TextColor="{AppThemeBinding Light={StaticResource StatusDangerLight}, Dark={StaticResource HouseRulesDangerTextDark}}" />
                                 <Label Grid.Column="1"
                                        Text="{Binding GuestPolicyNoteCounter}"
                                        Style="{StaticResource TextCaption}" />
@@ -286,17 +295,26 @@
                                         VerticalOptions="Center" />
                             </Grid>
 
-                            <Editor Text="{Binding ParkingRules}"
-                                    Placeholder="{loc:LocalizedStrings Key=HouseRulesEditor_ParkingRules_Placeholder}"
-                                    AutoSize="TextChanges"
-                                    MinimumHeightRequest="64"
-                                    MaxLength="350" />
+                            <Border StrokeShape="RoundRectangle 10"
+                                    StrokeThickness="1"
+                                    Padding="10,6"
+                                    Stroke="{AppThemeBinding Light={StaticResource BorderInputLight}, Dark={StaticResource BorderInputDark}}"
+                                    BackgroundColor="{AppThemeBinding Light={StaticResource SurfaceCanvasLight}, Dark={StaticResource SurfaceElevatedDark}}">
+                                <Editor Text="{Binding ParkingRules}"
+                                        Placeholder="{loc:LocalizedStrings Key=HouseRulesEditor_ParkingRules_Placeholder}"
+                                        PlaceholderColor="{AppThemeBinding Light={StaticResource TextPlaceholderLight}, Dark={StaticResource TextPlaceholderDark}}"
+                                        TextColor="{AppThemeBinding Light={StaticResource TextPrimaryLight}, Dark={StaticResource TextPrimaryDark}}"
+                                        BackgroundColor="Transparent"
+                                        AutoSize="TextChanges"
+                                        MinimumHeightRequest="64"
+                                        MaxLength="350" />
+                            </Border>
                             <Grid ColumnDefinitions="*, Auto">
                                 <Label Grid.Column="0"
                                        Text="{Binding ParkingRulesError}"
                                        IsVisible="{Binding HasParkingRulesError}"
                                        Style="{StaticResource TextCaption}"
-                                       TextColor="{AppThemeBinding Light={StaticResource StatusDangerLight}, Dark={StaticResource StatusDangerDark}}" />
+                                       TextColor="{AppThemeBinding Light={StaticResource StatusDangerLight}, Dark={StaticResource HouseRulesDangerTextDark}}" />
                                 <Label Grid.Column="1"
                                        Text="{Binding ParkingRulesCounter}"
                                        Style="{StaticResource TextCaption}" />
@@ -338,17 +356,26 @@
                         <VerticalStackLayout Spacing="8">
                             <Label Text="{loc:LocalizedStrings Key=HouseRulesEditor_OtherRules_Title}"
                                    Style="{StaticResource TextH3}" />
-                            <Editor Text="{Binding OtherRules}"
-                                    Placeholder="{loc:LocalizedStrings Key=HouseRulesEditor_OtherRules_Placeholder}"
-                                    AutoSize="TextChanges"
-                                    MinimumHeightRequest="88"
-                                    MaxLength="1050" />
+                            <Border StrokeShape="RoundRectangle 10"
+                                    StrokeThickness="1"
+                                    Padding="10,6"
+                                    Stroke="{AppThemeBinding Light={StaticResource BorderInputLight}, Dark={StaticResource BorderInputDark}}"
+                                    BackgroundColor="{AppThemeBinding Light={StaticResource SurfaceCanvasLight}, Dark={StaticResource SurfaceElevatedDark}}">
+                                <Editor Text="{Binding OtherRules}"
+                                        Placeholder="{loc:LocalizedStrings Key=HouseRulesEditor_OtherRules_Placeholder}"
+                                        PlaceholderColor="{AppThemeBinding Light={StaticResource TextPlaceholderLight}, Dark={StaticResource TextPlaceholderDark}}"
+                                        TextColor="{AppThemeBinding Light={StaticResource TextPrimaryLight}, Dark={StaticResource TextPrimaryDark}}"
+                                        BackgroundColor="Transparent"
+                                        AutoSize="TextChanges"
+                                        MinimumHeightRequest="88"
+                                        MaxLength="1050" />
+                            </Border>
                             <Grid ColumnDefinitions="*, Auto">
                                 <Label Grid.Column="0"
                                        Text="{Binding OtherRulesError}"
                                        IsVisible="{Binding HasOtherRulesError}"
                                        Style="{StaticResource TextCaption}"
-                                       TextColor="{AppThemeBinding Light={StaticResource StatusDangerLight}, Dark={StaticResource StatusDangerDark}}" />
+                                       TextColor="{AppThemeBinding Light={StaticResource StatusDangerLight}, Dark={StaticResource HouseRulesDangerTextDark}}" />
                                 <Label Grid.Column="1"
                                        Text="{Binding OtherRulesCounter}"
                                        Style="{StaticResource TextCaption}" />
@@ -360,13 +387,13 @@
                     <Label Text="{Binding SaveErrorMessage}"
                            IsVisible="{Binding HasSaveError}"
                            Style="{StaticResource TextBodyMedium}"
-                           TextColor="{AppThemeBinding Light={StaticResource StatusDangerLight}, Dark={StaticResource StatusDangerDark}}"
+                           TextColor="{AppThemeBinding Light={StaticResource StatusDangerLight}, Dark={StaticResource HouseRulesDangerTextDark}}"
                            LineBreakMode="WordWrap" />
 
                     <Label Text="{Binding SaveSuccessMessage}"
                            IsVisible="{Binding HasSaveSuccess}"
                            Style="{StaticResource TextBodyMedium}"
-                           TextColor="{AppThemeBinding Light={StaticResource StatusSuccessLight}, Dark={StaticResource StatusSuccessDark}}"
+                           TextColor="{AppThemeBinding Light={StaticResource StatusSuccessTextLight}, Dark={StaticResource StatusSuccessDark}}"
                            LineBreakMode="WordWrap" />
 
                     <!-- Version History (BR-HR-02) -->
@@ -389,7 +416,7 @@
                             </HorizontalStackLayout>
 
                             <Label Text="{loc:LocalizedStrings Key=HouseRulesEditor_History_Empty}"
-                                   IsVisible="{Binding HasVersions, Converter={StaticResource InvertedBoolConverter}}"
+                                   IsVisible="{Binding HasNoVersions}"
                                    Style="{StaticResource TextCaption}"
                                    LineBreakMode="WordWrap" />
 
@@ -412,8 +439,8 @@
                                                             BackgroundColor="{AppThemeBinding Light={StaticResource ActionAccentSubtleLight}, Dark={StaticResource ActionAccentSubtleDark}}">
                                                         <Label Text="{Binding VersionBadgeText}"
                                                                FontFamily="{StaticResource FontFamilySemibold}"
-                                                               FontSize="12"
-                                                               TextColor="{AppThemeBinding Light={StaticResource ActionAccentLight}, Dark={StaticResource ActionAccentDark}}" />
+                                                               FontSize="{StaticResource FontSizeCaption}"
+                                                               TextColor="{AppThemeBinding Light={StaticResource TextBrandLight}, Dark={StaticResource ActionAccentDark}}" />
                                                     </Border>
                                                     <Label Grid.Column="1"
                                                            Text="{Binding UpdatedAtText}"
@@ -435,8 +462,9 @@
             </ScrollView>
         </feedback:StateView>
 
-        <!-- 3. STICKY SAVE BAR -->
+        <!-- 3. STICKY SAVE BAR (hidden during Loading/Error so stale default form cannot overwrite rules) -->
         <Border Grid.Row="2"
+                IsVisible="{Binding IsSaveBarVisible}"
                 Padding="16,12"
                 StrokeThickness="0"
                 BackgroundColor="{AppThemeBinding Light={StaticResource SurfaceCardLight}, Dark={StaticResource SurfaceCardDark}}">
