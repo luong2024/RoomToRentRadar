@@ -41,10 +41,11 @@
                        TextColor="{AppThemeBinding Light={StaticResource TextBrandLight}, Dark={StaticResource TextBrandDark}}"
                        HorizontalTextAlignment="Center" />
 
-                <Label Text="ICTU student rental search and connection radar"
+                <Label Text="{Binding TaglineText}"
                        Style="{StaticResource TextBodyMedium}"
-                       TextColor="{AppThemeBinding Light={StaticResource TextMutedLight}, Dark={StaticResource TextMutedDark}}"
-                       HorizontalTextAlignment="Center" />
+                       TextColor="{AppThemeBinding Light={StaticResource TextSecondaryLight}, Dark={StaticResource TextSecondaryDark}}"
+                       HorizontalTextAlignment="Center"
+                       LineBreakMode="WordWrap" />
             </VerticalStackLayout>
 
             <!-- 2. Main Login Form Container -->
@@ -56,7 +57,7 @@
                     Shadow="{StaticResource Elevation2Shadow}">
 
                 <VerticalStackLayout Spacing="16">
-                    <Label Text="Sign In"
+                    <Label Text="{Binding SignInTitleText}"
                            Style="{StaticResource TextH2}"
                            HorizontalTextAlignment="Center" />
 
@@ -103,44 +104,23 @@
                     </Grid>
 
                     <!-- Email Input -->
-                    <inputs:ValidatedEntry LabelText="Email Address *"
-                                           Placeholder="student@ictu.edu.vn or personal email"
+                    <inputs:ValidatedEntry LabelText="{Binding EmailLabelText}"
+                                           Placeholder="{Binding EmailPlaceholderText}"
                                            Text="{Binding Email, Mode=TwoWay}"
                                            ErrorMessage="{Binding EmailError}"
-                                           Keyboard="Email" />
+                                           Keyboard="Email"
+                                           ReturnType="Next" />
 
                     <!-- Password Input -->
-                    <inputs:ValidatedEntry LabelText="Password *"
-                                           Placeholder="••••••••"
+                    <inputs:ValidatedEntry LabelText="{Binding PasswordLabelText}"
+                                           Placeholder="{Binding PasswordPlaceholderText}"
                                            IsPassword="True"
                                            Text="{Binding Password, Mode=TwoWay}"
-                                           ErrorMessage="{Binding PasswordError}" />
+                                           ErrorMessage="{Binding PasswordError}"
+                                           ReturnType="Done" />
 
-                    <!-- Remember Me & Forgot Password Row -->
-                    <Grid ColumnDefinitions="*, Auto" VerticalOptions="Center">
-                        <HorizontalStackLayout Grid.Column="0" Spacing="8" VerticalOptions="Center">
-                            <CheckBox IsChecked="{Binding IsRememberMe, Mode=TwoWay}"
-                                      Color="{StaticResource ActionPrimaryLight}"
-                                      VerticalOptions="Center"
-                                      SemanticProperties.Description="Remember me on this device"
-                                      SemanticProperties.Hint="Keeps your session active on this device" />
-                            <Label Text="Remember me"
-                                   Style="{StaticResource TextCaption}"
-                                   VerticalTextAlignment="Center" />
-                        </HorizontalStackLayout>
-
-                        <Button Grid.Column="1"
-                                Text="Forgot password?"
-                                Style="{StaticResource GhostButton}"
-                                FontSize="12"
-                                HeightRequest="32"
-                                Padding="4,0"
-                                Command="{Binding ForgotPasswordCommand}"
-                                VerticalOptions="Center" />
-                    </Grid>
-
-                    <!-- Primary Submit Button -->
-                    <common:RadaButton Text="Sign In"
+                    <!-- Primary Submit Button (Forgot password hidden per SCR-AUTH-01 & prd.md §5.2) -->
+                    <common:RadaButton Text="{Binding SignInButtonText}"
                                        Variant="Primary"
                                        IsLoading="{Binding IsBusy}"
                                        Command="{Binding LoginCommand}"
@@ -154,7 +134,7 @@
             <HorizontalStackLayout HorizontalOptions="Center" Spacing="4" Margin="0,0,0,12">
                 <Label Text="{Binding DontHaveAccountText}"
                        Style="{StaticResource TextBodyMedium}"
-                       TextColor="{AppThemeBinding Light={StaticResource TextMutedLight}, Dark={StaticResource TextMutedDark}}"
+                       TextColor="{AppThemeBinding Light={StaticResource TextSecondaryLight}, Dark={StaticResource TextSecondaryDark}}"
                        VerticalTextAlignment="Center" />
 
                 <Button Text="{Binding SignUpNowText}"
@@ -162,8 +142,9 @@
                         Command="{Binding NavigateToRegisterCommand}"
                         FontFamily="{StaticResource FontFamilySemibold}"
                         FontSize="{StaticResource FontSizeBodyMedium}"
-                        Padding="4,0"
-                        HeightRequest="36"
+                        Padding="8,0"
+                        MinimumHeightRequest="48"
+                        HeightRequest="48"
                         VerticalOptions="Center" />
             </HorizontalStackLayout>
 

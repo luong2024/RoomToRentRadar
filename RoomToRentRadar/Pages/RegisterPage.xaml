@@ -14,9 +14,9 @@
     <Grid RowDefinitions="Auto, *">
         <!-- 1. Page Header -->
         <common:PageHeaderBar Grid.Row="0"
-                               Title="Create Account"
-                               CanGoBack="True"
-                               BackCommand="{Binding NavigateToLoginCommand}" />
+                              Title="{Binding TitleText}"
+                              CanGoBack="True"
+                              BackCommand="{Binding NavigateToLoginCommand}" />
 
         <!-- 2. Form Scroll Area -->
         <ScrollView Grid.Row="1" Padding="{StaticResource ScreenMargin}">
@@ -27,11 +27,11 @@
                         StrokeThickness="1"
                         Stroke="{AppThemeBinding Light={StaticResource BorderSubtleLight}, Dark={StaticResource BorderSubtleDark}}"
                         BackgroundColor="{AppThemeBinding Light={StaticResource SurfaceSubtleLight}, Dark={StaticResource SurfaceSubtleDark}}"
-                        Padding="12,10"
+                        Padding="12,6"
                         Margin="0,8,0,0">
                     <Grid ColumnDefinitions="*, Auto" VerticalOptions="Center">
                         <HorizontalStackLayout Grid.Column="0" Spacing="8" VerticalOptions="Center">
-                            <Label Text="Role:"
+                            <Label Text="{Binding RoleLabelText}"
                                    Style="{StaticResource TextCaption}"
                                    VerticalTextAlignment="Center" />
                             <common:RadaBadge Type="Custom"
@@ -41,11 +41,12 @@
                         </HorizontalStackLayout>
 
                         <Button Grid.Column="1"
-                                Text="Switch role"
+                                Text="{Binding SwitchRoleText}"
                                 Style="{StaticResource GhostButton}"
-                                FontSize="12"
-                                HeightRequest="32"
-                                Padding="8,0"
+                                FontSize="13"
+                                MinimumHeightRequest="48"
+                                HeightRequest="48"
+                                Padding="10,0"
                                 Command="{Binding SwitchRoleCommand}"
                                 VerticalOptions="Center" />
                     </Grid>
@@ -61,108 +62,242 @@
 
                     <VerticalStackLayout Spacing="14">
 
-                        <!-- General Error Alert Banner -->
+                        <!-- General Error Alert Banner (token-compliant, wrapping Grid) -->
                         <Border StrokeShape="RoundRectangle 8"
                                 StrokeThickness="1"
-                                Stroke="{StaticResource StatusDangerLight}"
-                                BackgroundColor="#15DC2626"
+                                Stroke="{AppThemeBinding Light={StaticResource StatusDangerLight}, Dark={StaticResource StatusDangerDark}}"
+                                BackgroundColor="{AppThemeBinding Light={StaticResource StatusDangerSubtleLight}, Dark={StaticResource StatusDangerSubtleDark}}"
                                 Padding="12,10"
                                 IsVisible="{Binding HasGeneralError}">
-                            <HorizontalStackLayout Spacing="8" VerticalOptions="Center">
-                                <Image WidthRequest="16" HeightRequest="16" VerticalOptions="Center">
+                            <Grid ColumnDefinitions="Auto, *" ColumnSpacing="8" VerticalOptions="Center">
+                                <Image Grid.Column="0" WidthRequest="16" HeightRequest="16" VerticalOptions="Start" Margin="0,2,0,0">
                                     <Image.Source>
                                         <FontImageSource Glyph="{x:Static fonts:FluentUI.warning_20_regular}"
                                                          FontFamily="{x:Static fonts:FluentUI.FontFamily}"
-                                                         Color="{StaticResource StatusDangerLight}"
+                                                         Color="{AppThemeBinding Light={StaticResource StatusDangerLight}, Dark={StaticResource StatusDangerDark}}"
                                                          Size="16" />
                                     </Image.Source>
                                 </Image>
-                                <Label Text="{Binding GeneralError}"
+                                <Label Grid.Column="1"
+                                       Text="{Binding GeneralError}"
                                        Style="{StaticResource TextCaption}"
-                                       TextColor="{StaticResource StatusDangerLight}"
+                                       TextColor="{AppThemeBinding Light={StaticResource StatusDangerLight}, Dark={StaticResource StatusDangerDark}}"
                                        VerticalTextAlignment="Center"
                                        LineBreakMode="WordWrap" />
-                            </HorizontalStackLayout>
+                            </Grid>
                         </Border>
 
                         <!-- Full Name Input -->
-                        <inputs:ValidatedEntry LabelText="Full Name *"
-                                               Placeholder="John Doe"
+                        <inputs:ValidatedEntry LabelText="{Binding FullNameLabelText}"
+                                               Placeholder="{Binding FullNamePlaceholderText}"
                                                Text="{Binding FullName, Mode=TwoWay}"
-                                               ErrorMessage="{Binding FullNameError}" />
+                                               ErrorMessage="{Binding FullNameError}"
+                                               ReturnType="Next" />
 
                         <!-- Email Input -->
-                        <inputs:ValidatedEntry LabelText="Email Address *"
-                                               Placeholder="student@ictu.edu.vn"
+                        <inputs:ValidatedEntry LabelText="{Binding EmailLabelText}"
+                                               Placeholder="{Binding EmailPlaceholderText}"
                                                Text="{Binding Email, Mode=TwoWay}"
                                                ErrorMessage="{Binding EmailError}"
-                                               Keyboard="Email" />
+                                               Keyboard="Email"
+                                               ReturnType="Next" />
 
                         <!-- Student Code Input (Visible only if Student, Optional per BR-AUTH-04) -->
-                        <inputs:ValidatedEntry LabelText="Student ID (Optional)"
-                                               Placeholder="e.g. DTC19..."
+                        <inputs:ValidatedEntry LabelText="{Binding StudentCodeLabelText}"
+                                               Placeholder="{Binding StudentCodePlaceholderText}"
                                                Text="{Binding StudentCode, Mode=TwoWay}"
                                                ErrorMessage="{Binding StudentCodeError}"
+                                               ReturnType="Next"
                                                IsVisible="{Binding IsStudent}" />
 
-                        <!-- Phone Number Input (Required for Landlord) -->
-                        <inputs:ValidatedEntry LabelText="Phone Number *"
-                                               Placeholder="0912345678 or +84912345678"
+                        <!-- Phone Number Input (Required for Landlord, BR-AUTH-03) -->
+                        <inputs:ValidatedEntry LabelText="{Binding PhoneLabelText}"
+                                               Placeholder="{Binding PhonePlaceholderText}"
                                                Text="{Binding PhoneNumber, Mode=TwoWay}"
                                                ErrorMessage="{Binding PhoneNumberError}"
                                                Keyboard="Telephone"
+                                               ReturnType="Next"
                                                IsVisible="{Binding IsLandlord}" />
 
+                        <!-- Landlord Verification Notice (SCR-AUTH-02) -->
+                        <Border StrokeShape="RoundRectangle 8"
+                                StrokeThickness="1"
+                                Stroke="{AppThemeBinding Light={StaticResource StatusWarningLight}, Dark={StaticResource StatusWarningDark}}"
+                                BackgroundColor="{AppThemeBinding Light={StaticResource StatusWarningSubtleLight}, Dark={StaticResource StatusWarningSubtleDark}}"
+                                Padding="12,10"
+                                IsVisible="{Binding IsLandlord}">
+                            <Label Text="{Binding LandlordHintText}"
+                                   Style="{StaticResource TextCaption}"
+                                   TextColor="{AppThemeBinding Light={StaticResource StatusWarningTextLight}, Dark={StaticResource StatusWarningDark}}"
+                                   LineBreakMode="WordWrap" />
+                        </Border>
+
                         <!-- Password Input (BR-AUTH-05: 8-128 chars, upper, lower, digit) -->
-                        <inputs:ValidatedEntry LabelText="Password *"
-                                               Placeholder="8–128 characters (upper, lower, digit)"
+                        <inputs:ValidatedEntry LabelText="{Binding PasswordLabelText}"
+                                               Placeholder="{Binding PasswordPlaceholderText}"
                                                IsPassword="True"
                                                Text="{Binding Password, Mode=TwoWay}"
-                                               ErrorMessage="{Binding PasswordError}" />
+                                               ErrorMessage="{Binding PasswordError}"
+                                               ReturnType="Next" />
+
+                        <!-- Live Password Rules Checklist (SCR-AUTH-02 / BR-AUTH-05) -->
+                        <VerticalStackLayout Spacing="4" Margin="2,-4,0,2">
+                            <HorizontalStackLayout Spacing="6">
+                                <Label FontFamily="{x:Static fonts:FluentUI.FontFamily}"
+                                       FontSize="14"
+                                       Text="{x:Static fonts:FluentUI.circle_16_regular}"
+                                       TextColor="{AppThemeBinding Light={StaticResource TextMutedLight}, Dark={StaticResource TextMutedDark}}"
+                                       VerticalTextAlignment="Center">
+                                    <Label.Triggers>
+                                        <DataTrigger TargetType="Label" Binding="{Binding HasPasswordMinLength}" Value="True">
+                                            <Setter Property="Text" Value="{x:Static fonts:FluentUI.checkmark_circle_16_regular}" />
+                                            <Setter Property="TextColor" Value="{AppThemeBinding Light={StaticResource StatusSuccessLight}, Dark={StaticResource StatusSuccessDark}}" />
+                                        </DataTrigger>
+                                    </Label.Triggers>
+                                </Label>
+                                <Label Text="{Binding PasswordRuleLengthText}"
+                                       Style="{StaticResource TextCaption}"
+                                       TextColor="{AppThemeBinding Light={StaticResource TextSecondaryLight}, Dark={StaticResource TextSecondaryDark}}"
+                                       VerticalTextAlignment="Center" />
+                            </HorizontalStackLayout>
+
+                            <HorizontalStackLayout Spacing="6">
+                                <Label FontFamily="{x:Static fonts:FluentUI.FontFamily}"
+                                       FontSize="14"
+                                       Text="{x:Static fonts:FluentUI.circle_16_regular}"
+                                       TextColor="{AppThemeBinding Light={StaticResource TextMutedLight}, Dark={StaticResource TextMutedDark}}"
+                                       VerticalTextAlignment="Center">
+                                    <Label.Triggers>
+                                        <DataTrigger TargetType="Label" Binding="{Binding HasPasswordUpper}" Value="True">
+                                            <Setter Property="Text" Value="{x:Static fonts:FluentUI.checkmark_circle_16_regular}" />
+                                            <Setter Property="TextColor" Value="{AppThemeBinding Light={StaticResource StatusSuccessLight}, Dark={StaticResource StatusSuccessDark}}" />
+                                        </DataTrigger>
+                                    </Label.Triggers>
+                                </Label>
+                                <Label Text="{Binding PasswordRuleUpperText}"
+                                       Style="{StaticResource TextCaption}"
+                                       TextColor="{AppThemeBinding Light={StaticResource TextSecondaryLight}, Dark={StaticResource TextSecondaryDark}}"
+                                       VerticalTextAlignment="Center" />
+                            </HorizontalStackLayout>
+
+                            <HorizontalStackLayout Spacing="6">
+                                <Label FontFamily="{x:Static fonts:FluentUI.FontFamily}"
+                                       FontSize="14"
+                                       Text="{x:Static fonts:FluentUI.circle_16_regular}"
+                                       TextColor="{AppThemeBinding Light={StaticResource TextMutedLight}, Dark={StaticResource TextMutedDark}}"
+                                       VerticalTextAlignment="Center">
+                                    <Label.Triggers>
+                                        <DataTrigger TargetType="Label" Binding="{Binding HasPasswordLower}" Value="True">
+                                            <Setter Property="Text" Value="{x:Static fonts:FluentUI.checkmark_circle_16_regular}" />
+                                            <Setter Property="TextColor" Value="{AppThemeBinding Light={StaticResource StatusSuccessLight}, Dark={StaticResource StatusSuccessDark}}" />
+                                        </DataTrigger>
+                                    </Label.Triggers>
+                                </Label>
+                                <Label Text="{Binding PasswordRuleLowerText}"
+                                       Style="{StaticResource TextCaption}"
+                                       TextColor="{AppThemeBinding Light={StaticResource TextSecondaryLight}, Dark={StaticResource TextSecondaryDark}}"
+                                       VerticalTextAlignment="Center" />
+                            </HorizontalStackLayout>
+
+                            <HorizontalStackLayout Spacing="6">
+                                <Label FontFamily="{x:Static fonts:FluentUI.FontFamily}"
+                                       FontSize="14"
+                                       Text="{x:Static fonts:FluentUI.circle_16_regular}"
+                                       TextColor="{AppThemeBinding Light={StaticResource TextMutedLight}, Dark={StaticResource TextMutedDark}}"
+                                       VerticalTextAlignment="Center">
+                                    <Label.Triggers>
+                                        <DataTrigger TargetType="Label" Binding="{Binding HasPasswordDigit}" Value="True">
+                                            <Setter Property="Text" Value="{x:Static fonts:FluentUI.checkmark_circle_16_regular}" />
+                                            <Setter Property="TextColor" Value="{AppThemeBinding Light={StaticResource StatusSuccessLight}, Dark={StaticResource StatusSuccessDark}}" />
+                                        </DataTrigger>
+                                    </Label.Triggers>
+                                </Label>
+                                <Label Text="{Binding PasswordRuleDigitText}"
+                                       Style="{StaticResource TextCaption}"
+                                       TextColor="{AppThemeBinding Light={StaticResource TextSecondaryLight}, Dark={StaticResource TextSecondaryDark}}"
+                                       VerticalTextAlignment="Center" />
+                            </HorizontalStackLayout>
+                        </VerticalStackLayout>
 
                         <!-- Confirm Password Input -->
-                        <inputs:ValidatedEntry LabelText="Confirm Password *"
-                                               Placeholder="Re-enter your password"
+                        <inputs:ValidatedEntry LabelText="{Binding ConfirmPasswordLabelText}"
+                                               Placeholder="{Binding ConfirmPasswordPlaceholderText}"
                                                IsPassword="True"
                                                Text="{Binding ConfirmPassword, Mode=TwoWay}"
-                                               ErrorMessage="{Binding ConfirmPasswordError}" />
+                                               ErrorMessage="{Binding ConfirmPasswordError}"
+                                               ReturnType="Done" />
 
-                        <!-- Terms of Service Checkbox -->
-                        <HorizontalStackLayout Spacing="8" VerticalOptions="Center" Margin="0,4,0,0">
-                            <CheckBox IsChecked="{Binding IsAgreedToTerms, Mode=TwoWay}"
-                                      Color="{StaticResource ActionPrimaryLight}"
-                                      VerticalOptions="Center" />
-                            <Label Text="I agree to the Terms of Service &amp; Privacy Policy"
-                                   Style="{StaticResource TextCaption}"
-                                   VerticalTextAlignment="Center"
-                                   MaximumWidthRequest="320" />
-                        </HorizontalStackLayout>
+                        <!-- Terms of Service & Privacy Policy Checkbox + Link (BR-AUTH-08, T13.8) -->
+                        <VerticalStackLayout Spacing="4" Margin="0,4,0,0">
+                            <Grid ColumnDefinitions="Auto, *" ColumnSpacing="8" VerticalOptions="Center">
+                                <CheckBox Grid.Column="0"
+                                          IsChecked="{Binding IsAgreedToTerms, Mode=TwoWay}"
+                                          Color="{AppThemeBinding Light={StaticResource ActionPrimaryLight}, Dark={StaticResource ActionAccentDark}}"
+                                          VerticalOptions="Center"
+                                          SemanticProperties.Description="{Binding TermsCheckboxAccessibilityText}" />
+                                <Label Grid.Column="1"
+                                       Style="{StaticResource TextCaption}"
+                                       LineBreakMode="WordWrap"
+                                       VerticalTextAlignment="Center"
+                                       MinimumHeightRequest="48">
+                                    <Label.GestureRecognizers>
+                                        <TapGestureRecognizer Command="{Binding OpenTermsCommand}" />
+                                    </Label.GestureRecognizers>
+                                    <Label.FormattedText>
+                                        <FormattedString>
+                                            <Span Text="{Binding TermsPrefixText}"
+                                                  TextColor="{AppThemeBinding Light={StaticResource TextSecondaryLight}, Dark={StaticResource TextSecondaryDark}}" />
+                                            <Span Text="{Binding TermsLinkText}"
+                                                  TextColor="{AppThemeBinding Light={StaticResource TextBrandLight}, Dark={StaticResource TextBrandDark}}"
+                                                  TextDecorations="Underline"
+                                                  FontAttributes="Bold" />
+                                        </FormattedString>
+                                    </Label.FormattedText>
+                                </Label>
+                            </Grid>
+
+                            <Grid ColumnDefinitions="Auto, *" ColumnSpacing="6" IsVisible="{Binding HasTermsError}">
+                                <Label Grid.Column="0"
+                                       Text="{x:Static fonts:FluentUI.warning_20_regular}"
+                                       FontFamily="{x:Static fonts:FluentUI.FontFamily}"
+                                       FontSize="14"
+                                       TextColor="{AppThemeBinding Light={StaticResource StatusDangerLight}, Dark={StaticResource StatusDangerDark}}"
+                                       VerticalTextAlignment="Start"
+                                       Margin="0,2,0,0" />
+                                <Label Grid.Column="1"
+                                       Text="{Binding TermsError}"
+                                       Style="{StaticResource TextCaption}"
+                                       TextColor="{AppThemeBinding Light={StaticResource StatusDangerLight}, Dark={StaticResource StatusDangerDark}}"
+                                       LineBreakMode="WordWrap" />
+                            </Grid>
+                        </VerticalStackLayout>
 
                         <!-- Submit Button -->
-                        <common:RadaButton Text="Create Account"
+                        <common:RadaButton Text="{Binding SubmitText}"
                                            Variant="Primary"
                                            IsLoading="{Binding IsBusy}"
                                            Command="{Binding RegisterCommand}"
                                            ButtonHeight="48"
                                            HorizontalOptions="Fill"
-                                           Margin="0,12,0,0" />
+                                           Margin="0,8,0,0" />
                     </VerticalStackLayout>
                 </Border>
 
                 <!-- Footer to Login -->
                 <HorizontalStackLayout HorizontalOptions="Center" Spacing="4" Margin="0,0,0,24">
-                    <Label Text="Already have an account?"
+                    <Label Text="{Binding AlreadyHaveAccountText}"
                            Style="{StaticResource TextBodyMedium}"
-                           TextColor="{AppThemeBinding Light={StaticResource TextMutedLight}, Dark={StaticResource TextMutedDark}}"
+                           TextColor="{AppThemeBinding Light={StaticResource TextSecondaryLight}, Dark={StaticResource TextSecondaryDark}}"
                            VerticalTextAlignment="Center" />
 
-                    <Button Text="Sign in"
+                    <Button Text="{Binding SignInLinkText}"
                             Style="{StaticResource GhostButton}"
                             Command="{Binding NavigateToLoginCommand}"
                             FontFamily="{StaticResource FontFamilySemibold}"
                             FontSize="{StaticResource FontSizeBodyMedium}"
-                            Padding="4,0"
-                            HeightRequest="36"
+                            Padding="8,0"
+                            MinimumHeightRequest="48"
+                            HeightRequest="48"
                             VerticalOptions="Center" />
                 </HorizontalStackLayout>
 

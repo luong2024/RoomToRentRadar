@@ -253,4 +253,22 @@ public class LoginPageModelTests
             Assert.That(sut.GeneralError, Is.EqualTo(AppResources.GetString("Auth_GoogleAdminBlocked", new CultureInfo("vi-VN"))));
         });
     }
+
+    [Test]
+    public void CultureChange_UpdatesLocalizedLoginLabels()
+    {
+        var sut = new LoginPageModel(_authGateway, _sessionStore, _navigation);
+        Assert.That(sut.SignInTitleText, Is.EqualTo("Sign In"));
+        Assert.That(sut.EmailLabelText, Is.EqualTo("Email Address *"));
+
+        LocalizedStrings.Instance.SetCulture(new CultureInfo("vi-VN"));
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(sut.SignInTitleText, Is.EqualTo("Đăng nhập"));
+            Assert.That(sut.EmailLabelText, Is.EqualTo("Địa chỉ email *"));
+            Assert.That(sut.PasswordLabelText, Is.EqualTo("Mật khẩu *"));
+            Assert.That(sut.SignInButtonText, Is.EqualTo("Đăng nhập"));
+        });
+    }
 }

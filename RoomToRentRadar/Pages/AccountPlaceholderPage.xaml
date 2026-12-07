@@ -107,13 +107,13 @@
                             <common:RadaButton Grid.Column="0"
                                                Text="{Binding GuestSignInText}"
                                                Variant="Accent"
-                                               ButtonHeight="40"
+                                               ButtonHeight="48"
                                                Command="{Binding SignInCommand}" />
 
                             <common:RadaButton Grid.Column="1"
                                                Text="{Binding GuestRegisterText}"
-                                               Variant="Outline"
-                                               ButtonHeight="40"
+                                               Variant="Secondary"
+                                               ButtonHeight="48"
                                                Command="{Binding RegisterCommand}" />
                         </Grid>
                     </VerticalStackLayout>
@@ -379,8 +379,8 @@
 
                         <Switch Grid.Column="2"
                                 IsToggled="{Binding IsPushNotificationsEnabled}"
-                                OnColor="{StaticResource Navy700}"
-                                ThumbColor="{StaticResource Navy700}"
+                                OnColor="{AppThemeBinding Light={StaticResource ActionPrimaryLight}, Dark={StaticResource ActionAccentDark}}"
+                                ThumbColor="{AppThemeBinding Light={StaticResource SurfaceCardLight}, Dark={StaticResource TextPrimaryDark}}"
                                 VerticalOptions="Center" />
                     </Grid>
                 </Border>
