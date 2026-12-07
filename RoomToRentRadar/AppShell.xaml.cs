@@ -15,6 +15,31 @@ namespace RoomToRentRadar
         private readonly IPushRegistrationCoordinator? _pushRegistrationCoordinator;
         private readonly INotificationBadgeService? _notificationBadgeService;
         private readonly IPendingOperationReplayer? _pendingOperationReplayer;
+        private static readonly object PendingDeepLinkLock = new();
+        private static string? _pendingDeepLinkRoute;
+
+        public static void SetPendingDeepLink(string? route)
+        {
+            if (string.IsNullOrWhiteSpace(route))
+            {
+                return;
+            }
+
+            lock (PendingDeepLinkLock)
+            {
+                _pendingDeepLinkRoute = route.Trim();
+            }
+        }
+
+        private static string? TakePendingDeepLink()
+        {
+            lock (PendingDeepLinkLock)
+            {
+                var route = _pendingDeepLinkRoute;
+                _pendingDeepLinkRoute = null;
+                return route;
+            }
+        }
 
         public AppShell(
             ISessionStore? sessionStore = null,
@@ -144,6 +169,13 @@ namespace RoomToRentRadar
                     {
                         await GoToAsync("//" + AppRoutes.Explore);
                     }
+                }
+
+                var pendingDeepLink = TakePendingDeepLink();
+                var resolvedDeepLink = PushDeepLinkMapper.ResolvePendingRouteForSession(pendingDeepLink, hasValid);
+                if (!string.IsNullOrWhiteSpace(resolvedDeepLink))
+                {
+                    await GoToAsync(resolvedDeepLink);
                 }
             }
             catch

@@ -641,6 +641,18 @@
   <data name="RoomDetail_ActionMessage" xml:space="preserve">
     <value>Message</value>
   </data>
+  <data name="RoomDetail_ActionCallDescription" xml:space="preserve">
+    <value>Call landlord</value>
+  </data>
+  <data name="RoomDetail_ActionZaloDescription" xml:space="preserve">
+    <value>Contact landlord on Zalo</value>
+  </data>
+  <data name="RoomDetail_ActionMessageDescription" xml:space="preserve">
+    <value>Send in-app message to landlord</value>
+  </data>
+  <data name="RoomDetail_SignInToContactDescription" xml:space="preserve">
+    <value>Sign in to contact landlord</value>
+  </data>
   <data name="RoomDetail_ContactDisabled" xml:space="preserve">
     <value>Contact is disabled for unavailable rooms</value>
   </data>
@@ -1925,6 +1937,9 @@
   </data>
   <data name="Notifications_PushPermissionDeniedHint" xml:space="preserve">
     <value>Notification permission was denied. Alerts will still appear in your in-app inbox.</value>
+  </data>
+  <data name="Notification_ChannelName" xml:space="preserve">
+    <value>RoomToRentRadar Notifications</value>
   </data>
 
   <!-- Room Comparison (US10 / T10.1) -->

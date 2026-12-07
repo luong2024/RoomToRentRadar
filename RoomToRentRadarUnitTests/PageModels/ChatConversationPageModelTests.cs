@@ -422,4 +422,38 @@ public class ChatConversationPageModelTests
             Assert.That(vm.ShowEmptyHint, Is.True);
         });
     }
+
+    [Test]
+    public async Task SetCulture_LiveLanguageSwitch_RefreshesBannerRoleSubtitleAndTimeline()
+    {
+        _gateway.SendMessageAsync("conv-1", Arg.Any<SendMessageRequest>(), Arg.Any<CancellationToken>())
+            .Throws(new ApiException("rate", HttpStatusCode.TooManyRequests, ProblemCodes.RateLimited));
+        var vm = NewVm();
+        await vm.AppearAsync();
+        vm.DraftText = "Test";
+        await vm.SendCommand.ExecuteAsync(null);
+
+        var enBanner = vm.BannerMessage;
+        var enRole = vm.RoleText;
+        var enSubtitle = vm.RoomSubtitle;
+        var enSeparator = vm.Items.First(i => i.IsSeparator).SeparatorText;
+        var enSentMeta = vm.Items.First(i => i.IsMineMessage).MetaText;
+        var enNotSentMeta = vm.Items.Last(i => i.IsMineMessage).MetaText;
+
+        LocalizedStrings.Instance.SetCulture(CultureInfo.GetCultureInfo("vi-VN"));
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(vm.BannerMessage, Is.Not.EqualTo(enBanner));
+            Assert.That(vm.BannerMessage, Is.EqualTo(AppResources.GetString("Error_RATE_LIMITED", CultureInfo.GetCultureInfo("vi-VN"))));
+            Assert.That(vm.RoleText, Is.Not.EqualTo(enRole));
+            Assert.That(vm.RoleText, Is.EqualTo(AppResources.GetString("Chat_Role_Landlord", CultureInfo.GetCultureInfo("vi-VN"))));
+            Assert.That(vm.RoomSubtitle, Is.Not.EqualTo(enSubtitle));
+            Assert.That(vm.Items.First(i => i.IsSeparator).SeparatorText, Is.Not.EqualTo(enSeparator));
+            Assert.That(vm.Items.First(i => i.IsMineMessage).MetaText, Is.Not.EqualTo(enSentMeta));
+            Assert.That(vm.Items.First(i => i.IsMineMessage).MetaText, Does.Contain(AppResources.GetString("Chat_Status_Sent", CultureInfo.GetCultureInfo("vi-VN"))));
+            Assert.That(vm.Items.Last(i => i.IsMineMessage).MetaText, Is.Not.EqualTo(enNotSentMeta));
+            Assert.That(vm.Items.Last(i => i.IsMineMessage).MetaText, Does.Contain(AppResources.GetString("Chat_Status_NotSent", CultureInfo.GetCultureInfo("vi-VN"))));
+        });
+    }
 }

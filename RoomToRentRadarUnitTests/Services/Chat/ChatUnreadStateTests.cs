@@ -60,4 +60,52 @@ public class ChatUnreadStateTests
 
         Assert.That(state.TotalUnread, Is.Zero);
     }
+
+    [Test]
+    public void TryGetUnread_UntrackedConversation_ReturnsFalse()
+    {
+        var state = new ChatUnreadState();
+
+        var found = state.TryGetUnread("missing", out var count);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(found, Is.False);
+            Assert.That(count, Is.Zero);
+        });
+    }
+
+    [Test]
+    public void TryGetUnread_AfterSetMarkReadAndClear_TracksKnownStateExplicitly()
+    {
+        var state = new ChatUnreadState();
+        state.Set("a", 3);
+        state.MarkRead("a");
+        state.SetAll([new("b", 0), new("c", 2)]);
+
+        var foundA = state.TryGetUnread("a", out var countA);
+        var foundB = state.TryGetUnread("b", out var countB);
+        var foundC = state.TryGetUnread("c", out var countC);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(foundA, Is.False, "SetAll replaced the tracked snapshot");
+            Assert.That(countA, Is.Zero);
+            Assert.That(foundB, Is.True);
+            Assert.That(countB, Is.Zero);
+            Assert.That(foundC, Is.True);
+            Assert.That(countC, Is.EqualTo(2));
+        });
+
+        state.MarkRead("c");
+        var foundCAfterRead = state.TryGetUnread("c", out var countCAfterRead);
+        Assert.Multiple(() =>
+        {
+            Assert.That(foundCAfterRead, Is.True);
+            Assert.That(countCAfterRead, Is.Zero);
+        });
+
+        state.Clear();
+        Assert.That(state.TryGetUnread("c", out _), Is.False);
+    }
 }

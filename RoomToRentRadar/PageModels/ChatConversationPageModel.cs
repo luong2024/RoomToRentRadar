@@ -37,6 +37,7 @@ public partial class ChatConversationPageModel : BasePageModel
 
     private string? _nextBefore;
     private string? _myUserId;
+    private ApiException? _lastBannerException;
     private bool _subscribed;
     private bool _loadedOnce;
     private bool _isNavigatingToRoom;
@@ -204,6 +205,7 @@ public partial class ChatConversationPageModel : BasePageModel
             body = body[..MaxBodyLength];
         }
 
+        _lastBannerException = null;
         BannerMessage = string.Empty;
         DraftText = string.Empty;
         var clientMessageId = Guid.NewGuid().ToString("D");
@@ -221,6 +223,7 @@ public partial class ChatConversationPageModel : BasePageModel
             return;
         }
 
+        _lastBannerException = null;
         BannerMessage = string.Empty;
         _timeline.MarkSending(item.ClientMessageId);
         await DeliverAsync(item);
@@ -283,6 +286,11 @@ public partial class ChatConversationPageModel : BasePageModel
 
     protected override void OnLanguageChanged()
     {
+        if (_lastBannerException is not null)
+        {
+            BannerMessage = ErrorMessageMapper.Map(_lastBannerException, null);
+        }
+
         OnPropertyChanged(nameof(RoleText));
         OnPropertyChanged(nameof(RoomSubtitle));
         OnPropertyChanged(nameof(BackDescription));
@@ -375,6 +383,7 @@ public partial class ChatConversationPageModel : BasePageModel
             if (ex is ApiException { IsNetworkError: false } api)
             {
                 // Offline needs no banner (the bubble says "Not sent · Retry"); other failures explain themselves.
+                _lastBannerException = api;
                 BannerMessage = ErrorMessageMapper.Map(api, null);
                 if (api.ErrorCode == ProblemCodes.ListingNotAvailable && Conversation is not null)
                 {

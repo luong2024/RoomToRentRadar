@@ -2740,6 +2740,52 @@ public class RoomDetailPageModelTests
         Assert.That(sut.IsFavourite, Is.True);
     }
 
+    [TestCase("Landlord", "other-user", false)]
+    [TestCase("Admin", "admin-1", false)]
+    [TestCase("Student", "landlord-1", false)]
+    [TestCase("Student", "student-1", true)]
+    public async Task InitializeAsync_SignedInRoleAndOwnership_SetsCanStartChat(
+        string role,
+        string userId,
+        bool expectedCanStartChat)
+    {
+        _sessionStore.HasValidTokenAsync().Returns(true);
+        _sessionStore.GetCachedUserProfileAsync().Returns(new UserProfileDto(
+            userId, $"{userId}@ictu.edu.vn", "Test User", role, "Local", null, null, true, DateTime.UtcNow));
+
+        var room = CreateSampleRoom(ListingStatus.Available, true, 2_500_000, 2_500_000, 25.0, 2, Furnishing.Full, null, 1.0, "0912345678");
+        _roomDetailGateway.GetRoomDetailAsync("room-test-1", "ictu").Returns(room);
+
+        await _sut.InitializeAsync();
+        await _sut.MessageLandlordAsync();
+
+        Assert.That(_sut.CanStartChat, Is.EqualTo(expectedCanStartChat));
+        if (expectedCanStartChat)
+        {
+            await _navigation.Received(1).GoToAsync("chat/conversation?roomId=room-test-1");
+        }
+        else
+        {
+            await _navigation.DidNotReceiveWithAnyArgs().GoToAsync(default!);
+        }
+    }
+
+    [Test]
+    public async Task CultureChanged_WhenRoomIsNotFound_RefreshesErrorMessage()
+    {
+        _roomDetailGateway.GetRoomDetailAsync("room-test-1", "ictu")
+            .Throws(new ApiException("Not found", HttpStatusCode.NotFound, ProblemCodes.RoomNotFound));
+
+        await _sut.InitializeAsync();
+        Assert.That(_sut.IsNotFound, Is.True);
+        var englishError = _sut.ErrorMessage;
+
+        LocalizedStrings.Instance.SetCulture(new CultureInfo("vi-VN"));
+
+        Assert.That(_sut.ErrorMessage, Is.Not.EqualTo(englishError));
+        Assert.That(_sut.ErrorMessage, Is.EqualTo(AppResources.GetString("RoomDetail_NotFoundMessage", new CultureInfo("vi-VN"))));
+    }
+
     private static async Task WaitUntilAsync(Func<bool> condition, int timeoutMs = 2000)
     {
         var deadline = DateTime.UtcNow.AddMilliseconds(timeoutMs);

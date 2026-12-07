@@ -16,6 +16,7 @@ using RoomToRentRadar.Domain.Services;
 using RoomToRentRadar.PageModels.Base;
 using RoomToRentRadar.Pages.Controls.RoomDetail.Models;
 using RoomToRentRadar.Ports.Contracts.Common;
+using RoomToRentRadar.Ports.Contracts.Responses.Auth;
 using RoomToRentRadar.Ports.Contracts.Responses.Photos;
 using RoomToRentRadar.Ports.Contracts.Responses.Rooms;
 using RoomToRentRadar.Resources.Strings;
@@ -53,6 +54,7 @@ public partial class RoomDetailPageModel : ObservableObject, IDisposable
     private readonly ILogger<RoomDetailPageModel>? _logger;
     private readonly PropertyChangedEventHandler _cultureChangedHandler;
     private Exception? _lastRefreshException;
+    private UserProfileDto? _cachedUserProfile;
     private bool _disposed;
     private bool _isNavigatingToReport;
 
@@ -125,6 +127,9 @@ public partial class RoomDetailPageModel : ObservableObject, IDisposable
     public partial bool IsSignedIn { get; set; } = false;
 
     public bool IsGuest => !IsSignedIn;
+
+    [ObservableProperty]
+    public partial bool CanStartChat { get; set; } = true;
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(FavouriteIconGlyph))]
@@ -452,6 +457,8 @@ public partial class RoomDetailPageModel : ObservableObject, IDisposable
 
             // Check authentication state for BR-AUTH-07 / BR-CNT-01 and resolve active campus (US09 AC2 / BR-CMP-02)
             IsSignedIn = await _sessionStore.HasValidTokenAsync();
+            _cachedUserProfile = IsSignedIn ? await _sessionStore.GetCachedUserProfileAsync() : null;
+            UpdateCanStartChat(Room);
             _effectiveCampusId = await ResolveEffectiveCampusIdAsync();
             CampusName = _effectiveCampusId.ToUpperInvariant();
 
@@ -490,6 +497,7 @@ public partial class RoomDetailPageModel : ObservableObject, IDisposable
             if (hadDisplayedRoom && AreDetailsEquivalent(previousRoom!, detail))
             {
                 Room = detail;
+                UpdateCanStartChat(detail);
                 IsFavourite = _favouriteCoordinator?.IsFavourite(detail.Id) ?? detail.IsFavourite;
             }
             else
@@ -580,6 +588,7 @@ public partial class RoomDetailPageModel : ObservableObject, IDisposable
 
     private void PopulateRoomDetails(RoomDetailDto detail, bool trackFavourite = true)
     {
+        UpdateCanStartChat(detail);
         Title = detail.Title;
         Description = detail.Description?.Trim() ?? string.Empty;
         if (_favouriteCoordinator is not null)
@@ -1099,7 +1108,7 @@ public partial class RoomDetailPageModel : ObservableObject, IDisposable
             return;
         }
 
-        if (Room == null)
+        if (Room == null || !CanStartChat)
         {
             return;
         }
@@ -1130,6 +1139,11 @@ public partial class RoomDetailPageModel : ObservableObject, IDisposable
     public async Task ConfirmChatAsync()
     {
         AcknowledgeAndCloseHouseRulesSheet();
+        if (!CanStartChat)
+        {
+            return;
+        }
+
         await ExecuteMessageLandlordAsync();
     }
 
@@ -1185,7 +1199,7 @@ public partial class RoomDetailPageModel : ObservableObject, IDisposable
 
     private async Task ExecuteMessageLandlordAsync()
     {
-        if (Room == null)
+        if (Room == null || !CanStartChat)
         {
             return;
         }
@@ -1275,6 +1289,11 @@ public partial class RoomDetailPageModel : ObservableObject, IDisposable
             }
         }
 
+        if (IsNotFound)
+        {
+            ErrorMessage = AppResources.GetString("RoomDetail_NotFoundMessage");
+        }
+
         if (_lastRefreshException is not null)
         {
             var mapped = ErrorMessageMapper.Map(_lastRefreshException, null);
@@ -1334,6 +1353,19 @@ public partial class RoomDetailPageModel : ObservableObject, IDisposable
         var id = Room?.Id ?? RoomId;
         IsInCompare = !string.IsNullOrWhiteSpace(id) && _compareTrayService.Contains(id);
         OnPropertyChanged(nameof(CompareButtonDescription));
+    }
+
+    private void UpdateCanStartChat(RoomDetailDto? room)
+    {
+        if (!IsSignedIn || _cachedUserProfile is null)
+        {
+            CanStartChat = true;
+            return;
+        }
+
+        var isStudent = string.Equals(_cachedUserProfile.Role, nameof(UserRole.Student), StringComparison.OrdinalIgnoreCase);
+        var isOwnListing = room is not null && string.Equals(_cachedUserProfile.Id, room.Landlord.Id, StringComparison.Ordinal);
+        CanStartChat = isStudent && !isOwnListing;
     }
 
     #endregion

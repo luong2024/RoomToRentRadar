@@ -234,4 +234,72 @@ public class MessagesPageModelTests
 
         await _gateway.Received(1).ListMyConversationsAsync(1, 20, Arg.Any<CancellationToken>());
     }
+
+    [Test]
+    public async Task AppearAsync_ReturningWithRefreshFailure_SyncsRowUnreadWithChatUnreadState()
+    {
+        GivenPage(1, 1, Conversation("a", lastAtUtc: Now, unread: 3));
+        var vm = NewVm();
+        await vm.AppearAsync();
+        Assert.That(vm.Conversations[0].UnreadCount, Is.EqualTo(3));
+
+        _unread.MarkRead("a");
+        _gateway.ListMyConversationsAsync(1, 20, Arg.Any<CancellationToken>())
+            .Throws(new ApiException("boom", System.Net.HttpStatusCode.InternalServerError, "INTERNAL_ERROR"));
+
+        await vm.AppearAsync();
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(vm.Conversations[0].UnreadCount, Is.Zero);
+            Assert.That(vm.Conversations[0].HasUnread, Is.False);
+        });
+    }
+
+    [Test]
+    public async Task SetCulture_LiveLanguageSwitch_RefreshesPageAndItemLocalizedText()
+    {
+        GivenPage(1, 1, Conversation("a", preview: null, lastAtUtc: Now.AddDays(-2), unread: 2));
+        var vm = NewVm();
+        await vm.AppearAsync();
+
+        var enTitle = vm.PageTitle;
+        var enPreview = vm.Conversations[0].PreviewText;
+
+        LocalizedStrings.Instance.SetCulture(CultureInfo.GetCultureInfo("vi-VN"));
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(vm.PageTitle, Is.Not.EqualTo(enTitle));
+            Assert.That(vm.PageTitle, Is.EqualTo(AppResources.GetString("Messages_Title", CultureInfo.GetCultureInfo("vi-VN"))));
+            Assert.That(vm.Conversations[0].PreviewText, Is.Not.EqualTo(enPreview));
+            Assert.That(vm.Conversations[0].PreviewText, Is.EqualTo(AppResources.GetString("Chat_NoMessagesYet", CultureInfo.GetCultureInfo("vi-VN"))));
+        });
+    }
+
+    [Test]
+    public async Task LoadMoreAsync_SubsequentRefreshFailure_PreservesPageTwoUnreadCount()
+    {
+        _gateway.ListMyConversationsAsync(1, 20, Arg.Any<CancellationToken>())
+            .Returns(new PagedResult<ConversationDto>([Conversation("a", lastAtUtc: Now, unread: 1)], 40, 1, 20));
+        _gateway.ListMyConversationsAsync(2, 20, Arg.Any<CancellationToken>())
+            .Returns(new PagedResult<ConversationDto>([Conversation("b", lastAtUtc: Now.AddMinutes(-10), unread: 2)], 40, 2, 20));
+
+        var vm = NewVm();
+        await vm.AppearAsync();
+        await vm.LoadMoreCommand.ExecuteAsync(null);
+
+        _gateway.ListMyConversationsAsync(1, 20, Arg.Any<CancellationToken>())
+            .Throws(new ApiException("boom", System.Net.HttpStatusCode.InternalServerError, "INTERNAL_ERROR"));
+
+        await vm.AppearAsync();
+
+        var pageTwoRow = vm.Conversations.Single(c => c.Id == "b");
+        Assert.Multiple(() =>
+        {
+            Assert.That(pageTwoRow.UnreadCount, Is.EqualTo(2));
+            Assert.That(pageTwoRow.HasUnread, Is.True);
+            Assert.That(_unread.TotalUnread, Is.EqualTo(3));
+        });
+    }
 }
