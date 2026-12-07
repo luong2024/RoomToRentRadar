@@ -78,18 +78,19 @@ public class CreateListingService : ICreateListingService
                 {
                     cancellationToken.ThrowIfCancellationRequested();
                     var photo = request.Photos[i];
-                    var stream = await photo.OpenReadStreamAsync();
-                    if (stream.CanSeek && stream.Length == 0)
-                    {
-                        stream.Dispose();
-                        return Failure("ListingSubmit_InvalidPhoto");
-                    }
-
-                    var fileName = string.IsNullOrWhiteSpace(photo.FileName) ? $"photo_{i}.jpg" : photo.FileName;
-                    var contentType = ListingPhotoItem.ResolveContentType(photo.ContentType, fileName);
+                    var stream = await Task.Run(photo.OpenReadStreamAsync, cancellationToken).ConfigureAwait(false);
                     var streamContent = new StreamContent(stream);
                     try
                     {
+                        cancellationToken.ThrowIfCancellationRequested();
+                        if (stream.CanSeek && stream.Length == 0)
+                        {
+                            streamContent.Dispose();
+                            return Failure("ListingSubmit_InvalidPhoto");
+                        }
+
+                        var fileName = string.IsNullOrWhiteSpace(photo.FileName) ? $"photo_{i}.jpg" : photo.FileName;
+                        var contentType = ListingPhotoItem.ResolveContentType(photo.ContentType, fileName);
                         streamContent.Headers.ContentType = new MediaTypeHeaderValue(contentType);
                         multipartContent.Add(streamContent, "photos", fileName);
                     }
@@ -101,6 +102,7 @@ public class CreateListingService : ICreateListingService
                 }
             }
 
+            cancellationToken.ThrowIfCancellationRequested();
             requestStarted = true;
             var response = await _apiClient.PostMultipartAsync<CreateListingApiResponse>(
                 "api/v1/landlord/listings",

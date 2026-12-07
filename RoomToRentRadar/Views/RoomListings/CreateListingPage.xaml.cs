@@ -22,6 +22,7 @@ public partial class CreateListingPage : ContentPage
         BindingContext = _viewModel = viewModel;
         _viewModel.LocationPickerHandler = initialLocation => ListingPageUiHelper.OpenLocationPickerAsync(this, initialLocation);
         _viewModel.ResultPopupHandler = (title, message, isSuccess) => ListingPageUiHelper.ShowResultPopupAsync(this, title, message, isSuccess);
+        _viewModel.IsPageActiveHandler = () => Window?.Page is Shell shell && shell.CurrentPage == this;
     }
 
     protected override void OnAppearing()

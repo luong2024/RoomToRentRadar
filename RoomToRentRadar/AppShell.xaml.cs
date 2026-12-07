@@ -47,6 +47,7 @@ namespace RoomToRentRadar
             Routing.RegisterRoute(AppRoutes.CreateListing, typeof(CreateListingPage));
             Routing.RegisterRoute(AppRoutes.MyListings, typeof(MyListingsPage));
             Routing.RegisterRoute(AppRoutes.EditListing, typeof(EditListingPage));
+            Routing.RegisterRoute(AppRoutes.ListingLocationPicker, typeof(ListingLocationPickerPage));
             Routing.RegisterRoute(AppRoutes.AdminModeration, typeof(AdminModerationPage));
 
             if (_sessionService != null)
@@ -81,6 +82,7 @@ namespace RoomToRentRadar
             Routing.RegisterRoute(AppRoutes.CreateListing, typeof(CreateListingPage));
             Routing.RegisterRoute(AppRoutes.MyListings, typeof(MyListingsPage));
             Routing.RegisterRoute(AppRoutes.EditListing, typeof(EditListingPage));
+            Routing.RegisterRoute(AppRoutes.ListingLocationPicker, typeof(ListingLocationPickerPage));
             Routing.RegisterRoute(AppRoutes.AdminModeration, typeof(AdminModerationPage));
 
             if (_sessionService != null)
