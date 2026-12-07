@@ -45,6 +45,10 @@ public sealed class RoomPhotoDocument
     [JsonPropertyName("minStandardPhotosRequired")]
     public int MinStandardPhotosRequired { get; set; }
 
+    [JsonProperty("legacyUrlsMerged", NullValueHandling = NullValueHandling.Ignore)]
+    [JsonPropertyName("legacyUrlsMerged")]
+    public bool LegacyUrlsMerged { get; set; }
+
     [JsonProperty("clientUploadId", NullValueHandling = NullValueHandling.Ignore)]
     [JsonPropertyName("clientUploadId")]
     public string? ClientUploadId { get; set; }

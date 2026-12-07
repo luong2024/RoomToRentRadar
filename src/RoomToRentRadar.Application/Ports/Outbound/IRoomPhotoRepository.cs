@@ -11,7 +11,8 @@ public sealed record RoomPhotoUploadPolicy(
 public sealed record GallerySnapshot(
     IReadOnlyList<RoomPhoto> Photos,
     long StateVersion,
-    int MinStandardPhotosRequired);
+    int MinStandardPhotosRequired,
+    bool LegacyUrlsMerged = true);
 
 public interface IRoomPhotoRepository
 {
@@ -76,7 +77,7 @@ public interface IRoomPhotoRepository
     async Task<GallerySnapshot> GetGallerySnapshotAsync(string roomId, CancellationToken cancellationToken = default)
     {
         var photos = await GetByRoomIdAsync(roomId, cancellationToken);
-        return new GallerySnapshot(photos, photos.Count > 0 ? 1 : 0, 0);
+        return new GallerySnapshot(photos, photos.Count > 0 ? 1 : 0, 0, LegacyUrlsMerged: photos.Count > 0);
     }
 
     Task<RoomPhoto?> FindByClientUploadIdAsync(string roomId, string clientUploadId, CancellationToken cancellationToken = default) =>
@@ -110,6 +111,14 @@ public interface IRoomPhotoRepository
             await AddAsync(photo, cancellationToken);
         }
 
-        return new GallerySnapshot(photos, 1, minStandardPhotosRequired);
+        return new GallerySnapshot(photos, 1, minStandardPhotosRequired, LegacyUrlsMerged: true);
     }
+
+    Task<GallerySnapshot> ReplaceGallerySnapshotAsync(
+        string roomId,
+        IReadOnlyList<RoomPhoto> photos,
+        int minStandardPhotosRequired,
+        long? expectedStateVersion,
+        CancellationToken cancellationToken = default) =>
+        ReplaceGallerySnapshotAsync(roomId, photos, minStandardPhotosRequired, cancellationToken);
 }

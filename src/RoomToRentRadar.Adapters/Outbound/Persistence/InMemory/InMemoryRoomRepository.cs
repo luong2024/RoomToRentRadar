@@ -209,7 +209,7 @@ public class InMemoryRoomRepository : IRoomRepository, ILandlordRoomReader
         {
             if (_rooms.ContainsKey(room.Id))
             {
-                throw new InvalidOperationException($"A room with id '{room.Id}' already exists.");
+                throw new ConcurrencyConflictException($"A room with id '{room.Id}' already exists.");
             }
 
             var etag = NextEtag();

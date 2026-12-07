@@ -62,9 +62,24 @@ public sealed class UpdateListingUseCase : IUpdateListingUseCase
             isCreate: false,
             options: null);
 
-        var existingGallery = _gallerySyncService is not null
-            ? await _gallerySyncService.ResolveEffectiveGalleryAsync(existing, cancellationToken)
-            : BuildFallbackGallery(existing);
+        GallerySnapshot? initialGallerySnapshot = null;
+        IReadOnlyList<RoomPhoto> existingGallery;
+        if (_gallerySyncService is not null)
+        {
+            initialGallerySnapshot = await _gallerySyncService.ResolveEffectiveGallerySnapshotAsync(existing, cancellationToken);
+            existingGallery = initialGallerySnapshot.Photos;
+        }
+        else if (_photoRepository is not null)
+        {
+            initialGallerySnapshot = await _photoRepository.GetGallerySnapshotAsync(existing.Id, cancellationToken);
+            existingGallery = initialGallerySnapshot.Photos.Count > 0
+                ? initialGallerySnapshot.Photos
+                : BuildFallbackGallery(existing);
+        }
+        else
+        {
+            existingGallery = BuildFallbackGallery(existing);
+        }
         var existingStandard = existingGallery.Where(p => !p.Is360).ToList();
         var existing360 = existingGallery.Where(p => p.Is360).ToList();
         var existingByUrl = existingGallery
@@ -190,6 +205,10 @@ public sealed class UpdateListingUseCase : IUpdateListingUseCase
         var storedPanoramaObjects = new List<(string ObjectKey, string ThumbnailObjectKey)>();
         var finalGallery = new List<RoomPhoto>();
         var photosAddedOrRemoved = false;
+        GallerySnapshot? committedGallerySnapshot = null;
+        var roomCommitted = false;
+        var existingMinStandard = initialGallerySnapshot?.MinStandardPhotosRequired
+            ?? (existing.IsDisplayable ? RoomPhoto.MinStandardPhotosForPublish : 0);
 
         try
         {
@@ -293,15 +312,6 @@ public sealed class UpdateListingUseCase : IUpdateListingUseCase
                     ? coverPhoto.ThumbnailUrl
                     : coverPhoto.Url;
 
-            var nextGalleryVersion = isGalleryMutated
-                ? existing.GalleryStateVersion + 1
-                : existing.GalleryStateVersion;
-            updated.TryApplyGalleryProjection(
-                coverPhoto?.Id,
-                coverThumbnailUrl,
-                finalStandard.Select(p => p.Url).ToList(),
-                nextGalleryVersion);
-
             var verifiedContentChanged = HasVerifiedContentChanged(existing, updated, locationUpdate, photosAddedOrRemoved);
             if (existing.ModerationStatus == ModerationStatus.Rejected)
             {
@@ -318,21 +328,50 @@ public sealed class UpdateListingUseCase : IUpdateListingUseCase
                 updated.LastUpdatedDate = nowOffset.UtcDateTime;
             }
 
-            await _roomRepository.UpdateAsync(updated, locationUpdate, cancellationToken);
-
+            // Persist the authoritative gallery snapshot with expectedStateVersion BEFORE saving Room
+            // so concurrent Gallery API uploads are rejected with 409 Conflict instead of being overwritten,
+            // and Room never references newly uploaded URLs if gallery persistence fails.
             if (isGalleryMutated && _photoRepository is not null)
             {
-                await _photoRepository.ReplaceGallerySnapshotAsync(
+                committedGallerySnapshot = await _photoRepository.ReplaceGallerySnapshotAsync(
                     updated.Id,
                     finalGallery,
                     minStandardPhotosRequired: updated.IsDisplayable ? RoomPhoto.MinStandardPhotosForPublish : 0,
+                    expectedStateVersion: initialGallerySnapshot?.StateVersion,
                     cancellationToken);
             }
+
+            var nextGalleryVersion = committedGallerySnapshot?.StateVersion
+                ?? (isGalleryMutated ? existing.GalleryStateVersion + 1 : existing.GalleryStateVersion);
+            updated.TryApplyGalleryProjection(
+                coverPhoto?.Id,
+                coverThumbnailUrl,
+                finalStandard.Select(p => p.Url).ToList(),
+                nextGalleryVersion);
+
+            await _roomRepository.UpdateAsync(updated, locationUpdate, cancellationToken);
+            roomCommitted = true;
         }
         catch
         {
-            await ListingImageCleanup.DeleteBestEffortAsync(_imageStorage, storedStandardUrls, cancellationToken);
-            await DeletePanoramaObjectsBestEffortAsync(storedPanoramaObjects);
+            var canDeleteNewBlobs = !roomCommitted;
+            if (canDeleteNewBlobs && committedGallerySnapshot is not null && _photoRepository is not null)
+            {
+                // Gallery already references the uploaded files; only delete them if conditional rollback
+                // cleanly restores the previous snapshot without racing another writer.
+                canDeleteNewBlobs = await TryRollbackGallerySnapshotAsync(
+                    existing.Id,
+                    existingGallery,
+                    existingMinStandard,
+                    expectedStateVersion: committedGallerySnapshot.StateVersion);
+            }
+
+            if (canDeleteNewBlobs)
+            {
+                await ListingImageCleanup.DeleteBestEffortAsync(_imageStorage, storedStandardUrls, cancellationToken);
+                await DeletePanoramaObjectsBestEffortAsync(storedPanoramaObjects);
+            }
+
             throw;
         }
 
@@ -529,6 +568,34 @@ public sealed class UpdateListingUseCase : IUpdateListingUseCase
         await using var ms = new MemoryStream((int)upload.Length);
         await stream.CopyToAsync(ms, cancellationToken);
         return ms.ToArray();
+    }
+
+    private async Task<bool> TryRollbackGallerySnapshotAsync(
+        string roomId,
+        IReadOnlyList<RoomPhoto> previousGallery,
+        int previousMinStandardPhotosRequired,
+        long expectedStateVersion)
+    {
+        if (_photoRepository is null)
+        {
+            return true;
+        }
+
+        try
+        {
+            await _photoRepository.ReplaceGallerySnapshotAsync(
+                roomId,
+                previousGallery,
+                previousMinStandardPhotosRequired,
+                expectedStateVersion: expectedStateVersion,
+                CancellationToken.None);
+            return true;
+        }
+        catch
+        {
+            // Keep uploaded blobs intact whenever the authoritative gallery snapshot could not be reverted.
+            return false;
+        }
     }
 
     private async Task DeletePanoramaObjectsBestEffortAsync(IReadOnlyList<(string ObjectKey, string ThumbnailObjectKey)> objects)

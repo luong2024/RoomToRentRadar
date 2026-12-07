@@ -127,7 +127,6 @@ public sealed class CreateListingUseCase : ICreateListingUseCase
         var storedStandardUrls = new List<string>();
         var storedPanoramaObjects = new List<(string ObjectKey, string ThumbnailObjectKey)>();
         var galleryPhotos = new List<RoomPhoto>();
-        var persistedGallerySnapshot = false;
 
         try
         {
@@ -178,17 +177,6 @@ public sealed class CreateListingUseCase : ICreateListingUseCase
                     uploadedAtUtc: nowOffset));
             }
 
-            GallerySnapshot? snapshot = null;
-            if (_photoRepository is not null && galleryPhotos.Count > 0)
-            {
-                snapshot = await _photoRepository.ReplaceGallerySnapshotAsync(
-                    id,
-                    galleryPhotos,
-                    minStandardPhotosRequired: shouldPublish ? RoomPhoto.MinStandardPhotosForPublish : 0,
-                    cancellationToken);
-                persistedGallerySnapshot = true;
-            }
-
             var standardPhotos = galleryPhotos.Where(p => !p.Is360).ToList();
             var coverPhoto = standardPhotos.FirstOrDefault(p => p.IsCover) ?? standardPhotos.FirstOrDefault();
             var coverThumbnailUrl = coverPhoto is null
@@ -201,25 +189,69 @@ public sealed class CreateListingUseCase : ICreateListingUseCase
                 coverPhoto?.Id,
                 coverThumbnailUrl,
                 standardPhotos.Select(p => p.Url).ToList(),
-                snapshot?.StateVersion ?? (galleryPhotos.Count > 0 ? 1 : 0));
+                galleryPhotos.Count > 0 ? 1 : 0);
 
             if (shouldPublish)
             {
                 room.PublishDirectly(nowOffset);
             }
 
+            // Claim exclusive ownership of the deterministic listing ID via conditional Room creation
+            // BEFORE writing to RoomPhotos so a concurrent request with the same Idempotency-Key can never
+            // overwrite or delete the winning listing's gallery.
             await _roomRepository.CreateAsync(room, cancellationToken);
         }
-        catch
+        catch (Exception ex)
         {
-            if (persistedGallerySnapshot && _photoRepository is not null)
-            {
-                await CleanupGalleryMetadataBestEffortAsync(id, galleryPhotos);
-            }
-
             await ListingImageCleanup.DeleteBestEffortAsync(_imageStorage, storedStandardUrls, cancellationToken);
             await DeletePanoramaObjectsBestEffortAsync(storedPanoramaObjects);
+
+            if (normalizedIdempotencyKey is not null &&
+                ex is ConcurrencyConflictException or InvalidOperationException)
+            {
+                var existingAfterConflict = await _roomRepository.GetByIdAsync(id, cancellationToken);
+                if (existingAfterConflict is not null)
+                {
+                    if (existingAfterConflict.LandlordId != ownerId)
+                    {
+                        throw new ConcurrencyConflictException("An idempotency key conflict occurred. Use a fresh key and retry.", ex);
+                    }
+
+                    if (galleryPhotos.Count == 0 ||
+                        _photoRepository is null ||
+                        (await _photoRepository.GetGallerySnapshotAsync(id, cancellationToken)).StateVersion > 0)
+                    {
+                        return await BuildWriteResultAsync(existingAfterConflict, cancellationToken);
+                    }
+
+                    throw new ConcurrencyConflictException(
+                        "A listing creation with this Idempotency-Key is already in progress. Please retry shortly.",
+                        ex);
+                }
+            }
+
             throw;
+        }
+
+        // Room now references the uploaded images; never delete them if gallery snapshot persistence fails transiently.
+        if (_photoRepository is not null && galleryPhotos.Count > 0)
+        {
+            try
+            {
+                await _photoRepository.ReplaceGallerySnapshotAsync(
+                    id,
+                    galleryPhotos,
+                    minStandardPhotosRequired: shouldPublish ? RoomPhoto.MinStandardPhotosForPublish : 0,
+                    expectedStateVersion: 0,
+                    cancellationToken);
+            }
+            catch (Exception ex) when (!cancellationToken.IsCancellationRequested)
+            {
+                throw new ListingPublicationSyncException(
+                    room.Id,
+                    "Listing was created, but gallery metadata synchronization could not be confirmed. Retry safely without re-uploading photos.",
+                    ex);
+            }
         }
 
         if (shouldPublish)
@@ -309,26 +341,6 @@ public sealed class CreateListingUseCase : ICreateListingUseCase
         await using var ms = new MemoryStream((int)upload.Length);
         await stream.CopyToAsync(ms, cancellationToken);
         return ms.ToArray();
-    }
-
-    private async Task CleanupGalleryMetadataBestEffortAsync(string roomId, IReadOnlyList<RoomPhoto> photos)
-    {
-        if (_photoRepository is null)
-        {
-            return;
-        }
-
-        foreach (var photo in photos)
-        {
-            try
-            {
-                await _photoRepository.DeleteAsync(roomId, photo.Id, CancellationToken.None);
-            }
-            catch
-            {
-                // Best-effort compensation only.
-            }
-        }
     }
 
     private async Task DeletePanoramaObjectsBestEffortAsync(IReadOnlyList<(string ObjectKey, string ThumbnailObjectKey)> objects)

@@ -114,7 +114,7 @@ public sealed class CosmosRoomPhotoRepository : IRoomPhotoRepository
         {
             var stateDoc = await _dbContext.RoomPhotos.ReadItemAsync(stateId, normalizedRoomId, cancellationToken);
             var existingDocs = await GetActivePhotoDocumentsAsync(normalizedRoomId, cancellationToken);
-            var (workingDocs, needsLegacySeed) = PrepareWorkingSet(stateDoc, existingDocs, policy.LegacySeedPhotos);
+            var (workingDocs, newlySeededDocs) = PrepareWorkingSet(stateDoc, existingDocs, policy.LegacySeedPhotos);
 
             if (normalizedClientUploadId is not null)
             {
@@ -175,7 +175,8 @@ public sealed class CosmosRoomPhotoRepository : IRoomPhotoRepository
                 NextDisplayOrder = nextDisplayOrder + 1,
                 CoverPhotoId = coverPhotoId,
                 StateVersion = (stateDoc?.StateVersion ?? 0) + 1,
-                MinStandardPhotosRequired = stateDoc?.MinStandardPhotosRequired ?? 0
+                MinStandardPhotosRequired = stateDoc?.MinStandardPhotosRequired ?? 0,
+                LegacyUrlsMerged = (stateDoc?.LegacyUrlsMerged ?? false) || policy.LegacySeedPhotos is not null
             };
 
             var batch = new List<CosmosBatchOperation<RoomPhotoDocument>>
@@ -185,25 +186,25 @@ public sealed class CosmosRoomPhotoRepository : IRoomPhotoRepository
                     : CosmosBatchOperation<RoomPhotoDocument>.Replace(stateId, updatedState, stateDoc.ETag)
             };
 
-            if (needsLegacySeed)
+            foreach (var seedDoc in newlySeededDocs)
             {
-                foreach (var seedDoc in workingDocs)
+                if (isCover)
                 {
-                    if (isCover)
-                    {
-                        seedDoc.IsCover = false;
-                    }
-
-                    batch.Add(CosmosBatchOperation<RoomPhotoDocument>.Create(seedDoc.Id, seedDoc));
+                    seedDoc.IsCover = false;
                 }
+
+                batch.Add(CosmosBatchOperation<RoomPhotoDocument>.Create(seedDoc.Id, seedDoc));
             }
-            else if (isCover)
+
+            var hasStandardCoverAfterAdd = isCover || workingDocs.Any(d => d.IsCover && !d.Is360);
+            foreach (var existingDoc in existingDocs)
             {
-                foreach (var previousCover in workingDocs.Where(d => d.IsCover))
+                var shouldClearCover = existingDoc.IsCover && (isCover || (existingDoc.Is360 && hasStandardCoverAfterAdd));
+                if (shouldClearCover)
                 {
-                    var originalEtag = previousCover.ETag;
-                    previousCover.IsCover = false;
-                    batch.Add(CosmosBatchOperation<RoomPhotoDocument>.Replace(previousCover.Id, previousCover, originalEtag));
+                    var originalEtag = existingDoc.ETag;
+                    existingDoc.IsCover = false;
+                    batch.Add(CosmosBatchOperation<RoomPhotoDocument>.Replace(existingDoc.Id, existingDoc, originalEtag));
                 }
             }
 
@@ -265,7 +266,8 @@ public sealed class CosmosRoomPhotoRepository : IRoomPhotoRepository
         {
             var stateDoc = await _dbContext.RoomPhotos.ReadItemAsync(stateId, normalizedRoomId, cancellationToken);
             var existingDocs = await GetActivePhotoDocumentsAsync(normalizedRoomId, cancellationToken);
-            var (workingDocs, needsLegacySeed) = PrepareWorkingSet(stateDoc, existingDocs, legacySeedPhotos);
+            var (workingDocs, newlySeededDocs) = PrepareWorkingSet(stateDoc, existingDocs, legacySeedPhotos);
+            var newlySeededIds = newlySeededDocs.Select(d => d.Id).ToHashSet(StringComparer.Ordinal);
             var docsById = workingDocs.ToDictionary(d => d.Id, StringComparer.Ordinal);
 
             foreach (var photoId in normalizedOrderedIds)
@@ -340,7 +342,8 @@ public sealed class CosmosRoomPhotoRepository : IRoomPhotoRepository
                 NextDisplayOrder = Math.Max(workingDocs.Max(d => d.DisplayOrder) + 1, stateDoc?.NextDisplayOrder ?? 0),
                 CoverPhotoId = workingDocs.FirstOrDefault(d => d.IsCover && !d.Is360)?.Id,
                 StateVersion = (stateDoc?.StateVersion ?? 0) + 1,
-                MinStandardPhotosRequired = stateDoc?.MinStandardPhotosRequired ?? 0
+                MinStandardPhotosRequired = stateDoc?.MinStandardPhotosRequired ?? 0,
+                LegacyUrlsMerged = (stateDoc?.LegacyUrlsMerged ?? false) || legacySeedPhotos is not null
             };
 
             var batch = new List<CosmosBatchOperation<RoomPhotoDocument>>
@@ -353,7 +356,7 @@ public sealed class CosmosRoomPhotoRepository : IRoomPhotoRepository
             // Use conditional Replace (never Upsert) with ETag so concurrently deleted photos cannot be resurrected.
             foreach (var doc in workingDocs)
             {
-                batch.Add(needsLegacySeed
+                batch.Add(newlySeededIds.Contains(doc.Id)
                     ? CosmosBatchOperation<RoomPhotoDocument>.Create(doc.Id, doc)
                     : CosmosBatchOperation<RoomPhotoDocument>.Replace(doc.Id, doc, doc.ETag));
             }
@@ -411,7 +414,8 @@ public sealed class CosmosRoomPhotoRepository : IRoomPhotoRepository
         {
             var stateDoc = await _dbContext.RoomPhotos.ReadItemAsync(stateId, normalizedRoomId, cancellationToken);
             var existingDocs = await GetActivePhotoDocumentsAsync(normalizedRoomId, cancellationToken);
-            var (workingDocs, needsLegacySeed) = PrepareWorkingSet(stateDoc, existingDocs, legacySeedPhotos);
+            var (workingDocs, newlySeededDocs) = PrepareWorkingSet(stateDoc, existingDocs, legacySeedPhotos);
+            var newlySeededIds = newlySeededDocs.Select(d => d.Id).ToHashSet(StringComparer.Ordinal);
             var targetDoc = workingDocs.FirstOrDefault(d => string.Equals(d.Id, normalizedPhotoId, StringComparison.Ordinal));
             if (targetDoc is null)
             {
@@ -473,7 +477,8 @@ public sealed class CosmosRoomPhotoRepository : IRoomPhotoRepository
                     : Math.Max(remainingDocs.Max(d => d.DisplayOrder) + 1, stateDoc?.NextDisplayOrder ?? 0),
                 CoverPhotoId = remainingDocs.FirstOrDefault(d => d.IsCover && !d.Is360)?.Id,
                 StateVersion = (stateDoc?.StateVersion ?? 0) + 1,
-                MinStandardPhotosRequired = effectiveMinStandard
+                MinStandardPhotosRequired = effectiveMinStandard,
+                LegacyUrlsMerged = (stateDoc?.LegacyUrlsMerged ?? false) || legacySeedPhotos is not null
             };
 
             var batch = new List<CosmosBatchOperation<RoomPhotoDocument>>
@@ -483,20 +488,26 @@ public sealed class CosmosRoomPhotoRepository : IRoomPhotoRepository
                     : CosmosBatchOperation<RoomPhotoDocument>.Replace(stateId, updatedState, stateDoc.ETag)
             };
 
-            if (needsLegacySeed)
+            foreach (var seedDoc in newlySeededDocs)
             {
-                foreach (var seedDoc in workingDocs)
-                {
-                    batch.Add(CosmosBatchOperation<RoomPhotoDocument>.Create(seedDoc.Id, seedDoc));
-                }
+                batch.Add(CosmosBatchOperation<RoomPhotoDocument>.Create(seedDoc.Id, seedDoc));
             }
-            else
+
+            if (!newlySeededIds.Contains(targetDoc.Id))
             {
                 batch.Add(CosmosBatchOperation<RoomPhotoDocument>.Replace(targetDoc.Id, targetDoc, targetEtag));
-                if (promotedCover is not null)
-                {
-                    batch.Add(CosmosBatchOperation<RoomPhotoDocument>.Replace(promotedCover.Id, promotedCover, promotedCoverEtag));
-                }
+            }
+
+            if (promotedCover is not null && !newlySeededIds.Contains(promotedCover.Id))
+            {
+                batch.Add(CosmosBatchOperation<RoomPhotoDocument>.Replace(promotedCover.Id, promotedCover, promotedCoverEtag));
+            }
+
+            foreach (var invalidCover in remainingDocs.Where(d => d.IsCover && d.Is360 && !newlySeededIds.Contains(d.Id)))
+            {
+                var originalEtag = invalidCover.ETag;
+                invalidCover.IsCover = false;
+                batch.Add(CosmosBatchOperation<RoomPhotoDocument>.Replace(invalidCover.Id, invalidCover, originalEtag));
             }
 
             try
@@ -526,7 +537,7 @@ public sealed class CosmosRoomPhotoRepository : IRoomPhotoRepository
     {
         if (string.IsNullOrWhiteSpace(roomId))
         {
-            return new GallerySnapshot(Array.Empty<RoomPhoto>(), 0, 0);
+            return new GallerySnapshot(Array.Empty<RoomPhoto>(), 0, 0, LegacyUrlsMerged: false);
         }
 
         await _dbContext.EnsureRoomPhotosContainerAsync(cancellationToken);
@@ -538,8 +549,9 @@ public sealed class CosmosRoomPhotoRepository : IRoomPhotoRepository
         var docs = await GetActivePhotoDocumentsAsync(normalizedRoomId, cancellationToken);
         return new GallerySnapshot(
             Photos: docs.Select(d => d.ToDomain()).ToList(),
-            StateVersion: stateDoc?.StateVersion ?? (docs.Count > 0 ? 1 : 0),
-            MinStandardPhotosRequired: stateDoc?.MinStandardPhotosRequired ?? 0);
+            StateVersion: stateDoc?.StateVersion ?? 0,
+            MinStandardPhotosRequired: stateDoc?.MinStandardPhotosRequired ?? 0,
+            LegacyUrlsMerged: stateDoc?.LegacyUrlsMerged ?? false);
     }
 
     public async Task<RoomPhoto?> FindByClientUploadIdAsync(
@@ -579,11 +591,12 @@ public sealed class CosmosRoomPhotoRepository : IRoomPhotoRepository
         {
             var stateDoc = await _dbContext.RoomPhotos.ReadItemAsync(stateId, normalizedRoomId, cancellationToken);
             var existingDocs = await GetActivePhotoDocumentsAsync(normalizedRoomId, cancellationToken);
-            var (workingDocs, needsLegacySeed) = PrepareWorkingSet(stateDoc, existingDocs, legacySeedPhotos);
+            var (workingDocs, newlySeededDocs) = PrepareWorkingSet(stateDoc, existingDocs, legacySeedPhotos);
+            var newlySeededIds = newlySeededDocs.Select(d => d.Id).ToHashSet(StringComparer.Ordinal);
 
             if (minStandardPhotosRequired <= 0 && stateDoc is null && workingDocs.Count == 0)
             {
-                return new GallerySnapshot(Array.Empty<RoomPhoto>(), 0, 0);
+                return new GallerySnapshot(Array.Empty<RoomPhoto>(), 0, 0, LegacyUrlsMerged: false);
             }
 
             if (minStandardPhotosRequired > 0)
@@ -652,7 +665,7 @@ public sealed class CosmosRoomPhotoRepository : IRoomPhotoRepository
                     {
                         var originalEtag = doc.ETag;
                         doc.IsCover = shouldBeCover;
-                        if (!needsLegacySeed)
+                        if (!newlySeededIds.Contains(doc.Id))
                         {
                             modifiedExistingDocs.Add((doc, originalEtag));
                         }
@@ -671,7 +684,8 @@ public sealed class CosmosRoomPhotoRepository : IRoomPhotoRepository
                     : Math.Max(workingDocs.Max(d => d.DisplayOrder) + 1, stateDoc?.NextDisplayOrder ?? 0),
                 CoverPhotoId = workingDocs.FirstOrDefault(d => d.IsCover && !d.Is360)?.Id,
                 StateVersion = (stateDoc?.StateVersion ?? 0) + 1,
-                MinStandardPhotosRequired = Math.Max(0, minStandardPhotosRequired)
+                MinStandardPhotosRequired = Math.Max(0, minStandardPhotosRequired),
+                LegacyUrlsMerged = (stateDoc?.LegacyUrlsMerged ?? false) || legacySeedPhotos is not null
             };
 
             var batch = new List<CosmosBatchOperation<RoomPhotoDocument>>
@@ -681,19 +695,14 @@ public sealed class CosmosRoomPhotoRepository : IRoomPhotoRepository
                     : CosmosBatchOperation<RoomPhotoDocument>.Replace(stateId, updatedState, stateDoc.ETag)
             };
 
-            if (needsLegacySeed)
+            foreach (var seedDoc in newlySeededDocs)
             {
-                foreach (var seedDoc in workingDocs)
-                {
-                    batch.Add(CosmosBatchOperation<RoomPhotoDocument>.Create(seedDoc.Id, seedDoc));
-                }
+                batch.Add(CosmosBatchOperation<RoomPhotoDocument>.Create(seedDoc.Id, seedDoc));
             }
-            else
+
+            foreach (var (doc, originalEtag) in modifiedExistingDocs)
             {
-                foreach (var (doc, originalEtag) in modifiedExistingDocs)
-                {
-                    batch.Add(CosmosBatchOperation<RoomPhotoDocument>.Replace(doc.Id, doc, originalEtag));
-                }
+                batch.Add(CosmosBatchOperation<RoomPhotoDocument>.Replace(doc.Id, doc, originalEtag));
             }
 
             try
@@ -704,7 +713,7 @@ public sealed class CosmosRoomPhotoRepository : IRoomPhotoRepository
                     .ThenBy(d => d.UploadedAtUtc)
                     .Select(d => d.ToDomain())
                     .ToList();
-                return new GallerySnapshot(ordered, updatedState.StateVersion, updatedState.MinStandardPhotosRequired);
+                return new GallerySnapshot(ordered, updatedState.StateVersion, updatedState.MinStandardPhotosRequired, updatedState.LegacyUrlsMerged);
             }
             catch (CosmosException ex) when (IsRetryableConcurrencyStatus(ex.StatusCode))
             {
@@ -722,10 +731,18 @@ public sealed class CosmosRoomPhotoRepository : IRoomPhotoRepository
             $"Room '{normalizedRoomId}' publication guard could not be updated due to concurrent gallery updates. Please retry.");
     }
 
+    public Task<GallerySnapshot> ReplaceGallerySnapshotAsync(
+        string roomId,
+        IReadOnlyList<RoomPhoto> photos,
+        int minStandardPhotosRequired,
+        CancellationToken cancellationToken = default) =>
+        ReplaceGallerySnapshotAsync(roomId, photos, minStandardPhotosRequired, expectedStateVersion: null, cancellationToken);
+
     public async Task<GallerySnapshot> ReplaceGallerySnapshotAsync(
         string roomId,
         IReadOnlyList<RoomPhoto> photos,
         int minStandardPhotosRequired,
+        long? expectedStateVersion,
         CancellationToken cancellationToken = default)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(roomId);
@@ -761,6 +778,13 @@ public sealed class CosmosRoomPhotoRepository : IRoomPhotoRepository
         for (var attempt = 1; attempt <= MaxConcurrencyRetries; attempt++)
         {
             var stateDoc = await _dbContext.RoomPhotos.ReadItemAsync(stateId, normalizedRoomId, cancellationToken);
+            var currentStateVersion = stateDoc?.StateVersion ?? 0;
+            if (expectedStateVersion.HasValue && currentStateVersion != expectedStateVersion.Value)
+            {
+                throw new ConcurrencyConflictException(
+                    $"Room '{normalizedRoomId}' gallery was modified concurrently (expected version {expectedStateVersion.Value}, actual {currentStateVersion}). Reload and retry.");
+            }
+
             var existingDocs = await GetActivePhotoDocumentsAsync(normalizedRoomId, cancellationToken);
             var existingById = existingDocs.ToDictionary(d => d.Id, StringComparer.Ordinal);
             var desiredDocs = photos.Select(RoomPhotoDocument.FromDomain).ToList();
@@ -776,8 +800,9 @@ public sealed class CosmosRoomPhotoRepository : IRoomPhotoRepository
                     ? stateDoc?.NextDisplayOrder ?? 0
                     : Math.Max(desiredDocs.Max(d => d.DisplayOrder) + 1, stateDoc?.NextDisplayOrder ?? 0),
                 CoverPhotoId = desiredDocs.FirstOrDefault(d => d.IsCover && !d.Is360)?.Id,
-                StateVersion = (stateDoc?.StateVersion ?? 0) + 1,
-                MinStandardPhotosRequired = Math.Max(0, minStandardPhotosRequired)
+                StateVersion = currentStateVersion + 1,
+                MinStandardPhotosRequired = Math.Max(0, minStandardPhotosRequired),
+                LegacyUrlsMerged = true
             };
 
             var batch = new List<CosmosBatchOperation<RoomPhotoDocument>>
@@ -813,17 +838,25 @@ public sealed class CosmosRoomPhotoRepository : IRoomPhotoRepository
                     .ThenBy(d => d.UploadedAtUtc)
                     .Select(d => d.ToDomain())
                     .ToList();
-                return new GallerySnapshot(ordered, updatedState.StateVersion, updatedState.MinStandardPhotosRequired);
+                return new GallerySnapshot(ordered, updatedState.StateVersion, updatedState.MinStandardPhotosRequired, LegacyUrlsMerged: true);
             }
             catch (CosmosException ex) when (IsRetryableConcurrencyStatus(ex.StatusCode))
             {
+                if (expectedStateVersion.HasValue)
+                {
+                    throw new ConcurrencyConflictException(
+                        $"Room '{normalizedRoomId}' gallery was modified concurrently while replacing the snapshot. Reload and retry.",
+                        ex);
+                }
+
                 if (attempt < MaxConcurrencyRetries)
                 {
                     continue;
                 }
 
                 throw new ConcurrencyConflictException(
-                    $"Room '{normalizedRoomId}' gallery could not be replaced due to concurrent updates. Please retry.");
+                    $"Room '{normalizedRoomId}' gallery could not be replaced due to concurrent updates. Please retry.",
+                    ex);
             }
         }
 
@@ -831,22 +864,75 @@ public sealed class CosmosRoomPhotoRepository : IRoomPhotoRepository
             $"Room '{normalizedRoomId}' gallery could not be replaced due to concurrent updates. Please retry.");
     }
 
-    private static (List<RoomPhotoDocument> WorkingDocs, bool NeedsLegacySeed) PrepareWorkingSet(
+    private static (List<RoomPhotoDocument> WorkingDocs, List<RoomPhotoDocument> NewlySeededDocs) PrepareWorkingSet(
         RoomPhotoDocument? stateDoc,
         List<RoomPhotoDocument> existingDocs,
         IReadOnlyList<RoomPhoto>? legacySeedPhotos)
     {
-        if (stateDoc is null && existingDocs.Count == 0 && legacySeedPhotos is { Count: > 0 })
+        if (stateDoc?.LegacyUrlsMerged == true || legacySeedPhotos is null || legacySeedPhotos.Count == 0)
         {
-            var seeded = legacySeedPhotos
-                .OrderBy(p => p.DisplayOrder)
-                .ThenBy(p => p.UploadedAtUtc)
-                .Select(RoomPhotoDocument.FromDomain)
-                .ToList();
-            return (seeded, true);
+            return (existingDocs, []);
         }
 
-        return (existingDocs, false);
+        var existingUrls = existingDocs
+            .Where(d => !string.IsNullOrWhiteSpace(d.Url))
+            .Select(d => d.Url.Trim())
+            .ToHashSet(StringComparer.Ordinal);
+        var existingIds = existingDocs
+            .Select(d => d.Id)
+            .ToHashSet(StringComparer.Ordinal);
+
+        var missingLegacy = legacySeedPhotos
+            .OrderBy(p => p.DisplayOrder)
+            .ThenBy(p => p.UploadedAtUtc)
+            .Where(p => !string.IsNullOrWhiteSpace(p.Url) &&
+                        !existingUrls.Contains(p.Url.Trim()) &&
+                        !existingIds.Contains(p.Id))
+            .ToList();
+
+        if (missingLegacy.Count == 0)
+        {
+            return (existingDocs, []);
+        }
+
+        var existingHasValidStandardCover = existingDocs.Any(d => d.IsCover && !d.Is360);
+        var nextOrder = existingDocs.Count == 0
+            ? 0
+            : Math.Max(existingDocs.Max(d => d.DisplayOrder) + 1, stateDoc?.NextDisplayOrder ?? 0);
+
+        var newlySeeded = new List<RoomPhotoDocument>(missingLegacy.Count);
+        var assignedCover = existingHasValidStandardCover;
+        foreach (var legacy in missingLegacy)
+        {
+            var doc = RoomPhotoDocument.FromDomain(legacy);
+            doc.DisplayOrder = existingDocs.Count == 0 ? legacy.DisplayOrder : nextOrder++;
+            if (existingHasValidStandardCover)
+            {
+                doc.IsCover = false;
+            }
+            else if (!doc.Is360 && doc.IsCover && !assignedCover)
+            {
+                assignedCover = true;
+            }
+            else
+            {
+                doc.IsCover = false;
+            }
+
+            newlySeeded.Add(doc);
+        }
+
+        if (!assignedCover)
+        {
+            var firstStandard = newlySeeded.FirstOrDefault(d => !d.Is360);
+            if (firstStandard is not null)
+            {
+                firstStandard.IsCover = true;
+            }
+        }
+
+        var workingDocs = existingDocs.Concat(newlySeeded).ToList();
+        return (workingDocs, newlySeeded);
     }
 
     public async Task<IReadOnlyList<RoomPhoto>> GetPendingDeletionAsync(

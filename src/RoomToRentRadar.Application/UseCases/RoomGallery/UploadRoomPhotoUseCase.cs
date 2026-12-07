@@ -94,17 +94,17 @@ public sealed class UploadRoomPhotoUseCase : IUploadRoomPhotoUseCase
                 cancellationToken);
             if (existingDuplicate is not null)
             {
+                await EnsureRoomSyncedForDuplicateUploadAsync(room, command.IsAdmin, cancellationToken);
                 return RoomGalleryMapper.ToDto(existingDuplicate);
             }
         }
 
         var legacySeedPhotos = _gallerySyncService?.BuildLegacySeedPhotos(room);
-        var existingPhotos = await _photoRepository.GetByRoomIdAsync(canonicalRoomId, cancellationToken);
-        var effectiveExistingCount = existingPhotos.Count > 0
-            ? existingPhotos.Count
-            : (legacySeedPhotos?.Count ?? 0);
+        var existingPhotos = _gallerySyncService is not null
+            ? await _gallerySyncService.ResolveEffectiveGalleryAsync(room, cancellationToken)
+            : await _photoRepository.GetByRoomIdAsync(canonicalRoomId, cancellationToken);
 
-        if (effectiveExistingCount >= RoomPhoto.MaxPhotosPerRoom)
+        if (existingPhotos.Count >= RoomPhoto.MaxPhotosPerRoom)
         {
             throw new RoomPhotoQuotaExceededException(
                 $"Room '{canonicalRoomId}' has reached the maximum limit of {RoomPhoto.MaxPhotosPerRoom} photos.");
@@ -168,10 +168,12 @@ public sealed class UploadRoomPhotoUseCase : IUploadRoomPhotoUseCase
         }
 
         // If a concurrent duplicate request with the same Idempotency-Key committed first,
-        // clean up our redundant storage objects and return the winning photo idempotently.
+        // clean up our redundant storage objects, ensure Room caught up to the winning gallery state,
+        // and return the winning photo idempotently.
         if (!string.Equals(newPhoto.Id, photoId, StringComparison.Ordinal))
         {
             await DeleteStorageBestEffortAsync(storedPhoto.ObjectKey, storedPhoto.ThumbnailObjectKey);
+            await EnsureRoomSyncedForDuplicateUploadAsync(room, command.IsAdmin, cancellationToken);
             return RoomGalleryMapper.ToDto(newPhoto);
         }
 
@@ -193,6 +195,36 @@ public sealed class UploadRoomPhotoUseCase : IUploadRoomPhotoUseCase
         }
 
         return RoomGalleryMapper.ToDto(newPhoto);
+    }
+
+    private async Task EnsureRoomSyncedForDuplicateUploadAsync(
+        Room room,
+        bool isAdmin,
+        CancellationToken cancellationToken)
+    {
+        if (_gallerySyncService is null)
+        {
+            return;
+        }
+
+        var snapshot = await _photoRepository.GetGallerySnapshotAsync(room.Id, cancellationToken);
+        if (snapshot.StateVersion > 0 && room.GalleryStateVersion >= snapshot.StateVersion)
+        {
+            return;
+        }
+
+        var syncOutcome = await _gallerySyncService.SyncRoomFromGalleryAsync(
+            room.Id,
+            invalidatesVerification: true,
+            blockIfRejectedForNonAdmin: !isAdmin,
+            throwOnProjectionSyncFailure: false,
+            cancellationToken);
+
+        if (syncOutcome.WasRejectedByModeration)
+        {
+            throw new InvalidRoomModerationTransitionException(
+                "Rejected listings cannot be modified by the landlord.");
+        }
     }
 
     private async Task RollbackRejectedUploadBestEffortAsync(string roomId, RoomPhoto photo)

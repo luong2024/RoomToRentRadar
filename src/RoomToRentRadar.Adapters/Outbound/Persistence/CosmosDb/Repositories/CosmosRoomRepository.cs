@@ -32,7 +32,15 @@ public class CosmosRoomRepository : IRoomRepository, ILandlordRoomReader
             document.PendingPublicationSyncId = Guid.NewGuid();
         }
 
-        var response = await _container.CreateItemAsync(document, new PartitionKey(document.Id), cancellationToken: cancellationToken);
+        ItemResponse<RoomDocument> response;
+        try
+        {
+            response = await _container.CreateItemAsync(document, new PartitionKey(document.Id), cancellationToken: cancellationToken);
+        }
+        catch (CosmosException ex) when (ex.StatusCode == HttpStatusCode.Conflict)
+        {
+            throw new ConcurrencyConflictException($"A room with id '{room.Id}' already exists.", ex);
+        }
         var created = response.Resource.ToDomain();
         created.ConcurrencyToken = response.ETag ?? response.Resource.ETag;
         created.PendingSyncId = response.Resource.PendingPublicationSyncId ?? document.PendingPublicationSyncId;

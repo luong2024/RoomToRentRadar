@@ -18,6 +18,14 @@ public interface IListingGallerySyncService
         Room room,
         CancellationToken cancellationToken = default);
 
+    async Task<GallerySnapshot> ResolveEffectiveGallerySnapshotAsync(
+        Room room,
+        CancellationToken cancellationToken = default)
+    {
+        var photos = await ResolveEffectiveGalleryAsync(room, cancellationToken);
+        return new GallerySnapshot(photos, room.GalleryStateVersion, 0, LegacyUrlsMerged: true);
+    }
+
     Task<GallerySyncOutcome> SyncRoomFromGalleryAsync(
         string roomId,
         bool invalidatesVerification,
@@ -137,20 +145,112 @@ public sealed class ListingGallerySyncService : IListingGallerySyncService
         Room room,
         CancellationToken cancellationToken = default)
     {
+        var snapshot = await ResolveEffectiveGallerySnapshotAsync(room, cancellationToken);
+        return snapshot.Photos;
+    }
+
+    public async Task<GallerySnapshot> ResolveEffectiveGallerySnapshotAsync(
+        Room room,
+        CancellationToken cancellationToken = default)
+    {
         ArgumentNullException.ThrowIfNull(room);
 
         var snapshot = await _photoRepository.GetGallerySnapshotAsync(room.Id, cancellationToken);
-        if (snapshot.Photos.Count > 0)
+        if (snapshot.LegacyUrlsMerged)
         {
-            return snapshot.Photos;
+            return snapshot;
         }
 
-        if (snapshot.StateVersion > 0)
+        var legacyPhotos = BuildLegacySeedPhotos(room);
+        if (legacyPhotos.Count == 0)
         {
-            return Array.Empty<RoomPhoto>();
+            return snapshot;
         }
 
-        return BuildLegacySeedPhotos(room);
+        if (snapshot.Photos.Count == 0)
+        {
+            return snapshot with { Photos = legacyPhotos };
+        }
+
+        // Pre-T08.7 rooms may have standard URLs in Room.ImageUrls and US03 photos (e.g. 360° panoramas)
+        // in RoomPhotos simultaneously. Merge missing legacy URLs without overwriting US03 photo IDs.
+        var existingUrls = snapshot.Photos
+            .Where(p => !string.IsNullOrWhiteSpace(p.Url))
+            .Select(p => p.Url.Trim())
+            .ToHashSet(StringComparer.Ordinal);
+        var existingIds = snapshot.Photos
+            .Select(p => p.Id)
+            .ToHashSet(StringComparer.Ordinal);
+
+        var missingLegacy = legacyPhotos
+            .Where(p => !string.IsNullOrWhiteSpace(p.Url) &&
+                        !existingUrls.Contains(p.Url.Trim()) &&
+                        !existingIds.Contains(p.Id))
+            .ToList();
+
+        if (missingLegacy.Count == 0)
+        {
+            return snapshot;
+        }
+
+        var existingHasValidStandardCover = snapshot.Photos.Any(p => p.IsCover && !p.Is360);
+        var nextOrder = snapshot.Photos.Max(p => p.DisplayOrder) + 1;
+        var merged = new List<RoomPhoto>(snapshot.Photos.Count + missingLegacy.Count);
+
+        foreach (var existing in snapshot.Photos)
+        {
+            // Legacy US03 rooms could have a 360° photo marked as cover; once standard legacy photos are merged,
+            // only a Standard photo may serve as the effective cover.
+            if (!existingHasValidStandardCover && existing.IsCover && existing.Is360)
+            {
+                merged.Add(RoomPhoto.Reconstitute(
+                    existing.Id, existing.RoomId, existing.Url, existing.ThumbnailUrl,
+                    existing.ObjectKey, existing.ThumbnailObjectKey, existing.ContentType,
+                    existing.SizeBytes, existing.Width, existing.Height, existing.Is360,
+                    isCover: false, existing.DisplayOrder, existing.Caption,
+                    existing.UploadedByUserId, existing.UploadedAtUtc));
+            }
+            else
+            {
+                merged.Add(existing);
+            }
+        }
+
+        var assignedCover = existingHasValidStandardCover;
+        var mergedLegacyStart = merged.Count;
+        foreach (var legacy in missingLegacy)
+        {
+            var isCover = !existingHasValidStandardCover && !legacy.Is360 && legacy.IsCover && !assignedCover;
+            if (isCover)
+            {
+                assignedCover = true;
+            }
+
+            merged.Add(RoomPhoto.Reconstitute(
+                legacy.Id, legacy.RoomId, legacy.Url, legacy.ThumbnailUrl,
+                legacy.ObjectKey, legacy.ThumbnailObjectKey, legacy.ContentType,
+                legacy.SizeBytes, legacy.Width, legacy.Height, legacy.Is360,
+                isCover: isCover, displayOrder: nextOrder++, legacy.Caption,
+                legacy.UploadedByUserId, legacy.UploadedAtUtc));
+        }
+
+        if (!assignedCover)
+        {
+            for (var i = mergedLegacyStart; i < merged.Count; i++)
+            {
+                if (!merged[i].Is360)
+                {
+                    var p = merged[i];
+                    merged[i] = RoomPhoto.Reconstitute(
+                        p.Id, p.RoomId, p.Url, p.ThumbnailUrl, p.ObjectKey, p.ThumbnailObjectKey,
+                        p.ContentType, p.SizeBytes, p.Width, p.Height, p.Is360,
+                        isCover: true, p.DisplayOrder, p.Caption, p.UploadedByUserId, p.UploadedAtUtc);
+                    break;
+                }
+            }
+        }
+
+        return snapshot with { Photos = merged };
     }
 
     public async Task<GallerySyncOutcome> SyncRoomFromGalleryAsync(
@@ -184,7 +284,7 @@ public sealed class ListingGallerySyncService : IListingGallerySyncService
                     UpdatedRoom: room);
             }
 
-            var snapshot = await _photoRepository.GetGallerySnapshotAsync(room.Id, cancellationToken);
+            var snapshot = await ResolveEffectiveGallerySnapshotAsync(room, cancellationToken);
             if (snapshot.StateVersion == 0 && snapshot.Photos.Count == 0)
             {
                 return new GallerySyncOutcome(false, false, room);
