@@ -8,12 +8,14 @@ using CommunityToolkit.Mvvm.Input;
 using RoomToRentRadar.Client.Adapters.Abstractions;
 using RoomToRentRadar.Domain.Enums;
 using RoomToRentRadar.PageModels.Base;
+using RoomToRentRadar.Ports.Contracts.Common;
 using RoomToRentRadar.Ports.Contracts.Requests.Auth;
 using RoomToRentRadar.Ports.Contracts.Responses.Auth;
 using RoomToRentRadar.Ports.Contracts.Responses.Listings;
 using RoomToRentRadar.Resources.Strings;
 using RoomToRentRadar.Services.Listings.Core;
 using RoomToRentRadar.Services.Navigation.Core;
+using ViewState = RoomToRentRadar.PageModels.Base.ViewState;
 
 namespace RoomToRentRadar.PageModels;
 
@@ -70,6 +72,12 @@ public partial class MyListingsPageModel : BasePageModel
     public ObservableCollection<MyListingCardItem> Items { get; } = [];
 
     public ObservableCollection<MyListingStatusChipItem> StatusChips { get; }
+
+    /// <summary>Test hook replacing the transition confirmation dialog (US08 UC-33).</summary>
+    public Func<MyListingTransitionAction, string?, Task<bool>>? ConfirmTransitionOverride { get; set; }
+
+    /// <summary>Test hook replacing an informational alert dialog.</summary>
+    public Func<string, Task>? ShowAlertOverride { get; set; }
 
     [ObservableProperty]
     public partial ListingStatus? SelectedStatus { get; set; }
@@ -327,6 +335,26 @@ public partial class MyListingsPageModel : BasePageModel
     }
 
     [RelayCommand]
+    private Task MarkRentedAsync(MyListingCardItem card) =>
+        RunTransitionAsync(card, MyListingTransitionAction.MarkRented);
+
+    [RelayCommand]
+    private Task MarkAvailableAsync(MyListingCardItem card) =>
+        RunTransitionAsync(card, MyListingTransitionAction.MarkAvailable);
+
+    [RelayCommand]
+    private Task UnpublishAsync(MyListingCardItem card) =>
+        RunTransitionAsync(card, MyListingTransitionAction.Unpublish);
+
+    [RelayCommand]
+    private Task RepublishAsync(MyListingCardItem card) =>
+        RunTransitionAsync(card, MyListingTransitionAction.Republish);
+
+    [RelayCommand]
+    private Task ResubmitAsync(MyListingCardItem card) =>
+        RunTransitionAsync(card, MyListingTransitionAction.Resubmit);
+
+    [RelayCommand]
     private Task SignInAsync()
     {
         _signInRequested = true;
@@ -453,20 +481,24 @@ public partial class MyListingsPageModel : BasePageModel
         }
     }
 
-    private async Task TryRefreshSessionAsync()
+    /// <summary>
+    /// Best-effort token rotation after the cached verification flag may have changed (ML-18).
+    /// Returns <c>true</c> only when a refreshed profile confirmed the account is verified.
+    /// </summary>
+    private async Task<bool> TryRefreshSessionAsync()
     {
         try
         {
             var refreshToken = await _sessionStore.GetRefreshTokenAsync();
             if (string.IsNullOrWhiteSpace(refreshToken))
             {
-                return;
+                return false;
             }
 
             var tokens = await _authGateway.RefreshTokenAsync(new RefreshTokenRequest(refreshToken));
             if (tokens is null)
             {
-                return;
+                return false;
             }
 
             await _sessionStore.SaveSessionAsync(tokens);
@@ -474,13 +506,233 @@ public partial class MyListingsPageModel : BasePageModel
             if (tokens.User is { } user && IsLandlord(user))
             {
                 ApplyProfile(user, LandlordProfileState.Confirmed);
+                return user.IsVerified;
             }
+
+            return false;
         }
         catch (Exception)
         {
             // Best effort only: a refresh failure must never erase the latest profile.
+            return false;
         }
     }
+
+    /// <summary>
+    /// Runs one of the five self-service transitions (UC-33, BR-LST-04/07): guard, latest GET for the
+    /// <c>Version</c>, confirmation, exactly one <c>If-Match</c> call, then a list+counts reload (ML-11..ML-21, ML-28).
+    /// </summary>
+    private async Task RunTransitionAsync(MyListingCardItem? card, MyListingTransitionAction action)
+    {
+        if (card is null
+            || !IsWorkspaceVisible
+            || card.IsActionBusy
+            || !MyListingStateRules.CanApply(card.Status, action)
+            || (MyListingStateRules.RequiresVerifiedLandlord(action) && !IsLandlordVerified))
+        {
+            return;
+        }
+
+        // ML-21: set busy before the first await so a double tap cannot send a second request.
+        card.IsActionBusy = true;
+        try
+        {
+            MyListingDetailDto detail;
+            try
+            {
+                detail = await _listingGateway.GetMyListingAsync(card.Id);
+            }
+            catch (Exception exception)
+            {
+                await HandleTransitionErrorAsync(exception);
+                return;
+            }
+
+            if (detail is null || detail.Status != card.Status || !MyListingStateRules.CanApply(detail.Status, action))
+            {
+                // ML-19: the listing moved on (or is no longer actionable); never send the stale transition.
+                await ShowAlertAsync(AppResources.GetString("Error_ETAG_MISMATCH"));
+                await ReloadCurrentFilterAsync();
+                return;
+            }
+
+            var culture = AppResources.Culture ?? CultureInfo.CurrentCulture;
+            var message = BuildConfirmationMessage(action, detail.StatusReason, culture);
+            if (!await ConfirmTransitionAsync(action, message))
+            {
+                return;
+            }
+
+            try
+            {
+                await SendTransitionAsync(action, card.Id, detail.Version);
+            }
+            catch (Exception exception)
+            {
+                await HandleTransitionErrorAsync(exception);
+                return;
+            }
+
+            // ML-28: reloading the current filter makes the changed item leave a filter it no longer matches.
+            await ReloadCurrentFilterAsync();
+        }
+        finally
+        {
+            card.IsActionBusy = false;
+        }
+    }
+
+    /// <summary>One gateway switch for the five transitions; never retries on its own.</summary>
+    private Task<MyListingDetailDto> SendTransitionAsync(
+        MyListingTransitionAction action,
+        string roomId,
+        long expectedVersion) => action switch
+    {
+        MyListingTransitionAction.MarkRented => _listingGateway.MarkListingRentedAsync(roomId, expectedVersion),
+        MyListingTransitionAction.MarkAvailable => _listingGateway.MarkListingAvailableAsync(roomId, expectedVersion),
+        MyListingTransitionAction.Unpublish => _listingGateway.UnpublishListingAsync(roomId, expectedVersion),
+        MyListingTransitionAction.Republish => _listingGateway.RepublishListingAsync(roomId, expectedVersion),
+        MyListingTransitionAction.Resubmit => _listingGateway.ResubmitListingAsync(roomId, expectedVersion),
+        _ => throw new ArgumentOutOfRangeException(nameof(action), action, null)
+    };
+
+    private async Task HandleTransitionErrorAsync(Exception exception)
+    {
+        if (exception is ApiException { IsNetworkError: true })
+        {
+            // ML-20: offline means an unknown outcome; keep the cards and never claim success.
+            await ShowAlertAsync(AppResources.GetString("Error_NETWORK_ERROR"));
+            return;
+        }
+
+        if (exception is ApiException apiException)
+        {
+            switch (apiException.StatusCode)
+            {
+                case HttpStatusCode.Unauthorized:
+                    // BR-AUTH-07: ask for sign-in at most once; no success claim.
+                    await RequestSignInAsync(guarded: true);
+                    return;
+
+                case HttpStatusCode.Forbidden:
+                    await HandleForbiddenAsync(apiException);
+                    return;
+
+                case HttpStatusCode.NotFound:
+                    // ML-27: missing/not-owned listing; refresh the list and counts.
+                    await ShowAlertAsync(AppResources.GetString("Error_ROOM_NOT_FOUND"));
+                    await ReloadCurrentFilterAsync();
+                    return;
+
+                case HttpStatusCode.Conflict:
+                case HttpStatusCode.PreconditionFailed:
+                    // ML-19: show the mapped conflict, reload, and never resend the mutation.
+                    await ShowAlertAsync(ErrorMessageMapper.Map(apiException, AppResources.Culture));
+                    await ReloadCurrentFilterAsync();
+                    return;
+
+                case HttpStatusCode.PreconditionRequired:
+                    // 428 has no dedicated client string; the documented data-changed message is used.
+                    await ShowAlertAsync(AppResources.GetString("Error_ETAG_MISMATCH"));
+                    await ReloadCurrentFilterAsync();
+                    return;
+            }
+        }
+
+        await ShowAlertAsync(ErrorMessageMapper.Map(exception, AppResources.Culture));
+    }
+
+    private async Task HandleForbiddenAsync(ApiException exception)
+    {
+        if (string.Equals(exception.ErrorCode, ProblemCodes.ForbiddenRole, StringComparison.Ordinal))
+        {
+            EnterForbiddenRole();
+            return;
+        }
+
+        if (string.Equals(exception.ErrorCode, ProblemCodes.LandlordNotApproved, StringComparison.Ordinal))
+        {
+            // BR-AUTH-03: try one token/profile sync, then reflect the server's truth (never bypass).
+            var refreshedVerified = await TryRefreshSessionAsync();
+            if (!refreshedVerified)
+            {
+                ApplyLandlordVerification(false);
+            }
+        }
+
+        await ShowAlertAsync(ErrorMessageMapper.Map(exception, AppResources.Culture));
+    }
+
+    private void ApplyLandlordVerification(bool isVerified)
+    {
+        IsLandlordVerified = isVerified;
+        foreach (var item in Items)
+        {
+            item.SetLandlordVerified(isVerified);
+        }
+    }
+
+    private Task<bool> ConfirmTransitionAsync(MyListingTransitionAction action, string message)
+    {
+        if (ConfirmTransitionOverride is not null)
+        {
+            return ConfirmTransitionOverride(action, message);
+        }
+
+#if !UNIT_TESTS
+        if (Microsoft.Maui.Controls.Shell.Current is { } shell)
+        {
+            var culture = AppResources.Culture ?? CultureInfo.CurrentCulture;
+            return shell.DisplayAlertAsync(
+                AppResources.GetString($"MyListings_Confirm_{action}_Title", culture),
+                message,
+                AppResources.GetString("MyListings_Confirm", culture),
+                AppResources.GetString("Common_Cancel", culture));
+        }
+#endif
+
+        return Task.FromResult(false);
+    }
+
+    private Task ShowAlertAsync(string message)
+    {
+        if (ShowAlertOverride is not null)
+        {
+            return ShowAlertOverride(message);
+        }
+
+#if !UNIT_TESTS
+        if (Microsoft.Maui.Controls.Shell.Current is { } shell)
+        {
+            return shell.DisplayAlertAsync(
+                AppResources.GetString("MyListings_Title"),
+                message,
+                AppResources.GetString("Common_Ok"));
+        }
+#endif
+
+        return Task.CompletedTask;
+    }
+
+    private static string BuildConfirmationMessage(
+        MyListingTransitionAction action,
+        string? statusReason,
+        CultureInfo culture)
+    {
+        var message = AppResources.GetString($"MyListings_Confirm_{action}_Message", culture);
+        if (action == MyListingTransitionAction.Resubmit && !string.IsNullOrWhiteSpace(statusReason))
+        {
+            message += "\n\n" + string.Format(
+                culture,
+                AppResources.GetString("MyListings_Confirm_ResubmitReasonFormat", culture),
+                statusReason);
+        }
+
+        return message;
+    }
+
+    private Task ReloadCurrentFilterAsync() =>
+        RunAsync(LoadFirstPageAsync, isRefresh: true, showSpinner: false);
 
     private bool HandleProfileFailure()
     {
