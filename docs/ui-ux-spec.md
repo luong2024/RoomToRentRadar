@@ -174,10 +174,10 @@ Format: **Purpose · Primary action · Content · States/edge cases · API · St
 Retired 2026-11-12: there is no onboarding step; campus selection lives in SCR-ACC-02 (§2.3). The ID is not reused.
 
 ### SCR-AUTH-01 Sign in
-Primary: *Sign in*. Content: email, password (show/hide), *Sign in with ICTU email* (outlined), *Forgot password?* (post-MVP: hidden), link *Create account*. States: inline field errors; `ACCOUNT_LOCKED` shows unlock time. API: `loginUser`, `loginWithIctuSso`. US13.
+Primary: *Sign in*. Content: email, password (show/hide), *Continue with Google* (outlined, all Student/Landlord users; `WebAuthenticator` + PKCE), *Forgot password?* (post-MVP: hidden), link *Create account*. States: inline field errors; `ACCOUNT_LOCKED` shows unlock time; cancelled Google prompt returns silently; new Google user navigates to Step 2 completion. API: `loginUser`, `loginWithGoogle`. US13.
 
-### SCR-AUTH-02 Register
-Step 1 role cards: *I am a student* / *I am a landlord*. Step 2 form (phone required for landlord, password rules shown live). Landlord success → banner "Your account is awaiting verification (usually within 24 h)". API: `registerUser`. US13.
+### SCR-AUTH-02 Register & Google Sign-Up Completion
+Step 1 role cards: *I am a student* / *I am a landlord*. Step 2 form (phone required for landlord, password rules shown live). Landlord success → banner "Your account is awaiting verification (usually within 24 h)". For new Google users (`requiresRegistration = true`), `CompleteGoogleRegistrationPage` shows the verified Google email, editable full name, role selector (*Student* / *Landlord*), optional student code (auto-suggested for `@ictu.edu.vn`), and required phone for landlord. API: `registerUser`, `loginWithGoogle`. US13.
 
 ### SCR-HOME-01 Explore (list)
 ```

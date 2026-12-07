@@ -32,5 +32,12 @@ Students and landlords need secure accounts; ICTU students should be able to use
   - **Redirect to the app:** Google disables custom-URI-scheme redirects (`<ApplicationId>:/oauth2redirect`; the placeholder `com.companyname.roomtorentradar` must be replaced by a final ID before the client is registered) for new Android OAuth clients by default. Chosen: enable *Custom URI scheme* in the Android client's *Advanced settings* and keep `WebAuthenticator` + PKCE (least code). Risk: Google may remove this option; then switch to the Google Identity Services / Credential Manager SDK, which returns the id_token directly (new ADR). The Android client needs the package name + the SHA-1 of each developer's debug keystore (one Android client entry per fingerprint, ADR-013).
   - Client IDs live in configuration, never in git.
 
+- **Amendment (2026-12-07, T13.6 — Unified Google Sign-In):**
+  - The separate ICTU SSO endpoint (`/api/auth/sso/ictu`) and `AuthProvider.IctuSso` provider are retired and merged into a single **Google Sign-In** flow (`POST /api/auth/google`, `loginWithGoogle`, `AuthProvider.Google`, `BR-AUTH-04`) supporting **all verified Google accounts** (`email_verified = true`, no client-side `hd=` lock) for `Student` and `Landlord` users, while strictly **blocking `Admin`** (`403 FORBIDDEN_ROLE`).
+  - `@ictu.edu.vn` Google Workspace accounts (`hd = ictu.edu.vn`) still receive automatic `suggestedStudentCode` derivation during Step 1.
+  - New Google users complete a stateless 2-step flow (Option A): Step 1 returns `requiresRegistration = true` with verified Google identity; Step 2 submits `role` (`Student`/`Landlord`), optional `fullName`/`studentCode`, and required Vietnamese phone for `Landlord` (`BR-AUTH-03`) to provision (`201`).
+  - `/api/auth/google` verifies Google OIDC `id_token` signatures cryptographically against Google's JWKS (`https://www.googleapis.com/oauth2/v3/certs`) with `aud` ∈ `GoogleAuth:AllowedClientIds`, `iss`, `exp`, and `email_verified = true`. Startup fails fast outside `Development` if `GoogleAuth:UseMockVerifier = true`; empty `AllowedClientIds` fails closed.
+  - Client uses `WebAuthenticator` + PKCE (S256) + single-slash redirect `<ApplicationId>:/oauth2redirect`. Client IDs stay outside git.
+
 ## Compliance
 Existing tests in `RoomToRentRadarUnitTests/Application/Auth` and `Infrastructure/*`; architecture test for mocks disabled in root config.

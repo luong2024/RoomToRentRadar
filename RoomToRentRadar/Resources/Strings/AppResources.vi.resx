@@ -2672,4 +2672,67 @@
   <data name="Chat_LoadMoreError" xml:space="preserve">
     <value>Không tải thêm được cuộc trò chuyện</value>
   </data>
+  <data name="Auth_ContinueWithGoogle" xml:space="preserve">
+    <value>Tiếp tục với Google</value>
+  </data>
+  <data name="Auth_OrSignInWithEmail" xml:space="preserve">
+    <value>hoặc đăng nhập bằng email</value>
+  </data>
+  <data name="Auth_GoogleNotConfigured" xml:space="preserve">
+    <value>Đăng nhập Google chưa được cấu hình trên thiết bị này. Vui lòng đăng nhập bằng email và mật khẩu.</value>
+  </data>
+  <data name="Auth_GoogleSignInFailed" xml:space="preserve">
+    <value>Đăng nhập Google không thành công. Vui lòng thử lại hoặc đăng nhập bằng email và mật khẩu.</value>
+  </data>
+  <data name="Auth_GoogleAdminBlocked" xml:space="preserve">
+    <value>Tài khoản quản trị viên chỉ được đăng nhập bằng email và mật khẩu.</value>
+  </data>
+  <data name="Auth_GoogleComplete_Title" xml:space="preserve">
+    <value>Hoàn tất đăng ký</value>
+  </data>
+  <data name="Auth_GoogleComplete_Subtitle" xml:space="preserve">
+    <value>Xác nhận thông tin và chọn vai trò của bạn trên RoomToRentRadar.</value>
+  </data>
+  <data name="Auth_GoogleComplete_VerifiedEmailLabel" xml:space="preserve">
+    <value>Tài khoản Google đã xác minh</value>
+  </data>
+  <data name="Auth_GoogleComplete_RoleLabel" xml:space="preserve">
+    <value>Vai trò của bạn *</value>
+  </data>
+  <data name="Auth_GoogleComplete_FullNameLabel" xml:space="preserve">
+    <value>Họ và tên *</value>
+  </data>
+  <data name="Auth_GoogleComplete_FullNamePlaceholder" xml:space="preserve">
+    <value>Nhập họ và tên của bạn</value>
+  </data>
+  <data name="Auth_GoogleComplete_StudentCodeLabel" xml:space="preserve">
+    <value>Mã sinh viên (Không bắt buộc)</value>
+  </data>
+  <data name="Auth_GoogleComplete_StudentCodePlaceholder" xml:space="preserve">
+    <value>VD: DTC235210045</value>
+  </data>
+  <data name="Auth_GoogleComplete_PhoneLabel" xml:space="preserve">
+    <value>Số điện thoại *</value>
+  </data>
+  <data name="Auth_GoogleComplete_PhonePlaceholder" xml:space="preserve">
+    <value>0912345678 hoặc +84912345678</value>
+  </data>
+  <data name="Auth_GoogleComplete_LandlordHint" xml:space="preserve">
+    <value>Tài khoản chủ trọ sẽ được quản trị viên xác minh (thường trong vòng 24 giờ) trước khi đăng tin.</value>
+  </data>
+  <data name="Auth_GoogleComplete_Submit" xml:space="preserve">
+    <value>Hoàn tất đăng ký</value>
+  </data>
+  <data name="Auth_GoogleComplete_Cancel" xml:space="preserve">
+    <value>Quay lại đăng nhập</value>
+  </data>
+  <data name="Auth_GoogleComplete_SessionExpired" xml:space="preserve">
+    <value>Phiên đăng nhập Google đã hết hạn. Vui lòng đăng nhập lại với Google.</value>
+  </data>
+  <data name="Auth_ShowPassword" xml:space="preserve">
+    <value>Hiện mật khẩu</value>
+  </data>
+  <data name="Auth_HidePassword" xml:space="preserve">
+    <value>Ẩn mật khẩu</value>
+  </data>
 </root>

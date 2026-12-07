@@ -41,7 +41,7 @@ public class AccountPageModelTests
             Email: "student@ictu.edu.vn",
             FullName: "Lê Minh",
             Role: "Student",
-            AuthProvider: "IctuSso",
+            AuthProvider: "Google",
             PhoneNumber: null,
             StudentCode: "DTC123456",
             IsVerified: true,
@@ -62,7 +62,7 @@ public class AccountPageModelTests
         Assert.That(model.DisplayName, Is.EqualTo("Lê Minh"));
         Assert.That(model.Email, Is.EqualTo("student@ictu.edu.vn"));
         Assert.That(model.Initials, Is.EqualTo("LM"));
-        Assert.That(model.RoleBadgeText, Is.EqualTo("Student · signed in with ICTU"));
+        Assert.That(model.RoleBadgeText, Is.EqualTo("Student · signed in with Google"));
     }
 
     [Test]
@@ -415,7 +415,7 @@ public class AccountPageModelTests
             "student@ictu.edu.vn",
             "Nguyễn Văn A",
             "Student",
-            "IctuSso",
+            "Google",
             null,
             "DTC123",
             true,
@@ -424,7 +424,7 @@ public class AccountPageModelTests
         Assert.Multiple(() =>
         {
             Assert.That(model.LanguageName, Is.EqualTo("Tiếng Việt"));
-            Assert.That(model.RoleBadgeText, Is.EqualTo(RoomToRentRadar.Resources.Strings.AppResources.GetString("Role_Student_IctuSso", new System.Globalization.CultureInfo("vi-VN"))));
+            Assert.That(model.RoleBadgeText, Is.EqualTo("Sinh viên · đăng nhập bằng Google"));
         });
     }
 

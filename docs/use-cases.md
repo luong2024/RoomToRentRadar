@@ -191,10 +191,12 @@ Each UC: **Actor · Story/AC · Preconditions · Main flow · Alternatives (A) �
 - **E1:** wrong credentials `401` "Invalid email or password.". **E2:** locked `403` "Account locked until HH:mm".
 - **Rules:** BR-AUTH-05, -06.
 
-#### UC-22 Sign in with ICTU SSO
-- **Main:** *Sign in with ICTU email* → system browser (WebAuthenticator) → id_token → `loginWithIctuSso` → Student account provisioned/linked.
-- **E1:** non-`@ictu.edu.vn` → `400`/`401` "Only @ictu.edu.vn accounts are accepted".
-- **Rules:** BR-AUTH-04.
+#### UC-22 Sign in with Google
+- **Main:** *Continue with Google* → system browser (`WebAuthenticator` + PKCE S256) → Google `id_token` → `loginWithGoogle`. Existing `Student`/`Landlord` → tokens issued → home.
+- **A1 New user (2-step completion):** `loginWithGoogle` returns `requiresRegistration = true` with verified Google email/name (and auto-suggested `suggestedStudentCode` for `@ictu.edu.vn`) → app shows *Complete Sign-Up* (choose `Student` or `Landlord`, enter Vietnamese phone if `Landlord`) → submits `loginWithGoogle` → `201` tokens → home.
+- **A2 User cancels browser:** returns silently to sign-in screen without error banner.
+- **E1:** invalid/expired/unverified token → `401 INVALID_TOKEN`. **E2:** existing `Admin` account or `role = Admin` → `403 FORBIDDEN_ROLE`. **E3:** Landlord missing/invalid phone → `400 VALIDATION_FAILED`.
+- **Rules:** BR-AUTH-02, BR-AUTH-03, BR-AUTH-04.
 
 #### UC-23 Keep session / sign out
 - **Main:** HTTP handler refreshes on `401` once (single-flight) via `refreshToken`; *Sign out* → `revokeToken` + clear tokens, device registration removed (`unregisterDevice`).
@@ -271,7 +273,7 @@ Each UC: **Actor · Story/AC · Preconditions · Main flow · Alternatives (A) �
 | US10 | UC-13, UC-14 | SCR-CMP-01 | `compareRooms` |
 | US11 | UC-03, UC-16, UC-34 | SCR-ROOM-01, SCR-LL-03 | `getRoomDetail`, `updateHouseRules`, `listHouseRulesVersions` |
 | US12 | UC-15, UC-42 | SCR-ROOM-04, SCR-ADM-03 | `reportRoom`, `listReports`, `resolveReport` |
-| US13 | UC-20…UC-24, UC-40, UC-44 | SCR-AUTH-01, SCR-AUTH-02, SCR-ACC-01, SCR-ADM-01 | `registerUser`, `loginUser`, `loginWithIctuSso`, `refreshToken`, `revokeToken`, `getCurrentUser`, `updateMyProfile`, `listPendingLandlords`, `approveLandlord`, `getAuditLogs` |
+| US13 | UC-20…UC-24, UC-40, UC-44 | SCR-AUTH-01, SCR-AUTH-02, SCR-ACC-01, SCR-ADM-01 | `registerUser`, `loginUser`, `loginWithGoogle`, `refreshToken`, `revokeToken`, `getCurrentUser`, `updateMyProfile`, `listPendingLandlords`, `approveLandlord`, `getAuditLogs` |
 | — (ops) | — | — | `getHealth` |
 | US14 | UC-17 | SCR-CHAT-01, SCR-CHAT-02 | `startConversation`, `listMyConversations`, `getConversation`, `getConversationMessages`, `sendMessage`, `markConversationRead`, hub `/hubs/chat` |
 | US15 | UC-25 | SCR-ACC-01, SCR-ACC-03 | `updateMyProfile`, `getCurrentUser` |
