@@ -145,21 +145,24 @@ public partial class RoomComparisonPage : ContentPage
         }
 
         var strings = LocalizationResourceManager.Instance;
-        ComparisonTable.ColumnDefinitions.Add(new ColumnDefinition(new GridLength(112)));
+        ComparisonTable.ColumnDefinitions.Add(new ColumnDefinition(new GridLength(76)));
         for (var row = 0; row < RoomComparisonImage.HeadingKeys.Count; row++)
         {
-            AddCell(row, 0, MakeLabel(strings[RoomComparisonImage.HeadingKeys[row]], isHeader: true), isHeader: true);
+            var heading = MakeLabel(strings[RoomComparisonImage.HeadingKeys[row]], isHeader: true);
+            heading.FontSize = 11;
+            AddCell(row, 0, heading, isHeader: true);
         }
 
         for (var index = 0; index < _viewModel.Columns.Count; index++)
         {
             var column = _viewModel.Columns[index];
             var gridColumn = index + 1;
-            ComparisonTable.ColumnDefinitions.Add(new ColumnDefinition(new GridLength(176)));
+            ComparisonTable.ColumnDefinitions.Add(new ColumnDefinition(new GridLength(125)));
 
             var title = MakeBoundLabel(column, Binding.Create(static (RoomComparisonColumn item) => item.Title), isHeader: true);
             var removeButton = new Button
             {
+                Style = (Style)Resources["ComparisonRemoveAction"],
                 Text = strings["Comparison_Remove"],
                 Command = _viewModel.RemoveRoomCommand,
                 CommandParameter = column.Room.Id,
@@ -168,15 +171,43 @@ public partial class RoomComparisonPage : ContentPage
             };
             removeButton.SetBinding(SemanticProperties.DescriptionProperty,
                 Binding.Create(static (RoomComparisonColumn item) => item.RemoveDescription));
-            AddCell(0, gridColumn, new VerticalStackLayout { Spacing = 8, Children = { title, removeButton } }, isHeader: true);
-            AddCell(1, gridColumn, MakeBoundLabel(column, Binding.Create(static (RoomComparisonColumn item) => item.RentText)));
-            AddCell(2, gridColumn, MakeBoundLabel(column, Binding.Create(static (RoomComparisonColumn item) => item.DepositText)));
-            AddCell(3, gridColumn, MakeBoundLabel(column, Binding.Create(static (RoomComparisonColumn item) => item.AreaText)));
-            AddCell(4, gridColumn, MakeBoundLabel(column, Binding.Create(static (RoomComparisonColumn item) => item.TravelText)));
+            AddCell(0, gridColumn, new VerticalStackLayout { Spacing = 3, Children = { title, removeButton } }, isHeader: true);
+            AddCell(1, gridColumn, MakeMetric(column, Binding.Create(static (RoomComparisonColumn item) => item.RentText),
+                Binding.Create(static (RoomComparisonColumn item) => item.HasLowestRent), strings["Comparison_LowestRent"]));
+            AddCell(2, gridColumn, MakeMetric(column, Binding.Create(static (RoomComparisonColumn item) => item.DepositText),
+                Binding.Create(static (RoomComparisonColumn item) => item.HasLowestDeposit), strings["Comparison_LowestDeposit"]));
+            AddCell(3, gridColumn, MakeMetric(column, Binding.Create(static (RoomComparisonColumn item) => item.AreaText),
+                Binding.Create(static (RoomComparisonColumn item) => item.HasLargestArea), strings["Comparison_LargestArea"]));
+            AddCell(4, gridColumn, MakeMetric(column, Binding.Create(static (RoomComparisonColumn item) => item.TravelText),
+                Binding.Create(static (RoomComparisonColumn item) => item.HasFastestDrive), strings["Comparison_FastestDrive"]));
             AddCell(5, gridColumn, MakeBoundLabel(column, Binding.Create(static (RoomComparisonColumn item) => item.AmenitiesText)));
             AddCell(6, gridColumn, MakeBoundLabel(column, Binding.Create(static (RoomComparisonColumn item) => item.SecurityText)));
             AddCell(7, gridColumn, MakeBoundLabel(column, Binding.Create(static (RoomComparisonColumn item) => item.StatusText)));
         }
+    }
+
+    private View MakeMetric(RoomComparisonColumn column, BindingBase value, BindingBase showBadge, string badgeText)
+    {
+        var badgeLabel = new Label
+        {
+            Style = (Style)Resources["ComparisonAdvantageText"],
+            Text = badgeText,
+            LineBreakMode = LineBreakMode.WordWrap
+        };
+        var badge = new Border
+        {
+            Style = (Style)Resources["ComparisonAdvantageBadge"],
+            Content = badgeLabel,
+            BindingContext = column,
+            HorizontalOptions = LayoutOptions.Start
+        };
+        badge.SetBinding(IsVisibleProperty, showBadge);
+
+        return new VerticalStackLayout
+        {
+            Spacing = 5,
+            Children = { MakeBoundLabel(column, value, isHeader: true), badge }
+        };
     }
 
     private static Label MakeBoundLabel(RoomComparisonColumn column, BindingBase binding, bool isHeader = false)
@@ -197,7 +228,8 @@ public partial class RoomComparisonPage : ContentPage
     private static Label MakeLabel(string text, bool isHeader = false) => new()
     {
         Text = text,
-        FontAttributes = isHeader ? FontAttributes.Bold : FontAttributes.None,
+        FontFamily = isHeader ? "OpenSansSemibold" : "OpenSansRegular",
+        FontSize = isHeader ? 14 : 12,
         LineBreakMode = LineBreakMode.WordWrap
     };
 }

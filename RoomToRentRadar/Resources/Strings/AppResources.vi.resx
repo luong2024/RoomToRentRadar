@@ -229,6 +229,10 @@
   <data name="Comparison_RemoveRoom" xml:space="preserve"><value>Bỏ {0} khỏi bảng so sánh</value></data>
   <data name="Comparison_RentValue" xml:space="preserve"><value>{0:N0} ₫ / tháng</value></data>
   <data name="Comparison_Status" xml:space="preserve"><value>Trạng thái tin đăng</value></data>
+  <data name="Comparison_LowestRent" xml:space="preserve"><value>Thuê thấp nhất</value></data>
+  <data name="Comparison_LowestDeposit" xml:space="preserve"><value>Cọc thấp nhất</value></data>
+  <data name="Comparison_LargestArea" xml:space="preserve"><value>Rộng nhất</value></data>
+  <data name="Comparison_FastestDrive" xml:space="preserve"><value>Đi nhanh nhất</value></data>
   <data name="Comparison_StaleDetails" xml:space="preserve"><value>Cập nhật thất bại. Đang hiển thị thông tin gần nhất.</value></data>
   <data name="Comparison_Unknown" xml:space="preserve"><value>Chưa có thông tin</value></data>
   <data name="Comparison_LoadingRoute" xml:space="preserve"><value>Đang tính tuyến…</value></data>

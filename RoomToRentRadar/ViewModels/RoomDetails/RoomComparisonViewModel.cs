@@ -85,6 +85,7 @@ public sealed partial class RoomComparisonViewModel(
             if (ReferenceEquals(_comparisonLoad, load))
             {
                 _comparisonLoad = null;
+                UpdateAdvantages();
                 IsLoading = false;
             }
         }
@@ -114,6 +115,46 @@ public sealed partial class RoomComparisonViewModel(
         if (IsEmpty)
         {
             CancelLoad();
+        }
+        else if (!IsLoading)
+        {
+            UpdateAdvantages();
+        }
+    }
+
+    private void UpdateAdvantages()
+    {
+        var available = Columns.Where(column => !column.IsStale && column.Room.Status == ListingStatus.Available).ToArray();
+        var advantages = Columns.ToDictionary(column => column, _ => ComparisonAdvantage.None);
+
+        MarkBest<decimal>(column => column.Room.Rent is > 0 ? column.Room.Rent : null, ComparisonAdvantage.Rent);
+        MarkBest<decimal>(column => column.Room.Deposit is >= 0 ? column.Room.Deposit : null, ComparisonAdvantage.Deposit);
+        MarkBest<double>(column => column.Room.AreaSquareMeters is double area && area > 0 && double.IsFinite(area) ? area : null,
+            ComparisonAdvantage.Area, largest: true);
+        MarkBest<int>(column => column.DrivingMinutes, ComparisonAdvantage.DrivingTime);
+
+        foreach (var column in Columns)
+        {
+            column.Advantages = advantages[column];
+        }
+
+        void MarkBest<T>(Func<RoomComparisonColumn, T?> getValue, ComparisonAdvantage advantage, bool largest = false)
+            where T : struct, IComparable<T>
+        {
+            var ranked = available.Select(column => (Column: column, Value: getValue(column)))
+                .Where(candidate => candidate.Value.HasValue)
+                .OrderBy(candidate => candidate.Value)
+                .ToArray();
+            if (ranked.Length < 2 || Nullable.Equals(ranked[0].Value, ranked[^1].Value))
+            {
+                return;
+            }
+
+            var best = largest ? ranked[^1].Value : ranked[0].Value;
+            foreach (var candidate in ranked.Where(candidate => Nullable.Equals(candidate.Value, best)))
+            {
+                advantages[candidate.Column] |= advantage;
+            }
         }
     }
 
@@ -224,10 +265,30 @@ public sealed partial class RoomComparisonViewModel(
         !token.IsCancellationRequested && selection.GetRooms().Contains(room, ReferenceEqualityComparer.Instance);
 }
 
+[Flags]
+internal enum ComparisonAdvantage
+{
+    None = 0,
+    Rent = 1,
+    Deposit = 2,
+    Area = 4,
+    DrivingTime = 8
+}
+
 public sealed partial class RoomComparisonColumn(RoomComparisonItem room) : ObservableObject
 {
     private TravelInfo? _route;
     private bool _routeLoaded;
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(HasLowestRent), nameof(HasLowestDeposit), nameof(HasLargestArea), nameof(HasFastestDrive))]
+    internal partial ComparisonAdvantage Advantages { get; set; }
+
+    public bool HasLowestRent => Advantages.HasFlag(ComparisonAdvantage.Rent);
+    public bool HasLowestDeposit => Advantages.HasFlag(ComparisonAdvantage.Deposit);
+    public bool HasLargestArea => Advantages.HasFlag(ComparisonAdvantage.Area);
+    public bool HasFastestDrive => Advantages.HasFlag(ComparisonAdvantage.DrivingTime);
+    internal int? DrivingMinutes => _route is { IsFallback: false, DurationMinutes: >= 0 } ? _route.DurationMinutes : null;
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(Title), nameof(RentText), nameof(DepositText), nameof(AreaText),
