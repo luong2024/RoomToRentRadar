@@ -18,6 +18,7 @@ builder.Services
     .AddListingReportServices()
     .AddRoomModerationServices(builder.Configuration)
     .AddSavedSearchesFeature()
+    .AddPushNotificationsFeature(builder.Configuration)
     .AddRoomGalleryFeature(builder.Configuration, builder.Environment);
 
 var app = builder.Build();

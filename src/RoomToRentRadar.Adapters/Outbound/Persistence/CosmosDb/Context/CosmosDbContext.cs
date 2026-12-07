@@ -20,6 +20,8 @@ public sealed class CosmosDbContext : ICosmosDbContext
     private volatile bool _roomPhotosContainerEnsured;
     private readonly SemaphoreSlim _savedSearchesInitLock = new(1, 1);
     private volatile bool _savedSearchesContainersEnsured;
+    private readonly SemaphoreSlim _notificationsInitLock = new(1, 1);
+    private volatile bool _notificationsContainersEnsured;
 
     private readonly ICosmosContainer<UserDocument> _usersContainer;
     private readonly ICosmosContainer<RefreshTokenDocument> _refreshTokensContainer;
@@ -33,6 +35,8 @@ public sealed class CosmosDbContext : ICosmosDbContext
     private readonly ICosmosContainer<ChatDocument> _chatContainer;
     private readonly ICosmosContainer<SavedSearchDocument> _savedSearchesContainer;
     private readonly ICosmosContainer<SavedSearchAlertRecordDocument> _savedSearchAlertsContainer;
+    private readonly ICosmosContainer<PushDeviceDocument> _pushDevicesContainer;
+    private readonly ICosmosContainer<UserNotificationSettingsDocument> _userNotificationSettingsContainer;
     private readonly Container? _roomsCosmosContainer;
 
     public const string PartitionKeyPath = "/id";
@@ -42,6 +46,8 @@ public sealed class CosmosDbContext : ICosmosDbContext
     public const string RoomPhotosPartitionKeyPath = "/roomId";
     public const string SavedSearchesPartitionKeyPath = "/userId";
     public const string SavedSearchAlertsPartitionKeyPath = "/savedSearchId";
+    public const string PushDevicesPartitionKeyPath = "/userId";
+    public const string UserNotificationSettingsPartitionKeyPath = "/userId";
     public const string UniqueTokenHashPath = "/tokenHash";
 
     public CosmosDbContext(IOptions<CosmosDbOptions> options)
@@ -77,10 +83,13 @@ public sealed class CosmosDbContext : ICosmosDbContext
             _chatContainer = new InMemoryCosmosContainer<ChatDocument>();
             _savedSearchesContainer = new InMemoryCosmosContainer<SavedSearchDocument>();
             _savedSearchAlertsContainer = new InMemoryCosmosContainer<SavedSearchAlertRecordDocument>();
+            _pushDevicesContainer = new InMemoryCosmosContainer<PushDeviceDocument>();
+            _userNotificationSettingsContainer = new InMemoryCosmosContainer<UserNotificationSettingsDocument>();
             _roomsCosmosContainer = null;
             _favouritesContainerEnsured = true;
             _roomPhotosContainerEnsured = true;
             _savedSearchesContainersEnsured = true;
+            _notificationsContainersEnsured = true;
         }
         else
         {
@@ -157,6 +166,12 @@ public sealed class CosmosDbContext : ICosmosDbContext
             var savedSearchAlertsContainerName = string.IsNullOrWhiteSpace(options.SavedSearchAlertsContainerName)
                 ? "SavedSearchAlerts"
                 : options.SavedSearchAlertsContainerName;
+            var pushDevicesContainerName = string.IsNullOrWhiteSpace(options.PushDevicesContainerName)
+                ? "PushDevices"
+                : options.PushDevicesContainerName;
+            var userNotificationSettingsContainerName = string.IsNullOrWhiteSpace(options.UserNotificationSettingsContainerName)
+                ? "UserNotificationSettings"
+                : options.UserNotificationSettingsContainerName;
 
             var usersCosmosContainer = _cosmosClient.GetContainer(options.DatabaseName, options.UsersContainerName);
             var refreshTokensCosmosContainer = _cosmosClient.GetContainer(options.DatabaseName, options.RefreshTokensContainerName);
@@ -176,6 +191,8 @@ public sealed class CosmosDbContext : ICosmosDbContext
             var chatCosmosContainer = _cosmosClient.GetContainer(options.DatabaseName, options.ChatContainerName);
             var savedSearchesCosmosContainer = _cosmosClient.GetContainer(options.DatabaseName, savedSearchesContainerName);
             var savedSearchAlertsCosmosContainer = _cosmosClient.GetContainer(options.DatabaseName, savedSearchAlertsContainerName);
+            var pushDevicesCosmosContainer = _cosmosClient.GetContainer(options.DatabaseName, pushDevicesContainerName);
+            var userNotificationSettingsCosmosContainer = _cosmosClient.GetContainer(options.DatabaseName, userNotificationSettingsContainerName);
             _roomsCosmosContainer = _cosmosClient.GetContainer(options.DatabaseName, options.RoomsContainerName);
 
             _usersContainer = new CosmosContainer<UserDocument>(usersCosmosContainer);
@@ -190,6 +207,8 @@ public sealed class CosmosDbContext : ICosmosDbContext
             _chatContainer = new CosmosContainer<ChatDocument>(chatCosmosContainer);
             _savedSearchesContainer = new CosmosContainer<SavedSearchDocument>(savedSearchesCosmosContainer);
             _savedSearchAlertsContainer = new CosmosContainer<SavedSearchAlertRecordDocument>(savedSearchAlertsCosmosContainer);
+            _pushDevicesContainer = new CosmosContainer<PushDeviceDocument>(pushDevicesCosmosContainer);
+            _userNotificationSettingsContainer = new CosmosContainer<UserNotificationSettingsDocument>(userNotificationSettingsCosmosContainer);
         }
     }
 
@@ -216,6 +235,10 @@ public sealed class CosmosDbContext : ICosmosDbContext
     public ICosmosContainer<SavedSearchDocument> SavedSearches => _savedSearchesContainer;
 
     public ICosmosContainer<SavedSearchAlertRecordDocument> SavedSearchAlerts => _savedSearchAlertsContainer;
+
+    public ICosmosContainer<PushDeviceDocument> PushDevices => _pushDevicesContainer;
+
+    public ICosmosContainer<UserNotificationSettingsDocument> UserNotificationSettings => _userNotificationSettingsContainer;
 
     public Container? RoomsContainer => _roomsCosmosContainer;
 
@@ -410,9 +433,11 @@ public sealed class CosmosDbContext : ICosmosDbContext
         await EnsureChatContainerAsync(cancellationToken);
 
         await EnsureSavedSearchesContainersOnDatabaseAsync(database, cancellationToken);
+        await EnsureNotificationsContainersOnDatabaseAsync(database, cancellationToken);
         _favouritesContainerEnsured = true;
         _roomPhotosContainerEnsured = true;
         _savedSearchesContainersEnsured = true;
+        _notificationsContainersEnsured = true;
 
         var roomsContainerName = string.IsNullOrWhiteSpace(_options.RoomsContainerName) ? "Rooms" : _options.RoomsContainerName;
         var roomsContainerProperties = new ContainerProperties(roomsContainerName, PartitionKeyPath);
@@ -671,6 +696,55 @@ public sealed class CosmosDbContext : ICosmosDbContext
             cancellationToken: cancellationToken);
     }
 
+    public async Task EnsureNotificationsContainersAsync(CancellationToken cancellationToken = default)
+    {
+        if (_isInMemory || _cosmosClient is null || _notificationsContainersEnsured)
+        {
+            return;
+        }
+
+        await _notificationsInitLock.WaitAsync(cancellationToken);
+        try
+        {
+            if (_notificationsContainersEnsured)
+            {
+                return;
+            }
+
+            var databaseResponse = await _cosmosClient.CreateDatabaseIfNotExistsAsync(
+                _options.DatabaseName,
+                cancellationToken: cancellationToken);
+
+            await EnsureNotificationsContainersOnDatabaseAsync(databaseResponse.Database, cancellationToken);
+            _notificationsContainersEnsured = true;
+        }
+        finally
+        {
+            _notificationsInitLock.Release();
+        }
+    }
+
+    private async Task EnsureNotificationsContainersOnDatabaseAsync(
+        Database database,
+        CancellationToken cancellationToken)
+    {
+        var pushDevicesContainerName = string.IsNullOrWhiteSpace(_options.PushDevicesContainerName)
+            ? "PushDevices"
+            : _options.PushDevicesContainerName;
+
+        await database.CreateContainerIfNotExistsAsync(
+            new ContainerProperties(pushDevicesContainerName, PushDevicesPartitionKeyPath),
+            cancellationToken: cancellationToken);
+
+        var settingsContainerName = string.IsNullOrWhiteSpace(_options.UserNotificationSettingsContainerName)
+            ? "UserNotificationSettings"
+            : _options.UserNotificationSettingsContainerName;
+
+        await database.CreateContainerIfNotExistsAsync(
+            new ContainerProperties(settingsContainerName, UserNotificationSettingsPartitionKeyPath),
+            cancellationToken: cancellationToken);
+    }
+
     private static async Task EnsureSpatialIndexesAsync(
         Container container,
         ContainerProperties properties,
@@ -825,6 +899,7 @@ public sealed class CosmosDbContext : ICosmosDbContext
         _chatInitLock.Dispose();
         _roomPhotosInitLock.Dispose();
         _savedSearchesInitLock.Dispose();
+        _notificationsInitLock.Dispose();
         if (_ownsCosmosClient)
         {
             _cosmosClient?.Dispose();

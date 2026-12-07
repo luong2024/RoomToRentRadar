@@ -201,6 +201,19 @@
   <data name="Favorite_ButtonRemove" xml:space="preserve"><value>Remove from favorites</value></data>
   <data name="Favorite_TabDescription" xml:space="preserve"><value>Show my favorite rooms</value></data>
   <data name="Favorite_TabCount_Format" xml:space="preserve"><value>Favorites ({0})</value></data>
+  <data name="AlertSettings_Title" xml:space="preserve"><value>Alert Settings</value></data>
+  <data name="AlertSettings_GlobalPushTitle" xml:space="preserve"><value>Push notifications</value></data>
+  <data name="AlertSettings_EnablePermission" xml:space="preserve"><value>Allow notification permission</value></data>
+  <data name="AlertSettings_SavedSearchesHeader" xml:space="preserve"><value>Saved Search Alerts</value></data>
+  <data name="AlertSettings_SavedSearchesSubtitle" xml:space="preserve"><value>Up to 3 alerts per saved search per day. Pause, resume, or delete anytime.</value></data>
+  <data name="AlertSettings_EmptySavedSearches" xml:space="preserve"><value>You have no saved search alerts yet. Save a search or map area to get notified about new rooms.</value></data>
+  <data name="AlertSettings_ActionPause" xml:space="preserve"><value>Pause</value></data>
+  <data name="AlertSettings_ActionResume" xml:space="preserve"><value>Resume</value></data>
+  <data name="AlertSettings_ActionEnable" xml:space="preserve"><value>Enable</value></data>
+  <data name="AlertSettings_ActionDisable" xml:space="preserve"><value>Turn off</value></data>
+  <data name="AlertSettings_ActionDelete" xml:space="preserve"><value>Delete</value></data>
+  <data name="AlertSettings_RecentAlertsHeader" xml:space="preserve"><value>Recent Matched Rooms</value></data>
+  <data name="AlertSettings_EmptyRecentAlerts" xml:space="preserve"><value>No new room alerts yet. Matching listings will appear here within 15 minutes.</value></data>
   <data name="Comparison_Title" xml:space="preserve"><value>Compare rooms</value></data>
   <data name="Comparison_Add" xml:space="preserve"><value>Add to comparison</value></data>
   <data name="Comparison_View" xml:space="preserve"><value>View comparison ({0}/{1})</value></data>

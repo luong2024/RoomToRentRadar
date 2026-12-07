@@ -201,6 +201,19 @@
   <data name="Favorite_ButtonRemove" xml:space="preserve"><value>Remove from favorites</value></data>
   <data name="Favorite_TabDescription" xml:space="preserve"><value>Show my favorite rooms</value></data>
   <data name="Favorite_TabCount_Format" xml:space="preserve"><value>Favorites ({0})</value></data>
+  <data name="AlertSettings_Title" xml:space="preserve"><value>Cài đặt thông báo</value></data>
+  <data name="AlertSettings_GlobalPushTitle" xml:space="preserve"><value>Thông báo đẩy</value></data>
+  <data name="AlertSettings_EnablePermission" xml:space="preserve"><value>Cấp quyền thông báo</value></data>
+  <data name="AlertSettings_SavedSearchesHeader" xml:space="preserve"><value>Cảnh báo tìm kiếm đã lưu</value></data>
+  <data name="AlertSettings_SavedSearchesSubtitle" xml:space="preserve"><value>Tối đa 3 thông báo/tìm kiếm/ngày. Tạm dừng, tiếp tục hoặc xóa bất kỳ lúc nào.</value></data>
+  <data name="AlertSettings_EmptySavedSearches" xml:space="preserve"><value>Bạn chưa có cảnh báo tìm kiếm nào. Hãy lưu bộ lọc hoặc khu vực trên bản đồ để nhận thông báo phòng mới.</value></data>
+  <data name="AlertSettings_ActionPause" xml:space="preserve"><value>Tạm dừng</value></data>
+  <data name="AlertSettings_ActionResume" xml:space="preserve"><value>Tiếp tục</value></data>
+  <data name="AlertSettings_ActionEnable" xml:space="preserve"><value>Bật</value></data>
+  <data name="AlertSettings_ActionDisable" xml:space="preserve"><value>Tắt</value></data>
+  <data name="AlertSettings_ActionDelete" xml:space="preserve"><value>Xóa</value></data>
+  <data name="AlertSettings_RecentAlertsHeader" xml:space="preserve"><value>Phòng phù hợp gần đây</value></data>
+  <data name="AlertSettings_EmptyRecentAlerts" xml:space="preserve"><value>Chưa có thông báo phòng mới nào. Tin đăng phù hợp sẽ hiển thị tại đây trong vòng 15 phút.</value></data>
   <data name="Comparison_Title" xml:space="preserve"><value>So sánh phòng</value></data>
   <data name="Comparison_Add" xml:space="preserve"><value>Thêm vào so sánh</value></data>
   <data name="Comparison_View" xml:space="preserve"><value>Xem so sánh ({0}/{1})</value></data>

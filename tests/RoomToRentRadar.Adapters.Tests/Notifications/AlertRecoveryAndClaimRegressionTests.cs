@@ -1,0 +1,329 @@
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging.Abstractions;
+using Microsoft.Extensions.Options;
+using RoomToRentRadar.Adapters.Inbound.Background;
+using RoomToRentRadar.Adapters.Outbound.Notifications;
+using RoomToRentRadar.Adapters.Outbound.Persistence.CosmosDb.Context;
+using RoomToRentRadar.Adapters.Outbound.Persistence.CosmosDb.Repositories;
+using RoomToRentRadar.Application.DTOs;
+using RoomToRentRadar.Application.Ports.Inbound;
+using RoomToRentRadar.Application.Ports.Outbound;
+using RoomToRentRadar.Application.UseCases.Notifications;
+using RoomToRentRadar.Domain.Entities;
+using RoomToRentRadar.Domain.Enums;
+
+namespace RoomToRentRadar.Adapters.Tests.Notifications;
+
+[TestFixture]
+public class AlertRecoveryAndClaimRegressionTests
+{
+    private static readonly DateTimeOffset FixedNowUtc = new(2026, 12, 6, 15, 0, 0, TimeSpan.Zero);
+
+    [Test]
+    public async Task TryClaimForDispatchAsync_ConcurrentWorkersAndActiveLease_ShouldAllowOnlyOneWorker()
+    {
+        using var dbContext = CosmosDbContext.CreateInMemory();
+        var repo = new CosmosSavedSearchAlertLogRepository(dbContext);
+
+        var savedSearchId = Guid.NewGuid();
+        var userId = Guid.NewGuid();
+        var record = SavedSearchAlertRecord.CreatePending(savedSearchId, userId, "room-concurrent", FixedNowUtc);
+        var reserved = await repo.TryReserveAsync(record);
+        Assert.That(reserved, Is.True);
+
+        var staleBefore = FixedNowUtc.AddMinutes(-5);
+
+        // Two workers race concurrently to claim the exact same Pending record.
+        var worker1 = repo.TryClaimForDispatchAsync(record, FixedNowUtc, staleBefore, includeSimulated: false);
+        var worker2 = repo.TryClaimForDispatchAsync(record, FixedNowUtc, staleBefore, includeSimulated: false);
+        var results = await Task.WhenAll(worker1, worker2);
+
+        Assert.That(results.Count(x => x), Is.EqualTo(1), "Exactly one concurrent worker should win the initial claim.");
+
+        // A second worker reads the freshly claimed Dispatching record (with its NEW ETag) while lease is still active.
+        var freshWhileActive = await repo.GetByIdAsync(savedSearchId, "room-concurrent");
+        Assert.That(freshWhileActive, Is.Not.Null);
+        Assert.That(freshWhileActive!.DispatchStatus, Is.EqualTo(AlertDispatchStatus.Dispatching));
+
+        var claimDuringActiveLease = await repo.TryClaimForDispatchAsync(
+            freshWhileActive,
+            claimedAtUtc: FixedNowUtc.AddMinutes(1),
+            staleClaimBeforeUtc: FixedNowUtc.AddMinutes(-4), // 1 min elapsed < 5 min lease
+            includeSimulated: false);
+
+        Assert.That(claimDuringActiveLease, Is.False, "Second worker must not claim an actively leased Dispatching record even with fresh ETag.");
+
+        // Once the 5-minute lease expires, a recovery worker CAN reclaim it.
+        var claimAfterLeaseExpired = await repo.TryClaimForDispatchAsync(
+            freshWhileActive,
+            claimedAtUtc: FixedNowUtc.AddMinutes(6),
+            staleClaimBeforeUtc: FixedNowUtc.AddMinutes(1), // claimed at T+0 < T+1
+            includeSimulated: false);
+
+        Assert.That(claimAfterLeaseExpired, Is.True, "Worker should be able to reclaim after lease expires.");
+    }
+
+    [Test]
+    public async Task BackgroundWorker_WhenRoomOutsideLookback_ShouldStillRecoverPendingAlertsIndependently()
+    {
+        var dispatchStub = new StubDispatchUseCase(recoveredCount: 2);
+        var services = new ServiceCollection();
+        services.AddScoped<IRecentDisplayableRoomsReader>(_ => new EmptyRecentRoomsReader());
+        services.AddScoped<IDispatchListingAlertsUseCase>(_ => dispatchStub);
+
+        using var provider = services.BuildServiceProvider();
+        var worker = new ListingAlertBackgroundService(
+            provider.GetRequiredService<IServiceScopeFactory>(),
+            Options.Create(new PushNotificationsOptions
+            {
+                BackgroundWorkerEnabled = true,
+                PollIntervalMinutes = 5,
+                LookbackMinutes = 15
+            }),
+            NullLogger<ListingAlertBackgroundService>.Instance,
+            new FixedTimeProvider(FixedNowUtc));
+
+        var dispatched = await worker.RunSingleCycleAsync(CancellationToken.None);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(dispatchStub.RecoverCalls, Is.EqualTo(1));
+            Assert.That(dispatched, Is.EqualTo(2));
+        });
+    }
+
+    [Test]
+    public async Task RegisterPushDevice_WhenSecondUserRegistersSameToken_ShouldDeactivateFirstUsersDevice()
+    {
+        using var dbContext = CosmosDbContext.CreateInMemory();
+        var deviceRepo = new CosmosPushDeviceRepository(dbContext);
+        var time = new MutableTimeProvider(FixedNowUtc);
+        var registerUseCase = new RegisterPushDeviceUseCase(deviceRepo, time);
+
+        var userA = Guid.NewGuid();
+        var userB = Guid.NewGuid();
+        const string sharedToken = "shared-device-fcm-token-001";
+
+        // User A registers the phone
+        await registerUseCase.ExecuteAsync(userA, new RegisterPushDeviceCommand(sharedToken, PushPlatform.Android, "Pixel 8"));
+        var activeA_Before = await deviceRepo.GetByUserIdAsync(userA, activeOnly: true);
+        Assert.That(activeA_Before, Has.Count.EqualTo(1));
+
+        // User B signs in on the same phone and registers the same FCM token (even if User A never logged out cleanly)
+        time.UtcNow = FixedNowUtc.AddMinutes(10);
+        await registerUseCase.ExecuteAsync(userB, new RegisterPushDeviceCommand(sharedToken, PushPlatform.Android, "Pixel 8"));
+
+        var activeA_After = await deviceRepo.GetByUserIdAsync(userA, activeOnly: true);
+        var activeB_After = await deviceRepo.GetByUserIdAsync(userB, activeOnly: true);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(activeA_After, Is.Empty, "Previous account must be deactivated so it cannot leak notifications to User B's phone.");
+            Assert.That(activeB_After, Has.Count.EqualTo(1));
+            Assert.That(activeB_After[0].Token, Is.EqualTo(sharedToken));
+        });
+    }
+
+    [Test]
+    public async Task BackgroundWorker_AfterExtendedDowntime_ShouldScanFromDurableCheckpointAndCatchMissedRooms()
+    {
+        using var dbContext = CosmosDbContext.CreateInMemory();
+        var checkpointRepo = new CosmosListingAlertCheckpointRepository(dbContext);
+        var time = new MutableTimeProvider(FixedNowUtc);
+        var capturingReader = new CapturingRecentRoomsReader();
+        var dispatchStub = new StubDispatchUseCase(recoveredCount: 0);
+
+        var services = new ServiceCollection();
+        services.AddScoped<IRecentDisplayableRoomsReader>(_ => capturingReader);
+        services.AddScoped<IDispatchListingAlertsUseCase>(_ => dispatchStub);
+        services.AddSingleton<IListingAlertCheckpointRepository>(checkpointRepo);
+
+        using var provider = services.BuildServiceProvider();
+        var worker = new ListingAlertBackgroundService(
+            provider.GetRequiredService<IServiceScopeFactory>(),
+            Options.Create(new PushNotificationsOptions
+            {
+                BackgroundWorkerEnabled = true,
+                PollIntervalMinutes = 5,
+                LookbackMinutes = 15
+            }),
+            NullLogger<ListingAlertBackgroundService>.Instance,
+            time);
+
+        // Cycle 1 at T+0 saves durable checkpoint at T+0
+        await worker.RunSingleCycleAsync(CancellationToken.None);
+        var savedAfterCycle1 = await checkpointRepo.GetLastScanUtcAsync();
+        Assert.That(savedAfterCycle1, Is.EqualTo(FixedNowUtc));
+
+        // Simulate 2 hours of server downtime (> 15-min lookback window)
+        time.UtcNow = FixedNowUtc.AddHours(2);
+        await worker.RunSingleCycleAsync(CancellationToken.None);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(capturingReader.RequestedSinceTimestamps, Has.Count.EqualTo(2));
+            // Cycle 2 MUST scan from T+0 - 1 min (not T+2h - 15 min) so rooms published during downtime are caught!
+            Assert.That(capturingReader.RequestedSinceTimestamps[1], Is.EqualTo(FixedNowUtc.AddMinutes(-1)));
+            Assert.That(checkpointRepo.GetLastScanUtcAsync().Result, Is.EqualTo(FixedNowUtc.AddHours(2)));
+        });
+    }
+
+    [Test]
+    public async Task BackgroundWorker_WhenEvaluationFailsWithoutThrowing_ShouldNotAdvanceCheckpoint()
+    {
+        using var dbContext = CosmosDbContext.CreateInMemory();
+        var checkpointRepo = new CosmosListingAlertCheckpointRepository(dbContext);
+        await checkpointRepo.SaveLastScanUtcAsync(FixedNowUtc);
+
+        var time = new MutableTimeProvider(FixedNowUtc.AddMinutes(10));
+        var room = new Room
+        {
+            Id = "room-eval-fail",
+            Title = "Room",
+            Price = 1_500_000m,
+            Area = 20,
+            Status = RoomToRentRadar.Domain.Entities.RoomStatus.Available,
+            IsVerified = true,
+            CreatedAt = FixedNowUtc.AddMinutes(2).UtcDateTime,
+            LastUpdatedDate = FixedNowUtc.AddMinutes(2).UtcDateTime
+        };
+
+        var services = new ServiceCollection();
+        services.AddScoped<IRecentDisplayableRoomsReader>(_ => new SingleRoomReader(room));
+        services.AddScoped<IDispatchListingAlertsUseCase>(_ => new EvaluationFailedDispatchUseCase());
+        services.AddSingleton<IListingAlertCheckpointRepository>(checkpointRepo);
+
+        using var provider = services.BuildServiceProvider();
+        var worker = new ListingAlertBackgroundService(
+            provider.GetRequiredService<IServiceScopeFactory>(),
+            Options.Create(new PushNotificationsOptions { BackgroundWorkerEnabled = true }),
+            NullLogger<ListingAlertBackgroundService>.Instance,
+            time);
+
+        await worker.RunSingleCycleAsync(CancellationToken.None);
+
+        var checkpointAfter = await checkpointRepo.GetLastScanUtcAsync();
+        Assert.That(checkpointAfter, Is.EqualTo(FixedNowUtc), "Checkpoint must NOT advance when EvaluationFailedCount > 0.");
+    }
+
+    [Test]
+    public async Task BackgroundWorker_WhenCheckpointOlderThanMaxLag_ShouldClampSinceUtcToMaxCheckpointLagHours()
+    {
+        using var dbContext = CosmosDbContext.CreateInMemory();
+        var checkpointRepo = new CosmosListingAlertCheckpointRepository(dbContext);
+        await checkpointRepo.SaveLastScanUtcAsync(FixedNowUtc.AddDays(-5)); // 5 days old > 24h max lag
+
+        var capturingReader = new CapturingRecentRoomsReader();
+        var services = new ServiceCollection();
+        services.AddScoped<IRecentDisplayableRoomsReader>(_ => capturingReader);
+        services.AddScoped<IDispatchListingAlertsUseCase>(_ => new StubDispatchUseCase(0));
+        services.AddSingleton<IListingAlertCheckpointRepository>(checkpointRepo);
+
+        using var provider = services.BuildServiceProvider();
+        var worker = new ListingAlertBackgroundService(
+            provider.GetRequiredService<IServiceScopeFactory>(),
+            Options.Create(new PushNotificationsOptions
+            {
+                BackgroundWorkerEnabled = true,
+                MaxCheckpointLagHours = 24
+            }),
+            NullLogger<ListingAlertBackgroundService>.Instance,
+            new FixedTimeProvider(FixedNowUtc));
+
+        await worker.RunSingleCycleAsync(CancellationToken.None);
+
+        Assert.That(capturingReader.RequestedSinceTimestamps, Has.Count.EqualTo(1));
+        Assert.That(capturingReader.RequestedSinceTimestamps[0], Is.EqualTo(FixedNowUtc.AddHours(-24)));
+    }
+
+    [Test]
+    public async Task CosmosPushDeviceRepository_WhenTwoAccountsConcurrentlyRegisterSameToken_ShouldLeaveExactlyOneActiveOwner()
+    {
+        using var dbContext = CosmosDbContext.CreateInMemory();
+        var repo = new CosmosPushDeviceRepository(dbContext);
+        var userA = Guid.NewGuid();
+        var userB = Guid.NewGuid();
+        const string sharedToken = "fcm-shared-device-token-atomic-test";
+
+        var tasks = Enumerable.Range(0, 20).Select(i => Task.Run(async () =>
+        {
+            var userId = i % 2 == 0 ? userA : userB;
+            var reg = PushDeviceRegistration.Create(
+                userId,
+                sharedToken,
+                PushPlatform.Android,
+                $"Device-{i}",
+                FixedNowUtc.AddMilliseconds(i));
+            await repo.ClaimAndUpsertAsync(reg);
+        }));
+
+        await Task.WhenAll(tasks);
+
+        var activeForA = await repo.GetByUserIdAsync(userA, activeOnly: true);
+        var activeForB = await repo.GetByUserIdAsync(userB, activeOnly: true);
+
+        Assert.That(activeForA.Count + activeForB.Count, Is.EqualTo(1),
+            "Exactly one account must be the active owner of the physical device token.");
+    }
+
+    private sealed class SingleRoomReader(Room room) : IRecentDisplayableRoomsReader
+    {
+        public Task<IReadOnlyList<Room>> GetDisplayableUpdatedSinceAsync(DateTimeOffset sinceUtc, CancellationToken cancellationToken = default) =>
+            Task.FromResult<IReadOnlyList<Room>>([room]);
+    }
+
+    private sealed class EvaluationFailedDispatchUseCase : IDispatchListingAlertsUseCase
+    {
+        public Task<DispatchListingAlertsResultDto> ExecuteAsync(Room room, CancellationToken cancellationToken = default) =>
+            Task.FromResult(new DispatchListingAlertsResultDto(room.Id, 2, 0, 0, 0, 0, FailedCount: 1, EvaluationFailedCount: 1));
+        public Task<DispatchListingAlertsResultDto> ExecuteByRoomIdAsync(string roomId, CancellationToken cancellationToken = default) =>
+            Task.FromResult(new DispatchListingAlertsResultDto(roomId, 0, 0, 0, 0, 0, 0, 0));
+        public Task<int> RecoverPendingAlertsAsync(int maxBatchSize = 50, CancellationToken cancellationToken = default) =>
+            Task.FromResult(0);
+    }
+
+    private sealed class MutableTimeProvider(DateTimeOffset initial) : TimeProvider
+    {
+        public DateTimeOffset UtcNow { get; set; } = initial;
+        public override DateTimeOffset GetUtcNow() => UtcNow;
+    }
+
+    private sealed class CapturingRecentRoomsReader : IRecentDisplayableRoomsReader
+    {
+        public List<DateTimeOffset> RequestedSinceTimestamps { get; } = [];
+
+        public Task<IReadOnlyList<Room>> GetDisplayableUpdatedSinceAsync(DateTimeOffset sinceUtc, CancellationToken cancellationToken = default)
+        {
+            RequestedSinceTimestamps.Add(sinceUtc);
+            return Task.FromResult<IReadOnlyList<Room>>([]);
+        }
+    }
+
+    private sealed class FixedTimeProvider(DateTimeOffset now) : TimeProvider
+    {
+        public override DateTimeOffset GetUtcNow() => now;
+    }
+
+    private sealed class EmptyRecentRoomsReader : IRecentDisplayableRoomsReader
+    {
+        public Task<IReadOnlyList<Room>> GetDisplayableUpdatedSinceAsync(DateTimeOffset sinceUtc, CancellationToken cancellationToken = default) =>
+            Task.FromResult<IReadOnlyList<Room>>([]);
+    }
+
+    private sealed class StubDispatchUseCase(int recoveredCount) : IDispatchListingAlertsUseCase
+    {
+        public int RecoverCalls { get; private set; }
+
+        public Task<DispatchListingAlertsResultDto> ExecuteAsync(Room room, CancellationToken cancellationToken = default) =>
+            Task.FromResult(new DispatchListingAlertsResultDto(room.Id, 0, 0, 0, 0, 0, 0));
+
+        public Task<DispatchListingAlertsResultDto> ExecuteByRoomIdAsync(string roomId, CancellationToken cancellationToken = default) =>
+            Task.FromResult(new DispatchListingAlertsResultDto(roomId, 0, 0, 0, 0, 0, 0));
+
+        public Task<int> RecoverPendingAlertsAsync(int maxBatchSize = 50, CancellationToken cancellationToken = default)
+        {
+            RecoverCalls++;
+            return Task.FromResult(recoveredCount);
+        }
+    }
+}
