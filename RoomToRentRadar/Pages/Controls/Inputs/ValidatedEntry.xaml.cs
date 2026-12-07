@@ -1,3 +1,5 @@
+using Fonts;
+
 namespace RoomToRentRadar.Pages.Controls.Inputs;
 
 public partial class ValidatedEntry : ContentView
@@ -11,11 +13,24 @@ public partial class ValidatedEntry : ContentView
 
     public static readonly BindableProperty TextProperty =
         BindableProperty.Create(nameof(Text), typeof(string), typeof(ValidatedEntry), string.Empty,
-            defaultBindingMode: BindingMode.TwoWay,
-            propertyChanged: (b, o, n) => ((ValidatedEntry)b).UpdateClearButtonVisibility());
+            defaultBindingMode: BindingMode.TwoWay);
 
     public static readonly BindableProperty IsPasswordProperty =
-        BindableProperty.Create(nameof(IsPassword), typeof(bool), typeof(ValidatedEntry), false);
+        BindableProperty.Create(nameof(IsPassword), typeof(bool), typeof(ValidatedEntry), false,
+            propertyChanged: (b, o, n) => ((ValidatedEntry)b).UpdatePasswordMaskingState());
+
+    public static readonly BindableProperty IsPasswordVisibleProperty =
+        BindableProperty.Create(nameof(IsPasswordVisible), typeof(bool), typeof(ValidatedEntry), false,
+            propertyChanged: (b, o, n) => ((ValidatedEntry)b).UpdatePasswordMaskingState());
+
+    public static readonly BindableProperty IsPasswordMaskedProperty =
+        BindableProperty.Create(nameof(IsPasswordMasked), typeof(bool), typeof(ValidatedEntry), false);
+
+    public static readonly BindableProperty PasswordToggleGlyphProperty =
+        BindableProperty.Create(nameof(PasswordToggleGlyph), typeof(string), typeof(ValidatedEntry), FluentUI.eye_20_regular);
+
+    public static readonly BindableProperty PasswordToggleAccessibilityLabelProperty =
+        BindableProperty.Create(nameof(PasswordToggleAccessibilityLabel), typeof(string), typeof(ValidatedEntry), "Show password");
 
     public static readonly BindableProperty KeyboardProperty =
         BindableProperty.Create(nameof(Keyboard), typeof(Keyboard), typeof(ValidatedEntry), Keyboard.Default);
@@ -30,6 +45,8 @@ public partial class ValidatedEntry : ContentView
 
     public static readonly BindableProperty HasLabelProperty =
         BindableProperty.Create(nameof(HasLabel), typeof(bool), typeof(ValidatedEntry), false);
+
+    private bool _isFocused;
 
     public string LabelText
     {
@@ -53,6 +70,30 @@ public partial class ValidatedEntry : ContentView
     {
         get => (bool)GetValue(IsPasswordProperty);
         set => SetValue(IsPasswordProperty, value);
+    }
+
+    public bool IsPasswordVisible
+    {
+        get => (bool)GetValue(IsPasswordVisibleProperty);
+        set => SetValue(IsPasswordVisibleProperty, value);
+    }
+
+    public bool IsPasswordMasked
+    {
+        get => (bool)GetValue(IsPasswordMaskedProperty);
+        private set => SetValue(IsPasswordMaskedProperty, value);
+    }
+
+    public string PasswordToggleGlyph
+    {
+        get => (string)GetValue(PasswordToggleGlyphProperty);
+        private set => SetValue(PasswordToggleGlyphProperty, value);
+    }
+
+    public string PasswordToggleAccessibilityLabel
+    {
+        get => (string)GetValue(PasswordToggleAccessibilityLabelProperty);
+        private set => SetValue(PasswordToggleAccessibilityLabelProperty, value);
     }
 
     public Keyboard Keyboard
@@ -83,7 +124,7 @@ public partial class ValidatedEntry : ContentView
     {
         InitializeComponent();
         UpdateHasLabel();
-        UpdateClearButtonVisibility();
+        UpdatePasswordMaskingState();
         UpdateBorderStyle();
     }
 
@@ -92,9 +133,11 @@ public partial class ValidatedEntry : ContentView
         HasLabel = !string.IsNullOrWhiteSpace(LabelText);
     }
 
-    private void UpdateClearButtonVisibility()
+    private void UpdatePasswordMaskingState()
     {
-        ClearButton.IsVisible = !string.IsNullOrEmpty(Text);
+        IsPasswordMasked = IsPassword && !IsPasswordVisible;
+        PasswordToggleGlyph = IsPasswordVisible ? FluentUI.eye_off_20_regular : FluentUI.eye_20_regular;
+        PasswordToggleAccessibilityLabel = IsPasswordVisible ? "Hide password" : "Show password";
     }
 
     private void UpdateErrorState()
@@ -105,39 +148,52 @@ public partial class ValidatedEntry : ContentView
 
     private void InnerEntry_Focused(object? sender, FocusEventArgs e)
     {
-        UpdateBorderStyle(isFocused: true);
+        _isFocused = true;
+        UpdateBorderStyle();
     }
 
     private void InnerEntry_Unfocused(object? sender, FocusEventArgs e)
     {
-        UpdateBorderStyle(isFocused: false);
+        _isFocused = false;
+        UpdateBorderStyle();
     }
 
-    private void ClearButton_Clicked(object? sender, EventArgs e)
+    private void PasswordToggleButton_Clicked(object? sender, EventArgs e)
     {
-        Text = string.Empty;
-        InnerEntry.Focus();
+        var preservedText = Text;
+        IsPasswordVisible = !IsPasswordVisible;
+        // Guard against Android Entry resetting text/cursor when IsPassword changes.
+        if (!string.Equals(Text, preservedText, StringComparison.Ordinal))
+        {
+            Text = preservedText;
+        }
+        InnerEntry.CursorPosition = preservedText?.Length ?? 0;
     }
 
-    private void UpdateBorderStyle(bool isFocused = false)
+    private void UpdateBorderStyle()
     {
-        if (Microsoft.Maui.Controls.Application.Current?.Resources == null) return;
-        var res = Microsoft.Maui.Controls.Application.Current.Resources;
+        var app = Microsoft.Maui.Controls.Application.Current;
+        if (app?.Resources == null) return;
+        var res = app.Resources;
+        var isDark = app.RequestedTheme == AppTheme.Dark;
 
         if (HasError)
         {
-            EntryBorder.Stroke = res.TryGetValue("StatusDangerLight", out var dangerColor) ? (Color)dangerColor : Colors.Red;
+            var key = isDark ? "StatusDangerDark" : "StatusDangerLight";
+            EntryBorder.Stroke = res.TryGetValue(key, out var dangerColor) ? (Color)dangerColor : Colors.Red;
             EntryBorder.StrokeThickness = 2.0;
         }
-        else if (isFocused)
+        else if (_isFocused)
         {
-            EntryBorder.Stroke = res.TryGetValue("BorderFocusLight", out var focusColor) ? (Color)focusColor : Color.FromArgb("#256D85");
+            var key = isDark ? "BorderFocusDark" : "BorderFocusLight";
+            EntryBorder.Stroke = res.TryGetValue(key, out var focusColor) ? (Color)focusColor : Color.FromArgb("#256D85");
             EntryBorder.StrokeThickness = 2.0;
         }
         else
         {
-            EntryBorder.Stroke = res.TryGetValue("BorderSubtleLight", out var subtleColor) ? (Color)subtleColor : Color.FromArgb("#E2E8F0");
-            EntryBorder.StrokeThickness = 1.0;
+            var key = isDark ? "BorderInputDark" : "BorderInputLight";
+            EntryBorder.Stroke = res.TryGetValue(key, out var subtleColor) ? (Color)subtleColor : Color.FromArgb("#CBD5E1");
+            EntryBorder.StrokeThickness = 1.5;
         }
     }
 }

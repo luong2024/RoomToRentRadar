@@ -69,8 +69,8 @@
                                 BackgroundColor="{AppThemeBinding Light={StaticResource StatusDangerSubtleLight}, Dark={StaticResource StatusDangerSubtleDark}}"
                                 Padding="12,10"
                                 IsVisible="{Binding HasGeneralError}">
-                            <HorizontalStackLayout Spacing="8" VerticalOptions="Center">
-                                <Image WidthRequest="16" HeightRequest="16" VerticalOptions="Center">
+                            <Grid ColumnDefinitions="Auto, *" ColumnSpacing="8" VerticalOptions="Center">
+                                <Image Grid.Column="0" WidthRequest="16" HeightRequest="16" VerticalOptions="Start" Margin="0,2,0,0">
                                     <Image.Source>
                                         <FontImageSource Glyph="{x:Static fonts:FluentUI.warning_20_regular}"
                                                          FontFamily="{x:Static fonts:FluentUI.FontFamily}"
@@ -78,12 +78,13 @@
                                                          Size="16" />
                                     </Image.Source>
                                 </Image>
-                                <Label Text="{Binding GeneralError}"
+                                <Label Grid.Column="1"
+                                       Text="{Binding GeneralError}"
                                        Style="{StaticResource TextCaption}"
                                        TextColor="{AppThemeBinding Light={StaticResource StatusDangerLight}, Dark={StaticResource StatusDangerDark}}"
                                        VerticalTextAlignment="Center"
                                        LineBreakMode="WordWrap" />
-                            </HorizontalStackLayout>
+                            </Grid>
                         </Border>
 
                         <!-- Role Selector (Student / Landlord) -->

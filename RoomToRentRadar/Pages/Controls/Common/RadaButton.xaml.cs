@@ -144,6 +144,16 @@ public partial class RadaButton : ContentView
         ApplyVariantStyle();
         UpdateIconVisibility();
         ButtonBorder.HandlerChanged += OnBorderHandlerChanged;
+
+        if (Microsoft.Maui.Controls.Application.Current is { } app)
+        {
+            app.RequestedThemeChanged += OnRequestedThemeChanged;
+        }
+    }
+
+    private void OnRequestedThemeChanged(object? sender, AppThemeChangedEventArgs e)
+    {
+        ApplyVariantStyle();
     }
 
     private void UpdateCornerRadius(double radius)
@@ -166,42 +176,43 @@ public partial class RadaButton : ContentView
 
     private void ApplyVariantStyle()
     {
+        var isDark = Microsoft.Maui.Controls.Application.Current?.RequestedTheme == AppTheme.Dark;
         ButtonBorder.StrokeThickness = Variant == RadaButtonVariant.Outline ? 1.5 : 1.0;
 
         switch (Variant)
         {
             case RadaButtonVariant.Primary:
-                ButtonBorder.SetDynamicResource(VisualElement.BackgroundColorProperty, "ActionPrimaryLight");
+                ButtonBorder.SetDynamicResource(VisualElement.BackgroundColorProperty, isDark ? "ActionPrimaryDark" : "ActionPrimaryLight");
                 ButtonBorder.Stroke = Colors.Transparent;
                 TextColor = Colors.White;
                 break;
 
             case RadaButtonVariant.Secondary:
-                ButtonBorder.SetDynamicResource(VisualElement.BackgroundColorProperty, "ActionSecondaryLight");
+                ButtonBorder.SetDynamicResource(VisualElement.BackgroundColorProperty, isDark ? "ActionSecondaryDark" : "ActionSecondaryLight");
                 ButtonBorder.Stroke = Colors.Transparent;
                 TextColor = Colors.White;
                 break;
 
             case RadaButtonVariant.Accent:
-                ButtonBorder.SetDynamicResource(VisualElement.BackgroundColorProperty, "ActionAccentLight");
+                ButtonBorder.SetDynamicResource(VisualElement.BackgroundColorProperty, isDark ? "ActionAccentDark" : "ActionAccentLight");
                 ButtonBorder.Stroke = Colors.Transparent;
-                SetDynamicResource(TextColorProperty, "ActionPrimaryLight");
+                SetDynamicResource(TextColorProperty, isDark ? "TextInverseDark" : "ActionPrimaryLight");
                 break;
 
             case RadaButtonVariant.Outline:
-                ButtonBorder.BackgroundColor = Colors.Transparent;
-                ButtonBorder.SetDynamicResource(Border.StrokeProperty, "ActionPrimaryLight");
-                SetDynamicResource(TextColorProperty, "ActionPrimaryLight");
+                ButtonBorder.SetDynamicResource(VisualElement.BackgroundColorProperty, isDark ? "SurfaceSubtleDark" : "SurfaceCardLight");
+                ButtonBorder.SetDynamicResource(Border.StrokeProperty, isDark ? "BorderInputDark" : "ActionPrimaryLight");
+                SetDynamicResource(TextColorProperty, isDark ? "TextPrimaryDark" : "ActionPrimaryLight");
                 break;
 
             case RadaButtonVariant.Ghost:
                 ButtonBorder.BackgroundColor = Colors.Transparent;
                 ButtonBorder.Stroke = Colors.Transparent;
-                SetDynamicResource(TextColorProperty, "TextBrandLight");
+                SetDynamicResource(TextColorProperty, isDark ? "TextBrandDark" : "TextBrandLight");
                 break;
 
             case RadaButtonVariant.Destructive:
-                ButtonBorder.SetDynamicResource(VisualElement.BackgroundColorProperty, "StatusDangerLight");
+                ButtonBorder.SetDynamicResource(VisualElement.BackgroundColorProperty, isDark ? "StatusDangerDark" : "StatusDangerLight");
                 ButtonBorder.Stroke = Colors.Transparent;
                 TextColor = Colors.White;
                 break;
