@@ -49,6 +49,9 @@ public sealed class HouseRuleVersionItemModelTests
             Assert.That(item.UpdatedAtText, Is.Not.Empty);
             Assert.That(item.SummaryText, Does.Contain("22:00–06:00"));
             Assert.That(item.SummaryText, Does.Contain("23:00"));
+            Assert.That(item.SummaryText, Does.Contain(AppResources.GetString("HouseRule_Guests")));
+            Assert.That(item.SummaryText, Does.Contain(AppResources.GetString("HouseRule_Pets")));
+            Assert.That(item.SummaryText, Does.Contain(AppResources.GetString("HouseRule_Smoking")));
         }
         finally
         {
@@ -96,6 +99,9 @@ public sealed class HouseRuleVersionItemModelTests
             item.RefreshLocalizedText();
 
             Assert.That(item.SummaryText, Is.Not.EqualTo(englishSummary));
+            Assert.That(item.SummaryText, Does.Contain(AppResources.GetString("HouseRule_Guests")));
+            Assert.That(item.SummaryText, Does.Contain(AppResources.GetString("HouseRule_Pets")));
+            Assert.That(item.SummaryText, Does.Contain(AppResources.GetString("HouseRule_Smoking")));
         }
         finally
         {

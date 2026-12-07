@@ -207,6 +207,144 @@ public sealed class HouseRulesEditorPageModelTests
         Assert.That(NavigationPolicy.CanAccess("Student", AppRoutes.HouseRulesEditor), Is.False);
     }
 
+    [Test]
+    public async Task SaveCommand_WhenLoadFailedOrNotLoaded_DoesNotCallGateway()
+    {
+        var gateway = Substitute.For<IMyListingGateway>();
+        var navigation = Substitute.For<INavigationService>();
+        gateway.ListHouseRulesVersionsAsync("room-1", Arg.Any<CancellationToken>())
+            .Returns<IReadOnlyList<HouseRulesDto>>(_ => throw new ApiException("Forbidden", HttpStatusCode.Forbidden, "FORBIDDEN"));
+
+        var vm = new HouseRulesEditorPageModel(gateway, navigation);
+
+        // Before load completes: CanSave must be false
+        Assert.That(vm.CanSave, Is.False);
+        await vm.SaveCommand.ExecuteAsync(null);
+        await gateway.DidNotReceive().UpdateHouseRulesAsync(Arg.Any<string>(), Arg.Any<UpdateHouseRulesRequest>(), Arg.Any<CancellationToken>());
+
+        // After load fails: CanSave and IsSaveBarVisible must be false
+        await vm.LoadForRoomAsync("room-1");
+        Assert.That(vm.State, Is.EqualTo(ViewState.Error));
+        Assert.That(vm.CanSave, Is.False);
+        Assert.That(vm.IsSaveBarVisible, Is.False);
+
+        await vm.SaveCommand.ExecuteAsync(null);
+        await gateway.DidNotReceive().UpdateHouseRulesAsync(Arg.Any<string>(), Arg.Any<UpdateHouseRulesRequest>(), Arg.Any<CancellationToken>());
+    }
+
+    [Test]
+    public async Task LoadForRoomAsync_WhenApiThrows403_SetsErrorStateAndDisablesSave()
+    {
+        var gateway = Substitute.For<IMyListingGateway>();
+        var navigation = Substitute.For<INavigationService>();
+        gateway.ListHouseRulesVersionsAsync("room-403", Arg.Any<CancellationToken>())
+            .Returns<IReadOnlyList<HouseRulesDto>>(_ => throw new ApiException("Forbidden", HttpStatusCode.Forbidden, "FORBIDDEN"));
+
+        var vm = new HouseRulesEditorPageModel(gateway, navigation);
+
+        await vm.LoadForRoomAsync("room-403");
+
+        Assert.That(vm.State, Is.EqualTo(ViewState.Error));
+        Assert.That(vm.CanSave, Is.False);
+        Assert.That(vm.IsSaveBarVisible, Is.False);
+    }
+
+    [Test]
+    public async Task LoadForRoomAsync_WhenNetworkErrorAfterContent_SetsOfflineState()
+    {
+        var gateway = Substitute.For<IMyListingGateway>();
+        var navigation = Substitute.For<INavigationService>();
+        var v1 = CreateDto(version: 1, guestPolicy: GuestPolicy.Allowed, otherRules: "Initial");
+        gateway.ListHouseRulesVersionsAsync("room-1", Arg.Any<CancellationToken>())
+            .Returns(
+                _ => Task.FromResult<IReadOnlyList<HouseRulesDto>>([v1]),
+                _ => Task.FromException<IReadOnlyList<HouseRulesDto>>(
+                    new ApiException("Offline", 0, ApiErrorCodes.NetworkError)));
+
+        var vm = new HouseRulesEditorPageModel(gateway, navigation);
+
+        await vm.LoadForRoomAsync("room-1");
+        Assert.That(vm.State, Is.EqualTo(ViewState.Content));
+
+        await vm.LoadForRoomAsync("room-1");
+        Assert.That(vm.State, Is.EqualTo(ViewState.Offline));
+        Assert.That(vm.IsSaveBarVisible, Is.True);
+    }
+
+    [Test]
+    public async Task ApplyQueryAttributes_MissingOrEmptyId_SetsErrorStateAndDoesNotStayLoading()
+    {
+        var gateway = Substitute.For<IMyListingGateway>();
+        var navigation = Substitute.For<INavigationService>();
+        var vm = new HouseRulesEditorPageModel(gateway, navigation);
+
+        vm.ApplyQueryAttributes(new Dictionary<string, object> { ["id"] = "   " });
+        await Task.Delay(50);
+
+        Assert.That(vm.State, Is.EqualTo(ViewState.Error));
+        Assert.That(vm.CanSave, Is.False);
+    }
+
+    [Test]
+    public async Task OnLanguageChanged_WithActiveValidationErrorsAndSaveSuccess_ReLocalizesAllMessages()
+    {
+        var previousCulture = CultureInfo.CurrentCulture;
+        var previousUiCulture = CultureInfo.CurrentUICulture;
+
+        try
+        {
+            var en = CultureInfo.GetCultureInfo("en-US");
+            CultureInfo.CurrentCulture = en;
+            CultureInfo.CurrentUICulture = en;
+            LocalizedStrings.Instance.SetCulture(en);
+
+            var gateway = Substitute.For<IMyListingGateway>();
+            var navigation = Substitute.For<INavigationService>();
+            var v1 = CreateDto(version: 1, guestPolicy: GuestPolicy.Allowed, otherRules: null);
+            gateway.ListHouseRulesVersionsAsync("room-1", Arg.Any<CancellationToken>())
+                .Returns([v1]);
+
+            var vm = new HouseRulesEditorPageModel(gateway, navigation);
+            await vm.LoadForRoomAsync("room-1");
+
+            vm.GuestPolicyNote = new string('x', HouseRuleVersion.GuestPolicyNoteMaxLength + 1);
+            await vm.SaveCommand.ExecuteAsync(null);
+            var englishError = vm.GuestPolicyNoteError;
+            var englishSaveErr = vm.SaveErrorMessage;
+
+            var vi = CultureInfo.GetCultureInfo("vi-VN");
+            CultureInfo.CurrentCulture = vi;
+            CultureInfo.CurrentUICulture = vi;
+            LocalizedStrings.Instance.SetCulture(vi);
+
+            Assert.That(vm.GuestPolicyNoteError, Is.Not.EqualTo(englishError));
+            Assert.That(vm.SaveErrorMessage, Is.Not.EqualTo(englishSaveErr));
+        }
+        finally
+        {
+            CultureInfo.CurrentCulture = previousCulture;
+            CultureInfo.CurrentUICulture = previousUiCulture;
+            LocalizedStrings.Instance.SetCulture(previousCulture);
+        }
+    }
+
+    [Test]
+    public void Counters_WhenTextIsNull_DoNotThrowAndReturnZero()
+    {
+        var gateway = Substitute.For<IMyListingGateway>();
+        var navigation = Substitute.For<INavigationService>();
+        var vm = new HouseRulesEditorPageModel(gateway, navigation)
+        {
+            GuestPolicyNote = null!,
+            ParkingRules = null!,
+            OtherRules = null!
+        };
+
+        Assert.That(vm.GuestPolicyNoteCounter, Is.EqualTo($"0/{HouseRuleVersion.GuestPolicyNoteMaxLength}"));
+        Assert.That(vm.ParkingRulesCounter, Is.EqualTo($"0/{HouseRuleVersion.ParkingRulesMaxLength}"));
+        Assert.That(vm.OtherRulesCounter, Is.EqualTo($"0/{HouseRuleVersion.OtherRulesMaxLength}"));
+    }
+
     private static HouseRulesDto CreateDto(int version, GuestPolicy guestPolicy, string? otherRules) =>
         new(
             QuietHoursStart: "22:00",
