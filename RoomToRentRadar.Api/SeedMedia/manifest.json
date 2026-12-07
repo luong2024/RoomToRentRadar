@@ -138,56 +138,56 @@
       "group": "BoardingRoom",
       "width": 2048,
       "height": 1024,
-      "mediumSizeBytes": 322131
+      "mediumSizeBytes": 291813
     },
     {
       "key": "boarding-pano-02",
       "group": "BoardingRoom",
       "width": 2048,
       "height": 1024,
-      "mediumSizeBytes": 207231
+      "mediumSizeBytes": 207236
     },
     {
       "key": "dormitory-pano-01",
       "group": "Dormitory",
       "width": 2048,
       "height": 1024,
-      "mediumSizeBytes": 361062
+      "mediumSizeBytes": 301761
     },
     {
       "key": "dormitory-pano-02",
       "group": "Dormitory",
       "width": 2048,
       "height": 1024,
-      "mediumSizeBytes": 168564
+      "mediumSizeBytes": 168597
     },
     {
       "key": "apartment-pano-01",
       "group": "MiniApartment",
       "width": 2048,
       "height": 1024,
-      "mediumSizeBytes": 92031
+      "mediumSizeBytes": 92076
     },
     {
       "key": "apartment-pano-02",
       "group": "MiniApartment",
       "width": 2048,
       "height": 1024,
-      "mediumSizeBytes": 244613
+      "mediumSizeBytes": 244561
     },
     {
       "key": "house-pano-01",
       "group": "WholeHouse",
       "width": 2048,
       "height": 1024,
-      "mediumSizeBytes": 179867
+      "mediumSizeBytes": 179783
     },
     {
       "key": "house-pano-02",
       "group": "WholeHouse",
       "width": 2048,
       "height": 1024,
-      "mediumSizeBytes": 287145
+      "mediumSizeBytes": 287199
     }
   ]
 }
