@@ -27,8 +27,11 @@ public class Room
     public double Area { get; set; }
     public string Address { get; set; } = string.Empty;
     public string? ThumbnailUrl { get; set; }
+    public string? CoverImageId { get; set; }
     public List<string> ImageUrls { get; set; } = [];
     public bool IsVerified { get; set; }
+    public bool IsPublished { get; set; }
+    public long GalleryStateVersion { get; set; }
     public RoomStatus Status { get; set; } = RoomStatus.Available;
     public ModerationStatus ModerationStatus
     {
@@ -69,7 +72,29 @@ public class Room
     public RentalRules? RentalRules { get; set; }
     public DateTime CreatedAt { get; set; } = DateTime.UtcNow;
 
-    public bool IsDisplayable => Status == RoomStatus.Available && IsVerified;
+    /// <summary>
+    /// Unified public visibility predicate: Rejected and Unpublished strictly override
+    /// both IsPublished and IsVerified. Legacy verified Available rooms remain displayable,
+    /// while direct-published listings (IsPublished = true, IsVerified = false) become visible
+    /// without pre-approval and without auto-publishing legacy unverified/pending rooms.
+    /// </summary>
+    public bool IsDisplayable =>
+        Status == RoomStatus.Available &&
+        ModerationStatus != ModerationStatus.Rejected &&
+        ModerationStatus != ModerationStatus.Unpublished &&
+        (IsVerified || IsPublished);
+
+    /// <summary>
+    /// Determines whether students may add or sync this room into favourites:
+    /// allows published unverified rooms as well as verified rooms (preserving undo for
+    /// temporarily unavailable verified listings) while rejecting legacy unverified,
+    /// rejected, or unpublished listings.
+    /// </summary>
+    public bool IsEligibleForFavourites =>
+        IsDisplayable ||
+        (IsVerified &&
+         ModerationStatus != ModerationStatus.Rejected &&
+         ModerationStatus != ModerationStatus.Unpublished);
 
     public bool IsPendingModeration =>
         !IsVerified &&
@@ -170,6 +195,7 @@ public class Room
 
         ModerationStatus = ModerationStatus.Approved;
         IsVerified = true;
+        IsPublished = true;
         Status = RoomStatus.Available;
         RejectionReason = null;
         ModeratedBy = moderatorId;
@@ -204,6 +230,7 @@ public class Room
 
         ModerationStatus = ModerationStatus.Rejected;
         IsVerified = false;
+        IsPublished = false;
         Status = RoomStatus.Pending;
         RejectionReason = trimmedReason;
         ModeratedBy = moderatorId;
@@ -211,10 +238,77 @@ public class Room
         LastUpdatedDate = moderatedAt.UtcDateTime;
     }
 
+    /// <summary>
+    /// Publishes a listing directly for Explore, Search, and Map visibility without requiring prior
+    /// administrator approval. Does not mark the listing as verified and strictly rejects
+    /// administrator-rejected listings.
+    /// </summary>
+    public void PublishDirectly(DateTimeOffset publishedAt)
+    {
+        if (ModerationStatus == ModerationStatus.Rejected)
+        {
+            throw new InvalidRoomModerationTransitionException(
+                $"Listing '{Id}' was rejected by an administrator and cannot be published by its owner.");
+        }
+
+        IsPublished = true;
+        Status = RoomStatus.Available;
+        if (ModerationStatus == ModerationStatus.Unpublished)
+        {
+            ModerationStatus = IsVerified ? ModerationStatus.Approved : ModerationStatus.Pending;
+        }
+
+        LastUpdatedDate = publishedAt.UtcDateTime;
+    }
+
+    /// <summary>
+    /// Clears listing verification after verified content changes (such as price, address,
+    /// description, amenities, or added/removed photos) while preserving publication visibility.
+    /// </summary>
+    public void InvalidateVerificationForContentChange(DateTimeOffset updatedAt)
+    {
+        IsVerified = false;
+        ModeratedBy = null;
+        ModeratedAt = null;
+        RejectionReason = null;
+        if (ModerationStatus == ModerationStatus.Approved)
+        {
+            ModerationStatus = ModerationStatus.Pending;
+        }
+
+        LastUpdatedDate = updatedAt.UtcDateTime;
+    }
+
+    /// <summary>
+    /// Projects authoritative gallery metadata onto compatibility fields while enforcing
+    /// a monotonic gallery state version guard against stale concurrent synchronizations.
+    /// </summary>
+    public bool TryApplyGalleryProjection(
+        string? coverImageId,
+        string? coverImageUrl,
+        IReadOnlyList<string> standardImageUrls,
+        long galleryStateVersion)
+    {
+        if (galleryStateVersion < GalleryStateVersion)
+        {
+            return false;
+        }
+
+        CoverImageId = string.IsNullOrWhiteSpace(coverImageId) ? null : coverImageId.Trim();
+        ThumbnailUrl = string.IsNullOrWhiteSpace(coverImageUrl) ? null : coverImageUrl.Trim();
+        ImageUrls = standardImageUrls
+            .Where(url => !string.IsNullOrWhiteSpace(url))
+            .Select(url => url.Trim())
+            .ToList();
+        GalleryStateVersion = galleryStateVersion;
+        return true;
+    }
+
     public void ResetModerationForResubmission(DateTimeOffset updatedAt)
     {
         ModerationStatus = ModerationStatus.Pending;
         IsVerified = false;
+        IsPublished = false;
         Status = RoomStatus.Pending;
         RejectionReason = null;
         ModeratedBy = null;
@@ -224,12 +318,19 @@ public class Room
 
     /// <summary>
     /// Marks a listing as unpublished by its landlord. Unlike <see cref="ResetModerationForResubmission"/>,
-    /// an unpublished listing is excluded from the admin moderation queue until the landlord explicitly resubmits it.
+    /// an unpublished listing is excluded from the admin moderation queue until the landlord explicitly republishes it.
     /// </summary>
     public void MarkAsUnpublished(DateTimeOffset updatedAt)
     {
+        if (ModerationStatus == ModerationStatus.Rejected)
+        {
+            throw new InvalidRoomModerationTransitionException(
+                $"Listing '{Id}' was rejected by an administrator and cannot be transitioned to Unpublished by its owner.");
+        }
+
         ModerationStatus = ModerationStatus.Unpublished;
         IsVerified = false;
+        IsPublished = false;
         Status = RoomStatus.Pending;
         LastUpdatedDate = updatedAt.UtcDateTime;
     }
