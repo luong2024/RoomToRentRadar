@@ -597,6 +597,58 @@ public sealed class ListingPublishingAdaptersTests
         });
     }
 
+    [Test]
+    public async Task CosmosRoomPhotoRepository_ReserveGalleryReplace_BlocksInterleavedUploadAndReleasePreservesPhotoAndClientUploadId()
+    {
+        var repo = new CosmosRoomPhotoRepository(_dbContext);
+        const string roomId = "room-reserve-guard";
+        const string originalClientUploadId = "upload-key-photo-x";
+
+        var photoX = await repo.AddWithinQuotaAsync(
+            roomId,
+            new RoomPhotoUploadPolicy(ClientUploadId: originalClientUploadId),
+            requestCover: true,
+            (order, isCover) => CreatePhoto("photo-x", roomId, order, isCover, is360: false));
+        var snapshotBeforePut = await repo.GetGallerySnapshotAsync(roomId);
+        var syncId = Guid.NewGuid();
+
+        // Phase 1: PUT reserves gallery replace without touching photo-x document.
+        await repo.ReserveGalleryReplaceAsync(roomId, snapshotBeforePut.StateVersion, syncId);
+
+        // Interleaved Upload B MUST be blocked with 409 ConcurrencyConflictException.
+        Assert.ThrowsAsync<ConcurrencyConflictException>(() =>
+            repo.AddWithinQuotaAsync(
+                roomId,
+                new RoomPhotoUploadPolicy(),
+                requestCover: false,
+                (order, isCover) => CreatePhoto("upload-b", roomId, order, isCover, is360: false)));
+
+        // Reads still see the original committed gallery untouched.
+        var duringReservation = await repo.GetByRoomIdAsync(roomId);
+        Assert.That(duringReservation.Select(p => p.Id), Is.EqualTo(new[] { photoX.Id }));
+
+        // Phase 2 fails (e.g. Room ETag 409) -> PUT releases reservation.
+        await repo.ReleaseGalleryReplaceReservationAsync(roomId, syncId);
+
+        // photo-x AND its original ClientUploadId are 100% preserved for idempotent retry,
+        // and subsequent uploads succeed again.
+        var foundByOriginalKey = await repo.FindByClientUploadIdAsync(roomId, originalClientUploadId);
+        var retryWithSameKey = await repo.AddWithinQuotaAsync(
+            roomId,
+            new RoomPhotoUploadPolicy(ClientUploadId: originalClientUploadId),
+            requestCover: false,
+            (order, isCover) => CreatePhoto("duplicate-x", roomId, order, isCover, is360: false));
+        var afterRelease = await repo.GetByRoomIdAsync(roomId);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(foundByOriginalKey, Is.Not.Null);
+            Assert.That(foundByOriginalKey!.Id, Is.EqualTo(photoX.Id));
+            Assert.That(retryWithSameKey.Id, Is.EqualTo(photoX.Id));
+            Assert.That(afterRelease, Has.Count.EqualTo(1));
+        });
+    }
+
     private static void SetupRead(Mock<Container> container, RoomDocument doc)
     {
         var resp = new Mock<ItemResponse<RoomDocument>>();
