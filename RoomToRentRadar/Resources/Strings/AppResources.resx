@@ -2728,4 +2728,10 @@
   <data name="Auth_GoogleComplete_SessionExpired" xml:space="preserve">
     <value>Your Google sign-in session expired. Please sign in with Google again.</value>
   </data>
+  <data name="Auth_ShowPassword" xml:space="preserve">
+    <value>Show password</value>
+  </data>
+  <data name="Auth_HidePassword" xml:space="preserve">
+    <value>Hide password</value>
+  </data>
 </root>

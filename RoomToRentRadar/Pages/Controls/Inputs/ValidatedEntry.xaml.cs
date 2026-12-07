@@ -1,4 +1,6 @@
 using Fonts;
+using RoomToRentRadar.PageModels.Base;
+using RoomToRentRadar.Resources.Strings;
 
 namespace RoomToRentRadar.Pages.Controls.Inputs;
 
@@ -30,7 +32,7 @@ public partial class ValidatedEntry : ContentView
         BindableProperty.Create(nameof(PasswordToggleGlyph), typeof(string), typeof(ValidatedEntry), FluentUI.eye_20_regular);
 
     public static readonly BindableProperty PasswordToggleAccessibilityLabelProperty =
-        BindableProperty.Create(nameof(PasswordToggleAccessibilityLabel), typeof(string), typeof(ValidatedEntry), "Show password");
+        BindableProperty.Create(nameof(PasswordToggleAccessibilityLabel), typeof(string), typeof(ValidatedEntry), string.Empty);
 
     public static readonly BindableProperty KeyboardProperty =
         BindableProperty.Create(nameof(Keyboard), typeof(Keyboard), typeof(ValidatedEntry), Keyboard.Default);
@@ -126,6 +128,7 @@ public partial class ValidatedEntry : ContentView
         UpdateHasLabel();
         UpdatePasswordMaskingState();
         UpdateBorderStyle();
+        _ = new WeakLocalizationSubscription<ValidatedEntry>(this, static v => v.UpdatePasswordMaskingState());
     }
 
     private void UpdateHasLabel()
@@ -137,7 +140,7 @@ public partial class ValidatedEntry : ContentView
     {
         IsPasswordMasked = IsPassword && !IsPasswordVisible;
         PasswordToggleGlyph = IsPasswordVisible ? FluentUI.eye_off_20_regular : FluentUI.eye_20_regular;
-        PasswordToggleAccessibilityLabel = IsPasswordVisible ? "Hide password" : "Show password";
+        PasswordToggleAccessibilityLabel = AppResources.GetString(IsPasswordVisible ? "Auth_HidePassword" : "Auth_ShowPassword");
     }
 
     private void UpdateErrorState()

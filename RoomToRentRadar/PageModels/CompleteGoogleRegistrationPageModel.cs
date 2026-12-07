@@ -123,12 +123,17 @@ public partial class CompleteGoogleRegistrationPageModel : ObservableObject
 
     public void InitializeFromPending()
     {
+        var ctx = _pendingStore.Current;
+        if (ctx is not null && string.Equals(_idToken, ctx.IdToken, StringComparison.Ordinal))
+        {
+            return;
+        }
+
         FullNameError = string.Empty;
         PhoneNumberError = string.Empty;
         GeneralError = string.Empty;
         HasGeneralError = false;
 
-        var ctx = _pendingStore.Current;
         if (ctx is null)
         {
             _idToken = null;

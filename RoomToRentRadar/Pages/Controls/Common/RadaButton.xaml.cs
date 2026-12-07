@@ -138,16 +138,35 @@ public partial class RadaButton : ContentView
         private set => SetValue(HasLeadingGlyphProperty, value);
     }
 
+    private bool _isThemeSubscribed;
+
     public RadaButton()
     {
         InitializeComponent();
         ApplyVariantStyle();
         UpdateIconVisibility();
         ButtonBorder.HandlerChanged += OnBorderHandlerChanged;
+        Loaded += OnControlLoaded;
+        Unloaded += OnControlUnloaded;
+    }
 
-        if (Microsoft.Maui.Controls.Application.Current is { } app)
+    private void OnControlLoaded(object? sender, EventArgs e)
+    {
+        if (!_isThemeSubscribed && Microsoft.Maui.Controls.Application.Current is { } app)
         {
             app.RequestedThemeChanged += OnRequestedThemeChanged;
+            _isThemeSubscribed = true;
+        }
+
+        ApplyVariantStyle();
+    }
+
+    private void OnControlUnloaded(object? sender, EventArgs e)
+    {
+        if (_isThemeSubscribed && Microsoft.Maui.Controls.Application.Current is { } app)
+        {
+            app.RequestedThemeChanged -= OnRequestedThemeChanged;
+            _isThemeSubscribed = false;
         }
     }
 

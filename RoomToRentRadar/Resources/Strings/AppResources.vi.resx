@@ -2729,4 +2729,10 @@
   <data name="Auth_GoogleComplete_SessionExpired" xml:space="preserve">
     <value>Phiên đăng nhập Google đã hết hạn. Vui lòng đăng nhập lại với Google.</value>
   </data>
+  <data name="Auth_ShowPassword" xml:space="preserve">
+    <value>Hiện mật khẩu</value>
+  </data>
+  <data name="Auth_HidePassword" xml:space="preserve">
+    <value>Ẩn mật khẩu</value>
+  </data>
 </root>
