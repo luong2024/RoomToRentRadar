@@ -282,8 +282,45 @@ public sealed class MyListingPresentationTests
         var nullCover = CreateDto(ListingStatus.Available, coverUrl: null);
         var emptyCover = CreateDto(ListingStatus.Available, coverUrl: "   ");
 
-        Assert.That(new MyListingCardItem(nullCover, true, English).HasCover, Is.False);
-        Assert.That(new MyListingCardItem(emptyCover, true, English).HasCover, Is.False);
+        var nullCard = new MyListingCardItem(nullCover, true, English);
+        var emptyCard = new MyListingCardItem(emptyCover, true, English);
+
+        Assert.That(nullCard.HasCover, Is.False);
+        Assert.That(nullCard.CoverUri, Is.Null);
+        Assert.That(emptyCard.HasCover, Is.False);
+        Assert.That(emptyCard.CoverUri, Is.Null);
+    }
+
+    [Test]
+    public void Card_ValidHttpCover_ProjectsAbsoluteUri()
+    {
+        AppResources.Culture = English;
+        var httpsCard = new MyListingCardItem(
+            CreateDto(ListingStatus.Available, coverUrl: "https://example.test/cover.jpg"), true, English);
+        var httpCard = new MyListingCardItem(
+            CreateDto(ListingStatus.Available, coverUrl: "http://media.test/thumb.png"), true, English);
+
+        Assert.That(httpsCard.HasCover, Is.True);
+        Assert.That(httpsCard.CoverUri, Is.Not.Null);
+        Assert.That(httpsCard.CoverUri!.IsAbsoluteUri, Is.True);
+        Assert.That(httpsCard.CoverUri.Scheme, Is.EqualTo(Uri.UriSchemeHttps));
+
+        Assert.That(httpCard.HasCover, Is.True);
+        Assert.That(httpCard.CoverUri, Is.Not.Null);
+        Assert.That(httpCard.CoverUri!.Scheme, Is.EqualTo(Uri.UriSchemeHttp));
+    }
+
+    [TestCase("not a uri")]
+    [TestCase("file:///x.jpg")]
+    [TestCase("/relative/cover.jpg")]
+    public void Card_NonHttpOrRelativeCover_HasCoverFalse(string coverUrl)
+    {
+        AppResources.Culture = English;
+        var card = new MyListingCardItem(
+            CreateDto(ListingStatus.Available, coverUrl: coverUrl), true, English);
+
+        Assert.That(card.HasCover, Is.False);
+        Assert.That(card.CoverUri, Is.Null);
     }
 
     [Test]

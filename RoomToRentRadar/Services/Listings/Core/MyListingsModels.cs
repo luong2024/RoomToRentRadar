@@ -182,7 +182,14 @@ public sealed partial class MyListingCardItem : ObservableObject
 
     public string? CoverUrl => _dto.CoverThumbUrl;
 
-    public bool HasCover => !string.IsNullOrWhiteSpace(CoverUrl);
+    /// <summary>Only absolute http(s) photo addresses are loaded; anything else shows the placeholder (BR-MED-05).</summary>
+    public Uri? CoverUri =>
+        Uri.TryCreate(CoverUrl, UriKind.Absolute, out var uri)
+        && (uri.Scheme == Uri.UriSchemeHttp || uri.Scheme == Uri.UriSchemeHttps)
+            ? uri
+            : null;
+
+    public bool HasCover => CoverUri is not null;
 
     public string CoverDescription => _coverDescription;
 

@@ -31,6 +31,8 @@ public static class PageRegistration
             provider => () => ActivatorUtilities.CreateInstance<RoomDetailPageModel>(provider));
         services.AddPage<SavedPlaceholderPage, SavedPageModel>();
         services.AddPage<MessagesPage, MessagesPageModel>();
+        // My listings (Landlord tab, US08 / T08.6, SCR-LL-01)
+        services.AddPage<MyListingsPage, MyListingsPageModel>();
         // Conversation (US14 / T14.2, SCR-CHAT-02)
         services.AddPage<ChatConversationPage, ChatConversationPageModel>();
 
@@ -38,7 +40,7 @@ public static class PageRegistration
         services.AddPage<RegisterPage, RegisterPageModel>();
         services.AddPage<RoleSelectionPage, RoleSelectionPageModel>();
 
-        // One shared placeholder for the 12 detail routes and the my-listings / moderation tabs (T00.15).
+        // One shared placeholder for the 12 detail routes and the moderation tab (T00.15).
         services.AddPage<PlaceholderPage, PlaceholderPageModel>();
 
         // Room Detail Screen (US02 / T02.2)

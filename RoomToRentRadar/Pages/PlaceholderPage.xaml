@@ -25,14 +25,6 @@
                     Message="{Binding ComingInText}"
                     HasAction="False" />
 
-                <!-- Temporary entry point of the listing editor (US08 / T08.1) until T08.6 builds the real list. -->
-                <Button Text="{Binding PostListingText}"
-                        IsVisible="{Binding CanPostListing}"
-                        Style="{StaticResource PrimaryButton}"
-                        HeightRequest="52"
-                        HorizontalOptions="Center"
-                        Command="{Binding PostListingCommand}" />
-
                 <!-- Screen id (docs/ui-ux-spec.md) and optional deep-link id -->
                 <Label Text="{Binding ScrId}"
                        FontFamily="{StaticResource FontFamilyRegular}"

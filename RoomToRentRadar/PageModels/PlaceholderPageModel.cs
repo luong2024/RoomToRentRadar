@@ -35,10 +35,6 @@ public partial class PlaceholderPageModel : ObservableObject
     public bool CanGoBack => !IsRootTab;
     public string ActiveRoute => _entry?.Route ?? AppRoutes.Explore;
 
-    /// <summary>Temporary entry point of the listing editor until the My listings screen (T08.6) exists.</summary>
-    public bool CanPostListing => _entry?.Route == AppRoutes.MyListings;
-    public string PostListingText => LocalizedStrings.Instance["ListingEditor_PostButton"];
-
     public string Title => _entry is null ? string.Empty : LocalizedStrings.Instance[_entry.TitleKey];
     public string ScrId => _entry?.ScrId ?? string.Empty;
     public string ComingInText => _entry is null
@@ -57,21 +53,16 @@ public partial class PlaceholderPageModel : ObservableObject
         OnPropertyChanged(nameof(CanGoBack));
         OnPropertyChanged(nameof(ActiveRoute));
         OnPropertyChanged(nameof(ScrId));
-        OnPropertyChanged(nameof(CanPostListing));
         RefreshLocalizedTexts();
     }
 
     [RelayCommand]
     private async Task BackAsync() => await _navigation.GoBackAsync();
 
-    [RelayCommand]
-    private Task PostListingAsync() => _navigation.GoToAsync(AppRoutes.ListingEditor);
-
     private void RefreshLocalizedTexts()
     {
         OnPropertyChanged(nameof(Title));
         OnPropertyChanged(nameof(ComingInText));
         OnPropertyChanged(nameof(IdText));
-        OnPropertyChanged(nameof(PostListingText));
     }
 }
