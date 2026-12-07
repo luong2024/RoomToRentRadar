@@ -35,6 +35,7 @@ public static class PageRegistration
         services.AddPage<ChatConversationPage, ChatConversationPageModel>();
 
         services.AddPage<LoginPage, LoginPageModel>();
+        services.AddPage<CompleteGoogleRegistrationPage, CompleteGoogleRegistrationPageModel>();
         services.AddPage<RegisterPage, RegisterPageModel>();
         services.AddPage<RoleSelectionPage, RoleSelectionPageModel>();
 

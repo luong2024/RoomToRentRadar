@@ -2671,4 +2671,61 @@
   <data name="Chat_LoadMoreError" xml:space="preserve">
     <value>Couldn't load more conversations</value>
   </data>
+  <data name="Auth_ContinueWithGoogle" xml:space="preserve">
+    <value>Continue with Google</value>
+  </data>
+  <data name="Auth_OrSignInWithEmail" xml:space="preserve">
+    <value>or sign in with email</value>
+  </data>
+  <data name="Auth_GoogleNotConfigured" xml:space="preserve">
+    <value>Google sign-in is not configured on this device yet. Please sign in with email and password.</value>
+  </data>
+  <data name="Auth_GoogleSignInFailed" xml:space="preserve">
+    <value>Google sign-in failed. Please try again or sign in with email and password.</value>
+  </data>
+  <data name="Auth_GoogleAdminBlocked" xml:space="preserve">
+    <value>Administrator accounts must sign in with email and password.</value>
+  </data>
+  <data name="Auth_GoogleComplete_Title" xml:space="preserve">
+    <value>Complete Sign-Up</value>
+  </data>
+  <data name="Auth_GoogleComplete_Subtitle" xml:space="preserve">
+    <value>Confirm your details and choose how you will use RoomToRentRadar.</value>
+  </data>
+  <data name="Auth_GoogleComplete_VerifiedEmailLabel" xml:space="preserve">
+    <value>Verified Google account</value>
+  </data>
+  <data name="Auth_GoogleComplete_RoleLabel" xml:space="preserve">
+    <value>I am joining as *</value>
+  </data>
+  <data name="Auth_GoogleComplete_FullNameLabel" xml:space="preserve">
+    <value>Full Name *</value>
+  </data>
+  <data name="Auth_GoogleComplete_FullNamePlaceholder" xml:space="preserve">
+    <value>Enter your full name</value>
+  </data>
+  <data name="Auth_GoogleComplete_StudentCodeLabel" xml:space="preserve">
+    <value>Student ID (Optional)</value>
+  </data>
+  <data name="Auth_GoogleComplete_StudentCodePlaceholder" xml:space="preserve">
+    <value>e.g. DTC235210045</value>
+  </data>
+  <data name="Auth_GoogleComplete_PhoneLabel" xml:space="preserve">
+    <value>Phone Number *</value>
+  </data>
+  <data name="Auth_GoogleComplete_PhonePlaceholder" xml:space="preserve">
+    <value>0912345678 or +84912345678</value>
+  </data>
+  <data name="Auth_GoogleComplete_LandlordHint" xml:space="preserve">
+    <value>Landlord accounts are reviewed by an administrator (usually within 24 h) before publishing listings.</value>
+  </data>
+  <data name="Auth_GoogleComplete_Submit" xml:space="preserve">
+    <value>Complete Sign-Up</value>
+  </data>
+  <data name="Auth_GoogleComplete_Cancel" xml:space="preserve">
+    <value>Back to Sign In</value>
+  </data>
+  <data name="Auth_GoogleComplete_SessionExpired" xml:space="preserve">
+    <value>Your Google sign-in session expired. Please sign in with Google again.</value>
+  </data>
 </root>

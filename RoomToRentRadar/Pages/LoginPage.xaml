@@ -84,18 +84,20 @@
                         </HorizontalStackLayout>
                     </Border>
 
-                    <!-- 1-Click ICTU SSO Login Button (Hidden in Release builds) -->
-                    <common:RadaButton Text="Sign in with ICTU SSO"
-                                       Variant="Accent"
+                    <!-- Google Sign-In Button (All Student/Landlord users, SCR-AUTH-01, T13.6) -->
+                    <common:RadaButton Text="{Binding ContinueWithGoogleText}"
+                                       Variant="Outline"
+                                       LeadingGlyph="{x:Static fonts:FluentUI.globe_24_regular}"
                                        IsLoading="{Binding IsBusy}"
-                                       Command="{Binding LoginWithIctuSsoCommand}"
-                                       IsVisible="{Binding IsSsoVisible}"
+                                       Command="{Binding LoginWithGoogleCommand}"
+                                       ButtonHeight="48"
+                                       IsVisible="{Binding IsGoogleSignInVisible}"
                                        HorizontalOptions="Fill" />
 
-                    <!-- Divider (Hidden in Release builds) -->
-                    <Grid ColumnDefinitions="*, Auto, *" ColumnSpacing="12" Margin="0,4" IsVisible="{Binding IsSsoVisible}">
+                    <!-- Divider -->
+                    <Grid ColumnDefinitions="*, Auto, *" ColumnSpacing="12" Margin="0,4" IsVisible="{Binding IsGoogleSignInVisible}">
                         <BoxView Grid.Column="0" HeightRequest="1" VerticalOptions="Center" Color="{AppThemeBinding Light={StaticResource BorderSubtleLight}, Dark={StaticResource BorderSubtleDark}}" />
-                        <Label Grid.Column="1" Text="or sign in with Email" Style="{StaticResource TextCaption}" TextColor="{AppThemeBinding Light={StaticResource TextMutedLight}, Dark={StaticResource TextMutedDark}}" VerticalTextAlignment="Center" />
+                        <Label Grid.Column="1" Text="{Binding OrSignInWithEmailText}" Style="{StaticResource TextCaption}" TextColor="{AppThemeBinding Light={StaticResource TextMutedLight}, Dark={StaticResource TextMutedDark}}" VerticalTextAlignment="Center" />
                         <BoxView Grid.Column="2" HeightRequest="1" VerticalOptions="Center" Color="{AppThemeBinding Light={StaticResource BorderSubtleLight}, Dark={StaticResource BorderSubtleDark}}" />
                     </Grid>
 

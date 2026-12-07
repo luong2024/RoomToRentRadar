@@ -3,8 +3,10 @@ using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using RoomToRentRadar.Client.Adapters.Abstractions;
 using RoomToRentRadar.PageModels.Base;
+using RoomToRentRadar.Ports.Contracts.Common;
 using RoomToRentRadar.Ports.Contracts.Requests.Auth;
 using RoomToRentRadar.Resources.Strings;
+using RoomToRentRadar.Services.Auth.Core;
 using RoomToRentRadar.Services.Navigation.Core;
 using RoomToRentRadar.Services.Notifications.Core;
 
@@ -19,6 +21,8 @@ public partial class LoginPageModel : ObservableObject
     private readonly INavigationService _navigation;
     private readonly IPushRegistrationCoordinator? _pushRegistrationCoordinator;
     private readonly INotificationBadgeService? _notificationBadgeService;
+    private readonly IGoogleAuthClient? _googleAuthClient;
+    private readonly IGooglePendingRegistrationStore? _googlePendingRegistrationStore;
 
     public Func<string>? DeviceModelOverride { get; set; }
     public Func<string, string, string, Task>? DisplayAlertOverride { get; set; }
@@ -47,12 +51,10 @@ public partial class LoginPageModel : ObservableObject
     [ObservableProperty]
     public partial bool IsBusy { get; set; } = false;
 
-#if DEBUG
-    public bool IsSsoVisible => true;
-#else
-    public bool IsSsoVisible => false;
-#endif
+    public bool IsGoogleSignInVisible => true;
 
+    public string ContinueWithGoogleText => AppResources.GetString("Auth_ContinueWithGoogle");
+    public string OrSignInWithEmailText => AppResources.GetString("Auth_OrSignInWithEmail");
     public string DontHaveAccountText => AppResources.GetString("Auth_DontHaveAccount");
     public string SignUpNowText => AppResources.GetString("Auth_SignUpNow");
     public string ContinueAsGuestText => AppResources.GetString("Auth_ContinueAsGuest");
@@ -62,19 +64,25 @@ public partial class LoginPageModel : ObservableObject
         ISessionStore sessionStore,
         INavigationService navigation,
         IPushRegistrationCoordinator? pushRegistrationCoordinator = null,
-        INotificationBadgeService? notificationBadgeService = null)
+        INotificationBadgeService? notificationBadgeService = null,
+        IGoogleAuthClient? googleAuthClient = null,
+        IGooglePendingRegistrationStore? googlePendingRegistrationStore = null)
     {
         _authGateway = authGateway ?? throw new ArgumentNullException(nameof(authGateway));
         _sessionStore = sessionStore ?? throw new ArgumentNullException(nameof(sessionStore));
         _navigation = navigation ?? throw new ArgumentNullException(nameof(navigation));
         _pushRegistrationCoordinator = pushRegistrationCoordinator;
         _notificationBadgeService = notificationBadgeService;
+        _googleAuthClient = googleAuthClient;
+        _googlePendingRegistrationStore = googlePendingRegistrationStore;
 
         _ = new WeakLocalizationSubscription<LoginPageModel>(this, static vm => vm.OnLocalizationChanged());
     }
 
     private void OnLocalizationChanged()
     {
+        OnPropertyChanged(nameof(ContinueWithGoogleText));
+        OnPropertyChanged(nameof(OrSignInWithEmailText));
         OnPropertyChanged(nameof(DontHaveAccountText));
         OnPropertyChanged(nameof(SignUpNowText));
         OnPropertyChanged(nameof(ContinueAsGuestText));
@@ -166,26 +174,69 @@ public partial class LoginPageModel : ObservableObject
     }
 
     [RelayCommand]
-    private async Task LoginWithIctuSsoAsync()
+    private async Task LoginWithGoogleAsync()
     {
         if (IsBusy) return;
 
-#if !DEBUG
-        return;
-#else
+        HasGeneralError = false;
+        GeneralError = string.Empty;
+
+        if (_googleAuthClient is null || !_googleAuthClient.IsConfigured)
+        {
+            GeneralError = AppResources.GetString("Auth_GoogleNotConfigured");
+            HasGeneralError = true;
+            return;
+        }
+
         try
         {
             IsBusy = true;
-            HasGeneralError = false;
-            GeneralError = string.Empty;
+
+            var oauthResult = await _googleAuthClient.SignInAsync();
+            if (oauthResult.Status == GoogleAuthClientStatus.Cancelled)
+            {
+                return;
+            }
+
+            if (oauthResult.Status == GoogleAuthClientStatus.NotConfigured)
+            {
+                GeneralError = AppResources.GetString("Auth_GoogleNotConfigured");
+                HasGeneralError = true;
+                return;
+            }
+
+            if (oauthResult.Status != GoogleAuthClientStatus.Succeeded || string.IsNullOrWhiteSpace(oauthResult.IdToken))
+            {
+                GeneralError = AppResources.GetString("Auth_GoogleSignInFailed");
+                HasGeneralError = true;
+                return;
+            }
 
             var deviceModel = GetDeviceModel();
-            var ssoRequest = new IctuSsoLoginRequest("mock-ictu-sso-id-token", deviceModel);
-            var response = await _authGateway.LoginWithIctuSsoAsync(ssoRequest);
+            var request = new GoogleLoginRequest(oauthResult.IdToken, DeviceInfo: deviceModel);
+            var response = await _authGateway.LoginWithGoogleAsync(request);
 
-            if (response != null && !string.IsNullOrEmpty(response.AccessToken))
+            if (response.RequiresRegistration && response.PendingRegistration is not null)
             {
-                var saved = await _sessionStore.SaveSessionAsync(response);
+                if (_googlePendingRegistrationStore is null)
+                {
+                    GeneralError = AppResources.GetString("Auth_GoogleSignInFailed");
+                    HasGeneralError = true;
+                    return;
+                }
+
+                _googlePendingRegistrationStore.Set(new GooglePendingRegistrationContext(
+                    IdToken: oauthResult.IdToken,
+                    PendingRegistration: response.PendingRegistration,
+                    DeviceInfo: deviceModel));
+
+                await _navigation.GoToAsync(AppRoutes.GoogleCompleteRegistration);
+                return;
+            }
+
+            if (response.Tokens is not null && !string.IsNullOrEmpty(response.Tokens.AccessToken))
+            {
+                var saved = await _sessionStore.SaveSessionAsync(response.Tokens);
                 if (!saved)
                 {
                     GeneralError = AppResources.GetString("Auth_SessionSaveFailed");
@@ -206,13 +257,15 @@ public partial class LoginPageModel : ObservableObject
             }
             else
             {
-                GeneralError = AppResources.GetString("Auth_SsoFailed");
+                GeneralError = AppResources.GetString("Auth_GoogleSignInFailed");
                 HasGeneralError = true;
             }
         }
         catch (ApiException apiEx)
         {
-            GeneralError = AuthErrorMessageMapper.Map(apiEx, "Auth_SsoFailed");
+            GeneralError = string.Equals(apiEx.ErrorCode, ProblemCodes.ForbiddenRole, StringComparison.Ordinal)
+                ? AppResources.GetString("Auth_GoogleAdminBlocked")
+                : AuthErrorMessageMapper.Map(apiEx, "Auth_GoogleSignInFailed");
             HasGeneralError = true;
         }
         catch (HttpRequestException)
@@ -229,7 +282,6 @@ public partial class LoginPageModel : ObservableObject
         {
             IsBusy = false;
         }
-#endif
     }
 
     [RelayCommand]
