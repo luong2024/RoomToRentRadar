@@ -59,6 +59,14 @@ public class Room
     public DateTime? LastUpdatedDate { get; set; }
     public double? Latitude { get; set; }
     public double? Longitude { get; set; }
+    public int? AvailableRoomCount { get; set; }
+    public int? MaxOccupants { get; set; }
+    public DateOnly? AvailableFrom { get; set; }
+    public RentalFees? RentalFees { get; set; }
+    public AdministrativeAddress? AdministrativeAddress { get; set; }
+    public ContactInformation? ContactInformation { get; set; }
+    public RoomFacilities? Facilities { get; set; }
+    public RentalRules? RentalRules { get; set; }
     public DateTime CreatedAt { get; set; } = DateTime.UtcNow;
 
     public bool IsDisplayable => Status == RoomStatus.Available && IsVerified;
@@ -78,6 +86,64 @@ public class Room
     {
         Latitude = location.Latitude;
         Longitude = location.Longitude;
+    }
+
+    public void UpdateAvailability(int? availableRoomCount, int? maxOccupants, DateOnly? availableFrom)
+    {
+        if (availableRoomCount is < 0)
+        {
+            throw new ListingDomainException("availableRoomCount", "AvailableRoomCount cannot be negative.");
+        }
+
+        if (maxOccupants is <= 0)
+        {
+            throw new ListingDomainException("maxOccupants", "MaxOccupants must be greater than zero.");
+        }
+
+        AvailableRoomCount = availableRoomCount;
+        MaxOccupants = maxOccupants;
+        AvailableFrom = availableFrom;
+    }
+
+    public void UpdateRentalFees(RentalFees? rentalFees)
+    {
+        RentalFees = rentalFees is { IsEmpty: true } ? null : rentalFees;
+    }
+
+    public void UpdateAdministrativeAddress(AdministrativeAddress? administrativeAddress, string resolvedDisplayAddress)
+    {
+        if (string.IsNullOrWhiteSpace(resolvedDisplayAddress))
+        {
+            throw new ListingDomainException("address", "Address is required.");
+        }
+
+        AdministrativeAddress = administrativeAddress;
+        Address = resolvedDisplayAddress.Trim();
+    }
+
+    public void UpdateContactInformation(ContactInformation? contactInformation)
+    {
+        ContactInformation = contactInformation;
+        if (contactInformation is not null)
+        {
+            // Keep legacy LandlordPhone synchronized with authoritative ContactInformation.
+            LandlordPhone = contactInformation.ContactPhone;
+        }
+    }
+
+    public void UpdateAmenities(IEnumerable<string?>? amenities)
+    {
+        Amenities = AmenityCatalog.NormalizeAndValidate(amenities).ToList();
+    }
+
+    public void UpdateFacilities(RoomFacilities? facilities)
+    {
+        Facilities = facilities is { HasAnyValue: false } ? null : facilities;
+    }
+
+    public void UpdateRentalRules(RentalRules? rentalRules)
+    {
+        RentalRules = rentalRules is { HasAnyValue: false } ? null : rentalRules;
     }
 
     public void Approve(Guid moderatorId, DateTimeOffset moderatedAt)
