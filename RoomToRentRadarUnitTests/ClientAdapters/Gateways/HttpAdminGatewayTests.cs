@@ -8,6 +8,7 @@ using RoomToRentRadar.Ports.Contracts.Common;
 using RoomToRentRadar.Ports.Contracts.Requests.Admin;
 using RoomToRentRadar.Ports.Contracts.Requests.Listings;
 using RoomToRentRadar.Ports.Contracts.Responses.Admin;
+using RoomToRentRadar.Ports.Contracts.Responses.Auth;
 using RoomToRentRadar.Ports.Contracts.Responses.Listings;
 using RoomToRentRadar.Ports.Contracts.Responses.Photos;
 using RoomToRentRadar.Ports.Contracts.Responses.Rooms;
@@ -222,7 +223,112 @@ public class HttpAdminGatewayTests
                 .And.Property(nameof(ApiException.ErrorCode)).EqualTo("ETAG_MISMATCH"));
     }
 
+    // ----------------------------------------------------------------- UC-40 landlord approval
+
+    [Test]
+    public async Task ListPendingLandlordsAsync_DefaultPaging_BuildsGetRequestAndMapsPage()
+    {
+        var payload = new PagedResult<PendingLandlordDto>([SamplePendingLandlord()], 1, 1, 20);
+        var (gateway, stub, client) = Create(_ => Json(payload));
+        using var _ = client;
+
+        var result = await gateway.ListPendingLandlordsAsync();
+
+        var recorded = stub.Requests.Single();
+        Assert.Multiple(() =>
+        {
+            Assert.That(recorded.Method, Is.EqualTo(HttpMethod.Get));
+            Assert.That(recorded.Uri.PathAndQuery,
+                Is.EqualTo("/api/admin/landlords?pageNumber=1&pageSize=20"));
+            Assert.That(result.TotalCount, Is.EqualTo(1));
+            Assert.That(result.Items.Single().Id, Is.EqualTo("landlord-1"));
+            Assert.That(result.Items.Single().FullName, Is.EqualTo("Landlord One"));
+            Assert.That(result.Items.Single().Email, Is.EqualTo("landlord@example.com"));
+            Assert.That(result.Items.Single().CreatedAtUtc, Is.EqualTo(FixedNow));
+        });
+    }
+
+    [Test]
+    public async Task ListPendingLandlordsAsync_CustomPaging_UsesInvariantNumbers()
+    {
+        var (gateway, stub, client) = Create(_ => Json(new PagedResult<PendingLandlordDto>([], 0, 2, 15)));
+        using var _ = client;
+
+        await gateway.ListPendingLandlordsAsync(pageNumber: 2, pageSize: 15);
+
+        Assert.That(stub.Requests.Single().Uri.PathAndQuery,
+            Is.EqualTo("/api/admin/landlords?pageNumber=2&pageSize=15"));
+    }
+
+    [Test]
+    public async Task ApproveLandlordAsync_TrimsId_SendsBodylessPatch()
+    {
+        var (gateway, stub, client) = Create(_ => Json(SampleProfile()));
+        using var _ = client;
+
+        var result = await gateway.ApproveLandlordAsync(" u-1 ");
+
+        var recorded = stub.Requests.Single();
+        Assert.Multiple(() =>
+        {
+            Assert.That(recorded.Method, Is.EqualTo(HttpMethod.Patch));
+            Assert.That(recorded.Path, Is.EqualTo("/api/auth/admin/landlords/u-1/approve"));
+            Assert.That(recorded.Body, Is.Null, "approveLandlord has no request body.");
+            Assert.That(result.Id, Is.EqualTo("user-1"));
+            Assert.That(result.IsVerified, Is.True);
+        });
+    }
+
+    [Test]
+    public async Task ApproveLandlordAsync_EscapesIdWithSlash()
+    {
+        var (gateway, stub, client) = Create(_ => Json(SampleProfile()));
+        using var _ = client;
+
+        await gateway.ApproveLandlordAsync("u-1/2");
+
+        Assert.That(stub.Requests.Single().Uri.AbsolutePath,
+            Is.EqualTo("/api/auth/admin/landlords/u-1%2F2/approve"));
+    }
+
+    [TestCase(null)]
+    [TestCase("")]
+    [TestCase("   ")]
+    public async Task ApproveLandlordAsync_BlankUserId_ThrowsWithoutNetworkRequest(string? userId)
+    {
+        var (gateway, stub, client) = Create(_ => Json(SampleProfile()));
+        using var _ = client;
+
+        await Assert.ThatAsync(
+            async () => await gateway.ApproveLandlordAsync(userId!),
+            Throws.InstanceOf<ArgumentException>());
+
+        Assert.That(stub.Requests, Is.Empty, "A blank userId must not reach the network.");
+    }
+
+    [Test]
+    public async Task ApproveLandlordAsync_ProblemResponse_ThrowsApiExceptionWithErrorCode()
+    {
+        var (gateway, stub, client) = Create(_ => Problem(HttpStatusCode.NotFound, "NOT_FOUND"));
+        using var __ = client;
+
+        await Assert.ThatAsync(
+            async () => await gateway.ApproveLandlordAsync("u-1"),
+            Throws.TypeOf<ApiException>()
+                .With.Property(nameof(ApiException.StatusCode)).EqualTo(HttpStatusCode.NotFound)
+                .And.Property(nameof(ApiException.ErrorCode)).EqualTo("NOT_FOUND"));
+
+        Assert.That(stub.CountForPath("/api/auth/admin/landlords/u-1/approve"), Is.EqualTo(1));
+    }
+
     // ----------------------------------------------------------------- helpers
+
+    private static PendingLandlordDto SamplePendingLandlord() => new(
+        "landlord-1", "Landlord One", "landlord@example.com", "0912345678", FixedNow);
+
+    private static UserProfileDto SampleProfile() => new(
+        "user-1", "landlord@example.com", "Landlord One", "Landlord", "Local", "0912345678", null,
+        IsVerified: true, CreatedAtUtc: FixedNow);
 
     private static ModerationRoomSummaryDto Summary(string id, string? coverThumbUrl) => new(
         id,

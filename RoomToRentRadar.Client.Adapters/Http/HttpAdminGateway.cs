@@ -16,7 +16,7 @@ using RoomToRentRadar.Ports.Contracts.Responses.Reports;
 namespace RoomToRentRadar.Client.Adapters.Http;
 
 /// <summary>
-/// Admin gateway: real moderation (T08.4) plus the T12.3 report stubs and T13.5 landlord stubs.
+/// Admin gateway: landlord approval (UC-40), moderation (T08.4) and reports (T12.3).
 /// Moderation mutations send a strong <c>If-Match: "&lt;expectedVersion&gt;"</c> header (ADR-012).
 /// </summary>
 public sealed class HttpAdminGateway : IAdminGateway
@@ -32,13 +32,30 @@ public sealed class HttpAdminGateway : IAdminGateway
         _logger = logger;
     }
 
-    // ---------------------------------------------------------------- T13.5 stubs
+    // ---------------------------------------------------------------- UC-40 landlord approval
 
-    public Task<PagedResult<PendingLandlordDto>> ListPendingLandlordsAsync(int pageNumber = 1, int pageSize = 20, CancellationToken ct = default) =>
-        Pending.For<PagedResult<PendingLandlordDto>>("T13.5", "listPendingLandlords");
+    public async Task<PagedResult<PendingLandlordDto>> ListPendingLandlordsAsync(
+        int pageNumber = 1,
+        int pageSize = 20,
+        CancellationToken ct = default)
+    {
+        var url = $"/api/admin/landlords?pageNumber={pageNumber.ToString(CultureInfo.InvariantCulture)}" +
+                  $"&pageSize={pageSize.ToString(CultureInfo.InvariantCulture)}";
 
-    public Task<UserProfileDto> ApproveLandlordAsync(string userId, CancellationToken ct = default) =>
-        Pending.For<UserProfileDto>("T13.5", "approveLandlord");
+        using var response = await _httpClient.GetAsync(url, ct);
+        return await ApiResponseReader.ReadAsync<PagedResult<PendingLandlordDto>>(response, _logger, ct);
+    }
+
+    public async Task<UserProfileDto> ApproveLandlordAsync(string userId, CancellationToken ct = default)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(userId);
+
+        using var httpRequest = new HttpRequestMessage(
+            HttpMethod.Patch,
+            $"/api/auth/admin/landlords/{Uri.EscapeDataString(userId.Trim())}/approve");
+        using var response = await _httpClient.SendAsync(httpRequest, ct);
+        return await ApiResponseReader.ReadAsync<UserProfileDto>(response, _logger, ct);
+    }
 
     // ---------------------------------------------------------------- T08.4 moderation
 

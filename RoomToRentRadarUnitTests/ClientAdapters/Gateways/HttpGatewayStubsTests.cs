@@ -14,6 +14,7 @@ using RoomToRentRadar.Ports.Contracts.Requests.Profile;
 using RoomToRentRadar.Ports.Contracts.Requests.Reports;
 using RoomToRentRadar.Ports.Contracts.Requests.Rooms;
 using RoomToRentRadar.Ports.Contracts.Requests.SavedSearches;
+using RoomToRentRadar.Ports.Contracts.Responses.Admin;
 using RoomToRentRadar.Ports.Contracts.Responses.Auth;
 using RoomToRentRadar.Ports.Contracts.Responses.Campuses;
 using RoomToRentRadar.Ports.Contracts.Responses.Chat;
@@ -28,9 +29,8 @@ using RoomToRentRadar.Ports.Contracts.Responses.SavedSearches;
 namespace RoomToRentRadarUnitTests.ClientAdapters.Gateways;
 
 /// <summary>
-/// T00.14 Phase 7 (AC-3): the not-yet-implemented gateway operations are Http stubs returning a
-/// faulted task with NotImplementedException("Txx.y: operationId ..."); the operations listed in
-/// <c>RealOperationIds</c> are real. Task-id families are cross-checked against docs/use-cases.md §4 (PLAN §5.4).
+/// T00.14 Phase 7 (AC-3): every gateway operation is a real HTTP implementation; task-id families are
+/// cross-checked against docs/use-cases.md §4 (PLAN §5.4).
 /// </summary>
 [TestFixture]
 public class HttpGatewayStubsTests
@@ -55,7 +55,7 @@ public class HttpGatewayStubsTests
         "listMySavedSearches", "createSavedSearch", "updateSavedSearch", "deleteSavedSearch", "setSavedSearchAlert",
         "registerDevice", "unregisterDevice", "listMyNotifications", "markNotificationsRead",
         "listModerationRooms", "getModerationRoom", "approveListing", "rejectListing", "suspendListing",
-        "acknowledgeListingChanges",
+        "acknowledgeListingChanges", "listPendingLandlords", "approveLandlord",
         "uploadPhoto", "deletePhoto", "listMyListings", "getMyListing", "createListing", "updateListing",
         "markListingRented", "markListingAvailable", "unpublishListing", "republishListing", "resubmitListing",
         "updateHouseRules", "listHouseRulesVersions",
@@ -67,30 +67,10 @@ public class HttpGatewayStubsTests
             .Where(m => !RealOperationIds.Contains(OperationId(m)))
             .Select(m => new TestCaseData(m).SetName($"Stub({m.DeclaringType!.Name}.{m.Name})"));
 
-    [TestCaseSource(nameof(StubCases))]
-    public void Stub_ThrowsNotImplementedWithTaskId(MethodInfo method)
+    [Test]
+    public void AllGatewayOperations_AreReal_NoStubsRemain()
     {
-        var operationId = OperationId(method);
-        var task = InvokeWithDefaultArgs(method);
-
-        var ex = Assert.ThrowsAsync<NotImplementedException>(async () => await task);
-
-        Assert.That(ex!.Message, Does.Match($@"^T\d{{2}}\.\d+: {Regex.Escape(operationId)} "),
-            $"{method.DeclaringType!.Name}.{method.Name} must throw NotImplementedException with its task id and operationId.");
-    }
-
-    [TestCaseSource(nameof(StubCases))]
-    public void Stub_ReturnsFaultedTask_NotSynchronousThrow(MethodInfo method)
-    {
-        // Invoke must return normally: a synchronous throw would surface as TargetInvocationException here.
-        var task = InvokeWithDefaultArgs(method);
-
-        Assert.Multiple(() =>
-        {
-            Assert.That(task.IsCompleted, Is.True);
-            Assert.That(task.IsFaulted, Is.True);
-            Assert.That(task.Exception!.InnerException, Is.InstanceOf<NotImplementedException>());
-        });
+        Assert.That(StubCases(), Is.Empty, "all 51 gateway operations must be real HTTP implementations");
     }
 
     [Test]
@@ -98,13 +78,7 @@ public class HttpGatewayStubsTests
     {
         var stubMethods = GatewayMethods.Where(m => !RealOperationIds.Contains(OperationId(m))).ToArray();
         Assert.That(GatewayMethods, Has.Length.EqualTo(51));
-        Assert.That(stubMethods, Has.Length.EqualTo(2));
-        foreach (var method in stubMethods)
-        {
-            var task = InvokeWithDefaultArgs(method);
-            Assert.That(task.IsFaulted, Is.True, $"{method.DeclaringType!.Name}.{method.Name} must be a stub.");
-            Assert.That(task.Exception!.InnerException, Is.InstanceOf<NotImplementedException>());
-        }
+        Assert.That(stubMethods, Is.Empty, "all 51 gateway operations must be real HTTP implementations.");
 
         // The real operations complete an actual HTTP round-trip instead of throwing NotImplementedException.
         var stub = new StubHttpMessageHandler(request => request.RequestUri!.AbsolutePath switch
@@ -134,6 +108,8 @@ public class HttpGatewayStubsTests
             "/api/rooms/room-1/reports" => Json(new ReportCreatedDto(
                 "rpt-1", ReportStatus.Open, new DateTime(2026, 11, 30, 8, 0, 0, DateTimeKind.Utc)), HttpStatusCode.Created),
             "/api/admin/reports" => Json(new PagedResult<ReportDto>([], 0, 1, 20)),
+            "/api/admin/landlords" => Json(new PagedResult<PendingLandlordDto>([], 0, 1, 20)),
+            "/api/auth/admin/landlords/u-1/approve" => Json(SampleProfile()),
             "/api/admin/reports/rpt-1/resolve" => Json(new ReportDto(
                 "rpt-1", "room-1", "Room", ListingStatus.Suspended, "u-1", "Reporter",
                 ReportReason.Scam, null, ReportStatus.ActionTaken, true,
@@ -186,6 +162,8 @@ public class HttpGatewayStubsTests
             .ReportRoomAsync("room-1", new CreateReportRequest(ReportReason.Scam, null));
         var adminGateway = new HttpAdminGateway(client);
         var adminReports = await adminGateway.ListReportsAsync();
+        var pendingLandlords = await adminGateway.ListPendingLandlordsAsync();
+        var approvedLandlord = await adminGateway.ApproveLandlordAsync("u-1");
         var resolvedReport = await adminGateway.ResolveReportAsync(
             "rpt-1",
             new ResolveReportRequest(ReportResolution.ActionTaken, "Suspended", true));
@@ -237,6 +215,8 @@ public class HttpGatewayStubsTests
         Assert.That(savedAlert.Id, Is.EqualTo("ss-1"));
         Assert.That(report.Id, Is.EqualTo("rpt-1"));
         Assert.That(adminReports.TotalCount, Is.EqualTo(0));
+        Assert.That(pendingLandlords.TotalCount, Is.EqualTo(0));
+        Assert.That(approvedLandlord.Id, Is.EqualTo(SampleProfile().Id));
         Assert.That(resolvedReport.Id, Is.EqualTo("rpt-1"));
         Assert.That(favourites.TotalCount, Is.EqualTo(0));
         Assert.That(notifications.TotalCount, Is.EqualTo(0));
@@ -272,6 +252,8 @@ public class HttpGatewayStubsTests
         Assert.That(stub.CountForPath("/api/rooms/room-1/travel-times"), Is.EqualTo(1));
         Assert.That(stub.CountForPath("/api/rooms/room-1/directions"), Is.EqualTo(1));
         Assert.That(stub.CountForPath("/api/rooms/room-1/reports"), Is.EqualTo(1));
+        Assert.That(stub.CountForPath("/api/admin/landlords"), Is.EqualTo(1));
+        Assert.That(stub.CountForPath("/api/auth/admin/landlords/u-1/approve"), Is.EqualTo(1));
         Assert.That(stub.CountForPath("/api/landlord/photos"), Is.EqualTo(1));
         Assert.That(stub.CountForPath("/api/landlord/photos/photo-1"), Is.EqualTo(1));
         Assert.That(stub.CountForPath("/api/landlord/rooms"), Is.EqualTo(2));
