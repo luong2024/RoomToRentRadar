@@ -2758,6 +2758,18 @@
   <data name="HouseRulesEditor_Err_TimeInvalid" xml:space="preserve">
     <value>Please choose a valid time.</value>
   </data>
+  <data name="Error_INVALID_TIME_FORMAT" xml:space="preserve">
+    <value>Time must be in HH:mm format.</value>
+  </data>
+  <data name="Error_GUEST_POLICY_NOTE_TOO_LONG" xml:space="preserve">
+    <value>Guest policy note must be at most 200 characters.</value>
+  </data>
+  <data name="Error_PARKING_RULES_TOO_LONG" xml:space="preserve">
+    <value>Parking rules must be at most 300 characters.</value>
+  </data>
+  <data name="Error_OTHER_RULES_TOO_LONG" xml:space="preserve">
+    <value>Other rules must be at most 1,000 characters.</value>
+  </data>
   <data name="Auth_ContinueWithGoogle" xml:space="preserve">
     <value>Continue with Google</value>
   </data>

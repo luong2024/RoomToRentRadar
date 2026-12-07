@@ -1,4 +1,5 @@
 using System.Collections.ObjectModel;
+using System.ComponentModel;
 using System.Globalization;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
@@ -26,6 +27,7 @@ public sealed partial class HouseRulesEditorPageModel : BasePageModel, IQueryAtt
 
     private string _roomId = string.Empty;
     private Exception? _lastSaveException;
+    private HouseRulesValidationResult? _lastValidation;
 
     public HouseRulesEditorPageModel(
         IMyListingGateway listingGateway,
@@ -45,7 +47,10 @@ public sealed partial class HouseRulesEditorPageModel : BasePageModel, IQueryAtt
     public ObservableCollection<HouseRuleVersionItemModel> Versions { get; } = [];
 
     [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(HasNoVersions))]
     public partial bool HasVersions { get; set; }
+
+    public bool HasNoVersions => !HasVersions;
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(HasCurrentVersion))]
@@ -125,24 +130,24 @@ public sealed partial class HouseRulesEditorPageModel : BasePageModel, IQueryAtt
     [NotifyPropertyChangedFor(nameof(HasSaveSuccess))]
     public partial string SaveSuccessMessage { get; set; } = string.Empty;
 
-    public bool CanSave => !IsSaving;
+    public bool CanSave => HasContent && !IsLoading && !IsSaving;
+    public bool IsSaveBarVisible => State is ViewState.Content or ViewState.Offline;
     public bool HasSaveError => !string.IsNullOrWhiteSpace(SaveErrorMessage);
     public bool HasSaveSuccess => !string.IsNullOrWhiteSpace(SaveSuccessMessage);
-    public bool IsOffline => State == ViewState.Offline;
 
-    public string GuestPolicyNoteCounter => $"{GuestPolicyNote.Trim().Length}/{HouseRuleVersion.GuestPolicyNoteMaxLength}";
-    public string ParkingRulesCounter => $"{ParkingRules.Trim().Length}/{HouseRuleVersion.ParkingRulesMaxLength}";
-    public string OtherRulesCounter => $"{OtherRules.Trim().Length}/{HouseRuleVersion.OtherRulesMaxLength}";
+    public string GuestPolicyNoteCounter => $"{(GuestPolicyNote ?? string.Empty).Trim().Length}/{HouseRuleVersion.GuestPolicyNoteMaxLength}";
+    public string ParkingRulesCounter => $"{(ParkingRules ?? string.Empty).Trim().Length}/{HouseRuleVersion.ParkingRulesMaxLength}";
+    public string OtherRulesCounter => $"{(OtherRules ?? string.Empty).Trim().Length}/{HouseRuleVersion.OtherRulesMaxLength}";
 
     public void ApplyQueryAttributes(IDictionary<string, object> query)
     {
         ArgumentNullException.ThrowIfNull(query);
 
-        if (query.TryGetValue("id", out var rawId) && rawId is string id && !string.IsNullOrWhiteSpace(id))
-        {
-            _roomId = Uri.UnescapeDataString(id.Trim());
-            _ = LoadAsync();
-        }
+        _roomId = query.TryGetValue("id", out var rawId) && rawId is string id && !string.IsNullOrWhiteSpace(id)
+            ? Uri.UnescapeDataString(id.Trim())
+            : string.Empty;
+
+        _ = LoadAsync();
     }
 
     public Task LoadForRoomAsync(string roomId)
@@ -183,7 +188,7 @@ public sealed partial class HouseRulesEditorPageModel : BasePageModel, IQueryAtt
     [RelayCommand]
     private async Task SaveAsync()
     {
-        if (IsSaving || string.IsNullOrWhiteSpace(_roomId))
+        if (!HasContent || IsLoading || IsSaving || string.IsNullOrWhiteSpace(_roomId))
         {
             return;
         }
@@ -193,6 +198,7 @@ public sealed partial class HouseRulesEditorPageModel : BasePageModel, IQueryAtt
         var validation = HouseRulesFormValidator.Validate(state);
         if (!validation.IsValid)
         {
+            _lastValidation = validation;
             ApplyValidationErrors(validation);
             return;
         }
@@ -206,6 +212,7 @@ public sealed partial class HouseRulesEditorPageModel : BasePageModel, IQueryAtt
             InsertOrUpdateVersion(created);
             ApplyFormState(created);
             _lastSaveException = null;
+            _lastValidation = null;
             SaveSuccessMessage = string.Format(
                 CultureInfo.CurrentCulture,
                 GetLocalizedOrFallback("HouseRulesEditor_SaveSuccessFormat", "Saved version v{0}."),
@@ -219,6 +226,21 @@ public sealed partial class HouseRulesEditorPageModel : BasePageModel, IQueryAtt
         finally
         {
             IsSaving = false;
+        }
+    }
+
+    protected override void OnPropertyChanged(PropertyChangedEventArgs e)
+    {
+        base.OnPropertyChanged(e);
+
+        if (e.PropertyName is nameof(HasContent) or nameof(IsLoading) or nameof(State))
+        {
+            OnPropertyChanged(nameof(CanSave));
+        }
+
+        if (e.PropertyName == nameof(State))
+        {
+            OnPropertyChanged(nameof(IsSaveBarVisible));
         }
     }
 
@@ -237,6 +259,11 @@ public sealed partial class HouseRulesEditorPageModel : BasePageModel, IQueryAtt
         foreach (var version in Versions)
         {
             version.RefreshLocalizedText();
+        }
+
+        if (_lastValidation is not null)
+        {
+            ApplyValidationErrors(_lastValidation);
         }
 
         if (_lastSaveException is not null)
@@ -276,7 +303,6 @@ public sealed partial class HouseRulesEditorPageModel : BasePageModel, IQueryAtt
         HasVersions = Versions.Count > 0;
         var latest = ordered.Count > 0 ? ordered[0] : null;
         ApplyFormState(latest);
-        OnPropertyChanged(nameof(IsOffline));
 
         return true;
     }
@@ -355,6 +381,7 @@ public sealed partial class HouseRulesEditorPageModel : BasePageModel, IQueryAtt
         SaveErrorMessage = string.Empty;
         SaveSuccessMessage = string.Empty;
         _lastSaveException = null;
+        _lastValidation = null;
     }
 
     private void ApplyValidationErrors(HouseRulesValidationResult validation)

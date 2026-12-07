@@ -2759,6 +2759,18 @@
   <data name="HouseRulesEditor_Err_TimeInvalid" xml:space="preserve">
     <value>Vui lòng chọn giờ hợp lệ.</value>
   </data>
+  <data name="Error_INVALID_TIME_FORMAT" xml:space="preserve">
+    <value>Giờ phải đúng định dạng HH:mm.</value>
+  </data>
+  <data name="Error_GUEST_POLICY_NOTE_TOO_LONG" xml:space="preserve">
+    <value>Ghi chú khách đến tối đa 200 ký tự.</value>
+  </data>
+  <data name="Error_PARKING_RULES_TOO_LONG" xml:space="preserve">
+    <value>Quy định gửi xe tối đa 300 ký tự.</value>
+  </data>
+  <data name="Error_OTHER_RULES_TOO_LONG" xml:space="preserve">
+    <value>Quy định khác tối đa 1.000 ký tự.</value>
+  </data>
   <data name="Auth_ContinueWithGoogle" xml:space="preserve">
     <value>Tiếp tục với Google</value>
   </data>

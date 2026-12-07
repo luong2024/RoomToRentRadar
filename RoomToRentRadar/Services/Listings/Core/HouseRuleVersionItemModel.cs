@@ -56,11 +56,11 @@ public sealed partial class HouseRuleVersionItemModel : ObservableObject
             parts.Add($"{AppResources.GetString("HouseRule_Curfew")} {Dto.CurfewTime}");
         }
 
-        parts.Add(FormatGuestPolicy(Dto.GuestPolicy));
+        parts.Add($"{AppResources.GetString("HouseRule_Guests")} {FormatGuestPolicy(Dto.GuestPolicy)}");
         parts.Add(FormatCookingPolicy(Dto.CookingPolicy));
         parts.Add(AppResources.GetString(Dto.ParkingAvailable ? "HouseRule_ParkingAvailable" : "HouseRule_ParkingUnavailable"));
-        parts.Add(AppResources.GetString(Dto.PetsAllowed ? "HouseRule_PetsAllowed" : "HouseRule_PetsNotAllowed"));
-        parts.Add(AppResources.GetString(Dto.SmokingAllowed ? "HouseRule_SmokingAllowed" : "HouseRule_SmokingNotAllowed"));
+        parts.Add($"{AppResources.GetString("HouseRule_Pets")} {AppResources.GetString(Dto.PetsAllowed ? "HouseRule_PetsAllowed" : "HouseRule_PetsNotAllowed")}");
+        parts.Add($"{AppResources.GetString("HouseRule_Smoking")} {AppResources.GetString(Dto.SmokingAllowed ? "HouseRule_SmokingAllowed" : "HouseRule_SmokingNotAllowed")}");
 
         SummaryText = string.Join(" · ", parts);
     }
