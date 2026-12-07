@@ -48,7 +48,10 @@ public sealed partial class HouseRulesEditorPageModel : BasePageModel, IQueryAtt
     public partial bool HasVersions { get; set; }
 
     [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(HasCurrentVersion))]
     public partial string CurrentVersionBadgeText { get; set; } = string.Empty;
+
+    public bool HasCurrentVersion => !string.IsNullOrWhiteSpace(CurrentVersionBadgeText);
 
     [ObservableProperty]
     public partial bool HasQuietHours { get; set; }
@@ -73,7 +76,10 @@ public sealed partial class HouseRulesEditorPageModel : BasePageModel, IQueryAtt
     public partial string GuestPolicyNote { get; set; } = string.Empty;
 
     [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(HasGuestPolicyNoteError))]
     public partial string GuestPolicyNoteError { get; set; } = string.Empty;
+
+    public bool HasGuestPolicyNoteError => !string.IsNullOrWhiteSpace(GuestPolicyNoteError);
 
     [ObservableProperty]
     public partial CookingPolicy SelectedCookingPolicy { get; set; } = CookingPolicy.SharedKitchenOnly;
@@ -86,7 +92,10 @@ public sealed partial class HouseRulesEditorPageModel : BasePageModel, IQueryAtt
     public partial string ParkingRules { get; set; } = string.Empty;
 
     [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(HasParkingRulesError))]
     public partial string ParkingRulesError { get; set; } = string.Empty;
+
+    public bool HasParkingRulesError => !string.IsNullOrWhiteSpace(ParkingRulesError);
 
     [ObservableProperty]
     public partial bool PetsAllowed { get; set; }
@@ -99,7 +108,10 @@ public sealed partial class HouseRulesEditorPageModel : BasePageModel, IQueryAtt
     public partial string OtherRules { get; set; } = string.Empty;
 
     [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(HasOtherRulesError))]
     public partial string OtherRulesError { get; set; } = string.Empty;
+
+    public bool HasOtherRulesError => !string.IsNullOrWhiteSpace(OtherRulesError);
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(CanSave))]

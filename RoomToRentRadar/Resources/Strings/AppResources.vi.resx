@@ -2672,4 +2672,91 @@
   <data name="Chat_LoadMoreError" xml:space="preserve">
     <value>Không tải thêm được cuộc trò chuyện</value>
   </data>
+  <data name="HouseRulesEditor_Title" xml:space="preserve">
+    <value>Nội quy phòng</value>
+  </data>
+  <data name="HouseRulesEditor_Back_Description" xml:space="preserve">
+    <value>Quay lại</value>
+  </data>
+  <data name="HouseRulesEditor_Subtitle" xml:space="preserve">
+    <value>Mỗi lần lưu sẽ tạo một phiên bản mới để người thuê luôn xem được nội quy mới nhất.</value>
+  </data>
+  <data name="HouseRulesEditor_QuietHours_Toggle" xml:space="preserve">
+    <value>Quy định giờ yên tĩnh</value>
+  </data>
+  <data name="HouseRulesEditor_QuietHours_Start" xml:space="preserve">
+    <value>Từ</value>
+  </data>
+  <data name="HouseRulesEditor_QuietHours_End" xml:space="preserve">
+    <value>Đến</value>
+  </data>
+  <data name="HouseRulesEditor_Curfew_Toggle" xml:space="preserve">
+    <value>Giờ giới nghiêm</value>
+  </data>
+  <data name="HouseRulesEditor_Curfew_Time" xml:space="preserve">
+    <value>Đóng cổng lúc</value>
+  </data>
+  <data name="HouseRulesEditor_GuestPolicy_Title" xml:space="preserve">
+    <value>Quy định khách đến</value>
+  </data>
+  <data name="HouseRulesEditor_GuestNote_Placeholder" xml:space="preserve">
+    <value>Ghi chú thêm (tối đa 200 ký tự)</value>
+  </data>
+  <data name="HouseRulesEditor_CookingPolicy_Title" xml:space="preserve">
+    <value>Nấu ăn</value>
+  </data>
+  <data name="HouseRulesEditor_Parking_Available" xml:space="preserve">
+    <value>Có chỗ để xe</value>
+  </data>
+  <data name="HouseRulesEditor_ParkingRules_Placeholder" xml:space="preserve">
+    <value>Quy định gửi xe (tối đa 300 ký tự)</value>
+  </data>
+  <data name="HouseRulesEditor_Pets_Allowed" xml:space="preserve">
+    <value>Cho phép nuôi thú cưng</value>
+  </data>
+  <data name="HouseRulesEditor_Smoking_Allowed" xml:space="preserve">
+    <value>Cho phép hút thuốc</value>
+  </data>
+  <data name="HouseRulesEditor_OtherRules_Title" xml:space="preserve">
+    <value>Quy định khác</value>
+  </data>
+  <data name="HouseRulesEditor_OtherRules_Placeholder" xml:space="preserve">
+    <value>Các quy định bổ sung khác (tối đa 1.000 ký tự)</value>
+  </data>
+  <data name="HouseRulesEditor_Save" xml:space="preserve">
+    <value>Lưu phiên bản mới</value>
+  </data>
+  <data name="HouseRulesEditor_SaveSuccessFormat" xml:space="preserve">
+    <value>Đã lưu phiên bản v{0}.</value>
+  </data>
+  <data name="HouseRulesEditor_History_Title" xml:space="preserve">
+    <value>Lịch sử phiên bản</value>
+  </data>
+  <data name="HouseRulesEditor_History_Empty" xml:space="preserve">
+    <value>Chưa có phiên bản nào. Lưu lần đầu sẽ tạo phiên bản v1.</value>
+  </data>
+  <data name="HouseRulesEditor_Empty_Title" xml:space="preserve">
+    <value>Chưa có nội quy</value>
+  </data>
+  <data name="HouseRulesEditor_Empty_Message" xml:space="preserve">
+    <value>Thiết lập nội quy cho phòng này và lưu để tạo phiên bản v1.</value>
+  </data>
+  <data name="HouseRulesEditor_Err_GuestPolicyInvalid" xml:space="preserve">
+    <value>Vui lòng chọn quy định khách hợp lệ.</value>
+  </data>
+  <data name="HouseRulesEditor_Err_CookingPolicyInvalid" xml:space="preserve">
+    <value>Vui lòng chọn quy định nấu ăn hợp lệ.</value>
+  </data>
+  <data name="HouseRulesEditor_Err_GuestNoteTooLong" xml:space="preserve">
+    <value>Ghi chú khách đến tối đa 200 ký tự.</value>
+  </data>
+  <data name="HouseRulesEditor_Err_ParkingRulesTooLong" xml:space="preserve">
+    <value>Quy định gửi xe tối đa 300 ký tự.</value>
+  </data>
+  <data name="HouseRulesEditor_Err_OtherRulesTooLong" xml:space="preserve">
+    <value>Quy định khác tối đa 1.000 ký tự.</value>
+  </data>
+  <data name="HouseRulesEditor_Err_TimeInvalid" xml:space="preserve">
+    <value>Vui lòng chọn giờ hợp lệ.</value>
+  </data>
 </root>
