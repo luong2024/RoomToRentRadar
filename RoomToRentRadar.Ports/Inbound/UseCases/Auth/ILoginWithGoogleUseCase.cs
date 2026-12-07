@@ -3,8 +3,7 @@ using RoomToRentRadar.Ports.Contracts.Responses.Auth;
 
 namespace RoomToRentRadar.Ports.Inbound.UseCases.Auth;
 
-public interface ILoginWithIctuSsoUseCase
+public interface ILoginWithGoogleUseCase
 {
-    Task<AuthTokensDto> ExecuteAsync(IctuSsoLoginRequest request, CancellationToken ct = default);
+    Task<GoogleLoginResultDto> ExecuteAsync(GoogleLoginRequest request, CancellationToken ct = default);
 }
-
