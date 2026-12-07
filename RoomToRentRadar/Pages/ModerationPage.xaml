@@ -1,0 +1,843 @@
+<?xml version="1.0" encoding="utf-8" ?>
+<ContentPage xmlns="http://schemas.microsoft.com/dotnet/2021/maui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2009/xaml"
+             xmlns:vm="clr-namespace:RoomToRentRadar.PageModels"
+             xmlns:mod="clr-namespace:RoomToRentRadar.Services.Moderation.Core"
+             xmlns:feedback="clr-namespace:RoomToRentRadar.Pages.Controls.Feedback"
+             xmlns:common="clr-namespace:RoomToRentRadar.Pages.Controls.Common"
+             xmlns:nav="clr-namespace:RoomToRentRadar.Pages.Controls.Navigation"
+             xmlns:fonts="clr-namespace:Fonts"
+             xmlns:loc="clr-namespace:RoomToRentRadar.Resources.Strings"
+             x:Class="RoomToRentRadar.Pages.ModerationPage"
+             x:DataType="vm:ModerationPageModel"
+             Shell.NavBarIsVisible="False"
+             Shell.TabBarIsVisible="False"
+             BackgroundColor="{AppThemeBinding Light={StaticResource SurfaceCanvasLight}, Dark={StaticResource SurfaceCanvasDark}}">
+
+    <ContentPage.Resources>
+        <!-- Shared by the Listings (pending review) and Changes (re-review) queues (US08/T08.5, SCR-ADM-01). -->
+        <DataTemplate x:Key="ListingCardTemplate" x:DataType="mod:ModerationListingItemModel">
+            <Border Padding="12"
+                    StrokeThickness="1"
+                    StrokeShape="RoundRectangle 14"
+                    Stroke="{AppThemeBinding Light={StaticResource BorderSubtleLight}, Dark={StaticResource BorderSubtleDark}}"
+                    BackgroundColor="{AppThemeBinding Light={StaticResource SurfaceCardLight}, Dark={StaticResource SurfaceCardDark}}"
+                    SemanticProperties.Description="{Binding Title}">
+                <Border.GestureRecognizers>
+                    <TapGestureRecognizer
+                        Command="{Binding Source={RelativeSource AncestorType={x:Type vm:ModerationPageModel}}, Path=OpenListingReviewCommand, x:DataType=vm:ModerationPageModel}"
+                        CommandParameter="{Binding .}" />
+                </Border.GestureRecognizers>
+
+                <Grid ColumnDefinitions="72, *, Auto" ColumnSpacing="12">
+
+                    <!-- Cover thumbnail with a building placeholder while it loads or when there is none -->
+                    <Border Grid.Column="0"
+                            WidthRequest="72"
+                            HeightRequest="72"
+                            VerticalOptions="Start"
+                            StrokeThickness="0"
+                            StrokeShape="RoundRectangle 10"
+                            BackgroundColor="{AppThemeBinding Light={StaticResource SurfaceSubtleLight}, Dark={StaticResource SurfaceSubtleDark}}">
+                        <Grid>
+                            <Label Text="{x:Static fonts:FluentUI.building_24_regular}"
+                                   FontFamily="{x:Static fonts:FluentUI.FontFamily}"
+                                   FontSize="24"
+                                   HorizontalOptions="Center"
+                                   VerticalOptions="Center"
+                                   AutomationProperties.IsInAccessibleTree="False"
+                                   TextColor="{AppThemeBinding Light={StaticResource TextSecondaryLight}, Dark={StaticResource TextSecondaryDark}}">
+                                <Label.Triggers>
+                                    <DataTrigger TargetType="Label" Binding="{Binding HasCover}" Value="True">
+                                        <Setter Property="IsVisible" Value="False" />
+                                    </DataTrigger>
+                                </Label.Triggers>
+                            </Label>
+                            <Image Source="{Binding CoverThumbUrl}"
+                                   IsVisible="{Binding HasCover}"
+                                   Aspect="AspectFill"
+                                   WidthRequest="72"
+                                   HeightRequest="72" />
+                        </Grid>
+                    </Border>
+
+                    <VerticalStackLayout Grid.Column="1"
+                                         Spacing="4"
+                                         VerticalOptions="Center">
+                        <Label Text="{Binding Title}"
+                               FontFamily="{StaticResource FontFamilySemibold}"
+                               FontSize="14"
+                               FontAttributes="Bold"
+                               MaxLines="2"
+                               LineBreakMode="TailTruncation"
+                               TextColor="{AppThemeBinding Light={StaticResource TextPrimaryLight}, Dark={StaticResource TextPrimaryDark}}" />
+
+                        <Label Text="{Binding LandlordName}"
+                               FontSize="13"
+                               LineBreakMode="TailTruncation"
+                               TextColor="{AppThemeBinding Light={StaticResource TextSecondaryLight}, Dark={StaticResource TextSecondaryDark}}" />
+
+                        <FlexLayout Direction="Row"
+                                    Wrap="Wrap"
+                                    AlignItems="Center"
+                                    JustifyContent="Start">
+                            <HorizontalStackLayout Margin="0,0,8,0"
+                                                   Spacing="4"
+                                                   VerticalOptions="Center">
+                                <Label Text="{x:Static fonts:FluentUI.clock_16_regular}"
+                                       FontFamily="{x:Static fonts:FluentUI.FontFamily}"
+                                       FontSize="14"
+                                       VerticalOptions="Center"
+                                       AutomationProperties.IsInAccessibleTree="False"
+                                       TextColor="{AppThemeBinding Light={StaticResource TextSecondaryLight}, Dark={StaticResource TextSecondaryDark}}" />
+                                <Label Text="{Binding WaitingText}"
+                                       FontSize="12"
+                                       FontAttributes="Bold"
+                                       VerticalOptions="Center"
+                                       TextColor="{AppThemeBinding Light={StaticResource TextSecondaryLight}, Dark={StaticResource TextSecondaryDark}}">
+                                    <Label.Triggers>
+                                        <DataTrigger TargetType="Label" Binding="{Binding IsLongWait}" Value="True">
+                                            <Setter Property="TextColor" Value="{AppThemeBinding Light={StaticResource StatusWarningTextLight}, Dark={StaticResource StatusWarningDark}}" />
+                                        </DataTrigger>
+                                    </Label.Triggers>
+                                </Label>
+                            </HorizontalStackLayout>
+
+                            <Border IsVisible="{Binding HasOpenReports}"
+                                    Margin="0,0,6,0"
+                                    Padding="8,2"
+                                    StrokeThickness="0"
+                                    StrokeShape="RoundRectangle 9999"
+                                    BackgroundColor="{AppThemeBinding Light={StaticResource StatusWarningSubtleLight}, Dark={StaticResource StatusWarningSubtleDark}}">
+                                <Label Text="{Binding OpenReportsBadgeText}"
+                                       FontFamily="{StaticResource FontFamilySemibold}"
+                                       FontSize="10"
+                                       FontAttributes="Bold"
+                                       TextColor="{AppThemeBinding Light={StaticResource StatusWarningTextLight}, Dark={StaticResource StatusWarningDark}}" />
+                            </Border>
+
+                            <Border Padding="8,2"
+                                    StrokeThickness="0"
+                                    StrokeShape="RoundRectangle 9999"
+                                    BackgroundColor="{AppThemeBinding Light={StaticResource SurfaceSubtleLight}, Dark={StaticResource SurfaceSubtleDark}}">
+                                <Label Text="{Binding StatusBadgeText}"
+                                       FontFamily="{StaticResource FontFamilySemibold}"
+                                       FontSize="10"
+                                       FontAttributes="Bold"
+                                       TextColor="{AppThemeBinding Light={StaticResource TextSecondaryLight}, Dark={StaticResource TextSecondaryDark}}" />
+                            </Border>
+                        </FlexLayout>
+                    </VerticalStackLayout>
+
+                    <Label Grid.Column="2"
+                           Text="{x:Static fonts:FluentUI.chevron_right_20_regular}"
+                           FontFamily="{x:Static fonts:FluentUI.FontFamily}"
+                           FontSize="18"
+                           VerticalOptions="Center"
+                           AutomationProperties.IsInAccessibleTree="False"
+                           TextColor="{AppThemeBinding Light={StaticResource TextMutedLight}, Dark={StaticResource TextMutedDark}}" />
+                </Grid>
+            </Border>
+        </DataTemplate>
+    </ContentPage.Resources>
+
+    <!-- SCR-ADM-01 Moderation hub (US08 / T08.5, UC-40..42, US15) -->
+    <Grid x:Name="RootGrid" RowDefinitions="Auto, *, Auto">
+
+        <!-- 1. HEADER: title, admin badge and the four segmented queue tabs -->
+        <Grid x:Name="HeaderGrid"
+              Grid.Row="0"
+              RowDefinitions="Auto, 1"
+              BackgroundColor="{AppThemeBinding Light={StaticResource SurfaceCardLight}, Dark={StaticResource SurfaceCardDark}}">
+
+            <VerticalStackLayout Padding="16,10,16,12"
+                                 Spacing="12"
+                                 MaximumWidthRequest="640">
+                <Grid ColumnDefinitions="*, Auto"
+                      ColumnSpacing="12">
+                    <Label Text="{Binding TitleText}"
+                           Style="{StaticResource TextH1}"
+                           VerticalTextAlignment="Center"
+                           LineBreakMode="WordWrap"
+                           SemanticProperties.HeadingLevel="Level1" />
+
+                    <common:RadaBadge Grid.Column="1"
+                                      HorizontalOptions="End"
+                                      Type="Custom"
+                                      Text="{Binding AdminBadgeText}"
+                                      BadgeColor="{AppThemeBinding Light={StaticResource SurfaceSubtleLight}, Dark={StaticResource SurfaceSubtleDark}}"
+                                      BadgeTextColor="{AppThemeBinding Light={StaticResource TextBrandLight}, Dark={StaticResource TextBrandDark}}" />
+                </Grid>
+
+                <Grid ColumnDefinitions="*, *, *, *"
+                      ColumnSpacing="6">
+
+                    <!-- Landlords -->
+                    <Border Grid.Column="0"
+                            HeightRequest="52"
+                            MinimumHeightRequest="48"
+                            Padding="4,6"
+                            StrokeThickness="0"
+                            StrokeShape="RoundRectangle 10"
+                            BackgroundColor="{AppThemeBinding Light={StaticResource SurfaceSubtleLight}, Dark={StaticResource SurfaceSubtleDark}}"
+                            SemanticProperties.Description="{Binding LandlordsTabAccessibilityText}">
+                        <Border.GestureRecognizers>
+                            <TapGestureRecognizer Command="{Binding SelectLandlordsTabCommand}" />
+                        </Border.GestureRecognizers>
+                        <Border.Triggers>
+                            <DataTrigger TargetType="Border" Binding="{Binding IsLandlordsTab}" Value="True">
+                                <Setter Property="BackgroundColor" Value="{AppThemeBinding Light={StaticResource ActionPrimaryLight}, Dark={StaticResource ActionPrimaryDark}}" />
+                            </DataTrigger>
+                        </Border.Triggers>
+                        <VerticalStackLayout Spacing="0"
+                                             HorizontalOptions="Center"
+                                             VerticalOptions="Center">
+                            <Label Text="{Binding LandlordsBadgeText}"
+                                   FontFamily="{StaticResource FontFamilySemibold}"
+                                   FontSize="17"
+                                   FontAttributes="Bold"
+                                   HorizontalTextAlignment="Center"
+                                   AutomationProperties.IsInAccessibleTree="False"
+                                   TextColor="{AppThemeBinding Light={StaticResource TextPrimaryLight}, Dark={StaticResource TextPrimaryDark}}">
+                                <Label.Triggers>
+                                    <DataTrigger TargetType="Label" Binding="{Binding IsLandlordsTab}" Value="True">
+                                        <Setter Property="TextColor" Value="{StaticResource White}" />
+                                    </DataTrigger>
+                                </Label.Triggers>
+                            </Label>
+                            <Label Text="{Binding TabTitleLandlords}"
+                                   FontFamily="{StaticResource FontFamilySemibold}"
+                                   FontSize="11"
+                                   FontAttributes="Bold"
+                                   HorizontalTextAlignment="Center"
+                                   LineBreakMode="WordWrap"
+                                   AutomationProperties.IsInAccessibleTree="False"
+                                   TextColor="{AppThemeBinding Light={StaticResource TextPrimaryLight}, Dark={StaticResource TextPrimaryDark}}">
+                                <Label.Triggers>
+                                    <DataTrigger TargetType="Label" Binding="{Binding IsLandlordsTab}" Value="True">
+                                        <Setter Property="TextColor" Value="{StaticResource White}" />
+                                    </DataTrigger>
+                                </Label.Triggers>
+                            </Label>
+                        </VerticalStackLayout>
+                    </Border>
+
+                    <!-- Listings -->
+                    <Border Grid.Column="1"
+                            HeightRequest="52"
+                            MinimumHeightRequest="48"
+                            Padding="4,6"
+                            StrokeThickness="0"
+                            StrokeShape="RoundRectangle 10"
+                            BackgroundColor="{AppThemeBinding Light={StaticResource SurfaceSubtleLight}, Dark={StaticResource SurfaceSubtleDark}}"
+                            SemanticProperties.Description="{Binding ListingsTabAccessibilityText}">
+                        <Border.GestureRecognizers>
+                            <TapGestureRecognizer Command="{Binding SelectListingsTabCommand}" />
+                        </Border.GestureRecognizers>
+                        <Border.Triggers>
+                            <DataTrigger TargetType="Border" Binding="{Binding IsListingsTab}" Value="True">
+                                <Setter Property="BackgroundColor" Value="{AppThemeBinding Light={StaticResource ActionPrimaryLight}, Dark={StaticResource ActionPrimaryDark}}" />
+                            </DataTrigger>
+                        </Border.Triggers>
+                        <VerticalStackLayout Spacing="0"
+                                             HorizontalOptions="Center"
+                                             VerticalOptions="Center">
+                            <Label Text="{Binding ListingsBadgeText}"
+                                   FontFamily="{StaticResource FontFamilySemibold}"
+                                   FontSize="17"
+                                   FontAttributes="Bold"
+                                   HorizontalTextAlignment="Center"
+                                   AutomationProperties.IsInAccessibleTree="False"
+                                   TextColor="{AppThemeBinding Light={StaticResource TextPrimaryLight}, Dark={StaticResource TextPrimaryDark}}">
+                                <Label.Triggers>
+                                    <DataTrigger TargetType="Label" Binding="{Binding IsListingsTab}" Value="True">
+                                        <Setter Property="TextColor" Value="{StaticResource White}" />
+                                    </DataTrigger>
+                                </Label.Triggers>
+                            </Label>
+                            <Label Text="{Binding TabTitleListings}"
+                                   FontFamily="{StaticResource FontFamilySemibold}"
+                                   FontSize="11"
+                                   FontAttributes="Bold"
+                                   HorizontalTextAlignment="Center"
+                                   LineBreakMode="WordWrap"
+                                   AutomationProperties.IsInAccessibleTree="False"
+                                   TextColor="{AppThemeBinding Light={StaticResource TextPrimaryLight}, Dark={StaticResource TextPrimaryDark}}">
+                                <Label.Triggers>
+                                    <DataTrigger TargetType="Label" Binding="{Binding IsListingsTab}" Value="True">
+                                        <Setter Property="TextColor" Value="{StaticResource White}" />
+                                    </DataTrigger>
+                                </Label.Triggers>
+                            </Label>
+                        </VerticalStackLayout>
+                    </Border>
+
+                    <!-- Changes -->
+                    <Border Grid.Column="2"
+                            HeightRequest="52"
+                            MinimumHeightRequest="48"
+                            Padding="4,6"
+                            StrokeThickness="0"
+                            StrokeShape="RoundRectangle 10"
+                            BackgroundColor="{AppThemeBinding Light={StaticResource SurfaceSubtleLight}, Dark={StaticResource SurfaceSubtleDark}}"
+                            SemanticProperties.Description="{Binding ChangesTabAccessibilityText}">
+                        <Border.GestureRecognizers>
+                            <TapGestureRecognizer Command="{Binding SelectChangesTabCommand}" />
+                        </Border.GestureRecognizers>
+                        <Border.Triggers>
+                            <DataTrigger TargetType="Border" Binding="{Binding IsChangesTab}" Value="True">
+                                <Setter Property="BackgroundColor" Value="{AppThemeBinding Light={StaticResource ActionPrimaryLight}, Dark={StaticResource ActionPrimaryDark}}" />
+                            </DataTrigger>
+                        </Border.Triggers>
+                        <VerticalStackLayout Spacing="0"
+                                             HorizontalOptions="Center"
+                                             VerticalOptions="Center">
+                            <Label Text="{Binding ChangesBadgeText}"
+                                   FontFamily="{StaticResource FontFamilySemibold}"
+                                   FontSize="17"
+                                   FontAttributes="Bold"
+                                   HorizontalTextAlignment="Center"
+                                   AutomationProperties.IsInAccessibleTree="False"
+                                   TextColor="{AppThemeBinding Light={StaticResource TextPrimaryLight}, Dark={StaticResource TextPrimaryDark}}">
+                                <Label.Triggers>
+                                    <DataTrigger TargetType="Label" Binding="{Binding IsChangesTab}" Value="True">
+                                        <Setter Property="TextColor" Value="{StaticResource White}" />
+                                    </DataTrigger>
+                                </Label.Triggers>
+                            </Label>
+                            <Label Text="{Binding TabTitleChanges}"
+                                   FontFamily="{StaticResource FontFamilySemibold}"
+                                   FontSize="11"
+                                   FontAttributes="Bold"
+                                   HorizontalTextAlignment="Center"
+                                   LineBreakMode="WordWrap"
+                                   AutomationProperties.IsInAccessibleTree="False"
+                                   TextColor="{AppThemeBinding Light={StaticResource TextPrimaryLight}, Dark={StaticResource TextPrimaryDark}}">
+                                <Label.Triggers>
+                                    <DataTrigger TargetType="Label" Binding="{Binding IsChangesTab}" Value="True">
+                                        <Setter Property="TextColor" Value="{StaticResource White}" />
+                                    </DataTrigger>
+                                </Label.Triggers>
+                            </Label>
+                        </VerticalStackLayout>
+                    </Border>
+
+                    <!-- Reports -->
+                    <Border Grid.Column="3"
+                            HeightRequest="52"
+                            MinimumHeightRequest="48"
+                            Padding="4,6"
+                            StrokeThickness="0"
+                            StrokeShape="RoundRectangle 10"
+                            BackgroundColor="{AppThemeBinding Light={StaticResource SurfaceSubtleLight}, Dark={StaticResource SurfaceSubtleDark}}"
+                            SemanticProperties.Description="{Binding ReportsTabAccessibilityText}">
+                        <Border.GestureRecognizers>
+                            <TapGestureRecognizer Command="{Binding SelectReportsTabCommand}" />
+                        </Border.GestureRecognizers>
+                        <Border.Triggers>
+                            <DataTrigger TargetType="Border" Binding="{Binding IsReportsTab}" Value="True">
+                                <Setter Property="BackgroundColor" Value="{AppThemeBinding Light={StaticResource ActionPrimaryLight}, Dark={StaticResource ActionPrimaryDark}}" />
+                            </DataTrigger>
+                        </Border.Triggers>
+                        <VerticalStackLayout Spacing="0"
+                                             HorizontalOptions="Center"
+                                             VerticalOptions="Center">
+                            <Label Text="{Binding ReportsBadgeText}"
+                                   FontFamily="{StaticResource FontFamilySemibold}"
+                                   FontSize="17"
+                                   FontAttributes="Bold"
+                                   HorizontalTextAlignment="Center"
+                                   AutomationProperties.IsInAccessibleTree="False"
+                                   TextColor="{AppThemeBinding Light={StaticResource TextPrimaryLight}, Dark={StaticResource TextPrimaryDark}}">
+                                <Label.Triggers>
+                                    <DataTrigger TargetType="Label" Binding="{Binding IsReportsTab}" Value="True">
+                                        <Setter Property="TextColor" Value="{StaticResource White}" />
+                                    </DataTrigger>
+                                </Label.Triggers>
+                            </Label>
+                            <Label Text="{Binding TabTitleReports}"
+                                   FontFamily="{StaticResource FontFamilySemibold}"
+                                   FontSize="11"
+                                   FontAttributes="Bold"
+                                   HorizontalTextAlignment="Center"
+                                   LineBreakMode="WordWrap"
+                                   AutomationProperties.IsInAccessibleTree="False"
+                                   TextColor="{AppThemeBinding Light={StaticResource TextPrimaryLight}, Dark={StaticResource TextPrimaryDark}}">
+                                <Label.Triggers>
+                                    <DataTrigger TargetType="Label" Binding="{Binding IsReportsTab}" Value="True">
+                                        <Setter Property="TextColor" Value="{StaticResource White}" />
+                                    </DataTrigger>
+                                </Label.Triggers>
+                            </Label>
+                        </VerticalStackLayout>
+                    </Border>
+                </Grid>
+            </VerticalStackLayout>
+
+            <BoxView Grid.Row="1"
+                     Color="{AppThemeBinding Light={StaticResource BorderSubtleLight}, Dark={StaticResource BorderSubtleDark}}" />
+        </Grid>
+
+        <!-- 2. ACTIVE QUEUE (Loading / Empty / Error / Offline / Content per tab) -->
+        <feedback:StateView Grid.Row="1"
+                            State="{Binding ActiveState}"
+                            HasContent="{Binding ActiveHasContent}"
+                            ErrorMessage="{Binding ActiveErrorMessage}"
+                            RetryCommand="{Binding RetryCommand}"
+                            EmptyTitle="{Binding ActiveEmptyTitle}"
+                            EmptyMessage="{Binding ActiveEmptyMessage}"
+                            EmptyGlyph="{Binding ActiveEmptyGlyph}">
+            <Grid>
+
+                <!-- LANDLORDS: approve pending landlord accounts (UC-40, BR-AUTH-03) -->
+                <Grid IsVisible="{Binding IsLandlordsTab}"
+                      RowDefinitions="Auto, *"
+                      RowSpacing="8"
+                      Padding="16,12,16,0">
+                    <Label Grid.Row="0"
+                           Text="{Binding ActiveHelpText}"
+                           FontFamily="{StaticResource FontFamilySemibold}"
+                           FontSize="13"
+                           LineBreakMode="WordWrap"
+                           TextColor="{AppThemeBinding Light={StaticResource TextSecondaryLight}, Dark={StaticResource TextSecondaryDark}}" />
+
+                    <RefreshView Grid.Row="1"
+                                 IsRefreshing="{Binding IsRefreshing}"
+                                 Command="{Binding RefreshCommand}">
+                        <CollectionView ItemsSource="{Binding LandlordQueue.Items}"
+                                        SelectionMode="None"
+                                        MaximumWidthRequest="640"
+                                        HorizontalOptions="Fill">
+                            <CollectionView.ItemsLayout>
+                                <LinearItemsLayout Orientation="Vertical"
+                                                   ItemSpacing="12" />
+                            </CollectionView.ItemsLayout>
+
+                            <CollectionView.ItemTemplate>
+                                <DataTemplate x:DataType="mod:PendingLandlordItemModel">
+                                    <Border Padding="14"
+                                            StrokeThickness="1"
+                                            StrokeShape="RoundRectangle 14"
+                                            Stroke="{AppThemeBinding Light={StaticResource BorderSubtleLight}, Dark={StaticResource BorderSubtleDark}}"
+                                            BackgroundColor="{AppThemeBinding Light={StaticResource SurfaceCardLight}, Dark={StaticResource SurfaceCardDark}}">
+                                        <VerticalStackLayout Spacing="12">
+
+                                            <Grid ColumnDefinitions="44, *"
+                                                  ColumnSpacing="12"
+                                                  SemanticProperties.Description="{Binding AccessibilityText}">
+                                                <Border Grid.Column="0"
+                                                        WidthRequest="44"
+                                                        HeightRequest="44"
+                                                        VerticalOptions="Center"
+                                                        StrokeThickness="0"
+                                                        StrokeShape="RoundRectangle 22"
+                                                        BackgroundColor="{AppThemeBinding Light={StaticResource SurfaceSubtleLight}, Dark={StaticResource SurfaceSubtleDark}}">
+                                                    <Label Text="{Binding Initials}"
+                                                           FontFamily="{StaticResource FontFamilySemibold}"
+                                                           FontSize="15"
+                                                           FontAttributes="Bold"
+                                                           HorizontalOptions="Center"
+                                                           VerticalOptions="Center"
+                                                           TextColor="{AppThemeBinding Light={StaticResource TextBrandLight}, Dark={StaticResource TextBrandDark}}" />
+                                                </Border>
+
+                                                <VerticalStackLayout Grid.Column="1"
+                                                                     Spacing="2"
+                                                                     VerticalOptions="Center">
+                                                    <Label Text="{Binding FullName}"
+                                                           FontFamily="{StaticResource FontFamilySemibold}"
+                                                           FontSize="15"
+                                                           FontAttributes="Bold"
+                                                           LineBreakMode="WordWrap"
+                                                           AutomationProperties.IsInAccessibleTree="False"
+                                                           TextColor="{AppThemeBinding Light={StaticResource TextPrimaryLight}, Dark={StaticResource TextPrimaryDark}}" />
+                                                    <Label Text="{Binding Email}"
+                                                           FontSize="13"
+                                                           LineBreakMode="TailTruncation"
+                                                           AutomationProperties.IsInAccessibleTree="False"
+                                                           TextColor="{AppThemeBinding Light={StaticResource TextSecondaryLight}, Dark={StaticResource TextSecondaryDark}}" />
+                                                    <Label Text="{Binding RegisteredText}"
+                                                           FontSize="12"
+                                                           FontAttributes="Bold"
+                                                           LineBreakMode="WordWrap"
+                                                           AutomationProperties.IsInAccessibleTree="False"
+                                                           TextColor="{AppThemeBinding Light={StaticResource StatusWarningTextLight}, Dark={StaticResource StatusWarningDark}}" />
+                                                </VerticalStackLayout>
+                                            </Grid>
+
+                                            <Grid ColumnDefinitions="*, *"
+                                                  ColumnSpacing="10">
+
+                                                <!-- Call: outline button, muted when the landlord has no phone -->
+                                                <Border Grid.Column="0"
+                                                        MinimumHeightRequest="48"
+                                                        Padding="8,0"
+                                                        StrokeThickness="1.5"
+                                                        StrokeShape="RoundRectangle 10"
+                                                        BackgroundColor="Transparent"
+                                                        Stroke="{AppThemeBinding Light={StaticResource ActionPrimaryLight}, Dark={StaticResource ActionPrimaryDark}}"
+                                                        SemanticProperties.Description="{Binding CallAccessibilityText}">
+                                                    <Border.GestureRecognizers>
+                                                        <TapGestureRecognizer
+                                                            Command="{Binding Source={RelativeSource AncestorType={x:Type vm:ModerationPageModel}}, Path=CallLandlordCommand, x:DataType=vm:ModerationPageModel}"
+                                                            CommandParameter="{Binding .}" />
+                                                    </Border.GestureRecognizers>
+                                                    <Border.Triggers>
+                                                        <DataTrigger TargetType="Border" Binding="{Binding HasPhone}" Value="False">
+                                                            <Setter Property="Opacity" Value="0.55" />
+                                                            <Setter Property="InputTransparent" Value="True" />
+                                                        </DataTrigger>
+                                                    </Border.Triggers>
+
+                                                    <Grid ColumnDefinitions="Auto, *"
+                                                          ColumnSpacing="6"
+                                                          HorizontalOptions="Fill"
+                                                          VerticalOptions="Center">
+                                                        <Label Text="{x:Static fonts:FluentUI.phone_20_regular}"
+                                                               FontFamily="{x:Static fonts:FluentUI.FontFamily}"
+                                                               FontSize="16"
+                                                               VerticalOptions="Center"
+                                                               AutomationProperties.IsInAccessibleTree="False"
+                                                               TextColor="{AppThemeBinding Light={StaticResource TextBrandLight}, Dark={StaticResource TextBrandDark}}" />
+                                                        <Grid Grid.Column="1">
+                                                            <Label Text="{Binding PhoneNumber}"
+                                                                   FontFamily="{StaticResource FontFamilySemibold}"
+                                                                   FontSize="13"
+                                                                   VerticalOptions="Center"
+                                                                   HorizontalTextAlignment="Center"
+                                                                   LineBreakMode="TailTruncation"
+                                                                   AutomationProperties.IsInAccessibleTree="False"
+                                                                   TextColor="{AppThemeBinding Light={StaticResource TextBrandLight}, Dark={StaticResource TextBrandDark}}">
+                                                                <Label.Triggers>
+                                                                    <DataTrigger TargetType="Label" Binding="{Binding HasPhone}" Value="False">
+                                                                        <Setter Property="IsVisible" Value="False" />
+                                                                    </DataTrigger>
+                                                                </Label.Triggers>
+                                                            </Label>
+                                                            <Label Text="{loc:LocalizedStrings Key=AdminMod_Phone_Missing}"
+                                                                   FontSize="12"
+                                                                   VerticalOptions="Center"
+                                                                   HorizontalTextAlignment="Center"
+                                                                   IsVisible="False"
+                                                                   LineBreakMode="WordWrap"
+                                                                   AutomationProperties.IsInAccessibleTree="False"
+                                                                   TextColor="{AppThemeBinding Light={StaticResource TextMutedLight}, Dark={StaticResource TextMutedDark}}">
+                                                                <Label.Triggers>
+                                                                    <DataTrigger TargetType="Label" Binding="{Binding HasPhone}" Value="False">
+                                                                        <Setter Property="IsVisible" Value="True" />
+                                                                    </DataTrigger>
+                                                                </Label.Triggers>
+                                                            </Label>
+                                                        </Grid>
+                                                    </Grid>
+                                                </Border>
+
+                                                <!-- Approve: primary action with an inline progress indicator -->
+                                                <Grid Grid.Column="1">
+                                                    <Button Text="{loc:LocalizedStrings Key=AdminMod_Approve}"
+                                                            Style="{StaticResource PrimaryButton}"
+                                                            HeightRequest="48"
+                                                            CornerRadius="10"
+                                                            FontSize="14"
+                                                            Command="{Binding Source={RelativeSource AncestorType={x:Type vm:ModerationPageModel}}, Path=ApproveLandlordCommand, x:DataType=vm:ModerationPageModel}"
+                                                            CommandParameter="{Binding .}">
+                                                        <Button.Triggers>
+                                                            <DataTrigger TargetType="Button" Binding="{Binding IsApproving}" Value="True">
+                                                                <Setter Property="IsEnabled" Value="False" />
+                                                            </DataTrigger>
+                                                        </Button.Triggers>
+                                                    </Button>
+                                                    <ActivityIndicator IsRunning="{Binding IsApproving}"
+                                                                       IsVisible="{Binding IsApproving}"
+                                                                       WidthRequest="20"
+                                                                       HeightRequest="20"
+                                                                       HorizontalOptions="Center"
+                                                                       VerticalOptions="Center"
+                                                                       InputTransparent="True"
+                                                                       Color="{AppThemeBinding Light={StaticResource ActionPrimaryLight}, Dark={StaticResource ActionAccentDark}}" />
+                                                </Grid>
+                                            </Grid>
+                                        </VerticalStackLayout>
+                                    </Border>
+                                </DataTemplate>
+                            </CollectionView.ItemTemplate>
+
+                            <CollectionView.Footer>
+                                <VerticalStackLayout Padding="0,12,0,24"
+                                                     Spacing="8"
+                                                     IsVisible="{Binding LandlordQueue.HasNextPage}">
+                                    <ActivityIndicator IsVisible="{Binding LandlordQueue.IsLoadingMore}"
+                                                       IsRunning="{Binding LandlordQueue.IsLoadingMore}"
+                                                       Color="{AppThemeBinding Light={StaticResource ActionPrimaryLight}, Dark={StaticResource ActionAccentDark}}" />
+                                    <Label Text="{Binding LoadMoreFailedText}"
+                                           IsVisible="{Binding LandlordQueue.IsLoadMoreFailed}"
+                                           FontSize="13"
+                                           HorizontalTextAlignment="Center"
+                                           LineBreakMode="WordWrap"
+                                           TextColor="{AppThemeBinding Light={StaticResource TextSecondaryLight}, Dark={StaticResource TextSecondaryDark}}" />
+                                    <Button Text="{Binding LoadMoreText}"
+                                            Style="{StaticResource OutlineButton}"
+                                            HeightRequest="48"
+                                            Command="{Binding LoadMoreCommand}"
+                                            SemanticProperties.Description="{Binding LoadMoreDescription}" />
+                                </VerticalStackLayout>
+                            </CollectionView.Footer>
+                        </CollectionView>
+                    </RefreshView>
+                </Grid>
+
+                <!-- LISTINGS: new listings waiting for review (UC-41, BR-LST-04) -->
+                <Grid IsVisible="{Binding IsListingsTab}"
+                      RowDefinitions="Auto, Auto, *"
+                      RowSpacing="8"
+                      Padding="16,12,16,0">
+                    <Label Grid.Row="0"
+                           Text="{Binding ActiveHelpText}"
+                           FontFamily="{StaticResource FontFamilySemibold}"
+                           FontSize="13"
+                           LineBreakMode="WordWrap"
+                           TextColor="{AppThemeBinding Light={StaticResource TextSecondaryLight}, Dark={StaticResource TextSecondaryDark}}" />
+
+                    <!-- High-priority reports pinned above the queue (design Moderation.dc.html) -->
+                    <Border Grid.Row="1"
+                            IsVisible="{Binding HasHighPriorityReports}"
+                            Padding="12"
+                            StrokeThickness="0"
+                            StrokeShape="RoundRectangle 14"
+                            BackgroundColor="{AppThemeBinding Light={StaticResource StatusWarningSubtleLight}, Dark={StaticResource StatusWarningSubtleDark}}">
+                        <Grid ColumnDefinitions="Auto, *"
+                              ColumnSpacing="10">
+                            <Label Text="{x:Static fonts:FluentUI.alert_24_regular}"
+                                   FontFamily="{x:Static fonts:FluentUI.FontFamily}"
+                                   FontSize="20"
+                                   VerticalOptions="Center"
+                                   AutomationProperties.IsInAccessibleTree="False"
+                                   TextColor="{AppThemeBinding Light={StaticResource StatusWarningTextLight}, Dark={StaticResource StatusWarningDark}}" />
+                            <VerticalStackLayout Grid.Column="1"
+                                                 Spacing="2">
+                                <Label Text="{loc:LocalizedStrings Key=AdminMod_HighPriority_Title}"
+                                       FontFamily="{StaticResource FontFamilySemibold}"
+                                       FontSize="13"
+                                       FontAttributes="Bold"
+                                       LineBreakMode="WordWrap"
+                                       TextColor="{AppThemeBinding Light={StaticResource StatusWarningTextLight}, Dark={StaticResource StatusWarningDark}}" />
+                                <Label Text="{Binding HighPriorityBannerText}"
+                                       FontSize="12"
+                                       LineBreakMode="WordWrap"
+                                       TextColor="{AppThemeBinding Light={StaticResource TextPrimaryLight}, Dark={StaticResource TextPrimaryDark}}" />
+                            </VerticalStackLayout>
+                        </Grid>
+                    </Border>
+
+                    <RefreshView Grid.Row="2"
+                                 IsRefreshing="{Binding IsRefreshing}"
+                                 Command="{Binding RefreshCommand}">
+                        <CollectionView ItemsSource="{Binding ListingQueue.Items}"
+                                        SelectionMode="None"
+                                        MaximumWidthRequest="640"
+                                        HorizontalOptions="Fill"
+                                        ItemTemplate="{StaticResource ListingCardTemplate}">
+                            <CollectionView.ItemsLayout>
+                                <LinearItemsLayout Orientation="Vertical"
+                                                   ItemSpacing="12" />
+                            </CollectionView.ItemsLayout>
+
+                            <CollectionView.Footer>
+                                <VerticalStackLayout Padding="0,12,0,24"
+                                                     Spacing="8"
+                                                     IsVisible="{Binding ListingQueue.HasNextPage}">
+                                    <ActivityIndicator IsVisible="{Binding ListingQueue.IsLoadingMore}"
+                                                       IsRunning="{Binding ListingQueue.IsLoadingMore}"
+                                                       Color="{AppThemeBinding Light={StaticResource ActionPrimaryLight}, Dark={StaticResource ActionAccentDark}}" />
+                                    <Label Text="{Binding LoadMoreFailedText}"
+                                           IsVisible="{Binding ListingQueue.IsLoadMoreFailed}"
+                                           FontSize="13"
+                                           HorizontalTextAlignment="Center"
+                                           LineBreakMode="WordWrap"
+                                           TextColor="{AppThemeBinding Light={StaticResource TextSecondaryLight}, Dark={StaticResource TextSecondaryDark}}" />
+                                    <Button Text="{Binding LoadMoreText}"
+                                            Style="{StaticResource OutlineButton}"
+                                            HeightRequest="48"
+                                            Command="{Binding LoadMoreCommand}"
+                                            SemanticProperties.Description="{Binding LoadMoreDescription}" />
+                                </VerticalStackLayout>
+                            </CollectionView.Footer>
+                        </CollectionView>
+                    </RefreshView>
+                </Grid>
+
+                <!-- CHANGES: edited live listings waiting for re-review (UC-41, BR-LST-05) -->
+                <Grid IsVisible="{Binding IsChangesTab}"
+                      RowDefinitions="Auto, *"
+                      RowSpacing="8"
+                      Padding="16,12,16,0">
+                    <Label Grid.Row="0"
+                           Text="{Binding ActiveHelpText}"
+                           FontFamily="{StaticResource FontFamilySemibold}"
+                           FontSize="13"
+                           LineBreakMode="WordWrap"
+                           TextColor="{AppThemeBinding Light={StaticResource TextSecondaryLight}, Dark={StaticResource TextSecondaryDark}}" />
+
+                    <RefreshView Grid.Row="1"
+                                 IsRefreshing="{Binding IsRefreshing}"
+                                 Command="{Binding RefreshCommand}">
+                        <CollectionView ItemsSource="{Binding ChangeQueue.Items}"
+                                        SelectionMode="None"
+                                        MaximumWidthRequest="640"
+                                        HorizontalOptions="Fill"
+                                        ItemTemplate="{StaticResource ListingCardTemplate}">
+                            <CollectionView.ItemsLayout>
+                                <LinearItemsLayout Orientation="Vertical"
+                                                   ItemSpacing="12" />
+                            </CollectionView.ItemsLayout>
+
+                            <CollectionView.Footer>
+                                <VerticalStackLayout Padding="0,12,0,24"
+                                                     Spacing="8"
+                                                     IsVisible="{Binding ChangeQueue.HasNextPage}">
+                                    <ActivityIndicator IsVisible="{Binding ChangeQueue.IsLoadingMore}"
+                                                       IsRunning="{Binding ChangeQueue.IsLoadingMore}"
+                                                       Color="{AppThemeBinding Light={StaticResource ActionPrimaryLight}, Dark={StaticResource ActionAccentDark}}" />
+                                    <Label Text="{Binding LoadMoreFailedText}"
+                                           IsVisible="{Binding ChangeQueue.IsLoadMoreFailed}"
+                                           FontSize="13"
+                                           HorizontalTextAlignment="Center"
+                                           LineBreakMode="WordWrap"
+                                           TextColor="{AppThemeBinding Light={StaticResource TextSecondaryLight}, Dark={StaticResource TextSecondaryDark}}" />
+                                    <Button Text="{Binding LoadMoreText}"
+                                            Style="{StaticResource OutlineButton}"
+                                            HeightRequest="48"
+                                            Command="{Binding LoadMoreCommand}"
+                                            SemanticProperties.Description="{Binding LoadMoreDescription}" />
+                                </VerticalStackLayout>
+                            </CollectionView.Footer>
+                        </CollectionView>
+                    </RefreshView>
+                </Grid>
+
+                <!-- REPORTS: open reports, high priority first (UC-42, BR-RPT-05) -->
+                <Grid IsVisible="{Binding IsReportsTab}"
+                      RowDefinitions="Auto, *"
+                      RowSpacing="8"
+                      Padding="16,12,16,0">
+                    <Label Grid.Row="0"
+                           Text="{Binding ActiveHelpText}"
+                           FontFamily="{StaticResource FontFamilySemibold}"
+                           FontSize="13"
+                           LineBreakMode="WordWrap"
+                           TextColor="{AppThemeBinding Light={StaticResource TextSecondaryLight}, Dark={StaticResource TextSecondaryDark}}" />
+
+                    <RefreshView Grid.Row="1"
+                                 IsRefreshing="{Binding IsRefreshing}"
+                                 Command="{Binding RefreshCommand}">
+                        <CollectionView ItemsSource="{Binding ReportQueue.Items}"
+                                        SelectionMode="None"
+                                        MaximumWidthRequest="640"
+                                        HorizontalOptions="Fill">
+                            <CollectionView.ItemsLayout>
+                                <LinearItemsLayout Orientation="Vertical"
+                                                   ItemSpacing="12" />
+                            </CollectionView.ItemsLayout>
+
+                            <CollectionView.ItemTemplate>
+                                <DataTemplate x:DataType="mod:ModerationReportGroupItemModel">
+                                    <Border Padding="12"
+                                            StrokeThickness="1"
+                                            StrokeShape="RoundRectangle 14"
+                                            Stroke="{AppThemeBinding Light={StaticResource BorderSubtleLight}, Dark={StaticResource BorderSubtleDark}}"
+                                            BackgroundColor="{AppThemeBinding Light={StaticResource SurfaceCardLight}, Dark={StaticResource SurfaceCardDark}}"
+                                            SemanticProperties.Description="{Binding RoomTitle}">
+                                        <Border.GestureRecognizers>
+                                            <TapGestureRecognizer
+                                                Command="{Binding Source={RelativeSource AncestorType={x:Type vm:ModerationPageModel}}, Path=OpenReportCommand, x:DataType=vm:ModerationPageModel}"
+                                                CommandParameter="{Binding .}" />
+                                        </Border.GestureRecognizers>
+
+                                        <Grid ColumnDefinitions="*, Auto"
+                                              ColumnSpacing="8">
+                                            <VerticalStackLayout Spacing="4">
+                                                <Grid ColumnDefinitions="*, Auto"
+                                                      ColumnSpacing="8">
+                                                    <Label Text="{Binding RoomTitle}"
+                                                           FontFamily="{StaticResource FontFamilySemibold}"
+                                                           FontSize="14"
+                                                           FontAttributes="Bold"
+                                                           MaxLines="2"
+                                                           LineBreakMode="TailTruncation"
+                                                           TextColor="{AppThemeBinding Light={StaticResource TextPrimaryLight}, Dark={StaticResource TextPrimaryDark}}" />
+
+                                                    <Border Grid.Column="1"
+                                                            IsVisible="{Binding IsHighPriority}"
+                                                            VerticalOptions="Start"
+                                                            Padding="8,2"
+                                                            StrokeThickness="0"
+                                                            StrokeShape="RoundRectangle 9999"
+                                                            BackgroundColor="{AppThemeBinding Light={StaticResource StatusWarningSubtleLight}, Dark={StaticResource StatusWarningSubtleDark}}">
+                                                        <Label Text="{loc:LocalizedStrings Key=AdminMod_HighPriority_Title}"
+                                                               FontFamily="{StaticResource FontFamilySemibold}"
+                                                               FontSize="10"
+                                                               FontAttributes="Bold"
+                                                               TextColor="{AppThemeBinding Light={StaticResource StatusWarningTextLight}, Dark={StaticResource StatusWarningDark}}" />
+                                                    </Border>
+                                                </Grid>
+
+                                                <Label Text="{Binding ReasonLabel}"
+                                                       FontFamily="{StaticResource FontFamilySemibold}"
+                                                       FontSize="13"
+                                                       FontAttributes="Bold"
+                                                       LineBreakMode="WordWrap"
+                                                       TextColor="{AppThemeBinding Light={StaticResource StatusWarningTextLight}, Dark={StaticResource StatusWarningDark}}" />
+
+                                                <Label Text="{Binding ReporterDisplayText}"
+                                                       FontSize="12"
+                                                       LineBreakMode="WordWrap"
+                                                       TextColor="{AppThemeBinding Light={StaticResource TextSecondaryLight}, Dark={StaticResource TextSecondaryDark}}" />
+
+                                                <Label Text="{Binding RelativeTimeText}"
+                                                       FontSize="12"
+                                                       TextColor="{AppThemeBinding Light={StaticResource TextMutedLight}, Dark={StaticResource TextMutedDark}}" />
+                                            </VerticalStackLayout>
+
+                                            <Label Grid.Column="1"
+                                                   Text="{x:Static fonts:FluentUI.chevron_right_20_regular}"
+                                                   FontFamily="{x:Static fonts:FluentUI.FontFamily}"
+                                                   FontSize="18"
+                                                   VerticalOptions="Center"
+                                                   AutomationProperties.IsInAccessibleTree="False"
+                                                   TextColor="{AppThemeBinding Light={StaticResource TextMutedLight}, Dark={StaticResource TextMutedDark}}" />
+                                        </Grid>
+                                    </Border>
+                                </DataTemplate>
+                            </CollectionView.ItemTemplate>
+
+                            <CollectionView.Footer>
+                                <VerticalStackLayout Padding="0,12,0,24"
+                                                     Spacing="8"
+                                                     IsVisible="{Binding ReportQueue.HasNextPage}">
+                                    <ActivityIndicator IsVisible="{Binding ReportQueue.IsLoadingMore}"
+                                                       IsRunning="{Binding ReportQueue.IsLoadingMore}"
+                                                       Color="{AppThemeBinding Light={StaticResource ActionPrimaryLight}, Dark={StaticResource ActionAccentDark}}" />
+                                    <Label Text="{Binding LoadMoreFailedText}"
+                                           IsVisible="{Binding ReportQueue.IsLoadMoreFailed}"
+                                           FontSize="13"
+                                           HorizontalTextAlignment="Center"
+                                           LineBreakMode="WordWrap"
+                                           TextColor="{AppThemeBinding Light={StaticResource TextSecondaryLight}, Dark={StaticResource TextSecondaryDark}}" />
+                                    <Button Text="{Binding LoadMoreText}"
+                                            Style="{StaticResource OutlineButton}"
+                                            HeightRequest="48"
+                                            Command="{Binding LoadMoreCommand}"
+                                            SemanticProperties.Description="{Binding LoadMoreDescription}" />
+                                </VerticalStackLayout>
+                            </CollectionView.Footer>
+                        </CollectionView>
+                    </RefreshView>
+                </Grid>
+            </Grid>
+        </feedback:StateView>
+
+        <!-- 3. BOTTOM NAVIGATION -->
+        <nav:BottomNavBarControl Grid.Row="2"
+                                 ActiveRoute="moderation" />
+    </Grid>
+</ContentPage>

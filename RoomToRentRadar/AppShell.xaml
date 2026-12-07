@@ -63,10 +63,10 @@
         SemanticProperties.Description="My listings"
         SemanticProperties.Hint="Manage your room listings" />
 
-    <!-- 7. MODERATION TAB (Admin) - shared placeholder until T13.5 -->
+    <!-- 7. MODERATION TAB (Admin) - SCR-ADM-01 hub (US08 / T08.5) -->
     <ShellContent
         Title="Moderation"
-        ContentTemplate="{DataTemplate pages:PlaceholderPage}"
+        ContentTemplate="{DataTemplate pages:ModerationPage}"
         Route="moderation"
         Shell.NavBarIsVisible="False"
         SemanticProperties.Description="Moderation"

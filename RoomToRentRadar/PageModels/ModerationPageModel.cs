@@ -248,23 +248,33 @@ public sealed partial class ModerationPageModel : BasePageModel
     {
         var generation = _generation;
 
-        switch (SelectedTab)
-        {
-            case ModerationHubTab.Listings:
-                await LoadListingQueueAsync(ListingQueue, ModerationQueue.Pending, generation, ct);
-                break;
-            case ModerationHubTab.Changes:
-                await LoadListingQueueAsync(ChangeQueue, ModerationQueue.Rereview, generation, ct);
-                break;
-            case ModerationHubTab.Reports:
-                await LoadReportsAsync(generation, ct);
-                break;
-            default:
-                await LoadLandlordsAsync(generation, ct);
-                break;
-        }
+        // Drives the pull-to-refresh spinner of the visible tab (inherited from BasePageModel).
+        IsRefreshing = true;
 
-        NotifyState();
+        try
+        {
+            switch (SelectedTab)
+            {
+                case ModerationHubTab.Listings:
+                    await LoadListingQueueAsync(ListingQueue, ModerationQueue.Pending, generation, ct);
+                    break;
+                case ModerationHubTab.Changes:
+                    await LoadListingQueueAsync(ChangeQueue, ModerationQueue.Rereview, generation, ct);
+                    break;
+                case ModerationHubTab.Reports:
+                    await LoadReportsAsync(generation, ct);
+                    break;
+                default:
+                    await LoadLandlordsAsync(generation, ct);
+                    break;
+            }
+
+            NotifyState();
+        }
+        finally
+        {
+            IsRefreshing = false;
+        }
     }
 
     [RelayCommand]
