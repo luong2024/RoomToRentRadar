@@ -3,6 +3,7 @@ using System.Globalization;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using RoomToRentRadar.Core.Interfaces;
+using RoomToRentRadar.Infrastructure.Api;
 using RoomToRentRadar.Models.MapSearch;
 using RoomToRentRadar.Models.RoomListings;
 using RoomToRentRadar.Resources.Strings;
@@ -24,8 +25,10 @@ public partial class CreateListingViewModel : ObservableObject, ISubmissionNavig
     private GeoCoordinate? _confirmedLocation;
     private long? _locationSessionEpoch;
     private long? _submissionSessionEpoch;
+    private CancellationTokenSource? _submissionCancellation;
     private bool _isConfirmedLocationSaved;
     private bool _isPickingLocation;
+    private bool _isShowingResultPopup;
 
     public CreateListingViewModel(
         ICreateListingService createListingService,
@@ -50,6 +53,7 @@ public partial class CreateListingViewModel : ObservableObject, ISubmissionNavig
     public Func<string, string, bool, Task>? ResultPopupHandler { get; set; }
 
     internal Func<GeoCoordinate?, Task<ListingLocationPickerResult>>? LocationPickerHandler { get; set; }
+    internal Func<bool>? IsPageActiveHandler { get; set; }
 
     public GeoCoordinate? ConfirmedLocation => _locationSessionEpoch == _sessionService?.SessionEpoch
         ? _confirmedLocation
@@ -161,7 +165,7 @@ public partial class CreateListingViewModel : ObservableObject, ISubmissionNavig
     [NotifyCanExecuteChangedFor(nameof(OpenLocationPickerCommand))]
     public partial bool IsSubmitting { get; set; }
 
-    public bool CanSubmit => !IsSubmitting && !_isPickingLocation;
+    public bool CanSubmit => !IsSubmitting && !_isPickingLocation && !_isShowingResultPopup;
 
     [ObservableProperty]
     public partial bool HasError { get; set; }
@@ -241,7 +245,7 @@ public partial class CreateListingViewModel : ObservableObject, ISubmissionNavig
         }
     }
 
-    private bool CanOpenLocationPicker() => !IsLoading && !IsSubmitting && !_isPickingLocation;
+    private bool CanOpenLocationPicker() => !IsLoading && !IsSubmitting && !_isPickingLocation && !_isShowingResultPopup;
 
     [RelayCommand(CanExecute = nameof(CanOpenLocationPicker))]
     public async Task OpenLocationPickerAsync()
@@ -383,6 +387,9 @@ public partial class CreateListingViewModel : ObservableObject, ISubmissionNavig
     }
 
     [RelayCommand]
+    private void CancelSubmission() => _submissionCancellation?.Cancel();
+
+    [RelayCommand]
     public async Task SubmitListingAsync(CancellationToken cancellationToken)
     {
         if (!CanSubmit) return;
@@ -392,19 +399,26 @@ public partial class CreateListingViewModel : ObservableObject, ISubmissionNavig
         if (!ValidateForm())
         {
             HasError = true;
-            ErrorMessage = "Vui lòng kiểm tra lại các trường thông tin có đánh dấu lỗi.";
-            await ShowResultPopupAsync(
+            ErrorMessage = "Please review and fix the highlighted fields before submitting.";
+            await ShowGuardedResultPopupAsync(
                 "Check Listing Details",
-                "Please review and fix the highlighted fields before submitting.",
+                ErrorMessage,
                 isSuccess: false);
             return;
         }
 
         var sessionEpoch = _sessionService?.SessionEpoch;
-        var shouldNavigateBack = false;
+        var shouldNavigateToMain = false;
+        string? popupTitle = null;
+        string? popupMessage = null;
+        var popupIsSuccess = false;
+        using var submissionCancellation = new CancellationTokenSource(ApiClient.DefaultMultipartTimeout);
+        using var submission = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken, submissionCancellation.Token);
+
         try
         {
             _submissionSessionEpoch = sessionEpoch;
+            _submissionCancellation = submissionCancellation;
             IsSubmitting = true;
 
             TryParsePrice(PriceText, out var price);
@@ -424,7 +438,7 @@ public partial class CreateListingViewModel : ObservableObject, ISubmissionNavig
                 Location = ConfirmedLocation
             };
 
-            var result = await _createListingService.CreateListingAsync(request, cancellationToken);
+            var result = await _createListingService.CreateListingAsync(request, submission.Token).WaitAsync(submission.Token);
             if (sessionEpoch != _sessionService?.SessionEpoch)
             {
                 return;
@@ -443,12 +457,11 @@ public partial class CreateListingViewModel : ObservableObject, ISubmissionNavig
                 }
 
                 IsSuccess = true;
-                SuccessMessage = "Tin đăng của bạn đã được gửi thành công và đang chờ quản trị viên duyệt!";
-                await ShowResultPopupAsync(
-                    "Listing Submitted!",
-                    "Your rental listing has been submitted successfully and is now pending moderation review.",
-                    isSuccess: true);
-                shouldNavigateBack = true;
+                SuccessMessage = "Your rental listing has been submitted successfully and is pending approval.";
+                popupTitle = "Pending Approval";
+                popupMessage = "Your rental listing has been submitted successfully and is waiting for approval.";
+                popupIsSuccess = true;
+                shouldNavigateToMain = true;
             }
             else
             {
@@ -457,12 +470,22 @@ public partial class CreateListingViewModel : ObservableObject, ISubmissionNavig
                 ErrorMessage = result.HasLocationError
                     ? AppResources.GetString("ListingSubmit_InvalidForm")
                     : result.ErrorMessage ?? AppResources.GetString("ListingSubmit_Unconfirmed");
-                await ShowResultPopupAsync("Submission Failed", ErrorMessage, isSuccess: false);
+                popupTitle = "Submission Failed";
+                popupMessage = ErrorMessage;
+                popupIsSuccess = false;
             }
         }
         catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
         {
             throw;
+        }
+        catch (OperationCanceledException) when (submissionCancellation.IsCancellationRequested)
+        {
+            if (sessionEpoch == _sessionService?.SessionEpoch)
+            {
+                HasError = true;
+                ErrorMessage = AppResources.GetString("ListingSubmit_Unconfirmed");
+            }
         }
         catch (Exception)
         {
@@ -470,18 +493,27 @@ public partial class CreateListingViewModel : ObservableObject, ISubmissionNavig
             {
                 HasError = true;
                 ErrorMessage = AppResources.GetString("ListingSubmit_Unconfirmed");
-                await ShowResultPopupAsync("Submission Failed", ErrorMessage, isSuccess: false);
+                popupTitle = "Submission Failed";
+                popupMessage = ErrorMessage;
+                popupIsSuccess = false;
             }
         }
         finally
         {
+            // Hide the submitting overlay before presenting any result popup.
             IsSubmitting = false;
             _submissionSessionEpoch = null;
+            _submissionCancellation = null;
         }
 
-        if (shouldNavigateBack)
+        if (popupTitle is not null && popupMessage is not null && sessionEpoch == _sessionService?.SessionEpoch)
         {
-            await GoBackAsync();
+            await ShowGuardedResultPopupAsync(popupTitle, popupMessage, popupIsSuccess);
+        }
+
+        if (shouldNavigateToMain && sessionEpoch == _sessionService?.SessionEpoch && IsPageActiveHandler?.Invoke() != false)
+        {
+            await NavigateToMainPageAsync();
         }
     }
 
@@ -503,6 +535,32 @@ public partial class CreateListingViewModel : ObservableObject, ISubmissionNavig
         }
 
         return IsSubmitting;
+    }
+
+    private async Task NavigateToMainPageAsync()
+    {
+        if (ShouldBlockNavigation()) return;
+
+        if (NavigationBackHandler != null)
+        {
+            await NavigationBackHandler.Invoke();
+            return;
+        }
+
+        if (Shell.Current is { } shell)
+        {
+            try
+            {
+                await ShellNavigationService.NavigateAsync(shell, Core.Constants.AppRoutes.Explore);
+                return;
+            }
+            catch
+            {
+                // Fall back to GoBackAsync below
+            }
+        }
+
+        await GoBackAsync();
     }
 
     [RelayCommand]
@@ -547,6 +605,23 @@ public partial class CreateListingViewModel : ObservableObject, ISubmissionNavig
             {
                 await ShellNavigationService.NavigateAsync(shell, Core.Constants.AppRoutes.Explore);
             }
+        }
+    }
+
+    private async Task ShowGuardedResultPopupAsync(string title, string message, bool isSuccess)
+    {
+        _isShowingResultPopup = true;
+        OnPropertyChanged(nameof(CanSubmit));
+        OpenLocationPickerCommand.NotifyCanExecuteChanged();
+        try
+        {
+            await ShowResultPopupAsync(title, message, isSuccess);
+        }
+        finally
+        {
+            _isShowingResultPopup = false;
+            OnPropertyChanged(nameof(CanSubmit));
+            OpenLocationPickerCommand.NotifyCanExecuteChanged();
         }
     }
 

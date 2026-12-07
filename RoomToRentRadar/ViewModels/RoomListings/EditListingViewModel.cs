@@ -515,6 +515,9 @@ public partial class EditListingViewModel : ObservableObject, IQueryAttributable
 
         var sessionEpoch = _sessionState?.SessionEpoch;
         var shouldNavigateBack = false;
+        string? popupTitle = null;
+        string? popupMessage = null;
+        var popupIsSuccess = false;
         _submissionSessionEpoch = sessionEpoch;
         IsSubmitting = true;
 
@@ -568,7 +571,9 @@ public partial class EditListingViewModel : ObservableObject, IQueryAttributable
                 CurrentStatusSummary = "Current status: PendingReview";
                 IsSuccess = true;
                 SuccessMessage = "Listing changes were saved and submitted for moderation review.";
-                await ShowResultPopupAsync("Listing Updated!", SuccessMessage, isSuccess: true);
+                popupTitle = "Listing Updated!";
+                popupMessage = SuccessMessage;
+                popupIsSuccess = true;
                 shouldNavigateBack = true;
             }
             else
@@ -576,7 +581,9 @@ public partial class EditListingViewModel : ObservableObject, IQueryAttributable
                 HasError = true;
                 HasLocationSubmissionError = result.HasLocationError;
                 ErrorMessage = result.ErrorMessage ?? "Could not save listing changes.";
-                await ShowResultPopupAsync("Update Failed", ErrorMessage, isSuccess: false);
+                popupTitle = "Update Failed";
+                popupMessage = ErrorMessage;
+                popupIsSuccess = false;
             }
         }
         catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
@@ -589,13 +596,21 @@ public partial class EditListingViewModel : ObservableObject, IQueryAttributable
             {
                 HasError = true;
                 ErrorMessage = "Could not save listing changes. Please try again.";
-                await ShowResultPopupAsync("Update Failed", ErrorMessage, isSuccess: false);
+                popupTitle = "Update Failed";
+                popupMessage = ErrorMessage;
+                popupIsSuccess = false;
             }
         }
         finally
         {
             IsSubmitting = false;
             _submissionSessionEpoch = null;
+        }
+
+        if (popupTitle is not null && popupMessage is not null &&
+            sessionEpoch == _sessionState?.SessionEpoch && IsPageStillActive())
+        {
+            await ShowResultPopupAsync(popupTitle, popupMessage, popupIsSuccess);
         }
 
         if (shouldNavigateBack && sessionEpoch == _sessionState?.SessionEpoch && IsPageStillActive())

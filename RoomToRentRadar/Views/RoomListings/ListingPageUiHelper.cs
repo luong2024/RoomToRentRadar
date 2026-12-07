@@ -21,15 +21,61 @@ internal static class ListingPageUiHelper
 
     private static async Task ShowPopupCoreAsync(ContentPage page, string title, string message, bool isSuccess)
     {
+        if (page.Window is not { Page: Shell shell } window || shell.CurrentPage != page)
+        {
+            return;
+        }
+
+        using var presentation = new CancellationTokenSource(NavigationTimeout);
+        ListingResultPopup? popup = null;
+        var popupClosed = false;
+        var windowDestroying = false;
+        window.Destroying += OnWindowDestroying;
         try
         {
-            var popup = new ListingResultPopup(title, message, isSuccess);
-            await page.ShowPopupAsync(popup);
-            await popup.WaitForDismissAsync();
+            popup = new ListingResultPopup(title, message, isSuccess);
+            popup.Opened += OnOpened;
+            popup.Closed += OnClosed;
+            await shell.ShowPopupAsync(popup, token: presentation.Token);
         }
-        catch
+        catch (Exception ex)
         {
-            await page.DisplayAlertAsync(title, message, isSuccess ? "Back to Listings" : "Close");
+            System.Diagnostics.Debug.WriteLine(ex);
+            if (!popupClosed && !windowDestroying && page.Window == window && shell.CurrentPage == page)
+            {
+                try
+                {
+                    await page.DisplayAlertAsync(title, message, isSuccess ? "OK" : "Close");
+                }
+                catch (Exception alertError)
+                {
+                    System.Diagnostics.Debug.WriteLine(alertError);
+                }
+            }
+        }
+        finally
+        {
+            if (popup is not null)
+            {
+                popup.Opened -= OnOpened;
+                popup.Closed -= OnClosed;
+            }
+            window.Destroying -= OnWindowDestroying;
+        }
+
+        void OnOpened(object? sender, EventArgs e) => presentation.CancelAfter(Timeout.InfiniteTimeSpan);
+
+        void OnClosed(object? sender, EventArgs e)
+        {
+            popupClosed = true;
+            // Toolkit 12.3 can raise Closed without completing ShowPopupAsync after external navigation.
+            presentation.CancelAfter(NavigationTimeout);
+        }
+
+        void OnWindowDestroying(object? sender, EventArgs e)
+        {
+            windowDestroying = true;
+            presentation.Cancel();
         }
     }
 

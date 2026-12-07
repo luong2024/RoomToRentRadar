@@ -503,7 +503,7 @@ public class CreateListingViewModelTests
         await _viewModel.SubmitListingCommand.ExecuteAsync(null);
 
         Assert.That(_viewModel.HasError, Is.True);
-        Assert.That(_viewModel.ErrorMessage, Does.Contain("kiểm tra lại các trường"));
+        Assert.That(_viewModel.ErrorMessage, Does.Contain("fix the highlighted fields"));
         _mockCreateListingService.Verify(s => s.CreateListingAsync(It.IsAny<CreateListingRequest>(), It.IsAny<CancellationToken>()), Times.Never);
     }
 
@@ -519,7 +519,7 @@ public class CreateListingViewModelTests
         await _viewModel.SubmitListingCommand.ExecuteAsync(null);
 
         Assert.That(_viewModel.IsSuccess, Is.True);
-        Assert.That(_viewModel.SuccessMessage, Does.Contain("thành công"));
+        Assert.That(_viewModel.SuccessMessage, Does.Contain("pending approval"));
         Assert.That(_viewModel.HasError, Is.False);
         _mockCreateListingService.Verify(s => s.CreateListingAsync(It.IsAny<CreateListingRequest>(), It.IsAny<CancellationToken>()), Times.Once);
     }
@@ -701,6 +701,103 @@ public class CreateListingViewModelTests
     }
 
     [Test]
+    public async Task SubmitListing_WhenSuccess_HidesSubmittingOverlayBeforeShowingApprovalPopupAndNavigatesOnDismiss()
+    {
+        FillValidFormData();
+        var serviceGate = new TaskCompletionSource<CreateListingResult>(TaskCreationOptions.RunContinuationsAsynchronously);
+        var popupOpened = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var popupGate = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
+        bool? isSubmittingWhenPopupOpened = null;
+        string? popupTitle = null;
+        string? popupMessage = null;
+        var navigatedBack = false;
+
+        _mockCreateListingService
+            .Setup(s => s.CreateListingAsync(It.IsAny<CreateListingRequest>(), It.IsAny<CancellationToken>()))
+            .Returns(serviceGate.Task);
+
+        _viewModel.ResultPopupHandler = (title, message, isSuccess) =>
+        {
+            isSubmittingWhenPopupOpened = _viewModel.IsSubmitting;
+            popupTitle = title;
+            popupMessage = message;
+            Assert.That(isSuccess, Is.True);
+            popupOpened.TrySetResult();
+            return popupGate.Task;
+        };
+        _viewModel.NavigationBackHandler = () =>
+        {
+            navigatedBack = true;
+            return Task.CompletedTask;
+        };
+
+        var submitTask = _viewModel.SubmitListingCommand.ExecuteAsync(null);
+        Assert.That(_viewModel.IsSubmitting, Is.True);
+
+        serviceGate.SetResult(CreateListingResult.Success("listing-123"));
+        await popupOpened.Task.WaitAsync(TimeSpan.FromSeconds(2));
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(isSubmittingWhenPopupOpened, Is.False);
+            Assert.That(_viewModel.IsSubmitting, Is.False);
+            Assert.That(popupTitle, Is.EqualTo("Pending Approval"));
+            Assert.That(popupMessage, Does.Contain("waiting for approval"));
+            Assert.That(navigatedBack, Is.False);
+            Assert.That(_viewModel.CanSubmit, Is.False);
+            Assert.That(_viewModel.ShouldBlockNavigation(), Is.False);
+        });
+
+        popupGate.SetResult(true);
+        await submitTask;
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(navigatedBack, Is.True);
+            Assert.That(_viewModel.CanSubmit, Is.True);
+        });
+    }
+
+    [TestCase(false)]
+    [TestCase(true)]
+    public async Task SubmitListing_WhenServiceFailsOrThrows_HidesSubmittingOverlayBeforeShowingFailurePopup(bool throwsException)
+    {
+        FillValidFormData();
+        bool? isSubmittingWhenPopupOpened = null;
+        bool? popupIsSuccess = null;
+
+        if (throwsException)
+        {
+            _mockCreateListingService
+                .Setup(s => s.CreateListingAsync(It.IsAny<CreateListingRequest>(), It.IsAny<CancellationToken>()))
+                .ThrowsAsync(new InvalidOperationException("Boom"));
+        }
+        else
+        {
+            _mockCreateListingService
+                .Setup(s => s.CreateListingAsync(It.IsAny<CreateListingRequest>(), It.IsAny<CancellationToken>()))
+                .ReturnsAsync(CreateListingResult.Failure("Server error"));
+        }
+
+        _viewModel.ResultPopupHandler = (_, _, isSuccess) =>
+        {
+            isSubmittingWhenPopupOpened = _viewModel.IsSubmitting;
+            popupIsSuccess = isSuccess;
+            return Task.CompletedTask;
+        };
+
+        await _viewModel.SubmitListingCommand.ExecuteAsync(null);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(isSubmittingWhenPopupOpened, Is.False);
+            Assert.That(popupIsSuccess, Is.False);
+            Assert.That(_viewModel.IsSubmitting, Is.False);
+            Assert.That(_viewModel.HasError, Is.True);
+        });
+    }
+
+    [Test]
     public async Task SubmitListing_WhenInvalidOrFailed_ShowsFailurePopupWithoutNavigatingBack()
     {
         var popupResults = new List<bool>();
@@ -772,6 +869,43 @@ public class CreateListingViewModelTests
             Assert.That(_viewModel.CanSubmit, Is.True);
             Assert.That(_viewModel.IsSuccess, Is.True);
         });
+    }
+
+    [Test]
+    public async Task SubmitListing_StopWaitingReleasesNavigationWhenServiceIgnoresCancellation()
+    {
+        FillValidFormData();
+        var serviceGate = new TaskCompletionSource<CreateListingResult>(TaskCreationOptions.RunContinuationsAsynchronously);
+        CancellationToken requestToken = default;
+        _mockCreateListingService
+            .Setup(service => service.CreateListingAsync(It.IsAny<CreateListingRequest>(), It.IsAny<CancellationToken>()))
+            .Returns((CreateListingRequest _, CancellationToken token) =>
+            {
+                requestToken = token;
+                return serviceGate.Task;
+            });
+
+        var submission = _viewModel.SubmitListingCommand.ExecuteAsync(null);
+        _viewModel.CancelSubmissionCommand.Execute(null);
+        try
+        {
+            await submission.WaitAsync(TimeSpan.FromSeconds(2));
+
+            Assert.Multiple(() =>
+            {
+                Assert.That(requestToken.IsCancellationRequested, Is.True);
+                Assert.That(_viewModel.IsSubmitting, Is.False);
+                Assert.That(_viewModel.ShouldBlockNavigation(), Is.False);
+                Assert.That(_viewModel.CanSubmit, Is.True);
+                Assert.That(_viewModel.HasError, Is.True);
+            });
+        }
+        finally
+        {
+            serviceGate.TrySetResult(CreateListingResult.Success("late-result"));
+        }
+
+        Assert.That(_viewModel.IsSuccess, Is.False);
     }
 
     [Test]
