@@ -5,7 +5,9 @@ using RoomToRentRadar.Adapters.Outbound.Persistence.CosmosDb.Context;
 using RoomToRentRadar.Adapters.Outbound.Persistence.CosmosDb.Documents;
 using RoomToRentRadar.Adapters.Outbound.Persistence.CosmosDb.Repositories;
 using RoomToRentRadar.Application.DTOs;
+using RoomToRentRadar.Application.Exceptions;
 using RoomToRentRadar.Application.Ports.Outbound;
+using RoomToRentRadar.Application.UseCases.RoomListings;
 using RoomToRentRadar.Domain.Entities;
 using RoomToRentRadar.Domain.Enums;
 using RoomToRentRadar.Domain.Exceptions;
@@ -460,6 +462,139 @@ public sealed class ListingPublishingAdaptersTests
         });
 
         cacheInvalidator.Verify(c => c.InvalidateCampusAsync("campus-ictu", It.IsAny<CancellationToken>()), Times.Once);
+    }
+
+    [Test]
+    public async Task CosmosRoomPhotoRepository_LegacyUs03PanoramaAndStateWithLegacyImageUrls_MergesOncePreservingUs03IdsAndDeduplicatingUrls()
+    {
+        var repo = new CosmosRoomPhotoRepository(_dbContext);
+        const string roomId = "room-legacy-us03-mixed";
+        var ownerId = Guid.NewGuid();
+        var now = DateTimeOffset.UtcNow;
+
+        // Simulate a pre-T08.7 US03 room that ALREADY has a gallery-state doc (LegacyUrlsMerged = false)
+        // plus 1 panorama and 1 US03 standard photo sharing a URL with Room.ImageUrls.
+        var duplicateUrl = "https://legacy.blob.core.windows.net/listing-images/shared.jpg";
+        await _dbContext.RoomPhotos.CreateItemAsync(new RoomPhotoDocument
+        {
+            Id = $"gallery-state-{roomId}",
+            RoomId = roomId,
+            DocumentType = RoomPhotoDocument.GalleryStateDocumentType,
+            PhotoCount = 2,
+            NextDisplayOrder = 2,
+            CoverPhotoId = "us03-pano-1",
+            StateVersion = 0,
+            MinStandardPhotosRequired = 0,
+            LegacyUrlsMerged = false
+        }, roomId);
+
+        await _dbContext.RoomPhotos.CreateItemAsync(RoomPhotoDocument.FromDomain(
+            RoomPhoto.Create(
+                "us03-pano-1", roomId, "https://r2.test/rooms/us03-pano-1.jpg", "https://r2.test/rooms/us03-pano-1_thumb.jpg",
+                "rooms/us03-pano-1.jpg", "rooms/us03-pano-1_thumb.jpg", "image/jpeg", 2048, 4096, 2048,
+                is360: true, isCover: true, displayOrder: 0, caption: null, uploadedByUserId: ownerId, uploadedAtUtc: now)), roomId);
+
+        await _dbContext.RoomPhotos.CreateItemAsync(RoomPhotoDocument.FromDomain(
+            RoomPhoto.Create(
+                "us03-std-dup", roomId, duplicateUrl, duplicateUrl,
+                "rooms/us03-std-dup.jpg", "rooms/us03-std-dup_thumb.jpg", "image/jpeg", 2048, 1920, 1080,
+                is360: false, isCover: false, displayOrder: 1, caption: null, uploadedByUserId: ownerId, uploadedAtUtc: now)), roomId);
+
+        // Room.ImageUrls contains 3 standard URLs: 1 overlapping duplicateUrl + 2 missing legacy standard URLs.
+        var room = new Room
+        {
+            Id = roomId,
+            LandlordId = ownerId,
+            ImageUrls =
+            [
+                duplicateUrl,
+                "https://legacy.blob.core.windows.net/listing-images/legacy-a.jpg",
+                "https://legacy.blob.core.windows.net/listing-images/legacy-b.jpg"
+            ],
+            ThumbnailUrl = "https://legacy.blob.core.windows.net/listing-images/legacy-a.jpg",
+            CreatedAt = now.UtcDateTime
+        };
+
+        var syncService = new ListingGallerySyncService(
+            new Mock<IRoomRepository>().Object,
+            repo,
+            new Mock<IRoomListingVisibilityWriter>().Object,
+            new Mock<IRoomListingCacheInvalidator>().Object);
+
+        // 1. Read path merges missing legacy URLs without duplicating duplicateUrl or replacing US03 IDs.
+        var effectiveBeforePublish = await syncService.ResolveEffectiveGalleryAsync(room);
+        Assert.Multiple(() =>
+        {
+            Assert.That(effectiveBeforePublish, Has.Count.EqualTo(4));
+            Assert.That(effectiveBeforePublish.Count(p => !p.Is360), Is.EqualTo(3));
+            Assert.That(effectiveBeforePublish.Count(p => p.Is360), Is.EqualTo(1));
+            Assert.That(effectiveBeforePublish.Select(p => p.Id), Does.Contain("us03-pano-1"));
+            Assert.That(effectiveBeforePublish.Select(p => p.Id), Does.Contain("us03-std-dup"));
+            Assert.That(effectiveBeforePublish.Count(p => p.Url == duplicateUrl), Is.EqualTo(1));
+            Assert.That(effectiveBeforePublish.Single(p => p.IsCover).Is360, Is.False);
+        });
+
+        // 2. Publish guard atomically merges the 2 missing legacy photos once, enforces 3 standard photos, and marks LegacyUrlsMerged = true.
+        var legacySeed = syncService.BuildLegacySeedPhotos(room);
+        var publishedSnapshot = await repo.ApplyPublicationGuardAsync(
+            roomId,
+            RoomPhoto.MinStandardPhotosForPublish,
+            legacySeedPhotos: legacySeed);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(publishedSnapshot.LegacyUrlsMerged, Is.True);
+            Assert.That(publishedSnapshot.Photos, Has.Count.EqualTo(4));
+            Assert.That(publishedSnapshot.Photos.Count(p => !p.Is360), Is.EqualTo(3));
+            Assert.That(publishedSnapshot.Photos.Select(p => p.Id), Does.Contain("us03-pano-1"));
+            Assert.That(publishedSnapshot.Photos.Select(p => p.Id), Does.Contain("us03-std-dup"));
+            Assert.That(publishedSnapshot.Photos.Single(p => p.IsCover).Is360, Is.False);
+            Assert.That(publishedSnapshot.Photos.Single(p => p.Id == "us03-pano-1").IsCover, Is.False);
+        });
+
+        // 3. Adding a 4th standard photo then deleting a merged legacy photo must NOT re-seed it (merged strictly once).
+        await repo.AddWithinQuotaAsync(roomId, new RoomPhotoUploadPolicy(LegacySeedPhotos: legacySeed), false,
+            (order, isCover) => CreatePhoto("new-std-4", roomId, order, isCover, is360: false));
+        var legacyAId = RoomPhoto.CreateDeterministicLegacyId("https://legacy.blob.core.windows.net/listing-images/legacy-a.jpg");
+        await repo.MarkPendingDeletionAsync(roomId, legacyAId, RoomPhoto.MinStandardPhotosForPublish, legacySeed);
+        await repo.DeleteAsync(roomId, legacyAId);
+
+        var afterDelete = await syncService.ResolveEffectiveGalleryAsync(room);
+        Assert.Multiple(() =>
+        {
+            Assert.That(afterDelete, Has.Count.EqualTo(4));
+            Assert.That(afterDelete.Select(p => p.Id), Does.Not.Contain(legacyAId));
+        });
+    }
+
+    [Test]
+    public async Task CosmosRoomPhotoRepository_ReplaceGallerySnapshot_WithStaleExpectedStateVersion_Throws409AndPreservesConcurrentUpload()
+    {
+        var repo = new CosmosRoomPhotoRepository(_dbContext);
+        const string roomId = "room-stale-replace";
+
+        var initial = await repo.AddWithinQuotaAsync(roomId, new RoomPhotoUploadPolicy(), true,
+            (order, isCover) => CreatePhoto("std-0", roomId, order, isCover, is360: false));
+        var snapshotBeforeConcurrentUpload = await repo.GetGallerySnapshotAsync(roomId);
+
+        // Concurrent Gallery API upload commits a second photo, advancing StateVersion.
+        var concurrentUpload = await repo.AddWithinQuotaAsync(roomId, new RoomPhotoUploadPolicy(), false,
+            (order, isCover) => CreatePhoto("concurrent-std-1", roomId, order, isCover, is360: false));
+
+        // Stale ReplaceGallerySnapshotAsync built from snapshotBeforeConcurrentUpload must fail with 409 Conflict.
+        Assert.ThrowsAsync<ConcurrencyConflictException>(() =>
+            repo.ReplaceGallerySnapshotAsync(
+                roomId,
+                [initial],
+                minStandardPhotosRequired: 0,
+                expectedStateVersion: snapshotBeforeConcurrentUpload.StateVersion));
+
+        var remaining = await repo.GetByRoomIdAsync(roomId);
+        Assert.Multiple(() =>
+        {
+            Assert.That(remaining, Has.Count.EqualTo(2));
+            Assert.That(remaining.Select(p => p.Id), Does.Contain(concurrentUpload.Id));
+        });
     }
 
     private static void SetupRead(Mock<Container> container, RoomDocument doc)

@@ -4,6 +4,7 @@ using System.Net.Http.Json;
 using System.Text.Json;
 using Microsoft.Extensions.DependencyInjection;
 using RoomToRentRadar.Adapters.Inbound.WebApi.Contracts;
+using RoomToRentRadar.Adapters.Outbound.Persistence.CosmosDb.Documents;
 using RoomToRentRadar.Application.DTOs;
 using RoomToRentRadar.Application.Ports.Outbound;
 using RoomToRentRadar.Domain.Entities;
@@ -464,6 +465,169 @@ public sealed class ListingImagesAndPublishingIntegrationTests
             Assert.That(exploreAfterResubmit!.Items.Select(i => i.Id), Does.Not.Contain(listingId));
             Assert.That(searchAfterResubmit!.Items.Select(i => i.Id), Does.Not.Contain(listingId));
             Assert.That(mapAfterResubmit.Items.Select(i => i.Id), Does.Not.Contain(listingId));
+        });
+    }
+
+    [Test]
+    public async Task ConcurrentMultipartPostWithSameIdempotencyKey_PreservesWinningListingAndGallery()
+    {
+        var landlord = await RegisterAndLoginAsync("LANDLORD");
+        const string idemKey = "http-concurrent-multipart-key-001";
+        var jpeg = CreateTestJpeg(1200, 900);
+
+        HttpRequestMessage BuildMultipartPost()
+        {
+            var form = CreateDraftForm("Concurrent Multipart Listing", "21.5855", "105.8075");
+            // Override publishImmediately=true and attach 3 standard photos
+            var multipart = new MultipartFormDataContent();
+            foreach (var part in form)
+            {
+                var name = part.Headers.ContentDisposition?.Name?.Trim('"');
+                if (string.Equals(name, "publishImmediately", StringComparison.OrdinalIgnoreCase))
+                {
+                    continue;
+                }
+                multipart.Add(part, name!);
+            }
+            multipart.Add(new StringContent("true"), "publishImmediately");
+            for (var i = 0; i < 3; i++)
+            {
+                var bytesContent = new ByteArrayContent(jpeg);
+                bytesContent.Headers.ContentType = new MediaTypeHeaderValue("image/jpeg");
+                multipart.Add(bytesContent, "photos", $"std-{i}.jpg");
+            }
+
+            var req = new HttpRequestMessage(HttpMethod.Post, "/api/v1/landlord/listings") { Content = multipart };
+            req.Headers.Authorization = new AuthenticationHeaderValue("Bearer", landlord.AccessToken);
+            req.Headers.Add("Idempotency-Key", idemKey);
+            return req;
+        }
+
+        using var reqA = BuildMultipartPost();
+        using var reqB = BuildMultipartPost();
+
+        var responses = await Task.WhenAll(_client.SendAsync(reqA), _client.SendAsync(reqB));
+        using var resA = responses[0];
+        using var resB = responses[1];
+
+        var createdResponses = new[] { resA, resB }.Where(r => r.StatusCode == HttpStatusCode.Created).ToList();
+        Assert.That(createdResponses, Has.Count.GreaterThanOrEqualTo(1));
+        foreach (var r in new[] { resA, resB })
+        {
+            Assert.That(r.StatusCode, Is.AnyOf(HttpStatusCode.Created, HttpStatusCode.Conflict));
+        }
+
+        var winningListing = (await createdResponses[0].Content.ReadFromJsonAsync<ListingWriteResponse>())!;
+
+        using var detailReq = new HttpRequestMessage(HttpMethod.Get, $"/api/v1/landlord/listings/{winningListing.ListingId}/detail");
+        detailReq.Headers.Authorization = new AuthenticationHeaderValue("Bearer", landlord.AccessToken);
+        using var detailRes = await _client.SendAsync(detailReq);
+        Assert.That(detailRes.StatusCode, Is.EqualTo(HttpStatusCode.OK));
+        var detail = (await detailRes.Content.ReadFromJsonAsync<LandlordListingDetailResponse>())!;
+
+        using var galleryReq = new HttpRequestMessage(HttpMethod.Get, $"/api/v1/rooms/{winningListing.ListingId}/gallery");
+        galleryReq.Headers.Authorization = new AuthenticationHeaderValue("Bearer", landlord.AccessToken);
+        using var galleryRes = await _client.SendAsync(galleryReq);
+        Assert.That(galleryRes.StatusCode, Is.EqualTo(HttpStatusCode.OK));
+        var gallery = (await galleryRes.Content.ReadFromJsonAsync<RoomGalleryResponse>())!;
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(detail.Images, Has.Count.EqualTo(3));
+            Assert.That(detail.ImageUrls, Has.Count.EqualTo(3));
+            Assert.That(detail.CoverImageId, Is.Not.Null.And.Not.Empty);
+            Assert.That(gallery.Photos, Has.Count.EqualTo(3));
+            Assert.That(gallery.Photos.Count(p => p.IsCover && !p.Is360), Is.EqualTo(1));
+        });
+    }
+
+    [Test]
+    public async Task LegacyListingWithUs03PanoramaAndState_MergesLegacyStandardPhotosAndPublishesSuccessfully()
+    {
+        var landlord = await RegisterAndLoginAsync("LANDLORD");
+        const string roomId = "room-legacy-us03-http-merge";
+        var now = DateTimeOffset.UtcNow;
+
+        // Seed a pre-T08.7 listing with 3 standard photos in Room.ImageUrls
+        var room = new Room
+        {
+            Id = roomId,
+            CampusId = "campus-ictu",
+            LandlordId = landlord.UserId,
+            Title = "Upgraded Legacy Mixed Listing",
+            Description = "Has 3 US08 standard photos and 1 pre-existing US03 panorama",
+            Address = "88 Z115 Street",
+            Price = 2_400_000m,
+            Deposit = 2_400_000m,
+            Area = 24,
+            RoomType = "MiniApartment",
+            Status = DetailRoomStatus.Pending,
+            IsVerified = false,
+            IsPublished = false,
+            ModerationStatus = ModerationStatus.Unpublished,
+            ImageUrls =
+            [
+                "https://legacy-azure.test/legacy-std-1.jpg",
+                "https://legacy-azure.test/legacy-std-2.jpg",
+                "https://legacy-azure.test/legacy-std-3.jpg"
+            ],
+            ThumbnailUrl = "https://legacy-azure.test/legacy-std-1.jpg",
+            CreatedAt = now.UtcDateTime
+        };
+        room.SetLocation(new GeoLocation(21.5855, 105.8075));
+        _factory.RoomRepository.Upsert(room);
+
+        // Seed pre-T08.7 US03 RoomPhotos state (LegacyUrlsMerged = false) + 1 panorama photo
+        await _factory.CosmosDb.RoomPhotos.CreateItemAsync(new RoomPhotoDocument
+        {
+            Id = $"gallery-state-{roomId}",
+            RoomId = roomId,
+            DocumentType = RoomPhotoDocument.GalleryStateDocumentType,
+            PhotoCount = 1,
+            NextDisplayOrder = 1,
+            CoverPhotoId = "us03-pano-legacy",
+            StateVersion = 0,
+            MinStandardPhotosRequired = 0,
+            LegacyUrlsMerged = false
+        }, roomId);
+        await _factory.CosmosDb.RoomPhotos.CreateItemAsync(RoomPhotoDocument.FromDomain(
+            RoomPhoto.Create(
+                "us03-pano-legacy", roomId, "https://r2.test/us03-pano-legacy.jpg", "https://r2.test/us03-pano-legacy_thumb.jpg",
+                "rooms/us03-pano-legacy.jpg", "rooms/us03-pano-legacy_thumb.jpg", "image/jpeg", 2048, 4096, 2048,
+                is360: true, isCover: true, displayOrder: 0, caption: null, uploadedByUserId: landlord.UserId, uploadedAtUtc: now)), roomId);
+
+        // 1. Landlord detail view before publish shows all 4 merged photos (3 legacy Standard + 1 original US03 panorama)
+        using var detailReq = new HttpRequestMessage(HttpMethod.Get, $"/api/v1/landlord/listings/{roomId}/detail");
+        detailReq.Headers.Authorization = new AuthenticationHeaderValue("Bearer", landlord.AccessToken);
+        using var detailRes = await _client.SendAsync(detailReq);
+        Assert.That(detailRes.StatusCode, Is.EqualTo(HttpStatusCode.OK));
+        var detailBefore = (await detailRes.Content.ReadFromJsonAsync<LandlordListingDetailResponse>())!;
+        Assert.That(detailBefore.Images, Has.Count.EqualTo(4));
+        Assert.That(detailBefore.Images!.Select(p => p.Id), Does.Contain("us03-pano-legacy"));
+
+        // 2. Publish succeeds (3 standard photos recognized) and appears on Public Gallery, Explore, Search, and Map
+        using var pubReq = new HttpRequestMessage(HttpMethod.Post, $"/api/v1/landlord/listings/{roomId}/publish");
+        pubReq.Headers.Authorization = new AuthenticationHeaderValue("Bearer", landlord.AccessToken);
+        using var pubRes = await _client.SendAsync(pubReq);
+        Assert.That(pubRes.StatusCode, Is.EqualTo(HttpStatusCode.OK));
+        var published = (await pubRes.Content.ReadFromJsonAsync<ListingWriteResponse>())!;
+
+        var publicGallery = await _client.GetFromJsonAsync<RoomGalleryResponse>($"/api/v1/rooms/{roomId}/gallery");
+        var explore = await _client.GetFromJsonAsync<PagedResult<RoomListingDto>>("/api/v1/rooms?campusId=campus-ictu");
+        var search = await _client.GetFromJsonAsync<SearchRoomsResult>("/api/rooms");
+        var map = await SearchMapAsync(EnclosingIctuPolygon());
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(published.IsPublished, Is.True);
+            Assert.That(published.Images, Has.Count.EqualTo(4));
+            Assert.That(published.ImageUrls, Has.Count.EqualTo(3));
+            Assert.That(published.CoverImageUrl, Is.EqualTo("https://legacy-azure.test/legacy-std-1.jpg"));
+            Assert.That(publicGallery!.Photos, Has.Count.EqualTo(4));
+            Assert.That(publicGallery.Photos.Select(p => p.Id), Does.Contain("us03-pano-legacy"));
+            Assert.That(explore!.Items.Select(i => i.Id), Does.Contain(roomId));
+            Assert.That(search!.Items.Select(i => i.Id), Does.Contain(roomId));
+            Assert.That(map.Items.Select(i => i.Id), Does.Contain(roomId));
         });
     }
 

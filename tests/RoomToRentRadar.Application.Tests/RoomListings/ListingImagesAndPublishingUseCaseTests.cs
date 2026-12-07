@@ -344,6 +344,306 @@ public sealed class ListingImagesAndPublishingUseCaseTests
         });
     }
 
+    [Test]
+    public async Task CreateListing_ConcurrentMultipartPostsWithSameIdempotencyKey_PreservesWinningGalleryAndCleansOnlyLoserBlobs()
+    {
+        var createUseCase = new CreateListingUseCase(
+            _roomRepo, _listingStorage, _catalog,
+            photoRepository: _photoRepo,
+            compressionService: _compression,
+            roomPhotoStorage: _r2Storage,
+            visibilityWriter: _visibilityWriter,
+            cacheInvalidator: _cacheInvalidator,
+            gallerySyncService: _gallerySync);
+
+        // Hold both concurrent requests until both pass the initial GetByIdAsync existence check.
+        var bothPassedRead = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var storeArrived = 0;
+        _listingStorage.OnBeforeStoreAsync = async () =>
+        {
+            if (Interlocked.Increment(ref storeArrived) <= 2)
+            {
+                if (storeArrived == 2) bothPassedRead.TrySetResult();
+                await bothPassedRead.Task.WaitAsync(TimeSpan.FromSeconds(5));
+            }
+        };
+
+        ListingWriteRequest BuildCreateRequest() => new(
+            Title: "Concurrent Idempotent Listing",
+            Address: "123 Z115 Street",
+            MonthlyRentVnd: 2_500_000m,
+            DepositVnd: 2_500_000m,
+            AreaM2: 24,
+            RoomType: "MiniApartment",
+            Description: "Bright room",
+            Photos:
+            [
+                CreateUpload("p1.png"),
+                CreateUpload("p2.png"),
+                CreateUpload("p3.png")
+            ],
+            ImageUrlsToRetain: null,
+            Latitude: 21.5855,
+            Longitude: 105.8075,
+            CampusId: "campus-ictu")
+        {
+            PublishImmediately = true,
+            IdempotencyKey = "idem-concurrent-create-001"
+        };
+
+        var taskA = createUseCase.ExecuteAsync(OwnerId, BuildCreateRequest());
+        var taskB = createUseCase.ExecuteAsync(OwnerId, BuildCreateRequest());
+
+        var outcomes = await Task.WhenAll(
+            taskA.ContinueWith<object>(t => t.IsFaulted ? t.Exception!.InnerException! : t.Result),
+            taskB.ContinueWith<object>(t => t.IsFaulted ? t.Exception!.InnerException! : t.Result));
+
+        var winner = outcomes.OfType<ListingWriteResult>().First();
+        var storedRoom = await _roomRepo.GetByIdAsync(winner.ListingId);
+        var storedGallery = await _photoRepo.GetByRoomIdAsync(winner.ListingId);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(outcomes.OfType<ListingWriteResult>().Count(), Is.GreaterThanOrEqualTo(1));
+            Assert.That(_roomRepo.Count, Is.EqualTo(1));
+            Assert.That(storedRoom, Is.Not.Null);
+            Assert.That(storedRoom!.ImageUrls, Has.Count.EqualTo(3));
+            Assert.That(storedGallery, Has.Count.EqualTo(3));
+            Assert.That(storedGallery.Count(p => p.IsCover && !p.Is360), Is.EqualTo(1));
+            // None of the winning listing's URLs may have been deleted by the losing request's cleanup.
+            foreach (var winningUrl in storedRoom.ImageUrls)
+            {
+                Assert.That(_listingStorage.DeletedUrls, Does.Not.Contain(winningUrl));
+            }
+            // The losing request's 3 redundant blobs must have been cleaned up.
+            Assert.That(_listingStorage.DeletedUrls, Has.Count.EqualTo(3));
+        });
+    }
+
+    [Test]
+    public async Task CreateListing_WhenGallerySnapshotFailsAfterRoomCreate_Throws503WithoutDeletingRoomBlobs()
+    {
+        var createUseCase = new CreateListingUseCase(
+            _roomRepo, _listingStorage, _catalog,
+            photoRepository: _photoRepo,
+            compressionService: _compression,
+            roomPhotoStorage: _r2Storage,
+            visibilityWriter: _visibilityWriter,
+            cacheInvalidator: _cacheInvalidator,
+            gallerySyncService: _gallerySync);
+
+        _photoRepo.ReplaceError = new IOException("Transient RoomPhotos outage");
+
+        var request = new ListingWriteRequest(
+            Title: "Gallery Sync Failure Listing",
+            Address: "123 Z115 Street",
+            MonthlyRentVnd: 2_500_000m,
+            DepositVnd: 2_500_000m,
+            AreaM2: 24,
+            RoomType: "MiniApartment",
+            Description: "Bright room",
+            Photos: [CreateUpload("p1.png"), CreateUpload("p2.png"), CreateUpload("p3.png")],
+            ImageUrlsToRetain: null,
+            Latitude: 21.5855,
+            Longitude: 105.8075,
+            CampusId: "campus-ictu")
+        {
+            PublishImmediately = true
+        };
+
+        var ex = Assert.ThrowsAsync<ListingPublicationSyncException>(() => createUseCase.ExecuteAsync(OwnerId, request));
+        var storedRoom = await _roomRepo.GetByIdAsync(ex!.ListingId);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(storedRoom, Is.Not.Null);
+            Assert.That(storedRoom!.ImageUrls, Has.Count.EqualTo(3));
+            Assert.That(_listingStorage.DeletedUrls, Is.Empty, "Must never delete blobs already referenced by committed Room.");
+        });
+    }
+
+    [Test]
+    public async Task UpdateListing_WhenGalleryReplaceFails_DoesNotMutateRoomAndCleansOnlyNewBlobs()
+    {
+        var room = CreateDraftRoom(withCoordinates: true);
+        room.PublishDirectly(DateTimeOffset.UtcNow);
+        await _roomRepo.CreateAsync(room);
+        SeedStandardPhotos(room.Id, 3);
+        var originalPhotos = (await _photoRepo.GetByRoomIdAsync(room.Id)).ToList();
+        room.ImageUrls = originalPhotos.Select(p => p.Url).ToList();
+        room.CoverImageId = originalPhotos[0].Id;
+        room.ThumbnailUrl = originalPhotos[0].Url;
+        room.GalleryStateVersion = (await _photoRepo.GetGallerySnapshotAsync(room.Id)).StateVersion;
+        await _roomRepo.UpdateAsync(room);
+
+        _photoRepo.ReplaceError = new IOException("Gallery store failed");
+        var updateUseCase = new UpdateListingUseCase(
+            _roomRepo, _listingStorage, _visibilityWriter, _cacheInvalidator, _catalog,
+            _photoRepo, _compression, _r2Storage, _gallerySync);
+
+        var updateReq = BuildUpdateFromRoom(room) with
+        {
+            Title = "Updated Title Should Not Persist",
+            Photos = [CreateUpload("new-4.png")]
+        };
+
+        Assert.ThrowsAsync<IOException>(() => updateUseCase.ExecuteAsync(OwnerId, room.Id, updateReq));
+
+        var after = await _roomRepo.GetByIdAsync(room.Id);
+        var afterGallery = await _photoRepo.GetByRoomIdAsync(room.Id);
+        Assert.Multiple(() =>
+        {
+            Assert.That(after!.Title, Is.EqualTo("Modern ICTU Studio"));
+            Assert.That(after.ImageUrls, Is.EqualTo(originalPhotos.Select(p => p.Url).ToList()));
+            Assert.That(afterGallery, Has.Count.EqualTo(3));
+            Assert.That(_listingStorage.StoredUrls, Has.Count.EqualTo(1));
+            Assert.That(_listingStorage.DeletedUrls, Is.EqualTo(_listingStorage.StoredUrls));
+        });
+    }
+
+    [Test]
+    public async Task UpdateListing_WhenRoomUpdateFailsAndGalleryRollbackAlsoFails_DoesNotDeleteBlobsReferencedByGallery()
+    {
+        var room = CreateDraftRoom(withCoordinates: true);
+        room.PublishDirectly(DateTimeOffset.UtcNow);
+        await _roomRepo.CreateAsync(room);
+        SeedStandardPhotos(room.Id, 3);
+        var originalPhotos = (await _photoRepo.GetByRoomIdAsync(room.Id)).ToList();
+        room.ImageUrls = originalPhotos.Select(p => p.Url).ToList();
+        room.CoverImageId = originalPhotos[0].Id;
+        room.ThumbnailUrl = originalPhotos[0].Url;
+        room.GalleryStateVersion = (await _photoRepo.GetGallerySnapshotAsync(room.Id)).StateVersion;
+        await _roomRepo.UpdateAsync(room);
+
+        // First ReplaceGallerySnapshotAsync succeeds, Room.UpdateAsync fails, and rollback Replace also fails.
+        _roomRepo.UpdateError = new IOException("Transient Room write outage");
+        _photoRepo.OnAfterReplaceSuccess = () => _photoRepo.ReplaceError = new IOException("Gallery rollback unavailable");
+
+        var updateUseCase = new UpdateListingUseCase(
+            _roomRepo, _listingStorage, _visibilityWriter, _cacheInvalidator, _catalog,
+            _photoRepo, _compression, _r2Storage, _gallerySync);
+
+        var updateReq = BuildUpdateFromRoom(room) with { Photos = [CreateUpload("new-4.png")] };
+        Assert.ThrowsAsync<IOException>(() => updateUseCase.ExecuteAsync(OwnerId, room.Id, updateReq));
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(_listingStorage.StoredUrls, Has.Count.EqualTo(1));
+            Assert.That(_listingStorage.DeletedUrls, Is.Empty, "Must never delete blobs still referenced by RoomPhotos when rollback fails.");
+        });
+    }
+
+    [Test]
+    public async Task UpdateListing_WhenGalleryUploadCommitsBetweenReadAndReplace_Throws409AndPreservesConcurrentUpload()
+    {
+        var room = CreateDraftRoom(withCoordinates: true);
+        room.PublishDirectly(DateTimeOffset.UtcNow);
+        await _roomRepo.CreateAsync(room);
+        SeedStandardPhotos(room.Id, 3);
+        var originalPhotos = (await _photoRepo.GetByRoomIdAsync(room.Id)).ToList();
+        room.ImageUrls = originalPhotos.Select(p => p.Url).ToList();
+        room.CoverImageId = originalPhotos[0].Id;
+        room.ThumbnailUrl = originalPhotos[0].Url;
+        room.GalleryStateVersion = (await _photoRepo.GetGallerySnapshotAsync(room.Id)).StateVersion;
+        await _roomRepo.UpdateAsync(room);
+
+        var uploadUseCase = new UploadRoomPhotoUseCase(_roomRepo, _photoRepo, _compression, _r2Storage, gallerySyncService: _gallerySync);
+        var updateUseCase = new UpdateListingUseCase(
+            _roomRepo, _listingStorage, _visibilityWriter, _cacheInvalidator, _catalog,
+            _photoRepo, _compression, _r2Storage, _gallerySync);
+
+        // Inject a completed Gallery API upload right while PUT is uploading its file (after PUT read existingGallery).
+        RoomPhotoDto? concurrentUploadedPhoto = null;
+        _listingStorage.OnBeforeStoreAsync = async () =>
+        {
+            _listingStorage.OnBeforeStoreAsync = null;
+            concurrentUploadedPhoto = await uploadUseCase.ExecuteAsync(
+                new UploadRoomPhotoCommand(room.Id, OwnerId, "concurrent.jpg", "image/jpeg", [0xFF, 0xD8, 0xFF]));
+        };
+
+        var updateReq = BuildUpdateFromRoom(room) with
+        {
+            Title = "Stale PUT Title",
+            Photos = [CreateUpload("put-photo.png")]
+        };
+
+        Assert.ThrowsAsync<ConcurrencyConflictException>(() => updateUseCase.ExecuteAsync(OwnerId, room.Id, updateReq));
+
+        var galleryAfter = await _photoRepo.GetByRoomIdAsync(room.Id);
+        var roomAfter = await _roomRepo.GetByIdAsync(room.Id);
+        Assert.Multiple(() =>
+        {
+            Assert.That(concurrentUploadedPhoto, Is.Not.Null);
+            Assert.That(galleryAfter, Has.Count.EqualTo(4));
+            Assert.That(galleryAfter.Select(p => p.Id), Does.Contain(concurrentUploadedPhoto!.Id));
+            Assert.That(roomAfter!.Title, Is.EqualTo("Modern ICTU Studio"));
+            Assert.That(_listingStorage.DeletedUrls, Is.EqualTo(_listingStorage.StoredUrls));
+        });
+    }
+
+    [Test]
+    public async Task UploadPhoto_RetryWithSameIdempotencyKeyAfterSyncCancellation_CompletesRoomSyncAndPreservesLaterVerification()
+    {
+        var room = CreateDraftRoom(withCoordinates: true);
+        room.PublishDirectly(DateTimeOffset.UtcNow);
+        room.Approve(Guid.NewGuid(), DateTimeOffset.UtcNow);
+        room.GalleryStateVersion = 0;
+        await _roomRepo.CreateAsync(room);
+
+        var uploadUseCase = new UploadRoomPhotoUseCase(_roomRepo, _photoRepo, _compression, _r2Storage, gallerySyncService: _gallerySync);
+        const string uploadKey = "retry-after-sync-cancel-key";
+
+        // First attempt: photo commits to RoomPhotos, then Room sync is cancelled before updating Room.
+        _roomRepo.UpdateError = new OperationCanceledException("Client disconnected during Room sync");
+        Assert.ThrowsAsync<OperationCanceledException>(() => uploadUseCase.ExecuteAsync(
+            new UploadRoomPhotoCommand(room.Id, OwnerId, "photo.jpg", "image/jpeg", [0xFF, 0xD8, 0xFF], ClientUploadId: uploadKey)));
+
+        var staleRoom = await _roomRepo.GetByIdAsync(room.Id);
+        var committedPhotos = await _photoRepo.GetByRoomIdAsync(room.Id);
+        Assert.Multiple(() =>
+        {
+            Assert.That(committedPhotos, Has.Count.EqualTo(1));
+            Assert.That(staleRoom!.GalleryStateVersion, Is.Zero);
+            Assert.That(staleRoom.IsVerified, Is.True);
+            Assert.That(staleRoom.ImageUrls, Is.Empty);
+        });
+
+        // Second attempt with the SAME Idempotency-Key: returns the existing photo AND completes interrupted Room sync.
+        _roomRepo.UpdateError = null;
+        var retriedDto = await uploadUseCase.ExecuteAsync(
+            new UploadRoomPhotoCommand(room.Id, OwnerId, "photo.jpg", "image/jpeg", [0xFF, 0xD8, 0xFF], ClientUploadId: uploadKey));
+
+        var syncedRoom = await _roomRepo.GetByIdAsync(room.Id);
+        var photosAfterRetry = await _photoRepo.GetByRoomIdAsync(room.Id);
+        Assert.Multiple(() =>
+        {
+            Assert.That(photosAfterRetry, Has.Count.EqualTo(1));
+            Assert.That(retriedDto.Id, Is.EqualTo(committedPhotos[0].Id));
+            Assert.That(syncedRoom!.GalleryStateVersion, Is.GreaterThanOrEqualTo(1));
+            Assert.That(syncedRoom.CoverImageId, Is.EqualTo(committedPhotos[0].Id));
+            Assert.That(syncedRoom.ImageUrls, Does.Contain(committedPhotos[0].Url));
+            Assert.That(syncedRoom.IsVerified, Is.False);
+        });
+
+        // Third replay AFTER Admin subsequently approves/verifies the room must NOT clear Admin's newer verification.
+        syncedRoom!.Approve(Guid.NewGuid(), DateTimeOffset.UtcNow);
+        await _roomRepo.UpdateAsync(syncedRoom);
+        var thirdDto = await uploadUseCase.ExecuteAsync(
+            new UploadRoomPhotoCommand(room.Id, OwnerId, "photo.jpg", "image/jpeg", [0xFF, 0xD8, 0xFF], ClientUploadId: uploadKey));
+        var roomAfterThird = await _roomRepo.GetByIdAsync(room.Id);
+        Assert.Multiple(() =>
+        {
+            Assert.That(thirdDto.Id, Is.EqualTo(committedPhotos[0].Id));
+            Assert.That(roomAfterThird!.IsVerified, Is.True);
+        });
+    }
+
+    private static ListingImageUpload CreateUpload(string fileName)
+    {
+        var pngHeader = new byte[] { 0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A, 0x00, 0x00, 0x00, 0x0D };
+        return new ListingImageUpload(() => new MemoryStream(pngHeader), fileName, "image/png", pngHeader.Length);
+    }
+
     private PublishListingUseCase CreatePublishUseCase() =>
         new(_roomRepo, _photoRepo, _gallerySync, _visibilityWriter, _cacheInvalidator);
 
@@ -407,29 +707,102 @@ public sealed class ListingImagesAndPublishingUseCaseTests
     private sealed class InMemoryTestRoomRepository : IRoomRepository
     {
         private readonly Dictionary<string, Room> _rooms = new(StringComparer.Ordinal);
-        public int Count => _rooms.Count;
+        private readonly object _sync = new();
+        public Exception? UpdateError { get; set; }
+        public int Count
+        {
+            get { lock (_sync) return _rooms.Count; }
+        }
 
         public Task<Room> CreateAsync(Room room, CancellationToken cancellationToken = default)
         {
-            room.ConcurrencyToken ??= Guid.NewGuid().ToString("N");
-            _rooms[room.Id] = room;
-            return Task.FromResult(room);
+            lock (_sync)
+            {
+                if (_rooms.ContainsKey(room.Id))
+                {
+                    throw new ConcurrencyConflictException($"A room with id '{room.Id}' already exists.");
+                }
+
+                room.ConcurrencyToken ??= Guid.NewGuid().ToString("N");
+                _rooms[room.Id] = Clone(room);
+                return Task.FromResult(Clone(room));
+            }
         }
 
         public Task UpdateAsync(Room room, GeoLocation? locationUpdate = null, CancellationToken cancellationToken = default)
         {
-            if (locationUpdate is { } loc) room.SetLocation(loc);
-            room.ConcurrencyToken = Guid.NewGuid().ToString("N");
-            room.PendingSyncId = Guid.NewGuid();
-            _rooms[room.Id] = room;
+            if (UpdateError is not null) throw UpdateError;
+            lock (_sync)
+            {
+                if (locationUpdate is { } loc) room.SetLocation(loc);
+                room.ConcurrencyToken = Guid.NewGuid().ToString("N");
+                room.PendingSyncId = Guid.NewGuid();
+                _rooms[room.Id] = Clone(room);
+            }
             return Task.CompletedTask;
         }
 
-        public Task<Room?> GetByIdAsync(string id, CancellationToken cancellationToken = default) =>
-            Task.FromResult(_rooms.GetValueOrDefault(id));
+        public Task<Room?> GetByIdAsync(string id, CancellationToken cancellationToken = default)
+        {
+            lock (_sync) return Task.FromResult(_rooms.TryGetValue(id, out var found) ? Clone(found) : null);
+        }
 
-        public Task<IReadOnlyList<Room>> GetByIdsAsync(IReadOnlyCollection<string> ids, CancellationToken cancellationToken = default) =>
-            Task.FromResult<IReadOnlyList<Room>>(ids.Select(id => _rooms.GetValueOrDefault(id)).Where(r => r is not null).Cast<Room>().ToList());
+        public Task<IReadOnlyList<Room>> GetByIdsAsync(IReadOnlyCollection<string> ids, CancellationToken cancellationToken = default)
+        {
+            lock (_sync)
+            {
+                return Task.FromResult<IReadOnlyList<Room>>(ids
+                    .Select(id => _rooms.TryGetValue(id, out var found) ? Clone(found) : null)
+                    .Where(r => r is not null)
+                    .Cast<Room>()
+                    .ToList());
+            }
+        }
+
+        private static Room Clone(Room source) => new()
+        {
+            Id = source.Id,
+            CampusId = source.CampusId,
+            LandlordId = source.LandlordId,
+            Title = source.Title,
+            Description = source.Description,
+            Price = source.Price,
+            Deposit = source.Deposit,
+            Area = source.Area,
+            Address = source.Address,
+            ThumbnailUrl = source.ThumbnailUrl,
+            CoverImageId = source.CoverImageId,
+            ImageUrls = source.ImageUrls.ToList(),
+            IsVerified = source.IsVerified,
+            IsPublished = source.IsPublished,
+            RequiresAdminApproval = source.RequiresAdminApproval,
+            GalleryStateVersion = source.GalleryStateVersion,
+            Status = source.Status,
+            ModerationStatus = source.ModerationStatus,
+            ModeratedBy = source.ModeratedBy,
+            ModeratedAt = source.ModeratedAt,
+            RejectionReason = source.RejectionReason,
+            RoomType = source.RoomType,
+            Bedrooms = source.Bedrooms,
+            Bathrooms = source.Bathrooms,
+            Amenities = source.Amenities.ToList(),
+            HouseRules = source.HouseRules.ToList(),
+            LandlordPhone = source.LandlordPhone,
+            ConcurrencyToken = source.ConcurrencyToken,
+            PendingSyncId = source.PendingSyncId,
+            LastUpdatedDate = source.LastUpdatedDate,
+            Latitude = source.Latitude,
+            Longitude = source.Longitude,
+            AvailableRoomCount = source.AvailableRoomCount,
+            MaxOccupants = source.MaxOccupants,
+            AvailableFrom = source.AvailableFrom,
+            RentalFees = source.RentalFees,
+            AdministrativeAddress = source.AdministrativeAddress,
+            ContactInformation = source.ContactInformation,
+            Facilities = source.Facilities,
+            RentalRules = source.RentalRules,
+            CreatedAt = source.CreatedAt
+        };
 
         public Task<bool> AssignLandlordAsync(string roomId, Guid landlordId, CancellationToken cancellationToken = default) =>
             Task.FromResult(false);
@@ -437,8 +810,13 @@ public sealed class ListingImagesAndPublishingUseCaseTests
         public Task<IReadOnlyList<Room>> GetSimilarRoomsAsync(string roomId, decimal price, double area, CancellationToken cancellationToken = default) =>
             Task.FromResult<IReadOnlyList<Room>>([]);
 
-        public Task<(IReadOnlyList<Room> Items, int TotalCount)> SearchAsync(SearchRoomsQuery query, CancellationToken ct = default) =>
-            Task.FromResult<(IReadOnlyList<Room>, int)>((_rooms.Values.Where(r => r.IsDisplayable).ToList(), _rooms.Values.Count(r => r.IsDisplayable)));
+        public Task<(IReadOnlyList<Room> Items, int TotalCount)> SearchAsync(SearchRoomsQuery query, CancellationToken ct = default)
+        {
+            lock (_sync)
+            {
+                return Task.FromResult<(IReadOnlyList<Room>, int)>((_rooms.Values.Where(r => r.IsDisplayable).ToList(), _rooms.Values.Count(r => r.IsDisplayable)));
+            }
+        }
     }
 
     private sealed class InMemoryTestPhotoRepository : IRoomPhotoRepository
@@ -446,21 +824,48 @@ public sealed class ListingImagesAndPublishingUseCaseTests
         private readonly List<RoomPhoto> _photos = [];
         private readonly Dictionary<string, long> _versions = new(StringComparer.Ordinal);
         private readonly Dictionary<string, int> _minStd = new(StringComparer.Ordinal);
+        private readonly Dictionary<(string RoomId, string ClientUploadId), string> _clientUploadIds = new();
+        private readonly object _sync = new();
+
+        public Exception? ReplaceError { get; set; }
+        public Action? OnAfterReplaceSuccess { get; set; }
 
         public void Seed(RoomPhoto photo)
         {
-            _photos.Add(photo);
-            _versions[photo.RoomId] = _versions.GetValueOrDefault(photo.RoomId) + 1;
+            lock (_sync)
+            {
+                _photos.Add(photo);
+                _versions[photo.RoomId] = _versions.GetValueOrDefault(photo.RoomId) + 1;
+            }
         }
 
-        public Task<IReadOnlyList<RoomPhoto>> GetByRoomIdAsync(string roomId, CancellationToken cancellationToken = default) =>
-            Task.FromResult<IReadOnlyList<RoomPhoto>>(_photos.Where(p => p.RoomId == roomId).OrderBy(p => p.DisplayOrder).ToList());
+        public Task<IReadOnlyList<RoomPhoto>> GetByRoomIdAsync(string roomId, CancellationToken cancellationToken = default)
+        {
+            lock (_sync) return Task.FromResult<IReadOnlyList<RoomPhoto>>(_photos.Where(p => p.RoomId == roomId).OrderBy(p => p.DisplayOrder).ToList());
+        }
 
-        public Task<RoomPhoto?> GetByIdAsync(string roomId, string photoId, CancellationToken cancellationToken = default) =>
-            Task.FromResult(_photos.FirstOrDefault(p => p.RoomId == roomId && p.Id == photoId));
+        public Task<RoomPhoto?> GetByIdAsync(string roomId, string photoId, CancellationToken cancellationToken = default)
+        {
+            lock (_sync) return Task.FromResult(_photos.FirstOrDefault(p => p.RoomId == roomId && p.Id == photoId));
+        }
 
-        public Task<int> CountByRoomIdAsync(string roomId, CancellationToken cancellationToken = default) =>
-            Task.FromResult(_photos.Count(p => p.RoomId == roomId));
+        public Task<int> CountByRoomIdAsync(string roomId, CancellationToken cancellationToken = default)
+        {
+            lock (_sync) return Task.FromResult(_photos.Count(p => p.RoomId == roomId));
+        }
+
+        public Task<RoomPhoto?> FindByClientUploadIdAsync(string roomId, string clientUploadId, CancellationToken cancellationToken = default)
+        {
+            lock (_sync)
+            {
+                if (_clientUploadIds.TryGetValue((roomId, clientUploadId), out var photoId))
+                {
+                    return Task.FromResult(_photos.FirstOrDefault(p => p.RoomId == roomId && p.Id == photoId));
+                }
+
+                return Task.FromResult<RoomPhoto?>(null);
+            }
+        }
 
         public Task AddAsync(RoomPhoto photo, CancellationToken cancellationToken = default)
         {
@@ -473,21 +878,36 @@ public sealed class ListingImagesAndPublishingUseCaseTests
 
         public Task<RoomPhoto> AddWithinQuotaAsync(string roomId, RoomPhotoUploadPolicy policy, bool requestCover, Func<int, bool, RoomPhoto> photoFactory, CancellationToken cancellationToken = default)
         {
-            SeedLegacyIfEmpty(roomId, policy.LegacySeedPhotos);
-            var existing = _photos.Where(p => p.RoomId == roomId).ToList();
-            if (existing.Count >= policy.MaxTotalPhotos) throw new RoomPhotoQuotaExceededException("Quota exceeded.");
-            var nextOrder = existing.Count == 0 ? 0 : existing.Max(p => p.DisplayOrder) + 1;
-            var probe = photoFactory(nextOrder, false);
-            if (probe.Is360 && requestCover) throw new InvalidRoomPhotoException("360 cannot be cover.");
-            if (probe.Is360 && existing.Count(p => p.Is360) >= policy.Max360Photos) throw new RoomPhotoQuotaExceededException("360 quota exceeded.");
-            var isCover = !probe.Is360 && (requestCover || !existing.Any(p => p.IsCover && !p.Is360));
-            var created = isCover ? photoFactory(nextOrder, true) : probe;
-            if (isCover)
+            lock (_sync)
             {
-                foreach (var p in existing.Where(p => p.IsCover)) p.SetAsCover(false);
+                if (!string.IsNullOrWhiteSpace(policy.ClientUploadId) &&
+                    _clientUploadIds.TryGetValue((roomId, policy.ClientUploadId.Trim()), out var dupId))
+                {
+                    var dup = _photos.FirstOrDefault(p => p.RoomId == roomId && p.Id == dupId);
+                    if (dup is not null) return Task.FromResult(dup);
+                }
+
+                SeedLegacyIfEmpty(roomId, policy.LegacySeedPhotos);
+                var existing = _photos.Where(p => p.RoomId == roomId).ToList();
+                if (existing.Count >= policy.MaxTotalPhotos) throw new RoomPhotoQuotaExceededException("Quota exceeded.");
+                var nextOrder = existing.Count == 0 ? 0 : existing.Max(p => p.DisplayOrder) + 1;
+                var probe = photoFactory(nextOrder, false);
+                if (probe.Is360 && requestCover) throw new InvalidRoomPhotoException("360 cannot be cover.");
+                if (probe.Is360 && existing.Count(p => p.Is360) >= policy.Max360Photos) throw new RoomPhotoQuotaExceededException("360 quota exceeded.");
+                var isCover = !probe.Is360 && (requestCover || !existing.Any(p => p.IsCover && !p.Is360));
+                var created = isCover ? photoFactory(nextOrder, true) : probe;
+                if (isCover)
+                {
+                    foreach (var p in existing.Where(p => p.IsCover)) p.SetAsCover(false);
+                }
+                _photos.Add(created);
+                _versions[roomId] = _versions.GetValueOrDefault(roomId) + 1;
+                if (!string.IsNullOrWhiteSpace(policy.ClientUploadId))
+                {
+                    _clientUploadIds[(roomId, policy.ClientUploadId.Trim())] = created.Id;
+                }
+                return Task.FromResult(created);
             }
-            Seed(created);
-            return Task.FromResult(created);
         }
 
         public Task<IReadOnlyList<RoomPhoto>> ReorderAsync(string roomId, IReadOnlyList<string> orderedPhotoIds, string? coverPhotoId, CancellationToken cancellationToken = default) =>
@@ -495,16 +915,19 @@ public sealed class ListingImagesAndPublishingUseCaseTests
 
         public Task<IReadOnlyList<RoomPhoto>> ReorderAsync(string roomId, IReadOnlyList<string> orderedPhotoIds, string? coverPhotoId, IReadOnlyList<RoomPhoto>? legacySeedPhotos, CancellationToken cancellationToken = default)
         {
-            SeedLegacyIfEmpty(roomId, legacySeedPhotos);
-            var existing = _photos.Where(p => p.RoomId == roomId).OrderBy(p => p.DisplayOrder).ToList();
-            if (!string.IsNullOrWhiteSpace(coverPhotoId))
+            lock (_sync)
             {
-                var target = existing.FirstOrDefault(p => p.Id == coverPhotoId) ?? throw new RoomPhotoNotFoundException("Not found.");
-                if (target.Is360) throw new InvalidRoomPhotoException("360 cannot be cover.");
-                foreach (var p in existing) p.SetAsCover(p.Id == coverPhotoId);
+                SeedLegacyIfEmpty(roomId, legacySeedPhotos);
+                var existing = _photos.Where(p => p.RoomId == roomId).OrderBy(p => p.DisplayOrder).ToList();
+                if (!string.IsNullOrWhiteSpace(coverPhotoId))
+                {
+                    var target = existing.FirstOrDefault(p => p.Id == coverPhotoId) ?? throw new RoomPhotoNotFoundException("Not found.");
+                    if (target.Is360) throw new InvalidRoomPhotoException("360 cannot be cover.");
+                    foreach (var p in existing) p.SetAsCover(p.Id == coverPhotoId);
+                }
+                _versions[roomId] = _versions.GetValueOrDefault(roomId) + 1;
+                return Task.FromResult<IReadOnlyList<RoomPhoto>>(existing);
             }
-            _versions[roomId] = _versions.GetValueOrDefault(roomId) + 1;
-            return Task.FromResult<IReadOnlyList<RoomPhoto>>(existing);
         }
 
         public Task<RoomPhoto?> MarkPendingDeletionAsync(string roomId, string photoId, CancellationToken cancellationToken = default) =>
@@ -512,19 +935,22 @@ public sealed class ListingImagesAndPublishingUseCaseTests
 
         public Task<RoomPhoto?> MarkPendingDeletionAsync(string roomId, string photoId, int minStandardPhotosRequired, IReadOnlyList<RoomPhoto>? legacySeedPhotos = null, CancellationToken cancellationToken = default)
         {
-            SeedLegacyIfEmpty(roomId, legacySeedPhotos);
-            var target = _photos.FirstOrDefault(p => p.RoomId == roomId && p.Id == photoId);
-            if (target is null) return Task.FromResult<RoomPhoto?>(null);
-            var remaining = _photos.Where(p => p.RoomId == roomId && p.Id != photoId).ToList();
-            var minRequired = Math.Max(_minStd.GetValueOrDefault(roomId), minStandardPhotosRequired);
-            if (!target.Is360 && minRequired > 0 && remaining.Count(p => !p.Is360) < minRequired)
+            lock (_sync)
             {
-                throw new InvalidRoomPhotoException($"At least {minRequired} standard photos required.");
+                SeedLegacyIfEmpty(roomId, legacySeedPhotos);
+                var target = _photos.FirstOrDefault(p => p.RoomId == roomId && p.Id == photoId);
+                if (target is null) return Task.FromResult<RoomPhoto?>(null);
+                var remaining = _photos.Where(p => p.RoomId == roomId && p.Id != photoId).ToList();
+                var minRequired = Math.Max(_minStd.GetValueOrDefault(roomId), minStandardPhotosRequired);
+                if (!target.Is360 && minRequired > 0 && remaining.Count(p => !p.Is360) < minRequired)
+                {
+                    throw new InvalidRoomPhotoException($"At least {minRequired} standard photos required.");
+                }
+                _photos.Remove(target);
+                if (target.IsCover) remaining.FirstOrDefault(p => !p.Is360)?.SetAsCover(true);
+                _versions[roomId] = _versions.GetValueOrDefault(roomId) + 1;
+                return Task.FromResult<RoomPhoto?>(target);
             }
-            _photos.Remove(target);
-            if (target.IsCover) remaining.FirstOrDefault(p => !p.Is360)?.SetAsCover(true);
-            _versions[roomId] = _versions.GetValueOrDefault(roomId) + 1;
-            return Task.FromResult<RoomPhoto?>(target);
         }
 
         public Task<IReadOnlyList<RoomPhoto>> GetPendingDeletionAsync(string roomId, CancellationToken cancellationToken = default) =>
@@ -534,42 +960,66 @@ public sealed class ListingImagesAndPublishingUseCaseTests
 
         public Task DeleteAsync(string roomId, string photoId, CancellationToken cancellationToken = default)
         {
-            _photos.RemoveAll(p => p.RoomId == roomId && p.Id == photoId);
+            lock (_sync) _photos.RemoveAll(p => p.RoomId == roomId && p.Id == photoId);
             return Task.CompletedTask;
         }
 
-        public Task<GallerySnapshot> GetGallerySnapshotAsync(string roomId, CancellationToken cancellationToken = default) =>
-            Task.FromResult(new GallerySnapshot(
-                _photos.Where(p => p.RoomId == roomId).OrderBy(p => p.DisplayOrder).ToList(),
-                _versions.GetValueOrDefault(roomId),
-                _minStd.GetValueOrDefault(roomId)));
+        public Task<GallerySnapshot> GetGallerySnapshotAsync(string roomId, CancellationToken cancellationToken = default)
+        {
+            lock (_sync)
+            {
+                return Task.FromResult(new GallerySnapshot(
+                    _photos.Where(p => p.RoomId == roomId).OrderBy(p => p.DisplayOrder).ToList(),
+                    _versions.GetValueOrDefault(roomId),
+                    _minStd.GetValueOrDefault(roomId),
+                    LegacyUrlsMerged: _versions.ContainsKey(roomId)));
+            }
+        }
 
         public Task<GallerySnapshot> ApplyPublicationGuardAsync(string roomId, int minStandardPhotosRequired, IReadOnlyList<RoomPhoto>? legacySeedPhotos = null, string? requestedCoverPhotoId = null, CancellationToken cancellationToken = default)
         {
-            SeedLegacyIfEmpty(roomId, legacySeedPhotos);
-            var existing = _photos.Where(p => p.RoomId == roomId).OrderBy(p => p.DisplayOrder).ToList();
-            if (minStandardPhotosRequired > 0 && existing.Count(p => !p.Is360) < minStandardPhotosRequired)
+            lock (_sync)
             {
-                throw new InvalidRoomPhotoException($"At least {minStandardPhotosRequired} standard photos are required.");
+                SeedLegacyIfEmpty(roomId, legacySeedPhotos);
+                var existing = _photos.Where(p => p.RoomId == roomId).OrderBy(p => p.DisplayOrder).ToList();
+                if (minStandardPhotosRequired > 0 && existing.Count(p => !p.Is360) < minStandardPhotosRequired)
+                {
+                    throw new InvalidRoomPhotoException($"At least {minStandardPhotosRequired} standard photos are required.");
+                }
+                if (!string.IsNullOrWhiteSpace(requestedCoverPhotoId))
+                {
+                    var target = existing.FirstOrDefault(p => p.Id == requestedCoverPhotoId) ?? throw new RoomPhotoNotFoundException("Not found.");
+                    if (target.Is360) throw new InvalidRoomPhotoException("360 cannot be cover.");
+                    foreach (var p in existing) p.SetAsCover(p.Id == requestedCoverPhotoId);
+                }
+                _minStd[roomId] = minStandardPhotosRequired;
+                _versions[roomId] = _versions.GetValueOrDefault(roomId) + 1;
+                return Task.FromResult(new GallerySnapshot(existing, _versions[roomId], minStandardPhotosRequired, LegacyUrlsMerged: true));
             }
-            if (!string.IsNullOrWhiteSpace(requestedCoverPhotoId))
-            {
-                var target = existing.FirstOrDefault(p => p.Id == requestedCoverPhotoId) ?? throw new RoomPhotoNotFoundException("Not found.");
-                if (target.Is360) throw new InvalidRoomPhotoException("360 cannot be cover.");
-                foreach (var p in existing) p.SetAsCover(p.Id == requestedCoverPhotoId);
-            }
-            _minStd[roomId] = minStandardPhotosRequired;
-            _versions[roomId] = _versions.GetValueOrDefault(roomId) + 1;
-            return Task.FromResult(new GallerySnapshot(existing, _versions[roomId], minStandardPhotosRequired));
         }
 
-        public Task<GallerySnapshot> ReplaceGallerySnapshotAsync(string roomId, IReadOnlyList<RoomPhoto> photos, int minStandardPhotosRequired, CancellationToken cancellationToken = default)
+        public Task<GallerySnapshot> ReplaceGallerySnapshotAsync(string roomId, IReadOnlyList<RoomPhoto> photos, int minStandardPhotosRequired, CancellationToken cancellationToken = default) =>
+            ReplaceGallerySnapshotAsync(roomId, photos, minStandardPhotosRequired, expectedStateVersion: null, cancellationToken);
+
+        public Task<GallerySnapshot> ReplaceGallerySnapshotAsync(string roomId, IReadOnlyList<RoomPhoto> photos, int minStandardPhotosRequired, long? expectedStateVersion, CancellationToken cancellationToken = default)
         {
-            _photos.RemoveAll(p => p.RoomId == roomId);
-            _photos.AddRange(photos);
-            _minStd[roomId] = minStandardPhotosRequired;
-            _versions[roomId] = _versions.GetValueOrDefault(roomId) + 1;
-            return Task.FromResult(new GallerySnapshot(photos, _versions[roomId], minStandardPhotosRequired));
+            if (ReplaceError is not null) throw ReplaceError;
+            GallerySnapshot result;
+            lock (_sync)
+            {
+                var currentVersion = _versions.GetValueOrDefault(roomId);
+                if (expectedStateVersion.HasValue && currentVersion != expectedStateVersion.Value)
+                {
+                    throw new ConcurrencyConflictException($"Gallery version conflict: expected {expectedStateVersion.Value}, actual {currentVersion}.");
+                }
+                _photos.RemoveAll(p => p.RoomId == roomId);
+                _photos.AddRange(photos);
+                _minStd[roomId] = minStandardPhotosRequired;
+                _versions[roomId] = currentVersion + 1;
+                result = new GallerySnapshot(photos, _versions[roomId], minStandardPhotosRequired, LegacyUrlsMerged: true);
+            }
+            OnAfterReplaceSuccess?.Invoke();
+            return Task.FromResult(result);
         }
 
         private void SeedLegacyIfEmpty(string roomId, IReadOnlyList<RoomPhoto>? legacySeed)
@@ -584,22 +1034,26 @@ public sealed class ListingImagesAndPublishingUseCaseTests
 
     private sealed class TestListingImageStorage : IListingImageStorageService
     {
+        private readonly object _sync = new();
         public List<string> StoredUrls { get; } = [];
         public List<string> DeletedUrls { get; } = [];
+        public Func<Task>? OnBeforeStoreAsync { get; set; }
 
         public bool OwnsUrl(string imageUrl) =>
             imageUrl.StartsWith("https://listing-images.test/", StringComparison.Ordinal);
 
-        public Task<string> StoreAsync(Guid ownerId, string listingId, Stream content, string fileName, string contentType, long length, CancellationToken cancellationToken = default)
+        public async Task<string> StoreAsync(Guid ownerId, string listingId, Stream content, string fileName, string contentType, long length, CancellationToken cancellationToken = default)
         {
+            var hook = OnBeforeStoreAsync;
+            if (hook is not null) await hook();
             var url = $"https://listing-images.test/{ownerId:D}/{listingId}/{Guid.NewGuid():N}.png";
-            StoredUrls.Add(url);
-            return Task.FromResult(url);
+            lock (_sync) StoredUrls.Add(url);
+            return url;
         }
 
         public Task DeleteAsync(string imageUrl, CancellationToken cancellationToken = default)
         {
-            DeletedUrls.Add(imageUrl);
+            lock (_sync) DeletedUrls.Add(imageUrl);
             return Task.CompletedTask;
         }
     }
