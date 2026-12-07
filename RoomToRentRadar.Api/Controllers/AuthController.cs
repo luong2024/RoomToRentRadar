@@ -14,7 +14,7 @@ public sealed class AuthController : ControllerBase
 {
     private readonly IRegisterUserUseCase _registerUserUseCase;
     private readonly ILoginUserUseCase _loginUserUseCase;
-    private readonly ILoginWithIctuSsoUseCase _loginWithIctuSsoUseCase;
+    private readonly ILoginWithGoogleUseCase _loginWithGoogleUseCase;
     private readonly IRefreshTokenUseCase _refreshTokenUseCase;
     private readonly IRevokeTokenUseCase _revokeTokenUseCase;
     private readonly IGetCurrentUserProfileUseCase _getCurrentUserProfileUseCase;
@@ -23,7 +23,7 @@ public sealed class AuthController : ControllerBase
     public AuthController(
         IRegisterUserUseCase registerUserUseCase,
         ILoginUserUseCase loginUserUseCase,
-        ILoginWithIctuSsoUseCase loginWithIctuSsoUseCase,
+        ILoginWithGoogleUseCase loginWithGoogleUseCase,
         IRefreshTokenUseCase refreshTokenUseCase,
         IRevokeTokenUseCase revokeTokenUseCase,
         IGetCurrentUserProfileUseCase getCurrentUserProfileUseCase,
@@ -31,7 +31,7 @@ public sealed class AuthController : ControllerBase
     {
         _registerUserUseCase = registerUserUseCase;
         _loginUserUseCase = loginUserUseCase;
-        _loginWithIctuSsoUseCase = loginWithIctuSsoUseCase;
+        _loginWithGoogleUseCase = loginWithGoogleUseCase;
         _refreshTokenUseCase = refreshTokenUseCase;
         _revokeTokenUseCase = revokeTokenUseCase;
         _getCurrentUserProfileUseCase = getCurrentUserProfileUseCase;
@@ -66,17 +66,22 @@ public sealed class AuthController : ControllerBase
         return Ok(result);
     }
 
-    [HttpPost("sso/ictu")]
+    [HttpPost("google")]
     [AllowAnonymous]
-    [ProducesResponseType(typeof(AuthTokensDto), StatusCodes.Status200OK)]
+    [ProducesResponseType(typeof(GoogleLoginResultDto), StatusCodes.Status200OK)]
+    [ProducesResponseType(typeof(GoogleLoginResultDto), StatusCodes.Status201Created)]
     [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status400BadRequest)]
     [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status401Unauthorized)]
-    public async Task<ActionResult<AuthTokensDto>> LoginWithIctuSso(
-        [FromBody] IctuSsoLoginRequest request,
+    [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status403Forbidden)]
+    public async Task<ActionResult<GoogleLoginResultDto>> LoginWithGoogle(
+        [FromBody] GoogleLoginRequest request,
         CancellationToken ct)
     {
-        var result = await _loginWithIctuSsoUseCase.ExecuteAsync(request, ct);
-        return Ok(result);
+        var result = await _loginWithGoogleUseCase.ExecuteAsync(request, ct);
+        var isNewRegistrationCompletion = !result.RequiresRegistration && !string.IsNullOrWhiteSpace(request.Role);
+        return isNewRegistrationCompletion
+            ? CreatedAtAction(nameof(GetMe), new { }, result)
+            : Ok(result);
     }
 
     [HttpPost("refresh")]
@@ -134,4 +139,3 @@ public sealed class AuthController : ControllerBase
         return Ok(profile);
     }
 }
-
