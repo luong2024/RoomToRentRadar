@@ -90,6 +90,16 @@ public sealed record UpdateSavedSearchAlertRuleRequestModel(
     [property: JsonPropertyName("status")] SavedSearchAlertStatusModel? Status = null,
     [property: JsonPropertyName("dailyLimit")] int? DailyLimit = null);
 
+public sealed record CreateSavedSearchRequestModel(
+    [property: JsonPropertyName("name")] string Name,
+    [property: JsonPropertyName("criteria")] SavedSearchCriteriaModel Criteria,
+    [property: JsonPropertyName("alertEnabled")] bool AlertEnabled = true,
+    [property: JsonPropertyName("dailyLimit")] int DailyLimit = 3);
+
+public sealed record UpdateSavedSearchRequestModel(
+    [property: JsonPropertyName("name")] string Name,
+    [property: JsonPropertyName("criteria")] SavedSearchCriteriaModel Criteria);
+
 public sealed record UserNotificationSettingsModel(
     [property: JsonPropertyName("pushEnabled")] bool PushEnabled,
     [property: JsonPropertyName("activeDeviceCount")] int ActiveDeviceCount,

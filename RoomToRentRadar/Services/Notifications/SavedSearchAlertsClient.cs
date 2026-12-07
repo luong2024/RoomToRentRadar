@@ -28,6 +28,40 @@ public sealed class SavedSearchAlertsClient : ISavedSearchAlertsClient
         return result?.Items ?? Array.Empty<SavedSearchModel>();
     }
 
+    public async Task<SavedSearchModel> CreateSavedSearchAsync(
+        CreateSavedSearchRequestModel request,
+        CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(request);
+
+        var created = await _apiClient.PostAsync<CreateSavedSearchRequestModel, SavedSearchModel>(
+            BaseEndpoint,
+            request,
+            cancellationToken);
+
+        return created ?? throw new InvalidOperationException("The server returned an empty saved search response.");
+    }
+
+    public async Task<SavedSearchModel> UpdateSavedSearchAsync(
+        Guid savedSearchId,
+        UpdateSavedSearchRequestModel request,
+        CancellationToken cancellationToken = default)
+    {
+        if (savedSearchId == Guid.Empty)
+        {
+            throw new ArgumentException("SavedSearchId cannot be empty.", nameof(savedSearchId));
+        }
+
+        ArgumentNullException.ThrowIfNull(request);
+
+        var updated = await _apiClient.PutAsync<UpdateSavedSearchRequestModel, SavedSearchModel>(
+            $"{BaseEndpoint}/{savedSearchId:D}",
+            request,
+            cancellationToken);
+
+        return updated ?? throw new InvalidOperationException("The server returned an empty saved search update response.");
+    }
+
     public async Task<SavedSearchModel> UpdateAlertRuleAsync(
         Guid savedSearchId,
         SavedSearchAlertStatusModel? status = null,

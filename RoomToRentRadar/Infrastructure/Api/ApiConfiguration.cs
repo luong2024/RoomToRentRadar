@@ -61,11 +61,6 @@ public static class ApiConfiguration
             return new Uri(androidUrl);
         }
 
-        if (DeviceInfo.Platform == DevicePlatform.iOS && DeviceInfo.DeviceType == DeviceType.Physical)
-        {
-            return new Uri("http://172.20.10.3:49966/");
-        }
-
         return new Uri(DefaultLocalDevUrl);
 #else
         return new Uri(ProductionApiUrl);

@@ -123,7 +123,7 @@ internal sealed class SavedMapAreaActions(
 
             await action(new SavedAreaSession(user.Id, epoch));
         }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or JsonException or InvalidDataException)
+        catch (Exception ex) when (ex is HttpRequestException or IOException or UnauthorizedAccessException or JsonException or InvalidDataException or InvalidOperationException)
         {
             await page.DisplayAlertAsync("Saved areas", "Couldn’t complete the action. Try again.", "OK");
         }
