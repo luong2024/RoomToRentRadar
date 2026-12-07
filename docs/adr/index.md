@@ -19,8 +19,8 @@ File naming: `adr-<NNN>-<kebab-case-title>.md` (the number is a permanent ID, no
 | [ADR-003](adr-003-client-server-communication.md) | Client ↔ server: REST/JSON via typed client gateways; client does not host the Application layer | Accepted | 2026-11-11 |
 | [ADR-004](adr-004-client-offline-cache.md) | On-device SQLite cache with cache-then-network | Accepted | 2026-11-11 |
 | [ADR-005](adr-005-authentication-and-session.md) | JWT + rotating refresh tokens, ICTU SSO via OIDC | Accepted | 2026-11-10 |
-| [ADR-006](adr-006-maps-and-spatial-search.md) | .NET MAUI Maps (native Google/Apple) + in-process spatial filtering | Accepted | 2026-11-11 |
-| [ADR-007](adr-007-routing-and-travel-time.md) | OpenRouteService for travel time, cached, with straight-line fallback | Accepted | 2026-11-11 |
+| [ADR-006](adr-006-maps-and-spatial-search.md) | Mapsui with OpenStreetMap tiles + in-process spatial filtering | Accepted (revised) | 2026-11-29 |
+| [ADR-007](adr-007-routing-and-travel-time.md) | OpenRouteService for travel time, cached, with straight-line fallback; in-app directions | Accepted (revised) | 2026-11-29 |
 | [ADR-008](adr-008-media-storage-and-360-viewer.md) | Photo storage behind a port, SkiaSharp renditions, Pannellum 360° viewer | Accepted | 2026-11-11 |
 | [ADR-009](adr-009-in-app-chat.md) | In-app chat: HTTP send + SignalR receive + FCM offline | Accepted | 2026-11-11 |
 | [ADR-010](adr-010-push-notifications-and-alerts.md) | Firebase Cloud Messaging + in-process alert matcher | Accepted | 2026-11-11 |

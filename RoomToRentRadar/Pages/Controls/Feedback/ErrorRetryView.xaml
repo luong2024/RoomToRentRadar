@@ -50,7 +50,7 @@
 
             <!-- Retry Button -->
             <common:RadaButton Text="{Binding Source={x:Reference RootErrorView}, Path=RetryText}"
-                               Variant="Outline"
+                               Variant="Primary"
                                ButtonHeight="48"
                                Command="{Binding Source={x:Reference RootErrorView}, Path=RetryCommand}"
                                HorizontalOptions="Center"
@@ -95,7 +95,7 @@
 
                 <common:RadaButton Grid.Column="2"
                                    Text="{Binding Source={x:Reference RootErrorView}, Path=RetryText}"
-                                   Variant="Outline"
+                                   Variant="Primary"
                                    ButtonHeight="48"
                                    Command="{Binding Source={x:Reference RootErrorView}, Path=RetryCommand}"
                                    VerticalOptions="Center" />

@@ -23,7 +23,7 @@ flowchart LR
   Landlord([Landlord]) -->|uses| App
   Admin([Admin]) -->|uses| App
   App -->|HTTPS REST + SignalR| API[RoomToRentRadar API<br/>ASP.NET Core 10]
-  App -->|tiles/SDK| Maps[Google Maps SDK / Apple MapKit]
+  App -->|map tiles| Tiles[OpenStreetMap tile server]
   App -->|OIDC login| SSO[ICTU SSO<br/>Google OIDC, domain ictu.edu.vn]
   API -->|push| FCM[Firebase Cloud Messaging]
   FCM -->|notifications| App
@@ -35,10 +35,10 @@ flowchart LR
 
 | Container | Technology | Responsibility |
 |---|---|---|
-| Mobile app | .NET MAUI 10, CommunityToolkit.Mvvm, MAUI Maps, SQLite cache | UI, navigation, offline cache, device features (secure storage, share, dialer, push token). |
+| Mobile app | .NET MAUI 10, CommunityToolkit.Mvvm, Mapsui, SQLite cache | UI, navigation, offline cache, device features (secure storage, share, dialer, location, push token). |
 | API | ASP.NET Core 10 controllers, JWT bearer, SignalR hub, BackgroundServices | Business use cases, auth/RBAC, moderation, search, alerts, chat, media serving. |
 | Database | SQLite file (`roomtorentradar.db`, WAL) | All server data ([erd.md](erd.md)). |
-| Media store | Local disk folder behind `IPhotoStoragePort` | Photo originals (MVP); renditions deferred ([ADR-008](adr/adr-008-media-storage-and-360-viewer.md) amendment). |
+| Media store | Local disk folder behind `IPhotoStoragePort` | Photo originals + medium/thumb renditions ([ADR-008](adr/adr-008-media-storage-and-360-viewer.md); T03.3 2026-12-03 amendment). |
 | Demo hosting | Team laptop + Microsoft Dev Tunnels (HTTPS for physical phones) | No public server in course scope; Docker/Caddy/VM is a documented upgrade path only ([ADR-013](adr/adr-013-hosting-and-environments.md)). |
 
 ## 3. Solution structure (target)
@@ -77,9 +77,9 @@ RoomToRentRadar.slnx
 │   ├── RoomToRentRadar.Datastore.CosmosDb/  frozen (ADR-002)
 │   └── RoomToRentRadar.Infrastructure/      net10.0 · non-DB driven adapters (server side)
 │       ├── Adapters/Security/   JWT, PBKDF2, ICTU SSO verifier, security audit logger
-│       ├── Adapters/Routing/    OpenRouteServiceTravelTimeAdapter          (new folder)
+│       ├── Adapters/Routing/    OpenRouteServiceTravelTimeAdapter, OpenRouteServiceDirectionsAdapter
 │       ├── Adapters/Push/       FcmPushNotificationAdapter                 (new folder)
-│       ├── Adapters/Media/      LocalDiskPhotoStorageAdapter, ByteLevelImageProcessorAdapter (MVP)
+│       ├── Adapters/Media/      LocalDiskPhotoStorageAdapter, SkiaImageProcessorAdapter (+ ByteLevelImageProcessorAdapter strip helper)
 │       ├── Adapters/Mocks/      Mock* + InMemory* (tests/Development only)
 │       └── DependencyInjection.cs   AddInfrastructure()
 ├── 3. Driving Adapters
@@ -161,8 +161,9 @@ builder.Services.AddTransientWithShellRoute<RoomDetailPage, RoomDetailPageModel>
 | Secure token storage | `SecureStorage` | ADR-005 |
 | Preferences (guest campus, app language, seen house rules) | `Preferences` | BR-CMP-02, BR-I18N-02 |
 | Connectivity | `Connectivity.ConnectivityChanged` | ADR-004 |
+| Location (while in use) | `Permissions.LocationWhenInUse`, `Geolocation` | UC-06, UC-18, BR-LOC-01..02 |
 | Dialer / Zalo | `PhoneDialer`, `Launcher.OpenAsync("https://zalo.me/…")` | UC-16 |
-| Share image | `VisualElement.CaptureAsync()` + `Share.RequestAsync(ShareFileRequest)` | US10 AC3 |
+| Share image | SkiaSharp offscreen PNG rendering (`SkiaComparisonImageRenderer`) + `Share.RequestAsync(ShareFileRequest)` | US10 AC3 |
 | Photo picking | `MediaPicker` (multi-select where supported) | US08 |
 | SSO | `WebAuthenticator` | US13 |
 | Push | FCM plugin (ADR-010) | US07, US14 |
@@ -196,6 +197,7 @@ RoomsController.Search(query) → ISearchRoomsUseCase.ExecuteAsync(RoomSearchReq
 | `IFavouriteRepository`, `ISavedSearchRepository`, `IAlertLogRepository` | Sqlite | |
 | `IListingReportRepository` | Sqlite | |
 | `ITravelTimeCacheRepository`, `ITravelTimePort` | Sqlite / ORS, Mock | ADR-007 |
+| `IDirectionsPort` | `OpenRouteServiceDirectionsAdapter`, `MockDirectionsAdapter` | ADR-007 (in-app directions via `IGetRoomDirectionsUseCase`, no cache) |
 | `IConversationRepository`, `IMessageRepository`, `IRealtimeNotifierPort` | Sqlite / SignalR (Api) | ADR-009 |
 | `IDeviceRegistrationRepository`, `INotificationRepository`, `IPushNotificationPort` | Sqlite / FCM, Mock | ADR-010 |
 | `IDomainEventPublisher` | `ChannelDomainEventPublisher` | in-process events (ListingPublished) |
@@ -207,13 +209,14 @@ RoomsController.Search(query) → ISearchRoomsUseCase.ExecuteAsync(RoomSearchReq
 |---|---|---|
 | `AlertMatcherService` | event-driven + every 5 min | BR-ALR-02..06 |
 | `PhotoCleanupService` | hourly | delete unattached photos > 24 h (BR-MED-03) |
+| `MediaReconciliationService` | hourly (`Media:Reconciliation:IntervalMinutes`, default 60; gate `Media:Reconciliation:Enabled`) | reconcile disk ↔ DB: delete unreferenced `rooms/...` files older than a 1 h grace period and log referenced keys with missing files (BR-MED-03, ADR-008); no startup sweep; a failed tick retries next interval |
 | `HousekeepingService` | daily 03:00 ICT | prune notifications > 90 d, expired refresh tokens, travel-time cache > 30 d |
 
 ## 7. Cross-cutting concerns
 
 ### 7.1 Security
 - AuthN/AuthZ per [ADR-005](adr/adr-005-authentication-and-session.md); policies on every controller action; ownership enforced **in use cases/repositories** by passing `currentUserId` (never trusting route ids alone).
-- Rate limits (built-in `RateLimiter`): auth 10/min/IP, reports 10/day/user, chat 30/min/user, uploads 30/10 min/user, default 120/min/user.
+- Rate limits (built-in `RateLimiter`): auth 10/min/IP, directions 10/min/user (`BR-DIR-03`), reports 10/day/user, chat 30/min/user, uploads 30/10 min/user, default 120/min/user.
 - Uploads: magic-byte validation, size limit (Kestrel `MaxRequestBodySize` 11 MB on upload endpoint), EXIF stripping, random storage names.
 - HTTPS + HSTS outside Development; CORS not needed (no browser client).
 - PII: phone only to signed-in users (BR-AUTH-07); logs never contain tokens/passwords.
@@ -238,7 +241,7 @@ RoomsController.Search(query) → ISearchRoomsUseCase.ExecuteAsync(RoomSearchReq
 | `UnsupportedMediaTypeException` (not JPEG/PNG by magic bytes) | 415 | `UNSUPPORTED_MEDIA_TYPE` |
 | rate limiter | 429 | `RATE_LIMITED` |
 
-The rate limiter row (429) is added by its own task; until then no code path produces it.
+The rate limiter row (429) is added by its own task; until then no code path produces it. Structurally invalid or truncated JPEG/PNG (beyond bad magic bytes) is also `415 UNSUPPORTED_MEDIA_TYPE`, and a pixel-cap violation (BR-MED-02) is `400 VALIDATION_FAILED`; upload rate limiting/429 remains unimplemented (follow-up).
 
 ### 7.3 Concurrency & idempotency
 `Version` columns + `If-Match` ([ADR-012](adr/adr-012-api-contract-and-error-model.md)); idempotent PUT/DELETE for favourites and devices; `clientMessageId` for chat; `(SavedSearchId, RoomId)` for alerts.
@@ -251,11 +254,16 @@ The rate limiter row (429) is added by its own task; until then no code path pro
 |---|---|---|
 | `Jwt:*` | issuer, audience, lifetimes, `SigningKey` (secret) | no key → fail fast outside Dev |
 | `Sqlite:ConnectionString` | DB path | `Data Source=roomtorentradar.db` |
+| `Sqlite:SeedDemoRooms`, `Sqlite:SeedExtendedDemoData` | demo room & child-table seeding (H4) | `false` in Production (`true` in Dev) |
 | `Media:RootPath`, `Media:PublicBaseUrl` | photo storage | `media/` |
+| `Media:Reconciliation:Enabled` | hourly disk ↔ DB orphan-media reconciliation job (BR-MED-03, ADR-008); `false` stops the job without changing the API contract | `true` |
+| `Media:Reconciliation:IntervalMinutes` | reconciliation cadence in minutes; a missing, non-numeric, non-positive or out-of-range (above the `PeriodicTimer` maximum) value falls back to 60 | `60` |
 | `Routing:OpenRouteServiceApiKey`, `Routing:UseMock` | ADR-007 | `UseMock=false` |
 | `Push:FirebaseCredentialsPath`, `Push:UseMock` | ADR-010 | `UseMock=false` |
 | `IctuSso:*`, `IctuSso:UseMockVerifier` | ADR-005 | `false` |
-| `Admin:SeedAccounts` | seeded admin e-mails | empty |
+| `Admin:SeedAccounts` | seeded admin accounts `[{Id?, Email, FullName, Password}]` | empty |
+| `DemoData:Accounts` | dev-only demo accounts `[{Id, Email, FullName, Role, IsVerified, PhoneNumber?, StudentCode?, Password}]` (ignored outside Dev) | empty |
+| `DemoData:SeedPhotos` | dev-only: attach the photos in `RoomToRentRadar.Api/SeedMedia/` to demo rooms and serve them under `/media/seed/rooms/` (ignored outside Dev) | `false` (`true` in `appsettings.Development.json`) |
 | Client `ApiOptions:BaseUrl` | per build/environment | emulator `http://10.0.2.2:5000` |
 
 ### 7.6 Localization (US15)
@@ -278,11 +286,11 @@ The rate limiter row (429) is added by its own task; until then no code path pro
 
 | Layer | Tooling | What |
 |---|---|---|
-| Domain | NUnit | invariants, state machine (all transitions), geometry, safety score, criteria matching |
+| Domain | NUnit | invariants, state machine (all transitions), geometry, safety score, criteria matching, structural JPEG/PNG validation & pixel caps |
 | Application | NUnit + NSubstitute (ports) | each use case: happy path + every `E*` flow in use-cases.md + ownership |
 | Datastore | NUnit + SQLite `:memory:` | repository contracts, concurrency (`Version`), migrations |
-| Infrastructure | NUnit | adapters with fake HTTP handlers (ORS, FCM) |
-| Api | NUnit + `WebApplicationFactory` | status codes, `errorCode`, policies, rate limits |
+| Infrastructure | NUnit | adapters with fake HTTP handlers (ORS, FCM); fail-closed image processor & metadata policy, media inventory/reconciliation |
+| Api | NUnit + `WebApplicationFactory` | status codes, `errorCode`, policies, rate limits, background job gating/scheduling |
 | Client.Adapters | NUnit + fake `HttpMessageHandler` | token refresh single-flight, cache decorators, offline queue |
 | E2E | Appium | one journey per story (`Journeys/US01_BrowseListingsJourney.cs` …) |
 | Architecture | reflection tests | dependency rule, aggregates have `ConcurrencyToken`, MAUI references |

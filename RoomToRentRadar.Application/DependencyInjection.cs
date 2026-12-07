@@ -1,16 +1,31 @@
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.DependencyInjection.Extensions;
+using RoomToRentRadar.Application.UseCases.Alerts;
+using RoomToRentRadar.Application.UseCases.Admin;
 using RoomToRentRadar.Application.UseCases.Audit;
 using RoomToRentRadar.Application.UseCases.Auth;
 using RoomToRentRadar.Application.UseCases.Campuses;
+using RoomToRentRadar.Application.UseCases.Chat;
+using RoomToRentRadar.Application.UseCases.Favourites;
 using RoomToRentRadar.Application.UseCases.Landlord;
+using RoomToRentRadar.Application.UseCases.Notifications;
 using RoomToRentRadar.Application.UseCases.Photos;
+using RoomToRentRadar.Application.UseCases.Profile;
 using RoomToRentRadar.Application.UseCases.Rooms;
+using RoomToRentRadar.Application.UseCases.SavedSearches;
+using RoomToRentRadar.Ports.Inbound.UseCases.Alerts;
+using RoomToRentRadar.Ports.Inbound.UseCases.Admin;
 using RoomToRentRadar.Ports.Inbound.UseCases.Audit;
 using RoomToRentRadar.Ports.Inbound.UseCases.Auth;
 using RoomToRentRadar.Ports.Inbound.UseCases.Campuses;
+using RoomToRentRadar.Ports.Inbound.UseCases.Chat;
+using RoomToRentRadar.Ports.Inbound.UseCases.Favourites;
 using RoomToRentRadar.Ports.Inbound.UseCases.Landlord;
+using RoomToRentRadar.Ports.Inbound.UseCases.Notifications;
 using RoomToRentRadar.Ports.Inbound.UseCases.Photos;
+using RoomToRentRadar.Ports.Inbound.UseCases.Profile;
 using RoomToRentRadar.Ports.Inbound.UseCases.Rooms;
+using RoomToRentRadar.Ports.Inbound.UseCases.SavedSearches;
 
 namespace RoomToRentRadar.Application;
 
@@ -27,13 +42,18 @@ public static class DependencyInjection
         services.AddScoped<IApproveLandlordUseCase, ApproveLandlordUseCase>();
         services.AddScoped<IGetAuditLogsUseCase, GetAuditLogsUseCase>();
         services.AddScoped<ISearchRoomsUseCase, SearchRoomsUseCase>();
+        services.AddScoped<ISearchRoomsInAreaUseCase, SearchRoomsInAreaUseCase>();
         services.AddScoped<IGetRoomDetailUseCase, GetRoomDetailUseCase>();
         services.AddScoped<IGetSimilarRoomsUseCase, GetSimilarRoomsUseCase>();
+        services.AddScoped<IGetRoomTravelTimesUseCase, GetRoomTravelTimesUseCase>();
+        services.AddScoped<IGetRoomDirectionsUseCase, GetRoomDirectionsUseCase>();
+        services.AddScoped<ICompareRoomsUseCase, CompareRoomsUseCase>();
 
         // US08 / T08.2 — photo upload and landlord listing CRUD (UC-30..UC-33).
         services.AddScoped<IUploadPhotoUseCase, UploadPhotoUseCase>();
         services.AddScoped<IDeletePhotoUseCase, DeletePhotoUseCase>();
         services.AddScoped<ICleanupExpiredPhotosUseCase, CleanupExpiredPhotosUseCase>();
+        services.AddScoped<IReconcileMediaStorageUseCase, MediaReconciliationUseCase>();
         services.AddScoped<ICreateListingUseCase, CreateListingUseCase>();
         services.AddScoped<IGetMyListingUseCase, GetMyListingUseCase>();
         services.AddScoped<IUpdateListingUseCase, UpdateListingUseCase>();
@@ -44,8 +64,53 @@ public static class DependencyInjection
         services.AddScoped<IRepublishListingUseCase, RepublishListingUseCase>();
         services.AddScoped<IResubmitListingUseCase, ResubmitListingUseCase>();
 
+        // US11 / T11.1 — versioned house rules (UC-34, BR-HR-01..02).
+        services.AddScoped<IUpdateHouseRulesUseCase, UpdateHouseRulesUseCase>();
+        services.AddScoped<IListHouseRulesVersionsUseCase, ListHouseRulesVersionsUseCase>();
+
         // T00.8 — campuses reference list (BR-CMP-01).
         services.AddScoped<IListCampusesUseCase, ListCampusesUseCase>();
+
+        // T13.4 — own profile update, incl. selected campus (BR-CMP-02, UC-24).
+        services.AddScoped<IUpdateMyProfileUseCase, UpdateMyProfileUseCase>();
+
+        // US07 / T07.1 — saved searches and alert rules (UC-07, UC-08, BR-SRCH-08, BR-ALR-01).
+        services.AddScoped<IListMySavedSearchesUseCase, ListMySavedSearchesUseCase>();
+        services.AddScoped<ICreateSavedSearchUseCase, CreateSavedSearchUseCase>();
+        services.AddScoped<IUpdateSavedSearchUseCase, UpdateSavedSearchUseCase>();
+        services.AddScoped<IDeleteSavedSearchUseCase, DeleteSavedSearchUseCase>();
+        services.AddScoped<ISetSavedSearchAlertUseCase, SetSavedSearchAlertUseCase>();
+
+        // US06 / T06.1 — user-scoped favourites (UC-10, UC-11, BR-FAV-01..04).
+        services.AddScoped<IListMyFavouritesUseCase, ListMyFavouritesUseCase>();
+        services.AddScoped<IAddFavouriteUseCase, AddFavouriteUseCase>();
+        services.AddScoped<IRemoveFavouriteUseCase, RemoveFavouriteUseCase>();
+
+        // US14 / T14.1 — in-app chat REST endpoints (UC-17, BR-CHT-01..07).
+        services.AddScoped<IStartConversationUseCase, StartConversationUseCase>();
+        services.AddScoped<IListMyConversationsUseCase, ListMyConversationsUseCase>();
+        services.AddScoped<IGetConversationUseCase, GetConversationUseCase>();
+        services.AddScoped<IGetConversationMessagesUseCase, GetConversationMessagesUseCase>();
+        services.AddScoped<ISendMessageUseCase, SendMessageUseCase>();
+        services.AddScoped<IMarkConversationReadUseCase, MarkConversationReadUseCase>();
+
+        // US07 / T07.2 — device push registration, notification inbox, and alert matching (UC-09, BR-ALR-02..06).
+        services.TryAddSingleton(RoomToRentRadar.Ports.Outbound.ExternalServices.PushRetryOptions.DefaultProduction);
+        services.TryAddSingleton(RoomToRentRadar.Ports.Outbound.ExternalServices.AlertSweepOptions.Default);
+        services.AddScoped<IRegisterDeviceUseCase, RegisterDeviceUseCase>();
+        services.AddScoped<IUnregisterDeviceUseCase, UnregisterDeviceUseCase>();
+        services.AddScoped<IListMyNotificationsUseCase, ListMyNotificationsUseCase>();
+        services.AddScoped<IMarkNotificationsReadUseCase, MarkNotificationsReadUseCase>();
+        services.AddScoped<IMatchListingAlertsUseCase, MatchListingAlertsUseCase>();
+        services.AddScoped<ISweepPublishedListingAlertsUseCase, SweepPublishedListingAlertsUseCase>();
+
+        // US08 / T08.4 - Admin listing moderation API (UC-41, BR-LST-04..08).
+        services.AddScoped<IListModerationRoomsUseCase, ListModerationRoomsUseCase>();
+        services.AddScoped<IGetModerationRoomUseCase, GetModerationRoomUseCase>();
+        services.AddScoped<IApproveListingUseCase, ApproveListingUseCase>();
+        services.AddScoped<IRejectListingUseCase, RejectListingUseCase>();
+        services.AddScoped<ISuspendListingUseCase, SuspendListingUseCase>();
+        services.AddScoped<IAcknowledgeListingChangesUseCase, AcknowledgeListingChangesUseCase>();
 
         return services;
     }

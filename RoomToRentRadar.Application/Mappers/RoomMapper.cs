@@ -7,6 +7,7 @@ using RoomToRentRadar.Domain.Enums;
 using RoomToRentRadar.Domain.Services;
 using RoomToRentRadar.Ports.Contracts.Responses.Photos;
 using RoomToRentRadar.Ports.Contracts.Responses.Rooms;
+using RoomToRentRadar.Ports.Outbound.ExternalServices;
 using RoomToRentRadar.Ports.Outbound.Repositories;
 
 /// <summary>
@@ -19,7 +20,8 @@ public static class RoomMapper
         Room room,
         User? landlord,
         Campus campus,
-        bool isPhoneVisible)
+        bool isPhoneVisible,
+        IReadOnlyList<PhotoDto>? photos = null)
     {
         ArgumentNullException.ThrowIfNull(room);
         ArgumentNullException.ThrowIfNull(campus);
@@ -28,43 +30,17 @@ public static class RoomMapper
             room.Latitude, room.Longitude, campus.Latitude, campus.Longitude);
 
         // BR-LST-03: estimated monthly total = rent + 100 kWh × electricity price + water (4 m³ × price, or 1 × per-person price, or 0 if included) + internet + parking
-        long totalEstimate = room.MonthlyRentVnd;
-        if (room.ElectricityPriceVndPerKwh.HasValue)
-        {
-            totalEstimate += 100L * room.ElectricityPriceVndPerKwh.Value;
-        }
-
-        if (room.WaterPriceVnd.HasValue)
-        {
-            var unit = room.WaterPriceUnit?.Trim();
-            if (string.Equals(unit, "PerPerson", StringComparison.OrdinalIgnoreCase))
-            {
-                // BR-LST-03: 1 × per-person price (estimate for 1 prospective tenant)
-                totalEstimate += 1L * room.WaterPriceVnd.Value;
-            }
-            else if (string.Equals(unit, "Included", StringComparison.OrdinalIgnoreCase))
-            {
-                totalEstimate += 0L;
-            }
-            else // PerCubicMeter or default per BR-LST-03: 4 m³
-            {
-                totalEstimate += 4L * room.WaterPriceVnd.Value;
-            }
-        }
-
-        if (room.InternetFeeVnd.HasValue)
-        {
-            totalEstimate += room.InternetFeeVnd.Value;
-        }
-
-        if (room.ParkingFeeVnd.HasValue)
-        {
-            totalEstimate += room.ParkingFeeVnd.Value;
-        }
-
-        var waterUnit = Enum.TryParse<WaterPriceUnit>(room.WaterPriceUnit, true, out var parsedUnit)
+        var waterUnit = Enum.TryParse<WaterPriceUnit>(room.WaterPriceUnit?.Trim(), true, out var parsedUnit)
             ? parsedUnit
             : WaterPriceUnit.PerCubicMeter;
+
+        var totalEstimate = MonthlyCostCalculator.EstimateMonthlyTotalVnd(
+            room.MonthlyRentVnd,
+            room.ElectricityPriceVndPerKwh,
+            room.WaterPriceVnd,
+            waterUnit,
+            room.InternetFeeVnd,
+            room.ParkingFeeVnd);
 
         var utilities = new UtilitiesView(
             ElectricityPriceVndPerKwh: room.ElectricityPriceVndPerKwh,
@@ -97,10 +73,14 @@ public static class RoomMapper
             Latitude: room.Latitude,
             Longitude: room.Longitude);
 
+        // BR-LST-08: the features listed are exactly the ones the score counts.
         var safety = new SafetyDto(
-            Score: 0,
+            Score: room.SafetyScore,
             IsVerified: room.IsSafetyVerified,
-            Features: Array.Empty<SafetyFeature>());
+            Features: room.SafetyFeatures
+                .Where(f => !room.IsSafetyVerified || f.IsConfirmed)
+                .Select(f => f.Feature)
+                .ToList());
 
         var furnishing = Enum.TryParse<Furnishing>(room.Furnishing, true, out var parsedFurnishing)
             ? parsedFurnishing
@@ -123,10 +103,10 @@ public static class RoomMapper
             Location: location,
             DistanceKm: distanceKm,
             Utilities: utilities,
-            Amenities: Array.Empty<Amenity>(),
+            Amenities: room.Amenities,
             Safety: safety,
-            HouseRules: null,
-            Photos: Array.Empty<PhotoDto>(),
+            HouseRules: LandlordListingMapper.ToHouseRulesDto(room.CurrentHouseRules),
+            Photos: photos ?? Array.Empty<PhotoDto>(),
             Landlord: landlordContact,
             IsFavourite: false,
             PublishedAtUtc: room.PublishedAtUtc,
@@ -135,10 +115,12 @@ public static class RoomMapper
 
     public static RoomCardDto ToCardDto(
         RoomSearchCandidate candidate,
-        Campus campus)
+        Campus campus,
+        IPhotoStoragePort storage)
     {
         ArgumentNullException.ThrowIfNull(candidate);
         ArgumentNullException.ThrowIfNull(campus);
+        ArgumentNullException.ThrowIfNull(storage);
 
         var distanceKm = HaversineDistanceCalculator.CalculateDistanceKm(
             candidate.Latitude, candidate.Longitude, campus.Latitude, campus.Longitude);
@@ -152,10 +134,51 @@ public static class RoomMapper
             DistanceKm: distanceKm,
             IsVerified: candidate.IsVerified,
             Status: candidate.Status,
-            CoverThumbUrl: candidate.CoverThumbUrl,
+            CoverThumbUrl: candidate.CoverThumbPath is null ? null : storage.GetPublicUrl(candidate.CoverThumbPath),
             Latitude: candidate.Latitude,
             Longitude: candidate.Longitude,
             PublishedAtUtc: candidate.PublishedAtUtc,
-            IsFavourite: false);
+            IsFavourite: false,
+            Furnishing: candidate.Furnishing);
+    }
+
+    public static CompareRoomDto ToCompareRoomDto(
+        Room room,
+        Campus campus,
+        string? coverThumbUrl)
+    {
+        ArgumentNullException.ThrowIfNull(room);
+        ArgumentNullException.ThrowIfNull(campus);
+
+        var distanceKm = HaversineDistanceCalculator.CalculateDistanceKm(
+            room.Latitude, room.Longitude, campus.Latitude, campus.Longitude);
+
+        // BR-LST-03: estimated monthly total = rent + 100 kWh electricity + water + internet + parking.
+        var waterUnit = Enum.TryParse<WaterPriceUnit>(room.WaterPriceUnit?.Trim(), true, out var parsedUnit)
+            ? parsedUnit
+            : WaterPriceUnit.PerCubicMeter;
+
+        var totalEstimate = MonthlyCostCalculator.EstimateMonthlyTotalVnd(
+            room.MonthlyRentVnd,
+            room.ElectricityPriceVndPerKwh,
+            room.WaterPriceVnd,
+            waterUnit,
+            room.InternetFeeVnd,
+            room.ParkingFeeVnd);
+
+        return new CompareRoomDto(
+            Id: room.Id,
+            Title: room.Title,
+            CoverThumbUrl: coverThumbUrl,
+            Status: room.Status,
+            MonthlyRentVnd: room.MonthlyRentVnd,
+            DepositVnd: room.DepositVnd,
+            AreaM2: room.AreaM2,
+            RoomType: room.RoomType,
+            DistanceKm: distanceKm,
+            Amenities: room.Amenities.ToList(),
+            SafetyScore: room.SafetyScore,
+            IsSafetyVerified: room.IsSafetyVerified,
+            EstimatedMonthlyTotalVnd: totalEstimate);
     }
 }

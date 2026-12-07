@@ -1,11 +1,12 @@
-using System.Net;
 using System.Text.RegularExpressions;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using RoomToRentRadar.Client.Adapters.Abstractions;
+using RoomToRentRadar.PageModels.Base;
 using RoomToRentRadar.Ports.Contracts.Requests.Auth;
 using RoomToRentRadar.Resources.Strings;
 using RoomToRentRadar.Services.Navigation.Core;
+using RoomToRentRadar.Services.Notifications.Core;
 
 namespace RoomToRentRadar.PageModels;
 
@@ -16,6 +17,11 @@ public partial class LoginPageModel : ObservableObject
     private readonly IAuthGateway _authGateway;
     private readonly ISessionStore _sessionStore;
     private readonly INavigationService _navigation;
+    private readonly IPushRegistrationCoordinator? _pushRegistrationCoordinator;
+    private readonly INotificationBadgeService? _notificationBadgeService;
+
+    public Func<string>? DeviceModelOverride { get; set; }
+    public Func<string, string, string, Task>? DisplayAlertOverride { get; set; }
 
     [ObservableProperty]
     public partial string Email { get; set; } = string.Empty;
@@ -54,18 +60,24 @@ public partial class LoginPageModel : ObservableObject
     public LoginPageModel(
         IAuthGateway authGateway,
         ISessionStore sessionStore,
-        INavigationService navigation)
+        INavigationService navigation,
+        IPushRegistrationCoordinator? pushRegistrationCoordinator = null,
+        INotificationBadgeService? notificationBadgeService = null)
     {
         _authGateway = authGateway ?? throw new ArgumentNullException(nameof(authGateway));
         _sessionStore = sessionStore ?? throw new ArgumentNullException(nameof(sessionStore));
         _navigation = navigation ?? throw new ArgumentNullException(nameof(navigation));
+        _pushRegistrationCoordinator = pushRegistrationCoordinator;
+        _notificationBadgeService = notificationBadgeService;
 
-        LocalizedStrings.Instance.PropertyChanged += (_, _) =>
-        {
-            OnPropertyChanged(nameof(DontHaveAccountText));
-            OnPropertyChanged(nameof(SignUpNowText));
-            OnPropertyChanged(nameof(ContinueAsGuestText));
-        };
+        _ = new WeakLocalizationSubscription<LoginPageModel>(this, static vm => vm.OnLocalizationChanged());
+    }
+
+    private void OnLocalizationChanged()
+    {
+        OnPropertyChanged(nameof(DontHaveAccountText));
+        OnPropertyChanged(nameof(SignUpNowText));
+        OnPropertyChanged(nameof(ContinueAsGuestText));
     }
 
     [RelayCommand]
@@ -73,7 +85,6 @@ public partial class LoginPageModel : ObservableObject
     {
         if (IsBusy) return;
 
-        // Reset errors
         EmailError = string.Empty;
         PasswordError = string.Empty;
         GeneralError = string.Empty;
@@ -83,18 +94,18 @@ public partial class LoginPageModel : ObservableObject
 
         if (string.IsNullOrWhiteSpace(Email))
         {
-            EmailError = "Please enter your email address.";
+            EmailError = AppResources.GetString("Auth_EmailRequired");
             isValid = false;
         }
         else if (!EmailRegex.IsMatch(Email.Trim()))
         {
-            EmailError = "Invalid email format (e.g., student@ictu.edu.vn).";
+            EmailError = AppResources.GetString("Auth_EmailInvalid");
             isValid = false;
         }
 
         if (string.IsNullOrWhiteSpace(Password))
         {
-            PasswordError = "Please enter your password.";
+            PasswordError = AppResources.GetString("Auth_PasswordRequired");
             isValid = false;
         }
 
@@ -111,7 +122,7 @@ public partial class LoginPageModel : ObservableObject
                 var saved = await _sessionStore.SaveSessionAsync(response);
                 if (!saved)
                 {
-                    GeneralError = "Unable to securely store your session on this device.";
+                    GeneralError = AppResources.GetString("Auth_SessionSaveFailed");
                     HasGeneralError = true;
                     return;
                 }
@@ -119,32 +130,33 @@ public partial class LoginPageModel : ObservableObject
                 try
                 {
                     await _navigation.CompleteSignInAsync();
+                    await SyncNotificationsAfterSignInAsync();
                 }
                 catch (Exception)
                 {
-                    GeneralError = "Sign in succeeded, but navigation to home screen failed.";
+                    GeneralError = AppResources.GetString("Auth_NavigationFailed");
                     HasGeneralError = true;
                 }
             }
             else
             {
-                GeneralError = "Invalid email or password. Please try again.";
+                GeneralError = AppResources.GetString("Auth_SignInFailed");
                 HasGeneralError = true;
             }
         }
         catch (ApiException apiEx)
         {
-            GeneralError = MapAuthErrorCodeToMessage(apiEx.ErrorCode, apiEx.StatusCode, apiEx.Message);
+            GeneralError = AuthErrorMessageMapper.Map(apiEx, "Auth_SignInFailed");
             HasGeneralError = true;
         }
         catch (HttpRequestException)
         {
-            GeneralError = "Unable to connect to the server. Please check your internet connection.";
+            GeneralError = AppResources.GetString("Error_NETWORK_ERROR");
             HasGeneralError = true;
         }
         catch (Exception)
         {
-            GeneralError = "An unexpected error occurred. Please try again.";
+            GeneralError = AppResources.GetString("Error_Unexpected");
             HasGeneralError = true;
         }
         finally
@@ -167,7 +179,8 @@ public partial class LoginPageModel : ObservableObject
             HasGeneralError = false;
             GeneralError = string.Empty;
 
-            var ssoRequest = new IctuSsoLoginRequest("mock-ictu-sso-id-token", DeviceInfo.Current.Model);
+            var deviceModel = GetDeviceModel();
+            var ssoRequest = new IctuSsoLoginRequest("mock-ictu-sso-id-token", deviceModel);
             var response = await _authGateway.LoginWithIctuSsoAsync(ssoRequest);
 
             if (response != null && !string.IsNullOrEmpty(response.AccessToken))
@@ -175,7 +188,7 @@ public partial class LoginPageModel : ObservableObject
                 var saved = await _sessionStore.SaveSessionAsync(response);
                 if (!saved)
                 {
-                    GeneralError = "Unable to securely store your session on this device.";
+                    GeneralError = AppResources.GetString("Auth_SessionSaveFailed");
                     HasGeneralError = true;
                     return;
                 }
@@ -183,32 +196,33 @@ public partial class LoginPageModel : ObservableObject
                 try
                 {
                     await _navigation.CompleteSignInAsync();
+                    await SyncNotificationsAfterSignInAsync();
                 }
                 catch (Exception)
                 {
-                    GeneralError = "SSO sign in succeeded, but navigation to home screen failed.";
+                    GeneralError = AppResources.GetString("Auth_NavigationFailed");
                     HasGeneralError = true;
                 }
             }
             else
             {
-                GeneralError = "Authentication with ICTU SSO failed. Please try again.";
+                GeneralError = AppResources.GetString("Auth_SsoFailed");
                 HasGeneralError = true;
             }
         }
         catch (ApiException apiEx)
         {
-            GeneralError = MapAuthErrorCodeToMessage(apiEx.ErrorCode, apiEx.StatusCode, "ICTU SSO authentication failed.");
+            GeneralError = AuthErrorMessageMapper.Map(apiEx, "Auth_SsoFailed");
             HasGeneralError = true;
         }
         catch (HttpRequestException)
         {
-            GeneralError = "Unable to connect to the authentication server. Please check your network.";
+            GeneralError = AppResources.GetString("Error_NETWORK_ERROR");
             HasGeneralError = true;
         }
         catch (Exception)
         {
-            GeneralError = "An unexpected error occurred during ICTU SSO login.";
+            GeneralError = AppResources.GetString("Error_Unexpected");
             HasGeneralError = true;
         }
         finally
@@ -227,13 +241,22 @@ public partial class LoginPageModel : ObservableObject
     [RelayCommand]
     private async Task ForgotPasswordAsync()
     {
+        var title = AppResources.GetString("Auth_ForgotPasswordTitle");
+        var message = AppResources.GetString("Auth_ForgotPasswordMessage");
+        var ok = AppResources.GetString("Common_Ok");
+
+        if (DisplayAlertOverride != null)
+        {
+            await DisplayAlertOverride(title, message, ok);
+            return;
+        }
+
+#if !UNIT_TESTS
         if (Shell.Current != null)
         {
-            await Shell.Current.DisplayAlertAsync(
-                "Forgot Password",
-                "Password recovery via email is currently under maintenance. Please contact the ICTU Radar administrator.",
-                "OK");
+            await Shell.Current.DisplayAlertAsync(title, message, ok);
         }
+#endif
     }
 
     [RelayCommand]
@@ -242,30 +265,30 @@ public partial class LoginPageModel : ObservableObject
         await _navigation.GoToAsync("//" + AppRoutes.Explore);
     }
 
-    private static string MapAuthErrorCodeToMessage(string? errorCode, HttpStatusCode statusCode, string defaultMessage)
+    private string GetDeviceModel()
     {
-        if (!string.IsNullOrWhiteSpace(errorCode))
+        if (DeviceModelOverride != null)
         {
-            return errorCode switch
-            {
-                "INVALID_CREDENTIALS" or "AUTH_INVALID_CREDENTIALS" or "USER_NOT_FOUND" or "AUTH_USER_NOT_FOUND"
-                    => "Invalid email or password.",
-                "ACCOUNT_LOCKED" or "AUTH_ACCOUNT_LOCKED"
-                    => "Your account is temporarily locked due to multiple failed login attempts. Please try again after 15 minutes.",
-                "USER_DISABLED"
-                    => "This account has been deactivated. Please contact support.",
-                "LANDLORD_NOT_APPROVED" or "AUTH_LANDLORD_NOT_APPROVED"
-                    => "Your landlord account is pending administrative verification.",
-                _ => !string.IsNullOrWhiteSpace(defaultMessage) ? defaultMessage : "Sign in failed. Please check your credentials."
-            };
+            return DeviceModelOverride();
         }
 
-        return statusCode switch
+#if !UNIT_TESTS
+        return DeviceInfo.Current.Model;
+#else
+        return "UnitTestDevice";
+#endif
+    }
+
+    private async Task SyncNotificationsAfterSignInAsync()
+    {
+        if (_pushRegistrationCoordinator != null)
         {
-            HttpStatusCode.Unauthorized => "Invalid email or password.",
-            HttpStatusCode.Forbidden => "Your account is locked or suspended.",
-            HttpStatusCode.NotFound => "Invalid email or password.",
-            _ => !string.IsNullOrWhiteSpace(defaultMessage) ? defaultMessage : "Sign in failed. Please check your credentials."
-        };
+            await _pushRegistrationCoordinator.SyncOnSignedInAsync();
+        }
+
+        if (_notificationBadgeService != null)
+        {
+            _ = _notificationBadgeService.RefreshUnreadCountAsync();
+        }
     }
 }

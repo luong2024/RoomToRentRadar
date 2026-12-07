@@ -182,37 +182,16 @@
   <data name="Map_Title" xml:space="preserve">
     <value>Bản đồ tìm phòng</value>
   </data>
-  <data name="Map_Subtitle" xml:space="preserve">
-    <value>Bản đồ tương tác khu vực gần ICTU</value>
-  </data>
-  <data name="Map_EmptyTitle" xml:space="preserve">
-    <value>Bản đồ tương tác</value>
-  </data>
-  <data name="Map_EmptyMessage" xml:space="preserve">
-    <value>Tìm phòng trên bản đồ tương tác hiển thị khoảng cách đi bộ và lái xe đến ICTU. Tính năng bản đồ sẽ ra mắt trong Sprint Task T01.3.</value>
-  </data>
-  <data name="Map_EmptyAction" xml:space="preserve">
-    <value>Khám phá phòng trọ</value>
-  </data>
 
   <!-- Messages Screen -->
   <data name="Messages_Title" xml:space="preserve">
     <value>Tin nhắn</value>
   </data>
-  <data name="Messages_Subtitle" xml:space="preserve">
-    <value>Kênh trò chuyện Radar</value>
-  </data>
-  <data name="Messages_UnreadBannerTitle" xml:space="preserve">
-    <value>Bạn có 2 tin nhắn chưa đọc</value>
-  </data>
-  <data name="Messages_UnreadBannerSubtitle" xml:space="preserve">
-    <value>Từ các chủ trọ đã xác minh phản hồi về các câu hỏi thuê phòng gần ICTU.</value>
-  </data>
   <data name="Messages_EmptyTitle" xml:space="preserve">
-    <value>Trò chuyện trực tiếp</value>
+    <value>Chưa có cuộc trò chuyện</value>
   </data>
   <data name="Messages_EmptyMessage" xml:space="preserve">
-    <value>Trò chuyện trực tiếp với chủ trọ, đặt lịch hẹn xem phòng và hỏi đáp trước khi thuê. Tính năng trò chuyện SignalR đầy đủ sẽ ra mắt trong US14.</value>
+    <value>Nhấn Nhắn tin ở một phòng để hỏi chủ trọ.</value>
   </data>
 
   <!-- Saved Screen -->
@@ -237,7 +216,7 @@
     <value>Đăng nhập để lưu phòng yêu thích, theo dõi biến động giá và so sánh phòng (US10).</value>
   </data>
   <data name="Prompt_SignIn_MessagesMessage" xml:space="preserve">
-    <value>Đăng nhập để trò chuyện với chủ trọ đã xác minh và đặt lịch xem phòng (US14).</value>
+    <value>Đăng nhập để trò chuyện với chủ trọ đã xác minh về các phòng.</value>
   </data>
   <data name="Prompt_SignIn_Button" xml:space="preserve">
     <value>Đăng nhập</value>
@@ -273,6 +252,12 @@
   <data name="RoomDetail_Title" xml:space="preserve">
     <value>Chi tiết phòng</value>
   </data>
+  <data name="RoomDetail_Description" xml:space="preserve">
+    <value>Mô tả phòng</value>
+  </data>
+  <data name="RoomDetail_NoPhotos" xml:space="preserve">
+    <value>Chưa có ảnh cho tin đăng này</value>
+  </data>
   <data name="RoomDetail_360View" xml:space="preserve">
     <value>Xem 360°</value>
   </data>
@@ -300,8 +285,17 @@
   <data name="RoomDetail_UpdatedYesterday" xml:space="preserve">
     <value>Cập nhật hôm qua</value>
   </data>
+  <data name="RoomDetail_RelativeToday" xml:space="preserve">
+    <value>hôm nay</value>
+  </data>
+  <data name="RoomDetail_RelativeYesterday" xml:space="preserve">
+    <value>hôm qua</value>
+  </data>
+  <data name="RoomDetail_RelativeDaysAgo" xml:space="preserve">
+    <value>{0} ngày trước</value>
+  </data>
   <data name="RoomDetail_PerMonth" xml:space="preserve">
-    <value>/ tháng</value>
+    <value>/tháng</value>
   </data>
   <data name="RoomDetail_Deposit" xml:space="preserve">
     <value>Tiền cọc {0} ({1})</value>
@@ -341,6 +335,12 @@
   </data>
   <data name="RoomType_BoardingRoom" xml:space="preserve">
     <value>Phòng trọ</value>
+  </data>
+  <data name="RoomType_MiniApartment" xml:space="preserve">
+    <value>Chung cư mini</value>
+  </data>
+  <data name="RoomType_WholeHouse" xml:space="preserve">
+    <value>Nhà nguyên căn</value>
   </data>
   <data name="RoomType_Dormitory" xml:space="preserve">
     <value>Ký túc xá</value>
@@ -382,13 +382,13 @@
     <value>Gửi xe máy</value>
   </data>
   <data name="RoomDetail_PerKwh" xml:space="preserve">
-    <value>{0} đ / kWh</value>
+    <value>{0} / kWh</value>
   </data>
   <data name="RoomDetail_PerPerson" xml:space="preserve">
-    <value>{0} đ / người</value>
+    <value>{0} / người</value>
   </data>
   <data name="RoomDetail_PerM3" xml:space="preserve">
-    <value>{0} đ / m³</value>
+    <value>{0} / m³</value>
   </data>
   <data name="RoomDetail_Included" xml:space="preserve">
     <value>Đã bao gồm</value>
@@ -404,6 +404,18 @@
   </data>
   <data name="RoomDetail_EstimateNote" xml:space="preserve">
     <value>Dự tính: 100 kWh điện, 1 người nước.</value>
+  </data>
+  <data name="RoomDetail_OtherFeesFormat" xml:space="preserve">
+    <value>Phí khác: {0}</value>
+  </data>
+  <data name="RoomDetail_ShortMillionFormat" xml:space="preserve">
+    <value>{0} tr</value>
+  </data>
+  <data name="RoomDetail_ShortThousandFormat" xml:space="preserve">
+    <value>{0}k</value>
+  </data>
+  <data name="RoomDetail_ShortPerMonthFormat" xml:space="preserve">
+    <value>{0}/tháng</value>
   </data>
   <data name="RoomDetail_Amenities" xml:space="preserve">
     <value>Tiện ích</value>
@@ -462,6 +474,12 @@
   <data name="Amenity_Window" xml:space="preserve">
     <value>Cửa sổ</value>
   </data>
+  <data name="Amenity_Elevator" xml:space="preserve">
+    <value>Thang máy</value>
+  </data>
+  <data name="Amenity_DryingArea" xml:space="preserve">
+    <value>Khu phơi đồ</value>
+  </data>
   <data name="RoomDetail_Safety" xml:space="preserve">
     <value>An toàn &amp; An ninh</value>
   </data>
@@ -514,7 +532,7 @@
     <value>Được phép</value>
   </data>
   <data name="HouseRule_GuestsNotAllowed" xml:space="preserve">
-    <value>Không ở qua đêm</value>
+    <value>Không cho phép</value>
   </data>
   <data name="HouseRule_CookingShared" xml:space="preserve">
     <value>Chỉ dùng bếp chung</value>
@@ -525,8 +543,71 @@
   <data name="HouseRule_CookingNotAllowed" xml:space="preserve">
     <value>Không nấu ăn</value>
   </data>
-  <data name="HouseRule_ParkingYard" xml:space="preserve">
-    <value>Xe để trong sân, 1 xe/phòng</value>
+  <data name="HouseRule_ParkingAvailable" xml:space="preserve">
+    <value>Có chỗ để xe</value>
+  </data>
+  <data name="HouseRule_ParkingUnavailable" xml:space="preserve">
+    <value>Không có chỗ để xe</value>
+  </data>
+  <data name="HouseRule_Pets" xml:space="preserve">
+    <value>Thú cưng</value>
+  </data>
+  <data name="HouseRule_PetsAllowed" xml:space="preserve">
+    <value>Cho phép</value>
+  </data>
+  <data name="HouseRule_PetsNotAllowed" xml:space="preserve">
+    <value>Không cho phép</value>
+  </data>
+  <data name="HouseRule_Smoking" xml:space="preserve">
+    <value>Hút thuốc</value>
+  </data>
+  <data name="HouseRule_SmokingAllowed" xml:space="preserve">
+    <value>Cho phép</value>
+  </data>
+  <data name="HouseRule_SmokingNotAllowed" xml:space="preserve">
+    <value>Không cho phép</value>
+  </data>
+  <data name="HouseRule_OtherRules" xml:space="preserve">
+    <value>Quy định khác</value>
+  </data>
+  <data name="HouseRulesSheet_Title" xml:space="preserve">
+    <value>Trước khi liên hệ {0}</value>
+  </data>
+  <data name="HouseRulesSheet_Intro" xml:space="preserve">
+    <value>Hãy xem qua nội quy. Chủ trọ phản hồi nhanh hơn khi biết bạn đã đọc.</value>
+  </data>
+  <data name="HouseRulesSheet_Call" xml:space="preserve">
+    <value>Gọi điện</value>
+  </data>
+  <data name="HouseRulesSheet_Zalo" xml:space="preserve">
+    <value>Mở Zalo</value>
+  </data>
+  <data name="HouseRulesSheet_Chat" xml:space="preserve">
+    <value>Tiếp tục nhắn tin</value>
+  </data>
+  <data name="HouseRulesSheet_Close" xml:space="preserve">
+    <value>Đóng</value>
+  </data>
+  <data name="HouseRulesSheet_Description" xml:space="preserve">
+    <value>Tóm tắt nội quy phòng trọ</value>
+  </data>
+  <data name="HouseRulesSheet_GuestsDaytimeOnly" xml:space="preserve">
+    <value>chỉ ban ngày</value>
+  </data>
+  <data name="HouseRulesSheet_GuestsAllowed" xml:space="preserve">
+    <value>được phép</value>
+  </data>
+  <data name="HouseRulesSheet_GuestsNotAllowed" xml:space="preserve">
+    <value>không cho phép</value>
+  </data>
+  <data name="HouseRulesSheet_CookingShared" xml:space="preserve">
+    <value>chỉ dùng bếp chung</value>
+  </data>
+  <data name="HouseRulesSheet_CookingInRoom" xml:space="preserve">
+    <value>được nấu trong phòng</value>
+  </data>
+  <data name="HouseRulesSheet_CookingNotAllowed" xml:space="preserve">
+    <value>không được nấu ăn</value>
   </data>
   <data name="RoomDetail_GettingToCampus" xml:space="preserve">
     <value>Đến {0} · {1} km</value>
@@ -585,6 +666,12 @@
   <data name="RoomDetail_StraightLineNotice" xml:space="preserve">
     <value>Khoảng cách đường chim bay: {0} km đến {1} · hiện chưa có dữ liệu thời gian di chuyển</value>
   </data>
+  <data name="RoomDetail_DistanceKm" xml:space="preserve">
+    <value>{0} km</value>
+  </data>
+  <data name="RoomDetail_DistanceMeters" xml:space="preserve">
+    <value>{0} m</value>
+  </data>
   <data name="RoomDetail_SimilarRoomsNearby" xml:space="preserve">
     <value>Phòng tương tự gần đây</value>
   </data>
@@ -602,6 +689,9 @@
   </data>
   <data name="RoomDetail_BackToExplore" xml:space="preserve">
     <value>Quay lại Khám phá</value>
+  </data>
+  <data name="RoomDetail_DebugPreviewUnavailable" xml:space="preserve">
+    <value>Debug: Xem thử phòng đã thuê (Ảnh 2)</value>
   </data>
 
   <!-- Placeholder screens (T00.15): shared PlaceholderPage titles, "Coming in" and id text -->
@@ -688,6 +778,9 @@
   <data name="Error_LANDLORD_NOT_APPROVED" xml:space="preserve">
     <value>Tài khoản chủ trọ đang chờ duyệt.</value>
   </data>
+  <data name="Error_DUPLICATE_ROOM" xml:space="preserve">
+    <value>Bạn đã có tin đăng trùng thông tin này.</value>
+  </data>
   <data name="Error_ROOM_NOT_FOUND" xml:space="preserve">
     <value>Tin đăng không tồn tại.</value>
   </data>
@@ -757,5 +850,1811 @@
   </data>
   <data name="Explore_Empty_Action" xml:space="preserve">
     <value>Đặt lại bộ lọc</value>
+  </data>
+  <data name="Filters_Title" xml:space="preserve">
+    <value>Bộ lọc</value>
+  </data>
+  <data name="Filters_Clear" xml:space="preserve">
+    <value>Xoá</value>
+  </data>
+  <data name="Filters_CloseDescription" xml:space="preserve">
+    <value>Đóng bộ lọc</value>
+  </data>
+  <data name="Filters_MonthlyRent" xml:space="preserve">
+    <value>Giá thuê hàng tháng</value>
+  </data>
+  <data name="Filters_Area" xml:space="preserve">
+    <value>Diện tích</value>
+  </data>
+  <data name="Filters_RoomType" xml:space="preserve">
+    <value>Loại phòng</value>
+  </data>
+  <data name="Filters_MaxDistanceToCampus" xml:space="preserve">
+    <value>Khoảng cách tối đa tới {0}</value>
+  </data>
+  <data name="Filters_SortBy" xml:space="preserve">
+    <value>Sắp xếp theo</value>
+  </data>
+  <data name="Filters_Range_Any" xml:space="preserve">
+    <value>Tất cả</value>
+  </data>
+  <data name="Filters_MinLabel" xml:space="preserve">
+    <value>Từ</value>
+  </data>
+  <data name="Filters_MaxLabel" xml:space="preserve">
+    <value>Đến</value>
+  </data>
+  <data name="Filters_MinRentPlaceholder" xml:space="preserve">
+    <value>Tối thiểu (₫)</value>
+  </data>
+  <data name="Filters_MaxRentPlaceholder" xml:space="preserve">
+    <value>Tối đa (₫)</value>
+  </data>
+  <data name="Filters_MinAreaPlaceholder" xml:space="preserve">
+    <value>Tối thiểu (m²)</value>
+  </data>
+  <data name="Filters_MaxAreaPlaceholder" xml:space="preserve">
+    <value>Tối đa (m²)</value>
+  </data>
+  <data name="Filters_Preset_Under1_5M" xml:space="preserve">
+    <value>Dưới 1,5 tr</value>
+  </data>
+  <data name="Filters_Preset_Under2M" xml:space="preserve">
+    <value>Dưới 2 tr</value>
+  </data>
+  <data name="Filters_Preset_Under3M" xml:space="preserve">
+    <value>Dưới 3 tr</value>
+  </data>
+  <data name="Filters_Chip_UnderAmount" xml:space="preserve">
+    <value>Dưới {0}</value>
+  </data>
+  <data name="Filters_Chip_FromAmount" xml:space="preserve">
+    <value>Từ {0}</value>
+  </data>
+  <data name="Filters_Chip_RangeAmount" xml:space="preserve">
+    <value>{0} – {1} {2}</value>
+  </data>
+  <data name="Filters_Chip_MinArea" xml:space="preserve">
+    <value>≥ {0} m²</value>
+  </data>
+  <data name="Filters_Chip_MaxArea" xml:space="preserve">
+    <value>≤ {0} m²</value>
+  </data>
+  <data name="Filters_Chip_AreaRange" xml:space="preserve">
+    <value>{0}–{1} m²</value>
+  </data>
+  <data name="Filters_Chip_MaxDistance" xml:space="preserve">
+    <value>≤ {0} km</value>
+  </data>
+  <data name="Filters_DistanceOption" xml:space="preserve">
+    <value>{0} km</value>
+  </data>
+  <data name="Filters_PriceUnitMillion" xml:space="preserve">
+    <value>{0} tr</value>
+  </data>
+  <data name="Filters_PriceUnitThousand" xml:space="preserve">
+    <value>{0}k</value>
+  </data>
+  <data name="Filters_UnitMillion" xml:space="preserve">
+    <value>tr</value>
+  </data>
+  <data name="Filters_UnitThousand" xml:space="preserve">
+    <value>k</value>
+  </data>
+  <data name="Filters_ShowRoomsPlural" xml:space="preserve">
+    <value>Xem {0} phòng</value>
+  </data>
+  <data name="Filters_ShowRoomsSingular" xml:space="preserve">
+    <value>Xem 1 phòng</value>
+  </data>
+  <data name="Filters_ShowRoomsZero" xml:space="preserve">
+    <value>Xem 0 phòng</value>
+  </data>
+  <data name="Filters_ShowRoomsFallback" xml:space="preserve">
+    <value>Xem danh sách phòng</value>
+  </data>
+  <data name="Filters_Counting" xml:space="preserve">
+    <value>Đang đếm số phòng...</value>
+  </data>
+  <data name="Sort_Distance" xml:space="preserve">
+    <value>Gần trường nhất</value>
+  </data>
+  <data name="Sort_Distance_Short" xml:space="preserve">
+    <value>Gần nhất</value>
+  </data>
+  <data name="Sort_PriceAsc" xml:space="preserve">
+    <value>Giá: thấp đến cao</value>
+  </data>
+  <data name="Sort_PriceAsc_Short" xml:space="preserve">
+    <value>Giá ↑</value>
+  </data>
+  <data name="Sort_PriceDesc" xml:space="preserve">
+    <value>Giá: cao đến thấp</value>
+  </data>
+  <data name="Sort_PriceDesc_Short" xml:space="preserve">
+    <value>Giá ↓</value>
+  </data>
+  <data name="Sort_Newest" xml:space="preserve">
+    <value>Mới nhất</value>
+  </data>
+  <data name="Sort_Newest_Short" xml:space="preserve">
+    <value>Mới nhất</value>
+  </data>
+  <data name="Explore_FiltersButton" xml:space="preserve">
+    <value>Bộ lọc</value>
+  </data>
+  <data name="Explore_FiltersButtonDescription" xml:space="preserve">
+    <value>Mở bộ lọc, đang bật {0} tiêu chí</value>
+  </data>
+  <data name="Explore_SortButtonDescription" xml:space="preserve">
+    <value>Đổi thứ tự sắp xếp</value>
+  </data>
+  <data name="Explore_ClearAll" xml:space="preserve">
+    <value>Xoá tất cả</value>
+  </data>
+  <data name="Explore_RemoveChipDescription" xml:space="preserve">
+    <value>Gỡ bộ lọc {0}</value>
+  </data>
+  <data name="Explore_RoomsCountPlural" xml:space="preserve">
+    <value>{0} phòng</value>
+  </data>
+  <data name="Explore_RoomsCountSingular" xml:space="preserve">
+    <value>1 phòng</value>
+  </data>
+  <data name="Explore_VerifiedOnlySuffix" xml:space="preserve">
+    <value> · đã xác minh</value>
+  </data>
+  <data name="Common_Cancel" xml:space="preserve">
+    <value>Huỷ</value>
+  </data>
+  <data name="Date_Today" xml:space="preserve"><value>Hôm nay</value></data>
+  <data name="Date_Yesterday" xml:space="preserve"><value>Hôm qua</value></data>
+  <data name="Date_DaysAgo" xml:space="preserve"><value>{0} ngày trước</value></data>
+  <data name="Catalog_Title" xml:space="preserve"><value>8. ĐỊNH DẠNG THEO NGÔN NGỮ</value></data>
+  <data name="Catalog_Description" xml:space="preserve"><value>Xem trước định dạng với dữ liệu gốc và ngôn ngữ ứng dụng hiện tại.</value></data>
+  <data name="Catalog_SelectVietnamese" xml:space="preserve"><value>Xem trước định dạng tiếng Việt (vi-VN)</value></data>
+  <data name="Catalog_SelectEnglish" xml:space="preserve"><value>Xem trước định dạng tiếng Anh (en-US)</value></data>
+  <data name="Catalog_Vietnamese" xml:space="preserve"><value>Tiếng Việt (vi-VN)</value></data>
+  <data name="Catalog_English" xml:space="preserve"><value>English (en-US)</value></data>
+  <data name="Catalog_UseApp" xml:space="preserve"><value>Dùng ngôn ngữ ứng dụng</value></data>
+  <data name="Catalog_ResetHint" xml:space="preserve"><value>Đặt lại bản xem trước theo ngôn ngữ hiện tại của ứng dụng</value></data>
+  <data name="Catalog_Currency" xml:space="preserve"><value>Tiền tệ</value></data>
+  <data name="Catalog_Number" xml:space="preserve"><value>Số</value></data>
+  <data name="Catalog_Date" xml:space="preserve"><value>Ngày</value></data>
+  <data name="Catalog_Time" xml:space="preserve"><value>Giờ</value></data>
+  <data name="Catalog_Area" xml:space="preserve"><value>Diện tích</value></data>
+  <data name="Catalog_Distance" xml:space="preserve"><value>Khoảng cách</value></data>
+  <data name="Catalog_Room" xml:space="preserve"><value>Xem trước thông tin phòng mẫu</value></data>
+  <data name="Catalog_Rent" xml:space="preserve"><value>Giá thuê mỗi tháng</value></data>
+  <data name="Catalog_Status" xml:space="preserve"><value>Ứng dụng: {0}  ·  Xem trước: {1}</value></data>
+  <data name="Catalog_Following" xml:space="preserve"><value>Chế độ: Theo ngôn ngữ ứng dụng</value></data>
+  <data name="Catalog_Override" xml:space="preserve"><value>Chế độ: Chọn ngôn ngữ xem trước</value></data>
+  <data name="Catalog_Input" xml:space="preserve"><value>Đầu vào:</value></data>
+  <data name="Catalog_PreviewFeedback" xml:space="preserve"><value>Đang xem trước {0} (ngôn ngữ ứng dụng vẫn là {1}).</value></data>
+  <data name="Catalog_FollowFeedback" xml:space="preserve"><value>Đang dùng ngôn ngữ ứng dụng ({0}).</value></data>
+  <!-- Campus picker SCR-ACC-02 (T13.4) -->
+  <data name="Campus_Title" xml:space="preserve">
+    <value>Tính khoảng cách từ</value>
+  </data>
+  <data name="Campus_Subtitle" xml:space="preserve">
+    <value>Mặc định dùng ICTU. Bạn học ở trường khác thuộc Đại học Thái Nguyên? Hãy chọn trường đó để xem khoảng cách và thời gian di chuyển từ đó.</value>
+  </data>
+  <data name="Campus_Search_Placeholder" xml:space="preserve">
+    <value>Tìm cơ sở</value>
+  </data>
+  <data name="Campus_UseThisCampus" xml:space="preserve">
+    <value>Dùng cơ sở này</value>
+  </data>
+  <data name="Campus_Close_Description" xml:space="preserve">
+    <value>Đóng</value>
+  </data>
+  <data name="Campus_Row_Selected" xml:space="preserve">
+    <value>đã chọn</value>
+  </data>
+  <data name="Campus_NoMatch_Title" xml:space="preserve">
+    <value>Không có cơ sở nào phù hợp</value>
+  </data>
+  <data name="Campus_NoMatch_Message" xml:space="preserve">
+    <value>Hãy thử tên hoặc mã khác.</value>
+  </data>
+  <data name="Campus_Load_Error_Title" xml:space="preserve">
+    <value>Không tải được danh sách cơ sở</value>
+  </data>
+  <data name="Campus_Empty_Title" xml:space="preserve">
+    <value>Chưa có cơ sở nào</value>
+  </data>
+  <data name="Campus_Empty_Message" xml:space="preserve">
+    <value>Vui lòng thử lại sau.</value>
+  </data>
+  <!-- Explore list SCR-HOME-01 and room card (T01.2) -->
+  <data name="Card_Distance" xml:space="preserve">
+    <value>{0} km tới {1}</value>
+  </data>
+  <data name="Card_Furnishing_Full" xml:space="preserve">
+    <value>Có nội thất</value>
+  </data>
+  <data name="Card_Furnishing_Basic" xml:space="preserve">
+    <value>Nội thất cơ bản</value>
+  </data>
+  <data name="Card_Furnishing_Unfurnished" xml:space="preserve">
+    <value>Không nội thất</value>
+  </data>
+  <data name="Card_Verified" xml:space="preserve">
+    <value>Đã xác minh</value>
+  </data>
+  <data name="Card_Compare" xml:space="preserve">
+    <value>So sánh</value>
+  </data>
+  <data name="Card_SaveDescription" xml:space="preserve">
+    <value>Lưu phòng: {0}</value>
+  </data>
+  <data name="Explore_Near" xml:space="preserve">
+    <value>Gần</value>
+  </data>
+  <data name="Explore_CampusChipDescription" xml:space="preserve">
+    <value>Đổi cơ sở. Khoảng cách đang tính từ {0}</value>
+  </data>
+  <data name="Explore_NotificationsDescription" xml:space="preserve">
+    <value>Thông báo</value>
+  </data>
+  <data name="Explore_NotificationsUnreadDescription" xml:space="preserve">
+    <value>Thông báo, có tin chưa đọc</value>
+  </data>
+  <data name="Explore_MapDescription" xml:space="preserve">
+    <value>Xem bản đồ</value>
+  </data>
+  <data name="Explore_SaveSearch" xml:space="preserve">
+    <value>Lưu tìm kiếm</value>
+  </data>
+  <data name="Explore_CompareCount" xml:space="preserve">
+    <value>So sánh ({0})</value>
+  </data>
+  <data name="Explore_CompareNow" xml:space="preserve">
+    <value>So sánh ngay</value>
+  </data>
+  <data name="Explore_LoadMoreError" xml:space="preserve">
+    <value>Không tải thêm được phòng.</value>
+  </data>
+  <data name="Price_ShortWithUnit" xml:space="preserve">
+    <value>{0}</value>
+  </data>
+  <data name="Price_FullWithUnit" xml:space="preserve">
+    <value>{0} ₫</value>
+  </data>
+  <data name="RoomDetail_UpdatedOn" xml:space="preserve">
+    <value>Cập nhật {0}</value>
+  </data>
+  <data name="RoomDetail_RelativeOnDate" xml:space="preserve">
+    <value>ngày {0}</value>
+  </data>
+  <data name="Badge_Verified" xml:space="preserve">
+    <value>Đã xác minh</value>
+  </data>
+  <data name="Badge_Available" xml:space="preserve">
+    <value>Còn phòng</value>
+  </data>
+  <data name="Badge_AlmostFull" xml:space="preserve">
+    <value>Sắp hết</value>
+  </data>
+  <data name="Badge_Full" xml:space="preserve">
+    <value>Hết phòng</value>
+  </data>
+  <data name="Auth_EmailRequired" xml:space="preserve">
+    <value>Vui lòng nhập địa chỉ email.</value>
+  </data>
+  <data name="Auth_EmailInvalid" xml:space="preserve">
+    <value>Định dạng email không hợp lệ (ví dụ: student@ictu.edu.vn).</value>
+  </data>
+  <data name="Auth_PasswordRequired" xml:space="preserve">
+    <value>Vui lòng nhập mật khẩu.</value>
+  </data>
+  <data name="Auth_PasswordLength" xml:space="preserve">
+    <value>Mật khẩu phải từ 8 đến 128 ký tự.</value>
+  </data>
+  <data name="Auth_PasswordComplexity" xml:space="preserve">
+    <value>Mật khẩu phải gồm ít nhất 1 chữ hoa, 1 chữ thường và 1 chữ số.</value>
+  </data>
+  <data name="Auth_ConfirmPasswordRequired" xml:space="preserve">
+    <value>Vui lòng xác nhận mật khẩu.</value>
+  </data>
+  <data name="Auth_PasswordsDoNotMatch" xml:space="preserve">
+    <value>Mật khẩu xác nhận không khớp.</value>
+  </data>
+  <data name="Auth_FullNameMinLength" xml:space="preserve">
+    <value>Họ và tên phải có ít nhất 2 ký tự.</value>
+  </data>
+  <data name="Auth_PhoneRequiredForLandlord" xml:space="preserve">
+    <value>Chủ trọ bắt buộc phải nhập số điện thoại.</value>
+  </data>
+  <data name="Auth_PhoneInvalidVi" xml:space="preserve">
+    <value>Vui lòng nhập số điện thoại Việt Nam hợp lệ (ví dụ: 0912345678 hoặc +84912345678).</value>
+  </data>
+  <data name="Auth_TermsRequired" xml:space="preserve">
+    <value>Bạn phải đồng ý với Điều khoản dịch vụ &amp; Chính sách bảo mật.</value>
+  </data>
+  <data name="Auth_SessionSaveFailed" xml:space="preserve">
+    <value>Không thể lưu phiên đăng nhập an toàn trên thiết bị này.</value>
+  </data>
+  <data name="Auth_NavigationFailed" xml:space="preserve">
+    <value>Đăng nhập thành công nhưng không thể chuyển đến màn hình chính.</value>
+  </data>
+  <data name="Auth_SignInFailed" xml:space="preserve">
+    <value>Email hoặc mật khẩu không đúng. Vui lòng thử lại.</value>
+  </data>
+  <data name="Auth_SsoFailed" xml:space="preserve">
+    <value>Xác thực ICTU SSO thất bại. Vui lòng thử lại.</value>
+  </data>
+  <data name="Auth_RegisterFailed" xml:space="preserve">
+    <value>Đăng ký thất bại. Vui lòng kiểm tra lại thông tin.</value>
+  </data>
+  <data name="Auth_ForgotPasswordTitle" xml:space="preserve">
+    <value>Quên mật khẩu</value>
+  </data>
+  <data name="Auth_ForgotPasswordMessage" xml:space="preserve">
+    <value>Tính năng khôi phục mật khẩu qua email đang bảo trì. Vui lòng liên hệ quản trị viên ICTU Radar.</value>
+  </data>
+  <data name="Auth_Role_Student" xml:space="preserve">
+    <value>Sinh viên</value>
+  </data>
+  <data name="Auth_Role_Landlord" xml:space="preserve">
+    <value>Chủ trọ</value>
+  </data>
+  <data name="RoomDetail_ReportComingSoon" xml:space="preserve">
+    <value>Tính năng báo cáo tin đăng sắp ra mắt.</value>
+  </data>
+  <data name="Gallery_360HeaderFormat" xml:space="preserve">
+    <value>Chế độ 360° · {0} / {1}</value>
+  </data>
+  <data name="Gallery_CounterFormat" xml:space="preserve">
+    <value>{0} / {1}</value>
+  </data>
+  <data name="Gallery_DragToLookAround" xml:space="preserve">
+    <value>Kéo để xoay 360°</value>
+  </data>
+  <data name="Gallery_HelperCaption" xml:space="preserve">
+    <value>Ảnh sẽ hiển thị sắc nét sau bản xem trước. Ảnh 360° mở trong chế độ xem này.</value>
+  </data>
+  <data name="Gallery_Badge360" xml:space="preserve">
+    <value>360°</value>
+  </data>
+  <data name="Gallery_Close" xml:space="preserve">
+    <value>Đóng</value>
+  </data>
+  <data name="Gallery_CloseDescription" xml:space="preserve">
+    <value>Đóng thư viện ảnh</value>
+  </data>
+  <data name="Gallery_MotionToggle" xml:space="preserve">
+    <value>Dùng chuyển động điện thoại</value>
+  </data>
+  <data name="Gallery_MotionEnabledToast" xml:space="preserve">
+    <value>Đã bật điều khiển bằng chuyển động</value>
+  </data>
+  <data name="Gallery_MotionDisabledToast" xml:space="preserve">
+    <value>Đã tắt điều khiển bằng chuyển động</value>
+  </data>
+  <data name="Gallery_MotionUnsupportedToast" xml:space="preserve">
+    <value>Thiết bị không hỗ trợ điều khiển bằng chuyển động</value>
+  </data>
+  <data name="Gallery_PanoramaFallbackToast" xml:space="preserve">
+    <value>Không thể mở ảnh 360° — đang hiển thị ảnh thường</value>
+  </data>
+  <data name="Gallery_EmptyTitle" xml:space="preserve">
+    <value>Chưa có ảnh</value>
+  </data>
+  <data name="Gallery_EmptyMessage" xml:space="preserve">
+    <value>Tin đăng này chưa có ảnh.</value>
+  </data>
+  <data name="Gallery_Loading360" xml:space="preserve">
+    <value>Đang tải chế độ 360°…</value>
+  </data>
+  <data name="Gallery_LoadErrorTitle" xml:space="preserve">
+    <value>Không tải được thư viện ảnh</value>
+  </data>
+  <data name="Gallery_LoadErrorMessage" xml:space="preserve">
+    <value>Vui lòng kiểm tra kết nối và thử lại.</value>
+  </data>
+  <data name="Gallery_OfflineMessage" xml:space="preserve">
+    <value>Bạn đang ngoại tuyến. Ảnh có thể không tải được.</value>
+  </data>
+  <data name="Gallery_PanoramaDescription" xml:space="preserve">
+    <value>Ảnh toàn cảnh 360° của phòng</value>
+  </data>
+  <data name="Gallery_StandardPhotoDescription" xml:space="preserve">
+    <value>Ảnh phòng</value>
+  </data>
+  <data name="Map_Draw" xml:space="preserve">
+    <value>Vẽ vùng</value>
+  </data>
+  <data name="Map_Draw_Title" xml:space="preserve">
+    <value>Vẽ vùng tìm phòng</value>
+  </data>
+  <data name="Map_Draw_Hint" xml:space="preserve">
+    <value>Chạm để thêm điểm, kéo để dời điểm. Chạm điểm đầu tiên để hoàn tất.</value>
+  </data>
+  <data name="Map_Draw_Cancel" xml:space="preserve">
+    <value>Huỷ vẽ</value>
+  </data>
+  <data name="Map_Draw_Points" xml:space="preserve">
+    <value>{0}/{1} điểm</value>
+  </data>
+  <data name="Map_Draw_InsideOne" xml:space="preserve">
+    <value>1 phòng bên trong</value>
+  </data>
+  <data name="Map_Draw_InsideMany" xml:space="preserve">
+    <value>{0} phòng bên trong</value>
+  </data>
+  <data name="Map_Edit_Title" xml:space="preserve">
+    <value>Sửa vùng tìm phòng</value>
+  </data>
+  <data name="Map_Edit_Hint" xml:space="preserve">
+    <value>Kéo các điểm rồi bấm Xong.</value>
+  </data>
+  <data name="Map_Edit_Counting" xml:space="preserve">
+    <value>Đang đếm phòng…</value>
+  </data>
+  <data name="Map_Edit_Cancel" xml:space="preserve">
+    <value>Huỷ</value>
+  </data>
+  <data name="Map_Edit_Done" xml:space="preserve">
+    <value>Xong</value>
+  </data>
+  <data name="Map_DragHint" xml:space="preserve">
+    <value>Kéo một điểm để đổi vùng.</value>
+  </data>
+  <data name="Map_Undo" xml:space="preserve">
+    <value>Hoàn tác</value>
+  </data>
+  <data name="Map_Clear" xml:space="preserve">
+    <value>Xoá</value>
+  </data>
+  <data name="Map_ShowRooms" xml:space="preserve">
+    <value>Xem phòng</value>
+  </data>
+  <data name="Map_SearchThisArea" xml:space="preserve">
+    <value>Tìm trong khu vực này</value>
+  </data>
+  <data name="Map_ZoomToSearch" xml:space="preserve">
+    <value>Phóng to để tìm</value>
+  </data>
+  <data name="Map_RoomsOne" xml:space="preserve">
+    <value>1 phòng trên bản đồ</value>
+  </data>
+  <data name="Map_RoomsMany" xml:space="preserve">
+    <value>{0} phòng trên bản đồ</value>
+  </data>
+  <data name="Map_RadiusOne" xml:space="preserve">
+    <value>1 phòng trong bán kính {1}</value>
+  </data>
+  <data name="Map_RadiusMany" xml:space="preserve">
+    <value>{0} phòng trong bán kính {1}</value>
+  </data>
+  <data name="Map_RadiusFrom" xml:space="preserve">
+    <value>Tính từ {0}, trường bạn chọn</value>
+  </data>
+  <data name="Map_AreaOne" xml:space="preserve">
+    <value>1 phòng trong vùng này</value>
+  </data>
+  <data name="Map_AreaMany" xml:space="preserve">
+    <value>{0} phòng trong vùng này</value>
+  </data>
+  <data name="Map_AreaDrawn" xml:space="preserve">
+    <value>Trong vùng bạn vẽ · kéo điểm để sửa</value>
+  </data>
+  <data name="Map_ClearArea" xml:space="preserve">
+    <value>Xoá vùng</value>
+  </data>
+  <data name="Map_SaveArea" xml:space="preserve">
+    <value>Lưu vùng</value>
+  </data>
+  <data name="Map_SaveAreaLocked" xml:space="preserve">
+    <value>Lưu vùng, sắp có</value>
+  </data>
+  <data name="Map_Loading" xml:space="preserve">
+    <value>Đang tìm phòng…</value>
+  </data>
+  <data name="Map_Truncated" xml:space="preserve">
+    <value>Đang hiện 200 phòng gần nhất. Phóng to để xem thêm.</value>
+  </data>
+  <data name="Map_NoResults" xml:space="preserve">
+    <value>Chưa có phòng ở đây. Thử vùng rộng hơn hoặc xoá bộ lọc.</value>
+  </data>
+  <data name="Map_Retry" xml:space="preserve">
+    <value>Thử lại</value>
+  </data>
+  <data name="Map_IssueVertexCount" xml:space="preserve">
+    <value>Cần từ 3 đến 20 điểm.</value>
+  </data>
+  <data name="Map_IssueDuplicate" xml:space="preserve">
+    <value>Các điểm không được trùng nhau.</value>
+  </data>
+  <data name="Map_IssueCrossing" xml:space="preserve">
+    <value>Các cạnh không được cắt nhau. Hãy dời điểm hoặc hoàn tác.</value>
+  </data>
+  <data name="Map_IssueArea" xml:space="preserve">
+    <value>Vùng này lớn hơn 100 km².</value>
+  </data>
+  <data name="Map_RadiusChipDescription" xml:space="preserve">
+    <value>Xem phòng trong bán kính {0} quanh {1}</value>
+  </data>
+  <data name="Map_FiltersDescription" xml:space="preserve">
+    <value>Mở bộ lọc, {0} đang áp dụng</value>
+  </data>
+  <data name="Map_GuestTitle" xml:space="preserve">
+    <value>Đăng nhập để dùng bản đồ</value>
+  </data>
+  <data name="Map_GuestMessage" xml:space="preserve">
+    <value>Xem phòng quanh bạn và tự vẽ vùng tìm kiếm. Miễn phí và chỉ mất một phút.</value>
+  </data>
+  <data name="Map_GuestSignIn" xml:space="preserve">
+    <value>Đăng nhập</value>
+  </data>
+  <data name="Map_GuestCreate" xml:space="preserve">
+    <value>Tạo tài khoản</value>
+  </data>
+  <data name="Map_GuestBack" xml:space="preserve">
+    <value>Quay lại danh sách</value>
+  </data>
+  <data name="Map_Locate" xml:space="preserve">
+    <value>Về vị trí của tôi</value>
+  </data>
+  <data name="Map_LocationPromptTitle" xml:space="preserve">
+    <value>Xem phòng quanh bạn</value>
+  </data>
+  <data name="Map_LocationPromptMessage" xml:space="preserve">
+    <value>Cho phép vị trí để bản đồ bắt đầu từ chỗ bạn.</value>
+  </data>
+  <data name="Map_LocationPromptStartTitle" xml:space="preserve">
+    <value>Bắt đầu bản đồ từ chỗ bạn</value>
+  </data>
+  <data name="Map_LocationPromptStartBody" xml:space="preserve">
+    <value>Khoảng cách trên thẻ phòng vẫn tính từ trường của bạn.</value>
+  </data>
+  <data name="Map_LocationPromptPrivacyTitle" xml:space="preserve">
+    <value>Không lưu lại</value>
+  </data>
+  <data name="Map_LocationPromptPrivacyBody" xml:space="preserve">
+    <value>Chỉ dùng khi app đang mở. Chúng tôi không lưu lịch sử vị trí.</value>
+  </data>
+  <data name="Map_LocationAllow" xml:space="preserve">
+    <value>Cho phép vị trí</value>
+  </data>
+  <data name="Map_LocationNotNow" xml:space="preserve">
+    <value>Để sau, bắt đầu từ trường của tôi</value>
+  </data>
+  <data name="Map_LocationOff" xml:space="preserve">
+    <value>Vị trí đang tắt. Đang hiện phòng quanh {0}.</value>
+  </data>
+  <data name="Map_LocationTurnOn" xml:space="preserve">
+    <value>Bật</value>
+  </data>
+  <data name="Map_NoNearbyTitle" xml:space="preserve">
+    <value>Quanh bạn chưa có phòng</value>
+  </data>
+  <data name="Map_NoNearbyMessage" xml:space="preserve">
+    <value>Bạn đang cách {1} khoảng {0} km. Phòng được đăng quanh các trường thuộc Đại học Thái Nguyên.</value>
+  </data>
+  <data name="Map_NoNearbyShow" xml:space="preserve">
+    <value>Xem phòng quanh {0}</value>
+  </data>
+  <data name="Map_NoNearbyChange" xml:space="preserve">
+    <value>Học trường khác? Đổi trường</value>
+  </data>
+  <data name="Map_Near" xml:space="preserve">
+    <value>Gần {0}</value>
+  </data>
+  <data name="Map_AreaKept" xml:space="preserve">
+    <value>Vùng bạn vẽ vẫn được giữ.</value>
+  </data>
+  <data name="Map_ListRoomsOne" xml:space="preserve">
+    <value>{0} phòng</value>
+  </data>
+  <data name="Map_ListRoomsMany" xml:space="preserve">
+    <value>{0} phòng</value>
+  </data>
+  <data name="Map_ListHereOne" xml:space="preserve">
+    <value>{0} phòng tại vị trí này</value>
+  </data>
+  <data name="Map_ListHereMany" xml:space="preserve">
+    <value>{0} phòng tại vị trí này</value>
+  </data>
+  <data name="Map_SortedDistance" xml:space="preserve">
+    <value>Sắp xếp theo khoảng cách</value>
+  </data>
+  <data name="Map_SortedPriceAsc" xml:space="preserve">
+    <value>Giá từ thấp đến cao</value>
+  </data>
+  <data name="Map_SortedPriceDesc" xml:space="preserve">
+    <value>Giá từ cao xuống thấp</value>
+  </data>
+  <data name="Map_ShowList" xml:space="preserve">
+    <value>Xem danh sách</value>
+  </data>
+  <data name="Map_BackToMap" xml:space="preserve">
+    <value>Quay lại bản đồ</value>
+  </data>
+  <data name="Map_CloseRoom" xml:space="preserve">
+    <value>Đóng</value>
+  </data>
+  <data name="Map_ShrinkRoom" xml:space="preserve">
+    <value>Thu gọn</value>
+  </data>
+  <data name="Map_ExpandRoom" xml:space="preserve">
+    <value>Xem thêm</value>
+  </data>
+  <data name="Map_Share" xml:space="preserve">
+    <value>Chia sẻ</value>
+  </data>
+  <data name="Map_Save" xml:space="preserve">
+    <value>Lưu</value>
+  </data>
+  <data name="Map_SaveSoon" xml:space="preserve">
+    <value>Lưu · sắp có</value>
+  </data>
+  <data name="Map_SaveLocked" xml:space="preserve">
+    <value>Chưa lưu được phòng</value>
+  </data>
+  <data name="Map_Contact" xml:space="preserve">
+    <value>Liên hệ</value>
+  </data>
+  <data name="Map_ViewDetails" xml:space="preserve">
+    <value>Xem chi tiết</value>
+  </data>
+  <data name="Map_ListToMap" xml:space="preserve">
+    <value>Bản đồ</value>
+  </data>
+  <!-- Saved Searches & Alerts (US07 / T07.1 / SCR-SAVED-01) -->
+  <data name="SavedSearches_Title" xml:space="preserve">
+    <value>Tìm kiếm đã lưu</value>
+  </data>
+  <data name="SavedSearches_Subtitle" xml:space="preserve">
+    <value>Quản lý bộ lọc và thông báo phòng mới</value>
+  </data>
+  <data name="SavedSearches_EmptyTitle" xml:space="preserve">
+    <value>Chưa có tìm kiếm đã lưu</value>
+  </data>
+  <data name="SavedSearches_EmptyMessage" xml:space="preserve">
+    <value>Lưu bộ lọc từ Khám phá hoặc vẽ vùng trên Bản đồ để nhận thông báo khi có phòng mới phù hợp.</value>
+  </data>
+  <data name="SavedSearches_SaveCurrentButton" xml:space="preserve">
+    <value>Lưu tìm kiếm hiện tại</value>
+  </data>
+  <data name="SavedSearches_Alert_Active" xml:space="preserve">
+    <value>Đang bật thông báo</value>
+  </data>
+  <data name="SavedSearches_Alert_Paused" xml:space="preserve">
+    <value>Đã tạm dừng</value>
+  </data>
+  <data name="SavedSearches_Alert_Off" xml:space="preserve">
+    <value>Đã tắt thông báo</value>
+  </data>
+  <data name="SavedSearches_Summary_DrawnArea" xml:space="preserve">
+    <value>Vùng đã vẽ</value>
+  </data>
+  <data name="SavedSearches_Summary_AllNear" xml:space="preserve">
+    <value>Tất cả phòng gần {0}</value>
+  </data>
+  <data name="SavedSearches_DefaultName_Near" xml:space="preserve">
+    <value>Gần {0}</value>
+  </data>
+  <data name="SavedSearches_DefaultName_Area" xml:space="preserve">
+    <value>Khu vực gần {0}</value>
+  </data>
+  <data name="SavedSearches_Sheet_SaveTitle" xml:space="preserve">
+    <value>Lưu tìm kiếm</value>
+  </data>
+  <data name="SavedSearches_Sheet_RenameTitle" xml:space="preserve">
+    <value>Đổi tên tìm kiếm</value>
+  </data>
+  <data name="SavedSearches_Sheet_NameLabel" xml:space="preserve">
+    <value>Tên tìm kiếm</value>
+  </data>
+  <data name="SavedSearches_Sheet_NamePlaceholder" xml:space="preserve">
+    <value>VD: Gần ICTU &lt; 2 tr</value>
+  </data>
+  <data name="SavedSearches_Sheet_GetAlerts" xml:space="preserve">
+    <value>Nhận thông báo khi có phòng mới phù hợp</value>
+  </data>
+  <data name="SavedSearches_Sheet_AlertCapHint" xml:space="preserve">
+    <value>Tối đa 3 thông báo đẩy mỗi tìm kiếm mỗi ngày; tin thêm được lưu trong hộp thư.</value>
+  </data>
+  <data name="SavedSearches_Sheet_SaveAction" xml:space="preserve">
+    <value>Lưu</value>
+  </data>
+  <data name="SavedSearches_Sheet_CancelAction" xml:space="preserve">
+    <value>Huỷ</value>
+  </data>
+  <data name="SavedSearches_Action_TurnOn" xml:space="preserve">
+    <value>Bật thông báo</value>
+  </data>
+  <data name="SavedSearches_Action_Pause" xml:space="preserve">
+    <value>Tạm dừng thông báo</value>
+  </data>
+  <data name="SavedSearches_Action_TurnOff" xml:space="preserve">
+    <value>Tắt thông báo</value>
+  </data>
+  <data name="SavedSearches_Action_Rename" xml:space="preserve">
+    <value>Đổi tên</value>
+  </data>
+  <data name="SavedSearches_Action_Delete" xml:space="preserve">
+    <value>Xoá</value>
+  </data>
+  <data name="SavedSearches_DeleteConfirmTitle" xml:space="preserve">
+    <value>Xoá tìm kiếm đã lưu?</value>
+  </data>
+  <data name="SavedSearches_DeleteConfirmMessage" xml:space="preserve">
+    <value>Xoá "{0}" và dừng thông báo của tìm kiếm này?</value>
+  </data>
+  <data name="SavedSearches_NameRequiredError" xml:space="preserve">
+    <value>Vui lòng nhập tên (1–50 ký tự).</value>
+  </data>
+  <data name="SavedSearches_MoreDescription" xml:space="preserve">
+    <value>Tuỳ chọn cho {0}</value>
+  </data>
+  <data name="SavedSearches_BackDescription" xml:space="preserve">
+    <value>Quay lại</value>
+  </data>
+  <data name="SavedSearches_OfflineNotice" xml:space="preserve">
+    <value>Đang ngoại tuyến — không thể cập nhật tìm kiếm lúc này.</value>
+  </data>
+  <data name="Dir_DurationMinutes" xml:space="preserve">
+    <value>{0} phút</value>
+  </data>
+  <data name="Dir_DurationHours" xml:space="preserve">
+    <value>{0} giờ</value>
+  </data>
+  <data name="Dir_DurationHoursMinutes" xml:space="preserve">
+    <value>{0} giờ {1} phút</value>
+  </data>
+  <data name="Dir_DistanceMeters" xml:space="preserve">
+    <value>{0} m</value>
+  </data>
+  <data name="Dir_DistanceKilometers" xml:space="preserve">
+    <value>{0} km</value>
+  </data>
+  <data name="Dir_SummaryFastest" xml:space="preserve">
+    <value>Tuyến nhanh nhất</value>
+  </data>
+  <data name="Dir_SummaryViaOne" xml:space="preserve">
+    <value>Tuyến nhanh nhất, qua {0}</value>
+  </data>
+  <data name="Dir_SummaryViaTwo" xml:space="preserve">
+    <value>Tuyến nhanh nhất, qua {0} và {1}</value>
+  </data>
+  <data name="Dir_Step_TurnLeft" xml:space="preserve">
+    <value>Rẽ trái</value>
+  </data>
+  <data name="Dir_Step_TurnLeftOn" xml:space="preserve">
+    <value>Rẽ trái vào {0}</value>
+  </data>
+  <data name="Dir_Step_TurnRight" xml:space="preserve">
+    <value>Rẽ phải</value>
+  </data>
+  <data name="Dir_Step_TurnRightOn" xml:space="preserve">
+    <value>Rẽ phải vào {0}</value>
+  </data>
+  <data name="Dir_Step_SharpLeft" xml:space="preserve">
+    <value>Rẽ ngoặt trái</value>
+  </data>
+  <data name="Dir_Step_SharpLeftOn" xml:space="preserve">
+    <value>Rẽ ngoặt trái vào {0}</value>
+  </data>
+  <data name="Dir_Step_SharpRight" xml:space="preserve">
+    <value>Rẽ ngoặt phải</value>
+  </data>
+  <data name="Dir_Step_SharpRightOn" xml:space="preserve">
+    <value>Rẽ ngoặt phải vào {0}</value>
+  </data>
+  <data name="Dir_Step_SlightLeft" xml:space="preserve">
+    <value>Chếch sang trái</value>
+  </data>
+  <data name="Dir_Step_SlightLeftOn" xml:space="preserve">
+    <value>Chếch sang trái vào {0}</value>
+  </data>
+  <data name="Dir_Step_SlightRight" xml:space="preserve">
+    <value>Chếch sang phải</value>
+  </data>
+  <data name="Dir_Step_SlightRightOn" xml:space="preserve">
+    <value>Chếch sang phải vào {0}</value>
+  </data>
+  <data name="Dir_Step_Continue" xml:space="preserve">
+    <value>Đi thẳng</value>
+  </data>
+  <data name="Dir_Step_ContinueOn" xml:space="preserve">
+    <value>Đi tiếp theo {0}</value>
+  </data>
+  <data name="Dir_Step_EnterRoundabout" xml:space="preserve">
+    <value>Vào vòng xuyến</value>
+  </data>
+  <data name="Dir_Step_EnterRoundaboutOn" xml:space="preserve">
+    <value>Vào vòng xuyến theo {0}</value>
+  </data>
+  <data name="Dir_Step_EnterRoundaboutExit" xml:space="preserve">
+    <value>Tại vòng xuyến, đi lối ra thứ {0}</value>
+  </data>
+  <data name="Dir_Step_EnterRoundaboutExitOn" xml:space="preserve">
+    <value>Tại vòng xuyến, đi lối ra thứ {0} vào {1}</value>
+  </data>
+  <data name="Dir_Step_ExitRoundabout" xml:space="preserve">
+    <value>Ra khỏi vòng xuyến</value>
+  </data>
+  <data name="Dir_Step_ExitRoundaboutOn" xml:space="preserve">
+    <value>Ra khỏi vòng xuyến vào {0}</value>
+  </data>
+  <data name="Dir_Step_UTurn" xml:space="preserve">
+    <value>Quay đầu xe</value>
+  </data>
+  <data name="Dir_Step_UTurnOn" xml:space="preserve">
+    <value>Quay đầu xe vào {0}</value>
+  </data>
+  <data name="Dir_Step_Depart" xml:space="preserve">
+    <value>Bắt đầu lộ trình</value>
+  </data>
+  <data name="Dir_Step_DepartOn" xml:space="preserve">
+    <value>Đi theo {0}</value>
+  </data>
+  <data name="Dir_Step_KeepLeft" xml:space="preserve">
+    <value>Đi làn trái</value>
+  </data>
+  <data name="Dir_Step_KeepLeftOn" xml:space="preserve">
+    <value>Đi làn trái vào {0}</value>
+  </data>
+  <data name="Dir_Step_KeepRight" xml:space="preserve">
+    <value>Đi làn phải</value>
+  </data>
+  <data name="Dir_Step_KeepRightOn" xml:space="preserve">
+    <value>Đi làn phải vào {0}</value>
+  </data>
+  <data name="Dir_Step_Arrive" xml:space="preserve">
+    <value>Bạn đã đến phòng trọ</value>
+  </data>
+  <data name="Dir_ThenArriveClause" xml:space="preserve">
+    <value>đến phòng trọ</value>
+  </data>
+  <data name="Dir_ThenFormat" xml:space="preserve">
+    <value>Sau đó {0} sau {1}</value>
+  </data>
+  <data name="Dir_ArriveAt" xml:space="preserve">
+    <value>Đến lúc {0}</value>
+  </data>
+  <data name="Dir_YourLocation" xml:space="preserve">
+    <value>Vị trí của bạn</value>
+  </data>
+  <data name="Dir_Motorbike" xml:space="preserve">
+    <value>Xe máy</value>
+  </data>
+  <data name="Dir_Walking" xml:space="preserve">
+    <value>Đi bộ</value>
+  </data>
+  <data name="Dir_MotorbikeEstimate" xml:space="preserve">
+    <value>Thời gian đi xe máy được ước lượng theo tuyến ô tô.</value>
+  </data>
+  <data name="Dir_Start" xml:space="preserve">
+    <value>Bắt đầu</value>
+  </data>
+  <data name="Dir_Steps" xml:space="preserve">
+    <value>Các bước</value>
+  </data>
+  <data name="Dir_AllSteps" xml:space="preserve">
+    <value>Tất cả bước đi</value>
+  </data>
+  <data name="Dir_End" xml:space="preserve">
+    <value>Kết thúc</value>
+  </data>
+  <data name="Dir_Done" xml:space="preserve">
+    <value>Xong</value>
+  </data>
+  <data name="Dir_ReCentre" xml:space="preserve">
+    <value>Về vị trí tôi</value>
+  </data>
+  <data name="Dir_OffRouteRerouting" xml:space="preserve">
+    <value>Lệch đường, đang tìm tuyến mới…</value>
+  </data>
+  <data name="Dir_RerouteFailed" xml:space="preserve">
+    <value>Không cập nhật được tuyến. Đang giữ lộ trình cũ.</value>
+  </data>
+  <data name="Dir_FallbackRoute" xml:space="preserve">
+    <value>Hiện không tìm được đường đi. Khoảng cách đường thẳng là {0}.</value>
+  </data>
+  <data name="Dir_ArrivedTitle" xml:space="preserve">
+    <value>Bạn đã đến nơi</value>
+  </data>
+  <data name="Dir_ArrivedSubtitle" xml:space="preserve">
+    <value>Phòng trọ ở ngay gần đây.</value>
+  </data>
+  <data name="Dir_RemainingStats" xml:space="preserve">
+    <value>Còn {0} · {1}</value>
+  </data>
+  <data name="Dir_NeedPreciseLocation" xml:space="preserve">
+    <value>Đang xem đường từ trường bạn chọn. Bật vị trí chính xác để bắt đầu chỉ đường.</value>
+  </data>
+  <data name="Dir_TurnOnPreciseLocation" xml:space="preserve">
+    <value>Bật vị trí chính xác</value>
+  </data>
+  <data name="Dir_Loading" xml:space="preserve">
+    <value>Đang tìm đường…</value>
+  </data>
+  <data name="Dir_Directions" xml:space="preserve">
+    <value>Chỉ đường</value>
+  </data>
+  <data name="Dir_Back" xml:space="preserve">
+    <value>Quay lại</value>
+  </data>
+  <data name="Dir_Step_ArriveAhead" xml:space="preserve">
+    <value>Đến phòng trọ</value>
+  </data>
+  <data name="Report_Title" xml:space="preserve">
+    <value>Báo cáo tin đăng này</value>
+  </data>
+  <data name="Report_Close_Description" xml:space="preserve">
+    <value>Đóng màn hình báo cáo</value>
+  </data>
+  <data name="ReportReason_Scam" xml:space="preserve">
+    <value>Lừa đảo hoặc gian lận</value>
+  </data>
+  <data name="ReportReason_IncorrectInformation" xml:space="preserve">
+    <value>Thông tin không chính xác</value>
+  </data>
+  <data name="ReportReason_AlreadyRented" xml:space="preserve">
+    <value>Phòng đã cho thuê</value>
+  </data>
+  <data name="ReportReason_Duplicate" xml:space="preserve">
+    <value>Tin đăng trùng lặp</value>
+  </data>
+  <data name="ReportReason_InappropriateContent" xml:space="preserve">
+    <value>Nội dung không phù hợp</value>
+  </data>
+  <data name="ReportReason_Other" xml:space="preserve">
+    <value>Lý do khác</value>
+  </data>
+  <data name="Report_NoteOptional" xml:space="preserve">
+    <value>Ghi chú (không bắt buộc)</value>
+  </data>
+  <data name="Report_NoteRequired" xml:space="preserve">
+    <value>Ghi chú (bắt buộc)</value>
+  </data>
+  <data name="Report_NotePlaceholder" xml:space="preserve">
+    <value>Thêm chi tiết để đội ngũ kiểm duyệt dễ xem xét hơn...</value>
+  </data>
+  <data name="Report_NoteRequiredError" xml:space="preserve">
+    <value>Vui lòng nhập ghi chú mô tả vấn đề.</value>
+  </data>
+  <data name="Report_NoteTooLongError" xml:space="preserve">
+    <value>Ghi chú không được vượt quá 500 ký tự.</value>
+  </data>
+  <data name="Report_SendButton" xml:space="preserve">
+    <value>Gửi báo cáo</value>
+  </data>
+  <data name="Report_ReviewPromise" xml:space="preserve">
+    <value>Đội ngũ của chúng tôi sẽ xem xét báo cáo trong vòng 24 giờ.</value>
+  </data>
+  <data name="Report_Confirmation_Title" xml:space="preserve">
+    <value>Đã gửi báo cáo</value>
+  </data>
+  <data name="Report_Confirmation_Message" xml:space="preserve">
+    <value>Cảm ơn bạn, chúng tôi sẽ xem xét trong vòng 24 giờ.</value>
+  </data>
+  <data name="Report_Confirmation_ReasonLabel" xml:space="preserve">
+    <value>Lý do: {0}</value>
+  </data>
+  <data name="Report_Confirmation_Done" xml:space="preserve">
+    <value>Xong</value>
+  </data>
+  <data name="Report_Guest_Title" xml:space="preserve">
+    <value>Đăng nhập để báo cáo tin đăng</value>
+  </data>
+  <data name="Report_Guest_Message" xml:space="preserve">
+    <value>Đăng nhập bằng tài khoản của bạn để đội ngũ kiểm duyệt xử lý báo cáo và hạn chế spam.</value>
+  </data>
+  <data name="Report_Guest_CreateAccount" xml:space="preserve">
+    <value>Tạo tài khoản</value>
+  </data>
+  <data name="Report_InvalidRoom_Title" xml:space="preserve">
+    <value>Không tìm thấy tin đăng</value>
+  </data>
+  <data name="Report_InvalidRoom_Message" xml:space="preserve">
+    <value>Không xác định được tin đăng cần báo cáo. Vui lòng quay lại và thử lại.</value>
+  </data>
+  <data name="Report_Back" xml:space="preserve">
+    <value>Quay lại</value>
+  </data>
+
+  <!-- Favourites (US06 / T06.2) -->
+  <data name="Saved_Tab_Rooms" xml:space="preserve">
+    <value>Phòng đã lưu</value>
+  </data>
+  <data name="Saved_Tab_Searches" xml:space="preserve">
+    <value>Tìm kiếm</value>
+  </data>
+  <data name="Fav_RemovedSnackbar" xml:space="preserve">
+    <value>Đã xóa khỏi mục đã lưu</value>
+  </data>
+  <data name="Fav_UndoAction" xml:space="preserve">
+    <value>Hoàn tác</value>
+  </data>
+  <data name="Fav_Status_Rented" xml:space="preserve">
+    <value>Đã cho thuê</value>
+  </data>
+  <data name="Fav_Status_Unpublished" xml:space="preserve">
+    <value>Đã ẩn tin</value>
+  </data>
+  <data name="Fav_Status_Unavailable" xml:space="preserve">
+    <value>Không khả dụng</value>
+  </data>
+  <data name="Fav_Error_LimitReached" xml:space="preserve">
+    <value>Bạn chỉ có thể lưu tối đa 200 phòng yêu thích.</value>
+  </data>
+  <data name="Fav_Error_SyncFailed" xml:space="preserve">
+    <value>Không thể cập nhật phòng đã lưu. Vui lòng thử lại.</value>
+  </data>
+  <data name="Fav_RemoveDescription" xml:space="preserve">
+    <value>Xóa {0} khỏi phòng đã lưu</value>
+  </data>
+  <data name="Fav_Queued_Offline" xml:space="preserve">
+    <value>Đã lưu trên máy. Sẽ đồng bộ khi có mạng.</value>
+  </data>
+  <data name="Fav_Queued_Offline_Removed" xml:space="preserve">
+    <value>Đã bỏ lưu trên máy. Sẽ đồng bộ khi có mạng.</value>
+  </data>
+
+  <!-- Notifications Inbox (US07 / T07.3, SCR-NOTI-01) -->
+  <data name="Notifications_Title" xml:space="preserve">
+    <value>Thông báo</value>
+  </data>
+  <data name="Notifications_MarkAllRead" xml:space="preserve">
+    <value>Đọc tất cả</value>
+  </data>
+  <data name="Notifications_EmptyTitle" xml:space="preserve">
+    <value>Chưa có thông báo</value>
+  </data>
+  <data name="Notifications_EmptyMessage" xml:space="preserve">
+    <value>Thông báo phòng mới phù hợp tìm kiếm đã lưu và tin nhắn sẽ hiển thị tại đây.</value>
+  </data>
+  <data name="Notifications_Group_Today" xml:space="preserve">
+    <value>Hôm nay</value>
+  </data>
+  <data name="Notifications_Group_Earlier" xml:space="preserve">
+    <value>Trước đó</value>
+  </data>
+  <data name="Notifications_BackDescription" xml:space="preserve">
+    <value>Quay lại</value>
+  </data>
+  <data name="Notifications_TimestampFormat" xml:space="preserve">
+    <value>{0} · {1}</value>
+  </data>
+  <data name="Notifications_OfflineNotice" xml:space="preserve">
+    <value>Bạn đang ngoại tuyến. Đang hiển thị các thông báo đã tải.</value>
+  </data>
+  <data name="Notifications_PushPermissionDeniedHint" xml:space="preserve">
+    <value>Quyền thông báo bị từ chối. Cảnh báo vẫn được lưu vào hộp thư trong ứng dụng.</value>
+  </data>
+
+  <!-- Room Comparison (US10 / T10.1) -->
+  <data name="Card_InCompare" xml:space="preserve">
+    <value>Đang so sánh</value>
+  </data>
+  <data name="Card_CompareDescription" xml:space="preserve">
+    <value>So sánh {0}</value>
+  </data>
+  <data name="Card_RemoveCompareDescription" xml:space="preserve">
+    <value>Gỡ {0} khỏi so sánh</value>
+  </data>
+  <data name="Compare_Title" xml:space="preserve">
+    <value>So sánh phòng</value>
+  </data>
+  <data name="Compare_SubtitleCampus" xml:space="preserve">
+    <value>Khoảng cách từ {0}</value>
+  </data>
+  <data name="Compare_Empty_Title" xml:space="preserve">
+    <value>Thêm ít nhất 2 phòng để so sánh</value>
+  </data>
+  <data name="Compare_Empty_Message" xml:space="preserve">
+    <value>Chọn tối đa 3 phòng từ Khám phá, chi tiết phòng hoặc danh sách đã lưu để so sánh song song.</value>
+  </data>
+  <data name="Compare_Empty_Action" xml:space="preserve">
+    <value>Khám phá phòng</value>
+  </data>
+  <data name="Compare_SelectedSectionTitle" xml:space="preserve">
+    <value>Đang chọn ({0}/3)</value>
+  </data>
+  <data name="Compare_Row_Rent" xml:space="preserve">
+    <value>Tiền thuê/tháng</value>
+  </data>
+  <data name="Compare_Row_Deposit" xml:space="preserve">
+    <value>Tiền cọc</value>
+  </data>
+  <data name="Compare_Row_EstimatedCost" xml:space="preserve">
+    <value>Chi phí ước tính</value>
+  </data>
+  <data name="Compare_Row_Area" xml:space="preserve">
+    <value>Diện tích</value>
+  </data>
+  <data name="Compare_Row_Distance" xml:space="preserve">
+    <value>Khoảng cách</value>
+  </data>
+  <data name="Compare_Row_RoomType" xml:space="preserve">
+    <value>Loại phòng</value>
+  </data>
+  <data name="Compare_Row_SafetyScore" xml:space="preserve">
+    <value>Điểm an toàn</value>
+  </data>
+  <data name="Compare_Row_AmenitiesSection" xml:space="preserve">
+    <value>Tiện ích</value>
+  </data>
+  <data name="Compare_Row_NoAmenities" xml:space="preserve">
+    <value>Không có tiện ích</value>
+  </data>
+  <data name="Compare_BestValue" xml:space="preserve">
+    <value>Tốt nhất</value>
+  </data>
+  <data name="Compare_Status_Unavailable" xml:space="preserve">
+    <value>Không còn trống</value>
+  </data>
+  <data name="Compare_SafetyScoreValue" xml:space="preserve">
+    <value>{0}/5</value>
+  </data>
+  <data name="Compare_SafetyVerified" xml:space="preserve">
+    <value>Đã xác minh</value>
+  </data>
+  <data name="Compare_SafetyUnverified" xml:space="preserve">
+    <value>Chưa xác minh</value>
+  </data>
+  <data name="Compare_RemoveRoom" xml:space="preserve">
+    <value>Gỡ</value>
+  </data>
+  <data name="Compare_RemoveRoomDescription" xml:space="preserve">
+    <value>Gỡ {0} khỏi bảng so sánh</value>
+  </data>
+  <data name="Compare_ShareAsImage" xml:space="preserve">
+    <value>Chia sẻ dạng ảnh</value>
+  </data>
+  <data name="Compare_Sharing" xml:space="preserve">
+    <value>Đang tạo ảnh…</value>
+  </data>
+  <data name="Compare_ShareSheetTitle" xml:space="preserve">
+    <value>Chia sẻ bảng so sánh phòng</value>
+  </data>
+  <data name="Compare_ShareFailed" xml:space="preserve">
+    <value>Không thể tạo ảnh so sánh. Vui lòng thử lại.</value>
+  </data>
+  <data name="Compare_ExportSubtitle" xml:space="preserve">
+    <value>Gần {0} · {1}</value>
+  </data>
+  <data name="Compare_ExportFooter" xml:space="preserve">
+    <value>Tạo bởi RoomToRentRadar ngày {0}</value>
+  </data>
+  <data name="Compare_ReplaceTitle" xml:space="preserve">
+    <value>Khay so sánh đã đầy (3/3). Thay thế phòng nào?</value>
+  </data>
+  <data name="Compare_ReplaceCancel" xml:space="preserve">
+    <value>Huỷ</value>
+  </data>
+  <data name="Compare_Toast_Added" xml:space="preserve">
+    <value>Đã thêm vào so sánh ({0}/3)</value>
+  </data>
+  <data name="Compare_Toast_Removed" xml:space="preserve">
+    <value>Đã gỡ khỏi so sánh</value>
+  </data>
+  <data name="Compare_Toast_Replaced" xml:space="preserve">
+    <value>Đã thay phòng trong so sánh ({0}/3)</value>
+  </data>
+  <data name="Compare_NotFound_Title" xml:space="preserve">
+    <value>Một số phòng không còn tồn tại</value>
+  </data>
+  <data name="Compare_NotFound_Message" xml:space="preserve">
+    <value>Một hoặc nhiều phòng trong khay so sánh đã bị xoá hoặc ẩn. Hãy xoá khay và chọn phòng mới.</value>
+  </data>
+  <data name="Compare_NotFound_Action" xml:space="preserve">
+    <value>Xoá khay so sánh</value>
+  </data>
+  <data name="Compare_Amenity_Yes" xml:space="preserve">
+    <value>Có</value>
+  </data>
+  <data name="Compare_Amenity_No" xml:space="preserve">
+    <value>Không có</value>
+  </data>
+  <data name="Compare_DistanceValue" xml:space="preserve">
+    <value>{0} km</value>
+  </data>
+  <data name="Compare_DistanceLessThan" xml:space="preserve">
+    <value>&lt; {0} km</value>
+  </data>
+
+  <!-- Admin Report Resolution (US12 / T12.3, SCR-ADM-03) -->
+  <data name="AdminReport_Title" xml:space="preserve">
+    <value>Báo cáo</value>
+  </data>
+  <data name="AdminReport_Title_HighPriority" xml:space="preserve">
+    <value>Báo cáo · ưu tiên cao</value>
+  </data>
+  <data name="AdminReport_Back_Description" xml:space="preserve">
+    <value>Quay lại</value>
+  </data>
+  <data name="AdminReport_OpenCount_One" xml:space="preserve">
+    <value>1 báo cáo đang mở</value>
+  </data>
+  <data name="AdminReport_OpenCount_Many" xml:space="preserve">
+    <value>{0} báo cáo đang mở</value>
+  </data>
+  <data name="AdminReport_ReasonCountFormat" xml:space="preserve">
+    <value>{0} × {1}</value>
+  </data>
+  <data name="AdminReport_Summary_Format" xml:space="preserve">
+    <value>{0} · {1}</value>
+  </data>
+  <data name="AdminReport_ListingStatus_Available" xml:space="preserve">
+    <value>Đang hiển thị</value>
+  </data>
+  <data name="AdminReport_ListingStatus_PendingReview" xml:space="preserve">
+    <value>Chờ duyệt</value>
+  </data>
+  <data name="AdminReport_ListingStatus_Rented" xml:space="preserve">
+    <value>Đã cho thuê</value>
+  </data>
+  <data name="AdminReport_ListingStatus_Rejected" xml:space="preserve">
+    <value>Từ chối</value>
+  </data>
+  <data name="AdminReport_ListingStatus_Suspended" xml:space="preserve">
+    <value>Đã tạm ẩn</value>
+  </data>
+  <data name="AdminReport_ListingStatus_Unpublished" xml:space="preserve">
+    <value>Đã ẩn</value>
+  </data>
+  <data name="AdminReport_ByReporterFormat" xml:space="preserve">
+    <value>bởi {0}</value>
+  </data>
+  <data name="AdminReport_Resolution_Heading" xml:space="preserve">
+    <value>Hướng xử lý</value>
+  </data>
+  <data name="AdminReport_Option_Dismiss" xml:space="preserve">
+    <value>Bỏ qua — báo cáo không hợp lệ</value>
+  </data>
+  <data name="AdminReport_Option_TakeAction" xml:space="preserve">
+    <value>Xử lý vi phạm</value>
+  </data>
+  <data name="AdminReport_SuspendListing" xml:space="preserve">
+    <value>Tạm ẩn tin đăng này</value>
+  </data>
+  <data name="AdminReport_Note_Placeholder" xml:space="preserve">
+    <value>Nhập ghi chú xử lý (bắt buộc)...</value>
+  </data>
+  <data name="AdminReport_Note_RequiredError" xml:space="preserve">
+    <value>Vui lòng nhập ghi chú xử lý.</value>
+  </data>
+  <data name="AdminReport_Note_TooLongError" xml:space="preserve">
+    <value>Ghi chú xử lý không được vượt quá 500 ký tự.</value>
+  </data>
+  <data name="AdminReport_ResolveButton" xml:space="preserve">
+    <value>Xác nhận xử lý</value>
+  </data>
+  <data name="AdminReport_Success_Toast" xml:space="preserve">
+    <value>Đã xử lý báo cáo.</value>
+  </data>
+  <data name="AdminReport_Empty_Title" xml:space="preserve">
+    <value>Không có báo cáo đang mở</value>
+  </data>
+  <data name="AdminReport_Empty_Message" xml:space="preserve">
+    <value>Tất cả báo cáo cho tin đăng này đã được xử lý.</value>
+  </data>
+  <data name="AdminReport_InvalidParams" xml:space="preserve">
+    <value>Không xác định được báo cáo hoặc tin đăng cần xem xét.</value>
+  </data>
+  <data name="AdminReport_SessionExpired" xml:space="preserve">
+    <value>Phiên đăng nhập đã hết hạn. Vui lòng đăng nhập lại.</value>
+  </data>
+  <data name="AdminReport_Time_JustNow" xml:space="preserve">
+    <value>Vừa xong</value>
+  </data>
+  <data name="AdminReport_Time_MinutesAgo" xml:space="preserve">
+    <value>{0} phút trước</value>
+  </data>
+  <data name="AdminReport_Time_HoursAgo" xml:space="preserve">
+    <value>{0} giờ trước</value>
+  </data>
+  <data name="AdminReport_Time_Yesterday" xml:space="preserve">
+    <value>Hôm qua</value>
+  </data>
+  <data name="AdminReport_Time_DaysAgo" xml:space="preserve">
+    <value>{0} ngày trước</value>
+  </data>
+  <data name="AdminReport_Checkbox_Checked" xml:space="preserve">
+    <value>Đã chọn</value>
+  </data>
+  <data name="AdminReport_Checkbox_Unchecked" xml:space="preserve">
+    <value>Chưa chọn</value>
+  </data>
+  <data name="AdminReport_OpenListing_Description" xml:space="preserve">
+    <value>Xem chi tiết tin đăng: {0}</value>
+  </data>
+  <data name="ListingEditor_Title" xml:space="preserve">
+    <value>Đăng tin phòng</value>
+  </data>
+  <data name="ListingEditor_Header_Photos" xml:space="preserve">
+    <value>Đăng tin – ảnh</value>
+  </data>
+  <data name="ListingEditor_Header_Details" xml:space="preserve">
+    <value>Đăng tin – thông tin</value>
+  </data>
+  <data name="ListingEditor_Header_Location" xml:space="preserve">
+    <value>Đăng tin – vị trí</value>
+  </data>
+  <data name="ListingEditor_Header_Amenities" xml:space="preserve">
+    <value>Đăng tin – tiện ích &amp; an toàn</value>
+  </data>
+  <data name="ListingEditor_Header_Review" xml:space="preserve">
+    <value>Xem lại tin đăng</value>
+  </data>
+  <data name="ListingEditor_Header_Submitted" xml:space="preserve">
+    <value>Đã gửi tin</value>
+  </data>
+  <data name="ListingEditor_DraftSaved" xml:space="preserve">
+    <value>Đã lưu nháp</value>
+  </data>
+  <data name="ListingEditor_Close" xml:space="preserve">
+    <value>Đóng</value>
+  </data>
+  <data name="ListingEditor_Back" xml:space="preserve">
+    <value>Quay lại</value>
+  </data>
+  <data name="ListingEditor_Step_Photos" xml:space="preserve">
+    <value>Bước 1/4 · Ảnh</value>
+  </data>
+  <data name="ListingEditor_Step_Details" xml:space="preserve">
+    <value>Bước 2/4 · Thông tin</value>
+  </data>
+  <data name="ListingEditor_Step_Location" xml:space="preserve">
+    <value>Bước 3/4 · Vị trí</value>
+  </data>
+  <data name="ListingEditor_Step_Amenities" xml:space="preserve">
+    <value>Bước 4/4 · Tiện ích, chi phí &amp; an toàn</value>
+  </data>
+  <data name="ListingEditor_Step_Review" xml:space="preserve">
+    <value>Xem lại</value>
+  </data>
+  <data name="ListingEditor_Continue" xml:space="preserve">
+    <value>Tiếp tục</value>
+  </data>
+  <data name="ListingEditor_Submit" xml:space="preserve">
+    <value>Gửi duyệt</value>
+  </data>
+  <data name="ListingEditor_Submitting" xml:space="preserve">
+    <value>Đang gửi…</value>
+  </data>
+  <data name="ListingEditor_Edit" xml:space="preserve">
+    <value>Sửa</value>
+  </data>
+  <data name="ListingEditor_Done" xml:space="preserve">
+    <value>Xong</value>
+  </data>
+  <data name="ListingEditor_CharCounter" xml:space="preserve">
+    <value>{0}/{1}</value>
+  </data>
+  <data name="ListingEditor_Photos_Add" xml:space="preserve">
+    <value>Thêm ảnh</value>
+  </data>
+  <data name="ListingEditor_Photos_AddHint" xml:space="preserve">
+    <value>Ảnh JPEG hoặc PNG, tối đa 10 MB mỗi ảnh.</value>
+  </data>
+  <data name="ListingEditor_Photos_Counter" xml:space="preserve">
+    <value>{0}/{1} ảnh bắt buộc</value>
+  </data>
+  <data name="ListingEditor_Photos_MinHint" xml:space="preserve">
+    <value>Thêm ít nhất 3 ảnh thường.</value>
+  </data>
+  <data name="ListingEditor_Photos_LimitHint" xml:space="preserve">
+    <value>Tối đa 20 ảnh thường và 3 ảnh 360°.</value>
+  </data>
+  <data name="ListingEditor_Photos_Cover" xml:space="preserve">
+    <value>Ảnh bìa</value>
+  </data>
+  <data name="ListingEditor_Photos_360" xml:space="preserve">
+    <value>360°</value>
+  </data>
+  <data name="ListingEditor_Photos_SetCover" xml:space="preserve">
+    <value>Đặt làm ảnh bìa</value>
+  </data>
+  <data name="ListingEditor_Photos_Mark360" xml:space="preserve">
+    <value>Đánh dấu ảnh 360°</value>
+  </data>
+  <data name="ListingEditor_Photos_Unmark360" xml:space="preserve">
+    <value>Bỏ đánh dấu 360°</value>
+  </data>
+  <data name="ListingEditor_Photos_MoveLeft" xml:space="preserve">
+    <value>Di chuyển sang trái</value>
+  </data>
+  <data name="ListingEditor_Photos_MoveRight" xml:space="preserve">
+    <value>Di chuyển sang phải</value>
+  </data>
+  <data name="ListingEditor_Photos_Delete" xml:space="preserve">
+    <value>Xóa ảnh</value>
+  </data>
+  <data name="ListingEditor_Photos_SheetTitle" xml:space="preserve">
+    <value>Tùy chọn ảnh</value>
+  </data>
+  <data name="ListingEditor_Status_Queued" xml:space="preserve">
+    <value>Đang chờ</value>
+  </data>
+  <data name="ListingEditor_Status_Uploading" xml:space="preserve">
+    <value>Đang tải lên…</value>
+  </data>
+  <data name="ListingEditor_Status_Uploaded" xml:space="preserve">
+    <value>Đã tải lên</value>
+  </data>
+  <data name="ListingEditor_Status_Failed" xml:space="preserve">
+    <value>Tải lên thất bại</value>
+  </data>
+  <data name="ListingEditor_Status_Expired" xml:space="preserve">
+    <value>Đã hết hạn</value>
+  </data>
+  <data name="ListingEditor_Details_Title" xml:space="preserve">
+    <value>Tiêu đề</value>
+  </data>
+  <data name="ListingEditor_Details_TitlePlaceholder" xml:space="preserve">
+    <value>VD: Phòng sáng, cách ICTU 5 phút</value>
+  </data>
+  <data name="ListingEditor_Details_RoomType" xml:space="preserve">
+    <value>Loại phòng</value>
+  </data>
+  <data name="ListingEditor_Details_Furnishing" xml:space="preserve">
+    <value>Nội thất</value>
+  </data>
+  <data name="ListingEditor_Details_Rent" xml:space="preserve">
+    <value>Tiền thuê mỗi tháng (₫)</value>
+  </data>
+  <data name="ListingEditor_Details_RentPlaceholder" xml:space="preserve">
+    <value>VD: 2.500.000</value>
+  </data>
+  <data name="ListingEditor_Details_Deposit" xml:space="preserve">
+    <value>Tiền cọc (₫)</value>
+  </data>
+  <data name="ListingEditor_Details_DepositPlaceholder" xml:space="preserve">
+    <value>0 nếu không đặt cọc</value>
+  </data>
+  <data name="ListingEditor_Details_Area" xml:space="preserve">
+    <value>Diện tích (m²)</value>
+  </data>
+  <data name="ListingEditor_Details_AreaPlaceholder" xml:space="preserve">
+    <value>VD: 25</value>
+  </data>
+  <data name="ListingEditor_Details_Occupants" xml:space="preserve">
+    <value>Số người tối đa</value>
+  </data>
+  <data name="ListingEditor_Details_OccupantsUnlimited" xml:space="preserve">
+    <value>Không giới hạn</value>
+  </data>
+  <data name="ListingEditor_Details_AvailableFrom" xml:space="preserve">
+    <value>Có thể ở từ</value>
+  </data>
+  <data name="ListingEditor_Details_AvailableFromNone" xml:space="preserve">
+    <value>Chưa chọn</value>
+  </data>
+  <data name="ListingEditor_Details_ClearDate" xml:space="preserve">
+    <value>Xóa ngày</value>
+  </data>
+  <data name="ListingEditor_Details_Description" xml:space="preserve">
+    <value>Mô tả (không bắt buộc)</value>
+  </data>
+  <data name="ListingEditor_Details_DescriptionPlaceholder" xml:space="preserve">
+    <value>Mô tả phòng, khu vực xung quanh và những điều sinh viên cần biết.</value>
+  </data>
+  <data name="ListingEditor_Location_Address" xml:space="preserve">
+    <value>Địa chỉ</value>
+  </data>
+  <data name="ListingEditor_Location_AddressPlaceholder" xml:space="preserve">
+    <value>Số nhà và tên đường</value>
+  </data>
+  <data name="ListingEditor_Location_Ward" xml:space="preserve">
+    <value>Phường/xã</value>
+  </data>
+  <data name="ListingEditor_Location_WardPlaceholder" xml:space="preserve">
+    <value>VD: Tân Thịnh</value>
+  </data>
+  <data name="ListingEditor_Location_District" xml:space="preserve">
+    <value>Quận/huyện/TP</value>
+  </data>
+  <data name="ListingEditor_Location_DistrictPlaceholder" xml:space="preserve">
+    <value>TP. Thái Nguyên</value>
+  </data>
+  <data name="ListingEditor_Location_PinHint" xml:space="preserve">
+    <value>Chạm vào bản đồ hoặc kéo ghim đến nhà của bạn.</value>
+  </data>
+  <data name="ListingEditor_Location_PlacePinAtCenter" xml:space="preserve">
+    <value>Đặt ghim tại tâm bản đồ</value>
+  </data>
+  <data name="ListingEditor_Location_ConfirmPin" xml:space="preserve">
+    <value>Xác nhận ghim</value>
+  </data>
+  <data name="ListingEditor_Location_PinConfirmed" xml:space="preserve">
+    <value>Đã xác nhận ghim</value>
+  </data>
+  <data name="ListingEditor_Location_DistanceToCampus" xml:space="preserve">
+    <value>{0} tới {1}</value>
+  </data>
+  <data name="ListingEditor_Location_DistanceHint" xml:space="preserve">
+    <value>Ghim và địa chỉ sẽ hiển thị trên trang tin đăng.</value>
+  </data>
+  <data name="ListingEditor_Amenities_Title" xml:space="preserve">
+    <value>Tiện ích</value>
+  </data>
+  <data name="ListingEditor_Amenities_Hint" xml:space="preserve">
+    <value>Chọn tất cả tiện ích phòng có.</value>
+  </data>
+  <data name="ListingEditor_Amenities_HouseRulesNote" xml:space="preserve">
+    <value>Bạn có thể bổ sung nội quy phòng sau tại mục Phòng của tôi.</value>
+  </data>
+  <data name="ListingEditor_Safety_Title" xml:space="preserve">
+    <value>An toàn (do bạn khai báo)</value>
+  </data>
+  <data name="ListingEditor_Safety_Hint" xml:space="preserve">
+    <value>Chỉ đánh dấu mục có thật; đội ngũ có thể kiểm tra sau.</value>
+  </data>
+  <data name="ListingEditor_Costs_Title" xml:space="preserve">
+    <value>Chi phí hằng tháng</value>
+  </data>
+  <data name="ListingEditor_Costs_Electricity" xml:space="preserve">
+    <value>Điện (₫/kWh)</value>
+  </data>
+  <data name="ListingEditor_Costs_Water" xml:space="preserve">
+    <value>Nước (₫)</value>
+  </data>
+  <data name="ListingEditor_Costs_WaterUnit" xml:space="preserve">
+    <value>Đơn vị tính nước</value>
+  </data>
+  <data name="ListingEditor_Costs_Internet" xml:space="preserve">
+    <value>Internet (₫/tháng)</value>
+  </data>
+  <data name="ListingEditor_Costs_Parking" xml:space="preserve">
+    <value>Gửi xe (₫/tháng)</value>
+  </data>
+  <data name="ListingEditor_Costs_OtherFees" xml:space="preserve">
+    <value>Ghi chú phí khác</value>
+  </data>
+  <data name="ListingEditor_Costs_OtherFeesPlaceholder" xml:space="preserve">
+    <value>VD: phí vệ sinh 50.000 ₫/tháng</value>
+  </data>
+  <data name="ListingEditor_Costs_EstimatedTotal" xml:space="preserve">
+    <value>Tổng chi phí ước tính mỗi tháng (ước tính)</value>
+  </data>
+  <data name="ListingEditor_Costs_EstimatedHint" xml:space="preserve">
+    <value>Ước tính: 100 kWh điện, 4 m³ nước (hoặc 1 người).</value>
+  </data>
+  <data name="WaterPriceUnit_PerCubicMeter" xml:space="preserve">
+    <value>Theo m³</value>
+  </data>
+  <data name="WaterPriceUnit_PerPerson" xml:space="preserve">
+    <value>Theo người</value>
+  </data>
+  <data name="WaterPriceUnit_Included" xml:space="preserve">
+    <value>Đã gồm trong tiền thuê</value>
+  </data>
+  <data name="ListingEditor_Review_Title" xml:space="preserve">
+    <value>Xem lại tin đăng</value>
+  </data>
+  <data name="ListingEditor_Review_Photos" xml:space="preserve">
+    <value>Ảnh</value>
+  </data>
+  <data name="ListingEditor_Review_Details" xml:space="preserve">
+    <value>Thông tin</value>
+  </data>
+  <data name="ListingEditor_Review_Location" xml:space="preserve">
+    <value>Vị trí</value>
+  </data>
+  <data name="ListingEditor_Review_Amenities" xml:space="preserve">
+    <value>Tiện ích, chi phí &amp; an toàn</value>
+  </data>
+  <data name="ListingEditor_Review_PhotoSummary" xml:space="preserve">
+    <value>{0} ảnh thường, {1} ảnh 360°</value>
+  </data>
+  <data name="ListingEditor_Review_SubmitHint" xml:space="preserve">
+    <value>Tin đăng sẽ được gửi duyệt và thường được duyệt trong vòng 24 giờ.</value>
+  </data>
+  <data name="ListingEditor_Review_StatusPending" xml:space="preserve">
+    <value>Sẽ được gửi duyệt</value>
+  </data>
+  <data name="ListingEditor_Success_Title" xml:space="preserve">
+    <value>Đã gửi tin để duyệt</value>
+  </data>
+  <data name="ListingEditor_Success_Message" xml:space="preserve">
+    <value>Tin của bạn đang chờ duyệt (thường dưới 24 giờ). Tin sẽ hiển thị trong mục Phòng của tôi.</value>
+  </data>
+  <data name="ListingEditor_Access_SignInRequired" xml:space="preserve">
+    <value>Đăng nhập để đăng tin phòng.</value>
+  </data>
+  <data name="ListingEditor_Access_RoleForbidden" xml:space="preserve">
+    <value>Chỉ tài khoản chủ trọ mới có thể đăng tin.</value>
+  </data>
+  <data name="ListingEditor_Access_UnverifiedTitle" xml:space="preserve">
+    <value>Tài khoản của bạn đang chờ xác minh</value>
+  </data>
+  <data name="ListingEditor_Access_UnverifiedMessage" xml:space="preserve">
+    <value>Bạn có thể chuẩn bị nội dung, nhưng chỉ tải ảnh và gửi duyệt được sau khi tài khoản được xác minh.</value>
+  </data>
+  <data name="ListingEditor_Access_Checking" xml:space="preserve">
+    <value>Đang kiểm tra tài khoản…</value>
+  </data>
+  <data name="ListingEditor_Draft_RestoreTitle" xml:space="preserve">
+    <value>Khôi phục bản nháp?</value>
+  </data>
+  <data name="ListingEditor_Draft_RestoreMessage" xml:space="preserve">
+    <value>Chúng tôi đã lưu nội dung bạn đang làm.</value>
+  </data>
+  <data name="ListingEditor_Draft_Restore" xml:space="preserve">
+    <value>Khôi phục</value>
+  </data>
+  <data name="ListingEditor_Draft_Discard" xml:space="preserve">
+    <value>Bỏ bản nháp</value>
+  </data>
+  <data name="ListingEditor_Err_Title" xml:space="preserve">
+    <value>Tiêu đề phải từ 10 đến 100 ký tự.</value>
+  </data>
+  <data name="ListingEditor_Err_RoomType" xml:space="preserve">
+    <value>Chọn loại phòng.</value>
+  </data>
+  <data name="ListingEditor_Err_Rent" xml:space="preserve">
+    <value>Tiền thuê phải từ 100.000 ₫ đến 50.000.000 ₫.</value>
+  </data>
+  <data name="ListingEditor_Err_Deposit" xml:space="preserve">
+    <value>Tiền cọc phải từ 0 đến 3 tháng tiền thuê.</value>
+  </data>
+  <data name="ListingEditor_Err_Area" xml:space="preserve">
+    <value>Diện tích phải từ 5 đến 200 m².</value>
+  </data>
+  <data name="ListingEditor_Err_Occupants" xml:space="preserve">
+    <value>Số người tối đa phải từ 1 đến 10.</value>
+  </data>
+  <data name="ListingEditor_Err_Description" xml:space="preserve">
+    <value>Mô tả tối đa 2.000 ký tự.</value>
+  </data>
+  <data name="ListingEditor_Err_Address" xml:space="preserve">
+    <value>Nhập địa chỉ (tối đa 200 ký tự).</value>
+  </data>
+  <data name="ListingEditor_Err_Ward" xml:space="preserve">
+    <value>Nhập phường/xã (tối đa 100 ký tự).</value>
+  </data>
+  <data name="ListingEditor_Err_District" xml:space="preserve">
+    <value>Nhập quận/huyện (tối đa 100 ký tự).</value>
+  </data>
+  <data name="ListingEditor_Err_PinMissing" xml:space="preserve">
+    <value>Hãy đặt và xác nhận ghim trên bản đồ.</value>
+  </data>
+  <data name="ListingEditor_Err_PinOutside" xml:space="preserve">
+    <value>Ghim phải nằm trong địa phận tỉnh Thái Nguyên.</value>
+  </data>
+  <data name="ListingEditor_Err_PhotosMin" xml:space="preserve">
+    <value>Cần ít nhất 3 ảnh thường.</value>
+  </data>
+  <data name="ListingEditor_Err_PhotosMax" xml:space="preserve">
+    <value>Chỉ được tối đa 20 ảnh thường và 3 ảnh 360°.</value>
+  </data>
+  <data name="ListingEditor_Err_PanoramaRatio" xml:space="preserve">
+    <value>Ảnh 360° phải có tỷ lệ 2:1.</value>
+  </data>
+  <data name="ListingEditor_Err_PhotoTooLarge" xml:space="preserve">
+    <value>Mỗi ảnh phải từ 10 MB trở xuống.</value>
+  </data>
+  <data name="ListingEditor_Err_PhotoType" xml:space="preserve">
+    <value>Chỉ chấp nhận ảnh JPEG hoặc PNG.</value>
+  </data>
+  <data name="ListingEditor_Err_PhotoPixels" xml:space="preserve">
+    <value>Kích thước ảnh quá lớn.</value>
+  </data>
+  <data name="ListingEditor_Err_PhotoEmpty" xml:space="preserve">
+    <value>Tệp rỗng hoặc không đọc được.</value>
+  </data>
+  <data name="ListingEditor_Err_Cover" xml:space="preserve">
+    <value>Ảnh bìa phải là ảnh thường.</value>
+  </data>
+  <data name="ListingEditor_Err_PhotoDuplicate" xml:space="preserve">
+    <value>Ảnh này đã được thêm hai lần.</value>
+  </data>
+  <data name="ListingEditor_Err_UploadsPending" xml:space="preserve">
+    <value>Vui lòng chờ tất cả ảnh tải lên xong.</value>
+  </data>
+  <data name="ListingEditor_Err_UploadFailed" xml:space="preserve">
+    <value>Một số ảnh tải lên thất bại. Hãy thử lại hoặc xóa.</value>
+  </data>
+  <data name="ListingEditor_Err_UploadExpired" xml:space="preserve">
+    <value>Một số ảnh đã hết hạn tải lên. Vui lòng tải lại.</value>
+  </data>
+  <data name="ListingEditor_Err_Electricity" xml:space="preserve">
+    <value>Giá điện phải từ 0 đến 10.000 ₫/kWh.</value>
+  </data>
+  <data name="ListingEditor_Err_Water" xml:space="preserve">
+    <value>Giá nước không được âm.</value>
+  </data>
+  <data name="ListingEditor_Err_WaterUnit" xml:space="preserve">
+    <value>Chọn cách tính tiền nước.</value>
+  </data>
+  <data name="ListingEditor_Err_InternetFee" xml:space="preserve">
+    <value>Phí internet không được âm.</value>
+  </data>
+  <data name="ListingEditor_Err_ParkingFee" xml:space="preserve">
+    <value>Phí gửi xe không được âm.</value>
+  </data>
+  <data name="ListingEditor_Err_OtherFees" xml:space="preserve">
+    <value>Ghi chú phí khác tối đa 200 ký tự.</value>
+  </data>
+  <data name="ListingEditor_Err_Network" xml:space="preserve">
+    <value>Không có kết nối mạng. Bản nháp vẫn an toàn; vui lòng thử lại.</value>
+  </data>
+  <data name="ListingEditor_Err_SessionExpired" xml:space="preserve">
+    <value>Phiên đăng nhập đã hết hạn. Bản nháp vẫn an toàn – vui lòng đăng nhập lại để gửi.</value>
+  </data>
+  <data name="ListingEditor_Err_SubmitFailed" xml:space="preserve">
+    <value>Không gửi được tin đăng. Vui lòng thử lại.</value>
+  </data>
+  <data name="Error_FILE_TOO_LARGE" xml:space="preserve">
+    <value>Tệp lớn hơn 10 MB.</value>
+  </data>
+  <data name="Error_UNSUPPORTED_MEDIA_TYPE" xml:space="preserve">
+    <value>Chỉ chấp nhận ảnh JPEG hoặc PNG.</value>
+  </data>
+  <data name="ListingEditor_PostButton" xml:space="preserve">
+    <value>+ Đăng phòng</value>
+  </data>
+  <data name="ListingEditor_PinLabel" xml:space="preserve">
+    <value>Kéo ghim đến nhà của bạn</value>
+  </data>
+  <data name="Chat_NoMessagesYet" xml:space="preserve">
+    <value>Chưa có tin nhắn</value>
+  </data>
+  <data name="Chat_ItemA11y" xml:space="preserve">
+    <value>{0}, {1}. {2}</value>
+  </data>
+  <data name="Chat_ItemA11yUnread" xml:space="preserve">
+    <value>{0}, {1}. {2}. {3} tin nhắn chưa đọc</value>
+  </data>
+  <data name="Chat_Status_Sending" xml:space="preserve">
+    <value>Đang gửi</value>
+  </data>
+  <data name="Chat_Status_Sent" xml:space="preserve">
+    <value>Đã gửi</value>
+  </data>
+  <data name="Chat_Status_Read" xml:space="preserve">
+    <value>Đã xem</value>
+  </data>
+  <data name="Chat_Status_NotSent" xml:space="preserve">
+    <value>Chưa gửi · Thử lại</value>
+  </data>
+  <data name="Chat_A11y_Mine" xml:space="preserve">
+    <value>Bạn: {0}. {1}</value>
+  </data>
+  <data name="Chat_A11y_Other" xml:space="preserve">
+    <value>{0}. {1}</value>
+  </data>
+  <data name="Chat_Composer_Hint" xml:space="preserve">
+    <value>Nhập tin nhắn</value>
+  </data>
+  <data name="Chat_Send" xml:space="preserve">
+    <value>Gửi</value>
+  </data>
+  <data name="Chat_Back" xml:space="preserve">
+    <value>Quay lại</value>
+  </data>
+  <data name="Chat_Role_Landlord" xml:space="preserve">
+    <value>Chủ trọ đã xác minh</value>
+  </data>
+  <data name="Chat_Role_Student" xml:space="preserve">
+    <value>Sinh viên</value>
+  </data>
+  <data name="Chat_ViewRoom" xml:space="preserve">
+    <value>Xem</value>
+  </data>
+  <data name="Chat_RoomSubtitle" xml:space="preserve">
+    <value>{0} · {1}</value>
+  </data>
+  <data name="Chat_CannotSend" xml:space="preserve">
+    <value>Phòng này không còn nhận tin nhắn mới. Bạn vẫn đọc được cuộc trò chuyện.</value>
+  </data>
+  <data name="Chat_LoadOlderFailed" xml:space="preserve">
+    <value>Không tải được tin nhắn cũ hơn</value>
+  </data>
+  <data name="Chat_Empty_Title" xml:space="preserve">
+    <value>Bắt đầu cuộc trò chuyện</value>
+  </data>
+  <data name="Chat_Empty_Message" xml:space="preserve">
+    <value>Hỏi về phòng, giá thuê hoặc giờ đến xem phòng.</value>
+  </data>
+  <data name="Chat_LoadMoreError" xml:space="preserve">
+    <value>Không tải thêm được cuộc trò chuyện</value>
   </data>
 </root>

@@ -152,6 +152,19 @@ public class PhotosControllerTests
     }
 
     [Test]
+    public async Task UploadPhoto_WithoutFileField_ThrowsValidationFailed()
+    {
+        // BR-MED-02 / openapi uploadPhoto `required: [file, kind]`: a missing file field must be a
+        // 400 VALIDATION_FAILED, never a NullReferenceException.
+        var exception = Assert.ThrowsAsync<DomainValidationException>(
+            async () => await _controller.UploadPhoto(null, PhotoKind.Standard, CancellationToken.None));
+
+        Assert.That(exception!.ErrorCode, Is.EqualTo(ProblemCodes.ValidationFailed));
+        await _uploadPhotoUseCase.DidNotReceive()
+            .ExecuteAsync(Arg.Any<UploadPhotoRequest>(), Arg.Any<CancellationToken>());
+    }
+
+    [Test]
     public async Task DeletePhoto_ScopesTheDeleteToTheCallerAndReturns204()
     {
         var result = await _controller.DeletePhoto("photo-1", CancellationToken.None);

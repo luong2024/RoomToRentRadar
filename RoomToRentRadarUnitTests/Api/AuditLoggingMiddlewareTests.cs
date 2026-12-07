@@ -79,6 +79,43 @@ public class AuditLoggingMiddlewareTests
     }
 
     [Test]
+    public async Task InvokeAsync_PostToAReadOnlyEndpoint_RunsItWithoutAnAuditEntry()
+    {
+        var context = PostContextFor(new ReadOnlyEndpointAttribute());
+        var reached = false;
+
+        var middleware = new AuditLoggingMiddleware(_ =>
+        {
+            reached = true;
+            return Task.CompletedTask;
+        });
+        await middleware.InvokeAsync(context, _repository);
+
+        Assert.That(reached, Is.True);
+        await _repository.DidNotReceiveWithAnyArgs().InsertAsync(null!, Arg.Any<CancellationToken>());
+    }
+
+    [Test]
+    public async Task InvokeAsync_PostToAnUnmarkedEndpoint_IsStillAudited()
+    {
+        var context = PostContextFor();
+
+        var middleware = new AuditLoggingMiddleware(_ => Task.CompletedTask);
+        await middleware.InvokeAsync(context, _repository);
+
+        await _repository.ReceivedWithAnyArgs(1).InsertAsync(null!, Arg.Any<CancellationToken>());
+    }
+
+    private static DefaultHttpContext PostContextFor(params object[] endpointMetadata)
+    {
+        var context = new DefaultHttpContext();
+        context.Request.Method = "POST";
+        context.Request.Path = "/api/rooms/area-search";
+        context.SetEndpoint(new Endpoint(null, new EndpointMetadataCollection(endpointMetadata), "test endpoint"));
+        return context;
+    }
+
+    [Test]
     public async Task InvokeAsync_AuthEndpoint_RedactsSensitiveBody()
     {
         var context = new DefaultHttpContext();
@@ -100,6 +137,30 @@ public class AuditLoggingMiddlewareTests
             Arg.Is<AuditLogEntry>(e =>
                 e.Action == "POST" &&
                 (e.DetailsJson == null || !e.DetailsJson.Contains("SuperSecret123!"))),
+            Arg.Any<CancellationToken>());
+    }
+
+    [Test]
+    public async Task InvokeAsync_SignalRNegotiateWithAccessTokenQuery_DoesNotLogQueryString()
+    {
+        var context = new DefaultHttpContext();
+        context.Request.Method = "POST";
+        context.Request.Path = "/hubs/chat/negotiate";
+        context.Request.QueryString = new QueryString("?negotiateVersion=1&access_token=super-secret-jwt-token");
+
+        RequestDelegate next = ctx =>
+        {
+            ctx.Response.StatusCode = StatusCodes.Status200OK;
+            return Task.CompletedTask;
+        };
+
+        var middleware = new AuditLoggingMiddleware(next);
+        await middleware.InvokeAsync(context, _repository);
+
+        await _repository.Received(1).InsertAsync(
+            Arg.Is<AuditLogEntry>(e =>
+                e.Action == "POST" &&
+                e.DetailsJson == null),
             Arg.Any<CancellationToken>());
     }
 

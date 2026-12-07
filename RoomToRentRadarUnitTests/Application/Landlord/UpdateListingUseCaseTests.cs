@@ -1,3 +1,4 @@
+using Microsoft.Extensions.Logging;
 using RoomToRentRadar.Application.UseCases.Landlord;
 using RoomToRentRadar.Domain.Aggregates;
 using RoomToRentRadar.Domain.Entities;
@@ -5,7 +6,9 @@ using RoomToRentRadar.Domain.Enums;
 using RoomToRentRadar.Domain.Exceptions;
 using RoomToRentRadar.Ports.Contracts.Requests.Landlord;
 using RoomToRentRadar.Ports.Contracts.Requests.Listings;
+using RoomToRentRadar.Ports.Outbound.ExternalServices;
 using RoomToRentRadar.Ports.Outbound.Repositories;
+using RoomToRentRadarUnitTests.Application.Photos;
 
 namespace RoomToRentRadarUnitTests.Application.Landlord;
 
@@ -21,6 +24,9 @@ public class UpdateListingUseCaseTests
     private IRoomPhotoRepository _photos = null!;
     private InlineUnitOfWork _unitOfWork = null!;
     private FakePhotoStorage _storage = null!;
+    private ITravelTimeCacheRepository _travelTimeCache = null!;
+    private IClock _clock = null!;
+    private CapturingLogger<UpdateListingUseCase> _logger = null!;
     private UpdateListingUseCase _useCase = null!;
     private readonly Dictionary<string, RoomPhoto> _photosById = new(StringComparer.Ordinal);
     private Room _room = null!;
@@ -34,7 +40,11 @@ public class UpdateListingUseCaseTests
         _photos = Substitute.For<IRoomPhotoRepository>();
         _unitOfWork = new InlineUnitOfWork();
         _storage = new FakePhotoStorage();
-        _useCase = new UpdateListingUseCase(_rooms, _photos, _unitOfWork, _storage);
+        _travelTimeCache = Substitute.For<ITravelTimeCacheRepository>();
+        _clock = Substitute.For<IClock>();
+        _clock.UtcNow.Returns(_ => DateTime.UtcNow);
+        _logger = new CapturingLogger<UpdateListingUseCase>();
+        _useCase = new UpdateListingUseCase(_rooms, _photos, _unitOfWork, _storage, _travelTimeCache, _clock, _logger);
 
         _room = AppTestData.NewRoom("room-1", status: ListingStatus.Available, version: 3);
         _photosById.Clear();
@@ -90,6 +100,18 @@ public class UpdateListingUseCaseTests
         await Assert.ThatAsync(
             async () => await _useCase.ExecuteAsync(Command(ifMatch: "not-a-version", "p1", "p2", "p3")),
             Throws.TypeOf<EtagMismatchException>());
+    }
+
+    // ADR-012 §5: If-Match uses strong comparison, so a weak ETag never matches.
+    [Test]
+    public async Task ExecuteAsync_WeakIfMatch_ThrowsEtagMismatchWithoutLoadingRoom()
+    {
+        await Assert.ThatAsync(
+            async () => await _useCase.ExecuteAsync(Command(ifMatch: "W/\"3\"", "p1", "p2", "p3")),
+            Throws.TypeOf<EtagMismatchException>());
+
+        await _rooms.DidNotReceiveWithAnyArgs().GetOwnedByIdAsync(default!, default!, default);
+        Assert.That(_unitOfWork.Executions, Is.Zero);
     }
 
     [Test]
@@ -171,6 +193,29 @@ public class UpdateListingUseCaseTests
             "room-1",
             Arg.Is<IReadOnlyCollection<string>>(ids => ids.SequenceEqual(new[] { "p1", "p2", "p3" })),
             Arg.Any<CancellationToken>());
+    }
+
+    [Test]
+    public async Task ExecuteAsync_FileCleanupFails_StillSucceedsAndLogsEveryFailure()
+    {
+        var dropped = AppTestData.Attached(AppTestData.Photo("p4"), "room-1", 3);
+        _photosById["p4"] = dropped;
+        _removedPhotos = new[] { dropped };
+        _storage.DeleteFailure = new IOException("disk full");
+
+        var result = await _useCase.ExecuteAsync(Command(ifMatch: "\"3\"", "p1", "p2", "p3"));
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(result.Listing.PhotoIds, Is.EqualTo(new[] { "p1", "p2", "p3" }),
+                "DB là source of truth; lỗi xoá file sau commit là best-effort.");
+            Assert.That(_logger.Entries, Has.Count.EqualTo(3), "Mỗi lỗi xoá file phải được log.");
+            Assert.That(_logger.Entries.All(entry => entry.Level == LogLevel.Warning), Is.True);
+            Assert.That(_logger.Entries.Any(entry =>
+                    entry.Message.Contains("rooms/2026/11/p4/", StringComparison.Ordinal)
+                    && entry.Message.Contains("IOException", StringComparison.Ordinal)),
+                Is.True);
+        });
     }
 
     [Test]
@@ -262,12 +307,34 @@ public class UpdateListingUseCaseTests
             Listing = AppTestData.ListingRequest(new[] { "p1", "p2", "p3" }) with { Furnishing = (Furnishing)999 }
         };
 
-        var exception = Assert.ThrowsAsync<DomainValidationException>(
-            async () => await _useCase.ExecuteAsync(command));
-
-        Assert.That(exception!.ErrorCode, Is.EqualTo("INVALID_FURNISHING"));
+        await Assert.ThatAsync(
+            async () => await _useCase.ExecuteAsync(command),
+            Throws.TypeOf<DomainValidationException>()
+                .With.Property(nameof(DomainValidationException.ErrorCode)).EqualTo("INVALID_FURNISHING"));
         await _rooms.DidNotReceiveWithAnyArgs().UpdateAsync(default!, default);
         Assert.That(_unitOfWork.Executions, Is.Zero);
+    }
+
+    [Test]
+    public async Task ExecuteAsync_WhenPinCoordinatesChange_InvalidatesTravelTimeCacheInsideUnitOfWork()
+    {
+        var movedRequest = AppTestData.ListingRequest(new[] { "p1", "p2", "p3" }) with
+        {
+            Location = new RoomToRentRadar.Ports.Contracts.Responses.Rooms.GeoPointDto(_room.Latitude + 0.005, _room.Longitude + 0.005)
+        };
+        var command = new UpdateListingCommand("landlord-1", "room-1", "\"3\"", movedRequest);
+
+        await _useCase.ExecuteAsync(command);
+
+        await _travelTimeCache.Received(1).InvalidateByRoomIdAsync("room-1", Arg.Any<CancellationToken>());
+    }
+
+    [Test]
+    public async Task ExecuteAsync_WhenPinCoordinatesUnchanged_DoesNotInvalidateTravelTimeCache()
+    {
+        await _useCase.ExecuteAsync(Command(ifMatch: "\"3\"", "p1", "p2", "p3"));
+
+        await _travelTimeCache.DidNotReceiveWithAnyArgs().InvalidateByRoomIdAsync(default!, default);
     }
 
     private UpdateListingCommand Command(string? ifMatch, params string[] photoIds) =>

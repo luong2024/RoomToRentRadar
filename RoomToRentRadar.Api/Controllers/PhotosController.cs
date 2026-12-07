@@ -47,11 +47,20 @@ public sealed class PhotosController : ControllerBase
     [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status413PayloadTooLarge)]
     [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status415UnsupportedMediaType)]
     public async Task<ActionResult<PhotoUploadDto>> UploadPhoto(
-        [FromForm] IFormFile file,
+        [FromForm] IFormFile? file,
         [FromForm] PhotoKind? kind,
         CancellationToken ct)
     {
         var userId = User.GetRequiredUserId();
+
+        // BR-MED-02 / openapi uploadPhoto: `file` is required; a missing form field must be a
+        // VALIDATION_FAILED 400, not a NullReferenceException.
+        if (file is null)
+        {
+            throw new DomainValidationException(
+                "The 'file' form field is required.",
+                ProblemCodes.ValidationFailed);
+        }
 
         // BR-MED-02 / openapi uploadPhoto: `kind` is required; a missing form field must be a
         // VALIDATION_FAILED 400, never a silent default to Standard. (An unknown enum name is already

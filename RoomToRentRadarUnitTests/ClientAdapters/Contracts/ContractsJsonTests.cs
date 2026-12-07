@@ -20,6 +20,17 @@ namespace RoomToRentRadarUnitTests.ClientAdapters.Contracts;
 [TestFixture]
 public class ContractsJsonTests
 {
+    // openapi.yaml GeoPointDto requires both; a missing one must not become 0.
+    [TestCase("""{"longitude":105.8066}""")]
+    [TestCase("""{"latitude":21.5851}""")]
+    [TestCase("{}")]
+    public void GeoPointDto_MissingCoordinate_IsRejected(string json)
+    {
+        Assert.That(
+            () => JsonSerializer.Deserialize<GeoPointDto>(json, JsonSerializerOptions.Web),
+            Throws.TypeOf<JsonException>());
+    }
+
     [Test]
     public void RoomDetailDto_Deserializes_EnumStrings_DateOnly_NullHouseRules()
     {

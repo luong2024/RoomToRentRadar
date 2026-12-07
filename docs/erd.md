@@ -234,13 +234,15 @@ Immutable rows. Current rules = max `VersionNumber` per room.
 | Width | INTEGER | NN | |
 | Height | INTEGER | NN | |
 | OriginalPath | TEXT | NN | storage key, e.g. `rooms/2026/11/<id>/original.jpg` |
-| MediumPath | TEXT | NN | target 1280 px; MVP = OriginalPath (ADR-008 amendment) |
-| ThumbPath | TEXT | NN | target 400 px; MVP = OriginalPath (ADR-008 amendment) |
+| MediumPath | TEXT | NN | `medium.jpg` rendition (JPEG, ≤1280 px, ≤300 KB; T03.3) |
+| ThumbPath | TEXT | NN | `thumb.jpg` rendition (JPEG, ≤400 px, ≤60 KB; T03.3) |
 | SortOrder | INTEGER | NN | 0 = cover |
 | CreatedAtUtc | TEXT | NN | |
 | AttachedAtUtc | TEXT | | |
 
 IX `(RoomId, SortOrder)`, IX `(UploadedByUserId, AttachedAtUtc)` for cleanup of unattached > 24 h.
+
+Rows created during the 2026-11-16 waiver may have all three path columns equal to the original key; this is supported - reads/deletes handle the identical key and file cleanup dedupes it (ADR-008 2026-12-03 amendment).
 
 Attach is race-safe without a `Version` column: `UPDATE RoomPhotos SET RoomId = @roomId, SortOrder = @order, AttachedAtUtc = @now WHERE Id = @id AND UploadedByUserId = @me AND (RoomId IS NULL OR RoomId = @roomId)`; fewer rows updated than requested ids → the whole create/update fails with `400 VALIDATION_FAILED` (photo not owned, expired, or attached elsewhere). Run inside the same transaction as the listing insert/update.
 
@@ -379,11 +381,13 @@ Separate file `roomtorentradar-cache.db3` in `FileSystem.AppDataDirectory`; sche
 
 | Table | Key | Content | Expiry |
 |---|---|---|---|
-| `CachedQueries` | `QueryKey` (hash of endpoint + params) | JSON payload of a page, `ETag`, `FetchedAtUtc` | first page of last 5 queries; 24 h |
-| `CachedRoomDetails` | `RoomId` | JSON `RoomDetailDto`, `ETag`, `FetchedAtUtc` | last 50 viewed; 7 days |
-| `CachedFavourites` | `RoomId` | JSON `FavouriteDto` | mirror of server |
-| `PendingOperations` | `Id` | queued offline mutations (favourite add/remove, chat send) with `IdempotencyKey`, `CreatedAtUtc` | until sent |
-| `CompareTray` | `RoomId` | `AddedAtUtc` | — (BR-CPR-01) |
+| `CachedQueries` | `QueryKey` (SHA-256 of query URL; page 1 with `pageSize > 1` only) | JSON payload of a page, `ETag`, `FetchedAtUtc` | first page of last 5 queries; 24 h |
+| `CachedRoomDetails` | `(RoomId, CampusId)` | JSON `RoomDetailDto` (`DistanceKm` depends on campus), `ETag`, `FetchedAtUtc` | last 50 viewed; 7 days |
+| `CachedCampuses` | `Id` (singleton row `1`) | JSON `CampusDto[]`, `FetchedAtUtc` | 7 days |
+| `CachedFavourites` | `(RoomId, CampusId)` | JSON `FavouriteDto` (`DistanceKm` depends on campus), `SavedAtUtc`, `FetchedAtUtc` | first page per campus; 24 h |
+| `CachedFavouritesMeta` | `CampusId` | `FetchedAtUtc` marker distinguishing cached empty list `[]` from uncached | 24 h (same TTL as `CachedFavourites`) |
+| `PendingOperations` | `Id` (`RoomId` UNIQUE) | queued offline mutations (`Kind`: `AddFavourite`\|`RemoveFavourite`; one row per room, later write replaces previous), `RoomId`, `IdempotencyKey`, `CreatedAtUtc`, `Attempts` | until synced or wiped on sign-out |
+| `CompareTray` | `RoomId` | `Title`, `AddedAtUtc` (cached title supports offline 4th-room replace dialog) | — (BR-CPR-01) |
 | `CachedConversations` / `CachedMessages` | `Id` | last 50 messages per conversation | 30 days |
 | `ListingDrafts` | `DraftId` | landlord wizard draft JSON (UC-30 A1) | 30 days |
 
@@ -406,12 +410,12 @@ Preferences (`Preferences` API, not SQLite): `SelectedCampusId` (guest), `AppLan
 | 0002 | `0002_users_delta.sql` | `Users.SelectedCampusId`, `PreferredLanguage`, `Version` | T00.7 | Thinh |
 | 0003 | `0003_room_children.sql` | `RoomAmenities`, `RoomSafetyFeatures`, `HouseRuleVersions` | T00.9 | Duyen |
 | 0004 | `0004_room_photos.sql` | `RoomPhotos` | T03.1 | Hieu |
-| 0005 | `0005_favourites.sql` | `Favourites` | T06.1 | — |
-| 0006 | `0006_saved_searches.sql` | `SavedSearches` + `SavedSearchAlertLogs` | T07.1 | — |
-| 0007 | `0007_devices_notifications.sql` | `DeviceRegistrations` + `Notifications` | T07.2 | — |
-| 0008 | `0008_listing_reports.sql` | `ListingReports` | T12.1 | — |
-| 0009 | `0009_travel_time_cache.sql` | `TravelTimeEstimates` | T09.1 | — |
-| 0010 | `0010_chat.sql` | `Conversations`, `ConversationParticipants`, `Messages` | T14.x | — |
+| 0005 | `0005_travel_time_cache.sql` | `TravelTimeEstimates` | T09.1 | — |
+| 0006 | `0006_favourites.sql` | `Favourites` | T06.1 | — |
+| 0007 | `0007_saved_searches.sql` | `SavedSearches` + `SavedSearchAlertLogs` | T07.1 | — |
+| 0008 | `0008_devices_notifications.sql` | `DeviceRegistrations` + `Notifications` | T07.2 | — |
+| 0009 | `0009_chat.sql` | `Conversations`, `ConversationParticipants`, `Messages` | T14.1 | — |
+| 0010 | `0010_listing_reports.sql` | `ListingReports` | T12.1 | — |
 
 Rules:
 

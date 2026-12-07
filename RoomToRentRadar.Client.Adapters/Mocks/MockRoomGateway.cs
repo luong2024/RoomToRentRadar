@@ -1,5 +1,6 @@
 using System.Net;
 using RoomToRentRadar.Client.Adapters.Abstractions;
+using RoomToRentRadar.Client.Adapters.Abstractions.Rooms;
 using RoomToRentRadar.Client.Adapters.Mocks.SampleData;
 using RoomToRentRadar.Domain.Enums;
 using RoomToRentRadar.Domain.Services;
@@ -17,10 +18,22 @@ namespace RoomToRentRadar.Client.Adapters.Mocks;
 /// sorts with Id tie-break, paging) over the seed-mirroring SampleRooms, so mock and real API
 /// results are identical — guarded by MockSeedDriftTests and MockVsRealApiParityTests.
 /// </summary>
-public sealed class MockRoomGateway : IRoomGateway
+public sealed class MockRoomGateway :
+    IRoomGateway,
+    IRoomSearchGateway,
+    IRoomDetailGateway,
+    IRoomComparisonGateway,
+    IRoomTravelTimesGateway
 {
-    private const double MotorbikeSpeedKmPerHour = 30.0;
-    private const double WalkingSpeedKmPerHour = 5.0;
+
+    // Mirrors the Rented demo seed row (seed-da-thue in RoomSeedData) for SCR-ROOM-01-UNAVAILABLE preview without polluting SampleRooms.All.
+    private static readonly SampleRoom RentedSeedRoom = new(
+        "seed-da-thue", "Nhà trọ đã thuê",
+        "Phòng đã cho thuê, chủ nhà chưa cập nhật trạng thái.",
+        RoomType.BoardingRoom, 1_400_000L, 1_400_000L, 17d, 2, Furnishing.Basic, new DateOnly(2026, 11, 1),
+        "Tổ 9", "Đồng Quang", "TP. Thái Nguyên", 21.5862, 105.8072,
+        3_500L, 50_000L, WaterPriceUnit.PerPerson, 100_000L, 50_000L, null,
+        true, new DateTime(2026, 11, 1, 8, 36, 0, DateTimeKind.Utc), new DateTime(2026, 11, 1, 8, 6, 0, DateTimeKind.Utc));
 
     public Task<PagedResult<RoomCardDto>> SearchRoomsAsync(RoomSearchRequest request, CancellationToken ct = default)
     {
@@ -55,12 +68,44 @@ public sealed class MockRoomGateway : IRoomGateway
     public Task<ComparisonDto> CompareRoomsAsync(IReadOnlyList<string> roomIds, string? campusId = null, CancellationToken ct = default)
     {
         ArgumentNullException.ThrowIfNull(roomIds);
-        var campus = ResolveCampus(campusId);
-        var rooms = roomIds.Select(id =>
+        if (roomIds.Count is < 2 or > 3)
         {
-            var room = FindRoom(id);
+            throw new ApiException(
+                "Comparison requires between 2 and 3 room IDs.",
+                HttpStatusCode.BadRequest,
+                ProblemCodes.ValidationFailed);
+        }
+
+        var normalized = new List<string>(roomIds.Count);
+        var seen = new HashSet<string>(StringComparer.Ordinal);
+        foreach (var rawId in roomIds)
+        {
+            if (string.IsNullOrWhiteSpace(rawId))
+            {
+                throw new ApiException(
+                    "Room IDs cannot be empty or whitespace.",
+                    HttpStatusCode.BadRequest,
+                    ProblemCodes.ValidationFailed);
+            }
+
+            var trimmed = rawId.Trim();
+            if (!seen.Add(trimmed))
+            {
+                throw new ApiException(
+                    $"Duplicate room ID '{trimmed}' is not allowed in comparison.",
+                    HttpStatusCode.BadRequest,
+                    ProblemCodes.ValidationFailed);
+            }
+
+            normalized.Add(trimmed);
+        }
+
+        var campus = ResolveCampus(campusId);
+        var rooms = normalized.Select(id =>
+        {
+            var (room, status) = FindDetailRoom(id);
             return new CompareRoomDto(
-                room.Id, room.Title, null, ListingStatus.Available, room.MonthlyRentVnd, room.DepositVnd,
+                room.Id, room.Title, PhotosFor(room).FirstOrDefault()?.ThumbUrl, status, room.MonthlyRentVnd, room.DepositVnd,
                 room.AreaM2, room.RoomType, Distance(campus, room), AmenitiesFor(room),
                 SafetyScore(room), room.IsSafetyVerified, EstimatedMonthlyTotal(room));
         }).ToList();
@@ -70,10 +115,10 @@ public sealed class MockRoomGateway : IRoomGateway
     public Task<RoomDetailDto> GetRoomDetailAsync(string roomId, string? campusId = null, CancellationToken ct = default)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(roomId);
-        var room = FindRoom(roomId);
+        var (room, status) = FindDetailRoom(roomId);
         var campus = ResolveCampus(campusId);
         var detail = new RoomDetailDto(
-            room.Id, room.Title, room.Description, room.RoomType, ListingStatus.Available, true,
+            room.Id, room.Title, room.Description, room.RoomType, status, true,
             room.MonthlyRentVnd, room.DepositVnd, room.AreaM2, room.MaxOccupants, room.Furnishing, room.AvailableFrom,
             new AddressDto(room.AddressLine, room.Ward, room.District),
             new GeoPointDto(room.Latitude, room.Longitude),
@@ -82,10 +127,12 @@ public sealed class MockRoomGateway : IRoomGateway
                 room.ElectricityPriceVndPerKwh, room.WaterPriceVnd, room.WaterPriceUnit,
                 room.InternetFeeVnd, room.ParkingFeeVnd, room.OtherFeesNote, EstimatedMonthlyTotal(room)),
             AmenitiesFor(room),
-            new SafetyDto(SafetyScore(room), room.IsSafetyVerified,
-                [SafetyFeature.Cctv, SafetyFeature.SecureEntrance, SafetyFeature.WellLitAccess]),
-            null,
-            Array.Empty<PhotoDto>(),
+            new SafetyDto(
+                SafetyScore(room),
+                room.IsSafetyVerified,
+                SafetyFeaturesFor(room)),
+            HouseRulesFor(room),
+            PhotosFor(room),
             new LandlordContactDto("seed-landlord", "Seed Landlord", true,
                 new DateTime(2026, 11, 1, 8, 0, 0, DateTimeKind.Utc), null, null),
             false,
@@ -97,7 +144,7 @@ public sealed class MockRoomGateway : IRoomGateway
     public Task<IReadOnlyList<RoomCardDto>> GetSimilarRoomsAsync(string roomId, string? campusId = null, CancellationToken ct = default)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(roomId);
-        var room = FindRoom(roomId);
+        var (room, _) = FindDetailRoom(roomId);
         var campus = ResolveCampus(campusId);
         var similar = SampleRooms.All
             .Where(candidate => candidate.Id != room.Id)
@@ -113,16 +160,21 @@ public sealed class MockRoomGateway : IRoomGateway
 
     public Task<TravelTimesDto> GetRoomTravelTimesAsync(string roomId, string? campusId = null, CancellationToken ct = default)
     {
-        var room = FindRoom(roomId);
+        ArgumentException.ThrowIfNullOrWhiteSpace(roomId);
+        var (room, _) = FindDetailRoom(roomId);
         var campus = ResolveCampus(campusId);
-        var distanceKm = Distance(campus, room);
-        var distanceMeters = (int)Math.Round(distanceKm * 1000);
+        var straightKm = Distance(campus, room);
+        var (drivingMeters, drivingSeconds, walkingMeters, walkingSeconds) =
+            TravelTimeEstimator.EstimateRoadLegs(straightKm);
+        var busSeconds = TravelTimeEstimator.EstimateBusDurationSeconds(drivingSeconds);
+
         var items = new List<TravelTimeItemDto>
         {
-            new(TravelMode.Motorbike, distanceMeters, (int)Math.Round(distanceKm / MotorbikeSpeedKmPerHour * 3600), true),
-            new(TravelMode.Walking, distanceMeters, (int)Math.Round(distanceKm / WalkingSpeedKmPerHour * 3600), true)
+            new(TravelMode.Motorbike, drivingMeters, drivingSeconds, IsEstimate: false),
+            new(TravelMode.Bus, drivingMeters, busSeconds, IsEstimate: true),
+            new(TravelMode.Walking, walkingMeters, walkingSeconds, IsEstimate: false)
         };
-        return Task.FromResult(new TravelTimesDto(campus.Id, distanceKm, true, items));
+        return Task.FromResult(new TravelTimesDto(campus.Id, straightKm, IsFallback: false, items));
     }
 
     private static List<RankedRoom> RankRooms(CampusDto campus, RoomSearchRequest request, string sort)
@@ -193,7 +245,7 @@ public sealed class MockRoomGateway : IRoomGateway
     private static RoomCardDto ToCard(RankedRoom match) => new(
         match.Room.Id, match.Room.Title, match.Room.MonthlyRentVnd, match.Room.AreaM2, match.Room.RoomType,
         match.DistanceKm, true, ListingStatus.Available, null, match.Room.Latitude, match.Room.Longitude,
-        match.Room.PublishedAtUtc, false);
+        match.Room.PublishedAtUtc, false, match.Room.Furnishing);
 
     // Ruling 21: only null means the default sort; "" / blanks / wrong case are INVALID_SORT_OPTION.
     private static string NormalizeSort(string? sort)
@@ -264,6 +316,11 @@ public sealed class MockRoomGateway : IRoomGateway
         SampleRooms.Find(roomId)
             ?? throw new ApiException($"Room with ID '{roomId}' not found.", HttpStatusCode.NotFound, ProblemCodes.RoomNotFound);
 
+    private static (SampleRoom Room, ListingStatus Status) FindDetailRoom(string roomId) =>
+        string.Equals(roomId.Trim(), RentedSeedRoom.Id, StringComparison.Ordinal)
+            ? (RentedSeedRoom, ListingStatus.Rented)
+            : (FindRoom(roomId), ListingStatus.Available);
+
     private static double Distance(CampusDto campus, SampleRoom room) =>
         HaversineDistanceCalculator.CalculateDistanceKm(campus.Latitude, campus.Longitude, room.Latitude, room.Longitude);
 
@@ -281,11 +338,62 @@ public sealed class MockRoomGateway : IRoomGateway
         return amenities;
     }
 
-    private static int SafetyScore(SampleRoom room) => room.IsSafetyVerified ? 80 : 60;
+    private static IReadOnlyList<SafetyFeature> SafetyFeaturesFor(SampleRoom room) => room.IsSafetyVerified
+        ? [SafetyFeature.Cctv, SafetyFeature.SecureEntrance, SafetyFeature.WellLitAccess]
+        : [SafetyFeature.SecureEntrance];
 
-    // Fixed mock estimate: rent plus the flat monthly fees; metered usage is not simulated.
+    private static int SafetyScore(SampleRoom room) => SafetyFeaturesFor(room).Count;
+
+    private static HouseRulesDto HouseRulesFor(SampleRoom room) => new(
+        QuietHoursStart: "22:00",
+        QuietHoursEnd: "06:00",
+        CurfewTime: "23:00",
+        GuestPolicy: GuestPolicy.DaytimeOnly,
+        GuestPolicyNote: "Báo trước cho chủ nhà khi có khách",
+        CookingPolicy: room.RoomType == RoomType.Dormitory ? CookingPolicy.SharedKitchenOnly : CookingPolicy.Allowed,
+        ParkingAvailable: true,
+        ParkingRules: "Khu vực để xe tầng 1 có camera giám sát",
+        PetsAllowed: false,
+        SmokingAllowed: false,
+        OtherRules: "Giữ vệ sinh chung",
+        VersionNumber: 1,
+        UpdatedAtUtc: room.PublishedAtUtc
+    );
+
+    private static IReadOnlyList<PhotoDto> PhotosFor(SampleRoom room) =>
+    [
+        new(
+            $"{room.Id}-photo-1",
+            PhotoKind.Standard,
+            "https://images.unsplash.com/photo-1522708323590-d24dbb6b0267?auto=format&fit=crop&w=400&q=70",
+            "https://images.unsplash.com/photo-1522708323590-d24dbb6b0267?auto=format&fit=crop&w=800&q=80",
+            "https://images.unsplash.com/photo-1522708323590-d24dbb6b0267?auto=format&fit=crop&w=1600&q=85",
+            1600, 1200, 0),
+        new(
+            $"{room.Id}-photo-2",
+            PhotoKind.Standard,
+            "https://images.unsplash.com/photo-1502672260266-1c1ef2d93688?auto=format&fit=crop&w=400&q=70",
+            "https://images.unsplash.com/photo-1502672260266-1c1ef2d93688?auto=format&fit=crop&w=800&q=80",
+            "https://images.unsplash.com/photo-1502672260266-1c1ef2d93688?auto=format&fit=crop&w=1600&q=85",
+            1600, 1200, 1),
+        new(
+            $"{room.Id}-photo-3",
+            PhotoKind.Panorama,
+            "https://images.unsplash.com/photo-1560448204-e02f11c3d0e2?auto=format&fit=crop&w=400&q=70",
+            "https://images.unsplash.com/photo-1560448204-e02f11c3d0e2?auto=format&fit=crop&w=800&q=80",
+            "https://images.unsplash.com/photo-1560448204-e02f11c3d0e2?auto=format&fit=crop&w=1600&q=85",
+            2048, 1024, 2)
+    ];
+
+    // BR-LST-03: estimated monthly total = rent + 100 kWh electricity + water (4 m³, 1 × per person, or 0 if included) + internet + parking.
     private static long EstimatedMonthlyTotal(SampleRoom room) =>
-        room.MonthlyRentVnd + room.InternetFeeVnd + room.ParkingFeeVnd + room.WaterPriceVnd;
+        MonthlyCostCalculator.EstimateMonthlyTotalVnd(
+            room.MonthlyRentVnd,
+            room.ElectricityPriceVndPerKwh,
+            room.WaterPriceVnd,
+            room.WaterPriceUnit,
+            room.InternetFeeVnd,
+            room.ParkingFeeVnd);
 
     private static bool Contains(IReadOnlyList<GeoPointDto> polygon, double latitude, double longitude)
     {

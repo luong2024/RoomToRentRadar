@@ -28,11 +28,15 @@ public static partial class AppRoutes
     public const string ChatConversation = "chat/conversation";
     public const string SavedSearches = "saved-searches";
     public const string Notifications = "notifications";
-    public const string AccountCampus = "account/campus";
+    // Must not start with a tab route: MAUI reads "account/campus" as a path into the Account tab and throws.
+    public const string AccountCampus = "account-campus";
     public const string AccountLanguage = "account/language";
     public const string ListingEditor = "listings/editor";
     public const string AdminReview = "admin/review";
     public const string AdminReport = "admin/report";
+
+    // SCR-ROOM-04 (US12 / T12.2) — kept outside the 12 T00.15 placeholder DetailRoutes.
+    public const string RoomReport = "report";
 
     public static readonly IReadOnlyList<string> DetailRoutes = new[]
     {

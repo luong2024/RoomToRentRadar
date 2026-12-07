@@ -28,6 +28,7 @@ public class ErrorMessageMapperTests
         "Error_ACCOUNT_LOCKED",
         "Error_EMAIL_TAKEN",
         "Error_LANDLORD_NOT_APPROVED",
+        "Error_DUPLICATE_ROOM",
         "Error_ROOM_NOT_FOUND",
         "Error_LISTING_NOT_AVAILABLE",
         "Error_ALREADY_REPORTED",
@@ -35,6 +36,8 @@ public class ErrorMessageMapperTests
         "Error_CONCURRENCY_CONFLICT",
         "Error_ETAG_MISMATCH",
         "Error_RATE_LIMITED",
+        "Error_FILE_TOO_LARGE",
+        "Error_UNSUPPORTED_MEDIA_TYPE",
         "Error_NETWORK_ERROR",
         "Error_LockDuration",
         "Error_Unexpected"
@@ -66,6 +69,7 @@ public class ErrorMessageMapperTests
     [TestCase("ACCOUNT_LOCKED", "Your account is temporarily locked, please try again in 15 minutes.")]
     [TestCase("EMAIL_TAKEN", "This email address is already in use.")]
     [TestCase("LANDLORD_NOT_APPROVED", "Landlord account is pending approval.")]
+    [TestCase("DUPLICATE_ROOM", "You already have a listing with the same details.")]
     [TestCase("ROOM_NOT_FOUND", "Listing does not exist.")]
     [TestCase("LISTING_NOT_AVAILABLE", "Room is no longer available.")]
     [TestCase("ALREADY_REPORTED", "You have already reported this listing.")]
@@ -73,6 +77,8 @@ public class ErrorMessageMapperTests
     [TestCase("CONCURRENCY_CONFLICT", "Data has changed, please refresh.")]
     [TestCase("ETAG_MISMATCH", "Data has changed, please refresh.")]
     [TestCase("RATE_LIMITED", "Too many requests, please try again shortly.")]
+    [TestCase("FILE_TOO_LARGE", "The file is larger than 10 MB.")]
+    [TestCase("UNSUPPORTED_MEDIA_TYPE", "Only JPEG or PNG photos are accepted.")]
     public void Map_MappedCode_ReturnsExpectedTextEn(string code, string expected)
     {
         var text = ErrorMessageMapper.Map(Error(code), En);
@@ -91,6 +97,7 @@ public class ErrorMessageMapperTests
     [TestCase("ACCOUNT_LOCKED", "Tài khoản tạm thời bị khoá, vui lòng thử lại sau 15 phút.")]
     [TestCase("EMAIL_TAKEN", "Email này đã được sử dụng.")]
     [TestCase("LANDLORD_NOT_APPROVED", "Tài khoản chủ trọ đang chờ duyệt.")]
+    [TestCase("DUPLICATE_ROOM", "Bạn đã có tin đăng trùng thông tin này.")]
     [TestCase("ROOM_NOT_FOUND", "Tin đăng không tồn tại.")]
     [TestCase("LISTING_NOT_AVAILABLE", "Phòng không còn trống.")]
     [TestCase("ALREADY_REPORTED", "Bạn đã báo cáo tin đăng này.")]
@@ -98,6 +105,8 @@ public class ErrorMessageMapperTests
     [TestCase("CONCURRENCY_CONFLICT", "Dữ liệu đã thay đổi, vui lòng tải lại.")]
     [TestCase("ETAG_MISMATCH", "Dữ liệu đã thay đổi, vui lòng tải lại.")]
     [TestCase("RATE_LIMITED", "Quá nhiều yêu cầu, vui lòng thử lại sau ít phút.")]
+    [TestCase("FILE_TOO_LARGE", "Tệp lớn hơn 10 MB.")]
+    [TestCase("UNSUPPORTED_MEDIA_TYPE", "Chỉ chấp nhận ảnh JPEG hoặc PNG.")]
     public void Map_MappedCode_ReturnsExpectedTextVi(string code, string expected)
     {
         var text = ErrorMessageMapper.Map(Error(code), Vi);
@@ -105,17 +114,14 @@ public class ErrorMessageMapperTests
         Assert.That(text, Is.EqualTo(expected));
     }
 
-    [TestCase("DUPLICATE_ROOM")]
     [TestCase("INVALID_TOKEN")]
     [TestCase("FORBIDDEN_ROLE")]
     [TestCase("IF_MATCH_REQUIRED")]
-    [TestCase("FILE_TOO_LARGE")]
-    [TestCase("UNSUPPORTED_MEDIA_TYPE")]
     [TestCase("NOT_FOUND")]
     [TestCase("FORBIDDEN")]
     [TestCase("UNAUTHORIZED")]
     [TestCase("INTERNAL_ERROR")]
-    public void Map_TenUnmappedServerCodes_ReturnFallback(string code)
+    public void Map_UnmappedServerCodes_ReturnFallback(string code)
     {
         var text = ErrorMessageMapper.Map(Error(code), En);
 

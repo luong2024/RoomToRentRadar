@@ -17,17 +17,20 @@ public sealed class LoginWithIctuSsoUseCase : ILoginWithIctuSsoUseCase
     private readonly IIctuSsoVerifierPort _ssoVerifier;
     private readonly IJwtTokenServicePort _jwtTokenService;
     private readonly ISecurityAuditLoggerPort _auditLogger;
+    private readonly IClock _clock;
 
     public LoginWithIctuSsoUseCase(
         IUserRepository userRepository,
         IIctuSsoVerifierPort ssoVerifier,
         IJwtTokenServicePort jwtTokenService,
-        ISecurityAuditLoggerPort auditLogger)
+        ISecurityAuditLoggerPort auditLogger,
+        IClock clock)
     {
         _userRepository = userRepository;
         _ssoVerifier = ssoVerifier;
         _jwtTokenService = jwtTokenService;
         _auditLogger = auditLogger;
+        _clock = clock ?? throw new ArgumentNullException(nameof(clock));
     }
 
     public async Task<AuthTokensDto> ExecuteAsync(IctuSsoLoginRequest request, CancellationToken ct = default)
@@ -47,7 +50,7 @@ public sealed class LoginWithIctuSsoUseCase : ILoginWithIctuSsoUseCase
             throw new DomainValidationException($"ICTU Student SSO requires an '{EmailAddress.IctuDomain}' email address.");
         }
 
-        var utcNow = DateTime.UtcNow;
+        var utcNow = _clock.UtcNow;
         var existingUser = await _userRepository.GetByEmailAsync(email.Value, ct);
         User user;
         var isNewUser = false;
@@ -70,14 +73,7 @@ public sealed class LoginWithIctuSsoUseCase : ILoginWithIctuSsoUseCase
             user = existingUser;
         }
 
-        var accessToken = _jwtTokenService.GenerateAccessToken(user, utcNow);
-        var rawRefreshToken = _jwtTokenService.GenerateRawRefreshToken();
-        var refreshTokenHash = _jwtTokenService.ComputeTokenHash(rawRefreshToken);
-        var refreshSession = user.IssueRefreshToken(
-            refreshTokenHash,
-            accessToken.JwtId,
-            utcNow,
-            _jwtTokenService.RefreshTokenLifetime);
+        var tokens = AuthTokenSessionIssuer.Issue(user, _jwtTokenService, utcNow);
 
         if (isNewUser)
         {
@@ -96,11 +92,6 @@ public sealed class LoginWithIctuSsoUseCase : ILoginWithIctuSsoUseCase
 
         _auditLogger.LogLoginSucceeded(user.Id, user.Email.Value, user.Role.ToString(), AuthProvider.IctuSso.ToString());
 
-        return new AuthTokensDto(
-            AccessToken: accessToken.Token,
-            RefreshToken: rawRefreshToken,
-            AccessTokenExpiresAtUtc: accessToken.ExpiresAtUtc,
-            RefreshTokenExpiresAtUtc: refreshSession.ExpiresAtUtc,
-            User: UserMapper.ToProfileDto(user));
+        return tokens;
     }
 }

@@ -5,6 +5,7 @@ using RoomToRentRadar.Domain.Entities;
 using RoomToRentRadar.Domain.Enums;
 using RoomToRentRadar.Domain.Exceptions;
 using RoomToRentRadar.Ports.Contracts.Common;
+using RoomToRentRadar.Ports.Contracts.Responses.Photos;
 using RoomToRentRadar.Ports.Contracts.Responses.Rooms;
 using RoomToRentRadar.Ports.Inbound.UseCases.Rooms;
 using RoomToRentRadar.Ports.Outbound.ExternalServices;
@@ -20,17 +21,23 @@ public sealed class GetRoomDetailUseCase : IGetRoomDetailUseCase
     private readonly IUserRepository _userRepository;
     private readonly ICampusRepository _campusRepository;
     private readonly ICurrentUserContextPort _currentUserContext;
+    private readonly IRoomPhotoRepository _photoRepository;
+    private readonly IPhotoStoragePort _photoStorage;
 
     public GetRoomDetailUseCase(
         IRoomRepository roomRepository,
         IUserRepository userRepository,
         ICampusRepository campusRepository,
-        ICurrentUserContextPort currentUserContext)
+        ICurrentUserContextPort currentUserContext,
+        IRoomPhotoRepository photoRepository,
+        IPhotoStoragePort photoStorage)
     {
         _roomRepository = roomRepository ?? throw new ArgumentNullException(nameof(roomRepository));
         _userRepository = userRepository ?? throw new ArgumentNullException(nameof(userRepository));
         _campusRepository = campusRepository ?? throw new ArgumentNullException(nameof(campusRepository));
         _currentUserContext = currentUserContext ?? throw new ArgumentNullException(nameof(currentUserContext));
+        _photoRepository = photoRepository ?? throw new ArgumentNullException(nameof(photoRepository));
+        _photoStorage = photoStorage ?? throw new ArgumentNullException(nameof(photoStorage));
     }
 
     public async Task<RoomDetailDto> ExecuteAsync(
@@ -51,40 +58,23 @@ public sealed class GetRoomDetailUseCase : IGetRoomDetailUseCase
 
         // BR-LST-04a: Available, Rented, Unpublished are viewable by public.
         // PendingReview, Rejected, Suspended return 404 to non-owners/non-admins.
-        if (room.Status != ListingStatus.Available &&
-            room.Status != ListingStatus.Rented &&
-            room.Status != ListingStatus.Unpublished)
-        {
-            var isOwner = _currentUserContext.IsAuthenticated &&
-                          string.Equals(_currentUserContext.UserId, room.LandlordId, StringComparison.Ordinal);
-            var isAdmin = _currentUserContext.IsAuthenticated &&
-                          string.Equals(_currentUserContext.Role, "Admin", StringComparison.OrdinalIgnoreCase);
+        RoomQueryHelper.EnsureViewable(room, roomId, _currentUserContext);
 
-            if (!isOwner && !isAdmin)
-            {
-                throw new EntityNotFoundException(
-                    ProblemCodes.RoomNotFound,
-                    $"Room with ID '{roomId}' was not found or is not public.");
-            }
-        }
-
-        // BR-CMP-01: Resolve campus for distance calculation
-        Campus campus;
-        if (string.IsNullOrWhiteSpace(campusId))
-        {
-            campus = await _campusRepository.GetDefaultCampusAsync(ct)
-                ?? throw new InvalidOperationException("Default campus (ICTU) is not configured.");
-        }
-        else
-        {
-            campus = await _campusRepository.GetByIdAsync(campusId.Trim(), ct)
-                ?? throw new DomainValidationException($"Campus with ID '{campusId}' was not found.", ProblemCodes.CampusNotFound);
-        }
+        // BR-CMP-01..03: Resolve campus (explicit -> authenticated profile -> default ICTU)
+        var campus = await RoomQueryHelper.ResolveCampusAsync(
+            campusId, _campusRepository, _userRepository, _currentUserContext, ct);
 
         // BR-AUTH-07 / AC4: Unmasked phone for authenticated users only
         var landlord = await _userRepository.GetByIdAsync(room.LandlordId, ct);
         var isPhoneVisible = _currentUserContext.IsAuthenticated;
 
-        return RoomMapper.ToDetailDto(room, landlord, campus, isPhoneVisible);
+        // Read only after the visibility check above, so hidden listings never expose photos (BR-LST-04a).
+        var photos = (await _photoRepository.ListByRoomAsync(room.Id, ct))
+            .OrderBy(photo => photo.SortOrder)
+            .ThenBy(photo => photo.Id, StringComparer.Ordinal)
+            .Select(photo => LandlordListingMapper.ToPhotoDto(photo, _photoStorage))
+            .ToList();
+
+        return RoomMapper.ToDetailDto(room, landlord, campus, isPhoneVisible, photos);
     }
 }

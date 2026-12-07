@@ -21,7 +21,7 @@
     <!-- 2. MAP TAB -->
     <ShellContent
         Title="Map"
-        ContentTemplate="{DataTemplate pages:MapPlaceholderPage}"
+        ContentTemplate="{DataTemplate pages:MapPage}"
         Route="map"
         Shell.NavBarIsVisible="False"
         SemanticProperties.Description="Interactive Map"
@@ -39,7 +39,7 @@
     <!-- 4. MESSAGES TAB -->
     <ShellContent
         Title="Messages"
-        ContentTemplate="{DataTemplate pages:MessagesPlaceholderPage}"
+        ContentTemplate="{DataTemplate pages:MessagesPage}"
         Route="messages"
         Shell.NavBarIsVisible="False"
         SemanticProperties.Description="Messages"

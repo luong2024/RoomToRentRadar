@@ -10,6 +10,7 @@
   </PropertyGroup>
 
   <ItemGroup>
+    <PackageReference Include="Microsoft.Maui.Controls.Core" Version="10.0.20" />
     <PackageReference Include="CommunityToolkit.Mvvm" Version="8.4.2" />
     <PackageReference Include="coverlet.collector" Version="6.0.4" />
     <PackageReference Include="Microsoft.AspNetCore.Mvc.Testing" Version="10.0.0" />
@@ -32,15 +33,48 @@
   </ItemGroup>
 
   <ItemGroup>
+    <Compile Include="..\RoomToRentRadar\Converters\CultureFormatting.cs" Link="Converters\CultureFormatting.cs" />
+    <Compile Include="..\RoomToRentRadar\Converters\*Converter.cs" Link="Converters\%(Filename)%(Extension)" />
     <Compile Include="..\RoomToRentRadar\Resources\Fonts\FluentUI.cs" Link="Resources\Fonts\FluentUI.cs" />
     <Compile Include="..\RoomToRentRadar\Pages\Controls\RoomDetail\Models\RoomDetailModels.cs" Link="Pages\Controls\RoomDetail\Models\RoomDetailModels.cs" />
+    <Compile Include="..\RoomToRentRadar\Pages\Controls\RoomDetail\Models\RoomDetailSectionMapper.cs" Link="Pages\Controls\RoomDetail\Models\RoomDetailSectionMapper.cs" />
+    <Compile Include="..\RoomToRentRadar\Services\Device\Core\*.cs" Link="Services\Device\Core\%(Filename)%(Extension)" />
+    <Compile Include="..\RoomToRentRadar\Services\Compare\Core\*.cs" Link="Services\Compare\Core\%(Filename)%(Extension)" />
+    <Compile Include="..\RoomToRentRadar\DeviceAdapters\SqliteCompareTrayStore.cs" Link="DeviceAdapters\SqliteCompareTrayStore.cs" />
+    <Compile Include="..\RoomToRentRadar\Services\Favourites\Core\*.cs" Link="Services\Favourites\Core\%(Filename)%(Extension)" />
+    <Compile Include="..\RoomToRentRadar\Services\Notifications\Core\*.cs" Link="Services\Notifications\Core\%(Filename)%(Extension)" />
+    <Compile Include="..\RoomToRentRadar\PageModels\NotificationsPageModel.cs" Link="PageModels\NotificationsPageModel.cs" />
+    <Compile Include="..\RoomToRentRadar\Services\Chat\Core\*.cs" Link="Services\Chat\Core\%(Filename)%(Extension)" />
+    <Compile Include="..\RoomToRentRadar\PageModels\MessagesPageModel.cs" Link="PageModels\MessagesPageModel.cs" />
+    <Compile Include="..\RoomToRentRadar\PageModels\ChatConversationPageModel.cs" Link="PageModels\ChatConversationPageModel.cs" />
     <Compile Include="..\RoomToRentRadar\PageModels\RoomDetailPageModel.cs" Link="PageModels\RoomDetailPageModel.cs" />
+    <Compile Include="..\RoomToRentRadar\PageModels\RoomGalleryPageModel.cs" Link="PageModels\RoomGalleryPageModel.cs" />
+    <Compile Include="..\RoomToRentRadar\Services\Media\Core\IDeviceMotionService.cs" Link="Services\Media\Core\IDeviceMotionService.cs" />
+    <Compile Include="..\RoomToRentRadar\Services\Media\Core\MotionMath.cs" Link="Services\Media\Core\MotionMath.cs" />
+    <Compile Include="..\RoomToRentRadar\Services\Media\Core\IDebugGalleryRoomSource.cs" Link="Services\Media\Core\IDebugGalleryRoomSource.cs" />
+    <Compile Include="..\RoomToRentRadar\Pages\Controls\Gallery\Models\GalleryPhotoItem.cs" Link="Pages\Controls\Gallery\Models\GalleryPhotoItem.cs" />
+    <Compile Include="..\RoomToRentRadar\PageModels\ReportListingPageModel.cs" Link="PageModels\ReportListingPageModel.cs" />
+    <Compile Include="..\RoomToRentRadar\PageModels\AdminReportDetailPageModel.cs" Link="PageModels\AdminReportDetailPageModel.cs" />
     <Compile Include="..\RoomToRentRadar\PageModels\AccountPageModel.cs" Link="PageModels\AccountPageModel.cs" />
+    <Compile Include="..\RoomToRentRadar\PageModels\LoginPageModel.cs" Link="PageModels\LoginPageModel.cs" />
+    <Compile Include="..\RoomToRentRadar\PageModels\RegisterPageModel.cs" Link="PageModels\RegisterPageModel.cs" />
     <Compile Include="..\RoomToRentRadar\Resources\Strings\AppResources.cs" Link="Resources\Strings\AppResources.cs" />
     <Compile Include="..\RoomToRentRadar\Resources\Strings\LocalizedStrings.cs" Link="Resources\Strings\LocalizedStrings.cs" />
     <Compile Include="..\RoomToRentRadar\Services\Navigation\Core\*.cs" Link="Services\Navigation\Core\%(Filename)%(Extension)" />
+    <Compile Include="..\RoomToRentRadar\Services\Search\Core\*.cs" Link="Services\Search\Core\%(Filename)%(Extension)" />
+    <Compile Include="..\RoomToRentRadar\Services\Listings\Core\*.cs" Link="Services\Listings\Core\%(Filename)%(Extension)" />
+    <Compile Include="..\RoomToRentRadar\Services\Maps\Core\*.cs" Link="Services\Maps\Core\%(Filename)%(Extension)" />
     <Compile Include="..\RoomToRentRadar\PageModels\Base\*.cs" Link="PageModels\Base\%(Filename)%(Extension)" />
     <Compile Include="..\RoomToRentRadar\PageModels\MainLandingPageModel.cs" Link="PageModels\MainLandingPageModel.cs" />
+    <Compile Include="..\RoomToRentRadar\PageModels\FiltersPageModel.cs" Link="PageModels\FiltersPageModel.cs" />
+    <Compile Include="..\RoomToRentRadar\PageModels\UiCatalogPageModel.cs" Link="PageModels\UiCatalogPageModel.cs" />
+    <Compile Include="..\RoomToRentRadar\PageModels\CampusPickerPageModel.cs" Link="PageModels\CampusPickerPageModel.cs" />
+    <Compile Include="..\RoomToRentRadar\PageModels\SavedSearchesPageModel.cs" Link="PageModels\SavedSearchesPageModel.cs" />
+    <Compile Include="..\RoomToRentRadar\PageModels\MapPageModel*.cs" Link="PageModels\%(Filename)%(Extension)" />
+    <Compile Include="..\RoomToRentRadar\PageModels\DirectionsPageModel.cs" Link="PageModels\DirectionsPageModel.cs" />
+    <Compile Include="..\RoomToRentRadar\PageModels\ComparePageModel.cs" Link="PageModels\ComparePageModel.cs" />
+    <Compile Include="..\RoomToRentRadar\PageModels\ListingEditorPageModel.cs" Link="PageModels\ListingEditorPageModel.cs" />
+    <Compile Include="..\RoomToRentRadar\PageModels\SavedPageModel.cs" Link="PageModels\SavedPageModel.cs" />
     <Compile Include="..\RoomToRentRadar\Pages\Controls\Cards\Models\*.cs" Link="Pages\Controls\Cards\Models\%(Filename)%(Extension)" />
     <EmbeddedResource Include="..\RoomToRentRadar\Resources\Strings\AppResources.resx" Link="Resources\Strings\AppResources.resx">
       <LogicalName>RoomToRentRadar.Resources.Strings.AppResources.resources</LogicalName>
@@ -52,7 +86,13 @@
 
   <ItemGroup>
     <Using Include="NUnit.Framework" />
+    <Using Include="Microsoft.Maui.Controls.IValueConverter" Alias="IValueConverter" />
+    <Using Include="Microsoft.Maui.Controls.IMultiValueConverter" Alias="IMultiValueConverter" />
     <Using Include="NSubstitute" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <None Update="Fixtures\Images\**\*" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 
 </Project>

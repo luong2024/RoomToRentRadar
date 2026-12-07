@@ -1,0 +1,53 @@
+<?xml version="1.0" encoding="utf-8" ?>
+<ContentView xmlns="http://schemas.microsoft.com/dotnet/2021/maui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2009/xaml"
+             xmlns:fonts="clr-namespace:Fonts"
+             xmlns:loc="clr-namespace:RoomToRentRadar.Resources.Strings"
+             x:Class="RoomToRentRadar.Pages.Controls.Gallery.ZoomablePhotoView">
+
+    <!-- SCR-ROOM-02: progressive photo (thumb under medium) with pinch/double-tap zoom. -->
+    <Grid x:Name="Root"
+          BackgroundColor="{AppThemeBinding Light={StaticResource SurfaceCanvasLight}, Dark={StaticResource SurfaceCanvasDark}}"
+          IsClippedToBounds="True"
+          SemanticProperties.Description="{loc:LocalizedStrings Gallery_StandardPhotoDescription}">
+
+        <Grid.GestureRecognizers>
+            <PinchGestureRecognizer PinchUpdated="OnPinchUpdated" />
+            <TapGestureRecognizer NumberOfTapsRequired="2" Tapped="OnDoubleTapped" />
+            <SwipeGestureRecognizer Direction="Left" Swiped="OnSwipedLeft" />
+            <SwipeGestureRecognizer Direction="Right" Swiped="OnSwipedRight" />
+        </Grid.GestureRecognizers>
+
+        <!-- Neutral backdrop while a photo is blank or still loading; MAUI Image exposes no decode
+             failure signal, so failure wording here would also show during normal loads. -->
+        <VerticalStackLayout Spacing="8"
+                             InputTransparent="True"
+                             AutomationProperties.IsInAccessibleTree="False"
+                             HorizontalOptions="Center"
+                             VerticalOptions="Center">
+            <Image WidthRequest="48"
+                   HeightRequest="48"
+                   HorizontalOptions="Center">
+                <Image.Source>
+                    <FontImageSource Glyph="{x:Static fonts:FluentUI.image_48_regular}"
+                                     FontFamily="{x:Static fonts:FluentUI.FontFamily}"
+                                     Size="48"
+                                     Color="{AppThemeBinding Light={StaticResource TextMutedLight}, Dark={StaticResource TextMutedDark}}" />
+                </Image.Source>
+            </Image>
+        </VerticalStackLayout>
+
+        <Grid x:Name="ImageHost" InputTransparent="True">
+            <!-- Progressive loading (BR-MED-04): thumbnail first, medium rendition on top. -->
+            <Image x:Name="ThumbImage"
+                   Aspect="AspectFit"
+                   HorizontalOptions="Fill"
+                   VerticalOptions="Fill" />
+
+            <Image x:Name="PhotoImage"
+                   Aspect="AspectFit"
+                   HorizontalOptions="Fill"
+                   VerticalOptions="Fill" />
+        </Grid>
+    </Grid>
+</ContentView>

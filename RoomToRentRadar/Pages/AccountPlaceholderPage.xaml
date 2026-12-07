@@ -262,6 +262,7 @@
                                        TextColor="{AppThemeBinding Light={StaticResource TextPrimaryLight}, Dark={StaticResource TextPrimaryDark}}"
                                        VerticalOptions="Center" />
                                 <Label Grid.Column="2" Text="{Binding SavedSearchesCount}"
+                                       IsVisible="{Binding HasSavedSearches}"
                                        FontSize="14"
                                        TextColor="{AppThemeBinding Light={StaticResource TextMutedLight}, Dark={StaticResource TextMutedDark}}"
                                        VerticalOptions="Center" />
@@ -301,6 +302,7 @@
                                        TextColor="{AppThemeBinding Light={StaticResource TextPrimaryLight}, Dark={StaticResource TextPrimaryDark}}"
                                        VerticalOptions="Center" />
                                 <Label Grid.Column="2" Text="{Binding NotificationsCount}"
+                                       IsVisible="{Binding HasNotifications}"
                                        FontSize="14"
                                        TextColor="{AppThemeBinding Light={StaticResource TextMutedLight}, Dark={StaticResource TextMutedDark}}"
                                        VerticalOptions="Center" />

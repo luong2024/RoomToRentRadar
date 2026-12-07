@@ -1,6 +1,7 @@
 using System.Net;
 using System.Net.Http.Headers;
 using System.Net.Http.Json;
+using System.Text;
 using System.Text.Json;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Mvc.Testing;
@@ -8,6 +9,7 @@ using Microsoft.Extensions.DependencyInjection;
 using RoomToRentRadar.Datastore.Sqlite.Context;
 using RoomToRentRadar.Ports.Contracts.Requests.Auth;
 using RoomToRentRadarUnitTests.Application;
+using RoomToRentRadarUnitTests.Fixtures.Images;
 
 namespace RoomToRentRadarUnitTests.Api;
 
@@ -67,7 +69,7 @@ public class LandlordListingFlowIntegrationTests
         var photoIds = new List<string>();
         for (var index = 0; index < 3; index++)
         {
-            photoIds.Add(await UploadPhotoAsync(token, AppTestData.Jpeg(1280, 720)));
+            photoIds.Add(await UploadPhotoAsync(token, RealImageFixtures.Jpeg(1280, 720)));
         }
 
         var createResponse = await SendAsync(HttpMethod.Post, "/api/landlord/rooms", token, ListingPayload(photoIds));
@@ -86,6 +88,7 @@ public class LandlordListingFlowIntegrationTests
             Assert.That(createdRoot.GetProperty("houseRules").GetProperty("versionNumber").GetInt32(), Is.EqualTo(1));
             Assert.That(createdRoot.GetProperty("listing").GetProperty("amenities").GetArrayLength(), Is.EqualTo(2));
         });
+        AssertListingGallery(createdRoot, photoIds);
 
         var listResponse = await SendAsync(HttpMethod.Get, "/api/landlord/rooms", token);
         Assert.That(listResponse.StatusCode, Is.EqualTo(HttpStatusCode.OK));
@@ -119,6 +122,7 @@ public class LandlordListingFlowIntegrationTests
                 updatedRoot.GetProperty("listing").GetProperty("photoIds").EnumerateArray().Select(item => item.GetString()),
                 Is.EqualTo(reversed));
         });
+        AssertListingGallery(updatedRoot, reversed);
 
         var missingIfMatch = await SendAsync(HttpMethod.Put, $"/api/landlord/rooms/{roomId}", token, ListingPayload(reversed));
         await AssertProblemAsync(missingIfMatch, HttpStatusCode.PreconditionRequired, "IF_MATCH_REQUIRED");
@@ -134,8 +138,8 @@ public class LandlordListingFlowIntegrationTests
         var token = await RegisterVerifiedLandlordAsync("two-photos@example.com");
         var photoIds = new[]
         {
-            await UploadPhotoAsync(token, AppTestData.Jpeg()),
-            await UploadPhotoAsync(token, AppTestData.Jpeg())
+            await UploadPhotoAsync(token, RealImageFixtures.Jpeg()),
+            await UploadPhotoAsync(token, RealImageFixtures.Jpeg())
         };
 
         var response = await SendAsync(HttpMethod.Post, "/api/landlord/rooms", token, ListingPayload(photoIds));
@@ -151,6 +155,91 @@ public class LandlordListingFlowIntegrationTests
         var response = await UploadPhotoResponseAsync(token, "not-an-image"u8.ToArray(), "fake.jpg");
 
         await AssertProblemAsync(response, HttpStatusCode.UnsupportedMediaType, "UNSUPPORTED_MEDIA_TYPE");
+    }
+
+    [Test]
+    public async Task UploadPhoto_PngHugeDeclaredChunkLength_Returns415UnsupportedMediaType()
+    {
+        // BR-MED-02: a hostile PNG whose first chunk declares ~2 GiB must fail closed with 415,
+        // not overflow the bounds arithmetic (integer-overflow denial of service).
+        var token = await RegisterVerifiedLandlordAsync("png-huge-chunk@example.com");
+        byte[] bytes =
+        [
+            0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A,
+            0x7F, 0xFF, 0xFF, 0xF3,
+            (byte)'I', (byte)'D', (byte)'A', (byte)'T',
+        ];
+
+        var response = await UploadPhotoResponseAsync(token, bytes, "huge-chunk.png");
+
+        await AssertProblemAsync(response, HttpStatusCode.UnsupportedMediaType, "UNSUPPORTED_MEDIA_TYPE");
+    }
+
+    [Test]
+    public async Task UploadPhoto_PngWithBadCrc_Returns415UnsupportedMediaType()
+    {
+        // BR-MED-02: the full PNG chunk chain must parse, CRC-32 included; a corrupted IHDR checksum
+        // fails closed with 415 and stores nothing (no file written).
+        var token = await RegisterVerifiedLandlordAsync("png-bad-crc@example.com");
+
+        var response = await UploadPhotoResponseAsync(token, ImageFixtures.PngWithBadCrc(), "bad-crc.png");
+
+        await AssertProblemAsync(response, HttpStatusCode.UnsupportedMediaType, "UNSUPPORTED_MEDIA_TYPE");
+        Assert.That(
+            Directory.EnumerateFileSystemEntries(_mediaRoot, "*", SearchOption.AllDirectories),
+            Is.Empty,
+            "A rejected upload must not write any media file.");
+    }
+
+    [Test]
+    public async Task UploadPhoto_ValidPng_Returns201()
+    {
+        // BR-MED-02: the format comes from magic bytes, so a real PNG is accepted with its own
+        // dimensions; the stored original keeps .png while both renditions are JPEG (T03.3).
+        var token = await RegisterVerifiedLandlordAsync("png-upload@example.com");
+
+        var response = await UploadPhotoResponseAsync(token, RealImageFixtures.Png(200, 100), "photo.png");
+
+        Assert.That(response.StatusCode, Is.EqualTo(HttpStatusCode.Created),
+            await response.Content.ReadAsStringAsync());
+        using var body = JsonDocument.Parse(await response.Content.ReadAsStringAsync());
+        var root = body.RootElement;
+        var thumbUrl = root.GetProperty("thumbUrl").GetString()!;
+        var mediumUrl = root.GetProperty("mediumUrl").GetString()!;
+        var originalUrl = thumbUrl.Replace("/thumb.jpg", "/original.png", StringComparison.Ordinal);
+        Assert.Multiple(() =>
+        {
+            Assert.That(root.GetProperty("width").GetInt32(), Is.EqualTo(200));
+            Assert.That(root.GetProperty("height").GetInt32(), Is.EqualTo(100));
+            Assert.That(thumbUrl, Does.EndWith("/thumb.jpg"));
+            Assert.That(mediumUrl, Does.EndWith("/medium.jpg"));
+            Assert.That(originalUrl, Does.EndWith("/original.png"));
+        });
+
+        var original = await AssertServedAsync(originalUrl, "image/png");
+        Assert.That(original.Take(8), Is.EqualTo(new byte[] { 0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A }),
+            "Original giữ định dạng PNG khi phục vụ.");
+    }
+
+    [Test]
+    public async Task UploadPhoto_ValidPanorama_Returns201()
+    {
+        // BR-MED-02: a 2:1 JPEG is a valid panorama and keeps kind + dimensions in the response.
+        var token = await RegisterVerifiedLandlordAsync("panorama-upload@example.com");
+
+        var response = await UploadPhotoResponseAsync(
+            token, RealImageFixtures.PanoramaJpeg(2000), "panorama.jpg", kind: "Panorama");
+
+        Assert.That(response.StatusCode, Is.EqualTo(HttpStatusCode.Created),
+            await response.Content.ReadAsStringAsync());
+        using var body = JsonDocument.Parse(await response.Content.ReadAsStringAsync());
+        var root = body.RootElement;
+        Assert.Multiple(() =>
+        {
+            Assert.That(root.GetProperty("kind").GetString(), Is.EqualTo("Panorama"));
+            Assert.That(root.GetProperty("width").GetInt32(), Is.EqualTo(2000));
+            Assert.That(root.GetProperty("height").GetInt32(), Is.EqualTo(1000));
+        });
     }
 
     [Test]
@@ -214,6 +303,23 @@ public class LandlordListingFlowIntegrationTests
     }
 
     [Test]
+    public async Task UploadPhoto_WithoutToken_Returns401()
+    {
+        // ADR-012 / system-architecture §7.2: the bare 401 from the JWT challenge becomes
+        // problem+json UNAUTHORIZED through UseStatusCodePages.
+        using var content = new MultipartFormDataContent();
+        var file = new ByteArrayContent(AppTestData.Jpeg());
+        file.Headers.ContentType = new MediaTypeHeaderValue("image/jpeg");
+        content.Add(file, "file", "photo.jpg");
+        content.Add(new StringContent("Standard"), "kind");
+
+        using var request = new HttpRequestMessage(HttpMethod.Post, "/api/landlord/photos") { Content = content };
+        var response = await _client.SendAsync(request);
+
+        await AssertProblemAsync(response, HttpStatusCode.Unauthorized, "UNAUTHORIZED");
+    }
+
+    [Test]
     public async Task CreateListing_AsUnverifiedLandlord_Returns403Forbidden()
     {
         // BR-AUTH-03: an unverified landlord may sign in but cannot publish (VerifiedLandlordPolicy).
@@ -247,7 +353,7 @@ public class LandlordListingFlowIntegrationTests
         var photoIds = new List<string>();
         for (var index = 0; index < 3; index++)
         {
-            photoIds.Add(await UploadPhotoAsync(ownerToken, AppTestData.Jpeg()));
+            photoIds.Add(await UploadPhotoAsync(ownerToken, RealImageFixtures.Jpeg()));
         }
 
         var createResponse = await SendAsync(HttpMethod.Post, "/api/landlord/rooms", ownerToken, ListingPayload(photoIds));
@@ -268,7 +374,7 @@ public class LandlordListingFlowIntegrationTests
         var photoIds = new List<string>();
         for (var index = 0; index < 3; index++)
         {
-            photoIds.Add(await UploadPhotoAsync(token, AppTestData.Jpeg()));
+            photoIds.Add(await UploadPhotoAsync(token, RealImageFixtures.Jpeg()));
         }
 
         var createResponse = await SendAsync(HttpMethod.Post, "/api/landlord/rooms", token, ListingPayload(photoIds));
@@ -287,6 +393,123 @@ public class LandlordListingFlowIntegrationTests
         var response = await SendAsync(HttpMethod.Get, "/api/landlord/rooms", studentToken);
 
         await AssertProblemAsync(response, HttpStatusCode.Forbidden, "FORBIDDEN");
+    }
+
+    [Test]
+    public async Task UploadPhoto_TruncatedJpeg_Returns415UnsupportedMediaType()
+    {
+        // BR-MED-02: a file whose marker chain does not reach EOI is structurally invalid -> 415, not stored.
+        var token = await RegisterVerifiedLandlordAsync("truncated-upload@example.com");
+
+        var response = await UploadPhotoResponseAsync(token, ImageFixtures.JpegTruncated(), "truncated.jpg");
+
+        await AssertProblemAsync(response, HttpStatusCode.UnsupportedMediaType, "UNSUPPORTED_MEDIA_TYPE");
+    }
+
+    [Test]
+    public async Task UploadPhoto_PanoramaBadRatio_Returns400ValidationFailed()
+    {
+        // BR-MED-02: a panorama must be 2:1 (+/-2%); a structurally valid 1000x1000 JPEG is not.
+        var token = await RegisterVerifiedLandlordAsync("panorama-ratio@example.com");
+
+        var response = await UploadPhotoResponseAsync(
+            token, ImageFixtures.Jpeg(1000, 1000), "panorama.jpg", kind: "Panorama");
+
+        await AssertProblemAsync(response, HttpStatusCode.BadRequest, "VALIDATION_FAILED");
+    }
+
+    [Test]
+    public async Task UploadPhoto_PixelCapExceeded_Returns400ValidationFailed()
+    {
+        // BR-MED-02: 16,384 px per side. A structurally valid JPEG that only declares 16,385 px in its SOF
+        // is rejected by the cap check before any large buffer is allocated (the fixture itself stays small).
+        var token = await RegisterVerifiedLandlordAsync("pixel-cap@example.com");
+
+        var response = await UploadPhotoResponseAsync(token, ImageFixtures.Jpeg(16385, 100), "too-wide.jpg");
+
+        await AssertProblemAsync(response, HttpStatusCode.BadRequest, "VALIDATION_FAILED");
+    }
+
+    [Test]
+    public async Task UploadPhoto_StripsMetadata_AndServedMediaHasNoMetadata()
+    {
+        // BR-MED-04: private metadata is stripped fail-closed and /media serves all three cleaned
+        // files (original + medium + thumb) as distinct URLs.
+        var token = await RegisterVerifiedLandlordAsync("metadata-strip@example.com");
+        var fixtures = new[]
+        {
+            ImageFixtures.JpegWithExif(),
+            ImageFixtures.JpegWithXmp(),
+            ImageFixtures.JpegWithIptc(),
+            ImageFixtures.JpegWithComment()
+        };
+
+        foreach (var bytes in fixtures)
+        {
+            var upload = await UploadPhotoResponseAsync(token, bytes, "with-metadata.jpg");
+            Assert.That(upload.StatusCode, Is.EqualTo(HttpStatusCode.Created), await upload.Content.ReadAsStringAsync());
+            using var body = JsonDocument.Parse(await upload.Content.ReadAsStringAsync());
+            var thumbUrl = body.RootElement.GetProperty("thumbUrl").GetString()!;
+            var mediumUrl = body.RootElement.GetProperty("mediumUrl").GetString()!;
+            var originalUrl = thumbUrl.Replace("/thumb.jpg", "/original.jpg", StringComparison.Ordinal);
+
+            Assert.Multiple(() =>
+            {
+                Assert.That(thumbUrl, Does.EndWith("/thumb.jpg"));
+                Assert.That(mediumUrl, Does.EndWith("/medium.jpg"));
+                Assert.That(originalUrl, Does.EndWith("/original.jpg"));
+                Assert.That(thumbUrl, Is.Not.EqualTo(mediumUrl), "T03.3: thumb và medium là hai file riêng.");
+            });
+
+            foreach (var servedUrl in new[] { thumbUrl, mediumUrl, originalUrl })
+            {
+                var served = await AssertServedAsync(servedUrl, "image/jpeg");
+                Assert.Multiple(() =>
+                {
+                    Assert.That(ContainsAscii(served, "Exif"), Is.False, $"APP1 EXIF must be stripped from {servedUrl}.");
+                    Assert.That(ContainsAscii(served, "GPS"), Is.False, $"GPS text must be stripped from {servedUrl}.");
+                    Assert.That(ContainsAscii(served, "Photoshop"), Is.False, $"APP13 IPTC/Photoshop must be stripped from {servedUrl}.");
+                    Assert.That(ContainsAscii(served, "xmpmeta"), Is.False, $"XMP must be stripped from {servedUrl}.");
+                    Assert.That(ContainsAscii(served, "GPSLatitude"), Is.False, $"Injected EXIF text must be stripped from {servedUrl}.");
+                });
+            }
+        }
+    }
+
+    [Test]
+    public async Task DeletePhoto_OwnUnattached_Returns204AndRemovesMedia()
+    {
+        // BR-MED-03: deleting an unattached own photo removes the row and all three physical files.
+        var token = await RegisterVerifiedLandlordAsync("delete-own@example.com");
+        var (photoId, thumbUrl) = await UploadPhotoWithUrlAsync(token, RealImageFixtures.Jpeg());
+        var mediaUrls = new[]
+        {
+            thumbUrl,
+            thumbUrl.Replace("/thumb.jpg", "/medium.jpg", StringComparison.Ordinal),
+            thumbUrl.Replace("/thumb.jpg", "/original.jpg", StringComparison.Ordinal)
+        };
+
+        var deleteResponse = await SendAsync(HttpMethod.Delete, $"/api/landlord/photos/{photoId}", token);
+        Assert.That(deleteResponse.StatusCode, Is.EqualTo(HttpStatusCode.NoContent));
+
+        foreach (var mediaUrl in mediaUrls)
+        {
+            var mediaResponse = await _client.GetAsync(ToRelativeMediaPath(mediaUrl));
+            Assert.That(mediaResponse.StatusCode, Is.EqualTo(HttpStatusCode.NotFound), mediaUrl);
+        }
+    }
+
+    [Test]
+    public async Task DeletePhoto_OfAnotherLandlord_Returns404NotFound()
+    {
+        // GUARDRAILS 1.5.6 / BR-MED-03 (anti-IDOR): another uploader's photo looks exactly like a missing one.
+        var ownerToken = await RegisterVerifiedLandlordAsync("photo-owner@example.com");
+        var (photoId, _) = await UploadPhotoWithUrlAsync(ownerToken, RealImageFixtures.Jpeg());
+
+        var intruderToken = await RegisterVerifiedLandlordAsync("photo-intruder@example.com");
+        var response = await SendAsync(HttpMethod.Delete, $"/api/landlord/photos/{photoId}", intruderToken);
+
+        await AssertProblemAsync(response, HttpStatusCode.NotFound, "NOT_FOUND");
     }
 
     // ----------------------------------------------------------------- helpers
@@ -342,6 +565,70 @@ public class LandlordListingFlowIntegrationTests
             await response.Content.ReadAsStringAsync());
         using var body = JsonDocument.Parse(await response.Content.ReadAsStringAsync());
         return body.RootElement.GetProperty("id").GetString()!;
+    }
+
+    private async Task<(string Id, string MediaUrl)> UploadPhotoWithUrlAsync(string token, byte[] bytes)
+    {
+        var response = await UploadPhotoResponseAsync(token, bytes, "photo.jpg");
+        Assert.That(response.StatusCode, Is.EqualTo(HttpStatusCode.Created),
+            await response.Content.ReadAsStringAsync());
+        using var body = JsonDocument.Parse(await response.Content.ReadAsStringAsync());
+        return (
+            body.RootElement.GetProperty("id").GetString()!,
+            body.RootElement.GetProperty("thumbUrl").GetString()!);
+    }
+
+    /// <summary>Tests hit the in-memory client, so strip the public base URL and keep the <c>/media/...</c> path.</summary>
+    private static string ToRelativeMediaPath(string mediaUrl)
+    {
+        const string publicBaseUrl = "http://localhost:5000";
+        Assert.That(mediaUrl, Does.StartWith(publicBaseUrl + "/media/"), mediaUrl);
+        return mediaUrl[publicBaseUrl.Length..];
+    }
+
+    /// <summary>Downloads one /media URL and asserts the ADR-008 static-file contract (200, MIME, immutable cache).</summary>
+    private async Task<byte[]> AssertServedAsync(string mediaUrl, string expectedMediaType)
+    {
+        var response = await _client.GetAsync(ToRelativeMediaPath(mediaUrl));
+        var served = await response.Content.ReadAsByteArrayAsync();
+        Assert.Multiple(() =>
+        {
+            Assert.That(response.StatusCode, Is.EqualTo(HttpStatusCode.OK), mediaUrl);
+            Assert.That(response.Content.Headers.ContentType?.MediaType, Is.EqualTo(expectedMediaType), mediaUrl);
+            Assert.That(response.Headers.CacheControl?.ToString(), Does.Contain("immutable"), mediaUrl);
+            Assert.That(served, Is.Not.Empty, mediaUrl);
+        });
+
+        return served;
+    }
+
+    private static bool ContainsAscii(byte[] data, string text) =>
+        data.AsSpan().IndexOf(Encoding.ASCII.GetBytes(text)) >= 0;
+
+    /// <summary>openapi <c>MyListingDetailDto.photos[]</c>: ordered by sortOrder, 0 = cover (BR-MED-05).</summary>
+    private static void AssertListingGallery(JsonElement detailRoot, IReadOnlyList<string> expectedOrderedPhotoIds)
+    {
+        var photos = detailRoot.GetProperty("photos").EnumerateArray().ToList();
+        Assert.That(photos, Has.Count.EqualTo(expectedOrderedPhotoIds.Count));
+
+        for (var index = 0; index < photos.Count; index++)
+        {
+            var photo = photos[index];
+            var expectedId = expectedOrderedPhotoIds[index];
+            var expectedSortOrder = index;
+            Assert.Multiple(() =>
+            {
+                Assert.That(photo.GetProperty("id").GetString(), Is.EqualTo(expectedId));
+                Assert.That(photo.GetProperty("kind").GetString(), Is.EqualTo("Standard"));
+                Assert.That(photo.GetProperty("thumbUrl").GetString(), Does.StartWith("http://localhost:5000/media/rooms/"));
+                Assert.That(photo.GetProperty("mediumUrl").GetString(), Does.StartWith("http://localhost:5000/media/rooms/"));
+                Assert.That(photo.GetProperty("originalUrl").GetString(), Does.StartWith("http://localhost:5000/media/rooms/"));
+                Assert.That(photo.GetProperty("sortOrder").GetInt32(), Is.EqualTo(expectedSortOrder));
+            });
+        }
+
+        Assert.That(photos[0].GetProperty("sortOrder").GetInt32(), Is.EqualTo(0),
+            "BR-MED-05: the first photo (sortOrder 0) is the cover.");
     }
 
     private async Task<HttpResponseMessage> UploadPhotoResponseAsync(

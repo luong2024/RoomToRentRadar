@@ -1,3 +1,4 @@
+using Microsoft.Extensions.Logging;
 using RoomToRentRadar.Application.Mappers;
 using RoomToRentRadar.Application.UseCases.Photos;
 using RoomToRentRadar.Domain.Enums;
@@ -27,22 +28,34 @@ public sealed class UpdateListingUseCase : IUpdateListingUseCase
     private readonly IRoomPhotoRepository _photoRepository;
     private readonly IUnitOfWork _unitOfWork;
     private readonly IPhotoStoragePort _storage;
+    private readonly ITravelTimeCacheRepository _travelTimeCacheRepository;
+    private readonly IClock _clock;
+    private readonly ILogger<UpdateListingUseCase> _logger;
 
     public UpdateListingUseCase(
         IRoomRepository roomRepository,
         IRoomPhotoRepository photoRepository,
         IUnitOfWork unitOfWork,
-        IPhotoStoragePort storage)
+        IPhotoStoragePort storage,
+        ITravelTimeCacheRepository travelTimeCacheRepository,
+        IClock clock,
+        ILogger<UpdateListingUseCase> logger)
     {
         ArgumentNullException.ThrowIfNull(roomRepository);
         ArgumentNullException.ThrowIfNull(photoRepository);
         ArgumentNullException.ThrowIfNull(unitOfWork);
         ArgumentNullException.ThrowIfNull(storage);
+        ArgumentNullException.ThrowIfNull(travelTimeCacheRepository);
+        ArgumentNullException.ThrowIfNull(clock);
+        ArgumentNullException.ThrowIfNull(logger);
 
         _roomRepository = roomRepository;
         _photoRepository = photoRepository;
         _unitOfWork = unitOfWork;
         _storage = storage;
+        _travelTimeCacheRepository = travelTimeCacheRepository;
+        _clock = clock;
+        _logger = logger;
     }
 
     public async Task<MyListingDetailDto> ExecuteAsync(UpdateListingCommand command, CancellationToken ct = default)
@@ -81,34 +94,52 @@ public sealed class UpdateListingUseCase : IUpdateListingUseCase
                 $"If-Match '\"{expectedVersion}\"' does not match the current listing version {room.Version}.");
         }
 
-        var utcNow = DateTime.UtcNow;
+        var utcNow = _clock.UtcNow;
         var photos = await ListingPhotoValidator
             .ValidateAsync(listing.PhotoIds, command.LandlordId, room.Id, _photoRepository, utcNow, ct)
             .ConfigureAwait(false);
+
+        var pinMoved = !room.Latitude.Equals(listing.Location.Latitude)
+            || !room.Longitude.Equals(listing.Location.Longitude);
 
         room.UpdateDetails(ToDetails(listing, photos.HasAddedNewPhotos));
 
         var removedPhotos = new List<Domain.Entities.RoomPhoto>();
         await _unitOfWork.ExecuteAsync(
-            innerCt => UpdateRoomAndPhotosAsync(command.LandlordId, room, photos.OrderedIds, removedPhotos, innerCt),
+            innerCt => UpdateRoomAndPhotosAsync(command.LandlordId, room, photos.OrderedIds, removedPhotos, pinMoved, innerCt),
             ct).ConfigureAwait(false);
 
-        // After commit: the rows are gone, so a failed file delete must not fail the request.
-        await PhotoFileCleanup.DeleteManyAsync(_storage, removedPhotos).ConfigureAwait(false);
+        // After commit: the rows are gone, so a failed file delete is logged, never thrown.
+        var cleanupFailures = await PhotoFileCleanup.DeleteManyAsync(_storage, removedPhotos).ConfigureAwait(false);
+        foreach (var failure in cleanupFailures)
+        {
+            // Relative key and exception type only: no absolute paths, bytes or secrets.
+            _logger.LogWarning(
+                "Failed to delete media file {StorageKey}: {ExceptionType}",
+                failure.StorageKey,
+                failure.ExceptionType);
+        }
 
         var storedPhotos = await _photoRepository.ListByRoomAsync(room.Id, ct).ConfigureAwait(false);
         return LandlordListingMapper.ToDetail(room, storedPhotos, _storage);
     }
 
-    /// <summary>Body of the unit of work: room + children, photo removal and re-attach are one commit.</summary>
+    /// <summary>Body of the unit of work: room + children, photo removal, pin-cache invalidation and re-attach are one commit.</summary>
     private async Task UpdateRoomAndPhotosAsync(
         string landlordId,
         Domain.Aggregates.Room room,
         IReadOnlyList<string> photoIds,
         List<Domain.Entities.RoomPhoto> removedPhotos,
+        bool pinMoved,
         CancellationToken ct)
     {
         await _roomRepository.UpdateAsync(room, ct).ConfigureAwait(false);
+
+        if (pinMoved)
+        {
+            // BR-TRV-03: invalidate cached travel times whenever the room pin moves.
+            await _travelTimeCacheRepository.InvalidateByRoomIdAsync(room.Id, ct).ConfigureAwait(false);
+        }
 
         var removed = await _photoRepository
             .RemoveNotInListAsync(room.Id, photoIds, ct)

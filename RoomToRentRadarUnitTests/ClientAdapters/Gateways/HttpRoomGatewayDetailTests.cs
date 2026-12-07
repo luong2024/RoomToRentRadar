@@ -57,26 +57,30 @@ public class HttpRoomGatewayDetailTests
     }
 
     [Test]
-    public void GetRoomDetailAsync_RoomNotFound_ThrowsApiExceptionWithCorrectCode()
+    public async Task GetRoomDetailAsync_RoomNotFound_ThrowsApiExceptionWithCorrectCode()
     {
         // Arrange
         var (gateway, _) = CreateGateway(_ => Problem(HttpStatusCode.NotFound, ProblemCodes.RoomNotFound));
 
         // Act & Assert
-        var ex = Assert.ThrowsAsync<ApiException>(async () => await gateway.GetRoomDetailAsync("non-existent-id"));
-        Assert.That(ex!.StatusCode, Is.EqualTo(HttpStatusCode.NotFound));
-        Assert.That(ex.ErrorCode, Is.EqualTo(ProblemCodes.RoomNotFound));
+        await Assert.ThatAsync(
+            async () => await gateway.GetRoomDetailAsync("non-existent-id"),
+            Throws.TypeOf<ApiException>()
+                .With.Property(nameof(ApiException.StatusCode)).EqualTo(HttpStatusCode.NotFound)
+                .And.Property(nameof(ApiException.ErrorCode)).EqualTo(ProblemCodes.RoomNotFound));
     }
 
     [Test]
-    public void GetRoomDetailAsync_ServerError_ThrowsApiException()
+    public async Task GetRoomDetailAsync_ServerError_ThrowsApiException()
     {
         // Arrange
         var (gateway, _) = CreateGateway(_ => Problem(HttpStatusCode.InternalServerError, ProblemCodes.InternalError));
 
         // Act & Assert
-        var ex = Assert.ThrowsAsync<ApiException>(async () => await gateway.GetRoomDetailAsync("room-error"));
-        Assert.That(ex!.StatusCode, Is.EqualTo(HttpStatusCode.InternalServerError));
+        await Assert.ThatAsync(
+            async () => await gateway.GetRoomDetailAsync("room-error"),
+            Throws.TypeOf<ApiException>()
+                .With.Property(nameof(ApiException.StatusCode)).EqualTo(HttpStatusCode.InternalServerError));
     }
 
     [Test]
@@ -119,15 +123,91 @@ public class HttpRoomGatewayDetailTests
     }
 
     [Test]
-    public void GetSimilarRoomsAsync_RoomNotFound_ThrowsApiException()
+    public async Task GetSimilarRoomsAsync_RoomNotFound_ThrowsApiException()
     {
         // Arrange
         var (gateway, _) = CreateGateway(_ => Problem(HttpStatusCode.NotFound, ProblemCodes.RoomNotFound));
 
         // Act & Assert
-        var ex = Assert.ThrowsAsync<ApiException>(async () => await gateway.GetSimilarRoomsAsync("non-existent-id"));
-        Assert.That(ex!.StatusCode, Is.EqualTo(HttpStatusCode.NotFound));
-        Assert.That(ex.ErrorCode, Is.EqualTo(ProblemCodes.RoomNotFound));
+        await Assert.ThatAsync(
+            async () => await gateway.GetSimilarRoomsAsync("non-existent-id"),
+            Throws.TypeOf<ApiException>()
+                .With.Property(nameof(ApiException.StatusCode)).EqualTo(HttpStatusCode.NotFound)
+                .And.Property(nameof(ApiException.ErrorCode)).EqualTo(ProblemCodes.RoomNotFound));
+    }
+
+    [Test]
+    public async Task GetRoomTravelTimesAsync_ValidRoomId_ReturnsThreeModesFromApi()
+    {
+        var dto = new TravelTimesDto(
+            CampusId: "ICTU",
+            StraightLineDistanceKm: 1.2,
+            IsFallback: false,
+            Items:
+            [
+                new(TravelMode.Motorbike, 1850, 300, false),
+                new(TravelMode.Bus, 1850, 1080, true),
+                new(TravelMode.Walking, 1620, 1180, false)
+            ]);
+        var (gateway, stub) = CreateGateway(_ => JsonResponse(HttpStatusCode.OK, dto));
+
+        var result = await gateway.GetRoomTravelTimesAsync("room-xyz");
+
+        var recorded = stub.Requests.Single();
+        Assert.Multiple(() =>
+        {
+            Assert.That(recorded.Method, Is.EqualTo(HttpMethod.Get));
+            Assert.That(recorded.Path, Is.EqualTo("/api/rooms/room-xyz/travel-times"));
+            Assert.That(string.IsNullOrEmpty(recorded.Uri.Query), Is.True);
+            Assert.That(result.CampusId, Is.EqualTo("ICTU"));
+            Assert.That(result.IsFallback, Is.False);
+            Assert.That(result.Items, Has.Count.EqualTo(3));
+            Assert.That(result.Items[1].Mode, Is.EqualTo(TravelMode.Bus));
+            Assert.That(result.Items[1].IsEstimate, Is.True);
+        });
+    }
+
+    [Test]
+    public async Task GetRoomTravelTimesAsync_WithCampusId_AppendsEscapedCampusIdQuery()
+    {
+        var dto = new TravelTimesDto("TNUS", 1.8, true, []);
+        var (gateway, stub) = CreateGateway(_ => JsonResponse(HttpStatusCode.OK, dto));
+
+        var result = await gateway.GetRoomTravelTimesAsync("room-xyz", "TNUS");
+
+        var recorded = stub.Requests.Single();
+        var query = HttpUtility.ParseQueryString(recorded.Uri.Query);
+        Assert.Multiple(() =>
+        {
+            Assert.That(recorded.Path, Is.EqualTo("/api/rooms/room-xyz/travel-times"));
+            Assert.That(query["campusId"], Is.EqualTo("TNUS"));
+            Assert.That(result.IsFallback, Is.True);
+            Assert.That(result.Items, Is.Empty);
+        });
+    }
+
+    [Test]
+    public async Task GetRoomTravelTimesAsync_UnknownCampus_ThrowsApiExceptionWithCampusNotFound()
+    {
+        var (gateway, _) = CreateGateway(_ => Problem(HttpStatusCode.BadRequest, ProblemCodes.CampusNotFound));
+
+        await Assert.ThatAsync(
+            async () => await gateway.GetRoomTravelTimesAsync("room-xyz", "NOPE"),
+            Throws.TypeOf<ApiException>()
+                .With.Property(nameof(ApiException.StatusCode)).EqualTo(HttpStatusCode.BadRequest)
+                .And.Property(nameof(ApiException.ErrorCode)).EqualTo(ProblemCodes.CampusNotFound));
+    }
+
+    [Test]
+    public async Task GetRoomTravelTimesAsync_RoomNotFound_ThrowsApiExceptionWithRoomNotFound()
+    {
+        var (gateway, _) = CreateGateway(_ => Problem(HttpStatusCode.NotFound, ProblemCodes.RoomNotFound));
+
+        await Assert.ThatAsync(
+            async () => await gateway.GetRoomTravelTimesAsync("missing-room"),
+            Throws.TypeOf<ApiException>()
+                .With.Property(nameof(ApiException.StatusCode)).EqualTo(HttpStatusCode.NotFound)
+                .And.Property(nameof(ApiException.ErrorCode)).EqualTo(ProblemCodes.RoomNotFound));
     }
 
     private static (HttpRoomGateway Gateway, StubHttpMessageHandler Stub) CreateGateway(

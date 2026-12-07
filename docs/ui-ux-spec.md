@@ -25,7 +25,7 @@ Icons in the canvas are stroke placeholders — the app uses Fluent System Icons
 4. **Thumb zone:** primary actions in the bottom third (sticky bars, FAB-style buttons); touch targets ≥ 48 dp.
 5. **Recognition over recall:** active filters as chips, saved searches named automatically, campus always shown.
 6. **Never a blank screen:** skeletons for loading, helpful empty states, error with *Retry*, offline banner with cached data (ADR-004).
-7. **Respect the guest:** browsing, details, map, compare work without an account; sign-in is requested only at the moment of a protected action, then the action resumes.
+7. **Respect the guest:** browsing, details and compare work without an account; sign-in is requested only at the moment of a protected action (opening the map is one), then the action resumes.
 
 ## 2. Information architecture & navigation
 
@@ -34,14 +34,14 @@ Icons in the canvas are stroke placeholders — the app uses Fluent System Icons
 | Tab (route) | Guest | Student | Landlord | Admin |
 |---|---|---|---|---|
 | Explore (`explore`) — list | ✓ | ✓ | ✓ | ✓ |
-| Map (`map`) | ✓ | ✓ | – | ✓ |
+| Map (`map`) | ✓ (sign-in prompt) | ✓ | – | ✓ |
 | Saved (`saved`) — rooms / searches | ✓ (sign-in prompt) | ✓ | – | ✓ |
 | My listings (`my-listings`) | – | – | ✓ | – |
 | Messages (`messages`) | ✓ (sign-in prompt) | ✓ | ✓ | ✓ |
 | Moderation (`moderation`) | – | – | – | ✓ |
 | Account (`account`) | ✓ (sign in / register) | ✓ | ✓ | ✓ |
 
-Max 5 tabs visible: Landlord = Explore, My listings, Messages, Account; Admin = Explore, Map, Moderation, Messages, Account (Admin reaches *Saved* from Account). Tabs are rebuilt after sign-in/out.
+Max 5 tabs visible: Landlord = Explore, My listings, Messages, Account; Admin = Explore, Map, Moderation, Messages, Account (Admin reaches *Saved* from Account). Tabs are rebuilt after sign-in/out. Landlords have no Map tab; the map button on *Explore* still opens the map.
 
 ### 2.2 Flow map
 
@@ -51,7 +51,8 @@ flowchart LR
   HOME -. campus chip .-> CAMPUS[SCR-ACC-02 Campus picker] --> HOME
   HOME --> FILTER[SCR-SRCH-01 Filters] --> HOME
   HOME --> ROOM[SCR-ROOM-01 Room detail]
-  MAP[SCR-MAP-01 Map] --> ROOM
+  MAP[SCR-MAP-01 Map] --> SHEET[Room details sheet over the map]
+  SHEET --> DIR[SCR-MAP-02 Directions]
   ROOM --> GAL[SCR-ROOM-02 Gallery] --> PANO[SCR-ROOM-03 360°]
   ROOM --> REPORT[SCR-ROOM-04 Report sheet]
   ROOM --> CHAT[SCR-CHAT-02 Conversation]
@@ -83,11 +84,17 @@ Use semantic tokens only; method in `.agents/skills/ui/02-design-system`. The pa
 | `ActionPrimary` | `#163A5F` (Navy) | `#3572A5` | primary buttons, active tab |
 | `ActionSecondary` | `#256D85` (Ocean) | `#256D85` | secondary buttons, focus ring (`BorderFocus`) |
 | `ActionAccent` | `#4CB5AE` (Teal) | `#5CE1D6` | highlights, badges, selected chips, illustrations |
+| `ActionAccentSubtle` | `#E6F6F5` | `#15333A` | active filter chip fill (text: `TextBrand`) |
+| `ActionDisabled` | `#E2E8F0` | `#1E293B` | disabled map button fill (text/icon: `TextSecondary`) |
 | `TextBrand` | `#163A5F` | `#5CE1D6` | links, brand text |
 | `SurfaceCanvas` | `#F4F7FA` | `#0B131E` | page background |
 | `SurfaceCard` | `#FFFFFF` | `#162234` | cards |
 | `SurfaceElevated` | `#FFFFFF` | `#22334B` | sheets, dialogs |
 | `SurfaceSubtle` | `#E8EEF5` | `#1A283C` | chips, input fill |
+| `SurfaceSelected` | `#EEF7F6` | `#1E3947` | selected list row, e.g. campus picker (text: `TextPrimary` / `TextSecondary`) |
+| `OverlayScrimDark` | — | `#B80B131E` | scrim over full-screen media in both themes (SCR-ROOM-02/03 hint card; text stays `TextPrimaryDark`) |
+| `BorderInput` | `#CBD5E1` | `#3A5273` | outlined search field border |
+| `TextPlaceholder` | `#64748B` | `#94A3B8` | input placeholder and its icon, unselected radio ring (on `SurfaceCard`) |
 | `TextPrimary` | `#1E293B` | `#F4F7FA` | body text, **prices** (bold, not coloured) |
 | `TextSecondary` | `#475569` | `#CBD5E1` | secondary text |
 | `TextMuted` | `#94A3B8` | `#64748B` | **non-essential** hints and disabled only |
@@ -106,6 +113,7 @@ Use semantic tokens only; method in `.agents/skills/ui/02-design-system`. The pa
 |---|---|---|
 | `TextPrimary` on `SurfaceCanvas` / `SurfaceCard` | 13.6 : 1 | ✅ default body text |
 | `TextSecondary` on white | 7.6 : 1 | ✅ |
+| `TextSecondary` on `ActionDisabled` | 6.15 : 1 (light) / 9.85 : 1 (dark) | ✅ disabled map buttons |
 | `TextInverse` on `ActionPrimary` (light) | 11.6 : 1 | ✅ primary button |
 | `TextInverse` on `ActionSecondary` | 5.8 : 1 | ✅ secondary button |
 | **`ActionPrimary` (Navy) text on `ActionAccent` (Teal)** | 4.7 : 1 | ✅ **accent button/badge text must be Navy** |
@@ -143,7 +151,7 @@ Fluent System Icons (bundled `FluentSystemIcons-Regular.ttf`). Icons accompany m
 
 | Component | Spec |
 |---|---|
-| `RoomCard` | 16:10 cover (thumb), verified badge overlay top-left, [heart] top-right (48 dp hit), title (2 lines max), **price "2.5M/mo"**, `25 m² · Boarding room · 1.2 km to ICTU`, *Compare* text button. Fixed height for scroll perf. |
+| `RoomCard` | 16:10 cover (thumb), verified badge overlay top-left, [heart] top-right (48 dp hit), **price "2.5M/mo"**, title (2 lines max), `25 m² · Boarding room · 1.2 km to ICTU`, *Compare* text button. Fixed height for scroll perf. |
 | `FilterChip` | removable chip `Under 3M [x]`; *Clear filters* text chip at end. |
 | `StatusBanner` | full-width under header: Warning colour for `Rented`/`Unpublished` (public) and `PendingReview`/`Rejected`/`Suspended` (owner/admin views), Verified colour for approvals. |
 | `StickyContactBar` | bottom of detail: price + *Call* · *Zalo* · primary *Message*. Guest: single primary *Sign in to contact*. |
@@ -180,8 +188,8 @@ Step 1 role cards: *I am a student* / *I am a landlord*. Step 2 form (phone requ
 │ 128 rooms · [star] Save search            │  count always visible (US04 AC3)
 │ ┌──────────────────────────────────────┐ │
 │ │ [cover photo]  [check] Verified [heart]│ │
-│ │ Private room near ICTU               │ │
 │ │ 2.5M/mo                              │ │
+│ │ Private room near ICTU               │ │
 │ │ 25 m² · Boarding room · 1.2 km to ICTU│ │
 │ └──────────────────────────────────────┘ │
 │ ...infinite scroll (20/page)...           │
@@ -198,24 +206,47 @@ Content: rent range slider (0–10M, step 100k) + quick chips (*Under 1.5M*, *Un
 ### SCR-MAP-01 Map search
 ```
 ┌──────────────────────────────────────────┐
-│ [pin] Near ICTU v  [filter] (2)  [list]   │
-│                                          │
+│ [pin] Near ICTU v        [filter] [list]  │
+│ [pen] Draw  300 m  500 m  1 km  2 km  3 km│
+│          [search] Search this area        │  after the map moves
 │      (2.5M)    (1.8M)                     │  price-label pins
-│   <ICTU>  ·····polygon·····               │  campus marker
-│      (3.2M)                               │
-│                                          │
-│ ┌ preview: photo · 2.5M · 25 m² · 1.2 km ┐│  on pin tap
-│ [ [pen] Draw area ]   [ [star] Save ]     │
+│   <ICTU>        (user position)           │
+│ 7 rooms on the map              [locate]  │
+│                © OpenStreetMap contributors
 └──────────────────────────────────────────┘
-Draw mode: "Tap to add points (3–20)"  [undo] Undo  [x] Clear  [check] Done
+Draw mode: "Draw your area. Tap to add points, drag to move them. Tap the first point to finish."
+           "4 of 20 points · 2 rooms inside"   [undo] Undo  [x] Clear  [check] Show rooms
+Radius:    dashed circle · "3 rooms within 500 m"  [x] Clear area  [lock] Save area
 ```
-Primary: *Draw area* → *Done*. Sort toggle *Price / Distance* in list view. States: truncated hint "Zoom in to see more"; invalid polygon message; no location permission required. API: `searchRoomsInArea`, `createSavedSearch`. US05.
+- **Guest:** sign-in sheet over the dimmed map (*Sign in* / *Create account* / *Back to the list*); no search and no location request (BR-AUTH-07).
+- **First open when signed in:** full screen explaining location use (*Allow location* / *Not now, start at my campus*), then the system dialog (BR-LOC-01).
+- The map starts at the user, otherwise at the selected campus; changing the campus chip moves the map and redraws the radius. If an area was already drawn, changing the campus clears that area, moves the map to the new campus and searches around it; while actively drawing vertices, the vertices and camera stay unchanged (UC-06 A4).
+- **Moving points (US05 AC1):** a touch that starts within 24 dp of a point and moves more than 8 dp drags that point; a smaller movement stays a tap, and a drag elsewhere pans the map. A tap on an existing point adds nothing; a second finger cancels the drag. The shape turns red while it breaks a rule. *Undo* goes back one change (an added or a moved point).
+- **Editing a searched area:** a drawn area shows its points, and the card says it can be dragged. The first drag opens *Edit your area*: price pins and search controls are hidden, the count follows each change, and the bar shows *Undo*, *Cancel* and *Done* (disabled while the area is invalid). *Done* searches the new area; *Cancel* or *Back* restores the old area and results. Points cannot be dragged while a card, sheet, list or directions are open. An empty drawn area also says its points can be dragged. Quick radius areas have no points.
+- **Pins:** each room shows its short price (§6). Pins that would overlap at the current zoom share a count bubble; tapping it zooms in, and rooms closer than 20 m to each other are listed instead.
+- **Pin tap:** preview card at the bottom (photo, price, title, area · type, distance to campus, verified; primary *Directions*, locked *Save*, *Share*). The card uses the search result only (`BR-SRCH-07`), so travel times appear in the sheet.
+- **Card tap or drag up:** details sheet over the map, half then full height, without a page change. Half: drag handle is an accessible expand button (≥ 48 dp, TalkBack label), title, rent, deposit, verified, area · type, distance, actions (*Directions*, *Save · soon* locked, *Share*, *Contact*) and photos. Full: header has Back/collapse, title, *Directions* icon button and *Share* icon button, followed by the SCR-ROOM-01 content with its contact bar, over the tab bar. Closing returns to the same map position; *Back* closes one layer at a time (full → half → card → map).
+- **List:** the list button shows the same results; choosing a room moves the map to it and opens its half sheet. When the visible area is larger than 100 km² and cannot be searched, the list displays *"Zoom in to search"* instead of *"0 rooms"* / empty-area suggestions. *"Showing the 200 nearest rooms. Zoom in to see more."* appears only when results are truncated and viewing the full result list — not when listing rooms at a single location.
+- Disabled map buttons (*Zoom in to search*, *Undo*, *Clear*, *Show rooms*) use `ActionDisabled` fill with `TextSecondary` text/icons and no shadow; the map credit caption uses `TextSecondary`.
+- Sort comes from the filter sheet (`distance`, `price_asc`, `price_desc`; `newest` is sent as `distance`); the list view shows that order. *Save area* is shown locked until saved searches ship (UC-07).
+- **States:** loading "Finding rooms…"; truncated "Showing the 200 nearest rooms. Zoom in to see more."; invalid area ("Use 3 to 20 points." / "Edges can't cross." / "This area is larger than 100 km².") with *Show rooms* disabled; empty "No rooms here yet" + *Clear area*; offline banner + *Retry*, drawn area kept; location off banner + *Turn on*; no rooms around the user: "No rooms near you yet" + *Show rooms around ICTU* / change campus; visible area above 100 km²: *Search this area* disabled, "Zoom in to search".
+- API: `searchRoomsInArea`, `createSavedSearch`. US05. Tasks: T05.1 (map, drawing, radius, location, states), T05.3 (pins, preview, sheet, list, saved areas), T05.4 (directions and map interactions).
+
+### SCR-MAP-02 Directions (team addition, task T05.4)
+- Rendered as states directly on `MapPage` (no separate Shell route), hiding map search controls, pins and the bottom tab bar while active; map taps do nothing.
+- **Preview:** top from/to bar (Back, origin *"Your location"* or selected campus, room title), *Motorbike* (est.) and *Walking* mode chips with durations, outlined route line + destination pin + user location dot, bottom sheet with duration, distance, route summary (*"via X and Y"* from the 2 longest named segments), motorbike estimate note, *Start* (disabled when no precise location) and *Steps*.
+- **Navigating:** top guidance banner (maneuver icon, distance to turn, instruction; dark sub-bar *"Then <icon> <next instruction>"*), user heading arrow + traversed path in muted grey + remaining route in teal/ocean, *Re-centre* button when panned away from following, bottom bar with remaining duration, distance, arrival time, *All steps* button and *End*.
+- **Steps sheet:** list of all turn-by-turn steps with distance and duration per step.
+- **Back behaviour:** steps sheet open → closes steps sheet; navigating → returns to preview; preview → returns to the previous card or sheet state, preserving the drawn area, radius and search results.
+- **States:** loading route; preview; navigating; off-route rerouting (*"Off route, finding a new one…"* — keeps existing route if reroute fails); arrived (within 30 m); no location or coarse location only (preview from selected campus + *Turn on precise location*, *Start* disabled); routing unavailable or > 50 km straight-line fallback (*"Can't get directions now. X km in a straight line."*); offline/error + *Retry*; rate-limited (`429 RATE_LIMITED`).
+- Shows the attribution `"© openrouteservice.org by HeiGIT | Map data © OpenStreetMap contributors"` above bottom panels so it is always visible.
+- API: `getRoomDirections` (added to `openapi.yaml` in T05.4). US05; UC-18; BR-DIR-01..04, BR-LOC-02.
 
 ### SCR-ROOM-01 Room detail
 Order (inverted pyramid, US11 AC2 rules before contact):
 1. Gallery header (swipe, `1/12`, 360° badge) — placeholder if none.
 2. `StatusBanner` if not Available; *Updated 3 days ago* (US02 AC2).
-3. Title, **price/month**, deposit, verified badge, [heart], share, [more] (Report).
+3. Title, **price/month** and deposit in the short form of §6, verified badge, [heart], share, [more] (Report).
 4. Key facts row: area · room type · max occupants · furnishing · available from.
 5. **Monthly costs**: rent, electricity ₫/kWh, water, internet, parking, other → "Estimated ~2.9M/mo".
 6. Amenities (grid, first 8 + *See all*).
@@ -228,7 +259,7 @@ Order (inverted pyramid, US11 AC2 rules before contact):
 States: header renders from card data instantly; sections skeleton; 404 → "Listing does not exist". First contact tap → house-rules summary sheet (BR-HR-03). API: `getRoomDetail`, `getSimilarRooms`, `getRoomTravelTimes`. US02, US03, US09, US11.
 
 ### SCR-ROOM-02 Gallery · SCR-ROOM-03 360° viewer
-Full-screen black, swipe, pinch-zoom, counter; panorama: drag + gyro toggle, *Close*. Progressive thumb→medium. US03.
+Full-screen viewer that follows the app light/dark theme, swipe, pinch-zoom, counter; panorama: drag + gyro toggle, *Close*. Progressive thumb→medium. US03.
 
 ### SCR-ROOM-04 Report sheet
 Reason radio list (BR-RPT-01), note field (required for *Other*), primary *Send report*; confirmation state "Thank you…". US12.
@@ -268,10 +299,12 @@ Hub segmented *Landlords (n) · Listings (n) · Changes (n) · Reports (n)*, old
 
 | Item | Rule | English (en-US) | Tiếng Việt (vi-VN) |
 |---|---|---|---|
-| Price on card | million with 1 decimal | `2.5M/mo`, `950k/mo` (< 1M) | `2,5 tr/tháng`, `950k/tháng` |
-| Price on detail/forms | full VND, culture thousands separator | `2,500,000 ₫` | `2.500.000 ₫` |
+| Short price (room card, detail header and sticky bar, similar rooms, compare card, estimated total) | million, or thousand under 1M; up to 3 decimals, no trailing zeros. Only whole thousands are shortened; any other amount is written in full, never rounded | `2.5M/mo`, `2.95M/mo`, `950k/mo`, `2,454,321 ₫/mo` | `2,5 tr/tháng`, `2,95 tr/tháng`, `950k/tháng`, `2.454.321 ₫/tháng` |
+| Deposit under the price | same short form; English names the currency | `Deposit 2.4M VND`, `Deposit 2,454,321 VND` | `Tiền cọc 2,4 tr`, `Tiền cọc 2.454.321 ₫` |
+| Monthly costs, forms, shared text | full VND, culture thousands separator | `2,500,000 ₫`, `3,500 ₫ / kWh` | `2.500.000 ₫`, `3.500 ₫ / kWh` |
 | Area | `m²` | `25 m²` | `25 m²` |
-| Distance | 1 decimal | `1.2 km to ICTU`; < 1 km → `850 m` | `1,2 km tới ICTU`; `850 m` |
+| Distance to campus (straight line, `BR-SRCH-03`) | km with 1 decimal, also under 1 km; `< 0.1 km` when it rounds to zero | `1.2 km to ICTU`, `0.9 km to ICTU`, `< 0.1 km to ICTU` | `1,2 km tới ICTU`, `0,9 km tới ICTU`, `< 0,1 km tới ICTU` |
+| Route distance (US09) | metres under 1 km, otherwise km with 1 decimal | `850 m`, `1.4 km` | `850 m`, `1,4 km` |
 | Duration | minutes, `~` for estimates | `8 mins`, `~19 mins (est.)` | `8 phút`, `~19 phút (ước tính)` |
 | Dates | relative ≤ 7 days, else absolute | `3 days ago`, `15 Nov 2026` | `3 ngày trước`, `15/11/2026` |
 

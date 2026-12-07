@@ -28,7 +28,8 @@ public sealed class AuditLoggingMiddleware
         ArgumentNullException.ThrowIfNull(context);
         ArgumentNullException.ThrowIfNull(auditLogRepository);
 
-        if (!MutatingMethods.Contains(context.Request.Method))
+        if (!MutatingMethods.Contains(context.Request.Method) ||
+            context.GetEndpoint()?.Metadata.GetMetadata<ReadOnlyEndpointAttribute>() is not null)
         {
             await _next(context);
             return;
@@ -64,6 +65,8 @@ public sealed class AuditLoggingMiddleware
             var request = context.Request;
             var path = request.Path.Value ?? "/";
             var isAuthEndpoint = path.StartsWith("/api/auth", StringComparison.OrdinalIgnoreCase);
+            var isHubEndpoint = path.StartsWith("/hubs/", StringComparison.OrdinalIgnoreCase)
+                || string.Equals(path, "/hubs", StringComparison.OrdinalIgnoreCase);
 
             var userId = context.User?.FindFirst("sub")?.Value
                 ?? context.User?.FindFirst(ClaimTypes.NameIdentifier)?.Value;
@@ -86,7 +89,8 @@ public sealed class AuditLoggingMiddleware
             var (entityType, entityId) = ParseRoute(path);
 
             string? detailsJson = null;
-            if (!isAuthEndpoint && request.QueryString.HasValue)
+            // ADR-009: SignalR transports JWT in ?access_token= for WebSockets/negotiate; never log /hubs/* query strings.
+            if (!isAuthEndpoint && !isHubEndpoint && request.QueryString.HasValue)
             {
                 detailsJson = request.QueryString.Value;
             }

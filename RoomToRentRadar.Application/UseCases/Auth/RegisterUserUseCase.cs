@@ -17,17 +17,20 @@ public sealed class RegisterUserUseCase : IRegisterUserUseCase
     private readonly IPasswordHasherPort _passwordHasher;
     private readonly IJwtTokenServicePort _jwtTokenService;
     private readonly ISecurityAuditLoggerPort _auditLogger;
+    private readonly IClock _clock;
 
     public RegisterUserUseCase(
         IUserRepository userRepository,
         IPasswordHasherPort passwordHasher,
         IJwtTokenServicePort jwtTokenService,
-        ISecurityAuditLoggerPort auditLogger)
+        ISecurityAuditLoggerPort auditLogger,
+        IClock clock)
     {
         _userRepository = userRepository;
         _passwordHasher = passwordHasher;
         _jwtTokenService = jwtTokenService;
         _auditLogger = auditLogger;
+        _clock = clock ?? throw new ArgumentNullException(nameof(clock));
     }
 
     public async Task<AuthTokensDto> ExecuteAsync(RegisterUserRequest request, CancellationToken ct = default)
@@ -43,7 +46,7 @@ public sealed class RegisterUserUseCase : IRegisterUserUseCase
             throw new DuplicateEmailException(email.Value);
         }
 
-        var utcNow = DateTime.UtcNow;
+        var utcNow = _clock.UtcNow;
         var passwordHash = _passwordHasher.HashPassword(request.Password);
 
         var user = User.RegisterLocal(
@@ -55,14 +58,7 @@ public sealed class RegisterUserUseCase : IRegisterUserUseCase
             studentCode: request.StudentCode,
             utcNow: utcNow);
 
-        var accessToken = _jwtTokenService.GenerateAccessToken(user, utcNow);
-        var rawRefreshToken = _jwtTokenService.GenerateRawRefreshToken();
-        var refreshTokenHash = _jwtTokenService.ComputeTokenHash(rawRefreshToken);
-        var refreshSession = user.IssueRefreshToken(
-            refreshTokenHash,
-            accessToken.JwtId,
-            utcNow,
-            _jwtTokenService.RefreshTokenLifetime);
+        var tokens = AuthTokenSessionIssuer.Issue(user, _jwtTokenService, utcNow);
 
         await _userRepository.AddAsync(user, ct);
         _auditLogger.LogUserRegistered(
@@ -72,12 +68,7 @@ public sealed class RegisterUserUseCase : IRegisterUserUseCase
             user.AuthProvider.ToString(),
             user.IsVerified);
 
-        return new AuthTokensDto(
-            AccessToken: accessToken.Token,
-            RefreshToken: rawRefreshToken,
-            AccessTokenExpiresAtUtc: accessToken.ExpiresAtUtc,
-            RefreshTokenExpiresAtUtc: refreshSession.ExpiresAtUtc,
-            User: UserMapper.ToProfileDto(user));
+        return tokens;
     }
 
     private static UserRole ParsePublicRole(string rawRole)

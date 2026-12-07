@@ -1,0 +1,107 @@
+using System.Globalization;
+using System.Resources;
+using RoomToRentRadar.Domain.Aggregates;
+
+namespace RoomToRentRadar.Application.Localization;
+
+/// <summary>
+/// Renders server-generated notification titles and bodies in the recipient's <see cref="User.PreferredLanguage"/>
+/// at creation time (BR-I18N-04, <c>docs/system-architecture.md</c> §7.6).
+/// </summary>
+internal static class NotificationTextLocalizer
+{
+    private static readonly ResourceManager ResourceManager = new(
+        "RoomToRentRadar.Application.Resources.NotificationTexts",
+        typeof(NotificationTextLocalizer).Assembly);
+
+    public static (string Title, string Body) FormatNewListingMatch(
+        string? preferredLanguage,
+        string savedSearchName,
+        string roomTitle,
+        long monthlyRentVnd,
+        double areaM2)
+    {
+        var culture = ResolveCulture(preferredLanguage);
+
+        var titleTemplate = ResourceManager.GetString("NewListingMatch_Title", culture)
+            ?? "New room matching \"{0}\"";
+        var bodyTemplate = ResourceManager.GetString("NewListingMatch_Body", culture)
+            ?? "{0} · {1} ₫/mo · {2} m²";
+
+        var title = string.Format(culture, titleTemplate, savedSearchName);
+        var formattedRent = monthlyRentVnd.ToString("N0", culture);
+        var formattedArea = areaM2.ToString("0.#", culture);
+        var body = string.Format(culture, bodyTemplate, roomTitle, formattedRent, formattedArea);
+
+        return (title, body);
+    }
+
+    public static (string Title, string Body) FormatNewMessage(
+        string? preferredLanguage,
+        string senderDisplayName,
+        string messagePreview)
+    {
+        var culture = ResolveCulture(preferredLanguage);
+
+        var titleTemplate = ResourceManager.GetString("NewMessage_Title", culture)
+            ?? "New message from {0}";
+        var title = string.Format(culture, titleTemplate, senderDisplayName);
+
+        return (title, messagePreview);
+    }
+
+    public static (string Title, string Body) FormatListingApproved(
+        string? preferredLanguage,
+        string roomTitle)
+    {
+        var culture = ResolveCulture(preferredLanguage);
+
+        var titleTemplate = ResourceManager.GetString("ListingApproved_Title", culture)
+            ?? "Listing approved";
+        var bodyTemplate = ResourceManager.GetString("ListingApproved_Body", culture)
+            ?? "Your listing \"{0}\" has been approved and is now live.";
+
+        return (
+            titleTemplate,
+            string.Format(culture, bodyTemplate, roomTitle));
+    }
+
+    public static (string Title, string Body) FormatListingRejected(
+        string? preferredLanguage,
+        string roomTitle,
+        string reason)
+    {
+        var culture = ResolveCulture(preferredLanguage);
+
+        var titleTemplate = ResourceManager.GetString("ListingRejected_Title", culture)
+            ?? "Listing rejected";
+        var bodyTemplate = ResourceManager.GetString("ListingRejected_Body", culture)
+            ?? "Your listing \"{0}\" was rejected. Reason: {1}";
+
+        return (
+            titleTemplate,
+            string.Format(culture, bodyTemplate, roomTitle, reason));
+    }
+
+    public static (string Title, string Body) FormatListingSuspended(
+        string? preferredLanguage,
+        string roomTitle,
+        string reason)
+    {
+        var culture = ResolveCulture(preferredLanguage);
+
+        var titleTemplate = ResourceManager.GetString("ListingSuspended_Title", culture)
+            ?? "Listing suspended";
+        var bodyTemplate = ResourceManager.GetString("ListingSuspended_Body", culture)
+            ?? "Your listing \"{0}\" was suspended. Reason: {1}";
+
+        return (
+            titleTemplate,
+            string.Format(culture, bodyTemplate, roomTitle, reason));
+    }
+
+    private static CultureInfo ResolveCulture(string? preferredLanguage) =>
+        string.Equals(preferredLanguage, "vi", StringComparison.OrdinalIgnoreCase)
+            ? CultureInfo.GetCultureInfo("vi-VN")
+            : CultureInfo.GetCultureInfo("en-US");
+}

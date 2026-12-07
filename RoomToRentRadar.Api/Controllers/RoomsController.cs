@@ -3,7 +3,9 @@ using System.Text.Json;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.RateLimiting;
 using Microsoft.Extensions.DependencyInjection;
+using RoomToRentRadar.Api.Middlewares;
 using RoomToRentRadar.Ports.Contracts.Common;
 using RoomToRentRadar.Ports.Contracts.Requests.Rooms;
 using RoomToRentRadar.Ports.Contracts.Responses.Rooms;
@@ -15,46 +17,38 @@ namespace RoomToRentRadar.Api.Controllers;
 [Route("api/[controller]")]
 public sealed class RoomsController : ControllerBase
 {
-    private readonly ISearchRoomsUseCase? _searchRoomsUseCase;
-    private readonly IGetRoomDetailUseCase? _getRoomDetailUseCase;
-    private readonly IGetSimilarRoomsUseCase? _getSimilarRoomsUseCase;
+    private readonly ISearchRoomsUseCase _searchRoomsUseCase;
+    private readonly IGetRoomDetailUseCase _getRoomDetailUseCase;
+    private readonly IGetSimilarRoomsUseCase _getSimilarRoomsUseCase;
+    private readonly IGetRoomTravelTimesUseCase _getRoomTravelTimesUseCase;
+    private readonly ISearchRoomsInAreaUseCase _searchRoomsInAreaUseCase;
+    private readonly IGetRoomDirectionsUseCase _getRoomDirectionsUseCase;
+    private readonly ICompareRoomsUseCase _compareRoomsUseCase;
 
     [ActivatorUtilitiesConstructor]
     public RoomsController(
         ISearchRoomsUseCase searchRoomsUseCase,
         IGetRoomDetailUseCase getRoomDetailUseCase,
-        IGetSimilarRoomsUseCase getSimilarRoomsUseCase)
+        IGetSimilarRoomsUseCase getSimilarRoomsUseCase,
+        IGetRoomTravelTimesUseCase getRoomTravelTimesUseCase,
+        ISearchRoomsInAreaUseCase searchRoomsInAreaUseCase,
+        IGetRoomDirectionsUseCase getRoomDirectionsUseCase,
+        ICompareRoomsUseCase compareRoomsUseCase)
     {
         ArgumentNullException.ThrowIfNull(searchRoomsUseCase);
         ArgumentNullException.ThrowIfNull(getRoomDetailUseCase);
         ArgumentNullException.ThrowIfNull(getSimilarRoomsUseCase);
+        ArgumentNullException.ThrowIfNull(getRoomTravelTimesUseCase);
+        ArgumentNullException.ThrowIfNull(searchRoomsInAreaUseCase);
+        ArgumentNullException.ThrowIfNull(getRoomDirectionsUseCase);
+        ArgumentNullException.ThrowIfNull(compareRoomsUseCase);
         _searchRoomsUseCase = searchRoomsUseCase;
         _getRoomDetailUseCase = getRoomDetailUseCase;
         _getSimilarRoomsUseCase = getSimilarRoomsUseCase;
-    }
-
-    /// <summary>
-    /// Test helper constructor for SearchRooms test suite (T01.1/T04.1).
-    /// </summary>
-    public RoomsController(ISearchRoomsUseCase searchRoomsUseCase)
-    {
-        ArgumentNullException.ThrowIfNull(searchRoomsUseCase);
-        _searchRoomsUseCase = searchRoomsUseCase;
-        _getRoomDetailUseCase = null;
-        _getSimilarRoomsUseCase = null;
-    }
-
-    /// <summary>
-    /// Test helper constructor for RoomDetail test suite.
-    /// </summary>
-    public RoomsController(
-        IGetRoomDetailUseCase getRoomDetailUseCase,
-        IGetSimilarRoomsUseCase? getSimilarRoomsUseCase = null)
-    {
-        ArgumentNullException.ThrowIfNull(getRoomDetailUseCase);
-        _searchRoomsUseCase = null;
-        _getRoomDetailUseCase = getRoomDetailUseCase;
-        _getSimilarRoomsUseCase = getSimilarRoomsUseCase;
+        _getRoomTravelTimesUseCase = getRoomTravelTimesUseCase;
+        _searchRoomsInAreaUseCase = searchRoomsInAreaUseCase;
+        _getRoomDirectionsUseCase = getRoomDirectionsUseCase;
+        _compareRoomsUseCase = compareRoomsUseCase;
     }
 
     // [AllowAnonymous] đặt trên action thay vì class: mọi action ghi sau này vẫn mặc định yêu cầu xác thực.
@@ -66,10 +60,6 @@ public sealed class RoomsController : ControllerBase
         [FromQuery] RoomSearchRequest request,
         CancellationToken ct)
     {
-        if (_searchRoomsUseCase == null)
-        {
-            return StatusCode(StatusCodes.Status501NotImplemented);
-        }
 
         var clampedPageSize = Math.Clamp(request.PageSize, 1, RoomSearchRequest.MaxPageSize);
         var safePage = Math.Max(request.PageNumber, 1);
@@ -92,6 +82,67 @@ public sealed class RoomsController : ControllerBase
     }
 
     /// <summary>
+    /// searchRoomsInArea: rooms inside a polygon drawn on the map (US05, UC-06, BR-SRCH-07). It is a
+    /// POST only because the polygon travels in the body; it changes nothing, so it is not audited.
+    /// An audit write per search would queue on SQLite and break NFR-02 under parallel searches.
+    /// </summary>
+    [HttpPost("area-search")]
+    [ReadOnlyEndpoint]
+    [AllowAnonymous]
+    [ProducesResponseType(typeof(AreaSearchResultDto), StatusCodes.Status200OK)]
+    [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status400BadRequest)]
+    public async Task<ActionResult<AreaSearchResultDto>> SearchRoomsInArea(
+        [FromBody] AreaSearchRequest request,
+        CancellationToken ct)
+    {
+        var result = await _searchRoomsInAreaUseCase.ExecuteAsync(request, ct);
+        return Ok(result);
+    }
+
+    /// <summary>
+    /// compareRooms: Comparison data for 2–3 rooms side by side (US10 AC1–AC2, UC-13, BR-CPR-02).
+    /// </summary>
+    [HttpGet("compare")]
+    [AllowAnonymous]
+    [ProducesResponseType(typeof(ComparisonDto), StatusCodes.Status200OK)]
+    [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status400BadRequest)]
+    [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status404NotFound)]
+    public async Task<ActionResult<ComparisonDto>> CompareRooms(
+        [FromQuery] string[]? ids = null,
+        [FromQuery] string? campusId = null,
+        CancellationToken ct = default)
+    {
+        var parsedIds = ParseCommaSeparatedIds(ids);
+        var result = await _compareRoomsUseCase.ExecuteAsync(parsedIds, campusId, ct);
+        return Ok(result);
+    }
+
+    private static IReadOnlyList<string> ParseCommaSeparatedIds(string[]? rawValues)
+    {
+        if (rawValues is null || rawValues.Length == 0)
+        {
+            return Array.Empty<string>();
+        }
+
+        var list = new List<string>(rawValues.Length);
+        foreach (var raw in rawValues)
+        {
+            if (raw is null)
+            {
+                list.Add(string.Empty);
+                continue;
+            }
+
+            foreach (var part in raw.Split(','))
+            {
+                list.Add(part.Trim());
+            }
+        }
+
+        return list;
+    }
+
+    /// <summary>
     /// getRoomDetail: Returns full room details per docs/api/openapi.yaml, US02, and BR-AUTH-07.
     /// Supports ETag caching and If-None-Match per ADR-004 and ADR-012.
     /// </summary>
@@ -108,32 +159,13 @@ public sealed class RoomsController : ControllerBase
     {
         if (string.IsNullOrWhiteSpace(roomId))
         {
-            var invalidProblem = new ProblemDetails
-            {
-                Title = "Invalid room request",
-                Detail = "Room ID cannot be empty or whitespace.",
-                Status = StatusCodes.Status400BadRequest
-            };
-            invalidProblem.Extensions["errorCode"] = "VALIDATION_FAILED";
-            return BadRequest(invalidProblem);
-        }
-
-        if (_getRoomDetailUseCase == null)
-        {
-            return StatusCode(StatusCodes.Status501NotImplemented);
+            return CreateInvalidRoomIdResult();
         }
 
         var result = await _getRoomDetailUseCase.ExecuteAsync(roomId, campusId, ct);
         if (result == null)
         {
-            var notFoundProblem = new ProblemDetails
-            {
-                Title = "Room not found",
-                Detail = $"Room listing with ID '{roomId}' was not found.",
-                Status = StatusCodes.Status404NotFound
-            };
-            notFoundProblem.Extensions["errorCode"] = "ROOM_NOT_FOUND";
-            return NotFound(notFoundProblem);
+            return CreateRoomNotFoundResult(roomId);
         }
 
         // Cache ETag adheres strictly to ADR-012 §6 and RFC 9110 §8.8.3:
@@ -203,34 +235,102 @@ public sealed class RoomsController : ControllerBase
     {
         if (string.IsNullOrWhiteSpace(roomId))
         {
+            return CreateInvalidRoomIdResult();
+        }
+
+        var similarRooms = await _getSimilarRoomsUseCase.ExecuteAsync(roomId, campusId, ct);
+        if (similarRooms == null)
+        {
+            return CreateRoomNotFoundResult(roomId);
+        }
+
+        return Ok(similarRooms);
+    }
+
+    private BadRequestObjectResult CreateInvalidRoomIdResult()
+    {
+        var invalidProblem = new ProblemDetails
+        {
+            Title = "Invalid room request",
+            Detail = "Room ID cannot be empty or whitespace.",
+            Status = StatusCodes.Status400BadRequest
+        };
+        invalidProblem.Extensions["errorCode"] = ProblemCodes.ValidationFailed;
+        return BadRequest(invalidProblem);
+    }
+
+    private NotFoundObjectResult CreateRoomNotFoundResult(string roomId)
+    {
+        var notFoundProblem = new ProblemDetails
+        {
+            Title = "Room not found",
+            Detail = $"Room listing with ID '{roomId}' was not found.",
+            Status = StatusCodes.Status404NotFound
+        };
+        notFoundProblem.Extensions["errorCode"] = ProblemCodes.RoomNotFound;
+        return NotFound(notFoundProblem);
+    }
+
+    /// <summary>
+    /// getRoomTravelTimes: Returns estimated travel times or straight-line fallback (US09, UC-12, BR-TRV-01..04).
+    /// </summary>
+    [HttpGet("{roomId}/travel-times")]
+    [AllowAnonymous]
+    [ProducesResponseType(typeof(TravelTimesDto), StatusCodes.Status200OK)]
+    [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status400BadRequest)]
+    [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status404NotFound)]
+    public async Task<ActionResult<TravelTimesDto>> GetRoomTravelTimes(
+        string roomId,
+        [FromQuery] string? campusId = null,
+        CancellationToken ct = default)
+    {
+        if (string.IsNullOrWhiteSpace(roomId))
+        {
             var invalidProblem = new ProblemDetails
             {
                 Title = "Invalid room request",
                 Detail = "Room ID cannot be empty or whitespace.",
                 Status = StatusCodes.Status400BadRequest
             };
-            invalidProblem.Extensions["errorCode"] = "VALIDATION_FAILED";
+            invalidProblem.Extensions["errorCode"] = ProblemCodes.ValidationFailed;
             return BadRequest(invalidProblem);
         }
 
-        if (_getSimilarRoomsUseCase == null)
-        {
-            return StatusCode(StatusCodes.Status501NotImplemented);
-        }
+        var result = await _getRoomTravelTimesUseCase.ExecuteAsync(roomId, campusId, ct);
+        return Ok(result);
+    }
 
-        var similarRooms = await _getSimilarRoomsUseCase.ExecuteAsync(roomId, campusId, ct);
-        if (similarRooms == null)
+    /// <summary>
+    /// getRoomDirections: Returns routed directions or straight-line fallback (US05, UC-18, BR-DIR-01..03).
+    /// Read-only POST so origin coordinates travel in the body (BR-LOC-02) and are never audited.
+    /// </summary>
+    [HttpPost("{roomId}/directions")]
+    [Authorize]
+    [ReadOnlyEndpoint]
+    [EnableRateLimiting("directions")]
+    [ProducesResponseType(typeof(DirectionsDto), StatusCodes.Status200OK)]
+    [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status400BadRequest)]
+    [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status401Unauthorized)]
+    [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status404NotFound)]
+    [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status429TooManyRequests)]
+    public async Task<ActionResult<DirectionsDto>> GetRoomDirections(
+        string roomId,
+        [FromBody] DirectionsRequest request,
+        CancellationToken ct = default)
+    {
+        if (string.IsNullOrWhiteSpace(roomId))
         {
-            var notFoundProblem = new ProblemDetails
+            var invalidProblem = new ProblemDetails
             {
-                Title = "Room not found",
-                Detail = $"Room listing with ID '{roomId}' was not found.",
-                Status = StatusCodes.Status404NotFound
+                Title = "Invalid room request",
+                Detail = "Room ID cannot be empty or whitespace.",
+                Status = StatusCodes.Status400BadRequest
             };
-            notFoundProblem.Extensions["errorCode"] = "ROOM_NOT_FOUND";
-            return NotFound(notFoundProblem);
+            invalidProblem.Extensions["errorCode"] = ProblemCodes.ValidationFailed;
+            return BadRequest(invalidProblem);
         }
 
-        return Ok(similarRooms);
+        var result = await _getRoomDirectionsUseCase.ExecuteAsync(roomId, request, ct);
+        return Ok(result);
     }
 }

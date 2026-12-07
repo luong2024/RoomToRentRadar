@@ -22,9 +22,17 @@ public static class PageRegistration
     {
         services.AddPage<MainLandingPage, MainLandingPageModel>();
         services.AddPage<AccountPlaceholderPage, AccountPageModel>();
-        services.AddTransient<MapPlaceholderPage>();
+        // The map keeps its drawn area and position while the user visits other tabs (US05).
+        services.AddSingleton<MapPageModel>();
+        services.AddTransient<MapPage>();
+        // The room sheet over the map creates its own detail models. The container does not track them,
+        // so each is freed once the sheet is closed.
+        services.AddSingleton<Func<RoomDetailPageModel>>(
+            provider => () => ActivatorUtilities.CreateInstance<RoomDetailPageModel>(provider));
         services.AddPage<SavedPlaceholderPage, SavedPageModel>();
-        services.AddPage<MessagesPlaceholderPage, MessagesPageModel>();
+        services.AddPage<MessagesPage, MessagesPageModel>();
+        // Conversation (US14 / T14.2, SCR-CHAT-02)
+        services.AddPage<ChatConversationPage, ChatConversationPageModel>();
 
         services.AddPage<LoginPage, LoginPageModel>();
         services.AddPage<RegisterPage, RegisterPageModel>();
@@ -35,6 +43,33 @@ public static class PageRegistration
 
         // Room Detail Screen (US02 / T02.2)
         services.AddPage<RoomDetailPage, RoomDetailPageModel>();
+
+        // Photo Gallery & 360° Viewer (US03 / T03.2)
+        services.AddPage<RoomGalleryPage, RoomGalleryPageModel>();
+
+        // Report Listing Screen (US12 / T12.2, SCR-ROOM-04)
+        services.AddPage<ReportListingPage, ReportListingPageModel>();
+
+        // Admin Report Resolution Screen (US12 / T12.3, SCR-ADM-03)
+        services.AddPage<AdminReportDetailPage, AdminReportDetailPageModel>();
+
+        // Filters panel (US04 / T04.2)
+        services.AddPage<FiltersPage, FiltersPageModel>();
+
+        // Campus picker (US01 / T13.4)
+        services.AddPage<CampusPickerPage, CampusPickerPageModel>();
+
+        // Saved searches & alerts (US07 / T07.1)
+        services.AddPage<SavedSearchesPage, SavedSearchesPageModel>();
+
+        // Notifications inbox (US07 / T07.3, SCR-NOTI-01)
+        services.AddPage<NotificationsPage, NotificationsPageModel>();
+
+        // Room comparison screen (US10 / T10.1, SCR-CMP-01)
+        services.AddPage<ComparePage, ComparePageModel>();
+
+        // Listing editor wizard (US08 / T08.1, SCR-LL-02)
+        services.AddPage<ListingEditorPage, ListingEditorPageModel>();
 
         services.AddSingleton<UiCatalogPageModel>();
         services.AddTransient<UiCatalogPage>();

@@ -182,37 +182,16 @@
   <data name="Map_Title" xml:space="preserve">
     <value>Map Explorer</value>
   </data>
-  <data name="Map_Subtitle" xml:space="preserve">
-    <value>Interactive Rental Map near ICTU</value>
-  </data>
-  <data name="Map_EmptyTitle" xml:space="preserve">
-    <value>Interactive Map</value>
-  </data>
-  <data name="Map_EmptyMessage" xml:space="preserve">
-    <value>Search rooms on an interactive map with walking and driving distances to ICTU. Map integration is coming in Sprint Task T01.3.</value>
-  </data>
-  <data name="Map_EmptyAction" xml:space="preserve">
-    <value>Explore Listings</value>
-  </data>
 
   <!-- Messages Screen -->
   <data name="Messages_Title" xml:space="preserve">
     <value>Messages</value>
   </data>
-  <data name="Messages_Subtitle" xml:space="preserve">
-    <value>In-App Chat Radar</value>
-  </data>
-  <data name="Messages_UnreadBannerTitle" xml:space="preserve">
-    <value>You have 2 unread messages</value>
-  </data>
-  <data name="Messages_UnreadBannerSubtitle" xml:space="preserve">
-    <value>From verified landlords regarding your room inquiries near ICTU.</value>
-  </data>
   <data name="Messages_EmptyTitle" xml:space="preserve">
-    <value>Real-time Chat</value>
+    <value>No conversations yet</value>
   </data>
   <data name="Messages_EmptyMessage" xml:space="preserve">
-    <value>Chat directly with landlords, schedule viewing appointments, and ask questions before renting. Full SignalR chat integration is coming in US14.</value>
+    <value>Tap Message on a room to ask the landlord a question.</value>
   </data>
 
   <!-- Saved Screen -->
@@ -237,7 +216,7 @@
     <value>Sign in to save favorite rooms, track price changes and compare rooms (US10).</value>
   </data>
   <data name="Prompt_SignIn_MessagesMessage" xml:space="preserve">
-    <value>Sign in to chat with verified landlords and schedule viewings (US14).</value>
+    <value>Sign in to chat with verified landlords about rooms.</value>
   </data>
   <data name="Prompt_SignIn_Button" xml:space="preserve">
     <value>Sign in</value>
@@ -272,6 +251,12 @@
   <data name="RoomDetail_Title" xml:space="preserve">
     <value>Room Details</value>
   </data>
+  <data name="RoomDetail_Description" xml:space="preserve">
+    <value>Description</value>
+  </data>
+  <data name="RoomDetail_NoPhotos" xml:space="preserve">
+    <value>No photos available for this listing</value>
+  </data>
   <data name="RoomDetail_360View" xml:space="preserve">
     <value>360° view</value>
   </data>
@@ -299,8 +284,17 @@
   <data name="RoomDetail_UpdatedYesterday" xml:space="preserve">
     <value>Updated yesterday</value>
   </data>
+  <data name="RoomDetail_RelativeToday" xml:space="preserve">
+    <value>today</value>
+  </data>
+  <data name="RoomDetail_RelativeYesterday" xml:space="preserve">
+    <value>yesterday</value>
+  </data>
+  <data name="RoomDetail_RelativeDaysAgo" xml:space="preserve">
+    <value>{0} days ago</value>
+  </data>
   <data name="RoomDetail_PerMonth" xml:space="preserve">
-    <value>/ month</value>
+    <value>/mo</value>
   </data>
   <data name="RoomDetail_Deposit" xml:space="preserve">
     <value>Deposit {0} ({1})</value>
@@ -340,6 +334,12 @@
   </data>
   <data name="RoomType_BoardingRoom" xml:space="preserve">
     <value>Boarding room</value>
+  </data>
+  <data name="RoomType_MiniApartment" xml:space="preserve">
+    <value>Mini apartment</value>
+  </data>
+  <data name="RoomType_WholeHouse" xml:space="preserve">
+    <value>Whole house</value>
   </data>
   <data name="RoomType_Dormitory" xml:space="preserve">
     <value>Dormitory</value>
@@ -381,13 +381,13 @@
     <value>Motorbike parking</value>
   </data>
   <data name="RoomDetail_PerKwh" xml:space="preserve">
-    <value>{0} đ / kWh</value>
+    <value>{0} / kWh</value>
   </data>
   <data name="RoomDetail_PerPerson" xml:space="preserve">
-    <value>{0} đ / person</value>
+    <value>{0} / person</value>
   </data>
   <data name="RoomDetail_PerM3" xml:space="preserve">
-    <value>{0} đ / m³</value>
+    <value>{0} / m³</value>
   </data>
   <data name="RoomDetail_Included" xml:space="preserve">
     <value>Included</value>
@@ -403,6 +403,18 @@
   </data>
   <data name="RoomDetail_EstimateNote" xml:space="preserve">
     <value>Estimate: 100 kWh electricity, 1 person water.</value>
+  </data>
+  <data name="RoomDetail_OtherFeesFormat" xml:space="preserve">
+    <value>Other fees: {0}</value>
+  </data>
+  <data name="RoomDetail_ShortMillionFormat" xml:space="preserve">
+    <value>{0}M</value>
+  </data>
+  <data name="RoomDetail_ShortThousandFormat" xml:space="preserve">
+    <value>{0}k</value>
+  </data>
+  <data name="RoomDetail_ShortPerMonthFormat" xml:space="preserve">
+    <value>{0}/mo</value>
   </data>
   <data name="RoomDetail_Amenities" xml:space="preserve">
     <value>Amenities</value>
@@ -461,6 +473,12 @@
   <data name="Amenity_Window" xml:space="preserve">
     <value>Window</value>
   </data>
+  <data name="Amenity_Elevator" xml:space="preserve">
+    <value>Elevator</value>
+  </data>
+  <data name="Amenity_DryingArea" xml:space="preserve">
+    <value>Drying area</value>
+  </data>
   <data name="RoomDetail_Safety" xml:space="preserve">
     <value>Safety</value>
   </data>
@@ -513,7 +531,7 @@
     <value>Allowed</value>
   </data>
   <data name="HouseRule_GuestsNotAllowed" xml:space="preserve">
-    <value>No overnight guests</value>
+    <value>Not allowed</value>
   </data>
   <data name="HouseRule_CookingShared" xml:space="preserve">
     <value>Shared kitchen only</value>
@@ -524,8 +542,71 @@
   <data name="HouseRule_CookingNotAllowed" xml:space="preserve">
     <value>No cooking</value>
   </data>
-  <data name="HouseRule_ParkingYard" xml:space="preserve">
-    <value>Motorbikes in the yard, one per room</value>
+  <data name="HouseRule_ParkingAvailable" xml:space="preserve">
+    <value>Parking available</value>
+  </data>
+  <data name="HouseRule_ParkingUnavailable" xml:space="preserve">
+    <value>No motorbike parking</value>
+  </data>
+  <data name="HouseRule_Pets" xml:space="preserve">
+    <value>Pets</value>
+  </data>
+  <data name="HouseRule_PetsAllowed" xml:space="preserve">
+    <value>Allowed</value>
+  </data>
+  <data name="HouseRule_PetsNotAllowed" xml:space="preserve">
+    <value>Not allowed</value>
+  </data>
+  <data name="HouseRule_Smoking" xml:space="preserve">
+    <value>Smoking</value>
+  </data>
+  <data name="HouseRule_SmokingAllowed" xml:space="preserve">
+    <value>Allowed</value>
+  </data>
+  <data name="HouseRule_SmokingNotAllowed" xml:space="preserve">
+    <value>Not allowed</value>
+  </data>
+  <data name="HouseRule_OtherRules" xml:space="preserve">
+    <value>Other rules</value>
+  </data>
+  <data name="HouseRulesSheet_Title" xml:space="preserve">
+    <value>Before you contact {0}</value>
+  </data>
+  <data name="HouseRulesSheet_Intro" xml:space="preserve">
+    <value>Please check the house rules. Landlords reply faster when they know you have read them.</value>
+  </data>
+  <data name="HouseRulesSheet_Call" xml:space="preserve">
+    <value>Call</value>
+  </data>
+  <data name="HouseRulesSheet_Zalo" xml:space="preserve">
+    <value>Open Zalo</value>
+  </data>
+  <data name="HouseRulesSheet_Chat" xml:space="preserve">
+    <value>Continue to chat</value>
+  </data>
+  <data name="HouseRulesSheet_Close" xml:space="preserve">
+    <value>Close</value>
+  </data>
+  <data name="HouseRulesSheet_Description" xml:space="preserve">
+    <value>House rules summary</value>
+  </data>
+  <data name="HouseRulesSheet_GuestsDaytimeOnly" xml:space="preserve">
+    <value>daytime only</value>
+  </data>
+  <data name="HouseRulesSheet_GuestsAllowed" xml:space="preserve">
+    <value>allowed</value>
+  </data>
+  <data name="HouseRulesSheet_GuestsNotAllowed" xml:space="preserve">
+    <value>not allowed</value>
+  </data>
+  <data name="HouseRulesSheet_CookingShared" xml:space="preserve">
+    <value>shared kitchen only</value>
+  </data>
+  <data name="HouseRulesSheet_CookingInRoom" xml:space="preserve">
+    <value>allowed in room</value>
+  </data>
+  <data name="HouseRulesSheet_CookingNotAllowed" xml:space="preserve">
+    <value>not allowed</value>
   </data>
   <data name="RoomDetail_GettingToCampus" xml:space="preserve">
     <value>Getting to {0} · {1} km</value>
@@ -584,6 +665,12 @@
   <data name="RoomDetail_StraightLineNotice" xml:space="preserve">
     <value>Straight-line distance: {0} km to {1} · travel times are unavailable right now</value>
   </data>
+  <data name="RoomDetail_DistanceKm" xml:space="preserve">
+    <value>{0} km</value>
+  </data>
+  <data name="RoomDetail_DistanceMeters" xml:space="preserve">
+    <value>{0} m</value>
+  </data>
   <data name="RoomDetail_SimilarRoomsNearby" xml:space="preserve">
     <value>Similar rooms nearby</value>
   </data>
@@ -601,6 +688,9 @@
   </data>
   <data name="RoomDetail_BackToExplore" xml:space="preserve">
     <value>Back to Explore</value>
+  </data>
+  <data name="RoomDetail_DebugPreviewUnavailable" xml:space="preserve">
+    <value>Debug: Preview unavailable room (Rented)</value>
   </data>
 
   <!-- Placeholder screens (T00.15): shared PlaceholderPage titles, "Coming in" and id text -->
@@ -687,6 +777,9 @@
   <data name="Error_LANDLORD_NOT_APPROVED" xml:space="preserve">
     <value>Landlord account is pending approval.</value>
   </data>
+  <data name="Error_DUPLICATE_ROOM" xml:space="preserve">
+    <value>You already have a listing with the same details.</value>
+  </data>
   <data name="Error_ROOM_NOT_FOUND" xml:space="preserve">
     <value>Listing does not exist.</value>
   </data>
@@ -756,5 +849,1811 @@
   </data>
   <data name="Explore_Empty_Action" xml:space="preserve">
     <value>Clear filters</value>
+  </data>
+  <data name="Filters_Title" xml:space="preserve">
+    <value>Filters</value>
+  </data>
+  <data name="Filters_Clear" xml:space="preserve">
+    <value>Clear</value>
+  </data>
+  <data name="Filters_CloseDescription" xml:space="preserve">
+    <value>Close filters</value>
+  </data>
+  <data name="Filters_MonthlyRent" xml:space="preserve">
+    <value>Monthly rent</value>
+  </data>
+  <data name="Filters_Area" xml:space="preserve">
+    <value>Area</value>
+  </data>
+  <data name="Filters_RoomType" xml:space="preserve">
+    <value>Room type</value>
+  </data>
+  <data name="Filters_MaxDistanceToCampus" xml:space="preserve">
+    <value>Max distance to {0}</value>
+  </data>
+  <data name="Filters_SortBy" xml:space="preserve">
+    <value>Sort by</value>
+  </data>
+  <data name="Filters_Range_Any" xml:space="preserve">
+    <value>Any</value>
+  </data>
+  <data name="Filters_MinLabel" xml:space="preserve">
+    <value>Min</value>
+  </data>
+  <data name="Filters_MaxLabel" xml:space="preserve">
+    <value>Max</value>
+  </data>
+  <data name="Filters_MinRentPlaceholder" xml:space="preserve">
+    <value>Min (VND)</value>
+  </data>
+  <data name="Filters_MaxRentPlaceholder" xml:space="preserve">
+    <value>Max (VND)</value>
+  </data>
+  <data name="Filters_MinAreaPlaceholder" xml:space="preserve">
+    <value>Min (m²)</value>
+  </data>
+  <data name="Filters_MaxAreaPlaceholder" xml:space="preserve">
+    <value>Max (m²)</value>
+  </data>
+  <data name="Filters_Preset_Under1_5M" xml:space="preserve">
+    <value>Under 1.5M</value>
+  </data>
+  <data name="Filters_Preset_Under2M" xml:space="preserve">
+    <value>Under 2M</value>
+  </data>
+  <data name="Filters_Preset_Under3M" xml:space="preserve">
+    <value>Under 3M</value>
+  </data>
+  <data name="Filters_Chip_UnderAmount" xml:space="preserve">
+    <value>Under {0}</value>
+  </data>
+  <data name="Filters_Chip_FromAmount" xml:space="preserve">
+    <value>From {0}</value>
+  </data>
+  <data name="Filters_Chip_RangeAmount" xml:space="preserve">
+    <value>{0}{2} – {1}{2}</value>
+  </data>
+  <data name="Filters_Chip_MinArea" xml:space="preserve">
+    <value>≥ {0} m²</value>
+  </data>
+  <data name="Filters_Chip_MaxArea" xml:space="preserve">
+    <value>≤ {0} m²</value>
+  </data>
+  <data name="Filters_Chip_AreaRange" xml:space="preserve">
+    <value>{0}–{1} m²</value>
+  </data>
+  <data name="Filters_Chip_MaxDistance" xml:space="preserve">
+    <value>≤ {0} km</value>
+  </data>
+  <data name="Filters_DistanceOption" xml:space="preserve">
+    <value>{0} km</value>
+  </data>
+  <data name="Filters_PriceUnitMillion" xml:space="preserve">
+    <value>{0}M</value>
+  </data>
+  <data name="Filters_PriceUnitThousand" xml:space="preserve">
+    <value>{0}k</value>
+  </data>
+  <data name="Filters_UnitMillion" xml:space="preserve">
+    <value>M</value>
+  </data>
+  <data name="Filters_UnitThousand" xml:space="preserve">
+    <value>k</value>
+  </data>
+  <data name="Filters_ShowRoomsPlural" xml:space="preserve">
+    <value>Show {0} rooms</value>
+  </data>
+  <data name="Filters_ShowRoomsSingular" xml:space="preserve">
+    <value>Show 1 room</value>
+  </data>
+  <data name="Filters_ShowRoomsZero" xml:space="preserve">
+    <value>Show 0 rooms</value>
+  </data>
+  <data name="Filters_ShowRoomsFallback" xml:space="preserve">
+    <value>Show rooms</value>
+  </data>
+  <data name="Filters_Counting" xml:space="preserve">
+    <value>Counting rooms...</value>
+  </data>
+  <data name="Sort_Distance" xml:space="preserve">
+    <value>Nearest to campus</value>
+  </data>
+  <data name="Sort_Distance_Short" xml:space="preserve">
+    <value>Nearest</value>
+  </data>
+  <data name="Sort_PriceAsc" xml:space="preserve">
+    <value>Price: low to high</value>
+  </data>
+  <data name="Sort_PriceAsc_Short" xml:space="preserve">
+    <value>Price ↑</value>
+  </data>
+  <data name="Sort_PriceDesc" xml:space="preserve">
+    <value>Price: high to low</value>
+  </data>
+  <data name="Sort_PriceDesc_Short" xml:space="preserve">
+    <value>Price ↓</value>
+  </data>
+  <data name="Sort_Newest" xml:space="preserve">
+    <value>Newest</value>
+  </data>
+  <data name="Sort_Newest_Short" xml:space="preserve">
+    <value>Newest</value>
+  </data>
+  <data name="Explore_FiltersButton" xml:space="preserve">
+    <value>Filters</value>
+  </data>
+  <data name="Explore_FiltersButtonDescription" xml:space="preserve">
+    <value>Open filters, {0} active</value>
+  </data>
+  <data name="Explore_SortButtonDescription" xml:space="preserve">
+    <value>Change sort order</value>
+  </data>
+  <data name="Explore_ClearAll" xml:space="preserve">
+    <value>Clear all</value>
+  </data>
+  <data name="Explore_RemoveChipDescription" xml:space="preserve">
+    <value>Remove filter {0}</value>
+  </data>
+  <data name="Explore_RoomsCountPlural" xml:space="preserve">
+    <value>{0} rooms</value>
+  </data>
+  <data name="Explore_RoomsCountSingular" xml:space="preserve">
+    <value>1 room</value>
+  </data>
+  <data name="Explore_VerifiedOnlySuffix" xml:space="preserve">
+    <value> · verified only</value>
+  </data>
+  <data name="Common_Cancel" xml:space="preserve">
+    <value>Cancel</value>
+  </data>
+  <data name="Date_Today" xml:space="preserve"><value>Today</value></data>
+  <data name="Date_Yesterday" xml:space="preserve"><value>Yesterday</value></data>
+  <data name="Date_DaysAgo" xml:space="preserve"><value>{0} days ago</value></data>
+  <data name="Catalog_Title" xml:space="preserve"><value>8. CULTURE-AWARE FORMATTING</value></data>
+  <data name="Catalog_Description" xml:space="preserve"><value>Preview formatting without changing raw values or global app language.</value></data>
+  <data name="Catalog_SelectVietnamese" xml:space="preserve"><value>Preview Vietnamese culture vi-VN</value></data>
+  <data name="Catalog_SelectEnglish" xml:space="preserve"><value>Preview English culture en-US</value></data>
+  <data name="Catalog_Vietnamese" xml:space="preserve"><value>Tiếng Việt (vi-VN)</value></data>
+  <data name="Catalog_English" xml:space="preserve"><value>English (en-US)</value></data>
+  <data name="Catalog_UseApp" xml:space="preserve"><value>Use app culture</value></data>
+  <data name="Catalog_ResetHint" xml:space="preserve"><value>Reset formatting preview to follow the current app culture</value></data>
+  <data name="Catalog_Currency" xml:space="preserve"><value>Currency</value></data>
+  <data name="Catalog_Number" xml:space="preserve"><value>Number</value></data>
+  <data name="Catalog_Date" xml:space="preserve"><value>Date</value></data>
+  <data name="Catalog_Time" xml:space="preserve"><value>Time</value></data>
+  <data name="Catalog_Area" xml:space="preserve"><value>Area</value></data>
+  <data name="Catalog_Distance" xml:space="preserve"><value>Distance</value></data>
+  <data name="Catalog_Room" xml:space="preserve"><value>Preview room values (SampleRoom)</value></data>
+  <data name="Catalog_Rent" xml:space="preserve"><value>Monthly rent</value></data>
+  <data name="Catalog_Status" xml:space="preserve"><value>App: {0}  ·  Preview: {1}</value></data>
+  <data name="Catalog_Following" xml:space="preserve"><value>Mode: Following app culture</value></data>
+  <data name="Catalog_Override" xml:space="preserve"><value>Mode: Local preview override</value></data>
+  <data name="Catalog_Input" xml:space="preserve"><value>Input:</value></data>
+  <data name="Catalog_PreviewFeedback" xml:space="preserve"><value>Previewing {0} (app culture remains {1}).</value></data>
+  <data name="Catalog_FollowFeedback" xml:space="preserve"><value>Following app culture ({0}).</value></data>
+  <!-- Campus picker SCR-ACC-02 (T13.4) -->
+  <data name="Campus_Title" xml:space="preserve">
+    <value>Measure distances from</value>
+  </data>
+  <data name="Campus_Subtitle" xml:space="preserve">
+    <value>ICTU is used by default. Studying at another Thái Nguyên University school? Pick it to see distances and travel times from there.</value>
+  </data>
+  <data name="Campus_Search_Placeholder" xml:space="preserve">
+    <value>Search campus</value>
+  </data>
+  <data name="Campus_UseThisCampus" xml:space="preserve">
+    <value>Use this campus</value>
+  </data>
+  <data name="Campus_Close_Description" xml:space="preserve">
+    <value>Close</value>
+  </data>
+  <data name="Campus_Row_Selected" xml:space="preserve">
+    <value>selected</value>
+  </data>
+  <data name="Campus_NoMatch_Title" xml:space="preserve">
+    <value>No campus matches your search</value>
+  </data>
+  <data name="Campus_NoMatch_Message" xml:space="preserve">
+    <value>Try a different name or code.</value>
+  </data>
+  <data name="Campus_Load_Error_Title" xml:space="preserve">
+    <value>Couldn't load campuses</value>
+  </data>
+  <data name="Campus_Empty_Title" xml:space="preserve">
+    <value>No campuses available</value>
+  </data>
+  <data name="Campus_Empty_Message" xml:space="preserve">
+    <value>Please try again later.</value>
+  </data>
+  <!-- Explore list SCR-HOME-01 and room card (T01.2) -->
+  <data name="Card_Distance" xml:space="preserve">
+    <value>{0} km to {1}</value>
+  </data>
+  <data name="Card_Furnishing_Full" xml:space="preserve">
+    <value>Furnished</value>
+  </data>
+  <data name="Card_Furnishing_Basic" xml:space="preserve">
+    <value>Partly furnished</value>
+  </data>
+  <data name="Card_Furnishing_Unfurnished" xml:space="preserve">
+    <value>Unfurnished</value>
+  </data>
+  <data name="Card_Verified" xml:space="preserve">
+    <value>Verified</value>
+  </data>
+  <data name="Card_Compare" xml:space="preserve">
+    <value>Compare</value>
+  </data>
+  <data name="Card_SaveDescription" xml:space="preserve">
+    <value>Save room: {0}</value>
+  </data>
+  <data name="Explore_Near" xml:space="preserve">
+    <value>Near</value>
+  </data>
+  <data name="Explore_CampusChipDescription" xml:space="preserve">
+    <value>Change campus. Distances are measured from {0}</value>
+  </data>
+  <data name="Explore_NotificationsDescription" xml:space="preserve">
+    <value>Notifications</value>
+  </data>
+  <data name="Explore_NotificationsUnreadDescription" xml:space="preserve">
+    <value>Notifications, unread</value>
+  </data>
+  <data name="Explore_MapDescription" xml:space="preserve">
+    <value>Map view</value>
+  </data>
+  <data name="Explore_SaveSearch" xml:space="preserve">
+    <value>Save search</value>
+  </data>
+  <data name="Explore_CompareCount" xml:space="preserve">
+    <value>Compare ({0})</value>
+  </data>
+  <data name="Explore_CompareNow" xml:space="preserve">
+    <value>Compare now</value>
+  </data>
+  <data name="Explore_LoadMoreError" xml:space="preserve">
+    <value>Couldn't load more rooms.</value>
+  </data>
+  <data name="Price_ShortWithUnit" xml:space="preserve">
+    <value>{0} VND</value>
+  </data>
+  <data name="Price_FullWithUnit" xml:space="preserve">
+    <value>{0} VND</value>
+  </data>
+  <data name="RoomDetail_UpdatedOn" xml:space="preserve">
+    <value>Updated {0}</value>
+  </data>
+  <data name="RoomDetail_RelativeOnDate" xml:space="preserve">
+    <value>on {0}</value>
+  </data>
+  <data name="Badge_Verified" xml:space="preserve">
+    <value>Verified</value>
+  </data>
+  <data name="Badge_Available" xml:space="preserve">
+    <value>Available</value>
+  </data>
+  <data name="Badge_AlmostFull" xml:space="preserve">
+    <value>Almost Full</value>
+  </data>
+  <data name="Badge_Full" xml:space="preserve">
+    <value>Full</value>
+  </data>
+  <data name="Auth_EmailRequired" xml:space="preserve">
+    <value>Please enter your email address.</value>
+  </data>
+  <data name="Auth_EmailInvalid" xml:space="preserve">
+    <value>Invalid email format (e.g., student@ictu.edu.vn).</value>
+  </data>
+  <data name="Auth_PasswordRequired" xml:space="preserve">
+    <value>Please enter your password.</value>
+  </data>
+  <data name="Auth_PasswordLength" xml:space="preserve">
+    <value>Password must be between 8 and 128 characters.</value>
+  </data>
+  <data name="Auth_PasswordComplexity" xml:space="preserve">
+    <value>Password must include at least one uppercase letter, one lowercase letter, and one number.</value>
+  </data>
+  <data name="Auth_ConfirmPasswordRequired" xml:space="preserve">
+    <value>Please confirm your password.</value>
+  </data>
+  <data name="Auth_PasswordsDoNotMatch" xml:space="preserve">
+    <value>Passwords do not match.</value>
+  </data>
+  <data name="Auth_FullNameMinLength" xml:space="preserve">
+    <value>Full name must be at least 2 characters.</value>
+  </data>
+  <data name="Auth_PhoneRequiredForLandlord" xml:space="preserve">
+    <value>Phone number is required for landlords.</value>
+  </data>
+  <data name="Auth_PhoneInvalidVi" xml:space="preserve">
+    <value>Please enter a valid Vietnamese phone number (e.g. 0912345678 or +84912345678).</value>
+  </data>
+  <data name="Auth_TermsRequired" xml:space="preserve">
+    <value>You must agree to the Terms of Service &amp; Privacy Policy.</value>
+  </data>
+  <data name="Auth_SessionSaveFailed" xml:space="preserve">
+    <value>Unable to securely store your session on this device.</value>
+  </data>
+  <data name="Auth_NavigationFailed" xml:space="preserve">
+    <value>Sign in succeeded, but navigation to home screen failed.</value>
+  </data>
+  <data name="Auth_SignInFailed" xml:space="preserve">
+    <value>Invalid email or password. Please try again.</value>
+  </data>
+  <data name="Auth_SsoFailed" xml:space="preserve">
+    <value>Authentication with ICTU SSO failed. Please try again.</value>
+  </data>
+  <data name="Auth_RegisterFailed" xml:space="preserve">
+    <value>Registration failed. Please check your details.</value>
+  </data>
+  <data name="Auth_ForgotPasswordTitle" xml:space="preserve">
+    <value>Forgot Password</value>
+  </data>
+  <data name="Auth_ForgotPasswordMessage" xml:space="preserve">
+    <value>Password recovery via email is currently under maintenance. Please contact the ICTU Radar administrator.</value>
+  </data>
+  <data name="Auth_Role_Student" xml:space="preserve">
+    <value>Student</value>
+  </data>
+  <data name="Auth_Role_Landlord" xml:space="preserve">
+    <value>Landlord</value>
+  </data>
+  <data name="RoomDetail_ReportComingSoon" xml:space="preserve">
+    <value>Listing report feature is coming soon.</value>
+  </data>
+  <data name="Gallery_360HeaderFormat" xml:space="preserve">
+    <value>360° view · {0} / {1}</value>
+  </data>
+  <data name="Gallery_CounterFormat" xml:space="preserve">
+    <value>{0} / {1}</value>
+  </data>
+  <data name="Gallery_DragToLookAround" xml:space="preserve">
+    <value>Drag to look around</value>
+  </data>
+  <data name="Gallery_HelperCaption" xml:space="preserve">
+    <value>Photos load in sharp quality after a quick preview. 360° photos open in this viewer.</value>
+  </data>
+  <data name="Gallery_Badge360" xml:space="preserve">
+    <value>360°</value>
+  </data>
+  <data name="Gallery_Close" xml:space="preserve">
+    <value>Close</value>
+  </data>
+  <data name="Gallery_CloseDescription" xml:space="preserve">
+    <value>Close gallery</value>
+  </data>
+  <data name="Gallery_MotionToggle" xml:space="preserve">
+    <value>Use phone motion</value>
+  </data>
+  <data name="Gallery_MotionEnabledToast" xml:space="preserve">
+    <value>Motion control on</value>
+  </data>
+  <data name="Gallery_MotionDisabledToast" xml:space="preserve">
+    <value>Motion control off</value>
+  </data>
+  <data name="Gallery_MotionUnsupportedToast" xml:space="preserve">
+    <value>Your device does not support motion control</value>
+  </data>
+  <data name="Gallery_PanoramaFallbackToast" xml:space="preserve">
+    <value>360° view unavailable — showing the flat photo</value>
+  </data>
+  <data name="Gallery_EmptyTitle" xml:space="preserve">
+    <value>No photos yet</value>
+  </data>
+  <data name="Gallery_EmptyMessage" xml:space="preserve">
+    <value>This listing has no photos.</value>
+  </data>
+  <data name="Gallery_Loading360" xml:space="preserve">
+    <value>Loading 360° view…</value>
+  </data>
+  <data name="Gallery_LoadErrorTitle" xml:space="preserve">
+    <value>Couldn't load the gallery</value>
+  </data>
+  <data name="Gallery_LoadErrorMessage" xml:space="preserve">
+    <value>Please check your connection and try again.</value>
+  </data>
+  <data name="Gallery_OfflineMessage" xml:space="preserve">
+    <value>You're offline. Photos may be unavailable.</value>
+  </data>
+  <data name="Gallery_PanoramaDescription" xml:space="preserve">
+    <value>360° panorama of the room</value>
+  </data>
+  <data name="Gallery_StandardPhotoDescription" xml:space="preserve">
+    <value>Room photo</value>
+  </data>
+  <data name="Map_Draw" xml:space="preserve">
+    <value>Draw</value>
+  </data>
+  <data name="Map_Draw_Title" xml:space="preserve">
+    <value>Draw your area</value>
+  </data>
+  <data name="Map_Draw_Hint" xml:space="preserve">
+    <value>Tap to add points, drag to move them. Tap the first point to finish.</value>
+  </data>
+  <data name="Map_Draw_Cancel" xml:space="preserve">
+    <value>Cancel drawing</value>
+  </data>
+  <data name="Map_Draw_Points" xml:space="preserve">
+    <value>{0} of {1} points</value>
+  </data>
+  <data name="Map_Draw_InsideOne" xml:space="preserve">
+    <value>1 room inside</value>
+  </data>
+  <data name="Map_Draw_InsideMany" xml:space="preserve">
+    <value>{0} rooms inside</value>
+  </data>
+  <data name="Map_Edit_Title" xml:space="preserve">
+    <value>Edit your area</value>
+  </data>
+  <data name="Map_Edit_Hint" xml:space="preserve">
+    <value>Drag the points, then tap Done.</value>
+  </data>
+  <data name="Map_Edit_Counting" xml:space="preserve">
+    <value>Counting rooms…</value>
+  </data>
+  <data name="Map_Edit_Cancel" xml:space="preserve">
+    <value>Cancel</value>
+  </data>
+  <data name="Map_Edit_Done" xml:space="preserve">
+    <value>Done</value>
+  </data>
+  <data name="Map_DragHint" xml:space="preserve">
+    <value>Drag a point to change your area.</value>
+  </data>
+  <data name="Map_Undo" xml:space="preserve">
+    <value>Undo</value>
+  </data>
+  <data name="Map_Clear" xml:space="preserve">
+    <value>Clear</value>
+  </data>
+  <data name="Map_ShowRooms" xml:space="preserve">
+    <value>Show rooms</value>
+  </data>
+  <data name="Map_SearchThisArea" xml:space="preserve">
+    <value>Search this area</value>
+  </data>
+  <data name="Map_ZoomToSearch" xml:space="preserve">
+    <value>Zoom in to search</value>
+  </data>
+  <data name="Map_RoomsOne" xml:space="preserve">
+    <value>1 room on the map</value>
+  </data>
+  <data name="Map_RoomsMany" xml:space="preserve">
+    <value>{0} rooms on the map</value>
+  </data>
+  <data name="Map_RadiusOne" xml:space="preserve">
+    <value>1 room within {1}</value>
+  </data>
+  <data name="Map_RadiusMany" xml:space="preserve">
+    <value>{0} rooms within {1}</value>
+  </data>
+  <data name="Map_RadiusFrom" xml:space="preserve">
+    <value>Measured from {0}, your campus</value>
+  </data>
+  <data name="Map_AreaOne" xml:space="preserve">
+    <value>1 room in this area</value>
+  </data>
+  <data name="Map_AreaMany" xml:space="preserve">
+    <value>{0} rooms in this area</value>
+  </data>
+  <data name="Map_AreaDrawn" xml:space="preserve">
+    <value>Inside the area you drew · drag a point to edit</value>
+  </data>
+  <data name="Map_ClearArea" xml:space="preserve">
+    <value>Clear area</value>
+  </data>
+  <data name="Map_SaveArea" xml:space="preserve">
+    <value>Save area</value>
+  </data>
+  <data name="Map_SaveAreaLocked" xml:space="preserve">
+    <value>Save area, available soon</value>
+  </data>
+  <data name="Map_Loading" xml:space="preserve">
+    <value>Finding rooms…</value>
+  </data>
+  <data name="Map_Truncated" xml:space="preserve">
+    <value>Showing the 200 nearest rooms. Zoom in to see more.</value>
+  </data>
+  <data name="Map_NoResults" xml:space="preserve">
+    <value>No rooms here yet. Try a bigger area or clear filters.</value>
+  </data>
+  <data name="Map_Retry" xml:space="preserve">
+    <value>Retry</value>
+  </data>
+  <data name="Map_IssueVertexCount" xml:space="preserve">
+    <value>Use 3 to 20 points.</value>
+  </data>
+  <data name="Map_IssueDuplicate" xml:space="preserve">
+    <value>Points can't be repeated.</value>
+  </data>
+  <data name="Map_IssueCrossing" xml:space="preserve">
+    <value>Edges can't cross. Move a point or undo.</value>
+  </data>
+  <data name="Map_IssueArea" xml:space="preserve">
+    <value>This area is larger than 100 km².</value>
+  </data>
+  <data name="Map_RadiusChipDescription" xml:space="preserve">
+    <value>Show rooms within {0} of {1}</value>
+  </data>
+  <data name="Map_FiltersDescription" xml:space="preserve">
+    <value>Open filters, {0} active</value>
+  </data>
+  <data name="Map_GuestTitle" xml:space="preserve">
+    <value>Sign in to use the map</value>
+  </data>
+  <data name="Map_GuestMessage" xml:space="preserve">
+    <value>See rooms around you and draw your own search area. It's free and takes a minute.</value>
+  </data>
+  <data name="Map_GuestSignIn" xml:space="preserve">
+    <value>Sign in</value>
+  </data>
+  <data name="Map_GuestCreate" xml:space="preserve">
+    <value>Create account</value>
+  </data>
+  <data name="Map_GuestBack" xml:space="preserve">
+    <value>Back to the list</value>
+  </data>
+  <data name="Map_Locate" xml:space="preserve">
+    <value>Show my location</value>
+  </data>
+  <data name="Map_LocationPromptTitle" xml:space="preserve">
+    <value>See rooms around you</value>
+  </data>
+  <data name="Map_LocationPromptMessage" xml:space="preserve">
+    <value>Allow location so the map starts where you are.</value>
+  </data>
+  <data name="Map_LocationPromptStartTitle" xml:space="preserve">
+    <value>Start the map where you are</value>
+  </data>
+  <data name="Map_LocationPromptStartBody" xml:space="preserve">
+    <value>Distances on cards still count from your campus.</value>
+  </data>
+  <data name="Map_LocationPromptPrivacyTitle" xml:space="preserve">
+    <value>Never stored</value>
+  </data>
+  <data name="Map_LocationPromptPrivacyBody" xml:space="preserve">
+    <value>Used only while the app is open. We keep no location history.</value>
+  </data>
+  <data name="Map_LocationAllow" xml:space="preserve">
+    <value>Allow location</value>
+  </data>
+  <data name="Map_LocationNotNow" xml:space="preserve">
+    <value>Not now, start at my campus</value>
+  </data>
+  <data name="Map_LocationOff" xml:space="preserve">
+    <value>Location is off. Showing rooms around {0}.</value>
+  </data>
+  <data name="Map_LocationTurnOn" xml:space="preserve">
+    <value>Turn on</value>
+  </data>
+  <data name="Map_NoNearbyTitle" xml:space="preserve">
+    <value>No rooms near you yet</value>
+  </data>
+  <data name="Map_NoNearbyMessage" xml:space="preserve">
+    <value>You are about {0} km from {1}. Rooms are listed around the Thái Nguyên University campuses.</value>
+  </data>
+  <data name="Map_NoNearbyShow" xml:space="preserve">
+    <value>Show rooms around {0}</value>
+  </data>
+  <data name="Map_NoNearbyChange" xml:space="preserve">
+    <value>Study somewhere else? Change campus</value>
+  </data>
+  <data name="Map_Near" xml:space="preserve">
+    <value>Near {0}</value>
+  </data>
+  <data name="Map_AreaKept" xml:space="preserve">
+    <value>Your drawn area is kept.</value>
+  </data>
+  <data name="Map_ListRoomsOne" xml:space="preserve">
+    <value>{0} room</value>
+  </data>
+  <data name="Map_ListRoomsMany" xml:space="preserve">
+    <value>{0} rooms</value>
+  </data>
+  <data name="Map_ListHereOne" xml:space="preserve">
+    <value>{0} room at this place</value>
+  </data>
+  <data name="Map_ListHereMany" xml:space="preserve">
+    <value>{0} rooms at this place</value>
+  </data>
+  <data name="Map_SortedDistance" xml:space="preserve">
+    <value>Sorted by distance</value>
+  </data>
+  <data name="Map_SortedPriceAsc" xml:space="preserve">
+    <value>Price: low to high</value>
+  </data>
+  <data name="Map_SortedPriceDesc" xml:space="preserve">
+    <value>Price: high to low</value>
+  </data>
+  <data name="Map_ShowList" xml:space="preserve">
+    <value>Show the list</value>
+  </data>
+  <data name="Map_BackToMap" xml:space="preserve">
+    <value>Back to the map</value>
+  </data>
+  <data name="Map_CloseRoom" xml:space="preserve">
+    <value>Close</value>
+  </data>
+  <data name="Map_ShrinkRoom" xml:space="preserve">
+    <value>Show less</value>
+  </data>
+  <data name="Map_ExpandRoom" xml:space="preserve">
+    <value>Show more</value>
+  </data>
+  <data name="Map_Share" xml:space="preserve">
+    <value>Share</value>
+  </data>
+  <data name="Map_Save" xml:space="preserve">
+    <value>Save</value>
+  </data>
+  <data name="Map_SaveSoon" xml:space="preserve">
+    <value>Save · soon</value>
+  </data>
+  <data name="Map_SaveLocked" xml:space="preserve">
+    <value>Saving rooms is not available yet</value>
+  </data>
+  <data name="Map_Contact" xml:space="preserve">
+    <value>Contact</value>
+  </data>
+  <data name="Map_ViewDetails" xml:space="preserve">
+    <value>View details</value>
+  </data>
+  <data name="Map_ListToMap" xml:space="preserve">
+    <value>Map</value>
+  </data>
+  <!-- Saved Searches & Alerts (US07 / T07.1 / SCR-SAVED-01) -->
+  <data name="SavedSearches_Title" xml:space="preserve">
+    <value>Saved searches</value>
+  </data>
+  <data name="SavedSearches_Subtitle" xml:space="preserve">
+    <value>Manage saved filters &amp; new-listing alerts</value>
+  </data>
+  <data name="SavedSearches_EmptyTitle" xml:space="preserve">
+    <value>No saved searches yet</value>
+  </data>
+  <data name="SavedSearches_EmptyMessage" xml:space="preserve">
+    <value>Save your filters from Explore or draw an area on the Map to get alerts when new rooms match.</value>
+  </data>
+  <data name="SavedSearches_SaveCurrentButton" xml:space="preserve">
+    <value>Save current search</value>
+  </data>
+  <data name="SavedSearches_Alert_Active" xml:space="preserve">
+    <value>Alerts on</value>
+  </data>
+  <data name="SavedSearches_Alert_Paused" xml:space="preserve">
+    <value>Paused</value>
+  </data>
+  <data name="SavedSearches_Alert_Off" xml:space="preserve">
+    <value>Alerts off</value>
+  </data>
+  <data name="SavedSearches_Summary_DrawnArea" xml:space="preserve">
+    <value>Drawn area</value>
+  </data>
+  <data name="SavedSearches_Summary_AllNear" xml:space="preserve">
+    <value>All rooms near {0}</value>
+  </data>
+  <data name="SavedSearches_DefaultName_Near" xml:space="preserve">
+    <value>Near {0}</value>
+  </data>
+  <data name="SavedSearches_DefaultName_Area" xml:space="preserve">
+    <value>Area near {0}</value>
+  </data>
+  <data name="SavedSearches_Sheet_SaveTitle" xml:space="preserve">
+    <value>Save search</value>
+  </data>
+  <data name="SavedSearches_Sheet_RenameTitle" xml:space="preserve">
+    <value>Rename saved search</value>
+  </data>
+  <data name="SavedSearches_Sheet_NameLabel" xml:space="preserve">
+    <value>Search name</value>
+  </data>
+  <data name="SavedSearches_Sheet_NamePlaceholder" xml:space="preserve">
+    <value>e.g. Near ICTU &lt; 2M</value>
+  </data>
+  <data name="SavedSearches_Sheet_GetAlerts" xml:space="preserve">
+    <value>Get alerts for new matching rooms</value>
+  </data>
+  <data name="SavedSearches_Sheet_AlertCapHint" xml:space="preserve">
+    <value>Up to 3 push alerts per search per day; extras stay in your inbox.</value>
+  </data>
+  <data name="SavedSearches_Sheet_SaveAction" xml:space="preserve">
+    <value>Save</value>
+  </data>
+  <data name="SavedSearches_Sheet_CancelAction" xml:space="preserve">
+    <value>Cancel</value>
+  </data>
+  <data name="SavedSearches_Action_TurnOn" xml:space="preserve">
+    <value>Turn on alerts</value>
+  </data>
+  <data name="SavedSearches_Action_Pause" xml:space="preserve">
+    <value>Pause alerts</value>
+  </data>
+  <data name="SavedSearches_Action_TurnOff" xml:space="preserve">
+    <value>Turn off alerts</value>
+  </data>
+  <data name="SavedSearches_Action_Rename" xml:space="preserve">
+    <value>Rename</value>
+  </data>
+  <data name="SavedSearches_Action_Delete" xml:space="preserve">
+    <value>Delete</value>
+  </data>
+  <data name="SavedSearches_DeleteConfirmTitle" xml:space="preserve">
+    <value>Delete saved search?</value>
+  </data>
+  <data name="SavedSearches_DeleteConfirmMessage" xml:space="preserve">
+    <value>Delete "{0}" and stop its alerts?</value>
+  </data>
+  <data name="SavedSearches_NameRequiredError" xml:space="preserve">
+    <value>Please enter a name (1–50 characters).</value>
+  </data>
+  <data name="SavedSearches_MoreDescription" xml:space="preserve">
+    <value>Options for {0}</value>
+  </data>
+  <data name="SavedSearches_BackDescription" xml:space="preserve">
+    <value>Back</value>
+  </data>
+  <data name="SavedSearches_OfflineNotice" xml:space="preserve">
+    <value>Offline — cannot update saved searches right now.</value>
+  </data>
+  <data name="Dir_DurationMinutes" xml:space="preserve">
+    <value>{0} min</value>
+  </data>
+  <data name="Dir_DurationHours" xml:space="preserve">
+    <value>{0} h</value>
+  </data>
+  <data name="Dir_DurationHoursMinutes" xml:space="preserve">
+    <value>{0} h {1} min</value>
+  </data>
+  <data name="Dir_DistanceMeters" xml:space="preserve">
+    <value>{0} m</value>
+  </data>
+  <data name="Dir_DistanceKilometers" xml:space="preserve">
+    <value>{0} km</value>
+  </data>
+  <data name="Dir_SummaryFastest" xml:space="preserve">
+    <value>Fastest route</value>
+  </data>
+  <data name="Dir_SummaryViaOne" xml:space="preserve">
+    <value>Fastest route, via {0}</value>
+  </data>
+  <data name="Dir_SummaryViaTwo" xml:space="preserve">
+    <value>Fastest route, via {0} and {1}</value>
+  </data>
+  <data name="Dir_Step_TurnLeft" xml:space="preserve">
+    <value>Turn left</value>
+  </data>
+  <data name="Dir_Step_TurnLeftOn" xml:space="preserve">
+    <value>Turn left onto {0}</value>
+  </data>
+  <data name="Dir_Step_TurnRight" xml:space="preserve">
+    <value>Turn right</value>
+  </data>
+  <data name="Dir_Step_TurnRightOn" xml:space="preserve">
+    <value>Turn right onto {0}</value>
+  </data>
+  <data name="Dir_Step_SharpLeft" xml:space="preserve">
+    <value>Turn sharp left</value>
+  </data>
+  <data name="Dir_Step_SharpLeftOn" xml:space="preserve">
+    <value>Turn sharp left onto {0}</value>
+  </data>
+  <data name="Dir_Step_SharpRight" xml:space="preserve">
+    <value>Turn sharp right</value>
+  </data>
+  <data name="Dir_Step_SharpRightOn" xml:space="preserve">
+    <value>Turn sharp right onto {0}</value>
+  </data>
+  <data name="Dir_Step_SlightLeft" xml:space="preserve">
+    <value>Turn slight left</value>
+  </data>
+  <data name="Dir_Step_SlightLeftOn" xml:space="preserve">
+    <value>Turn slight left onto {0}</value>
+  </data>
+  <data name="Dir_Step_SlightRight" xml:space="preserve">
+    <value>Turn slight right</value>
+  </data>
+  <data name="Dir_Step_SlightRightOn" xml:space="preserve">
+    <value>Turn slight right onto {0}</value>
+  </data>
+  <data name="Dir_Step_Continue" xml:space="preserve">
+    <value>Continue straight</value>
+  </data>
+  <data name="Dir_Step_ContinueOn" xml:space="preserve">
+    <value>Continue onto {0}</value>
+  </data>
+  <data name="Dir_Step_EnterRoundabout" xml:space="preserve">
+    <value>Enter the roundabout</value>
+  </data>
+  <data name="Dir_Step_EnterRoundaboutOn" xml:space="preserve">
+    <value>Enter the roundabout onto {0}</value>
+  </data>
+  <data name="Dir_Step_EnterRoundaboutExit" xml:space="preserve">
+    <value>At the roundabout, take exit {0}</value>
+  </data>
+  <data name="Dir_Step_EnterRoundaboutExitOn" xml:space="preserve">
+    <value>At the roundabout, take exit {0} onto {1}</value>
+  </data>
+  <data name="Dir_Step_ExitRoundabout" xml:space="preserve">
+    <value>Exit the roundabout</value>
+  </data>
+  <data name="Dir_Step_ExitRoundaboutOn" xml:space="preserve">
+    <value>Exit the roundabout onto {0}</value>
+  </data>
+  <data name="Dir_Step_UTurn" xml:space="preserve">
+    <value>Make a U-turn</value>
+  </data>
+  <data name="Dir_Step_UTurnOn" xml:space="preserve">
+    <value>Make a U-turn onto {0}</value>
+  </data>
+  <data name="Dir_Step_Depart" xml:space="preserve">
+    <value>Start on route</value>
+  </data>
+  <data name="Dir_Step_DepartOn" xml:space="preserve">
+    <value>Head onto {0}</value>
+  </data>
+  <data name="Dir_Step_KeepLeft" xml:space="preserve">
+    <value>Keep left</value>
+  </data>
+  <data name="Dir_Step_KeepLeftOn" xml:space="preserve">
+    <value>Keep left onto {0}</value>
+  </data>
+  <data name="Dir_Step_KeepRight" xml:space="preserve">
+    <value>Keep right</value>
+  </data>
+  <data name="Dir_Step_KeepRightOn" xml:space="preserve">
+    <value>Keep right onto {0}</value>
+  </data>
+  <data name="Dir_Step_Arrive" xml:space="preserve">
+    <value>You have arrived at the room</value>
+  </data>
+  <data name="Dir_ThenArriveClause" xml:space="preserve">
+    <value>arrive at the room</value>
+  </data>
+  <data name="Dir_ThenFormat" xml:space="preserve">
+    <value>Then {0} in {1}</value>
+  </data>
+  <data name="Dir_ArriveAt" xml:space="preserve">
+    <value>Arrive {0}</value>
+  </data>
+  <data name="Dir_YourLocation" xml:space="preserve">
+    <value>Your location</value>
+  </data>
+  <data name="Dir_Motorbike" xml:space="preserve">
+    <value>Motorbike</value>
+  </data>
+  <data name="Dir_Walking" xml:space="preserve">
+    <value>Walking</value>
+  </data>
+  <data name="Dir_MotorbikeEstimate" xml:space="preserve">
+    <value>Motorbike time is estimated from the car route.</value>
+  </data>
+  <data name="Dir_Start" xml:space="preserve">
+    <value>Start</value>
+  </data>
+  <data name="Dir_Steps" xml:space="preserve">
+    <value>Steps</value>
+  </data>
+  <data name="Dir_AllSteps" xml:space="preserve">
+    <value>All steps</value>
+  </data>
+  <data name="Dir_End" xml:space="preserve">
+    <value>End</value>
+  </data>
+  <data name="Dir_Done" xml:space="preserve">
+    <value>Done</value>
+  </data>
+  <data name="Dir_ReCentre" xml:space="preserve">
+    <value>Re-centre</value>
+  </data>
+  <data name="Dir_OffRouteRerouting" xml:space="preserve">
+    <value>Off route, finding a new one…</value>
+  </data>
+  <data name="Dir_RerouteFailed" xml:space="preserve">
+    <value>Couldn't update the route. Keeping the current one.</value>
+  </data>
+  <data name="Dir_FallbackRoute" xml:space="preserve">
+    <value>Can't get directions now. {0} in a straight line.</value>
+  </data>
+  <data name="Dir_ArrivedTitle" xml:space="preserve">
+    <value>You've arrived</value>
+  </data>
+  <data name="Dir_ArrivedSubtitle" xml:space="preserve">
+    <value>The room is right nearby.</value>
+  </data>
+  <data name="Dir_RemainingStats" xml:space="preserve">
+    <value>{0} left · {1}</value>
+  </data>
+  <data name="Dir_NeedPreciseLocation" xml:space="preserve">
+    <value>Showing route from your campus. Turn on precise location to start guidance.</value>
+  </data>
+  <data name="Dir_TurnOnPreciseLocation" xml:space="preserve">
+    <value>Turn on precise location</value>
+  </data>
+  <data name="Dir_Loading" xml:space="preserve">
+    <value>Finding route…</value>
+  </data>
+  <data name="Dir_Directions" xml:space="preserve">
+    <value>Directions</value>
+  </data>
+  <data name="Dir_Back" xml:space="preserve">
+    <value>Back</value>
+  </data>
+  <data name="Dir_Step_ArriveAhead" xml:space="preserve">
+    <value>Arrive at the room</value>
+  </data>
+  <data name="Report_Title" xml:space="preserve">
+    <value>Report this listing</value>
+  </data>
+  <data name="Report_Close_Description" xml:space="preserve">
+    <value>Close report screen</value>
+  </data>
+  <data name="ReportReason_Scam" xml:space="preserve">
+    <value>Scam or fraud</value>
+  </data>
+  <data name="ReportReason_IncorrectInformation" xml:space="preserve">
+    <value>Incorrect information</value>
+  </data>
+  <data name="ReportReason_AlreadyRented" xml:space="preserve">
+    <value>Already rented</value>
+  </data>
+  <data name="ReportReason_Duplicate" xml:space="preserve">
+    <value>Duplicate listing</value>
+  </data>
+  <data name="ReportReason_InappropriateContent" xml:space="preserve">
+    <value>Inappropriate content</value>
+  </data>
+  <data name="ReportReason_Other" xml:space="preserve">
+    <value>Other</value>
+  </data>
+  <data name="Report_NoteOptional" xml:space="preserve">
+    <value>Note (optional)</value>
+  </data>
+  <data name="Report_NoteRequired" xml:space="preserve">
+    <value>Note (required)</value>
+  </data>
+  <data name="Report_NotePlaceholder" xml:space="preserve">
+    <value>Add details to help our team review this listing...</value>
+  </data>
+  <data name="Report_NoteRequiredError" xml:space="preserve">
+    <value>Please add a note explaining the issue.</value>
+  </data>
+  <data name="Report_NoteTooLongError" xml:space="preserve">
+    <value>Note must be 500 characters or fewer.</value>
+  </data>
+  <data name="Report_SendButton" xml:space="preserve">
+    <value>Send report</value>
+  </data>
+  <data name="Report_ReviewPromise" xml:space="preserve">
+    <value>Our team reviews reports within 24 hours.</value>
+  </data>
+  <data name="Report_Confirmation_Title" xml:space="preserve">
+    <value>Report submitted</value>
+  </data>
+  <data name="Report_Confirmation_Message" xml:space="preserve">
+    <value>Thank you, we will review it within 24 hours.</value>
+  </data>
+  <data name="Report_Confirmation_ReasonLabel" xml:space="preserve">
+    <value>Reason: {0}</value>
+  </data>
+  <data name="Report_Confirmation_Done" xml:space="preserve">
+    <value>Done</value>
+  </data>
+  <data name="Report_Guest_Title" xml:space="preserve">
+    <value>Sign in to report this listing</value>
+  </data>
+  <data name="Report_Guest_Message" xml:space="preserve">
+    <value>Sign in with your account so our moderation team can follow up on your report and prevent spam.</value>
+  </data>
+  <data name="Report_Guest_CreateAccount" xml:space="preserve">
+    <value>Create account</value>
+  </data>
+  <data name="Report_InvalidRoom_Title" xml:space="preserve">
+    <value>Listing unavailable</value>
+  </data>
+  <data name="Report_InvalidRoom_Message" xml:space="preserve">
+    <value>We could not identify the listing to report. Please go back and try again.</value>
+  </data>
+  <data name="Report_Back" xml:space="preserve">
+    <value>Go back</value>
+  </data>
+
+  <!-- Favourites (US06 / T06.2) -->
+  <data name="Saved_Tab_Rooms" xml:space="preserve">
+    <value>Rooms</value>
+  </data>
+  <data name="Saved_Tab_Searches" xml:space="preserve">
+    <value>Searches</value>
+  </data>
+  <data name="Fav_RemovedSnackbar" xml:space="preserve">
+    <value>Removed from saved</value>
+  </data>
+  <data name="Fav_UndoAction" xml:space="preserve">
+    <value>Undo</value>
+  </data>
+  <data name="Fav_Status_Rented" xml:space="preserve">
+    <value>Rented</value>
+  </data>
+  <data name="Fav_Status_Unpublished" xml:space="preserve">
+    <value>Unpublished</value>
+  </data>
+  <data name="Fav_Status_Unavailable" xml:space="preserve">
+    <value>Unavailable</value>
+  </data>
+  <data name="Fav_Error_LimitReached" xml:space="preserve">
+    <value>You can save up to 200 favourite rooms.</value>
+  </data>
+  <data name="Fav_Error_SyncFailed" xml:space="preserve">
+    <value>Could not update saved rooms. Please try again.</value>
+  </data>
+  <data name="Fav_RemoveDescription" xml:space="preserve">
+    <value>Remove {0} from saved rooms</value>
+  </data>
+  <data name="Fav_Queued_Offline" xml:space="preserve">
+    <value>Saved on this device. It will sync when you are online.</value>
+  </data>
+  <data name="Fav_Queued_Offline_Removed" xml:space="preserve">
+    <value>Removed on this device. It will sync when you are online.</value>
+  </data>
+
+  <!-- Notifications Inbox (US07 / T07.3, SCR-NOTI-01) -->
+  <data name="Notifications_Title" xml:space="preserve">
+    <value>Notifications</value>
+  </data>
+  <data name="Notifications_MarkAllRead" xml:space="preserve">
+    <value>Mark all as read</value>
+  </data>
+  <data name="Notifications_EmptyTitle" xml:space="preserve">
+    <value>No notifications yet</value>
+  </data>
+  <data name="Notifications_EmptyMessage" xml:space="preserve">
+    <value>Alerts for new rooms matching your saved searches and messages will appear here.</value>
+  </data>
+  <data name="Notifications_Group_Today" xml:space="preserve">
+    <value>Today</value>
+  </data>
+  <data name="Notifications_Group_Earlier" xml:space="preserve">
+    <value>Earlier</value>
+  </data>
+  <data name="Notifications_BackDescription" xml:space="preserve">
+    <value>Back</value>
+  </data>
+  <data name="Notifications_TimestampFormat" xml:space="preserve">
+    <value>{0} · {1}</value>
+  </data>
+  <data name="Notifications_OfflineNotice" xml:space="preserve">
+    <value>You are offline. Showing loaded notifications.</value>
+  </data>
+  <data name="Notifications_PushPermissionDeniedHint" xml:space="preserve">
+    <value>Notification permission was denied. Alerts will still appear in your in-app inbox.</value>
+  </data>
+
+  <!-- Room Comparison (US10 / T10.1) -->
+  <data name="Card_InCompare" xml:space="preserve">
+    <value>Comparing</value>
+  </data>
+  <data name="Card_CompareDescription" xml:space="preserve">
+    <value>Compare {0}</value>
+  </data>
+  <data name="Card_RemoveCompareDescription" xml:space="preserve">
+    <value>Remove {0} from comparison</value>
+  </data>
+  <data name="Compare_Title" xml:space="preserve">
+    <value>Compare rooms</value>
+  </data>
+  <data name="Compare_SubtitleCampus" xml:space="preserve">
+    <value>Distances from {0}</value>
+  </data>
+  <data name="Compare_Empty_Title" xml:space="preserve">
+    <value>Add at least 2 rooms to compare</value>
+  </data>
+  <data name="Compare_Empty_Message" xml:space="preserve">
+    <value>Pick up to 3 rooms from Explore, room details, or your saved list to compare side by side.</value>
+  </data>
+  <data name="Compare_Empty_Action" xml:space="preserve">
+    <value>Browse rooms</value>
+  </data>
+  <data name="Compare_SelectedSectionTitle" xml:space="preserve">
+    <value>Currently selected ({0}/3)</value>
+  </data>
+  <data name="Compare_Row_Rent" xml:space="preserve">
+    <value>Monthly rent</value>
+  </data>
+  <data name="Compare_Row_Deposit" xml:space="preserve">
+    <value>Deposit</value>
+  </data>
+  <data name="Compare_Row_EstimatedCost" xml:space="preserve">
+    <value>Est. monthly cost</value>
+  </data>
+  <data name="Compare_Row_Area" xml:space="preserve">
+    <value>Area</value>
+  </data>
+  <data name="Compare_Row_Distance" xml:space="preserve">
+    <value>Distance</value>
+  </data>
+  <data name="Compare_Row_RoomType" xml:space="preserve">
+    <value>Room type</value>
+  </data>
+  <data name="Compare_Row_SafetyScore" xml:space="preserve">
+    <value>Safety score</value>
+  </data>
+  <data name="Compare_Row_AmenitiesSection" xml:space="preserve">
+    <value>Amenities</value>
+  </data>
+  <data name="Compare_Row_NoAmenities" xml:space="preserve">
+    <value>No amenities listed</value>
+  </data>
+  <data name="Compare_BestValue" xml:space="preserve">
+    <value>Best Value</value>
+  </data>
+  <data name="Compare_Status_Unavailable" xml:space="preserve">
+    <value>No longer available</value>
+  </data>
+  <data name="Compare_SafetyScoreValue" xml:space="preserve">
+    <value>{0}/5</value>
+  </data>
+  <data name="Compare_SafetyVerified" xml:space="preserve">
+    <value>Verified</value>
+  </data>
+  <data name="Compare_SafetyUnverified" xml:space="preserve">
+    <value>Unverified</value>
+  </data>
+  <data name="Compare_RemoveRoom" xml:space="preserve">
+    <value>Remove</value>
+  </data>
+  <data name="Compare_RemoveRoomDescription" xml:space="preserve">
+    <value>Remove {0} from comparison</value>
+  </data>
+  <data name="Compare_ShareAsImage" xml:space="preserve">
+    <value>Share as image</value>
+  </data>
+  <data name="Compare_Sharing" xml:space="preserve">
+    <value>Preparing image…</value>
+  </data>
+  <data name="Compare_ShareSheetTitle" xml:space="preserve">
+    <value>Share room comparison</value>
+  </data>
+  <data name="Compare_ShareFailed" xml:space="preserve">
+    <value>Could not generate the comparison image. Please try again.</value>
+  </data>
+  <data name="Compare_ExportSubtitle" xml:space="preserve">
+    <value>Near {0} · {1}</value>
+  </data>
+  <data name="Compare_ExportFooter" xml:space="preserve">
+    <value>Generated by RoomToRentRadar on {0}</value>
+  </data>
+  <data name="Compare_ReplaceTitle" xml:space="preserve">
+    <value>Compare tray is full (3/3). Replace which room?</value>
+  </data>
+  <data name="Compare_ReplaceCancel" xml:space="preserve">
+    <value>Cancel</value>
+  </data>
+  <data name="Compare_Toast_Added" xml:space="preserve">
+    <value>Added to compare ({0}/3)</value>
+  </data>
+  <data name="Compare_Toast_Removed" xml:space="preserve">
+    <value>Removed from compare</value>
+  </data>
+  <data name="Compare_Toast_Replaced" xml:space="preserve">
+    <value>Replaced room in compare ({0}/3)</value>
+  </data>
+  <data name="Compare_NotFound_Title" xml:space="preserve">
+    <value>Some rooms are no longer available</value>
+  </data>
+  <data name="Compare_NotFound_Message" xml:space="preserve">
+    <value>One or more rooms in your compare tray were removed or hidden. Clear your tray and pick new rooms.</value>
+  </data>
+  <data name="Compare_NotFound_Action" xml:space="preserve">
+    <value>Clear tray</value>
+  </data>
+  <data name="Compare_Amenity_Yes" xml:space="preserve">
+    <value>Included</value>
+  </data>
+  <data name="Compare_Amenity_No" xml:space="preserve">
+    <value>Not included</value>
+  </data>
+  <data name="Compare_DistanceValue" xml:space="preserve">
+    <value>{0} km</value>
+  </data>
+  <data name="Compare_DistanceLessThan" xml:space="preserve">
+    <value>&lt; {0} km</value>
+  </data>
+
+  <!-- Admin Report Resolution (US12 / T12.3, SCR-ADM-03) -->
+  <data name="AdminReport_Title" xml:space="preserve">
+    <value>Report</value>
+  </data>
+  <data name="AdminReport_Title_HighPriority" xml:space="preserve">
+    <value>Report · high priority</value>
+  </data>
+  <data name="AdminReport_Back_Description" xml:space="preserve">
+    <value>Back</value>
+  </data>
+  <data name="AdminReport_OpenCount_One" xml:space="preserve">
+    <value>1 open report</value>
+  </data>
+  <data name="AdminReport_OpenCount_Many" xml:space="preserve">
+    <value>{0} open reports</value>
+  </data>
+  <data name="AdminReport_ReasonCountFormat" xml:space="preserve">
+    <value>{0} × {1}</value>
+  </data>
+  <data name="AdminReport_Summary_Format" xml:space="preserve">
+    <value>{0} · {1}</value>
+  </data>
+  <data name="AdminReport_ListingStatus_Available" xml:space="preserve">
+    <value>Live</value>
+  </data>
+  <data name="AdminReport_ListingStatus_PendingReview" xml:space="preserve">
+    <value>Pending review</value>
+  </data>
+  <data name="AdminReport_ListingStatus_Rented" xml:space="preserve">
+    <value>Rented</value>
+  </data>
+  <data name="AdminReport_ListingStatus_Rejected" xml:space="preserve">
+    <value>Rejected</value>
+  </data>
+  <data name="AdminReport_ListingStatus_Suspended" xml:space="preserve">
+    <value>Suspended</value>
+  </data>
+  <data name="AdminReport_ListingStatus_Unpublished" xml:space="preserve">
+    <value>Unpublished</value>
+  </data>
+  <data name="AdminReport_ByReporterFormat" xml:space="preserve">
+    <value>by {0}</value>
+  </data>
+  <data name="AdminReport_Resolution_Heading" xml:space="preserve">
+    <value>Resolution</value>
+  </data>
+  <data name="AdminReport_Option_Dismiss" xml:space="preserve">
+    <value>Dismiss — report not valid</value>
+  </data>
+  <data name="AdminReport_Option_TakeAction" xml:space="preserve">
+    <value>Take action</value>
+  </data>
+  <data name="AdminReport_SuspendListing" xml:space="preserve">
+    <value>Suspend this listing</value>
+  </data>
+  <data name="AdminReport_Note_Placeholder" xml:space="preserve">
+    <value>Enter resolution note (required)...</value>
+  </data>
+  <data name="AdminReport_Note_RequiredError" xml:space="preserve">
+    <value>Please enter a resolution note.</value>
+  </data>
+  <data name="AdminReport_Note_TooLongError" xml:space="preserve">
+    <value>Resolution note must be 500 characters or fewer.</value>
+  </data>
+  <data name="AdminReport_ResolveButton" xml:space="preserve">
+    <value>Resolve report</value>
+  </data>
+  <data name="AdminReport_Success_Toast" xml:space="preserve">
+    <value>Report resolved.</value>
+  </data>
+  <data name="AdminReport_Empty_Title" xml:space="preserve">
+    <value>No open reports</value>
+  </data>
+  <data name="AdminReport_Empty_Message" xml:space="preserve">
+    <value>All reports for this listing have already been resolved.</value>
+  </data>
+  <data name="AdminReport_InvalidParams" xml:space="preserve">
+    <value>Could not identify the report or listing to review.</value>
+  </data>
+  <data name="AdminReport_SessionExpired" xml:space="preserve">
+    <value>Your session has expired. Please sign in again.</value>
+  </data>
+  <data name="AdminReport_Time_JustNow" xml:space="preserve">
+    <value>Just now</value>
+  </data>
+  <data name="AdminReport_Time_MinutesAgo" xml:space="preserve">
+    <value>{0} m ago</value>
+  </data>
+  <data name="AdminReport_Time_HoursAgo" xml:space="preserve">
+    <value>{0} h ago</value>
+  </data>
+  <data name="AdminReport_Time_Yesterday" xml:space="preserve">
+    <value>Yesterday</value>
+  </data>
+  <data name="AdminReport_Time_DaysAgo" xml:space="preserve">
+    <value>{0} days ago</value>
+  </data>
+  <data name="AdminReport_Checkbox_Checked" xml:space="preserve">
+    <value>Checked</value>
+  </data>
+  <data name="AdminReport_Checkbox_Unchecked" xml:space="preserve">
+    <value>Unchecked</value>
+  </data>
+  <data name="AdminReport_OpenListing_Description" xml:space="preserve">
+    <value>View listing details: {0}</value>
+  </data>
+  <data name="ListingEditor_Title" xml:space="preserve">
+    <value>Post a listing</value>
+  </data>
+  <data name="ListingEditor_Header_Photos" xml:space="preserve">
+    <value>Post listing – photos</value>
+  </data>
+  <data name="ListingEditor_Header_Details" xml:space="preserve">
+    <value>Post listing – details</value>
+  </data>
+  <data name="ListingEditor_Header_Location" xml:space="preserve">
+    <value>Post listing – location</value>
+  </data>
+  <data name="ListingEditor_Header_Amenities" xml:space="preserve">
+    <value>Post listing – amenities and safety</value>
+  </data>
+  <data name="ListingEditor_Header_Review" xml:space="preserve">
+    <value>Review your listing</value>
+  </data>
+  <data name="ListingEditor_Header_Submitted" xml:space="preserve">
+    <value>Listing submitted</value>
+  </data>
+  <data name="ListingEditor_DraftSaved" xml:space="preserve">
+    <value>Draft saved</value>
+  </data>
+  <data name="ListingEditor_Close" xml:space="preserve">
+    <value>Close</value>
+  </data>
+  <data name="ListingEditor_Back" xml:space="preserve">
+    <value>Back</value>
+  </data>
+  <data name="ListingEditor_Step_Photos" xml:space="preserve">
+    <value>Step 1 of 4 · Photos</value>
+  </data>
+  <data name="ListingEditor_Step_Details" xml:space="preserve">
+    <value>Step 2 of 4 · Details</value>
+  </data>
+  <data name="ListingEditor_Step_Location" xml:space="preserve">
+    <value>Step 3 of 4 · Location</value>
+  </data>
+  <data name="ListingEditor_Step_Amenities" xml:space="preserve">
+    <value>Step 4 of 4 · Amenities, costs &amp; safety</value>
+  </data>
+  <data name="ListingEditor_Step_Review" xml:space="preserve">
+    <value>Review</value>
+  </data>
+  <data name="ListingEditor_Continue" xml:space="preserve">
+    <value>Continue</value>
+  </data>
+  <data name="ListingEditor_Submit" xml:space="preserve">
+    <value>Submit for review</value>
+  </data>
+  <data name="ListingEditor_Submitting" xml:space="preserve">
+    <value>Sending…</value>
+  </data>
+  <data name="ListingEditor_Edit" xml:space="preserve">
+    <value>Edit</value>
+  </data>
+  <data name="ListingEditor_Done" xml:space="preserve">
+    <value>Done</value>
+  </data>
+  <data name="ListingEditor_CharCounter" xml:space="preserve">
+    <value>{0}/{1}</value>
+  </data>
+  <data name="ListingEditor_Photos_Add" xml:space="preserve">
+    <value>Add photos</value>
+  </data>
+  <data name="ListingEditor_Photos_AddHint" xml:space="preserve">
+    <value>JPEG or PNG, up to 10 MB each.</value>
+  </data>
+  <data name="ListingEditor_Photos_Counter" xml:space="preserve">
+    <value>{0}/{1} required photos</value>
+  </data>
+  <data name="ListingEditor_Photos_MinHint" xml:space="preserve">
+    <value>Add at least 3 standard photos.</value>
+  </data>
+  <data name="ListingEditor_Photos_LimitHint" xml:space="preserve">
+    <value>Up to 20 standard photos and 3 photos 360°.</value>
+  </data>
+  <data name="ListingEditor_Photos_Cover" xml:space="preserve">
+    <value>Cover</value>
+  </data>
+  <data name="ListingEditor_Photos_360" xml:space="preserve">
+    <value>360°</value>
+  </data>
+  <data name="ListingEditor_Photos_SetCover" xml:space="preserve">
+    <value>Set as cover</value>
+  </data>
+  <data name="ListingEditor_Photos_Mark360" xml:space="preserve">
+    <value>Mark as 360° photo</value>
+  </data>
+  <data name="ListingEditor_Photos_Unmark360" xml:space="preserve">
+    <value>Remove 360° mark</value>
+  </data>
+  <data name="ListingEditor_Photos_MoveLeft" xml:space="preserve">
+    <value>Move left</value>
+  </data>
+  <data name="ListingEditor_Photos_MoveRight" xml:space="preserve">
+    <value>Move right</value>
+  </data>
+  <data name="ListingEditor_Photos_Delete" xml:space="preserve">
+    <value>Delete photo</value>
+  </data>
+  <data name="ListingEditor_Photos_SheetTitle" xml:space="preserve">
+    <value>Photo options</value>
+  </data>
+  <data name="ListingEditor_Status_Queued" xml:space="preserve">
+    <value>Queued</value>
+  </data>
+  <data name="ListingEditor_Status_Uploading" xml:space="preserve">
+    <value>Uploading…</value>
+  </data>
+  <data name="ListingEditor_Status_Uploaded" xml:space="preserve">
+    <value>Uploaded</value>
+  </data>
+  <data name="ListingEditor_Status_Failed" xml:space="preserve">
+    <value>Upload failed</value>
+  </data>
+  <data name="ListingEditor_Status_Expired" xml:space="preserve">
+    <value>Expired</value>
+  </data>
+  <data name="ListingEditor_Details_Title" xml:space="preserve">
+    <value>Title</value>
+  </data>
+  <data name="ListingEditor_Details_TitlePlaceholder" xml:space="preserve">
+    <value>e.g. Bright room 5 minutes from ICTU</value>
+  </data>
+  <data name="ListingEditor_Details_RoomType" xml:space="preserve">
+    <value>Room type</value>
+  </data>
+  <data name="ListingEditor_Details_Furnishing" xml:space="preserve">
+    <value>Furnishing</value>
+  </data>
+  <data name="ListingEditor_Details_Rent" xml:space="preserve">
+    <value>Monthly rent (₫)</value>
+  </data>
+  <data name="ListingEditor_Details_RentPlaceholder" xml:space="preserve">
+    <value>e.g. 2,500,000</value>
+  </data>
+  <data name="ListingEditor_Details_Deposit" xml:space="preserve">
+    <value>Deposit (₫)</value>
+  </data>
+  <data name="ListingEditor_Details_DepositPlaceholder" xml:space="preserve">
+    <value>0 if no deposit</value>
+  </data>
+  <data name="ListingEditor_Details_Area" xml:space="preserve">
+    <value>Area (m²)</value>
+  </data>
+  <data name="ListingEditor_Details_AreaPlaceholder" xml:space="preserve">
+    <value>e.g. 25</value>
+  </data>
+  <data name="ListingEditor_Details_Occupants" xml:space="preserve">
+    <value>Maximum occupants</value>
+  </data>
+  <data name="ListingEditor_Details_OccupantsUnlimited" xml:space="preserve">
+    <value>Unlimited</value>
+  </data>
+  <data name="ListingEditor_Details_AvailableFrom" xml:space="preserve">
+    <value>Available from</value>
+  </data>
+  <data name="ListingEditor_Details_AvailableFromNone" xml:space="preserve">
+    <value>Not set</value>
+  </data>
+  <data name="ListingEditor_Details_ClearDate" xml:space="preserve">
+    <value>Clear date</value>
+  </data>
+  <data name="ListingEditor_Details_Description" xml:space="preserve">
+    <value>Description (optional)</value>
+  </data>
+  <data name="ListingEditor_Details_DescriptionPlaceholder" xml:space="preserve">
+    <value>Describe the room, the neighbourhood and anything a student should know.</value>
+  </data>
+  <data name="ListingEditor_Location_Address" xml:space="preserve">
+    <value>Address line</value>
+  </data>
+  <data name="ListingEditor_Location_AddressPlaceholder" xml:space="preserve">
+    <value>House number and street</value>
+  </data>
+  <data name="ListingEditor_Location_Ward" xml:space="preserve">
+    <value>Ward</value>
+  </data>
+  <data name="ListingEditor_Location_WardPlaceholder" xml:space="preserve">
+    <value>e.g. Tân Thịnh</value>
+  </data>
+  <data name="ListingEditor_Location_District" xml:space="preserve">
+    <value>District / city</value>
+  </data>
+  <data name="ListingEditor_Location_DistrictPlaceholder" xml:space="preserve">
+    <value>TP. Thái Nguyên</value>
+  </data>
+  <data name="ListingEditor_Location_PinHint" xml:space="preserve">
+    <value>Tap the map or drag the pin to your house.</value>
+  </data>
+  <data name="ListingEditor_Location_PlacePinAtCenter" xml:space="preserve">
+    <value>Place pin at map centre</value>
+  </data>
+  <data name="ListingEditor_Location_ConfirmPin" xml:space="preserve">
+    <value>Confirm pin</value>
+  </data>
+  <data name="ListingEditor_Location_PinConfirmed" xml:space="preserve">
+    <value>Pin confirmed</value>
+  </data>
+  <data name="ListingEditor_Location_DistanceToCampus" xml:space="preserve">
+    <value>{0} to {1}</value>
+  </data>
+  <data name="ListingEditor_Location_DistanceHint" xml:space="preserve">
+    <value>The pin and address are shown on your listing page.</value>
+  </data>
+  <data name="ListingEditor_Amenities_Title" xml:space="preserve">
+    <value>Amenities</value>
+  </data>
+  <data name="ListingEditor_Amenities_Hint" xml:space="preserve">
+    <value>Select everything the room offers.</value>
+  </data>
+  <data name="ListingEditor_Amenities_HouseRulesNote" xml:space="preserve">
+    <value>House rules can be added later from My listings.</value>
+  </data>
+  <data name="ListingEditor_Safety_Title" xml:space="preserve">
+    <value>Safety (declared by you)</value>
+  </data>
+  <data name="ListingEditor_Safety_Hint" xml:space="preserve">
+    <value>Only tick what is really there; our team may check later.</value>
+  </data>
+  <data name="ListingEditor_Costs_Title" xml:space="preserve">
+    <value>Monthly costs</value>
+  </data>
+  <data name="ListingEditor_Costs_Electricity" xml:space="preserve">
+    <value>Electricity (₫/kWh)</value>
+  </data>
+  <data name="ListingEditor_Costs_Water" xml:space="preserve">
+    <value>Water (₫)</value>
+  </data>
+  <data name="ListingEditor_Costs_WaterUnit" xml:space="preserve">
+    <value>Water unit</value>
+  </data>
+  <data name="ListingEditor_Costs_Internet" xml:space="preserve">
+    <value>Internet (₫/month)</value>
+  </data>
+  <data name="ListingEditor_Costs_Parking" xml:space="preserve">
+    <value>Parking (₫/month)</value>
+  </data>
+  <data name="ListingEditor_Costs_OtherFees" xml:space="preserve">
+    <value>Other fees note</value>
+  </data>
+  <data name="ListingEditor_Costs_OtherFeesPlaceholder" xml:space="preserve">
+    <value>e.g. cleaning 50,000 ₫/month</value>
+  </data>
+  <data name="ListingEditor_Costs_EstimatedTotal" xml:space="preserve">
+    <value>Estimated monthly total (est.)</value>
+  </data>
+  <data name="ListingEditor_Costs_EstimatedHint" xml:space="preserve">
+    <value>Estimate: 100 kWh electricity, 4 m³ water (or 1 person).</value>
+  </data>
+  <data name="WaterPriceUnit_PerCubicMeter" xml:space="preserve">
+    <value>Per m³</value>
+  </data>
+  <data name="WaterPriceUnit_PerPerson" xml:space="preserve">
+    <value>Per person</value>
+  </data>
+  <data name="WaterPriceUnit_Included" xml:space="preserve">
+    <value>Included in rent</value>
+  </data>
+  <data name="ListingEditor_Review_Title" xml:space="preserve">
+    <value>Review your listing</value>
+  </data>
+  <data name="ListingEditor_Review_Photos" xml:space="preserve">
+    <value>Photos</value>
+  </data>
+  <data name="ListingEditor_Review_Details" xml:space="preserve">
+    <value>Details</value>
+  </data>
+  <data name="ListingEditor_Review_Location" xml:space="preserve">
+    <value>Location</value>
+  </data>
+  <data name="ListingEditor_Review_Amenities" xml:space="preserve">
+    <value>Amenities, costs &amp; safety</value>
+  </data>
+  <data name="ListingEditor_Review_PhotoSummary" xml:space="preserve">
+    <value>{0} standard photos, {1} photos 360°</value>
+  </data>
+  <data name="ListingEditor_Review_SubmitHint" xml:space="preserve">
+    <value>Your listing is sent for review and is usually approved within 24 hours.</value>
+  </data>
+  <data name="ListingEditor_Review_StatusPending" xml:space="preserve">
+    <value>Will be sent for review</value>
+  </data>
+  <data name="ListingEditor_Success_Title" xml:space="preserve">
+    <value>Listing submitted for review</value>
+  </data>
+  <data name="ListingEditor_Success_Message" xml:space="preserve">
+    <value>Your listing is pending review (usually under 24 hours). It will appear in My listings.</value>
+  </data>
+  <data name="ListingEditor_Access_SignInRequired" xml:space="preserve">
+    <value>Sign in to post a listing.</value>
+  </data>
+  <data name="ListingEditor_Access_RoleForbidden" xml:space="preserve">
+    <value>Only landlord accounts can post listings.</value>
+  </data>
+  <data name="ListingEditor_Access_UnverifiedTitle" xml:space="preserve">
+    <value>Your account is awaiting verification</value>
+  </data>
+  <data name="ListingEditor_Access_UnverifiedMessage" xml:space="preserve">
+    <value>You can prepare the form, but uploading and submitting unlock after our team verifies your account.</value>
+  </data>
+  <data name="ListingEditor_Access_Checking" xml:space="preserve">
+    <value>Checking your account…</value>
+  </data>
+  <data name="ListingEditor_Draft_RestoreTitle" xml:space="preserve">
+    <value>Resume your draft?</value>
+  </data>
+  <data name="ListingEditor_Draft_RestoreMessage" xml:space="preserve">
+    <value>We saved what you were working on.</value>
+  </data>
+  <data name="ListingEditor_Draft_Restore" xml:space="preserve">
+    <value>Restore</value>
+  </data>
+  <data name="ListingEditor_Draft_Discard" xml:space="preserve">
+    <value>Discard</value>
+  </data>
+  <data name="ListingEditor_Err_Title" xml:space="preserve">
+    <value>Title must be 10 to 100 characters.</value>
+  </data>
+  <data name="ListingEditor_Err_RoomType" xml:space="preserve">
+    <value>Choose a room type.</value>
+  </data>
+  <data name="ListingEditor_Err_Rent" xml:space="preserve">
+    <value>Monthly rent must be from 100,000 ₫ to 50,000,000 ₫.</value>
+  </data>
+  <data name="ListingEditor_Err_Deposit" xml:space="preserve">
+    <value>Deposit must be between 0 and 3 months of rent.</value>
+  </data>
+  <data name="ListingEditor_Err_Area" xml:space="preserve">
+    <value>Area must be from 5 to 200 m².</value>
+  </data>
+  <data name="ListingEditor_Err_Occupants" xml:space="preserve">
+    <value>Maximum occupants must be from 1 to 10.</value>
+  </data>
+  <data name="ListingEditor_Err_Description" xml:space="preserve">
+    <value>Description must be 2,000 characters or fewer.</value>
+  </data>
+  <data name="ListingEditor_Err_Address" xml:space="preserve">
+    <value>Enter the address (up to 200 characters).</value>
+  </data>
+  <data name="ListingEditor_Err_Ward" xml:space="preserve">
+    <value>Enter the ward (up to 100 characters).</value>
+  </data>
+  <data name="ListingEditor_Err_District" xml:space="preserve">
+    <value>Enter the district (up to 100 characters).</value>
+  </data>
+  <data name="ListingEditor_Err_PinMissing" xml:space="preserve">
+    <value>Place and confirm the pin on the map.</value>
+  </data>
+  <data name="ListingEditor_Err_PinOutside" xml:space="preserve">
+    <value>The pin must be inside Thái Nguyên province.</value>
+  </data>
+  <data name="ListingEditor_Err_PhotosMin" xml:space="preserve">
+    <value>Add at least 3 standard photos.</value>
+  </data>
+  <data name="ListingEditor_Err_PhotosMax" xml:space="preserve">
+    <value>You can add up to 20 standard photos and 3 photos 360°.</value>
+  </data>
+  <data name="ListingEditor_Err_PanoramaRatio" xml:space="preserve">
+    <value>A 360° photo must have a 2:1 aspect ratio.</value>
+  </data>
+  <data name="ListingEditor_Err_PhotoTooLarge" xml:space="preserve">
+    <value>Each photo must be 10 MB or smaller.</value>
+  </data>
+  <data name="ListingEditor_Err_PhotoType" xml:space="preserve">
+    <value>Only JPEG or PNG photos are accepted.</value>
+  </data>
+  <data name="ListingEditor_Err_PhotoPixels" xml:space="preserve">
+    <value>The photo resolution is too large.</value>
+  </data>
+  <data name="ListingEditor_Err_PhotoEmpty" xml:space="preserve">
+    <value>This file is empty or unreadable.</value>
+  </data>
+  <data name="ListingEditor_Err_Cover" xml:space="preserve">
+    <value>The cover must be a standard photo.</value>
+  </data>
+  <data name="ListingEditor_Err_PhotoDuplicate" xml:space="preserve">
+    <value>The same photo was added twice.</value>
+  </data>
+  <data name="ListingEditor_Err_UploadsPending" xml:space="preserve">
+    <value>Wait until every photo finishes uploading.</value>
+  </data>
+  <data name="ListingEditor_Err_UploadFailed" xml:space="preserve">
+    <value>Some photos failed to upload. Retry or remove them.</value>
+  </data>
+  <data name="ListingEditor_Err_UploadExpired" xml:space="preserve">
+    <value>Some uploads expired. Please upload those photos again.</value>
+  </data>
+  <data name="ListingEditor_Err_Electricity" xml:space="preserve">
+    <value>Electricity price must be from 0 to 10,000 ₫/kWh.</value>
+  </data>
+  <data name="ListingEditor_Err_Water" xml:space="preserve">
+    <value>Water price cannot be negative.</value>
+  </data>
+  <data name="ListingEditor_Err_WaterUnit" xml:space="preserve">
+    <value>Choose how water is charged.</value>
+  </data>
+  <data name="ListingEditor_Err_InternetFee" xml:space="preserve">
+    <value>Internet fee cannot be negative.</value>
+  </data>
+  <data name="ListingEditor_Err_ParkingFee" xml:space="preserve">
+    <value>Parking fee cannot be negative.</value>
+  </data>
+  <data name="ListingEditor_Err_OtherFees" xml:space="preserve">
+    <value>Other fees note must be 200 characters or fewer.</value>
+  </data>
+  <data name="ListingEditor_Err_Network" xml:space="preserve">
+    <value>No internet connection. Your draft is safe; please try again.</value>
+  </data>
+  <data name="ListingEditor_Err_SessionExpired" xml:space="preserve">
+    <value>Your session expired. Your draft is safe – sign in again to submit.</value>
+  </data>
+  <data name="ListingEditor_Err_SubmitFailed" xml:space="preserve">
+    <value>Could not submit the listing. Please try again.</value>
+  </data>
+  <data name="Error_FILE_TOO_LARGE" xml:space="preserve">
+    <value>The file is larger than 10 MB.</value>
+  </data>
+  <data name="Error_UNSUPPORTED_MEDIA_TYPE" xml:space="preserve">
+    <value>Only JPEG or PNG photos are accepted.</value>
+  </data>
+  <data name="ListingEditor_PostButton" xml:space="preserve">
+    <value>+ Post listing</value>
+  </data>
+  <data name="ListingEditor_PinLabel" xml:space="preserve">
+    <value>Drag to your house</value>
+  </data>
+  <data name="Chat_NoMessagesYet" xml:space="preserve">
+    <value>No messages yet</value>
+  </data>
+  <data name="Chat_ItemA11y" xml:space="preserve">
+    <value>{0}, {1}. {2}</value>
+  </data>
+  <data name="Chat_ItemA11yUnread" xml:space="preserve">
+    <value>{0}, {1}. {2}. {3} unread messages</value>
+  </data>
+  <data name="Chat_Status_Sending" xml:space="preserve">
+    <value>Sending</value>
+  </data>
+  <data name="Chat_Status_Sent" xml:space="preserve">
+    <value>Sent</value>
+  </data>
+  <data name="Chat_Status_Read" xml:space="preserve">
+    <value>Read</value>
+  </data>
+  <data name="Chat_Status_NotSent" xml:space="preserve">
+    <value>Not sent · Retry</value>
+  </data>
+  <data name="Chat_A11y_Mine" xml:space="preserve">
+    <value>You: {0}. {1}</value>
+  </data>
+  <data name="Chat_A11y_Other" xml:space="preserve">
+    <value>{0}. {1}</value>
+  </data>
+  <data name="Chat_Composer_Hint" xml:space="preserve">
+    <value>Write a message</value>
+  </data>
+  <data name="Chat_Send" xml:space="preserve">
+    <value>Send</value>
+  </data>
+  <data name="Chat_Back" xml:space="preserve">
+    <value>Back</value>
+  </data>
+  <data name="Chat_Role_Landlord" xml:space="preserve">
+    <value>Verified landlord</value>
+  </data>
+  <data name="Chat_Role_Student" xml:space="preserve">
+    <value>Student</value>
+  </data>
+  <data name="Chat_ViewRoom" xml:space="preserve">
+    <value>View</value>
+  </data>
+  <data name="Chat_RoomSubtitle" xml:space="preserve">
+    <value>{0} · {1}</value>
+  </data>
+  <data name="Chat_CannotSend" xml:space="preserve">
+    <value>This room is no longer taking new messages. You can still read the conversation.</value>
+  </data>
+  <data name="Chat_LoadOlderFailed" xml:space="preserve">
+    <value>Couldn't load older messages</value>
+  </data>
+  <data name="Chat_Empty_Title" xml:space="preserve">
+    <value>Start the conversation</value>
+  </data>
+  <data name="Chat_Empty_Message" xml:space="preserve">
+    <value>Ask about the room, the price or a time to visit.</value>
+  </data>
+  <data name="Chat_LoadMoreError" xml:space="preserve">
+    <value>Couldn't load more conversations</value>
   </data>
 </root>

@@ -2,16 +2,28 @@ using System.Collections.ObjectModel;
 using System.ComponentModel;
 using System.Globalization;
 using System.Net;
+using System.Text.Json;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using Fonts;
+using Microsoft.Extensions.Logging;
 using RoomToRentRadar.Client.Adapters.Abstractions;
+using RoomToRentRadar.Client.Adapters.Abstractions.Rooms;
+using RoomToRentRadar.Client.Adapters.Http;
+using RoomToRentRadar.Converters;
 using RoomToRentRadar.Domain.Enums;
+using RoomToRentRadar.Domain.Services;
+using RoomToRentRadar.PageModels.Base;
 using RoomToRentRadar.Pages.Controls.RoomDetail.Models;
 using RoomToRentRadar.Ports.Contracts.Common;
 using RoomToRentRadar.Ports.Contracts.Responses.Photos;
 using RoomToRentRadar.Ports.Contracts.Responses.Rooms;
 using RoomToRentRadar.Resources.Strings;
+using RoomToRentRadar.Services.Compare.Core;
+using RoomToRentRadar.Services.Device.Core;
+using RoomToRentRadar.Services.Favourites.Core;
+using RoomToRentRadar.Services.Navigation.Core;
+using RoomToRentRadar.Services.Search.Core;
 
 namespace RoomToRentRadar.PageModels;
 
@@ -25,13 +37,28 @@ namespace RoomToRentRadar.PageModels;
 #endif
 public partial class RoomDetailPageModel : ObservableObject, IDisposable
 {
-    private readonly IRoomGateway _roomGateway;
+    private const int RelativeDateLimitDays = 7;
+
+    private readonly IRoomDetailGateway _roomDetailGateway;
+    private readonly IRoomTravelTimesGateway _roomTravelTimesGateway;
     private readonly ISessionStore _sessionStore;
+    private readonly INavigationService _navigation;
+    private readonly IDeviceActions _deviceActions;
+    private readonly IHouseRulesAcknowledgement _houseRulesAcknowledgement;
     private readonly IFavouriteGateway? _favouriteGateway;
+    private readonly IFavouriteCoordinator? _favouriteCoordinator;
+    private readonly ICompareTrayService? _compareTrayService;
+    private readonly ISearchCriteriaStore? _searchCriteriaStore;
+    private readonly ICachedRoomReader? _cachedRoomReader;
+    private readonly ILogger<RoomDetailPageModel>? _logger;
     private readonly PropertyChangedEventHandler _cultureChangedHandler;
+    private Exception? _lastRefreshException;
     private bool _disposed;
+    private bool _isNavigatingToReport;
 
     private readonly List<AmenityDisplayItem> _allAmenities = [];
+    private string _effectiveCampusId = "ICTU";
+    private TravelTimesDto? _lastTravelTimes;
 
     #region Query & Navigation Properties
 
@@ -63,16 +90,35 @@ public partial class RoomDetailPageModel : ObservableObject, IDisposable
     public partial string ErrorMessage { get; set; } = string.Empty;
 
     [ObservableProperty]
+    public partial bool IsOffline { get; set; } = false;
+
+    [ObservableProperty]
+    public partial bool HasRefreshError { get; set; } = false;
+
+    [ObservableProperty]
+    public partial string RefreshErrorMessage { get; set; } = string.Empty;
+
+    [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(IsContentVisible))]
     public partial bool IsNotFound { get; set; } = false;
 
     public bool IsContentVisible => !IsLoading && !HasError && !IsNotFound;
 
     [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(ShowUnavailableDebugPreview))]
+    [NotifyPropertyChangedFor(nameof(ShowDescription))]
     public partial bool IsAvailable { get; set; } = true;
 
     [ObservableProperty]
     public partial bool IsUnavailable { get; set; } = false;
+
+#if DEBUG
+    public bool IsDebugMode => true;
+#else
+    public bool IsDebugMode => false;
+#endif
+
+    public bool ShowUnavailableDebugPreview => IsDebugMode && IsAvailable;
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(IsGuest))]
@@ -82,11 +128,18 @@ public partial class RoomDetailPageModel : ObservableObject, IDisposable
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(FavouriteIconGlyph))]
-    [NotifyPropertyChangedFor(nameof(FavouriteIconColor))]
     public partial bool IsFavourite { get; set; } = false;
 
     public string FavouriteIconGlyph => FluentUI.heart_24_regular;
-    public string FavouriteIconColor => IsFavourite ? "#DC2626" : "#1E293B";
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(CompareButtonDescription))]
+    public partial bool IsInCompare { get; set; } = false;
+
+    public string CompareButtonDescription => string.Format(
+        AppResources.Culture ?? CultureInfo.CurrentCulture,
+        AppResources.GetString(IsInCompare ? "Card_RemoveCompareDescription" : "Card_CompareDescription"),
+        Room?.Title ?? Title);
 
     [ObservableProperty]
     public partial RoomDetailDto? Room { get; set; }
@@ -96,7 +149,28 @@ public partial class RoomDetailPageModel : ObservableObject, IDisposable
     #region Hero Gallery Properties
 
     [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(CurrentPhotoIndexZeroBased))]
     public partial int CurrentPhotoIndex { get; set; } = 1;
+
+    public int CurrentPhotoIndexZeroBased
+    {
+        get => Math.Max(0, CurrentPhotoIndex - 1);
+        set
+        {
+            int oneBased = Photos.Count == 0
+                ? 1
+                : Math.Clamp(value + 1, 1, Photos.Count);
+            if (CurrentPhotoIndex != oneBased)
+            {
+                CurrentPhotoIndex = oneBased;
+            }
+        }
+    }
+
+    partial void OnCurrentPhotoIndexChanged(int value)
+    {
+        PhotoCounterText = $"{value} / {TotalPhotosCount}";
+    }
 
     [ObservableProperty]
     public partial int TotalPhotosCount { get; set; } = 1;
@@ -126,6 +200,15 @@ public partial class RoomDetailPageModel : ObservableObject, IDisposable
     public partial string Title { get; set; } = string.Empty;
 
     [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(HasDescription))]
+    [NotifyPropertyChangedFor(nameof(ShowDescription))]
+    public partial string Description { get; set; } = string.Empty;
+
+    public bool HasDescription => !string.IsNullOrWhiteSpace(Description);
+
+    public bool ShowDescription => IsAvailable && HasDescription;
+
+    [ObservableProperty]
     public partial string PriceFormatted { get; set; } = string.Empty;
 
     [ObservableProperty]
@@ -152,6 +235,8 @@ public partial class RoomDetailPageModel : ObservableObject, IDisposable
 
     public ObservableCollection<KeyFactItem> KeyFacts { get; } = [];
 
+    public ObservableCollection<KeyFactRowItem> KeyFactRows { get; } = [];
+
     public ObservableCollection<CostRowItem> CostBreakdownRows { get; } = [];
 
     [ObservableProperty]
@@ -160,11 +245,19 @@ public partial class RoomDetailPageModel : ObservableObject, IDisposable
     [ObservableProperty]
     public partial string EstimateNoteFormatted { get; set; } = string.Empty;
 
+    [ObservableProperty]
+    public partial string OtherFeesNoteFormatted { get; set; } = string.Empty;
+
+    [ObservableProperty]
+    public partial bool HasOtherFeesNote { get; set; }
+
     #endregion
 
     #region Amenities Properties
 
     public ObservableCollection<AmenityDisplayItem> AmenitiesDisplayList { get; } = [];
+
+    public ObservableCollection<AmenityRowItem> AmenityRows { get; } = [];
 
     [ObservableProperty]
     public partial bool IsAllAmenitiesExpanded { get; set; } = false;
@@ -181,6 +274,9 @@ public partial class RoomDetailPageModel : ObservableObject, IDisposable
 
     [ObservableProperty]
     public partial string SafetyScoreFormatted { get; set; } = string.Empty;
+
+    [ObservableProperty]
+    public partial bool IsSafetyVerified { get; set; } = false;
 
     public ObservableCollection<SafetyCheckItem> SafetyChecklist { get; } = [];
 
@@ -240,10 +336,20 @@ public partial class RoomDetailPageModel : ObservableObject, IDisposable
     public partial string? LandlordZaloUrl { get; set; }
 
     [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(HasPhoneOrZalo))]
     public partial bool CanCall { get; set; } = false;
 
     [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(HasPhoneOrZalo))]
     public partial bool CanZalo { get; set; } = false;
+
+    public bool HasPhoneOrZalo => CanCall || CanZalo;
+
+    [ObservableProperty]
+    public partial bool IsHouseRulesSheetOpen { get; set; }
+
+    [ObservableProperty]
+    public partial HouseRulesSheetModel? HouseRulesSheet { get; set; }
 
     #endregion
 
@@ -251,6 +357,9 @@ public partial class RoomDetailPageModel : ObservableObject, IDisposable
 
     [ObservableProperty]
     public partial string UnavailableBannerText { get; set; } = string.Empty;
+
+    [ObservableProperty]
+    public partial string UnavailableSummaryFormatted { get; set; } = string.Empty;
 
     [ObservableProperty]
     public partial string ContactDisabledText { get; set; } = string.Empty;
@@ -263,13 +372,43 @@ public partial class RoomDetailPageModel : ObservableObject, IDisposable
     #endregion
 
     public RoomDetailPageModel(
-        IRoomGateway roomGateway,
+        IRoomDetailGateway roomDetailGateway,
+        IRoomTravelTimesGateway roomTravelTimesGateway,
         ISessionStore sessionStore,
-        IFavouriteGateway? favouriteGateway = null)
+        INavigationService navigation,
+        IDeviceActions deviceActions,
+        IHouseRulesAcknowledgement houseRulesAcknowledgement,
+        IFavouriteGateway? favouriteGateway = null,
+        ISearchCriteriaStore? searchCriteriaStore = null,
+        ILogger<RoomDetailPageModel>? logger = null,
+        IFavouriteCoordinator? favouriteCoordinator = null,
+        ICompareTrayService? compareTrayService = null,
+        ICachedRoomReader? cachedRoomReader = null)
     {
-        _roomGateway = roomGateway ?? throw new ArgumentNullException(nameof(roomGateway));
+        _roomDetailGateway = roomDetailGateway ?? throw new ArgumentNullException(nameof(roomDetailGateway));
+        _roomTravelTimesGateway = roomTravelTimesGateway ?? throw new ArgumentNullException(nameof(roomTravelTimesGateway));
         _sessionStore = sessionStore ?? throw new ArgumentNullException(nameof(sessionStore));
+        _navigation = navigation ?? throw new ArgumentNullException(nameof(navigation));
+        _deviceActions = deviceActions ?? throw new ArgumentNullException(nameof(deviceActions));
+        _houseRulesAcknowledgement = houseRulesAcknowledgement ?? throw new ArgumentNullException(nameof(houseRulesAcknowledgement));
         _favouriteGateway = favouriteGateway;
+        _searchCriteriaStore = searchCriteriaStore;
+        _logger = logger;
+        _favouriteCoordinator = favouriteCoordinator;
+        _compareTrayService = compareTrayService;
+        _cachedRoomReader = cachedRoomReader;
+        if (_favouriteCoordinator is not null)
+        {
+            _favouriteCoordinator.FavouriteChanged += OnCoordinatorFavouriteChanged;
+        }
+
+        if (_compareTrayService is not null)
+        {
+            _ = new WeakCompareTraySubscription<RoomDetailPageModel>(
+                this,
+                _compareTrayService,
+                static target => target.SyncCompareState());
+        }
 
         _cultureChangedHandler = (_, _) => OnCultureChanged();
         LocalizedStrings.Instance.PropertyChanged += _cultureChangedHandler;
@@ -278,118 +417,268 @@ public partial class RoomDetailPageModel : ObservableObject, IDisposable
     #region Initialization & Data Loading
 
     [RelayCommand]
-    public async Task InitializeAsync()
+    public Task InitializeAsync() => LoadRoomAsync(showSkeleton: true, showPullSpinner: false);
+
+    [RelayCommand]
+    public Task RefreshAsync() => LoadRoomAsync(showSkeleton: false, showPullSpinner: true);
+
+    private async Task LoadRoomAsync(bool showSkeleton, bool showPullSpinner)
     {
+        IsHouseRulesSheetOpen = false;
+        _favouriteCoordinator?.ClearPendingSignInRoom();
+        if (_compareTrayService is not null)
+        {
+            await _compareTrayService.EnsureLoadedAsync();
+        }
         if (string.IsNullOrWhiteSpace(RoomId))
         {
             IsLoading = false;
+            IsBusy = false;
             IsNotFound = true;
             return;
         }
 
+        var showingSpinner = false;
         try
         {
-            IsLoading = true;
             HasError = false;
             IsNotFound = false;
             ErrorMessage = string.Empty;
+            IsOffline = false;
+            HasRefreshError = false;
+            RefreshErrorMessage = string.Empty;
+            _lastRefreshException = null;
+            _lastTravelTimes = null;
 
-            // Check authentication state for BR-AUTH-07 / BR-CNT-01
+            // Check authentication state for BR-AUTH-07 / BR-CNT-01 and resolve active campus (US09 AC2 / BR-CMP-02)
             IsSignedIn = await _sessionStore.HasValidTokenAsync();
+            _effectiveCampusId = await ResolveEffectiveCampusIdAsync();
+            CampusName = _effectiveCampusId.ToUpperInvariant();
 
-            // Load full room details via IRoomGateway
-            var detail = await _roomGateway.GetRoomDetailAsync(RoomId, CampusId);
-            Room = detail;
-
-            // Populate UI sections
-            PopulateRoomDetails(detail);
-
-            // If room is unavailable, load similar rooms recommendation (AC3 / BR-LST-10)
-            if (IsUnavailable)
+            if (showSkeleton && Room is null && _cachedRoomReader is not null)
             {
-                await LoadSimilarRoomsAsync();
+                var cached = await _cachedRoomReader.PeekRoomDetailAsync(RoomId, _effectiveCampusId);
+                if (cached is not null)
+                {
+                    Room = cached;
+                    // Cache must never overwrite live favourite state held by FavouriteCoordinator (AC-10).
+                    PopulateRoomDetails(cached, trackFavourite: false);
+                    IsLoading = false;
+                    IsBusy = false;
+                }
             }
 
-            // Load travel times estimates (US09 integration)
-            await LoadTravelTimesAsync();
+            if (Room is null && showSkeleton)
+            {
+                IsLoading = true;
+            }
+            else if (showPullSpinner)
+            {
+                IsBusy = true;
+                showingSpinner = true;
+            }
+
+            // Load full room details via IRoomDetailGateway
+            var detail = await _roomDetailGateway.GetRoomDetailAsync(RoomId, _effectiveCampusId);
+            var previousRoom = Room;
+            var hadDisplayedRoom = previousRoom is not null;
+            var previousPhotoIndex = CurrentPhotoIndex;
+            var previousAmenitiesExpanded = IsAllAmenitiesExpanded;
+
+            _favouriteCoordinator?.TrackRoomState(detail.Id, detail.IsFavourite);
+
+            if (hadDisplayedRoom && AreDetailsEquivalent(previousRoom!, detail))
+            {
+                Room = detail;
+                IsFavourite = _favouriteCoordinator?.IsFavourite(detail.Id) ?? detail.IsFavourite;
+            }
+            else
+            {
+                Room = detail;
+                PopulateRoomDetails(detail, trackFavourite: false);
+                if (hadDisplayedRoom)
+                {
+                    CurrentPhotoIndex = Photos.Count == 0
+                        ? 1
+                        : Math.Clamp(previousPhotoIndex, 1, Photos.Count);
+                    if (previousAmenitiesExpanded && !IsAllAmenitiesExpanded && HasMoreAmenities)
+                    {
+                        ToggleAllAmenities();
+                    }
+                }
+            }
+
+            // Load similar rooms (if unavailable) and travel times estimates (US09) concurrently
+            if (IsUnavailable)
+            {
+                await Task.WhenAll(
+                    LoadSimilarRoomsAsync(_effectiveCampusId),
+                    LoadTravelTimesAsync(_effectiveCampusId));
+            }
+            else
+            {
+                await LoadTravelTimesAsync(_effectiveCampusId);
+            }
         }
         catch (ApiException apiEx) when (apiEx.StatusCode == HttpStatusCode.NotFound || apiEx.ErrorCode == ProblemCodes.RoomNotFound)
         {
+            Room = null;
+            IsOffline = false;
+            HasRefreshError = false;
+            RefreshErrorMessage = string.Empty;
+            HasError = false;
             IsNotFound = true;
             ErrorMessage = AppResources.GetString("RoomDetail_NotFoundMessage");
         }
         catch (Exception ex)
         {
-            HasError = true;
-            ErrorMessage = !string.IsNullOrWhiteSpace(ex.Message) ? ex.Message : AppResources.GetString("RoomDetail_NotFoundMessage");
+            _lastRefreshException = ex;
+            if (Room is not null)
+            {
+                HasError = false;
+                if (ex is ApiException { IsNetworkError: true })
+                {
+                    IsOffline = true;
+                    HasRefreshError = false;
+                    RefreshErrorMessage = string.Empty;
+                    if (_lastTravelTimes is null)
+                    {
+                        ApplyTravelTimes(null);
+                    }
+                }
+                else
+                {
+                    IsOffline = false;
+                    HasRefreshError = true;
+                    RefreshErrorMessage = ErrorMessageMapper.Map(ex, null);
+                }
+            }
+            else
+            {
+                IsOffline = false;
+                HasRefreshError = false;
+                HasError = true;
+                ErrorMessage = ErrorMessageMapper.Map(ex, null);
+            }
         }
         finally
         {
             IsLoading = false;
+            if (showingSpinner)
+            {
+                IsBusy = false;
+            }
         }
     }
 
-    [RelayCommand]
-    public async Task RefreshAsync()
+    private static bool AreDetailsEquivalent(RoomDetailDto current, RoomDetailDto incoming)
     {
-        await InitializeAsync();
+        var currentJson = JsonSerializer.Serialize(current with { IsFavourite = false }, ApiResponseReader.JsonOptions);
+        var incomingJson = JsonSerializer.Serialize(incoming with { IsFavourite = false }, ApiResponseReader.JsonOptions);
+        return string.Equals(currentJson, incomingJson, StringComparison.Ordinal);
     }
 
-    private void PopulateRoomDetails(RoomDetailDto detail)
+    private void PopulateRoomDetails(RoomDetailDto detail, bool trackFavourite = true)
     {
         Title = detail.Title;
-        IsFavourite = detail.IsFavourite;
+        Description = detail.Description?.Trim() ?? string.Empty;
+        if (_favouriteCoordinator is not null)
+        {
+            if (trackFavourite)
+            {
+                _favouriteCoordinator.TrackRoomState(detail.Id, detail.IsFavourite);
+            }
+
+            IsFavourite = _favouriteCoordinator.IsFavourite(detail.Id);
+        }
+        else
+        {
+            IsFavourite = detail.IsFavourite;
+        }
+        IsInCompare = _compareTrayService?.Contains(detail.Id) ?? false;
+        OnPropertyChanged(nameof(CompareButtonDescription));
         Latitude = detail.Location.Latitude;
         Longitude = detail.Location.Longitude;
 
         // Availability state mapping (BR-LST-04a)
         IsAvailable = detail.Status == ListingStatus.Available;
         IsUnavailable = detail.Status is ListingStatus.Rented or ListingStatus.Unpublished;
+        if (!IsUnavailable)
+        {
+            SimilarRooms.Clear();
+            HasSimilarRooms = false;
+        }
 
-        // Pricing formatting
-        PriceFormatted = $"{detail.MonthlyRentVnd:N0} đ";
+        // Pricing formatting: the header matches the room card; the cost table below keeps full amounts (ui-ux-spec §6)
+        var culture = CultureInfo.CurrentCulture;
+        PriceFormatted = CultureFormatting.FormatCompactMoney(detail.MonthlyRentVnd, culture);
         PeriodFormatted = AppResources.GetString("RoomDetail_PerMonth");
-        PriceShortFormatted = $"{FormatShortMoney(detail.MonthlyRentVnd)}/mo";
+        PriceShortFormatted = CultureFormatting.FormatMonthlyPrice(detail.MonthlyRentVnd, culture);
+        UnavailableSummaryFormatted = $"{PriceShortFormatted} · {CultureFormatting.FormatArea(detail.AreaM2, culture)} · {RoomDetailSectionMapper.FormatRoomType(detail.RoomType)}";
 
         int depositMonths = detail.MonthlyRentVnd > 0 ? (int)Math.Round((double)detail.DepositVnd / detail.MonthlyRentVnd) : 1;
         string monthWord = depositMonths <= 1
             ? AppResources.GetString("RoomDetail_DepositMonth")
             : AppResources.GetString("RoomDetail_DepositMonths");
-        string depositPeriod = string.Format(monthWord, depositMonths);
-        DepositFormatted = string.Format(AppResources.GetString("RoomDetail_Deposit"), $"{detail.DepositVnd:N0} đ", depositPeriod);
-        DepositShortFormatted = string.Format(AppResources.GetString("RoomDetail_DepositShort"), FormatShortMoney(detail.DepositVnd));
+        string depositPeriod = string.Format(CultureInfo.CurrentCulture, monthWord, depositMonths);
+        var deposit = CultureFormatting.FormatDepositMoney(detail.DepositVnd, culture);
+        DepositFormatted = string.Format(culture, AppResources.GetString("RoomDetail_Deposit"), deposit, depositPeriod);
+        DepositShortFormatted = string.Format(culture, AppResources.GetString("RoomDetail_DepositShort"), deposit);
 
         // Status badge & relative updated text
-        StatusBadgeText = detail.IsVerified && IsAvailable
-            ? AppResources.GetString("RoomDetail_VerifiedAvailable")
-            : (IsAvailable ? AppResources.GetString("RoomDetail_StatusAvailable") : AppResources.GetString("RoomDetail_StatusRented"));
+        StatusBadgeText = detail.Status switch
+        {
+            ListingStatus.Available when detail.IsVerified => AppResources.GetString("RoomDetail_VerifiedAvailable"),
+            ListingStatus.Available => AppResources.GetString("RoomDetail_StatusAvailable"),
+            ListingStatus.Rented => AppResources.GetString("RoomDetail_StatusRented"),
+            ListingStatus.Unpublished => AppResources.GetString("RoomDetail_StatusUnpublished"),
+            _ => AppResources.GetString("RoomDetail_StatusRented")
+        };
 
-        int daysAgo = Math.Max(0, (DateTime.UtcNow.Date - detail.LastUpdatedAtUtc.Date).Days);
-        UpdatedAgoText = daysAgo == 0
-            ? AppResources.GetString("RoomDetail_UpdatedToday")
-            : (daysAgo == 1
-                ? AppResources.GetString("RoomDetail_UpdatedYesterday")
-                : string.Format(AppResources.GetString("RoomDetail_UpdatedDaysAgo"), daysAgo));
+        var today = DateOnly.FromDateTime(DateTime.UtcNow);
+        int daysAgo = Math.Max(0, today.DayNumber - DateOnly.FromDateTime(detail.LastUpdatedAtUtc).DayNumber);
+        // ui-ux-spec §6: relative for up to seven days, a date after that.
+        var updatedOn = daysAgo > RelativeDateLimitDays
+            ? CultureFormatting.FormatDate(detail.LastUpdatedAtUtc, culture, today)
+            : null;
+        UpdatedAgoText = daysAgo switch
+        {
+            0 => AppResources.GetString("RoomDetail_UpdatedToday"),
+            1 => AppResources.GetString("RoomDetail_UpdatedYesterday"),
+            _ when updatedOn is not null => string.Format(culture, AppResources.GetString("RoomDetail_UpdatedOn"), updatedOn),
+            _ => string.Format(culture, AppResources.GetString("RoomDetail_UpdatedDaysAgo"), daysAgo)
+        };
 
-        // Unavailable banner text (Image 4)
-        UnavailableBannerText = string.Format(AppResources.GetString("RoomDetail_UnavailableBanner"), daysAgo == 0 ? AppResources.GetString("RoomDetail_UpdatedToday").ToLowerInvariant() : $"{daysAgo} days ago");
+        // Unavailable banner text (SCR-ROOM-01-UNAVAILABLE)
+        string relativeTime = daysAgo switch
+        {
+            0 => AppResources.GetString("RoomDetail_RelativeToday"),
+            1 => AppResources.GetString("RoomDetail_RelativeYesterday"),
+            _ when updatedOn is not null => string.Format(culture, AppResources.GetString("RoomDetail_RelativeOnDate"), updatedOn),
+            _ => string.Format(culture, AppResources.GetString("RoomDetail_RelativeDaysAgo"), daysAgo)
+        };
+        UnavailableBannerText = detail.Status == ListingStatus.Unpublished
+            ? AppResources.GetString("RoomDetail_UnavailableBannerGeneral")
+            : string.Format(AppResources.GetString("RoomDetail_UnavailableBanner"), relativeTime);
         ContactDisabledText = AppResources.GetString("RoomDetail_ContactDisabled");
 
-        // Photos gallery setup
+        // Photos gallery setup (sorted by SortOrder so carousel starts on cover)
         Photos.Clear();
-        foreach (var photo in detail.Photos)
+        var orderedPhotos = detail.Photos.OrderBy(p => p.SortOrder).ToList();
+        foreach (var photo in orderedPhotos)
         {
             Photos.Add(photo);
         }
-        TotalPhotosCount = Math.Max(1, detail.Photos.Count);
+        TotalPhotosCount = Math.Max(1, orderedPhotos.Count);
         CurrentPhotoIndex = 1;
         PhotoCounterText = $"{CurrentPhotoIndex} / {TotalPhotosCount}";
-        HasPhotos = detail.Photos.Count > 0;
-        HeroCoverUrl = detail.Photos.OrderBy(p => p.SortOrder).FirstOrDefault()?.OriginalUrl
-            ?? detail.Photos.OrderBy(p => p.SortOrder).FirstOrDefault()?.MediumUrl
-            ?? detail.Photos.FirstOrDefault()?.OriginalUrl
-            ?? detail.Photos.FirstOrDefault()?.MediumUrl;
-        Is360Available = detail.Photos.Any(p => p.Kind == PhotoKind.Panorama);
+        HasPhotos = orderedPhotos.Count > 0;
+        HeroCoverUrl = orderedPhotos.FirstOrDefault()?.OriginalUrl
+            ?? orderedPhotos.FirstOrDefault()?.MediumUrl;
+        Is360Available = orderedPhotos.Any(p => p.Kind == PhotoKind.Panorama);
+
+        // Resolve campus label before building Key Facts and Commute sections (BR-CMP-02)
+        CampusName = NormalizeCampusName(_effectiveCampusId);
 
         // Key Facts Grid (2x3)
         PopulateKeyFacts(detail);
@@ -408,9 +697,7 @@ public partial class RoomDetailPageModel : ObservableObject, IDisposable
 
         // Address & Commute
         AddressFormatted = $"{detail.Address.AddressLine}, {detail.Address.Ward}, {detail.Address.District}";
-        CampusName = !string.IsNullOrWhiteSpace(CampusId) ? CampusId : "ICTU";
-        CommuteHeaderFormatted = string.Format(AppResources.GetString("RoomDetail_GettingToCampus"), CampusName, detail.DistanceKm.ToString("0.0", CultureInfo.InvariantCulture));
-        StraightLineNotice = string.Format(AppResources.GetString("RoomDetail_StraightLineNotice"), detail.DistanceKm.ToString("0.0", CultureInfo.InvariantCulture), CampusName);
+        UpdateCommuteNotices(detail.DistanceKm);
 
         // Landlord contact block
         PopulateLandlord(detail.Landlord);
@@ -419,109 +706,40 @@ public partial class RoomDetailPageModel : ObservableObject, IDisposable
     private void PopulateKeyFacts(RoomDetailDto detail)
     {
         KeyFacts.Clear();
-
-        // 1. Area
-        KeyFacts.Add(new KeyFactItem(
-            FluentUI.ruler_24_regular,
-            AppResources.GetString("RoomDetail_Area"),
-            $"{detail.AreaM2:0.#} m²"));
-
-        // 2. Room Type
-        string roomTypeString = detail.RoomType switch
+        foreach (var item in RoomDetailSectionMapper.BuildKeyFacts(detail, CampusName, CultureInfo.CurrentCulture))
         {
-            RoomType.BoardingRoom => AppResources.GetString("RoomType_BoardingRoom"),
-            RoomType.Dormitory => AppResources.GetString("RoomType_Dormitory"),
-            _ => detail.RoomType.ToString()
-        };
-        KeyFacts.Add(new KeyFactItem(
-            FluentUI.home_24_regular,
-            AppResources.GetString("RoomDetail_RoomType"),
-            roomTypeString));
+            KeyFacts.Add(item);
+        }
 
-        // 3. Max Occupants
-        string occupantsValue = detail.MaxOccupants is > 0
-            ? string.Format(AppResources.GetString("RoomDetail_PeopleCount"), detail.MaxOccupants)
-            : AppResources.GetString("RoomDetail_OnePerson");
-        KeyFacts.Add(new KeyFactItem(
-            FluentUI.people_24_regular,
-            AppResources.GetString("RoomDetail_MaxOccupants"),
-            occupantsValue));
+        UpdateKeyFactRows();
+    }
 
-        // 4. Furnishing
-        string furnishingString = detail.Furnishing switch
+    private void UpdateKeyFactRows()
+    {
+        KeyFactRows.Clear();
+        foreach (var row in RoomDetailSectionMapper.GroupKeyFactRows(KeyFacts))
         {
-            Furnishing.Full => AppResources.GetString("Furnishing_Full"),
-            Furnishing.Basic => AppResources.GetString("Furnishing_Partial"),
-            _ => AppResources.GetString("Furnishing_None")
-        };
-        KeyFacts.Add(new KeyFactItem(
-            FluentUI.bed_24_regular,
-            AppResources.GetString("RoomDetail_Furnishing"),
-            furnishingString));
-
-        // 5. Available From
-        string availableFromText = detail.AvailableFrom.HasValue
-            ? detail.AvailableFrom.Value.ToString("d MMM", CultureInfo.InvariantCulture)
-            : AppResources.GetString("RoomDetail_StatusAvailable");
-        KeyFacts.Add(new KeyFactItem(
-            FluentUI.calendar_ltr_24_regular,
-            AppResources.GetString("RoomDetail_AvailableFrom"),
-            availableFromText));
-
-        // 6. Distance to Campus
-        KeyFacts.Add(new KeyFactItem(
-            FluentUI.location_24_regular,
-            string.Format(AppResources.GetString("RoomDetail_ToCampus"), CampusName),
-            $"{detail.DistanceKm:0.0} km"));
+            KeyFactRows.Add(row);
+        }
     }
 
     private void PopulateMonthlyCosts(RoomDetailDto detail)
     {
         CostBreakdownRows.Clear();
+        var culture = CultureInfo.CurrentCulture;
+        foreach (var row in RoomDetailSectionMapper.BuildCostBreakdownRows(detail, culture))
+        {
+            CostBreakdownRows.Add(row);
+        }
+
+        // Total & Other Fees Note (BR-LST-03)
         var utils = detail.Utilities;
-
-        // Rent
-        CostBreakdownRows.Add(new CostRowItem(
-            AppResources.GetString("RoomDetail_Rent"),
-            $"{detail.MonthlyRentVnd:N0} đ"));
-
-        // Electricity
-        string elecValue = utils.ElectricityPriceVndPerKwh.HasValue
-            ? string.Format(AppResources.GetString("RoomDetail_PerKwh"), $"{utils.ElectricityPriceVndPerKwh.Value:N0}")
-            : AppResources.GetString("RoomDetail_Included");
-        CostBreakdownRows.Add(new CostRowItem(AppResources.GetString("RoomDetail_Electricity"), elecValue));
-
-        // Water
-        string waterValue;
-        if (!utils.WaterPriceVnd.HasValue || utils.WaterPriceUnit == WaterPriceUnit.Included)
-        {
-            waterValue = AppResources.GetString("RoomDetail_Included");
-        }
-        else if (utils.WaterPriceUnit == WaterPriceUnit.PerPerson)
-        {
-            waterValue = string.Format(AppResources.GetString("RoomDetail_PerPerson"), $"{utils.WaterPriceVnd.Value:N0}");
-        }
-        else
-        {
-            waterValue = string.Format(AppResources.GetString("RoomDetail_PerM3"), $"{utils.WaterPriceVnd.Value:N0}");
-        }
-        CostBreakdownRows.Add(new CostRowItem(AppResources.GetString("RoomDetail_Water"), waterValue));
-
-        // Internet
-        string internetValue = utils.InternetFeeVnd.HasValue && utils.InternetFeeVnd.Value > 0
-            ? $"{utils.InternetFeeVnd.Value:N0} đ"
-            : AppResources.GetString("RoomDetail_Included");
-        CostBreakdownRows.Add(new CostRowItem(AppResources.GetString("RoomDetail_Internet"), internetValue));
-
-        // Motorbike Parking
-        string parkingValue = utils.ParkingFeeVnd.HasValue && utils.ParkingFeeVnd.Value > 0
-            ? $"{utils.ParkingFeeVnd.Value:N0} đ"
-            : AppResources.GetString("RoomDetail_Free");
-        CostBreakdownRows.Add(new CostRowItem(AppResources.GetString("RoomDetail_MotorbikeParking"), parkingValue));
-
-        // Total
-        EstimatedTotalFormatted = string.Format(AppResources.GetString("RoomDetail_EstimatedMonthlyFormat"), FormatShortMoney(utils.EstimatedMonthlyTotalVnd));
+        EstimatedTotalFormatted = string.Format(culture, AppResources.GetString("RoomDetail_EstimatedMonthlyFormat"), CultureFormatting.FormatCompactMoney(utils.EstimatedMonthlyTotalVnd, culture));
         EstimateNoteFormatted = AppResources.GetString("RoomDetail_EstimateNote");
+        HasOtherFeesNote = !string.IsNullOrWhiteSpace(utils.OtherFeesNote);
+        OtherFeesNoteFormatted = HasOtherFeesNote
+            ? string.Format(culture, AppResources.GetString("RoomDetail_OtherFeesFormat"), utils.OtherFeesNote!.Trim())
+            : string.Empty;
     }
 
     private void PopulateAmenities(IReadOnlyList<Amenity> amenities)
@@ -529,161 +747,57 @@ public partial class RoomDetailPageModel : ObservableObject, IDisposable
         _allAmenities.Clear();
         AmenitiesDisplayList.Clear();
 
-        foreach (var amenity in amenities)
-        {
-            var item = CreateAmenityItem(amenity);
-            _allAmenities.Add(item);
-        }
+        _allAmenities.AddRange(RoomDetailSectionMapper.BuildAmenities(amenities));
 
         HasMoreAmenities = _allAmenities.Count > 8;
         SeeAllAmenitiesText = string.Format(AppResources.GetString("RoomDetail_SeeAllAmenities"), _allAmenities.Count);
 
-        var initialList = _allAmenities.Take(8).ToList();
-        foreach (var item in initialList)
+        foreach (var item in _allAmenities.Take(8))
         {
             AmenitiesDisplayList.Add(item);
         }
+
+        UpdateAmenityRows();
     }
 
-    private static AmenityDisplayItem CreateAmenityItem(Amenity amenity) => amenity switch
+    private void UpdateAmenityRows()
     {
-        Amenity.AirConditioner => new AmenityDisplayItem(amenity, AppResources.GetString("Amenity_AirConditioner"), FluentUI.weather_snowflake_24_regular),
-        Amenity.WaterHeater => new AmenityDisplayItem(amenity, AppResources.GetString("Amenity_WaterHeater"), FluentUI.drop_24_regular),
-        Amenity.PrivateBathroom => new AmenityDisplayItem(amenity, AppResources.GetString("Amenity_PrivateBathroom"), FluentUI.drop_24_regular),
-        Amenity.Wifi => new AmenityDisplayItem(amenity, AppResources.GetString("Amenity_Wifi"), FluentUI.wifi_1_24_regular),
-        Amenity.Bed => new AmenityDisplayItem(amenity, AppResources.GetString("Amenity_Bed"), FluentUI.bed_24_regular),
-        Amenity.Fridge => new AmenityDisplayItem(amenity, AppResources.GetString("Amenity_Fridge"), FluentUI.food_24_regular),
-        Amenity.MotorbikeParking => new AmenityDisplayItem(amenity, AppResources.GetString("Amenity_MotorbikeParking"), FluentUI.vehicle_bicycle_24_regular),
-        Amenity.Wardrobe => new AmenityDisplayItem(amenity, AppResources.GetString("Amenity_Wardrobe"), FluentUI.desk_24_regular),
-        Amenity.Desk => new AmenityDisplayItem(amenity, AppResources.GetString("Amenity_Desk"), FluentUI.desk_24_regular),
-        Amenity.Balcony => new AmenityDisplayItem(amenity, AppResources.GetString("Amenity_Balcony"), FluentUI.window_24_regular),
-        Amenity.Window => new AmenityDisplayItem(amenity, AppResources.GetString("Amenity_Window"), FluentUI.window_24_regular),
-        Amenity.WashingMachine => new AmenityDisplayItem(amenity, AppResources.GetString("Amenity_WashingMachine"), FluentUI.drop_24_regular),
-        Amenity.Kitchen => new AmenityDisplayItem(amenity, AppResources.GetString("Amenity_Kitchen"), FluentUI.food_24_regular),
-        _ => new AmenityDisplayItem(amenity, amenity.ToString(), FluentUI.home_24_regular)
-    };
+        AmenityRows.Clear();
+        foreach (var row in RoomDetailSectionMapper.GroupAmenityRows(AmenitiesDisplayList))
+        {
+            AmenityRows.Add(row);
+        }
+    }
 
     private void PopulateSafety(SafetyDto safety)
     {
         SafetyChecklist.Clear();
-        int score = safety.Score > 0 ? (safety.Score <= 5 ? safety.Score : (int)Math.Round(safety.Score / 20.0)) : 4;
-        string scoreFormat = safety.IsVerified
-            ? AppResources.GetString("RoomDetail_SafetyScoreVerified")
-            : AppResources.GetString("RoomDetail_SafetyScoreUnverified");
-        SafetyScoreFormatted = string.Format(scoreFormat, score);
-
-        var presentFeatures = safety.Features.ToHashSet();
-
-        // 1. CCTV
-        bool hasCctv = presentFeatures.Contains(SafetyFeature.Cctv);
-        SafetyChecklist.Add(new SafetyCheckItem(
-            SafetyFeature.Cctv,
-            AppResources.GetString("Safety_Cctv"),
-            hasCctv,
-            hasCctv ? FluentUI.checkmark_16_regular : FluentUI.dismiss_16_regular));
-
-        // 2. Secure Entrance
-        bool hasSecure = presentFeatures.Contains(SafetyFeature.SecureEntrance);
-        SafetyChecklist.Add(new SafetyCheckItem(
-            SafetyFeature.SecureEntrance,
-            AppResources.GetString("Safety_SecureEntrance"),
-            hasSecure,
-            hasSecure ? FluentUI.checkmark_16_regular : FluentUI.dismiss_16_regular));
-
-        // 3. Fire Safety
-        bool hasFire = presentFeatures.Contains(SafetyFeature.FireSafety);
-        SafetyChecklist.Add(new SafetyCheckItem(
-            SafetyFeature.FireSafety,
-            AppResources.GetString("Safety_FireExtinguisher"),
-            hasFire,
-            hasFire ? FluentUI.checkmark_16_regular : FluentUI.dismiss_16_regular));
-
-        // 4. Owner / Guard On Site
-        bool hasOwner = presentFeatures.Contains(SafetyFeature.OwnerOrGuardOnSite);
-        SafetyChecklist.Add(new SafetyCheckItem(
-            SafetyFeature.OwnerOrGuardOnSite,
-            AppResources.GetString("Safety_OwnerLivesOnSite"),
-            hasOwner,
-            hasOwner ? FluentUI.checkmark_16_regular : FluentUI.dismiss_16_regular));
-
-        // 5. Well-Lit Access
-        bool hasLight = presentFeatures.Contains(SafetyFeature.WellLitAccess);
-        SafetyChecklist.Add(new SafetyCheckItem(
-            SafetyFeature.WellLitAccess,
-            AppResources.GetString("Safety_WellLitAccessPath"),
-            hasLight,
-            hasLight ? FluentUI.checkmark_16_regular : FluentUI.dismiss_16_regular));
+        IsSafetyVerified = safety.IsVerified;
+        var (scoreFormatted, items) = RoomDetailSectionMapper.BuildSafetyChecklist(safety);
+        SafetyScoreFormatted = scoreFormatted;
+        foreach (var item in items)
+        {
+            SafetyChecklist.Add(item);
+        }
     }
 
     private void PopulateHouseRules(HouseRulesDto? rules)
     {
         HouseRulesList.Clear();
-        if (rules == null)
+        var items = RoomDetailSectionMapper.BuildHouseRules(rules);
+        HasHouseRules = items.Count > 0;
+        foreach (var item in items)
         {
-            HasHouseRules = false;
-            return;
+            HouseRulesList.Add(item);
         }
-
-        HasHouseRules = true;
-
-        // Quiet Hours
-        if (!string.IsNullOrWhiteSpace(rules.QuietHoursStart) && !string.IsNullOrWhiteSpace(rules.QuietHoursEnd))
-        {
-            HouseRulesList.Add(new HouseRuleItem(
-                FluentUI.weather_moon_20_regular,
-                AppResources.GetString("HouseRule_QuietHours"),
-                $"{rules.QuietHoursStart} – {rules.QuietHoursEnd}"));
-        }
-
-        // Curfew
-        if (!string.IsNullOrWhiteSpace(rules.CurfewTime))
-        {
-            HouseRulesList.Add(new HouseRuleItem(
-                FluentUI.clock_20_regular,
-                AppResources.GetString("HouseRule_Curfew"),
-                string.Format(AppResources.GetString("HouseRule_CurfewGateCloses"), rules.CurfewTime)));
-        }
-
-        // Guests
-        string guestDetail = rules.GuestPolicy switch
-        {
-            GuestPolicy.DaytimeOnly => AppResources.GetString("HouseRule_GuestsDaytimeOnly"),
-            GuestPolicy.Allowed => AppResources.GetString("HouseRule_GuestsAllowed"),
-            _ => AppResources.GetString("HouseRule_GuestsNotAllowed")
-        };
-        HouseRulesList.Add(new HouseRuleItem(
-            FluentUI.people_20_regular,
-            AppResources.GetString("HouseRule_Guests"),
-            guestDetail));
-
-        // Cooking
-        string cookingDetail = rules.CookingPolicy switch
-        {
-            CookingPolicy.SharedKitchenOnly => AppResources.GetString("HouseRule_CookingShared"),
-            CookingPolicy.Allowed => AppResources.GetString("HouseRule_CookingInRoom"),
-            _ => AppResources.GetString("HouseRule_CookingNotAllowed")
-        };
-        HouseRulesList.Add(new HouseRuleItem(
-            FluentUI.food_20_regular,
-            AppResources.GetString("HouseRule_Cooking"),
-            cookingDetail));
-
-        // Parking
-        string parkingDetail = !string.IsNullOrWhiteSpace(rules.ParkingRules)
-            ? rules.ParkingRules
-            : AppResources.GetString("HouseRule_ParkingYard");
-        HouseRulesList.Add(new HouseRuleItem(
-            FluentUI.vehicle_car_20_regular,
-            AppResources.GetString("HouseRule_Parking"),
-            parkingDetail));
     }
 
     private void PopulateLandlord(LandlordContactDto landlord)
     {
         LandlordName = landlord.DisplayName;
-        LandlordInitials = ExtractInitials(landlord.DisplayName);
-        string since = landlord.MemberSinceUtc.ToString("MMM yyyy", CultureInfo.InvariantCulture);
-        LandlordBadge = string.Format(AppResources.GetString("RoomDetail_VerifiedLandlordSince"), since);
+        LandlordInitials = RoomDetailSectionMapper.ExtractInitials(landlord.DisplayName);
+        string since = landlord.MemberSinceUtc.ToString("MMM yyyy", CultureInfo.CurrentCulture);
+        LandlordBadge = string.Format(CultureInfo.CurrentCulture, AppResources.GetString("RoomDetail_VerifiedLandlordSince"), since);
 
         LandlordPhoneNumber = landlord.PhoneNumber;
         LandlordZaloUrl = landlord.ZaloUrl;
@@ -692,157 +806,174 @@ public partial class RoomDetailPageModel : ObservableObject, IDisposable
         CanZalo = !string.IsNullOrWhiteSpace(landlord.ZaloUrl);
     }
 
-    private static string ExtractInitials(string displayName)
-    {
-        if (string.IsNullOrWhiteSpace(displayName)) return "LL";
-        var parts = displayName.Split(' ', StringSplitOptions.RemoveEmptyEntries);
-        if (parts.Length == 1) return parts[0].Length >= 2 ? parts[0][..2].ToUpperInvariant() : parts[0].ToUpperInvariant();
-        return $"{parts[0][0]}{parts[^1][0]}".ToUpperInvariant();
-    }
+    private static string FullMoney(long amountVnd) =>
+        CultureFormatting.FormatCurrency(amountVnd, CultureInfo.CurrentCulture);
 
-    private static string FormatShortMoney(long amountVnd)
+    private async Task<string> ResolveEffectiveCampusIdAsync()
     {
-        if (amountVnd >= 1_000_000)
+        if (!string.IsNullOrWhiteSpace(CampusId))
         {
-            double m = amountVnd / 1_000_000.0;
-            return m.ToString("0.##", CultureInfo.InvariantCulture) + "M";
+            return CampusId.Trim();
         }
-        return $"{amountVnd:N0}";
+
+        if (!string.IsNullOrWhiteSpace(_searchCriteriaStore?.Current.CampusId))
+        {
+            return _searchCriteriaStore.Current.CampusId.Trim();
+        }
+
+        var profile = await _sessionStore.GetCachedUserProfileAsync();
+        if (!string.IsNullOrWhiteSpace(profile?.SelectedCampusId))
+        {
+            return profile.SelectedCampusId.Trim();
+        }
+
+        return "ICTU";
     }
 
-    private async Task LoadSimilarRoomsAsync()
+    private async Task LoadSimilarRoomsAsync(string campusId)
     {
         try
         {
             SimilarRooms.Clear();
-            var similar = await _roomGateway.GetSimilarRoomsAsync(RoomId, CampusId);
+            if (Room is not { } viewedRoom)
+            {
+                HasSimilarRooms = false;
+                return;
+            }
+
+            var similar = await _roomDetailGateway.GetSimilarRoomsAsync(RoomId, campusId);
             foreach (var card in similar)
             {
+                // US02 AC3 / BR-LST-10: card.DistanceKm is distance to campus; compute straight-line distance from the viewed room.
+                double distanceFromRoomKm = HaversineDistanceCalculator.CalculateDistanceKm(
+                    viewedRoom.Location.Latitude,
+                    viewedRoom.Location.Longitude,
+                    card.Latitude,
+                    card.Longitude);
+
                 SimilarRooms.Add(new SimilarRoomDisplayModel(
                     card.Id,
                     card.Title,
-                    $"{FormatShortMoney(card.MonthlyRentVnd)}/mo",
-                    string.Format(AppResources.GetString("RoomDetail_DistanceFromThisRoom"), card.DistanceKm.ToString("0.0", CultureInfo.InvariantCulture)),
+                    CultureFormatting.FormatMonthlyPrice(card.MonthlyRentVnd, CultureInfo.CurrentCulture),
+                    RoomDetailSectionMapper.FormatDistanceFromRoom(distanceFromRoomKm, CultureInfo.CurrentCulture),
                     card.CoverThumbUrl));
             }
             HasSimilarRooms = SimilarRooms.Count > 0;
         }
-        catch
+        catch (Exception ex)
         {
+            _logger?.LogWarning(ex, "Failed to load similar rooms for room {RoomId}", RoomId);
             HasSimilarRooms = false;
         }
     }
 
-    private async Task LoadTravelTimesAsync()
+    private async Task LoadTravelTimesAsync(string campusId)
     {
         try
         {
-            CommuteTimes.Clear();
-            var travel = await _roomGateway.GetRoomTravelTimesAsync(RoomId, CampusId);
-            if (travel != null && travel.Items.Count > 0)
-            {
-                HasTravelTimes = true;
-                IsCommuteFallback = travel.IsFallback;
-
-                foreach (var item in travel.Items)
-                {
-                    int mins = (int)Math.Max(1, Math.Round(item.DurationSeconds / 60.0));
-                    string timeFormatted = item.IsEstimate
-                        ? string.Format(AppResources.GetString("RoomDetail_MinutesEst"), mins)
-                        : string.Format(AppResources.GetString("RoomDetail_Minutes"), mins);
-
-                    var commuteItem = item.Mode switch
-                    {
-                        TravelMode.Motorbike => new CommuteModeItem(item.Mode, FluentUI.vehicle_motorcycle_24_regular, timeFormatted, AppResources.GetString("TravelMode_Motorbike")),
-                        TravelMode.Bus => new CommuteModeItem(item.Mode, FluentUI.vehicle_bus_24_regular, timeFormatted, AppResources.GetString("TravelMode_Bus")),
-                        _ => new CommuteModeItem(item.Mode, FluentUI.person_walking_24_regular, timeFormatted, AppResources.GetString("TravelMode_Walking"))
-                    };
-                    CommuteTimes.Add(commuteItem);
-                }
-            }
-            else
-            {
-                PopulateDefaultEstimatedCommute();
-            }
+            var travel = await _roomTravelTimesGateway.GetRoomTravelTimesAsync(RoomId, campusId);
+            _lastTravelTimes = travel;
+            ApplyTravelTimes(travel);
         }
-        catch
+        catch (Exception ex)
         {
-            PopulateDefaultEstimatedCommute();
+            _logger?.LogWarning(ex, "Failed to load travel times for room {RoomId}", RoomId);
+            _lastTravelTimes = null;
+            ApplyTravelTimes(null);
         }
     }
 
-    private void PopulateDefaultEstimatedCommute()
+    private void ApplyTravelTimes(TravelTimesDto? travel)
     {
         CommuteTimes.Clear();
-        if (Room == null) return;
+        if (travel != null && !string.IsNullOrWhiteSpace(travel.CampusId))
+        {
+            CampusName = NormalizeCampusName(travel.CampusId);
+        }
 
-        double distanceKm = Room.DistanceKm;
-        int motorbikeMins = (int)Math.Max(1, Math.Round(distanceKm / 30.0 * 60));
-        int busMins = (int)Math.Max(5, Math.Round(distanceKm / 15.0 * 60 + 5));
-        int walkMins = (int)Math.Max(2, Math.Round(distanceKm / 5.0 * 60));
+        var straightLineKm = travel?.StraightLineDistanceKm ?? Room?.DistanceKm ?? 0;
+        UpdateCommuteNotices(straightLineKm);
 
-        CommuteTimes.Add(new CommuteModeItem(TravelMode.Motorbike, FluentUI.vehicle_motorcycle_24_regular, string.Format(AppResources.GetString("RoomDetail_Minutes"), motorbikeMins), AppResources.GetString("TravelMode_Motorbike")));
-        CommuteTimes.Add(new CommuteModeItem(TravelMode.Bus, FluentUI.vehicle_bus_24_regular, string.Format(AppResources.GetString("RoomDetail_MinutesEst"), busMins), AppResources.GetString("TravelMode_Bus")));
-        CommuteTimes.Add(new CommuteModeItem(TravelMode.Walking, FluentUI.person_walking_24_regular, string.Format(AppResources.GetString("RoomDetail_Minutes"), walkMins), AppResources.GetString("TravelMode_Walking")));
-        HasTravelTimes = true;
+        if (travel != null && !travel.IsFallback && travel.Items.Count > 0)
+        {
+            HasTravelTimes = true;
+            IsCommuteFallback = false;
+
+            foreach (var commuteItem in RoomDetailSectionMapper.BuildCommuteItems(travel.Items, CultureInfo.CurrentCulture))
+            {
+                CommuteTimes.Add(commuteItem);
+            }
+
+            return;
+        }
+
+        // US09 AC3 / BR-TRV-04: hide commute mode grid and display straight-line distance fallback.
+        HasTravelTimes = false;
+        IsCommuteFallback = true;
     }
 
-    #endregion
+    private static string NormalizeCampusName(string? campusId) =>
+        string.IsNullOrWhiteSpace(campusId) ? "ICTU" : campusId.Trim().ToUpperInvariant();
 
-    #region Test Overrides
-
-    public Func<string, Task>? NavigateOverride { get; set; }
-    public Func<string, string, string, string, Task<bool>>? DisplayAlertOverride { get; set; }
-    public Func<string, Task>? ShareOverride { get; set; }
-    public Action<string>? PhoneDialerOverride { get; set; }
-    public Func<string, Task>? LauncherOverride { get; set; }
-    public Func<string, Task>? ToastOverride { get; set; }
+    private void UpdateCommuteNotices(double straightLineDistanceKm)
+    {
+        var distanceFormatted = straightLineDistanceKm.ToString("0.0", CultureInfo.CurrentCulture);
+        CommuteHeaderFormatted = string.Format(CultureInfo.CurrentCulture, AppResources.GetString("RoomDetail_GettingToCampus"), CampusName, distanceFormatted);
+        StraightLineNotice = string.Format(CultureInfo.CurrentCulture, AppResources.GetString("RoomDetail_StraightLineNotice"), distanceFormatted, CampusName);
+    }
 
     #endregion
 
     #region Action Commands
 
     [RelayCommand]
-    public async Task GoBackAsync()
-    {
-        if (NavigateOverride != null)
-        {
-            await NavigateOverride("..");
-            return;
-        }
+    public Task GoBackAsync() => _navigation.GoBackAsync();
 
-#if !UNIT_TESTS
-        if (Shell.Current != null)
-        {
-            await Shell.Current.GoToAsync("..");
-        }
-#endif
+    [RelayCommand]
+    public Task ShareListingAsync()
+    {
+        if (Room == null) return Task.CompletedTask;
+        // Shared text leaves the app, so it carries the full amount.
+        var text = $"{Room.Title} - {FullMoney(Room.MonthlyRentVnd)} ({AddressFormatted})";
+        return _deviceActions.ShareTextAsync(Room.Title, text);
     }
 
     [RelayCommand]
-    public async Task ShareListingAsync()
+    public async Task ToggleCompareAsync()
     {
-        if (Room == null) return;
-        var text = $"{Room.Title} - {PriceFormatted} ({AddressFormatted})";
-        if (ShareOverride != null)
+        if (Room == null || _compareTrayService is null)
         {
-            await ShareOverride(text);
             return;
         }
 
-#if !UNIT_TESTS
-        await Share.Default.RequestAsync(new ShareTextRequest
-        {
-            Title = Room.Title,
-            Text = text
-        });
-#endif
+        await CompareTrayInteractionHelper.ToggleWithReplacePromptAsync(
+            _compareTrayService, _deviceActions, Room.Id, Room.Title);
+        SyncCompareState();
     }
+
+    public Task FlushPendingRemovalsAsync() =>
+        _favouriteCoordinator?.FlushPendingRemovalsAsync() ?? Task.CompletedTask;
 
     [RelayCommand]
     public async Task ToggleFavouriteAsync()
     {
         if (Room == null) return;
+
+        if (_favouriteCoordinator is not null)
+        {
+            var outcome = await _favouriteCoordinator.ToggleFavouriteAsync(Room.Id, Room.Title, IsFavourite);
+            if (outcome == FavouriteToggleOutcome.RequiresSignIn)
+            {
+                var returnRoute = string.IsNullOrWhiteSpace(CampusId)
+                    ? $"{AppRoutes.RoomDetail}?roomId={Uri.EscapeDataString(Room.Id)}"
+                    : $"{AppRoutes.RoomDetail}?roomId={Uri.EscapeDataString(Room.Id)}&campusId={Uri.EscapeDataString(CampusId)}";
+                await _navigation.RequireSignInAsync(returnRoute);
+                return;
+            }
+
+            IsFavourite = _favouriteCoordinator.IsFavourite(Room.Id);
+            return;
+        }
 
         IsFavourite = !IsFavourite;
         if (_favouriteGateway != null && IsSignedIn)
@@ -854,29 +985,36 @@ public partial class RoomDetailPageModel : ObservableObject, IDisposable
                 else
                     await _favouriteGateway.RemoveFavouriteAsync(Room.Id);
             }
-            catch
+            catch (Exception ex)
             {
                 // Silently rollback on gateway failure
+                _logger?.LogWarning(ex, "Failed to toggle favourite for room {RoomId}", Room.Id);
                 IsFavourite = !IsFavourite;
             }
         }
     }
 
     [RelayCommand]
-    public async Task Open360ViewAsync()
+    public Task OpenGalleryAsync() =>
+        _navigation.GoToAsync(BuildGalleryRoute(CurrentPhotoIndex));
+
+    [RelayCommand]
+    public Task Open360ViewAsync() =>
+        _navigation.GoToAsync(BuildPanoramaRoute());
+
+    private string BuildGalleryRoute(int photoIndex) => $"{BuildRoomGalleryQuery()}&index={photoIndex}";
+
+    private string BuildPanoramaRoute() => $"{BuildRoomGalleryQuery()}&mode=panorama";
+
+    private string BuildRoomGalleryQuery()
     {
-        if (ToastOverride != null)
+        var query = $"{AppRoutes.RoomGallery}?roomId={Uri.EscapeDataString(RoomId)}";
+        if (!string.IsNullOrWhiteSpace(CampusId))
         {
-            await ToastOverride(AppResources.GetString("RoomDetail_360View"));
-            return;
+            query += $"&campusId={Uri.EscapeDataString(CampusId)}";
         }
 
-#if !UNIT_TESTS
-        if (Shell.Current != null)
-        {
-            await AppShell.DisplayToastAsync(AppResources.GetString("RoomDetail_360View"));
-        }
-#endif
+        return query;
     }
 
     [RelayCommand]
@@ -889,9 +1027,33 @@ public partial class RoomDetailPageModel : ObservableObject, IDisposable
         {
             AmenitiesDisplayList.Add(item);
         }
+        UpdateAmenityRows();
         SeeAllAmenitiesText = IsAllAmenitiesExpanded
             ? AppResources.GetString("RoomDetail_CollapseAmenities")
             : string.Format(AppResources.GetString("RoomDetail_SeeAllAmenities"), _allAmenities.Count);
+    }
+
+    /// <summary>
+    /// Opens the pre-contact house rules summary sheet on the first contact attempt per room on this device (BR-HR-03).
+    /// </summary>
+    public bool TryOpenHouseRulesSheet()
+    {
+        if (Room is not { } room || !IsSignedIn || !IsAvailable || room.HouseRules == null)
+        {
+            return false;
+        }
+
+        if (_houseRulesAcknowledgement.HasSeen(room.Id))
+        {
+            return false;
+        }
+
+        HouseRulesSheet = RoomDetailSectionMapper.BuildHouseRulesSheet(
+            room.Landlord.DisplayName,
+            room.HouseRules,
+            CultureInfo.CurrentCulture);
+        IsHouseRulesSheetOpen = true;
+        return true;
     }
 
     [RelayCommand]
@@ -903,29 +1065,12 @@ public partial class RoomDetailPageModel : ObservableObject, IDisposable
             return;
         }
 
-        if (PhoneDialerOverride != null)
+        if (TryOpenHouseRulesSheet())
         {
-            PhoneDialerOverride(LandlordPhoneNumber);
             return;
         }
 
-#if !UNIT_TESTS
-        try
-        {
-            if (PhoneDialer.Default.IsSupported)
-            {
-                PhoneDialer.Default.Open(LandlordPhoneNumber);
-            }
-            else
-            {
-                await Launcher.Default.OpenAsync($"tel:{LandlordPhoneNumber}");
-            }
-        }
-        catch
-        {
-            // Fallback if dialer fails
-        }
-#endif
+        await ExecuteCallLandlordAsync();
     }
 
     [RelayCommand]
@@ -937,22 +1082,12 @@ public partial class RoomDetailPageModel : ObservableObject, IDisposable
             return;
         }
 
-        if (LauncherOverride != null)
+        if (TryOpenHouseRulesSheet())
         {
-            await LauncherOverride(LandlordZaloUrl);
             return;
         }
 
-#if !UNIT_TESTS
-        try
-        {
-            await Launcher.Default.OpenAsync(LandlordZaloUrl);
-        }
-        catch
-        {
-            // Fallback
-        }
-#endif
+        await ExecuteOpenZaloAsync();
     }
 
     [RelayCommand]
@@ -964,94 +1099,164 @@ public partial class RoomDetailPageModel : ObservableObject, IDisposable
             return;
         }
 
-        var route = $"//messages?roomId={Room?.Id}&landlordId={Room?.Landlord.Id}";
-        if (NavigateOverride != null)
+        if (Room == null)
         {
-            await NavigateOverride(route);
             return;
         }
 
-#if !UNIT_TESTS
-        if (Shell.Current != null && Room != null)
+        if (TryOpenHouseRulesSheet())
         {
-            await Shell.Current.GoToAsync(route);
+            return;
         }
-#endif
+
+        await ExecuteMessageLandlordAsync();
+    }
+
+    [RelayCommand]
+    public async Task ConfirmCallAsync()
+    {
+        AcknowledgeAndCloseHouseRulesSheet();
+        await ExecuteCallLandlordAsync();
+    }
+
+    [RelayCommand]
+    public async Task ConfirmZaloAsync()
+    {
+        AcknowledgeAndCloseHouseRulesSheet();
+        await ExecuteOpenZaloAsync();
+    }
+
+    [RelayCommand]
+    public async Task ConfirmChatAsync()
+    {
+        AcknowledgeAndCloseHouseRulesSheet();
+        await ExecuteMessageLandlordAsync();
+    }
+
+    [RelayCommand]
+    public void CloseHouseRulesSheet()
+    {
+        IsHouseRulesSheetOpen = false;
+    }
+
+    private void AcknowledgeAndCloseHouseRulesSheet()
+    {
+        if (Room != null)
+        {
+            _houseRulesAcknowledgement.MarkSeen(Room.Id);
+        }
+
+        IsHouseRulesSheetOpen = false;
+    }
+
+    private async Task ExecuteCallLandlordAsync()
+    {
+        if (string.IsNullOrWhiteSpace(LandlordPhoneNumber))
+        {
+            return;
+        }
+
+        try
+        {
+            await _deviceActions.DialPhoneAsync(LandlordPhoneNumber);
+        }
+        catch (Exception ex)
+        {
+            _logger?.LogWarning(ex, "Failed to open phone dialer for room {RoomId}", Room?.Id);
+        }
+    }
+
+    private async Task ExecuteOpenZaloAsync()
+    {
+        if (string.IsNullOrWhiteSpace(LandlordZaloUrl))
+        {
+            return;
+        }
+
+        try
+        {
+            await _deviceActions.OpenUriAsync(LandlordZaloUrl);
+        }
+        catch (Exception ex)
+        {
+            _logger?.LogWarning(ex, "Failed to open Zalo launcher for room {RoomId}", Room?.Id);
+        }
+    }
+
+    private async Task ExecuteMessageLandlordAsync()
+    {
+        if (Room == null)
+        {
+            return;
+        }
+
+        // UC-17: the conversation screen starts (or reopens) the conversation for this listing (BR-CHT-01).
+        var route = $"{AppRoutes.ChatConversation}?roomId={Uri.EscapeDataString(Room.Id)}";
+        await _navigation.GoToAsync(route);
     }
 
     [RelayCommand]
     public async Task ReportListingAsync()
     {
-        if (Room == null) return;
-        var route = $"report?roomId={Room.Id}";
-        if (NavigateOverride != null)
+        if (_isNavigatingToReport || Room == null)
         {
-            await NavigateOverride(route);
             return;
         }
 
-#if !UNIT_TESTS
-        if (Shell.Current != null)
+        var targetRoomId = !string.IsNullOrWhiteSpace(Room.Id)
+            ? Room.Id.Trim()
+            : RoomId?.Trim();
+
+        if (string.IsNullOrWhiteSpace(targetRoomId))
         {
-            await Shell.Current.GoToAsync(route);
+            _logger?.LogWarning("Cannot navigate to report page because room id is missing.");
+            return;
         }
-#endif
+
+        var route = $"{AppRoutes.RoomReport}?roomId={Uri.EscapeDataString(targetRoomId)}";
+        _isNavigatingToReport = true;
+        try
+        {
+            await _navigation.GoToAsync(route);
+        }
+        catch (Exception ex)
+        {
+            _logger?.LogWarning(ex, "Failed to navigate to report page for room {RoomId}", targetRoomId);
+        }
+        finally
+        {
+            _isNavigatingToReport = false;
+        }
     }
 
     [RelayCommand]
-    public async Task SelectSimilarRoomAsync(string targetRoomId)
+    public Task PreviewUnavailableDemoAsync() => SelectSimilarRoomAsync("seed-da-thue");
+
+    [RelayCommand]
+    public Task SelectSimilarRoomAsync(string targetRoomId)
     {
-        if (string.IsNullOrWhiteSpace(targetRoomId)) return;
-        var route = $"roomdetail?roomId={targetRoomId}&campusId={CampusId}";
-        if (NavigateOverride != null)
+        if (string.IsNullOrWhiteSpace(targetRoomId)) return Task.CompletedTask;
+        var route = $"{AppRoutes.RoomDetail}?roomId={Uri.EscapeDataString(targetRoomId)}";
+        if (!string.IsNullOrWhiteSpace(CampusId))
         {
-            await NavigateOverride(route);
-            return;
+            route += $"&campusId={Uri.EscapeDataString(CampusId)}";
         }
 
-#if !UNIT_TESTS
-        if (Shell.Current != null)
-        {
-            await Shell.Current.GoToAsync(route);
-        }
-#endif
+        return _navigation.GoToAsync(route);
     }
 
     [RelayCommand]
     public async Task PromptSignInAsync()
     {
-        bool proceed = false;
-        if (DisplayAlertOverride != null)
-        {
-            proceed = await DisplayAlertOverride(
-                AppResources.GetString("RoomDetail_SignInPromptTitle"),
-                AppResources.GetString("RoomDetail_SignInPromptMessage"),
-                AppResources.GetString("RoomDetail_SignInAction"),
-                AppResources.GetString("Common_Ok"));
-        }
-#if !UNIT_TESTS
-        else if (Shell.Current != null)
-        {
-            proceed = await Shell.Current.DisplayAlertAsync(
-                AppResources.GetString("RoomDetail_SignInPromptTitle"),
-                AppResources.GetString("RoomDetail_SignInPromptMessage"),
-                AppResources.GetString("RoomDetail_SignInAction"),
-                AppResources.GetString("Common_Ok"));
-        }
-#endif
+        bool proceed = await _deviceActions.DisplayAlertAsync(
+            AppResources.GetString("RoomDetail_SignInPromptTitle"),
+            AppResources.GetString("RoomDetail_SignInPromptMessage"),
+            AppResources.GetString("RoomDetail_SignInAction"),
+            AppResources.GetString("Common_Ok"));
 
         if (proceed)
         {
-            if (NavigateOverride != null)
-            {
-                await NavigateOverride("//login");
-            }
-#if !UNIT_TESTS
-            else if (Shell.Current != null)
-            {
-                await Shell.Current.GoToAsync("//login");
-            }
-#endif
+            await _navigation.GoToAsync("//login");
         }
     }
 
@@ -1059,7 +1264,29 @@ public partial class RoomDetailPageModel : ObservableObject, IDisposable
     {
         if (Room != null)
         {
-            PopulateRoomDetails(Room);
+            PopulateRoomDetails(Room, trackFavourite: false);
+            ApplyTravelTimes(_lastTravelTimes);
+            if (IsHouseRulesSheetOpen && Room.HouseRules != null)
+            {
+                HouseRulesSheet = RoomDetailSectionMapper.BuildHouseRulesSheet(
+                    Room.Landlord.DisplayName,
+                    Room.HouseRules,
+                    CultureInfo.CurrentCulture);
+            }
+        }
+
+        if (_lastRefreshException is not null)
+        {
+            var mapped = ErrorMessageMapper.Map(_lastRefreshException, null);
+            if (HasError)
+            {
+                ErrorMessage = mapped;
+            }
+
+            if (HasRefreshError)
+            {
+                RefreshErrorMessage = mapped;
+            }
         }
     }
 
@@ -1080,9 +1307,33 @@ public partial class RoomDetailPageModel : ObservableObject, IDisposable
             if (disposing)
             {
                 LocalizedStrings.Instance.PropertyChanged -= _cultureChangedHandler;
+                if (_favouriteCoordinator is not null)
+                {
+                    _favouriteCoordinator.FavouriteChanged -= OnCoordinatorFavouriteChanged;
+                }
             }
             _disposed = true;
         }
+    }
+
+    private void OnCoordinatorFavouriteChanged(object? sender, FavouriteChangedEventArgs e)
+    {
+        if (Room is not null && string.Equals(Room.Id, e.RoomId, StringComparison.Ordinal))
+        {
+            IsFavourite = e.IsFavourite;
+        }
+    }
+
+    private void SyncCompareState()
+    {
+        if (_compareTrayService is null)
+        {
+            return;
+        }
+
+        var id = Room?.Id ?? RoomId;
+        IsInCompare = !string.IsNullOrWhiteSpace(id) && _compareTrayService.Contains(id);
+        OnPropertyChanged(nameof(CompareButtonDescription));
     }
 
     #endregion

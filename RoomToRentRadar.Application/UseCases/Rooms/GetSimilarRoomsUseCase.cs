@@ -25,13 +25,16 @@ public sealed class GetSimilarRoomsUseCase : IGetSimilarRoomsUseCase
     private readonly ICampusRepository _campusRepository;
     private readonly IRoomSearchReadModel _readModel;
     private readonly ICurrentUserContextPort _currentUserContext;
+    private readonly IPhotoStoragePort _photoStorage;
 
     public GetSimilarRoomsUseCase(
         IRoomRepository roomRepository,
         ICampusRepository campusRepository,
         IRoomSearchReadModel readModel,
-        ICurrentUserContextPort currentUserContext)
+        ICurrentUserContextPort currentUserContext,
+        IPhotoStoragePort photoStorage)
     {
+        _photoStorage = photoStorage ?? throw new ArgumentNullException(nameof(photoStorage));
         _roomRepository = roomRepository ?? throw new ArgumentNullException(nameof(roomRepository));
         _campusRepository = campusRepository ?? throw new ArgumentNullException(nameof(campusRepository));
         _readModel = readModel ?? throw new ArgumentNullException(nameof(readModel));
@@ -56,22 +59,7 @@ public sealed class GetSimilarRoomsUseCase : IGetSimilarRoomsUseCase
 
         // BR-LST-04a / GUARDRAILS §1.5.6 (anti-IDOR): Available, Rented, Unpublished are viewable by public.
         // PendingReview, Rejected, Suspended return 404 to non-owners/non-admins.
-        if (targetRoom.Status != ListingStatus.Available &&
-            targetRoom.Status != ListingStatus.Rented &&
-            targetRoom.Status != ListingStatus.Unpublished)
-        {
-            var isOwner = _currentUserContext.IsAuthenticated &&
-                          string.Equals(_currentUserContext.UserId, targetRoom.LandlordId, StringComparison.Ordinal);
-            var isAdmin = _currentUserContext.IsAuthenticated &&
-                          string.Equals(_currentUserContext.Role, "Admin", StringComparison.OrdinalIgnoreCase);
-
-            if (!isOwner && !isAdmin)
-            {
-                throw new EntityNotFoundException(
-                    ProblemCodes.RoomNotFound,
-                    $"Room with ID '{roomId}' was not found or is not public.");
-            }
-        }
+        RoomQueryHelper.EnsureViewable(targetRoom, roomId, _currentUserContext);
 
         Campus campus;
         if (string.IsNullOrWhiteSpace(campusId))
@@ -157,7 +145,7 @@ public sealed class GetSimilarRoomsUseCase : IGetSimilarRoomsUseCase
 
         // Map to RoomCardDto (distanceKm is relative to the requested campus per OpenAPI schema)
         return selected
-            .Select(x => RoomMapper.ToCardDto(x.Candidate, campus))
+            .Select(x => RoomMapper.ToCardDto(x.Candidate, campus, _photoStorage))
             .ToList();
     }
 }

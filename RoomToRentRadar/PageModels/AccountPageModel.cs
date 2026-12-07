@@ -1,11 +1,14 @@
+using System.Diagnostics;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using RoomToRentRadar.Client.Adapters.Abstractions;
 using RoomToRentRadar.Client.Adapters.Utilities;
+using RoomToRentRadar.PageModels.Base;
 using RoomToRentRadar.Ports.Contracts.Requests.Auth;
 using RoomToRentRadar.Ports.Contracts.Responses.Auth;
 using RoomToRentRadar.Resources.Strings;
 using RoomToRentRadar.Services.Navigation.Core;
+using RoomToRentRadar.Services.Notifications.Core;
 
 namespace RoomToRentRadar.PageModels;
 
@@ -14,6 +17,10 @@ public partial class AccountPageModel : ObservableObject
     private readonly IAuthGateway _authGateway;
     private readonly ISessionStore _sessionStore;
     private readonly INavigationService? _navigation;
+    private readonly ICampusSelectionService? _campusSelection;
+    private readonly INotificationBadgeService? _notificationBadgeService;
+    private readonly IPushRegistrationCoordinator? _pushRegistrationCoordinator;
+    private bool _suppressPushToggleSync;
 
     [ObservableProperty]
     public partial string DisplayName { get; set; } = string.Empty;
@@ -25,19 +32,25 @@ public partial class AccountPageModel : ObservableObject
     public partial string Email { get; set; } = string.Empty;
 
     [ObservableProperty]
-    public partial string RoleBadgeText { get; set; } = "Guest · not signed in";
+    public partial string RoleBadgeText { get; set; } = AppResources.GetString("Role_Guest");
 
     [ObservableProperty]
     public partial string CampusName { get; set; } = "ICTU";
 
     [ObservableProperty]
-    public partial string LanguageName { get; set; } = "English";
+    public partial string LanguageName { get; set; } =
+        GetLanguageDisplayName(AppResources.Culture ?? System.Globalization.CultureInfo.CurrentUICulture);
 
     [ObservableProperty]
-    public partial int SavedSearchesCount { get; set; } = 3;
+    [NotifyPropertyChangedFor(nameof(HasSavedSearches))]
+    public partial int SavedSearchesCount { get; set; } = 0;
 
     [ObservableProperty]
-    public partial string NotificationsCount { get; set; } = "2 new";
+    [NotifyPropertyChangedFor(nameof(HasNotifications))]
+    public partial string NotificationsCount { get; set; } = string.Empty;
+
+    public bool HasSavedSearches => SavedSearchesCount > 0;
+    public bool HasNotifications => !string.IsNullOrWhiteSpace(NotificationsCount);
 
     [ObservableProperty]
     public partial bool IsPushNotificationsEnabled { get; set; } = true;
@@ -77,29 +90,57 @@ public partial class AccountPageModel : ObservableObject
     public AccountPageModel(
         IAuthGateway authGateway,
         ISessionStore sessionStore,
-        INavigationService? navigation = null)
+        INavigationService? navigation = null,
+        ICampusSelectionService? campusSelection = null,
+        INotificationBadgeService? notificationBadgeService = null,
+        IPushRegistrationCoordinator? pushRegistrationCoordinator = null)
     {
         _authGateway = authGateway ?? throw new ArgumentNullException(nameof(authGateway));
         _sessionStore = sessionStore ?? throw new ArgumentNullException(nameof(sessionStore));
         _navigation = navigation;
+        _campusSelection = campusSelection;
+        _notificationBadgeService = notificationBadgeService;
+        _pushRegistrationCoordinator = pushRegistrationCoordinator;
 
-        LocalizedStrings.Instance.PropertyChanged += (_, _) =>
+        if (_campusSelection != null)
         {
-            OnPropertyChanged(nameof(TitleText));
-            OnPropertyChanged(nameof(GuestWelcomeTitleText));
-            OnPropertyChanged(nameof(GuestWelcomeMessageText));
-            OnPropertyChanged(nameof(GuestSignInText));
-            OnPropertyChanged(nameof(GuestRegisterText));
-            OnPropertyChanged(nameof(ItemMyCampusText));
-            OnPropertyChanged(nameof(ItemLanguageText));
-            OnPropertyChanged(nameof(ItemPersonalDetailsText));
-            OnPropertyChanged(nameof(ItemSavedSearchesText));
-            OnPropertyChanged(nameof(ItemNotificationsText));
-            OnPropertyChanged(nameof(ItemHelpText));
-            OnPropertyChanged(nameof(ItemPushNotificationsText));
-            OnPropertyChanged(nameof(ItemSignOutText));
-            OnPropertyChanged(nameof(FooterCopyrightText));
-        };
+            _ = new WeakCampusSubscription(this, _campusSelection);
+            RefreshCampusName();
+        }
+
+        if (_notificationBadgeService != null)
+        {
+            _ = new WeakNotificationBadgeSubscription(this, _notificationBadgeService);
+            RefreshNotificationsCount();
+        }
+
+        if (_pushRegistrationCoordinator != null)
+        {
+            SetPushToggleSilently(_pushRegistrationCoordinator.IsPushEnabled);
+        }
+
+        _ = new WeakLocalizationSubscription<AccountPageModel>(this, static vm => vm.OnLocalizationChanged());
+    }
+
+    private void OnLocalizationChanged()
+    {
+        var culture = AppResources.Culture ?? System.Globalization.CultureInfo.CurrentUICulture;
+        ApplyCultureMetadata(culture);
+
+        OnPropertyChanged(nameof(TitleText));
+        OnPropertyChanged(nameof(GuestWelcomeTitleText));
+        OnPropertyChanged(nameof(GuestWelcomeMessageText));
+        OnPropertyChanged(nameof(GuestSignInText));
+        OnPropertyChanged(nameof(GuestRegisterText));
+        OnPropertyChanged(nameof(ItemMyCampusText));
+        OnPropertyChanged(nameof(ItemLanguageText));
+        OnPropertyChanged(nameof(ItemPersonalDetailsText));
+        OnPropertyChanged(nameof(ItemSavedSearchesText));
+        OnPropertyChanged(nameof(ItemNotificationsText));
+        OnPropertyChanged(nameof(ItemHelpText));
+        OnPropertyChanged(nameof(ItemPushNotificationsText));
+        OnPropertyChanged(nameof(ItemSignOutText));
+        OnPropertyChanged(nameof(FooterCopyrightText));
     }
 
     public async Task InitializeAsync()
@@ -113,7 +154,7 @@ public partial class AccountPageModel : ObservableObject
         else
         {
             IsGuest = true;
-            RoleBadgeText = "Guest · not signed in";
+            RoleBadgeText = AppResources.GetString("Role_Guest");
         }
 
         // 2. Refresh asynchronously from Backend API /api/auth/me if online
@@ -129,9 +170,53 @@ public partial class AccountPageModel : ObservableObject
                 }
             }
         }
-        catch
+        catch (Exception ex)
         {
             // Offline or network error: gracefully keep cached profile
+            Trace.TraceWarning("Account profile refresh failed: {0}", ex.Message);
+        }
+
+        await LoadCampusAsync();
+
+        if (_pushRegistrationCoordinator != null)
+        {
+            SetPushToggleSilently(_pushRegistrationCoordinator.IsPushEnabled);
+        }
+
+        if (_notificationBadgeService != null)
+        {
+            await _notificationBadgeService.RefreshUnreadCountAsync();
+            RefreshNotificationsCount();
+        }
+    }
+
+    // BR-CMP-02 / UC-02 A1: reconcile with the profile, then resolve the campus short name.
+    private async Task LoadCampusAsync()
+    {
+        if (_campusSelection == null)
+        {
+            return;
+        }
+
+        try
+        {
+            await _campusSelection.SynchronizeAsync();
+            await _campusSelection.GetCampusesAsync();
+        }
+        catch (Exception ex)
+        {
+            // Offline: the stored campus id is still shown.
+            Trace.TraceWarning("Campus refresh failed: {0}", ex.Message);
+        }
+
+        RefreshCampusName();
+    }
+
+    private void RefreshCampusName()
+    {
+        if (_campusSelection != null)
+        {
+            CampusName = _campusSelection.SelectedCampus?.ShortName ?? _campusSelection.SelectedCampusId;
         }
     }
 
@@ -170,7 +255,13 @@ public partial class AccountPageModel : ObservableObject
             var refreshToken = await _sessionStore.GetRefreshTokenAsync();
             var accessToken = await _sessionStore.GetAccessTokenAsync();
 
-            // 2. Connect to Backend Logout API: POST /api/auth/revoke
+            // 2. Unregister device push token while bearer token is still valid (ADR-010)
+            if (_pushRegistrationCoordinator != null)
+            {
+                await _pushRegistrationCoordinator.UnregisterOnSignOutAsync();
+            }
+
+            // 3. Connect to Backend Logout API: POST /api/auth/revoke
             if (!string.IsNullOrWhiteSpace(refreshToken))
             {
                 try
@@ -187,8 +278,10 @@ public partial class AccountPageModel : ObservableObject
         }
         finally
         {
-            // 3. Purge device credentials & session profile
+            // 4. Purge device credentials & session profile
             await _sessionStore.ClearSessionAsync();
+            _notificationBadgeService?.Clear();
+            NotificationsCount = string.Empty;
             _currentUserRole = null;
             _currentUserIsVerified = false;
             _currentUserAuthProvider = null;
@@ -196,9 +289,7 @@ public partial class AccountPageModel : ObservableObject
             DisplayName = string.Empty;
             Email = string.Empty;
             Initials = "ST";
-            RoleBadgeText = LanguageName.Equals("Tiếng Việt", StringComparison.OrdinalIgnoreCase)
-                ? "Khách · chưa đăng nhập"
-                : "Guest · not signed in";
+            RoleBadgeText = AppResources.GetString("Role_Guest", new System.Globalization.CultureInfo(GetCurrentLanguageCode()));
             IsBusy = false;
 
             // 4. Return to the guest tab set (T00.15 AC-4: //explore)
@@ -228,17 +319,14 @@ public partial class AccountPageModel : ObservableObject
     [RelayCommand]
     private async Task NavigateCampusAsync()
     {
-        var title = GetLocalizedString("Account_Alert_CampusTitle", "My Campus");
-        var message = GetLocalizedString("Account_Alert_CampusMessage", "ICTU (Information & Communication Technology University) is your default campus reference.");
-        var ok = GetLocalizedString("Common_Ok", "OK");
-        await ShowAlertAsync(title, message, ok);
+        await NavigateToRouteAsync(AppRoutes.AccountCampus);
     }
 
     [RelayCommand]
     private async Task NavigateLanguageAsync()
     {
-        const string title = "Select Language / Chọn ngôn ngữ";
-        const string cancel = "Cancel / Hủy";
+        var title = AppResources.GetString("Account_Language_PromptTitle");
+        var cancel = AppResources.GetString("Common_Cancel");
         const string optEn = "English (en-US)";
         const string optVi = "Tiếng Việt (vi-VN)";
 
@@ -268,19 +356,26 @@ public partial class AccountPageModel : ObservableObject
     {
         var culture = new System.Globalization.CultureInfo(cultureCode);
         RoomToRentRadar.Resources.Strings.LocalizedStrings.Instance.SetCulture(culture);
-        LanguageName = cultureCode.StartsWith("vi", StringComparison.OrdinalIgnoreCase) ? "Tiếng Việt" : "English";
+        ApplyCultureMetadata(culture);
+    }
+
+    private void ApplyCultureMetadata(System.Globalization.CultureInfo culture)
+    {
+        var cultureCode = culture.Name;
+        LanguageName = GetLanguageDisplayName(culture);
 
         if (IsGuest)
         {
-            RoleBadgeText = cultureCode.StartsWith("vi", StringComparison.OrdinalIgnoreCase)
-                ? "Khách · chưa đăng nhập"
-                : "Guest · not signed in";
+            RoleBadgeText = AppResources.GetString("Role_Guest", culture);
         }
         else
         {
             RoleBadgeText = FormatRoleBadge(_currentUserRole, _currentUserIsVerified, _currentUserAuthProvider, cultureCode);
         }
     }
+
+    private static string GetLanguageDisplayName(System.Globalization.CultureInfo culture) =>
+        culture.Name.StartsWith("vi", StringComparison.OrdinalIgnoreCase) ? "Tiếng Việt" : "English";
 
     [RelayCommand]
     private async Task NavigatePersonalDetailsAsync()
@@ -322,8 +417,9 @@ public partial class AccountPageModel : ObservableObject
                 ? value
                 : fallback;
         }
-        catch
+        catch (Exception ex)
         {
+            Trace.TraceWarning("Localized string lookup failed for key '{0}': {1}", key, ex.Message);
             return fallback;
         }
     }
@@ -356,5 +452,104 @@ public partial class AccountPageModel : ObservableObject
             await Microsoft.Maui.Controls.Shell.Current.DisplayAlertAsync(title, message, cancel);
         }
 #endif
+    }
+
+    partial void OnIsPushNotificationsEnabledChanged(bool value)
+    {
+        if (_suppressPushToggleSync || _pushRegistrationCoordinator == null)
+        {
+            return;
+        }
+
+        _ = SetPushNotificationsEnabledAsync(value);
+    }
+
+    public async Task SetPushNotificationsEnabledAsync(bool enabled)
+    {
+        if (_pushRegistrationCoordinator == null)
+        {
+            SetPushToggleSilently(enabled);
+            return;
+        }
+
+        var effective = await _pushRegistrationCoordinator.SetPushEnabledAsync(enabled);
+        SetPushToggleSilently(effective);
+
+        if (enabled && _pushRegistrationCoordinator.LastPermissionDenied)
+        {
+            var title = GetLocalizedString("Account_Item_PushNotifications", "Push notifications");
+            var message = GetLocalizedString(
+                "Notifications_PushPermissionDeniedHint",
+                "Notification permission was denied. Alerts will still appear in your in-app inbox.");
+            var ok = GetLocalizedString("Common_Ok", "OK");
+            await ShowAlertAsync(title, message, ok);
+        }
+    }
+
+    private void SetPushToggleSilently(bool value)
+    {
+        _suppressPushToggleSync = true;
+        try
+        {
+            IsPushNotificationsEnabled = value;
+        }
+        finally
+        {
+            _suppressPushToggleSync = false;
+        }
+    }
+
+    private void RefreshNotificationsCount()
+    {
+        var count = _notificationBadgeService?.UnreadCount ?? 0;
+        NotificationsCount = count switch
+        {
+            <= 0 => string.Empty,
+            > 99 => "99+",
+            _ => count.ToString(System.Globalization.CultureInfo.InvariantCulture)
+        };
+    }
+
+    private sealed class WeakNotificationBadgeSubscription
+    {
+        private readonly WeakReference<AccountPageModel> _target;
+        private readonly INotificationBadgeService _service;
+
+        public WeakNotificationBadgeSubscription(AccountPageModel target, INotificationBadgeService service)
+        {
+            _target = new WeakReference<AccountPageModel>(target);
+            _service = service;
+            _service.UnreadCountChanged += OnUnreadCountChanged;
+        }
+
+        private void OnUnreadCountChanged(object? sender, EventArgs e)
+        {
+            if (_target.TryGetTarget(out var target))
+                target.RefreshNotificationsCount();
+            else
+                _service.UnreadCountChanged -= OnUnreadCountChanged;
+        }
+    }
+
+    /// <summary>Keeps the singleton campus service from rooting this transient PageModel.</summary>
+    private sealed class WeakCampusSubscription
+    {
+        private readonly WeakReference<AccountPageModel> _target;
+        private readonly ICampusSelectionService _service;
+
+        public WeakCampusSubscription(AccountPageModel target, ICampusSelectionService service)
+        {
+            _target = new WeakReference<AccountPageModel>(target);
+            _service = service;
+            _service.SelectedCampusChanged += OnSelectedCampusChanged;
+        }
+
+        private void OnSelectedCampusChanged(object? sender, EventArgs e)
+        {
+            if (_target.TryGetTarget(out var target))
+                target.RefreshCampusName();
+            else
+                _service.SelectedCampusChanged -= OnSelectedCampusChanged;
+        }
     }
 }

@@ -150,34 +150,34 @@ public class MockRoomGatewayTests
     }
 
     [Test]
-    public void SearchRoomsAsync_UnknownCampus_ThrowsApiExceptionCampusNotFound()
+    public async Task SearchRoomsAsync_UnknownCampus_ThrowsApiExceptionCampusNotFound()
     {
-        var ex = Assert.ThrowsAsync<ApiException>(async () =>
-            await _gateway.SearchRoomsAsync(new RoomSearchRequest(CampusId: "NOPE")));
-
-        Assert.That(ex!.StatusCode, Is.EqualTo(HttpStatusCode.BadRequest));
-        Assert.That(ex.ErrorCode, Is.EqualTo(ProblemCodes.CampusNotFound));
+        await Assert.ThatAsync(
+            async () => await _gateway.SearchRoomsAsync(new RoomSearchRequest(CampusId: "NOPE")),
+            Throws.TypeOf<ApiException>()
+                .With.Property(nameof(ApiException.StatusCode)).EqualTo(HttpStatusCode.BadRequest)
+                .And.Property(nameof(ApiException.ErrorCode)).EqualTo(ProblemCodes.CampusNotFound));
     }
 
     [Test]
-    public void SearchRoomsAsync_UnknownSort_ThrowsApiExceptionInvalidSortOption()
+    public async Task SearchRoomsAsync_UnknownSort_ThrowsApiExceptionInvalidSortOption()
     {
-        var ex = Assert.ThrowsAsync<ApiException>(async () =>
-            await _gateway.SearchRoomsAsync(new RoomSearchRequest(Sort: "bogus")));
-
-        Assert.That(ex!.StatusCode, Is.EqualTo(HttpStatusCode.BadRequest));
-        Assert.That(ex.ErrorCode, Is.EqualTo(ProblemCodes.InvalidSortOption));
+        await Assert.ThatAsync(
+            async () => await _gateway.SearchRoomsAsync(new RoomSearchRequest(Sort: "bogus")),
+            Throws.TypeOf<ApiException>()
+                .With.Property(nameof(ApiException.StatusCode)).EqualTo(HttpStatusCode.BadRequest)
+                .And.Property(nameof(ApiException.ErrorCode)).EqualTo(ProblemCodes.InvalidSortOption));
     }
 
     [Test]
-    public void SearchRoomsAsync_EmptySort_ThrowsApiExceptionInvalidSortOption()
+    public async Task SearchRoomsAsync_EmptySort_ThrowsApiExceptionInvalidSortOption()
     {
         // Ruling 21: only null means the default; a present-but-empty sort is rejected like on the server.
-        var ex = Assert.ThrowsAsync<ApiException>(async () =>
-            await _gateway.SearchRoomsAsync(new RoomSearchRequest(Sort: "")));
-
-        Assert.That(ex!.StatusCode, Is.EqualTo(HttpStatusCode.BadRequest));
-        Assert.That(ex.ErrorCode, Is.EqualTo(ProblemCodes.InvalidSortOption));
+        await Assert.ThatAsync(
+            async () => await _gateway.SearchRoomsAsync(new RoomSearchRequest(Sort: "")),
+            Throws.TypeOf<ApiException>()
+                .With.Property(nameof(ApiException.StatusCode)).EqualTo(HttpStatusCode.BadRequest)
+                .And.Property(nameof(ApiException.ErrorCode)).EqualTo(ProblemCodes.InvalidSortOption));
     }
 
     [Test]
@@ -231,20 +231,58 @@ public class MockRoomGatewayTests
             Assert.That(detail.IsVerified, Is.True);
             Assert.That(detail.DistanceKm, Is.EqualTo(
                 HaversineDistanceCalculator.CalculateDistanceKm(IctuLatitude, IctuLongitude, seed.Latitude, seed.Longitude)));
-            Assert.That(detail.Photos, Is.Empty);
-            Assert.That(detail.HouseRules, Is.Null);
+            Assert.That(detail.Photos, Has.Count.EqualTo(3));
+            Assert.That(detail.HouseRules, Is.Not.Null);
+            Assert.That(detail.Safety.Score, Is.EqualTo(3));
+            Assert.That(detail.Safety.Features, Has.Count.EqualTo(3));
+            Assert.That(detail.Utilities.EstimatedMonthlyTotalVnd, Is.EqualTo(2_060_000L));
             Assert.That(detail.Landlord.Id, Is.EqualTo("seed-landlord"));
             Assert.That(detail.PublishedAtUtc, Is.EqualTo(seed.PublishedAtUtc));
         });
     }
 
     [Test]
-    public void GetRoomDetailAsync_UnknownRoom_ThrowsApiExceptionRoomNotFound()
+    public async Task GetRoomDetailAsync_SeedRooms_FollowsBrLst03EstimatedMonthlyFormula()
     {
-        var ex = Assert.ThrowsAsync<ApiException>(async () => await _gateway.GetRoomDetailAsync("does-not-exist"));
+        var perPerson = await _gateway.GetRoomDetailAsync("seed-z115");
+        var perM3 = await _gateway.GetRoomDetailAsync("seed-tan-thinh");
+        var included = await _gateway.GetRoomDetailAsync("seed-thinh-dan");
 
-        Assert.That(ex!.StatusCode, Is.EqualTo(HttpStatusCode.NotFound));
-        Assert.That(ex.ErrorCode, Is.EqualTo(ProblemCodes.RoomNotFound));
+        Assert.Multiple(() =>
+        {
+            Assert.That(perPerson.Utilities.EstimatedMonthlyTotalVnd, Is.EqualTo(2_060_000L));
+            Assert.That(perM3.Utilities.EstimatedMonthlyTotalVnd, Is.EqualTo(3_450_000L));
+            Assert.That(included.Utilities.EstimatedMonthlyTotalVnd, Is.EqualTo(4_000_000L));
+        });
+    }
+
+    [Test]
+    public async Task GetRoomDetailAsync_SeedRentedRoom_ReturnsRentedStatusAndSimilarRooms()
+    {
+        var seed = RoomSeedData.CreateRooms().Single(r => r.Id == "seed-da-thue");
+
+        var detail = await _gateway.GetRoomDetailAsync("seed-da-thue");
+        var similar = await _gateway.GetSimilarRoomsAsync("seed-da-thue");
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(detail.Id, Is.EqualTo(seed.Id));
+            Assert.That(detail.Title, Is.EqualTo(seed.Title));
+            Assert.That(detail.Status, Is.EqualTo(ListingStatus.Rented));
+            Assert.That(detail.MonthlyRentVnd, Is.EqualTo(seed.MonthlyRentVnd));
+            Assert.That(similar, Is.Not.Empty);
+            Assert.That(similar.All(c => c.Status == ListingStatus.Available), Is.True);
+        });
+    }
+
+    [Test]
+    public async Task GetRoomDetailAsync_UnknownRoom_ThrowsApiExceptionRoomNotFound()
+    {
+        await Assert.ThatAsync(
+            async () => await _gateway.GetRoomDetailAsync("does-not-exist"),
+            Throws.TypeOf<ApiException>()
+                .With.Property(nameof(ApiException.StatusCode)).EqualTo(HttpStatusCode.NotFound)
+                .And.Property(nameof(ApiException.ErrorCode)).EqualTo(ProblemCodes.RoomNotFound));
     }
 
     [Test]
@@ -258,12 +296,13 @@ public class MockRoomGatewayTests
     }
 
     [Test]
-    public void GetSimilarRoomsAsync_UnknownRoom_ThrowsApiExceptionRoomNotFound()
+    public async Task GetSimilarRoomsAsync_UnknownRoom_ThrowsApiExceptionRoomNotFound()
     {
-        var ex = Assert.ThrowsAsync<ApiException>(async () => await _gateway.GetSimilarRoomsAsync("does-not-exist"));
-
-        Assert.That(ex!.StatusCode, Is.EqualTo(HttpStatusCode.NotFound));
-        Assert.That(ex.ErrorCode, Is.EqualTo(ProblemCodes.RoomNotFound));
+        await Assert.ThatAsync(
+            async () => await _gateway.GetSimilarRoomsAsync("does-not-exist"),
+            Throws.TypeOf<ApiException>()
+                .With.Property(nameof(ApiException.StatusCode)).EqualTo(HttpStatusCode.NotFound)
+                .And.Property(nameof(ApiException.ErrorCode)).EqualTo(ProblemCodes.RoomNotFound));
     }
 
     [Test]
@@ -278,39 +317,107 @@ public class MockRoomGatewayTests
     }
 
     [Test]
-    public void CompareRoomsAsync_UnknownRoom_ThrowsApiExceptionRoomNotFound()
+    public async Task CompareRoomsAsync_UnknownRoom_ThrowsApiExceptionRoomNotFound()
     {
-        var ex = Assert.ThrowsAsync<ApiException>(async () =>
-            await _gateway.CompareRoomsAsync(new[] { "seed-z115", "does-not-exist" }));
+        await Assert.ThatAsync(
+            async () => await _gateway.CompareRoomsAsync(new[] { "seed-z115", "does-not-exist" }),
+            Throws.TypeOf<ApiException>()
+                .With.Property(nameof(ApiException.StatusCode)).EqualTo(HttpStatusCode.NotFound)
+                .And.Property(nameof(ApiException.ErrorCode)).EqualTo(ProblemCodes.RoomNotFound));
+    }
 
-        Assert.That(ex!.StatusCode, Is.EqualTo(HttpStatusCode.NotFound));
-        Assert.That(ex.ErrorCode, Is.EqualTo(ProblemCodes.RoomNotFound));
+    [TestCaseSource(nameof(InvalidCompareIdSets))]
+    public async Task CompareRoomsAsync_InvalidCountOrDuplicates_ThrowsValidationFailed(string[] ids)
+    {
+        await Assert.ThatAsync(
+            async () => await _gateway.CompareRoomsAsync(ids),
+            Throws.TypeOf<ApiException>()
+                .With.Property(nameof(ApiException.StatusCode)).EqualTo(HttpStatusCode.BadRequest)
+                .And.Property(nameof(ApiException.ErrorCode)).EqualTo(ProblemCodes.ValidationFailed));
+    }
+
+    private static IEnumerable<TestCaseData> InvalidCompareIdSets()
+    {
+        yield return new TestCaseData(new object[] { new[] { "seed-z115" } }).SetName("MockCompare_OneId");
+        yield return new TestCaseData(new object[] { new[] { "seed-z115", "seed-ktx-32", "seed-z115-2", "seed-z115-3" } }).SetName("MockCompare_FourIds");
+        yield return new TestCaseData(new object[] { new[] { "seed-z115", "seed-z115" } }).SetName("MockCompare_DuplicateId");
     }
 
     [Test]
-    public async Task GetRoomTravelTimesAsync_SeedRoom_ReturnsFallbackEstimates()
+    public async Task CompareRoomsAsync_IncludesRentedSeedRoomWithRentedStatus()
+    {
+        var comparison = await _gateway.CompareRoomsAsync(new[] { "seed-z115", "seed-da-thue" });
+
+        Assert.That(comparison.Rooms[0].Status, Is.EqualTo(ListingStatus.Available));
+        Assert.That(comparison.Rooms[1].Status, Is.EqualTo(ListingStatus.Rented));
+    }
+
+    [Test]
+    public async Task GetRoomTravelTimesAsync_SeedRoom_ReturnsAllThreeModesMatchingSpec()
     {
         var travel = await _gateway.GetRoomTravelTimesAsync("seed-z115");
 
         Assert.Multiple(() =>
         {
             Assert.That(travel.CampusId, Is.EqualTo("ICTU"));
-            Assert.That(travel.IsFallback, Is.True);
+            Assert.That(travel.IsFallback, Is.False);
             Assert.That(travel.StraightLineDistanceKm, Is.EqualTo(
                 HaversineDistanceCalculator.CalculateDistanceKm(IctuLatitude, IctuLongitude, 21.5875, 105.8080)));
-            Assert.That(travel.Items, Has.Count.EqualTo(2));
-            Assert.That(travel.Items.All(i => i.IsEstimate), Is.True);
-            Assert.That(travel.Items.Select(i => i.Mode).ToList(), Is.EqualTo(new[] { TravelMode.Motorbike, TravelMode.Walking }));
-            Assert.That(travel.Items.All(i => i.DurationSeconds > 0 && i.DistanceMeters > 0), Is.True);
+            Assert.That(travel.Items, Has.Count.EqualTo(3));
+
+            var motorbike = travel.Items[0];
+            var bus = travel.Items[1];
+            var walking = travel.Items[2];
+
+            Assert.That(motorbike.Mode, Is.EqualTo(TravelMode.Motorbike));
+            Assert.That(motorbike.IsEstimate, Is.False);
+            Assert.That(motorbike.DistanceMeters, Is.GreaterThan(0));
+            Assert.That(motorbike.DurationSeconds, Is.GreaterThan(0));
+
+            Assert.That(bus.Mode, Is.EqualTo(TravelMode.Bus));
+            Assert.That(bus.IsEstimate, Is.True);
+            Assert.That(bus.DistanceMeters, Is.EqualTo(motorbike.DistanceMeters));
+            Assert.That(bus.DurationSeconds, Is.EqualTo(
+                (int)Math.Round(motorbike.DurationSeconds * 1.6, MidpointRounding.AwayFromZero) + 600));
+
+            Assert.That(walking.Mode, Is.EqualTo(TravelMode.Walking));
+            Assert.That(walking.IsEstimate, Is.False);
+            Assert.That(walking.DistanceMeters, Is.GreaterThan(0));
+            Assert.That(walking.DurationSeconds, Is.GreaterThan(0));
         });
     }
 
     [Test]
-    public void GetRoomTravelTimesAsync_UnknownRoom_ThrowsApiExceptionRoomNotFound()
+    public async Task GetRoomTravelTimesAsync_WithCampusId_UsesRequestedCampus()
     {
-        var ex = Assert.ThrowsAsync<ApiException>(async () => await _gateway.GetRoomTravelTimesAsync("does-not-exist"));
+        var travel = await _gateway.GetRoomTravelTimesAsync("seed-z115", "TNUE");
 
-        Assert.That(ex!.StatusCode, Is.EqualTo(HttpStatusCode.NotFound));
-        Assert.That(ex.ErrorCode, Is.EqualTo(ProblemCodes.RoomNotFound));
+        Assert.Multiple(() =>
+        {
+            Assert.That(travel.CampusId, Is.EqualTo("TNUE"));
+            Assert.That(travel.IsFallback, Is.False);
+            Assert.That(travel.StraightLineDistanceKm, Is.EqualTo(
+                HaversineDistanceCalculator.CalculateDistanceKm(TnueLatitude, TnueLongitude, 21.5875, 105.8080)));
+            Assert.That(travel.Items, Has.Count.EqualTo(3));
+        });
+    }
+
+    [Test]
+    public async Task GetRoomTravelTimesAsync_UnknownRoom_ThrowsApiExceptionRoomNotFound()
+    {
+        await Assert.ThatAsync(
+            async () => await _gateway.GetRoomTravelTimesAsync("does-not-exist"),
+            Throws.TypeOf<ApiException>()
+                .With.Property(nameof(ApiException.StatusCode)).EqualTo(HttpStatusCode.NotFound)
+                .And.Property(nameof(ApiException.ErrorCode)).EqualTo(ProblemCodes.RoomNotFound));
+    }
+
+    [TestCase("")]
+    [TestCase("   ")]
+    public async Task GetRoomTravelTimesAsync_BlankRoomId_ThrowsArgumentException(string blankRoomId)
+    {
+        await Assert.ThatAsync(
+            async () => await _gateway.GetRoomTravelTimesAsync(blankRoomId),
+            Throws.InstanceOf<ArgumentException>());
     }
 }
