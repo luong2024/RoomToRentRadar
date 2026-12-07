@@ -192,6 +192,7 @@ public sealed class ExtendedListingIntegrationTests
             RoomType = "BoardingRoom",
             ImageUrls = ["https://img.test/1.jpg", "https://img.test/2.jpg", "https://img.test/3.jpg"],
             LandlordPhone = "0988112233",
+            Amenities = ["Bed & wardrobe", "Independent access", "AC"],
             Status = DetailRoomStatus.Pending
         };
         _factory.RoomRepository.Upsert(legacyRoom);
@@ -209,6 +210,7 @@ public sealed class ExtendedListingIntegrationTests
 
         using var editResp = await _client.PutAsync("/api/v1/landlord/listings/legacy-db-room", updateForm);
         var afterEdit = await _client.GetFromJsonAsync<LandlordListingDetailResponse>("/api/v1/landlord/listings/legacy-db-room/detail");
+        var savedRoom = await _factory.RoomRepository.GetByIdAsync("legacy-db-room");
 
         Assert.Multiple(() =>
         {
@@ -218,8 +220,32 @@ public sealed class ExtendedListingIntegrationTests
             Assert.That(beforeEdit.RentalRules, Is.Null);
             Assert.That(editResp.StatusCode, Is.EqualTo(HttpStatusCode.OK));
             Assert.That(afterEdit!.Title, Is.EqualTo("Legacy room renamed"));
+            Assert.That(afterEdit.Amenities, Is.EqualTo(new[] { "Bed & wardrobe", "Independent access", "AC" }));
+            Assert.That(savedRoom!.Amenities, Is.EqualTo(new[] { "Bed & wardrobe", "Independent access", "AC" }));
             Assert.That(afterEdit.AvailableRoomCount, Is.Null);
             Assert.That(afterEdit.Facilities, Is.Null);
+        });
+    }
+
+    [Test]
+    public async Task CreateListing_ExplicitNullOnNonNullableFieldsInTransitionalMode_Returns400ConsistentlyWithUpdate()
+    {
+        var landlord = await RegisterAndLoginAsync("LANDLORD");
+        _client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", landlord.AccessToken);
+
+        using var nullProvinceForm = BuildBaseForm(3);
+        nullProvinceForm.Add(new StringContent("null"), "provinceCode");
+        using var nullProvinceResp = await _client.PostAsync("/api/v1/landlord/listings", nullProvinceForm);
+
+        using var nullContactForm = BuildBaseForm(3);
+        nullContactForm.Add(new StringContent("null"), "contactInformation");
+        using var nullContactResp = await _client.PostAsync("/api/v1/landlord/listings", nullContactForm);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(nullProvinceResp.StatusCode, Is.EqualTo(HttpStatusCode.BadRequest));
+            Assert.That(nullContactResp.StatusCode, Is.EqualTo(HttpStatusCode.BadRequest));
+            Assert.That(_factory.ListingImageStorage.StoredUrls, Is.Empty);
         });
     }
 

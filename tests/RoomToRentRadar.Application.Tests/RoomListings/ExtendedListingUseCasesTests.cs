@@ -251,6 +251,74 @@ public sealed class ExtendedListingUseCasesTests
         });
     }
 
+    [Test]
+    public async Task UpdateListing_OmittedAmenitiesOnLegacyListing_PreservesLegacyAmenitiesWithoutCatalogRejection()
+    {
+        var legacy = new Room
+        {
+            Id = "legacy-amenities-room",
+            CampusId = "campus-ictu",
+            LandlordId = OwnerId,
+            Title = "Legacy room",
+            Address = "10 Main Street",
+            Price = 1500000m,
+            Deposit = 0m,
+            Area = 18,
+            RoomType = "BoardingRoom",
+            ImageUrls = ["https://img.test/1.jpg", "https://img.test/2.jpg", "https://img.test/3.jpg"],
+            Amenities = ["Bed & wardrobe", "Independent access", "AC"]
+        };
+        await _repository.CreateAsync(legacy);
+
+        var update = new UpdateListingUseCase(_repository, _storage, _visibilityWriter, _cacheInvalidator, _catalog);
+        var request = new ListingWriteRequest(
+            "Updated legacy title",
+            "10 Main Street",
+            1700000m,
+            0m,
+            18,
+            "BoardingRoom",
+            "Updated description",
+            []);
+
+        await update.ExecuteAsync(OwnerId, legacy.Id, request);
+        var saved = await _repository.GetByIdAsync(legacy.Id);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(saved!.Title, Is.EqualTo("Updated legacy title"));
+            Assert.That(saved.Amenities, Is.EqualTo(new[] { "Bed & wardrobe", "Independent access", "AC" }));
+        });
+    }
+
+    [Test]
+    public void CreateListing_ExplicitNullOnNonNullableStructuredFields_RejectsConsistentlyWithUpdate()
+    {
+        var useCase = new CreateListingUseCase(_repository, _storage, _catalog);
+
+        var explicitNullProvince = BaseRequest(3) with
+        {
+            ProvinceCode = OptionalField<string?>.ExplicitNull
+        };
+
+        var explicitNullContact = BaseRequest(3) with
+        {
+            ContactInformation = OptionalField<ContactInformationPatch?>.ExplicitNull
+        };
+
+        Assert.Multiple(() =>
+        {
+            var exAddress = Assert.ThrowsAsync<RequestValidationException>(() =>
+                useCase.ExecuteAsync(OwnerId, explicitNullProvince));
+            Assert.That(exAddress!.Errors.ContainsKey("address"), Is.True);
+
+            var exContact = Assert.ThrowsAsync<RequestValidationException>(() =>
+                useCase.ExecuteAsync(OwnerId, explicitNullContact));
+            Assert.That(exContact!.Errors.ContainsKey("contactInformation"), Is.True);
+            Assert.That(_storage.StoredUrls, Is.Empty);
+        });
+    }
+
     private static ListingWriteRequest BaseRequest(int photos) => new(
         "Room title",
         "10 Main Street",
@@ -314,7 +382,7 @@ public sealed class ExtendedListingUseCasesTests
         })
     };
 
-    private sealed class StubAdministrativeCatalog : IAdministrativeDivisionCatalog
+    internal sealed class StubAdministrativeCatalog : IAdministrativeDivisionCatalog
     {
         public string DatasetVersion => "2025.07.01";
         public DateOnly EffectiveDate => new(2025, 7, 1);
