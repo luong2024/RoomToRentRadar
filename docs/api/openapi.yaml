@@ -1348,7 +1348,7 @@ components:
         phoneNumber: { type: [string, 'null'], pattern: '^(0|\+84)[0-9]{9}$', description: Required for Landlord }
         studentCode: { type: [string, 'null'], maxLength: 20 }
         acceptedTerms: { type: boolean, description: 'Must be true to register (BR-AUTH-08)' }
-        termsVersion: { type: [string, 'null'], maxLength: 20, description: 'Must match current Terms & Privacy version 1.0 (BR-AUTH-08)' }
+        termsVersion: { type: string, minLength: 1, maxLength: 20, description: 'Must match current Terms & Privacy version 1.0 (BR-AUTH-08)' }
     LoginRequest:
       type: object
       required: [email, password]
