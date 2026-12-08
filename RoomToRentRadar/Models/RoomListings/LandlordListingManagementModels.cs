@@ -84,7 +84,16 @@ public sealed record LandlordListingDetailModel(
     DateTime CreatedAtUtc,
     DateTime? LastUpdatedUtc,
     double? Latitude,
-    double? Longitude)
+    double? Longitude,
+    int? AvailableRoomCount = null,
+    int? MaxOccupants = null,
+    string? AvailableFrom = null,
+    RentalFeesDto? RentalFees = null,
+    AdministrativeAddressDto? AdministrativeAddress = null,
+    ContactInformationDto? ContactInformation = null,
+    IReadOnlyList<string>? Amenities = null,
+    RoomFacilitiesDto? Facilities = null,
+    RentalRulesDto? RentalRules = null)
 {
     public GeoCoordinate? Location =>
         Latitude is double lat && Longitude is double lon && ListingLocation.IsValid(new GeoCoordinate(lat, lon))
