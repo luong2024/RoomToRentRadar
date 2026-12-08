@@ -70,49 +70,50 @@ public sealed class LandlordListingManagementIntegrationTests
     {
         var owner = await RegisterAndLoginAsync("LANDLORD");
         var other = await RegisterAndLoginAsync("LANDLORD");
-        var pendingCreated = await CreateListingAsync(owner.AccessToken, "Pending Studio", 21.5851, 105.8071);
+        var unpublishedCreated = await CreateListingAsync(owner.AccessToken, "Unpublished Studio", 21.5851, 105.8071, publishImmediately: false);
         var verifiedCreated = await CreateListingAsync(owner.AccessToken, "Verified Studio", 21.5862, 105.8082);
         await CreateListingAsync(other.AccessToken, "Other Landlord Listing");
         await PublishListingForTestAsync(verifiedCreated);
 
         _client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", owner.AccessToken);
         var myListings = await _client.GetFromJsonAsync<List<LandlordListingSummaryResponse>>("/api/v1/landlord/listings");
-        var detail = await _client.GetFromJsonAsync<LandlordListingDetailResponse>($"/api/v1/landlord/listings/{pendingCreated.ListingId}/detail");
+        var detail = await _client.GetFromJsonAsync<LandlordListingDetailResponse>($"/api/v1/landlord/listings/{unpublishedCreated.ListingId}/detail");
 
         Assert.Multiple(() =>
         {
             Assert.That(myListings, Is.Not.Null);
             Assert.That(myListings, Has.Count.EqualTo(2));
-            Assert.That(myListings!.Select(x => x.ListingId), Is.EquivalentTo(new[] { pendingCreated.ListingId, verifiedCreated.ListingId }));
+            Assert.That(myListings!.Select(x => x.ListingId), Is.EquivalentTo(new[] { unpublishedCreated.ListingId, verifiedCreated.ListingId }));
 
-            var pendingSummary = myListings!.Single(x => x.ListingId == pendingCreated.ListingId);
-            Assert.That(pendingSummary.ModerationState, Is.EqualTo("PendingReview"));
-            Assert.That(pendingSummary.IsPubliclyVisible, Is.False);
+            var unpublishedSummaryBefore = myListings!.Single(x => x.ListingId == unpublishedCreated.ListingId);
+            Assert.That(unpublishedSummaryBefore.ModerationState, Is.EqualTo("Unpublished"));
+            Assert.That(unpublishedSummaryBefore.IsPubliclyVisible, Is.False);
 
             var verifiedSummary = myListings!.Single(x => x.ListingId == verifiedCreated.ListingId);
             Assert.That(verifiedSummary.ModerationState, Is.EqualTo("Verified"));
             Assert.That(verifiedSummary.IsPubliclyVisible, Is.True);
 
             Assert.That(detail, Is.Not.Null);
-            Assert.That(detail!.Title, Is.EqualTo("Pending Studio"));
+            Assert.That(detail!.Title, Is.EqualTo("Unpublished Studio"));
             Assert.That(detail.ImageUrls, Has.Count.EqualTo(3));
             Assert.That(detail.Latitude, Is.EqualTo(21.5851));
             Assert.That(detail.Longitude, Is.EqualTo(105.8071));
         });
 
-        // Edit keeping 2 existing images + adding 1 new image while preserving coordinates
-        using var editForm = CreateForm(1, "Updated Pending Studio");
+        // Edit keeping 2 existing images + adding 1 new image while preserving coordinates and hidden status
+        using var editForm = CreateForm(1, "Updated Unpublished Studio");
         foreach (var retained in detail!.ImageUrls.Take(2))
         {
             editForm.Add(new StringContent(retained), "imageUrlsToRetain");
         }
-        using var editResponse = await _client.PutAsync($"/api/v1/landlord/listings/{pendingCreated.ListingId}", editForm);
+        using var editResponse = await _client.PutAsync($"/api/v1/landlord/listings/{unpublishedCreated.ListingId}", editForm);
         Assert.That(editResponse.StatusCode, Is.EqualTo(HttpStatusCode.OK));
 
-        var editedDetail = await _client.GetFromJsonAsync<LandlordListingDetailResponse>($"/api/v1/landlord/listings/{pendingCreated.ListingId}/detail");
+        var editedDetail = await _client.GetFromJsonAsync<LandlordListingDetailResponse>($"/api/v1/landlord/listings/{unpublishedCreated.ListingId}/detail");
         Assert.Multiple(() =>
         {
-            Assert.That(editedDetail!.Title, Is.EqualTo("Updated Pending Studio"));
+            Assert.That(editedDetail!.Title, Is.EqualTo("Updated Unpublished Studio"));
+            Assert.That(editedDetail.IsPubliclyVisible, Is.False);
             Assert.That(editedDetail.ImageUrls, Has.Count.EqualTo(3));
             Assert.That(editedDetail.ImageUrls, Does.Contain(detail.ImageUrls[0]));
             Assert.That(editedDetail.ImageUrls, Does.Contain(detail.ImageUrls[1]));
@@ -163,13 +164,17 @@ public sealed class LandlordListingManagementIntegrationTests
     }
 
     private async Task<ListingWriteResponse> CreateListingAsync(
-        string accessToken, string title, double? latitude = null, double? longitude = null)
+        string accessToken, string title, double? latitude = null, double? longitude = null, bool? publishImmediately = null)
     {
         using var form = CreateForm(3, title);
         if (latitude.HasValue && longitude.HasValue)
         {
             form.Add(new StringContent(latitude.Value.ToString(System.Globalization.CultureInfo.InvariantCulture)), "latitude");
             form.Add(new StringContent(longitude.Value.ToString(System.Globalization.CultureInfo.InvariantCulture)), "longitude");
+        }
+        if (publishImmediately.HasValue)
+        {
+            form.Add(new StringContent(publishImmediately.Value ? "true" : "false"), "publishImmediately");
         }
         using var request = new HttpRequestMessage(HttpMethod.Post, "/api/v1/landlord/listings") { Content = form };
         request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", accessToken);

@@ -6,6 +6,15 @@ using RoomToRentRadar.Domain.ValueObjects;
 
 namespace RoomToRentRadar.Application.DTOs;
 
+public sealed record ListingImageDto(
+    string Id,
+    string Url,
+    string ThumbnailUrl,
+    string ImageType,
+    bool Is360,
+    bool IsCoverImage,
+    int DisplayOrder);
+
 public sealed record UtilityFeeDto(decimal? Amount, string BillingType);
 
 public sealed record AdditionalFeeDto(string Name, decimal? Amount, string BillingType);
@@ -52,6 +61,30 @@ public sealed record RentalRulesDto(
 
 public static class ListingDetailDtoMapper
 {
+    public const string StandardImageType = "Standard";
+    public const string Panorama360ImageType = "Panorama360";
+
+    public static IReadOnlyList<ListingImageDto> ToImageDtos(IReadOnlyList<RoomPhoto>? photos)
+    {
+        if (photos is null || photos.Count == 0)
+        {
+            return Array.Empty<ListingImageDto>();
+        }
+
+        return photos
+            .OrderBy(p => p.DisplayOrder)
+            .ThenBy(p => p.UploadedAtUtc)
+            .Select(p => new ListingImageDto(
+                Id: p.Id,
+                Url: p.Url,
+                ThumbnailUrl: !string.IsNullOrWhiteSpace(p.ThumbnailUrl) ? p.ThumbnailUrl : p.Url,
+                ImageType: p.Is360 ? Panorama360ImageType : StandardImageType,
+                Is360: p.Is360,
+                IsCoverImage: p.IsCover && !p.Is360,
+                DisplayOrder: p.DisplayOrder))
+            .ToList();
+    }
+
     public static RentalFeesDto? ToDto(RentalFees? fees)
     {
         if (fees is null || fees.IsEmpty)

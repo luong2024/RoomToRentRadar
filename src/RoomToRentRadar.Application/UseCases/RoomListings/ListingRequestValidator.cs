@@ -27,7 +27,8 @@ internal static class ListingRequestValidator
         ListingWriteRequest request,
         bool requireNewPhotos,
         bool isCreate,
-        ListingValidationOptions? options)
+        ListingValidationOptions? options,
+        bool requireCoordinates = false)
     {
         ArgumentNullException.ThrowIfNull(request);
         var errors = new Dictionary<string, string[]>(StringComparer.Ordinal);
@@ -35,8 +36,9 @@ internal static class ListingRequestValidator
         ValidateTitle(request.Title, errors);
         ValidateCosts(request.MonthlyRentVnd, request.DepositVnd, errors);
         ValidateAreaAndRoomType(request.AreaM2, request.RoomType, request.Description, errors);
-        ValidatePhotos(request.Photos, requireNewPhotos, errors);
-        var location = ValidateCoordinates(request.Latitude, request.Longitude, errors);
+        ValidatePhotos(request.Photos, request.PanoramaPhotos, requireNewPhotos, errors);
+        ValidateCoverSelection(request, isCreate, errors);
+        var location = ValidateCoordinates(request.Latitude, request.Longitude, requireCoordinates, errors);
 
         if (isCreate && options is { RequireExtendedFieldsOnCreate: true })
         {
@@ -100,6 +102,7 @@ internal static class ListingRequestValidator
 
     private static void ValidatePhotos(
         IReadOnlyList<ListingImageUpload>? photos,
+        IReadOnlyList<ListingImageUpload>? panoramaPhotos,
         bool requireNewPhotos,
         IDictionary<string, string[]> errors)
     {
@@ -109,25 +112,67 @@ internal static class ListingRequestValidator
             return;
         }
 
-        if (requireNewPhotos && photos.Count < 3)
+        if (requireNewPhotos && photos.Count < ListingPhotoLimits.MinStandardCountForPublish)
         {
-            errors["photos"] = ["At least three valid photos are required."];
+            errors["photos"] = ["At least three valid standard photos are required."];
         }
 
-        if (photos.Count > ListingPhotoLimits.MaxCount)
+        var panoCount = panoramaPhotos?.Count ?? 0;
+        if (panoCount > ListingPhotoLimits.Max360Count)
         {
-            errors["photos"] = [$"No more than {ListingPhotoLimits.MaxCount} photos are allowed."];
+            errors["panoramaPhotos"] = [$"No more than {ListingPhotoLimits.Max360Count} 360-degree photos are allowed."];
+        }
+
+        if (photos.Count + panoCount > ListingPhotoLimits.MaxCount)
+        {
+            errors["photos"] = [$"No more than {ListingPhotoLimits.MaxCount} total photos are allowed."];
+        }
+    }
+
+    private static void ValidateCoverSelection(
+        ListingWriteRequest request,
+        bool isCreate,
+        IDictionary<string, string[]> errors)
+    {
+        var hasCoverId = !string.IsNullOrWhiteSpace(request.CoverImageId);
+        var hasCoverIndex = request.CoverPhotoIndex.HasValue;
+
+        if (hasCoverId && hasCoverIndex)
+        {
+            errors["coverImageId"] = ["Specify either coverImageId or coverPhotoIndex, not both."];
+            return;
+        }
+
+        if (isCreate && hasCoverId)
+        {
+            errors["coverImageId"] = ["coverImageId cannot be used when creating a new listing; use coverPhotoIndex or set cover after uploading."];
+        }
+
+        if (hasCoverIndex)
+        {
+            var photoCount = request.Photos?.Count ?? 0;
+            if (request.CoverPhotoIndex!.Value < 0 || request.CoverPhotoIndex.Value >= photoCount)
+            {
+                errors["coverPhotoIndex"] = ["coverPhotoIndex must be a valid 0-based index into the uploaded standard photos."];
+            }
         }
     }
 
     private static GeoLocation? ValidateCoordinates(
         double? latitude,
         double? longitude,
+        bool requireCoordinates,
         IDictionary<string, string[]> errors)
     {
         try
         {
-            return GeoLocation.FromOptional(latitude, longitude);
+            var location = GeoLocation.FromOptional(latitude, longitude);
+            if (requireCoordinates && location is null)
+            {
+                errors["coordinates"] = ["Valid latitude and longitude coordinates are required when publishing immediately."];
+            }
+
+            return location;
         }
         catch (InvalidLocationException)
         {

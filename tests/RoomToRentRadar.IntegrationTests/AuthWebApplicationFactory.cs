@@ -30,9 +30,9 @@ public sealed class AuthWebApplicationFactory : WebApplicationFactory<Program>
 
     public InMemoryRoomRepository RoomRepository { get; } = new();
 
-    public InMemoryRoomListingRepository RoomListingRepository { get; } = new();
+    public InMemoryRoomListingRepository RoomListingRepository { get; }
 
-    public StubRoomListingSpatialSearch SpatialSearch { get; } = new();
+    public StubRoomListingSpatialSearch SpatialSearch { get; }
 
     public StubRoutingProvider RoutingProvider { get; } = new();
 
@@ -42,6 +42,8 @@ public sealed class AuthWebApplicationFactory : WebApplicationFactory<Program>
     {
         _authPermitLimit = authPermitLimit;
         _routingPermitLimit = routingPermitLimit;
+        RoomListingRepository = new InMemoryRoomListingRepository(RoomRepository);
+        SpatialSearch = new StubRoomListingSpatialSearch(RoomListingRepository);
     }
 
     protected override void ConfigureWebHost(IWebHostBuilder builder)
@@ -85,8 +87,6 @@ public sealed class AuthWebApplicationFactory : WebApplicationFactory<Program>
             services.AddSingleton<IRoomListingRepository>(RoomListingRepository);
             services.RemoveAll<IRoomListingSpatialSearch>();
             services.AddSingleton<IRoomListingSpatialSearch>(SpatialSearch);
-            services.RemoveAll<IRoomListingVisibilityWriter>();
-            services.AddSingleton<IRoomListingVisibilityWriter>(RoomListingRepository);
             services.RemoveAll<IInMemoryRoomListingProjectionSink>();
             services.AddSingleton<IInMemoryRoomListingProjectionSink>(RoomListingRepository);
             services.RemoveAll<ICampusRepository>();
@@ -117,61 +117,165 @@ public sealed class AuthWebApplicationFactory : WebApplicationFactory<Program>
     }
 }
 
-public sealed class InMemoryRoomListingRepository : IRoomListingRepository, IRoomListingVisibilityWriter, IInMemoryRoomListingProjectionSink
+public sealed class InMemoryRoomListingRepository :
+    IRoomListingRepository,
+    IRoomListingSpatialSearch,
+    IRoomListingVisibilityWriter,
+    IInMemoryRoomListingProjectionSink
 {
+    private readonly InMemoryRoomRepository? _roomRepository;
     private readonly Dictionary<string, RoomListing> _listings = new(StringComparer.Ordinal);
     private readonly Dictionary<string, long> _projectionVersions = new(StringComparer.Ordinal);
+    private readonly object _sync = new();
 
-    public RoomListing? GetById(string roomId) => _listings.TryGetValue(roomId, out var listing) ? listing : null;
+    public Exception? PublishError { get; set; }
+    public Exception? HideError { get; set; }
 
-    public long GetProjectionVersion(string roomId) => _projectionVersions.TryGetValue(roomId, out var version) ? version : 0;
+    public InMemoryRoomListingRepository(InMemoryRoomRepository? roomRepository = null)
+    {
+        _roomRepository = roomRepository;
+    }
 
-    public Task UpsertAsync(RoomListing listing, CancellationToken cancellationToken = default) =>
-        AddAsync(listing, cancellationToken);
+    public RoomListing? GetById(string roomId)
+    {
+        lock (_sync)
+        {
+            return _listings.TryGetValue(roomId, out var listing) ? listing : null;
+        }
+    }
+
+    public long GetProjectionVersion(string roomId)
+    {
+        lock (_sync)
+        {
+            return _projectionVersions.TryGetValue(roomId, out var version) ? version : 0;
+        }
+    }
+
+    public Task UpsertAsync(RoomListing listing, CancellationToken cancellationToken = default)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+        if (PublishError is not null)
+        {
+            throw PublishError;
+        }
+
+        return AddAsync(listing, cancellationToken);
+    }
 
     public Task UpsertAsync(RoomListing listing, long projectionVersion, CancellationToken cancellationToken = default)
     {
-        if (_projectionVersions.TryGetValue(listing.Id, out var current) && projectionVersion < current)
+        cancellationToken.ThrowIfCancellationRequested();
+        if (PublishError is not null)
         {
-            return Task.CompletedTask;
+            throw PublishError;
         }
 
-        _projectionVersions[listing.Id] = projectionVersion;
-        _listings[listing.Id] = listing;
+        lock (_sync)
+        {
+            if (_projectionVersions.TryGetValue(listing.Id, out var current) && projectionVersion < current)
+            {
+                return Task.CompletedTask;
+            }
+
+            _projectionVersions[listing.Id] = projectionVersion;
+            _listings[listing.Id] = listing;
+        }
         return Task.CompletedTask;
     }
+
+    public async Task<IReadOnlyList<string>> PublishAsync(Room room, Guid? syncId = null, CancellationToken cancellationToken = default)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+        if (PublishError is not null)
+        {
+            throw PublishError;
+        }
+
+        var current = _roomRepository is not null
+            ? await _roomRepository.GetByIdAsync(room.Id, cancellationToken) ?? room
+            : room;
+        if (!current.IsDisplayable ||
+            (_roomRepository is not null && syncId.HasValue && current.PendingSyncId.HasValue && current.PendingSyncId != syncId.Value))
+        {
+            return [];
+        }
+
+        var listing = RoomListing.TryCreateFromRoom(current);
+        if (listing is null)
+        {
+            return [];
+        }
+
+        var affected = new HashSet<string>(StringComparer.Ordinal) { listing.CampusId };
+        lock (_sync)
+        {
+            if (_listings.TryGetValue(current.Id, out var existing))
+            {
+                affected.Add(existing.CampusId);
+            }
+
+            var nextVersion = (_projectionVersions.TryGetValue(listing.Id, out var currentVersion) ? currentVersion : 0) + 1;
+            _projectionVersions[listing.Id] = nextVersion;
+            _listings[listing.Id] = listing;
+        }
+
+        return affected.ToList();
+    }
+
+    public Task CompletePublicationSyncAsync(string roomId, Guid? syncId, CancellationToken cancellationToken = default) =>
+        Task.CompletedTask;
+
+    public Task CompleteVisibilitySyncAsync(string roomId, Guid? syncId, CancellationToken cancellationToken = default) =>
+        Task.CompletedTask;
 
     public Task<IReadOnlyList<string>> HideAsync(string roomId, CancellationToken cancellationToken = default) =>
         HideAsync(roomId, maximumProjectionVersion: null, cancellationToken);
 
     public Task<IReadOnlyList<string>> HideAsync(string roomId, long? maximumProjectionVersion, CancellationToken cancellationToken = default)
     {
-        if (!_listings.TryGetValue(roomId, out var listing))
+        cancellationToken.ThrowIfCancellationRequested();
+        if (HideError is not null)
         {
-            return Task.FromResult<IReadOnlyList<string>>([]);
+            throw HideError;
         }
 
-        if (maximumProjectionVersion.HasValue &&
-            _projectionVersions.TryGetValue(roomId, out var currentVersion) &&
-            currentVersion > maximumProjectionVersion.Value)
+        lock (_sync)
         {
-            return Task.FromResult<IReadOnlyList<string>>([]);
-        }
+            if (!_listings.TryGetValue(roomId, out var listing))
+            {
+                return Task.FromResult<IReadOnlyList<string>>([]);
+            }
 
-        listing.UpdateStatus(ListingRoomStatus.Hidden);
-        listing.UpdateVerificationStatus(VerificationStatus.Unverified);
-        return Task.FromResult<IReadOnlyList<string>>([listing.CampusId]);
+            if (maximumProjectionVersion.HasValue &&
+                _projectionVersions.TryGetValue(roomId, out var currentVersion) &&
+                currentVersion > maximumProjectionVersion.Value)
+            {
+                return Task.FromResult<IReadOnlyList<string>>([]);
+            }
+
+            listing.UpdateStatus(ListingRoomStatus.Hidden);
+            listing.UpdateVerificationStatus(VerificationStatus.Unverified);
+            listing.UpdatePublicationState(false);
+            return Task.FromResult<IReadOnlyList<string>>([listing.CampusId]);
+        }
     }
 
     public Task AddAsync(RoomListing roomListing, CancellationToken cancellationToken = default)
     {
-        _listings[roomListing.Id] = roomListing;
+        lock (_sync)
+        {
+            _listings[roomListing.Id] = roomListing;
+        }
         return Task.CompletedTask;
     }
 
     public Task DeleteAsync(string roomId, string campusId, CancellationToken cancellationToken = default)
     {
-        _listings.Remove(roomId);
+        lock (_sync)
+        {
+            _listings.Remove(roomId);
+        }
         return Task.CompletedTask;
     }
 
@@ -184,16 +288,33 @@ public sealed class InMemoryRoomListingRepository : IRoomListingRepository, IRoo
         bool descending,
         CancellationToken cancellationToken = default)
     {
-        var matching = _listings.Values
-            .Where(listing => listing.CampusId == campusId && listing.IsDisplayable)
-            .ToList();
-        return Task.FromResult(new PagedResult<RoomListing>(matching, page, pageSize, matching.Count));
-    }
-}
+        List<RoomListing> snapshot;
+        lock (_sync)
+        {
+            snapshot = _listings.Values
+                .Where(listing => listing.CampusId == campusId && listing.IsDisplayable)
+                .ToList();
+        }
 
-public sealed class StubRoomListingSpatialSearch : IRoomListingSpatialSearch
-{
-    public int TotalCount { get; set; }
+        IEnumerable<RoomListing> ordered = sortBy switch
+        {
+            "price" => descending
+                ? snapshot.OrderByDescending(l => l.MonthlyRent.Amount).ThenByDescending(l => l.Id, StringComparer.Ordinal)
+                : snapshot.OrderBy(l => l.MonthlyRent.Amount).ThenBy(l => l.Id, StringComparer.Ordinal),
+            "area" => descending
+                ? snapshot.OrderByDescending(l => l.AreaSquareMeters).ThenByDescending(l => l.Id, StringComparer.Ordinal)
+                : snapshot.OrderBy(l => l.AreaSquareMeters).ThenBy(l => l.Id, StringComparer.Ordinal),
+            _ => descending
+                ? snapshot.OrderByDescending(l => GeoDistanceCalculator.ExactDistanceKm(
+                    campusLocation.Latitude, campusLocation.Longitude, l.Location.Latitude, l.Location.Longitude))
+                : snapshot.OrderBy(l => GeoDistanceCalculator.ExactDistanceKm(
+                    campusLocation.Latitude, campusLocation.Longitude, l.Location.Latitude, l.Location.Longitude))
+        };
+
+        var totalCount = snapshot.Count;
+        var items = ordered.Skip((page - 1) * pageSize).Take(pageSize).ToList();
+        return Task.FromResult(new PagedResult<RoomListing>(items, page, pageSize, totalCount));
+    }
 
     public Task<PagedResult<RoomListing>> SearchByPolygonAsync(
         GeoPolygon polygon,
@@ -203,7 +324,132 @@ public sealed class StubRoomListingSpatialSearch : IRoomListingSpatialSearch
         CancellationToken cancellationToken = default)
     {
         cancellationToken.ThrowIfCancellationRequested();
-        return Task.FromResult(new PagedResult<RoomListing>([], pageIndex, pageSize, TotalCount));
+        ArgumentNullException.ThrowIfNull(polygon);
+        ArgumentNullException.ThrowIfNull(filter);
+
+        List<RoomListing> snapshot;
+        lock (_sync)
+        {
+            snapshot = _listings.Values.Where(l => l.IsDisplayable).ToList();
+        }
+
+        IEnumerable<RoomListing> query = snapshot.Where(l => IsPointWithinPolygon(l.Location, polygon));
+
+        if (filter.MinPrice.HasValue)
+        {
+            query = query.Where(l => l.MonthlyRent.Amount >= filter.MinPrice.Value);
+        }
+
+        if (filter.MaxPrice.HasValue)
+        {
+            query = query.Where(l => l.MonthlyRent.Amount <= filter.MaxPrice.Value);
+        }
+
+        if (!string.IsNullOrWhiteSpace(filter.RoomType))
+        {
+            var rt = filter.RoomType.Trim();
+            query = query.Where(l => string.Equals(l.RoomType, rt, StringComparison.OrdinalIgnoreCase));
+        }
+
+        if (filter.Amenities is { Count: > 0 })
+        {
+            var requiredAmenities = filter.Amenities
+                .Where(a => !string.IsNullOrWhiteSpace(a))
+                .Select(a => a.Trim())
+                .Distinct(StringComparer.OrdinalIgnoreCase)
+                .ToList();
+            if (requiredAmenities.Count > 0)
+            {
+                query = query.Where(l => requiredAmenities.All(req =>
+                    l.Amenities.Any(a => string.Equals(a, req, StringComparison.OrdinalIgnoreCase))));
+            }
+        }
+
+        var sorted = (filter.SortBy?.ToLowerInvariant()) switch
+        {
+            "price" => filter.Descending
+                ? query.OrderByDescending(l => l.MonthlyRent.Amount).ThenByDescending(l => l.Id, StringComparer.Ordinal)
+                : query.OrderBy(l => l.MonthlyRent.Amount).ThenBy(l => l.Id, StringComparer.Ordinal),
+            "area" => filter.Descending
+                ? query.OrderByDescending(l => l.AreaSquareMeters).ThenByDescending(l => l.Id, StringComparer.Ordinal)
+                : query.OrderBy(l => l.AreaSquareMeters).ThenBy(l => l.Id, StringComparer.Ordinal),
+            "created" => filter.Descending
+                ? query.OrderByDescending(l => l.CreatedAtUtc).ThenByDescending(l => l.Id, StringComparer.Ordinal)
+                : query.OrderBy(l => l.CreatedAtUtc).ThenBy(l => l.Id, StringComparer.Ordinal),
+            _ => filter.Descending
+                ? query.OrderByDescending(l => l.Id, StringComparer.Ordinal)
+                : query.OrderBy(l => l.Id, StringComparer.Ordinal)
+        };
+
+        var matched = sorted.ToList();
+        var items = matched.Skip((pageIndex - 1) * pageSize).Take(pageSize).ToList();
+        return Task.FromResult(new PagedResult<RoomListing>(items, pageIndex, pageSize, matched.Count));
+    }
+
+    private static bool IsPointWithinPolygon(GeoLocation point, GeoPolygon polygon)
+    {
+        var rings = polygon.SearchRings;
+        return (rings.Count, polygon.HasHole) switch
+        {
+            (1, _) => IsPointInRing(point, rings[0]),
+            (_, true) => IsPointInRing(point, rings[0]) && !IsPointInRing(point, rings[1]),
+            _ => IsPointInRing(point, rings[0]) || IsPointInRing(point, rings[1])
+        };
+    }
+
+    private static bool IsPointInRing(GeoLocation point, IReadOnlyList<GeoLocation> ring)
+    {
+        var inside = false;
+        var count = ring.Count;
+        for (int i = 0, j = count - 1; i < count; j = i++)
+        {
+            var yi = ring[i].Latitude;
+            var xi = ring[i].Longitude;
+            var yj = ring[j].Latitude;
+            var xj = ring[j].Longitude;
+
+            var intersects = ((yi > point.Latitude) != (yj > point.Latitude)) &&
+                             (point.Longitude < (xj - xi) * (point.Latitude - yi) / (yj - yi) + xi);
+            if (intersects)
+            {
+                inside = !inside;
+            }
+        }
+
+        return inside;
+    }
+}
+
+public sealed class StubRoomListingSpatialSearch : IRoomListingSpatialSearch
+{
+    private readonly InMemoryRoomListingRepository? _backingRepository;
+    private int? _totalCountOverride;
+
+    public StubRoomListingSpatialSearch(InMemoryRoomListingRepository? backingRepository = null)
+    {
+        _backingRepository = backingRepository;
+    }
+
+    public int TotalCount
+    {
+        get => _totalCountOverride ?? 0;
+        set => _totalCountOverride = value;
+    }
+
+    public Task<PagedResult<RoomListing>> SearchByPolygonAsync(
+        GeoPolygon polygon,
+        RoomSearchFilter filter,
+        int pageIndex,
+        int pageSize,
+        CancellationToken cancellationToken = default)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+        if (_totalCountOverride.HasValue || _backingRepository is null)
+        {
+            return Task.FromResult(new PagedResult<RoomListing>([], pageIndex, pageSize, _totalCountOverride ?? 0));
+        }
+
+        return _backingRepository.SearchByPolygonAsync(polygon, filter, pageIndex, pageSize, cancellationToken);
     }
 }
 
@@ -229,6 +475,10 @@ public sealed class FakeListingImageStorageService : IListingImageStorageService
         StoredUrls.Add(url);
         return Task.FromResult(url);
     }
+
+    public bool OwnsUrl(string imageUrl) =>
+        !string.IsNullOrWhiteSpace(imageUrl) &&
+        imageUrl.StartsWith("https://listing-images.test/", StringComparison.Ordinal);
 
     public Task DeleteAsync(string imageUrl, CancellationToken cancellationToken = default)
     {
