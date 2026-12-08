@@ -12,8 +12,8 @@ internal static class RoomComparisonImageView
         Stream destination, CancellationToken cancellationToken)
     {
         cancellationToken.ThrowIfCancellationRequested();
-        var width = LabelWidth + RoomWidth * image.Columns.Count;
-        var exportView = CreateView(image, width);
+        var exportView = CreateView(image);
+        var width = exportView.WidthRequest;
         AbsoluteLayout.SetLayoutBounds(exportView, new Rect(-width, 0, width, AbsoluteLayout.AutoSize));
         host.Add(exportView);
 
@@ -39,7 +39,7 @@ internal static class RoomComparisonImageView
         }
     }
 
-    private static VerticalStackLayout CreateView(RoomComparisonImage image, int width)
+    internal static VerticalStackLayout CreateView(RoomComparisonImage image)
     {
         var table = new Grid { BackgroundColor = Color.FromArgb("#D6DCE6"), RowSpacing = 1, ColumnSpacing = 1 };
         table.ColumnDefinitions.Add(new ColumnDefinition(new GridLength(LabelWidth - 1)));
@@ -51,7 +51,7 @@ internal static class RoomComparisonImageView
         for (var row = 0; row < image.Headings.Count; row++)
         {
             table.RowDefinitions.Add(new RowDefinition(GridLength.Auto));
-            table.Add(CreateCell(image.Headings[row], isHeader: true), 0, row);
+            table.Add(CreateCell(new RoomComparisonImage.Cell(image.Headings[row]), isHeader: true), 0, row);
             for (var column = 0; column < image.Columns.Count; column++)
             {
                 table.Add(CreateCell(image.Columns[column][row], isHeader: row == 0), column + 1, row);
@@ -66,18 +66,32 @@ internal static class RoomComparisonImageView
         };
         return new VerticalStackLayout
         {
-            WidthRequest = width,
+            WidthRequest = LabelWidth + RoomWidth * image.Columns.Count,
             BackgroundColor = Colors.White,
             Children = { title, table }
         };
     }
 
-    private static Grid CreateCell(string text, bool isHeader) => new()
+    private static VerticalStackLayout CreateCell(RoomComparisonImage.Cell cell, bool isHeader)
     {
-        Padding = new Thickness(12),
-        BackgroundColor = isHeader ? Color.FromArgb("#EDF2FA") : Colors.White,
-        Children = { CreateLabel(text, 15, isHeader) }
-    };
+        var content = new VerticalStackLayout
+        {
+            Padding = new Thickness(12),
+            Spacing = 5,
+            BackgroundColor = isHeader ? Color.FromArgb("#EDF2FA") : Colors.White,
+            Children = { CreateLabel(cell.Text, 15, isHeader) }
+        };
+        if (cell.Badge is { } badge)
+        {
+            var label = CreateLabel(badge, 11, isHeader: true);
+            label.TextColor = Color.FromArgb("#1D4ED8");
+            label.BackgroundColor = Color.FromArgb("#EFF6FF");
+            label.Padding = new Thickness(6, 3);
+            label.HorizontalOptions = LayoutOptions.Start;
+            content.Add(label);
+        }
+        return content;
+    }
 
     private static Label CreateLabel(string text, double fontSize, bool isHeader = false) => new()
     {

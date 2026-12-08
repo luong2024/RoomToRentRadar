@@ -173,13 +173,13 @@ public partial class RoomComparisonPage : ContentPage
                 Binding.Create(static (RoomComparisonColumn item) => item.RemoveDescription));
             AddCell(0, gridColumn, new VerticalStackLayout { Spacing = 3, Children = { title, removeButton } }, isHeader: true);
             AddCell(1, gridColumn, MakeMetric(column, Binding.Create(static (RoomComparisonColumn item) => item.RentText),
-                Binding.Create(static (RoomComparisonColumn item) => item.HasLowestRent), strings["Comparison_LowestRent"]));
+                Binding.Create(static (RoomComparisonColumn item) => item.HasLowestRent), RoomComparisonImage.AdvantageLabel(ComparisonAdvantage.Rent)));
             AddCell(2, gridColumn, MakeMetric(column, Binding.Create(static (RoomComparisonColumn item) => item.DepositText),
-                Binding.Create(static (RoomComparisonColumn item) => item.HasLowestDeposit), strings["Comparison_LowestDeposit"]));
+                Binding.Create(static (RoomComparisonColumn item) => item.HasLowestDeposit), RoomComparisonImage.AdvantageLabel(ComparisonAdvantage.Deposit)));
             AddCell(3, gridColumn, MakeMetric(column, Binding.Create(static (RoomComparisonColumn item) => item.AreaText),
-                Binding.Create(static (RoomComparisonColumn item) => item.HasLargestArea), strings["Comparison_LargestArea"]));
+                Binding.Create(static (RoomComparisonColumn item) => item.HasLargestArea), RoomComparisonImage.AdvantageLabel(ComparisonAdvantage.Area)));
             AddCell(4, gridColumn, MakeMetric(column, Binding.Create(static (RoomComparisonColumn item) => item.TravelText),
-                Binding.Create(static (RoomComparisonColumn item) => item.HasFastestDrive), strings["Comparison_FastestDrive"]));
+                Binding.Create(static (RoomComparisonColumn item) => item.HasFastestDrive), RoomComparisonImage.AdvantageLabel(ComparisonAdvantage.DrivingTime)));
             AddCell(5, gridColumn, MakeBoundLabel(column, Binding.Create(static (RoomComparisonColumn item) => item.AmenitiesText)));
             AddCell(6, gridColumn, MakeBoundLabel(column, Binding.Create(static (RoomComparisonColumn item) => item.SecurityText)));
             AddCell(7, gridColumn, MakeBoundLabel(column, Binding.Create(static (RoomComparisonColumn item) => item.StatusText)));

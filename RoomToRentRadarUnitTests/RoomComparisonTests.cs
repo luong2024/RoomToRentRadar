@@ -1,6 +1,7 @@
 using System.Globalization;
 using System.Net;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Maui.Controls;
 using Moq;
 using RoomToRentRadar.Core.Constants;
 using RoomToRentRadar.Core.Interfaces;
@@ -12,6 +13,7 @@ using RoomToRentRadar.Models.RoomDetails;
 using RoomToRentRadar.Services.RoomDetails;
 using RoomToRentRadar.Services.RoomListings;
 using RoomToRentRadar.ViewModels.RoomDetails;
+using RoomToRentRadar.Views.RoomDetails;
 
 namespace RoomToRentRadarUnitTests;
 
@@ -530,13 +532,50 @@ public sealed class RoomComparisonTests
             Assert.That(image.Title, Is.EqualTo(strings["Comparison_Title"]));
             Assert.That(image.RouteDescription, Is.EqualTo(strings["Comparison_DrivingToCampus"]));
             Assert.That(image.Headings, Has.Count.EqualTo(8));
-            Assert.That(image.Columns.Select(values => values[0]),
+            Assert.That(image.Columns.Select(values => values[0].Text),
                 Is.EqualTo(Enumerable.Range(1, roomCount).Select(i => $"Phòng trọ số {i}")));
-            Assert.That(image.Columns[0], Is.EqualTo(new[]
+            Assert.That(image.Columns[0].Select(cell => cell.Text), Is.EqualTo(new[]
             {
                 column.Title, column.RentText, column.DepositText, column.AreaText,
                 column.TravelText, column.AmenitiesText, column.SecurityText, column.StatusText
             }));
+            Assert.That(image.Columns[0][2].Badge,
+                Is.EqualTo(roomCount > 1 ? strings["Comparison_LowestDeposit"] : null));
+        });
+    }
+
+    [Test]
+    public void ExportLayout_PreservesAllLocalizedAdvantageLabelsInTheirCells()
+    {
+        var columns = new[]
+        {
+            new RoomComparisonColumn(new RoomComparisonItem("west", "Phòng Tây ICTU", 1_600_000, 0, 22, null, null, [], ListingStatus.Available))
+                { Advantages = ComparisonAdvantage.Area | ComparisonAdvantage.Deposit },
+            new RoomComparisonColumn(new RoomComparisonItem("south", "Phòng Nam ICTU", 1_300_000, 300_000, 18, null, null, [], ListingStatus.Available))
+                { Advantages = ComparisonAdvantage.Rent },
+            new RoomComparisonColumn(new RoomComparisonItem("north", "Phòng Bắc ICTU", 1_450_000, 500_000, 20, null, null, [], ListingStatus.Available))
+                { Advantages = ComparisonAdvantage.DrivingTime }
+        };
+        columns[2].SetRoute(new TravelInfo(1.2, 5, false));
+        var strings = LocalizationResourceManager.Instance;
+        var image = RoomComparisonImage.From(columns);
+        var table = (Grid)RoomComparisonImageView.CreateView(image).Children[1];
+
+        string[] CellText(int row, int column) => table.Children.OfType<VerticalStackLayout>()
+            .Single(cell => Grid.GetRow(cell) == row && Grid.GetColumn(cell) == column)
+            .Children.Cast<Label>().Select(label => label.Text).ToArray();
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(table.ColumnDefinitions, Has.Count.EqualTo(4));
+            Assert.That(table.RowDefinitions, Has.Count.EqualTo(8));
+            Assert.That(CellText(0, 3), Is.EqualTo(new[] { "Phòng Bắc ICTU" }));
+            Assert.That(CellText(1, 2), Is.EqualTo(new[] { columns[1].RentText, strings["Comparison_LowestRent"] }));
+            Assert.That(CellText(2, 1), Is.EqualTo(new[] { columns[0].DepositText, strings["Comparison_LowestDeposit"] }));
+            Assert.That(CellText(3, 1), Is.EqualTo(new[] { columns[0].AreaText, strings["Comparison_LargestArea"] }));
+            Assert.That(CellText(4, 3), Is.EqualTo(new[] { columns[2].TravelText, strings["Comparison_FastestDrive"] }));
+            Assert.That(CellText(1, 1), Is.EqualTo(new[] { columns[0].RentText }));
+            Assert.That(CellText(7, 3), Is.EqualTo(new[] { columns[2].StatusText }));
         });
     }
 
