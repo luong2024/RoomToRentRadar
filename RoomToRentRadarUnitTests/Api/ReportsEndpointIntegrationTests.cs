@@ -4,9 +4,11 @@ using System.Net.Http.Json;
 using System.Text;
 using System.Text.Json;
 using Microsoft.Data.Sqlite;
+using RoomToRentRadar.Client.Adapters.Http;
 using RoomToRentRadar.Domain.Enums;
 using RoomToRentRadar.Ports.Contracts.Common;
 using RoomToRentRadar.Ports.Contracts.Requests.Reports;
+using RoomToRentRadar.Ports.Contracts.Responses.Reports;
 using RoomToRentRadarUnitTests.TestInfrastructure;
 
 namespace RoomToRentRadarUnitTests.Api;
@@ -534,6 +536,122 @@ public class ReportsEndpointIntegrationTests
             "/api/admin/reports/rpt-pending/resolve",
             new ResolveReportRequest(ReportResolution.ActionTaken, "Trying to suspend pending.", SuspendListing: true));
         await AssertProblemAsync(pendingSuspend, HttpStatusCode.Conflict, ProblemCodes.InvalidStateTransition);
+    }
+
+    [Test]
+    public async Task UserReportsAndMyReports_Unauthenticated_Returns401()
+    {
+        var postRes = await _factory.Client.PostAsJsonAsync(
+            "/api/users/landlord-1/reports",
+            new CreateReportRequest(ReportReason.Harassment, "Rude"));
+        var getRes = await _factory.Client.GetAsync("/api/me/reports");
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(postRes.StatusCode, Is.EqualTo(HttpStatusCode.Unauthorized));
+            Assert.That(getRes.StatusCode, Is.EqualTo(HttpStatusCode.Unauthorized));
+        });
+    }
+
+    [Test]
+    public async Task ReportUser_AdminTarget_SelfReport_AndSharedDailyQuota_EnforcesBrRpt02And06()
+    {
+        SeedUser("quota-stu", "Student", "en", "Quota Student");
+        SeedUser("quota-admin", "Admin", "en", "Admin User");
+        using var studentClient = _factory.CreateAuthenticatedClient("quota-stu", "Student");
+
+        // Reporting an Admin -> 400 VALIDATION_FAILED
+        var adminTargetRes = await studentClient.PostAsJsonAsync(
+            "/api/users/quota-admin/reports",
+            new CreateReportRequest(ReportReason.Scam, null));
+        await AssertProblemAsync(adminTargetRes, HttpStatusCode.BadRequest, ProblemCodes.ValidationFailed);
+
+        // Self-report -> 400 VALIDATION_FAILED
+        var selfRes = await studentClient.PostAsJsonAsync(
+            "/api/users/quota-stu/reports",
+            new CreateReportRequest(ReportReason.Spam, null));
+        await AssertProblemAsync(selfRes, HttpStatusCode.BadRequest, ProblemCodes.ValidationFailed);
+
+        // Shared 10/day quota across 5 Listing + 5 User reports; 11th report -> 429 RATE_LIMITED
+        SeedUser("quota-ll", "Landlord", "en", "Quota Landlord");
+        for (var i = 1; i <= 5; i++)
+        {
+            var roomId = $"quota-room-{i}";
+            SeedRoom(roomId, "quota-ll", ListingStatus.Available, DateTime.UtcNow.AddDays(-1));
+            var r = await studentClient.PostAsJsonAsync(
+                $"/api/rooms/{roomId}/reports",
+                new CreateReportRequest(ReportReason.Duplicate, null));
+            Assert.That(r.StatusCode, Is.EqualTo(HttpStatusCode.Created));
+        }
+
+        for (var i = 1; i <= 5; i++)
+        {
+            var uid = $"quota-target-{i}";
+            SeedUser(uid, "Landlord", "en", $"Target {i}");
+            var r = await studentClient.PostAsJsonAsync(
+                $"/api/users/{uid}/reports",
+                new CreateReportRequest(ReportReason.Spam, null));
+            Assert.That(r.StatusCode, Is.EqualTo(HttpStatusCode.Created));
+        }
+
+        SeedUser("quota-target-11", "Student", "en", "Target 11");
+        var eleventh = await studentClient.PostAsJsonAsync(
+            "/api/users/quota-target-11/reports",
+            new CreateReportRequest(ReportReason.Harassment, null));
+        await AssertProblemAsync(eleventh, HttpStatusCode.TooManyRequests, ProblemCodes.RateLimited);
+
+        // Invalid query strings on GET /api/me/reports and GET /api/admin/reports -> 400 VALIDATION_FAILED
+        var badMyReports = await studentClient.GetAsync("/api/me/reports?targetType=Invalid");
+        await AssertProblemAsync(badMyReports, HttpStatusCode.BadRequest, ProblemCodes.ValidationFailed);
+
+        using var adminClient = _factory.CreateAuthenticatedClient("quota-admin", "Admin");
+        var badAdminReports = await adminClient.GetAsync("/api/admin/reports?targetType=");
+        await AssertProblemAsync(badAdminReports, HttpStatusCode.BadRequest, ProblemCodes.ValidationFailed);
+    }
+
+    [Test]
+    public async Task ResolveUserReport_CrossFlagsRejected_AndLockUserWritesUserLockedAudit()
+    {
+        SeedUser("res-stu", "Student", "vi", "Reporter SV");
+        SeedUser("res-ll", "Landlord", "en", "Abusive Landlord");
+        SeedUser("res-adm", "Admin", "en", "Moderator");
+
+        using var studentClient = _factory.CreateAuthenticatedClient("res-stu", "Student");
+        using var adminClient = _factory.CreateAuthenticatedClient("res-adm", "Admin");
+
+        var createdRes = await studentClient.PostAsJsonAsync(
+            "/api/users/res-ll/reports",
+            new CreateReportRequest(ReportReason.Harassment, "Threatening messages"));
+        Assert.That(createdRes.StatusCode, Is.EqualTo(HttpStatusCode.Created));
+        var created = await createdRes.Content.ReadFromJsonAsync<ReportCreatedDto>(ApiResponseReader.JsonOptions);
+
+        // SuspendListing=true on User report -> 400 VALIDATION_FAILED
+        var badSuspend = await adminClient.PostAsJsonAsync(
+            $"/api/admin/reports/{created!.Id}/resolve",
+            new ResolveReportRequest(ReportResolution.ActionTaken, "Invalid suspend.", SuspendListing: true, LockUser: false));
+        await AssertProblemAsync(badSuspend, HttpStatusCode.BadRequest, ProblemCodes.ValidationFailed);
+
+        // Dismissed + LockUser=true -> 400 VALIDATION_FAILED
+        var badDismissLock = await adminClient.PostAsJsonAsync(
+            $"/api/admin/reports/{created.Id}/resolve",
+            new ResolveReportRequest(ReportResolution.Dismissed, "Invalid dismiss lock.", SuspendListing: false, LockUser: true));
+        await AssertProblemAsync(badDismissLock, HttpStatusCode.BadRequest, ProblemCodes.ValidationFailed);
+
+        // ActionTaken + LockUser=true -> 200 OK + writes REPORT_RESOLVED & USER_LOCKED audit logs
+        var okRes = await adminClient.PostAsJsonAsync(
+            $"/api/admin/reports/{created.Id}/resolve",
+            new ResolveReportRequest(ReportResolution.ActionTaken, "Confirmed abusive behavior.", SuspendListing: false, LockUser: true));
+        Assert.That(okRes.StatusCode, Is.EqualTo(HttpStatusCode.OK));
+        var resolved = await okRes.Content.ReadFromJsonAsync<ReportDto>(ApiResponseReader.JsonOptions);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(resolved!.Status, Is.EqualTo(ReportStatus.ActionTaken));
+            Assert.That(resolved.TargetType, Is.EqualTo(ReportTargetType.User));
+            Assert.That(resolved.TargetUserId, Is.EqualTo("res-ll"));
+            Assert.That(CountAudit("REPORT_RESOLVED", created.Id), Is.EqualTo(1));
+            Assert.That(CountAudit("USER_LOCKED", "res-ll"), Is.EqualTo(1));
+        });
     }
 
     // ----------------------------------------------------------------- helpers

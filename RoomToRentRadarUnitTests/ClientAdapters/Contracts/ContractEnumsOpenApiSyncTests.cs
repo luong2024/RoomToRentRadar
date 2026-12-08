@@ -21,6 +21,7 @@ public class ContractEnumsOpenApiSyncTests
         (typeof(TravelMode), "TravelMode"),
         (typeof(ManeuverType), "ManeuverType"),
         (typeof(AlertState), "AlertState"),
+        (typeof(ReportTargetType), "ReportTargetType"),
         (typeof(ReportReason), "ReportReason"),
         (typeof(ReportStatus), "ReportStatus"),
         (typeof(ReportResolution), "ReportResolution"),
@@ -45,11 +46,14 @@ public class ContractEnumsOpenApiSyncTests
         yield return new TestCaseData(TravelMode.Motorbike, "Motorbike");
         yield return new TestCaseData(ManeuverType.EnterRoundabout, "EnterRoundabout");
         yield return new TestCaseData(AlertState.Off, "Off");
+        yield return new TestCaseData(ReportTargetType.User, "User");
         yield return new TestCaseData(ReportReason.InappropriateContent, "InappropriateContent");
+        yield return new TestCaseData(ReportReason.Harassment, "Harassment");
         yield return new TestCaseData(ReportStatus.ActionTaken, "ActionTaken");
         yield return new TestCaseData(ReportResolution.Dismissed, "Dismissed");
         yield return new TestCaseData(NotificationType.NewListingMatch, "NewListingMatch");
         yield return new TestCaseData(NotificationTargetType.SavedSearch, "SavedSearch");
+        yield return new TestCaseData(NotificationTargetType.Report, "Report");
         yield return new TestCaseData(DevicePlatform.iOS, "iOS");
         // ModerationQueue wire values are lowercase; the gateway lowercases, the converter writes the member name.
         yield return new TestCaseData(ModerationQueue.Pending, "Pending");

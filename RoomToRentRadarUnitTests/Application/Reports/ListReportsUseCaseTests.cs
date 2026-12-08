@@ -43,7 +43,7 @@ public class ListReportsUseCaseTests
             ResolvedAtUtc: null,
             ResolutionNote: null);
 
-        _reports.ListQueueAsync(null, 1, 20, Arg.Any<CancellationToken>())
+        _reports.ListQueueAsync(null, null, 1, 20, Arg.Any<CancellationToken>())
             .Returns(new PagedReportRows(new[] { row }, TotalCount: 25, PageNumber: 1, PageSize: 20));
 
         var result = await _useCase.ExecuteAsync(new ListReportsQuery(Status: null, PageNumber: 1, PageSize: 20));
@@ -67,13 +67,38 @@ public class ListReportsUseCaseTests
     [TestCase("ActionTaken", ReportStatus.ActionTaken)]
     public async Task ExecuteAsync_ValidStatusString_PassesParsedEnumToRepository(string raw, ReportStatus expected)
     {
-        _reports.ListQueueAsync(expected, 1, 50, Arg.Any<CancellationToken>())
+        _reports.ListQueueAsync(expected, null, 1, 50, Arg.Any<CancellationToken>())
             .Returns(new PagedReportRows(Array.Empty<ReportQueueRow>(), 0, 1, 50));
 
         var result = await _useCase.ExecuteAsync(new ListReportsQuery(raw, PageNumber: 1, PageSize: 50));
 
         Assert.That(result.Items, Is.Empty);
-        await _reports.Received(1).ListQueueAsync(expected, 1, 50, Arg.Any<CancellationToken>());
+        await _reports.Received(1).ListQueueAsync(expected, null, 1, 50, Arg.Any<CancellationToken>());
+    }
+
+    [TestCase("Listing", ReportTargetType.Listing)]
+    [TestCase("user", ReportTargetType.User)]
+    public async Task ExecuteAsync_ValidTargetTypeString_PassesParsedEnumToRepository(string raw, ReportTargetType expected)
+    {
+        _reports.ListQueueAsync(ReportStatus.Open, expected, 1, 20, Arg.Any<CancellationToken>())
+            .Returns(new PagedReportRows(Array.Empty<ReportQueueRow>(), 0, 1, 20));
+
+        var result = await _useCase.ExecuteAsync(new ListReportsQuery("Open", PageNumber: 1, PageSize: 20, TargetType: raw));
+
+        Assert.That(result.Items, Is.Empty);
+        await _reports.Received(1).ListQueueAsync(ReportStatus.Open, expected, 1, 20, Arg.Any<CancellationToken>());
+    }
+
+    [TestCase("")]
+    [TestCase("   ")]
+    [TestCase("Room")]
+    public async Task ExecuteAsync_InvalidTargetTypeString_ThrowsValidationFailed(string raw)
+    {
+        var ex = Assert.ThrowsAsync<DomainValidationException>(async () =>
+            await _useCase.ExecuteAsync(new ListReportsQuery(null, PageNumber: 1, PageSize: 20, TargetType: raw)));
+
+        Assert.That(ex!.ErrorCode, Is.EqualTo(ProblemCodes.ValidationFailed));
+        await _reports.DidNotReceiveWithAnyArgs().ListQueueAsync(default, default, default, default, default);
     }
 
     [TestCase("")]
@@ -87,7 +112,7 @@ public class ListReportsUseCaseTests
             _useCase.ExecuteAsync(new ListReportsQuery(raw, PageNumber: 1, PageSize: 20)));
 
         Assert.That(ex!.ErrorCode, Is.EqualTo(ProblemCodes.ValidationFailed));
-        await _reports.DidNotReceiveWithAnyArgs().ListQueueAsync(default, default, default, default);
+        await _reports.DidNotReceiveWithAnyArgs().ListQueueAsync(default, default, default, default, default);
     }
 
     [TestCase(0, 20)]
@@ -100,6 +125,6 @@ public class ListReportsUseCaseTests
             _useCase.ExecuteAsync(new ListReportsQuery(null, pageNumber, pageSize)));
 
         Assert.That(ex!.ErrorCode, Is.EqualTo(ProblemCodes.ValidationFailed));
-        await _reports.DidNotReceiveWithAnyArgs().ListQueueAsync(default, default, default, default);
+        await _reports.DidNotReceiveWithAnyArgs().ListQueueAsync(default, default, default, default, default);
     }
 }

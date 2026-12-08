@@ -52,7 +52,7 @@ public class HttpGatewayStubsTests
     private static readonly string[] RealOperationIds =
     [
         "searchRooms", "searchRoomsInArea", "compareRooms", "listCampuses", "getRoomDetail", "getSimilarRooms", "getRoomTravelTimes",
-        "getRoomDirections", "updateMyProfile", "reportRoom", "listReports", "resolveReport",
+        "getRoomDirections", "updateMyProfile", "reportRoom", "reportUser", "listMyReports", "listReports", "resolveReport",
         "listMyFavourites", "addFavourite", "removeFavourite",
         "listMySavedSearches", "createSavedSearch", "updateSavedSearch", "deleteSavedSearch", "setSavedSearchAlert",
         "registerDevice", "unregisterDevice", "listMyNotifications", "markNotificationsRead",
@@ -100,7 +100,7 @@ public class HttpGatewayStubsTests
     public async Task RealOperations_CompleteHttpRoundTrip()
     {
         var stubMethods = GatewayMethods.Where(m => !RealOperationIds.Contains(OperationId(m))).ToArray();
-        Assert.That(GatewayMethods, Has.Length.EqualTo(57));
+        Assert.That(GatewayMethods, Has.Length.EqualTo(59));
         Assert.That(stubMethods, Has.Length.EqualTo(1));
         foreach (var method in stubMethods)
         {
@@ -136,6 +136,9 @@ public class HttpGatewayStubsTests
             "/api/me/notifications/read" => new HttpResponseMessage(HttpStatusCode.NoContent),
             "/api/rooms/room-1/reports" => Json(new ReportCreatedDto(
                 "rpt-1", ReportStatus.Open, new DateTime(2026, 11, 30, 8, 0, 0, DateTimeKind.Utc)), HttpStatusCode.Created),
+            "/api/users/u-1/reports" => Json(new ReportCreatedDto(
+                "rpt-u1", ReportStatus.Open, new DateTime(2026, 11, 30, 8, 5, 0, DateTimeKind.Utc)), HttpStatusCode.Created),
+            "/api/me/reports" => Json(new PagedResult<MyReportDto>([], 0, 1, 20)),
             "/api/admin/reports" => Json(new PagedResult<ReportDto>([], 0, 1, 20)),
             "/api/admin/reports/rpt-1/resolve" => Json(new ReportDto(
                 "rpt-1", "room-1", "Room", ListingStatus.Suspended, "u-1", "Reporter",
@@ -192,8 +195,12 @@ public class HttpGatewayStubsTests
         var savedUpdated = await savedSearchGateway.UpdateSavedSearchAsync("ss-1", new UpdateSavedSearchRequest("Test", savedCriteria));
         var savedAlert = await savedSearchGateway.SetSavedSearchAlertAsync("ss-1", new SetAlertStateRequest(AlertState.Paused));
         await savedSearchGateway.DeleteSavedSearchAsync("ss-1");
-        var report = await new HttpReportGateway(client)
+        var reportGateway = new HttpReportGateway(client);
+        var report = await reportGateway
             .ReportRoomAsync("room-1", new CreateReportRequest(ReportReason.Scam, null));
+        var userReport = await reportGateway
+            .ReportUserAsync("u-1", new CreateReportRequest(ReportReason.Harassment, "Rude"));
+        var myReports = await reportGateway.ListMyReportsAsync();
         var adminGateway = new HttpAdminGateway(client);
         var adminReports = await adminGateway.ListReportsAsync();
         var resolvedReport = await adminGateway.ResolveReportAsync(
@@ -253,6 +260,8 @@ public class HttpGatewayStubsTests
         Assert.That(savedUpdated.Id, Is.EqualTo("ss-1"));
         Assert.That(savedAlert.Id, Is.EqualTo("ss-1"));
         Assert.That(report.Id, Is.EqualTo("rpt-1"));
+        Assert.That(userReport.Id, Is.EqualTo("rpt-u1"));
+        Assert.That(myReports.TotalCount, Is.EqualTo(0));
         Assert.That(adminReports.TotalCount, Is.EqualTo(0));
         Assert.That(resolvedReport.Id, Is.EqualTo("rpt-1"));
         Assert.That(pendingLandlords.TotalCount, Is.EqualTo(0));
@@ -296,6 +305,8 @@ public class HttpGatewayStubsTests
         Assert.That(stub.CountForPath("/api/rooms/room-1/travel-times"), Is.EqualTo(1));
         Assert.That(stub.CountForPath("/api/rooms/room-1/directions"), Is.EqualTo(1));
         Assert.That(stub.CountForPath("/api/rooms/room-1/reports"), Is.EqualTo(1));
+        Assert.That(stub.CountForPath("/api/users/u-1/reports"), Is.EqualTo(1));
+        Assert.That(stub.CountForPath("/api/me/reports"), Is.EqualTo(1));
         Assert.That(stub.CountForPath("/api/landlord/photos"), Is.EqualTo(1));
         Assert.That(stub.CountForPath("/api/landlord/photos/photo-1"), Is.EqualTo(1));
         Assert.That(stub.CountForPath("/api/landlord/rooms"), Is.EqualTo(2));
