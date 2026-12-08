@@ -393,12 +393,12 @@
                             BackgroundColor="{AppThemeBinding Light={StaticResource SurfaceCardLight}, Dark={StaticResource SurfaceCardDark}}"
                             Padding="14">
                         <VerticalStackLayout Spacing="8">
-                            <Label Text="{loc:LocalizedStrings Key=AdminReview_Safety_Title}"
+                            <Label Text="{Binding SafetyTitleText}"
                                    Style="{StaticResource TextH3}"
                                    LineBreakMode="WordWrap"
                                    SemanticProperties.HeadingLevel="Level2" />
 
-                            <Label Text="{loc:LocalizedStrings Key=AdminReview_Safety_Help}"
+                            <Label Text="{Binding SafetyHelpText}"
                                    FontSize="12"
                                    LineBreakMode="WordWrap"
                                    TextColor="{AppThemeBinding Light={StaticResource TextSecondaryLight}, Dark={StaticResource TextSecondaryDark}}" />
@@ -452,7 +452,8 @@
 
                             <Grid RowDefinitions="1, Auto"
                                   RowSpacing="8"
-                                  Margin="0,4,0,0">
+                                  Margin="0,4,0,0"
+                                  IsVisible="{Binding IsPendingApproval}">
                                 <BoxView Grid.Row="0"
                                          HeightRequest="1"
                                          Color="{AppThemeBinding Light={StaticResource BorderSubtleLight}, Dark={StaticResource BorderSubtleDark}}" />

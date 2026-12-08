@@ -2963,6 +2963,12 @@
   <data name="AdminReview_Safety_Help" xml:space="preserve">
     <value>Chỉ đánh dấu những gì bạn đã kiểm chứng (qua ảnh hoặc gọi điện). Mục không đánh dấu không được tính vào Điểm an toàn.</value>
   </data>
+  <data name="AdminReview_Safety_TitleReadOnly" xml:space="preserve">
+    <value>Tính năng an toàn</value>
+  </data>
+  <data name="AdminReview_Safety_HelpReadOnly" xml:space="preserve">
+    <value>Chỉ đọc khi duyệt lại. Chỉ hiển thị các tính năng chủ trọ đã khai báo.</value>
+  </data>
   <data name="AdminReview_Safety_Declared" xml:space="preserve">
     <value>Đã khai báo</value>
   </data>

@@ -187,6 +187,8 @@ public class ReviewListingPageModelTests
             Assert.That(_sut.IsReReviewChanges, Is.False);
             Assert.That(_sut.SubtitleText, Is.EqualTo(expectedSubtitle));
             Assert.That(_sut.SafetyChecklist.All(item => item.IsReadOnly), Is.True);
+            Assert.That(_sut.SafetyTitleText, Is.EqualTo(AppResources.GetString("AdminReview_Safety_TitleReadOnly")));
+            Assert.That(_sut.SafetyHelpText, Is.EqualTo(AppResources.GetString("AdminReview_Safety_HelpReadOnly")));
         });
     }
 
@@ -415,6 +417,10 @@ public class ReviewListingPageModelTests
             Assert.That(_sut.SafetyChecklist.All(item => !item.IsConfirmed), Is.True);
             Assert.That(_sut.SafetyChecklist[0].Label, Is.EqualTo(AppResources.GetString("Safety_Cctv")));
             Assert.That(_sut.ConfirmedSafetyScoreText, Is.EqualTo(string.Format(CultureInfo.CurrentCulture, AppResources.GetString("AdminReview_SafetyScoreFormat"), 0)));
+            // Plan D5: the confirmation step (title, help and X/5 score row) belongs to PendingReview only.
+            Assert.That(_sut.SafetyTitleText, Is.EqualTo(AppResources.GetString("AdminReview_Safety_Title")));
+            Assert.That(_sut.SafetyHelpText, Is.EqualTo(AppResources.GetString("AdminReview_Safety_Help")));
+            Assert.That(_sut.SafetyTitleText, Is.Not.EqualTo(AppResources.GetString("AdminReview_Safety_TitleReadOnly")));
         });
     }
 
@@ -460,6 +466,8 @@ public class ReviewListingPageModelTests
             Assert.That(_sut.SubtitleText, Is.EqualTo(AppResources.GetString("AdminReview_Status_Changes")));
             Assert.That(_sut.SafetyChecklist.All(item => item.IsReadOnly && !item.CanToggle), Is.True);
             Assert.That(_sut.SafetyChecklist[0].IsConfirmed, Is.False);
+            Assert.That(_sut.SafetyTitleText, Is.EqualTo(AppResources.GetString("AdminReview_Safety_TitleReadOnly")));
+            Assert.That(_sut.SafetyHelpText, Is.EqualTo(AppResources.GetString("AdminReview_Safety_HelpReadOnly")));
         });
 
         await _sut.AcknowledgeChangesCommand.ExecuteAsync(null);
@@ -954,12 +962,36 @@ public class ReviewListingPageModelTests
             Assert.That(_sut.StatusText, Is.EqualTo("Chờ duyệt"));
             Assert.That(_sut.SafetyChecklist[0].TagText, Is.EqualTo(AppResources.GetString("AdminReview_Safety_Declared")));
             Assert.That(_sut.SafetyChecklist[0].IsConfirmed, Is.True);
+            Assert.That(_sut.SafetyTitleText, Is.EqualTo(AppResources.GetString("AdminReview_Safety_Title")));
+            Assert.That(_sut.SafetyTitleText, Is.EqualTo("Xác nhận các tiêu chí an toàn"));
+            Assert.That(_sut.SafetyHelpText, Is.EqualTo(AppResources.GetString("AdminReview_Safety_Help")));
+            Assert.That(_sut.SafetyHelpText, Does.StartWith("Chỉ đánh dấu"));
             Assert.That(_sut.ConfirmedSafetyScoreText, Is.EqualTo(string.Format(culture, AppResources.GetString("AdminReview_SafetyScoreFormat"), 1)));
             Assert.That(_sut.ConfirmedSafetyScoreText, Is.EqualTo("1/5"));
             Assert.That(_sut.AmenitiesText, Does.StartWith("Tiện nghi:"));
             Assert.That(_sut.CoordinatesText, Does.StartWith("Tọa độ"));
         });
         await _adminGateway.Received(1).GetModerationRoomAsync("room-1", Arg.Any<CancellationToken>());
+    }
+
+    [Test]
+    public async Task OnLanguageChanged_ReReview_SwitchesSafetyCardToReadOnlyVietnameseText()
+    {
+        _adminGateway.GetModerationRoomAsync("room-1", Arg.Any<CancellationToken>())
+            .Returns(CreateRoom(status: ListingStatus.Available, needsReReview: true, version: 9));
+
+        await _sut.InitializeAsync();
+        LocalizedStrings.Instance.SetCulture(new CultureInfo("vi-VN"));
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(_sut.Mode, Is.EqualTo(ReviewModerationMode.ReReviewChanges));
+            Assert.That(_sut.SafetyTitleText, Is.EqualTo(AppResources.GetString("AdminReview_Safety_TitleReadOnly")));
+            Assert.That(_sut.SafetyTitleText, Is.EqualTo("Tính năng an toàn"));
+            Assert.That(_sut.SafetyHelpText, Is.EqualTo(AppResources.GetString("AdminReview_Safety_HelpReadOnly")));
+            Assert.That(_sut.SafetyHelpText, Does.StartWith("Chỉ đọc khi duyệt lại"));
+            Assert.That(_sut.SafetyTitleText, Is.Not.EqualTo(AppResources.GetString("AdminReview_Safety_Title")));
+        });
     }
 
     [Test]

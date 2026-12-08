@@ -2962,6 +2962,12 @@
   <data name="AdminReview_Safety_Help" xml:space="preserve">
     <value>Tick only what you verified (photos or a call). Unticked items do not count toward the Safety Score.</value>
   </data>
+  <data name="AdminReview_Safety_TitleReadOnly" xml:space="preserve">
+    <value>Safety features</value>
+  </data>
+  <data name="AdminReview_Safety_HelpReadOnly" xml:space="preserve">
+    <value>Read-only during re-review. Only features declared by the landlord are shown.</value>
+  </data>
   <data name="AdminReview_Safety_Declared" xml:space="preserve">
     <value>Declared</value>
   </data>

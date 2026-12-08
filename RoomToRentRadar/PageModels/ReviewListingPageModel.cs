@@ -92,6 +92,8 @@ public sealed partial class ReviewListingPageModel : BasePageModel
     [NotifyPropertyChangedFor(nameof(IsPendingApproval))]
     [NotifyPropertyChangedFor(nameof(IsReReviewChanges))]
     [NotifyPropertyChangedFor(nameof(IsReadOnlyMode))]
+    [NotifyPropertyChangedFor(nameof(SafetyTitleText))]
+    [NotifyPropertyChangedFor(nameof(SafetyHelpText))]
     public partial ReviewModerationMode Mode { get; set; }
 
     /// <summary>ETag value used as <c>expectedVersion</c>; never incremented locally (BR-LST-07).</summary>
@@ -200,6 +202,15 @@ public sealed partial class ReviewListingPageModel : BasePageModel
 
     public string ConfirmedSafetyScoreText =>
         string.Format(Culture, L("AdminReview_SafetyScoreFormat"), SafetyChecklist.Count(item => item.IsConfirmed && item.IsDeclared));
+
+    // Plan D5: the 5-item checklist and X/5 score are a PendingReview-only confirmation step.
+    // A re-review DTO carries only IsSafetyVerified (no confirmed feature list), so the card
+    // must not ask the Admin to confirm again nor show a misleading 0/5 score.
+    public string SafetyTitleText =>
+        IsPendingApproval ? L("AdminReview_Safety_Title") : L("AdminReview_Safety_TitleReadOnly");
+
+    public string SafetyHelpText =>
+        IsPendingApproval ? L("AdminReview_Safety_Help") : L("AdminReview_Safety_HelpReadOnly");
 
     public new IAsyncRelayCommand RetryCommand => RefreshCommand;
 
@@ -463,6 +474,8 @@ public sealed partial class ReviewListingPageModel : BasePageModel
         OnPropertyChanged(nameof(IsPendingApproval));
         OnPropertyChanged(nameof(IsReReviewChanges));
         OnPropertyChanged(nameof(IsReadOnlyMode));
+        OnPropertyChanged(nameof(SafetyTitleText));
+        OnPropertyChanged(nameof(SafetyHelpText));
         OnPropertyChanged(nameof(ReasonLengthText));
 
         ApplyLoadErrorOverride();
