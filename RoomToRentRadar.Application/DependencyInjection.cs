@@ -11,6 +11,7 @@ using RoomToRentRadar.Application.UseCases.Landlord;
 using RoomToRentRadar.Application.UseCases.Notifications;
 using RoomToRentRadar.Application.UseCases.Photos;
 using RoomToRentRadar.Application.UseCases.Profile;
+using RoomToRentRadar.Application.UseCases.Reports;
 using RoomToRentRadar.Application.UseCases.Reviews;
 using RoomToRentRadar.Application.UseCases.Rooms;
 using RoomToRentRadar.Application.UseCases.SavedSearches;
@@ -25,6 +26,7 @@ using RoomToRentRadar.Ports.Inbound.UseCases.Landlord;
 using RoomToRentRadar.Ports.Inbound.UseCases.Notifications;
 using RoomToRentRadar.Ports.Inbound.UseCases.Photos;
 using RoomToRentRadar.Ports.Inbound.UseCases.Profile;
+using RoomToRentRadar.Ports.Inbound.UseCases.Reports;
 using RoomToRentRadar.Ports.Inbound.UseCases.Reviews;
 using RoomToRentRadar.Ports.Inbound.UseCases.Rooms;
 using RoomToRentRadar.Ports.Inbound.UseCases.SavedSearches;
@@ -119,6 +121,11 @@ public static class DependencyInjection
         services.AddScoped<IUpdateRoomReviewUseCase, UpdateRoomReviewUseCase>();
         services.AddScoped<IDeleteRoomReviewUseCase, DeleteRoomReviewUseCase>();
         services.AddScoped<IListRoomReviewsUseCase, ListRoomReviewsUseCase>();
+
+        // US12 / T12.1 — listing reports and admin moderation queue (UC-15, UC-42, BR-RPT-01..05).
+        services.AddScoped<IReportRoomUseCase, ReportRoomUseCase>();
+        services.AddScoped<IListReportsUseCase, ListReportsUseCase>();
+        services.AddScoped<IResolveReportUseCase, ResolveReportUseCase>();
 
         return services;
     }
