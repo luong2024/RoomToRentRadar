@@ -7,6 +7,7 @@ using RoomToRentRadar.Client.Adapters.Abstractions;
 using RoomToRentRadar.Client.Adapters.Http;
 using RoomToRentRadar.Domain.Enums;
 using RoomToRentRadar.Ports.Contracts.Common;
+using RoomToRentRadar.Ports.Contracts.Requests.Admin;
 using RoomToRentRadar.Ports.Contracts.Requests.Chat;
 using RoomToRentRadar.Ports.Contracts.Requests.Listings;
 using RoomToRentRadar.Ports.Contracts.Requests.Notifications;
@@ -14,6 +15,7 @@ using RoomToRentRadar.Ports.Contracts.Requests.Profile;
 using RoomToRentRadar.Ports.Contracts.Requests.Reports;
 using RoomToRentRadar.Ports.Contracts.Requests.Rooms;
 using RoomToRentRadar.Ports.Contracts.Requests.SavedSearches;
+using RoomToRentRadar.Ports.Contracts.Responses.Admin;
 using RoomToRentRadar.Ports.Contracts.Responses.Auth;
 using RoomToRentRadar.Ports.Contracts.Responses.Campuses;
 using RoomToRentRadar.Ports.Contracts.Responses.Chat;
@@ -59,7 +61,8 @@ public class HttpGatewayStubsTests
         "uploadPhoto", "deletePhoto", "listMyListings", "getMyListing", "createListing", "updateListing",
         "markListingRented", "markListingAvailable", "unpublishListing", "republishListing", "resubmitListing",
         "updateHouseRules", "listHouseRulesVersions",
-        "startConversation", "listMyConversations", "getConversation", "getConversationMessages", "sendMessage", "markConversationRead"
+        "startConversation", "listMyConversations", "getConversation", "getConversationMessages", "sendMessage", "markConversationRead",
+        "listPendingLandlords", "approveLandlordAdmin", "rejectLandlord", "listAdminUsers", "getAdminUser", "lockUser", "unlockUser"
     ];
 
     private static IEnumerable<TestCaseData> StubCases() =>
@@ -97,8 +100,8 @@ public class HttpGatewayStubsTests
     public async Task RealOperations_CompleteHttpRoundTrip()
     {
         var stubMethods = GatewayMethods.Where(m => !RealOperationIds.Contains(OperationId(m))).ToArray();
-        Assert.That(GatewayMethods, Has.Length.EqualTo(51));
-        Assert.That(stubMethods, Has.Length.EqualTo(2));
+        Assert.That(GatewayMethods, Has.Length.EqualTo(57));
+        Assert.That(stubMethods, Has.Length.EqualTo(1));
         foreach (var method in stubMethods)
         {
             var task = InvokeWithDefaultArgs(method);
@@ -159,6 +162,13 @@ public class HttpGatewayStubsTests
             "/api/conversations/conv-1/messages" when request.Method == HttpMethod.Get => Json(new MessagePage([], null)),
             "/api/conversations/conv-1/messages" => Json(SampleMessage(), HttpStatusCode.Created),
             "/api/conversations/conv-1/read" => new HttpResponseMessage(HttpStatusCode.NoContent),
+            "/api/admin/landlords" => Json(new PagedResult<PendingLandlordDto>([], 0, 1, 20)),
+            "/api/admin/landlords/u-1/approve" => Json(SampleAdminUserDetail()),
+            "/api/admin/landlords/u-1/reject" => Json(SampleAdminUserDetail()),
+            "/api/admin/users" => Json(new PagedResult<AdminUserSummaryDto>([], 0, 1, 20)),
+            "/api/admin/users/u-1" => Json(SampleAdminUserDetail()),
+            "/api/admin/users/u-1/lock" => Json(SampleAdminUserDetail()),
+            "/api/admin/users/u-1/unlock" => Json(SampleAdminUserDetail()),
             _ => new HttpResponseMessage(HttpStatusCode.NotFound)
         });
         using var client = new HttpClient(stub) { BaseAddress = new Uri("http://localhost") };
@@ -189,6 +199,13 @@ public class HttpGatewayStubsTests
         var resolvedReport = await adminGateway.ResolveReportAsync(
             "rpt-1",
             new ResolveReportRequest(ReportResolution.ActionTaken, "Suspended", true));
+        var pendingLandlords = await adminGateway.ListPendingLandlordsAsync();
+        var approvedLandlord = await adminGateway.ApproveLandlordAdminAsync("u-1", 1);
+        var rejectedLandlord = await adminGateway.RejectLandlordAsync("u-1", new ReasonRequest("Invalid"), 1);
+        var adminUsers = await adminGateway.ListAdminUsersAsync();
+        var adminUserDetail = await adminGateway.GetAdminUserAsync("u-1");
+        var lockedUser = await adminGateway.LockUserAsync("u-1", new ReasonRequest("Violation"), 1);
+        var unlockedUser = await adminGateway.UnlockUserAsync("u-1", 1);
         var favourites = await new HttpFavouriteGateway(client).ListMyFavouritesAsync();
         await new HttpFavouriteGateway(client).AddFavouriteAsync("room-1");
         await new HttpFavouriteGateway(client).RemoveFavouriteAsync("room-1");
@@ -238,6 +255,13 @@ public class HttpGatewayStubsTests
         Assert.That(report.Id, Is.EqualTo("rpt-1"));
         Assert.That(adminReports.TotalCount, Is.EqualTo(0));
         Assert.That(resolvedReport.Id, Is.EqualTo("rpt-1"));
+        Assert.That(pendingLandlords.TotalCount, Is.EqualTo(0));
+        Assert.That(approvedLandlord.Id, Is.EqualTo("u-1"));
+        Assert.That(rejectedLandlord.Id, Is.EqualTo("u-1"));
+        Assert.That(adminUsers.TotalCount, Is.EqualTo(0));
+        Assert.That(adminUserDetail.Id, Is.EqualTo("u-1"));
+        Assert.That(lockedUser.Id, Is.EqualTo("u-1"));
+        Assert.That(unlockedUser.Id, Is.EqualTo("u-1"));
         Assert.That(favourites.TotalCount, Is.EqualTo(0));
         Assert.That(notifications.TotalCount, Is.EqualTo(0));
         Assert.That(uploadedPhoto.Id, Is.EqualTo("photo-1"));
@@ -375,6 +399,14 @@ public class HttpGatewayStubsTests
 
         return map;
     }
+
+    private static AdminUserDetailDto SampleAdminUserDetail() => new(
+        "u-1", "u@example.com", "User One", UserRole.Landlord, AuthProvider.Local,
+        "0912345678", null, false, LandlordVerificationStatus.Pending, null,
+        false, false, null, null, null, 0, "en",
+        new DateTime(2026, 11, 30, 8, 0, 0, DateTimeKind.Utc),
+        new DateTime(2026, 11, 30, 8, 0, 0, DateTimeKind.Utc),
+        1);
 
     private static HttpResponseMessage Json(object body, HttpStatusCode status = HttpStatusCode.OK) =>
         new(status)

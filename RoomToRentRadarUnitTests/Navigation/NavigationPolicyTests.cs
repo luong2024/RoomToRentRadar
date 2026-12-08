@@ -40,4 +40,16 @@ public class NavigationPolicyTests
     {
         Assert.That(NavigationPolicy.CanAccess("Admin", AppRoutes.AdminReview), Is.True);
     }
+
+    [Test]
+    public void CanAccess_AdminUser_AdminOnly()
+    {
+        Assert.Multiple(() =>
+        {
+            Assert.That(NavigationPolicy.CanAccess("Admin", AppRoutes.AdminUser), Is.True);
+            Assert.That(NavigationPolicy.CanAccess("Student", AppRoutes.AdminUser), Is.False);
+            Assert.That(NavigationPolicy.CanAccess("Landlord", AppRoutes.AdminUser), Is.False);
+            Assert.That(NavigationPolicy.CanAccess(null, AppRoutes.AdminUser), Is.False);
+        });
+    }
 }

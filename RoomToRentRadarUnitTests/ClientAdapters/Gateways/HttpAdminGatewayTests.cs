@@ -295,6 +295,194 @@ public class HttpAdminGatewayTests
         Height: 720,
         SortOrder: sortOrder);
 
+    // ---------------------------------------------------------------- US19 / T19.2 landlord verification & user management
+
+    [Test]
+    public async Task ListPendingLandlordsAsync_BuildsPagingQueryAndDeserializesVersion()
+    {
+        var payload = new PagedResult<PendingLandlordDto>(
+            [new PendingLandlordDto("ll-1", "Nguyen Van A", "ll@example.com", "0912345678", FixedNow, Version: 3)],
+            1, 2, 10);
+        var (gateway, stub, client) = Create(_ => Json(payload));
+        using var _ = client;
+
+        var result = await gateway.ListPendingLandlordsAsync(pageNumber: 2, pageSize: 10);
+
+        var recorded = stub.Requests.Single();
+        Assert.Multiple(() =>
+        {
+            Assert.That(recorded.Method, Is.EqualTo(HttpMethod.Get));
+            Assert.That(recorded.Uri.PathAndQuery, Is.EqualTo("/api/admin/landlords?pageNumber=2&pageSize=10"));
+            Assert.That(result.TotalCount, Is.EqualTo(1));
+            Assert.That(result.Items.Single().Id, Is.EqualTo("ll-1"));
+            Assert.That(result.Items.Single().Version, Is.EqualTo(3));
+        });
+    }
+
+    [Test]
+    public async Task ApproveLandlordAdminAsync_PostsStrongIfMatchAndEscapesUserId()
+    {
+        var (gateway, stub, client) = Create(_ => Json(SampleAdminUserDetail(id: "ll/1", version: 4, isVerified: true, verificationStatus: LandlordVerificationStatus.Approved)));
+        using var _ = client;
+
+        var result = await gateway.ApproveLandlordAdminAsync("ll/1", expectedVersion: 3);
+
+        var recorded = stub.Requests.Single();
+        Assert.Multiple(() =>
+        {
+            Assert.That(recorded.Method, Is.EqualTo(HttpMethod.Post));
+            Assert.That(recorded.Uri.AbsolutePath, Is.EqualTo("/api/admin/landlords/ll%2F1/approve"));
+            Assert.That(recorded.Headers["If-Match"].Single(), Is.EqualTo("\"3\""));
+            Assert.That(result.IsVerified, Is.True);
+            Assert.That(result.Version, Is.EqualTo(4));
+        });
+    }
+
+    [Test]
+    public async Task RejectLandlordAsync_PostsStrongIfMatchAndCamelCaseReason()
+    {
+        var (gateway, stub, client) = Create(_ => Json(SampleAdminUserDetail(version: 2, isVerified: false, verificationStatus: LandlordVerificationStatus.Rejected, rejectionReason: "Phone unreachable")));
+        using var _ = client;
+
+        var result = await gateway.RejectLandlordAsync("ll-1", new ReasonRequest("Phone unreachable"), expectedVersion: 1);
+
+        var recorded = stub.Requests.Single();
+        Assert.Multiple(() =>
+        {
+            Assert.That(recorded.Method, Is.EqualTo(HttpMethod.Post));
+            Assert.That(recorded.Path, Is.EqualTo("/api/admin/landlords/ll-1/reject"));
+            Assert.That(recorded.Headers["If-Match"].Single(), Is.EqualTo("\"1\""));
+            Assert.That(Encoding.UTF8.GetString(recorded.Body!), Does.Contain("\"reason\":\"Phone unreachable\""));
+            Assert.That(result.LandlordVerificationStatus, Is.EqualTo(LandlordVerificationStatus.Rejected));
+            Assert.That(result.LandlordRejectionReason, Is.EqualTo("Phone unreachable"));
+        });
+    }
+
+    [Test]
+    public async Task ListAdminUsersAsync_EncodesSearchRoleStatusAndPaging()
+    {
+        var payload = new PagedResult<AdminUserSummaryDto>(
+            [new AdminUserSummaryDto("u-1", "student@ictu.edu.vn", "Nguyen A", UserRole.Student, "0901112222", true, null, false, false, FixedNow, 1)],
+            1, 1, 20);
+        var (gateway, stub, client) = Create(_ => Json(payload));
+        using var _ = client;
+
+        var result = await gateway.ListAdminUsersAsync(search: "Nguyen A", role: "Student", status: "Active", pageNumber: 1, pageSize: 20);
+
+        var recorded = stub.Requests.Single();
+        Assert.Multiple(() =>
+        {
+            Assert.That(recorded.Method, Is.EqualTo(HttpMethod.Get));
+            Assert.That(recorded.Uri.PathAndQuery,
+                Is.EqualTo("/api/admin/users?search=Nguyen%20A&role=Student&status=Active&pageNumber=1&pageSize=20"));
+            Assert.That(result.Items.Single().Id, Is.EqualTo("u-1"));
+        });
+    }
+
+    [Test]
+    public async Task GetAdminUserAsync_EscapesUserIdAndReturnsDetail()
+    {
+        var (gateway, stub, client) = Create(_ => Json(SampleAdminUserDetail(id: "user/1", version: 5)));
+        using var _ = client;
+
+        var result = await gateway.GetAdminUserAsync("user/1");
+
+        var recorded = stub.Requests.Single();
+        Assert.Multiple(() =>
+        {
+            Assert.That(recorded.Method, Is.EqualTo(HttpMethod.Get));
+            Assert.That(recorded.Uri.AbsolutePath, Is.EqualTo("/api/admin/users/user%2F1"));
+            Assert.That(result.Version, Is.EqualTo(5));
+        });
+    }
+
+    [Test]
+    public async Task LockUserAsync_PostsStrongIfMatchAndReason()
+    {
+        var (gateway, stub, client) = Create(_ => Json(SampleAdminUserDetail(version: 6, isLocked: true, isLockedByAdmin: true, adminLockReason: "Policy violation")));
+        using var _ = client;
+
+        var result = await gateway.LockUserAsync("u-1", new ReasonRequest("Policy violation"), expectedVersion: 5);
+
+        var recorded = stub.Requests.Single();
+        Assert.Multiple(() =>
+        {
+            Assert.That(recorded.Method, Is.EqualTo(HttpMethod.Post));
+            Assert.That(recorded.Path, Is.EqualTo("/api/admin/users/u-1/lock"));
+            Assert.That(recorded.Headers["If-Match"].Single(), Is.EqualTo("\"5\""));
+            Assert.That(Encoding.UTF8.GetString(recorded.Body!), Does.Contain("\"reason\":\"Policy violation\""));
+            Assert.That(result.IsLocked, Is.True);
+            Assert.That(result.IsLockedByAdmin, Is.True);
+            Assert.That(result.AdminLockReason, Is.EqualTo("Policy violation"));
+        });
+    }
+
+    [Test]
+    public async Task UnlockUserAsync_PostsStrongIfMatchAndMapsPreconditionFailed()
+    {
+        var (gateway, stub, client) = Create(_ => Problem(HttpStatusCode.PreconditionFailed, "ETAG_MISMATCH"));
+        using var _ = client;
+
+        var ex = Assert.ThrowsAsync<ApiException>(async () =>
+            await gateway.UnlockUserAsync("u-1", expectedVersion: 2));
+
+        var recorded = stub.Requests.Single();
+        Assert.Multiple(() =>
+        {
+            Assert.That(recorded.Method, Is.EqualTo(HttpMethod.Post));
+            Assert.That(recorded.Path, Is.EqualTo("/api/admin/users/u-1/unlock"));
+            Assert.That(recorded.Headers["If-Match"].Single(), Is.EqualTo("\"2\""));
+            Assert.That(ex!.StatusCode, Is.EqualTo(HttpStatusCode.PreconditionFailed));
+            Assert.That(ex.ErrorCode, Is.EqualTo("ETAG_MISMATCH"));
+        });
+    }
+
+    [Test]
+    public void UserMutations_InvalidVersionOrBlankUserId_ThrowArgumentException()
+    {
+        var (gateway, _, client) = Create(_ => Json(SampleAdminUserDetail()));
+        using var _ = client;
+
+        Assert.Multiple(() =>
+        {
+            Assert.ThrowsAsync<ArgumentOutOfRangeException>(async () => await gateway.ApproveLandlordAdminAsync("u-1", expectedVersion: 0));
+            Assert.ThrowsAsync<ArgumentOutOfRangeException>(async () => await gateway.LockUserAsync("u-1", new ReasonRequest("Spam"), expectedVersion: -1));
+            Assert.ThrowsAsync<ArgumentException>(async () => await gateway.GetAdminUserAsync("   "));
+            Assert.ThrowsAsync<ArgumentOutOfRangeException>(async () => await gateway.ListPendingLandlordsAsync(pageNumber: 0));
+            Assert.ThrowsAsync<ArgumentOutOfRangeException>(async () => await gateway.ListAdminUsersAsync(pageSize: 0));
+        });
+    }
+
+    private static AdminUserDetailDto SampleAdminUserDetail(
+        string id = "u-1",
+        int version = 1,
+        bool isVerified = false,
+        LandlordVerificationStatus? verificationStatus = LandlordVerificationStatus.Pending,
+        string? rejectionReason = null,
+        bool isLocked = false,
+        bool isLockedByAdmin = false,
+        string? adminLockReason = null) => new(
+        Id: id,
+        Email: "user@example.com",
+        FullName: "Nguyen Van A",
+        Role: UserRole.Landlord,
+        AuthProvider: AuthProvider.Local,
+        PhoneNumber: "0912345678",
+        StudentCode: null,
+        IsVerified: isVerified,
+        LandlordVerificationStatus: verificationStatus,
+        LandlordRejectionReason: rejectionReason,
+        IsLocked: isLocked,
+        IsLockedByAdmin: isLockedByAdmin,
+        AdminLockReason: adminLockReason,
+        AdminLockedAtUtc: isLockedByAdmin ? FixedNow : null,
+        LockoutEndUtc: null,
+        FailedLoginCount: 0,
+        PreferredLanguage: "vi",
+        CreatedAtUtc: FixedNow,
+        UpdatedAtUtc: FixedNow,
+        Version: version);
+
     private static HttpResponseMessage Json(object body, HttpStatusCode status = HttpStatusCode.OK) =>
         new(status)
         {
