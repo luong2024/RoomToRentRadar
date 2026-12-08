@@ -13,6 +13,8 @@ public sealed class User
     public static readonly TimeSpan DefaultLockoutDuration = TimeSpan.FromMinutes(15);
     public const int MaxStoredRefreshTokens = 10;
     public const int MaxFullNameLength = 100;
+    // BR-ADM-01 / BR-ADM-02: maximum length for landlord rejection and admin lock reasons.
+    public const int MaxAdminReasonLength = 500;
 
     // BR-CMP-02 / BR-I18N-02: defaults mirror migration 0002 (Users.SelectedCampusId / PreferredLanguage).
     public const string DefaultSelectedCampusId = "ICTU";
@@ -37,8 +39,15 @@ public sealed class User
     public string? PhoneNumber { get; private set; }
     public string? StudentCode { get; private set; }
     public bool IsVerified { get; private set; }
+    // BR-ADM-01: explicit Landlord verification lifecycle (null for Student/Admin); kept in sync with IsVerified.
+    public LandlordVerificationStatus? LandlordVerificationStatus { get; private set; }
+    public string? LandlordRejectionReason { get; private set; }
     public int FailedLoginCount { get; private set; }
     public DateTime? LockoutEndUtc { get; private set; }
+    // BR-ADM-02 / BR-ADM-03: manual Admin lock, separate from temporary failed-login LockoutEndUtc.
+    public bool IsLockedByAdmin { get; private set; }
+    public string? AdminLockReason { get; private set; }
+    public DateTime? AdminLockedAtUtc { get; private set; }
     public DateTime CreatedAtUtc { get; private set; }
     public DateTime UpdatedAtUtc { get; private set; }
     // BR-AUTH-08 (T13.7): server-recorded Terms & Privacy acceptance; null for legacy/seeded accounts.
@@ -77,7 +86,12 @@ public sealed class User
         IEnumerable<RefreshTokenSession>? refreshTokens = null,
         string? concurrencyToken = null,
         DateTime? termsAcceptedAtUtc = null,
-        string? termsVersion = null)
+        string? termsVersion = null,
+        LandlordVerificationStatus? landlordVerificationStatus = null,
+        string? landlordRejectionReason = null,
+        bool isLockedByAdmin = false,
+        string? adminLockReason = null,
+        DateTime? adminLockedAtUtc = null)
     {
         // BR-CMP-02
         if (string.IsNullOrWhiteSpace(selectedCampusId))
@@ -97,6 +111,32 @@ public sealed class User
             throw new DomainValidationException("Version must be greater than or equal to 1.");
         }
 
+        // BR-ADM-01: derive or validate LandlordVerificationStatus in sync with IsVerified.
+        LandlordVerificationStatus? resolvedVerificationStatus = null;
+        string? resolvedRejectionReason = null;
+        if (role == UserRole.Landlord)
+        {
+            resolvedVerificationStatus = landlordVerificationStatus
+                ?? (isVerified ? Enums.LandlordVerificationStatus.Approved : Enums.LandlordVerificationStatus.Pending);
+
+            if (!Enum.IsDefined(typeof(LandlordVerificationStatus), resolvedVerificationStatus.Value))
+            {
+                throw new DomainValidationException($"Landlord verification status '{resolvedVerificationStatus.Value}' is not recognized.");
+            }
+
+            if ((resolvedVerificationStatus == Enums.LandlordVerificationStatus.Approved) != isVerified)
+            {
+                throw new DomainValidationException("Landlord verification status must stay consistent with IsVerified.");
+            }
+
+            resolvedRejectionReason = NormalizeOptionalAdminReason(landlordRejectionReason, "Landlord rejection reason");
+        }
+
+        var resolvedAdminLockReason = isLockedByAdmin
+            ? NormalizeOptionalAdminReason(adminLockReason, "Admin lock reason")
+            : null;
+        var resolvedAdminLockedAtUtc = isLockedByAdmin ? adminLockedAtUtc : null;
+
         Id = id;
         Email = email;
         FullName = fullName;
@@ -107,8 +147,13 @@ public sealed class User
         PhoneNumber = phoneNumber;
         StudentCode = studentCode;
         IsVerified = isVerified;
+        LandlordVerificationStatus = resolvedVerificationStatus;
+        LandlordRejectionReason = resolvedRejectionReason;
         FailedLoginCount = failedLoginCount;
         LockoutEndUtc = lockoutEndUtc;
+        IsLockedByAdmin = isLockedByAdmin;
+        AdminLockReason = resolvedAdminLockReason;
+        AdminLockedAtUtc = resolvedAdminLockedAtUtc;
         CreatedAtUtc = createdAtUtc;
         UpdatedAtUtc = updatedAtUtc;
         TermsAcceptedAtUtc = termsAcceptedAtUtc;
@@ -295,7 +340,12 @@ public sealed class User
         string preferredLanguage = DefaultPreferredLanguage,
         int version = 1,
         DateTime? termsAcceptedAtUtc = null,
-        string? termsVersion = null)
+        string? termsVersion = null,
+        LandlordVerificationStatus? landlordVerificationStatus = null,
+        string? landlordRejectionReason = null,
+        bool isLockedByAdmin = false,
+        string? adminLockReason = null,
+        DateTime? adminLockedAtUtc = null)
     {
         return new User(
             id,
@@ -318,7 +368,12 @@ public sealed class User
             refreshTokens: refreshTokens,
             concurrencyToken: concurrencyToken,
             termsAcceptedAtUtc: termsAcceptedAtUtc,
-            termsVersion: termsVersion);
+            termsVersion: termsVersion,
+            landlordVerificationStatus: landlordVerificationStatus,
+            landlordRejectionReason: landlordRejectionReason,
+            isLockedByAdmin: isLockedByAdmin,
+            adminLockReason: adminLockReason,
+            adminLockedAtUtc: adminLockedAtUtc);
     }
 
     // Kept only for the frozen CosmosDb adapter (ADR-002) which stores an ETag; SQLite and in-memory adapters do not use it.
@@ -393,13 +448,18 @@ public sealed class User
     }
 
     public bool IsLockedOut(DateTime utcNow) =>
-        LockoutEndUtc.HasValue && LockoutEndUtc.Value > utcNow;
+        IsLockedByAdmin || (LockoutEndUtc.HasValue && LockoutEndUtc.Value > utcNow);
 
     public void EnsureNotLockedOut(DateTime utcNow)
     {
-        if (IsLockedOut(utcNow))
+        if (IsLockedByAdmin)
         {
-            throw new AccountLockedException(LockoutEndUtc!.Value);
+            throw new AccountLockedException(AdminLockReason);
+        }
+
+        if (LockoutEndUtc.HasValue && LockoutEndUtc.Value > utcNow)
+        {
+            throw new AccountLockedException(LockoutEndUtc.Value);
         }
     }
 
@@ -467,6 +527,7 @@ public sealed class User
         UpdatedAtUtc = utcNow;
     }
 
+    // BR-AUTH-03, BR-ADM-01: Approve a Pending Landlord registration.
     public void ApproveLandlord(DateTime utcNow)
     {
         if (Role != UserRole.Landlord)
@@ -474,7 +535,82 @@ public sealed class User
             throw new DomainValidationException("Only accounts with the Landlord role require Landlord approval.");
         }
 
+        if (LandlordVerificationStatus != Enums.LandlordVerificationStatus.Pending)
+        {
+            throw new InvalidStateTransitionException(
+                $"Landlord '{Id}' cannot be approved from status '{LandlordVerificationStatus}'.");
+        }
+
+        LandlordVerificationStatus = Enums.LandlordVerificationStatus.Approved;
+        LandlordRejectionReason = null;
         IsVerified = true;
+        UpdatedAtUtc = utcNow;
+    }
+
+    // BR-ADM-01: Reject a Pending Landlord registration with a required reason (1-500 chars).
+    public void RejectLandlord(string reason, DateTime utcNow)
+    {
+        if (Role != UserRole.Landlord)
+        {
+            throw new DomainValidationException("Only accounts with the Landlord role can be rejected as a Landlord.");
+        }
+
+        if (LandlordVerificationStatus != Enums.LandlordVerificationStatus.Pending)
+        {
+            throw new InvalidStateTransitionException(
+                $"Landlord '{Id}' cannot be rejected from status '{LandlordVerificationStatus}'.");
+        }
+
+        var validatedReason = ValidateRequiredAdminReason(reason, "Rejection reason");
+        LandlordVerificationStatus = Enums.LandlordVerificationStatus.Rejected;
+        LandlordRejectionReason = validatedReason;
+        IsVerified = false;
+        UpdatedAtUtc = utcNow;
+    }
+
+    // BR-ADM-02: Manually lock a non-Admin account with a required reason and revoke all active refresh tokens.
+    public void LockByAdmin(string adminUserId, string reason, DateTime utcNow)
+    {
+        if (string.IsNullOrWhiteSpace(adminUserId))
+        {
+            throw new DomainValidationException("Admin user ID is required.");
+        }
+
+        if (string.Equals(Id, adminUserId.Trim(), StringComparison.Ordinal))
+        {
+            throw new ForbiddenRoleException("Administrators cannot lock their own account.");
+        }
+
+        if (Role == UserRole.Admin)
+        {
+            throw new ForbiddenRoleException("Administrator accounts cannot be locked.");
+        }
+
+        if (IsLockedByAdmin)
+        {
+            throw new InvalidStateTransitionException($"Account '{Id}' is already locked by an administrator.");
+        }
+
+        var validatedReason = ValidateRequiredAdminReason(reason, "Lock reason");
+        IsLockedByAdmin = true;
+        AdminLockReason = validatedReason;
+        AdminLockedAtUtc = utcNow;
+        RevokeAllRefreshTokens(utcNow);
+    }
+
+    // BR-ADM-03: Unlock an admin-locked or temporarily auto-locked account and reset failed login counters.
+    public void UnlockByAdmin(DateTime utcNow)
+    {
+        if (!IsLockedOut(utcNow))
+        {
+            throw new InvalidStateTransitionException($"Account '{Id}' is not currently locked.");
+        }
+
+        IsLockedByAdmin = false;
+        AdminLockReason = null;
+        AdminLockedAtUtc = null;
+        FailedLoginCount = 0;
+        LockoutEndUtc = null;
         UpdatedAtUtc = utcNow;
     }
 
@@ -614,6 +750,33 @@ public sealed class User
         if (trimmed.Length == 0 || trimmed.Length > MaxFullNameLength)
         {
             throw new DomainValidationException($"Full name must be between 1 and {MaxFullNameLength} characters long.");
+        }
+
+        return trimmed;
+    }
+
+    private static string ValidateRequiredAdminReason(string reason, string fieldName)
+    {
+        var trimmed = reason?.Trim() ?? string.Empty;
+        if (trimmed.Length == 0 || trimmed.Length > MaxAdminReasonLength)
+        {
+            throw new DomainValidationException($"{fieldName} must be between 1 and {MaxAdminReasonLength} characters long.");
+        }
+
+        return trimmed;
+    }
+
+    private static string? NormalizeOptionalAdminReason(string? reason, string fieldName)
+    {
+        if (string.IsNullOrWhiteSpace(reason))
+        {
+            return null;
+        }
+
+        var trimmed = reason.Trim();
+        if (trimmed.Length > MaxAdminReasonLength)
+        {
+            throw new DomainValidationException($"{fieldName} must not exceed {MaxAdminReasonLength} characters.");
         }
 
         return trimmed;

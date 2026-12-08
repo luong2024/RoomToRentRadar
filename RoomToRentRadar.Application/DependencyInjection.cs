@@ -120,6 +120,15 @@ public static class DependencyInjection
         services.AddScoped<IDeleteRoomReviewUseCase, DeleteRoomReviewUseCase>();
         services.AddScoped<IListRoomReviewsUseCase, ListRoomReviewsUseCase>();
 
+        // US19 / T19.1 — Admin landlord verification & user account management (UC-40, UC-45, BR-ADM-01..04).
+        services.AddScoped<IListPendingLandlordsUseCase, ListPendingLandlordsUseCase>();
+        services.AddScoped<IApproveLandlordAdminUseCase, ApproveLandlordAdminUseCase>();
+        services.AddScoped<IRejectLandlordUseCase, RejectLandlordUseCase>();
+        services.AddScoped<IListAdminUsersUseCase, ListAdminUsersUseCase>();
+        services.AddScoped<IGetAdminUserUseCase, GetAdminUserUseCase>();
+        services.AddScoped<ILockUserUseCase, LockUserUseCase>();
+        services.AddScoped<IUnlockUserUseCase, UnlockUserUseCase>();
+
         return services;
     }
 }
