@@ -94,7 +94,7 @@ public sealed class RoomRatingSummary
 
     public static RatingTier ClassifyTier(double? averageRating, int totalReviews)
     {
-        if (totalReviews <= 0 || averageRating is null)
+        if (totalReviews <= 0 || averageRating is null || !double.IsFinite(averageRating.Value))
         {
             return RatingTier.Unrated;
         }

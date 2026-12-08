@@ -94,7 +94,7 @@ public sealed class SqliteRoomReviewRepository : IRoomReviewRepository
         {
             await cmd.ExecuteNonQueryAsync(ct).ConfigureAwait(false);
         }
-        catch (SqliteException ex) when (ex.SqliteErrorCode == 19)
+        catch (SqliteException ex) when (ex.SqliteErrorCode == 19 && ex.SqliteExtendedErrorCode == 2067)
         {
             throw new ConcurrencyConflictException(
                 $"Student '{review.StudentId}' has already reviewed room '{review.RoomId}'.");
