@@ -156,6 +156,9 @@ public sealed partial class ReviewListingPageModel : BasePageModel
     public partial bool IsSubmitting { get; set; }
 
     [ObservableProperty]
+    public partial bool IsOffline { get; set; }
+
+    [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(HasSubmitError))]
     public partial string SubmitErrorMessage { get; set; } = string.Empty;
 
@@ -490,6 +493,7 @@ public sealed partial class ReviewListingPageModel : BasePageModel
         _errorResourceKey = null;
         _submitErrorKey = null;
         _lastSubmitException = null;
+        IsOffline = false;
 
         if (string.IsNullOrWhiteSpace(RoomId))
         {
@@ -505,6 +509,11 @@ public sealed partial class ReviewListingPageModel : BasePageModel
         }
         catch (OperationCanceledException)
         {
+            throw;
+        }
+        catch (ApiException ex) when (ex.IsNetworkError)
+        {
+            IsOffline = true;
             throw;
         }
         catch (ApiException)

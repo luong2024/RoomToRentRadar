@@ -354,6 +354,35 @@ public class ReviewListingPageModelTests
     }
 
     [Test]
+    public async Task InitializeAsync_WhenNetworkFails_SetsOfflineFlagAndErrorState()
+    {
+        _adminGateway.GetModerationRoomAsync("room-1", Arg.Any<CancellationToken>())
+            .Returns(Task.FromException<ModerationRoomDto>(
+                new ApiException("offline", 0, ApiErrorCodes.NetworkError)));
+
+        await _sut.InitializeAsync();
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(_sut.IsOffline, Is.True);
+            Assert.That(_sut.State, Is.EqualTo(ViewState.Error));
+            Assert.That(_sut.HasContent, Is.False);
+            Assert.That(_sut.ErrorMessage, Is.Not.Empty);
+        });
+
+        _adminGateway.GetModerationRoomAsync("room-1", Arg.Any<CancellationToken>())
+            .Returns(CreateRoom());
+
+        await _sut.InitializeAsync();
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(_sut.IsOffline, Is.False);
+            Assert.That(_sut.State, Is.EqualTo(ViewState.Content));
+        });
+    }
+
+    [Test]
     public void RetryCommand_IsTheRefreshCommand()
     {
         Assert.That(_sut.RetryCommand, Is.SameAs(_sut.RefreshCommand));

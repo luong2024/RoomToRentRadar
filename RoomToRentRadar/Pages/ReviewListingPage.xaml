@@ -13,7 +13,7 @@
              BackgroundColor="{AppThemeBinding Light={StaticResource SurfaceCanvasLight}, Dark={StaticResource SurfaceCanvasDark}}">
 
     <!-- SCR-ADM-02: Admin Review Listing (US08 / T08.5, UC-41, BR-LST-04..08, US15) -->
-    <Grid x:Name="RootGrid" RowDefinitions="Auto, *, Auto">
+    <Grid x:Name="RootGrid" RowDefinitions="Auto, Auto, *, Auto">
 
         <!-- 1. TOP APP BAR -->
         <Grid x:Name="HeaderGrid"
@@ -70,8 +70,12 @@
                  HeightRequest="1"
                  Color="{AppThemeBinding Light={StaticResource BorderSubtleLight}, Dark={StaticResource BorderSubtleDark}}" />
 
-        <!-- 2. MAIN CONTENT (Loading / Error / Content) -->
-        <feedback:StateView Grid.Row="1"
+        <!-- 2. OFFLINE BANNER (visible in every state, incl. first-open error) -->
+        <feedback:OfflineBannerView Grid.Row="1"
+                                    IsVisible="{Binding IsOffline}" />
+
+        <!-- 3. MAIN CONTENT (Loading / Error / Content) -->
+        <feedback:StateView Grid.Row="2"
                             State="{Binding State}"
                             HasContent="{Binding HasContent}"
                             ErrorMessage="{Binding ErrorMessage}"
@@ -579,10 +583,10 @@
             </ScrollView>
         </feedback:StateView>
 
-        <!-- 3. STICKY BOTTOM ACTIONS -->
+        <!-- 4. STICKY BOTTOM ACTIONS -->
         <!-- Divider and padding live inside each mode grid, so the footer collapses to zero height in ReadOnly mode
              (both mode grids hidden) instead of leaving an empty white strip. -->
-        <Grid Grid.Row="2"
+        <Grid Grid.Row="3"
               IsVisible="{Binding HasContent}"
               BackgroundColor="{AppThemeBinding Light={StaticResource SurfaceCardLight}, Dark={StaticResource SurfaceCardDark}}">
 

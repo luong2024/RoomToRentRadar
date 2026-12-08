@@ -26,10 +26,10 @@ public static class PlaceholderCatalog
             [AppRoutes.AccountCampus] = Entry(AppRoutes.AccountCampus, "SCR-ACC-02", "T01.1"),
             [AppRoutes.AccountLanguage] = Entry(AppRoutes.AccountLanguage, "SCR-ACC-03", "T15.1"),
             [AppRoutes.ListingEditor] = Entry(AppRoutes.ListingEditor, "SCR-LL-02", "T08.1"),
-            [AppRoutes.AdminReview] = Entry(AppRoutes.AdminReview, "SCR-ADM-02", "T08.4"),
+            [AppRoutes.AdminReview] = Entry(AppRoutes.AdminReview, "SCR-ADM-02", "T08.5"),
             [AppRoutes.AdminReport] = Entry(AppRoutes.AdminReport, "SCR-ADM-03", "T12.3"),
             [AppRoutes.MyListings] = Entry(AppRoutes.MyListings, "SCR-LL-01", "T08.1"),
-            [AppRoutes.Moderation] = Entry(AppRoutes.Moderation, "SCR-ADM-01", "T13.5")
+            [AppRoutes.Moderation] = Entry(AppRoutes.Moderation, "SCR-ADM-01", "T08.5")
         };
 
     /// <summary>All catalogued destinations (12 detail routes + 2 tabs).</summary>
