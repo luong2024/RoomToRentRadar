@@ -160,10 +160,14 @@ public sealed class SqliteUserRepository : IUserRepository, ISsoUserLookupReposi
 
     public async Task UpdateAsync(User user, CancellationToken ct = default)
     {
-        var conn = _dbContext.CreateOpenConnection();
+        // T18.1: join an active SqliteUnitOfWork ambient transaction when present so multi-aggregate
+        // mutations (e.g. ResolveReportUseCase + LockByAdmin) commit/roll back atomically without locking.
+        using var lease = SqliteConnectionLease.Acquire(_dbContext);
+        var conn = lease.Connection;
+        SqliteTransaction? ownedTx = lease.Transaction is null ? conn.BeginTransaction() : null;
+        var tx = lease.Transaction ?? ownedTx!;
         try
         {
-            await using var tx = conn.BeginTransaction();
             await using var cmd = conn.CreateCommand();
             cmd.Transaction = tx;
             // GUARDRAILS 1.5.2: optimistic concurrency on Version; the SQL bumps it, the aggregate does not.
@@ -200,17 +204,28 @@ public sealed class SqliteUserRepository : IUserRepository, ISsoUserLookupReposi
             var rowsAffected = await cmd.ExecuteNonQueryAsync(ct);
             if (rowsAffected == 0)
             {
-                await tx.RollbackAsync(ct);
+                if (ownedTx is not null)
+                {
+                    await ownedTx.RollbackAsync(ct);
+                }
+
                 throw new ConcurrencyConflictException($"Optimistic concurrency conflict occurred updating user '{user.Id}'.");
             }
 
             await ReplaceRefreshTokensAsync(conn, tx, user, ct);
-            await tx.CommitAsync(ct);
+            if (ownedTx is not null)
+            {
+                await ownedTx.CommitAsync(ct);
+            }
+
             user.MarkPersisted();
         }
         finally
         {
-            ReleaseConnection(conn);
+            if (ownedTx is not null)
+            {
+                await ownedTx.DisposeAsync();
+            }
         }
     }
 
