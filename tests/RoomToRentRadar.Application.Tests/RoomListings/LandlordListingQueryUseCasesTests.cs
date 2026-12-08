@@ -107,7 +107,9 @@ public sealed class LandlordListingQueryUseCasesTests
             RoomType = "BoardingRoom",
             Status = RoomStatus.Pending
         };
-        var useCase = new GetLandlordListingDetailUseCase(new StubRoomReader([ownedRoom]));
+        var useCase = new GetLandlordListingDetailUseCase(
+            new StubRoomReader([ownedRoom]),
+            new ExtendedListingUseCasesTests.StubAdministrativeCatalog());
 
         Assert.Multiple(() =>
         {
@@ -137,7 +139,9 @@ public sealed class LandlordListingQueryUseCasesTests
             IsVerified = false
         };
         room.SetLocation(new GeoLocation(21.586, 105.808));
-        var useCase = new GetLandlordListingDetailUseCase(new StubRoomReader([room]));
+        var useCase = new GetLandlordListingDetailUseCase(
+            new StubRoomReader([room]),
+            new ExtendedListingUseCasesTests.StubAdministrativeCatalog());
 
         var detail = await useCase.ExecuteAsync(OwnerId, " room-edit-1 ");
 

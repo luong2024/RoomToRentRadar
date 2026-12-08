@@ -7,6 +7,7 @@ using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
 using RoomToRentRadar.Adapters.Inbound.WebApi.Authorization;
 using RoomToRentRadar.Adapters.Inbound.WebApi.Contracts;
+using RoomToRentRadar.Application.DTOs;
 using RoomToRentRadar.Application.Exceptions;
 using RoomToRentRadar.Application.Ports.Inbound;
 
@@ -24,6 +25,8 @@ public sealed class LandlordListingsController : ControllerBase
     private readonly IUnpublishListingUseCase _unpublishListing;
     private readonly IGetLandlordListingsUseCase _getLandlordListings;
     private readonly IGetLandlordListingDetailUseCase _getLandlordListingDetail;
+    private readonly IPublishListingUseCase? _publishListing;
+    private readonly ISelectListingCoverUseCase? _selectCover;
 
     public LandlordListingsController(
         ICreateListingUseCase createListing,
@@ -31,7 +34,9 @@ public sealed class LandlordListingsController : ControllerBase
         IUnpublishListingUseCase unpublishListing,
         IGetListingCoordinatesUseCase getCoordinates,
         IGetLandlordListingsUseCase getLandlordListings,
-        IGetLandlordListingDetailUseCase getLandlordListingDetail)
+        IGetLandlordListingDetailUseCase getLandlordListingDetail,
+        IPublishListingUseCase? publishListing = null,
+        ISelectListingCoverUseCase? selectCover = null)
     {
         _createListing = createListing ?? throw new ArgumentNullException(nameof(createListing));
         _updateListing = updateListing ?? throw new ArgumentNullException(nameof(updateListing));
@@ -39,6 +44,8 @@ public sealed class LandlordListingsController : ControllerBase
         _getCoordinates = getCoordinates ?? throw new ArgumentNullException(nameof(getCoordinates));
         _getLandlordListings = getLandlordListings ?? throw new ArgumentNullException(nameof(getLandlordListings));
         _getLandlordListingDetail = getLandlordListingDetail ?? throw new ArgumentNullException(nameof(getLandlordListingDetail));
+        _publishListing = publishListing;
+        _selectCover = selectCover;
     }
 
     [HttpGet]
@@ -99,7 +106,19 @@ public sealed class LandlordListingsController : ControllerBase
             item.CreatedAtUtc,
             item.LastUpdatedUtc,
             item.Location?.Latitude,
-            item.Location?.Longitude));
+            item.Location?.Longitude,
+            item.AvailableRoomCount,
+            item.MaxOccupants,
+            item.AvailableFrom?.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture),
+            ListingDetailDtoMapper.ToDto(item.RentalFees),
+            ListingDetailDtoMapper.ToDto(item.AdministrativeAddress),
+            ListingDetailDtoMapper.ToDto(item.ContactInformation),
+            item.Amenities,
+            ListingDetailDtoMapper.ToDto(item.Facilities),
+            ListingDetailDtoMapper.ToDto(item.RentalRules),
+            item.CoverImageId,
+            item.CoverImageUrl,
+            item.Images));
     }
 
     [HttpGet("{listingId}")]
@@ -152,9 +171,46 @@ public sealed class LandlordListingsController : ControllerBase
         return Ok(ToResponse(result));
     }
 
+    [HttpPost("{listingId}/publish")]
+    [ProducesResponseType(typeof(ListingWriteResponse), StatusCodes.Status200OK)]
+    [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status400BadRequest)]
+    [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status404NotFound)]
+    [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status409Conflict)]
+    [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status503ServiceUnavailable)]
+    public async Task<IActionResult> Publish(
+        string listingId,
+        [FromBody] PublishListingRequest? request = null,
+        CancellationToken cancellationToken = default)
+    {
+        if (!TryGetLandlordId(out var ownerId)) return Unauthorized();
+        if (_publishListing is null) return StatusCode(StatusCodes.Status503ServiceUnavailable);
+
+        var result = await _publishListing.ExecuteAsync(ownerId, listingId, request?.CoverImageId, cancellationToken);
+        return Ok(ToResponse(result));
+    }
+
+    [HttpPatch("{listingId}/cover")]
+    [ProducesResponseType(typeof(ListingWriteResponse), StatusCodes.Status200OK)]
+    [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status400BadRequest)]
+    [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status404NotFound)]
+    [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status409Conflict)]
+    [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status503ServiceUnavailable)]
+    public async Task<IActionResult> SelectCover(
+        string listingId,
+        [FromBody] SelectListingCoverRequest? request,
+        CancellationToken cancellationToken = default)
+    {
+        if (!TryGetLandlordId(out var ownerId)) return Unauthorized();
+        if (_selectCover is null) return StatusCode(StatusCodes.Status503ServiceUnavailable);
+
+        var result = await _selectCover.ExecuteAsync(ownerId, listingId, request?.CoverImageId ?? string.Empty, cancellationToken);
+        return Ok(ToResponse(result));
+    }
+
     [HttpPost("{listingId}/unpublish")]
     [ProducesResponseType(StatusCodes.Status204NoContent)]
     [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status404NotFound)]
+    [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status409Conflict)]
     public async Task<IActionResult> Unpublish(string listingId, CancellationToken cancellationToken)
     {
         if (!TryGetLandlordId(out var ownerId)) return Unauthorized();
@@ -169,6 +225,14 @@ public sealed class LandlordListingsController : ControllerBase
             file.FileName,
             file.ContentType,
             file.Length)).ToList();
+        var panoramaPhotos = request.PanoramaPhotos.Select(file => new ListingImageUpload(
+            file.OpenReadStream,
+            file.FileName,
+            file.ContentType,
+            file.Length)).ToList();
+        var idempotencyKey = Request.Headers.TryGetValue("Idempotency-Key", out var rawKey)
+            ? rawKey.ToString().Trim()
+            : null;
         return new ListingWriteRequest(
             request.Title,
             request.Address,
@@ -181,7 +245,40 @@ public sealed class LandlordListingsController : ControllerBase
             retainedUrls,
             ParseCoordinate("latitude", request.Latitude),
             ParseCoordinate("longitude", request.Longitude),
-            request.CampusId);
+            request.CampusId)
+        {
+            AvailableRoomCount = ListingFormJsonParser.ParseOptionalInt(Request, "availableRoomCount", request.AvailableRoomCount),
+            MaxOccupants = ListingFormJsonParser.ParseOptionalInt(Request, "maxOccupants", request.MaxOccupants),
+            AvailableFrom = ListingFormJsonParser.ParseOptionalDate(Request, "availableFrom", request.AvailableFrom),
+            ProvinceCode = ListingFormJsonParser.ParseOptionalText(Request, "provinceCode", request.ProvinceCode),
+            WardCode = ListingFormJsonParser.ParseOptionalText(Request, "wardCode", request.WardCode),
+            StreetAddress = ListingFormJsonParser.ParseOptionalText(Request, "streetAddress", request.StreetAddress),
+            Fees = ListingFormJsonParser.ParseFees(Request, request.Fees),
+            OtherFees = ListingFormJsonParser.ParseOtherFees(Request, request.OtherFees),
+            ContactInformation = ListingFormJsonParser.ParseContactInformation(Request, request.ContactInformation),
+            Amenities = ListingFormJsonParser.ParseAmenities(Request, request.Amenities),
+            Facilities = ListingFormJsonParser.ParseFacilities(Request, request.Facilities),
+            RentalRules = ListingFormJsonParser.ParseRentalRules(Request, request.RentalRules),
+            PublishImmediately = ParseOptionalBoolean("publishImmediately", request.PublishImmediately),
+            PanoramaPhotos = panoramaPhotos.Count > 0 ? panoramaPhotos : null,
+            CoverImageId = string.IsNullOrWhiteSpace(request.CoverImageId) ? null : request.CoverImageId.Trim(),
+            CoverPhotoIndex = ParseOptionalInt("coverPhotoIndex", request.CoverPhotoIndex),
+            IdempotencyKey = string.IsNullOrWhiteSpace(idempotencyKey) ? null : idempotencyKey
+        };
+    }
+
+    private static bool? ParseOptionalBoolean(string field, string? value)
+    {
+        if (string.IsNullOrWhiteSpace(value)) return null;
+        if (bool.TryParse(value.Trim(), out var parsed)) return parsed;
+        throw new RequestValidationException(field, $"{field} must be 'true' or 'false'.");
+    }
+
+    private static int? ParseOptionalInt(string field, string? value)
+    {
+        if (string.IsNullOrWhiteSpace(value)) return null;
+        if (int.TryParse(value.Trim(), NumberStyles.Integer, CultureInfo.InvariantCulture, out var parsed)) return parsed;
+        throw new RequestValidationException(field, $"{field} must be an integer.");
     }
 
     private double? ParseCoordinate(string field, string? value)
@@ -203,8 +300,18 @@ public sealed class LandlordListingsController : ControllerBase
     }
 
     private static ListingWriteResponse ToResponse(ListingWriteResult result) => new(
-        result.ListingId, result.ListingId, result.Status, result.ImageUrls,
-        result.Location?.Latitude, result.Location?.Longitude);
+        result.ListingId,
+        result.ListingId,
+        result.Status,
+        result.ImageUrls,
+        result.Location?.Latitude,
+        result.Location?.Longitude,
+        result.IsPublished,
+        result.IsVerified,
+        result.IsPubliclyVisible,
+        result.CoverImageId,
+        result.CoverImageUrl,
+        result.Images);
 
     private bool TryGetLandlordId(out Guid ownerId)
     {

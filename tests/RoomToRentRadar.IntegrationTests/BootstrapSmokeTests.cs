@@ -2,6 +2,7 @@ using System.Net.Http.Json;
 using Microsoft.Azure.Cosmos;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.Extensions.FileProviders;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Options;
@@ -14,6 +15,7 @@ using RoomToRentRadar.Adapters.Outbound.Storage;
 using RoomToRentRadar.Application.DTOs;
 using RoomToRentRadar.Application.Ports.Inbound;
 using RoomToRentRadar.Application.Ports.Outbound;
+using RoomToRentRadar.Application.UseCases;
 using RoomToRentRadar.Bootstrap.DependencyInjection;
 
 namespace RoomToRentRadar.IntegrationTests;
@@ -234,6 +236,59 @@ public class BootstrapSmokeTests
 
         Assert.Throws<InvalidOperationException>(() =>
             _ = scope.ServiceProvider.GetRequiredService<IListingImageStorageService>());
+    }
+
+    [Test]
+    public void ListingServices_ResolveWithProductionDiAndFailFastWhenDivisionCatalogMissing()
+    {
+        var config = new ConfigurationBuilder().AddInMemoryCollection(new Dictionary<string, string?>
+        {
+            ["CosmosDb:AccountEndpoint"] = "in-memory",
+            ["CosmosDb:DatabaseName"] = "BootstrapTestDb",
+            ["ListingImageStorage:Provider"] = "InMemory",
+            ["Jwt:Issuer"] = AuthWebApplicationFactory.TestIssuer,
+            ["Jwt:Audience"] = AuthWebApplicationFactory.TestAudience,
+            ["Jwt:Secret"] = AuthWebApplicationFactory.TestJwtSecret
+        }).Build();
+
+        var services = new ServiceCollection();
+        services.AddLogging();
+        services.AddSingleton<IHostEnvironment>(new StubHostEnvironment(Environments.Development));
+        services.AddApplicationUseCases()
+            .AddOutboundAdapters(config)
+            .AddRoomDetailServices(config);
+
+        using var provider = services.BuildServiceProvider(new ServiceProviderOptions
+        {
+            ValidateScopes = true
+        });
+        using var scope = provider.CreateScope();
+        var scoped = scope.ServiceProvider;
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(scoped.GetRequiredService<IAdministrativeDivisionCatalog>(), Is.Not.Null);
+            Assert.That(scoped.GetRequiredService<ICreateListingUseCase>(), Is.Not.Null);
+            Assert.That(scoped.GetRequiredService<IUpdateListingUseCase>(), Is.Not.Null);
+            Assert.That(scoped.GetRequiredService<IGetLandlordListingDetailUseCase>(), Is.Not.Null);
+            Assert.That(scoped.GetRequiredService<IGetRoomDetailsUseCase>(), Is.Not.Null);
+            Assert.That(scoped.GetRequiredService<RoomDetailsMapper>(), Is.Not.Null);
+            Assert.That(ActivatorUtilities.CreateInstance<LandlordListingsController>(scoped), Is.Not.Null);
+        });
+
+        // Removing IAdministrativeDivisionCatalog must fail fast when resolving dependent services.
+        services.RemoveAll<IAdministrativeDivisionCatalog>();
+        using var brokenProvider = services.BuildServiceProvider();
+        using var brokenScope = brokenProvider.CreateScope();
+        var broken = brokenScope.ServiceProvider;
+
+        Assert.Multiple(() =>
+        {
+            Assert.Throws<InvalidOperationException>(() => _ = broken.GetRequiredService<ICreateListingUseCase>());
+            Assert.Throws<InvalidOperationException>(() => _ = broken.GetRequiredService<IUpdateListingUseCase>());
+            Assert.Throws<InvalidOperationException>(() => _ = broken.GetRequiredService<IGetLandlordListingDetailUseCase>());
+            Assert.Throws<InvalidOperationException>(() => _ = broken.GetRequiredService<RoomDetailsMapper>());
+        });
     }
 
     private sealed class StubHostEnvironment(string environmentName) : IHostEnvironment

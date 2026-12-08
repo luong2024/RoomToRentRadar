@@ -17,6 +17,10 @@
   </ItemGroup>
 
   <ItemGroup>
+    <EmbeddedResource Include="Outbound\AdministrativeDivisions\vietnam-divisions-2025.json" />
+  </ItemGroup>
+
+  <ItemGroup>
     <ProjectReference Include="..\RoomToRentRadar.Application\RoomToRentRadar.Application.csproj" />
     <ProjectReference Include="..\RoomToRentRadar.Domain\RoomToRentRadar.Domain.csproj" />
   </ItemGroup>

@@ -13,7 +13,10 @@ public class RoomDetailsDto
     public string FormattedArea { get; set; } = string.Empty;
     public string Address { get; set; } = string.Empty;
     public string? ThumbnailUrl { get; set; }
+    public string? CoverImageId { get; set; }
+    public string? CoverImageUrl { get; set; }
     public List<string> ImageUrls { get; set; } = [];
+    public List<ListingImageDto> Images { get; set; } = [];
     public string RoomType { get; set; } = string.Empty;
     public int? Bedrooms { get; set; }
     public int? Bathrooms { get; set; }
@@ -29,4 +32,12 @@ public class RoomDetailsDto
     public bool IsAvailable { get; set; } = true;
     public string? UnavailableMessage { get; set; }
     public List<SimilarRoomDto> SimilarRooms { get; set; } = [];
+    public int? AvailableRoomCount { get; set; }
+    public int? MaxOccupants { get; set; }
+    public string? AvailableFrom { get; set; }
+    public RentalFeesDto? RentalFees { get; set; }
+    public AdministrativeAddressDto? AdministrativeAddress { get; set; }
+    public ContactInformationDto? ContactInformation { get; set; }
+    public RoomFacilitiesDto? Facilities { get; set; }
+    public RentalRulesDto? RentalRules { get; set; }
 }
