@@ -37,6 +37,7 @@ public static class PageRegistration
         services.AddPage<ChatConversationPage, ChatConversationPageModel>();
 
         services.AddPage<LoginPage, LoginPageModel>();
+        services.AddPage<CompleteGoogleRegistrationPage, CompleteGoogleRegistrationPageModel>();
         services.AddPage<RegisterPage, RegisterPageModel>();
         services.AddPage<RoleSelectionPage, RoleSelectionPageModel>();
 
@@ -72,6 +73,9 @@ public static class PageRegistration
 
         // Listing editor wizard (US08 / T08.1, SCR-LL-02)
         services.AddPage<ListingEditorPage, ListingEditorPageModel>();
+
+        // House rules editor with versioning (US11 / T11.2, SCR-LL-03)
+        services.AddPage<HouseRulesEditorPage, HouseRulesEditorPageModel>();
 
         services.AddSingleton<UiCatalogPageModel>();
         services.AddTransient<UiCatalogPage>();

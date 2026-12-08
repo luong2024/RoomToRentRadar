@@ -19,6 +19,7 @@ public static partial class AppRoutes
     public const string Login = "login";
     public const string Register = "register";
     public const string RoleSelection = "roleselection";
+    public const string GoogleCompleteRegistration = "google-complete-registration";
 
     // Detail routes (12). ROOM-03/ROOM-04/LL-03 are out of scope for T00.15.
     public const string RoomDetail = "room/detail";
@@ -37,6 +38,9 @@ public static partial class AppRoutes
 
     // SCR-ROOM-04 (US12 / T12.2) — kept outside the 12 T00.15 placeholder DetailRoutes.
     public const string RoomReport = "report";
+
+    // SCR-LL-03 (US11 / T11.2) — House rules editor with versioning.
+    public const string HouseRulesEditor = "house-rules-editor";
 
     public static readonly IReadOnlyList<string> DetailRoutes = new[]
     {

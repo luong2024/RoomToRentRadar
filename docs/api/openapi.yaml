@@ -101,24 +101,37 @@ paths:
         '401': { $ref: '#/components/responses/Unauthorized' }
         '403': { $ref: '#/components/responses/Forbidden' }
         '429': { $ref: '#/components/responses/TooManyRequests' }
-  /api/auth/sso/ictu:
+  /api/auth/google:
     post:
       tags: [Auth]
-      operationId: loginWithIctuSso
-      summary: Sign in with an ICTU OIDC id_token (BR-AUTH-04)
+      operationId: loginWithGoogle
+      summary: Unified Google Sign-In for all Student/Landlord users incl. @ictu.edu.vn (BR-AUTH-04, T13.6)
+      description: |
+        Step 1 (without `role`): verifies the Google id_token against Google JWKS (`email_verified = true`).
+        Existing Student/Landlord accounts receive `200` with `requiresRegistration = false` and `tokens`.
+        New users receive `200` with `requiresRegistration = true` and `pendingRegistration` (auto-suggesting `suggestedStudentCode` for `@ictu.edu.vn` Workspace accounts).
+        Step 2 (with `role` = Student | Landlord, plus required Vietnamese `phoneNumber` for Landlord): creates the account with `AuthProvider = Google` and returns `201` with `tokens`.
+        Existing Admin accounts and `role = Admin` are blocked with `403 FORBIDDEN_ROLE`.
       requestBody:
         required: true
         content:
           application/json:
-            schema: { $ref: '#/components/schemas/IctuSsoLoginRequest' }
+            schema: { $ref: '#/components/schemas/GoogleLoginRequest' }
       responses:
         '200':
-          description: Signed in
+          description: Existing user signed in, or new user requires role/profile completion
           content:
             application/json:
-              schema: { $ref: '#/components/schemas/AuthTokensDto' }
+              schema: { $ref: '#/components/schemas/GoogleLoginResultDto' }
+        '201':
+          description: New Google user registered and signed in
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/GoogleLoginResultDto' }
         '400': { $ref: '#/components/responses/BadRequest' }
         '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '429': { $ref: '#/components/responses/TooManyRequests' }
   /api/auth/refresh:
     post:
       tags: [Auth]
@@ -1298,7 +1311,7 @@ components:
     # ------------------------------------------------ enums
     UserRole: { type: string, enum: [Student, Landlord, Admin] }
     PublicRole: { type: string, enum: [Student, Landlord], description: BR-AUTH-02 }
-    AuthProvider: { type: string, enum: [Local, IctuSso] }
+    AuthProvider: { type: string, enum: [Local, Google] }
     RoomType: { type: string, enum: [BoardingRoom, MiniApartment, WholeHouse, Dormitory] }
     ListingStatus: { type: string, enum: [PendingReview, Rejected, Available, Rented, Unpublished, Suspended] }
     Furnishing: { type: string, enum: [Unfurnished, Basic, Full] }
@@ -1340,12 +1353,41 @@ components:
       properties:
         email: { type: string, format: email }
         password: { type: string }
-    IctuSsoLoginRequest:
+    GoogleLoginRequest:
       type: object
       required: [idToken]
       properties:
         idToken: { type: string }
+        role:
+          oneOf:
+            - { $ref: '#/components/schemas/PublicRole' }
+            - { type: 'null' }
+          description: Omit on step 1; required (`Student` or `Landlord`) when completing sign-up for a new Google user
+        fullName: { type: [string, 'null'], minLength: 1, maxLength: 100 }
+        phoneNumber: { type: [string, 'null'], pattern: '^(0|\+84)[0-9]{9}$', description: Required when role is Landlord (BR-AUTH-03) }
+        studentCode: { type: [string, 'null'], maxLength: 20 }
         deviceInfo: { type: [string, 'null'] }
+    GooglePendingRegistrationDto:
+      type: object
+      required: [email, fullName, isIctuEmail]
+      properties:
+        email: { type: string, format: email }
+        fullName: { type: string }
+        isIctuEmail: { type: boolean }
+        suggestedStudentCode: { type: [string, 'null'] }
+    GoogleLoginResultDto:
+      type: object
+      required: [requiresRegistration]
+      properties:
+        requiresRegistration: { type: boolean }
+        tokens:
+          oneOf:
+            - { $ref: '#/components/schemas/AuthTokensDto' }
+            - { type: 'null' }
+        pendingRegistration:
+          oneOf:
+            - { $ref: '#/components/schemas/GooglePendingRegistrationDto' }
+            - { type: 'null' }
     RefreshTokenRequest:
       type: object
       required: [refreshToken]

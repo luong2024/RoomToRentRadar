@@ -23,12 +23,13 @@ public static class DependencyInjection
     public static IServiceCollection AddInfrastructure(
         this IServiceCollection services,
         JwtSettings? jwtSettings = null,
-        bool useMockSsoVerifier = false,
         MediaSettings? mediaSettings = null,
         bool useMockRouting = false,
         RoutingSettings? routingSettings = null,
         bool useMockPush = false,
-        PushSettings? pushSettings = null)
+        PushSettings? pushSettings = null,
+        bool useMockGoogleAuth = false,
+        GoogleAuthSettings? googleAuthSettings = null)
     {
         if (jwtSettings != null)
         {
@@ -40,17 +41,22 @@ public static class DependencyInjection
         services.AddSingleton<ISecurityAuditLoggerPort>(sp =>
             new SecurityAuditLoggerAdapter(scopeFactory: sp.GetService<IServiceScopeFactory>()));
 
-        if (useMockSsoVerifier)
+        var effectiveGoogleAuthSettings = googleAuthSettings ?? new GoogleAuthSettings();
+        services.AddSingleton(effectiveGoogleAuthSettings);
+        services.TryAddSingleton<IGoogleJwksProvider>(sp =>
+            new GoogleJwksKeyProvider(SharedRoutingHttpClient, sp.GetRequiredService<GoogleAuthSettings>()));
+        if (useMockGoogleAuth)
         {
-            services.AddSingleton<IIctuSsoVerifierPort, MockIctuSsoVerifierAdapter>();
+            services.AddSingleton<IGoogleIdTokenVerifierPort, MockGoogleIdTokenVerifierAdapter>();
         }
         else
         {
-            services.AddSingleton<IIctuSsoVerifierPort, IctuSsoVerifierAdapter>();
+            services.AddSingleton<IGoogleIdTokenVerifierPort, GoogleIdTokenVerifierAdapter>();
         }
 
         services.AddSingleton<InMemoryUserRepository>();
         services.TryAddScoped<IUserRepository>(sp => sp.GetRequiredService<InMemoryUserRepository>());
+        services.TryAddScoped<ISsoUserLookupRepository>(sp => sp.GetRequiredService<InMemoryUserRepository>());
         services.AddSingleton<InMemoryAuditLogRepository>();
         services.TryAddScoped<IAuditLogRepository>(sp => sp.GetRequiredService<InMemoryAuditLogRepository>());
 

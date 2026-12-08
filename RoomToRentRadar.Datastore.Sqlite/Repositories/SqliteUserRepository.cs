@@ -9,7 +9,7 @@ using RoomToRentRadar.Ports.Outbound.Repositories;
 
 namespace RoomToRentRadar.Datastore.Sqlite.Repositories;
 
-public sealed class SqliteUserRepository : IUserRepository
+public sealed class SqliteUserRepository : IUserRepository, ISsoUserLookupRepository
 {
     private readonly SqliteDbContext _dbContext;
 
@@ -39,6 +39,25 @@ public sealed class SqliteUserRepository : IUserRepository
         try
         {
             return await ReadUserByPredicateAsync(conn, "WHERE NormalizedEmail = @email", ("@email", normalized), ct);
+        }
+        finally
+        {
+            ReleaseConnection(conn);
+        }
+    }
+
+    public async Task<User?> GetBySsoSubjectIdAsync(string ssoSubjectId, CancellationToken ct = default)
+    {
+        if (string.IsNullOrWhiteSpace(ssoSubjectId))
+        {
+            return null;
+        }
+
+        var trimmed = ssoSubjectId.Trim();
+        var conn = _dbContext.CreateOpenConnection();
+        try
+        {
+            return await ReadUserByPredicateAsync(conn, "WHERE SsoSubjectId = @ssoSubjectId", ("@ssoSubjectId", trimmed), ct);
         }
         finally
         {
@@ -210,7 +229,7 @@ public sealed class SqliteUserRepository : IUserRepository
         var fullName = reader.GetString(2);
         var passwordHash = reader.IsDBNull(3) ? null : reader.GetString(3);
         var role = Enum.Parse<UserRole>(reader.GetString(4), ignoreCase: true);
-        var authProvider = Enum.Parse<AuthProvider>(reader.GetString(5), ignoreCase: true);
+        var authProvider = ParseAuthProvider(reader.GetString(5));
         var ssoSubjectId = reader.IsDBNull(6) ? null : reader.GetString(6);
         var phoneNumber = reader.IsDBNull(7) ? null : reader.GetString(7);
         var studentCode = reader.IsDBNull(8) ? null : reader.GetString(8);
@@ -338,6 +357,12 @@ public sealed class SqliteUserRepository : IUserRepository
         cmd.Parameters.AddWithValue("@preferredLanguage", user.PreferredLanguage);
         cmd.Parameters.AddWithValue("@version", user.Version);
     }
+
+    // T13.6: map retired legacy 'IctuSso' DB rows to unified AuthProvider.Google on read.
+    private static AuthProvider ParseAuthProvider(string raw) =>
+        string.Equals(raw, "IctuSso", StringComparison.OrdinalIgnoreCase)
+            ? AuthProvider.Google
+            : Enum.Parse<AuthProvider>(raw, ignoreCase: true);
 
     private static DateTime ParseUtc(string iso8601) =>
         DateTime.Parse(iso8601, CultureInfo.InvariantCulture, DateTimeStyles.RoundtripKind);

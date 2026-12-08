@@ -246,12 +246,22 @@ public class UserAggregateTests
     }
 
     [Test]
-    public void RegisterIctuSso_NewUser_HasDefaults()
+    public void RegisterGoogle_NewUser_HasDefaults()
     {
-        var user = User.RegisterIctuSso("dtc225180@ictu.edu.vn", "Nguyen Van A", "sso-subject-1", null, FixedNow);
+        var user = User.RegisterGoogle(
+            email: "dtc225180@ictu.edu.vn",
+            fullName: "Nguyen Van A",
+            ssoSubjectId: "google-subject-1",
+            role: UserRole.Student,
+            phoneNumber: null,
+            studentCode: null,
+            isIctuHostedDomain: true,
+            utcNow: FixedNow);
 
         Assert.Multiple(() =>
         {
+            Assert.That(user.AuthProvider, Is.EqualTo(AuthProvider.Google));
+            Assert.That(user.StudentCode, Is.EqualTo("DTC225180"));
             Assert.That(user.SelectedCampusId, Is.EqualTo("ICTU"));
             Assert.That(user.PreferredLanguage, Is.EqualTo("en"));
             Assert.That(user.Version, Is.EqualTo(1));
