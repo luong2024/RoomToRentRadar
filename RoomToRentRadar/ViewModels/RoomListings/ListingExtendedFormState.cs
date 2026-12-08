@@ -316,15 +316,16 @@ public sealed partial class ListingExtendedFormState : ObservableObject, IDispos
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(IsGeocoding))]
-    [NotifyPropertyChangedFor(nameof(HasStaleCoordinates))]
     [NotifyPropertyChangedFor(nameof(LocationStateBadgeText))]
     public partial ListingLocationResolutionState LocationResolutionState { get; private set; } = ListingLocationResolutionState.Unknown;
+
+    [ObservableProperty]
+    public partial bool HasStaleCoordinates { get; private set; }
 
     [ObservableProperty]
     public partial string? GeocodingErrorMessage { get; private set; }
 
     public bool IsGeocoding => LocationResolutionState == ListingLocationResolutionState.Resolving;
-    public bool HasStaleCoordinates => LocationResolutionState == ListingLocationResolutionState.Stale;
     public bool IsWardSelectorEnabled => !IsCatalogLoading && !IsWardsLoading && SelectedProvince is not null && FilteredWards.Count > 0;
 
     public bool HasStructuredAddressInput =>
@@ -575,6 +576,7 @@ public sealed partial class ListingExtendedFormState : ObservableObject, IDispos
             or ListingLocationResolutionState.AutoLocated
             or ListingLocationResolutionState.ManualLocated)
         {
+            HasStaleCoordinates = true;
             LocationResolutionState = ListingLocationResolutionState.Stale;
             CoordinatesInvalidated?.Invoke();
         }
@@ -631,6 +633,7 @@ public sealed partial class ListingExtendedFormState : ObservableObject, IDispos
             if (result.IsSuccess && result.Coordinate is { } coordinate && ListingLocation.IsValid(coordinate))
             {
                 _lastGeocodedFingerprint = fingerprint;
+                HasStaleCoordinates = false;
                 LocationResolutionState = ListingLocationResolutionState.AutoLocated;
                 GeocodingErrorMessage = null;
                 AutoLocationResolved?.Invoke(coordinate);
@@ -670,6 +673,7 @@ public sealed partial class ListingExtendedFormState : ObservableObject, IDispos
         Interlocked.Increment(ref _manualLocationVersion);
         CancelPendingGeocode();
         GeocodingErrorMessage = null;
+        HasStaleCoordinates = false;
         LocationResolutionState = ListingLocationResolutionState.ManualLocated;
     }
 
@@ -1125,6 +1129,7 @@ public sealed partial class ListingExtendedFormState : ObservableObject, IDispos
             HasRentalContract = rules?.HasRentalContract;
 
             // 8. Saved coordinates (never auto-geocode over saved pin)
+            HasStaleCoordinates = false;
             LocationResolutionState = detail.Location is not null
                 ? ListingLocationResolutionState.Saved
                 : ListingLocationResolutionState.Unknown;
