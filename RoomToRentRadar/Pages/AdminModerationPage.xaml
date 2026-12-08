@@ -306,7 +306,7 @@
                                            IsVisible="{Binding HasRejectReasonError}"
                                            Text="{Binding RejectReasonError}"
                                            FontSize="{StaticResource FontSizeCaption}"
-                                           TextColor="{AppThemeBinding Light={StaticResource StatusDangerLight}, Dark={StaticResource StatusDangerDark}}"
+                                           TextColor="{AppThemeBinding Light={StaticResource StatusDangerLight}, Dark={StaticResource StatusDangerTextDark}}"
                                            LineBreakMode="WordWrap" />
                                     <Label Grid.Column="1"
                                            Text="{Binding RejectReasonCounter}"
@@ -406,7 +406,7 @@
                                                         </Border>
 
                                                         <!-- Call button (pending landlord with phone) -->
-                                                        <Grid IsVisible="{Binding IsPendingLandlord}"
+                                                        <Grid IsVisible="{Binding CanCallPendingLandlord}"
                                                               WidthRequest="{StaticResource MinTouchTarget}"
                                                               HeightRequest="{StaticResource MinTouchTarget}"
                                                               SemanticProperties.Description="{loc:LocalizedStrings Key=AdminMod_CallLandlord_Description}">
@@ -417,7 +417,6 @@
                                                             <Label Text="{x:Static fonts:FluentUI.call_20_regular}"
                                                                    FontFamily="{x:Static fonts:FluentUI.FontFamily}"
                                                                    FontSize="18"
-                                                                   IsVisible="{Binding HasPhoneNumber}"
                                                                    HorizontalTextAlignment="Center"
                                                                    VerticalTextAlignment="Center"
                                                                    AutomationProperties.IsInAccessibleTree="False"

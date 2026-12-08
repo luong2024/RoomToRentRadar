@@ -70,7 +70,7 @@
         Route="moderation"
         Shell.NavBarIsVisible="False"
         SemanticProperties.Description="Moderation"
-        SemanticProperties.Hint="Verify landlords and manage user accounts" />
+        SemanticProperties.Hint="Manage users, verify landlords, and review open reports" />
 
     <!-- 8. SIGN IN (AUTH FLOW) -->
     <ShellContent

@@ -50,6 +50,8 @@ public sealed partial class AdminUserListItemModel : ObservableObject
         && (LandlordVerificationStatus == Domain.Enums.LandlordVerificationStatus.Pending
             || (!IsVerified && LandlordVerificationStatus is null));
 
+    public bool CanCallPendingLandlord => IsPendingLandlord && HasPhoneNumber;
+
     public bool IsVerifiedLandlord =>
         !IsLocked
         && Role == UserRole.Landlord
@@ -595,7 +597,14 @@ public sealed partial class AdminModerationPageModel : BasePageModel
         _ = LoadUsersPageAsync(page: 1, showSpinner: false);
     }
 
-    public Task InitializeAsync() => LoadActiveTabAsync(isRefresh: false, showSpinner: false);
+    public async Task InitializeAsync()
+    {
+        await LoadActiveTabAsync(isRefresh: false, showSpinner: false);
+        if (ActiveTab == AdminModerationTab.Users)
+        {
+            await PreloadOpenReportsCountAsync();
+        }
+    }
 
     /// <summary>
     /// Refreshes the active tab without toggling RefreshView.IsRefreshing (prevents WinUI 3 refresh loops).
@@ -1002,6 +1011,25 @@ public sealed partial class AdminModerationPageModel : BasePageModel
         {
             IsRefreshing = false;
             _isLoadingOrRefreshing = false;
+        }
+    }
+
+    private async Task PreloadOpenReportsCountAsync()
+    {
+        try
+        {
+            var result = await _adminGateway.ListReportsAsync(
+                status: ReportStatus.Open,
+                pageNumber: 1,
+                pageSize: 1);
+            if (result is not null)
+            {
+                OpenReportsCount = Math.Max(0, result.TotalCount);
+            }
+        }
+        catch
+        {
+            // Best-effort badge count preload; never block Users tab initialization.
         }
     }
 

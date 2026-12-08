@@ -455,6 +455,48 @@ public class AdminModerationPageModelTests
         await _adminGateway.Received(1).ListAdminUsersAsync(null, "Student", null, 1, AdminModerationPageModel.DefaultPageSize, Arg.Any<CancellationToken>());
     }
 
+    [Test]
+    public void CanCallPendingLandlord_RequiresPendingLandlordWithPhoneNumber()
+    {
+        var pendingWithPhone = new AdminUserListItemModel(SampleSummary("ll-1", UserRole.Landlord, isVerified: false, status: LandlordVerificationStatus.Pending, version: 1));
+        var pendingWithoutPhone = new AdminUserListItemModel(SampleSummary("ll-2", UserRole.Landlord, isVerified: false, status: LandlordVerificationStatus.Pending, version: 1) with { PhoneNumber = "   " });
+        var verifiedWithPhone = new AdminUserListItemModel(SampleSummary("ll-3", UserRole.Landlord, isVerified: true, status: LandlordVerificationStatus.Approved, version: 1));
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(pendingWithPhone.CanCallPendingLandlord, Is.True);
+            Assert.That(pendingWithoutPhone.CanCallPendingLandlord, Is.False);
+            Assert.That(verifiedWithPhone.CanCallPendingLandlord, Is.False);
+        });
+    }
+
+    [Test]
+    public async Task InitializeAsync_PreloadsOpenReportsCountForBadge_AndIgnoresPreloadErrors()
+    {
+        _adminGateway.ListAdminUsersAsync(null, null, null, 1, AdminModerationPageModel.DefaultPageSize, Arg.Any<CancellationToken>())
+            .Returns(new PagedResult<AdminUserSummaryDto>(
+                [SampleSummary("u-1", UserRole.Student, isVerified: true, status: null, version: 1)],
+                TotalCount: 1, PageNumber: 1, PageSize: 20));
+        _adminGateway.ListReportsAsync(ReportStatus.Open, 1, 1, Arg.Any<CancellationToken>())
+            .Returns(new PagedResult<ReportDto>([], TotalCount: 4, PageNumber: 1, PageSize: 1));
+
+        await _sut.InitializeAsync();
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(_sut.State, Is.EqualTo(ViewState.Content));
+            Assert.That(_sut.OpenReportsCount, Is.EqualTo(4));
+            Assert.That(_sut.ReportsTabTitle, Is.EqualTo("Reports (4)"));
+        });
+
+        _adminGateway.ListReportsAsync(ReportStatus.Open, 1, 1, Arg.Any<CancellationToken>())
+            .Returns(Task.FromException<PagedResult<ReportDto>>(new HttpRequestException("offline")));
+
+        await _sut.InitializeAsync();
+
+        Assert.That(_sut.State, Is.EqualTo(ViewState.Content));
+    }
+
     private static AdminUserSummaryDto SampleSummary(
         string id,
         UserRole role,

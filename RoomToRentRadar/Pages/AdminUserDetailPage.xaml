@@ -314,7 +314,7 @@
                                            Text="{Binding RejectReasonError}"
                                            FontSize="{StaticResource FontSizeCaption}"
                                            LineBreakMode="WordWrap"
-                                           TextColor="{AppThemeBinding Light={StaticResource StatusDangerLight}, Dark={StaticResource StatusDangerDark}}" />
+                                           TextColor="{AppThemeBinding Light={StaticResource StatusDangerLight}, Dark={StaticResource StatusDangerTextDark}}" />
                                     <Label Grid.Column="1"
                                            Text="{Binding RejectReasonCounter}"
                                            FontSize="{StaticResource FontSizeCaption}"
@@ -395,7 +395,7 @@
                                            Text="{Binding LockReasonError}"
                                            FontSize="{StaticResource FontSizeCaption}"
                                            LineBreakMode="WordWrap"
-                                           TextColor="{AppThemeBinding Light={StaticResource StatusDangerLight}, Dark={StaticResource StatusDangerDark}}" />
+                                           TextColor="{AppThemeBinding Light={StaticResource StatusDangerLight}, Dark={StaticResource StatusDangerTextDark}}" />
                                     <Label Grid.Column="1"
                                            Text="{Binding LockReasonCounter}"
                                            FontSize="{StaticResource FontSizeCaption}"
