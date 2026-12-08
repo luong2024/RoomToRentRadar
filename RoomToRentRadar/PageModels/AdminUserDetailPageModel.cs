@@ -72,6 +72,18 @@ public sealed partial class AdminUserDetailPageModel : BasePageModel
     public partial bool CanVerifyLandlord { get; set; }
 
     [ObservableProperty]
+    public partial bool IsPendingLandlord { get; set; }
+
+    [ObservableProperty]
+    public partial bool IsVerifiedLandlord { get; set; }
+
+    [ObservableProperty]
+    public partial bool IsRejectedLandlord { get; set; }
+
+    [ObservableProperty]
+    public partial bool IsDangerStatus { get; set; }
+
+    [ObservableProperty]
     public partial string VerificationStatusLabel { get; set; } = string.Empty;
 
     [ObservableProperty]
@@ -409,7 +421,18 @@ public sealed partial class AdminUserDetailPageModel : BasePageModel
         CreatedAtText = AdminFormatting.FormatDate(detail.CreatedAtUtc);
 
         IsLandlord = detail.Role == UserRole.Landlord;
-        CanVerifyLandlord = IsLandlord && detail.LandlordVerificationStatus == LandlordVerificationStatus.Pending;
+        IsPendingLandlord = IsLandlord
+            && (detail.LandlordVerificationStatus == LandlordVerificationStatus.Pending
+                || (!detail.IsVerified && detail.LandlordVerificationStatus is null));
+        IsVerifiedLandlord = !detail.IsLocked
+            && IsLandlord
+            && !IsPendingLandlord
+            && detail.LandlordVerificationStatus != LandlordVerificationStatus.Rejected;
+        IsRejectedLandlord = !detail.IsLocked
+            && IsLandlord
+            && detail.LandlordVerificationStatus == LandlordVerificationStatus.Rejected;
+        IsDangerStatus = detail.IsLocked || IsRejectedLandlord;
+        CanVerifyLandlord = IsPendingLandlord;
         VerificationStatusLabel = detail.LandlordVerificationStatus switch
         {
             LandlordVerificationStatus.Approved => AppResources.GetString("AdminMod_Status_Verified"),
@@ -466,6 +489,10 @@ public sealed partial class AdminUserDetailPageModel : BasePageModel
         CreatedAtText = string.Empty;
         IsLandlord = false;
         CanVerifyLandlord = false;
+        IsPendingLandlord = false;
+        IsVerifiedLandlord = false;
+        IsRejectedLandlord = false;
+        IsDangerStatus = false;
         VerificationStatusLabel = string.Empty;
         LandlordRejectionReason = string.Empty;
         IsRejectFormVisible = false;
