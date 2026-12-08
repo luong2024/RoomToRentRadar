@@ -46,3 +46,7 @@ stateDiagram-v2
 
 ## Compliance
 Table-driven unit tests covering every allowed and forbidden transition.
+
+## Addendum (2026-12-08) — Pre-publish listing review queue (`UC-41`) retired
+- **Decision:** Keep **Level 1 — landlord verification** (`Users.IsVerified`, `UC-40`) as the trust gate and retire the **Level 2 — pre-publish listing approval & re-review queues** (`Listings`/`Changes` in `SCR-ADM-01`, `SCR-ADM-02`, `UC-41`). Verified landlords publish listings directly to `Available`; post-publish moderation is handled via the Admin **Reports** queue (`UC-42`, `SCR-ADM-03`, `Suspended`).
+- **Transition plan:** `SCR-ADM-01` is simplified to **Users | Reports** in US19 (`T19.2`), and the 6 `UC-41` OpenAPI endpoints are marked `deprecated: true`. Migrating `Room.Create` / `CreateListingUseCase` (and related US08 UI/tests) from `PendingReview` to direct `Available` publication is tracked as a dedicated US08 follow-up PR outside US19 scope.

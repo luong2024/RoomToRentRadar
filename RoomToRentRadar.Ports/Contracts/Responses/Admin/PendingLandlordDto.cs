@@ -6,5 +6,6 @@ public sealed record PendingLandlordDto(
     string FullName,
     string Email,
     string PhoneNumber,
-    DateTime CreatedAtUtc
+    DateTime CreatedAtUtc,
+    int Version = 1
 );

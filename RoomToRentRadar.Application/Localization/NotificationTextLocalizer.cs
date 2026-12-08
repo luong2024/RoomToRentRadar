@@ -101,6 +101,32 @@ internal static class NotificationTextLocalizer
             string.Format(culture, bodyTemplate, roomTitle, reason));
     }
 
+    public static (string Title, string Body) FormatLandlordApproved(string? preferredLanguage)
+    {
+        var culture = ResolveCulture(preferredLanguage);
+
+        var title = ResourceManager.GetString("LandlordApproved_Title", culture)
+            ?? "Landlord account verified";
+        var body = ResourceManager.GetString("LandlordApproved_Body", culture)
+            ?? "Your landlord account has been verified. You can now publish room listings.";
+
+        return (title, body);
+    }
+
+    public static (string Title, string Body) FormatLandlordRejected(
+        string? preferredLanguage,
+        string reason)
+    {
+        var culture = ResolveCulture(preferredLanguage);
+
+        var title = ResourceManager.GetString("LandlordRejected_Title", culture)
+            ?? "Landlord registration rejected";
+        var bodyTemplate = ResourceManager.GetString("LandlordRejected_Body", culture)
+            ?? "Your landlord registration was rejected. Reason: {0}";
+
+        return (title, string.Format(culture, bodyTemplate, reason));
+    }
+
     public static (string Title, string Body) FormatReportResolvedForReporter(
         string? preferredLanguage,
         string roomTitle,

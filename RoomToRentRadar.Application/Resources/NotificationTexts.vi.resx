@@ -79,6 +79,18 @@
   <data name="ListingSuspended_Body" xml:space="preserve">
     <value>Tin đăng "{0}" của bạn đã bị tạm ngưng. Lý do: {1}</value>
   </data>
+  <data name="LandlordApproved_Title" xml:space="preserve">
+    <value>Tài khoản chủ trọ đã được xác minh</value>
+  </data>
+  <data name="LandlordApproved_Body" xml:space="preserve">
+    <value>Tài khoản chủ trọ của bạn đã được duyệt. Bạn có thể bắt đầu đăng tin cho thuê phòng.</value>
+  </data>
+  <data name="LandlordRejected_Title" xml:space="preserve">
+    <value>Đăng ký chủ trọ bị từ chối</value>
+  </data>
+  <data name="LandlordRejected_Body" xml:space="preserve">
+    <value>Yêu cầu xác minh chủ trọ của bạn bị từ chối. Lý do: {0}</value>
+  </data>
   <data name="ReportResolved_Reporter_Title" xml:space="preserve">
     <value>Báo cáo đã được xử lý</value>
   </data>

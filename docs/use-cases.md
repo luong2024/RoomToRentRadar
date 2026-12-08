@@ -37,7 +37,7 @@ flowchart LR
   G([Guest]) --- UC01[UC-01 Browse] & UC03[UC-03 Details] & UC05[UC-05 Filter] & UC13[UC-13 Compare]
   S([Student]) --- UC06[UC-06 Map area] & UC18[UC-18 Directions] & UC10[UC-10 Favourites] & UC07[UC-07 Saved search] & UC08[UC-08 Alerts] & UC15[UC-15 Report] & UC17[UC-17 Chat]
   L([Landlord]) --- UC30[UC-30 Create listing] & UC32[UC-32 Edit listing] & UC34[UC-34 House rules] & UC17
-  A([Admin]) --- UC40[UC-40 Approve landlord] & UC41[UC-41 Moderate listing] & UC42[UC-42 Resolve report]
+  A([Admin]) --- UC40[UC-40 Approve/reject landlord] & UC45[UC-45 Manage users] & UC42[UC-42 Resolve report]
   SCH([Scheduler]) --- UC09[UC-09 Deliver alert]
   S -.inherits.-> G
 ```
@@ -241,13 +241,18 @@ Each UC: **Actor · Story/AC · Preconditions · Main flow · Alternatives (A) �
 
 ### 3.5 Admin (supporting US08, US12, US13)
 
-#### UC-40 Approve landlord
-- **Main:** SCR-ADM-01 › *Landlords* lists pending landlords (`listPendingLandlords`); Admin calls the phone to verify, taps *Approve* → `approveLandlord` → landlord gets push/inbox "Your account has been verified". New tokens carry `is_verified = true` after refresh.
-- **E1:** user not a landlord → `400`.
+#### UC-40 Approve or reject landlord (US13, US19)
+- **Main:** SCR-ADM-01 › *Users* (merged with UC-45; filterable by *Pending landlord*) lists pending landlords (`listAdminUsers` / `listPendingLandlords`); Admin calls the phone to verify, taps *Approve* (`approveLandlordAdmin` with `If-Match`) → `LandlordVerificationStatus = Approved`, `IsVerified = true`, audit log `LANDLORD_APPROVED`, landlord gets push/inbox "Your account has been verified" (`LandlordApproved`). New tokens carry `is_verified = true` after refresh.
+- **A1 (Reject):** Admin taps *Reject* with required reason (`rejectLandlord` with `If-Match`) → `LandlordVerificationStatus = Rejected`, `IsVerified = false`, `LandlordRejectionReason` saved, audit log `LANDLORD_REJECTED`, landlord gets push/inbox (`LandlordRejected`).
+- **E1:** user not a landlord → `400`. **E2:** landlord already approved/rejected → `409`. **E3:** missing/stale `If-Match` → `428`/`412`. **Rules:** BR-AUTH-03, BR-ADM-01, BR-ADM-04.
 
-#### UC-41 Moderate listing
-- **Main:** *Listings* queue (`listModerationRooms?queue=pending`) oldest first → SCR-ADM-02 shows all fields, photos, pin → Admin ticks verified safety features → *Approve* (`approveListing`) → `Available`, `VerifiedAtUtc` set (first time) → triggers UC-09. Or *Reject* with reason (`rejectListing`) → landlord notified.
-- **A1:** re-review queue (`queue=rereview`) → *Acknowledge changes* (`acknowledgeListingChanges`) or *Suspend* (`suspendListing`).
+#### UC-45 Manage user accounts (US19)
+- **Main:** SCR-ADM-01 › *Users* lists users (`listAdminUsers` with optional `search`, `role`, `status`) → Admin opens user detail (`getAdminUser`, receives `ETag`) → taps *Lock* with required reason (`lockUser` with `If-Match`) → `IsLockedByAdmin = true`, all refresh tokens revoked, audit log `USER_LOCKED`.
+- **A1 (Unlock):** On a locked user, Admin taps *Unlock* (`unlockUser` with `If-Match`) → clears admin lock and auto-lockout (`FailedLoginCount = 0`, `LockoutEndUtc = null`), audit log `USER_UNLOCKED`.
+- **E1:** self-lock or target is `Admin` → `403`. **E2:** already locked (on lock) or not locked (on unlock) → `409`. **E3:** missing/stale `If-Match` → `428`/`412`. **Rules:** BR-ADM-02, BR-ADM-03, BR-ADM-04.
+
+#### UC-41 Moderate listing *(Retired)*
+- **Retired:** pre-publish listing approval queue (*Listings* / *Changes* and *SCR-ADM-02*) is removed from `SCR-ADM-01`. Verified landlords publish listings directly; post-publish moderation is handled via **UC-42 Resolve report** (*SCR-ADM-01 › Reports* → *SCR-ADM-03*).
 
 #### UC-42 Resolve report
 - **Main:** *Reports* queue (`listReports?status=Open`, high-priority first, BR-RPT-05) → SCR-ADM-03 shows listing + all reports → *Dismiss* or *Take action* (optionally suspend listing) with note → `resolveReport`. Reporter gets inbox notification.
@@ -268,7 +273,7 @@ Each UC: **Actor · Story/AC · Preconditions · Main flow · Alternatives (A) �
 | US05 | UC-06, UC-07, UC-18 | SCR-MAP-01, SCR-MAP-02, SCR-SAVED-01 | `searchRoomsInArea`, `createSavedSearch`, `getRoomDirections` |
 | US06 | UC-10, UC-11 | SCR-FAV-01 | `listMyFavourites`, `addFavourite`, `removeFavourite` |
 | US07 | UC-07, UC-08, UC-09 | SCR-SAVED-01, SCR-NOTI-01 | `listMySavedSearches`, `createSavedSearch`, `updateSavedSearch`, `deleteSavedSearch`, `setSavedSearchAlert`, `registerDevice`, `unregisterDevice`, `listMyNotifications`, `markNotificationsRead` |
-| US08 | UC-30…UC-33, UC-41 | SCR-LL-01, SCR-LL-02, SCR-ADM-02 | `uploadPhoto`, `deletePhoto`, `createListing`, `listMyListings`, `getMyListing`, `updateListing`, `markListingRented`, `markListingAvailable`, `unpublishListing`, `republishListing`, `resubmitListing`, `listModerationRooms`, `getModerationRoom`, `approveListing`, `rejectListing`, `suspendListing`, `acknowledgeListingChanges` |
+| US08 | UC-30…UC-33 | SCR-LL-01, SCR-LL-02 | `uploadPhoto`, `deletePhoto`, `createListing`, `listMyListings`, `getMyListing`, `updateListing`, `markListingRented`, `markListingAvailable`, `unpublishListing`, `republishListing`, `resubmitListing` |
 | US09 | UC-12 | SCR-ROOM-01 | `getRoomTravelTimes` |
 | US10 | UC-13, UC-14 | SCR-CMP-01 | `compareRooms` |
 | US11 | UC-03, UC-16, UC-34 | SCR-ROOM-01, SCR-LL-03 | `getRoomDetail`, `updateHouseRules`, `listHouseRulesVersions` |
@@ -277,3 +282,4 @@ Each UC: **Actor · Story/AC · Preconditions · Main flow · Alternatives (A) �
 | — (ops) | — | — | `getHealth` |
 | US14 | UC-17 | SCR-CHAT-01, SCR-CHAT-02 | `startConversation`, `listMyConversations`, `getConversation`, `getConversationMessages`, `sendMessage`, `markConversationRead`, hub `/hubs/chat` |
 | US15 | UC-25 | SCR-ACC-01, SCR-ACC-03 | `updateMyProfile`, `getCurrentUser` |
+| US19 | UC-40, UC-45 | SCR-ADM-01 | `listPendingLandlords`, `approveLandlordAdmin`, `rejectLandlord`, `listAdminUsers`, `getAdminUser`, `lockUser`, `unlockUser` |

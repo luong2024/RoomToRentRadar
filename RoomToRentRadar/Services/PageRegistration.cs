@@ -57,6 +57,10 @@ public static class PageRegistration
         // Admin Report Resolution Screen (US12 / T12.3, SCR-ADM-03)
         services.AddPage<AdminReportDetailPage, AdminReportDetailPageModel>();
 
+        // Admin Moderation Hub & User Account Detail (US19 / T19.2, SCR-ADM-01)
+        services.AddPage<AdminModerationPage, AdminModerationPageModel>();
+        services.AddPage<AdminUserDetailPage, AdminUserDetailPageModel>();
+
         // Filters panel (US04 / T04.2)
         services.AddPage<FiltersPage, FiltersPageModel>();
 

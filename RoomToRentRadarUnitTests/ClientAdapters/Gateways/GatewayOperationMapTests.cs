@@ -56,7 +56,7 @@ public class GatewayOperationMapTests
         ("IChatGateway", 6),
         ("IMyListingGateway", 13),
         ("IReportGateway", 1),
-        ("IAdminGateway", 10),
+        ("IAdminGateway", 16),
         ("IProfileGateway", 1)
     ];
 
@@ -141,7 +141,9 @@ public class GatewayOperationMapTests
     [Test]
     public void OperationsRequiringIfMatch_TakeLongExpectedVersion()
     {
-        var expected = OpenApiSpec.OperationsRequiring("#/components/parameters/IfMatch");
+        var expected = OpenApiSpec.OperationsRequiring("#/components/parameters/IfMatch")
+            .Where(id => !ExcludedOperationIds.Contains(id))
+            .ToArray();
         var actual = GatewayMethods
             .Where(m => m.GetParameters().Any(p => p.Name == "expectedVersion" && p.ParameterType == typeof(long)))
             .Select(m => m.GetCustomAttribute<ApiOperationAttribute>()?.OperationId)
@@ -158,8 +160,8 @@ public class GatewayOperationMapTests
         {
             Assert.That(GatewayInterfaces, Has.Length.EqualTo(11),
                 "T00.14 defines 10 feature gateways plus IDirectionsGateway (T05.4).");
-            Assert.That(GatewayMethods, Has.Length.EqualTo(51),
-                "51 of the 59 openapi operations belong to the feature gateways (59 - 6 auth - getHealth - getAuditLogs).");
+            Assert.That(GatewayMethods, Has.Length.EqualTo(57),
+                "57 openapi operations belong to the feature gateways (including 6 US19 admin operations wired in T19.2).");
             foreach (var (interfaceName, methodCount) in ExpectedMethodCounts)
             {
                 var actual = GatewayInterfaces.Single(t => t.Name == interfaceName).GetMethods().Length;

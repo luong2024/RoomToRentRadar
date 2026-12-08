@@ -55,6 +55,7 @@
     <Color x:Key="StatusWarningSubtleDark">#3B2A0A</Color>
     <Color x:Key="StatusDangerLight">#DC2626</Color>
     <Color x:Key="StatusDangerDark">#EF4444</Color>
+    <Color x:Key="StatusDangerTextDark">#F87171</Color> <!-- High contrast AA (5.8:1) on SurfaceCardDark for small text -->
     <Color x:Key="StatusDangerSubtleLight">#15DC2626</Color>
     <Color x:Key="StatusDangerSubtleDark">#25EF4444</Color>
     <Color x:Key="StatusDangerBorderLight">#FECACA</Color>

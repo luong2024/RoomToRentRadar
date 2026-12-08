@@ -150,6 +150,7 @@ paths:
               schema: { $ref: '#/components/schemas/AuthTokensDto' }
         '400': { $ref: '#/components/responses/BadRequest' }
         '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
   /api/auth/revoke:
     post:
       tags: [Auth]
@@ -181,7 +182,8 @@ paths:
     patch:
       tags: [Admin]
       operationId: approveLandlord
-      summary: Approve a landlord account (BR-AUTH-03, UC-40) — existing path kept for compatibility
+      deprecated: true
+      summary: Approve a landlord account (BR-AUTH-03, UC-40) — legacy compatibility path; prefer POST /api/admin/landlords/{userId}/approve with If-Match
       security: [ { bearerAuth: [] } ]
       x-policy: AdminPolicy
       parameters:
@@ -199,6 +201,7 @@ paths:
         '401': { $ref: '#/components/responses/Unauthorized' }
         '403': { $ref: '#/components/responses/Forbidden' }
         '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
 
   # ---------------------------------------------------------------- Profile
   /api/me/profile:
@@ -987,7 +990,7 @@ paths:
     get:
       tags: [Admin]
       operationId: listPendingLandlords
-      summary: Landlords waiting for approval (UC-40)
+      summary: Landlords waiting for approval (UC-40, BR-ADM-01)
       security: [ { bearerAuth: [] } ]
       x-policy: AdminPolicy
       parameters:
@@ -999,13 +1002,191 @@ paths:
           content:
             application/json:
               schema: { $ref: '#/components/schemas/PagedPendingLandlords' }
+        '400': { $ref: '#/components/responses/BadRequest' }
         '401': { $ref: '#/components/responses/Unauthorized' }
         '403': { $ref: '#/components/responses/Forbidden' }
+  /api/admin/landlords/{userId}/approve:
+    post:
+      tags: [Admin]
+      operationId: approveLandlordAdmin
+      summary: Pending → Approved; sets IsVerified=true, writes audit log and notifies landlord (UC-40, BR-ADM-01, BR-ADM-04)
+      security: [ { bearerAuth: [] } ]
+      x-policy: AdminPolicy
+      parameters:
+        - name: userId
+          in: path
+          required: true
+          schema: { type: string }
+        - $ref: '#/components/parameters/IfMatch'
+      responses:
+        '200':
+          description: Approved landlord details
+          headers:
+            ETag: { $ref: '#/components/headers/ETag' }
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/AdminUserDetailDto' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '412': { $ref: '#/components/responses/PreconditionFailed' }
+        '428': { $ref: '#/components/responses/PreconditionRequired' }
+  /api/admin/landlords/{userId}/reject:
+    post:
+      tags: [Admin]
+      operationId: rejectLandlord
+      summary: Pending → Rejected with required reason; writes audit log and notifies landlord (UC-40, BR-ADM-01, BR-ADM-04)
+      security: [ { bearerAuth: [] } ]
+      x-policy: AdminPolicy
+      parameters:
+        - name: userId
+          in: path
+          required: true
+          schema: { type: string }
+        - $ref: '#/components/parameters/IfMatch'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/ReasonRequest' }
+      responses:
+        '200':
+          description: Rejected landlord details
+          headers:
+            ETag: { $ref: '#/components/headers/ETag' }
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/AdminUserDetailDto' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '412': { $ref: '#/components/responses/PreconditionFailed' }
+        '428': { $ref: '#/components/responses/PreconditionRequired' }
+  /api/admin/users:
+    get:
+      tags: [Admin]
+      operationId: listAdminUsers
+      summary: List and filter user accounts for Admin management (UC-45, BR-ADM-02..04)
+      security: [ { bearerAuth: [] } ]
+      x-policy: AdminPolicy
+      parameters:
+        - name: search
+          in: query
+          description: Case-insensitive substring match against fullName, email, or phoneNumber
+          schema: { type: string, maxLength: 100 }
+        - name: role
+          in: query
+          schema: { $ref: '#/components/schemas/UserRole' }
+        - name: status
+          in: query
+          schema:
+            type: string
+            enum: [Active, Locked, PendingLandlord, RejectedLandlord]
+        - $ref: '#/components/parameters/PageNumber'
+        - $ref: '#/components/parameters/PageSize'
+      responses:
+        '200':
+          description: Newest first
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/PagedAdminUsers' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+  /api/admin/users/{userId}:
+    get:
+      tags: [Admin]
+      operationId: getAdminUser
+      summary: Get user account details for Admin management (UC-45)
+      security: [ { bearerAuth: [] } ]
+      x-policy: AdminPolicy
+      parameters:
+        - name: userId
+          in: path
+          required: true
+          schema: { type: string }
+      responses:
+        '200':
+          description: User account details
+          headers:
+            ETag: { $ref: '#/components/headers/ETag' }
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/AdminUserDetailDto' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+  /api/admin/users/{userId}/lock:
+    post:
+      tags: [Admin]
+      operationId: lockUser
+      summary: Lock a non-Admin user account with required reason and revoke active refresh tokens (UC-45, BR-ADM-02, BR-ADM-04)
+      security: [ { bearerAuth: [] } ]
+      x-policy: AdminPolicy
+      parameters:
+        - name: userId
+          in: path
+          required: true
+          schema: { type: string }
+        - $ref: '#/components/parameters/IfMatch'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/ReasonRequest' }
+      responses:
+        '200':
+          description: Locked user details
+          headers:
+            ETag: { $ref: '#/components/headers/ETag' }
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/AdminUserDetailDto' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '412': { $ref: '#/components/responses/PreconditionFailed' }
+        '428': { $ref: '#/components/responses/PreconditionRequired' }
+  /api/admin/users/{userId}/unlock:
+    post:
+      tags: [Admin]
+      operationId: unlockUser
+      summary: Unlock a locked user account and reset auto-lockout counters (UC-45, BR-ADM-03, BR-ADM-04)
+      security: [ { bearerAuth: [] } ]
+      x-policy: AdminPolicy
+      parameters:
+        - name: userId
+          in: path
+          required: true
+          schema: { type: string }
+        - $ref: '#/components/parameters/IfMatch'
+      responses:
+        '200':
+          description: Unlocked user details
+          headers:
+            ETag: { $ref: '#/components/headers/ETag' }
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/AdminUserDetailDto' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '412': { $ref: '#/components/responses/PreconditionFailed' }
+        '428': { $ref: '#/components/responses/PreconditionRequired' }
   /api/admin/rooms:
     get:
       tags: [Admin]
       operationId: listModerationRooms
-      summary: Moderation queues (UC-41)
+      deprecated: true
+      summary: "[Deprecated — UC-41 retired] Moderation queues (UC-41)"
       security: [ { bearerAuth: [] } ]
       x-policy: AdminPolicy
       parameters:
@@ -1029,6 +1210,7 @@ paths:
     get:
       tags: [Admin]
       operationId: getModerationRoom
+      deprecated: true
       security: [ { bearerAuth: [] } ]
       x-policy: AdminPolicy
       parameters:
@@ -1048,7 +1230,8 @@ paths:
     post:
       tags: [Admin]
       operationId: approveListing
-      summary: PendingReview → Available; sets VerifiedAtUtc; triggers alerts (BR-LST-06, BR-ALR-02)
+      deprecated: true
+      summary: "[Deprecated — UC-41 retired] PendingReview → Available; sets VerifiedAtUtc; triggers alerts (BR-LST-06, BR-ALR-02)"
       security: [ { bearerAuth: [] } ]
       x-policy: AdminPolicy
       parameters: [ { $ref: '#/components/parameters/RoomId' }, { $ref: '#/components/parameters/IfMatch' } ]
@@ -1062,6 +1245,7 @@ paths:
     post:
       tags: [Admin]
       operationId: rejectListing
+      deprecated: true
       security: [ { bearerAuth: [] } ]
       x-policy: AdminPolicy
       parameters: [ { $ref: '#/components/parameters/RoomId' }, { $ref: '#/components/parameters/IfMatch' } ]
@@ -1075,6 +1259,7 @@ paths:
     post:
       tags: [Admin]
       operationId: suspendListing
+      deprecated: true
       security: [ { bearerAuth: [] } ]
       x-policy: AdminPolicy
       parameters: [ { $ref: '#/components/parameters/RoomId' }, { $ref: '#/components/parameters/IfMatch' } ]
@@ -1088,7 +1273,8 @@ paths:
     post:
       tags: [Admin]
       operationId: acknowledgeListingChanges
-      summary: Clear NeedsReReview (BR-LST-05)
+      deprecated: true
+      summary: "[Deprecated — UC-41 retired] Clear NeedsReReview (BR-LST-05)"
       security: [ { bearerAuth: [] } ]
       x-policy: AdminPolicy
       parameters: [ { $ref: '#/components/parameters/RoomId' }, { $ref: '#/components/parameters/IfMatch' } ]
@@ -1447,9 +1633,10 @@ components:
     CookingPolicy: { type: string, enum: [Allowed, SharedKitchenOnly, NotAllowed] }
     ReportReason: { type: string, enum: [Scam, IncorrectInformation, AlreadyRented, Duplicate, InappropriateContent, Other] }
     ReportStatus: { type: string, enum: [Open, Dismissed, ActionTaken] }
+    LandlordVerificationStatus: { type: string, enum: [Pending, Approved, Rejected] }
     NotificationType:
       type: string
-      enum: [NewListingMatch, ListingApproved, ListingRejected, ListingSuspended, LandlordApproved, ReportResolved, NewMessage]
+      enum: [NewListingMatch, ListingApproved, ListingRejected, ListingSuspended, LandlordApproved, ReportResolved, NewMessage, LandlordRejected]
     DevicePlatform: { type: string, enum: [Android, iOS] }
 
     # ------------------------------------------------ auth (existing records in RoomToRentRadar.Ports)
@@ -2134,13 +2321,14 @@ components:
     # ------------------------------------------------ admin
     PendingLandlordDto:
       type: object
-      required: [id, fullName, email, phoneNumber, createdAtUtc]
+      required: [id, fullName, email, phoneNumber, createdAtUtc, version]
       properties:
         id: { type: string }
         fullName: { type: string }
         email: { type: string }
         phoneNumber: { type: string }
         createdAtUtc: { type: string, format: date-time }
+        version: { type: integer, description: Same value as the ETag }
     PagedPendingLandlords:
       allOf:
         - $ref: '#/components/schemas/PageMeta'
@@ -2150,6 +2338,60 @@ components:
             items:
               type: array
               items: { $ref: '#/components/schemas/PendingLandlordDto' }
+    AdminUserSummaryDto:
+      type: object
+      required: [id, email, fullName, role, isVerified, isLocked, isLockedByAdmin, createdAtUtc, version]
+      properties:
+        id: { type: string }
+        email: { type: string }
+        fullName: { type: string }
+        role: { $ref: '#/components/schemas/UserRole' }
+        phoneNumber: { type: [string, 'null'] }
+        isVerified: { type: boolean }
+        landlordVerificationStatus:
+          oneOf:
+            - $ref: '#/components/schemas/LandlordVerificationStatus'
+            - type: 'null'
+        isLocked: { type: boolean }
+        isLockedByAdmin: { type: boolean }
+        createdAtUtc: { type: string, format: date-time }
+        version: { type: integer, description: Same value as the ETag }
+    PagedAdminUsers:
+      allOf:
+        - $ref: '#/components/schemas/PageMeta'
+        - type: object
+          required: [items]
+          properties:
+            items:
+              type: array
+              items: { $ref: '#/components/schemas/AdminUserSummaryDto' }
+    AdminUserDetailDto:
+      type: object
+      required: [id, email, fullName, role, authProvider, isVerified, isLocked, isLockedByAdmin, failedLoginCount, preferredLanguage, createdAtUtc, updatedAtUtc, version]
+      properties:
+        id: { type: string }
+        email: { type: string }
+        fullName: { type: string }
+        role: { $ref: '#/components/schemas/UserRole' }
+        authProvider: { $ref: '#/components/schemas/AuthProvider' }
+        phoneNumber: { type: [string, 'null'] }
+        studentCode: { type: [string, 'null'] }
+        isVerified: { type: boolean }
+        landlordVerificationStatus:
+          oneOf:
+            - $ref: '#/components/schemas/LandlordVerificationStatus'
+            - type: 'null'
+        landlordRejectionReason: { type: [string, 'null'] }
+        isLocked: { type: boolean }
+        isLockedByAdmin: { type: boolean }
+        adminLockReason: { type: [string, 'null'] }
+        adminLockedAtUtc: { type: [string, 'null'], format: date-time }
+        lockoutEndUtc: { type: [string, 'null'], format: date-time }
+        failedLoginCount: { type: integer }
+        preferredLanguage: { type: string, enum: [en, vi] }
+        createdAtUtc: { type: string, format: date-time }
+        updatedAtUtc: { type: string, format: date-time }
+        version: { type: integer, description: Same value as the ETag }
     ModerationRoomSummaryDto:
       type: object
       required: [id, title, status, needsReReview, landlordId, landlordName, openReportCount, createdAtUtc, lastUpdatedAtUtc]
