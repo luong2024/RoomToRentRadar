@@ -32,13 +32,113 @@ public sealed class HttpAdminGateway : IAdminGateway
         _logger = logger;
     }
 
-    // ---------------------------------------------------------------- T13.5 stubs
+    // ---------------------------------------------------------------- US19 landlord verification & user management (T19.2)
 
-    public Task<PagedResult<PendingLandlordDto>> ListPendingLandlordsAsync(int pageNumber = 1, int pageSize = 20, CancellationToken ct = default) =>
-        Pending.For<PagedResult<PendingLandlordDto>>("T13.5", "listPendingLandlords");
+    public async Task<PagedResult<PendingLandlordDto>> ListPendingLandlordsAsync(
+        int pageNumber = 1,
+        int pageSize = 20,
+        CancellationToken ct = default)
+    {
+        ArgumentOutOfRangeException.ThrowIfLessThan(pageNumber, 1);
+        ArgumentOutOfRangeException.ThrowIfLessThan(pageSize, 1);
+
+        var url = $"/api/admin/landlords?pageNumber={pageNumber.ToString(CultureInfo.InvariantCulture)}" +
+                  $"&pageSize={pageSize.ToString(CultureInfo.InvariantCulture)}";
+
+        using var response = await _httpClient.GetAsync(url, ct);
+        return await ApiResponseReader.ReadAsync<PagedResult<PendingLandlordDto>>(response, _logger, ct);
+    }
 
     public Task<UserProfileDto> ApproveLandlordAsync(string userId, CancellationToken ct = default) =>
         Pending.For<UserProfileDto>("T13.5", "approveLandlord");
+
+    public async Task<AdminUserDetailDto> ApproveLandlordAdminAsync(
+        string userId,
+        long expectedVersion,
+        CancellationToken ct = default)
+    {
+        using var httpRequest = CreateUserMutationRequest("/api/admin/landlords", userId, "approve", expectedVersion);
+        return await SendAdminUserMutationAsync(httpRequest, ct);
+    }
+
+    public async Task<AdminUserDetailDto> RejectLandlordAsync(
+        string userId,
+        ReasonRequest request,
+        long expectedVersion,
+        CancellationToken ct = default)
+    {
+        ArgumentNullException.ThrowIfNull(request);
+
+        using var httpRequest = CreateUserMutationRequest("/api/admin/landlords", userId, "reject", expectedVersion);
+        httpRequest.Content = JsonContent.Create(request, options: ApiResponseReader.JsonOptions);
+        return await SendAdminUserMutationAsync(httpRequest, ct);
+    }
+
+    public async Task<PagedResult<AdminUserSummaryDto>> ListAdminUsersAsync(
+        string? search = null,
+        string? role = null,
+        string? status = null,
+        int pageNumber = 1,
+        int pageSize = 20,
+        CancellationToken ct = default)
+    {
+        ArgumentOutOfRangeException.ThrowIfLessThan(pageNumber, 1);
+        ArgumentOutOfRangeException.ThrowIfLessThan(pageSize, 1);
+
+        var queryParts = new List<string>(5);
+        if (!string.IsNullOrWhiteSpace(search))
+        {
+            queryParts.Add($"search={Uri.EscapeDataString(search.Trim())}");
+        }
+
+        if (!string.IsNullOrWhiteSpace(role))
+        {
+            queryParts.Add($"role={Uri.EscapeDataString(role.Trim())}");
+        }
+
+        if (!string.IsNullOrWhiteSpace(status))
+        {
+            queryParts.Add($"status={Uri.EscapeDataString(status.Trim())}");
+        }
+
+        queryParts.Add($"pageNumber={pageNumber.ToString(CultureInfo.InvariantCulture)}");
+        queryParts.Add($"pageSize={pageSize.ToString(CultureInfo.InvariantCulture)}");
+
+        var url = $"/api/admin/users?{string.Join("&", queryParts)}";
+        using var response = await _httpClient.GetAsync(url, ct);
+        return await ApiResponseReader.ReadAsync<PagedResult<AdminUserSummaryDto>>(response, _logger, ct);
+    }
+
+    public async Task<AdminUserDetailDto> GetAdminUserAsync(string userId, CancellationToken ct = default)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(userId);
+
+        var url = $"/api/admin/users/{Uri.EscapeDataString(userId.Trim())}";
+        using var response = await _httpClient.GetAsync(url, ct);
+        return await ApiResponseReader.ReadAsync<AdminUserDetailDto>(response, _logger, ct);
+    }
+
+    public async Task<AdminUserDetailDto> LockUserAsync(
+        string userId,
+        ReasonRequest request,
+        long expectedVersion,
+        CancellationToken ct = default)
+    {
+        ArgumentNullException.ThrowIfNull(request);
+
+        using var httpRequest = CreateUserMutationRequest("/api/admin/users", userId, "lock", expectedVersion);
+        httpRequest.Content = JsonContent.Create(request, options: ApiResponseReader.JsonOptions);
+        return await SendAdminUserMutationAsync(httpRequest, ct);
+    }
+
+    public async Task<AdminUserDetailDto> UnlockUserAsync(
+        string userId,
+        long expectedVersion,
+        CancellationToken ct = default)
+    {
+        using var httpRequest = CreateUserMutationRequest("/api/admin/users", userId, "unlock", expectedVersion);
+        return await SendAdminUserMutationAsync(httpRequest, ct);
+    }
 
     // ---------------------------------------------------------------- T08.4 moderation
 
@@ -145,6 +245,32 @@ public sealed class HttpAdminGateway : IAdminGateway
     }
 
     // ---------------------------------------------------------------- helpers
+
+    private async Task<AdminUserDetailDto> SendAdminUserMutationAsync(HttpRequestMessage request, CancellationToken ct)
+    {
+        using var response = await _httpClient.SendAsync(request, ct);
+        return await ApiResponseReader.ReadAsync<AdminUserDetailDto>(response, _logger, ct);
+    }
+
+    private static HttpRequestMessage CreateUserMutationRequest(string baseRoute, string userId, string action, long expectedVersion)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(userId);
+        if (expectedVersion < 1)
+        {
+            throw new ArgumentOutOfRangeException(
+                nameof(expectedVersion),
+                expectedVersion,
+                "Expected version must be a positive concurrency version.");
+        }
+
+        var request = new HttpRequestMessage(
+            HttpMethod.Post,
+            $"{baseRoute}/{Uri.EscapeDataString(userId.Trim())}/{action}");
+        request.Headers.TryAddWithoutValidation(
+            IfMatchHeaderName,
+            $"\"{expectedVersion.ToString(CultureInfo.InvariantCulture)}\"");
+        return request;
+    }
 
     private async Task<MyListingDetailDto> SendMutationAsync(HttpRequestMessage request, CancellationToken ct)
     {

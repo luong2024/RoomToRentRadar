@@ -1,0 +1,353 @@
+<?xml version="1.0" encoding="utf-8" ?>
+<ContentPage xmlns="http://schemas.microsoft.com/dotnet/2021/maui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2009/xaml"
+             xmlns:vm="clr-namespace:RoomToRentRadar.PageModels"
+             xmlns:feedback="clr-namespace:RoomToRentRadar.Pages.Controls.Feedback"
+             xmlns:fonts="clr-namespace:Fonts"
+             xmlns:loc="clr-namespace:RoomToRentRadar.Resources.Strings"
+             x:Class="RoomToRentRadar.Pages.AdminUserDetailPage"
+             x:DataType="vm:AdminUserDetailPageModel"
+             Shell.NavBarIsVisible="False"
+             Shell.TabBarIsVisible="False"
+             BackgroundColor="{AppThemeBinding Light={StaticResource SurfaceCanvasLight}, Dark={StaticResource SurfaceCanvasDark}}">
+
+    <!-- US19 / T19.2: Admin User Account Detail (UC-40, UC-45, BR-ADM-01..04, US15) -->
+    <Grid RowDefinitions="Auto, *">
+
+        <!-- 1. TOP APP BAR -->
+        <Grid Grid.Row="0"
+              Padding="4,10,4,10"
+              ColumnDefinitions="48, *, 48"
+              ColumnSpacing="4"
+              BackgroundColor="{AppThemeBinding Light={StaticResource SurfaceCardLight}, Dark={StaticResource SurfaceCardDark}}">
+
+            <Grid Grid.Column="0"
+                  WidthRequest="48"
+                  HeightRequest="48"
+                  SemanticProperties.Description="{loc:LocalizedStrings Key=AdminUser_Back_Description}">
+                <Grid.GestureRecognizers>
+                    <TapGestureRecognizer Command="{Binding BackCommand}" />
+                </Grid.GestureRecognizers>
+                <Label Text="{x:Static fonts:FluentUI.chevron_left_24_regular}"
+                       FontFamily="{x:Static fonts:FluentUI.FontFamily}"
+                       FontSize="22"
+                       HorizontalOptions="Center"
+                       VerticalOptions="Center"
+                       AutomationProperties.IsInAccessibleTree="False"
+                       TextColor="{AppThemeBinding Light={StaticResource TextPrimaryLight}, Dark={StaticResource TextPrimaryDark}}" />
+            </Grid>
+
+            <Label Grid.Column="1"
+                   Text="{loc:LocalizedStrings Key=AdminUser_Title}"
+                   Style="{StaticResource TextH2}"
+                   VerticalTextAlignment="Center"
+                   LineBreakMode="WordWrap"
+                   SemanticProperties.HeadingLevel="Level1" />
+
+            <Grid Grid.Column="2"
+                  WidthRequest="48"
+                  HeightRequest="48"
+                  SemanticProperties.Description="{loc:LocalizedStrings Key=AdminMod_Refresh_Description}">
+                <Grid.GestureRecognizers>
+                    <TapGestureRecognizer Command="{Binding RefreshCommand}" />
+                </Grid.GestureRecognizers>
+                <Label Text="{x:Static fonts:FluentUI.arrow_sync_20_regular}"
+                       FontFamily="{x:Static fonts:FluentUI.FontFamily}"
+                       FontSize="20"
+                       HorizontalOptions="Center"
+                       VerticalOptions="Center"
+                       AutomationProperties.IsInAccessibleTree="False"
+                       TextColor="{AppThemeBinding Light={StaticResource TextPrimaryLight}, Dark={StaticResource TextPrimaryDark}}" />
+            </Grid>
+        </Grid>
+
+        <!-- 2. MAIN CONTENT -->
+        <feedback:StateView Grid.Row="1"
+                            State="{Binding State}"
+                            HasContent="{Binding HasContent}"
+                            ErrorMessage="{Binding ErrorMessage}"
+                            RetryCommand="{Binding RetryCommand}"
+                            EmptyGlyph="{x:Static fonts:FluentUI.person_24_regular}"
+                            EmptyTitle="{loc:LocalizedStrings Key=AdminUser_EmptyTitle}"
+                            EmptyMessage="{loc:LocalizedStrings Key=AdminUser_EmptyMessage}">
+            <ScrollView>
+                <VerticalStackLayout Padding="16,14,16,28"
+                                     Spacing="12"
+                                     MaximumWidthRequest="640">
+
+                    <feedback:OfflineBannerView IsVisible="{Binding IsOffline}" />
+
+                    <!-- Feedback Banner -->
+                    <Border IsVisible="{Binding HasFeedback}"
+                            StrokeShape="RoundRectangle 10"
+                            StrokeThickness="1"
+                            Stroke="{AppThemeBinding Light={StaticResource BorderSubtleLight}, Dark={StaticResource BorderSubtleDark}}"
+                            BackgroundColor="{AppThemeBinding Light={StaticResource SurfaceCardLight}, Dark={StaticResource SurfaceCardDark}}"
+                            Padding="12,10">
+                        <Label Text="{Binding FeedbackMessage}"
+                               FontSize="13"
+                               LineBreakMode="WordWrap"
+                               TextColor="{AppThemeBinding Light={StaticResource TextPrimaryLight}, Dark={StaticResource TextPrimaryDark}}" />
+                    </Border>
+
+                    <!-- Account Details Card -->
+                    <Border StrokeShape="RoundRectangle 12"
+                            StrokeThickness="1"
+                            Stroke="{AppThemeBinding Light={StaticResource BorderSubtleLight}, Dark={StaticResource BorderSubtleDark}}"
+                            BackgroundColor="{AppThemeBinding Light={StaticResource SurfaceCardLight}, Dark={StaticResource SurfaceCardDark}}"
+                            Padding="16">
+                        <VerticalStackLayout Spacing="8">
+                            <Label Text="{loc:LocalizedStrings Key=AdminUser_Section_Account}"
+                                   FontFamily="OpenSansSemibold"
+                                   FontSize="14"
+                                   TextColor="{AppThemeBinding Light={StaticResource TextSecondaryLight}, Dark={StaticResource TextSecondaryDark}}"
+                                   SemanticProperties.HeadingLevel="Level2" />
+
+                            <Label Text="{Binding FullName}"
+                                   FontFamily="OpenSansSemibold"
+                                   FontSize="18"
+                                   LineBreakMode="WordWrap"
+                                   TextColor="{AppThemeBinding Light={StaticResource TextPrimaryLight}, Dark={StaticResource TextPrimaryDark}}" />
+
+                            <HorizontalStackLayout Spacing="8">
+                                <Border StrokeShape="RoundRectangle 6"
+                                        StrokeThickness="0"
+                                        Padding="8,4"
+                                        BackgroundColor="{AppThemeBinding Light={StaticResource SurfaceSubtleLight}, Dark={StaticResource SurfaceSubtleDark}}">
+                                    <Label Text="{Binding RoleLabel}"
+                                           FontSize="12"
+                                           TextColor="{AppThemeBinding Light={StaticResource TextPrimaryLight}, Dark={StaticResource TextPrimaryDark}}" />
+                                </Border>
+                                <Border StrokeShape="RoundRectangle 6"
+                                        StrokeThickness="0"
+                                        Padding="8,4"
+                                        BackgroundColor="{AppThemeBinding Light={StaticResource SurfaceSubtleLight}, Dark={StaticResource SurfaceSubtleDark}}">
+                                    <Label Text="{Binding StatusLabel}"
+                                           FontSize="12"
+                                           TextColor="{AppThemeBinding Light={StaticResource TextPrimaryLight}, Dark={StaticResource TextPrimaryDark}}" />
+                                </Border>
+                            </HorizontalStackLayout>
+
+                            <Label Text="{loc:LocalizedStrings Key=AdminUser_Label_Email}"
+                                   FontSize="12"
+                                   TextColor="{AppThemeBinding Light={StaticResource TextSecondaryLight}, Dark={StaticResource TextSecondaryDark}}" />
+                            <Label Text="{Binding Email}"
+                                   FontSize="14"
+                                   LineBreakMode="WordWrap"
+                                   TextColor="{AppThemeBinding Light={StaticResource TextPrimaryLight}, Dark={StaticResource TextPrimaryDark}}" />
+
+                            <Grid IsVisible="{Binding HasPhoneNumber}" ColumnDefinitions="*, 48">
+                                <VerticalStackLayout Grid.Column="0" Spacing="2">
+                                    <Label Text="{loc:LocalizedStrings Key=AdminUser_Label_Phone}"
+                                           FontSize="12"
+                                           TextColor="{AppThemeBinding Light={StaticResource TextSecondaryLight}, Dark={StaticResource TextSecondaryDark}}" />
+                                    <Label Text="{Binding PhoneNumber}"
+                                           FontSize="14"
+                                           TextColor="{AppThemeBinding Light={StaticResource TextPrimaryLight}, Dark={StaticResource TextPrimaryDark}}" />
+                                </VerticalStackLayout>
+                                <Grid Grid.Column="1"
+                                      WidthRequest="48"
+                                      HeightRequest="48"
+                                      SemanticProperties.Description="{loc:LocalizedStrings Key=AdminMod_CallLandlord_Description}">
+                                    <Grid.GestureRecognizers>
+                                        <TapGestureRecognizer Command="{Binding CallUserCommand}" />
+                                    </Grid.GestureRecognizers>
+                                    <Label Text="{x:Static fonts:FluentUI.call_20_regular}"
+                                           FontFamily="{x:Static fonts:FluentUI.FontFamily}"
+                                           FontSize="20"
+                                           HorizontalOptions="Center"
+                                           VerticalOptions="Center"
+                                           AutomationProperties.IsInAccessibleTree="False"
+                                           TextColor="{AppThemeBinding Light={StaticResource ActionPrimaryLight}, Dark={StaticResource ActionPrimaryDark}}" />
+                                </Grid>
+                            </Grid>
+
+                            <VerticalStackLayout IsVisible="{Binding HasStudentCode}" Spacing="2">
+                                <Label Text="{loc:LocalizedStrings Key=AdminUser_Label_StudentCode}"
+                                       FontSize="12"
+                                       TextColor="{AppThemeBinding Light={StaticResource TextSecondaryLight}, Dark={StaticResource TextSecondaryDark}}" />
+                                <Label Text="{Binding StudentCode}"
+                                       FontSize="14"
+                                       TextColor="{AppThemeBinding Light={StaticResource TextPrimaryLight}, Dark={StaticResource TextPrimaryDark}}" />
+                            </VerticalStackLayout>
+
+                            <Grid ColumnDefinitions="*, *" ColumnSpacing="12">
+                                <VerticalStackLayout Grid.Column="0" Spacing="2">
+                                    <Label Text="{loc:LocalizedStrings Key=AdminUser_Label_AuthProvider}"
+                                           FontSize="12"
+                                           TextColor="{AppThemeBinding Light={StaticResource TextSecondaryLight}, Dark={StaticResource TextSecondaryDark}}" />
+                                    <Label Text="{Binding AuthProviderLabel}"
+                                           FontSize="14"
+                                           TextColor="{AppThemeBinding Light={StaticResource TextPrimaryLight}, Dark={StaticResource TextPrimaryDark}}" />
+                                </VerticalStackLayout>
+                                <VerticalStackLayout Grid.Column="1" Spacing="2">
+                                    <Label Text="{loc:LocalizedStrings Key=AdminUser_Label_CreatedAt}"
+                                           FontSize="12"
+                                           TextColor="{AppThemeBinding Light={StaticResource TextSecondaryLight}, Dark={StaticResource TextSecondaryDark}}" />
+                                    <Label Text="{Binding CreatedAtText}"
+                                           FontSize="14"
+                                           TextColor="{AppThemeBinding Light={StaticResource TextPrimaryLight}, Dark={StaticResource TextPrimaryDark}}" />
+                                </VerticalStackLayout>
+                            </Grid>
+                        </VerticalStackLayout>
+                    </Border>
+
+                    <!-- Landlord Verification Card -->
+                    <Border IsVisible="{Binding IsLandlord}"
+                            StrokeShape="RoundRectangle 12"
+                            StrokeThickness="1"
+                            Stroke="{AppThemeBinding Light={StaticResource BorderSubtleLight}, Dark={StaticResource BorderSubtleDark}}"
+                            BackgroundColor="{AppThemeBinding Light={StaticResource SurfaceCardLight}, Dark={StaticResource SurfaceCardDark}}"
+                            Padding="16">
+                        <VerticalStackLayout Spacing="10">
+                            <Label Text="{loc:LocalizedStrings Key=AdminUser_Section_Verification}"
+                                   FontFamily="OpenSansSemibold"
+                                   FontSize="14"
+                                   TextColor="{AppThemeBinding Light={StaticResource TextSecondaryLight}, Dark={StaticResource TextSecondaryDark}}"
+                                   SemanticProperties.HeadingLevel="Level2" />
+                            <Label Text="{Binding VerificationStatusLabel}"
+                                   FontFamily="OpenSansSemibold"
+                                   FontSize="15"
+                                   TextColor="{AppThemeBinding Light={StaticResource TextPrimaryLight}, Dark={StaticResource TextPrimaryDark}}" />
+
+                            <VerticalStackLayout IsVisible="{Binding HasRejectionReason}" Spacing="2">
+                                <Label Text="{loc:LocalizedStrings Key=AdminUser_Label_RejectionReason}"
+                                       FontSize="12"
+                                       TextColor="{AppThemeBinding Light={StaticResource TextSecondaryLight}, Dark={StaticResource TextSecondaryDark}}" />
+                                <Label Text="{Binding LandlordRejectionReason}"
+                                       FontSize="14"
+                                       LineBreakMode="WordWrap"
+                                       TextColor="{AppThemeBinding Light={StaticResource TextPrimaryLight}, Dark={StaticResource TextPrimaryDark}}" />
+                            </VerticalStackLayout>
+
+                            <Grid IsVisible="{Binding CanVerifyLandlord}" ColumnDefinitions="*, *" ColumnSpacing="10">
+                                <Button Grid.Column="0"
+                                        Text="{loc:LocalizedStrings Key=AdminMod_Approve}"
+                                        Command="{Binding ApproveLandlordCommand}"
+                                        HeightRequest="48"
+                                        CornerRadius="10"
+                                        FontFamily="OpenSansSemibold"
+                                        BackgroundColor="{AppThemeBinding Light={StaticResource ActionPrimaryLight}, Dark={StaticResource ActionPrimaryDark}}"
+                                        TextColor="{StaticResource White}" />
+                                <Button Grid.Column="1"
+                                        Text="{loc:LocalizedStrings Key=AdminMod_Reject}"
+                                        Command="{Binding ToggleRejectFormCommand}"
+                                        HeightRequest="48"
+                                        CornerRadius="10"
+                                        FontFamily="OpenSansSemibold"
+                                        BackgroundColor="{AppThemeBinding Light={StaticResource SurfaceSubtleLight}, Dark={StaticResource SurfaceSubtleDark}}"
+                                        TextColor="{AppThemeBinding Light={StaticResource StatusDangerLight}, Dark={StaticResource StatusDangerDark}}" />
+                            </Grid>
+
+                            <VerticalStackLayout IsVisible="{Binding IsRejectFormVisible}" Spacing="8">
+                                <Editor Text="{Binding RejectReason}"
+                                        Placeholder="{loc:LocalizedStrings Key=AdminMod_Reject_Placeholder}"
+                                        AutoSize="TextChanges"
+                                        MinimumHeightRequest="80"
+                                        MaxLength="500"
+                                        TextColor="{AppThemeBinding Light={StaticResource TextPrimaryLight}, Dark={StaticResource TextPrimaryDark}}"
+                                        PlaceholderColor="{AppThemeBinding Light={StaticResource TextSecondaryLight}, Dark={StaticResource TextSecondaryDark}}" />
+                                <Grid ColumnDefinitions="*, Auto">
+                                    <Label Grid.Column="0"
+                                           IsVisible="{Binding HasRejectReasonError}"
+                                           Text="{Binding RejectReasonError}"
+                                           FontSize="12"
+                                           LineBreakMode="WordWrap"
+                                           TextColor="{AppThemeBinding Light={StaticResource StatusDangerLight}, Dark={StaticResource StatusDangerDark}}" />
+                                    <Label Grid.Column="1"
+                                           Text="{Binding RejectReasonCounter}"
+                                           FontSize="12"
+                                           TextColor="{AppThemeBinding Light={StaticResource TextSecondaryLight}, Dark={StaticResource TextSecondaryDark}}" />
+                                </Grid>
+                                <Button Text="{loc:LocalizedStrings Key=AdminMod_Reject_Confirm}"
+                                        Command="{Binding ConfirmRejectLandlordCommand}"
+                                        HeightRequest="48"
+                                        CornerRadius="10"
+                                        BackgroundColor="{AppThemeBinding Light={StaticResource StatusDangerLight}, Dark={StaticResource StatusDangerDark}}"
+                                        TextColor="{StaticResource White}" />
+                            </VerticalStackLayout>
+                        </VerticalStackLayout>
+                    </Border>
+
+                    <!-- Account Lock & Security Card -->
+                    <Border StrokeShape="RoundRectangle 12"
+                            StrokeThickness="1"
+                            Stroke="{AppThemeBinding Light={StaticResource BorderSubtleLight}, Dark={StaticResource BorderSubtleDark}}"
+                            BackgroundColor="{AppThemeBinding Light={StaticResource SurfaceCardLight}, Dark={StaticResource SurfaceCardDark}}"
+                            Padding="16">
+                        <VerticalStackLayout Spacing="10">
+                            <Label Text="{loc:LocalizedStrings Key=AdminUser_Section_Security}"
+                                   FontFamily="OpenSansSemibold"
+                                   FontSize="14"
+                                   TextColor="{AppThemeBinding Light={StaticResource TextSecondaryLight}, Dark={StaticResource TextSecondaryDark}}"
+                                   SemanticProperties.HeadingLevel="Level2" />
+
+                            <VerticalStackLayout IsVisible="{Binding HasAdminLockReason}" Spacing="2">
+                                <Label Text="{loc:LocalizedStrings Key=AdminUser_Label_LockReason}"
+                                       FontSize="12"
+                                       TextColor="{AppThemeBinding Light={StaticResource TextSecondaryLight}, Dark={StaticResource TextSecondaryDark}}" />
+                                <Label Text="{Binding AdminLockReason}"
+                                       FontSize="14"
+                                       LineBreakMode="WordWrap"
+                                       TextColor="{AppThemeBinding Light={StaticResource TextPrimaryLight}, Dark={StaticResource TextPrimaryDark}}" />
+                            </VerticalStackLayout>
+
+                            <Label IsVisible="{Binding HasAutoLockoutText}"
+                                   Text="{Binding AutoLockoutText}"
+                                   FontSize="13"
+                                   LineBreakMode="WordWrap"
+                                   TextColor="{AppThemeBinding Light={StaticResource TextSecondaryLight}, Dark={StaticResource TextSecondaryDark}}" />
+
+                            <!-- Admin accounts protection notice (BR-ADM-02) -->
+                            <Label IsVisible="{Binding IsAdminAccount}"
+                                   Text="{loc:LocalizedStrings Key=AdminUser_Lock_ProtectedNotice}"
+                                   FontSize="13"
+                                   LineBreakMode="WordWrap"
+                                   TextColor="{AppThemeBinding Light={StaticResource TextSecondaryLight}, Dark={StaticResource TextSecondaryDark}}" />
+
+                            <!-- Lock form for non-Admin unlocked accounts -->
+                            <VerticalStackLayout IsVisible="{Binding CanLockAccount}" Spacing="8">
+                                <Editor Text="{Binding LockReason}"
+                                        Placeholder="{loc:LocalizedStrings Key=AdminUser_Lock_Placeholder}"
+                                        AutoSize="TextChanges"
+                                        MinimumHeightRequest="80"
+                                        MaxLength="500"
+                                        TextColor="{AppThemeBinding Light={StaticResource TextPrimaryLight}, Dark={StaticResource TextPrimaryDark}}"
+                                        PlaceholderColor="{AppThemeBinding Light={StaticResource TextSecondaryLight}, Dark={StaticResource TextSecondaryDark}}" />
+                                <Grid ColumnDefinitions="*, Auto">
+                                    <Label Grid.Column="0"
+                                           IsVisible="{Binding HasLockReasonError}"
+                                           Text="{Binding LockReasonError}"
+                                           FontSize="12"
+                                           LineBreakMode="WordWrap"
+                                           TextColor="{AppThemeBinding Light={StaticResource StatusDangerLight}, Dark={StaticResource StatusDangerDark}}" />
+                                    <Label Grid.Column="1"
+                                           Text="{Binding LockReasonCounter}"
+                                           FontSize="12"
+                                           TextColor="{AppThemeBinding Light={StaticResource TextSecondaryLight}, Dark={StaticResource TextSecondaryDark}}" />
+                                </Grid>
+                                <Button Text="{loc:LocalizedStrings Key=AdminUser_Lock_Button}"
+                                        Command="{Binding LockAccountCommand}"
+                                        HeightRequest="48"
+                                        CornerRadius="10"
+                                        FontFamily="OpenSansSemibold"
+                                        BackgroundColor="{AppThemeBinding Light={StaticResource StatusDangerLight}, Dark={StaticResource StatusDangerDark}}"
+                                        TextColor="{StaticResource White}" />
+                            </VerticalStackLayout>
+
+                            <!-- Unlock button for locked accounts -->
+                            <Button IsVisible="{Binding CanUnlockAccount}"
+                                    Text="{loc:LocalizedStrings Key=AdminUser_Unlock_Button}"
+                                    Command="{Binding UnlockAccountCommand}"
+                                    HeightRequest="48"
+                                    CornerRadius="10"
+                                    FontFamily="OpenSansSemibold"
+                                    BackgroundColor="{AppThemeBinding Light={StaticResource ActionPrimaryLight}, Dark={StaticResource ActionPrimaryDark}}"
+                                    TextColor="{StaticResource White}" />
+                        </VerticalStackLayout>
+                    </Border>
+                </VerticalStackLayout>
+            </ScrollView>
+        </feedback:StateView>
+    </Grid>
+</ContentPage>

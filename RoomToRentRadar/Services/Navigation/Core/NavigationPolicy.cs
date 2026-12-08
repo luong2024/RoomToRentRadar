@@ -12,7 +12,7 @@ public static class NavigationPolicy
     public static string? RequiredRole(string route) => route switch
     {
         AppRoutes.MyListings or AppRoutes.ListingEditor or AppRoutes.HouseRulesEditor => "Landlord",
-        AppRoutes.Moderation or AppRoutes.AdminReview or AppRoutes.AdminReport => "Admin",
+        AppRoutes.Moderation or AppRoutes.AdminReview or AppRoutes.AdminReport or AppRoutes.AdminUser => "Admin",
         _ => null
     };
 

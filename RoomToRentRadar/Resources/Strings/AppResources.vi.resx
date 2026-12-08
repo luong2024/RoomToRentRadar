@@ -3151,4 +3151,184 @@
   <data name="Auth_RoleSelect_SignIn" xml:space="preserve">
     <value>Đã có tài khoản? Đăng nhập</value>
   </data>
+  <data name="AdminMod_Title" xml:space="preserve">
+    <value>Kiểm duyệt</value>
+  </data>
+  <data name="AdminMod_Refresh_Description" xml:space="preserve">
+    <value>Tải lại danh sách</value>
+  </data>
+  <data name="AdminMod_Tab_Landlords" xml:space="preserve">
+    <value>Chủ trọ</value>
+  </data>
+  <data name="AdminMod_Tab_LandlordsCount" xml:space="preserve">
+    <value>Chủ trọ ({0})</value>
+  </data>
+  <data name="AdminMod_Tab_Users" xml:space="preserve">
+    <value>Người dùng</value>
+  </data>
+  <data name="AdminMod_Landlords_EmptyTitle" xml:space="preserve">
+    <value>Không có chủ trọ chờ duyệt</value>
+  </data>
+  <data name="AdminMod_Landlords_EmptyMessage" xml:space="preserve">
+    <value>Tất cả yêu cầu đăng ký chủ trọ đã được xử lý.</value>
+  </data>
+  <data name="AdminMod_Users_EmptyTitle" xml:space="preserve">
+    <value>Không tìm thấy người dùng</value>
+  </data>
+  <data name="AdminMod_Users_EmptyMessage" xml:space="preserve">
+    <value>Thử từ khóa khác hoặc xóa bộ lọc hiện tại.</value>
+  </data>
+  <data name="AdminMod_RegisteredOn" xml:space="preserve">
+    <value>Đăng ký {0}</value>
+  </data>
+  <data name="AdminMod_CallLandlord_Description" xml:space="preserve">
+    <value>Gọi cho chủ trọ</value>
+  </data>
+  <data name="AdminMod_Approve" xml:space="preserve">
+    <value>Phê duyệt</value>
+  </data>
+  <data name="AdminMod_Reject" xml:space="preserve">
+    <value>Từ chối</value>
+  </data>
+  <data name="AdminMod_Reject_Title" xml:space="preserve">
+    <value>Từ chối đăng ký chủ trọ</value>
+  </data>
+  <data name="AdminMod_Reject_Placeholder" xml:space="preserve">
+    <value>Nhập lý do từ chối (1–500 ký tự)...</value>
+  </data>
+  <data name="AdminMod_Reject_Confirm" xml:space="preserve">
+    <value>Xác nhận từ chối</value>
+  </data>
+  <data name="AdminMod_Cancel" xml:space="preserve">
+    <value>Hủy</value>
+  </data>
+  <data name="AdminMod_Reason_Required" xml:space="preserve">
+    <value>Vui lòng nhập lý do trước khi tiếp tục.</value>
+  </data>
+  <data name="AdminMod_Reason_TooLong" xml:space="preserve">
+    <value>Lý do không được vượt quá 500 ký tự.</value>
+  </data>
+  <data name="AdminMod_ApprovedSuccess" xml:space="preserve">
+    <value>Đã phê duyệt chủ trọ {0}.</value>
+  </data>
+  <data name="AdminMod_RejectedSuccess" xml:space="preserve">
+    <value>Đã từ chối chủ trọ {0}.</value>
+  </data>
+  <data name="AdminMod_SearchPlaceholder" xml:space="preserve">
+    <value>Tìm tên, email hoặc số điện thoại...</value>
+  </data>
+  <data name="AdminMod_SearchButton_Description" xml:space="preserve">
+    <value>Tìm kiếm người dùng</value>
+  </data>
+  <data name="AdminMod_ClearSearch_Description" xml:space="preserve">
+    <value>Xóa tìm kiếm</value>
+  </data>
+  <data name="AdminMod_Filter_All" xml:space="preserve">
+    <value>Tất cả</value>
+  </data>
+  <data name="AdminMod_Filter_Role_Student" xml:space="preserve">
+    <value>Sinh viên</value>
+  </data>
+  <data name="AdminMod_Filter_Role_Landlord" xml:space="preserve">
+    <value>Chủ trọ</value>
+  </data>
+  <data name="AdminMod_Filter_Role_Admin" xml:space="preserve">
+    <value>Quản trị</value>
+  </data>
+  <data name="AdminMod_Filter_Status_Active" xml:space="preserve">
+    <value>Hoạt động</value>
+  </data>
+  <data name="AdminMod_Filter_Status_Locked" xml:space="preserve">
+    <value>Đang khóa</value>
+  </data>
+  <data name="AdminMod_Filter_Status_PendingLandlord" xml:space="preserve">
+    <value>Chủ trọ chờ duyệt</value>
+  </data>
+  <data name="AdminMod_Filter_Status_RejectedLandlord" xml:space="preserve">
+    <value>Chủ trọ bị từ chối</value>
+  </data>
+  <data name="AdminMod_LoadMore" xml:space="preserve">
+    <value>Tải thêm</value>
+  </data>
+  <data name="AdminMod_Status_Verified" xml:space="preserve">
+    <value>Đã xác minh</value>
+  </data>
+  <data name="AdminMod_Status_Pending" xml:space="preserve">
+    <value>Chờ duyệt</value>
+  </data>
+  <data name="AdminMod_Status_Rejected" xml:space="preserve">
+    <value>Bị từ chối</value>
+  </data>
+  <data name="AdminMod_Status_Locked" xml:space="preserve">
+    <value>Đã khóa</value>
+  </data>
+  <data name="AdminMod_Status_Active" xml:space="preserve">
+    <value>Hoạt động</value>
+  </data>
+  <data name="AdminUser_Title" xml:space="preserve">
+    <value>Tài khoản người dùng</value>
+  </data>
+  <data name="AdminUser_Back_Description" xml:space="preserve">
+    <value>Quay lại</value>
+  </data>
+  <data name="AdminUser_Section_Account" xml:space="preserve">
+    <value>Thông tin tài khoản</value>
+  </data>
+  <data name="AdminUser_Section_Verification" xml:space="preserve">
+    <value>Xác minh chủ trọ</value>
+  </data>
+  <data name="AdminUser_Section_Security" xml:space="preserve">
+    <value>Khóa &amp; bảo mật tài khoản</value>
+  </data>
+  <data name="AdminUser_Label_Email" xml:space="preserve">
+    <value>Email</value>
+  </data>
+  <data name="AdminUser_Label_Phone" xml:space="preserve">
+    <value>Số điện thoại</value>
+  </data>
+  <data name="AdminUser_Label_Role" xml:space="preserve">
+    <value>Vai trò</value>
+  </data>
+  <data name="AdminUser_Label_AuthProvider" xml:space="preserve">
+    <value>Phương thức đăng nhập</value>
+  </data>
+  <data name="AdminUser_Label_StudentCode" xml:space="preserve">
+    <value>Mã sinh viên</value>
+  </data>
+  <data name="AdminUser_Label_CreatedAt" xml:space="preserve">
+    <value>Ngày tạo</value>
+  </data>
+  <data name="AdminUser_Label_RejectionReason" xml:space="preserve">
+    <value>Lý do từ chối</value>
+  </data>
+  <data name="AdminUser_Label_LockReason" xml:space="preserve">
+    <value>Lý do khóa</value>
+  </data>
+  <data name="AdminUser_Label_AutoLockout" xml:space="preserve">
+    <value>Tạm khóa tự động đến {0}</value>
+  </data>
+  <data name="AdminUser_Lock_Placeholder" xml:space="preserve">
+    <value>Nhập lý do khóa tài khoản (1–500 ký tự)...</value>
+  </data>
+  <data name="AdminUser_Lock_Button" xml:space="preserve">
+    <value>Khóa tài khoản</value>
+  </data>
+  <data name="AdminUser_Unlock_Button" xml:space="preserve">
+    <value>Mở khóa tài khoản</value>
+  </data>
+  <data name="AdminUser_Lock_ProtectedNotice" xml:space="preserve">
+    <value>Không thể khóa tài khoản Quản trị từ màn hình kiểm duyệt.</value>
+  </data>
+  <data name="AdminUser_LockedSuccess" xml:space="preserve">
+    <value>Đã khóa tài khoản và thu hồi toàn bộ phiên đăng nhập.</value>
+  </data>
+  <data name="AdminUser_UnlockedSuccess" xml:space="preserve">
+    <value>Đã mở khóa tài khoản thành công.</value>
+  </data>
+  <data name="AdminUser_EmptyTitle" xml:space="preserve">
+    <value>Không tìm thấy tài khoản</value>
+  </data>
+  <data name="AdminUser_EmptyMessage" xml:space="preserve">
+    <value>Không thể tải thông tin tài khoản này.</value>
+  </data>
 </root>

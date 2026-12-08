@@ -43,6 +43,9 @@ public static partial class AppRoutes
     // SCR-LL-03 (US11 / T11.2) — House rules editor with versioning.
     public const string HouseRulesEditor = "house-rules-editor";
 
+    // US19 / T19.2 — Admin user account detail (UC-45), kept outside the 12 T00.15 placeholder DetailRoutes.
+    public const string AdminUser = "admin/user";
+
     public static readonly IReadOnlyList<string> DetailRoutes = new[]
     {
         RoomDetail,
