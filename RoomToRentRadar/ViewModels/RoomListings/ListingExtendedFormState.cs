@@ -167,6 +167,86 @@ public sealed partial class ListingExtendedFormState : ObservableObject, IDispos
     public string? LegacyProvinceCode { get; private set; }
     public string? LegacyWardCode { get; private set; }
 
+    // --- 0. 6-Step Wizard Navigation ---
+    public const int TotalSteps = 6;
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(StepProgressText))]
+    [NotifyPropertyChangedFor(nameof(CanGoPrevious))]
+    [NotifyPropertyChangedFor(nameof(IsLastStep))]
+    [NotifyPropertyChangedFor(nameof(IsNotLastStep))]
+    [NotifyPropertyChangedFor(nameof(IsStep1Visible))]
+    [NotifyPropertyChangedFor(nameof(IsStep2Visible))]
+    [NotifyPropertyChangedFor(nameof(IsStep3Visible))]
+    [NotifyPropertyChangedFor(nameof(IsStep4Visible))]
+    [NotifyPropertyChangedFor(nameof(IsStep5Visible))]
+    [NotifyPropertyChangedFor(nameof(IsStep6Visible))]
+    [NotifyPropertyChangedFor(nameof(IsStep1Completed))]
+    [NotifyPropertyChangedFor(nameof(IsStep2Completed))]
+    [NotifyPropertyChangedFor(nameof(IsStep3Completed))]
+    [NotifyPropertyChangedFor(nameof(IsStep4Completed))]
+    [NotifyPropertyChangedFor(nameof(IsStep5Completed))]
+    [NotifyPropertyChangedFor(nameof(IsStep1ActiveOrDone))]
+    [NotifyPropertyChangedFor(nameof(IsStep2ActiveOrDone))]
+    [NotifyPropertyChangedFor(nameof(IsStep3ActiveOrDone))]
+    [NotifyPropertyChangedFor(nameof(IsStep4ActiveOrDone))]
+    [NotifyPropertyChangedFor(nameof(IsStep5ActiveOrDone))]
+    [NotifyPropertyChangedFor(nameof(IsStep6ActiveOrDone))]
+    public partial int CurrentStep { get; set; } = 1;
+
+    public string StepProgressText => $"Step {CurrentStep}/{TotalSteps}";
+    public bool CanGoPrevious => CurrentStep > 1;
+    public bool IsLastStep => CurrentStep >= TotalSteps;
+    public bool IsNotLastStep => CurrentStep < TotalSteps;
+
+    public bool IsStep1Visible => CurrentStep == 1;
+    public bool IsStep2Visible => CurrentStep == 2;
+    public bool IsStep3Visible => CurrentStep == 3;
+    public bool IsStep4Visible => CurrentStep == 4;
+    public bool IsStep5Visible => CurrentStep == 5;
+    public bool IsStep6Visible => CurrentStep == 6;
+
+    public bool IsStep1Completed => CurrentStep > 1;
+    public bool IsStep2Completed => CurrentStep > 2;
+    public bool IsStep3Completed => CurrentStep > 3;
+    public bool IsStep4Completed => CurrentStep > 4;
+    public bool IsStep5Completed => CurrentStep > 5;
+
+    public bool IsStep1ActiveOrDone => CurrentStep >= 1;
+    public bool IsStep2ActiveOrDone => CurrentStep >= 2;
+    public bool IsStep3ActiveOrDone => CurrentStep >= 3;
+    public bool IsStep4ActiveOrDone => CurrentStep >= 4;
+    public bool IsStep5ActiveOrDone => CurrentStep >= 5;
+    public bool IsStep6ActiveOrDone => CurrentStep >= 6;
+
+    [RelayCommand]
+    public void NextStep()
+    {
+        if (CurrentStep < TotalSteps)
+        {
+            CurrentStep++;
+        }
+    }
+
+    [RelayCommand]
+    public void PreviousStep()
+    {
+        if (CurrentStep > 1)
+        {
+            CurrentStep--;
+        }
+    }
+
+    [RelayCommand]
+    public void GoToStep(string? stepText)
+    {
+        if (int.TryParse(stepText, NumberStyles.Integer, CultureInfo.InvariantCulture, out var step) &&
+            step >= 1 && step <= TotalSteps)
+        {
+            CurrentStep = step;
+        }
+    }
+
     // --- 1. Availability ---
     [ObservableProperty]
     public partial string AvailableRoomCountText { get; set; } = string.Empty;

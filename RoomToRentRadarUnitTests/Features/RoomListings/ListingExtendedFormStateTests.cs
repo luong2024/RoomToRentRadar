@@ -354,4 +354,40 @@ public sealed class ListingExtendedFormStateTests
         map.RaisePinDragEnded(999, 105.8123);
         Assert.That(dragged, Is.EqualTo(new GeoCoordinate(21.5891, 105.8123)));
     }
+
+    [Test]
+    public void StepperNavigation_AdvancesRewindsAndClampsWithinSixSteps()
+    {
+        Assert.Multiple(() =>
+        {
+            Assert.That(_state.CurrentStep, Is.EqualTo(1));
+            Assert.That(_state.StepProgressText, Is.EqualTo("Step 1/6"));
+            Assert.That(_state.CanGoPrevious, Is.False);
+            Assert.That(_state.IsStep1Visible, Is.True);
+            Assert.That(_state.IsLastStep, Is.False);
+        });
+
+        _state.PreviousStep();
+        Assert.That(_state.CurrentStep, Is.EqualTo(1));
+
+        _state.GoToStep("5");
+        Assert.Multiple(() =>
+        {
+            Assert.That(_state.CurrentStep, Is.EqualTo(5));
+            Assert.That(_state.IsStep5Visible, Is.True);
+            Assert.That(_state.IsStep4Completed, Is.True);
+            Assert.That(_state.CanGoPrevious, Is.True);
+        });
+
+        _state.NextStep();
+        Assert.Multiple(() =>
+        {
+            Assert.That(_state.CurrentStep, Is.EqualTo(6));
+            Assert.That(_state.IsLastStep, Is.True);
+            Assert.That(_state.IsNotLastStep, Is.False);
+        });
+
+        _state.NextStep();
+        Assert.That(_state.CurrentStep, Is.EqualTo(6));
+    }
 }
