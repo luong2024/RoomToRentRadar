@@ -6,6 +6,7 @@
     xmlns:converters="clr-namespace:RoomToRentRadar.Shared.Converters"
     xmlns:f="clr-namespace:Fonts"
     xmlns:models="clr-namespace:RoomToRentRadar.Models.RoomListings"
+    xmlns:views="clr-namespace:RoomToRentRadar.Views.RoomListings"
     xmlns:vm="clr-namespace:RoomToRentRadar.ViewModels.RoomListings"
     x:Name="ExtendedFieldsRoot"
     x:DataType="vm:ListingExtendedFormState">
@@ -75,7 +76,11 @@
                         <Picker ItemsSource="{Binding AllowedOptions}" SelectedItem="{Binding SelectedOption}" ItemDisplayBinding="{Binding Label}" TextColor="{AppThemeBinding Light={StaticResource TextPrimarySlate}, Dark={StaticResource TextPrimarySlateDark}}" />
                     </Border>
                     <Border Grid.Column="1" Padding="10,0" HeightRequest="46" IsEnabled="{Binding IsAmountInputEnabled}" BackgroundColor="{AppThemeBinding Light=White, Dark={StaticResource CardBackgroundDark}}" Stroke="{AppThemeBinding Light=#D1D5DB, Dark={StaticResource BorderSubtleDark}}" StrokeShape="RoundRectangle 12" StrokeThickness="1">
-                        <Entry Keyboard="Numeric" IsEnabled="{Binding IsAmountInputEnabled}" Placeholder="Amount (VND)" Text="{Binding AmountText}" TextColor="{AppThemeBinding Light={StaticResource TextPrimarySlate}, Dark={StaticResource TextPrimarySlateDark}}" />
+                        <Entry Keyboard="Telephone" IsEnabled="{Binding IsAmountInputEnabled}" Placeholder="Amount (VND)" Text="{Binding AmountText}" TextColor="{AppThemeBinding Light={StaticResource TextPrimarySlate}, Dark={StaticResource TextPrimarySlateDark}}">
+                            <Entry.Behaviors>
+                                <views:VndCurrencyEntryBehavior />
+                            </Entry.Behaviors>
+                        </Entry>
                     </Border>
                 </Grid>
                 <Label FontSize="11.5" IsVisible="{Binding ErrorMessage, Converter={StaticResource StringHasValueConverter}}" Text="{Binding ErrorMessage}" TextColor="{StaticResource Error}" />
@@ -89,7 +94,11 @@
                         <Picker ItemsSource="{Binding AllowedOptions}" SelectedItem="{Binding SelectedOption}" ItemDisplayBinding="{Binding Label}" TextColor="{AppThemeBinding Light={StaticResource TextPrimarySlate}, Dark={StaticResource TextPrimarySlateDark}}" />
                     </Border>
                     <Border Grid.Column="1" Padding="10,0" HeightRequest="46" IsEnabled="{Binding IsAmountInputEnabled}" BackgroundColor="{AppThemeBinding Light=White, Dark={StaticResource CardBackgroundDark}}" Stroke="{AppThemeBinding Light=#D1D5DB, Dark={StaticResource BorderSubtleDark}}" StrokeShape="RoundRectangle 12" StrokeThickness="1">
-                        <Entry Keyboard="Numeric" IsEnabled="{Binding IsAmountInputEnabled}" Placeholder="Amount (VND)" Text="{Binding AmountText}" TextColor="{AppThemeBinding Light={StaticResource TextPrimarySlate}, Dark={StaticResource TextPrimarySlateDark}}" />
+                        <Entry Keyboard="Telephone" IsEnabled="{Binding IsAmountInputEnabled}" Placeholder="Amount (VND)" Text="{Binding AmountText}" TextColor="{AppThemeBinding Light={StaticResource TextPrimarySlate}, Dark={StaticResource TextPrimarySlateDark}}">
+                            <Entry.Behaviors>
+                                <views:VndCurrencyEntryBehavior />
+                            </Entry.Behaviors>
+                        </Entry>
                     </Border>
                 </Grid>
                 <Label FontSize="11.5" IsVisible="{Binding ErrorMessage, Converter={StaticResource StringHasValueConverter}}" Text="{Binding ErrorMessage}" TextColor="{StaticResource Error}" />
@@ -103,7 +112,11 @@
                         <Picker ItemsSource="{Binding AllowedOptions}" SelectedItem="{Binding SelectedOption}" ItemDisplayBinding="{Binding Label}" TextColor="{AppThemeBinding Light={StaticResource TextPrimarySlate}, Dark={StaticResource TextPrimarySlateDark}}" />
                     </Border>
                     <Border Grid.Column="1" Padding="10,0" HeightRequest="46" IsEnabled="{Binding IsAmountInputEnabled}" BackgroundColor="{AppThemeBinding Light=White, Dark={StaticResource CardBackgroundDark}}" Stroke="{AppThemeBinding Light=#D1D5DB, Dark={StaticResource BorderSubtleDark}}" StrokeShape="RoundRectangle 12" StrokeThickness="1">
-                        <Entry Keyboard="Numeric" IsEnabled="{Binding IsAmountInputEnabled}" Placeholder="Amount (VND)" Text="{Binding AmountText}" TextColor="{AppThemeBinding Light={StaticResource TextPrimarySlate}, Dark={StaticResource TextPrimarySlateDark}}" />
+                        <Entry Keyboard="Telephone" IsEnabled="{Binding IsAmountInputEnabled}" Placeholder="Amount (VND)" Text="{Binding AmountText}" TextColor="{AppThemeBinding Light={StaticResource TextPrimarySlate}, Dark={StaticResource TextPrimarySlateDark}}">
+                            <Entry.Behaviors>
+                                <views:VndCurrencyEntryBehavior />
+                            </Entry.Behaviors>
+                        </Entry>
                     </Border>
                 </Grid>
                 <Label FontSize="11.5" IsVisible="{Binding ErrorMessage, Converter={StaticResource StringHasValueConverter}}" Text="{Binding ErrorMessage}" TextColor="{StaticResource Error}" />
@@ -117,7 +130,11 @@
                         <Picker ItemsSource="{Binding AllowedOptions}" SelectedItem="{Binding SelectedOption}" ItemDisplayBinding="{Binding Label}" TextColor="{AppThemeBinding Light={StaticResource TextPrimarySlate}, Dark={StaticResource TextPrimarySlateDark}}" />
                     </Border>
                     <Border Grid.Column="1" Padding="10,0" HeightRequest="46" IsEnabled="{Binding IsAmountInputEnabled}" BackgroundColor="{AppThemeBinding Light=White, Dark={StaticResource CardBackgroundDark}}" Stroke="{AppThemeBinding Light=#D1D5DB, Dark={StaticResource BorderSubtleDark}}" StrokeShape="RoundRectangle 12" StrokeThickness="1">
-                        <Entry Keyboard="Numeric" IsEnabled="{Binding IsAmountInputEnabled}" Placeholder="Amount (VND)" Text="{Binding AmountText}" TextColor="{AppThemeBinding Light={StaticResource TextPrimarySlate}, Dark={StaticResource TextPrimarySlateDark}}" />
+                        <Entry Keyboard="Telephone" IsEnabled="{Binding IsAmountInputEnabled}" Placeholder="Amount (VND)" Text="{Binding AmountText}" TextColor="{AppThemeBinding Light={StaticResource TextPrimarySlate}, Dark={StaticResource TextPrimarySlateDark}}">
+                            <Entry.Behaviors>
+                                <views:VndCurrencyEntryBehavior />
+                            </Entry.Behaviors>
+                        </Entry>
                     </Border>
                 </Grid>
                 <Label FontSize="11.5" IsVisible="{Binding ErrorMessage, Converter={StaticResource StringHasValueConverter}}" Text="{Binding ErrorMessage}" TextColor="{StaticResource Error}" />
@@ -131,7 +148,11 @@
                         <Picker ItemsSource="{Binding AllowedOptions}" SelectedItem="{Binding SelectedOption}" ItemDisplayBinding="{Binding Label}" TextColor="{AppThemeBinding Light={StaticResource TextPrimarySlate}, Dark={StaticResource TextPrimarySlateDark}}" />
                     </Border>
                     <Border Grid.Column="1" Padding="10,0" HeightRequest="46" IsEnabled="{Binding IsAmountInputEnabled}" BackgroundColor="{AppThemeBinding Light=White, Dark={StaticResource CardBackgroundDark}}" Stroke="{AppThemeBinding Light=#D1D5DB, Dark={StaticResource BorderSubtleDark}}" StrokeShape="RoundRectangle 12" StrokeThickness="1">
-                        <Entry Keyboard="Numeric" IsEnabled="{Binding IsAmountInputEnabled}" Placeholder="Amount (VND)" Text="{Binding AmountText}" TextColor="{AppThemeBinding Light={StaticResource TextPrimarySlate}, Dark={StaticResource TextPrimarySlateDark}}" />
+                        <Entry Keyboard="Telephone" IsEnabled="{Binding IsAmountInputEnabled}" Placeholder="Amount (VND)" Text="{Binding AmountText}" TextColor="{AppThemeBinding Light={StaticResource TextPrimarySlate}, Dark={StaticResource TextPrimarySlateDark}}">
+                            <Entry.Behaviors>
+                                <views:VndCurrencyEntryBehavior />
+                            </Entry.Behaviors>
+                        </Entry>
                     </Border>
                 </Grid>
                 <Label FontSize="11.5" IsVisible="{Binding ErrorMessage, Converter={StaticResource StringHasValueConverter}}" Text="{Binding ErrorMessage}" TextColor="{StaticResource Error}" />
@@ -154,7 +175,11 @@
                                 </Grid>
                                 <Grid ColumnDefinitions="*,*" ColumnSpacing="8">
                                     <Picker Grid.Column="0" ItemsSource="{Binding BillingOptions}" SelectedItem="{Binding SelectedOption}" ItemDisplayBinding="{Binding Label}" TextColor="{AppThemeBinding Light={StaticResource TextPrimarySlate}, Dark={StaticResource TextPrimarySlateDark}}" />
-                                    <Entry Grid.Column="1" Keyboard="Numeric" IsEnabled="{Binding IsAmountInputEnabled}" Placeholder="Amount (VND)" Text="{Binding AmountText}" TextColor="{AppThemeBinding Light={StaticResource TextPrimarySlate}, Dark={StaticResource TextPrimarySlateDark}}" />
+                                    <Entry Grid.Column="1" Keyboard="Telephone" IsEnabled="{Binding IsAmountInputEnabled}" Placeholder="Amount (VND)" Text="{Binding AmountText}" TextColor="{AppThemeBinding Light={StaticResource TextPrimarySlate}, Dark={StaticResource TextPrimarySlateDark}}">
+                                        <Entry.Behaviors>
+                                            <views:VndCurrencyEntryBehavior />
+                                        </Entry.Behaviors>
+                                    </Entry>
                                 </Grid>
                                 <Label FontSize="11.5" IsVisible="{Binding ErrorMessage, Converter={StaticResource StringHasValueConverter}}" Text="{Binding ErrorMessage}" TextColor="{StaticResource Error}" />
                             </VerticalStackLayout>

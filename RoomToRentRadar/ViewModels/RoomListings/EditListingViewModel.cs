@@ -618,8 +618,8 @@ public partial class EditListingViewModel : ObservableObject, IQueryAttributable
 
                 CurrentStatusSummary = "Current status: PendingReview";
                 IsSuccess = true;
-                SuccessMessage = "Listing changes were saved and submitted for moderation review.";
-                popupTitle = "Listing Updated!";
+                SuccessMessage = "Your listing changes have been saved successfully.";
+                popupTitle = "Success";
                 popupMessage = SuccessMessage;
                 popupIsSuccess = true;
                 shouldNavigateBack = true;

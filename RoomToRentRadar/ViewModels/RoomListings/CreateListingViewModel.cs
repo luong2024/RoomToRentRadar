@@ -495,9 +495,9 @@ public partial class CreateListingViewModel : ObservableObject, ISubmissionNavig
                 }
 
                 IsSuccess = true;
-                SuccessMessage = "Your rental listing has been submitted successfully and is pending approval.";
-                popupTitle = "Pending Approval";
-                popupMessage = "Your rental listing has been submitted successfully and is waiting for approval.";
+                SuccessMessage = "Your rental listing has been created successfully.";
+                popupTitle = "Success";
+                popupMessage = "Your rental listing has been created successfully.";
                 popupIsSuccess = true;
                 shouldNavigateToMain = true;
             }
