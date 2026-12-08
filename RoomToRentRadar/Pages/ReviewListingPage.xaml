@@ -369,7 +369,7 @@
                                                VerticalOptions="Center"
                                                LineBreakMode="WordWrap"
                                                AutomationProperties.IsInAccessibleTree="False"
-                                               TextColor="{AppThemeBinding Light={StaticResource TextMutedLight}, Dark={StaticResource TextMutedDark}}">
+                                               TextColor="{AppThemeBinding Light={StaticResource TextSecondaryLight}, Dark={StaticResource TextSecondaryDark}}">
                                             <Label.Triggers>
                                                 <DataTrigger TargetType="Label" Binding="{Binding HasLandlordPhone}" Value="False">
                                                     <Setter Property="IsVisible" Value="True" />
@@ -413,11 +413,6 @@
                                                     Command="{Binding Source={RelativeSource AncestorType={x:Type vm:ReviewListingPageModel}}, Path=ToggleSafetyFeatureCommand, x:DataType=vm:ReviewListingPageModel}"
                                                     CommandParameter="{Binding .}" />
                                             </Border.GestureRecognizers>
-                                            <Border.Triggers>
-                                                <DataTrigger TargetType="Border" Binding="{Binding CanToggle}" Value="False">
-                                                    <Setter Property="Opacity" Value="0.6" />
-                                                </DataTrigger>
-                                            </Border.Triggers>
 
                                             <Grid ColumnDefinitions="Auto, *, Auto"
                                                   ColumnSpacing="10">
@@ -444,7 +439,7 @@
                                                        VerticalTextAlignment="Center"
                                                        LineBreakMode="WordWrap"
                                                        AutomationProperties.IsInAccessibleTree="False"
-                                                       TextColor="{AppThemeBinding Light={StaticResource TextMutedLight}, Dark={StaticResource TextMutedDark}}" />
+                                                       TextColor="{AppThemeBinding Light={StaticResource TextSecondaryLight}, Dark={StaticResource TextSecondaryDark}}" />
                                             </Grid>
                                         </Border>
                                     </DataTemplate>

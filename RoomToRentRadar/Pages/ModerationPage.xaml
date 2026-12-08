@@ -523,7 +523,7 @@
                                                                    IsVisible="False"
                                                                    LineBreakMode="WordWrap"
                                                                    AutomationProperties.IsInAccessibleTree="False"
-                                                                   TextColor="{AppThemeBinding Light={StaticResource TextMutedLight}, Dark={StaticResource TextMutedDark}}">
+                                                                   TextColor="{AppThemeBinding Light={StaticResource TextSecondaryLight}, Dark={StaticResource TextSecondaryDark}}">
                                                                 <Label.Triggers>
                                                                     <DataTrigger TargetType="Label" Binding="{Binding HasPhone}" Value="False">
                                                                         <Setter Property="IsVisible" Value="True" />
