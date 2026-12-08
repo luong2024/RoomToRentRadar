@@ -59,6 +59,8 @@ erDiagram
   Campuses ||--o{ TravelTimeEstimates : to
   Rooms ||--o{ Conversations : about
   Users ||--o{ Conversations : "student / landlord"
+  Rooms ||--o{ RoomReviews : "rated in"
+  Users ||--o{ RoomReviews : writes
   Conversations ||--o{ Messages : contains
   Conversations ||--o{ ConversationParticipants : "read state"
   Users ||--o{ AuditLogs : "actor (optional)"
@@ -74,6 +76,7 @@ erDiagram
 | `Room` | `Money`, `GeoPoint`, `Address`, `Utilities`, `HouseRules` (VO per version), amenity/safety code sets | `Rooms`, `RoomAmenities`, `RoomSafetyFeatures`, `HouseRuleVersions` | US01-05, 08, 10, 11 |
 | `SavedSearch` | `SearchCriteria` VO, `GeoPolygon` VO | `SavedSearches` | US05, US07 |
 | `ListingReport` | — | `ListingReports` | US12 |
+| `RoomReview` | `RoomRatingSummary`, `StarBreakdown`, `RatingTier` | `RoomReviews` | US16 |
 
 **Entities** — `RoomToRentRadar.Domain/Entities/`, no `Version` (append-only, idempotent, owned by one writer, or system-written); still validate invariants in constructors:
 
@@ -375,6 +378,20 @@ IX `(ConversationId, SentAtUtc DESC)` — keyset paging `before=<SentAtUtc,Id>`.
 ### 4.19 `AuditLogs` *(exists, unchanged)*
 See `RoomToRentRadar.Datastore.Sqlite/Context/SqliteDbContext.cs`. IX on `TimestampUtc DESC`, `UserId`, `Action`.
 
+### 4.20 `RoomReviews`
+| Column | Type | Constraints | Notes |
+|---|---|---|---|
+| Id | TEXT | PK | |
+| RoomId | TEXT | FK→Rooms ON DELETE CASCADE, NN | UQ(RoomId, StudentId) |
+| StudentId | TEXT | FK→Users ON DELETE CASCADE, NN | |
+| Rating | INTEGER | NN, CHECK(1..5) | |
+| Comment | TEXT | CHECK(length ≤ 500) | optional |
+| CreatedAtUtc | TEXT | NN | |
+| UpdatedAtUtc | TEXT | NN | |
+| Version | INTEGER | NN DEFAULT 1 | `ConcurrencyToken` |
+
+IX `(RoomId, CreatedAtUtc DESC, Id DESC)` (newest-first paging); IX `(StudentId)`.
+
 ## 5. Client-side cache (SQLite on device)
 
 Separate file `roomtorentradar-cache.db3` in `FileSystem.AppDataDirectory`; schema owned by the client adapters project ([ADR-004](adr/adr-004-client-offline-cache.md)). Contains **no** secrets (tokens live in `SecureStorage`).
@@ -415,7 +432,9 @@ Preferences (`Preferences` API, not SQLite): `SelectedCampusId` (guest), `AppLan
 | 0007 | `0007_saved_searches.sql` | `SavedSearches` + `SavedSearchAlertLogs` | T07.1 | — |
 | 0008 | `0008_devices_notifications.sql` | `DeviceRegistrations` + `Notifications` | T07.2 | — |
 | 0009 | `0009_chat.sql` | `Conversations`, `ConversationParticipants`, `Messages` | T14.1 | — |
-| 0010 | `0010_listing_reports.sql` | `ListingReports` | T12.1 | — |
+| 0010 | `0010_users_sso_index.sql` | `IX_Users_SsoSubjectId` | T13.6 | Duyen |
+| 0011 | `0011_room_reviews.sql` | `RoomReviews` | T16.1 | Duyen |
+| 0012 | `0012_listing_reports.sql` *(reserved)* | `ListingReports` | T12.1 | — |
 
 Rules:
 
