@@ -1193,6 +1193,7 @@ paths:
       tags: [Rooms]
       operationId: createRoomReview
       summary: Submit a student rating and optional review for a room (US16 AC1, AC4)
+      x-policy: StudentPolicy
       security:
         - bearerAuth: []
       parameters:
@@ -1208,6 +1209,8 @@ paths:
       responses:
         '201':
           description: Created review
+          headers:
+            ETag: { $ref: '#/components/headers/ETag' }
           content:
             application/json:
               schema: { $ref: '#/components/schemas/RoomReviewDto' }
@@ -1222,6 +1225,7 @@ paths:
       tags: [Rooms]
       operationId: updateRoomReview
       summary: Update the authenticated student's own room review (US16 AC1)
+      x-policy: StudentPolicy
       security:
         - bearerAuth: []
       parameters:
@@ -1245,6 +1249,8 @@ paths:
       responses:
         '200':
           description: Updated review
+          headers:
+            ETag: { $ref: '#/components/headers/ETag' }
           content:
             application/json:
               schema: { $ref: '#/components/schemas/RoomReviewDto' }
@@ -1253,12 +1259,13 @@ paths:
         '403': { $ref: '#/components/responses/Forbidden' }
         '404': { $ref: '#/components/responses/NotFound' }
         '409': { $ref: '#/components/responses/Conflict' }
-        '412': { $ref: '#/components/responses/Conflict' }
-        '428': { $ref: '#/components/responses/Conflict' }
+        '412': { $ref: '#/components/responses/PreconditionFailed' }
+        '428': { $ref: '#/components/responses/PreconditionRequired' }
     delete:
       tags: [Rooms]
       operationId: deleteRoomReview
       summary: Delete the authenticated student's own room review (US16 AC1)
+      x-policy: StudentPolicy
       security:
         - bearerAuth: []
       parameters:
