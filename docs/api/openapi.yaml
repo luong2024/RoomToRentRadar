@@ -1185,7 +1185,8 @@ paths:
     get:
       tags: [Admin]
       operationId: listModerationRooms
-      summary: Moderation queues (UC-41)
+      deprecated: true
+      summary: "[Deprecated — UC-41 retired] Moderation queues (UC-41)"
       security: [ { bearerAuth: [] } ]
       x-policy: AdminPolicy
       parameters:
@@ -1209,6 +1210,7 @@ paths:
     get:
       tags: [Admin]
       operationId: getModerationRoom
+      deprecated: true
       security: [ { bearerAuth: [] } ]
       x-policy: AdminPolicy
       parameters:
@@ -1228,7 +1230,8 @@ paths:
     post:
       tags: [Admin]
       operationId: approveListing
-      summary: PendingReview → Available; sets VerifiedAtUtc; triggers alerts (BR-LST-06, BR-ALR-02)
+      deprecated: true
+      summary: "[Deprecated — UC-41 retired] PendingReview → Available; sets VerifiedAtUtc; triggers alerts (BR-LST-06, BR-ALR-02)"
       security: [ { bearerAuth: [] } ]
       x-policy: AdminPolicy
       parameters: [ { $ref: '#/components/parameters/RoomId' }, { $ref: '#/components/parameters/IfMatch' } ]
@@ -1242,6 +1245,7 @@ paths:
     post:
       tags: [Admin]
       operationId: rejectListing
+      deprecated: true
       security: [ { bearerAuth: [] } ]
       x-policy: AdminPolicy
       parameters: [ { $ref: '#/components/parameters/RoomId' }, { $ref: '#/components/parameters/IfMatch' } ]
@@ -1255,6 +1259,7 @@ paths:
     post:
       tags: [Admin]
       operationId: suspendListing
+      deprecated: true
       security: [ { bearerAuth: [] } ]
       x-policy: AdminPolicy
       parameters: [ { $ref: '#/components/parameters/RoomId' }, { $ref: '#/components/parameters/IfMatch' } ]
@@ -1268,7 +1273,8 @@ paths:
     post:
       tags: [Admin]
       operationId: acknowledgeListingChanges
-      summary: Clear NeedsReReview (BR-LST-05)
+      deprecated: true
+      summary: "[Deprecated — UC-41 retired] Clear NeedsReReview (BR-LST-05)"
       security: [ { bearerAuth: [] } ]
       x-policy: AdminPolicy
       parameters: [ { $ref: '#/components/parameters/RoomId' }, { $ref: '#/components/parameters/IfMatch' } ]

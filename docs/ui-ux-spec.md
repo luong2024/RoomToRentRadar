@@ -61,7 +61,7 @@ flowchart LR
   SAVED[SCR-FAV-01 / SCR-SAVED-01] --> ROOM
   NOTI[SCR-NOTI-01 Notifications] --> ROOM
   LL[SCR-LL-01 My listings] --> EDIT[SCR-LL-02 Listing editor] --> RULES[SCR-LL-03 House rules]
-  ADM[SCR-ADM-01 Moderation] --> ADMROOM[SCR-ADM-02 Review listing]
+  ADM[SCR-ADM-01 Moderation] --> ADMUSER[Admin User Detail]
   ADM --> ADMREP[SCR-ADM-03 Report detail]
 ```
 
@@ -295,8 +295,8 @@ Progress `1/4`. **Photos** (grid, per-photo upload progress, drag to reorder, ma
 ### SCR-LL-03 House rules editor
 Time pickers (quiet hours, curfew), policy segmented controls, parking text, flags, other rules; *Save* creates a version; *History* list. API: `updateHouseRules`, `listHouseRulesVersions`. US11 AC3.
 
-### SCR-ADM-01 Moderation hub · SCR-ADM-02 Review listing · SCR-ADM-03 Report detail
-Hub segmented *Landlords (n) · Listings (n) · Changes (n) · Reports (n)*, oldest first, high-priority reports pinned. Review listing: all fields, photos, pin, safety checklist toggles to confirm, primary *Approve*, secondary *Reject* (reason required). Report detail: listing summary, all reports, *Dismiss* / *Take action* (+ suspend toggle, note). API: admin ops. US08, US12, US13.
+### SCR-ADM-01 Moderation hub · SCR-ADM-03 Report detail
+Hub segmented *Users · Reports (n)* (listing approval queues *Listings* / *Changes* and *SCR-ADM-02* are retired; verified landlords publish directly and moderation happens post-publish via *Reports*). **Users** merges pending-landlord verification (*UC-40*) and user account management (*UC-45*): search, role/status filters (including *Pending landlord*), inline *Call* / *Approve* / *Reject* (reason required) on pending landlords, and tap to open *Admin User Detail* (`admin/user`) for full inspection and *Lock* / *Unlock*. **Reports** (*UC-42*): open reports queue (`listReports?status=Open`), high-priority pinned first, tap → *SCR-ADM-03* (`admin/report`) showing listing summary, all reports, *Dismiss* / *Take action* (+ suspend toggle, note). API: admin ops. US12, US13, US19.
 
 ## 6. Content & formatting rules (en-US, vi-VN)
 

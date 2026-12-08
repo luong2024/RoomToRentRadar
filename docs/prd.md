@@ -83,7 +83,7 @@ On 2026-11-29 the team also added to US05: user location on the map, a quick rad
 | E6 Contact | **US14** | In-app chat with the landlord *(team addition, 2026-11-11)* | TBD (not in plan sheet) | Must |
 | E7 Experience | **US15** | Switch the app language between English and Vietnamese *(team addition, 2026-11-12)* | TBD (not in plan sheet) | Must |
 
-> **Supporting capability (not a separate story):** an **Admin console inside the mobile app** (role-gated tab) — required by US08 AC2 (verification), US12 AC3 (moderation queue) and US13 (landlord approval). See [use-cases.md](use-cases.md) UC-40…UC-44.
+> **Supporting capability (not a separate story):** an **Admin console inside the mobile app** (role-gated `Moderation` tab with **Users** and **Reports** queues) — required by US12 AC3 (reports queue) and US13/US19 (landlord verification & user management). See [use-cases.md](use-cases.md) UC-40, UC-42, UC-44, UC-45.
 
 ### 5.2 Out of scope for this release (Post-MVP backlog)
 
@@ -164,15 +164,15 @@ Clarifications: requires sign-in (`StudentPolicy`); guest tapping the heart icon
 - AC3: Users can pause or delete an alert at any time.
 - AC4: No more than 3 alerts are sent per saved search per day.
 
-Clarifications: "published" = the moment a listing first becomes `Available` (Admin approval). Each alert also lands in the in-app **Notifications** inbox; when the daily cap is hit, matches are kept in the inbox only (`BR-ALR-01..06`).
+Clarifications: "published" = the moment a listing first becomes `Available` *(updated: verified landlords publish directly; pre-publish Admin listing approval queue is retired — see US08 AC2 and ADR-011)*. Each alert also lands in the in-app **Notifications** inbox; when the daily cap is hit, matches are kept in the inbox only (`BR-ALR-01..06`).
 
 ### US08 — Publish a room listing (landlord)
 - AC1: Required fields are title, address, rent, deposit, area, room type, and at least 3 photos.
-- AC2: A new listing is saved as Pending review until it is verified.
+- AC2: *(Updated — listing approval queue retired)* Verified landlords publish listings directly; post-publish moderation is handled via the Admin *Reports* queue (US12).
 - AC3: The landlord can edit or unpublish the listing at any time.
 - AC4: Images must be JPG or PNG and at most 10 MB each.
 
-Clarifications: only **verified landlords** can publish (`BR-AUTH-03`). Location is set by dropping a pin on the map (no paid geocoding). Edits of an Available listing apply immediately; *material* edits (address, pin, photos, room type) flag it for Admin re-review without hiding it (`BR-LST-05`).
+Clarifications: only **verified landlords** can publish (`BR-AUTH-03`). Location is set by dropping a pin on the map (no paid geocoding). Edits of an Available listing apply immediately; post-publish moderation is handled via the Admin *Reports* queue (`US12`, `BR-LST-05`).
 
 ### US09 — Travel time to campus
 - AC1: The detail screen shows distance and estimated travel time by motorbike, bus, and walking.

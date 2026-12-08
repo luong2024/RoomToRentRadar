@@ -3150,4 +3150,232 @@
   <data name="Auth_RoleSelect_SignIn" xml:space="preserve">
     <value>Already have an account? Sign in</value>
   </data>
+  <data name="AdminMod_Title" xml:space="preserve">
+    <value>Moderation</value>
+  </data>
+  <data name="AdminMod_Refresh_Description" xml:space="preserve">
+    <value>Refresh list</value>
+  </data>
+  <data name="AdminMod_Tab_Landlords" xml:space="preserve">
+    <value>Landlords</value>
+  </data>
+  <data name="AdminMod_Tab_LandlordsCount" xml:space="preserve">
+    <value>Landlords ({0})</value>
+  </data>
+  <data name="AdminMod_Tab_Users" xml:space="preserve">
+    <value>Users</value>
+  </data>
+  <data name="AdminMod_Tab_Reports" xml:space="preserve">
+    <value>Reports</value>
+  </data>
+  <data name="AdminMod_Tab_ReportsCount" xml:space="preserve">
+    <value>Reports ({0})</value>
+  </data>
+  <data name="AdminMod_Reports_EmptyTitle" xml:space="preserve">
+    <value>No open reports</value>
+  </data>
+  <data name="AdminMod_Reports_EmptyMessage" xml:space="preserve">
+    <value>All reported listings have been reviewed.</value>
+  </data>
+  <data name="AdminMod_Report_HighPriority" xml:space="preserve">
+    <value>High priority</value>
+  </data>
+  <data name="AdminMod_Report_ReportedBy" xml:space="preserve">
+    <value>Reported by {0} · {1}</value>
+  </data>
+  <data name="AdminMod_Page_Previous" xml:space="preserve">
+    <value>Previous</value>
+  </data>
+  <data name="AdminMod_Page_Next" xml:space="preserve">
+    <value>Next</value>
+  </data>
+  <data name="AdminMod_Page_Indicator" xml:space="preserve">
+    <value>Page {0} / {1}</value>
+  </data>
+  <data name="AdminMod_Users_TotalCount" xml:space="preserve">
+    <value>{0} users</value>
+  </data>
+  <data name="AdminMod_Reports_TotalCount" xml:space="preserve">
+    <value>{0} reports</value>
+  </data>
+  <data name="AdminMod_Filter_RoleLabel" xml:space="preserve">
+    <value>Role</value>
+  </data>
+  <data name="AdminMod_Filter_StatusLabel" xml:space="preserve">
+    <value>Status</value>
+  </data>
+  <data name="AdminMod_Filter_Reset" xml:space="preserve">
+    <value>Reset</value>
+  </data>
+  <data name="AdminMod_Landlords_EmptyTitle" xml:space="preserve">
+    <value>No pending landlords</value>
+  </data>
+  <data name="AdminMod_Landlords_EmptyMessage" xml:space="preserve">
+    <value>All landlord registrations have been reviewed.</value>
+  </data>
+  <data name="AdminMod_Users_EmptyTitle" xml:space="preserve">
+    <value>No matching users</value>
+  </data>
+  <data name="AdminMod_Users_EmptyMessage" xml:space="preserve">
+    <value>Try a different search term or clear your filters.</value>
+  </data>
+  <data name="AdminMod_RegisteredOn" xml:space="preserve">
+    <value>Registered {0}</value>
+  </data>
+  <data name="AdminMod_CallLandlord_Description" xml:space="preserve">
+    <value>Call landlord</value>
+  </data>
+  <data name="AdminMod_Approve" xml:space="preserve">
+    <value>Approve</value>
+  </data>
+  <data name="AdminMod_Reject" xml:space="preserve">
+    <value>Reject</value>
+  </data>
+  <data name="AdminMod_Reject_Title" xml:space="preserve">
+    <value>Reject landlord registration</value>
+  </data>
+  <data name="AdminMod_Reject_Placeholder" xml:space="preserve">
+    <value>Enter reason for rejection (1–500 characters)...</value>
+  </data>
+  <data name="AdminMod_Reject_Confirm" xml:space="preserve">
+    <value>Confirm reject</value>
+  </data>
+  <data name="AdminMod_Cancel" xml:space="preserve">
+    <value>Cancel</value>
+  </data>
+  <data name="AdminMod_Reason_Required" xml:space="preserve">
+    <value>Please enter a reason before continuing.</value>
+  </data>
+  <data name="AdminMod_Reason_TooLong" xml:space="preserve">
+    <value>Reason must be 500 characters or fewer.</value>
+  </data>
+  <data name="AdminMod_ApprovedSuccess" xml:space="preserve">
+    <value>Approved landlord {0}.</value>
+  </data>
+  <data name="AdminMod_RejectedSuccess" xml:space="preserve">
+    <value>Rejected landlord {0}.</value>
+  </data>
+  <data name="AdminMod_SearchPlaceholder" xml:space="preserve">
+    <value>Search name, email or phone...</value>
+  </data>
+  <data name="AdminMod_SearchButton_Description" xml:space="preserve">
+    <value>Search users</value>
+  </data>
+  <data name="AdminMod_ClearSearch_Description" xml:space="preserve">
+    <value>Clear search</value>
+  </data>
+  <data name="AdminMod_Filter_All" xml:space="preserve">
+    <value>All</value>
+  </data>
+  <data name="AdminMod_Filter_Role_Student" xml:space="preserve">
+    <value>Student</value>
+  </data>
+  <data name="AdminMod_Filter_Role_Landlord" xml:space="preserve">
+    <value>Landlord</value>
+  </data>
+  <data name="AdminMod_Filter_Role_Admin" xml:space="preserve">
+    <value>Admin</value>
+  </data>
+  <data name="AdminMod_Filter_Status_Active" xml:space="preserve">
+    <value>Active</value>
+  </data>
+  <data name="AdminMod_Filter_Status_Locked" xml:space="preserve">
+    <value>Locked</value>
+  </data>
+  <data name="AdminMod_Filter_Status_PendingLandlord" xml:space="preserve">
+    <value>Pending landlord</value>
+  </data>
+  <data name="AdminMod_Filter_Status_RejectedLandlord" xml:space="preserve">
+    <value>Rejected landlord</value>
+  </data>
+  <data name="AdminMod_LoadMore" xml:space="preserve">
+    <value>Load more</value>
+  </data>
+  <data name="AdminMod_Status_Verified" xml:space="preserve">
+    <value>Verified</value>
+  </data>
+  <data name="AdminMod_Status_Pending" xml:space="preserve">
+    <value>Pending</value>
+  </data>
+  <data name="AdminMod_Status_Rejected" xml:space="preserve">
+    <value>Rejected</value>
+  </data>
+  <data name="AdminMod_Status_Locked" xml:space="preserve">
+    <value>Locked</value>
+  </data>
+  <data name="AdminMod_Status_Active" xml:space="preserve">
+    <value>Active</value>
+  </data>
+  <data name="AdminUser_Title" xml:space="preserve">
+    <value>User account</value>
+  </data>
+  <data name="AdminUser_Back_Description" xml:space="preserve">
+    <value>Go back</value>
+  </data>
+  <data name="AdminUser_Section_Account" xml:space="preserve">
+    <value>Account details</value>
+  </data>
+  <data name="AdminUser_Section_Verification" xml:space="preserve">
+    <value>Landlord verification</value>
+  </data>
+  <data name="AdminUser_Section_Security" xml:space="preserve">
+    <value>Account lock &amp; security</value>
+  </data>
+  <data name="AdminUser_Label_Email" xml:space="preserve">
+    <value>Email</value>
+  </data>
+  <data name="AdminUser_Label_Phone" xml:space="preserve">
+    <value>Phone number</value>
+  </data>
+  <data name="AdminUser_Label_Role" xml:space="preserve">
+    <value>Role</value>
+  </data>
+  <data name="AdminUser_Label_AuthProvider" xml:space="preserve">
+    <value>Sign-in method</value>
+  </data>
+  <data name="AdminUser_Label_StudentCode" xml:space="preserve">
+    <value>Student ID</value>
+  </data>
+  <data name="AdminUser_Label_CreatedAt" xml:space="preserve">
+    <value>Created</value>
+  </data>
+  <data name="AdminUser_Label_RejectionReason" xml:space="preserve">
+    <value>Rejection reason</value>
+  </data>
+  <data name="AdminUser_Label_LockReason" xml:space="preserve">
+    <value>Lock reason</value>
+  </data>
+  <data name="AdminUser_Label_AutoLockout" xml:space="preserve">
+    <value>Temporary lockout until {0}</value>
+  </data>
+  <data name="AdminUser_Lock_Placeholder" xml:space="preserve">
+    <value>Enter reason for locking this account (1–500 characters)...</value>
+  </data>
+  <data name="AdminUser_Lock_Button" xml:space="preserve">
+    <value>Lock account</value>
+  </data>
+  <data name="AdminUser_Unlock_Button" xml:space="preserve">
+    <value>Unlock account</value>
+  </data>
+  <data name="AdminUser_Lock_ProtectedNotice" xml:space="preserve">
+    <value>Admin accounts cannot be locked from the moderation panel.</value>
+  </data>
+  <data name="AdminUser_LockedSuccess" xml:space="preserve">
+    <value>Account locked and active sessions revoked.</value>
+  </data>
+  <data name="AdminUser_UnlockedSuccess" xml:space="preserve">
+    <value>Account unlocked successfully.</value>
+  </data>
+  <data name="AdminUser_EmptyTitle" xml:space="preserve">
+    <value>Account not found</value>
+  </data>
+  <data name="AdminUser_EmptyMessage" xml:space="preserve">
+    <value>This user account could not be loaded.</value>
+  </data>
+  <data name="AdminUser_AuthProvider_Local" xml:space="preserve">
+    <value>Email &amp; password</value>
+  </data>
+  <data name="AdminUser_AuthProvider_Google" xml:space="preserve">
+    <value>Google</value>
+  </data>
 </root>
