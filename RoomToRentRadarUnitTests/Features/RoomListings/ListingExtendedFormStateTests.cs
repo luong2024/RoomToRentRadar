@@ -445,4 +445,14 @@ public sealed class ListingExtendedFormStateTests
             Assert.That(vm.ErrorMessage, Does.Contain("10 and 100 characters"));
         });
     }
+
+    [TestCase("0", "0")]
+    [TestCase("100000", "100.000")]
+    [TestCase("1000000", "1.000.000")]
+    [TestCase("25000000", "25.000.000")]
+    [TestCase("100.0000", "1.000.000")]
+    public void VndCurrencyEntryBehavior_FormatsMultiMillionAmountsWithoutOverflow(string input, string expected)
+    {
+        Assert.That(VndCurrencyEntryBehavior.FormatVndInput(input), Is.EqualTo(expected));
+    }
 }

@@ -3,7 +3,6 @@
     x:Class="RoomToRentRadar.Views.RoomListings.CreateListingPage"
     xmlns="http://schemas.microsoft.com/dotnet/2021/maui"
     xmlns:x="http://schemas.microsoft.com/winfx/2009/xaml"
-    xmlns:behaviors="clr-namespace:RoomToRentRadar.Shared.Behaviors"
     xmlns:converters="clr-namespace:RoomToRentRadar.Shared.Converters"
     xmlns:f="clr-namespace:Fonts"
     xmlns:loc="clr-namespace:RoomToRentRadar.Core.Localization"
@@ -238,9 +237,9 @@
                         <Label Text="Monthly Rent * (VND)" FontSize="13" FontAttributes="Bold" TextColor="{AppThemeBinding Light={StaticResource TextPrimarySlate}, Dark={StaticResource TextPrimarySlateDark}}" />
                         <Border Padding="12,0" HeightRequest="48" BackgroundColor="{AppThemeBinding Light=White, Dark={StaticResource CardBackgroundDark}}" Stroke="{AppThemeBinding Light=#D1D5DB, Dark={StaticResource BorderSubtleDark}}" StrokeShape="RoundRectangle 12" StrokeThickness="1">
                             <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
-                                <Entry Keyboard="Numeric" Placeholder="e.g. 2.500.000" Text="{Binding PriceText}" FontSize="14" TextColor="{AppThemeBinding Light={StaticResource TextPrimarySlate}, Dark={StaticResource TextPrimarySlateDark}}">
+                                <Entry Keyboard="Telephone" Placeholder="e.g. 2.500.000" Text="{Binding PriceText}" FontSize="14" TextColor="{AppThemeBinding Light={StaticResource TextPrimarySlate}, Dark={StaticResource TextPrimarySlateDark}}">
                                     <Entry.Behaviors>
-                                        <behaviors:ThousandSeparatorBehavior />
+                                        <views:VndCurrencyEntryBehavior />
                                     </Entry.Behaviors>
                                 </Entry>
                                 <Label Grid.Column="1" Text="₫/mo" FontSize="13" TextColor="{AppThemeBinding Light={StaticResource TextMutedSlate}, Dark={StaticResource TextMutedSlateDark}}" VerticalOptions="Center" />
@@ -253,9 +252,9 @@
                         <Label Text="Deposit * (VND, enter 0 if none)" FontSize="13" FontAttributes="Bold" TextColor="{AppThemeBinding Light={StaticResource TextPrimarySlate}, Dark={StaticResource TextPrimarySlateDark}}" />
                         <Border Padding="12,0" HeightRequest="48" BackgroundColor="{AppThemeBinding Light=White, Dark={StaticResource CardBackgroundDark}}" Stroke="{AppThemeBinding Light=#D1D5DB, Dark={StaticResource BorderSubtleDark}}" StrokeShape="RoundRectangle 12" StrokeThickness="1">
                             <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
-                                <Entry Keyboard="Numeric" Placeholder="e.g. 1.000.000 or 0" Text="{Binding DepositText}" FontSize="14" TextColor="{AppThemeBinding Light={StaticResource TextPrimarySlate}, Dark={StaticResource TextPrimarySlateDark}}">
+                                <Entry Keyboard="Telephone" Placeholder="e.g. 1.000.000 or 0" Text="{Binding DepositText}" FontSize="14" TextColor="{AppThemeBinding Light={StaticResource TextPrimarySlate}, Dark={StaticResource TextPrimarySlateDark}}">
                                     <Entry.Behaviors>
-                                        <behaviors:ThousandSeparatorBehavior />
+                                        <views:VndCurrencyEntryBehavior />
                                     </Entry.Behaviors>
                                 </Entry>
                                 <Label Grid.Column="1" Text="₫" FontSize="13" TextColor="{AppThemeBinding Light={StaticResource TextMutedSlate}, Dark={StaticResource TextMutedSlateDark}}" VerticalOptions="Center" />
