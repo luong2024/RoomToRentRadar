@@ -1,4 +1,5 @@
 using System.Diagnostics;
+using System.Text.Json;
 using Microsoft.Extensions.DependencyInjection;
 using RoomToRentRadar.Domain.Entities;
 using RoomToRentRadar.Ports.Outbound.ExternalServices;
@@ -138,7 +139,55 @@ public sealed class SecurityAuditLoggerAdapter : ISecurityAuditLoggerPort
             action: "LANDLORD_APPROVED",
             entityType: "User",
             entityId: landlordUserId,
-            detailsJson: $"{{\"adminUserId\":\"{adminUserId}\",\"landlordUserId\":\"{landlordUserId}\"}}",
+            detailsJson: JsonSerializer.Serialize(new { adminUserId, landlordUserId }),
+            isSuccess: true));
+    }
+
+    public void LogLandlordRejected(string adminUserId, string landlordUserId, string reason)
+    {
+        WriteEntry("LANDLORD_REJECTED", $"adminUserId={adminUserId} landlordUserId={landlordUserId}");
+
+        PersistLogSafe(new AuditLogEntry(
+            id: null,
+            userId: adminUserId,
+            userEmail: null,
+            role: "Admin",
+            action: "LANDLORD_REJECTED",
+            entityType: "User",
+            entityId: landlordUserId,
+            detailsJson: JsonSerializer.Serialize(new { adminUserId, landlordUserId, reason }),
+            isSuccess: true));
+    }
+
+    public void LogUserLockedByAdmin(string adminUserId, string targetUserId, string reason)
+    {
+        WriteEntry("USER_LOCKED", $"adminUserId={adminUserId} targetUserId={targetUserId}");
+
+        PersistLogSafe(new AuditLogEntry(
+            id: null,
+            userId: adminUserId,
+            userEmail: null,
+            role: "Admin",
+            action: "USER_LOCKED",
+            entityType: "User",
+            entityId: targetUserId,
+            detailsJson: JsonSerializer.Serialize(new { adminUserId, targetUserId, reason }),
+            isSuccess: true));
+    }
+
+    public void LogUserUnlockedByAdmin(string adminUserId, string targetUserId)
+    {
+        WriteEntry("USER_UNLOCKED", $"adminUserId={adminUserId} targetUserId={targetUserId}");
+
+        PersistLogSafe(new AuditLogEntry(
+            id: null,
+            userId: adminUserId,
+            userEmail: null,
+            role: "Admin",
+            action: "USER_UNLOCKED",
+            entityType: "User",
+            entityId: targetUserId,
+            detailsJson: JsonSerializer.Serialize(new { adminUserId, targetUserId }),
             isSuccess: true));
     }
 
