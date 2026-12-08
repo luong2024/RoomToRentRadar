@@ -143,6 +143,11 @@ erDiagram
 | UpdatedAtUtc | TEXT | NN | |
 | **TermsAcceptedAtUtc** | TEXT | | ISO-8601 UTC set by server on registration (BR-AUTH-08, migration 0012); null for legacy/seeded accounts |
 | **TermsVersion** | TEXT | | accepted Terms & Privacy version, e.g. `'1.0'` (BR-AUTH-08, migration 0012); null for legacy/seeded accounts |
+| **LandlordVerificationStatus** | TEXT | CHECK IN (`'Pending'`,`'Approved'`,`'Rejected'`) | nullable (`NULL` for Student/Admin); backfilled for existing Landlords (BR-ADM-01, migration 0013); partial IX `IX_Users_LandlordVerificationStatus` (`WHERE Role = 'Landlord'`) |
+| **LandlordRejectionReason** | TEXT | | nullable, ≤ 500 chars; required when `LandlordVerificationStatus = 'Rejected'` (BR-ADM-01, migration 0013) |
+| **IsLockedByAdmin** | INTEGER | NN, default 0 | 1 when manually locked by an Admin; separate from `LockoutEndUtc` auto-lockout (BR-ADM-02, migration 0013) |
+| **AdminLockReason** | TEXT | | nullable, ≤ 500 chars; required when `IsLockedByAdmin = 1` (BR-ADM-02, migration 0013) |
+| **AdminLockedAtUtc** | TEXT | | nullable ISO-8601 UTC set when locked by Admin (BR-ADM-02, migration 0013) |
 | **Version** | INTEGER | NN, default 1 | **new** — replaces the unused `ConcurrencyToken` gap in SQLite (GUARDRAILS 1.5.2) |
 
 ### 4.3 `UserRefreshTokens` *(exists, unchanged)*
@@ -305,7 +310,7 @@ IX `(SavedSearchId, LocalDate, WasPushed)`.
 |---|---|---|---|
 | Id | TEXT | PK | |
 | UserId | TEXT | FK→Users ON DELETE CASCADE, NN | |
-| Type | TEXT | NN | `NewListingMatch`·`ListingApproved`·`ListingRejected`·`ListingSuspended`·`LandlordApproved`·`ReportResolved`·`NewMessage` |
+| Type | TEXT | NN | `NewListingMatch`·`ListingApproved`·`ListingRejected`·`ListingSuspended`·`LandlordApproved`·`LandlordRejected`·`ReportResolved`·`NewMessage` |
 | Title | TEXT | NN | rendered in the recipient's `PreferredLanguage` at creation (BR-I18N-04) |
 | Body | TEXT | NN | |
 | TargetType | TEXT | | `Room`·`Conversation`·`SavedSearch` |

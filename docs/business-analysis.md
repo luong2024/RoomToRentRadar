@@ -243,6 +243,14 @@ To-be: register as Landlord (phone required) → Admin approves the landlord →
 | BR-AUD-01 | All mutating HTTP requests and security events are audited; audit failure never breaks the business operation; no secrets/passwords in `DetailsJson`. |
 | BR-AUD-02 | Only Admin can query audit logs. |
 
+### 7.14 Admin landlord verification & user management (`BR-ADM`) — US19
+| ID | Rule |
+|---|---|
+| BR-ADM-01 | Only accounts with `Role = Landlord` and `LandlordVerificationStatus = Pending` can be approved or rejected by Admin. Approving sets `LandlordVerificationStatus = Approved`, `IsVerified = true`, clears `LandlordRejectionReason`, and notifies the landlord (`LandlordApproved`). Rejecting requires a trimmed reason (1–500 chars), sets `LandlordVerificationStatus = Rejected`, `IsVerified = false`, records `LandlordRejectionReason`, and notifies the landlord (`LandlordRejected`) in their `PreferredLanguage` (`BR-I18N-04`). Non-landlord target → `400 VALIDATION_FAILED`; already approved/rejected → `409 INVALID_STATE_TRANSITION`. |
+| BR-ADM-02 | Admin can manually lock any non-Admin user account with a required trimmed reason (1–500 chars). Locking sets `IsLockedByAdmin = true`, records `AdminLockReason` and `AdminLockedAtUtc`, and immediately revokes all active refresh tokens of that user. Locked users are blocked from password login, Google login, and token refresh (`403 ACCOUNT_LOCKED`). Self-lock (`adminUserId == targetUserId`) and locking any `Admin` account are forbidden (`403 FORBIDDEN_ROLE`); locking an already admin-locked account → `409 INVALID_STATE_TRANSITION`. |
+| BR-ADM-03 | Admin can unlock any currently locked account (admin-locked or temporarily auto-locked under `BR-AUTH-05`). Unlocking clears `IsLockedByAdmin`, `AdminLockReason`, `AdminLockedAtUtc`, `FailedLoginCount = 0`, and `LockoutEndUtc = null`. Unlocking an account that is not locked → `409 INVALID_STATE_TRANSITION`. |
+| BR-ADM-04 | All Admin landlord verification and user lock/unlock endpoints require `AdminPolicy`. Every state-mutating endpoint requires a strong `If-Match: "<version>"` header (`428 IF_MATCH_REQUIRED` if missing, `412 ETAG_MISMATCH` if weak/malformed/stale, `409 CONCURRENCY_CONFLICT` on concurrent DB write — ADR-012), returns the updated `ETag` header, and persists a resilient post-commit entry to `AuditLogs` (`LANDLORD_APPROVED`, `LANDLORD_REJECTED`, `USER_LOCKED`, `USER_UNLOCKED`) without secrets (`BR-AUD-01`). |
+
 ## 8. Risks (from Project Plan, with MVP-specific mitigations)
 
 | Risk | Mitigation in product/design |
