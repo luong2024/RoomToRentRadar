@@ -7,6 +7,7 @@
     xmlns:converters="clr-namespace:RoomToRentRadar.Shared.Converters"
     xmlns:loc="clr-namespace:RoomToRentRadar.Core.Localization"
     xmlns:models="clr-namespace:RoomToRentRadar.Models.RoomListings"
+    xmlns:views="clr-namespace:RoomToRentRadar.Views.RoomListings"
     xmlns:vm="clr-namespace:RoomToRentRadar.ViewModels.RoomListings"
     x:Name="ThisPage"
     Title="Post Rental Listing"
@@ -800,6 +801,9 @@
                             FontSize="12" />
                     </VerticalStackLayout>
                 </Border>
+
+                <!-- Shared Extended Listing Fields (Availability, Province/Ward, Geocode, Fees, Contact, Amenities, Facilities, Rental Rules) -->
+                <views:ListingExtendedFieldsView BindingContext="{Binding Extended}" />
 
             </VerticalStackLayout>
         </ScrollView>

@@ -14,6 +14,7 @@ public partial class EditListingPage : ContentPage
         _viewModel.LocationPickerHandler = initialLocation => ListingPageUiHelper.OpenLocationPickerAsync(this, initialLocation);
         _viewModel.ResultPopupHandler = (title, message, isSuccess) => ListingPageUiHelper.ShowResultPopupAsync(this, title, message, isSuccess);
         _viewModel.IsPageActiveHandler = IsStillActiveInNavigation;
+        Unloaded += (_, _) => _viewModel.Extended.Dispose();
     }
 
     protected override void OnAppearing()

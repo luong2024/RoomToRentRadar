@@ -33,7 +33,9 @@ public partial class CreateListingViewModel : ObservableObject, ISubmissionNavig
     public CreateListingViewModel(
         ICreateListingService createListingService,
         IMediaPickerService mediaPickerService,
-        IAuthenticationSessionService? sessionService = null)
+        IAuthenticationSessionService? sessionService = null,
+        IAdministrativeDivisionService? divisionService = null,
+        IAddressGeocodingService? geocodingService = null)
     {
         _createListingService = createListingService ?? throw new ArgumentNullException(nameof(createListingService));
         _mediaPickerService = mediaPickerService ?? throw new ArgumentNullException(nameof(mediaPickerService));
@@ -42,7 +44,29 @@ public partial class CreateListingViewModel : ObservableObject, ISubmissionNavig
         RoomTypeOptions = RoomTypeOption.DefaultOptions;
         Photos = new ObservableCollection<ListingPhotoItem>();
         Photos.CollectionChanged += (_, _) => OnPhotosCollectionChanged();
+
+        Extended = new ListingExtendedFormState(divisionService, geocodingService);
+        Extended.ComposedAddressChanged += composed =>
+        {
+            Address = composed;
+            AddressError = null;
+        };
+        Extended.AutoLocationResolved += coordinate =>
+        {
+            SetConfirmedLocation(coordinate, _sessionService?.SessionEpoch, saved: false);
+            HasLocationSubmissionError = false;
+            HasLocationResponseWarning = false;
+        };
+        Extended.CoordinatesInvalidated += () =>
+        {
+            if (_confirmedLocation is not null)
+            {
+                SetConfirmedLocation(null, _sessionService?.SessionEpoch, saved: false);
+            }
+        };
     }
+
+    public ListingExtendedFormState Extended { get; }
 
     public IReadOnlyList<RoomTypeOption> RoomTypeOptions { get; }
 
@@ -275,6 +299,7 @@ public partial class CreateListingViewModel : ObservableObject, ISubmissionNavig
             if (result.Outcome == ListingLocationPickerOutcome.Confirmed &&
                 ListingLocation.IsValid(result.Location) && _confirmedLocation != result.Location)
             {
+                Extended.RegisterManualLocationSelected();
                 SetConfirmedLocation(result.Location, sessionEpoch, saved: false);
                 HasLocationSubmissionError = false;
                 HasLocationResponseWarning = false;
@@ -425,9 +450,10 @@ public partial class CreateListingViewModel : ObservableObject, ISubmissionNavig
             TryParseDeposit(DepositText, out var deposit);
             TryParseArea(AreaText, out var area);
 
+            var effectiveAddress = Extended.ComposedDisplayAddress ?? Address.Trim();
             var request = new CreateListingRequest(
                 Title: Title.Trim(),
-                Address: Address.Trim(),
+                Address: effectiveAddress,
                 MonthlyRentVnd: price,
                 DepositVnd: deposit,
                 AreaM2: area,
@@ -435,7 +461,8 @@ public partial class CreateListingViewModel : ObservableObject, ISubmissionNavig
                 Description: string.IsNullOrWhiteSpace(Description) ? null : Description.Trim(),
                 Photos: Photos.ToList())
             {
-                Location = ConfirmedLocation
+                Location = ConfirmedLocation,
+                ExtendedPayload = ListingExtendedRequestMapper.BuildCreatePayload(Extended)
             };
 
             var result = await _createListingService.CreateListingAsync(request, submission.Token).WaitAsync(submission.Token);
@@ -467,6 +494,10 @@ public partial class CreateListingViewModel : ObservableObject, ISubmissionNavig
             {
                 HasError = true;
                 HasLocationSubmissionError = result.HasLocationError;
+                if (result.ValidationErrorFields is { Count: > 0 })
+                {
+                    Extended.ApplyApiValidationFields(result.ValidationErrorFields);
+                }
                 ErrorMessage = result.HasLocationError
                     ? AppResources.GetString("ListingSubmit_InvalidForm")
                     : result.ErrorMessage ?? AppResources.GetString("ListingSubmit_Unconfirmed");
@@ -788,6 +819,12 @@ public partial class CreateListingViewModel : ObservableObject, ISubmissionNavig
         else
         {
             DescriptionError = null;
+        }
+
+        // 9. Extended fields validation (when supplied)
+        if (!Extended.ValidateExtendedFields(ConfirmedLocation))
+        {
+            isValid = false;
         }
 
         return isValid;

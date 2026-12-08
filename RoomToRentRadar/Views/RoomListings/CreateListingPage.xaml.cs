@@ -23,12 +23,14 @@ public partial class CreateListingPage : ContentPage
         _viewModel.LocationPickerHandler = initialLocation => ListingPageUiHelper.OpenLocationPickerAsync(this, initialLocation);
         _viewModel.ResultPopupHandler = (title, message, isSuccess) => ListingPageUiHelper.ShowResultPopupAsync(this, title, message, isSuccess);
         _viewModel.IsPageActiveHandler = () => Window?.Page is Shell shell && shell.CurrentPage == this;
+        Unloaded += (_, _) => _viewModel.Extended.Dispose();
     }
 
     protected override void OnAppearing()
     {
         base.OnAppearing();
         _viewModel.RefreshLocationForSession();
+        _ = _viewModel.Extended.LoadProvincesAsync();
     }
 
     protected override bool OnBackButtonPressed() => HandleBackButtonPressed();

@@ -30,11 +30,15 @@ public partial class EditListingViewModel : ObservableObject, IQueryAttributable
     private long _loadVersion;
     private string? _pendingListingId;
 
+    private string? _originalAddress;
+
     public EditListingViewModel(
         ILandlordListingManagementService listingManagementService,
         IMediaPickerService mediaPickerService,
         INavigationService navigationService,
-        IAuthSessionState? sessionState = null)
+        IAuthSessionState? sessionState = null,
+        IAdministrativeDivisionService? divisionService = null,
+        IAddressGeocodingService? geocodingService = null)
     {
         _listingManagementService = listingManagementService ?? throw new ArgumentNullException(nameof(listingManagementService));
         _mediaPickerService = mediaPickerService ?? throw new ArgumentNullException(nameof(mediaPickerService));
@@ -44,7 +48,28 @@ public partial class EditListingViewModel : ObservableObject, IQueryAttributable
         RoomTypeOptions = RoomTypeOption.DefaultOptions;
         Photos = [];
         Photos.CollectionChanged += (_, _) => OnPhotosCollectionChanged();
+
+        Extended = new ListingExtendedFormState(divisionService, geocodingService);
+        Extended.ComposedAddressChanged += composed =>
+        {
+            Address = composed;
+            AddressError = null;
+        };
+        Extended.AutoLocationResolved += coordinate =>
+        {
+            SetConfirmedLocation(coordinate, _sessionState?.SessionEpoch, saved: false);
+            HasLocationSubmissionError = false;
+        };
+        Extended.CoordinatesInvalidated += () =>
+        {
+            if (_confirmedLocation is not null)
+            {
+                SetConfirmedLocation(null, _sessionState?.SessionEpoch, saved: false);
+            }
+        };
     }
+
+    public ListingExtendedFormState Extended { get; }
 
     public IReadOnlyList<RoomTypeOption> RoomTypeOptions { get; }
 
@@ -289,6 +314,7 @@ public partial class EditListingViewModel : ObservableObject, IQueryAttributable
             }
 
             ApplyDetail(detail, sessionEpoch);
+            await Extended.HydrateFromDetailAsync(detail, cancellationToken);
         }
         catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
         {
@@ -316,6 +342,7 @@ public partial class EditListingViewModel : ObservableObject, IQueryAttributable
         ListingId = detail.ListingId;
         Title = detail.Title;
         Address = detail.Address;
+        _originalAddress = detail.Address?.Trim();
         PriceText = decimal.Truncate(detail.MonthlyRentVnd).ToString(CultureInfo.InvariantCulture);
         DepositText = decimal.Truncate(detail.DepositVnd).ToString(CultureInfo.InvariantCulture);
         AreaText = detail.AreaM2.ToString("0.##", CultureInfo.InvariantCulture);
@@ -391,6 +418,7 @@ public partial class EditListingViewModel : ObservableObject, IQueryAttributable
             if (result.Outcome == ListingLocationPickerOutcome.Confirmed &&
                 ListingLocation.IsValid(result.Location) && _confirmedLocation != result.Location)
             {
+                Extended.RegisterManualLocationSelected();
                 SetConfirmedLocation(result.Location, sessionEpoch, saved: false);
                 HasLocationSubmissionError = false;
             }
@@ -493,11 +521,15 @@ public partial class EditListingViewModel : ObservableObject, IQueryAttributable
 
         ClearStatusMessages();
 
+        var effectiveAddress = Extended.ComposedDisplayAddress ?? Address.Trim();
+        var addressChanged = _originalAddress is not null &&
+                             !string.Equals(effectiveAddress, _originalAddress, StringComparison.Ordinal);
+
         var validation = ListingFormValidator.Validate(
             Title,
             SelectedRoomType,
             AreaText,
-            Address,
+            effectiveAddress,
             PriceText,
             DepositText,
             Description,
@@ -505,7 +537,8 @@ public partial class EditListingViewModel : ObservableObject, IQueryAttributable
             RoomTypeOptions);
 
         ApplyValidationResult(validation);
-        if (!validation.IsValid)
+        var extendedValid = Extended.ValidateExtendedFields(ConfirmedLocation, addressChangedOnEdit: addressChanged);
+        if (!validation.IsValid || !extendedValid)
         {
             HasError = true;
             ErrorMessage = "Please fix the highlighted fields before saving.";
@@ -536,7 +569,7 @@ public partial class EditListingViewModel : ObservableObject, IQueryAttributable
             var request = new UpdateListingRequest(
                 ListingId: ListingId,
                 Title: Title.Trim(),
-                Address: Address.Trim(),
+                Address: effectiveAddress,
                 MonthlyRentVnd: validation.ParsedPrice,
                 DepositVnd: validation.ParsedDeposit,
                 AreaM2: validation.ParsedArea,
@@ -544,7 +577,8 @@ public partial class EditListingViewModel : ObservableObject, IQueryAttributable
                 Description: string.IsNullOrWhiteSpace(Description) ? null : Description.Trim(),
                 RetainedImageUrls: retainedUrls,
                 NewPhotos: newPhotos,
-                Location: ConfirmedLocation);
+                Location: ConfirmedLocation,
+                ExtendedPayload: ListingExtendedRequestMapper.BuildUpdatePayload(Extended));
 
             var result = await _listingManagementService.UpdateListingAsync(request, cancellationToken);
             if (sessionEpoch != _sessionState?.SessionEpoch || !IsPageStillActive())
@@ -568,6 +602,9 @@ public partial class EditListingViewModel : ObservableObject, IQueryAttributable
                     SetConfirmedLocation(persisted, sessionEpoch, saved: true);
                 }
 
+                _originalAddress = effectiveAddress;
+                Extended.CaptureSnapshot(ConfirmedLocation);
+
                 CurrentStatusSummary = "Current status: PendingReview";
                 IsSuccess = true;
                 SuccessMessage = "Listing changes were saved and submitted for moderation review.";
@@ -580,6 +617,10 @@ public partial class EditListingViewModel : ObservableObject, IQueryAttributable
             {
                 HasError = true;
                 HasLocationSubmissionError = result.HasLocationError;
+                if (result.ValidationErrorFields is { Count: > 0 })
+                {
+                    Extended.ApplyApiValidationFields(result.ValidationErrorFields);
+                }
                 ErrorMessage = result.ErrorMessage ?? "Could not save listing changes.";
                 popupTitle = "Update Failed";
                 popupMessage = ErrorMessage;
