@@ -63,6 +63,8 @@ namespace RoomToRentRadar
             // Register modal/push routes
             Routing.RegisterRoute(AppRoutes.Register, typeof(Pages.RegisterPage));
             Routing.RegisterRoute(AppRoutes.RoleSelection, typeof(Pages.RoleSelectionPage));
+            Routing.RegisterRoute(AppRoutes.GoogleCompleteRegistration, typeof(Pages.CompleteGoogleRegistrationPage));
+            Routing.RegisterRoute(AppRoutes.TermsAndPrivacy, typeof(Pages.TermsAndPrivacyPage));
 
             // Register the 12 shared placeholder detail routes (T00.15 P4).
             AppRoutes.RegisterAll();
@@ -103,6 +105,9 @@ namespace RoomToRentRadar
 
             // Register real ListingEditorPage (US08 / T08.1, SCR-LL-02)
             Routing.RegisterRoute(AppRoutes.ListingEditor, typeof(Pages.ListingEditorPage));
+
+            // Register real HouseRulesEditorPage (US11 / T11.2, SCR-LL-03)
+            Routing.RegisterRoute(AppRoutes.HouseRulesEditor, typeof(Pages.HouseRulesEditorPage));
 
             if (_appSession != null)
             {

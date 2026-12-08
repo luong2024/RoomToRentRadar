@@ -50,7 +50,9 @@ public class RegisterUserUseCaseTests
             FullName: "Nguyen Van Sinh Vien",
             Role: "Student",
             PhoneNumber: "0912345678",
-            StudentCode: "DTC225180");
+            StudentCode: "DTC225180",
+            AcceptedTerms: true,
+            TermsVersion: User.CurrentTermsVersion);
 
         var result = await _sut.ExecuteAsync(request);
 
@@ -61,6 +63,8 @@ public class RegisterUserUseCaseTests
             Assert.That(result.User.Email, Is.EqualTo("student@ictu.edu.vn"));
             Assert.That(result.User.Role, Is.EqualTo("Student"));
             Assert.That(result.User.IsVerified, Is.True);
+            Assert.That(result.User.TermsAcceptedAtUtc, Is.Not.Null);
+            Assert.That(result.User.TermsVersion, Is.EqualTo(User.CurrentTermsVersion));
         });
 
         _passwordHasher.Received(1).HashPassword("StrongPass123");
@@ -83,7 +87,9 @@ public class RegisterUserUseCaseTests
             Password: "StrongPass123",
             FullName: "Tran Thi Chu Tro",
             Role: "Landlord",
-            PhoneNumber: "0987654321");
+            PhoneNumber: "0987654321",
+            AcceptedTerms: true,
+            TermsVersion: User.CurrentTermsVersion);
 
         var result = await _sut.ExecuteAsync(request);
 
@@ -108,7 +114,9 @@ public class RegisterUserUseCaseTests
             Email: "EXISTING@ictu.edu.vn",
             Password: "StrongPass123",
             FullName: "Duplicate User",
-            Role: "Student");
+            Role: "Student",
+            AcceptedTerms: true,
+            TermsVersion: User.CurrentTermsVersion);
 
         await Assert.ThatAsync(
             async () => await _sut.ExecuteAsync(request),
@@ -154,11 +162,52 @@ public class RegisterUserUseCaseTests
             Password: "StrongPass123",
             FullName: "Landlord No Phone",
             Role: "Landlord",
-            PhoneNumber: null);
+            PhoneNumber: null,
+            AcceptedTerms: true,
+            TermsVersion: User.CurrentTermsVersion);
 
         await Assert.ThatAsync(
             async () => await _sut.ExecuteAsync(request),
             Throws.TypeOf<DomainValidationException>());
+    }
+
+    [Test]
+    public async Task ExecuteAsync_TermsNotAccepted_ThrowsDomainValidationExceptionWithoutSaving()
+    {
+        var request = new RegisterUserRequest(
+            Email: "student@ictu.edu.vn",
+            Password: "StrongPass123",
+            FullName: "Nguyen Van Sinh Vien",
+            Role: "Student",
+            AcceptedTerms: false,
+            TermsVersion: User.CurrentTermsVersion);
+
+        await Assert.ThatAsync(
+            async () => await _sut.ExecuteAsync(request),
+            Throws.TypeOf<DomainValidationException>());
+
+        await _userRepository.DidNotReceive().AddAsync(Arg.Any<User>(), Arg.Any<CancellationToken>());
+    }
+
+    [TestCase(null)]
+    [TestCase("")]
+    [TestCase("0.9")]
+    [TestCase("2.0")]
+    public async Task ExecuteAsync_UnsupportedTermsVersion_ThrowsDomainValidationExceptionWithoutSaving(string? version)
+    {
+        var request = new RegisterUserRequest(
+            Email: "student@ictu.edu.vn",
+            Password: "StrongPass123",
+            FullName: "Nguyen Van Sinh Vien",
+            Role: "Student",
+            AcceptedTerms: true,
+            TermsVersion: version);
+
+        await Assert.ThatAsync(
+            async () => await _sut.ExecuteAsync(request),
+            Throws.TypeOf<DomainValidationException>());
+
+        await _userRepository.DidNotReceive().AddAsync(Arg.Any<User>(), Arg.Any<CancellationToken>());
     }
 }
 

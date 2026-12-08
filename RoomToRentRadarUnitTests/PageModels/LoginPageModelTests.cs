@@ -8,6 +8,7 @@ using RoomToRentRadar.PageModels;
 using RoomToRentRadar.Ports.Contracts.Requests.Auth;
 using RoomToRentRadar.Ports.Contracts.Responses.Auth;
 using RoomToRentRadar.Resources.Strings;
+using RoomToRentRadar.Services.Auth.Core;
 using RoomToRentRadar.Services.Navigation.Core;
 
 namespace RoomToRentRadarUnitTests.PageModels;
@@ -117,27 +118,6 @@ public class LoginPageModelTests
         Assert.That(weakRef.IsAlive, Is.False, "LoginPageModel must not leak via LocalizedStrings.PropertyChanged.");
     }
 
-#if DEBUG
-    [Test]
-    public async Task LoginWithIctuSsoAsync_WhenApiReturnsInvalidToken_MapsLocalizedSsoFailed()
-    {
-        LocalizedStrings.Instance.SetCulture(new CultureInfo("vi-VN"));
-        _authGateway.LoginWithIctuSsoAsync(Arg.Any<IctuSsoLoginRequest>(), Arg.Any<CancellationToken>())
-            .ThrowsAsync(new ApiException("Invalid SSO token", HttpStatusCode.Unauthorized, "INVALID_TOKEN"));
-
-        var sut = new LoginPageModel(_authGateway, _sessionStore, _navigation);
-
-        await sut.LoginWithIctuSsoCommand.ExecuteAsync(null);
-
-        Assert.Multiple(() =>
-        {
-            Assert.That(sut.HasGeneralError, Is.True);
-            Assert.That(sut.GeneralError, Is.EqualTo(AppResources.GetString("Auth_SsoFailed", new CultureInfo("vi-VN"))));
-            Assert.That(sut.IsBusy, Is.False);
-        });
-    }
-#endif
-
     [Test]
     public async Task LoginAsync_WhenApiReturnsUnauthorizedWithoutMappedCode_MapsLocalizedSignInFailed()
     {
@@ -156,6 +136,139 @@ public class LoginPageModelTests
         {
             Assert.That(sut.HasGeneralError, Is.True);
             Assert.That(sut.GeneralError, Is.EqualTo(AppResources.GetString("Auth_SignInFailed", new CultureInfo("en-US"))));
+        });
+    }
+
+    [Test]
+    public async Task LoginWithGoogleAsync_CancelledByUser_ReturnsSilentlyWithoutError()
+    {
+        var googleClient = Substitute.For<IGoogleAuthClient>();
+        googleClient.IsConfigured.Returns(true);
+        googleClient.SignInAsync(Arg.Any<CancellationToken>()).Returns(GoogleAuthClientResult.Cancelled());
+
+        var sut = new LoginPageModel(
+            _authGateway,
+            _sessionStore,
+            _navigation,
+            googleAuthClient: googleClient,
+            googlePendingRegistrationStore: new GooglePendingRegistrationStore());
+
+        await sut.LoginWithGoogleCommand.ExecuteAsync(null);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(sut.HasGeneralError, Is.False);
+            Assert.That(sut.GeneralError, Is.Empty);
+            Assert.That(sut.IsBusy, Is.False);
+        });
+        await _authGateway.DidNotReceiveWithAnyArgs().LoginWithGoogleAsync(default!);
+    }
+
+    [Test]
+    public async Task LoginWithGoogleAsync_NewUserRequiresRegistration_StoresPendingContextAndNavigates()
+    {
+        var googleClient = Substitute.For<IGoogleAuthClient>();
+        googleClient.IsConfigured.Returns(true);
+        googleClient.SignInAsync(Arg.Any<CancellationToken>()).Returns(GoogleAuthClientResult.Succeeded("google-id-token-1"));
+
+        var pendingStore = new GooglePendingRegistrationStore();
+        var pending = new GooglePendingRegistrationDto("new@gmail.com", "New User", false, null);
+        _authGateway.LoginWithGoogleAsync(Arg.Any<GoogleLoginRequest>(), Arg.Any<CancellationToken>())
+            .Returns(new GoogleLoginResultDto(RequiresRegistration: true, Tokens: null, PendingRegistration: pending));
+
+        var sut = new LoginPageModel(
+            _authGateway,
+            _sessionStore,
+            _navigation,
+            googleAuthClient: googleClient,
+            googlePendingRegistrationStore: pendingStore);
+
+        await sut.LoginWithGoogleCommand.ExecuteAsync(null);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(pendingStore.Current, Is.Not.Null);
+            Assert.That(pendingStore.Current!.IdToken, Is.EqualTo("google-id-token-1"));
+            Assert.That(pendingStore.Current.PendingRegistration.Email, Is.EqualTo("new@gmail.com"));
+            Assert.That(sut.HasGeneralError, Is.False);
+        });
+        await _navigation.Received(1).GoToAsync(AppRoutes.GoogleCompleteRegistration);
+    }
+
+    [Test]
+    public async Task LoginWithGoogleAsync_ExistingUser_SavesSessionAndCompletesSignIn()
+    {
+        var googleClient = Substitute.For<IGoogleAuthClient>();
+        googleClient.IsConfigured.Returns(true);
+        googleClient.SignInAsync(Arg.Any<CancellationToken>()).Returns(GoogleAuthClientResult.Succeeded("google-id-token-2"));
+
+        var tokens = new AuthTokensDto(
+            "access-g",
+            "refresh-g",
+            DateTime.UtcNow.AddMinutes(30),
+            DateTime.UtcNow.AddDays(7),
+            new UserProfileDto("u-g", "user@gmail.com", "User G", "Student", "Google", null, null, true, DateTime.UtcNow));
+
+        _authGateway.LoginWithGoogleAsync(Arg.Any<GoogleLoginRequest>(), Arg.Any<CancellationToken>())
+            .Returns(new GoogleLoginResultDto(RequiresRegistration: false, Tokens: tokens, PendingRegistration: null));
+        _sessionStore.SaveSessionAsync(tokens).Returns(true);
+
+        var sut = new LoginPageModel(
+            _authGateway,
+            _sessionStore,
+            _navigation,
+            googleAuthClient: googleClient,
+            googlePendingRegistrationStore: new GooglePendingRegistrationStore());
+
+        await sut.LoginWithGoogleCommand.ExecuteAsync(null);
+
+        await _sessionStore.Received(1).SaveSessionAsync(tokens);
+        await _navigation.Received(1).CompleteSignInAsync();
+        Assert.That(sut.HasGeneralError, Is.False);
+    }
+
+    [Test]
+    public async Task LoginWithGoogleAsync_AdminForbiddenRole_ShowsLocalizedAdminBlockedMessage()
+    {
+        LocalizedStrings.Instance.SetCulture(new CultureInfo("vi-VN"));
+        var googleClient = Substitute.For<IGoogleAuthClient>();
+        googleClient.IsConfigured.Returns(true);
+        googleClient.SignInAsync(Arg.Any<CancellationToken>()).Returns(GoogleAuthClientResult.Succeeded("admin-google-token"));
+
+        _authGateway.LoginWithGoogleAsync(Arg.Any<GoogleLoginRequest>(), Arg.Any<CancellationToken>())
+            .ThrowsAsync(new ApiException("Admin blocked", HttpStatusCode.Forbidden, "FORBIDDEN_ROLE"));
+
+        var sut = new LoginPageModel(
+            _authGateway,
+            _sessionStore,
+            _navigation,
+            googleAuthClient: googleClient,
+            googlePendingRegistrationStore: new GooglePendingRegistrationStore());
+
+        await sut.LoginWithGoogleCommand.ExecuteAsync(null);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(sut.HasGeneralError, Is.True);
+            Assert.That(sut.GeneralError, Is.EqualTo(AppResources.GetString("Auth_GoogleAdminBlocked", new CultureInfo("vi-VN"))));
+        });
+    }
+
+    [Test]
+    public void CultureChange_UpdatesLocalizedLoginLabels()
+    {
+        var sut = new LoginPageModel(_authGateway, _sessionStore, _navigation);
+        Assert.That(sut.SignInTitleText, Is.EqualTo("Sign In"));
+        Assert.That(sut.EmailLabelText, Is.EqualTo("Email Address *"));
+
+        LocalizedStrings.Instance.SetCulture(new CultureInfo("vi-VN"));
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(sut.SignInTitleText, Is.EqualTo("Đăng nhập"));
+            Assert.That(sut.EmailLabelText, Is.EqualTo("Địa chỉ email *"));
+            Assert.That(sut.PasswordLabelText, Is.EqualTo("Mật khẩu *"));
+            Assert.That(sut.SignInButtonText, Is.EqualTo("Đăng nhập"));
         });
     }
 }

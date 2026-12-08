@@ -13,9 +13,9 @@
     <Grid RowDefinitions="Auto, *">
         <!-- Header Bar -->
         <common:PageHeaderBar Grid.Row="0"
-                               Title="Choose Your Role"
-                               CanGoBack="True"
-                               BackCommand="{Binding NavigateToLoginCommand}" />
+                              Title="{Binding HeaderTitleText}"
+                              CanGoBack="True"
+                              BackCommand="{Binding NavigateToLoginCommand}" />
 
         <!-- Main Scroll Area -->
         <ScrollView Grid.Row="1" Padding="{StaticResource ScreenMargin}">
@@ -23,14 +23,17 @@
 
                 <!-- Header Title & Subtitle -->
                 <VerticalStackLayout Spacing="8" Margin="0,12,0,0">
-                    <Label Text="How would you like to join?"
+                    <Label Text="{Binding TitleText}"
                            Style="{StaticResource TextH1}"
-                           HorizontalTextAlignment="Center" />
-
-                    <Label Text="Select your role to personalize your experience and search tools."
-                           Style="{StaticResource TextBodyMedium}"
                            HorizontalTextAlignment="Center"
-                           MaximumWidthRequest="500" />
+                           LineBreakMode="WordWrap" />
+
+                    <Label Text="{Binding SubtitleText}"
+                           Style="{StaticResource TextBodyMedium}"
+                           TextColor="{AppThemeBinding Light={StaticResource TextSecondaryLight}, Dark={StaticResource TextSecondaryDark}}"
+                           HorizontalTextAlignment="Center"
+                           MaximumWidthRequest="500"
+                           LineBreakMode="WordWrap" />
                 </VerticalStackLayout>
 
                 <!-- Responsive 2-Card Layout (Stacked on Mobile, 2 Columns on Desktop/Tablet) -->
@@ -51,14 +54,16 @@
                             Stroke="{AppThemeBinding Light={StaticResource BorderSubtleLight}, Dark={StaticResource BorderSubtleDark}}"
                             BackgroundColor="{AppThemeBinding Light={StaticResource SurfaceCardLight}, Dark={StaticResource SurfaceCardDark}}"
                             Padding="20"
-                            Shadow="{StaticResource Elevation2Shadow}">
+                            Shadow="{StaticResource Elevation2Shadow}"
+                            SemanticProperties.Description="{Binding StudentTitleText}">
                         <Border.GestureRecognizers>
                             <TapGestureRecognizer Command="{Binding SelectStudentCommand}" />
                         </Border.GestureRecognizers>
                         <Border.Triggers>
                             <DataTrigger TargetType="Border" Binding="{Binding IsStudentSelected}" Value="True">
-                                <Setter Property="Stroke" Value="{StaticResource ActionAccentLight}" />
+                                <Setter Property="Stroke" Value="{AppThemeBinding Light={StaticResource ActionPrimaryLight}, Dark={StaticResource ActionAccentDark}}" />
                                 <Setter Property="StrokeThickness" Value="2.5" />
+                                <Setter Property="BackgroundColor" Value="{AppThemeBinding Light={StaticResource SurfaceSelectedLight}, Dark={StaticResource SurfaceSelectedDark}}" />
                             </DataTrigger>
                         </Border.Triggers>
 
@@ -69,40 +74,46 @@
                                     <Image.Source>
                                         <FontImageSource Glyph="{x:Static fonts:FluentUI.hat_graduation_24_regular}"
                                                          FontFamily="{x:Static fonts:FluentUI.FontFamily}"
-                                                         Color="{StaticResource ActionAccentLight}"
+                                                         Color="{AppThemeBinding Light={StaticResource ActionPrimaryLight}, Dark={StaticResource ActionAccentDark}}"
                                                          Size="32" />
                                     </Image.Source>
                                 </Image>
-                                <common:RadaBadge Grid.Column="1" Type="Custom" BadgeColor="{StaticResource ActionAccentLight}" BadgeTextColor="{StaticResource ActionPrimaryLight}" Text="100% Free" />
+                                <common:RadaBadge Grid.Column="1"
+                                                  Type="Custom"
+                                                  BadgeColor="{StaticResource ActionAccentLight}"
+                                                  BadgeTextColor="{StaticResource ActionPrimaryLight}"
+                                                  Text="{Binding StudentBadgeText}" />
                             </Grid>
 
                             <!-- Role Title -->
-                            <Label Text="Student / Tenant"
+                            <Label Text="{Binding StudentTitleText}"
                                    Style="{StaticResource TextH2}" />
 
-                            <Label Text="For ICTU students and renters looking for verified rooms near campus."
-                                   Style="{StaticResource TextBodyMedium}" />
+                            <Label Text="{Binding StudentDescText}"
+                                   Style="{StaticResource TextBodyMedium}"
+                                   TextColor="{AppThemeBinding Light={StaticResource TextSecondaryLight}, Dark={StaticResource TextSecondaryDark}}"
+                                   LineBreakMode="WordWrap" />
 
                             <BoxView HeightRequest="1" Color="{AppThemeBinding Light={StaticResource BorderSubtleLight}, Dark={StaticResource BorderSubtleDark}}" />
 
                             <!-- Features List -->
                             <VerticalStackLayout Spacing="8">
-                                <HorizontalStackLayout Spacing="8">
-                                    <Label Text="{x:Static fonts:FluentUI.checkmark_16_regular}" FontFamily="{x:Static fonts:FluentUI.FontFamily}" TextColor="{StaticResource ActionAccentLight}" FontSize="14" VerticalTextAlignment="Center" />
-                                    <Label Text="Search verified rooms near ICTU campus" Style="{StaticResource TextCaption}" VerticalTextAlignment="Center" />
-                                </HorizontalStackLayout>
-                                <HorizontalStackLayout Spacing="8">
-                                    <Label Text="{x:Static fonts:FluentUI.checkmark_16_regular}" FontFamily="{x:Static fonts:FluentUI.FontFamily}" TextColor="{StaticResource ActionAccentLight}" FontSize="14" VerticalTextAlignment="Center" />
-                                    <Label Text="Explore listings with 360° virtual tours" Style="{StaticResource TextCaption}" VerticalTextAlignment="Center" />
-                                </HorizontalStackLayout>
-                                <HorizontalStackLayout Spacing="8">
-                                    <Label Text="{x:Static fonts:FluentUI.checkmark_16_regular}" FontFamily="{x:Static fonts:FluentUI.FontFamily}" TextColor="{StaticResource ActionAccentLight}" FontSize="14" VerticalTextAlignment="Center" />
-                                    <Label Text="Compare up to 3 rooms side-by-side" Style="{StaticResource TextCaption}" VerticalTextAlignment="Center" />
-                                </HorizontalStackLayout>
-                                <HorizontalStackLayout Spacing="8">
-                                    <Label Text="{x:Static fonts:FluentUI.checkmark_16_regular}" FontFamily="{x:Static fonts:FluentUI.FontFamily}" TextColor="{StaticResource ActionAccentLight}" FontSize="14" VerticalTextAlignment="Center" />
-                                    <Label Text="1-Click sign in with your ICTU Google SSO" Style="{StaticResource TextCaption}" VerticalTextAlignment="Center" />
-                                </HorizontalStackLayout>
+                                <Grid ColumnDefinitions="Auto, *" ColumnSpacing="8">
+                                    <Label Grid.Column="0" Text="{x:Static fonts:FluentUI.checkmark_16_regular}" FontFamily="{x:Static fonts:FluentUI.FontFamily}" TextColor="{AppThemeBinding Light={StaticResource ActionPrimaryLight}, Dark={StaticResource ActionAccentDark}}" FontSize="14" VerticalTextAlignment="Center" />
+                                    <Label Grid.Column="1" Text="{Binding StudentFeat1Text}" Style="{StaticResource TextCaption}" LineBreakMode="WordWrap" VerticalTextAlignment="Center" />
+                                </Grid>
+                                <Grid ColumnDefinitions="Auto, *" ColumnSpacing="8">
+                                    <Label Grid.Column="0" Text="{x:Static fonts:FluentUI.checkmark_16_regular}" FontFamily="{x:Static fonts:FluentUI.FontFamily}" TextColor="{AppThemeBinding Light={StaticResource ActionPrimaryLight}, Dark={StaticResource ActionAccentDark}}" FontSize="14" VerticalTextAlignment="Center" />
+                                    <Label Grid.Column="1" Text="{Binding StudentFeat2Text}" Style="{StaticResource TextCaption}" LineBreakMode="WordWrap" VerticalTextAlignment="Center" />
+                                </Grid>
+                                <Grid ColumnDefinitions="Auto, *" ColumnSpacing="8">
+                                    <Label Grid.Column="0" Text="{x:Static fonts:FluentUI.checkmark_16_regular}" FontFamily="{x:Static fonts:FluentUI.FontFamily}" TextColor="{AppThemeBinding Light={StaticResource ActionPrimaryLight}, Dark={StaticResource ActionAccentDark}}" FontSize="14" VerticalTextAlignment="Center" />
+                                    <Label Grid.Column="1" Text="{Binding StudentFeat3Text}" Style="{StaticResource TextCaption}" LineBreakMode="WordWrap" VerticalTextAlignment="Center" />
+                                </Grid>
+                                <Grid ColumnDefinitions="Auto, *" ColumnSpacing="8">
+                                    <Label Grid.Column="0" Text="{x:Static fonts:FluentUI.checkmark_16_regular}" FontFamily="{x:Static fonts:FluentUI.FontFamily}" TextColor="{AppThemeBinding Light={StaticResource ActionPrimaryLight}, Dark={StaticResource ActionAccentDark}}" FontSize="14" VerticalTextAlignment="Center" />
+                                    <Label Grid.Column="1" Text="{Binding StudentFeat4Text}" Style="{StaticResource TextCaption}" LineBreakMode="WordWrap" VerticalTextAlignment="Center" />
+                                </Grid>
                             </VerticalStackLayout>
                         </VerticalStackLayout>
                     </Border>
@@ -115,14 +126,16 @@
                             Stroke="{AppThemeBinding Light={StaticResource BorderSubtleLight}, Dark={StaticResource BorderSubtleDark}}"
                             BackgroundColor="{AppThemeBinding Light={StaticResource SurfaceCardLight}, Dark={StaticResource SurfaceCardDark}}"
                             Padding="20"
-                            Shadow="{StaticResource Elevation2Shadow}">
+                            Shadow="{StaticResource Elevation2Shadow}"
+                            SemanticProperties.Description="{Binding LandlordTitleText}">
                         <Border.GestureRecognizers>
                             <TapGestureRecognizer Command="{Binding SelectLandlordCommand}" />
                         </Border.GestureRecognizers>
                         <Border.Triggers>
                             <DataTrigger TargetType="Border" Binding="{Binding IsLandlordSelected}" Value="True">
-                                <Setter Property="Stroke" Value="{StaticResource ActionPrimaryLight}" />
+                                <Setter Property="Stroke" Value="{AppThemeBinding Light={StaticResource ActionPrimaryLight}, Dark={StaticResource ActionAccentDark}}" />
                                 <Setter Property="StrokeThickness" Value="2.5" />
+                                <Setter Property="BackgroundColor" Value="{AppThemeBinding Light={StaticResource SurfaceSelectedLight}, Dark={StaticResource SurfaceSelectedDark}}" />
                             </DataTrigger>
                         </Border.Triggers>
 
@@ -133,40 +146,46 @@
                                     <Image.Source>
                                         <FontImageSource Glyph="{x:Static fonts:FluentUI.building_home_24_regular}"
                                                          FontFamily="{x:Static fonts:FluentUI.FontFamily}"
-                                                         Color="{StaticResource ActionPrimaryLight}"
+                                                         Color="{AppThemeBinding Light={StaticResource ActionPrimaryLight}, Dark={StaticResource ActionAccentDark}}"
                                                          Size="32" />
                                     </Image.Source>
                                 </Image>
-                                <common:RadaBadge Grid.Column="1" Type="Custom" BadgeColor="{StaticResource ActionPrimaryLight}" BadgeTextColor="{StaticResource White}" Text="Fast Posting" />
+                                <common:RadaBadge Grid.Column="1"
+                                                  Type="Custom"
+                                                  BadgeColor="{StaticResource ActionPrimaryLight}"
+                                                  BadgeTextColor="{StaticResource White}"
+                                                  Text="{Binding LandlordBadgeText}" />
                             </Grid>
 
                             <!-- Role Title -->
-                            <Label Text="Landlord / Owner"
+                            <Label Text="{Binding LandlordTitleText}"
                                    Style="{StaticResource TextH2}" />
 
-                            <Label Text="For landlords and property owners wanting to reach ICTU students directly."
-                                   Style="{StaticResource TextBodyMedium}" />
+                            <Label Text="{Binding LandlordDescText}"
+                                   Style="{StaticResource TextBodyMedium}"
+                                   TextColor="{AppThemeBinding Light={StaticResource TextSecondaryLight}, Dark={StaticResource TextSecondaryDark}}"
+                                   LineBreakMode="WordWrap" />
 
                             <BoxView HeightRequest="1" Color="{AppThemeBinding Light={StaticResource BorderSubtleLight}, Dark={StaticResource BorderSubtleDark}}" />
 
                             <!-- Features List -->
                             <VerticalStackLayout Spacing="8">
-                                <HorizontalStackLayout Spacing="8">
-                                    <Label Text="{x:Static fonts:FluentUI.checkmark_16_regular}" FontFamily="{x:Static fonts:FluentUI.FontFamily}" TextColor="{StaticResource ActionPrimaryLight}" FontSize="14" VerticalTextAlignment="Center" />
-                                    <Label Text="Publish room listings with 360° photos" Style="{StaticResource TextCaption}" VerticalTextAlignment="Center" />
-                                </HorizontalStackLayout>
-                                <HorizontalStackLayout Spacing="8">
-                                    <Label Text="{x:Static fonts:FluentUI.checkmark_16_regular}" FontFamily="{x:Static fonts:FluentUI.FontFamily}" TextColor="{StaticResource ActionPrimaryLight}" FontSize="14" VerticalTextAlignment="Center" />
-                                    <Label Text="Manage room availability and vacancies" Style="{StaticResource TextCaption}" VerticalTextAlignment="Center" />
-                                </HorizontalStackLayout>
-                                <HorizontalStackLayout Spacing="8">
-                                    <Label Text="{x:Static fonts:FluentUI.checkmark_16_regular}" FontFamily="{x:Static fonts:FluentUI.FontFamily}" TextColor="{StaticResource ActionPrimaryLight}" FontSize="14" VerticalTextAlignment="Center" />
-                                    <Label Text="Direct connection with verified students" Style="{StaticResource TextCaption}" VerticalTextAlignment="Center" />
-                                </HorizontalStackLayout>
-                                <HorizontalStackLayout Spacing="8">
-                                    <Label Text="{x:Static fonts:FluentUI.checkmark_16_regular}" FontFamily="{x:Static fonts:FluentUI.FontFamily}" TextColor="{StaticResource ActionPrimaryLight}" FontSize="14" VerticalTextAlignment="Center" />
-                                    <Label Text="'Verified' trust badge for published rooms" Style="{StaticResource TextCaption}" VerticalTextAlignment="Center" />
-                                </HorizontalStackLayout>
+                                <Grid ColumnDefinitions="Auto, *" ColumnSpacing="8">
+                                    <Label Grid.Column="0" Text="{x:Static fonts:FluentUI.checkmark_16_regular}" FontFamily="{x:Static fonts:FluentUI.FontFamily}" TextColor="{AppThemeBinding Light={StaticResource ActionPrimaryLight}, Dark={StaticResource ActionAccentDark}}" FontSize="14" VerticalTextAlignment="Center" />
+                                    <Label Grid.Column="1" Text="{Binding LandlordFeat1Text}" Style="{StaticResource TextCaption}" LineBreakMode="WordWrap" VerticalTextAlignment="Center" />
+                                </Grid>
+                                <Grid ColumnDefinitions="Auto, *" ColumnSpacing="8">
+                                    <Label Grid.Column="0" Text="{x:Static fonts:FluentUI.checkmark_16_regular}" FontFamily="{x:Static fonts:FluentUI.FontFamily}" TextColor="{AppThemeBinding Light={StaticResource ActionPrimaryLight}, Dark={StaticResource ActionAccentDark}}" FontSize="14" VerticalTextAlignment="Center" />
+                                    <Label Grid.Column="1" Text="{Binding LandlordFeat2Text}" Style="{StaticResource TextCaption}" LineBreakMode="WordWrap" VerticalTextAlignment="Center" />
+                                </Grid>
+                                <Grid ColumnDefinitions="Auto, *" ColumnSpacing="8">
+                                    <Label Grid.Column="0" Text="{x:Static fonts:FluentUI.checkmark_16_regular}" FontFamily="{x:Static fonts:FluentUI.FontFamily}" TextColor="{AppThemeBinding Light={StaticResource ActionPrimaryLight}, Dark={StaticResource ActionAccentDark}}" FontSize="14" VerticalTextAlignment="Center" />
+                                    <Label Grid.Column="1" Text="{Binding LandlordFeat3Text}" Style="{StaticResource TextCaption}" LineBreakMode="WordWrap" VerticalTextAlignment="Center" />
+                                </Grid>
+                                <Grid ColumnDefinitions="Auto, *" ColumnSpacing="8">
+                                    <Label Grid.Column="0" Text="{x:Static fonts:FluentUI.checkmark_16_regular}" FontFamily="{x:Static fonts:FluentUI.FontFamily}" TextColor="{AppThemeBinding Light={StaticResource ActionPrimaryLight}, Dark={StaticResource ActionAccentDark}}" FontSize="14" VerticalTextAlignment="Center" />
+                                    <Label Grid.Column="1" Text="{Binding LandlordFeat4Text}" Style="{StaticResource TextCaption}" LineBreakMode="WordWrap" VerticalTextAlignment="Center" />
+                                </Grid>
                             </VerticalStackLayout>
                         </VerticalStackLayout>
                     </Border>
@@ -174,15 +193,17 @@
 
                 <!-- Actions CTA -->
                 <VerticalStackLayout Spacing="12" Margin="0,16,0,24">
-                    <common:RadaButton Text="Continue with selected role"
+                    <common:RadaButton Text="{Binding ContinueText}"
                                        Variant="Primary"
                                        Command="{Binding ContinueCommand}"
                                        ButtonHeight="48"
                                        HorizontalOptions="Fill" />
 
-                    <Button Text="Already have an account? Sign in"
+                    <Button Text="{Binding SignInText}"
                             Style="{StaticResource GhostButton}"
                             Command="{Binding NavigateToLoginCommand}"
+                            MinimumHeightRequest="48"
+                            HeightRequest="48"
                             HorizontalOptions="Center" />
                 </VerticalStackLayout>
             </VerticalStackLayout>

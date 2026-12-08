@@ -8,6 +8,7 @@ using RoomToRentRadar.Client.Adapters.Caching;
 using RoomToRentRadar.Client.Adapters.Session;
 using RoomToRentRadar.DeviceAdapters;
 using RoomToRentRadar.Services;
+using RoomToRentRadar.Services.Auth.Core;
 using RoomToRentRadar.Services.Chat;
 using RoomToRentRadar.Services.Chat.Core;
 using RoomToRentRadar.Services.Compare.Core;
@@ -76,6 +77,11 @@ namespace RoomToRentRadar
                 sp.GetRequiredService<ICacheStore>()));
             builder.Services.AddSingleton<IAppSession, AppSession>();
             builder.Services.AddSingleton<INavigationService, NavigationService>();
+            // Google Sign-In (US13 / T13.6, ADR-005): out-of-git OAuth client config + WebAuthenticator PKCE + transient Step 1->2 store.
+            builder.Services.AddSingleton(_ => GoogleAuthOptionsFactory.Create());
+            builder.Services.AddSingleton<IGoogleAuthClient, MauiGoogleAuthClient>();
+            builder.Services.AddSingleton<IGooglePendingRegistrationStore, GooglePendingRegistrationStore>();
+            builder.Services.AddSingleton<ITermsAcceptanceCoordinator, TermsAcceptanceCoordinator>();
             builder.Services.AddSingleton<IDeviceActions, MauiDeviceActions>();
             builder.Services.AddSingleton<ISearchCriteriaStore, SearchCriteriaStore>();
             builder.Services.AddSingleton<ISavedSearchDraftStore, SavedSearchDraftStore>();

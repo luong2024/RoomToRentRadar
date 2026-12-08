@@ -3070,4 +3070,483 @@
   <data name="AdminReview_Load_Failed" xml:space="preserve">
     <value>Couldn't load this listing. Check your connection and try again.</value>
   </data>
+  <!-- My listings SCR-LL-01 (T08.6 / US08) -->
+  <data name="MyListings_Title" xml:space="preserve">
+    <value>My listings</value>
+  </data>
+  <data name="MyListings_PostListing" xml:space="preserve">
+    <value>+ Post listing</value>
+  </data>
+  <data name="MyListings_PostListingDescription" xml:space="preserve">
+    <value>Post a new room listing</value>
+  </data>
+  <data name="MyListings_Filter_All" xml:space="preserve">
+    <value>All</value>
+  </data>
+  <data name="MyListings_Status_Available" xml:space="preserve">
+    <value>Live</value>
+  </data>
+  <data name="MyListings_Status_PendingReview" xml:space="preserve">
+    <value>Pending review</value>
+  </data>
+  <data name="MyListings_Status_Rented" xml:space="preserve">
+    <value>Rented</value>
+  </data>
+  <data name="MyListings_Status_Rejected" xml:space="preserve">
+    <value>Rejected</value>
+  </data>
+  <data name="MyListings_Status_Unpublished" xml:space="preserve">
+    <value>Unpublished</value>
+  </data>
+  <data name="MyListings_Status_Suspended" xml:space="preserve">
+    <value>Suspended</value>
+  </data>
+  <data name="MyListings_NeedsReReview" xml:space="preserve">
+    <value>Changes under review</value>
+  </data>
+  <data name="MyListings_UpdatedFormat" xml:space="preserve">
+    <value>Updated {0}</value>
+  </data>
+  <data name="MyListings_StatusReasonFormat" xml:space="preserve">
+    <value>Reason: {0}</value>
+  </data>
+  <data name="MyListings_ChipFormat" xml:space="preserve">
+    <value>{0} ({1})</value>
+  </data>
+  <data name="MyListings_Card_DescriptionFormat" xml:space="preserve">
+    <value>{0}. {1}. {2}</value>
+  </data>
+  <data name="MyListings_EmptyAll_Title" xml:space="preserve">
+    <value>No listings yet</value>
+  </data>
+  <data name="MyListings_EmptyAll_MessageVerified" xml:space="preserve">
+    <value>Publish your first room to start receiving student enquiries.</value>
+  </data>
+  <data name="MyListings_EmptyAll_MessageUnverified" xml:space="preserve">
+    <value>You have no listings yet. Finish your contact details while your account is awaiting verification.</value>
+  </data>
+  <data name="MyListings_EmptyFiltered_Title" xml:space="preserve">
+    <value>No listings in this status</value>
+  </data>
+  <data name="MyListings_EmptyFiltered_Message" xml:space="preserve">
+    <value>Try another status filter or show all your listings.</value>
+  </data>
+  <data name="MyListings_ShowAll" xml:space="preserve">
+    <value>Show all listings</value>
+  </data>
+  <data name="MyListings_Pending_Title" xml:space="preserve">
+    <value>Your account is awaiting verification</value>
+  </data>
+  <data name="MyListings_Pending_Message" xml:space="preserve">
+    <value>You can check your contact details and prepare room photos now. Posting, republishing and resubmitting stay locked until an admin verifies your account.</value>
+  </data>
+  <data name="MyListings_CheckContactDetails" xml:space="preserve">
+    <value>Check my contact details</value>
+  </data>
+  <data name="MyListings_CachedProfileNotice" xml:space="preserve">
+    <value>Offline: showing your saved account information. Verification status may be out of date.</value>
+  </data>
+  <data name="MyListings_ProfileError_Message" xml:space="preserve">
+    <value>We could not load your account. Check your connection and try again.</value>
+  </data>
+  <data name="MyListings_Guest_Title" xml:space="preserve">
+    <value>Sign in to manage your listings</value>
+  </data>
+  <data name="MyListings_Guest_Message" xml:space="preserve">
+    <value>Sign in with your landlord account to view and manage your rooms.</value>
+  </data>
+  <data name="MyListings_Forbidden_Title" xml:space="preserve">
+    <value>Landlord account required</value>
+  </data>
+  <data name="MyListings_Forbidden_Message" xml:space="preserve">
+    <value>My listings is only available to landlord accounts.</value>
+  </data>
+  <data name="MyListings_Action_MarkRented" xml:space="preserve">
+    <value>Mark rented</value>
+  </data>
+  <data name="MyListings_Action_MarkAvailable" xml:space="preserve">
+    <value>Mark available</value>
+  </data>
+  <data name="MyListings_Action_Unpublish" xml:space="preserve">
+    <value>Unpublish</value>
+  </data>
+  <data name="MyListings_Action_Republish" xml:space="preserve">
+    <value>Republish</value>
+  </data>
+  <data name="MyListings_Action_Resubmit" xml:space="preserve">
+    <value>Resubmit</value>
+  </data>
+  <data name="MyListings_RequiresVerifiedHint" xml:space="preserve">
+    <value>Requires a verified account</value>
+  </data>
+  <data name="MyListings_FilterDescription" xml:space="preserve">
+    <value>Filter listings by status</value>
+  </data>
+  <data name="MyListings_Confirm" xml:space="preserve">
+    <value>Confirm</value>
+  </data>
+  <data name="MyListings_Confirm_MarkRented_Title" xml:space="preserve">
+    <value>Mark as rented?</value>
+  </data>
+  <data name="MyListings_Confirm_MarkRented_Message" xml:space="preserve">
+    <value>This room will no longer appear as available to students.</value>
+  </data>
+  <data name="MyListings_Confirm_MarkAvailable_Title" xml:space="preserve">
+    <value>Mark as available?</value>
+  </data>
+  <data name="MyListings_Confirm_MarkAvailable_Message" xml:space="preserve">
+    <value>Students will be able to see this room as available again.</value>
+  </data>
+  <data name="MyListings_Confirm_Unpublish_Title" xml:space="preserve">
+    <value>Unpublish this listing?</value>
+  </data>
+  <data name="MyListings_Confirm_Unpublish_Message" xml:space="preserve">
+    <value>The listing will be removed from the public room list until you republish it.</value>
+  </data>
+  <data name="MyListings_Confirm_Republish_Title" xml:space="preserve">
+    <value>Republish this listing?</value>
+  </data>
+  <data name="MyListings_Confirm_Republish_Message" xml:space="preserve">
+    <value>The listing will become available to students again.</value>
+  </data>
+  <data name="MyListings_Confirm_Resubmit_Title" xml:space="preserve">
+    <value>Resubmit for review?</value>
+  </data>
+  <data name="MyListings_Confirm_Resubmit_Message" xml:space="preserve">
+    <value>Your listing will be sent back to the moderation queue.</value>
+  </data>
+  <data name="MyListings_Confirm_ResubmitReasonFormat" xml:space="preserve">
+    <value>Reason from the reviewer: {0}</value>
+  </data>
+  <data name="HouseRulesEditor_Title" xml:space="preserve">
+    <value>House rules</value>
+  </data>
+  <data name="HouseRulesEditor_Back_Description" xml:space="preserve">
+    <value>Go back</value>
+  </data>
+  <data name="HouseRulesEditor_Subtitle" xml:space="preserve">
+    <value>Every save creates a new version so tenants can see up-to-date rules.</value>
+  </data>
+  <data name="HouseRulesEditor_QuietHours_Toggle" xml:space="preserve">
+    <value>Set quiet hours</value>
+  </data>
+  <data name="HouseRulesEditor_QuietHours_Start" xml:space="preserve">
+    <value>From</value>
+  </data>
+  <data name="HouseRulesEditor_QuietHours_End" xml:space="preserve">
+    <value>To</value>
+  </data>
+  <data name="HouseRulesEditor_Curfew_Toggle" xml:space="preserve">
+    <value>Set curfew</value>
+  </data>
+  <data name="HouseRulesEditor_Curfew_Time" xml:space="preserve">
+    <value>Gate closes at</value>
+  </data>
+  <data name="HouseRulesEditor_GuestPolicy_Title" xml:space="preserve">
+    <value>Guest policy</value>
+  </data>
+  <data name="HouseRulesEditor_GuestNote_Placeholder" xml:space="preserve">
+    <value>Optional note (max 200 characters)</value>
+  </data>
+  <data name="HouseRulesEditor_CookingPolicy_Title" xml:space="preserve">
+    <value>Cooking</value>
+  </data>
+  <data name="HouseRulesEditor_Parking_Available" xml:space="preserve">
+    <value>Parking available</value>
+  </data>
+  <data name="HouseRulesEditor_ParkingRules_Placeholder" xml:space="preserve">
+    <value>Parking details (max 300 characters)</value>
+  </data>
+  <data name="HouseRulesEditor_Pets_Allowed" xml:space="preserve">
+    <value>Pets allowed</value>
+  </data>
+  <data name="HouseRulesEditor_Smoking_Allowed" xml:space="preserve">
+    <value>Smoking allowed</value>
+  </data>
+  <data name="HouseRulesEditor_OtherRules_Title" xml:space="preserve">
+    <value>Other rules</value>
+  </data>
+  <data name="HouseRulesEditor_OtherRules_Placeholder" xml:space="preserve">
+    <value>Additional house rules (max 1,000 characters)</value>
+  </data>
+  <data name="HouseRulesEditor_Save" xml:space="preserve">
+    <value>Save new version</value>
+  </data>
+  <data name="HouseRulesEditor_SaveSuccessFormat" xml:space="preserve">
+    <value>Saved version v{0}.</value>
+  </data>
+  <data name="HouseRulesEditor_History_Title" xml:space="preserve">
+    <value>Version history</value>
+  </data>
+  <data name="HouseRulesEditor_History_Empty" xml:space="preserve">
+    <value>No saved versions yet. Saving creates version v1.</value>
+  </data>
+  <data name="HouseRulesEditor_Empty_Title" xml:space="preserve">
+    <value>No house rules yet</value>
+  </data>
+  <data name="HouseRulesEditor_Empty_Message" xml:space="preserve">
+    <value>Set the rules for this room and save to create version v1.</value>
+  </data>
+  <data name="HouseRulesEditor_Err_GuestPolicyInvalid" xml:space="preserve">
+    <value>Please select a valid guest policy.</value>
+  </data>
+  <data name="HouseRulesEditor_Err_CookingPolicyInvalid" xml:space="preserve">
+    <value>Please select a valid cooking policy.</value>
+  </data>
+  <data name="HouseRulesEditor_Err_GuestNoteTooLong" xml:space="preserve">
+    <value>Guest policy note must be at most 200 characters.</value>
+  </data>
+  <data name="HouseRulesEditor_Err_ParkingRulesTooLong" xml:space="preserve">
+    <value>Parking rules must be at most 300 characters.</value>
+  </data>
+  <data name="HouseRulesEditor_Err_OtherRulesTooLong" xml:space="preserve">
+    <value>Other rules must be at most 1,000 characters.</value>
+  </data>
+  <data name="HouseRulesEditor_Err_TimeInvalid" xml:space="preserve">
+    <value>Please choose a valid time.</value>
+  </data>
+  <data name="Error_INVALID_TIME_FORMAT" xml:space="preserve">
+    <value>Time must be in HH:mm format.</value>
+  </data>
+  <data name="Error_GUEST_POLICY_NOTE_TOO_LONG" xml:space="preserve">
+    <value>Guest policy note must be at most 200 characters.</value>
+  </data>
+  <data name="Error_PARKING_RULES_TOO_LONG" xml:space="preserve">
+    <value>Parking rules must be at most 300 characters.</value>
+  </data>
+  <data name="Error_OTHER_RULES_TOO_LONG" xml:space="preserve">
+    <value>Other rules must be at most 1,000 characters.</value>
+  </data>
+  <data name="Auth_ContinueWithGoogle" xml:space="preserve">
+    <value>Continue with Google</value>
+  </data>
+  <data name="Auth_OrSignInWithEmail" xml:space="preserve">
+    <value>or sign in with email</value>
+  </data>
+  <data name="Auth_GoogleNotConfigured" xml:space="preserve">
+    <value>Google sign-in is not configured on this device yet. Please sign in with email and password.</value>
+  </data>
+  <data name="Auth_GoogleSignInFailed" xml:space="preserve">
+    <value>Google sign-in failed. Please try again or sign in with email and password.</value>
+  </data>
+  <data name="Auth_GoogleAdminBlocked" xml:space="preserve">
+    <value>Administrator accounts must sign in with email and password.</value>
+  </data>
+  <data name="Auth_GoogleComplete_Title" xml:space="preserve">
+    <value>Complete Sign-Up</value>
+  </data>
+  <data name="Auth_GoogleComplete_Subtitle" xml:space="preserve">
+    <value>Confirm your details and choose how you will use RoomToRentRadar.</value>
+  </data>
+  <data name="Auth_GoogleComplete_VerifiedEmailLabel" xml:space="preserve">
+    <value>Verified Google account</value>
+  </data>
+  <data name="Auth_GoogleComplete_RoleLabel" xml:space="preserve">
+    <value>I am joining as *</value>
+  </data>
+  <data name="Auth_GoogleComplete_FullNameLabel" xml:space="preserve">
+    <value>Full Name *</value>
+  </data>
+  <data name="Auth_GoogleComplete_FullNamePlaceholder" xml:space="preserve">
+    <value>Enter your full name</value>
+  </data>
+  <data name="Auth_GoogleComplete_StudentCodeLabel" xml:space="preserve">
+    <value>Student ID (Optional)</value>
+  </data>
+  <data name="Auth_GoogleComplete_StudentCodePlaceholder" xml:space="preserve">
+    <value>e.g. DTC235210045</value>
+  </data>
+  <data name="Auth_GoogleComplete_PhoneLabel" xml:space="preserve">
+    <value>Phone Number *</value>
+  </data>
+  <data name="Auth_GoogleComplete_PhonePlaceholder" xml:space="preserve">
+    <value>0912345678 or +84912345678</value>
+  </data>
+  <data name="Auth_GoogleComplete_LandlordHint" xml:space="preserve">
+    <value>Landlord accounts are reviewed by an administrator (usually within 24 h) before publishing listings.</value>
+  </data>
+  <data name="Auth_GoogleComplete_Submit" xml:space="preserve">
+    <value>Complete Sign-Up</value>
+  </data>
+  <data name="Auth_GoogleComplete_Cancel" xml:space="preserve">
+    <value>Back to Sign In</value>
+  </data>
+  <data name="Auth_GoogleComplete_SessionExpired" xml:space="preserve">
+    <value>Your Google sign-in session expired. Please sign in with Google again.</value>
+  </data>
+  <data name="Auth_ShowPassword" xml:space="preserve">
+    <value>Show password</value>
+  </data>
+  <data name="Auth_HidePassword" xml:space="preserve">
+    <value>Hide password</value>
+  </data>
+
+  <!-- T13.8 Terms of Service & Privacy Policy (SCR-AUTH-03) -->
+  <data name="Common_Close" xml:space="preserve">
+    <value>Close</value>
+  </data>
+  <data name="Terms_Title" xml:space="preserve">
+    <value>Terms &amp; Privacy</value>
+  </data>
+  <data name="Terms_VersionBadge" xml:space="preserve">
+    <value>Version {0}</value>
+  </data>
+  <data name="Terms_EffectiveDate" xml:space="preserve">
+    <value>Effective December 2026 · RoomToRentRadar (ICTU Group 2)</value>
+  </data>
+  <data name="Terms_Intro" xml:space="preserve">
+    <value>By creating an account on RoomToRentRadar, you agree to the Terms of Service and Privacy Policy below.</value>
+  </data>
+  <data name="Terms_Tos_Heading" xml:space="preserve">
+    <value>1. Terms of Service</value>
+  </data>
+  <data name="Terms_Tos_Body" xml:space="preserve">
+    <value>• Account roles: Students may browse, save favourites, search on the map, compare rooms, report listings, and chat with landlords. Landlords must be verified by an administrator before publishing listings.&#10;• Listing accuracy: Landlords are responsible for truthful rent, deposit, utility fees, photos, location, and house rules. Fraudulent or misleading listings may be rejected or suspended.&#10;• Acceptable use: Users must not spam, harass, scrape data, or impersonate others. Administrators may suspend accounts or listings that violate platform rules.</value>
+  </data>
+  <data name="Terms_Privacy_Heading" xml:space="preserve">
+    <value>2. Privacy Policy</value>
+  </data>
+  <data name="Terms_Privacy_Body" xml:space="preserve">
+    <value>• Minimal data: We collect only what is needed to run the service (email, full name, role, optional student ID, landlord phone number, selected campus, language preference, and Terms acceptance record). We never collect national ID numbers or store GPS movement history.&#10;• Phone privacy: Landlord phone numbers are shown only to signed-in users. Chat messages are private to the two participants (and administrators only when investigating a report).&#10;• Security: Passwords are protected with PBKDF2-HMAC-SHA256. Authentication tokens are stored securely on your device and can be revoked when you sign out.</value>
+  </data>
+  <data name="Terms_Contact_Heading" xml:space="preserve">
+    <value>3. Support &amp; Updates</value>
+  </data>
+  <data name="Terms_Contact_Body" xml:space="preserve">
+    <value>RoomToRentRadar is developed by Group 2 (ICTU) for the student rental pilot in Thái Nguyên. If these terms are updated in a future version, you will be notified before continuing.</value>
+  </data>
+  <data name="Terms_AcceptAndContinue" xml:space="preserve">
+    <value>Accept &amp; Continue</value>
+  </data>
+  <data name="Auth_TermsPrefix" xml:space="preserve">
+    <value>I agree to the </value>
+  </data>
+  <data name="Auth_TermsLink" xml:space="preserve">
+    <value>Terms of Service &amp; Privacy Policy</value>
+  </data>
+  <data name="Auth_TermsCheckboxAccessibility" xml:space="preserve">
+    <value>Agree to Terms of Service and Privacy Policy</value>
+  </data>
+
+  <!-- T13.9 Auth UI Localization (SCR-AUTH-01, SCR-AUTH-02, RoleSelection) -->
+  <data name="Auth_Tagline" xml:space="preserve">
+    <value>Verified student rooms near ICTU and Thái Nguyên campuses</value>
+  </data>
+  <data name="Auth_SignIn_Title" xml:space="preserve">
+    <value>Sign In</value>
+  </data>
+  <data name="Auth_EmailLabel" xml:space="preserve">
+    <value>Email Address *</value>
+  </data>
+  <data name="Auth_EmailPlaceholder" xml:space="preserve">
+    <value>student@ictu.edu.vn or personal email</value>
+  </data>
+  <data name="Auth_PasswordLabel" xml:space="preserve">
+    <value>Password *</value>
+  </data>
+  <data name="Auth_PasswordPlaceholder" xml:space="preserve">
+    <value>Enter your password</value>
+  </data>
+  <data name="Auth_Register_Title" xml:space="preserve">
+    <value>Create Account</value>
+  </data>
+  <data name="Auth_Register_RoleLabel" xml:space="preserve">
+    <value>Role:</value>
+  </data>
+  <data name="Auth_Register_SwitchRole" xml:space="preserve">
+    <value>Switch role</value>
+  </data>
+  <data name="Auth_Register_FullNameLabel" xml:space="preserve">
+    <value>Full Name *</value>
+  </data>
+  <data name="Auth_Register_FullNamePlaceholder" xml:space="preserve">
+    <value>Nguyen Van A</value>
+  </data>
+  <data name="Auth_Register_EmailPlaceholder" xml:space="preserve">
+    <value>student@ictu.edu.vn</value>
+  </data>
+  <data name="Auth_Register_PasswordPlaceholder" xml:space="preserve">
+    <value>8–128 characters (upper, lower, digit)</value>
+  </data>
+  <data name="Auth_Register_ConfirmPasswordLabel" xml:space="preserve">
+    <value>Confirm Password *</value>
+  </data>
+  <data name="Auth_Register_ConfirmPasswordPlaceholder" xml:space="preserve">
+    <value>Re-enter your password</value>
+  </data>
+  <data name="Auth_Register_AlreadyHaveAccount" xml:space="preserve">
+    <value>Already have an account?</value>
+  </data>
+  <data name="Auth_Register_SignInLink" xml:space="preserve">
+    <value>Sign in</value>
+  </data>
+  <data name="Auth_PasswordRule_Length" xml:space="preserve">
+    <value>8–128 characters</value>
+  </data>
+  <data name="Auth_PasswordRule_Upper" xml:space="preserve">
+    <value>At least 1 uppercase letter</value>
+  </data>
+  <data name="Auth_PasswordRule_Lower" xml:space="preserve">
+    <value>At least 1 lowercase letter</value>
+  </data>
+  <data name="Auth_PasswordRule_Digit" xml:space="preserve">
+    <value>At least 1 number</value>
+  </data>
+  <data name="Auth_RoleSelect_Header" xml:space="preserve">
+    <value>Choose Your Role</value>
+  </data>
+  <data name="Auth_RoleSelect_Title" xml:space="preserve">
+    <value>How would you like to join?</value>
+  </data>
+  <data name="Auth_RoleSelect_Subtitle" xml:space="preserve">
+    <value>Select your role to personalize your experience and search tools.</value>
+  </data>
+  <data name="Auth_RoleSelect_StudentBadge" xml:space="preserve">
+    <value>100% Free</value>
+  </data>
+  <data name="Auth_RoleSelect_StudentTitle" xml:space="preserve">
+    <value>Student / Tenant</value>
+  </data>
+  <data name="Auth_RoleSelect_StudentDesc" xml:space="preserve">
+    <value>For ICTU students and renters looking for verified rooms near campus.</value>
+  </data>
+  <data name="Auth_RoleSelect_StudentFeat1" xml:space="preserve">
+    <value>Search verified rooms near ICTU campus</value>
+  </data>
+  <data name="Auth_RoleSelect_StudentFeat2" xml:space="preserve">
+    <value>Explore listings with 360° virtual tours</value>
+  </data>
+  <data name="Auth_RoleSelect_StudentFeat3" xml:space="preserve">
+    <value>Compare up to 3 rooms side-by-side</value>
+  </data>
+  <data name="Auth_RoleSelect_StudentFeat4" xml:space="preserve">
+    <value>Quick sign-in with your Google account</value>
+  </data>
+  <data name="Auth_RoleSelect_LandlordBadge" xml:space="preserve">
+    <value>Fast Posting</value>
+  </data>
+  <data name="Auth_RoleSelect_LandlordTitle" xml:space="preserve">
+    <value>Landlord / Owner</value>
+  </data>
+  <data name="Auth_RoleSelect_LandlordDesc" xml:space="preserve">
+    <value>For landlords and property owners wanting to reach ICTU students directly.</value>
+  </data>
+  <data name="Auth_RoleSelect_LandlordFeat1" xml:space="preserve">
+    <value>Publish room listings with 360° photos</value>
+  </data>
+  <data name="Auth_RoleSelect_LandlordFeat2" xml:space="preserve">
+    <value>Manage room availability and vacancies</value>
+  </data>
+  <data name="Auth_RoleSelect_LandlordFeat3" xml:space="preserve">
+    <value>Direct connection with verified students</value>
+  </data>
+  <data name="Auth_RoleSelect_LandlordFeat4" xml:space="preserve">
+    <value>'Verified' trust badge for published rooms</value>
+  </data>
+  <data name="Auth_RoleSelect_Continue" xml:space="preserve">
+    <value>Continue with selected role</value>
+  </data>
+  <data name="Auth_RoleSelect_SignIn" xml:space="preserve">
+    <value>Already have an account? Sign in</value>
+  </data>
 </root>

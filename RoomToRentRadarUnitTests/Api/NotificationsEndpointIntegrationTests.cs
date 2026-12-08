@@ -51,7 +51,7 @@ public class NotificationsEndpointIntegrationTests
     {
         var response = await _client.PostAsJsonAsync(
             "/api/auth/register",
-            new RegisterUserRequest(email, "StrongPass123", "Student User", "Student", null, "DTC225181"));
+            new RegisterUserRequest(email, "StrongPass123", "Student User", "Student", null, "DTC225181", AcceptedTerms: true, TermsVersion: "1.0"));
         Assert.That(response.StatusCode, Is.EqualTo(HttpStatusCode.Created));
 
         using var body = JsonDocument.Parse(await response.Content.ReadAsStringAsync());

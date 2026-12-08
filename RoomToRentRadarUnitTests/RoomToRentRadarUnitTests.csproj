@@ -55,9 +55,13 @@
     <Compile Include="..\RoomToRentRadar\Pages\Controls\Gallery\Models\GalleryPhotoItem.cs" Link="Pages\Controls\Gallery\Models\GalleryPhotoItem.cs" />
     <Compile Include="..\RoomToRentRadar\PageModels\ReportListingPageModel.cs" Link="PageModels\ReportListingPageModel.cs" />
     <Compile Include="..\RoomToRentRadar\PageModels\AdminReportDetailPageModel.cs" Link="PageModels\AdminReportDetailPageModel.cs" />
+    <Compile Include="..\RoomToRentRadar\Services\Auth\Core\*.cs" Link="Services\Auth\Core\%(Filename)%(Extension)" />
     <Compile Include="..\RoomToRentRadar\PageModels\AccountPageModel.cs" Link="PageModels\AccountPageModel.cs" />
+    <Compile Include="..\RoomToRentRadar\PageModels\CompleteGoogleRegistrationPageModel.cs" Link="PageModels\CompleteGoogleRegistrationPageModel.cs" />
     <Compile Include="..\RoomToRentRadar\PageModels\LoginPageModel.cs" Link="PageModels\LoginPageModel.cs" />
     <Compile Include="..\RoomToRentRadar\PageModels\RegisterPageModel.cs" Link="PageModels\RegisterPageModel.cs" />
+    <Compile Include="..\RoomToRentRadar\PageModels\RoleSelectionPageModel.cs" Link="PageModels\RoleSelectionPageModel.cs" />
+    <Compile Include="..\RoomToRentRadar\PageModels\TermsAndPrivacyPageModel.cs" Link="PageModels\TermsAndPrivacyPageModel.cs" />
     <Compile Include="..\RoomToRentRadar\Resources\Strings\AppResources.cs" Link="Resources\Strings\AppResources.cs" />
     <Compile Include="..\RoomToRentRadar\Resources\Strings\LocalizedStrings.cs" Link="Resources\Strings\LocalizedStrings.cs" />
     <Compile Include="..\RoomToRentRadar\Services\Navigation\Core\*.cs" Link="Services\Navigation\Core\%(Filename)%(Extension)" />
@@ -74,10 +78,12 @@
     <Compile Include="..\RoomToRentRadar\PageModels\DirectionsPageModel.cs" Link="PageModels\DirectionsPageModel.cs" />
     <Compile Include="..\RoomToRentRadar\PageModels\ComparePageModel.cs" Link="PageModels\ComparePageModel.cs" />
     <Compile Include="..\RoomToRentRadar\PageModels\ListingEditorPageModel.cs" Link="PageModels\ListingEditorPageModel.cs" />
+    <Compile Include="..\RoomToRentRadar\PageModels\HouseRulesEditorPageModel.cs" Link="PageModels\HouseRulesEditorPageModel.cs" />
     <Compile Include="..\RoomToRentRadar\Services\Moderation\Core\*.cs" Link="Services\Moderation\Core\%(Filename)%(Extension)" />
     <Compile Include="..\RoomToRentRadar\PageModels\ModerationPageModel.cs" Link="PageModels\ModerationPageModel.cs" />
     <Compile Include="..\RoomToRentRadar\PageModels\ReviewListingPageModel.cs" Link="PageModels\ReviewListingPageModel.cs" />
     <Compile Include="..\RoomToRentRadar\PageModels\SavedPageModel.cs" Link="PageModels\SavedPageModel.cs" />
+    <Compile Include="..\RoomToRentRadar\PageModels\MyListingsPageModel.cs" Link="PageModels\MyListingsPageModel.cs" />
     <Compile Include="..\RoomToRentRadar\Pages\Controls\Cards\Models\*.cs" Link="Pages\Controls\Cards\Models\%(Filename)%(Extension)" />
     <EmbeddedResource Include="..\RoomToRentRadar\Resources\Strings\AppResources.resx" Link="Resources\Strings\AppResources.resx">
       <LogicalName>RoomToRentRadar.Resources.Strings.AppResources.resources</LogicalName>

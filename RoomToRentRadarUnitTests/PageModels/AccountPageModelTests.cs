@@ -7,6 +7,7 @@ using RoomToRentRadar.PageModels;
 using RoomToRentRadar.Ports.Contracts.Requests.Auth;
 using RoomToRentRadar.Ports.Contracts.Responses.Auth;
 using RoomToRentRadar.Ports.Contracts.Responses.Campuses;
+using RoomToRentRadar.Services.Auth.Core;
 using RoomToRentRadar.Services.Navigation.Core;
 using RoomToRentRadar.Services.Notifications.Core;
 
@@ -41,7 +42,7 @@ public class AccountPageModelTests
             Email: "student@ictu.edu.vn",
             FullName: "Lê Minh",
             Role: "Student",
-            AuthProvider: "IctuSso",
+            AuthProvider: "Google",
             PhoneNumber: null,
             StudentCode: "DTC123456",
             IsVerified: true,
@@ -62,7 +63,7 @@ public class AccountPageModelTests
         Assert.That(model.DisplayName, Is.EqualTo("Lê Minh"));
         Assert.That(model.Email, Is.EqualTo("student@ictu.edu.vn"));
         Assert.That(model.Initials, Is.EqualTo("LM"));
-        Assert.That(model.RoleBadgeText, Is.EqualTo("Student · signed in with ICTU"));
+        Assert.That(model.RoleBadgeText, Is.EqualTo("Student · signed in with Google"));
     }
 
     [Test]
@@ -415,7 +416,7 @@ public class AccountPageModelTests
             "student@ictu.edu.vn",
             "Nguyễn Văn A",
             "Student",
-            "IctuSso",
+            "Google",
             null,
             "DTC123",
             true,
@@ -424,7 +425,7 @@ public class AccountPageModelTests
         Assert.Multiple(() =>
         {
             Assert.That(model.LanguageName, Is.EqualTo("Tiếng Việt"));
-            Assert.That(model.RoleBadgeText, Is.EqualTo(RoomToRentRadar.Resources.Strings.AppResources.GetString("Role_Student_IctuSso", new System.Globalization.CultureInfo("vi-VN"))));
+            Assert.That(model.RoleBadgeText, Is.EqualTo("Sinh viên · đăng nhập bằng Google"));
         });
     }
 
@@ -485,5 +486,30 @@ public class AccountPageModelTests
 
         Assert.That(shownAlerts, Has.Count.EqualTo(1));
         Assert.That(shownAlerts[0].Message, Is.EqualTo(RoomToRentRadar.Resources.Strings.AppResources.GetString("Notifications_PushPermissionDeniedHint")));
+    }
+
+    [Test]
+    public async Task NavigateHelpCommand_PreparesViewOnlyTermsAndNavigatesToTermsAndPrivacy()
+    {
+        var coordinator = new TermsAcceptanceCoordinator();
+        coordinator.PrepareForSignup(() => { });
+        string? navigatedRoute = null;
+
+        var model = new AccountPageModel(_authGateway, _sessionStore, termsCoordinator: coordinator)
+        {
+            NavigateOverride = route =>
+            {
+                navigatedRoute = route;
+                return Task.CompletedTask;
+            }
+        };
+
+        await model.NavigateHelpCommand.ExecuteAsync(null);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(coordinator.Mode, Is.EqualTo(TermsDisplayMode.ViewOnly));
+            Assert.That(navigatedRoute, Is.EqualTo(AppRoutes.TermsAndPrivacy));
+        });
     }
 }

@@ -57,7 +57,7 @@ public class ProfileEndpointIntegrationTests
     {
         var response = await _client.PostAsJsonAsync(
             "/api/auth/register",
-            new RegisterUserRequest(Email, Password, "Nguyen Van Sinh Vien", "Student", "0912345678", "DTC225180"));
+            new RegisterUserRequest(Email, Password, "Nguyen Van Sinh Vien", "Student", "0912345678", "DTC225180", AcceptedTerms: true, TermsVersion: "1.0"));
         Assert.That(response.StatusCode, Is.EqualTo(HttpStatusCode.Created));
 
         using var body = JsonDocument.Parse(await response.Content.ReadAsStringAsync());

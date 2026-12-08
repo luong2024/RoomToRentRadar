@@ -11,6 +11,7 @@ using RoomToRentRadar.Application.UseCases.Landlord;
 using RoomToRentRadar.Application.UseCases.Notifications;
 using RoomToRentRadar.Application.UseCases.Photos;
 using RoomToRentRadar.Application.UseCases.Profile;
+using RoomToRentRadar.Application.UseCases.Reviews;
 using RoomToRentRadar.Application.UseCases.Rooms;
 using RoomToRentRadar.Application.UseCases.SavedSearches;
 using RoomToRentRadar.Ports.Inbound.UseCases.Alerts;
@@ -24,6 +25,7 @@ using RoomToRentRadar.Ports.Inbound.UseCases.Landlord;
 using RoomToRentRadar.Ports.Inbound.UseCases.Notifications;
 using RoomToRentRadar.Ports.Inbound.UseCases.Photos;
 using RoomToRentRadar.Ports.Inbound.UseCases.Profile;
+using RoomToRentRadar.Ports.Inbound.UseCases.Reviews;
 using RoomToRentRadar.Ports.Inbound.UseCases.Rooms;
 using RoomToRentRadar.Ports.Inbound.UseCases.SavedSearches;
 
@@ -35,7 +37,7 @@ public static class DependencyInjection
     {
         services.AddScoped<IRegisterUserUseCase, RegisterUserUseCase>();
         services.AddScoped<ILoginUserUseCase, LoginUserUseCase>();
-        services.AddScoped<ILoginWithIctuSsoUseCase, LoginWithIctuSsoUseCase>();
+        services.AddScoped<ILoginWithGoogleUseCase, LoginWithGoogleUseCase>();
         services.AddScoped<IRefreshTokenUseCase, RefreshTokenUseCase>();
         services.AddScoped<IRevokeTokenUseCase, RevokeTokenUseCase>();
         services.AddScoped<IGetCurrentUserProfileUseCase, GetCurrentUserProfileUseCase>();
@@ -112,8 +114,14 @@ public static class DependencyInjection
         services.AddScoped<ISuspendListingUseCase, SuspendListingUseCase>();
         services.AddScoped<IAcknowledgeListingChangesUseCase, AcknowledgeListingChangesUseCase>();
 
-        // US08 / T08.5 — Admin pending-landlord queue (UC-40, BR-AUTH-03).
+        // US08 / T08.5 - Admin pending-landlord queue (UC-40, BR-AUTH-03).
         services.AddScoped<IListPendingLandlordsUseCase, ListPendingLandlordsUseCase>();
+
+        // US16 / T16.1 - student room ratings and reviews.
+        services.AddScoped<ICreateRoomReviewUseCase, CreateRoomReviewUseCase>();
+        services.AddScoped<IUpdateRoomReviewUseCase, UpdateRoomReviewUseCase>();
+        services.AddScoped<IDeleteRoomReviewUseCase, DeleteRoomReviewUseCase>();
+        services.AddScoped<IListRoomReviewsUseCase, ListRoomReviewsUseCase>();
 
         return services;
     }

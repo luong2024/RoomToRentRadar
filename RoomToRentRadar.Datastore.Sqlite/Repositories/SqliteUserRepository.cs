@@ -9,7 +9,7 @@ using RoomToRentRadar.Ports.Outbound.Repositories;
 
 namespace RoomToRentRadar.Datastore.Sqlite.Repositories;
 
-public sealed class SqliteUserRepository : IUserRepository
+public sealed class SqliteUserRepository : IUserRepository, ISsoUserLookupRepository
 {
     private readonly SqliteDbContext _dbContext;
 
@@ -39,6 +39,25 @@ public sealed class SqliteUserRepository : IUserRepository
         try
         {
             return await ReadUserByPredicateAsync(conn, "WHERE NormalizedEmail = @email", ("@email", normalized), ct);
+        }
+        finally
+        {
+            ReleaseConnection(conn);
+        }
+    }
+
+    public async Task<User?> GetBySsoSubjectIdAsync(string ssoSubjectId, CancellationToken ct = default)
+    {
+        if (string.IsNullOrWhiteSpace(ssoSubjectId))
+        {
+            return null;
+        }
+
+        var trimmed = ssoSubjectId.Trim();
+        var conn = _dbContext.CreateOpenConnection();
+        try
+        {
+            return await ReadUserByPredicateAsync(conn, "WHERE SsoSubjectId = @ssoSubjectId", ("@ssoSubjectId", trimmed), ct);
         }
         finally
         {
@@ -102,11 +121,13 @@ public sealed class SqliteUserRepository : IUserRepository
                     INSERT INTO Users (
                         Id, Email, NormalizedEmail, FullName, PasswordHash, Role, AuthProvider,
                         SsoSubjectId, PhoneNumber, StudentCode, IsVerified, FailedLoginCount,
-                        LockoutEndUtc, CreatedAtUtc, UpdatedAtUtc, SelectedCampusId, PreferredLanguage, Version
+                        LockoutEndUtc, CreatedAtUtc, UpdatedAtUtc, SelectedCampusId, PreferredLanguage,
+                        TermsAcceptedAtUtc, TermsVersion, Version
                     ) VALUES (
                         @id, @email, @normalizedEmail, @fullName, @passwordHash, @role, @authProvider,
                         @ssoSubjectId, @phoneNumber, @studentCode, @isVerified, @failedLoginCount,
-                        @lockoutEndUtc, @createdAtUtc, @updatedAtUtc, @selectedCampusId, @preferredLanguage, @version
+                        @lockoutEndUtc, @createdAtUtc, @updatedAtUtc, @selectedCampusId, @preferredLanguage,
+                        @termsAcceptedAtUtc, @termsVersion, @version
                     );
                     """;
                 BindUserParameters(cmd, user);
@@ -158,6 +179,8 @@ public sealed class SqliteUserRepository : IUserRepository
                     LockoutEndUtc = @lockoutEndUtc,
                     SelectedCampusId = @selectedCampusId,
                     PreferredLanguage = @preferredLanguage,
+                    TermsAcceptedAtUtc = @termsAcceptedAtUtc,
+                    TermsVersion = @termsVersion,
                     Version = @expectedVersion + 1,
                     UpdatedAtUtc = @updatedAtUtc
                 WHERE Id = @id AND Version = @expectedVersion;
@@ -192,7 +215,8 @@ public sealed class SqliteUserRepository : IUserRepository
         cmd.CommandText = $"""
             SELECT Id, Email, FullName, PasswordHash, Role, AuthProvider, SsoSubjectId,
                    PhoneNumber, StudentCode, IsVerified, FailedLoginCount, LockoutEndUtc,
-                   CreatedAtUtc, UpdatedAtUtc, SelectedCampusId, PreferredLanguage, Version
+                   CreatedAtUtc, UpdatedAtUtc, SelectedCampusId, PreferredLanguage, Version,
+                   TermsAcceptedAtUtc, TermsVersion
             FROM Users
             {whereClause}
             LIMIT 1;
@@ -210,7 +234,7 @@ public sealed class SqliteUserRepository : IUserRepository
         var fullName = reader.GetString(2);
         var passwordHash = reader.IsDBNull(3) ? null : reader.GetString(3);
         var role = Enum.Parse<UserRole>(reader.GetString(4), ignoreCase: true);
-        var authProvider = Enum.Parse<AuthProvider>(reader.GetString(5), ignoreCase: true);
+        var authProvider = ParseAuthProvider(reader.GetString(5));
         var ssoSubjectId = reader.IsDBNull(6) ? null : reader.GetString(6);
         var phoneNumber = reader.IsDBNull(7) ? null : reader.GetString(7);
         var studentCode = reader.IsDBNull(8) ? null : reader.GetString(8);
@@ -222,6 +246,8 @@ public sealed class SqliteUserRepository : IUserRepository
         var selectedCampusId = reader.GetString(14);
         var preferredLanguage = reader.GetString(15);
         var version = reader.GetInt32(16);
+        var termsAcceptedAtUtc = reader.IsDBNull(17) ? (DateTime?)null : ParseUtc(reader.GetString(17));
+        var termsVersion = reader.IsDBNull(18) ? null : reader.GetString(18);
         await reader.CloseAsync();
 
         var tokens = await ReadRefreshTokensAsync(conn, id, ct);
@@ -244,7 +270,9 @@ public sealed class SqliteUserRepository : IUserRepository
             refreshTokens: tokens,
             selectedCampusId: selectedCampusId,
             preferredLanguage: preferredLanguage,
-            version: version);
+            version: version,
+            termsAcceptedAtUtc: termsAcceptedAtUtc,
+            termsVersion: termsVersion);
     }
 
     private static async Task<List<RefreshTokenSession>> ReadRefreshTokensAsync(
@@ -336,8 +364,18 @@ public sealed class SqliteUserRepository : IUserRepository
         cmd.Parameters.AddWithValue("@updatedAtUtc", user.UpdatedAtUtc.ToString("O", CultureInfo.InvariantCulture));
         cmd.Parameters.AddWithValue("@selectedCampusId", user.SelectedCampusId);
         cmd.Parameters.AddWithValue("@preferredLanguage", user.PreferredLanguage);
+        cmd.Parameters.AddWithValue("@termsAcceptedAtUtc", user.TermsAcceptedAtUtc.HasValue
+            ? user.TermsAcceptedAtUtc.Value.ToString("O", CultureInfo.InvariantCulture)
+            : DBNull.Value);
+        cmd.Parameters.AddWithValue("@termsVersion", (object?)user.TermsVersion ?? DBNull.Value);
         cmd.Parameters.AddWithValue("@version", user.Version);
     }
+
+    // T13.6: map retired legacy 'IctuSso' DB rows to unified AuthProvider.Google on read.
+    private static AuthProvider ParseAuthProvider(string raw) =>
+        string.Equals(raw, "IctuSso", StringComparison.OrdinalIgnoreCase)
+            ? AuthProvider.Google
+            : Enum.Parse<AuthProvider>(raw, ignoreCase: true);
 
     private static DateTime ParseUtc(string iso8601) =>
         DateTime.Parse(iso8601, CultureInfo.InvariantCulture, DateTimeStyles.RoundtripKind);

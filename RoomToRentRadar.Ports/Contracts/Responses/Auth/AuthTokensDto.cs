@@ -8,13 +8,6 @@ public record AuthTokensDto(
     UserProfileDto User
 );
 
-public record IctuSsoUserPayload(
-    string Email,
-    string FullName,
-    string SubjectId,
-    string? StudentCode = null
-);
-
 public record GeneratedAccessToken(
     string Token,
     string JwtId,

@@ -54,7 +54,7 @@ public class SavedSearchesEndpointIntegrationTests
         var studentCode = role == "Student" ? "DTC225180" : null;
         var response = await _client.PostAsJsonAsync(
             "/api/auth/register",
-            new RegisterUserRequest(email, "StrongPass123", "Test User", role, phone, studentCode));
+            new RegisterUserRequest(email, "StrongPass123", "Test User", role, phone, studentCode, AcceptedTerms: true, TermsVersion: "1.0"));
         Assert.That(response.StatusCode, Is.EqualTo(HttpStatusCode.Created));
 
         using var body = JsonDocument.Parse(await response.Content.ReadAsStringAsync());
