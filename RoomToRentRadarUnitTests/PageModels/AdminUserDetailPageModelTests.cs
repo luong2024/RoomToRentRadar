@@ -138,6 +138,31 @@ public class AdminUserDetailPageModelTests
         });
     }
 
+    [Test]
+    public async Task AutoLockoutAndAuthProvider_FormatsTimeAndLocalizesOnCultureSwitch()
+    {
+        var futureLockoutUtc = DateTime.UtcNow.AddMinutes(15);
+        _adminGateway.GetAdminUserAsync("u-lockout", Arg.Any<CancellationToken>())
+            .Returns(SampleDetail("u-lockout", UserRole.Student, version: 1, isLocked: true, lockoutEndUtc: futureLockoutUtc));
+
+        await _sut.InitializeAsync("u-lockout");
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(_sut.AuthProviderLabel, Is.EqualTo("Email & password"));
+            Assert.That(_sut.HasAutoLockoutText, Is.True);
+            Assert.That(_sut.AutoLockoutText, Does.Match(@"\d{2}:\d{2}"));
+        });
+
+        LocalizedStrings.Instance.SetCulture(new CultureInfo("vi-VN"));
+        Assert.Multiple(() =>
+        {
+            Assert.That(_sut.AuthProviderLabel, Is.EqualTo("Email & mật khẩu"));
+            Assert.That(_sut.AutoLockoutText, Does.Contain("Tạm khóa tự động đến"));
+            Assert.That(_sut.AutoLockoutText, Does.Match(@"\d{2}:\d{2}"));
+        });
+    }
+
     private static AdminUserDetailDto SampleDetail(
         string id,
         UserRole role,
@@ -146,7 +171,8 @@ public class AdminUserDetailPageModelTests
         LandlordVerificationStatus? verificationStatus = null,
         bool isLocked = false,
         bool isLockedByAdmin = false,
-        string? adminLockReason = null) => new(
+        string? adminLockReason = null,
+        DateTime? lockoutEndUtc = null) => new(
         id,
         "user@example.com",
         "Nguyen Van B",
@@ -161,8 +187,8 @@ public class AdminUserDetailPageModelTests
         isLockedByAdmin,
         adminLockReason,
         isLockedByAdmin ? FixedNowUtc : null,
-        null,
-        0,
+        lockoutEndUtc,
+        lockoutEndUtc.HasValue ? 5 : 0,
         "en",
         FixedNowUtc,
         FixedNowUtc,

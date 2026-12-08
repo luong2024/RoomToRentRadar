@@ -459,6 +459,15 @@ public class AdminLandlordAndUserEndpointsIntegrationTests
             Assert.That(lockAuditDetails, Does.Not.Contain(student.RefreshToken));
         });
 
+        // Locking an already admin-locked user with current ETag returns 409 INVALID_STATE_TRANSITION (UC-45 E2, BR-ADM-02)
+        using var lockAgain = await SendAsync(
+            HttpMethod.Post,
+            $"/api/admin/users/{student.UserId}/lock",
+            admin.AccessToken,
+            new ReasonRequest("Second lock attempt"),
+            ifMatch: "\"2\"");
+        await AssertProblemAsync(lockAgain, HttpStatusCode.Conflict, "INVALID_STATE_TRANSITION");
+
         // Unlock restores login access
         using var unlockResp = await SendAsync(
             HttpMethod.Post,

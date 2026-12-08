@@ -423,8 +423,11 @@ public class HttpAdminGatewayTests
         var (gateway, stub, client) = Create(_ => Problem(HttpStatusCode.PreconditionFailed, "ETAG_MISMATCH"));
         using var _ = client;
 
-        var ex = Assert.ThrowsAsync<ApiException>(async () =>
-            await gateway.UnlockUserAsync("u-1", expectedVersion: 2));
+        await Assert.ThatAsync(
+            async () => await gateway.UnlockUserAsync("u-1", expectedVersion: 2),
+            Throws.TypeOf<ApiException>()
+                .With.Property(nameof(ApiException.StatusCode)).EqualTo(HttpStatusCode.PreconditionFailed)
+                .And.Property(nameof(ApiException.ErrorCode)).EqualTo("ETAG_MISMATCH"));
 
         var recorded = stub.Requests.Single();
         Assert.Multiple(() =>
@@ -432,25 +435,32 @@ public class HttpAdminGatewayTests
             Assert.That(recorded.Method, Is.EqualTo(HttpMethod.Post));
             Assert.That(recorded.Path, Is.EqualTo("/api/admin/users/u-1/unlock"));
             Assert.That(recorded.Headers["If-Match"].Single(), Is.EqualTo("\"2\""));
-            Assert.That(ex!.StatusCode, Is.EqualTo(HttpStatusCode.PreconditionFailed));
-            Assert.That(ex.ErrorCode, Is.EqualTo("ETAG_MISMATCH"));
         });
     }
 
     [Test]
-    public void UserMutations_InvalidVersionOrBlankUserId_ThrowArgumentException()
+    public async Task UserMutations_InvalidVersionOrBlankUserId_ThrowArgumentException()
     {
-        var (gateway, _, client) = Create(_ => Json(SampleAdminUserDetail()));
+        var (gateway, stub, client) = Create(_ => Json(SampleAdminUserDetail()));
         using var _ = client;
 
-        Assert.Multiple(() =>
-        {
-            Assert.ThrowsAsync<ArgumentOutOfRangeException>(async () => await gateway.ApproveLandlordAdminAsync("u-1", expectedVersion: 0));
-            Assert.ThrowsAsync<ArgumentOutOfRangeException>(async () => await gateway.LockUserAsync("u-1", new ReasonRequest("Spam"), expectedVersion: -1));
-            Assert.ThrowsAsync<ArgumentException>(async () => await gateway.GetAdminUserAsync("   "));
-            Assert.ThrowsAsync<ArgumentOutOfRangeException>(async () => await gateway.ListPendingLandlordsAsync(pageNumber: 0));
-            Assert.ThrowsAsync<ArgumentOutOfRangeException>(async () => await gateway.ListAdminUsersAsync(pageSize: 0));
-        });
+        await Assert.ThatAsync(
+            async () => await gateway.ApproveLandlordAdminAsync("u-1", expectedVersion: 0),
+            Throws.TypeOf<ArgumentOutOfRangeException>());
+        await Assert.ThatAsync(
+            async () => await gateway.LockUserAsync("u-1", new ReasonRequest("Spam"), expectedVersion: -1),
+            Throws.TypeOf<ArgumentOutOfRangeException>());
+        await Assert.ThatAsync(
+            async () => await gateway.GetAdminUserAsync("   "),
+            Throws.TypeOf<ArgumentException>());
+        await Assert.ThatAsync(
+            async () => await gateway.ListPendingLandlordsAsync(pageNumber: 0),
+            Throws.TypeOf<ArgumentOutOfRangeException>());
+        await Assert.ThatAsync(
+            async () => await gateway.ListAdminUsersAsync(pageSize: 0),
+            Throws.TypeOf<ArgumentOutOfRangeException>());
+
+        Assert.That(stub.Requests, Is.Empty, "Invalid inputs must fail before hitting the network.");
     }
 
     private static AdminUserDetailDto SampleAdminUserDetail(

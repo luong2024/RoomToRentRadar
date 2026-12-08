@@ -199,6 +199,33 @@ public class AdminModerationPageModelTests
         Assert.That(_sut.LandlordsTabTitle, Is.EqualTo("Chủ trọ (2)"));
     }
 
+    [Test]
+    public async Task ApproveLandlordCommand_WhenMorePendingExistOnServer_ReloadsNextPageInsteadOfShowingEmpty()
+    {
+        _adminGateway.ListPendingLandlordsAsync(1, AdminModerationPageModel.DefaultPageSize, Arg.Any<CancellationToken>())
+            .Returns(
+                new PagedResult<PendingLandlordDto>(
+                    [new PendingLandlordDto("ll-1", "Nguyen Van A", "ll1@example.com", "0912345678", FixedNowUtc, Version: 1)],
+                    TotalCount: 2, PageNumber: 1, PageSize: 20),
+                new PagedResult<PendingLandlordDto>(
+                    [new PendingLandlordDto("ll-2", "Tran Van B", "ll2@example.com", "0912345679", FixedNowUtc, Version: 1)],
+                    TotalCount: 1, PageNumber: 1, PageSize: 20));
+        _adminGateway.ApproveLandlordAdminAsync("ll-1", 1, Arg.Any<CancellationToken>())
+            .Returns(SampleDetail("ll-1", version: 2, isVerified: true, status: LandlordVerificationStatus.Approved));
+
+        await _sut.InitializeAsync();
+        await _sut.ApproveLandlordCommand.ExecuteAsync(_sut.PendingLandlords[0]);
+
+        await _adminGateway.Received(2).ListPendingLandlordsAsync(1, AdminModerationPageModel.DefaultPageSize, Arg.Any<CancellationToken>());
+        Assert.Multiple(() =>
+        {
+            Assert.That(_sut.State, Is.EqualTo(ViewState.Content));
+            Assert.That(_sut.PendingLandlords, Has.Count.EqualTo(1));
+            Assert.That(_sut.PendingLandlords[0].Id, Is.EqualTo("ll-2"));
+            Assert.That(_sut.PendingLandlordsCount, Is.EqualTo(1));
+        });
+    }
+
     private static AdminUserDetailDto SampleDetail(
         string id,
         int version,
