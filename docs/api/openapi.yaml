@@ -1000,6 +1000,7 @@ paths:
           content:
             application/json:
               schema: { $ref: '#/components/schemas/PagedPendingLandlords' }
+        '400': { $ref: '#/components/responses/BadRequest' }
         '401': { $ref: '#/components/responses/Unauthorized' }
         '403': { $ref: '#/components/responses/Forbidden' }
   /api/admin/landlords/{userId}/approve:

@@ -9,8 +9,5 @@ public interface ISecurityAuditLoggerPort
     void LogTokenRefreshed(string userId, string newJwtId);
     void LogTokenRevoked(string userId, string reason);
     void LogLandlordApproved(string adminUserId, string landlordUserId);
-    void LogLandlordRejected(string adminUserId, string landlordUserId, string reason);
-    void LogUserLockedByAdmin(string adminUserId, string targetUserId, string reason);
-    void LogUserUnlockedByAdmin(string adminUserId, string targetUserId);
 }
 
