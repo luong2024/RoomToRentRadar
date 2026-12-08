@@ -3166,6 +3166,48 @@
   <data name="AdminMod_Tab_Users" xml:space="preserve">
     <value>Người dùng</value>
   </data>
+  <data name="AdminMod_Tab_Reports" xml:space="preserve">
+    <value>Báo cáo</value>
+  </data>
+  <data name="AdminMod_Tab_ReportsCount" xml:space="preserve">
+    <value>Báo cáo ({0})</value>
+  </data>
+  <data name="AdminMod_Reports_EmptyTitle" xml:space="preserve">
+    <value>Không có báo cáo mở</value>
+  </data>
+  <data name="AdminMod_Reports_EmptyMessage" xml:space="preserve">
+    <value>Tất cả tin đăng bị báo cáo đã được xử lý.</value>
+  </data>
+  <data name="AdminMod_Report_HighPriority" xml:space="preserve">
+    <value>Ưu tiên cao</value>
+  </data>
+  <data name="AdminMod_Report_ReportedBy" xml:space="preserve">
+    <value>Báo cáo bởi {0} · {1}</value>
+  </data>
+  <data name="AdminMod_Page_Previous" xml:space="preserve">
+    <value>Trước</value>
+  </data>
+  <data name="AdminMod_Page_Next" xml:space="preserve">
+    <value>Sau</value>
+  </data>
+  <data name="AdminMod_Page_Indicator" xml:space="preserve">
+    <value>Trang {0} / {1}</value>
+  </data>
+  <data name="AdminMod_Users_TotalCount" xml:space="preserve">
+    <value>{0} người dùng</value>
+  </data>
+  <data name="AdminMod_Reports_TotalCount" xml:space="preserve">
+    <value>{0} báo cáo</value>
+  </data>
+  <data name="AdminMod_Filter_RoleLabel" xml:space="preserve">
+    <value>Vai trò</value>
+  </data>
+  <data name="AdminMod_Filter_StatusLabel" xml:space="preserve">
+    <value>Trạng thái</value>
+  </data>
+  <data name="AdminMod_Filter_Reset" xml:space="preserve">
+    <value>Đặt lại</value>
+  </data>
   <data name="AdminMod_Landlords_EmptyTitle" xml:space="preserve">
     <value>Không có chủ trọ chờ duyệt</value>
   </data>

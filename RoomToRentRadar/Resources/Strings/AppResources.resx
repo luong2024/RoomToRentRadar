@@ -3165,6 +3165,48 @@
   <data name="AdminMod_Tab_Users" xml:space="preserve">
     <value>Users</value>
   </data>
+  <data name="AdminMod_Tab_Reports" xml:space="preserve">
+    <value>Reports</value>
+  </data>
+  <data name="AdminMod_Tab_ReportsCount" xml:space="preserve">
+    <value>Reports ({0})</value>
+  </data>
+  <data name="AdminMod_Reports_EmptyTitle" xml:space="preserve">
+    <value>No open reports</value>
+  </data>
+  <data name="AdminMod_Reports_EmptyMessage" xml:space="preserve">
+    <value>All reported listings have been reviewed.</value>
+  </data>
+  <data name="AdminMod_Report_HighPriority" xml:space="preserve">
+    <value>High priority</value>
+  </data>
+  <data name="AdminMod_Report_ReportedBy" xml:space="preserve">
+    <value>Reported by {0} · {1}</value>
+  </data>
+  <data name="AdminMod_Page_Previous" xml:space="preserve">
+    <value>Previous</value>
+  </data>
+  <data name="AdminMod_Page_Next" xml:space="preserve">
+    <value>Next</value>
+  </data>
+  <data name="AdminMod_Page_Indicator" xml:space="preserve">
+    <value>Page {0} / {1}</value>
+  </data>
+  <data name="AdminMod_Users_TotalCount" xml:space="preserve">
+    <value>{0} users</value>
+  </data>
+  <data name="AdminMod_Reports_TotalCount" xml:space="preserve">
+    <value>{0} reports</value>
+  </data>
+  <data name="AdminMod_Filter_RoleLabel" xml:space="preserve">
+    <value>Role</value>
+  </data>
+  <data name="AdminMod_Filter_StatusLabel" xml:space="preserve">
+    <value>Status</value>
+  </data>
+  <data name="AdminMod_Filter_Reset" xml:space="preserve">
+    <value>Reset</value>
+  </data>
   <data name="AdminMod_Landlords_EmptyTitle" xml:space="preserve">
     <value>No pending landlords</value>
   </data>

@@ -8,6 +8,7 @@ using RoomToRentRadar.Domain.Enums;
 using RoomToRentRadar.PageModels.Base;
 using RoomToRentRadar.Ports.Contracts.Requests.Admin;
 using RoomToRentRadar.Ports.Contracts.Responses.Admin;
+using RoomToRentRadar.Ports.Contracts.Responses.Reports;
 using RoomToRentRadar.Resources.Strings;
 using RoomToRentRadar.Services.Device.Core;
 using RoomToRentRadar.Services.Navigation.Core;
@@ -16,54 +17,17 @@ using ViewState = RoomToRentRadar.PageModels.Base.ViewState;
 namespace RoomToRentRadar.PageModels;
 
 /// <summary>
-/// Active tab in SCR-ADM-01 Moderation Hub (US19 / T19.2: UC-40 Landlords, UC-45 Users).
+/// Active tab in SCR-ADM-01 Moderation Hub: Users (UC-40 + UC-45 merged) and Reports (UC-42).
+/// Listing approval queues (Listings/Changes) are retired.
 /// </summary>
 public enum AdminModerationTab
 {
-    Landlords = 0,
-    Users = 1
+    Users = 0,
+    Reports = 1
 }
 
 /// <summary>
-/// Display item for a pending landlord registration in SCR-ADM-01 › Landlords (AC1, AC2).
-/// </summary>
-public sealed partial class PendingLandlordItemModel : ObservableObject
-{
-    public string Id { get; }
-    public string FullName { get; }
-    public string Email { get; }
-    public string PhoneNumber { get; }
-    public DateTime CreatedAtUtc { get; }
-    public int Version { get; }
-    public bool HasPhoneNumber => !string.IsNullOrWhiteSpace(PhoneNumber);
-
-    [ObservableProperty]
-    public partial string RegisteredDateText { get; set; } = string.Empty;
-
-    public PendingLandlordItemModel(PendingLandlordDto dto)
-    {
-        ArgumentNullException.ThrowIfNull(dto);
-        Id = dto.Id;
-        FullName = dto.FullName;
-        Email = dto.Email;
-        PhoneNumber = dto.PhoneNumber;
-        CreatedAtUtc = dto.CreatedAtUtc;
-        Version = dto.Version;
-        RefreshLocalizedText();
-    }
-
-    public void RefreshLocalizedText()
-    {
-        var formattedDate = AdminFormatting.FormatDate(CreatedAtUtc);
-        RegisteredDateText = string.Format(
-            CultureInfo.CurrentCulture,
-            AppResources.GetString("AdminMod_RegisteredOn"),
-            formattedDate);
-    }
-}
-
-/// <summary>
-/// Display item for a user row in SCR-ADM-01 › Users (AC3, UC-45).
+/// Display item for a user row in SCR-ADM-01 › Users (UC-40 pending-landlord approval &amp; UC-45 account management).
 /// </summary>
 public sealed partial class AdminUserListItemModel : ObservableObject
 {
@@ -81,6 +45,24 @@ public sealed partial class AdminUserListItemModel : ObservableObject
 
     public bool HasPhoneNumber => !string.IsNullOrWhiteSpace(PhoneNumber);
 
+    public bool IsPendingLandlord =>
+        Role == UserRole.Landlord
+        && (LandlordVerificationStatus == Domain.Enums.LandlordVerificationStatus.Pending
+            || (!IsVerified && LandlordVerificationStatus is null));
+
+    public bool IsVerifiedLandlord =>
+        !IsLocked
+        && Role == UserRole.Landlord
+        && !IsPendingLandlord
+        && LandlordVerificationStatus != Domain.Enums.LandlordVerificationStatus.Rejected;
+
+    public bool IsRejectedLandlord =>
+        !IsLocked
+        && Role == UserRole.Landlord
+        && LandlordVerificationStatus == Domain.Enums.LandlordVerificationStatus.Rejected;
+
+    public bool IsDangerStatus => IsLocked || IsRejectedLandlord;
+
     [ObservableProperty]
     public partial string RoleLabel { get; set; } = string.Empty;
 
@@ -90,7 +72,27 @@ public sealed partial class AdminUserListItemModel : ObservableObject
     [ObservableProperty]
     public partial string CreatedDateText { get; set; } = string.Empty;
 
+    [ObservableProperty]
+    public partial string RegisteredDateText { get; set; } = string.Empty;
+
     public AdminUserListItemModel(AdminUserSummaryDto dto)
+    {
+        ArgumentNullException.ThrowIfNull(dto);
+        Id = dto.Id;
+        FullName = dto.FullName;
+        Email = dto.Email;
+        PhoneNumber = dto.PhoneNumber;
+        Role = dto.Role;
+        IsVerified = dto.IsVerified;
+        LandlordVerificationStatus = dto.LandlordVerificationStatus;
+        IsLocked = dto.IsLocked;
+        IsLockedByAdmin = dto.IsLockedByAdmin;
+        CreatedAtUtc = dto.CreatedAtUtc;
+        Version = dto.Version;
+        RefreshLocalizedText();
+    }
+
+    public AdminUserListItemModel(AdminUserDetailDto dto)
     {
         ArgumentNullException.ThrowIfNull(dto);
         Id = dto.Id;
@@ -112,6 +114,61 @@ public sealed partial class AdminUserListItemModel : ObservableObject
         RoleLabel = AdminFormatting.GetRoleLabel(Role);
         StatusLabel = AdminFormatting.GetUserStatusLabel(IsLocked, Role, LandlordVerificationStatus, IsVerified);
         CreatedDateText = AdminFormatting.FormatDate(CreatedAtUtc);
+        RegisteredDateText = string.Format(
+            CultureInfo.CurrentCulture,
+            AppResources.GetString("AdminMod_RegisteredOn"),
+            CreatedDateText);
+    }
+}
+
+/// <summary>
+/// Display item for an open report row in SCR-ADM-01 › Reports (UC-42, US12).
+/// </summary>
+public sealed partial class AdminReportQueueItemModel : ObservableObject
+{
+    public string Id { get; }
+    public string RoomId { get; }
+    public string RoomTitle { get; }
+    public string ReporterName { get; }
+    public ReportReason Reason { get; }
+    public string? Note { get; }
+    public bool IsHighPriority { get; }
+    public DateTime CreatedAtUtc { get; }
+
+    public bool HasNote => !string.IsNullOrWhiteSpace(Note);
+
+    [ObservableProperty]
+    public partial string ReasonLabel { get; set; } = string.Empty;
+
+    [ObservableProperty]
+    public partial string ReporterMetaText { get; set; } = string.Empty;
+
+    [ObservableProperty]
+    public partial string HighPriorityLabel { get; set; } = string.Empty;
+
+    public AdminReportQueueItemModel(ReportDto dto)
+    {
+        ArgumentNullException.ThrowIfNull(dto);
+        Id = dto.Id;
+        RoomId = dto.RoomId;
+        RoomTitle = dto.RoomTitle;
+        ReporterName = dto.ReporterName;
+        Reason = dto.Reason;
+        Note = dto.Note;
+        IsHighPriority = dto.IsHighPriority;
+        CreatedAtUtc = dto.CreatedAtUtc;
+        RefreshLocalizedText();
+    }
+
+    public void RefreshLocalizedText()
+    {
+        ReasonLabel = AdminFormatting.GetReportReasonLabel(Reason);
+        ReporterMetaText = string.Format(
+            CultureInfo.CurrentCulture,
+            AppResources.GetString("AdminMod_Report_ReportedBy"),
+            ReporterName,
+            AdminFormatting.FormatDate(CreatedAtUtc));
+        HighPriorityLabel = AppResources.GetString("AdminMod_Report_HighPriority");
     }
 }
 
@@ -148,6 +205,17 @@ internal static class AdminFormatting
         UserRole.Landlord => AppResources.GetString("AdminMod_Filter_Role_Landlord"),
         UserRole.Admin => AppResources.GetString("AdminMod_Filter_Role_Admin"),
         _ => role.ToString()
+    };
+
+    public static string GetReportReasonLabel(ReportReason reason) => reason switch
+    {
+        ReportReason.Scam => AppResources.GetString("ReportReason_Scam"),
+        ReportReason.IncorrectInformation => AppResources.GetString("ReportReason_IncorrectInformation"),
+        ReportReason.AlreadyRented => AppResources.GetString("ReportReason_AlreadyRented"),
+        ReportReason.Duplicate => AppResources.GetString("ReportReason_Duplicate"),
+        ReportReason.InappropriateContent => AppResources.GetString("ReportReason_InappropriateContent"),
+        ReportReason.Other => AppResources.GetString("ReportReason_Other"),
+        _ => reason.ToString()
     };
 
     public static string GetUserStatusLabel(
@@ -240,66 +308,127 @@ internal sealed class WeakAdminSessionSubscription<TTarget> where TTarget : clas
 }
 
 /// <summary>
-/// SCR-ADM-01 Admin Moderation Hub PageModel (US19 / T19.2, UC-40, UC-45, BR-ADM-01..04, US15).
+/// SCR-ADM-01 Admin Moderation Hub PageModel (Users [UC-40 + UC-45] &amp; Reports [UC-42], BR-ADM-01..04, US15).
 /// </summary>
 public sealed partial class AdminModerationPageModel : BasePageModel
 {
     public const int DefaultPageSize = 20;
     public const int MaxReasonLength = 500;
 
+    private static readonly string?[] RoleValues = [null, "Student", "Landlord", "Admin"];
+    private static readonly string?[] StatusValues = [null, "PendingLandlord", "Active", "Locked", "RejectedLandlord"];
+
     private readonly IAdminGateway _adminGateway;
     private readonly INavigationService _navigation;
     private readonly IDeviceActions _deviceActions;
     private readonly IAppSession? _appSession;
 
-    private int _landlordPage = 1;
-    private int _userPage = 1;
-    private int _totalUsersCount;
+    private bool _isLoadingOrRefreshing;
+    private bool _suppressFilterReload;
 
-    public ObservableCollection<PendingLandlordItemModel> PendingLandlords { get; } = [];
     public ObservableCollection<AdminUserListItemModel> Users { get; } = [];
+    public ObservableCollection<AdminReportQueueItemModel> Reports { get; } = [];
 
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(IsLandlordsTab))]
     [NotifyPropertyChangedFor(nameof(IsUsersTab))]
+    [NotifyPropertyChangedFor(nameof(IsReportsTab))]
     [NotifyPropertyChangedFor(nameof(EmptyTitle))]
     [NotifyPropertyChangedFor(nameof(EmptyMessage))]
-    public partial AdminModerationTab ActiveTab { get; set; } = AdminModerationTab.Landlords;
+    public partial AdminModerationTab ActiveTab { get; set; } = AdminModerationTab.Users;
 
-    public bool IsLandlordsTab => ActiveTab == AdminModerationTab.Landlords;
     public bool IsUsersTab => ActiveTab == AdminModerationTab.Users;
+    public bool IsReportsTab => ActiveTab == AdminModerationTab.Reports;
 
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(LandlordsTabTitle))]
-    public partial int PendingLandlordsCount { get; set; }
-
-    public string LandlordsTabTitle => PendingLandlordsCount > 0
-        ? string.Format(CultureInfo.CurrentCulture, AppResources.GetString("AdminMod_Tab_LandlordsCount"), PendingLandlordsCount)
-        : AppResources.GetString("AdminMod_Tab_Landlords");
+    [NotifyPropertyChangedFor(nameof(ReportsTabTitle))]
+    [NotifyPropertyChangedFor(nameof(ReportsTotalPages))]
+    [NotifyPropertyChangedFor(nameof(HasMultipleReportPages))]
+    [NotifyPropertyChangedFor(nameof(CanGoNextReportsPage))]
+    [NotifyPropertyChangedFor(nameof(ReportsPageIndicatorText))]
+    [NotifyPropertyChangedFor(nameof(ReportsTotalSummaryText))]
+    public partial int OpenReportsCount { get; set; }
 
     public string UsersTabTitle => AppResources.GetString("AdminMod_Tab_Users");
-    public string EmptyTitle => IsLandlordsTab
-        ? AppResources.GetString("AdminMod_Landlords_EmptyTitle")
-        : AppResources.GetString("AdminMod_Users_EmptyTitle");
-    public string EmptyMessage => IsLandlordsTab
-        ? AppResources.GetString("AdminMod_Landlords_EmptyMessage")
-        : AppResources.GetString("AdminMod_Users_EmptyMessage");
+
+    public string ReportsTabTitle => OpenReportsCount > 0
+        ? string.Format(CultureInfo.CurrentCulture, AppResources.GetString("AdminMod_Tab_ReportsCount"), OpenReportsCount)
+        : AppResources.GetString("AdminMod_Tab_Reports");
+
+    public string EmptyTitle => IsUsersTab
+        ? AppResources.GetString("AdminMod_Users_EmptyTitle")
+        : AppResources.GetString("AdminMod_Reports_EmptyTitle");
+
+    public string EmptyMessage => IsUsersTab
+        ? AppResources.GetString("AdminMod_Users_EmptyMessage")
+        : AppResources.GetString("AdminMod_Reports_EmptyMessage");
 
     public bool IsOffline => State == ViewState.Offline;
 
+    // Users explicit pagination state
     [ObservableProperty]
-    public partial bool CanLoadMoreLandlords { get; set; }
+    [NotifyPropertyChangedFor(nameof(CanGoPreviousUsersPage))]
+    [NotifyPropertyChangedFor(nameof(CanGoNextUsersPage))]
+    [NotifyPropertyChangedFor(nameof(UsersPageIndicatorText))]
+    public partial int UsersCurrentPage { get; set; } = 1;
 
     [ObservableProperty]
-    public partial bool CanLoadMoreUsers { get; set; }
+    [NotifyPropertyChangedFor(nameof(UsersTotalPages))]
+    [NotifyPropertyChangedFor(nameof(HasMultipleUserPages))]
+    [NotifyPropertyChangedFor(nameof(CanGoNextUsersPage))]
+    [NotifyPropertyChangedFor(nameof(UsersPageIndicatorText))]
+    [NotifyPropertyChangedFor(nameof(UsersTotalSummaryText))]
+    public partial int TotalUsersCount { get; set; }
+
+    public int UsersTotalPages => Math.Max(1, (int)Math.Ceiling((double)TotalUsersCount / DefaultPageSize));
+    public bool HasMultipleUserPages => UsersTotalPages > 1;
+    public bool CanGoPreviousUsersPage => UsersCurrentPage > 1 && !IsBusyAction;
+    public bool CanGoNextUsersPage => UsersCurrentPage < UsersTotalPages && !IsBusyAction;
+
+    public string UsersPageIndicatorText => string.Format(
+        CultureInfo.CurrentCulture,
+        AppResources.GetString("AdminMod_Page_Indicator"),
+        UsersCurrentPage,
+        UsersTotalPages);
+
+    public string UsersTotalSummaryText => string.Format(
+        CultureInfo.CurrentCulture,
+        AppResources.GetString("AdminMod_Users_TotalCount"),
+        TotalUsersCount);
+
+    // Reports explicit pagination state
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(CanGoPreviousReportsPage))]
+    [NotifyPropertyChangedFor(nameof(CanGoNextReportsPage))]
+    [NotifyPropertyChangedFor(nameof(ReportsPageIndicatorText))]
+    public partial int ReportsCurrentPage { get; set; } = 1;
+
+    public int ReportsTotalPages => Math.Max(1, (int)Math.Ceiling((double)OpenReportsCount / DefaultPageSize));
+    public bool HasMultipleReportPages => ReportsTotalPages > 1;
+    public bool CanGoPreviousReportsPage => ReportsCurrentPage > 1 && !IsBusyAction;
+    public bool CanGoNextReportsPage => ReportsCurrentPage < ReportsTotalPages && !IsBusyAction;
+
+    public string ReportsPageIndicatorText => string.Format(
+        CultureInfo.CurrentCulture,
+        AppResources.GetString("AdminMod_Page_Indicator"),
+        ReportsCurrentPage,
+        ReportsTotalPages);
+
+    public string ReportsTotalSummaryText => string.Format(
+        CultureInfo.CurrentCulture,
+        AppResources.GetString("AdminMod_Reports_TotalCount"),
+        OpenReportsCount);
 
     [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(CanGoPreviousUsersPage))]
+    [NotifyPropertyChangedFor(nameof(CanGoNextUsersPage))]
+    [NotifyPropertyChangedFor(nameof(CanGoPreviousReportsPage))]
+    [NotifyPropertyChangedFor(nameof(CanGoNextReportsPage))]
     public partial bool IsBusyAction { get; set; }
 
-    // Inline Reject Panel state (AC2, BR-ADM-01)
+    // Inline Reject Panel state for pending landlords inside Users tab (AC2, BR-ADM-01)
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(IsRejectPanelVisible))]
-    public partial PendingLandlordItemModel? RejectingLandlord { get; set; }
+    public partial AdminUserListItemModel? RejectingLandlord { get; set; }
 
     public bool IsRejectPanelVisible => RejectingLandlord is not null;
 
@@ -315,18 +444,32 @@ public sealed partial class AdminModerationPageModel : BasePageModel
 
     public bool HasRejectReasonError => !string.IsNullOrWhiteSpace(RejectReasonError);
 
-    // Users Search & Filters (AC3, UC-45)
+    // Users Search & Compact Dropdown Filters (AC3, UC-40 + UC-45)
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(HasSearchText))]
+    [NotifyPropertyChangedFor(nameof(HasActiveFilters))]
     public partial string SearchText { get; set; } = string.Empty;
 
     public bool HasSearchText => !string.IsNullOrWhiteSpace(SearchText);
+
+    [ObservableProperty]
+    public partial IReadOnlyList<string> RoleFilterOptions { get; set; } = [];
+
+    [ObservableProperty]
+    public partial IReadOnlyList<string> StatusFilterOptions { get; set; } = [];
+
+    [ObservableProperty]
+    public partial int SelectedRoleIndex { get; set; }
+
+    [ObservableProperty]
+    public partial int SelectedStatusIndex { get; set; }
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(IsRoleAll))]
     [NotifyPropertyChangedFor(nameof(IsRoleStudent))]
     [NotifyPropertyChangedFor(nameof(IsRoleLandlord))]
     [NotifyPropertyChangedFor(nameof(IsRoleAdmin))]
+    [NotifyPropertyChangedFor(nameof(HasActiveFilters))]
     public partial string? SelectedRole { get; set; }
 
     public bool IsRoleAll => string.IsNullOrEmpty(SelectedRole);
@@ -340,6 +483,7 @@ public sealed partial class AdminModerationPageModel : BasePageModel
     [NotifyPropertyChangedFor(nameof(IsStatusLocked))]
     [NotifyPropertyChangedFor(nameof(IsStatusPendingLandlord))]
     [NotifyPropertyChangedFor(nameof(IsStatusRejectedLandlord))]
+    [NotifyPropertyChangedFor(nameof(HasActiveFilters))]
     public partial string? SelectedStatus { get; set; }
 
     public bool IsStatusAll => string.IsNullOrEmpty(SelectedStatus);
@@ -347,6 +491,8 @@ public sealed partial class AdminModerationPageModel : BasePageModel
     public bool IsStatusLocked => string.Equals(SelectedStatus, "Locked", StringComparison.Ordinal);
     public bool IsStatusPendingLandlord => string.Equals(SelectedStatus, "PendingLandlord", StringComparison.Ordinal);
     public bool IsStatusRejectedLandlord => string.Equals(SelectedStatus, "RejectedLandlord", StringComparison.Ordinal);
+
+    public bool HasActiveFilters => HasSearchText || !IsRoleAll || !IsStatusAll;
 
     // Inline feedback banner
     [ObservableProperty]
@@ -373,6 +519,19 @@ public sealed partial class AdminModerationPageModel : BasePageModel
         _deviceActions = deviceActions;
         _appSession = appSession;
 
+        _suppressFilterReload = true;
+        try
+        {
+            RoleFilterOptions = BuildRoleFilterOptions();
+            StatusFilterOptions = BuildStatusFilterOptions();
+            SelectedRoleIndex = 0;
+            SelectedStatusIndex = 0;
+        }
+        finally
+        {
+            _suppressFilterReload = false;
+        }
+
         if (_appSession is not null)
         {
             _ = new WeakAdminSessionSubscription<AdminModerationPageModel>(
@@ -390,23 +549,72 @@ public sealed partial class AdminModerationPageModel : BasePageModel
         };
     }
 
-    public Task InitializeAsync() => LoadActiveTabAsync(isRefresh: false);
-
-    [RelayCommand]
-    private Task RefreshAsync() =>
-        IsBusyAction ? Task.CompletedTask : LoadActiveTabAsync(isRefresh: true);
-
-    [RelayCommand]
-    private async Task SelectLandlordsTabAsync()
+    partial void OnSelectedRoleIndexChanged(int value)
     {
-        if (IsBusyAction || (ActiveTab == AdminModerationTab.Landlords && PendingLandlords.Count > 0))
+        if (_suppressFilterReload || value < 0 || value >= RoleValues.Length)
         {
             return;
         }
 
-        ActiveTab = AdminModerationTab.Landlords;
-        ClearFeedback();
-        await LoadLandlordsPageAsync(page: 1, append: false, isRefresh: false);
+        if (IsBusyAction)
+        {
+            SyncFilterIndices();
+            return;
+        }
+
+        var nextRole = RoleValues[value];
+        if (string.Equals(SelectedRole, nextRole, StringComparison.Ordinal))
+        {
+            return;
+        }
+
+        SelectedRole = nextRole;
+        _ = LoadUsersPageAsync(page: 1, showSpinner: false);
+    }
+
+    partial void OnSelectedStatusIndexChanged(int value)
+    {
+        if (_suppressFilterReload || value < 0 || value >= StatusValues.Length)
+        {
+            return;
+        }
+
+        if (IsBusyAction)
+        {
+            SyncFilterIndices();
+            return;
+        }
+
+        var nextStatus = StatusValues[value];
+        if (string.Equals(SelectedStatus, nextStatus, StringComparison.Ordinal))
+        {
+            return;
+        }
+
+        SelectedStatus = nextStatus;
+        _ = LoadUsersPageAsync(page: 1, showSpinner: false);
+    }
+
+    public Task InitializeAsync() => LoadActiveTabAsync(isRefresh: false, showSpinner: false);
+
+    /// <summary>
+    /// Refreshes the active tab without toggling RefreshView.IsRefreshing (prevents WinUI 3 refresh loops).
+    /// </summary>
+    public Task RefreshSilentlyAsync() =>
+        _isLoadingOrRefreshing || IsBusyAction
+            ? Task.CompletedTask
+            : LoadActiveTabAsync(isRefresh: true, showSpinner: false);
+
+    [RelayCommand]
+    private async Task RefreshAsync()
+    {
+        if (IsBusyAction || _isLoadingOrRefreshing)
+        {
+            IsRefreshing = false;
+            return;
+        }
+
+        await LoadActiveTabAsync(isRefresh: true, showSpinner: false);
     }
 
     [RelayCommand]
@@ -418,35 +626,50 @@ public sealed partial class AdminModerationPageModel : BasePageModel
         }
 
         ActiveTab = AdminModerationTab.Users;
+        ClearFeedback();
+        await LoadUsersPageAsync(page: UsersCurrentPage, showSpinner: false);
+    }
+
+    [RelayCommand]
+    private async Task SelectReportsTabAsync()
+    {
+        if (IsBusyAction || (ActiveTab == AdminModerationTab.Reports && Reports.Count > 0))
+        {
+            return;
+        }
+
+        ActiveTab = AdminModerationTab.Reports;
         CancelReject();
         ClearFeedback();
-        await LoadUsersPageAsync(page: 1, append: false, isRefresh: false);
+        await LoadReportsPageAsync(page: ReportsCurrentPage, showSpinner: false);
     }
 
     [RelayCommand]
-    private async Task LoadMoreLandlordsAsync()
-    {
-        if (!CanLoadMoreLandlords || IsBusyAction)
-        {
-            return;
-        }
-
-        await LoadLandlordsPageAsync(_landlordPage + 1, append: true, isRefresh: true);
-    }
+    private Task PreviousUsersPageAsync() =>
+        CanGoPreviousUsersPage
+            ? LoadUsersPageAsync(page: UsersCurrentPage - 1, showSpinner: false)
+            : Task.CompletedTask;
 
     [RelayCommand]
-    private async Task LoadMoreUsersAsync()
-    {
-        if (!CanLoadMoreUsers || IsBusyAction)
-        {
-            return;
-        }
-
-        await LoadUsersPageAsync(_userPage + 1, append: true, isRefresh: true);
-    }
+    private Task NextUsersPageAsync() =>
+        CanGoNextUsersPage
+            ? LoadUsersPageAsync(page: UsersCurrentPage + 1, showSpinner: false)
+            : Task.CompletedTask;
 
     [RelayCommand]
-    private async Task CallLandlordAsync(PendingLandlordItemModel? item)
+    private Task PreviousReportsPageAsync() =>
+        CanGoPreviousReportsPage
+            ? LoadReportsPageAsync(page: ReportsCurrentPage - 1, showSpinner: false)
+            : Task.CompletedTask;
+
+    [RelayCommand]
+    private Task NextReportsPageAsync() =>
+        CanGoNextReportsPage
+            ? LoadReportsPageAsync(page: ReportsCurrentPage + 1, showSpinner: false)
+            : Task.CompletedTask;
+
+    [RelayCommand]
+    private async Task CallUserAsync(AdminUserListItemModel? item)
     {
         if (item is null || string.IsNullOrWhiteSpace(item.PhoneNumber))
         {
@@ -457,9 +680,9 @@ public sealed partial class AdminModerationPageModel : BasePageModel
     }
 
     [RelayCommand]
-    private async Task ApproveLandlordAsync(PendingLandlordItemModel? item)
+    private async Task ApproveLandlordAsync(AdminUserListItemModel? item)
     {
-        if (item is null || IsBusyAction)
+        if (item is null || !item.IsPendingLandlord || IsBusyAction)
         {
             return;
         }
@@ -468,27 +691,15 @@ public sealed partial class AdminModerationPageModel : BasePageModel
         ClearFeedback();
         try
         {
-            await _adminGateway.ApproveLandlordAdminAsync(item.Id, item.Version);
-            PendingLandlords.Remove(item);
-            PendingLandlordsCount = Math.Max(0, PendingLandlordsCount - 1);
-
+            var updated = await _adminGateway.ApproveLandlordAdminAsync(item.Id, item.Version);
             if (RejectingLandlord?.Id == item.Id)
             {
                 CancelReject();
             }
 
-            if (PendingLandlords.Count == 0 && PendingLandlordsCount > 0)
-            {
-                await LoadLandlordsPageAsync(page: 1, append: false, isRefresh: true);
-            }
-            else
-            {
-                HasContent = PendingLandlords.Count > 0;
-                State = HasContent ? ViewState.Content : ViewState.Empty;
-            }
-
+            await ApplyUpdatedUserAsync(item, updated);
             SetFeedback(
-                string.Format(CultureInfo.CurrentCulture, AppResources.GetString("AdminMod_ApprovedSuccess"), item.FullName),
+                string.Format(CultureInfo.CurrentCulture, AppResources.GetString("AdminMod_ApprovedSuccess"), updated.FullName),
                 isError: false);
         }
         catch (ApiException ex)
@@ -496,7 +707,7 @@ public sealed partial class AdminModerationPageModel : BasePageModel
             SetFeedback(ErrorMessageMapper.Map(ex, null), isError: true);
             if (AdminFormatting.IsConcurrencyOrStateError(ex))
             {
-                await LoadLandlordsPageAsync(page: 1, append: false, isRefresh: true);
+                await LoadUsersPageAsync(page: UsersCurrentPage, showSpinner: false);
             }
         }
         catch (Exception ex)
@@ -510,9 +721,9 @@ public sealed partial class AdminModerationPageModel : BasePageModel
     }
 
     [RelayCommand]
-    private void BeginRejectLandlord(PendingLandlordItemModel? item)
+    private void BeginRejectLandlord(AdminUserListItemModel? item)
     {
-        if (item is null || IsBusyAction)
+        if (item is null || !item.IsPendingLandlord || IsBusyAction)
         {
             return;
         }
@@ -558,23 +769,11 @@ public sealed partial class AdminModerationPageModel : BasePageModel
         ClearFeedback();
         try
         {
-            await _adminGateway.RejectLandlordAsync(target.Id, new ReasonRequest(trimmed), target.Version);
-            PendingLandlords.Remove(target);
-            PendingLandlordsCount = Math.Max(0, PendingLandlordsCount - 1);
+            var updated = await _adminGateway.RejectLandlordAsync(target.Id, new ReasonRequest(trimmed), target.Version);
             CancelReject();
-
-            if (PendingLandlords.Count == 0 && PendingLandlordsCount > 0)
-            {
-                await LoadLandlordsPageAsync(page: 1, append: false, isRefresh: true);
-            }
-            else
-            {
-                HasContent = PendingLandlords.Count > 0;
-                State = HasContent ? ViewState.Content : ViewState.Empty;
-            }
-
+            await ApplyUpdatedUserAsync(target, updated);
             SetFeedback(
-                string.Format(CultureInfo.CurrentCulture, AppResources.GetString("AdminMod_RejectedSuccess"), target.FullName),
+                string.Format(CultureInfo.CurrentCulture, AppResources.GetString("AdminMod_RejectedSuccess"), updated.FullName),
                 isError: false);
         }
         catch (ApiException ex)
@@ -583,7 +782,7 @@ public sealed partial class AdminModerationPageModel : BasePageModel
             if (AdminFormatting.IsConcurrencyOrStateError(ex))
             {
                 CancelReject();
-                await LoadLandlordsPageAsync(page: 1, append: false, isRefresh: true);
+                await LoadUsersPageAsync(page: UsersCurrentPage, showSpinner: false);
             }
         }
         catch (Exception ex)
@@ -606,7 +805,7 @@ public sealed partial class AdminModerationPageModel : BasePageModel
 
         ActiveTab = AdminModerationTab.Users;
         ClearFeedback();
-        return LoadUsersPageAsync(page: 1, append: false, isRefresh: false);
+        return LoadUsersPageAsync(page: 1, showSpinner: false);
     }
 
     [RelayCommand]
@@ -632,7 +831,8 @@ public sealed partial class AdminModerationPageModel : BasePageModel
         SelectedRole = string.IsNullOrWhiteSpace(role) || string.Equals(role.Trim(), "All", StringComparison.OrdinalIgnoreCase)
             ? null
             : role.Trim();
-        return LoadUsersPageAsync(page: 1, append: false, isRefresh: false);
+        SyncFilterIndices();
+        return LoadUsersPageAsync(page: 1, showSpinner: false);
     }
 
     [RelayCommand]
@@ -646,7 +846,34 @@ public sealed partial class AdminModerationPageModel : BasePageModel
         SelectedStatus = string.IsNullOrWhiteSpace(status) || string.Equals(status.Trim(), "All", StringComparison.OrdinalIgnoreCase)
             ? null
             : status.Trim();
-        return LoadUsersPageAsync(page: 1, append: false, isRefresh: false);
+        SyncFilterIndices();
+        return LoadUsersPageAsync(page: 1, showSpinner: false);
+    }
+
+    [RelayCommand]
+    private Task ResetFiltersAsync()
+    {
+        if (IsBusyAction)
+        {
+            return Task.CompletedTask;
+        }
+
+        _suppressFilterReload = true;
+        try
+        {
+            SearchText = string.Empty;
+            SelectedRole = null;
+            SelectedStatus = null;
+            SelectedRoleIndex = 0;
+            SelectedStatusIndex = 0;
+        }
+        finally
+        {
+            _suppressFilterReload = false;
+        }
+
+        ClearFeedback();
+        return LoadUsersPageAsync(page: 1, showSpinner: false);
     }
 
     [RelayCommand]
@@ -660,74 +887,186 @@ public sealed partial class AdminModerationPageModel : BasePageModel
         await _navigation.GoToAsync($"{AppRoutes.AdminUser}?userId={Uri.EscapeDataString(item.Id)}");
     }
 
-    protected override void OnLanguageChanged()
+    [RelayCommand]
+    private async Task OpenReportDetailAsync(AdminReportQueueItemModel? item)
     {
-        foreach (var landlord in PendingLandlords)
+        if (item is null || string.IsNullOrWhiteSpace(item.Id))
         {
-            landlord.RefreshLocalizedText();
+            return;
         }
 
+        await _navigation.GoToAsync(
+            $"{AppRoutes.AdminReport}?roomId={Uri.EscapeDataString(item.RoomId)}&reportId={Uri.EscapeDataString(item.Id)}");
+    }
+
+    protected override void OnLanguageChanged()
+    {
         foreach (var user in Users)
         {
             user.RefreshLocalizedText();
         }
 
-        OnPropertyChanged(nameof(LandlordsTabTitle));
+        foreach (var report in Reports)
+        {
+            report.RefreshLocalizedText();
+        }
+
+        var savedRoleIndex = SelectedRoleIndex;
+        var savedStatusIndex = SelectedStatusIndex;
+        _suppressFilterReload = true;
+        try
+        {
+            RoleFilterOptions = BuildRoleFilterOptions();
+            StatusFilterOptions = BuildStatusFilterOptions();
+            SelectedRoleIndex = savedRoleIndex;
+            SelectedStatusIndex = savedStatusIndex;
+        }
+        finally
+        {
+            _suppressFilterReload = false;
+        }
+
         OnPropertyChanged(nameof(UsersTabTitle));
+        OnPropertyChanged(nameof(ReportsTabTitle));
         OnPropertyChanged(nameof(EmptyTitle));
         OnPropertyChanged(nameof(EmptyMessage));
+        OnPropertyChanged(nameof(UsersPageIndicatorText));
+        OnPropertyChanged(nameof(UsersTotalSummaryText));
+        OnPropertyChanged(nameof(ReportsPageIndicatorText));
+        OnPropertyChanged(nameof(ReportsTotalSummaryText));
     }
 
-    private Task LoadActiveTabAsync(bool isRefresh) =>
-        ActiveTab == AdminModerationTab.Landlords
-            ? LoadLandlordsPageAsync(page: 1, append: false, isRefresh: isRefresh)
-            : LoadUsersPageAsync(page: 1, append: false, isRefresh: isRefresh);
+    private Task LoadActiveTabAsync(bool isRefresh, bool showSpinner) =>
+        ActiveTab == AdminModerationTab.Users
+            ? LoadUsersPageAsync(page: UsersCurrentPage, isRefresh: isRefresh, showSpinner: showSpinner)
+            : LoadReportsPageAsync(page: ReportsCurrentPage, isRefresh: isRefresh, showSpinner: showSpinner);
 
-    private Task LoadLandlordsPageAsync(int page, bool append, bool isRefresh) =>
-        RunAsync(async () =>
+    private async Task LoadUsersPageAsync(int page, bool isRefresh = false, bool showSpinner = false)
+    {
+        var targetPage = Math.Max(1, page);
+        _isLoadingOrRefreshing = true;
+        try
         {
-            var result = await _adminGateway.ListPendingLandlordsAsync(page, DefaultPageSize);
-            if (!append)
+            await RunAsync(async () =>
             {
-                PendingLandlords.Clear();
-            }
+                var result = await _adminGateway.ListAdminUsersAsync(
+                    search: string.IsNullOrWhiteSpace(SearchText) ? null : SearchText.Trim(),
+                    role: SelectedRole,
+                    status: SelectedStatus,
+                    pageNumber: targetPage,
+                    pageSize: DefaultPageSize);
 
-            foreach (var dto in result.Items)
-            {
-                PendingLandlords.Add(new PendingLandlordItemModel(dto));
-            }
-
-            _landlordPage = result.PageNumber;
-            PendingLandlordsCount = result.TotalCount;
-            CanLoadMoreLandlords = PendingLandlords.Count < result.TotalCount;
-            return PendingLandlords.Count > 0;
-        }, isRefresh: isRefresh);
-
-    private Task LoadUsersPageAsync(int page, bool append, bool isRefresh) =>
-        RunAsync(async () =>
-        {
-            var result = await _adminGateway.ListAdminUsersAsync(
-                search: string.IsNullOrWhiteSpace(SearchText) ? null : SearchText.Trim(),
-                role: SelectedRole,
-                status: SelectedStatus,
-                pageNumber: page,
-                pageSize: DefaultPageSize);
-
-            if (!append)
-            {
                 Users.Clear();
-            }
+                foreach (var dto in result.Items)
+                {
+                    Users.Add(new AdminUserListItemModel(dto));
+                }
 
-            foreach (var dto in result.Items)
+                UsersCurrentPage = Math.Max(1, result.PageNumber);
+                TotalUsersCount = Math.Max(0, result.TotalCount);
+                return Users.Count > 0;
+            }, isRefresh: isRefresh, showSpinner: showSpinner);
+        }
+        finally
+        {
+            IsRefreshing = false;
+            _isLoadingOrRefreshing = false;
+        }
+    }
+
+    private async Task LoadReportsPageAsync(int page, bool isRefresh = false, bool showSpinner = false)
+    {
+        var targetPage = Math.Max(1, page);
+        _isLoadingOrRefreshing = true;
+        try
+        {
+            await RunAsync(async () =>
             {
-                Users.Add(new AdminUserListItemModel(dto));
+                var result = await _adminGateway.ListReportsAsync(
+                    status: ReportStatus.Open,
+                    pageNumber: targetPage,
+                    pageSize: DefaultPageSize);
+
+                Reports.Clear();
+                foreach (var dto in result.Items)
+                {
+                    Reports.Add(new AdminReportQueueItemModel(dto));
+                }
+
+                ReportsCurrentPage = Math.Max(1, result.PageNumber);
+                OpenReportsCount = Math.Max(0, result.TotalCount);
+                return Reports.Count > 0;
+            }, isRefresh: isRefresh, showSpinner: showSpinner);
+        }
+        finally
+        {
+            IsRefreshing = false;
+            _isLoadingOrRefreshing = false;
+        }
+    }
+
+    private async Task ApplyUpdatedUserAsync(AdminUserListItemModel existing, AdminUserDetailDto updated)
+    {
+        var index = Users.IndexOf(existing);
+        if (IsStatusPendingLandlord)
+        {
+            if (index >= 0)
+            {
+                Users.RemoveAt(index);
             }
 
-            _userPage = result.PageNumber;
-            _totalUsersCount = result.TotalCount;
-            CanLoadMoreUsers = Users.Count < _totalUsersCount;
-            return Users.Count > 0;
-        }, isRefresh: isRefresh);
+            TotalUsersCount = Math.Max(0, TotalUsersCount - 1);
+            if (Users.Count == 0 && TotalUsersCount > 0)
+            {
+                var fallbackPage = Math.Min(UsersCurrentPage, UsersTotalPages);
+                await LoadUsersPageAsync(page: fallbackPage, isRefresh: true, showSpinner: false);
+                return;
+            }
+
+            HasContent = Users.Count > 0;
+            State = HasContent ? ViewState.Content : ViewState.Empty;
+            return;
+        }
+
+        if (index >= 0)
+        {
+            Users[index] = new AdminUserListItemModel(updated);
+        }
+    }
+
+    private void SyncFilterIndices()
+    {
+        _suppressFilterReload = true;
+        try
+        {
+            var roleIdx = Array.FindIndex(RoleValues, r => string.Equals(r, SelectedRole, StringComparison.OrdinalIgnoreCase));
+            SelectedRoleIndex = roleIdx >= 0 ? roleIdx : 0;
+
+            var statusIdx = Array.FindIndex(StatusValues, s => string.Equals(s, SelectedStatus, StringComparison.OrdinalIgnoreCase));
+            SelectedStatusIndex = statusIdx >= 0 ? statusIdx : 0;
+        }
+        finally
+        {
+            _suppressFilterReload = false;
+        }
+    }
+
+    private static IReadOnlyList<string> BuildRoleFilterOptions() =>
+    [
+        $"{AppResources.GetString("AdminMod_Filter_RoleLabel")}: {AppResources.GetString("AdminMod_Filter_All")}",
+        AppResources.GetString("AdminMod_Filter_Role_Student"),
+        AppResources.GetString("AdminMod_Filter_Role_Landlord"),
+        AppResources.GetString("AdminMod_Filter_Role_Admin")
+    ];
+
+    private static IReadOnlyList<string> BuildStatusFilterOptions() =>
+    [
+        $"{AppResources.GetString("AdminMod_Filter_StatusLabel")}: {AppResources.GetString("AdminMod_Filter_All")}",
+        AppResources.GetString("AdminMod_Filter_Status_PendingLandlord"),
+        AppResources.GetString("AdminMod_Filter_Status_Active"),
+        AppResources.GetString("AdminMod_Filter_Status_Locked"),
+        AppResources.GetString("AdminMod_Filter_Status_RejectedLandlord")
+    ];
 
     private void OnSessionChanged(bool sessionEnded)
     {
@@ -739,21 +1078,29 @@ public sealed partial class AdminModerationPageModel : BasePageModel
 
     private void ClearSensitiveData()
     {
-        PendingLandlords.Clear();
-        Users.Clear();
-        _landlordPage = 1;
-        _userPage = 1;
-        _totalUsersCount = 0;
-        PendingLandlordsCount = 0;
-        CanLoadMoreLandlords = false;
-        CanLoadMoreUsers = false;
-        SearchText = string.Empty;
-        SelectedRole = null;
-        SelectedStatus = null;
-        CancelReject();
-        ClearFeedback();
-        HasContent = false;
-        State = ViewState.Empty;
+        _suppressFilterReload = true;
+        try
+        {
+            Users.Clear();
+            Reports.Clear();
+            UsersCurrentPage = 1;
+            TotalUsersCount = 0;
+            ReportsCurrentPage = 1;
+            OpenReportsCount = 0;
+            SearchText = string.Empty;
+            SelectedRole = null;
+            SelectedStatus = null;
+            SelectedRoleIndex = 0;
+            SelectedStatusIndex = 0;
+            CancelReject();
+            ClearFeedback();
+            HasContent = false;
+            State = ViewState.Empty;
+        }
+        finally
+        {
+            _suppressFilterReload = false;
+        }
     }
 
     private void SetFeedback(string message, bool isError)

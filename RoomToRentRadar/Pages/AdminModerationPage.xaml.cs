@@ -34,7 +34,7 @@ public partial class AdminModerationPage : ContentPage
             }
             else
             {
-                await _viewModel.RefreshCommand.ExecuteAsync(null);
+                await _viewModel.RefreshSilentlyAsync();
             }
         }
         catch (Exception ex)

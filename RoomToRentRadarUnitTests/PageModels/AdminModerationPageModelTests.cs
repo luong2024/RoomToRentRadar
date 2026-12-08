@@ -7,6 +7,7 @@ using RoomToRentRadar.PageModels.Base;
 using RoomToRentRadar.Ports.Contracts.Common;
 using RoomToRentRadar.Ports.Contracts.Requests.Admin;
 using RoomToRentRadar.Ports.Contracts.Responses.Admin;
+using RoomToRentRadar.Ports.Contracts.Responses.Reports;
 using RoomToRentRadar.Resources.Strings;
 using RoomToRentRadar.Services.Device.Core;
 using RoomToRentRadar.Services.Navigation.Core;
@@ -14,7 +15,7 @@ using RoomToRentRadar.Services.Navigation.Core;
 namespace RoomToRentRadarUnitTests.PageModels;
 
 /// <summary>
-/// US19 / T19.2 & T19.3 — Unit tests for <see cref="AdminModerationPageModel"/> (SCR-ADM-01, UC-40, UC-45, US15).
+/// US19 / T19.2 &amp; T19.3 — Unit tests for <see cref="AdminModerationPageModel"/> (SCR-ADM-01: Users [UC-40 + UC-45] &amp; Reports [UC-42], US15).
 /// </summary>
 [TestFixture]
 public class AdminModerationPageModelTests
@@ -39,30 +40,30 @@ public class AdminModerationPageModelTests
     }
 
     [Test]
-    public async Task InitializeAsync_WithPendingLandlords_PopulatesQueueAndCount()
+    public async Task InitializeAsync_DefaultsToUsersTabAndPopulatesUsers()
     {
-        _adminGateway.ListPendingLandlordsAsync(1, AdminModerationPageModel.DefaultPageSize, Arg.Any<CancellationToken>())
-            .Returns(new PagedResult<PendingLandlordDto>(
-                [new PendingLandlordDto("ll-1", "Nguyen Van A", "ll@example.com", "0912345678", FixedNowUtc, Version: 2)],
+        _adminGateway.ListAdminUsersAsync(null, null, null, 1, AdminModerationPageModel.DefaultPageSize, Arg.Any<CancellationToken>())
+            .Returns(new PagedResult<AdminUserSummaryDto>(
+                [SampleSummary("ll-1", UserRole.Landlord, isVerified: false, status: LandlordVerificationStatus.Pending, version: 2)],
                 TotalCount: 1, PageNumber: 1, PageSize: 20));
 
         await _sut.InitializeAsync();
 
         Assert.Multiple(() =>
         {
+            Assert.That(_sut.ActiveTab, Is.EqualTo(AdminModerationTab.Users));
             Assert.That(_sut.State, Is.EqualTo(ViewState.Content));
-            Assert.That(_sut.PendingLandlords, Has.Count.EqualTo(1));
-            Assert.That(_sut.PendingLandlordsCount, Is.EqualTo(1));
-            Assert.That(_sut.LandlordsTabTitle, Is.EqualTo("Landlords (1)"));
-            Assert.That(_sut.PendingLandlords[0].FullName, Is.EqualTo("Nguyen Van A"));
+            Assert.That(_sut.Users, Has.Count.EqualTo(1));
+            Assert.That(_sut.Users[0].IsPendingLandlord, Is.True);
+            Assert.That(_sut.Users[0].FullName, Is.EqualTo("Nguyen Van A"));
         });
     }
 
     [Test]
-    public async Task InitializeAsync_EmptyQueue_SetsEmptyState()
+    public async Task InitializeAsync_EmptyUsers_SetsEmptyState()
     {
-        _adminGateway.ListPendingLandlordsAsync(1, AdminModerationPageModel.DefaultPageSize, Arg.Any<CancellationToken>())
-            .Returns(new PagedResult<PendingLandlordDto>([], 0, 1, 20));
+        _adminGateway.ListAdminUsersAsync(null, null, null, 1, AdminModerationPageModel.DefaultPageSize, Arg.Any<CancellationToken>())
+            .Returns(new PagedResult<AdminUserSummaryDto>([], 0, 1, 20));
 
         await _sut.InitializeAsync();
 
@@ -70,48 +71,75 @@ public class AdminModerationPageModelTests
         {
             Assert.That(_sut.State, Is.EqualTo(ViewState.Empty));
             Assert.That(_sut.HasContent, Is.False);
-            Assert.That(_sut.LandlordsTabTitle, Is.EqualTo("Landlords"));
+            Assert.That(_sut.UsersTabTitle, Is.EqualTo("Users"));
         });
     }
 
     [Test]
-    public async Task ApproveLandlordCommand_SendsExpectedVersionAndRemovesItem()
+    public async Task ApproveLandlordCommand_SendsExpectedVersionAndUpdatesUserInPlace()
     {
-        _adminGateway.ListPendingLandlordsAsync(1, AdminModerationPageModel.DefaultPageSize, Arg.Any<CancellationToken>())
-            .Returns(new PagedResult<PendingLandlordDto>(
-                [new PendingLandlordDto("ll-1", "Nguyen Van A", "ll@example.com", "0912345678", FixedNowUtc, Version: 3)],
+        _adminGateway.ListAdminUsersAsync(null, null, null, 1, AdminModerationPageModel.DefaultPageSize, Arg.Any<CancellationToken>())
+            .Returns(new PagedResult<AdminUserSummaryDto>(
+                [SampleSummary("ll-1", UserRole.Landlord, isVerified: false, status: LandlordVerificationStatus.Pending, version: 3)],
                 1, 1, 20));
         _adminGateway.ApproveLandlordAdminAsync("ll-1", 3, Arg.Any<CancellationToken>())
             .Returns(SampleDetail("ll-1", version: 4, isVerified: true, status: LandlordVerificationStatus.Approved));
 
         await _sut.InitializeAsync();
-        await _sut.ApproveLandlordCommand.ExecuteAsync(_sut.PendingLandlords[0]);
+        await _sut.ApproveLandlordCommand.ExecuteAsync(_sut.Users[0]);
 
         await _adminGateway.Received(1).ApproveLandlordAdminAsync("ll-1", 3, Arg.Any<CancellationToken>());
         Assert.Multiple(() =>
         {
-            Assert.That(_sut.PendingLandlords, Is.Empty);
-            Assert.That(_sut.PendingLandlordsCount, Is.EqualTo(0));
-            Assert.That(_sut.State, Is.EqualTo(ViewState.Empty));
+            Assert.That(_sut.Users, Has.Count.EqualTo(1));
+            Assert.That(_sut.Users[0].IsPendingLandlord, Is.False);
+            Assert.That(_sut.Users[0].IsVerified, Is.True);
+            Assert.That(_sut.Users[0].Version, Is.EqualTo(4));
             Assert.That(_sut.HasFeedback, Is.True);
             Assert.That(_sut.IsFeedbackError, Is.False);
         });
     }
 
     [Test]
-    public async Task ApproveLandlordCommand_PreconditionFailed_ShowsErrorAndReloadsQueue()
+    public async Task ApproveLandlordCommand_WhenFilteredByPendingLandlord_RemovesApprovedAndReloadsIfMoreExist()
     {
-        _adminGateway.ListPendingLandlordsAsync(1, AdminModerationPageModel.DefaultPageSize, Arg.Any<CancellationToken>())
-            .Returns(new PagedResult<PendingLandlordDto>(
-                [new PendingLandlordDto("ll-1", "Nguyen Van A", "ll@example.com", "0912345678", FixedNowUtc, Version: 1)],
+        _adminGateway.ListAdminUsersAsync(null, null, "PendingLandlord", 1, AdminModerationPageModel.DefaultPageSize, Arg.Any<CancellationToken>())
+            .Returns(
+                new PagedResult<AdminUserSummaryDto>(
+                    [SampleSummary("ll-1", UserRole.Landlord, isVerified: false, status: LandlordVerificationStatus.Pending, version: 1)],
+                    TotalCount: 2, PageNumber: 1, PageSize: 20),
+                new PagedResult<AdminUserSummaryDto>(
+                    [SampleSummary("ll-2", UserRole.Landlord, isVerified: false, status: LandlordVerificationStatus.Pending, version: 1, fullName: "Tran Van B")],
+                    TotalCount: 1, PageNumber: 1, PageSize: 20));
+        _adminGateway.ApproveLandlordAdminAsync("ll-1", 1, Arg.Any<CancellationToken>())
+            .Returns(SampleDetail("ll-1", version: 2, isVerified: true, status: LandlordVerificationStatus.Approved));
+
+        await _sut.FilterStatusCommand.ExecuteAsync("PendingLandlord");
+        await _sut.ApproveLandlordCommand.ExecuteAsync(_sut.Users[0]);
+
+        await _adminGateway.Received(2).ListAdminUsersAsync(null, null, "PendingLandlord", 1, AdminModerationPageModel.DefaultPageSize, Arg.Any<CancellationToken>());
+        Assert.Multiple(() =>
+        {
+            Assert.That(_sut.State, Is.EqualTo(ViewState.Content));
+            Assert.That(_sut.Users, Has.Count.EqualTo(1));
+            Assert.That(_sut.Users[0].Id, Is.EqualTo("ll-2"));
+        });
+    }
+
+    [Test]
+    public async Task ApproveLandlordCommand_PreconditionFailed_ShowsErrorAndReloadsUsers()
+    {
+        _adminGateway.ListAdminUsersAsync(null, null, null, 1, AdminModerationPageModel.DefaultPageSize, Arg.Any<CancellationToken>())
+            .Returns(new PagedResult<AdminUserSummaryDto>(
+                [SampleSummary("ll-1", UserRole.Landlord, isVerified: false, status: LandlordVerificationStatus.Pending, version: 1)],
                 1, 1, 20));
         _adminGateway.ApproveLandlordAdminAsync("ll-1", 1, Arg.Any<CancellationToken>())
             .Returns<AdminUserDetailDto>(_ => throw new ApiException("Stale", HttpStatusCode.PreconditionFailed, "ETAG_MISMATCH"));
 
         await _sut.InitializeAsync();
-        await _sut.ApproveLandlordCommand.ExecuteAsync(_sut.PendingLandlords[0]);
+        await _sut.ApproveLandlordCommand.ExecuteAsync(_sut.Users[0]);
 
-        await _adminGateway.Received(2).ListPendingLandlordsAsync(1, AdminModerationPageModel.DefaultPageSize, Arg.Any<CancellationToken>());
+        await _adminGateway.Received(2).ListAdminUsersAsync(null, null, null, 1, AdminModerationPageModel.DefaultPageSize, Arg.Any<CancellationToken>());
         Assert.Multiple(() =>
         {
             Assert.That(_sut.HasFeedback, Is.True);
@@ -120,109 +148,102 @@ public class AdminModerationPageModelTests
     }
 
     [Test]
-    public async Task ConfirmRejectLandlordCommand_BlankReasonShowsValidationError_ValidReasonCallsGateway()
+    public async Task ConfirmRejectLandlordCommand_ValidatesReasonAndRejectsPendingLandlord()
     {
-        _adminGateway.ListPendingLandlordsAsync(1, AdminModerationPageModel.DefaultPageSize, Arg.Any<CancellationToken>())
-            .Returns(new PagedResult<PendingLandlordDto>(
-                [new PendingLandlordDto("ll-1", "Nguyen Van A", "ll@example.com", "0912345678", FixedNowUtc, Version: 2)],
+        _adminGateway.ListAdminUsersAsync(null, null, null, 1, AdminModerationPageModel.DefaultPageSize, Arg.Any<CancellationToken>())
+            .Returns(new PagedResult<AdminUserSummaryDto>(
+                [SampleSummary("ll-1", UserRole.Landlord, isVerified: false, status: LandlordVerificationStatus.Pending, version: 2)],
                 1, 1, 20));
         _adminGateway.RejectLandlordAsync("ll-1", Arg.Any<ReasonRequest>(), 2, Arg.Any<CancellationToken>())
             .Returns(SampleDetail("ll-1", version: 3, isVerified: false, status: LandlordVerificationStatus.Rejected));
 
         await _sut.InitializeAsync();
-        _sut.BeginRejectLandlordCommand.Execute(_sut.PendingLandlords[0]);
+        _sut.BeginRejectLandlordCommand.Execute(_sut.Users[0]);
+        Assert.That(_sut.IsRejectPanelVisible, Is.True);
 
-        // Blank reason -> blocked client-side
+        // Blank reason blocked
         _sut.RejectReason = "   ";
         await _sut.ConfirmRejectLandlordCommand.ExecuteAsync(null);
         Assert.That(_sut.HasRejectReasonError, Is.True);
         await _adminGateway.DidNotReceive().RejectLandlordAsync(Arg.Any<string>(), Arg.Any<ReasonRequest>(), Arg.Any<long>(), Arg.Any<CancellationToken>());
 
-        // Valid reason -> calls gateway with trimmed text
-        _sut.RejectReason = "  Unreachable phone  ";
+        // Valid reason succeeds
+        _sut.RejectReason = "  Phone unreachable  ";
         await _sut.ConfirmRejectLandlordCommand.ExecuteAsync(null);
 
         await _adminGateway.Received(1).RejectLandlordAsync(
             "ll-1",
-            Arg.Is<ReasonRequest>(r => r.Reason == "Unreachable phone"),
+            Arg.Is<ReasonRequest>(r => r.Reason == "Phone unreachable"),
             2,
             Arg.Any<CancellationToken>());
         Assert.Multiple(() =>
         {
             Assert.That(_sut.IsRejectPanelVisible, Is.False);
-            Assert.That(_sut.PendingLandlords, Is.Empty);
+            Assert.That(_sut.Users[0].IsPendingLandlord, Is.False);
+            Assert.That(_sut.IsFeedbackError, Is.False);
         });
     }
 
     [Test]
-    public async Task CallLandlordCommand_DialsPhoneViaDeviceActions()
+    public async Task UsersTab_SearchFilterAndOpenUserDetail_CallsGatewayAndNavigates()
     {
-        var item = new PendingLandlordItemModel(
-            new PendingLandlordDto("ll-1", "Nguyen Van A", "ll@example.com", "0912345678", FixedNowUtc, 1));
+        _adminGateway.ListAdminUsersAsync("nguyen", "Student", "Locked", 1, 20, Arg.Any<CancellationToken>())
+            .Returns(new PagedResult<AdminUserSummaryDto>(
+                [SampleSummary("u-42", UserRole.Student, isVerified: true, status: null, version: 1, isLocked: true)],
+                TotalCount: 1, PageNumber: 1, PageSize: 20));
 
-        await _sut.CallLandlordCommand.ExecuteAsync(item);
+        _sut.SearchText = "  nguyen  ";
+        await _sut.FilterRoleCommand.ExecuteAsync("Student");
+        await _sut.FilterStatusCommand.ExecuteAsync("Locked");
 
-        await _deviceActions.Received(1).DialPhoneAsync("0912345678");
+        Assert.That(_sut.Users, Has.Count.EqualTo(1));
+        await _sut.OpenUserDetailCommand.ExecuteAsync(_sut.Users[0]);
+        await _navigation.Received(1).GoToAsync($"{AppRoutes.AdminUser}?userId=u-42");
     }
 
     [Test]
-    public async Task UsersTab_SearchFilterAndOpenDetail_CallsGatewayAndNavigatesToAdminUserRoute()
+    public async Task SelectReportsTabCommand_LoadsOpenReportsAndNavigatesToReportDetail()
     {
-        _adminGateway.ListAdminUsersAsync(Arg.Any<string?>(), Arg.Any<string?>(), Arg.Any<string?>(), 1, 20, Arg.Any<CancellationToken>())
-            .Returns(new PagedResult<AdminUserSummaryDto>(
-                [new AdminUserSummaryDto("u-99", "st@ictu.edu.vn", "Tran B", UserRole.Student, "0900111222", true, null, false, false, FixedNowUtc, 1)],
-                1, 1, 20));
+        _adminGateway.ListReportsAsync(ReportStatus.Open, 1, AdminModerationPageModel.DefaultPageSize, Arg.Any<CancellationToken>())
+            .Returns(new PagedResult<ReportDto>(
+                [SampleReport("rep-1", "room-99", isHighPriority: true)],
+                TotalCount: 3, PageNumber: 1, PageSize: 20));
 
-        await _sut.SelectUsersTabCommand.ExecuteAsync(null);
-        _sut.SearchText = "Tran";
-        await _sut.FilterRoleCommand.ExecuteAsync("Student");
-        await _sut.FilterStatusCommand.ExecuteAsync("Active");
+        await _sut.SelectReportsTabCommand.ExecuteAsync(null);
 
-        await _adminGateway.Received(1).ListAdminUsersAsync("Tran", "Student", "Active", 1, 20, Arg.Any<CancellationToken>());
+        Assert.Multiple(() =>
+        {
+            Assert.That(_sut.ActiveTab, Is.EqualTo(AdminModerationTab.Reports));
+            Assert.That(_sut.State, Is.EqualTo(ViewState.Content));
+            Assert.That(_sut.Reports, Has.Count.EqualTo(1));
+            Assert.That(_sut.OpenReportsCount, Is.EqualTo(3));
+            Assert.That(_sut.ReportsTabTitle, Is.EqualTo("Reports (3)"));
+            Assert.That(_sut.ReportsTotalPages, Is.EqualTo(1));
+            Assert.That(_sut.HasMultipleReportPages, Is.False);
+        });
 
-        await _sut.OpenUserDetailCommand.ExecuteAsync(_sut.Users[0]);
-        await _navigation.Received(1).GoToAsync($"{AppRoutes.AdminUser}?userId=u-99");
+        await _sut.OpenReportDetailCommand.ExecuteAsync(_sut.Reports[0]);
+        await _navigation.Received(1).GoToAsync($"{AppRoutes.AdminReport}?roomId=room-99&reportId=rep-1");
     }
 
     [Test]
     public async Task CultureSwitch_UpdatesLocalizedTabAndItemLabels()
     {
-        _adminGateway.ListPendingLandlordsAsync(1, 20, Arg.Any<CancellationToken>())
-            .Returns(new PagedResult<PendingLandlordDto>(
-                [new PendingLandlordDto("ll-1", "Nguyen Van A", "ll@example.com", "0912345678", FixedNowUtc, 1)],
+        _adminGateway.ListReportsAsync(ReportStatus.Open, 1, 20, Arg.Any<CancellationToken>())
+            .Returns(new PagedResult<ReportDto>(
+                [SampleReport("rep-1", "room-1", isHighPriority: true)],
                 2, 1, 20));
 
-        await _sut.InitializeAsync();
-        Assert.That(_sut.LandlordsTabTitle, Is.EqualTo("Landlords (2)"));
+        await _sut.SelectReportsTabCommand.ExecuteAsync(null);
+        Assert.That(_sut.ReportsTabTitle, Is.EqualTo("Reports (2)"));
+        Assert.That(_sut.UsersTabTitle, Is.EqualTo("Users"));
 
         LocalizedStrings.Instance.SetCulture(new CultureInfo("vi-VN"));
-        Assert.That(_sut.LandlordsTabTitle, Is.EqualTo("Chủ trọ (2)"));
-    }
-
-    [Test]
-    public async Task ApproveLandlordCommand_WhenMorePendingExistOnServer_ReloadsNextPageInsteadOfShowingEmpty()
-    {
-        _adminGateway.ListPendingLandlordsAsync(1, AdminModerationPageModel.DefaultPageSize, Arg.Any<CancellationToken>())
-            .Returns(
-                new PagedResult<PendingLandlordDto>(
-                    [new PendingLandlordDto("ll-1", "Nguyen Van A", "ll1@example.com", "0912345678", FixedNowUtc, Version: 1)],
-                    TotalCount: 2, PageNumber: 1, PageSize: 20),
-                new PagedResult<PendingLandlordDto>(
-                    [new PendingLandlordDto("ll-2", "Tran Van B", "ll2@example.com", "0912345679", FixedNowUtc, Version: 1)],
-                    TotalCount: 1, PageNumber: 1, PageSize: 20));
-        _adminGateway.ApproveLandlordAdminAsync("ll-1", 1, Arg.Any<CancellationToken>())
-            .Returns(SampleDetail("ll-1", version: 2, isVerified: true, status: LandlordVerificationStatus.Approved));
-
-        await _sut.InitializeAsync();
-        await _sut.ApproveLandlordCommand.ExecuteAsync(_sut.PendingLandlords[0]);
-
-        await _adminGateway.Received(2).ListPendingLandlordsAsync(1, AdminModerationPageModel.DefaultPageSize, Arg.Any<CancellationToken>());
         Assert.Multiple(() =>
         {
-            Assert.That(_sut.State, Is.EqualTo(ViewState.Content));
-            Assert.That(_sut.PendingLandlords, Has.Count.EqualTo(1));
-            Assert.That(_sut.PendingLandlords[0].Id, Is.EqualTo("ll-2"));
-            Assert.That(_sut.PendingLandlordsCount, Is.EqualTo(1));
+            Assert.That(_sut.ReportsTabTitle, Is.EqualTo("Báo cáo (2)"));
+            Assert.That(_sut.UsersTabTitle, Is.EqualTo("Người dùng"));
+            Assert.That(_sut.Reports[0].HighPriorityLabel, Is.EqualTo("Ưu tiên cao"));
         });
     }
 
@@ -233,31 +254,31 @@ public class AdminModerationPageModelTests
         session.CurrentRole.Returns("Admin");
         var sut = new AdminModerationPageModel(_adminGateway, _navigation, _deviceActions, session);
 
-        _adminGateway.ListPendingLandlordsAsync(1, AdminModerationPageModel.DefaultPageSize, Arg.Any<CancellationToken>())
-            .Returns(new PagedResult<PendingLandlordDto>(
-                [new PendingLandlordDto("ll-1", "Nguyen Van A", "ll@example.com", "0912345678", FixedNowUtc, Version: 1)],
-                TotalCount: 1, PageNumber: 1, PageSize: 20));
         _adminGateway.ListAdminUsersAsync(Arg.Any<string?>(), Arg.Any<string?>(), Arg.Any<string?>(), 1, AdminModerationPageModel.DefaultPageSize, Arg.Any<CancellationToken>())
             .Returns(new PagedResult<AdminUserSummaryDto>(
-                [new AdminUserSummaryDto("u-1", "student@ictu.edu.vn", "Student One", UserRole.Student, "0987654321", true, null, false, false, FixedNowUtc, 1)],
+                [SampleSummary("ll-1", UserRole.Landlord, isVerified: false, status: LandlordVerificationStatus.Pending, version: 1)],
+                TotalCount: 1, PageNumber: 1, PageSize: 20));
+        _adminGateway.ListReportsAsync(ReportStatus.Open, 1, AdminModerationPageModel.DefaultPageSize, Arg.Any<CancellationToken>())
+            .Returns(new PagedResult<ReportDto>(
+                [SampleReport("rep-1", "room-1", isHighPriority: true)],
                 TotalCount: 1, PageNumber: 1, PageSize: 20));
 
         await sut.InitializeAsync();
-        sut.BeginRejectLandlordCommand.Execute(sut.PendingLandlords[0]);
+        sut.BeginRejectLandlordCommand.Execute(sut.Users[0]);
         sut.RejectReason = "Invalid ID";
-        await sut.SelectUsersTabCommand.ExecuteAsync(null);
-        sut.SearchText = "student";
-        await sut.FilterRoleCommand.ExecuteAsync("Student");
-        await sut.FilterStatusCommand.ExecuteAsync("Active");
+        sut.SearchText = "landlord";
+        await sut.FilterRoleCommand.ExecuteAsync("Landlord");
+        await sut.FilterStatusCommand.ExecuteAsync("PendingLandlord");
+        await sut.SelectReportsTabCommand.ExecuteAsync(null);
 
         session.CurrentRole.Returns((string?)null);
         session.RoleChanged += Raise.Event();
 
         Assert.Multiple(() =>
         {
-            Assert.That(sut.PendingLandlords, Is.Empty);
             Assert.That(sut.Users, Is.Empty);
-            Assert.That(sut.PendingLandlordsCount, Is.EqualTo(0));
+            Assert.That(sut.Reports, Is.Empty);
+            Assert.That(sut.OpenReportsCount, Is.EqualTo(0));
             Assert.That(sut.SearchText, Is.Empty);
             Assert.That(sut.SelectedRole, Is.Null);
             Assert.That(sut.SelectedStatus, Is.Null);
@@ -275,20 +296,21 @@ public class AdminModerationPageModelTests
         session.CurrentRole.Returns("Admin");
         var sut = new AdminModerationPageModel(_adminGateway, _navigation, _deviceActions, session);
 
-        _adminGateway.ListPendingLandlordsAsync(1, AdminModerationPageModel.DefaultPageSize, Arg.Any<CancellationToken>())
-            .Returns(new PagedResult<PendingLandlordDto>(
-                [new PendingLandlordDto("ll-1", "Nguyen Van A", "ll@example.com", "0912345678", FixedNowUtc, Version: 1)],
+        _adminGateway.ListAdminUsersAsync(null, null, null, 1, AdminModerationPageModel.DefaultPageSize, Arg.Any<CancellationToken>())
+            .Returns(new PagedResult<AdminUserSummaryDto>(
+                [SampleSummary("ll-1", UserRole.Landlord, isVerified: false, status: LandlordVerificationStatus.Pending, version: 1)],
                 TotalCount: 1, PageNumber: 1, PageSize: 20));
 
         await sut.InitializeAsync();
-        sut.BeginRejectLandlordCommand.Execute(sut.PendingLandlords[0]);
+        sut.BeginRejectLandlordCommand.Execute(sut.Users[0]);
         sut.RejectReason = "Pending documents";
 
         session.SessionEnded += Raise.Event();
 
         Assert.Multiple(() =>
         {
-            Assert.That(sut.PendingLandlords, Is.Empty);
+            Assert.That(sut.Users, Is.Empty);
+            Assert.That(sut.Reports, Is.Empty);
             Assert.That(sut.RejectingLandlord, Is.Null);
             Assert.That(sut.RejectReason, Is.Empty);
             Assert.That(sut.State, Is.EqualTo(ViewState.Empty));
@@ -301,26 +323,157 @@ public class AdminModerationPageModelTests
         _sut.IsBusyAction = true;
         _sut.SearchText = "keep-me";
 
+        await _sut.SelectReportsTabCommand.ExecuteAsync(null);
         await _sut.SelectUsersTabCommand.ExecuteAsync(null);
-        await _sut.SelectLandlordsTabCommand.ExecuteAsync(null);
         await _sut.SearchUsersCommand.ExecuteAsync(null);
         await _sut.ClearSearchCommand.ExecuteAsync(null);
         await _sut.FilterRoleCommand.ExecuteAsync("Student");
         await _sut.FilterStatusCommand.ExecuteAsync("Locked");
         await _sut.RefreshCommand.ExecuteAsync(null);
 
-        await _adminGateway.DidNotReceive().ListPendingLandlordsAsync(Arg.Any<int>(), Arg.Any<int>(), Arg.Any<CancellationToken>());
         await _adminGateway.DidNotReceive().ListAdminUsersAsync(
             Arg.Any<string?>(), Arg.Any<string?>(), Arg.Any<string?>(),
             Arg.Any<int>(), Arg.Any<int>(), Arg.Any<CancellationToken>());
+        await _adminGateway.DidNotReceive().ListReportsAsync(
+            Arg.Any<ReportStatus?>(), Arg.Any<int>(), Arg.Any<int>(), Arg.Any<CancellationToken>());
         Assert.Multiple(() =>
         {
-            Assert.That(_sut.ActiveTab, Is.EqualTo(AdminModerationTab.Landlords));
+            Assert.That(_sut.ActiveTab, Is.EqualTo(AdminModerationTab.Users));
             Assert.That(_sut.SearchText, Is.EqualTo("keep-me"));
             Assert.That(_sut.SelectedRole, Is.Null);
             Assert.That(_sut.SelectedStatus, Is.Null);
         });
     }
+
+    [Test]
+    public async Task UsersPagination_NextAndPreviousPage_ReplacesPageItemsAndUpdatesIndicator()
+    {
+        _adminGateway.ListAdminUsersAsync(null, null, null, 1, AdminModerationPageModel.DefaultPageSize, Arg.Any<CancellationToken>())
+            .Returns(new PagedResult<AdminUserSummaryDto>(
+                [SampleSummary("u-1", UserRole.Student, isVerified: true, status: null, version: 1, fullName: "Page One User")],
+                TotalCount: 25, PageNumber: 1, PageSize: 20));
+        _adminGateway.ListAdminUsersAsync(null, null, null, 2, AdminModerationPageModel.DefaultPageSize, Arg.Any<CancellationToken>())
+            .Returns(new PagedResult<AdminUserSummaryDto>(
+                [SampleSummary("u-21", UserRole.Student, isVerified: true, status: null, version: 1, fullName: "Page Two User")],
+                TotalCount: 25, PageNumber: 2, PageSize: 20));
+
+        await _sut.InitializeAsync();
+        Assert.Multiple(() =>
+        {
+            Assert.That(_sut.UsersTotalPages, Is.EqualTo(2));
+            Assert.That(_sut.HasMultipleUserPages, Is.True);
+            Assert.That(_sut.CanGoPreviousUsersPage, Is.False);
+            Assert.That(_sut.CanGoNextUsersPage, Is.True);
+            Assert.That(_sut.UsersPageIndicatorText, Is.EqualTo("Page 1 / 2"));
+        });
+
+        await _sut.NextUsersPageCommand.ExecuteAsync(null);
+        Assert.Multiple(() =>
+        {
+            Assert.That(_sut.UsersCurrentPage, Is.EqualTo(2));
+            Assert.That(_sut.Users, Has.Count.EqualTo(1));
+            Assert.That(_sut.Users[0].Id, Is.EqualTo("u-21"));
+            Assert.That(_sut.CanGoPreviousUsersPage, Is.True);
+            Assert.That(_sut.CanGoNextUsersPage, Is.False);
+            Assert.That(_sut.UsersPageIndicatorText, Is.EqualTo("Page 2 / 2"));
+        });
+
+        await _sut.PreviousUsersPageCommand.ExecuteAsync(null);
+        Assert.Multiple(() =>
+        {
+            Assert.That(_sut.UsersCurrentPage, Is.EqualTo(1));
+            Assert.That(_sut.Users, Has.Count.EqualTo(1));
+            Assert.That(_sut.Users[0].Id, Is.EqualTo("u-1"));
+        });
+    }
+
+    [Test]
+    public async Task RefreshCommand_WhenAlreadyLoading_DropsReentrantCallToPreventInfiniteLoop()
+    {
+        var tcs = new TaskCompletionSource<PagedResult<AdminUserSummaryDto>>();
+        _adminGateway.ListAdminUsersAsync(null, null, null, 1, AdminModerationPageModel.DefaultPageSize, Arg.Any<CancellationToken>())
+            .Returns(_ => tcs.Task);
+
+        var firstLoad = _sut.InitializeAsync();
+        await _sut.RefreshCommand.ExecuteAsync(null);
+        await _sut.RefreshSilentlyAsync();
+
+        tcs.SetResult(new PagedResult<AdminUserSummaryDto>(
+            [SampleSummary("u-1", UserRole.Student, isVerified: true, status: null, version: 1)],
+            TotalCount: 1, PageNumber: 1, PageSize: 20));
+        await firstLoad;
+
+        await _adminGateway.Received(1).ListAdminUsersAsync(null, null, null, 1, AdminModerationPageModel.DefaultPageSize, Arg.Any<CancellationToken>());
+        Assert.That(_sut.IsRefreshing, Is.False);
+    }
+
+    [Test]
+    public async Task ResetFiltersCommand_ClearsSearchAndDropdownIndicesAndReloadsPageOne()
+    {
+        _adminGateway.ListAdminUsersAsync(Arg.Any<string?>(), Arg.Any<string?>(), Arg.Any<string?>(), 1, AdminModerationPageModel.DefaultPageSize, Arg.Any<CancellationToken>())
+            .Returns(new PagedResult<AdminUserSummaryDto>([], 0, 1, 20));
+
+        _sut.SearchText = "abc";
+        await _sut.FilterRoleCommand.ExecuteAsync("Landlord");
+        await _sut.FilterStatusCommand.ExecuteAsync("PendingLandlord");
+        Assert.Multiple(() =>
+        {
+            Assert.That(_sut.SelectedRoleIndex, Is.EqualTo(2));
+            Assert.That(_sut.SelectedStatusIndex, Is.EqualTo(1));
+            Assert.That(_sut.HasActiveFilters, Is.True);
+        });
+
+        await _sut.ResetFiltersCommand.ExecuteAsync(null);
+        Assert.Multiple(() =>
+        {
+            Assert.That(_sut.SearchText, Is.Empty);
+            Assert.That(_sut.SelectedRole, Is.Null);
+            Assert.That(_sut.SelectedStatus, Is.Null);
+            Assert.That(_sut.SelectedRoleIndex, Is.EqualTo(0));
+            Assert.That(_sut.SelectedStatusIndex, Is.EqualTo(0));
+            Assert.That(_sut.HasActiveFilters, Is.False);
+        });
+    }
+
+    [Test]
+    public async Task CultureSwitch_RebuildsFilterDropdownsWithoutTriggeringExtraApiCalls()
+    {
+        _adminGateway.ListAdminUsersAsync(null, "Student", null, 1, AdminModerationPageModel.DefaultPageSize, Arg.Any<CancellationToken>())
+            .Returns(new PagedResult<AdminUserSummaryDto>([], 0, 1, 20));
+
+        await _sut.FilterRoleCommand.ExecuteAsync("Student");
+        Assert.That(_sut.SelectedRoleIndex, Is.EqualTo(1));
+
+        LocalizedStrings.Instance.SetCulture(new CultureInfo("vi-VN"));
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(_sut.SelectedRoleIndex, Is.EqualTo(1));
+            Assert.That(_sut.RoleFilterOptions[0], Is.EqualTo("Vai trò: Tất cả"));
+            Assert.That(_sut.StatusFilterOptions[0], Is.EqualTo("Trạng thái: Tất cả"));
+        });
+        await _adminGateway.Received(1).ListAdminUsersAsync(null, "Student", null, 1, AdminModerationPageModel.DefaultPageSize, Arg.Any<CancellationToken>());
+    }
+
+    private static AdminUserSummaryDto SampleSummary(
+        string id,
+        UserRole role,
+        bool isVerified,
+        LandlordVerificationStatus? status,
+        int version,
+        bool isLocked = false,
+        string fullName = "Nguyen Van A") => new(
+        id,
+        $"{id}@example.com",
+        fullName,
+        role,
+        "0912345678",
+        isVerified,
+        status,
+        isLocked,
+        isLocked,
+        FixedNowUtc,
+        version);
 
     private static AdminUserDetailDto SampleDetail(
         string id,
@@ -330,4 +483,19 @@ public class AdminModerationPageModelTests
         id, "ll@example.com", "Nguyen Van A", UserRole.Landlord, AuthProvider.Local,
         "0912345678", null, isVerified, status, null, false, false, null, null, null, 0, "en",
         FixedNowUtc, FixedNowUtc, version);
+
+    private static ReportDto SampleReport(string id, string roomId, bool isHighPriority) => new(
+        id,
+        roomId,
+        "Boarding room near ICTU",
+        ListingStatus.Available,
+        "student-1",
+        "Student Reporter",
+        ReportReason.Scam,
+        "Suspicious deposit request",
+        ReportStatus.Open,
+        isHighPriority,
+        FixedNowUtc,
+        null,
+        null);
 }
