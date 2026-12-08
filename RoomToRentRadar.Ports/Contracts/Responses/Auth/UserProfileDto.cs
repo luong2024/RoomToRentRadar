@@ -14,6 +14,9 @@ public record UserProfileDto(
     DateTime CreatedAtUtc,
     // BR-CMP-02 / BR-I18N-02: defaults keep legacy callers and cached profile JSON working.
     string SelectedCampusId = User.DefaultSelectedCampusId,
-    string PreferredLanguage = User.DefaultPreferredLanguage
+    string PreferredLanguage = User.DefaultPreferredLanguage,
+    // BR-AUTH-08: nullable for legacy/seeded accounts.
+    DateTime? TermsAcceptedAtUtc = null,
+    string? TermsVersion = null
 );
 

@@ -56,7 +56,9 @@ public class AuthProfileDefaultsIntegrationTests
             FullName: "Nguyen Van Sinh Vien",
             Role: "Student",
             PhoneNumber: "0912345678",
-            StudentCode: "DTC225180");
+            StudentCode: "DTC225180",
+            AcceptedTerms: true,
+            TermsVersion: "1.0");
 
     private static RegisterUserRequest LandlordRequest() =>
         new(
@@ -64,7 +66,9 @@ public class AuthProfileDefaultsIntegrationTests
             Password: "StrongPass123",
             FullName: "Tran Van Chu Tro",
             Role: "Landlord",
-            PhoneNumber: "0987654321");
+            PhoneNumber: "0987654321",
+            AcceptedTerms: true,
+            TermsVersion: "1.0");
 
     private async Task<JsonDocument> RegisterAsync(RegisterUserRequest request)
     {
@@ -180,8 +184,29 @@ public class AuthProfileDefaultsIntegrationTests
         {
             Assert.That(user.TryGetProperty("selectedCampusId", out _), Is.True);
             Assert.That(user.TryGetProperty("preferredLanguage", out _), Is.True);
+            Assert.That(user.TryGetProperty("termsAcceptedAtUtc", out _), Is.True);
+            Assert.That(user.TryGetProperty("termsVersion", out _), Is.True);
+            Assert.That(user.GetProperty("termsVersion").GetString(), Is.EqualTo("1.0"));
             Assert.That(user.TryGetProperty("SelectedCampusId", out _), Is.False);
             Assert.That(user.TryGetProperty("PreferredLanguage", out _), Is.False);
         });
+    }
+
+    [Test]
+    public async Task Register_WithoutAcceptedTerms_Returns400ValidationFailed()
+    {
+        var response = await _client.PostAsJsonAsync(
+            "/api/auth/register",
+            new RegisterUserRequest(
+                Email: "notos@ictu.edu.vn",
+                Password: "StrongPass123",
+                FullName: "No Terms User",
+                Role: "Student",
+                AcceptedTerms: false,
+                TermsVersion: "1.0"));
+
+        Assert.That(response.StatusCode, Is.EqualTo(HttpStatusCode.BadRequest));
+        using var problem = JsonDocument.Parse(await response.Content.ReadAsStringAsync());
+        Assert.That(problem.RootElement.GetProperty("errorCode").GetString(), Is.EqualTo("VALIDATION_FAILED"));
     }
 }

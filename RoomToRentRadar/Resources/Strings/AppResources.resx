@@ -2981,4 +2981,173 @@
   <data name="Auth_HidePassword" xml:space="preserve">
     <value>Hide password</value>
   </data>
+
+  <!-- T13.8 Terms of Service & Privacy Policy (SCR-AUTH-03) -->
+  <data name="Common_Close" xml:space="preserve">
+    <value>Close</value>
+  </data>
+  <data name="Terms_Title" xml:space="preserve">
+    <value>Terms &amp; Privacy</value>
+  </data>
+  <data name="Terms_VersionBadge" xml:space="preserve">
+    <value>Version {0}</value>
+  </data>
+  <data name="Terms_EffectiveDate" xml:space="preserve">
+    <value>Effective December 2026 · RoomToRentRadar (ICTU Group 2)</value>
+  </data>
+  <data name="Terms_Intro" xml:space="preserve">
+    <value>By creating an account on RoomToRentRadar, you agree to the Terms of Service and Privacy Policy below.</value>
+  </data>
+  <data name="Terms_Tos_Heading" xml:space="preserve">
+    <value>1. Terms of Service</value>
+  </data>
+  <data name="Terms_Tos_Body" xml:space="preserve">
+    <value>• Account roles: Students may browse, save favourites, search on the map, compare rooms, report listings, and chat with landlords. Landlords must be verified by an administrator before publishing listings.&#10;• Listing accuracy: Landlords are responsible for truthful rent, deposit, utility fees, photos, location, and house rules. Fraudulent or misleading listings may be rejected or suspended.&#10;• Acceptable use: Users must not spam, harass, scrape data, or impersonate others. Administrators may suspend accounts or listings that violate platform rules.</value>
+  </data>
+  <data name="Terms_Privacy_Heading" xml:space="preserve">
+    <value>2. Privacy Policy</value>
+  </data>
+  <data name="Terms_Privacy_Body" xml:space="preserve">
+    <value>• Minimal data: We collect only what is needed to run the service (email, full name, role, optional student ID, landlord phone number, selected campus, language preference, and Terms acceptance record). We never collect national ID numbers or store GPS movement history.&#10;• Phone privacy: Landlord phone numbers are shown only to signed-in users. Chat messages are private to the two participants (and administrators only when investigating a report).&#10;• Security: Passwords are protected with PBKDF2-HMAC-SHA256. Authentication tokens are stored securely on your device and can be revoked when you sign out.</value>
+  </data>
+  <data name="Terms_Contact_Heading" xml:space="preserve">
+    <value>3. Support &amp; Updates</value>
+  </data>
+  <data name="Terms_Contact_Body" xml:space="preserve">
+    <value>RoomToRentRadar is developed by Group 2 (ICTU) for the student rental pilot in Thái Nguyên. If these terms are updated in a future version, you will be notified before continuing.</value>
+  </data>
+  <data name="Terms_AcceptAndContinue" xml:space="preserve">
+    <value>Accept &amp; Continue</value>
+  </data>
+  <data name="Auth_TermsPrefix" xml:space="preserve">
+    <value>I agree to the </value>
+  </data>
+  <data name="Auth_TermsLink" xml:space="preserve">
+    <value>Terms of Service &amp; Privacy Policy</value>
+  </data>
+  <data name="Auth_TermsCheckboxAccessibility" xml:space="preserve">
+    <value>Agree to Terms of Service and Privacy Policy</value>
+  </data>
+
+  <!-- T13.9 Auth UI Localization (SCR-AUTH-01, SCR-AUTH-02, RoleSelection) -->
+  <data name="Auth_Tagline" xml:space="preserve">
+    <value>Verified student rooms near ICTU and Thái Nguyên campuses</value>
+  </data>
+  <data name="Auth_SignIn_Title" xml:space="preserve">
+    <value>Sign In</value>
+  </data>
+  <data name="Auth_EmailLabel" xml:space="preserve">
+    <value>Email Address *</value>
+  </data>
+  <data name="Auth_EmailPlaceholder" xml:space="preserve">
+    <value>student@ictu.edu.vn or personal email</value>
+  </data>
+  <data name="Auth_PasswordLabel" xml:space="preserve">
+    <value>Password *</value>
+  </data>
+  <data name="Auth_PasswordPlaceholder" xml:space="preserve">
+    <value>Enter your password</value>
+  </data>
+  <data name="Auth_Register_Title" xml:space="preserve">
+    <value>Create Account</value>
+  </data>
+  <data name="Auth_Register_RoleLabel" xml:space="preserve">
+    <value>Role:</value>
+  </data>
+  <data name="Auth_Register_SwitchRole" xml:space="preserve">
+    <value>Switch role</value>
+  </data>
+  <data name="Auth_Register_FullNameLabel" xml:space="preserve">
+    <value>Full Name *</value>
+  </data>
+  <data name="Auth_Register_FullNamePlaceholder" xml:space="preserve">
+    <value>Nguyen Van A</value>
+  </data>
+  <data name="Auth_Register_EmailPlaceholder" xml:space="preserve">
+    <value>student@ictu.edu.vn</value>
+  </data>
+  <data name="Auth_Register_PasswordPlaceholder" xml:space="preserve">
+    <value>8–128 characters (upper, lower, digit)</value>
+  </data>
+  <data name="Auth_Register_ConfirmPasswordLabel" xml:space="preserve">
+    <value>Confirm Password *</value>
+  </data>
+  <data name="Auth_Register_ConfirmPasswordPlaceholder" xml:space="preserve">
+    <value>Re-enter your password</value>
+  </data>
+  <data name="Auth_Register_AlreadyHaveAccount" xml:space="preserve">
+    <value>Already have an account?</value>
+  </data>
+  <data name="Auth_Register_SignInLink" xml:space="preserve">
+    <value>Sign in</value>
+  </data>
+  <data name="Auth_PasswordRule_Length" xml:space="preserve">
+    <value>8–128 characters</value>
+  </data>
+  <data name="Auth_PasswordRule_Upper" xml:space="preserve">
+    <value>At least 1 uppercase letter</value>
+  </data>
+  <data name="Auth_PasswordRule_Lower" xml:space="preserve">
+    <value>At least 1 lowercase letter</value>
+  </data>
+  <data name="Auth_PasswordRule_Digit" xml:space="preserve">
+    <value>At least 1 number</value>
+  </data>
+  <data name="Auth_RoleSelect_Header" xml:space="preserve">
+    <value>Choose Your Role</value>
+  </data>
+  <data name="Auth_RoleSelect_Title" xml:space="preserve">
+    <value>How would you like to join?</value>
+  </data>
+  <data name="Auth_RoleSelect_Subtitle" xml:space="preserve">
+    <value>Select your role to personalize your experience and search tools.</value>
+  </data>
+  <data name="Auth_RoleSelect_StudentBadge" xml:space="preserve">
+    <value>100% Free</value>
+  </data>
+  <data name="Auth_RoleSelect_StudentTitle" xml:space="preserve">
+    <value>Student / Tenant</value>
+  </data>
+  <data name="Auth_RoleSelect_StudentDesc" xml:space="preserve">
+    <value>For ICTU students and renters looking for verified rooms near campus.</value>
+  </data>
+  <data name="Auth_RoleSelect_StudentFeat1" xml:space="preserve">
+    <value>Search verified rooms near ICTU campus</value>
+  </data>
+  <data name="Auth_RoleSelect_StudentFeat2" xml:space="preserve">
+    <value>Explore listings with 360° virtual tours</value>
+  </data>
+  <data name="Auth_RoleSelect_StudentFeat3" xml:space="preserve">
+    <value>Compare up to 3 rooms side-by-side</value>
+  </data>
+  <data name="Auth_RoleSelect_StudentFeat4" xml:space="preserve">
+    <value>Quick sign-in with your Google account</value>
+  </data>
+  <data name="Auth_RoleSelect_LandlordBadge" xml:space="preserve">
+    <value>Fast Posting</value>
+  </data>
+  <data name="Auth_RoleSelect_LandlordTitle" xml:space="preserve">
+    <value>Landlord / Owner</value>
+  </data>
+  <data name="Auth_RoleSelect_LandlordDesc" xml:space="preserve">
+    <value>For landlords and property owners wanting to reach ICTU students directly.</value>
+  </data>
+  <data name="Auth_RoleSelect_LandlordFeat1" xml:space="preserve">
+    <value>Publish room listings with 360° photos</value>
+  </data>
+  <data name="Auth_RoleSelect_LandlordFeat2" xml:space="preserve">
+    <value>Manage room availability and vacancies</value>
+  </data>
+  <data name="Auth_RoleSelect_LandlordFeat3" xml:space="preserve">
+    <value>Direct connection with verified students</value>
+  </data>
+  <data name="Auth_RoleSelect_LandlordFeat4" xml:space="preserve">
+    <value>'Verified' trust badge for published rooms</value>
+  </data>
+  <data name="Auth_RoleSelect_Continue" xml:space="preserve">
+    <value>Continue with selected role</value>
+  </data>
+  <data name="Auth_RoleSelect_SignIn" xml:space="preserve">
+    <value>Already have an account? Sign in</value>
+  </data>
 </root>

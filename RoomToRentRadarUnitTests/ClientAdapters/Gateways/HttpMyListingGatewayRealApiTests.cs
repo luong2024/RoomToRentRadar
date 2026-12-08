@@ -237,7 +237,7 @@ public class HttpMyListingGatewayRealApiTests
         // Student -> 403 FORBIDDEN
         var student = CreateClientContext();
         var studentTokens = await student.Auth.RegisterAsync(new RegisterUserRequest(
-            "student-denied@ictu.edu.vn", Password, "Student User", "Student", "0912345678", "DTC225180"));
+            "student-denied@ictu.edu.vn", Password, "Student User", "Student", "0912345678", "DTC225180", AcceptedTerms: true, TermsVersion: "1.0"));
         await student.Session.SaveSessionAsync(studentTokens);
         await AssertApiErrorAsync(
             () => student.Listings.ListMyListingsAsync(),
@@ -247,7 +247,7 @@ public class HttpMyListingGatewayRealApiTests
         // Unverified landlord -> 403 FORBIDDEN on uploadPhoto and createListing (BR-AUTH-03)
         var unverified = CreateClientContext();
         var unverifiedTokens = await unverified.Auth.RegisterAsync(new RegisterUserRequest(
-            "unverified-ll@example.com", Password, "Unverified Landlord", "Landlord", "0912345679"));
+            "unverified-ll@example.com", Password, "Unverified Landlord", "Landlord", "0912345679", AcceptedTerms: true, TermsVersion: "1.0"));
         await unverified.Session.SaveSessionAsync(unverifiedTokens);
         using (var photoStream = new MemoryStream(RealImageFixtures.Jpeg(800, 600)))
         {
@@ -409,7 +409,7 @@ public class HttpMyListingGatewayRealApiTests
     {
         var ctx = CreateClientContext();
         var registered = await ctx.Auth.RegisterAsync(new RegisterUserRequest(
-            email, Password, "Nguyen Van Chu Tro", "Landlord", "0912345678"));
+            email, Password, "Nguyen Van Chu Tro", "Landlord", "0912345678", AcceptedTerms: true, TermsVersion: "1.0"));
         var userId = registered.User.Id;
 
         using (var db = _factory.OpenDatabaseConnection())

@@ -37,6 +37,7 @@
                        FontSize="{StaticResource FontSizeBodyMedium}"
                        IsPassword="{Binding Source={x:Reference RootEntryView}, Path=IsPasswordMasked}"
                        Keyboard="{Binding Source={x:Reference RootEntryView}, Path=Keyboard}"
+                       ReturnType="{Binding Source={x:Reference RootEntryView}, Path=ReturnType}"
                        VerticalOptions="Center"
                        Focused="InnerEntry_Focused"
                        Unfocused="InnerEntry_Unfocused"

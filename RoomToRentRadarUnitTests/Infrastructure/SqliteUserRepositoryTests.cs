@@ -129,6 +129,8 @@ public class SqliteUserRepositoryTests
             Assert.That(loaded, Is.Not.Null);
             Assert.That(loaded!.SelectedCampusId, Is.EqualTo("ICTU"));
             Assert.That(loaded.PreferredLanguage, Is.EqualTo("en"));
+            Assert.That(loaded.TermsAcceptedAtUtc, Is.EqualTo(FixedNow));
+            Assert.That(loaded.TermsVersion, Is.EqualTo(User.CurrentTermsVersion));
             Assert.That(loaded.Version, Is.EqualTo(1));
             Assert.That(loaded.ConcurrencyToken, Is.EqualTo("1"));
         });

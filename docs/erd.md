@@ -141,6 +141,8 @@ erDiagram
 | **PreferredLanguage** | TEXT | NN, default `'en'`, CHECK IN (`'en'`,`'vi'`) | **new** — BR-I18N-02/04 (language of push and inbox text) |
 | CreatedAtUtc | TEXT | NN | |
 | UpdatedAtUtc | TEXT | NN | |
+| **TermsAcceptedAtUtc** | TEXT | | ISO-8601 UTC set by server on registration (BR-AUTH-08, migration 0012); null for legacy/seeded accounts |
+| **TermsVersion** | TEXT | | accepted Terms & Privacy version, e.g. `'1.0'` (BR-AUTH-08, migration 0012); null for legacy/seeded accounts |
 | **Version** | INTEGER | NN, default 1 | **new** — replaces the unused `ConcurrencyToken` gap in SQLite (GUARDRAILS 1.5.2) |
 
 ### 4.3 `UserRefreshTokens` *(exists, unchanged)*
@@ -434,7 +436,8 @@ Preferences (`Preferences` API, not SQLite): `SelectedCampusId` (guest), `AppLan
 | 0009 | `0009_chat.sql` | `Conversations`, `ConversationParticipants`, `Messages` | T14.1 | — |
 | 0010 | `0010_users_sso_index.sql` | `IX_Users_SsoSubjectId` | T13.6 | Duyen |
 | 0011 | `0011_room_reviews.sql` | `RoomReviews` | T16.1 | Duyen |
-| 0012 | `0012_listing_reports.sql` *(reserved)* | `ListingReports` | T12.1 | — |
+| 0012 | `0012_users_terms_acceptance.sql` | `Users.TermsAcceptedAtUtc`, `Users.TermsVersion` | T13.7 | — |
+| 0013 | `0013_listing_reports.sql` *(reserved)* | `ListingReports` | T12.1 | — |
 
 Rules:
 

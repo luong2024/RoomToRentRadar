@@ -154,7 +154,9 @@ public class ProblemDetailsPipelineTests
             email,
             password = "Passw0rdA1",
             fullName = "Student Pipeline",
-            role = "Student"
+            role = "Student",
+            acceptedTerms = true,
+            termsVersion = "1.0"
         });
 
         await ReadProblemAsync(response, HttpStatusCode.Conflict, "EMAIL_TAKEN");
@@ -272,7 +274,9 @@ public class ProblemDetailsPipelineTests
             email,
             password = "Passw0rdA1",
             fullName = "Student Pipeline",
-            role = "Student"
+            role = "Student",
+            acceptedTerms = true,
+            termsVersion = "1.0"
         });
 
         Assert.That(response.StatusCode, Is.EqualTo(HttpStatusCode.Created));

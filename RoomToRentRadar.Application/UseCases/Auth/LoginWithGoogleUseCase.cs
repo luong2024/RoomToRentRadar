@@ -122,7 +122,9 @@ public sealed class LoginWithGoogleUseCase : ILoginWithGoogleUseCase
             phoneNumber: request.PhoneNumber,
             studentCode: studentCode,
             isIctuHostedDomain: payload.IsIctuHostedDomain,
-            utcNow: utcNow);
+            utcNow: utcNow,
+            acceptedTerms: request.AcceptedTerms,
+            termsVersion: request.TermsVersion);
 
         var newTokens = AuthTokenSessionIssuer.Issue(newUser, _jwtTokenService, utcNow);
         await _userRepository.AddAsync(newUser, ct);

@@ -7,6 +7,7 @@ using RoomToRentRadar.PageModels;
 using RoomToRentRadar.Ports.Contracts.Requests.Auth;
 using RoomToRentRadar.Ports.Contracts.Responses.Auth;
 using RoomToRentRadar.Ports.Contracts.Responses.Campuses;
+using RoomToRentRadar.Services.Auth.Core;
 using RoomToRentRadar.Services.Navigation.Core;
 using RoomToRentRadar.Services.Notifications.Core;
 
@@ -485,5 +486,30 @@ public class AccountPageModelTests
 
         Assert.That(shownAlerts, Has.Count.EqualTo(1));
         Assert.That(shownAlerts[0].Message, Is.EqualTo(RoomToRentRadar.Resources.Strings.AppResources.GetString("Notifications_PushPermissionDeniedHint")));
+    }
+
+    [Test]
+    public async Task NavigateHelpCommand_PreparesViewOnlyTermsAndNavigatesToTermsAndPrivacy()
+    {
+        var coordinator = new TermsAcceptanceCoordinator();
+        coordinator.PrepareForSignup(() => { });
+        string? navigatedRoute = null;
+
+        var model = new AccountPageModel(_authGateway, _sessionStore, termsCoordinator: coordinator)
+        {
+            NavigateOverride = route =>
+            {
+                navigatedRoute = route;
+                return Task.CompletedTask;
+            }
+        };
+
+        await model.NavigateHelpCommand.ExecuteAsync(null);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(coordinator.Mode, Is.EqualTo(TermsDisplayMode.ViewOnly));
+            Assert.That(navigatedRoute, Is.EqualTo(AppRoutes.TermsAndPrivacy));
+        });
     }
 }

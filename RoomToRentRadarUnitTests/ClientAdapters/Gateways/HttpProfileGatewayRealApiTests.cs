@@ -52,7 +52,7 @@ public class HttpProfileGatewayRealApiTests
     private async Task SignInNewStudentAsync()
     {
         var tokens = await _provider.GetRequiredService<IAuthGateway>().RegisterAsync(new RegisterUserRequest(
-            "student@ictu.edu.vn", "StrongPass123", "Nguyen Van Sinh Vien", "Student", "0912345678", "DTC225180"));
+            "student@ictu.edu.vn", "StrongPass123", "Nguyen Van Sinh Vien", "Student", "0912345678", "DTC225180", AcceptedTerms: true, TermsVersion: "1.0"));
         await _sessionStore.SaveSessionAsync(tokens);
     }
 

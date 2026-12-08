@@ -37,6 +37,9 @@ public partial class ValidatedEntry : ContentView
     public static readonly BindableProperty KeyboardProperty =
         BindableProperty.Create(nameof(Keyboard), typeof(Keyboard), typeof(ValidatedEntry), Keyboard.Default);
 
+    public static readonly BindableProperty ReturnTypeProperty =
+        BindableProperty.Create(nameof(ReturnType), typeof(ReturnType), typeof(ValidatedEntry), ReturnType.Default);
+
     public static readonly BindableProperty ErrorMessageProperty =
         BindableProperty.Create(nameof(ErrorMessage), typeof(string), typeof(ValidatedEntry), string.Empty,
             propertyChanged: (b, o, n) => ((ValidatedEntry)b).UpdateErrorState());
@@ -102,6 +105,12 @@ public partial class ValidatedEntry : ContentView
     {
         get => (Keyboard)GetValue(KeyboardProperty);
         set => SetValue(KeyboardProperty, value);
+    }
+
+    public ReturnType ReturnType
+    {
+        get => (ReturnType)GetValue(ReturnTypeProperty);
+        set => SetValue(ReturnTypeProperty, value);
     }
 
     public string ErrorMessage

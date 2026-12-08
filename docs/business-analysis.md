@@ -109,6 +109,7 @@ To-be: register as Landlord (phone required) → Admin approves the landlord →
 | BR-AUTH-05 | Password 8–128 chars with ≥ 1 upper, ≥ 1 lower, ≥ 1 digit; PBKDF2-HMAC-SHA256, 100,000 iterations, 16-byte salt. 5 consecutive failures lock the account for 15 min. Error messages never reveal whether the e-mail exists. |
 | BR-AUTH-06 | Access token JWT (30 min) with claims `sub`, `email`, `role`, `is_verified`, `jti`. Refresh token (7 days) stored as SHA-256 hash, rotated on every refresh; reuse of a revoked token revokes all sessions of that user. |
 | BR-AUTH-07 | Protected actions require sign-in: the map screen (SCR-MAP-01; gated in the app, while `searchRoomsInArea` stays public because it returns the same cards as the public list), viewing landlord phone/Zalo, favourites, saved searches, reports, chat, publishing. Anonymous responses carry `landlordPhoneNumber = null`. |
+| BR-AUTH-08 | **Terms of Service & Privacy Policy acceptance (T13.7, T13.8):** public self-registration (`registerUser` and Google Step 2 `loginWithGoogle`) requires explicit acceptance (`acceptedTerms = true`) of the current Terms & Privacy version (`1.0`). Missing/false acceptance or mismatched/blank `termsVersion` returns `400 VALIDATION_FAILED`. The server records `TermsAcceptedAtUtc` (server UTC clock, never client-supplied) and `TermsVersion` on `Users` and exposes them (nullable for legacy/seeded accounts) in `UserProfileDto`. Existing Google users signing in at Step 1 are not blocked. |
 
 ### 7.2 Campus (`BR-CMP`)
 | ID | Rule |

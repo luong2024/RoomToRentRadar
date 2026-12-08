@@ -17,6 +17,8 @@ public sealed class User
     // BR-CMP-02 / BR-I18N-02: defaults mirror migration 0002 (Users.SelectedCampusId / PreferredLanguage).
     public const string DefaultSelectedCampusId = "ICTU";
     public const string DefaultPreferredLanguage = "en";
+    // BR-AUTH-08 (T13.7): current Terms of Service & Privacy Policy version required for public registration.
+    public const string CurrentTermsVersion = "1.0";
     public static readonly IReadOnlyList<string> SupportedLanguages = new[] { "en", "vi" };
 
     private static readonly Regex VietnamPhoneRegex = new(
@@ -39,6 +41,9 @@ public sealed class User
     public DateTime? LockoutEndUtc { get; private set; }
     public DateTime CreatedAtUtc { get; private set; }
     public DateTime UpdatedAtUtc { get; private set; }
+    // BR-AUTH-08 (T13.7): server-recorded Terms & Privacy acceptance; null for legacy/seeded accounts.
+    public DateTime? TermsAcceptedAtUtc { get; private set; }
+    public string? TermsVersion { get; private set; }
     // BR-CMP-02: campus the user searches around; defaults to ICTU.
     public string SelectedCampusId { get; private set; }
     // BR-I18N-02: preferred UI language, restricted to SupportedLanguages.
@@ -70,7 +75,9 @@ public sealed class User
         string preferredLanguage,
         int version,
         IEnumerable<RefreshTokenSession>? refreshTokens = null,
-        string? concurrencyToken = null)
+        string? concurrencyToken = null,
+        DateTime? termsAcceptedAtUtc = null,
+        string? termsVersion = null)
     {
         // BR-CMP-02
         if (string.IsNullOrWhiteSpace(selectedCampusId))
@@ -104,6 +111,8 @@ public sealed class User
         LockoutEndUtc = lockoutEndUtc;
         CreatedAtUtc = createdAtUtc;
         UpdatedAtUtc = updatedAtUtc;
+        TermsAcceptedAtUtc = termsAcceptedAtUtc;
+        TermsVersion = string.IsNullOrWhiteSpace(termsVersion) ? null : termsVersion.Trim();
         SelectedCampusId = selectedCampusId;
         PreferredLanguage = preferredLanguage;
         Version = version;
@@ -122,7 +131,9 @@ public sealed class User
         UserRole role,
         string? phoneNumber,
         string? studentCode,
-        DateTime utcNow)
+        DateTime utcNow,
+        bool acceptedTerms = true,
+        string? termsVersion = CurrentTermsVersion)
     {
         if (!Enum.IsDefined(typeof(UserRole), role))
         {
@@ -143,6 +154,8 @@ public sealed class User
         {
             throw new DomainValidationException("Password hash is required.");
         }
+
+        var validatedTermsVersion = ValidateTermsAcceptance(acceptedTerms, termsVersion);
 
         var emailAddress = EmailAddress.Create(email);
         var normalizedPhone = NormalizeAndValidatePhone(phoneNumber, required: role == UserRole.Landlord);
@@ -168,10 +181,12 @@ public sealed class User
             updatedAtUtc: utcNow,
             selectedCampusId: DefaultSelectedCampusId,
             preferredLanguage: DefaultPreferredLanguage,
-            version: 1);
+            version: 1,
+            termsAcceptedAtUtc: utcNow,
+            termsVersion: validatedTermsVersion);
     }
 
-    // BR-AUTH-02, BR-AUTH-03, BR-AUTH-04 (T13.6): Unified Google Sign-In registration for Student or Landlord (Admin strictly blocked).
+    // BR-AUTH-02, BR-AUTH-03, BR-AUTH-04, BR-AUTH-08 (T13.6, T13.7): Unified Google Sign-In registration for Student or Landlord (Admin strictly blocked).
     public static User RegisterGoogle(
         string email,
         string fullName,
@@ -180,7 +195,9 @@ public sealed class User
         string? phoneNumber,
         string? studentCode,
         bool isIctuHostedDomain,
-        DateTime utcNow)
+        DateTime utcNow,
+        bool acceptedTerms = true,
+        string? termsVersion = CurrentTermsVersion)
     {
         if (!Enum.IsDefined(typeof(UserRole), role))
         {
@@ -197,6 +214,8 @@ public sealed class User
         {
             throw new DomainValidationException("Google subject identifier is required.");
         }
+
+        var validatedTermsVersion = ValidateTermsAcceptance(acceptedTerms, termsVersion);
 
         var emailAddress = EmailAddress.Create(email);
         var normalizedPhone = NormalizeAndValidatePhone(phoneNumber, required: role == UserRole.Landlord);
@@ -232,7 +251,27 @@ public sealed class User
             updatedAtUtc: utcNow,
             selectedCampusId: DefaultSelectedCampusId,
             preferredLanguage: DefaultPreferredLanguage,
-            version: 1);
+            version: 1,
+            termsAcceptedAtUtc: utcNow,
+            termsVersion: validatedTermsVersion);
+    }
+
+    // BR-AUTH-08 (T13.7): public registration requires accepting the current Terms & Privacy version.
+    public static string ValidateTermsAcceptance(bool acceptedTerms, string? termsVersion)
+    {
+        if (!acceptedTerms)
+        {
+            throw new DomainValidationException("You must accept the Terms of Service and Privacy Policy to register.");
+        }
+
+        var trimmed = termsVersion?.Trim();
+        if (!string.Equals(trimmed, CurrentTermsVersion, StringComparison.Ordinal))
+        {
+            throw new DomainValidationException(
+                $"Terms version '{termsVersion ?? string.Empty}' is not valid. Expected version '{CurrentTermsVersion}'.");
+        }
+
+        return CurrentTermsVersion;
     }
 
     public static User Reconstitute(
@@ -254,7 +293,9 @@ public sealed class User
         string? concurrencyToken = null,
         string selectedCampusId = DefaultSelectedCampusId,
         string preferredLanguage = DefaultPreferredLanguage,
-        int version = 1)
+        int version = 1,
+        DateTime? termsAcceptedAtUtc = null,
+        string? termsVersion = null)
     {
         return new User(
             id,
@@ -275,7 +316,9 @@ public sealed class User
             preferredLanguage: preferredLanguage,
             version: version,
             refreshTokens: refreshTokens,
-            concurrencyToken: concurrencyToken);
+            concurrencyToken: concurrencyToken,
+            termsAcceptedAtUtc: termsAcceptedAtUtc,
+            termsVersion: termsVersion);
     }
 
     // Kept only for the frozen CosmosDb adapter (ADR-002) which stores an ETag; SQLite and in-memory adapters do not use it.

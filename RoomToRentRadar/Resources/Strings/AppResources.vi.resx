@@ -2982,4 +2982,173 @@
   <data name="Auth_HidePassword" xml:space="preserve">
     <value>Ẩn mật khẩu</value>
   </data>
+
+  <!-- T13.8 Terms of Service & Privacy Policy (SCR-AUTH-03) -->
+  <data name="Common_Close" xml:space="preserve">
+    <value>Đóng</value>
+  </data>
+  <data name="Terms_Title" xml:space="preserve">
+    <value>Điều khoản &amp; Bảo mật</value>
+  </data>
+  <data name="Terms_VersionBadge" xml:space="preserve">
+    <value>Phiên bản {0}</value>
+  </data>
+  <data name="Terms_EffectiveDate" xml:space="preserve">
+    <value>Hiệu lực từ tháng 12/2026 · RoomToRentRadar (Nhóm 2 ICTU)</value>
+  </data>
+  <data name="Terms_Intro" xml:space="preserve">
+    <value>Khi tạo tài khoản trên RoomToRentRadar, bạn đồng ý với Điều khoản sử dụng và Chính sách bảo mật dưới đây.</value>
+  </data>
+  <data name="Terms_Tos_Heading" xml:space="preserve">
+    <value>1. Điều khoản sử dụng</value>
+  </data>
+  <data name="Terms_Tos_Body" xml:space="preserve">
+    <value>• Vai trò tài khoản: Sinh viên có thể tìm phòng, lưu yêu thích, vẽ vùng trên bản đồ, so sánh phòng, báo cáo tin và nhắn tin với chủ trọ. Chủ trọ cần được quản trị viên xác minh trước khi đăng tin.&#10;• Tính trung thực của tin đăng: Chủ trọ chịu trách nhiệm cung cấp chính xác giá thuê, tiền cọc, chi phí điện nước, hình ảnh, vị trí và nội quy. Tin sai sự thật có thể bị từ chối hoặc tạm khóa.&#10;• Hành vi bị cấm: Không spam, quấy rối, thu thập dữ liệu trái phép hoặc mạo danh người khác. Quản trị viên có quyền khóa tài khoản hoặc tin đăng vi phạm.</value>
+  </data>
+  <data name="Terms_Privacy_Heading" xml:space="preserve">
+    <value>2. Chính sách bảo mật</value>
+  </data>
+  <data name="Terms_Privacy_Body" xml:space="preserve">
+    <value>• Dữ liệu tối thiểu: Chúng tôi chỉ lưu thông tin cần thiết để vận hành dịch vụ (email, họ tên, vai trò, mã sinh viên tùy chọn, số điện thoại chủ trọ, trường đã chọn, ngôn ngữ và lịch sử chấp thuận điều khoản). Ứng dụng không thu thập CCCD và không lưu lịch sử vị trí GPS.&#10;• Bảo vệ số điện thoại: Số điện thoại chủ trọ chỉ hiển thị cho người dùng đã đăng nhập. Tin nhắn chỉ hiển thị giữa hai bên tham gia (và quản trị viên khi xử lý báo cáo).&#10;• Bảo mật: Mật khẩu được băm bằng PBKDF2-HMAC-SHA256. Token đăng nhập được lưu an toàn trên thiết bị và bị thu hồi khi bạn đăng xuất.</value>
+  </data>
+  <data name="Terms_Contact_Heading" xml:space="preserve">
+    <value>3. Hỗ trợ &amp; Cập nhật</value>
+  </data>
+  <data name="Terms_Contact_Body" xml:space="preserve">
+    <value>RoomToRentRadar do Nhóm 2 (ICTU) phát triển phục vụ sinh viên tìm phòng trọ tại Thái Nguyên. Khi điều khoản thay đổi ở phiên bản mới, bạn sẽ được thông báo trước khi tiếp tục sử dụng.</value>
+  </data>
+  <data name="Terms_AcceptAndContinue" xml:space="preserve">
+    <value>Đồng ý &amp; Tiếp tục</value>
+  </data>
+  <data name="Auth_TermsPrefix" xml:space="preserve">
+    <value>Tôi đồng ý với </value>
+  </data>
+  <data name="Auth_TermsLink" xml:space="preserve">
+    <value>Điều khoản sử dụng &amp; Chính sách bảo mật</value>
+  </data>
+  <data name="Auth_TermsCheckboxAccessibility" xml:space="preserve">
+    <value>Đồng ý với Điều khoản sử dụng và Chính sách bảo mật</value>
+  </data>
+
+  <!-- T13.9 Auth UI Localization (SCR-AUTH-01, SCR-AUTH-02, RoleSelection) -->
+  <data name="Auth_Tagline" xml:space="preserve">
+    <value>Tìm phòng trọ đã xác minh gần ICTU và các trường Đại học Thái Nguyên</value>
+  </data>
+  <data name="Auth_SignIn_Title" xml:space="preserve">
+    <value>Đăng nhập</value>
+  </data>
+  <data name="Auth_EmailLabel" xml:space="preserve">
+    <value>Địa chỉ email *</value>
+  </data>
+  <data name="Auth_EmailPlaceholder" xml:space="preserve">
+    <value>student@ictu.edu.vn hoặc email cá nhân</value>
+  </data>
+  <data name="Auth_PasswordLabel" xml:space="preserve">
+    <value>Mật khẩu *</value>
+  </data>
+  <data name="Auth_PasswordPlaceholder" xml:space="preserve">
+    <value>Nhập mật khẩu của bạn</value>
+  </data>
+  <data name="Auth_Register_Title" xml:space="preserve">
+    <value>Tạo tài khoản</value>
+  </data>
+  <data name="Auth_Register_RoleLabel" xml:space="preserve">
+    <value>Vai trò:</value>
+  </data>
+  <data name="Auth_Register_SwitchRole" xml:space="preserve">
+    <value>Đổi vai trò</value>
+  </data>
+  <data name="Auth_Register_FullNameLabel" xml:space="preserve">
+    <value>Họ và tên *</value>
+  </data>
+  <data name="Auth_Register_FullNamePlaceholder" xml:space="preserve">
+    <value>Nguyễn Văn A</value>
+  </data>
+  <data name="Auth_Register_EmailPlaceholder" xml:space="preserve">
+    <value>student@ictu.edu.vn</value>
+  </data>
+  <data name="Auth_Register_PasswordPlaceholder" xml:space="preserve">
+    <value>8–128 ký tự (chữ hoa, chữ thường, số)</value>
+  </data>
+  <data name="Auth_Register_ConfirmPasswordLabel" xml:space="preserve">
+    <value>Xác nhận mật khẩu *</value>
+  </data>
+  <data name="Auth_Register_ConfirmPasswordPlaceholder" xml:space="preserve">
+    <value>Nhập lại mật khẩu</value>
+  </data>
+  <data name="Auth_Register_AlreadyHaveAccount" xml:space="preserve">
+    <value>Đã có tài khoản?</value>
+  </data>
+  <data name="Auth_Register_SignInLink" xml:space="preserve">
+    <value>Đăng nhập</value>
+  </data>
+  <data name="Auth_PasswordRule_Length" xml:space="preserve">
+    <value>Từ 8–128 ký tự</value>
+  </data>
+  <data name="Auth_PasswordRule_Upper" xml:space="preserve">
+    <value>Ít nhất 1 chữ in hoa</value>
+  </data>
+  <data name="Auth_PasswordRule_Lower" xml:space="preserve">
+    <value>Ít nhất 1 chữ in thường</value>
+  </data>
+  <data name="Auth_PasswordRule_Digit" xml:space="preserve">
+    <value>Ít nhất 1 chữ số</value>
+  </data>
+  <data name="Auth_RoleSelect_Header" xml:space="preserve">
+    <value>Chọn vai trò</value>
+  </data>
+  <data name="Auth_RoleSelect_Title" xml:space="preserve">
+    <value>Bạn muốn tham gia với vai trò nào?</value>
+  </data>
+  <data name="Auth_RoleSelect_Subtitle" xml:space="preserve">
+    <value>Chọn vai trò phù hợp để cá nhân hóa trải nghiệm tìm kiếm của bạn.</value>
+  </data>
+  <data name="Auth_RoleSelect_StudentBadge" xml:space="preserve">
+    <value>Miễn phí 100%</value>
+  </data>
+  <data name="Auth_RoleSelect_StudentTitle" xml:space="preserve">
+    <value>Sinh viên / Người thuê</value>
+  </data>
+  <data name="Auth_RoleSelect_StudentDesc" xml:space="preserve">
+    <value>Dành cho sinh viên ICTU và người thuê tìm phòng trọ đã xác minh gần trường.</value>
+  </data>
+  <data name="Auth_RoleSelect_StudentFeat1" xml:space="preserve">
+    <value>Tìm phòng trọ đã xác minh gần cơ sở ICTU</value>
+  </data>
+  <data name="Auth_RoleSelect_StudentFeat2" xml:space="preserve">
+    <value>Xem phòng trực quan với ảnh 360°</value>
+  </data>
+  <data name="Auth_RoleSelect_StudentFeat3" xml:space="preserve">
+    <value>So sánh trực tiếp tối đa 3 phòng</value>
+  </data>
+  <data name="Auth_RoleSelect_StudentFeat4" xml:space="preserve">
+    <value>Đăng nhập nhanh bằng tài khoản Google</value>
+  </data>
+  <data name="Auth_RoleSelect_LandlordBadge" xml:space="preserve">
+    <value>Đăng tin nhanh</value>
+  </data>
+  <data name="Auth_RoleSelect_LandlordTitle" xml:space="preserve">
+    <value>Chủ trọ / Chủ nhà</value>
+  </data>
+  <data name="Auth_RoleSelect_LandlordDesc" xml:space="preserve">
+    <value>Dành cho chủ trọ muốn kết nối trực tiếp với sinh viên ICTU.</value>
+  </data>
+  <data name="Auth_RoleSelect_LandlordFeat1" xml:space="preserve">
+    <value>Đăng tin cho thuê kèm hình ảnh 360°</value>
+  </data>
+  <data name="Auth_RoleSelect_LandlordFeat2" xml:space="preserve">
+    <value>Quản lý trạng thái phòng trống dễ dàng</value>
+  </data>
+  <data name="Auth_RoleSelect_LandlordFeat3" xml:space="preserve">
+    <value>Kết nối trực tiếp với sinh viên đã xác thực</value>
+  </data>
+  <data name="Auth_RoleSelect_LandlordFeat4" xml:space="preserve">
+    <value>Nhãn 'Đã xác minh' tăng độ uy tín tin đăng</value>
+  </data>
+  <data name="Auth_RoleSelect_Continue" xml:space="preserve">
+    <value>Tiếp tục với vai trò đã chọn</value>
+  </data>
+  <data name="Auth_RoleSelect_SignIn" xml:space="preserve">
+    <value>Đã có tài khoản? Đăng nhập</value>
+  </data>
 </root>

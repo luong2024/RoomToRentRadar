@@ -39,10 +39,20 @@ public class GoogleAuthEndpointIntegrationTests
             Assert.That(step1Body.PendingRegistration.FullName, Is.EqualTo("Nguyen Van A"));
         });
 
-        // Step 2: complete registration as Student -> 201 Created + tokens
-        var step2Response = await host.Client.PostAsJsonAsync(
+        // Step 2 without Terms acceptance -> 400 VALIDATION_FAILED (BR-AUTH-08, T13.7)
+        var missingTermsResponse = await host.Client.PostAsJsonAsync(
             "/api/auth/google",
             new GoogleLoginRequest(mockToken, Role: "Student", FullName: "Nguyen Van A"));
+        Assert.That(missingTermsResponse.StatusCode, Is.EqualTo(HttpStatusCode.BadRequest));
+        using (var errDoc = JsonDocument.Parse(await missingTermsResponse.Content.ReadAsStringAsync()))
+        {
+            Assert.That(errDoc.RootElement.GetProperty("errorCode").GetString(), Is.EqualTo("VALIDATION_FAILED"));
+        }
+
+        // Step 2: complete registration as Student with Terms acceptance -> 201 Created + tokens
+        var step2Response = await host.Client.PostAsJsonAsync(
+            "/api/auth/google",
+            new GoogleLoginRequest(mockToken, Role: "Student", FullName: "Nguyen Van A", AcceptedTerms: true, TermsVersion: "1.0"));
         Assert.That(step2Response.StatusCode, Is.EqualTo(HttpStatusCode.Created));
 
         var step2Body = await step2Response.Content.ReadFromJsonAsync<GoogleLoginResultDto>(JsonOptions);
@@ -53,6 +63,8 @@ public class GoogleAuthEndpointIntegrationTests
             Assert.That(step2Body.Tokens!.User.Role, Is.EqualTo("Student"));
             Assert.That(step2Body.Tokens.User.AuthProvider, Is.EqualTo("Google"));
             Assert.That(step2Body.Tokens.User.IsVerified, Is.True);
+            Assert.That(step2Body.Tokens.User.TermsAcceptedAtUtc, Is.Not.Null);
+            Assert.That(step2Body.Tokens.User.TermsVersion, Is.EqualTo("1.0"));
         });
 
         // Subsequent sign-in -> 200 OK direct login (1-click)
@@ -84,13 +96,13 @@ public class GoogleAuthEndpointIntegrationTests
         // Missing phone -> 400 VALIDATION_FAILED
         var badResponse = await host.Client.PostAsJsonAsync(
             "/api/auth/google",
-            new GoogleLoginRequest(mockToken, Role: "Landlord"));
+            new GoogleLoginRequest(mockToken, Role: "Landlord", AcceptedTerms: true, TermsVersion: "1.0"));
         Assert.That(badResponse.StatusCode, Is.EqualTo(HttpStatusCode.BadRequest));
 
-        // Valid Vietnamese phone -> 201 Created, IsVerified = false
+        // Valid Vietnamese phone + Terms acceptance -> 201 Created, IsVerified = false
         var okResponse = await host.Client.PostAsJsonAsync(
             "/api/auth/google",
-            new GoogleLoginRequest(mockToken, Role: "Landlord", PhoneNumber: "0912345678"));
+            new GoogleLoginRequest(mockToken, Role: "Landlord", PhoneNumber: "0912345678", AcceptedTerms: true, TermsVersion: "1.0"));
         Assert.That(okResponse.StatusCode, Is.EqualTo(HttpStatusCode.Created));
 
         var body = await okResponse.Content.ReadFromJsonAsync<GoogleLoginResultDto>(JsonOptions);

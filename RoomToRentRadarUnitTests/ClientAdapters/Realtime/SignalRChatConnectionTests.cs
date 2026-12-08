@@ -322,7 +322,7 @@ public class SignalRChatConnectionTests
 
         var auth = provider.GetRequiredService<IAuthGateway>();
         var tokens = await auth.RegisterAsync(new RegisterUserRequest(
-            email, Password, fullName, role.ToString(), role == UserRole.Landlord ? "0912345678" : null));
+            email, Password, fullName, role.ToString(), role == UserRole.Landlord ? "0912345678" : null, AcceptedTerms: true, TermsVersion: "1.0"));
         await session.SaveSessionAsync(tokens);
 
         return (

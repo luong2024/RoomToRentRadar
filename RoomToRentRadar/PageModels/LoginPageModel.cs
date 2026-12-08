@@ -46,13 +46,17 @@ public partial class LoginPageModel : ObservableObject
     public partial bool HasGeneralError { get; set; } = false;
 
     [ObservableProperty]
-    public partial bool IsRememberMe { get; set; } = true;
-
-    [ObservableProperty]
     public partial bool IsBusy { get; set; } = false;
 
     public bool IsGoogleSignInVisible => true;
 
+    public string TaglineText => AppResources.GetString("Auth_Tagline");
+    public string SignInTitleText => AppResources.GetString("Auth_SignIn_Title");
+    public string EmailLabelText => AppResources.GetString("Auth_EmailLabel");
+    public string EmailPlaceholderText => AppResources.GetString("Auth_EmailPlaceholder");
+    public string PasswordLabelText => AppResources.GetString("Auth_PasswordLabel");
+    public string PasswordPlaceholderText => AppResources.GetString("Auth_PasswordPlaceholder");
+    public string SignInButtonText => AppResources.GetString("Auth_SignIn_Title");
     public string ContinueWithGoogleText => AppResources.GetString("Auth_ContinueWithGoogle");
     public string OrSignInWithEmailText => AppResources.GetString("Auth_OrSignInWithEmail");
     public string DontHaveAccountText => AppResources.GetString("Auth_DontHaveAccount");
@@ -81,6 +85,13 @@ public partial class LoginPageModel : ObservableObject
 
     private void OnLocalizationChanged()
     {
+        OnPropertyChanged(nameof(TaglineText));
+        OnPropertyChanged(nameof(SignInTitleText));
+        OnPropertyChanged(nameof(EmailLabelText));
+        OnPropertyChanged(nameof(EmailPlaceholderText));
+        OnPropertyChanged(nameof(PasswordLabelText));
+        OnPropertyChanged(nameof(PasswordPlaceholderText));
+        OnPropertyChanged(nameof(SignInButtonText));
         OnPropertyChanged(nameof(ContinueWithGoogleText));
         OnPropertyChanged(nameof(OrSignInWithEmailText));
         OnPropertyChanged(nameof(DontHaveAccountText));
