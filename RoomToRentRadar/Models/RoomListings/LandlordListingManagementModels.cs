@@ -147,7 +147,8 @@ public sealed record UpdateListingRequest(
     string? Description,
     IReadOnlyList<string> RetainedImageUrls,
     IReadOnlyList<ListingPhotoItem> NewPhotos,
-    GeoCoordinate? Location = null);
+    GeoCoordinate? Location = null,
+    ListingExtendedMultipartPayload? ExtendedPayload = null);
 
 /// <summary>
 /// Result of an update or unpublish listing operation.
@@ -159,7 +160,8 @@ public sealed record ListingManagementOperationResult(
     IReadOnlyList<string>? UpdatedImageUrls = null,
     GeoCoordinate? PersistedLocation = null,
     bool HasLocationError = false,
-    bool HasConflictError = false)
+    bool HasConflictError = false,
+    IReadOnlyCollection<string>? ValidationErrorFields = null)
 {
     public static ListingManagementOperationResult Success(
         string? listingId = null,
@@ -170,6 +172,7 @@ public sealed record ListingManagementOperationResult(
     public static ListingManagementOperationResult Failure(
         string errorMessage,
         bool hasLocationError = false,
-        bool hasConflictError = false) =>
-        new(false, errorMessage, null, null, null, hasLocationError, hasConflictError);
+        bool hasConflictError = false,
+        IReadOnlyCollection<string>? validationErrorFields = null) =>
+        new(false, errorMessage, null, null, null, hasLocationError, hasConflictError, validationErrorFields);
 }

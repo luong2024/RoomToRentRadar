@@ -41,12 +41,7 @@ public class CreateListingService : ICreateListingService
             multipartContent.Add(new StringContent(request.Title), "title");
             multipartContent.Add(new StringContent(request.Address), "address");
             multipartContent.Add(new StringContent(request.MonthlyRentVnd.ToString(CultureInfo.InvariantCulture)), "monthlyRentVnd");
-
-            if (request.DepositVnd > 0)
-            {
-                multipartContent.Add(new StringContent(request.DepositVnd.ToString(CultureInfo.InvariantCulture)), "depositVnd");
-            }
-
+            multipartContent.Add(new StringContent(request.DepositVnd.ToString(CultureInfo.InvariantCulture)), "depositVnd");
             multipartContent.Add(new StringContent(request.AreaM2.ToString(CultureInfo.InvariantCulture)), "areaM2");
             multipartContent.Add(new StringContent(request.RoomType), "roomType");
 
@@ -59,6 +54,14 @@ public class CreateListingService : ICreateListingService
             {
                 multipartContent.Add(new StringContent(location.Latitude.ToString("R", CultureInfo.InvariantCulture)), "latitude");
                 multipartContent.Add(new StringContent(location.Longitude.ToString("R", CultureInfo.InvariantCulture)), "longitude");
+            }
+
+            if (request.ExtendedPayload is { Fields.Count: > 0 } extended)
+            {
+                foreach (var entry in extended.Fields)
+                {
+                    multipartContent.Add(new StringContent(entry.Value), entry.Key);
+                }
             }
 
             if (request.PhotoUrls != null)
@@ -134,7 +137,11 @@ public class CreateListingService : ICreateListingService
         }
         catch (ApiValidationException ex) when (ex.Fields.Any(IsLocationField))
         {
-            return InvalidLocation();
+            return InvalidLocation() with { ValidationErrorFields = ex.Fields };
+        }
+        catch (ApiValidationException ex)
+        {
+            return Failure("ListingSubmit_InvalidForm") with { ValidationErrorFields = ex.Fields };
         }
         catch (HttpRequestException ex) when (ex.StatusCode is { } status)
         {
