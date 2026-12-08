@@ -54,6 +54,29 @@ public class RoomReviewTests
     }
 
     [Test]
+    public void Create_CommentExactly500Chars_Succeeds()
+    {
+        var maxComment = new string('a', RoomReview.MaxCommentLength);
+        var review = RoomReview.Create("rev-1", "room-1", "student-1", 4, maxComment, FixedNow);
+        Assert.That(review.Comment, Is.EqualTo(maxComment));
+    }
+
+    [TestCase(2.49, 1, RatingTier.Low)]
+    [TestCase(2.50, 1, RatingTier.Medium)]
+    [TestCase(3.99, 1, RatingTier.Medium)]
+    [TestCase(4.00, 1, RatingTier.High)]
+    [TestCase(double.NaN, 1, RatingTier.Unrated)]
+    [TestCase(double.PositiveInfinity, 1, RatingTier.Unrated)]
+    [TestCase(double.NegativeInfinity, 1, RatingTier.Unrated)]
+    public void RoomRatingSummary_ClassifyTier_HandlesBoundariesAndNonFinite(
+        double average,
+        int totalReviews,
+        RatingTier expectedTier)
+    {
+        Assert.That(RoomRatingSummary.ClassifyTier(average, totalReviews), Is.EqualTo(expectedTier));
+    }
+
+    [Test]
     public void Create_CommentExceeds500Chars_ThrowsDomainValidationException()
     {
         var tooLong = new string('a', RoomReview.MaxCommentLength + 1);

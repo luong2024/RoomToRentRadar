@@ -91,6 +91,10 @@ public class RoomReviewsEndpointIntegrationTests
         Assert.That(validUpdate.StatusCode, Is.EqualTo(HttpStatusCode.OK));
         Assert.That(validUpdate.Headers.ETag?.Tag, Is.EqualTo("\"2\""));
 
+        // PUT with stale If-Match "1" -> 412 PreconditionFailed
+        var staleUpdate = await SendJsonAsync(HttpMethod.Put, $"/api/rooms/room-rev-1/reviews/{created.Id}", student1.Token, new UpdateRoomReviewRequest(4, "Stale"), ifMatch: "\"1\"");
+        Assert.That(staleUpdate.StatusCode, Is.EqualTo(HttpStatusCode.PreconditionFailed));
+
         // GET anonymous -> 200 with summary & newest review
         var getResp = await _client.GetAsync("/api/rooms/room-rev-1/reviews?pageNumber=1&pageSize=10");
         Assert.That(getResp.StatusCode, Is.EqualTo(HttpStatusCode.OK));
@@ -104,9 +108,42 @@ public class RoomReviewsEndpointIntegrationTests
             Assert.That(page.Reviews.Items[0].Comment, Is.EqualTo("Updated!"));
         });
 
+        // DELETE by Student2 (anti-IDOR) -> 404 NotFound
+        var otherDelete = await SendJsonAsync<object>(HttpMethod.Delete, $"/api/rooms/room-rev-1/reviews/{created.Id}", student2.Token, null);
+        Assert.That(otherDelete.StatusCode, Is.EqualTo(HttpStatusCode.NotFound));
+
         // DELETE by Student1 -> 204
         var deleteResp = await SendJsonAsync<object>(HttpMethod.Delete, $"/api/rooms/room-rev-1/reviews/{created.Id}", student1.Token, null);
         Assert.That(deleteResp.StatusCode, Is.EqualTo(HttpStatusCode.NoContent));
+    }
+
+    [Test]
+    public async Task Create_InvalidPayloadAndHiddenOrMissingRoom_Returns400And404()
+    {
+        var landlord = await RegisterAsync("landlord-neg@example.com", "Landlord Neg", UserRole.Landlord);
+        var student = await RegisterAsync("student-neg@ictu.edu.vn", "Student Neg", UserRole.Student);
+        SeedRoom("room-avail-neg", landlord.UserId, ListingStatus.Available);
+        SeedRoom("room-pending-neg", landlord.UserId, ListingStatus.PendingReview);
+
+        var badRatingLow = await SendJsonAsync(HttpMethod.Post, "/api/rooms/room-avail-neg/reviews", student.Token, new CreateRoomReviewRequest(0, "Bad"));
+        var badRatingHigh = await SendJsonAsync(HttpMethod.Post, "/api/rooms/room-avail-neg/reviews", student.Token, new CreateRoomReviewRequest(6, "Bad"));
+        var badComment = await SendJsonAsync(HttpMethod.Post, "/api/rooms/room-avail-neg/reviews", student.Token, new CreateRoomReviewRequest(4, new string('x', 501)));
+
+        var missingGet = await _client.GetAsync("/api/rooms/room-does-not-exist/reviews");
+        var missingPost = await SendJsonAsync(HttpMethod.Post, "/api/rooms/room-does-not-exist/reviews", student.Token, new CreateRoomReviewRequest(5, "Hi"));
+        var hiddenGet = await _client.GetAsync("/api/rooms/room-pending-neg/reviews");
+        var hiddenPost = await SendJsonAsync(HttpMethod.Post, "/api/rooms/room-pending-neg/reviews", student.Token, new CreateRoomReviewRequest(5, "Hi"));
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(badRatingLow.StatusCode, Is.EqualTo(HttpStatusCode.BadRequest));
+            Assert.That(badRatingHigh.StatusCode, Is.EqualTo(HttpStatusCode.BadRequest));
+            Assert.That(badComment.StatusCode, Is.EqualTo(HttpStatusCode.BadRequest));
+            Assert.That(missingGet.StatusCode, Is.EqualTo(HttpStatusCode.NotFound));
+            Assert.That(missingPost.StatusCode, Is.EqualTo(HttpStatusCode.NotFound));
+            Assert.That(hiddenGet.StatusCode, Is.EqualTo(HttpStatusCode.NotFound));
+            Assert.That(hiddenPost.StatusCode, Is.EqualTo(HttpStatusCode.NotFound));
+        });
     }
 
     private async Task<(string Token, string UserId)> RegisterAsync(string email, string fullName, UserRole role)
@@ -125,7 +162,7 @@ public class RoomReviewsEndpointIntegrationTests
         return (token, userId);
     }
 
-    private void SeedRoom(string roomId, string landlordId)
+    private void SeedRoom(string roomId, string landlordId, ListingStatus status = ListingStatus.Available)
     {
         using var scope = _factory.Services.CreateScope();
         var db = scope.ServiceProvider.GetRequiredService<SqliteDbContext>();
@@ -139,12 +176,13 @@ public class RoomReviewsEndpointIntegrationTests
                 NeedsReReview, IsSafetyVerified, LastUpdatedAtUtc, CreatedAtUtc, Version
             ) VALUES (
                 @id, @landlordId, 'Room Rev Test', 'BoardingRoom', 1500000, 1500000, 20,
-                '123 Quyet Thang', 'Quyet Thang', 'Thai Nguyen', 21.585, 105.806, 'Available',
+                '123 Quyet Thang', 'Quyet Thang', 'Thai Nguyen', 21.585, 105.806, @status,
                 0, 0, @now, @now, 1
             );
             """;
         cmd.Parameters.AddWithValue("@id", roomId);
         cmd.Parameters.AddWithValue("@landlordId", landlordId);
+        cmd.Parameters.AddWithValue("@status", status.ToString());
         cmd.Parameters.AddWithValue("@now", now);
         cmd.ExecuteNonQuery();
     }
