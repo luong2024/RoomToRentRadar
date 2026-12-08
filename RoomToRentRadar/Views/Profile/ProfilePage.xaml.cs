@@ -15,9 +15,19 @@ public partial class ProfilePage : ContentPage
         BottomNavigation.TabCommand = ShellNavigationService.CreateBottomTabCommand();
     }
 
-    private async void OnCaptureCitizenIdClicked(object? sender, EventArgs e) => await ReadCitizenIdAsync(true);
+    private void OnToggleQrMenuClicked(object? sender, EventArgs e) => QrMenu.IsVisible = !QrMenu.IsVisible;
 
-    private async void OnChooseCitizenIdClicked(object? sender, EventArgs e) => await ReadCitizenIdAsync(false);
+    private async void OnCaptureCitizenIdClicked(object? sender, EventArgs e)
+    {
+        QrMenu.IsVisible = false;
+        await ReadCitizenIdAsync(true);
+    }
+
+    private async void OnChooseCitizenIdClicked(object? sender, EventArgs e)
+    {
+        QrMenu.IsVisible = false;
+        await ReadCitizenIdAsync(false);
+    }
 
     private async Task ReadCitizenIdAsync(bool capture)
     {
