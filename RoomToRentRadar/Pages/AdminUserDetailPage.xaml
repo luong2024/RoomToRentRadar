@@ -164,7 +164,7 @@
                                            HorizontalOptions="Center"
                                            VerticalOptions="Center"
                                            AutomationProperties.IsInAccessibleTree="False"
-                                           TextColor="{AppThemeBinding Light={StaticResource ActionPrimaryLight}, Dark={StaticResource ActionPrimaryDark}}" />
+                                           TextColor="{AppThemeBinding Light={StaticResource TextBrandLight}, Dark={StaticResource TextBrandDark}}" />
                                 </Grid>
                             </Grid>
 
@@ -236,13 +236,14 @@
                                         BackgroundColor="{AppThemeBinding Light={StaticResource ActionPrimaryLight}, Dark={StaticResource ActionPrimaryDark}}"
                                         TextColor="{StaticResource White}" />
                                 <Button Grid.Column="1"
+                                        Style="{StaticResource OutlineButton}"
                                         Text="{loc:LocalizedStrings Key=AdminMod_Reject}"
                                         Command="{Binding ToggleRejectFormCommand}"
                                         HeightRequest="48"
                                         CornerRadius="10"
                                         FontFamily="OpenSansSemibold"
-                                        BackgroundColor="{AppThemeBinding Light={StaticResource SurfaceSubtleLight}, Dark={StaticResource SurfaceSubtleDark}}"
-                                        TextColor="{AppThemeBinding Light={StaticResource StatusDangerLight}, Dark={StaticResource StatusDangerDark}}" />
+                                        BorderColor="{AppThemeBinding Light={StaticResource StatusDangerBorderLight}, Dark={StaticResource StatusDangerBorderDark}}"
+                                        TextColor="{AppThemeBinding Light={StaticResource TextPrimaryLight}, Dark={StaticResource TextPrimaryDark}}" />
                             </Grid>
 
                             <VerticalStackLayout IsVisible="{Binding IsRejectFormVisible}" Spacing="8">

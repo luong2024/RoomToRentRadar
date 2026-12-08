@@ -193,7 +193,7 @@
                                    HorizontalOptions="Center"
                                    VerticalOptions="Center"
                                    AutomationProperties.IsInAccessibleTree="False"
-                                   TextColor="{AppThemeBinding Light={StaticResource ActionPrimaryLight}, Dark={StaticResource ActionPrimaryDark}}" />
+                                   TextColor="{AppThemeBinding Light={StaticResource TextBrandLight}, Dark={StaticResource TextBrandDark}}" />
                         </Grid>
                     </Grid>
                 </Border>
@@ -524,7 +524,7 @@
                                                                HorizontalOptions="Center"
                                                                VerticalOptions="Center"
                                                                AutomationProperties.IsInAccessibleTree="False"
-                                                               TextColor="{AppThemeBinding Light={StaticResource ActionPrimaryLight}, Dark={StaticResource ActionPrimaryDark}}" />
+                                                               TextColor="{AppThemeBinding Light={StaticResource TextBrandLight}, Dark={StaticResource TextBrandDark}}" />
                                                     </Grid>
                                                 </Grid>
 
@@ -548,14 +548,15 @@
                                                             BackgroundColor="{AppThemeBinding Light={StaticResource ActionPrimaryLight}, Dark={StaticResource ActionPrimaryDark}}"
                                                             TextColor="{StaticResource White}" />
                                                     <Button Grid.Column="1"
+                                                            Style="{StaticResource OutlineButton}"
                                                             Text="{loc:LocalizedStrings Key=AdminMod_Reject}"
                                                             Command="{Binding Source={RelativeSource AncestorType={x:Type vm:AdminModerationPageModel}}, Path=BeginRejectLandlordCommand, x:DataType=vm:AdminModerationPageModel}"
                                                             CommandParameter="{Binding .}"
                                                             HeightRequest="48"
                                                             CornerRadius="10"
                                                             FontFamily="OpenSansSemibold"
-                                                            BackgroundColor="{AppThemeBinding Light={StaticResource SurfaceSubtleLight}, Dark={StaticResource SurfaceSubtleDark}}"
-                                                            TextColor="{AppThemeBinding Light={StaticResource StatusDangerLight}, Dark={StaticResource StatusDangerDark}}" />
+                                                            BorderColor="{AppThemeBinding Light={StaticResource StatusDangerBorderLight}, Dark={StaticResource StatusDangerBorderDark}}"
+                                                            TextColor="{AppThemeBinding Light={StaticResource TextPrimaryLight}, Dark={StaticResource TextPrimaryDark}}" />
                                                 </Grid>
                                             </VerticalStackLayout>
                                         </Border>
@@ -564,12 +565,12 @@
                                 <CollectionView.Footer>
                                     <VerticalStackLayout Padding="0,12,0,24">
                                         <Button IsVisible="{Binding CanLoadMoreLandlords}"
+                                                Style="{StaticResource OutlineButton}"
                                                 Text="{loc:LocalizedStrings Key=AdminMod_LoadMore}"
                                                 Command="{Binding LoadMoreLandlordsCommand}"
                                                 HeightRequest="48"
                                                 CornerRadius="10"
-                                                BackgroundColor="{AppThemeBinding Light={StaticResource SurfaceCardLight}, Dark={StaticResource SurfaceCardDark}}"
-                                                TextColor="{AppThemeBinding Light={StaticResource ActionPrimaryLight}, Dark={StaticResource ActionPrimaryDark}}" />
+                                                TextColor="{AppThemeBinding Light={StaticResource TextBrandLight}, Dark={StaticResource TextBrandDark}}" />
                                     </VerticalStackLayout>
                                 </CollectionView.Footer>
                             </CollectionView>
@@ -644,12 +645,12 @@
                             <CollectionView.Footer>
                                 <VerticalStackLayout Padding="0,10,0,24">
                                     <Button IsVisible="{Binding CanLoadMoreUsers}"
+                                            Style="{StaticResource OutlineButton}"
                                             Text="{loc:LocalizedStrings Key=AdminMod_LoadMore}"
                                             Command="{Binding LoadMoreUsersCommand}"
                                             HeightRequest="48"
                                             CornerRadius="10"
-                                            BackgroundColor="{AppThemeBinding Light={StaticResource SurfaceCardLight}, Dark={StaticResource SurfaceCardDark}}"
-                                            TextColor="{AppThemeBinding Light={StaticResource ActionPrimaryLight}, Dark={StaticResource ActionPrimaryDark}}" />
+                                            TextColor="{AppThemeBinding Light={StaticResource TextBrandLight}, Dark={StaticResource TextBrandDark}}" />
                                 </VerticalStackLayout>
                             </CollectionView.Footer>
                         </CollectionView>
