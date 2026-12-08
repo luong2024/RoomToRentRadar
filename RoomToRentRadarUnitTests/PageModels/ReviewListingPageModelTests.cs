@@ -120,6 +120,21 @@ public class ReviewListingPageModelTests
             culture,
             AppResources.GetString("AdminReview_Status_PendingFormat"),
             string.Format(culture, AppResources.GetString("AdminReview_Time_Hours"), 12));
+        var expectedAddress = string.Format(
+            culture,
+            AppResources.GetString("AdminReview_AddressFormat"),
+            "Ngõ 20, đường Z115",
+            "Quyết Thắng",
+            "TP. Thái Nguyên");
+        var expectedAmenities = string.Format(
+            culture,
+            AppResources.GetString("AdminReview_AmenitiesFormat"),
+            AppResources.GetString("Amenity_Wifi"));
+        var expectedCoordinates = string.Format(
+            culture,
+            AppResources.GetString("AdminReview_CoordinatesFormat"),
+            "21.5851",
+            "105.8066");
 
         Assert.Multiple(() =>
         {
@@ -131,8 +146,13 @@ public class ReviewListingPageModelTests
             Assert.That(_sut.PriceDepositText, Is.EqualTo(expectedPrice));
             Assert.That(_sut.PriceDepositText, Is.EqualTo("2,200,000 ₫ / month · deposit 2,200,000 ₫"));
             Assert.That(_sut.MetaText, Is.EqualTo(expectedMeta));
-            Assert.That(_sut.AddressText, Is.EqualTo("Ngõ 20, đường Z115, Quyết Thắng"));
+            Assert.That(_sut.AddressText, Is.EqualTo(expectedAddress));
+            Assert.That(_sut.AddressText, Is.EqualTo("Ngõ 20, đường Z115, Quyết Thắng, TP. Thái Nguyên"));
             Assert.That(_sut.DistanceText, Is.EqualTo(expectedDistance));
+            Assert.That(_sut.CoordinatesText, Is.EqualTo(expectedCoordinates));
+            Assert.That(_sut.CoordinatesText, Is.EqualTo("Coordinates 21.5851, 105.8066"));
+            Assert.That(_sut.AmenitiesText, Is.EqualTo(expectedAmenities));
+            Assert.That(_sut.HasAmenities, Is.True);
             Assert.That(_sut.Version, Is.EqualTo(7));
             Assert.That(_sut.Mode, Is.EqualTo(ReviewModerationMode.PendingApproval));
             Assert.That(_sut.IsPendingApproval, Is.True);
@@ -278,6 +298,43 @@ public class ReviewListingPageModelTests
             Assert.That(_sut.IsLandlordVerified, Is.True);
             Assert.That(_sut.LandlordVerifiedText, Is.EqualTo(AppResources.GetString("AdminReview_Landlord_Verified")));
             Assert.That(_sut.HasLandlordPhone, Is.True);
+        });
+    }
+
+    [Test]
+    public async Task InitializeAsync_WithoutAmenitiesLocationOrDistrict_LeavesThemEmptyWithoutTrailingSeparator()
+    {
+        var baseRoom = CreateRoom();
+        _adminGateway.GetModerationRoomAsync("room-1", Arg.Any<CancellationToken>())
+            .Returns(
+                baseRoom with
+                {
+                    Listing = baseRoom.Listing with
+                    {
+                        Amenities = null,
+                        Location = null!,
+                        Address = new AddressDto("Ngõ 20, đường Z115", "Quyết Thắng", string.Empty)
+                    }
+                },
+                baseRoom with { Listing = baseRoom.Listing with { Amenities = Array.Empty<Amenity>() } });
+
+        await _sut.InitializeAsync();
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(_sut.AmenitiesText, Is.Empty);
+            Assert.That(_sut.HasAmenities, Is.False);
+            Assert.That(_sut.CoordinatesText, Is.Empty);
+            Assert.That(_sut.AddressText, Is.EqualTo("Ngõ 20, đường Z115, Quyết Thắng"));
+            Assert.That(_sut.AddressText, Does.Not.EndWith(","));
+        });
+
+        await _sut.InitializeAsync();
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(_sut.AmenitiesText, Is.Empty);
+            Assert.That(_sut.HasAmenities, Is.False);
         });
     }
 
@@ -870,6 +927,8 @@ public class ReviewListingPageModelTests
             Assert.That(_sut.SafetyChecklist[0].IsConfirmed, Is.True);
             Assert.That(_sut.ConfirmedSafetyScoreText, Is.EqualTo(string.Format(culture, AppResources.GetString("AdminReview_SafetyScoreFormat"), 1)));
             Assert.That(_sut.ConfirmedSafetyScoreText, Is.EqualTo("1/5"));
+            Assert.That(_sut.AmenitiesText, Does.StartWith("Tiện nghi:"));
+            Assert.That(_sut.CoordinatesText, Does.StartWith("Tọa độ"));
         });
         await _adminGateway.Received(1).GetModerationRoomAsync("room-1", Arg.Any<CancellationToken>());
     }

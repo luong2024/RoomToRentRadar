@@ -110,8 +110,15 @@ public sealed partial class ReviewListingPageModel : BasePageModel
     public partial string DistanceText { get; set; } = string.Empty;
 
     [ObservableProperty]
+    public partial string CoordinatesText { get; set; } = string.Empty;
+
+    [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(HasUtilities))]
     public partial string UtilitiesText { get; set; } = string.Empty;
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(HasAmenities))]
+    public partial string AmenitiesText { get; set; } = string.Empty;
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(HasHouseRules))]
@@ -173,6 +180,8 @@ public sealed partial class ReviewListingPageModel : BasePageModel
     public bool HasDescription => !string.IsNullOrWhiteSpace(DescriptionText);
 
     public bool HasUtilities => !string.IsNullOrWhiteSpace(UtilitiesText);
+
+    public bool HasAmenities => !string.IsNullOrWhiteSpace(AmenitiesText);
 
     public bool HasHouseRules => !string.IsNullOrWhiteSpace(HouseRulesText);
 
@@ -545,7 +554,9 @@ public sealed partial class ReviewListingPageModel : BasePageModel
         MetaText = BuildMetaText(listing, culture);
         AddressText = BuildAddressText(listing.Address, culture);
         DistanceText = BuildDistanceText(listing.Location, culture);
+        CoordinatesText = BuildCoordinatesText(listing.Location, culture);
         UtilitiesText = BuildUtilitiesText(listing.Utilities, culture);
+        AmenitiesText = BuildAmenitiesText(listing.Amenities, culture);
         HouseRulesText = BuildHouseRulesText(detail.HouseRules, culture);
         DescriptionText = listing.Description?.Trim() ?? string.Empty;
 
@@ -684,11 +695,37 @@ public sealed partial class ReviewListingPageModel : BasePageModel
             return string.Empty;
         }
 
-        return string.Format(
-            culture,
-            L("AdminReview_AddressFormat"),
-            address.AddressLine?.Trim() ?? string.Empty,
-            address.Ward?.Trim() ?? string.Empty);
+        var parts = new List<string>(3);
+        foreach (var candidate in new[] { address.AddressLine, address.Ward, address.District })
+        {
+            var trimmed = candidate?.Trim();
+            if (!string.IsNullOrEmpty(trimmed))
+            {
+                parts.Add(trimmed);
+            }
+        }
+
+        if (parts.Count == 0)
+        {
+            return string.Empty;
+        }
+
+        // UC-41 shows every address field; a missing part is skipped instead of leaving a dangling separator.
+        return parts.Count == 3
+            ? string.Format(culture, L("AdminReview_AddressFormat"), parts[0], parts[1], parts[2])
+            : string.Join(", ", parts);
+    }
+
+    private static string BuildCoordinatesText(GeoPointDto? location, CultureInfo culture)
+    {
+        if (location is null)
+        {
+            return string.Empty;
+        }
+
+        var latitude = location.Latitude.ToString("0.######", CultureInfo.InvariantCulture);
+        var longitude = location.Longitude.ToString("0.######", CultureInfo.InvariantCulture);
+        return string.Format(culture, L("AdminReview_CoordinatesFormat"), latitude, longitude);
     }
 
     private string BuildDistanceText(GeoPointDto? location, CultureInfo culture)
@@ -774,6 +811,21 @@ public sealed partial class ReviewListingPageModel : BasePageModel
         }
 
         return string.Join(" · ", parts);
+    }
+
+    private static string BuildAmenitiesText(IReadOnlyList<Amenity>? amenities, CultureInfo culture)
+    {
+        if (amenities is null || amenities.Count == 0)
+        {
+            return string.Empty;
+        }
+
+        var labels = amenities
+            .Distinct()
+            .OrderBy(amenity => amenity)
+            .Select(amenity => L($"Amenity_{amenity}"));
+
+        return string.Format(culture, L("AdminReview_AmenitiesFormat"), string.Join(" · ", labels));
     }
 
     private static string BuildHouseRulesText(HouseRulesDto? rules, CultureInfo culture)

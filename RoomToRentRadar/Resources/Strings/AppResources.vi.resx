@@ -2862,7 +2862,10 @@
     <value>{0} người</value>
   </data>
   <data name="AdminReview_AddressFormat" xml:space="preserve">
-    <value>{0}, {1}</value>
+    <value>{0}, {1}, {2}</value>
+  </data>
+  <data name="AdminReview_CoordinatesFormat" xml:space="preserve">
+    <value>Tọa độ {0}, {1}</value>
   </data>
   <data name="AdminReview_DistanceFormat" xml:space="preserve">
     <value>{0} km tới {1}</value>
@@ -2890,6 +2893,9 @@
   </data>
   <data name="AdminReview_Utilities_Other" xml:space="preserve">
     <value>Khác: {0}</value>
+  </data>
+  <data name="AdminReview_AmenitiesFormat" xml:space="preserve">
+    <value>Tiện nghi: {0}</value>
   </data>
   <data name="AdminReview_HouseRules_Summary" xml:space="preserve">
     <value>Nội quy: {0}</value>

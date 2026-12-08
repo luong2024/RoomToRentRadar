@@ -2861,7 +2861,10 @@
     <value>{0} people</value>
   </data>
   <data name="AdminReview_AddressFormat" xml:space="preserve">
-    <value>{0}, {1}</value>
+    <value>{0}, {1}, {2}</value>
+  </data>
+  <data name="AdminReview_CoordinatesFormat" xml:space="preserve">
+    <value>Coordinates {0}, {1}</value>
   </data>
   <data name="AdminReview_DistanceFormat" xml:space="preserve">
     <value>{0} km to {1}</value>
@@ -2889,6 +2892,9 @@
   </data>
   <data name="AdminReview_Utilities_Other" xml:space="preserve">
     <value>Other: {0}</value>
+  </data>
+  <data name="AdminReview_AmenitiesFormat" xml:space="preserve">
+    <value>Amenities: {0}</value>
   </data>
   <data name="AdminReview_HouseRules_Summary" xml:space="preserve">
     <value>House rules: {0}</value>
