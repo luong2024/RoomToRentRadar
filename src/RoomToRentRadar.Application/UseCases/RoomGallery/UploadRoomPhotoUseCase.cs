@@ -83,7 +83,18 @@ public sealed class UploadRoomPhotoUseCase : IUploadRoomPhotoUseCase
 
         if (room.PendingGallerySync is not null && _gallerySyncService is not null)
         {
-            await _gallerySyncService.CompletePendingGallerySyncAsync(room, cancellationToken);
+            var syncResult = await _gallerySyncService.CompletePendingGallerySyncAsync(room, cancellationToken);
+            if (syncResult?.LatestRoom is not null)
+            {
+                room = syncResult.LatestRoom;
+            }
+
+            RoomGalleryAuthorization.EnsureCanManageGallery(room, command.UploadedByUserId, command.IsAdmin);
+            if (!command.IsAdmin && room.ModerationStatus == ModerationStatus.Rejected)
+            {
+                throw new InvalidRoomModerationTransitionException(
+                    "Rejected listings cannot be modified by the landlord.");
+            }
         }
 
         var canonicalRoomId = room.Id;

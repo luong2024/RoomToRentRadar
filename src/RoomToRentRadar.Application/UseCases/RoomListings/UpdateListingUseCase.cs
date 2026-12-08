@@ -50,19 +50,44 @@ public sealed class UpdateListingUseCase : IUpdateListingUseCase
     {
         if (ownerId == Guid.Empty) throw new RequestValidationException("ownerId", "A valid landlord identity is required.");
         if (string.IsNullOrWhiteSpace(listingId)) throw new NotFoundException("Listing was not found.");
+        ArgumentNullException.ThrowIfNull(request);
         var existing = await _roomRepository.GetByIdAsync(listingId, cancellationToken);
         if (existing is null || existing.LandlordId != ownerId)
         {
             throw new NotFoundException("Listing was not found.");
         }
 
+        var normalizedIdempotencyKey = string.IsNullOrWhiteSpace(request.IdempotencyKey)
+            ? null
+            : request.IdempotencyKey.Trim();
+
+        // Idempotent replay of a prior PUT (for example, after a 503 gallery/projection sync failure
+        // or a lost HTTP response after Room commit): finish pending sync and return the committed state
+        // without re-uploading or duplicating photos.
+        if (normalizedIdempotencyKey is not null &&
+            string.Equals(existing.LastUpdateIdempotencyKey, normalizedIdempotencyKey, StringComparison.Ordinal))
+        {
+            var hadPendingGallery = existing.PendingGallerySync is not null;
+            if (hadPendingGallery && _photoRepository is not null)
+            {
+                existing = await FlushPendingGallerySyncAsync(existing, cancellationToken);
+            }
+
+            await CompleteVisibilitySyncAsync(existing, existing.CampusId, existing.GetLocation(), forceSync: hadPendingGallery || existing.PendingSyncId.HasValue, cancellationToken);
+            return await BuildWriteResultAsync(existing, cancellationToken);
+        }
+
         if (existing.PendingGallerySync is not null && _photoRepository is not null)
         {
-            await FlushPendingGallerySyncAsync(existing, cancellationToken);
+            existing = await FlushPendingGallerySyncAsync(existing, cancellationToken);
+            if (existing.LandlordId != ownerId)
+            {
+                throw new NotFoundException("Listing was not found.");
+            }
         }
 
         var locationUpdate = ListingRequestValidator.ValidateBaseAndPhotos(
-            request,
+            request!,
             requireNewPhotos: false,
             isCreate: false,
             options: null);
@@ -211,6 +236,8 @@ public sealed class UpdateListingUseCase : IUpdateListingUseCase
         var finalGallery = new List<RoomPhoto>();
         var photosAddedOrRemoved = false;
         Guid? galleryReplaceReservationId = null;
+        var writeOperationId = Guid.NewGuid();
+        var roomUpdateAttempted = false;
         var roomCommitted = false;
 
         try
@@ -337,6 +364,8 @@ public sealed class UpdateListingUseCase : IUpdateListingUseCase
                 coverThumbnailUrl,
                 finalStandard.Select(p => p.Url).ToList(),
                 isGalleryMutated && _photoRepository is null ? existing.GalleryStateVersion + 1 : expectedGalleryVersion);
+            updated.LastUpdateIdempotencyKey = normalizedIdempotencyKey;
+            updated.LastWriteOperationId = writeOperationId;
 
             // Phase 1: Reserve gallery replace on gallery-state without modifying or deleting any photo
             // document. This blocks concurrent Gallery API uploads from interleaving and fails fast with 409
@@ -344,21 +373,21 @@ public sealed class UpdateListingUseCase : IUpdateListingUseCase
             // intact if Room.UpdateAsync fails.
             if (isGalleryMutated && _photoRepository is not null)
             {
-                var syncId = Guid.NewGuid();
                 await _photoRepository.ReserveGalleryReplaceAsync(
                     updated.Id,
                     expectedGalleryVersion,
-                    syncId,
+                    writeOperationId,
                     cancellationToken);
-                galleryReplaceReservationId = syncId;
+                galleryReplaceReservationId = writeOperationId;
                 updated.PendingGallerySync = PendingGallerySyncState.FromPhotos(
-                    syncId,
+                    writeOperationId,
                     expectedStateVersion: expectedGalleryVersion,
                     minStandardPhotosRequired: updated.IsDisplayable ? RoomPhoto.MinStandardPhotosForPublish : 0,
                     finalGallery);
             }
 
             // Phase 2: Authoritative commit point in Room (including PendingGallerySync).
+            roomUpdateAttempted = true;
             await _roomRepository.UpdateAsync(updated, locationUpdate, cancellationToken);
             roomCommitted = true;
         }
@@ -366,13 +395,24 @@ public sealed class UpdateListingUseCase : IUpdateListingUseCase
         {
             if (!roomCommitted)
             {
-                if (galleryReplaceReservationId.HasValue && _photoRepository is not null)
-                {
-                    await ReleaseGalleryReservationBestEffortAsync(existing.Id, galleryReplaceReservationId.Value);
-                }
+                var confirmedNotCommitted = await VerifyUpdateNotCommittedBeforeCleanupAsync(
+                    existing.Id,
+                    roomUpdateAttempted,
+                    writeOperationId,
+                    galleryReplaceReservationId,
+                    storedStandardUrls,
+                    storedPanoramaObjects);
 
-                await ListingImageCleanup.DeleteBestEffortAsync(_imageStorage, storedStandardUrls, cancellationToken);
-                await DeletePanoramaObjectsBestEffortAsync(storedPanoramaObjects);
+                if (confirmedNotCommitted)
+                {
+                    if (galleryReplaceReservationId.HasValue && _photoRepository is not null)
+                    {
+                        await ReleaseGalleryReservationBestEffortAsync(existing.Id, galleryReplaceReservationId.Value);
+                    }
+
+                    await ListingImageCleanup.DeleteBestEffortAsync(_imageStorage, storedStandardUrls, cancellationToken);
+                    await DeletePanoramaObjectsBestEffortAsync(storedPanoramaObjects);
+                }
             }
 
             throw;
@@ -382,66 +422,12 @@ public sealed class UpdateListingUseCase : IUpdateListingUseCase
         // so uploaded files referenced by Room are NEVER deleted on transient gallery failures.
         if (updated.PendingGallerySync is not null && _photoRepository is not null)
         {
-            await FlushPendingGallerySyncAsync(updated, cancellationToken);
+            updated = await FlushPendingGallerySyncAsync(updated, cancellationToken);
         }
 
         // Synchronize public projection and campus caches according to updated visibility state.
-        var effectiveLocation = locationUpdate ?? existing.GetLocation();
-        if (updated.IsDisplayable)
-        {
-            try
-            {
-                var campusesToInvalidate = new HashSet<string>(StringComparer.Ordinal);
-                if (!string.IsNullOrWhiteSpace(existing.CampusId))
-                {
-                    campusesToInvalidate.Add(existing.CampusId.Trim());
-                }
-
-                if (!string.IsNullOrWhiteSpace(updated.CampusId))
-                {
-                    campusesToInvalidate.Add(updated.CampusId.Trim());
-                }
-
-                if (effectiveLocation is not null)
-                {
-                    var campuses = await _visibilityWriter.PublishAsync(updated, updated.PendingSyncId, cancellationToken);
-                    campusesToInvalidate.UnionWith(campuses);
-                }
-
-                foreach (var campusId in campusesToInvalidate)
-                {
-                    await _cacheInvalidator.InvalidateCampusAsync(campusId, cancellationToken);
-                }
-
-                if (effectiveLocation is not null)
-                {
-                    await _visibilityWriter.CompletePublicationSyncAsync(updated.Id, updated.PendingSyncId, cancellationToken);
-                }
-            }
-            catch (Exception ex) when (!cancellationToken.IsCancellationRequested)
-            {
-                throw new ListingPublicationSyncException(
-                    updated.Id,
-                    "Listing changes were saved, but Explore, Search, and Map synchronization could not be confirmed. Retry safely.",
-                    ex);
-            }
-        }
-        else if (!updated.IsDisplayable)
-        {
-            var campusIds = await _visibilityWriter.HideAsync(updated.Id, CancellationToken.None);
-            var campusesToInvalidate = new HashSet<string>(campusIds, StringComparer.Ordinal);
-            if (!string.IsNullOrWhiteSpace(existing.CampusId))
-            {
-                campusesToInvalidate.Add(existing.CampusId.Trim());
-            }
-
-            foreach (var campusId in campusesToInvalidate)
-            {
-                await _cacheInvalidator.InvalidateCampusAsync(campusId, CancellationToken.None);
-            }
-
-            await _visibilityWriter.CompleteVisibilitySyncAsync(updated.Id, updated.PendingSyncId, CancellationToken.None);
-        }
+        var effectiveLocation = locationUpdate ?? updated.GetLocation() ?? existing.GetLocation();
+        await CompleteVisibilitySyncAsync(updated, existing.CampusId, effectiveLocation, forceSync: true, cancellationToken);
 
         // Delete removed blobs only AFTER authoritative Room and Gallery commits have succeeded.
         var retainedIds = finalGallery.Select(p => p.Id).ToHashSet(StringComparer.Ordinal);
@@ -580,33 +566,44 @@ public sealed class UpdateListingUseCase : IUpdateListingUseCase
         return ms.ToArray();
     }
 
-    private async Task FlushPendingGallerySyncAsync(Room room, CancellationToken cancellationToken)
+    private async Task<Room> FlushPendingGallerySyncAsync(Room room, CancellationToken cancellationToken)
     {
         if (room.PendingGallerySync is null || _photoRepository is null)
         {
-            return;
+            return room;
         }
 
         try
         {
             if (_gallerySyncService is not null)
             {
-                await _gallerySyncService.CompletePendingGallerySyncAsync(room, cancellationToken);
+                var syncResult = await _gallerySyncService.CompletePendingGallerySyncAsync(room, cancellationToken);
+                return syncResult?.LatestRoom ?? room;
             }
-            else
+
+            var latest = await _roomRepository.GetByIdAsync(room.Id, cancellationToken) ?? room;
+            var pending = latest.PendingGallerySync ?? room.PendingGallerySync;
+            if (pending is null)
             {
-                var pending = room.PendingGallerySync;
-                var committed = await _photoRepository.ReplaceGallerySnapshotAsync(
-                    room.Id,
-                    pending.ToDomainPhotos(),
-                    pending.MinStandardPhotosRequired,
-                    expectedStateVersion: pending.ExpectedStateVersion,
-                    reservationSyncId: pending.SyncId,
-                    cancellationToken);
-                room.PendingGallerySync = null;
-                room.GalleryStateVersion = Math.Max(room.GalleryStateVersion, committed.StateVersion);
-                await _roomRepository.UpdateAsync(room, locationUpdate: null, cancellationToken);
+                return latest;
             }
+
+            var effectiveMinStandard = latest.IsDisplayable ? pending.MinStandardPhotosRequired : 0;
+            var committed = await _photoRepository.ReplaceGallerySnapshotAsync(
+                latest.Id,
+                pending.ToDomainPhotos(),
+                effectiveMinStandard,
+                expectedStateVersion: pending.ExpectedStateVersion,
+                reservationSyncId: pending.SyncId,
+                cancellationToken);
+            latest.PendingGallerySync = null;
+            latest.GalleryStateVersion = Math.Max(latest.GalleryStateVersion, committed.StateVersion);
+            await _roomRepository.UpdateAsync(latest, locationUpdate: null, cancellationToken);
+            return latest;
+        }
+        catch (ConcurrencyConflictException)
+        {
+            throw;
         }
         catch (Exception ex) when (!cancellationToken.IsCancellationRequested)
         {
@@ -615,6 +612,204 @@ public sealed class UpdateListingUseCase : IUpdateListingUseCase
                 "Listing changes were saved, but gallery metadata synchronization could not be confirmed. Retry safely without re-uploading photos.",
                 ex);
         }
+    }
+
+    private async Task CompleteVisibilitySyncAsync(
+        Room updated,
+        string? previousCampusId,
+        GeoLocation? effectiveLocation,
+        bool forceSync,
+        CancellationToken cancellationToken)
+    {
+        if (!forceSync && !updated.PendingSyncId.HasValue)
+        {
+            return;
+        }
+
+        if (updated.IsDisplayable)
+        {
+            try
+            {
+                var campusesToInvalidate = new HashSet<string>(StringComparer.Ordinal);
+                if (!string.IsNullOrWhiteSpace(previousCampusId))
+                {
+                    campusesToInvalidate.Add(previousCampusId.Trim());
+                }
+
+                if (!string.IsNullOrWhiteSpace(updated.CampusId))
+                {
+                    campusesToInvalidate.Add(updated.CampusId.Trim());
+                }
+
+                if (effectiveLocation is not null)
+                {
+                    var campuses = await _visibilityWriter.PublishAsync(updated, updated.PendingSyncId, cancellationToken);
+                    campusesToInvalidate.UnionWith(campuses);
+                }
+
+                foreach (var campusId in campusesToInvalidate)
+                {
+                    await _cacheInvalidator.InvalidateCampusAsync(campusId, cancellationToken);
+                }
+
+                if (effectiveLocation is not null)
+                {
+                    await _visibilityWriter.CompletePublicationSyncAsync(updated.Id, updated.PendingSyncId, cancellationToken);
+                }
+            }
+            catch (Exception ex) when (!cancellationToken.IsCancellationRequested)
+            {
+                throw new ListingPublicationSyncException(
+                    updated.Id,
+                    "Listing changes were saved, but Explore, Search, and Map synchronization could not be confirmed. Retry safely.",
+                    ex);
+            }
+        }
+        else
+        {
+            var campusIds = await _visibilityWriter.HideAsync(updated.Id, CancellationToken.None);
+            var campusesToInvalidate = new HashSet<string>(campusIds, StringComparer.Ordinal);
+            if (!string.IsNullOrWhiteSpace(previousCampusId))
+            {
+                campusesToInvalidate.Add(previousCampusId.Trim());
+            }
+
+            foreach (var campusId in campusesToInvalidate)
+            {
+                await _cacheInvalidator.InvalidateCampusAsync(campusId, CancellationToken.None);
+            }
+
+            await _visibilityWriter.CompleteVisibilitySyncAsync(updated.Id, updated.PendingSyncId, CancellationToken.None);
+        }
+    }
+
+    private async Task<ListingWriteResult> BuildWriteResultAsync(Room room, CancellationToken cancellationToken)
+    {
+        IReadOnlyList<RoomPhoto> gallery;
+        if (_gallerySyncService is not null)
+        {
+            gallery = await _gallerySyncService.ResolveEffectiveGalleryAsync(room, cancellationToken);
+        }
+        else if (_photoRepository is not null)
+        {
+            var snapshot = await _photoRepository.GetGallerySnapshotAsync(room.Id, cancellationToken);
+            gallery = snapshot.Photos.Count > 0 ? snapshot.Photos : BuildFallbackGallery(room);
+        }
+        else
+        {
+            gallery = BuildFallbackGallery(room);
+        }
+
+        var cover = gallery.FirstOrDefault(p => p.IsCover && !p.Is360) ?? gallery.FirstOrDefault(p => !p.Is360);
+        return new ListingWriteResult(
+            ListingId: room.Id,
+            Status: room.Status.ToString(),
+            ImageUrls: room.ImageUrls.ToList(),
+            Location: room.GetLocation(),
+            IsPublished: room.IsPublished,
+            IsVerified: room.IsVerified,
+            IsPubliclyVisible: room.IsDisplayable,
+            CoverImageId: cover?.Id,
+            CoverImageUrl: cover?.Url,
+            Images: ListingDetailDtoMapper.ToImageDtos(gallery));
+    }
+
+    private async Task<bool> VerifyUpdateNotCommittedBeforeCleanupAsync(
+        string roomId,
+        bool roomUpdateAttempted,
+        Guid writeOperationId,
+        Guid? reservationSyncId,
+        IReadOnlyList<string> storedStandardUrls,
+        IReadOnlyList<(string ObjectKey, string ThumbnailObjectKey)> storedPanoramaObjects)
+    {
+        if (!roomUpdateAttempted)
+        {
+            return true;
+        }
+
+        try
+        {
+            var current = await _roomRepository.GetByIdAsync(roomId, CancellationToken.None);
+            if (current is null)
+            {
+                return true;
+            }
+
+            if (current.LastWriteOperationId == writeOperationId)
+            {
+                return false;
+            }
+
+            if (reservationSyncId.HasValue && current.PendingGallerySync?.SyncId == reservationSyncId.Value)
+            {
+                return false;
+            }
+
+            if (ReferencesAnyUploadedBlob(current, storedStandardUrls, storedPanoramaObjects))
+            {
+                return false;
+            }
+
+            if (_photoRepository is not null && (reservationSyncId.HasValue || storedPanoramaObjects.Count > 0))
+            {
+                var snapshot = await _photoRepository.GetGallerySnapshotAsync(roomId, CancellationToken.None);
+                if (reservationSyncId.HasValue &&
+                    string.Equals(snapshot.LastAppliedReplaceSyncId, reservationSyncId.Value.ToString("D"), StringComparison.Ordinal))
+                {
+                    return false;
+                }
+
+                if (storedPanoramaObjects.Count > 0)
+                {
+                    var objectKeys = storedPanoramaObjects.Select(o => o.ObjectKey).ToHashSet(StringComparer.Ordinal);
+                    if (snapshot.Photos.Any(p => !string.IsNullOrWhiteSpace(p.ObjectKey) && objectKeys.Contains(p.ObjectKey)))
+                    {
+                        return false;
+                    }
+                }
+            }
+
+            return true;
+        }
+        catch
+        {
+            // Commit outcome is ambiguous (e.g., timeout on both write and verification read):
+            // preserve uploaded blobs and reservation so a committed Room document is never left with broken URLs.
+            return false;
+        }
+    }
+
+    private static bool ReferencesAnyUploadedBlob(
+        Room room,
+        IReadOnlyList<string> storedStandardUrls,
+        IReadOnlyList<(string ObjectKey, string ThumbnailObjectKey)> storedPanoramaObjects)
+    {
+        if (storedStandardUrls.Count > 0)
+        {
+            var roomUrls = new HashSet<string>(room.ImageUrls ?? [], StringComparer.Ordinal);
+            if (!string.IsNullOrWhiteSpace(room.ThumbnailUrl))
+            {
+                roomUrls.Add(room.ThumbnailUrl);
+            }
+
+            if (storedStandardUrls.Any(roomUrls.Contains))
+            {
+                return true;
+            }
+        }
+
+        if (room.PendingGallerySync is { Photos.Count: > 0 } pending)
+        {
+            var pendingUrls = pending.Photos.Select(p => p.Url).ToHashSet(StringComparer.Ordinal);
+            var pendingKeys = pending.Photos.Select(p => p.ObjectKey).ToHashSet(StringComparer.Ordinal);
+            if (storedStandardUrls.Any(pendingUrls.Contains) ||
+                storedPanoramaObjects.Any(o => pendingKeys.Contains(o.ObjectKey)))
+            {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     private async Task ReleaseGalleryReservationBestEffortAsync(string roomId, Guid reservationSyncId)
@@ -675,6 +870,8 @@ public sealed class UpdateListingUseCase : IUpdateListingUseCase
         ConcurrencyToken = room.ConcurrencyToken,
         PendingSyncId = room.PendingSyncId,
         PendingGallerySync = room.PendingGallerySync?.DeepCopy(),
+        LastUpdateIdempotencyKey = room.LastUpdateIdempotencyKey,
+        LastWriteOperationId = room.LastWriteOperationId,
         Bedrooms = room.Bedrooms,
         Bathrooms = room.Bathrooms,
         Amenities = room.Amenities.ToList(),

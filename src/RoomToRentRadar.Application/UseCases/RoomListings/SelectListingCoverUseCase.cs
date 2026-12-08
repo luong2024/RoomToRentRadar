@@ -58,7 +58,22 @@ public sealed class SelectListingCoverUseCase : ISelectListingCoverUseCase
 
         if (room.PendingGallerySync is not null)
         {
-            await _gallerySyncService.CompletePendingGallerySyncAsync(room, cancellationToken);
+            var syncResult = await _gallerySyncService.CompletePendingGallerySyncAsync(room, cancellationToken);
+            if (syncResult?.LatestRoom is not null)
+            {
+                room = syncResult.LatestRoom;
+            }
+
+            if (room.LandlordId != ownerId)
+            {
+                throw new NotFoundException("Listing was not found.");
+            }
+
+            if (room.ModerationStatus == ModerationStatus.Rejected)
+            {
+                throw new InvalidRoomModerationTransitionException(
+                    "Rejected listings cannot be modified by the landlord.");
+            }
         }
 
         var legacySeedPhotos = _gallerySyncService.BuildLegacySeedPhotos(room);

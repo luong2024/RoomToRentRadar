@@ -65,6 +65,16 @@ public class Room
     /// authoritative Room create/update commit. Not exposed in public API contracts.
     /// </summary>
     public PendingGallerySyncState? PendingGallerySync { get; set; }
+    /// <summary>
+    /// Last client-supplied Idempotency-Key committed by an update operation for this listing.
+    /// Used to replay interrupted updates idempotently without duplicating uploaded photos.
+    /// </summary>
+    public string? LastUpdateIdempotencyKey { get; set; }
+    /// <summary>
+    /// Unique identifier of the last Room write operation committed to persistence.
+    /// Used to confirm whether an ambiguous timeout actually committed before cleaning up blobs.
+    /// </summary>
+    public Guid? LastWriteOperationId { get; set; }
     public DateTime? LastUpdatedDate { get; set; }
     public double? Latitude { get; set; }
     public double? Longitude { get; set; }

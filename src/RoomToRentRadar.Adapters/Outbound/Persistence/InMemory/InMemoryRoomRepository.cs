@@ -375,6 +375,8 @@ public class InMemoryRoomRepository : IRoomRepository, ILandlordRoomReader
             ConcurrencyToken = source.ConcurrencyToken,
             PendingSyncId = source.PendingSyncId,
             PendingGallerySync = source.PendingGallerySync?.DeepCopy(),
+            LastUpdateIdempotencyKey = source.LastUpdateIdempotencyKey,
+            LastWriteOperationId = source.LastWriteOperationId,
             LastUpdatedDate = source.LastUpdatedDate,
             Latitude = source.Latitude,
             Longitude = source.Longitude,

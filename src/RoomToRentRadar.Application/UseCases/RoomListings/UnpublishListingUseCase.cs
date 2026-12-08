@@ -13,17 +13,20 @@ public sealed class UnpublishListingUseCase : IUnpublishListingUseCase
     private readonly IRoomListingVisibilityWriter _visibilityWriter;
     private readonly IRoomListingCacheInvalidator _cacheInvalidator;
     private readonly IRoomPhotoRepository? _photoRepository;
+    private readonly IListingGallerySyncService? _gallerySyncService;
 
     public UnpublishListingUseCase(
         IRoomRepository roomRepository,
         IRoomListingVisibilityWriter visibilityWriter,
         IRoomListingCacheInvalidator cacheInvalidator,
-        IRoomPhotoRepository? photoRepository = null)
+        IRoomPhotoRepository? photoRepository = null,
+        IListingGallerySyncService? gallerySyncService = null)
     {
         _roomRepository = roomRepository ?? throw new ArgumentNullException(nameof(roomRepository));
         _visibilityWriter = visibilityWriter ?? throw new ArgumentNullException(nameof(visibilityWriter));
         _cacheInvalidator = cacheInvalidator ?? throw new ArgumentNullException(nameof(cacheInvalidator));
         _photoRepository = photoRepository;
+        _gallerySyncService = gallerySyncService;
     }
 
     public async Task ExecuteAsync(Guid ownerId, string listingId, CancellationToken cancellationToken = default)
@@ -49,6 +52,25 @@ public sealed class UnpublishListingUseCase : IUnpublishListingUseCase
         {
             room.MarkAsUnpublished(DateTimeOffset.UtcNow);
             await _roomRepository.UpdateAsync(room, cancellationToken: cancellationToken);
+        }
+
+        // If a prior PUT/POST left a pending gallery sync (and active reservation), flush it now using
+        // the listing's new Unpublished state (minStandardPhotosRequired = 0) so subsequent photo deletes
+        // are not blocked by a stale min-3-standard guard.
+        if (room.PendingGallerySync is not null && _gallerySyncService is not null)
+        {
+            try
+            {
+                var syncResult = await _gallerySyncService.CompletePendingGallerySyncAsync(room, CancellationToken.None);
+                if (syncResult?.LatestRoom is not null)
+                {
+                    room = syncResult.LatestRoom;
+                }
+            }
+            catch
+            {
+                // Best-effort flush; subsequent gallery operations also recompute min-standard guard from live Room state.
+            }
         }
 
         if (_photoRepository is not null)

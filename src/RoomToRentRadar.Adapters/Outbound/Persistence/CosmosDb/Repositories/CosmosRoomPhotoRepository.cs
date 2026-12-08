@@ -15,10 +15,12 @@ public sealed class CosmosRoomPhotoRepository : IRoomPhotoRepository
     private static readonly TimeSpan ReplaceReservationTtl = TimeSpan.FromSeconds(30);
 
     private readonly ICosmosDbContext _dbContext;
+    private readonly TimeProvider _timeProvider;
 
-    public CosmosRoomPhotoRepository(ICosmosDbContext dbContext)
+    public CosmosRoomPhotoRepository(ICosmosDbContext dbContext, TimeProvider? timeProvider = null)
     {
         _dbContext = dbContext ?? throw new ArgumentNullException(nameof(dbContext));
+        _timeProvider = timeProvider ?? TimeProvider.System;
     }
 
     public async Task<IReadOnlyList<RoomPhoto>> GetByRoomIdAsync(
@@ -178,7 +180,8 @@ public sealed class CosmosRoomPhotoRepository : IRoomPhotoRepository
                 CoverPhotoId = coverPhotoId,
                 StateVersion = (stateDoc?.StateVersion ?? 0) + 1,
                 MinStandardPhotosRequired = stateDoc?.MinStandardPhotosRequired ?? 0,
-                LegacyUrlsMerged = (stateDoc?.LegacyUrlsMerged ?? false) || policy.LegacySeedPhotos is not null
+                LegacyUrlsMerged = (stateDoc?.LegacyUrlsMerged ?? false) || policy.LegacySeedPhotos is not null,
+                LastAppliedReplaceSyncId = stateDoc?.LastAppliedReplaceSyncId
             };
 
             var batch = new List<CosmosBatchOperation<RoomPhotoDocument>>
@@ -346,7 +349,8 @@ public sealed class CosmosRoomPhotoRepository : IRoomPhotoRepository
                 CoverPhotoId = workingDocs.FirstOrDefault(d => d.IsCover && !d.Is360)?.Id,
                 StateVersion = (stateDoc?.StateVersion ?? 0) + 1,
                 MinStandardPhotosRequired = stateDoc?.MinStandardPhotosRequired ?? 0,
-                LegacyUrlsMerged = (stateDoc?.LegacyUrlsMerged ?? false) || legacySeedPhotos is not null
+                LegacyUrlsMerged = (stateDoc?.LegacyUrlsMerged ?? false) || legacySeedPhotos is not null,
+                LastAppliedReplaceSyncId = stateDoc?.LastAppliedReplaceSyncId
             };
 
             var batch = new List<CosmosBatchOperation<RoomPhotoDocument>>
@@ -482,7 +486,8 @@ public sealed class CosmosRoomPhotoRepository : IRoomPhotoRepository
                 CoverPhotoId = remainingDocs.FirstOrDefault(d => d.IsCover && !d.Is360)?.Id,
                 StateVersion = (stateDoc?.StateVersion ?? 0) + 1,
                 MinStandardPhotosRequired = effectiveMinStandard,
-                LegacyUrlsMerged = (stateDoc?.LegacyUrlsMerged ?? false) || legacySeedPhotos is not null
+                LegacyUrlsMerged = (stateDoc?.LegacyUrlsMerged ?? false) || legacySeedPhotos is not null,
+                LastAppliedReplaceSyncId = stateDoc?.LastAppliedReplaceSyncId
             };
 
             var batch = new List<CosmosBatchOperation<RoomPhotoDocument>>
@@ -556,7 +561,8 @@ public sealed class CosmosRoomPhotoRepository : IRoomPhotoRepository
             StateVersion: stateDoc?.StateVersion ?? 0,
             MinStandardPhotosRequired: stateDoc?.MinStandardPhotosRequired ?? 0,
             LegacyUrlsMerged: stateDoc?.LegacyUrlsMerged ?? false,
-            PendingReplaceSyncId: stateDoc?.PendingReplaceSyncId);
+            PendingReplaceSyncId: stateDoc?.PendingReplaceSyncId,
+            LastAppliedReplaceSyncId: stateDoc?.LastAppliedReplaceSyncId);
     }
 
     public async Task<RoomPhoto?> FindByClientUploadIdAsync(
@@ -595,6 +601,57 @@ public sealed class CosmosRoomPhotoRepository : IRoomPhotoRepository
         for (var attempt = 1; attempt <= MaxConcurrencyRetries; attempt++)
         {
             var stateDoc = await _dbContext.RoomPhotos.ReadItemAsync(stateId, normalizedRoomId, cancellationToken);
+            if (minStandardPhotosRequired <= 0 &&
+                legacySeedPhotos is null &&
+                normalizedCoverId is null &&
+                HasActiveReplaceReservation(stateDoc))
+            {
+                if (stateDoc!.MinStandardPhotosRequired <= 0)
+                {
+                    var existingWhileReserved = await GetActivePhotoDocumentsAsync(normalizedRoomId, cancellationToken);
+                    return new GallerySnapshot(
+                        existingWhileReserved.Select(d => d.ToDomain()).ToList(),
+                        stateDoc.StateVersion,
+                        0,
+                        stateDoc.LegacyUrlsMerged,
+                        stateDoc.PendingReplaceSyncId,
+                        stateDoc.LastAppliedReplaceSyncId);
+                }
+
+                // Clear the min-standard guard without disturbing the in-flight replace reservation
+                // or StateVersion so an unpublished listing is never left locked to 3 standard photos
+                // if the concurrent PUT fails and releases its reservation.
+                var originalEtag = stateDoc.ETag;
+                stateDoc.MinStandardPhotosRequired = 0;
+                var clearGuardBatch = new List<CosmosBatchOperation<RoomPhotoDocument>>
+                {
+                    CosmosBatchOperation<RoomPhotoDocument>.Replace(stateId, stateDoc, originalEtag)
+                };
+
+                try
+                {
+                    await _dbContext.RoomPhotos.ExecuteTransactionalBatchAsync(normalizedRoomId, clearGuardBatch, cancellationToken);
+                    var existingWhileReserved = await GetActivePhotoDocumentsAsync(normalizedRoomId, cancellationToken);
+                    return new GallerySnapshot(
+                        existingWhileReserved.Select(d => d.ToDomain()).ToList(),
+                        stateDoc.StateVersion,
+                        0,
+                        stateDoc.LegacyUrlsMerged,
+                        stateDoc.PendingReplaceSyncId,
+                        stateDoc.LastAppliedReplaceSyncId);
+                }
+                catch (CosmosException ex) when (IsRetryableConcurrencyStatus(ex.StatusCode))
+                {
+                    if (attempt < MaxConcurrencyRetries)
+                    {
+                        continue;
+                    }
+
+                    throw new ConcurrencyConflictException(
+                        $"Publication guard for room '{normalizedRoomId}' could not be updated due to concurrent updates.");
+                }
+            }
+
             EnsureNoActiveReplaceReservation(stateDoc, normalizedRoomId);
             var existingDocs = await GetActivePhotoDocumentsAsync(normalizedRoomId, cancellationToken);
             var (workingDocs, newlySeededDocs) = PrepareWorkingSet(stateDoc, existingDocs, legacySeedPhotos);
@@ -691,7 +748,8 @@ public sealed class CosmosRoomPhotoRepository : IRoomPhotoRepository
                 CoverPhotoId = workingDocs.FirstOrDefault(d => d.IsCover && !d.Is360)?.Id,
                 StateVersion = (stateDoc?.StateVersion ?? 0) + 1,
                 MinStandardPhotosRequired = Math.Max(0, minStandardPhotosRequired),
-                LegacyUrlsMerged = (stateDoc?.LegacyUrlsMerged ?? false) || legacySeedPhotos is not null
+                LegacyUrlsMerged = (stateDoc?.LegacyUrlsMerged ?? false) || legacySeedPhotos is not null,
+                LastAppliedReplaceSyncId = stateDoc?.LastAppliedReplaceSyncId
             };
 
             var batch = new List<CosmosBatchOperation<RoomPhotoDocument>>
@@ -719,7 +777,7 @@ public sealed class CosmosRoomPhotoRepository : IRoomPhotoRepository
                     .ThenBy(d => d.UploadedAtUtc)
                     .Select(d => d.ToDomain())
                     .ToList();
-                return new GallerySnapshot(ordered, updatedState.StateVersion, updatedState.MinStandardPhotosRequired, updatedState.LegacyUrlsMerged);
+                return new GallerySnapshot(ordered, updatedState.StateVersion, updatedState.MinStandardPhotosRequired, updatedState.LegacyUrlsMerged, LastAppliedReplaceSyncId: updatedState.LastAppliedReplaceSyncId);
             }
             catch (CosmosException ex) when (IsRetryableConcurrencyStatus(ex.StatusCode))
             {
@@ -821,7 +879,8 @@ public sealed class CosmosRoomPhotoRepository : IRoomPhotoRepository
                 MinStandardPhotosRequired = Math.Max(0, minStandardPhotosRequired),
                 LegacyUrlsMerged = true,
                 PendingReplaceSyncId = null,
-                PendingReplaceStartedAtUtc = null
+                PendingReplaceStartedAtUtc = null,
+                LastAppliedReplaceSyncId = allowedSyncKey ?? stateDoc?.LastAppliedReplaceSyncId
             };
 
             var batch = new List<CosmosBatchOperation<RoomPhotoDocument>>
@@ -857,7 +916,13 @@ public sealed class CosmosRoomPhotoRepository : IRoomPhotoRepository
                     .ThenBy(d => d.UploadedAtUtc)
                     .Select(d => d.ToDomain())
                     .ToList();
-                return new GallerySnapshot(ordered, updatedState.StateVersion, updatedState.MinStandardPhotosRequired, LegacyUrlsMerged: true);
+                return new GallerySnapshot(
+                    ordered,
+                    updatedState.StateVersion,
+                    updatedState.MinStandardPhotosRequired,
+                    LegacyUrlsMerged: true,
+                    PendingReplaceSyncId: null,
+                    LastAppliedReplaceSyncId: updatedState.LastAppliedReplaceSyncId);
             }
             catch (CosmosException ex) when (IsRetryableConcurrencyStatus(ex.StatusCode))
             {
@@ -906,7 +971,7 @@ public sealed class CosmosRoomPhotoRepository : IRoomPhotoRepository
 
         EnsureNoActiveReplaceReservation(stateDoc, normalizedRoomId, syncKey);
 
-        // Preserve StateVersion, LegacyUrlsMerged, and every photo document untouched until Room commits.
+        // Preserve StateVersion, LegacyUrlsMerged, LastAppliedReplaceSyncId, and every photo document untouched until Room commits.
         var reservedState = new RoomPhotoDocument
         {
             Id = stateId,
@@ -919,7 +984,8 @@ public sealed class CosmosRoomPhotoRepository : IRoomPhotoRepository
             MinStandardPhotosRequired = stateDoc?.MinStandardPhotosRequired ?? 0,
             LegacyUrlsMerged = stateDoc?.LegacyUrlsMerged ?? false,
             PendingReplaceSyncId = syncKey,
-            PendingReplaceStartedAtUtc = DateTimeOffset.UtcNow
+            PendingReplaceStartedAtUtc = _timeProvider.GetUtcNow(),
+            LastAppliedReplaceSyncId = stateDoc?.LastAppliedReplaceSyncId
         };
 
         var batch = new List<CosmosBatchOperation<RoomPhotoDocument>>
@@ -956,49 +1022,68 @@ public sealed class CosmosRoomPhotoRepository : IRoomPhotoRepository
         var stateId = BuildGalleryStateDocumentId(normalizedRoomId);
         var syncKey = reservationSyncId.ToString("D");
 
-        var stateDoc = await _dbContext.RoomPhotos.ReadItemAsync(stateId, normalizedRoomId, cancellationToken);
-        if (stateDoc is null || !string.Equals(stateDoc.PendingReplaceSyncId, syncKey, StringComparison.Ordinal))
+        for (var attempt = 1; attempt <= MaxConcurrencyRetries; attempt++)
         {
-            return;
-        }
+            var stateDoc = await _dbContext.RoomPhotos.ReadItemAsync(stateId, normalizedRoomId, cancellationToken);
+            if (stateDoc is null || !string.Equals(stateDoc.PendingReplaceSyncId, syncKey, StringComparison.Ordinal))
+            {
+                return;
+            }
 
-        var originalEtag = stateDoc.ETag;
-        stateDoc.PendingReplaceSyncId = null;
-        stateDoc.PendingReplaceStartedAtUtc = null;
+            var originalEtag = stateDoc.ETag;
+            stateDoc.PendingReplaceSyncId = null;
+            stateDoc.PendingReplaceStartedAtUtc = null;
 
-        var batch = new List<CosmosBatchOperation<RoomPhotoDocument>>
-        {
-            CosmosBatchOperation<RoomPhotoDocument>.Replace(stateId, stateDoc, originalEtag)
-        };
+            var batch = new List<CosmosBatchOperation<RoomPhotoDocument>>
+            {
+                CosmosBatchOperation<RoomPhotoDocument>.Replace(stateId, stateDoc, originalEtag)
+            };
 
-        try
-        {
-            await _dbContext.RoomPhotos.ExecuteTransactionalBatchAsync(normalizedRoomId, batch, cancellationToken);
-        }
-        catch (CosmosException ex) when (ex.StatusCode is HttpStatusCode.NotFound or HttpStatusCode.PreconditionFailed or HttpStatusCode.Conflict)
-        {
-            // Reservation already released or superseded.
+            try
+            {
+                await _dbContext.RoomPhotos.ExecuteTransactionalBatchAsync(normalizedRoomId, batch, cancellationToken);
+                return;
+            }
+            catch (CosmosException ex) when (ex.StatusCode is HttpStatusCode.PreconditionFailed or HttpStatusCode.Conflict)
+            {
+                if (attempt < MaxConcurrencyRetries)
+                {
+                    continue;
+                }
+
+                // Reservation already released or superseded.
+                return;
+            }
+            catch (CosmosException ex) when (ex.StatusCode is HttpStatusCode.NotFound)
+            {
+                return;
+            }
         }
     }
 
-    private static void EnsureNoActiveReplaceReservation(
-        RoomPhotoDocument? stateDoc,
-        string normalizedRoomId,
-        string? allowedSyncId = null)
+    private bool HasActiveReplaceReservation(RoomPhotoDocument? stateDoc, string? allowedSyncId = null)
     {
         if (stateDoc is null || string.IsNullOrWhiteSpace(stateDoc.PendingReplaceSyncId))
         {
-            return;
+            return false;
         }
 
         if (allowedSyncId is not null &&
             string.Equals(stateDoc.PendingReplaceSyncId, allowedSyncId, StringComparison.Ordinal))
         {
-            return;
+            return false;
         }
 
-        if (!stateDoc.PendingReplaceStartedAtUtc.HasValue ||
-            (DateTimeOffset.UtcNow - stateDoc.PendingReplaceStartedAtUtc.Value) < ReplaceReservationTtl)
+        return !stateDoc.PendingReplaceStartedAtUtc.HasValue ||
+               (_timeProvider.GetUtcNow() - stateDoc.PendingReplaceStartedAtUtc.Value) < ReplaceReservationTtl;
+    }
+
+    private void EnsureNoActiveReplaceReservation(
+        RoomPhotoDocument? stateDoc,
+        string normalizedRoomId,
+        string? allowedSyncId = null)
+    {
+        if (HasActiveReplaceReservation(stateDoc, allowedSyncId))
         {
             throw new ConcurrencyConflictException(
                 $"Room '{normalizedRoomId}' gallery is currently being updated by another listing operation. Please retry.");

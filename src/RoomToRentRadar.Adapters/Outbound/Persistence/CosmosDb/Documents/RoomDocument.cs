@@ -270,6 +270,12 @@ public sealed class RoomDocument : IProjectionVersionedDocument
     [JsonProperty("pendingGallerySync", NullValueHandling = NullValueHandling.Ignore)]
     public PendingGallerySyncDocument? PendingGallerySync { get; set; }
 
+    [JsonProperty("lastUpdateIdempotencyKey", NullValueHandling = NullValueHandling.Ignore)]
+    public string? LastUpdateIdempotencyKey { get; set; }
+
+    [JsonProperty("lastWriteOperationId", NullValueHandling = NullValueHandling.Ignore)]
+    public Guid? LastWriteOperationId { get; set; }
+
     [JsonProperty("isDeleted")]
     public bool IsDeleted { get; set; }
 
@@ -397,7 +403,9 @@ public sealed class RoomDocument : IProjectionVersionedDocument
             ContactInformation = ToDocument(room.ContactInformation),
             Facilities = ToDocument(room.Facilities),
             RentalRules = ToDocument(room.RentalRules),
-            PendingGallerySync = ToDocument(room.PendingGallerySync)
+            PendingGallerySync = ToDocument(room.PendingGallerySync),
+            LastUpdateIdempotencyKey = room.LastUpdateIdempotencyKey,
+            LastWriteOperationId = room.LastWriteOperationId
         };
 
         if (room.GetLocation() is { } location)
@@ -467,7 +475,9 @@ public sealed class RoomDocument : IProjectionVersionedDocument
             ContactInformation = ToDomain(ContactInformation),
             Facilities = ToDomain(Facilities),
             RentalRules = ToDomain(RentalRules),
-            PendingGallerySync = ToDomain(PendingGallerySync)
+            PendingGallerySync = ToDomain(PendingGallerySync),
+            LastUpdateIdempotencyKey = LastUpdateIdempotencyKey,
+            LastWriteOperationId = LastWriteOperationId
         };
 
         if (ModerationStatus.HasValue && Enum.IsDefined((Domain.Enums.ModerationStatus)ModerationStatus.Value))

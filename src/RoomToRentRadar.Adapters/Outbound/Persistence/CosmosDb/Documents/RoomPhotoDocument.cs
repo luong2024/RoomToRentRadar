@@ -57,6 +57,10 @@ public sealed class RoomPhotoDocument
     [JsonPropertyName("pendingReplaceStartedAtUtc")]
     public DateTimeOffset? PendingReplaceStartedAtUtc { get; set; }
 
+    [JsonProperty("lastAppliedReplaceSyncId", NullValueHandling = NullValueHandling.Ignore)]
+    [JsonPropertyName("lastAppliedReplaceSyncId")]
+    public string? LastAppliedReplaceSyncId { get; set; }
+
     [JsonProperty("clientUploadId", NullValueHandling = NullValueHandling.Ignore)]
     [JsonPropertyName("clientUploadId")]
     public string? ClientUploadId { get; set; }

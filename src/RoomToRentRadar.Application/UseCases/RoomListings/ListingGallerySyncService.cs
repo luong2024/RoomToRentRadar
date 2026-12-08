@@ -10,6 +10,10 @@ public sealed record GallerySyncOutcome(
     bool WasRejectedByModeration,
     Room? UpdatedRoom);
 
+public sealed record PendingGallerySyncResult(
+    GallerySnapshot Snapshot,
+    Room? LatestRoom);
+
 public interface IListingGallerySyncService
 {
     IReadOnlyList<RoomPhoto> BuildLegacySeedPhotos(Room room);
@@ -33,10 +37,10 @@ public interface IListingGallerySyncService
         bool throwOnProjectionSyncFailure = false,
         CancellationToken cancellationToken = default);
 
-    Task<GallerySnapshot?> CompletePendingGallerySyncAsync(
+    Task<PendingGallerySyncResult?> CompletePendingGallerySyncAsync(
         Room room,
         CancellationToken cancellationToken = default) =>
-        Task.FromResult<GallerySnapshot?>(null);
+        Task.FromResult<PendingGallerySyncResult?>(null);
 }
 
 public sealed class ListingGallerySyncService : IListingGallerySyncService
@@ -396,33 +400,82 @@ public sealed class ListingGallerySyncService : IListingGallerySyncService
         return new GallerySyncOutcome(true, false, persistedRoom);
     }
 
-    public async Task<GallerySnapshot?> CompletePendingGallerySyncAsync(
+    public async Task<PendingGallerySyncResult?> CompletePendingGallerySyncAsync(
         Room room,
         CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(room);
-        var pending = room.PendingGallerySync;
+
+        var currentRoom = await _roomRepository.GetByIdAsync(room.Id, cancellationToken) ?? room;
+        var pending = currentRoom.PendingGallerySync ?? room.PendingGallerySync;
         if (pending is null)
         {
-            return null;
+            var latestSnapshot = await _photoRepository.GetGallerySnapshotAsync(room.Id, cancellationToken);
+            return new PendingGallerySyncResult(latestSnapshot, currentRoom);
         }
 
         var syncKey = pending.SyncId.ToString("D");
         var currentSnapshot = await _photoRepository.GetGallerySnapshotAsync(room.Id, cancellationToken);
-        var alreadyApplied = pending.ExpectedStateVersion.HasValue &&
-            currentSnapshot.StateVersion > pending.ExpectedStateVersion.Value &&
-            !string.Equals(currentSnapshot.PendingReplaceSyncId, syncKey, StringComparison.Ordinal);
+        var alreadyApplied = string.Equals(currentSnapshot.LastAppliedReplaceSyncId, syncKey, StringComparison.Ordinal);
 
-        var committedSnapshot = alreadyApplied
-            ? currentSnapshot
-            : await _photoRepository.ReplaceGallerySnapshotAsync(
-                room.Id,
-                pending.ToDomainPhotos(),
-                pending.MinStandardPhotosRequired,
-                expectedStateVersion: pending.ExpectedStateVersion,
-                reservationSyncId: pending.SyncId,
-                cancellationToken);
+        // Recompute minimum-standard guard from the live Room visibility state so a listing that was
+        // unpublished or rejected while pending never gets locked to the published minimum of 3 standard photos.
+        var effectiveMinStandard = currentRoom.IsDisplayable ? pending.MinStandardPhotosRequired : 0;
 
+        GallerySnapshot committedSnapshot;
+        if (alreadyApplied)
+        {
+            committedSnapshot = currentSnapshot;
+            if (!currentRoom.IsDisplayable && pending.MinStandardPhotosRequired > 0)
+            {
+                await _photoRepository.ApplyPublicationGuardAsync(
+                    room.Id,
+                    minStandardPhotosRequired: 0,
+                    legacySeedPhotos: null,
+                    requestedCoverPhotoId: null,
+                    cancellationToken: cancellationToken);
+            }
+        }
+        else
+        {
+            try
+            {
+                committedSnapshot = await _photoRepository.ReplaceGallerySnapshotAsync(
+                    room.Id,
+                    pending.ToDomainPhotos(),
+                    effectiveMinStandard,
+                    expectedStateVersion: pending.ExpectedStateVersion,
+                    reservationSyncId: pending.SyncId,
+                    cancellationToken);
+            }
+            catch (ConcurrencyConflictException)
+            {
+                var afterConflict = await _photoRepository.GetGallerySnapshotAsync(room.Id, cancellationToken);
+                if (string.Equals(afterConflict.LastAppliedReplaceSyncId, syncKey, StringComparison.Ordinal))
+                {
+                    committedSnapshot = afterConflict;
+                    if (!currentRoom.IsDisplayable && pending.MinStandardPhotosRequired > 0)
+                    {
+                        await _photoRepository.ApplyPublicationGuardAsync(
+                            room.Id,
+                            minStandardPhotosRequired: 0,
+                            legacySeedPhotos: null,
+                            requestedCoverPhotoId: null,
+                            cancellationToken: cancellationToken);
+                    }
+                }
+                else
+                {
+                    // Another gallery operation (for example, an upload after an expired reservation TTL)
+                    // advanced RoomPhotos before this snapshot applied. Reconcile Room back to the
+                    // authoritative RoomPhotos state so they never diverge, then fail with 409 Conflict.
+                    await ReconcileRoomAfterSupersededPendingSyncAsync(room.Id, pending.SyncId, afterConflict, cancellationToken);
+                    throw;
+                }
+            }
+        }
+
+        Room? refreshedRoom = null;
         for (var attempt = 1; attempt <= MaxRoomUpdateRetries; attempt++)
         {
             var latest = await _roomRepository.GetByIdAsync(room.Id, cancellationToken);
@@ -433,11 +486,19 @@ public sealed class ListingGallerySyncService : IListingGallerySyncService
 
             if (latest.PendingGallerySync?.SyncId != pending.SyncId)
             {
-                room.PendingGallerySync = latest.PendingGallerySync;
-                room.GalleryStateVersion = latest.GalleryStateVersion;
-                room.ConcurrencyToken = latest.ConcurrencyToken;
-                room.PendingSyncId = latest.PendingSyncId;
+                refreshedRoom = latest;
                 break;
+            }
+
+            if (!latest.IsDisplayable && effectiveMinStandard > 0)
+            {
+                await _photoRepository.ApplyPublicationGuardAsync(
+                    room.Id,
+                    minStandardPhotosRequired: 0,
+                    legacySeedPhotos: null,
+                    requestedCoverPhotoId: null,
+                    cancellationToken: cancellationToken);
+                effectiveMinStandard = 0;
             }
 
             latest.PendingGallerySync = null;
@@ -445,10 +506,7 @@ public sealed class ListingGallerySyncService : IListingGallerySyncService
             try
             {
                 await _roomRepository.UpdateAsync(latest, locationUpdate: null, cancellationToken);
-                room.PendingGallerySync = null;
-                room.GalleryStateVersion = latest.GalleryStateVersion;
-                room.ConcurrencyToken = latest.ConcurrencyToken;
-                room.PendingSyncId = latest.PendingSyncId;
+                refreshedRoom = latest;
                 break;
             }
             catch (ConcurrencyConflictException) when (attempt < MaxRoomUpdateRetries)
@@ -457,6 +515,60 @@ public sealed class ListingGallerySyncService : IListingGallerySyncService
             }
         }
 
-        return committedSnapshot;
+        return new PendingGallerySyncResult(committedSnapshot, refreshedRoom ?? currentRoom);
+    }
+
+    private async Task ReconcileRoomAfterSupersededPendingSyncAsync(
+        string roomId,
+        Guid supersededSyncId,
+        GallerySnapshot authoritativeSnapshot,
+        CancellationToken cancellationToken)
+    {
+        for (var attempt = 1; attempt <= MaxRoomUpdateRetries; attempt++)
+        {
+            var latest = await _roomRepository.GetByIdAsync(roomId, cancellationToken);
+            if (latest is null || latest.PendingGallerySync?.SyncId != supersededSyncId)
+            {
+                return;
+            }
+
+            var snapshot = attempt == 1
+                ? authoritativeSnapshot
+                : await _photoRepository.GetGallerySnapshotAsync(roomId, cancellationToken);
+
+            var standardPhotos = snapshot.Photos
+                .Where(p => !p.Is360)
+                .OrderBy(p => p.DisplayOrder)
+                .ThenBy(p => p.UploadedAtUtc)
+                .ToList();
+            var coverPhoto = standardPhotos.FirstOrDefault(p => p.IsCover) ?? standardPhotos.FirstOrDefault();
+            var thumbnailUrl = coverPhoto is null
+                ? null
+                : !string.IsNullOrWhiteSpace(coverPhoto.ThumbnailUrl)
+                    ? coverPhoto.ThumbnailUrl
+                    : coverPhoto.Url;
+
+            latest.PendingGallerySync = null;
+            if (latest.LastWriteOperationId == supersededSyncId)
+            {
+                latest.LastUpdateIdempotencyKey = null;
+            }
+
+            latest.TryApplyGalleryProjection(
+                coverPhoto?.Id,
+                thumbnailUrl,
+                standardPhotos.Select(p => p.Url).ToList(),
+                snapshot.StateVersion);
+
+            try
+            {
+                await _roomRepository.UpdateAsync(latest, locationUpdate: null, cancellationToken);
+                return;
+            }
+            catch (ConcurrencyConflictException) when (attempt < MaxRoomUpdateRetries)
+            {
+                // Reload latest Room and retry reconciliation.
+            }
+        }
     }
 }

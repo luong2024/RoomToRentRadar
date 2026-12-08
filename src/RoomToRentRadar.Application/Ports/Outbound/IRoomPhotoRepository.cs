@@ -13,7 +13,8 @@ public sealed record GallerySnapshot(
     long StateVersion,
     int MinStandardPhotosRequired,
     bool LegacyUrlsMerged = true,
-    string? PendingReplaceSyncId = null);
+    string? PendingReplaceSyncId = null,
+    string? LastAppliedReplaceSyncId = null);
 
 public interface IRoomPhotoRepository
 {

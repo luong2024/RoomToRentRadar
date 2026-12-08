@@ -63,7 +63,22 @@ public sealed class PublishListingUseCase : IPublishListingUseCase
 
         if (room.PendingGallerySync is not null)
         {
-            await _gallerySyncService.CompletePendingGallerySyncAsync(room, cancellationToken);
+            var syncResult = await _gallerySyncService.CompletePendingGallerySyncAsync(room, cancellationToken);
+            if (syncResult?.LatestRoom is not null)
+            {
+                room = syncResult.LatestRoom;
+            }
+
+            if (room.LandlordId != ownerId)
+            {
+                throw new NotFoundException("Listing was not found.");
+            }
+
+            if (room.ModerationStatus == ModerationStatus.Rejected || room.RequiresAdminApproval)
+            {
+                throw new InvalidRoomModerationTransitionException(
+                    "Rejected listings require administrator approval and cannot be published directly by the landlord.");
+            }
         }
 
         ValidatePublishEligibility(room);
