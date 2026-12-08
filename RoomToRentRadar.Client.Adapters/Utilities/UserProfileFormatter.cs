@@ -40,7 +40,7 @@ public static class UserProfileFormatter
             : System.Globalization.CultureInfo.CurrentUICulture.TwoLetterISOLanguageName.Equals("vi", StringComparison.OrdinalIgnoreCase);
 
         if (string.IsNullOrWhiteSpace(role))
-            return isVi ? "Sinh viên · đăng nhập qua ICTU" : "Student · signed in with ICTU";
+            return isVi ? "Sinh viên · đã xác minh email" : "Student · verified email";
 
         var trimmedRole = role.Trim();
         if (trimmedRole.Equals("Landlord", StringComparison.OrdinalIgnoreCase))
@@ -52,10 +52,12 @@ public static class UserProfileFormatter
 
         if (trimmedRole.Equals("Student", StringComparison.OrdinalIgnoreCase))
         {
-            bool isIctu = string.Equals(authProvider, "IctuSso", StringComparison.OrdinalIgnoreCase);
+            // Defensively treat legacy cached "IctuSso" profiles as unified Google sign-in.
+            bool isGoogle = string.Equals(authProvider, "Google", StringComparison.OrdinalIgnoreCase)
+                || string.Equals(authProvider, "IctuSso", StringComparison.OrdinalIgnoreCase);
             if (isVi)
-                return isIctu ? "Sinh viên · đăng nhập qua ICTU" : "Sinh viên · đã xác minh email";
-            return isIctu ? "Student · signed in with ICTU" : "Student · verified email";
+                return isGoogle ? "Sinh viên · đăng nhập bằng Google" : "Sinh viên · đã xác minh email";
+            return isGoogle ? "Student · signed in with Google" : "Student · verified email";
         }
 
         if (trimmedRole.Equals("Admin", StringComparison.OrdinalIgnoreCase))
@@ -63,6 +65,6 @@ public static class UserProfileFormatter
             return isVi ? "Quản trị viên · ICTU Radar" : "Administrator · ICTU Radar";
         }
 
-        return isVi ? $"{trimmedRole} · đăng nhập qua ICTU" : $"{trimmedRole} · signed in with ICTU";
+        return isVi ? $"{trimmedRole} · đã xác minh" : $"{trimmedRole} · verified";
     }
 }

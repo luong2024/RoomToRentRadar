@@ -111,10 +111,17 @@ if (string.IsNullOrWhiteSpace(jwtSettings.SigningKey))
     jwtSettings.SigningKey = Convert.ToHexString(RandomNumberGenerator.GetBytes(32));
 }
 
-var useMockSso = builder.Configuration.GetValue("IctuSso:UseMockVerifier", defaultValue: false);
-if (useMockSso && !builder.Environment.IsDevelopment())
+var googleAuthSettings = builder.Configuration.GetSection(GoogleAuthSettings.SectionName).Get<GoogleAuthSettings>()
+    ?? new GoogleAuthSettings();
+var useMockGoogleAuth = builder.Configuration.GetValue("GoogleAuth:UseMockVerifier", defaultValue: false);
+if (useMockGoogleAuth && !builder.Environment.IsDevelopment())
 {
-    throw new InvalidOperationException("CRITICAL: Mock SSO verifier is strictly prohibited outside the Development environment.");
+    throw new InvalidOperationException("CRITICAL: Mock Google auth verifier is strictly prohibited outside the Development environment.");
+}
+
+if (!useMockGoogleAuth && !googleAuthSettings.AllowedClientIds.Any(id => !string.IsNullOrWhiteSpace(id)))
+{
+    Console.WriteLine("WARNING: GoogleAuth:AllowedClientIds is empty; Google Sign-In tokens will be rejected (fail-closed) until configured.");
 }
 
 var mediaSettings = builder.Configuration.GetSection(MediaSettings.SectionName).Get<MediaSettings>()
@@ -173,12 +180,13 @@ if (!useMockPush && string.IsNullOrWhiteSpace(pushSettings.FirebaseCredentialsPa
 
 builder.Services.AddInfrastructure(
     jwtSettings,
-    useMockSsoVerifier: useMockSso,
     mediaSettings: mediaSettings,
     useMockRouting: useMockRouting,
     routingSettings: routingSettings,
     useMockPush: useMockPush,
-    pushSettings: pushSettings);
+    pushSettings: pushSettings,
+    useMockGoogleAuth: useMockGoogleAuth,
+    googleAuthSettings: googleAuthSettings);
 
 // ADR-009 / T14.2: replace default no-op realtime notifier with SignalR ChatHub delivery.
 builder.Services.AddSingleton<ChatConnectionTracker>();

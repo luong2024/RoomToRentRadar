@@ -171,44 +171,61 @@ public sealed class User
             version: 1);
     }
 
-    public static User RegisterIctuSso(
+    // BR-AUTH-02, BR-AUTH-03, BR-AUTH-04 (T13.6): Unified Google Sign-In registration for Student or Landlord (Admin strictly blocked).
+    public static User RegisterGoogle(
         string email,
         string fullName,
         string ssoSubjectId,
+        UserRole role,
+        string? phoneNumber,
         string? studentCode,
+        bool isIctuHostedDomain,
         DateTime utcNow)
     {
-        var emailAddress = EmailAddress.Create(email);
-        if (!emailAddress.IsIctuStudentEmail())
+        if (!Enum.IsDefined(typeof(UserRole), role))
         {
-            throw new DomainValidationException($"ICTU Student SSO requires an '{EmailAddress.IctuDomain}' email address.");
+            throw new DomainValidationException($"Role '{(int)role}' is not a recognized role.");
         }
 
-        if (string.IsNullOrWhiteSpace(fullName))
+        if (role != UserRole.Student && role != UserRole.Landlord)
         {
-            throw new DomainValidationException("Full name is required for ICTU SSO registration.");
+            throw new ForbiddenRoleException("Google Sign-In registration is only permitted for Student and Landlord roles.");
         }
 
+        var validatedFullName = ValidateProfileFullName(fullName);
         if (string.IsNullOrWhiteSpace(ssoSubjectId))
         {
-            throw new DomainValidationException("SSO subject identifier is required.");
+            throw new DomainValidationException("Google subject identifier is required.");
         }
 
-        var derivedStudentCode = string.IsNullOrWhiteSpace(studentCode)
-            ? emailAddress.Value.Split('@')[0].ToUpperInvariant()
-            : studentCode.Trim().ToUpperInvariant();
+        var emailAddress = EmailAddress.Create(email);
+        var normalizedPhone = NormalizeAndValidatePhone(phoneNumber, required: role == UserRole.Landlord);
+        var isIctuStudent = role == UserRole.Student && isIctuHostedDomain && emailAddress.IsIctuStudentEmail();
+
+        string? normalizedStudentCode = null;
+        if (role == UserRole.Student)
+        {
+            normalizedStudentCode = !string.IsNullOrWhiteSpace(studentCode)
+                ? studentCode.Trim().ToUpperInvariant()
+                : isIctuStudent
+                    ? emailAddress.Value.Split('@')[0].ToUpperInvariant()
+                    : null;
+        }
+
+        // BR-AUTH-03: Student is verified immediately; Landlord requires Admin approval before publishing rooms.
+        var isVerified = role == UserRole.Student;
 
         return new User(
             id: Guid.NewGuid().ToString("N"),
             email: emailAddress,
-            fullName: fullName.Trim(),
+            fullName: validatedFullName,
             passwordHash: null,
-            role: UserRole.Student,
-            authProvider: AuthProvider.IctuSso,
+            role: role,
+            authProvider: AuthProvider.Google,
             ssoSubjectId: ssoSubjectId.Trim(),
-            phoneNumber: null,
-            studentCode: derivedStudentCode,
-            isVerified: true,
+            phoneNumber: normalizedPhone,
+            studentCode: normalizedStudentCode,
+            isVerified: isVerified,
             failedLoginCount: 0,
             lockoutEndUtc: null,
             createdAtUtc: utcNow,
@@ -367,25 +384,43 @@ public sealed class User
         UpdatedAtUtc = utcNow;
     }
 
-    public void LinkIctuSso(string ssoSubjectId, string? studentCode, DateTime utcNow)
+    // BR-AUTH-02, BR-AUTH-03, BR-AUTH-04 (T13.6): Link Google account to an existing Student or Landlord (Admin strictly blocked).
+    public void LinkGoogleAccount(
+        string ssoSubjectId,
+        bool isIctuHostedDomain,
+        string? studentCode,
+        DateTime utcNow)
     {
-        if (!Email.IsIctuStudentEmail())
+        if (Role == UserRole.Admin)
         {
-            throw new DomainValidationException($"Only '{EmailAddress.IctuDomain}' accounts can link ICTU SSO.");
+            throw new ForbiddenRoleException("Administrator accounts cannot sign in with Google.");
         }
 
         if (string.IsNullOrWhiteSpace(ssoSubjectId))
         {
-            throw new DomainValidationException("SSO subject identifier is required.");
+            throw new DomainValidationException("Google subject identifier is required.");
         }
 
-        SsoSubjectId = ssoSubjectId.Trim();
-        if (!string.IsNullOrWhiteSpace(studentCode))
+        var trimmedSubject = ssoSubjectId.Trim();
+        if (!string.IsNullOrWhiteSpace(SsoSubjectId) &&
+            !string.Equals(SsoSubjectId, trimmedSubject, StringComparison.Ordinal))
         {
-            StudentCode = studentCode.Trim().ToUpperInvariant();
+            throw new InvalidTokenException("This account is already linked to a different Google identity.");
         }
 
-        IsVerified = true;
+        SsoSubjectId = trimmedSubject;
+
+        if (Role == UserRole.Student && isIctuHostedDomain && Email.IsIctuStudentEmail())
+        {
+            if (string.IsNullOrWhiteSpace(StudentCode) && !string.IsNullOrWhiteSpace(studentCode))
+            {
+                StudentCode = studentCode.Trim().ToUpperInvariant();
+            }
+
+            IsVerified = true;
+        }
+
+        // BR-AUTH-03: Never auto-verify an existing Landlord when linking Google.
         UpdatedAtUtc = utcNow;
     }
 
