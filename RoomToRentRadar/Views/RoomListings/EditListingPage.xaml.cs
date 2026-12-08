@@ -14,7 +14,21 @@ public partial class EditListingPage : ContentPage
         _viewModel.LocationPickerHandler = initialLocation => ListingPageUiHelper.OpenLocationPickerAsync(this, initialLocation);
         _viewModel.ResultPopupHandler = (title, message, isSuccess) => ListingPageUiHelper.ShowResultPopupAsync(this, title, message, isSuccess);
         _viewModel.IsPageActiveHandler = IsStillActiveInNavigation;
+        _viewModel.ScrollToValidationErrorHandler = () => MainThread.BeginInvokeOnMainThread(() => _ = MainScrollView.ScrollToAsync(0, 0, animated: true));
         Unloaded += (_, _) => _viewModel.Extended.Dispose();
+    }
+
+    private void OnOpenAvailableFromPickerTapped(object? sender, TappedEventArgs e)
+    {
+        AvailableFromDatePicker.Focus();
+    }
+
+    private void OnAvailableFromDateSelected(object? sender, DateChangedEventArgs e)
+    {
+        if (e.NewDate is { } selectedDate)
+        {
+            _viewModel.Extended.SelectAvailableFromDate(selectedDate);
+        }
     }
 
     protected override void OnAppearing()

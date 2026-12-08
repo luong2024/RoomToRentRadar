@@ -6,7 +6,7 @@
     xmlns:vm="clr-namespace:RoomToRentRadar.ViewModels.RoomListings"
     x:DataType="vm:ListingExtendedFormState">
 
-    <!-- 6-Step Progress Bar matching the clean teal wizard design -->
+    <!-- 4-Step Progress Bar matching the clean teal wizard design -->
     <Grid ColumnDefinitions="Auto,*" ColumnSpacing="14" VerticalOptions="Center">
         <Label
             Grid.Column="0"
@@ -18,7 +18,7 @@
 
         <Grid
             Grid.Column="1"
-            ColumnDefinitions="Auto,*,Auto,*,Auto,*,Auto,*,Auto,*,Auto"
+            ColumnDefinitions="Auto,*,Auto,*,Auto,*,Auto"
             VerticalOptions="Center">
 
             <!-- Step 1 dot -->
@@ -32,14 +32,7 @@
                 <Border.GestureRecognizers>
                     <TapGestureRecognizer Command="{Binding GoToStepCommand}" CommandParameter="1" />
                 </Border.GestureRecognizers>
-                <Label
-                    IsVisible="{Binding IsStep1Completed}"
-                    Text="✓"
-                    FontSize="11"
-                    FontAttributes="Bold"
-                    TextColor="White"
-                    HorizontalOptions="Center"
-                    VerticalOptions="Center" />
+                <Label IsVisible="{Binding IsStep1Completed}" Text="✓" FontSize="11" FontAttributes="Bold" TextColor="White" HorizontalOptions="Center" VerticalOptions="Center" />
             </Border>
 
             <!-- Line 1-2 -->
@@ -117,71 +110,11 @@
                 HeightRequest="16"
                 WidthRequest="16"
                 StrokeShape="RoundRectangle 11"
-                StrokeThickness="0"
-                BackgroundColor="{AppThemeBinding Light=#CBD5E1, Dark=#475569}">
-                <Border.Triggers>
-                    <DataTrigger TargetType="Border" Binding="{Binding IsStep4ActiveOrDone}" Value="True">
-                        <Setter Property="HeightRequest" Value="22" />
-                        <Setter Property="WidthRequest" Value="22" />
-                        <Setter Property="BackgroundColor" Value="#0F8B78" />
-                    </DataTrigger>
-                </Border.Triggers>
-                <Border.GestureRecognizers>
-                    <TapGestureRecognizer Command="{Binding GoToStepCommand}" CommandParameter="4" />
-                </Border.GestureRecognizers>
-                <Label IsVisible="{Binding IsStep4Completed}" Text="✓" FontSize="11" FontAttributes="Bold" TextColor="White" HorizontalOptions="Center" VerticalOptions="Center" />
-            </Border>
-
-            <!-- Line 4-5 -->
-            <BoxView Grid.Column="7" HeightRequest="2" VerticalOptions="Center" Color="{AppThemeBinding Light=#CBD5E1, Dark=#334155}">
-                <BoxView.Triggers>
-                    <DataTrigger TargetType="BoxView" Binding="{Binding IsStep5ActiveOrDone}" Value="True">
-                        <Setter Property="Color" Value="#0F8B78" />
-                    </DataTrigger>
-                </BoxView.Triggers>
-            </BoxView>
-
-            <!-- Step 5 dot -->
-            <Border
-                Grid.Column="8"
-                HeightRequest="16"
-                WidthRequest="16"
-                StrokeShape="RoundRectangle 11"
-                StrokeThickness="0"
-                BackgroundColor="{AppThemeBinding Light=#CBD5E1, Dark=#475569}">
-                <Border.Triggers>
-                    <DataTrigger TargetType="Border" Binding="{Binding IsStep5ActiveOrDone}" Value="True">
-                        <Setter Property="HeightRequest" Value="22" />
-                        <Setter Property="WidthRequest" Value="22" />
-                        <Setter Property="BackgroundColor" Value="#0F8B78" />
-                    </DataTrigger>
-                </Border.Triggers>
-                <Border.GestureRecognizers>
-                    <TapGestureRecognizer Command="{Binding GoToStepCommand}" CommandParameter="5" />
-                </Border.GestureRecognizers>
-                <Label IsVisible="{Binding IsStep5Completed}" Text="✓" FontSize="11" FontAttributes="Bold" TextColor="White" HorizontalOptions="Center" VerticalOptions="Center" />
-            </Border>
-
-            <!-- Line 5-6 -->
-            <BoxView Grid.Column="9" HeightRequest="2" VerticalOptions="Center" Color="{AppThemeBinding Light=#CBD5E1, Dark=#334155}">
-                <BoxView.Triggers>
-                    <DataTrigger TargetType="BoxView" Binding="{Binding IsStep6ActiveOrDone}" Value="True">
-                        <Setter Property="Color" Value="#0F8B78" />
-                    </DataTrigger>
-                </BoxView.Triggers>
-            </BoxView>
-
-            <!-- Step 6 dot -->
-            <Border
-                Grid.Column="10"
-                HeightRequest="16"
-                WidthRequest="16"
-                StrokeShape="RoundRectangle 11"
                 StrokeThickness="1.5"
                 Stroke="{AppThemeBinding Light=#CBD5E1, Dark=#475569}"
                 BackgroundColor="{AppThemeBinding Light=White, Dark=#1E293B}">
                 <Border.Triggers>
-                    <DataTrigger TargetType="Border" Binding="{Binding IsStep6ActiveOrDone}" Value="True">
+                    <DataTrigger TargetType="Border" Binding="{Binding IsStep4ActiveOrDone}" Value="True">
                         <Setter Property="HeightRequest" Value="22" />
                         <Setter Property="WidthRequest" Value="22" />
                         <Setter Property="BackgroundColor" Value="#0F8B78" />
@@ -189,7 +122,7 @@
                     </DataTrigger>
                 </Border.Triggers>
                 <Border.GestureRecognizers>
-                    <TapGestureRecognizer Command="{Binding GoToStepCommand}" CommandParameter="6" />
+                    <TapGestureRecognizer Command="{Binding GoToStepCommand}" CommandParameter="4" />
                 </Border.GestureRecognizers>
             </Border>
         </Grid>

@@ -79,6 +79,8 @@ public partial class EditListingViewModel : ObservableObject, IQueryAttributable
 
     public Func<string, string, bool, Task>? ResultPopupHandler { get; set; }
 
+    public Action? ScrollToValidationErrorHandler { get; set; }
+
     internal Func<bool>? IsPageActiveHandler { get; set; }
 
     internal Func<GeoCoordinate?, Task<ListingLocationPickerResult>>? LocationPickerHandler { get; set; }
@@ -540,8 +542,17 @@ public partial class EditListingViewModel : ObservableObject, IQueryAttributable
         var extendedValid = Extended.ValidateExtendedFields(ConfirmedLocation, addressChangedOnEdit: addressChanged);
         if (!validation.IsValid || !extendedValid)
         {
+            var (earliestStep, firstError) = ResolveEarliestValidationError();
+            if (earliestStep.HasValue)
+            {
+                Extended.CurrentStep = earliestStep.Value;
+                ScrollToValidationErrorHandler?.Invoke();
+            }
+
             HasError = true;
-            ErrorMessage = "Please fix the highlighted fields before saving.";
+            ErrorMessage = string.IsNullOrWhiteSpace(firstError)
+                ? "Please fix the highlighted fields before saving."
+                : $"Please fix the highlighted fields before saving. ({firstError})";
             await ShowResultPopupAsync("Check Listing Details", ErrorMessage, isSuccess: false);
             return;
         }
@@ -748,6 +759,27 @@ public partial class EditListingViewModel : ObservableObject, IQueryAttributable
         DepositError = validation.DepositError;
         PhotosError = validation.PhotosError;
         DescriptionError = validation.DescriptionError;
+    }
+
+    internal (int? Step, string? FirstError) ResolveEarliestValidationError()
+    {
+        var (extStep, extError) = Extended.GetEarliestExtendedValidationError();
+
+        if (!string.IsNullOrWhiteSpace(TitleError)) return (1, TitleError);
+        if (!string.IsNullOrWhiteSpace(RoomTypeError)) return (1, RoomTypeError);
+        if (!string.IsNullOrWhiteSpace(AreaError)) return (1, AreaError);
+        if (extStep == 1) return (1, extError);
+        if (!string.IsNullOrWhiteSpace(DescriptionError)) return (1, DescriptionError);
+
+        if (!string.IsNullOrWhiteSpace(PriceError)) return (2, PriceError);
+        if (!string.IsNullOrWhiteSpace(DepositError)) return (2, DepositError);
+        if (extStep == 2) return (2, extError);
+        if (!string.IsNullOrWhiteSpace(AddressError)) return (2, AddressError);
+
+        if (extStep == 4) return (4, extError);
+        if (!string.IsNullOrWhiteSpace(PhotosError)) return (4, PhotosError);
+
+        return (extStep, extError);
     }
 
     private void ClearFieldErrors()

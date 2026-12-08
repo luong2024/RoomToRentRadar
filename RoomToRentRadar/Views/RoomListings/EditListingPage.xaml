@@ -3,6 +3,7 @@
     x:Class="RoomToRentRadar.Views.RoomListings.EditListingPage"
     xmlns="http://schemas.microsoft.com/dotnet/2021/maui"
     xmlns:x="http://schemas.microsoft.com/winfx/2009/xaml"
+    xmlns:behaviors="clr-namespace:RoomToRentRadar.Shared.Behaviors"
     xmlns:converters="clr-namespace:RoomToRentRadar.Shared.Converters"
     xmlns:f="clr-namespace:Fonts"
     xmlns:models="clr-namespace:RoomToRentRadar.Models.RoomListings"
@@ -65,9 +66,9 @@
         </VerticalStackLayout>
 
         <!-- Main Scrollable Step Content -->
-        <ScrollView Grid.Row="1">
+        <ScrollView x:Name="MainScrollView" Grid.Row="1" VerticalOptions="Fill">
             <VerticalStackLayout
-                Padding="{OnIdiom Phone='16,16,16,28', Tablet='24,20,24,32', Desktop='24,20,24,32'}"
+                Padding="{OnIdiom Phone='16,16,16,120', Tablet='24,20,24,120', Desktop='24,20,24,120'}"
                 HorizontalOptions="Fill"
                 MaximumWidthRequest="820"
                 Spacing="16">
@@ -179,18 +180,49 @@
                         <Label Text="{Binding Extended.MaxOccupantsError}" IsVisible="{Binding Extended.MaxOccupantsError, Converter={StaticResource StringHasValueConverter}}" TextColor="{StaticResource Error}" FontSize="11.5" />
                     </VerticalStackLayout>
 
+                    <!-- Direct Calendar Available From Date -->
                     <VerticalStackLayout Spacing="6">
                         <Label FontAttributes="Bold" FontSize="13" Text="Available From" TextColor="{AppThemeBinding Light={StaticResource TextPrimarySlate}, Dark={StaticResource TextPrimarySlateDark}}" />
-                        <Border Padding="12,8" BackgroundColor="{AppThemeBinding Light=White, Dark={StaticResource CardBackgroundDark}}" Stroke="{AppThemeBinding Light=#D1D5DB, Dark={StaticResource BorderSubtleDark}}" StrokeShape="RoundRectangle 12" StrokeThickness="1">
-                            <Grid ColumnDefinitions="Auto,*,Auto,Auto" ColumnSpacing="8" VerticalOptions="Center">
-                                <Label Grid.Column="0" FontFamily="{x:Static f:FluentUI.FontFamily}" FontSize="18" Text="{x:Static f:FluentUI.calendar_ltr_24_regular}" TextColor="{AppThemeBinding Light={StaticResource TextMutedSlate}, Dark={StaticResource TextMutedSlateDark}}" VerticalOptions="Center" />
-                                <Label Grid.Column="1" FontSize="14" Text="{Binding Extended.AvailableFromDisplayText}" TextColor="{AppThemeBinding Light={StaticResource TextPrimarySlate}, Dark={StaticResource TextPrimarySlateDark}}" VerticalOptions="Center" />
-                                <Button Grid.Column="2" Padding="10,0" HeightRequest="32" CornerRadius="8" FontSize="12" Text="Set Date" Command="{Binding Extended.SetAvailableFromTodayCommand}" BackgroundColor="{AppThemeBinding Light=#E6F5F2, Dark={StaticResource SurfaceSubtleDark}}" TextColor="#0F8B78" />
-                                <Button Grid.Column="3" Padding="10,0" HeightRequest="32" CornerRadius="8" FontSize="12" Text="Clear" IsVisible="{Binding Extended.HasAvailableFrom}" Command="{Binding Extended.ClearAvailableFromCommand}" BackgroundColor="{AppThemeBinding Light=#F3F4F6, Dark={StaticResource SurfaceSubtleDark}}" TextColor="{AppThemeBinding Light={StaticResource TextSecondarySlate}, Dark={StaticResource TextSecondarySlateDark}}" />
+                        <Border Padding="12,0" HeightRequest="48" BackgroundColor="{AppThemeBinding Light=White, Dark={StaticResource CardBackgroundDark}}" Stroke="{AppThemeBinding Light=#D1D5DB, Dark={StaticResource BorderSubtleDark}}" StrokeShape="RoundRectangle 12" StrokeThickness="1">
+                            <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="10" VerticalOptions="Center">
+                                <Grid.GestureRecognizers>
+                                    <TapGestureRecognizer Tapped="OnOpenAvailableFromPickerTapped" />
+                                </Grid.GestureRecognizers>
+                                <DatePicker
+                                    x:Name="AvailableFromDatePicker"
+                                    Grid.Column="1"
+                                    Date="{Binding Extended.AvailableFromDate}"
+                                    DateSelected="OnAvailableFromDateSelected"
+                                    Format="yyyy-MM-dd"
+                                    Opacity="0.01"
+                                    HeightRequest="44"
+                                    HorizontalOptions="Fill" />
+                                <Label
+                                    Grid.Column="0"
+                                    FontFamily="{x:Static f:FluentUI.FontFamily}"
+                                    FontSize="18"
+                                    Text="{x:Static f:FluentUI.calendar_ltr_24_regular}"
+                                    TextColor="#0F8B78"
+                                    VerticalOptions="Center" />
+                                <Label
+                                    Grid.Column="1"
+                                    FontSize="14"
+                                    InputTransparent="True"
+                                    Text="{Binding Extended.AvailableFromDisplayText}"
+                                    TextColor="{AppThemeBinding Light={StaticResource TextPrimarySlate}, Dark={StaticResource TextPrimarySlateDark}}"
+                                    VerticalOptions="Center" />
+                                <Button
+                                    Grid.Column="2"
+                                    Padding="10,0"
+                                    HeightRequest="30"
+                                    CornerRadius="8"
+                                    FontSize="12"
+                                    Text="Clear"
+                                    IsVisible="{Binding Extended.HasAvailableFrom}"
+                                    Command="{Binding Extended.ClearAvailableFromCommand}"
+                                    BackgroundColor="{AppThemeBinding Light=#F3F4F6, Dark={StaticResource SurfaceSubtleDark}}"
+                                    TextColor="{AppThemeBinding Light={StaticResource TextSecondarySlate}, Dark={StaticResource TextSecondarySlateDark}}" />
                             </Grid>
-                        </Border>
-                        <Border IsVisible="{Binding Extended.HasAvailableFrom}" Padding="10,2" BackgroundColor="{AppThemeBinding Light=White, Dark={StaticResource CardBackgroundDark}}" Stroke="{AppThemeBinding Light=#D1D5DB, Dark={StaticResource BorderSubtleDark}}" StrokeShape="RoundRectangle 12" StrokeThickness="1">
-                            <DatePicker Date="{Binding Extended.AvailableFromDate}" Format="yyyy-MM-dd" TextColor="{AppThemeBinding Light={StaticResource TextPrimarySlate}, Dark={StaticResource TextPrimarySlateDark}}" />
                         </Border>
                     </VerticalStackLayout>
 
@@ -206,21 +238,22 @@
                     </VerticalStackLayout>
                 </VerticalStackLayout>
 
-                <!-- STEP 2 BASE: RENT & DEPOSIT -->
+                <!-- STEP 2 BASE: RENT & DEPOSIT (auto-formatted 2.000.000 inside Entry) -->
                 <VerticalStackLayout IsVisible="{Binding Extended.IsStep2Visible}" Spacing="14">
                     <VerticalStackLayout Spacing="3">
-                        <Label FontAttributes="Bold" FontSize="22" Text="Rental Costs" TextColor="{AppThemeBinding Light={StaticResource TextPrimarySlate}, Dark={StaticResource TextPrimarySlateDark}}" />
-                        <Label FontSize="13" Text="Update monthly rent, deposit, and utility fees." TextColor="{AppThemeBinding Light={StaticResource TextSecondarySlate}, Dark={StaticResource TextSecondarySlateDark}}" />
+                        <Label FontAttributes="Bold" FontSize="22" Text="Pricing &amp; Location" TextColor="{AppThemeBinding Light={StaticResource TextPrimarySlate}, Dark={StaticResource TextPrimarySlateDark}}" />
+                        <Label FontSize="13" Text="Update monthly rent, deposit, utility fees, and room location." TextColor="{AppThemeBinding Light={StaticResource TextSecondarySlate}, Dark={StaticResource TextSecondarySlateDark}}" />
                     </VerticalStackLayout>
 
                     <VerticalStackLayout Spacing="5">
-                        <Grid ColumnDefinitions="*,Auto">
-                            <Label Text="Monthly Rent * (VND)" FontSize="13" FontAttributes="Bold" TextColor="{AppThemeBinding Light={StaticResource TextPrimarySlate}, Dark={StaticResource TextPrimarySlateDark}}" />
-                            <Label Grid.Column="1" Text="{Binding FormattedPricePreview}" FontSize="12" FontAttributes="Bold" TextColor="#0F8B78" />
-                        </Grid>
+                        <Label Text="Monthly Rent * (VND)" FontSize="13" FontAttributes="Bold" TextColor="{AppThemeBinding Light={StaticResource TextPrimarySlate}, Dark={StaticResource TextPrimarySlateDark}}" />
                         <Border Padding="12,0" HeightRequest="48" BackgroundColor="{AppThemeBinding Light=White, Dark={StaticResource CardBackgroundDark}}" Stroke="{AppThemeBinding Light=#D1D5DB, Dark={StaticResource BorderSubtleDark}}" StrokeShape="RoundRectangle 12" StrokeThickness="1">
                             <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
-                                <Entry Keyboard="Numeric" Placeholder="e.g. 2500000" Text="{Binding PriceText}" FontSize="14" TextColor="{AppThemeBinding Light={StaticResource TextPrimarySlate}, Dark={StaticResource TextPrimarySlateDark}}" />
+                                <Entry Keyboard="Numeric" Placeholder="e.g. 2.500.000" Text="{Binding PriceText}" FontSize="14" TextColor="{AppThemeBinding Light={StaticResource TextPrimarySlate}, Dark={StaticResource TextPrimarySlateDark}}">
+                                    <Entry.Behaviors>
+                                        <behaviors:ThousandSeparatorBehavior />
+                                    </Entry.Behaviors>
+                                </Entry>
                                 <Label Grid.Column="1" Text="₫/mo" FontSize="13" TextColor="{AppThemeBinding Light={StaticResource TextMutedSlate}, Dark={StaticResource TextMutedSlateDark}}" VerticalOptions="Center" />
                             </Grid>
                         </Border>
@@ -228,13 +261,14 @@
                     </VerticalStackLayout>
 
                     <VerticalStackLayout Spacing="5">
-                        <Grid ColumnDefinitions="*,Auto">
-                            <Label Text="Deposit * (VND, enter 0 if none)" FontSize="13" FontAttributes="Bold" TextColor="{AppThemeBinding Light={StaticResource TextPrimarySlate}, Dark={StaticResource TextPrimarySlateDark}}" />
-                            <Label Grid.Column="1" Text="{Binding FormattedDepositPreview}" FontSize="12" FontAttributes="Bold" TextColor="#0F8B78" />
-                        </Grid>
+                        <Label Text="Deposit * (VND, enter 0 if none)" FontSize="13" FontAttributes="Bold" TextColor="{AppThemeBinding Light={StaticResource TextPrimarySlate}, Dark={StaticResource TextPrimarySlateDark}}" />
                         <Border Padding="12,0" HeightRequest="48" BackgroundColor="{AppThemeBinding Light=White, Dark={StaticResource CardBackgroundDark}}" Stroke="{AppThemeBinding Light=#D1D5DB, Dark={StaticResource BorderSubtleDark}}" StrokeShape="RoundRectangle 12" StrokeThickness="1">
                             <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
-                                <Entry Keyboard="Numeric" Placeholder="e.g. 1000000 or 0" Text="{Binding DepositText}" FontSize="14" TextColor="{AppThemeBinding Light={StaticResource TextPrimarySlate}, Dark={StaticResource TextPrimarySlateDark}}" />
+                                <Entry Keyboard="Numeric" Placeholder="e.g. 1.000.000 or 0" Text="{Binding DepositText}" FontSize="14" TextColor="{AppThemeBinding Light={StaticResource TextPrimarySlate}, Dark={StaticResource TextPrimarySlateDark}}">
+                                    <Entry.Behaviors>
+                                        <behaviors:ThousandSeparatorBehavior />
+                                    </Entry.Behaviors>
+                                </Entry>
                                 <Label Grid.Column="1" Text="₫" FontSize="13" TextColor="{AppThemeBinding Light={StaticResource TextMutedSlate}, Dark={StaticResource TextMutedSlateDark}}" VerticalOptions="Center" />
                             </Grid>
                         </Border>
@@ -242,11 +276,11 @@
                     </VerticalStackLayout>
                 </VerticalStackLayout>
 
-                <!-- SHARED STEP SECTIONS (Steps 2-6 extended fields) -->
+                <!-- SHARED STEP SECTIONS (Step 2 Utility Fees & Location, Step 3 Amenities & Facilities, Step 4 Contact & Rules) -->
                 <views:ListingExtendedFieldsView BindingContext="{Binding Extended}" />
 
-                <!-- STEP 3 MAP PIN & DISPLAY ADDRESS -->
-                <VerticalStackLayout IsVisible="{Binding Extended.IsStep3Visible}" Spacing="12">
+                <!-- STEP 2 MAP PIN & DISPLAY ADDRESS -->
+                <VerticalStackLayout IsVisible="{Binding Extended.IsStep2Visible}" Spacing="12">
                     <VerticalStackLayout Spacing="5">
                         <Label FontAttributes="Bold" FontSize="13" Text="Full Display Address *" TextColor="{AppThemeBinding Light={StaticResource TextPrimarySlate}, Dark={StaticResource TextPrimarySlateDark}}" />
                         <Border Padding="12,0" HeightRequest="48" BackgroundColor="{AppThemeBinding Light=White, Dark={StaticResource CardBackgroundDark}}" Stroke="{AppThemeBinding Light=#D1D5DB, Dark={StaticResource BorderSubtleDark}}" StrokeShape="RoundRectangle 12" StrokeThickness="1">
@@ -267,9 +301,9 @@
                     </Border>
                 </VerticalStackLayout>
 
-                <!-- STEP 6 PHOTOS SECTION -->
+                <!-- STEP 4 PHOTOS SECTION -->
                 <Border
-                    IsVisible="{Binding Extended.IsStep6Visible}"
+                    IsVisible="{Binding Extended.IsStep4Visible}"
                     Padding="14"
                     BackgroundColor="{AppThemeBinding Light=White, Dark={StaticResource CardBackgroundDark}}"
                     Stroke="{AppThemeBinding Light=#E5E7EB, Dark={StaticResource BorderSubtleDark}}"

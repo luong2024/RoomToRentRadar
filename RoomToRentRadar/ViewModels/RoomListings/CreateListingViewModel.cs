@@ -76,6 +76,8 @@ public partial class CreateListingViewModel : ObservableObject, ISubmissionNavig
 
     public Func<string, string, bool, Task>? ResultPopupHandler { get; set; }
 
+    public Action? ScrollToValidationErrorHandler { get; set; }
+
     internal Func<GeoCoordinate?, Task<ListingLocationPickerResult>>? LocationPickerHandler { get; set; }
     internal Func<bool>? IsPageActiveHandler { get; set; }
 
@@ -423,8 +425,17 @@ public partial class CreateListingViewModel : ObservableObject, ISubmissionNavig
 
         if (!ValidateForm())
         {
+            var (earliestStep, firstError) = ResolveEarliestValidationError();
+            if (earliestStep.HasValue)
+            {
+                Extended.CurrentStep = earliestStep.Value;
+                ScrollToValidationErrorHandler?.Invoke();
+            }
+
             HasError = true;
-            ErrorMessage = "Please review and fix the highlighted fields before submitting.";
+            ErrorMessage = string.IsNullOrWhiteSpace(firstError)
+                ? "Please review and fix the highlighted fields before submitting."
+                : $"Please review and fix the highlighted fields before submitting. ({firstError})";
             await ShowGuardedResultPopupAsync(
                 "Check Listing Details",
                 ErrorMessage,
@@ -828,6 +839,30 @@ public partial class CreateListingViewModel : ObservableObject, ISubmissionNavig
         }
 
         return isValid;
+    }
+
+    internal (int? Step, string? FirstError) ResolveEarliestValidationError()
+    {
+        var (extStep, extError) = Extended.GetEarliestExtendedValidationError();
+
+        // Step 1: Basic Info
+        if (!string.IsNullOrWhiteSpace(TitleError)) return (1, TitleError);
+        if (!string.IsNullOrWhiteSpace(RoomTypeError)) return (1, RoomTypeError);
+        if (!string.IsNullOrWhiteSpace(AreaError)) return (1, AreaError);
+        if (extStep == 1) return (1, extError);
+        if (!string.IsNullOrWhiteSpace(DescriptionError)) return (1, DescriptionError);
+
+        // Step 2: Pricing & Location
+        if (!string.IsNullOrWhiteSpace(PriceError)) return (2, PriceError);
+        if (!string.IsNullOrWhiteSpace(DepositError)) return (2, DepositError);
+        if (extStep == 2) return (2, extError);
+        if (!string.IsNullOrWhiteSpace(AddressError)) return (2, AddressError);
+
+        // Step 4: Contact, Rules & Photos
+        if (extStep == 4) return (4, extError);
+        if (!string.IsNullOrWhiteSpace(PhotosError)) return (4, PhotosError);
+
+        return (extStep, extError);
     }
 
     public void ClearStatusMessages()

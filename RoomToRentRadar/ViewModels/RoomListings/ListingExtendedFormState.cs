@@ -131,11 +131,11 @@ public sealed partial class ListingExtendedFormState : ObservableObject, IDispos
         _divisionService = divisionService ?? new VietnamAdministrativeDivisionService();
         _geocodingService = geocodingService ?? new MauiAddressGeocodingService();
 
-        ElectricityFee = new UtilityFeeDraftItem(UtilityFeeKind.Electricity, "Electricity");
-        WaterFee = new UtilityFeeDraftItem(UtilityFeeKind.Water, "Water");
-        GarbageFee = new UtilityFeeDraftItem(UtilityFeeKind.Garbage, "Garbage");
-        InternetFee = new UtilityFeeDraftItem(UtilityFeeKind.Internet, "Internet");
-        ParkingFee = new UtilityFeeDraftItem(UtilityFeeKind.Parking, "Parking");
+        ElectricityFee = new UtilityFeeDraftItem(UtilityFeeKind.Electricity, "Electricity", ListingFeeBillingOptions.PerKwhOption);
+        WaterFee = new UtilityFeeDraftItem(UtilityFeeKind.Water, "Water", ListingFeeBillingOptions.PerCubicMeterOption);
+        GarbageFee = new UtilityFeeDraftItem(UtilityFeeKind.Garbage, "Garbage", ListingFeeBillingOptions.PerPersonPerMonthOption);
+        InternetFee = new UtilityFeeDraftItem(UtilityFeeKind.Internet, "Internet", ListingFeeBillingOptions.PerPersonPerMonthOption);
+        ParkingFee = new UtilityFeeDraftItem(UtilityFeeKind.Parking, "Parking", ListingFeeBillingOptions.PerVehiclePerMonthOption);
 
         AllAmenities = ListingAmenityCatalog.All
             .Select(def => new AmenityChipItem(def.Code, def.Label, def.Group))
@@ -167,8 +167,8 @@ public sealed partial class ListingExtendedFormState : ObservableObject, IDispos
     public string? LegacyProvinceCode { get; private set; }
     public string? LegacyWardCode { get; private set; }
 
-    // --- 0. 6-Step Wizard Navigation ---
-    public const int TotalSteps = 6;
+    // --- 0. 4-Step Wizard Navigation ---
+    public const int TotalSteps = 4;
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(StepProgressText))]
@@ -179,19 +179,13 @@ public sealed partial class ListingExtendedFormState : ObservableObject, IDispos
     [NotifyPropertyChangedFor(nameof(IsStep2Visible))]
     [NotifyPropertyChangedFor(nameof(IsStep3Visible))]
     [NotifyPropertyChangedFor(nameof(IsStep4Visible))]
-    [NotifyPropertyChangedFor(nameof(IsStep5Visible))]
-    [NotifyPropertyChangedFor(nameof(IsStep6Visible))]
     [NotifyPropertyChangedFor(nameof(IsStep1Completed))]
     [NotifyPropertyChangedFor(nameof(IsStep2Completed))]
     [NotifyPropertyChangedFor(nameof(IsStep3Completed))]
-    [NotifyPropertyChangedFor(nameof(IsStep4Completed))]
-    [NotifyPropertyChangedFor(nameof(IsStep5Completed))]
     [NotifyPropertyChangedFor(nameof(IsStep1ActiveOrDone))]
     [NotifyPropertyChangedFor(nameof(IsStep2ActiveOrDone))]
     [NotifyPropertyChangedFor(nameof(IsStep3ActiveOrDone))]
     [NotifyPropertyChangedFor(nameof(IsStep4ActiveOrDone))]
-    [NotifyPropertyChangedFor(nameof(IsStep5ActiveOrDone))]
-    [NotifyPropertyChangedFor(nameof(IsStep6ActiveOrDone))]
     public partial int CurrentStep { get; set; } = 1;
 
     public string StepProgressText => $"Step {CurrentStep}/{TotalSteps}";
@@ -203,21 +197,15 @@ public sealed partial class ListingExtendedFormState : ObservableObject, IDispos
     public bool IsStep2Visible => CurrentStep == 2;
     public bool IsStep3Visible => CurrentStep == 3;
     public bool IsStep4Visible => CurrentStep == 4;
-    public bool IsStep5Visible => CurrentStep == 5;
-    public bool IsStep6Visible => CurrentStep == 6;
 
     public bool IsStep1Completed => CurrentStep > 1;
     public bool IsStep2Completed => CurrentStep > 2;
     public bool IsStep3Completed => CurrentStep > 3;
-    public bool IsStep4Completed => CurrentStep > 4;
-    public bool IsStep5Completed => CurrentStep > 5;
 
     public bool IsStep1ActiveOrDone => CurrentStep >= 1;
     public bool IsStep2ActiveOrDone => CurrentStep >= 2;
     public bool IsStep3ActiveOrDone => CurrentStep >= 3;
     public bool IsStep4ActiveOrDone => CurrentStep >= 4;
-    public bool IsStep5ActiveOrDone => CurrentStep >= 5;
-    public bool IsStep6ActiveOrDone => CurrentStep >= 6;
 
     [RelayCommand]
     public void NextStep()
@@ -245,6 +233,50 @@ public sealed partial class ListingExtendedFormState : ObservableObject, IDispos
         {
             CurrentStep = step;
         }
+    }
+
+    public void SelectAvailableFromDate(DateTime date)
+    {
+        AvailableFromDate = date.Date;
+        HasAvailableFrom = true;
+        HasUserModifiedAvailableFrom = true;
+    }
+
+    /// <summary>
+    /// Finds the earliest step (1..4) containing any extended validation error and returns its message.
+    /// </summary>
+    public (int? Step, string? FirstError) GetEarliestExtendedValidationError()
+    {
+        // Step 1: Availability
+        if (!string.IsNullOrWhiteSpace(AvailableRoomCountError)) return (1, AvailableRoomCountError);
+        if (!string.IsNullOrWhiteSpace(MaxOccupantsError)) return (1, MaxOccupantsError);
+
+        // Step 2: Utility fees, Other fees, Province/Ward/Street & Geocode
+        if (!string.IsNullOrWhiteSpace(ElectricityFee.ErrorMessage)) return (2, ElectricityFee.ErrorMessage);
+        if (!string.IsNullOrWhiteSpace(WaterFee.ErrorMessage)) return (2, WaterFee.ErrorMessage);
+        if (!string.IsNullOrWhiteSpace(GarbageFee.ErrorMessage)) return (2, GarbageFee.ErrorMessage);
+        if (!string.IsNullOrWhiteSpace(InternetFee.ErrorMessage)) return (2, InternetFee.ErrorMessage);
+        if (!string.IsNullOrWhiteSpace(ParkingFee.ErrorMessage)) return (2, ParkingFee.ErrorMessage);
+        if (!string.IsNullOrWhiteSpace(OtherFeesError)) return (2, OtherFeesError);
+        foreach (var fee in OtherFees)
+        {
+            if (!string.IsNullOrWhiteSpace(fee.ErrorMessage)) return (2, fee.ErrorMessage);
+        }
+
+        if (!string.IsNullOrWhiteSpace(ProvinceError)) return (2, ProvinceError);
+        if (!string.IsNullOrWhiteSpace(WardError)) return (2, WardError);
+        if (!string.IsNullOrWhiteSpace(StreetAddressError)) return (2, StreetAddressError);
+        if (!string.IsNullOrWhiteSpace(GeocodingErrorMessage) && HasStaleCoordinates) return (2, GeocodingErrorMessage);
+
+        // Step 4: Contact & Rental Rules
+        if (!string.IsNullOrWhiteSpace(ContactNameError)) return (4, ContactNameError);
+        if (!string.IsNullOrWhiteSpace(ContactPhoneError)) return (4, ContactPhoneError);
+        if (!string.IsNullOrWhiteSpace(ContactZaloError)) return (4, ContactZaloError);
+        if (!string.IsNullOrWhiteSpace(LandlordTypeError)) return (4, LandlordTypeError);
+        if (!string.IsNullOrWhiteSpace(CurfewTimeError)) return (4, CurfewTimeError);
+        if (!string.IsNullOrWhiteSpace(VisitorConditionsError)) return (4, VisitorConditionsError);
+
+        return (null, null);
     }
 
     // --- 1. Availability ---
@@ -773,16 +805,38 @@ public sealed partial class ListingExtendedFormState : ObservableObject, IDispos
     public partial string? ContactNameError { get; set; }
 
     [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(ShowUsePhoneForZaloSuggestion))]
+    [NotifyPropertyChangedFor(nameof(UsePhoneForZaloSuggestionText))]
     public partial string ContactPhone { get; set; } = string.Empty;
 
     [ObservableProperty]
     public partial string? ContactPhoneError { get; set; }
 
     [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(ShowUsePhoneForZaloSuggestion))]
     public partial string ContactZalo { get; set; } = string.Empty;
 
     [ObservableProperty]
     public partial string? ContactZaloError { get; set; }
+
+    public bool ShowUsePhoneForZaloSuggestion =>
+        !string.IsNullOrWhiteSpace(ContactPhone) &&
+        !string.Equals(ContactZalo?.Trim(), ContactPhone.Trim(), StringComparison.Ordinal);
+
+    public string UsePhoneForZaloSuggestionText =>
+        string.IsNullOrWhiteSpace(ContactPhone)
+            ? string.Empty
+            : $"Use phone number ({ContactPhone.Trim()})";
+
+    [RelayCommand]
+    public void UsePhoneAsZalo()
+    {
+        if (!string.IsNullOrWhiteSpace(ContactPhone))
+        {
+            ContactZalo = ContactPhone.Trim();
+            ContactZaloError = null;
+        }
+    }
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(IsOwnerSelected))]

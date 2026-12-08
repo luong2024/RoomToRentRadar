@@ -237,17 +237,21 @@ public sealed partial class AmenityChipItem : ObservableObject
 /// </summary>
 public sealed partial class UtilityFeeDraftItem : ObservableObject
 {
-    public UtilityFeeDraftItem(UtilityFeeKind kind, string displayName)
+    public UtilityFeeDraftItem(UtilityFeeKind kind, string displayName, SelectableOption? defaultOption = null)
     {
         Kind = kind;
         DisplayName = displayName;
         AllowedOptions = ListingFeeBillingOptions.GetAllowedOptions(kind);
-        SelectedOption = AllowedOptions[0];
+        DefaultOption = defaultOption is not null && AllowedOptions.Contains(defaultOption)
+            ? defaultOption
+            : AllowedOptions[0];
+        SelectedOption = DefaultOption;
     }
 
     public UtilityFeeKind Kind { get; }
     public string DisplayName { get; }
     public IReadOnlyList<SelectableOption> AllowedOptions { get; }
+    public SelectableOption DefaultOption { get; }
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(IsAmountInputEnabled))]
@@ -256,6 +260,7 @@ public sealed partial class UtilityFeeDraftItem : ObservableObject
     public partial SelectableOption? SelectedOption { get; set; }
 
     [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(IsSpecified))]
     public partial string AmountText { get; set; } = string.Empty;
 
     [ObservableProperty]
@@ -263,7 +268,13 @@ public sealed partial class UtilityFeeDraftItem : ObservableObject
 
     public string BillingTypeCode => SelectedOption?.Code ?? ListingFeeBillingOptions.NotSpecifiedCode;
 
-    public bool IsSpecified => !string.IsNullOrWhiteSpace(BillingTypeCode);
+    /// <summary>
+    /// True when the user selected Free/IncludedInRent OR entered an amount for a chargeable billing unit.
+    /// Leaving AmountText empty on a default chargeable unit keeps the fee optional/omitted.
+    /// </summary>
+    public bool IsSpecified =>
+        ListingFeeBillingOptions.IsFreeOrIncluded(BillingTypeCode) ||
+        (ListingFeeBillingOptions.RequiresAmount(BillingTypeCode) && !string.IsNullOrWhiteSpace(AmountText));
 
     public bool IsAmountInputEnabled => ListingFeeBillingOptions.RequiresAmount(BillingTypeCode);
 
@@ -281,7 +292,7 @@ public sealed partial class UtilityFeeDraftItem : ObservableObject
     {
         var match = AllowedOptions.FirstOrDefault(o =>
             string.Equals(o.Code, billingTypeCode ?? string.Empty, StringComparison.OrdinalIgnoreCase))
-            ?? AllowedOptions[0];
+            ?? DefaultOption;
         SelectedOption = match;
         AmountText = ListingFeeBillingOptions.RequiresAmount(match.Code) && amount.HasValue
             ? amount.Value.ToString("0.##", System.Globalization.CultureInfo.InvariantCulture)
@@ -291,7 +302,7 @@ public sealed partial class UtilityFeeDraftItem : ObservableObject
 
     public void Clear()
     {
-        SelectedOption = AllowedOptions[0];
+        SelectedOption = DefaultOption;
         AmountText = string.Empty;
         ErrorMessage = null;
     }

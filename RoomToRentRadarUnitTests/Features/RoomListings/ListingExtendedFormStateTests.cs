@@ -100,23 +100,33 @@ public sealed class ListingExtendedFormStateTests
     }
 
     [Test]
-    public void UtilityFee_SwitchingToFreeClearsStalePositiveAmount_AndChargeableRequiresAmount()
+    public void UtilityFee_HasDefaultUnits_BlankAmountIsOptional_AndSwitchingToFreeClearsAmount()
     {
-        _state.ElectricityFee.SelectedOption = ListingFeeBillingOptions.PerKwhOption;
+        Assert.Multiple(() =>
+        {
+            Assert.That(_state.ElectricityFee.BillingTypeCode, Is.EqualTo(ListingFeeBillingOptions.PerKwh));
+            Assert.That(_state.WaterFee.BillingTypeCode, Is.EqualTo(ListingFeeBillingOptions.PerCubicMeter));
+            Assert.That(_state.GarbageFee.BillingTypeCode, Is.EqualTo(ListingFeeBillingOptions.PerPersonPerMonth));
+            Assert.That(_state.InternetFee.BillingTypeCode, Is.EqualTo(ListingFeeBillingOptions.PerPersonPerMonth));
+            Assert.That(_state.ParkingFee.BillingTypeCode, Is.EqualTo(ListingFeeBillingOptions.PerVehiclePerMonth));
+            Assert.That(_state.ElectricityFee.IsSpecified, Is.False);
+            Assert.That(ListingExtendedFormValidator.ValidateUtilityFee(_state.ElectricityFee, out _), Is.Null);
+        });
+
         _state.ElectricityFee.AmountText = "3500";
-        Assert.That(_state.ElectricityFee.IsAmountInputEnabled, Is.True);
+        Assert.That(_state.ElectricityFee.IsSpecified, Is.True);
 
         _state.ElectricityFee.SelectedOption = ListingFeeBillingOptions.FreeOption;
         Assert.Multiple(() =>
         {
             Assert.That(_state.ElectricityFee.IsAmountInputEnabled, Is.False);
             Assert.That(_state.ElectricityFee.AmountText, Is.Empty);
+            Assert.That(_state.ElectricityFee.IsSpecified, Is.True);
             Assert.That(ListingExtendedFormValidator.ValidateUtilityFee(_state.ElectricityFee, out var amount), Is.Null);
             Assert.That(amount, Is.Null);
         });
 
-        _state.WaterFee.SelectedOption = ListingFeeBillingOptions.PerCubicMeterOption;
-        _state.WaterFee.AmountText = string.Empty;
+        _state.WaterFee.AmountText = "-50";
         Assert.That(ListingExtendedFormValidator.ValidateUtilityFee(_state.WaterFee, out _), Is.Not.Null);
     }
 
@@ -356,12 +366,12 @@ public sealed class ListingExtendedFormStateTests
     }
 
     [Test]
-    public void StepperNavigation_AdvancesRewindsAndClampsWithinSixSteps()
+    public void StepperNavigation_AdvancesRewindsAndClampsWithinFourSteps()
     {
         Assert.Multiple(() =>
         {
             Assert.That(_state.CurrentStep, Is.EqualTo(1));
-            Assert.That(_state.StepProgressText, Is.EqualTo("Step 1/6"));
+            Assert.That(_state.StepProgressText, Is.EqualTo("Step 1/4"));
             Assert.That(_state.CanGoPrevious, Is.False);
             Assert.That(_state.IsStep1Visible, Is.True);
             Assert.That(_state.IsLastStep, Is.False);
@@ -370,24 +380,69 @@ public sealed class ListingExtendedFormStateTests
         _state.PreviousStep();
         Assert.That(_state.CurrentStep, Is.EqualTo(1));
 
-        _state.GoToStep("5");
+        _state.GoToStep("3");
         Assert.Multiple(() =>
         {
-            Assert.That(_state.CurrentStep, Is.EqualTo(5));
-            Assert.That(_state.IsStep5Visible, Is.True);
-            Assert.That(_state.IsStep4Completed, Is.True);
+            Assert.That(_state.CurrentStep, Is.EqualTo(3));
+            Assert.That(_state.IsStep3Visible, Is.True);
+            Assert.That(_state.IsStep2Completed, Is.True);
             Assert.That(_state.CanGoPrevious, Is.True);
         });
 
         _state.NextStep();
         Assert.Multiple(() =>
         {
-            Assert.That(_state.CurrentStep, Is.EqualTo(6));
+            Assert.That(_state.CurrentStep, Is.EqualTo(4));
             Assert.That(_state.IsLastStep, Is.True);
             Assert.That(_state.IsNotLastStep, Is.False);
         });
 
         _state.NextStep();
-        Assert.That(_state.CurrentStep, Is.EqualTo(6));
+        Assert.That(_state.CurrentStep, Is.EqualTo(4));
+    }
+
+    [Test]
+    public void SmartZaloSuggestion_AppearsWhenPhoneEnteredAndAppliesOnCommand()
+    {
+        Assert.That(_state.ShowUsePhoneForZaloSuggestion, Is.False);
+
+        _state.ContactPhone = "0901234567";
+        Assert.Multiple(() =>
+        {
+            Assert.That(_state.ShowUsePhoneForZaloSuggestion, Is.True);
+            Assert.That(_state.UsePhoneForZaloSuggestionText, Does.Contain("0901234567"));
+        });
+
+        _state.UsePhoneAsZalo();
+        Assert.Multiple(() =>
+        {
+            Assert.That(_state.ContactZalo, Is.EqualTo("0901234567"));
+            Assert.That(_state.ShowUsePhoneForZaloSuggestion, Is.False);
+        });
+    }
+
+    [Test]
+    public async Task SubmitListingAsync_JumpsToEarliestInvalidStepAndSurfacesExactError()
+    {
+        var createService = new Mock<ICreateListingService>();
+        var mediaPicker = new Mock<IMediaPickerService>();
+        var vm = new CreateListingViewModel(createService.Object, mediaPicker.Object);
+        var scrolled = false;
+        vm.ScrollToValidationErrorHandler = () => scrolled = true;
+
+        // Start on Step 4 with invalid Title (Step 1) and invalid Price (Step 2)
+        vm.Extended.GoToStep("4");
+        vm.Title = "Short"; // < 10 chars -> Step 1 error
+        vm.PriceText = "50.000"; // < 100,000 -> Step 2 error
+
+        await vm.SubmitListingAsync(CancellationToken.None);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(vm.Extended.CurrentStep, Is.EqualTo(1), "Must jump to earliest invalid step (Step 1).");
+            Assert.That(scrolled, Is.True);
+            Assert.That(vm.HasError, Is.True);
+            Assert.That(vm.ErrorMessage, Does.Contain("10 and 100 characters"));
+        });
     }
 }
