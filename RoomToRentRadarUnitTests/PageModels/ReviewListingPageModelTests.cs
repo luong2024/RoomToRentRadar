@@ -230,8 +230,9 @@ public class ReviewListingPageModelTests
         await _sut.InitializeAsync();
 
         var culture = CultureInfo.CurrentCulture;
-        // ui-ux-spec §6: absolute short date ("d"), never the last-7-days relative wording.
-        var expectedDate = createdAt.ToLocalTime().ToString("d", culture);
+        // ui-ux-spec §6: absolute date in the documented pattern ("d MMM yyyy" for en-US, "dd/MM/yyyy" for vi-VN),
+        // never the last-7-days relative wording. SetUp pins the app culture to en-US.
+        var expectedDate = createdAt.ToLocalTime().ToString("d MMM yyyy", new CultureInfo("en-US"));
         var expectedSubtitle = string.Format(
             culture,
             AppResources.GetString("AdminReview_Status_PendingFormat"),
@@ -259,7 +260,7 @@ public class ReviewListingPageModelTests
         var expectedSubtitle = string.Format(
             culture,
             AppResources.GetString("AdminReview_Status_PendingFormat"),
-            createdAt.ToLocalTime().ToString("d", culture));
+            createdAt.ToLocalTime().ToString("d MMM yyyy", new CultureInfo("en-US")));
 
         Assert.Multiple(() =>
         {

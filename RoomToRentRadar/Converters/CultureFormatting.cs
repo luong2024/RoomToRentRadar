@@ -175,9 +175,27 @@ public static class CultureFormatting
         if (daysAgo is >= 2 and <= 7)
             return string.Format(effective, AppResources.GetString("Date_DaysAgo", effective), daysAgo);
 
-        var pattern = IsVietnamese(effective) ? "dd'/'MM'/'yyyy" : "d MMM yyyy";
-        return date.ToString(pattern, effective);
+        return date.ToString(AbsoluteDatePattern(effective), effective);
     }
+
+    /// <summary>
+    /// Formats a date absolutely, never relatively:
+    /// <c>en-US</c>: <c>15 Nov 2026</c> · <c>vi-VN</c>: <c>15/11/2026</c> (ui-ux-spec §6, BR-I18N-03).
+    /// Used for gaps already outside the seven-day relative window.
+    /// </summary>
+    public static string FormatAbsoluteDate(object? value, CultureInfo? culture = null)
+    {
+        if (!TryExtractDate(value, out var date))
+        {
+            return FallbackValue;
+        }
+
+        var effective = culture ?? CultureInfo.CurrentCulture;
+        return date.ToString(AbsoluteDatePattern(effective), effective);
+    }
+
+    private static string AbsoluteDatePattern(CultureInfo culture) =>
+        IsVietnamese(culture) ? "dd'/'MM'/'yyyy" : "d MMM yyyy";
 
     /// <summary>
     /// Formats a wall-clock time without timezone conversion:

@@ -1,6 +1,7 @@
 using System.Collections.ObjectModel;
 using System.Globalization;
 using CommunityToolkit.Mvvm.ComponentModel;
+using RoomToRentRadar.Converters;
 using RoomToRentRadar.Domain.Enums;
 using RoomToRentRadar.Ports.Contracts.Responses.Admin;
 using RoomToRentRadar.Ports.Contracts.Responses.Photos;
@@ -109,11 +110,12 @@ public sealed partial class PendingLandlordItemModel : ObservableObject
         }
 
         // ui-ux-spec §6 "relative ≤ 7 days, else absolute": CultureFormatting.FormatDate keeps its own
-        // 7-day window and would answer "7 days ago" for a 7.1-day gap, so the short date is formatted directly.
-        var absoluteDate = createdAtUtc.Kind == DateTimeKind.Utc
-            ? createdAtUtc.ToLocalTime().ToString("d", Culture)
-            : createdAtUtc.ToString("d", Culture);
-        return string.Format(Culture, L("AdminMod_Registered_Date"), absoluteDate);
+        // 7-day window and would answer "7 days ago" for a 7.1-day gap, so the absolute date is formatted directly.
+        var localCreatedAt = createdAtUtc.Kind == DateTimeKind.Utc ? createdAtUtc.ToLocalTime() : createdAtUtc;
+        return string.Format(
+            Culture,
+            L("AdminMod_Registered_Date"),
+            CultureFormatting.FormatAbsoluteDate(localCreatedAt, Culture));
     }
 
     private static string BuildInitials(string fullName)
@@ -235,11 +237,15 @@ public sealed partial class ModerationListingItemModel : ObservableObject
 
         if (elapsed.TotalDays > RelativeDayLimit)
         {
-            // ui-ux-spec §6 "relative ≤ 7 days, else absolute": outside the window the absolute short date is shown.
-            var absoluteDate = waitingBasisUtc.Kind == DateTimeKind.Utc
-                ? waitingBasisUtc.ToLocalTime().ToString("d", Culture)
-                : waitingBasisUtc.ToString("d", Culture);
-            return string.Format(Culture, L("AdminMod_Waiting_Since"), absoluteDate);
+            // ui-ux-spec §6 "relative ≤ 7 days, else absolute": outside the window the absolute date is shown.
+            var localWaitingBasis = waitingBasisUtc.Kind == DateTimeKind.Utc
+                ? waitingBasisUtc.ToLocalTime()
+                : waitingBasisUtc;
+            return string.Format(
+                Culture,
+                L("AdminMod_Waiting_Since"),
+                CultureFormatting.FormatAbsoluteDate(localWaitingBasis, Culture));
+
         }
 
         return string.Format(Culture, L("AdminMod_Waiting_Days"), (int)elapsed.TotalDays);
@@ -354,9 +360,8 @@ public sealed partial class ModerationReportGroupItemModel : ObservableObject
             return string.Format(Culture, L("AdminReport_Time_DaysAgo"), days);
         }
 
-        return createdAtUtc.Kind == DateTimeKind.Utc
-            ? createdAtUtc.ToLocalTime().ToString("d", Culture)
-            : createdAtUtc.ToString("d", Culture);
+        var localCreatedAt = createdAtUtc.Kind == DateTimeKind.Utc ? createdAtUtc.ToLocalTime() : createdAtUtc;
+        return CultureFormatting.FormatAbsoluteDate(localCreatedAt, Culture);
     }
 }
 

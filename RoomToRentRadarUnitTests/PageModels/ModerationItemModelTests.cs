@@ -40,7 +40,7 @@ public class ModerationItemModelTests
         var expectedText = string.Format(
             English,
             AppResources.GetString("AdminMod_Registered_Date"),
-            createdAtUtc.ToLocalTime().ToString("d", English));
+            createdAtUtc.ToLocalTime().ToString("d MMM yyyy", English));
 
         Assert.Multiple(() =>
         {
@@ -66,7 +66,7 @@ public class ModerationItemModelTests
         var createdAtUtc = FixedNowUtc.AddDays(-7).AddHours(-2);
         var sut = new ModerationReportGroupItemModel(CreateReport(createdAtUtc), FixedNowUtc);
 
-        var expectedDate = createdAtUtc.ToLocalTime().ToString("d", English);
+        var expectedDate = createdAtUtc.ToLocalTime().ToString("d MMM yyyy", English);
 
         Assert.Multiple(() =>
         {
@@ -98,7 +98,7 @@ public class ModerationItemModelTests
         var expectedText = string.Format(
             English,
             AppResources.GetString("AdminMod_Waiting_Since"),
-            createdAtUtc.ToLocalTime().ToString("d", English));
+            createdAtUtc.ToLocalTime().ToString("d MMM yyyy", English));
 
         Assert.Multiple(() =>
         {

@@ -89,6 +89,21 @@ public class CultureFormattingTests
         Assert.That(CultureFormatting.FormatDate(new DateTime(2026, 11, 25, 16, 30, 0), EnUs, ReferenceDate), Is.EqualTo("25 Nov 2026"));
     }
 
+    // ui-ux-spec §6 / BR-I18N-03: outside the 7-day window the moderation hub shows this absolute pattern.
+    [Test]
+    public void FormatAbsoluteDate_FixedDate_UsesDocumentedPatternPerCulture()
+    {
+        var date = new DateTime(2026, 11, 15, 16, 30, 0);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(CultureFormatting.FormatAbsoluteDate(date, EnUs), Is.EqualTo("15 Nov 2026"));
+            Assert.That(CultureFormatting.FormatAbsoluteDate(date, ViVn), Is.EqualTo("15/11/2026"));
+            Assert.That(CultureFormatting.FormatAbsoluteDate(null, EnUs), Is.EqualTo(CultureFormatting.FallbackValue));
+            Assert.That(CultureFormatting.FormatAbsoluteDate("2026-11-15", ViVn), Is.EqualTo(CultureFormatting.FallbackValue));
+        });
+    }
+
     [TestCase(0, "Today", "Hôm nay")]
     [TestCase(1, "Yesterday", "Hôm qua")]
     [TestCase(3, "3 days ago", "3 ngày trước")]

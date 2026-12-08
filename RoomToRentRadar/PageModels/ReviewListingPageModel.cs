@@ -660,10 +660,9 @@ public sealed partial class ReviewListingPageModel : BasePageModel
         {
             // ui-ux-spec §6 "relative ≤ 7 days, else absolute" (same absolute pattern as AdminReportDetailPageModel).
             // CultureFormatting.FormatDate keeps its own 7-day relative window, so it would answer "7 days ago"
-            // for a 7.1-day gap and break the documented rule; the date is formatted directly instead.
-            return createdAtUtc.Kind == DateTimeKind.Utc
-                ? createdAtUtc.ToLocalTime().ToString("d", Culture)
-                : createdAtUtc.ToString("d", Culture);
+            // for a 7.1-day gap and break the documented rule; the absolute date is formatted directly instead.
+            var localCreatedAt = createdAtUtc.Kind == DateTimeKind.Utc ? createdAtUtc.ToLocalTime() : createdAtUtc;
+            return CultureFormatting.FormatAbsoluteDate(localCreatedAt, Culture);
         }
 
         if (elapsed.TotalHours < 1)
