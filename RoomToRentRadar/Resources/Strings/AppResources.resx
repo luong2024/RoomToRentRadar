@@ -2671,6 +2671,154 @@
   <data name="Chat_LoadMoreError" xml:space="preserve">
     <value>Couldn't load more conversations</value>
   </data>
+  <!-- My listings SCR-LL-01 (T08.6 / US08) -->
+  <data name="MyListings_Title" xml:space="preserve">
+    <value>My listings</value>
+  </data>
+  <data name="MyListings_PostListing" xml:space="preserve">
+    <value>+ Post listing</value>
+  </data>
+  <data name="MyListings_PostListingDescription" xml:space="preserve">
+    <value>Post a new room listing</value>
+  </data>
+  <data name="MyListings_Filter_All" xml:space="preserve">
+    <value>All</value>
+  </data>
+  <data name="MyListings_Status_Available" xml:space="preserve">
+    <value>Live</value>
+  </data>
+  <data name="MyListings_Status_PendingReview" xml:space="preserve">
+    <value>Pending review</value>
+  </data>
+  <data name="MyListings_Status_Rented" xml:space="preserve">
+    <value>Rented</value>
+  </data>
+  <data name="MyListings_Status_Rejected" xml:space="preserve">
+    <value>Rejected</value>
+  </data>
+  <data name="MyListings_Status_Unpublished" xml:space="preserve">
+    <value>Unpublished</value>
+  </data>
+  <data name="MyListings_Status_Suspended" xml:space="preserve">
+    <value>Suspended</value>
+  </data>
+  <data name="MyListings_NeedsReReview" xml:space="preserve">
+    <value>Changes under review</value>
+  </data>
+  <data name="MyListings_UpdatedFormat" xml:space="preserve">
+    <value>Updated {0}</value>
+  </data>
+  <data name="MyListings_StatusReasonFormat" xml:space="preserve">
+    <value>Reason: {0}</value>
+  </data>
+  <data name="MyListings_ChipFormat" xml:space="preserve">
+    <value>{0} ({1})</value>
+  </data>
+  <data name="MyListings_Card_DescriptionFormat" xml:space="preserve">
+    <value>{0}. {1}. {2}</value>
+  </data>
+  <data name="MyListings_EmptyAll_Title" xml:space="preserve">
+    <value>No listings yet</value>
+  </data>
+  <data name="MyListings_EmptyAll_MessageVerified" xml:space="preserve">
+    <value>Publish your first room to start receiving student enquiries.</value>
+  </data>
+  <data name="MyListings_EmptyAll_MessageUnverified" xml:space="preserve">
+    <value>You have no listings yet. Finish your contact details while your account is awaiting verification.</value>
+  </data>
+  <data name="MyListings_EmptyFiltered_Title" xml:space="preserve">
+    <value>No listings in this status</value>
+  </data>
+  <data name="MyListings_EmptyFiltered_Message" xml:space="preserve">
+    <value>Try another status filter or show all your listings.</value>
+  </data>
+  <data name="MyListings_ShowAll" xml:space="preserve">
+    <value>Show all listings</value>
+  </data>
+  <data name="MyListings_Pending_Title" xml:space="preserve">
+    <value>Your account is awaiting verification</value>
+  </data>
+  <data name="MyListings_Pending_Message" xml:space="preserve">
+    <value>You can check your contact details and prepare room photos now. Posting, republishing and resubmitting stay locked until an admin verifies your account.</value>
+  </data>
+  <data name="MyListings_CheckContactDetails" xml:space="preserve">
+    <value>Check my contact details</value>
+  </data>
+  <data name="MyListings_CachedProfileNotice" xml:space="preserve">
+    <value>Offline: showing your saved account information. Verification status may be out of date.</value>
+  </data>
+  <data name="MyListings_ProfileError_Message" xml:space="preserve">
+    <value>We could not load your account. Check your connection and try again.</value>
+  </data>
+  <data name="MyListings_Guest_Title" xml:space="preserve">
+    <value>Sign in to manage your listings</value>
+  </data>
+  <data name="MyListings_Guest_Message" xml:space="preserve">
+    <value>Sign in with your landlord account to view and manage your rooms.</value>
+  </data>
+  <data name="MyListings_Forbidden_Title" xml:space="preserve">
+    <value>Landlord account required</value>
+  </data>
+  <data name="MyListings_Forbidden_Message" xml:space="preserve">
+    <value>My listings is only available to landlord accounts.</value>
+  </data>
+  <data name="MyListings_Action_MarkRented" xml:space="preserve">
+    <value>Mark rented</value>
+  </data>
+  <data name="MyListings_Action_MarkAvailable" xml:space="preserve">
+    <value>Mark available</value>
+  </data>
+  <data name="MyListings_Action_Unpublish" xml:space="preserve">
+    <value>Unpublish</value>
+  </data>
+  <data name="MyListings_Action_Republish" xml:space="preserve">
+    <value>Republish</value>
+  </data>
+  <data name="MyListings_Action_Resubmit" xml:space="preserve">
+    <value>Resubmit</value>
+  </data>
+  <data name="MyListings_RequiresVerifiedHint" xml:space="preserve">
+    <value>Requires a verified account</value>
+  </data>
+  <data name="MyListings_FilterDescription" xml:space="preserve">
+    <value>Filter listings by status</value>
+  </data>
+  <data name="MyListings_Confirm" xml:space="preserve">
+    <value>Confirm</value>
+  </data>
+  <data name="MyListings_Confirm_MarkRented_Title" xml:space="preserve">
+    <value>Mark as rented?</value>
+  </data>
+  <data name="MyListings_Confirm_MarkRented_Message" xml:space="preserve">
+    <value>This room will no longer appear as available to students.</value>
+  </data>
+  <data name="MyListings_Confirm_MarkAvailable_Title" xml:space="preserve">
+    <value>Mark as available?</value>
+  </data>
+  <data name="MyListings_Confirm_MarkAvailable_Message" xml:space="preserve">
+    <value>Students will be able to see this room as available again.</value>
+  </data>
+  <data name="MyListings_Confirm_Unpublish_Title" xml:space="preserve">
+    <value>Unpublish this listing?</value>
+  </data>
+  <data name="MyListings_Confirm_Unpublish_Message" xml:space="preserve">
+    <value>The listing will be removed from the public room list until you republish it.</value>
+  </data>
+  <data name="MyListings_Confirm_Republish_Title" xml:space="preserve">
+    <value>Republish this listing?</value>
+  </data>
+  <data name="MyListings_Confirm_Republish_Message" xml:space="preserve">
+    <value>The listing will become available to students again.</value>
+  </data>
+  <data name="MyListings_Confirm_Resubmit_Title" xml:space="preserve">
+    <value>Resubmit for review?</value>
+  </data>
+  <data name="MyListings_Confirm_Resubmit_Message" xml:space="preserve">
+    <value>Your listing will be sent back to the moderation queue.</value>
+  </data>
+  <data name="MyListings_Confirm_ResubmitReasonFormat" xml:space="preserve">
+    <value>Reason from the reviewer: {0}</value>
+  </data>
   <data name="HouseRulesEditor_Title" xml:space="preserve">
     <value>House rules</value>
   </data>

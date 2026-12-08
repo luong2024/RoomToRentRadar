@@ -1,0 +1,597 @@
+<?xml version="1.0" encoding="utf-8" ?>
+<ContentPage xmlns="http://schemas.microsoft.com/dotnet/2021/maui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2009/xaml"
+             xmlns:vm="clr-namespace:RoomToRentRadar.PageModels"
+             xmlns:listings="clr-namespace:RoomToRentRadar.Services.Listings.Core"
+             xmlns:feedback="clr-namespace:RoomToRentRadar.Pages.Controls.Feedback"
+             xmlns:common="clr-namespace:RoomToRentRadar.Pages.Controls.Common"
+             xmlns:nav="clr-namespace:RoomToRentRadar.Pages.Controls.Navigation"
+             xmlns:fonts="clr-namespace:Fonts"
+             xmlns:enums="clr-namespace:RoomToRentRadar.Domain.Enums;assembly=RoomToRentRadar.Domain"
+             xmlns:loc="clr-namespace:RoomToRentRadar.Resources.Strings"
+             x:Class="RoomToRentRadar.Pages.MyListingsPage"
+             x:DataType="vm:MyListingsPageModel"
+             Shell.NavBarIsVisible="False"
+             BackgroundColor="{AppThemeBinding Light={StaticResource SurfaceCanvasLight}, Dark={StaticResource SurfaceCanvasDark}}">
+
+    <ContentPage.Resources>
+        <!-- Primary header action with an explicit disabled pair (ActionDisabled + TextSecondary, WCAG §3.1.1). -->
+        <Style x:Key="MyListingsPostButton" TargetType="Button" BasedOn="{StaticResource PrimaryButton}">
+            <Setter Property="VisualStateManager.VisualStateGroups">
+                <VisualStateGroupList>
+                    <VisualStateGroup x:Name="CommonStates">
+                        <VisualState x:Name="Normal">
+                            <VisualState.Setters>
+                                <Setter Property="BackgroundColor" Value="{AppThemeBinding Light={StaticResource ActionPrimaryLight}, Dark={StaticResource ActionPrimaryDark}}" />
+                                <Setter Property="TextColor" Value="{StaticResource White}" />
+                            </VisualState.Setters>
+                        </VisualState>
+                        <VisualState x:Name="PointerOver">
+                            <VisualState.Setters>
+                                <Setter Property="BackgroundColor" Value="{AppThemeBinding Light={StaticResource ActionPrimaryHoverLight}, Dark={StaticResource ActionPrimaryHoverDark}}" />
+                            </VisualState.Setters>
+                        </VisualState>
+                        <VisualState x:Name="Pressed">
+                            <VisualState.Setters>
+                                <Setter Property="Opacity" Value="0.85" />
+                            </VisualState.Setters>
+                        </VisualState>
+                        <VisualState x:Name="Disabled">
+                            <VisualState.Setters>
+                                <Setter Property="BackgroundColor" Value="{AppThemeBinding Light={StaticResource ActionDisabledLight}, Dark={StaticResource ActionDisabledDark}}" />
+                                <Setter Property="TextColor" Value="{AppThemeBinding Light={StaticResource TextSecondaryLight}, Dark={StaticResource TextSecondaryDark}}" />
+                            </VisualState.Setters>
+                        </VisualState>
+                    </VisualStateGroup>
+                </VisualStateGroupList>
+            </Setter>
+        </Style>
+    </ContentPage.Resources>
+
+    <!-- SCR-LL-01 My listings (US08): pending-landlord banner, 7 status chips,
+         cards with per-state actions (BR-LST-04), Loading/Empty/Error/Offline states. -->
+    <Grid RowDefinitions="Auto, *, Auto">
+        <!-- Header: title + primary "Post listing" action (disabled while unverified). -->
+        <Border Grid.Row="0"
+                StrokeThickness="0"
+                Padding="{OnPlatform Default='16,12', iOS='16,48,16,12'}"
+                BackgroundColor="{AppThemeBinding Light={StaticResource SurfaceCardLight}, Dark={StaticResource SurfaceCardDark}}">
+            <Grid ColumnDefinitions="*, Auto" ColumnSpacing="12" VerticalOptions="Center">
+                <Label Grid.Column="0"
+                       Text="{Binding PageTitle}"
+                       FontFamily="{StaticResource FontFamilySemibold}"
+                       FontSize="{StaticResource FontSizeH2}"
+                       FontAttributes="Bold"
+                       VerticalOptions="Center"
+                       LineBreakMode="TailTruncation"
+                       TextColor="{AppThemeBinding Light={StaticResource TextPrimaryLight}, Dark={StaticResource TextPrimaryDark}}"
+                       SemanticProperties.HeadingLevel="Level1" />
+
+                <Button Grid.Column="1"
+                        Text="{Binding PostListingText}"
+                        Command="{Binding PostListingCommand}"
+                        IsEnabled="{Binding CanPostListing}"
+                        Style="{StaticResource MyListingsPostButton}"
+                        HeightRequest="48"
+                        MinimumHeightRequest="48"
+                        MinimumWidthRequest="48"
+                        Padding="14,0"
+                        VerticalOptions="Center"
+                        SemanticProperties.Description="{Binding PostListingDescription}" />
+            </Grid>
+        </Border>
+
+        <!-- Body: one mutually exclusive state at a time. -->
+        <Grid Grid.Row="1">
+            <!-- Profile check in progress. -->
+            <ScrollView IsVisible="{Binding IsChecking}" Padding="16">
+                <VerticalStackLayout Spacing="12">
+                    <feedback:SkeletonShimmer />
+                    <feedback:SkeletonShimmer />
+                    <feedback:SkeletonShimmer />
+                </VerticalStackLayout>
+            </ScrollView>
+
+            <!-- Guest invitation (BR-AUTH-07). -->
+            <feedback:EmptyStateView IsVisible="{Binding IsGuest}"
+                                     IconGlyph="{x:Static fonts:FluentUI.building_24_regular}"
+                                     Title="{Binding GuestTitle}"
+                                     Message="{Binding GuestMessage}"
+                                     ActionText="{loc:LocalizedStrings Key=Prompt_SignIn_Button}"
+                                     HasAction="True"
+                                     ActionCommand="{Binding SignInCommand}" />
+
+            <!-- Signed-in but not a landlord. -->
+            <feedback:EmptyStateView IsVisible="{Binding IsForbiddenRole}"
+                                     IconGlyph="{x:Static fonts:FluentUI.building_24_regular}"
+                                     Title="{Binding ForbiddenTitle}"
+                                     Message="{Binding ForbiddenMessage}"
+                                     HasAction="False" />
+
+            <!-- Profile load failed and no cached profile exists. -->
+            <feedback:ErrorRetryView IsVisible="{Binding HasProfileError}"
+                                     ErrorMessage="{Binding ProfileErrorMessage}"
+                                     RetryCommand="{Binding ReloadCommand}"
+                                     RetryText="{Binding RetryText}" />
+
+            <!-- Landlord workspace. -->
+            <Grid RowDefinitions="Auto, Auto, Auto, *"
+                  IsVisible="{Binding IsWorkspaceVisible}">
+                <!-- Pending-landlord banner (BR-AUTH-03). -->
+                <Border Grid.Row="0"
+                        IsVisible="{Binding ShowVerificationBanner}"
+                        Margin="16,8"
+                        Padding="16,12"
+                        StrokeThickness="1"
+                        StrokeShape="RoundRectangle 12"
+                        Stroke="{AppThemeBinding Light={StaticResource StatusWarningLight}, Dark={StaticResource StatusWarningDark}}"
+                        BackgroundColor="{AppThemeBinding Light={StaticResource StatusWarningSubtleLight}, Dark={StaticResource StatusWarningSubtleDark}}">
+                    <Grid ColumnDefinitions="Auto, *" ColumnSpacing="12">
+                        <Label Grid.Column="0"
+                               Text="{x:Static fonts:FluentUI.warning_24_regular}"
+                               FontFamily="{x:Static fonts:FluentUI.FontFamily}"
+                               FontSize="20"
+                               VerticalOptions="Start"
+                               AutomationProperties.IsInAccessibleTree="False"
+                               TextColor="{AppThemeBinding Light={StaticResource StatusWarningTextLight}, Dark={StaticResource StatusWarningDark}}" />
+
+                        <VerticalStackLayout Grid.Column="1" Spacing="6">
+                            <Label Text="{Binding PendingBannerTitle}"
+                                   FontFamily="{StaticResource FontFamilySemibold}"
+                                   FontSize="{StaticResource FontSizeBodyLarge}"
+                                   FontAttributes="Bold"
+                                   LineBreakMode="WordWrap"
+                                   TextColor="{AppThemeBinding Light={StaticResource StatusWarningTextLight}, Dark={StaticResource StatusWarningDark}}" />
+
+                            <Label Text="{Binding PendingBannerMessage}"
+                                   FontFamily="{StaticResource FontFamilyRegular}"
+                                   FontSize="{StaticResource FontSizeBodyMedium}"
+                                   LineBreakMode="WordWrap"
+                                   TextColor="{AppThemeBinding Light={StaticResource TextPrimaryLight}, Dark={StaticResource TextPrimaryDark}}" />
+
+                            <common:RadaButton Text="{Binding CheckContactDetailsText}"
+                                               Variant="Outline"
+                                               ButtonHeight="48"
+                                               Margin="0,4,0,0"
+                                               HorizontalOptions="Start"
+                                               Command="{Binding CheckContactDetailsCommand}" />
+                        </VerticalStackLayout>
+                    </Grid>
+                </Border>
+
+                <!-- Cached profile in use while offline; never implies rejection (BR-AUTH-03). -->
+                <Border Grid.Row="1"
+                        IsVisible="{Binding IsCachedProfileNoticeVisible}"
+                        Margin="16,0,16,8"
+                        Padding="16,10"
+                        StrokeThickness="0"
+                        StrokeShape="RoundRectangle 10"
+                        BackgroundColor="{AppThemeBinding Light={StaticResource SurfaceSubtleLight}, Dark={StaticResource SurfaceSubtleDark}}">
+                    <Grid ColumnDefinitions="Auto, *" ColumnSpacing="10">
+                        <Label Grid.Column="0"
+                               Text="{x:Static fonts:FluentUI.arrow_sync_24_regular}"
+                               FontFamily="{x:Static fonts:FluentUI.FontFamily}"
+                               FontSize="18"
+                               VerticalOptions="Center"
+                               AutomationProperties.IsInAccessibleTree="False"
+                               TextColor="{AppThemeBinding Light={StaticResource TextSecondaryLight}, Dark={StaticResource TextSecondaryDark}}" />
+
+                        <Label Grid.Column="1"
+                               Text="{Binding CachedProfileNotice}"
+                               FontFamily="{StaticResource FontFamilyRegular}"
+                               FontSize="{StaticResource FontSizeCaption}"
+                               VerticalOptions="Center"
+                               LineBreakMode="WordWrap"
+                               TextColor="{AppThemeBinding Light={StaticResource TextSecondaryLight}, Dark={StaticResource TextSecondaryDark}}" />
+                    </Grid>
+                </Border>
+
+                <!-- Status chips (All + 6 statuses, always with counts). -->
+                <ScrollView Grid.Row="2"
+                            Orientation="Horizontal"
+                            HorizontalScrollBarVisibility="Never"
+                            Padding="16,4,16,8">
+                    <HorizontalStackLayout BindableLayout.ItemsSource="{Binding StatusChips}" Spacing="8">
+                        <BindableLayout.ItemTemplate>
+                            <DataTemplate x:DataType="listings:MyListingStatusChipItem">
+                                <Border MinimumHeightRequest="{StaticResource MinTouchTarget}"
+                                        Padding="14,0"
+                                        StrokeThickness="1"
+                                        StrokeShape="RoundRectangle 999"
+                                        Stroke="{AppThemeBinding Light={StaticResource BorderSubtleLight}, Dark={StaticResource BorderSubtleDark}}"
+                                        BackgroundColor="{AppThemeBinding Light={StaticResource SurfaceSubtleLight}, Dark={StaticResource SurfaceSubtleDark}}"
+                                        SemanticProperties.Description="{Binding DisplayText}"
+                                        SemanticProperties.Hint="{Binding Source={RelativeSource AncestorType={x:Type vm:MyListingsPageModel}}, Path=FilterDescription, x:DataType=vm:MyListingsPageModel}">
+                                    <Border.GestureRecognizers>
+                                        <TapGestureRecognizer Command="{Binding Source={RelativeSource AncestorType={x:Type vm:MyListingsPageModel}}, Path=SelectStatusCommand, x:DataType=vm:MyListingsPageModel}"
+                                                              CommandParameter="{Binding .}" />
+                                    </Border.GestureRecognizers>
+
+                                    <Border.Triggers>
+                                        <DataTrigger TargetType="Border"
+                                                     Binding="{Binding IsSelected}"
+                                                     Value="True">
+                                            <Setter Property="BackgroundColor" Value="{AppThemeBinding Light={StaticResource ActionAccentSubtleLight}, Dark={StaticResource ActionAccentSubtleDark}}" />
+                                            <Setter Property="Stroke" Value="{AppThemeBinding Light={StaticResource ActionAccentLight}, Dark={StaticResource ActionAccentDark}}" />
+                                        </DataTrigger>
+                                    </Border.Triggers>
+
+                                    <Label Text="{Binding DisplayText}"
+                                           FontFamily="{StaticResource FontFamilySemibold}"
+                                           FontSize="{StaticResource FontSizeBodyMedium}"
+                                           VerticalOptions="Center"
+                                           TextColor="{AppThemeBinding Light={StaticResource TextSecondaryLight}, Dark={StaticResource TextSecondaryDark}}">
+                                        <Label.Triggers>
+                                            <DataTrigger TargetType="Label"
+                                                         Binding="{Binding IsSelected}"
+                                                         Value="True">
+                                                <Setter Property="TextColor" Value="{AppThemeBinding Light={StaticResource TextBrandLight}, Dark={StaticResource TextBrandDark}}" />
+                                            </DataTrigger>
+                                        </Label.Triggers>
+                                    </Label>
+                                </Border>
+                            </DataTemplate>
+                        </BindableLayout.ItemTemplate>
+                    </HorizontalStackLayout>
+                </ScrollView>
+
+                <!-- Loading / Empty / Error / Offline + card list. -->
+                <feedback:StateView Grid.Row="3"
+                                    IsVisible="{Binding IsWorkspaceVisible}"
+                                    State="{Binding State}"
+                                    HasContent="{Binding HasContent}"
+                                    ErrorMessage="{Binding ErrorMessage}"
+                                    RetryCommand="{Binding RetryCommand}"
+                                    EmptyTitle="{Binding EmptyTitle}"
+                                    EmptyMessage="{Binding EmptyMessage}"
+                                    EmptyActionText="{Binding EmptyActionText}"
+                                    EmptyActionCommand="{Binding EmptyActionCommand}"
+                                    EmptyGlyph="{x:Static fonts:FluentUI.document_24_regular}">
+                    <feedback:StateView.BodyContent>
+                        <RefreshView IsRefreshing="{Binding IsRefreshing}"
+                                     Command="{Binding RefreshCommand}">
+                            <CollectionView ItemsSource="{Binding Items}"
+                                            SelectionMode="None"
+                                            ItemSizingStrategy="MeasureAllItems"
+                                            RemainingItemsThreshold="4"
+                                            RemainingItemsThresholdReachedCommand="{Binding LoadMoreCommand}">
+                                <CollectionView.ItemsLayout>
+                                    <LinearItemsLayout Orientation="Vertical" ItemSpacing="12" />
+                                </CollectionView.ItemsLayout>
+
+                                <CollectionView.ItemTemplate>
+                                    <DataTemplate x:DataType="listings:MyListingCardItem">
+                                        <Border Margin="16,0"
+                                                Padding="0"
+                                                StrokeThickness="1"
+                                                StrokeShape="RoundRectangle 14"
+                                                Stroke="{AppThemeBinding Light={StaticResource BorderSubtleLight}, Dark={StaticResource BorderSubtleDark}}"
+                                                BackgroundColor="{AppThemeBinding Light={StaticResource SurfaceCardLight}, Dark={StaticResource SurfaceCardDark}}">
+                                            <Grid RowDefinitions="Auto, Auto, Auto">
+                                                <!-- Row 0: tappable summary (opens RoomDetail). -->
+                                                <Grid Grid.Row="0"
+                                                      Padding="12"
+                                                      ColumnDefinitions="88, *"
+                                                      ColumnSpacing="12"
+                                                      SemanticProperties.Description="{Binding AccessibilityText}">
+                                                    <Grid.GestureRecognizers>
+                                                        <TapGestureRecognizer Command="{Binding Source={RelativeSource AncestorType={x:Type vm:MyListingsPageModel}}, Path=OpenRoomDetailCommand, x:DataType=vm:MyListingsPageModel}"
+                                                                              CommandParameter="{Binding .}" />
+                                                    </Grid.GestureRecognizers>
+
+                                                    <!-- Thumbnail with placeholder fallback. -->
+                                                    <Border Grid.Column="0"
+                                                            WidthRequest="88"
+                                                            HeightRequest="88"
+                                                            Padding="0"
+                                                            StrokeThickness="0"
+                                                            StrokeShape="RoundRectangle 10"
+                                                            VerticalOptions="Start"
+                                                            BackgroundColor="{AppThemeBinding Light={StaticResource SurfaceSubtleLight}, Dark={StaticResource SurfaceSubtleDark}}">
+                                                        <Grid>
+                                                            <Image Source="room_placeholder.png"
+                                                                   Aspect="AspectFill"
+                                                                   AutomationProperties.IsInAccessibleTree="False" />
+                                                            <Image Aspect="AspectFill"
+                                                                   IsVisible="{Binding HasCover}"
+                                                                   AutomationProperties.IsInAccessibleTree="False">
+                                                                <Image.Source>
+                                                                    <UriImageSource Uri="{Binding CoverUri}" CacheValidity="7.00:00:00" />
+                                                                </Image.Source>
+                                                            </Image>
+                                                        </Grid>
+                                                    </Border>
+
+                                                    <!-- Details: status badge, price, title, updated, reason. -->
+                                                    <VerticalStackLayout Grid.Column="1" Spacing="4">
+                                                        <FlexLayout Direction="Row" Wrap="Wrap">
+                                                            <Border Padding="8,3"
+                                                                    StrokeThickness="0"
+                                                                    StrokeShape="RoundRectangle 999"
+                                                                    Margin="0,0,6,4"
+                                                                    BackgroundColor="{AppThemeBinding Light={StaticResource StatusWarningSubtleLight}, Dark={StaticResource StatusWarningSubtleDark}}">
+                                                                <Border.Triggers>
+                                                                    <DataTrigger TargetType="Border"
+                                                                                 Binding="{Binding Status}"
+                                                                                 Value="{x:Static enums:ListingStatus.Available}">
+                                                                        <Setter Property="BackgroundColor" Value="{AppThemeBinding Light={StaticResource ActionAccentSubtleLight}, Dark={StaticResource ActionAccentSubtleDark}}" />
+                                                                    </DataTrigger>
+                                                                    <DataTrigger TargetType="Border"
+                                                                                 Binding="{Binding Status}"
+                                                                                 Value="{x:Static enums:ListingStatus.Rented}">
+                                                                        <Setter Property="BackgroundColor" Value="{AppThemeBinding Light={StaticResource SurfaceSubtleLight}, Dark={StaticResource SurfaceSubtleDark}}" />
+                                                                    </DataTrigger>
+                                                                    <DataTrigger TargetType="Border"
+                                                                                 Binding="{Binding Status}"
+                                                                                 Value="{x:Static enums:ListingStatus.Unpublished}">
+                                                                        <Setter Property="BackgroundColor" Value="{AppThemeBinding Light={StaticResource SurfaceSubtleLight}, Dark={StaticResource SurfaceSubtleDark}}" />
+                                                                    </DataTrigger>
+                                                                    <DataTrigger TargetType="Border"
+                                                                                 Binding="{Binding Status}"
+                                                                                 Value="{x:Static enums:ListingStatus.Rejected}">
+                                                                        <Setter Property="BackgroundColor" Value="{AppThemeBinding Light={StaticResource StatusDangerSubtleLight}, Dark={StaticResource StatusDangerSubtleDark}}" />
+                                                                        <Setter Property="StrokeThickness" Value="1" />
+                                                                        <Setter Property="Stroke" Value="{AppThemeBinding Light={StaticResource StatusDangerBorderLight}, Dark={StaticResource StatusDangerBorderDark}}" />
+                                                                    </DataTrigger>
+                                                                    <DataTrigger TargetType="Border"
+                                                                                 Binding="{Binding Status}"
+                                                                                 Value="{x:Static enums:ListingStatus.Suspended}">
+                                                                        <Setter Property="BackgroundColor" Value="{AppThemeBinding Light={StaticResource StatusDangerSubtleLight}, Dark={StaticResource StatusDangerSubtleDark}}" />
+                                                                        <Setter Property="StrokeThickness" Value="1" />
+                                                                        <Setter Property="Stroke" Value="{AppThemeBinding Light={StaticResource StatusDangerBorderLight}, Dark={StaticResource StatusDangerBorderDark}}" />
+                                                                    </DataTrigger>
+                                                                </Border.Triggers>
+
+                                                                <Label Text="{Binding StatusLabel}"
+                                                                       FontFamily="{StaticResource FontFamilySemibold}"
+                                                                       FontSize="{StaticResource FontSizeBadge}"
+                                                                       VerticalOptions="Center"
+                                                                       TextColor="{AppThemeBinding Light={StaticResource StatusWarningTextLight}, Dark={StaticResource StatusWarningDark}}">
+                                                                    <Label.Triggers>
+                                                                        <DataTrigger TargetType="Label"
+                                                                                     Binding="{Binding Status}"
+                                                                                     Value="{x:Static enums:ListingStatus.Available}">
+                                                                            <Setter Property="TextColor" Value="{AppThemeBinding Light={StaticResource StatusSuccessTextLight}, Dark={StaticResource StatusSuccessDark}}" />
+                                                                        </DataTrigger>
+                                                                        <DataTrigger TargetType="Label"
+                                                                                     Binding="{Binding Status}"
+                                                                                     Value="{x:Static enums:ListingStatus.Rented}">
+                                                                            <Setter Property="TextColor" Value="{AppThemeBinding Light={StaticResource TextBrandLight}, Dark={StaticResource TextSecondaryDark}}" />
+                                                                        </DataTrigger>
+                                                                        <DataTrigger TargetType="Label"
+                                                                                     Binding="{Binding Status}"
+                                                                                     Value="{x:Static enums:ListingStatus.Unpublished}">
+                                                                            <Setter Property="TextColor" Value="{AppThemeBinding Light={StaticResource TextSecondaryLight}, Dark={StaticResource TextSecondaryDark}}" />
+                                                                        </DataTrigger>
+                                                                        <DataTrigger TargetType="Label"
+                                                                                     Binding="{Binding Status}"
+                                                                                     Value="{x:Static enums:ListingStatus.Rejected}">
+                                                                            <Setter Property="TextColor" Value="{AppThemeBinding Light={StaticResource StatusDangerLight}, Dark={StaticResource TextPrimaryDark}}" />
+                                                                        </DataTrigger>
+                                                                        <DataTrigger TargetType="Label"
+                                                                                     Binding="{Binding Status}"
+                                                                                     Value="{x:Static enums:ListingStatus.Suspended}">
+                                                                            <Setter Property="TextColor" Value="{AppThemeBinding Light={StaticResource StatusDangerLight}, Dark={StaticResource TextPrimaryDark}}" />
+                                                                        </DataTrigger>
+                                                                    </Label.Triggers>
+                                                                </Label>
+                                                            </Border>
+
+                                                            <Border IsVisible="{Binding NeedsReReview}"
+                                                                    Padding="8,3"
+                                                                    StrokeThickness="0"
+                                                                    StrokeShape="RoundRectangle 999"
+                                                                    Margin="0,0,0,4"
+                                                                    BackgroundColor="{AppThemeBinding Light={StaticResource StatusWarningSubtleLight}, Dark={StaticResource StatusWarningSubtleDark}}">
+                                                                <Label Text="{Binding NeedsReReviewText}"
+                                                                       FontFamily="{StaticResource FontFamilySemibold}"
+                                                                       FontSize="{StaticResource FontSizeBadge}"
+                                                                       VerticalOptions="Center"
+                                                                       TextColor="{AppThemeBinding Light={StaticResource StatusWarningTextLight}, Dark={StaticResource StatusWarningDark}}" />
+                                                            </Border>
+                                                        </FlexLayout>
+
+                                                        <Label Text="{Binding PriceText}"
+                                                               FontFamily="{StaticResource FontFamilySemibold}"
+                                                               FontSize="17"
+                                                               FontAttributes="Bold"
+                                                               TextColor="{AppThemeBinding Light={StaticResource TextPrimaryLight}, Dark={StaticResource TextPrimaryDark}}" />
+
+                                                        <Label Text="{Binding Title}"
+                                                               FontFamily="{StaticResource FontFamilySemibold}"
+                                                               FontSize="15"
+                                                               MaxLines="2"
+                                                               LineBreakMode="TailTruncation"
+                                                               TextColor="{AppThemeBinding Light={StaticResource TextPrimaryLight}, Dark={StaticResource TextPrimaryDark}}" />
+
+                                                        <Label Text="{Binding UpdatedText}"
+                                                               FontFamily="{StaticResource FontFamilyRegular}"
+                                                               FontSize="{StaticResource FontSizeCaption}"
+                                                               LineBreakMode="TailTruncation"
+                                                               TextColor="{AppThemeBinding Light={StaticResource TextSecondaryLight}, Dark={StaticResource TextSecondaryDark}}" />
+
+                                                        <Border IsVisible="{Binding HasStatusReason}"
+                                                                Margin="0,4,0,0"
+                                                                Padding="8,6"
+                                                                StrokeThickness="0"
+                                                                StrokeShape="RoundRectangle 8"
+                                                                BackgroundColor="{AppThemeBinding Light={StaticResource SurfaceSubtleLight}, Dark={StaticResource SurfaceSubtleDark}}">
+                                                            <Label Text="{Binding StatusReasonText}"
+                                                                   FontFamily="{StaticResource FontFamilyRegular}"
+                                                                   FontSize="{StaticResource FontSizeCaption}"
+                                                                   LineBreakMode="WordWrap"
+                                                                   TextColor="{AppThemeBinding Light={StaticResource TextSecondaryLight}, Dark={StaticResource TextSecondaryDark}}" />
+                                                        </Border>
+                                                    </VerticalStackLayout>
+
+                                                    <!-- Busy indicator while a transition runs. -->
+                                                    <ActivityIndicator Grid.ColumnSpan="2"
+                                                                       WidthRequest="20"
+                                                                       HeightRequest="20"
+                                                                       HorizontalOptions="End"
+                                                                       VerticalOptions="Start"
+                                                                       IsVisible="{Binding IsActionBusy}"
+                                                                       IsRunning="{Binding IsActionBusy}"
+                                                                       AutomationProperties.IsInAccessibleTree="False"
+                                                                       Color="{AppThemeBinding Light={StaticResource ActionPrimaryLight}, Dark={StaticResource ActionAccentDark}}" />
+                                                </Grid>
+
+                                                <!-- Row 1: self-service transitions (BR-LST-04 / UC-33). -->
+                                                <FlexLayout Grid.Row="1"
+                                                            Direction="Row"
+                                                            Wrap="Wrap"
+                                                            JustifyContent="End"
+                                                            Padding="12,0,12,10">
+                                                    <common:RadaButton Text="{loc:LocalizedStrings Key=MyListings_Action_MarkRented}"
+                                                                       Variant="Outline"
+                                                                       ButtonHeight="48"
+                                                                       Margin="0,0,6,6"
+                                                                       IsVisible="{Binding CanMarkRented}"
+                                                                       IsEnabled="{Binding IsMarkRentedEnabled}"
+                                                                       Command="{Binding Source={RelativeSource AncestorType={x:Type vm:MyListingsPageModel}}, Path=MarkRentedCommand, x:DataType=vm:MyListingsPageModel}"
+                                                                       CommandParameter="{Binding .}">
+                                                        <common:RadaButton.Triggers>
+                                                            <DataTrigger TargetType="common:RadaButton"
+                                                                         Binding="{Binding IsMarkRentedEnabled}"
+                                                                         Value="False">
+                                                                <Setter Property="Opacity" Value="0.5" />
+                                                            </DataTrigger>
+                                                        </common:RadaButton.Triggers>
+                                                    </common:RadaButton>
+
+                                                    <common:RadaButton Text="{loc:LocalizedStrings Key=MyListings_Action_MarkAvailable}"
+                                                                       Variant="Outline"
+                                                                       ButtonHeight="48"
+                                                                       Margin="0,0,6,6"
+                                                                       IsVisible="{Binding CanMarkAvailable}"
+                                                                       IsEnabled="{Binding IsMarkAvailableEnabled}"
+                                                                       Command="{Binding Source={RelativeSource AncestorType={x:Type vm:MyListingsPageModel}}, Path=MarkAvailableCommand, x:DataType=vm:MyListingsPageModel}"
+                                                                       CommandParameter="{Binding .}">
+                                                        <common:RadaButton.Triggers>
+                                                            <DataTrigger TargetType="common:RadaButton"
+                                                                         Binding="{Binding IsMarkAvailableEnabled}"
+                                                                         Value="False">
+                                                                <Setter Property="Opacity" Value="0.5" />
+                                                            </DataTrigger>
+                                                        </common:RadaButton.Triggers>
+                                                    </common:RadaButton>
+
+                                                    <common:RadaButton Text="{loc:LocalizedStrings Key=MyListings_Action_Unpublish}"
+                                                                       Variant="Outline"
+                                                                       ButtonHeight="48"
+                                                                       Margin="0,0,6,6"
+                                                                       IsVisible="{Binding CanUnpublish}"
+                                                                       IsEnabled="{Binding IsUnpublishEnabled}"
+                                                                       Command="{Binding Source={RelativeSource AncestorType={x:Type vm:MyListingsPageModel}}, Path=UnpublishCommand, x:DataType=vm:MyListingsPageModel}"
+                                                                       CommandParameter="{Binding .}">
+                                                        <common:RadaButton.Triggers>
+                                                            <DataTrigger TargetType="common:RadaButton"
+                                                                         Binding="{Binding IsUnpublishEnabled}"
+                                                                         Value="False">
+                                                                <Setter Property="Opacity" Value="0.5" />
+                                                            </DataTrigger>
+                                                        </common:RadaButton.Triggers>
+                                                    </common:RadaButton>
+
+                                                    <common:RadaButton Text="{loc:LocalizedStrings Key=MyListings_Action_Republish}"
+                                                                       Variant="Primary"
+                                                                       ButtonHeight="48"
+                                                                       Margin="0,0,6,6"
+                                                                       IsVisible="{Binding CanRepublish}"
+                                                                       IsEnabled="{Binding IsRepublishEnabled}"
+                                                                       Command="{Binding Source={RelativeSource AncestorType={x:Type vm:MyListingsPageModel}}, Path=RepublishCommand, x:DataType=vm:MyListingsPageModel}"
+                                                                       CommandParameter="{Binding .}">
+                                                        <common:RadaButton.Triggers>
+                                                            <DataTrigger TargetType="common:RadaButton"
+                                                                         Binding="{Binding IsRepublishEnabled}"
+                                                                         Value="False">
+                                                                <Setter Property="Opacity" Value="0.5" />
+                                                            </DataTrigger>
+                                                        </common:RadaButton.Triggers>
+                                                    </common:RadaButton>
+
+                                                    <common:RadaButton Text="{loc:LocalizedStrings Key=MyListings_Action_Resubmit}"
+                                                                       Variant="Primary"
+                                                                       ButtonHeight="48"
+                                                                       Margin="0,0,6,6"
+                                                                       IsVisible="{Binding CanResubmit}"
+                                                                       IsEnabled="{Binding IsResubmitEnabled}"
+                                                                       Command="{Binding Source={RelativeSource AncestorType={x:Type vm:MyListingsPageModel}}, Path=ResubmitCommand, x:DataType=vm:MyListingsPageModel}"
+                                                                       CommandParameter="{Binding .}">
+                                                        <common:RadaButton.Triggers>
+                                                            <DataTrigger TargetType="common:RadaButton"
+                                                                         Binding="{Binding IsResubmitEnabled}"
+                                                                         Value="False">
+                                                                <Setter Property="Opacity" Value="0.5" />
+                                                            </DataTrigger>
+                                                        </common:RadaButton.Triggers>
+                                                    </common:RadaButton>
+                                                </FlexLayout>
+
+                                                <!-- Row 2: accessibility hint for disabled Republish/Resubmit. -->
+                                                <Label Grid.Row="2"
+                                                       Text="{loc:LocalizedStrings Key=MyListings_RequiresVerifiedHint}"
+                                                       FontFamily="{StaticResource FontFamilyRegular}"
+                                                       FontSize="{StaticResource FontSizeCaption}"
+                                                       Padding="12,0,12,12"
+                                                       LineBreakMode="WordWrap"
+                                                       IsVisible="{Binding CanRepublish}"
+                                                       TextColor="{AppThemeBinding Light={StaticResource TextSecondaryLight}, Dark={StaticResource TextSecondaryDark}}">
+                                                    <Label.Triggers>
+                                                        <DataTrigger TargetType="Label"
+                                                                     Binding="{Binding IsLandlordVerified}"
+                                                                     Value="True">
+                                                            <Setter Property="IsVisible" Value="False" />
+                                                        </DataTrigger>
+                                                    </Label.Triggers>
+                                                </Label>
+
+                                                <Label Grid.Row="2"
+                                                       Text="{loc:LocalizedStrings Key=MyListings_RequiresVerifiedHint}"
+                                                       FontFamily="{StaticResource FontFamilyRegular}"
+                                                       FontSize="{StaticResource FontSizeCaption}"
+                                                       Padding="12,0,12,12"
+                                                       LineBreakMode="WordWrap"
+                                                       IsVisible="{Binding CanResubmit}"
+                                                       TextColor="{AppThemeBinding Light={StaticResource TextSecondaryLight}, Dark={StaticResource TextSecondaryDark}}">
+                                                    <Label.Triggers>
+                                                        <DataTrigger TargetType="Label"
+                                                                     Binding="{Binding IsLandlordVerified}"
+                                                                     Value="True">
+                                                            <Setter Property="IsVisible" Value="False" />
+                                                        </DataTrigger>
+                                                    </Label.Triggers>
+                                                </Label>
+                                            </Grid>
+                                        </Border>
+                                    </DataTemplate>
+                                </CollectionView.ItemTemplate>
+
+                                <CollectionView.Footer>
+                                    <VerticalStackLayout Padding="16,12" Spacing="8">
+                                        <ActivityIndicator IsVisible="{Binding IsLoadingMore}"
+                                                           IsRunning="{Binding IsLoadingMore}"
+                                                           Color="{AppThemeBinding Light={StaticResource ActionPrimaryLight}, Dark={StaticResource ActionAccentDark}}" />
+                                        <VerticalStackLayout IsVisible="{Binding IsLoadMoreFailed}" Spacing="8">
+                                            <Label Text="{Binding LoadMoreErrorText}"
+                                                   FontSize="{StaticResource FontSizeBodyMedium}"
+                                                   HorizontalTextAlignment="Center"
+                                                   TextColor="{AppThemeBinding Light={StaticResource TextSecondaryLight}, Dark={StaticResource TextSecondaryDark}}" />
+                                            <common:RadaButton Text="{Binding RetryText}"
+                                                               Variant="Primary"
+                                                               ButtonHeight="48"
+                                                               HorizontalOptions="Center"
+                                                               Command="{Binding RetryLoadMoreCommand}" />
+                                        </VerticalStackLayout>
+                                    </VerticalStackLayout>
+                                </CollectionView.Footer>
+                            </CollectionView>
+                        </RefreshView>
+                    </feedback:StateView.BodyContent>
+                </feedback:StateView>
+            </Grid>
+        </Grid>
+
+        <nav:BottomNavBarControl Grid.Row="2" ActiveRoute="my-listings" />
+    </Grid>
+</ContentPage>
