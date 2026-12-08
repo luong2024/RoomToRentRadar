@@ -393,12 +393,13 @@ public sealed partial class AdminModerationPageModel : BasePageModel
     public Task InitializeAsync() => LoadActiveTabAsync(isRefresh: false);
 
     [RelayCommand]
-    private Task RefreshAsync() => LoadActiveTabAsync(isRefresh: true);
+    private Task RefreshAsync() =>
+        IsBusyAction ? Task.CompletedTask : LoadActiveTabAsync(isRefresh: true);
 
     [RelayCommand]
     private async Task SelectLandlordsTabAsync()
     {
-        if (ActiveTab == AdminModerationTab.Landlords && PendingLandlords.Count > 0)
+        if (IsBusyAction || (ActiveTab == AdminModerationTab.Landlords && PendingLandlords.Count > 0))
         {
             return;
         }
@@ -411,7 +412,7 @@ public sealed partial class AdminModerationPageModel : BasePageModel
     [RelayCommand]
     private async Task SelectUsersTabAsync()
     {
-        if (ActiveTab == AdminModerationTab.Users && Users.Count > 0)
+        if (IsBusyAction || (ActiveTab == AdminModerationTab.Users && Users.Count > 0))
         {
             return;
         }
@@ -598,6 +599,11 @@ public sealed partial class AdminModerationPageModel : BasePageModel
     [RelayCommand]
     private Task SearchUsersAsync()
     {
+        if (IsBusyAction)
+        {
+            return Task.CompletedTask;
+        }
+
         ActiveTab = AdminModerationTab.Users;
         ClearFeedback();
         return LoadUsersPageAsync(page: 1, append: false, isRefresh: false);
@@ -606,6 +612,11 @@ public sealed partial class AdminModerationPageModel : BasePageModel
     [RelayCommand]
     private Task ClearSearchAsync()
     {
+        if (IsBusyAction)
+        {
+            return Task.CompletedTask;
+        }
+
         SearchText = string.Empty;
         return SearchUsersAsync();
     }
@@ -613,6 +624,11 @@ public sealed partial class AdminModerationPageModel : BasePageModel
     [RelayCommand]
     private Task FilterRoleAsync(string? role)
     {
+        if (IsBusyAction)
+        {
+            return Task.CompletedTask;
+        }
+
         SelectedRole = string.IsNullOrWhiteSpace(role) || string.Equals(role.Trim(), "All", StringComparison.OrdinalIgnoreCase)
             ? null
             : role.Trim();
@@ -622,6 +638,11 @@ public sealed partial class AdminModerationPageModel : BasePageModel
     [RelayCommand]
     private Task FilterStatusAsync(string? status)
     {
+        if (IsBusyAction)
+        {
+            return Task.CompletedTask;
+        }
+
         SelectedStatus = string.IsNullOrWhiteSpace(status) || string.Equals(status.Trim(), "All", StringComparison.OrdinalIgnoreCase)
             ? null
             : status.Trim();

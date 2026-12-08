@@ -295,6 +295,33 @@ public class AdminModerationPageModelTests
         });
     }
 
+    [Test]
+    public async Task WhenBusyAction_BlocksTabSwitchSearchAndFilters()
+    {
+        _sut.IsBusyAction = true;
+        _sut.SearchText = "keep-me";
+
+        await _sut.SelectUsersTabCommand.ExecuteAsync(null);
+        await _sut.SelectLandlordsTabCommand.ExecuteAsync(null);
+        await _sut.SearchUsersCommand.ExecuteAsync(null);
+        await _sut.ClearSearchCommand.ExecuteAsync(null);
+        await _sut.FilterRoleCommand.ExecuteAsync("Student");
+        await _sut.FilterStatusCommand.ExecuteAsync("Locked");
+        await _sut.RefreshCommand.ExecuteAsync(null);
+
+        await _adminGateway.DidNotReceive().ListPendingLandlordsAsync(Arg.Any<int>(), Arg.Any<int>(), Arg.Any<CancellationToken>());
+        await _adminGateway.DidNotReceive().ListAdminUsersAsync(
+            Arg.Any<string?>(), Arg.Any<string?>(), Arg.Any<string?>(),
+            Arg.Any<int>(), Arg.Any<int>(), Arg.Any<CancellationToken>());
+        Assert.Multiple(() =>
+        {
+            Assert.That(_sut.ActiveTab, Is.EqualTo(AdminModerationTab.Landlords));
+            Assert.That(_sut.SearchText, Is.EqualTo("keep-me"));
+            Assert.That(_sut.SelectedRole, Is.Null);
+            Assert.That(_sut.SelectedStatus, Is.Null);
+        });
+    }
+
     private static AdminUserDetailDto SampleDetail(
         string id,
         int version,

@@ -48,7 +48,14 @@
                 </Grid>
 
                 <!-- Segmented Switch: Landlords | Users -->
-                <Grid ColumnDefinitions="*, *" ColumnSpacing="8">
+                <Grid ColumnDefinitions="*, *"
+                      ColumnSpacing="8"
+                      InputTransparent="{Binding IsBusyAction}">
+                    <Grid.Triggers>
+                        <DataTrigger TargetType="Grid" Binding="{Binding IsBusyAction}" Value="True">
+                            <Setter Property="Opacity" Value="0.6" />
+                        </DataTrigger>
+                    </Grid.Triggers>
                     <Border Grid.Column="0"
                             HeightRequest="48"
                             StrokeShape="RoundRectangle 10"
@@ -146,8 +153,14 @@
             <!-- Users Search & Filter Bar (visible on Users tab) -->
             <VerticalStackLayout Grid.Row="2"
                                  IsVisible="{Binding IsUsersTab}"
+                                 InputTransparent="{Binding IsBusyAction}"
                                  Padding="16,12,16,6"
                                  Spacing="8">
+                <VerticalStackLayout.Triggers>
+                    <DataTrigger TargetType="VerticalStackLayout" Binding="{Binding IsBusyAction}" Value="True">
+                        <Setter Property="Opacity" Value="0.6" />
+                    </DataTrigger>
+                </VerticalStackLayout.Triggers>
                 <Border StrokeShape="RoundRectangle 10"
                         StrokeThickness="1"
                         Stroke="{AppThemeBinding Light={StaticResource BorderSubtleLight}, Dark={StaticResource BorderSubtleDark}}"
