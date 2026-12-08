@@ -163,6 +163,61 @@ public class AdminUserDetailPageModelTests
         });
     }
 
+    [Test]
+    public async Task SessionRoleChanged_ToNonAdmin_ClearsAllUserPiiAndFormState()
+    {
+        var session = Substitute.For<IAppSession>();
+        session.CurrentRole.Returns("Admin");
+        var sut = new AdminUserDetailPageModel(_adminGateway, _navigation, _deviceActions, session);
+
+        _adminGateway.GetAdminUserAsync("u-1", Arg.Any<CancellationToken>())
+            .Returns(SampleDetail("u-1", UserRole.Student, version: 1));
+
+        await sut.InitializeAsync("u-1");
+        sut.LockReason = "Policy violation";
+
+        session.CurrentRole.Returns("Student");
+        session.RoleChanged += Raise.Event();
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(sut.FullName, Is.Empty);
+            Assert.That(sut.Email, Is.Empty);
+            Assert.That(sut.PhoneNumber, Is.Empty);
+            Assert.That(sut.StudentCode, Is.Empty);
+            Assert.That(sut.LockReason, Is.Empty);
+            Assert.That(sut.HasContent, Is.False);
+            Assert.That(sut.State, Is.EqualTo(ViewState.Empty));
+        });
+    }
+
+    [Test]
+    public async Task SessionEnded_ClearsAllUserPiiAndFormState()
+    {
+        var session = Substitute.For<IAppSession>();
+        session.CurrentRole.Returns("Admin");
+        var sut = new AdminUserDetailPageModel(_adminGateway, _navigation, _deviceActions, session);
+
+        _adminGateway.GetAdminUserAsync("ll-1", Arg.Any<CancellationToken>())
+            .Returns(SampleDetail("ll-1", UserRole.Landlord, version: 2, isVerified: false, verificationStatus: LandlordVerificationStatus.Pending));
+
+        await sut.InitializeAsync("ll-1");
+        sut.ToggleRejectFormCommand.Execute(null);
+        sut.RejectReason = "Missing info";
+
+        session.SessionEnded += Raise.Event();
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(sut.FullName, Is.Empty);
+            Assert.That(sut.Email, Is.Empty);
+            Assert.That(sut.IsRejectFormVisible, Is.False);
+            Assert.That(sut.RejectReason, Is.Empty);
+            Assert.That(sut.HasContent, Is.False);
+            Assert.That(sut.State, Is.EqualTo(ViewState.Empty));
+        });
+    }
+
     private static AdminUserDetailDto SampleDetail(
         string id,
         UserRole role,

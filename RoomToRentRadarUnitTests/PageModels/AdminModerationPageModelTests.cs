@@ -226,6 +226,75 @@ public class AdminModerationPageModelTests
         });
     }
 
+    [Test]
+    public async Task SessionRoleChanged_ToNonAdmin_ClearsAllSensitivePiiAndFilters()
+    {
+        var session = Substitute.For<IAppSession>();
+        session.CurrentRole.Returns("Admin");
+        var sut = new AdminModerationPageModel(_adminGateway, _navigation, _deviceActions, session);
+
+        _adminGateway.ListPendingLandlordsAsync(1, AdminModerationPageModel.DefaultPageSize, Arg.Any<CancellationToken>())
+            .Returns(new PagedResult<PendingLandlordDto>(
+                [new PendingLandlordDto("ll-1", "Nguyen Van A", "ll@example.com", "0912345678", FixedNowUtc, Version: 1)],
+                TotalCount: 1, PageNumber: 1, PageSize: 20));
+        _adminGateway.ListAdminUsersAsync(Arg.Any<string?>(), Arg.Any<string?>(), Arg.Any<string?>(), 1, AdminModerationPageModel.DefaultPageSize, Arg.Any<CancellationToken>())
+            .Returns(new PagedResult<AdminUserSummaryDto>(
+                [new AdminUserSummaryDto("u-1", "student@ictu.edu.vn", "Student One", UserRole.Student, "0987654321", true, null, false, false, FixedNowUtc, 1)],
+                TotalCount: 1, PageNumber: 1, PageSize: 20));
+
+        await sut.InitializeAsync();
+        sut.BeginRejectLandlordCommand.Execute(sut.PendingLandlords[0]);
+        sut.RejectReason = "Invalid ID";
+        await sut.SelectUsersTabCommand.ExecuteAsync(null);
+        sut.SearchText = "student";
+        await sut.FilterRoleCommand.ExecuteAsync("Student");
+        await sut.FilterStatusCommand.ExecuteAsync("Active");
+
+        session.CurrentRole.Returns((string?)null);
+        session.RoleChanged += Raise.Event();
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(sut.PendingLandlords, Is.Empty);
+            Assert.That(sut.Users, Is.Empty);
+            Assert.That(sut.PendingLandlordsCount, Is.EqualTo(0));
+            Assert.That(sut.SearchText, Is.Empty);
+            Assert.That(sut.SelectedRole, Is.Null);
+            Assert.That(sut.SelectedStatus, Is.Null);
+            Assert.That(sut.RejectingLandlord, Is.Null);
+            Assert.That(sut.RejectReason, Is.Empty);
+            Assert.That(sut.HasContent, Is.False);
+            Assert.That(sut.State, Is.EqualTo(ViewState.Empty));
+        });
+    }
+
+    [Test]
+    public async Task SessionEnded_ClearsAllSensitivePiiAndRejectState()
+    {
+        var session = Substitute.For<IAppSession>();
+        session.CurrentRole.Returns("Admin");
+        var sut = new AdminModerationPageModel(_adminGateway, _navigation, _deviceActions, session);
+
+        _adminGateway.ListPendingLandlordsAsync(1, AdminModerationPageModel.DefaultPageSize, Arg.Any<CancellationToken>())
+            .Returns(new PagedResult<PendingLandlordDto>(
+                [new PendingLandlordDto("ll-1", "Nguyen Van A", "ll@example.com", "0912345678", FixedNowUtc, Version: 1)],
+                TotalCount: 1, PageNumber: 1, PageSize: 20));
+
+        await sut.InitializeAsync();
+        sut.BeginRejectLandlordCommand.Execute(sut.PendingLandlords[0]);
+        sut.RejectReason = "Pending documents";
+
+        session.SessionEnded += Raise.Event();
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(sut.PendingLandlords, Is.Empty);
+            Assert.That(sut.RejectingLandlord, Is.Null);
+            Assert.That(sut.RejectReason, Is.Empty);
+            Assert.That(sut.State, Is.EqualTo(ViewState.Empty));
+        });
+    }
+
     private static AdminUserDetailDto SampleDetail(
         string id,
         int version,

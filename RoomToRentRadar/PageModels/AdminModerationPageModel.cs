@@ -186,6 +186,59 @@ internal static class AdminFormatting
         || string.Equals(ex.ErrorCode, "INVALID_STATE_TRANSITION", StringComparison.Ordinal);
 }
 
+internal sealed class WeakAdminSessionSubscription<TTarget> where TTarget : class
+{
+    private readonly WeakReference<TTarget> _target;
+    private readonly IAppSession _session;
+    private readonly Action<TTarget, bool> _onSessionChanged;
+    private readonly SynchronizationContext? _syncContext;
+
+    public WeakAdminSessionSubscription(
+        TTarget target,
+        IAppSession session,
+        Action<TTarget, bool> onSessionChanged)
+    {
+        ArgumentNullException.ThrowIfNull(target);
+        ArgumentNullException.ThrowIfNull(session);
+        ArgumentNullException.ThrowIfNull(onSessionChanged);
+
+        _target = new WeakReference<TTarget>(target);
+        _session = session;
+        _onSessionChanged = onSessionChanged;
+        _syncContext = SynchronizationContext.Current;
+        _session.RoleChanged += OnRoleChanged;
+        _session.SessionEnded += OnSessionEnded;
+    }
+
+    private void OnRoleChanged(object? sender, EventArgs e) => Dispatch(sessionEnded: false);
+
+    private void OnSessionEnded(object? sender, EventArgs e) => Dispatch(sessionEnded: true);
+
+    private void Dispatch(bool sessionEnded)
+    {
+        if (!_target.TryGetTarget(out var target))
+        {
+            _session.RoleChanged -= OnRoleChanged;
+            _session.SessionEnded -= OnSessionEnded;
+            return;
+        }
+
+        if (_syncContext is not null && SynchronizationContext.Current != _syncContext)
+        {
+            _syncContext.Post(_ =>
+            {
+                if (_target.TryGetTarget(out var liveTarget))
+                {
+                    _onSessionChanged(liveTarget, sessionEnded);
+                }
+            }, null);
+            return;
+        }
+
+        _onSessionChanged(target, sessionEnded);
+    }
+}
+
 /// <summary>
 /// SCR-ADM-01 Admin Moderation Hub PageModel (US19 / T19.2, UC-40, UC-45, BR-ADM-01..04, US15).
 /// </summary>
@@ -197,6 +250,7 @@ public sealed partial class AdminModerationPageModel : BasePageModel
     private readonly IAdminGateway _adminGateway;
     private readonly INavigationService _navigation;
     private readonly IDeviceActions _deviceActions;
+    private readonly IAppSession? _appSession;
 
     private int _landlordPage = 1;
     private int _userPage = 1;
@@ -307,7 +361,8 @@ public sealed partial class AdminModerationPageModel : BasePageModel
     public AdminModerationPageModel(
         IAdminGateway adminGateway,
         INavigationService navigation,
-        IDeviceActions deviceActions)
+        IDeviceActions deviceActions,
+        IAppSession? appSession = null)
     {
         ArgumentNullException.ThrowIfNull(adminGateway);
         ArgumentNullException.ThrowIfNull(navigation);
@@ -316,6 +371,15 @@ public sealed partial class AdminModerationPageModel : BasePageModel
         _adminGateway = adminGateway;
         _navigation = navigation;
         _deviceActions = deviceActions;
+        _appSession = appSession;
+
+        if (_appSession is not null)
+        {
+            _ = new WeakAdminSessionSubscription<AdminModerationPageModel>(
+                this,
+                _appSession,
+                static (target, sessionEnded) => target.OnSessionChanged(sessionEnded));
+        }
 
         PropertyChanged += (_, e) =>
         {
@@ -643,6 +707,33 @@ public sealed partial class AdminModerationPageModel : BasePageModel
             CanLoadMoreUsers = Users.Count < _totalUsersCount;
             return Users.Count > 0;
         }, isRefresh: isRefresh);
+
+    private void OnSessionChanged(bool sessionEnded)
+    {
+        if (sessionEnded || !string.Equals(_appSession?.CurrentRole, "Admin", StringComparison.OrdinalIgnoreCase))
+        {
+            ClearSensitiveData();
+        }
+    }
+
+    private void ClearSensitiveData()
+    {
+        PendingLandlords.Clear();
+        Users.Clear();
+        _landlordPage = 1;
+        _userPage = 1;
+        _totalUsersCount = 0;
+        PendingLandlordsCount = 0;
+        CanLoadMoreLandlords = false;
+        CanLoadMoreUsers = false;
+        SearchText = string.Empty;
+        SelectedRole = null;
+        SelectedStatus = null;
+        CancelReject();
+        ClearFeedback();
+        HasContent = false;
+        State = ViewState.Empty;
+    }
 
     private void SetFeedback(string message, bool isError)
     {

@@ -24,6 +24,7 @@ public sealed partial class AdminUserDetailPageModel : BasePageModel
     private readonly IAdminGateway _adminGateway;
     private readonly INavigationService _navigation;
     private readonly IDeviceActions _deviceActions;
+    private readonly IAppSession? _appSession;
 
     private string _userId = string.Empty;
     private AdminUserDetailDto? _detail;
@@ -147,7 +148,8 @@ public sealed partial class AdminUserDetailPageModel : BasePageModel
     public AdminUserDetailPageModel(
         IAdminGateway adminGateway,
         INavigationService navigation,
-        IDeviceActions deviceActions)
+        IDeviceActions deviceActions,
+        IAppSession? appSession = null)
     {
         ArgumentNullException.ThrowIfNull(adminGateway);
         ArgumentNullException.ThrowIfNull(navigation);
@@ -156,6 +158,15 @@ public sealed partial class AdminUserDetailPageModel : BasePageModel
         _adminGateway = adminGateway;
         _navigation = navigation;
         _deviceActions = deviceActions;
+        _appSession = appSession;
+
+        if (_appSession is not null)
+        {
+            _ = new WeakAdminSessionSubscription<AdminUserDetailPageModel>(
+                this,
+                _appSession,
+                static (target, sessionEnded) => target.OnSessionChanged(sessionEnded));
+        }
 
         PropertyChanged += (_, e) =>
         {
@@ -431,6 +442,47 @@ public sealed partial class AdminUserDetailPageModel : BasePageModel
         {
             await LoadDetailAsync(isRefresh: true);
         }
+    }
+
+    private void OnSessionChanged(bool sessionEnded)
+    {
+        if (sessionEnded || !string.Equals(_appSession?.CurrentRole, "Admin", StringComparison.OrdinalIgnoreCase))
+        {
+            ClearSensitiveData();
+        }
+    }
+
+    private void ClearSensitiveData()
+    {
+        _userId = string.Empty;
+        _detail = null;
+        FullName = string.Empty;
+        Email = string.Empty;
+        PhoneNumber = string.Empty;
+        StudentCode = string.Empty;
+        RoleLabel = string.Empty;
+        StatusLabel = string.Empty;
+        AuthProviderLabel = string.Empty;
+        CreatedAtText = string.Empty;
+        IsLandlord = false;
+        CanVerifyLandlord = false;
+        VerificationStatusLabel = string.Empty;
+        LandlordRejectionReason = string.Empty;
+        IsRejectFormVisible = false;
+        RejectReason = string.Empty;
+        RejectReasonError = string.Empty;
+        IsLocked = false;
+        IsLockedByAdmin = false;
+        IsAdminAccount = false;
+        CanLockAccount = false;
+        CanUnlockAccount = false;
+        AdminLockReason = string.Empty;
+        AutoLockoutText = string.Empty;
+        LockReason = string.Empty;
+        LockReasonError = string.Empty;
+        ClearFeedback();
+        HasContent = false;
+        State = ViewState.Empty;
     }
 
     private void SetFeedback(string message, bool isError)

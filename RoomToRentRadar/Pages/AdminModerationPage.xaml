@@ -13,10 +13,11 @@
              BackgroundColor="{AppThemeBinding Light={StaticResource SurfaceCanvasLight}, Dark={StaticResource SurfaceCanvasDark}}">
 
     <!-- SCR-ADM-01: Admin Moderation Hub (US19 / T19.2, UC-40 Landlords & UC-45 Users, US15) -->
-    <Grid RowDefinitions="Auto, *, Auto">
+    <Grid x:Name="RootGrid" RowDefinitions="Auto, *, Auto">
 
         <!-- 1. TOP APP BAR + SEGMENTED TABS -->
-        <Border Grid.Row="0"
+        <Border x:Name="HeaderBar"
+                Grid.Row="0"
                 StrokeThickness="0"
                 Padding="{OnPlatform Default='16,12,16,12', iOS='16,48,16,12'}"
                 BackgroundColor="{AppThemeBinding Light={StaticResource SurfaceCardLight}, Dark={StaticResource SurfaceCardDark}}">
