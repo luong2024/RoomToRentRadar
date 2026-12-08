@@ -539,7 +539,7 @@ public class LandlordListingFlowIntegrationTests
     {
         var response = await _client.PostAsJsonAsync(
             "/api/auth/register",
-            new RegisterUserRequest(email, Password, "Nguyen Van Kiem Thu", role, PhoneNumber: "0912345678"));
+            new RegisterUserRequest(email, Password, "Nguyen Van Kiem Thu", role, PhoneNumber: "0912345678", AcceptedTerms: true, TermsVersion: "1.0"));
         Assert.That(response.StatusCode, Is.EqualTo(HttpStatusCode.Created),
             await response.Content.ReadAsStringAsync());
         using var body = JsonDocument.Parse(await response.Content.ReadAsStringAsync());

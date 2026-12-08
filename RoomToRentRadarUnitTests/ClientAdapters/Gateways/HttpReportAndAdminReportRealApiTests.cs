@@ -199,7 +199,8 @@ public class HttpReportAndAdminReportRealApiTests
     {
         var bundle = CreateClientBundle();
         var phone = role == "Landlord" ? "0912345678" : null;
-        var registered = await bundle.Auth.RegisterAsync(new RegisterUserRequest(email, Password, fullName, role, phone));
+        var registered = await bundle.Auth.RegisterAsync(new RegisterUserRequest(
+            email, Password, fullName, role, phone, AcceptedTerms: true, TermsVersion: "1.0"));
         var tokens = await bundle.Auth.LoginAsync(new LoginRequest(email, Password));
         await bundle.Session.SaveSessionAsync(tokens);
         return new SignedInBundle(registered.User.Id, bundle.Reports, bundle.Admin);

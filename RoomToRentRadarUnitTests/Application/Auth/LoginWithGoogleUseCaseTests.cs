@@ -204,7 +204,9 @@ public class LoginWithGoogleUseCaseTests
             IdToken: "new-ll-token",
             Role: "Landlord",
             FullName: "Nguyen Thi Hoa",
-            PhoneNumber: "0912345678"));
+            PhoneNumber: "0912345678",
+            AcceptedTerms: true,
+            TermsVersion: User.CurrentTermsVersion));
 
         Assert.Multiple(() =>
         {
@@ -215,10 +217,44 @@ public class LoginWithGoogleUseCaseTests
             Assert.That(result.Tokens.User.PhoneNumber, Is.EqualTo("0912345678"));
             Assert.That(result.Tokens.User.AuthProvider, Is.EqualTo("Google"));
             Assert.That(result.Tokens.User.IsVerified, Is.False);
+            Assert.That(result.Tokens.User.TermsAcceptedAtUtc, Is.EqualTo(Now));
+            Assert.That(result.Tokens.User.TermsVersion, Is.EqualTo(User.CurrentTermsVersion));
         });
 
         await _userRepository.Received(1).AddAsync(Arg.Any<User>(), Arg.Any<CancellationToken>());
         _auditLogger.Received(1).LogUserRegistered(Arg.Any<string>(), "hoa@gmail.com", "Landlord", "Google", false);
+    }
+
+    [Test]
+    public async Task ExecuteAsync_Step2_TermsNotAccepted_ThrowsDomainValidationExceptionWithoutSaving()
+    {
+        _googleVerifier.VerifyIdTokenAsync("new-stu-token", Arg.Any<CancellationToken>())
+            .Returns(new GoogleUserPayload("stu@gmail.com", true, "Sinh Vien", "sub-stu-1"));
+
+        Assert.ThrowsAsync<DomainValidationException>(async () =>
+            await _sut.ExecuteAsync(new GoogleLoginRequest(
+                IdToken: "new-stu-token",
+                Role: "Student",
+                AcceptedTerms: false,
+                TermsVersion: User.CurrentTermsVersion)));
+
+        await _userRepository.DidNotReceive().AddAsync(Arg.Any<User>(), Arg.Any<CancellationToken>());
+    }
+
+    [Test]
+    public async Task ExecuteAsync_Step2_InvalidTermsVersion_ThrowsDomainValidationExceptionWithoutSaving()
+    {
+        _googleVerifier.VerifyIdTokenAsync("new-stu-token", Arg.Any<CancellationToken>())
+            .Returns(new GoogleUserPayload("stu@gmail.com", true, "Sinh Vien", "sub-stu-1"));
+
+        Assert.ThrowsAsync<DomainValidationException>(async () =>
+            await _sut.ExecuteAsync(new GoogleLoginRequest(
+                IdToken: "new-stu-token",
+                Role: "Student",
+                AcceptedTerms: true,
+                TermsVersion: "9.9")));
+
+        await _userRepository.DidNotReceive().AddAsync(Arg.Any<User>(), Arg.Any<CancellationToken>());
     }
 
     [Test]

@@ -12,7 +12,7 @@ using RoomToRentRadarUnitTests.TestInfrastructure;
 namespace RoomToRentRadarUnitTests.Api;
 
 /// <summary>
-/// US12 / T12.1 end-to-end integration tests through the real HTTP pipeline, SQLite migrations (0012),
+/// US12 / T12.1 end-to-end integration tests through the real HTTP pipeline, SQLite migrations (0013),
 /// Application use cases, localized notifications and audit logging (UC-15, UC-42, BR-RPT-01..05, BR-LST-04a).
 /// </summary>
 [TestFixture]

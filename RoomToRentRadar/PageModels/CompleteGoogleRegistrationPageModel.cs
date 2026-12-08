@@ -23,6 +23,7 @@ public partial class CompleteGoogleRegistrationPageModel : ObservableObject
     private readonly IGooglePendingRegistrationStore _pendingStore;
     private readonly IPushRegistrationCoordinator? _pushRegistrationCoordinator;
     private readonly INotificationBadgeService? _notificationBadgeService;
+    private readonly ITermsAcceptanceCoordinator? _termsCoordinator;
 
     private string? _idToken;
     private string? _deviceInfo;
@@ -58,6 +59,15 @@ public partial class CompleteGoogleRegistrationPageModel : ObservableObject
     public partial string PhoneNumberError { get; set; } = string.Empty;
 
     [ObservableProperty]
+    public partial bool IsAgreedToTerms { get; set; } = false;
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(HasTermsError))]
+    public partial string TermsError { get; set; } = string.Empty;
+
+    public bool HasTermsError => !string.IsNullOrWhiteSpace(TermsError);
+
+    [ObservableProperty]
     public partial string GeneralError { get; set; } = string.Empty;
 
     [ObservableProperty]
@@ -79,6 +89,9 @@ public partial class CompleteGoogleRegistrationPageModel : ObservableObject
     public string PhoneLabelText => AppResources.GetString("Auth_GoogleComplete_PhoneLabel");
     public string PhonePlaceholderText => AppResources.GetString("Auth_GoogleComplete_PhonePlaceholder");
     public string LandlordHintText => AppResources.GetString("Auth_GoogleComplete_LandlordHint");
+    public string TermsPrefixText => AppResources.GetString("Auth_TermsPrefix");
+    public string TermsLinkText => AppResources.GetString("Auth_TermsLink");
+    public string TermsCheckboxAccessibilityText => AppResources.GetString("Auth_TermsCheckboxAccessibility");
     public string SubmitText => AppResources.GetString("Auth_GoogleComplete_Submit");
     public string CancelText => AppResources.GetString("Auth_GoogleComplete_Cancel");
 
@@ -88,7 +101,8 @@ public partial class CompleteGoogleRegistrationPageModel : ObservableObject
         INavigationService navigation,
         IGooglePendingRegistrationStore pendingStore,
         IPushRegistrationCoordinator? pushRegistrationCoordinator = null,
-        INotificationBadgeService? notificationBadgeService = null)
+        INotificationBadgeService? notificationBadgeService = null,
+        ITermsAcceptanceCoordinator? termsCoordinator = null)
     {
         _authGateway = authGateway ?? throw new ArgumentNullException(nameof(authGateway));
         _sessionStore = sessionStore ?? throw new ArgumentNullException(nameof(sessionStore));
@@ -96,10 +110,19 @@ public partial class CompleteGoogleRegistrationPageModel : ObservableObject
         _pendingStore = pendingStore ?? throw new ArgumentNullException(nameof(pendingStore));
         _pushRegistrationCoordinator = pushRegistrationCoordinator;
         _notificationBadgeService = notificationBadgeService;
+        _termsCoordinator = termsCoordinator;
 
         _ = new WeakLocalizationSubscription<CompleteGoogleRegistrationPageModel>(
             this,
             static vm => vm.OnLocalizationChanged());
+    }
+
+    partial void OnIsAgreedToTermsChanged(bool value)
+    {
+        if (value && HasTermsError)
+        {
+            TermsError = string.Empty;
+        }
     }
 
     private void OnLocalizationChanged()
@@ -117,6 +140,9 @@ public partial class CompleteGoogleRegistrationPageModel : ObservableObject
         OnPropertyChanged(nameof(PhoneLabelText));
         OnPropertyChanged(nameof(PhonePlaceholderText));
         OnPropertyChanged(nameof(LandlordHintText));
+        OnPropertyChanged(nameof(TermsPrefixText));
+        OnPropertyChanged(nameof(TermsLinkText));
+        OnPropertyChanged(nameof(TermsCheckboxAccessibilityText));
         OnPropertyChanged(nameof(SubmitText));
         OnPropertyChanged(nameof(CancelText));
     }
@@ -131,6 +157,8 @@ public partial class CompleteGoogleRegistrationPageModel : ObservableObject
 
         FullNameError = string.Empty;
         PhoneNumberError = string.Empty;
+        TermsError = string.Empty;
+        IsAgreedToTerms = false;
         GeneralError = string.Empty;
         HasGeneralError = false;
 
@@ -176,12 +204,20 @@ public partial class CompleteGoogleRegistrationPageModel : ObservableObject
     }
 
     [RelayCommand]
+    private async Task OpenTermsAsync()
+    {
+        _termsCoordinator?.PrepareForSignup(() => IsAgreedToTerms = true);
+        await _navigation.GoToAsync(AppRoutes.TermsAndPrivacy);
+    }
+
+    [RelayCommand]
     private async Task CompleteRegistrationAsync()
     {
         if (IsBusy) return;
 
         FullNameError = string.Empty;
         PhoneNumberError = string.Empty;
+        TermsError = string.Empty;
         GeneralError = string.Empty;
         HasGeneralError = false;
 
@@ -193,7 +229,7 @@ public partial class CompleteGoogleRegistrationPageModel : ObservableObject
         }
 
         bool isValid = true;
-        if (string.IsNullOrWhiteSpace(FullName) || FullName.Trim().Length < 2)
+        if (string.IsNullOrWhiteSpace(FullName) || FullName.Trim().Length > 100)
         {
             FullNameError = AppResources.GetString("Auth_FullNameMinLength");
             isValid = false;
@@ -213,6 +249,13 @@ public partial class CompleteGoogleRegistrationPageModel : ObservableObject
             }
         }
 
+        // BR-AUTH-08 (T13.8): block Google sign-up completion until Terms & Privacy are accepted.
+        if (!IsAgreedToTerms)
+        {
+            TermsError = AppResources.GetString("Auth_TermsRequired");
+            isValid = false;
+        }
+
         if (!isValid) return;
 
         try
@@ -227,7 +270,9 @@ public partial class CompleteGoogleRegistrationPageModel : ObservableObject
                 StudentCode: IsStudent && !string.IsNullOrWhiteSpace(StudentCode)
                     ? StudentCode.Trim().ToUpperInvariant()
                     : null,
-                DeviceInfo: _deviceInfo);
+                DeviceInfo: _deviceInfo,
+                AcceptedTerms: true,
+                TermsVersion: TermsAcceptanceCoordinator.CurrentTermsVersion);
 
             var result = await _authGateway.LoginWithGoogleAsync(request);
             if (result.Tokens is not null && !string.IsNullOrEmpty(result.Tokens.AccessToken))

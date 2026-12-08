@@ -64,6 +64,7 @@ namespace RoomToRentRadar
             Routing.RegisterRoute(AppRoutes.Register, typeof(Pages.RegisterPage));
             Routing.RegisterRoute(AppRoutes.RoleSelection, typeof(Pages.RoleSelectionPage));
             Routing.RegisterRoute(AppRoutes.GoogleCompleteRegistration, typeof(Pages.CompleteGoogleRegistrationPage));
+            Routing.RegisterRoute(AppRoutes.TermsAndPrivacy, typeof(Pages.TermsAndPrivacyPage));
 
             // Register the 12 shared placeholder detail routes (T00.15 P4).
             AppRoutes.RegisterAll();

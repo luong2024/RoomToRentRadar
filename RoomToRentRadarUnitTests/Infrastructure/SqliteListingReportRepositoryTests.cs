@@ -12,7 +12,7 @@ using RoomToRentRadar.Ports.Outbound.Repositories;
 namespace RoomToRentRadarUnitTests.Infrastructure;
 
 /// <summary>
-/// T12.1 / US12 — <see cref="SqliteListingReportRepository"/> &amp; migration <c>0012_listing_reports.sql</c>
+/// T12.1 / US12 — <see cref="SqliteListingReportRepository"/> &amp; migration <c>0013_listing_reports.sql</c>
 /// tests (BR-RPT-01..05, partial unique index, optimistic concurrency, dynamic high-priority SQL sorting).
 /// </summary>
 [TestFixture]

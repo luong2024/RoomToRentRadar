@@ -60,6 +60,8 @@
     <Compile Include="..\RoomToRentRadar\PageModels\CompleteGoogleRegistrationPageModel.cs" Link="PageModels\CompleteGoogleRegistrationPageModel.cs" />
     <Compile Include="..\RoomToRentRadar\PageModels\LoginPageModel.cs" Link="PageModels\LoginPageModel.cs" />
     <Compile Include="..\RoomToRentRadar\PageModels\RegisterPageModel.cs" Link="PageModels\RegisterPageModel.cs" />
+    <Compile Include="..\RoomToRentRadar\PageModels\RoleSelectionPageModel.cs" Link="PageModels\RoleSelectionPageModel.cs" />
+    <Compile Include="..\RoomToRentRadar\PageModels\TermsAndPrivacyPageModel.cs" Link="PageModels\TermsAndPrivacyPageModel.cs" />
     <Compile Include="..\RoomToRentRadar\Resources\Strings\AppResources.cs" Link="Resources\Strings\AppResources.cs" />
     <Compile Include="..\RoomToRentRadar\Resources\Strings\LocalizedStrings.cs" Link="Resources\Strings\LocalizedStrings.cs" />
     <Compile Include="..\RoomToRentRadar\Services\Navigation\Core\*.cs" Link="Services\Navigation\Core\%(Filename)%(Extension)" />

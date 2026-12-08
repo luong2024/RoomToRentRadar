@@ -355,7 +355,9 @@ public class ChatHubIntegrationTests
             Password: Password,
             FullName: fullName,
             Role: role.ToString(),
-            PhoneNumber: role == UserRole.Landlord ? "0912345678" : null));
+            PhoneNumber: role == UserRole.Landlord ? "0912345678" : null,
+            AcceptedTerms: true,
+            TermsVersion: "1.0"));
         resp.EnsureSuccessStatusCode();
 
         using var doc = JsonDocument.Parse(await resp.Content.ReadAsStringAsync());

@@ -40,6 +40,8 @@ public sealed class RegisterUserUseCase : IRegisterUserUseCase
         var email = EmailAddress.Create(request.Email);
         var role = ParsePublicRole(request.Role);
         User.ValidatePlainPasswordComplexity(request.Password);
+        // BR-AUTH-08 (T13.7): reject missing/false Terms acceptance or unsupported version before hitting persistence.
+        User.ValidateTermsAcceptance(request.AcceptedTerms, request.TermsVersion);
 
         if (await _userRepository.ExistsByEmailAsync(email.Value, ct))
         {
@@ -56,7 +58,9 @@ public sealed class RegisterUserUseCase : IRegisterUserUseCase
             role: role,
             phoneNumber: request.PhoneNumber,
             studentCode: request.StudentCode,
-            utcNow: utcNow);
+            utcNow: utcNow,
+            acceptedTerms: request.AcceptedTerms,
+            termsVersion: request.TermsVersion);
 
         var tokens = AuthTokenSessionIssuer.Issue(user, _jwtTokenService, utcNow);
 

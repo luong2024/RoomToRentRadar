@@ -1455,7 +1455,7 @@ components:
     # ------------------------------------------------ auth (existing records in RoomToRentRadar.Ports)
     RegisterUserRequest:
       type: object
-      required: [email, password, fullName, role]
+      required: [email, password, fullName, role, acceptedTerms, termsVersion]
       properties:
         email: { type: string, format: email, maxLength: 254 }
         password: { type: string, minLength: 8, maxLength: 128, description: '≥1 upper, ≥1 lower, ≥1 digit (BR-AUTH-05)' }
@@ -1463,6 +1463,8 @@ components:
         role: { $ref: '#/components/schemas/PublicRole' }
         phoneNumber: { type: [string, 'null'], pattern: '^(0|\+84)[0-9]{9}$', description: Required for Landlord }
         studentCode: { type: [string, 'null'], maxLength: 20 }
+        acceptedTerms: { type: boolean, description: 'Must be true to register (BR-AUTH-08)' }
+        termsVersion: { type: string, minLength: 1, maxLength: 20, description: 'Must match current Terms & Privacy version 1.0 (BR-AUTH-08)' }
     LoginRequest:
       type: object
       required: [email, password]
@@ -1483,6 +1485,8 @@ components:
         phoneNumber: { type: [string, 'null'], pattern: '^(0|\+84)[0-9]{9}$', description: Required when role is Landlord (BR-AUTH-03) }
         studentCode: { type: [string, 'null'], maxLength: 20 }
         deviceInfo: { type: [string, 'null'] }
+        acceptedTerms: { type: boolean, default: false, description: 'Omit on step 1; must be true on step 2 when registering a new Google user (BR-AUTH-08)' }
+        termsVersion: { type: [string, 'null'], maxLength: 20, description: 'Omit on step 1; must match current Terms & Privacy version 1.0 on step 2 (BR-AUTH-08)' }
     GooglePendingRegistrationDto:
       type: object
       required: [email, fullName, isIctuEmail]
@@ -1529,6 +1533,8 @@ components:
         createdAtUtc: { type: string, format: date-time }
         selectedCampusId: { type: string, description: 'Campus id as returned by listCampuses; defaults to ICTU (BR-CMP-02)' }
         preferredLanguage: { $ref: '#/components/schemas/AppLanguage', description: 'UI language en or vi; defaults to en (US15, BR-I18N-02)' }
+        termsAcceptedAtUtc: { type: [string, 'null'], format: date-time, description: 'UTC timestamp when the user accepted Terms & Privacy (BR-AUTH-08); null for legacy/seeded users' }
+        termsVersion: { type: [string, 'null'], description: 'Version of Terms & Privacy accepted by the user (BR-AUTH-08); null for legacy/seeded users' }
     AuthTokensDto:
       type: object
       required: [accessToken, refreshToken, accessTokenExpiresAtUtc, refreshTokenExpiresAtUtc, user]

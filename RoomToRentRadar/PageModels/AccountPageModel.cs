@@ -7,6 +7,7 @@ using RoomToRentRadar.PageModels.Base;
 using RoomToRentRadar.Ports.Contracts.Requests.Auth;
 using RoomToRentRadar.Ports.Contracts.Responses.Auth;
 using RoomToRentRadar.Resources.Strings;
+using RoomToRentRadar.Services.Auth.Core;
 using RoomToRentRadar.Services.Navigation.Core;
 using RoomToRentRadar.Services.Notifications.Core;
 
@@ -20,6 +21,7 @@ public partial class AccountPageModel : ObservableObject
     private readonly ICampusSelectionService? _campusSelection;
     private readonly INotificationBadgeService? _notificationBadgeService;
     private readonly IPushRegistrationCoordinator? _pushRegistrationCoordinator;
+    private readonly ITermsAcceptanceCoordinator? _termsCoordinator;
     private bool _suppressPushToggleSync;
 
     [ObservableProperty]
@@ -93,7 +95,8 @@ public partial class AccountPageModel : ObservableObject
         INavigationService? navigation = null,
         ICampusSelectionService? campusSelection = null,
         INotificationBadgeService? notificationBadgeService = null,
-        IPushRegistrationCoordinator? pushRegistrationCoordinator = null)
+        IPushRegistrationCoordinator? pushRegistrationCoordinator = null,
+        ITermsAcceptanceCoordinator? termsCoordinator = null)
     {
         _authGateway = authGateway ?? throw new ArgumentNullException(nameof(authGateway));
         _sessionStore = sessionStore ?? throw new ArgumentNullException(nameof(sessionStore));
@@ -101,6 +104,7 @@ public partial class AccountPageModel : ObservableObject
         _campusSelection = campusSelection;
         _notificationBadgeService = notificationBadgeService;
         _pushRegistrationCoordinator = pushRegistrationCoordinator;
+        _termsCoordinator = termsCoordinator;
 
         if (_campusSelection != null)
         {
@@ -402,10 +406,8 @@ public partial class AccountPageModel : ObservableObject
     [RelayCommand]
     private async Task NavigateHelpAsync()
     {
-        var title = GetLocalizedString("Account_Alert_HelpTitle", "Help & Privacy");
-        var message = GetLocalizedString("Account_Alert_HelpMessage", "RoomToRentRadar 1.0\nGroup 2 ICTU Mobile Rental Radar Project.");
-        var ok = GetLocalizedString("Common_Ok", "OK");
-        await ShowAlertAsync(title, message, ok);
+        _termsCoordinator?.PrepareForViewOnly();
+        await NavigateToRouteAsync(AppRoutes.TermsAndPrivacy);
     }
 
     private static string GetLocalizedString(string key, string fallback)
