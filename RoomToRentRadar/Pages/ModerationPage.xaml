@@ -386,6 +386,8 @@
                             RetryCommand="{Binding RetryCommand}"
                             EmptyTitle="{Binding ActiveEmptyTitle}"
                             EmptyMessage="{Binding ActiveEmptyMessage}"
+                            EmptyActionText="{Binding RetryText}"
+                            EmptyActionCommand="{Binding RetryCommand}"
                             EmptyGlyph="{Binding ActiveEmptyGlyph}">
             <Grid>
 

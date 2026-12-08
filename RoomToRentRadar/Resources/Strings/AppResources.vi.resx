@@ -2735,6 +2735,12 @@
   <data name="AdminMod_ReportsWait_Message" xml:space="preserve">
     <value>Tính năng xem báo cáo chưa khả dụng trong phiên bản này. Vui lòng quay lại sau.</value>
   </data>
+  <data name="AdminMod_Offline_Title" xml:space="preserve">
+    <value>Bạn đang ngoại tuyến</value>
+  </data>
+  <data name="AdminMod_Offline_Message" xml:space="preserve">
+    <value>Hãy kết nối mạng và thử lại.</value>
+  </data>
   <data name="AdminMod_ReportsBadge_Unavailable" xml:space="preserve">
     <value>—</value>
   </data>
@@ -2825,15 +2831,6 @@
   <data name="AdminReview_Back_Description" xml:space="preserve">
     <value>Quay lại</value>
   </data>
-  <data name="AdminReview_Section_Photos" xml:space="preserve">
-    <value>Ảnh</value>
-  </data>
-  <data name="AdminReview_Section_Landlord" xml:space="preserve">
-    <value>Chủ trọ</value>
-  </data>
-  <data name="AdminReview_Section_Safety" xml:space="preserve">
-    <value>Xác nhận các tiêu chí an toàn</value>
-  </data>
   <data name="AdminReview_Status_PendingFormat" xml:space="preserve">
     <value>Chờ duyệt · đã chờ {0}</value>
   </data>
@@ -2893,9 +2890,6 @@
   </data>
   <data name="AdminReview_Utilities_Other" xml:space="preserve">
     <value>Khác: {0}</value>
-  </data>
-  <data name="AdminReview_HouseRules_Title" xml:space="preserve">
-    <value>Nội quy</value>
   </data>
   <data name="AdminReview_HouseRules_Summary" xml:space="preserve">
     <value>Nội quy: {0}</value>

@@ -127,25 +127,30 @@ public sealed partial class ModerationPageModel : BasePageModel
         _ => LandlordQueue.IsOffline
     };
 
-    public string ActiveEmptyTitle => SelectedTab switch
-    {
-        ModerationHubTab.Listings => L("AdminMod_Empty_Listings_Title"),
-        ModerationHubTab.Changes => L("AdminMod_Empty_Changes_Title"),
-        ModerationHubTab.Reports => IsReportsBackendUnavailable
-            ? L("AdminMod_ReportsWait_Title")
-            : L("AdminMod_Empty_Reports_Title"),
-        _ => L("AdminMod_Empty_Landlords_Title")
-    };
+    // Offline renders the empty-state card, so it must not claim a queue is empty when it was never loaded.
+    public string ActiveEmptyTitle => ActiveIsOffline
+        ? L("AdminMod_Offline_Title")
+        : SelectedTab switch
+        {
+            ModerationHubTab.Listings => L("AdminMod_Empty_Listings_Title"),
+            ModerationHubTab.Changes => L("AdminMod_Empty_Changes_Title"),
+            ModerationHubTab.Reports => IsReportsBackendUnavailable
+                ? L("AdminMod_ReportsWait_Title")
+                : L("AdminMod_Empty_Reports_Title"),
+            _ => L("AdminMod_Empty_Landlords_Title")
+        };
 
-    public string ActiveEmptyMessage => SelectedTab switch
-    {
-        ModerationHubTab.Listings => L("AdminMod_Empty_Listings_Message"),
-        ModerationHubTab.Changes => L("AdminMod_Empty_Changes_Message"),
-        ModerationHubTab.Reports => IsReportsBackendUnavailable
-            ? L("AdminMod_ReportsWait_Message")
-            : L("AdminMod_Empty_Reports_Message"),
-        _ => L("AdminMod_Empty_Landlords_Message")
-    };
+    public string ActiveEmptyMessage => ActiveIsOffline
+        ? L("AdminMod_Offline_Message")
+        : SelectedTab switch
+        {
+            ModerationHubTab.Listings => L("AdminMod_Empty_Listings_Message"),
+            ModerationHubTab.Changes => L("AdminMod_Empty_Changes_Message"),
+            ModerationHubTab.Reports => IsReportsBackendUnavailable
+                ? L("AdminMod_ReportsWait_Message")
+                : L("AdminMod_Empty_Reports_Message"),
+            _ => L("AdminMod_Empty_Landlords_Message")
+        };
 
     public string ActiveEmptyGlyph => SelectedTab switch
     {
@@ -229,6 +234,13 @@ public sealed partial class ModerationPageModel : BasePageModel
         if (generation != _generation)
         {
             return;
+        }
+
+        // A failed pass must not stick: the next appearance retries instead of keeping a stale Offline/Error tab.
+        // IsReportsBackendUnavailable is the deliberate T12.1 degradation, so it keeps the clean state.
+        if (LandlordQueue.HasError || ListingQueue.HasError || ChangeQueue.HasError || ReportQueue.HasError)
+        {
+            _initialized = false;
         }
 
         NotifyState();

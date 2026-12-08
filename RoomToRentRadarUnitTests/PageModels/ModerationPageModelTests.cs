@@ -205,6 +205,9 @@ public class ModerationPageModelTests
             Assert.That(_sut.LandlordQueue.HasError, Is.True);
             Assert.That(_sut.ActiveState, Is.EqualTo(ViewState.Offline));
             Assert.That(_sut.ActiveIsOffline, Is.True);
+            // Offline reuses the empty-state card, so it must explain the connection gap instead of "queue empty".
+            Assert.That(_sut.ActiveEmptyTitle, Is.EqualTo(AppResources.GetString("AdminMod_Offline_Title")));
+            Assert.That(_sut.ActiveEmptyMessage, Is.EqualTo(AppResources.GetString("AdminMod_Offline_Message")));
         });
 
         Assert.Multiple(() =>
@@ -236,6 +239,33 @@ public class ModerationPageModelTests
         await _sut.InitializeAsync();
 
         await _adminGateway.Received(2).ListPendingLandlordsAsync(1, 20, Arg.Any<CancellationToken>());
+    }
+
+    [Test]
+    public async Task InitializeAsync_WhenFirstLoadWasOffline_RetriesOnNextCallAndRecovers()
+    {
+        _adminGateway.ListPendingLandlordsAsync(1, 20, Arg.Any<CancellationToken>())
+            .Returns<PagedResult<PendingLandlordDto>>(_ =>
+                throw new ApiException("offline", 0, ApiErrorCodes.NetworkError));
+
+        await _sut.InitializeAsync();
+        Assert.That(_sut.ActiveState, Is.EqualTo(ViewState.Offline));
+
+        // A failed pass is not "initialized": the next appearance retries even without a dirty flag.
+        _adminGateway.ListPendingLandlordsAsync(1, 20, Arg.Any<CancellationToken>())
+            .Returns(new PagedResult<PendingLandlordDto>(CreateLandlords(), 2, 1, 20));
+
+        await _sut.InitializeAsync();
+
+        await _adminGateway.Received(2).ListPendingLandlordsAsync(1, 20, Arg.Any<CancellationToken>());
+        Assert.Multiple(() =>
+        {
+            Assert.That(_sut.LandlordQueue.IsOffline, Is.False);
+            Assert.That(_sut.LandlordQueue.HasError, Is.False);
+            Assert.That(_sut.ActiveState, Is.EqualTo(ViewState.Content));
+            Assert.That(_sut.ActiveHasContent, Is.True);
+            Assert.That(_sut.LandlordQueue.Items, Has.Count.EqualTo(2));
+        });
     }
 
     [Test]
@@ -463,6 +493,11 @@ public class ModerationPageModelTests
             Assert.That(_sut.ListingQueue.Items, Has.Count.EqualTo(2));
             Assert.That(_sut.ChangeQueue.Items, Has.Count.EqualTo(1));
         });
+
+        // The deliberate degradation is not a retryable failure, so the next appearance does not reload.
+        await _sut.InitializeAsync();
+        await _adminGateway.Received(1).ListReportsAsync(
+            ReportStatus.Open, 1, 20, Arg.Any<CancellationToken>());
 
         _sut.SelectReportsTabCommand.Execute(null);
 
