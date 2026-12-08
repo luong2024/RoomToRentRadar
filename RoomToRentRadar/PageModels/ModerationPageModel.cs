@@ -8,6 +8,7 @@ using RoomToRentRadar.Domain.Enums;
 using RoomToRentRadar.PageModels.Base;
 using RoomToRentRadar.Ports.Contracts.Common;
 using RoomToRentRadar.Resources.Strings;
+using RoomToRentRadar.Services.Chat.Core;
 using RoomToRentRadar.Services.Device.Core;
 using RoomToRentRadar.Services.Moderation.Core;
 using RoomToRentRadar.Services.Navigation.Core;
@@ -27,6 +28,7 @@ public sealed partial class ModerationPageModel : BasePageModel
     private readonly IAppSession _appSession;
     private readonly INavigationService _navigation;
     private readonly IModerationRefreshSignal _refreshSignal;
+    private readonly IUiDispatcher _uiDispatcher;
     private readonly IDeviceActions? _deviceActions;
     private readonly Func<DateTime> _utcNow;
 
@@ -36,24 +38,25 @@ public sealed partial class ModerationPageModel : BasePageModel
 
     public ModerationPageModel(
         IAdminGateway adminGateway,
-        ISessionStore sessionStore,
         IAppSession appSession,
         INavigationService navigation,
         IModerationRefreshSignal refreshSignal,
+        IUiDispatcher uiDispatcher,
         Func<DateTime>? utcNow = null,
         IDeviceActions? deviceActions = null)
     {
         ArgumentNullException.ThrowIfNull(adminGateway);
-        // Fail fast on a misconfigured DI graph; the gateway itself owns token attachment (ADR-003).
-        ArgumentNullException.ThrowIfNull(sessionStore);
         ArgumentNullException.ThrowIfNull(appSession);
         ArgumentNullException.ThrowIfNull(navigation);
         ArgumentNullException.ThrowIfNull(refreshSignal);
+        // IAppSession raises on the thread pool, so the session handler needs the UI thread marshaler.
+        ArgumentNullException.ThrowIfNull(uiDispatcher);
 
         _adminGateway = adminGateway;
         _appSession = appSession;
         _navigation = navigation;
         _refreshSignal = refreshSignal;
+        _uiDispatcher = uiDispatcher;
         _utcNow = utcNow ?? (static () => DateTime.UtcNow);
         _deviceActions = deviceActions;
 
@@ -737,7 +740,8 @@ public sealed partial class ModerationPageModel : BasePageModel
     {
         if (!NavigationPolicy.CanAccess(_appSession.CurrentRole, AppRoutes.Moderation))
         {
-            ClearAllAdminData();
+            // IAppSession can raise on the thread pool (session expiry), so the clear is marshaled to the UI thread.
+            _uiDispatcher.Post(ClearAllAdminData);
         }
     }
 

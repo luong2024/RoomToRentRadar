@@ -9,6 +9,7 @@ using RoomToRentRadar.Ports.Contracts.Responses.Admin;
 using RoomToRentRadar.Ports.Contracts.Responses.Auth;
 using RoomToRentRadar.Ports.Contracts.Responses.Reports;
 using RoomToRentRadar.Resources.Strings;
+using RoomToRentRadar.Services.Chat.Core;
 using RoomToRentRadar.Services.Device.Core;
 using RoomToRentRadar.Services.Moderation.Core;
 using RoomToRentRadar.Services.Navigation.Core;
@@ -25,11 +26,11 @@ public class ModerationPageModelTests
     private static readonly DateTime FixedNowUtc = new(2026, 12, 3, 12, 0, 0, DateTimeKind.Utc);
 
     private IAdminGateway _adminGateway = null!;
-    private ISessionStore _sessionStore = null!;
     private IAppSession _appSession = null!;
     private INavigationService _navigation = null!;
     private IDeviceActions _deviceActions = null!;
     private IModerationRefreshSignal _refreshSignal = null!;
+    private RecordingUiDispatcher _uiDispatcher = null!;
     private ModerationPageModel _sut = null!;
 
     [SetUp]
@@ -38,14 +39,13 @@ public class ModerationPageModelTests
         LocalizedStrings.Instance.SetCulture(new CultureInfo("en-US"));
 
         _adminGateway = Substitute.For<IAdminGateway>();
-        _sessionStore = Substitute.For<ISessionStore>();
         _appSession = Substitute.For<IAppSession>();
         _navigation = Substitute.For<INavigationService>();
         _deviceActions = Substitute.For<IDeviceActions>();
         _refreshSignal = new ModerationRefreshSignal();
+        _uiDispatcher = new RecordingUiDispatcher();
 
         _appSession.CurrentRole.Returns("Admin");
-        _sessionStore.HasValidTokenAsync(Arg.Any<CancellationToken>()).Returns(true);
         _deviceActions.DisplayAlertAsync(
                 Arg.Any<string>(),
                 Arg.Any<string>(),
@@ -60,10 +60,10 @@ public class ModerationPageModelTests
 
         _sut = new ModerationPageModel(
             _adminGateway,
-            _sessionStore,
             _appSession,
             _navigation,
             _refreshSignal,
+            _uiDispatcher,
             () => FixedNowUtc,
             _deviceActions);
     }
@@ -517,6 +517,9 @@ public class ModerationPageModelTests
         _appSession.CurrentRole.Returns("Student");
         _appSession.RoleChanged += Raise.Event();
 
+        // The clear is marshaled to the UI thread, so it only runs once the dispatcher drains.
+        _uiDispatcher.Drain();
+
         Assert.Multiple(() =>
         {
             Assert.That(_sut.LandlordQueue.Items, Is.Empty);
@@ -537,12 +540,48 @@ public class ModerationPageModelTests
     }
 
     [Test]
+    public async Task RoleChange_ToStudent_QueuesClearOnUiDispatcherUntilDrained()
+    {
+        await _sut.InitializeAsync();
+
+        _appSession.CurrentRole.Returns("Student");
+        _appSession.RoleChanged += Raise.Event();
+
+        // IAppSession may raise from the thread pool: the page model must not clear bound collections there.
+        Assert.Multiple(() =>
+        {
+            Assert.That(_uiDispatcher.PendingCount, Is.EqualTo(1));
+            Assert.That(_sut.LandlordQueue.Items, Has.Count.EqualTo(2));
+            Assert.That(_sut.ListingQueue.Items, Has.Count.EqualTo(2));
+            Assert.That(_sut.ChangeQueue.Items, Has.Count.EqualTo(1));
+            Assert.That(_sut.ReportQueue.Items, Has.Count.EqualTo(3));
+        });
+
+        _uiDispatcher.Drain();
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(_uiDispatcher.PendingCount, Is.Zero);
+            Assert.That(_sut.LandlordQueue.Items, Is.Empty);
+            Assert.That(_sut.ListingQueue.Items, Is.Empty);
+            Assert.That(_sut.ChangeQueue.Items, Is.Empty);
+            Assert.That(_sut.ReportQueue.Items, Is.Empty);
+            Assert.That(_sut.LandlordQueue.TotalCount, Is.Null);
+            Assert.That(_sut.ListingQueue.TotalCount, Is.Null);
+            Assert.That(_sut.ChangeQueue.TotalCount, Is.Null);
+            Assert.That(_sut.ReportQueue.TotalCount, Is.Null);
+        });
+    }
+
+    [Test]
     public async Task SessionEnded_ClearsAllAdminData()
     {
         await _sut.InitializeAsync();
 
         _appSession.CurrentRole.Returns((string?)null);
         _appSession.SessionEnded += Raise.Event();
+
+        _uiDispatcher.Drain();
 
         Assert.That(_sut.LandlordQueue.Items, Is.Empty);
         Assert.That(_sut.ReportQueue.Items, Is.Empty);
@@ -614,10 +653,10 @@ public class ModerationPageModelTests
     {
         var sut = new ModerationPageModel(
             _adminGateway,
-            _sessionStore,
             _appSession,
             _navigation,
             _refreshSignal,
+            _uiDispatcher,
             () => FixedNowUtc);
         await sut.InitializeAsync();
         var item = sut.LandlordQueue.Items.Single(landlord => landlord.HasPhone);
@@ -785,4 +824,24 @@ public class ModerationPageModelTests
         null,
         true,
         FixedNowUtc.AddDays(-3));
+
+    /// <summary>Captures posted actions so tests control when the "UI thread" runs them.</summary>
+    private sealed class RecordingUiDispatcher : IUiDispatcher
+    {
+        private readonly List<Action> _pending = [];
+
+        public int PendingCount => _pending.Count;
+
+        public void Post(Action action) => _pending.Add(action);
+
+        public void Drain()
+        {
+            var actions = _pending.ToArray();
+            _pending.Clear();
+            foreach (var action in actions)
+            {
+                action();
+            }
+        }
+    }
 }
