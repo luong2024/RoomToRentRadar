@@ -313,7 +313,7 @@ IX `(SavedSearchId, LocalDate, WasPushed)`.
 | Type | TEXT | NN | `NewListingMatch`·`ListingApproved`·`ListingRejected`·`ListingSuspended`·`LandlordApproved`·`LandlordRejected`·`ReportResolved`·`NewMessage` |
 | Title | TEXT | NN | rendered in the recipient's `PreferredLanguage` at creation (BR-I18N-04) |
 | Body | TEXT | NN | |
-| TargetType | TEXT | | `Room`·`Conversation`·`SavedSearch` |
+| TargetType | TEXT | | `Room`·`Conversation`·`SavedSearch`·`Report` |
 | TargetId | TEXT | | deep-link target |
 | IsRead | INTEGER | NN | |
 | CreatedAtUtc | TEXT | NN | |
@@ -324,9 +324,11 @@ IX `(UserId, CreatedAtUtc DESC)`. Retention 90 days.
 | Column | Type | Constraints | Notes |
 |---|---|---|---|
 | Id | TEXT | PK | |
-| RoomId | TEXT | FK→Rooms, NN | |
+| TargetType | TEXT | NN, DEFAULT `'Listing'` | `Listing`·`User` (migration 0015, US18) |
+| RoomId | TEXT | FK→Rooms, NULL | NN when `TargetType = 'Listing'`; NULL when `User` |
+| TargetUserId | TEXT | FK→Users, NULL | NN when `TargetType = 'User'`; NULL when `Listing` |
 | ReporterUserId | TEXT | FK→Users, NN | |
-| Reason | TEXT | NN | `Scam`·`IncorrectInformation`·`AlreadyRented`·`Duplicate`·`InappropriateContent`·`Other` |
+| Reason | TEXT | NN | `Scam`·`IncorrectInformation`·`AlreadyRented`·`Duplicate`·`InappropriateContent`·`Other`·`Harassment`·`Spam`·`FakeProfile` (target-scoped whitelist, BR-RPT-01) |
 | Note | TEXT | | ≤ 500; required for `Other` |
 | Status | TEXT | NN | `Open`·`Dismissed`·`ActionTaken` |
 | ResolvedByUserId | TEXT | FK→Users | |
@@ -335,7 +337,7 @@ IX `(UserId, CreatedAtUtc DESC)`. Retention 90 days.
 | ResolvedAtUtc | TEXT | | |
 | Version | INTEGER | NN | |
 
-Partial UQ `(RoomId, ReporterUserId) WHERE Status = 'Open'` (BR-RPT-02). IX `(Status, CreatedAtUtc)`.
+CHECK `(TargetType = 'Listing' AND RoomId IS NOT NULL AND TargetUserId IS NULL) OR (TargetType = 'User' AND TargetUserId IS NOT NULL AND RoomId IS NULL)`. Partial UQ `(RoomId, ReporterUserId) WHERE Status = 'Open' AND TargetType = 'Listing'` and partial UQ `(TargetUserId, ReporterUserId) WHERE Status = 'Open' AND TargetType = 'User'` (BR-RPT-02). IX `(Status, CreatedAtUtc)`, `(TargetType, Status, CreatedAtUtc)`, `(RoomId, Status, Reason)`, `(TargetUserId, Status, Reason)`, `(ReporterUserId, CreatedAtUtc DESC, Id DESC)`.
 
 ### 4.15 `TravelTimeEstimates` (cache)
 | Column | Type | Constraints | Notes |
@@ -444,6 +446,7 @@ Preferences (`Preferences` API, not SQLite): `SelectedCampusId` (guest), `AppLan
 | 0012 | `0012_users_terms_acceptance.sql` | `Users.TermsAcceptedAtUtc`, `Users.TermsVersion` | T13.7 | — |
 | 0013 | `0013_admin_user_management.sql` | `Users.LandlordVerificationStatus`, `LandlordRejectionReason`, `IsLockedByAdmin`, `AdminLockReason`, `AdminLockedAtUtc` + `IX_Users_LandlordVerificationStatus` | T19.1 | — |
 | 0014 | `0014_listing_reports.sql` | `ListingReports` | T12.1 | Thien |
+| 0015 | `0015_user_reports.sql` | Extend `ListingReports` for `TargetType` (`Listing`/`User`), nullable `RoomId`, `TargetUserId`, CHECK + indexes | T18.1 | Thien |
 
 Rules:
 

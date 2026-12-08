@@ -218,11 +218,14 @@ To-be: register as Landlord (phone required) → Admin approves the landlord →
 ### 7.11 Reports & moderation (`BR-RPT`)
 | ID | Rule |
 |---|---|
-| BR-RPT-01 | Reasons (whitelist): `Scam`, `IncorrectInformation`, `AlreadyRented`, `Duplicate`, `InappropriateContent`, `Other`. Note optional (≤ 500), **required** for `Other` (US12 AC2). |
-| BR-RPT-02 | Signed-in users only; one `Open` report per (user, listing); max 10 reports per user per day. |
-| BR-RPT-03 | Report enters the moderation queue with status `Open`; reporter sees confirmation (US12 AC3). |
-| BR-RPT-04 | Admin resolution: `Dismissed` or `ActionTaken` (suspend listing, or notify landlord to fix). Resolution note required. |
-| BR-RPT-05 | 3 distinct open reports with reason `Scam` auto-flag the listing as high priority in the queue (not auto-suspend). |
+| BR-RPT-01 | Reasons (whitelist): Listing reports accept `Scam`, `IncorrectInformation`, `AlreadyRented`, `Duplicate`, `InappropriateContent`, `Other`; User reports accept `Scam`, `Harassment`, `Spam`, `FakeProfile`, `InappropriateContent`, `Other` (US12 AC2, US18 AC1). Note optional (≤ 500), **required** for `Other`. |
+| BR-RPT-02 | Signed-in users only; at most one `Open` report per `(user, listing)` or `(user, targetUser)` (`409 ALREADY_REPORTED`); shared max 10 reports per user per Vietnam calendar day (`UTC+7`) across both listing and user reports (`429 RATE_LIMITED`). |
+| BR-RPT-03 | Report enters the moderation queue with status `Open`; reporter sees confirmation (US12 AC3, US18 AC1). |
+| BR-RPT-04 | Admin resolution: `Dismissed` or `ActionTaken` (suspend listing for Listing reports, or notify landlord to fix). Resolution note required (1–500 chars). |
+| BR-RPT-05 | 3 distinct open reports with reason `Scam` against the same listing or the same user auto-flag those open reports as high priority in the queue (not auto-suspend / not auto-lock). |
+| BR-RPT-06 | User reporting (US18 AC1–AC2): any signed-in user may report an existing `Student` or `Landlord` (`404 NOT_FOUND` if missing). Self-reporting (`targetUserId == reporterUserId`) and reporting `Admin` accounts are rejected (`400 VALIDATION_FAILED`). |
+| BR-RPT-07 | My Reports history (US18 AC3): `GET /api/me/reports` returns only reports submitted by the authenticated user (anti-IDOR), newest first (`CreatedAtUtc DESC, Id DESC`), with optional `status` and `targetType` filters, target summary (`Room.Title` or `User.FullName`), and Admin `resolutionNote` when resolved (`null` while `Open`). |
+| BR-RPT-08 | Admin user-report resolution & reporter notification (US18 AC4, UC-42): resolving a User report supports `ActionTaken` with optional `lockUser = true` (locks the target user via `User.LockByAdmin` and revokes refresh tokens atomically in the same transaction; idempotent if already admin-locked; cross-flags `suspendListing` on User report, `lockUser` on Listing report, or either flag on `Dismissed` → `400 VALIDATION_FAILED`). On every resolution (Listing or User), the reporter receives a localized `ReportResolved` in-app + push notification (`BR-I18N-04`) with `targetType = Report` and `targetId = reportId`; for `ActionTaken && !lockUser` on a User report, the reported user receives a localized warning notification (`ReportResolved`, `targetType = null`). |
 
 ### 7.12 Contact & chat (`BR-CNT`, `BR-CHT`)
 | ID | Rule |

@@ -153,6 +153,18 @@ Each UC: **Actor · Story/AC · Preconditions · Main flow · Alternatives (A) �
 - **A1:** Guest → sign-in prompt. **E1:** already reported (open) → `409` "You have already reported this listing". **E2:** `Other` without note → inline error. **E3:** daily limit → `429`.
 - **Rules:** BR-RPT-01..03, -05.
 
+#### UC-19 Report a user (US18)
+- **Actor:** Signed-in user (Student / Landlord / Admin) · **Story:** US18 AC1–AC2
+- **Main:** 1) From listing detail (landlord) or chat (other participant), user opens Report User form, selects a user-scoped reason (`Scam`, `Harassment`, `Spam`, `FakeProfile`, `InappropriateContent`, `Other`) and optional note (required for `Other`). 2) `reportUser` (`POST /api/users/{userId}/reports`) → `201 ReportCreatedDto`.
+- **E1:** target user missing → `404`. **E2:** self-report, target is `Admin`, invalid reason for User, or `Other` without note → `400`. **E3:** already has an `Open` report against the same user → `409 ALREADY_REPORTED`. **E4:** shared daily limit (10/day UTC+7) exceeded → `429 RATE_LIMITED`.
+- **Rules:** BR-RPT-01..03, -05, -06.
+
+#### UC-26 View my submitted reports (US18)
+- **Actor:** Signed-in user · **Story:** US18 AC3
+- **Main:** 1) User opens *Account → My Reports* (`listMyReports`, `GET /api/me/reports`, optional `status` and `targetType` filters). 2) Sees paginated history (newest first) showing target summary, type (`Listing`/`User`), reason, submitted date, current status (`Open`/`Dismissed`/`ActionTaken`), and Admin resolution note when resolved.
+- **E1:** invalid filter or page params → `400`. **E2:** unauthenticated → `401`.
+- **Rules:** BR-RPT-07.
+
 #### UC-16 Call / Zalo the landlord
 - **Actor:** Student · **Story:** US02 AC4, US11 AC2
 - **Main:** 1) Tap *Call* or *Zalo* on contact bar. 2) First time for this listing → house-rules summary sheet → *Continue*. 3) App opens dialer (`tel:`) or `https://zalo.me/<phone>`.
@@ -255,7 +267,7 @@ Each UC: **Actor · Story/AC · Preconditions · Main flow · Alternatives (A) �
 - **Retired:** pre-publish listing approval queue (*Listings* / *Changes* and *SCR-ADM-02*) is removed from `SCR-ADM-01`. Verified landlords publish listings directly; post-publish moderation is handled via **UC-42 Resolve report** (*SCR-ADM-01 › Reports* → *SCR-ADM-03*).
 
 #### UC-42 Resolve report
-- **Main:** *Reports* queue (`listReports?status=Open`, high-priority first, BR-RPT-05) → SCR-ADM-03 shows listing + all reports → *Dismiss* or *Take action* (optionally suspend listing) with note → `resolveReport`. Reporter gets inbox notification.
+- **Main:** *Reports* queue (`listReports?status=Open&targetType=...`, high-priority first, BR-RPT-05) → SCR-ADM-03 shows target summary (listing or user) + reports → *Dismiss* or *Take action* (optionally `suspendListing` for Listing reports or `lockUser` for User reports) with required note → `resolveReport`. Reporter always receives a localized `ReportResolved` inbox + push notification (`targetType = Report`, `targetId = reportId`, BR-RPT-08).
 
 #### UC-44 Query audit logs
 - **Main:** API only (`getAuditLogs`) through Scalar/HTTP client — no mobile screen in MVP. **Rules:** BR-AUD-02.
@@ -282,4 +294,5 @@ Each UC: **Actor · Story/AC · Preconditions · Main flow · Alternatives (A) �
 | — (ops) | — | — | `getHealth` |
 | US14 | UC-17 | SCR-CHAT-01, SCR-CHAT-02 | `startConversation`, `listMyConversations`, `getConversation`, `getConversationMessages`, `sendMessage`, `markConversationRead`, hub `/hubs/chat` |
 | US15 | UC-25 | SCR-ACC-01, SCR-ACC-03 | `updateMyProfile`, `getCurrentUser` |
+| US18 | UC-19, UC-26, UC-42 | SCR-ROOM-04, SCR-ACC-04 (planned T18.2), SCR-ADM-03 | `reportUser`, `listMyReports`, `listReports`, `resolveReport` |
 | US19 | UC-40, UC-45 | SCR-ADM-01 | `listPendingLandlords`, `approveLandlordAdmin`, `rejectLandlord`, `listAdminUsers`, `getAdminUser`, `lockUser`, `unlockUser` |
