@@ -1,4 +1,5 @@
 using System.Diagnostics;
+using System.Text.Json;
 using Microsoft.Extensions.DependencyInjection;
 using RoomToRentRadar.Domain.Entities;
 using RoomToRentRadar.Ports.Outbound.ExternalServices;
@@ -138,7 +139,7 @@ public sealed class SecurityAuditLoggerAdapter : ISecurityAuditLoggerPort
             action: "LANDLORD_APPROVED",
             entityType: "User",
             entityId: landlordUserId,
-            detailsJson: $"{{\"adminUserId\":\"{adminUserId}\",\"landlordUserId\":\"{landlordUserId}\"}}",
+            detailsJson: JsonSerializer.Serialize(new { adminUserId, landlordUserId }),
             isSuccess: true));
     }
 

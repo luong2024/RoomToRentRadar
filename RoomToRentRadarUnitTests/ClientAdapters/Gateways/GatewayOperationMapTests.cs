@@ -41,7 +41,14 @@ public class GatewayOperationMapTests
         "listRoomReviews",
         "createRoomReview",
         "updateRoomReview",
-        "deleteRoomReview"
+        "deleteRoomReview",
+        // T19.1 backend-only until T19.2 wires the MAUI admin landlord/user gateway & UI.
+        "approveLandlordAdmin",
+        "rejectLandlord",
+        "listAdminUsers",
+        "getAdminUser",
+        "lockUser",
+        "unlockUser"
     ];
 
     // Per-interface method counts from the operationId -> gateway table in PLAN §5.3 + T05.4 IDirectionsGateway.
@@ -141,7 +148,9 @@ public class GatewayOperationMapTests
     [Test]
     public void OperationsRequiringIfMatch_TakeLongExpectedVersion()
     {
-        var expected = OpenApiSpec.OperationsRequiring("#/components/parameters/IfMatch");
+        var expected = OpenApiSpec.OperationsRequiring("#/components/parameters/IfMatch")
+            .Where(id => !ExcludedOperationIds.Contains(id))
+            .ToArray();
         var actual = GatewayMethods
             .Where(m => m.GetParameters().Any(p => p.Name == "expectedVersion" && p.ParameterType == typeof(long)))
             .Select(m => m.GetCustomAttribute<ApiOperationAttribute>()?.OperationId)

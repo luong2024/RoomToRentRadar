@@ -32,7 +32,7 @@ public class SqliteMigratorTests
         "IX_Rooms_Status_PublishedAtUtc", "IX_Rooms_Status_Rent",
         "IX_SavedSearchAlertLogs_DailyCap", "IX_SavedSearches_AlertState",
         "IX_TravelTimeEstimates_ComputedAtUtc",
-        "IX_UserRefreshTokens_UserId", "IX_Users_NormalizedEmail", "IX_Users_SsoSubjectId"
+        "IX_UserRefreshTokens_UserId", "IX_Users_LandlordVerificationStatus", "IX_Users_NormalizedEmail", "IX_Users_SsoSubjectId"
     ];
 
     private static readonly string[] RoomColumnNames =
@@ -63,9 +63,14 @@ public class SqliteMigratorTests
 
         Assert.Multiple(() =>
         {
-            Assert.That(applied, Is.EqualTo(new[] { 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12 }));
+            Assert.That(applied, Is.EqualTo(new[] { 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13 }));
             Assert.That(ReadColumns(connection, "Users"), Does.Contain("TermsAcceptedAtUtc"));
             Assert.That(ReadColumns(connection, "Users"), Does.Contain("TermsVersion"));
+            Assert.That(ReadColumns(connection, "Users"), Does.Contain("LandlordVerificationStatus"));
+            Assert.That(ReadColumns(connection, "Users"), Does.Contain("LandlordRejectionReason"));
+            Assert.That(ReadColumns(connection, "Users"), Does.Contain("IsLockedByAdmin"));
+            Assert.That(ReadColumns(connection, "Users"), Does.Contain("AdminLockReason"));
+            Assert.That(ReadColumns(connection, "Users"), Does.Contain("AdminLockedAtUtc"));
             Assert.That(ReadNames(connection, "table"), Is.EquivalentTo(BaselineTableNames));
             Assert.That(ReadNames(connection, "index"), Is.EquivalentTo(BaselineIndexNames));
             Assert.That(ReadScalarLong(connection, "SELECT COUNT(1) FROM pragma_foreign_key_check;"), Is.Zero,
@@ -275,7 +280,7 @@ public class SqliteMigratorTests
 
         Assert.Multiple(() =>
         {
-            Assert.That(applied, Is.EqualTo(new[] { 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12 }));
+            Assert.That(applied, Is.EqualTo(new[] { 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13 }));
             Assert.That(ReadScalarLong(connection, "SELECT COUNT(1) FROM Users WHERE Id = 'user-old' AND TermsAcceptedAtUtc IS NULL AND TermsVersion IS NULL;"), Is.EqualTo(1));
             Assert.That(ReadScalarLong(connection, "SELECT COUNT(1) FROM Users;"), Is.EqualTo(1));
             Assert.That(ReadScalarLong(connection, "SELECT COUNT(1) FROM UserRefreshTokens;"), Is.EqualTo(1));
@@ -406,6 +411,34 @@ public class SqliteMigratorTests
         Assert.Throws<InvalidOperationException>(() => SqliteMigrator.Migrate(connection, scripts));
 
         Assert.That(ReadScalarLong(connection, "PRAGMA foreign_keys;"), Is.EqualTo(1));
+    }
+
+    [Test]
+    public void Migrate_Version12To13_BackfillsLandlordVerificationStatusAndDefaultsLockColumns()
+    {
+        using var connection = OpenMemoryConnection();
+        var upTo12 = SqliteMigrator.LoadEmbedded().Where(s => s.Version <= 12).ToList();
+        SqliteMigrator.Migrate(connection, upTo12);
+        InsertIctuCampus(connection);
+
+        Execute(connection, """
+            INSERT INTO Users (Id, Email, NormalizedEmail, FullName, Role, AuthProvider, PhoneNumber, IsVerified, FailedLoginCount, SelectedCampusId, PreferredLanguage, CreatedAtUtc, UpdatedAtUtc, Version)
+            VALUES
+                ('ll-pending', 'pending@example.com', 'pending@example.com', 'Pending Landlord', 'Landlord', 'Local', '0912345678', 0, 0, 'ICTU', 'en', '2026-11-15T08:00:00.0000000Z', '2026-11-15T08:00:00.0000000Z', 1),
+                ('ll-approved', 'approved@example.com', 'approved@example.com', 'Approved Landlord', 'Landlord', 'Local', '0987654321', 1, 0, 'ICTU', 'en', '2026-11-15T08:00:00.0000000Z', '2026-11-15T08:00:00.0000000Z', 1),
+                ('st-1', 'student@ictu.edu.vn', 'student@ictu.edu.vn', 'Student One', 'Student', 'Local', NULL, 1, 0, 'ICTU', 'en', '2026-11-15T08:00:00.0000000Z', '2026-11-15T08:00:00.0000000Z', 1);
+            """);
+
+        var applied = SqliteMigrator.Migrate(connection);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(applied, Is.EqualTo(new[] { 13 }));
+            Assert.That(ReadScalarText(connection, "SELECT LandlordVerificationStatus FROM Users WHERE Id = 'll-pending';"), Is.EqualTo("Pending"));
+            Assert.That(ReadScalarText(connection, "SELECT LandlordVerificationStatus FROM Users WHERE Id = 'll-approved';"), Is.EqualTo("Approved"));
+            Assert.That(ReadScalarLong(connection, "SELECT COUNT(1) FROM Users WHERE Id = 'st-1' AND LandlordVerificationStatus IS NULL;"), Is.EqualTo(1));
+            Assert.That(ReadScalarLong(connection, "SELECT COUNT(1) FROM Users WHERE IsLockedByAdmin = 0 AND AdminLockReason IS NULL AND AdminLockedAtUtc IS NULL;"), Is.EqualTo(3));
+        });
     }
 
     private static SqliteConnection OpenMemoryConnection()

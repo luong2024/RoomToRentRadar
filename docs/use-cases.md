@@ -241,9 +241,15 @@ Each UC: **Actor · Story/AC · Preconditions · Main flow · Alternatives (A) �
 
 ### 3.5 Admin (supporting US08, US12, US13)
 
-#### UC-40 Approve landlord
-- **Main:** SCR-ADM-01 › *Landlords* lists pending landlords (`listPendingLandlords`); Admin calls the phone to verify, taps *Approve* → `approveLandlord` → landlord gets push/inbox "Your account has been verified". New tokens carry `is_verified = true` after refresh.
-- **E1:** user not a landlord → `400`.
+#### UC-40 Approve or reject landlord (US13, US19)
+- **Main:** SCR-ADM-01 › *Landlords* lists pending landlords (`listPendingLandlords`, oldest first); Admin calls the phone to verify, taps *Approve* (`approveLandlordAdmin` with `If-Match`) → `LandlordVerificationStatus = Approved`, `IsVerified = true`, audit log `LANDLORD_APPROVED`, landlord gets push/inbox "Your account has been verified" (`LandlordApproved`). New tokens carry `is_verified = true` after refresh.
+- **A1 (Reject):** Admin taps *Reject* with required reason (`rejectLandlord` with `If-Match`) → `LandlordVerificationStatus = Rejected`, `IsVerified = false`, `LandlordRejectionReason` saved, audit log `LANDLORD_REJECTED`, landlord gets push/inbox (`LandlordRejected`).
+- **E1:** user not a landlord → `400`. **E2:** landlord already approved/rejected → `409`. **E3:** missing/stale `If-Match` → `428`/`412`. **Rules:** BR-AUTH-03, BR-ADM-01, BR-ADM-04.
+
+#### UC-45 Manage user accounts (US19)
+- **Main:** SCR-ADM-01 › *Users* lists users (`listAdminUsers` with optional `search`, `role`, `status`) → Admin opens user detail (`getAdminUser`, receives `ETag`) → taps *Lock* with required reason (`lockUser` with `If-Match`) → `IsLockedByAdmin = true`, all refresh tokens revoked, audit log `USER_LOCKED`.
+- **A1 (Unlock):** On a locked user, Admin taps *Unlock* (`unlockUser` with `If-Match`) → clears admin lock and auto-lockout (`FailedLoginCount = 0`, `LockoutEndUtc = null`), audit log `USER_UNLOCKED`.
+- **E1:** self-lock or target is `Admin` → `403`. **E2:** already locked (on lock) or not locked (on unlock) → `409`. **E3:** missing/stale `If-Match` → `428`/`412`. **Rules:** BR-ADM-02, BR-ADM-03, BR-ADM-04.
 
 #### UC-41 Moderate listing
 - **Main:** *Listings* queue (`listModerationRooms?queue=pending`) oldest first → SCR-ADM-02 shows all fields, photos, pin → Admin ticks verified safety features → *Approve* (`approveListing`) → `Available`, `VerifiedAtUtc` set (first time) → triggers UC-09. Or *Reject* with reason (`rejectListing`) → landlord notified.
@@ -277,3 +283,4 @@ Each UC: **Actor · Story/AC · Preconditions · Main flow · Alternatives (A) �
 | — (ops) | — | — | `getHealth` |
 | US14 | UC-17 | SCR-CHAT-01, SCR-CHAT-02 | `startConversation`, `listMyConversations`, `getConversation`, `getConversationMessages`, `sendMessage`, `markConversationRead`, hub `/hubs/chat` |
 | US15 | UC-25 | SCR-ACC-01, SCR-ACC-03 | `updateMyProfile`, `getCurrentUser` |
+| US19 | UC-40, UC-45 | SCR-ADM-01 | `listPendingLandlords`, `approveLandlordAdmin`, `rejectLandlord`, `listAdminUsers`, `getAdminUser`, `lockUser`, `unlockUser` |

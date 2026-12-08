@@ -88,6 +88,7 @@ public sealed class AuthController : ControllerBase
     [ProducesResponseType(typeof(AuthTokensDto), StatusCodes.Status200OK)]
     [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status400BadRequest)]
     [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status401Unauthorized)]
+    [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status403Forbidden)]
     public async Task<ActionResult<AuthTokensDto>> Refresh(
         [FromBody] RefreshTokenRequest request,
         CancellationToken ct)
@@ -123,9 +124,11 @@ public sealed class AuthController : ControllerBase
     [HttpPatch("admin/landlords/{userId}/approve")]
     [Authorize(Policy = AuthorizationPolicies.AdminPolicy)]
     [ProducesResponseType(typeof(UserProfileDto), StatusCodes.Status200OK)]
+    [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status400BadRequest)]
     [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status401Unauthorized)]
     [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status403Forbidden)]
     [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status404NotFound)]
+    [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status409Conflict)]
     public async Task<ActionResult<UserProfileDto>> ApproveLandlord(
         [FromRoute] string userId,
         CancellationToken ct)
