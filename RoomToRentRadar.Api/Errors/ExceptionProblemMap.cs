@@ -91,6 +91,14 @@ public static class ExceptionProblemMap
             UnsupportedMediaTypeException =>
                 new(StatusCodes.Status415UnsupportedMediaType, "Unsupported Media Type", ProblemCodes.UnsupportedMediaType),
 
+            // R20: BR-RPT-03 duplicate open report by same user for same room.
+            AlreadyReportedException =>
+                new(StatusCodes.Status409Conflict, "Conflict", ProblemCodes.AlreadyReported),
+
+            // R21: BR-RPT-02 daily report quota exceeded.
+            RateLimitExceededException =>
+                new(StatusCodes.Status429TooManyRequests, "Too Many Requests", ProblemCodes.RateLimited),
+
             _ => null
         };
     }
