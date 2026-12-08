@@ -54,6 +54,15 @@ public class UserAdminManagementTests
         Assert.Throws<InvalidStateTransitionException>(() => rejected.ApproveLandlord(FixedNow.AddMinutes(2)));
     }
 
+    // UC-40 E1, BR-ADM-01: non-landlord accounts cannot be approved as landlords.
+    [Test]
+    public void ApproveLandlord_NonLandlord_ThrowsDomainValidation()
+    {
+        var student = CreateStudent();
+
+        Assert.Throws<DomainValidationException>(() => student.ApproveLandlord(FixedNow));
+    }
+
     [Test]
     public void RejectLandlord_PendingLandlord_SetsRejectedWithTrimmedReason()
     {
@@ -143,6 +152,16 @@ public class UserAdminManagementTests
         Assert.Throws<InvalidStateTransitionException>(() => student.LockByAdmin("admin-1", "Second lock", FixedNow.AddMinutes(1)));
     }
 
+    // BR-ADM-02: lock reason is required and trimmed to 1-500 characters.
+    [Test]
+    public void LockByAdmin_BlankOrTooLongReason_ThrowsDomainValidation()
+    {
+        var student = CreateStudent();
+
+        Assert.Throws<DomainValidationException>(() => student.LockByAdmin("admin-1", "   ", FixedNow));
+        Assert.Throws<DomainValidationException>(() => student.LockByAdmin("admin-1", new string('a', 501), FixedNow));
+    }
+
     [Test]
     public void UnlockByAdmin_AdminLockedOrAutoLocked_ClearsBothAndResetsFailedAttempts()
     {
@@ -165,6 +184,30 @@ public class UserAdminManagementTests
             Assert.That(student.FailedLoginCount, Is.Zero);
             Assert.That(student.LockoutEndUtc, Is.Null);
             Assert.That(student.IsLockedOut(FixedNow.AddMinutes(3)), Is.False);
+        });
+    }
+
+    // BR-ADM-03: unlocking a purely auto-locked (BR-AUTH-05) account clears LockoutEndUtc and FailedLoginCount.
+    [Test]
+    public void UnlockByAdmin_AutoLockedOnly_ClearsLockoutAndResetsFailedAttempts()
+    {
+        var student = CreateStudent();
+        for (var i = 0; i < User.MaxFailedLoginAttempts; i++)
+        {
+            student.RecordLoginFailure(FixedNow);
+        }
+
+        Assert.That(student.IsLockedByAdmin, Is.False);
+        Assert.That(student.IsLockedOut(FixedNow.AddMinutes(1)), Is.True);
+
+        student.UnlockByAdmin(FixedNow.AddMinutes(2));
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(student.IsLockedByAdmin, Is.False);
+            Assert.That(student.FailedLoginCount, Is.Zero);
+            Assert.That(student.LockoutEndUtc, Is.Null);
+            Assert.That(student.IsLockedOut(FixedNow.AddMinutes(2)), Is.False);
         });
     }
 
