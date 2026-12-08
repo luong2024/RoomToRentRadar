@@ -126,6 +126,22 @@ internal static class AdminFormatting
             : local.ToString("dd MMM yyyy", culture);
     }
 
+    public static string FormatDateTime(DateTime utcDate)
+    {
+        var culture = CultureInfo.CurrentCulture;
+        var local = utcDate.Kind == DateTimeKind.Utc ? utcDate.ToLocalTime() : utcDate;
+        return culture.TwoLetterISOLanguageName.Equals("vi", StringComparison.OrdinalIgnoreCase)
+            ? local.ToString("dd/MM/yyyy HH:mm", culture)
+            : local.ToString("dd MMM yyyy HH:mm", culture);
+    }
+
+    public static string GetAuthProviderLabel(AuthProvider provider) => provider switch
+    {
+        AuthProvider.Local => AppResources.GetString("AdminUser_AuthProvider_Local"),
+        AuthProvider.Google => AppResources.GetString("AdminUser_AuthProvider_Google"),
+        _ => provider.ToString()
+    };
+
     public static string GetRoleLabel(UserRole role) => role switch
     {
         UserRole.Student => AppResources.GetString("AdminMod_Filter_Role_Student"),
@@ -390,12 +406,20 @@ public sealed partial class AdminModerationPageModel : BasePageModel
             await _adminGateway.ApproveLandlordAdminAsync(item.Id, item.Version);
             PendingLandlords.Remove(item);
             PendingLandlordsCount = Math.Max(0, PendingLandlordsCount - 1);
-            HasContent = PendingLandlords.Count > 0;
-            State = HasContent ? ViewState.Content : ViewState.Empty;
 
             if (RejectingLandlord?.Id == item.Id)
             {
                 CancelReject();
+            }
+
+            if (PendingLandlords.Count == 0 && PendingLandlordsCount > 0)
+            {
+                await LoadLandlordsPageAsync(page: 1, append: false, isRefresh: true);
+            }
+            else
+            {
+                HasContent = PendingLandlords.Count > 0;
+                State = HasContent ? ViewState.Content : ViewState.Empty;
             }
 
             SetFeedback(
@@ -472,9 +496,17 @@ public sealed partial class AdminModerationPageModel : BasePageModel
             await _adminGateway.RejectLandlordAsync(target.Id, new ReasonRequest(trimmed), target.Version);
             PendingLandlords.Remove(target);
             PendingLandlordsCount = Math.Max(0, PendingLandlordsCount - 1);
-            HasContent = PendingLandlords.Count > 0;
-            State = HasContent ? ViewState.Content : ViewState.Empty;
             CancelReject();
+
+            if (PendingLandlords.Count == 0 && PendingLandlordsCount > 0)
+            {
+                await LoadLandlordsPageAsync(page: 1, append: false, isRefresh: true);
+            }
+            else
+            {
+                HasContent = PendingLandlords.Count > 0;
+                State = HasContent ? ViewState.Content : ViewState.Empty;
+            }
 
             SetFeedback(
                 string.Format(CultureInfo.CurrentCulture, AppResources.GetString("AdminMod_RejectedSuccess"), target.FullName),

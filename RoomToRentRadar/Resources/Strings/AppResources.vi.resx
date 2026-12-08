@@ -3331,4 +3331,10 @@
   <data name="AdminUser_EmptyMessage" xml:space="preserve">
     <value>Không thể tải thông tin tài khoản này.</value>
   </data>
+  <data name="AdminUser_AuthProvider_Local" xml:space="preserve">
+    <value>Email &amp; mật khẩu</value>
+  </data>
+  <data name="AdminUser_AuthProvider_Google" xml:space="preserve">
+    <value>Google</value>
+  </data>
 </root>

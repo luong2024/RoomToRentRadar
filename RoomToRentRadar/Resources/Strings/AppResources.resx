@@ -3330,4 +3330,10 @@
   <data name="AdminUser_EmptyMessage" xml:space="preserve">
     <value>This user account could not be loaded.</value>
   </data>
+  <data name="AdminUser_AuthProvider_Local" xml:space="preserve">
+    <value>Email &amp; password</value>
+  </data>
+  <data name="AdminUser_AuthProvider_Google" xml:space="preserve">
+    <value>Google</value>
+  </data>
 </root>

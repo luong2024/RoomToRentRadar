@@ -16,8 +16,9 @@ using RoomToRentRadar.Ports.Contracts.Responses.Reports;
 namespace RoomToRentRadar.Client.Adapters.Http;
 
 /// <summary>
-/// Admin gateway: real moderation (T08.4) plus the T12.3 report stubs and T13.5 landlord stubs.
-/// Moderation mutations send a strong <c>If-Match: "&lt;expectedVersion&gt;"</c> header (ADR-012).
+/// Admin gateway: US19 landlord verification and user management (T19.2), listing moderation (T08.4),
+/// report resolution (T12.3), plus the legacy T13.5 <c>approveLandlord</c> stub.
+/// State-mutating endpoints send a strong <c>If-Match: "&lt;expectedVersion&gt;"</c> header (ADR-012).
 /// </summary>
 public sealed class HttpAdminGateway : IAdminGateway
 {

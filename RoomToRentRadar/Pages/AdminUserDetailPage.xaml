@@ -81,9 +81,15 @@
                     <Border IsVisible="{Binding HasFeedback}"
                             StrokeShape="RoundRectangle 10"
                             StrokeThickness="1"
-                            Stroke="{AppThemeBinding Light={StaticResource BorderSubtleLight}, Dark={StaticResource BorderSubtleDark}}"
+                            Stroke="{AppThemeBinding Light={StaticResource StatusSuccessLight}, Dark={StaticResource StatusSuccessDark}}"
                             BackgroundColor="{AppThemeBinding Light={StaticResource SurfaceCardLight}, Dark={StaticResource SurfaceCardDark}}"
                             Padding="12,10">
+                        <Border.Triggers>
+                            <DataTrigger TargetType="Border" Binding="{Binding IsFeedbackError}" Value="True">
+                                <Setter Property="Stroke" Value="{AppThemeBinding Light={StaticResource StatusDangerLight}, Dark={StaticResource StatusDangerDark}}" />
+                                <Setter Property="BackgroundColor" Value="{AppThemeBinding Light={StaticResource StatusDangerSubtleLight}, Dark={StaticResource StatusDangerSubtleDark}}" />
+                            </DataTrigger>
+                        </Border.Triggers>
                         <Label Text="{Binding FeedbackMessage}"
                                FontSize="13"
                                LineBreakMode="WordWrap"
@@ -264,7 +270,7 @@
                                         HeightRequest="48"
                                         CornerRadius="10"
                                         BackgroundColor="{AppThemeBinding Light={StaticResource StatusDangerLight}, Dark={StaticResource StatusDangerDark}}"
-                                        TextColor="{StaticResource White}" />
+                                        TextColor="{AppThemeBinding Light={StaticResource TextInverseLight}, Dark={StaticResource TextInverseDark}}" />
                             </VerticalStackLayout>
                         </VerticalStackLayout>
                     </Border>
@@ -332,7 +338,7 @@
                                         CornerRadius="10"
                                         FontFamily="OpenSansSemibold"
                                         BackgroundColor="{AppThemeBinding Light={StaticResource StatusDangerLight}, Dark={StaticResource StatusDangerDark}}"
-                                        TextColor="{StaticResource White}" />
+                                        TextColor="{AppThemeBinding Light={StaticResource TextInverseLight}, Dark={StaticResource TextInverseDark}}" />
                             </VerticalStackLayout>
 
                             <!-- Unlock button for locked accounts -->

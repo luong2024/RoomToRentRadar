@@ -394,7 +394,7 @@ public sealed partial class AdminUserDetailPageModel : BasePageModel
             detail.Role,
             detail.LandlordVerificationStatus,
             detail.IsVerified);
-        AuthProviderLabel = detail.AuthProvider.ToString();
+        AuthProviderLabel = AdminFormatting.GetAuthProviderLabel(detail.AuthProvider);
         CreatedAtText = AdminFormatting.FormatDate(detail.CreatedAtUtc);
 
         IsLandlord = detail.Role == UserRole.Landlord;
@@ -420,7 +420,7 @@ public sealed partial class AdminUserDetailPageModel : BasePageModel
             ? string.Format(
                 CultureInfo.CurrentCulture,
                 AppResources.GetString("AdminUser_Label_AutoLockout"),
-                AdminFormatting.FormatDate(detail.LockoutEndUtc.Value))
+                AdminFormatting.FormatDateTime(detail.LockoutEndUtc.Value))
             : string.Empty;
     }
 
