@@ -1,0 +1,242 @@
+<?xml version="1.0" encoding="utf-8" ?>
+<ContentView xmlns="http://schemas.microsoft.com/dotnet/2021/maui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2009/xaml"
+             xmlns:vm="clr-namespace:RoomToRentRadar.PageModels"
+             xmlns:panels="clr-namespace:RoomToRentRadar.Pages.Controls.MapPanels"
+             xmlns:fonts="clr-namespace:Fonts"
+             xmlns:loc="clr-namespace:RoomToRentRadar.Resources.Strings"
+             x:Class="RoomToRentRadar.Pages.Controls.RoomDetail.ReviewEditorSheetControl"
+             x:DataType="vm:RoomDetailPageModel">
+
+    <Grid>
+        <!-- Scrim -->
+        <BoxView BackgroundColor="{StaticResource Scrim}">
+            <BoxView.GestureRecognizers>
+                <TapGestureRecognizer Command="{Binding CloseReviewSheetCommand}" />
+            </BoxView.GestureRecognizers>
+        </BoxView>
+
+        <!-- Bottom Sheet -->
+        <Border x:Name="Sheet"
+                VerticalOptions="End"
+                HorizontalOptions="Fill"
+                MaximumWidthRequest="640"
+                Padding="22,0,22,26"
+                StrokeThickness="0"
+                Shadow="{StaticResource Elevation2Shadow}"
+                BackgroundColor="{AppThemeBinding Light={StaticResource SurfaceCardLight}, Dark={StaticResource SurfaceCardDark}}">
+            <Border.StrokeShape>
+                <RoundRectangle CornerRadius="16,16,0,0" />
+            </Border.StrokeShape>
+            <Border.GestureRecognizers>
+                <TapGestureRecognizer />
+            </Border.GestureRecognizers>
+
+            <VerticalStackLayout Spacing="14">
+                <panels:SheetDragView Target="{x:Reference Sheet}"
+                                      DownCommand="{Binding CloseReviewSheetCommand}">
+                    <VerticalStackLayout Spacing="4">
+                        <panels:SheetHandle Command="{Binding CloseReviewSheetCommand}"
+                                            Description="{loc:LocalizedStrings RoomDetail_Reviews_CancelButton}" />
+                        <Label Text="{Binding ReviewSheetTitle}"
+                               FontFamily="{StaticResource FontFamilySemibold}"
+                               FontSize="{StaticResource FontSizeH2}"
+                               FontAttributes="Bold"
+                               TextColor="{AppThemeBinding Light={StaticResource TextPrimaryLight}, Dark={StaticResource TextPrimaryDark}}" />
+                    </VerticalStackLayout>
+                </panels:SheetDragView>
+
+                <!-- 1-5 Star Selector (>= 48x48dp touch targets) -->
+                <VerticalStackLayout Spacing="6">
+                    <Label Text="{loc:LocalizedStrings RoomDetail_Reviews_SelectStarsLabel}"
+                           FontFamily="{StaticResource FontFamilySemibold}"
+                           FontSize="{StaticResource FontSizeBodyMedium}"
+                           TextColor="{AppThemeBinding Light={StaticResource TextSecondaryLight}, Dark={StaticResource TextSecondaryDark}}" />
+                    <HorizontalStackLayout Spacing="6">
+                        <Border WidthRequest="48"
+                                HeightRequest="48"
+                                StrokeThickness="1"
+                                StrokeShape="RoundRectangle 10"
+                                Stroke="{AppThemeBinding Light={StaticResource BorderSubtleLight}, Dark={StaticResource BorderSubtleDark}}"
+                                BackgroundColor="{AppThemeBinding Light={StaticResource SurfaceSubtleLight}, Dark={StaticResource SurfaceSubtleDark}}">
+                            <Border.GestureRecognizers>
+                                <TapGestureRecognizer Command="{Binding SelectReviewStarCommand}" CommandParameter="1" />
+                            </Border.GestureRecognizers>
+                            <Label Text="{x:Static fonts:FluentUI.star_24_regular}"
+                                   FontFamily="{x:Static fonts:FluentUI.FontFamily}"
+                                   FontSize="24"
+                                   HorizontalOptions="Center"
+                                   VerticalOptions="Center"
+                                   TextColor="{AppThemeBinding Light={StaticResource TextMutedLight}, Dark={StaticResource TextMutedDark}}">
+                                <Label.Triggers>
+                                    <DataTrigger TargetType="Label" Binding="{Binding IsStar1Selected}" Value="True">
+                                        <Setter Property="TextColor" Value="{AppThemeBinding Light={StaticResource StatusWarningLight}, Dark={StaticResource StatusWarningDark}}" />
+                                    </DataTrigger>
+                                </Label.Triggers>
+                            </Label>
+                        </Border>
+
+                        <Border WidthRequest="48"
+                                HeightRequest="48"
+                                StrokeThickness="1"
+                                StrokeShape="RoundRectangle 10"
+                                Stroke="{AppThemeBinding Light={StaticResource BorderSubtleLight}, Dark={StaticResource BorderSubtleDark}}"
+                                BackgroundColor="{AppThemeBinding Light={StaticResource SurfaceSubtleLight}, Dark={StaticResource SurfaceSubtleDark}}">
+                            <Border.GestureRecognizers>
+                                <TapGestureRecognizer Command="{Binding SelectReviewStarCommand}" CommandParameter="2" />
+                            </Border.GestureRecognizers>
+                            <Label Text="{x:Static fonts:FluentUI.star_24_regular}"
+                                   FontFamily="{x:Static fonts:FluentUI.FontFamily}"
+                                   FontSize="24"
+                                   HorizontalOptions="Center"
+                                   VerticalOptions="Center"
+                                   TextColor="{AppThemeBinding Light={StaticResource TextMutedLight}, Dark={StaticResource TextMutedDark}}">
+                                <Label.Triggers>
+                                    <DataTrigger TargetType="Label" Binding="{Binding IsStar2Selected}" Value="True">
+                                        <Setter Property="TextColor" Value="{AppThemeBinding Light={StaticResource StatusWarningLight}, Dark={StaticResource StatusWarningDark}}" />
+                                    </DataTrigger>
+                                </Label.Triggers>
+                            </Label>
+                        </Border>
+
+                        <Border WidthRequest="48"
+                                HeightRequest="48"
+                                StrokeThickness="1"
+                                StrokeShape="RoundRectangle 10"
+                                Stroke="{AppThemeBinding Light={StaticResource BorderSubtleLight}, Dark={StaticResource BorderSubtleDark}}"
+                                BackgroundColor="{AppThemeBinding Light={StaticResource SurfaceSubtleLight}, Dark={StaticResource SurfaceSubtleDark}}">
+                            <Border.GestureRecognizers>
+                                <TapGestureRecognizer Command="{Binding SelectReviewStarCommand}" CommandParameter="3" />
+                            </Border.GestureRecognizers>
+                            <Label Text="{x:Static fonts:FluentUI.star_24_regular}"
+                                   FontFamily="{x:Static fonts:FluentUI.FontFamily}"
+                                   FontSize="24"
+                                   HorizontalOptions="Center"
+                                   VerticalOptions="Center"
+                                   TextColor="{AppThemeBinding Light={StaticResource TextMutedLight}, Dark={StaticResource TextMutedDark}}">
+                                <Label.Triggers>
+                                    <DataTrigger TargetType="Label" Binding="{Binding IsStar3Selected}" Value="True">
+                                        <Setter Property="TextColor" Value="{AppThemeBinding Light={StaticResource StatusWarningLight}, Dark={StaticResource StatusWarningDark}}" />
+                                    </DataTrigger>
+                                </Label.Triggers>
+                            </Label>
+                        </Border>
+
+                        <Border WidthRequest="48"
+                                HeightRequest="48"
+                                StrokeThickness="1"
+                                StrokeShape="RoundRectangle 10"
+                                Stroke="{AppThemeBinding Light={StaticResource BorderSubtleLight}, Dark={StaticResource BorderSubtleDark}}"
+                                BackgroundColor="{AppThemeBinding Light={StaticResource SurfaceSubtleLight}, Dark={StaticResource SurfaceSubtleDark}}">
+                            <Border.GestureRecognizers>
+                                <TapGestureRecognizer Command="{Binding SelectReviewStarCommand}" CommandParameter="4" />
+                            </Border.GestureRecognizers>
+                            <Label Text="{x:Static fonts:FluentUI.star_24_regular}"
+                                   FontFamily="{x:Static fonts:FluentUI.FontFamily}"
+                                   FontSize="24"
+                                   HorizontalOptions="Center"
+                                   VerticalOptions="Center"
+                                   TextColor="{AppThemeBinding Light={StaticResource TextMutedLight}, Dark={StaticResource TextMutedDark}}">
+                                <Label.Triggers>
+                                    <DataTrigger TargetType="Label" Binding="{Binding IsStar4Selected}" Value="True">
+                                        <Setter Property="TextColor" Value="{AppThemeBinding Light={StaticResource StatusWarningLight}, Dark={StaticResource StatusWarningDark}}" />
+                                    </DataTrigger>
+                                </Label.Triggers>
+                            </Label>
+                        </Border>
+
+                        <Border WidthRequest="48"
+                                HeightRequest="48"
+                                StrokeThickness="1"
+                                StrokeShape="RoundRectangle 10"
+                                Stroke="{AppThemeBinding Light={StaticResource BorderSubtleLight}, Dark={StaticResource BorderSubtleDark}}"
+                                BackgroundColor="{AppThemeBinding Light={StaticResource SurfaceSubtleLight}, Dark={StaticResource SurfaceSubtleDark}}">
+                            <Border.GestureRecognizers>
+                                <TapGestureRecognizer Command="{Binding SelectReviewStarCommand}" CommandParameter="5" />
+                            </Border.GestureRecognizers>
+                            <Label Text="{x:Static fonts:FluentUI.star_24_regular}"
+                                   FontFamily="{x:Static fonts:FluentUI.FontFamily}"
+                                   FontSize="24"
+                                   HorizontalOptions="Center"
+                                   VerticalOptions="Center"
+                                   TextColor="{AppThemeBinding Light={StaticResource TextMutedLight}, Dark={StaticResource TextMutedDark}}">
+                                <Label.Triggers>
+                                    <DataTrigger TargetType="Label" Binding="{Binding IsStar5Selected}" Value="True">
+                                        <Setter Property="TextColor" Value="{AppThemeBinding Light={StaticResource StatusWarningLight}, Dark={StaticResource StatusWarningDark}}" />
+                                    </DataTrigger>
+                                </Label.Triggers>
+                            </Label>
+                        </Border>
+                    </HorizontalStackLayout>
+                </VerticalStackLayout>
+
+                <!-- Optional Review Text (<= 500 chars) -->
+                <VerticalStackLayout Spacing="6">
+                    <Grid ColumnDefinitions="*, Auto">
+                        <Label Grid.Column="0"
+                               Text="{loc:LocalizedStrings RoomDetail_Reviews_CommentLabel}"
+                               FontFamily="{StaticResource FontFamilySemibold}"
+                               FontSize="{StaticResource FontSizeBodyMedium}"
+                               TextColor="{AppThemeBinding Light={StaticResource TextSecondaryLight}, Dark={StaticResource TextSecondaryDark}}" />
+                        <Label Grid.Column="1"
+                               Text="{Binding ReviewCommentCounterText}"
+                               FontFamily="{StaticResource FontFamilyRegular}"
+                               FontSize="{StaticResource FontSizeCaption}"
+                               TextColor="{AppThemeBinding Light={StaticResource TextMutedLight}, Dark={StaticResource TextMutedDark}}" />
+                    </Grid>
+                    <Border StrokeShape="RoundRectangle 10"
+                            StrokeThickness="1"
+                            Stroke="{AppThemeBinding Light={StaticResource BorderSubtleLight}, Dark={StaticResource BorderSubtleDark}}"
+                            BackgroundColor="{AppThemeBinding Light={StaticResource SurfaceSubtleLight}, Dark={StaticResource SurfaceSubtleDark}}"
+                            Padding="10,6">
+                        <Editor Text="{Binding ReviewCommentInput, Mode=TwoWay}"
+                                Placeholder="{loc:LocalizedStrings RoomDetail_Reviews_CommentPlaceholder}"
+                                MaxLength="500"
+                                AutoSize="TextChanges"
+                                MinimumHeightRequest="96"
+                                FontFamily="{StaticResource FontFamilyRegular}"
+                                FontSize="{StaticResource FontSizeBodyMedium}"
+                                TextColor="{AppThemeBinding Light={StaticResource TextPrimaryLight}, Dark={StaticResource TextPrimaryDark}}"
+                                PlaceholderColor="{AppThemeBinding Light={StaticResource TextPlaceholderLight}, Dark={StaticResource TextPlaceholderDark}}" />
+                    </Border>
+                </VerticalStackLayout>
+
+                <!-- Inline Validation / API Error -->
+                <Border IsVisible="{Binding HasReviewFormError}"
+                        StrokeShape="RoundRectangle 8"
+                        StrokeThickness="1"
+                        Stroke="{AppThemeBinding Light={StaticResource StatusDangerBorderLight}, Dark={StaticResource StatusDangerBorderDark}}"
+                        BackgroundColor="{AppThemeBinding Light={StaticResource StatusDangerSubtleLight}, Dark={StaticResource StatusDangerSubtleDark}}"
+                        Padding="12,8">
+                    <Label Text="{Binding ReviewFormErrorMessage}"
+                           FontFamily="{StaticResource FontFamilyRegular}"
+                           FontSize="{StaticResource FontSizeBodyMedium}"
+                           TextColor="{AppThemeBinding Light={StaticResource StatusDangerLight}, Dark={StaticResource StatusDangerTextDark}}" />
+                </Border>
+
+                <!-- Action Buttons -->
+                <Grid ColumnDefinitions="*, *"
+                      ColumnSpacing="12">
+                    <Button Grid.Column="0"
+                            Text="{loc:LocalizedStrings RoomDetail_Reviews_CancelButton}"
+                            Command="{Binding CloseReviewSheetCommand}"
+                            Style="{StaticResource OutlineButton}"
+                            MinimumHeightRequest="48"
+                            HeightRequest="48" />
+                    <Button Grid.Column="1"
+                            Text="{Binding ReviewSubmitButtonText}"
+                            Command="{Binding SubmitReviewCommand}"
+                            Style="{StaticResource PrimaryButton}"
+                            MinimumHeightRequest="48"
+                            HeightRequest="48">
+                        <Button.Triggers>
+                            <DataTrigger TargetType="Button" Binding="{Binding IsSubmittingReview}" Value="True">
+                                <Setter Property="IsEnabled" Value="False" />
+                            </DataTrigger>
+                        </Button.Triggers>
+                    </Button>
+                </Grid>
+            </VerticalStackLayout>
+        </Border>
+    </Grid>
+</ContentView>
