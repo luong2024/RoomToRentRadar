@@ -434,7 +434,7 @@ Preferences (`Preferences` API, not SQLite): `SelectedCampusId` (guest), `AppLan
 | 0009 | `0009_chat.sql` | `Conversations`, `ConversationParticipants`, `Messages` | T14.1 | — |
 | 0010 | `0010_users_sso_index.sql` | `IX_Users_SsoSubjectId` | T13.6 | Duyen |
 | 0011 | `0011_room_reviews.sql` | `RoomReviews` | T16.1 | Duyen |
-| 0012 | `0012_listing_reports.sql` *(reserved)* | `ListingReports` | T12.1 | — |
+| 0012 | `0012_listing_reports.sql` | `ListingReports` | T12.1 | Thien |
 
 Rules:
 
