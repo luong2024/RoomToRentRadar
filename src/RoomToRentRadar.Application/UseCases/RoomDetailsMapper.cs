@@ -19,11 +19,26 @@ public sealed class RoomDetailsMapper
         _divisionCatalog = divisionCatalog ?? throw new ArgumentNullException(nameof(divisionCatalog));
     }
 
-    public RoomDetailsDto ToDetails(Room room, bool isUserVerified)
+    public RoomDetailsDto ToDetails(
+        Room room,
+        bool isUserVerified,
+        IReadOnlyList<RoomPhoto>? galleryPhotos = null)
     {
         var isAvailable = room.Status == RoomStatus.Available;
-        var location = room.IsDisplayable ? room.GetLocation() : null;
+        var isPubliclyVisible = room.IsDisplayable;
+        var location = isPubliclyVisible ? room.GetLocation() : null;
         var rawPhone = room.ContactInformation?.ContactPhone ?? room.LandlordPhone;
+
+        var imageDtos = isPubliclyVisible
+            ? BuildPublicImages(room, galleryPhotos)
+            : new List<ListingImageDto>();
+        var standardImageUrls = isAvailable
+            ? (imageDtos.Count > 0
+                ? imageDtos.Where(i => !i.Is360).Select(i => i.Url).ToList()
+                : room.ImageUrls ?? [])
+            : [];
+        var coverImage = imageDtos.FirstOrDefault(i => i.IsCoverImage && !i.Is360)
+            ?? imageDtos.FirstOrDefault(i => !i.Is360);
 
         return new RoomDetailsDto
         {
@@ -37,8 +52,11 @@ public sealed class RoomDetailsMapper
             Area = room.Area,
             FormattedArea = $"{room.Area} m²",
             Address = isAvailable ? room.Address : string.Empty,
-            ThumbnailUrl = isAvailable ? room.ThumbnailUrl : null,
-            ImageUrls = isAvailable ? room.ImageUrls ?? [] : [],
+            ThumbnailUrl = isAvailable ? (room.ThumbnailUrl ?? coverImage?.ThumbnailUrl) : null,
+            CoverImageId = isPubliclyVisible ? (coverImage?.Id ?? room.CoverImageId) : null,
+            CoverImageUrl = isPubliclyVisible ? (coverImage?.Url ?? room.ThumbnailUrl ?? standardImageUrls.FirstOrDefault()) : null,
+            ImageUrls = standardImageUrls,
+            Images = imageDtos,
             RoomType = room.RoomType,
             Bedrooms = room.Bedrooms,
             Bathrooms = room.Bathrooms,
@@ -65,6 +83,50 @@ public sealed class RoomDetailsMapper
             Facilities = ListingDetailDtoMapper.ToDto(room.Facilities),
             RentalRules = ListingDetailDtoMapper.ToDto(room.RentalRules)
         };
+    }
+
+    private static List<ListingImageDto> BuildPublicImages(Room room, IReadOnlyList<RoomPhoto>? galleryPhotos)
+    {
+        if (galleryPhotos is not null)
+        {
+            return ListingDetailDtoMapper.ToImageDtos(galleryPhotos).ToList();
+        }
+
+        if (room.ImageUrls is null || room.ImageUrls.Count == 0)
+        {
+            return [];
+        }
+
+        var urls = room.ImageUrls
+            .Where(u => !string.IsNullOrWhiteSpace(u))
+            .Select(u => u.Trim())
+            .Distinct(StringComparer.Ordinal)
+            .ToList();
+        if (urls.Count == 0)
+        {
+            return [];
+        }
+
+        var coverIndex = !string.IsNullOrWhiteSpace(room.ThumbnailUrl)
+            ? urls.FindIndex(u => string.Equals(u, room.ThumbnailUrl.Trim(), StringComparison.Ordinal))
+            : 0;
+        if (coverIndex < 0) coverIndex = 0;
+
+        var items = new List<ListingImageDto>(urls.Count);
+        for (var i = 0; i < urls.Count; i++)
+        {
+            var url = urls[i];
+            items.Add(new ListingImageDto(
+                Id: RoomPhoto.CreateDeterministicLegacyId(url),
+                Url: url,
+                ThumbnailUrl: url,
+                ImageType: ListingDetailDtoMapper.StandardImageType,
+                Is360: false,
+                IsCoverImage: i == coverIndex,
+                DisplayOrder: i));
+        }
+
+        return items;
     }
 
     public SimilarRoomDto ToSimilarRoom(Room room) =>

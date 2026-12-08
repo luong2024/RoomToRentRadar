@@ -13,7 +13,10 @@ public class RoomDetailsDto
     public string FormattedArea { get; set; } = string.Empty;
     public string Address { get; set; } = string.Empty;
     public string? ThumbnailUrl { get; set; }
+    public string? CoverImageId { get; set; }
+    public string? CoverImageUrl { get; set; }
     public List<string> ImageUrls { get; set; } = [];
+    public List<ListingImageDto> Images { get; set; } = [];
     public string RoomType { get; set; } = string.Empty;
     public int? Bedrooms { get; set; }
     public int? Bathrooms { get; set; }

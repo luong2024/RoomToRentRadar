@@ -63,7 +63,8 @@ public sealed class ExtendedListingIntegrationTests
             Assert.That(persistedAfterCreate, Is.Not.Null);
             Assert.That(persistedAfterCreate!.LandlordId, Is.EqualTo(landlord.UserId));
             Assert.That(persistedAfterCreate.IsVerified, Is.False);
-            Assert.That(persistedAfterCreate.Status, Is.EqualTo(DetailRoomStatus.Pending));
+            Assert.That(persistedAfterCreate.IsPublished, Is.True);
+            Assert.That(persistedAfterCreate.Status, Is.EqualTo(DetailRoomStatus.Available));
             Assert.That(persistedAfterCreate.AvailableRoomCount, Is.EqualTo(3));
             Assert.That(persistedAfterCreate.MaxOccupants, Is.EqualTo(2));
             Assert.That(persistedAfterCreate.AdministrativeAddress!.ProvinceCode, Is.EqualTo("19"));

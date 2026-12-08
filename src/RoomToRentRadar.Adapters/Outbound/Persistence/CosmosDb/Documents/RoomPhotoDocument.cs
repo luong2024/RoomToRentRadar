@@ -41,6 +41,30 @@ public sealed class RoomPhotoDocument
     [JsonPropertyName("stateVersion")]
     public long StateVersion { get; set; }
 
+    [JsonProperty("minStandardPhotosRequired", NullValueHandling = NullValueHandling.Ignore)]
+    [JsonPropertyName("minStandardPhotosRequired")]
+    public int MinStandardPhotosRequired { get; set; }
+
+    [JsonProperty("legacyUrlsMerged", NullValueHandling = NullValueHandling.Ignore)]
+    [JsonPropertyName("legacyUrlsMerged")]
+    public bool LegacyUrlsMerged { get; set; }
+
+    [JsonProperty("pendingReplaceSyncId", NullValueHandling = NullValueHandling.Ignore)]
+    [JsonPropertyName("pendingReplaceSyncId")]
+    public string? PendingReplaceSyncId { get; set; }
+
+    [JsonProperty("pendingReplaceStartedAtUtc", NullValueHandling = NullValueHandling.Ignore)]
+    [JsonPropertyName("pendingReplaceStartedAtUtc")]
+    public DateTimeOffset? PendingReplaceStartedAtUtc { get; set; }
+
+    [JsonProperty("lastAppliedReplaceSyncId", NullValueHandling = NullValueHandling.Ignore)]
+    [JsonPropertyName("lastAppliedReplaceSyncId")]
+    public string? LastAppliedReplaceSyncId { get; set; }
+
+    [JsonProperty("clientUploadId", NullValueHandling = NullValueHandling.Ignore)]
+    [JsonPropertyName("clientUploadId")]
+    public string? ClientUploadId { get; set; }
+
     [JsonProperty("url")]
     [JsonPropertyName("url")]
     public string Url { get; set; } = string.Empty;

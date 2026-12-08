@@ -267,6 +267,12 @@ public sealed class GlobalExceptionHandler : IExceptionHandler
                 storageNotConfiguredEx.Message,
                 null),
 
+            ListingPublicationSyncException publicationSyncEx => (
+                StatusCodes.Status503ServiceUnavailable,
+                "Listing Publication Synchronization Pending",
+                publicationSyncEx.Message,
+                new Dictionary<string, object?> { ["listingId"] = publicationSyncEx.ListingId }),
+
             RateLimitExceededException rateLimitEx => (
                 StatusCodes.Status429TooManyRequests,
                 "Rate Limit Exceeded",

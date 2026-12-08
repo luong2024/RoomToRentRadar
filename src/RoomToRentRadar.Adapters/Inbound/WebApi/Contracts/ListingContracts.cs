@@ -27,10 +27,18 @@ public sealed class ListingFormRequest
     public string? Facilities { get; set; }
     public string? RentalRules { get; set; }
     public List<Microsoft.AspNetCore.Http.IFormFile> Photos { get; set; } = [];
+    public List<Microsoft.AspNetCore.Http.IFormFile> PanoramaPhotos { get; set; } = [];
     public List<string>? ImageUrlsToRetain { get; set; }
     /// <summary>On update, replace all existing photos with the uploaded photos.</summary>
     public bool ReplaceGallery { get; set; }
+    public string? PublishImmediately { get; set; }
+    public string? CoverImageId { get; set; }
+    public string? CoverPhotoIndex { get; set; }
 }
+
+public sealed record PublishListingRequest(string? CoverImageId = null);
+
+public sealed record SelectListingCoverRequest(string CoverImageId);
 
 public sealed record ListingWriteResponse(
     string ListingId,
@@ -38,7 +46,13 @@ public sealed record ListingWriteResponse(
     string Status,
     IReadOnlyList<string> ImageUrls,
     double? Latitude = null,
-    double? Longitude = null);
+    double? Longitude = null,
+    bool IsPublished = false,
+    bool IsVerified = false,
+    bool IsPubliclyVisible = false,
+    string? CoverImageId = null,
+    string? CoverImageUrl = null,
+    IReadOnlyList<ListingImageDto>? Images = null);
 
 public sealed record ListingCoordinatesResponse(string ListingId, double? Latitude, double? Longitude);
 
@@ -87,4 +101,7 @@ public sealed record LandlordListingDetailResponse(
     ContactInformationDto? ContactInformation = null,
     IReadOnlyList<string>? Amenities = null,
     RoomFacilitiesDto? Facilities = null,
-    RentalRulesDto? RentalRules = null);
+    RentalRulesDto? RentalRules = null,
+    string? CoverImageId = null,
+    string? CoverImageUrl = null,
+    IReadOnlyList<ListingImageDto>? Images = null);

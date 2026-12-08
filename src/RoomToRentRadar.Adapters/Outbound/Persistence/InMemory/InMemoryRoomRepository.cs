@@ -167,8 +167,7 @@ public class InMemoryRoomRepository : IRoomRepository, ILandlordRoomReader
         lock (_mutationLock)
         {
             if (!_rooms.TryGetValue(key, out var existing) ||
-                !existing.IsDisplayable ||
-                existing.ModerationStatus != ModerationStatus.Approved)
+                !existing.IsDisplayable)
             {
                 return false;
             }
@@ -210,14 +209,18 @@ public class InMemoryRoomRepository : IRoomRepository, ILandlordRoomReader
         {
             if (_rooms.ContainsKey(room.Id))
             {
-                throw new InvalidOperationException($"A room with id '{room.Id}' already exists.");
+                throw new ConcurrencyConflictException($"A room with id '{room.Id}' already exists.");
             }
 
             var etag = NextEtag();
             var stored = Clone(room);
             stored.ConcurrencyToken = etag;
+            stored.PendingSyncId = stored.IsDisplayable && stored.GetLocation() is not null
+                ? Guid.NewGuid()
+                : null;
             _rooms[stored.Id] = stored;
             room.ConcurrencyToken = etag;
+            room.PendingSyncId = stored.PendingSyncId;
             return Task.FromResult(Clone(stored));
         }
     }
@@ -254,13 +257,19 @@ public class InMemoryRoomRepository : IRoomRepository, ILandlordRoomReader
 
             var newEtag = NextEtag();
             stored.ConcurrencyToken = newEtag;
-            // Landlord edit/unpublish supersedes any prior publication sync intent.
-            stored.PendingSyncId = stored.Status == DetailRoomStatus.Pending && !stored.IsVerified
+            stored.GalleryStateVersion = Math.Max(existing.GalleryStateVersion, room.GalleryStateVersion);
+            var shouldHide = (stored.Status == DetailRoomStatus.Pending && !stored.IsVerified && !stored.IsPublished) ||
+                             stored.ModerationStatus is ModerationStatus.Rejected or ModerationStatus.Unpublished;
+            // Landlord edit/unpublish/publish supersedes any prior projection sync intent.
+            stored.PendingSyncId = shouldHide
                 ? Guid.NewGuid()
-                : null;
+                : stored.IsDisplayable && stored.GetLocation() is not null
+                    ? Guid.NewGuid()
+                    : null;
 
             _rooms[stored.Id] = stored;
             room.ConcurrencyToken = newEtag;
+            room.GalleryStateVersion = stored.GalleryStateVersion;
             room.PendingSyncId = stored.PendingSyncId;
             return Task.CompletedTask;
         }
@@ -344,8 +353,12 @@ public class InMemoryRoomRepository : IRoomRepository, ILandlordRoomReader
             Area = source.Area,
             Address = source.Address,
             ThumbnailUrl = source.ThumbnailUrl,
+            CoverImageId = source.CoverImageId,
             ImageUrls = source.ImageUrls?.ToList() ?? [],
             IsVerified = source.IsVerified,
+            IsPublished = source.IsPublished,
+            RequiresAdminApproval = source.RequiresAdminApproval,
+            GalleryStateVersion = source.GalleryStateVersion,
             Status = source.Status,
             ModerationStatus = source.ModerationStatus,
             ModeratedBy = source.ModeratedBy,
@@ -361,6 +374,9 @@ public class InMemoryRoomRepository : IRoomRepository, ILandlordRoomReader
             LandlordPhone = source.LandlordPhone,
             ConcurrencyToken = source.ConcurrencyToken,
             PendingSyncId = source.PendingSyncId,
+            PendingGallerySync = source.PendingGallerySync?.DeepCopy(),
+            LastUpdateIdempotencyKey = source.LastUpdateIdempotencyKey,
+            LastWriteOperationId = source.LastWriteOperationId,
             LastUpdatedDate = source.LastUpdatedDate,
             Latitude = source.Latitude,
             Longitude = source.Longitude,
@@ -386,8 +402,7 @@ public class InMemoryRoomRepository : IRoomRepository, ILandlordRoomReader
 
         var similar = GetAllSnapshot()
             .Where(r => !string.Equals(r.Id, roomId, StringComparison.OrdinalIgnoreCase) &&
-                        r.Status == DetailRoomStatus.Available &&
-                        r.IsVerified &&
+                        r.IsDisplayable &&
                         r.Price >= minPrice && r.Price <= maxPrice &&
                         r.Area >= minArea && r.Area <= maxArea)
             .Take(5)
@@ -419,8 +434,8 @@ public class InMemoryRoomRepository : IRoomRepository, ILandlordRoomReader
     }
     private IEnumerable<Room> ApplyFilters(SearchRoomsQuery query)
     {
-        // 1. Lọc Available và Verified (AC4)
-        var filtered = GetAllSnapshot().Where(r => r.Status == DetailRoomStatus.Available && r.IsVerified);
+        // Filter publicly displayable listings (Available, not Rejected/Unpublished, and Verified or Published).
+        var filtered = GetAllSnapshot().Where(r => r.IsDisplayable);
 
         // 1b. Lọc theo CampusId (nếu có)
         if (!string.IsNullOrWhiteSpace(query.CampusId))

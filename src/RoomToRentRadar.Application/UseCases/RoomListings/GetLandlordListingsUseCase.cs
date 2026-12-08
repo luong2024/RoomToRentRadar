@@ -1,20 +1,32 @@
 namespace RoomToRentRadar.Application.UseCases.RoomListings;
 
+using RoomToRentRadar.Application.DTOs;
 using RoomToRentRadar.Application.Exceptions;
 using RoomToRentRadar.Application.Ports.Inbound;
 using RoomToRentRadar.Application.Ports.Outbound;
 using RoomToRentRadar.Domain.Entities;
+using RoomToRentRadar.Domain.Enums;
 
 internal static class LandlordListingMapper
 {
     public static string ResolveModerationState(Room room)
     {
-        if (room.IsDisplayable)
+        if (room.ModerationStatus == ModerationStatus.Rejected)
         {
-            return "Verified";
+            return "Rejected";
         }
 
-        if (room.Status == RoomStatus.Pending && !room.IsVerified)
+        if (room.ModerationStatus == ModerationStatus.Unpublished)
+        {
+            return "Unpublished";
+        }
+
+        if (room.IsDisplayable)
+        {
+            return room.IsVerified ? "Verified" : "Published";
+        }
+
+        if (room.Status == RoomToRentRadar.Domain.Entities.RoomStatus.Pending && !room.IsVerified)
         {
             return "PendingReview";
         }
@@ -40,7 +52,10 @@ internal static class LandlordListingMapper
         LastUpdatedUtc: room.LastUpdatedDate,
         Location: room.GetLocation());
 
-    public static LandlordListingDetail ToDetail(Room room, IAdministrativeDivisionCatalog? divisionCatalog = null)
+    public static LandlordListingDetail ToDetail(
+        Room room,
+        IAdministrativeDivisionCatalog? divisionCatalog = null,
+        IReadOnlyList<RoomPhoto>? galleryPhotos = null)
     {
         AdministrativeAddressDetail? adminAddressDetail = null;
         if (room.AdministrativeAddress is { } admin)
@@ -62,6 +77,13 @@ internal static class LandlordListingMapper
                 admin.StreetAddress);
         }
 
+        var imageDtos = BuildListingImages(room, galleryPhotos);
+        var standardImageUrls = imageDtos.Count > 0
+            ? imageDtos.Where(i => !i.Is360).Select(i => i.Url).ToList()
+            : room.ImageUrls.ToList();
+        var coverImage = imageDtos.FirstOrDefault(i => i.IsCoverImage && !i.Is360)
+            ?? imageDtos.FirstOrDefault(i => !i.Is360);
+
         return new(
             ListingId: room.Id,
             Title: room.Title,
@@ -75,7 +97,7 @@ internal static class LandlordListingMapper
             ModerationState: ResolveModerationState(room),
             IsVerified: room.IsVerified,
             IsPubliclyVisible: room.IsDisplayable,
-            ImageUrls: room.ImageUrls.ToList(),
+            ImageUrls: standardImageUrls,
             CreatedAtUtc: room.CreatedAt,
             LastUpdatedUtc: room.LastUpdatedDate,
             Location: room.GetLocation(),
@@ -87,7 +109,54 @@ internal static class LandlordListingMapper
             ContactInformation: room.ContactInformation,
             Amenities: room.Amenities.ToList(),
             Facilities: room.Facilities,
-            RentalRules: room.RentalRules);
+            RentalRules: room.RentalRules,
+            CoverImageId: coverImage?.Id ?? room.CoverImageId,
+            CoverImageUrl: coverImage?.Url ?? room.ThumbnailUrl ?? standardImageUrls.FirstOrDefault(),
+            Images: imageDtos);
+    }
+
+    private static IReadOnlyList<ListingImageDto> BuildListingImages(Room room, IReadOnlyList<RoomPhoto>? galleryPhotos)
+    {
+        if (galleryPhotos is not null)
+        {
+            return ListingDetailDtoMapper.ToImageDtos(galleryPhotos);
+        }
+
+        if (room.ImageUrls is null || room.ImageUrls.Count == 0)
+        {
+            return Array.Empty<ListingImageDto>();
+        }
+
+        var urls = room.ImageUrls
+            .Where(u => !string.IsNullOrWhiteSpace(u))
+            .Select(u => u.Trim())
+            .Distinct(StringComparer.Ordinal)
+            .ToList();
+        if (urls.Count == 0)
+        {
+            return Array.Empty<ListingImageDto>();
+        }
+
+        var coverIndex = !string.IsNullOrWhiteSpace(room.ThumbnailUrl)
+            ? urls.FindIndex(u => string.Equals(u, room.ThumbnailUrl.Trim(), StringComparison.Ordinal))
+            : 0;
+        if (coverIndex < 0) coverIndex = 0;
+
+        var items = new List<ListingImageDto>(urls.Count);
+        for (var i = 0; i < urls.Count; i++)
+        {
+            var url = urls[i];
+            items.Add(new ListingImageDto(
+                Id: RoomPhoto.CreateDeterministicLegacyId(url),
+                Url: url,
+                ThumbnailUrl: url,
+                ImageType: ListingDetailDtoMapper.StandardImageType,
+                Is360: false,
+                IsCoverImage: i == coverIndex,
+                DisplayOrder: i));
+        }
+
+        return items;
     }
 }
 
