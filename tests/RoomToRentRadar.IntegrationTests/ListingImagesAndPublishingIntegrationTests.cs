@@ -631,6 +631,52 @@ public sealed class ListingImagesAndPublishingIntegrationTests
         });
     }
 
+    [Test]
+    public async Task PutMultipartWithSameIdempotencyKey_DoesNotDuplicateUploadedPhoto()
+    {
+        var landlord = await RegisterAndLoginAsync("LANDLORD");
+        var listingId = await CreateUnpublishedAndUploadPhotosAsync(landlord.AccessToken, standardCount: 3, panoCount: 0);
+        var jpeg = CreateTestJpeg(1200, 900);
+        const string idemKey = "http-put-idempotency-key-1";
+
+        HttpRequestMessage BuildPut()
+        {
+            var form = CreateDraftForm("Updated Via Idempotent PUT", "21.5855", "105.8075");
+            var fileContent = new ByteArrayContent(jpeg);
+            fileContent.Headers.ContentType = new MediaTypeHeaderValue("image/jpeg");
+            form.Add(fileContent, "photos", "added-4.jpg");
+            var req = new HttpRequestMessage(HttpMethod.Put, $"/api/v1/landlord/listings/{listingId}") { Content = form };
+            req.Headers.Authorization = new AuthenticationHeaderValue("Bearer", landlord.AccessToken);
+            req.Headers.Add("Idempotency-Key", idemKey);
+            return req;
+        }
+
+        using var firstReq = BuildPut();
+        using var firstRes = await _client.SendAsync(firstReq);
+        Assert.That(firstRes.StatusCode, Is.EqualTo(HttpStatusCode.OK));
+        var firstBody = (await firstRes.Content.ReadFromJsonAsync<ListingWriteResponse>())!;
+
+        using var retryReq = BuildPut();
+        using var retryRes = await _client.SendAsync(retryReq);
+        Assert.That(retryRes.StatusCode, Is.EqualTo(HttpStatusCode.OK));
+        var retryBody = (await retryRes.Content.ReadFromJsonAsync<ListingWriteResponse>())!;
+
+        using var detailReq = new HttpRequestMessage(HttpMethod.Get, $"/api/v1/landlord/listings/{listingId}/detail");
+        detailReq.Headers.Authorization = new AuthenticationHeaderValue("Bearer", landlord.AccessToken);
+        using var detailRes = await _client.SendAsync(detailReq);
+        Assert.That(detailRes.StatusCode, Is.EqualTo(HttpStatusCode.OK));
+        var detail = (await detailRes.Content.ReadFromJsonAsync<LandlordListingDetailResponse>())!;
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(firstBody.Images, Has.Count.EqualTo(4));
+            Assert.That(retryBody.Images, Has.Count.EqualTo(4));
+            Assert.That(retryBody.ImageUrls, Has.Count.EqualTo(4));
+            Assert.That(detail.Images, Has.Count.EqualTo(4));
+            Assert.That(detail.ImageUrls, Has.Count.EqualTo(4));
+        });
+    }
+
     private async Task<string> CreateUnpublishedAndUploadPhotosAsync(string token, int standardCount, int panoCount)
     {
         using var form = CreateDraftForm("Published Test Listing", "21.5855", "105.8075");

@@ -649,6 +649,140 @@ public sealed class ListingPublishingAdaptersTests
         });
     }
 
+    [Test]
+    public async Task CosmosRoomPhotoRepository_ExpiredReservationSupersededByUpload_DoesNotMarkPutSnapshotAppliedAndReconcilesRoomOn409()
+    {
+        var clock = new ManualTimeProvider(new DateTimeOffset(2026, 12, 8, 10, 0, 0, TimeSpan.Zero));
+        var photoRepo = new CosmosRoomPhotoRepository(_dbContext, clock);
+        var roomRepo = new RoomToRentRadar.Adapters.Outbound.Persistence.InMemory.InMemoryRoomRepository();
+        var syncService = new ListingGallerySyncService(
+            roomRepo,
+            photoRepo,
+            new Mock<IRoomListingVisibilityWriter>().Object,
+            new Mock<IRoomListingCacheInvalidator>().Object);
+
+        const string roomId = "room-expired-reservation";
+        var ownerId = Guid.NewGuid();
+        var std0 = await photoRepo.AddWithinQuotaAsync(
+            roomId,
+            new RoomPhotoUploadPolicy(),
+            requestCover: true,
+            (order, isCover) => CreatePhoto("std-0", roomId, order, isCover, is360: false));
+        var snapshotBeforePut = await photoRepo.GetGallerySnapshotAsync(roomId);
+
+        // PUT A acquires a gallery replace reservation at t = 0.
+        var putSyncId = Guid.NewGuid();
+        await photoRepo.ReserveGalleryReplaceAsync(roomId, snapshotBeforePut.StateVersion, putSyncId);
+
+        // Advance wall clock past the 30-second reservation TTL so another upload can proceed.
+        clock.Advance(TimeSpan.FromSeconds(31));
+
+        // Concurrent Upload B runs past the expired reservation and advances StateVersion.
+        var uploadB = await photoRepo.AddWithinQuotaAsync(
+            roomId,
+            new RoomPhotoUploadPolicy(),
+            requestCover: false,
+            (order, isCover) => CreatePhoto("upload-b", roomId, order, isCover, is360: false));
+
+        // PUT A now commits its stale snapshot into Room with PendingGallerySync.
+        var putAPhoto = CreatePhoto("put-a-new", roomId, 1, isCover: false, is360: false);
+        var room = new Room
+        {
+            Id = roomId,
+            CampusId = "campus-ictu",
+            LandlordId = ownerId,
+            Title = "Room With Expired Reservation",
+            Description = "Testing stale snapshot reconciliation",
+            Address = "10 Z115 Street",
+            Price = 2_500_000m,
+            Area = 25,
+            RoomType = "MiniApartment",
+            CoverImageId = std0.Id,
+            ThumbnailUrl = std0.ThumbnailUrl,
+            ImageUrls = [std0.Url, putAPhoto.Url],
+            GalleryStateVersion = snapshotBeforePut.StateVersion,
+            LastUpdateIdempotencyKey = "put-a-key",
+            LastWriteOperationId = putSyncId,
+            PendingGallerySync = PendingGallerySyncState.FromPhotos(
+                putSyncId,
+                expectedStateVersion: snapshotBeforePut.StateVersion,
+                minStandardPhotosRequired: 0,
+                [std0, putAPhoto])
+        };
+        await roomRepo.CreateAsync(room);
+
+        // CompletePendingGallerySyncAsync MUST NOT treat putSyncId as applied (LastAppliedReplaceSyncId != putSyncId):
+        // it must reconcile Room back to authoritative RoomPhotos ([std-0, upload-b]) and throw 409 Conflict.
+        Assert.ThrowsAsync<ConcurrencyConflictException>(() =>
+            syncService.CompletePendingGallerySyncAsync(room));
+
+        var reconciledRoom = await roomRepo.GetByIdAsync(roomId);
+        var authoritativeSnapshot = await photoRepo.GetGallerySnapshotAsync(roomId);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(authoritativeSnapshot.LastAppliedReplaceSyncId, Is.Null);
+            Assert.That(authoritativeSnapshot.Photos.Select(p => p.Id), Is.EqualTo(new[] { std0.Id, uploadB.Id }));
+            Assert.That(reconciledRoom, Is.Not.Null);
+            Assert.That(reconciledRoom!.PendingGallerySync, Is.Null);
+            Assert.That(reconciledRoom.LastUpdateIdempotencyKey, Is.Null);
+            Assert.That(reconciledRoom.GalleryStateVersion, Is.EqualTo(authoritativeSnapshot.StateVersion));
+            Assert.That(reconciledRoom.ImageUrls, Is.EqualTo(new[] { std0.Url, uploadB.Url }));
+        });
+    }
+
+    [Test]
+    public async Task CosmosRoomPhotoRepository_UnpublishClearsMinStandardGuardWhilePutHoldsReservation_AllowsDeletingBelowThreeAfterRelease()
+    {
+        var clock = new ManualTimeProvider(new DateTimeOffset(2026, 12, 8, 10, 0, 0, TimeSpan.Zero));
+        var repo = new CosmosRoomPhotoRepository(_dbContext, clock);
+        const string roomId = "room-unpublish-while-reserved";
+
+        var p1 = await repo.AddWithinQuotaAsync(roomId, new RoomPhotoUploadPolicy(), true,
+            (order, isCover) => CreatePhoto("std-1", roomId, order, isCover, is360: false));
+        var p2 = await repo.AddWithinQuotaAsync(roomId, new RoomPhotoUploadPolicy(), false,
+            (order, isCover) => CreatePhoto("std-2", roomId, order, isCover, is360: false));
+        var p3 = await repo.AddWithinQuotaAsync(roomId, new RoomPhotoUploadPolicy(), false,
+            (order, isCover) => CreatePhoto("std-3", roomId, order, isCover, is360: false));
+
+        // Listing is published -> min standard guard is 3.
+        var published = await repo.ApplyPublicationGuardAsync(roomId, RoomPhoto.MinStandardPhotosForPublish);
+        Assert.That(published.MinStandardPhotosRequired, Is.EqualTo(3));
+
+        // PUT acquires Phase-1 reservation while listing is published.
+        var putSyncId = Guid.NewGuid();
+        await repo.ReserveGalleryReplaceAsync(roomId, published.StateVersion, putSyncId);
+
+        // Landlord unpublishes while PUT still holds its reservation -> ApplyPublicationGuardAsync(0) MUST succeed
+        // without throwing 409, clearing MinStandardPhotosRequired to 0 while leaving reservation & StateVersion intact.
+        var afterUnpublishGuard = await repo.ApplyPublicationGuardAsync(roomId, minStandardPhotosRequired: 0);
+        Assert.Multiple(() =>
+        {
+            Assert.That(afterUnpublishGuard.MinStandardPhotosRequired, Is.EqualTo(0));
+            Assert.That(afterUnpublishGuard.PendingReplaceSyncId, Is.EqualTo(putSyncId.ToString("D")));
+            Assert.That(afterUnpublishGuard.StateVersion, Is.EqualTo(published.StateVersion));
+        });
+
+        // PUT fails Phase 2 (Room ETag 409) and releases its reservation.
+        await repo.ReleaseGalleryReplaceReservationAsync(roomId, putSyncId);
+
+        // Deleting 1 of the 3 standard photos on the unpublished listing MUST succeed.
+        var deleted = await repo.MarkPendingDeletionAsync(roomId, p3.Id, minStandardPhotosRequired: 0);
+        var remaining = await repo.GetByRoomIdAsync(roomId);
+        Assert.Multiple(() =>
+        {
+            Assert.That(deleted, Is.Not.Null);
+            Assert.That(remaining.Select(p => p.Id), Is.EqualTo(new[] { p1.Id, p2.Id }));
+        });
+    }
+
+    private sealed class ManualTimeProvider(DateTimeOffset initialUtc) : TimeProvider
+    {
+        private DateTimeOffset _utcNow = initialUtc;
+        public override DateTimeOffset GetUtcNow() => _utcNow;
+        public void Advance(TimeSpan delta) => _utcNow = _utcNow.Add(delta);
+    }
+
     private static void SetupRead(Mock<Container> container, RoomDocument doc)
     {
         var resp = new Mock<ItemResponse<RoomDocument>>();
