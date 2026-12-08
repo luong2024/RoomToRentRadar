@@ -9,6 +9,7 @@ using RoomToRentRadar.Domain.Exceptions;
 using RoomToRentRadar.Ports.Contracts.Common;
 using RoomToRentRadar.Ports.Contracts.Requests.Admin;
 using RoomToRentRadar.Ports.Contracts.Requests.Auth;
+using RoomToRentRadar.Ports.Contracts.Responses.Auth;
 using RoomToRentRadar.Ports.Outbound.ExternalServices;
 using RoomToRentRadar.Ports.Outbound.Repositories;
 
@@ -531,6 +532,48 @@ public class AdminLandlordAndUserUseCasesTests
         await Assert.ThatAsync(
             () => refreshUseCase.ExecuteAsync(new RefreshTokenRequest("raw-rt")),
             Throws.TypeOf<AccountLockedException>());
+    }
+
+    // BR-ADM-02: admin-locked users are also blocked from Google Sign-In with AccountLockedException (403 ACCOUNT_LOCKED).
+    [Test]
+    public async Task AdminLockedUser_BlockedFromGoogleLogin_ThrowsAccountLocked()
+    {
+        var locked = CreateStudent("st-locked-google", version: 2, isLockedByAdmin: true, adminLockReason: "Policy violation");
+        var ssoLookup = Substitute.For<ISsoUserLookupRepository>();
+        var googleVerifier = Substitute.For<IGoogleIdTokenVerifierPort>();
+        var jwtService = Substitute.For<IJwtTokenServicePort>();
+        var securityAudit = Substitute.For<ISecurityAuditLoggerPort>();
+
+        googleVerifier.VerifyIdTokenAsync("valid-google-id-token", Arg.Any<CancellationToken>())
+            .Returns(new GoogleUserPayload(
+                Email: locked.Email.Value,
+                EmailVerified: true,
+                FullName: locked.FullName,
+                SubjectId: "google-sub-locked-1",
+                HostedDomain: "ictu.edu.vn",
+                IsIctuHostedDomain: true,
+                SuggestedStudentCode: locked.StudentCode));
+        ssoLookup.GetBySsoSubjectIdAsync("google-sub-locked-1", Arg.Any<CancellationToken>())
+            .Returns(locked);
+
+        var googleLoginUseCase = new LoginWithGoogleUseCase(
+            _userRepository,
+            ssoLookup,
+            googleVerifier,
+            jwtService,
+            securityAudit,
+            _clock);
+
+        var ex = Assert.ThrowsAsync<AccountLockedException>(async () =>
+            await googleLoginUseCase.ExecuteAsync(new GoogleLoginRequest("valid-google-id-token")));
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(ex!.IsLockedByAdmin, Is.True);
+            Assert.That(ex.LockReason, Is.EqualTo("Policy violation"));
+        });
+
+        await _userRepository.DidNotReceive().UpdateAsync(Arg.Any<User>(), Arg.Any<CancellationToken>());
     }
 
     private static User CreateLandlord(string id, int version = 1, string preferredLanguage = "en") =>
