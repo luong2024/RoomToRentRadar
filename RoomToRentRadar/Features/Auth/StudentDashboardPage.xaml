@@ -1,0 +1,221 @@
+<?xml version="1.0" encoding="utf-8" ?>
+<ContentPage
+    x:Class="RoomToRentRadar.Features.Auth.StudentDashboardPage"
+    x:Name="StudentDashboardRoot"
+    xmlns="http://schemas.microsoft.com/dotnet/2021/maui"
+    xmlns:x="http://schemas.microsoft.com/winfx/2009/xaml"
+    xmlns:auth="clr-namespace:RoomToRentRadar.Features.Auth"
+    xmlns:models="clr-namespace:RoomToRentRadar.Models;assembly=RoomToRentRadar.Core"
+    x:DataType="auth:RoleDashboardPageModel"
+    BackgroundColor="#F0F9FF"
+    Title="Không gian Sinh viên">
+
+    <ScrollView>
+        <VerticalStackLayout Padding="20,16,20,28" Spacing="18" MaximumWidthRequest="600" HorizontalOptions="Fill">
+
+            <!-- Ocean Blue User Profile Header -->
+            <Border Padding="22" StrokeThickness="0" StrokeShape="RoundRectangle 24">
+                <Border.Background>
+                    <LinearGradientBrush StartPoint="0,0" EndPoint="1,1">
+                        <GradientStop Color="#0369A1" Offset="0.0" />
+                        <GradientStop Color="#0284C7" Offset="0.6" />
+                        <GradientStop Color="#0EA5E9" Offset="1.0" />
+                    </LinearGradientBrush>
+                </Border.Background>
+                <VerticalStackLayout Spacing="10">
+                    <Grid ColumnDefinitions="*,Auto" ColumnSpacing="10">
+                        <Border
+                            Grid.Column="0"
+                            Padding="12,5"
+                            BackgroundColor="#FFFFFF26"
+                            StrokeThickness="0"
+                            StrokeShape="RoundRectangle 999"
+                            HorizontalOptions="Start">
+                            <Label Text="{Binding RoleBadgeText}" FontSize="11" FontAttributes="Bold" TextColor="#FFFFFF" />
+                        </Border>
+                        <Button
+                            Grid.Column="1"
+                            Text="Đăng xuất"
+                            Command="{Binding LogoutCommand}"
+                            BackgroundColor="#FFFFFF26"
+                            TextColor="#FFFFFF"
+                            FontSize="12"
+                            FontAttributes="Bold"
+                            HeightRequest="34"
+                            MinimumHeightRequest="34"
+                            Padding="12,0"
+                            CornerRadius="10" />
+                    </Grid>
+
+                    <Label Text="{Binding UserName, StringFormat='Xin chào, {0}'}" FontSize="24" FontAttributes="Bold" TextColor="#FFFFFF" />
+                    <Label Text="{Binding UserEmail}" FontSize="13" TextColor="#E0F2FE" />
+                    <Label Text="{Binding BiometricBadgeText}" FontSize="12" TextColor="#BAE6FD" />
+                    <Label
+                        Text="{Binding CccdBadgeText}"
+                        IsVisible="{Binding HasCccdBadge}"
+                        FontSize="12"
+                        FontAttributes="Bold"
+                        TextColor="#A7F3D0" />
+                </VerticalStackLayout>
+            </Border>
+
+            <!-- Summary Metric Strip -->
+            <Grid ColumnDefinitions="*,*" ColumnSpacing="12">
+                <Border Grid.Column="0" BackgroundColor="#FFFFFF" Stroke="#BAE6FD" StrokeThickness="1.2" StrokeShape="RoundRectangle 18" Padding="16">
+                    <VerticalStackLayout Spacing="4">
+                        <Label Text="Phòng đã xác minh" FontSize="12" TextColor="#64748B" />
+                        <Label Text="{Binding VerifiedRoomCount}" FontSize="24" FontAttributes="Bold" TextColor="#0284C7" />
+                        <Label Text="Quanh khuôn viên ICTU" FontSize="11" TextColor="#94A3B8" />
+                    </VerticalStackLayout>
+                </Border>
+                <Border Grid.Column="1" BackgroundColor="#FFFFFF" Stroke="#BAE6FD" StrokeThickness="1.2" StrokeShape="RoundRectangle 18" Padding="16">
+                    <VerticalStackLayout Spacing="4">
+                        <Label Text="Quyền tài khoản" FontSize="12" TextColor="#64748B" />
+                        <Label Text="Đã mở khóa" FontSize="18" FontAttributes="Bold" TextColor="#0369A1" />
+                        <Label Text="Xem đầy đủ SĐT chủ trọ" FontSize="11" TextColor="#94A3B8" />
+                    </VerticalStackLayout>
+                </Border>
+            </Grid>
+
+            <!-- Student Functional Grid -->
+            <VerticalStackLayout Spacing="10">
+                <Label Text="Chức năng dành cho Sinh viên (User)" FontSize="17" FontAttributes="Bold" TextColor="#0F172A" />
+
+                <Grid ColumnDefinitions="*,*" RowDefinitions="Auto,Auto,Auto" ColumnSpacing="12" RowSpacing="12">
+                    <Button
+                        Grid.Row="0" Grid.Column="0"
+                        Text="Danh sách phòng"
+                        Command="{Binding OpenHomeCommand}"
+                        BackgroundColor="#0284C7"
+                        TextColor="#FFFFFF"
+                        FontSize="14"
+                        FontAttributes="Bold"
+                        HeightRequest="52"
+                        CornerRadius="14" />
+                    <Button
+                        Grid.Row="0" Grid.Column="1"
+                        Text="Tìm &amp; Lọc phòng"
+                        Command="{Binding OpenRoomFilterCommand}"
+                        BackgroundColor="#FFFFFF"
+                        TextColor="#0369A1"
+                        BorderColor="#7DD3FC"
+                        BorderWidth="1.2"
+                        FontSize="14"
+                        FontAttributes="Bold"
+                        HeightRequest="52"
+                        CornerRadius="14" />
+
+                    <Button
+                        Grid.Row="1" Grid.Column="0"
+                        Text="Bản đồ ICTU"
+                        Command="{Binding OpenRoomMapCommand}"
+                        BackgroundColor="#FFFFFF"
+                        TextColor="#0369A1"
+                        BorderColor="#7DD3FC"
+                        BorderWidth="1.2"
+                        FontSize="14"
+                        FontAttributes="Bold"
+                        HeightRequest="52"
+                        CornerRadius="14" />
+                    <Button
+                        Grid.Row="1" Grid.Column="1"
+                        Text="Phòng yêu thích"
+                        Command="{Binding OpenFavoritesCommand}"
+                        BackgroundColor="#FFFFFF"
+                        TextColor="#0369A1"
+                        BorderColor="#7DD3FC"
+                        BorderWidth="1.2"
+                        FontSize="14"
+                        FontAttributes="Bold"
+                        HeightRequest="52"
+                        CornerRadius="14" />
+
+                    <Button
+                        Grid.Row="2" Grid.Column="0"
+                        Text="Cảnh báo tin mới"
+                        Command="{Binding OpenSearchAlertsCommand}"
+                        BackgroundColor="#FFFFFF"
+                        TextColor="#0369A1"
+                        BorderColor="#7DD3FC"
+                        BorderWidth="1.2"
+                        FontSize="14"
+                        FontAttributes="Bold"
+                        HeightRequest="52"
+                        CornerRadius="14" />
+                    <Button
+                        Grid.Row="2" Grid.Column="1"
+                        Text="So sánh phòng"
+                        Command="{Binding OpenCompareCommand}"
+                        BackgroundColor="#FFFFFF"
+                        TextColor="#0369A1"
+                        BorderColor="#7DD3FC"
+                        BorderWidth="1.2"
+                        FontSize="14"
+                        FontAttributes="Bold"
+                        HeightRequest="52"
+                        CornerRadius="14" />
+                </Grid>
+            </VerticalStackLayout>
+
+            <!-- Quick Recommended Rooms -->
+            <VerticalStackLayout Spacing="10">
+                <Label Text="Phòng gợi ý gần ICTU" FontSize="17" FontAttributes="Bold" TextColor="#0F172A" />
+
+                <CollectionView ItemsSource="{Binding QuickRooms}" SelectionMode="None">
+                    <CollectionView.ItemsLayout>
+                        <LinearItemsLayout Orientation="Vertical" ItemSpacing="10" />
+                    </CollectionView.ItemsLayout>
+                    <CollectionView.ItemTemplate>
+                        <DataTemplate x:DataType="models:RoomListing">
+                            <Border BackgroundColor="#FFFFFF" Stroke="#BAE6FD" StrokeThickness="1" StrokeShape="RoundRectangle 16" Padding="14">
+                                <Grid ColumnDefinitions="*,Auto" ColumnSpacing="12">
+                                    <VerticalStackLayout Grid.Column="0" Spacing="4">
+                                        <Label Text="{Binding Title}" FontSize="15" FontAttributes="Bold" TextColor="#0F172A" />
+                                        <Label
+                                            Text="{Binding MonthlyRent, StringFormat='{0:N0} đ/tháng'}"
+                                            FontSize="14"
+                                            FontAttributes="Bold"
+                                            TextColor="#0284C7" />
+                                        <HorizontalStackLayout Spacing="6">
+                                            <Label
+                                                Text="{Binding DistanceToCampusKm, StringFormat='Cách ICTU {0:F1} km'}"
+                                                FontSize="12"
+                                                TextColor="#64748B" />
+                                            <Label Text="•" FontSize="12" TextColor="#94A3B8" />
+                                            <Label
+                                                Text="{Binding Ward}"
+                                                FontSize="12"
+                                                TextColor="#64748B" />
+                                        </HorizontalStackLayout>
+                                    </VerticalStackLayout>
+                                    <Button
+                                        Grid.Column="1"
+                                        x:DataType="{x:Null}"
+                                        Text="Xem"
+                                        Command="{Binding Source={x:Reference StudentDashboardRoot}, Path=BindingContext.OpenRoomCommand}"
+                                        CommandParameter="{Binding .}"
+                                        BackgroundColor="#E0F2FE"
+                                        TextColor="#0369A1"
+                                        FontSize="13"
+                                        FontAttributes="Bold"
+                                        HeightRequest="38"
+                                        MinimumHeightRequest="38"
+                                        Padding="14,0"
+                                        CornerRadius="10"
+                                        VerticalOptions="Center" />
+                                </Grid>
+                            </Border>
+                        </DataTemplate>
+                    </CollectionView.ItemTemplate>
+                </CollectionView>
+            </VerticalStackLayout>
+
+            <Button
+                Text="Hủy liên kết Face ID / Vân tay"
+                Command="{Binding UnlinkBiometricCommand}"
+                BackgroundColor="Transparent"
+                TextColor="#64748B"
+                FontSize="13" />
+        </VerticalStackLayout>
+    </ScrollView>
+</ContentPage>

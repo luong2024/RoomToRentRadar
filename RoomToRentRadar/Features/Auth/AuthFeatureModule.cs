@@ -1,3 +1,6 @@
+using CommunityToolkit.Maui;
+using Microsoft.Extensions.DependencyInjection;
+
 namespace RoomToRentRadar.Features.Auth
 {
     /// <summary>
@@ -9,8 +12,11 @@ namespace RoomToRentRadar.Features.Auth
         public static IServiceCollection AddAuthFeature(this IServiceCollection services)
         {
             // T01.1 (Quang): services.AddSingleton<IAuthService, AuthService>();
-            // T01.2 (Nam):   services.AddTransientWithShellRoute<LoginPage, AuthPageModel>(Constants.Routes.Login);
-            //                services.AddTransientWithShellRoute<RegisterPage, AuthPageModel>(Constants.Routes.Register);
+            // T01.2 (Nam):
+            services.AddTransientWithShellRoute<LoginPage, AuthPageModel>(Constants.Routes.Login);
+            services.AddTransientWithShellRoute<RegisterPage, AuthPageModel>(Constants.Routes.Register);
+            services.AddTransientWithShellRoute<StudentDashboardPage, RoleDashboardPageModel>(AuthRoutes.StudentDashboard);
+            services.AddTransientWithShellRoute<LandlordDashboardPage, RoleDashboardPageModel>(AuthRoutes.LandlordDashboard);
             return services;
         }
     }

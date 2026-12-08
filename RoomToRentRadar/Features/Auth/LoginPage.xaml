@@ -1,0 +1,418 @@
+<?xml version="1.0" encoding="utf-8" ?>
+<ContentPage
+    x:Class="RoomToRentRadar.Features.Auth.LoginPage"
+    xmlns="http://schemas.microsoft.com/dotnet/2021/maui"
+    xmlns:x="http://schemas.microsoft.com/winfx/2009/xaml"
+    xmlns:auth="clr-namespace:RoomToRentRadar.Features.Auth"
+    x:DataType="auth:AuthPageModel"
+    BackgroundColor="#F0F9FF"
+    Title="Đăng nhập">
+
+    <ScrollView>
+        <VerticalStackLayout
+            Padding="20,16,20,28"
+            Spacing="18"
+            MaximumWidthRequest="480"
+            HorizontalOptions="Fill">
+
+            <!-- Ocean Blue Hero Header -->
+            <Border
+                Padding="22,22"
+                StrokeThickness="0"
+                StrokeShape="RoundRectangle 24">
+                <Border.Background>
+                    <LinearGradientBrush StartPoint="0,0" EndPoint="1,1">
+                        <GradientStop Color="#0369A1" Offset="0.0" />
+                        <GradientStop Color="#0284C7" Offset="0.55" />
+                        <GradientStop Color="#0EA5E9" Offset="1.0" />
+                    </LinearGradientBrush>
+                </Border.Background>
+                <Border.Shadow>
+                    <Shadow Brush="#0284C7" Offset="0,8" Radius="18" Opacity="0.25" />
+                </Border.Shadow>
+
+                <VerticalStackLayout Spacing="10">
+                    <Border
+                        Padding="12,5"
+                        BackgroundColor="#FFFFFF26"
+                        StrokeThickness="0"
+                        StrokeShape="RoundRectangle 999"
+                        HorizontalOptions="Start">
+                        <Label
+                            Text="ROOMTORENTRADAR • ICTU"
+                            FontSize="11"
+                            FontAttributes="Bold"
+                            TextColor="#FFFFFF" />
+                    </Border>
+
+                    <Label
+                        Text="Chào mừng trở lại"
+                        FontSize="26"
+                        FontAttributes="Bold"
+                        TextColor="#FFFFFF" />
+
+                    <Label
+                        Text="Đăng nhập để mở khóa SĐT chủ trọ, lưu phòng yêu thích và kết nối nhanh bằng Face ID hoặc Vân tay."
+                        FontSize="14"
+                        LineHeight="1.35"
+                        TextColor="#E0F2FE" />
+                </VerticalStackLayout>
+            </Border>
+
+            <!-- Signed-In Session Card -->
+            <Border
+                IsVisible="{Binding IsSignedIn}"
+                BackgroundColor="#FFFFFF"
+                Stroke="#BAE6FD"
+                StrokeThickness="1.5"
+                StrokeShape="RoundRectangle 22"
+                Padding="20">
+                <Border.Shadow>
+                    <Shadow Brush="#0F172A" Offset="0,4" Radius="12" Opacity="0.06" />
+                </Border.Shadow>
+
+                <VerticalStackLayout Spacing="14">
+                    <HorizontalStackLayout Spacing="10" VerticalOptions="Center">
+                        <Border
+                            WidthRequest="40"
+                            HeightRequest="40"
+                            Padding="0"
+                            BackgroundColor="#E0F2FE"
+                            StrokeThickness="0"
+                            StrokeShape="RoundRectangle 12">
+                            <Label
+                                Text="✓"
+                                FontSize="18"
+                                FontAttributes="Bold"
+                                TextColor="#0284C7"
+                                HorizontalOptions="Center"
+                                VerticalOptions="Center" />
+                        </Border>
+                        <VerticalStackLayout Spacing="2">
+                            <Label
+                                Text="Phiên đăng nhập đang hoạt động"
+                                FontSize="16"
+                                FontAttributes="Bold"
+                                TextColor="#0F172A" />
+                            <Label
+                                Text="{Binding CurrentRoleDisplay}"
+                                FontSize="13"
+                                FontAttributes="Bold"
+                                TextColor="#0284C7" />
+                        </VerticalStackLayout>
+                    </HorizontalStackLayout>
+
+                    <Label
+                        Text="{Binding CurrentUserSummary}"
+                        FontSize="14"
+                        TextColor="#475569" />
+
+                    <Button
+                        Text="Mở giao diện chức năng của tôi"
+                        Command="{Binding OpenDashboardCommand}"
+                        BackgroundColor="#0284C7"
+                        TextColor="#FFFFFF"
+                        FontAttributes="Bold"
+                        FontSize="15"
+                        HeightRequest="48"
+                        CornerRadius="12" />
+
+                    <Button
+                        Text="Đăng xuất tài khoản"
+                        Command="{Binding LogoutCommand}"
+                        BackgroundColor="#F1F5F9"
+                        TextColor="#334155"
+                        FontSize="14"
+                        HeightRequest="44"
+                        CornerRadius="12" />
+                </VerticalStackLayout>
+            </Border>
+
+            <!-- White Main Login Card -->
+            <Border
+                IsVisible="{Binding IsNotSignedIn}"
+                BackgroundColor="#FFFFFF"
+                Stroke="#BAE6FD"
+                StrokeThickness="1.2"
+                StrokeShape="RoundRectangle 22"
+                Padding="20">
+                <Border.Shadow>
+                    <Shadow Brush="#0F172A" Offset="0,6" Radius="16" Opacity="0.07" />
+                </Border.Shadow>
+
+                <VerticalStackLayout Spacing="15">
+
+                    <!-- Demo quick-fill pills -->
+                    <VerticalStackLayout Spacing="6">
+                        <Label
+                            Text="Dùng nhanh tài khoản mẫu ICTU:"
+                            FontSize="12"
+                            FontAttributes="Bold"
+                            TextColor="#64748B" />
+                        <Grid ColumnDefinitions="*,*" ColumnSpacing="10">
+                            <Button
+                                Grid.Column="0"
+                                Text="Sinh viên (User)"
+                                Command="{Binding FillStudentDemoCommand}"
+                                BackgroundColor="#EFF6FF"
+                                TextColor="#0369A1"
+                                BorderColor="#BAE6FD"
+                                BorderWidth="1"
+                                FontSize="13"
+                                FontAttributes="Bold"
+                                HeightRequest="38"
+                                Padding="8,0"
+                                CornerRadius="10" />
+                            <Button
+                                Grid.Column="1"
+                                Text="Chủ trọ (Host)"
+                                Command="{Binding FillLandlordDemoCommand}"
+                                BackgroundColor="#EFF6FF"
+                                TextColor="#0369A1"
+                                BorderColor="#BAE6FD"
+                                BorderWidth="1"
+                                FontSize="13"
+                                FontAttributes="Bold"
+                                HeightRequest="38"
+                                Padding="8,0"
+                                CornerRadius="10" />
+                        </Grid>
+                    </VerticalStackLayout>
+
+                    <!-- Email -->
+                    <VerticalStackLayout Spacing="6">
+                        <Label
+                            Text="Email đăng nhập"
+                            FontSize="13"
+                            FontAttributes="Bold"
+                            TextColor="#0F172A" />
+                        <Border
+                            BackgroundColor="#F8FAFC"
+                            Stroke="#CBD5E1"
+                            StrokeThickness="1"
+                            StrokeShape="RoundRectangle 12"
+                            Padding="12,4">
+                            <Entry
+                                Placeholder="student@ictu.edu.vn"
+                                Keyboard="Email"
+                                ReturnType="Next"
+                                FontSize="15"
+                                TextColor="#0F172A"
+                                PlaceholderColor="#94A3B8"
+                                BackgroundColor="Transparent"
+                                Text="{Binding Email}" />
+                        </Border>
+                    </VerticalStackLayout>
+
+                    <!-- Password -->
+                    <VerticalStackLayout Spacing="6">
+                        <Label
+                            Text="Mật khẩu (tối thiểu 6 ký tự)"
+                            FontSize="13"
+                            FontAttributes="Bold"
+                            TextColor="#0F172A" />
+                        <Border
+                            BackgroundColor="#F8FAFC"
+                            Stroke="#CBD5E1"
+                            StrokeThickness="1"
+                            StrokeShape="RoundRectangle 12"
+                            Padding="12,4,6,4">
+                            <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
+                                <Entry
+                                    Grid.Column="0"
+                                    Placeholder="Nhập mật khẩu"
+                                    IsPassword="{Binding IsPasswordHidden}"
+                                    ReturnType="Done"
+                                    ReturnCommand="{Binding LoginCommand}"
+                                    FontSize="15"
+                                    TextColor="#0F172A"
+                                    PlaceholderColor="#94A3B8"
+                                    BackgroundColor="Transparent"
+                                    Text="{Binding Password}" />
+                                <Button
+                                    Grid.Column="1"
+                                    Text="{Binding PasswordToggleText}"
+                                    Command="{Binding TogglePasswordVisibilityCommand}"
+                                    BackgroundColor="#E0F2FE"
+                                    TextColor="#0369A1"
+                                    FontSize="12"
+                                    FontAttributes="Bold"
+                                    HeightRequest="36"
+                                    MinimumHeightRequest="36"
+                                    Padding="12,0"
+                                    CornerRadius="8" />
+                            </Grid>
+                        </Border>
+                    </VerticalStackLayout>
+
+                    <!-- Biometric binding switch -->
+                    <Grid ColumnDefinitions="*,Auto" ColumnSpacing="10" VerticalOptions="Center">
+                        <Label
+                            Grid.Column="0"
+                            Text="Lưu liên kết Face ID / Vân tay sau khi đăng nhập"
+                            FontSize="13"
+                            TextColor="#334155"
+                            VerticalOptions="Center" />
+                        <Switch
+                            Grid.Column="1"
+                            IsToggled="{Binding EnableBiometricLogin}"
+                            OnColor="#0284C7"
+                            ThumbColor="#FFFFFF" />
+                    </Grid>
+
+                    <!-- Feedback banners -->
+                    <Border
+                        IsVisible="{Binding HasError}"
+                        BackgroundColor="#FEF2F2"
+                        Stroke="#FECACA"
+                        StrokeThickness="1"
+                        StrokeShape="RoundRectangle 10"
+                        Padding="12,10">
+                        <Label
+                            Text="{Binding ErrorMessage}"
+                            TextColor="#B91C1C"
+                            FontSize="13"
+                            FontAttributes="Bold" />
+                    </Border>
+
+                    <Border
+                        IsVisible="{Binding HasStatus}"
+                        BackgroundColor="#ECFDF5"
+                        Stroke="#A7F3D0"
+                        StrokeThickness="1"
+                        StrokeShape="RoundRectangle 10"
+                        Padding="12,10">
+                        <Label
+                            Text="{Binding StatusMessage}"
+                            TextColor="#047857"
+                            FontSize="13"
+                            FontAttributes="Bold" />
+                    </Border>
+
+                    <ActivityIndicator
+                        IsRunning="{Binding IsBusy}"
+                        IsVisible="{Binding IsBusy}"
+                        Color="#0284C7" />
+
+                    <!-- Primary Ocean Blue CTA -->
+                    <Button
+                        Text="Đăng nhập"
+                        Command="{Binding LoginCommand}"
+                        IsEnabled="{Binding IsNotBusy}"
+                        BackgroundColor="#0284C7"
+                        TextColor="#FFFFFF"
+                        FontSize="16"
+                        FontAttributes="Bold"
+                        HeightRequest="50"
+                        CornerRadius="14" />
+
+                    <!-- Divider -->
+                    <Grid ColumnDefinitions="*,Auto,*" ColumnSpacing="10" Margin="0,4,0,0">
+                        <BoxView Grid.Column="0" HeightRequest="1" BackgroundColor="#E2E8F0" VerticalOptions="Center" />
+                        <Label Grid.Column="1" Text="Hoặc kết nối nhanh" FontSize="12" TextColor="#64748B" />
+                        <BoxView Grid.Column="2" HeightRequest="1" BackgroundColor="#E2E8F0" VerticalOptions="Center" />
+                    </Grid>
+
+                    <!-- Face ID & Fingerprint Cards -->
+                    <Grid ColumnDefinitions="*,*" ColumnSpacing="12">
+                        <Border
+                            Grid.Column="0"
+                            BackgroundColor="#F8FAFC"
+                            Stroke="#7DD3FC"
+                            StrokeThickness="1.3"
+                            StrokeShape="RoundRectangle 16"
+                            Padding="12,14">
+                            <Border.GestureRecognizers>
+                                <TapGestureRecognizer Command="{Binding LoginWithFaceIdCommand}" />
+                            </Border.GestureRecognizers>
+                            <VerticalStackLayout Spacing="8" HorizontalOptions="Center">
+                                <Border
+                                    WidthRequest="44"
+                                    HeightRequest="44"
+                                    Padding="0"
+                                    BackgroundColor="#E0F2FE"
+                                    StrokeThickness="0"
+                                    StrokeShape="RoundRectangle 14"
+                                    HorizontalOptions="Center">
+                                    <Label
+                                        Text="◉"
+                                        FontSize="22"
+                                        TextColor="#0284C7"
+                                        HorizontalOptions="Center"
+                                        VerticalOptions="Center" />
+                                </Border>
+                                <Label
+                                    Text="Face ID"
+                                    FontSize="14"
+                                    FontAttributes="Bold"
+                                    TextColor="#0F172A"
+                                    HorizontalTextAlignment="Center" />
+                                <Label
+                                    Text="Nhận diện khuôn mặt"
+                                    FontSize="11"
+                                    TextColor="#64748B"
+                                    HorizontalTextAlignment="Center" />
+                            </VerticalStackLayout>
+                        </Border>
+
+                        <Border
+                            Grid.Column="1"
+                            BackgroundColor="#F8FAFC"
+                            Stroke="#7DD3FC"
+                            StrokeThickness="1.3"
+                            StrokeShape="RoundRectangle 16"
+                            Padding="12,14">
+                            <Border.GestureRecognizers>
+                                <TapGestureRecognizer Command="{Binding LoginWithFingerprintCommand}" />
+                            </Border.GestureRecognizers>
+                            <VerticalStackLayout Spacing="8" HorizontalOptions="Center">
+                                <Border
+                                    WidthRequest="44"
+                                    HeightRequest="44"
+                                    Padding="0"
+                                    BackgroundColor="#E0F2FE"
+                                    StrokeThickness="0"
+                                    StrokeShape="RoundRectangle 14"
+                                    HorizontalOptions="Center">
+                                    <Label
+                                        Text="◈"
+                                        FontSize="22"
+                                        TextColor="#0284C7"
+                                        HorizontalOptions="Center"
+                                        VerticalOptions="Center" />
+                                </Border>
+                                <Label
+                                    Text="Vân tay"
+                                    FontSize="14"
+                                    FontAttributes="Bold"
+                                    TextColor="#0F172A"
+                                    HorizontalTextAlignment="Center" />
+                                <Label
+                                    Text="Cảm biến sinh trắc"
+                                    FontSize="11"
+                                    TextColor="#64748B"
+                                    HorizontalTextAlignment="Center" />
+                            </VerticalStackLayout>
+                        </Border>
+                    </Grid>
+
+                    <Label
+                        Text="{Binding BiometricStatusLabel}"
+                        FontSize="12"
+                        TextColor="#0369A1"
+                        HorizontalTextAlignment="Center" />
+
+                    <!-- Register Link -->
+                    <Button
+                        Text="Chưa có tài khoản? Đăng ký ngay"
+                        Command="{Binding GoToRegisterCommand}"
+                        BackgroundColor="Transparent"
+                        TextColor="#0284C7"
+                        FontSize="14"
+                        FontAttributes="Bold"
+                        HeightRequest="42" />
+                </VerticalStackLayout>
+            </Border>
+        </VerticalStackLayout>
+    </ScrollView>
+</ContentPage>

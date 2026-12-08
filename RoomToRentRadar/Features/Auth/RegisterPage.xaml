@@ -1,0 +1,450 @@
+<?xml version="1.0" encoding="utf-8" ?>
+<ContentPage
+    x:Class="RoomToRentRadar.Features.Auth.RegisterPage"
+    xmlns="http://schemas.microsoft.com/dotnet/2021/maui"
+    xmlns:x="http://schemas.microsoft.com/winfx/2009/xaml"
+    xmlns:auth="clr-namespace:RoomToRentRadar.Features.Auth"
+    x:DataType="auth:AuthPageModel"
+    BackgroundColor="#F0F9FF"
+    Title="Đăng ký tài khoản">
+
+    <ScrollView>
+        <VerticalStackLayout
+            Padding="20,16,20,28"
+            Spacing="18"
+            MaximumWidthRequest="480"
+            HorizontalOptions="Fill">
+
+            <!-- Ocean Blue Header -->
+            <Border
+                Padding="22,20"
+                StrokeThickness="0"
+                StrokeShape="RoundRectangle 24">
+                <Border.Background>
+                    <LinearGradientBrush StartPoint="0,0" EndPoint="1,1">
+                        <GradientStop Color="#0369A1" Offset="0.0" />
+                        <GradientStop Color="#0284C7" Offset="0.6" />
+                        <GradientStop Color="#0EA5E9" Offset="1.0" />
+                    </LinearGradientBrush>
+                </Border.Background>
+                <VerticalStackLayout Spacing="8">
+                    <Border
+                        Padding="12,5"
+                        BackgroundColor="#FFFFFF26"
+                        StrokeThickness="0"
+                        StrokeShape="RoundRectangle 999"
+                        HorizontalOptions="Start">
+                        <Label
+                            Text="ĐĂNG KÝ • HỖ TRỢ QUÉT CCCD"
+                            FontSize="11"
+                            FontAttributes="Bold"
+                            TextColor="#FFFFFF" />
+                    </Border>
+                    <Label
+                        Text="Tạo tài khoản mới"
+                        FontSize="24"
+                        FontAttributes="Bold"
+                        TextColor="#FFFFFF" />
+                    <Label
+                        Text="Chụp hoặc quét mã QR Căn cước công dân để tự động điền thông tin định danh và xác thực tài khoản."
+                        FontSize="14"
+                        LineHeight="1.35"
+                        TextColor="#E0F2FE" />
+                </VerticalStackLayout>
+            </Border>
+
+            <!-- CCCD Capture & Scan Card -->
+            <Border
+                BackgroundColor="#FFFFFF"
+                Stroke="#7DD3FC"
+                StrokeThickness="1.4"
+                StrokeShape="RoundRectangle 22"
+                Padding="18">
+                <Border.Shadow>
+                    <Shadow Brush="#0284C7" Offset="0,4" Radius="14" Opacity="0.1" />
+                </Border.Shadow>
+
+                <VerticalStackLayout Spacing="12">
+                    <Grid ColumnDefinitions="*,Auto" ColumnSpacing="10">
+                        <VerticalStackLayout Grid.Column="0" Spacing="2">
+                            <Label
+                                Text="Chụp / Quét Căn cước công dân"
+                                FontSize="16"
+                                FontAttributes="Bold"
+                                TextColor="#0F172A" />
+                            <Label
+                                Text="Hỗ trợ chụp ảnh, chọn ảnh OCR hoặc đọc chuỗi QR CCCD"
+                                FontSize="12"
+                                TextColor="#64748B" />
+                        </VerticalStackLayout>
+                        <Button
+                            Grid.Column="1"
+                            Text="Mẫu CCCD"
+                            Command="{Binding FillDemoCccdCommand}"
+                            BackgroundColor="#E0F2FE"
+                            TextColor="#0369A1"
+                            FontSize="12"
+                            FontAttributes="Bold"
+                            HeightRequest="34"
+                            MinimumHeightRequest="34"
+                            Padding="10,0"
+                            CornerRadius="8" />
+                    </Grid>
+
+                    <!-- Capture & Pick buttons -->
+                    <Grid ColumnDefinitions="*,*" ColumnSpacing="10">
+                        <Button
+                            Grid.Column="0"
+                            Text="Chụp ảnh CCCD"
+                            Command="{Binding CaptureCccdCommand}"
+                            IsEnabled="{Binding IsNotBusy}"
+                            BackgroundColor="#0284C7"
+                            TextColor="#FFFFFF"
+                            FontSize="13"
+                            FontAttributes="Bold"
+                            HeightRequest="44"
+                            CornerRadius="12" />
+                        <Button
+                            Grid.Column="1"
+                            Text="Chọn ảnh CCCD"
+                            Command="{Binding PickCccdCommand}"
+                            IsEnabled="{Binding IsNotBusy}"
+                            BackgroundColor="#EFF6FF"
+                            TextColor="#0369A1"
+                            BorderColor="#7DD3FC"
+                            BorderWidth="1"
+                            FontSize="13"
+                            FontAttributes="Bold"
+                            HeightRequest="44"
+                            CornerRadius="12" />
+                    </Grid>
+
+                    <!-- CCCD Photo Preview -->
+                    <Border
+                        IsVisible="{Binding HasCccdPhoto}"
+                        BackgroundColor="#F8FAFC"
+                        Stroke="#BAE6FD"
+                        StrokeThickness="1"
+                        StrokeShape="RoundRectangle 14"
+                        Padding="8">
+                        <VerticalStackLayout Spacing="6">
+                            <Image
+                                Source="{Binding CccdPhotoPath}"
+                                HeightRequest="150"
+                                Aspect="AspectFit" />
+                            <Label
+                                Text="Ảnh CCCD đã sẵn sàng để đối chiếu"
+                                FontSize="11"
+                                FontAttributes="Bold"
+                                TextColor="#0369A1"
+                                HorizontalTextAlignment="Center" />
+                        </VerticalStackLayout>
+                    </Border>
+
+                    <!-- QR CCCD String Parser -->
+                    <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
+                        <Border
+                            Grid.Column="0"
+                            BackgroundColor="#F8FAFC"
+                            Stroke="#CBD5E1"
+                            StrokeThickness="1"
+                            StrokeShape="RoundRectangle 12"
+                            Padding="10,2">
+                            <Entry
+                                Placeholder="Dán chuỗi QR CCCD (VD: 019203...|Tên|...)"
+                                FontSize="13"
+                                TextColor="#0F172A"
+                                PlaceholderColor="#94A3B8"
+                                BackgroundColor="Transparent"
+                                Text="{Binding CccdQrInput}" />
+                        </Border>
+                        <Button
+                            Grid.Column="1"
+                            Text="Quét QR"
+                            Command="{Binding ParseCccdQrCommand}"
+                            BackgroundColor="#0369A1"
+                            TextColor="#FFFFFF"
+                            FontSize="13"
+                            FontAttributes="Bold"
+                            HeightRequest="44"
+                            Padding="14,0"
+                            CornerRadius="12" />
+                    </Grid>
+
+                    <Border
+                        IsVisible="{Binding HasCccdScanStatus}"
+                        BackgroundColor="#EFF6FF"
+                        Stroke="#BAE6FD"
+                        StrokeThickness="1"
+                        StrokeShape="RoundRectangle 10"
+                        Padding="10,8">
+                        <Label
+                            Text="{Binding CccdScanStatus}"
+                            FontSize="12"
+                            TextColor="#0369A1"
+                            FontAttributes="Bold" />
+                    </Border>
+
+                    <!-- Extracted / Editable CCCD details -->
+                    <VerticalStackLayout Spacing="10" IsVisible="{Binding IsCccdVerificationEnabled}">
+                        <Grid ColumnDefinitions="*,*" ColumnSpacing="10">
+                            <VerticalStackLayout Grid.Column="0" Spacing="4">
+                                <Label Text="Số CCCD (12 số)" FontSize="12" FontAttributes="Bold" TextColor="#0F172A" />
+                                <Border BackgroundColor="#F8FAFC" Stroke="#CBD5E1" StrokeThickness="1" StrokeShape="RoundRectangle 10" Padding="10,2">
+                                    <Entry
+                                        Placeholder="019203004567"
+                                        Keyboard="Numeric"
+                                        MaxLength="12"
+                                        FontSize="14"
+                                        TextColor="#0F172A"
+                                        PlaceholderColor="#94A3B8"
+                                        BackgroundColor="Transparent"
+                                        Text="{Binding CccdNumber}" />
+                                </Border>
+                            </VerticalStackLayout>
+                            <VerticalStackLayout Grid.Column="1" Spacing="4">
+                                <Label Text="Ngày sinh" FontSize="12" FontAttributes="Bold" TextColor="#0F172A" />
+                                <Border BackgroundColor="#F8FAFC" Stroke="#CBD5E1" StrokeThickness="1" StrokeShape="RoundRectangle 10" Padding="10,2">
+                                    <Entry
+                                        Placeholder="15/08/2004"
+                                        FontSize="14"
+                                        TextColor="#0F172A"
+                                        PlaceholderColor="#94A3B8"
+                                        BackgroundColor="Transparent"
+                                        Text="{Binding CccdDateOfBirth}" />
+                                </Border>
+                            </VerticalStackLayout>
+                        </Grid>
+
+                        <VerticalStackLayout Spacing="4">
+                            <Label Text="Nơi thường trú (từ CCCD)" FontSize="12" FontAttributes="Bold" TextColor="#0F172A" />
+                            <Border BackgroundColor="#F8FAFC" Stroke="#CBD5E1" StrokeThickness="1" StrokeShape="RoundRectangle 10" Padding="10,2">
+                                <Entry
+                                    Placeholder="Quyết Thắng, TP. Thái Nguyên"
+                                    FontSize="14"
+                                    TextColor="#0F172A"
+                                    PlaceholderColor="#94A3B8"
+                                    BackgroundColor="Transparent"
+                                    Text="{Binding CccdAddress}" />
+                            </Border>
+                        </VerticalStackLayout>
+
+                        <Button
+                            Text="Xóa thông tin CCCD đã quét"
+                            Command="{Binding ClearCccdCommand}"
+                            BackgroundColor="Transparent"
+                            TextColor="#64748B"
+                            FontSize="12"
+                            HeightRequest="32"
+                            MinimumHeightRequest="32" />
+                    </VerticalStackLayout>
+                </VerticalStackLayout>
+            </Border>
+
+            <!-- White Register Form Card -->
+            <Border
+                BackgroundColor="#FFFFFF"
+                Stroke="#BAE6FD"
+                StrokeThickness="1.2"
+                StrokeShape="RoundRectangle 22"
+                Padding="20">
+                <Border.Shadow>
+                    <Shadow Brush="#0F172A" Offset="0,6" Radius="16" Opacity="0.07" />
+                </Border.Shadow>
+
+                <VerticalStackLayout Spacing="13">
+
+                    <Label
+                        Text="Thông tin tài khoản"
+                        FontSize="16"
+                        FontAttributes="Bold"
+                        TextColor="#0F172A" />
+
+                    <VerticalStackLayout Spacing="6">
+                        <Label Text="Họ và tên" FontSize="13" FontAttributes="Bold" TextColor="#0F172A" />
+                        <Border BackgroundColor="#F8FAFC" Stroke="#CBD5E1" StrokeThickness="1" StrokeShape="RoundRectangle 12" Padding="12,4">
+                            <Entry
+                                Placeholder="Nguyễn Văn A"
+                                ReturnType="Next"
+                                FontSize="15"
+                                TextColor="#0F172A"
+                                PlaceholderColor="#94A3B8"
+                                BackgroundColor="Transparent"
+                                Text="{Binding FullName}" />
+                        </Border>
+                    </VerticalStackLayout>
+
+                    <VerticalStackLayout Spacing="6">
+                        <Label Text="Email" FontSize="13" FontAttributes="Bold" TextColor="#0F172A" />
+                        <Border BackgroundColor="#F8FAFC" Stroke="#CBD5E1" StrokeThickness="1" StrokeShape="RoundRectangle 12" Padding="12,4">
+                            <Entry
+                                Placeholder="student@ictu.edu.vn"
+                                Keyboard="Email"
+                                ReturnType="Next"
+                                FontSize="15"
+                                TextColor="#0F172A"
+                                PlaceholderColor="#94A3B8"
+                                BackgroundColor="Transparent"
+                                Text="{Binding Email}" />
+                        </Border>
+                    </VerticalStackLayout>
+
+                    <VerticalStackLayout Spacing="6">
+                        <Label Text="Số điện thoại" FontSize="13" FontAttributes="Bold" TextColor="#0F172A" />
+                        <Border BackgroundColor="#F8FAFC" Stroke="#CBD5E1" StrokeThickness="1" StrokeShape="RoundRectangle 12" Padding="12,4">
+                            <Entry
+                                Placeholder="0912345678"
+                                Keyboard="Telephone"
+                                ReturnType="Next"
+                                FontSize="15"
+                                TextColor="#0F172A"
+                                PlaceholderColor="#94A3B8"
+                                BackgroundColor="Transparent"
+                                Text="{Binding Phone}" />
+                        </Border>
+                    </VerticalStackLayout>
+
+                    <VerticalStackLayout Spacing="6">
+                        <Label Text="Vai trò tài khoản" FontSize="13" FontAttributes="Bold" TextColor="#0F172A" />
+                        <Border BackgroundColor="#F8FAFC" Stroke="#CBD5E1" StrokeThickness="1" StrokeShape="RoundRectangle 12" Padding="10,2">
+                            <Picker
+                                Title="Chọn vai trò"
+                                TextColor="#0F172A"
+                                TitleColor="#94A3B8"
+                                ItemsSource="{Binding AvailableRoles}"
+                                SelectedItem="{Binding SelectedRole}" />
+                        </Border>
+                    </VerticalStackLayout>
+
+                    <VerticalStackLayout Spacing="6">
+                        <Label Text="Mật khẩu (tối thiểu 6 ký tự)" FontSize="13" FontAttributes="Bold" TextColor="#0F172A" />
+                        <Border BackgroundColor="#F8FAFC" Stroke="#CBD5E1" StrokeThickness="1" StrokeShape="RoundRectangle 12" Padding="12,4,6,4">
+                            <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
+                                <Entry
+                                    Grid.Column="0"
+                                    Placeholder="Nhập mật khẩu"
+                                    IsPassword="{Binding IsPasswordHidden}"
+                                    ReturnType="Next"
+                                    FontSize="15"
+                                    TextColor="#0F172A"
+                                    PlaceholderColor="#94A3B8"
+                                    BackgroundColor="Transparent"
+                                    Text="{Binding Password}" />
+                                <Button
+                                    Grid.Column="1"
+                                    Text="{Binding PasswordToggleText}"
+                                    Command="{Binding TogglePasswordVisibilityCommand}"
+                                    BackgroundColor="#E0F2FE"
+                                    TextColor="#0369A1"
+                                    FontSize="12"
+                                    FontAttributes="Bold"
+                                    HeightRequest="36"
+                                    MinimumHeightRequest="36"
+                                    Padding="12,0"
+                                    CornerRadius="8" />
+                            </Grid>
+                        </Border>
+                    </VerticalStackLayout>
+
+                    <VerticalStackLayout Spacing="6">
+                        <Label Text="Xác nhận mật khẩu" FontSize="13" FontAttributes="Bold" TextColor="#0F172A" />
+                        <Border BackgroundColor="#F8FAFC" Stroke="#CBD5E1" StrokeThickness="1" StrokeShape="RoundRectangle 12" Padding="12,4,6,4">
+                            <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
+                                <Entry
+                                    Grid.Column="0"
+                                    Placeholder="Nhập lại mật khẩu"
+                                    IsPassword="{Binding IsConfirmPasswordHidden}"
+                                    ReturnType="Done"
+                                    ReturnCommand="{Binding RegisterCommand}"
+                                    FontSize="15"
+                                    TextColor="#0F172A"
+                                    PlaceholderColor="#94A3B8"
+                                    BackgroundColor="Transparent"
+                                    Text="{Binding ConfirmPassword}" />
+                                <Button
+                                    Grid.Column="1"
+                                    Text="{Binding ConfirmPasswordToggleText}"
+                                    Command="{Binding ToggleConfirmPasswordVisibilityCommand}"
+                                    BackgroundColor="#E0F2FE"
+                                    TextColor="#0369A1"
+                                    FontSize="12"
+                                    FontAttributes="Bold"
+                                    HeightRequest="36"
+                                    MinimumHeightRequest="36"
+                                    Padding="12,0"
+                                    CornerRadius="8" />
+                            </Grid>
+                        </Border>
+                    </VerticalStackLayout>
+
+                    <Grid ColumnDefinitions="*,Auto" ColumnSpacing="10" VerticalOptions="Center">
+                        <Label
+                            Grid.Column="0"
+                            Text="Kích hoạt sẵn Face ID / Vân tay cho lần sau"
+                            FontSize="13"
+                            TextColor="#334155"
+                            VerticalOptions="Center" />
+                        <Switch
+                            Grid.Column="1"
+                            IsToggled="{Binding EnableBiometricLogin}"
+                            OnColor="#0284C7"
+                            ThumbColor="#FFFFFF" />
+                    </Grid>
+
+                    <Border
+                        IsVisible="{Binding HasError}"
+                        BackgroundColor="#FEF2F2"
+                        Stroke="#FECACA"
+                        StrokeThickness="1"
+                        StrokeShape="RoundRectangle 10"
+                        Padding="12,10">
+                        <Label
+                            Text="{Binding ErrorMessage}"
+                            TextColor="#B91C1C"
+                            FontSize="13"
+                            FontAttributes="Bold" />
+                    </Border>
+
+                    <Border
+                        IsVisible="{Binding HasStatus}"
+                        BackgroundColor="#ECFDF5"
+                        Stroke="#A7F3D0"
+                        StrokeThickness="1"
+                        StrokeShape="RoundRectangle 10"
+                        Padding="12,10">
+                        <Label
+                            Text="{Binding StatusMessage}"
+                            TextColor="#047857"
+                            FontSize="13"
+                            FontAttributes="Bold" />
+                    </Border>
+
+                    <ActivityIndicator
+                        IsRunning="{Binding IsBusy}"
+                        IsVisible="{Binding IsBusy}"
+                        Color="#0284C7" />
+
+                    <Button
+                        Text="Đăng ký &amp; tạo tài khoản"
+                        Command="{Binding RegisterCommand}"
+                        IsEnabled="{Binding IsNotBusy}"
+                        BackgroundColor="#0284C7"
+                        TextColor="#FFFFFF"
+                        FontSize="16"
+                        FontAttributes="Bold"
+                        HeightRequest="50"
+                        CornerRadius="14" />
+
+                    <Button
+                        Text="Đã có tài khoản? Quay lại đăng nhập"
+                        Command="{Binding GoToLoginCommand}"
+                        BackgroundColor="Transparent"
+                        TextColor="#0284C7"
+                        FontSize="14"
+                        FontAttributes="Bold"
+                        HeightRequest="42" />
+                </VerticalStackLayout>
+            </Border>
+        </VerticalStackLayout>
+    </ScrollView>
+</ContentPage>
