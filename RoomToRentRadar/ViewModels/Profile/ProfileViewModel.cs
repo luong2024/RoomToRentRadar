@@ -51,6 +51,8 @@ public partial class ProfileViewModel : ObservableObject
     public string FullNameDisplay => string.IsNullOrWhiteSpace(FullName) ? LocalizationResourceManager.Instance["Profile_NameNotProvided"] : FullName;
     public string VerificationStatusDisplay => VerificationStatus ?? LocalizationResourceManager.Instance["Profile_VerificationNotSubmitted"];
     public bool HasStatusMessage => !string.IsNullOrWhiteSpace(StatusMessage);
+    internal Guid? ActiveProfileUserId => _hasLoadedProfile && _sessionService.IsAuthenticated &&
+        _sessionService.CurrentUser?.Id == _loadedProfileUserId ? _loadedProfileUserId : null;
     public bool ShouldLoadOnAppearing
     {
         get

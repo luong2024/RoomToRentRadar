@@ -146,6 +146,9 @@
                                 <Label Style="{StaticResource MainScreenCaptionStrong}" Text="{loc:Translate G4_Profile_4}" />
                                 <Entry ClearButtonVisibility="WhileEditing" Placeholder="{loc:Translate G4_Profile_5}" Text="{Binding FullName}" />
                             </VerticalStackLayout>
+                            <Button Text="Chụp ảnh QR trên căn cước" Clicked="OnCaptureCitizenIdClicked" />
+                            <Button Text="Chọn ảnh có QR căn cước" Clicked="OnChooseCitizenIdClicked" />
+                            <Label Text="Chỉ đọc họ tên từ mã QR trên thiết bị. Hãy kiểm tra trước khi lưu hồ sơ." FontSize="12" />
                             <VerticalStackLayout Spacing="5">
                                 <Label Style="{StaticResource MainScreenCaptionStrong}" Text="{loc:Translate G4_Profile_6}" />
                                 <Entry ClearButtonVisibility="WhileEditing" Keyboard="Telephone" Placeholder="{loc:Translate G4_Profile_7}" Text="{Binding PhoneNumber}" />
