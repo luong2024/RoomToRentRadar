@@ -48,4 +48,29 @@ public sealed class GetRoomGalleryUseCase : IGetRoomGalleryUseCase
         var photos = await _photoRepository.GetByRoomIdAsync(canonicalRoomId, cancellationToken);
         return RoomGalleryMapper.ToGalleryResponse(canonicalRoomId, photos);
     }
+
+    public async Task<RoomGalleryResponse> ExecuteForManagerAsync(
+        string roomId,
+        Guid actorUserId,
+        bool isAdmin = false,
+        CancellationToken cancellationToken = default)
+    {
+        if (string.IsNullOrWhiteSpace(roomId))
+        {
+            throw new InvalidRoomPhotoException("Room ID is required.");
+        }
+
+        var normalizedRoomId = roomId.Trim();
+        var room = await _roomRepository.GetByIdAsync(normalizedRoomId, cancellationToken);
+        if (room is null)
+        {
+            throw new NotFoundException($"Room '{normalizedRoomId}' was not found.");
+        }
+
+        RoomGalleryAuthorization.EnsureCanManageGallery(room, actorUserId, isAdmin);
+
+        var canonicalRoomId = room.Id;
+        var photos = await _photoRepository.GetByRoomIdAsync(canonicalRoomId, cancellationToken);
+        return RoomGalleryMapper.ToGalleryResponse(canonicalRoomId, photos);
+    }
 }

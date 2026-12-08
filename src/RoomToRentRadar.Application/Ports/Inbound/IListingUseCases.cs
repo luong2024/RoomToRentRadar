@@ -82,7 +82,15 @@ public sealed record LandlordListingDetail(
     IReadOnlyList<string> ImageUrls,
     DateTime CreatedAtUtc,
     DateTime? LastUpdatedUtc,
-    GeoLocation? Location);
+    GeoLocation? Location,
+    IReadOnlyList<LandlordListingImage>? Images = null);
+
+public sealed record LandlordListingImage(
+    string Id,
+    string Url,
+    bool Is360,
+    bool IsCover,
+    int DisplayOrder);
 
 public interface IGetLandlordListingsUseCase
 {

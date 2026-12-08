@@ -13,6 +13,7 @@ public sealed class ListingFormRequest
     public string? Longitude { get; set; }
     public string? CampusId { get; set; }
     public List<Microsoft.AspNetCore.Http.IFormFile> Photos { get; set; } = [];
+    public List<Microsoft.AspNetCore.Http.IFormFile> PanoramaPhotos { get; set; } = [];
     public List<string>? ImageUrlsToRetain { get; set; }
     /// <summary>On update, replace all existing photos with the uploaded photos.</summary>
     public bool ReplaceGallery { get; set; }
@@ -64,4 +65,12 @@ public sealed record LandlordListingDetailResponse(
     DateTime CreatedAtUtc,
     DateTime? LastUpdatedUtc,
     double? Latitude,
-    double? Longitude);
+    double? Longitude,
+    IReadOnlyList<ListingImageResponse>? Images = null);
+
+public sealed record ListingImageResponse(
+    string Id,
+    string Url,
+    bool Is360,
+    bool IsCover,
+    int DisplayOrder);

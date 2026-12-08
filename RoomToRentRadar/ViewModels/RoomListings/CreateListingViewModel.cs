@@ -39,11 +39,22 @@ public partial class CreateListingViewModel : ObservableObject, ISubmissionNavig
         RoomTypeOptions = RoomTypeOption.DefaultOptions;
         Photos = new ObservableCollection<ListingPhotoItem>();
         Photos.CollectionChanged += (_, _) => OnPhotosCollectionChanged();
+        PanoramaPhotos = new ObservableCollection<ListingPhotoItem>();
+        PanoramaPhotos.CollectionChanged += (_, _) => OnPropertyChanged(nameof(PanoramaPhotosCountText));
     }
 
     public IReadOnlyList<RoomTypeOption> RoomTypeOptions { get; }
 
     public ObservableCollection<ListingPhotoItem> Photos { get; }
+
+    public ObservableCollection<ListingPhotoItem> PanoramaPhotos { get; }
+
+    public string PanoramaPhotosCountText => PanoramaPhotos.Count == 0
+        ? "Optional"
+        : $"{PanoramaPhotos.Count} 360° photo(s)";
+
+    [ObservableProperty]
+    public partial string? PanoramaPhotosError { get; set; }
 
     public Func<Task>? NavigationBackHandler { get; set; }
 
@@ -317,9 +328,9 @@ public partial class CreateListingViewModel : ObservableObject, ISubmissionNavig
 
             foreach (var photo in pickedPhotos)
             {
-                if (Photos.Count >= MaxPhotosCount)
+                if (Photos.Count + PanoramaPhotos.Count >= MaxPhotosCount)
                 {
-                    PhotosError = $"Chỉ được chọn tối đa {MaxPhotosCount} hình ảnh.";
+                    PhotosError = $"Tổng số ảnh thường và 360° tối đa là {MaxPhotosCount} ảnh.";
                     break;
                 }
 
@@ -383,6 +394,70 @@ public partial class CreateListingViewModel : ObservableObject, ISubmissionNavig
     }
 
     [RelayCommand]
+    public async Task PickPanoramaPhotosAsync(CancellationToken cancellationToken)
+    {
+        if (IsSubmitting || _isPickingLocation) return;
+
+        PanoramaPhotosError = null;
+        try
+        {
+            var pickedPhotos = await _mediaPickerService.PickPhotosAsync(cancellationToken);
+            if (pickedPhotos == null || pickedPhotos.Count == 0)
+            {
+                return;
+            }
+
+            foreach (var photo in pickedPhotos)
+            {
+                if (PanoramaPhotos.Count >= ListingFormValidator.MaxPanoramaPhotosCount ||
+                    Photos.Count + PanoramaPhotos.Count >= MaxPhotosCount)
+                {
+                    PanoramaPhotosError = PanoramaPhotos.Count >= ListingFormValidator.MaxPanoramaPhotosCount
+                        ? $"No more than {ListingFormValidator.MaxPanoramaPhotosCount} 360° photos are allowed."
+                        : $"Tổng số ảnh thường và 360° tối đa là {MaxPhotosCount} ảnh.";
+                    break;
+                }
+
+                var ext = Path.GetExtension(photo.FileName)?.ToLowerInvariant();
+                if (ext is not ".jpg" and not ".jpeg" and not ".png")
+                {
+                    PanoramaPhotosError = $"Ảnh 360° '{photo.FileName}' không đúng định dạng JPG hoặc PNG.";
+                    continue;
+                }
+
+                if (photo.FileSizeBytes > MaxPhotoSizeBytes)
+                {
+                    PanoramaPhotosError = $"Ảnh 360° '{photo.FileName}' vượt quá dung lượng tối đa 10 MB.";
+                    continue;
+                }
+
+                if (!PanoramaPhotos.Any(p => string.Equals(p.FilePath, photo.FilePath, StringComparison.OrdinalIgnoreCase)))
+                {
+                    photo.Is360 = true;
+                    photo.IsCover = false;
+                    PanoramaPhotos.Add(photo);
+                }
+            }
+        }
+        catch (OperationCanceledException)
+        {
+            throw;
+        }
+        catch (Exception ex)
+        {
+            PanoramaPhotosError = $"Không thể tải ảnh 360°: {ex.Message}";
+        }
+    }
+
+    [RelayCommand]
+    public void RemovePanoramaPhoto(ListingPhotoItem? photo)
+    {
+        if (photo == null || IsSubmitting) return;
+        PanoramaPhotos.Remove(photo);
+        PanoramaPhotosError = null;
+    }
+
+    [RelayCommand]
     public async Task SubmitListingAsync(CancellationToken cancellationToken)
     {
         if (!CanSubmit) return;
@@ -421,7 +496,8 @@ public partial class CreateListingViewModel : ObservableObject, ISubmissionNavig
                 Description: string.IsNullOrWhiteSpace(Description) ? null : Description.Trim(),
                 Photos: Photos.ToList())
             {
-                Location = ConfirmedLocation
+                Location = ConfirmedLocation,
+                PanoramaPhotos = PanoramaPhotos.ToList()
             };
 
             var result = await _createListingService.CreateListingAsync(request, cancellationToken);
@@ -680,6 +756,18 @@ public partial class CreateListingViewModel : ObservableObject, ISubmissionNavig
         }
 
         // 7. Photos validation (Min 3, Max 20, <= 10MB each, BR-MED-01..02)
+        if (Photos.Count + PanoramaPhotos.Count > MaxPhotosCount)
+        {
+            PhotosError = $"Tổng số ảnh thường và 360° tối đa là {MaxPhotosCount} ảnh.";
+            isValid = false;
+        }
+
+        if (PanoramaPhotos.Count > ListingFormValidator.MaxPanoramaPhotosCount)
+        {
+            PanoramaPhotosError = $"No more than {ListingFormValidator.MaxPanoramaPhotosCount} 360° photos are allowed.";
+            isValid = false;
+        }
+
         if (Photos.Count < MinPhotosCount)
         {
             PhotosError = $"Vui lòng chọn ít nhất {MinPhotosCount} hình ảnh phòng.";

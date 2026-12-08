@@ -1,4 +1,3 @@
-using CommunityToolkit.Maui.Extensions;
 using Microsoft.Extensions.DependencyInjection;
 using RoomToRentRadar.Models.MapSearch;
 using RoomToRentRadar.Models.RoomListings;
@@ -17,18 +16,9 @@ internal static class ListingPageUiHelper
             : MainThread.InvokeOnMainThreadAsync(() => ShowPopupCoreAsync(page, title, message, isSuccess));
     }
 
-    private static async Task ShowPopupCoreAsync(ContentPage page, string title, string message, bool isSuccess)
+    private static Task ShowPopupCoreAsync(ContentPage page, string title, string message, bool isSuccess)
     {
-        try
-        {
-            var popup = new ListingResultPopup(title, message, isSuccess);
-            await page.ShowPopupAsync(popup);
-            await popup.WaitForDismissAsync();
-        }
-        catch
-        {
-            await page.DisplayAlertAsync(title, message, isSuccess ? "Back to Listings" : "Close");
-        }
+        return page.DisplayAlertAsync(title, message, isSuccess ? "Back to Listings" : "Close");
     }
 
     public static Task<ListingLocationPickerResult> OpenLocationPickerAsync(

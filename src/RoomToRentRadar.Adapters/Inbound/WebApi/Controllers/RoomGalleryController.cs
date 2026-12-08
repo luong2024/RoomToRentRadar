@@ -217,6 +217,33 @@ public sealed class RoomGalleryController : ControllerBase
         return NoContent();
     }
 
+    /// <summary>
+    /// Retrieves gallery media (2D, 360°, and 3D model) for the owning Landlord or Admin,
+    /// including rooms that are still in Pending review status.
+    /// </summary>
+    [HttpGet("manage")]
+    [Authorize(Roles = $"{AuthorizationPolicies.Roles.Landlord},{AuthorizationPolicies.Roles.Admin}")]
+    [ProducesResponseType(typeof(RoomGalleryResponse), StatusCodes.Status200OK)]
+    [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status401Unauthorized)]
+    [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status403Forbidden)]
+    [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status404NotFound)]
+    public async Task<IActionResult> GetManagedGallery(
+        [FromRoute] string roomId,
+        CancellationToken cancellationToken)
+    {
+        if (!TryGetCurrentUserId(out var actorUserId, out var errorResult))
+        {
+            return errorResult!;
+        }
+
+        var gallery = await _getRoomGalleryUseCase.ExecuteForManagerAsync(
+            roomId,
+            actorUserId,
+            IsCurrentUserAdmin(),
+            cancellationToken);
+        return Ok(gallery);
+    }
+
     private bool IsCurrentUserAdmin() =>
         User?.IsInRole(AuthorizationPolicies.Roles.Admin) == true;
 

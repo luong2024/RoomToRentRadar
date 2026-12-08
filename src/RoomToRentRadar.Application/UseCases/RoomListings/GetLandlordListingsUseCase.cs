@@ -56,7 +56,8 @@ internal static class LandlordListingMapper
         ImageUrls: room.ImageUrls.ToList(),
         CreatedAtUtc: room.CreatedAt,
         LastUpdatedUtc: room.LastUpdatedDate,
-        Location: room.GetLocation());
+        Location: room.GetLocation(),
+        Images: []);
 }
 
 public sealed class GetLandlordListingsUseCase : IGetLandlordListingsUseCase
