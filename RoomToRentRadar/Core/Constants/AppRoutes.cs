@@ -27,4 +27,6 @@ public static class AppRoutes
     public const string RoommateMatching = "roommates";
     public const string Profile = "profile";
     public const string Login = "auth/login";
+    public const string AdminModeration = "admin/moderation";
+    public const string AdminModerationShell = "admin-moderation";
 }
