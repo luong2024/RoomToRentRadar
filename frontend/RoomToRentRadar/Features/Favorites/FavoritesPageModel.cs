@@ -143,8 +143,11 @@ namespace RoomToRentRadar.Features.Favorites
             await LoadFavoritesAsync();
         }
 
-        /// <summary>AC1 + AC4: the room disappears and the Undo banner shows at once; the DELETE runs behind it.</summary>
-        [RelayCommand]
+        /// <summary>
+        /// AC1 + AC4: the room disappears and the Undo banner shows at once; the DELETE runs behind it.
+        /// Concurrent, so removing a second room while the first DELETE is still running is not ignored.
+        /// </summary>
+        [RelayCommand(AllowConcurrentExecutions = true)]
         public async Task RemoveFavoriteAsync(FavoriteRoomItem? item)
         {
             if (item is null)
