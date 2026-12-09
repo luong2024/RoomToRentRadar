@@ -34,6 +34,7 @@ public sealed class RoomPhoto
     public string? Caption { get; private set; }
     public Guid UploadedByUserId { get; private set; }
     public DateTimeOffset UploadedAtUtc { get; private set; }
+    public string? ClientUploadId { get; private set; }
 
     public bool CanBeCover => !Is360;
     public bool IsLegacyAzurePhoto => string.Equals(ObjectKey, LegacyAzureObjectKeyMarker, StringComparison.Ordinal);
@@ -56,7 +57,8 @@ public sealed class RoomPhoto
         int displayOrder,
         string? caption,
         Guid uploadedByUserId,
-        DateTimeOffset uploadedAtUtc)
+        DateTimeOffset uploadedAtUtc,
+        string? clientUploadId = null)
     {
         Id = id;
         RoomId = roomId;
@@ -74,6 +76,7 @@ public sealed class RoomPhoto
         Caption = caption;
         UploadedByUserId = uploadedByUserId;
         UploadedAtUtc = uploadedAtUtc;
+        ClientUploadId = string.IsNullOrWhiteSpace(clientUploadId) ? null : clientUploadId.Trim();
     }
 
     public static RoomPhoto Create(
@@ -92,7 +95,8 @@ public sealed class RoomPhoto
         int displayOrder,
         string? caption,
         Guid uploadedByUserId,
-        DateTimeOffset uploadedAtUtc)
+        DateTimeOffset uploadedAtUtc,
+        string? clientUploadId = null)
     {
         if (string.IsNullOrWhiteSpace(id))
             throw new InvalidRoomPhotoException("Photo ID is required.");
@@ -145,7 +149,8 @@ public sealed class RoomPhoto
             displayOrder,
             normalizedCaption,
             uploadedByUserId,
-            uploadedAtUtc);
+            uploadedAtUtc,
+            clientUploadId);
     }
 
     public static RoomPhoto Reconstitute(
@@ -164,7 +169,8 @@ public sealed class RoomPhoto
         int displayOrder,
         string? caption,
         Guid uploadedByUserId,
-        DateTimeOffset uploadedAtUtc)
+        DateTimeOffset uploadedAtUtc,
+        string? clientUploadId = null)
     {
         return new RoomPhoto(
             id,
@@ -182,7 +188,8 @@ public sealed class RoomPhoto
             displayOrder,
             caption,
             uploadedByUserId,
-            uploadedAtUtc);
+            uploadedAtUtc,
+            clientUploadId);
     }
 
     public void SetDisplayOrder(int displayOrder)

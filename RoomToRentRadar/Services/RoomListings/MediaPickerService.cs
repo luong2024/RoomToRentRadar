@@ -59,7 +59,8 @@ public class MediaPickerService : IMediaPickerService
         {
             var picked = await MediaPicker.Default.PickPhotosAsync(new MediaPickerOptions
             {
-                Title = "Chọn hình ảnh phòng (tối thiểu 3 ảnh)"
+                Title = "Chọn hình ảnh phòng (tối thiểu 3 ảnh)",
+                SelectionLimit = ListingFormValidator.MaxPhotosCount
             });
 
             return picked is null ? null : picked.Where(f => f is not null).ToList();

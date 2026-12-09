@@ -17,15 +17,18 @@ public sealed class LandlordListingManagementService : ILandlordListingManagemen
     private readonly IApiClient _apiClient;
     private readonly IMultipartPutApiClient _multipartPutApiClient;
     private readonly IRoomGalleryService? _galleryService;
+    private readonly IExploreRefreshNotifier? _exploreRefreshNotifier;
 
     public LandlordListingManagementService(
         IApiClient apiClient,
         IMultipartPutApiClient multipartPutApiClient,
-        IRoomGalleryService? galleryService = null)
+        IRoomGalleryService? galleryService = null,
+        IExploreRefreshNotifier? exploreRefreshNotifier = null)
     {
         _apiClient = apiClient ?? throw new ArgumentNullException(nameof(apiClient));
         _multipartPutApiClient = multipartPutApiClient ?? throw new ArgumentNullException(nameof(multipartPutApiClient));
         _galleryService = galleryService;
+        _exploreRefreshNotifier = exploreRefreshNotifier;
     }
 
     public async Task<IReadOnlyList<LandlordListingSummaryModel>> GetMyListingsAsync(CancellationToken cancellationToken = default)
@@ -146,6 +149,15 @@ public sealed class LandlordListingManagementService : ILandlordListingManagemen
                 }
             }
 
+            if (!string.IsNullOrWhiteSpace(request.CoverImageId))
+            {
+                multipartContent.Add(new StringContent(request.CoverImageId.Trim()), "coverImageId");
+            }
+            else if (request.CoverPhotoIndex is >= 0)
+            {
+                multipartContent.Add(new StringContent(request.CoverPhotoIndex.Value.ToString(CultureInfo.InvariantCulture)), "coverPhotoIndex");
+            }
+
             var standardNewPhotos = (request.NewPhotos ?? []).Where(p => !p.Is360).ToList();
             var panoramaNewPhotos = (request.NewPhotos ?? []).Where(p => p.Is360)
                 .Concat(request.NewPanoramaPhotos ?? [])
@@ -175,6 +187,10 @@ public sealed class LandlordListingManagementService : ILandlordListingManagemen
             }
 
             _galleryService?.InvalidateCache(response.ResolvedId);
+            if (response.IsPublished)
+            {
+                _exploreRefreshNotifier?.NotifyListingPublished();
+            }
 
             var persistedLocation = response.Latitude is { } lat && response.Longitude is { } lon
                 ? new GeoCoordinate(lat, lon)
@@ -183,7 +199,10 @@ public sealed class LandlordListingManagementService : ILandlordListingManagemen
             return ListingManagementOperationResult.Success(
                 response.ResolvedId,
                 response.ImageUrls ?? [],
-                ListingLocation.IsValid(persistedLocation) ? persistedLocation : null);
+                ListingLocation.IsValid(persistedLocation) ? persistedLocation : null,
+                isPublished: response.IsPublished,
+                coverImageId: response.CoverImageId,
+                images: response.Images);
         }
         catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
         {
@@ -216,6 +235,56 @@ public sealed class LandlordListingManagementService : ILandlordListingManagemen
                 requestStarted
                     ? "The update could not be confirmed. Refresh My Listings and check."
                     : "A selected photo could not be read. Remove it and try again.");
+        }
+    }
+
+    public async Task<ListingManagementOperationResult> PublishListingAsync(
+        string listingId,
+        string? coverImageId = null,
+        CancellationToken cancellationToken = default)
+    {
+        if (string.IsNullOrWhiteSpace(listingId))
+        {
+            return ListingManagementOperationResult.Failure("Listing ID is missing.");
+        }
+
+        cancellationToken.ThrowIfCancellationRequested();
+
+        try
+        {
+            var trimmedId = listingId.Trim();
+            var response = await _apiClient.PostAsync<object, UpdateListingApiResponse>(
+                $"api/v1/landlord/listings/{Uri.EscapeDataString(trimmedId)}/publish",
+                new { coverImageId = string.IsNullOrWhiteSpace(coverImageId) ? null : coverImageId.Trim() },
+                cancellationToken);
+
+            var resolvedId = response?.ResolvedId ?? trimmedId;
+            _galleryService?.InvalidateCache(resolvedId);
+            _exploreRefreshNotifier?.NotifyListingPublished();
+
+            var persistedLocation = response?.Latitude is { } lat && response.Longitude is { } lon
+                ? new GeoCoordinate(lat, lon)
+                : null;
+
+            return ListingManagementOperationResult.Success(
+                resolvedId,
+                response?.ImageUrls ?? [],
+                ListingLocation.IsValid(persistedLocation) ? persistedLocation : null,
+                isPublished: response?.IsPublished ?? true,
+                coverImageId: response?.CoverImageId ?? coverImageId,
+                images: response?.Images);
+        }
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+        {
+            throw;
+        }
+        catch (HttpRequestException ex) when (ex.StatusCode is { } status)
+        {
+            return MapHttpFailure(status, "publish");
+        }
+        catch (Exception)
+        {
+            return ListingManagementOperationResult.Failure("Could not publish the listing. Please check your connection and try again.");
         }
     }
 
@@ -320,6 +389,9 @@ public sealed class LandlordListingManagementService : ILandlordListingManagemen
         public List<string>? ImageUrls { get; set; }
         public double? Latitude { get; set; }
         public double? Longitude { get; set; }
+        public bool IsPublished { get; set; }
+        public string? CoverImageId { get; set; }
+        public List<ListingImageModel>? Images { get; set; }
 
         [JsonIgnore]
         public string? ResolvedId => !string.IsNullOrWhiteSpace(ListingId) ? ListingId : Id;
