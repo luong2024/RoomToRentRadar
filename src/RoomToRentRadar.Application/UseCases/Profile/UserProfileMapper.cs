@@ -51,7 +51,8 @@ internal static class UserProfileMapper
                 SensitiveDataMasker.Mask(p.Landlord.BankAccountNumber),
                 p.Landlord.BankAccountHolder,
                 p.Landlord.Rating,
-                p.Landlord.ReviewCount);
+                p.Landlord.ReviewCount,
+                p.Landlord.DateOfBirth);
         }
 
         TenantDetailsDto? tenantDto = p.Tenant is null ? null : new TenantDetailsDto(

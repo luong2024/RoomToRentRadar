@@ -269,6 +269,10 @@
 
                         <!-- G4_Profile_10 -->
                         <VerticalStackLayout IsVisible="{Binding IsStudent}" Spacing="8">
+                            <VerticalStackLayout Spacing="4">
+                                <Label Style="{StaticResource ProfileRowLabel}" Text="Ngày sinh" />
+                                <DatePicker Date="{Binding DateOfBirth}" Format="dd/MM/yyyy" />
+                            </VerticalStackLayout>
                             <HorizontalStackLayout Spacing="10">
                                 <Label
                             FontFamily="{x:Static f:FluentUI.FontFamily}"
@@ -326,6 +330,10 @@
 
                         <!-- G4_Profile_19 -->
                         <VerticalStackLayout IsVisible="{Binding IsLandlord}" Spacing="8">
+                            <VerticalStackLayout Spacing="4">
+                                <Label Style="{StaticResource ProfileRowLabel}" Text="Ngày sinh" />
+                                <DatePicker Date="{Binding DateOfBirth}" Format="dd/MM/yyyy" />
+                            </VerticalStackLayout>
                             <HorizontalStackLayout Spacing="10">
                                 <Label
                             FontFamily="{x:Static f:FluentUI.FontFamily}"
@@ -560,11 +568,20 @@
                         <Label
                             Grid.Column="1"
                             FontSize="12.5"
-                            Text="Only your full name is read from the QR code. Landlords can also choose to use the image for verification."
+                            Text="Kiểm tra thông tin đọc từ mã QR trước khi áp dụng. Chủ trọ có thể dùng ảnh để xác minh."
                             TextColor="{AppThemeBinding Light={StaticResource TextMutedSlate}, Dark={StaticResource TextMutedSlateDark}}" />
                     </Grid>
                 </Border>
             </VerticalStackLayout>
         </Border>
+        <Grid IsVisible="{Binding IsLoading}" BackgroundColor="#99000000" ZIndex="20">
+            <Border HorizontalOptions="Center" VerticalOptions="Center" Padding="24" BackgroundColor="{AppThemeBinding Light={StaticResource CardBackground}, Dark={StaticResource CardBackgroundDark}}" StrokeShape="RoundRectangle 16">
+                <VerticalStackLayout Spacing="12" HorizontalOptions="Center">
+                    <ActivityIndicator IsRunning="{Binding IsLoading}" Color="{StaticResource PrimaryBrand}" />
+                    <Label Text="Đang tải hồ sơ..." HorizontalOptions="Center" />
+                    <Button Text="✕ Hủy" Command="{Binding CancelLoadingCommand}" />
+                </VerticalStackLayout>
+            </Border>
+        </Grid>
     </Grid>
 </ContentPage>

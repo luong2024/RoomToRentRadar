@@ -28,7 +28,7 @@ public sealed class ProfileService(IApiClient apiClient, HttpClient? uploadHttpC
         {
             "STUDENT" => apiClient.PutAsync<UpdateTenantProfileRequest, ProfileApiDto>("api/v1/profiles/me/tenant",
                 new(profile.FullName, profile.PhoneNumber, avatarUrl, profile.Bio, profile.Tenant?.StudentId,
-                    profile.Tenant?.University, profile.Tenant?.Faculty, null, null, null, null, profile.Tenant?.MaxBudget), cancellationToken),
+                    profile.Tenant?.University, profile.Tenant?.Faculty, profile.Tenant?.DateOfBirth, null, null, null, profile.Tenant?.MaxBudget), cancellationToken),
             "ADMIN" => apiClient.PutAsync<UpdateAdminProfileRequest, ProfileApiDto>("api/v1/profiles/me/admin",
                 new(profile.FullName, profile.PhoneNumber, profile.Admin?.StaffCode ?? string.Empty,
                     profile.Admin?.Department ?? string.Empty, profile.Admin?.Title ?? string.Empty, avatarUrl, profile.Bio), cancellationToken),
@@ -68,7 +68,7 @@ public sealed class ProfileService(IApiClient apiClient, HttpClient? uploadHttpC
         return await apiClient.PutAsync<UpdateLandlordProfileRequest, ProfileApiDto>("api/v1/profiles/me/landlord",
             new(profile.FullName, profile.PhoneNumber, avatarUrl, profile.Bio, landlord?.BusinessName,
                 landlord?.Address, hasKycInput ? landlord!.CitizenIdNumber!.Trim() : null,
-                hasKycInput ? landlord!.CitizenIdIssueDate : null, frontBlobName, backBlobName, null, null, null), cancellationToken);
+                hasKycInput ? landlord!.CitizenIdIssueDate : null, frontBlobName, backBlobName, null, null, null, landlord?.DateOfBirth), cancellationToken);
     }
 
     private async Task<KycUploadUrlResponse> CreateKycUploadUrlAsync(string side, string contentType, CancellationToken cancellationToken)

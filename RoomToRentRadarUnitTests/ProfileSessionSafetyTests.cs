@@ -13,6 +13,24 @@ namespace RoomToRentRadarUnitTests;
 [TestFixture]
 public class ProfileSessionSafetyTests
 {
+    [Test]
+    public async Task CancelLoading_CancelsRequestAndDoesNotApplyLateResponse()
+    {
+        var user = new AuthUser(Guid.NewGuid(), "a@example.com", "STUDENT", "LOCAL", true);
+        var response = new TaskCompletionSource<ProfileApiDto?>(TaskCreationOptions.RunContinuationsAsynchronously);
+        var service = new Mock<IProfileService>();
+        CancellationToken token = default;
+        service.Setup(x => x.GetMyProfileAsync(It.IsAny<CancellationToken>())).Callback<CancellationToken>(t => token = t).Returns(response.Task);
+        var vm = new ProfileViewModel(service.Object, new NoOpErrorHandler(), new FakeSession(user), new RecordingDispatcher());
+        var loading = vm.LoadAsync();
+        Assert.That(vm.IsLoading, Is.True);
+        vm.CancelLoadingCommand.Execute(null);
+        Assert.That(token.IsCancellationRequested, Is.True);
+        response.SetResult(new ProfileApiDto { UserId = user.Id, Role = "STUDENT", FullName = "Late" });
+        await loading;
+        Assert.Multiple(() => { Assert.That(vm.IsLoading, Is.False); Assert.That(vm.FullName, Is.Empty); });
+    }
+
     [TestCase("empty", 1)]
     [TestCase("partial", 0)]
     [TestCase("complete", 1)]

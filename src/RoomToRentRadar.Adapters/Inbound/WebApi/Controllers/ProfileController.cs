@@ -136,7 +136,7 @@ public sealed class ProfileController : ControllerBase
             request.BusinessName, request.Address, request.CitizenIdNumber,
             request.CitizenIdIssueDate, request.IdentityFrontBlobName,
             request.IdentityBackBlobName, request.BankName, request.BankAccountNumber,
-            request.BankAccountHolder);
+            request.BankAccountHolder, request.DateOfBirth);
 
         var result = await _updateLandlordProfileUseCase.ExecuteAsync(userId, command, cancellationToken);
         return Ok(result);

@@ -20,8 +20,10 @@ public partial class ProfileViewModel : ObservableObject
     private bool _isSynchronizingProfile;
     private bool _isSaving;
     private bool _hasLoadedProfile;
+    private CancellationTokenSource? _loadCancellation;
 
     [ObservableProperty] private bool _isBusy;
+    [ObservableProperty] private bool _isLoading;
     [ObservableProperty] private bool _isDirty;
     [ObservableProperty] private string _statusMessage = string.Empty;
     [ObservableProperty] private string _accountEmail = string.Empty;
@@ -39,6 +41,7 @@ public partial class ProfileViewModel : ObservableObject
     [ObservableProperty] private string? _address;
     [ObservableProperty] private string? _verificationStatus;
     [ObservableProperty] private string? _citizenIdNumber;
+    [ObservableProperty] private DateTime? _dateOfBirth;
     [ObservableProperty] private DateTime? _citizenIdIssueDate;
     [ObservableProperty] private bool _hasIdentityFrontDocument;
     [ObservableProperty] private bool _hasIdentityBackDocument;
@@ -149,10 +152,13 @@ public partial class ProfileViewModel : ObservableObject
     public async Task LoadAsync()
     {
         var loadVersion = Interlocked.Increment(ref _loadVersion);
+        using var loadCancellation = new CancellationTokenSource();
+        _loadCancellation = loadCancellation;
         Guid? requestedUserId = null;
         try
         {
             IsBusy = true;
+            IsLoading = true;
             StatusMessage = string.Empty;
 
             var currentUser = _sessionService.CurrentUser;
@@ -174,7 +180,8 @@ public partial class ProfileViewModel : ObservableObject
             _hasLoadedProfile = false;
             AccountEmail = currentUser.Email;
             Role = currentUser.Role;
-            var profile = await _profileService.GetMyProfileAsync();
+            var profile = await _profileService.GetMyProfileAsync(loadCancellation.Token);
+            loadCancellation.Token.ThrowIfCancellationRequested();
             if (profile is null) throw new InvalidOperationException("Your profile could not be loaded.");
 
             if (loadVersion != Volatile.Read(ref _loadVersion) ||
@@ -185,6 +192,10 @@ public partial class ProfileViewModel : ObservableObject
 
             Apply(profile);
             RestorePendingAvatarPreview(currentUser.Id);
+        }
+        catch (OperationCanceledException) when (loadCancellation.IsCancellationRequested)
+        {
+            if (loadVersion == Volatile.Read(ref _loadVersion)) StatusMessage = "Đã hủy tải hồ sơ.";
         }
         catch (Exception ex)
         {
@@ -202,8 +213,23 @@ public partial class ProfileViewModel : ObservableObject
             if (loadVersion == Volatile.Read(ref _loadVersion))
             {
                 IsBusy = false;
+                IsLoading = false;
+                _loadCancellation = null;
             }
         }
+    }
+
+    [RelayCommand]
+    private void CancelLoading()
+    {
+        var cancellation = _loadCancellation;
+        if (cancellation is null) return;
+        Interlocked.Increment(ref _loadVersion);
+        _loadCancellation = null;
+        IsLoading = false;
+        IsBusy = false;
+        StatusMessage = "Đã hủy tải hồ sơ.";
+        cancellation.Cancel();
     }
 
     [RelayCommand]
@@ -326,6 +352,9 @@ public partial class ProfileViewModel : ObservableObject
 
             requestedUserId = currentUser.Id;
             var saveVersion = Interlocked.Increment(ref _loadVersion);
+            _loadCancellation?.Cancel();
+            _loadCancellation = null;
+            IsLoading = false;
             _isSaving = true;
             IsBusy = true;
             var pendingAvatarData = _pendingAvatar.GetFor(currentUser.Id);
@@ -393,6 +422,7 @@ public partial class ProfileViewModel : ObservableObject
     partial void OnMaxBudgetTextChanged(string? value) => MarkDirty();
     partial void OnBusinessNameChanged(string? value) => MarkDirty();
     partial void OnAddressChanged(string? value) => MarkDirty();
+    partial void OnDateOfBirthChanged(DateTime? value) => MarkDirty();
     partial void OnCitizenIdNumberChanged(string? value)
     {
         OnPropertyChanged(nameof(IsKycInputStarted));
@@ -442,6 +472,7 @@ public partial class ProfileViewModel : ObservableObject
         {
             Role = profile.Role; FullName = profile.FullName; PhoneNumber = profile.PhoneNumber; Bio = profile.Bio; AvatarUrl = profile.AvatarUrl;
             StudentId = profile.Tenant?.StudentId; University = profile.Tenant?.University; Faculty = profile.Tenant?.Faculty;
+            DateOfBirth = (profile.Tenant?.DateOfBirth ?? profile.Landlord?.DateOfBirth)?.ToDateTime(TimeOnly.MinValue);
             MaxBudgetText = profile.Tenant?.MaxBudget?.ToString(); BusinessName = profile.Landlord?.BusinessName;
             Address = profile.Landlord?.Address; VerificationStatus = profile.Landlord?.VerificationStatus;
             StaffCode = profile.Admin?.StaffCode; Department = profile.Admin?.Department; JobTitle = profile.Admin?.Title;
@@ -476,6 +507,7 @@ public partial class ProfileViewModel : ObservableObject
             MaxBudgetText = null;
             BusinessName = null;
             Address = null;
+            DateOfBirth = null;
             VerificationStatus = null;
             ClearPendingKyc();
             StaffCode = null;
@@ -510,11 +542,12 @@ public partial class ProfileViewModel : ObservableObject
     private ProfileApiDto BuildProfile(decimal? maxBudget) => new()
     {
         UserId = _loadedProfileUserId ?? Guid.Empty, Role = Role, FullName = FullName, PhoneNumber = PhoneNumber, Bio = Bio, AvatarUrl = AvatarUrl,
-        Tenant = new() { StudentId = StudentId, University = University, Faculty = Faculty, MaxBudget = maxBudget },
+        Tenant = new() { StudentId = StudentId, University = University, Faculty = Faculty, MaxBudget = maxBudget, DateOfBirth = DateOfBirth is { } birthDate ? DateOnly.FromDateTime(birthDate) : null },
         Landlord = new()
         {
             BusinessName = BusinessName,
             Address = Address,
+            DateOfBirth = DateOfBirth is { } landlordBirthDate ? DateOnly.FromDateTime(landlordBirthDate) : null,
             CitizenIdNumber = CitizenIdNumber,
             CitizenIdIssueDate = CitizenIdIssueDate is { } issueDate ? DateOnly.FromDateTime(issueDate) : null,
             IdentityFrontDocument = _identityFrontDocument,

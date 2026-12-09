@@ -64,17 +64,26 @@ public partial class ProfilePage : ContentPage
             });
             if (viewModel.ActiveProfileUserId != userId)
                 return;
-            var name = string.Empty;
-            if (results is null || !results.Any(result => CitizenIdQrParser.TryGetName(result.Value, out name)))
+            CitizenIdQrParser.CitizenIdData? qrData = null;
+            if (results is null || !results.Any(result => CitizenIdQrParser.TryParse(result.Value, out qrData)))
             {
                 await DisplayAlertAsync("Không đọc được", "Không tìm thấy mã QR căn cước được hỗ trợ. Hãy chụp rõ mã QR hoặc nhập họ tên thủ công.", "OK");
                 return;
             }
 
-            var confirmedName = await DisplayPromptAsync("Kiểm tra họ tên", "Kiểm tra và sửa họ tên trước khi áp dụng:", "Áp dụng", "Hủy", initialValue: name, maxLength: 120);
-            if (!string.IsNullOrWhiteSpace(confirmedName) && viewModel.ActiveProfileUserId == userId)
+            var accepted = await DisplayAlertAsync("Kiểm tra thông tin căn cước",
+                $"Họ tên: {qrData!.Name}\nSố CCCD: {qrData.Number}\nNgày sinh: {qrData.DateOfBirth:dd/MM/yyyy}\nĐịa chỉ: {qrData.Address}\nNgày cấp: {qrData.IssueDate:dd/MM/yyyy}\n\nÁp dụng thông tin này?", "Áp dụng", "Hủy");
+            if (accepted && viewModel.ActiveProfileUserId == userId)
             {
-                viewModel.FullName = confirmedName.Trim();
+                viewModel.FullName = qrData.Name;
+                if (viewModel.IsStudent) viewModel.DateOfBirth = qrData.DateOfBirth.ToDateTime(TimeOnly.MinValue);
+                if (viewModel.IsLandlord)
+                {
+                    viewModel.DateOfBirth = qrData.DateOfBirth.ToDateTime(TimeOnly.MinValue);
+                    viewModel.CitizenIdNumber = qrData.Number;
+                    viewModel.CitizenIdIssueDate = qrData.IssueDate.ToDateTime(TimeOnly.MinValue);
+                    viewModel.Address = qrData.Address;
+                }
                 if (viewModel.IsLandlord && await DisplayAlertAsync("Use ID image", "Use this image as the front of your ID card for verification?", "Use image", "No"))
                 {
                     if (viewModel.ActiveProfileUserId == userId)

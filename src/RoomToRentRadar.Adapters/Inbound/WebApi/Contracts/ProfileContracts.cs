@@ -109,7 +109,8 @@ public sealed record UpdateLandlordProfileRequest(
     string? IdentityBackBlobName,
     string? BankName,
     string? BankAccountNumber,
-    string? BankAccountHolder);
+    string? BankAccountHolder,
+    DateOnly? DateOfBirth = null);
 
 public sealed record UpdateAdminProfileRequest(
     string FullName,

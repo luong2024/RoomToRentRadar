@@ -81,7 +81,8 @@ public record UpdateLandlordCommand(
     string? IdentityBackBlobName,
     string? BankName,
     string? BankAccountNumber,
-    string? BankAccountHolder);
+    string? BankAccountHolder,
+    DateOnly? DateOfBirth = null);
 
 public record UpdateAdminCommand(string FullName, string? PhoneNumber, string StaffCode, string Department, string Title, string? AvatarUrl = null, string? Bio = null);
 
