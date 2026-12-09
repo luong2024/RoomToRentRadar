@@ -15,12 +15,16 @@ using RoomToRentRadar.Services.MapSearch;
 using RoomToRentRadar.ViewModels.RoomListings;
 using RoomToRentRadar.Views.RoomListings;
 using RoomToRentRadar.Services.Profile;
+using RoomToRentRadar.Services.Moderation;
+using RoomToRentRadar.ViewModels.Moderation;
 using RoomToRentRadar.ViewModels.Profile;
+using RoomToRentRadar.Views.Moderation;
 using RoomToRentRadar.Views.Profile;
 using RoomToRentRadar.Infrastructure.Adapters;
 using RoomToRentRadar.Infrastructure.Api;
 using RoomToRentRadar.Infrastructure.Services;
 using RoomToRentRadar.Shared.Services;
+using Microsoft.Extensions.DependencyInjection.Extensions;
 
 namespace RoomToRentRadar.Infrastructure.DependencyInjection;
 
@@ -153,6 +157,15 @@ public static class ServiceCollectionExtensions
         services.AddTransient<EditListingPage>();
         services.AddTransient<ListingLocationPickerViewModel>();
         services.AddTransient<ListingLocationPickerPage>();
+        services.AddAdminModerationFeature();
+        return services;
+    }
+
+    public static IServiceCollection AddAdminModerationFeature(this IServiceCollection services)
+    {
+        services.TryAddTransient<IAdminModerationService, AdminModerationService>();
+        services.TryAddTransient<AdminModerationViewModel>();
+        services.TryAddTransient<AdminModerationPage>();
         return services;
     }
 }

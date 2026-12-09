@@ -96,6 +96,17 @@ public class RouteGuardService : IRouteGuardService
             RouteRequirement.Roles,
             [UserRoleConstants.Student, UserRoleConstants.Admin]),
         new(
+            [AppRoutes.AdminModeration],
+            [],
+            RouteRequirement.Roles,
+            [UserRoleConstants.Admin],
+            IsRelativeStackRoute: true),
+        new(
+            [AppRoutes.AdminModerationShell],
+            ["admin-moderation/", "admin/"],
+            RouteRequirement.Roles,
+            [UserRoleConstants.Admin]),
+        new(
             [AppRoutes.Booking, AppRoutes.Profile],
             ["booking/", "profile/"],
             RouteRequirement.Authenticated,

@@ -8,6 +8,7 @@
     xmlns:loc="clr-namespace:RoomToRentRadar.Core.Localization"
     xmlns:authViews="clr-namespace:RoomToRentRadar.Views.Authentication"
     xmlns:roomViews="clr-namespace:RoomToRentRadar.Views.RoomListings"
+    xmlns:moderationViews="clr-namespace:RoomToRentRadar.Views.Moderation"
     xmlns:profileViews="clr-namespace:RoomToRentRadar.Views.Profile"
     xmlns:mapViews="clr-namespace:RoomToRentRadar.Views.MapSearch"
     xmlns:routes="clr-namespace:RoomToRentRadar.Core.Constants"
@@ -240,6 +241,16 @@
         Route="my-listings"
         SemanticProperties.Description="Manage my rental room listings"
         SemanticProperties.Hint="Open landlord listing management" />
+
+    <ShellContent
+        x:Name="AdminModerationShellContent"
+        Title="{loc:Translate Nav_AdminModeration}"
+        Icon="{StaticResource IconAdminModeration}"
+        ContentTemplate="{DataTemplate moderationViews:AdminModerationPage}"
+        Route="admin-moderation"
+        Shell.FlyoutItemIsVisible="False"
+        SemanticProperties.Description="{loc:Translate Nav_AdminModeration}"
+        SemanticProperties.Hint="{loc:Translate Nav_AdminModeration_Hint}" />
 
     <MenuItem
         x:Name="LogoutMenuItem"

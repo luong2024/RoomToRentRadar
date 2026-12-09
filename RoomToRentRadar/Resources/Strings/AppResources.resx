@@ -364,4 +364,6 @@
   <data name="Room_NoRatings" xml:space="preserve"><value>No ratings yet</value></data>
   <data name="Room_NotProvided" xml:space="preserve"><value>Not provided</value></data>
   <data name="Room_LandlordUnavailable" xml:space="preserve"><value>Landlord information unavailable</value></data>
+  <data name="Nav_AdminModeration" xml:space="preserve"><value>Room Moderation</value></data>
+  <data name="Nav_AdminModeration_Hint" xml:space="preserve"><value>Review and moderate pending room listings</value></data>
 </root>
