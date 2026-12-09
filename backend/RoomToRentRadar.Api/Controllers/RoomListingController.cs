@@ -106,7 +106,10 @@ namespace RoomToRentRadar.Api.Controllers
             return $"\"{Convert.ToHexString(hash, 0, 16).ToLowerInvariant()}\"";
         }
 
-        /// <summary>AC2 card fields only; landlord contact stays on the detail screen (US03 AC4).</summary>
+        /// <summary>
+        /// AC2 card fields only; landlord contact stays on the detail screen (US03 AC4).
+        /// Coordinates are included so the campus map (US06 / T06.2) can pin every listed room.
+        /// </summary>
         private static RoomCardResponse ToCard(RoomListing room) => new(
             room.Id,
             room.Title,
@@ -120,6 +123,8 @@ namespace RoomToRentRadar.Api.Controllers
             room.Ward,
             room.WalkMinutes,
             room.BusMinutes,
-            room.MotorbikeMinutes);
+            room.MotorbikeMinutes,
+            room.Latitude,
+            room.Longitude);
     }
 }
