@@ -43,6 +43,7 @@
         <!-- Leaflet / OpenStreetMap WebView -->
         <WebView Grid.Row="1"
                  x:Name="MapWebView"
+                 UserAgent="RoomToRentRadar/1.0 (+https://github.com/luong2024/RoomToRentRadar)"
                  Source="{Binding MapHtmlSource}"
                  Navigating="OnMapWebViewNavigating"
                  IsEnabled="True"/>
@@ -86,6 +87,8 @@
                                     CloseCommand="{Binding DismissPreviewCardCommand}"
                                     IsVisible="{Binding IsPreviewCardVisible}"
                                     VerticalOptions="End"
+                                    HorizontalOptions="Center"
+                                    MaximumWidthRequest="475"
                                     Margin="12,0,12,12"
                                     ZIndex="5" />
 
@@ -102,8 +105,7 @@
                            VerticalOptions="Center"/>
                 </HorizontalStackLayout>
                 <HorizontalStackLayout Spacing="4">
-                    <Label Text="🏠" FontSize="16"/>
-                    <Label Text="Phòng trọ"
+                    <Label Text="Giá trên ghim"
                            FontSize="12"
                            VerticalOptions="Center"/>
                 </HorizontalStackLayout>

@@ -36,6 +36,7 @@ namespace RoomToRentRadar.Features.Map
         // UnicodeRanges.All keeps Vietnamese letters readable; markup characters (< > & ' ") are still encoded.
         private static readonly HtmlEncoder Html = HtmlEncoder.Create(UnicodeRanges.All);
         private static readonly JavaScriptEncoder Js = JavaScriptEncoder.Create(UnicodeRanges.All);
+        private static readonly CultureInfo Vietnamese = CultureInfo.GetCultureInfo("vi-VN");
 
         /// <summary>
         /// JavaScript snippet that resets the Leaflet camera back to ICTU campus center (US06 AC4).
@@ -76,6 +77,13 @@ namespace RoomToRentRadar.Features.Map
   <style>
     * { margin:0; padding:0; box-sizing:border-box; }
     html, body, #map { width:100%; height:100%; }
+    .room-pin::after {
+      content:attr(data-rent); position:absolute; bottom:0; left:50%; transform:translateX(-50%);
+      padding:4px 8px; border:1px solid #a9c4d7; border-radius:20px; background:#fff;
+      color:#173950; font:700 13px/18px system-ui,sans-serif; white-space:nowrap;
+      box-shadow:0 2px 6px #17395038;
+    }
+    .room-pin-selected::after { background:#993300; color:#fff; border-color:#993300; }
   </style>
 </head>
 <body>
@@ -84,8 +92,8 @@ namespace RoomToRentRadar.Features.Map
   <script>
     var map = L.map('map').setView([{{lat}}, {{lng}}], {{DefaultZoom}});
 
-    L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
-      attribution: '© OpenStreetMap contributors',
+    L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
+      attribution: '© <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors',
       maxZoom: 19
     }).addTo(map);
 
@@ -97,31 +105,35 @@ namespace RoomToRentRadar.Features.Map
     });
     L.marker([{{lat}}, {{lng}}], { icon: ictuIcon })
       .addTo(map)
-      .bindPopup('<b>{{campusName}}</b>')
-      .openPopup();
+      .bindPopup('<b>{{campusName}}</b>');
 
     // iconSize must be given: without it Leaflet squeezes a divIcon into a 12x12 box.
     var roomIcon = L.divIcon({
-      html: '<div style="width:24px;height:24px;display:flex;align-items:center;justify-content:center;font-size:22px;line-height:1;">🏠</div>',
-      className: '',
+      className: 'room-pin',
       iconSize: [24, 24],
       iconAnchor: [12, 24]
     });
 
-    // US06 AC2: the tapped pin is drawn bigger, ringed and above the other pins.
     var roomIconSelected = L.divIcon({
-      html: '<div style="box-sizing:border-box;width:46px;height:46px;display:flex;align-items:center;justify-content:center;font-size:26px;line-height:1;border:3px solid #1565C0;border-radius:50%;background:#FFF59D;box-shadow:0 2px 6px rgba(0,0,0,.35);">🏠</div>',
-      className: '',
-      iconSize: [46, 46],
-      iconAnchor: [23, 46]
+      className: 'room-pin room-pin-selected',
+      iconSize: [24, 24],
+      iconAnchor: [12, 24]
     });
 
     var roomMarkers = {};
     var selectedRoomId = null;
 
+    function labelRoomPin(marker) {
+      var element = marker.getElement();
+      if (!element) return;
+      element.dataset.rent = marker.options.rentLabel;
+      element.setAttribute('aria-label', marker.options.title + ' · ' + marker.options.rentLabel);
+    }
+
     function rtrClearHighlight() {
       if (selectedRoomId !== null && roomMarkers[selectedRoomId]) {
-        roomMarkers[selectedRoomId].setIcon(roomIcon).setZIndexOffset(0);
+        var marker = roomMarkers[selectedRoomId].setIcon(roomIcon).setZIndexOffset(0);
+        labelRoomPin(marker);
       }
       selectedRoomId = null;
     }
@@ -131,6 +143,7 @@ namespace RoomToRentRadar.Features.Map
       var marker = roomMarkers[roomId];
       if (marker) {
         marker.setIcon(roomIconSelected).setZIndexOffset(1000);
+        labelRoomPin(marker);
         selectedRoomId = roomId;
       }
     }
@@ -150,19 +163,26 @@ namespace RoomToRentRadar.Features.Map
             var sb = new StringBuilder();
             foreach (var r in rooms)
             {
-                if (r.Latitude == 0 && r.Longitude == 0)
+                if ((r.Latitude == 0 && r.Longitude == 0) ||
+                    !double.IsFinite(r.Latitude) || Math.Abs(r.Latitude) > 90 ||
+                    !double.IsFinite(r.Longitude) || Math.Abs(r.Longitude) > 180)
                     continue;
 
                 var lat = r.Latitude.ToString(CultureInfo.InvariantCulture);
                 var lng = r.Longitude.ToString(CultureInfo.InvariantCulture);
                 var id = r.Id.ToString(CultureInfo.InvariantCulture);
                 var title = JsString(r.Title);
+                var rent = JsString(FormatPinRent(r.MonthlyRent));
                 var scheme = PinScheme + id;
 
                 sb.AppendLine($$"""
     (function() {
-      var marker = L.marker([{{lat}}, {{lng}}], { icon: roomIcon, title: '{{title}}' }).addTo(map);
+      var marker = L.marker([{{lat}}, {{lng}}], {
+        icon: roomIcon, title: '{{title}}', rentLabel: '{{rent}}'
+      });
       roomMarkers[{{id}}] = marker;
+      marker.on('add', function() { labelRoomPin(marker); });
+      marker.addTo(map);
       marker.on('click', function() {
         rtrSelectPin({{id}});
         window.location.href = '{{scheme}}';
@@ -172,6 +192,13 @@ namespace RoomToRentRadar.Features.Map
             }
 
             return sb.ToString();
+        }
+
+        private static string FormatPinRent(decimal rent)
+        {
+            if (rent >= 1_000_000) return (rent / 1_000_000).ToString("0.##", Vietnamese) + "tr";
+            if (rent >= 1_000) return (rent / 1_000).ToString("0.##", Vietnamese) + "k";
+            return rent.ToString("N0", Vietnamese) + " đ";
         }
 
         /// <summary>

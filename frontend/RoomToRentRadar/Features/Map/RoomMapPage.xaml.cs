@@ -1,5 +1,6 @@
 using System.ComponentModel;
 using System.Diagnostics;
+using System.Globalization;
 
 namespace RoomToRentRadar.Features.Map
 {
@@ -32,7 +33,7 @@ namespace RoomToRentRadar.Features.Map
             e.Cancel = true;
 
             var roomIdStr = e.Url[CampusMapService.PinScheme.Length..];
-            if (int.TryParse(roomIdStr, out var roomId))
+            if (int.TryParse(roomIdStr, NumberStyles.None, CultureInfo.InvariantCulture, out var roomId) && roomId > 0)
                 _viewModel.OnPinTapped(roomId);
         }
 

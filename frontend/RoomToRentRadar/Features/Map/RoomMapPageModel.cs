@@ -109,6 +109,8 @@ namespace RoomToRentRadar.Features.Map
 
         private async Task LoadMapAsync()
         {
+            if (IsBusy) return;
+
             IsBusy = true;
             HasError = false;
             StatusMessage = "Đang tải bản đồ…";
@@ -116,6 +118,7 @@ namespace RoomToRentRadar.Features.Map
             try
             {
                 _loadedRooms = await LoadAllVerifiedRoomsAsync();
+                DismissPreviewCard();
 
                 var html = _mapService.BuildMapHtml(_loadedRooms);
                 MapHtmlSource = new HtmlWebViewSource { Html = html };
@@ -145,10 +148,11 @@ namespace RoomToRentRadar.Features.Map
         private async Task<IReadOnlyList<RoomListing>> LoadAllVerifiedRoomsAsync()
         {
             var all = new List<RoomListing>();
+            var roomIds = new HashSet<int>();
             for (int pageIndex = 0; pageIndex < MaxPages; pageIndex++)
             {
                 var page = await _roomRepo.ListVerifiedRoomsAsync(pageIndex: pageIndex, pageSize: PageSize, sortBy: "DistanceAsc");
-                all.AddRange(page);
+                all.AddRange(page.Where(room => roomIds.Add(room.Id)));
                 if (page.Count < PageSize)
                 {
                     return all.AsReadOnly();
