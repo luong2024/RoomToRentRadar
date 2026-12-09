@@ -159,6 +159,12 @@ public sealed class RoomMediaManagementService : IRoomMediaManagementService
         {
             var endpoint = $"api/v1/rooms/{Uri.EscapeDataString(roomId.Trim())}/gallery/photos/{Uri.EscapeDataString(photoId.Trim())}";
             using var response = await _httpClient.DeleteAsync(endpoint, cancellationToken);
+            if (response.StatusCode == HttpStatusCode.NotFound)
+            {
+                _galleryService?.InvalidateCache(roomId.Trim());
+                return RoomMediaOperationResult.NotFound(await ReadErrorMessageAsync(response, "Photo was already deleted.", cancellationToken));
+            }
+
             if (!response.IsSuccessStatusCode)
             {
                 return RoomMediaOperationResult.Failure(await ReadErrorMessageAsync(response, "Could not delete photo.", cancellationToken));

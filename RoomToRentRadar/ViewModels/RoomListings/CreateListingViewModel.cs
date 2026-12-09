@@ -33,6 +33,7 @@ public partial class CreateListingViewModel : ObservableObject, ISubmissionNavig
     private CancellationTokenSource? _submissionCancellation;
     private string? _createdDraftListingId;
     private string? _lastSyncedDraftSignature;
+    private bool _needsDraftGalleryReconcile;
     private bool _isConfirmedLocationSaved;
     private bool _isPickingLocation;
     private bool _isShowingResultPopup;
@@ -461,9 +462,17 @@ public partial class CreateListingViewModel : ObservableObject, ISubmissionNavig
     {
         if (photo == null || IsSubmitting) return;
 
-        if (Photos.Remove(photo) && !string.IsNullOrWhiteSpace(photo.UploadedPhotoId))
+        if (Photos.Remove(photo))
         {
-            _pendingDeletedUploadedPhotoIds.Add(photo.UploadedPhotoId);
+            if (!string.IsNullOrWhiteSpace(photo.UploadedPhotoId))
+            {
+                _pendingDeletedUploadedPhotoIds.Add(photo.UploadedPhotoId);
+            }
+            else if (!string.IsNullOrWhiteSpace(_createdDraftListingId))
+            {
+                // Photo may have been stored on the server when the response was lost; reconcile draft gallery before publishing.
+                _needsDraftGalleryReconcile = true;
+            }
         }
 
         if (Photos.Count < MinPhotosCount)
@@ -536,9 +545,16 @@ public partial class CreateListingViewModel : ObservableObject, ISubmissionNavig
     public void RemovePanoramaPhoto(ListingPhotoItem? photo)
     {
         if (photo == null || IsSubmitting) return;
-        if (PanoramaPhotos.Remove(photo) && !string.IsNullOrWhiteSpace(photo.UploadedPhotoId))
+        if (PanoramaPhotos.Remove(photo))
         {
-            _pendingDeletedUploadedPhotoIds.Add(photo.UploadedPhotoId);
+            if (!string.IsNullOrWhiteSpace(photo.UploadedPhotoId))
+            {
+                _pendingDeletedUploadedPhotoIds.Add(photo.UploadedPhotoId);
+            }
+            else if (!string.IsNullOrWhiteSpace(_createdDraftListingId))
+            {
+                _needsDraftGalleryReconcile = true;
+            }
         }
 
         PanoramaPhotosError = null;
@@ -809,6 +825,7 @@ public partial class CreateListingViewModel : ObservableObject, ISubmissionNavig
 
             _createdDraftListingId = draftResult.ListingId;
             _lastSyncedDraftSignature = currentSignature;
+            Extended.CaptureSnapshot(ConfirmedLocation);
             HasLocationResponseWarning = draftResult.HasLocationResponseWarning;
             if (draftResult.PersistedLocation is { } persisted && ListingLocation.IsValid(persisted))
             {
@@ -828,7 +845,7 @@ public partial class CreateListingViewModel : ObservableObject, ISubmissionNavig
                     deletedPhotoId,
                     cancellationToken);
 
-                if (!deleteResult.IsSuccess)
+                if (!deleteResult.IsSuccess && !deleteResult.IsNotFound)
                 {
                     HasError = true;
                     ErrorMessage = deleteResult.ErrorMessage ?? "Could not remove a deleted photo from the draft. Please try again.";
@@ -919,11 +936,51 @@ public partial class CreateListingViewModel : ObservableObject, ISubmissionNavig
             return new StagedSubmitOutcome("Upload Incomplete", ErrorMessage, false, false);
         }
 
+        // Reconcile draft gallery when a photo without a confirmed UploadedPhotoId was removed after an earlier upload attempt
+        // (e.g. POST saved on server but client lost the response before the user removed the photo from the form).
+        if (_needsDraftGalleryReconcile)
+        {
+            UploadProgressText = "Checking draft gallery...";
+            var galleryResult = await _mediaManagementService!.GetManagedGalleryAsync(_createdDraftListingId!, cancellationToken);
+            if (!galleryResult.IsSuccess || galleryResult.Data is null)
+            {
+                HasError = true;
+                ErrorMessage = galleryResult.ErrorMessage ?? "Could not verify draft gallery before publishing. Please try again.";
+                UploadProgressText = "Gallery verification failed";
+                return new StagedSubmitOutcome("Publish Failed", ErrorMessage, false, false);
+            }
+
+            var activeUploadedIds = Photos
+                .Concat(PanoramaPhotos)
+                .Where(p => !string.IsNullOrWhiteSpace(p.UploadedPhotoId))
+                .Select(p => p.UploadedPhotoId!)
+                .ToHashSet(StringComparer.Ordinal);
+
+            foreach (var orphaned in galleryResult.Data.Photos.Where(p => !string.IsNullOrWhiteSpace(p.Id) && !activeUploadedIds.Contains(p.Id)))
+            {
+                cancellationToken.ThrowIfCancellationRequested();
+                var deleteOrphanResult = await _mediaManagementService.DeletePhotoAsync(_createdDraftListingId!, orphaned.Id, cancellationToken);
+                if (!deleteOrphanResult.IsSuccess && !deleteOrphanResult.IsNotFound)
+                {
+                    HasError = true;
+                    ErrorMessage = deleteOrphanResult.ErrorMessage ?? "Could not remove an orphaned photo from the draft. Please try again.";
+                    UploadProgressText = "Could not sync deleted photos";
+                    return new StagedSubmitOutcome("Update Failed", ErrorMessage, false, false);
+                }
+            }
+
+            _needsDraftGalleryReconcile = false;
+        }
+
         var coverImageId = Photos.FirstOrDefault(p => p.IsCover && !string.IsNullOrWhiteSpace(p.UploadedPhotoId))?.UploadedPhotoId
             ?? Photos.FirstOrDefault(p => !string.IsNullOrWhiteSpace(p.UploadedPhotoId))?.UploadedPhotoId;
 
-        // Sync form edits (price, address, title, coordinates, etc.) made after the initial draft was created before publishing.
-        if (!string.Equals(_lastSyncedDraftSignature, currentSignature, StringComparison.Ordinal))
+        // Sync core or extended form edits (price, address, title, coordinates, fees, Zalo, amenities, etc.) before publishing.
+        var extendedPatch = ListingExtendedRequestMapper.BuildUpdatePayload(Extended);
+        var hasCoreChanges = !string.Equals(_lastSyncedDraftSignature, currentSignature, StringComparison.Ordinal);
+        var hasExtendedChanges = extendedPatch.Fields.Count > 0;
+
+        if (hasCoreChanges || hasExtendedChanges)
         {
             UploadProgressText = "Updating listing details...";
             var retainedStandardUrls = Photos
@@ -947,7 +1004,7 @@ public partial class CreateListingViewModel : ObservableObject, ISubmissionNavig
                 RetainedImageUrls: retainedStandardUrls,
                 NewPhotos: [],
                 Location: ConfirmedLocation,
-                ExtendedPayload: ListingExtendedRequestMapper.BuildCreatePayload(Extended),
+                ExtendedPayload: extendedPatch,
                 NewPanoramaPhotos: [],
                 RetainedPanoramaUrls: retainedPanoramaUrls,
                 CoverImageId: coverImageId);
@@ -968,6 +1025,7 @@ public partial class CreateListingViewModel : ObservableObject, ISubmissionNavig
             }
 
             _lastSyncedDraftSignature = currentSignature;
+            Extended.CaptureSnapshot(ConfirmedLocation);
             if (syncResult.PersistedLocation is { } updatedLocation && ListingLocation.IsValid(updatedLocation))
             {
                 SetConfirmedLocation(updatedLocation, sessionEpoch, saved: true);
@@ -991,6 +1049,7 @@ public partial class CreateListingViewModel : ObservableObject, ISubmissionNavig
 
         _createdDraftListingId = null;
         _lastSyncedDraftSignature = null;
+        _needsDraftGalleryReconcile = false;
         _pendingDeletedUploadedPhotoIds.Clear();
         HasFailedUploads = false;
         UploadProgress = 1.0;

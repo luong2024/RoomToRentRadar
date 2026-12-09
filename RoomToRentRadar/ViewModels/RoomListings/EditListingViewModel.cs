@@ -749,138 +749,39 @@ public partial class EditListingViewModel : ObservableObject, IQueryAttributable
                 .Where(p => !p.IsExisting && p.LocalPhoto is not null)
                 .ToList();
 
-            var isRejectedListing = string.Equals(_loadedModerationState, "Rejected", StringComparison.OrdinalIgnoreCase);
-            var existingStandardCount = Photos.Count(p => p.IsExisting);
-            var existingPanoramaCount = PanoramaPhotos.Count(p => p.IsExisting);
-            var removedAnyExistingPhoto = existingStandardCount < _loadedStandardCount || existingPanoramaCount < _loadedPanoramaCount;
-            var newStandardCount = Photos.Count(p => !p.IsExisting && p.LocalPhoto is not null);
-            var newPanoramaCount = PanoramaPhotos.Count(p => !p.IsExisting && p.LocalPhoto is not null);
-            var wouldExceedServerGalleryQuotaBeforeDelete =
-                (_loadedStandardCount + _loadedPanoramaCount + newStandardCount + newPanoramaCount) > ListingFormValidator.MaxPhotosCount ||
-                (_loadedPanoramaCount + newPanoramaCount) > ListingFormValidator.MaxPanoramaPhotosCount;
-
-            // Use PUT multipart directly when resubmitting a Rejected listing (Gallery API rejects edits on Rejected listings)
-            // or when replacing photos on a full gallery (PUT validates quota on the final retained + new set).
-            var uploadedViaGallery = false;
-            var shouldUseGalleryPreUpload = _mediaManagementService is not null &&
-                localNewItems.Count > 0 &&
-                !isRejectedListing &&
-                !(removedAnyExistingPhoto && wouldExceedServerGalleryQuotaBeforeDelete);
-
-            if (shouldUseGalleryPreUpload)
+            if (localNewItems.Count > 0)
             {
-                uploadedViaGallery = true;
                 HasFailedUploads = false;
                 IsUploadProgressVisible = true;
-                var totalCount = localNewItems.Count;
-                var uploadedCount = localNewItems.Count(p => p.LocalPhoto!.HasConfirmedUpload);
-                var failedCount = 0;
-                UploadProgress = totalCount > 0 ? (double)uploadedCount / totalCount : 1.0;
-
-                foreach (var item in localNewItems)
-                {
-                    cancellationToken.ThrowIfCancellationRequested();
-                    var local = item.LocalPhoto!;
-                    if (local.HasConfirmedUpload)
-                    {
-                        continue;
-                    }
-
-                    local.UploadStatus = ListingPhotoUploadStatus.Uploading;
-                    local.UploadError = null;
-                    UploadProgressText = $"Uploading photo {Math.Min(uploadedCount + 1, totalCount)} / {totalCount}...";
-
-                    try
-                    {
-                        await using var stream = await local.OpenReadStreamAsync();
-                        var uploadResult = await _mediaManagementService!.UploadPhotoAsync(
-                            ListingId,
-                            stream,
-                            local.FileName,
-                            local.ContentType,
-                            item.Is360,
-                            caption: null,
-                            cancellationToken,
-                            clientUploadId: local.Id);
-
-                        var canonicalUrl = uploadResult.Data is null
-                            ? null
-                            : !string.IsNullOrWhiteSpace(uploadResult.Data.RawUrl)
-                                ? uploadResult.Data.RawUrl
-                                : uploadResult.Data.Url;
-
-                        if (uploadResult.IsSuccess &&
-                            uploadResult.Data is not null &&
-                            !string.IsNullOrWhiteSpace(uploadResult.Data.Id) &&
-                            !string.IsNullOrWhiteSpace(canonicalUrl))
-                        {
-                            local.UploadedPhotoId = uploadResult.Data.Id;
-                            local.UploadedUrl = canonicalUrl;
-                            local.UploadStatus = ListingPhotoUploadStatus.Uploaded;
-                            local.UploadError = null;
-                            uploadedCount++;
-                            UploadProgress = (double)uploadedCount / totalCount;
-                        }
-                        else
-                        {
-                            local.UploadStatus = ListingPhotoUploadStatus.Failed;
-                            local.UploadError = uploadResult.ErrorMessage ?? "Upload failed.";
-                            failedCount++;
-                        }
-                    }
-                    catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
-                    {
-                        local.UploadStatus = ListingPhotoUploadStatus.Pending;
-                        throw;
-                    }
-                    catch (Exception ex)
-                    {
-                        local.UploadStatus = ListingPhotoUploadStatus.Failed;
-                        local.UploadError = ex.Message;
-                        failedCount++;
-                    }
-                }
-
-                if (failedCount > 0)
-                {
-                    HasFailedUploads = true;
-                    UploadProgressText = $"{uploadedCount} / {totalCount} uploaded ({failedCount} failed)";
-                    HasError = true;
-                    ErrorMessage = $"{failedCount} photo(s) failed to upload. Tap 'Retry Failed Photos' to retry without re-uploading completed photos.";
-                    popupTitle = "Upload Incomplete";
-                    popupMessage = ErrorMessage;
-                    popupIsSuccess = false;
-                    return;
-                }
-
-                UploadProgressText = "Saving listing changes...";
+                UploadProgress = 0.2;
+                UploadProgressText = $"Uploading {localNewItems.Count} photo(s) and saving changes...";
+            }
+            else
+            {
+                IsUploadProgressVisible = false;
             }
 
+            // Always submit Edit changes atomically via PUT multipart so a failed Save never mutates
+            // the live public gallery or consumes server quota before the update is committed.
             var retainedUrls = Photos
-                .Select(p => p.IsExisting ? p.RemoteUrl : (uploadedViaGallery ? p.LocalPhoto?.UploadedUrl : null))
-                .Where(url => !string.IsNullOrWhiteSpace(url))
-                .Select(url => url!)
+                .Where(p => p.IsExisting && !string.IsNullOrWhiteSpace(p.RemoteUrl))
+                .Select(p => p.RemoteUrl!)
                 .ToList();
 
             var retainedPanoramaUrls = PanoramaPhotos
-                .Select(p => p.IsExisting ? p.RemoteUrl : (uploadedViaGallery ? p.LocalPhoto?.UploadedUrl : null))
-                .Where(url => !string.IsNullOrWhiteSpace(url))
-                .Select(url => url!)
+                .Where(p => p.IsExisting && !string.IsNullOrWhiteSpace(p.RemoteUrl))
+                .Select(p => p.RemoteUrl!)
                 .ToList();
 
-            var newPhotos = uploadedViaGallery
-                ? new List<ListingPhotoItem>()
-                : Photos
-                    .Where(p => !p.IsExisting && p.LocalPhoto is not null)
-                    .Select(p => p.LocalPhoto!)
-                    .ToList();
+            var newPhotos = Photos
+                .Where(p => !p.IsExisting && p.LocalPhoto is not null)
+                .Select(p => p.LocalPhoto!)
+                .ToList();
 
-            var newPanoramaPhotos = uploadedViaGallery
-                ? new List<ListingPhotoItem>()
-                : PanoramaPhotos
-                    .Where(p => !p.IsExisting && p.LocalPhoto is not null)
-                    .Select(p => p.LocalPhoto!)
-                    .ToList();
+            var newPanoramaPhotos = PanoramaPhotos
+                .Where(p => !p.IsExisting && p.LocalPhoto is not null)
+                .Select(p => p.LocalPhoto!)
+                .ToList();
 
             var selectedCover = Photos.FirstOrDefault(p => p.IsCover) ?? Photos.FirstOrDefault();
             string? coverImageId = null;
@@ -890,10 +791,6 @@ public partial class EditListingViewModel : ObservableObject, IQueryAttributable
                 if (selectedCover.IsExisting && !string.IsNullOrWhiteSpace(selectedCover.RemotePhotoId))
                 {
                     coverImageId = selectedCover.RemotePhotoId;
-                }
-                else if (uploadedViaGallery && !string.IsNullOrWhiteSpace(selectedCover.LocalPhoto?.UploadedPhotoId))
-                {
-                    coverImageId = selectedCover.LocalPhoto!.UploadedPhotoId;
                 }
                 else if (!selectedCover.IsExisting && selectedCover.LocalPhoto is not null)
                 {
