@@ -5,6 +5,15 @@ namespace RoomToRentRadarUnitTests;
 [TestFixture]
 public class ProfileInputHelpersTests
 {
+    [TestCase(5242880, false)]
+    [TestCase(5242881, true)]
+    public async Task ReadKycImageAsync_EnforcesFiveMiBBoundary(int size, bool tooLarge)
+    {
+        using var stream = new MemoryStream(new byte[size]);
+        var result = await ProfileInputHelpers.ReadKycImageAsync(stream);
+        Assert.That(result?.Length, Is.EqualTo(tooLarge ? null : size));
+    }
+
     [TestCase(null, true)]
     [TestCase("+84 912-345-678", true)]
     [TestCase("0212345678", false)]

@@ -396,6 +396,7 @@
                                         FontSize="12"
                                         Text="Select or take clear JPEG/PNG photos of both sides. They are uploaded only when you save."
                                         TextColor="{AppThemeBinding Light={StaticResource TextMutedSlate}, Dark={StaticResource TextMutedSlateDark}}" />
+                                    <Button Command="{Binding DiscardKycDraftCommand}" Text="Discard KYC draft" Style="{StaticResource MainScreenActionText}" />
                                 </VerticalStackLayout>
                                 <BoxView Style="{StaticResource ProfileDivider}" />
                                 <Border Margin="0,8,0,0" Padding="12" BackgroundColor="{AppThemeBinding Light={StaticResource SurfaceSubtle}, Dark={StaticResource SurfaceSubtleDark}}" StrokeShape="RoundRectangle 14" StrokeThickness="0">
@@ -559,7 +560,7 @@
                         <Label
                             Grid.Column="1"
                             FontSize="12.5"
-                            Text="This selects the front ID image for KYC and only reads your full name from its QR code. Review the name before saving."
+                            Text="Only your full name is read from the QR code. Landlords can also choose to use the image for verification."
                             TextColor="{AppThemeBinding Light={StaticResource TextMutedSlate}, Dark={StaticResource TextMutedSlateDark}}" />
                     </Grid>
                 </Border>

@@ -301,7 +301,7 @@ public partial class ProfileViewModel : ObservableObject
             return;
         }
 
-        if (HasPartialKycSubmission())
+        if (IsLandlord && HasPartialKycSubmission())
         {
             StatusMessage = "Enter the citizen ID number and issue date, then select both sides of the ID card.";
             return;
@@ -564,11 +564,20 @@ public partial class ProfileViewModel : ObservableObject
         MarkDirty();
     }
 
-    private bool HasPartialKycSubmission() =>
-        !string.IsNullOrWhiteSpace(CitizenIdNumber) ||
-        CitizenIdIssueDate.HasValue ||
-        HasIdentityFrontDocument ||
-        HasIdentityBackDocument;
+    private bool HasPartialKycSubmission()
+    {
+        var hasNumber = !string.IsNullOrWhiteSpace(CitizenIdNumber);
+        var hasAny = hasNumber || CitizenIdIssueDate.HasValue || HasIdentityFrontDocument || HasIdentityBackDocument;
+        return hasAny && !(hasNumber && CitizenIdIssueDate.HasValue && HasIdentityFrontDocument && HasIdentityBackDocument);
+    }
+
+    [RelayCommand]
+    private void DiscardKycDraft()
+    {
+        ClearPendingKyc();
+        MarkDirty();
+        StatusMessage = "KYC draft discarded.";
+    }
 
     private void ClearPendingKyc()
     {

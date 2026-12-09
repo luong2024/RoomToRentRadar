@@ -52,7 +52,8 @@ public partial class ProfilePage : ContentPage
                 return;
 
             var imageContent = await ReadImageAsync(file);
-            viewModel.SetKycDocument(isFront: true, imageContent.Content, imageContent.ContentType);
+            if (viewModel.ActiveProfileUserId != userId)
+                return;
 
             await using var stream = new MemoryStream(imageContent.Content, writable: false);
             var results = await BarcodeReader.DecodeAsync(stream, new BarcodeReaderOptions
@@ -61,6 +62,8 @@ public partial class ProfilePage : ContentPage
                 AutoRotate = true,
                 TryHarder = true
             });
+            if (viewModel.ActiveProfileUserId != userId)
+                return;
             var name = string.Empty;
             if (results is null || !results.Any(result => CitizenIdQrParser.TryGetName(result.Value, out name)))
             {
@@ -70,7 +73,18 @@ public partial class ProfilePage : ContentPage
 
             var confirmedName = await DisplayPromptAsync("Kiểm tra họ tên", "Kiểm tra và sửa họ tên trước khi áp dụng:", "Áp dụng", "Hủy", initialValue: name, maxLength: 120);
             if (!string.IsNullOrWhiteSpace(confirmedName) && viewModel.ActiveProfileUserId == userId)
+            {
                 viewModel.FullName = confirmedName.Trim();
+                if (viewModel.IsLandlord && await DisplayAlertAsync("Use ID image", "Use this image as the front of your ID card for verification?", "Use image", "No"))
+                {
+                    if (viewModel.ActiveProfileUserId == userId)
+                        viewModel.SetKycDocument(isFront: true, imageContent.Content, imageContent.ContentType);
+                }
+            }
+        }
+        catch (InvalidDataException)
+        {
+            await DisplayAlertAsync("Image too large", "Each ID image must be no larger than 5 MiB.", "OK");
         }
         catch (PermissionException)
         {
@@ -127,8 +141,14 @@ public partial class ProfilePage : ContentPage
                 return;
 
             var imageContent = await ReadImageAsync(file);
+            if (viewModel.ActiveProfileUserId != userId)
+                return;
             viewModel.SetKycDocument(isFront, imageContent.Content, imageContent.ContentType);
             await DisplayAlertAsync("Image selected", isFront ? "The front of the ID card will be submitted when you save." : "The back of the ID card will be submitted when you save.", "OK");
+        }
+        catch (InvalidDataException)
+        {
+            await DisplayAlertAsync("Image too large", "Each ID image must be no larger than 5 MiB.", "OK");
         }
         catch (PermissionException)
         {
@@ -148,9 +168,8 @@ public partial class ProfilePage : ContentPage
     {
         var contentType = NormalizeImageContentType(file.ContentType, file.FileName);
         await using var stream = await file.OpenReadAsync();
-        using var memory = new MemoryStream();
-        await stream.CopyToAsync(memory);
-        return (memory.ToArray(), contentType);
+        var content = await ProfileInputHelpers.ReadKycImageAsync(stream);
+        return (content ?? throw new InvalidDataException("The image exceeds 5 MiB."), contentType);
     }
 
     private static string NormalizeImageContentType(string? contentType, string? fileName) =>
