@@ -1,3 +1,5 @@
+using CommunityToolkit.Maui;
+
 namespace RoomToRentRadar.Features.Map
 {
     /// <summary>
@@ -7,8 +9,9 @@ namespace RoomToRentRadar.Features.Map
     {
         public static IServiceCollection AddMapFeature(this IServiceCollection services)
         {
-            // T06.1 (Hieu) & T06.2 (Nam):
-            // services.AddTransientWithShellRoute<RoomMapPage, RoomMapPageModel>(Constants.Routes.RoomMap);
+            // T06.1 (Hieu): Map SDK service + RoomMapPage
+            services.AddSingleton<CampusMapService>();
+            services.AddTransientWithShellRoute<RoomMapPage, RoomMapPageModel>(Constants.Routes.RoomMap);
             return services;
         }
     }

@@ -9,6 +9,8 @@ namespace RoomToRentRadar.Api.Models
     /// One room card on the listing screen (US02 AC2: title, monthly rent, area, distance to campus,
     /// verification badge) plus a few display fields. Landlord name/phone are deliberately left out:
     /// the listing is public, and contact details belong to the room detail screen (US03 AC4 masking).
+    /// Latitude/Longitude (US06 / T06.2) place the room's pin on the campus map; they default to 0
+    /// so controllers that do not need a map (detail, search) can keep building cards without them.
     /// </summary>
     public sealed record RoomCardResponse(
         int Id,
@@ -23,7 +25,9 @@ namespace RoomToRentRadar.Api.Models
         string Ward,
         int WalkMinutes,
         int BusMinutes,
-        int MotorbikeMinutes);
+        int MotorbikeMinutes,
+        double Latitude = 0,
+        double Longitude = 0);
 
     /// <summary>
     /// One page of Available + Verified rooms (US02 AC4) with the paging values actually used.
