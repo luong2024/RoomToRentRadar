@@ -156,5 +156,84 @@ namespace RoomToRentRadarUnitTests
             Assert.That(js, Contains.Substring("105.806"));
             Assert.That(js, Contains.Substring("setView"));
         }
+
+        // ---------------------------------------------------------------- T06.2: pin highlight (US06 AC2)
+
+        private static RoomListing PinnedRoom(int id, string title = "Phòng test") => new()
+        {
+            Id = id,
+            Title = title,
+            Latitude = 21.586,
+            Longitude = 105.807,
+            MonthlyRent = 1_000_000m,
+            Address = "Địa chỉ riêng của phòng",
+            DistanceToCampusKm = 0.5
+        };
+
+        [Test]
+        public void BuildMapHtml_RoomPin_SelectsItselfBeforeNotifyingTheApp()
+        {
+            var html = _svc.BuildMapHtml(new List<RoomListing> { PinnedRoom(12) }.AsReadOnly());
+
+            Assert.That(html, Contains.Substring("function rtrSelectPin(roomId)"));
+            Assert.That(html, Contains.Substring("roomMarkers[12] = marker;"));
+
+            // AC2: highlight first, then hand the tap to the app (rtr://pin?roomId=12 → preview card).
+            var select = html.IndexOf("rtrSelectPin(12);", StringComparison.Ordinal);
+            var notify = html.IndexOf($"window.location.href = '{CampusMapService.PinScheme}12'", StringComparison.Ordinal);
+            Assert.That(select, Is.GreaterThan(0));
+            Assert.That(notify, Is.GreaterThan(select));
+        }
+
+        [Test]
+        public void BuildMapHtml_SelectedIconIsDifferentAndDrawnOnTop()
+        {
+            var html = _svc.BuildMapHtml(new List<RoomListing> { PinnedRoom(1) }.AsReadOnly());
+
+            Assert.That(html, Contains.Substring("var roomIconSelected = L.divIcon("));
+            Assert.That(html, Contains.Substring("setIcon(roomIconSelected).setZIndexOffset(1000)"));
+            Assert.That(html, Contains.Substring("setIcon(roomIcon).setZIndexOffset(0)"));
+        }
+
+        [Test]
+        public void BuildMapHtml_RoomPinsHaveNoLeafletPopup_PreviewCardIsUsedInstead()
+        {
+            var html = _svc.BuildMapHtml(new List<RoomListing> { PinnedRoom(5) }.AsReadOnly());
+
+            // Only the ICTU campus marker keeps a popup; room details go to the MAUI MapPinPreviewCard.
+            Assert.That(html.Split("bindPopup(").Length - 1, Is.EqualTo(1));
+            Assert.That(html, Does.Not.Contain("Địa chỉ riêng của phòng"));
+        }
+
+        [Test]
+        public void BuildMapHtml_RoomTitleIsPinTooltipAsPlainText()
+        {
+            var html = _svc.BuildMapHtml(new List<RoomListing> { PinnedRoom(3, "Phòng A & B <đẹp>") }.AsReadOnly());
+
+            // Readable Vietnamese, markup characters JS-escaped (no raw '<' and no HTML entity like &amp;).
+            Assert.That(html, Contains.Substring("title: 'Phòng A \\u0026 B \\u003Cđẹp\\u003E'"));
+            Assert.That(html, Does.Not.Contain("<đẹp>"));
+        }
+
+        [Test]
+        public void BuildClearHighlightScript_CallsPageFunctionOnlyWhenItExists()
+        {
+            var js = CampusMapService.BuildClearHighlightScript();
+
+            Assert.That(js, Contains.Substring("typeof rtrClearHighlight === 'function'"));
+            Assert.That(js, Contains.Substring("rtrClearHighlight();"));
+
+            var html = _svc.BuildMapHtml([]);
+            Assert.That(html, Contains.Substring("function rtrClearHighlight()"));
+        }
+
+        [Test]
+        public void JsString_KeepsVietnameseAndEscapesQuotesAndMarkup()
+        {
+            Assert.That(CampusMapService.JsString("Phòng sát cổng ICTU"), Is.EqualTo("Phòng sát cổng ICTU"));
+            Assert.That(CampusMapService.JsString("it's"), Does.Not.Contain("'"));
+            Assert.That(CampusMapService.JsString("</script>"), Does.Not.Contain("<"));
+            Assert.That(CampusMapService.JsString(null), Is.Empty);
+        }
     }
 }
