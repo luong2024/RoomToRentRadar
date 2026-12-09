@@ -252,6 +252,29 @@ namespace RoomToRentRadar.Features.Rooms
             }
         }
 
+        /// <summary>
+        /// US07: called when the list page appears again (e.g. back from the favorites screen or after signing in).
+        /// Re-reads the favorites and redraws only the cards whose heart changed; the room list itself is not reloaded.
+        /// </summary>
+        public async Task RefreshFavoriteMarksAsync()
+        {
+            if (Rooms.Count == 0 || IsBusy || IsLoadingMore)
+            {
+                return;
+            }
+
+            _favoriteIds = await LoadFavoriteIdsAsync();
+
+            foreach (var room in Rooms.ToList())
+            {
+                var isFavorite = _favoriteIds.Contains(room.Id);
+                if (room.IsFavorite != isFavorite)
+                {
+                    RestoreHeart(room, isFavorite);
+                }
+            }
+        }
+
         [RelayCommand]
         public Task NavigateToDetailAsync(RoomListing? room) =>
             room is null ? Task.CompletedTask : NavigateAsync($"{Constants.Routes.RoomDetail}?roomId={room.Id}");
@@ -297,8 +320,8 @@ namespace RoomToRentRadar.Features.Rooms
         }
 
         /// <summary>
-        /// Puts the heart back after a failed save. RoomListing does not raise change events, so the card is
-        /// re-added to make the template bind again and redraw the heart.
+        /// Sets the heart of one card (after a failed save, or when favorites changed on another screen).
+        /// RoomListing does not raise change events, so the card is re-added to make the template bind again.
         /// </summary>
         private void RestoreHeart(RoomListing room, bool isFavorite)
         {
