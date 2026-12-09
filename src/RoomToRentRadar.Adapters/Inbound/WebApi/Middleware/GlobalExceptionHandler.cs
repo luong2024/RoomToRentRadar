@@ -1,8 +1,10 @@
 using Microsoft.AspNetCore.Diagnostics;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.Azure.Cosmos;
 using Microsoft.Extensions.Logging;
 using RoomToRentRadar.Application.Exceptions;
+using RoomToRentRadar.Application.UseCases.RentalConfirmations;
 using RoomToRentRadar.Domain.Exceptions;
 
 namespace RoomToRentRadar.Adapters.Inbound.WebApi.Middleware;
@@ -24,11 +26,21 @@ public sealed class GlobalExceptionHandler : IExceptionHandler
         Exception exception,
         CancellationToken cancellationToken)
     {
+        if (httpContext.Request.Path.StartsWithSegments("/api/v1/rental-confirmation-requests") &&
+            exception is CosmosException)
+            exception = new RentalConfirmationException(503, "storage_unavailable");
+
+        if (exception is RentalConfirmationException rental && rental.Code == "submission_in_progress")
+            httpContext.Response.Headers.RetryAfter = "5";
+
         var (statusCode, title, detail, extensions) = MapException(exception);
 
         if (statusCode >= StatusCodes.Status500InternalServerError)
         {
-            _logger.LogError(exception, "Unhandled server error occurred for {Method} {Path}.", httpContext.Request.Method, httpContext.Request.Path);
+            if (exception is RentalConfirmationException)
+                _logger.LogWarning("Rental confirmation request failed. Trace ID {TraceId}.", httpContext.TraceIdentifier);
+            else
+                _logger.LogError(exception, "Unhandled server error occurred for {Method} {Path}.", httpContext.Request.Method, httpContext.Request.Path);
         }
 
         var problemDetails = new ProblemDetails
@@ -48,15 +60,31 @@ public sealed class GlobalExceptionHandler : IExceptionHandler
         }
 
         httpContext.Response.StatusCode = statusCode;
-        await httpContext.Response.WriteAsJsonAsync(problemDetails, cancellationToken);
+        if (exception is RentalConfirmationException)
+            await httpContext.Response.WriteAsJsonAsync(problemDetails, options: null,
+                contentType: "application/problem+json", cancellationToken: cancellationToken);
+        else
+            await httpContext.Response.WriteAsJsonAsync(problemDetails, cancellationToken);
         return true;
     }
 
-    private static (int StatusCode, string Title, string Detail, IDictionary<string, object?>? Extensions) MapException(
+    private static (int StatusCode, string Title, string? Detail, IDictionary<string, object?>? Extensions) MapException(
         Exception exception)
     {
         return exception switch
         {
+            RentalConfirmationException rental => (
+                rental.Status,
+                rental.Status >= 500 ? "Rental confirmation unavailable" : "Rental confirmation request rejected",
+                null,
+                rental.Field is null
+                    ? new Dictionary<string, object?> { ["code"] = rental.Code }
+                    : new Dictionary<string, object?>
+                    {
+                        ["code"] = rental.Status == 400 ? "validation_failed" : rental.Code,
+                        ["errors"] = new Dictionary<string, string[]> { [rental.Field] = [rental.Code] }
+                    }),
+
             RequestValidationException validationEx => (
                 StatusCodes.Status400BadRequest,
                 "Validation Failed",

@@ -1,0 +1,387 @@
+using System.Collections.Concurrent;
+using System.Net;
+using System.Net.Http.Headers;
+using System.Net.Http.Json;
+using System.Text.Json;
+using Microsoft.AspNetCore.Mvc.Testing;
+using Microsoft.AspNetCore.TestHost;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.DependencyInjection.Extensions;
+using RoomToRentRadar.Adapters.Inbound.WebApi.Contracts;
+using RoomToRentRadar.Adapters.Outbound.Storage;
+using RoomToRentRadar.Application.Ports.Outbound;
+using RoomToRentRadar.Application.UseCases.RentalConfirmations;
+using RoomToRentRadar.Domain.Entities;
+using RoomToRentRadar.Domain.Enums;
+using RoomToRentRadar.Domain.ValueObjects;
+using UglyToad.PdfPig.Content;
+using UglyToad.PdfPig.Writer;
+using RoomStatus = RoomToRentRadar.Domain.Entities.RoomStatus;
+
+namespace RoomToRentRadar.IntegrationTests;
+
+[TestFixture]
+public sealed class RentalConfirmationIntegrationTests
+{
+    private const string Route = "/api/v1/rental-confirmation-requests";
+    private static readonly byte[] Png = KycDocumentStorageService.CreateMinimalImage("image/png");
+    private AuthWebApplicationFactory _factory = null!;
+    private WebApplicationFactory<Program> _host = null!;
+    private HttpClient _client = null!;
+    private TestContractStorage _storage = null!;
+    private Guid _owner;
+    private readonly Dictionary<Guid, string> _tokens = new();
+
+    [SetUp]
+    public async Task SetUp()
+    {
+        _storage = new TestContractStorage();
+        _tokens.Clear();
+        _factory = new AuthWebApplicationFactory();
+        _factory.RoomRepository.Upsert(new Room
+        {
+            Id = "room-a", Title = "Room A", Address = "10 Shared Street", IsVerified = true
+        });
+        _factory.RoomRepository.Upsert(new Room
+        {
+            Id = "room-b", Title = "Room B", Address = "10 Shared Street", IsVerified = true,
+            Status = RoomStatus.Rented
+        });
+        _host = _factory.WithWebHostBuilder(builder => builder.ConfigureTestServices(services =>
+        {
+            services.RemoveAll<IRentalContractStorage>();
+            services.AddSingleton<IRentalContractStorage>(_storage);
+        }));
+        _client = _host.CreateClient();
+        _owner = await CreateUserAsync(UserRole.Student);
+    }
+
+    [TearDown]
+    public void TearDown()
+    {
+        _client.Dispose();
+        _host.Dispose();
+        _factory.Dispose();
+    }
+
+    [Test]
+    public async Task Routes_EnforceRoleAndOwnershipIncludingContractDownload()
+    {
+        using var anonymous = await _client.GetAsync(Route);
+        using var landlordRequest = Authorized(HttpMethod.Get, Route, await CreateUserAsync(UserRole.Landlord));
+        using var landlord = await _client.SendAsync(landlordRequest);
+        Assert.That(anonymous.StatusCode, Is.EqualTo(HttpStatusCode.Unauthorized));
+        Assert.That(landlord.StatusCode, Is.EqualTo(HttpStatusCode.Forbidden));
+
+        var created = await CreateAsync(_owner, Guid.NewGuid());
+        var other = await CreateUserAsync(UserRole.Student);
+        foreach (var suffix in new[] { "", "/contract" })
+        {
+            using var denied = await GetAsync(other, $"{Route}/{created.RequestId}{suffix}");
+            Assert.That(denied.StatusCode, Is.EqualTo(HttpStatusCode.NotFound));
+        }
+        using var deniedResubmit = await SendAsync(other, Guid.NewGuid(), $"/{created.RequestId}/resubmit", version: 1);
+        Assert.That(deniedResubmit.StatusCode, Is.EqualTo(HttpStatusCode.NotFound));
+        using var document = await GetAsync(_owner, $"{Route}/{created.RequestId}/contract");
+        Assert.That(document.StatusCode, Is.EqualTo(HttpStatusCode.OK));
+        Assert.That(document.Headers.CacheControl?.NoStore, Is.True);
+        Assert.That(document.Content.Headers.ContentDisposition?.DispositionType, Is.EqualTo("attachment"));
+        Assert.That(await document.Content.ReadAsByteArrayAsync(), Is.EqualTo(Png));
+    }
+
+    [Test]
+    public async Task History_DistinguishesRoomsAtSameAddressAndTenantsInSameRoom()
+    {
+        var other = await CreateUserAsync(UserRole.Student);
+        var sharedKey = Guid.NewGuid();
+        var first = await CreateAsync(_owner, sharedKey);
+        var second = await CreateAsync(other, sharedKey);
+        var rentedRoom = await CreateAsync(_owner, Guid.NewGuid(), "room-b");
+        Assert.That(first.RequestId, Is.Not.EqualTo(second.RequestId));
+        Assert.That(first.Room.RoomId, Is.EqualTo("room-a"));
+        Assert.That(rentedRoom.Room.RoomId, Is.EqualTo("room-b"));
+
+        var page = await ListAsync(_owner, "?limit=1");
+        Assert.That(page.Items, Has.Count.EqualTo(1));
+        Assert.That(page.NextCursor, Is.Not.Null);
+        var next = await ListAsync(_owner, $"?limit=1&cursor={Uri.EscapeDataString(page.NextCursor!)}");
+        Assert.That(next.Items.Select(item => item.RequestId).Concat(page.Items.Select(item => item.RequestId)),
+            Is.EquivalentTo(new[] { first.RequestId, rentedRoom.RequestId }));
+        Assert.That((await ListAsync(other)).Items.Select(item => item.RequestId), Is.EqualTo(new[] { second.RequestId }));
+    }
+
+    [Test]
+    public async Task InvalidSubmissions_ReturnFieldErrorsWithoutWritingContracts()
+    {
+        await AssertError(await SendAsync(_owner, Guid.NewGuid(), date: "9999-01-01"),
+            HttpStatusCode.BadRequest, "moveInDate", "future_date");
+        await AssertError(await SendAsync(_owner, Guid.NewGuid(), roomId: "missing"),
+            HttpStatusCode.BadRequest, "roomId", "room_not_found");
+        await AssertError(await SendAsync(_owner, Guid.NewGuid(), omitFile: true),
+            HttpStatusCode.BadRequest, "contract", "required");
+        await AssertError(await SendAsync(_owner, Guid.NewGuid(), mediaType: "text/plain"),
+            HttpStatusCode.BadRequest, "contract", "unsupported_file_type");
+        await AssertError(await SendAsync(_owner, Guid.NewGuid(), mediaType: "image/jpeg"),
+            HttpStatusCode.BadRequest, "contract", "unreadable_file");
+        await AssertError(await SendAsync(_owner, Guid.NewGuid(), bytes: "%PDF-1.7\n%%EOF"u8.ToArray(), mediaType: "application/pdf"),
+            HttpStatusCode.BadRequest, "contract", "unreadable_file");
+        await AssertError(await SendAsync(_owner, Guid.NewGuid(), bytes: new byte[5 * 1024 * 1024 + 1]),
+            HttpStatusCode.RequestEntityTooLarge, "contract", "file_too_large");
+        Assert.That(_storage.Documents, Is.Empty);
+        Assert.That((await ListAsync(_owner)).Items, Is.Empty);
+    }
+
+    [Test]
+    public async Task PdfContract_CanBeDownloadedByOwnerWithoutExposingBlobAddress()
+    {
+        var pdf = new PdfDocumentBuilder();
+        pdf.AddPage(PageSize.A4);
+        pdf.AddPage(PageSize.A4);
+        var bytes = pdf.Build();
+        using var response = await SendAsync(_owner, Guid.NewGuid(), bytes: bytes, mediaType: "application/pdf");
+        Assert.That(response.StatusCode, Is.EqualTo(HttpStatusCode.Created));
+        var body = await response.Content.ReadAsStringAsync();
+        Assert.That(body, Does.Not.Contain("blobKey").And.Not.Contain("private-contract"));
+        var record = JsonSerializer.Deserialize<RentalConfirmationResponse>(body, JsonSerializerOptions.Web)!;
+        using var download = await GetAsync(_owner, $"{Route}/{record.RequestId}/contract");
+        Assert.That(download.Content.Headers.ContentType?.MediaType, Is.EqualTo("application/pdf"));
+        Assert.That(await download.Content.ReadAsByteArrayAsync(), Is.EqualTo(bytes));
+    }
+
+    [Test]
+    public async Task RetryAndConcurrentSubmit_WithOneKey_CreateOneRequest()
+    {
+        var key = Guid.NewGuid();
+        _storage.PauseUploads = true;
+        var firstSubmit = SendAsync(_owner, key);
+        await _storage.UploadStarted.Task.WaitAsync(TimeSpan.FromSeconds(20));
+        try
+        {
+            using var concurrent = await SendAsync(_owner, key);
+            Assert.That(concurrent.StatusCode, Is.EqualTo(HttpStatusCode.Conflict));
+            Assert.That(concurrent.Headers.RetryAfter, Is.Not.Null);
+        }
+        finally
+        {
+            _storage.ResumeUpload.TrySetResult();
+        }
+        using var first = await firstSubmit;
+        Assert.That(first.StatusCode, Is.EqualTo(HttpStatusCode.Created));
+        var initial = await first.Content.ReadFromJsonAsync<RentalConfirmationResponse>();
+        var retry = await CreateAsync(_owner, key);
+        Assert.That(retry.RequestId, Is.EqualTo(initial!.RequestId));
+        using var different = await SendAsync(_owner, key, roomId: "room-b");
+        Assert.That(different.StatusCode, Is.EqualTo(HttpStatusCode.Conflict));
+        Assert.That(_storage.Documents, Has.Count.EqualTo(1));
+        Assert.That((await ListAsync(_owner)).Items, Has.Count.EqualTo(1));
+    }
+
+    [Test]
+    public async Task FailedUpload_LeavesHistoryEmptyAndAllowsRetryWithoutLeakingDetails()
+    {
+        var key = Guid.NewGuid();
+        _storage.FailUpload = true;
+        using var failure = await SendAsync(_owner, key);
+        Assert.That(failure.StatusCode, Is.EqualTo(HttpStatusCode.ServiceUnavailable));
+        Assert.That(await failure.Content.ReadAsStringAsync(), Does.Not.Contain("blobKey"));
+        Assert.That((await ListAsync(_owner)).Items, Is.Empty);
+        _storage.FailUpload = false;
+        using var mismatch = await SendAsync(_owner, key, roomId: "room-b");
+        Assert.That(mismatch.StatusCode, Is.EqualTo(HttpStatusCode.Conflict));
+        var problem = await mismatch.Content.ReadFromJsonAsync<JsonElement>();
+        Assert.That(problem.GetProperty("code").GetString(), Is.EqualTo("idempotency_key_reused"));
+        await CreateAsync(_owner, key);
+        Assert.That((await ListAsync(_owner)).Items, Has.Count.EqualTo(1));
+    }
+
+    [Test]
+    public async Task Resubmit_RequiresNeedsMoreInformationAndPreservesContractOnFailedReplacement()
+    {
+        var initial = await CreateAsync(_owner, Guid.NewGuid());
+        var suffix = $"/{initial.RequestId}/resubmit";
+        using var rejected = await SendAsync(_owner, Guid.NewGuid(), suffix, version: 1);
+        Assert.That(rejected.StatusCode, Is.EqualTo(HttpStatusCode.Conflict));
+        await MarkNeedsInformationAsync(initial.RequestId);
+
+        var key = Guid.NewGuid();
+        var replacement = KycDocumentStorageService.CreateMinimalImage("image/jpeg");
+        _storage.FailUpload = true;
+        using var failed = await SendAsync(_owner, key, suffix, version: 1, roomId: "room-b",
+            bytes: replacement, mediaType: "image/jpeg");
+        Assert.That(failed.StatusCode, Is.EqualTo(HttpStatusCode.ServiceUnavailable));
+        using var preserved = await GetAsync(_owner, $"{Route}/{initial.RequestId}/contract");
+        Assert.That(await preserved.Content.ReadAsByteArrayAsync(), Is.EqualTo(Png));
+
+        _storage.FailUpload = false;
+        using var mismatch = await SendAsync(_owner, key, suffix, version: 1);
+        Assert.That(mismatch.StatusCode, Is.EqualTo(HttpStatusCode.Conflict));
+        var problem = await mismatch.Content.ReadFromJsonAsync<JsonElement>();
+        Assert.That(problem.GetProperty("code").GetString(), Is.EqualTo("idempotency_key_reused"));
+        using var success = await SendAsync(_owner, key, suffix, version: 1, roomId: "room-b",
+            bytes: replacement, mediaType: "image/jpeg");
+        Assert.That(success.StatusCode, Is.EqualTo(HttpStatusCode.OK));
+        var updated = (await success.Content.ReadFromJsonAsync<RentalConfirmationResponse>())!;
+        Assert.That(updated.RequestId, Is.EqualTo(initial.RequestId));
+        Assert.That(updated.SubmissionVersion, Is.EqualTo(2));
+        Assert.That(updated.Room.RoomId, Is.EqualTo("room-b"));
+        Assert.That(updated.Status, Is.EqualTo(RentalConfirmationRequest.PendingConfirmation));
+        using var replay = await SendAsync(_owner, key, suffix, version: 1, roomId: "room-b",
+            bytes: replacement, mediaType: "image/jpeg");
+        Assert.That(replay.StatusCode, Is.EqualTo(HttpStatusCode.OK));
+        using var stale = await SendAsync(_owner, Guid.NewGuid(), suffix, version: 1, omitFile: true);
+        Assert.That(stale.StatusCode, Is.EqualTo(HttpStatusCode.Conflict));
+        using var current = await GetAsync(_owner, $"{Route}/{initial.RequestId}/contract");
+        Assert.That(await current.Content.ReadAsByteArrayAsync(), Is.EqualTo(replacement));
+    }
+
+    [Test]
+    public async Task Resubmit_WithConcurrentReplacementsCommitsOnlyOneAndCanLaterKeepItsContract()
+    {
+        var initial = await CreateAsync(_owner, Guid.NewGuid());
+        await MarkNeedsInformationAsync(initial.RequestId);
+        var suffix = $"/{initial.RequestId}/resubmit";
+        _storage.PauseUploads = true;
+        var firstSubmit = SendAsync(_owner, Guid.NewGuid(), suffix, version: 1);
+        var secondSubmit = SendAsync(_owner, Guid.NewGuid(), suffix, version: 1);
+        try
+        {
+            await _storage.SecondPausedUploadStarted.Task.WaitAsync(TimeSpan.FromSeconds(20));
+        }
+        finally
+        {
+            _storage.ResumeUpload.TrySetResult();
+        }
+        using var first = await firstSubmit;
+        using var second = await secondSubmit;
+        Assert.That(new[] { first.StatusCode, second.StatusCode },
+            Is.EquivalentTo(new[] { HttpStatusCode.OK, HttpStatusCode.Conflict }));
+        Assert.That((await ListAsync(_owner)).Items.Single().SubmissionVersion, Is.EqualTo(2));
+
+        await MarkNeedsInformationAsync(initial.RequestId);
+        var writes = _storage.Documents.Count;
+        using var update = await SendAsync(_owner, Guid.NewGuid(), suffix, version: 2, date: "2020-01-02", omitFile: true);
+        Assert.That(update.StatusCode, Is.EqualTo(HttpStatusCode.OK));
+        var versionThree = (await update.Content.ReadFromJsonAsync<RentalConfirmationResponse>())!;
+        Assert.That(versionThree.MoveInDate, Is.EqualTo(new DateOnly(2020, 1, 2)));
+        Assert.That(versionThree.SubmissionVersion, Is.EqualTo(3));
+        Assert.That(_storage.Documents, Has.Count.EqualTo(writes));
+        using var contract = await GetAsync(_owner, $"{Route}/{initial.RequestId}/contract");
+        Assert.That(await contract.Content.ReadAsByteArrayAsync(), Is.EqualTo(Png));
+    }
+
+    private async Task MarkNeedsInformationAsync(Guid requestId)
+    {
+        var id = requestId.ToString("N");
+        var partition = _owner.ToString("N");
+        var container = _factory.CosmosDb.RentalConfirmations;
+        var document = (await container.ReadItemAsync(id, partition))!;
+        var needsInfo = document with
+        {
+            Request = document.Request! with { Status = RentalConfirmationRequest.NeedsMoreInformation }
+        };
+        await container.ReplaceItemAsync(needsInfo, id, partition, document.ETag);
+    }
+
+    private async Task<RentalConfirmationResponse> CreateAsync(Guid owner, Guid key, string roomId = "room-a")
+    {
+        using var response = await SendAsync(owner, key, roomId: roomId);
+        Assert.That(response.StatusCode, Is.EqualTo(HttpStatusCode.Created), await response.Content.ReadAsStringAsync());
+        Assert.That(response.Headers.Location, Is.Not.Null);
+        return (await response.Content.ReadFromJsonAsync<RentalConfirmationResponse>())!;
+    }
+
+    private async Task<RentalConfirmationPageResponse> ListAsync(Guid userId, string suffix = "")
+    {
+        using var response = await GetAsync(userId, Route + suffix);
+        response.EnsureSuccessStatusCode();
+        return (await response.Content.ReadFromJsonAsync<RentalConfirmationPageResponse>())!;
+    }
+
+    private async Task<HttpResponseMessage> GetAsync(Guid userId, string route)
+    {
+        using var request = Authorized(HttpMethod.Get, route, userId);
+        return await _client.SendAsync(request);
+    }
+
+    private async Task<HttpResponseMessage> SendAsync(
+        Guid userId, Guid key, string suffix = "", string roomId = "room-a", string date = "2020-01-01",
+        byte[]? bytes = null, string mediaType = "image/png", int? version = null, bool omitFile = false)
+    {
+        using var request = Authorized(HttpMethod.Post, Route + suffix, userId);
+        request.Headers.Add("Idempotency-Key", key.ToString());
+        var form = new MultipartFormDataContent();
+        request.Content = form;
+        form.Add(new StringContent(roomId), "roomId");
+        form.Add(new StringContent(date), "moveInDate");
+        if (version.HasValue)
+            form.Add(new StringContent(version.Value.ToString(System.Globalization.CultureInfo.InvariantCulture)), "expectedSubmissionVersion");
+        if (!omitFile)
+        {
+            var file = new ByteArrayContent(bytes ?? Png);
+            file.Headers.ContentType = new MediaTypeHeaderValue(mediaType);
+            form.Add(file, "contract", "private-contract");
+        }
+        return await _client.SendAsync(request);
+    }
+
+    private async Task<Guid> CreateUserAsync(UserRole role)
+    {
+        using var scope = _host.Services.CreateScope();
+        var services = scope.ServiceProvider;
+        var now = DateTimeOffset.UtcNow;
+        var user = User.RegisterLocalUser(EmailAddress.Create($"{Guid.NewGuid():N}@example.com"), "test-hash", role, now);
+        await services.GetRequiredService<IUserRepository>().AddAsync(user);
+        await services.GetRequiredService<IUnitOfWork>().SaveChangesAsync();
+        _tokens.Add(user.Id, services.GetRequiredService<ITokenService>().GenerateAccessToken(user, now).Token);
+        return user.Id;
+    }
+
+    private HttpRequestMessage Authorized(HttpMethod method, string path, Guid userId) => new(method, path)
+    {
+        Headers = { Authorization = new AuthenticationHeaderValue("Bearer", _tokens[userId]) }
+    };
+
+    private static async Task AssertError(HttpResponseMessage response, HttpStatusCode status, string field, string code)
+    {
+        using (response)
+        {
+            Assert.That(response.StatusCode, Is.EqualTo(status), await response.Content.ReadAsStringAsync());
+            var body = await response.Content.ReadFromJsonAsync<JsonElement>();
+            Assert.That(body.GetProperty("errors").GetProperty(field)[0].GetString(), Is.EqualTo(code));
+        }
+    }
+
+    private sealed class TestContractStorage : IRentalContractStorage
+    {
+        private int _pausedUploads;
+        public ConcurrentDictionary<string, byte[]> Documents { get; } = new();
+        public TaskCompletionSource UploadStarted { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        public TaskCompletionSource SecondPausedUploadStarted { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        public TaskCompletionSource ResumeUpload { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        public bool FailUpload { get; set; }
+        public bool PauseUploads { get; set; }
+
+        public async Task StoreAsync(string blobKey, string mediaType, byte[] content, CancellationToken cancellationToken)
+        {
+            if (PauseUploads)
+            {
+                UploadStarted.TrySetResult();
+                if (Interlocked.Increment(ref _pausedUploads) == 2)
+                    SecondPausedUploadStarted.TrySetResult();
+                await ResumeUpload.Task.WaitAsync(cancellationToken);
+            }
+            if (FailUpload)
+                throw new RentalConfirmationException(503, "storage_unavailable");
+            Assert.That(Documents.TryAdd(blobKey, content), Is.True);
+        }
+
+        public Task<Stream> OpenAsync(string blobKey, CancellationToken cancellationToken) =>
+            Task.FromResult<Stream>(new MemoryStream(Documents[blobKey], writable: false));
+
+        public Task DeleteAsync(string blobKey, CancellationToken cancellationToken)
+        {
+            Documents.TryRemove(blobKey, out _);
+            return Task.CompletedTask;
+        }
+    }
+}

@@ -29,6 +29,7 @@ using RoomToRentRadar.Application.UseCases.Authentication;
 using RoomToRentRadar.Application.Ports.Inbound;
 using RoomToRentRadar.Application.UseCases.RoomListings;
 using RoomToRentRadar.Application.UseCases.Chat;
+using RoomToRentRadar.Application.UseCases.RentalConfirmations;
 
 namespace RoomToRentRadar.Bootstrap.DependencyInjection;
 
@@ -62,6 +63,7 @@ public static class ServiceCollectionExtensions
         services.AddScoped(sp => new RoomDetailsMapper(sp.GetRequiredService<IAdministrativeDivisionCatalog>()));
         services.TryAddSingleton(_ => new ListingValidationOptions());
         services.AddSingleton(TimeProvider.System);
+        services.AddScoped<RentalConfirmationService>();
         services.AddScoped<IRegisterUserUseCase, RegisterUserUseCase>();
         services.AddScoped<ILoginWithEmailUseCase, LoginWithEmailUseCase>();
         services.AddScoped<ILoginWithGoogleUseCase, LoginWithGoogleUseCase>();
@@ -138,6 +140,10 @@ public static class ServiceCollectionExtensions
         services.AddScoped<IUserRepository, CosmosUserRepository>();
         services.AddScoped<IUserReader>(sp => sp.GetRequiredService<IUserRepository>());
         services.AddScoped<IRefreshTokenRepository, CosmosRefreshTokenRepository>();
+        services.AddScoped<CosmosRentalConfirmationRepository>();
+        services.AddScoped<IRentalConfirmationRepository>(sp => sp.GetRequiredService<CosmosRentalConfirmationRepository>());
+        services.AddSingleton<IRentalContractStorage, AzureRentalContractStorage>();
+        services.AddHostedService<RentalContractCleanupService>();
         services.AddScoped<CosmosChatRepository>();
         services.AddScoped<IConversationRepository>(sp => sp.GetRequiredService<CosmosChatRepository>());
         services.AddScoped<IMessageRepository>(sp => sp.GetRequiredService<CosmosChatRepository>());
