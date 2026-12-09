@@ -13,10 +13,12 @@ public sealed record RoomMediaOperationResult<T>(
 
 public sealed record RoomMediaOperationResult(
     bool IsSuccess,
-    string? ErrorMessage = null)
+    string? ErrorMessage = null,
+    bool IsNotFound = false)
 {
-    public static RoomMediaOperationResult Success() => new(true, null);
-    public static RoomMediaOperationResult Failure(string errorMessage) => new(false, errorMessage);
+    public static RoomMediaOperationResult Success() => new(true, null, false);
+    public static RoomMediaOperationResult Failure(string errorMessage) => new(false, errorMessage, false);
+    public static RoomMediaOperationResult NotFound(string errorMessage) => new(false, errorMessage, true);
 }
 
 /// <summary>
@@ -35,7 +37,8 @@ public interface IRoomMediaManagementService
         string contentType,
         bool is360,
         string? caption = null,
-        CancellationToken cancellationToken = default);
+        CancellationToken cancellationToken = default,
+        string? clientUploadId = null);
 
     Task<RoomMediaOperationResult> DeletePhotoAsync(
         string roomId,

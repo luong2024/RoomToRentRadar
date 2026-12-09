@@ -94,6 +94,7 @@ public static class ServiceCollectionExtensions
         services.AddSingleton<IListingReportService, ListingReportService>();
         services.AddSingleton<ITravelTimeService, TravelTimeService>();
         services.AddSingleton<IMediaPickerService, MediaPickerService>();
+        services.AddSingleton<IExploreRefreshNotifier, ExploreRefreshNotifier>();
         services.AddSingleton<IAdministrativeDivisionService, VietnamAdministrativeDivisionService>();
         services.AddSingleton<IAddressGeocodingService, MauiAddressGeocodingService>();
         return services;

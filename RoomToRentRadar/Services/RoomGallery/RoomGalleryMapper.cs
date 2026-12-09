@@ -16,14 +16,16 @@ internal static class RoomGalleryMapper
             .ThenBy(p => p.UploadedAtUtc)
             .Select(p =>
             {
-                var resolvedUrl = MediaUrlResolver.ResolveImageUrl(p.Url) ?? p.Url.Trim();
-                var rawThumb = string.IsNullOrWhiteSpace(p.ThumbnailUrl) ? p.Url : p.ThumbnailUrl;
+                var rawUrl = p.Url.Trim();
+                var resolvedUrl = MediaUrlResolver.ResolveImageUrl(rawUrl) ?? rawUrl;
+                var rawThumb = string.IsNullOrWhiteSpace(p.ThumbnailUrl) ? rawUrl : p.ThumbnailUrl;
                 var resolvedThumb = MediaUrlResolver.ResolveImageUrl(rawThumb) ?? resolvedUrl;
                 return new RoomPhotoModel
                 {
                     Id = p.Id,
                     RoomId = string.IsNullOrWhiteSpace(p.RoomId) ? dto.RoomId : p.RoomId,
                     Url = resolvedUrl,
+                    RawUrl = rawUrl,
                     ThumbnailUrl = resolvedThumb,
                     Is360 = p.Is360,
                     IsCover = p.IsCover,
@@ -31,7 +33,8 @@ internal static class RoomGalleryMapper
                     Width = p.Width,
                     Height = p.Height,
                     Caption = string.IsNullOrWhiteSpace(p.Caption) ? null : p.Caption.Trim(),
-                    UploadedAtUtc = p.UploadedAtUtc
+                    UploadedAtUtc = p.UploadedAtUtc,
+                    ClientUploadId = string.IsNullOrWhiteSpace(p.ClientUploadId) ? null : p.ClientUploadId.Trim()
                 };
             })
             .ToList();
@@ -53,6 +56,7 @@ internal static class RoomGalleryMapper
             Id = p.Id,
             RoomId = p.RoomId,
             Url = p.Url,
+            RawUrl = p.RawUrl,
             ThumbnailUrl = p.ThumbnailUrl,
             Is360 = p.Is360,
             IsCover = p.IsCover,
@@ -60,7 +64,8 @@ internal static class RoomGalleryMapper
             Width = p.Width,
             Height = p.Height,
             Caption = p.Caption,
-            UploadedAtUtc = p.UploadedAtUtc
+            UploadedAtUtc = p.UploadedAtUtc,
+            ClientUploadId = p.ClientUploadId
         }).ToList();
 
         return new RoomGalleryModel

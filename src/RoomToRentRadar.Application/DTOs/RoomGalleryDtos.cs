@@ -13,7 +13,8 @@ public sealed record RoomPhotoDto(
     long SizeBytes,
     string ContentType,
     string? Caption,
-    DateTimeOffset UploadedAtUtc);
+    DateTimeOffset UploadedAtUtc,
+    string? ClientUploadId = null);
 
 public sealed record RoomGalleryResponse(
     string RoomId,
