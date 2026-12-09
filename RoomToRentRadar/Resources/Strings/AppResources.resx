@@ -3393,4 +3393,118 @@
   <data name="AdminUser_AuthProvider_Google" xml:space="preserve">
     <value>Google</value>
   </data>
+  <data name="Card_RatingAccessibility" xml:space="preserve">
+    <value>{0} out of 5 stars from {1} reviews</value>
+  </data>
+  <data name="RoomDetail_Reviews_Title" xml:space="preserve">
+    <value>Ratings &amp; reviews</value>
+  </data>
+  <data name="RoomDetail_Reviews_Count" xml:space="preserve">
+    <value>{0} reviews</value>
+  </data>
+  <data name="RoomDetail_Reviews_SingleCount" xml:space="preserve">
+    <value>1 review</value>
+  </data>
+  <data name="RoomDetail_Reviews_NoReviewsTitle" xml:space="preserve">
+    <value>No reviews yet</value>
+  </data>
+  <data name="RoomDetail_Reviews_NoReviewsSubtitle" xml:space="preserve">
+    <value>Be the first student to share your experience about this room.</value>
+  </data>
+  <data name="RoomDetail_Reviews_WriteButton" xml:space="preserve">
+    <value>Write a review</value>
+  </data>
+  <data name="RoomDetail_Reviews_SignInToReview" xml:space="preserve">
+    <value>Sign in to write a review</value>
+  </data>
+  <data name="RoomDetail_Reviews_LoadMore" xml:space="preserve">
+    <value>Load more reviews</value>
+  </data>
+  <data name="RoomDetail_Reviews_YourReviewBadge" xml:space="preserve">
+    <value>Your review</value>
+  </data>
+  <data name="RoomDetail_Reviews_EditButton" xml:space="preserve">
+    <value>Edit</value>
+  </data>
+  <data name="RoomDetail_Reviews_DeleteButton" xml:space="preserve">
+    <value>Delete</value>
+  </data>
+  <data name="RoomDetail_Reviews_EditorTitleNew" xml:space="preserve">
+    <value>Rate this room</value>
+  </data>
+  <data name="RoomDetail_Reviews_EditorTitleEdit" xml:space="preserve">
+    <value>Edit your review</value>
+  </data>
+  <data name="RoomDetail_Reviews_SelectStarsLabel" xml:space="preserve">
+    <value>Your rating (1–5 stars)</value>
+  </data>
+  <data name="RoomDetail_Reviews_CommentLabel" xml:space="preserve">
+    <value>Review (optional)</value>
+  </data>
+  <data name="RoomDetail_Reviews_CommentPlaceholder" xml:space="preserve">
+    <value>Share cleanliness, landlord attitude, noise level, or utilities...</value>
+  </data>
+  <data name="RoomDetail_Reviews_CharCounter" xml:space="preserve">
+    <value>{0}/500</value>
+  </data>
+  <data name="RoomDetail_Reviews_SubmitButton" xml:space="preserve">
+    <value>Submit review</value>
+  </data>
+  <data name="RoomDetail_Reviews_UpdateButton" xml:space="preserve">
+    <value>Save changes</value>
+  </data>
+  <data name="RoomDetail_Reviews_CancelButton" xml:space="preserve">
+    <value>Cancel</value>
+  </data>
+  <data name="RoomDetail_Reviews_DeleteConfirmTitle" xml:space="preserve">
+    <value>Delete review?</value>
+  </data>
+  <data name="RoomDetail_Reviews_DeleteConfirmMessage" xml:space="preserve">
+    <value>This will permanently remove your rating and comment.</value>
+  </data>
+  <data name="RoomDetail_Reviews_ValidationRating" xml:space="preserve">
+    <value>Please select a rating from 1 to 5 stars.</value>
+  </data>
+  <data name="RoomDetail_Reviews_ValidationCommentLength" xml:space="preserve">
+    <value>Review text must be 500 characters or fewer.</value>
+  </data>
+  <data name="RoomDetail_Reviews_ErrorSelfRating" xml:space="preserve">
+    <value>Landlords cannot rate their own rooms.</value>
+  </data>
+  <data name="RoomDetail_Reviews_ErrorDuplicate" xml:space="preserve">
+    <value>You have already reviewed this room. Edit your existing review instead.</value>
+  </data>
+  <data name="RoomDetail_Reviews_ErrorConflict" xml:space="preserve">
+    <value>Your review was updated elsewhere. We refreshed the latest version.</value>
+  </data>
+  <data name="RoomDetail_Reviews_ErrorUnauthorized" xml:space="preserve">
+    <value>Please sign in with a student account to review rooms.</value>
+  </data>
+  <data name="RoomDetail_Reviews_ErrorNetwork" xml:space="preserve">
+    <value>No internet connection. Please try again when online.</value>
+  </data>
+  <data name="RoomDetail_Reviews_ErrorGeneric" xml:space="preserve">
+    <value>Could not complete your review request. Please try again.</value>
+  </data>
+  <data name="RoomDetail_Reviews_LoadError" xml:space="preserve">
+    <value>Could not load reviews right now.</value>
+  </data>
+  <data name="RoomDetail_Reviews_Retry" xml:space="preserve">
+    <value>Retry</value>
+  </data>
+  <data name="RoomDetail_Reviews_SelectStar1" xml:space="preserve">
+    <value>Rate 1 star</value>
+  </data>
+  <data name="RoomDetail_Reviews_SelectStar2" xml:space="preserve">
+    <value>Rate 2 stars</value>
+  </data>
+  <data name="RoomDetail_Reviews_SelectStar3" xml:space="preserve">
+    <value>Rate 3 stars</value>
+  </data>
+  <data name="RoomDetail_Reviews_SelectStar4" xml:space="preserve">
+    <value>Rate 4 stars</value>
+  </data>
+  <data name="RoomDetail_Reviews_SelectStar5" xml:space="preserve">
+    <value>Rate 5 stars</value>
+  </data>
 </root>
