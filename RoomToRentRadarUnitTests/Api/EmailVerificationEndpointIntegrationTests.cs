@@ -104,11 +104,13 @@ public sealed class EmailVerificationEndpointIntegrationTests
         Assert.That(tooEarlyResend.StatusCode, Is.EqualTo(HttpStatusCode.TooManyRequests));
         Assert.That(tooEarlyResend.Headers.Contains("Retry-After"), Is.True);
 
-        // Wrong OTP returns 400 INVALID_VERIFICATION_CODE and still creates no User
-        var wrongOtp = await _client.PostAsJsonAsync("/api/auth/verify-email", new VerifyEmailRequest(email, "000000"));
-        if (wrongOtp.StatusCode == HttpStatusCode.BadRequest)
+        // Wrong OTP returns 400 INVALID_VERIFICATION_CODE and still creates no User (UC-20a E1)
+        var initialOtp = _emailCapture.GetRequiredOtp(email);
+        var guaranteedWrongCode = initialOtp == "000000" ? "111111" : "000000";
+        var wrongOtp = await _client.PostAsJsonAsync("/api/auth/verify-email", new VerifyEmailRequest(email, guaranteedWrongCode));
+        Assert.That(wrongOtp.StatusCode, Is.EqualTo(HttpStatusCode.BadRequest));
+        using (var doc = JsonDocument.Parse(await wrongOtp.Content.ReadAsStringAsync()))
         {
-            using var doc = JsonDocument.Parse(await wrongOtp.Content.ReadAsStringAsync());
             Assert.That(doc.RootElement.GetProperty("errorCode").GetString(), Is.EqualTo(ProblemCodes.InvalidVerificationCode));
         }
 
@@ -204,5 +206,38 @@ public sealed class EmailVerificationEndpointIntegrationTests
             using var _ = prodFactory.CreateClient();
         });
         prodFactory.Dispose();
+    }
+
+    [Test]
+    public async Task Register_ExceedingAuthOtpIpRateLimit_Returns429RateLimited()
+    {
+        // NFR-05 / BR-AUTH-09: 15 requests/min/IP on auth-otp; 16th distinct email must be rejected with 429 RATE_LIMITED.
+        for (var i = 1; i <= 15; i++)
+        {
+            var resp = await _client.PostAsJsonAsync("/api/auth/register", new RegisterUserRequest(
+                Email: $"ratelimit.{i}@ictu.edu.vn",
+                Password: "StrongPass123",
+                FullName: $"Student {i}",
+                Role: "Student",
+                PhoneNumber: null,
+                StudentCode: null,
+                AcceptedTerms: true,
+                TermsVersion: "1.0"));
+            Assert.That(resp.StatusCode, Is.EqualTo(HttpStatusCode.Created), $"Request #{i} should succeed.");
+        }
+
+        var throttled = await _client.PostAsJsonAsync("/api/auth/register", new RegisterUserRequest(
+            Email: "ratelimit.16@ictu.edu.vn",
+            Password: "StrongPass123",
+            FullName: "Student 16",
+            Role: "Student",
+            PhoneNumber: null,
+            StudentCode: null,
+            AcceptedTerms: true,
+            TermsVersion: "1.0"));
+
+        Assert.That(throttled.StatusCode, Is.EqualTo(HttpStatusCode.TooManyRequests));
+        using var doc = JsonDocument.Parse(await throttled.Content.ReadAsStringAsync());
+        Assert.That(doc.RootElement.GetProperty("errorCode").GetString(), Is.EqualTo(ProblemCodes.RateLimited));
     }
 }

@@ -144,6 +144,40 @@ public sealed class VerifyEmailUseCaseTests
             Throws.TypeOf<VerificationCodeExpiredException>());
     }
 
+    [Test]
+    public async Task ExecuteAsync_NoActivePendingRegistration_ThrowsInvalidVerificationCodeException()
+    {
+        // UC-20a E1 / BR-AUTH-09: missing active pending registration returns 400 INVALID_VERIFICATION_CODE.
+        _pendingRepository.GetLatestActiveByEmailAsync("ghost@ictu.edu.vn", Arg.Any<CancellationToken>())
+            .Returns((PendingEmailRegistration?)null);
+
+        await Assert.ThatAsync(
+            async () => await _useCase.ExecuteAsync(new VerifyEmailRequest("ghost@ictu.edu.vn", "123456")),
+            Throws.TypeOf<InvalidVerificationCodeException>());
+
+        _auditLogger.Received(1).LogEmailVerificationFailed("ghost@ictu.edu.vn", "NoActivePendingRegistration");
+        await _userRepository.DidNotReceiveWithAnyArgs().AddAsync(default!, default);
+    }
+
+    [Test]
+    public async Task ExecuteAsync_EmailAlreadyExistsInUsers_ThrowsDuplicateEmailException()
+    {
+        // UC-20a E5 / BR-AUTH-09: concurrent registration of same email returns 409 EMAIL_TAKEN.
+        var pending = PendingEmailRegistration.Create(
+            "student@ictu.edu.vn", "Student Name", "pw-hash", UserRole.Student, null, "DTC1", "1.0",
+            Now.AddMinutes(-2), Sha256Hex("123456"), Now.AddMinutes(-2));
+
+        _pendingRepository.GetLatestActiveByEmailAsync("student@ictu.edu.vn", Arg.Any<CancellationToken>()).Returns(pending);
+        _userRepository.ExistsByEmailAsync("student@ictu.edu.vn", Arg.Any<CancellationToken>()).Returns(true);
+
+        await Assert.ThatAsync(
+            async () => await _useCase.ExecuteAsync(new VerifyEmailRequest("student@ictu.edu.vn", "123456")),
+            Throws.TypeOf<DuplicateEmailException>());
+
+        await _unitOfWork.DidNotReceiveWithAnyArgs().ExecuteAsync(default!, default);
+        await _userRepository.DidNotReceiveWithAnyArgs().AddAsync(default!, default);
+    }
+
     private static string Sha256Hex(string plain) =>
         Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(plain)));
 }

@@ -219,5 +219,36 @@ public class RegisterUserUseCaseTests
 
         await _userRepository.DidNotReceive().AddAsync(Arg.Any<User>(), Arg.Any<CancellationToken>());
     }
+
+    [Test]
+    public async Task ExecuteAsync_ReRegisterWithinCooldown_ThrowsVerificationCooldownException()
+    {
+        // UC-20 E5 / BR-AUTH-09: re-registering the same email within 60 s cooldown returns 429 VERIFICATION_COOLDOWN.
+        var now = new DateTime(2026, 12, 9, 10, 0, 0, DateTimeKind.Utc);
+        _clock.UtcNow.Returns(now);
+
+        var recentPending = PendingEmailRegistration.Create(
+            "student@ictu.edu.vn", "Nguyen Van Sinh Vien", "pbkdf2-hashed-password",
+            UserRole.Student, null, "DTC225180", User.CurrentTermsVersion,
+            now.AddSeconds(-20), "OLD_HASH", now.AddSeconds(-20));
+
+        _userRepository.ExistsByEmailAsync("student@ictu.edu.vn", Arg.Any<CancellationToken>()).Returns(false);
+        _pendingRepository.GetLatestByEmailAsync("student@ictu.edu.vn", Arg.Any<CancellationToken>()).Returns(recentPending);
+
+        var request = new RegisterUserRequest(
+            Email: "student@ictu.edu.vn",
+            Password: "StrongPass123",
+            FullName: "Nguyen Van Sinh Vien",
+            Role: "Student",
+            AcceptedTerms: true,
+            TermsVersion: User.CurrentTermsVersion);
+
+        var ex = Assert.ThrowsAsync<VerificationCooldownException>(async () => await _sut.ExecuteAsync(request));
+
+        Assert.That(ex!.RetryAfterSeconds, Is.EqualTo(40));
+        await _emailSender.DidNotReceiveWithAnyArgs().SendEmailVerificationOtpAsync(
+            default!, default!, default!, default, default!, default);
+        await _pendingRepository.DidNotReceiveWithAnyArgs().AddAsync(default!, default);
+    }
 }
 
