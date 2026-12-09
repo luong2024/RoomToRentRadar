@@ -1,7 +1,7 @@
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
+using Microsoft.Extensions.Logging;
 using RoomToRentRadar.Abstractions.Rooms;
-using RoomToRentRadar.Infrastructure.Services;
 using RoomToRentRadar.Models;
 
 namespace RoomToRentRadar.Features.Map
@@ -10,11 +10,19 @@ namespace RoomToRentRadar.Features.Map
     /// T06.1 (Lâm Minh Hiếu — US06):
     /// ViewModel for the ICTU Campus Map screen.
     /// Injects <see cref="IRoomListingRepository"/> and <see cref="CampusMapService"/> via constructor DI.
+    /// T06.1 creates the skeleton (load rooms, build the map, pin tap hook); T06.2 (Nam) adds the preview card.
     /// </summary>
     public sealed partial class RoomMapPageModel : ObservableObject
     {
+        /// <summary>Largest page GET /api/rooms accepts (RoomListingController.MaxPageSize).</summary>
+        internal const int PageSize = 100;
+
+        /// <summary>Safety stop so a misbehaving API can never keep the screen loading forever.</summary>
+        internal const int MaxPages = 50;
+
         private readonly IRoomListingRepository _roomRepo;
         private readonly CampusMapService _mapService;
+        private readonly ILogger<RoomMapPageModel> _logger;
 
         [ObservableProperty]
         private HtmlWebViewSource? _mapHtmlSource;
@@ -42,10 +50,11 @@ namespace RoomToRentRadar.Features.Map
 
         private IReadOnlyList<RoomListing> _loadedRooms = [];
 
-        public RoomMapPageModel(IRoomListingRepository roomRepo, CampusMapService campusMapService)
+        public RoomMapPageModel(IRoomListingRepository roomRepo, CampusMapService campusMapService, ILogger<RoomMapPageModel> logger)
         {
             _roomRepo = roomRepo;
             _mapService = campusMapService;
+            _logger = logger;
         }
 
         [RelayCommand]
@@ -82,8 +91,7 @@ namespace RoomToRentRadar.Features.Map
 
             try
             {
-                var rooms = await _roomRepo.ListVerifiedRoomsAsync(pageIndex: 0, pageSize: 50, sortBy: "DistanceAsc");
-                _loadedRooms = rooms.AsReadOnly();
+                _loadedRooms = await LoadAllVerifiedRoomsAsync();
 
                 var html = _mapService.BuildMapHtml(_loadedRooms);
                 MapHtmlSource = new HtmlWebViewSource { Html = html };
@@ -94,14 +102,37 @@ namespace RoomToRentRadar.Features.Map
             }
             catch (Exception ex)
             {
+                // Technical details go to the log; the user only sees a Vietnamese message (no ex.Message).
+                _logger.LogWarning(ex, "Could not load rooms for the campus map.");
                 HasError = true;
-                ErrorMessage = $"Vui lòng kiểm tra kết nối mạng.\n({ex.Message})";
+                ErrorMessage = "Vui lòng kiểm tra kết nối mạng rồi thử lại.";
                 StatusMessage = "Không tải được dữ liệu.";
             }
             finally
             {
                 IsBusy = false;
             }
+        }
+
+        /// <summary>
+        /// US06 AC1: pins for ALL verified rooms, so read every page (the API returns at most
+        /// <see cref="PageSize"/> rooms per call) until a page comes back short.
+        /// </summary>
+        private async Task<IReadOnlyList<RoomListing>> LoadAllVerifiedRoomsAsync()
+        {
+            var all = new List<RoomListing>();
+            for (int pageIndex = 0; pageIndex < MaxPages; pageIndex++)
+            {
+                var page = await _roomRepo.ListVerifiedRoomsAsync(pageIndex: pageIndex, pageSize: PageSize, sortBy: "DistanceAsc");
+                all.AddRange(page);
+                if (page.Count < PageSize)
+                {
+                    return all.AsReadOnly();
+                }
+            }
+
+            _logger.LogWarning("Campus map stopped after {Pages} pages ({Count} rooms).", MaxPages, all.Count);
+            return all.AsReadOnly();
         }
     }
 }
