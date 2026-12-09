@@ -90,6 +90,7 @@ public static class ServiceCollectionExtensions
         services.AddSingleton<IListingReportService, ListingReportService>();
         services.AddSingleton<ITravelTimeService, TravelTimeService>();
         services.AddSingleton<IMediaPickerService, MediaPickerService>();
+        services.AddSingleton<IExploreRefreshNotifier, ExploreRefreshNotifier>();
         return services;
     }
 

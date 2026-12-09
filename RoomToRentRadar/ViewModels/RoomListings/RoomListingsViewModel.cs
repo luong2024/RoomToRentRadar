@@ -35,6 +35,7 @@ public partial class RoomListingsViewModel : SearchRoomsViewModel
     private readonly FavouritesListStore _favouritesListStore;
     private readonly FavouritesCache _favoritesCache;
     private readonly INavigationService _navigationService;
+    private readonly IExploreRefreshNotifier? _exploreRefreshNotifier;
     private readonly List<RoomListItemModel> _exploreSnapshot = [];
     private CancellationTokenSource? _paginationCts;
     private SessionIdentity _sessionIdentity;
@@ -57,7 +58,8 @@ public partial class RoomListingsViewModel : SearchRoomsViewModel
         IAuthenticationSessionService sessionService,
         IFavoriteFeedbackService favoriteFeedbackService,
         IFavouritesCoordinator favouritesCoordinator,
-        FavouritesListStore favouritesListStore)
+        FavouritesListStore favouritesListStore,
+        IExploreRefreshNotifier? exploreRefreshNotifier = null)
         : base(roomListingsService)
     {
         ArgumentNullException.ThrowIfNull(roomListingsService);
@@ -72,6 +74,7 @@ public partial class RoomListingsViewModel : SearchRoomsViewModel
         _favouritesCoordinator = favouritesCoordinator ?? throw new ArgumentNullException(nameof(favouritesCoordinator));
         _favouritesListStore = favouritesListStore ?? throw new ArgumentNullException(nameof(favouritesListStore));
         _favoritesCache = favouritesListStore.Cache;
+        _exploreRefreshNotifier = exploreRefreshNotifier;
         SortOptions = RoomSortOptionItem.CreateDefaults();
         PrimarySortOptions = SortOptions
             .Where(o => o.Category == RoomSortCategory.Primary)
@@ -829,9 +832,14 @@ public partial class RoomListingsViewModel : SearchRoomsViewModel
             await SelectBottomTab(AppRoutes.FavoritesTab);
         }
 
+        var pendingExploreRefresh = _exploreRefreshNotifier?.ConsumePendingRefresh() == true;
         if (!_isInitialized)
         {
             _isInitialized = true;
+            await LoadFirstPageAsync(isPullToRefresh: false);
+        }
+        else if (pendingExploreRefresh)
+        {
             await LoadFirstPageAsync(isPullToRefresh: false);
         }
 

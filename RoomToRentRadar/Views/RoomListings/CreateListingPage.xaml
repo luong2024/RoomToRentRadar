@@ -692,6 +692,28 @@
                                                         FontAttributes="Bold" />
                                                 </Border>
 
+                                                <!-- Set Cover Tap Pill -->
+                                                <Border
+                                                    HorizontalOptions="Start"
+                                                    VerticalOptions="Start"
+                                                    Margin="4"
+                                                    Padding="6,2"
+                                                    BackgroundColor="#AA0F172A"
+                                                    StrokeThickness="0"
+                                                    StrokeShape="RoundRectangle 6"
+                                                    IsVisible="{Binding IsNotCover}">
+                                                    <Border.GestureRecognizers>
+                                                        <TapGestureRecognizer
+                                                            Command="{Binding Source={x:Reference ThisPage}, Path=BindingContext.SelectCoverPhotoCommand}"
+                                                            CommandParameter="{Binding .}" />
+                                                    </Border.GestureRecognizers>
+                                                    <Label
+                                                        Text="Set Cover"
+                                                        TextColor="White"
+                                                        FontSize="9.5"
+                                                        FontAttributes="Bold" />
+                                                </Border>
+
                                                 <!-- Delete Button -->
                                                 <Border
                                                     HorizontalOptions="End"
@@ -716,15 +738,23 @@
                                                         VerticalOptions="Center" />
                                                 </Border>
 
-                                                <!-- File size footer -->
+                                                <!-- Upload status / File size footer -->
                                                 <Border
                                                     HorizontalOptions="Fill"
                                                     VerticalOptions="End"
                                                     Padding="4,2"
                                                     BackgroundColor="#CC000000"
                                                     StrokeThickness="0">
+                                                    <Border.Triggers>
+                                                        <DataTrigger TargetType="Border" Binding="{Binding IsUploaded}" Value="True">
+                                                            <Setter Property="BackgroundColor" Value="#CC15803D" />
+                                                        </DataTrigger>
+                                                        <DataTrigger TargetType="Border" Binding="{Binding IsFailed}" Value="True">
+                                                            <Setter Property="BackgroundColor" Value="#CCDC2626" />
+                                                        </DataTrigger>
+                                                    </Border.Triggers>
                                                     <Label
-                                                        Text="{Binding FormattedFileSize}"
+                                                        Text="{Binding StatusBadgeText}"
                                                         TextColor="White"
                                                         FontSize="9"
                                                         HorizontalOptions="Center" />
@@ -741,6 +771,36 @@
                             IsVisible="{Binding PhotosError, Converter={StaticResource StringHasValueConverter}}"
                             TextColor="#DC2626"
                             FontSize="12" />
+
+                        <!-- Upload Progress & Per-Photo Retry Feedback -->
+                        <Border
+                            Padding="12"
+                            BackgroundColor="{AppThemeBinding Light={StaticResource SurfaceSubtle}, Dark={StaticResource SurfaceSubtleDark}}"
+                            IsVisible="{Binding IsUploadProgressVisible}"
+                            Stroke="{AppThemeBinding Light={StaticResource BorderSubtle}, Dark={StaticResource BorderSubtleDark}}"
+                            StrokeShape="RoundRectangle 12"
+                            StrokeThickness="1">
+                            <VerticalStackLayout Spacing="8">
+                                <Label
+                                    FontAttributes="Bold"
+                                    FontSize="12.5"
+                                    Text="{Binding UploadProgressText}"
+                                    TextColor="{AppThemeBinding Light={StaticResource TextPrimarySlate}, Dark={StaticResource TextPrimarySlateDark}}" />
+                                <ProgressBar
+                                    Progress="{Binding UploadProgress}"
+                                    ProgressColor="{StaticResource PrimaryBrand}" />
+                                <Button
+                                    BackgroundColor="#DC2626"
+                                    Command="{Binding RetryFailedUploadsCommand}"
+                                    CornerRadius="10"
+                                    FontAttributes="Bold"
+                                    FontSize="13"
+                                    HeightRequest="40"
+                                    IsVisible="{Binding HasFailedUploads}"
+                                    Text="Retry Failed Photos"
+                                    TextColor="White" />
+                            </VerticalStackLayout>
+                        </Border>
 
                         <!-- 360° Panorama Photos (Optional) -->
                         <BoxView
@@ -1009,6 +1069,18 @@
                         HorizontalTextAlignment="Center"
                         Text="{loc:Translate ListingSubmit_LoadingTitle}"
                         TextColor="{AppThemeBinding Light={StaticResource TextPrimarySlate}, Dark={StaticResource TextPrimarySlateDark}}" />
+                    <Label
+                        FontSize="12.5"
+                        HorizontalTextAlignment="Center"
+                        LineBreakMode="WordWrap"
+                        Text="{Binding UploadProgressText}"
+                        IsVisible="{Binding UploadProgressText, Converter={StaticResource StringHasValueConverter}}"
+                        TextColor="{AppThemeBinding Light={StaticResource PrimaryBrand}, Dark={StaticResource PrimaryBrandDark}}" />
+                    <ProgressBar
+                        Progress="{Binding UploadProgress}"
+                        ProgressColor="{StaticResource PrimaryBrand}"
+                        IsVisible="{Binding IsUploadProgressVisible}"
+                        WidthRequest="220" />
                     <Label
                         FontSize="12.5"
                         HorizontalTextAlignment="Center"

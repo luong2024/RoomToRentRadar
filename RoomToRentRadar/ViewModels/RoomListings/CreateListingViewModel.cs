@@ -7,6 +7,7 @@ using RoomToRentRadar.Infrastructure.Api;
 using RoomToRentRadar.Models.MapSearch;
 using RoomToRentRadar.Models.RoomListings;
 using RoomToRentRadar.Resources.Strings;
+using RoomToRentRadar.Services.RoomGallery;
 using RoomToRentRadar.Services.RoomListings;
 using RoomToRentRadar.Shared.Services;
 
@@ -22,10 +23,14 @@ public partial class CreateListingViewModel : ObservableObject, ISubmissionNavig
     private readonly ICreateListingService _createListingService;
     private readonly IMediaPickerService _mediaPickerService;
     private readonly IAuthenticationSessionService? _sessionService;
+    private readonly IRoomMediaManagementService? _mediaManagementService;
+    private readonly ILandlordListingManagementService? _listingManagementService;
+    private readonly IExploreRefreshNotifier? _exploreRefreshNotifier;
     private GeoCoordinate? _confirmedLocation;
     private long? _locationSessionEpoch;
     private long? _submissionSessionEpoch;
     private CancellationTokenSource? _submissionCancellation;
+    private string? _createdDraftListingId;
     private bool _isConfirmedLocationSaved;
     private bool _isPickingLocation;
     private bool _isShowingResultPopup;
@@ -33,11 +38,17 @@ public partial class CreateListingViewModel : ObservableObject, ISubmissionNavig
     public CreateListingViewModel(
         ICreateListingService createListingService,
         IMediaPickerService mediaPickerService,
-        IAuthenticationSessionService? sessionService = null)
+        IAuthenticationSessionService? sessionService = null,
+        IRoomMediaManagementService? mediaManagementService = null,
+        ILandlordListingManagementService? listingManagementService = null,
+        IExploreRefreshNotifier? exploreRefreshNotifier = null)
     {
         _createListingService = createListingService ?? throw new ArgumentNullException(nameof(createListingService));
         _mediaPickerService = mediaPickerService ?? throw new ArgumentNullException(nameof(mediaPickerService));
         _sessionService = sessionService;
+        _mediaManagementService = mediaManagementService;
+        _listingManagementService = listingManagementService;
+        _exploreRefreshNotifier = exploreRefreshNotifier;
 
         RoomTypeOptions = RoomTypeOption.DefaultOptions;
         Photos = new ObservableCollection<ListingPhotoItem>();
@@ -58,6 +69,21 @@ public partial class CreateListingViewModel : ObservableObject, ISubmissionNavig
 
     [ObservableProperty]
     public partial string? PanoramaPhotosError { get; set; }
+
+    [ObservableProperty]
+    public partial double UploadProgress { get; set; }
+
+    [ObservableProperty]
+    public partial string UploadProgressText { get; set; } = string.Empty;
+
+    [ObservableProperty]
+    public partial bool IsUploadProgressVisible { get; set; }
+
+    [ObservableProperty]
+    public partial bool HasFailedUploads { get; set; }
+
+    [ObservableProperty]
+    public partial string PublishedStatusText { get; set; } = string.Empty;
 
     public Func<Task>? NavigationBackHandler { get; set; }
 
@@ -244,10 +270,10 @@ public partial class CreateListingViewModel : ObservableObject, ISubmissionNavig
         OnPropertyChanged(nameof(PhotosCountText));
         OnPropertyChanged(nameof(HasMinimumPhotos));
 
-        // Update cover status: first photo is cover
-        for (int i = 0; i < Photos.Count; i++)
+        // Preserve user's selected cover; default to the first photo if none is selected.
+        if (Photos.Count > 0 && !Photos.Any(p => p.IsCover))
         {
-            Photos[i].IsCover = i == 0;
+            Photos[0].IsCover = true;
         }
 
         if (Photos.Count >= MinPhotosCount && Photos.Count <= MaxPhotosCount)
@@ -255,6 +281,24 @@ public partial class CreateListingViewModel : ObservableObject, ISubmissionNavig
             PhotosError = null;
         }
     }
+
+    [RelayCommand]
+    public void SelectCoverPhoto(ListingPhotoItem? photo)
+    {
+        if (photo is null || IsSubmitting || !Photos.Contains(photo))
+        {
+            return;
+        }
+
+        foreach (var item in Photos)
+        {
+            item.IsCover = ReferenceEquals(item, photo);
+        }
+    }
+
+    [RelayCommand]
+    public Task RetryFailedUploadsAsync(CancellationToken cancellationToken = default) =>
+        SubmitListingAsync(cancellationToken);
 
     private bool CanOpenLocationPicker() => !IsLoading && !IsSubmitting && !_isPickingLocation && !_isShowingResultPopup;
 
@@ -500,55 +544,96 @@ public partial class CreateListingViewModel : ObservableObject, ISubmissionNavig
             TryParseDeposit(DepositText, out var deposit);
             TryParseArea(AreaText, out var area);
 
-            var request = new CreateListingRequest(
-                Title: Title.Trim(),
-                Address: Address.Trim(),
-                MonthlyRentVnd: price,
-                DepositVnd: deposit,
-                AreaM2: area,
-                RoomType: SelectedRoomType!,
-                Description: string.IsNullOrWhiteSpace(Description) ? null : Description.Trim(),
-                Photos: Photos.ToList())
+            var selectedCoverIndex = Photos.ToList().FindIndex(p => p.IsCover);
+            if (selectedCoverIndex < 0 && Photos.Count > 0)
             {
-                Location = ConfirmedLocation,
-                PanoramaPhotos = PanoramaPhotos.ToList()
-            };
-
-            var result = await _createListingService.CreateListingAsync(request, submission.Token).WaitAsync(submission.Token);
-            if (sessionEpoch != _sessionService?.SessionEpoch)
-            {
-                return;
+                selectedCoverIndex = 0;
             }
 
-            if (result.IsSuccess)
+            if (_mediaManagementService is not null && _listingManagementService is not null)
             {
-                HasLocationResponseWarning = result.HasLocationResponseWarning;
-                if (result.PersistedLocation is { } persisted && ListingLocation.IsValid(persisted))
+                var stagedOutcome = await SubmitWithGalleryAndPublishAsync(
+                    price,
+                    deposit,
+                    area,
+                    sessionEpoch,
+                    submission.Token);
+
+                if (sessionEpoch != _sessionService?.SessionEpoch)
                 {
-                    SetConfirmedLocation(persisted, sessionEpoch, saved: true);
-                }
-                else
-                {
-                    SetConfirmedLocation(ConfirmedLocation, sessionEpoch, saved: false);
+                    return;
                 }
 
-                IsSuccess = true;
-                SuccessMessage = "Your rental listing has been submitted successfully and is pending approval.";
-                popupTitle = "Pending Approval";
-                popupMessage = "Your rental listing has been submitted successfully and is waiting for approval.";
-                popupIsSuccess = true;
-                shouldNavigateToMain = true;
+                popupTitle = stagedOutcome.PopupTitle;
+                popupMessage = stagedOutcome.PopupMessage;
+                popupIsSuccess = stagedOutcome.PopupIsSuccess;
+                shouldNavigateToMain = stagedOutcome.ShouldNavigateToMain;
             }
             else
             {
-                HasError = true;
-                HasLocationSubmissionError = result.HasLocationError;
-                ErrorMessage = result.HasLocationError
-                    ? AppResources.GetString("ListingSubmit_InvalidForm")
-                    : result.ErrorMessage ?? AppResources.GetString("ListingSubmit_Unconfirmed");
-                popupTitle = "Submission Failed";
-                popupMessage = ErrorMessage;
-                popupIsSuccess = false;
+                var request = new CreateListingRequest(
+                    Title: Title.Trim(),
+                    Address: Address.Trim(),
+                    MonthlyRentVnd: price,
+                    DepositVnd: deposit,
+                    AreaM2: area,
+                    RoomType: SelectedRoomType!,
+                    Description: string.IsNullOrWhiteSpace(Description) ? null : Description.Trim(),
+                    Photos: Photos.ToList())
+                {
+                    Location = ConfirmedLocation,
+                    PanoramaPhotos = PanoramaPhotos.ToList(),
+                    CoverPhotoIndex = selectedCoverIndex >= 0 ? selectedCoverIndex : null
+                };
+
+                var result = await _createListingService.CreateListingAsync(request, submission.Token).WaitAsync(submission.Token);
+                if (sessionEpoch != _sessionService?.SessionEpoch)
+                {
+                    return;
+                }
+
+                if (result.IsSuccess)
+                {
+                    HasLocationResponseWarning = result.HasLocationResponseWarning;
+                    if (result.PersistedLocation is { } persisted && ListingLocation.IsValid(persisted))
+                    {
+                        SetConfirmedLocation(persisted, sessionEpoch, saved: true);
+                    }
+                    else
+                    {
+                        SetConfirmedLocation(ConfirmedLocation, sessionEpoch, saved: false);
+                    }
+
+                    IsSuccess = true;
+                    if (result.IsPublished)
+                    {
+                        PublishedStatusText = "Published";
+                        SuccessMessage = "Listing published! Your room is now live on Explore.";
+                        popupTitle = "Published";
+                        popupMessage = SuccessMessage;
+                        _exploreRefreshNotifier?.NotifyListingPublished();
+                    }
+                    else
+                    {
+                        SuccessMessage = "Your rental listing has been submitted successfully and is pending approval.";
+                        popupTitle = "Pending Approval";
+                        popupMessage = "Your rental listing has been submitted successfully and is waiting for approval.";
+                    }
+
+                    popupIsSuccess = true;
+                    shouldNavigateToMain = true;
+                }
+                else
+                {
+                    HasError = true;
+                    HasLocationSubmissionError = result.HasLocationError;
+                    ErrorMessage = result.HasLocationError
+                        ? AppResources.GetString("ListingSubmit_InvalidForm")
+                        : result.ErrorMessage ?? AppResources.GetString("ListingSubmit_Unconfirmed");
+                    popupTitle = "Submission Failed";
+                    popupMessage = ErrorMessage;
+                    popupIsSuccess = false;
+                }
             }
         }
         catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
@@ -591,6 +676,173 @@ public partial class CreateListingViewModel : ObservableObject, ISubmissionNavig
         {
             await NavigateToMainPageAsync();
         }
+    }
+
+    private sealed record StagedSubmitOutcome(
+        string? PopupTitle,
+        string? PopupMessage,
+        bool PopupIsSuccess,
+        bool ShouldNavigateToMain);
+
+    private async Task<StagedSubmitOutcome> SubmitWithGalleryAndPublishAsync(
+        decimal price,
+        decimal deposit,
+        double area,
+        long? sessionEpoch,
+        CancellationToken cancellationToken)
+    {
+        if (!ListingLocation.IsValid(ConfirmedLocation))
+        {
+            IsUploadProgressVisible = false;
+            HasLocationSubmissionError = true;
+            HasError = true;
+            ErrorMessage = "Please pick a location on the map before publishing your room.";
+            return new StagedSubmitOutcome("Location Required", ErrorMessage, false, false);
+        }
+
+        HasFailedUploads = false;
+        IsUploadProgressVisible = true;
+        UploadProgress = 0;
+
+        if (string.IsNullOrWhiteSpace(_createdDraftListingId))
+        {
+            UploadProgressText = "Saving listing details...";
+            var draftRequest = new CreateListingRequest(
+                Title: Title.Trim(),
+                Address: Address.Trim(),
+                MonthlyRentVnd: price,
+                DepositVnd: deposit,
+                AreaM2: area,
+                RoomType: SelectedRoomType!,
+                Description: string.IsNullOrWhiteSpace(Description) ? null : Description.Trim(),
+                Photos: [])
+            {
+                Location = ConfirmedLocation,
+                PanoramaPhotos = [],
+                PublishImmediately = false
+            };
+
+            var draftResult = await _createListingService.CreateListingAsync(draftRequest, cancellationToken).WaitAsync(cancellationToken);
+            if (sessionEpoch != _sessionService?.SessionEpoch)
+            {
+                return new StagedSubmitOutcome(null, null, false, false);
+            }
+
+            if (!draftResult.IsSuccess || string.IsNullOrWhiteSpace(draftResult.ListingId))
+            {
+                IsUploadProgressVisible = false;
+                HasError = true;
+                HasLocationSubmissionError = draftResult.HasLocationError;
+                ErrorMessage = draftResult.HasLocationError
+                    ? AppResources.GetString("ListingSubmit_InvalidForm")
+                    : draftResult.ErrorMessage ?? AppResources.GetString("ListingSubmit_Unconfirmed");
+                return new StagedSubmitOutcome("Submission Failed", ErrorMessage, false, false);
+            }
+
+            _createdDraftListingId = draftResult.ListingId;
+            HasLocationResponseWarning = draftResult.HasLocationResponseWarning;
+            if (draftResult.PersistedLocation is { } persisted && ListingLocation.IsValid(persisted))
+            {
+                SetConfirmedLocation(persisted, sessionEpoch, saved: true);
+            }
+        }
+
+        var allPhotos = Photos.Concat(PanoramaPhotos).ToList();
+        var totalCount = allPhotos.Count;
+        var uploadedCount = allPhotos.Count(p => p.IsUploaded && !string.IsNullOrWhiteSpace(p.UploadedPhotoId));
+        var failedCount = 0;
+
+        UploadProgress = totalCount > 0 ? (double)uploadedCount / totalCount : 1.0;
+
+        foreach (var photo in allPhotos)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            if (photo.IsUploaded && !string.IsNullOrWhiteSpace(photo.UploadedPhotoId))
+            {
+                continue;
+            }
+
+            photo.UploadStatus = ListingPhotoUploadStatus.Uploading;
+            photo.UploadError = null;
+            UploadProgressText = $"Uploading photo {Math.Min(uploadedCount + 1, totalCount)} / {totalCount}...";
+
+            try
+            {
+                await using var stream = await photo.OpenReadStreamAsync();
+                var uploadResult = await _mediaManagementService!.UploadPhotoAsync(
+                    _createdDraftListingId!,
+                    stream,
+                    photo.FileName,
+                    photo.ContentType,
+                    photo.Is360,
+                    caption: null,
+                    cancellationToken);
+
+                if (uploadResult.IsSuccess && uploadResult.Data is not null && !string.IsNullOrWhiteSpace(uploadResult.Data.Id))
+                {
+                    photo.UploadedPhotoId = uploadResult.Data.Id;
+                    photo.UploadedUrl = uploadResult.Data.Url;
+                    photo.UploadStatus = ListingPhotoUploadStatus.Uploaded;
+                    photo.UploadError = null;
+                    uploadedCount++;
+                    UploadProgress = totalCount > 0 ? (double)uploadedCount / totalCount : 1.0;
+                }
+                else
+                {
+                    photo.UploadStatus = ListingPhotoUploadStatus.Failed;
+                    photo.UploadError = uploadResult.ErrorMessage ?? "Upload failed.";
+                    failedCount++;
+                }
+            }
+            catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+            {
+                photo.UploadStatus = ListingPhotoUploadStatus.Pending;
+                throw;
+            }
+            catch (Exception ex)
+            {
+                photo.UploadStatus = ListingPhotoUploadStatus.Failed;
+                photo.UploadError = ex.Message;
+                failedCount++;
+            }
+        }
+
+        if (failedCount > 0)
+        {
+            HasFailedUploads = true;
+            UploadProgressText = $"{uploadedCount} / {totalCount} uploaded ({failedCount} failed)";
+            HasError = true;
+            ErrorMessage = $"{failedCount} photo(s) failed to upload. Tap 'Retry Failed Photos' to retry without re-uploading completed photos.";
+            return new StagedSubmitOutcome("Upload Incomplete", ErrorMessage, false, false);
+        }
+
+        var coverImageId = Photos.FirstOrDefault(p => p.IsCover && !string.IsNullOrWhiteSpace(p.UploadedPhotoId))?.UploadedPhotoId
+            ?? Photos.FirstOrDefault(p => !string.IsNullOrWhiteSpace(p.UploadedPhotoId))?.UploadedPhotoId;
+
+        UploadProgressText = "Publishing listing...";
+        var publishResult = await _listingManagementService!.PublishListingAsync(_createdDraftListingId!, coverImageId, cancellationToken);
+        if (sessionEpoch != _sessionService?.SessionEpoch)
+        {
+            return new StagedSubmitOutcome(null, null, false, false);
+        }
+
+        if (!publishResult.IsSuccess)
+        {
+            HasError = true;
+            ErrorMessage = publishResult.ErrorMessage ?? "Could not publish listing. Tap submit to retry publishing.";
+            UploadProgressText = "Photos uploaded — publish pending";
+            return new StagedSubmitOutcome("Publish Failed", ErrorMessage, false, false);
+        }
+
+        _createdDraftListingId = null;
+        HasFailedUploads = false;
+        UploadProgress = 1.0;
+        UploadProgressText = "Published";
+        PublishedStatusText = "Published";
+        IsSuccess = true;
+        SuccessMessage = "Listing published! Your room is now live on Explore.";
+        _exploreRefreshNotifier?.NotifyListingPublished();
+        return new StagedSubmitOutcome("Published", SuccessMessage, true, true);
     }
 
     public bool ShouldBlockNavigation(bool isForcedSessionRedirect = false)

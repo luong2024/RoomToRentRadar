@@ -18,13 +18,16 @@ public class CreateListingService : ICreateListingService
 {
     private readonly IApiClient _apiClient;
     private readonly IRoomGalleryService? _galleryService;
+    private readonly IExploreRefreshNotifier? _exploreRefreshNotifier;
 
     public CreateListingService(
         IApiClient apiClient,
-        IRoomGalleryService? galleryService = null)
+        IRoomGalleryService? galleryService = null,
+        IExploreRefreshNotifier? exploreRefreshNotifier = null)
     {
         _apiClient = apiClient ?? throw new ArgumentNullException(nameof(apiClient));
         _galleryService = galleryService;
+        _exploreRefreshNotifier = exploreRefreshNotifier;
     }
 
     public async Task<CreateListingResult> CreateListingAsync(CreateListingRequest request, CancellationToken cancellationToken = default)
@@ -77,6 +80,16 @@ public class CreateListingService : ICreateListingService
                 }
             }
 
+            if (request.PublishImmediately.HasValue)
+            {
+                multipartContent.Add(new StringContent(request.PublishImmediately.Value ? "true" : "false"), "publishImmediately");
+            }
+
+            if (request.CoverPhotoIndex is >= 0)
+            {
+                multipartContent.Add(new StringContent(request.CoverPhotoIndex.Value.ToString(CultureInfo.InvariantCulture)), "coverPhotoIndex");
+            }
+
             var standardPhotos = (request.Photos ?? []).Where(p => !p.Is360).ToList();
             var panoramaPhotos = (request.Photos ?? []).Where(p => p.Is360)
                 .Concat(request.PanoramaPhotos ?? [])
@@ -107,6 +120,10 @@ public class CreateListingService : ICreateListingService
             }
 
             _galleryService?.InvalidateCache(listingId);
+            if (response.IsPublished)
+            {
+                _exploreRefreshNotifier?.NotifyListingPublished();
+            }
 
             var persisted = response.Latitude is { } latitude && response.Longitude is { } longitude
                 ? new GeoCoordinate(latitude, longitude)
@@ -114,12 +131,21 @@ public class CreateListingService : ICreateListingService
 
             if (ListingLocation.IsValid(persisted))
             {
-                return CreateListingResult.Success(listingId) with { PersistedLocation = persisted };
+                return CreateListingResult.Success(listingId) with
+                {
+                    PersistedLocation = persisted,
+                    IsPublished = response.IsPublished,
+                    CoverImageId = response.CoverImageId,
+                    Images = response.Images
+                };
             }
 
             return CreateListingResult.Success(listingId) with
             {
-                HasLocationResponseWarning = location is not null || response.Latitude.HasValue || response.Longitude.HasValue
+                HasLocationResponseWarning = location is not null || response.Latitude.HasValue || response.Longitude.HasValue,
+                IsPublished = response.IsPublished,
+                CoverImageId = response.CoverImageId,
+                Images = response.Images
             };
         }
         catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
@@ -214,6 +240,9 @@ public sealed class CreateListingApiResponse
     public double? Longitude { get; set; }
     public string? Status { get; set; }
     public string? Message { get; set; }
+    public bool IsPublished { get; set; }
+    public string? CoverImageId { get; set; }
+    public List<ListingImageModel>? Images { get; set; }
 
     [JsonIgnore]
     public string? ResolvedId => !string.IsNullOrWhiteSpace(ListingId) ? ListingId : Id;

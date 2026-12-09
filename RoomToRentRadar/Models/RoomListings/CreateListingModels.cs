@@ -1,6 +1,15 @@
+using CommunityToolkit.Mvvm.ComponentModel;
 using RoomToRentRadar.Models.MapSearch;
 
 namespace RoomToRentRadar.Models.RoomListings;
+
+public enum ListingPhotoUploadStatus
+{
+    Pending,
+    Uploading,
+    Uploaded,
+    Failed
+}
 
 /// <summary>
 /// Represents a selectable room type item with standard code and localized display name.
@@ -19,7 +28,7 @@ public sealed record RoomTypeOption(string Code, string DisplayName, string Icon
 /// <summary>
 /// Represents a photo selected from the device for the listing creation form.
 /// </summary>
-public sealed class ListingPhotoItem
+public sealed partial class ListingPhotoItem : ObservableObject
 {
     public string Id { get; init; } = Guid.NewGuid().ToString("N");
     public required string FilePath { get; init; }
@@ -28,8 +37,40 @@ public sealed class ListingPhotoItem
     public string ContentType { get; init; } = "image/jpeg";
     public byte[]? ContentBytes { get; init; }
     public Func<Task<Stream>>? StreamOpener { get; init; }
-    public bool IsCover { get; set; }
     public bool Is360 { get; set; }
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(IsNotCover))]
+    public partial bool IsCover { get; set; }
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(IsUploaded))]
+    [NotifyPropertyChangedFor(nameof(IsUploading))]
+    [NotifyPropertyChangedFor(nameof(IsFailed))]
+    [NotifyPropertyChangedFor(nameof(StatusBadgeText))]
+    public partial ListingPhotoUploadStatus UploadStatus { get; set; } = ListingPhotoUploadStatus.Pending;
+
+    [ObservableProperty]
+    public partial string? UploadError { get; set; }
+
+    [ObservableProperty]
+    public partial string? UploadedPhotoId { get; set; }
+
+    [ObservableProperty]
+    public partial string? UploadedUrl { get; set; }
+
+    public bool IsNotCover => !IsCover;
+    public bool IsUploaded => UploadStatus == ListingPhotoUploadStatus.Uploaded;
+    public bool IsUploading => UploadStatus == ListingPhotoUploadStatus.Uploading;
+    public bool IsFailed => UploadStatus == ListingPhotoUploadStatus.Failed;
+
+    public string StatusBadgeText => UploadStatus switch
+    {
+        ListingPhotoUploadStatus.Uploading => "Uploading...",
+        ListingPhotoUploadStatus.Uploaded => "Uploaded",
+        ListingPhotoUploadStatus.Failed => "Failed",
+        _ => FormattedFileSize
+    };
 
     public string FormattedFileSize
     {
@@ -102,6 +143,8 @@ public sealed record CreateListingRequest(
 {
     public GeoCoordinate? Location { get; init; }
     public IReadOnlyList<ListingPhotoItem>? PanoramaPhotos { get; init; }
+    public bool? PublishImmediately { get; init; }
+    public int? CoverPhotoIndex { get; init; }
 }
 
 /// <summary>
@@ -115,6 +158,9 @@ public sealed record CreateListingResult(
     public GeoCoordinate? PersistedLocation { get; init; }
     public bool HasLocationResponseWarning { get; init; }
     public bool HasLocationError { get; init; }
+    public bool IsPublished { get; init; }
+    public string? CoverImageId { get; init; }
+    public IReadOnlyList<ListingImageModel>? Images { get; init; }
 
     public static CreateListingResult Success(string listingId) => new(true, listingId);
     public static CreateListingResult Failure(string errorMessage) => new(false, null, errorMessage);
