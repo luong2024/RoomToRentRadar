@@ -56,6 +56,15 @@
                     </HorizontalStackLayout>
                 </Border>
 
+                <!-- Top-Right: favorite heart (US07 AC1, T07.2). The button flips IsFavorite (TwoWay) at once and
+                     RoomListPageModel saves it; on other screens without that page model the heart does nothing. -->
+                <controls:FavoriteHeartButton HorizontalOptions="End"
+                                              VerticalOptions="Start"
+                                              Margin="6"
+                                              IsFavorite="{Binding IsFavorite}"
+                                              ToggleCommand="{Binding Source={RelativeSource AncestorType={x:Type rooms:RoomListPageModel}}, Path=ToggleFavoriteCommand}"
+                                              CommandParameter="{Binding .}" />
+
                 <!-- Bottom-Left: Distance to ICTU campus (US02 AC1 & AC2) -->
                 <Border HorizontalOptions="Start"
                         VerticalOptions="End"
