@@ -147,4 +147,32 @@ public sealed class ManageRoomMediaViewModelTests
             Assert.That(vm.ErrorMessage, Does.Contain("JPG or PNG"));
         });
     }
+
+    [Test]
+    public async Task Upload360PhotoAsync_WhenOpenReadStreamThrows_SetsErrorAndResetsBusy()
+    {
+        var mediaService = new Mock<IRoomMediaManagementService>(MockBehavior.Strict);
+        var picker = new Mock<IRoomMediaFilePicker>();
+        picker
+            .Setup(p => p.PickPanoramaImageAsync(It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new PickedRoomMediaFile(
+                FileName: "pano.jpg",
+                ContentType: "image/jpeg",
+                SizeBytes: 2048,
+                OpenReadStreamAsync: () => Task.FromException<Stream>(new FileNotFoundException("Cached file was removed."))));
+
+        var vm = new ManageRoomMediaViewModel(mediaService.Object, picker.Object)
+        {
+            RoomId = "room-1"
+        };
+
+        await vm.Upload360PhotoAsync();
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(vm.IsBusy, Is.False);
+            Assert.That(vm.HasError, Is.True);
+            Assert.That(vm.ErrorMessage, Does.Contain("Cached file was removed."));
+        });
+    }
 }

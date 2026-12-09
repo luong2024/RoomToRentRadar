@@ -176,6 +176,14 @@ public partial class ManageRoomMediaViewModel : ObservableObject
             PanoramaCaption = string.Empty;
             SetStatus("360° photo uploaded successfully!");
         }
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+        {
+            throw;
+        }
+        catch (Exception ex)
+        {
+            SetError($"Could not upload 360° photo: {ex.Message}");
+        }
         finally
         {
             IsBusy = false;

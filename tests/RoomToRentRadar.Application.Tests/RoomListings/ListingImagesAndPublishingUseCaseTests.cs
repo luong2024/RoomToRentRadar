@@ -1199,6 +1199,40 @@ public sealed class ListingImagesAndPublishingUseCaseTests
         });
     }
 
+    [Test]
+    public async Task UpdateListing_WithNullImageUrlsToRetainAndEmptyPanoramaUrlsToRetain_PersistsGalleryDeletion()
+    {
+        var room = CreateDraftRoom(withCoordinates: true);
+        await _roomRepo.CreateAsync(room);
+        SeedStandardPhotos(room.Id, 3);
+        var existingPano = CreatePhoto("pano-only-delete", room.Id, 3, isCover: false, is360: true);
+        _photoRepo.Seed(existingPano);
+        await _gallerySync.SyncRoomFromGalleryAsync(room.Id, invalidatesVerification: false);
+
+        var updateUseCase = new UpdateListingUseCase(
+            _roomRepo, _listingStorage, _visibilityWriter, _cacheInvalidator, _catalog,
+            _photoRepo, _compression, _r2Storage, _gallerySync);
+
+        var initial = (await _roomRepo.GetByIdAsync(room.Id))!;
+        var request = BuildUpdateFromRoom(initial) with
+        {
+            ImageUrlsToRetain = null,
+            PanoramaUrlsToRetain = [],
+            Photos = [],
+            PanoramaPhotos = null
+        };
+
+        var result = await updateUseCase.ExecuteAsync(OwnerId, room.Id, request);
+        var gallery = await _photoRepo.GetByRoomIdAsync(room.Id);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(gallery.Where(p => p.Is360), Is.Empty);
+            Assert.That(gallery.Count(p => !p.Is360), Is.EqualTo(3));
+            Assert.That(result.Images!.Any(i => i.Is360), Is.False);
+        });
+    }
+
     private static ListingImageUpload CreateUpload(string fileName)
     {
         var pngHeader = new byte[] { 0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A, 0x00, 0x00, 0x00, 0x0D };

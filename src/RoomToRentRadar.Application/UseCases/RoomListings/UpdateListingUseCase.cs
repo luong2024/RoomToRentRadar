@@ -195,6 +195,7 @@ public sealed class UpdateListingUseCase : IUpdateListingUseCase
         }
 
         var isGalleryMutated = request.ImageUrlsToRetain is not null ||
+            request.PanoramaUrlsToRetain is not null ||
             request.Photos.Count > 0 ||
             panoramaUploads.Count > 0 ||
             !string.IsNullOrWhiteSpace(request.CoverImageId) ||
