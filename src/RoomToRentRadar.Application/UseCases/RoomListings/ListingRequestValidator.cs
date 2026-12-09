@@ -67,14 +67,14 @@ internal static class ListingRequestValidator
 
     private static void ValidateCosts(decimal monthlyRentVnd, decimal depositVnd, IDictionary<string, string[]> errors)
     {
-        if (monthlyRentVnd <= 0 || monthlyRentVnd > MaxMonthlyRentVnd)
+        if (monthlyRentVnd <= 0 || monthlyRentVnd > MaxMonthlyRentVnd || decimal.Truncate(monthlyRentVnd) != monthlyRentVnd)
         {
-            errors["monthlyRentVnd"] = [$"Rent must be greater than zero and at most {MaxMonthlyRentVnd:N0} VND."];
+            errors["monthlyRentVnd"] = [$"Rent must be a whole VND amount greater than zero and at most {MaxMonthlyRentVnd:N0} VND."];
         }
 
-        if (depositVnd < 0 || depositVnd > MaxDepositVnd)
+        if (depositVnd < 0 || depositVnd > MaxDepositVnd || decimal.Truncate(depositVnd) != depositVnd)
         {
-            errors["depositVnd"] = [$"Deposit cannot be negative or exceed {MaxDepositVnd:N0} VND."];
+            errors["depositVnd"] = [$"Deposit must be a whole VND amount between 0 and {MaxDepositVnd:N0} VND."];
         }
     }
 
