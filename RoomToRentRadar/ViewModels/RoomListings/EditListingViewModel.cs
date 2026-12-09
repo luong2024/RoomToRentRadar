@@ -638,6 +638,11 @@ public partial class EditListingViewModel : ObservableObject, IQueryAttributable
                 .Select(p => p.RemoteUrl!)
                 .ToList();
 
+            var retainedPanoramaUrls = PanoramaPhotos
+                .Where(p => p.IsExisting && !string.IsNullOrWhiteSpace(p.RemoteUrl))
+                .Select(p => p.RemoteUrl!)
+                .ToList();
+
             var newPhotos = Photos
                 .Where(p => !p.IsExisting && p.LocalPhoto is not null)
                 .Select(p => p.LocalPhoto!)
@@ -660,7 +665,8 @@ public partial class EditListingViewModel : ObservableObject, IQueryAttributable
                 RetainedImageUrls: retainedUrls,
                 NewPhotos: newPhotos,
                 Location: ConfirmedLocation,
-                NewPanoramaPhotos: newPanoramaPhotos);
+                NewPanoramaPhotos: newPanoramaPhotos,
+                RetainedPanoramaUrls: retainedPanoramaUrls);
 
             var result = await _listingManagementService.UpdateListingAsync(request, cancellationToken);
             if (sessionEpoch != _sessionState?.SessionEpoch || !IsPageStillActive())

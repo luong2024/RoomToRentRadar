@@ -140,9 +140,9 @@ public partial class ManageRoomMediaViewModel : ObservableObject
         }
 
         var ext = Path.GetExtension(picked.FileName ?? string.Empty).ToLowerInvariant();
-        if (ext is not (".jpg" or ".jpeg" or ".png" or ".webp"))
+        if (ext is not (".jpg" or ".jpeg" or ".png"))
         {
-            SetError("Please select a JPG, PNG, or WebP equirectangular 360° image.");
+            SetError("Please select a JPG or PNG equirectangular 360° image.");
             return;
         }
 

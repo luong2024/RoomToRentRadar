@@ -120,4 +120,31 @@ public sealed class ManageRoomMediaViewModelTests
             Assert.That(navigatedParams?[RoomGalleryViewModel.StartIndexQueryKey], Is.EqualTo(0));
         });
     }
+
+    [Test]
+    public async Task Upload360PhotoAsync_RejectsWebpExtensionBeforeCallingApi()
+    {
+        var mediaService = new Mock<IRoomMediaManagementService>(MockBehavior.Strict);
+        var picker = new Mock<IRoomMediaFilePicker>();
+        picker
+            .Setup(p => p.PickPanoramaImageAsync(It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new PickedRoomMediaFile(
+                FileName: "pano.webp",
+                ContentType: "image/webp",
+                SizeBytes: 2048,
+                OpenReadStreamAsync: () => Task.FromResult<Stream>(new MemoryStream([0x52, 0x49, 0x46, 0x46]))));
+
+        var vm = new ManageRoomMediaViewModel(mediaService.Object, picker.Object)
+        {
+            RoomId = "room-1"
+        };
+
+        await vm.Upload360PhotoAsync();
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(vm.HasError, Is.True);
+            Assert.That(vm.ErrorMessage, Does.Contain("JPG or PNG"));
+        });
+    }
 }

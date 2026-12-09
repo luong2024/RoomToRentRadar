@@ -30,10 +30,18 @@ public sealed class MauiRoomMediaFilePicker : IRoomMediaFilePicker
         catch (FeatureNotSupportedException)
         {
             cancellationToken.ThrowIfCancellationRequested();
+            var jpegPngTypes = new FilePickerFileType(
+                new Dictionary<DevicePlatform, IEnumerable<string>>
+                {
+                    { DevicePlatform.iOS, new[] { "public.jpeg", "public.png" } },
+                    { DevicePlatform.Android, new[] { "image/jpeg", "image/png" } },
+                    { DevicePlatform.WinUI, new[] { ".jpg", ".jpeg", ".png" } },
+                    { DevicePlatform.MacCatalyst, new[] { "public.jpeg", "public.png" } }
+                });
             result = await FilePicker.Default.PickAsync(new PickOptions
             {
                 PickerTitle = "Select a 360° panorama photo (JPG/PNG)",
-                FileTypes = FilePickerFileType.Images
+                FileTypes = jpegPngTypes
             });
         }
 
@@ -94,7 +102,6 @@ public sealed class MauiRoomMediaFilePicker : IRoomMediaFilePicker
         var ext = contentType.Trim().ToLowerInvariant() switch
         {
             "image/png" => ".png",
-            "image/webp" => ".webp",
             _ => ".jpg"
         };
         return name + ext;
@@ -106,9 +113,7 @@ public sealed class MauiRoomMediaFilePicker : IRoomMediaFilePicker
         return ext switch
         {
             ".png" => "image/png",
-            ".webp" => "image/webp",
             ".jpg" or ".jpeg" => "image/jpeg",
-            ".glb" => "model/gltf-binary",
             _ => fallback
         };
     }

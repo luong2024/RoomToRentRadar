@@ -1094,6 +1094,111 @@ public sealed class ListingImagesAndPublishingUseCaseTests
         });
     }
 
+    [Test]
+    public async Task UpdateListing_WithRetainedPanoramaUrlsAndNewPanorama_PreservesExistingAndAddsNew()
+    {
+        var room = CreateDraftRoom(withCoordinates: true);
+        await _roomRepo.CreateAsync(room);
+        SeedStandardPhotos(room.Id, 3);
+        var existingPano = CreatePhoto("pano-existing", room.Id, 3, isCover: false, is360: true);
+        _photoRepo.Seed(existingPano);
+        await _gallerySync.SyncRoomFromGalleryAsync(room.Id, invalidatesVerification: false);
+
+        var updateUseCase = new UpdateListingUseCase(
+            _roomRepo, _listingStorage, _visibilityWriter, _cacheInvalidator, _catalog,
+            _photoRepo, _compression, _r2Storage, _gallerySync);
+
+        var initial = (await _roomRepo.GetByIdAsync(room.Id))!;
+        var request = BuildUpdateFromRoom(initial) with
+        {
+            ImageUrlsToRetain = initial.ImageUrls.ToList(),
+            PanoramaUrlsToRetain = [existingPano.Url],
+            Photos = [],
+            PanoramaPhotos = [CreateUpload("pano-new.png")]
+        };
+
+        var result = await updateUseCase.ExecuteAsync(OwnerId, room.Id, request);
+        var gallery = await _photoRepo.GetByRoomIdAsync(room.Id);
+        var panoramas = gallery.Where(p => p.Is360).ToList();
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(panoramas, Has.Count.EqualTo(2));
+            Assert.That(panoramas.Any(p => p.Url == existingPano.Url), Is.True);
+            Assert.That(result.Images!.Count(i => i.Is360), Is.EqualTo(2));
+        });
+    }
+
+    [Test]
+    public async Task UpdateListing_WithEmptyRetainedPanoramaUrlsAndNoNewPanorama_DeletesExistingPanoramas()
+    {
+        var room = CreateDraftRoom(withCoordinates: true);
+        await _roomRepo.CreateAsync(room);
+        SeedStandardPhotos(room.Id, 3);
+        var existingPano = CreatePhoto("pano-delete", room.Id, 3, isCover: false, is360: true);
+        _photoRepo.Seed(existingPano);
+        await _gallerySync.SyncRoomFromGalleryAsync(room.Id, invalidatesVerification: false);
+
+        var updateUseCase = new UpdateListingUseCase(
+            _roomRepo, _listingStorage, _visibilityWriter, _cacheInvalidator, _catalog,
+            _photoRepo, _compression, _r2Storage, _gallerySync);
+
+        var initial = (await _roomRepo.GetByIdAsync(room.Id))!;
+        var request = BuildUpdateFromRoom(initial) with
+        {
+            ImageUrlsToRetain = initial.ImageUrls.ToList(),
+            PanoramaUrlsToRetain = [],
+            Photos = [],
+            PanoramaPhotos = null
+        };
+
+        var result = await updateUseCase.ExecuteAsync(OwnerId, room.Id, request);
+        var gallery = await _photoRepo.GetByRoomIdAsync(room.Id);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(gallery.Where(p => p.Is360), Is.Empty);
+            Assert.That(gallery.Count(p => !p.Is360), Is.EqualTo(3));
+            Assert.That(result.Images!.Any(i => i.Is360), Is.False);
+        });
+    }
+
+    [Test]
+    public async Task UpdateListing_WithSubsetOfRetainedPanoramaUrls_KeepsSelectedAndDeletesUnselected()
+    {
+        var room = CreateDraftRoom(withCoordinates: true);
+        await _roomRepo.CreateAsync(room);
+        SeedStandardPhotos(room.Id, 3);
+        var panoKeep = CreatePhoto("pano-keep", room.Id, 3, isCover: false, is360: true);
+        var panoDrop = CreatePhoto("pano-drop", room.Id, 4, isCover: false, is360: true);
+        _photoRepo.Seed(panoKeep);
+        _photoRepo.Seed(panoDrop);
+        await _gallerySync.SyncRoomFromGalleryAsync(room.Id, invalidatesVerification: false);
+
+        var updateUseCase = new UpdateListingUseCase(
+            _roomRepo, _listingStorage, _visibilityWriter, _cacheInvalidator, _catalog,
+            _photoRepo, _compression, _r2Storage, _gallerySync);
+
+        var initial = (await _roomRepo.GetByIdAsync(room.Id))!;
+        var request = BuildUpdateFromRoom(initial) with
+        {
+            ImageUrlsToRetain = initial.ImageUrls.ToList(),
+            PanoramaUrlsToRetain = [panoKeep.Url],
+            Photos = [],
+            PanoramaPhotos = null
+        };
+
+        await updateUseCase.ExecuteAsync(OwnerId, room.Id, request);
+        var gallery = await _photoRepo.GetByRoomIdAsync(room.Id);
+        var panoramas = gallery.Where(p => p.Is360).ToList();
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(panoramas, Has.Count.EqualTo(1));
+            Assert.That(panoramas[0].Url, Is.EqualTo(panoKeep.Url));
+        });
+    }
+
     private static ListingImageUpload CreateUpload(string fileName)
     {
         var pngHeader = new byte[] { 0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A, 0x00, 0x00, 0x00, 0x0D };

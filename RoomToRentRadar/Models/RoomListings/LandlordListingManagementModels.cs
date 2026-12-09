@@ -150,7 +150,8 @@ public sealed record UpdateListingRequest(
     IReadOnlyList<string> RetainedImageUrls,
     IReadOnlyList<ListingPhotoItem> NewPhotos,
     GeoCoordinate? Location = null,
-    IReadOnlyList<ListingPhotoItem>? NewPanoramaPhotos = null);
+    IReadOnlyList<ListingPhotoItem>? NewPanoramaPhotos = null,
+    IReadOnlyList<string>? RetainedPanoramaUrls = null);
 
 /// <summary>
 /// Result of an update or unpublish listing operation.

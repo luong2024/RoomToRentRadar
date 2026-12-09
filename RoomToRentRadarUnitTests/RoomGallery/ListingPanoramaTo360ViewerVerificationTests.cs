@@ -224,6 +224,8 @@ public sealed class ListingPanoramaTo360ViewerVerificationTests
             Assert.That(editVm.IsSuccess, Is.True);
             Assert.That(capturedFields.Any(f => f.FieldName == "imageUrlsToRetain" && f.Value == existingPanoUrl), Is.False);
             Assert.That(capturedFields.Any(f => f.FieldName == "imageUrlsToRetain" && f.Value == "https://cdn.roomtorentradar.test/std1.jpg"), Is.True);
+            Assert.That(capturedFields.Any(f => f.FieldName == "panoramaUrlsToRetain" && f.Value == existingPanoUrl), Is.True);
+            Assert.That(capturedFields.Any(f => f.FieldName == "replacePanoramas"), Is.False);
             Assert.That(capturedFields.Any(f => f.FieldName == "panoramaPhotos" && f.FileName == "new_360.jpg"), Is.True);
         });
 
@@ -252,6 +254,85 @@ public sealed class ListingPanoramaTo360ViewerVerificationTests
 
         viewerVm.NextPanoramaCommand.Execute(null);
         Assert.That(viewerVm.ViewerHtml, Does.Contain(newPanoUrl));
+    }
+
+    [Test]
+    public async Task EditListing_RemovingAllExistingPanoramas_SendsReplacePanoramasTrue()
+    {
+        const string existingPanoUrl = "https://cdn.roomtorentradar.test/pano-old.jpg";
+        var capturedFields = new List<(string FieldName, string? Value)>();
+
+        var apiClient = new Mock<IApiClient>();
+        var multipartPut = new Mock<IMultipartPutApiClient>();
+        multipartPut
+            .Setup(c => c.PutMultipartAsync<LandlordListingManagementService.UpdateListingApiResponse>(
+                "api/v1/landlord/listings/room-edit-remove-pano",
+                It.IsAny<MultipartFormDataContent>(),
+                It.IsAny<CancellationToken>()))
+            .Callback<string, MultipartFormDataContent, CancellationToken>((_, content, _) =>
+            {
+                foreach (var part in content)
+                {
+                    var name = part.Headers.ContentDisposition?.Name?.Trim('"') ?? string.Empty;
+                    var value = part is StringContent ? part.ReadAsStringAsync().GetAwaiter().GetResult() : null;
+                    capturedFields.Add((name, value));
+                }
+            })
+            .ReturnsAsync(new LandlordListingManagementService.UpdateListingApiResponse
+            {
+                ListingId = "room-edit-remove-pano",
+                Status = "Pending",
+                ImageUrls = ["https://cdn.roomtorentradar.test/std1.jpg", "https://cdn.roomtorentradar.test/std2.jpg", "https://cdn.roomtorentradar.test/std3.jpg"]
+            });
+
+        apiClient
+            .Setup(c => c.GetAsync<LandlordListingDetailModel>("api/v1/landlord/listings/room-edit-remove-pano/detail", It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new LandlordListingDetailModel(
+                ListingId: "room-edit-remove-pano",
+                Title: "Edited Room",
+                Address: "Z115 Street, Thai Nguyen",
+                MonthlyRentVnd: 2_500_000,
+                DepositVnd: 2_500_000,
+                AreaM2: 26,
+                RoomType: "MiniApartment",
+                Description: "Updated description",
+                Status: "Available",
+                ModerationState: "Verified",
+                IsVerified: true,
+                IsPubliclyVisible: true,
+                ImageUrls: ["https://cdn.roomtorentradar.test/std1.jpg", "https://cdn.roomtorentradar.test/std2.jpg", "https://cdn.roomtorentradar.test/std3.jpg"],
+                CreatedAtUtc: DateTime.UtcNow.AddDays(-5),
+                LastUpdatedUtc: DateTime.UtcNow.AddDays(-1),
+                Latitude: 21.5852,
+                Longitude: 105.8073,
+                Images:
+                [
+                    new ListingImageModel("i1", "https://cdn.roomtorentradar.test/std1.jpg", Is360: false, IsCover: true, DisplayOrder: 0),
+                    new ListingImageModel("i2", "https://cdn.roomtorentradar.test/std2.jpg", Is360: false, IsCover: false, DisplayOrder: 1),
+                    new ListingImageModel("i3", "https://cdn.roomtorentradar.test/std3.jpg", Is360: false, IsCover: false, DisplayOrder: 2),
+                    new ListingImageModel("i4", existingPanoUrl, Is360: true, IsCover: false, DisplayOrder: 3)
+                ]));
+
+        var managementService = new LandlordListingManagementService(apiClient.Object, multipartPut.Object, Mock.Of<IRoomGalleryService>());
+        var editVm = new EditListingViewModel(managementService, Mock.Of<IMediaPickerService>(), Mock.Of<INavigationService>())
+        {
+            NavigationBackHandler = () => Task.CompletedTask
+        };
+
+        await editVm.LoadListingAsync("room-edit-remove-pano");
+        Assert.That(editVm.PanoramaPhotos, Has.Count.EqualTo(1));
+
+        editVm.RemovePanoramaPhotoCommand.Execute(editVm.PanoramaPhotos[0]);
+        Assert.That(editVm.PanoramaPhotos, Is.Empty);
+
+        await editVm.SaveListingCommand.ExecuteAsync(null);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(editVm.IsSuccess, Is.True);
+            Assert.That(capturedFields.Any(f => f.FieldName == "replacePanoramas" && f.Value == "true"), Is.True);
+            Assert.That(capturedFields.Any(f => f.FieldName == "panoramaUrlsToRetain"), Is.False);
+        });
     }
 
     private static ListingPhotoItem CreateTestPhoto(string fileName, bool is360) =>

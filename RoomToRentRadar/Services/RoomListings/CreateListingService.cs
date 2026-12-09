@@ -165,35 +165,24 @@ public class CreateListingService : ICreateListingService
         {
             cancellationToken.ThrowIfCancellationRequested();
             var photo = photos[i];
-            byte[] payload;
-            await using (var stream = await Task.Run(photo.OpenReadStreamAsync, cancellationToken).ConfigureAwait(false))
+            var stream = await Task.Run(photo.OpenReadStreamAsync, cancellationToken).ConfigureAwait(false);
+            if (stream.CanSeek && stream.Length == 0)
             {
-                if (stream.CanSeek && stream.Length == 0)
-                {
-                    return Failure("ListingSubmit_InvalidPhoto");
-                }
-
-                using var buffer = new MemoryStream(stream.CanSeek && stream.Length <= int.MaxValue ? (int)stream.Length : 0);
-                await stream.CopyToAsync(buffer, cancellationToken);
-                payload = buffer.ToArray();
-            }
-
-            if (payload.Length == 0)
-            {
+                await stream.DisposeAsync();
                 return Failure("ListingSubmit_InvalidPhoto");
             }
 
             var fileName = string.IsNullOrWhiteSpace(photo.FileName) ? $"{fileNamePrefix}_{i}.jpg" : photo.FileName;
             var contentType = ListingPhotoItem.ResolveContentType(photo.ContentType, fileName);
-            var byteContent = new ByteArrayContent(payload);
+            var streamContent = new StreamContent(stream);
             try
             {
-                byteContent.Headers.ContentType = new MediaTypeHeaderValue(contentType);
-                multipartContent.Add(byteContent, formFieldName, fileName);
+                streamContent.Headers.ContentType = new MediaTypeHeaderValue(contentType);
+                multipartContent.Add(streamContent, formFieldName, fileName);
             }
             catch
             {
-                byteContent.Dispose();
+                streamContent.Dispose();
                 throw;
             }
         }

@@ -104,6 +104,26 @@ public sealed class LandlordListingManagementService : ILandlordListingManagemen
                 }
             }
 
+            if (request.RetainedPanoramaUrls is not null)
+            {
+                var retainedPanoramas = request.RetainedPanoramaUrls
+                    .Where(url => !string.IsNullOrWhiteSpace(url))
+                    .Distinct(StringComparer.Ordinal)
+                    .ToList();
+
+                if (retainedPanoramas.Count == 0)
+                {
+                    multipartContent.Add(new StringContent("true"), "replacePanoramas");
+                }
+                else
+                {
+                    foreach (var url in retainedPanoramas)
+                    {
+                        multipartContent.Add(new StringContent(url), "panoramaUrlsToRetain");
+                    }
+                }
+            }
+
             var standardNewPhotos = (request.NewPhotos ?? []).Where(p => !p.Is360).ToList();
             var panoramaNewPhotos = (request.NewPhotos ?? []).Where(p => p.Is360)
                 .Concat(request.NewPanoramaPhotos ?? [])
@@ -229,35 +249,24 @@ public sealed class LandlordListingManagementService : ILandlordListingManagemen
         {
             cancellationToken.ThrowIfCancellationRequested();
             var photo = photos[i];
-            byte[] payload;
-            await using (var stream = await photo.OpenReadStreamAsync())
+            var stream = await photo.OpenReadStreamAsync();
+            if (stream.CanSeek && stream.Length == 0)
             {
-                if (stream.CanSeek && stream.Length == 0)
-                {
-                    return ListingManagementOperationResult.Failure("One of the selected photos is empty. Remove it and try again.");
-                }
-
-                using var buffer = new MemoryStream(stream.CanSeek && stream.Length <= int.MaxValue ? (int)stream.Length : 0);
-                await stream.CopyToAsync(buffer, cancellationToken);
-                payload = buffer.ToArray();
-            }
-
-            if (payload.Length == 0)
-            {
+                await stream.DisposeAsync();
                 return ListingManagementOperationResult.Failure("One of the selected photos is empty. Remove it and try again.");
             }
 
             var fileName = string.IsNullOrWhiteSpace(photo.FileName) ? $"{fileNamePrefix}_{i}.jpg" : photo.FileName;
             var contentType = ListingPhotoItem.ResolveContentType(photo.ContentType, fileName);
-            var byteContent = new ByteArrayContent(payload);
+            var streamContent = new StreamContent(stream);
             try
             {
-                byteContent.Headers.ContentType = new MediaTypeHeaderValue(contentType);
-                multipartContent.Add(byteContent, formFieldName, fileName);
+                streamContent.Headers.ContentType = new MediaTypeHeaderValue(contentType);
+                multipartContent.Add(streamContent, formFieldName, fileName);
             }
             catch
             {
-                byteContent.Dispose();
+                streamContent.Dispose();
                 throw;
             }
         }

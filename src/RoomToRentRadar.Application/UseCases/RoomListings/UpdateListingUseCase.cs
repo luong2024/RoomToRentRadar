@@ -115,6 +115,9 @@ public sealed class UpdateListingUseCase : IUpdateListingUseCase
         var existingByUrl = existingGallery
             .GroupBy(p => p.Url, StringComparer.Ordinal)
             .ToDictionary(g => g.Key, g => g.First(), StringComparer.Ordinal);
+        var existing360ByUrl = existing360
+            .GroupBy(p => p.Url, StringComparer.Ordinal)
+            .ToDictionary(g => g.Key, g => g.First(), StringComparer.Ordinal);
 
         List<RoomPhoto> retainedStandard;
         List<RoomPhoto> retained360;
@@ -154,6 +157,19 @@ public sealed class UpdateListingUseCase : IUpdateListingUseCase
                     ? explicitlyRetained360
                     : existing360.ToList();
             }
+        }
+
+        if (request.PanoramaUrlsToRetain is not null)
+        {
+            if (request.PanoramaUrlsToRetain.Any(url => string.IsNullOrWhiteSpace(url) || !existing360ByUrl.ContainsKey(url)))
+            {
+                throw new RequestValidationException("panoramaUrlsToRetain", "Only 360° images already attached to this listing can be retained.");
+            }
+
+            retained360 = request.PanoramaUrlsToRetain
+                .Distinct(StringComparer.Ordinal)
+                .Select(url => existing360ByUrl[url])
+                .ToList();
         }
 
         var panoramaUploads = request.PanoramaPhotos ?? [];
