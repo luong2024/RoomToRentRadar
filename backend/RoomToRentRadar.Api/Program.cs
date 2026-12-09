@@ -1,6 +1,7 @@
 using Microsoft.AspNetCore.Mvc;
 using RoomToRentRadar;
 using RoomToRentRadar.Abstractions.Auth;
+using RoomToRentRadar.Abstractions.Favorites;
 using RoomToRentRadar.Abstractions.Rooms;
 using RoomToRentRadar.Api.Auth;
 using RoomToRentRadar.Api.Endpoints;
@@ -55,6 +56,9 @@ builder.AddJwtAuth();
 // Partial methods not yet implemented by T05.1/T09.2 still fall back to the in-memory base class.
 builder.Services.AddSingleton<IRoomListingRepository, RoomListingRepository>();
 
+// T07.1 (Quang): real SQLite favorites per account (overrides InMemoryFavoriteRepository).
+builder.Services.AddSingleton<IFavoriteRepository, FavoriteRepository>();
+
 var app = builder.Build();
 
 app.UseJwtAuth(); // T01.1: authentication + authorization middleware, before endpoints are mapped
@@ -80,7 +84,6 @@ app.MapControllers();
 // ============================================================================
 app.MapRoomSearchEndpoints();
 app.MapRoomPublishEndpoints();
-app.MapFavoriteEndpoints();
 app.MapAlertEndpoints();
 app.MapHouseRuleEndpoints();
 app.MapReportEndpoints();
