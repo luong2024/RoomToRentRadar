@@ -63,4 +63,28 @@ public class RoomCardDisplayModelRatingTests
             Assert.That(card.RatingAccessibilityText, Is.Empty);
         });
     }
+
+    [TestCase(double.PositiveInfinity)]
+    [TestCase(double.NegativeInfinity)]
+    [TestCase(double.NaN)]
+    public void NonFiniteAverageRating_HidesBadge(double nonFiniteRating)
+    {
+        var card = new RoomCardDisplayModel
+        {
+            Id = "room-3",
+            Title = "Invalid Rating Room",
+            PricePerMonth = 2000000,
+            AreaSquareMeters = 20,
+            DistanceMeters = 500,
+            AverageRating = nonFiniteRating,
+            TotalReviews = 3
+        };
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(card.HasRating, Is.False);
+            Assert.That(card.RatingBadgeText, Is.Empty);
+            Assert.That(card.RatingAccessibilityText, Is.Empty);
+        });
+    }
 }

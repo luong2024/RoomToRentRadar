@@ -318,6 +318,110 @@ public class RoomDetailPageModelReviewsTests
         Assert.That(_sut.RatingSummary!.TotalReviewsText, Does.Contain("đánh giá"));
     }
 
+    [TestCase(HttpStatusCode.Conflict, "CONCURRENCY_CONFLICT")]
+    [TestCase(HttpStatusCode.PreconditionFailed, "ETAG_MISMATCH")]
+    public async Task EditReview_On409Or412Conflict_RefreshesConcurrencyTokenAndAllowsRetrySuccess(
+        HttpStatusCode statusCode,
+        string errorCode)
+    {
+        _sessionStore.HasValidTokenAsync().Returns(true);
+        _sessionStore.GetCachedUserProfileAsync().Returns(CreateProfile("stu-1", "Student"));
+
+        var initialPage = new RoomReviewsPageDto(
+            new RoomRatingSummaryDto(5.0, 1, new StarBreakdownDto(1, 0, 0, 0, 0), RatingTier.High),
+            new PagedResult<RoomReviewDto>(
+                [new RoomReviewDto("rev-1", "room-1", "stu-1", "Student", 5, "Initial", FixedNow, FixedNow, "1")],
+                1, 1, 10));
+        var refreshedPage = new RoomReviewsPageDto(
+            new RoomRatingSummaryDto(4.0, 1, new StarBreakdownDto(0, 1, 0, 0, 0), RatingTier.High),
+            new PagedResult<RoomReviewDto>(
+                [new RoomReviewDto("rev-1", "room-1", "stu-1", "Student", 4, "Concurrent", FixedNow, FixedNow.AddMinutes(1), "2")],
+                1, 1, 10));
+        var finalPage = new RoomReviewsPageDto(
+            new RoomRatingSummaryDto(5.0, 1, new StarBreakdownDto(1, 0, 0, 0, 0), RatingTier.High),
+            new PagedResult<RoomReviewDto>(
+                [new RoomReviewDto("rev-1", "room-1", "stu-1", "Student", 5, "Retried", FixedNow, FixedNow.AddMinutes(2), "3")],
+                1, 1, 10));
+
+        _reviewGateway.ListReviewsAsync("room-1", 1, 10, Arg.Any<CancellationToken>())
+            .Returns(initialPage, refreshedPage, finalPage);
+        _reviewGateway.UpdateReviewAsync("room-1", "rev-1", "1", Arg.Any<UpdateRoomReviewRequest>(), Arg.Any<CancellationToken>())
+            .ThrowsAsync(new ApiException("Conflict", statusCode, errorCode));
+        _reviewGateway.UpdateReviewAsync("room-1", "rev-1", "2", Arg.Any<UpdateRoomReviewRequest>(), Arg.Any<CancellationToken>())
+            .Returns(new RoomReviewDto("rev-1", "room-1", "stu-1", "Student", 5, "Retried", FixedNow, FixedNow.AddMinutes(2), "3"));
+
+        await _sut.InitializeAsync();
+        _sut.OpenEditReviewSheet(_sut.Reviews.Single());
+        _sut.SelectReviewStar("5");
+        _sut.ReviewCommentInput = "Retried";
+
+        // First submit hits 409/412: shows conflict error, keeps sheet open, and refreshes token to "2".
+        await _sut.SubmitReviewAsync();
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(_sut.HasReviewFormError, Is.True);
+            Assert.That(_sut.ReviewFormErrorMessage, Is.EqualTo(AppResources.GetString("RoomDetail_Reviews_ErrorConflict")));
+            Assert.That(_sut.IsReviewSheetOpen, Is.True);
+        });
+
+        // Second submit retries with refreshed If-Match "2" and succeeds.
+        await _sut.SubmitReviewAsync();
+
+        await _reviewGateway.Received(1).UpdateReviewAsync(
+            "room-1", "rev-1", "2",
+            Arg.Is<UpdateRoomReviewRequest>(r => r.Rating == 5 && r.Comment == "Retried"),
+            Arg.Any<CancellationToken>());
+        Assert.That(_sut.IsReviewSheetOpen, Is.False);
+    }
+
+    [Test]
+    public async Task LoadReviews_WhenListFails_ShowsErrorWithoutEmptyStateAndResetsOnRoomChange()
+    {
+        // 1. Initial load fails -> Error banner without Empty state
+        _reviewGateway.ListReviewsAsync("room-1", 1, 10, Arg.Any<CancellationToken>())
+            .ThrowsAsync(new ApiException("Network", HttpStatusCode.ServiceUnavailable));
+
+        await _sut.InitializeAsync();
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(_sut.HasReviewsLoadError, Is.True);
+            Assert.That(_sut.HasNoReviews, Is.False);
+            Assert.That(_sut.HasReviews, Is.False);
+        });
+
+        // 2. Room 1 succeeds with 1 review
+        var room1Page = new RoomReviewsPageDto(
+            new RoomRatingSummaryDto(5.0, 1, new StarBreakdownDto(1, 0, 0, 0, 0), RatingTier.High),
+            new PagedResult<RoomReviewDto>(
+                [new RoomReviewDto("rev-1", "room-1", "stu-1", "Alice", 5, "Great", FixedNow, FixedNow, "1")],
+                1, 1, 10));
+        _reviewGateway.ListReviewsAsync("room-1", 1, 10, Arg.Any<CancellationToken>()).Returns(room1Page);
+        await _sut.InitializeAsync();
+        Assert.That(_sut.Reviews, Has.Count.EqualTo(1));
+
+        // 3. Switch to Room 2 where reviews fail -> Room 1 state must be cleared
+        _roomDetailGateway.GetRoomDetailAsync("room-2", Arg.Any<string?>(), Arg.Any<CancellationToken>())
+            .Returns(CreateSampleRoom("room-2", "landlord-1"));
+        _roomTravelTimesGateway.GetRoomTravelTimesAsync("room-2", Arg.Any<string?>(), Arg.Any<CancellationToken>())
+            .Returns(new TravelTimesDto("ictu", 1.0, false, []));
+        _reviewGateway.ListReviewsAsync("room-2", 1, 10, Arg.Any<CancellationToken>())
+            .ThrowsAsync(new ApiException("Offline", HttpStatusCode.ServiceUnavailable));
+
+        _sut.RoomId = "room-2";
+        await _sut.InitializeAsync();
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(_sut.HasReviewsLoadError, Is.True);
+            Assert.That(_sut.HasNoReviews, Is.False);
+            Assert.That(_sut.HasReviews, Is.False);
+            Assert.That(_sut.Reviews, Is.Empty);
+            Assert.That(_sut.RatingSummary, Is.Null);
+        });
+    }
+
     private static UserProfileDto CreateProfile(string id, string role) =>
         new(id, "test@ictu.edu.vn", "Test User", role, "Local", null, null, true, FixedNow);
 

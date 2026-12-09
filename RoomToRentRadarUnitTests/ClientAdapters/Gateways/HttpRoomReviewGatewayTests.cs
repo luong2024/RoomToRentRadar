@@ -142,7 +142,7 @@ public class HttpRoomReviewGatewayTests
     }
 
     [Test]
-    public void GatewayMethods_WhenRequiredIdentifiersBlank_ThrowArgumentException()
+    public async Task GatewayMethods_WhenRequiredIdentifiersBlank_ThrowArgumentException()
     {
         var (gateway, _, client) = Create(_ => new HttpResponseMessage(HttpStatusCode.OK));
         using var _ = client;
@@ -151,6 +151,7 @@ public class HttpRoomReviewGatewayTests
         Assert.ThrowsAsync<ArgumentException>(async () => await gateway.CreateReviewAsync("", new CreateRoomReviewRequest(5)));
         Assert.ThrowsAsync<ArgumentException>(async () => await gateway.UpdateReviewAsync("room-1", "rev-1", " ", new UpdateRoomReviewRequest(5)));
         Assert.ThrowsAsync<ArgumentException>(async () => await gateway.DeleteReviewAsync("room-1", ""));
+        await Task.CompletedTask;
     }
 
     private static HttpResponseMessage Json<T>(T value, HttpStatusCode statusCode = HttpStatusCode.OK) =>
