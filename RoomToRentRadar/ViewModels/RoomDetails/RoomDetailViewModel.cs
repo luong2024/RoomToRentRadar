@@ -9,6 +9,7 @@ using RoomToRentRadar.Models.RoomDetails;
 using RoomToRentRadar.Services.RoomDetails;
 using RoomToRentRadar.Services.RoomGallery;
 using RoomToRentRadar.Services.RoomListings;
+using RoomToRentRadar.Services.Viewings;
 using RoomToRentRadar.Shared.Services;
 using RoomToRentRadar.ViewModels.RoomGallery;
 
@@ -33,6 +34,8 @@ public partial class RoomDetailViewModel : ObservableObject, IQueryAttributable
     private CancellationTokenSource? _houseRulesSaveCts;
     private readonly RoomComparisonSelection? _comparisonSelection;
     private CancellationTokenSource? _reportCts;
+    private CancellationTokenSource? _viewingRequestCts;
+    private readonly IViewingAppointmentService? _viewingAppointmentService;
 
     public RoomGalleryViewModel Gallery { get; }
 
@@ -286,7 +289,8 @@ public partial class RoomDetailViewModel : ObservableObject, IQueryAttributable
         IRoomGalleryService? roomGalleryService = null,
         INavigationService? navigationService = null,
         RoomGalleryViewModel? galleryViewModel = null,
-        RoomComparisonSelection? comparisonSelection = null)
+        RoomComparisonSelection? comparisonSelection = null,
+        IViewingAppointmentService? viewingAppointmentService = null)
     {
         _roomDetailService = roomDetailService ?? throw new ArgumentNullException(nameof(roomDetailService));
         _errorHandler = errorHandler ?? throw new ArgumentNullException(nameof(errorHandler));
@@ -300,6 +304,7 @@ public partial class RoomDetailViewModel : ObservableObject, IQueryAttributable
         _listingReportService = listingReportService;
         _openReportDialogAsync = openReportDialogAsync;
         _comparisonSelection = comparisonSelection;
+        _viewingAppointmentService = viewingAppointmentService;
         _travel = new RoomTravelViewModel(() => Room, _errorHandler, travelTimeService);
         _travel.PropertyChanging += (_, args) => OnPropertyChanging(args.PropertyName);
         _travel.PropertyChanged += (_, args) => OnPropertyChanged(args.PropertyName);
@@ -445,6 +450,7 @@ public partial class RoomDetailViewModel : ObservableObject, IQueryAttributable
             HouseRules = null;
             HouseRulesHistory = [];
             Gallery.Reset();
+            ResetViewingRequestUiState();
             IsNotFound = false;
             HasLoadError = false;
             StatusMessage = string.Empty;
@@ -703,10 +709,30 @@ public partial class RoomDetailViewModel : ObservableObject, IQueryAttributable
         await NavigateAsync(targetRoute);
     }
 
-    /// <summary>
-    /// Placeholder action for scheduling a viewing (US02 scope covers room details and listing status).
-    /// Full appointment booking workflow is scheduled for the viewing management user story.
-    /// </summary>
+    [ObservableProperty]
+    public partial bool IsRequestViewingVisible { get; set; }
+
+    [ObservableProperty]
+    public partial DateTime ViewingDate { get; set; } = DateTime.Today.AddDays(1);
+
+    [ObservableProperty]
+    public partial TimeSpan ViewingTime { get; set; } = new(14, 0, 0);
+
+    [ObservableProperty]
+    public partial string ViewingNote { get; set; } = string.Empty;
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(HasRequestViewingError))]
+    public partial string RequestViewingError { get; set; } = string.Empty;
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(CanSubmitViewingRequest))]
+    public partial bool IsRequestViewingSubmitting { get; set; }
+
+    public DateTime MinViewingDate => DateTime.Today;
+    public bool HasRequestViewingError => !string.IsNullOrWhiteSpace(RequestViewingError);
+    public bool CanSubmitViewingRequest => !IsRequestViewingSubmitting;
+
     [RelayCommand]
     public async Task BookInspectionAsync()
     {
@@ -721,11 +747,129 @@ public partial class RoomDetailViewModel : ObservableObject, IQueryAttributable
             return;
         }
 
-        await DisplayAlertAsync(
-            LocalizationResourceManager.Instance["RoomDialog_0"],
-            LocalizationResourceManager.Instance["RoomDialog_1"],
-            LocalizationResourceManager.Instance["RoomDialog_2"],
-            null);
+        if (_viewingAppointmentService is null)
+        {
+            await DisplayAlertAsync(
+                LocalizationResourceManager.Instance["RoomDialog_0"],
+                LocalizationResourceManager.Instance["RoomDialog_1"],
+                LocalizationResourceManager.Instance["RoomDialog_2"],
+                null);
+            return;
+        }
+
+        var role = _sessionService.CurrentUser?.Role;
+        if (!string.Equals(role, "STUDENT", StringComparison.OrdinalIgnoreCase))
+        {
+            await DisplayAlertAsync(
+                "Viewing Request",
+                "Only signed-in student (tenant) accounts can request a room viewing.",
+                "OK",
+                null);
+            return;
+        }
+
+        ViewingDate = DateTime.Today.AddDays(1);
+        ViewingTime = new TimeSpan(14, 0, 0);
+        ViewingNote = string.Empty;
+        RequestViewingError = string.Empty;
+        IsRequestViewingSubmitting = false;
+        IsRequestViewingVisible = true;
+    }
+
+    [RelayCommand]
+    private void CloseRequestViewing()
+    {
+        Interlocked.Exchange(ref _viewingRequestCts, null)?.Cancel();
+        IsRequestViewingSubmitting = false;
+        IsRequestViewingVisible = false;
+        RequestViewingError = string.Empty;
+    }
+
+    [RelayCommand]
+    public async Task SubmitViewingRequestAsync()
+    {
+        if (_viewingAppointmentService is null || Room is not { } room || IsRequestViewingSubmitting)
+        {
+            return;
+        }
+
+        var localDateTime = ViewingDate.Date + ViewingTime;
+        var scheduledStart = new DateTimeOffset(localDateTime, TimeZoneInfo.Local.GetUtcOffset(localDateTime));
+        if (scheduledStart.ToUniversalTime() <= DateTimeOffset.UtcNow)
+        {
+            RequestViewingError = "Please select a future date and time.";
+            return;
+        }
+
+        var currentCts = new CancellationTokenSource();
+        Interlocked.Exchange(ref _viewingRequestCts, currentCts)?.Cancel();
+
+        var roomId = room.Id;
+        IsRequestViewingSubmitting = true;
+        RequestViewingError = string.Empty;
+
+        try
+        {
+            var result = await _viewingAppointmentService.RequestViewingAsync(
+                roomId,
+                scheduledStart.ToUniversalTime(),
+                ViewingNote,
+                currentCts.Token);
+
+            if (!ReferenceEquals(_viewingRequestCts, currentCts) || !IsSameRoomContext(room, roomId))
+            {
+                return;
+            }
+
+            if (!result.IsSuccess || result.Appointment is null)
+            {
+                RequestViewingError = result.ErrorMessage ?? "Unable to submit viewing request.";
+                return;
+            }
+
+            IsRequestViewingVisible = false;
+            ViewingNote = string.Empty;
+            await DisplayAlertAsync(
+                "Viewing Requested",
+                $"Your viewing request is now {result.Appointment.StatusDisplayText} for {result.Appointment.LocalDateText} ({result.Appointment.LocalTimeRangeText}).",
+                "OK",
+                null);
+        }
+        catch (OperationCanceledException) when (currentCts.IsCancellationRequested)
+        {
+            // Superseded by room switch or close.
+        }
+        catch (Exception ex)
+        {
+            if (ReferenceEquals(_viewingRequestCts, currentCts) && IsSameRoomContext(room, roomId))
+            {
+                _errorHandler.HandleError(ex);
+                RequestViewingError = "Unable to submit viewing request right now.";
+            }
+        }
+        finally
+        {
+            if (ReferenceEquals(_viewingRequestCts, currentCts))
+            {
+                _viewingRequestCts = null;
+                IsRequestViewingSubmitting = false;
+            }
+            else if (_viewingRequestCts is null)
+            {
+                IsRequestViewingSubmitting = false;
+            }
+
+            currentCts.Dispose();
+        }
+    }
+
+    private void ResetViewingRequestUiState()
+    {
+        Interlocked.Exchange(ref _viewingRequestCts, null)?.Cancel();
+        IsRequestViewingVisible = false;
+        IsRequestViewingSubmitting = false;
+        RequestViewingError = string.Empty;
+        ViewingNote = string.Empty;
     }
 
     private async Task<bool> DisplayAlertAsync(string title, string message, string accept, string? cancel)

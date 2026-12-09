@@ -99,7 +99,12 @@ public class RouteGuardService : IRouteGuardService
             [AppRoutes.Booking, AppRoutes.Profile],
             ["booking/", "profile/"],
             RouteRequirement.Authenticated,
-            [])
+            []),
+        new(
+            [AppRoutes.ViewingAppointments],
+            ["viewings/"],
+            RouteRequirement.Roles,
+            [UserRoleConstants.Student, UserRoleConstants.Landlord])
     ];
 
     private readonly IAuthSessionState? _sessionState;

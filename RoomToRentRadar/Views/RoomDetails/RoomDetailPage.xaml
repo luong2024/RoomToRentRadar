@@ -1455,5 +1455,77 @@
             </Border>
         </Grid>
 
+        <!-- Request Viewing Overlay (US16) -->
+        <Grid
+            Grid.Row="0"
+            Grid.RowSpan="3"
+            IsVisible="{Binding IsRequestViewingVisible}"
+            ZIndex="22">
+            <BoxView Color="#80000000">
+                <BoxView.GestureRecognizers>
+                    <TapGestureRecognizer Command="{Binding CloseRequestViewingCommand}" />
+                </BoxView.GestureRecognizers>
+            </BoxView>
+            <Border
+                Margin="{OnIdiom Phone='16,24', Tablet='24,32', Desktop='32,40'}"
+                BackgroundColor="{AppThemeBinding Light={StaticResource CardBackground}, Dark={StaticResource CardBackgroundDark}}"
+                HorizontalOptions="{OnIdiom Phone=Fill, Tablet=Center, Desktop=Center}"
+                MaximumWidthRequest="460"
+                Padding="{OnIdiom Phone='18', Tablet='20', Desktop='22'}"
+                Stroke="{AppThemeBinding Light={StaticResource BorderSubtle}, Dark={StaticResource BorderSubtleDark}}"
+                StrokeShape="RoundRectangle 16"
+                StrokeThickness="1"
+                VerticalOptions="Center"
+                WidthRequest="{OnIdiom Phone=-1, Tablet=420, Desktop=440}">
+                <VerticalStackLayout Spacing="12">
+                    <Label
+                        FontAttributes="Bold"
+                        FontSize="17"
+                        Text="Request Room Viewing"
+                        TextColor="{AppThemeBinding Light={StaticResource TextPrimarySlate}, Dark={StaticResource TextPrimarySlateDark}}" />
+
+                    <Label
+                        FontSize="12.5"
+                        IsVisible="{Binding HasRequestViewingError}"
+                        Text="{Binding RequestViewingError}"
+                        TextColor="#DC2626" />
+
+                    <Label FontAttributes="Bold" FontSize="12.5" Text="Date" />
+                    <DatePicker
+                        Date="{Binding ViewingDate}"
+                        MinimumDate="{Binding MinViewingDate}" />
+
+                    <Label FontAttributes="Bold" FontSize="12.5" Text="Time (60-minute slot)" />
+                    <TimePicker Time="{Binding ViewingTime}" />
+
+                    <Label FontAttributes="Bold" FontSize="12.5" Text="Note for landlord (optional)" />
+                    <Editor
+                        AutoSize="TextChanges"
+                        FontSize="13"
+                        MaxLength="500"
+                        MinimumHeightRequest="64"
+                        Placeholder="e.g., I'd like to check water pressure and parking"
+                        Text="{Binding ViewingNote}" />
+
+                    <Grid ColumnDefinitions="*,*" ColumnSpacing="10" Margin="0,4,0,0">
+                        <Button
+                            Grid.Column="0"
+                            BackgroundColor="Transparent"
+                            Command="{Binding CloseRequestViewingCommand}"
+                            Text="Cancel"
+                            TextColor="{AppThemeBinding Light={StaticResource TextSecondarySlate}, Dark={StaticResource TextSecondarySlateDark}}" />
+                        <Button
+                            Grid.Column="1"
+                            BackgroundColor="{AppThemeBinding Light={StaticResource PrimaryBrand}, Dark={StaticResource PrimaryBrandDark}}"
+                            Command="{Binding SubmitViewingRequestCommand}"
+                            CornerRadius="12"
+                            IsEnabled="{Binding CanSubmitViewingRequest}"
+                            Text="Send Request"
+                            TextColor="White" />
+                    </Grid>
+                </VerticalStackLayout>
+            </Border>
+        </Grid>
+
     </Grid>
 </ContentPage>

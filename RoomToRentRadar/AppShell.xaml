@@ -10,6 +10,7 @@
     xmlns:roomViews="clr-namespace:RoomToRentRadar.Views.RoomListings"
     xmlns:profileViews="clr-namespace:RoomToRentRadar.Views.Profile"
     xmlns:mapViews="clr-namespace:RoomToRentRadar.Views.MapSearch"
+    xmlns:viewingViews="clr-namespace:RoomToRentRadar.Views.Viewings"
     xmlns:routes="clr-namespace:RoomToRentRadar.Core.Constants"
     Title="{loc:Translate App_Name}"
     FlyoutBackgroundColor="{AppThemeBinding Light={StaticResource SurfaceSubtle}, Dark={StaticResource DesktopRailBackgroundDark}}"
@@ -240,6 +241,15 @@
         Route="my-listings"
         SemanticProperties.Description="Manage my rental room listings"
         SemanticProperties.Hint="Open landlord listing management" />
+
+    <ShellContent
+        x:Name="ViewingAppointmentsShellContent"
+        Title="Viewing Appointments"
+        Icon="{StaticResource IconProjects}"
+        ContentTemplate="{DataTemplate viewingViews:ViewingAppointmentsPage}"
+        Route="{x:Static routes:AppRoutes.ViewingAppointments}"
+        SemanticProperties.Description="Manage room viewing appointments"
+        SemanticProperties.Hint="Open viewing appointments list" />
 
     <MenuItem
         x:Name="LogoutMenuItem"
