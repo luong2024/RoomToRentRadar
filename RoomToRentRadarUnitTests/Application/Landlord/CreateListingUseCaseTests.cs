@@ -21,6 +21,7 @@ public class CreateListingUseCaseTests
 {
     private IRoomRepository _rooms = null!;
     private IRoomPhotoRepository _photos = null!;
+    private IAddressCatalogRepository _catalog = null!;
     private InlineUnitOfWork _unitOfWork = null!;
     private CreateListingUseCase _useCase = null!;
     private readonly Dictionary<string, RoomPhoto> _availablePhotos = new(StringComparer.Ordinal);
@@ -31,8 +32,9 @@ public class CreateListingUseCaseTests
     {
         _rooms = Substitute.For<IRoomRepository>();
         _photos = Substitute.For<IRoomPhotoRepository>();
+        _catalog = Substitute.For<IAddressCatalogRepository>();
         _unitOfWork = new InlineUnitOfWork();
-        _useCase = new CreateListingUseCase(_rooms, _photos, _unitOfWork, new FakePhotoStorage());
+        _useCase = new CreateListingUseCase(_rooms, _photos, _unitOfWork, new FakePhotoStorage(), _catalog);
         _availablePhotos.Clear();
         _storedPhotos = new List<RoomPhoto>();
 
@@ -294,6 +296,190 @@ public class CreateListingUseCaseTests
             Assert.That(added.WaterPriceVnd, Is.EqualTo(70_000L), "Chỉ đơn vị nước về null; số tiền giữ nguyên.");
         });
     }
+
+    // ----------------------------------------------------------------- T08.8 catalog address (BR-ADDR-02/03)
+
+    [Test]
+    public async Task CatalogAddress_UsesCatalogNamesAndIgnoresClientNames()
+    {
+        ArrangePhotos(("p1", PhotoKind.Standard), ("p2", PhotoKind.Standard), ("p3", PhotoKind.Standard));
+        ArrangeCatalog();
+        Room? added = null;
+        _rooms.AddAsync(Arg.Do<Room>(room => added = room), Arg.Any<CancellationToken>()).Returns(Task.CompletedTask);
+
+        var request = AppTestData.ListingRequest(new[] { "p1", "p2", "p3" }) with
+        {
+            Address = new AddressDto(
+                AddressLine: "Số 18 Ngõ 12",
+                Ward: "Bogus",
+                District: "TP. Thái Nguyên",
+                ProvinceId: "19",
+                ProvinceName: "Fake",
+                WardId: "05455",
+                WardName: "Fake",
+                HamletId: "05455-STR-Z115",
+                HamletName: "Fake",
+                StreetName: " Z115 ")
+        };
+
+        await _useCase.ExecuteAsync(new CreateListingCommand("landlord-1", request));
+
+        Assert.That(added, Is.Not.Null);
+        Assert.Multiple(() =>
+        {
+            Assert.That(added!.AddressLine, Is.EqualTo("Số 18 Ngõ 12"));
+            Assert.That(added.Ward, Is.EqualTo("Phường Quyết Thắng"), "BR-ADDR-03: tên phường lấy từ catalog.");
+            Assert.That(added.District, Is.EqualTo("TP. Thái Nguyên"), "Quận/huyện client gửi được giữ nguyên.");
+            Assert.That(added.ProvinceId, Is.EqualTo("19"));
+            Assert.That(added.ProvinceName, Is.EqualTo("Tỉnh Thái Nguyên"));
+            Assert.That(added.WardId, Is.EqualTo("05455"));
+            Assert.That(added.WardName, Is.EqualTo("Phường Quyết Thắng"));
+            Assert.That(added.HamletId, Is.EqualTo("05455-STR-Z115"));
+            Assert.That(added.HamletName, Is.EqualTo("Đường Z115"));
+            Assert.That(added.StreetName, Is.EqualTo("Z115"), "StreetName được trim.");
+        });
+    }
+
+    [Test]
+    public async Task UnsupportedProvince_ThrowsUnsupportedListingProvince()
+    {
+        ArrangePhotos(("p1", PhotoKind.Standard), ("p2", PhotoKind.Standard), ("p3", PhotoKind.Standard));
+        _catalog.GetProvinceByIdAsync("01", Arg.Any<CancellationToken>())
+            .Returns(Province("01", "Thành phố Hà Nội", isListingSupported: false));
+
+        var request = AppTestData.ListingRequest(new[] { "p1", "p2", "p3" }) with
+        {
+            Address = new AddressDto("Số 1", "Ward", "District", ProvinceId: "01", WardId: "01840")
+        };
+
+        var exception = Assert.ThrowsAsync<DomainValidationException>(
+            async () => await _useCase.ExecuteAsync(new CreateListingCommand("landlord-1", request)));
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(exception!.ErrorCode, Is.EqualTo("UNSUPPORTED_LISTING_PROVINCE"));
+            Assert.That(_unitOfWork.Executions, Is.Zero);
+        });
+        await _rooms.DidNotReceiveWithAnyArgs().AddAsync(default!, default);
+    }
+
+    [Test]
+    public async Task WardFromAnotherProvince_ThrowsInvalidAddressSelection()
+    {
+        ArrangePhotos(("p1", PhotoKind.Standard), ("p2", PhotoKind.Standard), ("p3", PhotoKind.Standard));
+        _catalog.GetProvinceByIdAsync("19", Arg.Any<CancellationToken>())
+            .Returns(Province("19", "Tỉnh Thái Nguyên", isListingSupported: true));
+        _catalog.GetWardByIdAsync("05455", Arg.Any<CancellationToken>())
+            .Returns(new AddressWard("05455", "01", "Phường Quyết Thắng", "Ward", isActive: true, sortOrder: 1));
+
+        var request = AppTestData.ListingRequest(new[] { "p1", "p2", "p3" }) with
+        {
+            Address = new AddressDto("Số 1", "Ward", "District", ProvinceId: "19", WardId: "05455")
+        };
+
+        var exception = Assert.ThrowsAsync<DomainValidationException>(
+            async () => await _useCase.ExecuteAsync(new CreateListingCommand("landlord-1", request)));
+
+        Assert.That(exception!.ErrorCode, Is.EqualTo("INVALID_ADDRESS_SELECTION"));
+        await _rooms.DidNotReceiveWithAnyArgs().AddAsync(default!, default);
+    }
+
+    [Test]
+    public async Task HamletFromAnotherWard_ThrowsInvalidAddressSelection()
+    {
+        ArrangePhotos(("p1", PhotoKind.Standard), ("p2", PhotoKind.Standard), ("p3", PhotoKind.Standard));
+        ArrangeCatalog();
+        _catalog.GetHamletByIdAsync("05455-STR-Z115", Arg.Any<CancellationToken>())
+            .Returns(new AddressHamlet(
+                "05455-STR-Z115", "01840", "Đường Z115", AddressSubdivisionKind.Street, isActive: true, sortOrder: 1));
+
+        var request = AppTestData.ListingRequest(new[] { "p1", "p2", "p3" }) with
+        {
+            Address = new AddressDto(
+                "Số 1", "Ward", "District", ProvinceId: "19", WardId: "05455", HamletId: "05455-STR-Z115")
+        };
+
+        var exception = Assert.ThrowsAsync<DomainValidationException>(
+            async () => await _useCase.ExecuteAsync(new CreateListingCommand("landlord-1", request)));
+
+        Assert.That(exception!.ErrorCode, Is.EqualTo("INVALID_ADDRESS_SELECTION"));
+        await _rooms.DidNotReceiveWithAnyArgs().AddAsync(default!, default);
+    }
+
+    [Test]
+    public async Task OnlyProvinceId_ThrowsInvalidAddressSelection()
+    {
+        ArrangePhotos(("p1", PhotoKind.Standard), ("p2", PhotoKind.Standard), ("p3", PhotoKind.Standard));
+
+        var request = AppTestData.ListingRequest(new[] { "p1", "p2", "p3" }) with
+        {
+            Address = new AddressDto("Số 1", "Ward", "District", ProvinceId: "19")
+        };
+
+        var exception = Assert.ThrowsAsync<DomainValidationException>(
+            async () => await _useCase.ExecuteAsync(new CreateListingCommand("landlord-1", request)));
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(exception!.ErrorCode, Is.EqualTo("INVALID_ADDRESS_SELECTION"));
+            Assert.That(_unitOfWork.Executions, Is.Zero);
+        });
+        await _rooms.DidNotReceiveWithAnyArgs().AddAsync(default!, default);
+    }
+
+    [Test]
+    public async Task LegacyAddressWithoutCatalogIds_StillCreates()
+    {
+        ArrangePhotos(("p1", PhotoKind.Standard), ("p2", PhotoKind.Standard), ("p3", PhotoKind.Standard));
+        Room? added = null;
+        _rooms.AddAsync(Arg.Do<Room>(room => added = room), Arg.Any<CancellationToken>()).Returns(Task.CompletedTask);
+
+        var request = AppTestData.ListingRequest(new[] { "p1", "p2", "p3" }) with
+        {
+            Address = new AddressDto("Số 1 Ngõ 2", "Tân Thịnh", "TP. Thái Nguyên")
+        };
+
+        await _useCase.ExecuteAsync(new CreateListingCommand("landlord-1", request));
+
+        Assert.That(added, Is.Not.Null);
+        Assert.Multiple(() =>
+        {
+            Assert.That(added!.Ward, Is.EqualTo("Tân Thịnh"), "BR-ADDR-04: legacy mode vẫn hợp lệ.");
+            Assert.That(added.District, Is.EqualTo("TP. Thái Nguyên"));
+            Assert.That(added.ProvinceId, Is.Null);
+            Assert.That(added.WardId, Is.Null);
+            Assert.That(added.HamletId, Is.Null);
+            Assert.That(added.StreetName, Is.Null);
+        });
+        await _catalog.DidNotReceiveWithAnyArgs().GetProvinceByIdAsync(default!, default);
+    }
+
+    private void ArrangeCatalog()
+    {
+        _catalog.GetProvinceByIdAsync("19", Arg.Any<CancellationToken>())
+            .Returns(Province("19", "Tỉnh Thái Nguyên", isListingSupported: true));
+        _catalog.GetWardByIdAsync("05455", Arg.Any<CancellationToken>())
+            .Returns(Ward("05455", "19", "Phường Quyết Thắng"));
+        _catalog.GetHamletByIdAsync("05455-STR-Z115", Arg.Any<CancellationToken>())
+            .Returns(Hamlet("05455-STR-Z115", "05455", "Đường Z115", AddressSubdivisionKind.Street));
+    }
+
+    private static AddressProvince Province(
+        string id,
+        string nameVi,
+        bool isListingSupported = true,
+        bool isActive = true) =>
+        new(id, nameVi, nameVi, "Province", isActive, isListingSupported, sortOrder: 1);
+
+    private static AddressWard Ward(string id, string provinceId, string nameVi) =>
+        new(id, provinceId, nameVi, "Ward", isActive: true, sortOrder: 1);
+
+    private static AddressHamlet Hamlet(
+        string id,
+        string wardId,
+        string nameVi,
+        AddressSubdivisionKind kind) =>
+        new(id, wardId, nameVi, kind, isActive: true, sortOrder: 1);
 
     private void ArrangePhotos(params (string Id, PhotoKind Kind)[] photos)
     {

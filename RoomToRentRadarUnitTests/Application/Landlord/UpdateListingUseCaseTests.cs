@@ -6,6 +6,7 @@ using RoomToRentRadar.Domain.Enums;
 using RoomToRentRadar.Domain.Exceptions;
 using RoomToRentRadar.Ports.Contracts.Requests.Landlord;
 using RoomToRentRadar.Ports.Contracts.Requests.Listings;
+using RoomToRentRadar.Ports.Contracts.Responses.Rooms;
 using RoomToRentRadar.Ports.Outbound.ExternalServices;
 using RoomToRentRadar.Ports.Outbound.Repositories;
 using RoomToRentRadarUnitTests.Application.Photos;
@@ -22,6 +23,7 @@ public class UpdateListingUseCaseTests
 {
     private IRoomRepository _rooms = null!;
     private IRoomPhotoRepository _photos = null!;
+    private IAddressCatalogRepository _catalog = null!;
     private InlineUnitOfWork _unitOfWork = null!;
     private FakePhotoStorage _storage = null!;
     private ITravelTimeCacheRepository _travelTimeCache = null!;
@@ -38,13 +40,15 @@ public class UpdateListingUseCaseTests
     {
         _rooms = Substitute.For<IRoomRepository>();
         _photos = Substitute.For<IRoomPhotoRepository>();
+        _catalog = Substitute.For<IAddressCatalogRepository>();
         _unitOfWork = new InlineUnitOfWork();
         _storage = new FakePhotoStorage();
         _travelTimeCache = Substitute.For<ITravelTimeCacheRepository>();
         _clock = Substitute.For<IClock>();
         _clock.UtcNow.Returns(_ => DateTime.UtcNow);
         _logger = new CapturingLogger<UpdateListingUseCase>();
-        _useCase = new UpdateListingUseCase(_rooms, _photos, _unitOfWork, _storage, _travelTimeCache, _clock, _logger);
+        _useCase = new UpdateListingUseCase(
+            _rooms, _photos, _unitOfWork, _storage, _travelTimeCache, _clock, _logger, _catalog);
 
         _room = AppTestData.NewRoom("room-1", status: ListingStatus.Available, version: 3);
         _photosById.Clear();
@@ -336,6 +340,100 @@ public class UpdateListingUseCaseTests
 
         await _travelTimeCache.DidNotReceiveWithAnyArgs().InvalidateByRoomIdAsync(default!, default);
     }
+
+    // ----------------------------------------------------------------- T08.8 catalog address (BR-ADDR-02/03)
+
+    [Test]
+    public async Task CatalogAddress_UpdatesRoomCatalogFieldsAndNeedsReReview()
+    {
+        ArrangeCatalog("19", "05455");
+        var request = AppTestData.ListingRequest(new[] { "p1", "p2", "p3" }) with
+        {
+            Address = new AddressDto(
+                AddressLine: "Số 18 Ngõ 12",
+                Ward: "Bogus",
+                District: "TP. Thái Nguyên",
+                ProvinceId: "19",
+                ProvinceName: "Fake",
+                WardId: "05455",
+                WardName: "Fake")
+        };
+
+        var result = await _useCase.ExecuteAsync(
+            new UpdateListingCommand("landlord-1", "room-1", "\"3\"", request));
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(_room.Ward, Is.EqualTo("Phường Quyết Thắng"), "BR-ADDR-03: tên phường lấy từ catalog.");
+            Assert.That(_room.ProvinceId, Is.EqualTo("19"));
+            Assert.That(_room.ProvinceName, Is.EqualTo("Tỉnh Thái Nguyên"));
+            Assert.That(_room.WardId, Is.EqualTo("05455"));
+            Assert.That(_room.WardName, Is.EqualTo("Phường Quyết Thắng"));
+            Assert.That(_room.District, Is.EqualTo("TP. Thái Nguyên"));
+            Assert.That(_room.NeedsReReview, Is.True, "BR-LST-05: đổi địa chỉ là thay đổi material.");
+            Assert.That(result.Listing.Address.ProvinceId, Is.EqualTo("19"));
+            Assert.That(result.Listing.Address.WardName, Is.EqualTo("Phường Quyết Thắng"));
+        });
+
+        await _rooms.Received(1).UpdateAsync(_room, Arg.Any<CancellationToken>());
+    }
+
+    [Test]
+    public async Task UnsupportedProvince_ThrowsUsesCaseErrorAndDoesNotUpdate()
+    {
+        _catalog.GetProvinceByIdAsync("01", Arg.Any<CancellationToken>())
+            .Returns(Province("01", "Thành phố Hà Nội", isListingSupported: false));
+
+        var request = AppTestData.ListingRequest(new[] { "p1", "p2", "p3" }) with
+        {
+            Address = new AddressDto("Số 1", "Ward", "District", ProvinceId: "01", WardId: "01840")
+        };
+
+        var exception = Assert.ThrowsAsync<DomainValidationException>(
+            async () => await _useCase.ExecuteAsync(
+                new UpdateListingCommand("landlord-1", "room-1", "\"3\"", request)));
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(exception!.ErrorCode, Is.EqualTo("UNSUPPORTED_LISTING_PROVINCE"));
+            Assert.That(_unitOfWork.Executions, Is.Zero);
+        });
+        await _rooms.DidNotReceiveWithAnyArgs().UpdateAsync(default!, default);
+    }
+
+    [Test]
+    public async Task OnlyWardId_ThrowsInvalidAddressSelection()
+    {
+        var request = AppTestData.ListingRequest(new[] { "p1", "p2", "p3" }) with
+        {
+            Address = new AddressDto("Số 1", "Ward", "District", WardId: "05455")
+        };
+
+        var exception = Assert.ThrowsAsync<DomainValidationException>(
+            async () => await _useCase.ExecuteAsync(
+                new UpdateListingCommand("landlord-1", "room-1", "\"3\"", request)));
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(exception!.ErrorCode, Is.EqualTo("INVALID_ADDRESS_SELECTION"));
+            Assert.That(_unitOfWork.Executions, Is.Zero);
+        });
+        await _rooms.DidNotReceiveWithAnyArgs().UpdateAsync(default!, default);
+    }
+
+    private void ArrangeCatalog(string provinceId, string wardId)
+    {
+        _catalog.GetProvinceByIdAsync(provinceId, Arg.Any<CancellationToken>())
+            .Returns(Province(provinceId, "Tỉnh Thái Nguyên"));
+        _catalog.GetWardByIdAsync(wardId, Arg.Any<CancellationToken>())
+            .Returns(Ward(wardId, provinceId, "Phường Quyết Thắng"));
+    }
+
+    private static AddressProvince Province(string id, string nameVi, bool isListingSupported = true) =>
+        new(id, nameVi, nameVi, "Province", isActive: true, isListingSupported, sortOrder: 1);
+
+    private static AddressWard Ward(string id, string provinceId, string nameVi) =>
+        new(id, provinceId, nameVi, "Ward", isActive: true, sortOrder: 1);
 
     private UpdateListingCommand Command(string? ifMatch, params string[] photoIds) =>
         new("landlord-1", "room-1", ifMatch, AppTestData.ListingRequest(photoIds));

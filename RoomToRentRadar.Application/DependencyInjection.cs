@@ -1,6 +1,7 @@
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using RoomToRentRadar.Application.UseCases.Alerts;
+using RoomToRentRadar.Application.UseCases.Addresses;
 using RoomToRentRadar.Application.UseCases.Admin;
 using RoomToRentRadar.Application.UseCases.Audit;
 using RoomToRentRadar.Application.UseCases.Auth;
@@ -16,6 +17,7 @@ using RoomToRentRadar.Application.UseCases.Reviews;
 using RoomToRentRadar.Application.UseCases.Rooms;
 using RoomToRentRadar.Application.UseCases.SavedSearches;
 using RoomToRentRadar.Ports.Inbound.UseCases.Alerts;
+using RoomToRentRadar.Ports.Inbound.UseCases.Addresses;
 using RoomToRentRadar.Ports.Inbound.UseCases.Admin;
 using RoomToRentRadar.Ports.Inbound.UseCases.Audit;
 using RoomToRentRadar.Ports.Inbound.UseCases.Auth;
@@ -67,6 +69,12 @@ public static class DependencyInjection
         services.AddScoped<IUnpublishListingUseCase, UnpublishListingUseCase>();
         services.AddScoped<IRepublishListingUseCase, RepublishListingUseCase>();
         services.AddScoped<IResubmitListingUseCase, ResubmitListingUseCase>();
+
+        // US08 / T08.8 — address catalog reads (BR-ADDR-01..03).
+        services.AddScoped<IListAddressProvincesUseCase, ListAddressProvincesUseCase>();
+        services.AddScoped<IListAddressWardsUseCase, ListAddressWardsUseCase>();
+        services.AddScoped<IListAddressHamletsUseCase, ListAddressHamletsUseCase>();
+        services.AddScoped<IGetAddressCatalogVersionUseCase, GetAddressCatalogVersionUseCase>();
 
         // US11 / T11.1 — versioned house rules (UC-34, BR-HR-01..02).
         services.AddScoped<IUpdateHouseRulesUseCase, UpdateHouseRulesUseCase>();
