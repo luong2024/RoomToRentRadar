@@ -106,4 +106,15 @@ public sealed class VerifyEmailPageModelTests
         Assert.That(_vm.CanResend, Is.True);
         await _delayProvider.Received(3).DelayAsync(TimeSpan.FromSeconds(1), Arg.Any<CancellationToken>());
     }
+
+    [Test]
+    public async Task CooldownQuery_ValidNumericString_ParsesAndRunsCountdown()
+    {
+        _vm.CooldownQuery = "2";
+        await Task.Delay(30);
+
+        Assert.That(_vm.InitialCooldownSeconds, Is.EqualTo(2));
+        Assert.That(_vm.RemainingCooldownSeconds, Is.EqualTo(0));
+        await _delayProvider.Received(2).DelayAsync(TimeSpan.FromSeconds(1), Arg.Any<CancellationToken>());
+    }
 }

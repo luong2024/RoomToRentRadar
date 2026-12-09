@@ -14,7 +14,7 @@ namespace RoomToRentRadar.PageModels;
 // SCR-AUTH-04 (US13 / T13.11, BR-AUTH-09): 6-digit email OTP verification screen with resend countdown.
 #if !UNIT_TESTS
 [QueryProperty(nameof(Email), "email")]
-[QueryProperty(nameof(InitialCooldownSeconds), "cooldown")]
+[QueryProperty(nameof(CooldownQuery), "cooldown")]
 #endif
 public partial class VerifyEmailPageModel : ObservableObject, IDisposable
 {
@@ -34,6 +34,9 @@ public partial class VerifyEmailPageModel : ObservableObject, IDisposable
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(SubtitleText))]
     public partial string Email { get; set; } = string.Empty;
+
+    [ObservableProperty]
+    public partial string CooldownQuery { get; set; } = string.Empty;
 
     [ObservableProperty]
     public partial int InitialCooldownSeconds { get; set; } = DefaultResendCooldownSeconds;
@@ -136,11 +139,36 @@ public partial class VerifyEmailPageModel : ObservableObject, IDisposable
         }
     }
 
+    partial void OnCooldownQueryChanged(string value)
+    {
+        if (int.TryParse(value?.Trim(), NumberStyles.Integer, CultureInfo.InvariantCulture, out var parsed) && parsed >= 0)
+        {
+            if (InitialCooldownSeconds == parsed)
+            {
+                ApplyInitialCooldown(parsed);
+            }
+            else
+            {
+                InitialCooldownSeconds = parsed;
+            }
+        }
+    }
+
     partial void OnInitialCooldownSecondsChanged(int value)
     {
-        if (value > 0 && RemainingCooldownSeconds <= 0)
+        ApplyInitialCooldown(value);
+    }
+
+    private void ApplyInitialCooldown(int seconds)
+    {
+        if (seconds > 0)
         {
-            _ = StartCooldownAsync(value);
+            _ = StartCooldownAsync(seconds);
+        }
+        else
+        {
+            CancelCooldown();
+            RemainingCooldownSeconds = 0;
         }
     }
 

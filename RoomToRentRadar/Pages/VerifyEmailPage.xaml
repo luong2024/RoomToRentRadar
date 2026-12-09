@@ -40,7 +40,7 @@
                     </Border>
 
                     <Label Text="{Binding HeadlineText}"
-                           Style="{StaticResource TextHeadingMedium}"
+                           Style="{StaticResource TextH2}"
                            HorizontalTextAlignment="Center"
                            SemanticProperties.HeadingLevel="Level1" />
 
@@ -89,7 +89,7 @@
                         <Border StrokeShape="RoundRectangle 8"
                                 StrokeThickness="1"
                                 Stroke="{AppThemeBinding Light={StaticResource StatusSuccessLight}, Dark={StaticResource StatusSuccessDark}}"
-                                BackgroundColor="{AppThemeBinding Light={StaticResource StatusSuccessSubtleLight}, Dark={StaticResource StatusSuccessSubtleDark}}"
+                                BackgroundColor="{AppThemeBinding Light={StaticResource SurfaceSubtleLight}, Dark={StaticResource SurfaceSubtleDark}}"
                                 Padding="12,10"
                                 IsVisible="{Binding HasSuccessMessage}">
                             <Grid ColumnDefinitions="Auto, *" ColumnSpacing="8" VerticalOptions="Center">
@@ -104,7 +104,7 @@
                                 <Label Grid.Column="1"
                                        Text="{Binding SuccessMessage}"
                                        Style="{StaticResource TextCaption}"
-                                       TextColor="{AppThemeBinding Light={StaticResource StatusSuccessLight}, Dark={StaticResource StatusSuccessDark}}"
+                                       TextColor="{AppThemeBinding Light={StaticResource StatusSuccessTextLight}, Dark={StaticResource StatusSuccessDark}}"
                                        LineBreakMode="WordWrap" />
                             </Grid>
                         </Border>
@@ -121,32 +121,32 @@
                             <Border Grid.Column="0" HeightRequest="52" StrokeShape="RoundRectangle 10" StrokeThickness="1"
                                     Stroke="{AppThemeBinding Light={StaticResource BorderSubtleLight}, Dark={StaticResource BorderSubtleDark}}"
                                     BackgroundColor="{AppThemeBinding Light={StaticResource SurfaceSubtleLight}, Dark={StaticResource SurfaceSubtleDark}}">
-                                <Label Text="{Binding Digit0}" Style="{StaticResource TextHeadingMedium}" HorizontalTextAlignment="Center" VerticalTextAlignment="Center" />
+                                <Label Text="{Binding Digit0}" Style="{StaticResource TextH2}" HorizontalTextAlignment="Center" VerticalTextAlignment="Center" />
                             </Border>
                             <Border Grid.Column="1" HeightRequest="52" StrokeShape="RoundRectangle 10" StrokeThickness="1"
                                     Stroke="{AppThemeBinding Light={StaticResource BorderSubtleLight}, Dark={StaticResource BorderSubtleDark}}"
                                     BackgroundColor="{AppThemeBinding Light={StaticResource SurfaceSubtleLight}, Dark={StaticResource SurfaceSubtleDark}}">
-                                <Label Text="{Binding Digit1}" Style="{StaticResource TextHeadingMedium}" HorizontalTextAlignment="Center" VerticalTextAlignment="Center" />
+                                <Label Text="{Binding Digit1}" Style="{StaticResource TextH2}" HorizontalTextAlignment="Center" VerticalTextAlignment="Center" />
                             </Border>
                             <Border Grid.Column="2" HeightRequest="52" StrokeShape="RoundRectangle 10" StrokeThickness="1"
                                     Stroke="{AppThemeBinding Light={StaticResource BorderSubtleLight}, Dark={StaticResource BorderSubtleDark}}"
                                     BackgroundColor="{AppThemeBinding Light={StaticResource SurfaceSubtleLight}, Dark={StaticResource SurfaceSubtleDark}}">
-                                <Label Text="{Binding Digit2}" Style="{StaticResource TextHeadingMedium}" HorizontalTextAlignment="Center" VerticalTextAlignment="Center" />
+                                <Label Text="{Binding Digit2}" Style="{StaticResource TextH2}" HorizontalTextAlignment="Center" VerticalTextAlignment="Center" />
                             </Border>
                             <Border Grid.Column="3" HeightRequest="52" StrokeShape="RoundRectangle 10" StrokeThickness="1"
                                     Stroke="{AppThemeBinding Light={StaticResource BorderSubtleLight}, Dark={StaticResource BorderSubtleDark}}"
                                     BackgroundColor="{AppThemeBinding Light={StaticResource SurfaceSubtleLight}, Dark={StaticResource SurfaceSubtleDark}}">
-                                <Label Text="{Binding Digit3}" Style="{StaticResource TextHeadingMedium}" HorizontalTextAlignment="Center" VerticalTextAlignment="Center" />
+                                <Label Text="{Binding Digit3}" Style="{StaticResource TextH2}" HorizontalTextAlignment="Center" VerticalTextAlignment="Center" />
                             </Border>
                             <Border Grid.Column="4" HeightRequest="52" StrokeShape="RoundRectangle 10" StrokeThickness="1"
                                     Stroke="{AppThemeBinding Light={StaticResource BorderSubtleLight}, Dark={StaticResource BorderSubtleDark}}"
                                     BackgroundColor="{AppThemeBinding Light={StaticResource SurfaceSubtleLight}, Dark={StaticResource SurfaceSubtleDark}}">
-                                <Label Text="{Binding Digit4}" Style="{StaticResource TextHeadingMedium}" HorizontalTextAlignment="Center" VerticalTextAlignment="Center" />
+                                <Label Text="{Binding Digit4}" Style="{StaticResource TextH2}" HorizontalTextAlignment="Center" VerticalTextAlignment="Center" />
                             </Border>
                             <Border Grid.Column="5" HeightRequest="52" StrokeShape="RoundRectangle 10" StrokeThickness="1"
                                     Stroke="{AppThemeBinding Light={StaticResource BorderSubtleLight}, Dark={StaticResource BorderSubtleDark}}"
                                     BackgroundColor="{AppThemeBinding Light={StaticResource SurfaceSubtleLight}, Dark={StaticResource SurfaceSubtleDark}}">
-                                <Label Text="{Binding Digit5}" Style="{StaticResource TextHeadingMedium}" HorizontalTextAlignment="Center" VerticalTextAlignment="Center" />
+                                <Label Text="{Binding Digit5}" Style="{StaticResource TextH2}" HorizontalTextAlignment="Center" VerticalTextAlignment="Center" />
                             </Border>
                         </Grid>
 
