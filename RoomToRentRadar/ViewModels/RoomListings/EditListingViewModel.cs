@@ -44,11 +44,22 @@ public partial class EditListingViewModel : ObservableObject, IQueryAttributable
         RoomTypeOptions = RoomTypeOption.DefaultOptions;
         Photos = [];
         Photos.CollectionChanged += (_, _) => OnPhotosCollectionChanged();
+        PanoramaPhotos = [];
+        PanoramaPhotos.CollectionChanged += (_, _) => OnPropertyChanged(nameof(PanoramaPhotosCountText));
     }
 
     public IReadOnlyList<RoomTypeOption> RoomTypeOptions { get; }
 
     public ObservableCollection<EditListingPhotoItem> Photos { get; }
+
+    public ObservableCollection<EditListingPhotoItem> PanoramaPhotos { get; }
+
+    public string PanoramaPhotosCountText => PanoramaPhotos.Count == 0
+        ? "Optional"
+        : $"{PanoramaPhotos.Count} 360° photo(s)";
+
+    [ObservableProperty]
+    public partial string? PanoramaPhotosError { get; set; }
 
     public Func<Task>? NavigationBackHandler { get; set; }
 
@@ -326,9 +337,27 @@ public partial class EditListingViewModel : ObservableObject, IQueryAttributable
             : $"Current status: {detail.ModerationState}";
 
         Photos.Clear();
-        foreach (var imageUrl in detail.ImageUrls.Where(url => !string.IsNullOrWhiteSpace(url)))
+        PanoramaPhotos.Clear();
+        if (detail.Images is { Count: > 0 })
         {
-            Photos.Add(EditListingPhotoItem.FromRemoteUrl(imageUrl));
+            foreach (var image in detail.Images.Where(i => !string.IsNullOrWhiteSpace(i.Url)).OrderBy(i => i.DisplayOrder))
+            {
+                if (image.Is360)
+                {
+                    PanoramaPhotos.Add(EditListingPhotoItem.FromRemoteUrl(image.Url, is360: true));
+                }
+                else
+                {
+                    Photos.Add(EditListingPhotoItem.FromRemoteUrl(image.Url, is360: false));
+                }
+            }
+        }
+        else
+        {
+            foreach (var imageUrl in detail.ImageUrls.Where(url => !string.IsNullOrWhiteSpace(url)))
+            {
+                Photos.Add(EditListingPhotoItem.FromRemoteUrl(imageUrl));
+            }
         }
 
         SetConfirmedLocation(detail.Location, sessionEpoch, saved: detail.Location is not null);
@@ -436,9 +465,9 @@ public partial class EditListingViewModel : ObservableObject, IQueryAttributable
             string? batchError = null;
             foreach (var photo in pickedPhotos)
             {
-                if (Photos.Count >= ListingFormValidator.MaxPhotosCount)
+                if (Photos.Count + PanoramaPhotos.Count >= ListingFormValidator.MaxPhotosCount)
                 {
-                    batchError = $"No more than {ListingFormValidator.MaxPhotosCount} photos are allowed.";
+                    batchError = $"No more than {ListingFormValidator.MaxPhotosCount} total photos (including 360°) are allowed.";
                     break;
                 }
 
@@ -484,6 +513,78 @@ public partial class EditListingViewModel : ObservableObject, IQueryAttributable
     }
 
     [RelayCommand]
+    public async Task PickPanoramaPhotosAsync(CancellationToken cancellationToken = default)
+    {
+        if (IsLoading || IsSubmitting || _isPickingLocation)
+        {
+            return;
+        }
+
+        PanoramaPhotosError = null;
+        try
+        {
+            var pickedPhotos = await _mediaPickerService.PickPhotosAsync(cancellationToken);
+            if (pickedPhotos is null || pickedPhotos.Count == 0)
+            {
+                return;
+            }
+
+            string? batchError = null;
+            foreach (var photo in pickedPhotos)
+            {
+                if (PanoramaPhotos.Count >= ListingFormValidator.MaxPanoramaPhotosCount ||
+                    Photos.Count + PanoramaPhotos.Count >= ListingFormValidator.MaxPhotosCount)
+                {
+                    batchError = PanoramaPhotos.Count >= ListingFormValidator.MaxPanoramaPhotosCount
+                        ? $"No more than {ListingFormValidator.MaxPanoramaPhotosCount} 360° photos are allowed."
+                        : $"No more than {ListingFormValidator.MaxPhotosCount} total photos (including 360°) are allowed.";
+                    break;
+                }
+
+                if (ListingFormValidator.ValidateNewPhoto(photo) is { } validationError)
+                {
+                    batchError = validationError;
+                    continue;
+                }
+
+                var isDuplicate = PanoramaPhotos.Any(p =>
+                    !p.IsExisting &&
+                    p.LocalPhoto is not null &&
+                    string.Equals(p.LocalPhoto.FilePath, photo.FilePath, StringComparison.OrdinalIgnoreCase));
+
+                if (!isDuplicate)
+                {
+                    photo.Is360 = true;
+                    photo.IsCover = false;
+                    PanoramaPhotos.Add(EditListingPhotoItem.FromLocalPhoto(photo, is360: true));
+                }
+            }
+
+            PanoramaPhotosError = batchError;
+        }
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+        {
+            throw;
+        }
+        catch (Exception ex)
+        {
+            PanoramaPhotosError = $"Unable to read selected 360° images: {ex.Message}";
+        }
+    }
+
+    [RelayCommand]
+    public void RemovePanoramaPhoto(EditListingPhotoItem? photo)
+    {
+        if (photo is null || IsLoading || IsSubmitting)
+        {
+            return;
+        }
+
+        PanoramaPhotos.Remove(photo);
+        PanoramaPhotosError = null;
+    }
+
+    [RelayCommand]
     public async Task SaveListingAsync(CancellationToken cancellationToken = default)
     {
         if (!CanSubmit)
@@ -504,8 +605,21 @@ public partial class EditListingViewModel : ObservableObject, IQueryAttributable
             Photos,
             RoomTypeOptions);
 
+        if (Photos.Count + PanoramaPhotos.Count > ListingFormValidator.MaxPhotosCount)
+        {
+            PanoramaPhotosError = $"No more than {ListingFormValidator.MaxPhotosCount} total photos (including 360°) are allowed.";
+        }
+        else if (PanoramaPhotos.Count > ListingFormValidator.MaxPanoramaPhotosCount)
+        {
+            PanoramaPhotosError = $"No more than {ListingFormValidator.MaxPanoramaPhotosCount} 360° photos are allowed.";
+        }
+        else
+        {
+            PanoramaPhotosError = null;
+        }
+
         ApplyValidationResult(validation);
-        if (!validation.IsValid)
+        if (!validation.IsValid || PanoramaPhotosError is not null)
         {
             HasError = true;
             ErrorMessage = "Please fix the highlighted fields before saving.";
@@ -528,7 +642,17 @@ public partial class EditListingViewModel : ObservableObject, IQueryAttributable
                 .Select(p => p.RemoteUrl!)
                 .ToList();
 
+            var retainedPanoramaUrls = PanoramaPhotos
+                .Where(p => p.IsExisting && !string.IsNullOrWhiteSpace(p.RemoteUrl))
+                .Select(p => p.RemoteUrl!)
+                .ToList();
+
             var newPhotos = Photos
+                .Where(p => !p.IsExisting && p.LocalPhoto is not null)
+                .Select(p => p.LocalPhoto!)
+                .ToList();
+
+            var newPanoramaPhotos = PanoramaPhotos
                 .Where(p => !p.IsExisting && p.LocalPhoto is not null)
                 .Select(p => p.LocalPhoto!)
                 .ToList();
@@ -544,7 +668,9 @@ public partial class EditListingViewModel : ObservableObject, IQueryAttributable
                 Description: string.IsNullOrWhiteSpace(Description) ? null : Description.Trim(),
                 RetainedImageUrls: retainedUrls,
                 NewPhotos: newPhotos,
-                Location: ConfirmedLocation);
+                Location: ConfirmedLocation,
+                NewPanoramaPhotos: newPanoramaPhotos,
+                RetainedPanoramaUrls: retainedPanoramaUrls);
 
             var result = await _listingManagementService.UpdateListingAsync(request, cancellationToken);
             if (sessionEpoch != _sessionState?.SessionEpoch || !IsPageStillActive())

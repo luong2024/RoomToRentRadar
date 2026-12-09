@@ -137,6 +137,30 @@ public class SkiaImageCompressionServiceTests
         return ~crc;
     }
 
+    [Test]
+    public void ProcessAsync_360PanoramaWithNonEquirectangularRatio_ThrowsInvalidRoomPhotoException()
+    {
+        // 16:9 standard photo (1920x1080) is not 2:1 equirectangular
+        var nonPanoramaBytes = CreateSampleImageBytes(1920, 1080, SKEncodedImageFormat.Jpeg);
+
+        var ex = Assert.ThrowsAsync<InvalidRoomPhotoException>(() =>
+            _service.ProcessAsync(nonPanoramaBytes, "image/jpeg", is360: true));
+
+        Assert.That(ex!.Message, Does.Contain("2:1"));
+    }
+
+    [Test]
+    public async Task ProcessAsync_360PanoramaWithEquirectangularRatioWithinTolerance_Succeeds()
+    {
+        // 2000x1020 -> ratio ~1.96 (within [1.9, 2.1] tolerance)
+        var panoramaBytes = CreateSampleImageBytes(2000, 1020, SKEncodedImageFormat.Jpeg);
+
+        var result = await _service.ProcessAsync(panoramaBytes, "image/jpeg", is360: true);
+
+        Assert.That(result.Width, Is.EqualTo(2000));
+        Assert.That(result.Height, Is.EqualTo(1020));
+    }
+
     private static byte[] CreateSampleImageBytes(int width, int height, SKEncodedImageFormat format)
     {
         using var bitmap = new SKBitmap(width, height);
