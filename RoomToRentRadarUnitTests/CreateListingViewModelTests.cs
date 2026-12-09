@@ -91,6 +91,7 @@ public class CreateListingViewModelTests
         {
             Assert.That(opens, Is.EqualTo(1));
             Assert.That(_viewModel.CanSubmit, Is.False);
+            Assert.That(_viewModel.ShouldBlockNavigation(), Is.False);
             Assert.That(_viewModel.HasError, Is.False);
         });
         _mockCreateListingService.VerifyNoOtherCalls();
@@ -171,7 +172,7 @@ public class CreateListingViewModelTests
         _viewModel.ValidateForm();
 
         Assert.That(_viewModel.TitleError, Is.Not.Null);
-        Assert.That(_viewModel.TitleError, Does.Contain("nhập tiêu đề"));
+        Assert.That(_viewModel.TitleError, Does.Contain("enter a listing title"));
     }
 
     [Test]
@@ -181,7 +182,7 @@ public class CreateListingViewModelTests
         _viewModel.ValidateForm();
 
         Assert.That(_viewModel.TitleError, Is.Not.Null);
-        Assert.That(_viewModel.TitleError, Does.Contain("từ 10 đến 100 ký tự"));
+        Assert.That(_viewModel.TitleError, Does.Contain("between 10 and 100 characters"));
     }
 
     [Test]
@@ -191,7 +192,7 @@ public class CreateListingViewModelTests
         _viewModel.ValidateForm();
 
         Assert.That(_viewModel.TitleError, Is.Not.Null);
-        Assert.That(_viewModel.TitleError, Does.Contain("từ 10 đến 100 ký tự"));
+        Assert.That(_viewModel.TitleError, Does.Contain("between 10 and 100 characters"));
     }
 
     [Test]
@@ -214,7 +215,7 @@ public class CreateListingViewModelTests
         _viewModel.ValidateForm();
 
         Assert.That(_viewModel.RoomTypeError, Is.Not.Null);
-        Assert.That(_viewModel.RoomTypeError, Does.Contain("chọn loại hình"));
+        Assert.That(_viewModel.RoomTypeError, Does.Contain("select a property type"));
     }
 
     [Test]
@@ -224,7 +225,7 @@ public class CreateListingViewModelTests
         _viewModel.ValidateForm();
 
         Assert.That(_viewModel.RoomTypeError, Is.Not.Null);
-        Assert.That(_viewModel.RoomTypeError, Does.Contain("không hợp lệ"));
+        Assert.That(_viewModel.RoomTypeError, Does.Contain("invalid"));
     }
 
     [TestCase("BoardingRoom")]
@@ -252,7 +253,7 @@ public class CreateListingViewModelTests
         _viewModel.ValidateForm();
 
         Assert.That(_viewModel.AreaError, Is.Not.Null);
-        Assert.That(_viewModel.AreaError, Does.Contain("nhập diện tích"));
+        Assert.That(_viewModel.AreaError, Does.Contain("enter the room area"));
     }
 
     [TestCase("abc")]
@@ -266,7 +267,7 @@ public class CreateListingViewModelTests
         _viewModel.AreaText = areaText;
         _viewModel.ValidateForm();
 
-        Assert.That(_viewModel.AreaError, Does.Contain("định dạng số").Or.Contain("từ 5 m² đến 200 m²"));
+        Assert.That(_viewModel.AreaError, Does.Contain("valid number").Or.Contain("between 5 m² and 200 m²"));
     }
 
     [TestCase("4.9")]
@@ -277,7 +278,7 @@ public class CreateListingViewModelTests
         _viewModel.AreaText = areaText;
         _viewModel.ValidateForm();
 
-        Assert.That(_viewModel.AreaError, Does.Contain("từ 5 m² đến 200 m²"));
+        Assert.That(_viewModel.AreaError, Does.Contain("between 5 m² and 200 m²"));
     }
 
     [TestCase("200.1")]
@@ -287,7 +288,7 @@ public class CreateListingViewModelTests
         _viewModel.AreaText = areaText;
         _viewModel.ValidateForm();
 
-        Assert.That(_viewModel.AreaError, Does.Contain("từ 5 m² đến 200 m²"));
+        Assert.That(_viewModel.AreaError, Does.Contain("between 5 m² and 200 m²"));
     }
 
     [TestCase("25")]
@@ -314,16 +315,16 @@ public class CreateListingViewModelTests
         _viewModel.Address = address;
         _viewModel.ValidateForm();
 
-        Assert.That(_viewModel.AddressError, Does.Contain("nhập địa chỉ"));
+        Assert.That(_viewModel.AddressError, Does.Contain("enter the room address"));
     }
 
     [Test]
     public void ValidateForm_AddressTooLong_SetsAddressError()
     {
-        _viewModel.Address = new string('X', 201);
+        _viewModel.Address = new string('X', 501);
         _viewModel.ValidateForm();
 
-        Assert.That(_viewModel.AddressError, Does.Contain("vượt quá 200 ký tự"));
+        Assert.That(_viewModel.AddressError, Does.Contain("exceed 500 characters"));
     }
 
     [Test]
@@ -356,7 +357,7 @@ public class CreateListingViewModelTests
         _viewModel.PriceText = priceText;
         _viewModel.ValidateForm();
 
-        Assert.That(_viewModel.PriceError, Does.Contain("từ 100.000 ₫ đến 50.000.000 ₫"));
+        Assert.That(_viewModel.PriceError, Does.Contain("between 100,000 ₫ and 50,000,000 ₫"));
     }
 
     [TestCase("1500000")]
@@ -369,6 +370,7 @@ public class CreateListingViewModelTests
 
         Assert.That(_viewModel.PriceError, Is.Null);
         Assert.That(_viewModel.FormattedPricePreview, Does.Contain("1.500.000"));
+        Assert.That(_viewModel.FormattedPricePreview, Does.Contain("month"));
     }
 
     [TestCase("-1000")]
@@ -378,7 +380,7 @@ public class CreateListingViewModelTests
         _viewModel.DepositText = depositText;
         _viewModel.ValidateForm();
 
-        Assert.That(_viewModel.DepositError, Does.Contain("không được là số âm"));
+        Assert.That(_viewModel.DepositError, Does.Contain("cannot be negative"));
     }
 
     [TestCase("0")]
@@ -389,7 +391,7 @@ public class CreateListingViewModelTests
         _viewModel.ValidateForm();
 
         Assert.That(_viewModel.DepositError, Is.Null);
-        Assert.That(_viewModel.FormattedDepositPreview, Does.Contain("Không yêu cầu"));
+        Assert.That(_viewModel.FormattedDepositPreview, Does.Contain("No deposit required"));
     }
 
     [Test]
@@ -399,7 +401,7 @@ public class CreateListingViewModelTests
         _viewModel.DepositText = "6000001"; // > 3 * 2,000,000
         _viewModel.ValidateForm();
 
-        Assert.That(_viewModel.DepositError, Does.Contain("không được vượt quá 3 lần tiền thuê"));
+        Assert.That(_viewModel.DepositError, Does.Contain("cannot exceed 3 times the monthly rent"));
     }
 
     [Test]
@@ -423,7 +425,7 @@ public class CreateListingViewModelTests
 
         _viewModel.ValidateForm();
 
-        Assert.That(_viewModel.PhotosError, Does.Contain("ít nhất 3 hình ảnh"));
+        Assert.That(_viewModel.PhotosError, Does.Contain("at least 3 room photos"));
         Assert.That(_viewModel.HasMinimumPhotos, Is.False);
     }
 
@@ -452,7 +454,7 @@ public class CreateListingViewModelTests
 
         _viewModel.ValidateForm();
 
-        Assert.That(_viewModel.PhotosError, Does.Contain("vượt quá dung lượng"));
+        Assert.That(_viewModel.PhotosError, Does.Contain("exceeds the maximum allowed size"));
     }
 
     [Test]
@@ -486,7 +488,7 @@ public class CreateListingViewModelTests
         Assert.That(_viewModel.Photos.Count, Is.EqualTo(2));
         Assert.That(_viewModel.Photos[0], Is.EqualTo(secondPhoto));
         Assert.That(_viewModel.Photos[0].IsCover, Is.True);
-        Assert.That(_viewModel.PhotosError, Does.Contain("ít nhất 3 hình ảnh"));
+        Assert.That(_viewModel.PhotosError, Does.Contain("at least 3 room photos"));
     }
 
     #endregion
@@ -502,7 +504,7 @@ public class CreateListingViewModelTests
         await _viewModel.SubmitListingCommand.ExecuteAsync(null);
 
         Assert.That(_viewModel.HasError, Is.True);
-        Assert.That(_viewModel.ErrorMessage, Does.Contain("kiểm tra lại các trường"));
+        Assert.That(_viewModel.ErrorMessage, Does.Contain("fix the highlighted fields"));
         _mockCreateListingService.Verify(s => s.CreateListingAsync(It.IsAny<CreateListingRequest>(), It.IsAny<CancellationToken>()), Times.Never);
     }
 
@@ -518,7 +520,7 @@ public class CreateListingViewModelTests
         await _viewModel.SubmitListingCommand.ExecuteAsync(null);
 
         Assert.That(_viewModel.IsSuccess, Is.True);
-        Assert.That(_viewModel.SuccessMessage, Does.Contain("thành công"));
+        Assert.That(_viewModel.SuccessMessage, Does.Contain("created successfully"));
         Assert.That(_viewModel.HasError, Is.False);
         _mockCreateListingService.Verify(s => s.CreateListingAsync(It.IsAny<CreateListingRequest>(), It.IsAny<CancellationToken>()), Times.Once);
     }
@@ -674,6 +676,166 @@ public class CreateListingViewModelTests
     }
 
     [Test]
+    public async Task SubmitListing_WhenSuccess_ShowsSuccessPopupThenNavigatesBack()
+    {
+        FillValidFormData();
+        var events = new List<string>();
+
+        _mockCreateListingService
+            .Setup(s => s.CreateListingAsync(It.IsAny<CreateListingRequest>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync(CreateListingResult.Success("listing-123"));
+
+        _viewModel.ResultPopupHandler = (_, _, isSuccess) =>
+        {
+            events.Add($"popup:{isSuccess}");
+            return Task.CompletedTask;
+        };
+        _viewModel.NavigationBackHandler = () =>
+        {
+            events.Add("back");
+            return Task.CompletedTask;
+        };
+
+        await _viewModel.SubmitListingCommand.ExecuteAsync(null);
+
+        Assert.That(events, Is.EqualTo(new[] { "popup:True", "back" }));
+    }
+
+    [Test]
+    public async Task SubmitListing_WhenSuccess_HidesSubmittingOverlayBeforeShowingApprovalPopupAndNavigatesOnDismiss()
+    {
+        FillValidFormData();
+        var serviceGate = new TaskCompletionSource<CreateListingResult>(TaskCreationOptions.RunContinuationsAsynchronously);
+        var popupOpened = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var popupGate = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
+        bool? isSubmittingWhenPopupOpened = null;
+        string? popupTitle = null;
+        string? popupMessage = null;
+        var navigatedBack = false;
+
+        _mockCreateListingService
+            .Setup(s => s.CreateListingAsync(It.IsAny<CreateListingRequest>(), It.IsAny<CancellationToken>()))
+            .Returns(serviceGate.Task);
+
+        _viewModel.ResultPopupHandler = (title, message, isSuccess) =>
+        {
+            isSubmittingWhenPopupOpened = _viewModel.IsSubmitting;
+            popupTitle = title;
+            popupMessage = message;
+            Assert.That(isSuccess, Is.True);
+            popupOpened.TrySetResult();
+            return popupGate.Task;
+        };
+        _viewModel.NavigationBackHandler = () =>
+        {
+            navigatedBack = true;
+            return Task.CompletedTask;
+        };
+
+        var submitTask = _viewModel.SubmitListingCommand.ExecuteAsync(null);
+        Assert.That(_viewModel.IsSubmitting, Is.True);
+
+        serviceGate.SetResult(CreateListingResult.Success("listing-123"));
+        await popupOpened.Task.WaitAsync(TimeSpan.FromSeconds(2));
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(isSubmittingWhenPopupOpened, Is.False);
+            Assert.That(_viewModel.IsSubmitting, Is.False);
+            Assert.That(popupTitle, Is.EqualTo("Success"));
+            Assert.That(popupMessage, Does.Contain("created successfully"));
+            Assert.That(navigatedBack, Is.False);
+            Assert.That(_viewModel.CanSubmit, Is.False);
+            Assert.That(_viewModel.ShouldBlockNavigation(), Is.False);
+        });
+
+        popupGate.SetResult(true);
+        await submitTask;
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(navigatedBack, Is.True);
+            Assert.That(_viewModel.CanSubmit, Is.True);
+        });
+    }
+
+    [TestCase(false)]
+    [TestCase(true)]
+    public async Task SubmitListing_WhenServiceFailsOrThrows_HidesSubmittingOverlayBeforeShowingFailurePopup(bool throwsException)
+    {
+        FillValidFormData();
+        bool? isSubmittingWhenPopupOpened = null;
+        bool? popupIsSuccess = null;
+
+        if (throwsException)
+        {
+            _mockCreateListingService
+                .Setup(s => s.CreateListingAsync(It.IsAny<CreateListingRequest>(), It.IsAny<CancellationToken>()))
+                .ThrowsAsync(new InvalidOperationException("Boom"));
+        }
+        else
+        {
+            _mockCreateListingService
+                .Setup(s => s.CreateListingAsync(It.IsAny<CreateListingRequest>(), It.IsAny<CancellationToken>()))
+                .ReturnsAsync(CreateListingResult.Failure("Server error"));
+        }
+
+        _viewModel.ResultPopupHandler = (_, _, isSuccess) =>
+        {
+            isSubmittingWhenPopupOpened = _viewModel.IsSubmitting;
+            popupIsSuccess = isSuccess;
+            return Task.CompletedTask;
+        };
+
+        await _viewModel.SubmitListingCommand.ExecuteAsync(null);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(isSubmittingWhenPopupOpened, Is.False);
+            Assert.That(popupIsSuccess, Is.False);
+            Assert.That(_viewModel.IsSubmitting, Is.False);
+            Assert.That(_viewModel.HasError, Is.True);
+        });
+    }
+
+    [Test]
+    public async Task SubmitListing_WhenInvalidOrFailed_ShowsFailurePopupWithoutNavigatingBack()
+    {
+        var popupResults = new List<bool>();
+        var navigatedBack = false;
+
+        _viewModel.ResultPopupHandler = (_, _, isSuccess) =>
+        {
+            popupResults.Add(isSuccess);
+            return Task.CompletedTask;
+        };
+        _viewModel.NavigationBackHandler = () =>
+        {
+            navigatedBack = true;
+            return Task.CompletedTask;
+        };
+
+        await _viewModel.SubmitListingCommand.ExecuteAsync(null);
+        Assert.Multiple(() =>
+        {
+            Assert.That(popupResults, Is.EqualTo(new[] { false }));
+            Assert.That(navigatedBack, Is.False);
+        });
+
+        FillValidFormData();
+        _mockCreateListingService
+            .Setup(s => s.CreateListingAsync(It.IsAny<CreateListingRequest>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync(CreateListingResult.Failure("Upload failed"));
+
+        await _viewModel.SubmitListingCommand.ExecuteAsync(null);
+        Assert.Multiple(() =>
+        {
+            Assert.That(popupResults, Is.EqualTo(new[] { false, false }));
+            Assert.That(navigatedBack, Is.False);
+        });
+    }
+
+    [Test]
     public async Task SubmitListing_WhileInFlight_ExposesIsSubmittingForLoadingOverlayAndBlocksGoBack()
     {
         FillValidFormData();
@@ -708,6 +870,43 @@ public class CreateListingViewModelTests
             Assert.That(_viewModel.CanSubmit, Is.True);
             Assert.That(_viewModel.IsSuccess, Is.True);
         });
+    }
+
+    [Test]
+    public async Task SubmitListing_StopWaitingReleasesNavigationWhenServiceIgnoresCancellation()
+    {
+        FillValidFormData();
+        var serviceGate = new TaskCompletionSource<CreateListingResult>(TaskCreationOptions.RunContinuationsAsynchronously);
+        CancellationToken requestToken = default;
+        _mockCreateListingService
+            .Setup(service => service.CreateListingAsync(It.IsAny<CreateListingRequest>(), It.IsAny<CancellationToken>()))
+            .Returns((CreateListingRequest _, CancellationToken token) =>
+            {
+                requestToken = token;
+                return serviceGate.Task;
+            });
+
+        var submission = _viewModel.SubmitListingCommand.ExecuteAsync(null);
+        _viewModel.CancelSubmissionCommand.Execute(null);
+        try
+        {
+            await submission.WaitAsync(TimeSpan.FromSeconds(2));
+
+            Assert.Multiple(() =>
+            {
+                Assert.That(requestToken.IsCancellationRequested, Is.True);
+                Assert.That(_viewModel.IsSubmitting, Is.False);
+                Assert.That(_viewModel.ShouldBlockNavigation(), Is.False);
+                Assert.That(_viewModel.CanSubmit, Is.True);
+                Assert.That(_viewModel.HasError, Is.True);
+            });
+        }
+        finally
+        {
+            serviceGate.TrySetResult(CreateListingResult.Success("late-result"));
+        }
+
+        Assert.That(_viewModel.IsSuccess, Is.False);
     }
 
     [Test]
@@ -757,8 +956,11 @@ public class CreateListingViewModelTests
         sessionEpoch = 10L;
         Assert.That(viewModel.ShouldBlockNavigation(), Is.True);
 
-        gate.SetResult(CreateListingResult.Success("listing-nav-1"));
+        // After a non-navigating completion (failure), the back guard releases cleanly for manual Back.
+        gate.SetResult(CreateListingResult.Failure("listing-nav-1 failure"));
         await submitTask;
+        Assert.That(backHandlerCalls, Is.Zero);
+
         await viewModel.GoBackCommand.ExecuteAsync(null);
 
         Assert.Multiple(() =>

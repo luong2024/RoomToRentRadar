@@ -225,6 +225,18 @@ public sealed class GlobalExceptionHandler : IExceptionHandler
                 duplicateReportEx.Message,
                 null),
 
+            InvalidRoomModerationTransitionException moderationTransitionEx => (
+                StatusCodes.Status409Conflict,
+                "Invalid Room Moderation State",
+                moderationTransitionEx.Message,
+                null),
+
+            RoomModerationDomainException moderationDomainEx => (
+                StatusCodes.Status400BadRequest,
+                "Room Moderation Validation Error",
+                moderationDomainEx.Message,
+                null),
+
             InvalidRoomPhotoException invalidPhotoEx => (
                 StatusCodes.Status400BadRequest,
                 "Invalid Room Photo",
@@ -254,6 +266,12 @@ public sealed class GlobalExceptionHandler : IExceptionHandler
                 "Photo Storage Unavailable",
                 storageNotConfiguredEx.Message,
                 null),
+
+            ListingPublicationSyncException publicationSyncEx => (
+                StatusCodes.Status503ServiceUnavailable,
+                "Listing Publication Synchronization Pending",
+                publicationSyncEx.Message,
+                new Dictionary<string, object?> { ["listingId"] = publicationSyncEx.ListingId }),
 
             RateLimitExceededException rateLimitEx => (
                 StatusCodes.Status429TooManyRequests,

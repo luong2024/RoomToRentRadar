@@ -22,6 +22,7 @@ public static class RoomGalleryServiceCollectionExtensions
         ArgumentNullException.ThrowIfNull(environment);
 
         var isDevOrTest = environment.IsDevelopment() || environment.IsEnvironment("Testing");
+        var localMediaRoot = Path.Combine(environment.ContentRootPath, "wwwroot", "uploads", "room-media");
 
         services
             .AddOptions<PhotoStorageOptions>()
@@ -29,6 +30,12 @@ public static class RoomGalleryServiceCollectionExtensions
 
         services.AddHttpClient<CloudflareR2PhotoStorageService>();
         services.AddSingleton<InMemoryRoomPhotoStorageService>();
+        services.AddSingleton(sp =>
+        {
+            var localBaseUrl = configuration["PhotoStorage:LocalPublicBaseUrl"] ?? "http://localhost:49966";
+            return new LocalDiskRoomMediaStorageService(localMediaRoot, localBaseUrl);
+        });
+
         services.AddScoped<IRoomPhotoStorageService>(sp =>
         {
             var options = sp.GetRequiredService<IOptions<PhotoStorageOptions>>();
@@ -44,6 +51,11 @@ public static class RoomGalleryServiceCollectionExtensions
             if (storageOptions.IsInMemoryProvider() && isDevOrTest)
             {
                 return sp.GetRequiredService<InMemoryRoomPhotoStorageService>();
+            }
+
+            if (environment.IsDevelopment())
+            {
+                return sp.GetRequiredService<LocalDiskRoomMediaStorageService>();
             }
 
             return new UnconfiguredRoomPhotoStorageService(

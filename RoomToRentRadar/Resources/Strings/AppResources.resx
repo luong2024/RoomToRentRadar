@@ -176,9 +176,11 @@
   <data name="ListingSubmit_InvalidPhoto" xml:space="preserve"><value>A selected photo could not be read. Remove it and select it again.</value></data>
   <data name="ListingSubmit_LoadingTitle" xml:space="preserve"><value>Submitting listing...</value></data>
   <data name="ListingSubmit_LoadingSubtitle" xml:space="preserve"><value>Please wait while your listing and photos are uploaded.</value></data>
+  <data name="ListingSubmit_StopWaiting" xml:space="preserve"><value>Stop waiting</value></data>
   <data name="BottomNav_Explore" xml:space="preserve"><value>Explore</value></data>
   <data name="BottomNav_Favorites" xml:space="preserve"><value>Favorites</value></data>
   <data name="BottomNav_Map" xml:space="preserve"><value>Map</value></data>
+  <data name="BottomNav_ManageRoom" xml:space="preserve"><value>Manage</value></data>
   <data name="BottomNav_Account" xml:space="preserve"><value>Account</value></data>
   <data name="BottomNav_Selected" xml:space="preserve"><value>Selected</value></data>
   <data name="BottomNav_ErrorTitle" xml:space="preserve"><value>Navigation unavailable</value></data>
@@ -209,6 +211,8 @@
   <data name="Comparison_Empty" xml:space="preserve"><value>Open a room and select Add to comparison to get started.</value></data>
   <data name="Comparison_DrivingToCampus" xml:space="preserve"><value>Driving route to ICTU (car)</value></data>
   <data name="Comparison_Refresh" xml:space="preserve"><value>Refresh comparison</value></data>
+  <data name="Comparison_ShareImage" xml:space="preserve"><value>Share image</value></data>
+  <data name="Comparison_ShareImageError" xml:space="preserve"><value>Could not share the comparison image. Please try again.</value></data>
   <data name="Comparison_Room" xml:space="preserve"><value>Room</value></data>
   <data name="Comparison_Rent" xml:space="preserve"><value>Monthly rent</value></data>
   <data name="Comparison_Deposit" xml:space="preserve"><value>Deposit</value></data>
@@ -225,6 +229,10 @@
   <data name="Comparison_RemoveRoom" xml:space="preserve"><value>Remove {0} from comparison</value></data>
   <data name="Comparison_RentValue" xml:space="preserve"><value>{0:N0} ₫ / month</value></data>
   <data name="Comparison_Status" xml:space="preserve"><value>Listing status</value></data>
+  <data name="Comparison_LowestRent" xml:space="preserve"><value>Lowest rent</value></data>
+  <data name="Comparison_LowestDeposit" xml:space="preserve"><value>Lowest deposit</value></data>
+  <data name="Comparison_LargestArea" xml:space="preserve"><value>Largest area</value></data>
+  <data name="Comparison_FastestDrive" xml:space="preserve"><value>Fastest drive</value></data>
   <data name="Comparison_StaleDetails" xml:space="preserve"><value>Refresh failed. Showing last known details.</value></data>
   <data name="Comparison_Unknown" xml:space="preserve"><value>No information</value></data>
   <data name="Comparison_LoadingRoute" xml:space="preserve"><value>Calculating route…</value></data>

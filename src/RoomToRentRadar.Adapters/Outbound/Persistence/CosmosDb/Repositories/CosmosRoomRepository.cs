@@ -6,11 +6,15 @@ using RoomToRentRadar.Application.Exceptions;
 using RoomToRentRadar.Application.Ports.Outbound;
 using RoomToRentRadar.Domain.Entities;
 using RoomToRentRadar.Domain.ValueObjects;
+using ModerationStatus = RoomToRentRadar.Domain.Enums.ModerationStatus;
 
 namespace RoomToRentRadar.Adapters.Outbound.Persistence.CosmosDb.Repositories;
 
-public class CosmosRoomRepository : IRoomRepository
+public class CosmosRoomRepository : IRoomRepository, ILandlordRoomReader
 {
+    private const string PublicVisibilitySqlClause =
+        "c.status = 0 AND (NOT IS_DEFINED(c.requiresAdminApproval) OR c.requiresAdminApproval = false) AND (NOT IS_DEFINED(c.moderationStatus) OR (c.moderationStatus != 2 AND c.moderationStatus != 3)) AND (c.isVerified = true OR c.isPublished = true) AND (NOT IS_DEFINED(c.isDeleted) OR c.isDeleted = false)";
+
     private readonly Container _container;
 
     public CosmosRoomRepository(Container container)
@@ -23,8 +27,26 @@ public class CosmosRoomRepository : IRoomRepository
         ArgumentNullException.ThrowIfNull(room);
         _ = GeoLocation.FromOptional(room.Latitude, room.Longitude);
         var document = RoomDocument.FromDomain(room);
-        var response = await _container.CreateItemAsync(document, new PartitionKey(document.Id), cancellationToken: cancellationToken);
-        return response.Resource.ToDomain();
+        if (room.IsDisplayable && room.GetLocation() is not null)
+        {
+            document.PendingPublicationSyncId = Guid.NewGuid();
+        }
+
+        ItemResponse<RoomDocument> response;
+        try
+        {
+            response = await _container.CreateItemAsync(document, new PartitionKey(document.Id), cancellationToken: cancellationToken);
+        }
+        catch (CosmosException ex) when (ex.StatusCode == HttpStatusCode.Conflict)
+        {
+            throw new ConcurrencyConflictException($"A room with id '{room.Id}' already exists.", ex);
+        }
+        var created = response.Resource.ToDomain();
+        created.ConcurrencyToken = response.ETag ?? response.Resource.ETag;
+        created.PendingSyncId = response.Resource.PendingPublicationSyncId ?? document.PendingPublicationSyncId;
+        room.ConcurrencyToken = created.ConcurrencyToken;
+        room.PendingSyncId = created.PendingSyncId;
+        return created;
     }
 
     public async Task UpdateAsync(Room room, GeoLocation? locationUpdate = null, CancellationToken cancellationToken = default)
@@ -55,20 +77,47 @@ public class CosmosRoomRepository : IRoomRepository
         }
 
         document.ProjectionVersion = existing.ProjectionVersion;
-        if (room.Status == RoomStatus.Pending && !room.IsVerified &&
-            room.LandlordId is Guid landlordId && landlordId != Guid.Empty)
+        document.GalleryStateVersion = Math.Max(existing.GalleryStateVersion, room.GalleryStateVersion);
+
+        var hasCoordinates = (document.Latitude.HasValue && document.Longitude.HasValue) ||
+                             document.Location is { Coordinates.Length: >= 2 };
+        var shouldHideProjection =
+            ((room.Status == RoomStatus.Pending && !room.IsVerified && !room.IsPublished) ||
+             room.ModerationStatus is ModerationStatus.Rejected or ModerationStatus.Unpublished) &&
+            room.LandlordId is Guid landlordId && landlordId != Guid.Empty;
+
+        if (shouldHideProjection)
         {
-            // Store the visibility intent atomically with the landlord's edit or unpublish.
+            // Store the visibility-hide intent atomically with the landlord's edit or unpublish.
             document.PendingVisibilitySyncId = Guid.NewGuid();
+            document.PendingPublicationSyncId = null;
         }
+        else if (room.IsDisplayable && hasCoordinates)
+        {
+            // Store the publication sync intent atomically so Explore, Search, and Map can be reconciled on failure.
+            document.PendingPublicationSyncId = Guid.NewGuid();
+            document.PendingVisibilitySyncId = null;
+        }
+
         try
         {
-            await _container.ReplaceItemAsync(
+            var response = await _container.ReplaceItemAsync(
                 document,
                 document.Id,
                 new PartitionKey(document.Id),
                 new ItemRequestOptions { IfMatchEtag = room.ConcurrencyToken },
                 cancellationToken);
+            if (!string.IsNullOrWhiteSpace(response?.ETag))
+            {
+                room.ConcurrencyToken = response.ETag;
+            }
+            else if (!string.IsNullOrWhiteSpace(response?.Resource?.ETag))
+            {
+                room.ConcurrencyToken = response.Resource.ETag;
+            }
+
+            room.GalleryStateVersion = document.GalleryStateVersion;
+            room.PendingSyncId = document.PendingPublicationSyncId ?? document.PendingVisibilitySyncId;
         }
         catch (CosmosException ex) when (ex.StatusCode == HttpStatusCode.PreconditionFailed)
         {
@@ -278,6 +327,39 @@ public class CosmosRoomRepository : IRoomRepository
         return results;
     }
 
+    public async Task<IReadOnlyList<Room>> GetByLandlordIdAsync(Guid landlordId, CancellationToken cancellationToken = default)
+    {
+        if (landlordId == Guid.Empty)
+        {
+            return Array.Empty<Room>();
+        }
+
+        var query = new QueryDefinition(
+            "SELECT * FROM c WHERE c.landlordId = @landlordId AND (NOT IS_DEFINED(c.isDeleted) OR c.isDeleted = false)")
+            .WithParameter("@landlordId", landlordId);
+
+        var results = new List<Room>();
+        using var iterator = _container.GetItemQueryIterator<RoomDocument>(query);
+        if (iterator is null)
+        {
+            return results;
+        }
+
+        while (iterator.HasMoreResults)
+        {
+            var page = await iterator.ReadNextAsync(cancellationToken);
+            foreach (var doc in page)
+            {
+                if (!doc.IsDeleted)
+                {
+                    results.Add(doc.ToDomain());
+                }
+            }
+        }
+
+        return results;
+    }
+
     public async Task<IReadOnlyList<Room>> GetSimilarRoomsAsync(string roomId, decimal price, double area, CancellationToken cancellationToken = default)
     {
         var minPrice = price * 0.7m;
@@ -286,7 +368,7 @@ public class CosmosRoomRepository : IRoomRepository
         var maxArea = area * 1.3;
 
         var query = new QueryDefinition(
-            "SELECT TOP 5 * FROM c WHERE c.id != @roomId AND c.status = 0 AND c.isVerified = true AND (NOT IS_DEFINED(c.isDeleted) OR c.isDeleted = false) AND c.price >= @minPrice AND c.price <= @maxPrice AND c.area >= @minArea AND c.area <= @maxArea")
+            $"SELECT TOP 5 * FROM c WHERE c.id != @roomId AND {PublicVisibilitySqlClause} AND c.price >= @minPrice AND c.price <= @maxPrice AND c.area >= @minArea AND c.area <= @maxArea")
             .WithParameter("@roomId", roomId)
             .WithParameter("@minPrice", minPrice)
             .WithParameter("@maxPrice", maxPrice)
@@ -381,9 +463,7 @@ public class CosmosRoomRepository : IRoomRepository
     {
         var whereClauses = new List<string>
         {
-            "c.status = 0",
-            "c.isVerified = true",
-            "(NOT IS_DEFINED(c.isDeleted) OR c.isDeleted = false)"
+            PublicVisibilitySqlClause
         };
 
         if (!string.IsNullOrWhiteSpace(query.CampusId))

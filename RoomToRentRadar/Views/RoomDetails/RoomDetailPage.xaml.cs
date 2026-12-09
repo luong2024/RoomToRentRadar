@@ -4,6 +4,7 @@ using Microsoft.Maui.Controls.Shapes;
 using RoomToRentRadar.Models.RoomDetails;
 using RoomToRentRadar.ViewModels.RoomDetails;
 using System.ComponentModel;
+using System.Globalization;
 #if ANDROID || IOS || MACCATALYST
 using Microsoft.Maui.Controls.Maps;
 using Microsoft.Maui.Maps;
@@ -27,9 +28,13 @@ public partial class RoomDetailPage : ContentPage
         DestinationMapHost.Content = _destinationMap;
         _destinationMap.MapClicked += OnDestinationMapClicked;
         _destinationMap.Loaded += (_, _) => ShowRoomOnMap();
+#if ANDROID
+        _destinationMap.HandlerChanged += OnDestinationMapHandlerChanged;
+#endif
 #else
         DestinationMapHost.IsVisible = false;
         DestinationSearch.IsVisible = false;
+        OpenDirectionsButton.IsVisible = false;
         MapStatus.Text = RoomToRentRadar.Core.Localization.LocalizationResourceManager.Instance["RoomMap_0"];
 #endif
     }
@@ -128,12 +133,54 @@ public partial class RoomDetailPage : ContentPage
 #endif
     }
 
+    private async void OnOpenDirectionsClicked(object? sender, EventArgs e)
+    {
+#if ANDROID || IOS || MACCATALYST
+        if (BindingContext is not RoomDetailViewModel { Room: { } room } ||
+            room.Latitude is not double lat || room.Longitude is not double lon ||
+            !double.IsFinite(lat) || !double.IsFinite(lon) || lat is < -90 or > 90 || lon is < -180 or > 180 ||
+            _destinationPin?.Location is not { } destination)
+            return;
+
+        var origin = $"{lat.ToString("R", CultureInfo.InvariantCulture)},{lon.ToString("R", CultureInfo.InvariantCulture)}";
+        var target = $"{destination.Latitude.ToString("R", CultureInfo.InvariantCulture)},{destination.Longitude.ToString("R", CultureInfo.InvariantCulture)}";
+        var uri = new Uri($"https://www.google.com/maps/dir/?api=1&origin={origin}&destination={target}&travelmode=driving");
+        try
+        {
+            if (!await Launcher.Default.OpenAsync(uri))
+                await DisplayAlert("Google Maps", "Unable to open directions.", "OK");
+        }
+        catch (Exception ex)
+        {
+            System.Diagnostics.Debug.WriteLine($"Unable to open directions: {ex.Message}");
+            await DisplayAlert("Google Maps", "Unable to open directions.", "OK");
+        }
+#else
+        await Task.CompletedTask;
+#endif
+    }
+
+#if ANDROID
+    private void OnDestinationMapHandlerChanged(object? sender, EventArgs e)
+    {
+        if (_destinationMap.Handler?.PlatformView is Android.Gms.Maps.MapView mapView)
+            mapView.GetMapAsync(new DisableMapToolbarCallback());
+    }
+
+    private sealed class DisableMapToolbarCallback : Java.Lang.Object, Android.Gms.Maps.IOnMapReadyCallback
+    {
+        public void OnMapReady(Android.Gms.Maps.GoogleMap map) => map.UiSettings.MapToolbarEnabled = false;
+    }
+#endif
+
 #if ANDROID || IOS || MACCATALYST
     private void OnViewModelPropertyChanged(object? sender, PropertyChangedEventArgs e)
     {
         if (e.PropertyName == nameof(RoomDetailViewModel.Room))
         {
             _searchVersion++;
+            _destinationPin = null;
+            OpenDirectionsButton.IsEnabled = false;
             ShowRoomOnMap();
         }
     }
@@ -146,6 +193,7 @@ public partial class RoomDetailPage : ContentPage
         {
             _destinationMap.Pins.Clear();
             _destinationPin = null;
+            OpenDirectionsButton.IsEnabled = false;
             MapStatus.Text = RoomToRentRadar.Core.Localization.LocalizationResourceManager.Instance["RoomMap_5"];
             return;
         }
@@ -165,6 +213,7 @@ public partial class RoomDetailPage : ContentPage
         if (_destinationPin is not null) _destinationMap.Pins.Remove(_destinationPin);
         _destinationPin = new Pin { Label = RoomToRentRadar.Core.Localization.LocalizationResourceManager.Instance["RoomMap_7"], Location = e.Location };
         _destinationMap.Pins.Add(_destinationPin);
+        OpenDirectionsButton.IsEnabled = true;
         MapStatus.Text = RoomToRentRadar.Core.Localization.LocalizationResourceManager.Instance["RoomMap_8"];
         await vm.SelectDestinationAsync(e.Location.Latitude, e.Location.Longitude);
     }

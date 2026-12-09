@@ -138,10 +138,29 @@ public class RoomGalleryIntegrationTests
             Assert.That(photo2.Width, Is.EqualTo(2000));
         });
 
-        // 3. Reorder photos and change cover
+        // 2b. Upload a second standard photo so cover can be switched to another standard photo
+        using var upload3Req = new HttpRequestMessage(HttpMethod.Post, "/api/v1/rooms/room-gallery-001/gallery/photos")
+        {
+            Content = CreateUploadForm(standardJpeg, "bedroom.jpg", "image/jpeg", is360: false, caption: "Bedroom")
+        };
+        upload3Req.Headers.Authorization = new AuthenticationHeaderValue("Bearer", landlordToken);
+        var upload3Res = await _client.SendAsync(upload3Req);
+        Assert.That(upload3Res.StatusCode, Is.EqualTo(HttpStatusCode.Created));
+        var photo3 = await upload3Res.Content.ReadFromJsonAsync<RoomPhotoDto>();
+
+        // 3a. Selecting a 360° panorama photo as cover must be rejected (400 Bad Request)
+        using var invalidCoverReq = new HttpRequestMessage(HttpMethod.Patch, "/api/v1/rooms/room-gallery-001/gallery/reorder")
+        {
+            Content = JsonContent.Create(new ReorderRoomPhotosRequest([photo2!.Id, photo3!.Id, photo1!.Id], photo2.Id))
+        };
+        invalidCoverReq.Headers.Authorization = new AuthenticationHeaderValue("Bearer", landlordToken);
+        var invalidCoverRes = await _client.SendAsync(invalidCoverReq);
+        Assert.That(invalidCoverRes.StatusCode, Is.EqualTo(HttpStatusCode.BadRequest));
+
+        // 3b. Reorder photos and change cover to standard photo3
         using var reorderReq = new HttpRequestMessage(HttpMethod.Patch, "/api/v1/rooms/room-gallery-001/gallery/reorder")
         {
-            Content = JsonContent.Create(new ReorderRoomPhotosRequest([photo2!.Id, photo1!.Id], photo2.Id))
+            Content = JsonContent.Create(new ReorderRoomPhotosRequest([photo2.Id, photo3.Id, photo1.Id], photo3.Id))
         };
         reorderReq.Headers.Authorization = new AuthenticationHeaderValue("Bearer", landlordToken);
         var reorderRes = await _client.SendAsync(reorderReq);
@@ -150,14 +169,16 @@ public class RoomGalleryIntegrationTests
 
         Assert.Multiple(() =>
         {
-            Assert.That(reordered!.TotalCount, Is.EqualTo(2));
+            Assert.That(reordered!.TotalCount, Is.EqualTo(3));
             Assert.That(reordered.Has360Photos, Is.True);
             Assert.That(reordered.Photos[0].Id, Is.EqualTo(photo2.Id));
-            Assert.That(reordered.Photos[0].IsCover, Is.True);
+            Assert.That(reordered.Photos[0].IsCover, Is.False);
+            Assert.That(reordered.Photos[1].Id, Is.EqualTo(photo3.Id));
+            Assert.That(reordered.Photos[1].IsCover, Is.True);
         });
 
-        // 4. Delete photo2 -> photo1 becomes cover
-        using var deleteReq = new HttpRequestMessage(HttpMethod.Delete, $"/api/v1/rooms/room-gallery-001/gallery/photos/{photo2.Id}");
+        // 4. Delete standard cover photo3 -> remaining standard photo1 becomes cover (never 360° photo2)
+        using var deleteReq = new HttpRequestMessage(HttpMethod.Delete, $"/api/v1/rooms/room-gallery-001/gallery/photos/{photo3.Id}");
         deleteReq.Headers.Authorization = new AuthenticationHeaderValue("Bearer", landlordToken);
         var deleteRes = await _client.SendAsync(deleteReq);
         Assert.That(deleteRes.StatusCode, Is.EqualTo(HttpStatusCode.NoContent));
@@ -165,9 +186,9 @@ public class RoomGalleryIntegrationTests
         var finalGallery = await _client.GetFromJsonAsync<RoomGalleryResponse>("/api/v1/rooms/room-gallery-001/gallery");
         Assert.Multiple(() =>
         {
-            Assert.That(finalGallery!.TotalCount, Is.EqualTo(1));
-            Assert.That(finalGallery.Photos[0].Id, Is.EqualTo(photo1.Id));
-            Assert.That(finalGallery.Photos[0].IsCover, Is.True);
+            Assert.That(finalGallery!.TotalCount, Is.EqualTo(2));
+            Assert.That(finalGallery.Photos.Single(p => p.Id == photo1.Id).IsCover, Is.True);
+            Assert.That(finalGallery.Photos.Single(p => p.Id == photo2.Id).IsCover, Is.False);
         });
     }
 

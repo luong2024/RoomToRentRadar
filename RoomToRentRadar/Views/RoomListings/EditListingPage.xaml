@@ -1,0 +1,448 @@
+<?xml version="1.0" encoding="utf-8" ?>
+<ContentPage
+    x:Class="RoomToRentRadar.Views.RoomListings.EditListingPage"
+    xmlns="http://schemas.microsoft.com/dotnet/2021/maui"
+    xmlns:x="http://schemas.microsoft.com/winfx/2009/xaml"
+    xmlns:converters="clr-namespace:RoomToRentRadar.Shared.Converters"
+    xmlns:f="clr-namespace:Fonts"
+    xmlns:models="clr-namespace:RoomToRentRadar.Models.RoomListings"
+    xmlns:views="clr-namespace:RoomToRentRadar.Views.RoomListings"
+    xmlns:vm="clr-namespace:RoomToRentRadar.ViewModels.RoomListings"
+    x:Name="ThisEditPage"
+    Title="Edit Rental Listing"
+    x:DataType="vm:EditListingViewModel"
+    BackgroundColor="{AppThemeBinding Light={StaticResource PageBackground}, Dark={StaticResource PageBackgroundDark}}"
+    Shell.NavBarIsVisible="False">
+
+    <ContentPage.Resources>
+        <ResourceDictionary>
+            <converters:StringHasValueConverter x:Key="StringHasValueConverter" />
+        </ResourceDictionary>
+    </ContentPage.Resources>
+
+    <Grid RowDefinitions="Auto,*,Auto">
+        <!-- Top Bar & 6-Step Progress Header (matching mockup) -->
+        <VerticalStackLayout
+            Grid.Row="0"
+            Padding="{OnIdiom Phone='16,12,16,10', Tablet='24,16,24,12', Desktop='24,16,24,12'}"
+            BackgroundColor="{AppThemeBinding Light=White, Dark={StaticResource CardBackgroundDark}}"
+            Spacing="10">
+            <Grid ColumnDefinitions="40,*,40" VerticalOptions="Center">
+                <Border
+                    Grid.Column="0"
+                    HeightRequest="38"
+                    WidthRequest="38"
+                    BackgroundColor="Transparent"
+                    StrokeThickness="0"
+                    VerticalOptions="Center">
+                    <Border.Triggers>
+                        <DataTrigger TargetType="Border" Binding="{Binding CanGoBack}" Value="False">
+                            <Setter Property="Opacity" Value="0.45" />
+                        </DataTrigger>
+                    </Border.Triggers>
+                    <Border.GestureRecognizers>
+                        <TapGestureRecognizer Command="{Binding GoBackCommand}" />
+                    </Border.GestureRecognizers>
+                    <Label
+                        FontFamily="{x:Static f:FluentUI.FontFamily}"
+                        FontSize="22"
+                        HorizontalOptions="Center"
+                        VerticalOptions="Center"
+                        Text="{x:Static f:FluentUI.chevron_left_24_regular}"
+                        TextColor="{AppThemeBinding Light={StaticResource TextPrimarySlate}, Dark={StaticResource TextPrimarySlateDark}}" />
+                </Border>
+                <Label
+                    Grid.Column="1"
+                    FontAttributes="Bold"
+                    FontSize="17"
+                    HorizontalOptions="Center"
+                    VerticalOptions="Center"
+                    Text="Edit Rental Listing"
+                    TextColor="{AppThemeBinding Light={StaticResource TextPrimarySlate}, Dark={StaticResource TextPrimarySlateDark}}" />
+            </Grid>
+
+            <views:ListingStepperHeaderView BindingContext="{Binding Extended}" />
+        </VerticalStackLayout>
+
+        <!-- Main Scrollable Step Content -->
+        <ScrollView x:Name="MainScrollView" Grid.Row="1" VerticalOptions="Fill">
+            <VerticalStackLayout
+                Padding="{OnIdiom Phone='16,16,16,120', Tablet='24,20,24,120', Desktop='24,20,24,120'}"
+                HorizontalOptions="Fill"
+                MaximumWidthRequest="820"
+                Spacing="16">
+
+                <ActivityIndicator HorizontalOptions="Center" IsRunning="{Binding IsLoading}" IsVisible="{Binding IsLoading}" Color="#0F8B78" />
+
+                <!-- Status badge -->
+                <Border
+                    Padding="10,5"
+                    BackgroundColor="{AppThemeBinding Light=#E6F5F2, Dark={StaticResource SurfaceSubtleDark}}"
+                    HorizontalOptions="Start"
+                    IsVisible="{Binding CurrentStatusSummary, Converter={StaticResource StringHasValueConverter}}"
+                    StrokeShape="RoundRectangle 8"
+                    StrokeThickness="0">
+                    <Label FontAttributes="Bold" FontSize="11.5" Text="{Binding CurrentStatusSummary}" TextColor="#0F8B78" />
+                </Border>
+
+                <!-- Error Banner -->
+                <Border IsVisible="{Binding HasError}" BackgroundColor="#FEF2F2" Stroke="#FCA5A5" StrokeThickness="1" Padding="14,10" StrokeShape="RoundRectangle 12">
+                    <HorizontalStackLayout Spacing="10" VerticalOptions="Center">
+                        <Label FontFamily="{x:Static f:FluentUI.FontFamily}" FontSize="18" Text="{x:Static f:FluentUI.warning_20_regular}" TextColor="#DC2626" VerticalOptions="Center" />
+                        <Label Text="{Binding ErrorMessage}" TextColor="#DC2626" FontSize="13" LineBreakMode="WordWrap" VerticalOptions="Center" />
+                    </HorizontalStackLayout>
+                </Border>
+
+                <!-- Success Banner -->
+                <Border IsVisible="{Binding IsSuccess}" BackgroundColor="{AppThemeBinding Light={StaticResource VerifiedBadgeBg}, Dark={StaticResource VerifiedBadgeBgDark}}" Stroke="#86EFAC" StrokeThickness="1" Padding="14,10" StrokeShape="RoundRectangle 12">
+                    <Label Text="{Binding SuccessMessage}" TextColor="{AppThemeBinding Light={StaticResource VerifiedBadgeText}, Dark={StaticResource VerifiedBadgeTextDark}}" FontSize="13" LineBreakMode="WordWrap" />
+                </Border>
+
+                <!-- STEP 1: BASIC INFORMATION -->
+                <VerticalStackLayout IsVisible="{Binding Extended.IsStep1Visible}" Spacing="14">
+                    <VerticalStackLayout Spacing="3">
+                        <Label FontAttributes="Bold" FontSize="22" Text="Basic Information" TextColor="{AppThemeBinding Light={StaticResource TextPrimarySlate}, Dark={StaticResource TextPrimarySlateDark}}" />
+                        <Label FontSize="13" Text="Review and update the core details of your rental room." TextColor="{AppThemeBinding Light={StaticResource TextSecondarySlate}, Dark={StaticResource TextSecondarySlateDark}}" />
+                    </VerticalStackLayout>
+
+                    <VerticalStackLayout Spacing="5">
+                        <Label FontAttributes="Bold" FontSize="13" Text="Listing Title *" TextColor="{AppThemeBinding Light={StaticResource TextPrimarySlate}, Dark={StaticResource TextPrimarySlateDark}}" />
+                        <Border Padding="12,0" HeightRequest="48" BackgroundColor="{AppThemeBinding Light=White, Dark={StaticResource CardBackgroundDark}}" Stroke="{AppThemeBinding Light=#D1D5DB, Dark={StaticResource BorderSubtleDark}}" StrokeShape="RoundRectangle 12" StrokeThickness="1">
+                            <Grid ColumnDefinitions="Auto,*" ColumnSpacing="10">
+                                <Label FontFamily="{x:Static f:FluentUI.FontFamily}" FontSize="18" Text="{x:Static f:FluentUI.edit_24_regular}" TextColor="{AppThemeBinding Light={StaticResource TextMutedSlate}, Dark={StaticResource TextMutedSlateDark}}" VerticalOptions="Center" />
+                                <Entry Grid.Column="1" MaxLength="100" Text="{Binding Title}" Placeholder="Enter listing title" FontSize="14" TextColor="{AppThemeBinding Light={StaticResource TextPrimarySlate}, Dark={StaticResource TextPrimarySlateDark}}" VerticalTextAlignment="Center" />
+                            </Grid>
+                        </Border>
+                        <Label Text="{Binding TitleError}" IsVisible="{Binding TitleError, Converter={StaticResource StringHasValueConverter}}" TextColor="{StaticResource Error}" FontSize="12" />
+                    </VerticalStackLayout>
+
+                    <VerticalStackLayout Spacing="6">
+                        <Label FontAttributes="Bold" FontSize="13" Text="Room Type *" TextColor="{AppThemeBinding Light={StaticResource TextPrimarySlate}, Dark={StaticResource TextPrimarySlateDark}}" />
+                        <Grid ColumnDefinitions="*,*" RowDefinitions="Auto,Auto" ColumnSpacing="8" RowSpacing="8">
+                            <Border Grid.Row="0" Grid.Column="0" Padding="10,11" StrokeShape="RoundRectangle 12" StrokeThickness="1" Stroke="{AppThemeBinding Light=#D1D5DB, Dark={StaticResource BorderSubtleDark}}" BackgroundColor="{AppThemeBinding Light=White, Dark={StaticResource CardBackgroundDark}}">
+                                <Border.Triggers><DataTrigger TargetType="Border" Binding="{Binding IsBoardingRoomSelected}" Value="True"><Setter Property="BackgroundColor" Value="{AppThemeBinding Light=#C6EED3, Dark=#14532D}" /><Setter Property="Stroke" Value="#0F8B78" /></DataTrigger></Border.Triggers>
+                                <Border.GestureRecognizers><TapGestureRecognizer Command="{Binding SelectRoomTypeCommand}" CommandParameter="BoardingRoom" /></Border.GestureRecognizers>
+                                <Label Text="Boarding Room" FontAttributes="Bold" FontSize="13" HorizontalOptions="Center" TextColor="{AppThemeBinding Light={StaticResource TextPrimarySlate}, Dark={StaticResource TextPrimarySlateDark}}" />
+                            </Border>
+                            <Border Grid.Row="0" Grid.Column="1" Padding="10,11" StrokeShape="RoundRectangle 12" StrokeThickness="1" Stroke="{AppThemeBinding Light=#D1D5DB, Dark={StaticResource BorderSubtleDark}}" BackgroundColor="{AppThemeBinding Light=White, Dark={StaticResource CardBackgroundDark}}">
+                                <Border.Triggers><DataTrigger TargetType="Border" Binding="{Binding IsMiniApartmentSelected}" Value="True"><Setter Property="BackgroundColor" Value="{AppThemeBinding Light=#C6EED3, Dark=#14532D}" /><Setter Property="Stroke" Value="#0F8B78" /></DataTrigger></Border.Triggers>
+                                <Border.GestureRecognizers><TapGestureRecognizer Command="{Binding SelectRoomTypeCommand}" CommandParameter="MiniApartment" /></Border.GestureRecognizers>
+                                <Label Text="Mini Apartment" FontAttributes="Bold" FontSize="13" HorizontalOptions="Center" TextColor="{AppThemeBinding Light={StaticResource TextPrimarySlate}, Dark={StaticResource TextPrimarySlateDark}}" />
+                            </Border>
+                            <Border Grid.Row="1" Grid.Column="0" Padding="10,11" StrokeShape="RoundRectangle 12" StrokeThickness="1" Stroke="{AppThemeBinding Light=#D1D5DB, Dark={StaticResource BorderSubtleDark}}" BackgroundColor="{AppThemeBinding Light=White, Dark={StaticResource CardBackgroundDark}}">
+                                <Border.Triggers><DataTrigger TargetType="Border" Binding="{Binding IsWholeHouseSelected}" Value="True"><Setter Property="BackgroundColor" Value="{AppThemeBinding Light=#C6EED3, Dark=#14532D}" /><Setter Property="Stroke" Value="#0F8B78" /></DataTrigger></Border.Triggers>
+                                <Border.GestureRecognizers><TapGestureRecognizer Command="{Binding SelectRoomTypeCommand}" CommandParameter="WholeHouse" /></Border.GestureRecognizers>
+                                <Label Text="Whole House" FontAttributes="Bold" FontSize="13" HorizontalOptions="Center" TextColor="{AppThemeBinding Light={StaticResource TextPrimarySlate}, Dark={StaticResource TextPrimarySlateDark}}" />
+                            </Border>
+                            <Border Grid.Row="1" Grid.Column="1" Padding="10,11" StrokeShape="RoundRectangle 12" StrokeThickness="1" Stroke="{AppThemeBinding Light=#D1D5DB, Dark={StaticResource BorderSubtleDark}}" BackgroundColor="{AppThemeBinding Light=White, Dark={StaticResource CardBackgroundDark}}">
+                                <Border.Triggers><DataTrigger TargetType="Border" Binding="{Binding IsDormitorySelected}" Value="True"><Setter Property="BackgroundColor" Value="{AppThemeBinding Light=#C6EED3, Dark=#14532D}" /><Setter Property="Stroke" Value="#0F8B78" /></DataTrigger></Border.Triggers>
+                                <Border.GestureRecognizers><TapGestureRecognizer Command="{Binding SelectRoomTypeCommand}" CommandParameter="Dormitory" /></Border.GestureRecognizers>
+                                <Label Text="Dormitory" FontAttributes="Bold" FontSize="13" HorizontalOptions="Center" TextColor="{AppThemeBinding Light={StaticResource TextPrimarySlate}, Dark={StaticResource TextPrimarySlateDark}}" />
+                            </Border>
+                        </Grid>
+                        <Label Text="{Binding RoomTypeError}" IsVisible="{Binding RoomTypeError, Converter={StaticResource StringHasValueConverter}}" TextColor="{StaticResource Error}" FontSize="12" />
+                    </VerticalStackLayout>
+
+                    <Grid ColumnDefinitions="*,*" ColumnSpacing="12">
+                        <VerticalStackLayout Grid.Column="0" Spacing="5">
+                            <Label FontAttributes="Bold" FontSize="13" Text="Area (mÂ²) *" TextColor="{AppThemeBinding Light={StaticResource TextPrimarySlate}, Dark={StaticResource TextPrimarySlateDark}}" />
+                            <Border Padding="12,0" HeightRequest="48" BackgroundColor="{AppThemeBinding Light=White, Dark={StaticResource CardBackgroundDark}}" Stroke="{AppThemeBinding Light=#D1D5DB, Dark={StaticResource BorderSubtleDark}}" StrokeShape="RoundRectangle 12" StrokeThickness="1">
+                                <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="6">
+                                    <Label FontFamily="{x:Static f:FluentUI.FontFamily}" FontSize="17" Text="{x:Static f:FluentUI.ruler_24_regular}" TextColor="{AppThemeBinding Light={StaticResource TextMutedSlate}, Dark={StaticResource TextMutedSlateDark}}" VerticalOptions="Center" />
+                                    <Entry Grid.Column="1" Keyboard="Numeric" Placeholder="25" Text="{Binding AreaText}" FontSize="14" TextColor="{AppThemeBinding Light={StaticResource TextPrimarySlate}, Dark={StaticResource TextPrimarySlateDark}}" VerticalTextAlignment="Center" />
+                                    <Label Grid.Column="2" Text="mÂ²" FontSize="12.5" TextColor="{AppThemeBinding Light={StaticResource TextMutedSlate}, Dark={StaticResource TextMutedSlateDark}}" VerticalOptions="Center" />
+                                </Grid>
+                            </Border>
+                            <Label Text="{Binding AreaError}" IsVisible="{Binding AreaError, Converter={StaticResource StringHasValueConverter}}" TextColor="{StaticResource Error}" FontSize="11.5" />
+                        </VerticalStackLayout>
+
+                        <VerticalStackLayout Grid.Column="1" Spacing="5">
+                            <Label FontAttributes="Bold" FontSize="13" Text="Available Rooms" TextColor="{AppThemeBinding Light={StaticResource TextPrimarySlate}, Dark={StaticResource TextPrimarySlateDark}}" />
+                            <Border Padding="12,0" HeightRequest="48" BackgroundColor="{AppThemeBinding Light=White, Dark={StaticResource CardBackgroundDark}}" Stroke="{AppThemeBinding Light=#D1D5DB, Dark={StaticResource BorderSubtleDark}}" StrokeShape="RoundRectangle 12" StrokeThickness="1">
+                                <Grid ColumnDefinitions="Auto,*" ColumnSpacing="6">
+                                    <Label FontFamily="{x:Static f:FluentUI.FontFamily}" FontSize="17" Text="{x:Static f:FluentUI.bed_24_regular}" TextColor="{AppThemeBinding Light={StaticResource TextMutedSlate}, Dark={StaticResource TextMutedSlateDark}}" VerticalOptions="Center" />
+                                    <Entry Grid.Column="1" Keyboard="Numeric" Placeholder="e.g. 3 (0 = full)" Text="{Binding Extended.AvailableRoomCountText}" FontSize="14" TextColor="{AppThemeBinding Light={StaticResource TextPrimarySlate}, Dark={StaticResource TextPrimarySlateDark}}" VerticalTextAlignment="Center" />
+                                </Grid>
+                            </Border>
+                            <Label Text="{Binding Extended.AvailableRoomCountError}" IsVisible="{Binding Extended.AvailableRoomCountError, Converter={StaticResource StringHasValueConverter}}" TextColor="{StaticResource Error}" FontSize="11.5" />
+                        </VerticalStackLayout>
+                    </Grid>
+
+                    <VerticalStackLayout Spacing="5">
+                        <Label FontAttributes="Bold" FontSize="13" Text="Max Occupants" TextColor="{AppThemeBinding Light={StaticResource TextPrimarySlate}, Dark={StaticResource TextPrimarySlateDark}}" />
+                        <Border Padding="12,0" HeightRequest="48" BackgroundColor="{AppThemeBinding Light=White, Dark={StaticResource CardBackgroundDark}}" Stroke="{AppThemeBinding Light=#D1D5DB, Dark={StaticResource BorderSubtleDark}}" StrokeShape="RoundRectangle 12" StrokeThickness="1">
+                            <Grid ColumnDefinitions="Auto,*" ColumnSpacing="10">
+                                <Label FontFamily="{x:Static f:FluentUI.FontFamily}" FontSize="18" Text="{x:Static f:FluentUI.people_24_regular}" TextColor="{AppThemeBinding Light={StaticResource TextMutedSlate}, Dark={StaticResource TextMutedSlateDark}}" VerticalOptions="Center" />
+                                <Entry Grid.Column="1" Keyboard="Numeric" Placeholder="e.g. 2" Text="{Binding Extended.MaxOccupantsText}" FontSize="14" TextColor="{AppThemeBinding Light={StaticResource TextPrimarySlate}, Dark={StaticResource TextPrimarySlateDark}}" VerticalTextAlignment="Center" />
+                            </Grid>
+                        </Border>
+                        <Label Text="{Binding Extended.MaxOccupantsError}" IsVisible="{Binding Extended.MaxOccupantsError, Converter={StaticResource StringHasValueConverter}}" TextColor="{StaticResource Error}" FontSize="11.5" />
+                    </VerticalStackLayout>
+
+                    <!-- Direct Calendar Available From Date -->
+                    <VerticalStackLayout Spacing="6">
+                        <Label FontAttributes="Bold" FontSize="13" Text="Available From" TextColor="{AppThemeBinding Light={StaticResource TextPrimarySlate}, Dark={StaticResource TextPrimarySlateDark}}" />
+                        <Border Padding="12,0" HeightRequest="48" BackgroundColor="{AppThemeBinding Light=White, Dark={StaticResource CardBackgroundDark}}" Stroke="{AppThemeBinding Light=#D1D5DB, Dark={StaticResource BorderSubtleDark}}" StrokeShape="RoundRectangle 12" StrokeThickness="1">
+                            <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="10" VerticalOptions="Center">
+                                <Grid.GestureRecognizers>
+                                    <TapGestureRecognizer Tapped="OnOpenAvailableFromPickerTapped" />
+                                </Grid.GestureRecognizers>
+                                <DatePicker
+                                    x:Name="AvailableFromDatePicker"
+                                    Grid.Column="1"
+                                    Date="{Binding Extended.AvailableFromDate}"
+                                    DateSelected="OnAvailableFromDateSelected"
+                                    Format="yyyy-MM-dd"
+                                    Opacity="0.01"
+                                    HeightRequest="44"
+                                    HorizontalOptions="Fill" />
+                                <Label
+                                    Grid.Column="0"
+                                    FontFamily="{x:Static f:FluentUI.FontFamily}"
+                                    FontSize="18"
+                                    Text="{x:Static f:FluentUI.calendar_ltr_24_regular}"
+                                    TextColor="#0F8B78"
+                                    VerticalOptions="Center" />
+                                <Label
+                                    Grid.Column="1"
+                                    FontSize="14"
+                                    InputTransparent="True"
+                                    Text="{Binding Extended.AvailableFromDisplayText}"
+                                    TextColor="{AppThemeBinding Light={StaticResource TextPrimarySlate}, Dark={StaticResource TextPrimarySlateDark}}"
+                                    VerticalOptions="Center" />
+                                <Button
+                                    Grid.Column="2"
+                                    Padding="10,0"
+                                    HeightRequest="30"
+                                    CornerRadius="8"
+                                    FontSize="12"
+                                    Text="Clear"
+                                    IsVisible="{Binding Extended.HasAvailableFrom}"
+                                    Command="{Binding Extended.ClearAvailableFromCommand}"
+                                    BackgroundColor="{AppThemeBinding Light=#F3F4F6, Dark={StaticResource SurfaceSubtleDark}}"
+                                    TextColor="{AppThemeBinding Light={StaticResource TextSecondarySlate}, Dark={StaticResource TextSecondarySlateDark}}" />
+                            </Grid>
+                        </Border>
+                        <Label Text="{Binding Extended.AvailableFromError}" IsVisible="{Binding Extended.AvailableFromError, Converter={StaticResource StringHasValueConverter}}" TextColor="{StaticResource Error}" FontSize="11.5" />
+                    </VerticalStackLayout>
+
+                    <VerticalStackLayout Spacing="5">
+                        <Grid ColumnDefinitions="*,Auto">
+                            <Label FontAttributes="Bold" FontSize="13" Text="Short Description" TextColor="{AppThemeBinding Light={StaticResource TextPrimarySlate}, Dark={StaticResource TextPrimarySlateDark}}" />
+                            <Label Grid.Column="1" FontSize="11.5" Text="{Binding DescriptionCharacterCountText}" TextColor="{AppThemeBinding Light={StaticResource TextMutedSlate}, Dark={StaticResource TextMutedSlateDark}}" />
+                        </Grid>
+                        <Border Padding="12" BackgroundColor="{AppThemeBinding Light=White, Dark={StaticResource CardBackgroundDark}}" Stroke="{AppThemeBinding Light=#D1D5DB, Dark={StaticResource BorderSubtleDark}}" StrokeShape="RoundRectangle 12" StrokeThickness="1">
+                            <Editor AutoSize="Disabled" FontSize="14" HeightRequest="100" Placeholder="Describe highlights, nearby campus, sunlight, quietness..." Text="{Binding Description}" TextColor="{AppThemeBinding Light={StaticResource TextPrimarySlate}, Dark={StaticResource TextPrimarySlateDark}}" />
+                        </Border>
+                        <Label Text="{Binding DescriptionError}" IsVisible="{Binding DescriptionError, Converter={StaticResource StringHasValueConverter}}" TextColor="{StaticResource Error}" FontSize="12" />
+                    </VerticalStackLayout>
+                </VerticalStackLayout>
+
+                <!-- STEP 2 BASE: RENT & DEPOSIT (auto-formatted 2.000.000 inside Entry) -->
+                <VerticalStackLayout IsVisible="{Binding Extended.IsStep2Visible}" Spacing="14">
+                    <VerticalStackLayout Spacing="3">
+                        <Label FontAttributes="Bold" FontSize="22" Text="Pricing &amp; Location" TextColor="{AppThemeBinding Light={StaticResource TextPrimarySlate}, Dark={StaticResource TextPrimarySlateDark}}" />
+                        <Label FontSize="13" Text="Update monthly rent, deposit, utility fees, and room location." TextColor="{AppThemeBinding Light={StaticResource TextSecondarySlate}, Dark={StaticResource TextSecondarySlateDark}}" />
+                    </VerticalStackLayout>
+
+                    <VerticalStackLayout Spacing="5">
+                        <Label Text="Monthly Rent * (VND)" FontSize="13" FontAttributes="Bold" TextColor="{AppThemeBinding Light={StaticResource TextPrimarySlate}, Dark={StaticResource TextPrimarySlateDark}}" />
+                        <Border Padding="12,0" HeightRequest="48" BackgroundColor="{AppThemeBinding Light=White, Dark={StaticResource CardBackgroundDark}}" Stroke="{AppThemeBinding Light=#D1D5DB, Dark={StaticResource BorderSubtleDark}}" StrokeShape="RoundRectangle 12" StrokeThickness="1">
+                            <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
+                                <Entry Keyboard="Telephone" Placeholder="e.g. 2.500.000" Text="{Binding PriceText}" FontSize="14" TextColor="{AppThemeBinding Light={StaticResource TextPrimarySlate}, Dark={StaticResource TextPrimarySlateDark}}">
+                                    <Entry.Behaviors>
+                                        <views:VndCurrencyEntryBehavior />
+                                    </Entry.Behaviors>
+                                </Entry>
+                                <Label Grid.Column="1" Text="â‚«/mo" FontSize="13" TextColor="{AppThemeBinding Light={StaticResource TextMutedSlate}, Dark={StaticResource TextMutedSlateDark}}" VerticalOptions="Center" />
+                            </Grid>
+                        </Border>
+                        <Label Text="{Binding PriceError}" IsVisible="{Binding PriceError, Converter={StaticResource StringHasValueConverter}}" TextColor="{StaticResource Error}" FontSize="12" />
+                    </VerticalStackLayout>
+
+                    <VerticalStackLayout Spacing="5">
+                        <Label Text="Deposit * (VND, enter 0 if none)" FontSize="13" FontAttributes="Bold" TextColor="{AppThemeBinding Light={StaticResource TextPrimarySlate}, Dark={StaticResource TextPrimarySlateDark}}" />
+                        <Border Padding="12,0" HeightRequest="48" BackgroundColor="{AppThemeBinding Light=White, Dark={StaticResource CardBackgroundDark}}" Stroke="{AppThemeBinding Light=#D1D5DB, Dark={StaticResource BorderSubtleDark}}" StrokeShape="RoundRectangle 12" StrokeThickness="1">
+                            <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
+                                <Entry Keyboard="Telephone" Placeholder="e.g. 1.000.000 or 0" Text="{Binding DepositText}" FontSize="14" TextColor="{AppThemeBinding Light={StaticResource TextPrimarySlate}, Dark={StaticResource TextPrimarySlateDark}}">
+                                    <Entry.Behaviors>
+                                        <views:VndCurrencyEntryBehavior />
+                                    </Entry.Behaviors>
+                                </Entry>
+                                <Label Grid.Column="1" Text="â‚«" FontSize="13" TextColor="{AppThemeBinding Light={StaticResource TextMutedSlate}, Dark={StaticResource TextMutedSlateDark}}" VerticalOptions="Center" />
+                            </Grid>
+                        </Border>
+                        <Label Text="{Binding DepositError}" IsVisible="{Binding DepositError, Converter={StaticResource StringHasValueConverter}}" TextColor="{StaticResource Error}" FontSize="12" />
+                    </VerticalStackLayout>
+                </VerticalStackLayout>
+
+                <!-- SHARED STEP SECTIONS (Step 2 Utility Fees & Location, Step 3 Amenities & Facilities, Step 4 Contact & Rules) -->
+                <views:ListingExtendedFieldsView BindingContext="{Binding Extended}" />
+
+                <!-- STEP 2 MAP PIN & DISPLAY ADDRESS -->
+                <VerticalStackLayout IsVisible="{Binding Extended.IsStep2Visible}" Spacing="12">
+                    <VerticalStackLayout Spacing="5">
+                        <Label FontAttributes="Bold" FontSize="13" Text="Full Display Address *" TextColor="{AppThemeBinding Light={StaticResource TextPrimarySlate}, Dark={StaticResource TextPrimarySlateDark}}" />
+                        <Border Padding="12,0" HeightRequest="48" BackgroundColor="{AppThemeBinding Light=White, Dark={StaticResource CardBackgroundDark}}" Stroke="{AppThemeBinding Light=#D1D5DB, Dark={StaticResource BorderSubtleDark}}" StrokeShape="RoundRectangle 12" StrokeThickness="1">
+                            <Entry MaxLength="500" IsReadOnly="{Binding Extended.IsStructuredAddressComplete}" Text="{Binding Address}" Placeholder="Auto-composed from Province/Ward/Street or legacy address" FontSize="14" TextColor="{AppThemeBinding Light={StaticResource TextPrimarySlate}, Dark={StaticResource TextPrimarySlateDark}}" />
+                        </Border>
+                        <Label Text="{Binding AddressError}" IsVisible="{Binding AddressError, Converter={StaticResource StringHasValueConverter}}" TextColor="{StaticResource Error}" FontSize="12" />
+                    </VerticalStackLayout>
+
+                    <Border Padding="12" BackgroundColor="{AppThemeBinding Light=White, Dark={StaticResource CardBackgroundDark}}" Stroke="{AppThemeBinding Light=#D1D5DB, Dark={StaticResource BorderSubtleDark}}" StrokeShape="RoundRectangle 12" StrokeThickness="1">
+                        <VerticalStackLayout Spacing="8">
+                            <Grid ColumnDefinitions="*,Auto" ColumnSpacing="10">
+                                <Label Grid.Column="0" FontSize="13" Text="{Binding LocationSummary}" TextColor="{AppThemeBinding Light={StaticResource TextSecondarySlate}, Dark={StaticResource TextSecondarySlateDark}}" VerticalOptions="Center" />
+                                <Button Grid.Column="1" Padding="14,0" HeightRequest="38" CornerRadius="10" FontSize="12.5" FontAttributes="Bold" Text="Update Pin" Command="{Binding OpenLocationPickerCommand}" BackgroundColor="{AppThemeBinding Light=#E6F5F2, Dark={StaticResource SurfaceSubtleDark}}" TextColor="#0F8B78" />
+                            </Grid>
+                            <Label FontSize="12" IsVisible="{Binding HasLocationNavigationError}" Text="Could not open the map location picker." TextColor="{StaticResource Error}" />
+                            <Label FontSize="12" IsVisible="{Binding HasLocationSubmissionError}" Text="The coordinates were rejected. Open the map picker to choose a valid location." TextColor="{StaticResource Error}" />
+                        </VerticalStackLayout>
+                    </Border>
+                </VerticalStackLayout>
+
+                <!-- STEP 4 PHOTOS SECTION -->
+                <Border
+                    IsVisible="{Binding Extended.IsStep4Visible}"
+                    Padding="14"
+                    BackgroundColor="{AppThemeBinding Light=White, Dark={StaticResource CardBackgroundDark}}"
+                    Stroke="{AppThemeBinding Light=#E5E7EB, Dark={StaticResource BorderSubtleDark}}"
+                    StrokeShape="RoundRectangle 14"
+                    StrokeThickness="1">
+                    <VerticalStackLayout Spacing="12">
+                        <Grid ColumnDefinitions="*,Auto" VerticalOptions="Center">
+                            <Label FontAttributes="Bold" FontSize="15" Text="Room Photos *" TextColor="{AppThemeBinding Light={StaticResource TextPrimarySlate}, Dark={StaticResource TextPrimarySlateDark}}" VerticalOptions="Center" />
+                            <Label Grid.Column="1" Text="{Binding PhotosCountText}" FontSize="12" FontAttributes="Bold" TextColor="#0F8B78" VerticalOptions="Center" />
+                        </Grid>
+
+                        <Border Padding="14,16" BackgroundColor="{AppThemeBinding Light=#F0FDF4, Dark={StaticResource SurfaceSubtleDark}}" Stroke="#0F8B78" StrokeDashArray="4,4" StrokeShape="RoundRectangle 12" StrokeThickness="1.5">
+                            <Border.GestureRecognizers><TapGestureRecognizer Command="{Binding PickPhotosCommand}" /></Border.GestureRecognizers>
+                            <Label FontAttributes="Bold" FontSize="13.5" HorizontalOptions="Center" Text="+ Add Photos (JPG/PNG, max 10 MB)" TextColor="#0F8B78" />
+                        </Border>
+
+                        <FlexLayout BindableLayout.ItemsSource="{Binding Photos}" JustifyContent="Start" Wrap="Wrap">
+                            <BindableLayout.ItemTemplate>
+                                <DataTemplate x:DataType="models:EditListingPhotoItem">
+                                    <Border Margin="0,0,10,10" HeightRequest="96" WidthRequest="96" Stroke="{AppThemeBinding Light=#D1D5DB, Dark={StaticResource BorderSubtleDark}}" StrokeShape="RoundRectangle 12" StrokeThickness="1">
+                                        <Grid>
+                                            <Image Aspect="AspectFill" Source="{Binding DisplaySource}" />
+                                            <Border Margin="4" Padding="6,2" BackgroundColor="#0F8B78" HorizontalOptions="Start" IsVisible="{Binding IsCover}" StrokeShape="RoundRectangle 6" StrokeThickness="0" VerticalOptions="Start">
+                                                <Label FontAttributes="Bold" FontSize="10" Text="Cover" TextColor="White" />
+                                            </Border>
+                                            <Border Margin="4" BackgroundColor="#EF4444" HeightRequest="24" WidthRequest="24" HorizontalOptions="End" VerticalOptions="Start" StrokeShape="RoundRectangle 12" StrokeThickness="0">
+                                                <Border.GestureRecognizers>
+                                                    <TapGestureRecognizer Command="{Binding Source={x:Reference ThisEditPage}, Path=BindingContext.RemovePhotoCommand}" CommandParameter="{Binding .}" />
+                                                </Border.GestureRecognizers>
+                                                <Label Text="×" FontSize="15" FontAttributes="Bold" TextColor="White" HorizontalOptions="Center" VerticalOptions="Center" />
+                                            </Border>
+                                            <Border Padding="4,2" BackgroundColor="#AA0F172A" HorizontalOptions="Fill" StrokeThickness="0" VerticalOptions="End">
+                                                <Label FontSize="9.5" HorizontalOptions="Center" Text="{Binding DisplayBadgeText}" TextColor="White" />
+                                            </Border>
+                                        </Grid>
+                                    </Border>
+                                </DataTemplate>
+                            </BindableLayout.ItemTemplate>
+                        </FlexLayout>
+
+                        <Label Text="{Binding PhotosError}" IsVisible="{Binding PhotosError, Converter={StaticResource StringHasValueConverter}}" TextColor="{StaticResource Error}" FontSize="12" />
+
+                        <BoxView HeightRequest="1" Color="{AppThemeBinding Light=#E5E7EB, Dark={StaticResource BorderSubtleDark}}" />
+
+                        <!-- 360 Panorama Photos (Optional, T03.2) -->
+                        <Grid ColumnDefinitions="*,Auto" VerticalOptions="Center">
+                            <Label FontAttributes="Bold" FontSize="14.5" Text="360° Panorama Photos (Optional)" TextColor="{AppThemeBinding Light={StaticResource TextPrimarySlate}, Dark={StaticResource TextPrimarySlateDark}}" VerticalOptions="Center" />
+                            <Label Grid.Column="1" Text="{Binding PanoramaPhotosCountText}" FontSize="12" FontAttributes="Bold" TextColor="#0F8B78" VerticalOptions="Center" />
+                        </Grid>
+
+                        <Border Padding="12,12" BackgroundColor="{AppThemeBinding Light=#EFF6FF, Dark=#172554}" Stroke="{AppThemeBinding Light=#93C5FD, Dark=#1D4ED8}" StrokeShape="RoundRectangle 12" StrokeThickness="1">
+                            <Border.GestureRecognizers><TapGestureRecognizer Command="{Binding PickPanoramaPhotosCommand}" /></Border.GestureRecognizers>
+                            <Label FontAttributes="Bold" FontSize="13" HorizontalOptions="Center" Text="+ Add 360° Panorama Photos" TextColor="{AppThemeBinding Light={StaticResource PrimaryBrand}, Dark={StaticResource PrimaryBrandDark}}" />
+                        </Border>
+
+                        <FlexLayout BindableLayout.ItemsSource="{Binding PanoramaPhotos}" JustifyContent="Start" Wrap="Wrap">
+                            <BindableLayout.ItemTemplate>
+                                <DataTemplate x:DataType="models:EditListingPhotoItem">
+                                    <Border Margin="0,0,10,10" HeightRequest="96" WidthRequest="96" Stroke="#3B82F6" StrokeShape="RoundRectangle 12" StrokeThickness="1.5">
+                                        <Grid>
+                                            <Image Aspect="AspectFill" Source="{Binding DisplaySource}" />
+                                            <Border Margin="4" Padding="6,2" BackgroundColor="#1D4ED8" HorizontalOptions="Start" StrokeShape="RoundRectangle 6" StrokeThickness="0" VerticalOptions="Start">
+                                                <Label FontAttributes="Bold" FontSize="10" Text="360°" TextColor="White" />
+                                            </Border>
+                                            <Border Margin="4" BackgroundColor="#EF4444" HeightRequest="24" WidthRequest="24" HorizontalOptions="End" VerticalOptions="Start" StrokeShape="RoundRectangle 12" StrokeThickness="0">
+                                                <Border.GestureRecognizers>
+                                                    <TapGestureRecognizer Command="{Binding Source={x:Reference ThisEditPage}, Path=BindingContext.RemovePanoramaPhotoCommand}" CommandParameter="{Binding .}" />
+                                                </Border.GestureRecognizers>
+                                                <Label Text="×" FontSize="15" FontAttributes="Bold" TextColor="White" HorizontalOptions="Center" VerticalOptions="Center" />
+                                            </Border>
+                                            <Border Padding="4,2" BackgroundColor="#AA0F172A" HorizontalOptions="Fill" StrokeThickness="0" VerticalOptions="End">
+                                                <Label FontSize="9.5" HorizontalOptions="Center" Text="{Binding DisplayBadgeText}" TextColor="White" />
+                                            </Border>
+                                        </Grid>
+                                    </Border>
+                                </DataTemplate>
+                            </BindableLayout.ItemTemplate>
+                        </FlexLayout>
+
+                        <Label Text="{Binding PanoramaPhotosError}" IsVisible="{Binding PanoramaPhotosError, Converter={StaticResource StringHasValueConverter}}" TextColor="{StaticResource Error}" FontSize="12" />
+                    </VerticalStackLayout>
+                </Border>
+
+            </VerticalStackLayout>
+        </ScrollView>
+
+        <!-- Bottom Sticky Teal Action Bar -->
+        <Border
+            Grid.Row="2"
+            Padding="{OnIdiom Phone='16,12', Tablet='24,14', Desktop='24,14'}"
+            BackgroundColor="{AppThemeBinding Light=White, Dark={StaticResource CardBackgroundDark}}"
+            Stroke="{AppThemeBinding Light=#E5E7EB, Dark={StaticResource BorderSubtleDark}}"
+            StrokeThickness="1">
+            <Grid ColumnDefinitions="Auto,*" ColumnSpacing="10" HorizontalOptions="Fill" MaximumWidthRequest="820">
+                <Button
+                    Grid.Column="0"
+                    IsVisible="{Binding Extended.CanGoPrevious}"
+                    Text="Back"
+                    Command="{Binding Extended.PreviousStepCommand}"
+                    BackgroundColor="{AppThemeBinding Light=#F3F4F6, Dark={StaticResource SurfaceSubtleDark}}"
+                    TextColor="{AppThemeBinding Light={StaticResource TextPrimarySlate}, Dark={StaticResource TextPrimarySlateDark}}"
+                    FontAttributes="Bold"
+                    FontSize="14"
+                    HeightRequest="48"
+                    Padding="20,0"
+                    CornerRadius="12" />
+
+                <Button
+                    Grid.Column="1"
+                    IsVisible="{Binding Extended.IsNotLastStep}"
+                    Text="Continue"
+                    Command="{Binding Extended.NextStepCommand}"
+                    BackgroundColor="#0F8B78"
+                    TextColor="White"
+                    FontAttributes="Bold"
+                    FontSize="15"
+                    HeightRequest="48"
+                    CornerRadius="12" />
+
+                <Button
+                    Grid.Column="1"
+                    IsVisible="{Binding Extended.IsLastStep}"
+                    Text="Save Changes"
+                    Command="{Binding SaveListingCommand}"
+                    IsEnabled="{Binding CanSubmit}"
+                    BackgroundColor="#0F8B78"
+                    TextColor="White"
+                    FontAttributes="Bold"
+                    FontSize="15"
+                    HeightRequest="48"
+                    CornerRadius="12">
+                    <Button.Triggers>
+                        <DataTrigger TargetType="Button" Binding="{Binding IsSubmitting}" Value="True">
+                            <Setter Property="Text" Value="Saving..." />
+                            <Setter Property="Opacity" Value="0.7" />
+                        </DataTrigger>
+                    </Button.Triggers>
+                </Button>
+            </Grid>
+        </Border>
+    </Grid>
+</ContentPage>

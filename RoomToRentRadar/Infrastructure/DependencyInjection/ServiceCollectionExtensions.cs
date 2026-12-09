@@ -1,3 +1,4 @@
+using Microsoft.Maui.ApplicationModel.DataTransfer;
 using RoomToRentRadar.Core.Interfaces;
 using RoomToRentRadar.ViewModels.Authentication;
 using RoomToRentRadar.Views.Authentication;
@@ -61,6 +62,7 @@ public static class ServiceCollectionExtensions
         });
         services.AddSingleton<IApiClient>(sp => sp.GetRequiredService<ApiClient>());
         services.AddSingleton<IDeleteApiClient>(sp => sp.GetRequiredService<ApiClient>());
+        services.AddSingleton<IMultipartPutApiClient>(sp => sp.GetRequiredService<ApiClient>());
 
         // Route guard service
         services.AddSingleton<IRouteGuardService, RouteGuardService>();
@@ -72,11 +74,24 @@ public static class ServiceCollectionExtensions
         services.AddSingleton<IRoomDetailService, RoomDetailService>();
         services.AddSingleton<IRoomGalleryService, RoomGalleryService>();
         services.AddSingleton<IPanoramaViewerHtmlBuilder, PanoramaViewerHtmlBuilder>();
+        services.AddSingleton<IRoomMediaFilePicker, MauiRoomMediaFilePicker>();
+        services.AddSingleton<IRoomMediaManagementService>(sp =>
+        {
+            var handler = sp.GetRequiredService<AuthenticationHeaderHandler>();
+            var httpClient = new HttpClient(handler)
+            {
+                BaseAddress = ApiConfiguration.GetBaseAddress(),
+                Timeout = ApiClient.DefaultMultipartTimeout
+            };
+            return new RoomMediaManagementService(httpClient, sp.GetRequiredService<IRoomGalleryService>());
+        });
         services.AddSingleton<RoomComparisonSelection>();
         services.AddSingleton<IRoomSecurityInfoProvider, AmenityRoomSecurityInfoProvider>();
         services.AddSingleton<IListingReportService, ListingReportService>();
         services.AddSingleton<ITravelTimeService, TravelTimeService>();
         services.AddSingleton<IMediaPickerService, MediaPickerService>();
+        services.AddSingleton<IAdministrativeDivisionService, VietnamAdministrativeDivisionService>();
+        services.AddSingleton<IAddressGeocodingService, MauiAddressGeocodingService>();
         return services;
     }
 
@@ -116,6 +131,11 @@ public static class ServiceCollectionExtensions
         services.AddTransient<PhotoGalleryViewerPage>();
         services.AddTransient<Panorama360ViewerViewModel>();
         services.AddTransient<Panorama360ViewerPage>();
+        services.AddTransient<ManageRoomMediaViewModel>();
+        services.AddTransient<ManageRoomMediaPage>();
+        services.AddSingleton<IShare>(_ => Share.Default);
+        services.AddSingleton<IFileSystem>(_ => FileSystem.Current);
+        services.AddTransient<RoomComparisonImageShare>();
         services.AddTransient<RoomComparisonViewModel>();
         services.AddTransient<RoomComparisonPage>();
         services.AddSingleton(_ => new SavedMapAreaStore(
@@ -126,6 +146,11 @@ public static class ServiceCollectionExtensions
         services.AddTransient<ICreateListingService, CreateListingService>();
         services.AddTransient<CreateListingViewModel>();
         services.AddTransient<CreateListingPage>();
+        services.AddTransient<ILandlordListingManagementService, LandlordListingManagementService>();
+        services.AddTransient<MyListingsViewModel>();
+        services.AddTransient<MyListingsPage>();
+        services.AddTransient<EditListingViewModel>();
+        services.AddTransient<EditListingPage>();
         services.AddTransient<ListingLocationPickerViewModel>();
         services.AddTransient<ListingLocationPickerPage>();
         return services;

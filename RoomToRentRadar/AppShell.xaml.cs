@@ -41,9 +41,13 @@ namespace RoomToRentRadar
             Routing.RegisterRoute(AppRoutes.RoomDetail, typeof(RoomToRentRadar.Views.RoomDetails.RoomDetailPage));
             Routing.RegisterRoute(AppRoutes.PhotoViewer, typeof(RoomToRentRadar.Views.RoomGallery.PhotoGalleryViewerPage));
             Routing.RegisterRoute(AppRoutes.PanoramaViewer, typeof(RoomToRentRadar.Views.RoomGallery.Panorama360ViewerPage));
+            Routing.RegisterRoute(AppRoutes.ManageRoomMedia, typeof(RoomToRentRadar.Views.RoomGallery.ManageRoomMediaPage));
             Routing.RegisterRoute(AppRoutes.RoomComparison, typeof(RoomToRentRadar.Views.RoomDetails.RoomComparisonPage));
             Routing.RegisterRoute(AppRoutes.RoomDetails, typeof(RoomDetailsPage));
             Routing.RegisterRoute(AppRoutes.CreateListing, typeof(CreateListingPage));
+            Routing.RegisterRoute(AppRoutes.MyListings, typeof(MyListingsPage));
+            Routing.RegisterRoute(AppRoutes.EditListing, typeof(EditListingPage));
+            Routing.RegisterRoute(AppRoutes.ListingLocationPicker, typeof(ListingLocationPickerPage));
 
             if (_sessionService != null)
             {
@@ -72,9 +76,13 @@ namespace RoomToRentRadar
             Routing.RegisterRoute(AppRoutes.RoomDetail, typeof(RoomToRentRadar.Views.RoomDetails.RoomDetailPage));
             Routing.RegisterRoute(AppRoutes.PhotoViewer, typeof(RoomToRentRadar.Views.RoomGallery.PhotoGalleryViewerPage));
             Routing.RegisterRoute(AppRoutes.PanoramaViewer, typeof(RoomToRentRadar.Views.RoomGallery.Panorama360ViewerPage));
+            Routing.RegisterRoute(AppRoutes.ManageRoomMedia, typeof(RoomToRentRadar.Views.RoomGallery.ManageRoomMediaPage));
             Routing.RegisterRoute(AppRoutes.RoomComparison, typeof(RoomToRentRadar.Views.RoomDetails.RoomComparisonPage));
             Routing.RegisterRoute(AppRoutes.RoomDetails, typeof(RoomDetailsPage));
             Routing.RegisterRoute(AppRoutes.CreateListing, typeof(CreateListingPage));
+            Routing.RegisterRoute(AppRoutes.MyListings, typeof(MyListingsPage));
+            Routing.RegisterRoute(AppRoutes.EditListing, typeof(EditListingPage));
+            Routing.RegisterRoute(AppRoutes.ListingLocationPicker, typeof(ListingLocationPickerPage));
 
             if (_sessionService != null)
             {
@@ -227,21 +235,21 @@ namespace RoomToRentRadar
             bool isRedirecting,
             bool isAuthenticated)
         {
-            var viewModel = currentPage?.BindingContext as CreateListingViewModel;
-            return ShouldCancelNavigationForActiveSubmission(viewModel, isRedirecting, isAuthenticated);
+            var guard = currentPage?.BindingContext as ISubmissionNavigationGuard;
+            return ShouldCancelNavigationForActiveSubmission(guard, isRedirecting, isAuthenticated);
         }
 
         internal static bool ShouldCancelNavigationForActiveSubmission(
-            CreateListingViewModel? viewModel,
+            ISubmissionNavigationGuard? guard,
             bool isRedirecting,
             bool isAuthenticated)
         {
-            if (isRedirecting || !isAuthenticated || viewModel is null)
+            if (isRedirecting || !isAuthenticated || guard is null)
             {
                 return false;
             }
 
-            return viewModel.ShouldBlockNavigation();
+            return guard.ShouldBlockNavigation();
         }
 
         public void ConfigureSession(IAuthenticationSessionService sessionService)
@@ -290,19 +298,32 @@ namespace RoomToRentRadar
                 CreateListingShellContent.IsVisible = canAccessCreateListing;
                 Shell.SetFlyoutItemIsVisible(CreateListingShellContent, canAccessCreateListing);
             }
+
+            if (MyListingsShellContent != null)
+            {
+                var canAccessMyListings = _routeGuardService != null &&
+                    _routeGuardService.EvaluateRouteAccess(AppRoutes.MyListings, _sessionService?.CurrentUser) == RouteAccessStatus.Allowed;
+                MyListingsShellContent.IsVisible = canAccessMyListings;
+                Shell.SetFlyoutItemIsVisible(MyListingsShellContent, canAccessMyListings);
+            }
         }
 
-        internal async Task OpenAccountAsync()
+        internal Task OpenAccountAsync() =>
+            NavigateProtectedTabAsync($"//{AppRoutes.Profile}");
+
+        internal Task OpenManageRoomsAsync() =>
+            NavigateProtectedTabAsync("//my-listings");
+
+        private async Task NavigateProtectedTabAsync(string route)
         {
             if (_routeGuardService is null)
             {
                 return;
             }
 
-            // The profile route is hidden until the session has been restored.
-            var profileRoute = $"//{AppRoutes.Profile}";
-            var decision = await _routeGuardService.InterceptNavigationAsync(profileRoute);
-            var target = decision.IsAllowed ? profileRoute : decision.RedirectRoute;
+            // Guard protected top-level routes through RouteGuardService so unauthenticated taps redirect to login cleanly.
+            var decision = await _routeGuardService.InterceptNavigationAsync(route);
+            var target = decision.IsAllowed ? route : decision.RedirectRoute;
             if (target is not null)
             {
                 await ShellNavigationService.NavigateAsync(this, target);

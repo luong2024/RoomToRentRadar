@@ -1,8 +1,10 @@
+using Microsoft.Extensions.FileProviders;
 using Microsoft.Extensions.Options;
 using Microsoft.Azure.Cosmos;
 using RoomToRentRadar.Adapters.Outbound.Persistence.CosmosDb;
 using RoomToRentRadar.Adapters.Outbound.Persistence.CosmosDb.Configurations;
 using RoomToRentRadar.Adapters.Outbound.Persistence.CosmosDb.Context;
+using RoomToRentRadar.Adapters.Outbound.Storage;
 using RoomToRentRadar.Adapters.Inbound.WebApi.Hubs;
 using RoomToRentRadar.Bootstrap.DependencyInjection;
 
@@ -16,6 +18,7 @@ builder.Services
     .AddProfileFeature()
     .AddFavouritesFeature()
     .AddListingReportServices()
+    .AddRoomModerationServices(builder.Configuration)
     .AddSavedSearchesFeature()
     .AddRoomGalleryFeature(builder.Configuration, builder.Environment)
     .AddViewingAppointmentsFeature();
@@ -30,6 +33,23 @@ app.UseExceptionHandler();
 if (!app.Environment.IsDevelopment())
 {
     app.UseHttpsRedirection();
+}
+else
+{
+    var localMediaRoot = Path.Combine(app.Environment.ContentRootPath, "wwwroot", "uploads", "room-media");
+    Directory.CreateDirectory(localMediaRoot);
+
+    app.UseStaticFiles(new StaticFileOptions
+    {
+        FileProvider = new PhysicalFileProvider(localMediaRoot),
+        RequestPath = LocalDiskRoomMediaStorageService.RequestPathPrefix,
+        OnPrepareResponse = ctx =>
+        {
+            // Allow WebGL 360° viewers inside MAUI WebViews to load panorama textures.
+            ctx.Context.Response.Headers.Append("Access-Control-Allow-Origin", "*");
+            ctx.Context.Response.Headers.Append("Cache-Control", "public, max-age=3600");
+        }
+    });
 }
 app.UseAuthentication();
 app.UseRateLimiter();

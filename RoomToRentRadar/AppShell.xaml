@@ -232,6 +232,15 @@
         SemanticProperties.Description="Post rental room listing"
         SemanticProperties.Hint="Open rental listing creation form" />
 
+    <ShellContent
+        x:Name="MyListingsShellContent"
+        Title="My Listings"
+        Icon="{StaticResource IconNavRooms}"
+        ContentTemplate="{DataTemplate roomViews:MyListingsPage}"
+        Route="my-listings"
+        SemanticProperties.Description="Manage my rental room listings"
+        SemanticProperties.Hint="Open landlord listing management" />
+
     <MenuItem
         x:Name="LogoutMenuItem"
         Text="{loc:Translate Nav_Logout}"

@@ -8,7 +8,9 @@ using Microsoft.Extensions.Options;
 using RoomToRentRadar.Adapters.Outbound.Caching;
 using RoomToRentRadar.Adapters.Outbound.Persistence.CosmosDb.Configurations;
 using RoomToRentRadar.Adapters.Outbound.Persistence.CosmosDb.Repositories;
+using RoomToRentRadar.Adapters.Outbound.Persistence.InMemory;
 using RoomToRentRadar.Application.Ports.Outbound;
+using RoomToRentRadar.Domain.Entities;
 
 public static class CosmosServiceCollectionExtensions
 {
@@ -67,7 +69,9 @@ public static class CosmosServiceCollectionExtensions
         services.AddScoped<CosmosDbInitializer>();
         if (string.Equals(configuration["CosmosDb:AccountEndpoint"], "in-memory", StringComparison.OrdinalIgnoreCase))
         {
-            services.AddSingleton<IRoomListingVisibilityWriter, InMemoryListingVisibilityWriter>();
+            services.AddSingleton<IRoomListingVisibilityWriter>(sp => new InMemoryListingVisibilityWriter(
+                sp.GetService<InMemoryRoomRepository>(),
+                sp.GetService<IInMemoryRoomListingProjectionSink>()));
         }
         else
         {
@@ -85,10 +89,79 @@ public static class CosmosServiceCollectionExtensions
         return services;
     }
 
-    // In-memory mode has room details but no campus projections to hide.
     private sealed class InMemoryListingVisibilityWriter : IRoomListingVisibilityWriter
     {
-        public Task<IReadOnlyList<string>> HideAsync(string roomId, CancellationToken cancellationToken = default) =>
-            Task.FromResult<IReadOnlyList<string>>([]);
+        private readonly InMemoryRoomRepository? _roomRepository;
+        private readonly IInMemoryRoomListingProjectionSink? _projectionSink;
+
+        public InMemoryListingVisibilityWriter(
+            InMemoryRoomRepository? roomRepository = null,
+            IInMemoryRoomListingProjectionSink? projectionSink = null)
+        {
+            _roomRepository = roomRepository;
+            _projectionSink = projectionSink;
+        }
+
+        public async Task<IReadOnlyList<string>> HideAsync(string roomId, CancellationToken cancellationToken = default)
+        {
+            if (_projectionSink is null || string.IsNullOrWhiteSpace(roomId))
+            {
+                return [];
+            }
+
+            var maxVersion = _roomRepository?.GetProjectionVersion(roomId);
+            return await _projectionSink.HideAsync(roomId, maxVersion, cancellationToken);
+        }
+
+        public async Task<IReadOnlyList<string>> PublishAsync(Room room, Guid? syncId = null, CancellationToken cancellationToken = default)
+        {
+            ArgumentNullException.ThrowIfNull(room);
+
+            var current = _roomRepository?.GetSnapshotById(room.Id) ?? room;
+            if (!current.IsDisplayable ||
+                (_roomRepository is not null && syncId.HasValue && current.PendingSyncId != syncId.Value))
+            {
+                return [];
+            }
+
+            var sequence = _roomRepository?.GetOrAllocateSyncSequence(current.Id, syncId) ?? 1;
+            if (_projectionSink is not null && RoomListing.TryCreateFromRoom(current) is { } listing)
+            {
+                await _projectionSink.UpsertAsync(listing, sequence, cancellationToken);
+            }
+
+            if (_roomRepository is not null && !_roomRepository.TryStampProjectionVersion(current.Id, syncId, sequence))
+            {
+                var latest = _roomRepository.GetSnapshotById(current.Id);
+                if ((latest is null || !latest.IsDisplayable) && _projectionSink is not null)
+                {
+                    await _projectionSink.HideAsync(current.Id, sequence, cancellationToken);
+                }
+            }
+
+            return !string.IsNullOrWhiteSpace(current.CampusId)
+                ? [current.CampusId.Trim()]
+                : [];
+        }
+
+        public Task CompletePublicationSyncAsync(string roomId, Guid? syncId, CancellationToken cancellationToken = default)
+        {
+            if (syncId.HasValue)
+            {
+                _roomRepository?.TryCompleteModerationSync(roomId, syncId.Value);
+            }
+
+            return Task.CompletedTask;
+        }
+
+        public Task CompleteVisibilitySyncAsync(string roomId, Guid? syncId, CancellationToken cancellationToken = default)
+        {
+            if (syncId.HasValue)
+            {
+                _roomRepository?.TryCompleteModerationSync(roomId, syncId.Value);
+            }
+
+            return Task.CompletedTask;
+        }
     }
 }

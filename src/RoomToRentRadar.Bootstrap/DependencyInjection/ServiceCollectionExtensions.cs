@@ -5,6 +5,7 @@ using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Options;
 using RoomToRentRadar.Adapters.Inbound.WebApi.Authentication;
@@ -13,6 +14,7 @@ using RoomToRentRadar.Adapters.Inbound.WebApi.Controllers;
 using RoomToRentRadar.Adapters.Outbound.Persistence.CosmosDb;
 using RoomToRentRadar.Adapters.Inbound.WebApi.Middleware;
 using RoomToRentRadar.Adapters.Inbound.WebApi.RateLimiting;
+using RoomToRentRadar.Adapters.Outbound.AdministrativeDivisions;
 using RoomToRentRadar.Adapters.Outbound.Authentication;
 using RoomToRentRadar.Adapters.Outbound.Persistence.CosmosDb.Configurations;
 using RoomToRentRadar.Adapters.Outbound.Persistence.CosmosDb.Context;
@@ -20,6 +22,7 @@ using RoomToRentRadar.Adapters.Outbound.Persistence.CosmosDb.Repositories;
 using RoomToRentRadar.Adapters.Outbound.Routing;
 using RoomToRentRadar.Adapters.Outbound.Storage;
 using RoomToRentRadar.Adapters.Outbound.Realtime;
+using RoomToRentRadar.Application.Options;
 using RoomToRentRadar.Application.Ports.Outbound;
 using RoomToRentRadar.Application.UseCases;
 using RoomToRentRadar.Application.UseCases.Authentication;
@@ -45,9 +48,19 @@ public static class ServiceCollectionExtensions
         services.AddScoped<ISearchRoomsInPolygonUseCase, SearchRoomsInPolygonUseCase>();
         services.AddScoped<IRoutingService, RoutingService>();
         services.AddScoped<IGetListingCoordinatesUseCase, GetListingCoordinatesUseCase>();
+        services.TryAddScoped<ILandlordRoomReader>(sp =>
+            sp.GetRequiredService<IRoomRepository>() as ILandlordRoomReader
+            ?? throw new InvalidOperationException("Configured IRoomRepository does not implement ILandlordRoomReader."));
+        services.AddScoped<IGetLandlordListingsUseCase, GetLandlordListingsUseCase>();
+        services.AddScoped<IGetLandlordListingDetailUseCase, GetLandlordListingDetailUseCase>();
         services.AddScoped<ICreateListingUseCase, CreateListingUseCase>();
         services.AddScoped<IUpdateListingUseCase, UpdateListingUseCase>();
         services.AddScoped<IUnpublishListingUseCase, UnpublishListingUseCase>();
+        services.AddScoped<IPublishListingUseCase, PublishListingUseCase>();
+        services.AddScoped<ISelectListingCoverUseCase, SelectListingCoverUseCase>();
+        services.AddScoped<IListingGallerySyncService, ListingGallerySyncService>();
+        services.AddScoped(sp => new RoomDetailsMapper(sp.GetRequiredService<IAdministrativeDivisionCatalog>()));
+        services.TryAddSingleton(_ => new ListingValidationOptions());
         services.AddSingleton(TimeProvider.System);
         services.AddScoped<IRegisterUserUseCase, RegisterUserUseCase>();
         services.AddScoped<ILoginWithEmailUseCase, LoginWithEmailUseCase>();
@@ -128,10 +141,12 @@ public static class ServiceCollectionExtensions
         services.AddScoped<CosmosChatRepository>();
         services.AddScoped<IConversationRepository>(sp => sp.GetRequiredService<CosmosChatRepository>());
         services.AddScoped<IMessageRepository>(sp => sp.GetRequiredService<CosmosChatRepository>());
+        services.TryAddScoped<IRoomPhotoRepository, CosmosRoomPhotoRepository>();
         services.AddSingleton<IPasswordHasher, BcryptPasswordHasher>();
         services.AddSingleton<IGoogleIdentityVerifier, GoogleIdentityVerifier>();
         services.AddSingleton<ITokenService, JwtTokenService>();
         services.AddScoped<IChatRealtimeService, SignalRChatRealtimeService>();
+        services.AddSingleton<IAdministrativeDivisionCatalog, VietnamAdministrativeDivisionCatalog>();
         return services;
     }
 
@@ -148,6 +163,12 @@ public static class ServiceCollectionExtensions
             services
                 .AddOptions<RateLimitingOptions>()
                 .Bind(configuration.GetSection(RateLimitingOptions.SectionName));
+            services.AddSingleton(_ =>
+            {
+                var options = new ListingValidationOptions();
+                configuration.GetSection(ListingValidationOptions.SectionName).Bind(options);
+                return options;
+            });
         }
         else
         {

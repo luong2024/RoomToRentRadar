@@ -1,12 +1,80 @@
 using RoomToRentRadar.Models.RoomDetails;
 using RoomToRentRadar.Services.RoomDetails;
 using RoomToRentRadar.Infrastructure.Api;
+using RoomToRentRadar.Core.Localization;
 
 namespace RoomToRentRadarUnitTests;
 
 [TestFixture]
 public class RoomDetailServiceTests
 {
+    [Test]
+    public void RoomDetailApiDto_WhenBackendReturnsNewFields_DeserializesJson()
+    {
+        const string json = """{"availableRoomCount":0,"maxOccupants":4,"availableFrom":"2026-12-20","rentalFees":{"electricityFee":{"amount":3500,"billingType":"PerKwh"},"otherFees":[]},"facilities":{"kitchenType":"Private"},"rentalRules":{"allowsPets":false},"contactInformation":{"contactName":"Ngoc","contactPhone":"***","contactZalo":null,"landlordType":"Owner"}}""";
+        var dto = System.Text.Json.JsonSerializer.Deserialize<RoomDetailApiDto>(json, new System.Text.Json.JsonSerializerOptions(System.Text.Json.JsonSerializerDefaults.Web));
+        Assert.Multiple(() =>
+        {
+            Assert.That(dto!.AvailableRoomCount, Is.Zero);
+            Assert.That(dto.MaxOccupants, Is.EqualTo(4));
+            Assert.That(dto.RentalFees!.ElectricityFee!.Amount, Is.EqualTo(3500));
+            Assert.That(dto.Facilities!.KitchenType, Is.EqualTo("Private"));
+            Assert.That(dto.RentalRules!.AllowsPets, Is.False);
+            Assert.That(dto.ContactInformation!.ContactPhone, Is.EqualTo("***"));
+        });
+    }
+
+    [Test]
+    public async Task GetRoomDetailAsync_WhenAdditionalListingFactsExist_MapsAndDisplaysProvidedValues()
+    {
+        var service = new RoomDetailService(new FakeApiClient(_ => new RoomDetailApiDto
+        {
+            Id = "room-1", Status = "Available", AvailableRoomCount = 0, MaxOccupants = 3, AvailableFrom = "2026-12-20",
+            RentalFees = new RentalFeesApiDto { ElectricityFee = new UtilityFeeApiDto { Amount = 3500, BillingType = "PerKwh" }, WaterFee = new UtilityFeeApiDto { BillingType = "Free" }, OtherFees = [new AdditionalFeeApiDto { Name = "Dịch vụ", Amount = 50000, BillingType = "PerMonth" }] },
+            Facilities = new RoomFacilitiesApiDto { WashingMachineType = "Shared", KitchenType = "None" },
+            RentalRules = new RentalRulesApiDto { AllowsPets = false, AllowsCooking = true, MinimumLeaseMonths = 6 },
+            ContactInformation = new ContactInformationApiDto { ContactName = "Ngọc", ContactPhone = "***", ContactZalo = null, LandlordType = "Owner" }
+        }));
+
+        var room = await service.GetRoomDetailAsync("room-1");
+        var vietnamese = LocalizationResourceManager.Instance.IsVietnamese;
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(room!.LandlordName, Is.EqualTo("Ngọc"));
+            Assert.That(room.AvailableRoomCount, Is.Zero);
+            Assert.That(room.MaxOccupants, Is.EqualTo(3));
+            Assert.That(room.HasAdditionalDetails, Is.True);
+            Assert.That(room.AdditionalDetails, Does.Contain(vietnamese ? "Số phòng còn trống: 0" : "Available rooms: 0"));
+            Assert.That(room.AdditionalDetails, Does.Contain("20/12/2026"));
+            Assert.That(room.AdditionalDetails, Does.Contain(vietnamese ? "theo kWh" : "per kWh"));
+            Assert.That(room.AdditionalDetails, Does.Contain(vietnamese ? "Tiền nước: Miễn phí" : "Water: Free"));
+            Assert.That(room.AdditionalDetails, Does.Contain(vietnamese ? "Máy giặt: Dùng chung" : "Washing machine: Shared"));
+            Assert.That(room.AdditionalDetails, Does.Contain(vietnamese ? "Cho phép thú cưng: Không" : "Pets allowed: No"));
+            Assert.That(room.AdditionalDetails, Does.Not.Contain(vietnamese ? "Zalo liên hệ" : "Zalo contact"));
+        });
+    }
+
+    [Test]
+    public async Task GetRoomDetailAsync_WhenAdditionalFactsAreMissing_HidesAdditionalDetails()
+    {
+        var service = new RoomDetailService(new FakeApiClient(_ => new RoomDetailApiDto { Id = "room-1" }));
+        var room = await service.GetRoomDetailAsync("room-1");
+        Assert.That(room!.HasAdditionalDetails, Is.False);
+        Assert.That(room.AdditionalDetails, Is.Empty);
+    }
+
+    [Test]
+    public async Task GetRoomDetailAsync_WhenUnavailable_DoesNotDisplayContactDetails()
+    {
+        var service = new RoomDetailService(new FakeApiClient(_ => new RoomDetailApiDto
+        {
+            Id = "room-1", Status = "Rented", ContactInformation = new ContactInformationApiDto { ContactZalo = "private", LandlordType = "Owner" }
+        }));
+        var room = await service.GetRoomDetailAsync("room-1");
+        Assert.That(room!.AdditionalDetails, Does.Not.Contain("private"));
+    }
+
     [Test]
     public async Task GetRoomDetailAsync_WhenAvailabilityIsMissing_FailsClosedAsUnavailable()
     {

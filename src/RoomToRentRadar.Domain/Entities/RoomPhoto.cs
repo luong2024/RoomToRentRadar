@@ -1,16 +1,22 @@
+using System.Security.Cryptography;
+using System.Text;
 using RoomToRentRadar.Domain.Exceptions;
 
 namespace RoomToRentRadar.Domain.Entities;
 
 /// <summary>
-/// Represents a single photo (standard or 360° panorama) belonging to a room gallery (US03 / T03.1).
+/// Represents a single photo (standard or 360° panorama) belonging to a room gallery (US03 / T03.1 & US08 / T08.7).
 /// </summary>
 public sealed class RoomPhoto
 {
     public const int MaxPhotosPerRoom = 12;
+    public const int Max360PhotosPerRoom = 3;
+    public const int MinStandardPhotosForPublish = 3;
     public const int MinRecommendedSupportedPhotos = 8;
-    public const long MaxFileSizeBytes = 10 * 1024 * 1024; // 10 MB
+    public const long MaxFileSizeBytes = 10 * 1024 * 1024; // 10 MiB
     public const int MaxCaptionLength = 200;
+    public const string LegacyAzureObjectKeyMarker = "legacy:azure";
+    public const string LegacyExternalObjectKeyMarker = "legacy:external";
 
     public string Id { get; private set; }
     public string RoomId { get; private set; }
@@ -28,6 +34,11 @@ public sealed class RoomPhoto
     public string? Caption { get; private set; }
     public Guid UploadedByUserId { get; private set; }
     public DateTimeOffset UploadedAtUtc { get; private set; }
+
+    public bool CanBeCover => !Is360;
+    public bool IsLegacyAzurePhoto => string.Equals(ObjectKey, LegacyAzureObjectKeyMarker, StringComparison.Ordinal);
+    public bool IsLegacyExternalPhoto => string.Equals(ObjectKey, LegacyExternalObjectKeyMarker, StringComparison.Ordinal);
+    public bool IsLegacyPhoto => IsLegacyAzurePhoto || IsLegacyExternalPhoto;
 
     private RoomPhoto(
         string id,
@@ -184,8 +195,72 @@ public sealed class RoomPhoto
 
     public void SetAsCover(bool isCover)
     {
+        if (isCover && Is360)
+        {
+            throw new InvalidRoomPhotoException("360° panorama photos cannot be selected as the cover photo.");
+        }
+
         IsCover = isCover;
     }
+
+    public static string CreateDeterministicLegacyId(string url)
+    {
+        if (string.IsNullOrWhiteSpace(url))
+        {
+            throw new InvalidRoomPhotoException("Legacy photo URL is required.");
+        }
+
+        var hash = SHA256.HashData(Encoding.UTF8.GetBytes(url.Trim()));
+        return $"legacy-{Convert.ToHexString(hash[..8]).ToLowerInvariant()}";
+    }
+
+    /// <summary>
+    /// Creates a metadata-only gallery entry for a legacy listing image URL (Azure Blob or external URL)
+    /// without migrating binary blobs across storage providers.
+    /// </summary>
+    public static RoomPhoto CreateLegacy(
+        string roomId,
+        string url,
+        bool isAzureManaged,
+        bool isCover,
+        int displayOrder,
+        Guid uploadedByUserId,
+        DateTimeOffset uploadedAtUtc,
+        bool is360 = false)
+    {
+        if (string.IsNullOrWhiteSpace(roomId))
+            throw new InvalidRoomPhotoException("Room ID is required.");
+        if (string.IsNullOrWhiteSpace(url))
+            throw new InvalidRoomPhotoException("Photo URL is required.");
+        if (displayOrder < 0)
+            throw new InvalidRoomPhotoException("Display order cannot be negative.");
+        if (isCover && is360)
+            throw new InvalidRoomPhotoException("360° panorama photos cannot be selected as the cover photo.");
+
+        var normalizedUrl = url.Trim();
+        var marker = isAzureManaged ? LegacyAzureObjectKeyMarker : LegacyExternalObjectKeyMarker;
+
+        return new RoomPhoto(
+            id: CreateDeterministicLegacyId(normalizedUrl),
+            roomId: roomId.Trim(),
+            url: normalizedUrl,
+            thumbnailUrl: normalizedUrl,
+            objectKey: marker,
+            thumbnailObjectKey: marker,
+            contentType: InferLegacyContentType(normalizedUrl),
+            sizeBytes: 1,
+            width: 1,
+            height: 1,
+            is360: is360,
+            isCover: isCover,
+            displayOrder: displayOrder,
+            caption: null,
+            uploadedByUserId: uploadedByUserId,
+            uploadedAtUtc: uploadedAtUtc);
+    }
+
+    private static string InferLegacyContentType(string url) =>
+        url.EndsWith(".png", StringComparison.OrdinalIgnoreCase) ? "image/png" : "image/jpeg";
 
     private static string? NormalizeCaption(string? caption)
     {

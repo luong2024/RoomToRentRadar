@@ -3,7 +3,7 @@ using RoomToRentRadar.Models.RoomListings;
 namespace RoomToRentRadar.Services.RoomListings;
 
 /// <summary>
-/// Default implementation of IMediaPickerService using .NET MAUI FilePicker.
+/// Default implementation of IMediaPickerService using .NET MAUI MediaPicker (with FilePicker fallback).
 /// </summary>
 public class MediaPickerService : IMediaPickerService
 {
@@ -13,6 +13,60 @@ public class MediaPickerService : IMediaPickerService
 
         try
         {
+            IReadOnlyList<FileResult>? results = await PickRawPhotosAsync(cancellationToken);
+            cancellationToken.ThrowIfCancellationRequested();
+
+            if (results == null || results.Count == 0)
+            {
+                return [];
+            }
+
+            var photos = new List<ListingPhotoItem>();
+            foreach (var file in results)
+            {
+                cancellationToken.ThrowIfCancellationRequested();
+                var resolved = await ResolvePickedFileAsync(file, cancellationToken);
+                if (resolved is null)
+                {
+                    continue;
+                }
+
+                photos.Add(new ListingPhotoItem
+                {
+                    FilePath = resolved.Value.FilePath,
+                    FileName = resolved.Value.FileName,
+                    FileSizeBytes = resolved.Value.SizeBytes,
+                    ContentType = ListingPhotoItem.ResolveContentType(file.ContentType, resolved.Value.FileName),
+                    StreamOpener = resolved.Value.StreamOpener
+                });
+            }
+
+            return photos;
+        }
+        catch (OperationCanceledException)
+        {
+            throw;
+        }
+        catch (Exception)
+        {
+            return [];
+        }
+    }
+
+    private static async Task<IReadOnlyList<FileResult>?> PickRawPhotosAsync(CancellationToken cancellationToken)
+    {
+        try
+        {
+            var picked = await MediaPicker.Default.PickPhotosAsync(new MediaPickerOptions
+            {
+                Title = "Chọn hình ảnh phòng (tối thiểu 3 ảnh)"
+            });
+
+            return picked is null ? null : picked.Where(f => f is not null).ToList();
+        }
+        catch (FeatureNotSupportedException)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
             var customFileType = new FilePickerFileType(
                 new Dictionary<DevicePlatform, IEnumerable<string>>
                 {
@@ -28,70 +82,78 @@ public class MediaPickerService : IMediaPickerService
                 FileTypes = customFileType
             };
 
-            var results = await FilePicker.Default.PickMultipleAsync(options);
-            cancellationToken.ThrowIfCancellationRequested();
+            var fallback = await FilePicker.Default.PickMultipleAsync(options);
+            return fallback?.ToList();
+        }
+    }
 
-            if (results == null)
+    private static async Task<(string FilePath, string FileName, long SizeBytes, Func<Task<Stream>> StreamOpener)?> ResolvePickedFileAsync(
+        FileResult file,
+        CancellationToken cancellationToken)
+    {
+        var fileName = NormalizeFileName(file.FileName, file.ContentType);
+
+        try
+        {
+            if (!string.IsNullOrWhiteSpace(file.FullPath) && File.Exists(file.FullPath))
             {
-                return [];
+                var fileInfo = new FileInfo(file.FullPath);
+                if (fileInfo.Length > 0)
+                {
+                    return (file.FullPath, fileName, fileInfo.Length, () => Task.FromResult<Stream>(File.OpenRead(file.FullPath)));
+                }
             }
 
-            var photos = new List<ListingPhotoItem>();
-            foreach (var file in results)
+            await using var sourceStream = await file.OpenReadAsync();
+            if (sourceStream is null)
             {
-                cancellationToken.ThrowIfCancellationRequested();
-                long sizeBytes = 0;
-                try
-                {
-                    var fileInfo = new FileInfo(file.FullPath);
-                    if (fileInfo.Exists && fileInfo.Length > 0)
-                    {
-                        sizeBytes = fileInfo.Length;
-                    }
-                    else
-                    {
-                        using var stream = await file.OpenReadAsync();
-                        if (stream != null && stream.Length > 0)
-                        {
-                            sizeBytes = stream.Length;
-                        }
-                    }
-                }
-                catch (OperationCanceledException)
-                {
-                    throw;
-                }
-                catch
-                {
-                    // If file size cannot be verified, reject the file
-                    sizeBytes = 0;
-                }
-
-                if (sizeBytes <= 0)
-                {
-                    // Reject file whose size or content cannot be determined/read
-                    continue;
-                }
-
-                photos.Add(new ListingPhotoItem
-                {
-                    FilePath = file.FullPath,
-                    FileName = file.FileName,
-                    FileSizeBytes = sizeBytes,
-                    ContentType = ListingPhotoItem.ResolveContentType(file.ContentType, file.FileName),
-                    StreamOpener = () => file.OpenReadAsync()
-                });
+                return null;
             }
 
-            return photos;
+            // Copy Android content:// or non-seekable streams into local cache so size is known,
+            // Image preview works reliably, and upload streams do not expire.
+            var cacheDir = Path.Combine(FileSystem.CacheDirectory, "picked-listing-photos");
+            Directory.CreateDirectory(cacheDir);
+            var safeExt = Path.GetExtension(fileName);
+            var cachedPath = Path.Combine(cacheDir, $"{Guid.NewGuid():N}{safeExt}");
+
+            await using (var destination = File.Create(cachedPath))
+            {
+                await sourceStream.CopyToAsync(destination, cancellationToken);
+            }
+
+            var cachedInfo = new FileInfo(cachedPath);
+            if (!cachedInfo.Exists || cachedInfo.Length <= 0)
+            {
+                return null;
+            }
+
+            return (cachedPath, fileName, cachedInfo.Length, () => Task.FromResult<Stream>(File.OpenRead(cachedPath)));
         }
         catch (OperationCanceledException)
         {
             throw;
         }
-        catch (Exception)
+        catch
         {
-            return [];
+            return null;
         }
+    }
+
+    private static string NormalizeFileName(string? rawFileName, string? contentType)
+    {
+        var name = string.IsNullOrWhiteSpace(rawFileName) ? "photo" : Path.GetFileName(rawFileName.Trim());
+        if (!string.IsNullOrWhiteSpace(Path.GetExtension(name)))
+        {
+            return name;
+        }
+
+        var ext = contentType?.Trim().ToLowerInvariant() switch
+        {
+            "image/png" => ".png",
+            "image/webp" => ".webp",
+            _ => ".jpg"
+        };
+        return name + ext;
     }
 }
