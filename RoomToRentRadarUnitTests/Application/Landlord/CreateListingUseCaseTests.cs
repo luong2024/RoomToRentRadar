@@ -454,6 +454,152 @@ public class CreateListingUseCaseTests
         await _catalog.DidNotReceiveWithAnyArgs().GetProvinceByIdAsync(default!, default);
     }
 
+    [Test]
+    public async Task ProvinceNotFound_ThrowsInvalidAddressSelection()
+    {
+        ArrangePhotos(("p1", PhotoKind.Standard), ("p2", PhotoKind.Standard), ("p3", PhotoKind.Standard));
+        _catalog.GetProvinceByIdAsync("19", Arg.Any<CancellationToken>()).Returns((AddressProvince?)null);
+
+        var request = AppTestData.ListingRequest(new[] { "p1", "p2", "p3" }) with
+        {
+            Address = new AddressDto("Số 1", "Ward", "District", ProvinceId: "19", WardId: "05455")
+        };
+
+        var exception = Assert.ThrowsAsync<DomainValidationException>(
+            async () => await _useCase.ExecuteAsync(new CreateListingCommand("landlord-1", request)));
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(exception!.ErrorCode, Is.EqualTo("INVALID_ADDRESS_SELECTION"));
+            Assert.That(_unitOfWork.Executions, Is.Zero);
+        });
+        await _rooms.DidNotReceiveWithAnyArgs().AddAsync(default!, default);
+    }
+
+    [Test]
+    public async Task InactiveProvince_ThrowsInvalidAddressSelection()
+    {
+        // BR-ADDR-03: catalog records must be active, not just resolvable.
+        ArrangePhotos(("p1", PhotoKind.Standard), ("p2", PhotoKind.Standard), ("p3", PhotoKind.Standard));
+        _catalog.GetProvinceByIdAsync("19", Arg.Any<CancellationToken>())
+            .Returns(Province("19", "Tỉnh Thái Nguyên", isListingSupported: true, isActive: false));
+
+        var request = AppTestData.ListingRequest(new[] { "p1", "p2", "p3" }) with
+        {
+            Address = new AddressDto("Số 1", "Ward", "District", ProvinceId: "19", WardId: "05455")
+        };
+
+        var exception = Assert.ThrowsAsync<DomainValidationException>(
+            async () => await _useCase.ExecuteAsync(new CreateListingCommand("landlord-1", request)));
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(exception!.ErrorCode, Is.EqualTo("INVALID_ADDRESS_SELECTION"));
+            Assert.That(_unitOfWork.Executions, Is.Zero);
+        });
+        await _rooms.DidNotReceiveWithAnyArgs().AddAsync(default!, default);
+    }
+
+    [Test]
+    public async Task WardNotFound_ThrowsInvalidAddressSelection()
+    {
+        ArrangePhotos(("p1", PhotoKind.Standard), ("p2", PhotoKind.Standard), ("p3", PhotoKind.Standard));
+        _catalog.GetProvinceByIdAsync("19", Arg.Any<CancellationToken>())
+            .Returns(Province("19", "Tỉnh Thái Nguyên", isListingSupported: true));
+        _catalog.GetWardByIdAsync("05455", Arg.Any<CancellationToken>()).Returns((AddressWard?)null);
+
+        var request = AppTestData.ListingRequest(new[] { "p1", "p2", "p3" }) with
+        {
+            Address = new AddressDto("Số 1", "Ward", "District", ProvinceId: "19", WardId: "05455")
+        };
+
+        var exception = Assert.ThrowsAsync<DomainValidationException>(
+            async () => await _useCase.ExecuteAsync(new CreateListingCommand("landlord-1", request)));
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(exception!.ErrorCode, Is.EqualTo("INVALID_ADDRESS_SELECTION"));
+            Assert.That(_unitOfWork.Executions, Is.Zero);
+        });
+        await _rooms.DidNotReceiveWithAnyArgs().AddAsync(default!, default);
+    }
+
+    [Test]
+    public async Task InactiveWard_ThrowsInvalidAddressSelection()
+    {
+        ArrangePhotos(("p1", PhotoKind.Standard), ("p2", PhotoKind.Standard), ("p3", PhotoKind.Standard));
+        _catalog.GetProvinceByIdAsync("19", Arg.Any<CancellationToken>())
+            .Returns(Province("19", "Tỉnh Thái Nguyên", isListingSupported: true));
+        _catalog.GetWardByIdAsync("05455", Arg.Any<CancellationToken>())
+            .Returns(new AddressWard("05455", "19", "Phường Quyết Thắng", "Ward", isActive: false, sortOrder: 1));
+
+        var request = AppTestData.ListingRequest(new[] { "p1", "p2", "p3" }) with
+        {
+            Address = new AddressDto("Số 1", "Ward", "District", ProvinceId: "19", WardId: "05455")
+        };
+
+        var exception = Assert.ThrowsAsync<DomainValidationException>(
+            async () => await _useCase.ExecuteAsync(new CreateListingCommand("landlord-1", request)));
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(exception!.ErrorCode, Is.EqualTo("INVALID_ADDRESS_SELECTION"));
+            Assert.That(_unitOfWork.Executions, Is.Zero);
+        });
+        await _rooms.DidNotReceiveWithAnyArgs().AddAsync(default!, default);
+    }
+
+    [Test]
+    public async Task HamletNotFound_ThrowsInvalidAddressSelection()
+    {
+        ArrangePhotos(("p1", PhotoKind.Standard), ("p2", PhotoKind.Standard), ("p3", PhotoKind.Standard));
+        ArrangeCatalog();
+        _catalog.GetHamletByIdAsync("05455-STR-Z115", Arg.Any<CancellationToken>())
+            .Returns((AddressHamlet?)null);
+
+        var request = AppTestData.ListingRequest(new[] { "p1", "p2", "p3" }) with
+        {
+            Address = new AddressDto(
+                "Số 1", "Ward", "District", ProvinceId: "19", WardId: "05455", HamletId: "05455-STR-Z115")
+        };
+
+        var exception = Assert.ThrowsAsync<DomainValidationException>(
+            async () => await _useCase.ExecuteAsync(new CreateListingCommand("landlord-1", request)));
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(exception!.ErrorCode, Is.EqualTo("INVALID_ADDRESS_SELECTION"));
+            Assert.That(_unitOfWork.Executions, Is.Zero);
+        });
+        await _rooms.DidNotReceiveWithAnyArgs().AddAsync(default!, default);
+    }
+
+    [Test]
+    public async Task InactiveHamlet_ThrowsInvalidAddressSelection()
+    {
+        ArrangePhotos(("p1", PhotoKind.Standard), ("p2", PhotoKind.Standard), ("p3", PhotoKind.Standard));
+        ArrangeCatalog();
+        _catalog.GetHamletByIdAsync("05455-STR-Z115", Arg.Any<CancellationToken>())
+            .Returns(new AddressHamlet(
+                "05455-STR-Z115", "05455", "Đường Z115", AddressSubdivisionKind.Street, isActive: false, sortOrder: 1));
+
+        var request = AppTestData.ListingRequest(new[] { "p1", "p2", "p3" }) with
+        {
+            Address = new AddressDto(
+                "Số 1", "Ward", "District", ProvinceId: "19", WardId: "05455", HamletId: "05455-STR-Z115")
+        };
+
+        var exception = Assert.ThrowsAsync<DomainValidationException>(
+            async () => await _useCase.ExecuteAsync(new CreateListingCommand("landlord-1", request)));
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(exception!.ErrorCode, Is.EqualTo("INVALID_ADDRESS_SELECTION"));
+            Assert.That(_unitOfWork.Executions, Is.Zero);
+        });
+        await _rooms.DidNotReceiveWithAnyArgs().AddAsync(default!, default);
+    }
+
     private void ArrangeCatalog()
     {
         _catalog.GetProvinceByIdAsync("19", Arg.Any<CancellationToken>())

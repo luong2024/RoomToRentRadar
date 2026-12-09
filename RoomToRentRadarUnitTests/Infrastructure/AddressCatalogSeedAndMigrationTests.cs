@@ -181,6 +181,41 @@ public class AddressCatalogSeedAndMigrationTests
         });
     }
 
+    [Test]
+    public void LegacyMap_LeavesSplitOrAmbiguousWardsUnresolved()
+    {
+        Assert.Multiple(() =>
+        {
+            Assert.That(
+                AddressCatalogSeedData.TryResolveLegacyWard("TP. Thái Nguyên", "Gia Sàng", out _, out _),
+                Is.False,
+                "Gia Sàng was split across several new wards, so it has no 1-1 mapping (BR-ADDR-04).");
+            Assert.That(
+                AddressCatalogSeedData.TryResolveLegacyWard("TP. Thái Nguyên", "Cam Giá", out _, out _),
+                Is.False,
+                "Cam Giá was split across several new wards, so it has no 1-1 mapping (BR-ADDR-04).");
+            Assert.That(
+                AddressCatalogSeedData.TryResolveLegacyWard("Huyện Đồng Hỷ", "Chợ Mới", out _, out _),
+                Is.False,
+                "Huyện Đồng Hỷ / Chợ Mới is intentionally unresolved (BR-ADDR-04).");
+        });
+
+        Assert.Multiple(() =>
+        {
+            var resolvedTanThinh = AddressCatalogSeedData.TryResolveLegacyWard(
+                "TP. Thái Nguyên", "Tân Thịnh", out var tanThinhProvinceId, out var tanThinhWardId);
+            Assert.That(resolvedTanThinh, Is.True);
+            Assert.That(tanThinhProvinceId, Is.EqualTo("19"));
+            Assert.That(tanThinhWardId, Is.EqualTo("05443"));
+
+            var resolvedTrungThanh = AddressCatalogSeedData.TryResolveLegacyWard(
+                "TP. Thái Nguyên", "Trung Thành", out var trungThanhProvinceId, out var trungThanhWardId);
+            Assert.That(resolvedTrungThanh, Is.True);
+            Assert.That(trungThanhProvinceId, Is.EqualTo("19"));
+            Assert.That(trungThanhWardId, Is.EqualTo("05500"));
+        });
+    }
+
     private static SqliteConnection OpenMemoryConnection()
     {
         var connection = new SqliteConnection("Data Source=:memory:");
