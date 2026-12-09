@@ -140,11 +140,26 @@
   <data name="Account_Footer_Copyright" xml:space="preserve">
     <value>RoomToRentRadar 1.0 · Group 2, ICTU</value>
   </data>
-  <data name="Account_Language_PromptTitle" xml:space="preserve">
-    <value>Select Language / Chọn ngôn ngữ</value>
+  <data name="Language_Sheet_Title" xml:space="preserve">
+    <value>Language / Ngôn ngữ</value>
   </data>
-  <data name="Account_Language_PromptCancel" xml:space="preserve">
-    <value>Cancel</value>
+  <data name="Language_Sheet_Subtitle" xml:space="preserve">
+    <value>Applies to every screen right away. Room descriptions and messages stay as their authors wrote them.</value>
+  </data>
+  <data name="Language_Option_English" xml:space="preserve">
+    <value>English</value>
+  </data>
+  <data name="Language_Option_Vietnamese" xml:space="preserve">
+    <value>Tiếng Việt</value>
+  </data>
+  <data name="Language_Option_Selected_A11y" xml:space="preserve">
+    <value>{0}, selected</value>
+  </data>
+  <data name="Language_Option_NotSelected_A11y" xml:space="preserve">
+    <value>{0}, not selected</value>
+  </data>
+  <data name="Language_Sheet_Close_A11y" xml:space="preserve">
+    <value>Close language picker</value>
   </data>
 
   <!-- Role Badges -->
