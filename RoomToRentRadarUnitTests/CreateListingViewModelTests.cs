@@ -321,10 +321,10 @@ public class CreateListingViewModelTests
     [Test]
     public void ValidateForm_AddressTooLong_SetsAddressError()
     {
-        _viewModel.Address = new string('X', 201);
+        _viewModel.Address = new string('X', 501);
         _viewModel.ValidateForm();
 
-        Assert.That(_viewModel.AddressError, Does.Contain("exceed 200 characters"));
+        Assert.That(_viewModel.AddressError, Does.Contain("exceed 500 characters"));
     }
 
     [Test]

@@ -602,4 +602,176 @@ public sealed class ListingExtendedFormStateTests
             Assert.That(vm.ErrorMessage, Does.Contain("Electricity fee is invalid."));
         });
     }
+
+    [Test]
+    public void WholeVndRule_Accepts3500AndDotGrouped_RejectsFractionalWithoutStrippingSeparators()
+    {
+        Assert.Multiple(() =>
+        {
+            Assert.That(VndCurrencyEntryBehavior.FormatVndInput("3500"), Is.EqualTo("3.500"));
+            Assert.That(VndCurrencyEntryBehavior.FormatVndInput("3.500"), Is.EqualTo("3.500"));
+            Assert.That(VndCurrencyEntryBehavior.FormatVndInput("0,5"), Is.EqualTo("0,5"));
+            Assert.That(VndCurrencyEntryBehavior.FormatVndInput("3.500,25"), Is.EqualTo("3.500,25"));
+            Assert.That(VndCurrencyEntryBehavior.FormatVndInput("0.5"), Is.EqualTo("0.5"));
+
+            Assert.That(ListingExtendedFormValidator.TryParseFeeAmount("3500", out var plain), Is.True);
+            Assert.That(plain, Is.EqualTo(3500m));
+            Assert.That(ListingExtendedFormValidator.TryParseFeeAmount("3.500", out var grouped), Is.True);
+            Assert.That(grouped, Is.EqualTo(3500m));
+            Assert.That(ListingExtendedFormValidator.TryParseFeeAmount("0,5", out _), Is.False);
+            Assert.That(ListingExtendedFormValidator.TryParseFeeAmount("3.500,25", out _), Is.False);
+            Assert.That(ListingExtendedFormValidator.TryParseFeeAmount("3500.25", out _), Is.False);
+            Assert.That(ListingExtendedFormValidator.TryParseFeeAmount("0.5", out _), Is.False);
+        });
+
+        var fee = new UtilityFeeDraftItem(UtilityFeeKind.Electricity, "Electricity", ListingFeeBillingOptions.PerKwhOption);
+        fee.AmountText = "0,5";
+        Assert.That(fee.ErrorMessage, Is.Not.Null.And.Not.Empty);
+
+        fee.AmountText = "3.500,25";
+        Assert.That(fee.ErrorMessage, Is.Not.Null.And.Not.Empty);
+
+        fee.AmountText = "3.500";
+        Assert.That(fee.ErrorMessage, Is.Null);
+    }
+
+    [Test]
+    public async Task EditLegacyListing_WithOutOfCatalogWard_AllowsPriceOnlySaveAndOmitsAdminAddressFields()
+    {
+        var state = new ListingExtendedFormState(_mockDivisionService.Object, _mockGeocodingService.Object);
+        var detail = new LandlordListingDetailModel(
+            ListingId: "legacy-1",
+            Title: "Legacy room listing",
+            Address: "123 Legacy St, Old Ward, Ha Noi",
+            MonthlyRentVnd: 2_500_000m,
+            DepositVnd: 1_000_000m,
+            AreaM2: 20,
+            RoomType: "BoardingRoom",
+            Description: "Clean room",
+            Status: "Active",
+            ModerationState: "Approved",
+            IsVerified: true,
+            IsPubliclyVisible: true,
+            ImageUrls: ["https://example.com/1.jpg", "https://example.com/2.jpg", "https://example.com/3.jpg"],
+            CreatedAtUtc: DateTime.UtcNow,
+            LastUpdatedUtc: null,
+            Latitude: 21.0285,
+            Longitude: 105.8542,
+            AdministrativeAddress: new AdministrativeAddressDto("01", "Thanh pho Ha Noi", "99999", "Old Ward", "123 Legacy St"));
+
+        await state.HydrateFromDetailAsync(detail);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(state.SelectedProvince?.Code, Is.EqualTo("01"));
+            Assert.That(state.SelectedWard, Is.Null);
+            Assert.That(state.StreetAddress, Is.EqualTo("123 Legacy St"));
+            Assert.That(state.ValidateExtendedFields(detail.Location, addressChangedOnEdit: false), Is.True);
+            Assert.That(state.ProvinceError, Is.Null);
+            Assert.That(state.WardError, Is.Null);
+            Assert.That(state.StreetAddressError, Is.Null);
+        });
+
+        var payload = ListingExtendedRequestMapper.BuildUpdatePayload(state);
+        Assert.Multiple(() =>
+        {
+            Assert.That(payload.Fields.ContainsKey("provinceCode"), Is.False);
+            Assert.That(payload.Fields.ContainsKey("wardCode"), Is.False);
+            Assert.That(payload.Fields.ContainsKey("streetAddress"), Is.False);
+        });
+    }
+
+    [Test]
+    public async Task EditListing_ClearingExistingAvailability_IsBlockedWhileZeroAndOriginallyNullStayAllowed()
+    {
+        var state = new ListingExtendedFormState(_mockDivisionService.Object, _mockGeocodingService.Object);
+        var detailWithValues = new LandlordListingDetailModel(
+            ListingId: "avail-1",
+            Title: "Room with availability",
+            Address: "123 Main St",
+            MonthlyRentVnd: 2_500_000m,
+            DepositVnd: 1_000_000m,
+            AreaM2: 22,
+            RoomType: "BoardingRoom",
+            Description: "Desc",
+            Status: "Active",
+            ModerationState: "Approved",
+            IsVerified: true,
+            IsPubliclyVisible: true,
+            ImageUrls: [],
+            CreatedAtUtc: DateTime.UtcNow,
+            LastUpdatedUtc: null,
+            Latitude: 21.0285,
+            Longitude: 105.8542,
+            AvailableRoomCount: 3,
+            MaxOccupants: 4);
+
+        await state.HydrateFromDetailAsync(detailWithValues);
+
+        state.AvailableRoomCountText = string.Empty;
+        state.MaxOccupantsText = string.Empty;
+        Assert.Multiple(() =>
+        {
+            Assert.That(state.ValidateExtendedFields(detailWithValues.Location), Is.False);
+            Assert.That(state.AvailableRoomCountError, Is.Not.Null.And.Not.Empty);
+            Assert.That(state.MaxOccupantsError, Is.Not.Null.And.Not.Empty);
+        });
+
+        state.AvailableRoomCountText = "0";
+        state.MaxOccupantsText = "2";
+        Assert.That(state.ValidateExtendedFields(detailWithValues.Location), Is.True);
+
+        var legacyState = new ListingExtendedFormState(_mockDivisionService.Object, _mockGeocodingService.Object);
+        var legacyDetail = detailWithValues with { AvailableRoomCount = null, MaxOccupants = null };
+        await legacyState.HydrateFromDetailAsync(legacyDetail);
+        Assert.That(legacyState.ValidateExtendedFields(legacyDetail.Location), Is.True);
+    }
+
+    [Test]
+    public async Task ConfirmingSameLocationDuringPendingGeocode_PreventsStaleGeocodeOverwrite()
+    {
+        var geocodeTcs = new TaskCompletionSource<AddressGeocodeResult>();
+        var pendingGeocoder = new Mock<IAddressGeocodingService>();
+        pendingGeocoder
+            .Setup(g => g.GeocodeAddressAsync(It.IsAny<string>(), It.IsAny<CancellationToken>()))
+            .Returns((string _, CancellationToken ct) =>
+            {
+                ct.Register(() => geocodeTcs.TrySetCanceled(ct));
+                return geocodeTcs.Task;
+            });
+
+        var createService = new Mock<ICreateListingService>();
+        var mediaPicker = new Mock<IMediaPickerService>();
+        var vm = new CreateListingViewModel(
+            createService.Object,
+            mediaPicker.Object,
+            null,
+            _mockDivisionService.Object,
+            pendingGeocoder.Object);
+
+        await vm.Extended.LoadProvincesAsync();
+        vm.Extended.SelectedProvince = vm.Extended.Provinces[0];
+        await vm.Extended.LoadWardsForProvinceAsync("01");
+        vm.Extended.SelectedWard = vm.Extended.FilteredWards[0];
+        vm.Extended.StreetAddress = "100 Main Street";
+
+        var initialPin = new GeoCoordinate(21.0285, 105.8542);
+        vm.LocationPickerHandler = _ => Task.FromResult(
+            new ListingLocationPickerResult(ListingLocationPickerOutcome.Confirmed, initialPin));
+        await vm.OpenLocationPickerCommand.ExecuteAsync(null);
+        Assert.That(vm.ConfirmedLocation, Is.EqualTo(initialPin));
+
+        // Start a pending geocode, then confirm the exact same pin on the map picker before geocode completes.
+        var pendingGeocodeTask = vm.Extended.GeocodeAddressCommand.ExecuteAsync(null);
+        await vm.OpenLocationPickerCommand.ExecuteAsync(null);
+
+        geocodeTcs.TrySetResult(AddressGeocodeResult.Success(new GeoCoordinate(21.9999, 105.9999)));
+        await pendingGeocodeTask;
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(vm.ConfirmedLocation, Is.EqualTo(initialPin));
+            Assert.That(vm.Extended.LocationResolutionState, Is.EqualTo(ListingLocationResolutionState.ManualLocated));
+        });
+    }
 }

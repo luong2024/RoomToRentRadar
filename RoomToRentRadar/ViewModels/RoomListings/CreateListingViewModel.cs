@@ -310,10 +310,13 @@ public partial class CreateListingViewModel : ObservableObject, ISubmissionNavig
 
             HasLocationNavigationError = result.Outcome == ListingLocationPickerOutcome.Failed;
             if (result.Outcome == ListingLocationPickerOutcome.Confirmed &&
-                ListingLocation.IsValid(result.Location) && _confirmedLocation != result.Location)
+                ListingLocation.IsValid(result.Location))
             {
                 Extended.RegisterManualLocationSelected();
-                SetConfirmedLocation(result.Location, sessionEpoch, saved: false);
+                if (_confirmedLocation != result.Location)
+                {
+                    SetConfirmedLocation(result.Location, sessionEpoch, saved: false);
+                }
                 HasLocationSubmissionError = false;
                 HasLocationResponseWarning = false;
             }
@@ -814,15 +817,16 @@ public partial class CreateListingViewModel : ObservableObject, ISubmissionNavig
             AreaError = null;
         }
 
-        // 4. Address validation (<= 200 chars, BR-LST-01)
-        if (string.IsNullOrWhiteSpace(Address))
+        // 4. Address validation (validate the same effective address that will be submitted, <= 500 chars matching backend)
+        var effectiveAddress = Extended.ComposedDisplayAddress ?? Address.Trim();
+        if (string.IsNullOrWhiteSpace(effectiveAddress))
         {
             AddressError = "Please enter the room address.";
             isValid = false;
         }
-        else if (Address.Trim().Length > 200)
+        else if (effectiveAddress.Length > 500)
         {
-            AddressError = "Room address cannot exceed 200 characters.";
+            AddressError = "Room address cannot exceed 500 characters.";
             isValid = false;
         }
         else
@@ -1040,23 +1044,11 @@ public partial class CreateListingViewModel : ObservableObject, ISubmissionNavig
         HasLocationResponseWarning = false;
     }
 
-    private static bool TryParsePrice(string? input, out decimal result)
-    {
-        result = 0;
-        if (string.IsNullOrWhiteSpace(input)) return false;
+    private static bool TryParsePrice(string? input, out decimal result) =>
+        ListingExtendedFormValidator.TryParseWholeVndAmount(input, out result, allowSignedOrMultiComma: true);
 
-        var cleaned = input.Replace(".", string.Empty).Replace(",", string.Empty).Replace(" ", string.Empty).Trim();
-        return decimal.TryParse(cleaned, NumberStyles.Integer, CultureInfo.InvariantCulture, out result);
-    }
-
-    private static bool TryParseDeposit(string? input, out decimal result)
-    {
-        result = 0;
-        if (string.IsNullOrWhiteSpace(input)) return false;
-
-        var cleaned = input.Replace(".", string.Empty).Replace(",", string.Empty).Replace(" ", string.Empty).Trim();
-        return decimal.TryParse(cleaned, NumberStyles.Integer, CultureInfo.InvariantCulture, out result);
-    }
+    private static bool TryParseDeposit(string? input, out decimal result) =>
+        ListingExtendedFormValidator.TryParseWholeVndAmount(input, out result, allowSignedOrMultiComma: true);
 
     private static bool TryParseArea(string? input, out double result)
     {

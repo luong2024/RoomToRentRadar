@@ -419,11 +419,13 @@ public sealed partial class ListingExtendedFormState : ObservableObject, IDispos
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(IsWardSelectorEnabled))]
     [NotifyPropertyChangedFor(nameof(HasStructuredAddressInput))]
+    [NotifyPropertyChangedFor(nameof(IsStructuredAddressComplete))]
     [NotifyPropertyChangedFor(nameof(SelectedProvinceDisplayText))]
     public partial AdministrativeProvinceModel? SelectedProvince { get; set; }
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(HasStructuredAddressInput))]
+    [NotifyPropertyChangedFor(nameof(IsStructuredAddressComplete))]
     [NotifyPropertyChangedFor(nameof(SelectedWardDisplayText))]
     public partial AdministrativeWardModel? SelectedWard { get; set; }
 
@@ -493,6 +495,7 @@ public sealed partial class ListingExtendedFormState : ObservableObject, IDispos
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(HasStructuredAddressInput))]
+    [NotifyPropertyChangedFor(nameof(IsStructuredAddressComplete))]
     public partial string StreetAddress { get; set; } = string.Empty;
 
     [ObservableProperty]
@@ -1599,6 +1602,11 @@ public sealed partial class ListingExtendedFormState : ObservableObject, IDispos
                 isValid = false;
             }
         }
+        else if (OriginalSnapshot?.AvailableRoomCount.HasValue == true)
+        {
+            AvailableRoomCountError = "Available room count cannot be cleared once set. Enter 0 or a positive whole number.";
+            isValid = false;
+        }
 
         if (!string.IsNullOrWhiteSpace(MaxOccupantsText))
         {
@@ -1607,6 +1615,11 @@ public sealed partial class ListingExtendedFormState : ObservableObject, IDispos
                 MaxOccupantsError = "Maximum occupants must be a whole number greater than 0.";
                 isValid = false;
             }
+        }
+        else if (OriginalSnapshot?.MaxOccupants.HasValue == true)
+        {
+            MaxOccupantsError = "Maximum occupants cannot be cleared once set. Enter a whole number greater than 0.";
+            isValid = false;
         }
 
         // 2. Utility Fees
@@ -1637,8 +1650,16 @@ public sealed partial class ListingExtendedFormState : ObservableObject, IDispos
             }
         }
 
-        // 4. Structured address (if any of the 3 fields is provided, all 3 must be valid and consistent)
-        if (HasStructuredAddressInput)
+        // 4. Structured address (on Edit, only require all 3 fields when the user actually modified structured address)
+        var currentProvinceCode = SelectedProvince?.Code ?? LegacyProvinceCode;
+        var currentWardCode = SelectedWard?.Code ?? LegacyWardCode;
+        var currentStreet = string.IsNullOrWhiteSpace(StreetAddress) ? null : StreetAddress.Trim();
+        var structuredAddressChanged = OriginalSnapshot is null ||
+            !string.Equals(currentProvinceCode, OriginalSnapshot.ProvinceCode, StringComparison.Ordinal) ||
+            !string.Equals(currentWardCode, OriginalSnapshot.WardCode, StringComparison.Ordinal) ||
+            !string.Equals(currentStreet, OriginalSnapshot.StreetAddress, StringComparison.Ordinal);
+
+        if (HasStructuredAddressInput && structuredAddressChanged)
         {
             if (SelectedProvince is null)
             {

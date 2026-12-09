@@ -448,10 +448,13 @@ public partial class EditListingViewModel : ObservableObject, IQueryAttributable
 
             HasLocationNavigationError = result.Outcome == ListingLocationPickerOutcome.Failed;
             if (result.Outcome == ListingLocationPickerOutcome.Confirmed &&
-                ListingLocation.IsValid(result.Location) && _confirmedLocation != result.Location)
+                ListingLocation.IsValid(result.Location))
             {
                 Extended.RegisterManualLocationSelected();
-                SetConfirmedLocation(result.Location, sessionEpoch, saved: false);
+                if (_confirmedLocation != result.Location)
+                {
+                    SetConfirmedLocation(result.Location, sessionEpoch, saved: false);
+                }
                 HasLocationSubmissionError = false;
             }
         }

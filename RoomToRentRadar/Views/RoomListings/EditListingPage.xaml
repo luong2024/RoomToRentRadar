@@ -284,7 +284,7 @@
                     <VerticalStackLayout Spacing="5">
                         <Label FontAttributes="Bold" FontSize="13" Text="Full Display Address *" TextColor="{AppThemeBinding Light={StaticResource TextPrimarySlate}, Dark={StaticResource TextPrimarySlateDark}}" />
                         <Border Padding="12,0" HeightRequest="48" BackgroundColor="{AppThemeBinding Light=White, Dark={StaticResource CardBackgroundDark}}" Stroke="{AppThemeBinding Light=#D1D5DB, Dark={StaticResource BorderSubtleDark}}" StrokeShape="RoundRectangle 12" StrokeThickness="1">
-                            <Entry MaxLength="200" Text="{Binding Address}" Placeholder="Auto-composed from Province/Ward/Street or legacy address" FontSize="14" TextColor="{AppThemeBinding Light={StaticResource TextPrimarySlate}, Dark={StaticResource TextPrimarySlateDark}}" />
+                            <Entry MaxLength="500" IsReadOnly="{Binding Extended.IsStructuredAddressComplete}" Text="{Binding Address}" Placeholder="Auto-composed from Province/Ward/Street or legacy address" FontSize="14" TextColor="{AppThemeBinding Light={StaticResource TextPrimarySlate}, Dark={StaticResource TextPrimarySlateDark}}" />
                         </Border>
                         <Label Text="{Binding AddressError}" IsVisible="{Binding AddressError, Converter={StaticResource StringHasValueConverter}}" TextColor="{StaticResource Error}" FontSize="12" />
                     </VerticalStackLayout>
