@@ -74,6 +74,13 @@ public sealed class LoginUserUseCase : ILoginUserUseCase
             throw new InvalidCredentialsException("Invalid email or password.");
         }
 
+        // BR-AUTH-09 (T13.10): only reveal unverified email status after password + lockout checks succeed.
+        if (!user.IsEmailVerified)
+        {
+            _auditLogger.LogLoginFailed(email.Value, "EmailNotVerified");
+            throw new EmailNotVerifiedException();
+        }
+
         user.RecordLoginSuccess(utcNow);
 
         var tokens = AuthTokenSessionIssuer.Issue(user, _jwtTokenService, utcNow);

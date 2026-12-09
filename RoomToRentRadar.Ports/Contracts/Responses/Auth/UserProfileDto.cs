@@ -17,6 +17,8 @@ public record UserProfileDto(
     string PreferredLanguage = User.DefaultPreferredLanguage,
     // BR-AUTH-08: nullable for legacy/seeded accounts.
     DateTime? TermsAcceptedAtUtc = null,
-    string? TermsVersion = null
+    string? TermsVersion = null,
+    // BR-AUTH-09: true for verified/Google/legacy/seeded accounts; separate from landlord IsVerified.
+    bool IsEmailVerified = true
 );
 

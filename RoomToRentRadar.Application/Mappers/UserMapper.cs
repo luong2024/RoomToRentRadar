@@ -22,6 +22,7 @@ public static class UserMapper
             SelectedCampusId: user.SelectedCampusId,
             PreferredLanguage: user.PreferredLanguage,
             TermsAcceptedAtUtc: user.TermsAcceptedAtUtc,
-            TermsVersion: user.TermsVersion);
+            TermsVersion: user.TermsVersion,
+            IsEmailVerified: user.IsEmailVerified);
     }
 }

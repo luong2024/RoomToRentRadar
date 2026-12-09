@@ -9,5 +9,8 @@ public interface ISecurityAuditLoggerPort
     void LogTokenRefreshed(string userId, string newJwtId);
     void LogTokenRevoked(string userId, string reason);
     void LogLandlordApproved(string adminUserId, string landlordUserId);
+    void LogEmailVerificationSent(string userId, string email, bool isResend);
+    void LogEmailVerified(string userId, string email);
+    void LogEmailVerificationFailed(string email, string reason);
 }
 
