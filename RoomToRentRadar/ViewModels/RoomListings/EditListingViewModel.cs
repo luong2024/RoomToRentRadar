@@ -21,7 +21,6 @@ public partial class EditListingViewModel : ObservableObject, IQueryAttributable
     private readonly IMediaPickerService _mediaPickerService;
     private readonly INavigationService _navigationService;
     private readonly IAuthSessionState? _sessionState;
-    private readonly IRoomMediaManagementService? _mediaManagementService;
     private readonly IExploreRefreshNotifier? _exploreRefreshNotifier;
 
     private GeoCoordinate? _confirmedLocation;
@@ -29,9 +28,6 @@ public partial class EditListingViewModel : ObservableObject, IQueryAttributable
     private long? _loadedSessionEpoch;
     private long? _submissionSessionEpoch;
     private string? _loadedListingId;
-    private string? _loadedModerationState;
-    private int _loadedStandardCount;
-    private int _loadedPanoramaCount;
     private bool _isConfirmedLocationSaved;
     private bool _isPickingLocation;
     private long _loadVersion;
@@ -53,7 +49,7 @@ public partial class EditListingViewModel : ObservableObject, IQueryAttributable
         _mediaPickerService = mediaPickerService ?? throw new ArgumentNullException(nameof(mediaPickerService));
         _navigationService = navigationService ?? throw new ArgumentNullException(nameof(navigationService));
         _sessionState = sessionState;
-        _mediaManagementService = mediaManagementService;
+        _ = mediaManagementService;
         _exploreRefreshNotifier = exploreRefreshNotifier;
 
         RoomTypeOptions = RoomTypeOption.DefaultOptions;
@@ -445,9 +441,6 @@ public partial class EditListingViewModel : ObservableObject, IQueryAttributable
 
         SetConfirmedLocation(detail.Location, sessionEpoch, saved: detail.Location is not null);
         _loadedListingId = detail.ListingId;
-        _loadedModerationState = detail.ModerationState;
-        _loadedStandardCount = Photos.Count;
-        _loadedPanoramaCount = PanoramaPhotos.Count;
         _loadedSessionEpoch = sessionEpoch;
         HasLoadedDetail = true;
         OnPropertyChanged(nameof(CanSubmit));
@@ -471,9 +464,6 @@ public partial class EditListingViewModel : ObservableObject, IQueryAttributable
     private void InvalidateLoadedDetail()
     {
         _loadedListingId = null;
-        _loadedModerationState = null;
-        _loadedStandardCount = 0;
-        _loadedPanoramaCount = 0;
         _loadedSessionEpoch = null;
         HasLoadedDetail = false;
         OnPropertyChanged(nameof(CanSubmit));
@@ -890,6 +880,9 @@ public partial class EditListingViewModel : ObservableObject, IQueryAttributable
             }
             else
             {
+                IsUploadProgressVisible = false;
+                UploadProgress = 0;
+                UploadProgressText = string.Empty;
                 HasError = true;
                 HasLocationSubmissionError = result.HasLocationError;
                 ApplyApiValidationFields(result.ValidationErrorFields);
@@ -917,6 +910,9 @@ public partial class EditListingViewModel : ObservableObject, IQueryAttributable
         }
         catch (Exception)
         {
+            IsUploadProgressVisible = false;
+            UploadProgress = 0;
+            UploadProgressText = string.Empty;
             if (sessionEpoch == _sessionState?.SessionEpoch && IsPageStillActive())
             {
                 HasError = true;

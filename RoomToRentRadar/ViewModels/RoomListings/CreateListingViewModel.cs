@@ -857,6 +857,42 @@ public partial class CreateListingViewModel : ObservableObject, ISubmissionNavig
             }
         }
 
+        // Reconcile draft gallery BEFORE uploading new photos when an unconfirmed photo was removed
+        // so orphaned server photos (from lost responses) are deleted first and free up quota.
+        if (_needsDraftGalleryReconcile)
+        {
+            UploadProgressText = "Checking draft gallery...";
+            var galleryResult = await _mediaManagementService!.GetManagedGalleryAsync(_createdDraftListingId!, cancellationToken);
+            if (!galleryResult.IsSuccess || galleryResult.Data is null)
+            {
+                HasError = true;
+                ErrorMessage = galleryResult.ErrorMessage ?? "Could not verify draft gallery before publishing. Please try again.";
+                UploadProgressText = "Gallery verification failed";
+                return new StagedSubmitOutcome("Publish Failed", ErrorMessage, false, false);
+            }
+
+            var activeUploadedIds = Photos
+                .Concat(PanoramaPhotos)
+                .Where(p => !string.IsNullOrWhiteSpace(p.UploadedPhotoId))
+                .Select(p => p.UploadedPhotoId!)
+                .ToHashSet(StringComparer.Ordinal);
+
+            foreach (var orphaned in galleryResult.Data.Photos.Where(p => !string.IsNullOrWhiteSpace(p.Id) && !activeUploadedIds.Contains(p.Id)))
+            {
+                cancellationToken.ThrowIfCancellationRequested();
+                var deleteOrphanResult = await _mediaManagementService.DeletePhotoAsync(_createdDraftListingId!, orphaned.Id, cancellationToken);
+                if (!deleteOrphanResult.IsSuccess && !deleteOrphanResult.IsNotFound)
+                {
+                    HasError = true;
+                    ErrorMessage = deleteOrphanResult.ErrorMessage ?? "Could not remove an orphaned photo from the draft. Please try again.";
+                    UploadProgressText = "Could not sync deleted photos";
+                    return new StagedSubmitOutcome("Update Failed", ErrorMessage, false, false);
+                }
+            }
+
+            _needsDraftGalleryReconcile = false;
+        }
+
         var allPhotos = Photos.Concat(PanoramaPhotos).ToList();
         var totalCount = allPhotos.Count;
         var uploadedCount = allPhotos.Count(p => p.HasConfirmedUpload);
@@ -934,42 +970,6 @@ public partial class CreateListingViewModel : ObservableObject, ISubmissionNavig
             HasError = true;
             ErrorMessage = $"{failedCount} photo(s) failed to upload. Tap 'Retry Failed Photos' to retry without re-uploading completed photos.";
             return new StagedSubmitOutcome("Upload Incomplete", ErrorMessage, false, false);
-        }
-
-        // Reconcile draft gallery when a photo without a confirmed UploadedPhotoId was removed after an earlier upload attempt
-        // (e.g. POST saved on server but client lost the response before the user removed the photo from the form).
-        if (_needsDraftGalleryReconcile)
-        {
-            UploadProgressText = "Checking draft gallery...";
-            var galleryResult = await _mediaManagementService!.GetManagedGalleryAsync(_createdDraftListingId!, cancellationToken);
-            if (!galleryResult.IsSuccess || galleryResult.Data is null)
-            {
-                HasError = true;
-                ErrorMessage = galleryResult.ErrorMessage ?? "Could not verify draft gallery before publishing. Please try again.";
-                UploadProgressText = "Gallery verification failed";
-                return new StagedSubmitOutcome("Publish Failed", ErrorMessage, false, false);
-            }
-
-            var activeUploadedIds = Photos
-                .Concat(PanoramaPhotos)
-                .Where(p => !string.IsNullOrWhiteSpace(p.UploadedPhotoId))
-                .Select(p => p.UploadedPhotoId!)
-                .ToHashSet(StringComparer.Ordinal);
-
-            foreach (var orphaned in galleryResult.Data.Photos.Where(p => !string.IsNullOrWhiteSpace(p.Id) && !activeUploadedIds.Contains(p.Id)))
-            {
-                cancellationToken.ThrowIfCancellationRequested();
-                var deleteOrphanResult = await _mediaManagementService.DeletePhotoAsync(_createdDraftListingId!, orphaned.Id, cancellationToken);
-                if (!deleteOrphanResult.IsSuccess && !deleteOrphanResult.IsNotFound)
-                {
-                    HasError = true;
-                    ErrorMessage = deleteOrphanResult.ErrorMessage ?? "Could not remove an orphaned photo from the draft. Please try again.";
-                    UploadProgressText = "Could not sync deleted photos";
-                    return new StagedSubmitOutcome("Update Failed", ErrorMessage, false, false);
-                }
-            }
-
-            _needsDraftGalleryReconcile = false;
         }
 
         var coverImageId = Photos.FirstOrDefault(p => p.IsCover && !string.IsNullOrWhiteSpace(p.UploadedPhotoId))?.UploadedPhotoId

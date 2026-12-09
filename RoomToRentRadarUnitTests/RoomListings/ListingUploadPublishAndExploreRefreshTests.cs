@@ -767,6 +767,9 @@ public class ListingUploadPublishAndExploreRefreshTests
         {
             Assert.That(vm.IsSuccess, Is.False);
             Assert.That(vm.HasError, Is.True);
+            Assert.That(vm.IsUploadProgressVisible, Is.False);
+            Assert.That(vm.UploadProgress, Is.EqualTo(0));
+            Assert.That(vm.UploadProgressText, Is.Empty);
         });
     }
 
@@ -1094,6 +1097,121 @@ public class ListingUploadPublishAndExploreRefreshTests
         {
             Assert.That(deleteAttempts, Is.EqualTo(2));
             Assert.That(vm.IsSuccess, Is.True);
+        });
+    }
+
+    [Test]
+    public async Task CreateListing_ReplaceOrphanedPhotoAt12PhotoQuota_ReconcilesBeforeUploadingReplacement()
+    {
+        var serverGalleryPhotos = new List<RoomPhotoModel>();
+        var loseResponseFor12th = true;
+
+        var createService = new Mock<ICreateListingService>();
+        createService
+            .Setup(s => s.CreateListingAsync(It.IsAny<CreateListingRequest>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync(CreateListingResult.Success("draft-quota-12"));
+
+        var mediaService = new Mock<IRoomMediaManagementService>();
+        mediaService
+            .Setup(s => s.UploadPhotoAsync(
+                "draft-quota-12",
+                It.IsAny<Stream>(),
+                It.IsAny<string>(),
+                It.IsAny<string>(),
+                It.IsAny<bool>(),
+                It.IsAny<string?>(),
+                It.IsAny<CancellationToken>(),
+                It.IsAny<string?>()))
+            .ReturnsAsync((string _, Stream _, string fileName, string _, bool is360, string? _, CancellationToken _, string? _) =>
+            {
+                // Enforce strict 12-photo backend quota on server
+                if (serverGalleryPhotos.Count >= ListingFormValidator.MaxPhotosCount)
+                {
+                    return RoomMediaOperationResult<RoomPhotoModel>.Failure("Maximum 12 photos reached.");
+                }
+
+                var saved = new RoomPhotoModel
+                {
+                    Id = $"srv-{Path.GetFileNameWithoutExtension(fileName)}",
+                    RoomId = "draft-quota-12",
+                    Url = $"https://cdn.test/{fileName}",
+                    RawUrl = $"https://cdn.test/{fileName}",
+                    Is360 = is360
+                };
+                serverGalleryPhotos.Add(saved);
+
+                if (fileName == "std12.jpg" && loseResponseFor12th)
+                {
+                    loseResponseFor12th = false;
+                    return RoomMediaOperationResult<RoomPhotoModel>.Failure("Connection dropped after server saved 12th photo.");
+                }
+
+                return RoomMediaOperationResult<RoomPhotoModel>.Success(saved);
+            });
+        mediaService
+            .Setup(s => s.GetManagedGalleryAsync("draft-quota-12", It.IsAny<CancellationToken>()))
+            .ReturnsAsync(() => RoomMediaOperationResult<RoomGalleryModel>.Success(new RoomGalleryModel
+            {
+                RoomId = "draft-quota-12",
+                TotalCount = serverGalleryPhotos.Count,
+                HasPhotos = serverGalleryPhotos.Count > 0,
+                Photos = serverGalleryPhotos.ToList()
+            }));
+        mediaService
+            .Setup(s => s.DeletePhotoAsync("draft-quota-12", It.IsAny<string>(), It.IsAny<CancellationToken>()))
+            .Callback<string, string, CancellationToken>((_, id, _) => serverGalleryPhotos.RemoveAll(p => p.Id == id))
+            .ReturnsAsync(RoomMediaOperationResult.Success());
+
+        var managementService = new Mock<ILandlordListingManagementService>();
+        managementService
+            .Setup(s => s.PublishListingAsync("draft-quota-12", It.IsAny<string?>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync(ListingManagementOperationResult.Success("draft-quota-12", isPublished: true));
+
+        var vm = new CreateListingViewModel(
+            createService.Object,
+            Mock.Of<IMediaPickerService>(),
+            sessionService: null,
+            mediaManagementService: mediaService.Object,
+            listingManagementService: managementService.Object,
+            exploreRefreshNotifier: new ExploreRefreshNotifier())
+        {
+            NavigationBackHandler = () => Task.CompletedTask,
+            ResultPopupHandler = (_, _, _) => Task.CompletedTask,
+            LocationPickerHandler = _ => Task.FromResult(new ListingLocationPickerResult(
+                ListingLocationPickerOutcome.Confirmed,
+                new RoomToRentRadar.Models.MapSearch.GeoCoordinate(21.5852, 105.8073))),
+            Title = "Full 12 Quota Orphan Room",
+            SelectedRoomType = "MiniApartment",
+            AreaText = "25",
+            Address = "10 Z115 Street",
+            PriceText = "2500000",
+            DepositText = "2500000",
+            Description = "Desc"
+        };
+
+        await vm.OpenLocationPickerCommand.ExecuteAsync(null);
+        for (var i = 1; i <= 12; i++)
+        {
+            vm.Photos.Add(CreatePhoto($"std{i}.jpg", false));
+        }
+
+        // First submit: server stores all 12, but loses response for std12
+        await vm.SubmitListingCommand.ExecuteAsync(null);
+        Assert.That(serverGalleryPhotos, Has.Count.EqualTo(12));
+        Assert.That(vm.HasFailedUploads, Is.True);
+
+        // User removes std12 and adds replacement std13 -> reconcile must delete srv-std12 BEFORE uploading std13!
+        vm.RemovePhotoCommand.Execute(vm.Photos.Last());
+        vm.Photos.Add(CreatePhoto("std13.jpg", false));
+
+        await vm.RetryFailedUploadsCommand.ExecuteAsync(null);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(vm.IsSuccess, Is.True);
+            Assert.That(serverGalleryPhotos, Has.Count.EqualTo(12));
+            Assert.That(serverGalleryPhotos.Any(p => p.Id == "srv-std12"), Is.False);
+            Assert.That(serverGalleryPhotos.Any(p => p.Id == "srv-std13"), Is.True);
         });
     }
 
