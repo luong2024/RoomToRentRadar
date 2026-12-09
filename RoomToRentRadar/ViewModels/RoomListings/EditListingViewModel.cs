@@ -613,6 +613,10 @@ public partial class EditListingViewModel : ObservableObject, IQueryAttributable
         {
             PanoramaPhotosError = $"No more than {ListingFormValidator.MaxPanoramaPhotosCount} 360° photos are allowed.";
         }
+        else
+        {
+            PanoramaPhotosError = null;
+        }
 
         ApplyValidationResult(validation);
         if (!validation.IsValid || PanoramaPhotosError is not null)

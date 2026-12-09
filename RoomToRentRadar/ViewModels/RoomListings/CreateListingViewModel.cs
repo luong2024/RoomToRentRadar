@@ -842,6 +842,10 @@ public partial class CreateListingViewModel : ObservableObject, ISubmissionNavig
             PanoramaPhotosError = $"No more than {ListingFormValidator.MaxPanoramaPhotosCount} 360° photos are allowed.";
             isValid = false;
         }
+        else
+        {
+            PanoramaPhotosError = null;
+        }
 
         if (Photos.Count < MinPhotosCount)
         {

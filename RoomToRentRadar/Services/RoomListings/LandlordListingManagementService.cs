@@ -89,37 +89,51 @@ public sealed class LandlordListingManagementService : ILandlordListingManagemen
                 multipartContent.Add(new StringContent(location.Longitude.ToString("R", CultureInfo.InvariantCulture)), "longitude");
             }
 
-            if (request.RetainedImageUrls.Count == 0)
+            var retainedStandard = request.RetainedImageUrls
+                .Where(url => !string.IsNullOrWhiteSpace(url))
+                .Distinct(StringComparer.Ordinal)
+                .ToList();
+
+            var retainedPanoramas = request.RetainedPanoramaUrls?
+                .Where(url => !string.IsNullOrWhiteSpace(url))
+                .Distinct(StringComparer.Ordinal)
+                .ToList();
+
+            if (retainedStandard.Count == 0 && (retainedPanoramas is null || retainedPanoramas.Count == 0))
             {
                 multipartContent.Add(new StringContent("true"), "replaceGallery");
             }
             else
             {
-                foreach (var url in request.RetainedImageUrls)
+                if (retainedStandard.Count > 0)
                 {
-                    if (!string.IsNullOrWhiteSpace(url))
+                    foreach (var url in retainedStandard)
                     {
                         multipartContent.Add(new StringContent(url), "imageUrlsToRetain");
                     }
                 }
-            }
-
-            if (request.RetainedPanoramaUrls is not null)
-            {
-                var retainedPanoramas = request.RetainedPanoramaUrls
-                    .Where(url => !string.IsNullOrWhiteSpace(url))
-                    .Distinct(StringComparer.Ordinal)
-                    .ToList();
-
-                if (retainedPanoramas.Count == 0)
+                else if (retainedPanoramas is { Count: > 0 })
                 {
-                    multipartContent.Add(new StringContent("true"), "replacePanoramas");
-                }
-                else
-                {
+                    // Replacing all standard photos while keeping existing 360° panoramas:
+                    // pass retained panorama URLs in imageUrlsToRetain so standard photos are cleared without sending conflicting replaceGallery=true.
                     foreach (var url in retainedPanoramas)
                     {
-                        multipartContent.Add(new StringContent(url), "panoramaUrlsToRetain");
+                        multipartContent.Add(new StringContent(url), "imageUrlsToRetain");
+                    }
+                }
+
+                if (retainedPanoramas is not null)
+                {
+                    if (retainedPanoramas.Count == 0)
+                    {
+                        multipartContent.Add(new StringContent("true"), "replacePanoramas");
+                    }
+                    else
+                    {
+                        foreach (var url in retainedPanoramas)
+                        {
+                            multipartContent.Add(new StringContent(url), "panoramaUrlsToRetain");
+                        }
                     }
                 }
             }

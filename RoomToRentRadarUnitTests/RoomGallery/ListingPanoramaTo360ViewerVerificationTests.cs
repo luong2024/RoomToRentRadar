@@ -335,6 +335,84 @@ public sealed class ListingPanoramaTo360ViewerVerificationTests
         });
     }
 
+    [Test]
+    public async Task EditListing_AfterRejectedOversizedPanoramaPick_StillSavesValidListing()
+    {
+        var apiClient = new Mock<IApiClient>();
+        var multipartPut = new Mock<IMultipartPutApiClient>();
+        multipartPut
+            .Setup(c => c.PutMultipartAsync<LandlordListingManagementService.UpdateListingApiResponse>(
+                "api/v1/landlord/listings/room-edit-stale-error",
+                It.IsAny<MultipartFormDataContent>(),
+                It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new LandlordListingManagementService.UpdateListingApiResponse
+            {
+                ListingId = "room-edit-stale-error",
+                Status = "Pending",
+                ImageUrls = ["https://cdn.roomtorentradar.test/std1.jpg", "https://cdn.roomtorentradar.test/std2.jpg", "https://cdn.roomtorentradar.test/std3.jpg"]
+            });
+
+        apiClient
+            .Setup(c => c.GetAsync<LandlordListingDetailModel>("api/v1/landlord/listings/room-edit-stale-error/detail", It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new LandlordListingDetailModel(
+                ListingId: "room-edit-stale-error",
+                Title: "Valid Room",
+                Address: "Z115 Street, Thai Nguyen",
+                MonthlyRentVnd: 2_500_000,
+                DepositVnd: 2_500_000,
+                AreaM2: 26,
+                RoomType: "MiniApartment",
+                Description: "Description",
+                Status: "Available",
+                ModerationState: "Verified",
+                IsVerified: true,
+                IsPubliclyVisible: true,
+                ImageUrls: ["https://cdn.roomtorentradar.test/std1.jpg", "https://cdn.roomtorentradar.test/std2.jpg", "https://cdn.roomtorentradar.test/std3.jpg"],
+                CreatedAtUtc: DateTime.UtcNow.AddDays(-5),
+                LastUpdatedUtc: DateTime.UtcNow.AddDays(-1),
+                Latitude: 21.5852,
+                Longitude: 105.8073));
+
+        var mediaPicker = new Mock<IMediaPickerService>();
+        mediaPicker
+            .Setup(p => p.PickPhotosAsync(It.IsAny<CancellationToken>()))
+            .ReturnsAsync(
+            [
+                new ListingPhotoItem
+                {
+                    FilePath = "C:\\temp\\huge_pano.jpg",
+                    FileName = "huge_pano.jpg",
+                    FileSizeBytes = 12L * 1024 * 1024, // > 10 MB
+                    ContentType = "image/jpeg",
+                    ContentBytes = [0xFF, 0xD8, 0xFF, 0xE0]
+                }
+            ]);
+
+        var managementService = new LandlordListingManagementService(apiClient.Object, multipartPut.Object, Mock.Of<IRoomGalleryService>());
+        var editVm = new EditListingViewModel(managementService, mediaPicker.Object, Mock.Of<INavigationService>())
+        {
+            NavigationBackHandler = () => Task.CompletedTask
+        };
+
+        await editVm.LoadListingAsync("room-edit-stale-error");
+        await editVm.PickPanoramaPhotosCommand.ExecuteAsync(null);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(editVm.PanoramaPhotos, Is.Empty);
+            Assert.That(editVm.PanoramaPhotosError, Is.Not.Null.And.Not.Empty);
+        });
+
+        editVm.Title = "Updated Valid Room Title";
+        await editVm.SaveListingCommand.ExecuteAsync(null);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(editVm.PanoramaPhotosError, Is.Null);
+            Assert.That(editVm.IsSuccess, Is.True);
+        });
+    }
+
     private static ListingPhotoItem CreateTestPhoto(string fileName, bool is360) =>
         new()
         {

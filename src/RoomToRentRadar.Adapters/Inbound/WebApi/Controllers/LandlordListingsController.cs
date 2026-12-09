@@ -137,7 +137,7 @@ public sealed class LandlordListingsController : ControllerBase
     [HttpPost]
     [Consumes("multipart/form-data")]
     [RequestSizeLimit(MaxRequestSizeBytes)]
-    [RequestFormLimits(MultipartBodyLengthLimit = MaxRequestSizeBytes)]
+    [RequestFormLimits(MultipartBodyLengthLimit = ListingPhotoLimits.MaxBytesPerPhoto)]
     [ProducesResponseType(typeof(ListingWriteResponse), StatusCodes.Status201Created)]
     [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status400BadRequest)]
     [ProducesResponseType(StatusCodes.Status401Unauthorized)]
@@ -154,7 +154,7 @@ public sealed class LandlordListingsController : ControllerBase
     [HttpPut("{listingId}")]
     [Consumes("multipart/form-data")]
     [RequestSizeLimit(MaxRequestSizeBytes)]
-    [RequestFormLimits(MultipartBodyLengthLimit = MaxRequestSizeBytes)]
+    [RequestFormLimits(MultipartBodyLengthLimit = ListingPhotoLimits.MaxBytesPerPhoto)]
     [ProducesResponseType(typeof(ListingWriteResponse), StatusCodes.Status200OK)]
     [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status400BadRequest)]
     [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status404NotFound)]
@@ -167,19 +167,20 @@ public sealed class LandlordListingsController : ControllerBase
             throw new RequestValidationException("imageUrlsToRetain", "Do not send retained images when replacing the gallery.");
         }
 
+        if (request.ReplaceGallery && request.PanoramaUrlsToRetain is { Count: > 0 })
+        {
+            throw new RequestValidationException("panoramaUrlsToRetain", "Do not send retained panorama images when replacing the gallery.");
+        }
+
         if (request.ReplacePanoramas && request.PanoramaUrlsToRetain is { Count: > 0 })
         {
             throw new RequestValidationException("panoramaUrlsToRetain", "Do not send retained panorama images when replacing panoramas.");
         }
 
         IReadOnlyList<string>? retainedUrls = request.ReplaceGallery ? [] : request.ImageUrlsToRetain;
-        IReadOnlyList<string>? retainedPanoramaUrls = request.ReplacePanoramas
+        IReadOnlyList<string>? retainedPanoramaUrls = request.ReplaceGallery || request.ReplacePanoramas
             ? []
-            : request.PanoramaUrlsToRetain is { Count: > 0 }
-                ? request.PanoramaUrlsToRetain
-                : request.ReplaceGallery
-                    ? []
-                    : null;
+            : request.PanoramaUrlsToRetain;
         var result = await _updateListing.ExecuteAsync(ownerId, listingId, ToCommand(request, retainedUrls, retainedPanoramaUrls), cancellationToken);
         return Ok(ToResponse(result));
     }
