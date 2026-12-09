@@ -2,6 +2,7 @@
 <ContentPage xmlns="http://schemas.microsoft.com/dotnet/2021/maui"
              xmlns:x="http://schemas.microsoft.com/winfx/2009/xaml"
              xmlns:map="clr-namespace:RoomToRentRadar.Features.Map"
+             xmlns:controls="clr-namespace:RoomToRentRadar.Pages.Controls"
              x:Class="RoomToRentRadar.Features.Map.RoomMapPage"
              x:DataType="map:RoomMapPageModel"
              Title="Bản đồ phòng trọ ICTU"
@@ -76,6 +77,17 @@
                         HorizontalOptions="Center"/>
             </VerticalStackLayout>
         </Grid>
+
+        <!-- T06.2 (US06 AC2/AC3): preview card of the tapped pin, floating over the bottom of the map.
+             Below the error overlay (ZIndex 10); the map stays usable above the card. -->
+        <controls:MapPinPreviewCard Grid.Row="1"
+                                    Room="{Binding SelectedRoom}"
+                                    OpenCommand="{Binding OpenRoomDetailCommand}"
+                                    CloseCommand="{Binding DismissPreviewCardCommand}"
+                                    IsVisible="{Binding IsPreviewCardVisible}"
+                                    VerticalOptions="End"
+                                    Margin="12,0,12,12"
+                                    ZIndex="5" />
 
         <!-- Bottom legend bar -->
         <Border Grid.Row="2"
