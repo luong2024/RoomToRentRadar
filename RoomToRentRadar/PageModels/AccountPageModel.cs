@@ -1,8 +1,11 @@
 using System.Diagnostics;
+using System.Globalization;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using RoomToRentRadar.Client.Adapters.Abstractions;
+using RoomToRentRadar.Client.Adapters.Session;
 using RoomToRentRadar.Client.Adapters.Utilities;
+using RoomToRentRadar.Converters;
 using RoomToRentRadar.PageModels.Base;
 using RoomToRentRadar.Ports.Contracts.Requests.Auth;
 using RoomToRentRadar.Ports.Contracts.Responses.Auth;
@@ -13,8 +16,21 @@ using RoomToRentRadar.Services.Notifications.Core;
 
 namespace RoomToRentRadar.PageModels;
 
+/// <summary>Display item for a single row in the SCR-ACC-03 language picker sheet (US15).</summary>
+public sealed record LanguageOptionItem(
+    string Code,
+    string Badge,
+    string Name,
+    string SampleText,
+    bool IsSelected,
+    string AutomationId,
+    string A11yText);
+
 public partial class AccountPageModel : ObservableObject
 {
+    private const long SampleAmountVnd = 2_500_000L;
+    private static readonly DateOnly SampleDate = new(2026, 11, 15);
+
     private readonly IAuthGateway _authGateway;
     private readonly ISessionStore _sessionStore;
     private readonly INavigationService? _navigation;
@@ -22,6 +38,7 @@ public partial class AccountPageModel : ObservableObject
     private readonly INotificationBadgeService? _notificationBadgeService;
     private readonly IPushRegistrationCoordinator? _pushRegistrationCoordinator;
     private readonly ITermsAcceptanceCoordinator? _termsCoordinator;
+    private readonly ILanguageService? _languageService;
     private bool _suppressPushToggleSync;
 
     [ObservableProperty]
@@ -61,6 +78,12 @@ public partial class AccountPageModel : ObservableObject
     public partial bool IsBusy { get; set; } = false;
 
     [ObservableProperty]
+    public partial bool IsLanguageSheetOpen { get; set; } = false;
+
+    [ObservableProperty]
+    public partial IReadOnlyList<LanguageOptionItem> LanguageOptions { get; set; } = Array.Empty<LanguageOptionItem>();
+
+    [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(IsAuthenticated))]
     public partial bool IsGuest { get; set; } = true;
 
@@ -80,10 +103,12 @@ public partial class AccountPageModel : ObservableObject
     public string ItemPushNotificationsText => AppResources.GetString("Account_Item_PushNotifications");
     public string ItemSignOutText => AppResources.GetString("Account_Item_SignOut");
     public string FooterCopyrightText => AppResources.GetString("Account_Footer_Copyright");
+    public string LanguageSheetTitleText => AppResources.GetString("Language_Sheet_Title");
+    public string LanguageSheetSubtitleText => AppResources.GetString("Language_Sheet_Subtitle");
+    public string LanguageSheetCloseA11yText => AppResources.GetString("Language_Sheet_Close_A11y");
 
     public Func<string, Task>? NavigateOverride { get; set; }
     public Func<string, string, string, Task>? DisplayAlertOverride { get; set; }
-    public Func<string, string, string, string[], Task<string>>? DisplayActionSheetOverride { get; set; }
 
     private string? _currentUserRole;
     private bool _currentUserIsVerified;
@@ -96,7 +121,8 @@ public partial class AccountPageModel : ObservableObject
         ICampusSelectionService? campusSelection = null,
         INotificationBadgeService? notificationBadgeService = null,
         IPushRegistrationCoordinator? pushRegistrationCoordinator = null,
-        ITermsAcceptanceCoordinator? termsCoordinator = null)
+        ITermsAcceptanceCoordinator? termsCoordinator = null,
+        ILanguageService? languageService = null)
     {
         _authGateway = authGateway ?? throw new ArgumentNullException(nameof(authGateway));
         _sessionStore = sessionStore ?? throw new ArgumentNullException(nameof(sessionStore));
@@ -105,6 +131,7 @@ public partial class AccountPageModel : ObservableObject
         _notificationBadgeService = notificationBadgeService;
         _pushRegistrationCoordinator = pushRegistrationCoordinator;
         _termsCoordinator = termsCoordinator;
+        _languageService = languageService;
 
         if (_campusSelection != null)
         {
@@ -123,6 +150,13 @@ public partial class AccountPageModel : ObservableObject
             SetPushToggleSilently(_pushRegistrationCoordinator.IsPushEnabled);
         }
 
+        if (_languageService != null)
+        {
+            _ = new WeakLanguageSubscription(this, _languageService);
+            LanguageName = GetLanguageDisplayName(new CultureInfo(LanguageCodes.ToCultureName(_languageService.CurrentLanguage)));
+        }
+
+        RefreshLanguageOptions();
         _ = new WeakLocalizationSubscription<AccountPageModel>(this, static vm => vm.OnLocalizationChanged());
     }
 
@@ -130,6 +164,7 @@ public partial class AccountPageModel : ObservableObject
     {
         var culture = AppResources.Culture ?? System.Globalization.CultureInfo.CurrentUICulture;
         ApplyCultureMetadata(culture);
+        RefreshLanguageOptions();
 
         OnPropertyChanged(nameof(TitleText));
         OnPropertyChanged(nameof(GuestWelcomeTitleText));
@@ -145,6 +180,9 @@ public partial class AccountPageModel : ObservableObject
         OnPropertyChanged(nameof(ItemPushNotificationsText));
         OnPropertyChanged(nameof(ItemSignOutText));
         OnPropertyChanged(nameof(FooterCopyrightText));
+        OnPropertyChanged(nameof(LanguageSheetTitleText));
+        OnPropertyChanged(nameof(LanguageSheetSubtitleText));
+        OnPropertyChanged(nameof(LanguageSheetCloseA11yText));
     }
 
     public async Task InitializeAsync()
@@ -181,6 +219,7 @@ public partial class AccountPageModel : ObservableObject
         }
 
         await LoadCampusAsync();
+        await LoadLanguageAsync();
 
         if (_pushRegistrationCoordinator != null)
         {
@@ -222,6 +261,46 @@ public partial class AccountPageModel : ObservableObject
         {
             CampusName = _campusSelection.SelectedCampus?.ShortName ?? _campusSelection.SelectedCampusId;
         }
+    }
+
+    // BR-I18N-02: reconcile saved language with the signed-in profile when Account opens.
+    private async Task LoadLanguageAsync()
+    {
+        if (_languageService == null)
+        {
+            return;
+        }
+
+        await SynchronizeLanguageSafelyAsync();
+        RefreshLanguageFromService();
+    }
+
+    private async Task SynchronizeLanguageSafelyAsync()
+    {
+        if (_languageService == null)
+        {
+            return;
+        }
+
+        try
+        {
+            await _languageService.SynchronizeAsync();
+        }
+        catch (Exception ex)
+        {
+            Trace.TraceWarning("Language sync failed: {0}", ex.Message);
+        }
+    }
+
+    private void RefreshLanguageFromService()
+    {
+        if (_languageService != null)
+        {
+            var culture = new CultureInfo(LanguageCodes.ToCultureName(_languageService.CurrentLanguage));
+            ApplyCultureMetadata(culture);
+        }
+
+        RefreshLanguageOptions();
     }
 
     public void ApplyUserProfile(UserProfileDto user)
@@ -327,40 +406,99 @@ public partial class AccountPageModel : ObservableObject
     }
 
     [RelayCommand]
-    private async Task NavigateLanguageAsync()
+    private void OpenLanguageSheet()
     {
-        var title = AppResources.GetString("Account_Language_PromptTitle");
-        var cancel = AppResources.GetString("Common_Cancel");
-        const string optEn = "English (en-US)";
-        const string optVi = "Tiếng Việt (vi-VN)";
+        RefreshLanguageOptions();
+        IsLanguageSheetOpen = true;
+    }
 
-        string? result = null;
-        if (DisplayActionSheetOverride != null)
+    [RelayCommand]
+    private void SelectLanguage(string? code)
+    {
+        if (!LanguageCodes.TryNormalize(code, out var normalized))
         {
-            result = await DisplayActionSheetOverride(title, cancel, null!, new[] { optEn, optVi });
+            return;
         }
-#if !UNIT_TESTS
-        else if (Microsoft.Maui.Controls.Shell.Current != null)
-        {
-            result = await Microsoft.Maui.Controls.Shell.Current.DisplayActionSheetAsync(title, cancel, null, optEn, optVi);
-        }
-#endif
 
-        if (string.Equals(result, optVi, StringComparison.OrdinalIgnoreCase))
+        if (_languageService != null)
         {
-            SwitchLanguage("vi-VN");
+            _languageService.ChangeLanguage(normalized);
+            ApplyCultureMetadata(new CultureInfo(LanguageCodes.ToCultureName(normalized)));
+            RefreshLanguageOptions();
+            IsLanguageSheetOpen = false;
+            _ = SynchronizeLanguageSafelyAsync();
+            return;
         }
-        else if (string.Equals(result, optEn, StringComparison.OrdinalIgnoreCase))
-        {
-            SwitchLanguage("en-US");
-        }
+
+        SwitchLanguage(LanguageCodes.ToCultureName(normalized));
+        IsLanguageSheetOpen = false;
+    }
+
+    [RelayCommand]
+    private void CloseLanguageSheet()
+    {
+        IsLanguageSheetOpen = false;
     }
 
     public void SwitchLanguage(string cultureCode)
     {
-        var culture = new System.Globalization.CultureInfo(cultureCode);
-        RoomToRentRadar.Resources.Strings.LocalizedStrings.Instance.SetCulture(culture);
+        if (_languageService != null && LanguageCodes.TryNormalize(cultureCode, out var normalized))
+        {
+            _languageService.ChangeLanguage(normalized);
+            ApplyCultureMetadata(new CultureInfo(LanguageCodes.ToCultureName(normalized)));
+            RefreshLanguageOptions();
+            return;
+        }
+
+        var culture = new CultureInfo(cultureCode);
+        LocalizedStrings.Instance.SetCulture(culture);
         ApplyCultureMetadata(culture);
+        RefreshLanguageOptions();
+    }
+
+    private void RefreshLanguageOptions()
+    {
+        var currentCode = _languageService?.CurrentLanguage
+            ?? LanguageCodes.FromDeviceCulture(AppResources.Culture ?? CultureInfo.CurrentUICulture);
+        var uiCulture = AppResources.Culture ?? CultureInfo.CurrentUICulture;
+
+        LanguageOptions =
+        [
+            BuildLanguageOption(
+                LanguageCodes.English,
+                "EN",
+                AppResources.GetString("Language_Option_English", CultureFormatting.EnglishCulture),
+                CultureFormatting.EnglishCulture,
+                string.Equals(currentCode, LanguageCodes.English, StringComparison.OrdinalIgnoreCase),
+                "LanguageRowEn",
+                uiCulture),
+            BuildLanguageOption(
+                LanguageCodes.Vietnamese,
+                "VI",
+                AppResources.GetString("Language_Option_Vietnamese", CultureFormatting.VietnameseCulture),
+                CultureFormatting.VietnameseCulture,
+                string.Equals(currentCode, LanguageCodes.Vietnamese, StringComparison.OrdinalIgnoreCase),
+                "LanguageRowVi",
+                uiCulture)
+        ];
+    }
+
+    private static LanguageOptionItem BuildLanguageOption(
+        string code,
+        string badge,
+        string name,
+        CultureInfo rowCulture,
+        bool isSelected,
+        string automationId,
+        CultureInfo uiCulture)
+    {
+        var sampleText =
+            $"{CultureFormatting.FormatCurrency(SampleAmountVnd, rowCulture)} · {CultureFormatting.FormatDate(SampleDate, rowCulture)}";
+        var a11yFormat = AppResources.GetString(
+            isSelected ? "Language_Option_Selected_A11y" : "Language_Option_NotSelected_A11y",
+            uiCulture);
+        var a11yText = string.Format(uiCulture, a11yFormat, name);
+        return new LanguageOptionItem(code, badge, name, sampleText, isSelected, automationId, a11yText);
     }
 
     private void ApplyCultureMetadata(System.Globalization.CultureInfo culture)
@@ -552,6 +690,28 @@ public partial class AccountPageModel : ObservableObject
                 target.RefreshCampusName();
             else
                 _service.SelectedCampusChanged -= OnSelectedCampusChanged;
+        }
+    }
+
+    /// <summary>Keeps the singleton language service from rooting this transient PageModel.</summary>
+    private sealed class WeakLanguageSubscription
+    {
+        private readonly WeakReference<AccountPageModel> _target;
+        private readonly ILanguageService _service;
+
+        public WeakLanguageSubscription(AccountPageModel target, ILanguageService service)
+        {
+            _target = new WeakReference<AccountPageModel>(target);
+            _service = service;
+            _service.LanguageChanged += OnLanguageChanged;
+        }
+
+        private void OnLanguageChanged(object? sender, EventArgs e)
+        {
+            if (_target.TryGetTarget(out var target))
+                target.RefreshLanguageFromService();
+            else
+                _service.LanguageChanged -= OnLanguageChanged;
         }
     }
 }
