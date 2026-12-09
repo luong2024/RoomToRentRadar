@@ -6,10 +6,12 @@
              Padding="4">
 
     <!-- T07.2 (US07 AC1). Padding gives a 46px touch target around the 38px circle.
-         The screen reader text ("Thêm vào / Bỏ khỏi yêu thích") is set in code from IsFavorite. -->
+         The screen reader text ("Thêm vào / Bỏ khỏi yêu thích") is set in code from IsFavorite.
+         Padding="0" overrides the app-wide Border style (Padding 15), which left only 6px for the heart glyph. -->
     <Border x:Name="HeartContainer"
             AutomationId="FavoriteHeartButton"
             SemanticProperties.Description="Thêm vào yêu thích"
+            Padding="0"
             WidthRequest="38"
             HeightRequest="38"
             StrokeShape="RoundRectangle 19"
