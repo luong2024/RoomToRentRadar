@@ -98,7 +98,7 @@ public sealed record RoomCardDisplayModel
 
     public string SaveDescription => Format("Card_SaveDescription", Title);
 
-    public bool HasRating => TotalReviews > 0 && AverageRating is > 0;
+    public bool HasRating => TotalReviews > 0 && AverageRating is { } avg && double.IsFinite(avg) && avg > 0;
 
     public string RatingBadgeText => HasRating
         ? $"{AverageRating!.Value.ToString("0.0", Culture)} ({TotalReviews.ToString(Culture)})"

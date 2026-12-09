@@ -408,7 +408,7 @@ public partial class RoomDetailPageModel : ObservableObject, IDisposable
     public partial bool HasReviews { get; set; }
 
     [ObservableProperty]
-    public partial bool HasNoReviews { get; set; } = true;
+    public partial bool HasNoReviews { get; set; }
 
     [ObservableProperty]
     public partial bool HasMoreReviews { get; set; }
@@ -463,7 +463,7 @@ public partial class RoomDetailPageModel : ObservableObject, IDisposable
         AppResources.GetString(IsEditingReview ? "RoomDetail_Reviews_UpdateButton" : "RoomDetail_Reviews_SubmitButton");
 
     public string ReviewCommentCounterText => string.Format(
-        CultureInfo.CurrentCulture,
+        AppResources.Culture ?? CultureInfo.CurrentCulture,
         AppResources.GetString("RoomDetail_Reviews_CharCounter"),
         ReviewCommentInput?.Trim().Length ?? 0);
 
@@ -525,6 +525,7 @@ public partial class RoomDetailPageModel : ObservableObject, IDisposable
     private async Task LoadRoomAsync(bool showSkeleton, bool showPullSpinner)
     {
         IsHouseRulesSheetOpen = false;
+        IsReviewSheetOpen = false;
         _favouriteCoordinator?.ClearPendingSignInRoom();
         if (_compareTrayService is not null)
         {
@@ -532,10 +533,16 @@ public partial class RoomDetailPageModel : ObservableObject, IDisposable
         }
         if (string.IsNullOrWhiteSpace(RoomId))
         {
+            ResetReviewsState();
             IsLoading = false;
             IsBusy = false;
             IsNotFound = true;
             return;
+        }
+
+        if (Room is null || !string.Equals(Room.Id, RoomId.Trim(), StringComparison.Ordinal))
+        {
+            ResetReviewsState();
         }
 
         var showingSpinner = false;
@@ -1658,15 +1665,36 @@ public partial class RoomDetailPageModel : ObservableObject, IDisposable
         }
         catch (ApiException apiEx) when (apiEx.StatusCode is HttpStatusCode.Conflict or HttpStatusCode.PreconditionFailed or HttpStatusCode.PreconditionRequired)
         {
-            HasReviewFormError = true;
-            ReviewFormErrorMessage = MapReviewErrorMessage(apiEx);
+            var wasEditing = IsEditingReview;
+            var editingId = _editingReviewId;
             await LoadReviewsPageOneAsync(Room.Id);
+
+            if (wasEditing)
+            {
+                var refreshed = _loadedReviewDtos.FirstOrDefault(r => string.Equals(r.Id, editingId, StringComparison.Ordinal));
+                if (refreshed is not null)
+                {
+                    _editingReviewConcurrencyToken = refreshed.ConcurrencyToken;
+                    HasReviewFormError = true;
+                    ReviewFormErrorMessage = MapReviewErrorMessage(apiEx, isEditing: true);
+                }
+                else
+                {
+                    IsReviewSheetOpen = false;
+                    await _deviceActions.DisplayToastAsync(MapReviewErrorMessage(apiEx, isEditing: true));
+                }
+            }
+            else
+            {
+                HasReviewFormError = true;
+                ReviewFormErrorMessage = MapReviewErrorMessage(apiEx, isEditing: false);
+            }
         }
         catch (Exception ex)
         {
             _logger?.LogWarning(ex, "Failed to submit review for room {RoomId}", Room.Id);
             HasReviewFormError = true;
-            ReviewFormErrorMessage = MapReviewErrorMessage(ex);
+            ReviewFormErrorMessage = MapReviewErrorMessage(ex, IsEditingReview);
         }
         finally
         {
@@ -1720,6 +1748,7 @@ public partial class RoomDetailPageModel : ObservableObject, IDisposable
         IsReviewsLoading = true;
         HasReviewsLoadError = false;
         ReviewsLoadErrorMessage = string.Empty;
+        HasNoReviews = false;
 
         try
         {
@@ -1737,6 +1766,7 @@ public partial class RoomDetailPageModel : ObservableObject, IDisposable
             _logger?.LogWarning(ex, "Failed to load reviews for room {RoomId}", roomId);
             HasReviewsLoadError = true;
             ReviewsLoadErrorMessage = AppResources.GetString("RoomDetail_Reviews_LoadError");
+            HasNoReviews = false;
         }
         finally
         {
@@ -1833,12 +1863,35 @@ public partial class RoomDetailPageModel : ObservableObject, IDisposable
         CanWriteReview = isStudent && !isOwnListing && !hasOwnReview;
     }
 
-    private static string MapReviewErrorMessage(Exception ex) => ex switch
+    private void ResetReviewsState()
+    {
+        _reviewsPageNumber = 1;
+        _reviewsTotalCount = 0;
+        _lastReviewsPage = null;
+        _loadedReviewDtos.Clear();
+        _editingReviewId = null;
+        _editingReviewConcurrencyToken = null;
+        Reviews.Clear();
+        RatingSummary = null;
+        HasReviews = false;
+        HasNoReviews = false;
+        HasMoreReviews = false;
+        HasReviewsLoadError = false;
+        ReviewsLoadErrorMessage = string.Empty;
+        IsReviewsLoading = false;
+        IsReviewsLoadingMore = false;
+        IsReviewSheetOpen = false;
+        HasReviewFormError = false;
+        ReviewFormErrorMessage = string.Empty;
+    }
+
+    private static string MapReviewErrorMessage(Exception ex, bool isEditing = false) => ex switch
     {
         ApiException { IsNetworkError: true } => AppResources.GetString("RoomDetail_Reviews_ErrorNetwork"),
         ApiException { StatusCode: HttpStatusCode.Unauthorized } => AppResources.GetString("RoomDetail_Reviews_ErrorUnauthorized"),
         ApiException { StatusCode: HttpStatusCode.Forbidden } => AppResources.GetString("RoomDetail_Reviews_ErrorSelfRating"),
-        ApiException { StatusCode: HttpStatusCode.Conflict } => AppResources.GetString("RoomDetail_Reviews_ErrorDuplicate"),
+        ApiException { StatusCode: HttpStatusCode.Conflict } => AppResources.GetString(
+            isEditing ? "RoomDetail_Reviews_ErrorConflict" : "RoomDetail_Reviews_ErrorDuplicate"),
         ApiException { StatusCode: HttpStatusCode.PreconditionFailed or HttpStatusCode.PreconditionRequired } =>
             AppResources.GetString("RoomDetail_Reviews_ErrorConflict"),
         _ => AppResources.GetString("RoomDetail_Reviews_ErrorGeneric")

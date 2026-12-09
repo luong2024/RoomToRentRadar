@@ -13,7 +13,7 @@ public class SqliteMigratorTests
     private static readonly string[] BaselineTableNames =
     [
         "AuditLogs", "Campuses", "ConversationParticipants", "Conversations", "DeviceRegistrations", "Favourites",
-        "HouseRuleVersions", "Messages", "Notifications", "RoomAmenities", "RoomPhotos", "RoomReviews",
+        "HouseRuleVersions", "ListingReports", "Messages", "Notifications", "RoomAmenities", "RoomPhotos", "RoomReviews",
         "RoomSafetyFeatures", "Rooms", "SavedSearchAlertLogs", "SavedSearches",
         "TravelTimeEstimates", "UserRefreshTokens", "Users"
     ];
@@ -24,6 +24,8 @@ public class SqliteMigratorTests
         "IX_Conversations_LandlordId_LastMessageAtUtc", "IX_Conversations_StudentId_LastMessageAtUtc",
         "IX_DeviceRegistrations_UserId",
         "IX_Favourites_UserId_CreatedAtUtc",
+        "IX_ListingReports_Reporter_CreatedAt", "IX_ListingReports_Room_Status_Reason",
+        "IX_ListingReports_Status_CreatedAt",
         "IX_Messages_ConversationId_SentAtUtc",
         "IX_Notifications_UserId_CreatedAtUtc",
         "IX_RoomPhotos_RoomId_SortOrder", "IX_RoomPhotos_UploadedByUserId_AttachedAtUtc",
@@ -32,7 +34,8 @@ public class SqliteMigratorTests
         "IX_Rooms_Status_PublishedAtUtc", "IX_Rooms_Status_Rent",
         "IX_SavedSearchAlertLogs_DailyCap", "IX_SavedSearches_AlertState",
         "IX_TravelTimeEstimates_ComputedAtUtc",
-        "IX_UserRefreshTokens_UserId", "IX_Users_LandlordVerificationStatus", "IX_Users_NormalizedEmail", "IX_Users_SsoSubjectId"
+        "IX_UserRefreshTokens_UserId", "IX_Users_LandlordVerificationStatus", "IX_Users_NormalizedEmail", "IX_Users_SsoSubjectId",
+        "UX_ListingReports_Open_Room_Reporter"
     ];
 
     private static readonly string[] RoomColumnNames =
@@ -63,7 +66,7 @@ public class SqliteMigratorTests
 
         Assert.Multiple(() =>
         {
-            Assert.That(applied, Is.EqualTo(new[] { 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13 }));
+            Assert.That(applied, Is.EqualTo(new[] { 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14 }));
             Assert.That(ReadColumns(connection, "Users"), Does.Contain("TermsAcceptedAtUtc"));
             Assert.That(ReadColumns(connection, "Users"), Does.Contain("TermsVersion"));
             Assert.That(ReadColumns(connection, "Users"), Does.Contain("LandlordVerificationStatus"));
@@ -280,7 +283,7 @@ public class SqliteMigratorTests
 
         Assert.Multiple(() =>
         {
-            Assert.That(applied, Is.EqualTo(new[] { 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13 }));
+            Assert.That(applied, Is.EqualTo(new[] { 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14 }));
             Assert.That(ReadScalarLong(connection, "SELECT COUNT(1) FROM Users WHERE Id = 'user-old' AND TermsAcceptedAtUtc IS NULL AND TermsVersion IS NULL;"), Is.EqualTo(1));
             Assert.That(ReadScalarLong(connection, "SELECT COUNT(1) FROM Users;"), Is.EqualTo(1));
             Assert.That(ReadScalarLong(connection, "SELECT COUNT(1) FROM UserRefreshTokens;"), Is.EqualTo(1));
@@ -433,7 +436,7 @@ public class SqliteMigratorTests
 
         Assert.Multiple(() =>
         {
-            Assert.That(applied, Is.EqualTo(new[] { 13 }));
+            Assert.That(applied, Is.EqualTo(new[] { 13, 14 }));
             Assert.That(ReadScalarText(connection, "SELECT LandlordVerificationStatus FROM Users WHERE Id = 'll-pending';"), Is.EqualTo("Pending"));
             Assert.That(ReadScalarText(connection, "SELECT LandlordVerificationStatus FROM Users WHERE Id = 'll-approved';"), Is.EqualTo("Approved"));
             Assert.That(ReadScalarLong(connection, "SELECT COUNT(1) FROM Users WHERE Id = 'st-1' AND LandlordVerificationStatus IS NULL;"), Is.EqualTo(1));

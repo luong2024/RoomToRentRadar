@@ -91,4 +91,19 @@
   <data name="LandlordRejected_Body" xml:space="preserve">
     <value>Yêu cầu xác minh chủ trọ của bạn bị từ chối. Lý do: {0}</value>
   </data>
+  <data name="ReportResolved_Reporter_Title" xml:space="preserve">
+    <value>Báo cáo đã được xử lý</value>
+  </data>
+  <data name="ReportResolved_Reporter_Dismissed_Body" xml:space="preserve">
+    <value>Báo cáo của bạn cho tin "{0}" đã được xem xét và bác bỏ.</value>
+  </data>
+  <data name="ReportResolved_Reporter_ActionTaken_Body" xml:space="preserve">
+    <value>Báo cáo của bạn cho tin "{0}" đã được xem xét và đã có biện pháp xử lý.</value>
+  </data>
+  <data name="ReportResolved_LandlordFix_Title" xml:space="preserve">
+    <value>Cần kiểm tra lại tin đăng</value>
+  </data>
+  <data name="ReportResolved_LandlordFix_Body" xml:space="preserve">
+    <value>Một báo cáo về tin "{0}" đã được xác nhận. Vui lòng kiểm tra và cập nhật tin đăng. Ghi chú: {1}</value>
+  </data>
 </root>

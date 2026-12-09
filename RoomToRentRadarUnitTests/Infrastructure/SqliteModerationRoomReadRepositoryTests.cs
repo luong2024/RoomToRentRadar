@@ -124,23 +124,24 @@ public class SqliteModerationRoomReadRepositoryTests
     }
 
     [Test]
-    public async Task ListQueueAsync_OpenReportCount_IsZeroWithoutTableAndCountsOpenReportsWhenTableExists()
+    public async Task ListQueueAsync_OpenReportCount_CountsOnlyOpenReportsForRoom()
     {
         InsertLandlord("landlord-a", "Chị Hoa");
+        InsertLandlord("reporter-1", "Sinh viên 1");
+        InsertLandlord("reporter-2", "Sinh viên 2");
+        InsertLandlord("reporter-3", "Sinh viên 3");
         InsertRoom("room-report", "landlord-a", ListingStatus.PendingReview, false, BaseTime, BaseTime);
 
         var before = await _repository.ListQueueAsync(ModerationQueue.Pending, pageNumber: 1, pageSize: 10);
         Assert.That(before.Items.Single().OpenReportCount, Is.Zero,
-            "Known limitation: T12.1 ListingReports table is not migrated on this branch yet");
+            "A room with no reports must report OpenReportCount = 0.");
 
-        // Minimal table mirroring the erd.md §4.14 columns consumed by the read model.
         ExecuteSql("""
-            CREATE TABLE ListingReports (Id TEXT PRIMARY KEY, RoomId TEXT, Status TEXT);
-            INSERT INTO ListingReports (Id, RoomId, Status) VALUES
-                ('report-open-1', 'room-report', 'Open'),
-                ('report-open-2', 'room-report', 'Open'),
-                ('report-dismissed', 'room-report', 'Dismissed'),
-                ('report-action-taken', 'room-report', 'ActionTaken');
+            INSERT INTO ListingReports (Id, RoomId, ReporterUserId, Reason, Note, Status, CreatedAtUtc, Version) VALUES
+                ('report-open-1', 'room-report', 'reporter-1', 'Scam', NULL, 'Open', '2026-12-08T01:00:00.0000000Z', 1),
+                ('report-open-2', 'room-report', 'reporter-2', 'Duplicate', NULL, 'Open', '2026-12-08T01:05:00.0000000Z', 1),
+                ('report-dismissed', 'room-report', 'reporter-3', 'Other', 'Checked', 'Dismissed', '2026-12-08T01:10:00.0000000Z', 2),
+                ('report-action-taken', 'room-report', 'reporter-3', 'Scam', NULL, 'ActionTaken', '2026-12-08T01:15:00.0000000Z', 2);
             """);
 
         var after = await _repository.ListQueueAsync(ModerationQueue.Pending, pageNumber: 1, pageSize: 10);
