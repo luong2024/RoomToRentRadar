@@ -256,6 +256,106 @@ public class RoomTests
         Assert.That(room.Title, Is.EqualTo("Phòng trọ Sinh viên Z115"));
     }
 
+    // ----------------------------------------------------------------- catalog address (BR-ADDR-03/04)
+
+    [Test]
+    public void Create_WithCatalogIds_StoresTrimmedIdentifiersAndCanonicalNames()
+    {
+        var room = Room.Create(
+            "landlord-1", "Phòng trọ Sinh viên Z115", RoomType.BoardingRoom, 1_500_000L, 0L, 18.0,
+            "Z115", "Tân Thịnh", "TP. Thái Nguyên", 21.5875, 105.8080,
+            provinceId: " 19 ",
+            provinceName: " Tỉnh Thái Nguyên ",
+            wardId: " 05455 ",
+            wardName: " Phường Quyết Thắng ",
+            hamletId: " 05455-STR-Z115 ",
+            hamletName: " Đường Z115 ",
+            streetName: " Z115 ");
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(room.ProvinceId, Is.EqualTo("19"));
+            Assert.That(room.ProvinceName, Is.EqualTo("Tỉnh Thái Nguyên"));
+            Assert.That(room.WardId, Is.EqualTo("05455"));
+            Assert.That(room.WardName, Is.EqualTo("Phường Quyết Thắng"));
+            Assert.That(room.HamletId, Is.EqualTo("05455-STR-Z115"));
+            Assert.That(room.HamletName, Is.EqualTo("Đường Z115"));
+            Assert.That(room.StreetName, Is.EqualTo("Z115"));
+        });
+    }
+
+    [Test]
+    public void Create_WithOnlyProvinceId_ThrowsInvalidAddressSelection()
+    {
+        var exception = Assert.Throws<DomainValidationException>(() => Room.Create(
+            "landlord-1", "Phòng trọ Sinh viên Z115", RoomType.BoardingRoom, 1_500_000L, 0L, 18.0,
+            "Z115", "Tân Thịnh", "TP. Thái Nguyên", 21.5875, 105.8080,
+            provinceId: "19"));
+
+        Assert.That(exception!.ErrorCode, Is.EqualTo("INVALID_ADDRESS_SELECTION"));
+    }
+
+    [Test]
+    public void Create_WithOnlyWardId_ThrowsInvalidAddressSelection()
+    {
+        var exception = Assert.Throws<DomainValidationException>(() => Room.Create(
+            "landlord-1", "Phòng trọ Sinh viên Z115", RoomType.BoardingRoom, 1_500_000L, 0L, 18.0,
+            "Z115", "Tân Thịnh", "TP. Thái Nguyên", 21.5875, 105.8080,
+            wardId: "05455"));
+
+        Assert.That(exception!.ErrorCode, Is.EqualTo("INVALID_ADDRESS_SELECTION"));
+    }
+
+    [Test]
+    public void Create_WithHamletIdButNoWard_ThrowsInvalidAddressSelection()
+    {
+        var exception = Assert.Throws<DomainValidationException>(() => Room.Create(
+            "landlord-1", "Phòng trọ Sinh viên Z115", RoomType.BoardingRoom, 1_500_000L, 0L, 18.0,
+            "Z115", "Tân Thịnh", "TP. Thái Nguyên", 21.5875, 105.8080,
+            hamletId: "05455-STR-Z115"));
+
+        Assert.That(exception!.ErrorCode, Is.EqualTo("INVALID_ADDRESS_SELECTION"));
+    }
+
+    [Test]
+    public void Create_WithStreetNameTooLong_ThrowsInvalidAddress()
+    {
+        var exception = Assert.Throws<DomainValidationException>(() => Room.Create(
+            "landlord-1", "Phòng trọ Sinh viên Z115", RoomType.BoardingRoom, 1_500_000L, 0L, 18.0,
+            "Z115", "Tân Thịnh", "TP. Thái Nguyên", 21.5875, 105.8080,
+            streetName: new string('a', Room.StreetNameMaxLength + 1)));
+
+        Assert.That(exception!.ErrorCode, Is.EqualTo("INVALID_ADDRESS"));
+    }
+
+    [Test]
+    public void Create_WithWhitespaceStreetName_ThrowsInvalidAddress()
+    {
+        var exception = Assert.Throws<DomainValidationException>(() => Room.Create(
+            "landlord-1", "Phòng trọ Sinh viên Z115", RoomType.BoardingRoom, 1_500_000L, 0L, 18.0,
+            "Z115", "Tân Thịnh", "TP. Thái Nguyên", 21.5875, 105.8080,
+            streetName: "   "));
+
+        Assert.That(exception!.ErrorCode, Is.EqualTo("INVALID_ADDRESS"));
+    }
+
+    [Test]
+    public void Create_WithLegacyOnly_UsesNullCatalogIds()
+    {
+        var room = CreateValidRoom();
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(room.ProvinceId, Is.Null);
+            Assert.That(room.ProvinceName, Is.Null);
+            Assert.That(room.WardId, Is.Null);
+            Assert.That(room.WardName, Is.Null);
+            Assert.That(room.HamletId, Is.Null);
+            Assert.That(room.HamletName, Is.Null);
+            Assert.That(room.StreetName, Is.Null);
+        });
+    }
+
     [Test]
     public void Create_WithLocalNow_StoresTimestampsInUtc()
     {
@@ -371,6 +471,23 @@ public class RoomTests
             ListingStatus.Available, FixedNow, FixedNow, version: 4);
 
         Assert.That(room.ConcurrencyToken, Is.EqualTo("4"));
+    }
+
+    [Test]
+    public void Reconstitute_LegacyRoomWithoutCatalogIds_Loads()
+    {
+        var room = Room.Reconstitute(
+            "room-1", "landlord-1", "Phòng trọ Sinh viên Z115", RoomType.BoardingRoom,
+            1_500_000L, 0L, 18.0, "Z115", "Tân Thịnh", "TP. Thái Nguyên", 21.5875, 105.8080,
+            ListingStatus.Available, FixedNow, FixedNow, version: 2);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(room.ProvinceId, Is.Null);
+            Assert.That(room.WardId, Is.Null);
+            Assert.That(room.HamletId, Is.Null);
+            Assert.That(room.StreetName, Is.Null);
+        });
     }
 
     [Test]

@@ -31,6 +31,27 @@ public class RoomListingLifecycleAndEditTests
         description: "Phòng sạch sẽ, gần trường ICTU",
         utcNow: utcNow ?? FixedNow);
 
+    private static Room CreateCatalogRoom() => Room.Create(
+        landlordId: "landlord-1",
+        title: "Phòng trọ Sinh viên Z115",
+        roomType: RoomType.BoardingRoom,
+        monthlyRentVnd: 1_500_000L,
+        depositVnd: 1_500_000L,
+        areaM2: 18.0,
+        addressLine: "Z115",
+        ward: "Tân Thịnh",
+        district: "TP. Thái Nguyên",
+        latitude: 21.5875,
+        longitude: 105.8080,
+        provinceId: "19",
+        provinceName: "Tỉnh Thái Nguyên",
+        wardId: "05455",
+        wardName: "Phường Quyết Thắng",
+        hamletId: "05455-STR-Z115",
+        hamletName: "Đường Z115",
+        streetName: "Z115",
+        utcNow: FixedNow);
+
     private static Room CreateRoomInStatus(ListingStatus status)
     {
         var room = CreateValidRoom();
@@ -85,7 +106,14 @@ public class RoomListingLifecycleAndEditTests
         room.OtherFeesNote,
         room.Amenities,
         room.SafetyFeatures.Select(entry => entry.Feature).ToArray(),
-        HasAddedNewPhotos: false);
+        HasAddedNewPhotos: false,
+        ProvinceId: room.ProvinceId,
+        ProvinceName: room.ProvinceName,
+        WardId: room.WardId,
+        WardName: room.WardName,
+        HamletId: room.HamletId,
+        HamletName: room.HamletName,
+        StreetName: room.StreetName);
 
     // ----------------------------------------------------------------- BR-LST-01 bounding box
 
@@ -439,6 +467,70 @@ public class RoomListingLifecycleAndEditTests
         {
             Assert.That(room.RoomType, Is.EqualTo(RoomType.MiniApartment));
             Assert.That(room.NeedsReReview, Is.True);
+        });
+    }
+
+    [Test]
+    public void UpdateDetails_CatalogWardChangeOnAvailable_SetsNeedsReReview()
+    {
+        var room = CreateCatalogRoom();
+        room.Approve(FixedNow);
+
+        room.UpdateDetails(DetailsFrom(room) with
+        {
+            WardId = "05456",
+            WardName = "Phường Đồng Quang"
+        });
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(room.WardId, Is.EqualTo("05456"));
+            Assert.That(room.WardName, Is.EqualTo("Phường Đồng Quang"));
+            Assert.That(room.NeedsReReview, Is.True);
+        });
+    }
+
+    [Test]
+    public void UpdateDetails_StreetNameChangeOnAvailable_SetsNeedsReReview()
+    {
+        var room = CreateCatalogRoom();
+        room.Approve(FixedNow);
+
+        room.UpdateDetails(DetailsFrom(room) with { StreetName = "Đường Z116" });
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(room.StreetName, Is.EqualTo("Đường Z116"));
+            Assert.That(room.NeedsReReview, Is.True);
+        });
+    }
+
+    [Test]
+    public void UpdateDetails_ChangingCatalogIds_UpdatesRoomProperties()
+    {
+        var room = CreateCatalogRoom();
+        room.Approve(FixedNow);
+
+        room.UpdateDetails(DetailsFrom(room) with
+        {
+            ProvinceId = "19",
+            ProvinceName = "Tỉnh Thái Nguyên",
+            WardId = "05458",
+            WardName = "Phường Tích Lương",
+            HamletId = "05458-HAM-TanThinh",
+            HamletName = "Tổ dân phố Tân Thịnh",
+            StreetName = "Đường Z115"
+        });
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(room.ProvinceId, Is.EqualTo("19"));
+            Assert.That(room.ProvinceName, Is.EqualTo("Tỉnh Thái Nguyên"));
+            Assert.That(room.WardId, Is.EqualTo("05458"));
+            Assert.That(room.WardName, Is.EqualTo("Phường Tích Lương"));
+            Assert.That(room.HamletId, Is.EqualTo("05458-HAM-TanThinh"));
+            Assert.That(room.HamletName, Is.EqualTo("Tổ dân phố Tân Thịnh"));
+            Assert.That(room.StreetName, Is.EqualTo("Đường Z115"));
         });
     }
 

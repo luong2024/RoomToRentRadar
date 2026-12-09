@@ -30,4 +30,11 @@ public sealed record RoomDetails(
     string? OtherFeesNote,
     IReadOnlyList<Amenity> Amenities,
     IReadOnlyList<SafetyFeature> SafetyFeatures,
-    bool HasAddedNewPhotos);
+    bool HasAddedNewPhotos,
+    string? ProvinceId = null,
+    string? ProvinceName = null,
+    string? WardId = null,
+    string? WardName = null,
+    string? HamletId = null,
+    string? HamletName = null,
+    string? StreetName = null);
