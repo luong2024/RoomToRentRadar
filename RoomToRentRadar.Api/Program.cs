@@ -298,7 +298,7 @@ builder.Services.AddRateLimiter(options =>
                 QueueLimit = 0,
                 AutoReplenishment = true
             }));
-    // BR-AUTH-09 (T13.10): 15 email OTP verify/resend requests per minute per client IP -> 429 RATE_LIMITED.
+    // NFR-05 / BR-AUTH-09 (T13.10): 15 email OTP register/verify/resend requests per minute per client IP -> 429 RATE_LIMITED.
     options.AddPolicy("auth-otp", httpContext =>
         RateLimitPartition.GetFixedWindowLimiter(
             partitionKey: httpContext.Connection.RemoteIpAddress?.ToString() ?? "anonymous",
