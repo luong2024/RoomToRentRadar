@@ -309,6 +309,42 @@ public sealed class GlobalExceptionHandler : IExceptionHandler
                 alertDailyLimitEx.Message,
                 null),
 
+            ViewingPastTimeException viewingPastEx => (
+                StatusCodes.Status400BadRequest,
+                "Invalid Viewing Time",
+                viewingPastEx.Message,
+                null),
+
+            ViewingValidationException viewingValidationEx => (
+                StatusCodes.Status400BadRequest,
+                "Invalid Viewing Request",
+                viewingValidationEx.Message,
+                null),
+
+            ViewingCancellationExpiredException viewingCancelExpiredEx => (
+                StatusCodes.Status400BadRequest,
+                "Cancellation Window Expired",
+                viewingCancelExpiredEx.Message,
+                null),
+
+            ViewingAccessForbiddenException viewingForbiddenEx => (
+                StatusCodes.Status403Forbidden,
+                "Viewing Access Denied",
+                viewingForbiddenEx.Message,
+                null),
+
+            ViewingSlotConflictException viewingConflictEx => (
+                StatusCodes.Status409Conflict,
+                "Viewing Slot Conflict",
+                viewingConflictEx.Message,
+                null),
+
+            InvalidViewingStatusTransitionException viewingTransitionEx => (
+                StatusCodes.Status409Conflict,
+                "Invalid Viewing Status Transition",
+                viewingTransitionEx.Message,
+                null),
+
             _ => (
                 StatusCodes.Status500InternalServerError,
                 "Internal Server Error",
