@@ -37,13 +37,16 @@ public sealed class InMemoryListingImageStorageService : IListingImageStorageSer
         return $"{DefaultPublicBaseUrl}/{blobName}";
     }
 
+    public bool OwnsUrl(string imageUrl) =>
+        !string.IsNullOrWhiteSpace(imageUrl) &&
+        imageUrl.StartsWith(DefaultPublicBaseUrl + "/", StringComparison.Ordinal);
+
     public Task DeleteAsync(string imageUrl, CancellationToken cancellationToken = default)
     {
         cancellationToken.ThrowIfCancellationRequested();
 
         var prefix = DefaultPublicBaseUrl + "/";
-        if (string.IsNullOrWhiteSpace(imageUrl) ||
-            !imageUrl.StartsWith(prefix, StringComparison.Ordinal))
+        if (!OwnsUrl(imageUrl))
         {
             throw new RequestValidationException("imageUrl", "The image URL does not belong to listing image storage.");
         }

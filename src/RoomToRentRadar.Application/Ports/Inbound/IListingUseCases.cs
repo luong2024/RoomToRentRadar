@@ -1,13 +1,17 @@
 namespace RoomToRentRadar.Application.Ports.Inbound;
 
 using RoomToRentRadar.Application.Common;
+using RoomToRentRadar.Application.DTOs;
+using RoomToRentRadar.Domain.Entities;
 using RoomToRentRadar.Domain.Enums;
 using RoomToRentRadar.Domain.ValueObjects;
 
 public static class ListingPhotoLimits
 {
-    public const int MaxCount = 20;
-    public const long MaxBytesPerPhoto = 10L * 1024 * 1024;
+    public const int MaxCount = RoomPhoto.MaxPhotosPerRoom;
+    public const int Max360Count = RoomPhoto.Max360PhotosPerRoom;
+    public const int MinStandardCountForPublish = RoomPhoto.MinStandardPhotosForPublish;
+    public const long MaxBytesPerPhoto = RoomPhoto.MaxFileSizeBytes;
 }
 
 public sealed record ListingImageUpload(Func<Stream> OpenReadStream, string FileName, string ContentType, long Length);
@@ -82,9 +86,24 @@ public sealed record ListingWriteRequest(
     public OptionalField<IReadOnlyList<string>?> Amenities { get; init; }
     public OptionalField<RoomFacilitiesPatch?> Facilities { get; init; }
     public OptionalField<RentalRulesPatch?> RentalRules { get; init; }
+    public bool? PublishImmediately { get; init; }
+    public IReadOnlyList<ListingImageUpload>? PanoramaPhotos { get; init; }
+    public string? CoverImageId { get; init; }
+    public int? CoverPhotoIndex { get; init; }
+    public string? IdempotencyKey { get; init; }
 }
 
-public sealed record ListingWriteResult(string ListingId, string Status, IReadOnlyList<string> ImageUrls, GeoLocation? Location = null);
+public sealed record ListingWriteResult(
+    string ListingId,
+    string Status,
+    IReadOnlyList<string> ImageUrls,
+    GeoLocation? Location = null,
+    bool IsPublished = false,
+    bool IsVerified = false,
+    bool IsPubliclyVisible = false,
+    string? CoverImageId = null,
+    string? CoverImageUrl = null,
+    IReadOnlyList<ListingImageDto>? Images = null);
 
 public sealed record ListingCoordinatesResult(string ListingId, GeoLocation? Location);
 
@@ -113,6 +132,24 @@ public interface IUpdateListingUseCase
 public interface IUnpublishListingUseCase
 {
     Task ExecuteAsync(Guid ownerId, string listingId, CancellationToken cancellationToken = default);
+}
+
+public interface IPublishListingUseCase
+{
+    Task<ListingWriteResult> ExecuteAsync(
+        Guid ownerId,
+        string listingId,
+        string? coverImageId = null,
+        CancellationToken cancellationToken = default);
+}
+
+public interface ISelectListingCoverUseCase
+{
+    Task<ListingWriteResult> ExecuteAsync(
+        Guid ownerId,
+        string listingId,
+        string coverImageId,
+        CancellationToken cancellationToken = default);
 }
 
 public sealed record LandlordListingSummary(
@@ -158,7 +195,10 @@ public sealed record LandlordListingDetail(
     ContactInformation? ContactInformation = null,
     IReadOnlyList<string>? Amenities = null,
     RoomFacilities? Facilities = null,
-    RentalRules? RentalRules = null);
+    RentalRules? RentalRules = null,
+    string? CoverImageId = null,
+    string? CoverImageUrl = null,
+    IReadOnlyList<ListingImageDto>? Images = null);
 
 public interface IGetLandlordListingsUseCase
 {

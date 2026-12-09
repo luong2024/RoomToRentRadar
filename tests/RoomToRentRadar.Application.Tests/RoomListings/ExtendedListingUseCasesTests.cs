@@ -227,7 +227,7 @@ public sealed class ExtendedListingUseCasesTests
     }
 
     [Test]
-    public async Task UpdateListing_VisibilityHideFailureAfterRoomSave_PersistsExtendedRoomFieldsWithoutDeletingPhotos()
+    public async Task UpdateListing_VisibilitySyncFailureAfterRoomSave_PersistsExtendedRoomFieldsWithoutDeletingPhotos()
     {
         var create = new CreateListingUseCase(_repository, _storage, _catalog, new ListingValidationOptions { RequireExtendedFieldsOnCreate = true });
         var created = await create.ExecuteAsync(OwnerId, FullExtendedRequest(3));
@@ -240,11 +240,12 @@ public sealed class ExtendedListingUseCasesTests
             AvailableRoomCount = OptionalField<int?>.FromValue(0)
         };
 
-        Assert.ThrowsAsync<IOException>(() => update.ExecuteAsync(OwnerId, created.ListingId, patch));
+        var syncEx = Assert.ThrowsAsync<ListingPublicationSyncException>(() => update.ExecuteAsync(OwnerId, created.ListingId, patch));
 
         var saved = await _repository.GetByIdAsync(created.ListingId);
         Assert.Multiple(() =>
         {
+            Assert.That(syncEx!.InnerException, Is.InstanceOf<IOException>());
             Assert.That(saved!.AvailableRoomCount, Is.Zero);
             Assert.That(saved.ImageUrls, Has.Count.EqualTo(4));
             Assert.That(_storage.DeletedUrls, Is.Empty);
@@ -451,6 +452,12 @@ public sealed class ExtendedListingUseCasesTests
         {
             if (ErrorToThrow is not null) throw ErrorToThrow;
             return Task.FromResult<IReadOnlyList<string>>(["campus-ictu"]);
+        }
+
+        public Task<IReadOnlyList<string>> PublishAsync(Room room, Guid? syncId = null, CancellationToken cancellationToken = default)
+        {
+            if (ErrorToThrow is not null) throw ErrorToThrow;
+            return Task.FromResult<IReadOnlyList<string>>([string.IsNullOrWhiteSpace(room.CampusId) ? "campus-ictu" : room.CampusId]);
         }
     }
 

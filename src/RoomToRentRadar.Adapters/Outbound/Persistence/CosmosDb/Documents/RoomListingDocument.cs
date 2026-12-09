@@ -44,6 +44,9 @@ public sealed class RoomListingDocument : IProjectionVersionedDocument
     [JsonProperty("verificationStatus")]
     public int VerificationStatus { get; set; }
 
+    [JsonProperty("isPublished")]
+    public bool IsPublished { get; set; }
+
     [JsonProperty("roomType")]
     public string? RoomType { get; set; }
 

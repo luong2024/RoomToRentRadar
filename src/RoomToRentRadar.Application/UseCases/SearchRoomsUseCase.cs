@@ -78,9 +78,9 @@ public class SearchRoomsUseCase : ISearchRoomsUseCase
 
         var (items, totalCount) = await _roomRepository.SearchAsync(resolvedQuery, cancellationToken);
 
-        // AC4: Bắt buộc chỉ trả về các phòng có Status == Available và IsVerified == true
+        // Include publicly displayable rooms (Available, not Rejected/Unpublished, and either Verified or Published).
         var validRooms = items
-            .Where(r => r.Status == RoomStatus.Available && r.IsVerified)
+            .Where(r => r.IsDisplayable)
             .ToList();
 
         var dtos = validRooms.Select(room => _mapper.ToListing(room, resolvedQuery.Latitude, resolvedQuery.Longitude)).ToList();
