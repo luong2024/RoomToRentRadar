@@ -799,9 +799,6 @@
   <data name="Error_ACCOUNT_LOCKED" xml:space="preserve">
     <value>Tài khoản tạm thời bị khoá, vui lòng thử lại sau {time}.</value>
   </data>
-  <data name="Error_EMAIL_NOT_VERIFIED" xml:space="preserve">
-    <value>Vui lòng xác thực email trước khi đăng nhập.</value>
-  </data>
   <data name="Error_INVALID_VERIFICATION_CODE" xml:space="preserve">
     <value>Mã xác thực không đúng.</value>
   </data>

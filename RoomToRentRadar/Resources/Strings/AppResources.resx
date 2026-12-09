@@ -798,9 +798,6 @@
   <data name="Error_ACCOUNT_LOCKED" xml:space="preserve">
     <value>Your account is temporarily locked, please try again in {time}.</value>
   </data>
-  <data name="Error_EMAIL_NOT_VERIFIED" xml:space="preserve">
-    <value>Please verify your email address before signing in.</value>
-  </data>
   <data name="Error_INVALID_VERIFICATION_CODE" xml:space="preserve">
     <value>The verification code is incorrect.</value>
   </data>

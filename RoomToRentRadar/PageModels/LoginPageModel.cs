@@ -165,14 +165,6 @@ public partial class LoginPageModel : ObservableObject
         }
         catch (ApiException apiEx)
         {
-            // BR-AUTH-09 (T13.11): unverified Local account routes straight to OTP verification screen.
-            if (string.Equals(apiEx.ErrorCode, ProblemCodes.EmailNotVerified, StringComparison.Ordinal))
-            {
-                var targetEmail = Uri.EscapeDataString(Email.Trim());
-                await _navigation.GoToAsync($"{AppRoutes.VerifyEmail}?email={targetEmail}&cooldown=0");
-                return;
-            }
-
             GeneralError = AuthErrorMessageMapper.Map(apiEx, "Auth_SignInFailed");
             HasGeneralError = true;
         }
