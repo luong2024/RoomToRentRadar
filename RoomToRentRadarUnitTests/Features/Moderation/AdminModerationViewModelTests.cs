@@ -1,3 +1,5 @@
+using System.Collections.Concurrent;
+using System.Windows.Input;
 using Microsoft.Extensions.DependencyInjection;
 using Moq;
 using NUnit.Framework;
@@ -835,13 +837,236 @@ public sealed class AdminModerationViewModelTests
         });
     }
 
+    [Test]
+    public async Task SelectCampusCommand_RapidlySwitchingCampusesViaICommandExecute_SwallowsCancellationAndDisplaysLatestCampus()
+    {
+        var ictuOption = _viewModel.CampusOptions.Single(c => c.CampusId == "campus-ictu");
+        var tnutOption = _viewModel.CampusOptions.Single(c => c.CampusId == "campus-tnut");
+        var tnutRoom = CreatePendingItem("room-tnut-1", "Phòng trọ TNUT", campusId: "campus-tnut");
+
+        var ictuTcs = new TaskCompletionSource<AdminModerationQueueResult>(TaskCreationOptions.RunContinuationsAsynchronously);
+        var ictuToken = CancellationToken.None;
+
+        _mockService
+            .Setup(s => s.GetPendingRoomsAsync("campus-ictu", 1, 20, "asc", It.IsAny<CancellationToken>()))
+            .Returns((string? _, int _, int _, string _, CancellationToken ct) =>
+            {
+                ictuToken = ct;
+                ct.Register(() => ictuTcs.TrySetCanceled(ct));
+                return ictuTcs.Task;
+            });
+
+        _mockService
+            .Setup(s => s.GetPendingRoomsAsync("campus-tnut", 1, 20, "asc", It.IsAny<CancellationToken>()))
+            .ReturnsAsync(AdminModerationQueueResult.Success([tnutRoom], page: 1, pageSize: 20, totalCount: 1));
+
+        var previousContext = SynchronizationContext.Current;
+        var capturingContext = new CapturingSynchronizationContext();
+        SynchronizationContext.SetSynchronizationContext(capturingContext);
+
+        Task? firstExecutionTask;
+        Task? secondExecutionTask;
+
+        try
+        {
+            ICommand selectCampusCommand = _viewModel.SelectCampusCommand;
+            selectCampusCommand.Execute(ictuOption);
+            firstExecutionTask = _viewModel.SelectCampusCommand.ExecutionTask;
+
+            selectCampusCommand.Execute(tnutOption);
+            secondExecutionTask = _viewModel.SelectCampusCommand.ExecutionTask;
+
+            Assert.That(firstExecutionTask, Is.Not.Null);
+            Assert.That(secondExecutionTask, Is.Not.Null);
+
+            await Task.WhenAll(firstExecutionTask!, secondExecutionTask!);
+            await Task.Yield();
+        }
+        finally
+        {
+            SynchronizationContext.SetSynchronizationContext(previousContext);
+        }
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(capturingContext.Exceptions, Is.Empty);
+            Assert.That(ictuToken.IsCancellationRequested, Is.True);
+            Assert.That(firstExecutionTask!.Status, Is.EqualTo(TaskStatus.RanToCompletion));
+            Assert.That(secondExecutionTask!.Status, Is.EqualTo(TaskStatus.RanToCompletion));
+            Assert.That(_viewModel.SelectedCampusId, Is.EqualTo("campus-tnut"));
+            Assert.That(tnutOption.IsSelected, Is.True);
+            Assert.That(ictuOption.IsSelected, Is.False);
+            Assert.That(_viewModel.PendingRooms.Select(r => r.Id), Is.EqualTo(new[] { "room-tnut-1" }));
+            Assert.That(_viewModel.TotalPendingCount, Is.EqualTo(1));
+            Assert.That(_viewModel.IsLoading, Is.False);
+            Assert.That(_viewModel.HasError, Is.False);
+        });
+    }
+
+    [Test]
+    public async Task ConfirmApproveAsync_WhenRoomAGets404AndRoomBFailsValidationDuringARefresh_StillReloadsQueueAndAllowsLoadMore()
+    {
+        var roomA = CreatePendingItem("room-a", "Tin A đã bị xóa");
+        var roomB = CreatePendingItem("room-b", "Tin B lỗi validation");
+        var roomC = CreatePendingItem("room-c", "Tin C trang 1");
+        var roomD = CreatePendingItem("room-d", "Tin D trang 2");
+
+        var vm = new AdminModerationViewModel(_mockService.Object, _mockNavigation.Object, _sessionState)
+        {
+            PageSize = 2
+        };
+
+        var refreshAStarted = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var refreshATcs = new TaskCompletionSource<AdminModerationQueueResult>(TaskCreationOptions.RunContinuationsAsynchronously);
+        var approveBTcs = new TaskCompletionSource<AdminModerationActionResult>(TaskCreationOptions.RunContinuationsAsynchronously);
+        var page1CallCount = 0;
+
+        _mockService
+            .Setup(s => s.GetPendingRoomsAsync(null, 1, 2, "asc", It.IsAny<CancellationToken>()))
+            .Returns(() =>
+            {
+                page1CallCount++;
+                return page1CallCount switch
+                {
+                    1 => Task.FromResult(AdminModerationQueueResult.Success([roomA, roomB], page: 1, pageSize: 2, totalCount: 4)),
+                    2 => StartRefreshA(),
+                    _ => Task.FromResult(AdminModerationQueueResult.Success([roomB, roomC], page: 1, pageSize: 2, totalCount: 3))
+                };
+
+                Task<AdminModerationQueueResult> StartRefreshA()
+                {
+                    refreshAStarted.TrySetResult();
+                    return refreshATcs.Task;
+                }
+            });
+
+        _mockService
+            .Setup(s => s.GetPendingRoomsAsync(null, 2, 2, "asc", It.IsAny<CancellationToken>()))
+            .ReturnsAsync(AdminModerationQueueResult.Success([roomD], page: 2, pageSize: 2, totalCount: 3));
+
+        _mockService
+            .Setup(s => s.ApproveRoomAsync("room-a", It.IsAny<CancellationToken>()))
+            .ReturnsAsync(AdminModerationActionResult.Failure("Tin đăng không tồn tại.", AdminModerationErrorKind.NotFound));
+
+        _mockService
+            .Setup(s => s.ApproveRoomAsync("room-b", It.IsAny<CancellationToken>()))
+            .Returns(approveBTcs.Task);
+
+        // 1. Initial load of page 1
+        await vm.LoadAsync();
+        Assert.That(vm.PendingRooms.Select(r => r.Id), Is.EqualTo(new[] { "room-a", "room-b" }));
+
+        // 2. Approve room A -> 404 -> starts GET refresh #2
+        vm.RequestApprove(roomA);
+        var approveATask = vm.ConfirmApproveAsync();
+        await refreshAStarted.Task;
+
+        // 3. While A's refresh is in flight, approve room B -> increments _mutationVersion
+        vm.RequestApprove(roomB);
+        var approveBTask = vm.ConfirmApproveAsync();
+        Assert.That(vm.IsSubmittingDecision, Is.True);
+
+        // 4. Complete A's refresh while B is in flight -> ignored because _mutationVersion changed
+        refreshATcs.SetResult(AdminModerationQueueResult.Success([roomB, roomC], page: 1, pageSize: 2, totalCount: 3));
+        await approveATask;
+        Assert.That(vm.PendingRooms.Select(r => r.Id), Is.EqualTo(new[] { "room-b" }));
+
+        // 5. Room B fails with validation error -> pending post-decision reload must still run
+        approveBTcs.SetResult(AdminModerationActionResult.Failure(
+            "Dữ liệu phê duyệt không hợp lệ.",
+            AdminModerationErrorKind.Validation));
+        await approveBTask;
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(vm.DecisionErrorMessage, Is.EqualTo("Dữ liệu phê duyệt không hợp lệ."));
+            Assert.That(vm.PendingRooms.Select(r => r.Id), Is.EqualTo(new[] { "room-b", "room-c" }));
+            Assert.That(vm.TotalPendingCount, Is.EqualTo(3));
+            Assert.That(vm.CurrentPage, Is.EqualTo(1));
+            Assert.That(vm.HasMorePages, Is.True);
+            Assert.That(vm.IsSubmittingDecision, Is.False);
+        });
+        _mockService.Verify(s => s.GetPendingRoomsAsync(null, 1, 2, "asc", It.IsAny<CancellationToken>()), Times.Exactly(3));
+
+        // 6. Queue is fully synchronized, so LoadMoreAsync works cleanly
+        await vm.LoadMoreAsync();
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(vm.PendingRooms.Select(r => r.Id), Is.EqualTo(new[] { "room-b", "room-c", "room-d" }));
+            Assert.That(vm.CurrentPage, Is.EqualTo(2));
+            Assert.That(vm.HasMorePages, Is.False);
+        });
+        _mockService.Verify(s => s.GetPendingRoomsAsync(null, 2, 2, "asc", It.IsAny<CancellationToken>()), Times.Once);
+    }
+
+    [Test]
+    public async Task SelectCampusAsync_WhenNewCampusLoadFails_ClearsOldCampusRoomsShowsErrorAndBlocksModerationDialogs()
+    {
+        var ictuOption = _viewModel.CampusOptions.Single(c => c.CampusId == "campus-ictu");
+        var tnutOption = _viewModel.CampusOptions.Single(c => c.CampusId == "campus-tnut");
+        var ictuRoom = CreatePendingItem("room-ictu-1", "Phòng trọ ICTU", campusId: "campus-ictu");
+
+        _mockService
+            .Setup(s => s.GetPendingRoomsAsync("campus-ictu", 1, 20, "asc", It.IsAny<CancellationToken>()))
+            .ReturnsAsync(AdminModerationQueueResult.Success([ictuRoom], page: 1, pageSize: 20, totalCount: 1));
+
+        _mockService
+            .Setup(s => s.GetPendingRoomsAsync("campus-tnut", 1, 20, "asc", It.IsAny<CancellationToken>()))
+            .ReturnsAsync(AdminModerationQueueResult.Failure("Không thể kết nối máy chủ.", AdminModerationErrorKind.Network));
+
+        // 1. Load ICTU successfully and open detail sheet for an ICTU room
+        await _viewModel.SelectCampusAsync(ictuOption);
+        _viewModel.OpenRoomDetail(ictuRoom);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(_viewModel.PendingRooms.Select(r => r.Id), Is.EqualTo(new[] { "room-ictu-1" }));
+            Assert.That(_viewModel.IsDetailSheetOpen, Is.True);
+        });
+
+        // 2. Switch to TNUT and fail with network error -> old ICTU items cleared & detail sheet closed
+        await _viewModel.SelectCampusAsync(tnutOption);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(_viewModel.SelectedCampusId, Is.EqualTo("campus-tnut"));
+            Assert.That(tnutOption.IsSelected, Is.True);
+            Assert.That(ictuOption.IsSelected, Is.False);
+            Assert.That(_viewModel.PendingRooms, Is.Empty);
+            Assert.That(_viewModel.TotalPendingCount, Is.EqualTo(0));
+            Assert.That(_viewModel.CurrentPage, Is.EqualTo(1));
+            Assert.That(_viewModel.HasMorePages, Is.False);
+            Assert.That(_viewModel.HasError, Is.True);
+            Assert.That(_viewModel.ErrorMessage, Is.EqualTo("Không thể kết nối máy chủ."));
+            Assert.That(_viewModel.IsDetailSheetOpen, Is.False);
+            Assert.That(_viewModel.SelectedDetailRoom, Is.Null);
+        });
+
+        // 3. Attempting to open approve/reject/detail dialogs for stale ICTU room must be blocked
+        _viewModel.RequestApprove(ictuRoom);
+        _viewModel.OpenRejectDialog(ictuRoom);
+        _viewModel.OpenRoomDetail(ictuRoom);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(_viewModel.IsApproveConfirmOpen, Is.False);
+            Assert.That(_viewModel.PendingApproveRoom, Is.Null);
+            Assert.That(_viewModel.IsRejectDialogOpen, Is.False);
+            Assert.That(_viewModel.PendingRejectRoom, Is.Null);
+            Assert.That(_viewModel.IsDetailSheetOpen, Is.False);
+            Assert.That(_viewModel.SelectedDetailRoom, Is.Null);
+        });
+    }
+
     private static PendingRoomModerationItem CreatePendingItem(
         string id,
         string title,
-        IReadOnlyList<string>? imageUrls = null) =>
+        IReadOnlyList<string>? imageUrls = null,
+        string campusId = "campus-ictu") =>
         new(
             Id: id,
-            CampusId: "campus-ictu",
+            CampusId: campusId,
             Title: title,
             Description: "Phòng trọ thoáng mát gần cổng trường ICTU",
             Price: 1_800_000m,
@@ -877,5 +1102,24 @@ public sealed class AdminModerationViewModelTests
 #pragma warning restore CS0067
 
         public Task EnsureInitializedAsync(CancellationToken cancellationToken = default) => Task.CompletedTask;
+    }
+
+    private sealed class CapturingSynchronizationContext : SynchronizationContext
+    {
+        private readonly ConcurrentQueue<Exception> _exceptions = new();
+
+        public IReadOnlyCollection<Exception> Exceptions => _exceptions.ToArray();
+
+        public override void Post(SendOrPostCallback d, object? state)
+        {
+            try
+            {
+                d(state);
+            }
+            catch (Exception ex)
+            {
+                _exceptions.Enqueue(ex);
+            }
+        }
     }
 }

@@ -20,6 +20,8 @@ public partial class AdminModerationViewModel : ObservableObject, ISubmissionNav
     private readonly object _loadCtsLock = new();
     private CancellationTokenSource? _loadCts;
     private bool _hasLoadedCurrentFilterPage1;
+    private volatile bool _hasPendingPostDecisionReload;
+    private volatile bool _isAwaitingFilterChangeLoad;
     private long _loadVersion;
     private long _mutationVersion;
     private long? _loadedSessionEpoch;
@@ -172,7 +174,7 @@ public partial class AdminModerationViewModel : ObservableObject, ISubmissionNav
     public bool HasSelectedDetailLandlordEmail => SelectedDetailRoom?.HasLandlordEmail ?? false;
 
     public bool CanModerateSelectedDetailRoom =>
-        IsNotSubmittingDecision && SelectedDetailRoom is { IsStaleOrLocked: false };
+        IsNotSubmittingDecision && !_isAwaitingFilterChangeLoad && SelectedDetailRoom is { IsStaleOrLocked: false };
 
     public bool IsInitialLoading => IsLoading && PendingRooms.Count == 0;
 
@@ -223,6 +225,8 @@ public partial class AdminModerationViewModel : ObservableObject, ISubmissionNav
         CancelActiveLoad();
         _loadedSessionEpoch = currentEpoch;
         _hasLoadedCurrentFilterPage1 = false;
+        _hasPendingPostDecisionReload = false;
+        _isAwaitingFilterChangeLoad = false;
         IsLoading = false;
         IsRefreshing = false;
         IsLoadingMore = false;
@@ -276,7 +280,7 @@ public partial class AdminModerationViewModel : ObservableObject, ISubmissionNav
     [RelayCommand(AllowConcurrentExecutions = true)]
     public async Task LoadAsync(CancellationToken cancellationToken = default)
     {
-        await LoadPageAsync(
+        await LoadPageFromCommandAsync(
             page: 1,
             append: false,
             isRefresh: false,
@@ -293,7 +297,7 @@ public partial class AdminModerationViewModel : ObservableObject, ISubmissionNav
             return;
         }
 
-        await LoadPageAsync(
+        await LoadPageFromCommandAsync(
             page: 1,
             append: false,
             isRefresh: true,
@@ -309,7 +313,7 @@ public partial class AdminModerationViewModel : ObservableObject, ISubmissionNav
             return;
         }
 
-        await LoadPageAsync(
+        await LoadPageFromCommandAsync(
             page: CurrentPage + 1,
             append: true,
             isRefresh: false,
@@ -332,8 +336,9 @@ public partial class AdminModerationViewModel : ObservableObject, ISubmissionNav
             return;
         }
 
-        ApplyCampusSelection(normalizedCampus);
-        await LoadPageAsync(1, append: false, isRefresh: false, clearConfirmationBanner: false, cancellationToken);
+        var campusChanged = !string.Equals(SelectedCampusId, normalizedCampus, StringComparison.OrdinalIgnoreCase);
+        ApplyCampusSelection(normalizedCampus, clearExistingQueue: campusChanged);
+        await LoadPageFromCommandAsync(1, append: false, isRefresh: false, clearConfirmationBanner: false, cancellationToken);
     }
 
     [RelayCommand(AllowConcurrentExecutions = true)]
@@ -345,8 +350,9 @@ public partial class AdminModerationViewModel : ObservableObject, ISubmissionNav
         }
 
         var normalizedCampus = AdminModerationService.NormalizeCampusFilter(campusId);
-        ApplyCampusSelection(normalizedCampus);
-        await LoadPageAsync(1, append: false, isRefresh: false, clearConfirmationBanner: false, cancellationToken);
+        var campusChanged = !string.Equals(SelectedCampusId, normalizedCampus, StringComparison.OrdinalIgnoreCase);
+        ApplyCampusSelection(normalizedCampus, clearExistingQueue: campusChanged);
+        await LoadPageFromCommandAsync(1, append: false, isRefresh: false, clearConfirmationBanner: false, cancellationToken);
     }
 
     [RelayCommand(AllowConcurrentExecutions = true)]
@@ -379,13 +385,13 @@ public partial class AdminModerationViewModel : ObservableObject, ISubmissionNav
         }
 
         ApplySortSelection(normalizedSort);
-        await LoadPageAsync(1, append: false, isRefresh: false, clearConfirmationBanner: false, cancellationToken);
+        await LoadPageFromCommandAsync(1, append: false, isRefresh: false, clearConfirmationBanner: false, cancellationToken);
     }
 
     [RelayCommand]
     public void OpenRoomDetail(PendingRoomModerationItem? room)
     {
-        if (room is null || IsSubmittingDecision)
+        if (room is null || IsSubmittingDecision || !CanAccessRoomForCurrentFilter(room))
         {
             return;
         }
@@ -420,7 +426,7 @@ public partial class AdminModerationViewModel : ObservableObject, ISubmissionNav
     [RelayCommand]
     public void RequestApprove(PendingRoomModerationItem? room)
     {
-        if (room is null || IsSubmittingDecision || room.IsStaleOrLocked)
+        if (room is null || IsSubmittingDecision || room.IsStaleOrLocked || !CanAccessRoomForCurrentFilter(room))
         {
             return;
         }
@@ -507,6 +513,7 @@ public partial class AdminModerationViewModel : ObservableObject, ISubmissionNav
                     $"Đã phê duyệt tin đăng \"{approvedTitle}\" — Trạng thái: Đã duyệt / Công khai.");
 
                 shouldReloadQueue = true;
+                _hasPendingPostDecisionReload = true;
             }
             else if (result.RequiresQueueRefresh)
             {
@@ -519,6 +526,7 @@ public partial class AdminModerationViewModel : ObservableObject, ISubmissionNav
                     result.ErrorMessage ?? "Tin đăng đã được xử lý trước đó. Đang làm mới danh sách chờ duyệt.");
 
                 shouldReloadQueue = true;
+                _hasPendingPostDecisionReload = true;
             }
             else
             {
@@ -541,9 +549,9 @@ public partial class AdminModerationViewModel : ObservableObject, ISubmissionNav
             ReleaseDecisionGateOnce();
         }
 
-        if (shouldReloadQueue && sessionEpoch == _sessionState?.SessionEpoch)
+        if ((shouldReloadQueue || _hasPendingPostDecisionReload) && sessionEpoch == _sessionState?.SessionEpoch)
         {
-            await LoadPageAsync(
+            await LoadPageFromCommandAsync(
                 page: 1,
                 append: false,
                 isRefresh: false,
@@ -555,7 +563,7 @@ public partial class AdminModerationViewModel : ObservableObject, ISubmissionNav
     [RelayCommand]
     public void OpenRejectDialog(PendingRoomModerationItem? room)
     {
-        if (room is null || IsSubmittingDecision || room.IsStaleOrLocked)
+        if (room is null || IsSubmittingDecision || room.IsStaleOrLocked || !CanAccessRoomForCurrentFilter(room))
         {
             return;
         }
@@ -673,6 +681,7 @@ public partial class AdminModerationViewModel : ObservableObject, ISubmissionNav
                     $"Đã từ chối tin đăng \"{rejectedTitle}\". Lý do: {effectiveReason}");
 
                 shouldReloadQueue = true;
+                _hasPendingPostDecisionReload = true;
             }
             else if (result.RequiresQueueRefresh)
             {
@@ -685,6 +694,7 @@ public partial class AdminModerationViewModel : ObservableObject, ISubmissionNav
                     result.ErrorMessage ?? "Tin đăng đã được xử lý trước đó. Đang làm mới danh sách chờ duyệt.");
 
                 shouldReloadQueue = true;
+                _hasPendingPostDecisionReload = true;
             }
             else if (result.ErrorKind == AdminModerationErrorKind.Validation)
             {
@@ -711,9 +721,9 @@ public partial class AdminModerationViewModel : ObservableObject, ISubmissionNav
             ReleaseDecisionGateOnce();
         }
 
-        if (shouldReloadQueue && sessionEpoch == _sessionState?.SessionEpoch)
+        if ((shouldReloadQueue || _hasPendingPostDecisionReload) && sessionEpoch == _sessionState?.SessionEpoch)
         {
-            await LoadPageAsync(
+            await LoadPageFromCommandAsync(
                 page: 1,
                 append: false,
                 isRefresh: false,
@@ -732,6 +742,29 @@ public partial class AdminModerationViewModel : ObservableObject, ISubmissionNav
 
     [RelayCommand]
     public void OpenMenu() => _navigationService?.OpenFlyout();
+
+    private async Task LoadPageFromCommandAsync(
+        int page,
+        bool append,
+        bool isRefresh,
+        bool clearConfirmationBanner,
+        CancellationToken cancellationToken)
+    {
+        try
+        {
+            await LoadPageAsync(
+                page: page,
+                append: append,
+                isRefresh: isRefresh,
+                clearConfirmationBanner: clearConfirmationBanner,
+                cancellationToken: cancellationToken);
+        }
+        catch (OperationCanceledException)
+        {
+            // Superseded by a newer command invocation, filter/sort change, refresh, or session reset.
+            // Swallow here so ICommand.Execute (async void AwaitAndThrowIfFailed) never crashes the UI thread.
+        }
+    }
 
     private async Task LoadPageAsync(
         int page,
@@ -822,6 +855,9 @@ public partial class AdminModerationViewModel : ObservableObject, ISubmissionNav
             if (!append)
             {
                 _hasLoadedCurrentFilterPage1 = true;
+                _isAwaitingFilterChangeLoad = false;
+                _hasPendingPostDecisionReload = false;
+                OnPropertyChanged(nameof(CanModerateSelectedDetailRoom));
             }
             NotifyCollectionMetricsChanged();
         }
@@ -962,15 +998,43 @@ public partial class AdminModerationViewModel : ObservableObject, ISubmissionNav
         }
     }
 
-    private void ApplyCampusSelection(string? normalizedCampus)
+    private bool CanAccessRoomForCurrentFilter(PendingRoomModerationItem room)
+    {
+        if (_isAwaitingFilterChangeLoad)
+        {
+            return false;
+        }
+
+        if (!string.IsNullOrWhiteSpace(SelectedCampusId) &&
+            !string.Equals(room.CampusId, SelectedCampusId, StringComparison.OrdinalIgnoreCase))
+        {
+            return false;
+        }
+
+        return true;
+    }
+
+    private void ApplyCampusSelection(string? normalizedCampus, bool clearExistingQueue)
     {
         SelectedCampusId = normalizedCampus;
         _hasLoadedCurrentFilterPage1 = false;
+        CurrentPage = 1;
         HasMorePages = false;
+        if (clearExistingQueue)
+        {
+            _isAwaitingFilterChangeLoad = true;
+            PendingRooms.Clear();
+            TotalPendingCount = 0;
+            CloseAllModals();
+            NotifyCollectionMetricsChanged();
+        }
+
         foreach (var item in CampusOptions)
         {
             item.IsSelected = string.Equals(item.CampusId, normalizedCampus, StringComparison.OrdinalIgnoreCase);
         }
+
+        OnPropertyChanged(nameof(CanModerateSelectedDetailRoom));
     }
 
     private void ApplySortSelection(string normalizedSort)
