@@ -132,7 +132,8 @@ public sealed class RoomMediaManagementService : IRoomMediaManagementService
                 Width = dto.Width,
                 Height = dto.Height,
                 Caption = string.IsNullOrWhiteSpace(dto.Caption) ? null : dto.Caption.Trim(),
-                UploadedAtUtc = dto.UploadedAtUtc
+                UploadedAtUtc = dto.UploadedAtUtc,
+                ClientUploadId = string.IsNullOrWhiteSpace(dto.ClientUploadId) ? normalizedClientUploadId : dto.ClientUploadId.Trim()
             });
         }
         catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)

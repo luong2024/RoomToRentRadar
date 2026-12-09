@@ -174,7 +174,8 @@ public sealed class UploadRoomPhotoUseCase : IUploadRoomPhotoUseCase
                     displayOrder: displayOrder,
                     caption: command.Caption,
                     uploadedByUserId: command.UploadedByUserId,
-                    uploadedAtUtc: _timeProvider.GetUtcNow()),
+                    uploadedAtUtc: _timeProvider.GetUtcNow(),
+                    clientUploadId: normalizedClientUploadId),
                 cancellationToken);
         }
         catch

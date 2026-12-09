@@ -147,6 +147,7 @@ public sealed class RoomPhotoDocument
             Caption = photo.Caption,
             UploadedByUserId = photo.UploadedByUserId.ToString("D"),
             UploadedAtUtc = photo.UploadedAtUtc,
+            ClientUploadId = photo.ClientUploadId,
             IsDeleted = false
         };
     }
@@ -171,6 +172,7 @@ public sealed class RoomPhotoDocument
             displayOrder: DisplayOrder,
             caption: Caption,
             uploadedByUserId: uploaderGuid,
-            uploadedAtUtc: UploadedAtUtc);
+            uploadedAtUtc: UploadedAtUtc,
+            clientUploadId: ClientUploadId);
     }
 }

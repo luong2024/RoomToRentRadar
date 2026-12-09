@@ -26,6 +26,7 @@ public partial class RoomPhotoModel : ObservableObject
     public int Height { get; init; }
     public string? Caption { get; init; }
     public DateTimeOffset UploadedAtUtc { get; init; }
+    public string? ClientUploadId { get; init; }
 
     [ObservableProperty]
     public partial bool IsSelected { get; set; }

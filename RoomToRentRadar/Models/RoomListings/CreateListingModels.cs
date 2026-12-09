@@ -59,6 +59,9 @@ public sealed partial class ListingPhotoItem : ObservableObject
     [ObservableProperty]
     public partial string? UploadedUrl { get; set; }
 
+    [ObservableProperty]
+    public partial string? UploadedForListingId { get; set; }
+
     public bool IsNotCover => !IsCover;
     public bool IsUploaded => UploadStatus == ListingPhotoUploadStatus.Uploaded;
     public bool IsUploading => UploadStatus == ListingPhotoUploadStatus.Uploading;
@@ -67,6 +70,20 @@ public sealed partial class ListingPhotoItem : ObservableObject
         IsUploaded &&
         !string.IsNullOrWhiteSpace(UploadedPhotoId) &&
         !string.IsNullOrWhiteSpace(UploadedUrl);
+
+    public bool IsConfirmedForListing(string? listingId) =>
+        HasConfirmedUpload &&
+        !string.IsNullOrWhiteSpace(listingId) &&
+        string.Equals(UploadedForListingId, listingId, StringComparison.Ordinal);
+
+    public void ResetUploadState()
+    {
+        UploadStatus = ListingPhotoUploadStatus.Pending;
+        UploadError = null;
+        UploadedPhotoId = null;
+        UploadedUrl = null;
+        UploadedForListingId = null;
+    }
 
     public string StatusBadgeText => UploadStatus switch
     {
