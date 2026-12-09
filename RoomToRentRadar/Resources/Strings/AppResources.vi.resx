@@ -176,6 +176,7 @@
   <data name="ListingSubmit_InvalidPhoto" xml:space="preserve"><value>Không thể đọc một ảnh đã chọn. Hãy xóa ảnh đó khỏi biểu mẫu rồi chọn lại.</value></data>
   <data name="ListingSubmit_LoadingTitle" xml:space="preserve"><value>Đang đăng tin...</value></data>
   <data name="ListingSubmit_LoadingSubtitle" xml:space="preserve"><value>Vui lòng chờ trong khi hệ thống tải ảnh và lưu tin đăng.</value></data>
+  <data name="ListingSubmit_StopWaiting" xml:space="preserve"><value>Ngừng chờ</value></data>
   <data name="BottomNav_Explore" xml:space="preserve"><value>Khám phá</value></data>
   <data name="BottomNav_Favorites" xml:space="preserve"><value>Yêu thích</value></data>
   <data name="BottomNav_Map" xml:space="preserve"><value>Bản đồ</value></data>
@@ -210,6 +211,8 @@
   <data name="Comparison_Empty" xml:space="preserve"><value>Mở một phòng và chọn Thêm vào so sánh để bắt đầu.</value></data>
   <data name="Comparison_DrivingToCampus" xml:space="preserve"><value>Tuyến ô tô đến ICTU</value></data>
   <data name="Comparison_Refresh" xml:space="preserve"><value>Cập nhật bảng</value></data>
+  <data name="Comparison_ShareImage" xml:space="preserve"><value>Chia sẻ ảnh</value></data>
+  <data name="Comparison_ShareImageError" xml:space="preserve"><value>Không thể chia sẻ ảnh so sánh. Vui lòng thử lại.</value></data>
   <data name="Comparison_Room" xml:space="preserve"><value>Phòng</value></data>
   <data name="Comparison_Rent" xml:space="preserve"><value>Giá thuê tháng</value></data>
   <data name="Comparison_Deposit" xml:space="preserve"><value>Tiền cọc</value></data>
@@ -226,6 +229,10 @@
   <data name="Comparison_RemoveRoom" xml:space="preserve"><value>Bỏ {0} khỏi bảng so sánh</value></data>
   <data name="Comparison_RentValue" xml:space="preserve"><value>{0:N0} ₫ / tháng</value></data>
   <data name="Comparison_Status" xml:space="preserve"><value>Trạng thái tin đăng</value></data>
+  <data name="Comparison_LowestRent" xml:space="preserve"><value>Thuê thấp nhất</value></data>
+  <data name="Comparison_LowestDeposit" xml:space="preserve"><value>Cọc thấp nhất</value></data>
+  <data name="Comparison_LargestArea" xml:space="preserve"><value>Rộng nhất</value></data>
+  <data name="Comparison_FastestDrive" xml:space="preserve"><value>Đi nhanh nhất</value></data>
   <data name="Comparison_StaleDetails" xml:space="preserve"><value>Cập nhật thất bại. Đang hiển thị thông tin gần nhất.</value></data>
   <data name="Comparison_Unknown" xml:space="preserve"><value>Chưa có thông tin</value></data>
   <data name="Comparison_LoadingRoute" xml:space="preserve"><value>Đang tính tuyến…</value></data>

@@ -3,6 +3,7 @@ using System.Globalization;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using RoomToRentRadar.Core.Interfaces;
+using RoomToRentRadar.Infrastructure.Api;
 using RoomToRentRadar.Models.MapSearch;
 using RoomToRentRadar.Models.RoomListings;
 using RoomToRentRadar.Resources.Strings;
@@ -24,8 +25,10 @@ public partial class CreateListingViewModel : ObservableObject, ISubmissionNavig
     private GeoCoordinate? _confirmedLocation;
     private long? _locationSessionEpoch;
     private long? _submissionSessionEpoch;
+    private CancellationTokenSource? _submissionCancellation;
     private bool _isConfirmedLocationSaved;
     private bool _isPickingLocation;
+    private bool _isShowingResultPopup;
 
     public CreateListingViewModel(
         ICreateListingService createListingService,
@@ -61,6 +64,7 @@ public partial class CreateListingViewModel : ObservableObject, ISubmissionNavig
     public Func<string, string, bool, Task>? ResultPopupHandler { get; set; }
 
     internal Func<GeoCoordinate?, Task<ListingLocationPickerResult>>? LocationPickerHandler { get; set; }
+    internal Func<bool>? IsPageActiveHandler { get; set; }
 
     public GeoCoordinate? ConfirmedLocation => _locationSessionEpoch == _sessionService?.SessionEpoch
         ? _confirmedLocation
@@ -172,7 +176,7 @@ public partial class CreateListingViewModel : ObservableObject, ISubmissionNavig
     [NotifyCanExecuteChangedFor(nameof(OpenLocationPickerCommand))]
     public partial bool IsSubmitting { get; set; }
 
-    public bool CanSubmit => !IsSubmitting && !_isPickingLocation;
+    public bool CanSubmit => !IsSubmitting && !_isPickingLocation && !_isShowingResultPopup;
 
     [ObservableProperty]
     public partial bool HasError { get; set; }
@@ -201,7 +205,7 @@ public partial class CreateListingViewModel : ObservableObject, ISubmissionNavig
         {
             if (TryParsePrice(PriceText, out var price) && price > 0)
             {
-                return string.Format(ViCulture, "₫ {0:N0} / tháng", price);
+                return string.Format(ViCulture, "₫ {0:N0} / month", price);
             }
             return string.Empty;
         }
@@ -215,7 +219,7 @@ public partial class CreateListingViewModel : ObservableObject, ISubmissionNavig
             {
                 if (deposit == 0)
                 {
-                    return "Không yêu cầu đặt cọc (0 ₫)";
+                    return "No deposit required (0 ₫)";
                 }
                 return string.Format(ViCulture, "₫ {0:N0}", deposit);
             }
@@ -252,7 +256,7 @@ public partial class CreateListingViewModel : ObservableObject, ISubmissionNavig
         }
     }
 
-    private bool CanOpenLocationPicker() => !IsLoading && !IsSubmitting && !_isPickingLocation;
+    private bool CanOpenLocationPicker() => !IsLoading && !IsSubmitting && !_isPickingLocation && !_isShowingResultPopup;
 
     [RelayCommand(CanExecute = nameof(CanOpenLocationPicker))]
     public async Task OpenLocationPickerAsync()
@@ -330,7 +334,7 @@ public partial class CreateListingViewModel : ObservableObject, ISubmissionNavig
             {
                 if (Photos.Count + PanoramaPhotos.Count >= MaxPhotosCount)
                 {
-                    PhotosError = $"Tổng số ảnh thường và 360° tối đa là {MaxPhotosCount} ảnh.";
+                    PhotosError = $"You can select up to {MaxPhotosCount} photos.";
                     break;
                 }
 
@@ -338,14 +342,14 @@ public partial class CreateListingViewModel : ObservableObject, ISubmissionNavig
                 var ext = Path.GetExtension(photo.FileName)?.ToLowerInvariant();
                 if (ext is not ".jpg" and not ".jpeg" and not ".png")
                 {
-                    PhotosError = $"Ảnh '{photo.FileName}' không đúng định dạng JPG hoặc PNG.";
+                    PhotosError = $"Photo '{photo.FileName}' must be in JPG or PNG format.";
                     continue;
                 }
 
                 // Check size (<= 10MB)
                 if (photo.FileSizeBytes > MaxPhotoSizeBytes)
                 {
-                    PhotosError = $"Ảnh '{photo.FileName}' vượt quá dung lượng cho phép (tối đa 10 MB).";
+                    PhotosError = $"Photo '{photo.FileName}' exceeds the maximum allowed size (10 MB).";
                     continue;
                 }
 
@@ -363,7 +367,7 @@ public partial class CreateListingViewModel : ObservableObject, ISubmissionNavig
             }
             else if (Photos.Count < MinPhotosCount)
             {
-                PhotosError = $"Vui lòng chọn ít nhất {MinPhotosCount} hình ảnh phòng.";
+                PhotosError = $"Please select at least {MinPhotosCount} room photos.";
             }
         }
         catch (OperationCanceledException)
@@ -372,7 +376,7 @@ public partial class CreateListingViewModel : ObservableObject, ISubmissionNavig
         }
         catch (Exception ex)
         {
-            PhotosError = $"Không thể tải hình ảnh: {ex.Message}";
+            PhotosError = $"Unable to load photos: {ex.Message}";
         }
     }
 
@@ -385,7 +389,7 @@ public partial class CreateListingViewModel : ObservableObject, ISubmissionNavig
 
         if (Photos.Count < MinPhotosCount)
         {
-            PhotosError = $"Vui lòng chọn ít nhất {MinPhotosCount} hình ảnh phòng.";
+            PhotosError = $"Please select at least {MinPhotosCount} room photos.";
         }
         else if (Photos.Count <= MaxPhotosCount)
         {
@@ -458,6 +462,9 @@ public partial class CreateListingViewModel : ObservableObject, ISubmissionNavig
     }
 
     [RelayCommand]
+    private void CancelSubmission() => _submissionCancellation?.Cancel();
+
+    [RelayCommand]
     public async Task SubmitListingAsync(CancellationToken cancellationToken)
     {
         if (!CanSubmit) return;
@@ -467,19 +474,26 @@ public partial class CreateListingViewModel : ObservableObject, ISubmissionNavig
         if (!ValidateForm())
         {
             HasError = true;
-            ErrorMessage = "Vui lòng kiểm tra lại các trường thông tin có đánh dấu lỗi.";
-            await ShowResultPopupAsync(
+            ErrorMessage = "Please review and fix the highlighted fields before submitting.";
+            await ShowGuardedResultPopupAsync(
                 "Check Listing Details",
-                "Please review and fix the highlighted fields before submitting.",
+                ErrorMessage,
                 isSuccess: false);
             return;
         }
 
         var sessionEpoch = _sessionService?.SessionEpoch;
-        var shouldNavigateBack = false;
+        var shouldNavigateToMain = false;
+        string? popupTitle = null;
+        string? popupMessage = null;
+        var popupIsSuccess = false;
+        using var submissionCancellation = new CancellationTokenSource(ApiClient.DefaultMultipartTimeout);
+        using var submission = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken, submissionCancellation.Token);
+
         try
         {
             _submissionSessionEpoch = sessionEpoch;
+            _submissionCancellation = submissionCancellation;
             IsSubmitting = true;
 
             TryParsePrice(PriceText, out var price);
@@ -500,7 +514,7 @@ public partial class CreateListingViewModel : ObservableObject, ISubmissionNavig
                 PanoramaPhotos = PanoramaPhotos.ToList()
             };
 
-            var result = await _createListingService.CreateListingAsync(request, cancellationToken);
+            var result = await _createListingService.CreateListingAsync(request, submission.Token).WaitAsync(submission.Token);
             if (sessionEpoch != _sessionService?.SessionEpoch)
             {
                 return;
@@ -519,12 +533,11 @@ public partial class CreateListingViewModel : ObservableObject, ISubmissionNavig
                 }
 
                 IsSuccess = true;
-                SuccessMessage = "Tin đăng của bạn đã được gửi thành công và đang chờ quản trị viên duyệt!";
-                await ShowResultPopupAsync(
-                    "Listing Submitted!",
-                    "Your rental listing has been submitted successfully and is now pending moderation review.",
-                    isSuccess: true);
-                shouldNavigateBack = true;
+                SuccessMessage = "Your rental listing has been submitted successfully and is pending approval.";
+                popupTitle = "Pending Approval";
+                popupMessage = "Your rental listing has been submitted successfully and is waiting for approval.";
+                popupIsSuccess = true;
+                shouldNavigateToMain = true;
             }
             else
             {
@@ -533,12 +546,22 @@ public partial class CreateListingViewModel : ObservableObject, ISubmissionNavig
                 ErrorMessage = result.HasLocationError
                     ? AppResources.GetString("ListingSubmit_InvalidForm")
                     : result.ErrorMessage ?? AppResources.GetString("ListingSubmit_Unconfirmed");
-                await ShowResultPopupAsync("Submission Failed", ErrorMessage, isSuccess: false);
+                popupTitle = "Submission Failed";
+                popupMessage = ErrorMessage;
+                popupIsSuccess = false;
             }
         }
         catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
         {
             throw;
+        }
+        catch (OperationCanceledException) when (submissionCancellation.IsCancellationRequested)
+        {
+            if (sessionEpoch == _sessionService?.SessionEpoch)
+            {
+                HasError = true;
+                ErrorMessage = AppResources.GetString("ListingSubmit_Unconfirmed");
+            }
         }
         catch (Exception)
         {
@@ -546,18 +569,27 @@ public partial class CreateListingViewModel : ObservableObject, ISubmissionNavig
             {
                 HasError = true;
                 ErrorMessage = AppResources.GetString("ListingSubmit_Unconfirmed");
-                await ShowResultPopupAsync("Submission Failed", ErrorMessage, isSuccess: false);
+                popupTitle = "Submission Failed";
+                popupMessage = ErrorMessage;
+                popupIsSuccess = false;
             }
         }
         finally
         {
+            // Hide the submitting overlay before presenting any result popup.
             IsSubmitting = false;
             _submissionSessionEpoch = null;
+            _submissionCancellation = null;
         }
 
-        if (shouldNavigateBack)
+        if (popupTitle is not null && popupMessage is not null && sessionEpoch == _sessionService?.SessionEpoch)
         {
-            await GoBackAsync();
+            await ShowGuardedResultPopupAsync(popupTitle, popupMessage, popupIsSuccess);
+        }
+
+        if (shouldNavigateToMain && sessionEpoch == _sessionService?.SessionEpoch && IsPageActiveHandler?.Invoke() != false)
+        {
+            await NavigateToMainPageAsync();
         }
     }
 
@@ -578,7 +610,33 @@ public partial class CreateListingViewModel : ObservableObject, ISubmissionNavig
             return false;
         }
 
-        return IsSubmitting || _isPickingLocation;
+        return IsSubmitting;
+    }
+
+    private async Task NavigateToMainPageAsync()
+    {
+        if (ShouldBlockNavigation()) return;
+
+        if (NavigationBackHandler != null)
+        {
+            await NavigationBackHandler.Invoke();
+            return;
+        }
+
+        if (Shell.Current is { } shell)
+        {
+            try
+            {
+                await ShellNavigationService.NavigateAsync(shell, Core.Constants.AppRoutes.Explore);
+                return;
+            }
+            catch
+            {
+                // Fall back to GoBackAsync below
+            }
+        }
+
+        await GoBackAsync();
     }
 
     [RelayCommand]
@@ -626,6 +684,23 @@ public partial class CreateListingViewModel : ObservableObject, ISubmissionNavig
         }
     }
 
+    private async Task ShowGuardedResultPopupAsync(string title, string message, bool isSuccess)
+    {
+        _isShowingResultPopup = true;
+        OnPropertyChanged(nameof(CanSubmit));
+        OpenLocationPickerCommand.NotifyCanExecuteChanged();
+        try
+        {
+            await ShowResultPopupAsync(title, message, isSuccess);
+        }
+        finally
+        {
+            _isShowingResultPopup = false;
+            OnPropertyChanged(nameof(CanSubmit));
+            OpenLocationPickerCommand.NotifyCanExecuteChanged();
+        }
+    }
+
     private Task ShowResultPopupAsync(string title, string message, bool isSuccess) =>
         ResultPopupHandler is { } handler
             ? handler(title, message, isSuccess)
@@ -638,12 +713,12 @@ public partial class CreateListingViewModel : ObservableObject, ISubmissionNavig
         // 1. Title validation (10 - 100 chars, BR-LST-01)
         if (string.IsNullOrWhiteSpace(Title))
         {
-            TitleError = "Vui lòng nhập tiêu đề bài đăng.";
+            TitleError = "Please enter a listing title.";
             isValid = false;
         }
         else if (Title.Trim().Length < 10 || Title.Trim().Length > 100)
         {
-            TitleError = "Tiêu đề bài đăng phải từ 10 đến 100 ký tự.";
+            TitleError = "Listing title must be between 10 and 100 characters.";
             isValid = false;
         }
         else
@@ -654,12 +729,12 @@ public partial class CreateListingViewModel : ObservableObject, ISubmissionNavig
         // 2. Room Type validation
         if (string.IsNullOrWhiteSpace(SelectedRoomType))
         {
-            RoomTypeError = "Vui lòng chọn loại hình phòng trọ.";
+            RoomTypeError = "Please select a property type.";
             isValid = false;
         }
         else if (RoomTypeOptions.All(o => o.Code != SelectedRoomType))
         {
-            RoomTypeError = "Loại hình phòng trọ không hợp lệ.";
+            RoomTypeError = "Selected property type is invalid.";
             isValid = false;
         }
         else
@@ -670,17 +745,17 @@ public partial class CreateListingViewModel : ObservableObject, ISubmissionNavig
         // 3. Area validation (5 - 200 m², BR-LST-01)
         if (string.IsNullOrWhiteSpace(AreaText))
         {
-            AreaError = "Vui lòng nhập diện tích phòng.";
+            AreaError = "Please enter the room area.";
             isValid = false;
         }
         else if (!TryParseArea(AreaText, out var area))
         {
-            AreaError = "Diện tích phòng không đúng định dạng số.";
+            AreaError = "Room area must be a valid number.";
             isValid = false;
         }
         else if (!double.IsFinite(area) || area < 5 || area > 200)
         {
-            AreaError = "Diện tích phòng phải từ 5 m² đến 200 m².";
+            AreaError = "Room area must be between 5 m² and 200 m².";
             isValid = false;
         }
         else
@@ -691,12 +766,12 @@ public partial class CreateListingViewModel : ObservableObject, ISubmissionNavig
         // 4. Address validation (<= 200 chars, BR-LST-01)
         if (string.IsNullOrWhiteSpace(Address))
         {
-            AddressError = "Vui lòng nhập địa chỉ phòng trọ.";
+            AddressError = "Please enter the room address.";
             isValid = false;
         }
         else if (Address.Trim().Length > 200)
         {
-            AddressError = "Địa chỉ phòng trọ không được vượt quá 200 ký tự.";
+            AddressError = "Room address cannot exceed 200 characters.";
             isValid = false;
         }
         else
@@ -710,17 +785,17 @@ public partial class CreateListingViewModel : ObservableObject, ISubmissionNavig
 
         if (string.IsNullOrWhiteSpace(PriceText))
         {
-            PriceError = "Vui lòng nhập giá thuê phòng.";
+            PriceError = "Please enter the monthly rent.";
             isValid = false;
         }
         else if (!TryParsePrice(PriceText, out parsedPrice))
         {
-            PriceError = "Giá thuê không đúng định dạng số.";
+            PriceError = "Monthly rent must be a valid number.";
             isValid = false;
         }
         else if (parsedPrice < 100_000 || parsedPrice > 50_000_000)
         {
-            PriceError = "Giá thuê phải từ 100.000 ₫ đến 50.000.000 ₫/tháng.";
+            PriceError = "Monthly rent must be between 100,000 ₫ and 50,000,000 ₫/month.";
             isValid = false;
         }
         else
@@ -732,22 +807,22 @@ public partial class CreateListingViewModel : ObservableObject, ISubmissionNavig
         // 6. Deposit validation (>= 0 and <= 3 * rent, BR-LST-01)
         if (string.IsNullOrWhiteSpace(DepositText))
         {
-            DepositError = "Vui lòng nhập tiền đặt cọc (nhập 0 nếu không cần cọc).";
+            DepositError = "Please enter the deposit amount (enter 0 if no deposit is required).";
             isValid = false;
         }
         else if (!TryParseDeposit(DepositText, out var parsedDeposit))
         {
-            DepositError = "Tiền đặt cọc không đúng định dạng số.";
+            DepositError = "Deposit amount must be a valid number.";
             isValid = false;
         }
         else if (parsedDeposit < 0)
         {
-            DepositError = "Tiền đặt cọc không được là số âm.";
+            DepositError = "Deposit amount cannot be negative.";
             isValid = false;
         }
         else if (hasValidPrice && parsedDeposit > 3 * parsedPrice)
         {
-            DepositError = "Tiền đặt cọc không được vượt quá 3 lần tiền thuê tháng.";
+            DepositError = "Deposit amount cannot exceed 3 times the monthly rent.";
             isValid = false;
         }
         else
@@ -770,12 +845,12 @@ public partial class CreateListingViewModel : ObservableObject, ISubmissionNavig
 
         if (Photos.Count < MinPhotosCount)
         {
-            PhotosError = $"Vui lòng chọn ít nhất {MinPhotosCount} hình ảnh phòng.";
+            PhotosError = $"Please select at least {MinPhotosCount} room photos.";
             isValid = false;
         }
         else if (Photos.Count > MaxPhotosCount)
         {
-            PhotosError = $"Chỉ được chọn tối đa {MaxPhotosCount} hình ảnh phòng.";
+            PhotosError = $"You can select up to {MaxPhotosCount} room photos.";
             isValid = false;
         }
         else
@@ -783,7 +858,7 @@ public partial class CreateListingViewModel : ObservableObject, ISubmissionNavig
             var oversizedPhoto = Photos.FirstOrDefault(p => p.FileSizeBytes > MaxPhotoSizeBytes);
             if (oversizedPhoto != null)
             {
-                PhotosError = $"Ảnh '{oversizedPhoto.FileName}' vượt quá dung lượng cho phép (tối đa 10 MB).";
+                PhotosError = $"Photo '{oversizedPhoto.FileName}' exceeds the maximum allowed size (10 MB).";
                 isValid = false;
             }
             else
@@ -795,7 +870,7 @@ public partial class CreateListingViewModel : ObservableObject, ISubmissionNavig
         // 8. Description validation (<= 2000 chars, BR-LST-02)
         if (!string.IsNullOrWhiteSpace(Description) && Description.Trim().Length > 2000)
         {
-            DescriptionError = "Mô tả chi tiết không được vượt quá 2.000 ký tự.";
+            DescriptionError = "Detailed description cannot exceed 2,000 characters.";
             isValid = false;
         }
         else

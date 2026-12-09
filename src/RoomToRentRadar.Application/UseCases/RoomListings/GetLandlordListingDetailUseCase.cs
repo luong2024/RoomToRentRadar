@@ -7,12 +7,17 @@ using RoomToRentRadar.Application.Ports.Outbound;
 public sealed class GetLandlordListingDetailUseCase : IGetLandlordListingDetailUseCase
 {
     private readonly IRoomReader _roomReader;
-    private readonly IRoomPhotoRepository? _photoRepository;
+    private readonly IAdministrativeDivisionCatalog _divisionCatalog;
+    private readonly IListingGallerySyncService? _gallerySyncService;
 
-    public GetLandlordListingDetailUseCase(IRoomReader roomReader, IRoomPhotoRepository? photoRepository = null)
+    public GetLandlordListingDetailUseCase(
+        IRoomReader roomReader,
+        IAdministrativeDivisionCatalog divisionCatalog,
+        IListingGallerySyncService? gallerySyncService = null)
     {
         _roomReader = roomReader ?? throw new ArgumentNullException(nameof(roomReader));
-        _photoRepository = photoRepository;
+        _divisionCatalog = divisionCatalog ?? throw new ArgumentNullException(nameof(divisionCatalog));
+        _gallerySyncService = gallerySyncService;
     }
 
     public async Task<LandlordListingDetail> ExecuteAsync(Guid ownerId, string listingId, CancellationToken cancellationToken = default)
@@ -33,27 +38,10 @@ public sealed class GetLandlordListingDetailUseCase : IGetLandlordListingDetailU
             throw new NotFoundException("Listing was not found.");
         }
 
-        var images = _photoRepository is null
-            ? []
-            : await _photoRepository.GetByRoomIdAsync(room.Id, cancellationToken);
-        return LandlordListingMapper.ToDetail(room) with
-        {
-            Images = room.ImageUrls
-                .Where(url => !string.IsNullOrWhiteSpace(url))
-                .Select((url, index) => new LandlordListingImage(
-                    $"listing-image-{index}", url, false, index == 0, index))
-                .Concat(images
-                    .Where(image => image.Is360)
-                    .OrderBy(image => image.DisplayOrder)
-                    .Select(image => new LandlordListingImage(
-                        image.Id,
-                        image.Url,
-                        image.Is360,
-                        image.IsCover,
-                        room.ImageUrls.Count + image.DisplayOrder)))
-                .GroupBy(image => image.Url, StringComparer.OrdinalIgnoreCase)
-                .Select(group => group.First())
-                .ToList()
-        };
+        var galleryPhotos = _gallerySyncService is not null
+            ? await _gallerySyncService.ResolveEffectiveGalleryAsync(room, cancellationToken)
+            : null;
+
+        return LandlordListingMapper.ToDetail(room, _divisionCatalog, galleryPhotos);
     }
 }

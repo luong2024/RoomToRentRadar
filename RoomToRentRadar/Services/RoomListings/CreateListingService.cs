@@ -94,6 +94,7 @@ public class CreateListingService : ICreateListingService
                 return panoramaAddError;
             }
 
+            cancellationToken.ThrowIfCancellationRequested();
             requestStarted = true;
             var response = await _apiClient.PostMultipartAsync<CreateListingApiResponse>(
                 "api/v1/landlord/listings",
@@ -165,7 +166,7 @@ public class CreateListingService : ICreateListingService
             cancellationToken.ThrowIfCancellationRequested();
             var photo = photos[i];
             byte[] payload;
-            await using (var stream = await photo.OpenReadStreamAsync())
+            await using (var stream = await Task.Run(photo.OpenReadStreamAsync, cancellationToken).ConfigureAwait(false))
             {
                 if (stream.CanSeek && stream.Length == 0)
                 {

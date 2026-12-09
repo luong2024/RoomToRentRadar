@@ -121,6 +121,15 @@ public sealed class RoomGalleryController : ControllerBase
             fileBytes = ms.ToArray();
         }
 
+        var headerIdempotencyKey = Request?.Headers.TryGetValue("Idempotency-Key", out var rawHeader) == true
+            ? rawHeader.ToString().Trim()
+            : null;
+        var clientUploadId = !string.IsNullOrWhiteSpace(headerIdempotencyKey)
+            ? headerIdempotencyKey
+            : string.IsNullOrWhiteSpace(form.ClientUploadId)
+                ? null
+                : form.ClientUploadId.Trim();
+
         var command = new UploadRoomPhotoCommand(
             RoomId: roomId,
             UploadedByUserId: userId,
@@ -130,7 +139,8 @@ public sealed class RoomGalleryController : ControllerBase
             Is360: form.Is360,
             IsCover: form.IsCover,
             Caption: form.Caption,
-            IsAdmin: IsCurrentUserAdmin());
+            IsAdmin: IsCurrentUserAdmin(),
+            ClientUploadId: clientUploadId);
 
         var created = await _uploadRoomPhotoUseCase.ExecuteAsync(command, cancellationToken);
         return Created($"/api/v1/rooms/{Uri.EscapeDataString(created.RoomId)}/gallery", created);

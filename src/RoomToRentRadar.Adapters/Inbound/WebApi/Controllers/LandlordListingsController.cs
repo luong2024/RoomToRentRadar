@@ -26,8 +26,8 @@ public sealed class LandlordListingsController : ControllerBase
     private readonly IUnpublishListingUseCase _unpublishListing;
     private readonly IGetLandlordListingsUseCase _getLandlordListings;
     private readonly IGetLandlordListingDetailUseCase _getLandlordListingDetail;
-    private readonly IUploadRoomPhotoUseCase? _uploadRoomPhoto;
-    private readonly IGetRoomGalleryUseCase? _getRoomGallery;
+    private readonly IPublishListingUseCase? _publishListing;
+    private readonly ISelectListingCoverUseCase? _selectCover;
 
     public LandlordListingsController(
         ICreateListingUseCase createListing,
@@ -36,8 +36,8 @@ public sealed class LandlordListingsController : ControllerBase
         IGetListingCoordinatesUseCase getCoordinates,
         IGetLandlordListingsUseCase getLandlordListings,
         IGetLandlordListingDetailUseCase getLandlordListingDetail,
-        IUploadRoomPhotoUseCase? uploadRoomPhoto = null,
-        IGetRoomGalleryUseCase? getRoomGallery = null)
+        IPublishListingUseCase? publishListing = null,
+        ISelectListingCoverUseCase? selectCover = null)
     {
         _createListing = createListing ?? throw new ArgumentNullException(nameof(createListing));
         _updateListing = updateListing ?? throw new ArgumentNullException(nameof(updateListing));
@@ -45,8 +45,8 @@ public sealed class LandlordListingsController : ControllerBase
         _getCoordinates = getCoordinates ?? throw new ArgumentNullException(nameof(getCoordinates));
         _getLandlordListings = getLandlordListings ?? throw new ArgumentNullException(nameof(getLandlordListings));
         _getLandlordListingDetail = getLandlordListingDetail ?? throw new ArgumentNullException(nameof(getLandlordListingDetail));
-        _uploadRoomPhoto = uploadRoomPhoto;
-        _getRoomGallery = getRoomGallery;
+        _publishListing = publishListing;
+        _selectCover = selectCover;
     }
 
     [HttpGet]
@@ -108,12 +108,18 @@ public sealed class LandlordListingsController : ControllerBase
             item.LastUpdatedUtc,
             item.Location?.Latitude,
             item.Location?.Longitude,
-            item.Images?.Select(image => new ListingImageResponse(
-                image.Id,
-                image.Url,
-                image.Is360,
-                image.IsCover,
-                image.DisplayOrder)).ToList() ?? []));
+            item.AvailableRoomCount,
+            item.MaxOccupants,
+            item.AvailableFrom?.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture),
+            ListingDetailDtoMapper.ToDto(item.RentalFees),
+            ListingDetailDtoMapper.ToDto(item.AdministrativeAddress),
+            ListingDetailDtoMapper.ToDto(item.ContactInformation),
+            item.Amenities,
+            ListingDetailDtoMapper.ToDto(item.Facilities),
+            ListingDetailDtoMapper.ToDto(item.RentalRules),
+            item.CoverImageId,
+            item.CoverImageUrl,
+            item.Images));
     }
 
     [HttpGet("{listingId}")]
@@ -140,16 +146,7 @@ public sealed class LandlordListingsController : ControllerBase
     public async Task<IActionResult> Create([FromForm] ListingFormRequest request, CancellationToken cancellationToken)
     {
         if (!TryGetLandlordId(out var ownerId)) return Unauthorized();
-        var panoramaError = await ValidatePanoramaUploadAsync(
-            resultingListingId: null,
-            ownerId,
-            request.PanoramaPhotos,
-            request.Photos.Count + request.PanoramaPhotos.Count,
-            cancellationToken);
-        if (panoramaError is not null) return panoramaError;
-
         var result = await _createListing.ExecuteAsync(ownerId, ToCommand(request, []), cancellationToken);
-        await UploadPanoramaPhotosAsync(result.ListingId, ownerId, request.PanoramaPhotos, cancellationToken);
         var response = ToResponse(result);
         return Created($"/api/rooms/{result.ListingId}", response);
     }
@@ -170,23 +167,51 @@ public sealed class LandlordListingsController : ControllerBase
             throw new RequestValidationException("imageUrlsToRetain", "Do not send retained images when replacing the gallery.");
         }
 
-        var panoramaError = await ValidatePanoramaUploadAsync(
-            listingId,
-            ownerId,
-            request.PanoramaPhotos,
-            (request.ReplaceGallery ? 0 : request.ImageUrlsToRetain?.Count ?? 0) + request.Photos.Count + request.PanoramaPhotos.Count,
-            cancellationToken);
-        if (panoramaError is not null) return panoramaError;
-
         IReadOnlyList<string>? retainedUrls = request.ReplaceGallery ? [] : request.ImageUrlsToRetain;
         var result = await _updateListing.ExecuteAsync(ownerId, listingId, ToCommand(request, retainedUrls), cancellationToken);
-        await UploadPanoramaPhotosAsync(result.ListingId, ownerId, request.PanoramaPhotos, cancellationToken);
+        return Ok(ToResponse(result));
+    }
+
+    [HttpPost("{listingId}/publish")]
+    [ProducesResponseType(typeof(ListingWriteResponse), StatusCodes.Status200OK)]
+    [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status400BadRequest)]
+    [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status404NotFound)]
+    [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status409Conflict)]
+    [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status503ServiceUnavailable)]
+    public async Task<IActionResult> Publish(
+        string listingId,
+        [FromBody] PublishListingRequest? request = null,
+        CancellationToken cancellationToken = default)
+    {
+        if (!TryGetLandlordId(out var ownerId)) return Unauthorized();
+        if (_publishListing is null) return StatusCode(StatusCodes.Status503ServiceUnavailable);
+
+        var result = await _publishListing.ExecuteAsync(ownerId, listingId, request?.CoverImageId, cancellationToken);
+        return Ok(ToResponse(result));
+    }
+
+    [HttpPatch("{listingId}/cover")]
+    [ProducesResponseType(typeof(ListingWriteResponse), StatusCodes.Status200OK)]
+    [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status400BadRequest)]
+    [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status404NotFound)]
+    [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status409Conflict)]
+    [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status503ServiceUnavailable)]
+    public async Task<IActionResult> SelectCover(
+        string listingId,
+        [FromBody] SelectListingCoverRequest? request,
+        CancellationToken cancellationToken = default)
+    {
+        if (!TryGetLandlordId(out var ownerId)) return Unauthorized();
+        if (_selectCover is null) return StatusCode(StatusCodes.Status503ServiceUnavailable);
+
+        var result = await _selectCover.ExecuteAsync(ownerId, listingId, request?.CoverImageId ?? string.Empty, cancellationToken);
         return Ok(ToResponse(result));
     }
 
     [HttpPost("{listingId}/unpublish")]
     [ProducesResponseType(StatusCodes.Status204NoContent)]
     [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status404NotFound)]
+    [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status409Conflict)]
     public async Task<IActionResult> Unpublish(string listingId, CancellationToken cancellationToken)
     {
         if (!TryGetLandlordId(out var ownerId)) return Unauthorized();
@@ -201,6 +226,14 @@ public sealed class LandlordListingsController : ControllerBase
             file.FileName,
             file.ContentType,
             file.Length)).ToList();
+        var panoramaPhotos = request.PanoramaPhotos.Select(file => new ListingImageUpload(
+            file.OpenReadStream,
+            file.FileName,
+            file.ContentType,
+            file.Length)).ToList();
+        var idempotencyKey = Request.Headers.TryGetValue("Idempotency-Key", out var rawKey)
+            ? rawKey.ToString().Trim()
+            : null;
         return new ListingWriteRequest(
             request.Title,
             request.Address,
@@ -213,7 +246,40 @@ public sealed class LandlordListingsController : ControllerBase
             retainedUrls,
             ParseCoordinate("latitude", request.Latitude),
             ParseCoordinate("longitude", request.Longitude),
-            request.CampusId);
+            request.CampusId)
+        {
+            AvailableRoomCount = ListingFormJsonParser.ParseOptionalInt(Request, "availableRoomCount", request.AvailableRoomCount),
+            MaxOccupants = ListingFormJsonParser.ParseOptionalInt(Request, "maxOccupants", request.MaxOccupants),
+            AvailableFrom = ListingFormJsonParser.ParseOptionalDate(Request, "availableFrom", request.AvailableFrom),
+            ProvinceCode = ListingFormJsonParser.ParseOptionalText(Request, "provinceCode", request.ProvinceCode),
+            WardCode = ListingFormJsonParser.ParseOptionalText(Request, "wardCode", request.WardCode),
+            StreetAddress = ListingFormJsonParser.ParseOptionalText(Request, "streetAddress", request.StreetAddress),
+            Fees = ListingFormJsonParser.ParseFees(Request, request.Fees),
+            OtherFees = ListingFormJsonParser.ParseOtherFees(Request, request.OtherFees),
+            ContactInformation = ListingFormJsonParser.ParseContactInformation(Request, request.ContactInformation),
+            Amenities = ListingFormJsonParser.ParseAmenities(Request, request.Amenities),
+            Facilities = ListingFormJsonParser.ParseFacilities(Request, request.Facilities),
+            RentalRules = ListingFormJsonParser.ParseRentalRules(Request, request.RentalRules),
+            PublishImmediately = ParseOptionalBoolean("publishImmediately", request.PublishImmediately),
+            PanoramaPhotos = panoramaPhotos.Count > 0 ? panoramaPhotos : null,
+            CoverImageId = string.IsNullOrWhiteSpace(request.CoverImageId) ? null : request.CoverImageId.Trim(),
+            CoverPhotoIndex = ParseOptionalInt("coverPhotoIndex", request.CoverPhotoIndex),
+            IdempotencyKey = string.IsNullOrWhiteSpace(idempotencyKey) ? null : idempotencyKey
+        };
+    }
+
+    private static bool? ParseOptionalBoolean(string field, string? value)
+    {
+        if (string.IsNullOrWhiteSpace(value)) return null;
+        if (bool.TryParse(value.Trim(), out var parsed)) return parsed;
+        throw new RequestValidationException(field, $"{field} must be 'true' or 'false'.");
+    }
+
+    private static int? ParseOptionalInt(string field, string? value)
+    {
+        if (string.IsNullOrWhiteSpace(value)) return null;
+        if (int.TryParse(value.Trim(), NumberStyles.Integer, CultureInfo.InvariantCulture, out var parsed)) return parsed;
+        throw new RequestValidationException(field, $"{field} must be an integer.");
     }
 
     private double? ParseCoordinate(string field, string? value)
@@ -235,102 +301,18 @@ public sealed class LandlordListingsController : ControllerBase
     }
 
     private static ListingWriteResponse ToResponse(ListingWriteResult result) => new(
-        result.ListingId, result.ListingId, result.Status, result.ImageUrls,
-        result.Location?.Latitude, result.Location?.Longitude);
-
-    private async Task<IActionResult?> ValidatePanoramaUploadAsync(
-        string? resultingListingId,
-        Guid ownerId,
-        IReadOnlyList<IFormFile>? panoramaPhotos,
-        int plannedTotalPhotoCount,
-        CancellationToken cancellationToken)
-    {
-        if (panoramaPhotos is null || panoramaPhotos.Count == 0)
-        {
-            return null;
-        }
-
-        if (_uploadRoomPhoto is null || _getRoomGallery is null)
-        {
-            return StatusCode(StatusCodes.Status503ServiceUnavailable, new ProblemDetails
-            {
-                Status = StatusCodes.Status503ServiceUnavailable,
-                Title = "Panorama uploads are unavailable."
-            });
-        }
-
-        if (panoramaPhotos.Count > RoomPhoto.MaxPhotosPerRoom ||
-            plannedTotalPhotoCount > RoomPhoto.MaxPhotosPerRoom ||
-            panoramaPhotos.Any(photo =>
-                photo.Length <= 0 ||
-                photo.Length > RoomPhoto.MaxFileSizeBytes ||
-                Path.GetExtension(photo.FileName).ToLowerInvariant() is not (".jpg" or ".jpeg" or ".png")))
-        {
-            return BadRequest(new ProblemDetails
-            {
-                Status = StatusCodes.Status400BadRequest,
-                Title = "Invalid panorama upload.",
-                Detail = $"A room can contain at most {RoomPhoto.MaxPhotosPerRoom} photos. Each panorama must be a non-empty JPG or PNG no larger than {RoomPhoto.MaxFileSizeBytes / (1024 * 1024)} MB."
-            });
-        }
-
-        var existingCount = 0;
-        if (resultingListingId is not null)
-        {
-            var gallery = await _getRoomGallery.ExecuteForManagerAsync(
-                resultingListingId,
-                ownerId,
-                cancellationToken: cancellationToken);
-            existingCount = gallery.TotalCount;
-        }
-
-        if (existingCount + panoramaPhotos.Count > RoomPhoto.MaxPhotosPerRoom)
-        {
-            return BadRequest(new ProblemDetails
-            {
-                Status = StatusCodes.Status400BadRequest,
-                Title = "Room photo quota exceeded.",
-                Detail = $"This room has {existingCount} photos; at most {RoomPhoto.MaxPhotosPerRoom - existingCount} additional photos can be uploaded."
-            });
-        }
-
-        return null;
-    }
-
-    private async Task UploadPanoramaPhotosAsync(
-        string listingId,
-        Guid ownerId,
-        IReadOnlyList<IFormFile>? panoramaPhotos,
-        CancellationToken cancellationToken)
-    {
-        if (_uploadRoomPhoto is null || panoramaPhotos is null || panoramaPhotos.Count == 0)
-        {
-            return;
-        }
-
-        foreach (var file in panoramaPhotos)
-        {
-            if (file.Length <= 0)
-            {
-                continue;
-            }
-
-            using var buffer = new MemoryStream(file.Length <= int.MaxValue ? (int)file.Length : 0);
-            await file.CopyToAsync(buffer, cancellationToken);
-            var command = new UploadRoomPhotoCommand(
-                RoomId: listingId,
-                UploadedByUserId: ownerId,
-                FileName: file.FileName,
-                ContentType: string.IsNullOrWhiteSpace(file.ContentType) ? "image/jpeg" : file.ContentType,
-                FileBytes: buffer.ToArray(),
-                Is360: true,
-                IsCover: false,
-                Caption: null,
-                IsAdmin: false);
-
-            await _uploadRoomPhoto.ExecuteAsync(command, cancellationToken);
-        }
-    }
+        result.ListingId,
+        result.ListingId,
+        result.Status,
+        result.ImageUrls,
+        result.Location?.Latitude,
+        result.Location?.Longitude,
+        result.IsPublished,
+        result.IsVerified,
+        result.IsPubliclyVisible,
+        result.CoverImageId,
+        result.CoverImageUrl,
+        result.Images);
 
     private bool TryGetLandlordId(out Guid ownerId)
     {

@@ -102,31 +102,6 @@
                     </HorizontalStackLayout>
                 </Border>
 
-                <!-- Success Banner -->
-                <Border
-                    IsVisible="{Binding IsSuccess}"
-                    BackgroundColor="#F0FDF4"
-                    Stroke="#86EFAC"
-                    StrokeThickness="1"
-                    Padding="14,10"
-                    StrokeShape="RoundRectangle 12">
-                    <HorizontalStackLayout Spacing="10" VerticalOptions="Center">
-                        <Label
-                            FontFamily="{x:Static f:FluentUI.FontFamily}"
-                            FontSize="18"
-                            Text="{x:Static f:FluentUI.checkmark_circle_20_regular}"
-                            TextColor="#16A34A"
-                            VerticalOptions="Center" />
-                        <Label
-                            Text="{Binding SuccessMessage}"
-                            TextColor="#16A34A"
-                            FontSize="13"
-                            FontAttributes="Bold"
-                            LineBreakMode="WordWrap"
-                            VerticalOptions="Center" />
-                    </HorizontalStackLayout>
-                </Border>
-
                 <!-- 3. THẺ 1: THÔNG TIN CƠ BẢN -->
                 <Border
                     Padding="16"
@@ -1040,6 +1015,10 @@
                         LineBreakMode="WordWrap"
                         Text="{loc:Translate ListingSubmit_LoadingSubtitle}"
                         TextColor="{AppThemeBinding Light={StaticResource TextSecondarySlate}, Dark={StaticResource TextSecondarySlateDark}}" />
+                    <Button
+                        Command="{Binding CancelSubmissionCommand}"
+                        Style="{StaticResource SecondaryButton}"
+                        Text="{loc:Translate ListingSubmit_StopWaiting}" />
                 </VerticalStackLayout>
             </Border>
         </Grid>

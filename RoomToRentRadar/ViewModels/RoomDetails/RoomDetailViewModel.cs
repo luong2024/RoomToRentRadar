@@ -94,6 +94,7 @@ public partial class RoomDetailViewModel : ObservableObject, IQueryAttributable
     [NotifyPropertyChangedFor(nameof(CanAddToComparison))]
     [NotifyPropertyChangedFor(nameof(BookButtonText))]
     [NotifyPropertyChangedFor(nameof(RoomPriceDisplay))]
+    [NotifyPropertyChangedFor(nameof(AdditionalDetailsDisplay))]
     [NotifyPropertyChangedFor(nameof(RoomDepositDisplay))]
     [NotifyPropertyChangedFor(nameof(RoomBedroomsDisplay))]
     [NotifyPropertyChangedFor(nameof(RoomBathroomsDisplay))]
@@ -215,6 +216,8 @@ public partial class RoomDetailViewModel : ObservableObject, IQueryAttributable
     public bool CanBookOrContact => IsAvailable;
     public string BookButtonText => LocalizationResourceManager.Instance[CanBookOrContact ? "Room_ActionSchedule" : "Room_ActionUnavailable"];
     public string RoomPriceDisplay => Room is null ? string.Empty : string.Format(LocalizationResourceManager.Instance["Room_PriceFormat"], Room.Price);
+    public string AdditionalDetailsTitle => LocalizationResourceManager.Instance.IsVietnamese ? "Thông tin thuê bổ sung" : "Additional rental information";
+    public string AdditionalDetailsDisplay => Room?.AdditionalDetails ?? string.Empty;
     public string RoomDepositDisplay => Room is null ? string.Empty : string.Format(LocalizationResourceManager.Instance["Room_DepositFormat"], Room.Deposit is decimal deposit ? $"{deposit:N0} ₫" : LocalizationResourceManager.Instance["Room_NotProvided"]);
     public string RoomBedroomsDisplay => Room?.Bedrooms is int count ? string.Format(LocalizationResourceManager.Instance["Room_BedroomsFormat"], count) : string.Empty;
     public string RoomBathroomsDisplay => Room?.Bathrooms is int count ? string.Format(LocalizationResourceManager.Instance["Room_BathroomsFormat"], count) : string.Empty;
@@ -339,6 +342,8 @@ public partial class RoomDetailViewModel : ObservableObject, IQueryAttributable
                     viewModel.OnPropertyChanged(nameof(DisplayPhoneNumber));
                     viewModel.OnPropertyChanged(nameof(BookButtonText));
                     viewModel.OnPropertyChanged(nameof(RoomPriceDisplay));
+                    viewModel.OnPropertyChanged(nameof(AdditionalDetailsTitle));
+                    viewModel.OnPropertyChanged(nameof(AdditionalDetailsDisplay));
                     viewModel.OnPropertyChanged(nameof(RoomDepositDisplay));
                     viewModel.OnPropertyChanged(nameof(RoomBedroomsDisplay));
                     viewModel.OnPropertyChanged(nameof(RoomBathroomsDisplay));

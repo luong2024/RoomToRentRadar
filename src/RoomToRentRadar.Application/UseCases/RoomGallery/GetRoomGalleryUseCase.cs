@@ -2,6 +2,7 @@ using RoomToRentRadar.Application.DTOs;
 using RoomToRentRadar.Application.Exceptions;
 using RoomToRentRadar.Application.Ports.Inbound;
 using RoomToRentRadar.Application.Ports.Outbound;
+using RoomToRentRadar.Application.UseCases.RoomListings;
 using RoomToRentRadar.Domain.Entities;
 using RoomToRentRadar.Domain.Exceptions;
 
@@ -11,13 +12,16 @@ public sealed class GetRoomGalleryUseCase : IGetRoomGalleryUseCase
 {
     private readonly IRoomRepository _roomRepository;
     private readonly IRoomPhotoRepository _photoRepository;
+    private readonly IListingGallerySyncService? _gallerySyncService;
 
     public GetRoomGalleryUseCase(
         IRoomRepository roomRepository,
-        IRoomPhotoRepository photoRepository)
+        IRoomPhotoRepository photoRepository,
+        IListingGallerySyncService? gallerySyncService = null)
     {
         _roomRepository = roomRepository ?? throw new ArgumentNullException(nameof(roomRepository));
         _photoRepository = photoRepository ?? throw new ArgumentNullException(nameof(photoRepository));
+        _gallerySyncService = gallerySyncService;
     }
 
     public async Task<RoomGalleryResponse> ExecuteAsync(
@@ -39,13 +43,15 @@ public sealed class GetRoomGalleryUseCase : IGetRoomGalleryUseCase
         var canonicalRoomId = room.Id;
 
         // Keep public gallery visibility aligned with GetRoomDetailsUseCase:
-        // hide room photos whenever the room is no longer Available.
-        if (room.Status != RoomStatus.Available)
+        // hide room photos whenever the room is not publicly displayable.
+        if (!room.IsDisplayable)
         {
             return RoomGalleryMapper.ToGalleryResponse(canonicalRoomId, Array.Empty<RoomPhoto>());
         }
 
-        var photos = await _photoRepository.GetByRoomIdAsync(canonicalRoomId, cancellationToken);
+        var photos = _gallerySyncService is not null
+            ? await _gallerySyncService.ResolveEffectiveGalleryAsync(room, cancellationToken)
+            : await _photoRepository.GetByRoomIdAsync(canonicalRoomId, cancellationToken);
         return RoomGalleryMapper.ToGalleryResponse(canonicalRoomId, photos);
     }
 

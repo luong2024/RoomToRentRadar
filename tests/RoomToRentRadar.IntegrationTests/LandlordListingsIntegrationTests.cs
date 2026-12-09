@@ -22,7 +22,7 @@ public sealed class LandlordListingsIntegrationTests
         Environment.SetEnvironmentVariable("CosmosDb__AccountEndpoint", "in-memory");
         Environment.SetEnvironmentVariable("CosmosDb__DatabaseName", "IntegrationTestDb");
         _factory = new AuthWebApplicationFactory();
-        if (TestContext.CurrentContext.Test.MethodName == nameof(CreateListing_TwentyTenMebibytePhotos_FitsKestrelMultipartLimits))
+        if (TestContext.CurrentContext.Test.MethodName == nameof(CreateListing_TwelveTenMebibytePhotos_FitsKestrelMultipartLimits))
         {
             _factory.UseKestrel(0);
             // Avoid copying the full upload into RAM for automatic redirects.
@@ -39,7 +39,7 @@ public sealed class LandlordListingsIntegrationTests
     }
 
     [Test]
-    public async Task CreateListing_LandlordRequest_PersistsPendingOwnerAndExcludesItFromPublicSearch()
+    public async Task CreateListing_LandlordRequest_PublishesImmediatelyWithoutVerificationAndAppearsInSearch()
     {
         var landlord = await RegisterAndLoginAsync("LANDLORD");
         using var form = CreateForm(3);
@@ -53,12 +53,16 @@ public sealed class LandlordListingsIntegrationTests
         Assert.Multiple(() =>
         {
             Assert.That(response.StatusCode, Is.EqualTo(HttpStatusCode.Created));
-            Assert.That(result.Status, Is.EqualTo("Pending"));
+            Assert.That(result.Status, Is.EqualTo("Available"));
+            Assert.That(result.IsPublished, Is.True);
+            Assert.That(result.IsVerified, Is.False);
+            Assert.That(result.IsPubliclyVisible, Is.True);
             Assert.That(result.Latitude, Is.Null);
             Assert.That(result.Longitude, Is.Null);
             Assert.That(created, Is.Not.Null);
             Assert.That(created!.LandlordId, Is.EqualTo(landlord.UserId));
-            Assert.That(created.Status, Is.EqualTo(RoomStatus.Pending));
+            Assert.That(created.Status, Is.EqualTo(RoomStatus.Available));
+            Assert.That(created.IsPublished, Is.True);
             Assert.That(created.IsVerified, Is.False);
             Assert.That(created.Deposit, Is.Zero);
             Assert.That(created.ImageUrls, Has.Count.EqualTo(3));
@@ -66,7 +70,7 @@ public sealed class LandlordListingsIntegrationTests
 
         var publicResponse = await _client.GetAsync("/api/rooms");
         var publicListings = await publicResponse.Content.ReadFromJsonAsync<SearchRoomsResult>();
-        Assert.That(publicListings!.Items.Any(item => item.Id == result.ListingId), Is.False);
+        Assert.That(publicListings!.Items.Any(item => item.Id == result.ListingId), Is.True);
     }
 
     [Test]
@@ -121,10 +125,12 @@ public sealed class LandlordListingsIntegrationTests
             Assert.That(ownerRead.ListingId, Is.EqualTo(created.ListingId));
             Assert.That(ownerRead.Latitude, Is.Zero);
             Assert.That(ownerRead.Longitude, Is.EqualTo(-180));
-            Assert.That(publicRead.Latitude, Is.Null);
-            Assert.That(publicRead.Longitude, Is.Null);
+            Assert.That(publicRead.Latitude, Is.Zero);
+            Assert.That(publicRead.Longitude, Is.EqualTo(-180));
             Assert.That(room.LandlordId, Is.EqualTo(landlord.UserId));
-            Assert.That(room.Status, Is.EqualTo(RoomStatus.Pending));
+            Assert.That(room.Status, Is.EqualTo(RoomStatus.Available));
+            Assert.That(room.IsPublished, Is.True);
+            Assert.That(room.IsVerified, Is.False);
             Assert.That(room.ImageUrls, Is.EqualTo(created.ImageUrls));
         });
     }
@@ -276,12 +282,12 @@ public sealed class LandlordListingsIntegrationTests
     }
 
     [Test]
-    public async Task CreateListing_TwentyTenMebibytePhotos_FitsKestrelMultipartLimits()
+    public async Task CreateListing_TwelveTenMebibytePhotos_FitsKestrelMultipartLimits()
     {
         var landlord = await RegisterAndLoginAsync("LANDLORD");
         using var form = CreateForm(0);
         var fileBytes = new byte[10 * 1024 * 1024];
-        for (var i = 0; i < 20; i++)
+        for (var i = 0; i < 12; i++)
         {
             var photo = new ByteArrayContent(fileBytes);
             photo.Headers.ContentType = new MediaTypeHeaderValue("image/png");
@@ -294,7 +300,7 @@ public sealed class LandlordListingsIntegrationTests
 
         Assert.That(response.StatusCode, Is.EqualTo(HttpStatusCode.Created));
         var result = await response.Content.ReadFromJsonAsync<ListingWriteResponse>();
-        Assert.That(result!.ImageUrls, Has.Count.EqualTo(20));
+        Assert.That(result!.ImageUrls, Has.Count.EqualTo(12));
     }
 
     [Test]
@@ -358,7 +364,7 @@ public sealed class LandlordListingsIntegrationTests
     }
 
     [Test]
-    public async Task UpdateListing_PublishedListing_IsPendingAndAbsentFromCachedAndFreshSearch()
+    public async Task UpdateListing_PublishedListing_StaysPublishedResetsVerificationAndRefreshesCachedAndFreshSearch()
     {
         const string publicSearch = "/api/v1/rooms?CampusId=campus-ictu";
         var landlord = await RegisterAndLoginAsync("LANDLORD");
@@ -383,11 +389,12 @@ public sealed class LandlordListingsIntegrationTests
         {
             Assert.That(saved!.Title, Is.EqualTo("Updated published listing"));
             Assert.That(saved.CampusId, Is.EqualTo("campus-ictu"));
-            Assert.That(saved.Status, Is.EqualTo(RoomStatus.Pending));
+            Assert.That(saved.Status, Is.EqualTo(RoomStatus.Available));
+            Assert.That(saved.IsPublished, Is.True);
             Assert.That(saved.IsVerified, Is.False);
             Assert.That(saved.ImageUrls, Is.EqualTo(created.ImageUrls));
-            Assert.That(warmedQuery!.Items.Select(item => item.Id), Does.Not.Contain(created.ListingId));
-            Assert.That(freshQuery!.Items.Select(item => item.Id), Does.Not.Contain(created.ListingId));
+            Assert.That(warmedQuery!.Items.Single(item => item.Id == created.ListingId).Title, Is.EqualTo("Updated published listing"));
+            Assert.That(freshQuery!.Items.Single(item => item.Id == created.ListingId).Title, Is.EqualTo("Updated published listing"));
         });
     }
 

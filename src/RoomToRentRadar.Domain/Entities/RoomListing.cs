@@ -20,6 +20,7 @@ public sealed class RoomListing
     public GeoLocation Location { get; private set; }
     public ListingRoomStatus Status { get; private set; }
     public VerificationStatus VerificationStatus { get; private set; }
+    public bool IsPublished { get; private set; }
     public string CampusId { get; private set; }
     public string? RoomType { get; private set; }
     public IReadOnlyList<string> Amenities { get; private set; }
@@ -31,9 +32,14 @@ public sealed class RoomListing
     public string? RejectionReason { get; private set; }
 
     /// <summary>
-    /// Business rule (AC4): Only listings with status Available and Verified are displayed to students.
+    /// Unified public visibility predicate: Rejected strictly overrides IsPublished/Verified;
+    /// displayable when Available and either Verified (legacy & approved listings) or
+    /// directly Published (T08.7).
     /// </summary>
-    public bool IsDisplayable => Status == ListingRoomStatus.Available && VerificationStatus == VerificationStatus.Verified;
+    public bool IsDisplayable =>
+        Status == ListingRoomStatus.Available &&
+        VerificationStatus != VerificationStatus.Rejected &&
+        (VerificationStatus == VerificationStatus.Verified || IsPublished);
 
     public RoomListing(
         string id,
@@ -53,7 +59,8 @@ public sealed class RoomListing
         DateTimeOffset? moderatedAt = null,
         string? rejectionReason = null,
         string? roomType = null,
-        IEnumerable<string>? amenities = null)
+        IEnumerable<string>? amenities = null,
+        bool isPublished = false)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(id);
         ArgumentException.ThrowIfNullOrWhiteSpace(title);
@@ -74,6 +81,7 @@ public sealed class RoomListing
         Location = location;
         Status = status;
         VerificationStatus = verificationStatus;
+        IsPublished = isPublished;
         CampusId = campusId;
         RoomType = NormalizeRoomType(roomType);
         Amenities = NormalizeAmenities(amenities);
@@ -141,7 +149,7 @@ public sealed class RoomListing
             return null;
         }
 
-        var (listingStatus, verificationStatus) = MapProjectionState(room);
+        var (listingStatus, verificationStatus, isPublished) = MapProjectionState(room);
 
         return new RoomListing(
             id: room.Id.Trim(),
@@ -161,14 +169,15 @@ public sealed class RoomListing
             moderatedAt: room.ModeratedAt,
             rejectionReason: room.RejectionReason,
             roomType: room.RoomType,
-            amenities: room.Amenities);
+            amenities: room.Amenities,
+            isPublished: isPublished);
     }
 
     public void SyncFromRoom(Room room)
     {
         ArgumentNullException.ThrowIfNull(room);
 
-        var (listingStatus, verificationStatus) = MapProjectionState(room);
+        var (listingStatus, verificationStatus, isPublished) = MapProjectionState(room);
 
         if (!string.IsNullOrWhiteSpace(room.Title))
         {
@@ -207,6 +216,7 @@ public sealed class RoomListing
         LandlordId = room.LandlordId;
         Status = listingStatus;
         VerificationStatus = verificationStatus;
+        IsPublished = isPublished;
         ModeratedBy = room.ModeratedBy;
         ModeratedAt = room.ModeratedAt;
         RejectionReason = room.RejectionReason;
@@ -222,7 +232,12 @@ public sealed class RoomListing
         VerificationStatus = newStatus;
     }
 
-    private static (ListingRoomStatus Status, VerificationStatus VerificationStatus) MapProjectionState(Room room)
+    public void UpdatePublicationState(bool isPublished)
+    {
+        IsPublished = isPublished;
+    }
+
+    private static (ListingRoomStatus Status, VerificationStatus VerificationStatus, bool IsPublished) MapProjectionState(Room room)
     {
         var verificationStatus = room.ModerationStatus switch
         {
@@ -232,13 +247,17 @@ public sealed class RoomListing
             _ => VerificationStatus.Pending
         };
 
+        var isPublished = room.IsDisplayable &&
+                          room.ModerationStatus != ModerationStatus.Rejected &&
+                          room.ModerationStatus != ModerationStatus.Unpublished;
+
         var listingStatus = room.IsDisplayable
             ? ListingRoomStatus.Available
             : room.Status == DetailRoomStatus.Rented
                 ? ListingRoomStatus.Occupied
                 : ListingRoomStatus.Hidden;
 
-        return (listingStatus, verificationStatus);
+        return (listingStatus, verificationStatus, isPublished);
     }
 
     private static string? NormalizeRoomType(string? roomType) =>
