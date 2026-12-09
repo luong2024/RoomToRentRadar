@@ -1,3 +1,4 @@
+using System.Globalization;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using Microsoft.Extensions.Logging;
@@ -10,7 +11,9 @@ namespace RoomToRentRadar.Features.Map
     /// T06.1 (Lâm Minh Hiếu — US06):
     /// ViewModel for the ICTU Campus Map screen.
     /// Injects <see cref="IRoomListingRepository"/> and <see cref="CampusMapService"/> via constructor DI.
-    /// T06.1 creates the skeleton (load rooms, build the map, pin tap hook); T06.2 (Nam) adds the preview card.
+    /// T06.1 creates the skeleton (load rooms, build the map, pin tap hook); T06.2 adds the preview card:
+    /// a pin tap fills <see cref="SelectedRoom"/> and shows MapPinPreviewCard (AC2), and
+    /// <see cref="OpenRoomDetailCommand"/> opens "room-detail?roomId={id}" from the card (AC3).
     /// </summary>
     public sealed partial class RoomMapPageModel : ObservableObject
     {
@@ -81,6 +84,27 @@ namespace RoomToRentRadar.Features.Map
         {
             IsPreviewCardVisible = false;
             SelectedRoom = null;
+        }
+
+        /// <summary>
+        /// US06 AC3: tapping the preview card opens the full room detail. The card stays selected,
+        /// so the same room is still highlighted when the user comes back to the map.
+        /// </summary>
+        [RelayCommand]
+        public async Task OpenRoomDetailAsync(RoomListing? room)
+        {
+            room ??= SelectedRoom;
+            if (room is null) return;
+
+            try
+            {
+                await Shell.Current.GoToAsync(string.Create(CultureInfo.InvariantCulture,
+                    $"{Constants.Routes.RoomDetail}?roomId={room.Id}"));
+            }
+            catch (Exception ex)
+            {
+                _logger.LogError(ex, "Could not open room {RoomId} from the campus map.", room.Id);
+            }
         }
 
         private async Task LoadMapAsync()

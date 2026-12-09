@@ -127,6 +127,8 @@ namespace RoomToRentRadar.Services.Api
             WalkMinutes = card.WalkMinutes,
             BusMinutes = card.BusMinutes,
             MotorbikeMinutes = card.MotorbikeMinutes,
+            Latitude = card.Latitude,   // US06 / T06.2: campus map pins
+            Longitude = card.Longitude,
             Status = Constants.ListingStatuses.Available, // the API only returns Available rooms (AC4)
         };
 
@@ -148,6 +150,8 @@ namespace RoomToRentRadar.Services.Api
             WalkMinutes = room.WalkMinutes,
             BusMinutes = room.BusMinutes,
             MotorbikeMinutes = room.MotorbikeMinutes,
+            Latitude = room.Latitude,
+            Longitude = room.Longitude,
             Status = room.Status,
             IsFavorite = room.IsFavorite,
         };
@@ -176,7 +180,8 @@ namespace RoomToRentRadar.Services.Api
     internal sealed record RoomCardDto(
         int Id, string? Title, decimal MonthlyRent, double Area, double DistanceToCampusKm, bool IsVerified,
         string? ThumbnailUrl, string? RoomType, string? Address, string? Ward,
-        int WalkMinutes, int BusMinutes, int MotorbikeMinutes);
+        int WalkMinutes, int BusMinutes, int MotorbikeMinutes,
+        double Latitude = 0, double Longitude = 0); // 0 when an older API does not send coordinates
 
     internal sealed record RoomListingPageDto(int PageIndex, int PageSize, string? SortBy, bool HasMore, List<RoomCardDto> Items);
 

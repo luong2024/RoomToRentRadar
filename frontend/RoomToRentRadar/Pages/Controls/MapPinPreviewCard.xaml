@@ -1,0 +1,103 @@
+<?xml version="1.0" encoding="utf-8" ?>
+<!-- US06 / T06.2: preview card shown at the bottom of the campus map when a room pin is tapped (AC2).
+     Tapping the card or "Xem chi tiết" runs OpenCommand (AC3); "✕" runs CloseCommand.
+     The commands are bindable properties set by the hosting page, so the card is not tied to one PageModel. -->
+<ContentView xmlns="http://schemas.microsoft.com/dotnet/2021/maui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2009/xaml"
+             xmlns:controls="clr-namespace:RoomToRentRadar.Pages.Controls"
+             x:Class="RoomToRentRadar.Pages.Controls.MapPinPreviewCard">
+
+    <Border x:Name="CardRoot"
+            x:DataType="controls:MapPinPreviewCard"
+            StrokeShape="RoundRectangle 16"
+            Stroke="{AppThemeBinding Light={StaticResource Gray200}, Dark={StaticResource Gray600}}"
+            StrokeThickness="1"
+            BackgroundColor="{AppThemeBinding Light={StaticResource White}, Dark={StaticResource DarkSecondaryBackground}}"
+            Padding="14,12"
+            Shadow="{OnPlatform Android='0,2,8,#33000000', WinUI='0,2,12,#26000000', Default=null}"
+            AutomationId="MapPreviewCard">
+        <Border.GestureRecognizers>
+            <TapGestureRecognizer Command="{Binding OpenCommand}" CommandParameter="{Binding Room}" />
+        </Border.GestureRecognizers>
+
+        <Grid RowDefinitions="Auto, Auto, Auto, Auto" ColumnDefinitions="*, Auto" RowSpacing="6" ColumnSpacing="8">
+
+            <!-- Title + close -->
+            <Label Grid.Row="0" Grid.Column="0"
+                   Text="{Binding Room.Title}"
+                   FontAttributes="Bold"
+                   FontSize="16"
+                   MaxLines="2"
+                   LineBreakMode="TailTruncation"
+                   AutomationId="MapPreviewTitle" />
+            <Button Grid.Row="0" Grid.Column="1"
+                    Text="✕"
+                    Command="{Binding CloseCommand}"
+                    FontSize="14"
+                    WidthRequest="36"
+                    HeightRequest="36"
+                    Padding="0"
+                    CornerRadius="18"
+                    VerticalOptions="Start"
+                    BackgroundColor="{AppThemeBinding Light={StaticResource Gray100}, Dark={StaticResource Gray600}}"
+                    TextColor="{AppThemeBinding Light={StaticResource Gray600}, Dark={StaticResource White}}"
+                    SemanticProperties.Description="Đóng thẻ xem nhanh"
+                    AutomationId="MapPreviewCloseButton" />
+
+            <!-- Price + verified badge -->
+            <HorizontalStackLayout Grid.Row="1" Grid.ColumnSpan="2" Spacing="8">
+                <Label Text="{Binding Room.MonthlyRent, StringFormat='{0:N0} đ/tháng'}"
+                       FontAttributes="Bold"
+                       FontSize="15"
+                       TextColor="{StaticResource Primary}"
+                       VerticalOptions="Center"
+                       AutomationId="MapPreviewPrice" />
+                <Border IsVisible="{Binding Room.IsVerified}"
+                        StrokeThickness="0"
+                        StrokeShape="RoundRectangle 8"
+                        BackgroundColor="#E3F2FD"
+                        Padding="8,2"
+                        VerticalOptions="Center">
+                    <Label Text="✓ ICTU đã duyệt" FontSize="11" FontAttributes="Bold" TextColor="#1565C0" />
+                </Border>
+            </HorizontalStackLayout>
+
+            <!-- Area · room type · distance -->
+            <Label Grid.Row="2" Grid.ColumnSpan="2"
+                   FontSize="13"
+                   TextColor="{AppThemeBinding Light={StaticResource Gray600}, Dark={StaticResource Gray300}}"
+                   AutomationId="MapPreviewFacts">
+                <Label.FormattedText>
+                    <FormattedString>
+                        <Span Text="{Binding Room.Area, StringFormat='{0:0.#} m²'}" />
+                        <Span Text="  ·  " />
+                        <Span Text="{Binding Room.RoomType}" />
+                        <Span Text="  ·  " />
+                        <Span Text="{Binding Room.DistanceToCampusKm, StringFormat='{0:0.0} km tới ICTU'}" />
+                    </FormattedString>
+                </Label.FormattedText>
+            </Label>
+
+            <!-- Address + open details -->
+            <Grid Grid.Row="3" Grid.ColumnSpan="2" ColumnDefinitions="*, Auto" ColumnSpacing="8">
+                <Label Text="{Binding Room.Address}"
+                       FontSize="12"
+                       MaxLines="2"
+                       LineBreakMode="TailTruncation"
+                       VerticalOptions="Center"
+                       TextColor="{AppThemeBinding Light={StaticResource Gray500}, Dark={StaticResource Gray400}}" />
+                <Button Grid.Column="1"
+                        Text="Xem chi tiết"
+                        Command="{Binding OpenCommand}"
+                        CommandParameter="{Binding Room}"
+                        FontSize="13"
+                        HeightRequest="36"
+                        Padding="14,0"
+                        CornerRadius="18"
+                        BackgroundColor="{StaticResource Primary}"
+                        TextColor="{StaticResource White}"
+                        AutomationId="MapPreviewOpenButton" />
+            </Grid>
+        </Grid>
+    </Border>
+</ContentView>
