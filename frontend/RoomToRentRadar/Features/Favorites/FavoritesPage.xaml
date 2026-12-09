@@ -4,9 +4,16 @@
              xmlns:fav="clr-namespace:RoomToRentRadar.Features.Favorites"
              xmlns:controls="clr-namespace:RoomToRentRadar.Pages.Controls"
              xmlns:fonts="clr-namespace:Fonts"
+             xmlns:toolkit="http://schemas.microsoft.com/dotnet/2022/maui/toolkit"
              x:Class="RoomToRentRadar.Features.Favorites.FavoritesPage"
              x:DataType="fav:FavoritesPageModel"
              Title="Phòng yêu thích">
+
+    <ContentPage.Resources>
+        <ResourceDictionary>
+            <toolkit:InvertedBoolConverter x:Key="InvertedBoolConverter" />
+        </ResourceDictionary>
+    </ContentPage.Resources>
 
     <Grid RowDefinitions="Auto,*,Auto">
 
@@ -32,11 +39,44 @@
             </Grid>
         </Border>
 
+        <!-- Not signed in: favorites belong to an account (US07 AC2), so ask the user to sign in. -->
+        <VerticalStackLayout Grid.Row="1"
+                             IsVisible="{Binding IsSignInRequired}"
+                             VerticalOptions="Center"
+                             HorizontalOptions="Center"
+                             Padding="32"
+                             Spacing="12"
+                             AutomationId="FavoritesSignInPanel">
+            <Label Text="{x:Static fonts:FluentUI.heart_24_regular}"
+                   FontFamily="{x:Static fonts:FluentUI.FontFamily}"
+                   FontSize="48"
+                   TextColor="#E57373"
+                   HorizontalOptions="Center" />
+            <Label Text="Bạn chưa đăng nhập"
+                   FontSize="17"
+                   FontAttributes="Bold"
+                   HorizontalOptions="Center" />
+            <Label Text="Đăng nhập để lưu phòng yêu thích và xem lại trên mọi thiết bị."
+                   FontSize="13"
+                   Opacity="0.7"
+                   HorizontalTextAlignment="Center" />
+            <Button Text="Đăng nhập"
+                    Command="{Binding SignInCommand}"
+                    BackgroundColor="{StaticResource Primary}"
+                    TextColor="White"
+                    CornerRadius="8"
+                    Padding="20,10"
+                    HorizontalOptions="Center"
+                    AutomationId="FavoritesSignInButton" />
+        </VerticalStackLayout>
+
         <!-- Favorites list -->
         <RefreshView Grid.Row="1"
+                     IsVisible="{Binding IsSignInRequired, Converter={StaticResource InvertedBoolConverter}}"
                      IsRefreshing="{Binding IsRefreshing}"
                      Command="{Binding RefreshCommand}">
             <CollectionView ItemsSource="{Binding FavoriteRooms}"
+                            AutomationId="FavoritesList"
                             SelectionMode="None"
                             Margin="12,8">
                 <CollectionView.ItemsLayout>
@@ -57,7 +97,7 @@
                                FontSize="17"
                                FontAttributes="Bold"
                                HorizontalOptions="Center" />
-                        <Label Text="Nhấn biểu tượng trái tim ở danh sách phòng để lưu lại và so sánh sau."
+                        <Label Text="Nhấn biểu tượng trái tim trên thẻ phòng ở mục Danh sách phòng để lưu lại và so sánh sau."
                                FontSize="13"
                                Opacity="0.7"
                                HorizontalTextAlignment="Center" />
@@ -158,6 +198,7 @@
                        LineBreakMode="TailTruncation" />
                 <Button Grid.Column="1"
                         Text="Hoàn tác"
+                        AutomationId="FavoritesUndoButton"
                         Command="{Binding UndoRemoveCommand}"
                         BackgroundColor="#FFCA28"
                         TextColor="#212121"
