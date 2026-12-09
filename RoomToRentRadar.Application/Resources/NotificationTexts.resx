@@ -91,4 +91,19 @@
   <data name="LandlordRejected_Body" xml:space="preserve">
     <value>Your landlord registration was rejected. Reason: {0}</value>
   </data>
+  <data name="ReportResolved_Reporter_Title" xml:space="preserve">
+    <value>Report reviewed</value>
+  </data>
+  <data name="ReportResolved_Reporter_Dismissed_Body" xml:space="preserve">
+    <value>Your report for "{0}" has been reviewed and dismissed.</value>
+  </data>
+  <data name="ReportResolved_Reporter_ActionTaken_Body" xml:space="preserve">
+    <value>Your report for "{0}" has been reviewed and action was taken.</value>
+  </data>
+  <data name="ReportResolved_LandlordFix_Title" xml:space="preserve">
+    <value>Action required on your listing</value>
+  </data>
+  <data name="ReportResolved_LandlordFix_Body" xml:space="preserve">
+    <value>A report on "{0}" was upheld. Please review and update your listing. Note: {1}</value>
+  </data>
 </root>

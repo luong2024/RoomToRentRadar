@@ -1,6 +1,7 @@
 using System.Globalization;
 using System.Resources;
 using RoomToRentRadar.Domain.Aggregates;
+using RoomToRentRadar.Domain.Enums;
 
 namespace RoomToRentRadar.Application.Localization;
 
@@ -124,6 +125,44 @@ internal static class NotificationTextLocalizer
             ?? "Your landlord registration was rejected. Reason: {0}";
 
         return (title, string.Format(culture, bodyTemplate, reason));
+    }
+
+    public static (string Title, string Body) FormatReportResolvedForReporter(
+        string? preferredLanguage,
+        string roomTitle,
+        ReportResolution resolution)
+    {
+        var culture = ResolveCulture(preferredLanguage);
+
+        var titleTemplate = ResourceManager.GetString("ReportResolved_Reporter_Title", culture)
+            ?? "Report reviewed";
+
+        var (bodyKey, fallbackBody) = resolution == ReportResolution.ActionTaken
+            ? ("ReportResolved_Reporter_ActionTaken_Body", "Your report for \"{0}\" has been reviewed and action was taken.")
+            : ("ReportResolved_Reporter_Dismissed_Body", "Your report for \"{0}\" has been reviewed and dismissed.");
+
+        var bodyTemplate = ResourceManager.GetString(bodyKey, culture) ?? fallbackBody;
+
+        return (
+            titleTemplate,
+            string.Format(culture, bodyTemplate, roomTitle));
+    }
+
+    public static (string Title, string Body) FormatReportActionForLandlord(
+        string? preferredLanguage,
+        string roomTitle,
+        string note)
+    {
+        var culture = ResolveCulture(preferredLanguage);
+
+        var titleTemplate = ResourceManager.GetString("ReportResolved_LandlordFix_Title", culture)
+            ?? "Action required on your listing";
+        var bodyTemplate = ResourceManager.GetString("ReportResolved_LandlordFix_Body", culture)
+            ?? "A report on \"{0}\" was upheld. Please review and update your listing. Note: {1}";
+
+        return (
+            titleTemplate,
+            string.Format(culture, bodyTemplate, roomTitle, note));
     }
 
     private static CultureInfo ResolveCulture(string? preferredLanguage) =>

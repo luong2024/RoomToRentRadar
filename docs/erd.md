@@ -442,7 +442,8 @@ Preferences (`Preferences` API, not SQLite): `SelectedCampusId` (guest), `AppLan
 | 0010 | `0010_users_sso_index.sql` | `IX_Users_SsoSubjectId` | T13.6 | Duyen |
 | 0011 | `0011_room_reviews.sql` | `RoomReviews` | T16.1 | Duyen |
 | 0012 | `0012_users_terms_acceptance.sql` | `Users.TermsAcceptedAtUtc`, `Users.TermsVersion` | T13.7 | — |
-| 0013 | `0013_listing_reports.sql` *(reserved)* | `ListingReports` | T12.1 | — |
+| 0013 | `0013_admin_user_management.sql` | `Users.LandlordVerificationStatus`, `LandlordRejectionReason`, `IsLockedByAdmin`, `AdminLockReason`, `AdminLockedAtUtc` + `IX_Users_LandlordVerificationStatus` | T19.1 | — |
+| 0014 | `0014_listing_reports.sql` | `ListingReports` | T12.1 | Thien |
 
 Rules:
 
