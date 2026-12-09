@@ -310,6 +310,16 @@ namespace RoomToRentRadar
                 Shell.SetFlyoutItemIsVisible(MyListingsShellContent, canAccessMyListings);
             }
 
+            if (ViewingAppointmentsShellContent != null)
+            {
+                var role = _sessionService?.CurrentUser?.Role;
+                var canAccessViewings = _sessionService?.IsAuthenticated == true &&
+                    (string.Equals(role, "STUDENT", StringComparison.OrdinalIgnoreCase) ||
+                     string.Equals(role, "LANDLORD", StringComparison.OrdinalIgnoreCase));
+                ViewingAppointmentsShellContent.IsVisible = canAccessViewings;
+                Shell.SetFlyoutItemIsVisible(ViewingAppointmentsShellContent, canAccessViewings);
+            }
+
             if (AdminModerationShellContent != null)
             {
                 var canAccessAdminModeration = _routeGuardService != null &&

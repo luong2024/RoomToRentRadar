@@ -15,6 +15,9 @@ using RoomToRentRadar.Services.MapSearch;
 using RoomToRentRadar.ViewModels.RoomListings;
 using RoomToRentRadar.Views.RoomListings;
 using RoomToRentRadar.Services.Profile;
+using RoomToRentRadar.Services.Viewings;
+using RoomToRentRadar.ViewModels.Viewings;
+using RoomToRentRadar.Views.Viewings;
 using RoomToRentRadar.Services.Moderation;
 using RoomToRentRadar.ViewModels.Moderation;
 using RoomToRentRadar.ViewModels.Profile;
@@ -92,6 +95,7 @@ public static class ServiceCollectionExtensions
         services.AddSingleton<RoomComparisonSelection>();
         services.AddSingleton<IRoomSecurityInfoProvider, AmenityRoomSecurityInfoProvider>();
         services.AddSingleton<IListingReportService, ListingReportService>();
+        services.AddSingleton<IViewingAppointmentService, ViewingAppointmentService>();
         services.AddSingleton<ITravelTimeService, TravelTimeService>();
         services.AddSingleton<IMediaPickerService, MediaPickerService>();
         services.AddSingleton<IExploreRefreshNotifier, ExploreRefreshNotifier>();
@@ -143,6 +147,8 @@ public static class ServiceCollectionExtensions
         services.AddTransient<RoomComparisonImageShare>();
         services.AddTransient<RoomComparisonViewModel>();
         services.AddTransient<RoomComparisonPage>();
+        services.AddTransient<ViewingAppointmentsViewModel>();
+        services.AddTransient<ViewingAppointmentsPage>();
         services.AddSingleton(_ => new SavedMapAreaStore(
             Path.Combine(FileSystem.AppDataDirectory, "saved-map-areas.json")));
         services.AddTransient<IMapRoomSearchService, MapRoomSearchService>();
