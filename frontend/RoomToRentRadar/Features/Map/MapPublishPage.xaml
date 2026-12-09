@@ -1,0 +1,89 @@
+<?xml version="1.0" encoding="utf-8" ?>
+<ContentPage xmlns="http://schemas.microsoft.com/dotnet/2021/maui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2009/xaml"
+             xmlns:map="clr-namespace:RoomToRentRadar.Features.Map"
+             x:Class="RoomToRentRadar.Features.Map.MapPublishPage"
+             x:DataType="map:MapPublishPageModel"
+             BackgroundColor="#F5FAF7"
+             Title="Đăng phòng">
+    <ContentPage.Resources>
+        <Style TargetType="Label">
+            <Setter Property="TextColor" Value="#24394A"/>
+        </Style>
+        <Style TargetType="Entry">
+            <Setter Property="BackgroundColor" Value="White"/>
+            <Setter Property="TextColor" Value="#24394A"/>
+            <Setter Property="PlaceholderColor" Value="#5D6C74"/>
+        </Style>
+        <Style TargetType="Editor">
+            <Setter Property="BackgroundColor" Value="White"/>
+            <Setter Property="TextColor" Value="#24394A"/>
+            <Setter Property="PlaceholderColor" Value="#5D6C74"/>
+        </Style>
+    </ContentPage.Resources>
+    <Grid RowDefinitions="Auto,*,Auto" Padding="16,12" RowSpacing="10" MaximumWidthRequest="690">
+        <Grid ColumnDefinitions="*,Auto">
+            <Label Text="{Binding Heading}" FontSize="20" FontAttributes="Bold" VerticalOptions="Center"/>
+            <Button Grid.Column="1" Text="Đóng" Clicked="OnCloseClicked"
+                    BackgroundColor="#FFF1E8" TextColor="#993300" CornerRadius="16"/>
+        </Grid>
+        <ScrollView Grid.Row="1">
+            <VerticalStackLayout Spacing="8" IsEnabled="{Binding CanEdit}">
+                <Entry Text="{Binding Title}" Placeholder="Tiêu đề tin" MaxLength="200" />
+                <Entry Text="{Binding Address}" Placeholder="Địa chỉ phòng" MaxLength="300" />
+                <Entry Text="{Binding Ward}" Placeholder="Phường / xã" MaxLength="100" />
+                <Label Text="{Binding Coordinates}" TextColor="#335A68" FontSize="12"/>
+                <WebView Source="{Binding PositionMap}"
+                         UserAgent="RoomToRentRadar/1.0 (+https://github.com/luong2024/RoomToRentRadar)"
+                         Navigating="OnLocationNavigating" HeightRequest="255"/>
+                <Grid ColumnDefinitions="*,*" ColumnSpacing="8">
+                    <Entry Text="{Binding Rent}" Placeholder="Giá thuê (đ)" Keyboard="Numeric" />
+                    <Entry Grid.Column="1" Text="{Binding Deposit}" Placeholder="Tiền cọc (đ)" Keyboard="Numeric" />
+                </Grid>
+                <Grid ColumnDefinitions="*,*" ColumnSpacing="8">
+                    <Entry Text="{Binding Electricity}" Placeholder="Tiền điện (ví dụ 3.500 đ/kWh)" MaxLength="120"/>
+                    <Entry Grid.Column="1" Text="{Binding Water}" Placeholder="Tiền nước (ví dụ 80.000 đ/tháng)" MaxLength="120"/>
+                </Grid>
+                <Grid ColumnDefinitions="*,*" ColumnSpacing="8">
+                    <Entry Text="{Binding Area}" Placeholder="Diện tích (m²)" Keyboard="Numeric" />
+                    <Picker Grid.Column="1" ItemsSource="{Binding RoomTypes}" SelectedItem="{Binding RoomType}"
+                            BackgroundColor="White" TextColor="#24394A" />
+                </Grid>
+                <Editor Text="{Binding Description}" Placeholder="Mô tả phòng" MaxLength="2000" HeightRequest="85" />
+                <Entry Text="{Binding Amenities}" Placeholder="Tiện ích, ngăn cách bằng dấu phẩy" MaxLength="400" />
+                <Label Text="Đặc điểm phòng" FontAttributes="Bold"/>
+                <FlexLayout Wrap="Wrap">
+                    <HorizontalStackLayout Margin="0,0,12,0">
+                        <CheckBox IsChecked="{Binding SharedLandlord}" Color="#993300"/>
+                        <Label Text="Chung chủ" VerticalOptions="Center"/>
+                    </HorizontalStackLayout>
+                    <HorizontalStackLayout Margin="0,0,12,0">
+                        <CheckBox IsChecked="{Binding RoomShare}" Color="#993300"/>
+                        <Label Text="Ở ghép" VerticalOptions="Center"/>
+                    </HorizontalStackLayout>
+                    <HorizontalStackLayout Margin="0,0,12,0">
+                        <CheckBox IsChecked="{Binding Transfer}" Color="#993300"/>
+                        <Label Text="Pass lại" VerticalOptions="Center"/>
+                    </HorizontalStackLayout>
+                    <HorizontalStackLayout Margin="0,0,12,0">
+                        <CheckBox IsChecked="{Binding Broker}" Color="#993300"/>
+                        <Label Text="Qua trung gian" VerticalOptions="Center"/>
+                    </HorizontalStackLayout>
+                    <HorizontalStackLayout Margin="0,0,12,0">
+                        <CheckBox IsChecked="{Binding Pets}" Color="#993300"/>
+                        <Label Text="Được nuôi thú cưng" VerticalOptions="Center"/>
+                    </HorizontalStackLayout>
+                </FlexLayout>
+                <Button Text="Chọn ảnh phòng" Command="{Binding PickPhotosCommand}" HorizontalOptions="Start"
+                        BackgroundColor="#FFF1E8" TextColor="#993300" CornerRadius="16"/>
+                <Label Text="{Binding PhotoStatus}" FontSize="12"/>
+            </VerticalStackLayout>
+        </ScrollView>
+        <VerticalStackLayout Grid.Row="2" Spacing="6">
+            <Label Text="{Binding Notice}" TextColor="#803006" FontAttributes="Bold"/>
+            <Button Text="Gửi tin chờ duyệt" BackgroundColor="#993300" TextColor="White"
+                    Command="{Binding SubmitCommand}" IsEnabled="{Binding CanEdit}" CornerRadius="18"/>
+            <ActivityIndicator IsRunning="{Binding Busy}" IsVisible="{Binding Busy}" Color="#993300"/>
+        </VerticalStackLayout>
+    </Grid>
+</ContentPage>
