@@ -60,4 +60,7 @@ public sealed class RoomPhotoApiDto
 
     [JsonPropertyName("uploadedAtUtc")]
     public DateTimeOffset UploadedAtUtc { get; set; }
+
+    [JsonPropertyName("clientUploadId")]
+    public string? ClientUploadId { get; set; }
 }

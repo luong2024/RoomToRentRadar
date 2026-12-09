@@ -56,7 +56,7 @@ public sealed class ManageRoomMediaViewModelTests
         picker.Setup(p => p.PickPanoramaImageAsync(It.IsAny<CancellationToken>())).ReturnsAsync(picked);
 
         var mediaService = new Mock<IRoomMediaManagementService>();
-        mediaService.Setup(s => s.UploadPhotoAsync("room-1", It.IsAny<Stream>(), "pano.jpg", "image/jpeg", true, "Bedroom 360", It.IsAny<CancellationToken>()))
+        mediaService.Setup(s => s.UploadPhotoAsync("room-1", It.IsAny<Stream>(), "pano.jpg", "image/jpeg", true, "Bedroom 360", It.IsAny<CancellationToken>(), It.IsAny<string?>()))
             .ReturnsAsync(RoomMediaOperationResult<RoomPhotoModel>.Success(new RoomPhotoModel
             {
                 Id = "p-new",

@@ -329,6 +329,12 @@
                                             <Border Margin="4" Padding="6,2" BackgroundColor="#0F8B78" HorizontalOptions="Start" IsVisible="{Binding IsCover}" StrokeShape="RoundRectangle 6" StrokeThickness="0" VerticalOptions="Start">
                                                 <Label FontAttributes="Bold" FontSize="10" Text="Cover" TextColor="White" />
                                             </Border>
+                                            <Border Margin="4" Padding="6,2" BackgroundColor="#AA0F172A" HorizontalOptions="Start" IsVisible="{Binding IsNotCover}" StrokeShape="RoundRectangle 6" StrokeThickness="0" VerticalOptions="Start">
+                                                <Border.GestureRecognizers>
+                                                    <TapGestureRecognizer Command="{Binding Source={x:Reference ThisEditPage}, Path=BindingContext.SelectCoverPhotoCommand}" CommandParameter="{Binding .}" />
+                                                </Border.GestureRecognizers>
+                                                <Label FontAttributes="Bold" FontSize="9.5" Text="Set Cover" TextColor="White" />
+                                            </Border>
                                             <Border Margin="4" BackgroundColor="#EF4444" HeightRequest="24" WidthRequest="24" HorizontalOptions="End" VerticalOptions="Start" StrokeShape="RoundRectangle 12" StrokeThickness="0">
                                                 <Border.GestureRecognizers>
                                                     <TapGestureRecognizer Command="{Binding Source={x:Reference ThisEditPage}, Path=BindingContext.RemovePhotoCommand}" CommandParameter="{Binding .}" />
@@ -345,6 +351,15 @@
                         </FlexLayout>
 
                         <Label Text="{Binding PhotosError}" IsVisible="{Binding PhotosError, Converter={StaticResource StringHasValueConverter}}" TextColor="{StaticResource Error}" FontSize="12" />
+
+                        <!-- Upload Progress & Per-Photo Retry Feedback (T08.9) -->
+                        <Border Padding="12" BackgroundColor="{AppThemeBinding Light={StaticResource SurfaceSubtle}, Dark={StaticResource SurfaceSubtleDark}}" IsVisible="{Binding IsUploadProgressVisible}" Stroke="{AppThemeBinding Light={StaticResource BorderSubtle}, Dark={StaticResource BorderSubtleDark}}" StrokeShape="RoundRectangle 12" StrokeThickness="1">
+                            <VerticalStackLayout Spacing="8">
+                                <Label FontAttributes="Bold" FontSize="12.5" Text="{Binding UploadProgressText}" TextColor="{AppThemeBinding Light={StaticResource TextPrimarySlate}, Dark={StaticResource TextPrimarySlateDark}}" />
+                                <ProgressBar Progress="{Binding UploadProgress}" ProgressColor="#0F8B78" />
+                                <Button BackgroundColor="#DC2626" Command="{Binding RetryFailedUploadsCommand}" CornerRadius="10" FontAttributes="Bold" FontSize="13" HeightRequest="40" IsVisible="{Binding HasFailedUploads}" Text="Retry Failed Photos" TextColor="White" />
+                            </VerticalStackLayout>
+                        </Border>
 
                         <BoxView HeightRequest="1" Color="{AppThemeBinding Light=#E5E7EB, Dark={StaticResource BorderSubtleDark}}" />
 

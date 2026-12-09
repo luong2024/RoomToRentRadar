@@ -19,7 +19,8 @@ internal static class RoomGalleryMapper
             SizeBytes: photo.SizeBytes,
             ContentType: photo.ContentType,
             Caption: photo.Caption,
-            UploadedAtUtc: photo.UploadedAtUtc);
+            UploadedAtUtc: photo.UploadedAtUtc,
+            ClientUploadId: photo.ClientUploadId);
 
     public static RoomGalleryResponse ToGalleryResponse(string roomId, IReadOnlyList<RoomPhoto> photos)
     {
