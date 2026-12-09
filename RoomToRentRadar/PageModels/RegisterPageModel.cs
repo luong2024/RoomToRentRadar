@@ -318,26 +318,13 @@ public partial class RegisterPageModel : ObservableObject
 
             var response = await _authGateway.RegisterAsync(request);
 
-            if (response != null && !string.IsNullOrEmpty(response.AccessToken))
+            if (response != null && response.RequiresEmailVerification)
             {
-                var saved = await _sessionStore.SaveSessionAsync(response);
-                if (!saved)
-                {
-                    GeneralError = AppResources.GetString("Auth_SessionSaveFailed");
-                    HasGeneralError = true;
-                    return;
-                }
-
-                try
-                {
-                    await _navigation.CompleteSignInAsync();
-                    await SyncNotificationsAfterSignInAsync();
-                }
-                catch (Exception)
-                {
-                    GeneralError = AppResources.GetString("Auth_NavigationFailed");
-                    HasGeneralError = true;
-                }
+                var targetEmail = Uri.EscapeDataString(string.IsNullOrWhiteSpace(response.Email) ? Email.Trim() : response.Email);
+                var cooldown = response.ResendCooldownSeconds > 0
+                    ? response.ResendCooldownSeconds
+                    : VerifyEmailPageModel.DefaultResendCooldownSeconds;
+                await _navigation.GoToAsync($"{AppRoutes.VerifyEmail}?email={targetEmail}&cooldown={cooldown}");
             }
             else
             {

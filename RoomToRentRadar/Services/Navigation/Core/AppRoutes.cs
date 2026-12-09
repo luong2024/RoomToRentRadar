@@ -18,6 +18,7 @@ public static partial class AppRoutes
     // Auth flow.
     public const string Login = "login";
     public const string Register = "register";
+    public const string VerifyEmail = "verify-email";
     public const string RoleSelection = "roleselection";
     public const string GoogleCompleteRegistration = "google-complete-registration";
     public const string TermsAndPrivacy = "auth/terms-privacy";

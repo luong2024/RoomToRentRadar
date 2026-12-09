@@ -1,0 +1,209 @@
+<?xml version="1.0" encoding="utf-8" ?>
+<ContentPage xmlns="http://schemas.microsoft.com/dotnet/2021/maui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2009/xaml"
+             xmlns:vm="clr-namespace:RoomToRentRadar.PageModels"
+             xmlns:common="clr-namespace:RoomToRentRadar.Pages.Controls.Common"
+             xmlns:fonts="clr-namespace:Fonts"
+             x:Class="RoomToRentRadar.Pages.VerifyEmailPage"
+             x:DataType="vm:VerifyEmailPageModel"
+             Shell.NavBarIsVisible="False"
+             Shell.TabBarIsVisible="False"
+             BackgroundColor="{AppThemeBinding Light={StaticResource SurfaceCanvasLight}, Dark={StaticResource SurfaceCanvasDark}}">
+
+    <Grid RowDefinitions="Auto, *">
+        <!-- 1. Page Header -->
+        <common:PageHeaderBar Grid.Row="0"
+                              Title="{Binding TitleText}"
+                              CanGoBack="True"
+                              BackCommand="{Binding BackToLoginCommand}" />
+
+        <!-- 2. Content Scroll Area -->
+        <ScrollView Grid.Row="1" Padding="{StaticResource ScreenMargin}">
+            <VerticalStackLayout Spacing="20" MaximumWidthRequest="480" HorizontalOptions="Center" Margin="0,12,0,24">
+
+                <!-- Icon + Heading -->
+                <VerticalStackLayout Spacing="10" HorizontalOptions="Center">
+                    <Border WidthRequest="64"
+                            HeightRequest="64"
+                            StrokeShape="RoundRectangle 32"
+                            StrokeThickness="0"
+                            BackgroundColor="{AppThemeBinding Light={StaticResource SurfaceSubtleLight}, Dark={StaticResource SurfaceSubtleDark}}"
+                            HorizontalOptions="Center">
+                        <Image WidthRequest="32" HeightRequest="32" HorizontalOptions="Center" VerticalOptions="Center">
+                            <Image.Source>
+                                <FontImageSource Glyph="{x:Static fonts:FluentUI.mail_48_regular}"
+                                                 FontFamily="{x:Static fonts:FluentUI.FontFamily}"
+                                                 Color="{AppThemeBinding Light={StaticResource ActionPrimaryLight}, Dark={StaticResource ActionAccentDark}}"
+                                                 Size="32" />
+                            </Image.Source>
+                        </Image>
+                    </Border>
+
+                    <Label Text="{Binding HeadlineText}"
+                           Style="{StaticResource TextHeadingMedium}"
+                           HorizontalTextAlignment="Center"
+                           SemanticProperties.HeadingLevel="Level1" />
+
+                    <Label Text="{Binding SubtitleText}"
+                           Style="{StaticResource TextBodyMedium}"
+                           TextColor="{AppThemeBinding Light={StaticResource TextSecondaryLight}, Dark={StaticResource TextSecondaryDark}}"
+                           HorizontalTextAlignment="Center"
+                           LineBreakMode="WordWrap" />
+                </VerticalStackLayout>
+
+                <!-- OTP Card -->
+                <Border StrokeShape="RoundRectangle 16"
+                        StrokeThickness="1"
+                        Stroke="{AppThemeBinding Light={StaticResource BorderSubtleLight}, Dark={StaticResource BorderSubtleDark}}"
+                        BackgroundColor="{AppThemeBinding Light={StaticResource SurfaceCardLight}, Dark={StaticResource SurfaceCardDark}}"
+                        Padding="24"
+                        Shadow="{StaticResource Elevation2Shadow}">
+
+                    <VerticalStackLayout Spacing="16">
+
+                        <!-- Error Alert Banner -->
+                        <Border StrokeShape="RoundRectangle 8"
+                                StrokeThickness="1"
+                                Stroke="{AppThemeBinding Light={StaticResource StatusDangerLight}, Dark={StaticResource StatusDangerDark}}"
+                                BackgroundColor="{AppThemeBinding Light={StaticResource StatusDangerSubtleLight}, Dark={StaticResource StatusDangerSubtleDark}}"
+                                Padding="12,10"
+                                IsVisible="{Binding HasGeneralError}">
+                            <Grid ColumnDefinitions="Auto, *" ColumnSpacing="8" VerticalOptions="Center">
+                                <Image Grid.Column="0" WidthRequest="16" HeightRequest="16" VerticalOptions="Start" Margin="0,2,0,0">
+                                    <Image.Source>
+                                        <FontImageSource Glyph="{x:Static fonts:FluentUI.warning_20_regular}"
+                                                         FontFamily="{x:Static fonts:FluentUI.FontFamily}"
+                                                         Color="{AppThemeBinding Light={StaticResource StatusDangerLight}, Dark={StaticResource StatusDangerDark}}"
+                                                         Size="16" />
+                                    </Image.Source>
+                                </Image>
+                                <Label Grid.Column="1"
+                                       Text="{Binding GeneralError}"
+                                       Style="{StaticResource TextCaption}"
+                                       TextColor="{AppThemeBinding Light={StaticResource StatusDangerLight}, Dark={StaticResource StatusDangerDark}}"
+                                       LineBreakMode="WordWrap" />
+                            </Grid>
+                        </Border>
+
+                        <!-- Resend Success Banner -->
+                        <Border StrokeShape="RoundRectangle 8"
+                                StrokeThickness="1"
+                                Stroke="{AppThemeBinding Light={StaticResource StatusSuccessLight}, Dark={StaticResource StatusSuccessDark}}"
+                                BackgroundColor="{AppThemeBinding Light={StaticResource StatusSuccessSubtleLight}, Dark={StaticResource StatusSuccessSubtleDark}}"
+                                Padding="12,10"
+                                IsVisible="{Binding HasSuccessMessage}">
+                            <Grid ColumnDefinitions="Auto, *" ColumnSpacing="8" VerticalOptions="Center">
+                                <Image Grid.Column="0" WidthRequest="16" HeightRequest="16" VerticalOptions="Start" Margin="0,2,0,0">
+                                    <Image.Source>
+                                        <FontImageSource Glyph="{x:Static fonts:FluentUI.checkmark_circle_20_regular}"
+                                                         FontFamily="{x:Static fonts:FluentUI.FontFamily}"
+                                                         Color="{AppThemeBinding Light={StaticResource StatusSuccessLight}, Dark={StaticResource StatusSuccessDark}}"
+                                                         Size="16" />
+                                    </Image.Source>
+                                </Image>
+                                <Label Grid.Column="1"
+                                       Text="{Binding SuccessMessage}"
+                                       Style="{StaticResource TextCaption}"
+                                       TextColor="{AppThemeBinding Light={StaticResource StatusSuccessLight}, Dark={StaticResource StatusSuccessDark}}"
+                                       LineBreakMode="WordWrap" />
+                            </Grid>
+                        </Border>
+
+                        <!-- 6-Digit Visual OTP Cells -->
+                        <Label Text="{Binding CodeLabelText}"
+                               Style="{StaticResource TextCaption}"
+                               TextColor="{AppThemeBinding Light={StaticResource TextSecondaryLight}, Dark={StaticResource TextSecondaryDark}}" />
+
+                        <Grid ColumnDefinitions="*,*,*,*,*,*" ColumnSpacing="8">
+                            <Grid.GestureRecognizers>
+                                <TapGestureRecognizer Tapped="OnOtpGridTapped" />
+                            </Grid.GestureRecognizers>
+                            <Border Grid.Column="0" HeightRequest="52" StrokeShape="RoundRectangle 10" StrokeThickness="1"
+                                    Stroke="{AppThemeBinding Light={StaticResource BorderSubtleLight}, Dark={StaticResource BorderSubtleDark}}"
+                                    BackgroundColor="{AppThemeBinding Light={StaticResource SurfaceSubtleLight}, Dark={StaticResource SurfaceSubtleDark}}">
+                                <Label Text="{Binding Digit0}" Style="{StaticResource TextHeadingMedium}" HorizontalTextAlignment="Center" VerticalTextAlignment="Center" />
+                            </Border>
+                            <Border Grid.Column="1" HeightRequest="52" StrokeShape="RoundRectangle 10" StrokeThickness="1"
+                                    Stroke="{AppThemeBinding Light={StaticResource BorderSubtleLight}, Dark={StaticResource BorderSubtleDark}}"
+                                    BackgroundColor="{AppThemeBinding Light={StaticResource SurfaceSubtleLight}, Dark={StaticResource SurfaceSubtleDark}}">
+                                <Label Text="{Binding Digit1}" Style="{StaticResource TextHeadingMedium}" HorizontalTextAlignment="Center" VerticalTextAlignment="Center" />
+                            </Border>
+                            <Border Grid.Column="2" HeightRequest="52" StrokeShape="RoundRectangle 10" StrokeThickness="1"
+                                    Stroke="{AppThemeBinding Light={StaticResource BorderSubtleLight}, Dark={StaticResource BorderSubtleDark}}"
+                                    BackgroundColor="{AppThemeBinding Light={StaticResource SurfaceSubtleLight}, Dark={StaticResource SurfaceSubtleDark}}">
+                                <Label Text="{Binding Digit2}" Style="{StaticResource TextHeadingMedium}" HorizontalTextAlignment="Center" VerticalTextAlignment="Center" />
+                            </Border>
+                            <Border Grid.Column="3" HeightRequest="52" StrokeShape="RoundRectangle 10" StrokeThickness="1"
+                                    Stroke="{AppThemeBinding Light={StaticResource BorderSubtleLight}, Dark={StaticResource BorderSubtleDark}}"
+                                    BackgroundColor="{AppThemeBinding Light={StaticResource SurfaceSubtleLight}, Dark={StaticResource SurfaceSubtleDark}}">
+                                <Label Text="{Binding Digit3}" Style="{StaticResource TextHeadingMedium}" HorizontalTextAlignment="Center" VerticalTextAlignment="Center" />
+                            </Border>
+                            <Border Grid.Column="4" HeightRequest="52" StrokeShape="RoundRectangle 10" StrokeThickness="1"
+                                    Stroke="{AppThemeBinding Light={StaticResource BorderSubtleLight}, Dark={StaticResource BorderSubtleDark}}"
+                                    BackgroundColor="{AppThemeBinding Light={StaticResource SurfaceSubtleLight}, Dark={StaticResource SurfaceSubtleDark}}">
+                                <Label Text="{Binding Digit4}" Style="{StaticResource TextHeadingMedium}" HorizontalTextAlignment="Center" VerticalTextAlignment="Center" />
+                            </Border>
+                            <Border Grid.Column="5" HeightRequest="52" StrokeShape="RoundRectangle 10" StrokeThickness="1"
+                                    Stroke="{AppThemeBinding Light={StaticResource BorderSubtleLight}, Dark={StaticResource BorderSubtleDark}}"
+                                    BackgroundColor="{AppThemeBinding Light={StaticResource SurfaceSubtleLight}, Dark={StaticResource SurfaceSubtleDark}}">
+                                <Label Text="{Binding Digit5}" Style="{StaticResource TextHeadingMedium}" HorizontalTextAlignment="Center" VerticalTextAlignment="Center" />
+                            </Border>
+                        </Grid>
+
+                        <!-- Accessible Numeric Entry (supports typing & clipboard paste) -->
+                        <Border StrokeShape="RoundRectangle 10"
+                                StrokeThickness="1"
+                                Stroke="{AppThemeBinding Light={StaticResource BorderSubtleLight}, Dark={StaticResource BorderSubtleDark}}"
+                                BackgroundColor="{AppThemeBinding Light={StaticResource SurfaceCanvasLight}, Dark={StaticResource SurfaceCanvasDark}}"
+                                Padding="12,2">
+                            <Entry x:Name="OtpEntry"
+                                   Text="{Binding OtpCode, Mode=TwoWay}"
+                                   Placeholder="{Binding CodePlaceholderText}"
+                                   Keyboard="Numeric"
+                                   MaxLength="6"
+                                   ReturnType="Done"
+                                   ReturnCommand="{Binding VerifyCommand}"
+                                   MinimumHeightRequest="48"
+                                   HorizontalTextAlignment="Center"
+                                   SemanticProperties.Description="{Binding CodeLabelText}" />
+                        </Border>
+
+                        <!-- Inline Validation Error -->
+                        <Label Text="{Binding CodeError}"
+                               Style="{StaticResource TextCaption}"
+                               TextColor="{AppThemeBinding Light={StaticResource StatusDangerLight}, Dark={StaticResource StatusDangerDark}}"
+                               IsVisible="{Binding HasCodeError}"
+                               LineBreakMode="WordWrap" />
+
+                        <!-- Primary Verify Button -->
+                        <common:RadaButton Text="{Binding VerifyButtonText}"
+                                           Variant="Primary"
+                                           IsLoading="{Binding IsBusy}"
+                                           IsEnabled="{Binding CanSubmit}"
+                                           Command="{Binding VerifyCommand}"
+                                           ButtonHeight="48"
+                                           HorizontalOptions="Fill" />
+
+                        <!-- Resend Button with Live Countdown -->
+                        <Button Text="{Binding ResendButtonText}"
+                                Style="{StaticResource GhostButton}"
+                                Command="{Binding ResendCommand}"
+                                IsEnabled="{Binding CanResend}"
+                                MinimumHeightRequest="48"
+                                HeightRequest="48"
+                                HorizontalOptions="Center" />
+                    </VerticalStackLayout>
+                </Border>
+
+                <!-- Back to Sign In Footer -->
+                <Button Text="{Binding BackToLoginText}"
+                        Style="{StaticResource GhostButton}"
+                        Command="{Binding BackToLoginCommand}"
+                        MinimumHeightRequest="48"
+                        HeightRequest="48"
+                        HorizontalOptions="Center" />
+
+            </VerticalStackLayout>
+        </ScrollView>
+    </Grid>
+</ContentPage>
