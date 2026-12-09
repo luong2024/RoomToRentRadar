@@ -278,6 +278,19 @@ public sealed partial class UtilityFeeDraftItem : ObservableObject
 
     public bool IsAmountInputEnabled => ListingFeeBillingOptions.RequiresAmount(BillingTypeCode);
 
+    partial void OnAmountTextChanged(string value)
+    {
+        if (string.IsNullOrWhiteSpace(value) || !ListingFeeBillingOptions.RequiresAmount(BillingTypeCode))
+        {
+            ErrorMessage = null;
+            return;
+        }
+
+        ErrorMessage = Services.RoomListings.ListingExtendedFormValidator.TryParseFeeAmount(value, out _)
+            ? null
+            : $"{DisplayName} amount must be a whole VND amount up to {Services.RoomListings.ListingExtendedFormValidator.MaxFeeAmountVnd:N0} VND.";
+    }
+
     partial void OnSelectedOptionChanged(SelectableOption? value)
     {
         ErrorMessage = null;
@@ -334,6 +347,19 @@ public sealed partial class AdditionalFeeDraftItem : ObservableObject
     public string BillingTypeCode => SelectedOption?.Code ?? ListingFeeBillingOptions.PerMonth;
 
     public bool IsAmountInputEnabled => ListingFeeBillingOptions.RequiresAmount(BillingTypeCode);
+
+    partial void OnAmountTextChanged(string value)
+    {
+        if (string.IsNullOrWhiteSpace(value) || !ListingFeeBillingOptions.RequiresAmount(BillingTypeCode))
+        {
+            ErrorMessage = null;
+            return;
+        }
+
+        ErrorMessage = Services.RoomListings.ListingExtendedFormValidator.TryParseFeeAmount(value, out _)
+            ? null
+            : $"Amount must be a whole VND amount up to {Services.RoomListings.ListingExtendedFormValidator.MaxFeeAmountVnd:N0} VND.";
+    }
 
     partial void OnSelectedOptionChanged(SelectableOption? value)
     {

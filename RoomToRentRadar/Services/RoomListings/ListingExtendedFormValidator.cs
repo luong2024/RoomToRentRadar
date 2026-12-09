@@ -20,6 +20,12 @@ public static partial class ListingExtendedFormValidator
     [GeneratedRegex(@"^(03|05|07|08|09)\d{8}$", RegexOptions.CultureInvariant)]
     private static partial Regex VietnamMobileRegex();
 
+    [GeneratedRegex(@"^([1-9]\d{0,2}(\.\d{3})+|\d+)$", RegexOptions.CultureInvariant)]
+    private static partial Regex WholeVndRegex();
+
+    [GeneratedRegex(@"^-?([1-9]\d{0,2}(\.\d{3})+|[1-9]\d{0,2}(,\d{3}){2,}|\d+)$", RegexOptions.CultureInvariant)]
+    private static partial Regex SignedWholeVndRegex();
+
     public static bool TryParseNonNegativeInt(string? raw, out int value)
     {
         value = 0;
@@ -39,10 +45,12 @@ public static partial class ListingExtendedFormValidator
     }
 
     /// <summary>
-    /// Parses a VND fee amount safely across Vietnamese grouping (e.g. "2.500.000") and decimal inputs
-    /// without misinterpreting thousands separators as decimal points or using floating-point math.
+    /// Parses a whole VND amount safely, accepting plain integers (e.g. "3500") and Vietnamese dot-grouped
+    /// integers (e.g. "3.500", "2.500.000"), while rejecting decimal fractions (e.g. "0,5", "3.500,25", "3500.25").
+    /// When <paramref name="allowSignedOrMultiComma"/> is true, preserves negative whole integers (e.g. "-1000")
+    /// for range-error reporting and multi-comma thousands grouping (e.g. "1,500,000").
     /// </summary>
-    public static bool TryParseFeeAmount(string? raw, out decimal amount)
+    public static bool TryParseWholeVndAmount(string? raw, out decimal amount, bool allowSignedOrMultiComma = false)
     {
         amount = 0m;
         if (string.IsNullOrWhiteSpace(raw))
@@ -51,70 +59,37 @@ public static partial class ListingExtendedFormValidator
         }
 
         var cleaned = raw.Trim().Replace(" ", string.Empty, StringComparison.Ordinal);
-        if (cleaned.StartsWith('-'))
+        var regex = allowSignedOrMultiComma ? SignedWholeVndRegex() : WholeVndRegex();
+        if (!regex.IsMatch(cleaned))
         {
             return false;
         }
 
-        // Reject values that contain invalid characters before normalizing separators.
-        foreach (var ch in cleaned)
-        {
-            if (!char.IsDigit(ch) && ch != '.' && ch != ',')
-            {
-                return false;
-            }
-        }
-
-        var dotCount = cleaned.Count(c => c == '.');
-        var commaCount = cleaned.Count(c => c == ',');
-
-        string normalized;
-        if (dotCount > 0 && commaCount > 0)
-        {
-            // Determine whether '.' or ',' is the decimal separator based on the rightmost occurrence.
-            var lastDot = cleaned.LastIndexOf('.');
-            var lastComma = cleaned.LastIndexOf(',');
-            normalized = lastComma > lastDot
-                ? cleaned.Replace(".", string.Empty, StringComparison.Ordinal).Replace(",", ".", StringComparison.Ordinal)
-                : cleaned.Replace(",", string.Empty, StringComparison.Ordinal);
-        }
-        else if (dotCount > 1)
-        {
-            // Multiple dots are thousands separators (e.g. 2.500.000).
-            normalized = cleaned.Replace(".", string.Empty, StringComparison.Ordinal);
-        }
-        else if (commaCount > 1)
-        {
-            // Multiple commas are thousands separators (e.g. 2,500,000).
-            normalized = cleaned.Replace(",", string.Empty, StringComparison.Ordinal);
-        }
-        else if (dotCount == 1)
-        {
-            var digitsAfter = cleaned.Length - cleaned.IndexOf('.') - 1;
-            // Treat ".000" (3 digits) as thousands separator in VND (e.g. "3.500" -> 3500).
-            normalized = digitsAfter == 3
-                ? cleaned.Replace(".", string.Empty, StringComparison.Ordinal)
-                : cleaned;
-        }
-        else if (commaCount == 1)
-        {
-            var digitsAfter = cleaned.Length - cleaned.IndexOf(',') - 1;
-            normalized = digitsAfter == 3
-                ? cleaned.Replace(",", string.Empty, StringComparison.Ordinal)
-                : cleaned.Replace(",", ".", StringComparison.Ordinal);
-        }
-        else
-        {
-            normalized = cleaned;
-        }
-
-        if (!decimal.TryParse(normalized, NumberStyles.AllowDecimalPoint, CultureInfo.InvariantCulture, out var parsed))
+        var digitsOnly = cleaned
+            .Replace(".", string.Empty, StringComparison.Ordinal)
+            .Replace(",", string.Empty, StringComparison.Ordinal);
+        if (!decimal.TryParse(digitsOnly, NumberStyles.Integer, CultureInfo.InvariantCulture, out var parsed))
         {
             return false;
         }
 
-        if (parsed < 0m || parsed > MaxFeeAmountVnd || decimal.Round(parsed, 2) != parsed)
+        if ((!allowSignedOrMultiComma && parsed < 0m) || decimal.Truncate(parsed) != parsed)
         {
+            return false;
+        }
+
+        amount = parsed;
+        return true;
+    }
+
+    /// <summary>
+    /// Parses a whole VND fee amount within [0, MaxFeeAmountVnd].
+    /// </summary>
+    public static bool TryParseFeeAmount(string? raw, out decimal amount)
+    {
+        if (!TryParseWholeVndAmount(raw, out var parsed) || parsed > MaxFeeAmountVnd)
+        {
+            amount = 0m;
             return false;
         }
 
@@ -161,7 +136,7 @@ public static partial class ListingExtendedFormValidator
 
         if (!TryParseFeeAmount(fee.AmountText, out var amount))
         {
-            return $"{fee.DisplayName} amount must be a valid non-negative number up to {MaxFeeAmountVnd:N0} VND.";
+            return $"{fee.DisplayName} amount must be a whole VND amount up to {MaxFeeAmountVnd:N0} VND.";
         }
 
         parsedAmount = amount;
@@ -193,7 +168,7 @@ public static partial class ListingExtendedFormValidator
 
         if (!TryParseFeeAmount(fee.AmountText, out var amount))
         {
-            return $"Amount must be a valid non-negative number up to {MaxFeeAmountVnd:N0} VND.";
+            return $"Amount must be a whole VND amount up to {MaxFeeAmountVnd:N0} VND.";
         }
 
         parsedAmount = amount;

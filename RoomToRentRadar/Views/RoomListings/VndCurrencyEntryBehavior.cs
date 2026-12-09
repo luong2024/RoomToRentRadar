@@ -33,7 +33,24 @@ public sealed class VndCurrencyEntryBehavior : Behavior<Entry>
             return string.Empty;
         }
 
-        var digits = new string(rawInput.Where(char.IsDigit).Take(MaxDigits).ToArray());
+        var trimmed = rawInput.Trim();
+
+        // Never strip commas, signs, letters, or leading "0." decimals into a different whole number;
+        // leave invalid input visible so field validation reports the error directly at the input.
+        if (trimmed.StartsWith("0.", StringComparison.Ordinal))
+        {
+            return trimmed;
+        }
+
+        foreach (var ch in trimmed)
+        {
+            if (!char.IsDigit(ch) && ch != '.' && ch != ' ')
+            {
+                return trimmed;
+            }
+        }
+
+        var digits = new string(trimmed.Where(char.IsDigit).Take(MaxDigits).ToArray());
         if (string.IsNullOrEmpty(digits))
         {
             return string.Empty;
@@ -41,7 +58,7 @@ public sealed class VndCurrencyEntryBehavior : Behavior<Entry>
 
         return decimal.TryParse(digits, NumberStyles.Integer, CultureInfo.InvariantCulture, out var value)
             ? value.ToString("N0", ViCulture)
-            : string.Empty;
+            : trimmed;
     }
 
     private void OnTextChanged(object? sender, TextChangedEventArgs e)
