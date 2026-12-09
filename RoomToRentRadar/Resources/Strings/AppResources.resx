@@ -822,6 +822,15 @@
   <data name="Auth_VerifyEmail_SubtitleFormat" xml:space="preserve">
     <value>We sent a 6-digit verification code to {0}. Check your inbox or spam folder.</value>
   </data>
+  <data name="Auth_VerifyEmail_SubtitleShort" xml:space="preserve">
+    <value>We sent a 6-digit code to</value>
+  </data>
+  <data name="Auth_VerifyEmail_CheckSpamHint" xml:space="preserve">
+    <value>Check your inbox or spam folder. Code expires in 10 minutes.</value>
+  </data>
+  <data name="Auth_VerifyEmail_DidntReceiveCode" xml:space="preserve">
+    <value>Didn't receive a code?</value>
+  </data>
   <data name="Auth_VerifyEmail_CodeLabel" xml:space="preserve">
     <value>Verification code (6 digits)</value>
   </data>

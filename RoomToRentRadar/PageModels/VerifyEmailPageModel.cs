@@ -49,7 +49,22 @@ public partial class VerifyEmailPageModel : ObservableObject, IDisposable
     [NotifyPropertyChangedFor(nameof(Digit3))]
     [NotifyPropertyChangedFor(nameof(Digit4))]
     [NotifyPropertyChangedFor(nameof(Digit5))]
+    [NotifyPropertyChangedFor(nameof(IsSlot0Active))]
+    [NotifyPropertyChangedFor(nameof(IsSlot1Active))]
+    [NotifyPropertyChangedFor(nameof(IsSlot2Active))]
+    [NotifyPropertyChangedFor(nameof(IsSlot3Active))]
+    [NotifyPropertyChangedFor(nameof(IsSlot4Active))]
+    [NotifyPropertyChangedFor(nameof(IsSlot5Active))]
     public partial string OtpCode { get; set; } = string.Empty;
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(IsSlot0Active))]
+    [NotifyPropertyChangedFor(nameof(IsSlot1Active))]
+    [NotifyPropertyChangedFor(nameof(IsSlot2Active))]
+    [NotifyPropertyChangedFor(nameof(IsSlot3Active))]
+    [NotifyPropertyChangedFor(nameof(IsSlot4Active))]
+    [NotifyPropertyChangedFor(nameof(IsSlot5Active))]
+    public partial bool IsOtpFocused { get; set; } = false;
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(HasCodeError))]
@@ -94,9 +109,20 @@ public partial class VerifyEmailPageModel : ObservableObject, IDisposable
     public string Digit4 => GetDigitAt(4);
     public string Digit5 => GetDigitAt(5);
 
+    public bool IsSlot0Active => IsOtpFocused && ActiveSlotIndex == 0;
+    public bool IsSlot1Active => IsOtpFocused && ActiveSlotIndex == 1;
+    public bool IsSlot2Active => IsOtpFocused && ActiveSlotIndex == 2;
+    public bool IsSlot3Active => IsOtpFocused && ActiveSlotIndex == 3;
+    public bool IsSlot4Active => IsOtpFocused && ActiveSlotIndex == 4;
+    public bool IsSlot5Active => IsOtpFocused && ActiveSlotIndex == 5;
+    private int ActiveSlotIndex => Math.Min(OtpCode.Length, OtpLength - 1);
+
     // Localized UI labels (US15)
     public string TitleText => AppResources.GetString("Auth_VerifyEmail_Title");
     public string HeadlineText => AppResources.GetString("Auth_VerifyEmail_Headline");
+    public string SubtitleShortText => AppResources.GetString("Auth_VerifyEmail_SubtitleShort");
+    public string CheckSpamHintText => AppResources.GetString("Auth_VerifyEmail_CheckSpamHint");
+    public string DidntReceiveCodeText => AppResources.GetString("Auth_VerifyEmail_DidntReceiveCode");
     public string SubtitleText => string.Format(
         CultureInfo.CurrentCulture,
         AppResources.GetString("Auth_VerifyEmail_SubtitleFormat"),
@@ -197,6 +223,9 @@ public partial class VerifyEmailPageModel : ObservableObject, IDisposable
     {
         OnPropertyChanged(nameof(TitleText));
         OnPropertyChanged(nameof(HeadlineText));
+        OnPropertyChanged(nameof(SubtitleShortText));
+        OnPropertyChanged(nameof(CheckSpamHintText));
+        OnPropertyChanged(nameof(DidntReceiveCodeText));
         OnPropertyChanged(nameof(SubtitleText));
         OnPropertyChanged(nameof(CodeLabelText));
         OnPropertyChanged(nameof(CodePlaceholderText));

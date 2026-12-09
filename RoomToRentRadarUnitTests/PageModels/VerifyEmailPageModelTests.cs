@@ -117,4 +117,22 @@ public sealed class VerifyEmailPageModelTests
         Assert.That(_vm.RemainingCooldownSeconds, Is.EqualTo(0));
         await _delayProvider.Received(2).DelayAsync(TimeSpan.FromSeconds(1), Arg.Any<CancellationToken>());
     }
+
+    [Test]
+    public void IsOtpFocused_TracksActiveSlotIndexAsUserTypes()
+    {
+        _vm.IsOtpFocused = true;
+        Assert.That(_vm.IsSlot0Active, Is.True);
+        Assert.That(_vm.IsSlot1Active, Is.False);
+
+        _vm.OtpCode = "12";
+        Assert.That(_vm.IsSlot0Active, Is.False);
+        Assert.That(_vm.IsSlot2Active, Is.True);
+
+        _vm.OtpCode = "123456";
+        Assert.That(_vm.IsSlot5Active, Is.True);
+
+        _vm.IsOtpFocused = false;
+        Assert.That(_vm.IsSlot5Active, Is.False);
+    }
 }

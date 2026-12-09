@@ -823,6 +823,15 @@
   <data name="Auth_VerifyEmail_SubtitleFormat" xml:space="preserve">
     <value>Chúng tôi đã gửi mã xác thực 6 chữ số tới {0}. Vui lòng kiểm tra hộp thư đến hoặc thư rác.</value>
   </data>
+  <data name="Auth_VerifyEmail_SubtitleShort" xml:space="preserve">
+    <value>Chúng tôi đã gửi mã 6 chữ số tới</value>
+  </data>
+  <data name="Auth_VerifyEmail_CheckSpamHint" xml:space="preserve">
+    <value>Kiểm tra hộp thư đến hoặc thư rác. Mã có hiệu lực trong 10 phút.</value>
+  </data>
+  <data name="Auth_VerifyEmail_DidntReceiveCode" xml:space="preserve">
+    <value>Chưa nhận được mã?</value>
+  </data>
   <data name="Auth_VerifyEmail_CodeLabel" xml:space="preserve">
     <value>Mã xác thực (6 chữ số)</value>
   </data>

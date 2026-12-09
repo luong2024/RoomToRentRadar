@@ -17,24 +17,27 @@
                               CanGoBack="True"
                               BackCommand="{Binding BackToLoginCommand}" />
 
-        <!-- 2. Content Scroll Area -->
-        <ScrollView Grid.Row="1" Padding="{StaticResource ScreenMargin}">
-            <VerticalStackLayout Spacing="20" MaximumWidthRequest="480" HorizontalOptions="Center" Margin="0,12,0,24">
+        <!-- 2. Content Scroll Area (Fill + MaximumWidthRequest prevents WinUI/Android shrink-to-fit) -->
+        <ScrollView Grid.Row="1" VerticalScrollBarVisibility="Never">
+            <VerticalStackLayout Spacing="16"
+                                 Padding="16,12,16,32"
+                                 MaximumWidthRequest="440"
+                                 HorizontalOptions="Fill">
 
-                <!-- Icon + Heading -->
-                <VerticalStackLayout Spacing="10" HorizontalOptions="Center">
-                    <Border WidthRequest="64"
-                            HeightRequest="64"
-                            StrokeShape="RoundRectangle 32"
+                <!-- Compact Hero Header + Highlighted Email Chip -->
+                <VerticalStackLayout Spacing="8" HorizontalOptions="Center">
+                    <Border WidthRequest="56"
+                            HeightRequest="56"
+                            StrokeShape="RoundRectangle 16"
                             StrokeThickness="0"
-                            BackgroundColor="{AppThemeBinding Light={StaticResource SurfaceSubtleLight}, Dark={StaticResource SurfaceSubtleDark}}"
+                            BackgroundColor="{AppThemeBinding Light={StaticResource ActionAccentSubtleLight}, Dark={StaticResource ActionAccentSubtleDark}}"
                             HorizontalOptions="Center">
-                        <Image WidthRequest="32" HeightRequest="32" HorizontalOptions="Center" VerticalOptions="Center">
+                        <Image WidthRequest="28" HeightRequest="28" HorizontalOptions="Center" VerticalOptions="Center">
                             <Image.Source>
                                 <FontImageSource Glyph="{x:Static fonts:FluentUI.mail_48_regular}"
                                                  FontFamily="{x:Static fonts:FluentUI.FontFamily}"
-                                                 Color="{AppThemeBinding Light={StaticResource ActionPrimaryLight}, Dark={StaticResource ActionAccentDark}}"
-                                                 Size="32" />
+                                                 Color="{AppThemeBinding Light={StaticResource TextBrandLight}, Dark={StaticResource TextBrandDark}}"
+                                                 Size="28" />
                             </Image.Source>
                         </Image>
                     </Border>
@@ -44,27 +47,41 @@
                            HorizontalTextAlignment="Center"
                            SemanticProperties.HeadingLevel="Level1" />
 
-                    <Label Text="{Binding SubtitleText}"
+                    <Label Text="{Binding SubtitleShortText}"
                            Style="{StaticResource TextBodyMedium}"
                            TextColor="{AppThemeBinding Light={StaticResource TextSecondaryLight}, Dark={StaticResource TextSecondaryDark}}"
                            HorizontalTextAlignment="Center"
                            LineBreakMode="WordWrap" />
+
+                    <!-- Email Pill Chip (ui-ux-spec §3.1: ActionAccentSubtle + TextBrand) -->
+                    <Border StrokeShape="RoundRectangle 16"
+                            StrokeThickness="0"
+                            BackgroundColor="{AppThemeBinding Light={StaticResource ActionAccentSubtleLight}, Dark={StaticResource ActionAccentSubtleDark}}"
+                            Padding="14,6"
+                            HorizontalOptions="Center">
+                        <Label Text="{Binding Email}"
+                               FontFamily="{StaticResource FontFamilySemibold}"
+                               FontSize="{StaticResource FontSizeBodyMedium}"
+                               TextColor="{AppThemeBinding Light={StaticResource TextBrandLight}, Dark={StaticResource TextBrandDark}}"
+                               HorizontalTextAlignment="Center"
+                               LineBreakMode="TailTruncation" />
+                    </Border>
                 </VerticalStackLayout>
 
-                <!-- OTP Card -->
-                <Border StrokeShape="RoundRectangle 16"
+                <!-- OTP Card (ui-ux-spec §3.3: radius 12, 1px Outline, padding 20) -->
+                <Border StrokeShape="RoundRectangle 12"
                         StrokeThickness="1"
                         Stroke="{AppThemeBinding Light={StaticResource BorderSubtleLight}, Dark={StaticResource BorderSubtleDark}}"
                         BackgroundColor="{AppThemeBinding Light={StaticResource SurfaceCardLight}, Dark={StaticResource SurfaceCardDark}}"
-                        Padding="24"
-                        Shadow="{StaticResource Elevation2Shadow}">
+                        Padding="20"
+                        HorizontalOptions="Fill">
 
                     <VerticalStackLayout Spacing="16">
 
-                        <!-- Error Alert Banner -->
+                        <!-- Error Alert Banner (AA contrast: StatusDangerLight / StatusDangerTextDark) -->
                         <Border StrokeShape="RoundRectangle 8"
                                 StrokeThickness="1"
-                                Stroke="{AppThemeBinding Light={StaticResource StatusDangerLight}, Dark={StaticResource StatusDangerDark}}"
+                                Stroke="{AppThemeBinding Light={StaticResource StatusDangerBorderLight}, Dark={StaticResource StatusDangerBorderDark}}"
                                 BackgroundColor="{AppThemeBinding Light={StaticResource StatusDangerSubtleLight}, Dark={StaticResource StatusDangerSubtleDark}}"
                                 Padding="12,10"
                                 IsVisible="{Binding HasGeneralError}">
@@ -73,14 +90,14 @@
                                     <Image.Source>
                                         <FontImageSource Glyph="{x:Static fonts:FluentUI.warning_20_regular}"
                                                          FontFamily="{x:Static fonts:FluentUI.FontFamily}"
-                                                         Color="{AppThemeBinding Light={StaticResource StatusDangerLight}, Dark={StaticResource StatusDangerDark}}"
+                                                         Color="{AppThemeBinding Light={StaticResource StatusDangerLight}, Dark={StaticResource StatusDangerTextDark}}"
                                                          Size="16" />
                                     </Image.Source>
                                 </Image>
                                 <Label Grid.Column="1"
                                        Text="{Binding GeneralError}"
                                        Style="{StaticResource TextCaption}"
-                                       TextColor="{AppThemeBinding Light={StaticResource StatusDangerLight}, Dark={StaticResource StatusDangerDark}}"
+                                       TextColor="{AppThemeBinding Light={StaticResource StatusDangerLight}, Dark={StaticResource StatusDangerTextDark}}"
                                        LineBreakMode="WordWrap" />
                             </Grid>
                         </Border>
@@ -89,7 +106,7 @@
                         <Border StrokeShape="RoundRectangle 8"
                                 StrokeThickness="1"
                                 Stroke="{AppThemeBinding Light={StaticResource StatusSuccessLight}, Dark={StaticResource StatusSuccessDark}}"
-                                BackgroundColor="{AppThemeBinding Light={StaticResource SurfaceSubtleLight}, Dark={StaticResource SurfaceSubtleDark}}"
+                                BackgroundColor="{AppThemeBinding Light={StaticResource ActionAccentSubtleLight}, Dark={StaticResource ActionAccentSubtleDark}}"
                                 Padding="12,10"
                                 IsVisible="{Binding HasSuccessMessage}">
                             <Grid ColumnDefinitions="Auto, *" ColumnSpacing="8" VerticalOptions="Center">
@@ -97,7 +114,7 @@
                                     <Image.Source>
                                         <FontImageSource Glyph="{x:Static fonts:FluentUI.checkmark_circle_20_regular}"
                                                          FontFamily="{x:Static fonts:FluentUI.FontFamily}"
-                                                         Color="{AppThemeBinding Light={StaticResource StatusSuccessLight}, Dark={StaticResource StatusSuccessDark}}"
+                                                         Color="{AppThemeBinding Light={StaticResource StatusSuccessTextLight}, Dark={StaticResource StatusSuccessDark}}"
                                                          Size="16" />
                                     </Image.Source>
                                 </Image>
@@ -109,70 +126,161 @@
                             </Grid>
                         </Border>
 
-                        <!-- 6-Digit Visual OTP Cells -->
+                        <!-- Field Label -->
                         <Label Text="{Binding CodeLabelText}"
-                               Style="{StaticResource TextCaption}"
-                               TextColor="{AppThemeBinding Light={StaticResource TextSecondaryLight}, Dark={StaticResource TextSecondaryDark}}" />
+                               FontFamily="{StaticResource FontFamilySemibold}"
+                               FontSize="{StaticResource FontSizeCaption}"
+                               TextColor="{AppThemeBinding Light={StaticResource TextPrimaryLight}, Dark={StaticResource TextPrimaryDark}}" />
 
-                        <Grid ColumnDefinitions="*,*,*,*,*,*" ColumnSpacing="8">
-                            <Grid.GestureRecognizers>
-                                <TapGestureRecognizer Tapped="OnOtpGridTapped" />
-                            </Grid.GestureRecognizers>
-                            <Border Grid.Column="0" HeightRequest="52" StrokeShape="RoundRectangle 10" StrokeThickness="1"
-                                    Stroke="{AppThemeBinding Light={StaticResource BorderSubtleLight}, Dark={StaticResource BorderSubtleDark}}"
-                                    BackgroundColor="{AppThemeBinding Light={StaticResource SurfaceSubtleLight}, Dark={StaticResource SurfaceSubtleDark}}">
-                                <Label Text="{Binding Digit0}" Style="{StaticResource TextH2}" HorizontalTextAlignment="Center" VerticalTextAlignment="Center" />
-                            </Border>
-                            <Border Grid.Column="1" HeightRequest="52" StrokeShape="RoundRectangle 10" StrokeThickness="1"
-                                    Stroke="{AppThemeBinding Light={StaticResource BorderSubtleLight}, Dark={StaticResource BorderSubtleDark}}"
-                                    BackgroundColor="{AppThemeBinding Light={StaticResource SurfaceSubtleLight}, Dark={StaticResource SurfaceSubtleDark}}">
-                                <Label Text="{Binding Digit1}" Style="{StaticResource TextH2}" HorizontalTextAlignment="Center" VerticalTextAlignment="Center" />
-                            </Border>
-                            <Border Grid.Column="2" HeightRequest="52" StrokeShape="RoundRectangle 10" StrokeThickness="1"
-                                    Stroke="{AppThemeBinding Light={StaticResource BorderSubtleLight}, Dark={StaticResource BorderSubtleDark}}"
-                                    BackgroundColor="{AppThemeBinding Light={StaticResource SurfaceSubtleLight}, Dark={StaticResource SurfaceSubtleDark}}">
-                                <Label Text="{Binding Digit2}" Style="{StaticResource TextH2}" HorizontalTextAlignment="Center" VerticalTextAlignment="Center" />
-                            </Border>
-                            <Border Grid.Column="3" HeightRequest="52" StrokeShape="RoundRectangle 10" StrokeThickness="1"
-                                    Stroke="{AppThemeBinding Light={StaticResource BorderSubtleLight}, Dark={StaticResource BorderSubtleDark}}"
-                                    BackgroundColor="{AppThemeBinding Light={StaticResource SurfaceSubtleLight}, Dark={StaticResource SurfaceSubtleDark}}">
-                                <Label Text="{Binding Digit3}" Style="{StaticResource TextH2}" HorizontalTextAlignment="Center" VerticalTextAlignment="Center" />
-                            </Border>
-                            <Border Grid.Column="4" HeightRequest="52" StrokeShape="RoundRectangle 10" StrokeThickness="1"
-                                    Stroke="{AppThemeBinding Light={StaticResource BorderSubtleLight}, Dark={StaticResource BorderSubtleDark}}"
-                                    BackgroundColor="{AppThemeBinding Light={StaticResource SurfaceSubtleLight}, Dark={StaticResource SurfaceSubtleDark}}">
-                                <Label Text="{Binding Digit4}" Style="{StaticResource TextH2}" HorizontalTextAlignment="Center" VerticalTextAlignment="Center" />
-                            </Border>
-                            <Border Grid.Column="5" HeightRequest="52" StrokeShape="RoundRectangle 10" StrokeThickness="1"
-                                    Stroke="{AppThemeBinding Light={StaticResource BorderSubtleLight}, Dark={StaticResource BorderSubtleDark}}"
-                                    BackgroundColor="{AppThemeBinding Light={StaticResource SurfaceSubtleLight}, Dark={StaticResource SurfaceSubtleDark}}">
-                                <Label Text="{Binding Digit5}" Style="{StaticResource TextH2}" HorizontalTextAlignment="Center" VerticalTextAlignment="Center" />
-                            </Border>
-                        </Grid>
+                        <!-- Unified 6-Slot OTP Input (Visual Cells + Transparent Overlay Entry for Windows & Android) -->
+                        <Grid HeightRequest="56" HorizontalOptions="Fill">
+                            <Grid ColumnDefinitions="*,*,*,*,*,*"
+                                  ColumnSpacing="{OnPlatform Default=8, Android=6}"
+                                  HorizontalOptions="Fill"
+                                  InputTransparent="True">
+                                <!-- Slot 0 -->
+                                <Border Grid.Column="0" HeightRequest="56" StrokeShape="RoundRectangle 10" StrokeThickness="1.5"
+                                        Stroke="{AppThemeBinding Light={StaticResource BorderInputLight}, Dark={StaticResource BorderInputDark}}"
+                                        BackgroundColor="{AppThemeBinding Light={StaticResource SurfaceSubtleLight}, Dark={StaticResource SurfaceSubtleDark}}">
+                                    <Border.Triggers>
+                                        <DataTrigger TargetType="Border" Binding="{Binding IsSlot0Active}" Value="True">
+                                            <Setter Property="Stroke" Value="{AppThemeBinding Light={StaticResource BorderFocusLight}, Dark={StaticResource BorderFocusDark}}" />
+                                            <Setter Property="StrokeThickness" Value="2" />
+                                            <Setter Property="BackgroundColor" Value="{AppThemeBinding Light={StaticResource SurfaceSelectedLight}, Dark={StaticResource SurfaceSelectedDark}}" />
+                                        </DataTrigger>
+                                        <DataTrigger TargetType="Border" Binding="{Binding HasCodeError}" Value="True">
+                                            <Setter Property="Stroke" Value="{AppThemeBinding Light={StaticResource StatusDangerLight}, Dark={StaticResource StatusDangerDark}}" />
+                                        </DataTrigger>
+                                    </Border.Triggers>
+                                    <Label Text="{Binding Digit0}" Style="{StaticResource TextH2}" HorizontalTextAlignment="Center" VerticalTextAlignment="Center" />
+                                </Border>
 
-                        <!-- Accessible Numeric Entry (supports typing & clipboard paste) -->
-                        <Border StrokeShape="RoundRectangle 10"
-                                StrokeThickness="1"
-                                Stroke="{AppThemeBinding Light={StaticResource BorderSubtleLight}, Dark={StaticResource BorderSubtleDark}}"
-                                BackgroundColor="{AppThemeBinding Light={StaticResource SurfaceCanvasLight}, Dark={StaticResource SurfaceCanvasDark}}"
-                                Padding="12,2">
+                                <!-- Slot 1 -->
+                                <Border Grid.Column="1" HeightRequest="56" StrokeShape="RoundRectangle 10" StrokeThickness="1.5"
+                                        Stroke="{AppThemeBinding Light={StaticResource BorderInputLight}, Dark={StaticResource BorderInputDark}}"
+                                        BackgroundColor="{AppThemeBinding Light={StaticResource SurfaceSubtleLight}, Dark={StaticResource SurfaceSubtleDark}}">
+                                    <Border.Triggers>
+                                        <DataTrigger TargetType="Border" Binding="{Binding IsSlot1Active}" Value="True">
+                                            <Setter Property="Stroke" Value="{AppThemeBinding Light={StaticResource BorderFocusLight}, Dark={StaticResource BorderFocusDark}}" />
+                                            <Setter Property="StrokeThickness" Value="2" />
+                                            <Setter Property="BackgroundColor" Value="{AppThemeBinding Light={StaticResource SurfaceSelectedLight}, Dark={StaticResource SurfaceSelectedDark}}" />
+                                        </DataTrigger>
+                                        <DataTrigger TargetType="Border" Binding="{Binding HasCodeError}" Value="True">
+                                            <Setter Property="Stroke" Value="{AppThemeBinding Light={StaticResource StatusDangerLight}, Dark={StaticResource StatusDangerDark}}" />
+                                        </DataTrigger>
+                                    </Border.Triggers>
+                                    <Label Text="{Binding Digit1}" Style="{StaticResource TextH2}" HorizontalTextAlignment="Center" VerticalTextAlignment="Center" />
+                                </Border>
+
+                                <!-- Slot 2 -->
+                                <Border Grid.Column="2" HeightRequest="56" StrokeShape="RoundRectangle 10" StrokeThickness="1.5"
+                                        Stroke="{AppThemeBinding Light={StaticResource BorderInputLight}, Dark={StaticResource BorderInputDark}}"
+                                        BackgroundColor="{AppThemeBinding Light={StaticResource SurfaceSubtleLight}, Dark={StaticResource SurfaceSubtleDark}}">
+                                    <Border.Triggers>
+                                        <DataTrigger TargetType="Border" Binding="{Binding IsSlot2Active}" Value="True">
+                                            <Setter Property="Stroke" Value="{AppThemeBinding Light={StaticResource BorderFocusLight}, Dark={StaticResource BorderFocusDark}}" />
+                                            <Setter Property="StrokeThickness" Value="2" />
+                                            <Setter Property="BackgroundColor" Value="{AppThemeBinding Light={StaticResource SurfaceSelectedLight}, Dark={StaticResource SurfaceSelectedDark}}" />
+                                        </DataTrigger>
+                                        <DataTrigger TargetType="Border" Binding="{Binding HasCodeError}" Value="True">
+                                            <Setter Property="Stroke" Value="{AppThemeBinding Light={StaticResource StatusDangerLight}, Dark={StaticResource StatusDangerDark}}" />
+                                        </DataTrigger>
+                                    </Border.Triggers>
+                                    <Label Text="{Binding Digit2}" Style="{StaticResource TextH2}" HorizontalTextAlignment="Center" VerticalTextAlignment="Center" />
+                                </Border>
+
+                                <!-- Slot 3 -->
+                                <Border Grid.Column="3" HeightRequest="56" StrokeShape="RoundRectangle 10" StrokeThickness="1.5"
+                                        Stroke="{AppThemeBinding Light={StaticResource BorderInputLight}, Dark={StaticResource BorderInputDark}}"
+                                        BackgroundColor="{AppThemeBinding Light={StaticResource SurfaceSubtleLight}, Dark={StaticResource SurfaceSubtleDark}}">
+                                    <Border.Triggers>
+                                        <DataTrigger TargetType="Border" Binding="{Binding IsSlot3Active}" Value="True">
+                                            <Setter Property="Stroke" Value="{AppThemeBinding Light={StaticResource BorderFocusLight}, Dark={StaticResource BorderFocusDark}}" />
+                                            <Setter Property="StrokeThickness" Value="2" />
+                                            <Setter Property="BackgroundColor" Value="{AppThemeBinding Light={StaticResource SurfaceSelectedLight}, Dark={StaticResource SurfaceSelectedDark}}" />
+                                        </DataTrigger>
+                                        <DataTrigger TargetType="Border" Binding="{Binding HasCodeError}" Value="True">
+                                            <Setter Property="Stroke" Value="{AppThemeBinding Light={StaticResource StatusDangerLight}, Dark={StaticResource StatusDangerDark}}" />
+                                        </DataTrigger>
+                                    </Border.Triggers>
+                                    <Label Text="{Binding Digit3}" Style="{StaticResource TextH2}" HorizontalTextAlignment="Center" VerticalTextAlignment="Center" />
+                                </Border>
+
+                                <!-- Slot 4 -->
+                                <Border Grid.Column="4" HeightRequest="56" StrokeShape="RoundRectangle 10" StrokeThickness="1.5"
+                                        Stroke="{AppThemeBinding Light={StaticResource BorderInputLight}, Dark={StaticResource BorderInputDark}}"
+                                        BackgroundColor="{AppThemeBinding Light={StaticResource SurfaceSubtleLight}, Dark={StaticResource SurfaceSubtleDark}}">
+                                    <Border.Triggers>
+                                        <DataTrigger TargetType="Border" Binding="{Binding IsSlot4Active}" Value="True">
+                                            <Setter Property="Stroke" Value="{AppThemeBinding Light={StaticResource BorderFocusLight}, Dark={StaticResource BorderFocusDark}}" />
+                                            <Setter Property="StrokeThickness" Value="2" />
+                                            <Setter Property="BackgroundColor" Value="{AppThemeBinding Light={StaticResource SurfaceSelectedLight}, Dark={StaticResource SurfaceSelectedDark}}" />
+                                        </DataTrigger>
+                                        <DataTrigger TargetType="Border" Binding="{Binding HasCodeError}" Value="True">
+                                            <Setter Property="Stroke" Value="{AppThemeBinding Light={StaticResource StatusDangerLight}, Dark={StaticResource StatusDangerDark}}" />
+                                        </DataTrigger>
+                                    </Border.Triggers>
+                                    <Label Text="{Binding Digit4}" Style="{StaticResource TextH2}" HorizontalTextAlignment="Center" VerticalTextAlignment="Center" />
+                                </Border>
+
+                                <!-- Slot 5 -->
+                                <Border Grid.Column="5" HeightRequest="56" StrokeShape="RoundRectangle 10" StrokeThickness="1.5"
+                                        Stroke="{AppThemeBinding Light={StaticResource BorderInputLight}, Dark={StaticResource BorderInputDark}}"
+                                        BackgroundColor="{AppThemeBinding Light={StaticResource SurfaceSubtleLight}, Dark={StaticResource SurfaceSubtleDark}}">
+                                    <Border.Triggers>
+                                        <DataTrigger TargetType="Border" Binding="{Binding IsSlot5Active}" Value="True">
+                                            <Setter Property="Stroke" Value="{AppThemeBinding Light={StaticResource BorderFocusLight}, Dark={StaticResource BorderFocusDark}}" />
+                                            <Setter Property="StrokeThickness" Value="2" />
+                                            <Setter Property="BackgroundColor" Value="{AppThemeBinding Light={StaticResource SurfaceSelectedLight}, Dark={StaticResource SurfaceSelectedDark}}" />
+                                        </DataTrigger>
+                                        <DataTrigger TargetType="Border" Binding="{Binding HasCodeError}" Value="True">
+                                            <Setter Property="Stroke" Value="{AppThemeBinding Light={StaticResource StatusDangerLight}, Dark={StaticResource StatusDangerDark}}" />
+                                        </DataTrigger>
+                                    </Border.Triggers>
+                                    <Label Text="{Binding Digit5}" Style="{StaticResource TextH2}" HorizontalTextAlignment="Center" VerticalTextAlignment="Center" />
+                                </Border>
+                            </Grid>
+
+                            <!-- Invisible full-area overlay Entry: captures tap, keyboard, backspace, and paste cleanly on Windows & Android -->
                             <Entry x:Name="OtpEntry"
                                    Text="{Binding OtpCode, Mode=TwoWay}"
-                                   Placeholder="{Binding CodePlaceholderText}"
                                    Keyboard="Numeric"
                                    MaxLength="6"
                                    ReturnType="Done"
                                    ReturnCommand="{Binding VerifyCommand}"
-                                   MinimumHeightRequest="48"
-                                   HorizontalTextAlignment="Center"
-                                   SemanticProperties.Description="{Binding CodeLabelText}" />
-                        </Border>
+                                   Opacity="0.01"
+                                   BackgroundColor="Transparent"
+                                   TextColor="Transparent"
+                                   HorizontalOptions="Fill"
+                                   VerticalOptions="Fill"
+                                   HeightRequest="56"
+                                   Focused="OnOtpEntryFocused"
+                                   Unfocused="OnOtpEntryUnfocused"
+                                   SemanticProperties.Description="{Binding CodeLabelText}"
+                                   SemanticProperties.Hint="{Binding CodePlaceholderText}" />
+                        </Grid>
 
                         <!-- Inline Validation Error -->
-                        <Label Text="{Binding CodeError}"
+                        <Grid ColumnDefinitions="Auto, *" ColumnSpacing="6" IsVisible="{Binding HasCodeError}">
+                            <Label Grid.Column="0"
+                                   Text="{x:Static fonts:FluentUI.warning_20_regular}"
+                                   FontFamily="{x:Static fonts:FluentUI.FontFamily}"
+                                   FontSize="14"
+                                   TextColor="{AppThemeBinding Light={StaticResource StatusDangerLight}, Dark={StaticResource StatusDangerTextDark}}"
+                                   VerticalTextAlignment="Start"
+                                   Margin="0,2,0,0" />
+                            <Label Grid.Column="1"
+                                   Text="{Binding CodeError}"
+                                   Style="{StaticResource TextCaption}"
+                                   TextColor="{AppThemeBinding Light={StaticResource StatusDangerLight}, Dark={StaticResource StatusDangerTextDark}}"
+                                   LineBreakMode="WordWrap" />
+                        </Grid>
+
+                        <!-- Expiry / Spam Hint -->
+                        <Label Text="{Binding CheckSpamHintText}"
                                Style="{StaticResource TextCaption}"
-                               TextColor="{AppThemeBinding Light={StaticResource StatusDangerLight}, Dark={StaticResource StatusDangerDark}}"
-                               IsVisible="{Binding HasCodeError}"
+                               TextColor="{AppThemeBinding Light={StaticResource TextSecondaryLight}, Dark={StaticResource TextSecondaryDark}}"
+                               HorizontalTextAlignment="Center"
                                LineBreakMode="WordWrap" />
 
                         <!-- Primary Verify Button -->
@@ -182,27 +290,33 @@
                                            IsEnabled="{Binding CanSubmit}"
                                            Command="{Binding VerifyCommand}"
                                            ButtonHeight="48"
-                                           HorizontalOptions="Fill" />
+                                           HorizontalOptions="Fill">
+                            <common:RadaButton.Triggers>
+                                <DataTrigger TargetType="common:RadaButton" Binding="{Binding CanSubmit}" Value="False">
+                                    <Setter Property="Opacity" Value="0.55" />
+                                </DataTrigger>
+                            </common:RadaButton.Triggers>
+                        </common:RadaButton>
 
-                        <!-- Resend Button with Live Countdown -->
-                        <Button Text="{Binding ResendButtonText}"
-                                Style="{StaticResource GhostButton}"
-                                Command="{Binding ResendCommand}"
-                                IsEnabled="{Binding CanResend}"
-                                MinimumHeightRequest="48"
-                                HeightRequest="48"
-                                HorizontalOptions="Center" />
+                        <!-- Compact Resend Row -->
+                        <HorizontalStackLayout HorizontalOptions="Center" Spacing="4">
+                            <Label Text="{Binding DidntReceiveCodeText}"
+                                   Style="{StaticResource TextCaption}"
+                                   TextColor="{AppThemeBinding Light={StaticResource TextSecondaryLight}, Dark={StaticResource TextSecondaryDark}}"
+                                   VerticalTextAlignment="Center" />
+                            <Button Text="{Binding ResendButtonText}"
+                                    Style="{StaticResource GhostButton}"
+                                    Command="{Binding ResendCommand}"
+                                    IsEnabled="{Binding CanResend}"
+                                    FontFamily="{StaticResource FontFamilySemibold}"
+                                    FontSize="{StaticResource FontSizeCaption}"
+                                    Padding="8,0"
+                                    MinimumHeightRequest="48"
+                                    HeightRequest="48"
+                                    VerticalOptions="Center" />
+                        </HorizontalStackLayout>
                     </VerticalStackLayout>
                 </Border>
-
-                <!-- Back to Sign In Footer -->
-                <Button Text="{Binding BackToLoginText}"
-                        Style="{StaticResource GhostButton}"
-                        Command="{Binding BackToLoginCommand}"
-                        MinimumHeightRequest="48"
-                        HeightRequest="48"
-                        HorizontalOptions="Center" />
-
             </VerticalStackLayout>
         </ScrollView>
     </Grid>

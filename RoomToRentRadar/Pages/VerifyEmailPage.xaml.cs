@@ -10,17 +10,36 @@ public partial class VerifyEmailPage : ContentPage
         BindingContext = viewModel;
     }
 
+    protected override async void OnAppearing()
+    {
+        base.OnAppearing();
+        await Task.Delay(120);
+        OtpEntry.Focus();
+    }
+
     protected override void OnDisappearing()
     {
         base.OnDisappearing();
         if (BindingContext is VerifyEmailPageModel vm)
         {
+            vm.IsOtpFocused = false;
             vm.CancelCooldown();
         }
     }
 
-    private void OnOtpGridTapped(object? sender, TappedEventArgs e)
+    private void OnOtpEntryFocused(object? sender, FocusEventArgs e)
     {
-        OtpEntry.Focus();
+        if (BindingContext is VerifyEmailPageModel vm)
+        {
+            vm.IsOtpFocused = true;
+        }
+    }
+
+    private void OnOtpEntryUnfocused(object? sender, FocusEventArgs e)
+    {
+        if (BindingContext is VerifyEmailPageModel vm)
+        {
+            vm.IsOtpFocused = false;
+        }
     }
 }
