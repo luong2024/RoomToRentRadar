@@ -3477,4 +3477,19 @@
   <data name="RoomDetail_Reviews_Retry" xml:space="preserve">
     <value>Retry</value>
   </data>
+  <data name="RoomDetail_Reviews_SelectStar1" xml:space="preserve">
+    <value>Rate 1 star</value>
+  </data>
+  <data name="RoomDetail_Reviews_SelectStar2" xml:space="preserve">
+    <value>Rate 2 stars</value>
+  </data>
+  <data name="RoomDetail_Reviews_SelectStar3" xml:space="preserve">
+    <value>Rate 3 stars</value>
+  </data>
+  <data name="RoomDetail_Reviews_SelectStar4" xml:space="preserve">
+    <value>Rate 4 stars</value>
+  </data>
+  <data name="RoomDetail_Reviews_SelectStar5" xml:space="preserve">
+    <value>Rate 5 stars</value>
+  </data>
 </root>

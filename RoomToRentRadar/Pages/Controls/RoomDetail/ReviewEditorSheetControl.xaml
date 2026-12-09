@@ -58,7 +58,8 @@
                                 StrokeThickness="1"
                                 StrokeShape="RoundRectangle 10"
                                 Stroke="{AppThemeBinding Light={StaticResource BorderSubtleLight}, Dark={StaticResource BorderSubtleDark}}"
-                                BackgroundColor="{AppThemeBinding Light={StaticResource SurfaceSubtleLight}, Dark={StaticResource SurfaceSubtleDark}}">
+                                BackgroundColor="{AppThemeBinding Light={StaticResource SurfaceSubtleLight}, Dark={StaticResource SurfaceSubtleDark}}"
+                                SemanticProperties.Description="{loc:LocalizedStrings RoomDetail_Reviews_SelectStar1}">
                             <Border.GestureRecognizers>
                                 <TapGestureRecognizer Command="{Binding SelectReviewStarCommand}" CommandParameter="1" />
                             </Border.GestureRecognizers>
@@ -67,6 +68,7 @@
                                    FontSize="24"
                                    HorizontalOptions="Center"
                                    VerticalOptions="Center"
+                                   AutomationProperties.IsInAccessibleTree="False"
                                    TextColor="{AppThemeBinding Light={StaticResource TextMutedLight}, Dark={StaticResource TextMutedDark}}">
                                 <Label.Triggers>
                                     <DataTrigger TargetType="Label" Binding="{Binding IsStar1Selected}" Value="True">
@@ -81,7 +83,8 @@
                                 StrokeThickness="1"
                                 StrokeShape="RoundRectangle 10"
                                 Stroke="{AppThemeBinding Light={StaticResource BorderSubtleLight}, Dark={StaticResource BorderSubtleDark}}"
-                                BackgroundColor="{AppThemeBinding Light={StaticResource SurfaceSubtleLight}, Dark={StaticResource SurfaceSubtleDark}}">
+                                BackgroundColor="{AppThemeBinding Light={StaticResource SurfaceSubtleLight}, Dark={StaticResource SurfaceSubtleDark}}"
+                                SemanticProperties.Description="{loc:LocalizedStrings RoomDetail_Reviews_SelectStar2}">
                             <Border.GestureRecognizers>
                                 <TapGestureRecognizer Command="{Binding SelectReviewStarCommand}" CommandParameter="2" />
                             </Border.GestureRecognizers>
@@ -90,6 +93,7 @@
                                    FontSize="24"
                                    HorizontalOptions="Center"
                                    VerticalOptions="Center"
+                                   AutomationProperties.IsInAccessibleTree="False"
                                    TextColor="{AppThemeBinding Light={StaticResource TextMutedLight}, Dark={StaticResource TextMutedDark}}">
                                 <Label.Triggers>
                                     <DataTrigger TargetType="Label" Binding="{Binding IsStar2Selected}" Value="True">
@@ -104,7 +108,8 @@
                                 StrokeThickness="1"
                                 StrokeShape="RoundRectangle 10"
                                 Stroke="{AppThemeBinding Light={StaticResource BorderSubtleLight}, Dark={StaticResource BorderSubtleDark}}"
-                                BackgroundColor="{AppThemeBinding Light={StaticResource SurfaceSubtleLight}, Dark={StaticResource SurfaceSubtleDark}}">
+                                BackgroundColor="{AppThemeBinding Light={StaticResource SurfaceSubtleLight}, Dark={StaticResource SurfaceSubtleDark}}"
+                                SemanticProperties.Description="{loc:LocalizedStrings RoomDetail_Reviews_SelectStar3}">
                             <Border.GestureRecognizers>
                                 <TapGestureRecognizer Command="{Binding SelectReviewStarCommand}" CommandParameter="3" />
                             </Border.GestureRecognizers>
@@ -113,6 +118,7 @@
                                    FontSize="24"
                                    HorizontalOptions="Center"
                                    VerticalOptions="Center"
+                                   AutomationProperties.IsInAccessibleTree="False"
                                    TextColor="{AppThemeBinding Light={StaticResource TextMutedLight}, Dark={StaticResource TextMutedDark}}">
                                 <Label.Triggers>
                                     <DataTrigger TargetType="Label" Binding="{Binding IsStar3Selected}" Value="True">
@@ -127,7 +133,8 @@
                                 StrokeThickness="1"
                                 StrokeShape="RoundRectangle 10"
                                 Stroke="{AppThemeBinding Light={StaticResource BorderSubtleLight}, Dark={StaticResource BorderSubtleDark}}"
-                                BackgroundColor="{AppThemeBinding Light={StaticResource SurfaceSubtleLight}, Dark={StaticResource SurfaceSubtleDark}}">
+                                BackgroundColor="{AppThemeBinding Light={StaticResource SurfaceSubtleLight}, Dark={StaticResource SurfaceSubtleDark}}"
+                                SemanticProperties.Description="{loc:LocalizedStrings RoomDetail_Reviews_SelectStar4}">
                             <Border.GestureRecognizers>
                                 <TapGestureRecognizer Command="{Binding SelectReviewStarCommand}" CommandParameter="4" />
                             </Border.GestureRecognizers>
@@ -136,6 +143,7 @@
                                    FontSize="24"
                                    HorizontalOptions="Center"
                                    VerticalOptions="Center"
+                                   AutomationProperties.IsInAccessibleTree="False"
                                    TextColor="{AppThemeBinding Light={StaticResource TextMutedLight}, Dark={StaticResource TextMutedDark}}">
                                 <Label.Triggers>
                                     <DataTrigger TargetType="Label" Binding="{Binding IsStar4Selected}" Value="True">
@@ -150,7 +158,8 @@
                                 StrokeThickness="1"
                                 StrokeShape="RoundRectangle 10"
                                 Stroke="{AppThemeBinding Light={StaticResource BorderSubtleLight}, Dark={StaticResource BorderSubtleDark}}"
-                                BackgroundColor="{AppThemeBinding Light={StaticResource SurfaceSubtleLight}, Dark={StaticResource SurfaceSubtleDark}}">
+                                BackgroundColor="{AppThemeBinding Light={StaticResource SurfaceSubtleLight}, Dark={StaticResource SurfaceSubtleDark}}"
+                                SemanticProperties.Description="{loc:LocalizedStrings RoomDetail_Reviews_SelectStar5}">
                             <Border.GestureRecognizers>
                                 <TapGestureRecognizer Command="{Binding SelectReviewStarCommand}" CommandParameter="5" />
                             </Border.GestureRecognizers>
@@ -159,6 +168,7 @@
                                    FontSize="24"
                                    HorizontalOptions="Center"
                                    VerticalOptions="Center"
+                                   AutomationProperties.IsInAccessibleTree="False"
                                    TextColor="{AppThemeBinding Light={StaticResource TextMutedLight}, Dark={StaticResource TextMutedDark}}">
                                 <Label.Triggers>
                                     <DataTrigger TargetType="Label" Binding="{Binding IsStar5Selected}" Value="True">

@@ -3478,4 +3478,19 @@
   <data name="RoomDetail_Reviews_Retry" xml:space="preserve">
     <value>Thử lại</value>
   </data>
+  <data name="RoomDetail_Reviews_SelectStar1" xml:space="preserve">
+    <value>Chọn 1 sao</value>
+  </data>
+  <data name="RoomDetail_Reviews_SelectStar2" xml:space="preserve">
+    <value>Chọn 2 sao</value>
+  </data>
+  <data name="RoomDetail_Reviews_SelectStar3" xml:space="preserve">
+    <value>Chọn 3 sao</value>
+  </data>
+  <data name="RoomDetail_Reviews_SelectStar4" xml:space="preserve">
+    <value>Chọn 4 sao</value>
+  </data>
+  <data name="RoomDetail_Reviews_SelectStar5" xml:space="preserve">
+    <value>Chọn 5 sao</value>
+  </data>
 </root>

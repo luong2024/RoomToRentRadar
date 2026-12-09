@@ -144,7 +144,7 @@
                                        MinimumWidthRequest="20"
                                        HorizontalTextAlignment="End"
                                        VerticalTextAlignment="Center"
-                                       TextColor="{AppThemeBinding Light={StaticResource TextMutedLight}, Dark={StaticResource TextMutedDark}}" />
+                                       TextColor="{AppThemeBinding Light={StaticResource TextSecondaryLight}, Dark={StaticResource TextSecondaryDark}}" />
                             </Grid>
                         </DataTemplate>
                     </BindableLayout.ItemTemplate>
@@ -211,7 +211,7 @@
                                         <Label Text="{Binding DateText}"
                                                FontFamily="{StaticResource FontFamilyRegular}"
                                                FontSize="{StaticResource FontSizeCaption}"
-                                               TextColor="{AppThemeBinding Light={StaticResource TextMutedLight}, Dark={StaticResource TextMutedDark}}" />
+                                               TextColor="{AppThemeBinding Light={StaticResource TextSecondaryLight}, Dark={StaticResource TextSecondaryDark}}" />
                                     </VerticalStackLayout>
 
                                     <Border Grid.Column="1"
