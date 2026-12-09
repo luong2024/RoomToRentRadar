@@ -23,7 +23,7 @@ public static class MediaUrlResolver
         var baseUri = apiBaseAddress ?? TryGetApiBaseAddress();
         if (baseUri is not null &&
             ApiConfiguration.IsLoopbackHost(mediaUri.Host) &&
-            !ApiConfiguration.IsLoopbackHost(baseUri.Host))
+            !string.Equals(mediaUri.Host, baseUri.Host, StringComparison.OrdinalIgnoreCase))
         {
             var rewritten = new UriBuilder(mediaUri)
             {

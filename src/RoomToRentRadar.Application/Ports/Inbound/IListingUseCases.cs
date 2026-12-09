@@ -88,6 +88,7 @@ public sealed record ListingWriteRequest(
     public OptionalField<RentalRulesPatch?> RentalRules { get; init; }
     public bool? PublishImmediately { get; init; }
     public IReadOnlyList<ListingImageUpload>? PanoramaPhotos { get; init; }
+    public IReadOnlyList<string>? PanoramaUrlsToRetain { get; init; }
     public string? CoverImageId { get; init; }
     public int? CoverPhotoIndex { get; init; }
     public string? IdempotencyKey { get; init; }

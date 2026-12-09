@@ -480,6 +480,8 @@ public sealed class ListingExtendedFormStateTests
         app.Resources["VerifiedBadgeBgDark"] = Microsoft.Maui.Graphics.Colors.DarkGreen;
         app.Resources["VerifiedBadgeText"] = Microsoft.Maui.Graphics.Colors.DarkGreen;
         app.Resources["VerifiedBadgeTextDark"] = Microsoft.Maui.Graphics.Colors.LightGreen;
+        app.Resources["PrimaryBrand"] = Microsoft.Maui.Graphics.Colors.Teal;
+        app.Resources["PrimaryBrandDark"] = Microsoft.Maui.Graphics.Colors.LightSeaGreen;
         app.Resources["SecondaryButton"] = new Microsoft.Maui.Controls.Style(typeof(Microsoft.Maui.Controls.Button));
         Microsoft.Maui.Controls.Application.Current = app;
 

@@ -584,10 +584,10 @@
                                                 Color="{AppThemeBinding Light={StaticResource BorderSubtle}, Dark={StaticResource BorderSubtleDark}}" />
 
                                             <!-- Action Pill Row (uses Border + TapGestureRecognizer so sibling cards never dim on tap) -->
-                                            <Grid ColumnDefinitions="*,Auto" ColumnSpacing="10">
+                                            <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="8">
                                                 <Border
                                                     Grid.Column="0"
-                                                    Padding="14,10"
+                                                    Padding="12,10"
                                                     BackgroundColor="{AppThemeBinding Light={StaticResource PrimaryBrandSoft}, Dark={StaticResource PrimaryBrandSoftDark}}"
                                                     MinimumHeightRequest="42"
                                                     Stroke="{AppThemeBinding Light=#BFDBFE, Dark=#1E40AF}"
@@ -614,9 +614,9 @@
                                                         <Label
                                                             FontAttributes="Bold"
                                                             FontFamily="OpenSansSemibold"
-                                                            FontSize="13.5"
+                                                            FontSize="13"
                                                             InputTransparent="True"
-                                                            Text="Edit Listing"
+                                                            Text="Edit"
                                                             TextColor="{AppThemeBinding Light={StaticResource PrimaryBrand}, Dark={StaticResource PrimaryBrandDark}}"
                                                             VerticalOptions="Center" />
                                                     </HorizontalStackLayout>
@@ -624,6 +624,30 @@
 
                                                 <Border
                                                     Grid.Column="1"
+                                                    Padding="12,10"
+                                                    BackgroundColor="{AppThemeBinding Light=#F5F3FF, Dark=#2E1065}"
+                                                    MinimumHeightRequest="42"
+                                                    Stroke="{AppThemeBinding Light=#C4B5FD, Dark=#6D28D9}"
+                                                    StrokeShape="RoundRectangle 12"
+                                                    StrokeThickness="1">
+                                                    <Border.GestureRecognizers>
+                                                        <TapGestureRecognizer
+                                                            Command="{Binding Source={x:Reference MyListingsRoot}, Path=BindingContext.OpenManageMediaCommand}"
+                                                            CommandParameter="{Binding .}" />
+                                                    </Border.GestureRecognizers>
+                                                    <Label
+                                                        FontAttributes="Bold"
+                                                        FontFamily="OpenSansSemibold"
+                                                        FontSize="12.5"
+                                                        HorizontalTextAlignment="Center"
+                                                        InputTransparent="True"
+                                                        Text="360°"
+                                                        TextColor="{AppThemeBinding Light=#6D28D9, Dark=#DDD6FE}"
+                                                        VerticalOptions="Center" />
+                                                </Border>
+
+                                                <Border
+                                                    Grid.Column="2"
                                                     Padding="14,10"
                                                     BackgroundColor="{AppThemeBinding Light=#FEF2F2, Dark=#450A0A}"
                                                     IsVisible="{Binding CanUnpublish}"

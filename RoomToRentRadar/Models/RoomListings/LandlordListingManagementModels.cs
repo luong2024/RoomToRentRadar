@@ -64,6 +64,13 @@ public sealed record LandlordListingSummaryModel(
         $"Updated {(LastUpdatedUtc ?? CreatedAtUtc).ToLocalTime():MMM dd, yyyy HH:mm}";
 }
 
+public sealed record ListingImageModel(
+    string? Id,
+    string Url,
+    bool Is360 = false,
+    bool IsCover = false,
+    int DisplayOrder = 0);
+
 /// <summary>
 /// Full landlord-owned listing projection used to prefill the edit form.
 /// </summary>
@@ -93,7 +100,8 @@ public sealed record LandlordListingDetailModel(
     ContactInformationDto? ContactInformation = null,
     IReadOnlyList<string>? Amenities = null,
     RoomFacilitiesDto? Facilities = null,
-    RentalRulesDto? RentalRules = null)
+    RentalRulesDto? RentalRules = null,
+    IReadOnlyList<ListingImageModel>? Images = null)
 {
     public GeoCoordinate? Location =>
         Latitude is double lat && Longitude is double lon && ListingLocation.IsValid(new GeoCoordinate(lat, lon))
@@ -108,6 +116,7 @@ public sealed partial class EditListingPhotoItem : ObservableObject
 {
     public string Id { get; init; } = Guid.NewGuid().ToString("N");
     public bool IsExisting { get; init; }
+    public bool Is360 { get; init; }
     public string? RemoteUrl { get; init; }
     public ListingPhotoItem? LocalPhoto { get; init; }
 
@@ -120,15 +129,17 @@ public sealed partial class EditListingPhotoItem : ObservableObject
 
     public string DisplayBadgeText => IsExisting ? "Saved" : (LocalPhoto?.FormattedFileSize ?? "New");
 
-    public static EditListingPhotoItem FromRemoteUrl(string url) => new()
+    public static EditListingPhotoItem FromRemoteUrl(string url, bool is360 = false) => new()
     {
         IsExisting = true,
+        Is360 = is360,
         RemoteUrl = url
     };
 
-    public static EditListingPhotoItem FromLocalPhoto(ListingPhotoItem photo) => new()
+    public static EditListingPhotoItem FromLocalPhoto(ListingPhotoItem photo, bool? is360 = null) => new()
     {
         IsExisting = false,
+        Is360 = is360 ?? photo.Is360,
         LocalPhoto = photo
     };
 }
@@ -148,7 +159,9 @@ public sealed record UpdateListingRequest(
     IReadOnlyList<string> RetainedImageUrls,
     IReadOnlyList<ListingPhotoItem> NewPhotos,
     GeoCoordinate? Location = null,
-    ListingExtendedMultipartPayload? ExtendedPayload = null);
+    ListingExtendedMultipartPayload? ExtendedPayload = null,
+    IReadOnlyList<ListingPhotoItem>? NewPanoramaPhotos = null,
+    IReadOnlyList<string>? RetainedPanoramaUrls = null);
 
 /// <summary>
 /// Result of an update or unpublish listing operation.

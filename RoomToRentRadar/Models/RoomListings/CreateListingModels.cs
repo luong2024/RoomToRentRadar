@@ -29,6 +29,7 @@ public sealed class ListingPhotoItem
     public byte[]? ContentBytes { get; init; }
     public Func<Task<Stream>>? StreamOpener { get; init; }
     public bool IsCover { get; set; }
+    public bool Is360 { get; set; }
 
     public string FormattedFileSize
     {
@@ -101,6 +102,7 @@ public sealed record CreateListingRequest(
 {
     public GeoCoordinate? Location { get; init; }
     public ListingExtendedMultipartPayload? ExtendedPayload { get; init; }
+    public IReadOnlyList<ListingPhotoItem>? PanoramaPhotos { get; init; }
 }
 
 /// <summary>
