@@ -5,12 +5,15 @@ namespace RoomToRentRadar.Views.RoomListings;
 public partial class EditListingPage : ContentPage
 {
     private readonly EditListingViewModel _viewModel;
+    private bool _isInitialized;
     private bool _isPageActive;
 
     public EditListingPage(EditListingViewModel viewModel)
     {
+        _viewModel = viewModel;
         InitializeComponent();
-        BindingContext = _viewModel = viewModel;
+        BindingContext = _viewModel;
+        _isInitialized = true;
         _viewModel.LocationPickerHandler = initialLocation => ListingPageUiHelper.OpenLocationPickerAsync(this, initialLocation);
         _viewModel.ResultPopupHandler = (title, message, isSuccess) => ListingPageUiHelper.ShowResultPopupAsync(this, title, message, isSuccess);
         _viewModel.IsPageActiveHandler = IsStillActiveInNavigation;
@@ -25,6 +28,11 @@ public partial class EditListingPage : ContentPage
 
     private void OnAvailableFromDateSelected(object? sender, DateChangedEventArgs e)
     {
+        if (!_isInitialized)
+        {
+            return;
+        }
+
         if (e.NewDate is { } selectedDate)
         {
             _viewModel.Extended.SelectAvailableFromDate(selectedDate);
