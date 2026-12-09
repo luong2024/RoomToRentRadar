@@ -744,10 +744,16 @@
                                                     Grid.Column="1"
                                                     Padding="12,10"
                                                     BackgroundColor="{AppThemeBinding Light=#FFF1F2, Dark=#4C0519}"
+                                                    IsEnabled="{Binding CanModerate}"
                                                     MinimumHeightRequest="42"
                                                     Stroke="{AppThemeBinding Light=#FDA4AF, Dark=#BE123C}"
                                                     StrokeShape="RoundRectangle 12"
                                                     StrokeThickness="1">
+                                                    <Border.Triggers>
+                                                        <DataTrigger TargetType="Border" Binding="{Binding IsStaleOrLocked}" Value="True">
+                                                            <Setter Property="Opacity" Value="0.45" />
+                                                        </DataTrigger>
+                                                    </Border.Triggers>
                                                     <Border.GestureRecognizers>
                                                         <TapGestureRecognizer
                                                             Command="{Binding Source={x:Reference AdminModerationRoot}, Path=BindingContext.OpenRejectDialogCommand}"
@@ -781,10 +787,16 @@
                                                     Grid.Column="2"
                                                     Padding="12,10"
                                                     BackgroundColor="{AppThemeBinding Light={StaticResource VerifiedBadgeBg}, Dark={StaticResource VerifiedBadgeBgDark}}"
+                                                    IsEnabled="{Binding CanModerate}"
                                                     MinimumHeightRequest="42"
                                                     Stroke="{AppThemeBinding Light=#86EFAC, Dark=#166534}"
                                                     StrokeShape="RoundRectangle 12"
                                                     StrokeThickness="1">
+                                                    <Border.Triggers>
+                                                        <DataTrigger TargetType="Border" Binding="{Binding IsStaleOrLocked}" Value="True">
+                                                            <Setter Property="Opacity" Value="0.45" />
+                                                        </DataTrigger>
+                                                    </Border.Triggers>
                                                     <Border.GestureRecognizers>
                                                         <TapGestureRecognizer
                                                             Command="{Binding Source={x:Reference AdminModerationRoot}, Path=BindingContext.RequestApproveCommand}"
@@ -939,7 +951,7 @@
                             <!-- Thumbnail Gallery Strip -->
                             <CollectionView
                                 HeightRequest="64"
-                                IsVisible="{Binding SelectedDetailRoom.HasImages}"
+                                IsVisible="{Binding HasSelectedDetailPreviewImages}"
                                 ItemsLayout="HorizontalList"
                                 ItemsSource="{Binding SelectedDetailRoom.ResolvedImageUrls}"
                                 SelectionMode="None">
@@ -1105,7 +1117,7 @@
                                             Text="{Binding SelectedDetailRoom.LandlordPhoneDisplay}"
                                             TextColor="{AppThemeBinding Light={StaticResource TextSecondarySlate}, Dark={StaticResource TextSecondarySlateDark}}" />
                                     </HorizontalStackLayout>
-                                    <HorizontalStackLayout IsVisible="{Binding SelectedDetailRoom.HasLandlordEmail}" Spacing="6">
+                                    <HorizontalStackLayout IsVisible="{Binding HasSelectedDetailLandlordEmail}" Spacing="6">
                                         <Label
                                             FontFamily="{x:Static f:FluentUI.FontFamily}"
                                             FontSize="14"
@@ -1137,7 +1149,7 @@
                             FontAttributes="Bold"
                             FontSize="14"
                             HeightRequest="46"
-                            IsEnabled="{Binding IsNotSubmittingDecision}"
+                            IsEnabled="{Binding CanModerateSelectedDetailRoom}"
                             Text="Từ chối"
                             TextColor="White" />
 
@@ -1150,7 +1162,7 @@
                             FontAttributes="Bold"
                             FontSize="14"
                             HeightRequest="46"
-                            IsEnabled="{Binding IsNotSubmittingDecision}"
+                            IsEnabled="{Binding CanModerateSelectedDetailRoom}"
                             Text="Phê duyệt"
                             TextColor="White" />
                     </Grid>

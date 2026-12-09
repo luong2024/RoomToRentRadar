@@ -188,12 +188,15 @@ public sealed class AdminModerationViewModelTests
         Assert.That(_viewModel.IsApproveConfirmOpen, Is.False);
         _mockService.Verify(s => s.ApproveRoomAsync(It.IsAny<string>(), It.IsAny<CancellationToken>()), Times.Never);
 
-        // Step 3: Confirm approve removes item, decrements TotalPendingCount, and shows confirmation banner
+        // Step 3: Confirm approve removes item, reloads page 1, decrements TotalPendingCount, and shows confirmation banner
         _viewModel.RequestApprove(room);
         _mockService
             .Setup(s => s.ApproveRoomAsync(roomId, It.IsAny<CancellationToken>()))
             .ReturnsAsync(AdminModerationActionResult.Success(new RoomModerationDecisionResult(
                 roomId, "campus-ictu", room.Title, "Available", RoomModerationStatus.Approved, true, Guid.NewGuid(), DateTimeOffset.UtcNow, null)));
+        _mockService
+            .Setup(s => s.GetPendingRoomsAsync(null, 1, 20, "asc", It.IsAny<CancellationToken>()))
+            .ReturnsAsync(AdminModerationQueueResult.Success([otherRoom], page: 1, pageSize: 20, totalCount: 1));
 
         await _viewModel.ConfirmApproveAsync();
 
@@ -276,6 +279,9 @@ public sealed class AdminModerationViewModelTests
             .Setup(s => s.RejectRoomAsync("room-1", quickOption.ReasonText, It.IsAny<CancellationToken>()))
             .ReturnsAsync(AdminModerationActionResult.Success(new RoomModerationDecisionResult(
                 "room-1", "campus-ictu", room.Title, "Pending", RoomModerationStatus.Rejected, false, Guid.NewGuid(), DateTimeOffset.UtcNow, quickOption.ReasonText)));
+        _mockService
+            .Setup(s => s.GetPendingRoomsAsync(null, 1, 20, "asc", It.IsAny<CancellationToken>()))
+            .ReturnsAsync(AdminModerationQueueResult.Success([], page: 1, pageSize: 20, totalCount: 2));
 
         await _viewModel.ConfirmRejectAsync();
 
@@ -334,6 +340,9 @@ public sealed class AdminModerationViewModelTests
         _mockService
             .Setup(s => s.ApproveRoomAsync("room-1", It.IsAny<CancellationToken>()))
             .Returns(gate.Task);
+        _mockService
+            .Setup(s => s.GetPendingRoomsAsync(null, 1, 20, "asc", It.IsAny<CancellationToken>()))
+            .ReturnsAsync(AdminModerationQueueResult.Success([], page: 1, pageSize: 20, totalCount: 0));
 
         _viewModel.RequestApprove(room);
         var firstCall = _viewModel.ConfirmApproveAsync();
@@ -396,6 +405,433 @@ public sealed class AdminModerationViewModelTests
             Assert.That(services.Single(s => s.ServiceType == typeof(AdminModerationPage)).Lifetime, Is.EqualTo(ServiceLifetime.Transient));
             Assert.That(provider.GetRequiredService<IAdminModerationService>(), Is.Not.Null);
             Assert.That(provider.GetRequiredService<AdminModerationViewModel>(), Is.Not.Null);
+        });
+    }
+
+    [Test]
+    public async Task ConfirmApproveAsync_WithPageSizePlusOneItems_ReloadsPage1AndShowsAll20RemainingItemsIncludingItem21()
+    {
+        var allRooms = Enumerable.Range(1, 21)
+            .Select(i => CreatePendingItem($"room-{i:D2}", $"Phòng trọ {i:D2}"))
+            .ToList();
+        var initialPage1 = allRooms.Take(20).ToList();
+        var afterApprovePage1 = allRooms.Skip(1).ToList(); // room-02 .. room-21 (20 items)
+
+        var callCount = 0;
+        _mockService
+            .Setup(s => s.GetPendingRoomsAsync("campus-ictu", 1, 20, "desc", It.IsAny<CancellationToken>()))
+            .ReturnsAsync(() =>
+            {
+                callCount++;
+                return callCount == 1
+                    ? AdminModerationQueueResult.Success(initialPage1, page: 1, pageSize: 20, totalCount: 21)
+                    : AdminModerationQueueResult.Success(afterApprovePage1, page: 1, pageSize: 20, totalCount: 20);
+            });
+        _mockService
+            .Setup(s => s.ApproveRoomAsync("room-01", It.IsAny<CancellationToken>()))
+            .ReturnsAsync(AdminModerationActionResult.Success(new RoomModerationDecisionResult(
+                "room-01", "campus-ictu", allRooms[0].Title, "Available", RoomModerationStatus.Approved, true, Guid.NewGuid(), DateTimeOffset.UtcNow, null)));
+
+        _viewModel.SelectedCampusId = "campus-ictu";
+        _viewModel.SortOrder = "desc";
+        await _viewModel.LoadAsync();
+
+        Assert.That(_viewModel.PendingRooms, Has.Count.EqualTo(20));
+        Assert.That(_viewModel.HasMorePages, Is.True);
+
+        _viewModel.RequestApprove(allRooms[0]);
+        await _viewModel.ConfirmApproveAsync();
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(_viewModel.PendingRooms, Has.Count.EqualTo(20));
+            Assert.That(_viewModel.PendingRooms.Select(r => r.Id), Is.EqualTo(afterApprovePage1.Select(r => r.Id)));
+            Assert.That(_viewModel.PendingRooms.Any(r => r.Id == "room-21"), Is.True);
+            Assert.That(_viewModel.PendingRooms.Any(r => r.Id == "room-01"), Is.False);
+            Assert.That(_viewModel.TotalPendingCount, Is.EqualTo(20));
+            Assert.That(_viewModel.CurrentPage, Is.EqualTo(1));
+            Assert.That(_viewModel.HasMorePages, Is.False);
+            Assert.That(_viewModel.HasConfirmationBanner, Is.True);
+            Assert.That(_viewModel.IsApprovedBanner, Is.True);
+        });
+        _mockService.Verify(s => s.GetPendingRoomsAsync("campus-ictu", 1, 20, "desc", It.IsAny<CancellationToken>()), Times.Exactly(2));
+    }
+
+    [Test]
+    public async Task ConfirmRejectAsync_WithPageSizePlusOneItems_ReloadsPage1AndShowsAll20RemainingItemsIncludingItem21()
+    {
+        var allRooms = Enumerable.Range(1, 21)
+            .Select(i => CreatePendingItem($"room-{i:D2}", $"Phòng trọ {i:D2}"))
+            .ToList();
+        var initialPage1 = allRooms.Take(20).ToList();
+        var afterRejectPage1 = allRooms.Skip(1).ToList(); // room-02 .. room-21 (20 items)
+
+        var callCount = 0;
+        _mockService
+            .Setup(s => s.GetPendingRoomsAsync("campus-ictu", 1, 20, "asc", It.IsAny<CancellationToken>()))
+            .ReturnsAsync(() =>
+            {
+                callCount++;
+                return callCount == 1
+                    ? AdminModerationQueueResult.Success(initialPage1, page: 1, pageSize: 20, totalCount: 21)
+                    : AdminModerationQueueResult.Success(afterRejectPage1, page: 1, pageSize: 20, totalCount: 20);
+            });
+        _mockService
+            .Setup(s => s.RejectRoomAsync("room-01", "Ảnh mờ/thiếu ảnh thực tế", It.IsAny<CancellationToken>()))
+            .ReturnsAsync(AdminModerationActionResult.Success(new RoomModerationDecisionResult(
+                "room-01", "campus-ictu", allRooms[0].Title, "Pending", RoomModerationStatus.Rejected, false, Guid.NewGuid(), DateTimeOffset.UtcNow, "Ảnh mờ/thiếu ảnh thực tế")));
+
+        _viewModel.SelectedCampusId = "campus-ictu";
+        await _viewModel.LoadAsync();
+
+        _viewModel.OpenRejectDialog(allRooms[0]);
+        _viewModel.RejectionReason = "Ảnh mờ/thiếu ảnh thực tế";
+        await _viewModel.ConfirmRejectAsync();
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(_viewModel.PendingRooms, Has.Count.EqualTo(20));
+            Assert.That(_viewModel.PendingRooms.Select(r => r.Id), Is.EqualTo(afterRejectPage1.Select(r => r.Id)));
+            Assert.That(_viewModel.PendingRooms.Any(r => r.Id == "room-21"), Is.True);
+            Assert.That(_viewModel.PendingRooms.Any(r => r.Id == "room-01"), Is.False);
+            Assert.That(_viewModel.TotalPendingCount, Is.EqualTo(20));
+            Assert.That(_viewModel.CurrentPage, Is.EqualTo(1));
+            Assert.That(_viewModel.HasMorePages, Is.False);
+            Assert.That(_viewModel.HasConfirmationBanner, Is.True);
+            Assert.That(_viewModel.IsRejectedBanner, Is.True);
+        });
+        _mockService.Verify(s => s.GetPendingRoomsAsync("campus-ictu", 1, 20, "asc", It.IsAny<CancellationToken>()), Times.Exactly(2));
+    }
+
+    [Test]
+    public async Task ChangeSortOrderWhileInitialLoadIsPending_CancelsPreviousRequestIgnoresStaleResponseAndAppliesLatestSortOrder()
+    {
+        var ascTcs = new TaskCompletionSource<AdminModerationQueueResult>(TaskCreationOptions.RunContinuationsAsynchronously);
+        var ascToken = CancellationToken.None;
+        var staleAscRoom = CreatePendingItem("room-asc-stale", "Tin cũ asc");
+        var descRoom1 = CreatePendingItem("room-desc-1", "Tin mới nhất 1");
+        var descRoom2 = CreatePendingItem("room-desc-2", "Tin mới nhất 2");
+
+        _mockService
+            .Setup(s => s.GetPendingRoomsAsync(null, 1, 20, "asc", It.IsAny<CancellationToken>()))
+            .Returns((string? _, int _, int _, string _, CancellationToken ct) =>
+            {
+                ascToken = ct;
+                return ascTcs.Task;
+            });
+        _mockService
+            .Setup(s => s.GetPendingRoomsAsync(null, 1, 20, "desc", It.IsAny<CancellationToken>()))
+            .ReturnsAsync(AdminModerationQueueResult.Success([descRoom1, descRoom2], page: 1, pageSize: 20, totalCount: 2));
+
+        var initialLoadTask = _viewModel.LoadAsync();
+        Assert.That(_viewModel.IsLoading, Is.True);
+
+        var sortChangeTask = _viewModel.ChangeSortOrderAsync("desc");
+        await sortChangeTask;
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(ascToken.IsCancellationRequested, Is.True);
+            Assert.That(_viewModel.SortOrder, Is.EqualTo("desc"));
+            Assert.That(_viewModel.PendingRooms.Select(r => r.Id), Is.EqualTo(new[] { "room-desc-1", "room-desc-2" }));
+            Assert.That(_viewModel.TotalPendingCount, Is.EqualTo(2));
+            Assert.That(_viewModel.IsLoading, Is.False);
+        });
+
+        // Resolve stale asc response after desc has already completed
+        ascTcs.SetResult(AdminModerationQueueResult.Success([staleAscRoom], page: 1, pageSize: 20, totalCount: 99));
+        await initialLoadTask;
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(_viewModel.SortOrder, Is.EqualTo("desc"));
+            Assert.That(_viewModel.PendingRooms.Select(r => r.Id), Is.EqualTo(new[] { "room-desc-1", "room-desc-2" }));
+            Assert.That(_viewModel.TotalPendingCount, Is.EqualTo(2));
+            Assert.That(_viewModel.IsLoading, Is.False);
+        });
+    }
+
+    [Test]
+    public async Task LoadMoreAsync_WhenCurrentFilterPage1HasNotLoadedSuccessfully_DoesNotRequestPage2()
+    {
+        var ascRoom = CreatePendingItem("room-asc-1", "Tin asc");
+        _mockService
+            .Setup(s => s.GetPendingRoomsAsync(null, 1, 20, "asc", It.IsAny<CancellationToken>()))
+            .ReturnsAsync(AdminModerationQueueResult.Success([ascRoom], page: 1, pageSize: 20, totalCount: 40));
+        _mockService
+            .Setup(s => s.GetPendingRoomsAsync(null, 1, 20, "desc", It.IsAny<CancellationToken>()))
+            .ReturnsAsync(AdminModerationQueueResult.Failure("Lỗi mạng", AdminModerationErrorKind.Network));
+
+        await _viewModel.LoadAsync();
+        Assert.That(_viewModel.HasMorePages, Is.True);
+
+        await _viewModel.ChangeSortOrderAsync("desc");
+        _viewModel.HasError = false;
+        _viewModel.HasMorePages = true;
+
+        await _viewModel.LoadMoreAsync();
+
+        _mockService.Verify(
+            s => s.GetPendingRoomsAsync(It.IsAny<string?>(), 2, It.IsAny<int>(), It.IsAny<string>(), It.IsAny<CancellationToken>()),
+            Times.Never);
+    }
+
+    [Test]
+    public void SelectedDetailRoomChanged_UpdatesNonNullableDetailVisibilityProperties()
+    {
+        var changedProperties = new List<string>();
+        _viewModel.PropertyChanged += (_, args) =>
+        {
+            if (args.PropertyName is not null)
+            {
+                changedProperties.Add(args.PropertyName);
+            }
+        };
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(_viewModel.HasSelectedDetailPreviewImages, Is.False);
+            Assert.That(_viewModel.HasSelectedDetailLandlordEmail, Is.False);
+        });
+
+        var roomWithImagesAndEmail = CreatePendingItem("room-full", "Phòng đầy đủ", ["https://img.test/1.jpg"]);
+        _viewModel.OpenRoomDetail(roomWithImagesAndEmail);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(_viewModel.HasSelectedDetailPreviewImages, Is.True);
+            Assert.That(_viewModel.HasSelectedDetailLandlordEmail, Is.True);
+            Assert.That(changedProperties, Does.Contain(nameof(AdminModerationViewModel.HasSelectedDetailPreviewImages)));
+            Assert.That(changedProperties, Does.Contain(nameof(AdminModerationViewModel.HasSelectedDetailLandlordEmail)));
+        });
+
+        var roomWithoutImagesOrEmail = roomWithImagesAndEmail with
+        {
+            Id = "room-minimal",
+            ThumbnailUrl = null,
+            ImageUrls = [],
+            LandlordEmail = null
+        };
+        _viewModel.OpenRoomDetail(roomWithoutImagesOrEmail);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(_viewModel.HasSelectedDetailPreviewImages, Is.False);
+            Assert.That(_viewModel.HasSelectedDetailLandlordEmail, Is.False);
+        });
+
+        _viewModel.CloseRoomDetail();
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(_viewModel.HasSelectedDetailPreviewImages, Is.False);
+            Assert.That(_viewModel.HasSelectedDetailLandlordEmail, Is.False);
+        });
+    }
+
+    [Test]
+    public async Task ConfirmApproveAsync_WhenRoomAGets409AndRefreshFinishesDuringRoomBSubmission_DoesNotReleaseRoomBDecisionGateEarly()
+    {
+        var roomA = CreatePendingItem("a", "Tin A xung đột");
+        var roomB = CreatePendingItem("b", "Tin B hợp lệ");
+        _viewModel.PendingRooms.Add(roomA);
+        _viewModel.PendingRooms.Add(roomB);
+        _viewModel.TotalPendingCount = 2;
+
+        var refreshAStarted = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var refreshATcs = new TaskCompletionSource<AdminModerationQueueResult>(TaskCreationOptions.RunContinuationsAsynchronously);
+        var approveBTcs = new TaskCompletionSource<AdminModerationActionResult>(TaskCreationOptions.RunContinuationsAsynchronously);
+        var getCallCount = 0;
+
+        _mockService
+            .Setup(s => s.ApproveRoomAsync("a", It.IsAny<CancellationToken>()))
+            .ReturnsAsync(AdminModerationActionResult.Failure(
+                "Tin đăng đã được xử lý trước đó.",
+                AdminModerationErrorKind.Conflict));
+        _mockService
+            .Setup(s => s.ApproveRoomAsync("b", It.IsAny<CancellationToken>()))
+            .Returns(approveBTcs.Task);
+        _mockService
+            .Setup(s => s.GetPendingRoomsAsync(null, 1, 20, "asc", It.IsAny<CancellationToken>()))
+            .Returns(() =>
+            {
+                getCallCount++;
+                if (getCallCount == 1)
+                {
+                    refreshAStarted.TrySetResult();
+                    return refreshATcs.Task;
+                }
+
+                return Task.FromResult(AdminModerationQueueResult.Success([], page: 1, pageSize: 20, totalCount: 0));
+            });
+
+        // 1. Approve room A -> receives 409 -> releases gate once -> awaits refreshATcs
+        _viewModel.RequestApprove(roomA);
+        var approveATask = _viewModel.ConfirmApproveAsync();
+        await refreshAStarted.Task;
+
+        Assert.That(_viewModel.IsSubmittingDecision, Is.False);
+
+        // 2. While A's refresh is pending, approve room B (in-flight on approveBTcs)
+        _viewModel.RequestApprove(roomB);
+        var approveBFirstCall = _viewModel.ConfirmApproveAsync();
+        Assert.That(_viewModel.IsSubmittingDecision, Is.True);
+
+        // 3. Complete A's refresh while B is still in-flight -> must NOT unlock B or release _decisionGate
+        refreshATcs.SetResult(AdminModerationQueueResult.Success([roomB], page: 1, pageSize: 20, totalCount: 1));
+        await approveATask;
+
+        Assert.That(_viewModel.IsSubmittingDecision, Is.True);
+
+        // 4. Attempt a second submit for B while B is still in-flight -> must be blocked
+        var approveBSecondCall = _viewModel.ConfirmApproveAsync();
+        _mockService.Verify(s => s.ApproveRoomAsync("b", It.IsAny<CancellationToken>()), Times.Once);
+
+        // 5. Complete B
+        approveBTcs.SetResult(AdminModerationActionResult.Success(new RoomModerationDecisionResult(
+            "b", "campus-ictu", roomB.Title, "Available", RoomModerationStatus.Approved, true, Guid.NewGuid(), DateTimeOffset.UtcNow, null)));
+        await Task.WhenAll(approveBFirstCall, approveBSecondCall);
+
+        Assert.That(_viewModel.IsSubmittingDecision, Is.False);
+        _mockService.Verify(s => s.ApproveRoomAsync("b", It.IsAny<CancellationToken>()), Times.Once);
+    }
+
+    [Test]
+    public async Task ConfirmApproveAsync_WhenNotFoundAndRefreshFails_RemovesRoomImmediatelyAndDecrementsTotalCount()
+    {
+        var deletedRoom = CreatePendingItem("room-404", "Phòng đã bị xóa");
+        var remainingRoom = CreatePendingItem("room-keep", "Phòng còn lại");
+        _viewModel.PendingRooms.Add(deletedRoom);
+        _viewModel.PendingRooms.Add(remainingRoom);
+        _viewModel.TotalPendingCount = 2;
+
+        _mockService
+            .Setup(s => s.ApproveRoomAsync("room-404", It.IsAny<CancellationToken>()))
+            .ReturnsAsync(AdminModerationActionResult.Failure(
+                "Tin đăng không còn tồn tại.",
+                AdminModerationErrorKind.NotFound));
+        _mockService
+            .Setup(s => s.GetPendingRoomsAsync(null, 1, 20, "asc", It.IsAny<CancellationToken>()))
+            .ReturnsAsync(AdminModerationQueueResult.Failure("Mất kết nối mạng.", AdminModerationErrorKind.Network));
+
+        _viewModel.RequestApprove(deletedRoom);
+        await _viewModel.ConfirmApproveAsync();
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(_viewModel.PendingRooms.Select(r => r.Id), Is.EqualTo(new[] { "room-keep" }));
+            Assert.That(_viewModel.TotalPendingCount, Is.EqualTo(1));
+            Assert.That(_viewModel.HasConfirmationBanner, Is.True);
+            Assert.That(_viewModel.IsConflictBanner, Is.True);
+            Assert.That(_viewModel.HasError, Is.True);
+        });
+    }
+
+    [Test]
+    public async Task ConfirmRejectAsync_WhenConflictAndRefreshFails_LocksRoomAndBlocksReopeningApproveOrRejectDialogs()
+    {
+        var conflictRoom = CreatePendingItem("room-409", "Phòng xung đột trạng thái");
+        var otherRoom = CreatePendingItem("room-ok", "Phòng khác");
+        _viewModel.PendingRooms.Add(conflictRoom);
+        _viewModel.PendingRooms.Add(otherRoom);
+        _viewModel.TotalPendingCount = 2;
+
+        _mockService
+            .Setup(s => s.RejectRoomAsync("room-409", "Địa chỉ không chính xác", It.IsAny<CancellationToken>()))
+            .ReturnsAsync(AdminModerationActionResult.Failure(
+                "Tin đăng đã được xử lý bởi quản trị viên khác.",
+                AdminModerationErrorKind.Conflict));
+        _mockService
+            .Setup(s => s.GetPendingRoomsAsync(null, 1, 20, "asc", It.IsAny<CancellationToken>()))
+            .ReturnsAsync(AdminModerationQueueResult.Failure("Mất kết nối mạng.", AdminModerationErrorKind.Network));
+
+        _viewModel.OpenRejectDialog(conflictRoom);
+        _viewModel.RejectionReason = "Địa chỉ không chính xác";
+        await _viewModel.ConfirmRejectAsync();
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(conflictRoom.IsStaleOrLocked, Is.True);
+            Assert.That(conflictRoom.CanModerate, Is.False);
+            Assert.That(otherRoom.IsStaleOrLocked, Is.False);
+            Assert.That(_viewModel.HasConfirmationBanner, Is.True);
+            Assert.That(_viewModel.IsConflictBanner, Is.True);
+            Assert.That(_viewModel.HasError, Is.True);
+        });
+
+        _viewModel.RequestApprove(conflictRoom);
+        _viewModel.OpenRejectDialog(conflictRoom);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(_viewModel.IsApproveConfirmOpen, Is.False);
+            Assert.That(_viewModel.PendingApproveRoom, Is.Null);
+            Assert.That(_viewModel.IsRejectDialogOpen, Is.False);
+            Assert.That(_viewModel.PendingRejectRoom, Is.Null);
+        });
+
+        _viewModel.RequestApprove(otherRoom);
+        Assert.That(_viewModel.IsApproveConfirmOpen, Is.True);
+    }
+
+    [Test]
+    public async Task ResetIfSessionChanged_WhilePreviousSessionLoadIsPending_CancelsOldLoadAllowsNewLoadAndDisplaysNewSessionData()
+    {
+        _sessionState.SessionEpoch = 1;
+        var session1Tcs = new TaskCompletionSource<AdminModerationQueueResult>(TaskCreationOptions.RunContinuationsAsynchronously);
+        var session1Token = CancellationToken.None;
+        var session1Room = CreatePendingItem("room-session-1", "Tin phiên cũ");
+        var session2Room = CreatePendingItem("room-session-2", "Tin phiên mới");
+        var callCount = 0;
+
+        _mockService
+            .Setup(s => s.GetPendingRoomsAsync(null, 1, 20, "asc", It.IsAny<CancellationToken>()))
+            .Returns((string? _, int _, int _, string _, CancellationToken ct) =>
+            {
+                callCount++;
+                if (callCount == 1)
+                {
+                    session1Token = ct;
+                    return session1Tcs.Task;
+                }
+
+                return Task.FromResult(AdminModerationQueueResult.Success([session2Room], page: 1, pageSize: 20, totalCount: 1));
+            });
+
+        // Start load for session 1 via LoadCommand (mirrors AdminModerationPage.OnAppearing)
+        _viewModel.ResetIfSessionChanged();
+        var session1LoadTask = _viewModel.LoadCommand.ExecuteAsync(null);
+        Assert.That(_viewModel.IsLoading, Is.True);
+
+        // Session changes while session 1 load is still pending
+        _sessionState.SessionEpoch = 2;
+        _viewModel.ResetIfSessionChanged();
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(session1Token.IsCancellationRequested, Is.True);
+            Assert.That(_viewModel.IsLoading, Is.False);
+        });
+
+        // New session load runs immediately without being blocked by old IsLoading
+        await _viewModel.LoadCommand.ExecuteAsync(null);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(_viewModel.PendingRooms.Select(r => r.Id), Is.EqualTo(new[] { "room-session-2" }));
+            Assert.That(_viewModel.TotalPendingCount, Is.EqualTo(1));
+            Assert.That(_viewModel.IsLoading, Is.False);
+        });
+
+        // Old session 1 response arrives later -> must be ignored
+        session1Tcs.SetResult(AdminModerationQueueResult.Success([session1Room], page: 1, pageSize: 20, totalCount: 99));
+        await session1LoadTask;
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(_viewModel.PendingRooms.Select(r => r.Id), Is.EqualTo(new[] { "room-session-2" }));
+            Assert.That(_viewModel.TotalPendingCount, Is.EqualTo(1));
+            Assert.That(_viewModel.IsLoading, Is.False);
         });
     }
 

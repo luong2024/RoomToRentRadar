@@ -17,6 +17,9 @@ public partial class AdminModerationViewModel : ObservableObject, ISubmissionNav
     private readonly INavigationService? _navigationService;
     private readonly IAuthSessionState? _sessionState;
 
+    private readonly object _loadCtsLock = new();
+    private CancellationTokenSource? _loadCts;
+    private bool _hasLoadedCurrentFilterPage1;
     private long _loadVersion;
     private long _mutationVersion;
     private long? _loadedSessionEpoch;
@@ -90,6 +93,7 @@ public partial class AdminModerationViewModel : ObservableObject, ISubmissionNav
     [NotifyPropertyChangedFor(nameof(CanInteract))]
     [NotifyPropertyChangedFor(nameof(IsNotSubmittingDecision))]
     [NotifyPropertyChangedFor(nameof(CanConfirmReject))]
+    [NotifyPropertyChangedFor(nameof(CanModerateSelectedDetailRoom))]
     public partial bool IsSubmittingDecision { get; set; }
 
     [ObservableProperty]
@@ -163,6 +167,13 @@ public partial class AdminModerationViewModel : ObservableObject, ISubmissionNav
 
     public bool IsNotSubmittingDecision => !IsSubmittingDecision;
 
+    public bool HasSelectedDetailPreviewImages => SelectedDetailRoom?.HasImages ?? false;
+
+    public bool HasSelectedDetailLandlordEmail => SelectedDetailRoom?.HasLandlordEmail ?? false;
+
+    public bool CanModerateSelectedDetailRoom =>
+        IsNotSubmittingDecision && SelectedDetailRoom is { IsStaleOrLocked: false };
+
     public bool IsInitialLoading => IsLoading && PendingRooms.Count == 0;
 
     public bool HasPendingRooms => PendingRooms.Count > 0;
@@ -208,7 +219,13 @@ public partial class AdminModerationViewModel : ObservableObject, ISubmissionNav
             return;
         }
 
+        Interlocked.Increment(ref _loadVersion);
+        CancelActiveLoad();
         _loadedSessionEpoch = currentEpoch;
+        _hasLoadedCurrentFilterPage1 = false;
+        IsLoading = false;
+        IsRefreshing = false;
+        IsLoadingMore = false;
         PendingRooms.Clear();
         TotalPendingCount = 0;
         CurrentPage = 1;
@@ -219,6 +236,13 @@ public partial class AdminModerationViewModel : ObservableObject, ISubmissionNav
         DismissConfirmationBanner();
         CloseAllModals();
         NotifyCollectionMetricsChanged();
+    }
+
+    partial void OnSelectedDetailRoomChanged(PendingRoomModerationItem? value)
+    {
+        OnPropertyChanged(nameof(HasSelectedDetailPreviewImages));
+        OnPropertyChanged(nameof(HasSelectedDetailLandlordEmail));
+        OnPropertyChanged(nameof(CanModerateSelectedDetailRoom));
     }
 
     partial void OnRejectionReasonChanged(string value)
@@ -249,7 +273,7 @@ public partial class AdminModerationViewModel : ObservableObject, ISubmissionNav
         }
     }
 
-    [RelayCommand]
+    [RelayCommand(AllowConcurrentExecutions = true)]
     public async Task LoadAsync(CancellationToken cancellationToken = default)
     {
         await LoadPageAsync(
@@ -260,7 +284,7 @@ public partial class AdminModerationViewModel : ObservableObject, ISubmissionNav
             cancellationToken: cancellationToken);
     }
 
-    [RelayCommand]
+    [RelayCommand(AllowConcurrentExecutions = true)]
     public async Task RefreshAsync(CancellationToken cancellationToken = default)
     {
         if (IsSubmittingDecision)
@@ -280,7 +304,7 @@ public partial class AdminModerationViewModel : ObservableObject, ISubmissionNav
     [RelayCommand]
     public async Task LoadMoreAsync(CancellationToken cancellationToken = default)
     {
-        if (!HasMorePages || IsLoading || IsRefreshing || IsLoadingMore || IsSubmittingDecision || HasError)
+        if (!_hasLoadedCurrentFilterPage1 || !HasMorePages || IsLoading || IsRefreshing || IsLoadingMore || IsSubmittingDecision || HasError)
         {
             return;
         }
@@ -293,7 +317,7 @@ public partial class AdminModerationViewModel : ObservableObject, ISubmissionNav
             cancellationToken: cancellationToken);
     }
 
-    [RelayCommand]
+    [RelayCommand(AllowConcurrentExecutions = true)]
     public async Task SelectCampusAsync(ModerationCampusOption? option, CancellationToken cancellationToken = default)
     {
         if (IsSubmittingDecision)
@@ -303,7 +327,7 @@ public partial class AdminModerationViewModel : ObservableObject, ISubmissionNav
 
         var normalizedCampus = AdminModerationService.NormalizeCampusFilter(option?.CampusId);
         if (string.Equals(SelectedCampusId, normalizedCampus, StringComparison.OrdinalIgnoreCase) &&
-            HasCompletedInitialLoad && !HasError)
+            _hasLoadedCurrentFilterPage1 && !HasError)
         {
             return;
         }
@@ -312,7 +336,7 @@ public partial class AdminModerationViewModel : ObservableObject, ISubmissionNav
         await LoadPageAsync(1, append: false, isRefresh: false, clearConfirmationBanner: false, cancellationToken);
     }
 
-    [RelayCommand]
+    [RelayCommand(AllowConcurrentExecutions = true)]
     public async Task FilterByCampusAsync(string? campusId, CancellationToken cancellationToken = default)
     {
         if (IsSubmittingDecision)
@@ -325,7 +349,7 @@ public partial class AdminModerationViewModel : ObservableObject, ISubmissionNav
         await LoadPageAsync(1, append: false, isRefresh: false, clearConfirmationBanner: false, cancellationToken);
     }
 
-    [RelayCommand]
+    [RelayCommand(AllowConcurrentExecutions = true)]
     public async Task SelectSortOrderAsync(ModerationSortOption? option, CancellationToken cancellationToken = default)
     {
         if (option is null || IsSubmittingDecision)
@@ -336,7 +360,7 @@ public partial class AdminModerationViewModel : ObservableObject, ISubmissionNav
         await ChangeSortOrderAsync(option.SortOrder, cancellationToken);
     }
 
-    [RelayCommand]
+    [RelayCommand(AllowConcurrentExecutions = true)]
     public async Task ChangeSortOrderAsync(string? sortOrder, CancellationToken cancellationToken = default)
     {
         if (IsSubmittingDecision)
@@ -349,7 +373,7 @@ public partial class AdminModerationViewModel : ObservableObject, ISubmissionNav
             : "asc";
 
         if (string.Equals(SortOrder, normalizedSort, StringComparison.OrdinalIgnoreCase) &&
-            HasCompletedInitialLoad && !HasError)
+            _hasLoadedCurrentFilterPage1 && !HasError)
         {
             return;
         }
@@ -396,7 +420,7 @@ public partial class AdminModerationViewModel : ObservableObject, ISubmissionNav
     [RelayCommand]
     public void RequestApprove(PendingRoomModerationItem? room)
     {
-        if (room is null || IsSubmittingDecision)
+        if (room is null || IsSubmittingDecision || room.IsStaleOrLocked)
         {
             return;
         }
@@ -428,7 +452,7 @@ public partial class AdminModerationViewModel : ObservableObject, ISubmissionNav
     public async Task ConfirmApproveAsync(CancellationToken cancellationToken = default)
     {
         var room = PendingApproveRoom;
-        if (room is null)
+        if (room is null || room.IsStaleOrLocked)
         {
             return;
         }
@@ -436,6 +460,21 @@ public partial class AdminModerationViewModel : ObservableObject, ISubmissionNav
         if (Interlocked.CompareExchange(ref _decisionGate, 1, 0) != 0)
         {
             return;
+        }
+
+        var gateAcquired = true;
+        var shouldReloadQueue = false;
+
+        void ReleaseDecisionGateOnce()
+        {
+            if (!gateAcquired)
+            {
+                return;
+            }
+
+            gateAcquired = false;
+            IsSubmittingDecision = false;
+            Volatile.Write(ref _decisionGate, 0);
         }
 
         var sessionEpoch = _sessionState?.SessionEpoch;
@@ -455,6 +494,7 @@ public partial class AdminModerationViewModel : ObservableObject, ISubmissionNav
             {
                 Interlocked.Increment(ref _mutationVersion);
                 RemoveRoomFromQueue(room.Id);
+                _hasLoadedCurrentFilterPage1 = false;
                 CloseAllModals();
 
                 var approvedTitle = !string.IsNullOrWhiteSpace(result.Decision?.Title)
@@ -465,30 +505,25 @@ public partial class AdminModerationViewModel : ObservableObject, ISubmissionNav
                     ModerationBannerVariant.Approved,
                     "Đã duyệt / Công khai",
                     $"Đã phê duyệt tin đăng \"{approvedTitle}\" — Trạng thái: Đã duyệt / Công khai.");
-                return;
-            }
 
-            if (result.RequiresQueueRefresh)
+                shouldReloadQueue = true;
+            }
+            else if (result.RequiresQueueRefresh)
             {
+                Interlocked.Increment(ref _mutationVersion);
+                HandleStaleOrMissingRoom(room, result.ErrorKind);
                 CloseAllModals();
                 ShowConfirmationBanner(
                     ModerationBannerVariant.ConflictWarning,
                     "Trạng thái tin đăng đã thay đổi",
                     result.ErrorMessage ?? "Tin đăng đã được xử lý trước đó. Đang làm mới danh sách chờ duyệt.");
 
-                Volatile.Write(ref _decisionGate, 0);
-                IsSubmittingDecision = false;
-
-                await LoadPageAsync(
-                    page: 1,
-                    append: false,
-                    isRefresh: false,
-                    clearConfirmationBanner: false,
-                    cancellationToken: cancellationToken);
-                return;
+                shouldReloadQueue = true;
             }
-
-            DecisionErrorMessage = result.ErrorMessage ?? "Không thể phê duyệt tin đăng. Vui lòng thử lại.";
+            else
+            {
+                DecisionErrorMessage = result.ErrorMessage ?? "Không thể phê duyệt tin đăng. Vui lòng thử lại.";
+            }
         }
         catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
         {
@@ -503,15 +538,24 @@ public partial class AdminModerationViewModel : ObservableObject, ISubmissionNav
         }
         finally
         {
-            Volatile.Write(ref _decisionGate, 0);
-            IsSubmittingDecision = false;
+            ReleaseDecisionGateOnce();
+        }
+
+        if (shouldReloadQueue && sessionEpoch == _sessionState?.SessionEpoch)
+        {
+            await LoadPageAsync(
+                page: 1,
+                append: false,
+                isRefresh: false,
+                clearConfirmationBanner: false,
+                cancellationToken: cancellationToken);
         }
     }
 
     [RelayCommand]
     public void OpenRejectDialog(PendingRoomModerationItem? room)
     {
-        if (room is null || IsSubmittingDecision)
+        if (room is null || IsSubmittingDecision || room.IsStaleOrLocked)
         {
             return;
         }
@@ -562,7 +606,7 @@ public partial class AdminModerationViewModel : ObservableObject, ISubmissionNav
     public async Task ConfirmRejectAsync(CancellationToken cancellationToken = default)
     {
         var room = PendingRejectRoom;
-        if (room is null)
+        if (room is null || room.IsStaleOrLocked)
         {
             return;
         }
@@ -577,6 +621,21 @@ public partial class AdminModerationViewModel : ObservableObject, ISubmissionNav
         if (Interlocked.CompareExchange(ref _decisionGate, 1, 0) != 0)
         {
             return;
+        }
+
+        var gateAcquired = true;
+        var shouldReloadQueue = false;
+
+        void ReleaseDecisionGateOnce()
+        {
+            if (!gateAcquired)
+            {
+                return;
+            }
+
+            gateAcquired = false;
+            IsSubmittingDecision = false;
+            Volatile.Write(ref _decisionGate, 0);
         }
 
         var sessionEpoch = _sessionState?.SessionEpoch;
@@ -598,6 +657,7 @@ public partial class AdminModerationViewModel : ObservableObject, ISubmissionNav
             {
                 Interlocked.Increment(ref _mutationVersion);
                 RemoveRoomFromQueue(room.Id);
+                _hasLoadedCurrentFilterPage1 = false;
                 CloseAllModals();
 
                 var rejectedTitle = !string.IsNullOrWhiteSpace(result.Decision?.Title)
@@ -611,30 +671,22 @@ public partial class AdminModerationViewModel : ObservableObject, ISubmissionNav
                     ModerationBannerVariant.Rejected,
                     "Đã từ chối tin đăng",
                     $"Đã từ chối tin đăng \"{rejectedTitle}\". Lý do: {effectiveReason}");
-                return;
-            }
 
-            if (result.RequiresQueueRefresh)
+                shouldReloadQueue = true;
+            }
+            else if (result.RequiresQueueRefresh)
             {
+                Interlocked.Increment(ref _mutationVersion);
+                HandleStaleOrMissingRoom(room, result.ErrorKind);
                 CloseAllModals();
                 ShowConfirmationBanner(
                     ModerationBannerVariant.ConflictWarning,
                     "Trạng thái tin đăng đã thay đổi",
                     result.ErrorMessage ?? "Tin đăng đã được xử lý trước đó. Đang làm mới danh sách chờ duyệt.");
 
-                Volatile.Write(ref _decisionGate, 0);
-                IsSubmittingDecision = false;
-
-                await LoadPageAsync(
-                    page: 1,
-                    append: false,
-                    isRefresh: false,
-                    clearConfirmationBanner: false,
-                    cancellationToken: cancellationToken);
-                return;
+                shouldReloadQueue = true;
             }
-
-            if (result.ErrorKind == AdminModerationErrorKind.Validation)
+            else if (result.ErrorKind == AdminModerationErrorKind.Validation)
             {
                 RejectionValidationError = result.ErrorMessage;
             }
@@ -656,8 +708,17 @@ public partial class AdminModerationViewModel : ObservableObject, ISubmissionNav
         }
         finally
         {
-            Volatile.Write(ref _decisionGate, 0);
-            IsSubmittingDecision = false;
+            ReleaseDecisionGateOnce();
+        }
+
+        if (shouldReloadQueue && sessionEpoch == _sessionState?.SessionEpoch)
+        {
+            await LoadPageAsync(
+                page: 1,
+                append: false,
+                isRefresh: false,
+                clearConfirmationBanner: false,
+                cancellationToken: cancellationToken);
         }
     }
 
@@ -688,14 +749,11 @@ public partial class AdminModerationViewModel : ObservableObject, ISubmissionNav
             return;
         }
 
-        if (!append && IsLoading && !isRefresh)
-        {
-            return;
-        }
-
         var loadVersion = Interlocked.Increment(ref _loadVersion);
         var mutationVersion = Interlocked.Read(ref _mutationVersion);
         var sessionEpoch = _sessionState?.SessionEpoch;
+        _loadedSessionEpoch = sessionEpoch;
+        var requestCts = ReplaceLoadCts(cancellationToken);
 
         if (clearConfirmationBanner)
         {
@@ -708,6 +766,8 @@ public partial class AdminModerationViewModel : ObservableObject, ISubmissionNav
         }
         else
         {
+            _hasLoadedCurrentFilterPage1 = false;
+            IsLoadingMore = false;
             HasError = false;
             ErrorMessage = null;
             IsLoading = true;
@@ -720,9 +780,9 @@ public partial class AdminModerationViewModel : ObservableObject, ISubmissionNav
                 page,
                 PageSize,
                 SortOrder,
-                cancellationToken);
+                requestCts.Token);
 
-            if (loadVersion != _loadVersion ||
+            if (loadVersion != Interlocked.Read(ref _loadVersion) ||
                 mutationVersion != Interlocked.Read(ref _mutationVersion) ||
                 sessionEpoch != _sessionState?.SessionEpoch)
             {
@@ -731,10 +791,10 @@ public partial class AdminModerationViewModel : ObservableObject, ISubmissionNav
 
             _loadedSessionEpoch = sessionEpoch;
 
-            if (!result.IsSuccess)
+            if (result is null || !result.IsSuccess)
             {
                 HasError = true;
-                ErrorMessage = result.ErrorMessage ?? "Không thể tải danh sách tin chờ duyệt.";
+                ErrorMessage = result?.ErrorMessage ?? "Không thể tải danh sách tin chờ duyệt.";
                 HasCompletedInitialLoad = true;
                 return;
             }
@@ -759,15 +819,23 @@ public partial class AdminModerationViewModel : ObservableObject, ISubmissionNav
             TotalPendingCount = result.TotalCount;
             HasMorePages = result.HasMorePages && PendingRooms.Count < result.TotalCount;
             HasCompletedInitialLoad = true;
+            if (!append)
+            {
+                _hasLoadedCurrentFilterPage1 = true;
+            }
             NotifyCollectionMetricsChanged();
         }
         catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
         {
             throw;
         }
+        catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
+        {
+            // Superseded by a newer load request or session reset.
+        }
         catch (Exception)
         {
-            if (loadVersion == _loadVersion &&
+            if (loadVersion == Interlocked.Read(ref _loadVersion) &&
                 mutationVersion == Interlocked.Read(ref _mutationVersion) &&
                 sessionEpoch == _sessionState?.SessionEpoch)
             {
@@ -778,7 +846,9 @@ public partial class AdminModerationViewModel : ObservableObject, ISubmissionNav
         }
         finally
         {
-            if (loadVersion == _loadVersion)
+            ReleaseLoadCts(requestCts);
+
+            if (loadVersion == Interlocked.Read(ref _loadVersion))
             {
                 IsLoading = false;
                 IsRefreshing = false;
@@ -868,9 +938,35 @@ public partial class AdminModerationViewModel : ObservableObject, ISubmissionNav
         DecisionErrorMessage = null;
     }
 
+    private void HandleStaleOrMissingRoom(PendingRoomModerationItem room, AdminModerationErrorKind errorKind)
+    {
+        if (errorKind == AdminModerationErrorKind.NotFound)
+        {
+            RemoveRoomFromQueue(room.Id);
+            _hasLoadedCurrentFilterPage1 = false;
+            return;
+        }
+
+        if (errorKind == AdminModerationErrorKind.Conflict)
+        {
+            room.IsStaleOrLocked = true;
+            foreach (var item in PendingRooms)
+            {
+                if (string.Equals(item.Id, room.Id, StringComparison.Ordinal))
+                {
+                    item.IsStaleOrLocked = true;
+                }
+            }
+
+            OnPropertyChanged(nameof(CanModerateSelectedDetailRoom));
+        }
+    }
+
     private void ApplyCampusSelection(string? normalizedCampus)
     {
         SelectedCampusId = normalizedCampus;
+        _hasLoadedCurrentFilterPage1 = false;
+        HasMorePages = false;
         foreach (var item in CampusOptions)
         {
             item.IsSelected = string.Equals(item.CampusId, normalizedCampus, StringComparison.OrdinalIgnoreCase);
@@ -880,9 +976,67 @@ public partial class AdminModerationViewModel : ObservableObject, ISubmissionNav
     private void ApplySortSelection(string normalizedSort)
     {
         SortOrder = normalizedSort;
+        _hasLoadedCurrentFilterPage1 = false;
+        HasMorePages = false;
         foreach (var item in SortOptions)
         {
             item.IsSelected = string.Equals(item.SortOrder, normalizedSort, StringComparison.OrdinalIgnoreCase);
+        }
+    }
+
+    private CancellationTokenSource ReplaceLoadCts(CancellationToken externalToken)
+    {
+        var nextCts = CancellationTokenSource.CreateLinkedTokenSource(externalToken);
+        CancellationTokenSource? previousCts;
+        lock (_loadCtsLock)
+        {
+            previousCts = _loadCts;
+            _loadCts = nextCts;
+        }
+
+        CancelSafely(previousCts);
+        return nextCts;
+    }
+
+    private void CancelActiveLoad()
+    {
+        CancellationTokenSource? activeCts;
+        lock (_loadCtsLock)
+        {
+            activeCts = _loadCts;
+            _loadCts = null;
+        }
+
+        CancelSafely(activeCts);
+    }
+
+    private void ReleaseLoadCts(CancellationTokenSource requestCts)
+    {
+        lock (_loadCtsLock)
+        {
+            if (ReferenceEquals(_loadCts, requestCts))
+            {
+                _loadCts = null;
+            }
+        }
+
+        requestCts.Dispose();
+    }
+
+    private static void CancelSafely(CancellationTokenSource? cts)
+    {
+        if (cts is null)
+        {
+            return;
+        }
+
+        try
+        {
+            cts.Cancel();
+        }
+        catch (ObjectDisposedException)
+        {
+            // Already disposed by completing request.
         }
     }
 

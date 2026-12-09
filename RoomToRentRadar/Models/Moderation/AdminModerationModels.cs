@@ -1,3 +1,4 @@
+using System.ComponentModel;
 using System.Text.Json;
 using System.Text.Json.Serialization;
 using CommunityToolkit.Mvvm.ComponentModel;
@@ -79,8 +80,32 @@ public sealed record PendingRoomModerationItem(
     [property: JsonPropertyName("status")] string Status,
     [property: JsonPropertyName("moderationStatus")] RoomModerationStatus ModerationStatus,
     [property: JsonPropertyName("createdAt")] DateTimeOffset CreatedAt,
-    [property: JsonPropertyName("lastUpdatedAt")] DateTimeOffset? LastUpdatedAt)
+    [property: JsonPropertyName("lastUpdatedAt")] DateTimeOffset? LastUpdatedAt) : INotifyPropertyChanged
 {
+    private bool _isStaleOrLocked;
+
+    public event PropertyChangedEventHandler? PropertyChanged;
+
+    [JsonIgnore]
+    public bool IsStaleOrLocked
+    {
+        get => _isStaleOrLocked;
+        set
+        {
+            if (_isStaleOrLocked == value)
+            {
+                return;
+            }
+
+            _isStaleOrLocked = value;
+            PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(IsStaleOrLocked)));
+            PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(CanModerate)));
+        }
+    }
+
+    [JsonIgnore]
+    public bool CanModerate => !_isStaleOrLocked;
+
     [JsonIgnore]
     public Guid? RoomGuid => Guid.TryParse(Id, out var parsed) ? parsed : null;
 
