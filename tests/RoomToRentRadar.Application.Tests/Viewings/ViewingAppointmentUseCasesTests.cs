@@ -83,6 +83,24 @@ public class ViewingAppointmentUseCasesTests
         public Task<ViewingAppointment> ConfirmAtomicallyAsync(ViewingAppointment appointment, CancellationToken cancellationToken = default) =>
             UpdateAsync(appointment, cancellationToken);
 
+        public Task<int> ReassignPendingLandlordForRoomAsync(
+            string roomId,
+            Guid newLandlordId,
+            CancellationToken cancellationToken = default)
+        {
+            var count = 0;
+            foreach (var item in _items.Values.Where(a =>
+                         string.Equals(a.RoomId, roomId, StringComparison.OrdinalIgnoreCase) &&
+                         a.Status == ViewingAppointmentStatus.Pending &&
+                         a.LandlordId != newLandlordId))
+            {
+                item.SyncLandlordOwner(newLandlordId);
+                count++;
+            }
+
+            return Task.FromResult(count);
+        }
+
         private PagedResult<ViewingAppointment> QueryPaged(Func<ViewingAppointment, bool> predicate, int page, int pageSize)
         {
             var filtered = _items.Values

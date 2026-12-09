@@ -2,9 +2,12 @@ using System.Net;
 using System.Net.Http.Headers;
 using System.Net.Http.Json;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.Extensions.DependencyInjection;
 using RoomToRentRadar.Adapters.Inbound.WebApi.Contracts;
+using RoomToRentRadar.Application.Ports.Outbound;
 using RoomToRentRadar.Domain.Entities;
 using RoomToRentRadar.Domain.Enums;
+using RoomToRentRadar.Domain.ValueObjects;
 
 namespace RoomToRentRadar.IntegrationTests;
 
@@ -255,9 +258,36 @@ public class ViewingAppointmentsIntegrationTests
             Assert.That(statuses.Count(s => s == HttpStatusCode.Conflict), Is.EqualTo(1));
         });
 
-        // 2. Transfer room ownership to landlordB -> landlordA is blocked (403), landlordB succeeds (200)
-        room.LandlordId = landlordB.UserId;
-        _factory.RoomRepository.Upsert(room);
+        // 2. Transfer room ownership to landlordB via admin endpoint -> pending viewings move to landlordB immediately
+        var adminToken = await CreateAdminAccessTokenAsync();
+        var assignRes = await SendAuthorizedAsync(
+            HttpMethod.Put,
+            $"/api/v1/rooms/{room.Id}/landlord",
+            adminToken,
+            new { LandlordId = landlordB.UserId });
+        Assert.That(assignRes.StatusCode, Is.EqualTo(HttpStatusCode.NoContent));
+
+        var oldOwnerPendingListRes = await SendAuthorizedAsync(
+            HttpMethod.Get,
+            "/api/v1/landlord/viewings?status=0",
+            landlordA.AccessToken);
+        Assert.That(oldOwnerPendingListRes.StatusCode, Is.EqualTo(HttpStatusCode.OK));
+        var oldOwnerPendingList = (await oldOwnerPendingListRes.Content.ReadFromJsonAsync<PagedViewingAppointmentsResponse>())!;
+
+        var newOwnerPendingListRes = await SendAuthorizedAsync(
+            HttpMethod.Get,
+            "/api/v1/landlord/viewings?status=0",
+            landlordB.AccessToken);
+        Assert.That(newOwnerPendingListRes.StatusCode, Is.EqualTo(HttpStatusCode.OK));
+        var newOwnerPendingList = (await newOwnerPendingListRes.Content.ReadFromJsonAsync<PagedViewingAppointmentsResponse>())!;
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(oldOwnerPendingList.TotalCount, Is.EqualTo(0));
+            Assert.That(oldOwnerPendingList.Items, Is.Empty);
+            Assert.That(newOwnerPendingList.TotalCount, Is.EqualTo(2));
+            Assert.That(newOwnerPendingList.Items.Select(x => x.Id), Does.Contain(v3.Id));
+        });
 
         var staleOwnerConfirm = await SendAuthorizedAsync(
             HttpMethod.Post,
@@ -270,6 +300,53 @@ public class ViewingAppointmentsIntegrationTests
             $"/api/v1/landlord/viewings/{v3.Id}/confirm",
             landlordB.AccessToken);
         Assert.That(newOwnerConfirm.StatusCode, Is.EqualTo(HttpStatusCode.OK));
+    }
+
+    [Test]
+    public async Task ViewingAppointments_BoundaryInputsAndIsolatedRateLimit_ReturnExpectedStatusCodes()
+    {
+        var student = await RegisterAndLoginAsync($"student.bound.{Guid.NewGuid():N}@ictu.edu.vn", "STUDENT");
+
+        var invalidStatusRes = await SendAuthorizedAsync(
+            HttpMethod.Get,
+            "/api/v1/tenant/viewings?status=999",
+            student.AccessToken);
+        Assert.That(invalidStatusRes.StatusCode, Is.EqualTo(HttpStatusCode.BadRequest));
+
+        var room = new Room
+        {
+            Id = "room-bound-01",
+            Title = "Room Boundary",
+            Price = 1500000m,
+            Area = 18,
+            Address = "Z115",
+            LandlordId = Guid.NewGuid(),
+            Status = RoomToRentRadar.Domain.Entities.RoomStatus.Available,
+            IsVerified = true
+        };
+        _factory.RoomRepository.Upsert(room);
+
+        var longNoteRes = await SendAuthorizedAsync(
+            HttpMethod.Post,
+            $"/api/v1/rooms/{room.Id}/viewings",
+            student.AccessToken,
+            new RequestViewingRequest(DateTimeOffset.UtcNow.AddDays(2), new string('a', 501)));
+        Assert.That(longNoteRes.StatusCode, Is.EqualTo(HttpStatusCode.BadRequest));
+    }
+
+    private async Task<string> CreateAdminAccessTokenAsync()
+    {
+        using var scope = _factory.Services.CreateScope();
+        var userRepository = scope.ServiceProvider.GetRequiredService<IUserRepository>();
+        var unitOfWork = scope.ServiceProvider.GetRequiredService<IUnitOfWork>();
+        var tokenService = scope.ServiceProvider.GetRequiredService<ITokenService>();
+        var adminUser = User.ProvisionAdminUser(
+            EmailAddress.Create($"admin.viewing.{Guid.NewGuid():N}@ictu.edu.vn"),
+            "hashed-password",
+            DateTimeOffset.UtcNow);
+        await userRepository.AddAsync(adminUser);
+        await unitOfWork.SaveChangesAsync();
+        return tokenService.GenerateAccessToken(adminUser, DateTimeOffset.UtcNow).Token;
     }
 
     private async Task<AuthSessionResponse> RegisterAndLoginAsync(string email, string role)

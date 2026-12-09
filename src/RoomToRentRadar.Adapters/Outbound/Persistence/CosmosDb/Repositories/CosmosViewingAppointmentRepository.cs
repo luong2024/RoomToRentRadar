@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Net;
 using Microsoft.Azure.Cosmos;
 using Newtonsoft.Json.Linq;
@@ -17,10 +18,14 @@ public sealed class CosmosViewingAppointmentRepository : IViewingAppointmentRepo
         "(c.documentType = @appointmentDocType OR NOT IS_DEFINED(c.documentType))";
 
     private readonly IViewingAppointmentsContainerProvider _containerProvider;
+    private readonly TimeProvider _timeProvider;
 
-    public CosmosViewingAppointmentRepository(IViewingAppointmentsContainerProvider containerProvider)
+    public CosmosViewingAppointmentRepository(
+        IViewingAppointmentsContainerProvider containerProvider,
+        TimeProvider timeProvider)
     {
         _containerProvider = containerProvider ?? throw new ArgumentNullException(nameof(containerProvider));
+        _timeProvider = timeProvider ?? throw new ArgumentNullException(nameof(timeProvider));
     }
 
     public async Task<ViewingAppointment?> GetByIdAsync(
@@ -184,64 +189,178 @@ public sealed class CosmosViewingAppointmentRepository : IViewingAppointmentRepo
     {
         ArgumentNullException.ThrowIfNull(appointment);
 
+        const int maxAttempts = 3;
         var coordinatorId = ViewingAppointmentDocument.BuildRoomCoordinatorId(appointment.RoomId);
-        var coordinator = await _containerProvider.ViewingAppointments.ReadItemAsync(
-            coordinatorId,
-            appointment.RoomId,
-            cancellationToken);
 
-        // Re-check overlapping confirmed viewings after reading the coordinator ETag so any concurrent
-        // confirmation that committed before us is visible or causes a 412 batch conflict below.
-        var confirmedInRange = await GetConfirmedForRoomInRangeAsync(
-            appointment.RoomId,
-            appointment.ScheduledStartUtc,
-            appointment.ScheduledEndUtc,
-            cancellationToken);
-
-        if (confirmedInRange.Any(existing => appointment.OverlapsConfirmedSlot(existing)))
+        for (var attempt = 1; attempt <= maxAttempts; attempt++)
         {
-            throw new ViewingSlotConflictException(
-                "This time slot overlaps an existing confirmed viewing for this room.");
-        }
-
-        var appointmentDoc = ViewingAppointmentDocument.FromDomain(appointment);
-        var coordinatorDoc = ViewingAppointmentDocument.CreateRoomCoordinator(
-            appointment.RoomId,
-            appointment.UpdatedAtUtc,
-            coordinator?.ETag);
-
-        var operations = new List<CosmosBatchOperation<ViewingAppointmentDocument>>
-        {
-            CosmosBatchOperation<ViewingAppointmentDocument>.Replace(
-                appointmentDoc.Id,
-                appointmentDoc,
-                appointment.ConcurrencyToken),
-            coordinator is null
-                ? CosmosBatchOperation<ViewingAppointmentDocument>.Create(coordinatorDoc.Id, coordinatorDoc)
-                : CosmosBatchOperation<ViewingAppointmentDocument>.Replace(coordinatorDoc.Id, coordinatorDoc, coordinator.ETag)
-        };
-
-        try
-        {
-            await _containerProvider.ViewingAppointments.ExecuteTransactionalBatchAsync(
+            var coordinator = await _containerProvider.ViewingAppointments.ReadItemAsync(
+                coordinatorId,
                 appointment.RoomId,
-                operations,
                 cancellationToken);
 
-            var persisted = await _containerProvider.ViewingAppointments.ReadItemAsync(
-                appointmentDoc.Id,
-                appointmentDoc.RoomId,
+            // Re-check overlapping confirmed viewings after reading the coordinator ETag so any concurrent
+            // confirmation that committed before us is visible or causes a 412 batch conflict below.
+            var confirmedInRange = await GetConfirmedForRoomInRangeAsync(
+                appointment.RoomId,
+                appointment.ScheduledStartUtc,
+                appointment.ScheduledEndUtc,
                 cancellationToken);
 
-            var eTag = persisted?.ETag ?? appointmentDoc.ETag;
-            appointment.SetConcurrencyToken(eTag);
-            return persisted?.ToDomain() ?? appointment;
+            if (confirmedInRange.Any(existing => appointment.OverlapsConfirmedSlot(existing)))
+            {
+                throw new ViewingSlotConflictException(
+                    "This time slot overlaps an existing confirmed viewing for this room.");
+            }
+
+            var appointmentDoc = ViewingAppointmentDocument.FromDomain(appointment);
+            var coordinatorDoc = ViewingAppointmentDocument.CreateRoomCoordinator(
+                appointment.RoomId,
+                appointment.UpdatedAtUtc,
+                coordinator?.ETag);
+
+            var operations = new List<CosmosBatchOperation<ViewingAppointmentDocument>>
+            {
+                CosmosBatchOperation<ViewingAppointmentDocument>.Replace(
+                    appointmentDoc.Id,
+                    appointmentDoc,
+                    appointment.ConcurrencyToken),
+                coordinator is null
+                    ? CosmosBatchOperation<ViewingAppointmentDocument>.Create(coordinatorDoc.Id, coordinatorDoc)
+                    : CosmosBatchOperation<ViewingAppointmentDocument>.Replace(coordinatorDoc.Id, coordinatorDoc, coordinator.ETag)
+            };
+
+            try
+            {
+                await _containerProvider.ViewingAppointments.ExecuteTransactionalBatchAsync(
+                    appointment.RoomId,
+                    operations,
+                    cancellationToken);
+
+                var persisted = await _containerProvider.ViewingAppointments.ReadItemAsync(
+                    appointmentDoc.Id,
+                    appointmentDoc.RoomId,
+                    cancellationToken);
+
+                var eTag = persisted?.ETag ?? appointmentDoc.ETag;
+                appointment.SetConcurrencyToken(eTag);
+                return persisted?.ToDomain() ?? appointment;
+            }
+            catch (CosmosException ex) when (ex.StatusCode is HttpStatusCode.PreconditionFailed or HttpStatusCode.Conflict)
+            {
+                var latestAppointmentDoc = await _containerProvider.ViewingAppointments.ReadItemAsync(
+                    appointment.Id,
+                    appointment.RoomId,
+                    cancellationToken);
+
+                if (latestAppointmentDoc is null ||
+                    !string.Equals(latestAppointmentDoc.ETag, appointment.ConcurrencyToken, StringComparison.Ordinal))
+                {
+                    throw new ViewingSlotConflictException(
+                        "The viewing appointment was modified concurrently. Please refresh and try again.");
+                }
+
+                if (attempt == maxAttempts)
+                {
+                    throw new ViewingSlotConflictException(
+                        "This time slot was modified concurrently or overlaps an existing confirmed viewing. Please refresh and try again.");
+                }
+            }
         }
-        catch (CosmosException ex) when (ex.StatusCode is HttpStatusCode.PreconditionFailed or HttpStatusCode.Conflict)
+
+        throw new ViewingSlotConflictException(
+            "This time slot was modified concurrently or overlaps an existing confirmed viewing. Please refresh and try again.");
+    }
+
+    public async Task<int> ReassignPendingLandlordForRoomAsync(
+        string roomId,
+        Guid newLandlordId,
+        CancellationToken cancellationToken = default)
+    {
+        if (string.IsNullOrWhiteSpace(roomId) || newLandlordId == Guid.Empty)
         {
-            throw new ViewingSlotConflictException(
-                "This time slot was modified concurrently or overlaps an existing confirmed viewing. Please refresh and try again.");
+            return 0;
         }
+
+        var normalizedRoomId = roomId.Trim();
+        var pendingStatus = (int)ViewingAppointmentStatus.Pending;
+
+        var queryDefinition = new QueryDefinition(
+            $"SELECT * FROM c WHERE c.roomId = @roomId AND {AppointmentTypeFilterSql} AND c.status = @pendingStatus")
+            .WithParameter("@roomId", normalizedRoomId)
+            .WithParameter("@appointmentDocType", ViewingAppointmentDocument.AppointmentDocumentType)
+            .WithParameter("@pendingStatus", pendingStatus);
+
+        var query = new CosmosReadQuery<ViewingAppointmentDocument>(
+            queryDefinition,
+            docs => docs
+                .Where(d =>
+                    IsAppointmentDocument(d) &&
+                    string.Equals(d.Value<string>("roomId"), normalizedRoomId, StringComparison.OrdinalIgnoreCase) &&
+                    d.Value<int?>("status") == pendingStatus)
+                .ToList(),
+            partitionKey: normalizedRoomId);
+
+        var pendingDocs = await _containerProvider.ViewingAppointments.QueryAsync(query, cancellationToken);
+        var updatedCount = 0;
+
+        foreach (var initialDoc in pendingDocs)
+        {
+            if (await TryReassignPendingDocAsync(initialDoc, normalizedRoomId, newLandlordId, cancellationToken))
+            {
+                updatedCount++;
+            }
+        }
+
+        return updatedCount;
+    }
+
+    private async Task<bool> TryReassignPendingDocAsync(
+        ViewingAppointmentDocument initialDoc,
+        string normalizedRoomId,
+        Guid newLandlordId,
+        CancellationToken cancellationToken)
+    {
+        const int maxAttempts = 3;
+        var current = initialDoc;
+
+        for (var attempt = 1; attempt <= maxAttempts; attempt++)
+        {
+            if (current.Status != (int)ViewingAppointmentStatus.Pending || current.LandlordId == newLandlordId)
+            {
+                return false;
+            }
+
+            current.LandlordId = newLandlordId;
+            current.UpdatedAtUtc = _timeProvider.GetUtcNow();
+
+            try
+            {
+                await _containerProvider.ViewingAppointments.ReplaceItemAsync(
+                    current,
+                    current.Id,
+                    normalizedRoomId,
+                    ifMatchEtag: current.ETag,
+                    cancellationToken: cancellationToken);
+                return true;
+            }
+            catch (CosmosException ex) when (ex.StatusCode is HttpStatusCode.PreconditionFailed or HttpStatusCode.Conflict)
+            {
+                var latest = await _containerProvider.ViewingAppointments.ReadItemAsync(
+                    current.Id,
+                    normalizedRoomId,
+                    cancellationToken);
+
+                if (latest is null)
+                {
+                    return false;
+                }
+
+                current = latest;
+            }
+        }
+
+        return false;
     }
 
     private async Task<PagedResult<ViewingAppointment>> QueryPagedByActorAsync(
@@ -354,7 +473,11 @@ public sealed class CosmosViewingAppointmentRepository : IViewingAppointmentRepo
             return token.ToObject<DateTimeOffset>();
         }
 
-        return DateTimeOffset.TryParse(token.ToString(), out var parsed)
+        return DateTimeOffset.TryParse(
+            token.ToString(),
+            CultureInfo.InvariantCulture,
+            DateTimeStyles.RoundtripKind,
+            out var parsed)
             ? parsed.ToUniversalTime()
             : null;
     }

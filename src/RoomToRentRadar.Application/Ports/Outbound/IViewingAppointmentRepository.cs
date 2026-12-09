@@ -36,4 +36,9 @@ public interface IViewingAppointmentRepository
     Task<ViewingAppointment> UpdateAsync(ViewingAppointment appointment, CancellationToken cancellationToken = default);
 
     Task<ViewingAppointment> ConfirmAtomicallyAsync(ViewingAppointment appointment, CancellationToken cancellationToken = default);
+
+    Task<int> ReassignPendingLandlordForRoomAsync(
+        string roomId,
+        Guid newLandlordId,
+        CancellationToken cancellationToken = default);
 }

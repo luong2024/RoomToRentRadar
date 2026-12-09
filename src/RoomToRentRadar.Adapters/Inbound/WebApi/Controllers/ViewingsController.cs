@@ -2,8 +2,10 @@ using System.Security.Claims;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.RateLimiting;
 using RoomToRentRadar.Adapters.Inbound.WebApi.Authorization;
 using RoomToRentRadar.Adapters.Inbound.WebApi.Contracts;
+using RoomToRentRadar.Adapters.Inbound.WebApi.RateLimiting;
 using RoomToRentRadar.Application.DTOs;
 using RoomToRentRadar.Application.Exceptions;
 using RoomToRentRadar.Application.Ports.Inbound;
@@ -12,6 +14,7 @@ using RoomToRentRadar.Domain.Enums;
 namespace RoomToRentRadar.Adapters.Inbound.WebApi.Controllers;
 
 [ApiController]
+[EnableRateLimiting(RateLimitingPolicies.ViewingAppointments)]
 [Produces("application/json")]
 public sealed class ViewingsController : ControllerBase
 {

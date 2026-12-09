@@ -512,24 +512,83 @@ public sealed class CosmosDbContext : ICosmosDbContext, IViewingAppointmentsCont
     {
         var indexingPolicy = properties.IndexingPolicy ?? new IndexingPolicy();
         properties.IndexingPolicy = indexingPolicy;
+        var modified = false;
 
-        if (HasCompositeIndex(
+        if (!HasCompositeIndex(
                 indexingPolicy,
                 "/scheduledStartUtc",
                 CompositePathSortOrder.Descending,
                 "/id",
                 CompositePathSortOrder.Ascending))
         {
-            return;
+            indexingPolicy.CompositeIndexes.Add(new Collection<CompositePath>
+            {
+                new() { Path = "/scheduledStartUtc", Order = CompositePathSortOrder.Descending },
+                new() { Path = "/id", Order = CompositePathSortOrder.Ascending }
+            });
+            modified = true;
         }
 
-        indexingPolicy.CompositeIndexes.Add(new Collection<CompositePath>
+        if (!HasCompositeIndexPaths(
+                indexingPolicy,
+                ("/tenantId", CompositePathSortOrder.Ascending),
+                ("/scheduledStartUtc", CompositePathSortOrder.Descending),
+                ("/id", CompositePathSortOrder.Ascending)))
         {
-            new() { Path = "/scheduledStartUtc", Order = CompositePathSortOrder.Descending },
-            new() { Path = "/id", Order = CompositePathSortOrder.Ascending }
-        });
+            indexingPolicy.CompositeIndexes.Add(new Collection<CompositePath>
+            {
+                new() { Path = "/tenantId", Order = CompositePathSortOrder.Ascending },
+                new() { Path = "/scheduledStartUtc", Order = CompositePathSortOrder.Descending },
+                new() { Path = "/id", Order = CompositePathSortOrder.Ascending }
+            });
+            modified = true;
+        }
 
-        await container.ReplaceContainerAsync(properties, cancellationToken: cancellationToken);
+        if (!HasCompositeIndexPaths(
+                indexingPolicy,
+                ("/landlordId", CompositePathSortOrder.Ascending),
+                ("/scheduledStartUtc", CompositePathSortOrder.Descending),
+                ("/id", CompositePathSortOrder.Ascending)))
+        {
+            indexingPolicy.CompositeIndexes.Add(new Collection<CompositePath>
+            {
+                new() { Path = "/landlordId", Order = CompositePathSortOrder.Ascending },
+                new() { Path = "/scheduledStartUtc", Order = CompositePathSortOrder.Descending },
+                new() { Path = "/id", Order = CompositePathSortOrder.Ascending }
+            });
+            modified = true;
+        }
+
+        if (!HasCompositeIndexPaths(
+                indexingPolicy,
+                ("/roomId", CompositePathSortOrder.Ascending),
+                ("/status", CompositePathSortOrder.Ascending),
+                ("/scheduledStartUtc", CompositePathSortOrder.Ascending)))
+        {
+            indexingPolicy.CompositeIndexes.Add(new Collection<CompositePath>
+            {
+                new() { Path = "/roomId", Order = CompositePathSortOrder.Ascending },
+                new() { Path = "/status", Order = CompositePathSortOrder.Ascending },
+                new() { Path = "/scheduledStartUtc", Order = CompositePathSortOrder.Ascending }
+            });
+            modified = true;
+        }
+
+        if (modified)
+        {
+            await container.ReplaceContainerAsync(properties, cancellationToken: cancellationToken);
+        }
+    }
+
+    private static bool HasCompositeIndexPaths(
+        IndexingPolicy indexingPolicy,
+        params (string Path, CompositePathSortOrder Order)[] expectedPaths)
+    {
+        return indexingPolicy.CompositeIndexes.Any(index =>
+            index.Count == expectedPaths.Length &&
+            expectedPaths.Select((expected, i) =>
+                string.Equals(index[i].Path, expected.Path, StringComparison.Ordinal) &&
+                index[i].Order == expected.Order).All(match => match));
     }
 
     private async Task EnsureFavouritesContainerOnDatabaseAsync(
