@@ -10,7 +10,6 @@ using RoomToRentRadar.Ports.Contracts.Responses.Auth;
 using RoomToRentRadar.Resources.Strings;
 using RoomToRentRadar.Services.Auth.Core;
 using RoomToRentRadar.Services.Navigation.Core;
-using RoomToRentRadar.Services.Notifications.Core;
 
 namespace RoomToRentRadarUnitTests.PageModels;
 
@@ -18,7 +17,6 @@ namespace RoomToRentRadarUnitTests.PageModels;
 public class RegisterPageModelTests
 {
     private IAuthGateway _authGateway = null!;
-    private ISessionStore _sessionStore = null!;
     private INavigationService _navigation = null!;
 
     [SetUp]
@@ -26,7 +24,6 @@ public class RegisterPageModelTests
     {
         LocalizedStrings.Instance.SetCulture(new CultureInfo("en-US"));
         _authGateway = Substitute.For<IAuthGateway>();
-        _sessionStore = Substitute.For<ISessionStore>();
         _navigation = Substitute.For<INavigationService>();
     }
 
@@ -39,7 +36,7 @@ public class RegisterPageModelTests
     [Test]
     public void SwitchRole_AndCultureChange_UpdatesLocalizedRoleDisplayName()
     {
-        var sut = new RegisterPageModel(_authGateway, _sessionStore, _navigation);
+        var sut = new RegisterPageModel(_authGateway, _navigation);
 
         Assert.That(sut.RoleDisplayName, Is.EqualTo("Student"));
         sut.SwitchRoleCommand.Execute(null);
@@ -56,7 +53,7 @@ public class RegisterPageModelTests
         _authGateway.RegisterAsync(Arg.Any<RegisterUserRequest>(), Arg.Any<CancellationToken>())
             .ThrowsAsync(new ApiException("Email taken", HttpStatusCode.Conflict, "EMAIL_TAKEN"));
 
-        var sut = new RegisterPageModel(_authGateway, _sessionStore, _navigation)
+        var sut = new RegisterPageModel(_authGateway, _navigation)
         {
             FullName = "Nguyễn Văn An",
             Email = "student@ictu.edu.vn",
@@ -80,7 +77,7 @@ public class RegisterPageModelTests
     {
         WeakReference CreateWeakModel()
         {
-            var model = new RegisterPageModel(_authGateway, _sessionStore, _navigation);
+            var model = new RegisterPageModel(_authGateway, _navigation);
             return new WeakReference(model);
         }
 
@@ -101,7 +98,7 @@ public class RegisterPageModelTests
         _authGateway.RegisterAsync(Arg.Any<RegisterUserRequest>(), Arg.Any<CancellationToken>())
             .ThrowsAsync(new ApiException("Forbidden role", HttpStatusCode.Forbidden, "FORBIDDEN_ROLE"));
 
-        var sut = new RegisterPageModel(_authGateway, _sessionStore, _navigation)
+        var sut = new RegisterPageModel(_authGateway, _navigation)
         {
             FullName = "Nguyễn Văn An",
             Email = "student@ictu.edu.vn",
@@ -126,7 +123,7 @@ public class RegisterPageModelTests
         _authGateway.RegisterAsync(Arg.Any<RegisterUserRequest>(), Arg.Any<CancellationToken>())
             .ThrowsAsync(new ApiException("Boom", HttpStatusCode.InternalServerError, "INTERNAL_ERROR"));
 
-        var sut = new RegisterPageModel(_authGateway, _sessionStore, _navigation)
+        var sut = new RegisterPageModel(_authGateway, _navigation)
         {
             FullName = "Nguyễn Văn An",
             Email = "student@ictu.edu.vn",
@@ -147,7 +144,7 @@ public class RegisterPageModelTests
     [Test]
     public async Task RegisterAsync_WithoutTermsAccepted_BlocksSignupWithInlineTermsError()
     {
-        var sut = new RegisterPageModel(_authGateway, _sessionStore, _navigation)
+        var sut = new RegisterPageModel(_authGateway, _navigation)
         {
             FullName = "Nguyen Van An",
             Email = "student@ictu.edu.vn",
@@ -174,7 +171,7 @@ public class RegisterPageModelTests
     public async Task OpenTermsCommand_PreparesCoordinatorNavigatesAndAcceptsCheckbox()
     {
         var coordinator = new TermsAcceptanceCoordinator();
-        var sut = new RegisterPageModel(_authGateway, _sessionStore, _navigation, coordinator);
+        var sut = new RegisterPageModel(_authGateway, _navigation, coordinator);
 
         await sut.OpenTermsCommand.ExecuteAsync(null);
 
@@ -196,7 +193,7 @@ public class RegisterPageModelTests
 
         _authGateway.RegisterAsync(Arg.Any<RegisterUserRequest>(), Arg.Any<CancellationToken>()).Returns(registerResult);
 
-        var sut = new RegisterPageModel(_authGateway, _sessionStore, _navigation)
+        var sut = new RegisterPageModel(_authGateway, _navigation)
         {
             FullName = "Nguyen Van An",
             Email = "student@ictu.edu.vn",
@@ -214,13 +211,12 @@ public class RegisterPageModelTests
             Arg.Any<CancellationToken>());
         await _navigation.Received(1).GoToAsync(
             $"{AppRoutes.VerifyEmail}?email={Uri.EscapeDataString("student@ictu.edu.vn")}&cooldown=60");
-        await _sessionStore.DidNotReceiveWithAnyArgs().SaveSessionAsync(default!, default);
     }
 
     [Test]
     public void PasswordRules_LiveChecklistFlagsUpdateWithPassword()
     {
-        var sut = new RegisterPageModel(_authGateway, _sessionStore, _navigation);
+        var sut = new RegisterPageModel(_authGateway, _navigation);
         Assert.Multiple(() =>
         {
             Assert.That(sut.HasPasswordMinLength, Is.False);

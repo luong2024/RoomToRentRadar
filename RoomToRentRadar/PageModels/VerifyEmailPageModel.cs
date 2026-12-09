@@ -270,6 +270,14 @@ public partial class VerifyEmailPageModel : ObservableObject, IDisposable
         }
     }
 
+    public void ResumeCooldownIfNeeded()
+    {
+        if (!_disposed && _countdownCts is null && RemainingCooldownSeconds > 0)
+        {
+            _ = StartCooldownAsync(RemainingCooldownSeconds);
+        }
+    }
+
     public void CancelCooldown()
     {
         var existing = _countdownCts;

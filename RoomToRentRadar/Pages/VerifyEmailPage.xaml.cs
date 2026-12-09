@@ -13,8 +13,22 @@ public partial class VerifyEmailPage : ContentPage
     protected override async void OnAppearing()
     {
         base.OnAppearing();
-        await Task.Delay(120);
-        OtpEntry.Focus();
+        if (BindingContext is VerifyEmailPageModel vm)
+        {
+            vm.ResumeCooldownIfNeeded();
+        }
+
+        try
+        {
+            await Task.Delay(120);
+            if (IsLoaded)
+            {
+                OtpEntry.Focus();
+            }
+        }
+        catch (ObjectDisposedException)
+        {
+        }
     }
 
     protected override void OnDisappearing()

@@ -7,7 +7,6 @@ using RoomToRentRadar.Ports.Contracts.Requests.Auth;
 using RoomToRentRadar.Resources.Strings;
 using RoomToRentRadar.Services.Auth.Core;
 using RoomToRentRadar.Services.Navigation.Core;
-using RoomToRentRadar.Services.Notifications.Core;
 
 namespace RoomToRentRadar.PageModels;
 
@@ -21,11 +20,8 @@ public partial class RegisterPageModel : ObservableObject
     private static readonly Regex PhoneRegex = new(@"^(0|\+84)[0-9]{9}$", RegexOptions.Compiled);
 
     private readonly IAuthGateway _authGateway;
-    private readonly ISessionStore _sessionStore;
     private readonly INavigationService _navigation;
     private readonly ITermsAcceptanceCoordinator? _termsCoordinator;
-    private readonly IPushRegistrationCoordinator? _pushRegistrationCoordinator;
-    private readonly INotificationBadgeService? _notificationBadgeService;
 
     [ObservableProperty]
     public partial string Role { get; set; } = "Student";
@@ -133,18 +129,12 @@ public partial class RegisterPageModel : ObservableObject
 
     public RegisterPageModel(
         IAuthGateway authGateway,
-        ISessionStore sessionStore,
         INavigationService navigation,
-        ITermsAcceptanceCoordinator? termsCoordinator = null,
-        IPushRegistrationCoordinator? pushRegistrationCoordinator = null,
-        INotificationBadgeService? notificationBadgeService = null)
+        ITermsAcceptanceCoordinator? termsCoordinator = null)
     {
         _authGateway = authGateway ?? throw new ArgumentNullException(nameof(authGateway));
-        _sessionStore = sessionStore ?? throw new ArgumentNullException(nameof(sessionStore));
         _navigation = navigation ?? throw new ArgumentNullException(nameof(navigation));
         _termsCoordinator = termsCoordinator;
-        _pushRegistrationCoordinator = pushRegistrationCoordinator;
-        _notificationBadgeService = notificationBadgeService;
 
         UpdateRoleState();
         _ = new WeakLocalizationSubscription<RegisterPageModel>(this, static vm => vm.OnLocalizationChanged());
@@ -350,19 +340,6 @@ public partial class RegisterPageModel : ObservableObject
         finally
         {
             IsBusy = false;
-        }
-    }
-
-    private async Task SyncNotificationsAfterSignInAsync()
-    {
-        if (_pushRegistrationCoordinator != null)
-        {
-            await _pushRegistrationCoordinator.SyncOnSignedInAsync();
-        }
-
-        if (_notificationBadgeService != null)
-        {
-            await _notificationBadgeService.RefreshUnreadCountAsync();
         }
     }
 

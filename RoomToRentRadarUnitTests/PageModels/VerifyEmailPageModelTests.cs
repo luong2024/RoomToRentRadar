@@ -135,4 +135,38 @@ public sealed class VerifyEmailPageModelTests
         _vm.IsOtpFocused = false;
         Assert.That(_vm.IsSlot5Active, Is.False);
     }
+
+    [Test]
+    public async Task ResumeCooldownIfNeeded_AfterCancel_ResumesFromRemainingSecondsToZero()
+    {
+        var gate = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var callCount = 0;
+        _delayProvider.DelayAsync(Arg.Any<TimeSpan>(), Arg.Any<CancellationToken>())
+            .Returns(ci =>
+            {
+                var ct = ci.Arg<CancellationToken>();
+                if (Interlocked.Increment(ref callCount) == 1)
+                {
+                    return gate.Task.WaitAsync(ct);
+                }
+
+                return Task.CompletedTask;
+            });
+
+        var initialTask = _vm.StartCooldownAsync(2);
+        Assert.That(_vm.RemainingCooldownSeconds, Is.EqualTo(2));
+
+        // Simulate OnDisappearing cancelling the active loop while cooldown > 0
+        _vm.CancelCooldown();
+        await initialTask;
+        Assert.That(_vm.RemainingCooldownSeconds, Is.EqualTo(2));
+        Assert.That(_vm.CanResend, Is.False);
+
+        // Simulate OnAppearing resuming from remaining seconds
+        _vm.ResumeCooldownIfNeeded();
+        await Task.Delay(30);
+
+        Assert.That(_vm.RemainingCooldownSeconds, Is.EqualTo(0));
+        Assert.That(_vm.CanResend, Is.True);
+    }
 }
