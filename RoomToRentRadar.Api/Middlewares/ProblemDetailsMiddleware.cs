@@ -2,11 +2,13 @@
 // Pass-through rules: a started response can no longer be rewritten; a cancelled request means the client disconnected;
 // a BadHttpRequestException other than Kestrel's 413 body-too-large keeps its Kestrel status (e.g. malformed body 400)
 // and must not regress to 500. Kestrel's 413 bypasses StatusCodeProblemPages, so it is mapped below.
+using System.Globalization;
 using System.Text.Json;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.Extensions.Logging;
 using RoomToRentRadar.Api.Errors;
+using RoomToRentRadar.Domain.Exceptions;
 using RoomToRentRadar.Ports.Contracts.Common;
 
 namespace RoomToRentRadar.Api.Middlewares;
@@ -54,6 +56,10 @@ public sealed class ProblemDetailsMiddleware
             context.Response.Clear();
             context.Response.StatusCode = mapping.Status;
             context.Response.ContentType = "application/problem+json";
+            if (ex is VerificationCooldownException cooldownEx)
+            {
+                context.Response.Headers.RetryAfter = cooldownEx.RetryAfterSeconds.ToString(CultureInfo.InvariantCulture);
+            }
 
             var problem = new ProblemDetails
             {
