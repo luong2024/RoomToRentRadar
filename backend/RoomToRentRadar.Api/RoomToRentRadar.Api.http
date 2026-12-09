@@ -307,3 +307,63 @@ GET {{baseUrl}}/api/rooms/search?maxDistanceKm=-1
 
 ### Unsupported sort → 400 "sortBy không hợp lệ. Chỉ hỗ trợ: DistanceAsc, PriceAsc, PriceDesc."
 GET {{baseUrl}}/api/rooms/search?sortBy=Newest
+
+### ===========================================================================
+### US07 / T07.1 — /api/favorites (signed-in users only; the user comes from the JWT, never from the URL)
+### AC1 PUT adds / DELETE removes, AC2 stored per account on the server (every device sees the same list),
+### AC3 GET returns the current rent + status/isAvailable, AC4 PUT and DELETE can be repeated (undo = PUT again).
+### Send "Login OK (student)" first. The seed has no favorites.
+### ===========================================================================
+
+### Add room 1 → 200 { roomId 1, isFavorite true }; send again → same 200, still one row (AC4)
+PUT {{baseUrl}}/api/favorites/1
+Authorization: Bearer {{login.response.body.$.accessToken}}
+
+### Add room 6 (Unavailable) → 200; it is listed with isAvailable = false (AC3)
+PUT {{baseUrl}}/api/favorites/6
+Authorization: Bearer {{login.response.body.$.accessToken}}
+
+### My favorites → 200 [room 6, room 1] newest first, each with monthlyRent, status, isAvailable, updatedAt
+GET {{baseUrl}}/api/favorites
+Authorization: Bearer {{login.response.body.$.accessToken}}
+
+### Login again as the same student = another device (AC2)
+# @name loginOtherDevice
+POST {{baseUrl}}/api/auth/login
+Content-Type: application/json
+
+{
+  "email": "student@ictu.edu.vn",
+  "password": "123456"
+}
+
+### Favorites from the other device → 200, the same list as above (AC2)
+GET {{baseUrl}}/api/favorites
+Authorization: Bearer {{loginOtherDevice.response.body.$.accessToken}}
+
+### Remove room 1 → 200 { roomId 1, isFavorite false }; send again → same 200 (AC4)
+DELETE {{baseUrl}}/api/favorites/1
+Authorization: Bearer {{login.response.body.$.accessToken}}
+
+### Undo the removal = add room 1 again → 200 { isFavorite true } (AC4)
+PUT {{baseUrl}}/api/favorites/1
+Authorization: Bearer {{login.response.body.$.accessToken}}
+
+### Another account (landlord, send "Login as the landlord" in US04 first) → 200 [] (lists are per account)
+GET {{baseUrl}}/api/favorites
+Authorization: Bearer {{landlordLogin.response.body.$.accessToken}}
+
+### Not verified (PendingReview) room → 404 "Không tìm thấy phòng trọ." (not public, same rule as the detail API)
+PUT {{baseUrl}}/api/favorites/7
+Authorization: Bearer {{login.response.body.$.accessToken}}
+
+### Unknown room → 404 "Không tìm thấy phòng trọ."
+PUT {{baseUrl}}/api/favorites/9999
+Authorization: Bearer {{login.response.body.$.accessToken}}
+
+### Invalid id → 400 "Mã phòng không hợp lệ."
+PUT {{baseUrl}}/api/favorites/0
+Authorization: Bearer {{login.response.body.$.accessToken}}
+
+### No token → 401 "Bạn cần đăng nhập để thực hiện thao tác này."
+GET {{baseUrl}}/api/favorites
