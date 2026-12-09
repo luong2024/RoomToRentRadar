@@ -21,7 +21,7 @@ public sealed class VerifyEmailUseCaseTests
     private static readonly DateTime Now = new(2026, 12, 9, 10, 0, 0, DateTimeKind.Utc);
 
     private IUserRepository _userRepository = null!;
-    private IEmailVerificationRepository _verificationRepository = null!;
+    private IPendingEmailRegistrationRepository _pendingRepository = null!;
     private IJwtTokenServicePort _jwtTokenService = null!;
     private ISecurityAuditLoggerPort _auditLogger = null!;
     private IUnitOfWork _unitOfWork = null!;
@@ -32,7 +32,7 @@ public sealed class VerifyEmailUseCaseTests
     public void SetUp()
     {
         _userRepository = Substitute.For<IUserRepository>();
-        _verificationRepository = Substitute.For<IEmailVerificationRepository>();
+        _pendingRepository = Substitute.For<IPendingEmailRegistrationRepository>();
         _jwtTokenService = Substitute.For<IJwtTokenServicePort>();
         _auditLogger = Substitute.For<ISecurityAuditLoggerPort>();
         _unitOfWork = Substitute.For<IUnitOfWork>();
@@ -50,7 +50,7 @@ public sealed class VerifyEmailUseCaseTests
 
         _useCase = new VerifyEmailUseCase(
             _userRepository,
-            _verificationRepository,
+            _pendingRepository,
             _jwtTokenService,
             _auditLogger,
             _unitOfWork,
@@ -58,24 +58,29 @@ public sealed class VerifyEmailUseCaseTests
     }
 
     [Test]
-    public async Task ExecuteAsync_ValidOtp_MarksEmailVerifiedAndReturnsTokens()
+    public async Task ExecuteAsync_ValidOtp_CreatesUserMarksPendingCompletedAndReturnsTokens()
     {
-        var user = CreateUnverifiedStudent();
-        var otpCode = EmailVerificationCode.Create(user.Id, Sha256Hex("123456"), Now.AddMinutes(-2));
+        var pending = PendingEmailRegistration.Create(
+            "student@ictu.edu.vn", "Student Name", "pw-hash", UserRole.Student, null, "DTC1", "1.0",
+            Now.AddMinutes(-2), Sha256Hex("123456"), Now.AddMinutes(-2));
 
-        _userRepository.GetByEmailAsync(user.Email.Value, Arg.Any<CancellationToken>()).Returns(user);
-        _verificationRepository.GetLatestActiveByUserIdAsync(user.Id, Arg.Any<CancellationToken>()).Returns(otpCode);
+        _pendingRepository.GetLatestActiveByEmailAsync("student@ictu.edu.vn", Arg.Any<CancellationToken>()).Returns(pending);
+        _userRepository.ExistsByEmailAsync("student@ictu.edu.vn", Arg.Any<CancellationToken>()).Returns(false);
 
-        var tokens = await _useCase.ExecuteAsync(new VerifyEmailRequest(user.Email.Value, "123456"));
+        var tokens = await _useCase.ExecuteAsync(new VerifyEmailRequest("student@ictu.edu.vn", "123456"));
 
-        Assert.That(tokens.AccessToken, Is.EqualTo("access-jwt"));
-        Assert.That(tokens.RefreshToken, Is.EqualTo("raw-refresh-token"));
-        Assert.That(tokens.User.IsEmailVerified, Is.True);
-        Assert.That(user.IsEmailVerified, Is.True);
-        Assert.That(otpCode.IsUsed, Is.True);
-        await _verificationRepository.Received(1).UpdateAsync(otpCode, Arg.Any<CancellationToken>());
-        await _userRepository.Received(1).UpdateAsync(user, Arg.Any<CancellationToken>());
-        _auditLogger.Received(1).LogEmailVerified(user.Id, user.Email.Value);
+        Assert.Multiple(() =>
+        {
+            Assert.That(tokens.AccessToken, Is.EqualTo("access-jwt"));
+            Assert.That(tokens.RefreshToken, Is.EqualTo("raw-refresh-token"));
+            Assert.That(tokens.User.Email, Is.EqualTo("student@ictu.edu.vn"));
+            Assert.That(pending.IsCompleted, Is.True);
+        });
+        await _pendingRepository.Received(1).UpdateAsync(pending, Arg.Any<CancellationToken>());
+        await _userRepository.Received(1).AddAsync(
+            Arg.Is<User>(u => u.Email.Value == "student@ictu.edu.vn" && u.EmailVerifiedAtUtc == Now && u.Version == 1),
+            Arg.Any<CancellationToken>());
+        _auditLogger.Received(1).LogEmailVerified(Arg.Any<string>(), "student@ictu.edu.vn");
     }
 
     [Test]
@@ -87,59 +92,57 @@ public sealed class VerifyEmailUseCaseTests
     }
 
     [Test]
-    public async Task ExecuteAsync_WrongOtp_IncrementsAttemptsAndThrowsInvalidVerificationCode()
+    public async Task ExecuteAsync_WrongOtp_IncrementsAttemptsAndDoesNotCreateUser()
     {
-        var user = CreateUnverifiedStudent();
-        var otpCode = EmailVerificationCode.Create(user.Id, Sha256Hex("123456"), Now.AddMinutes(-1));
+        var pending = PendingEmailRegistration.Create(
+            "student@ictu.edu.vn", "Student Name", "pw-hash", UserRole.Student, null, null, "1.0",
+            Now.AddMinutes(-1), Sha256Hex("123456"), Now.AddMinutes(-1));
 
-        _userRepository.GetByEmailAsync(user.Email.Value, Arg.Any<CancellationToken>()).Returns(user);
-        _verificationRepository.GetLatestActiveByUserIdAsync(user.Id, Arg.Any<CancellationToken>()).Returns(otpCode);
+        _pendingRepository.GetLatestActiveByEmailAsync("student@ictu.edu.vn", Arg.Any<CancellationToken>()).Returns(pending);
 
         await Assert.ThatAsync(
-            async () => await _useCase.ExecuteAsync(new VerifyEmailRequest(user.Email.Value, "999999")),
+            async () => await _useCase.ExecuteAsync(new VerifyEmailRequest("student@ictu.edu.vn", "999999")),
             Throws.TypeOf<InvalidVerificationCodeException>());
 
-        Assert.That(otpCode.AttemptCount, Is.EqualTo(1));
-        Assert.That(otpCode.IsRevoked, Is.False);
-        await _verificationRepository.Received(1).UpdateAsync(otpCode, Arg.Any<CancellationToken>());
+        Assert.That(pending.AttemptCount, Is.EqualTo(1));
+        Assert.That(pending.IsRevoked, Is.False);
+        await _pendingRepository.Received(1).UpdateAsync(pending, Arg.Any<CancellationToken>());
+        await _userRepository.DidNotReceiveWithAnyArgs().AddAsync(default!, default);
     }
 
     [Test]
-    public async Task ExecuteAsync_FifthWrongOtp_RevokesCodeAndThrowsTooManyAttempts()
+    public async Task ExecuteAsync_FifthWrongOtp_RevokesPendingAndThrowsTooManyAttempts()
     {
-        var user = CreateUnverifiedStudent();
-        var otpCode = EmailVerificationCode.Reconstitute(
-            "code-1", user.Id, Sha256Hex("123456"), attemptCount: 4,
+        var pending = PendingEmailRegistration.Reconstitute(
+            "p-1", "student@ictu.edu.vn", "Student Name", "pw-hash", UserRole.Student, null, null, "en", "1.0",
+            Now.AddMinutes(-1), Sha256Hex("123456"), attemptCount: 4,
             createdAtUtc: Now.AddMinutes(-1), expiresAtUtc: Now.AddMinutes(9),
-            usedAtUtc: null, revokedAtUtc: null, version: 1);
+            completedAtUtc: null, revokedAtUtc: null, version: 1);
 
-        _userRepository.GetByEmailAsync(user.Email.Value, Arg.Any<CancellationToken>()).Returns(user);
-        _verificationRepository.GetLatestActiveByUserIdAsync(user.Id, Arg.Any<CancellationToken>()).Returns(otpCode);
+        _pendingRepository.GetLatestActiveByEmailAsync("student@ictu.edu.vn", Arg.Any<CancellationToken>()).Returns(pending);
 
         await Assert.ThatAsync(
-            async () => await _useCase.ExecuteAsync(new VerifyEmailRequest(user.Email.Value, "000000")),
+            async () => await _useCase.ExecuteAsync(new VerifyEmailRequest("student@ictu.edu.vn", "000000")),
             Throws.TypeOf<VerificationTooManyAttemptsException>());
 
-        Assert.That(otpCode.IsRevoked, Is.True);
-        Assert.That(otpCode.AttemptCount, Is.EqualTo(5));
+        Assert.That(pending.IsRevoked, Is.True);
+        Assert.That(pending.AttemptCount, Is.EqualTo(5));
+        await _userRepository.DidNotReceiveWithAnyArgs().AddAsync(default!, default);
     }
 
     [Test]
     public async Task ExecuteAsync_ExpiredOtp_ThrowsVerificationCodeExpiredException()
     {
-        var user = CreateUnverifiedStudent();
-        var otpCode = EmailVerificationCode.Create(user.Id, Sha256Hex("123456"), Now.AddMinutes(-11));
+        var pending = PendingEmailRegistration.Create(
+            "student@ictu.edu.vn", "Student Name", "pw-hash", UserRole.Student, null, null, "1.0",
+            Now.AddMinutes(-11), Sha256Hex("123456"), Now.AddMinutes(-11));
 
-        _userRepository.GetByEmailAsync(user.Email.Value, Arg.Any<CancellationToken>()).Returns(user);
-        _verificationRepository.GetLatestActiveByUserIdAsync(user.Id, Arg.Any<CancellationToken>()).Returns(otpCode);
+        _pendingRepository.GetLatestActiveByEmailAsync("student@ictu.edu.vn", Arg.Any<CancellationToken>()).Returns(pending);
 
         await Assert.ThatAsync(
-            async () => await _useCase.ExecuteAsync(new VerifyEmailRequest(user.Email.Value, "123456")),
+            async () => await _useCase.ExecuteAsync(new VerifyEmailRequest("student@ictu.edu.vn", "123456")),
             Throws.TypeOf<VerificationCodeExpiredException>());
     }
-
-    private static User CreateUnverifiedStudent() =>
-        User.RegisterLocal("student@ictu.edu.vn", "hash", "Student Name", UserRole.Student, null, "DTC1", Now.AddMinutes(-5));
 
     private static string Sha256Hex(string plain) =>
         Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(plain)));

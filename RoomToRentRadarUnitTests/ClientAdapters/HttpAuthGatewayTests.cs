@@ -188,8 +188,7 @@ public class HttpAuthGatewayTests
                 PhoneNumber: null,
                 StudentCode: "DTC456",
                 IsVerified: true,
-                CreatedAtUtc: DateTime.UtcNow,
-                IsEmailVerified: true));
+                CreatedAtUtc: DateTime.UtcNow));
 
         var handler = new MockHttpMessageHandler(req =>
         {
@@ -206,7 +205,7 @@ public class HttpAuthGatewayTests
         var result = await gateway.VerifyEmailAsync(new VerifyEmailRequest("student@ictu.edu.vn", "123456"));
 
         Assert.That(result.AccessToken, Is.EqualTo("verified-access-token"));
-        Assert.That(result.User.IsEmailVerified, Is.True);
+        Assert.That(result.User.Email, Is.EqualTo("student@ictu.edu.vn"));
     }
 
     [Test]

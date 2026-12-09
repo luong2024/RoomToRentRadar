@@ -1,7 +1,6 @@
 using NSubstitute;
 using NUnit.Framework;
 using RoomToRentRadar.Application.UseCases.Auth;
-using RoomToRentRadar.Domain.Aggregates;
 using RoomToRentRadar.Domain.Entities;
 using RoomToRentRadar.Domain.Enums;
 using RoomToRentRadar.Domain.Exceptions;
@@ -18,7 +17,7 @@ public sealed class ResendEmailVerificationUseCaseTests
     private static readonly DateTime Now = new(2026, 12, 9, 10, 0, 0, DateTimeKind.Utc);
 
     private IUserRepository _userRepository = null!;
-    private IEmailVerificationRepository _verificationRepository = null!;
+    private IPendingEmailRegistrationRepository _pendingRepository = null!;
     private IEmailSenderPort _emailSender = null!;
     private ISecurityAuditLoggerPort _auditLogger = null!;
     private IUnitOfWork _unitOfWork = null!;
@@ -29,7 +28,7 @@ public sealed class ResendEmailVerificationUseCaseTests
     public void SetUp()
     {
         _userRepository = Substitute.For<IUserRepository>();
-        _verificationRepository = Substitute.For<IEmailVerificationRepository>();
+        _pendingRepository = Substitute.For<IPendingEmailRegistrationRepository>();
         _emailSender = Substitute.For<IEmailSenderPort>();
         _auditLogger = Substitute.For<ISecurityAuditLoggerPort>();
         _unitOfWork = Substitute.For<IUnitOfWork>();
@@ -41,7 +40,7 @@ public sealed class ResendEmailVerificationUseCaseTests
 
         _useCase = new ResendEmailVerificationUseCase(
             _userRepository,
-            _verificationRepository,
+            _pendingRepository,
             _emailSender,
             _auditLogger,
             _unitOfWork,
@@ -49,36 +48,38 @@ public sealed class ResendEmailVerificationUseCaseTests
     }
 
     [Test]
-    public async Task ExecuteAsync_AfterCooldown_SendsNewOtpAndRevokesPrevious()
+    public async Task ExecuteAsync_AfterCooldown_SendsNewOtpAndRevokesPreviousPending()
     {
-        var user = User.RegisterLocal("student@ictu.edu.vn", "hash", "Student", UserRole.Student, null, null, Now.AddMinutes(-5));
-        var oldCode = EmailVerificationCode.Create(user.Id, "OLDHASH", Now.AddSeconds(-70));
+        var oldPending = PendingEmailRegistration.Create(
+            "student@ictu.edu.vn", "Student", "pw-hash", UserRole.Student, null, null, "1.0",
+            Now.AddMinutes(-5), "OLDHASH", Now.AddSeconds(-70));
 
-        _userRepository.GetByEmailAsync(user.Email.Value, Arg.Any<CancellationToken>()).Returns(user);
-        _verificationRepository.GetLatestByUserIdAsync(user.Id, Arg.Any<CancellationToken>()).Returns(oldCode);
+        _userRepository.ExistsByEmailAsync("student@ictu.edu.vn", Arg.Any<CancellationToken>()).Returns(false);
+        _pendingRepository.GetLatestByEmailAsync("student@ictu.edu.vn", Arg.Any<CancellationToken>()).Returns(oldPending);
 
-        var result = await _useCase.ExecuteAsync(new ResendEmailVerificationRequest(user.Email.Value));
+        var result = await _useCase.ExecuteAsync(new ResendEmailVerificationRequest("student@ictu.edu.vn"));
 
-        Assert.That(result.Email, Is.EqualTo(user.Email.Value));
-        Assert.That(result.ResendCooldownSeconds, Is.EqualTo(EmailVerificationCode.ResendCooldownSeconds));
+        Assert.That(result.Email, Is.EqualTo("student@ictu.edu.vn"));
+        Assert.That(result.ResendCooldownSeconds, Is.EqualTo(PendingEmailRegistration.ResendCooldownSeconds));
         await _emailSender.Received(1).SendEmailVerificationOtpAsync(
-            user.Email.Value, user.FullName, Arg.Is<string>(c => c.Length == 6),
-            EmailVerificationCode.DefaultExpiryMinutes, user.PreferredLanguage, Arg.Any<CancellationToken>());
-        await _verificationRepository.Received(1).RevokeActiveByUserIdAsync(user.Id, Now, Arg.Any<CancellationToken>());
-        await _verificationRepository.Received(1).AddAsync(Arg.Any<EmailVerificationCode>(), Arg.Any<CancellationToken>());
+            "student@ictu.edu.vn", "Student", Arg.Is<string>(c => c.Length == 6),
+            PendingEmailRegistration.DefaultExpiryMinutes, "en", Arg.Any<CancellationToken>());
+        await _pendingRepository.Received(1).RevokeActiveByEmailAsync("student@ictu.edu.vn", Now, Arg.Any<CancellationToken>());
+        await _pendingRepository.Received(1).AddAsync(Arg.Any<PendingEmailRegistration>(), Arg.Any<CancellationToken>());
     }
 
     [Test]
     public async Task ExecuteAsync_WithinCooldown_ThrowsVerificationCooldownException()
     {
-        var user = User.RegisterLocal("student@ictu.edu.vn", "hash", "Student", UserRole.Student, null, null, Now.AddMinutes(-5));
-        var recentCode = EmailVerificationCode.Create(user.Id, "OLDHASH", Now.AddSeconds(-20));
+        var recentPending = PendingEmailRegistration.Create(
+            "student@ictu.edu.vn", "Student", "pw-hash", UserRole.Student, null, null, "1.0",
+            Now.AddMinutes(-5), "OLDHASH", Now.AddSeconds(-20));
 
-        _userRepository.GetByEmailAsync(user.Email.Value, Arg.Any<CancellationToken>()).Returns(user);
-        _verificationRepository.GetLatestByUserIdAsync(user.Id, Arg.Any<CancellationToken>()).Returns(recentCode);
+        _userRepository.ExistsByEmailAsync("student@ictu.edu.vn", Arg.Any<CancellationToken>()).Returns(false);
+        _pendingRepository.GetLatestByEmailAsync("student@ictu.edu.vn", Arg.Any<CancellationToken>()).Returns(recentPending);
 
         var ex = Assert.ThrowsAsync<VerificationCooldownException>(async () =>
-            await _useCase.ExecuteAsync(new ResendEmailVerificationRequest(user.Email.Value)));
+            await _useCase.ExecuteAsync(new ResendEmailVerificationRequest("student@ictu.edu.vn")));
 
         Assert.That(ex!.RetryAfterSeconds, Is.EqualTo(40));
         await _emailSender.DidNotReceiveWithAnyArgs().SendEmailVerificationOtpAsync(
@@ -88,7 +89,8 @@ public sealed class ResendEmailVerificationUseCaseTests
     [Test]
     public async Task ExecuteAsync_UnknownEmail_ReturnsSuccessWithoutSendingMail()
     {
-        _userRepository.GetByEmailAsync("ghost@example.com", Arg.Any<CancellationToken>()).Returns((User?)null);
+        _userRepository.ExistsByEmailAsync("ghost@example.com", Arg.Any<CancellationToken>()).Returns(false);
+        _pendingRepository.GetLatestByEmailAsync("ghost@example.com", Arg.Any<CancellationToken>()).Returns((PendingEmailRegistration?)null);
 
         var result = await _useCase.ExecuteAsync(new ResendEmailVerificationRequest("ghost@example.com"));
 
@@ -98,18 +100,22 @@ public sealed class ResendEmailVerificationUseCaseTests
     }
 
     [Test]
-    public async Task ExecuteAsync_SmtpFails_DoesNotRevokeOrSaveNewCode()
+    public async Task ExecuteAsync_SmtpFails_DoesNotRevokeOrSaveNewPending()
     {
-        var user = User.RegisterLocal("student@ictu.edu.vn", "hash", "Student", UserRole.Student, null, null, Now.AddMinutes(-5));
-        _userRepository.GetByEmailAsync(user.Email.Value, Arg.Any<CancellationToken>()).Returns(user);
+        var oldPending = PendingEmailRegistration.Create(
+            "student@ictu.edu.vn", "Student", "pw-hash", UserRole.Student, null, null, "1.0",
+            Now.AddMinutes(-5), "OLDHASH", Now.AddSeconds(-70));
+        _userRepository.ExistsByEmailAsync("student@ictu.edu.vn", Arg.Any<CancellationToken>()).Returns(false);
+        _pendingRepository.GetLatestByEmailAsync("student@ictu.edu.vn", Arg.Any<CancellationToken>()).Returns(oldPending);
         _emailSender.SendEmailVerificationOtpAsync(
                 Arg.Any<string>(), Arg.Any<string>(), Arg.Any<string>(), Arg.Any<int>(), Arg.Any<string>(), Arg.Any<CancellationToken>())
             .Returns<Task>(_ => throw new EmailDeliveryException("SMTP down"));
 
-        Assert.ThrowsAsync<EmailDeliveryException>(async () =>
-            await _useCase.ExecuteAsync(new ResendEmailVerificationRequest(user.Email.Value)));
+        await Assert.ThatAsync(
+            async () => await _useCase.ExecuteAsync(new ResendEmailVerificationRequest("student@ictu.edu.vn")),
+            Throws.TypeOf<EmailDeliveryException>());
 
-        await _verificationRepository.DidNotReceiveWithAnyArgs().RevokeActiveByUserIdAsync(default!, default, default);
-        await _verificationRepository.DidNotReceiveWithAnyArgs().AddAsync(default!, default);
+        await _pendingRepository.DidNotReceiveWithAnyArgs().RevokeActiveByEmailAsync(default!, default, default);
+        await _pendingRepository.DidNotReceiveWithAnyArgs().AddAsync(default!, default);
     }
 }

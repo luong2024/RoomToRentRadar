@@ -12,8 +12,8 @@ public class SqliteMigratorTests
 {
     private static readonly string[] BaselineTableNames =
     [
-        "AuditLogs", "Campuses", "ConversationParticipants", "Conversations", "DeviceRegistrations", "EmailVerificationCodes", "Favourites",
-        "HouseRuleVersions", "ListingReports", "Messages", "Notifications", "RoomAmenities", "RoomPhotos", "RoomReviews",
+        "AuditLogs", "Campuses", "ConversationParticipants", "Conversations", "DeviceRegistrations", "Favourites",
+        "HouseRuleVersions", "ListingReports", "Messages", "Notifications", "PendingEmailRegistrations", "RoomAmenities", "RoomPhotos", "RoomReviews",
         "RoomSafetyFeatures", "Rooms", "SavedSearchAlertLogs", "SavedSearches",
         "TravelTimeEstimates", "UserRefreshTokens", "Users"
     ];
@@ -23,12 +23,12 @@ public class SqliteMigratorTests
         "IX_AuditLogs_Action", "IX_AuditLogs_TimestampUtc", "IX_AuditLogs_UserId",
         "IX_Conversations_LandlordId_LastMessageAtUtc", "IX_Conversations_StudentId_LastMessageAtUtc",
         "IX_DeviceRegistrations_UserId",
-        "IX_EmailVerificationCodes_ExpiresAtUtc", "IX_EmailVerificationCodes_UserId_CreatedAtUtc",
         "IX_Favourites_UserId_CreatedAtUtc",
         "IX_ListingReports_Reporter_CreatedAt", "IX_ListingReports_Room_Status_Reason",
         "IX_ListingReports_Status_CreatedAt",
         "IX_Messages_ConversationId_SentAtUtc",
         "IX_Notifications_UserId_CreatedAtUtc",
+        "IX_PendingEmailRegistrations_ExpiresAtUtc", "IX_PendingEmailRegistrations_NormalizedEmail_CreatedAtUtc",
         "IX_RoomPhotos_RoomId_SortOrder", "IX_RoomPhotos_UploadedByUserId_AttachedAtUtc",
         "IX_RoomReviews_RoomId_CreatedAtUtc", "IX_RoomReviews_StudentId",
         "IX_Rooms_LandlordId", "IX_Rooms_NeedsReReview", "IX_Rooms_Status_Lat_Lng",
@@ -75,7 +75,6 @@ public class SqliteMigratorTests
             Assert.That(ReadColumns(connection, "Users"), Does.Contain("IsLockedByAdmin"));
             Assert.That(ReadColumns(connection, "Users"), Does.Contain("AdminLockReason"));
             Assert.That(ReadColumns(connection, "Users"), Does.Contain("AdminLockedAtUtc"));
-            Assert.That(ReadColumns(connection, "Users"), Does.Contain("IsEmailVerified"));
             Assert.That(ReadColumns(connection, "Users"), Does.Contain("EmailVerifiedAtUtc"));
             Assert.That(ReadNames(connection, "table"), Is.EquivalentTo(BaselineTableNames));
             Assert.That(ReadNames(connection, "index"), Is.EquivalentTo(BaselineIndexNames));
@@ -444,7 +443,6 @@ public class SqliteMigratorTests
             Assert.That(ReadScalarText(connection, "SELECT LandlordVerificationStatus FROM Users WHERE Id = 'll-approved';"), Is.EqualTo("Approved"));
             Assert.That(ReadScalarLong(connection, "SELECT COUNT(1) FROM Users WHERE Id = 'st-1' AND LandlordVerificationStatus IS NULL;"), Is.EqualTo(1));
             Assert.That(ReadScalarLong(connection, "SELECT COUNT(1) FROM Users WHERE IsLockedByAdmin = 0 AND AdminLockReason IS NULL AND AdminLockedAtUtc IS NULL;"), Is.EqualTo(3));
-            Assert.That(ReadScalarLong(connection, "SELECT COUNT(1) FROM Users WHERE IsEmailVerified = 1;"), Is.EqualTo(3));
         });
     }
 

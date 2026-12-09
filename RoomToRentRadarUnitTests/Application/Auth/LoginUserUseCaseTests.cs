@@ -49,7 +49,6 @@ public class LoginUserUseCaseTests
             phoneNumber: "0912345678",
             studentCode: "DTC225180",
             utcNow: DateTime.UtcNow.AddDays(-1));
-        user.MarkEmailVerified(DateTime.UtcNow.AddHours(-23));
 
         _userRepository.GetByEmailAsync("student@ictu.edu.vn", Arg.Any<CancellationToken>()).Returns(user);
         _passwordHasher.VerifyPassword("StrongPass123", "stored-password-hash").Returns(true);
@@ -64,26 +63,6 @@ public class LoginUserUseCaseTests
         });
 
         await _userRepository.Received(1).UpdateAsync(user, Arg.Any<CancellationToken>());
-    }
-
-    [Test]
-    public async Task ExecuteAsync_UnverifiedLocalEmail_ThrowsEmailNotVerifiedException()
-    {
-        var user = User.RegisterLocal(
-            email: "unverified@ictu.edu.vn",
-            passwordHash: "stored-password-hash",
-            fullName: "Nguyen Van Chua Xac Thuc",
-            role: UserRole.Student,
-            phoneNumber: null,
-            studentCode: null,
-            utcNow: DateTime.UtcNow.AddMinutes(-5));
-
-        _userRepository.GetByEmailAsync("unverified@ictu.edu.vn", Arg.Any<CancellationToken>()).Returns(user);
-        _passwordHasher.VerifyPassword("StrongPass123", "stored-password-hash").Returns(true);
-
-        await Assert.ThatAsync(
-            async () => await _sut.ExecuteAsync(new LoginRequest("unverified@ictu.edu.vn", "StrongPass123")),
-            Throws.TypeOf<EmailNotVerifiedException>());
     }
 
     [Test]

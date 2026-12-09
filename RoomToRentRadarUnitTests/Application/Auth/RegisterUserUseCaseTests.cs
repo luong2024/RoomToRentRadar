@@ -15,7 +15,7 @@ namespace RoomToRentRadarUnitTests.Application.Auth;
 public class RegisterUserUseCaseTests
 {
     private IUserRepository _userRepository = null!;
-    private IEmailVerificationRepository _verificationRepository = null!;
+    private IPendingEmailRegistrationRepository _pendingRepository = null!;
     private IPasswordHasherPort _passwordHasher = null!;
     private IEmailSenderPort _emailSender = null!;
     private ISecurityAuditLoggerPort _auditLogger = null!;
@@ -27,7 +27,7 @@ public class RegisterUserUseCaseTests
     public void SetUp()
     {
         _userRepository = Substitute.For<IUserRepository>();
-        _verificationRepository = Substitute.For<IEmailVerificationRepository>();
+        _pendingRepository = Substitute.For<IPendingEmailRegistrationRepository>();
         _passwordHasher = Substitute.For<IPasswordHasherPort>();
         _emailSender = Substitute.For<IEmailSenderPort>();
         _auditLogger = Substitute.For<ISecurityAuditLoggerPort>();
@@ -39,7 +39,7 @@ public class RegisterUserUseCaseTests
 
         _sut = new RegisterUserUseCase(
             _userRepository,
-            _verificationRepository,
+            _pendingRepository,
             _passwordHasher,
             _emailSender,
             _auditLogger,
@@ -69,24 +69,21 @@ public class RegisterUserUseCaseTests
         {
             Assert.That(result.Email, Is.EqualTo("student@ictu.edu.vn"));
             Assert.That(result.RequiresEmailVerification, Is.True);
-            Assert.That(result.ExpiresInSeconds, Is.EqualTo((int)EmailVerificationCode.DefaultExpiry.TotalSeconds));
-            Assert.That(result.ResendCooldownSeconds, Is.EqualTo(EmailVerificationCode.ResendCooldownSeconds));
+            Assert.That(result.ExpiresInSeconds, Is.EqualTo((int)PendingEmailRegistration.DefaultExpiry.TotalSeconds));
+            Assert.That(result.ResendCooldownSeconds, Is.EqualTo(PendingEmailRegistration.ResendCooldownSeconds));
         });
 
         _passwordHasher.Received(1).HashPassword("StrongPass123");
         await _emailSender.Received(1).SendEmailVerificationOtpAsync(
             "student@ictu.edu.vn", "Nguyen Van Sinh Vien", Arg.Is<string>(c => c.Length == 6),
-            EmailVerificationCode.DefaultExpiryMinutes, User.DefaultPreferredLanguage, Arg.Any<CancellationToken>());
-        await _userRepository.Received(1).AddAsync(
-            Arg.Is<User>(u =>
-                u.Role == UserRole.Student &&
-                u.IsVerified &&
-                !u.IsEmailVerified &&
-                u.TermsAcceptedAtUtc != null &&
-                u.TermsVersion == User.CurrentTermsVersion &&
-                u.PasswordHash == "pbkdf2-hashed-password"),
+            PendingEmailRegistration.DefaultExpiryMinutes, User.DefaultPreferredLanguage, Arg.Any<CancellationToken>());
+        await _userRepository.DidNotReceiveWithAnyArgs().AddAsync(default!, default);
+        await _pendingRepository.Received(1).AddAsync(
+            Arg.Is<PendingEmailRegistration>(p =>
+                p.Role == UserRole.Student &&
+                p.TermsVersion == User.CurrentTermsVersion &&
+                p.PasswordHash == "pbkdf2-hashed-password"),
             Arg.Any<CancellationToken>());
-        await _verificationRepository.Received(1).AddAsync(Arg.Any<EmailVerificationCode>(), Arg.Any<CancellationToken>());
     }
 
     [Test]
@@ -112,8 +109,9 @@ public class RegisterUserUseCaseTests
             Assert.That(result.RequiresEmailVerification, Is.True);
         });
 
-        await _userRepository.Received(1).AddAsync(
-            Arg.Is<User>(u => u.Role == UserRole.Landlord && !u.IsVerified && !u.IsEmailVerified && u.PhoneNumber == "0987654321"),
+        await _userRepository.DidNotReceiveWithAnyArgs().AddAsync(default!, default);
+        await _pendingRepository.Received(1).AddAsync(
+            Arg.Is<PendingEmailRegistration>(p => p.Role == UserRole.Landlord && p.PhoneNumber == "0987654321"),
             Arg.Any<CancellationToken>());
     }
 

@@ -10,12 +10,14 @@ using RoomToRentRadar.Ports.Contracts.Common;
 using RoomToRentRadar.Ports.Contracts.Requests.Auth;
 using RoomToRentRadar.Ports.Contracts.Responses.Auth;
 using RoomToRentRadar.Ports.Outbound.ExternalServices;
+using RoomToRentRadar.Ports.Outbound.Repositories;
 
 namespace RoomToRentRadarUnitTests.Api;
 
 /// <summary>
-/// End-to-end HTTP pipeline tests for BR-AUTH-09 (T13.10):
-/// register -> login blocked (EMAIL_NOT_VERIFIED) -> resend cooldown -> wrong/expired OTP -> verify -> tokens -> login OK.
+/// End-to-end HTTP pipeline tests for BR-AUTH-09 (T13.10 Rev 2 — deferred account creation):
+/// register stores PendingEmailRegistration (no Users row) -> login returns 401 -> cooldown 429 ->
+/// resend -> verify creates Users row (Version=1) & returns AuthTokensDto -> login succeeds.
 /// </summary>
 [TestFixture]
 public sealed class EmailVerificationEndpointIntegrationTests
@@ -64,7 +66,7 @@ public sealed class EmailVerificationEndpointIntegrationTests
     }
 
     [Test]
-    public async Task RegisterLoginVerifyFlow_FullLifecycle_Succeeds()
+    public async Task RegisterThenVerifyFlow_DoesNotCreateUserUntilOtpConfirmed()
     {
         var email = "new.student@ictu.edu.vn";
         var registerResp = await _client.PostAsJsonAsync("/api/auth/register", new RegisterUserRequest(
@@ -81,22 +83,28 @@ public sealed class EmailVerificationEndpointIntegrationTests
         var registerResult = await registerResp.Content.ReadFromJsonAsync<RegisterResultDto>();
         Assert.That(registerResult, Is.Not.Null);
         Assert.That(registerResult!.RequiresEmailVerification, Is.True);
-        Assert.That(registerResult.Email, Is.EqualTo(email));
 
-        // Login before verification is blocked with 403 EMAIL_NOT_VERIFIED
-        var blockedLogin = await _client.PostAsJsonAsync("/api/auth/login", new LoginRequest(email, "StrongPass123"));
-        Assert.That(blockedLogin.StatusCode, Is.EqualTo(HttpStatusCode.Forbidden));
-        using (var doc = JsonDocument.Parse(await blockedLogin.Content.ReadAsStringAsync()))
+        // No Users row exists before OTP verification
+        using (var scope = _factory.Services.CreateScope())
         {
-            Assert.That(doc.RootElement.GetProperty("errorCode").GetString(), Is.EqualTo(ProblemCodes.EmailNotVerified));
+            var userRepo = scope.ServiceProvider.GetRequiredService<IUserRepository>();
+            Assert.That(await userRepo.ExistsByEmailAsync(email), Is.False);
         }
 
-        // Resend within 60s cooldown returns 429 VERIFICATION_COOLDOWN with Retry-After
+        // Login before verification returns 401 INVALID_CREDENTIALS (user does not exist yet)
+        var loginBeforeVerify = await _client.PostAsJsonAsync("/api/auth/login", new LoginRequest(email, "StrongPass123"));
+        Assert.That(loginBeforeVerify.StatusCode, Is.EqualTo(HttpStatusCode.Unauthorized));
+        using (var doc = JsonDocument.Parse(await loginBeforeVerify.Content.ReadAsStringAsync()))
+        {
+            Assert.That(doc.RootElement.GetProperty("errorCode").GetString(), Is.EqualTo(ProblemCodes.InvalidCredentials));
+        }
+
+        // Re-register or resend within 60s cooldown returns 429 VERIFICATION_COOLDOWN with Retry-After
         var tooEarlyResend = await _client.PostAsJsonAsync("/api/auth/resend-verification", new ResendEmailVerificationRequest(email));
         Assert.That(tooEarlyResend.StatusCode, Is.EqualTo(HttpStatusCode.TooManyRequests));
         Assert.That(tooEarlyResend.Headers.Contains("Retry-After"), Is.True);
 
-        // Wrong OTP returns 400 INVALID_VERIFICATION_CODE
+        // Wrong OTP returns 400 INVALID_VERIFICATION_CODE and still creates no User
         var wrongOtp = await _client.PostAsJsonAsync("/api/auth/verify-email", new VerifyEmailRequest(email, "000000"));
         if (wrongOtp.StatusCode == HttpStatusCode.BadRequest)
         {
@@ -109,14 +117,22 @@ public sealed class EmailVerificationEndpointIntegrationTests
         var resendOk = await _client.PostAsJsonAsync("/api/auth/resend-verification", new ResendEmailVerificationRequest(email));
         Assert.That(resendOk.StatusCode, Is.EqualTo(HttpStatusCode.OK));
 
-        // Verify with latest OTP returns 200 AuthTokensDto
+        // Verify with latest OTP creates the User (Version=1) and returns 200 AuthTokensDto
         var otp = _emailCapture.GetRequiredOtp(email);
         var verifyResp = await _client.PostAsJsonAsync("/api/auth/verify-email", new VerifyEmailRequest(email, otp));
         Assert.That(verifyResp.StatusCode, Is.EqualTo(HttpStatusCode.OK));
         var tokens = await verifyResp.Content.ReadFromJsonAsync<AuthTokensDto>();
         Assert.That(tokens, Is.Not.Null);
         Assert.That(tokens!.AccessToken, Is.Not.Empty);
-        Assert.That(tokens.User.IsEmailVerified, Is.True);
+
+        using (var scope = _factory.Services.CreateScope())
+        {
+            var userRepo = scope.ServiceProvider.GetRequiredService<IUserRepository>();
+            var created = await userRepo.GetByEmailAsync(email);
+            Assert.That(created, Is.Not.Null);
+            Assert.That(created!.Version, Is.EqualTo(1));
+            Assert.That(created.EmailVerifiedAtUtc, Is.Not.Null);
+        }
 
         // Subsequent login succeeds
         var loginOk = await _client.PostAsJsonAsync("/api/auth/login", new LoginRequest(email, "StrongPass123"));
@@ -124,20 +140,36 @@ public sealed class EmailVerificationEndpointIntegrationTests
     }
 
     [Test]
-    public async Task Register_WhenSmtpFails_Returns503AndDoesNotPersistOrphanedUser()
+    public async Task Register_SameEmailAfterCooldownBeforeVerify_OverwritesPendingWithout409()
+    {
+        var email = "retry.pending@ictu.edu.vn";
+        var first = await _client.PostAsJsonAsync("/api/auth/register", new RegisterUserRequest(
+            Email: email, Password: "StrongPass123", FullName: "First Try", Role: "Student",
+            PhoneNumber: null, StudentCode: null, AcceptedTerms: true, TermsVersion: "1.0"));
+        Assert.That(first.StatusCode, Is.EqualTo(HttpStatusCode.Created));
+
+        _clock.UtcNow = _clock.UtcNow.AddSeconds(61);
+        var second = await _client.PostAsJsonAsync("/api/auth/register", new RegisterUserRequest(
+            Email: email, Password: "StrongPass123", FullName: "Second Try", Role: "Student",
+            PhoneNumber: null, StudentCode: null, AcceptedTerms: true, TermsVersion: "1.0"));
+        Assert.That(second.StatusCode, Is.EqualTo(HttpStatusCode.Created));
+
+        var verify = await _client.PostAsJsonAsync("/api/auth/verify-email",
+            new VerifyEmailRequest(email, _emailCapture.GetRequiredOtp(email)));
+        Assert.That(verify.StatusCode, Is.EqualTo(HttpStatusCode.OK));
+        var tokens = await verify.Content.ReadFromJsonAsync<AuthTokensDto>();
+        Assert.That(tokens!.User.FullName, Is.EqualTo("Second Try"));
+    }
+
+    [Test]
+    public async Task Register_WhenSmtpFails_Returns503AndDoesNotConsumeCooldown()
     {
         var email = "smtp.fail@ictu.edu.vn";
         _emailCapture.FailNextSend = true;
 
         var first = await _client.PostAsJsonAsync("/api/auth/register", new RegisterUserRequest(
-            Email: email,
-            Password: "StrongPass123",
-            FullName: "Nguyen Van B",
-            Role: "Student",
-            PhoneNumber: null,
-            StudentCode: null,
-            AcceptedTerms: true,
-            TermsVersion: "1.0"));
+            Email: email, Password: "StrongPass123", FullName: "Nguyen Van B", Role: "Student",
+            PhoneNumber: null, StudentCode: null, AcceptedTerms: true, TermsVersion: "1.0"));
 
         Assert.That(first.StatusCode, Is.EqualTo(HttpStatusCode.ServiceUnavailable));
         using (var doc = JsonDocument.Parse(await first.Content.ReadAsStringAsync()))
@@ -145,16 +177,10 @@ public sealed class EmailVerificationEndpointIntegrationTests
             Assert.That(doc.RootElement.GetProperty("errorCode").GetString(), Is.EqualTo(ProblemCodes.EmailDeliveryFailed));
         }
 
-        // Retry succeeds with 201 (not 409 EMAIL_TAKEN) because failed attempt left no orphan user.
+        // Immediate retry succeeds with 201 (not 409 or 429) because failed send persisted nothing.
         var retry = await _client.PostAsJsonAsync("/api/auth/register", new RegisterUserRequest(
-            Email: email,
-            Password: "StrongPass123",
-            FullName: "Nguyen Van B",
-            Role: "Student",
-            PhoneNumber: null,
-            StudentCode: null,
-            AcceptedTerms: true,
-            TermsVersion: "1.0"));
+            Email: email, Password: "StrongPass123", FullName: "Nguyen Van B", Role: "Student",
+            PhoneNumber: null, StudentCode: null, AcceptedTerms: true, TermsVersion: "1.0"));
         Assert.That(retry.StatusCode, Is.EqualTo(HttpStatusCode.Created));
     }
 

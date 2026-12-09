@@ -272,23 +272,4 @@ public class LoginPageModelTests
             Assert.That(sut.SignInButtonText, Is.EqualTo("Đăng nhập"));
         });
     }
-
-    [Test]
-    public async Task LoginAsync_WhenEmailNotVerified_NavigatesToVerifyEmail()
-    {
-        _authGateway.LoginAsync(Arg.Any<LoginRequest>(), Arg.Any<CancellationToken>())
-            .Returns<AuthTokensDto>(_ => throw new ApiException("Email not verified.", HttpStatusCode.Forbidden, ProblemCodes.EmailNotVerified));
-
-        var sut = new LoginPageModel(_authGateway, _sessionStore, _navigation)
-        {
-            Email = "unverified@ictu.edu.vn",
-            Password = "StrongPass123"
-        };
-
-        await sut.LoginCommand.ExecuteAsync(null);
-
-        await _navigation.Received(1).GoToAsync(
-            $"{AppRoutes.VerifyEmail}?email={Uri.EscapeDataString("unverified@ictu.edu.vn")}&cooldown=0");
-        Assert.That(sut.HasGeneralError, Is.False);
-    }
 }
