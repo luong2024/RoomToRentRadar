@@ -455,4 +455,149 @@ public sealed class ListingExtendedFormStateTests
     {
         Assert.That(VndCurrencyEntryBehavior.FormatVndInput(input), Is.EqualTo(expected));
     }
+
+    [Test]
+    public async Task CreateListingRoute_NavigatesOnShellWithoutRoomsElementCollision()
+    {
+        var app = new Microsoft.Maui.Controls.Application();
+        app.Resources["PageBackground"] = Microsoft.Maui.Graphics.Colors.White;
+        app.Resources["PageBackgroundDark"] = Microsoft.Maui.Graphics.Colors.Black;
+        app.Resources["CardBackground"] = Microsoft.Maui.Graphics.Colors.White;
+        app.Resources["CardBackgroundDark"] = Microsoft.Maui.Graphics.Colors.Black;
+        app.Resources["SurfaceSubtle"] = Microsoft.Maui.Graphics.Colors.LightGray;
+        app.Resources["SurfaceSubtleDark"] = Microsoft.Maui.Graphics.Colors.DarkGray;
+        app.Resources["BorderSubtle"] = Microsoft.Maui.Graphics.Colors.Gray;
+        app.Resources["BorderSubtleDark"] = Microsoft.Maui.Graphics.Colors.DarkGray;
+        app.Resources["TextPrimarySlate"] = Microsoft.Maui.Graphics.Colors.Black;
+        app.Resources["TextPrimarySlateDark"] = Microsoft.Maui.Graphics.Colors.White;
+        app.Resources["TextSecondarySlate"] = Microsoft.Maui.Graphics.Colors.Gray;
+        app.Resources["TextSecondarySlateDark"] = Microsoft.Maui.Graphics.Colors.LightGray;
+        app.Resources["TextMutedSlate"] = Microsoft.Maui.Graphics.Colors.Gray;
+        app.Resources["TextMutedSlateDark"] = Microsoft.Maui.Graphics.Colors.LightGray;
+        app.Resources["Error"] = Microsoft.Maui.Graphics.Colors.Red;
+        app.Resources["Warning"] = Microsoft.Maui.Graphics.Colors.Orange;
+        app.Resources["VerifiedBadgeBg"] = Microsoft.Maui.Graphics.Colors.LightGreen;
+        app.Resources["VerifiedBadgeBgDark"] = Microsoft.Maui.Graphics.Colors.DarkGreen;
+        app.Resources["VerifiedBadgeText"] = Microsoft.Maui.Graphics.Colors.DarkGreen;
+        app.Resources["VerifiedBadgeTextDark"] = Microsoft.Maui.Graphics.Colors.LightGreen;
+        app.Resources["SecondaryButton"] = new Microsoft.Maui.Controls.Style(typeof(Microsoft.Maui.Controls.Button));
+        Microsoft.Maui.Controls.Application.Current = app;
+
+        var dispatcher = new Mock<Microsoft.Maui.Dispatching.IDispatcher>();
+        dispatcher.SetupGet(d => d.IsDispatchRequired).Returns(false);
+        dispatcher.Setup(d => d.Dispatch(It.IsAny<Action>())).Returns<Action>(a => { a(); return true; });
+        var dispatcherProvider = new Mock<Microsoft.Maui.Dispatching.IDispatcherProvider>();
+        dispatcherProvider.Setup(p => p.GetForCurrentThread()).Returns(dispatcher.Object);
+        Microsoft.Maui.Dispatching.DispatcherProvider.SetCurrent(dispatcherProvider.Object);
+
+        try
+        {
+            var createService = new Mock<ICreateListingService>();
+            var mediaPicker = new Mock<IMediaPickerService>();
+            var vm = new CreateListingViewModel(createService.Object, mediaPicker.Object, null, _mockDivisionService.Object, _mockGeocodingService.Object);
+
+            var page = new CreateListingPage(vm);
+            Assert.That(page.BindingContext, Is.SameAs(vm));
+            Assert.That(vm.Extended.HasAvailableFrom, Is.False);
+
+            var shell = new Microsoft.Maui.Controls.Shell();
+            shell.Items.Add(new Microsoft.Maui.Controls.ShellContent
+            {
+                Route = RoomToRentRadar.Core.Constants.AppRoutes.RoomListings,
+                Content = new Microsoft.Maui.Controls.ContentPage()
+            });
+            shell.Items.Add(new Microsoft.Maui.Controls.ShellContent
+            {
+                Route = "create-listing",
+                ContentTemplate = new Microsoft.Maui.Controls.DataTemplate(() => new CreateListingPage(vm)),
+                IsVisible = false
+            });
+            Microsoft.Maui.Controls.Routing.RegisterRoute(
+                RoomToRentRadar.Core.Constants.AppRoutes.CreateListing,
+                typeof(CreateListingPage));
+
+            await shell.GoToAsync(RoomToRentRadar.Core.Constants.AppRoutes.CreateListing);
+
+            Assert.That(shell.CurrentPage, Is.TypeOf<CreateListingPage>());
+        }
+        finally
+        {
+            Microsoft.Maui.Controls.Application.Current = null;
+            Microsoft.Maui.Dispatching.DispatcherProvider.SetCurrent(null);
+        }
+    }
+
+    [Test]
+    public async Task ProvinceAndWardSearch_FiltersDiacriticInsensitivelyAndSelectsCleanly()
+    {
+        var state = new ListingExtendedFormState(_mockDivisionService.Object, _mockGeocodingService.Object);
+        await state.LoadProvincesAsync();
+
+        state.ToggleProvincePickerCommand.Execute(null);
+        Assert.That(state.IsProvincePickerOpen, Is.True);
+
+        state.ProvinceSearchText = "ha noi";
+        Assert.That(state.FilteredProvinces, Has.Count.EqualTo(1));
+        Assert.That(state.FilteredProvinces[0].Code, Is.EqualTo("01"));
+
+        state.SelectProvinceCommand.Execute(state.FilteredProvinces[0]);
+        Assert.That(state.SelectedProvince?.Code, Is.EqualTo("01"));
+        Assert.That(state.IsProvincePickerOpen, Is.False);
+        Assert.That(state.ProvinceSearchText, Is.Empty);
+
+        await state.LoadWardsForProvinceAsync("01");
+        state.ToggleWardPickerCommand.Execute(null);
+        Assert.That(state.IsWardPickerOpen, Is.True);
+
+        state.WardSearchText = "ba dinh";
+        Assert.That(state.FilteredWards, Has.Count.EqualTo(1));
+        Assert.That(state.FilteredWards[0].Code, Is.EqualTo("00001"));
+        Assert.That(state.IsWardSelectorEnabled, Is.True);
+
+        state.SelectWardCommand.Execute(state.FilteredWards[0]);
+        Assert.That(state.SelectedWard?.Code, Is.EqualTo("00001"));
+        Assert.That(state.IsWardPickerOpen, Is.False);
+        Assert.That(state.WardSearchText, Is.Empty);
+    }
+
+    [Test]
+    public async Task SubmitListing_WhenApiReturnsValidationFields_MapsFieldErrorsAndJumpsToEarliestStep()
+    {
+        var createService = new Mock<ICreateListingService>();
+        createService
+            .Setup(s => s.CreateListingAsync(It.IsAny<CreateListingRequest>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync(CreateListingResult.Failure("Please review the listing information and try again.") with
+            {
+                ValidationErrorFields = ["fees.electricityFee"]
+            });
+
+        var mediaPicker = new Mock<IMediaPickerService>();
+        var vm = new CreateListingViewModel(
+            createService.Object,
+            mediaPicker.Object,
+            null,
+            _mockDivisionService.Object,
+            _mockGeocodingService.Object);
+
+        vm.Title = "Spacious room near campus";
+        vm.SelectedRoomType = "BoardingRoom";
+        vm.AreaText = "25";
+        vm.PriceText = "2.500.000";
+        vm.DepositText = "1.000.000";
+        vm.Address = "123 Street, Thai Nguyen";
+        vm.Photos.Add(new ListingPhotoItem { FileName = "1.jpg", FilePath = "1.jpg", FileSizeBytes = 100 });
+        vm.Photos.Add(new ListingPhotoItem { FileName = "2.jpg", FilePath = "2.jpg", FileSizeBytes = 100 });
+        vm.Photos.Add(new ListingPhotoItem { FileName = "3.jpg", FilePath = "3.jpg", FileSizeBytes = 100 });
+        vm.Extended.CurrentStep = 4;
+
+        await vm.SubmitListingCommand.ExecuteAsync(null);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(vm.HasError, Is.True);
+            Assert.That(vm.Extended.ElectricityFee.ErrorMessage, Is.Not.Null.And.Not.Empty);
+            Assert.That(vm.Extended.CurrentStep, Is.EqualTo(2));
+            Assert.That(vm.ErrorMessage, Does.Contain("Electricity fee is invalid."));
+        });
+    }
 }

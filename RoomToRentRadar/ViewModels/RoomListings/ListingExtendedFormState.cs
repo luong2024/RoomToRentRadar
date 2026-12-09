@@ -1,5 +1,6 @@
 using System.Collections.ObjectModel;
 using System.Globalization;
+using System.Text;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using RoomToRentRadar.Models.MapSearch;
@@ -250,6 +251,7 @@ public sealed partial class ListingExtendedFormState : ObservableObject, IDispos
         // Step 1: Availability
         if (!string.IsNullOrWhiteSpace(AvailableRoomCountError)) return (1, AvailableRoomCountError);
         if (!string.IsNullOrWhiteSpace(MaxOccupantsError)) return (1, MaxOccupantsError);
+        if (!string.IsNullOrWhiteSpace(AvailableFromError)) return (1, AvailableFromError);
 
         // Step 2: Utility fees, Other fees, Province/Ward/Street & Geocode
         if (!string.IsNullOrWhiteSpace(ElectricityFee.ErrorMessage)) return (2, ElectricityFee.ErrorMessage);
@@ -382,7 +384,20 @@ public sealed partial class ListingExtendedFormState : ObservableObject, IDispos
 
     // --- 3. Administrative Address & Geocoding ---
     public ObservableCollection<AdministrativeProvinceModel> Provinces { get; } = [];
+    public ObservableCollection<AdministrativeProvinceModel> FilteredProvinces { get; } = [];
     public ObservableCollection<AdministrativeWardModel> FilteredWards { get; } = [];
+
+    [ObservableProperty]
+    public partial string? AvailableFromError { get; set; }
+
+    [ObservableProperty]
+    public partial bool IsProvincePickerOpen { get; set; }
+
+    [ObservableProperty]
+    public partial bool IsWardPickerOpen { get; set; }
+
+    [ObservableProperty]
+    public partial string ProvinceSearchText { get; set; } = string.Empty;
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(IsWardSelectorEnabled))]
@@ -404,14 +419,77 @@ public sealed partial class ListingExtendedFormState : ObservableObject, IDispos
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(IsWardSelectorEnabled))]
     [NotifyPropertyChangedFor(nameof(HasStructuredAddressInput))]
+    [NotifyPropertyChangedFor(nameof(SelectedProvinceDisplayText))]
     public partial AdministrativeProvinceModel? SelectedProvince { get; set; }
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(HasStructuredAddressInput))]
+    [NotifyPropertyChangedFor(nameof(SelectedWardDisplayText))]
     public partial AdministrativeWardModel? SelectedWard { get; set; }
 
     [ObservableProperty]
     public partial string WardSearchText { get; set; } = string.Empty;
+
+    public string SelectedProvinceDisplayText => SelectedProvince?.Name ?? "Select province / city";
+    public string SelectedWardDisplayText => SelectedWard?.Name ?? (SelectedProvince is null ? "Select province first" : "Select ward / commune");
+
+    [RelayCommand]
+    public void ToggleProvincePicker()
+    {
+        if (Provinces.Count == 0 && !IsCatalogLoading)
+        {
+            _ = LoadProvincesAsync();
+        }
+
+        IsProvincePickerOpen = !IsProvincePickerOpen;
+        if (IsProvincePickerOpen)
+        {
+            IsWardPickerOpen = false;
+            ApplyProvinceFilter();
+        }
+    }
+
+    [RelayCommand]
+    public void SelectProvince(AdministrativeProvinceModel? province)
+    {
+        if (province is null)
+        {
+            return;
+        }
+
+        SelectedProvince = province;
+        IsProvincePickerOpen = false;
+        ProvinceSearchText = string.Empty;
+    }
+
+    [RelayCommand]
+    public void ToggleWardPicker()
+    {
+        if (!IsWardSelectorEnabled)
+        {
+            return;
+        }
+
+        IsWardPickerOpen = !IsWardPickerOpen;
+        if (IsWardPickerOpen)
+        {
+            IsProvincePickerOpen = false;
+            ApplyWardFilter();
+        }
+    }
+
+    [RelayCommand]
+    public void SelectWard(AdministrativeWardModel? ward)
+    {
+        if (ward is null)
+        {
+            return;
+        }
+
+        SelectedWard = ward;
+        IsWardPickerOpen = false;
+        WardSearchText = string.Empty;
+    }
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(HasStructuredAddressInput))]
@@ -438,7 +516,7 @@ public sealed partial class ListingExtendedFormState : ObservableObject, IDispos
     public partial string? GeocodingErrorMessage { get; private set; }
 
     public bool IsGeocoding => LocationResolutionState == ListingLocationResolutionState.Resolving;
-    public bool IsWardSelectorEnabled => !IsCatalogLoading && !IsWardsLoading && SelectedProvince is not null && FilteredWards.Count > 0;
+    public bool IsWardSelectorEnabled => !IsCatalogLoading && !IsWardsLoading && SelectedProvince is not null && _allWardsForProvince.Count > 0;
 
     public bool HasStructuredAddressInput =>
         SelectedProvince is not null ||
@@ -488,6 +566,7 @@ public sealed partial class ListingExtendedFormState : ObservableObject, IDispos
             {
                 Provinces.Add(province);
             }
+            ApplyProvinceFilter();
         }
         catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
         {
@@ -530,11 +609,13 @@ public sealed partial class ListingExtendedFormState : ObservableObject, IDispos
 
         // Immediately clear ward and invalidate pending geocode/coordinates when province changes.
         SelectedWard = null;
+        IsWardPickerOpen = false;
         WardSearchText = string.Empty;
         _allWardsForProvince.Clear();
         FilteredWards.Clear();
         WardsErrorMessage = null;
         OnPropertyChanged(nameof(IsWardSelectorEnabled));
+        OnPropertyChanged(nameof(SelectedWardDisplayText));
 
         CancelPendingGeocode();
         MarkCoordinatesStaleIfPresent();
@@ -566,6 +647,11 @@ public sealed partial class ListingExtendedFormState : ObservableObject, IDispos
         }
 
         OnStructuredAddressInputEdited();
+    }
+
+    partial void OnProvinceSearchTextChanged(string value)
+    {
+        ApplyProvinceFilter();
     }
 
     partial void OnWardSearchTextChanged(string value)
@@ -636,6 +722,21 @@ public sealed partial class ListingExtendedFormState : ObservableObject, IDispos
         }
     }
 
+    private void ApplyProvinceFilter()
+    {
+        var query = ProvinceSearchText?.Trim();
+        FilteredProvinces.Clear();
+
+        IEnumerable<AdministrativeProvinceModel> source = string.IsNullOrWhiteSpace(query)
+            ? Provinces
+            : Provinces.Where(p => MatchesSearchQuery(p.Name, query) || MatchesSearchQuery(p.Code, query));
+
+        foreach (var province in source)
+        {
+            FilteredProvinces.Add(province);
+        }
+    }
+
     private void ApplyWardFilter()
     {
         var query = WardSearchText?.Trim();
@@ -645,21 +746,63 @@ public sealed partial class ListingExtendedFormState : ObservableObject, IDispos
         IEnumerable<AdministrativeWardModel> source = string.IsNullOrWhiteSpace(query)
             ? _allWardsForProvince
             : _allWardsForProvince.Where(w =>
-                w.Name.Contains(query, StringComparison.OrdinalIgnoreCase) ||
-                w.Code.Contains(query, StringComparison.OrdinalIgnoreCase));
+                MatchesSearchQuery(w.Name, query) ||
+                MatchesSearchQuery(w.Code, query));
 
         foreach (var ward in source)
         {
             FilteredWards.Add(ward);
         }
 
-        // Preserve current selection if it still belongs to the province.
-        if (currentSelected is not null && !FilteredWards.Contains(currentSelected) && _allWardsForProvince.Contains(currentSelected))
+        // Preserve current selection when search query is empty so bound pickers keep their selection.
+        if (string.IsNullOrWhiteSpace(query) &&
+            currentSelected is not null &&
+            !FilteredWards.Contains(currentSelected) &&
+            _allWardsForProvince.Contains(currentSelected))
         {
             FilteredWards.Insert(0, currentSelected);
         }
 
         OnPropertyChanged(nameof(IsWardSelectorEnabled));
+    }
+
+    internal static bool MatchesSearchQuery(string? candidate, string query)
+    {
+        if (string.IsNullOrWhiteSpace(candidate))
+        {
+            return false;
+        }
+
+        if (candidate.Contains(query, StringComparison.OrdinalIgnoreCase))
+        {
+            return true;
+        }
+
+        var normalizedCandidate = NormalizeVietnameseForSearch(candidate);
+        var normalizedQuery = NormalizeVietnameseForSearch(query);
+        return normalizedCandidate.Contains(normalizedQuery, StringComparison.OrdinalIgnoreCase);
+    }
+
+    private static string NormalizeVietnameseForSearch(string text)
+    {
+        var decomposed = text.Normalize(NormalizationForm.FormD);
+        var builder = new StringBuilder(decomposed.Length);
+        foreach (var ch in decomposed)
+        {
+            if (CharUnicodeInfo.GetUnicodeCategory(ch) == UnicodeCategory.NonSpacingMark)
+            {
+                continue;
+            }
+
+            builder.Append(ch switch
+            {
+                'đ' => 'd',
+                'Đ' => 'D',
+                _ => ch
+            });
+        }
+
+        return builder.ToString().Normalize(NormalizationForm.FormC);
     }
 
     private void OnStructuredAddressInputEdited()
@@ -1606,6 +1749,7 @@ public sealed partial class ListingExtendedFormState : ObservableObject, IDispos
     {
         AvailableRoomCountError = null;
         MaxOccupantsError = null;
+        AvailableFromError = null;
         ProvinceError = null;
         WardError = null;
         StreetAddressError = null;
@@ -1635,15 +1779,35 @@ public sealed partial class ListingExtendedFormState : ObservableObject, IDispos
             return;
         }
 
-        foreach (var field in fields)
+        foreach (var rawField in fields)
         {
-            switch (field.Trim().ToLowerInvariant())
+            if (string.IsNullOrWhiteSpace(rawField))
+            {
+                continue;
+            }
+
+            var normalized = rawField.Trim().ToLowerInvariant();
+            // Handle dotted or indexed backend validation keys such as "fees.electricityFee" or "otherFees[0].amount".
+            var leaf = normalized.Contains('.')
+                ? normalized[(normalized.LastIndexOf('.') + 1)..]
+                : normalized;
+
+            if (normalized.StartsWith("otherfees", StringComparison.Ordinal))
+            {
+                OtherFeesError = "One or more additional fees are invalid.";
+                continue;
+            }
+
+            switch (leaf)
             {
                 case "availableroomcount":
                     AvailableRoomCountError = "Available room count was rejected by the server.";
                     break;
                 case "maxoccupants":
                     MaxOccupantsError = "Maximum occupants was rejected by the server.";
+                    break;
+                case "availablefrom":
+                    AvailableFromError = "Available from date is invalid.";
                     break;
                 case "provincecode":
                     ProvinceError = "Selected province is invalid.";
@@ -1666,11 +1830,16 @@ public sealed partial class ListingExtendedFormState : ObservableObject, IDispos
                 case "landlordtype":
                     LandlordTypeError = "Landlord type is invalid.";
                     break;
+                case "contactinformation":
+                    ContactPhoneError ??= "Please check contact name, phone number, and landlord role.";
+                    break;
                 case "curfewtime":
-                    CurfewTimeError = "Curfew time is invalid.";
+                case "accesshourstype":
+                    CurfewTimeError = "Access hours or curfew time is invalid.";
                     break;
                 case "visitorconditions":
-                    VisitorConditionsError = "Visitor conditions are invalid.";
+                case "visitorpolicy":
+                    VisitorConditionsError = "Visitor policy or conditions are invalid.";
                     break;
                 case "electricityfee":
                     ElectricityFee.ErrorMessage = "Electricity fee is invalid.";
@@ -1686,6 +1855,9 @@ public sealed partial class ListingExtendedFormState : ObservableObject, IDispos
                     break;
                 case "parkingfee":
                     ParkingFee.ErrorMessage = "Parking fee is invalid.";
+                    break;
+                case "fees":
+                    ElectricityFee.ErrorMessage ??= "One or more utility fees are invalid.";
                     break;
                 case "otherfees":
                     OtherFeesError = "One or more additional fees are invalid.";

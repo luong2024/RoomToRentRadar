@@ -223,6 +223,7 @@
                                     TextColor="{AppThemeBinding Light={StaticResource TextSecondarySlate}, Dark={StaticResource TextSecondarySlateDark}}" />
                             </Grid>
                         </Border>
+                        <Label Text="{Binding Extended.AvailableFromError}" IsVisible="{Binding Extended.AvailableFromError, Converter={StaticResource StringHasValueConverter}}" TextColor="{StaticResource Error}" FontSize="11.5" />
                     </VerticalStackLayout>
 
                     <VerticalStackLayout Spacing="5">

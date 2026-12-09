@@ -6,6 +6,7 @@ using RoomToRentRadar.Core.Constants;
 using RoomToRentRadar.Core.Interfaces;
 using RoomToRentRadar.Models.MapSearch;
 using RoomToRentRadar.Models.RoomListings;
+using RoomToRentRadar.Resources.Strings;
 using RoomToRentRadar.Services.RoomListings;
 
 namespace RoomToRentRadar.ViewModels.RoomListings;
@@ -628,11 +629,20 @@ public partial class EditListingViewModel : ObservableObject, IQueryAttributable
             {
                 HasError = true;
                 HasLocationSubmissionError = result.HasLocationError;
-                if (result.ValidationErrorFields is { Count: > 0 })
+                ApplyApiValidationFields(result.ValidationErrorFields);
+
+                var (earliestStep, firstError) = ResolveEarliestValidationError();
+                if (earliestStep.HasValue)
                 {
-                    Extended.ApplyApiValidationFields(result.ValidationErrorFields);
+                    Extended.CurrentStep = earliestStep.Value;
+                    ScrollToValidationErrorHandler?.Invoke();
                 }
-                ErrorMessage = result.ErrorMessage ?? "Could not save listing changes.";
+
+                var baseError = result.ErrorMessage ?? "Could not save listing changes.";
+                ErrorMessage = !result.HasLocationError && !string.IsNullOrWhiteSpace(firstError) &&
+                               !baseError.Contains(firstError, StringComparison.OrdinalIgnoreCase)
+                    ? $"{baseError} ({firstError})"
+                    : baseError;
                 popupTitle = "Update Failed";
                 popupMessage = ErrorMessage;
                 popupIsSuccess = false;
@@ -761,6 +771,69 @@ public partial class EditListingViewModel : ObservableObject, IQueryAttributable
         DescriptionError = validation.DescriptionError;
     }
 
+    private void ApplyApiValidationFields(IReadOnlyCollection<string>? fields)
+    {
+        if (fields is null || fields.Count == 0)
+        {
+            return;
+        }
+
+        Extended.ApplyApiValidationFields(fields);
+
+        foreach (var rawField in fields)
+        {
+            if (string.IsNullOrWhiteSpace(rawField))
+            {
+                continue;
+            }
+
+            var normalized = rawField.Trim().ToLowerInvariant();
+            var leaf = normalized.Contains('.')
+                ? normalized[(normalized.LastIndexOf('.') + 1)..]
+                : normalized;
+
+            switch (leaf)
+            {
+                case "title":
+                    TitleError = "Listing title was rejected by the server.";
+                    break;
+                case "roomtype":
+                    RoomTypeError = "Room type is invalid.";
+                    break;
+                case "area":
+                case "aream2":
+                    AreaError = "Room area is invalid.";
+                    break;
+                case "description":
+                    DescriptionError = "Description is invalid or too long.";
+                    break;
+                case "price":
+                case "monthlyrentvnd":
+                    PriceError = "Monthly rent is invalid.";
+                    break;
+                case "deposit":
+                case "depositvnd":
+                    DepositError = "Deposit amount is invalid.";
+                    break;
+                case "address":
+                    AddressError = "Display address is invalid.";
+                    break;
+                case "latitude":
+                case "longitude":
+                case "coordinates":
+                    HasLocationSubmissionError = true;
+                    break;
+                case "photos":
+                case "photourls":
+                case "imageurlstoretain":
+                case "coverphotoindex":
+                case "panoramaphotos":
+                    PhotosError = "Please check your room photos (at least 3 valid JPG/PNG images, max 10 MB each).";
+                    break;
+            }
+        }
+    }
+
     internal (int? Step, string? FirstError) ResolveEarliestValidationError()
     {
         var (extStep, extError) = Extended.GetEarliestExtendedValidationError();
@@ -775,6 +848,7 @@ public partial class EditListingViewModel : ObservableObject, IQueryAttributable
         if (!string.IsNullOrWhiteSpace(DepositError)) return (2, DepositError);
         if (extStep == 2) return (2, extError);
         if (!string.IsNullOrWhiteSpace(AddressError)) return (2, AddressError);
+        if (HasLocationSubmissionError) return (2, AppResources.GetString("ListingSubmit_InvalidLocation"));
 
         if (extStep == 4) return (4, extError);
         if (!string.IsNullOrWhiteSpace(PhotosError)) return (4, PhotosError);
