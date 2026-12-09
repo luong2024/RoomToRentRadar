@@ -80,6 +80,7 @@
 
 		<!-- Raw Assets (also remove the "Resources\Raw" prefix) -->
 		<MauiAsset Include="Resources\Raw\**" LogicalName="%(RecursiveDir)%(Filename)%(Extension)" />
+		<EmbeddedResource Include="..\src\RoomToRentRadar.Adapters\Outbound\AdministrativeDivisions\vietnam-divisions-2025.json" Link="Resources\AdministrativeDivisions\vietnam-divisions-2025.json" LogicalName="RoomToRentRadar.Resources.AdministrativeDivisions.vietnam-divisions-2025.json" />
 	</ItemGroup>
 
 	<ItemGroup>

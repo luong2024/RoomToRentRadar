@@ -66,6 +66,10 @@ public sealed class ListingValueObjectsTests
             Assert.Throws<ListingDomainException>(() =>
                 UtilityFee.Create(UtilityFeeKind.Water, -1m, FeeBillingType.PerCubicMeter, "waterFee"));
             Assert.Throws<ListingDomainException>(() =>
+                UtilityFee.Create(UtilityFeeKind.Water, 0.5m, FeeBillingType.PerCubicMeter, "waterFee"));
+            Assert.Throws<ListingDomainException>(() =>
+                UtilityFee.Create(UtilityFeeKind.Electricity, 3500.25m, FeeBillingType.PerKwh, "electricityFee"));
+            Assert.Throws<ListingDomainException>(() =>
                 UtilityFee.Create(UtilityFeeKind.Water, 100.123m, FeeBillingType.PerCubicMeter, "waterFee"));
             Assert.Throws<ListingDomainException>(() =>
                 UtilityFee.Create(UtilityFeeKind.Water, 200_000_000m, FeeBillingType.PerCubicMeter, "waterFee"));

@@ -146,6 +146,7 @@ public sealed record CreateListingRequest(
     IReadOnlyList<string>? PhotoUrls = null)
 {
     public GeoCoordinate? Location { get; init; }
+    public ListingExtendedMultipartPayload? ExtendedPayload { get; init; }
     public IReadOnlyList<ListingPhotoItem>? PanoramaPhotos { get; init; }
     public bool? PublishImmediately { get; init; }
     public int? CoverPhotoIndex { get; init; }
@@ -165,6 +166,7 @@ public sealed record CreateListingResult(
     public bool IsPublished { get; init; }
     public string? CoverImageId { get; init; }
     public IReadOnlyList<ListingImageModel>? Images { get; init; }
+    public IReadOnlyCollection<string>? ValidationErrorFields { get; init; }
 
     public static CreateListingResult Success(string listingId) => new(true, listingId);
     public static CreateListingResult Failure(string errorMessage) => new(false, null, errorMessage);

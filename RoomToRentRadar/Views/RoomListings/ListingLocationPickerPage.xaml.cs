@@ -21,10 +21,11 @@ public partial class ListingLocationPickerPage : ContentPage, IQueryAttributable
 
     private readonly ListingLocationPickerViewModel _viewModel;
     private PickerRequest? _request;
-    private Map? _map;
-    private Pin? _selectionPin;
+    private DraggableListingMap? _map;
+    private DraggableListingPin? _selectionPin;
     private MapSpan? _cameraRegion;
     private bool _mapLoaded;
+    private bool _suppressPinRender;
 
     public ListingLocationPickerPage(ListingLocationPickerViewModel viewModel)
     {
@@ -128,8 +129,9 @@ public partial class ListingLocationPickerPage : ContentPage, IQueryAttributable
         _cameraRegion = MapSpan.FromCenterAndRadius(new Location(center.Latitude, center.Longitude),
             Distance.FromKilometers(MapSearchViewModel.DefaultDistanceKm));
 
-        _map = new Map { IsShowingUser = false };
+        _map = new DraggableListingMap { IsShowingUser = false };
         _map.MapClicked += OnMapClicked;
+        _map.PinDragEnded += OnPinDragEnded;
         _map.Loaded += OnMapLoaded;
         _viewModel.PropertyChanged += OnPickerPropertyChanged;
         Connectivity.Current.ConnectivityChanged += OnConnectivityChanged;
@@ -155,6 +157,7 @@ public partial class ListingLocationPickerPage : ContentPage, IQueryAttributable
         Connectivity.Current.ConnectivityChanged -= OnConnectivityChanged;
         _viewModel.PropertyChanged -= OnPickerPropertyChanged;
         map.MapClicked -= OnMapClicked;
+        map.PinDragEnded -= OnPinDragEnded;
         map.Loaded -= OnMapLoaded;
         MapHost.Content = null;
     }
@@ -196,9 +199,25 @@ public partial class ListingLocationPickerPage : ContentPage, IQueryAttributable
         }
     }
 
+    private void OnPinDragEnded(object? sender, GeoCoordinate coordinate)
+    {
+        if (_map is not null && ReferenceEquals(sender, _map) && _request is { Completion.Task.IsCompleted: false })
+        {
+            _suppressPinRender = true;
+            try
+            {
+                _viewModel.SelectDragged(coordinate);
+            }
+            finally
+            {
+                _suppressPinRender = false;
+            }
+        }
+    }
+
     private void OnPickerPropertyChanged(object? sender, PropertyChangedEventArgs e)
     {
-        if (e.PropertyName == nameof(ListingLocationPickerViewModel.DraftLocation))
+        if (e.PropertyName == nameof(ListingLocationPickerViewModel.DraftLocation) && !_suppressPinRender)
         {
             RenderSelection();
         }
@@ -219,8 +238,9 @@ public partial class ListingLocationPickerPage : ContentPage, IQueryAttributable
 
         if (_viewModel.DraftLocation is { } location)
         {
-            _selectionPin = new Pin
+            _selectionPin = new DraggableListingPin
             {
+                IsDraggable = true,
                 Label = AppResources.GetString("ListingLocation_PinLabel"),
                 Location = new Location(location.Latitude, location.Longitude)
             };

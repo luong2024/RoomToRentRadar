@@ -6,6 +6,7 @@ using RoomToRentRadar.Core.Constants;
 using RoomToRentRadar.Core.Interfaces;
 using RoomToRentRadar.Models.MapSearch;
 using RoomToRentRadar.Models.RoomListings;
+using RoomToRentRadar.Resources.Strings;
 using RoomToRentRadar.Services.RoomGallery;
 using RoomToRentRadar.Services.RoomListings;
 
@@ -36,11 +37,15 @@ public partial class EditListingViewModel : ObservableObject, IQueryAttributable
     private long _loadVersion;
     private string? _pendingListingId;
 
+    private string? _originalAddress;
+
     public EditListingViewModel(
         ILandlordListingManagementService listingManagementService,
         IMediaPickerService mediaPickerService,
         INavigationService navigationService,
         IAuthSessionState? sessionState = null,
+        IAdministrativeDivisionService? divisionService = null,
+        IAddressGeocodingService? geocodingService = null,
         IRoomMediaManagementService? mediaManagementService = null,
         IExploreRefreshNotifier? exploreRefreshNotifier = null)
     {
@@ -56,7 +61,28 @@ public partial class EditListingViewModel : ObservableObject, IQueryAttributable
         Photos.CollectionChanged += (_, _) => OnPhotosCollectionChanged();
         PanoramaPhotos = [];
         PanoramaPhotos.CollectionChanged += (_, _) => OnPropertyChanged(nameof(PanoramaPhotosCountText));
+
+        Extended = new ListingExtendedFormState(divisionService, geocodingService);
+        Extended.ComposedAddressChanged += composed =>
+        {
+            Address = composed;
+            AddressError = null;
+        };
+        Extended.AutoLocationResolved += coordinate =>
+        {
+            SetConfirmedLocation(coordinate, _sessionState?.SessionEpoch, saved: false);
+            HasLocationSubmissionError = false;
+        };
+        Extended.CoordinatesInvalidated += () =>
+        {
+            if (_confirmedLocation is not null)
+            {
+                SetConfirmedLocation(null, _sessionState?.SessionEpoch, saved: false);
+            }
+        };
     }
+
+    public ListingExtendedFormState Extended { get; }
 
     public IReadOnlyList<RoomTypeOption> RoomTypeOptions { get; }
 
@@ -86,6 +112,8 @@ public partial class EditListingViewModel : ObservableObject, IQueryAttributable
     public Func<Task>? NavigationBackHandler { get; set; }
 
     public Func<string, string, bool, Task>? ResultPopupHandler { get; set; }
+
+    public Action? ScrollToValidationErrorHandler { get; set; }
 
     internal Func<bool>? IsPageActiveHandler { get; set; }
 
@@ -322,6 +350,7 @@ public partial class EditListingViewModel : ObservableObject, IQueryAttributable
             }
 
             ApplyDetail(detail, sessionEpoch);
+            await Extended.HydrateFromDetailAsync(detail, cancellationToken);
         }
         catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
         {
@@ -349,6 +378,7 @@ public partial class EditListingViewModel : ObservableObject, IQueryAttributable
         ListingId = detail.ListingId;
         Title = detail.Title;
         Address = detail.Address;
+        _originalAddress = detail.Address?.Trim();
         PriceText = decimal.Truncate(detail.MonthlyRentVnd).ToString(CultureInfo.InvariantCulture);
         DepositText = decimal.Truncate(detail.DepositVnd).ToString(CultureInfo.InvariantCulture);
         AreaText = detail.AreaM2.ToString("0.##", CultureInfo.InvariantCulture);
@@ -477,9 +507,13 @@ public partial class EditListingViewModel : ObservableObject, IQueryAttributable
 
             HasLocationNavigationError = result.Outcome == ListingLocationPickerOutcome.Failed;
             if (result.Outcome == ListingLocationPickerOutcome.Confirmed &&
-                ListingLocation.IsValid(result.Location) && _confirmedLocation != result.Location)
+                ListingLocation.IsValid(result.Location))
             {
-                SetConfirmedLocation(result.Location, sessionEpoch, saved: false);
+                Extended.RegisterManualLocationSelected();
+                if (_confirmedLocation != result.Location)
+                {
+                    SetConfirmedLocation(result.Location, sessionEpoch, saved: false);
+                }
                 HasLocationSubmissionError = false;
             }
         }
@@ -653,11 +687,15 @@ public partial class EditListingViewModel : ObservableObject, IQueryAttributable
 
         ClearStatusMessages();
 
+        var effectiveAddress = Extended.ComposedDisplayAddress ?? Address.Trim();
+        var addressChanged = _originalAddress is not null &&
+                             !string.Equals(effectiveAddress, _originalAddress, StringComparison.Ordinal);
+
         var validation = ListingFormValidator.Validate(
             Title,
             SelectedRoomType,
             AreaText,
-            Address,
+            effectiveAddress,
             PriceText,
             DepositText,
             Description,
@@ -678,10 +716,20 @@ public partial class EditListingViewModel : ObservableObject, IQueryAttributable
         }
 
         ApplyValidationResult(validation);
-        if (!validation.IsValid || PanoramaPhotosError is not null)
+        var extendedValid = Extended.ValidateExtendedFields(ConfirmedLocation, addressChangedOnEdit: addressChanged);
+        if (!validation.IsValid || !extendedValid || PanoramaPhotosError is not null)
         {
+            var (earliestStep, firstError) = ResolveEarliestValidationError();
+            if (earliestStep.HasValue)
+            {
+                Extended.CurrentStep = earliestStep.Value;
+                ScrollToValidationErrorHandler?.Invoke();
+            }
+
             HasError = true;
-            ErrorMessage = "Please fix the highlighted fields before saving.";
+            ErrorMessage = string.IsNullOrWhiteSpace(firstError)
+                ? "Please fix the highlighted fields before saving."
+                : $"Please fix the highlighted fields before saving. ({firstError})";
             await ShowResultPopupAsync("Check Listing Details", ErrorMessage, isSuccess: false);
             return;
         }
@@ -860,7 +908,7 @@ public partial class EditListingViewModel : ObservableObject, IQueryAttributable
             var request = new UpdateListingRequest(
                 ListingId: ListingId,
                 Title: Title.Trim(),
-                Address: Address.Trim(),
+                Address: effectiveAddress,
                 MonthlyRentVnd: validation.ParsedPrice,
                 DepositVnd: validation.ParsedDeposit,
                 AreaM2: validation.ParsedArea,
@@ -869,6 +917,7 @@ public partial class EditListingViewModel : ObservableObject, IQueryAttributable
                 RetainedImageUrls: retainedUrls,
                 NewPhotos: newPhotos,
                 Location: ConfirmedLocation,
+                ExtendedPayload: ListingExtendedRequestMapper.BuildUpdatePayload(Extended),
                 NewPanoramaPhotos: newPanoramaPhotos,
                 RetainedPanoramaUrls: retainedPanoramaUrls,
                 CoverImageId: coverImageId,
@@ -918,6 +967,9 @@ public partial class EditListingViewModel : ObservableObject, IQueryAttributable
                     SetConfirmedLocation(persisted, sessionEpoch, saved: true);
                 }
 
+                _originalAddress = effectiveAddress;
+                Extended.CaptureSnapshot(ConfirmedLocation);
+
                 IsSuccess = true;
                 if (result.IsPublished)
                 {
@@ -932,11 +984,10 @@ public partial class EditListingViewModel : ObservableObject, IQueryAttributable
                 {
                     CurrentStatusSummary = "Current status: PendingReview";
                     UploadProgressText = "Saved";
-                    SuccessMessage = "Listing changes were saved and submitted for moderation review.";
-                    popupTitle = "Listing Updated!";
+                    SuccessMessage = "Your listing changes have been saved successfully.";
+                    popupTitle = "Success";
                     popupMessage = SuccessMessage;
                 }
-
                 popupIsSuccess = true;
                 shouldNavigateBack = true;
             }
@@ -944,7 +995,20 @@ public partial class EditListingViewModel : ObservableObject, IQueryAttributable
             {
                 HasError = true;
                 HasLocationSubmissionError = result.HasLocationError;
-                ErrorMessage = result.ErrorMessage ?? "Could not save listing changes.";
+                ApplyApiValidationFields(result.ValidationErrorFields);
+
+                var (earliestStep, firstError) = ResolveEarliestValidationError();
+                if (earliestStep.HasValue)
+                {
+                    Extended.CurrentStep = earliestStep.Value;
+                    ScrollToValidationErrorHandler?.Invoke();
+                }
+
+                var baseError = result.ErrorMessage ?? "Could not save listing changes.";
+                ErrorMessage = !result.HasLocationError && !string.IsNullOrWhiteSpace(firstError) &&
+                               !baseError.Contains(firstError, StringComparison.OrdinalIgnoreCase)
+                    ? $"{baseError} ({firstError})"
+                    : baseError;
                 popupTitle = "Update Failed";
                 popupMessage = ErrorMessage;
                 popupIsSuccess = false;
@@ -1089,6 +1153,92 @@ public partial class EditListingViewModel : ObservableObject, IQueryAttributable
         DepositError = validation.DepositError;
         PhotosError = validation.PhotosError;
         DescriptionError = validation.DescriptionError;
+    }
+
+    private void ApplyApiValidationFields(IReadOnlyCollection<string>? fields)
+    {
+        if (fields is null || fields.Count == 0)
+        {
+            return;
+        }
+
+        Extended.ApplyApiValidationFields(fields);
+
+        foreach (var rawField in fields)
+        {
+            if (string.IsNullOrWhiteSpace(rawField))
+            {
+                continue;
+            }
+
+            var normalized = rawField.Trim().ToLowerInvariant();
+            var leaf = normalized.Contains('.')
+                ? normalized[(normalized.LastIndexOf('.') + 1)..]
+                : normalized;
+
+            switch (leaf)
+            {
+                case "title":
+                    TitleError = "Listing title was rejected by the server.";
+                    break;
+                case "roomtype":
+                    RoomTypeError = "Room type is invalid.";
+                    break;
+                case "area":
+                case "aream2":
+                    AreaError = "Room area is invalid.";
+                    break;
+                case "description":
+                    DescriptionError = "Description is invalid or too long.";
+                    break;
+                case "price":
+                case "monthlyrentvnd":
+                    PriceError = "Monthly rent is invalid.";
+                    break;
+                case "deposit":
+                case "depositvnd":
+                    DepositError = "Deposit amount is invalid.";
+                    break;
+                case "address":
+                    AddressError = "Display address is invalid.";
+                    break;
+                case "latitude":
+                case "longitude":
+                case "coordinates":
+                    HasLocationSubmissionError = true;
+                    break;
+                case "photos":
+                case "photourls":
+                case "imageurlstoretain":
+                case "coverphotoindex":
+                case "panoramaphotos":
+                    PhotosError = "Please check your room photos (at least 3 valid JPG/PNG images, max 10 MB each).";
+                    break;
+            }
+        }
+    }
+
+    internal (int? Step, string? FirstError) ResolveEarliestValidationError()
+    {
+        var (extStep, extError) = Extended.GetEarliestExtendedValidationError();
+
+        if (!string.IsNullOrWhiteSpace(TitleError)) return (1, TitleError);
+        if (!string.IsNullOrWhiteSpace(RoomTypeError)) return (1, RoomTypeError);
+        if (!string.IsNullOrWhiteSpace(AreaError)) return (1, AreaError);
+        if (extStep == 1) return (1, extError);
+        if (!string.IsNullOrWhiteSpace(DescriptionError)) return (1, DescriptionError);
+
+        if (!string.IsNullOrWhiteSpace(PriceError)) return (2, PriceError);
+        if (!string.IsNullOrWhiteSpace(DepositError)) return (2, DepositError);
+        if (extStep == 2) return (2, extError);
+        if (!string.IsNullOrWhiteSpace(AddressError)) return (2, AddressError);
+        if (HasLocationSubmissionError) return (2, AppResources.GetString("ListingSubmit_InvalidLocation"));
+
+        if (extStep == 4) return (4, extError);
+        if (!string.IsNullOrWhiteSpace(PhotosError)) return (4, PhotosError);
+        if (!string.IsNullOrWhiteSpace(PanoramaPhotosError)) return (4, PanoramaPhotosError);
+
+        return (extStep, extError);
     }
 
     private void ClearFieldErrors()

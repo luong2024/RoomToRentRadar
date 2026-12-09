@@ -93,6 +93,15 @@ public sealed record LandlordListingDetailModel(
     DateTime? LastUpdatedUtc,
     double? Latitude,
     double? Longitude,
+    int? AvailableRoomCount = null,
+    int? MaxOccupants = null,
+    string? AvailableFrom = null,
+    RentalFeesDto? RentalFees = null,
+    AdministrativeAddressDto? AdministrativeAddress = null,
+    ContactInformationDto? ContactInformation = null,
+    IReadOnlyList<string>? Amenities = null,
+    RoomFacilitiesDto? Facilities = null,
+    RentalRulesDto? RentalRules = null,
     IReadOnlyList<ListingImageModel>? Images = null,
     string? CoverImageId = null,
     string? CoverImageUrl = null)
@@ -179,6 +188,7 @@ public sealed record UpdateListingRequest(
     IReadOnlyList<string> RetainedImageUrls,
     IReadOnlyList<ListingPhotoItem> NewPhotos,
     GeoCoordinate? Location = null,
+    ListingExtendedMultipartPayload? ExtendedPayload = null,
     IReadOnlyList<ListingPhotoItem>? NewPanoramaPhotos = null,
     IReadOnlyList<string>? RetainedPanoramaUrls = null,
     string? CoverImageId = null,
@@ -197,7 +207,8 @@ public sealed record ListingManagementOperationResult(
     bool HasConflictError = false,
     bool IsPublished = false,
     string? CoverImageId = null,
-    IReadOnlyList<ListingImageModel>? Images = null)
+    IReadOnlyList<ListingImageModel>? Images = null,
+    IReadOnlyCollection<string>? ValidationErrorFields = null)
 {
     public static ListingManagementOperationResult Success(
         string? listingId = null,
@@ -206,11 +217,12 @@ public sealed record ListingManagementOperationResult(
         bool isPublished = false,
         string? coverImageId = null,
         IReadOnlyList<ListingImageModel>? images = null) =>
-        new(true, null, listingId, updatedImageUrls, persistedLocation, false, false, isPublished, coverImageId, images);
+        new(true, null, listingId, updatedImageUrls, persistedLocation, false, false, isPublished, coverImageId, images, null);
 
     public static ListingManagementOperationResult Failure(
         string errorMessage,
         bool hasLocationError = false,
-        bool hasConflictError = false) =>
-        new(false, errorMessage, null, null, null, hasLocationError, hasConflictError);
+        bool hasConflictError = false,
+        IReadOnlyCollection<string>? validationErrorFields = null) =>
+        new(false, errorMessage, null, null, null, hasLocationError, hasConflictError, false, null, null, validationErrorFields);
 }
