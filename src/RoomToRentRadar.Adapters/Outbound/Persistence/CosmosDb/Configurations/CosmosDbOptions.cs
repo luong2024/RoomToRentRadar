@@ -46,6 +46,8 @@ public sealed class CosmosDbOptions
 
     public string SavedSearchAlertsContainerName { get; set; } = "SavedSearchAlerts";
 
+    public string ViewingAppointmentsContainerName { get; set; } = "ViewingAppointments";
+
     private string _roomsContainerName = "Rooms";
     private string? _containerName;
 

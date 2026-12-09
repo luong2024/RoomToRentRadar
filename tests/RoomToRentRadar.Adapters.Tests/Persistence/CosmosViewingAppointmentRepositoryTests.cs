@@ -1,0 +1,137 @@
+using RoomToRentRadar.Adapters.Outbound.Persistence.CosmosDb.Context;
+using RoomToRentRadar.Adapters.Outbound.Persistence.CosmosDb.Repositories;
+using RoomToRentRadar.Domain.Entities;
+using RoomToRentRadar.Domain.Enums;
+using RoomToRentRadar.Domain.Exceptions;
+
+namespace RoomToRentRadar.Adapters.Tests.Persistence;
+
+public class CosmosViewingAppointmentRepositoryTests
+{
+    private static readonly DateTimeOffset BaseUtcNow = new(2026, 12, 10, 8, 0, 0, TimeSpan.Zero);
+
+    [Test]
+    public async Task AddAndGetById_PersistsAndSyncsConcurrencyToken()
+    {
+        using var dbContext = CosmosDbContext.CreateInMemory();
+        var repository = new CosmosViewingAppointmentRepository(dbContext);
+
+        var appointment = ViewingAppointment.Create(
+            "room-1",
+            "Room 1",
+            Guid.NewGuid(),
+            Guid.NewGuid(),
+            BaseUtcNow.AddHours(3),
+            "Afternoon visit",
+            BaseUtcNow);
+
+        var saved = await repository.AddAsync(appointment);
+        var loaded = await repository.GetByIdAsync(saved.Id);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(saved.ConcurrencyToken, Is.Not.Null.And.Not.Empty);
+            Assert.That(loaded, Is.Not.Null);
+            Assert.That(loaded!.Id, Is.EqualTo(saved.Id));
+            Assert.That(loaded.RoomId, Is.EqualTo("room-1"));
+            Assert.That(loaded.Note, Is.EqualTo("Afternoon visit"));
+            Assert.That(loaded.ConcurrencyToken, Is.EqualTo(saved.ConcurrencyToken));
+        });
+    }
+
+    [Test]
+    public async Task GetConfirmedForRoomInRange_ReturnsOnlyConfirmedOverlapsForTargetRoom()
+    {
+        using var dbContext = CosmosDbContext.CreateInMemory();
+        var repository = new CosmosViewingAppointmentRepository(dbContext);
+        var landlordId = Guid.NewGuid();
+
+        var confirmedSlot = ViewingAppointment.Create(
+            "room-1", "Room 1", Guid.NewGuid(), landlordId, BaseUtcNow.AddHours(4), null, BaseUtcNow);
+        confirmedSlot.Confirm(landlordId, BaseUtcNow.AddMinutes(1));
+
+        var pendingSameTime = ViewingAppointment.Create(
+            "room-1", "Room 1", Guid.NewGuid(), landlordId, BaseUtcNow.AddHours(4), null, BaseUtcNow);
+
+        var confirmedOtherRoom = ViewingAppointment.Create(
+            "room-2", "Room 2", Guid.NewGuid(), landlordId, BaseUtcNow.AddHours(4), null, BaseUtcNow);
+        confirmedOtherRoom.Confirm(landlordId, BaseUtcNow.AddMinutes(1));
+
+        await repository.AddAsync(confirmedSlot);
+        await repository.AddAsync(pendingSameTime);
+        await repository.AddAsync(confirmedOtherRoom);
+
+        var overlaps = await repository.GetConfirmedForRoomInRangeAsync(
+            "room-1",
+            BaseUtcNow.AddHours(4).AddMinutes(30),
+            BaseUtcNow.AddHours(5).AddMinutes(30));
+
+        var adjacent = await repository.GetConfirmedForRoomInRangeAsync(
+            "room-1",
+            BaseUtcNow.AddHours(5),
+            BaseUtcNow.AddHours(6));
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(overlaps, Has.Count.EqualTo(1));
+            Assert.That(overlaps[0].Id, Is.EqualTo(confirmedSlot.Id));
+            Assert.That(adjacent, Is.Empty);
+        });
+    }
+
+    [Test]
+    public async Task UpdateAsync_WithStaleConcurrencyToken_ThrowsViewingSlotConflictException()
+    {
+        using var dbContext = CosmosDbContext.CreateInMemory();
+        var repository = new CosmosViewingAppointmentRepository(dbContext);
+        var landlordId = Guid.NewGuid();
+
+        var appointment = ViewingAppointment.Create(
+            "room-1", "Room 1", Guid.NewGuid(), landlordId, BaseUtcNow.AddHours(4), null, BaseUtcNow);
+        await repository.AddAsync(appointment);
+
+        var copy1 = await repository.GetByIdAsync(appointment.Id);
+        var copy2 = await repository.GetByIdAsync(appointment.Id);
+
+        copy1!.Confirm(landlordId, BaseUtcNow.AddMinutes(5));
+        await repository.UpdateAsync(copy1);
+
+        copy2!.Decline(landlordId, "Too late", BaseUtcNow.AddMinutes(6));
+        Assert.ThrowsAsync<ViewingSlotConflictException>(() => repository.UpdateAsync(copy2));
+    }
+
+    [Test]
+    public async Task GetByTenantAndLandlord_PaginatesAndFiltersCorrectly()
+    {
+        using var dbContext = CosmosDbContext.CreateInMemory();
+        var repository = new CosmosViewingAppointmentRepository(dbContext);
+        var tenantId = Guid.NewGuid();
+        var landlordId = Guid.NewGuid();
+
+        for (var i = 1; i <= 3; i++)
+        {
+            var item = ViewingAppointment.Create(
+                $"room-{i}", $"Room {i}", tenantId, landlordId, BaseUtcNow.AddHours(i + 1), null, BaseUtcNow);
+            if (i == 1)
+            {
+                item.Confirm(landlordId, BaseUtcNow.AddMinutes(1));
+            }
+
+            await repository.AddAsync(item);
+        }
+
+        var page2 = await repository.GetByTenantIdAsync(tenantId, null, page: 2, pageSize: 2);
+        var confirmedOnly = await repository.GetByLandlordIdAsync(landlordId, ViewingAppointmentStatus.Confirmed, page: 1, pageSize: 10);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(page2.Items, Has.Count.EqualTo(1));
+            Assert.That(page2.Page, Is.EqualTo(2));
+            Assert.That(page2.PageSize, Is.EqualTo(2));
+            Assert.That(page2.TotalCount, Is.EqualTo(3));
+
+            Assert.That(confirmedOnly.Items, Has.Count.EqualTo(1));
+            Assert.That(confirmedOnly.TotalCount, Is.EqualTo(1));
+        });
+    }
+}
