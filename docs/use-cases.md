@@ -273,7 +273,7 @@ Each UC: **Actor · Story/AC · Preconditions · Main flow · Alternatives (A) �
 | US05 | UC-06, UC-07, UC-18 | SCR-MAP-01, SCR-MAP-02, SCR-SAVED-01 | `searchRoomsInArea`, `createSavedSearch`, `getRoomDirections` |
 | US06 | UC-10, UC-11 | SCR-FAV-01 | `listMyFavourites`, `addFavourite`, `removeFavourite` |
 | US07 | UC-07, UC-08, UC-09 | SCR-SAVED-01, SCR-NOTI-01 | `listMySavedSearches`, `createSavedSearch`, `updateSavedSearch`, `deleteSavedSearch`, `setSavedSearchAlert`, `registerDevice`, `unregisterDevice`, `listMyNotifications`, `markNotificationsRead` |
-| US08 | UC-30…UC-33 | SCR-LL-01, SCR-LL-02 | `uploadPhoto`, `deletePhoto`, `createListing`, `listMyListings`, `getMyListing`, `updateListing`, `markListingRented`, `markListingAvailable`, `unpublishListing`, `republishListing`, `resubmitListing` |
+| US08 | UC-30…UC-33 | SCR-LL-01, SCR-LL-02 | `uploadPhoto`, `deletePhoto`, `createListing`, `listMyListings`, `getMyListing`, `updateListing`, `markListingRented`, `markListingAvailable`, `unpublishListing`, `republishListing`, `resubmitListing`, `listAddressProvinces`, `listAddressWards`, `listAddressHamlets`, `getAddressCatalogVersion` |
 | US09 | UC-12 | SCR-ROOM-01 | `getRoomTravelTimes` |
 | US10 | UC-13, UC-14 | SCR-CMP-01 | `compareRooms` |
 | US11 | UC-03, UC-16, UC-34 | SCR-ROOM-01, SCR-LL-03 | `getRoomDetail`, `updateHouseRules`, `listHouseRulesVersions` |

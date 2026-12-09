@@ -64,6 +64,11 @@ erDiagram
   Conversations ||--o{ Messages : contains
   Conversations ||--o{ ConversationParticipants : "read state"
   Users ||--o{ AuditLogs : "actor (optional)"
+  AddressProvinces ||--o{ AddressWards : contains
+  AddressWards ||--o{ AddressHamlets : "contains (optional)"
+  AddressProvinces ||--o{ Rooms : "catalog province (optional)"
+  AddressWards ||--o{ Rooms : "catalog ward (optional)"
+  AddressHamlets ||--o{ Rooms : "catalog hamlet (optional)"
 ```
 
 ## 3. Aggregates (domain ↔ tables)
@@ -237,7 +242,7 @@ Index: `IX_AddressHamlets_WardId_Active_Sort (WardId, IsActive, SortOrder, Id)`.
 
 Indexes: `IX_Rooms_Status_Lat_Lng (Status, Latitude, Longitude)` (bounding-box prefilter), `IX_Rooms_Status_Rent (Status, MonthlyRentVnd)`, `IX_Rooms_LandlordId`, `IX_Rooms_Status_PublishedAtUtc`, `IX_Rooms_NeedsReReview` (partial `WHERE NeedsReReview = 1`), `IX_Rooms_ProvinceId_WardId (ProvinceId, WardId)`.
 
-Migration 0015 adds the nullable `ProvinceId`/`WardId`/`HamletId`/`StreetName` catalog columns and index without touching existing rows. `Ward`/`District` stay `NN` legacy/synced display labels (BR-ADDR-04); they are backfilled from the catalog only for verified 1-1 pairs and are never overwritten from new catalog selections.
+Migration 0015 adds the nullable `ProvinceId`/`WardId`/`HamletId`/`StreetName` catalog columns and index without touching existing rows. `Ward`/`District` stay `NN` legacy/synced display labels (BR-ADDR-04): the legacy backfill never modifies them; a new catalog selection syncs `Ward` to the resolved ward name and keeps the client `District` label (or uses the province name when absent).
 
 Derived (never stored): `DistanceKm` (per campus, BR-CMP-03), `SafetyScore` = count of `RoomSafetyFeatures` with `IsConfirmed = 1` when `IsSafetyVerified = 1`, otherwise count of declared features shown as "Not verified" (BR-LST-08), `CoverPhoto` = first photo by `SortOrder`.
 
@@ -492,6 +497,7 @@ Preferences (`Preferences` API, not SQLite): `SelectedCampusId` (guest), `AppLan
 | 0012 | `0012_users_terms_acceptance.sql` | `Users.TermsAcceptedAtUtc`, `Users.TermsVersion` | T13.7 | — |
 | 0013 | `0013_admin_user_management.sql` | `Users.LandlordVerificationStatus`, `LandlordRejectionReason`, `IsLockedByAdmin`, `AdminLockReason`, `AdminLockedAtUtc` + `IX_Users_LandlordVerificationStatus` | T19.1 | — |
 | 0014 | `0014_listing_reports.sql` | `ListingReports` | T12.1 | Thien |
+| 0015 | `0015_address_catalog.sql` | `AddressProvinces`, `AddressWards`, `AddressHamlets`; `Rooms.ProvinceId/WardId/HamletId/StreetName` + catalog indexes | T08.8 | Hieu |
 
 Rules:
 
