@@ -148,27 +148,35 @@ erDiagram
 | **IsLockedByAdmin** | INTEGER | NN, default 0 | 1 when manually locked by an Admin; separate from `LockoutEndUtc` auto-lockout (BR-ADM-02, migration 0013) |
 | **AdminLockReason** | TEXT | | nullable, ≤ 500 chars; required when `IsLockedByAdmin = 1` (BR-ADM-02, migration 0013) |
 | **AdminLockedAtUtc** | TEXT | | nullable ISO-8601 UTC set when locked by Admin (BR-ADM-02, migration 0013) |
-| **IsEmailVerified** | INTEGER | NN, default 1 | 1 when email is verified (BR-AUTH-09, migration 0015); Local signups start at 0, Google/seeded/existing users default to 1. Separate from `IsVerified` (landlord approval). |
-| **EmailVerifiedAtUtc** | TEXT | | nullable ISO-8601 UTC set when email OTP verification completes (BR-AUTH-09, migration 0015) |
+| **EmailVerifiedAtUtc** | TEXT | | nullable ISO-8601 UTC set when email OTP verification (or Google Sign-In) creates the account (BR-AUTH-09, migration 0015); null for legacy/seeded accounts |
 | **Version** | INTEGER | NN, default 1 | **new** — replaces the unused `ConcurrencyToken` gap in SQLite (GUARDRAILS 1.5.2) |
 
 ### 4.3 `UserRefreshTokens` *(exists, unchanged)*
 `TokenHash TEXT PK`, `UserId TEXT FK→Users ON DELETE CASCADE NN`, `JwtId TEXT NN`, `CreatedAtUtc`, `ExpiresAtUtc`, `RevokedAtUtc`, `ReplacedByTokenHash`. IX `UserId`.
 
-### 4.3a `EmailVerificationCodes` *(migration 0015, T13.10 — BR-AUTH-09)*
+### 4.3a `PendingEmailRegistrations` *(migration 0015, T13.10 — BR-AUTH-09)*
 | Column | Type | Constraints | Notes |
 |---|---|---|---|
 | Id | TEXT | PK | GUID (`N`) |
-| UserId | TEXT | FK→Users.Id ON DELETE CASCADE, NN | owner user |
+| Email | TEXT | NN | display email |
+| NormalizedEmail | TEXT | NN | trimmed lower-case email |
+| FullName | TEXT | NN | 1–100 |
+| PasswordHash | TEXT | NN | PBKDF2-HMAC-SHA256 hash (plain password never stored) |
+| Role | TEXT | NN | `Student`·`Landlord` |
+| PhoneNumber | TEXT | | required for Landlord |
+| StudentCode | TEXT | | optional |
+| PreferredLanguage | TEXT | NN, default `'en'` | `'en'`·`'vi'` |
+| TermsVersion | TEXT | NN | `'1.0'` (BR-AUTH-08) |
+| TermsAcceptedAtUtc | TEXT | NN | ISO-8601 UTC |
 | CodeHash | TEXT | NN | SHA-256 hex hash of 6-digit OTP (plain OTP never stored) |
 | AttemptCount | INTEGER | NN, default 0 | incremented on wrong OTP; revoked at 5 |
-| CreatedAtUtc | TEXT | NN | ISO-8601 UTC; used for 60 s resend cooldown |
+| CreatedAtUtc | TEXT | NN | ISO-8601 UTC; used for 60 s cooldown |
 | ExpiresAtUtc | TEXT | NN | ISO-8601 UTC (`CreatedAtUtc + 10 min`) |
-| UsedAtUtc | TEXT | | nullable ISO-8601 UTC when consumed |
+| CompletedAtUtc | TEXT | | nullable ISO-8601 UTC when `Users` row is created |
 | RevokedAtUtc | TEXT | | nullable ISO-8601 UTC when superseded or locked out |
 | Version | INTEGER | NN, default 1 | optimistic concurrency (GUARDRAILS 1.5.2) |
 
-Indexes: `IX_EmailVerificationCodes_UserId_CreatedAtUtc (UserId, CreatedAtUtc DESC)`, `IX_EmailVerificationCodes_ExpiresAtUtc (ExpiresAtUtc)`.
+Indexes: `IX_PendingEmailRegistrations_NormalizedEmail_CreatedAtUtc (NormalizedEmail, CreatedAtUtc DESC)`, `IX_PendingEmailRegistrations_ExpiresAtUtc (ExpiresAtUtc)`.
 
 ### 4.4 `Rooms`
 | Column | Type | Constraints | Notes / rule |
@@ -461,7 +469,7 @@ Preferences (`Preferences` API, not SQLite): `SelectedCampusId` (guest), `AppLan
 | 0012 | `0012_users_terms_acceptance.sql` | `Users.TermsAcceptedAtUtc`, `Users.TermsVersion` | T13.7 | — |
 | 0013 | `0013_admin_user_management.sql` | `Users.LandlordVerificationStatus`, `LandlordRejectionReason`, `IsLockedByAdmin`, `AdminLockReason`, `AdminLockedAtUtc` + `IX_Users_LandlordVerificationStatus` | T19.1 | — |
 | 0014 | `0014_listing_reports.sql` | `ListingReports` | T12.1 | Thien |
-| 0015 | `0015_email_verification.sql` | `Users.IsEmailVerified`, `Users.EmailVerifiedAtUtc`, `EmailVerificationCodes` + indexes | T13.10 | — |
+| 0015 | `0015_email_verification.sql` | `Users.EmailVerifiedAtUtc`, `PendingEmailRegistrations` + indexes | T13.10 | — |
 
 Rules:
 
