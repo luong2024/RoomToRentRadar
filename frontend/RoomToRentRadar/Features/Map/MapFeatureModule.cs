@@ -1,5 +1,4 @@
 using CommunityToolkit.Maui;
-using RoomToRentRadar.Infrastructure.Services;
 
 namespace RoomToRentRadar.Features.Map
 {
