@@ -1,5 +1,5 @@
 using NUnit.Framework;
-using RoomToRentRadar.Infrastructure.Services;
+using RoomToRentRadar.Features.Map;
 using RoomToRentRadar.Models;
 
 namespace RoomToRentRadarUnitTests
@@ -108,6 +108,44 @@ namespace RoomToRentRadarUnitTests
 
             var html = _svc.BuildMapHtml(rooms.AsReadOnly());
             Assert.That(html, Does.Not.Contain("'tốt'"));
+        }
+
+        [Test]
+        public void BuildMapHtml_HtmlInTitleAndAddress_IsEncodedNotInjected()
+        {
+            // Landlords type title/address (US09); markup must show as text in the pin popup, never run.
+            var rooms = new List<RoomListing>
+            {
+                new()
+                {
+                    Id = 8,
+                    Title = "<img src=x onerror=alert(1)></script><script>alert(2)</script>",
+                    Latitude = 21.586,
+                    Longitude = 105.807,
+                    MonthlyRent = 1_000_000m,
+                    Address = "Ngõ 5\" onmouseover=\"alert(3)",
+                    DistanceToCampusKm = 0.5
+                }
+            };
+
+            var html = _svc.BuildMapHtml(rooms.AsReadOnly());
+
+            Assert.That(html, Does.Not.Contain("<img src=x"));
+            Assert.That(html, Does.Not.Contain("alert(2)</script>"));
+            Assert.That(html, Does.Not.Contain("\" onmouseover=\""));
+            // Exactly the two <script> blocks of the page itself remain.
+            Assert.That(html.Split("</script>").Length - 1, Is.EqualTo(2));
+            Assert.That(html, Contains.Substring($"{CampusMapService.PinScheme}8"));
+        }
+
+        [Test]
+        public void HtmlInJsString_KeepsVietnameseAndEncodesMarkup()
+        {
+            Assert.That(CampusMapService.HtmlInJsString("Phòng sát cổng ICTU"), Is.EqualTo("Phòng sát cổng ICTU"));
+            Assert.That(CampusMapService.HtmlInJsString("a<b"), Does.Not.Contain("<"));
+            Assert.That(CampusMapService.HtmlInJsString("it's"), Does.Not.Contain("'"));
+            Assert.That(CampusMapService.HtmlInJsString("line1\nline2"), Does.Not.Contain("\n"));
+            Assert.That(CampusMapService.HtmlInJsString(null), Is.Empty);
         }
 
         [Test]
