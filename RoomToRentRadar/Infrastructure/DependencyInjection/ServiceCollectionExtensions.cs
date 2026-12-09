@@ -70,7 +70,8 @@ public static class ServiceCollectionExtensions
         services.AddSingleton<IGoogleAuthAdapter, GoogleAuthAdapter>();
         services.AddSingleton<IProfileService>(sp => new ProfileService(
             sp.GetRequiredService<IApiClient>(),
-            new HttpClient { Timeout = ApiClient.DefaultMultipartTimeout }));
+            new HttpClient { Timeout = ApiClient.DefaultMultipartTimeout },
+            sp.GetRequiredService<IAuthenticationSessionService>()));
         services.AddSingleton<IProfileAvatarPicker, ProfileAvatarPicker>();
         services.AddSingleton<IProfileUiThreadDispatcher, MauiProfileUiThreadDispatcher>();
         services.AddSingleton<IRoomDetailService, RoomDetailService>();

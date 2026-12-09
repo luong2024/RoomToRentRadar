@@ -1,10 +1,11 @@
 using System.Net.Http.Headers;
 using RoomToRentRadar.Models.Profile;
 using RoomToRentRadar.Infrastructure.Api;
+using RoomToRentRadar.Core.Interfaces;
 
 namespace RoomToRentRadar.Services.Profile;
 
-public sealed class ProfileService(IApiClient apiClient, HttpClient? uploadHttpClient = null) : IProfileService
+public sealed class ProfileService(IApiClient apiClient, HttpClient? uploadHttpClient = null, IAuthenticationSessionService? sessionService = null) : IProfileService
 {
     private static readonly HttpClient DefaultUploadHttpClient = new() { Timeout = ApiClient.DefaultMultipartTimeout };
     private readonly HttpClient _uploadHttpClient = uploadHttpClient ?? DefaultUploadHttpClient;
@@ -15,10 +16,12 @@ public sealed class ProfileService(IApiClient apiClient, HttpClient? uploadHttpC
     public async Task<ProfileApiDto?> UpdateAsync(ProfileApiDto profile, string? newAvatarData, CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(profile);
+        using var sessionScope = sessionService is null ? null : new RequestSessionScope(sessionService, profile.UserId, cancellationToken);
+        cancellationToken = sessionScope?.Token ?? cancellationToken;
         var avatarUrl = newAvatarData ?? profile.AvatarUrl;
         if (string.Equals(profile.Role, "LANDLORD", StringComparison.OrdinalIgnoreCase))
         {
-            return await UpdateLandlordAsync(profile, avatarUrl, cancellationToken);
+            return await UpdateLandlordAsync(profile, avatarUrl, sessionScope, cancellationToken);
         }
 
         return await (profile.Role.ToUpperInvariant() switch
@@ -33,7 +36,7 @@ public sealed class ProfileService(IApiClient apiClient, HttpClient? uploadHttpC
         });
     }
 
-    private async Task<ProfileApiDto?> UpdateLandlordAsync(ProfileApiDto profile, string? avatarUrl, CancellationToken cancellationToken)
+    private async Task<ProfileApiDto?> UpdateLandlordAsync(ProfileApiDto profile, string? avatarUrl, RequestSessionScope? sessionScope, CancellationToken cancellationToken)
     {
         var landlord = profile.Landlord;
         var hasKycInput = landlord?.IdentityFrontDocument is not null || landlord?.IdentityBackDocument is not null ||
@@ -50,14 +53,18 @@ public sealed class ProfileService(IApiClient apiClient, HttpClient? uploadHttpC
             }
 
             var frontUpload = await CreateKycUploadUrlAsync("front", landlord.IdentityFrontDocument.ContentType, cancellationToken);
+            sessionScope?.ThrowIfChanged();
             var backUpload = await CreateKycUploadUrlAsync("back", landlord.IdentityBackDocument.ContentType, cancellationToken);
+            sessionScope?.ThrowIfChanged();
             await Task.WhenAll(
                 UploadKycDocumentAsync(frontUpload, landlord.IdentityFrontDocument, cancellationToken),
                 UploadKycDocumentAsync(backUpload, landlord.IdentityBackDocument, cancellationToken));
+            sessionScope?.ThrowIfChanged();
             frontBlobName = frontUpload.BlobName;
             backBlobName = backUpload.BlobName;
         }
 
+        sessionScope?.ThrowIfChanged();
         return await apiClient.PutAsync<UpdateLandlordProfileRequest, ProfileApiDto>("api/v1/profiles/me/landlord",
             new(profile.FullName, profile.PhoneNumber, avatarUrl, profile.Bio, landlord?.BusinessName,
                 landlord?.Address, hasKycInput ? landlord!.CitizenIdNumber!.Trim() : null,

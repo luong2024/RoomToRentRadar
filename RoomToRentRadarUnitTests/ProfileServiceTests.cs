@@ -1,12 +1,52 @@
 using RoomToRentRadar.Models.Profile;
 using RoomToRentRadar.Services.Profile;
 using RoomToRentRadar.Infrastructure.Api;
+using RoomToRentRadar.Core.Interfaces;
+using RoomToRentRadar.Core.Models.Authentication;
+using Moq;
 
 namespace RoomToRentRadarUnitTests;
 
 [TestFixture]
 public class ProfileServiceTests
 {
+    [Test]
+    public async Task UpdateAsync_WhenSessionChangesDuringFrontUrlRequest_DoesNotRequestBackOrUpload()
+    {
+        var user = new AuthUser(Guid.NewGuid(), "a@example.com", "LANDLORD", "LOCAL", true);
+        var next = new AuthUser(Guid.NewGuid(), "b@example.com", "LANDLORD", "LOCAL", true);
+        var session = new Mock<IAuthenticationSessionService>();
+        var currentUser = user;
+        long epoch = 1;
+        session.SetupGet(x => x.IsAuthenticated).Returns(true);
+        session.SetupGet(x => x.CurrentUser).Returns(() => currentUser);
+        session.SetupGet(x => x.SessionEpoch).Returns(() => epoch);
+        var client = new FakeApiClient();
+        var pending = new TaskCompletionSource<KycUploadUrlResponse>(TaskCreationOptions.RunContinuationsAsynchronously);
+        client.PendingUpload = pending.Task;
+        var handler = new RecordingUploadHandler();
+        using var http = new HttpClient(handler);
+        var service = new ProfileService(client, http, session.Object);
+        var profile = new ProfileApiDto { UserId = user.Id, Role = "LANDLORD", FullName = "A", Landlord = new()
+        {
+            CitizenIdNumber = "001202009999", CitizenIdIssueDate = new DateOnly(2021, 6, 15),
+            IdentityFrontDocument = new([1], "image/jpeg"), IdentityBackDocument = new([2], "image/png")
+        }};
+
+        var saving = service.UpdateAsync(profile, null);
+        currentUser = next;
+        epoch++;
+        session.Raise(x => x.CurrentUserChanged += null, session.Object, next);
+        pending.SetResult(new KycUploadUrlResponse("front", "https://storage.example/front", DateTimeOffset.UtcNow.AddMinutes(5)));
+        Assert.ThrowsAsync<OperationCanceledException>(async () => await saving);
+        Assert.Multiple(() =>
+        {
+            Assert.That(client.PostRequests, Has.Count.EqualTo(1));
+            Assert.That(handler.Uploads, Is.Empty);
+            Assert.That(client.PutRequest, Is.Null);
+        });
+    }
+
     [Test]
     public async Task UpdateAsync_WhenStudent_UsesTenantEndpointAndSelectedAvatar()
     {
@@ -117,6 +157,7 @@ public class ProfileServiceTests
         public object? PutRequest { get; private set; }
         public List<object> PostRequests { get; } = [];
         public Queue<KycUploadUrlResponse> KycUploads { get; } = new();
+        public Task<KycUploadUrlResponse>? PendingUpload { get; set; }
 
         public Task<TResponse?> GetAsync<TResponse>(string endpoint, CancellationToken cancellationToken = default) =>
             Task.FromResult<TResponse?>(default);
@@ -128,11 +169,12 @@ public class ProfileServiceTests
             return Task.FromResult<TResponse?>(default);
         }
 
-        public Task<TResponse?> PostAsync<TRequest, TResponse>(string endpoint, TRequest request, CancellationToken cancellationToken = default)
+        public async Task<TResponse?> PostAsync<TRequest, TResponse>(string endpoint, TRequest request, CancellationToken cancellationToken = default)
         {
             PostRequests.Add(request!);
             Assert.That(endpoint, Is.EqualTo("api/v1/profiles/me/landlord/kyc-upload-url"));
-            return Task.FromResult<TResponse?>((TResponse?)(object)KycUploads.Dequeue());
+            var result = PendingUpload is null ? KycUploads.Dequeue() : await PendingUpload;
+            return (TResponse?)(object)result;
         }
     }
 

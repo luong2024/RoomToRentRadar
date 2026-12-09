@@ -509,7 +509,7 @@ public partial class ProfileViewModel : ObservableObject
 
     private ProfileApiDto BuildProfile(decimal? maxBudget) => new()
     {
-        Role = Role, FullName = FullName, PhoneNumber = PhoneNumber, Bio = Bio, AvatarUrl = AvatarUrl,
+        UserId = _loadedProfileUserId ?? Guid.Empty, Role = Role, FullName = FullName, PhoneNumber = PhoneNumber, Bio = Bio, AvatarUrl = AvatarUrl,
         Tenant = new() { StudentId = StudentId, University = University, Faculty = Faculty, MaxBudget = maxBudget },
         Landlord = new()
         {
