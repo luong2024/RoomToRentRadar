@@ -175,7 +175,7 @@ public static class AddressCatalogSeedData
     /// <c>Gia Sàng</c>, <c>Cam Giá</c>, or <c>Huyện Đồng Hỷ/Chợ Mới</c> intentionally stay absent.
     /// </summary>
     private static readonly Dictionary<(string District, string Ward), (string ProvinceId, string WardId)>
-        LegacyWardMap = new(new OrdinalTupleComparer())
+        LegacyWardMap = new()
         {
             [("TP. Thái Nguyên", "Phan Đình Phùng")] = ("19", "05443"),
             [("TP. Thái Nguyên", "Đồng Quang")] = ("19", "05443"),
@@ -211,17 +211,5 @@ public static class AddressCatalogSeedData
         provinceId = string.Empty;
         wardId = string.Empty;
         return false;
-    }
-
-    private sealed class OrdinalTupleComparer : IEqualityComparer<(string District, string Ward)>
-    {
-        public bool Equals((string District, string Ward) x, (string District, string Ward) y) =>
-            StringComparer.Ordinal.Equals(x.District, y.District) &&
-            StringComparer.Ordinal.Equals(x.Ward, y.Ward);
-
-        public int GetHashCode((string District, string Ward) obj) =>
-            HashCode.Combine(
-                StringComparer.Ordinal.GetHashCode(obj.District),
-                StringComparer.Ordinal.GetHashCode(obj.Ward));
     }
 }

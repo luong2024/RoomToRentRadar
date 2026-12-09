@@ -1,6 +1,7 @@
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
+using RoomToRentRadar.Api.Helpers;
 using RoomToRentRadar.Api.Middlewares;
 using RoomToRentRadar.Domain.Enums;
 using RoomToRentRadar.Ports.Contracts.Requests.Addresses;
@@ -18,8 +19,6 @@ namespace RoomToRentRadar.Api.Controllers;
 [Route("api/addresses")]
 public sealed class AddressesController : ControllerBase
 {
-    private const string IfNoneMatchHeaderName = "If-None-Match";
-
     private readonly IListAddressProvincesUseCase _listProvincesUseCase;
     private readonly IListAddressWardsUseCase _listWardsUseCase;
     private readonly IListAddressHamletsUseCase _listHamletsUseCase;
@@ -56,7 +55,8 @@ public sealed class AddressesController : ControllerBase
             new ListAddressProvincesQuery(onlyListingSupported),
             ct);
 
-        return await WithCatalogEtagAsync(provinces, ct);
+        var catalogVersion = (await _getCatalogVersionUseCase.ExecuteAsync(ct)).Version;
+        return WithCatalogEtag(provinces, catalogVersion);
     }
 
     /// <summary>Wards of a province ordered by sortOrder (operationId: listAddressWards, BR-ADDR-01..03).</summary>
@@ -76,7 +76,8 @@ public sealed class AddressesController : ControllerBase
             new ListAddressWardsQuery(provinceId ?? string.Empty),
             ct);
 
-        return await WithCatalogEtagAsync(wards, ct);
+        var catalogVersion = (await _getCatalogVersionUseCase.ExecuteAsync(ct)).Version;
+        return WithCatalogEtag(wards, catalogVersion);
     }
 
     /// <summary>Hamlets/streets of a ward (operationId: listAddressHamlets, BR-ADDR-01..03).</summary>
@@ -97,7 +98,8 @@ public sealed class AddressesController : ControllerBase
             new ListAddressHamletsQuery(wardId ?? string.Empty, kind),
             ct);
 
-        return await WithCatalogEtagAsync(hamlets, ct);
+        var catalogVersion = (await _getCatalogVersionUseCase.ExecuteAsync(ct)).Version;
+        return WithCatalogEtag(hamlets, catalogVersion);
     }
 
     /// <summary>Seeded catalog version manifest (operationId: getAddressCatalogVersion, BR-ADDR-01).</summary>
@@ -110,52 +112,23 @@ public sealed class AddressesController : ControllerBase
     {
         var catalogVersion = await _getCatalogVersionUseCase.ExecuteAsync(ct);
 
-        return await WithCatalogEtagAsync(catalogVersion, ct);
+        return WithCatalogEtag(catalogVersion, catalogVersion.Version);
     }
 
     /// <summary>
     /// Sets the catalog version as the response <c>ETag</c> and returns 304 when the request's
-    /// <c>If-None-Match</c> already matches (strong or weak form), otherwise the payload as 200.
+    /// <c>If-None-Match</c> already matches, otherwise the payload as 200.
     /// </summary>
-    private async Task<ActionResult<T>> WithCatalogEtagAsync<T>(T payload, CancellationToken ct)
+    private ActionResult<T> WithCatalogEtag<T>(T payload, string catalogVersion)
     {
-        var version = (await _getCatalogVersionUseCase.ExecuteAsync(ct)).Version;
-        var etag = $"\"{version}\"";
+        var etag = $"\"{catalogVersion}\"";
         Response.Headers.ETag = etag;
 
-        if (IfNoneMatchMatches(etag))
+        if (EtagHelper.MatchesIfNoneMatch(Request, etag))
         {
             return StatusCode(StatusCodes.Status304NotModified);
         }
 
         return Ok(payload);
-    }
-
-    private bool IfNoneMatchMatches(string etag)
-    {
-        if (!Request.Headers.TryGetValue(IfNoneMatchHeaderName, out var values))
-        {
-            return false;
-        }
-
-        foreach (var headerValue in values)
-        {
-            if (string.IsNullOrEmpty(headerValue))
-            {
-                continue;
-            }
-
-            foreach (var rawToken in headerValue.Split(','))
-            {
-                var token = rawToken.Trim();
-                if (string.Equals(token, etag, StringComparison.Ordinal) ||
-                    string.Equals(token, "W/" + etag, StringComparison.Ordinal))
-                {
-                    return true;
-                }
-            }
-        }
-
-        return false;
     }
 }
