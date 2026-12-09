@@ -27,6 +27,8 @@ public static class ProblemCodes
     public const string FileTooLarge = "FILE_TOO_LARGE";
     public const string UnsupportedMediaType = "UNSUPPORTED_MEDIA_TYPE";
     public const string RateLimited = "RATE_LIMITED";
+    public const string InvalidAddressSelection = "INVALID_ADDRESS_SELECTION";
+    public const string UnsupportedListingProvince = "UNSUPPORTED_LISTING_PROVINCE";
     public const string NotFound = "NOT_FOUND";
     public const string Forbidden = "FORBIDDEN";
     public const string Unauthorized = "UNAUTHORIZED";
@@ -58,6 +60,8 @@ public static class ProblemCodes
         FileTooLarge,
         UnsupportedMediaType,
         RateLimited,
+        InvalidAddressSelection,
+        UnsupportedListingProvince,
         NotFound,
         Forbidden,
         Unauthorized,

@@ -34,9 +34,9 @@ public class ProblemCodesTests
     }
 
     [Test]
-    public void ProblemCodes_Count_Is28()
+    public void ProblemCodes_Count_Is30()
     {
-        Assert.That(GetConstantFields(), Has.Length.EqualTo(28));
+        Assert.That(GetConstantFields(), Has.Length.EqualTo(30));
     }
 
     [Test]
@@ -48,7 +48,7 @@ public class ProblemCodesTests
 
         Assert.Multiple(() =>
         {
-            Assert.That(ProblemCodes.All, Has.Count.EqualTo(28));
+            Assert.That(ProblemCodes.All, Has.Count.EqualTo(30));
             Assert.That(ProblemCodes.All.SetEquals(declared), Is.True);
         });
     }

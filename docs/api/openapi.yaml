@@ -24,6 +24,7 @@ tags:
   - name: Auth
   - name: Profile
   - name: Campuses
+  - name: Addresses
   - name: Rooms
   - name: Favourites
   - name: SavedSearches
@@ -240,6 +241,83 @@ paths:
               schema:
                 type: array
                 items: { $ref: '#/components/schemas/CampusDto' }
+
+  # ---------------------------------------------------------------- Addresses
+  /api/addresses/provinces:
+    get:
+      tags: [Addresses]
+      operationId: listAddressProvinces
+      summary: Address province catalog (BR-ADDR-01..02)
+      security: [ {} ]
+      parameters:
+        - { name: onlyListingSupported, in: query, schema: { type: boolean, default: false } }
+      responses:
+        '200':
+          description: Provinces ordered by sortOrder
+          headers:
+            ETag: { $ref: '#/components/headers/ETag' }
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: '#/components/schemas/AddressProvinceDto' }
+        '304': { description: Not modified }
+  /api/addresses/wards:
+    get:
+      tags: [Addresses]
+      operationId: listAddressWards
+      summary: Address wards of a province (BR-ADDR-01..03)
+      security: [ {} ]
+      parameters:
+        - { name: provinceId, in: query, required: true, schema: { type: string } }
+      responses:
+        '200':
+          description: Wards ordered by sortOrder
+          headers:
+            ETag: { $ref: '#/components/headers/ETag' }
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: '#/components/schemas/AddressWardDto' }
+        '304': { description: Not modified }
+        '400': { $ref: '#/components/responses/BadRequest' }
+  /api/addresses/hamlets:
+    get:
+      tags: [Addresses]
+      operationId: listAddressHamlets
+      summary: Address hamlets/streets of a ward (BR-ADDR-01..03)
+      security: [ {} ]
+      parameters:
+        - { name: wardId, in: query, required: true, schema: { type: string } }
+        - { name: kind, in: query, schema: { $ref: '#/components/schemas/AddressSubdivisionKind' } }
+      responses:
+        '200':
+          description: Hamlets/streets ordered by sortOrder
+          headers:
+            ETag: { $ref: '#/components/headers/ETag' }
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: '#/components/schemas/AddressHamletDto' }
+        '304': { description: Not modified }
+        '400': { $ref: '#/components/responses/BadRequest' }
+  /api/addresses/catalog-version:
+    get:
+      tags: [Addresses]
+      operationId: getAddressCatalogVersion
+      summary: Address catalog version manifest (BR-ADDR-01)
+      security: [ {} ]
+      responses:
+        '200':
+          description: Catalog version
+          headers:
+            ETag: { $ref: '#/components/headers/ETag' }
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/AddressCatalogVersionDto' }
+        '304': { description: Not modified }
 
   # ---------------------------------------------------------------- Rooms (public)
   /api/rooms:
@@ -1586,7 +1664,7 @@ components:
         errorCode:
           type: string
           description: Stable machine code mapped to localized text by the client (en-US / vi-VN, US15, ui-ux-spec §6)
-          examples: [VALIDATION_FAILED, INVALID_SORT_OPTION, INVALID_PRICE_RANGE, INVALID_AREA_RANGE, INVALID_DISTANCE_RANGE, CAMPUS_NOT_FOUND, DUPLICATE_ROOM, INVALID_CREDENTIALS, INVALID_TOKEN, ACCOUNT_LOCKED, FORBIDDEN_ROLE, LANDLORD_NOT_APPROVED, EMAIL_TAKEN, ROOM_NOT_FOUND, LISTING_NOT_AVAILABLE, INVALID_STATE_TRANSITION, ALREADY_REPORTED, LIMIT_EXCEEDED, CONCURRENCY_CONFLICT, ETAG_MISMATCH, IF_MATCH_REQUIRED, FILE_TOO_LARGE, UNSUPPORTED_MEDIA_TYPE, RATE_LIMITED, NOT_FOUND, FORBIDDEN, UNAUTHORIZED, INTERNAL_ERROR]
+          examples: [VALIDATION_FAILED, INVALID_SORT_OPTION, INVALID_PRICE_RANGE, INVALID_AREA_RANGE, INVALID_DISTANCE_RANGE, CAMPUS_NOT_FOUND, DUPLICATE_ROOM, INVALID_CREDENTIALS, INVALID_TOKEN, ACCOUNT_LOCKED, FORBIDDEN_ROLE, LANDLORD_NOT_APPROVED, EMAIL_TAKEN, ROOM_NOT_FOUND, LISTING_NOT_AVAILABLE, INVALID_STATE_TRANSITION, ALREADY_REPORTED, LIMIT_EXCEEDED, CONCURRENCY_CONFLICT, ETAG_MISMATCH, IF_MATCH_REQUIRED, FILE_TOO_LARGE, UNSUPPORTED_MEDIA_TYPE, RATE_LIMITED, NOT_FOUND, FORBIDDEN, UNAUTHORIZED, INTERNAL_ERROR, INVALID_ADDRESS_SELECTION, UNSUPPORTED_LISTING_PROVINCE]
         errors:
           type: object
           description: Field-level validation messages. Keys are camelCase JSON field paths (for example minRentVnd or address.street).
@@ -1822,11 +1900,60 @@ components:
         truncated: { type: boolean, description: true when more than 200 matched }
     AddressDto:
       type: object
-      required: [addressLine, ward, district]
+      required: [addressLine]
       properties:
         addressLine: { type: string, maxLength: 200 }
-        ward: { type: string, maxLength: 100 }
+        ward: { type: string, maxLength: 100, default: '' }
         district: { type: string, maxLength: 100, default: TP. Thái Nguyên }
+        provinceId: { type: [string, 'null'] }
+        provinceName: { type: [string, 'null'] }
+        wardId: { type: [string, 'null'] }
+        wardName: { type: [string, 'null'] }
+        hamletId: { type: [string, 'null'] }
+        hamletName: { type: [string, 'null'] }
+        streetName: { type: [string, 'null'], maxLength: 100 }
+    AddressProvinceDto:
+      type: object
+      required: [provinceId, name, shortName, unitType, isActive, isListingSupported, sortOrder]
+      properties:
+        provinceId: { type: string, description: 2-digit GSO code }
+        name: { type: string }
+        shortName: { type: string }
+        unitType: { type: string, enum: [Province, CentrallyGovernedCity] }
+        isActive: { type: boolean }
+        isListingSupported: { type: boolean }
+        sortOrder: { type: integer }
+    AddressWardDto:
+      type: object
+      required: [wardId, provinceId, name, unitType, isActive, sortOrder]
+      properties:
+        wardId: { type: string, description: 5-digit GSO code }
+        provinceId: { type: string }
+        name: { type: string }
+        unitType: { type: string, enum: [Ward, Commune, SpecialZone] }
+        isActive: { type: boolean }
+        sortOrder: { type: integer }
+    AddressHamletDto:
+      type: object
+      required: [hamletId, wardId, name, kind, isActive, sortOrder]
+      properties:
+        hamletId: { type: string }
+        wardId: { type: string }
+        name: { type: string }
+        kind: { $ref: '#/components/schemas/AddressSubdivisionKind' }
+        isActive: { type: boolean }
+        sortOrder: { type: integer }
+    AddressCatalogVersionDto:
+      type: object
+      required: [version, effectiveDate, source, provinceCount, wardCount, hamletCount]
+      properties:
+        version: { type: string }
+        effectiveDate: { type: string, format: date }
+        source: { type: string }
+        provinceCount: { type: integer }
+        wardCount: { type: integer }
+        hamletCount: { type: integer }
+    AddressSubdivisionKind: { type: string, enum: [Hamlet, Street] }
     UtilitiesDto:
       type: object
       properties:
