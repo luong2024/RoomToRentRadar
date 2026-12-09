@@ -1,3 +1,4 @@
+using Microsoft.Maui.ApplicationModel.DataTransfer;
 using RoomToRentRadar.Core.Interfaces;
 using RoomToRentRadar.ViewModels.Authentication;
 using RoomToRentRadar.Views.Authentication;
@@ -119,6 +120,9 @@ public static class ServiceCollectionExtensions
         services.AddTransient<PhotoGalleryViewerPage>();
         services.AddTransient<Panorama360ViewerViewModel>();
         services.AddTransient<Panorama360ViewerPage>();
+        services.AddSingleton<IShare>(_ => Share.Default);
+        services.AddSingleton<IFileSystem>(_ => FileSystem.Current);
+        services.AddTransient<RoomComparisonImageShare>();
         services.AddTransient<RoomComparisonViewModel>();
         services.AddTransient<RoomComparisonPage>();
         services.AddSingleton(_ => new SavedMapAreaStore(

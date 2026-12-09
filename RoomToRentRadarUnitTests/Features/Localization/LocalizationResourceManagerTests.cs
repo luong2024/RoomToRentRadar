@@ -1,5 +1,7 @@
 using System.Globalization;
+using System.Collections;
 using RoomToRentRadar.Core.Localization;
+using RoomToRentRadar.Resources.Strings;
 
 namespace RoomToRentRadarUnitTests.Features.Localization;
 
@@ -83,6 +85,31 @@ public class LocalizationResourceManagerTests
         var result = manager["NonExistent_Key_XYZ"];
 
         Assert.That(result, Is.EqualTo("NonExistent_Key_XYZ"));
+    }
+
+    [TestCase("en")]
+    [TestCase("vi")]
+    public void GetFallbackString_WhenMainResourcesAreUnavailable_PreservesNavigationAndComparisonLabels(string language)
+    {
+        var culture = CultureInfo.GetCultureInfo(language);
+        var sourceCulture = language == "en" ? CultureInfo.InvariantCulture : culture;
+        var resources = AppResources.ResourceManager.GetResourceSet(sourceCulture, createIfNotExists: true, tryParents: false);
+        Assert.That(resources, Is.Not.Null);
+        var affectedLabels = resources!.Cast<DictionaryEntry>()
+            .Where(entry => entry.Key is string key &&
+                (key.StartsWith("BottomNav_", StringComparison.Ordinal) ||
+                 key.StartsWith("Comparison_", StringComparison.Ordinal) ||
+                 key is "G4_RoomStatus_11" or "G4_RoomStatus_12"))
+            .ToDictionary(entry => (string)entry.Key, entry => (string)entry.Value!);
+
+        Assert.That(affectedLabels.Keys, Does.Contain("BottomNav_Explore").And.Contain("Comparison_View"));
+        Assert.Multiple(() =>
+        {
+            foreach (var (key, expected) in affectedLabels)
+            {
+                Assert.That(LocalizationResourceManager.GetFallbackString(key, culture), Is.EqualTo(expected), key);
+            }
+        });
     }
 
     [Test]
