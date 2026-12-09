@@ -18,10 +18,12 @@ namespace RoomToRentRadar.Features.Map
     ///   • Center: Constants.IctuLatitude / Constants.IctuLongitude (cổng chính ICTU).
     ///   • One campus marker for ICTU.
     ///   • One house marker per RoomListing (rooms with Lat=0 &amp; Lng=0 are skipped).
-    ///   • Clicking a room pin triggers the custom scheme rtr://pin?roomId=X
-    ///     so T06.2 (RoomMapPageModel) can intercept WebView.Navigating and show MapPinPreviewCard.
-    ///   • Text typed by landlords (title, address) is HTML-encoded, then JavaScript-encoded, so it can
-    ///     neither break the script block nor inject HTML/script into the pin popup.
+    ///   • T06.2 (US06 AC2): tapping a room pin highlights it (bigger icon on top of the others) and triggers
+    ///     the custom scheme rtr://pin?roomId=X, which RoomMapPage intercepts in WebView.Navigating to show
+    ///     MapPinPreviewCard. Rooms have no Leaflet popup: the MAUI preview card replaces it.
+    ///     <see cref="BuildClearHighlightScript"/> removes the highlight when the card is closed.
+    ///   • Text typed by landlords never reaches the page as markup: the room title is JavaScript-encoded
+    ///     (it is only set as the pin's tooltip text), the campus popup is HTML-encoded then JavaScript-encoded.
     /// </summary>
     public sealed class CampusMapService
     {
@@ -44,6 +46,13 @@ namespace RoomToRentRadar.Features.Map
             var lng = Constants.IctuLongitude.ToString(CultureInfo.InvariantCulture);
             return $"if (typeof map !== 'undefined') {{ map.setView([{lat}, {lng}], {DefaultZoom}, {{ animate: true }}); }}";
         }
+
+        /// <summary>
+        /// JavaScript snippet that puts the highlighted room pin back to normal (US06 AC2),
+        /// called when the preview card is closed.
+        /// </summary>
+        public static string BuildClearHighlightScript() =>
+            "if (typeof rtrClearHighlight === 'function') { rtrClearHighlight(); }";
 
         /// <summary>
         /// Generates a self-contained HTML page that hosts a Leaflet/OSM map
@@ -94,9 +103,34 @@ namespace RoomToRentRadar.Features.Map
     var roomIcon = L.divIcon({
       html: '<div style="font-size:22px;line-height:1;">🏠</div>',
       className: '',
-      iconAnchor: [11, 22],
-      popupAnchor: [0, -24]
+      iconAnchor: [11, 22]
     });
+
+    // US06 AC2: the tapped pin is drawn bigger, ringed and above the other pins.
+    var roomIconSelected = L.divIcon({
+      html: '<div style="font-size:30px;line-height:1;padding:4px;border:3px solid #1565C0;border-radius:50%;background:#FFF59D;box-shadow:0 2px 6px rgba(0,0,0,.35);">🏠</div>',
+      className: '',
+      iconAnchor: [22, 44]
+    });
+
+    var roomMarkers = {};
+    var selectedRoomId = null;
+
+    function rtrClearHighlight() {
+      if (selectedRoomId !== null && roomMarkers[selectedRoomId]) {
+        roomMarkers[selectedRoomId].setIcon(roomIcon).setZIndexOffset(0);
+      }
+      selectedRoomId = null;
+    }
+
+    function rtrSelectPin(roomId) {
+      rtrClearHighlight();
+      var marker = roomMarkers[roomId];
+      if (marker) {
+        marker.setIcon(roomIconSelected).setZIndexOffset(1000);
+        selectedRoomId = roomId;
+      }
+    }
 
 {{pinsJs}}
   </script>
@@ -118,22 +152,16 @@ namespace RoomToRentRadar.Features.Map
 
                 var lat = r.Latitude.ToString(CultureInfo.InvariantCulture);
                 var lng = r.Longitude.ToString(CultureInfo.InvariantCulture);
-                var title = HtmlInJsString(r.Title);
-                var address = HtmlInJsString(r.Address);
-                var rent = r.MonthlyRent.ToString("N0", CultureInfo.InvariantCulture);
-                var dist = r.DistanceToCampusKm.ToString("F1", CultureInfo.InvariantCulture);
-                var scheme = PinScheme + r.Id;
+                var id = r.Id.ToString(CultureInfo.InvariantCulture);
+                var title = JsString(r.Title);
+                var scheme = PinScheme + id;
 
                 sb.AppendLine($$"""
     (function() {
-      var marker = L.marker([{{lat}}, {{lng}}], { icon: roomIcon }).addTo(map);
-      marker.bindPopup(
-        '<b>{{title}}</b><br/>' +
-        '📍 {{address}}<br/>' +
-        '💰 {{rent}} đ/tháng &nbsp;|&nbsp; 🏫 {{dist}} km<br/>' +
-        '<a href="{{scheme}}" style="color:#1565C0;font-weight:bold;">📋 Xem chi tiết</a>'
-      );
+      var marker = L.marker([{{lat}}, {{lng}}], { icon: roomIcon, title: '{{title}}' }).addTo(map);
+      roomMarkers[{{id}}] = marker;
       marker.on('click', function() {
+        rtrSelectPin({{id}});
         window.location.href = '{{scheme}}';
       });
     })();
@@ -150,5 +178,13 @@ namespace RoomToRentRadar.Features.Map
         /// </summary>
         internal static string HtmlInJsString(string? value) =>
             Js.Encode(Html.Encode(value ?? string.Empty));
+
+        /// <summary>
+        /// Text placed inside a single-quoted JS string that is used as plain text only (Leaflet sets the
+        /// marker title as a DOM attribute, never as HTML): JS-encode only, so it shows exactly as typed.
+        /// Markup characters are still escaped, so the value cannot end the string or the script block.
+        /// </summary>
+        internal static string JsString(string? value) =>
+            Js.Encode(value ?? string.Empty);
     }
 }
