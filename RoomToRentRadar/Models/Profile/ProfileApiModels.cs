@@ -26,7 +26,20 @@ public sealed class LandlordProfileDto
     public string? BusinessName { get; set; }
     public string? Address { get; set; }
     public string? VerificationStatus { get; set; }
+
+    // These fields are populated only while the landlord is submitting a new KYC request.
+    // The API deliberately does not return the unmasked values on later profile reads.
+    public string? CitizenIdNumber { get; set; }
+    public DateOnly? CitizenIdIssueDate { get; set; }
+    public KycDocumentInput? IdentityFrontDocument { get; set; }
+    public KycDocumentInput? IdentityBackDocument { get; set; }
 }
+
+public sealed record KycDocumentInput(byte[] Content, string ContentType);
+
+public sealed record CreateKycUploadUrlRequest(string DocumentSide, string ContentType);
+
+public sealed record KycUploadUrlResponse(string BlobName, string UploadUrl, DateTimeOffset ExpiresAt);
 
 public sealed class AdminProfileDto
 {

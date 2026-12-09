@@ -38,6 +38,10 @@ public partial class ProfileViewModel : ObservableObject
     [ObservableProperty] private string? _businessName;
     [ObservableProperty] private string? _address;
     [ObservableProperty] private string? _verificationStatus;
+    [ObservableProperty] private string? _citizenIdNumber;
+    [ObservableProperty] private DateTime? _citizenIdIssueDate;
+    [ObservableProperty] private bool _hasIdentityFrontDocument;
+    [ObservableProperty] private bool _hasIdentityBackDocument;
     [ObservableProperty] private string? _staffCode;
     [ObservableProperty] private string? _department;
     [ObservableProperty] private string? _jobTitle;
@@ -50,6 +54,9 @@ public partial class ProfileViewModel : ObservableObject
         : IsAdmin ? LocalizationResourceManager.Instance["Profile_RoleAdmin"] : Role;
     public string FullNameDisplay => string.IsNullOrWhiteSpace(FullName) ? LocalizationResourceManager.Instance["Profile_NameNotProvided"] : FullName;
     public string VerificationStatusDisplay => VerificationStatus ?? LocalizationResourceManager.Instance["Profile_VerificationNotSubmitted"];
+    public string IdentityFrontDocumentStatus => HasIdentityFrontDocument ? "Front selected" : "Select front";
+    public string IdentityBackDocumentStatus => HasIdentityBackDocument ? "Back selected" : "Select back";
+    public bool IsKycInputStarted => !string.IsNullOrWhiteSpace(CitizenIdNumber) || HasIdentityFrontDocument || HasIdentityBackDocument;
     public bool HasStatusMessage => !string.IsNullOrWhiteSpace(StatusMessage);
     internal Guid? ActiveProfileUserId => _hasLoadedProfile && _sessionService.IsAuthenticated &&
         _sessionService.CurrentUser?.Id == _loadedProfileUserId ? _loadedProfileUserId : null;
@@ -294,6 +301,12 @@ public partial class ProfileViewModel : ObservableObject
             return;
         }
 
+        if (HasPartialKycSubmission())
+        {
+            StatusMessage = "Enter the citizen ID number and issue date, then select both sides of the ID card.";
+            return;
+        }
+
         try
         {
             var currentUser = _sessionService.CurrentUser;
@@ -326,6 +339,7 @@ public partial class ProfileViewModel : ObservableObject
             }
 
             _pendingAvatar.Clear();
+            ClearPendingKyc();
             Apply(saved);
             StatusMessage = LocalizationResourceManager.Instance["G4_ProfileStatus_14"];
         }
@@ -354,6 +368,17 @@ public partial class ProfileViewModel : ObservableObject
 
     partial void OnStatusMessageChanged(string value) => OnPropertyChanged(nameof(HasStatusMessage));
     partial void OnVerificationStatusChanged(string? value) => OnPropertyChanged(nameof(VerificationStatusDisplay));
+    partial void OnHasIdentityFrontDocumentChanged(bool value)
+    {
+        OnPropertyChanged(nameof(IdentityFrontDocumentStatus));
+        OnPropertyChanged(nameof(IsKycInputStarted));
+    }
+
+    partial void OnHasIdentityBackDocumentChanged(bool value)
+    {
+        OnPropertyChanged(nameof(IdentityBackDocumentStatus));
+        OnPropertyChanged(nameof(IsKycInputStarted));
+    }
 
     partial void OnFullNameChanged(string value)
     {
@@ -368,6 +393,12 @@ public partial class ProfileViewModel : ObservableObject
     partial void OnMaxBudgetTextChanged(string? value) => MarkDirty();
     partial void OnBusinessNameChanged(string? value) => MarkDirty();
     partial void OnAddressChanged(string? value) => MarkDirty();
+    partial void OnCitizenIdNumberChanged(string? value)
+    {
+        OnPropertyChanged(nameof(IsKycInputStarted));
+        MarkDirty();
+    }
+    partial void OnCitizenIdIssueDateChanged(DateTime? value) => MarkDirty();
     partial void OnStaffCodeChanged(string? value) => MarkDirty();
     partial void OnDepartmentChanged(string? value) => MarkDirty();
     partial void OnJobTitleChanged(string? value) => MarkDirty();
@@ -446,6 +477,7 @@ public partial class ProfileViewModel : ObservableObject
             BusinessName = null;
             Address = null;
             VerificationStatus = null;
+            ClearPendingKyc();
             StaffCode = null;
             Department = null;
             JobTitle = null;
@@ -479,7 +511,15 @@ public partial class ProfileViewModel : ObservableObject
     {
         Role = Role, FullName = FullName, PhoneNumber = PhoneNumber, Bio = Bio, AvatarUrl = AvatarUrl,
         Tenant = new() { StudentId = StudentId, University = University, Faculty = Faculty, MaxBudget = maxBudget },
-        Landlord = new() { BusinessName = BusinessName, Address = Address },
+        Landlord = new()
+        {
+            BusinessName = BusinessName,
+            Address = Address,
+            CitizenIdNumber = CitizenIdNumber,
+            CitizenIdIssueDate = CitizenIdIssueDate is { } issueDate ? DateOnly.FromDateTime(issueDate) : null,
+            IdentityFrontDocument = _identityFrontDocument,
+            IdentityBackDocument = _identityBackDocument
+        },
         Admin = new() { StaffCode = StaffCode, Department = Department, Title = JobTitle }
     };
 
@@ -493,6 +533,51 @@ public partial class ProfileViewModel : ObservableObject
         return Uri.TryCreate(value, UriKind.Absolute, out var uri)
             ? ImageSource.FromUri(uri)
             : null;
+    }
+
+    private KycDocumentInput? _identityFrontDocument;
+    private KycDocumentInput? _identityBackDocument;
+
+    public void SetKycDocument(bool isFront, byte[] content, string contentType)
+    {
+        if (content.Length == 0)
+        {
+            throw new ArgumentException("The selected ID-card image is empty.", nameof(content));
+        }
+
+        if (contentType is not ("image/jpeg" or "image/png"))
+        {
+            throw new ArgumentException("Only JPEG and PNG ID-card images are supported.", nameof(contentType));
+        }
+
+        if (isFront)
+        {
+            _identityFrontDocument = new KycDocumentInput(content, contentType);
+            HasIdentityFrontDocument = true;
+        }
+        else
+        {
+            _identityBackDocument = new KycDocumentInput(content, contentType);
+            HasIdentityBackDocument = true;
+        }
+
+        MarkDirty();
+    }
+
+    private bool HasPartialKycSubmission() =>
+        !string.IsNullOrWhiteSpace(CitizenIdNumber) ||
+        CitizenIdIssueDate.HasValue ||
+        HasIdentityFrontDocument ||
+        HasIdentityBackDocument;
+
+    private void ClearPendingKyc()
+    {
+        CitizenIdNumber = null;
+        CitizenIdIssueDate = null;
+        _identityFrontDocument = null;
+        _identityBackDocument = null;
+        HasIdentityFrontDocument = false;
+        HasIdentityBackDocument = false;
     }
 
 }

@@ -221,18 +221,6 @@
                     </Border>
 
                     <VerticalStackLayout Padding="20,22,20,28" Spacing="18">
-                        <Border
-                    IsVisible="{Binding HasStatusMessage}"
-                    Padding="12"
-                    BackgroundColor="{AppThemeBinding Light={StaticResource AccentTealSoft}, Dark={StaticResource AccentTealSoftDark}}"
-                    StrokeShape="RoundRectangle 12"
-                    StrokeThickness="0">
-                            <Label
-                        FontSize="13"
-                        Text="{Binding StatusMessage}"
-                        TextColor="{AppThemeBinding Light={StaticResource AccentTeal}, Dark={StaticResource AccentTealDark}}" />
-                        </Border>
-
                         <!-- G4_Profile_3 -->
                         <VerticalStackLayout Spacing="8">
                             <HorizontalStackLayout Spacing="10">
@@ -369,6 +357,47 @@
                                     <Label Grid.Column="2" Style="{StaticResource ProfileEditGlyph}" />
                                 </Grid>
                                 <BoxView Style="{StaticResource ProfileDivider}" />
+                                <Grid ColumnDefinitions="Auto,*" ColumnSpacing="14" Padding="0,11">
+                                    <Border Style="{StaticResource ProfileIconCircle}">
+                                        <Label Style="{StaticResource ProfileIcon}" Text="{x:Static f:FluentUI.contact_card_20_regular}" />
+                                    </Border>
+                                    <VerticalStackLayout Grid.Column="1" Spacing="4" VerticalOptions="Center">
+                                        <Label Style="{StaticResource ProfileRowLabel}" Text="Citizen ID number" />
+                                        <Entry Style="{StaticResource ProfileEntry}" Keyboard="Numeric" Placeholder="Enter citizen ID number" Text="{Binding CitizenIdNumber}" />
+                                    </VerticalStackLayout>
+                                </Grid>
+                                <BoxView Style="{StaticResource ProfileDivider}" />
+                                <Grid IsVisible="{Binding IsKycInputStarted}" ColumnDefinitions="Auto,*" ColumnSpacing="14" Padding="0,11">
+                                    <Border Style="{StaticResource ProfileIconCircle}">
+                                        <Label Style="{StaticResource ProfileIcon}" Text="{x:Static f:FluentUI.calendar_ltr_20_regular}" />
+                                    </Border>
+                                    <VerticalStackLayout Grid.Column="1" Spacing="4" VerticalOptions="Center">
+                                        <Label Style="{StaticResource ProfileRowLabel}" Text="Citizen ID issue date" />
+                                        <DatePicker Date="{Binding CitizenIdIssueDate}" Format="dd/MM/yyyy" />
+                                    </VerticalStackLayout>
+                                </Grid>
+                                <BoxView Style="{StaticResource ProfileDivider}" />
+                                <VerticalStackLayout Padding="0,11" Spacing="8">
+                                    <Label Style="{StaticResource ProfileRowLabel}" Text="Citizen ID images" />
+                                    <Grid ColumnDefinitions="*,*" ColumnSpacing="10">
+                                        <Button
+                                            Clicked="OnSelectCitizenIdSideClicked"
+                                            CommandParameter="front"
+                                            Style="{StaticResource MainScreenActionText}"
+                                            Text="{Binding IdentityFrontDocumentStatus}" />
+                                        <Button
+                                            Grid.Column="1"
+                                            Clicked="OnSelectCitizenIdSideClicked"
+                                            CommandParameter="back"
+                                            Style="{StaticResource MainScreenActionText}"
+                                            Text="{Binding IdentityBackDocumentStatus}" />
+                                    </Grid>
+                                    <Label
+                                        FontSize="12"
+                                        Text="Select or take clear JPEG/PNG photos of both sides. They are uploaded only when you save."
+                                        TextColor="{AppThemeBinding Light={StaticResource TextMutedSlate}, Dark={StaticResource TextMutedSlateDark}}" />
+                                </VerticalStackLayout>
+                                <BoxView Style="{StaticResource ProfileDivider}" />
                                 <Border Margin="0,8,0,0" Padding="12" BackgroundColor="{AppThemeBinding Light={StaticResource SurfaceSubtle}, Dark={StaticResource SurfaceSubtleDark}}" StrokeShape="RoundRectangle 14" StrokeThickness="0">
                                     <Grid ColumnDefinitions="Auto,*" ColumnSpacing="8">
                                         <Label FontFamily="{x:Static f:FluentUI.FontFamily}" FontSize="18" Text="{x:Static f:FluentUI.shield_checkmark_16_regular}" TextColor="{AppThemeBinding Light={StaticResource AccentTeal}, Dark={StaticResource AccentTealDark}}" />
@@ -436,9 +465,23 @@
                 Grid.Row="2"
                 BackgroundColor="{AppThemeBinding Light={StaticResource CardBackground}, Dark={StaticResource CardBackgroundDark}}"
                 ColumnDefinitions="*,Auto"
+                RowDefinitions="Auto,Auto"
                 ColumnSpacing="10"
                 Padding="16,12,16,16">
+                <Border
+                    Grid.ColumnSpan="2"
+                    IsVisible="{Binding HasStatusMessage}"
+                    Padding="12"
+                    BackgroundColor="{AppThemeBinding Light={StaticResource AccentTealSoft}, Dark={StaticResource AccentTealSoftDark}}"
+                    StrokeShape="RoundRectangle 12"
+                    StrokeThickness="0">
+                    <Label
+                        FontSize="13"
+                        Text="{Binding StatusMessage}"
+                        TextColor="{AppThemeBinding Light={StaticResource AccentTeal}, Dark={StaticResource AccentTealDark}}" />
+                </Border>
                 <Button
+                    Grid.Row="1"
                     Command="{Binding SaveCommand}"
                     CornerRadius="26"
                     HeightRequest="52"
@@ -446,6 +489,7 @@
                     Text="{loc:Translate G4_Profile_32}" />
                 <Button
                     Grid.Column="1"
+                    Grid.Row="1"
                     BackgroundColor="{AppThemeBinding Light={StaticResource CardBackground}, Dark={StaticResource CardBackgroundDark}}"
                     BorderColor="#F0C5C0"
                     BorderWidth="1.5"
@@ -515,7 +559,7 @@
                         <Label
                             Grid.Column="1"
                             FontSize="12.5"
-                            Text="Only the full name is read from the QR code, on this device. Please review it before saving your profile."
+                            Text="This selects the front ID image for KYC and only reads your full name from its QR code. Review the name before saving."
                             TextColor="{AppThemeBinding Light={StaticResource TextMutedSlate}, Dark={StaticResource TextMutedSlateDark}}" />
                     </Grid>
                 </Border>

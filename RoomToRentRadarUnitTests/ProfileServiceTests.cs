@@ -47,10 +47,76 @@ public class ProfileServiceTests
         Assert.That(client.PutEndpoint, Is.EqualTo(expectedEndpoint));
     }
 
+    [Test]
+    public async Task UpdateAsync_WhenLandlordSubmitsCompleteKyc_UploadsBothDocumentsAndSendsTheirBlobNames()
+    {
+        var client = new FakeApiClient();
+        client.KycUploads.Enqueue(new KycUploadUrlResponse("staging/user/front.jpg", "https://storage.example/front", DateTimeOffset.UtcNow.AddMinutes(5)));
+        client.KycUploads.Enqueue(new KycUploadUrlResponse("staging/user/back.png", "https://storage.example/back", DateTimeOffset.UtcNow.AddMinutes(5)));
+        var uploadHandler = new RecordingUploadHandler();
+        using var uploadClient = new HttpClient(uploadHandler);
+        var service = new ProfileService(client, uploadClient);
+        var profile = new ProfileApiDto
+        {
+            Role = "LANDLORD",
+            FullName = "Landlord",
+            Landlord = new LandlordProfileDto
+            {
+                CitizenIdNumber = "001202009999",
+                CitizenIdIssueDate = new DateOnly(2021, 6, 15),
+                IdentityFrontDocument = new KycDocumentInput([1, 2, 3], "image/jpeg"),
+                IdentityBackDocument = new KycDocumentInput([4, 5, 6], "image/png")
+            }
+        };
+
+        await service.UpdateAsync(profile, null);
+
+        var request = (UpdateLandlordProfileRequest)client.PutRequest!;
+        Assert.Multiple(() =>
+        {
+            Assert.That(client.PostRequests.Select(request => ((CreateKycUploadUrlRequest)request).DocumentSide),
+                Is.EquivalentTo(["front", "back"]));
+            Assert.That(uploadHandler.Uploads.Select(upload => upload.Url), Is.EquivalentTo(["https://storage.example/front", "https://storage.example/back"]));
+            Assert.That(uploadHandler.Uploads.Select(upload => upload.BlobType), Is.All.EqualTo("BlockBlob"));
+            Assert.That(request.CitizenIdNumber, Is.EqualTo("001202009999"));
+            Assert.That(request.CitizenIdIssueDate, Is.EqualTo(new DateOnly(2021, 6, 15)));
+            Assert.That(request.IdentityFrontBlobName, Is.EqualTo("staging/user/front.jpg"));
+            Assert.That(request.IdentityBackBlobName, Is.EqualTo("staging/user/back.png"));
+        });
+    }
+
+    [Test]
+    public void UpdateAsync_WhenLandlordKycIsIncomplete_DoesNotRequestUploadUrlsOrSaveProfile()
+    {
+        var client = new FakeApiClient();
+        var service = new ProfileService(client);
+        var profile = new ProfileApiDto
+        {
+            Role = "LANDLORD",
+            FullName = "Landlord",
+            Landlord = new LandlordProfileDto
+            {
+                CitizenIdNumber = "001202009999",
+                IdentityFrontDocument = new KycDocumentInput([1, 2, 3], "image/jpeg")
+            }
+        };
+
+        var exception = Assert.ThrowsAsync<InvalidOperationException>(() => service.UpdateAsync(profile, null));
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(exception!.Message, Does.Contain("both sides"));
+            Assert.That(client.PostRequests, Is.Empty);
+            Assert.That(client.PutRequest, Is.Null);
+        });
+    }
+
     private sealed class FakeApiClient : IApiClient
     {
         public string? PutEndpoint { get; private set; }
         public object? PutRequest { get; private set; }
+        public List<object> PostRequests { get; } = [];
+        public Queue<KycUploadUrlResponse> KycUploads { get; } = new();
 
         public Task<TResponse?> GetAsync<TResponse>(string endpoint, CancellationToken cancellationToken = default) =>
             Task.FromResult<TResponse?>(default);
@@ -60,6 +126,27 @@ public class ProfileServiceTests
             PutEndpoint = endpoint;
             PutRequest = request;
             return Task.FromResult<TResponse?>(default);
+        }
+
+        public Task<TResponse?> PostAsync<TRequest, TResponse>(string endpoint, TRequest request, CancellationToken cancellationToken = default)
+        {
+            PostRequests.Add(request!);
+            Assert.That(endpoint, Is.EqualTo("api/v1/profiles/me/landlord/kyc-upload-url"));
+            return Task.FromResult<TResponse?>((TResponse?)(object)KycUploads.Dequeue());
+        }
+    }
+
+    private sealed class RecordingUploadHandler : HttpMessageHandler
+    {
+        public System.Collections.Concurrent.ConcurrentQueue<(string Url, string? BlobType)> Uploads { get; } = new();
+
+        protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
+        {
+            Uploads.Enqueue((request.RequestUri!.ToString(), request.Headers.GetValues("x-ms-blob-type").SingleOrDefault()));
+            Assert.That(request.Method, Is.EqualTo(HttpMethod.Put));
+            Assert.That(request.Content, Is.Not.Null);
+            await request.Content!.LoadIntoBufferAsync(cancellationToken);
+            return new HttpResponseMessage(System.Net.HttpStatusCode.Created);
         }
     }
 }

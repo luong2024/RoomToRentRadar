@@ -35,6 +35,7 @@ public partial class ProfilePage : ContentPage
             return;
 
         _readingCitizenId = true;
+        FileResult? capturedFile = null;
         try
         {
             if (capture && !MediaPicker.Default.IsCaptureSupported)
@@ -46,10 +47,14 @@ public partial class ProfilePage : ContentPage
             var file = capture
                 ? await MediaPicker.Default.CapturePhotoAsync()
                 : await FilePicker.Default.PickAsync(new PickOptions { FileTypes = FilePickerFileType.Images });
+            capturedFile = capture ? file : null;
             if (file is null || viewModel.ActiveProfileUserId != userId)
                 return;
 
-            await using var stream = await file.OpenReadAsync();
+            var imageContent = await ReadImageAsync(file);
+            viewModel.SetKycDocument(isFront: true, imageContent.Content, imageContent.ContentType);
+
+            await using var stream = new MemoryStream(imageContent.Content, writable: false);
             var results = await BarcodeReader.DecodeAsync(stream, new BarcodeReaderOptions
             {
                 Formats = BarcodeFormats.TwoDimensional,
@@ -78,6 +83,116 @@ public partial class ProfilePage : ContentPage
         finally
         {
             _readingCitizenId = false;
+            DeleteCapturedPhoto(capturedFile);
+        }
+    }
+
+    private async void OnSelectCitizenIdSideClicked(object? sender, EventArgs e)
+    {
+        if (sender is not Button { CommandParameter: string side })
+            return;
+
+        var isFront = string.Equals(side, "front", StringComparison.OrdinalIgnoreCase);
+        var option = await DisplayActionSheetAsync(
+            isFront ? "ID card - front" : "ID card - back",
+            "Cancel",
+            null,
+            "Take photo",
+            "Choose photo");
+        if (option is null or "Cancel")
+            return;
+
+        await SelectCitizenIdSideAsync(isFront, option == "Take photo");
+    }
+
+    private async Task SelectCitizenIdSideAsync(bool isFront, bool capture)
+    {
+        if (BindingContext is not ProfileViewModel viewModel || viewModel.ActiveProfileUserId is not Guid userId)
+            return;
+
+        FileResult? capturedFile = null;
+        try
+        {
+            if (capture && !MediaPicker.Default.IsCaptureSupported)
+            {
+                await DisplayAlertAsync("Not supported", "This device cannot take photos. Choose an existing image instead.", "OK");
+                return;
+            }
+
+            var file = capture
+                ? await MediaPicker.Default.CapturePhotoAsync()
+                : await FilePicker.Default.PickAsync(new PickOptions { FileTypes = FilePickerFileType.Images });
+            capturedFile = capture ? file : null;
+            if (file is null || viewModel.ActiveProfileUserId != userId)
+                return;
+
+            var imageContent = await ReadImageAsync(file);
+            viewModel.SetKycDocument(isFront, imageContent.Content, imageContent.ContentType);
+            await DisplayAlertAsync("Image selected", isFront ? "The front of the ID card will be submitted when you save." : "The back of the ID card will be submitted when you save.", "OK");
+        }
+        catch (PermissionException)
+        {
+            await DisplayAlertAsync("Camera permission", "Allow camera access or choose an existing image.", "OK");
+        }
+        catch (Exception)
+        {
+            await DisplayAlertAsync("Unable to use image", "Choose a JPEG or PNG image of the ID card.", "OK");
+        }
+        finally
+        {
+            DeleteCapturedPhoto(capturedFile);
+        }
+    }
+
+    private static async Task<(byte[] Content, string ContentType)> ReadImageAsync(FileResult file)
+    {
+        var contentType = NormalizeImageContentType(file.ContentType, file.FileName);
+        await using var stream = await file.OpenReadAsync();
+        using var memory = new MemoryStream();
+        await stream.CopyToAsync(memory);
+        return (memory.ToArray(), contentType);
+    }
+
+    private static string NormalizeImageContentType(string? contentType, string? fileName) =>
+        contentType?.ToLowerInvariant() switch
+        {
+            "image/jpeg" or "image/jpg" => "image/jpeg",
+            "image/png" => "image/png",
+            _ when string.Equals(Path.GetExtension(fileName), ".jpg", StringComparison.OrdinalIgnoreCase) ||
+                   string.Equals(Path.GetExtension(fileName), ".jpeg", StringComparison.OrdinalIgnoreCase) => "image/jpeg",
+            _ when string.Equals(Path.GetExtension(fileName), ".png", StringComparison.OrdinalIgnoreCase) => "image/png",
+            _ => throw new ArgumentException("Only JPEG and PNG images are supported.", nameof(contentType))
+        };
+
+    private static void DeleteCapturedPhoto(FileResult? file)
+    {
+        if (file?.FullPath is not { Length: > 0 } fullPath)
+            return;
+
+        try
+        {
+            var cacheDirectory = Path.GetFullPath(FileSystem.CacheDirectory);
+            var photoPath = Path.GetFullPath(fullPath);
+            var relativePath = Path.GetRelativePath(cacheDirectory, photoPath);
+            if (relativePath is not ("." or "..") &&
+                !relativePath.StartsWith($"..{Path.DirectorySeparatorChar}", StringComparison.Ordinal) &&
+                !Path.IsPathRooted(relativePath) &&
+                File.Exists(photoPath))
+            {
+                File.Delete(photoPath);
+            }
+        }
+        catch (IOException)
+        {
+            // Cleanup is best-effort: the cache is still owned and eventually pruned by the platform.
+        }
+        catch (UnauthorizedAccessException)
+        {
+            // A provider can expose a read-only path; never delete a photo outside the app cache.
+        }
+        catch (ArgumentException)
+        {
+            // Ignore malformed provider paths rather than failing the completed capture flow.
         }
     }
 
