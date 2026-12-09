@@ -1,0 +1,214 @@
+<?xml version="1.0" encoding="utf-8" ?>
+<ContentPage xmlns="http://schemas.microsoft.com/dotnet/2021/maui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2009/xaml"
+             xmlns:fav="clr-namespace:RoomToRentRadar.Features.Favorites"
+             xmlns:controls="clr-namespace:RoomToRentRadar.Pages.Controls"
+             xmlns:fonts="clr-namespace:Fonts"
+             xmlns:toolkit="http://schemas.microsoft.com/dotnet/2022/maui/toolkit"
+             x:Class="RoomToRentRadar.Features.Favorites.FavoritesPage"
+             x:DataType="fav:FavoritesPageModel"
+             Title="Phòng yêu thích">
+
+    <ContentPage.Resources>
+        <ResourceDictionary>
+            <toolkit:InvertedBoolConverter x:Key="InvertedBoolConverter" />
+        </ResourceDictionary>
+    </ContentPage.Resources>
+
+    <Grid RowDefinitions="Auto,*,Auto">
+
+        <!-- Header summary -->
+        <Border Grid.Row="0"
+                Padding="16,12"
+                StrokeThickness="0"
+                BackgroundColor="{AppThemeBinding Light=#FFF5F5, Dark=#2A1B1B}">
+            <Grid ColumnDefinitions="*,Auto" ColumnSpacing="10">
+                <VerticalStackLayout Grid.Column="0" Spacing="2">
+                    <Label Text="Danh sách phòng đã lưu"
+                           FontSize="16"
+                           FontAttributes="Bold" />
+                    <Label Text="{Binding SummaryText}"
+                           FontSize="12"
+                           Opacity="0.75" />
+                </VerticalStackLayout>
+                <ActivityIndicator Grid.Column="1"
+                                   IsRunning="{Binding IsBusy}"
+                                   IsVisible="{Binding IsBusy}"
+                                   Color="#E53935"
+                                   VerticalOptions="Center" />
+            </Grid>
+        </Border>
+
+        <!-- Not signed in: favorites belong to an account (US07 AC2), so ask the user to sign in. -->
+        <VerticalStackLayout Grid.Row="1"
+                             IsVisible="{Binding IsSignInRequired}"
+                             VerticalOptions="Center"
+                             HorizontalOptions="Center"
+                             Padding="32"
+                             Spacing="12"
+                             AutomationId="FavoritesSignInPanel">
+            <Label Text="{x:Static fonts:FluentUI.heart_24_regular}"
+                   FontFamily="{x:Static fonts:FluentUI.FontFamily}"
+                   FontSize="48"
+                   TextColor="#E57373"
+                   HorizontalOptions="Center" />
+            <Label Text="Bạn chưa đăng nhập"
+                   FontSize="17"
+                   FontAttributes="Bold"
+                   HorizontalOptions="Center" />
+            <Label Text="Đăng nhập để lưu phòng yêu thích và xem lại trên mọi thiết bị."
+                   FontSize="13"
+                   Opacity="0.7"
+                   HorizontalTextAlignment="Center" />
+            <Button Text="Đăng nhập"
+                    Command="{Binding SignInCommand}"
+                    BackgroundColor="{StaticResource Primary}"
+                    TextColor="White"
+                    CornerRadius="8"
+                    Padding="20,10"
+                    HorizontalOptions="Center"
+                    AutomationId="FavoritesSignInButton" />
+        </VerticalStackLayout>
+
+        <!-- Favorites list -->
+        <RefreshView Grid.Row="1"
+                     IsVisible="{Binding IsSignInRequired, Converter={StaticResource InvertedBoolConverter}}"
+                     IsRefreshing="{Binding IsRefreshing}"
+                     Command="{Binding RefreshCommand}">
+            <CollectionView ItemsSource="{Binding FavoriteRooms}"
+                            AutomationId="FavoritesList"
+                            SelectionMode="None"
+                            Margin="12,8">
+                <CollectionView.ItemsLayout>
+                    <LinearItemsLayout Orientation="Vertical" ItemSpacing="12" />
+                </CollectionView.ItemsLayout>
+
+                <CollectionView.EmptyView>
+                    <VerticalStackLayout VerticalOptions="Center"
+                                         HorizontalOptions="Center"
+                                         Padding="32"
+                                         Spacing="12">
+                        <Label Text="{x:Static fonts:FluentUI.heart_24_regular}"
+                               FontFamily="{x:Static fonts:FluentUI.FontFamily}"
+                               FontSize="48"
+                               TextColor="#E57373"
+                               HorizontalOptions="Center" />
+                        <Label Text="Chưa có phòng yêu thích nào"
+                               FontSize="17"
+                               FontAttributes="Bold"
+                               HorizontalOptions="Center" />
+                        <Label Text="Nhấn biểu tượng trái tim trên thẻ phòng ở mục Danh sách phòng để lưu lại và so sánh sau."
+                               FontSize="13"
+                               Opacity="0.7"
+                               HorizontalTextAlignment="Center" />
+                        <Button Text="Khám phá phòng trọ"
+                                Command="{Binding BrowseRoomsCommand}"
+                                BackgroundColor="{StaticResource Primary}"
+                                TextColor="White"
+                                CornerRadius="8"
+                                Padding="20,10"
+                                HorizontalOptions="Center" />
+                    </VerticalStackLayout>
+                </CollectionView.EmptyView>
+
+                <CollectionView.ItemTemplate>
+                    <DataTemplate x:DataType="fav:FavoriteRoomItem">
+                        <Border Padding="14"
+                                StrokeShape="RoundRectangle 14"
+                                StrokeThickness="1"
+                                Stroke="{AppThemeBinding Light=#E0E0E0, Dark=#424242}"
+                                BackgroundColor="{AppThemeBinding Light=White, Dark=#1E1E1E}">
+                            <Border.GestureRecognizers>
+                                <TapGestureRecognizer
+                                    Command="{Binding Source={RelativeSource AncestorType={x:Type fav:FavoritesPageModel}}, Path=OpenDetailCommand}"
+                                    CommandParameter="{Binding .}" />
+                            </Border.GestureRecognizers>
+
+                            <Grid ColumnDefinitions="88,*,Auto" ColumnSpacing="12">
+                                <Image Grid.Column="0"
+                                       Source="{Binding Room.ThumbnailUrl}"
+                                       Aspect="AspectFill"
+                                       WidthRequest="88"
+                                       HeightRequest="88">
+                                    <Image.Clip>
+                                        <RoundRectangleGeometry CornerRadius="10" Rect="0,0,88,88" />
+                                    </Image.Clip>
+                                </Image>
+
+                                <VerticalStackLayout Grid.Column="1" Spacing="4" VerticalOptions="Center">
+                                    <Border HorizontalOptions="Start"
+                                            StrokeThickness="0"
+                                            StrokeShape="RoundRectangle 6"
+                                            BackgroundColor="{Binding StatusBadgeColor}"
+                                            Padding="8,2">
+                                        <Label Text="{Binding StatusLabel}"
+                                               FontSize="11"
+                                               FontAttributes="Bold"
+                                               TextColor="White" />
+                                    </Border>
+
+                                    <Label Text="{Binding Room.Title}"
+                                           FontSize="15"
+                                           FontAttributes="Bold"
+                                           MaxLines="2"
+                                           LineBreakMode="TailTruncation" />
+
+                                    <Label Text="{Binding Room.MonthlyRent, StringFormat='{0:N0} đ/tháng'}"
+                                           FontSize="15"
+                                           FontAttributes="Bold"
+                                           TextColor="{StaticResource Primary}" />
+
+                                    <Label FontSize="12" Opacity="0.75">
+                                        <Label.Text>
+                                            <MultiBinding StringFormat="{}{0:F0} m² · Cách ICTU {1:F1} km">
+                                                <Binding Path="Room.Area" />
+                                                <Binding Path="Room.DistanceToCampusKm" />
+                                            </MultiBinding>
+                                        </Label.Text>
+                                    </Label>
+                                </VerticalStackLayout>
+
+                                <controls:FavoriteHeartButton Grid.Column="2"
+                                                              IsFavorite="True"
+                                                              ToggleCommand="{Binding Source={RelativeSource AncestorType={x:Type fav:FavoritesPageModel}}, Path=RemoveFavoriteCommand}"
+                                                              CommandParameter="{Binding .}"
+                                                              VerticalOptions="Start" />
+                            </Grid>
+                        </Border>
+                    </DataTemplate>
+                </CollectionView.ItemTemplate>
+            </CollectionView>
+        </RefreshView>
+
+        <!-- 5-second Undo Toast Banner (US07 AC4) -->
+        <Border Grid.Row="2"
+                IsVisible="{Binding IsUndoBannerVisible}"
+                Margin="12"
+                Padding="14,10"
+                StrokeThickness="0"
+                StrokeShape="RoundRectangle 12"
+                BackgroundColor="#263238">
+            <Grid ColumnDefinitions="*,Auto" ColumnSpacing="12">
+                <Label Grid.Column="0"
+                       Text="{Binding UndoMessage}"
+                       TextColor="White"
+                       FontSize="13"
+                       VerticalOptions="Center"
+                       MaxLines="2"
+                       LineBreakMode="TailTruncation" />
+                <Button Grid.Column="1"
+                        Text="Hoàn tác"
+                        AutomationId="FavoritesUndoButton"
+                        Command="{Binding UndoRemoveCommand}"
+                        BackgroundColor="#FFCA28"
+                        TextColor="#212121"
+                        FontAttributes="Bold"
+                        FontSize="13"
+                        CornerRadius="8"
+                        Padding="14,6"
+                        MinimumHeightRequest="34" />
+            </Grid>
+        </Border>
+
+    </Grid>
+</ContentPage>

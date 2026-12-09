@@ -8,6 +8,7 @@
     xmlns:auth="clr-namespace:RoomToRentRadar.Features.Auth"
     xmlns:rooms="clr-namespace:RoomToRentRadar.Features.Rooms"
     xmlns:map="clr-namespace:RoomToRentRadar.Features.Map"
+    xmlns:favorites="clr-namespace:RoomToRentRadar.Features.Favorites"
     Shell.FlyoutBehavior="Flyout"
     Title="RoomToRentRadar - ICTU">
 
@@ -43,6 +44,14 @@
         Route="room-map-menu"
         SemanticProperties.Description="Bản đồ phòng trọ quanh ICTU"
         SemanticProperties.Hint="Xem vị trí các phòng trọ trên bản đồ"/>
+    <!-- T07.2: route "favorites-menu" (not "favorites") because "favorites" is registered in FavoritesFeatureModule. -->
+    <ShellContent
+        Title="Phòng yêu thích"
+        Icon="{StaticResource IconFavorites}"
+        ContentTemplate="{DataTemplate favorites:FavoritesPage}"
+        Route="favorites-menu"
+        SemanticProperties.Description="Danh sách phòng trọ yêu thích"
+        SemanticProperties.Hint="Xem lại các phòng đã lưu và hoàn tác trong 5 giây"/>
 
     <!-- [ZONE 1: LEAD DEV NGUYEN DANG QUANG - T09.1 PublishListingPage] -->
 

@@ -1,0 +1,35 @@
+<?xml version="1.0" encoding="utf-8" ?>
+<ContentView xmlns="http://schemas.microsoft.com/dotnet/2021/maui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2009/xaml"
+             xmlns:fonts="clr-namespace:Fonts"
+             x:Class="RoomToRentRadar.Pages.Controls.FavoriteHeartButton"
+             Padding="4">
+
+    <!-- T07.2 (US07 AC1). Padding gives a 46px touch target around the 38px circle.
+         The screen reader text ("Thêm vào / Bỏ khỏi yêu thích") is set in code from IsFavorite.
+         Padding="0" overrides the app-wide Border style (Padding 15), which left only 6px for the heart glyph. -->
+    <Border x:Name="HeartContainer"
+            AutomationId="FavoriteHeartButton"
+            SemanticProperties.Description="Thêm vào yêu thích"
+            Padding="0"
+            WidthRequest="38"
+            HeightRequest="38"
+            StrokeShape="RoundRectangle 19"
+            StrokeThickness="1"
+            Stroke="{AppThemeBinding Light=#E0E0E0, Dark=#424242}"
+            BackgroundColor="{AppThemeBinding Light=#EEFFFFFF, Dark=#CC1E1E1E}"
+            HorizontalOptions="Center"
+            VerticalOptions="Center">
+        <Border.GestureRecognizers>
+            <TapGestureRecognizer Tapped="OnHeartTapped" />
+        </Border.GestureRecognizers>
+        <Label x:Name="HeartGlyph"
+               AutomationProperties.IsInAccessibleTree="False"
+               Text="{x:Static fonts:FluentUI.heart_24_regular}"
+               FontFamily="{x:Static fonts:FluentUI.FontFamily}"
+               FontSize="20"
+               TextColor="#757575"
+               HorizontalOptions="Center"
+               VerticalOptions="Center" />
+    </Border>
+</ContentView>
