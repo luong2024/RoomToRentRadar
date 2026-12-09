@@ -43,11 +43,7 @@ public static class ExceptionProblemMap
             AccountLockedException =>
                 new(StatusCodes.Status403Forbidden, "Account Locked", ProblemCodes.AccountLocked),
 
-            // R6a (BR-AUTH-09 / T13.10): Local account email not yet verified via OTP.
-            EmailNotVerifiedException =>
-                new(StatusCodes.Status403Forbidden, "Email Not Verified", ProblemCodes.EmailNotVerified),
-
-            // R6b..R6f (BR-AUTH-09 / T13.10): OTP validation, cooldown, and real SMTP delivery errors.
+            // R6a..R6e (BR-AUTH-09 / T13.10 Rev 2): OTP validation, cooldown, and real SMTP delivery errors.
             InvalidVerificationCodeException =>
                 new(StatusCodes.Status400BadRequest, "Invalid Verification Code", ProblemCodes.InvalidVerificationCode),
 

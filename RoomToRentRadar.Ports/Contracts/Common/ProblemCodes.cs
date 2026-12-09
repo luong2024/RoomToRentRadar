@@ -13,7 +13,6 @@ public static class ProblemCodes
     public const string InvalidCredentials = "INVALID_CREDENTIALS";
     public const string InvalidToken = "INVALID_TOKEN";
     public const string AccountLocked = "ACCOUNT_LOCKED";
-    public const string EmailNotVerified = "EMAIL_NOT_VERIFIED";
     public const string InvalidVerificationCode = "INVALID_VERIFICATION_CODE";
     public const string VerificationCodeExpired = "VERIFICATION_CODE_EXPIRED";
     public const string VerificationTooManyAttempts = "VERIFICATION_TOO_MANY_ATTEMPTS";
@@ -50,7 +49,6 @@ public static class ProblemCodes
         InvalidCredentials,
         InvalidToken,
         AccountLocked,
-        EmailNotVerified,
         InvalidVerificationCode,
         VerificationCodeExpired,
         VerificationTooManyAttempts,

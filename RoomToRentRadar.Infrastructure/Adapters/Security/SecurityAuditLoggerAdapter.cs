@@ -143,19 +143,19 @@ public sealed class SecurityAuditLoggerAdapter : ISecurityAuditLoggerPort
             isSuccess: true));
     }
 
-    public void LogEmailVerificationSent(string userId, string email, bool isResend)
+    public void LogEmailVerificationSent(string email, bool isResend)
     {
         var action = isResend ? "EMAIL_VERIFICATION_RESENT" : "EMAIL_VERIFICATION_SENT";
-        WriteEntry(action, $"userId={userId} email={email}");
+        WriteEntry(action, $"email={email}");
 
         PersistLogSafe(new AuditLogEntry(
             id: null,
-            userId: userId,
+            userId: null,
             userEmail: email,
-            role: "User",
+            role: "Anonymous",
             action: action,
-            entityType: "User",
-            entityId: userId,
+            entityType: "PendingEmailRegistration",
+            entityId: null,
             detailsJson: JsonSerializer.Serialize(new { isResend }),
             isSuccess: true));
     }

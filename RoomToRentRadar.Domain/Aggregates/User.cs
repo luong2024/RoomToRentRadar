@@ -39,8 +39,7 @@ public sealed class User
     public string? PhoneNumber { get; private set; }
     public string? StudentCode { get; private set; }
     public bool IsVerified { get; private set; }
-    // BR-AUTH-09 (T13.10): email OTP verification state, strictly separate from landlord IsVerified.
-    public bool IsEmailVerified { get; private set; }
+    // BR-AUTH-09 (T13.10 Rev 2): UTC timestamp when email ownership was confirmed (null for legacy/seeded accounts).
     public DateTime? EmailVerifiedAtUtc { get; private set; }
     // BR-ADM-01: explicit Landlord verification lifecycle (null for Student/Admin); kept in sync with IsVerified.
     public LandlordVerificationStatus? LandlordVerificationStatus { get; private set; }
@@ -95,7 +94,6 @@ public sealed class User
         bool isLockedByAdmin = false,
         string? adminLockReason = null,
         DateTime? adminLockedAtUtc = null,
-        bool isEmailVerified = true,
         DateTime? emailVerifiedAtUtc = null)
     {
         // BR-CMP-02
@@ -152,8 +150,7 @@ public sealed class User
         PhoneNumber = phoneNumber;
         StudentCode = studentCode;
         IsVerified = isVerified;
-        IsEmailVerified = isEmailVerified;
-        EmailVerifiedAtUtc = isEmailVerified ? emailVerifiedAtUtc : null;
+        EmailVerifiedAtUtc = emailVerifiedAtUtc;
         LandlordVerificationStatus = resolvedVerificationStatus;
         LandlordRejectionReason = resolvedRejectionReason;
         FailedLoginCount = failedLoginCount;
@@ -185,7 +182,8 @@ public sealed class User
         string? studentCode,
         DateTime utcNow,
         bool acceptedTerms = true,
-        string? termsVersion = CurrentTermsVersion)
+        string? termsVersion = CurrentTermsVersion,
+        DateTime? termsAcceptedAtUtc = null)
     {
         if (!Enum.IsDefined(typeof(UserRole), role))
         {
@@ -234,10 +232,9 @@ public sealed class User
             selectedCampusId: DefaultSelectedCampusId,
             preferredLanguage: DefaultPreferredLanguage,
             version: 1,
-            termsAcceptedAtUtc: utcNow,
+            termsAcceptedAtUtc: termsAcceptedAtUtc ?? utcNow,
             termsVersion: validatedTermsVersion,
-            isEmailVerified: false,
-            emailVerifiedAtUtc: null);
+            emailVerifiedAtUtc: utcNow);
     }
 
     // BR-AUTH-02, BR-AUTH-03, BR-AUTH-04, BR-AUTH-08 (T13.6, T13.7): Unified Google Sign-In registration for Student or Landlord (Admin strictly blocked).
@@ -308,7 +305,6 @@ public sealed class User
             version: 1,
             termsAcceptedAtUtc: utcNow,
             termsVersion: validatedTermsVersion,
-            isEmailVerified: true,
             emailVerifiedAtUtc: utcNow);
     }
 
@@ -357,7 +353,6 @@ public sealed class User
         bool isLockedByAdmin = false,
         string? adminLockReason = null,
         DateTime? adminLockedAtUtc = null,
-        bool isEmailVerified = true,
         DateTime? emailVerifiedAtUtc = null)
     {
         return new User(
@@ -387,21 +382,7 @@ public sealed class User
             isLockedByAdmin: isLockedByAdmin,
             adminLockReason: adminLockReason,
             adminLockedAtUtc: adminLockedAtUtc,
-            isEmailVerified: isEmailVerified,
             emailVerifiedAtUtc: emailVerifiedAtUtc);
-    }
-
-    // BR-AUTH-09 (T13.10): marks Local account email as verified after OTP validation.
-    public void MarkEmailVerified(DateTime utcNow)
-    {
-        if (IsEmailVerified)
-        {
-            return;
-        }
-
-        IsEmailVerified = true;
-        EmailVerifiedAtUtc = utcNow;
-        UpdatedAtUtc = utcNow;
     }
 
     // Kept only for the frozen CosmosDb adapter (ADR-002) which stores an ETag; SQLite and in-memory adapters do not use it.

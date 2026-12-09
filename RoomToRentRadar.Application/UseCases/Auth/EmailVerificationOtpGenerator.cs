@@ -46,7 +46,7 @@ internal static class EmailVerificationOtpGenerator
         }
 
         var trimmed = rawCode.Trim();
-        if (trimmed.Length != EmailVerificationCode.CodeLength)
+        if (trimmed.Length != PendingEmailRegistration.CodeLength)
         {
             return false;
         }

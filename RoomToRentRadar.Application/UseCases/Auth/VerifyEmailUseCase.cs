@@ -1,4 +1,4 @@
-using RoomToRentRadar.Domain.Entities;
+using RoomToRentRadar.Domain.Aggregates;
 using RoomToRentRadar.Domain.Exceptions;
 using RoomToRentRadar.Domain.ValueObjects;
 using RoomToRentRadar.Ports.Contracts.Requests.Auth;
@@ -10,11 +10,12 @@ using RoomToRentRadar.Ports.Outbound.Transactions;
 
 namespace RoomToRentRadar.Application.UseCases.Auth;
 
-// BR-AUTH-09 (T13.10): verifies a Local user's 6-digit email OTP and issues JWT + refresh tokens.
+// BR-AUTH-09 (T13.10 Rev 2): verifies the 6-digit OTP on a PendingEmailRegistration,
+// then atomically creates the real Users row (Version = 1) and issues JWT + refresh tokens.
 public sealed class VerifyEmailUseCase : IVerifyEmailUseCase
 {
     private readonly IUserRepository _userRepository;
-    private readonly IEmailVerificationRepository _verificationRepository;
+    private readonly IPendingEmailRegistrationRepository _pendingRepository;
     private readonly IJwtTokenServicePort _jwtTokenService;
     private readonly ISecurityAuditLoggerPort _auditLogger;
     private readonly IUnitOfWork _unitOfWork;
@@ -22,14 +23,14 @@ public sealed class VerifyEmailUseCase : IVerifyEmailUseCase
 
     public VerifyEmailUseCase(
         IUserRepository userRepository,
-        IEmailVerificationRepository verificationRepository,
+        IPendingEmailRegistrationRepository pendingRepository,
         IJwtTokenServicePort jwtTokenService,
         ISecurityAuditLoggerPort auditLogger,
         IUnitOfWork unitOfWork,
         IClock clock)
     {
         _userRepository = userRepository ?? throw new ArgumentNullException(nameof(userRepository));
-        _verificationRepository = verificationRepository ?? throw new ArgumentNullException(nameof(verificationRepository));
+        _pendingRepository = pendingRepository ?? throw new ArgumentNullException(nameof(pendingRepository));
         _jwtTokenService = jwtTokenService ?? throw new ArgumentNullException(nameof(jwtTokenService));
         _auditLogger = auditLogger ?? throw new ArgumentNullException(nameof(auditLogger));
         _unitOfWork = unitOfWork ?? throw new ArgumentNullException(nameof(unitOfWork));
@@ -49,30 +50,23 @@ public sealed class VerifyEmailUseCase : IVerifyEmailUseCase
         var trimmedCode = request.Code.Trim();
         var utcNow = _clock.UtcNow;
 
-        var user = await _userRepository.GetByEmailAsync(email.Value, ct);
-        if (user is null || user.IsEmailVerified)
+        var pending = await _pendingRepository.GetLatestActiveByEmailAsync(email.Value, ct);
+        if (pending is null)
         {
-            _auditLogger.LogEmailVerificationFailed(email.Value, "AccountNotFoundOrAlreadyVerified");
+            _auditLogger.LogEmailVerificationFailed(email.Value, "NoActivePendingRegistration");
             throw new InvalidVerificationCodeException();
         }
 
-        var verificationCode = await _verificationRepository.GetLatestActiveByUserIdAsync(user.Id, ct);
-        if (verificationCode is null)
-        {
-            _auditLogger.LogEmailVerificationFailed(email.Value, "NoActiveCode");
-            throw new InvalidVerificationCodeException();
-        }
-
-        if (verificationCode.IsExpired(utcNow))
+        if (pending.IsExpired(utcNow))
         {
             _auditLogger.LogEmailVerificationFailed(email.Value, "CodeExpired");
             throw new VerificationCodeExpiredException();
         }
 
-        if (!EmailVerificationOtpGenerator.VerifyHash(trimmedCode, verificationCode.CodeHash))
+        if (!EmailVerificationOtpGenerator.VerifyHash(trimmedCode, pending.CodeHash))
         {
-            var revokedByLimit = verificationCode.RecordFailedAttempt(utcNow);
-            await _verificationRepository.UpdateAsync(verificationCode, ct);
+            var revokedByLimit = pending.RecordFailedAttempt(utcNow);
+            await _pendingRepository.UpdateAsync(pending, ct);
 
             if (revokedByLimit)
             {
@@ -84,18 +78,31 @@ public sealed class VerifyEmailUseCase : IVerifyEmailUseCase
             throw new InvalidVerificationCodeException();
         }
 
+        if (await _userRepository.ExistsByEmailAsync(email.Value, ct))
+        {
+            throw new DuplicateEmailException(email.Value);
+        }
+
+        User createdUser = null!;
         AuthTokensDto tokens = null!;
         await _unitOfWork.ExecuteAsync(async innerCt =>
         {
-            verificationCode.MarkUsed(utcNow);
-            user.MarkEmailVerified(utcNow);
-            tokens = AuthTokenSessionIssuer.Issue(user, _jwtTokenService, utcNow);
+            pending.MarkCompleted(utcNow);
+            createdUser = pending.MaterializeUser(utcNow);
+            tokens = AuthTokenSessionIssuer.Issue(createdUser, _jwtTokenService, utcNow);
 
-            await _verificationRepository.UpdateAsync(verificationCode, innerCt);
-            await _userRepository.UpdateAsync(user, innerCt);
+            await _pendingRepository.UpdateAsync(pending, innerCt);
+            await _userRepository.AddAsync(createdUser, innerCt);
         }, ct);
 
-        _auditLogger.LogEmailVerified(user.Id, user.Email.Value);
+        _auditLogger.LogUserRegistered(
+            createdUser.Id,
+            createdUser.Email.Value,
+            createdUser.Role.ToString(),
+            createdUser.AuthProvider.ToString(),
+            createdUser.IsVerified);
+        _auditLogger.LogEmailVerified(createdUser.Id, createdUser.Email.Value);
+
         return tokens;
     }
 }

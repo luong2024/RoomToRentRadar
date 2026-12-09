@@ -156,13 +156,13 @@ public sealed class SqliteUserRepository : IUserRepository, ISsoUserLookupReposi
                     SsoSubjectId, PhoneNumber, StudentCode, IsVerified, FailedLoginCount,
                     LockoutEndUtc, CreatedAtUtc, UpdatedAtUtc, SelectedCampusId, PreferredLanguage,
                     TermsAcceptedAtUtc, TermsVersion, LandlordVerificationStatus, LandlordRejectionReason,
-                    IsLockedByAdmin, AdminLockReason, AdminLockedAtUtc, IsEmailVerified, EmailVerifiedAtUtc, Version
+                    IsLockedByAdmin, AdminLockReason, AdminLockedAtUtc, EmailVerifiedAtUtc, Version
                 ) VALUES (
                     @id, @email, @normalizedEmail, @fullName, @passwordHash, @role, @authProvider,
                     @ssoSubjectId, @phoneNumber, @studentCode, @isVerified, @failedLoginCount,
                     @lockoutEndUtc, @createdAtUtc, @updatedAtUtc, @selectedCampusId, @preferredLanguage,
                     @termsAcceptedAtUtc, @termsVersion, @landlordVerificationStatus, @landlordRejectionReason,
-                    @isLockedByAdmin, @adminLockReason, @adminLockedAtUtc, @isEmailVerified, @emailVerifiedAtUtc, @version
+                    @isLockedByAdmin, @adminLockReason, @adminLockedAtUtc, @emailVerifiedAtUtc, @version
                 );
                 """;
             BindUserParameters(cmd, user);
@@ -246,7 +246,6 @@ public sealed class SqliteUserRepository : IUserRepository, ISsoUserLookupReposi
                 IsLockedByAdmin = @isLockedByAdmin,
                 AdminLockReason = @adminLockReason,
                 AdminLockedAtUtc = @adminLockedAtUtc,
-                IsEmailVerified = @isEmailVerified,
                 EmailVerifiedAtUtc = @emailVerifiedAtUtc,
                 Version = @expectedVersion + 1,
                 UpdatedAtUtc = @updatedAtUtc
@@ -415,7 +414,7 @@ public sealed class SqliteUserRepository : IUserRepository, ISsoUserLookupReposi
         PhoneNumber, StudentCode, IsVerified, FailedLoginCount, LockoutEndUtc,
         CreatedAtUtc, UpdatedAtUtc, SelectedCampusId, PreferredLanguage, Version,
         TermsAcceptedAtUtc, TermsVersion, LandlordVerificationStatus, LandlordRejectionReason,
-        IsLockedByAdmin, AdminLockReason, AdminLockedAtUtc, IsEmailVerified, EmailVerifiedAtUtc
+        IsLockedByAdmin, AdminLockReason, AdminLockedAtUtc, EmailVerifiedAtUtc
         """;
 
     private static async Task<User?> ReadUserByPredicateAsync(
@@ -470,7 +469,6 @@ public sealed class SqliteUserRepository : IUserRepository, ISsoUserLookupReposi
             isLockedByAdmin: userWithoutTokens.IsLockedByAdmin,
             adminLockReason: userWithoutTokens.AdminLockReason,
             adminLockedAtUtc: userWithoutTokens.AdminLockedAtUtc,
-            isEmailVerified: userWithoutTokens.IsEmailVerified,
             emailVerifiedAtUtc: userWithoutTokens.EmailVerifiedAtUtc);
     }
 
@@ -508,8 +506,7 @@ public sealed class SqliteUserRepository : IUserRepository, ISsoUserLookupReposi
         var isLockedByAdmin = reader.GetInt64(21) != 0;
         var adminLockReason = reader.IsDBNull(22) ? null : reader.GetString(22);
         var adminLockedAtUtc = reader.IsDBNull(23) ? (DateTime?)null : ParseUtc(reader.GetString(23));
-        var isEmailVerified = reader.GetInt64(24) != 0;
-        var emailVerifiedAtUtc = reader.IsDBNull(25) ? (DateTime?)null : ParseUtc(reader.GetString(25));
+        var emailVerifiedAtUtc = reader.IsDBNull(24) ? (DateTime?)null : ParseUtc(reader.GetString(24));
 
         return User.Reconstitute(
             id: id,
@@ -537,7 +534,6 @@ public sealed class SqliteUserRepository : IUserRepository, ISsoUserLookupReposi
             isLockedByAdmin: isLockedByAdmin,
             adminLockReason: adminLockReason,
             adminLockedAtUtc: adminLockedAtUtc,
-            isEmailVerified: isEmailVerified,
             emailVerifiedAtUtc: emailVerifiedAtUtc);
     }
 
@@ -659,7 +655,6 @@ public sealed class SqliteUserRepository : IUserRepository, ISsoUserLookupReposi
         cmd.Parameters.AddWithValue("@adminLockedAtUtc", user.AdminLockedAtUtc.HasValue
             ? user.AdminLockedAtUtc.Value.ToString("O", CultureInfo.InvariantCulture)
             : DBNull.Value);
-        cmd.Parameters.AddWithValue("@isEmailVerified", user.IsEmailVerified ? 1 : 0);
         cmd.Parameters.AddWithValue("@emailVerifiedAtUtc", user.EmailVerifiedAtUtc.HasValue
             ? user.EmailVerifiedAtUtc.Value.ToString("O", CultureInfo.InvariantCulture)
             : DBNull.Value);

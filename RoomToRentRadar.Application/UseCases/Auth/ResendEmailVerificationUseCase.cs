@@ -10,12 +10,12 @@ using RoomToRentRadar.Ports.Outbound.Transactions;
 
 namespace RoomToRentRadar.Application.UseCases.Auth;
 
-// BR-AUTH-09 (T13.10): resends a 6-digit email verification OTP enforcing a 60-second cooldown
-// and anti-enumeration for unknown or already-verified addresses.
+// BR-AUTH-09 (T13.10 Rev 2): resends a 6-digit OTP for a PendingEmailRegistration enforcing 60s cooldown
+// and anti-enumeration for unknown or already-registered emails.
 public sealed class ResendEmailVerificationUseCase : IResendEmailVerificationUseCase
 {
     private readonly IUserRepository _userRepository;
-    private readonly IEmailVerificationRepository _verificationRepository;
+    private readonly IPendingEmailRegistrationRepository _pendingRepository;
     private readonly IEmailSenderPort _emailSender;
     private readonly ISecurityAuditLoggerPort _auditLogger;
     private readonly IUnitOfWork _unitOfWork;
@@ -23,14 +23,14 @@ public sealed class ResendEmailVerificationUseCase : IResendEmailVerificationUse
 
     public ResendEmailVerificationUseCase(
         IUserRepository userRepository,
-        IEmailVerificationRepository verificationRepository,
+        IPendingEmailRegistrationRepository pendingRepository,
         IEmailSenderPort emailSender,
         ISecurityAuditLoggerPort auditLogger,
         IUnitOfWork unitOfWork,
         IClock clock)
     {
         _userRepository = userRepository ?? throw new ArgumentNullException(nameof(userRepository));
-        _verificationRepository = verificationRepository ?? throw new ArgumentNullException(nameof(verificationRepository));
+        _pendingRepository = pendingRepository ?? throw new ArgumentNullException(nameof(pendingRepository));
         _emailSender = emailSender ?? throw new ArgumentNullException(nameof(emailSender));
         _auditLogger = auditLogger ?? throw new ArgumentNullException(nameof(auditLogger));
         _unitOfWork = unitOfWork ?? throw new ArgumentNullException(nameof(unitOfWork));
@@ -46,50 +46,50 @@ public sealed class ResendEmailVerificationUseCase : IResendEmailVerificationUse
         var email = EmailAddress.Create(request.Email);
         var utcNow = _clock.UtcNow;
 
-        var user = await _userRepository.GetByEmailAsync(email.Value, ct);
-        if (user is null || user.IsEmailVerified)
+        if (await _userRepository.ExistsByEmailAsync(email.Value, ct))
         {
-            // Anti-enumeration: return identical success shape without disclosing account state.
-            return new ResendVerificationResultDto(
-                Email: email.Value,
-                ExpiresInSeconds: (int)EmailVerificationCode.DefaultExpiry.TotalSeconds,
-                ResendCooldownSeconds: EmailVerificationCode.ResendCooldownSeconds);
+            return CreateSuccessResult(email.Value);
         }
 
-        var latestCode = await _verificationRepository.GetLatestByUserIdAsync(user.Id, ct);
-        if (latestCode is not null)
+        var latestPending = await _pendingRepository.GetLatestByEmailAsync(email.Value, ct);
+        if (latestPending is null || latestPending.IsCompleted)
         {
-            var remainingSeconds = latestCode.GetRemainingCooldownSeconds(utcNow);
-            if (remainingSeconds > 0)
-            {
-                throw new VerificationCooldownException(remainingSeconds);
-            }
+            // Anti-enumeration: identical success response without sending email.
+            return CreateSuccessResult(email.Value);
+        }
+
+        var remainingSeconds = latestPending.GetRemainingCooldownSeconds(utcNow);
+        if (remainingSeconds > 0)
+        {
+            throw new VerificationCooldownException(remainingSeconds);
         }
 
         var plainOtp = EmailVerificationOtpGenerator.GenerateCode();
         var otpHash = EmailVerificationOtpGenerator.HashCode(plainOtp);
-        var newCode = EmailVerificationCode.Create(user.Id, otpHash, utcNow);
+        var newPending = latestPending.CreateResendCopy(otpHash, utcNow);
 
-        // Send via real SMTP before persisting so a delivery failure never revokes the old code or consumes cooldown.
+        // Send via real SMTP before persisting so delivery failure never revokes the old code or consumes cooldown.
         await _emailSender.SendEmailVerificationOtpAsync(
-            user.Email.Value,
-            user.FullName,
+            newPending.Email.Value,
+            newPending.FullName,
             plainOtp,
-            EmailVerificationCode.DefaultExpiryMinutes,
-            user.PreferredLanguage,
+            PendingEmailRegistration.DefaultExpiryMinutes,
+            newPending.PreferredLanguage,
             ct);
 
         await _unitOfWork.ExecuteAsync(async innerCt =>
         {
-            await _verificationRepository.RevokeActiveByUserIdAsync(user.Id, utcNow, innerCt);
-            await _verificationRepository.AddAsync(newCode, innerCt);
+            await _pendingRepository.RevokeActiveByEmailAsync(newPending.Email.Value, utcNow, innerCt);
+            await _pendingRepository.AddAsync(newPending, innerCt);
         }, ct);
 
-        _auditLogger.LogEmailVerificationSent(user.Id, user.Email.Value, isResend: true);
-
-        return new ResendVerificationResultDto(
-            Email: user.Email.Value,
-            ExpiresInSeconds: (int)EmailVerificationCode.DefaultExpiry.TotalSeconds,
-            ResendCooldownSeconds: EmailVerificationCode.ResendCooldownSeconds);
+        _auditLogger.LogEmailVerificationSent(newPending.Email.Value, isResend: true);
+        return CreateSuccessResult(newPending.Email.Value);
     }
+
+    private static ResendVerificationResultDto CreateSuccessResult(string email) =>
+        new(
+            Email: email,
+            ExpiresInSeconds: (int)PendingEmailRegistration.DefaultExpiry.TotalSeconds,
+            ResendCooldownSeconds: PendingEmailRegistration.ResendCooldownSeconds);
 }
