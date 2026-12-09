@@ -29,8 +29,11 @@ public sealed class ListingFormRequest
     public List<Microsoft.AspNetCore.Http.IFormFile> Photos { get; set; } = [];
     public List<Microsoft.AspNetCore.Http.IFormFile> PanoramaPhotos { get; set; } = [];
     public List<string>? ImageUrlsToRetain { get; set; }
+    public List<string>? PanoramaUrlsToRetain { get; set; }
     /// <summary>On update, replace all existing photos with the uploaded photos.</summary>
     public bool ReplaceGallery { get; set; }
+    /// <summary>On update, remove all existing 360° panorama photos (optionally replacing them with newly uploaded panoramas).</summary>
+    public bool ReplacePanoramas { get; set; }
     public string? PublishImmediately { get; set; }
     public string? CoverImageId { get; set; }
     public string? CoverPhotoIndex { get; set; }

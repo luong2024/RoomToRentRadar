@@ -21,6 +21,8 @@ public sealed class SkiaImageCompressionService : IImageCompressionService
     public const int StandardQuality = 82;
     public const int PanoramaQuality = 85;
     public const int ThumbnailQuality = 75;
+    public const double PanoramaMinAspectRatio = 1.9;
+    public const double PanoramaMaxAspectRatio = 2.1;
 
     private static readonly HashSet<string> AllowedDeclaredContentTypes = new(StringComparer.OrdinalIgnoreCase)
     {
@@ -93,6 +95,16 @@ public sealed class SkiaImageCompressionService : IImageCompressionService
         }
 
         using var orientedBitmap = ApplyExifOrientation(decodedBitmap, origin);
+
+        if (is360)
+        {
+            var aspectRatio = (double)orientedBitmap.Width / orientedBitmap.Height;
+            if (aspectRatio < PanoramaMinAspectRatio || aspectRatio > PanoramaMaxAspectRatio)
+            {
+                throw new InvalidRoomPhotoException(
+                    $"360° panorama photos must use a 2:1 equirectangular aspect ratio (received {orientedBitmap.Width}x{orientedBitmap.Height}).");
+            }
+        }
 
         var maxTargetWidth = is360 ? PanoramaMaxWidthPx : StandardMaxDimensionPx;
         var maxTargetHeight = is360 ? PanoramaMaxWidthPx : StandardMaxDimensionPx;

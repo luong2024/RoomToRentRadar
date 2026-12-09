@@ -1,3 +1,4 @@
+using RoomToRentRadar.Infrastructure.Api;
 using RoomToRentRadar.Models.RoomGallery;
 
 namespace RoomToRentRadar.Services.RoomGallery;
@@ -13,19 +14,25 @@ internal static class RoomGalleryMapper
             .Where(p => !string.IsNullOrWhiteSpace(p.Url))
             .OrderBy(p => p.DisplayOrder)
             .ThenBy(p => p.UploadedAtUtc)
-            .Select(p => new RoomPhotoModel
+            .Select(p =>
             {
-                Id = p.Id,
-                RoomId = string.IsNullOrWhiteSpace(p.RoomId) ? dto.RoomId : p.RoomId,
-                Url = p.Url.Trim(),
-                ThumbnailUrl = string.IsNullOrWhiteSpace(p.ThumbnailUrl) ? p.Url.Trim() : p.ThumbnailUrl.Trim(),
-                Is360 = p.Is360,
-                IsCover = p.IsCover,
-                DisplayOrder = p.DisplayOrder,
-                Width = p.Width,
-                Height = p.Height,
-                Caption = string.IsNullOrWhiteSpace(p.Caption) ? null : p.Caption.Trim(),
-                UploadedAtUtc = p.UploadedAtUtc
+                var resolvedUrl = MediaUrlResolver.ResolveImageUrl(p.Url) ?? p.Url.Trim();
+                var rawThumb = string.IsNullOrWhiteSpace(p.ThumbnailUrl) ? p.Url : p.ThumbnailUrl;
+                var resolvedThumb = MediaUrlResolver.ResolveImageUrl(rawThumb) ?? resolvedUrl;
+                return new RoomPhotoModel
+                {
+                    Id = p.Id,
+                    RoomId = string.IsNullOrWhiteSpace(p.RoomId) ? dto.RoomId : p.RoomId,
+                    Url = resolvedUrl,
+                    ThumbnailUrl = resolvedThumb,
+                    Is360 = p.Is360,
+                    IsCover = p.IsCover,
+                    DisplayOrder = p.DisplayOrder,
+                    Width = p.Width,
+                    Height = p.Height,
+                    Caption = string.IsNullOrWhiteSpace(p.Caption) ? null : p.Caption.Trim(),
+                    UploadedAtUtc = p.UploadedAtUtc
+                };
             })
             .ToList();
 

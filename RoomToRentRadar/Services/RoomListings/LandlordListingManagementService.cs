@@ -5,6 +5,7 @@ using System.Text.Json.Serialization;
 using RoomToRentRadar.Infrastructure.Api;
 using RoomToRentRadar.Models.MapSearch;
 using RoomToRentRadar.Models.RoomListings;
+using RoomToRentRadar.Services.RoomGallery;
 
 namespace RoomToRentRadar.Services.RoomListings;
 
@@ -15,13 +16,16 @@ public sealed class LandlordListingManagementService : ILandlordListingManagemen
 {
     private readonly IApiClient _apiClient;
     private readonly IMultipartPutApiClient _multipartPutApiClient;
+    private readonly IRoomGalleryService? _galleryService;
 
     public LandlordListingManagementService(
         IApiClient apiClient,
-        IMultipartPutApiClient multipartPutApiClient)
+        IMultipartPutApiClient multipartPutApiClient,
+        IRoomGalleryService? galleryService = null)
     {
         _apiClient = apiClient ?? throw new ArgumentNullException(nameof(apiClient));
         _multipartPutApiClient = multipartPutApiClient ?? throw new ArgumentNullException(nameof(multipartPutApiClient));
+        _galleryService = galleryService;
     }
 
     public async Task<IReadOnlyList<LandlordListingSummaryModel>> GetMyListingsAsync(CancellationToken cancellationToken = default)
@@ -85,45 +89,70 @@ public sealed class LandlordListingManagementService : ILandlordListingManagemen
                 multipartContent.Add(new StringContent(location.Longitude.ToString("R", CultureInfo.InvariantCulture)), "longitude");
             }
 
-            if (request.RetainedImageUrls.Count == 0)
+            var retainedStandard = request.RetainedImageUrls
+                .Where(url => !string.IsNullOrWhiteSpace(url))
+                .Distinct(StringComparer.Ordinal)
+                .ToList();
+
+            var retainedPanoramas = request.RetainedPanoramaUrls?
+                .Where(url => !string.IsNullOrWhiteSpace(url))
+                .Distinct(StringComparer.Ordinal)
+                .ToList();
+
+            if (retainedStandard.Count == 0 && (retainedPanoramas is null || retainedPanoramas.Count == 0))
             {
                 multipartContent.Add(new StringContent("true"), "replaceGallery");
             }
             else
             {
-                foreach (var url in request.RetainedImageUrls)
+                if (retainedStandard.Count > 0)
                 {
-                    if (!string.IsNullOrWhiteSpace(url))
+                    foreach (var url in retainedStandard)
                     {
                         multipartContent.Add(new StringContent(url), "imageUrlsToRetain");
                     }
                 }
+                else if (retainedPanoramas is { Count: > 0 })
+                {
+                    // Replacing all standard photos while keeping existing 360° panoramas:
+                    // pass retained panorama URLs in imageUrlsToRetain so standard photos are cleared without sending conflicting replaceGallery=true.
+                    foreach (var url in retainedPanoramas)
+                    {
+                        multipartContent.Add(new StringContent(url), "imageUrlsToRetain");
+                    }
+                }
+
+                if (retainedPanoramas is not null)
+                {
+                    if (retainedPanoramas.Count == 0)
+                    {
+                        multipartContent.Add(new StringContent("true"), "replacePanoramas");
+                    }
+                    else
+                    {
+                        foreach (var url in retainedPanoramas)
+                        {
+                            multipartContent.Add(new StringContent(url), "panoramaUrlsToRetain");
+                        }
+                    }
+                }
             }
 
-            for (var i = 0; i < request.NewPhotos.Count; i++)
-            {
-                cancellationToken.ThrowIfCancellationRequested();
-                var photo = request.NewPhotos[i];
-                var stream = await photo.OpenReadStreamAsync();
-                if (stream.CanSeek && stream.Length == 0)
-                {
-                    await stream.DisposeAsync();
-                    return ListingManagementOperationResult.Failure("One of the selected photos is empty. Remove it and try again.");
-                }
+            var standardNewPhotos = (request.NewPhotos ?? []).Where(p => !p.Is360).ToList();
+            var panoramaNewPhotos = (request.NewPhotos ?? []).Where(p => p.Is360)
+                .Concat(request.NewPanoramaPhotos ?? [])
+                .ToList();
 
-                var contentType = string.IsNullOrWhiteSpace(photo.ContentType) ? "image/jpeg" : photo.ContentType;
-                var fileName = string.IsNullOrWhiteSpace(photo.FileName) ? $"photo_{i}.jpg" : photo.FileName;
-                var streamContent = new StreamContent(stream);
-                try
-                {
-                    streamContent.Headers.ContentType = new MediaTypeHeaderValue(contentType);
-                    multipartContent.Add(streamContent, "photos", fileName);
-                }
-                catch
-                {
-                    streamContent.Dispose();
-                    throw;
-                }
+            var photoAddError = await AddPhotoStreamsAsync(multipartContent, standardNewPhotos, "photos", "photo", cancellationToken);
+            if (photoAddError is not null)
+            {
+                return photoAddError;
+            }
+
+            var panoramaAddError = await AddPhotoStreamsAsync(multipartContent, panoramaNewPhotos, "panoramaPhotos", "panorama", cancellationToken);
+            if (panoramaAddError is not null)
+            {
+                return panoramaAddError;
             }
 
             requestStarted = true;
@@ -136,6 +165,8 @@ public sealed class LandlordListingManagementService : ILandlordListingManagemen
             {
                 return ListingManagementOperationResult.Failure("The update could not be confirmed. Refresh My Listings and check.");
             }
+
+            _galleryService?.InvalidateCache(response.ResolvedId);
 
             var persistedLocation = response.Latitude is { } lat && response.Longitude is { } lon
                 ? new GeoCoordinate(lat, lon)
@@ -189,6 +220,7 @@ public sealed class LandlordListingManagementService : ILandlordListingManagemen
                 new { },
                 cancellationToken);
 
+            _galleryService?.InvalidateCache(listingId.Trim());
             return ListingManagementOperationResult.Success(listingId.Trim());
         }
         catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
@@ -219,6 +251,42 @@ public sealed class LandlordListingManagementService : ILandlordListingManagemen
         _ => ListingManagementOperationResult.Failure(
             string.Format(CultureInfo.InvariantCulture, "Could not {0} the listing (HTTP {1}).", action, (int)status))
     };
+
+    private static async Task<ListingManagementOperationResult?> AddPhotoStreamsAsync(
+        MultipartFormDataContent multipartContent,
+        IReadOnlyList<ListingPhotoItem> photos,
+        string formFieldName,
+        string fileNamePrefix,
+        CancellationToken cancellationToken)
+    {
+        for (var i = 0; i < photos.Count; i++)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            var photo = photos[i];
+            var stream = await photo.OpenReadStreamAsync();
+            if (stream.CanSeek && stream.Length == 0)
+            {
+                await stream.DisposeAsync();
+                return ListingManagementOperationResult.Failure("One of the selected photos is empty. Remove it and try again.");
+            }
+
+            var fileName = string.IsNullOrWhiteSpace(photo.FileName) ? $"{fileNamePrefix}_{i}.jpg" : photo.FileName;
+            var contentType = ListingPhotoItem.ResolveContentType(photo.ContentType, fileName);
+            var streamContent = new StreamContent(stream);
+            try
+            {
+                streamContent.Headers.ContentType = new MediaTypeHeaderValue(contentType);
+                multipartContent.Add(streamContent, formFieldName, fileName);
+            }
+            catch
+            {
+                streamContent.Dispose();
+                throw;
+            }
+        }
+
+        return null;
+    }
 
     private static bool IsLocationField(string field) =>
         string.Equals(field, "latitude", StringComparison.OrdinalIgnoreCase) ||

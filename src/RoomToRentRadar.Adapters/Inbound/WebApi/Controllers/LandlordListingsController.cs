@@ -10,6 +10,7 @@ using RoomToRentRadar.Adapters.Inbound.WebApi.Contracts;
 using RoomToRentRadar.Application.DTOs;
 using RoomToRentRadar.Application.Exceptions;
 using RoomToRentRadar.Application.Ports.Inbound;
+using RoomToRentRadar.Domain.Entities;
 
 [ApiController]
 [Route("api/v1/landlord/listings")]
@@ -166,8 +167,21 @@ public sealed class LandlordListingsController : ControllerBase
             throw new RequestValidationException("imageUrlsToRetain", "Do not send retained images when replacing the gallery.");
         }
 
+        if (request.ReplaceGallery && request.PanoramaUrlsToRetain is { Count: > 0 })
+        {
+            throw new RequestValidationException("panoramaUrlsToRetain", "Do not send retained panorama images when replacing the gallery.");
+        }
+
+        if (request.ReplacePanoramas && request.PanoramaUrlsToRetain is { Count: > 0 })
+        {
+            throw new RequestValidationException("panoramaUrlsToRetain", "Do not send retained panorama images when replacing panoramas.");
+        }
+
         IReadOnlyList<string>? retainedUrls = request.ReplaceGallery ? [] : request.ImageUrlsToRetain;
-        var result = await _updateListing.ExecuteAsync(ownerId, listingId, ToCommand(request, retainedUrls), cancellationToken);
+        IReadOnlyList<string>? retainedPanoramaUrls = request.ReplaceGallery || request.ReplacePanoramas
+            ? []
+            : request.PanoramaUrlsToRetain;
+        var result = await _updateListing.ExecuteAsync(ownerId, listingId, ToCommand(request, retainedUrls, retainedPanoramaUrls), cancellationToken);
         return Ok(ToResponse(result));
     }
 
@@ -218,7 +232,10 @@ public sealed class LandlordListingsController : ControllerBase
         return NoContent();
     }
 
-    private ListingWriteRequest ToCommand(ListingFormRequest request, IReadOnlyList<string>? retainedUrls)
+    private ListingWriteRequest ToCommand(
+        ListingFormRequest request,
+        IReadOnlyList<string>? retainedUrls,
+        IReadOnlyList<string>? retainedPanoramaUrls = null)
     {
         var photos = request.Photos.Select(file => new ListingImageUpload(
             file.OpenReadStream,
@@ -261,6 +278,7 @@ public sealed class LandlordListingsController : ControllerBase
             RentalRules = ListingFormJsonParser.ParseRentalRules(Request, request.RentalRules),
             PublishImmediately = ParseOptionalBoolean("publishImmediately", request.PublishImmediately),
             PanoramaPhotos = panoramaPhotos.Count > 0 ? panoramaPhotos : null,
+            PanoramaUrlsToRetain = retainedPanoramaUrls,
             CoverImageId = string.IsNullOrWhiteSpace(request.CoverImageId) ? null : request.CoverImageId.Trim(),
             CoverPhotoIndex = ParseOptionalInt("coverPhotoIndex", request.CoverPhotoIndex),
             IdempotencyKey = string.IsNullOrWhiteSpace(idempotencyKey) ? null : idempotencyKey
