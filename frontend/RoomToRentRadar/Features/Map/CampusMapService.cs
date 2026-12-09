@@ -100,17 +100,20 @@ namespace RoomToRentRadar.Features.Map
       .bindPopup('<b>{{campusName}}</b>')
       .openPopup();
 
+    // iconSize must be given: without it Leaflet squeezes a divIcon into a 12x12 box.
     var roomIcon = L.divIcon({
-      html: '<div style="font-size:22px;line-height:1;">🏠</div>',
+      html: '<div style="width:24px;height:24px;display:flex;align-items:center;justify-content:center;font-size:22px;line-height:1;">🏠</div>',
       className: '',
-      iconAnchor: [11, 22]
+      iconSize: [24, 24],
+      iconAnchor: [12, 24]
     });
 
     // US06 AC2: the tapped pin is drawn bigger, ringed and above the other pins.
     var roomIconSelected = L.divIcon({
-      html: '<div style="font-size:30px;line-height:1;padding:4px;border:3px solid #1565C0;border-radius:50%;background:#FFF59D;box-shadow:0 2px 6px rgba(0,0,0,.35);">🏠</div>',
+      html: '<div style="box-sizing:border-box;width:46px;height:46px;display:flex;align-items:center;justify-content:center;font-size:26px;line-height:1;border:3px solid #1565C0;border-radius:50%;background:#FFF59D;box-shadow:0 2px 6px rgba(0,0,0,.35);">🏠</div>',
       className: '',
-      iconAnchor: [22, 44]
+      iconSize: [46, 46],
+      iconAnchor: [23, 46]
     });
 
     var roomMarkers = {};
