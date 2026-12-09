@@ -28,6 +28,9 @@ public partial class EditListingViewModel : ObservableObject, IQueryAttributable
     private long? _loadedSessionEpoch;
     private long? _submissionSessionEpoch;
     private string? _loadedListingId;
+    private string? _loadedModerationState;
+    private int _loadedStandardCount;
+    private int _loadedPanoramaCount;
     private bool _isConfirmedLocationSaved;
     private bool _isPickingLocation;
     private long _loadVersion;
@@ -412,6 +415,9 @@ public partial class EditListingViewModel : ObservableObject, IQueryAttributable
 
         SetConfirmedLocation(detail.Location, sessionEpoch, saved: detail.Location is not null);
         _loadedListingId = detail.ListingId;
+        _loadedModerationState = detail.ModerationState;
+        _loadedStandardCount = Photos.Count;
+        _loadedPanoramaCount = PanoramaPhotos.Count;
         _loadedSessionEpoch = sessionEpoch;
         HasLoadedDetail = true;
         OnPropertyChanged(nameof(CanSubmit));
@@ -435,6 +441,9 @@ public partial class EditListingViewModel : ObservableObject, IQueryAttributable
     private void InvalidateLoadedDetail()
     {
         _loadedListingId = null;
+        _loadedModerationState = null;
+        _loadedStandardCount = 0;
+        _loadedPanoramaCount = 0;
         _loadedSessionEpoch = null;
         HasLoadedDetail = false;
         OnPropertyChanged(nameof(CanSubmit));
@@ -692,14 +701,31 @@ public partial class EditListingViewModel : ObservableObject, IQueryAttributable
                 .Where(p => !p.IsExisting && p.LocalPhoto is not null)
                 .ToList();
 
+            var isRejectedListing = string.Equals(_loadedModerationState, "Rejected", StringComparison.OrdinalIgnoreCase);
+            var existingStandardCount = Photos.Count(p => p.IsExisting);
+            var existingPanoramaCount = PanoramaPhotos.Count(p => p.IsExisting);
+            var removedAnyExistingPhoto = existingStandardCount < _loadedStandardCount || existingPanoramaCount < _loadedPanoramaCount;
+            var newStandardCount = Photos.Count(p => !p.IsExisting && p.LocalPhoto is not null);
+            var newPanoramaCount = PanoramaPhotos.Count(p => !p.IsExisting && p.LocalPhoto is not null);
+            var wouldExceedServerGalleryQuotaBeforeDelete =
+                (_loadedStandardCount + _loadedPanoramaCount + newStandardCount + newPanoramaCount) > ListingFormValidator.MaxPhotosCount ||
+                (_loadedPanoramaCount + newPanoramaCount) > ListingFormValidator.MaxPanoramaPhotosCount;
+
+            // Use PUT multipart directly when resubmitting a Rejected listing (Gallery API rejects edits on Rejected listings)
+            // or when replacing photos on a full gallery (PUT validates quota on the final retained + new set).
             var uploadedViaGallery = false;
-            if (_mediaManagementService is not null && localNewItems.Count > 0)
+            var shouldUseGalleryPreUpload = _mediaManagementService is not null &&
+                localNewItems.Count > 0 &&
+                !isRejectedListing &&
+                !(removedAnyExistingPhoto && wouldExceedServerGalleryQuotaBeforeDelete);
+
+            if (shouldUseGalleryPreUpload)
             {
                 uploadedViaGallery = true;
                 HasFailedUploads = false;
                 IsUploadProgressVisible = true;
                 var totalCount = localNewItems.Count;
-                var uploadedCount = localNewItems.Count(p => p.LocalPhoto!.IsUploaded && !string.IsNullOrWhiteSpace(p.LocalPhoto.UploadedUrl));
+                var uploadedCount = localNewItems.Count(p => p.LocalPhoto!.HasConfirmedUpload);
                 var failedCount = 0;
                 UploadProgress = totalCount > 0 ? (double)uploadedCount / totalCount : 1.0;
 
@@ -707,7 +733,7 @@ public partial class EditListingViewModel : ObservableObject, IQueryAttributable
                 {
                     cancellationToken.ThrowIfCancellationRequested();
                     var local = item.LocalPhoto!;
-                    if (local.IsUploaded && !string.IsNullOrWhiteSpace(local.UploadedUrl))
+                    if (local.HasConfirmedUpload)
                     {
                         continue;
                     }
@@ -719,19 +745,29 @@ public partial class EditListingViewModel : ObservableObject, IQueryAttributable
                     try
                     {
                         await using var stream = await local.OpenReadStreamAsync();
-                        var uploadResult = await _mediaManagementService.UploadPhotoAsync(
+                        var uploadResult = await _mediaManagementService!.UploadPhotoAsync(
                             ListingId,
                             stream,
                             local.FileName,
                             local.ContentType,
                             item.Is360,
                             caption: null,
-                            cancellationToken);
+                            cancellationToken,
+                            clientUploadId: local.Id);
 
-                        if (uploadResult.IsSuccess && uploadResult.Data is not null && !string.IsNullOrWhiteSpace(uploadResult.Data.Url))
+                        var canonicalUrl = uploadResult.Data is null
+                            ? null
+                            : !string.IsNullOrWhiteSpace(uploadResult.Data.RawUrl)
+                                ? uploadResult.Data.RawUrl
+                                : uploadResult.Data.Url;
+
+                        if (uploadResult.IsSuccess &&
+                            uploadResult.Data is not null &&
+                            !string.IsNullOrWhiteSpace(uploadResult.Data.Id) &&
+                            !string.IsNullOrWhiteSpace(canonicalUrl))
                         {
                             local.UploadedPhotoId = uploadResult.Data.Id;
-                            local.UploadedUrl = uploadResult.Data.Url;
+                            local.UploadedUrl = canonicalUrl;
                             local.UploadStatus = ListingPhotoUploadStatus.Uploaded;
                             local.UploadError = null;
                             uploadedCount++;

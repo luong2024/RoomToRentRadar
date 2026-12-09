@@ -27,8 +27,8 @@ public static class ListingFormValidator
 {
     public const long MaxPhotoSizeBytes = 10L * 1024 * 1024;
     public const int MinPhotosCount = 3;
-    public const int MaxPhotosCount = 20;
-    public const int MaxPanoramaPhotosCount = 12;
+    public const int MaxPhotosCount = 12;
+    public const int MaxPanoramaPhotosCount = 3;
 
     public static ListingFormValidationResult Validate(
         string? title,

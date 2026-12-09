@@ -13,6 +13,11 @@ public partial class RoomPhotoModel : ObservableObject
     public string Id { get; init; } = string.Empty;
     public string RoomId { get; init; } = string.Empty;
     public string Url { get; init; } = string.Empty;
+    /// <summary>
+    /// Original URL returned by the backend API before local/emulator host rewriting (e.g. localhost -> 10.0.2.2).
+    /// Use this when sending retained URLs back to backend endpoints.
+    /// </summary>
+    public string RawUrl { get; init; } = string.Empty;
     public string ThumbnailUrl { get; init; } = string.Empty;
     public bool Is360 { get; init; }
     public bool IsCover { get; init; }

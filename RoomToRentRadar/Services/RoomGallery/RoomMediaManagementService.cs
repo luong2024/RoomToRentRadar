@@ -59,7 +59,8 @@ public sealed class RoomMediaManagementService : IRoomMediaManagementService
         string contentType,
         bool is360,
         string? caption = null,
-        CancellationToken cancellationToken = default)
+        CancellationToken cancellationToken = default,
+        string? clientUploadId = null)
     {
         if (string.IsNullOrWhiteSpace(roomId) || fileStream is null)
         {
@@ -81,8 +82,25 @@ public sealed class RoomMediaManagementService : IRoomMediaManagementService
                 multipart.Add(new StringContent(caption.Trim()), "caption");
             }
 
+            var normalizedClientUploadId = string.IsNullOrWhiteSpace(clientUploadId)
+                ? null
+                : clientUploadId.Trim();
+            if (normalizedClientUploadId is not null)
+            {
+                multipart.Add(new StringContent(normalizedClientUploadId), "clientUploadId");
+            }
+
             var endpoint = $"api/v1/rooms/{Uri.EscapeDataString(roomId.Trim())}/gallery/photos";
-            using var response = await _httpClient.PostAsync(endpoint, multipart, cancellationToken);
+            using var requestMessage = new HttpRequestMessage(HttpMethod.Post, endpoint)
+            {
+                Content = multipart
+            };
+            if (normalizedClientUploadId is not null)
+            {
+                requestMessage.Headers.TryAddWithoutValidation("Idempotency-Key", normalizedClientUploadId);
+            }
+
+            using var response = await _httpClient.SendAsync(requestMessage, cancellationToken);
             if (!response.IsSuccessStatusCode)
             {
                 return RoomMediaOperationResult<RoomPhotoModel>.Failure(await ReadErrorMessageAsync(response, "Photo upload failed.", cancellationToken));
@@ -96,8 +114,9 @@ public sealed class RoomMediaManagementService : IRoomMediaManagementService
 
             _galleryService?.InvalidateCache(roomId.Trim());
 
-            var resolvedUrl = MediaUrlResolver.ResolveImageUrl(dto.Url) ?? dto.Url.Trim();
-            var rawThumb = string.IsNullOrWhiteSpace(dto.ThumbnailUrl) ? dto.Url : dto.ThumbnailUrl;
+            var rawUrl = dto.Url.Trim();
+            var resolvedUrl = MediaUrlResolver.ResolveImageUrl(rawUrl) ?? rawUrl;
+            var rawThumb = string.IsNullOrWhiteSpace(dto.ThumbnailUrl) ? rawUrl : dto.ThumbnailUrl.Trim();
             var resolvedThumb = MediaUrlResolver.ResolveImageUrl(rawThumb) ?? resolvedUrl;
 
             return RoomMediaOperationResult<RoomPhotoModel>.Success(new RoomPhotoModel
@@ -105,6 +124,7 @@ public sealed class RoomMediaManagementService : IRoomMediaManagementService
                 Id = dto.Id,
                 RoomId = string.IsNullOrWhiteSpace(dto.RoomId) ? roomId.Trim() : dto.RoomId,
                 Url = resolvedUrl,
+                RawUrl = rawUrl,
                 ThumbnailUrl = resolvedThumb,
                 Is360 = dto.Is360,
                 IsCover = dto.IsCover,

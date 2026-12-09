@@ -36,8 +36,9 @@ public class ListingUploadPublishAndExploreRefreshTests
                 It.IsAny<string>(),
                 It.IsAny<bool>(),
                 It.IsAny<string?>(),
-                It.IsAny<CancellationToken>()))
-            .ReturnsAsync((string _, Stream _, string fileName, string _, bool is360, string? _, CancellationToken _) =>
+                It.IsAny<CancellationToken>(),
+                It.IsAny<string?>()))
+            .ReturnsAsync((string _, Stream _, string fileName, string _, bool is360, string? _, CancellationToken _, string? _) =>
             {
                 uploadCounts[fileName] = uploadCounts.GetValueOrDefault(fileName) + 1;
                 if (fileName == "std3.jpg" && failStd3Once)
@@ -273,6 +274,523 @@ public class ListingUploadPublishAndExploreRefreshTests
         {
             Assert.That(getRoomsCalls, Is.EqualTo(2));
             Assert.That(exploreNotifier.HasPendingRefresh, Is.False);
+        });
+    }
+
+    [Test]
+    public async Task CreateListing_EditPriceAndCoordinatesAfterUploadFailure_SyncsUpdatedDraftBeforePublish()
+    {
+        var failOnce = true;
+        UpdateListingRequest? syncedDraftRequest = null;
+
+        var createService = new Mock<ICreateListingService>();
+        createService
+            .Setup(s => s.CreateListingAsync(It.IsAny<CreateListingRequest>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync(CreateListingResult.Success("draft-sync-1"));
+
+        var mediaService = new Mock<IRoomMediaManagementService>();
+        mediaService
+            .Setup(s => s.UploadPhotoAsync(
+                "draft-sync-1",
+                It.IsAny<Stream>(),
+                It.IsAny<string>(),
+                It.IsAny<string>(),
+                It.IsAny<bool>(),
+                It.IsAny<string?>(),
+                It.IsAny<CancellationToken>(),
+                It.IsAny<string?>()))
+            .ReturnsAsync((string _, Stream _, string fileName, string _, bool is360, string? _, CancellationToken _, string? _) =>
+            {
+                if (fileName == "std3.jpg" && failOnce)
+                {
+                    failOnce = false;
+                    return RoomMediaOperationResult<RoomPhotoModel>.Failure("Network hiccup");
+                }
+
+                return RoomMediaOperationResult<RoomPhotoModel>.Success(new RoomPhotoModel
+                {
+                    Id = $"id-{fileName}",
+                    RoomId = "draft-sync-1",
+                    Url = $"http://10.0.2.2:49966/uploads/{fileName}",
+                    RawUrl = $"http://localhost:49966/uploads/{fileName}",
+                    Is360 = is360
+                });
+            });
+
+        var managementService = new Mock<ILandlordListingManagementService>();
+        managementService
+            .Setup(s => s.UpdateListingAsync(It.IsAny<UpdateListingRequest>(), It.IsAny<CancellationToken>()))
+            .Callback<UpdateListingRequest, CancellationToken>((req, _) => syncedDraftRequest = req)
+            .ReturnsAsync(ListingManagementOperationResult.Success("draft-sync-1"));
+        managementService
+            .Setup(s => s.PublishListingAsync("draft-sync-1", It.IsAny<string?>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync(ListingManagementOperationResult.Success("draft-sync-1", isPublished: true));
+
+        var locationToReturn = new RoomToRentRadar.Models.MapSearch.GeoCoordinate(21.5850, 105.8070);
+        var vm = new CreateListingViewModel(
+            createService.Object,
+            Mock.Of<IMediaPickerService>(),
+            sessionService: null,
+            mediaManagementService: mediaService.Object,
+            listingManagementService: managementService.Object,
+            exploreRefreshNotifier: new ExploreRefreshNotifier())
+        {
+            NavigationBackHandler = () => Task.CompletedTask,
+            ResultPopupHandler = (_, _, _) => Task.CompletedTask,
+            LocationPickerHandler = _ => Task.FromResult(new ListingLocationPickerResult(ListingLocationPickerOutcome.Confirmed, locationToReturn)),
+            Title = "Initial Title",
+            SelectedRoomType = "MiniApartment",
+            AreaText = "25",
+            Address = "10 Z115 Street",
+            PriceText = "2000000",
+            DepositText = "2000000",
+            Description = "Desc"
+        };
+
+        await vm.OpenLocationPickerCommand.ExecuteAsync(null);
+        vm.Photos.Add(CreatePhoto("std1.jpg", false));
+        vm.Photos.Add(CreatePhoto("std2.jpg", false));
+        vm.Photos.Add(CreatePhoto("std3.jpg", false));
+
+        // First attempt fails on std3
+        await vm.SubmitListingCommand.ExecuteAsync(null);
+        Assert.That(vm.HasFailedUploads, Is.True);
+
+        // User edits price and updates map pin before retrying
+        vm.PriceText = "2800000";
+        locationToReturn = new RoomToRentRadar.Models.MapSearch.GeoCoordinate(21.5900, 105.8120);
+        await vm.OpenLocationPickerCommand.ExecuteAsync(null);
+
+        await vm.RetryFailedUploadsCommand.ExecuteAsync(null);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(vm.IsSuccess, Is.True);
+            Assert.That(syncedDraftRequest, Is.Not.Null);
+            Assert.That(syncedDraftRequest!.MonthlyRentVnd, Is.EqualTo(2_800_000m));
+            Assert.That(syncedDraftRequest.Location?.Latitude, Is.EqualTo(21.5900));
+            Assert.That(syncedDraftRequest.Location?.Longitude, Is.EqualTo(105.8120));
+            Assert.That(syncedDraftRequest.RetainedImageUrls, Does.Contain("http://localhost:49966/uploads/std1.jpg"));
+        });
+    }
+
+    [Test]
+    public async Task CreateListing_DeleteAlreadyUploadedPhotoAfterPartialFailure_DeletesPhotoFromDraftBeforePublish()
+    {
+        var failStd4Once = true;
+        var deletedPhotoIds = new List<string>();
+
+        var createService = new Mock<ICreateListingService>();
+        createService
+            .Setup(s => s.CreateListingAsync(It.IsAny<CreateListingRequest>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync(CreateListingResult.Success("draft-del-1"));
+
+        var mediaService = new Mock<IRoomMediaManagementService>();
+        mediaService
+            .Setup(s => s.UploadPhotoAsync(
+                "draft-del-1",
+                It.IsAny<Stream>(),
+                It.IsAny<string>(),
+                It.IsAny<string>(),
+                It.IsAny<bool>(),
+                It.IsAny<string?>(),
+                It.IsAny<CancellationToken>(),
+                It.IsAny<string?>()))
+            .ReturnsAsync((string _, Stream _, string fileName, string _, bool is360, string? _, CancellationToken _, string? _) =>
+            {
+                if (fileName == "std4.jpg" && failStd4Once)
+                {
+                    failStd4Once = false;
+                    return RoomMediaOperationResult<RoomPhotoModel>.Failure("Upload failed");
+                }
+
+                return RoomMediaOperationResult<RoomPhotoModel>.Success(new RoomPhotoModel
+                {
+                    Id = $"photo-{Path.GetFileNameWithoutExtension(fileName)}",
+                    RoomId = "draft-del-1",
+                    Url = $"https://cdn.test/{fileName}",
+                    RawUrl = $"https://cdn.test/{fileName}",
+                    Is360 = is360
+                });
+            });
+        mediaService
+            .Setup(s => s.DeletePhotoAsync("draft-del-1", It.IsAny<string>(), It.IsAny<CancellationToken>()))
+            .Callback<string, string, CancellationToken>((_, id, _) => deletedPhotoIds.Add(id))
+            .ReturnsAsync(RoomMediaOperationResult.Success());
+
+        var managementService = new Mock<ILandlordListingManagementService>();
+        managementService
+            .Setup(s => s.PublishListingAsync("draft-del-1", It.IsAny<string?>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync(ListingManagementOperationResult.Success("draft-del-1", isPublished: true));
+
+        var vm = new CreateListingViewModel(
+            createService.Object,
+            Mock.Of<IMediaPickerService>(),
+            sessionService: null,
+            mediaManagementService: mediaService.Object,
+            listingManagementService: managementService.Object,
+            exploreRefreshNotifier: new ExploreRefreshNotifier())
+        {
+            NavigationBackHandler = () => Task.CompletedTask,
+            ResultPopupHandler = (_, _, _) => Task.CompletedTask,
+            LocationPickerHandler = _ => Task.FromResult(new ListingLocationPickerResult(
+                ListingLocationPickerOutcome.Confirmed,
+                new RoomToRentRadar.Models.MapSearch.GeoCoordinate(21.5852, 105.8073))),
+            Title = "Room With Deleted Photo",
+            SelectedRoomType = "MiniApartment",
+            AreaText = "25",
+            Address = "10 Z115 Street",
+            PriceText = "2500000",
+            DepositText = "2500000",
+            Description = "Desc"
+        };
+
+        await vm.OpenLocationPickerCommand.ExecuteAsync(null);
+        var std1 = CreatePhoto("std1.jpg", false);
+        var std2 = CreatePhoto("std2.jpg", false);
+        var std3 = CreatePhoto("std3.jpg", false);
+        var std4 = CreatePhoto("std4.jpg", false);
+        vm.Photos.Add(std1);
+        vm.Photos.Add(std2);
+        vm.Photos.Add(std3);
+        vm.Photos.Add(std4);
+
+        // First attempt: std1, std2, std3 upload; std4 fails
+        await vm.SubmitListingCommand.ExecuteAsync(null);
+        Assert.That(vm.HasFailedUploads, Is.True);
+        Assert.That(std2.UploadedPhotoId, Is.EqualTo("photo-std2"));
+
+        // User removes std2 (which was already uploaded!) and retries
+        vm.RemovePhotoCommand.Execute(std2);
+        await vm.RetryFailedUploadsCommand.ExecuteAsync(null);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(vm.IsSuccess, Is.True);
+            Assert.That(deletedPhotoIds, Is.EquivalentTo(new[] { "photo-std2" }));
+        });
+    }
+
+    [Test]
+    public async Task CreateListing_RetryAfterLostResponse_ReusesStableClientUploadIdAndReceivesSamePhotoId()
+    {
+        var serverStoreByClientKey = new Dictionary<string, RoomPhotoModel>(StringComparer.Ordinal);
+        var dropResponseOnceForStd3 = true;
+        var seenKeysForStd3 = new List<string?>();
+
+        var createService = new Mock<ICreateListingService>();
+        createService
+            .Setup(s => s.CreateListingAsync(It.IsAny<CreateListingRequest>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync(CreateListingResult.Success("draft-idem-1"));
+
+        var mediaService = new Mock<IRoomMediaManagementService>();
+        mediaService
+            .Setup(s => s.UploadPhotoAsync(
+                "draft-idem-1",
+                It.IsAny<Stream>(),
+                It.IsAny<string>(),
+                It.IsAny<string>(),
+                It.IsAny<bool>(),
+                It.IsAny<string?>(),
+                It.IsAny<CancellationToken>(),
+                It.IsAny<string?>()))
+            .ReturnsAsync((string _, Stream _, string fileName, string _, bool is360, string? _, CancellationToken _, string? clientUploadId) =>
+            {
+                if (fileName == "std3.jpg")
+                {
+                    seenKeysForStd3.Add(clientUploadId);
+                }
+
+                // Backend idempotent save by clientUploadId
+                if (!string.IsNullOrWhiteSpace(clientUploadId) &&
+                    serverStoreByClientKey.TryGetValue(clientUploadId, out var existing))
+                {
+                    return RoomMediaOperationResult<RoomPhotoModel>.Success(existing);
+                }
+
+                var created = new RoomPhotoModel
+                {
+                    Id = $"photo-{Guid.NewGuid():N}",
+                    RoomId = "draft-idem-1",
+                    Url = $"https://cdn.test/{fileName}",
+                    RawUrl = $"https://cdn.test/{fileName}",
+                    Is360 = is360
+                };
+                if (!string.IsNullOrWhiteSpace(clientUploadId))
+                {
+                    serverStoreByClientKey[clientUploadId] = created;
+                }
+
+                if (fileName == "std3.jpg" && dropResponseOnceForStd3)
+                {
+                    dropResponseOnceForStd3 = false;
+                    return RoomMediaOperationResult<RoomPhotoModel>.Failure("Connection reset after server saved.");
+                }
+
+                return RoomMediaOperationResult<RoomPhotoModel>.Success(created);
+            });
+
+        var managementService = new Mock<ILandlordListingManagementService>();
+        managementService
+            .Setup(s => s.PublishListingAsync("draft-idem-1", It.IsAny<string?>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync(ListingManagementOperationResult.Success("draft-idem-1", isPublished: true));
+
+        var vm = new CreateListingViewModel(
+            createService.Object,
+            Mock.Of<IMediaPickerService>(),
+            sessionService: null,
+            mediaManagementService: mediaService.Object,
+            listingManagementService: managementService.Object,
+            exploreRefreshNotifier: new ExploreRefreshNotifier())
+        {
+            NavigationBackHandler = () => Task.CompletedTask,
+            ResultPopupHandler = (_, _, _) => Task.CompletedTask,
+            LocationPickerHandler = _ => Task.FromResult(new ListingLocationPickerResult(
+                ListingLocationPickerOutcome.Confirmed,
+                new RoomToRentRadar.Models.MapSearch.GeoCoordinate(21.5852, 105.8073))),
+            Title = "Idempotent Room",
+            SelectedRoomType = "MiniApartment",
+            AreaText = "25",
+            Address = "10 Z115 Street",
+            PriceText = "2500000",
+            DepositText = "2500000",
+            Description = "Desc"
+        };
+
+        await vm.OpenLocationPickerCommand.ExecuteAsync(null);
+        var std1 = CreatePhoto("std1.jpg", false);
+        var std2 = CreatePhoto("std2.jpg", false);
+        var std3 = CreatePhoto("std3.jpg", false);
+        vm.Photos.Add(std1);
+        vm.Photos.Add(std2);
+        vm.Photos.Add(std3);
+
+        await vm.SubmitListingCommand.ExecuteAsync(null);
+        Assert.That(vm.HasFailedUploads, Is.True);
+        var savedIdOnServer = serverStoreByClientKey[std3.Id].Id;
+
+        await vm.RetryFailedUploadsCommand.ExecuteAsync(null);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(vm.IsSuccess, Is.True);
+            Assert.That(seenKeysForStd3, Has.Count.EqualTo(2));
+            Assert.That(seenKeysForStd3[0], Is.EqualTo(std3.Id));
+            Assert.That(seenKeysForStd3[1], Is.EqualTo(std3.Id));
+            Assert.That(std3.UploadedPhotoId, Is.EqualTo(savedIdOnServer));
+            Assert.That(serverStoreByClientKey, Has.Count.EqualTo(3));
+        });
+    }
+
+    [Test]
+    public async Task EditListing_RejectedListingWithNewPhoto_UsesPutMultipartInsteadOfGalleryUpload()
+    {
+        UpdateListingRequest? capturedRequest = null;
+        var managementService = new Mock<ILandlordListingManagementService>();
+        managementService
+            .Setup(s => s.GetListingDetailAsync("room-rejected-1", It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new LandlordListingDetailModel(
+                ListingId: "room-rejected-1",
+                Title: "Rejected Room",
+                Address: "Z115 Street",
+                MonthlyRentVnd: 2_000_000,
+                DepositVnd: 2_000_000,
+                AreaM2: 22,
+                RoomType: "BoardingRoom",
+                Description: "Needs better photos",
+                Status: "Pending",
+                ModerationState: "Rejected",
+                IsVerified: false,
+                IsPubliclyVisible: false,
+                ImageUrls: ["https://cdn.test/1.jpg", "https://cdn.test/2.jpg", "https://cdn.test/3.jpg"],
+                CreatedAtUtc: DateTime.UtcNow.AddDays(-2),
+                LastUpdatedUtc: DateTime.UtcNow.AddDays(-1),
+                Latitude: 21.5852,
+                Longitude: 105.8073));
+        managementService
+            .Setup(s => s.UpdateListingAsync(It.IsAny<UpdateListingRequest>(), It.IsAny<CancellationToken>()))
+            .Callback<UpdateListingRequest, CancellationToken>((req, _) => capturedRequest = req)
+            .ReturnsAsync(ListingManagementOperationResult.Success("room-rejected-1"));
+
+        var strictMediaService = new Mock<IRoomMediaManagementService>(MockBehavior.Strict);
+        var vm = new EditListingViewModel(
+            managementService.Object,
+            Mock.Of<IMediaPickerService>(),
+            Mock.Of<INavigationService>(),
+            sessionState: null,
+            mediaManagementService: strictMediaService.Object)
+        {
+            NavigationBackHandler = () => Task.CompletedTask,
+            ResultPopupHandler = (_, _, _) => Task.CompletedTask
+        };
+
+        await vm.LoadListingAsync("room-rejected-1");
+        vm.Photos.Add(EditListingPhotoItem.FromLocalPhoto(CreatePhoto("replacement.jpg", false)));
+
+        await vm.SaveListingCommand.ExecuteAsync(null);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(vm.IsSuccess, Is.True);
+            Assert.That(capturedRequest, Is.Not.Null);
+            Assert.That(capturedRequest!.NewPhotos, Has.Count.EqualTo(1));
+            Assert.That(capturedRequest.NewPhotos[0].FileName, Is.EqualTo("replacement.jpg"));
+        });
+    }
+
+    [Test]
+    public async Task EditListing_ReplacePhotoAtFull12PhotoAnd3PanoramaQuota_UsesPutMultipartDirectly()
+    {
+        UpdateListingRequest? capturedRequest = null;
+        var images = new List<ListingImageModel>();
+        for (var i = 0; i < 9; i++)
+        {
+            images.Add(new ListingImageModel($"std-{i}", $"https://cdn.test/std-{i}.jpg", Is360: false, IsCover: i == 0, DisplayOrder: i));
+        }
+        for (var i = 0; i < 3; i++)
+        {
+            images.Add(new ListingImageModel($"pano-{i}", $"https://cdn.test/pano-{i}.jpg", Is360: true, IsCover: false, DisplayOrder: 9 + i));
+        }
+
+        var managementService = new Mock<ILandlordListingManagementService>();
+        managementService
+            .Setup(s => s.GetListingDetailAsync("room-full-12", It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new LandlordListingDetailModel(
+                ListingId: "room-full-12",
+                Title: "Full Gallery Room",
+                Address: "Z115 Street",
+                MonthlyRentVnd: 2_500_000,
+                DepositVnd: 2_500_000,
+                AreaM2: 26,
+                RoomType: "MiniApartment",
+                Description: "12 photos total (9 std + 3 pano)",
+                Status: "Available",
+                ModerationState: "Published",
+                IsVerified: false,
+                IsPubliclyVisible: true,
+                ImageUrls: images.Where(i => !i.Is360).Select(i => i.Url).ToList(),
+                CreatedAtUtc: DateTime.UtcNow.AddDays(-2),
+                LastUpdatedUtc: DateTime.UtcNow.AddDays(-1),
+                Latitude: 21.5852,
+                Longitude: 105.8073,
+                Images: images));
+        managementService
+            .Setup(s => s.UpdateListingAsync(It.IsAny<UpdateListingRequest>(), It.IsAny<CancellationToken>()))
+            .Callback<UpdateListingRequest, CancellationToken>((req, _) => capturedRequest = req)
+            .ReturnsAsync(ListingManagementOperationResult.Success("room-full-12", isPublished: true));
+
+        var strictMediaService = new Mock<IRoomMediaManagementService>(MockBehavior.Strict);
+        var vm = new EditListingViewModel(
+            managementService.Object,
+            Mock.Of<IMediaPickerService>(),
+            Mock.Of<INavigationService>(),
+            sessionState: null,
+            mediaManagementService: strictMediaService.Object)
+        {
+            NavigationBackHandler = () => Task.CompletedTask,
+            ResultPopupHandler = (_, _, _) => Task.CompletedTask
+        };
+
+        await vm.LoadListingAsync("room-full-12");
+
+        // Replace 1 standard photo and 1 360° panorama while at 12 total / 3 panorama quota
+        vm.RemovePhotoCommand.Execute(vm.Photos.Last());
+        vm.RemovePanoramaPhotoCommand.Execute(vm.PanoramaPhotos.Last());
+        vm.Photos.Add(EditListingPhotoItem.FromLocalPhoto(CreatePhoto("std-new.jpg", false)));
+        vm.PanoramaPhotos.Add(EditListingPhotoItem.FromLocalPhoto(CreatePhoto("pano-new.jpg", true), is360: true));
+
+        await vm.SaveListingCommand.ExecuteAsync(null);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(vm.IsSuccess, Is.True);
+            Assert.That(capturedRequest, Is.Not.Null);
+            Assert.That(capturedRequest!.RetainedImageUrls, Has.Count.EqualTo(8));
+            Assert.That(capturedRequest.NewPhotos, Has.Count.EqualTo(1));
+            Assert.That(capturedRequest.RetainedPanoramaUrls, Has.Count.EqualTo(2));
+            Assert.That(capturedRequest.NewPanoramaPhotos, Has.Count.EqualTo(1));
+        });
+    }
+
+    [Test]
+    public async Task EditListing_UploadReturningLocalhostUrl_SendsRawLocalhostUrlInPutEvenWhenDisplayUrlIsRewritten()
+    {
+        UpdateListingRequest? capturedRequest = null;
+        var managementService = new Mock<ILandlordListingManagementService>();
+        managementService
+            .Setup(s => s.GetListingDetailAsync("room-emu-1", It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new LandlordListingDetailModel(
+                ListingId: "room-emu-1",
+                Title: "Emulator Room",
+                Address: "Z115 Street",
+                MonthlyRentVnd: 2_500_000,
+                DepositVnd: 2_500_000,
+                AreaM2: 24,
+                RoomType: "MiniApartment",
+                Description: "Emulator URL test",
+                Status: "Available",
+                ModerationState: "Published",
+                IsVerified: false,
+                IsPubliclyVisible: true,
+                ImageUrls:
+                [
+                    "http://localhost:49966/uploads/room-media/rooms/room-emu-1/1.jpg",
+                    "http://localhost:49966/uploads/room-media/rooms/room-emu-1/2.jpg",
+                    "http://localhost:49966/uploads/room-media/rooms/room-emu-1/3.jpg"
+                ],
+                CreatedAtUtc: DateTime.UtcNow.AddDays(-2),
+                LastUpdatedUtc: DateTime.UtcNow.AddDays(-1),
+                Latitude: 21.5852,
+                Longitude: 105.8073));
+        managementService
+            .Setup(s => s.UpdateListingAsync(It.IsAny<UpdateListingRequest>(), It.IsAny<CancellationToken>()))
+            .Callback<UpdateListingRequest, CancellationToken>((req, _) => capturedRequest = req)
+            .ReturnsAsync(ListingManagementOperationResult.Success("room-emu-1", isPublished: true));
+
+        const string rawBackendUrl = "http://localhost:49966/uploads/room-media/rooms/room-emu-1/4.jpg";
+        const string rewrittenEmulatorUrl = "http://10.0.2.2:49966/uploads/room-media/rooms/room-emu-1/4.jpg";
+        var mediaService = new Mock<IRoomMediaManagementService>();
+        mediaService
+            .Setup(s => s.UploadPhotoAsync(
+                "room-emu-1",
+                It.IsAny<Stream>(),
+                "new4.jpg",
+                It.IsAny<string>(),
+                false,
+                It.IsAny<string?>(),
+                It.IsAny<CancellationToken>(),
+                It.IsAny<string?>()))
+            .ReturnsAsync(RoomMediaOperationResult<RoomPhotoModel>.Success(new RoomPhotoModel
+            {
+                Id = "photo-4",
+                RoomId = "room-emu-1",
+                Url = rewrittenEmulatorUrl,
+                RawUrl = rawBackendUrl,
+                Is360 = false
+            }));
+
+        var vm = new EditListingViewModel(
+            managementService.Object,
+            Mock.Of<IMediaPickerService>(),
+            Mock.Of<INavigationService>(),
+            sessionState: null,
+            mediaManagementService: mediaService.Object)
+        {
+            NavigationBackHandler = () => Task.CompletedTask,
+            ResultPopupHandler = (_, _, _) => Task.CompletedTask
+        };
+
+        await vm.LoadListingAsync("room-emu-1");
+        vm.Photos.Add(EditListingPhotoItem.FromLocalPhoto(CreatePhoto("new4.jpg", false)));
+
+        await vm.SaveListingCommand.ExecuteAsync(null);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(vm.IsSuccess, Is.True);
+            Assert.That(capturedRequest, Is.Not.Null);
+            Assert.That(capturedRequest!.RetainedImageUrls, Does.Contain(rawBackendUrl));
+            Assert.That(capturedRequest.RetainedImageUrls, Does.Not.Contain(rewrittenEmulatorUrl));
         });
     }
 

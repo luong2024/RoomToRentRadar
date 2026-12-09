@@ -35,7 +35,8 @@ public interface IRoomMediaManagementService
         string contentType,
         bool is360,
         string? caption = null,
-        CancellationToken cancellationToken = default);
+        CancellationToken cancellationToken = default,
+        string? clientUploadId = null);
 
     Task<RoomMediaOperationResult> DeletePhotoAsync(
         string roomId,

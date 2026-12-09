@@ -63,6 +63,10 @@ public sealed partial class ListingPhotoItem : ObservableObject
     public bool IsUploaded => UploadStatus == ListingPhotoUploadStatus.Uploaded;
     public bool IsUploading => UploadStatus == ListingPhotoUploadStatus.Uploading;
     public bool IsFailed => UploadStatus == ListingPhotoUploadStatus.Failed;
+    public bool HasConfirmedUpload =>
+        IsUploaded &&
+        !string.IsNullOrWhiteSpace(UploadedPhotoId) &&
+        !string.IsNullOrWhiteSpace(UploadedUrl);
 
     public string StatusBadgeText => UploadStatus switch
     {
