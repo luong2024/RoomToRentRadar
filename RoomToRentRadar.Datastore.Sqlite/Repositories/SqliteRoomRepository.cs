@@ -20,11 +20,13 @@ namespace RoomToRentRadar.Datastore.Sqlite.Repositories;
 public sealed class SqliteRoomRepository : IRoomRepository
 {
     private const string SelectColumns = """
-        Id, LandlordId, Title, Description, RoomType, MonthlyRentVnd, DepositVnd, AreaM2,
-        MaxOccupants, Furnishing, AvailableFrom, AddressLine, Ward, District, Latitude, Longitude,
-        ElectricityPriceVndPerKwh, WaterPriceVnd, WaterPriceUnit, InternetFeeVnd, ParkingFeeVnd,
-        OtherFeesNote, Status, StatusReason, NeedsReReview, IsSafetyVerified, VerifiedAtUtc,
-        VerifiedByUserId, PublishedAtUtc, LastUpdatedAtUtc, CreatedAtUtc, Version
+        r.Id, r.LandlordId, r.Title, r.Description, r.RoomType, r.MonthlyRentVnd, r.DepositVnd, r.AreaM2,
+        r.MaxOccupants, r.Furnishing, r.AvailableFrom, r.AddressLine, r.Ward, r.District, r.Latitude, r.Longitude,
+        r.ElectricityPriceVndPerKwh, r.WaterPriceVnd, r.WaterPriceUnit, r.InternetFeeVnd, r.ParkingFeeVnd,
+        r.OtherFeesNote, r.Status, r.StatusReason, r.NeedsReReview, r.IsSafetyVerified, r.VerifiedAtUtc,
+        r.VerifiedByUserId, r.PublishedAtUtc, r.LastUpdatedAtUtc, r.CreatedAtUtc, r.Version,
+        r.ProvinceId, r.WardId, r.HamletId, r.StreetName,
+        ap.NameVi AS ProvinceName, aw.NameVi AS WardName, ah.NameVi AS HamletName
         """;
 
     /// <summary>ERD §4.4 derived <c>CoverPhoto</c>: the thumbnail of the photo with the lowest SortOrder.</summary>
@@ -71,13 +73,15 @@ public sealed class SqliteRoomRepository : IRoomRepository
                     MaxOccupants, Furnishing, AvailableFrom, AddressLine, Ward, District, Latitude, Longitude,
                     ElectricityPriceVndPerKwh, WaterPriceVnd, WaterPriceUnit, InternetFeeVnd, ParkingFeeVnd,
                     OtherFeesNote, Status, StatusReason, NeedsReReview, IsSafetyVerified, VerifiedAtUtc,
-                    VerifiedByUserId, PublishedAtUtc, LastUpdatedAtUtc, CreatedAtUtc, Version
+                    VerifiedByUserId, PublishedAtUtc, LastUpdatedAtUtc, CreatedAtUtc, Version,
+                    ProvinceId, WardId, HamletId, StreetName
                 ) VALUES (
                     @id, @landlordId, @title, @description, @roomType, @monthlyRentVnd, @depositVnd, @areaM2,
                     @maxOccupants, @furnishing, @availableFrom, @addressLine, @ward, @district, @latitude, @longitude,
                     @electricityPriceVndPerKwh, @waterPriceVnd, @waterPriceUnit, @internetFeeVnd, @parkingFeeVnd,
                     @otherFeesNote, @status, @statusReason, @needsReReview, @isSafetyVerified, @verifiedAtUtc,
-                    @verifiedByUserId, @publishedAtUtc, @lastUpdatedAtUtc, @createdAtUtc, @version
+                    @verifiedByUserId, @publishedAtUtc, @lastUpdatedAtUtc, @createdAtUtc, @version,
+                    @provinceId, @wardId, @hamletId, @streetName
                 );
                 """;
             BindRoomParameters(cmd, room);
@@ -152,7 +156,11 @@ public sealed class SqliteRoomRepository : IRoomRepository
                     PublishedAtUtc = @publishedAtUtc,
                     LastUpdatedAtUtc = @lastUpdatedAtUtc,
                     -- CreatedAtUtc is immutable: bound on INSERT only, never overwritten here.
-                    Version = @version
+                    Version = @version,
+                    ProvinceId = @provinceId,
+                    WardId = @wardId,
+                    HamletId = @hamletId,
+                    StreetName = @streetName
                 WHERE Id = @id AND Version = @expectedVersion;
                 """;
             BindRoomParameters(cmd, room);
@@ -230,8 +238,8 @@ public sealed class SqliteRoomRepository : IRoomRepository
         await using (var cmd = lease.CreateCommand())
         {
             cmd.CommandText = expectedLandlordId is null
-                ? $"SELECT {SelectColumns} FROM Rooms WHERE Id = @id LIMIT 1;"
-                : $"SELECT {SelectColumns} FROM Rooms WHERE Id = @id AND LandlordId = @landlordId LIMIT 1;";
+                ? $"SELECT {SelectColumns} FROM Rooms r LEFT JOIN AddressProvinces ap ON ap.Id = r.ProvinceId LEFT JOIN AddressWards aw ON aw.Id = r.WardId LEFT JOIN AddressHamlets ah ON ah.Id = r.HamletId WHERE r.Id = @id LIMIT 1;"
+                : $"SELECT {SelectColumns} FROM Rooms r LEFT JOIN AddressProvinces ap ON ap.Id = r.ProvinceId LEFT JOIN AddressWards aw ON aw.Id = r.WardId LEFT JOIN AddressHamlets ah ON ah.Id = r.HamletId WHERE r.Id = @id AND r.LandlordId = @landlordId LIMIT 1;";
             cmd.Parameters.AddWithValue("@id", id);
             if (expectedLandlordId is not null)
             {
@@ -520,6 +528,9 @@ public sealed class SqliteRoomRepository : IRoomRepository
         cmd.CommandText = $"""
             SELECT {SelectColumns}, {CoverThumbColumn} AS CoverThumbPath
             FROM Rooms r
+            LEFT JOIN AddressProvinces ap ON ap.Id = r.ProvinceId
+            LEFT JOIN AddressWards aw ON aw.Id = r.WardId
+            LEFT JOIN AddressHamlets ah ON ah.Id = r.HamletId
             WHERE r.LandlordId = @landlordId{(status.HasValue ? " AND r.Status = @status" : string.Empty)}
             ORDER BY r.LastUpdatedAtUtc DESC, r.Id ASC
             LIMIT @pageSize OFFSET @offset;
@@ -538,7 +549,7 @@ public sealed class SqliteRoomRepository : IRoomRepository
         while (await reader.ReadAsync(ct))
         {
             // Items intentionally carry no children: the own-listings page needs summary rows only.
-            var coverThumbPath = GetNullableString(reader, 32);
+            var coverThumbPath = GetNullableString(reader, 39);
             items.Add(new OwnedRoomListing(MapRoom(reader), coverThumbPath));
         }
 
@@ -573,6 +584,13 @@ public sealed class SqliteRoomRepository : IRoomRepository
             maxOccupants: reader.IsDBNull(8) ? null : reader.GetInt32(8),
             furnishing: GetNullableString(reader, 9),
             availableFrom: reader.IsDBNull(10) ? null : ParseDateOnly(reader.GetString(10)),
+            provinceId: GetNullableString(reader, 32),
+            provinceName: GetNullableString(reader, 36),
+            wardId: GetNullableString(reader, 33),
+            wardName: GetNullableString(reader, 37),
+            hamletId: GetNullableString(reader, 34),
+            hamletName: GetNullableString(reader, 38),
+            streetName: GetNullableString(reader, 35),
             electricityPriceVndPerKwh: GetNullableInt64(reader, 16),
             waterPriceVnd: GetNullableInt64(reader, 17),
             waterPriceUnit: GetNullableString(reader, 18),
@@ -627,6 +645,10 @@ public sealed class SqliteRoomRepository : IRoomRepository
         cmd.Parameters.AddWithValue("@lastUpdatedAtUtc", room.LastUpdatedAtUtc.ToString("O", CultureInfo.InvariantCulture));
         cmd.Parameters.AddWithValue("@createdAtUtc", room.CreatedAtUtc.ToString("O", CultureInfo.InvariantCulture));
         cmd.Parameters.AddWithValue("@version", room.Version);
+        cmd.Parameters.AddWithValue("@provinceId", (object?)room.ProvinceId ?? DBNull.Value);
+        cmd.Parameters.AddWithValue("@wardId", (object?)room.WardId ?? DBNull.Value);
+        cmd.Parameters.AddWithValue("@hamletId", (object?)room.HamletId ?? DBNull.Value);
+        cmd.Parameters.AddWithValue("@streetName", (object?)room.StreetName ?? DBNull.Value);
     }
 
     private static TEnum ParseEnum<TEnum>(string value)
