@@ -62,6 +62,7 @@
     <Compile Include="..\RoomToRentRadar\PageModels\CompleteGoogleRegistrationPageModel.cs" Link="PageModels\CompleteGoogleRegistrationPageModel.cs" />
     <Compile Include="..\RoomToRentRadar\PageModels\LoginPageModel.cs" Link="PageModels\LoginPageModel.cs" />
     <Compile Include="..\RoomToRentRadar\PageModels\RegisterPageModel.cs" Link="PageModels\RegisterPageModel.cs" />
+    <Compile Include="..\RoomToRentRadar\PageModels\VerifyEmailPageModel.cs" Link="PageModels\VerifyEmailPageModel.cs" />
     <Compile Include="..\RoomToRentRadar\PageModels\RoleSelectionPageModel.cs" Link="PageModels\RoleSelectionPageModel.cs" />
     <Compile Include="..\RoomToRentRadar\PageModels\TermsAndPrivacyPageModel.cs" Link="PageModels\TermsAndPrivacyPageModel.cs" />
     <Compile Include="..\RoomToRentRadar\Resources\Strings\AppResources.cs" Link="Resources\Strings\AppResources.cs" />

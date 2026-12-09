@@ -33,6 +33,7 @@ public class AdminLandlordAndUserEndpointsIntegrationTests
 
     private string _dbPath = null!;
     private string _mediaRoot = null!;
+    private TestEmailSenderCapture _emailCapture = null!;
     private WebApplicationFactory<Program> _factory = null!;
     private HttpClient _client = null!;
 
@@ -43,6 +44,7 @@ public class AdminLandlordAndUserEndpointsIntegrationTests
         _dbPath = Path.Combine(Path.GetTempPath(), $"rtrr-admin-us19-{suffix}.db");
         _mediaRoot = Path.Combine(Path.GetTempPath(), $"rtrr-admin-us19-media-{suffix}");
         Directory.CreateDirectory(_mediaRoot);
+        _emailCapture = new TestEmailSenderCapture();
 
         _factory = new WebApplicationFactory<Program>().WithWebHostBuilder(webHost =>
         {
@@ -58,6 +60,7 @@ public class AdminLandlordAndUserEndpointsIntegrationTests
             webHost.UseSetting("Media:PublicBaseUrl", "http://localhost:5000");
             webHost.UseSetting("Media:PhotoCleanupEnabled", "false");
             webHost.UseSetting("Push:UseMock", "true");
+            webHost.ConfigureServices(services => TestEmailSenderCapture.Register(services, _emailCapture));
         });
 
         _client = _factory.CreateClient();
@@ -187,7 +190,7 @@ public class AdminLandlordAndUserEndpointsIntegrationTests
         using var getDetail = await SendAsync(HttpMethod.Get, $"/api/admin/users/{student.UserId}", admin.AccessToken);
         Assert.That(getDetail.StatusCode, Is.EqualTo(HttpStatusCode.OK));
         var initialEtag = getDetail.Headers.ETag?.Tag;
-        Assert.That(initialEtag, Is.EqualTo("\"1\""));
+        Assert.That(initialEtag, Is.EqualTo("\"2\""));
 
         using var lockOk = await SendAsync(
             HttpMethod.Post,
@@ -198,7 +201,7 @@ public class AdminLandlordAndUserEndpointsIntegrationTests
         Assert.Multiple(() =>
         {
             Assert.That(lockOk.StatusCode, Is.EqualTo(HttpStatusCode.OK));
-            Assert.That(lockOk.Headers.ETag?.Tag, Is.EqualTo("\"2\""));
+            Assert.That(lockOk.Headers.ETag?.Tag, Is.EqualTo("\"3\""));
         });
 
         using var staleUnlock = await SendAsync(
@@ -215,8 +218,8 @@ public class AdminLandlordAndUserEndpointsIntegrationTests
         var admin = await LoginAsync(AdminEmail, AdminPassword);
         var landlord = await RegisterAsync("race-approve@example.com", "Landlord@123", "Race Landlord", "Landlord", "0911000020");
 
-        var task1 = SendAsync(HttpMethod.Post, $"/api/admin/landlords/{landlord.UserId}/approve", admin.AccessToken, ifMatch: "\"1\"");
-        var task2 = SendAsync(HttpMethod.Post, $"/api/admin/landlords/{landlord.UserId}/approve", admin.AccessToken, ifMatch: "\"1\"");
+        var task1 = SendAsync(HttpMethod.Post, $"/api/admin/landlords/{landlord.UserId}/approve", admin.AccessToken, ifMatch: "\"2\"");
+        var task2 = SendAsync(HttpMethod.Post, $"/api/admin/landlords/{landlord.UserId}/approve", admin.AccessToken, ifMatch: "\"2\"");
 
         var responses = await Task.WhenAll(task1, task2);
         try
@@ -245,8 +248,8 @@ public class AdminLandlordAndUserEndpointsIntegrationTests
         var admin = await LoginAsync(AdminEmail, AdminPassword);
         var landlord = await RegisterAsync("race-split@example.com", "Landlord@123", "Race Split Landlord", "Landlord", "0911000021");
 
-        var approveTask = SendAsync(HttpMethod.Post, $"/api/admin/landlords/{landlord.UserId}/approve", admin.AccessToken, ifMatch: "\"1\"");
-        var rejectTask = SendAsync(HttpMethod.Post, $"/api/admin/landlords/{landlord.UserId}/reject", admin.AccessToken, new ReasonRequest("Phone invalid"), ifMatch: "\"1\"");
+        var approveTask = SendAsync(HttpMethod.Post, $"/api/admin/landlords/{landlord.UserId}/approve", admin.AccessToken, ifMatch: "\"2\"");
+        var rejectTask = SendAsync(HttpMethod.Post, $"/api/admin/landlords/{landlord.UserId}/reject", admin.AccessToken, new ReasonRequest("Phone invalid"), ifMatch: "\"2\"");
 
         var responses = await Task.WhenAll(approveTask, rejectTask);
         try
@@ -273,8 +276,8 @@ public class AdminLandlordAndUserEndpointsIntegrationTests
         var admin = await LoginAsync(AdminEmail, AdminPassword);
         var student = await RegisterAsync("race-lock@example.com", "Student@123", "Race Student", "Student", "0911000022");
 
-        var task1 = SendAsync(HttpMethod.Post, $"/api/admin/users/{student.UserId}/lock", admin.AccessToken, new ReasonRequest("Spam 1"), ifMatch: "\"1\"");
-        var task2 = SendAsync(HttpMethod.Post, $"/api/admin/users/{student.UserId}/lock", admin.AccessToken, new ReasonRequest("Spam 2"), ifMatch: "\"1\"");
+        var task1 = SendAsync(HttpMethod.Post, $"/api/admin/users/{student.UserId}/lock", admin.AccessToken, new ReasonRequest("Spam 1"), ifMatch: "\"2\"");
+        var task2 = SendAsync(HttpMethod.Post, $"/api/admin/users/{student.UserId}/lock", admin.AccessToken, new ReasonRequest("Spam 2"), ifMatch: "\"2\"");
 
         var responses = await Task.WhenAll(task1, task2);
         try
@@ -318,9 +321,9 @@ public class AdminLandlordAndUserEndpointsIntegrationTests
             HttpMethod.Post,
             $"/api/admin/landlords/{older.UserId}/approve",
             admin.AccessToken,
-            ifMatch: "\"1\"");
+            ifMatch: "\"2\"");
         Assert.That(approveResp.StatusCode, Is.EqualTo(HttpStatusCode.OK));
-        Assert.That(approveResp.Headers.ETag?.Tag, Is.EqualTo("\"2\""));
+        Assert.That(approveResp.Headers.ETag?.Tag, Is.EqualTo("\"3\""));
 
         using (var detailJson = JsonDocument.Parse(await approveResp.Content.ReadAsStringAsync()))
         {
@@ -328,7 +331,7 @@ public class AdminLandlordAndUserEndpointsIntegrationTests
             {
                 Assert.That(detailJson.RootElement.GetProperty("isVerified").GetBoolean(), Is.True);
                 Assert.That(detailJson.RootElement.GetProperty("landlordVerificationStatus").GetString(), Is.EqualTo("Approved"));
-                Assert.That(detailJson.RootElement.GetProperty("version").GetInt32(), Is.EqualTo(2));
+                Assert.That(detailJson.RootElement.GetProperty("version").GetInt32(), Is.EqualTo(3));
             });
         }
 
@@ -373,7 +376,7 @@ public class AdminLandlordAndUserEndpointsIntegrationTests
             $"/api/admin/landlords/{landlord.UserId}/reject",
             admin.AccessToken,
             new ReasonRequest("   "),
-            ifMatch: "\"1\"");
+            ifMatch: "\"2\"");
         await AssertProblemAsync(blankReason, HttpStatusCode.BadRequest, "VALIDATION_FAILED");
 
         // Non-landlord target -> 400
@@ -381,7 +384,7 @@ public class AdminLandlordAndUserEndpointsIntegrationTests
             HttpMethod.Post,
             $"/api/admin/landlords/{student.UserId}/approve",
             admin.AccessToken,
-            ifMatch: "\"1\"");
+            ifMatch: "\"2\"");
         await AssertProblemAsync(nonLandlord, HttpStatusCode.BadRequest, "VALIDATION_FAILED");
 
         // Valid reject -> 200
@@ -390,7 +393,7 @@ public class AdminLandlordAndUserEndpointsIntegrationTests
             $"/api/admin/landlords/{landlord.UserId}/reject",
             admin.AccessToken,
             new ReasonRequest("  Could not reach phone number  "),
-            ifMatch: "\"1\"");
+            ifMatch: "\"2\"");
         Assert.That(rejectOk.StatusCode, Is.EqualTo(HttpStatusCode.OK));
         using (var detailJson = JsonDocument.Parse(await rejectOk.Content.ReadAsStringAsync()))
         {
@@ -434,9 +437,9 @@ public class AdminLandlordAndUserEndpointsIntegrationTests
             $"/api/admin/users/{student.UserId}/lock",
             admin.AccessToken,
             new ReasonRequest("Repeated fake reports"),
-            ifMatch: "\"1\"");
+            ifMatch: "\"2\"");
         Assert.That(lockResp.StatusCode, Is.EqualTo(HttpStatusCode.OK));
-        Assert.That(lockResp.Headers.ETag?.Tag, Is.EqualTo("\"2\""));
+        Assert.That(lockResp.Headers.ETag?.Tag, Is.EqualTo("\"3\""));
 
         // Immediate refresh token revocation (AC3, BR-ADM-02)
         using var refreshAfterLock = await _client.PostAsJsonAsync(
@@ -465,7 +468,7 @@ public class AdminLandlordAndUserEndpointsIntegrationTests
             $"/api/admin/users/{student.UserId}/lock",
             admin.AccessToken,
             new ReasonRequest("Second lock attempt"),
-            ifMatch: "\"2\"");
+            ifMatch: "\"3\"");
         await AssertProblemAsync(lockAgain, HttpStatusCode.Conflict, "INVALID_STATE_TRANSITION");
 
         // Unlock restores login access
@@ -473,9 +476,9 @@ public class AdminLandlordAndUserEndpointsIntegrationTests
             HttpMethod.Post,
             $"/api/admin/users/{student.UserId}/unlock",
             admin.AccessToken,
-            ifMatch: "\"2\"");
+            ifMatch: "\"3\"");
         Assert.That(unlockResp.StatusCode, Is.EqualTo(HttpStatusCode.OK));
-        Assert.That(unlockResp.Headers.ETag?.Tag, Is.EqualTo("\"3\""));
+        Assert.That(unlockResp.Headers.ETag?.Tag, Is.EqualTo("\"4\""));
         Assert.That(CountAudit("USER_UNLOCKED", student.UserId), Is.EqualTo(1));
 
         var loginAfterUnlock = await LoginAsync("lock-target@example.com", "Student@123");
@@ -541,7 +544,13 @@ public class AdminLandlordAndUserEndpointsIntegrationTests
         var payload = await response.Content.ReadAsStringAsync();
         Assert.That(response.StatusCode, Is.EqualTo(HttpStatusCode.Created), payload);
 
-        using var doc = JsonDocument.Parse(payload);
+        using var verifyResponse = await _client.PostAsJsonAsync(
+            "/api/auth/verify-email",
+            new VerifyEmailRequest(email, _emailCapture.GetRequiredOtp(email)));
+        var verifyPayload = await verifyResponse.Content.ReadAsStringAsync();
+        Assert.That(verifyResponse.StatusCode, Is.EqualTo(HttpStatusCode.OK), verifyPayload);
+
+        using var doc = JsonDocument.Parse(verifyPayload);
         var root = doc.RootElement;
         return new AuthSession(
             root.GetProperty("user").GetProperty("id").GetString()!,

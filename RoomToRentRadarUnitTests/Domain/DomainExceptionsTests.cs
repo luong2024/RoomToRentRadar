@@ -67,7 +67,7 @@ public class DomainExceptionsTests
 
         Assert.Multiple(() =>
         {
-            Assert.That(exceptionTypes, Has.Length.EqualTo(18)); // 12 existing + 4 US08 preconditions/media + 2 US12 report exceptions
+            Assert.That(exceptionTypes, Has.Length.EqualTo(24)); // 18 existing + 6 US13 email verification OTP exceptions
             Assert.That(exceptionTypes.Select(t => t.Namespace), Is.All.EqualTo("RoomToRentRadar.Domain.Exceptions"));
         });
     }

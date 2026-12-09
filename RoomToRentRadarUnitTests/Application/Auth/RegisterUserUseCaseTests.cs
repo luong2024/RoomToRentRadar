@@ -1,11 +1,13 @@
 using RoomToRentRadar.Application.UseCases.Auth;
 using RoomToRentRadar.Domain.Aggregates;
+using RoomToRentRadar.Domain.Entities;
 using RoomToRentRadar.Domain.Enums;
 using RoomToRentRadar.Domain.Exceptions;
 using RoomToRentRadar.Ports.Contracts.Requests.Auth;
 using RoomToRentRadar.Ports.Contracts.Responses.Auth;
 using RoomToRentRadar.Ports.Outbound.ExternalServices;
 using RoomToRentRadar.Ports.Outbound.Repositories;
+using RoomToRentRadar.Ports.Outbound.Transactions;
 
 namespace RoomToRentRadarUnitTests.Application.Auth;
 
@@ -13,9 +15,11 @@ namespace RoomToRentRadarUnitTests.Application.Auth;
 public class RegisterUserUseCaseTests
 {
     private IUserRepository _userRepository = null!;
+    private IEmailVerificationRepository _verificationRepository = null!;
     private IPasswordHasherPort _passwordHasher = null!;
-    private IJwtTokenServicePort _jwtTokenService = null!;
+    private IEmailSenderPort _emailSender = null!;
     private ISecurityAuditLoggerPort _auditLogger = null!;
+    private IUnitOfWork _unitOfWork = null!;
     private IClock _clock = null!;
     private RegisterUserUseCase _sut = null!;
 
@@ -23,19 +27,24 @@ public class RegisterUserUseCaseTests
     public void SetUp()
     {
         _userRepository = Substitute.For<IUserRepository>();
+        _verificationRepository = Substitute.For<IEmailVerificationRepository>();
         _passwordHasher = Substitute.For<IPasswordHasherPort>();
-        _jwtTokenService = Substitute.For<IJwtTokenServicePort>();
+        _emailSender = Substitute.For<IEmailSenderPort>();
         _auditLogger = Substitute.For<ISecurityAuditLoggerPort>();
+        _unitOfWork = Substitute.For<IUnitOfWork>();
         _clock = Substitute.For<IClock>();
         _clock.UtcNow.Returns(_ => DateTime.UtcNow);
+        _unitOfWork.ExecuteAsync(Arg.Any<Func<CancellationToken, Task>>(), Arg.Any<CancellationToken>())
+            .Returns(ci => ci.Arg<Func<CancellationToken, Task>>()(ci.Arg<CancellationToken>()));
 
-        _jwtTokenService.RefreshTokenLifetime.Returns(TimeSpan.FromDays(7));
-        _jwtTokenService.GenerateRawRefreshToken().Returns("raw-refresh-token");
-        _jwtTokenService.ComputeTokenHash("raw-refresh-token").Returns("hashed-refresh-token");
-        _jwtTokenService.GenerateAccessToken(Arg.Any<User>(), Arg.Any<DateTime>())
-            .Returns(ci => new GeneratedAccessToken("jwt-access-token", "jti-001", ci.Arg<DateTime>().AddMinutes(30)));
-
-        _sut = new RegisterUserUseCase(_userRepository, _passwordHasher, _jwtTokenService, _auditLogger, _clock);
+        _sut = new RegisterUserUseCase(
+            _userRepository,
+            _verificationRepository,
+            _passwordHasher,
+            _emailSender,
+            _auditLogger,
+            _unitOfWork,
+            _clock);
     }
 
     [Test]
@@ -58,22 +67,26 @@ public class RegisterUserUseCaseTests
 
         Assert.Multiple(() =>
         {
-            Assert.That(result.AccessToken, Is.EqualTo("jwt-access-token"));
-            Assert.That(result.RefreshToken, Is.EqualTo("raw-refresh-token"));
-            Assert.That(result.User.Email, Is.EqualTo("student@ictu.edu.vn"));
-            Assert.That(result.User.Role, Is.EqualTo("Student"));
-            Assert.That(result.User.IsVerified, Is.True);
-            Assert.That(result.User.TermsAcceptedAtUtc, Is.Not.Null);
-            Assert.That(result.User.TermsVersion, Is.EqualTo(User.CurrentTermsVersion));
+            Assert.That(result.Email, Is.EqualTo("student@ictu.edu.vn"));
+            Assert.That(result.RequiresEmailVerification, Is.True);
+            Assert.That(result.ExpiresInSeconds, Is.EqualTo((int)EmailVerificationCode.DefaultExpiry.TotalSeconds));
+            Assert.That(result.ResendCooldownSeconds, Is.EqualTo(EmailVerificationCode.ResendCooldownSeconds));
         });
 
         _passwordHasher.Received(1).HashPassword("StrongPass123");
+        await _emailSender.Received(1).SendEmailVerificationOtpAsync(
+            "student@ictu.edu.vn", "Nguyen Van Sinh Vien", Arg.Is<string>(c => c.Length == 6),
+            EmailVerificationCode.DefaultExpiryMinutes, User.DefaultPreferredLanguage, Arg.Any<CancellationToken>());
         await _userRepository.Received(1).AddAsync(
             Arg.Is<User>(u =>
                 u.Role == UserRole.Student &&
                 u.IsVerified &&
+                !u.IsEmailVerified &&
+                u.TermsAcceptedAtUtc != null &&
+                u.TermsVersion == User.CurrentTermsVersion &&
                 u.PasswordHash == "pbkdf2-hashed-password"),
             Arg.Any<CancellationToken>());
+        await _verificationRepository.Received(1).AddAsync(Arg.Any<EmailVerificationCode>(), Arg.Any<CancellationToken>());
     }
 
     [Test]
@@ -95,13 +108,12 @@ public class RegisterUserUseCaseTests
 
         Assert.Multiple(() =>
         {
-            Assert.That(result.User.Role, Is.EqualTo("Landlord"));
-            Assert.That(result.User.IsVerified, Is.False);
-            Assert.That(result.User.PhoneNumber, Is.EqualTo("0987654321"));
+            Assert.That(result.Email, Is.EqualTo("landlord@gmail.com"));
+            Assert.That(result.RequiresEmailVerification, Is.True);
         });
 
         await _userRepository.Received(1).AddAsync(
-            Arg.Is<User>(u => u.Role == UserRole.Landlord && !u.IsVerified),
+            Arg.Is<User>(u => u.Role == UserRole.Landlord && !u.IsVerified && !u.IsEmailVerified && u.PhoneNumber == "0987654321"),
             Arg.Any<CancellationToken>());
     }
 

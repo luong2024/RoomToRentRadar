@@ -186,18 +186,17 @@ public class RegisterPageModelTests
     }
 
     [Test]
-    public async Task RegisterAsync_ValidWithTermsAccepted_SendsTermsFieldsAndSyncsNotifications()
+    public async Task RegisterAsync_ValidWithTermsAccepted_NavigatesToVerifyEmailScreen()
     {
-        var push = Substitute.For<IPushRegistrationCoordinator>();
-        var badge = Substitute.For<INotificationBadgeService>();
-        var tokens = new AuthTokensDto(
-            "jwt-1", "ref-1", DateTime.UtcNow.AddMinutes(30), DateTime.UtcNow.AddDays(7),
-            new UserProfileDto("u-1", "student@ictu.edu.vn", "Nguyen Van An", "Student", "Local", null, null, true, DateTime.UtcNow));
+        var registerResult = new RegisterResultDto(
+            Email: "student@ictu.edu.vn",
+            RequiresEmailVerification: true,
+            ExpiresInSeconds: 600,
+            ResendCooldownSeconds: 60);
 
-        _authGateway.RegisterAsync(Arg.Any<RegisterUserRequest>(), Arg.Any<CancellationToken>()).Returns(tokens);
-        _sessionStore.SaveSessionAsync(tokens, Arg.Any<CancellationToken>()).Returns(true);
+        _authGateway.RegisterAsync(Arg.Any<RegisterUserRequest>(), Arg.Any<CancellationToken>()).Returns(registerResult);
 
-        var sut = new RegisterPageModel(_authGateway, _sessionStore, _navigation, null, push, badge)
+        var sut = new RegisterPageModel(_authGateway, _sessionStore, _navigation)
         {
             FullName = "Nguyen Van An",
             Email = "student@ictu.edu.vn",
@@ -213,8 +212,9 @@ public class RegisterPageModelTests
                 r.AcceptedTerms
                 && r.TermsVersion == TermsAcceptanceCoordinator.CurrentTermsVersion),
             Arg.Any<CancellationToken>());
-        await push.Received(1).SyncOnSignedInAsync();
-        await badge.Received(1).RefreshUnreadCountAsync();
+        await _navigation.Received(1).GoToAsync(
+            $"{AppRoutes.VerifyEmail}?email={Uri.EscapeDataString("student@ictu.edu.vn")}&cooldown=60");
+        await _sessionStore.DidNotReceiveWithAnyArgs().SaveSessionAsync(default!, default);
     }
 
     [Test]
