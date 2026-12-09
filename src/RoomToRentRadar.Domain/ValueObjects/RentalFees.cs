@@ -35,9 +35,9 @@ internal static class FeeValidationHelper
                 throw new ListingDomainException(fieldName, $"{fieldName} amount cannot exceed {MaxFeeAmountVnd:N0} VND.");
             }
 
-            if (decimal.Round(amount.Value, 2) != amount.Value)
+            if (decimal.Truncate(amount.Value) != amount.Value)
             {
-                throw new ListingDomainException(fieldName, $"{fieldName} amount supports at most 2 decimal places.");
+                throw new ListingDomainException(fieldName, $"{fieldName} amount must be a whole VND amount.");
             }
         }
 

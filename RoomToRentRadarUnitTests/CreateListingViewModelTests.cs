@@ -321,10 +321,10 @@ public class CreateListingViewModelTests
     [Test]
     public void ValidateForm_AddressTooLong_SetsAddressError()
     {
-        _viewModel.Address = new string('X', 201);
+        _viewModel.Address = new string('X', 501);
         _viewModel.ValidateForm();
 
-        Assert.That(_viewModel.AddressError, Does.Contain("exceed 200 characters"));
+        Assert.That(_viewModel.AddressError, Does.Contain("exceed 500 characters"));
     }
 
     [Test]
@@ -520,7 +520,7 @@ public class CreateListingViewModelTests
         await _viewModel.SubmitListingCommand.ExecuteAsync(null);
 
         Assert.That(_viewModel.IsSuccess, Is.True);
-        Assert.That(_viewModel.SuccessMessage, Does.Contain("pending approval"));
+        Assert.That(_viewModel.SuccessMessage, Does.Contain("created successfully"));
         Assert.That(_viewModel.HasError, Is.False);
         _mockCreateListingService.Verify(s => s.CreateListingAsync(It.IsAny<CreateListingRequest>(), It.IsAny<CancellationToken>()), Times.Once);
     }
@@ -742,8 +742,8 @@ public class CreateListingViewModelTests
         {
             Assert.That(isSubmittingWhenPopupOpened, Is.False);
             Assert.That(_viewModel.IsSubmitting, Is.False);
-            Assert.That(popupTitle, Is.EqualTo("Pending Approval"));
-            Assert.That(popupMessage, Does.Contain("waiting for approval"));
+            Assert.That(popupTitle, Is.EqualTo("Success"));
+            Assert.That(popupMessage, Does.Contain("created successfully"));
             Assert.That(navigatedBack, Is.False);
             Assert.That(_viewModel.CanSubmit, Is.False);
             Assert.That(_viewModel.ShouldBlockNavigation(), Is.False);

@@ -17,7 +17,8 @@ public static class AppRoutes
     public const string FavoritesTab = "favorites";
     public const string Explore = $"//{RoomListings}?{RoomListingsTabQueryKey}={ExploreTab}";
     public const string MapSearch = "map";
-    public const string CreateListing = "rooms/create";
+    // Use a single-segment route so MAUI Shell does not reject it as relative routing to the "rooms" ShellContent element.
+    public const string CreateListing = "post-listing";
     public const string MyListings = "rooms/my";
     public const string EditListing = "edit-listing";
     public const string ListingLocationPicker = "listing-location-picker";

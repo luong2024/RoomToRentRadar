@@ -89,6 +89,14 @@ public sealed class LandlordListingManagementService : ILandlordListingManagemen
                 multipartContent.Add(new StringContent(location.Longitude.ToString("R", CultureInfo.InvariantCulture)), "longitude");
             }
 
+            if (request.ExtendedPayload is { Fields.Count: > 0 } extended)
+            {
+                foreach (var entry in extended.Fields)
+                {
+                    multipartContent.Add(new StringContent(entry.Value), entry.Key);
+                }
+            }
+
             var retainedStandard = request.RetainedImageUrls
                 .Where(url => !string.IsNullOrWhiteSpace(url))
                 .Distinct(StringComparer.Ordinal)
@@ -185,7 +193,14 @@ public sealed class LandlordListingManagementService : ILandlordListingManagemen
         {
             return ListingManagementOperationResult.Failure(
                 "The selected coordinates are invalid. Open the map picker to choose a valid location.",
-                hasLocationError: true);
+                hasLocationError: true,
+                validationErrorFields: ex.Fields);
+        }
+        catch (ApiValidationException ex)
+        {
+            return ListingManagementOperationResult.Failure(
+                "Please review the listing fields and try again.",
+                validationErrorFields: ex.Fields);
         }
         catch (HttpRequestException ex) when (ex.StatusCode is { } status)
         {

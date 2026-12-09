@@ -33,7 +33,9 @@ public partial class CreateListingViewModel : ObservableObject, ISubmissionNavig
     public CreateListingViewModel(
         ICreateListingService createListingService,
         IMediaPickerService mediaPickerService,
-        IAuthenticationSessionService? sessionService = null)
+        IAuthenticationSessionService? sessionService = null,
+        IAdministrativeDivisionService? divisionService = null,
+        IAddressGeocodingService? geocodingService = null)
     {
         _createListingService = createListingService ?? throw new ArgumentNullException(nameof(createListingService));
         _mediaPickerService = mediaPickerService ?? throw new ArgumentNullException(nameof(mediaPickerService));
@@ -44,7 +46,29 @@ public partial class CreateListingViewModel : ObservableObject, ISubmissionNavig
         Photos.CollectionChanged += (_, _) => OnPhotosCollectionChanged();
         PanoramaPhotos = new ObservableCollection<ListingPhotoItem>();
         PanoramaPhotos.CollectionChanged += (_, _) => OnPropertyChanged(nameof(PanoramaPhotosCountText));
+
+        Extended = new ListingExtendedFormState(divisionService, geocodingService);
+        Extended.ComposedAddressChanged += composed =>
+        {
+            Address = composed;
+            AddressError = null;
+        };
+        Extended.AutoLocationResolved += coordinate =>
+        {
+            SetConfirmedLocation(coordinate, _sessionService?.SessionEpoch, saved: false);
+            HasLocationSubmissionError = false;
+            HasLocationResponseWarning = false;
+        };
+        Extended.CoordinatesInvalidated += () =>
+        {
+            if (_confirmedLocation is not null)
+            {
+                SetConfirmedLocation(null, _sessionService?.SessionEpoch, saved: false);
+            }
+        };
     }
+
+    public ListingExtendedFormState Extended { get; }
 
     public IReadOnlyList<RoomTypeOption> RoomTypeOptions { get; }
 
@@ -62,6 +86,8 @@ public partial class CreateListingViewModel : ObservableObject, ISubmissionNavig
     public Func<Task>? NavigationBackHandler { get; set; }
 
     public Func<string, string, bool, Task>? ResultPopupHandler { get; set; }
+
+    public Action? ScrollToValidationErrorHandler { get; set; }
 
     internal Func<GeoCoordinate?, Task<ListingLocationPickerResult>>? LocationPickerHandler { get; set; }
     internal Func<bool>? IsPageActiveHandler { get; set; }
@@ -284,9 +310,13 @@ public partial class CreateListingViewModel : ObservableObject, ISubmissionNavig
 
             HasLocationNavigationError = result.Outcome == ListingLocationPickerOutcome.Failed;
             if (result.Outcome == ListingLocationPickerOutcome.Confirmed &&
-                ListingLocation.IsValid(result.Location) && _confirmedLocation != result.Location)
+                ListingLocation.IsValid(result.Location))
             {
-                SetConfirmedLocation(result.Location, sessionEpoch, saved: false);
+                Extended.RegisterManualLocationSelected();
+                if (_confirmedLocation != result.Location)
+                {
+                    SetConfirmedLocation(result.Location, sessionEpoch, saved: false);
+                }
                 HasLocationSubmissionError = false;
                 HasLocationResponseWarning = false;
             }
@@ -473,8 +503,17 @@ public partial class CreateListingViewModel : ObservableObject, ISubmissionNavig
 
         if (!ValidateForm())
         {
+            var (earliestStep, firstError) = ResolveEarliestValidationError();
+            if (earliestStep.HasValue)
+            {
+                Extended.CurrentStep = earliestStep.Value;
+                ScrollToValidationErrorHandler?.Invoke();
+            }
+
             HasError = true;
-            ErrorMessage = "Please review and fix the highlighted fields before submitting.";
+            ErrorMessage = string.IsNullOrWhiteSpace(firstError)
+                ? "Please review and fix the highlighted fields before submitting."
+                : $"Please review and fix the highlighted fields before submitting. ({firstError})";
             await ShowGuardedResultPopupAsync(
                 "Check Listing Details",
                 ErrorMessage,
@@ -500,9 +539,10 @@ public partial class CreateListingViewModel : ObservableObject, ISubmissionNavig
             TryParseDeposit(DepositText, out var deposit);
             TryParseArea(AreaText, out var area);
 
+            var effectiveAddress = Extended.ComposedDisplayAddress ?? Address.Trim();
             var request = new CreateListingRequest(
                 Title: Title.Trim(),
-                Address: Address.Trim(),
+                Address: effectiveAddress,
                 MonthlyRentVnd: price,
                 DepositVnd: deposit,
                 AreaM2: area,
@@ -511,6 +551,7 @@ public partial class CreateListingViewModel : ObservableObject, ISubmissionNavig
                 Photos: Photos.ToList())
             {
                 Location = ConfirmedLocation,
+                ExtendedPayload = ListingExtendedRequestMapper.BuildCreatePayload(Extended),
                 PanoramaPhotos = PanoramaPhotos.ToList()
             };
 
@@ -533,9 +574,9 @@ public partial class CreateListingViewModel : ObservableObject, ISubmissionNavig
                 }
 
                 IsSuccess = true;
-                SuccessMessage = "Your rental listing has been submitted successfully and is pending approval.";
-                popupTitle = "Pending Approval";
-                popupMessage = "Your rental listing has been submitted successfully and is waiting for approval.";
+                SuccessMessage = "Your rental listing has been created successfully.";
+                popupTitle = "Success";
+                popupMessage = "Your rental listing has been created successfully.";
                 popupIsSuccess = true;
                 shouldNavigateToMain = true;
             }
@@ -543,9 +584,22 @@ public partial class CreateListingViewModel : ObservableObject, ISubmissionNavig
             {
                 HasError = true;
                 HasLocationSubmissionError = result.HasLocationError;
-                ErrorMessage = result.HasLocationError
+                ApplyApiValidationFields(result.ValidationErrorFields);
+
+                var (earliestStep, firstError) = ResolveEarliestValidationError();
+                if (earliestStep.HasValue)
+                {
+                    Extended.CurrentStep = earliestStep.Value;
+                    ScrollToValidationErrorHandler?.Invoke();
+                }
+
+                var baseError = result.HasLocationError
                     ? AppResources.GetString("ListingSubmit_InvalidForm")
                     : result.ErrorMessage ?? AppResources.GetString("ListingSubmit_Unconfirmed");
+                ErrorMessage = !result.HasLocationError && !string.IsNullOrWhiteSpace(firstError) &&
+                               !baseError.Contains(firstError, StringComparison.OrdinalIgnoreCase)
+                    ? $"{baseError} ({firstError})"
+                    : baseError;
                 popupTitle = "Submission Failed";
                 popupMessage = ErrorMessage;
                 popupIsSuccess = false;
@@ -763,15 +817,16 @@ public partial class CreateListingViewModel : ObservableObject, ISubmissionNavig
             AreaError = null;
         }
 
-        // 4. Address validation (<= 200 chars, BR-LST-01)
-        if (string.IsNullOrWhiteSpace(Address))
+        // 4. Address validation (validate the same effective address that will be submitted, <= 500 chars matching backend)
+        var effectiveAddress = Extended.ComposedDisplayAddress ?? Address.Trim();
+        if (string.IsNullOrWhiteSpace(effectiveAddress))
         {
             AddressError = "Please enter the room address.";
             isValid = false;
         }
-        else if (Address.Trim().Length > 200)
+        else if (effectiveAddress.Length > 500)
         {
-            AddressError = "Room address cannot exceed 200 characters.";
+            AddressError = "Room address cannot exceed 500 characters.";
             isValid = false;
         }
         else
@@ -882,7 +937,101 @@ public partial class CreateListingViewModel : ObservableObject, ISubmissionNavig
             DescriptionError = null;
         }
 
+        // 9. Extended fields validation (when supplied)
+        if (!Extended.ValidateExtendedFields(ConfirmedLocation))
+        {
+            isValid = false;
+        }
+
         return isValid;
+    }
+
+    private void ApplyApiValidationFields(IReadOnlyCollection<string>? fields)
+    {
+        if (fields is null || fields.Count == 0)
+        {
+            return;
+        }
+
+        Extended.ApplyApiValidationFields(fields);
+
+        foreach (var rawField in fields)
+        {
+            if (string.IsNullOrWhiteSpace(rawField))
+            {
+                continue;
+            }
+
+            var normalized = rawField.Trim().ToLowerInvariant();
+            var leaf = normalized.Contains('.')
+                ? normalized[(normalized.LastIndexOf('.') + 1)..]
+                : normalized;
+
+            switch (leaf)
+            {
+                case "title":
+                    TitleError = "Listing title was rejected by the server.";
+                    break;
+                case "roomtype":
+                    RoomTypeError = "Room type is invalid.";
+                    break;
+                case "area":
+                case "aream2":
+                    AreaError = "Room area is invalid.";
+                    break;
+                case "description":
+                    DescriptionError = "Description is invalid or too long.";
+                    break;
+                case "price":
+                case "monthlyrentvnd":
+                    PriceError = "Monthly rent is invalid.";
+                    break;
+                case "deposit":
+                case "depositvnd":
+                    DepositError = "Deposit amount is invalid.";
+                    break;
+                case "address":
+                    AddressError = "Display address is invalid.";
+                    break;
+                case "latitude":
+                case "longitude":
+                case "coordinates":
+                    HasLocationSubmissionError = true;
+                    break;
+                case "photos":
+                case "photourls":
+                case "coverphotoindex":
+                case "panoramaphotos":
+                    PhotosError = "Please check your room photos (at least 3 valid JPG/PNG images, max 10 MB each).";
+                    break;
+            }
+        }
+    }
+
+    internal (int? Step, string? FirstError) ResolveEarliestValidationError()
+    {
+        var (extStep, extError) = Extended.GetEarliestExtendedValidationError();
+
+        // Step 1: Basic Info
+        if (!string.IsNullOrWhiteSpace(TitleError)) return (1, TitleError);
+        if (!string.IsNullOrWhiteSpace(RoomTypeError)) return (1, RoomTypeError);
+        if (!string.IsNullOrWhiteSpace(AreaError)) return (1, AreaError);
+        if (extStep == 1) return (1, extError);
+        if (!string.IsNullOrWhiteSpace(DescriptionError)) return (1, DescriptionError);
+
+        // Step 2: Pricing & Location
+        if (!string.IsNullOrWhiteSpace(PriceError)) return (2, PriceError);
+        if (!string.IsNullOrWhiteSpace(DepositError)) return (2, DepositError);
+        if (extStep == 2) return (2, extError);
+        if (!string.IsNullOrWhiteSpace(AddressError)) return (2, AddressError);
+        if (HasLocationSubmissionError) return (2, AppResources.GetString("ListingSubmit_InvalidLocation"));
+
+        // Step 4: Contact, Rules & Photos
+        if (extStep == 4) return (4, extError);
+        if (!string.IsNullOrWhiteSpace(PhotosError)) return (4, PhotosError);
+        if (!string.IsNullOrWhiteSpace(PanoramaPhotosError)) return (4, PanoramaPhotosError);
+
+        return (extStep, extError);
     }
 
     public void ClearStatusMessages()
@@ -895,23 +1044,11 @@ public partial class CreateListingViewModel : ObservableObject, ISubmissionNavig
         HasLocationResponseWarning = false;
     }
 
-    private static bool TryParsePrice(string? input, out decimal result)
-    {
-        result = 0;
-        if (string.IsNullOrWhiteSpace(input)) return false;
+    private static bool TryParsePrice(string? input, out decimal result) =>
+        ListingExtendedFormValidator.TryParseWholeVndAmount(input, out result, allowSignedOrMultiComma: true);
 
-        var cleaned = input.Replace(".", string.Empty).Replace(",", string.Empty).Replace(" ", string.Empty).Trim();
-        return decimal.TryParse(cleaned, NumberStyles.Integer, CultureInfo.InvariantCulture, out result);
-    }
-
-    private static bool TryParseDeposit(string? input, out decimal result)
-    {
-        result = 0;
-        if (string.IsNullOrWhiteSpace(input)) return false;
-
-        var cleaned = input.Replace(".", string.Empty).Replace(",", string.Empty).Replace(" ", string.Empty).Trim();
-        return decimal.TryParse(cleaned, NumberStyles.Integer, CultureInfo.InvariantCulture, out result);
-    }
+    private static bool TryParseDeposit(string? input, out decimal result) =>
+        ListingExtendedFormValidator.TryParseWholeVndAmount(input, out result, allowSignedOrMultiComma: true);
 
     private static bool TryParseArea(string? input, out double result)
     {
