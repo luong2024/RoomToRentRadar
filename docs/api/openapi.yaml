@@ -65,7 +65,7 @@ paths:
     post:
       tags: [Auth]
       operationId: registerUser
-      summary: Register a Student or Landlord (US13 AC1, BR-AUTH-01..03, BR-AUTH-05)
+      summary: Register a Student or Landlord and send email verification OTP (US13 AC1, BR-AUTH-01..03, BR-AUTH-05, BR-AUTH-08, BR-AUTH-09)
       requestBody:
         required: true
         content:
@@ -73,14 +73,61 @@ paths:
             schema: { $ref: '#/components/schemas/RegisterUserRequest' }
       responses:
         '201':
-          description: Registered and signed in
+          description: Registered and OTP verification email sent (no JWT issued yet)
           content:
             application/json:
-              schema: { $ref: '#/components/schemas/AuthTokensDto' }
+              schema: { $ref: '#/components/schemas/RegisterResultDto' }
         '400': { $ref: '#/components/responses/BadRequest' }
         '403': { $ref: '#/components/responses/Forbidden' }
         '409': { $ref: '#/components/responses/Conflict' }
         '429': { $ref: '#/components/responses/TooManyRequests' }
+        '503':
+          description: SMTP email delivery failed (`EMAIL_DELIVERY_FAILED`)
+          content:
+            application/problem+json:
+              schema: { $ref: '#/components/schemas/ProblemDetails' }
+  /api/auth/verify-email:
+    post:
+      tags: [Auth]
+      operationId: verifyEmail
+      summary: Verify Local account email with 6-digit OTP and issue auth tokens (US13, BR-AUTH-09, T13.10)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/VerifyEmailRequest' }
+      responses:
+        '200':
+          description: Email verified and signed in
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/AuthTokensDto' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '429': { $ref: '#/components/responses/TooManyRequests' }
+  /api/auth/resend-verification:
+    post:
+      tags: [Auth]
+      operationId: resendEmailVerification
+      summary: Resend 6-digit email verification OTP with 60 s cooldown (US13, BR-AUTH-09, T13.10)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/ResendEmailVerificationRequest' }
+      responses:
+        '200':
+          description: Verification OTP resent (or accepted without disclosing account existence)
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ResendVerificationResultDto' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '429': { $ref: '#/components/responses/TooManyRequests' }
+        '503':
+          description: SMTP email delivery failed (`EMAIL_DELIVERY_FAILED`)
+          content:
+            application/problem+json:
+              schema: { $ref: '#/components/schemas/ProblemDetails' }
   /api/auth/login:
     post:
       tags: [Auth]
@@ -1586,7 +1633,7 @@ components:
         errorCode:
           type: string
           description: Stable machine code mapped to localized text by the client (en-US / vi-VN, US15, ui-ux-spec §6)
-          examples: [VALIDATION_FAILED, INVALID_SORT_OPTION, INVALID_PRICE_RANGE, INVALID_AREA_RANGE, INVALID_DISTANCE_RANGE, CAMPUS_NOT_FOUND, DUPLICATE_ROOM, INVALID_CREDENTIALS, INVALID_TOKEN, ACCOUNT_LOCKED, FORBIDDEN_ROLE, LANDLORD_NOT_APPROVED, EMAIL_TAKEN, ROOM_NOT_FOUND, LISTING_NOT_AVAILABLE, INVALID_STATE_TRANSITION, ALREADY_REPORTED, LIMIT_EXCEEDED, CONCURRENCY_CONFLICT, ETAG_MISMATCH, IF_MATCH_REQUIRED, FILE_TOO_LARGE, UNSUPPORTED_MEDIA_TYPE, RATE_LIMITED, NOT_FOUND, FORBIDDEN, UNAUTHORIZED, INTERNAL_ERROR]
+          examples: [VALIDATION_FAILED, INVALID_SORT_OPTION, INVALID_PRICE_RANGE, INVALID_AREA_RANGE, INVALID_DISTANCE_RANGE, CAMPUS_NOT_FOUND, DUPLICATE_ROOM, INVALID_CREDENTIALS, INVALID_TOKEN, ACCOUNT_LOCKED, EMAIL_NOT_VERIFIED, INVALID_VERIFICATION_CODE, VERIFICATION_CODE_EXPIRED, VERIFICATION_TOO_MANY_ATTEMPTS, VERIFICATION_COOLDOWN, EMAIL_DELIVERY_FAILED, FORBIDDEN_ROLE, LANDLORD_NOT_APPROVED, EMAIL_TAKEN, ROOM_NOT_FOUND, LISTING_NOT_AVAILABLE, INVALID_STATE_TRANSITION, ALREADY_REPORTED, LIMIT_EXCEEDED, CONCURRENCY_CONFLICT, ETAG_MISMATCH, IF_MATCH_REQUIRED, FILE_TOO_LARGE, UNSUPPORTED_MEDIA_TYPE, RATE_LIMITED, NOT_FOUND, FORBIDDEN, UNAUTHORIZED, INTERNAL_ERROR]
         errors:
           type: object
           description: Field-level validation messages. Keys are camelCase JSON field paths (for example minRentVnd or address.street).
@@ -1658,6 +1705,32 @@ components:
       properties:
         email: { type: string, format: email }
         password: { type: string }
+    VerifyEmailRequest:
+      type: object
+      required: [email, code]
+      properties:
+        email: { type: string, format: email, maxLength: 254 }
+        code: { type: string, pattern: '^[0-9]{6}$', description: '6-digit email verification OTP (BR-AUTH-09)' }
+    ResendEmailVerificationRequest:
+      type: object
+      required: [email]
+      properties:
+        email: { type: string, format: email, maxLength: 254 }
+    RegisterResultDto:
+      type: object
+      required: [email, requiresEmailVerification, expiresInSeconds, resendCooldownSeconds]
+      properties:
+        email: { type: string, format: email }
+        requiresEmailVerification: { type: boolean }
+        expiresInSeconds: { type: integer }
+        resendCooldownSeconds: { type: integer }
+    ResendVerificationResultDto:
+      type: object
+      required: [email, expiresInSeconds, resendCooldownSeconds]
+      properties:
+        email: { type: string, format: email }
+        expiresInSeconds: { type: integer }
+        resendCooldownSeconds: { type: integer }
     GoogleLoginRequest:
       type: object
       required: [idToken]
@@ -1722,6 +1795,7 @@ components:
         preferredLanguage: { $ref: '#/components/schemas/AppLanguage', description: 'UI language en or vi; defaults to en (US15, BR-I18N-02)' }
         termsAcceptedAtUtc: { type: [string, 'null'], format: date-time, description: 'UTC timestamp when the user accepted Terms & Privacy (BR-AUTH-08); null for legacy/seeded users' }
         termsVersion: { type: [string, 'null'], description: 'Version of Terms & Privacy accepted by the user (BR-AUTH-08); null for legacy/seeded users' }
+        isEmailVerified: { type: boolean, default: true, description: 'True when email address is verified (BR-AUTH-09); separate from landlord isVerified' }
     AuthTokensDto:
       type: object
       required: [accessToken, refreshToken, accessTokenExpiresAtUtc, refreshTokenExpiresAtUtc, user]

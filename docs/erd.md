@@ -148,10 +148,27 @@ erDiagram
 | **IsLockedByAdmin** | INTEGER | NN, default 0 | 1 when manually locked by an Admin; separate from `LockoutEndUtc` auto-lockout (BR-ADM-02, migration 0013) |
 | **AdminLockReason** | TEXT | | nullable, ≤ 500 chars; required when `IsLockedByAdmin = 1` (BR-ADM-02, migration 0013) |
 | **AdminLockedAtUtc** | TEXT | | nullable ISO-8601 UTC set when locked by Admin (BR-ADM-02, migration 0013) |
+| **IsEmailVerified** | INTEGER | NN, default 1 | 1 when email is verified (BR-AUTH-09, migration 0015); Local signups start at 0, Google/seeded/existing users default to 1. Separate from `IsVerified` (landlord approval). |
+| **EmailVerifiedAtUtc** | TEXT | | nullable ISO-8601 UTC set when email OTP verification completes (BR-AUTH-09, migration 0015) |
 | **Version** | INTEGER | NN, default 1 | **new** — replaces the unused `ConcurrencyToken` gap in SQLite (GUARDRAILS 1.5.2) |
 
 ### 4.3 `UserRefreshTokens` *(exists, unchanged)*
 `TokenHash TEXT PK`, `UserId TEXT FK→Users ON DELETE CASCADE NN`, `JwtId TEXT NN`, `CreatedAtUtc`, `ExpiresAtUtc`, `RevokedAtUtc`, `ReplacedByTokenHash`. IX `UserId`.
+
+### 4.3a `EmailVerificationCodes` *(migration 0015, T13.10 — BR-AUTH-09)*
+| Column | Type | Constraints | Notes |
+|---|---|---|---|
+| Id | TEXT | PK | GUID (`N`) |
+| UserId | TEXT | FK→Users.Id ON DELETE CASCADE, NN | owner user |
+| CodeHash | TEXT | NN | SHA-256 hex hash of 6-digit OTP (plain OTP never stored) |
+| AttemptCount | INTEGER | NN, default 0 | incremented on wrong OTP; revoked at 5 |
+| CreatedAtUtc | TEXT | NN | ISO-8601 UTC; used for 60 s resend cooldown |
+| ExpiresAtUtc | TEXT | NN | ISO-8601 UTC (`CreatedAtUtc + 10 min`) |
+| UsedAtUtc | TEXT | | nullable ISO-8601 UTC when consumed |
+| RevokedAtUtc | TEXT | | nullable ISO-8601 UTC when superseded or locked out |
+| Version | INTEGER | NN, default 1 | optimistic concurrency (GUARDRAILS 1.5.2) |
+
+Indexes: `IX_EmailVerificationCodes_UserId_CreatedAtUtc (UserId, CreatedAtUtc DESC)`, `IX_EmailVerificationCodes_ExpiresAtUtc (ExpiresAtUtc)`.
 
 ### 4.4 `Rooms`
 | Column | Type | Constraints | Notes / rule |
@@ -444,6 +461,7 @@ Preferences (`Preferences` API, not SQLite): `SelectedCampusId` (guest), `AppLan
 | 0012 | `0012_users_terms_acceptance.sql` | `Users.TermsAcceptedAtUtc`, `Users.TermsVersion` | T13.7 | — |
 | 0013 | `0013_admin_user_management.sql` | `Users.LandlordVerificationStatus`, `LandlordRejectionReason`, `IsLockedByAdmin`, `AdminLockReason`, `AdminLockedAtUtc` + `IX_Users_LandlordVerificationStatus` | T19.1 | — |
 | 0014 | `0014_listing_reports.sql` | `ListingReports` | T12.1 | Thien |
+| 0015 | `0015_email_verification.sql` | `Users.IsEmailVerified`, `Users.EmailVerifiedAtUtc`, `EmailVerificationCodes` + indexes | T13.10 | — |
 
 Rules:
 

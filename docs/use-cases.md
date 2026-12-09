@@ -182,14 +182,21 @@ Each UC: **Actor · Story/AC · Preconditions · Main flow · Alternatives (A) �
 
 #### UC-20 Register
 - **Actor:** Guest · **Story:** US13 AC1, AC4
-- **Main:** SCR-AUTH-02: choose role *Student* / *Landlord* → email, password, full name, (phone required for landlord), (student code optional), review/accept Terms & Privacy (SCR-AUTH-03, `acceptedTerms = true`, `termsVersion = "1.0"`) → `registerUser` → tokens → home. Landlord sees banner "Your account is awaiting verification".
-- **E1:** duplicate email `409`. **E2:** weak password / invalid phone `400` (message from server shown inline). **E3:** `Admin` role → `403`. **E4:** Terms not accepted or unsupported `termsVersion` → `400 VALIDATION_FAILED` (blocked client-side inline under checkbox and enforced server-side).
-- **Rules:** BR-AUTH-01..03, -05, -08.
+- **Main:** SCR-AUTH-02: choose role *Student* / *Landlord* → email, password, full name, (phone required for landlord), (student code optional), review/accept Terms & Privacy (SCR-AUTH-03, `acceptedTerms = true`, `termsVersion = "1.0"`) → `registerUser` → server creates unverified Local user, sends 6-digit OTP via SMTP, returns `201 RegisterResultDto` (no JWT yet) → app opens SCR-AUTH-04 (*Verify Email*).
+- **E1:** duplicate email `409 EMAIL_TAKEN`. **E2:** weak password / invalid phone `400` (message from server shown inline). **E3:** `Admin` role → `403 FORBIDDEN_ROLE`. **E4:** Terms not accepted or unsupported `termsVersion` → `400 VALIDATION_FAILED`. **E5:** SMTP delivery failure → `503 EMAIL_DELIVERY_FAILED` (no orphaned user left behind).
+- **Rules:** BR-AUTH-01..03, -05, -08, -09.
+
+#### UC-20a Verify email (OTP) & resend code
+- **Actor:** Newly registered Local user · **Story:** US13 AC1, AC4 (T13.10, T13.11)
+- **Main:** SCR-AUTH-04 shows target email, 6-digit OTP input, *Verify* button, and *Resend code* button with 60 s countdown → user enters 6-digit OTP → `verifyEmail` → marks `IsEmailVerified = true` + consumes OTP → returns `200 AuthTokensDto` → app saves session and enters home.
+- **A1 (Resend):** after 60 s cooldown, user taps *Resend code* → `resendEmailVerification` → revokes prior OTP, sends new 6-digit OTP via SMTP, restarts 60 s countdown.
+- **E1:** invalid OTP → `400 INVALID_VERIFICATION_CODE`. **E2:** expired OTP (> 10 min) → `400 VERIFICATION_CODE_EXPIRED`. **E3:** 5 wrong attempts → `400 VERIFICATION_TOO_MANY_ATTEMPTS` (code revoked; must resend). **E4:** resend before 60 s → `429 VERIFICATION_COOLDOWN`. **E5:** SMTP failure → `503 EMAIL_DELIVERY_FAILED` (cooldown not consumed).
+- **Rules:** BR-AUTH-06, BR-AUTH-09.
 
 #### UC-21 Sign in with email/password
 - **Main:** `loginUser` → tokens stored (refresh in SecureStorage) → resume pending action (favourite, contact…).
-- **E1:** wrong credentials `401` "Invalid email or password.". **E2:** locked `403` "Account locked until HH:mm".
-- **Rules:** BR-AUTH-05, -06.
+- **E1:** wrong credentials `401 INVALID_CREDENTIALS`. **E2:** locked `403 ACCOUNT_LOCKED` "Account locked until HH:mm". **E3:** Local account with unverified email → `403 EMAIL_NOT_VERIFIED` → app navigates to SCR-AUTH-04 to complete OTP verification.
+- **Rules:** BR-AUTH-05, -06, -09.
 
 #### UC-22 Sign in with Google
 - **Main:** *Continue with Google* → system browser (`WebAuthenticator` + PKCE S256) → Google `id_token` → `loginWithGoogle`. Existing `Student`/`Landlord` → tokens issued → home.
@@ -278,7 +285,7 @@ Each UC: **Actor · Story/AC · Preconditions · Main flow · Alternatives (A) �
 | US10 | UC-13, UC-14 | SCR-CMP-01 | `compareRooms` |
 | US11 | UC-03, UC-16, UC-34 | SCR-ROOM-01, SCR-LL-03 | `getRoomDetail`, `updateHouseRules`, `listHouseRulesVersions` |
 | US12 | UC-15, UC-42 | SCR-ROOM-04, SCR-ADM-03 | `reportRoom`, `listReports`, `resolveReport` |
-| US13 | UC-20…UC-24, UC-40, UC-44 | SCR-AUTH-01, SCR-AUTH-02, SCR-AUTH-03, SCR-ACC-01, SCR-ADM-01 | `registerUser`, `loginUser`, `loginWithGoogle`, `refreshToken`, `revokeToken`, `getCurrentUser`, `updateMyProfile`, `listPendingLandlords`, `approveLandlord`, `getAuditLogs` |
+| US13 | UC-20, UC-20a, UC-21…UC-24, UC-40, UC-44 | SCR-AUTH-01, SCR-AUTH-02, SCR-AUTH-03, SCR-AUTH-04, SCR-ACC-01, SCR-ADM-01 | `registerUser`, `verifyEmail`, `resendEmailVerification`, `loginUser`, `loginWithGoogle`, `refreshToken`, `revokeToken`, `getCurrentUser`, `updateMyProfile`, `listPendingLandlords`, `approveLandlord`, `getAuditLogs` |
 | — (ops) | — | — | `getHealth` |
 | US14 | UC-17 | SCR-CHAT-01, SCR-CHAT-02 | `startConversation`, `listMyConversations`, `getConversation`, `getConversationMessages`, `sendMessage`, `markConversationRead`, hub `/hubs/chat` |
 | US15 | UC-25 | SCR-ACC-01, SCR-ACC-03 | `updateMyProfile`, `getCurrentUser` |
