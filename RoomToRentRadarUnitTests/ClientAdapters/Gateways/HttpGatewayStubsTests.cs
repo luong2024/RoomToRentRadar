@@ -13,6 +13,7 @@ using RoomToRentRadar.Ports.Contracts.Requests.Listings;
 using RoomToRentRadar.Ports.Contracts.Requests.Notifications;
 using RoomToRentRadar.Ports.Contracts.Requests.Profile;
 using RoomToRentRadar.Ports.Contracts.Requests.Reports;
+using RoomToRentRadar.Ports.Contracts.Requests.Reviews;
 using RoomToRentRadar.Ports.Contracts.Requests.Rooms;
 using RoomToRentRadar.Ports.Contracts.Requests.SavedSearches;
 using RoomToRentRadar.Ports.Contracts.Responses.Admin;
@@ -24,6 +25,7 @@ using RoomToRentRadar.Ports.Contracts.Responses.Listings;
 using RoomToRentRadar.Ports.Contracts.Responses.Notifications;
 using RoomToRentRadar.Ports.Contracts.Responses.Photos;
 using RoomToRentRadar.Ports.Contracts.Responses.Reports;
+using RoomToRentRadar.Ports.Contracts.Responses.Reviews;
 using RoomToRentRadar.Ports.Contracts.Responses.Rooms;
 using RoomToRentRadar.Ports.Contracts.Responses.SavedSearches;
 
@@ -62,7 +64,8 @@ public class HttpGatewayStubsTests
         "markListingRented", "markListingAvailable", "unpublishListing", "republishListing", "resubmitListing",
         "updateHouseRules", "listHouseRulesVersions",
         "startConversation", "listMyConversations", "getConversation", "getConversationMessages", "sendMessage", "markConversationRead",
-        "listPendingLandlords", "approveLandlordAdmin", "rejectLandlord", "listAdminUsers", "getAdminUser", "lockUser", "unlockUser"
+        "listPendingLandlords", "approveLandlordAdmin", "rejectLandlord", "listAdminUsers", "getAdminUser", "lockUser", "unlockUser",
+        "listRoomReviews", "createRoomReview", "updateRoomReview", "deleteRoomReview"
     ];
 
     private static IEnumerable<TestCaseData> StubCases() =>
@@ -100,7 +103,7 @@ public class HttpGatewayStubsTests
     public async Task RealOperations_CompleteHttpRoundTrip()
     {
         var stubMethods = GatewayMethods.Where(m => !RealOperationIds.Contains(OperationId(m))).ToArray();
-        Assert.That(GatewayMethods, Has.Length.EqualTo(57));
+        Assert.That(GatewayMethods, Has.Length.EqualTo(61));
         Assert.That(stubMethods, Has.Length.EqualTo(1));
         foreach (var method in stubMethods)
         {
@@ -136,6 +139,20 @@ public class HttpGatewayStubsTests
             "/api/me/notifications/read" => new HttpResponseMessage(HttpStatusCode.NoContent),
             "/api/rooms/room-1/reports" => Json(new ReportCreatedDto(
                 "rpt-1", ReportStatus.Open, new DateTime(2026, 11, 30, 8, 0, 0, DateTimeKind.Utc)), HttpStatusCode.Created),
+            "/api/rooms/room-1/reviews" when request.Method == HttpMethod.Get => Json(new RoomReviewsPageDto(
+                new RoomRatingSummaryDto(null, 0, new StarBreakdownDto(0, 0, 0, 0, 0), RatingTier.Unrated),
+                new PagedResult<RoomReviewDto>([], 0, 1, 10))),
+            "/api/rooms/room-1/reviews" => Json(new RoomReviewDto(
+                "rev-1", "room-1", "u-1", "Student", 5, "Great",
+                new DateTime(2026, 12, 8, 8, 0, 0, DateTimeKind.Utc),
+                new DateTime(2026, 12, 8, 8, 0, 0, DateTimeKind.Utc),
+                "1"), HttpStatusCode.Created),
+            "/api/rooms/room-1/reviews/rev-1" when request.Method == HttpMethod.Put => Json(new RoomReviewDto(
+                "rev-1", "room-1", "u-1", "Student", 4, "Updated",
+                new DateTime(2026, 12, 8, 8, 0, 0, DateTimeKind.Utc),
+                new DateTime(2026, 12, 8, 9, 0, 0, DateTimeKind.Utc),
+                "2")),
+            "/api/rooms/room-1/reviews/rev-1" => new HttpResponseMessage(HttpStatusCode.NoContent),
             "/api/admin/reports" => Json(new PagedResult<ReportDto>([], 0, 1, 20)),
             "/api/admin/reports/rpt-1/resolve" => Json(new ReportDto(
                 "rpt-1", "room-1", "Room", ListingStatus.Suspended, "u-1", "Reporter",
@@ -238,6 +255,15 @@ public class HttpGatewayStubsTests
         var convMsgs = await chatGateway.GetConversationMessagesAsync("conv-1");
         var sentMsg = await chatGateway.SendMessageAsync("conv-1", new SendMessageRequest(Guid.NewGuid().ToString("D"), "Hello"));
         await chatGateway.MarkConversationReadAsync("conv-1");
+        var reviewGateway = new HttpRoomReviewGateway(client);
+        var reviewsPage = await reviewGateway.ListReviewsAsync("room-1");
+        var createdReview = await reviewGateway.CreateReviewAsync("room-1", new CreateRoomReviewRequest(5, "Great"));
+        var updatedReview = await reviewGateway.UpdateReviewAsync("room-1", "rev-1", "1", new UpdateRoomReviewRequest(4, "Updated"));
+        await reviewGateway.DeleteReviewAsync("room-1", "rev-1");
+
+        Assert.That(reviewsPage.Summary.TotalReviews, Is.EqualTo(0));
+        Assert.That(createdReview.Id, Is.EqualTo("rev-1"));
+        Assert.That(updatedReview.ConcurrencyToken, Is.EqualTo("2"));
 
         Assert.That(page.TotalCount, Is.EqualTo(0));
         Assert.That(area.TotalCount, Is.EqualTo(0));

@@ -75,7 +75,7 @@ public class GatewayRegistrationTests
         services.AddClientAdapters(new ApiOptions());
         using var provider = services.BuildServiceProvider();
 
-        Assert.That(FeatureGatewayInterfaces, Has.Length.EqualTo(11));
+        Assert.That(FeatureGatewayInterfaces, Has.Length.EqualTo(12));
         foreach (var gatewayInterface in FeatureGatewayInterfaces)
         {
             Assert.That(provider.GetRequiredService(gatewayInterface), Is.InstanceOf(HttpTypeFor(gatewayInterface)), gatewayInterface.Name);

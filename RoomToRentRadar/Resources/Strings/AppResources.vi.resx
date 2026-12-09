@@ -140,11 +140,26 @@
   <data name="Account_Footer_Copyright" xml:space="preserve">
     <value>RoomToRentRadar 1.0 · Nhóm 2, ICTU</value>
   </data>
-  <data name="Account_Language_PromptTitle" xml:space="preserve">
-    <value>Chọn ngôn ngữ / Select Language</value>
+  <data name="Language_Sheet_Title" xml:space="preserve">
+    <value>Language / Ngôn ngữ</value>
   </data>
-  <data name="Account_Language_PromptCancel" xml:space="preserve">
-    <value>Hủy</value>
+  <data name="Language_Sheet_Subtitle" xml:space="preserve">
+    <value>Áp dụng ngay cho mọi màn hình. Mô tả phòng và tin nhắn giữ nguyên như người viết.</value>
+  </data>
+  <data name="Language_Option_English" xml:space="preserve">
+    <value>English</value>
+  </data>
+  <data name="Language_Option_Vietnamese" xml:space="preserve">
+    <value>Tiếng Việt</value>
+  </data>
+  <data name="Language_Option_Selected_A11y" xml:space="preserve">
+    <value>{0}, đang chọn</value>
+  </data>
+  <data name="Language_Option_NotSelected_A11y" xml:space="preserve">
+    <value>{0}, chưa chọn</value>
+  </data>
+  <data name="Language_Sheet_Close_A11y" xml:space="preserve">
+    <value>Đóng bảng chọn ngôn ngữ</value>
   </data>
 
   <!-- Role Badges -->
@@ -3378,5 +3393,119 @@
   </data>
   <data name="AdminUser_AuthProvider_Google" xml:space="preserve">
     <value>Google</value>
+  </data>
+  <data name="Card_RatingAccessibility" xml:space="preserve">
+    <value>{0} trên 5 sao từ {1} đánh giá</value>
+  </data>
+  <data name="RoomDetail_Reviews_Title" xml:space="preserve">
+    <value>Đánh giá &amp; nhận xét</value>
+  </data>
+  <data name="RoomDetail_Reviews_Count" xml:space="preserve">
+    <value>{0} đánh giá</value>
+  </data>
+  <data name="RoomDetail_Reviews_SingleCount" xml:space="preserve">
+    <value>1 đánh giá</value>
+  </data>
+  <data name="RoomDetail_Reviews_NoReviewsTitle" xml:space="preserve">
+    <value>Chưa có đánh giá nào</value>
+  </data>
+  <data name="RoomDetail_Reviews_NoReviewsSubtitle" xml:space="preserve">
+    <value>Hãy là sinh viên đầu tiên chia sẻ trải nghiệm về phòng trọ này.</value>
+  </data>
+  <data name="RoomDetail_Reviews_WriteButton" xml:space="preserve">
+    <value>Viết đánh giá</value>
+  </data>
+  <data name="RoomDetail_Reviews_SignInToReview" xml:space="preserve">
+    <value>Đăng nhập để viết đánh giá</value>
+  </data>
+  <data name="RoomDetail_Reviews_LoadMore" xml:space="preserve">
+    <value>Xem thêm đánh giá</value>
+  </data>
+  <data name="RoomDetail_Reviews_YourReviewBadge" xml:space="preserve">
+    <value>Đánh giá của bạn</value>
+  </data>
+  <data name="RoomDetail_Reviews_EditButton" xml:space="preserve">
+    <value>Sửa</value>
+  </data>
+  <data name="RoomDetail_Reviews_DeleteButton" xml:space="preserve">
+    <value>Xoá</value>
+  </data>
+  <data name="RoomDetail_Reviews_EditorTitleNew" xml:space="preserve">
+    <value>Đánh giá phòng trọ</value>
+  </data>
+  <data name="RoomDetail_Reviews_EditorTitleEdit" xml:space="preserve">
+    <value>Chỉnh sửa đánh giá</value>
+  </data>
+  <data name="RoomDetail_Reviews_SelectStarsLabel" xml:space="preserve">
+    <value>Chọn số sao (1–5 sao)</value>
+  </data>
+  <data name="RoomDetail_Reviews_CommentLabel" xml:space="preserve">
+    <value>Nhận xét (không bắt buộc)</value>
+  </data>
+  <data name="RoomDetail_Reviews_CommentPlaceholder" xml:space="preserve">
+    <value>Chia sẻ về độ sạch sẽ, chủ nhà, độ ồn hoặc chi phí điện nước...</value>
+  </data>
+  <data name="RoomDetail_Reviews_CharCounter" xml:space="preserve">
+    <value>{0}/500</value>
+  </data>
+  <data name="RoomDetail_Reviews_SubmitButton" xml:space="preserve">
+    <value>Gửi đánh giá</value>
+  </data>
+  <data name="RoomDetail_Reviews_UpdateButton" xml:space="preserve">
+    <value>Lưu thay đổi</value>
+  </data>
+  <data name="RoomDetail_Reviews_CancelButton" xml:space="preserve">
+    <value>Huỷ</value>
+  </data>
+  <data name="RoomDetail_Reviews_DeleteConfirmTitle" xml:space="preserve">
+    <value>Xoá đánh giá?</value>
+  </data>
+  <data name="RoomDetail_Reviews_DeleteConfirmMessage" xml:space="preserve">
+    <value>Đánh giá và nhận xét của bạn sẽ bị xoá vĩnh viễn.</value>
+  </data>
+  <data name="RoomDetail_Reviews_ValidationRating" xml:space="preserve">
+    <value>Vui lòng chọn từ 1 đến 5 sao.</value>
+  </data>
+  <data name="RoomDetail_Reviews_ValidationCommentLength" xml:space="preserve">
+    <value>Nội dung nhận xét tối đa 500 ký tự.</value>
+  </data>
+  <data name="RoomDetail_Reviews_ErrorSelfRating" xml:space="preserve">
+    <value>Chủ nhà không thể tự đánh giá phòng của mình.</value>
+  </data>
+  <data name="RoomDetail_Reviews_ErrorDuplicate" xml:space="preserve">
+    <value>Bạn đã đánh giá phòng này rồi. Hãy chỉnh sửa đánh giá hiện có.</value>
+  </data>
+  <data name="RoomDetail_Reviews_ErrorConflict" xml:space="preserve">
+    <value>Đánh giá đã thay đổi ở nơi khác. Đã tải lại phiên bản mới nhất.</value>
+  </data>
+  <data name="RoomDetail_Reviews_ErrorUnauthorized" xml:space="preserve">
+    <value>Vui lòng đăng nhập bằng tài khoản sinh viên để đánh giá.</value>
+  </data>
+  <data name="RoomDetail_Reviews_ErrorNetwork" xml:space="preserve">
+    <value>Không có kết nối mạng. Vui lòng thử lại khi trực tuyến.</value>
+  </data>
+  <data name="RoomDetail_Reviews_ErrorGeneric" xml:space="preserve">
+    <value>Không thể xử lý đánh giá lúc này. Vui lòng thử lại.</value>
+  </data>
+  <data name="RoomDetail_Reviews_LoadError" xml:space="preserve">
+    <value>Không thể tải danh sách đánh giá lúc này.</value>
+  </data>
+  <data name="RoomDetail_Reviews_Retry" xml:space="preserve">
+    <value>Thử lại</value>
+  </data>
+  <data name="RoomDetail_Reviews_SelectStar1" xml:space="preserve">
+    <value>Chọn 1 sao</value>
+  </data>
+  <data name="RoomDetail_Reviews_SelectStar2" xml:space="preserve">
+    <value>Chọn 2 sao</value>
+  </data>
+  <data name="RoomDetail_Reviews_SelectStar3" xml:space="preserve">
+    <value>Chọn 3 sao</value>
+  </data>
+  <data name="RoomDetail_Reviews_SelectStar4" xml:space="preserve">
+    <value>Chọn 4 sao</value>
+  </data>
+  <data name="RoomDetail_Reviews_SelectStar5" xml:space="preserve">
+    <value>Chọn 5 sao</value>
   </data>
 </root>

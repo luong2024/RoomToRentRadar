@@ -468,7 +468,7 @@ Separate file `roomtorentradar-cache.db3` in `FileSystem.AppDataDirectory`; sche
 | `CachedConversations` / `CachedMessages` | `Id` | last 50 messages per conversation | 30 days |
 | `ListingDrafts` | `DraftId` | landlord wizard draft JSON (UC-30 A1) | 30 days |
 
-Preferences (`Preferences` API, not SQLite): `SelectedCampusId` (guest), `AppLanguage` (`en`/`vi`, BR-I18N-02), `SeenHouseRules:<roomId>`, `InstallationId`.
+Preferences (`Preferences` API, not SQLite): `SelectedCampusId` (guest), `AppLanguage` (`en`/`vi`, BR-I18N-02), `AppLanguageExplicit` (`1` when explicitly chosen), `AppLanguagePendingUpload` (`1` while awaiting profile sync), `SeenHouseRules:<roomId>`, `InstallationId`.
 
 ## 6. Delta vs current code (develop2 @ 8524ad8)
 

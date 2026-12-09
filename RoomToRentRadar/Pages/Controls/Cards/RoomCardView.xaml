@@ -35,6 +35,33 @@
                     </Image.Source>
                 </Image>
 
+                <!-- Average rating badge (US16 AC2), bottom-left of cover image -->
+                <Border Grid.Row="0"
+                        IsVisible="{Binding Room.HasRating}"
+                        Margin="12,0,0,12"
+                        Padding="8,4,9,4"
+                        HorizontalOptions="Start"
+                        VerticalOptions="End"
+                        StrokeThickness="0"
+                        StrokeShape="RoundRectangle 999"
+                        BackgroundColor="{AppThemeBinding Light={StaticResource SurfaceCardLight}, Dark={StaticResource SurfaceCardDark}}">
+                    <HorizontalStackLayout Spacing="4"
+                                           VerticalOptions="Center">
+                        <Label Text="{x:Static fonts:FluentUI.star_12_regular}"
+                               FontFamily="{x:Static fonts:FluentUI.FontFamily}"
+                               FontSize="12"
+                               VerticalOptions="Center"
+                               AutomationProperties.IsInAccessibleTree="False"
+                               TextColor="{AppThemeBinding Light={StaticResource StatusWarningLight}, Dark={StaticResource StatusWarningDark}}" />
+                        <Label Text="{Binding Room.RatingBadgeText}"
+                               FontFamily="{StaticResource FontFamilySemibold}"
+                               FontSize="{StaticResource FontSizeCaption}"
+                               FontAttributes="Bold"
+                               VerticalOptions="Center"
+                               TextColor="{AppThemeBinding Light={StaticResource TextPrimaryLight}, Dark={StaticResource TextPrimaryDark}}" />
+                    </HorizontalStackLayout>
+                </Border>
+
                 <VerticalStackLayout Grid.Row="1"
                                      Padding="16,12,16,14"
                                      Spacing="4"

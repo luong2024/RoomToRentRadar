@@ -25,6 +25,8 @@ public sealed record RoomCardDisplayModel
     public IReadOnlyList<string> Amenities { get; init; } = [];
     public RoomType? RoomType { get; init; }
     public Furnishing? Furnishing { get; init; }
+    public double? AverageRating { get; init; }
+    public int TotalReviews { get; init; }
 
     /// <summary>Short name of the campus <see cref="DistanceMeters"/> is measured from (BR-SRCH-03).</summary>
     public string CampusName { get; init; } = "ICTU";
@@ -96,11 +98,28 @@ public sealed record RoomCardDisplayModel
 
     public string SaveDescription => Format("Card_SaveDescription", Title);
 
+    public bool HasRating => TotalReviews > 0 && AverageRating is { } avg && double.IsFinite(avg) && avg > 0;
+
+    public string RatingBadgeText => HasRating
+        ? $"{AverageRating!.Value.ToString("0.0", Culture)} ({TotalReviews.ToString(Culture)})"
+        : string.Empty;
+
+    public string RatingAccessibilityText => HasRating
+        ? string.Format(Culture, AppResources.GetString("Card_RatingAccessibility"), AverageRating!.Value.ToString("0.0", Culture), TotalReviews)
+        : string.Empty;
+
     /// <summary>One screen-reader sentence for the whole card.</summary>
     public string AccessibilityText => string.Join(
         ", ",
-        new[] { Title, PriceText, MetaText, DistanceText, IsVerified ? VerifiedText : null }
-            .Where(part => !string.IsNullOrEmpty(part)));
+        new[]
+        {
+            Title,
+            PriceText,
+            MetaText,
+            DistanceText,
+            HasRating ? RatingAccessibilityText : null,
+            IsVerified ? VerifiedText : null
+        }.Where(part => !string.IsNullOrEmpty(part)));
 
     private static CultureInfo Culture => AppResources.Culture ?? CultureInfo.CurrentCulture;
 

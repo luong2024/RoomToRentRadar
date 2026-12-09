@@ -53,6 +53,7 @@ public class GatewayOperationMapTests
     private static readonly (string InterfaceName, int MethodCount)[] ExpectedMethodCounts =
     [
         ("IRoomGateway", 6),
+        ("IRoomReviewGateway", 4),
         ("ICampusGateway", 1),
         ("IDirectionsGateway", 1),
         ("IFavouriteGateway", 3),
@@ -163,10 +164,10 @@ public class GatewayOperationMapTests
     {
         Assert.Multiple(() =>
         {
-            Assert.That(GatewayInterfaces, Has.Length.EqualTo(11),
-                "T00.14 defines 10 feature gateways plus IDirectionsGateway (T05.4).");
-            Assert.That(GatewayMethods, Has.Length.EqualTo(57),
-                "57 openapi operations belong to the feature gateways (including 6 US19 admin operations wired in T19.2).");
+            Assert.That(GatewayInterfaces, Has.Length.EqualTo(12),
+                "T00.14 defines 10 feature gateways plus IDirectionsGateway (T05.4) and IRoomReviewGateway (T16.2).");
+            Assert.That(GatewayMethods, Has.Length.EqualTo(61),
+                "61 openapi operations belong to the feature gateways (including 6 US19 admin operations wired in T19.2 and 4 US16 review operations wired in T16.2).");
             foreach (var (interfaceName, methodCount) in ExpectedMethodCounts)
             {
                 var actual = GatewayInterfaces.Single(t => t.Name == interfaceName).GetMethods().Length;
