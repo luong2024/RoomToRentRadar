@@ -34,4 +34,6 @@ public interface IViewingAppointmentRepository
     Task<ViewingAppointment> AddAsync(ViewingAppointment appointment, CancellationToken cancellationToken = default);
 
     Task<ViewingAppointment> UpdateAsync(ViewingAppointment appointment, CancellationToken cancellationToken = default);
+
+    Task<ViewingAppointment> ConfirmAtomicallyAsync(ViewingAppointment appointment, CancellationToken cancellationToken = default);
 }

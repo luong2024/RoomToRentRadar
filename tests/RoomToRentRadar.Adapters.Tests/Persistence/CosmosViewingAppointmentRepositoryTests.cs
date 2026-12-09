@@ -134,4 +134,49 @@ public class CosmosViewingAppointmentRepositoryTests
             Assert.That(confirmedOnly.TotalCount, Is.EqualTo(1));
         });
     }
+
+    [Test]
+    public async Task ConfirmAtomicallyAsync_ConcurrentOverlappingConfirmations_AllowsOnlyOne()
+    {
+        using var dbContext = CosmosDbContext.CreateInMemory();
+        var repository = new CosmosViewingAppointmentRepository(dbContext);
+        var landlordId = Guid.NewGuid();
+
+        var first = ViewingAppointment.Create(
+            "room-race", "Room Race", Guid.NewGuid(), landlordId, BaseUtcNow.AddHours(4), null, BaseUtcNow);
+        var second = ViewingAppointment.Create(
+            "room-race", "Room Race", Guid.NewGuid(), landlordId, BaseUtcNow.AddHours(4).AddMinutes(30), null, BaseUtcNow);
+
+        await repository.AddAsync(first);
+        await repository.AddAsync(second);
+
+        first.Confirm(landlordId, BaseUtcNow.AddMinutes(1));
+        second.Confirm(landlordId, BaseUtcNow.AddMinutes(1));
+
+        var results = await Task.WhenAll(
+            TryConfirmAsync(repository, first),
+            TryConfirmAsync(repository, second));
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(results.Count(r => r), Is.EqualTo(1));
+            Assert.That(results.Count(r => !r), Is.EqualTo(1));
+        });
+
+        var page = await repository.GetByLandlordIdAsync(landlordId, null, 1, 10);
+        Assert.That(page.TotalCount, Is.EqualTo(2));
+    }
+
+    private static async Task<bool> TryConfirmAsync(CosmosViewingAppointmentRepository repository, ViewingAppointment appointment)
+    {
+        try
+        {
+            await repository.ConfirmAtomicallyAsync(appointment);
+            return true;
+        }
+        catch (ViewingSlotConflictException)
+        {
+            return false;
+        }
+    }
 }

@@ -20,7 +20,7 @@ public sealed class ViewingAppointment
     public string RoomId { get; }
     public string RoomTitle { get; }
     public Guid TenantId { get; }
-    public Guid LandlordId { get; }
+    public Guid LandlordId { get; private set; }
     public DateTimeOffset ScheduledStartUtc { get; }
     public DateTimeOffset ScheduledEndUtc { get; }
     public string? Note { get; }
@@ -253,6 +253,16 @@ public sealed class ViewingAppointment
     public void SetConcurrencyToken(string? concurrencyToken)
     {
         ConcurrencyToken = concurrencyToken;
+    }
+
+    public void SyncLandlordOwner(Guid authoritativeLandlordId)
+    {
+        if (authoritativeLandlordId == Guid.Empty)
+        {
+            throw new ViewingValidationException("LandlordId is required.");
+        }
+
+        LandlordId = authoritativeLandlordId;
     }
 
     private void EnsureLandlordOwner(Guid actorLandlordId)

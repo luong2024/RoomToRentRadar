@@ -476,6 +476,11 @@ public sealed class CosmosDbContext : ICosmosDbContext, IViewingAppointmentsCont
                 {
                     new Collection<CompositePath>
                     {
+                        new() { Path = "/scheduledStartUtc", Order = CompositePathSortOrder.Descending },
+                        new() { Path = "/id", Order = CompositePathSortOrder.Ascending }
+                    },
+                    new Collection<CompositePath>
+                    {
                         new() { Path = "/tenantId", Order = CompositePathSortOrder.Ascending },
                         new() { Path = "/scheduledStartUtc", Order = CompositePathSortOrder.Descending },
                         new() { Path = "/id", Order = CompositePathSortOrder.Ascending }
@@ -496,7 +501,35 @@ public sealed class CosmosDbContext : ICosmosDbContext, IViewingAppointmentsCont
             }
         };
 
-        await database.CreateContainerIfNotExistsAsync(properties, cancellationToken: cancellationToken);
+        var response = await database.CreateContainerIfNotExistsAsync(properties, cancellationToken: cancellationToken);
+        await EnsureViewingAppointmentsCompositeIndexesAsync(response.Container, response.Resource, cancellationToken);
+    }
+
+    private static async Task EnsureViewingAppointmentsCompositeIndexesAsync(
+        Container container,
+        ContainerProperties properties,
+        CancellationToken cancellationToken)
+    {
+        var indexingPolicy = properties.IndexingPolicy ?? new IndexingPolicy();
+        properties.IndexingPolicy = indexingPolicy;
+
+        if (HasCompositeIndex(
+                indexingPolicy,
+                "/scheduledStartUtc",
+                CompositePathSortOrder.Descending,
+                "/id",
+                CompositePathSortOrder.Ascending))
+        {
+            return;
+        }
+
+        indexingPolicy.CompositeIndexes.Add(new Collection<CompositePath>
+        {
+            new() { Path = "/scheduledStartUtc", Order = CompositePathSortOrder.Descending },
+            new() { Path = "/id", Order = CompositePathSortOrder.Ascending }
+        });
+
+        await container.ReplaceContainerAsync(properties, cancellationToken: cancellationToken);
     }
 
     private async Task EnsureFavouritesContainerOnDatabaseAsync(

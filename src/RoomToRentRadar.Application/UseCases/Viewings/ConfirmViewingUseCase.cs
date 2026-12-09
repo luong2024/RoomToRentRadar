@@ -9,13 +9,16 @@ namespace RoomToRentRadar.Application.UseCases.Viewings;
 public sealed class ConfirmViewingUseCase : IConfirmViewingUseCase
 {
     private readonly IViewingAppointmentRepository _appointmentRepository;
+    private readonly IRoomReader _roomReader;
     private readonly TimeProvider _timeProvider;
 
     public ConfirmViewingUseCase(
         IViewingAppointmentRepository appointmentRepository,
+        IRoomReader roomReader,
         TimeProvider timeProvider)
     {
         _appointmentRepository = appointmentRepository ?? throw new ArgumentNullException(nameof(appointmentRepository));
+        _roomReader = roomReader ?? throw new ArgumentNullException(nameof(roomReader));
         _timeProvider = timeProvider ?? throw new ArgumentNullException(nameof(timeProvider));
     }
 
@@ -36,7 +39,19 @@ public sealed class ConfirmViewingUseCase : IConfirmViewingUseCase
             throw new NotFoundException($"Viewing appointment '{command.AppointmentId}' was not found.");
         }
 
-        // Validate landlord ownership, Pending status, and future schedule before querying overlaps.
+        var room = await _roomReader.GetByIdAsync(appointment.RoomId, cancellationToken);
+        if (room is null)
+        {
+            throw new NotFoundException($"Room '{appointment.RoomId}' was not found.");
+        }
+
+        if (room.LandlordId is null || room.LandlordId == Guid.Empty || room.LandlordId.Value != command.LandlordId)
+        {
+            throw new ViewingAccessForbiddenException(
+                "Only the current landlord who owns this room listing can manage its viewing requests.");
+        }
+
+        appointment.SyncLandlordOwner(room.LandlordId.Value);
         appointment.Confirm(command.LandlordId, _timeProvider.GetUtcNow());
 
         var confirmedInRange = await _appointmentRepository.GetConfirmedForRoomInRangeAsync(
@@ -51,7 +66,7 @@ public sealed class ConfirmViewingUseCase : IConfirmViewingUseCase
                 "This time slot overlaps an existing confirmed viewing for this room.");
         }
 
-        var updated = await _appointmentRepository.UpdateAsync(appointment, cancellationToken);
+        var updated = await _appointmentRepository.ConfirmAtomicallyAsync(appointment, cancellationToken);
         return updated.ToDto();
     }
 }

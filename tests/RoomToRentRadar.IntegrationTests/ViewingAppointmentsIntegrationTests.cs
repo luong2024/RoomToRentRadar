@@ -85,6 +85,7 @@ public class ViewingAppointmentsIntegrationTests
             student1.AccessToken,
             new RequestViewingRequest(slot14, "Check natural light"));
         Assert.That(create1Res.StatusCode, Is.EqualTo(HttpStatusCode.Created));
+        Assert.That(create1Res.Headers.Location, Is.Null);
         var viewing1 = (await create1Res.Content.ReadFromJsonAsync<ViewingAppointmentResponse>())!;
         Assert.That(viewing1.Status, Is.EqualTo(ViewingAppointmentStatus.Pending));
 
@@ -198,6 +199,77 @@ public class ViewingAppointmentsIntegrationTests
             Assert.That(paged.PageSize, Is.EqualTo(2));
             Assert.That(paged.TotalCount, Is.EqualTo(3));
         });
+    }
+
+    [Test]
+    public async Task ViewingAppointments_ParallelConfirmAndOwnershipTransfer_EnforceAtomicityAndCurrentOwner()
+    {
+        var student1 = await RegisterAndLoginAsync($"student.race1.{Guid.NewGuid():N}@ictu.edu.vn", "STUDENT");
+        var student2 = await RegisterAndLoginAsync($"student.race2.{Guid.NewGuid():N}@ictu.edu.vn", "STUDENT");
+        var landlordA = await RegisterAndLoginAsync($"landlordA.{Guid.NewGuid():N}@ictu.edu.vn", "LANDLORD");
+        var landlordB = await RegisterAndLoginAsync($"landlordB.{Guid.NewGuid():N}@ictu.edu.vn", "LANDLORD");
+
+        var room = new Room
+        {
+            Id = "room-viewing-race",
+            Title = "Phòng trọ test race & đổi chủ",
+            Price = 1800000m,
+            Area = 22,
+            Address = "Ngõ 12 Z115",
+            LandlordId = landlordA.UserId,
+            Status = RoomToRentRadar.Domain.Entities.RoomStatus.Available,
+            IsVerified = true
+        };
+        _factory.RoomRepository.Upsert(room);
+
+        var slot = DateTimeOffset.UtcNow.AddDays(3).Date.AddHours(10);
+        var res1 = await SendAuthorizedAsync(
+            HttpMethod.Post,
+            $"/api/v1/rooms/{room.Id}/viewings",
+            student1.AccessToken,
+            new RequestViewingRequest(slot, null));
+        var res2 = await SendAuthorizedAsync(
+            HttpMethod.Post,
+            $"/api/v1/rooms/{room.Id}/viewings",
+            student2.AccessToken,
+            new RequestViewingRequest(slot.AddMinutes(30), null));
+        var res3 = await SendAuthorizedAsync(
+            HttpMethod.Post,
+            $"/api/v1/rooms/{room.Id}/viewings",
+            student1.AccessToken,
+            new RequestViewingRequest(slot.AddHours(3), null));
+
+        var v1 = (await res1.Content.ReadFromJsonAsync<ViewingAppointmentResponse>())!;
+        var v2 = (await res2.Content.ReadFromJsonAsync<ViewingAppointmentResponse>())!;
+        var v3 = (await res3.Content.ReadFromJsonAsync<ViewingAppointmentResponse>())!;
+
+        // 1. Parallel confirm of overlapping slots -> exactly 1 x 200 OK and 1 x 409 Conflict
+        var parallelConfirm = await Task.WhenAll(
+            SendAuthorizedAsync(HttpMethod.Post, $"/api/v1/landlord/viewings/{v1.Id}/confirm", landlordA.AccessToken),
+            SendAuthorizedAsync(HttpMethod.Post, $"/api/v1/landlord/viewings/{v2.Id}/confirm", landlordA.AccessToken));
+
+        var statuses = parallelConfirm.Select(r => r.StatusCode).ToList();
+        Assert.Multiple(() =>
+        {
+            Assert.That(statuses.Count(s => s == HttpStatusCode.OK), Is.EqualTo(1));
+            Assert.That(statuses.Count(s => s == HttpStatusCode.Conflict), Is.EqualTo(1));
+        });
+
+        // 2. Transfer room ownership to landlordB -> landlordA is blocked (403), landlordB succeeds (200)
+        room.LandlordId = landlordB.UserId;
+        _factory.RoomRepository.Upsert(room);
+
+        var staleOwnerConfirm = await SendAuthorizedAsync(
+            HttpMethod.Post,
+            $"/api/v1/landlord/viewings/{v3.Id}/confirm",
+            landlordA.AccessToken);
+        Assert.That(staleOwnerConfirm.StatusCode, Is.EqualTo(HttpStatusCode.Forbidden));
+
+        var newOwnerConfirm = await SendAuthorizedAsync(
+            HttpMethod.Post,
+            $"/api/v1/landlord/viewings/{v3.Id}/confirm",
+            landlordB.AccessToken);
+        Assert.That(newOwnerConfirm.StatusCode, Is.EqualTo(HttpStatusCode.OK));
     }
 
     private async Task<AuthSessionResponse> RegisterAndLoginAsync(string email, string role)

@@ -80,6 +80,9 @@ public class ViewingAppointmentUseCasesTests
             return Task.FromResult(appointment);
         }
 
+        public Task<ViewingAppointment> ConfirmAtomicallyAsync(ViewingAppointment appointment, CancellationToken cancellationToken = default) =>
+            UpdateAsync(appointment, cancellationToken);
+
         private PagedResult<ViewingAppointment> QueryPaged(Func<ViewingAppointment, bool> predicate, int page, int pageSize)
         {
             var filtered = _items.Values
@@ -175,11 +178,21 @@ public class ViewingAppointmentUseCasesTests
         var pendingRequest = ViewingAppointment.Create(
             "room-1", "Sunny Room", Guid.NewGuid(), landlordId, BaseUtcNow.AddHours(4).AddMinutes(30), null, BaseUtcNow);
 
+        var roomReader = new FakeRoomReader();
+        roomReader.Seed(new Room
+        {
+            Id = "room-1",
+            Title = "Sunny Room",
+            Status = RoomToRentRadar.Domain.Entities.RoomStatus.Available,
+            IsVerified = true,
+            LandlordId = landlordId
+        });
+
         var repo = new FakeViewingAppointmentRepository();
         repo.Seed(existingConfirmed);
         repo.Seed(pendingRequest);
 
-        var useCase = new ConfirmViewingUseCase(repo, new FixedTimeProvider(BaseUtcNow.AddMinutes(5)));
+        var useCase = new ConfirmViewingUseCase(repo, roomReader, new FixedTimeProvider(BaseUtcNow.AddMinutes(5)));
 
         Assert.ThrowsAsync<ViewingSlotConflictException>(() =>
             useCase.ExecuteAsync(new ConfirmViewingCommand(landlordId, pendingRequest.Id)));
@@ -194,10 +207,20 @@ public class ViewingAppointmentUseCasesTests
         var pendingRequest = ViewingAppointment.Create(
             "room-1", "Sunny Room", Guid.NewGuid(), landlordId, BaseUtcNow.AddHours(4), null, BaseUtcNow);
 
+        var roomReader = new FakeRoomReader();
+        roomReader.Seed(new Room
+        {
+            Id = "room-1",
+            Title = "Sunny Room",
+            Status = RoomToRentRadar.Domain.Entities.RoomStatus.Available,
+            IsVerified = true,
+            LandlordId = landlordId
+        });
+
         var repo = new FakeViewingAppointmentRepository();
         repo.Seed(pendingRequest);
 
-        var useCase = new ConfirmViewingUseCase(repo, new FixedTimeProvider(BaseUtcNow.AddMinutes(5)));
+        var useCase = new ConfirmViewingUseCase(repo, roomReader, new FixedTimeProvider(BaseUtcNow.AddMinutes(5)));
 
         var result = await useCase.ExecuteAsync(new ConfirmViewingCommand(landlordId, pendingRequest.Id));
 
@@ -212,11 +235,21 @@ public class ViewingAppointmentUseCasesTests
         var a1 = ViewingAppointment.Create("room-1", "Room 1", tenantId, landlordId, BaseUtcNow.AddHours(3), null, BaseUtcNow);
         var a2 = ViewingAppointment.Create("room-2", "Room 2", tenantId, landlordId, BaseUtcNow.AddHours(5), null, BaseUtcNow);
 
+        var roomReader = new FakeRoomReader();
+        roomReader.Seed(new Room
+        {
+            Id = "room-1",
+            Title = "Room 1",
+            Status = RoomToRentRadar.Domain.Entities.RoomStatus.Available,
+            IsVerified = true,
+            LandlordId = landlordId
+        });
+
         var repo = new FakeViewingAppointmentRepository();
         repo.Seed(a1);
         repo.Seed(a2);
 
-        var declineUseCase = new DeclineViewingUseCase(repo, new FixedTimeProvider(BaseUtcNow.AddMinutes(5)));
+        var declineUseCase = new DeclineViewingUseCase(repo, roomReader, new FixedTimeProvider(BaseUtcNow.AddMinutes(5)));
         var cancelUseCase = new CancelViewingUseCase(repo, new FixedTimeProvider(BaseUtcNow.AddMinutes(10)));
 
         var declined = await declineUseCase.ExecuteAsync(new DeclineViewingCommand(landlordId, a1.Id, "Busy"));
@@ -260,6 +293,45 @@ public class ViewingAppointmentUseCasesTests
             Assert.That(landlordPage2.Page, Is.EqualTo(2));
             Assert.That(landlordPage2.PageSize, Is.EqualTo(2));
             Assert.That(landlordPage2.TotalCount, Is.EqualTo(3));
+        });
+    }
+
+    [Test]
+    public async Task ConfirmAndDecline_AfterRoomOwnershipTransfer_BlocksOldOwnerAndAllowsNewOwner()
+    {
+        var oldLandlordId = Guid.NewGuid();
+        var newLandlordId = Guid.NewGuid();
+
+        var a1 = ViewingAppointment.Create("room-1", "Room 1", Guid.NewGuid(), oldLandlordId, BaseUtcNow.AddHours(3), null, BaseUtcNow);
+        var a2 = ViewingAppointment.Create("room-1", "Room 1", Guid.NewGuid(), oldLandlordId, BaseUtcNow.AddHours(5), null, BaseUtcNow);
+
+        var roomReader = new FakeRoomReader();
+        roomReader.Seed(new Room
+        {
+            Id = "room-1",
+            Title = "Room 1",
+            Status = RoomToRentRadar.Domain.Entities.RoomStatus.Available,
+            IsVerified = true,
+            LandlordId = newLandlordId
+        });
+
+        var repo = new FakeViewingAppointmentRepository();
+        repo.Seed(a1);
+        repo.Seed(a2);
+
+        var confirmUseCase = new ConfirmViewingUseCase(repo, roomReader, new FixedTimeProvider(BaseUtcNow.AddMinutes(5)));
+        var declineUseCase = new DeclineViewingUseCase(repo, roomReader, new FixedTimeProvider(BaseUtcNow.AddMinutes(5)));
+
+        Assert.ThrowsAsync<ViewingAccessForbiddenException>(() =>
+            confirmUseCase.ExecuteAsync(new ConfirmViewingCommand(oldLandlordId, a1.Id)));
+        Assert.ThrowsAsync<ViewingAccessForbiddenException>(() =>
+            declineUseCase.ExecuteAsync(new DeclineViewingCommand(oldLandlordId, a2.Id, "No longer owner")));
+
+        var confirmedByNew = await confirmUseCase.ExecuteAsync(new ConfirmViewingCommand(newLandlordId, a1.Id));
+        Assert.Multiple(() =>
+        {
+            Assert.That(confirmedByNew.Status, Is.EqualTo(ViewingAppointmentStatus.Confirmed));
+            Assert.That(confirmedByNew.LandlordId, Is.EqualTo(newLandlordId));
         });
     }
 }

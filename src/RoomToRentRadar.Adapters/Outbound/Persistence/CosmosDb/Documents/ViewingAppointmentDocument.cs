@@ -6,8 +6,14 @@ namespace RoomToRentRadar.Adapters.Outbound.Persistence.CosmosDb.Documents;
 
 public sealed class ViewingAppointmentDocument
 {
+    public const string AppointmentDocumentType = "appointment";
+    public const string RoomCoordinatorDocumentType = "room-schedule-coordinator";
+
     [JsonProperty("id")]
     public string Id { get; set; } = string.Empty;
+
+    [JsonProperty("documentType")]
+    public string DocumentType { get; set; } = AppointmentDocumentType;
 
     [JsonProperty("roomId")]
     public string RoomId { get; set; } = string.Empty;
@@ -45,6 +51,31 @@ public sealed class ViewingAppointmentDocument
     [JsonProperty("_etag")]
     public string? ETag { get; set; }
 
+    public static string BuildRoomCoordinatorId(string roomId) =>
+        $"__room-schedule-coordinator_{roomId.Trim()}";
+
+    public static ViewingAppointmentDocument CreateRoomCoordinator(
+        string roomId,
+        DateTimeOffset updatedAtUtc,
+        string? eTag = null)
+    {
+        return new ViewingAppointmentDocument
+        {
+            Id = BuildRoomCoordinatorId(roomId),
+            DocumentType = RoomCoordinatorDocumentType,
+            RoomId = roomId.Trim(),
+            RoomTitle = string.Empty,
+            TenantId = Guid.Empty,
+            LandlordId = Guid.Empty,
+            ScheduledStartUtc = updatedAtUtc.ToUniversalTime(),
+            ScheduledEndUtc = updatedAtUtc.ToUniversalTime(),
+            Status = 0,
+            CreatedAtUtc = updatedAtUtc.ToUniversalTime(),
+            UpdatedAtUtc = updatedAtUtc.ToUniversalTime(),
+            ETag = eTag
+        };
+    }
+
     public static ViewingAppointmentDocument FromDomain(ViewingAppointment appointment)
     {
         ArgumentNullException.ThrowIfNull(appointment);
@@ -52,6 +83,7 @@ public sealed class ViewingAppointmentDocument
         return new ViewingAppointmentDocument
         {
             Id = appointment.Id,
+            DocumentType = AppointmentDocumentType,
             RoomId = appointment.RoomId,
             RoomTitle = appointment.RoomTitle,
             TenantId = appointment.TenantId,

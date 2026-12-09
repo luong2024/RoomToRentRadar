@@ -69,7 +69,7 @@ public sealed class ViewingsController : ControllerBase
             cancellationToken);
 
         var response = ViewingAppointmentResponse.FromDto(dto);
-        return Created($"/api/v1/tenant/viewings/{response.Id}", response);
+        return StatusCode(StatusCodes.Status201Created, response);
     }
 
     [HttpGet("api/v1/tenant/viewings")]

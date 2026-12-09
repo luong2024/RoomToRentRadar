@@ -13,6 +13,9 @@ namespace RoomToRentRadar.Adapters.Outbound.Persistence.CosmosDb.Repositories;
 
 public sealed class CosmosViewingAppointmentRepository : IViewingAppointmentRepository
 {
+    private const string AppointmentTypeFilterSql =
+        "(c.documentType = @appointmentDocType OR NOT IS_DEFINED(c.documentType))";
+
     private readonly IViewingAppointmentsContainerProvider _containerProvider;
 
     public CosmosViewingAppointmentRepository(IViewingAppointmentsContainerProvider containerProvider)
@@ -31,13 +34,16 @@ public sealed class CosmosViewingAppointmentRepository : IViewingAppointmentRepo
 
         var normalizedId = appointmentId.Trim();
         var queryDefinition = new QueryDefinition(
-            "SELECT * FROM c WHERE c.id = @id")
-            .WithParameter("@id", normalizedId);
+            $"SELECT * FROM c WHERE c.id = @id AND {AppointmentTypeFilterSql}")
+            .WithParameter("@id", normalizedId)
+            .WithParameter("@appointmentDocType", ViewingAppointmentDocument.AppointmentDocumentType);
 
         var query = new CosmosReadQuery<ViewingAppointmentDocument>(
             queryDefinition,
             docs => docs
-                .Where(d => string.Equals(d.Value<string>("id"), normalizedId, StringComparison.Ordinal))
+                .Where(d =>
+                    IsAppointmentDocument(d) &&
+                    string.Equals(d.Value<string>("id"), normalizedId, StringComparison.Ordinal))
                 .Take(1)
                 .ToList());
 
@@ -90,8 +96,9 @@ public sealed class CosmosViewingAppointmentRepository : IViewingAppointmentRepo
         var endUtc = rangeEndUtc.ToUniversalTime();
 
         var queryDefinition = new QueryDefinition(
-            "SELECT * FROM c WHERE c.roomId = @roomId AND c.status = @confirmedStatus AND c.scheduledStartUtc < @rangeEndUtc AND c.scheduledEndUtc > @rangeStartUtc")
+            $"SELECT * FROM c WHERE c.roomId = @roomId AND {AppointmentTypeFilterSql} AND c.status = @confirmedStatus AND c.scheduledStartUtc < @rangeEndUtc AND c.scheduledEndUtc > @rangeStartUtc")
             .WithParameter("@roomId", normalizedRoomId)
+            .WithParameter("@appointmentDocType", ViewingAppointmentDocument.AppointmentDocumentType)
             .WithParameter("@confirmedStatus", confirmedStatus)
             .WithParameter("@rangeStartUtc", startUtc)
             .WithParameter("@rangeEndUtc", endUtc);
@@ -101,6 +108,11 @@ public sealed class CosmosViewingAppointmentRepository : IViewingAppointmentRepo
             docs => docs
                 .Where(d =>
                 {
+                    if (!IsAppointmentDocument(d))
+                    {
+                        return false;
+                    }
+
                     if (!string.Equals(d.Value<string>("roomId"), normalizedRoomId, StringComparison.OrdinalIgnoreCase))
                     {
                         return false;
@@ -166,6 +178,72 @@ public sealed class CosmosViewingAppointmentRepository : IViewingAppointmentRepo
         }
     }
 
+    public async Task<ViewingAppointment> ConfirmAtomicallyAsync(
+        ViewingAppointment appointment,
+        CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(appointment);
+
+        var coordinatorId = ViewingAppointmentDocument.BuildRoomCoordinatorId(appointment.RoomId);
+        var coordinator = await _containerProvider.ViewingAppointments.ReadItemAsync(
+            coordinatorId,
+            appointment.RoomId,
+            cancellationToken);
+
+        // Re-check overlapping confirmed viewings after reading the coordinator ETag so any concurrent
+        // confirmation that committed before us is visible or causes a 412 batch conflict below.
+        var confirmedInRange = await GetConfirmedForRoomInRangeAsync(
+            appointment.RoomId,
+            appointment.ScheduledStartUtc,
+            appointment.ScheduledEndUtc,
+            cancellationToken);
+
+        if (confirmedInRange.Any(existing => appointment.OverlapsConfirmedSlot(existing)))
+        {
+            throw new ViewingSlotConflictException(
+                "This time slot overlaps an existing confirmed viewing for this room.");
+        }
+
+        var appointmentDoc = ViewingAppointmentDocument.FromDomain(appointment);
+        var coordinatorDoc = ViewingAppointmentDocument.CreateRoomCoordinator(
+            appointment.RoomId,
+            appointment.UpdatedAtUtc,
+            coordinator?.ETag);
+
+        var operations = new List<CosmosBatchOperation<ViewingAppointmentDocument>>
+        {
+            CosmosBatchOperation<ViewingAppointmentDocument>.Replace(
+                appointmentDoc.Id,
+                appointmentDoc,
+                appointment.ConcurrencyToken),
+            coordinator is null
+                ? CosmosBatchOperation<ViewingAppointmentDocument>.Create(coordinatorDoc.Id, coordinatorDoc)
+                : CosmosBatchOperation<ViewingAppointmentDocument>.Replace(coordinatorDoc.Id, coordinatorDoc, coordinator.ETag)
+        };
+
+        try
+        {
+            await _containerProvider.ViewingAppointments.ExecuteTransactionalBatchAsync(
+                appointment.RoomId,
+                operations,
+                cancellationToken);
+
+            var persisted = await _containerProvider.ViewingAppointments.ReadItemAsync(
+                appointmentDoc.Id,
+                appointmentDoc.RoomId,
+                cancellationToken);
+
+            var eTag = persisted?.ETag ?? appointmentDoc.ETag;
+            appointment.SetConcurrencyToken(eTag);
+            return persisted?.ToDomain() ?? appointment;
+        }
+        catch (CosmosException ex) when (ex.StatusCode is HttpStatusCode.PreconditionFailed or HttpStatusCode.Conflict)
+        {
+            throw new ViewingSlotConflictException(
+                "This time slot was modified concurrently or overlaps an existing confirmed viewing. Please refresh and try again.");
+        }
+    }
+
     private async Task<PagedResult<ViewingAppointment>> QueryPagedByActorAsync(
         string actorFieldName,
         Guid actorId,
@@ -180,15 +258,17 @@ public sealed class CosmosViewingAppointmentRepository : IViewingAppointmentRepo
         var actorIdText = actorId.ToString("D");
 
         var whereClause = status.HasValue
-            ? $"c.{actorFieldName} = @actorId AND c.status = @status"
-            : $"c.{actorFieldName} = @actorId";
+            ? $"c.{actorFieldName} = @actorId AND {AppointmentTypeFilterSql} AND c.status = @status"
+            : $"c.{actorFieldName} = @actorId AND {AppointmentTypeFilterSql}";
 
         var countDefinition = new QueryDefinition($"SELECT VALUE COUNT(1) FROM c WHERE {whereClause}")
-            .WithParameter("@actorId", actorIdText);
+            .WithParameter("@actorId", actorIdText)
+            .WithParameter("@appointmentDocType", ViewingAppointmentDocument.AppointmentDocumentType);
 
         var dataDefinition = new QueryDefinition(
             $"SELECT * FROM c WHERE {whereClause} ORDER BY c.scheduledStartUtc DESC, c.id ASC OFFSET @offset LIMIT @limit")
             .WithParameter("@actorId", actorIdText)
+            .WithParameter("@appointmentDocType", ViewingAppointmentDocument.AppointmentDocumentType)
             .WithParameter("@offset", offset)
             .WithParameter("@limit", normalizedPageSize);
 
@@ -201,6 +281,11 @@ public sealed class CosmosViewingAppointmentRepository : IViewingAppointmentRepo
 
         bool MatchesInMemory(JObject doc)
         {
+            if (!IsAppointmentDocument(doc))
+            {
+                return false;
+            }
+
             if (!Guid.TryParse(doc.Value<string>(actorFieldName), out var parsedActorId) || parsedActorId != actorId)
             {
                 return false;
@@ -247,6 +332,13 @@ public sealed class CosmosViewingAppointmentRepository : IViewingAppointmentRepo
             Page: normalizedPage,
             PageSize: normalizedPageSize,
             TotalCount: totalCount);
+    }
+
+    private static bool IsAppointmentDocument(JObject doc)
+    {
+        var docType = doc.Value<string>("documentType");
+        return string.IsNullOrWhiteSpace(docType) ||
+               string.Equals(docType, ViewingAppointmentDocument.AppointmentDocumentType, StringComparison.Ordinal);
     }
 
     private static DateTimeOffset? ReadDateTimeOffset(JObject doc, string propertyName)
