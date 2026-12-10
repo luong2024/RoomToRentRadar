@@ -14,7 +14,7 @@ public class SqliteMigratorTests
     [
         "AddressHamlets", "AddressProvinces", "AddressWards",
         "AuditLogs", "Campuses", "ConversationParticipants", "Conversations", "DeviceRegistrations", "Favourites",
-        "HouseRuleVersions", "ListingReports", "Messages", "Notifications", "RoomAmenities", "RoomPhotos", "RoomReviews",
+        "HouseRuleVersions", "ListingReports", "Messages", "Notifications", "PendingEmailRegistrations", "RoomAmenities", "RoomPhotos", "RoomReviews",
         "RoomSafetyFeatures", "Rooms", "SavedSearchAlertLogs", "SavedSearches",
         "TravelTimeEstimates", "UserRefreshTokens", "Users"
     ];
@@ -31,6 +31,7 @@ public class SqliteMigratorTests
         "IX_ListingReports_Status_CreatedAt",
         "IX_Messages_ConversationId_SentAtUtc",
         "IX_Notifications_UserId_CreatedAtUtc",
+        "IX_PendingEmailRegistrations_ExpiresAtUtc", "IX_PendingEmailRegistrations_NormalizedEmail_CreatedAtUtc",
         "IX_RoomPhotos_RoomId_SortOrder", "IX_RoomPhotos_UploadedByUserId_AttachedAtUtc",
         "IX_RoomReviews_RoomId_CreatedAtUtc", "IX_RoomReviews_StudentId",
         "IX_Rooms_LandlordId", "IX_Rooms_NeedsReReview", "IX_Rooms_ProvinceId_WardId", "IX_Rooms_Status_Lat_Lng",
@@ -70,7 +71,7 @@ public class SqliteMigratorTests
 
         Assert.Multiple(() =>
         {
-            Assert.That(applied, Is.EqualTo(new[] { 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15 }));
+            Assert.That(applied, Is.EqualTo(new[] { 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16 }));
             Assert.That(ReadColumns(connection, "Users"), Does.Contain("TermsAcceptedAtUtc"));
             Assert.That(ReadColumns(connection, "Users"), Does.Contain("TermsVersion"));
             Assert.That(ReadColumns(connection, "Users"), Does.Contain("LandlordVerificationStatus"));
@@ -78,6 +79,7 @@ public class SqliteMigratorTests
             Assert.That(ReadColumns(connection, "Users"), Does.Contain("IsLockedByAdmin"));
             Assert.That(ReadColumns(connection, "Users"), Does.Contain("AdminLockReason"));
             Assert.That(ReadColumns(connection, "Users"), Does.Contain("AdminLockedAtUtc"));
+            Assert.That(ReadColumns(connection, "Users"), Does.Contain("EmailVerifiedAtUtc"));
             Assert.That(ReadNames(connection, "table"), Is.EquivalentTo(BaselineTableNames));
             Assert.That(ReadNames(connection, "index"), Is.EquivalentTo(BaselineIndexNames));
             Assert.That(ReadScalarLong(connection, "SELECT COUNT(1) FROM pragma_foreign_key_check;"), Is.Zero,
@@ -287,7 +289,7 @@ public class SqliteMigratorTests
 
         Assert.Multiple(() =>
         {
-            Assert.That(applied, Is.EqualTo(new[] { 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15 }));
+            Assert.That(applied, Is.EqualTo(new[] { 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16 }));
             Assert.That(ReadScalarLong(connection, "SELECT COUNT(1) FROM Users WHERE Id = 'user-old' AND TermsAcceptedAtUtc IS NULL AND TermsVersion IS NULL;"), Is.EqualTo(1));
             Assert.That(ReadScalarLong(connection, "SELECT COUNT(1) FROM Users;"), Is.EqualTo(1));
             Assert.That(ReadScalarLong(connection, "SELECT COUNT(1) FROM UserRefreshTokens;"), Is.EqualTo(1));
@@ -440,7 +442,7 @@ public class SqliteMigratorTests
 
         Assert.Multiple(() =>
         {
-            Assert.That(applied, Is.EqualTo(new[] { 13, 14, 15 }));
+            Assert.That(applied, Is.EqualTo(new[] { 13, 14, 15, 16 }));
             Assert.That(ReadScalarText(connection, "SELECT LandlordVerificationStatus FROM Users WHERE Id = 'll-pending';"), Is.EqualTo("Pending"));
             Assert.That(ReadScalarText(connection, "SELECT LandlordVerificationStatus FROM Users WHERE Id = 'll-approved';"), Is.EqualTo("Approved"));
             Assert.That(ReadScalarLong(connection, "SELECT COUNT(1) FROM Users WHERE Id = 'st-1' AND LandlordVerificationStatus IS NULL;"), Is.EqualTo(1));

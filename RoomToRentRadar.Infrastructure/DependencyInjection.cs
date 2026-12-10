@@ -1,6 +1,7 @@
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using RoomToRentRadar.Infrastructure.Adapters.Events;
+using RoomToRentRadar.Infrastructure.Adapters.Mail;
 using RoomToRentRadar.Infrastructure.Adapters.Media;
 using RoomToRentRadar.Infrastructure.Adapters.Mocks;
 using RoomToRentRadar.Infrastructure.Adapters.Notifications;
@@ -29,7 +30,8 @@ public static class DependencyInjection
         bool useMockPush = false,
         PushSettings? pushSettings = null,
         bool useMockGoogleAuth = false,
-        GoogleAuthSettings? googleAuthSettings = null)
+        GoogleAuthSettings? googleAuthSettings = null,
+        MailSettings? mailSettings = null)
     {
         if (jwtSettings != null)
         {
@@ -102,6 +104,11 @@ public static class DependencyInjection
         {
             services.TryAddSingleton<IPushNotificationPort, FcmPushNotificationAdapter>();
         }
+
+        // BR-AUTH-09 (T13.10): real SMTP email delivery only — no runtime mock adapter.
+        var effectiveMailSettings = mailSettings ?? new MailSettings();
+        services.AddSingleton(effectiveMailSettings);
+        services.TryAddSingleton<IEmailSenderPort, SmtpEmailSenderAdapter>();
 
         // No IRoomRepository fallback: SQLite is the only datastore (ADR-002).
         // InMemoryRoomRepository still lives in this (production) assembly but is deliberately NOT

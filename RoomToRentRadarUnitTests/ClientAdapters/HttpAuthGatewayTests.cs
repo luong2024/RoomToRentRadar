@@ -133,33 +133,21 @@ public class HttpAuthGatewayTests
     }
 
     [Test]
-    public async Task RegisterAsync_ValidRequest_ReturnsTokensDto()
+    public async Task RegisterAsync_ValidRequest_ReturnsRegisterResultDto()
     {
         // Arrange
-        var expectedTokens = new AuthTokensDto(
-            AccessToken: "new-access-token",
-            RefreshToken: "new-refresh-token",
-            AccessTokenExpiresAtUtc: DateTime.UtcNow.AddMinutes(30),
-            RefreshTokenExpiresAtUtc: DateTime.UtcNow.AddDays(7),
-            User: new UserProfileDto(
-                Id: "user-new",
-                Email: "student@ictu.edu.vn",
-                FullName: "Lê Văn B",
-                Role: "Student",
-                AuthProvider: "Local",
-                PhoneNumber: null,
-                StudentCode: "DTC456",
-                IsVerified: false,
-                CreatedAtUtc: DateTime.UtcNow
-            )
-        );
+        var expected = new RegisterResultDto(
+            Email: "student@ictu.edu.vn",
+            RequiresEmailVerification: true,
+            ExpiresInSeconds: 600,
+            ResendCooldownSeconds: 60);
 
         var handler = new MockHttpMessageHandler(req =>
         {
             Assert.That(req.RequestUri!.AbsolutePath, Is.EqualTo("/api/auth/register"));
             return new HttpResponseMessage(HttpStatusCode.Created)
             {
-                Content = JsonContent.Create(expectedTokens)
+                Content = JsonContent.Create(expected)
             };
         });
 
@@ -178,7 +166,67 @@ public class HttpAuthGatewayTests
 
         // Assert
         Assert.That(result, Is.Not.Null);
-        Assert.That(result.AccessToken, Is.EqualTo("new-access-token"));
+        Assert.That(result.Email, Is.EqualTo("student@ictu.edu.vn"));
+        Assert.That(result.RequiresEmailVerification, Is.True);
+        Assert.That(result.ResendCooldownSeconds, Is.EqualTo(60));
+    }
+
+    [Test]
+    public async Task VerifyEmailAsync_ValidRequest_ReturnsAuthTokensDto()
+    {
+        var expectedTokens = new AuthTokensDto(
+            AccessToken: "verified-access-token",
+            RefreshToken: "verified-refresh-token",
+            AccessTokenExpiresAtUtc: DateTime.UtcNow.AddMinutes(30),
+            RefreshTokenExpiresAtUtc: DateTime.UtcNow.AddDays(7),
+            User: new UserProfileDto(
+                Id: "user-new",
+                Email: "student@ictu.edu.vn",
+                FullName: "Lê Văn B",
+                Role: "Student",
+                AuthProvider: "Local",
+                PhoneNumber: null,
+                StudentCode: "DTC456",
+                IsVerified: true,
+                CreatedAtUtc: DateTime.UtcNow));
+
+        var handler = new MockHttpMessageHandler(req =>
+        {
+            Assert.That(req.RequestUri!.AbsolutePath, Is.EqualTo("/api/auth/verify-email"));
+            return new HttpResponseMessage(HttpStatusCode.OK)
+            {
+                Content = JsonContent.Create(expectedTokens)
+            };
+        });
+
+        var client = new HttpClient(handler) { BaseAddress = new Uri("http://localhost:5000") };
+        var gateway = new HttpAuthGateway(client);
+
+        var result = await gateway.VerifyEmailAsync(new VerifyEmailRequest("student@ictu.edu.vn", "123456"));
+
+        Assert.That(result.AccessToken, Is.EqualTo("verified-access-token"));
+        Assert.That(result.User.Email, Is.EqualTo("student@ictu.edu.vn"));
+    }
+
+    [Test]
+    public async Task ResendEmailVerificationAsync_ValidRequest_ReturnsResendResult()
+    {
+        var expected = new ResendVerificationResultDto("student@ictu.edu.vn", 600, 60);
+        var handler = new MockHttpMessageHandler(req =>
+        {
+            Assert.That(req.RequestUri!.AbsolutePath, Is.EqualTo("/api/auth/resend-verification"));
+            return new HttpResponseMessage(HttpStatusCode.OK)
+            {
+                Content = JsonContent.Create(expected)
+            };
+        });
+
+        var client = new HttpClient(handler) { BaseAddress = new Uri("http://localhost:5000") };
+        var gateway = new HttpAuthGateway(client);
+
+        var result = await gateway.ResendEmailVerificationAsync(new ResendEmailVerificationRequest("student@ictu.edu.vn"));
+
+        Assert.That(result.ResendCooldownSeconds, Is.EqualTo(60));
     }
 
     [Test]

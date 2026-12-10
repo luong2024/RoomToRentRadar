@@ -7,6 +7,7 @@ using RoomToRentRadar.Client.Adapters.Abstractions;
 using RoomToRentRadar.Client.Adapters.Mocks;
 using RoomToRentRadar.Ports.Contracts.Requests.Auth;
 using RoomToRentRadar.Ports.Contracts.Responses.Auth;
+using RoomToRentRadarUnitTests.Api;
 
 namespace RoomToRentRadarUnitTests.ClientAdapters;
 
@@ -25,6 +26,7 @@ public class ClientAdaptersEndToEndTests
     private const string Password = "StrongPass123";
     private const string CorruptedAccessToken = "expired-or-corrupted-access-token";
 
+    private TestEmailSenderCapture _emailCapture = null!;
     private WebApplicationFactory<Program> _factory = null!;
     private InMemorySessionStore _store = null!;
     private ServiceProvider _provider = null!;
@@ -35,7 +37,8 @@ public class ClientAdaptersEndToEndTests
     [SetUp]
     public void SetUp()
     {
-        _factory = CreateFactory();
+        _emailCapture = new TestEmailSenderCapture();
+        _factory = CreateFactory(_emailCapture);
         _store = new InMemorySessionStore();
         _refreshCalls = 0;
         _sessionExpiredRaised = 0;
@@ -141,13 +144,13 @@ public class ClientAdaptersEndToEndTests
     private async Task<AuthTokensDto> RegisterAndLoginAsync()
     {
         await _gateway.RegisterAsync(new RegisterUserRequest(Email, Password, "E2E Client", "Student", AcceptedTerms: true, TermsVersion: "1.0"));
-        var tokens = await _gateway.LoginAsync(new LoginRequest(Email, Password));
+        var tokens = await _gateway.VerifyEmailAsync(new VerifyEmailRequest(Email, _emailCapture.GetRequiredOtp(Email)));
         await _store.SaveSessionAsync(tokens);
         return tokens;
     }
 
     // Same UseSetting pattern as RoomsEndpointIntegrationTests: host configuration reaches builder.Configuration.
-    private static WebApplicationFactory<Program> CreateFactory() =>
+    private static WebApplicationFactory<Program> CreateFactory(TestEmailSenderCapture emailCapture) =>
         new WebApplicationFactory<Program>().WithWebHostBuilder(webHost =>
         {
             webHost.UseEnvironment("Development");
@@ -157,6 +160,7 @@ public class ClientAdaptersEndToEndTests
             webHost.UseSetting("Jwt:SigningKey", JwtSigningKey);
             webHost.UseSetting("Jwt:Issuer", "RoomToRentRadar.Api");
             webHost.UseSetting("Jwt:Audience", "RoomToRentRadar.Client");
+            webHost.ConfigureServices(services => TestEmailSenderCapture.Register(services, emailCapture));
         });
 
     private sealed class RefreshCountingHandler : DelegatingHandler

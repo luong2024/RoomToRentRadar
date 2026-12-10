@@ -27,12 +27,14 @@ public class ProfileEndpointIntegrationTests
     private const string Email = "student@ictu.edu.vn";
     private const string Password = "StrongPass123";
 
+    private TestEmailSenderCapture _emailCapture = null!;
     private WebApplicationFactory<Program> _factory = null!;
     private HttpClient _client = null!;
 
     [SetUp]
     public void SetUp()
     {
+        _emailCapture = new TestEmailSenderCapture();
         _factory = new WebApplicationFactory<Program>().WithWebHostBuilder(webHost =>
         {
             webHost.UseEnvironment("Development");
@@ -42,6 +44,7 @@ public class ProfileEndpointIntegrationTests
             webHost.UseSetting("Jwt:SigningKey", JwtSigningKey);
             webHost.UseSetting("Jwt:Issuer", "RoomToRentRadar.Api");
             webHost.UseSetting("Jwt:Audience", "RoomToRentRadar.Client");
+            webHost.ConfigureServices(services => TestEmailSenderCapture.Register(services, _emailCapture));
         });
         _client = _factory.CreateClient();
     }
@@ -60,7 +63,12 @@ public class ProfileEndpointIntegrationTests
             new RegisterUserRequest(Email, Password, "Nguyen Van Sinh Vien", "Student", "0912345678", "DTC225180", AcceptedTerms: true, TermsVersion: "1.0"));
         Assert.That(response.StatusCode, Is.EqualTo(HttpStatusCode.Created));
 
-        using var body = JsonDocument.Parse(await response.Content.ReadAsStringAsync());
+        var verifyResp = await _client.PostAsJsonAsync(
+            "/api/auth/verify-email",
+            new VerifyEmailRequest(Email, _emailCapture.GetRequiredOtp(Email)));
+        Assert.That(verifyResp.StatusCode, Is.EqualTo(HttpStatusCode.OK));
+
+        using var body = JsonDocument.Parse(await verifyResp.Content.ReadAsStringAsync());
         return body.RootElement.GetProperty("accessToken").GetString()!;
     }
 

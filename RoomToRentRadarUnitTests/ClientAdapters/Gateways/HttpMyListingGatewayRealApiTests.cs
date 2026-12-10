@@ -236,8 +236,10 @@ public class HttpMyListingGatewayRealApiTests
 
         // Student -> 403 FORBIDDEN
         var student = CreateClientContext();
-        var studentTokens = await student.Auth.RegisterAsync(new RegisterUserRequest(
+        await student.Auth.RegisterAsync(new RegisterUserRequest(
             "student-denied@ictu.edu.vn", Password, "Student User", "Student", "0912345678", "DTC225180", AcceptedTerms: true, TermsVersion: "1.0"));
+        var studentTokens = await student.Auth.VerifyEmailAsync(
+            new VerifyEmailRequest("student-denied@ictu.edu.vn", _factory.EmailCapture.GetRequiredOtp("student-denied@ictu.edu.vn")));
         await student.Session.SaveSessionAsync(studentTokens);
         await AssertApiErrorAsync(
             () => student.Listings.ListMyListingsAsync(),
@@ -246,8 +248,10 @@ public class HttpMyListingGatewayRealApiTests
 
         // Unverified landlord -> 403 FORBIDDEN on uploadPhoto and createListing (BR-AUTH-03)
         var unverified = CreateClientContext();
-        var unverifiedTokens = await unverified.Auth.RegisterAsync(new RegisterUserRequest(
+        await unverified.Auth.RegisterAsync(new RegisterUserRequest(
             "unverified-ll@example.com", Password, "Unverified Landlord", "Landlord", "0912345679", AcceptedTerms: true, TermsVersion: "1.0"));
+        var unverifiedTokens = await unverified.Auth.VerifyEmailAsync(
+            new VerifyEmailRequest("unverified-ll@example.com", _factory.EmailCapture.GetRequiredOtp("unverified-ll@example.com")));
         await unverified.Session.SaveSessionAsync(unverifiedTokens);
         using (var photoStream = new MemoryStream(RealImageFixtures.Jpeg(800, 600)))
         {
@@ -408,9 +412,10 @@ public class HttpMyListingGatewayRealApiTests
     private async Task<SignedInClientContext> CreateVerifiedLandlordClientAsync(string email)
     {
         var ctx = CreateClientContext();
-        var registered = await ctx.Auth.RegisterAsync(new RegisterUserRequest(
+        await ctx.Auth.RegisterAsync(new RegisterUserRequest(
             email, Password, "Nguyen Van Chu Tro", "Landlord", "0912345678", AcceptedTerms: true, TermsVersion: "1.0"));
-        var userId = registered.User.Id;
+        var verifiedTokens = await ctx.Auth.VerifyEmailAsync(new VerifyEmailRequest(email, _factory.EmailCapture.GetRequiredOtp(email)));
+        var userId = verifiedTokens.User.Id;
 
         using (var db = _factory.OpenDatabaseConnection())
         await using (var cmd = db.Connection.CreateCommand())

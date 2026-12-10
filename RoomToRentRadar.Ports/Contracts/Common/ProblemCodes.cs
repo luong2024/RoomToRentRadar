@@ -13,6 +13,11 @@ public static class ProblemCodes
     public const string InvalidCredentials = "INVALID_CREDENTIALS";
     public const string InvalidToken = "INVALID_TOKEN";
     public const string AccountLocked = "ACCOUNT_LOCKED";
+    public const string InvalidVerificationCode = "INVALID_VERIFICATION_CODE";
+    public const string VerificationCodeExpired = "VERIFICATION_CODE_EXPIRED";
+    public const string VerificationTooManyAttempts = "VERIFICATION_TOO_MANY_ATTEMPTS";
+    public const string VerificationCooldown = "VERIFICATION_COOLDOWN";
+    public const string EmailDeliveryFailed = "EMAIL_DELIVERY_FAILED";
     public const string ForbiddenRole = "FORBIDDEN_ROLE";
     public const string LandlordNotApproved = "LANDLORD_NOT_APPROVED";
     public const string EmailTaken = "EMAIL_TAKEN";
@@ -46,6 +51,11 @@ public static class ProblemCodes
         InvalidCredentials,
         InvalidToken,
         AccountLocked,
+        InvalidVerificationCode,
+        VerificationCodeExpired,
+        VerificationTooManyAttempts,
+        VerificationCooldown,
+        EmailDeliveryFailed,
         ForbiddenRole,
         LandlordNotApproved,
         EmailTaken,

@@ -7,7 +7,7 @@ using RoomToRentRadarUnitTests.TestInfrastructure;
 namespace RoomToRentRadarUnitTests.Infrastructure;
 
 /// <summary>
-/// T08.8 / Migration 0015: address catalog schema, official seed data, and the BR-ADDR-04 legacy
+/// T08.8 / Migration 0016: address catalog schema, official seed data, and the BR-ADDR-04 legacy
 /// room backfill (<c>docs/erd.md</c> §4.1b/§4.4).
 /// </summary>
 [TestFixture]
@@ -27,15 +27,15 @@ public class AddressCatalogSeedAndMigrationTests
     public void InitializeSqliteProvider() => SQLitePCL.Batteries_V2.Init();
 
     [Test]
-    public void Migrate_0015_CreatesCatalogTablesIndexesAndRoomColumns()
+    public void Migrate_0016_CreatesCatalogTablesIndexesAndRoomColumns()
     {
         using var connection = OpenMemoryConnection();
         var applied = SqliteMigrator.Migrate(connection);
 
         Assert.Multiple(() =>
         {
-            Assert.That(applied, Does.Contain(15));
-            Assert.That(ReadUserVersion(connection), Is.EqualTo(15));
+            Assert.That(applied, Does.Contain(16));
+            Assert.That(ReadUserVersion(connection), Is.EqualTo(16));
 
             var tables = ReadNames(connection, "table");
             Assert.That(tables, Is.SupersetOf(AddressTableNames));
@@ -168,8 +168,8 @@ public class AddressCatalogSeedAndMigrationTests
 
         Assert.Multiple(() =>
         {
-            Assert.That(applied, Does.Contain(15));
-            Assert.That(ReadUserVersion(connection), Is.EqualTo(15));
+            Assert.That(applied, Does.Contain(16));
+            Assert.That(ReadUserVersion(connection), Is.EqualTo(16));
             Assert.That(mapped, Is.EqualTo(1));
             Assert.That(
                 ReadScalarText(connection, "SELECT ProvinceId || '|' || WardId FROM Rooms WHERE Id = 'legacy-room';"),

@@ -62,6 +62,7 @@ namespace RoomToRentRadar
 
             // Register modal/push routes
             Routing.RegisterRoute(AppRoutes.Register, typeof(Pages.RegisterPage));
+            Routing.RegisterRoute(AppRoutes.VerifyEmail, typeof(Pages.VerifyEmailPage));
             Routing.RegisterRoute(AppRoutes.RoleSelection, typeof(Pages.RoleSelectionPage));
             Routing.RegisterRoute(AppRoutes.GoogleCompleteRegistration, typeof(Pages.CompleteGoogleRegistrationPage));
             Routing.RegisterRoute(AppRoutes.TermsAndPrivacy, typeof(Pages.TermsAndPrivacyPage));

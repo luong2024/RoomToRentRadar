@@ -129,7 +129,7 @@ erDiagram
 
 ### 4.1b Address catalog (reference, seeded) — US08
 
-Province → Ward → optional Hamlet/Street; GSO codes effective 2025-07-01 (BR-ADDR-01..04, migration 0015).
+Province → Ward → optional Hamlet/Street; GSO codes effective 2025-07-01 (BR-ADDR-01..04, migration 0016).
 
 **`AddressProvinces`**
 | Column | Type | Constraints | Notes |
@@ -195,10 +195,35 @@ Index: `IX_AddressHamlets_WardId_Active_Sort (WardId, IsActive, SortOrder, Id)`.
 | **IsLockedByAdmin** | INTEGER | NN, default 0 | 1 when manually locked by an Admin; separate from `LockoutEndUtc` auto-lockout (BR-ADM-02, migration 0013) |
 | **AdminLockReason** | TEXT | | nullable, ≤ 500 chars; required when `IsLockedByAdmin = 1` (BR-ADM-02, migration 0013) |
 | **AdminLockedAtUtc** | TEXT | | nullable ISO-8601 UTC set when locked by Admin (BR-ADM-02, migration 0013) |
+| **EmailVerifiedAtUtc** | TEXT | | nullable ISO-8601 UTC set when email OTP verification (or Google Sign-In) creates the account (BR-AUTH-09, migration 0015); null for legacy/seeded accounts |
 | **Version** | INTEGER | NN, default 1 | **new** — replaces the unused `ConcurrencyToken` gap in SQLite (GUARDRAILS 1.5.2) |
 
 ### 4.3 `UserRefreshTokens` *(exists, unchanged)*
 `TokenHash TEXT PK`, `UserId TEXT FK→Users ON DELETE CASCADE NN`, `JwtId TEXT NN`, `CreatedAtUtc`, `ExpiresAtUtc`, `RevokedAtUtc`, `ReplacedByTokenHash`. IX `UserId`.
+
+### 4.3a `PendingEmailRegistrations` *(migration 0015, T13.10 — BR-AUTH-09)*
+| Column | Type | Constraints | Notes |
+|---|---|---|---|
+| Id | TEXT | PK | GUID (`N`) |
+| Email | TEXT | NN | display email |
+| NormalizedEmail | TEXT | NN | trimmed lower-case email |
+| FullName | TEXT | NN | 1–100 |
+| PasswordHash | TEXT | NN | PBKDF2-HMAC-SHA256 hash (plain password never stored) |
+| Role | TEXT | NN | `Student`·`Landlord` |
+| PhoneNumber | TEXT | | required for Landlord |
+| StudentCode | TEXT | | optional |
+| PreferredLanguage | TEXT | NN, default `'en'` | `'en'`·`'vi'` |
+| TermsVersion | TEXT | NN | `'1.0'` (BR-AUTH-08) |
+| TermsAcceptedAtUtc | TEXT | NN | ISO-8601 UTC |
+| CodeHash | TEXT | NN | SHA-256 hex hash of 6-digit OTP (plain OTP never stored) |
+| AttemptCount | INTEGER | NN, default 0 | incremented on wrong OTP; revoked at 5 |
+| CreatedAtUtc | TEXT | NN | ISO-8601 UTC; used for 60 s cooldown |
+| ExpiresAtUtc | TEXT | NN | ISO-8601 UTC (`CreatedAtUtc + 10 min`) |
+| CompletedAtUtc | TEXT | | nullable ISO-8601 UTC when `Users` row is created |
+| RevokedAtUtc | TEXT | | nullable ISO-8601 UTC when superseded or locked out |
+| Version | INTEGER | NN, default 1 | optimistic concurrency (GUARDRAILS 1.5.2) |
+
+Indexes: `IX_PendingEmailRegistrations_NormalizedEmail_CreatedAtUtc (NormalizedEmail, CreatedAtUtc DESC)`, `IX_PendingEmailRegistrations_ExpiresAtUtc (ExpiresAtUtc)`.
 
 ### 4.4 `Rooms`
 | Column | Type | Constraints | Notes / rule |
@@ -242,7 +267,7 @@ Index: `IX_AddressHamlets_WardId_Active_Sort (WardId, IsActive, SortOrder, Id)`.
 
 Indexes: `IX_Rooms_Status_Lat_Lng (Status, Latitude, Longitude)` (bounding-box prefilter), `IX_Rooms_Status_Rent (Status, MonthlyRentVnd)`, `IX_Rooms_LandlordId`, `IX_Rooms_Status_PublishedAtUtc`, `IX_Rooms_NeedsReReview` (partial `WHERE NeedsReReview = 1`), `IX_Rooms_ProvinceId_WardId (ProvinceId, WardId)`.
 
-Migration 0015 adds the nullable `ProvinceId`/`WardId`/`HamletId`/`StreetName` catalog columns and index without touching existing rows. `Ward`/`District` stay `NN` legacy/synced display labels (BR-ADDR-04): the legacy backfill never modifies them; a new catalog selection syncs `Ward` to the resolved ward name and keeps the client `District` label (or uses the province name when absent).
+Migration 0016 adds the nullable `ProvinceId`/`WardId`/`HamletId`/`StreetName` catalog columns and index without touching existing rows. `Ward`/`District` stay `NN` legacy/synced display labels (BR-ADDR-04): the legacy backfill never modifies them; a new catalog selection syncs `Ward` to the resolved ward name and keeps the client `District` label (or uses the province name when absent).
 
 Derived (never stored): `DistanceKm` (per campus, BR-CMP-03), `SafetyScore` = count of `RoomSafetyFeatures` with `IsConfirmed = 1` when `IsSafetyVerified = 1`, otherwise count of declared features shown as "Not verified" (BR-LST-08), `CoverPhoto` = first photo by `SortOrder`.
 
@@ -497,7 +522,8 @@ Preferences (`Preferences` API, not SQLite): `SelectedCampusId` (guest), `AppLan
 | 0012 | `0012_users_terms_acceptance.sql` | `Users.TermsAcceptedAtUtc`, `Users.TermsVersion` | T13.7 | — |
 | 0013 | `0013_admin_user_management.sql` | `Users.LandlordVerificationStatus`, `LandlordRejectionReason`, `IsLockedByAdmin`, `AdminLockReason`, `AdminLockedAtUtc` + `IX_Users_LandlordVerificationStatus` | T19.1 | — |
 | 0014 | `0014_listing_reports.sql` | `ListingReports` | T12.1 | Thien |
-| 0015 | `0015_address_catalog.sql` | `AddressProvinces`, `AddressWards`, `AddressHamlets`; `Rooms.ProvinceId/WardId/HamletId/StreetName` + catalog indexes | T08.8 | Hieu |
+| 0015 | `0015_email_verification.sql` | `Users.EmailVerifiedAtUtc`, `PendingEmailRegistrations` + indexes | T13.10 | — |
+| 0016 | `0016_address_catalog.sql` | `AddressProvinces`, `AddressWards`, `AddressHamlets`; `Rooms.ProvinceId/WardId/HamletId/StreetName` + catalog indexes | T08.8 | Hieu |
 
 Rules:
 

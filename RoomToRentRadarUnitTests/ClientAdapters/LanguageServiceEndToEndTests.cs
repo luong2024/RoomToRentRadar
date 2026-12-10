@@ -10,6 +10,7 @@ using RoomToRentRadar.Client.Adapters.Mocks;
 using RoomToRentRadar.Client.Adapters.Session;
 using RoomToRentRadar.Ports.Contracts.Requests.Auth;
 using RoomToRentRadar.Ports.Contracts.Requests.Profile;
+using RoomToRentRadarUnitTests.Api;
 
 namespace RoomToRentRadarUnitTests.ClientAdapters;
 
@@ -21,6 +22,7 @@ public class LanguageServiceEndToEndTests
     private const string Email = "e2e-lang@ictu.edu.vn";
     private const string Password = "StrongPass123";
 
+    private TestEmailSenderCapture _emailCapture = null!;
     private WebApplicationFactory<Program> _factory = null!;
     private InMemorySessionStore _sessionStore = null!;
     private InMemoryPreferencesStore _preferences = null!;
@@ -33,7 +35,8 @@ public class LanguageServiceEndToEndTests
     [SetUp]
     public void SetUp()
     {
-        _factory = CreateFactory();
+        _emailCapture = new TestEmailSenderCapture();
+        _factory = CreateFactory(_emailCapture);
         _sessionStore = new InMemorySessionStore();
         _preferences = new InMemoryPreferencesStore();
         _cultureApplier = Substitute.For<ICultureApplier>();
@@ -119,11 +122,11 @@ public class LanguageServiceEndToEndTests
     private async Task RegisterAndLoginAsync()
     {
         await _authGateway.RegisterAsync(new RegisterUserRequest(Email, Password, "E2E Lang", "Student", AcceptedTerms: true, TermsVersion: "1.0"));
-        var tokens = await _authGateway.LoginAsync(new LoginRequest(Email, Password));
+        var tokens = await _authGateway.VerifyEmailAsync(new VerifyEmailRequest(Email, _emailCapture.GetRequiredOtp(Email)));
         await _sessionStore.SaveSessionAsync(tokens);
     }
 
-    private static WebApplicationFactory<Program> CreateFactory() =>
+    private static WebApplicationFactory<Program> CreateFactory(TestEmailSenderCapture emailCapture) =>
         new WebApplicationFactory<Program>().WithWebHostBuilder(webHost =>
         {
             webHost.UseEnvironment("Development");
@@ -133,6 +136,7 @@ public class LanguageServiceEndToEndTests
             webHost.UseSetting("Jwt:SigningKey", JwtSigningKey);
             webHost.UseSetting("Jwt:Issuer", "RoomToRentRadar.Api");
             webHost.UseSetting("Jwt:Audience", "RoomToRentRadar.Client");
+            webHost.ConfigureServices(services => TestEmailSenderCapture.Register(services, emailCapture));
         });
 
     private sealed class ProfilePatchCountingHandler : DelegatingHandler

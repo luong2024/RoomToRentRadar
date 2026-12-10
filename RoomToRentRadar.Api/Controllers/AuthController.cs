@@ -1,6 +1,7 @@
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.RateLimiting;
 using RoomToRentRadar.Api.Authorization;
 using RoomToRentRadar.Ports.Contracts.Requests.Auth;
 using RoomToRentRadar.Ports.Contracts.Responses.Auth;
@@ -13,6 +14,8 @@ namespace RoomToRentRadar.Api.Controllers;
 public sealed class AuthController : ControllerBase
 {
     private readonly IRegisterUserUseCase _registerUserUseCase;
+    private readonly IVerifyEmailUseCase _verifyEmailUseCase;
+    private readonly IResendEmailVerificationUseCase _resendEmailVerificationUseCase;
     private readonly ILoginUserUseCase _loginUserUseCase;
     private readonly ILoginWithGoogleUseCase _loginWithGoogleUseCase;
     private readonly IRefreshTokenUseCase _refreshTokenUseCase;
@@ -22,6 +25,8 @@ public sealed class AuthController : ControllerBase
 
     public AuthController(
         IRegisterUserUseCase registerUserUseCase,
+        IVerifyEmailUseCase verifyEmailUseCase,
+        IResendEmailVerificationUseCase resendEmailVerificationUseCase,
         ILoginUserUseCase loginUserUseCase,
         ILoginWithGoogleUseCase loginWithGoogleUseCase,
         IRefreshTokenUseCase refreshTokenUseCase,
@@ -30,6 +35,8 @@ public sealed class AuthController : ControllerBase
         IApproveLandlordUseCase approveLandlordUseCase)
     {
         _registerUserUseCase = registerUserUseCase;
+        _verifyEmailUseCase = verifyEmailUseCase;
+        _resendEmailVerificationUseCase = resendEmailVerificationUseCase;
         _loginUserUseCase = loginUserUseCase;
         _loginWithGoogleUseCase = loginWithGoogleUseCase;
         _refreshTokenUseCase = refreshTokenUseCase;
@@ -40,16 +47,49 @@ public sealed class AuthController : ControllerBase
 
     [HttpPost("register")]
     [AllowAnonymous]
-    [ProducesResponseType(typeof(AuthTokensDto), StatusCodes.Status201Created)]
+    [EnableRateLimiting("auth-otp")]
+    [ProducesResponseType(typeof(RegisterResultDto), StatusCodes.Status201Created)]
     [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status400BadRequest)]
     [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status403Forbidden)]
     [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status409Conflict)]
-    public async Task<ActionResult<AuthTokensDto>> Register(
+    [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status429TooManyRequests)]
+    [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status503ServiceUnavailable)]
+    public async Task<ActionResult<RegisterResultDto>> Register(
         [FromBody] RegisterUserRequest request,
         CancellationToken ct)
     {
         var result = await _registerUserUseCase.ExecuteAsync(request, ct);
-        return CreatedAtAction(nameof(GetMe), new { }, result);
+        return StatusCode(StatusCodes.Status201Created, result);
+    }
+
+    [HttpPost("verify-email")]
+    [AllowAnonymous]
+    [EnableRateLimiting("auth-otp")]
+    [ProducesResponseType(typeof(AuthTokensDto), StatusCodes.Status200OK)]
+    [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status400BadRequest)]
+    [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status409Conflict)]
+    [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status429TooManyRequests)]
+    public async Task<ActionResult<AuthTokensDto>> VerifyEmail(
+        [FromBody] VerifyEmailRequest request,
+        CancellationToken ct)
+    {
+        var result = await _verifyEmailUseCase.ExecuteAsync(request, ct);
+        return Ok(result);
+    }
+
+    [HttpPost("resend-verification")]
+    [AllowAnonymous]
+    [EnableRateLimiting("auth-otp")]
+    [ProducesResponseType(typeof(ResendVerificationResultDto), StatusCodes.Status200OK)]
+    [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status400BadRequest)]
+    [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status429TooManyRequests)]
+    [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status503ServiceUnavailable)]
+    public async Task<ActionResult<ResendVerificationResultDto>> ResendVerification(
+        [FromBody] ResendEmailVerificationRequest request,
+        CancellationToken ct)
+    {
+        var result = await _resendEmailVerificationUseCase.ExecuteAsync(request, ct);
+        return Ok(result);
     }
 
     [HttpPost("login")]

@@ -26,6 +26,7 @@ public class PhotoUploadIntegrationTests
     private const string PublicBaseUrl = "http://localhost:5000";
 
     private string _mediaRoot = null!;
+    private TestEmailSenderCapture _emailCapture = null!;
     private WebApplicationFactory<Program> _factory = null!;
     private HttpClient _client = null!;
 
@@ -34,6 +35,7 @@ public class PhotoUploadIntegrationTests
     {
         _mediaRoot = Path.Combine(Path.GetTempPath(), "rtrr-photo-upload-" + Guid.NewGuid().ToString("N"));
         Directory.CreateDirectory(_mediaRoot);
+        _emailCapture = new TestEmailSenderCapture();
 
         _factory = new WebApplicationFactory<Program>().WithWebHostBuilder(webHost =>
         {
@@ -48,6 +50,7 @@ public class PhotoUploadIntegrationTests
             webHost.UseSetting("Media:PublicBaseUrl", PublicBaseUrl);
             webHost.UseSetting("Media:PhotoCleanupEnabled", "false");
             webHost.UseSetting("Media:Reconciliation:Enabled", "false");
+            webHost.ConfigureServices(services => TestEmailSenderCapture.Register(services, _emailCapture));
         });
         _client = _factory.CreateClient();
     }
@@ -186,7 +189,12 @@ public class PhotoUploadIntegrationTests
             new RegisterUserRequest(email, Password, "Nguyen Van Kiem Thu", role, PhoneNumber: "0912345678", AcceptedTerms: true, TermsVersion: "1.0"));
         Assert.That(response.StatusCode, Is.EqualTo(HttpStatusCode.Created),
             await response.Content.ReadAsStringAsync());
-        using var body = JsonDocument.Parse(await response.Content.ReadAsStringAsync());
+        var verifyResp = await _client.PostAsJsonAsync(
+            "/api/auth/verify-email",
+            new VerifyEmailRequest(email, _emailCapture.GetRequiredOtp(email)));
+        Assert.That(verifyResp.StatusCode, Is.EqualTo(HttpStatusCode.OK),
+            await verifyResp.Content.ReadAsStringAsync());
+        using var body = JsonDocument.Parse(await verifyResp.Content.ReadAsStringAsync());
         return (
             body.RootElement.GetProperty("accessToken").GetString()!,
             body.RootElement.GetProperty("user").GetProperty("id").GetString()!);

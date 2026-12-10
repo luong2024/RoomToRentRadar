@@ -799,6 +799,72 @@
   <data name="Error_ACCOUNT_LOCKED" xml:space="preserve">
     <value>Tài khoản tạm thời bị khoá, vui lòng thử lại sau {time}.</value>
   </data>
+  <data name="Error_INVALID_VERIFICATION_CODE" xml:space="preserve">
+    <value>Mã xác thực không đúng.</value>
+  </data>
+  <data name="Error_VERIFICATION_CODE_EXPIRED" xml:space="preserve">
+    <value>Mã xác thực đã hết hạn. Vui lòng yêu cầu mã mới.</value>
+  </data>
+  <data name="Error_VERIFICATION_TOO_MANY_ATTEMPTS" xml:space="preserve">
+    <value>Bạn đã nhập sai quá nhiều lần. Vui lòng yêu cầu mã mới.</value>
+  </data>
+  <data name="Error_VERIFICATION_COOLDOWN" xml:space="preserve">
+    <value>Vui lòng chờ trước khi gửi lại mã xác thực.</value>
+  </data>
+  <data name="Error_EMAIL_DELIVERY_FAILED" xml:space="preserve">
+    <value>Không thể gửi email xác thực. Vui lòng thử lại sau.</value>
+  </data>
+  <data name="Auth_VerifyEmail_Title" xml:space="preserve">
+    <value>Xác thực email</value>
+  </data>
+  <data name="Auth_VerifyEmail_Headline" xml:space="preserve">
+    <value>Nhập mã xác thực</value>
+  </data>
+  <data name="Auth_VerifyEmail_SubtitleFormat" xml:space="preserve">
+    <value>Chúng tôi đã gửi mã xác thực 6 chữ số tới {0}. Vui lòng kiểm tra hộp thư đến hoặc thư rác.</value>
+  </data>
+  <data name="Auth_VerifyEmail_SubtitleShort" xml:space="preserve">
+    <value>Chúng tôi đã gửi mã 6 chữ số tới</value>
+  </data>
+  <data name="Auth_VerifyEmail_CheckSpamHint" xml:space="preserve">
+    <value>Kiểm tra hộp thư đến hoặc thư rác. Mã có hiệu lực trong 10 phút.</value>
+  </data>
+  <data name="Auth_VerifyEmail_DidntReceiveCode" xml:space="preserve">
+    <value>Chưa nhận được mã?</value>
+  </data>
+  <data name="Auth_VerifyEmail_CodeLabel" xml:space="preserve">
+    <value>Mã xác thực (6 chữ số)</value>
+  </data>
+  <data name="Auth_VerifyEmail_CodePlaceholder" xml:space="preserve">
+    <value>Nhập 6 chữ số</value>
+  </data>
+  <data name="Auth_VerifyEmail_CodeRequired" xml:space="preserve">
+    <value>Vui lòng nhập mã xác thực 6 chữ số.</value>
+  </data>
+  <data name="Auth_VerifyEmail_CodeInvalid" xml:space="preserve">
+    <value>Mã xác thực phải gồm đúng 6 chữ số.</value>
+  </data>
+  <data name="Auth_VerifyEmail_VerifyButton" xml:space="preserve">
+    <value>Xác thực email</value>
+  </data>
+  <data name="Auth_VerifyEmail_ResendButton" xml:space="preserve">
+    <value>Gửi lại mã</value>
+  </data>
+  <data name="Auth_VerifyEmail_ResendCountdownFormat" xml:space="preserve">
+    <value>Gửi lại mã sau {0}s</value>
+  </data>
+  <data name="Auth_VerifyEmail_ResendSuccess" xml:space="preserve">
+    <value>Mã xác thực mới đã được gửi tới email của bạn.</value>
+  </data>
+  <data name="Auth_VerifyEmail_Failed" xml:space="preserve">
+    <value>Không thể xác thực email. Vui lòng kiểm tra lại mã và thử lại.</value>
+  </data>
+  <data name="Auth_VerifyEmail_ResendFailed" xml:space="preserve">
+    <value>Không thể gửi lại mã xác thực. Vui lòng thử lại.</value>
+  </data>
+  <data name="Auth_VerifyEmail_BackToLogin" xml:space="preserve">
+    <value>Quay lại đăng nhập</value>
+  </data>
   <data name="Error_EMAIL_TAKEN" xml:space="preserve">
     <value>Email này đã được sử dụng.</value>
   </data>
