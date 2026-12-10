@@ -3,8 +3,10 @@ using System.Security.Claims;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.RateLimiting;
 using RoomToRentRadar.Adapters.Inbound.WebApi.Authorization;
 using RoomToRentRadar.Adapters.Inbound.WebApi.Contracts;
+using RoomToRentRadar.Adapters.Inbound.WebApi.RateLimiting;
 using RoomToRentRadar.Adapters.Outbound.Storage;
 using RoomToRentRadar.Application.UseCases.RentalConfirmations;
 
@@ -19,6 +21,7 @@ public sealed class RentalConfirmationRequestsController(RentalConfirmationServi
     private const long MaxRequestBytes = RentalConfirmationService.MaxContractBytes + 64 * 1024;
 
     [HttpPost]
+    [EnableRateLimiting(RateLimitingPolicies.RentalConfirmations)]
     [Consumes("multipart/form-data")]
     [RequestSizeLimit(MaxRequestBytes)]
     [RequestFormLimits(MultipartBodyLengthLimit = MaxRequestBytes, ValueCountLimit = 12, ValueLengthLimit = 1024)]
@@ -45,6 +48,7 @@ public sealed class RentalConfirmationRequestsController(RentalConfirmationServi
         RentalConfirmationResponse.From((await service.FindAsync(GetUserId(), requestId, cancellationToken)).Request);
 
     [HttpPost("{requestId:guid}/resubmit")]
+    [EnableRateLimiting(RateLimitingPolicies.RentalConfirmations)]
     [Consumes("multipart/form-data")]
     [RequestSizeLimit(MaxRequestBytes)]
     [RequestFormLimits(MultipartBodyLengthLimit = MaxRequestBytes, ValueCountLimit = 12, ValueLengthLimit = 1024)]

@@ -5,6 +5,7 @@ using System.Net.Http.Json;
 using System.Text.Json;
 using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.AspNetCore.TestHost;
+using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using RoomToRentRadar.Adapters.Inbound.WebApi.Contracts;
@@ -24,6 +25,7 @@ namespace RoomToRentRadar.IntegrationTests;
 public sealed class RentalConfirmationIntegrationTests
 {
     private const string Route = "/api/v1/rental-confirmation-requests";
+    private const int RentalWritePermitLimit = 8;
     private static readonly byte[] Png = KycDocumentStorageService.CreateMinimalImage("image/png");
     private AuthWebApplicationFactory _factory = null!;
     private WebApplicationFactory<Program> _host = null!;
@@ -47,11 +49,20 @@ public sealed class RentalConfirmationIntegrationTests
             Id = "room-b", Title = "Room B", Address = "10 Shared Street", IsVerified = true,
             Status = RoomStatus.Rented
         });
-        _host = _factory.WithWebHostBuilder(builder => builder.ConfigureTestServices(services =>
+        _host = _factory.WithWebHostBuilder(builder =>
         {
-            services.RemoveAll<IRentalContractStorage>();
-            services.AddSingleton<IRentalContractStorage>(_storage);
-        }));
+            builder.ConfigureAppConfiguration((_, config) => config.AddInMemoryCollection(
+                new Dictionary<string, string?>
+                {
+                    ["RateLimiting:RentalConfirmationPermitLimit"] = RentalWritePermitLimit.ToString(),
+                    ["RateLimiting:RentalConfirmationWindowSeconds"] = "300"
+                }));
+            builder.ConfigureTestServices(services =>
+            {
+                services.RemoveAll<IRentalContractStorage>();
+                services.AddSingleton<IRentalContractStorage>(_storage);
+            });
+        });
         _client = _host.CreateClient();
         _owner = await CreateUserAsync(UserRole.Student);
     }
@@ -62,6 +73,42 @@ public sealed class RentalConfirmationIntegrationTests
         _client.Dispose();
         _host.Dispose();
         _factory.Dispose();
+    }
+
+    [Test]
+    public async Task RentalWriteRateLimit_IsSharedByPostActionsAndIsolatedByAccount()
+    {
+        var key = Guid.NewGuid();
+        var created = await CreateAsync(_owner, key);
+        var detailPath = $"{Route}/{created.RequestId}";
+        var resubmitPath = $"/{created.RequestId}/resubmit";
+        await MarkNeedsInformationAsync(created.RequestId);
+
+        for (var used = 1; used < RentalWritePermitLimit - 1; used++)
+        {
+            using var replay = await SendAsync(_owner, key);
+            Assert.That(replay.StatusCode, Is.EqualTo(HttpStatusCode.Created));
+        }
+
+        using var lastPermit = await SendAsync(_owner, Guid.NewGuid(), resubmitPath, version: 1, omitFile: true);
+        Assert.That(lastPermit.StatusCode, Is.EqualTo(HttpStatusCode.OK));
+
+        using var limitedSubmit = await SendAsync(_owner, Guid.NewGuid(), mediaType: "text/plain");
+        Assert.That(limitedSubmit.StatusCode, Is.EqualTo(HttpStatusCode.TooManyRequests));
+        var problem = await limitedSubmit.Content.ReadFromJsonAsync<JsonElement>();
+        Assert.That(problem.GetProperty("status").GetInt32(), Is.EqualTo(429));
+
+        using var limitedResubmit = await SendAsync(_owner, Guid.NewGuid(), resubmitPath, version: 2, omitFile: true);
+        Assert.That(limitedResubmit.StatusCode, Is.EqualTo(HttpStatusCode.TooManyRequests));
+        Assert.That(_storage.Documents, Has.Count.EqualTo(1));
+        Assert.That((await ListAsync(_owner)).Items, Has.Count.EqualTo(1));
+        using var detail = await GetAsync(_owner, detailPath);
+        using var download = await GetAsync(_owner, $"{detailPath}/contract");
+        Assert.That(detail.StatusCode, Is.EqualTo(HttpStatusCode.OK));
+        Assert.That(download.StatusCode, Is.EqualTo(HttpStatusCode.OK));
+
+        var other = await CreateUserAsync(UserRole.Student);
+        await CreateAsync(other, Guid.NewGuid());
     }
 
     [Test]
