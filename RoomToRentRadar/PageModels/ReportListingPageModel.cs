@@ -11,6 +11,7 @@ using RoomToRentRadar.Ports.Contracts.Common;
 using RoomToRentRadar.Ports.Contracts.Requests.Reports;
 using RoomToRentRadar.Ports.Contracts.Responses.Reports;
 using RoomToRentRadar.Resources.Strings;
+using RoomToRentRadar.Services.Chat.Core;
 using RoomToRentRadar.Services.Navigation.Core;
 
 namespace RoomToRentRadar.PageModels;
@@ -44,16 +45,20 @@ public sealed partial class ReportReasonOption : ObservableObject
 }
 
 /// <summary>
-/// Presentation PageModel for SCR-ROOM-04 (Report Listing &amp; Confirmation — US12 / T12.2, UC-15, BR-RPT-01..03, BR-AUTH-07, US15).
+/// Presentation PageModel for SCR-ROOM-04 (Report Listing &amp; User — US12 / T12.2, UC-15; US18 / T18.2, UC-19; BR-RPT-01..03, BR-RPT-06, BR-AUTH-07, US15).
 /// </summary>
 #if !UNIT_TESTS
 [QueryProperty(nameof(RoomId), "roomId")]
+[QueryProperty(nameof(UserId), "userId")]
+[QueryProperty(nameof(TargetName), "targetName")]
+[QueryProperty(nameof(TargetRole), "targetRole")]
+[QueryProperty(nameof(TargetTypeParam), "targetType")]
 #endif
 public sealed partial class ReportListingPageModel : ObservableObject, IDisposable
 {
     public const int MaxNoteLength = 500;
 
-    private static readonly ReportReason[] OrderedReasons =
+    private static readonly ReportReason[] ListingOrderedReasons =
     [
         ReportReason.Scam,
         ReportReason.IncorrectInformation,
@@ -63,11 +68,22 @@ public sealed partial class ReportListingPageModel : ObservableObject, IDisposab
         ReportReason.Other
     ];
 
+    private static readonly ReportReason[] UserOrderedReasons =
+    [
+        ReportReason.Scam,
+        ReportReason.Harassment,
+        ReportReason.Spam,
+        ReportReason.FakeProfile,
+        ReportReason.InappropriateContent,
+        ReportReason.Other
+    ];
+
     private readonly IReportGateway _reportGateway;
     private readonly ISessionStore _sessionStore;
     private readonly INavigationService _navigation;
     private readonly PropertyChangedEventHandler _cultureChangedHandler;
 
+    private ReportTargetType _populatedTargetType = ReportTargetType.Listing;
     private string? _noteErrorKey;
     private Exception? _lastSubmitException;
     private bool _cultureSubscribed;
@@ -75,6 +91,38 @@ public sealed partial class ReportListingPageModel : ObservableObject, IDisposab
 
     [ObservableProperty]
     public partial string RoomId { get; set; } = string.Empty;
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(TargetType))]
+    [NotifyPropertyChangedFor(nameof(IsUserTarget))]
+    [NotifyPropertyChangedFor(nameof(HasTargetSummary))]
+    [NotifyPropertyChangedFor(nameof(TargetCardAccessibilityText))]
+    public partial string UserId { get; set; } = string.Empty;
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(HasTargetSummary))]
+    [NotifyPropertyChangedFor(nameof(TargetDisplayName))]
+    [NotifyPropertyChangedFor(nameof(TargetInitials))]
+    [NotifyPropertyChangedFor(nameof(TargetCardAccessibilityText))]
+    public partial string TargetName { get; set; } = string.Empty;
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(TargetRoleText))]
+    [NotifyPropertyChangedFor(nameof(HasTargetRole))]
+    [NotifyPropertyChangedFor(nameof(TargetCardAccessibilityText))]
+    public partial string TargetRole { get; set; } = string.Empty;
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(TargetType))]
+    [NotifyPropertyChangedFor(nameof(IsUserTarget))]
+    [NotifyPropertyChangedFor(nameof(HasTargetSummary))]
+    [NotifyPropertyChangedFor(nameof(TargetCardAccessibilityText))]
+    public partial string TargetTypeParam { get; set; } = string.Empty;
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(IsFormVisible))]
+    [NotifyPropertyChangedFor(nameof(CanSubmit))]
+    public partial bool IsSelfReport { get; set; }
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(CanSubmit))]
@@ -123,7 +171,61 @@ public sealed partial class ReportListingPageModel : ObservableObject, IDisposab
 
     public ObservableCollection<ReportReasonOption> Reasons { get; } = [];
 
-    public bool IsFormVisible => !IsGuest && !IsInvalidRoom && !IsSubmitted;
+    public ReportTargetType TargetType =>
+        !string.IsNullOrWhiteSpace(UserId)
+        || string.Equals(TargetTypeParam?.Trim(), nameof(ReportTargetType.User), StringComparison.OrdinalIgnoreCase)
+            ? ReportTargetType.User
+            : ReportTargetType.Listing;
+
+    public bool IsUserTarget => TargetType == ReportTargetType.User;
+    public string TargetDisplayName => (TargetName ?? string.Empty).Trim();
+    public bool HasTargetSummary => IsUserTarget && !string.IsNullOrWhiteSpace(TargetDisplayName);
+    public string TargetInitials => ChatNaming.Initials(TargetDisplayName);
+
+    public string TargetRoleText
+    {
+        get
+        {
+            var trimmed = TargetRole?.Trim();
+            if (string.Equals(trimmed, nameof(UserRole.Landlord), StringComparison.OrdinalIgnoreCase))
+            {
+                return AppResources.GetString("Auth_Role_Landlord");
+            }
+
+            if (string.Equals(trimmed, nameof(UserRole.Student), StringComparison.OrdinalIgnoreCase))
+            {
+                return AppResources.GetString("Auth_Role_Student");
+            }
+
+            return string.Empty;
+        }
+    }
+
+    public bool HasTargetRole => !string.IsNullOrWhiteSpace(TargetRoleText);
+
+    public string TargetCardAccessibilityText
+    {
+        get
+        {
+            if (!HasTargetSummary)
+            {
+                return string.Empty;
+            }
+
+            return HasTargetRole
+                ? string.Format(
+                    CultureInfo.CurrentCulture,
+                    AppResources.GetString("ReportUser_TargetCard_Accessibility"),
+                    TargetDisplayName,
+                    TargetRoleText)
+                : string.Format(
+                    CultureInfo.CurrentCulture,
+                    AppResources.GetString("ReportUser_TargetCard_NameOnly_Accessibility"),
+                    TargetDisplayName);
+        }
+    }
+
+    public bool IsFormVisible => !IsGuest && !IsInvalidRoom && !IsSelfReport && !IsSubmitted;
     public bool IsNotSubmitting => !IsSubmitting;
     public bool CanSubmit => IsFormVisible && SelectedReason.HasValue && !IsSubmitting;
     public bool IsOtherSelected => SelectedReason == ReportReason.Other;
@@ -132,8 +234,15 @@ public sealed partial class ReportListingPageModel : ObservableObject, IDisposab
     public int NoteLength => (Note ?? string.Empty).Length;
     public bool IsNoteOverLimit => NoteLength > MaxNoteLength;
     public string NoteLengthText => $"{NoteLength} / {MaxNoteLength}";
+    public string PageTitle => AppResources.GetString(IsUserTarget ? "ReportUser_Title" : "Report_Title");
     public string NoteLabelText => AppResources.GetString(IsOtherSelected ? "Report_NoteRequired" : "Report_NoteOptional");
-    public string NotePlaceholderText => AppResources.GetString("Report_NotePlaceholder");
+    public string NotePlaceholderText => AppResources.GetString(IsUserTarget ? "ReportUser_NotePlaceholder" : "Report_NotePlaceholder");
+    public string GuestTitleText => AppResources.GetString(IsUserTarget ? "ReportUser_Guest_Title" : "Report_Guest_Title");
+    public string GuestMessageText => AppResources.GetString(IsUserTarget ? "ReportUser_Guest_Message" : "Report_Guest_Message");
+    public string InvalidTargetTitle => AppResources.GetString(IsUserTarget ? "ReportUser_InvalidTarget_Title" : "Report_InvalidRoom_Title");
+    public string InvalidTargetMessage => AppResources.GetString(IsUserTarget ? "ReportUser_InvalidTarget_Message" : "Report_InvalidRoom_Message");
+    public string SelfReportTitleText => AppResources.GetString("ReportUser_SelfReport_Title");
+    public string SelfReportMessageText => AppResources.GetString("ReportUser_SelfReport_Message");
     public string SubmitButtonText => IsSubmitting ? string.Empty : AppResources.GetString("Report_SendButton");
 
     public string SubmittedReasonText => SelectedReason.HasValue
@@ -160,10 +269,29 @@ public sealed partial class ReportListingPageModel : ObservableObject, IDisposab
 
     partial void OnRoomIdChanged(string value)
     {
+        if (!string.IsNullOrWhiteSpace(value) && !IsUserTarget && IsInvalidRoom)
+        {
+            IsInvalidRoom = false;
+        }
+    }
+
+    partial void OnUserIdChanged(string value)
+    {
+        SyncTargetModeState();
         if (!string.IsNullOrWhiteSpace(value) && IsInvalidRoom)
         {
             IsInvalidRoom = false;
         }
+
+        if (IsSelfReport)
+        {
+            IsSelfReport = false;
+        }
+    }
+
+    partial void OnTargetTypeParamChanged(string value)
+    {
+        SyncTargetModeState();
     }
 
     partial void OnNoteChanged(string value)
@@ -191,10 +319,14 @@ public sealed partial class ReportListingPageModel : ObservableObject, IDisposab
     [RelayCommand]
     public async Task InitializeAsync()
     {
-        if (string.IsNullOrWhiteSpace(RoomId))
+        SyncTargetModeState();
+
+        var activeTargetId = IsUserTarget ? UserId : RoomId;
+        if (string.IsNullOrWhiteSpace(activeTargetId))
         {
             IsInvalidRoom = true;
             IsGuest = false;
+            IsSelfReport = false;
             return;
         }
 
@@ -205,9 +337,17 @@ public sealed partial class ReportListingPageModel : ObservableObject, IDisposab
             return;
         }
 
-        // BR-AUTH-07 / UC-15 A1: reporting requires a signed-in user.
+        // BR-AUTH-07 / UC-15 A1 / UC-19: reporting requires a signed-in user.
         var hasValidToken = await _sessionStore.HasValidTokenAsync();
         IsGuest = !hasValidToken;
+        if (!hasValidToken)
+        {
+            IsSelfReport = false;
+            return;
+        }
+
+        // BR-RPT-06 / US18 AC2: users cannot report themselves (covers guest -> sign-in-as-self and deep-links).
+        IsSelfReport = IsUserTarget && await IsReportingSelfAsync();
     }
 
     [RelayCommand]
@@ -249,6 +389,13 @@ public sealed partial class ReportListingPageModel : ObservableObject, IDisposab
             return;
         }
 
+        if (IsUserTarget && await IsReportingSelfAsync())
+        {
+            ClearErrors();
+            IsSelfReport = true;
+            return;
+        }
+
         ClearErrors();
 
         var reason = SelectedReason!.Value;
@@ -273,9 +420,10 @@ public sealed partial class ReportListingPageModel : ObservableObject, IDisposab
         try
         {
             IsSubmitting = true;
-            var created = await _reportGateway.ReportRoomAsync(
-                RoomId.Trim(),
-                new CreateReportRequest(reason, trimmedNote));
+            var request = new CreateReportRequest(reason, trimmedNote);
+            var created = IsUserTarget
+                ? await _reportGateway.ReportUserAsync(UserId.Trim(), request)
+                : await _reportGateway.ReportRoomAsync(RoomId.Trim(), request);
 
             CreatedReport = created;
             IsSubmitted = true;
@@ -290,9 +438,9 @@ public sealed partial class ReportListingPageModel : ObservableObject, IDisposab
         }
         catch (Exception ex)
         {
-            // UC-15 E1 (ALREADY_REPORTED), E3 (RATE_LIMITED), 404 (ROOM_NOT_FOUND), network error, fallback.
+            // UC-15 E1/E3 & UC-19 E1-E4 (ALREADY_REPORTED, RATE_LIMITED, NOT_FOUND, VALIDATION_FAILED, offline, fallback).
             _lastSubmitException = ex;
-            SubmitErrorMessage = ErrorMessageMapper.Map(ex, AppResources.Culture);
+            SubmitErrorMessage = MapSubmitError(ex);
         }
         finally
         {
@@ -311,9 +459,33 @@ public sealed partial class ReportListingPageModel : ObservableObject, IDisposab
             return;
         }
 
-        var returnRoute = string.IsNullOrWhiteSpace(RoomId)
-            ? "//" + AppRoutes.Explore
-            : $"//{AppRoutes.Explore}/{AppRoutes.RoomReport}?roomId={Uri.EscapeDataString(RoomId.Trim())}";
+        string returnRoute;
+        if (IsUserTarget)
+        {
+            if (string.IsNullOrWhiteSpace(UserId))
+            {
+                returnRoute = "//" + AppRoutes.Explore;
+            }
+            else
+            {
+                returnRoute = $"//{AppRoutes.Explore}/{AppRoutes.UserReport}?targetType=User&userId={Uri.EscapeDataString(UserId.Trim())}";
+                if (!string.IsNullOrWhiteSpace(TargetName))
+                {
+                    returnRoute += $"&targetName={Uri.EscapeDataString(TargetName.Trim())}";
+                }
+
+                if (!string.IsNullOrWhiteSpace(TargetRole))
+                {
+                    returnRoute += $"&targetRole={Uri.EscapeDataString(TargetRole.Trim())}";
+                }
+            }
+        }
+        else
+        {
+            returnRoute = string.IsNullOrWhiteSpace(RoomId)
+                ? "//" + AppRoutes.Explore
+                : $"//{AppRoutes.Explore}/{AppRoutes.RoomReport}?roomId={Uri.EscapeDataString(RoomId.Trim())}";
+        }
 
         // Pop this guest ReportListingPage off the current tab stack before navigating to //login so
         // CompleteSignInAsync pushes a fresh authenticated page on Android Shell instead of reusing
@@ -376,13 +548,82 @@ public sealed partial class ReportListingPageModel : ObservableObject, IDisposab
 
     private void PopulateReasons()
     {
+        var orderedReasons = IsUserTarget ? UserOrderedReasons : ListingOrderedReasons;
+        _populatedTargetType = TargetType;
         Reasons.Clear();
-        for (var i = 0; i < OrderedReasons.Length; i++)
+        for (var i = 0; i < orderedReasons.Length; i++)
         {
-            var reason = OrderedReasons[i];
-            var showDivider = i < OrderedReasons.Length - 1;
+            var reason = orderedReasons[i];
+            var showDivider = i < orderedReasons.Length - 1;
             Reasons.Add(new ReportReasonOption(reason, GetReasonLabel(reason), showDivider));
         }
+
+        if (SelectedReason.HasValue && !orderedReasons.Contains(SelectedReason.Value))
+        {
+            SelectedReason = null;
+        }
+        else if (SelectedReason.HasValue)
+        {
+            foreach (var item in Reasons)
+            {
+                item.IsSelected = item.Reason == SelectedReason.Value;
+            }
+        }
+    }
+
+    private void SyncTargetModeState()
+    {
+        if (_populatedTargetType != TargetType)
+        {
+            PopulateReasons();
+        }
+
+        NotifyTargetContextTextChanged();
+    }
+
+    private async Task<bool> IsReportingSelfAsync()
+    {
+        if (string.IsNullOrWhiteSpace(UserId))
+        {
+            return false;
+        }
+
+        var profile = await _sessionStore.GetCachedUserProfileAsync();
+        return profile is not null
+            && string.Equals(profile.Id, UserId.Trim(), StringComparison.Ordinal);
+    }
+
+    private string MapSubmitError(Exception ex)
+    {
+        if (IsUserTarget && ex is ApiException apiEx && !apiEx.IsNetworkError)
+        {
+            if (string.Equals(apiEx.ErrorCode, ProblemCodes.AlreadyReported, StringComparison.Ordinal))
+            {
+                return AppResources.GetString("ReportUser_Error_AlreadyReported");
+            }
+
+            if (string.Equals(apiEx.ErrorCode, ProblemCodes.NotFound, StringComparison.Ordinal))
+            {
+                return AppResources.GetString("ReportUser_Error_NotFound");
+            }
+        }
+
+        return ErrorMessageMapper.Map(ex, AppResources.Culture);
+    }
+
+    private void NotifyTargetContextTextChanged()
+    {
+        OnPropertyChanged(nameof(PageTitle));
+        OnPropertyChanged(nameof(NotePlaceholderText));
+        OnPropertyChanged(nameof(GuestTitleText));
+        OnPropertyChanged(nameof(GuestMessageText));
+        OnPropertyChanged(nameof(InvalidTargetTitle));
+        OnPropertyChanged(nameof(InvalidTargetMessage));
+        OnPropertyChanged(nameof(TargetRoleText));
+        OnPropertyChanged(nameof(HasTargetRole));
+        OnPropertyChanged(nameof(TargetCardAccessibilityText));
+        OnPropertyChanged(nameof(SelfReportTitleText));
+        OnPropertyChanged(nameof(SelfReportMessageText));
     }
 
     private void ClearErrors()
@@ -401,8 +642,8 @@ public sealed partial class ReportListingPageModel : ObservableObject, IDisposab
             item.RefreshLocalizedText();
         }
 
+        NotifyTargetContextTextChanged();
         OnPropertyChanged(nameof(NoteLabelText));
-        OnPropertyChanged(nameof(NotePlaceholderText));
         OnPropertyChanged(nameof(SubmitButtonText));
         OnPropertyChanged(nameof(SubmittedReasonText));
 
@@ -413,7 +654,7 @@ public sealed partial class ReportListingPageModel : ObservableObject, IDisposab
 
         if (_lastSubmitException is not null)
         {
-            SubmitErrorMessage = ErrorMessageMapper.Map(_lastSubmitException, AppResources.Culture);
+            SubmitErrorMessage = MapSubmitError(_lastSubmitException);
         }
     }
 
@@ -424,6 +665,9 @@ public sealed partial class ReportListingPageModel : ObservableObject, IDisposab
         ReportReason.AlreadyRented => AppResources.GetString("ReportReason_AlreadyRented"),
         ReportReason.Duplicate => AppResources.GetString("ReportReason_Duplicate"),
         ReportReason.InappropriateContent => AppResources.GetString("ReportReason_InappropriateContent"),
+        ReportReason.Harassment => AppResources.GetString("ReportReason_Harassment"),
+        ReportReason.Spam => AppResources.GetString("ReportReason_Spam"),
+        ReportReason.FakeProfile => AppResources.GetString("ReportReason_FakeProfile"),
         ReportReason.Other => AppResources.GetString("ReportReason_Other"),
         _ => reason.ToString()
     };
