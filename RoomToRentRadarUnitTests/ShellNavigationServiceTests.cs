@@ -3,10 +3,13 @@ using Moq;
 using RoomToRentRadar;
 using RoomToRentRadar.Core.Constants;
 using RoomToRentRadar.Core.Interfaces;
+using RoomToRentRadar.Core.Models.Authentication;
 using RoomToRentRadar.Infrastructure.Services;
 using RoomToRentRadar.Models.RoomListings;
+using RoomToRentRadar.Services.Profile;
 using RoomToRentRadar.Services.RoomListings;
 using RoomToRentRadar.Shared.Services;
+using RoomToRentRadar.ViewModels.Profile;
 using RoomToRentRadar.ViewModels.RoomListings;
 
 namespace RoomToRentRadarUnitTests;
@@ -110,5 +113,71 @@ public class ShellNavigationServiceTests
         await submitTask;
 
         Assert.That(AppShell.ShouldCancelNavigationForActiveSubmission(vm, isRedirecting: false, isAuthenticated: true), Is.False);
+    }
+
+    [Test]
+    public void ResolveBottomTabRoute_ForAdminModeration_ReturnsAbsoluteShellRoute()
+    {
+        var route = ShellNavigationService.ResolveBottomTabRoute(AppRoutes.AdminModerationShell);
+        var (targetRoute, query) = ShellNavigationService.GetNavigationTarget($"//{AppRoutes.AdminModerationShell}", null);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(route, Is.EqualTo($"//{AppRoutes.AdminModerationShell}"));
+            Assert.That(targetRoute, Is.EqualTo($"//{AppRoutes.AdminModerationShell}"));
+            Assert.That(query, Is.Null);
+        });
+    }
+
+    [TestCase(UserRoleConstants.Admin, "//rooms", true)]
+    [TestCase("admin", "//rooms", true)]
+    [TestCase(UserRoleConstants.Admin, "//rooms?bottomTab=explore", true)]
+    [TestCase(UserRoleConstants.Admin, "//IMPL_rooms/IMPL_rooms/rooms", true)]
+    [TestCase(UserRoleConstants.Admin, "//D_FAULT_FlyoutItem1/D_FAULT_Tab2/rooms", true)]
+    [TestCase(UserRoleConstants.Admin, "//rooms?bottomTab=favorites", false)]
+    [TestCase(UserRoleConstants.Admin, "//rooms/room-detail", false)]
+    [TestCase(UserRoleConstants.Admin, "//map", false)]
+    [TestCase(UserRoleConstants.Admin, "//auth/login", false)]
+    [TestCase(UserRoleConstants.Admin, "//profile", false)]
+    [TestCase(UserRoleConstants.Admin, "//admin-moderation", false)]
+    [TestCase(UserRoleConstants.Admin, null, false)]
+    [TestCase(UserRoleConstants.Admin, "", false)]
+    [TestCase(UserRoleConstants.Student, "//rooms", false)]
+    [TestCase(UserRoleConstants.Landlord, "//rooms", false)]
+    [TestCase(null, "//rooms", false)]
+    public void ShouldRedirectRestoredAdminFromRoute_OnlyRedirectsRestoredAdminAtInitialRoomsRoute(
+        string? role,
+        string? currentLocation,
+        bool expectedRedirect)
+    {
+        var user = role is null
+            ? null
+            : new AuthUser(Guid.NewGuid(), "user@example.com", role, "LOCAL", true);
+
+        Assert.That(AppShell.ShouldRedirectRestoredAdminFromRoute(user, currentLocation), Is.EqualTo(expectedRedirect));
+    }
+
+    [TestCase(UserRoleConstants.Admin, true)]
+    [TestCase(UserRoleConstants.Student, false)]
+    [TestCase(UserRoleConstants.Landlord, false)]
+    public async Task ProfileViewModel_OpenAdminModerationCommand_NavigatesOnlyForAdmin(string role, bool shouldNavigate)
+    {
+        var navigation = new Mock<INavigationService>();
+        var vm = new ProfileViewModel(
+            Mock.Of<IProfileService>(),
+            Mock.Of<IErrorHandler>(),
+            Mock.Of<IAuthenticationSessionService>(),
+            Mock.Of<IProfileUiThreadDispatcher>(),
+            Mock.Of<IProfileAvatarPicker>(),
+            navigation.Object)
+        {
+            Role = role
+        };
+
+        await vm.OpenAdminModerationCommand.ExecuteAsync(null);
+
+        navigation.Verify(
+            n => n.GoToAsync($"//{AppRoutes.AdminModerationShell}"),
+            shouldNavigate ? Times.Once() : Times.Never());
     }
 }

@@ -1,9 +1,11 @@
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
+using RoomToRentRadar.Core.Constants;
 using RoomToRentRadar.Core.Interfaces;
 using RoomToRentRadar.Core.Localization;
 using RoomToRentRadar.Models.Profile;
 using RoomToRentRadar.Services.Profile;
+using RoomToRentRadar.Shared.Services;
 
 namespace RoomToRentRadar.ViewModels.Profile;
 
@@ -15,6 +17,7 @@ public partial class ProfileViewModel : ObservableObject
     private readonly IProfileUiThreadDispatcher _uiThreadDispatcher;
     private readonly PendingProfileAvatar _pendingAvatar;
     private readonly IProfileAvatarPicker _avatarPicker;
+    private readonly INavigationService _navigationService;
     private Guid? _loadedProfileUserId;
     private long _loadVersion;
     private bool _isSynchronizingProfile;
@@ -105,8 +108,9 @@ public partial class ProfileViewModel : ObservableObject
         IErrorHandler errorHandler,
         IAuthenticationSessionService sessionService,
         IProfileUiThreadDispatcher uiThreadDispatcher,
-        IProfileAvatarPicker avatarPicker)
-        : this(profileService, errorHandler, sessionService, uiThreadDispatcher, new PendingProfileAvatar(), avatarPicker)
+        IProfileAvatarPicker avatarPicker,
+        INavigationService? navigationService = null)
+        : this(profileService, errorHandler, sessionService, uiThreadDispatcher, new PendingProfileAvatar(), avatarPicker, navigationService)
     {
     }
 
@@ -116,7 +120,7 @@ public partial class ProfileViewModel : ObservableObject
         IAuthenticationSessionService sessionService,
         IProfileUiThreadDispatcher uiThreadDispatcher,
         PendingProfileAvatar pendingAvatar)
-        : this(profileService, errorHandler, sessionService, uiThreadDispatcher, pendingAvatar, new ProfileAvatarPicker())
+        : this(profileService, errorHandler, sessionService, uiThreadDispatcher, pendingAvatar, new ProfileAvatarPicker(), null)
     {
     }
 
@@ -126,7 +130,8 @@ public partial class ProfileViewModel : ObservableObject
         IAuthenticationSessionService sessionService,
         IProfileUiThreadDispatcher uiThreadDispatcher,
         PendingProfileAvatar pendingAvatar,
-        IProfileAvatarPicker avatarPicker)
+        IProfileAvatarPicker avatarPicker,
+        INavigationService? navigationService = null)
     {
         _profileService = profileService;
         _errorHandler = errorHandler;
@@ -134,6 +139,7 @@ public partial class ProfileViewModel : ObservableObject
         _uiThreadDispatcher = uiThreadDispatcher;
         _pendingAvatar = pendingAvatar;
         _avatarPicker = avatarPicker;
+        _navigationService = navigationService ?? new ShellNavigationService();
         _sessionService.CurrentUserChanged += OnCurrentUserChanged;
         var weakViewModel = new WeakReference<ProfileViewModel>(this);
         System.ComponentModel.PropertyChangedEventHandler? localizationHandler = null;
@@ -394,6 +400,24 @@ public partial class ProfileViewModel : ObservableObject
         {
             _isSaving = false;
             IsBusy = false;
+        }
+    }
+
+    [RelayCommand]
+    public async Task OpenAdminModerationAsync()
+    {
+        if (!IsAdmin)
+        {
+            return;
+        }
+
+        try
+        {
+            await _navigationService.GoToAsync($"//{AppRoutes.AdminModerationShell}");
+        }
+        catch (Exception ex)
+        {
+            _errorHandler.HandleError(ex);
         }
     }
 

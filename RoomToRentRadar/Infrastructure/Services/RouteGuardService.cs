@@ -215,31 +215,39 @@ public class RouteGuardService : IRouteGuardService
 
     public string ResolvePostLoginRedirectRoute(string? returnUrl, AuthUser? authenticatedUser)
     {
+        var defaultRoute = GetDefaultPostLoginRoute(authenticatedUser);
+
         if (string.IsNullOrWhiteSpace(returnUrl) || authenticatedUser is null)
         {
-            return AppRoutes.Explore;
+            return defaultRoute;
         }
 
         var candidate = returnUrl.Trim();
         if (string.IsNullOrWhiteSpace(candidate) || IsExternalOrInvalidUri(candidate))
         {
-            return AppRoutes.Explore;
+            return defaultRoute;
         }
 
         var normalizedBase = NormalizeRoute(candidate);
         if (string.IsNullOrEmpty(normalizedBase) || IsGuestOnlyRoute(normalizedBase))
         {
-            return AppRoutes.Explore;
+            return defaultRoute;
         }
 
         var accessStatus = EvaluateRouteAccess(candidate, authenticatedUser);
         if (accessStatus != RouteAccessStatus.Allowed)
         {
-            return AppRoutes.Explore;
+            return defaultRoute;
         }
 
         return FormatInternalNavigationRoute(candidate, normalizedBase);
     }
+
+    private static string GetDefaultPostLoginRoute(AuthUser? authenticatedUser) =>
+        authenticatedUser is not null &&
+        string.Equals(authenticatedUser.Role, UserRoleConstants.Admin, StringComparison.OrdinalIgnoreCase)
+            ? $"//{AppRoutes.AdminModerationShell}"
+            : AppRoutes.Explore;
 
     string IRouteGuardService.BuildLoginRedirectRoute(string? targetRouteUri) =>
         BuildLoginRedirectRoute(targetRouteUri);

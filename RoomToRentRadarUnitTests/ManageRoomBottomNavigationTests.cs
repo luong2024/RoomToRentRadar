@@ -34,8 +34,12 @@ public class ManageRoomBottomNavigationTests
 
             var tabsGrid = GetTabsGrid(view);
             var buttons = tabsGrid.Children.OfType<Button>().ToArray();
-            Assert.That(buttons.Length, Is.EqualTo(5));
+            Assert.That(buttons.Length, Is.EqualTo(6));
+            Assert.That(buttons.Count(button => button.IsVisible), Is.EqualTo(5));
             Assert.That(buttons[3].Text, Is.EqualTo(LocalizationResourceManager.Instance["BottomNav_ManageRoom"]));
+            Assert.That(buttons[4].Text, Is.EqualTo(LocalizationResourceManager.Instance["BottomNav_Moderation"]));
+            Assert.That(buttons[4].IsVisible, Is.False);
+            Assert.That(buttons[5].Text, Is.EqualTo(LocalizationResourceManager.Instance["BottomNav_Account"]));
 
             await view.SelectAsync(AppRoutes.MyListings);
             Assert.That(requestedTabs, Is.EqualTo(new[] { AppRoutes.MyListings }));
@@ -81,24 +85,35 @@ public class ManageRoomBottomNavigationTests
             var session = new StubAuthSessionState();
             view = new BottomNavigationView();
             var tabsGrid = GetTabsGrid(view);
-            var manageButton = tabsGrid.Children.OfType<Button>().ElementAt(3);
+            var buttons = tabsGrid.Children.OfType<Button>().ToArray();
+            var manageButton = buttons[3];
             var manageColumn = tabsGrid.ColumnDefinitions[3];
+            var moderationButton = buttons[4];
+            var moderationColumn = tabsGrid.ColumnDefinitions[4];
 
             view.AttachSessionState(session);
             Assert.That(manageButton.IsVisible, Is.True);
             Assert.That(manageColumn.Width, Is.EqualTo(GridLength.Star));
+            Assert.That(moderationButton.IsVisible, Is.False);
+            Assert.That(moderationColumn.Width.Value, Is.EqualTo(0));
 
             session.SetUser(new AuthUser(Guid.NewGuid(), "student@example.com", UserRoleConstants.Student, "LOCAL", true));
             Assert.That(manageButton.IsVisible, Is.False);
             Assert.That(manageColumn.Width.Value, Is.EqualTo(0));
+            Assert.That(moderationButton.IsVisible, Is.False);
+            Assert.That(moderationColumn.Width.Value, Is.EqualTo(0));
 
             session.SetUser(new AuthUser(Guid.NewGuid(), "admin@example.com", UserRoleConstants.Admin, "LOCAL", true));
             Assert.That(manageButton.IsVisible, Is.False);
             Assert.That(manageColumn.Width.Value, Is.EqualTo(0));
+            Assert.That(moderationButton.IsVisible, Is.True);
+            Assert.That(moderationColumn.Width, Is.EqualTo(GridLength.Star));
 
             session.SetUser(new AuthUser(Guid.NewGuid(), "landlord@example.com", UserRoleConstants.Landlord, "LOCAL", true));
             Assert.That(manageButton.IsVisible, Is.True);
             Assert.That(manageColumn.Width, Is.EqualTo(GridLength.Star));
+            Assert.That(moderationButton.IsVisible, Is.False);
+            Assert.That(moderationColumn.Width.Value, Is.EqualTo(0));
 
             // Detaching removes the CurrentUserChanged subscription so subsequent changes do not affect this view.
             view.AttachSessionState(null);
@@ -106,6 +121,7 @@ public class ManageRoomBottomNavigationTests
 
             session.SetUser(new AuthUser(Guid.NewGuid(), "student2@example.com", UserRoleConstants.Student, "LOCAL", true));
             Assert.That(manageButton.IsVisible, Is.True);
+            Assert.That(moderationButton.IsVisible, Is.False);
         }
         finally
         {

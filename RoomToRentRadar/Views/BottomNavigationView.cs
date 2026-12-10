@@ -23,8 +23,8 @@ public sealed class BottomNavigationView : ContentView
     {
         var tabs = new Grid
         {
-            Padding = new Thickness(8, 5),
-            ColumnSpacing = 4,
+            Padding = new Thickness(6, 5),
+            ColumnSpacing = 0,
             MaximumWidthRequest = 620
         };
 
@@ -32,6 +32,7 @@ public sealed class BottomNavigationView : ContentView
         AddTab(tabs, AppRoutes.FavoritesTab, "BottomNav_Favorites", FluentUI.heart_24_regular);
         AddTab(tabs, AppRoutes.MapSearch, "BottomNav_Map", FluentUI.map_24_regular);
         AddTab(tabs, AppRoutes.MyListings, "BottomNav_ManageRoom", FluentUI.apps_list_detail_24_regular);
+        AddTab(tabs, AppRoutes.AdminModerationShell, "BottomNav_Moderation", FluentUI.shield_checkmark_24_regular);
         AddTab(tabs, AppRoutes.Profile, "BottomNav_Account", FluentUI.person_24_regular);
 
         var surface = new Grid
@@ -76,6 +77,10 @@ public sealed class BottomNavigationView : ContentView
         user is null ||
         string.Equals(user.Role, UserRoleConstants.Landlord, StringComparison.OrdinalIgnoreCase);
 
+    internal static bool ShouldShowModerationTab(AuthUser? user) =>
+        user is not null &&
+        string.Equals(user.Role, UserRoleConstants.Admin, StringComparison.OrdinalIgnoreCase);
+
     internal void AttachSessionState(IAuthSessionState? sessionState)
     {
         if (!ReferenceEquals(_sessionState, sessionState))
@@ -115,10 +120,17 @@ public sealed class BottomNavigationView : ContentView
     private void UpdateTabVisibility(AuthUser? user)
     {
         var showManageRoom = ShouldShowManageRoomTab(user);
+        var showModeration = ShouldShowModerationTab(user);
         foreach (var (key, button, _, column) in _items)
         {
-            var isVisible = key != AppRoutes.MyListings || showManageRoom;
+            var isVisible = key switch
+            {
+                AppRoutes.MyListings => showManageRoom,
+                AppRoutes.AdminModerationShell => showModeration,
+                _ => true
+            };
             button.IsVisible = isVisible;
+            button.Margin = isVisible ? new Thickness(2, 0) : Thickness.Zero;
             column.Width = isVisible ? GridLength.Star : new GridLength(0);
         }
     }
@@ -131,6 +143,7 @@ public sealed class BottomNavigationView : ContentView
             ImageSource = icon,
             ContentLayout = new Button.ButtonContentLayout(Button.ButtonContentLayout.ImagePosition.Top, 3),
             MinimumHeightRequest = 54,
+            Margin = new Thickness(2, 0),
             Padding = new Thickness(2, 4),
             BorderWidth = 0,
             CornerRadius = 14,

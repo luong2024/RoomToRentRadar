@@ -326,6 +326,58 @@ public class RouteGuardServiceTests
         Assert.That(actual, Is.EqualTo(AppRoutes.Explore));
     }
 
+    [TestCase(null, UserRoleConstants.Admin)]
+    [TestCase("", UserRoleConstants.Admin)]
+    [TestCase("   ", UserRoleConstants.Admin)]
+    [TestCase(null, "admin")]
+    [TestCase("//auth/login", UserRoleConstants.Admin)]
+    [TestCase("register", UserRoleConstants.Admin)]
+    [TestCase("https://evil.example.com/phishing", UserRoleConstants.Admin)]
+    [TestCase("%2F%2Fauth%2Flogin", UserRoleConstants.Admin)]
+    public void ResolvePostLoginRedirectRoute_WhenAdminHasNoValidReturnUrl_ShouldReturnAdminModerationShell(
+        string? returnUrl,
+        string role)
+    {
+        var admin = new AuthUser(Guid.NewGuid(), "admin@test.com", role, "LOCAL", true);
+        var actual = _guardService.ResolvePostLoginRedirectRoute(returnUrl, admin);
+        Assert.That(actual, Is.EqualTo($"//{AppRoutes.AdminModerationShell}"));
+    }
+
+    [TestCase("//my-listings")]
+    [TestCase(AppRoutes.MyListings)]
+    [TestCase(AppRoutes.EditListing)]
+    public void ResolvePostLoginRedirectRoute_WhenAdminHasUnauthorizedReturnUrl_ShouldFallbackToAdminModerationShell(string returnUrl)
+    {
+        var admin = new AuthUser(Guid.NewGuid(), "admin@test.com", UserRoleConstants.Admin, "LOCAL", true);
+        var actual = _guardService.ResolvePostLoginRedirectRoute(returnUrl, admin);
+        Assert.That(actual, Is.EqualTo($"//{AppRoutes.AdminModerationShell}"));
+    }
+
+    [TestCase("//profile", "//profile")]
+    [TestCase("admin-moderation", "//admin-moderation")]
+    [TestCase("//rooms", "//rooms")]
+    public void ResolvePostLoginRedirectRoute_WhenAdminHasAllowedReturnUrl_ShouldReturnFormattedTargetRoute(
+        string returnUrl,
+        string expectedRoute)
+    {
+        var admin = new AuthUser(Guid.NewGuid(), "admin@test.com", UserRoleConstants.Admin, "LOCAL", true);
+        var actual = _guardService.ResolvePostLoginRedirectRoute(returnUrl, admin);
+        Assert.That(actual, Is.EqualTo(expectedRoute));
+    }
+
+    [TestCase(UserRoleConstants.Student, null)]
+    [TestCase(UserRoleConstants.Student, "//admin-moderation")]
+    [TestCase(UserRoleConstants.Landlord, null)]
+    [TestCase(UserRoleConstants.Landlord, "//admin-moderation")]
+    public void ResolvePostLoginRedirectRoute_WhenStudentOrLandlordHasNoValidOrAdminOnlyReturnUrl_ShouldFallbackToExplore(
+        string role,
+        string? returnUrl)
+    {
+        var user = new AuthUser(Guid.NewGuid(), "user@test.com", role, "LOCAL", true);
+        var actual = _guardService.ResolvePostLoginRedirectRoute(returnUrl, user);
+        Assert.That(actual, Is.EqualTo(AppRoutes.Explore));
+    }
+
     [Test]
     public void BuildLoginRedirectRoute_ViaInterface_ShouldPreserveSanitizedReturnUrl()
     {

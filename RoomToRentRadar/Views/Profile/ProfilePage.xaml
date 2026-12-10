@@ -484,6 +484,16 @@
                                     <Label Grid.Column="2" Style="{StaticResource ProfileEditGlyph}" />
                                 </Grid>
                             </VerticalStackLayout>
+                            <Button
+                                BackgroundColor="{AppThemeBinding Light={StaticResource PrimaryBrandSoft}, Dark={StaticResource PrimaryBrandSoftDark}}"
+                                BorderColor="{AppThemeBinding Light={StaticResource PrimaryBrand}, Dark={StaticResource PrimaryBrandDark}}"
+                                BorderWidth="1"
+                                Command="{Binding OpenAdminModerationCommand}"
+                                CornerRadius="14"
+                                MinimumHeightRequest="48"
+                                Style="{StaticResource MainScreenActionText}"
+                                Text="{loc:Translate Nav_AdminModeration}"
+                                TextColor="{AppThemeBinding Light={StaticResource PrimaryBrand}, Dark={StaticResource PrimaryBrandDark}}" />
                         </VerticalStackLayout>
 
                     </VerticalStackLayout>
