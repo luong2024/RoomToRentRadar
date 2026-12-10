@@ -7,7 +7,7 @@ using RoomToRentRadar.Application.Ports.Outbound;
 using RoomToRentRadar.Domain.Enums;
 
 /// <summary>
-/// Implements the use case for browsing verified rental rooms near a campus (US01).
+/// Implements the use case for browsing publicly published rental rooms near a campus (US01).
 /// </summary>
 public sealed class GetRoomListingsUseCase : IGetRoomListingsUseCase
 {
@@ -63,7 +63,7 @@ public sealed class GetRoomListingsUseCase : IGetRoomListingsUseCase
             throw new CampusNotFoundException(query.CampusId);
         }
 
-        // AC4: Only listings with status Available and Verified
+        // AC4 (T1.4): Publicly displayable listings (Available and either Published or legacy Verified, excluding Rejected/Unpublished)
         var listingsPage = await _roomListingRepository.GetAvailableVerifiedRoomsByCampusAsync(
             query.CampusId,
             campus.Location,
@@ -73,10 +73,10 @@ public sealed class GetRoomListingsUseCase : IGetRoomListingsUseCase
             normalizedSortOrder == "desc",
             cancellationToken);
 
-        // Enforce domain rule filter in application layer for verification
+        // Enforce unified domain visibility predicate in application layer
         var eligibleListings = listingsPage.Items.Where(l => l.IsDisplayable).ToList();
 
-        // AC1 & AC2: Map each card with title, monthly rent, area, distance to campus, verification badge
+        // AC1 & AC2 (T1.4): Map each card with title, monthly rent, area, distance to campus, and optional verification status
         var itemsWithDistance = eligibleListings.Select(listing =>
         {
             var exactDistance = listing.Location.ExactDistanceToKm(campus.Location);
