@@ -23,7 +23,7 @@ SCR-ONB-01 was retired on 2026-11-12 (no onboarding step; campus = ICTU by defau
 | Guest | Primary | Anonymous user. Can browse, search, view details (no phone), compare. Opening the map asks to sign in. |
 | Student | Primary | Signed-in `Student` (local or ICTU SSO). Guest capabilities + map and directions, favourites, saved searches/alerts, contact, chat, report. |
 | Landlord | Primary | Signed-in `Landlord`. **Unverified**: profile only. **Verified**: manage listings, reply to chats. |
-| Admin | Primary | Moderation of landlords, listings, reports; audit logs. Has every Student permission too. |
+| Admin | Primary | Moderation of landlords/users and listing reports; audit logs. Has every Student permission too. |
 | Scheduler | Secondary (system) | Background jobs inside the API (alert matcher, photo cleanup). |
 | Routing service | Secondary (external) | OpenRouteService — travel time and directions. |
 | Push service | Secondary (external) | Firebase Cloud Messaging. |
@@ -110,7 +110,7 @@ Each UC: **Actor · Story/AC · Preconditions · Main flow · Alternatives (A) �
 
 #### UC-09 Deliver new-listing alert (system)
 - **Actor:** Scheduler · **Story:** US07 AC2, AC4
-- **Trigger:** UC-41 approves a listing (first `Available`) → domain event `ListingPublished`; plus sweep every 5 min.
+- **Trigger:** `UC-30` creates a listing directly as `Available` (or `UC-33` republishes a migrated legacy listing with `PublishedAtUtc == null` for the first time) → domain event `ListingPublished`; plus sweep every 5 min.
 - **Main:** 1) Matcher loads saved searches with alert `Active`. 2) For each match (filters + polygon + distance to that search's campus) not yet alerted (BR-ALR-05): 3) if today's push count < 3 → send FCM to all user devices; 4) always write inbox notification + alert log.
 - **A1:** no device token → inbox only. **A2:** FCM returns invalid token → delete token.
 - **E1:** FCM outage → retry with backoff up to 10 min, then inbox only.
@@ -225,21 +225,21 @@ Each UC: **Actor · Story/AC · Preconditions · Main flow · Alternatives (A) �
 #### UC-30 Create listing
 - **Actor:** Verified Landlord · **Story:** US08 AC1, AC2, AC4
 - **Pre:** `is_verified = true` (else SCR-LL-01 shows "Awaiting verification" and *Post listing* disabled — `403` server-side).
-- **Main (wizard SCR-LL-02, 4 steps):** 1) *Photos*: pick ≥ 3 photos (+ optional 360°) → each uploads immediately in background via `uploadPhoto` (progress per photo). 2) *Details*: title, room type, rent, deposit, area, occupants, furnishing, available-from, description. 3) *Location*: address line, ward, district; drag pin on map (starts at campus). 4) *Amenities & safety*: amenities, safety features, utilities pricing, house rules (optional, can be added later). 5) *Submit for review* → `createListing { photoIds, … }` → status `PendingReview` → success screen "Listing submitted for review (usually < 24 h)".
+- **Main (wizard SCR-LL-02, 4 steps):** 1) *Photos*: pick ≥ 3 photos (+ optional 360°) → each uploads immediately in background via `uploadPhoto` (progress per photo). 2) *Details*: title, room type, rent, deposit, area, occupants, furnishing, available-from, description. 3) *Location*: address line, ward, district; drag pin on map (starts at campus). 4) *Amenities & safety*: amenities, safety features, utilities pricing, house rules (optional, can be added later). 5) *Publish listing* → `createListing { photoIds, … }` → server re-checks the landlord account in the DB → status `Available` immediately (`PublishedAtUtc` and `VerifiedAtUtc` assigned, `ListingPublished` emitted) → success screen "Listing published" (the room is visible on the public feed at once).
 - **A1:** leave mid-way → draft kept on device (not server) and offered next time.
-- **E1:** photo problems are rejected client-side first, and always re-checked by the server: > 10 MB → `413 FILE_TOO_LARGE`; not a real JPEG/PNG (magic bytes, even if named `.jpg`) or malformed/truncated/unsupported structure (including a broken marker/chunk chain) → `415 UNSUPPORTED_MEDIA_TYPE`; other invalid input (empty file, panorama not 2:1, missing `kind`, declared-length mismatch, pixel cap) → `400 VALIDATION_FAILED`. **E2:** < 3 photos → *Submit for review* disabled. **E3:** validation `400` per field.
-- **Rules:** BR-LST-01..03, -11, BR-MED-01..03, BR-AUTH-03.
+- **E1:** photo problems are rejected client-side first, and always re-checked by the server: > 10 MB → `413 FILE_TOO_LARGE`; not a real JPEG/PNG (magic bytes, even if named `.jpg`) or malformed/truncated/unsupported structure (including a broken marker/chunk chain) → `415 UNSUPPORTED_MEDIA_TYPE`; other invalid input (empty file, panorama not 2:1, missing `kind`, declared-length mismatch, pixel cap) → `400 VALIDATION_FAILED`. **E2:** < 3 photos → *Publish listing* disabled. **E3:** validation `400` per field. **E4:** account verification revoked or account locked by Admin after the JWT was issued → server DB check returns `403` (`BR-AUTH-03`, `BR-LST-06`, `BR-ADM-02`).
+- **Rules:** BR-LST-01..03, -06, -11, BR-MED-01..03, BR-AUTH-03.
 
 #### UC-31 Manage my listings
-- **Main:** SCR-LL-01 lists own listings grouped by status with counts (Pending review, Live, Rented, Unpublished, Rejected/Suspended) via `listMyListings`; rejected shows reason.
+- **Main:** SCR-LL-01 lists own listings grouped by the effective statuses (*Available / Live*, *Rented*, *Unpublished*, *Suspended*) with counts via `listMyListings`; a suspended listing shows its `statusReason`; legacy `PendingReview`/`Rejected` rows are moved to `Unpublished` when migrated in `T08.11` (not auto-published).
 
 #### UC-32 Edit listing
 - **Actor:** Landlord (owner) · **Story:** US08 AC3
-- **Main:** open editor prefilled from `getMyListing` (ETag) → change → `updateListing` with `If-Match` → saved; material changes flag re-review (BR-LST-05).
+- **Main:** open editor prefilled from `getMyListing` (ETag) → change → `updateListing` with `If-Match` → saved immediately after full validation; `NeedsReReview` is deprecated and stays `false`; post-publish moderation happens through user reports (`UC-15`/`UC-42`).
 - **E1:** `409`/`412` concurrency → "This listing was updated elsewhere" + reload. **E2:** not owner → `404`.
 
-#### UC-33 Change availability / unpublish / republish / resubmit
-- **Main:** actions on SCR-LL-01 item: *Mark rented* (`markListingRented`), *Mark available* (`markListingAvailable`), *Unpublish* (`unpublishListing`), *Republish* (`republishListing`), *Resubmit* (`resubmitListing`). Invalid transitions return `409` (BR-LST-04).
+#### UC-33 Change availability / unpublish / republish
+- **Main:** Actions on a SCR-LL-01 item: *Mark rented* (`markListingRented`), *Mark available* (`markListingAvailable`), *Unpublish* (`unpublishListing`), *Republish* (`republishListing`, requires a verified and active landlord). `resubmitListing` is deprecated and returns `409 INVALID_STATE_TRANSITION`; a `Suspended` listing cannot be reopened by the landlord in US08 MVP (Admin unsuspend is deferred to US20); other invalid transitions return `409` (`BR-LST-04`).
 
 #### UC-34 Update house rules
 - **Actor:** Landlord (owner) · **Story:** US11 AC3
