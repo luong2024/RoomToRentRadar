@@ -21,13 +21,15 @@ public class ProblemDetailsPipelineTests
 {
     private const string JwtSigningKey = "integration-test-signing-key-at-least-32-bytes-long!!";
 
+    private TestEmailSenderCapture _emailCapture = null!;
     private WebApplicationFactory<Program> _factory = null!;
     private HttpClient _client = null!;
 
     [SetUp]
     public void SetUp()
     {
-        _factory = CreateFactory("Development");
+        _emailCapture = new TestEmailSenderCapture();
+        _factory = CreateFactory("Development", services => TestEmailSenderCapture.Register(services, _emailCapture));
         _client = _factory.CreateClient();
     }
 
@@ -50,6 +52,9 @@ public class ProblemDetailsPipelineTests
             webHost.UseSetting("Jwt:Audience", "RoomToRentRadar.Client");
             webHost.UseSetting("Routing:OpenRouteServiceApiKey", "test-ors-api-key");
             webHost.UseSetting("Push:FirebaseCredentialsPath", "test-firebase-credentials.json");
+            webHost.UseSetting("Mail:Username", "test@example.com");
+            webHost.UseSetting("Mail:Password", "test-app-password");
+            webHost.UseSetting("Mail:FromAddress", "test@example.com");
 
             if (configureTestServices is not null)
             {
@@ -265,9 +270,9 @@ public class ProblemDetailsPipelineTests
         return problem;
     }
 
-    private Task<string> RegisterStudentAsync(string email) => RegisterStudentAsync(_client, email);
+    private Task<string> RegisterStudentAsync(string email) => RegisterStudentAsync(_client, _emailCapture, email);
 
-    private static async Task<string> RegisterStudentAsync(HttpClient client, string email)
+    private static async Task<string> RegisterStudentAsync(HttpClient client, TestEmailSenderCapture emailCapture, string email)
     {
         var response = await client.PostAsJsonAsync("/api/auth/register", new
         {
@@ -281,7 +286,14 @@ public class ProblemDetailsPipelineTests
 
         Assert.That(response.StatusCode, Is.EqualTo(HttpStatusCode.Created));
 
-        using var body = JsonDocument.Parse(await response.Content.ReadAsStringAsync());
+        var verifyResp = await client.PostAsJsonAsync("/api/auth/verify-email", new
+        {
+            email,
+            code = emailCapture.GetRequiredOtp(email)
+        });
+        Assert.That(verifyResp.StatusCode, Is.EqualTo(HttpStatusCode.OK));
+
+        using var body = JsonDocument.Parse(await verifyResp.Content.ReadAsStringAsync());
         return body.RootElement.GetProperty("accessToken").GetString()!;
     }
 

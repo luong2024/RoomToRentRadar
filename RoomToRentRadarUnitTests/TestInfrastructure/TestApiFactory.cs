@@ -3,6 +3,7 @@ using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.Data.Sqlite;
 using Microsoft.Extensions.DependencyInjection;
 using RoomToRentRadar.Datastore.Sqlite.Context;
+using RoomToRentRadarUnitTests.Api;
 
 namespace RoomToRentRadarUnitTests.TestInfrastructure;
 
@@ -66,11 +67,18 @@ public sealed class TestApiFactory : IDisposable
                 }
             }
 
+            webHost.ConfigureServices(services =>
+            {
+                TestEmailSenderCapture.Register(services, EmailCapture);
+            });
+
             Options.ConfigureWebHost?.Invoke(webHost);
         });
 
         Client = _factory.CreateClient();
     }
+
+    public TestEmailSenderCapture EmailCapture { get; } = new();
 
     public TestApiHostOptions Options { get; }
 

@@ -360,7 +360,11 @@ public class ChatHubIntegrationTests
             TermsVersion: "1.0"));
         resp.EnsureSuccessStatusCode();
 
-        using var doc = JsonDocument.Parse(await resp.Content.ReadAsStringAsync());
+        var verifyResp = await _factory.Client.PostAsJsonAsync("/api/auth/verify-email",
+            new VerifyEmailRequest(email, _factory.EmailCapture.GetRequiredOtp(email)));
+        verifyResp.EnsureSuccessStatusCode();
+
+        using var doc = JsonDocument.Parse(await verifyResp.Content.ReadAsStringAsync());
         var token = doc.RootElement.GetProperty("accessToken").GetString()!;
         var userId = doc.RootElement.GetProperty("user").GetProperty("id").GetString()!;
         return (userId, token);

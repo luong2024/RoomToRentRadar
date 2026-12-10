@@ -22,12 +22,14 @@ public class SavedSearchesEndpointIntegrationTests
 {
     private const string JwtSigningKey = "integration-test-signing-key-at-least-32-bytes-long!!";
 
+    private TestEmailSenderCapture _emailCapture = null!;
     private WebApplicationFactory<Program> _factory = null!;
     private HttpClient _client = null!;
 
     [SetUp]
     public void SetUp()
     {
+        _emailCapture = new TestEmailSenderCapture();
         _factory = new WebApplicationFactory<Program>().WithWebHostBuilder(webHost =>
         {
             webHost.UseEnvironment("Development");
@@ -37,6 +39,7 @@ public class SavedSearchesEndpointIntegrationTests
             webHost.UseSetting("Jwt:SigningKey", JwtSigningKey);
             webHost.UseSetting("Jwt:Issuer", "RoomToRentRadar.Api");
             webHost.UseSetting("Jwt:Audience", "RoomToRentRadar.Client");
+            webHost.ConfigureServices(services => TestEmailSenderCapture.Register(services, _emailCapture));
         });
         _client = _factory.CreateClient();
     }
@@ -57,7 +60,12 @@ public class SavedSearchesEndpointIntegrationTests
             new RegisterUserRequest(email, "StrongPass123", "Test User", role, phone, studentCode, AcceptedTerms: true, TermsVersion: "1.0"));
         Assert.That(response.StatusCode, Is.EqualTo(HttpStatusCode.Created));
 
-        using var body = JsonDocument.Parse(await response.Content.ReadAsStringAsync());
+        var verifyResp = await _client.PostAsJsonAsync(
+            "/api/auth/verify-email",
+            new VerifyEmailRequest(email, _emailCapture.GetRequiredOtp(email)));
+        Assert.That(verifyResp.StatusCode, Is.EqualTo(HttpStatusCode.OK));
+
+        using var body = JsonDocument.Parse(await verifyResp.Content.ReadAsStringAsync());
         return body.RootElement.GetProperty("accessToken").GetString()!;
     }
 

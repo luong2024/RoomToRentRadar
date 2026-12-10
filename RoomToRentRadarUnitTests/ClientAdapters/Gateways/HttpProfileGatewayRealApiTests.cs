@@ -7,6 +7,7 @@ using RoomToRentRadar.Client.Adapters.Mocks;
 using RoomToRentRadar.Client.Adapters.Session;
 using RoomToRentRadar.Ports.Contracts.Requests.Auth;
 using RoomToRentRadar.Ports.Contracts.Requests.Profile;
+using RoomToRentRadarUnitTests.Api;
 
 namespace RoomToRentRadarUnitTests.ClientAdapters.Gateways;
 
@@ -16,6 +17,7 @@ public class HttpProfileGatewayRealApiTests
 {
     private const string JwtSigningKey = "integration-test-signing-key-at-least-32-bytes-long!!";
 
+    private TestEmailSenderCapture _emailCapture = null!;
     private WebApplicationFactory<Program> _factory = null!;
     private ServiceProvider _provider = null!;
     private InMemorySessionStore _sessionStore = null!;
@@ -23,6 +25,7 @@ public class HttpProfileGatewayRealApiTests
     [SetUp]
     public void SetUp()
     {
+        _emailCapture = new TestEmailSenderCapture();
         _factory = new WebApplicationFactory<Program>().WithWebHostBuilder(webHost =>
         {
             webHost.UseEnvironment("Development");
@@ -32,6 +35,7 @@ public class HttpProfileGatewayRealApiTests
             webHost.UseSetting("Jwt:SigningKey", JwtSigningKey);
             webHost.UseSetting("Jwt:Issuer", "RoomToRentRadar.Api");
             webHost.UseSetting("Jwt:Audience", "RoomToRentRadar.Client");
+            webHost.ConfigureServices(services => TestEmailSenderCapture.Register(services, _emailCapture));
         });
         _sessionStore = new InMemorySessionStore();
         var services = new ServiceCollection();
@@ -51,8 +55,10 @@ public class HttpProfileGatewayRealApiTests
 
     private async Task SignInNewStudentAsync()
     {
-        var tokens = await _provider.GetRequiredService<IAuthGateway>().RegisterAsync(new RegisterUserRequest(
+        var auth = _provider.GetRequiredService<IAuthGateway>();
+        await auth.RegisterAsync(new RegisterUserRequest(
             "student@ictu.edu.vn", "StrongPass123", "Nguyen Van Sinh Vien", "Student", "0912345678", "DTC225180", AcceptedTerms: true, TermsVersion: "1.0"));
+        var tokens = await auth.VerifyEmailAsync(new VerifyEmailRequest("student@ictu.edu.vn", _emailCapture.GetRequiredOtp("student@ictu.edu.vn")));
         await _sessionStore.SaveSessionAsync(tokens);
     }
 

@@ -28,6 +28,9 @@ public class SeedMediaEndpointTests
             // Required outside Development once real routing is configured (T09.1); never used by these tests.
             webHost.UseSetting("Routing:OpenRouteServiceApiKey", "test-ors-api-key");
             webHost.UseSetting("Push:FirebaseCredentialsPath", "test-firebase-credentials.json");
+            webHost.UseSetting("Mail:Username", "test@example.com");
+            webHost.UseSetting("Mail:Password", "test-app-password");
+            webHost.UseSetting("Mail:FromAddress", "test@example.com");
         });
 
     [Test]

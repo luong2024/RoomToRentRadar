@@ -18,6 +18,7 @@ namespace RoomToRentRadar.Datastore.Sqlite
             services.AddSingleton(effectiveSettings);
             services.AddSingleton<SqliteDbContext>();
             services.AddScoped<IUserRepository, SqliteUserRepository>();
+            services.AddScoped<IPendingEmailRegistrationRepository, SqlitePendingEmailRegistrationRepository>();
             services.AddScoped<ISsoUserLookupRepository, SqliteUserRepository>();
             services.AddScoped<IAdminUserQueryRepository, SqliteUserRepository>();
             services.AddScoped<IAuditLogRepository, SqliteAuditLogRepository>();

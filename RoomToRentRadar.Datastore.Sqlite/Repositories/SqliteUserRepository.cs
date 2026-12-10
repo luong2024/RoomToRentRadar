@@ -2,6 +2,7 @@ using System.Globalization;
 using System.Text;
 using Microsoft.Data.Sqlite;
 using RoomToRentRadar.Datastore.Sqlite.Context;
+using RoomToRentRadar.Datastore.Sqlite.Transactions;
 using RoomToRentRadar.Domain.Aggregates;
 using RoomToRentRadar.Domain.Entities;
 using RoomToRentRadar.Domain.Enums;
@@ -111,44 +112,67 @@ public sealed class SqliteUserRepository : IUserRepository, ISsoUserLookupReposi
 
     public async Task AddAsync(User user, CancellationToken ct = default)
     {
+        var ambient = SqliteAmbientTransaction.Current;
+        if (ambient is not null)
+        {
+            await InsertUserCoreAsync(ambient.Connection, ambient.Transaction, user, ct);
+            return;
+        }
+
         var conn = _dbContext.CreateOpenConnection();
         try
         {
             await using var tx = conn.BeginTransaction();
             try
             {
-                await using var cmd = conn.CreateCommand();
-                cmd.Transaction = tx;
-                cmd.CommandText = """
-                    INSERT INTO Users (
-                        Id, Email, NormalizedEmail, FullName, PasswordHash, Role, AuthProvider,
-                        SsoSubjectId, PhoneNumber, StudentCode, IsVerified, FailedLoginCount,
-                        LockoutEndUtc, CreatedAtUtc, UpdatedAtUtc, SelectedCampusId, PreferredLanguage,
-                        TermsAcceptedAtUtc, TermsVersion, LandlordVerificationStatus, LandlordRejectionReason,
-                        IsLockedByAdmin, AdminLockReason, AdminLockedAtUtc, Version
-                    ) VALUES (
-                        @id, @email, @normalizedEmail, @fullName, @passwordHash, @role, @authProvider,
-                        @ssoSubjectId, @phoneNumber, @studentCode, @isVerified, @failedLoginCount,
-                        @lockoutEndUtc, @createdAtUtc, @updatedAtUtc, @selectedCampusId, @preferredLanguage,
-                        @termsAcceptedAtUtc, @termsVersion, @landlordVerificationStatus, @landlordRejectionReason,
-                        @isLockedByAdmin, @adminLockReason, @adminLockedAtUtc, @version
-                    );
-                    """;
-                BindUserParameters(cmd, user);
-                await cmd.ExecuteNonQueryAsync(ct);
-
-                await ReplaceRefreshTokensAsync(conn, tx, user, ct);
+                await InsertUserCoreAsync(conn, tx, user, ct);
                 await tx.CommitAsync(ct);
             }
-            catch (SqliteException ex) when (IsDuplicateEmailViolation(ex))
+            catch (DuplicateEmailException)
             {
                 await tx.RollbackAsync(ct);
-                throw new DuplicateEmailException(user.Email.Value);
+                throw;
             }
         }
         finally
         {
             ReleaseConnection(conn);
+        }
+    }
+
+    private static async Task InsertUserCoreAsync(
+        SqliteConnection conn,
+        SqliteTransaction tx,
+        User user,
+        CancellationToken ct)
+    {
+        try
+        {
+            await using var cmd = conn.CreateCommand();
+            cmd.Transaction = tx;
+            cmd.CommandText = """
+                INSERT INTO Users (
+                    Id, Email, NormalizedEmail, FullName, PasswordHash, Role, AuthProvider,
+                    SsoSubjectId, PhoneNumber, StudentCode, IsVerified, FailedLoginCount,
+                    LockoutEndUtc, CreatedAtUtc, UpdatedAtUtc, SelectedCampusId, PreferredLanguage,
+                    TermsAcceptedAtUtc, TermsVersion, LandlordVerificationStatus, LandlordRejectionReason,
+                    IsLockedByAdmin, AdminLockReason, AdminLockedAtUtc, EmailVerifiedAtUtc, Version
+                ) VALUES (
+                    @id, @email, @normalizedEmail, @fullName, @passwordHash, @role, @authProvider,
+                    @ssoSubjectId, @phoneNumber, @studentCode, @isVerified, @failedLoginCount,
+                    @lockoutEndUtc, @createdAtUtc, @updatedAtUtc, @selectedCampusId, @preferredLanguage,
+                    @termsAcceptedAtUtc, @termsVersion, @landlordVerificationStatus, @landlordRejectionReason,
+                    @isLockedByAdmin, @adminLockReason, @adminLockedAtUtc, @emailVerifiedAtUtc, @version
+                );
+                """;
+            BindUserParameters(cmd, user);
+            await cmd.ExecuteNonQueryAsync(ct);
+
+            await ReplaceRefreshTokensAsync(conn, tx, user, ct);
+        }
+        catch (SqliteException ex) when (IsDuplicateEmailViolation(ex))
+        {
+            throw new DuplicateEmailException(user.Email.Value);
         }
     }
 
@@ -160,58 +184,83 @@ public sealed class SqliteUserRepository : IUserRepository, ISsoUserLookupReposi
 
     public async Task UpdateAsync(User user, CancellationToken ct = default)
     {
+        var ambient = SqliteAmbientTransaction.Current;
+        if (ambient is not null)
+        {
+            await UpdateUserCoreAsync(ambient.Connection, ambient.Transaction, user, ct);
+            user.MarkPersisted();
+            return;
+        }
+
         var conn = _dbContext.CreateOpenConnection();
         try
         {
             await using var tx = conn.BeginTransaction();
-            await using var cmd = conn.CreateCommand();
-            cmd.Transaction = tx;
-            // GUARDRAILS 1.5.2: optimistic concurrency on Version; the SQL bumps it, the aggregate does not.
-            cmd.CommandText = """
-                UPDATE Users SET
-                    Email = @email,
-                    NormalizedEmail = @normalizedEmail,
-                    FullName = @fullName,
-                    PasswordHash = @passwordHash,
-                    Role = @role,
-                    AuthProvider = @authProvider,
-                    SsoSubjectId = @ssoSubjectId,
-                    PhoneNumber = @phoneNumber,
-                    StudentCode = @studentCode,
-                    IsVerified = @isVerified,
-                    FailedLoginCount = @failedLoginCount,
-                    LockoutEndUtc = @lockoutEndUtc,
-                    SelectedCampusId = @selectedCampusId,
-                    PreferredLanguage = @preferredLanguage,
-                    TermsAcceptedAtUtc = @termsAcceptedAtUtc,
-                    TermsVersion = @termsVersion,
-                    LandlordVerificationStatus = @landlordVerificationStatus,
-                    LandlordRejectionReason = @landlordRejectionReason,
-                    IsLockedByAdmin = @isLockedByAdmin,
-                    AdminLockReason = @adminLockReason,
-                    AdminLockedAtUtc = @adminLockedAtUtc,
-                    Version = @expectedVersion + 1,
-                    UpdatedAtUtc = @updatedAtUtc
-                WHERE Id = @id AND Version = @expectedVersion;
-                """;
-            BindUserParameters(cmd, user);
-            cmd.Parameters.AddWithValue("@expectedVersion", user.Version);
-
-            var rowsAffected = await cmd.ExecuteNonQueryAsync(ct);
-            if (rowsAffected == 0)
+            try
+            {
+                await UpdateUserCoreAsync(conn, tx, user, ct);
+                await tx.CommitAsync(ct);
+                user.MarkPersisted();
+            }
+            catch
             {
                 await tx.RollbackAsync(ct);
-                throw new ConcurrencyConflictException($"Optimistic concurrency conflict occurred updating user '{user.Id}'.");
+                throw;
             }
-
-            await ReplaceRefreshTokensAsync(conn, tx, user, ct);
-            await tx.CommitAsync(ct);
-            user.MarkPersisted();
         }
         finally
         {
             ReleaseConnection(conn);
         }
+    }
+
+    private static async Task UpdateUserCoreAsync(
+        SqliteConnection conn,
+        SqliteTransaction tx,
+        User user,
+        CancellationToken ct)
+    {
+        await using var cmd = conn.CreateCommand();
+        cmd.Transaction = tx;
+        // GUARDRAILS 1.5.2: optimistic concurrency on Version; the SQL bumps it, the aggregate does not.
+        cmd.CommandText = """
+            UPDATE Users SET
+                Email = @email,
+                NormalizedEmail = @normalizedEmail,
+                FullName = @fullName,
+                PasswordHash = @passwordHash,
+                Role = @role,
+                AuthProvider = @authProvider,
+                SsoSubjectId = @ssoSubjectId,
+                PhoneNumber = @phoneNumber,
+                StudentCode = @studentCode,
+                IsVerified = @isVerified,
+                FailedLoginCount = @failedLoginCount,
+                LockoutEndUtc = @lockoutEndUtc,
+                SelectedCampusId = @selectedCampusId,
+                PreferredLanguage = @preferredLanguage,
+                TermsAcceptedAtUtc = @termsAcceptedAtUtc,
+                TermsVersion = @termsVersion,
+                LandlordVerificationStatus = @landlordVerificationStatus,
+                LandlordRejectionReason = @landlordRejectionReason,
+                IsLockedByAdmin = @isLockedByAdmin,
+                AdminLockReason = @adminLockReason,
+                AdminLockedAtUtc = @adminLockedAtUtc,
+                EmailVerifiedAtUtc = @emailVerifiedAtUtc,
+                Version = @expectedVersion + 1,
+                UpdatedAtUtc = @updatedAtUtc
+            WHERE Id = @id AND Version = @expectedVersion;
+            """;
+        BindUserParameters(cmd, user);
+        cmd.Parameters.AddWithValue("@expectedVersion", user.Version);
+
+        var rowsAffected = await cmd.ExecuteNonQueryAsync(ct);
+        if (rowsAffected == 0)
+        {
+            throw new ConcurrencyConflictException($"Optimistic concurrency conflict occurred updating user '{user.Id}'.");
+        }
+
+        await ReplaceRefreshTokensAsync(conn, tx, user, ct);
     }
 
     public async Task<PagedResult<User>> ListPendingLandlordsAsync(
@@ -365,7 +414,7 @@ public sealed class SqliteUserRepository : IUserRepository, ISsoUserLookupReposi
         PhoneNumber, StudentCode, IsVerified, FailedLoginCount, LockoutEndUtc,
         CreatedAtUtc, UpdatedAtUtc, SelectedCampusId, PreferredLanguage, Version,
         TermsAcceptedAtUtc, TermsVersion, LandlordVerificationStatus, LandlordRejectionReason,
-        IsLockedByAdmin, AdminLockReason, AdminLockedAtUtc
+        IsLockedByAdmin, AdminLockReason, AdminLockedAtUtc, EmailVerifiedAtUtc
         """;
 
     private static async Task<User?> ReadUserByPredicateAsync(
@@ -419,7 +468,8 @@ public sealed class SqliteUserRepository : IUserRepository, ISsoUserLookupReposi
             landlordRejectionReason: userWithoutTokens.LandlordRejectionReason,
             isLockedByAdmin: userWithoutTokens.IsLockedByAdmin,
             adminLockReason: userWithoutTokens.AdminLockReason,
-            adminLockedAtUtc: userWithoutTokens.AdminLockedAtUtc);
+            adminLockedAtUtc: userWithoutTokens.AdminLockedAtUtc,
+            emailVerifiedAtUtc: userWithoutTokens.EmailVerifiedAtUtc);
     }
 
     private static User MapUserWithoutTokens(SqliteDataReader reader)
@@ -456,6 +506,7 @@ public sealed class SqliteUserRepository : IUserRepository, ISsoUserLookupReposi
         var isLockedByAdmin = reader.GetInt64(21) != 0;
         var adminLockReason = reader.IsDBNull(22) ? null : reader.GetString(22);
         var adminLockedAtUtc = reader.IsDBNull(23) ? (DateTime?)null : ParseUtc(reader.GetString(23));
+        var emailVerifiedAtUtc = reader.IsDBNull(24) ? (DateTime?)null : ParseUtc(reader.GetString(24));
 
         return User.Reconstitute(
             id: id,
@@ -482,7 +533,8 @@ public sealed class SqliteUserRepository : IUserRepository, ISsoUserLookupReposi
             landlordRejectionReason: landlordRejectionReason,
             isLockedByAdmin: isLockedByAdmin,
             adminLockReason: adminLockReason,
-            adminLockedAtUtc: adminLockedAtUtc);
+            adminLockedAtUtc: adminLockedAtUtc,
+            emailVerifiedAtUtc: emailVerifiedAtUtc);
     }
 
     private static string EscapeLikePattern(string value)
@@ -602,6 +654,9 @@ public sealed class SqliteUserRepository : IUserRepository, ISsoUserLookupReposi
         cmd.Parameters.AddWithValue("@adminLockReason", (object?)user.AdminLockReason ?? DBNull.Value);
         cmd.Parameters.AddWithValue("@adminLockedAtUtc", user.AdminLockedAtUtc.HasValue
             ? user.AdminLockedAtUtc.Value.ToString("O", CultureInfo.InvariantCulture)
+            : DBNull.Value);
+        cmd.Parameters.AddWithValue("@emailVerifiedAtUtc", user.EmailVerifiedAtUtc.HasValue
+            ? user.EmailVerifiedAtUtc.Value.ToString("O", CultureInfo.InvariantCulture)
             : DBNull.Value);
         cmd.Parameters.AddWithValue("@version", user.Version);
     }

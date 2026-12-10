@@ -30,6 +30,8 @@ public class GatewayOperationMapTests
     private static readonly string[] ExcludedOperationIds =
     [
         "registerUser",
+        "verifyEmail",
+        "resendEmailVerification",
         "loginUser",
         "loginWithGoogle",
         "refreshToken",
