@@ -21,28 +21,19 @@ public class RoomModerationDomainTests
         SafetyFeature.SecureEntrance
     };
 
-    private static Room CreatePending(
-        IEnumerable<SafetyFeature>? safetyFeatures = null,
-        DateTime? utcNow = null) => Room.Create(
-            landlordId: "landlord-1",
-            title: "Phòng trọ Sinh viên Z115",
-            roomType: RoomType.BoardingRoom,
-            monthlyRentVnd: 1_500_000L,
-            depositVnd: 1_500_000L,
-            areaM2: 18.0,
-            addressLine: "Z115",
-            ward: "Tân Thịnh",
-            district: "TP. Thái Nguyên",
-            latitude: 21.5875,
-            longitude: 105.8080,
-            description: "Phòng sạch sẽ, gần trường ICTU",
-            utcNow: utcNow ?? FixedNow,
-            safetyFeatures: safetyFeatures ?? DeclaredFeatures);
+    private static Room CreatePending(IEnumerable<SafetyFeature>? safetyFeatures = null) =>
+        CreateReconstituted(
+            ListingStatus.PendingReview,
+            safetyFeatures: (safetyFeatures ?? DeclaredFeatures)
+                .Select(f => new RoomSafetyFeatureEntry(f, IsConfirmed: false)));
 
     private static Room CreateReconstituted(
         ListingStatus status,
         bool needsReReview = false,
-        IEnumerable<RoomSafetyFeatureEntry>? safetyFeatures = null) => Room.Reconstitute(
+        IEnumerable<RoomSafetyFeatureEntry>? safetyFeatures = null,
+        bool isSafetyVerified = false,
+        DateTime? verifiedAtUtc = null,
+        DateTime? publishedAtUtc = null) => Room.Reconstitute(
             id: "room-1",
             landlordId: "landlord-1",
             title: "Phòng trọ Sinh viên Z115",
@@ -60,6 +51,9 @@ public class RoomModerationDomainTests
             lastUpdatedAtUtc: FixedNow,
             version: 1,
             needsReReview: needsReReview,
+            isSafetyVerified: isSafetyVerified,
+            verifiedAtUtc: verifiedAtUtc,
+            publishedAtUtc: publishedAtUtc,
             safetyFeatures: safetyFeatures);
 
     private static RoomDetails DetailsWithAddress(Room room, string addressLine) => new(
@@ -87,14 +81,8 @@ public class RoomModerationDomainTests
         room.SafetyFeatures.Select(entry => entry.Feature).ToArray(),
         HasAddedNewPhotos: false);
 
-    private static Room CreateAvailableWithReReviewFlag()
-    {
-        var room = CreatePending();
-        room.Approve(FixedNow);
-        room.UpdateDetails(DetailsWithAddress(room, "Z999"));
-        Assert.That(room.NeedsReReview, Is.True, "material edit should flag re-review");
-        return room;
-    }
+    private static Room CreateAvailableWithReReviewFlag() =>
+        CreateReconstituted(ListingStatus.Available, needsReReview: true);
 
     // ----------------------------------------------------------------- atomic Approve
 
@@ -321,19 +309,7 @@ public class RoomModerationDomainTests
     [TestCase(ListingStatus.Unpublished)]
     public void Suspend_FromValidState_ClearsNeedsReReview(ListingStatus from)
     {
-        var room = CreatePending();
-        room.Approve(FixedNow);
-        if (from == ListingStatus.Rented)
-        {
-            room.MarkRented();
-        }
-        else if (from == ListingStatus.Unpublished)
-        {
-            room.Unpublish();
-        }
-
-        room.UpdateDetails(DetailsWithAddress(room, "Z999"));
-        Assert.That(room.NeedsReReview, Is.True);
+        var room = CreateReconstituted(from, needsReReview: true);
 
         room.Suspend("Vi phạm chính sách", FixedNow);
 
@@ -355,17 +331,16 @@ public class RoomModerationDomainTests
     }
 
     [Test]
-    public void Resubmit_ClearsNeedsReReview()
+    public void Resubmit_OnSuspended_ThrowsInvalidStateTransition()
     {
         var room = CreateReconstituted(ListingStatus.Suspended, needsReReview: true);
 
-        room.Resubmit(FixedNow);
+        Assert.Throws<InvalidStateTransitionException>(() => room.Resubmit(FixedNow));
 
         Assert.Multiple(() =>
         {
-            Assert.That(room.Status, Is.EqualTo(ListingStatus.PendingReview));
-            Assert.That(room.NeedsReReview, Is.False);
-            Assert.That(room.StatusReason, Is.Null);
+            Assert.That(room.Status, Is.EqualTo(ListingStatus.Suspended));
+            Assert.That(room.NeedsReReview, Is.True, "the retired transition must not mutate state");
         });
     }
 
@@ -394,21 +369,24 @@ public class RoomModerationDomainTests
     }
 
     [Test]
-    public void Unpublish_MaterialEdit_ThenRepublish_KeepsNeedsReReview()
+    public void UpdateDetails_OnUnpublishedWithLegacyFlag_ClearsFlagAndRepublishKeepsAvailable()
     {
-        var room = CreatePending();
-        room.Approve(FixedNow);
-        room.Unpublish();
+        var room = CreateReconstituted(ListingStatus.Unpublished, needsReReview: true);
 
         room.UpdateDetails(DetailsWithAddress(room, "Z999"));
-        Assert.That(room.NeedsReReview, Is.True);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(room.Status, Is.EqualTo(ListingStatus.Unpublished));
+            Assert.That(room.NeedsReReview, Is.False, "edits must clear the legacy re-review flag (D3)");
+        });
 
         room.Republish();
 
         Assert.Multiple(() =>
         {
             Assert.That(room.Status, Is.EqualTo(ListingStatus.Available));
-            Assert.That(room.NeedsReReview, Is.True);
+            Assert.That(room.NeedsReReview, Is.False);
         });
     }
 
@@ -418,14 +396,13 @@ public class RoomModerationDomainTests
     [TestCase(ListingStatus.Rented)]
     public void AcknowledgeChanges_FromLiveStateWithFlag_ClearsFlagAndKeepsVerification(ListingStatus status)
     {
-        var room = CreatePending();
-        room.Approve(new[] { SafetyFeature.Cctv }, "admin-1", FixedNow);
-        if (status == ListingStatus.Rented)
-        {
-            room.MarkRented();
-        }
-
-        room.UpdateDetails(DetailsWithAddress(room, "Z999"));
+        var room = CreateReconstituted(
+            status,
+            needsReReview: true,
+            safetyFeatures: new[] { new RoomSafetyFeatureEntry(SafetyFeature.Cctv, IsConfirmed: true) },
+            isSafetyVerified: true,
+            verifiedAtUtc: FixedNow,
+            publishedAtUtc: FixedNow);
         var versionBefore = room.Version;
 
         room.AcknowledgeChanges(FixedNow.AddDays(1));
@@ -445,11 +422,7 @@ public class RoomModerationDomainTests
     [Test]
     public void AcknowledgeChanges_OnUnpublishedWithFlag_ThrowsInvalidStateTransition()
     {
-        var room = CreatePending();
-        room.Approve(FixedNow);
-        room.Unpublish();
-        room.UpdateDetails(DetailsWithAddress(room, "Z999"));
-        Assert.That(room.NeedsReReview, Is.True);
+        var room = CreateReconstituted(ListingStatus.Unpublished, needsReReview: true);
 
         Assert.Throws<InvalidStateTransitionException>(() => room.AcknowledgeChanges(FixedNow));
         Assert.Multiple(() =>
@@ -462,8 +435,7 @@ public class RoomModerationDomainTests
     [Test]
     public void AcknowledgeChanges_WithoutFlag_ThrowsInvalidStateTransition()
     {
-        var room = CreatePending();
-        room.Approve(FixedNow);
+        var room = CreateReconstituted(ListingStatus.Available);
 
         Assert.Throws<InvalidStateTransitionException>(() => room.AcknowledgeChanges(FixedNow));
     }
@@ -473,10 +445,10 @@ public class RoomModerationDomainTests
     [Test]
     public void ApproveLegacy_KeepsFirstVerifiedAndPublishedTimestamps()
     {
-        var room = CreatePending();
-        room.Approve(FixedNow);
-        room.Suspend("Bị báo cáo");
-        room.Resubmit();
+        var room = CreateReconstituted(
+            ListingStatus.PendingReview,
+            verifiedAtUtc: FixedNow,
+            publishedAtUtc: FixedNow);
 
         room.Approve(FixedNow.AddDays(3));
 

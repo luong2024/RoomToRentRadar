@@ -40,7 +40,28 @@ public class SavedSearchCriteriaTests
         RoomType type = RoomType.BoardingRoom,
         bool approved = true)
     {
-        var room = Room.Create(
+        if (!approved)
+        {
+            return Room.Reconstitute(
+                id: Guid.NewGuid().ToString("N"),
+                landlordId: "landlord-1",
+                title: "Phòng trọ gần ICTU",
+                roomType: type,
+                monthlyRentVnd: rent,
+                depositVnd: rent,
+                areaM2: area,
+                addressLine: "Ngõ 1 Z115",
+                ward: "Tân Thịnh",
+                district: "TP. Thái Nguyên",
+                latitude: lat,
+                longitude: lng,
+                status: ListingStatus.PendingReview,
+                createdAtUtc: FixedNow,
+                lastUpdatedAtUtc: FixedNow,
+                version: 1);
+        }
+
+        return Room.Create(
             landlordId: "landlord-1",
             title: "Phòng trọ gần ICTU",
             roomType: type,
@@ -54,13 +75,6 @@ public class SavedSearchCriteriaTests
             longitude: lng,
             description: null,
             utcNow: FixedNow);
-
-        if (approved)
-        {
-            room.Approve(FixedNow);
-        }
-
-        return room;
     }
 
     [TestCase(-1, null, "INVALID_PRICE_RANGE")]

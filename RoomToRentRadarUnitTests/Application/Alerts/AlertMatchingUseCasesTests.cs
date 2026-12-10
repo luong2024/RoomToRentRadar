@@ -75,7 +75,6 @@ public class AlertMatchingUseCasesTests
             latitude: 21.5855,
             longitude: 105.8070,
             utcNow: FixedNow.AddMinutes(-10));
-        room.Approve(FixedNow.AddMinutes(-2));
         return room;
     }
 
