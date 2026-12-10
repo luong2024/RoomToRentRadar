@@ -123,6 +123,7 @@ public partial class RoomDetailPageModel : ObservableObject, IDisposable
     public partial bool IsAvailable { get; set; } = true;
 
     [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(ShowUnavailableReportLandlord))]
     public partial bool IsUnavailable { get; set; } = false;
 
 #if DEBUG
@@ -141,6 +142,13 @@ public partial class RoomDetailPageModel : ObservableObject, IDisposable
 
     [ObservableProperty]
     public partial bool CanStartChat { get; set; } = true;
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(ShowUnavailableReportLandlord))]
+    public partial bool CanReportLandlord { get; set; } = false;
+
+    /// <summary>US18 AC1: shows the fallback Report Landlord action beside Report Listing when LandlordBlockControl is hidden.</summary>
+    public bool ShowUnavailableReportLandlord => IsUnavailable && CanReportLandlord;
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(FavouriteIconGlyph))]
@@ -1349,6 +1357,45 @@ public partial class RoomDetailPageModel : ObservableObject, IDisposable
     }
 
     [RelayCommand]
+    public async Task ReportLandlordAsync()
+    {
+        if (_isNavigatingToReport || !CanReportLandlord || Room?.Landlord is null)
+        {
+            return;
+        }
+
+        var landlordId = Room.Landlord.Id?.Trim();
+        if (string.IsNullOrWhiteSpace(landlordId))
+        {
+            _logger?.LogWarning("Cannot navigate to report user page because landlord id is missing.");
+            return;
+        }
+
+        var route = $"{AppRoutes.UserReport}?targetType=User&userId={Uri.EscapeDataString(landlordId)}";
+        var landlordName = Room.Landlord.DisplayName?.Trim();
+        if (!string.IsNullOrWhiteSpace(landlordName))
+        {
+            route += $"&targetName={Uri.EscapeDataString(landlordName)}";
+        }
+
+        route += $"&targetRole={Uri.EscapeDataString(nameof(UserRole.Landlord))}";
+
+        _isNavigatingToReport = true;
+        try
+        {
+            await _navigation.GoToAsync(route);
+        }
+        catch (Exception ex)
+        {
+            _logger?.LogWarning(ex, "Failed to navigate to report user page for landlord {LandlordId}", landlordId);
+        }
+        finally
+        {
+            _isNavigatingToReport = false;
+        }
+    }
+
+    [RelayCommand]
     public Task PreviewUnavailableDemoAsync() => SelectSimilarRoomAsync("seed-da-thue");
 
     [RelayCommand]
@@ -1474,6 +1521,7 @@ public partial class RoomDetailPageModel : ObservableObject, IDisposable
         if (!IsSignedIn || _cachedUserProfile is null)
         {
             CanStartChat = true;
+            UpdateCanReportLandlord(room);
             UpdateReviewPermissions(room);
             return;
         }
@@ -1481,7 +1529,24 @@ public partial class RoomDetailPageModel : ObservableObject, IDisposable
         var isStudent = string.Equals(_cachedUserProfile.Role, nameof(UserRole.Student), StringComparison.OrdinalIgnoreCase);
         var isOwnListing = room is not null && string.Equals(_cachedUserProfile.Id, room.Landlord.Id, StringComparison.Ordinal);
         CanStartChat = isStudent && !isOwnListing;
+        UpdateCanReportLandlord(room);
         UpdateReviewPermissions(room);
+    }
+
+    private void UpdateCanReportLandlord(RoomDetailDto? room)
+    {
+        var landlordId = room?.Landlord?.Id;
+        if (string.IsNullOrWhiteSpace(landlordId))
+        {
+            CanReportLandlord = false;
+            return;
+        }
+
+        // BR-RPT-06 / US18 AC2: hide Report Landlord for the listing's own landlord; guests still see it (BR-AUTH-07).
+        var isOwnListing = IsSignedIn
+            && _cachedUserProfile is not null
+            && string.Equals(_cachedUserProfile.Id, landlordId, StringComparison.Ordinal);
+        CanReportLandlord = !isOwnListing;
     }
 
     #region Review Operations (US16 T16.2)

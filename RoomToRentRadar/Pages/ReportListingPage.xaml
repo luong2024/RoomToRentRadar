@@ -12,7 +12,7 @@
              Shell.TabBarIsVisible="False"
              BackgroundColor="{AppThemeBinding Light={StaticResource SurfaceCardLight}, Dark={StaticResource SurfaceCardDark}}">
 
-    <!-- SCR-ROOM-04: Report listing & Confirmation (US12 / T12.2, UC-15, BR-RPT-01..03, BR-AUTH-07, US15) -->
+    <!-- SCR-ROOM-04: Report Listing & User + Confirmation (US12 / T12.2, UC-15; US18 / T18.2, UC-19; BR-RPT-01..03, BR-RPT-06, BR-AUTH-07, US15) -->
     <Grid x:Name="RootGrid" RowDefinitions="Auto, *">
 
         <!-- Shared Header: Title + Close (48dp touch target) -->
@@ -22,7 +22,7 @@
               ColumnDefinitions="*, 48"
               BackgroundColor="{AppThemeBinding Light={StaticResource SurfaceCardLight}, Dark={StaticResource SurfaceCardDark}}">
             <Label Grid.Column="0"
-                   Text="{loc:LocalizedStrings Key=Report_Title}"
+                   Text="{Binding PageTitle}"
                    Style="{StaticResource TextH2}"
                    VerticalTextAlignment="Center"
                    LineBreakMode="WordWrap"
@@ -62,7 +62,58 @@
                                      MaximumWidthRequest="640"
                                      HorizontalOptions="Fill">
 
-                    <!-- Reason Radio List (BR-RPT-01: 6 whitelisted reasons) -->
+                    <!-- Target User Context Summary Card (US18 / T18.2 — visible in User mode when TargetName is supplied) -->
+                    <Border IsVisible="{Binding HasTargetSummary}"
+                            StrokeThickness="1"
+                            Padding="12,10"
+                            Stroke="{AppThemeBinding Light={StaticResource BorderSubtleLight}, Dark={StaticResource BorderSubtleDark}}"
+                            BackgroundColor="{AppThemeBinding Light={StaticResource SurfaceCanvasLight}, Dark={StaticResource SurfaceSubtleDark}}"
+                            SemanticProperties.Description="{Binding TargetCardAccessibilityText}">
+                        <Border.StrokeShape>
+                            <RoundRectangle CornerRadius="{StaticResource CornerRadiusLg}" />
+                        </Border.StrokeShape>
+                        <Grid ColumnDefinitions="40, *"
+                              ColumnSpacing="12"
+                              VerticalOptions="Center">
+                            <Border Grid.Column="0"
+                                    WidthRequest="40"
+                                    HeightRequest="40"
+                                    Padding="0"
+                                    StrokeThickness="0"
+                                    StrokeShape="RoundRectangle 20"
+                                    VerticalOptions="Center"
+                                    BackgroundColor="{AppThemeBinding Light={StaticResource ActionPrimaryLight}, Dark={StaticResource ActionAccentDark}}"
+                                    AutomationProperties.IsInAccessibleTree="False">
+                                <Label Text="{Binding TargetInitials}"
+                                       FontFamily="{StaticResource FontFamilySemibold}"
+                                       FontSize="{StaticResource FontSizeBodyMedium}"
+                                       HorizontalOptions="Center"
+                                       VerticalOptions="Center"
+                                       TextColor="{AppThemeBinding Light={StaticResource TextInverseLight}, Dark={StaticResource TextInverseDark}}" />
+                            </Border>
+
+                            <VerticalStackLayout Grid.Column="1"
+                                                 Spacing="2"
+                                                 VerticalOptions="Center"
+                                                 AutomationProperties.IsInAccessibleTree="False">
+                                <Label Text="{Binding TargetDisplayName}"
+                                       FontFamily="{StaticResource FontFamilySemibold}"
+                                       FontSize="{StaticResource FontSizeBodyLarge}"
+                                       LineBreakMode="TailTruncation"
+                                       MaxLines="1"
+                                       TextColor="{AppThemeBinding Light={StaticResource TextPrimaryLight}, Dark={StaticResource TextPrimaryDark}}" />
+                                <Label IsVisible="{Binding HasTargetRole}"
+                                       Text="{Binding TargetRoleText}"
+                                       FontFamily="{StaticResource FontFamilyRegular}"
+                                       FontSize="{StaticResource FontSizeCaption}"
+                                       LineBreakMode="TailTruncation"
+                                       MaxLines="1"
+                                       TextColor="{AppThemeBinding Light={StaticResource TextSecondaryLight}, Dark={StaticResource TextSecondaryDark}}" />
+                            </VerticalStackLayout>
+                        </Grid>
+                    </Border>
+
+                    <!-- Reason Radio List (BR-RPT-01: 6 whitelisted reasons per target type) -->
                     <VerticalStackLayout BindableLayout.ItemsSource="{Binding Reasons}"
                                          Spacing="0">
                         <BindableLayout.ItemTemplate>
@@ -246,17 +297,23 @@
 
                 <Border WidthRequest="80"
                         HeightRequest="80"
+                        Padding="0"
                         StrokeThickness="0"
                         StrokeShape="RoundRectangle 40"
                         HorizontalOptions="Center"
                         BackgroundColor="{AppThemeBinding Light={StaticResource ActionAccentSubtleLight}, Dark={StaticResource ActionAccentSubtleDark}}"
                         AutomationProperties.IsInAccessibleTree="False">
-                    <Label Text="{x:Static fonts:FluentUI.checkmark_circle_48_regular}"
-                           FontFamily="{x:Static fonts:FluentUI.FontFamily}"
-                           FontSize="44"
+                    <Image WidthRequest="44"
+                           HeightRequest="44"
                            HorizontalOptions="Center"
-                           VerticalOptions="Center"
-                           TextColor="{AppThemeBinding Light={StaticResource StatusSuccessTextLight}, Dark={StaticResource StatusSuccessDark}}" />
+                           VerticalOptions="Center">
+                        <Image.Source>
+                            <FontImageSource Glyph="{x:Static fonts:FluentUI.checkmark_circle_48_regular}"
+                                             FontFamily="{x:Static fonts:FluentUI.FontFamily}"
+                                             Size="44"
+                                             Color="{AppThemeBinding Light={StaticResource StatusSuccessTextLight}, Dark={StaticResource StatusSuccessDark}}" />
+                        </Image.Source>
+                    </Image>
                 </Border>
 
                 <Label Text="{loc:LocalizedStrings Key=Report_Confirmation_Title}"
@@ -307,26 +364,32 @@
 
                 <Border WidthRequest="64"
                         HeightRequest="64"
+                        Padding="0"
                         StrokeThickness="0"
                         StrokeShape="RoundRectangle 16"
                         HorizontalOptions="Center"
                         BackgroundColor="{AppThemeBinding Light={StaticResource SurfaceSubtleLight}, Dark={StaticResource SurfaceSubtleDark}}"
                         AutomationProperties.IsInAccessibleTree="False">
-                    <Label Text="{x:Static fonts:FluentUI.flag_24_regular}"
-                           FontFamily="{x:Static fonts:FluentUI.FontFamily}"
-                           FontSize="28"
+                    <Image WidthRequest="28"
+                           HeightRequest="28"
                            HorizontalOptions="Center"
-                           VerticalOptions="Center"
-                           TextColor="{AppThemeBinding Light={StaticResource TextBrandLight}, Dark={StaticResource TextBrandDark}}" />
+                           VerticalOptions="Center">
+                        <Image.Source>
+                            <FontImageSource Glyph="{x:Static fonts:FluentUI.flag_24_regular}"
+                                             FontFamily="{x:Static fonts:FluentUI.FontFamily}"
+                                             Size="28"
+                                             Color="{AppThemeBinding Light={StaticResource TextBrandLight}, Dark={StaticResource TextBrandDark}}" />
+                        </Image.Source>
+                    </Image>
                 </Border>
 
-                <Label Text="{loc:LocalizedStrings Key=Report_Guest_Title}"
+                <Label Text="{Binding GuestTitleText}"
                        Style="{StaticResource TextH2}"
                        HorizontalTextAlignment="Center"
                        LineBreakMode="WordWrap"
                        SemanticProperties.HeadingLevel="Level2" />
 
-                <Label Text="{loc:LocalizedStrings Key=Report_Guest_Message}"
+                <Label Text="{Binding GuestMessageText}"
                        Style="{StaticResource TextBodyLarge}"
                        HorizontalTextAlignment="Center"
                        LineBreakMode="WordWrap"
@@ -358,12 +421,23 @@
             </VerticalStackLayout>
         </ScrollView>
 
-        <!-- 4. INVALID ROOM STATE (Defensive empty-route guard) -->
+        <!-- 4. INVALID TARGET STATE (Defensive empty-route guard) -->
         <feedback:EmptyStateView Grid.Row="1"
                                  IsVisible="{Binding IsInvalidRoom}"
                                  IconGlyph="{x:Static fonts:FluentUI.warning_24_regular}"
-                                 Title="{loc:LocalizedStrings Key=Report_InvalidRoom_Title}"
-                                 Message="{loc:LocalizedStrings Key=Report_InvalidRoom_Message}"
+                                 Title="{Binding InvalidTargetTitle}"
+                                 Message="{Binding InvalidTargetMessage}"
+                                 ActionText="{loc:LocalizedStrings Key=Report_Back}"
+                                 ActionCommand="{Binding CloseCommand}"
+                                 VerticalOptions="Center"
+                                 HorizontalOptions="Center" />
+
+        <!-- 5. SELF-REPORT GUARD STATE (US18 AC2, BR-RPT-06) -->
+        <feedback:EmptyStateView Grid.Row="1"
+                                 IsVisible="{Binding IsSelfReport}"
+                                 IconGlyph="{x:Static fonts:FluentUI.person_prohibited_24_regular}"
+                                 Title="{Binding SelfReportTitleText}"
+                                 Message="{Binding SelfReportMessageText}"
                                  ActionText="{loc:LocalizedStrings Key=Report_Back}"
                                  ActionCommand="{Binding CloseCommand}"
                                  VerticalOptions="Center"

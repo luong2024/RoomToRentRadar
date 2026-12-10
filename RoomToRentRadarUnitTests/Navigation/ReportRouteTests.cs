@@ -26,4 +26,17 @@ public class ReportRouteTests
             Assert.That(ShellElementRoutes, Does.Not.Contain(firstSegment));
         });
     }
+
+    [Test]
+    public void UserReportRoute_DoesNotStartWithAShellElementRoute()
+    {
+        var firstSegment = AppRoutes.UserReport.Split('/')[0];
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(AppRoutes.UserReport, Is.EqualTo("report-user"));
+            Assert.That(ShellElementRoutes, Does.Not.Contain(firstSegment));
+            Assert.That(AppRoutes.DetailRoutes, Does.Not.Contain(AppRoutes.UserReport));
+        });
+    }
 }

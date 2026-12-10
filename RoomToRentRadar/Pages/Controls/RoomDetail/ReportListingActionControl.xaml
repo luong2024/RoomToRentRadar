@@ -7,35 +7,69 @@
              x:Class="RoomToRentRadar.Pages.Controls.RoomDetail.ReportListingActionControl"
              x:DataType="vm:RoomDetailPageModel">
 
-    <!-- US12 AC1: Available on every viewable listing (Available, Rented, Unpublished); >= 48dp touch target, WCAG AA contrast. -->
-    <Border StrokeThickness="0"
-            BackgroundColor="Transparent"
-            MinimumHeightRequest="48"
-            HeightRequest="48"
-            Padding="8,0"
-            HorizontalOptions="Start"
-            SemanticProperties.Description="{loc:LocalizedStrings RoomDetail_ReportListing}">
-        <Border.GestureRecognizers>
-            <TapGestureRecognizer Command="{Binding ReportListingCommand}" />
-        </Border.GestureRecognizers>
-        <HorizontalStackLayout Spacing="8" VerticalOptions="Center">
-            <Image WidthRequest="18"
-                   HeightRequest="18"
-                   VerticalOptions="Center"
-                   AutomationProperties.IsInAccessibleTree="False">
-                <Image.Source>
-                    <FontImageSource Glyph="{x:Static fonts:FluentUI.flag_20_regular}"
-                                     FontFamily="{x:Static fonts:FluentUI.FontFamily}"
-                                     Size="18"
-                                     Color="{AppThemeBinding Light={StaticResource TextSecondaryLight}, Dark={StaticResource TextSecondaryDark}}" />
-                </Image.Source>
-            </Image>
-            <Label Text="{loc:LocalizedStrings RoomDetail_ReportListing}"
-                   FontFamily="{StaticResource FontFamilyRegular}"
-                   FontSize="{StaticResource FontSizeBodyMedium}"
-                   TextColor="{AppThemeBinding Light={StaticResource TextSecondaryLight}, Dark={StaticResource TextSecondaryDark}}"
-                   VerticalTextAlignment="Center"
-                   AutomationProperties.IsInAccessibleTree="False" />
-        </HorizontalStackLayout>
-    </Border>
+    <!-- US12 AC1 + US18 AC1: Report listing on every viewable listing; fallback Report landlord when LandlordBlockControl is hidden (Rented/Unpublished). -->
+    <VerticalStackLayout Spacing="0">
+        <Border StrokeThickness="0"
+                BackgroundColor="Transparent"
+                MinimumHeightRequest="48"
+                HeightRequest="48"
+                Padding="8,0"
+                HorizontalOptions="Start"
+                SemanticProperties.Description="{loc:LocalizedStrings RoomDetail_ReportListing}">
+            <Border.GestureRecognizers>
+                <TapGestureRecognizer Command="{Binding ReportListingCommand}" />
+            </Border.GestureRecognizers>
+            <HorizontalStackLayout Spacing="8" VerticalOptions="Center">
+                <Image WidthRequest="18"
+                       HeightRequest="18"
+                       VerticalOptions="Center"
+                       AutomationProperties.IsInAccessibleTree="False">
+                    <Image.Source>
+                        <FontImageSource Glyph="{x:Static fonts:FluentUI.flag_20_regular}"
+                                         FontFamily="{x:Static fonts:FluentUI.FontFamily}"
+                                         Size="18"
+                                         Color="{AppThemeBinding Light={StaticResource TextSecondaryLight}, Dark={StaticResource TextSecondaryDark}}" />
+                    </Image.Source>
+                </Image>
+                <Label Text="{loc:LocalizedStrings RoomDetail_ReportListing}"
+                       FontFamily="{StaticResource FontFamilyRegular}"
+                       FontSize="{StaticResource FontSizeBodyMedium}"
+                       TextColor="{AppThemeBinding Light={StaticResource TextSecondaryLight}, Dark={StaticResource TextSecondaryDark}}"
+                       VerticalTextAlignment="Center"
+                       AutomationProperties.IsInAccessibleTree="False" />
+            </HorizontalStackLayout>
+        </Border>
+
+        <Border IsVisible="{Binding ShowUnavailableReportLandlord}"
+                StrokeThickness="0"
+                BackgroundColor="Transparent"
+                MinimumHeightRequest="48"
+                HeightRequest="48"
+                Padding="8,0"
+                HorizontalOptions="Start"
+                SemanticProperties.Description="{loc:LocalizedStrings RoomDetail_ReportLandlord}">
+            <Border.GestureRecognizers>
+                <TapGestureRecognizer Command="{Binding ReportLandlordCommand}" />
+            </Border.GestureRecognizers>
+            <HorizontalStackLayout Spacing="8" VerticalOptions="Center">
+                <Image WidthRequest="18"
+                       HeightRequest="18"
+                       VerticalOptions="Center"
+                       AutomationProperties.IsInAccessibleTree="False">
+                    <Image.Source>
+                        <FontImageSource Glyph="{x:Static fonts:FluentUI.flag_20_regular}"
+                                         FontFamily="{x:Static fonts:FluentUI.FontFamily}"
+                                         Size="18"
+                                         Color="{AppThemeBinding Light={StaticResource TextSecondaryLight}, Dark={StaticResource TextSecondaryDark}}" />
+                    </Image.Source>
+                </Image>
+                <Label Text="{loc:LocalizedStrings RoomDetail_ReportLandlord}"
+                       FontFamily="{StaticResource FontFamilyRegular}"
+                       FontSize="{StaticResource FontSizeBodyMedium}"
+                       TextColor="{AppThemeBinding Light={StaticResource TextSecondaryLight}, Dark={StaticResource TextSecondaryDark}}"
+                       VerticalTextAlignment="Center"
+                       AutomationProperties.IsInAccessibleTree="False" />
+            </HorizontalStackLayout>
+        </Border>
+    </VerticalStackLayout>
 </ContentView>
