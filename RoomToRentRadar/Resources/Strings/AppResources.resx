@@ -3234,6 +3234,21 @@
   <data name="AdminMod_Title" xml:space="preserve">
     <value>Moderation</value>
   </data>
+  <data name="AdminMod_AdminBadge" xml:space="preserve">
+    <value>Admin</value>
+  </data>
+  <data name="AdminMod_LandlordCallHint" xml:space="preserve">
+    <value>Call each landlord to confirm they own the rooms, then approve.</value>
+  </data>
+  <data name="AdminMod_RegisteredJustNow" xml:space="preserve">
+    <value>Registered just now</value>
+  </data>
+  <data name="AdminMod_RegisteredHoursAgo" xml:space="preserve">
+    <value>Registered {0} h ago</value>
+  </data>
+  <data name="AdminMod_RegisteredDaysAgo" xml:space="preserve">
+    <value>Registered {0} d ago</value>
+  </data>
   <data name="AdminMod_Refresh_Description" xml:space="preserve">
     <value>Refresh list</value>
   </data>

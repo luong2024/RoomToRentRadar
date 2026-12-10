@@ -497,6 +497,69 @@ public class AdminModerationPageModelTests
         Assert.That(_sut.State, Is.EqualTo(ViewState.Content));
     }
 
+    [Test]
+    public async Task InitializeAsync_ComputesKpiCountsInitialsFormattedPhoneAndCallHint()
+    {
+        var recentPending = new AdminUserSummaryDto(
+            "ll-1",
+            "hoa.rooms@gmail.com",
+            "Nguyễn Thị Hoa",
+            UserRole.Landlord,
+            "0912345678",
+            false,
+            LandlordVerificationStatus.Pending,
+            false,
+            false,
+            DateTime.UtcNow.AddHours(-5),
+            1);
+        var noPhonePending = new AdminUserSummaryDto(
+            "ll-2",
+            "nophone@gmail.com",
+            "Admin",
+            UserRole.Landlord,
+            null,
+            false,
+            LandlordVerificationStatus.Pending,
+            false,
+            false,
+            DateTime.UtcNow.AddDays(-2),
+            1);
+
+        _adminGateway.ListAdminUsersAsync(null, null, null, 1, AdminModerationPageModel.DefaultPageSize, Arg.Any<CancellationToken>())
+            .Returns(new PagedResult<AdminUserSummaryDto>([recentPending, noPhonePending], TotalCount: 12, PageNumber: 1, PageSize: 20));
+        _adminGateway.ListReportsAsync(ReportStatus.Open, 1, 1, Arg.Any<CancellationToken>())
+            .Returns(new PagedResult<ReportDto>([], TotalCount: 3, PageNumber: 1, PageSize: 1));
+
+        await _sut.InitializeAsync();
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(_sut.UsersCountText, Is.EqualTo("12"));
+            Assert.That(_sut.ReportsCountText, Is.EqualTo("3"));
+            Assert.That(_sut.ShowLandlordCallHint, Is.True);
+
+            Assert.That(_sut.Users[0].Initials, Is.EqualTo("NH"));
+            Assert.That(_sut.Users[0].FormattedPhoneNumber, Is.EqualTo("0912 345 678"));
+            Assert.That(_sut.Users[0].CanCallPendingLandlord, Is.True);
+            Assert.That(_sut.Users[0].IsPendingWithoutPhone, Is.False);
+            Assert.That(_sut.Users[0].RelativeRegisteredText, Is.EqualTo("Registered 5 h ago"));
+
+            Assert.That(_sut.Users[1].Initials, Is.EqualTo("AD"));
+            Assert.That(_sut.Users[1].FormattedPhoneNumber, Is.EqualTo(string.Empty));
+            Assert.That(_sut.Users[1].CanCallPendingLandlord, Is.False);
+            Assert.That(_sut.Users[1].IsPendingWithoutPhone, Is.True);
+            Assert.That(_sut.Users[1].RelativeRegisteredText, Is.EqualTo("Registered 2 d ago"));
+        });
+
+        LocalizedStrings.Instance.SetCulture(new CultureInfo("vi-VN"));
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(_sut.Users[0].RelativeRegisteredText, Is.EqualTo("Đăng ký 5 giờ trước"));
+            Assert.That(_sut.Users[1].RelativeRegisteredText, Is.EqualTo("Đăng ký 2 ngày trước"));
+        });
+    }
+
     private static AdminUserSummaryDto SampleSummary(
         string id,
         UserRole role,
