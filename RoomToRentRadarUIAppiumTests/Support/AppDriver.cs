@@ -105,14 +105,68 @@ public sealed class AppDriver : IDisposable
         });
     }
 
+    public AppiumElement WaitForEditable(string automationId, TimeSpan? timeout = null)
+    {
+        var wait = CreateWait(timeout ?? Settings.ExplicitWaitTimeout);
+        return wait.Until(d =>
+        {
+            var matches = d.FindElements(Id(automationId));
+            AppiumElement? fallback = null;
+            foreach (var match in matches)
+            {
+                if (!match.Displayed)
+                {
+                    continue;
+                }
+
+                var cls = match.GetAttribute("class");
+                if (string.Equals(cls, "android.widget.EditText", StringComparison.Ordinal))
+                {
+                    return (AppiumElement)match;
+                }
+
+                fallback ??= (AppiumElement)match;
+            }
+
+            return fallback;
+        }) ?? throw new WebDriverTimeoutException($"Editable element '{automationId}' was not visible within timeout.");
+    }
+
+    public AppiumElement WaitForClickable(string automationId, TimeSpan? timeout = null)
+    {
+        var wait = CreateWait(timeout ?? Settings.ExplicitWaitTimeout);
+        return wait.Until(d =>
+        {
+            var matches = d.FindElements(Id(automationId));
+            AppiumElement? fallback = null;
+            foreach (var match in matches)
+            {
+                if (!match.Displayed)
+                {
+                    continue;
+                }
+
+                var clickable = match.GetAttribute("clickable");
+                if (string.Equals(clickable, "true", StringComparison.OrdinalIgnoreCase))
+                {
+                    return (AppiumElement)match;
+                }
+
+                fallback ??= (AppiumElement)match;
+            }
+
+            return fallback;
+        }) ?? throw new WebDriverTimeoutException($"Clickable element '{automationId}' was not visible within timeout.");
+    }
+
     public void Tap(string automationId, TimeSpan? timeout = null)
     {
-        WaitForVisible(automationId, timeout).Click();
+        WaitForClickable(automationId, timeout).Click();
     }
 
     public void EnterText(string automationId, string text, TimeSpan? timeout = null)
     {
-        var element = WaitForVisible(automationId, timeout);
+        var element = WaitForEditable(automationId, timeout);
         element.Click();
         element.Clear();
         element.SendKeys(text);

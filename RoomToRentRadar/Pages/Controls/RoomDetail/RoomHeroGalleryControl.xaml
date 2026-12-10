@@ -68,7 +68,8 @@
         <Grid Padding="16,16,16,0"
               VerticalOptions="Start">
             <!-- Back Button (Touch target 48x48) -->
-            <Border StrokeShape="RoundRectangle 9999"
+            <Border AutomationId="RoomDetailBackButton"
+                    StrokeShape="RoundRectangle 9999"
                     StrokeThickness="0"
                     WidthRequest="48"
                     HeightRequest="48"
