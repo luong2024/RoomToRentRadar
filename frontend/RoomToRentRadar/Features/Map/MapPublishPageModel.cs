@@ -19,6 +19,7 @@ public sealed partial class MapPublishPageModel(
     private int _existingPhotoCount;
     private double _latitude;
     private double _longitude;
+    private bool _positionConfirmed;
 
     public bool CanPublish => auth.CurrentUser?.Role is Constants.UserRoles.Landlord or Constants.UserRoles.Admin;
     public ObservableCollection<string> RoomTypes { get; } = ["Phòng khép kín", "Chung cư mini", "Ở ghép", "Nhà nguyên căn"];
@@ -67,13 +68,17 @@ public sealed partial class MapPublishPageModel(
         SharedLandlord = RoomShare = Transfer = Broker = Pets = Submitted = false;
         _photos = [];
         PhotoStatus = $"Chọn 3–{MaxPhotos} ảnh JPG hoặc PNG, mỗi ảnh tối đa 10 MB.";
-        SetPosition(latitude, longitude, null);
+        _positionConfirmed = false;
+        Coordinates = "Tìm địa chỉ hoặc xác nhận vị trí ghim.";
         PositionMap = PublishLocationMap.Create(latitude, longitude);
     }
 
     public void PrepareEdit(ManagedMapRoom room)
     {
         Prepare(room.Latitude, room.Longitude);
+        if ((room.Latitude != 0 || room.Longitude != 0) &&
+            room.Latitude is >= -90 and <= 90 && room.Longitude is >= -180 and <= 180)
+            SetPosition(room.Latitude, room.Longitude, null);
         _id = room.Id;
         _version = room.Version;
         _existingPhotoCount = room.Photos.Length;
@@ -104,6 +109,7 @@ public sealed partial class MapPublishPageModel(
     {
         _latitude = latitude;
         _longitude = longitude;
+        _positionConfirmed = true;
         Coordinates = string.Create(CultureInfo.InvariantCulture, $"Vị trí đã chọn: {latitude:F5}, {longitude:F5}");
         if (!string.IsNullOrWhiteSpace(address))
             Address = address.Length > 300 ? address[..300] : address;
@@ -165,6 +171,11 @@ public sealed partial class MapPublishPageModel(
             !TryNumber(Area, out var area) || area is < 5 or > 500)
         {
             Notice = "Nhập tiêu đề, địa chỉ, giá thuê, tiền cọc và diện tích hợp lệ.";
+            return;
+        }
+        if (!_positionConfirmed)
+        {
+            Notice = "Hãy tìm địa chỉ hoặc xác nhận vị trí ghim trước khi gửi.";
             return;
         }
         if (_photos.Count == 0 && _existingPhotoCount < 3)

@@ -5,12 +5,13 @@ var placeName = placeForm.elements.namedItem('placeName');
 var placeSubmit = placeForm.querySelector('button[type="submit"]');
 var placeHeading = document.getElementById('place-panel-heading');
 var placeRequest = 0;
+var placeForRoute = false;
 var places = [];
 var placeCategories = {
   university: ['["amenity"="university"]'],
   school: ['["amenity"~"^(school|college)$"]'],
   hospital: ['["amenity"="hospital"]', '["healthcare"="hospital"]'],
-  company: ['["office"="company"]'],
+  company: ['["office"="company"]', '["building"="office"]'],
   government: ['["office"="government"]', '["amenity"="townhall"]'],
   market: ['["amenity"="marketplace"]'],
   atm: ['["amenity"="atm"]', '["amenity"="bank"]["atm"="yes"]'],
@@ -27,7 +28,8 @@ function showPlaceMessage(message) {
 
 function renderPlaces(results, center) {
   places = results;
-  placeSelect.replaceChildren(new Option('Chọn địa điểm để tìm phòng xung quanh', ''));
+  var prompt = placeForRoute ? 'Chọn điểm đến' : 'Chọn địa điểm để tìm phòng xung quanh';
+  placeSelect.replaceChildren(new Option(prompt, ''));
   places.forEach(function(place, index) {
     var distance = map.distance(center, [place.lat, place.lng]) / 1000;
     var km = distance.toLocaleString('vi-VN', { maximumFractionDigits: 1 });
@@ -36,17 +38,21 @@ function renderPlaces(results, center) {
   placeSelect.hidden = !places.length;
 }
 
-function rtrOpenNearbyPlaces(universityOnly) {
+function rtrOpenNearbyPlaces(universityOnly, routeCategory) {
   showSearchPanel(placeForm);
-  document.getElementById('publish-location').hidden = true;
   placeRequest++;
+  placeForRoute = Boolean(routeCategory);
   placeSubmit.disabled = placeCategory.disabled = false;
-  placeHeading.textContent = universityOnly ? 'Chọn trường đại học' : 'Tiện ích xung quanh';
+  placeHeading.textContent = routeCategory === 'school' ? 'Chọn trường học làm điểm đến'
+    : routeCategory === 'company' ? 'Chọn nơi làm việc làm điểm đến'
+    : universityOnly ? 'Chọn trường đại học' : 'Tìm phòng gần địa điểm';
   document.getElementById('place-category').hidden = universityOnly;
-  placeCategory.value = universityOnly ? 'university' : 'market';
+  placeCategory.value = routeCategory || (universityOnly ? 'university' : 'market');
   placeName.value = '';
-  placeName.placeholder = universityOnly ? 'Ví dụ Đại học Thái Nguyên' : 'Có thể để trống';
+  placeName.placeholder = placeCategory.value === 'university' ? 'Ví dụ Đại học Thái Nguyên' : 'Có thể để trống';
   placeSubmit.textContent = universityOnly ? 'Tìm trường trong vùng' : 'Tìm địa điểm trong vùng';
+  clearPlace.hidden = placeForRoute || !searchCircle;
+  placeSelect.setAttribute('aria-label', placeForRoute ? 'Chọn điểm đến' : 'Địa điểm để tìm phòng xung quanh');
   renderPlaces(universityOnly ? [universityReference] : [], map.getCenter());
   showPlaceMessage('');
 }
@@ -155,7 +161,12 @@ placeForm.addEventListener('submit', async function(event) {
 placeSelect.addEventListener('change', function() {
   if (placeSelect.value === '') return;
   var place = places[Number(placeSelect.value)];
+  if (!place) return;
   var position = L.latLng(place.lat, place.lng);
+  if (placeForRoute) {
+    selectRouteDestination(position, place.name);
+    return;
+  }
   if (placeMarker) placeMarker.remove();
   var label = document.createElement('span');
   label.textContent = place.name;

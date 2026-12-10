@@ -93,12 +93,15 @@ namespace RoomToRentRadar.Features.Map
                 return;
             }
 
-            if (!e.Url.StartsWith(CampusMapService.PinScheme, StringComparison.Ordinal))
+            if (uri?.Scheme != "rtr" || uri.Host != "pin")
                 return;
 
             e.Cancel = true;
 
-            var roomIdStr = e.Url[CampusMapService.PinScheme.Length..];
+            const string queryPrefix = "?roomId=";
+            if (uri.AbsolutePath is not ("" or "/") || !uri.Query.StartsWith(queryPrefix, StringComparison.Ordinal))
+                return;
+            var roomIdStr = uri.Query[queryPrefix.Length..];
             if (int.TryParse(roomIdStr, out var roomId))
                 await _viewModel.OnPinTappedAsync(roomId);
         }
@@ -216,6 +219,7 @@ namespace RoomToRentRadar.Features.Map
             _openingPublish = true;
             try
             {
+                await _tokens.LoadAsync();
                 if (!_managementPage.CanOpen)
                 {
                     await DisplayAlertAsync("Quản lý tin", "Hãy đăng nhập bằng tài khoản chủ trọ hoặc quản trị.", "Đóng");
@@ -240,14 +244,23 @@ namespace RoomToRentRadar.Features.Map
             _openingPublish = true;
             try
             {
-                if (!_publishPage.CanPublish)
-                {
-                    await DisplayAlertAsync("Đăng phòng", "Hãy đăng nhập bằng tài khoản chủ trọ để đăng phòng.", "Đóng");
-                    return;
-                }
-
                 if (!PublishLocationMap.TryRead(uri, out var latitude, out var longitude, out _))
                     return;
+
+                await _tokens.LoadAsync();
+                if (!_publishPage.CanPublish)
+                {
+                    if (!_viewModel.IsSignedIn &&
+                        await DisplayAlertAsync("Đăng phòng", "Đăng nhập bằng tài khoản chủ trọ để tạo tin.", "Đăng nhập", "Hủy"))
+                    {
+                        await OpenAccountActionAsync("/login");
+                    }
+                    else if (_viewModel.IsSignedIn)
+                    {
+                        await DisplayAlertAsync("Đăng phòng", "Tài khoản này không có quyền đăng phòng.", "Đóng");
+                    }
+                    return;
+                }
 
                 _viewModel.DismissPreviewCard();
                 _publishPage.Prepare(latitude, longitude);
@@ -271,7 +284,9 @@ namespace RoomToRentRadar.Features.Map
         {
             await _tokens.LoadAsync();
             var signedIn = _viewModel.IsSignedIn ? "true" : "false";
-            await RunMapScriptAsync($"if (typeof rtrSetAccountMenu === 'function') rtrSetAccountMenu({signedIn});", "update account menu");
+            await RunMapScriptAsync(
+                $"if (typeof rtrSetAccountMenu === 'function') rtrSetAccountMenu({signedIn}); else window.rtrPendingAccountState = {signedIn};",
+                "update account menu");
         }
 
         private async Task ApplyNearbySearchAsync()

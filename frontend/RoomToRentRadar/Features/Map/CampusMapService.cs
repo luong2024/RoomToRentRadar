@@ -30,9 +30,16 @@ namespace RoomToRentRadar.Features.Map
         public const int DefaultZoom = 16;
         public const string PinScheme = "rtr://pin?roomId=";
 
-        private const string LeafletCss = "https://unpkg.com/leaflet@1.9.4/dist/leaflet.css";
-        private const string LeafletJs = "https://unpkg.com/leaflet@1.9.4/dist/leaflet.js";
-        private const string ClusterAssets = "https://unpkg.com/leaflet.markercluster@1.5.3/dist";
+        internal const string LeafletCss = "https://cdn.jsdelivr.net/npm/leaflet@1.9.4/dist/leaflet.css";
+        internal const string BackupLeafletCss = "https://unpkg.com/leaflet@1.9.4/dist/leaflet.css";
+        internal const string LeafletCssIntegrity = "sha256-p4NxAoJBhIIN+hmNHrzRCf9tD/miZyoHS5obTRR9BMY=";
+        internal const string LeafletJs = "https://cdn.jsdelivr.net/npm/leaflet@1.9.4/dist/leaflet.js";
+        private const string BackupLeafletJs = "https://unpkg.com/leaflet@1.9.4/dist/leaflet.js";
+        internal const string LeafletJsIntegrity = "sha256-20nQCchB9co0qIjJZRGuk2/Z9VM+kNiyxNV1lvTlZBo=";
+        internal const string TileUrl = "https://tile.openstreetmap.de/{z}/{x}/{y}.png";
+        internal const string TileAttribution = """© <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors · <a href="https://openstreetmap.de/germanstyle/">OSM Deutschland</a>""";
+        private const string ClusterAssets = "https://cdn.jsdelivr.net/npm/leaflet.markercluster@1.5.3/dist";
+        private const string BackupClusterScript = "https://unpkg.com/leaflet.markercluster@1.5.3/dist/leaflet.markercluster.js";
         private static readonly CultureInfo Vietnamese = CultureInfo.GetCultureInfo("vi-VN");
 
         // UnicodeRanges.All keeps Vietnamese letters readable; markup characters (< > & ' ") are still encoded.
@@ -58,7 +65,7 @@ namespace RoomToRentRadar.Features.Map
 
         public static string BuildNearbySearchScript(double latitude, double longitude) =>
             string.Create(CultureInfo.InvariantCulture,
-                $"if (typeof rtrSearchNearby === 'function') {{ rtrSearchNearby({latitude}, {longitude}); }}");
+                $"if (typeof rtrSearchNearby === 'function') {{ rtrSearchNearby({latitude}, {longitude}); }} else {{ window.rtrPendingNearby = [{latitude}, {longitude}]; }}");
 
         public static string BuildDirectionsScript(int roomId) =>
             string.Create(CultureInfo.InvariantCulture,
@@ -85,12 +92,25 @@ namespace RoomToRentRadar.Features.Map
             IReadOnlyDictionary<int, string[]>? labels = null,
             string nearbyPlacesScript = "",
             string areaSearchScript = "",
-            string vietnamSearchScript = "")
+            string vietnamSearchScript = "",
+            bool showCampusMarker = true)
         {
             var lat = Constants.IctuLatitude.ToString(CultureInfo.InvariantCulture);
             var lng = Constants.IctuLongitude.ToString(CultureInfo.InvariantCulture);
-            var campusName = HtmlInJsString(Constants.IctuCampusName);
-            var pinsJs = BuildPinsJavaScript(rooms, ratings, labels);
+            var mappableRooms = rooms.Where(IsMappable).ToArray();
+            var pinsJs = BuildPinsJavaScript(mappableRooms, ratings, labels);
+            var fallbackRooms = BuildFallbackRooms(mappableRooms);
+            var campusPin = showCampusMarker ? $$"""
+    var ictuIcon = L.divIcon({
+      html: '<div style="font-size:28px;line-height:1;">🏫</div>',
+      className: '',
+      iconAnchor: [14, 28],
+      popupAnchor: [0, -30]
+    });
+    L.marker([{{lat}}, {{lng}}], { icon: ictuIcon })
+      .addTo(map)
+      .bindPopup('<b>{{HtmlInJsString(Constants.IctuCampusName)}}</b>');
+""" : string.Empty;
 
             return $$"""
 <!DOCTYPE html>
@@ -99,9 +119,8 @@ namespace RoomToRentRadar.Features.Map
   <meta charset="utf-8"/>
   <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no"/>
   <title>Bản đồ phòng trọ</title>
-  <link rel="stylesheet" href="{{LeafletCss}}" crossorigin=""/>
-  <link rel="stylesheet" href="{{ClusterAssets}}/MarkerCluster.css" crossorigin=""/>
-  <link rel="stylesheet" href="{{ClusterAssets}}/MarkerCluster.Default.css" crossorigin=""/>
+  <link rel="stylesheet" href="{{LeafletCss}}" integrity="{{LeafletCssIntegrity}}" crossorigin="anonymous"
+        onerror="this.onerror=null;this.href='{{BackupLeafletCss}}';"/>
   <style>
     * { margin:0; padding:0; box-sizing:border-box; }
     html, body { width:100%; height:100%; }
@@ -109,6 +128,12 @@ namespace RoomToRentRadar.Features.Map
     [hidden] { display:none !important; }
     #map-content { position:relative; display:grid; grid-template-columns:minmax(0,1fr); flex:1; min-height:0; }
     #map { min-width:0; min-height:0; grid-area:1 / 1; background:#e6f5ed; }
+    #map-status { position:absolute; z-index:1002; left:12px; bottom:18px; max-width:calc(100% - 24px); padding:8px 12px;
+      border:1px solid #bfd9d2; border-radius:10px; background:#fff; display:flex; align-items:center; gap:8px; }
+    #retry-map { border:1px solid #a3c8dc; border-radius:8px; padding:5px 8px; color:#154e78; background:#eff7ff; cursor:pointer; }
+    #startup-rooms { position:absolute; inset:12px 12px 68px; z-index:1001; overflow:auto; padding:12px; background:#fff; border-radius:12px; }
+    #startup-rooms a { color:#154e78; display:block; padding:8px 0; }
+    .map-unavailable .map-quick-filters { display:none; }
     #room-list {
       z-index:1001; position:absolute; inset:0; overflow:auto; padding:12px;
       background:#f4fbf8; border-right:1px solid #d7e9e3;
@@ -128,13 +153,14 @@ namespace RoomToRentRadar.Features.Map
     .room-label { border-radius:16px; padding:3px 7px; background:#fff1e8; color:#803006; font-size:11px; }
     .room-label-rented { background:#eee9e6; color:#65554c; }
     .empty-results { padding:16px 8px; }
-    .explorer { position:relative; z-index:1010; background:#fff; border-bottom:1px solid #d9e5e5; }
-    .search-row { display:grid; grid-template-columns:1fr minmax(240px,520px) 1fr; align-items:center; gap:12px; padding:5px 14px; }
+    .explorer { position:relative; z-index:1010; background:linear-gradient(110deg,#f2f9ff,#fff 60%,#f0faf3); border-bottom:1px solid #d9e5e5; }
+    .search-row { display:grid; grid-template-columns:auto minmax(0,660px) auto; justify-content:space-between; align-items:center; gap:10px; padding:6px 14px; }
     .filter-row { display:flex; gap:8px; align-items:center; padding:8px 12px; }
     .filter-row { padding-top:0; flex-wrap:wrap; }
     .map-search-tray { display:flex; background:#effaf4; }
     .visible-count { margin-inline-start:auto; color:#53657a; font-size:12px; }
-    #room-query-form { display:flex; min-width:0; gap:7px; align-items:center; }
+    #room-query-form { display:flex; min-width:0; gap:6px; align-items:center; }
+    .search-options { display:flex; gap:5px; }
     .map-identity, .map-actions { display:flex; gap:9px; align-items:center; }
     .map-identity { min-width:0; }
     .map-brand { font-size:16px; font-weight:780; letter-spacing:-.35px; white-space:nowrap; }
@@ -145,7 +171,7 @@ namespace RoomToRentRadar.Features.Map
       display:grid; gap:4px; width:min(235px,calc(100% - 24px)); padding:6px;
       background:#fff; border:1px solid #d8e5e3; border-radius:14px; box-shadow:0 6px 16px #183b4416;
     }
-    #area-menu { right:auto; left:12px; }
+    #area-menu { right:auto; left:clamp(12px,20vw,30%); }
     .map-panels { position:absolute; top:calc(100% + 5px); right:0; width:min(520px,100%); max-height:70vh; overflow:auto; pointer-events:none; }
     .map-panels > * { pointer-events:auto; box-shadow:0 3px 12px #17395020; }
     .map-panels > :last-child { margin-bottom:12px; }
@@ -154,13 +180,13 @@ namespace RoomToRentRadar.Features.Map
     #vietnam-query { flex:1; min-width:145px; }
     .header-menu > button { text-align:left; }
     .header-menu > button:hover { background:#edf7f2; color:#175a4c; }
-    .map-quick-filters { position:absolute; top:10px; right:12px; display:flex; gap:5px; z-index:1001; }
+    .map-quick-filters { position:absolute; top:10px; right:12px; display:flex; gap:5px; z-index:1001; max-width:calc(100% - 52px); flex-wrap:wrap; justify-content:end; }
     .map-quick-filters button {
       padding:6px 10px; min-height:34px; border:1px solid #cbdad8; border-radius:20px;
       color:#173950; background:#fff; font:650 12px system-ui,sans-serif; cursor:pointer;
       box-shadow:0 2px 6px #183b4420;
     }
-    .map-quick-filters button[aria-pressed="true"] { background:#173950; color:#fff; border-color:#173950; }
+    .map-quick-filters button[aria-pressed="true"], .map-quick-filters button[aria-expanded="true"] { background:#173950; color:#fff; border-color:#173950; }
     #map.drawing-area { cursor:crosshair; }
     #map.drawing-area .leaflet-interactive { pointer-events:none !important; }
     .search-field { display:flex; flex:1; min-width:0; align-items:center; gap:8px; border:1px solid #cbd8e6; border-radius:24px; padding-inline:13px 6px; background:#f7fbfc; }
@@ -196,12 +222,24 @@ namespace RoomToRentRadar.Features.Map
     .route-point label { display:grid; flex:1; min-width:0; gap:3px; }
     .route-point button { flex:none; }
     #route-summary { color:#176247; }
+    .marker-cluster {
+      display:grid; place-items:center; border-radius:50%; background:#bfe4dfdd; color:#fff;
+      font:700 13px system-ui,sans-serif;
+    }
+    .marker-cluster > div {
+      display:grid; place-items:center; width:32px; height:32px; border-radius:50%; background:#176994;
+    }
     .room-pin::after {
       content:attr(data-marker-text);
       position:absolute; bottom:0; left:50%; transform:translateX(-50%);
       padding:4px 8px; border:1px solid #b8cce3; border-radius:20px; background:#fff;
       color:#162e47; font:750 12px/18px system-ui,sans-serif;
       white-space:nowrap; box-shadow:0 2px 6px #172c4433;
+    }
+    .room-pin[data-tags]::before {
+      content:attr(data-tags); position:absolute; bottom:27px; left:50%; transform:translateX(-50%);
+      width:max-content; max-width:156px; padding:2px 6px; border-radius:8px; text-align:center;
+      background:#e4f4e8; color:#1a5946; font:650 10px/1.3 system-ui,sans-serif;
     }
     .room-pin[data-unavailable]::after { background:#f1e8e3; border-color:#c9a99a; color:#654a3d; }
     .room-pin-selected::after, .room-pin-selected[data-unavailable]::after { background:#993300; border-color:#993300; color:#fff; }
@@ -222,9 +260,18 @@ namespace RoomToRentRadar.Features.Map
     @media (max-width:740px) {
       .search-row { grid-template-columns:minmax(0,1fr) auto; row-gap:7px; }
       #room-query-form { grid-row:2; grid-column:1 / -1; }
+      #area-menu { left:8px; }
+    }
+    @media (max-width:485px) {
+      #room-query-form { flex-wrap:wrap; }
+      .search-field { flex-basis:calc(100% - 60px); }
+      .search-options { width:100%; }
     }
     @media (max-width:739px) {
       #map-content.has-list #room-list { padding-top:52px; }
+    }
+    @media (max-width:375px) {
+      #map-content.has-list #room-list { padding-top:86px; }
     }
     @media (max-width:350px) {
       .map-brand { display:none; }
@@ -236,7 +283,6 @@ namespace RoomToRentRadar.Features.Map
     <div class="search-row">
       <div class="map-identity">
         <strong class="map-brand">RoomToRent<span>Radar</span></strong>
-        <button type="button" class="pill" id="toggle-area-menu" aria-controls="area-menu" aria-expanded="false">Khu vực ▾</button>
       </div>
       <form id="room-query-form" role="search">
         <div class="search-field">
@@ -246,6 +292,11 @@ namespace RoomToRentRadar.Features.Map
           <button type="button" id="clear-query" aria-label="Xóa từ khóa" hidden>✕</button>
         </div>
         <button type="submit" class="pill primary-action">Tìm</button>
+        <div class="search-options">
+          <button type="button" class="pill" id="toggle-filters" aria-controls="room-filter" aria-expanded="false">Bộ lọc</button>
+          <button type="button" class="pill" id="toggle-area-menu" aria-controls="area-menu" aria-expanded="false">Khu vực ▾</button>
+          <button type="button" class="pill" id="locate-user" aria-controls="search-tools">Vị trí của tôi</button>
+        </div>
       </form>
       <div class="map-actions">
         <button type="button" class="pill primary-action" id="publish-room">Đăng phòng</button>
@@ -256,10 +307,9 @@ namespace RoomToRentRadar.Features.Map
       <button type="button" id="search-vietnam" aria-controls="vietnam-search">Tìm theo khu vực</button>
       <button type="button" id="start-draw-area" aria-controls="draw-area">Vẽ vùng tìm phòng</button>
       <button type="button" id="choose-university" aria-controls="place-search">Chọn trường đại học</button>
-      <button type="button" id="choose-nearby-places" aria-controls="place-search">Tiện ích xung quanh</button>
+      <button type="button" id="choose-nearby-places" aria-controls="place-search">Gần địa điểm</button>
     </nav>
     <nav id="map-actions-menu" class="header-menu" aria-label="Thao tác bản đồ" hidden>
-      <button type="button" id="toggle-room-list" aria-controls="room-list" aria-expanded="false">Danh sách</button>
       <button type="button" id="toggle-search-tools" aria-controls="search-tools" aria-expanded="false">Công cụ tìm phòng</button>
       <button type="button" id="open-rental-guide">Cẩm nang thuê nhà</button>
       <button type="button" id="open-google-area">Mở Google Maps</button>
@@ -301,9 +351,7 @@ namespace RoomToRentRadar.Features.Map
       <button type="button" id="clear-draw-area" class="pill">Xóa vùng đã vẽ</button>
     </section>
     <div id="search-tools" class="filter-row explorer-panel map-search-tray" hidden>
-      <button type="button" class="pill" id="toggle-filters" aria-controls="room-filter" aria-expanded="false">Bộ lọc</button>
       <button type="button" class="pill" id="toggle-directions" aria-controls="route-form" aria-expanded="false">Chỉ đường</button>
-      <button type="button" class="pill" id="locate-user">Vị trí của tôi</button>
       <label>Bán kính
         <select id="search-radius">
           <option value="1">1 km</option><option value="2" selected>2 km</option>
@@ -314,13 +362,6 @@ namespace RoomToRentRadar.Features.Map
       <button type="button" id="close-search-tools" aria-label="Đóng công cụ tìm phòng">✕</button>
     </div>
     <p id="location-status" class="explorer-panel" role="status" hidden></p>
-    <section id="publish-location" class="explorer-panel" hidden>
-      <p>Chạm vào vị trí phòng trọ trên bản đồ.</p>
-      <div class="explorer-actions">
-        <button type="button" id="publish-at-center" class="primary-action">Dùng tâm bản đồ</button>
-        <button type="button" id="cancel-publish-location">Hủy</button>
-      </div>
-    </section>
       <form id="room-filter" class="explorer-panel" hidden>
         <div class="explorer-fields">
           <label>Giá từ (triệu đ)<input name="minPrice" type="number" step="any" min="0"/></label>
@@ -393,6 +434,10 @@ namespace RoomToRentRadar.Features.Map
         </select></label>
         <button type="button" id="pick-destination">Chọn trên bản đồ</button>
       </div>
+      <div class="explorer-actions" role="group" aria-label="Chọn điểm đến">
+        <button type="button" id="route-to-school">Trường học</button>
+        <button type="button" id="route-to-work">Nơi làm việc</button>
+      </div>
       <label>Phương tiện <select id="route-mode">
         <option value="driving">Ô tô</option><option value="bicycling">Xe đạp</option><option value="walking">Đi bộ</option>
       </select></label>
@@ -409,30 +454,98 @@ namespace RoomToRentRadar.Features.Map
   <div id="map-content">
     <aside id="room-list" aria-label="Danh sách phòng trong vùng" hidden></aside>
     <div id="map"></div>
-    <div class="map-quick-filters" role="group" aria-label="Lọc nhanh phòng">
+    <div id="map-status"><span id="map-message" role="status">Đang tải bản đồ…</span>
+      <button type="button" id="retry-map" hidden>Thử tải lại</button></div>
+    <aside id="startup-rooms" aria-label="Danh sách phòng" hidden>{{fallbackRooms}}</aside>
+    <div class="map-quick-filters" role="group" aria-label="Hiển thị phòng">
       <button type="button" id="quick-all" aria-pressed="true">Tất cả</button>
       <button type="button" id="quick-reviews" aria-pressed="false">Có đánh giá</button>
       <button type="button" id="quick-available" aria-pressed="false">Phòng trống</button>
+      <button type="button" id="toggle-room-list" aria-controls="room-list" aria-expanded="false">Danh sách</button>
     </div>
   </div>
-  <script src="{{LeafletJs}}" crossorigin=""></script>
+  <script id="leaflet-primary" src="{{LeafletJs}}" integrity="{{LeafletJsIntegrity}}" crossorigin="anonymous" async></script>
   <script>
-    var map = L.map('map').setView([{{lat}}, {{lng}}], {{DefaultZoom}});
-
-    L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
-      attribution: '© OpenStreetMap contributors',
-      maxZoom: 19
-    }).addTo(map);
-
-    var ictuIcon = L.divIcon({
-      html: '<div style="font-size:28px;line-height:1;">🏫</div>',
-      className: '',
-      iconAnchor: [14, 28],
-      popupAnchor: [0, -30]
+    var map;
+    var tiles;
+    var loadingLeaflet = false;
+    var mapStatus = document.getElementById('map-status');
+    var mapMessage = document.getElementById('map-message');
+    var retryMap = document.getElementById('retry-map');
+    var startupRooms = document.getElementById('startup-rooms');
+    document.getElementById('publish-room').addEventListener('click', function() {
+      var center = map ? map.getCenter().wrap() : { lat: {{lat}}, lng: {{lng}} };
+      window.location.href = 'rtr://publish?latitude=' + center.lat.toFixed(6) +
+        '&longitude=' + center.lng.toFixed(6);
     });
-    L.marker([{{lat}}, {{lng}}], { icon: ictuIcon })
-      .addTo(map)
-      .bindPopup('<b>{{campusName}}</b>');
+
+    function showMapStatus(message, canRetry) {
+      mapMessage.textContent = message;
+      mapStatus.hidden = !message;
+      retryMap.hidden = !canRetry;
+    }
+
+    function useRoomList() {
+      showMapStatus('Chưa tải được bản đồ. Bạn vẫn có thể mở phòng từ danh sách.', true);
+      document.body.classList.add('map-unavailable');
+      startupRooms.hidden = false;
+    }
+
+    function startMap() {
+      if (map || loadingLeaflet) return;
+      if (typeof L !== 'undefined') { initializeMap(); return; }
+
+      loadingLeaflet = true;
+      showMapStatus('Đang tải bản đồ…', false);
+      var script = document.createElement('script');
+      script.src = '{{BackupLeafletJs}}';
+      script.integrity = '{{LeafletJsIntegrity}}';
+      script.crossOrigin = 'anonymous';
+      var timeout = setTimeout(fail, 7000);
+      function fail() {
+        clearTimeout(timeout);
+        script.remove();
+        loadingLeaflet = false;
+        if (typeof L === 'undefined') useRoomList();
+        else initializeMap();
+      }
+      script.onerror = fail;
+      script.onload = function() {
+        clearTimeout(timeout);
+        loadingLeaflet = false;
+        if (typeof L === 'undefined') useRoomList();
+        else initializeMap();
+      };
+      document.head.append(script);
+    }
+
+    retryMap.addEventListener('click', function() {
+      if (tiles) {
+        showMapStatus('Đang tải nền bản đồ…', false);
+        tiles.redraw();
+      } else startMap();
+    });
+
+    function initializeMap() {
+    if (map) return;
+    startupRooms.hidden = true;
+    document.body.classList.remove('map-unavailable');
+    showMapStatus('', false);
+    map = L.map('map').setView([{{lat}}, {{lng}}], {{DefaultZoom}});
+    var tileFailed = false;
+    tiles = L.tileLayer('{{TileUrl}}', {
+      attribution: '{{TileAttribution}}', maxNativeZoom: 18, maxZoom: 19
+    });
+    tiles.on('loading', function() { tileFailed = false; });
+    tiles.on('tileerror', function(event) {
+      tileFailed = true;
+      event.tile.style.visibility = 'hidden';
+      showMapStatus('Nền bản đồ chưa tải được. Bạn vẫn có thể chọn ghim phòng.', true);
+    });
+    tiles.on('load', function() { if (!tileFailed) showMapStatus('', false); });
+    tiles.addTo(map);
+
+{{campusPin}}
 
     // iconSize must be given: without it Leaflet squeezes a divIcon into a 12x12 box.
     var roomIcon = L.divIcon({
@@ -467,7 +580,6 @@ namespace RoomToRentRadar.Features.Map
     var queriedId = null;
     var filters;
     var quickFilter = 'quick-all';
-    var compactPrice = new Intl.NumberFormat('vi-VN', { maximumFractionDigits: 2 });
     var starScore = new Intl.NumberFormat('vi-VN', { minimumFractionDigits: 1, maximumFractionDigits: 1 });
 
     function rtrClearHighlight() {
@@ -555,7 +667,8 @@ namespace RoomToRentRadar.Features.Map
         heading.className = 'room-result-heading';
         var price = document.createElement('span');
         price.className = 'room-result-price';
-        price.textContent = room.rent;
+        price.textContent = room.compactRent + '/tháng';
+        price.setAttribute('aria-label', room.rent);
         var id = document.createElement('span');
         id.className = 'room-result-id';
         id.textContent = '#' + room.id;
@@ -595,10 +708,7 @@ namespace RoomToRentRadar.Features.Map
     function setMarkerLabel(room) {
       var element = room.marker.getElement();
       if (!element) return;
-      element.dataset.rent = room.price >= 1000000000 ? compactPrice.format(room.price / 1000000000) + 'tỷ'
-        : room.price >= 1000000 ? compactPrice.format(room.price / 1000000) + 'tr'
-        : room.price >= 1000 ? compactPrice.format(room.price / 1000) + 'k'
-        : room.price.toLocaleString('vi-VN') + 'đ';
+      element.dataset.rent = room.compactRent;
       var rating = 'Chưa có đánh giá';
       if (room.reviewCount > 0) {
         element.dataset.rating = '★ ' + starScore.format(room.ratingAverage);
@@ -606,10 +716,11 @@ namespace RoomToRentRadar.Features.Map
       } else {
         delete element.dataset.rating;
       }
-      var tag = room.labels.includes('Đã cho thuê') ? 'Đã thuê'
-        : (room.labels[0] === 'Được nuôi thú cưng' ? 'Thú cưng' : room.labels[0]);
+      var tagText = room.labels.join(' · ');
+      if (tagText) element.dataset.tags = tagText;
+      else delete element.dataset.tags;
       if (room.unavailable) element.dataset.unavailable = '';
-      element.dataset.markerText = [element.dataset.rent, tag, element.dataset.rating].filter(Boolean).join(' · ');
+      element.dataset.markerText = [element.dataset.rent, element.dataset.rating].filter(Boolean).join(' · ');
       element.setAttribute('aria-label', [room.marker.options.title, room.rent, rating, ...room.labels].join(', '));
     }
 
@@ -804,7 +915,7 @@ namespace RoomToRentRadar.Features.Map
       if (typeof rtrCloseAreaMenu === 'function') rtrCloseAreaMenu();
       vietnamPanel.hidden = panel !== vietnamPanel;
       closeMapMenu();
-      if (panel) setPanelState(toolsToggle, toolsPanel, panel !== vietnamPanel);
+      if (panel) setPanelState(toolsToggle, toolsPanel, panel !== vietnamPanel && panel !== filterForm);
     }
 
     toolsToggle.addEventListener('click', function() {
@@ -825,7 +936,13 @@ namespace RoomToRentRadar.Features.Map
 
     var locateButton = document.getElementById('locate-user');
     var locationStatus = document.getElementById('location-status');
-    locateButton.addEventListener('click', function() { window.location.href = 'rtr://locate'; });
+    locateButton.addEventListener('click', function() {
+      if (toolsPanel.hidden) {
+        showSearchPanel(null);
+        setPanelState(toolsToggle, toolsPanel, true);
+      }
+      window.location.href = 'rtr://locate';
+    });
     document.getElementById('manage-listings').addEventListener('click', function() {
       window.location.href = 'rtr://manage-listings';
     });
@@ -865,13 +982,22 @@ namespace RoomToRentRadar.Features.Map
     var clusterScript = document.createElement('script');
     clusterScript.src = '{{ClusterAssets}}/leaflet.markercluster.js';
     clusterScript.crossOrigin = 'anonymous';
-    clusterScript.addEventListener('load', function() {
+    clusterScript.addEventListener('error', function() {
+
+      var backup = document.createElement('script');
+      backup.src = '{{BackupClusterScript}}';
+      backup.crossOrigin = 'anonymous';
+      backup.addEventListener('load', enableClustering);
+      document.head.append(backup);
+    });
+    clusterScript.addEventListener('load', enableClustering);
+    function enableClustering() {
       if (typeof L.markerClusterGroup !== 'function') return;
       roomLayer.clearLayers();
       roomLayer.remove();
       roomLayer = L.markerClusterGroup({ maxClusterRadius: 60, showCoverageOnHover: false }).addTo(map);
       rtrUpdateResults();
-    });
+    }
     document.head.append(clusterScript);
 
     var universityReference = { name: '{{JsString(Constants.IctuCampusName)}}', lat: {{lat}}, lng: {{lng}} };
@@ -879,6 +1005,26 @@ namespace RoomToRentRadar.Features.Map
 {{nearbyPlacesScript}}
 {{areaSearchScript}}
 {{vietnamSearchScript}}
+    Object.assign(window, { rtrClearHighlight, rtrSearchNearby, rtrSetLocationStatus, rtrUpdateRating, rtrSetAccountMenu });
+    if (typeof rtrDirectionsFromRoom === 'function') window.rtrDirectionsFromRoom = rtrDirectionsFromRoom;
+    if (typeof window.rtrPendingAccountState === 'boolean') rtrSetAccountMenu(window.rtrPendingAccountState);
+    if (window.rtrPendingNearby) {
+      rtrSearchNearby(...window.rtrPendingNearby);
+      delete window.rtrPendingNearby;
+    }
+    }
+
+    if (typeof L !== 'undefined') startMap();
+    else {
+      var primary = document.getElementById('leaflet-primary');
+      var primaryTimeout = setTimeout(startMap, 4500);
+      function finishPrimary() {
+        clearTimeout(primaryTimeout);
+        startMap();
+      }
+      primary.addEventListener('load', finishPrimary);
+      primary.addEventListener('error', finishPrimary);
+    }
   </script>
 </body>
 </html>
@@ -896,10 +1042,6 @@ namespace RoomToRentRadar.Features.Map
             var sb = new StringBuilder();
             foreach (var r in rooms)
             {
-                if ((r.Latitude == 0 && r.Longitude == 0) ||
-                    !double.IsFinite(r.Latitude) || Math.Abs(r.Latitude) > 90 ||
-                    !double.IsFinite(r.Longitude) || Math.Abs(r.Longitude) > 180)
-                    continue;
 
                 var lat = r.Latitude.ToString(CultureInfo.InvariantCulture);
                 var lng = r.Longitude.ToString(CultureInfo.InvariantCulture);
@@ -907,6 +1049,7 @@ namespace RoomToRentRadar.Features.Map
                 var title = JsString(r.Title);
                 var rent = JsString($"{r.MonthlyRent.ToString("N0", Vietnamese)} đ/tháng");
                 var price = r.MonthlyRent.ToString(CultureInfo.InvariantCulture);
+                var compactRent = JsString(FormatCompactRent(r.MonthlyRent));
                 var area = (double.IsFinite(r.Area) ? r.Area : 0).ToString(CultureInfo.InvariantCulture);
                 var rating = ratings?.GetValueOrDefault(r.Id) ?? default;
                 var average = rating.Average.ToString(CultureInfo.InvariantCulture);
@@ -925,7 +1068,7 @@ namespace RoomToRentRadar.Features.Map
     (function() {
       var marker = L.marker([{{lat}}, {{lng}}], { icon: roomIcon, title: '{{title}}' });
       var room = {
-        id: {{id}}, marker: marker, position: marker.getLatLng(), rent: '{{rent}}', price: {{price}},
+        id: {{id}}, marker: marker, position: marker.getLatLng(), rent: '{{rent}}', compactRent: '{{compactRent}}', price: {{price}},
         area: {{area}}, ward: '{{ward}}', searchText: '{{searchText}}',
         ratingAverage: {{average}}, reviewCount: {{count}}, amenities: [{{amenities}}],
         labels: [{{labels}}], unavailable: {{unavailable}}
@@ -942,6 +1085,33 @@ namespace RoomToRentRadar.Features.Map
             }
 
             return sb.ToString();
+        }
+
+        private static bool IsMappable(RoomListing room) =>
+            room.Id > 0 && (room.Latitude != 0 || room.Longitude != 0) &&
+            double.IsFinite(room.Latitude) && Math.Abs(room.Latitude) <= 90 &&
+            double.IsFinite(room.Longitude) && Math.Abs(room.Longitude) <= 180;
+
+        private static string BuildFallbackRooms(IReadOnlyList<RoomListing> rooms)
+        {
+            if (rooms.Count == 0) return "<p>Chưa có phòng trên bản đồ.</p>";
+            var links = new StringBuilder();
+            foreach (var room in rooms)
+            {
+                links.Append("<a href=\"").Append(PinScheme)
+                    .Append(room.Id.ToString(CultureInfo.InvariantCulture)).Append("\">")
+                    .Append(Html.Encode(room.Title ?? string.Empty)).Append(" · ")
+                    .Append(Html.Encode(FormatCompactRent(room.MonthlyRent))).Append("/tháng</a>");
+            }
+            return links.ToString();
+        }
+
+        public static string FormatCompactRent(decimal rent)
+        {
+            if (rent >= 1_000_000_000) return (rent / 1_000_000_000).ToString("0.##", Vietnamese) + "tỷ";
+            if (rent >= 1_000_000) return (rent / 1_000_000).ToString("0.##", Vietnamese) + "tr";
+            if (rent >= 1_000) return (rent / 1_000).ToString("0.##", Vietnamese) + "k";
+            return rent.ToString("N0", Vietnamese) + " đ";
         }
 
         private static string BuildSearchText(RoomListing room)

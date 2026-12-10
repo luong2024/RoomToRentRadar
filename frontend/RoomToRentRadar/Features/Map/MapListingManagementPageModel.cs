@@ -57,7 +57,7 @@ public sealed partial class MapListingManagementPageModel(
     public void Reset()
     {
         _pageIndex = 0;
-        Moderation = false;
+        Moderation = CanModerate;
         Notice = string.Empty;
         Rooms = [];
         OnPropertyChanged(nameof(CanModerate));

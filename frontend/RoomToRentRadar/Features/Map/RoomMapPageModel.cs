@@ -56,9 +56,14 @@ namespace RoomToRentRadar.Features.Map
 
         [ObservableProperty]
         [NotifyPropertyChangedFor(nameof(SelectedRatingLabel))]
+        [NotifyPropertyChangedFor(nameof(SelectedRentLabel))]
         [NotifyPropertyChangedFor(nameof(SelectedLabels))]
         [NotifyPropertyChangedFor(nameof(SelectedUtilities))]
         private RoomListing? _selectedRoom;
+
+        public string SelectedRentLabel => SelectedRoom is { } room
+            ? CampusMapService.FormatCompactRent(room.MonthlyRent) + "/tháng"
+            : string.Empty;
 
         public string SelectedLabels => SelectedRoom is { } room && _labels.TryGetValue(room.Id, out var labels)
             ? string.Join(" · ", labels)
@@ -111,7 +116,15 @@ namespace RoomToRentRadar.Features.Map
             var shell = Shell.Current;
             if (_auth.CurrentUser?.Role != Constants.UserRoles.Student)
             {
-                await shell.DisplayAlertAsync("Đánh giá phòng", "Hãy đăng nhập bằng tài khoản sinh viên.", "Đóng");
+                if (!_auth.IsSignedIn &&
+                    await shell.DisplayAlertAsync("Đánh giá phòng", "Đăng nhập bằng tài khoản sinh viên để viết nhận xét.", "Đăng nhập", "Hủy"))
+                {
+                    await shell.GoToAsync(Constants.Routes.Login, new ShellNavigationQueryParameters { ["returnToCaller"] = true });
+                }
+                else if (_auth.IsSignedIn)
+                {
+                    await shell.DisplayAlertAsync("Đánh giá phòng", "Đánh giá dành cho tài khoản sinh viên đã từng thuê phòng.", "Đóng");
+                }
                 return;
             }
 
@@ -264,7 +277,7 @@ namespace RoomToRentRadar.Features.Map
                 var areaSearch = await ReadMapScriptAsync("map/search/area.js");
                 var vietnamSearch = await ReadMapScriptAsync("map/search/vietnam.js");
                 var html = _mapService.BuildMapHtml(
-                    _loadedRooms, _ratings, directions, _labels, nearbyPlaces, areaSearch, vietnamSearch);
+                    _loadedRooms, _ratings, directions, _labels, nearbyPlaces, areaSearch, vietnamSearch, showCampusMarker: false);
                 MapHtmlSource = new HtmlWebViewSource { Html = html, BaseUrl = ApiEndpoint.BaseAddress.AbsoluteUri };
 
                 var count = _loadedRooms.Count;

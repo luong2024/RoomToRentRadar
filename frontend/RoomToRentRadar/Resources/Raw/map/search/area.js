@@ -122,7 +122,6 @@ document.getElementById('start-draw-area').addEventListener('click', function() 
   showSearchPanel(null);
   if (!roomList.hidden) toggleList.click();
   if (typeof pendingRoutePoint !== 'undefined') pendingRoutePoint = null;
-  document.getElementById('publish-location').hidden = true;
   map.closePopup();
   areaDraft = [];
   drawPanel.hidden = false;

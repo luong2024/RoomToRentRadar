@@ -16,7 +16,6 @@ var routeAttribution = 'Định tuyến: <a href="https://routing.openstreetmap.
   '<a href="https://www.openstreetmap.org/fixthemap" target="_blank" rel="noopener">Sửa bản đồ</a>';
 var routeDistance = new Intl.NumberFormat('vi-VN', { maximumFractionDigits: 2 });
 var routeProfiles = { driving: 'car', bicycling: 'bike', walking: 'foot' };
-var publishLocation = document.getElementById('publish-location');
 
 function setRouteMessage(message) {
   routeSummary.textContent = message;
@@ -81,31 +80,49 @@ function getRouteEndpoints() {
 
 function pickRoutePoint(end) {
   rtrDirectionsContextChanged();
-  publishLocation.hidden = true;
   pendingRoutePoint = end;
   setRouteMessage(end === 'from' ? 'Chạm bản đồ để chọn điểm đi.' : 'Chạm bản đồ để chọn điểm đến.');
 }
 
 document.getElementById('pick-origin').addEventListener('click', function() { pickRoutePoint('from'); });
 document.getElementById('pick-destination').addEventListener('click', function() { pickRoutePoint('to'); });
+document.getElementById('route-to-school').addEventListener('click', function() { rtrOpenNearbyPlaces(false, 'school'); });
+document.getElementById('route-to-work').addEventListener('click', function() { rtrOpenNearbyPlaces(false, 'company'); });
+
+function setRoutePoint(end, point, label) {
+  routePoints[end] = point.wrap();
+  if (routePointMarkers[end]) routePointMarkers[end].remove();
+  var tooltip = document.createElement('span');
+  tooltip.textContent = label;
+  routePointMarkers[end] = L.circleMarker(routePoints[end], {
+    radius: 7, color: '#fff', weight: 3, fillColor: end === 'from' ? '#1768A7' : '#268451', fillOpacity: 1
+  }).addTo(map).bindTooltip(tooltip);
+  (end === 'from' ? routeOrigin : routeDestination).value = 'point';
+  rtrDirectionsContextChanged();
+}
+
+function selectRouteDestination(point, name) {
+  pendingRoutePoint = null;
+  setRoutePoint('to', point, name);
+  if (!routePoint(routeOrigin.value, 'from')) {
+    if (routeRoomId) routeOrigin.value = 'room';
+    else if (userMarker) routeOrigin.value = 'user';
+  }
+  showSearchPanel(routeForm);
+  var origin = routePoint(routeOrigin.value, 'from');
+  var message = 'Điểm đến đã chọn: ' + name + '.';
+  if (origin) message += ' Đường thẳng · ' + routeDistance.format(map.distance(origin, point) / 1000) + ' km.';
+  else message += ' Chọn điểm đi để đo khoảng cách.';
+  setRouteMessage(message);
+}
 
 map.on('click', function(event) {
   if (typeof rtrIsDrawingArea === 'function' && rtrIsDrawingArea()) return;
-  if (!publishLocation.hidden) {
-    publishAt(event.latlng);
-    return;
-  }
   if (!pendingRoutePoint || routeForm.hidden) return;
   var end = pendingRoutePoint;
   pendingRoutePoint = null;
-  routePoints[end] = event.latlng.wrap();
-  if (routePointMarkers[end]) routePointMarkers[end].remove();
   var label = end === 'from' ? 'Điểm đi' : 'Điểm đến';
-  routePointMarkers[end] = L.circleMarker(routePoints[end], {
-    radius: 7, color: '#fff', weight: 3, fillColor: end === 'from' ? '#1768A7' : '#268451', fillOpacity: 1
-  }).addTo(map).bindTooltip(label);
-  (end === 'from' ? routeOrigin : routeDestination).value = 'point';
-  rtrDirectionsContextChanged();
+  setRoutePoint(end, event.latlng, label);
   setRouteMessage(label + ' đã được chọn.');
 });
 
@@ -234,21 +251,3 @@ document.getElementById('open-google-route').addEventListener('click', function(
   var query = googleRouteQuery();
   if (query) openGoogleMaps(buildGoogleMapsUrl(query));
 });
-
-function publishAt(point) {
-  publishLocation.hidden = true;
-  var location = point.wrap();
-  window.location.href = 'rtr://publish?latitude=' + location.lat.toFixed(6) +
-    '&longitude=' + location.lng.toFixed(6);
-}
-
-document.getElementById('publish-room').addEventListener('click', function() {
-  pendingRoutePoint = null;
-  showSearchPanel(null);
-  setPanelState(toolsToggle, toolsPanel, false);
-  if (!roomList.hidden) toggleList.click();
-  publishLocation.hidden = false;
-});
-
-document.getElementById('publish-at-center').addEventListener('click', function() { publishAt(map.getCenter()); });
-document.getElementById('cancel-publish-location').addEventListener('click', function() { publishLocation.hidden = true; });

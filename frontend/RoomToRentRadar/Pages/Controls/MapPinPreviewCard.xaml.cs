@@ -22,6 +22,15 @@ namespace RoomToRentRadar.Pages.Controls
         public static readonly BindableProperty ReviewCommandProperty =
             BindableProperty.Create(nameof(ReviewCommand), typeof(ICommand), typeof(MapPinPreviewCard));
 
+        public static readonly BindableProperty RentLabelProperty =
+            BindableProperty.Create(nameof(RentLabel), typeof(string), typeof(MapPinPreviewCard), string.Empty);
+
+        public string RentLabel
+        {
+            get => (string)GetValue(RentLabelProperty);
+            set => SetValue(RentLabelProperty, value);
+        }
+
         public static readonly BindableProperty RatingLabelProperty =
             BindableProperty.Create(nameof(RatingLabel), typeof(string), typeof(MapPinPreviewCard), string.Empty);
         public static readonly BindableProperty TagsTextProperty =

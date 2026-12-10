@@ -37,11 +37,11 @@
         SemanticProperties.Hint="Khám phá phòng trọ quanh ICTU"/>
     <!-- T06.1: route "room-map-menu" (not "room-map") because "room-map" is registered in MapFeatureModule. -->
     <ShellContent
-        Title="Bản đồ ICTU"
+        Title="Bản đồ phòng trọ"
         Icon="{StaticResource IconMap}"
         ContentTemplate="{DataTemplate map:RoomMapPage}"
         Route="room-map-menu"
-        SemanticProperties.Description="Bản đồ phòng trọ quanh ICTU"
+        SemanticProperties.Description="Bản đồ phòng trọ"
         SemanticProperties.Hint="Xem vị trí các phòng trọ trên bản đồ"/>
 
     <!-- [ZONE 1: LEAD DEV NGUYEN DANG QUANG - T09.1 PublishListingPage] -->

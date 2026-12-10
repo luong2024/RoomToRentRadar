@@ -15,51 +15,71 @@ internal static class PublishLocationMap
             Html = $$"""
                 <!doctype html><html lang="vi"><head><meta charset="utf-8">
                 <meta name="viewport" content="width=device-width,initial-scale=1">
-                <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" crossorigin="">
+                <link rel="stylesheet" href="{{CampusMapService.LeafletCss}}" integrity="{{CampusMapService.LeafletCssIntegrity}}" crossorigin="anonymous">
                 <style>
                   *{box-sizing:border-box}html,body{height:100%;margin:0}
                   body{display:flex;flex-direction:column;font:13px system-ui,sans-serif;color:#253b4a;background:#f2faf4}
                   form{display:flex;gap:6px;padding:6px}input,button,select{font:inherit;border-radius:8px;padding:6px;border:1px solid #c7dbd0}
                   input{flex:1;min-width:0}button{background:#993300;color:#fff;cursor:pointer}
-                  select,#status{margin:0 6px 4px}#map{flex:1;min-height:0}
+                  select,.location-actions{margin:0 6px 4px}#map{flex:1;min-height:0}
+                  .location-actions{display:flex;align-items:center;gap:6px}
+                  #status{flex:1;margin:0}
                   .location-pin{background:#993300;border:3px solid #fff;border-radius:50%;box-shadow:0 2px 8px #0006}
                 </style></head>
                 <body>
                 <form><input id="query" type="search" aria-label="Tìm địa chỉ" placeholder="Tìm địa chỉ hoặc tên đường…" required minlength="3" maxlength="150">
                 <button type="submit">Tìm địa chỉ</button></form>
                 <select id="matches" aria-label="Địa chỉ phù hợp" hidden></select>
-                <p id="status" role="status">Kéo ghim hoặc chạm bản đồ để chọn vị trí phòng.</p>
+                <div class="location-actions">
+                  <p id="status" role="status">Kéo ghim, chạm bản đồ hoặc xác nhận ghim hiện tại.</p>
+                  <button type="button" id="confirm-pin" hidden>Dùng ghim</button>
+                </div>
                 <div id="map"></div>
-                <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" crossorigin=""></script>
+                <script src="{{CampusMapService.LeafletJs}}" integrity="{{CampusMapService.LeafletJsIntegrity}}" crossorigin="anonymous"></script>
                 <script>
-                  var map = L.map('map').setView([{{center}}], 17);
-                  L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
-                    attribution:'© OpenStreetMap contributors',maxZoom:19
-                  }).addTo(map);
-                  var marker = L.marker([{{center}}], {draggable:true,
-                    icon:L.divIcon({className:'location-pin', iconSize:[22,22], iconAnchor:[11,11]})
-                  }).addTo(map);
+                  var initial = [{{center}}];
+                  var map = typeof L !== 'undefined' ? L.map('map').setView(initial, 17) : null;
+                  var marker = null;
                   var status = document.getElementById('status');
+                  if (map) {
+                    var basemap = L.tileLayer('{{CampusMapService.TileUrl}}', {
+                      attribution:'{{CampusMapService.TileAttribution}}',maxNativeZoom:18,maxZoom:19
+                    });
+                    basemap.on('tileerror', function(event) { event.tile.style.visibility = 'hidden'; });
+                    basemap.addTo(map);
+                    marker = L.marker(initial, {draggable:true,
+                      icon:L.divIcon({className:'location-pin', iconSize:[22,22], iconAnchor:[11,11]})
+                    }).addTo(map);
+                  } else {
+                    status.textContent = 'Chưa tải được nền bản đồ. Bạn vẫn có thể tìm và chọn địa chỉ phòng.';
+                  }
                   var matches = document.getElementById('matches');
                   var form = document.querySelector('form');
                   var places = [];
                   var cache = new Map();
                   var lastSearch = 0;
                   function choose(point, address) {
-                    point = point.wrap();
-                    marker.setLatLng(point);
-                    status.textContent = 'Vị trí đã chọn. Có thể kéo ghim để chỉnh lại.';
+                    if (marker) {
+                      point = L.latLng(point).wrap();
+                      marker.setLatLng(point);
+                    }
+                    status.textContent = map ? 'Vị trí đã chọn. Có thể kéo ghim để chỉnh lại.' : 'Đã chọn vị trí theo địa chỉ.';
                     var data = new URLSearchParams({latitude:point.lat.toFixed(6),longitude:point.lng.toFixed(6)});
                     if (address) data.set('address', address);
                     window.location.href = 'rtr://listing-location?' + data;
                   }
-                  marker.on('dragend', function(){ choose(marker.getLatLng()); });
-                  map.on('click', function(event){ choose(event.latlng); });
+                  if (marker) {
+                    var confirmPin = document.getElementById('confirm-pin');
+                    confirmPin.hidden = false;
+                    confirmPin.addEventListener('click', function(){ choose(marker.getLatLng()); });
+                    marker.on('dragend', function(){ choose(marker.getLatLng()); });
+                  }
+                  if (map) map.on('click', function(event){ choose(event.latlng); });
                   matches.addEventListener('change', function() {
                     if (!matches.value) return;
                     var place = places[Number(matches.value)];
-                    var point = L.latLng(place.lat, place.lng);
-                    map.setView(point, 17);
+                    var point = {lat:place.lat, lng:place.lng};
+                    if (map) map.setView(point, 17);
                     choose(point, place.address);
                   });
                   form.addEventListener('submit', async function(event) {
@@ -73,8 +93,8 @@ internal static class PublishLocationMap
                     var controller = new AbortController();
                     var timer = setTimeout(function(){controller.abort();}, 8000);
                     try {
-                      var center = map.getCenter().wrap();
-                      var params = new URLSearchParams({q:query, lat:center.lat.toFixed(3), lon:center.lng.toFixed(3), limit:6});
+                      var center = map ? map.getCenter().wrap() : {lat:initial[0], lng:initial[1]};
+                      var params = new URLSearchParams({q:query, countrycode:'VN', lat:center.lat.toFixed(3), lon:center.lng.toFixed(3), limit:6});
                       var cacheKey = params.toString();
                       places = cache.get(cacheKey);
                       if (!places) {
@@ -101,12 +121,12 @@ internal static class PublishLocationMap
                       places.forEach(function(place,index){matches.add(new Option(place.address, String(index)));});
                       matches.hidden = !places.length;
                       status.textContent = places.length ? 'Chọn một địa chỉ rồi kéo ghim nếu cần.'
-                        : 'Chưa tìm thấy địa chỉ. Bạn vẫn có thể chọn vị trí trên bản đồ.';
+                        : 'Chưa tìm thấy địa chỉ. Hãy thử thêm tên đường hoặc tỉnh, thành phố.';
                     } catch {
-                      status.textContent = 'Chưa tải được kết quả. Bạn vẫn có thể kéo ghim trên bản đồ.';
+                      status.textContent = 'Chưa tải được kết quả tìm địa chỉ. Vui lòng thử lại.';
                     } finally { clearTimeout(timer); button.disabled = false; }
                   });
-                  new ResizeObserver(function(){map.invalidateSize({pan:false});}).observe(document.getElementById('map'));
+                  if (map) new ResizeObserver(function(){map.invalidateSize({pan:false});}).observe(document.getElementById('map'));
                 </script></body></html>
                 """
         };

@@ -68,6 +68,7 @@
                                     OpenCommand="{Binding OpenRoomDetailCommand}"
                                     ReviewCommand="{Binding ReviewRoomCommand}"
                                     RatingLabel="{Binding SelectedRatingLabel}"
+                                    RentLabel="{Binding SelectedRentLabel}"
                                     TagsText="{Binding SelectedLabels}"
                                     LatestComment="{Binding LatestComment}"
                                     UtilitiesText="{Binding SelectedUtilities}"

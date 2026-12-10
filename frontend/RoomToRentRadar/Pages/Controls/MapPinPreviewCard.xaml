@@ -47,7 +47,7 @@
 
             <!-- Price + verified badge -->
             <HorizontalStackLayout Grid.Row="1" Grid.ColumnSpan="2" Spacing="8">
-                <Label Text="{Binding Room.MonthlyRent, StringFormat='{0:N0} đ/tháng'}"
+                <Label Text="{Binding RentLabel}"
                        FontAttributes="Bold"
                        FontSize="15"
                        TextColor="#165991"
@@ -119,8 +119,8 @@
                         HeightRequest="36"
                         Padding="6,0"
                         CornerRadius="18"
-                        BackgroundColor="#FFF2E9"
-                        TextColor="#993300"
+                        BackgroundColor="#993300"
+                        TextColor="White"
                         AutomationId="MapPreviewReviewButton" />
                 <Button Grid.Row="1" Grid.Column="1"
                         Text="Chỉ đường"
@@ -129,8 +129,8 @@
                         HeightRequest="36"
                         Padding="6,0"
                         CornerRadius="18"
-                        BackgroundColor="#FFF2E9"
-                        TextColor="#993300"
+                        BackgroundColor="#993300"
+                        TextColor="White"
                         AutomationId="MapPreviewDirectionsButton" />
                 <Button Grid.Row="1" Grid.Column="2"
                         Text="Xem chi tiết"

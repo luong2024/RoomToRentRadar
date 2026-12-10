@@ -1,0 +1,21 @@
+{
+  "version": "2.0.0",
+  "tasks": [
+    {
+      "label": "Chạy bản mở rộng (Windows)",
+      "type": "process",
+      "command": "powershell.exe",
+      "args": ["-NoProfile", "-ExecutionPolicy", "Bypass", "-File", "scripts/run-map-windows.ps1"],
+      "group": { "kind": "build", "isDefault": true },
+      "problemMatcher": "$msCompile"
+    },
+    {
+      "label": "Chạy backend bản mở rộng",
+      "type": "process",
+      "command": "dotnet",
+      "args": ["run", "--project", "backend/RoomToRentRadar.Api", "--no-launch-profile", "--urls", "http://localhost:8080"],
+      "options": { "env": { "ASPNETCORE_ENVIRONMENT": "Development" } },
+      "problemMatcher": "$msCompile"
+    }
+  ]
+}
