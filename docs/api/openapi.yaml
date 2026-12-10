@@ -866,7 +866,7 @@ paths:
     post:
       tags: [Landlord]
       operationId: createListing
-      summary: Create listing → PendingReview (US08 AC1–AC2; BR-LST-01..03)
+      summary: Create and publish listing → Available (US08 AC1–AC2; BR-LST-01..04, BR-LST-06)
       security: [ { bearerAuth: [] } ]
       x-policy: VerifiedLandlordPolicy
       requestBody:
@@ -876,7 +876,7 @@ paths:
             schema: { $ref: '#/components/schemas/UpsertListingRequest' }
       responses:
         '201':
-          description: Created with status PendingReview
+          description: Created and published immediately with status Available
           headers:
             ETag: { $ref: '#/components/headers/ETag' }
             Location: { schema: { type: string } }
@@ -985,7 +985,8 @@ paths:
     post:
       tags: [Landlord]
       operationId: resubmitListing
-      summary: Rejected/Suspended → PendingReview (BR-LST-04)
+      deprecated: true
+      summary: '[Deprecated — UC-41 retired] Rejected/Suspended → PendingReview (always returns 409)'
       security: [ { bearerAuth: [] } ]
       x-policy: VerifiedLandlordPolicy
       parameters: [ { $ref: '#/components/parameters/RoomId' }, { $ref: '#/components/parameters/IfMatch' } ]

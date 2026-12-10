@@ -131,7 +131,8 @@ public class SqliteRoomRepositoryChildrenTests
                 new RoomSafetyFeatureEntry(SafetyFeature.WellLitAccess, IsConfirmed: false)
             }));
             Assert.That(stored.Version, Is.EqualTo(2));
-            Assert.That(stored.NeedsReReview, Is.True, "Thêm safety feature mới là thay đổi material (BR-LST-05).");
+            Assert.That(stored.NeedsReReview, Is.False,
+                "BR-LST-05: edits never open the retired re-review queue, even when a safety feature is added.");
         });
     }
 

@@ -85,13 +85,21 @@ public class LandlordListingFlowIntegrationTests
         Assert.Multiple(() =>
         {
             Assert.That(eTag, Is.EqualTo("\"1\""), "ADR-012: ETag = \"<version>\".");
-            Assert.That(createdRoot.GetProperty("status").GetString(), Is.EqualTo("PendingReview"));
+            Assert.That(createdRoot.GetProperty("status").GetString(), Is.EqualTo("Available"),
+                "US08 AC2: verified landlords publish directly.");
             Assert.That(createdRoot.GetProperty("version").GetInt32(), Is.EqualTo(1));
+            Assert.That(createdRoot.GetProperty("isVerified").GetBoolean(), Is.True, "BR-LST-06.");
+            Assert.That(createdRoot.GetProperty("isSafetyVerified").GetBoolean(), Is.False, "BR-LST-08.");
+            Assert.That(createdRoot.GetProperty("publishedAtUtc").ValueKind, Is.Not.EqualTo(JsonValueKind.Null),
+                "BR-LST-06 / BR-ALR-02: publish time is set on create.");
             Assert.That(createdRoot.GetProperty("photos").GetArrayLength(), Is.EqualTo(3));
             Assert.That(createdRoot.GetProperty("houseRules").GetProperty("versionNumber").GetInt32(), Is.EqualTo(1));
             Assert.That(createdRoot.GetProperty("listing").GetProperty("amenities").GetArrayLength(), Is.EqualTo(2));
         });
         AssertListingGallery(createdRoot, photoIds);
+
+        // C13: a directly published Available listing is visible in the public feed immediately.
+        await AssertPubliclyVisibleAsync(roomId!);
 
         var listResponse = await SendAsync(HttpMethod.Get, "/api/landlord/rooms", token);
         Assert.That(listResponse.StatusCode, Is.EqualTo(HttpStatusCode.OK));
@@ -100,8 +108,8 @@ public class LandlordListingFlowIntegrationTests
         Assert.Multiple(() =>
         {
             Assert.That(listRoot.GetProperty("totalCount").GetInt32(), Is.EqualTo(1));
-            Assert.That(listRoot.GetProperty("countsByStatus").GetProperty("PendingReview").GetInt32(), Is.EqualTo(1));
-            Assert.That(listRoot.GetProperty("countsByStatus").GetProperty("Available").GetInt32(), Is.Zero);
+            Assert.That(listRoot.GetProperty("countsByStatus").GetProperty("Available").GetInt32(), Is.EqualTo(1));
+            Assert.That(listRoot.GetProperty("countsByStatus").GetProperty("PendingReview").GetInt32(), Is.Zero);
             Assert.That(listRoot.GetProperty("items")[0].GetProperty("coverThumbUrl").GetString(),
                 Does.StartWith("http://localhost:5000/media/rooms/"));
         });
@@ -119,6 +127,8 @@ public class LandlordListingFlowIntegrationTests
         {
             Assert.That(updateResponse.Headers.ETag?.Tag, Is.EqualTo("\"2\""));
             Assert.That(updatedRoot.GetProperty("version").GetInt32(), Is.EqualTo(2));
+            Assert.That(updatedRoot.GetProperty("status").GetString(), Is.EqualTo("Available"),
+                "BR-LST-05: edits apply immediately and keep the listing live.");
             Assert.That(updatedRoot.GetProperty("needsReReview").GetBoolean(), Is.False,
                 "Đổi thứ tự ảnh không phải thay đổi material (BR-LST-05).");
             Assert.That(
@@ -564,6 +574,31 @@ public class LandlordListingFlowIntegrationTests
         command.CommandText = "SELECT Id FROM Users WHERE NormalizedEmail = @email;";
         command.Parameters.AddWithValue("@email", email.ToUpperInvariant());
         return (string)(await command.ExecuteScalarAsync())!;
+    }
+
+    /// <summary>
+    /// C13 / BR-LST-06: a direct-published <c>Available</c> listing appears in the public feed and its
+    /// public detail page immediately, without any Admin approval step.
+    /// </summary>
+    private async Task AssertPubliclyVisibleAsync(string roomId)
+    {
+        var searchResponse = await _client.GetAsync("/api/rooms?campusId=ICTU&pageSize=50");
+        Assert.That(searchResponse.StatusCode, Is.EqualTo(HttpStatusCode.OK),
+            await searchResponse.Content.ReadAsStringAsync());
+        using (var search = JsonDocument.Parse(await searchResponse.Content.ReadAsStringAsync()))
+        {
+            var ids = search.RootElement.GetProperty("items").EnumerateArray()
+                .Select(item => item.GetProperty("id").GetString())
+                .ToList();
+            Assert.That(ids, Does.Contain(roomId),
+                "C13: a direct-published Available listing must appear in the public search.");
+        }
+
+        var detailResponse = await _client.GetAsync($"/api/rooms/{roomId}");
+        Assert.That(detailResponse.StatusCode, Is.EqualTo(HttpStatusCode.OK),
+            await detailResponse.Content.ReadAsStringAsync());
+        using var detail = JsonDocument.Parse(await detailResponse.Content.ReadAsStringAsync());
+        Assert.That(detail.RootElement.GetProperty("status").GetString(), Is.EqualTo("Available"));
     }
 
     private async Task<string> UploadPhotoAsync(string token, byte[] bytes)

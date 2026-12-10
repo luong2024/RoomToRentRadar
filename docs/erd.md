@@ -205,9 +205,9 @@ Indexes: `IX_PendingEmailRegistrations_NormalizedEmail_CreatedAtUtc (NormalizedE
 | OtherFeesNote | TEXT | | ≤ 200 |
 | Status | TEXT | NN | `PendingReview`·`Rejected`·`Available`·`Rented`·`Unpublished`·`Suspended` (BR-LST-04) |
 | StatusReason | TEXT | | reject/suspend reason |
-| NeedsReReview | INTEGER | NN, default 0 | BR-LST-05 |
+| NeedsReReview | INTEGER | NN, default 0 | Legacy UC-41 only; always 0 for new or edited listings (BR-LST-05) |
 | IsSafetyVerified | INTEGER | NN, default 0 | BR-LST-08 |
-| VerifiedAtUtc | TEXT | | first approval (BR-LST-06) |
+| VerifiedAtUtc | TEXT | | publish time of a verified landlord, or first legacy Admin approval (BR-LST-06) |
 | VerifiedByUserId | TEXT | FK→Users.Id | |
 | PublishedAtUtc | TEXT | | first time Available (sort `newest`, alerts BR-ALR-02) |
 | LastUpdatedAtUtc | TEXT | NN | BR-LST-09 |
@@ -233,7 +233,7 @@ Amenity catalog (C# enum `Amenity`): `AirConditioner`, `WaterHeater`, `PrivateBa
 | FeatureCode | TEXT | PK(2) — `Cctv`·`SecureEntrance`·`FireSafety`·`OwnerOrGuardOnSite`·`WellLitAccess` (BR-LST-08) |
 | IsConfirmed | INTEGER | NN, default 0 — set to 1 by Admin at approval for each feature in `confirmedSafetyFeatures` |
 
-Rows = features **declared** by the landlord. A landlord edit that adds a feature inserts it with `IsConfirmed = 0` (and sets `Rooms.NeedsReReview = 1`).
+Rows = features **declared** by the landlord. A landlord edit that adds a feature inserts it with `IsConfirmed = 0`.
 
 ### 4.7 `HouseRuleVersions`
 | Column | Type | Constraints | Notes |
