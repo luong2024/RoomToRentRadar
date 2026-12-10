@@ -70,7 +70,18 @@ public class ProfileSessionSafetyTests
         await viewModel.LoadAsync();
         viewModel.CitizenIdNumber = "001202009999";
         viewModel.SetKycDocument(true, [1], "image/jpeg");
+        viewModel.SetKycDocument(false, [2], "image/png");
+        Assert.Multiple(() =>
+        {
+            Assert.That(viewModel.IdentityFrontPreview, Is.Not.Null);
+            Assert.That(viewModel.IdentityBackPreview, Is.Not.Null);
+        });
         viewModel.DiscardKycDraftCommand.Execute(null);
+        Assert.Multiple(() =>
+        {
+            Assert.That(viewModel.IdentityFrontPreview, Is.Null);
+            Assert.That(viewModel.IdentityBackPreview, Is.Null);
+        });
         await viewModel.SaveAsync();
         service.Verify(x => x.UpdateAsync(It.Is<ProfileApiDto>(p => p.Landlord!.CitizenIdNumber == null && p.Landlord.IdentityFrontDocument == null), It.IsAny<string?>(), It.IsAny<CancellationToken>()), Times.Once);
     }

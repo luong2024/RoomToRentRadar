@@ -400,6 +400,10 @@
                                             Style="{StaticResource MainScreenActionText}"
                                             Text="{Binding IdentityBackDocumentStatus}" />
                                     </Grid>
+                                    <Grid ColumnDefinitions="*,*" ColumnSpacing="10">
+                                        <Image Source="{Binding IdentityFrontPreview}" IsVisible="{Binding HasIdentityFrontDocument}" HeightRequest="150" Aspect="AspectFit" SemanticProperties.Description="Ảnh mặt trước căn cước đã chọn" />
+                                        <Image Grid.Column="1" Source="{Binding IdentityBackPreview}" IsVisible="{Binding HasIdentityBackDocument}" HeightRequest="150" Aspect="AspectFit" SemanticProperties.Description="Ảnh mặt sau căn cước đã chọn" />
+                                    </Grid>
                                     <Label
                                         FontSize="12"
                                         Text="Select or take clear JPEG/PNG photos of both sides. They are uploaded only when you save."
@@ -580,6 +584,14 @@
                     <ActivityIndicator IsRunning="{Binding IsLoading}" Color="{StaticResource PrimaryBrand}" />
                     <Label Text="Đang tải hồ sơ..." HorizontalOptions="Center" />
                     <Button Text="✕ Hủy" Command="{Binding CancelLoadingCommand}" />
+                </VerticalStackLayout>
+            </Border>
+        </Grid>
+        <Grid IsVisible="{Binding IsProcessingIdentityImage}" BackgroundColor="#99000000" ZIndex="21">
+            <Border HorizontalOptions="Center" VerticalOptions="Center" Padding="24" BackgroundColor="{AppThemeBinding Light={StaticResource CardBackground}, Dark={StaticResource CardBackgroundDark}}" StrokeShape="RoundRectangle 16">
+                <VerticalStackLayout Spacing="12" HorizontalOptions="Center">
+                    <ActivityIndicator IsRunning="{Binding IsProcessingIdentityImage}" Color="{StaticResource PrimaryBrand}" />
+                    <Label Text="Đang tải ảnh..." HorizontalOptions="Center" />
                 </VerticalStackLayout>
             </Border>
         </Grid>

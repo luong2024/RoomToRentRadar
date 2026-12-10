@@ -45,6 +45,9 @@ public partial class ProfileViewModel : ObservableObject
     [ObservableProperty] private DateTime? _citizenIdIssueDate;
     [ObservableProperty] private bool _hasIdentityFrontDocument;
     [ObservableProperty] private bool _hasIdentityBackDocument;
+    [ObservableProperty] private bool _isProcessingIdentityImage;
+    [ObservableProperty] private ImageSource? _identityFrontPreview;
+    [ObservableProperty] private ImageSource? _identityBackPreview;
     [ObservableProperty] private string? _staffCode;
     [ObservableProperty] private string? _department;
     [ObservableProperty] private string? _jobTitle;
@@ -586,11 +589,13 @@ public partial class ProfileViewModel : ObservableObject
         if (isFront)
         {
             _identityFrontDocument = new KycDocumentInput(content, contentType);
+            IdentityFrontPreview = ImageSource.FromStream(() => new MemoryStream(content, writable: false));
             HasIdentityFrontDocument = true;
         }
         else
         {
             _identityBackDocument = new KycDocumentInput(content, contentType);
+            IdentityBackPreview = ImageSource.FromStream(() => new MemoryStream(content, writable: false));
             HasIdentityBackDocument = true;
         }
 
@@ -618,6 +623,8 @@ public partial class ProfileViewModel : ObservableObject
         CitizenIdIssueDate = null;
         _identityFrontDocument = null;
         _identityBackDocument = null;
+        IdentityFrontPreview = null;
+        IdentityBackPreview = null;
         HasIdentityFrontDocument = false;
         HasIdentityBackDocument = false;
     }

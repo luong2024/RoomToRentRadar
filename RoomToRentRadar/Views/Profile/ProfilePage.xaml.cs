@@ -51,6 +51,7 @@ public partial class ProfilePage : ContentPage
             if (file is null || viewModel.ActiveProfileUserId != userId)
                 return;
 
+            viewModel.IsProcessingIdentityImage = true;
             var imageContent = await ReadImageAsync(file);
             if (viewModel.ActiveProfileUserId != userId)
                 return;
@@ -62,6 +63,7 @@ public partial class ProfilePage : ContentPage
                 AutoRotate = true,
                 TryHarder = true
             });
+            viewModel.IsProcessingIdentityImage = false;
             if (viewModel.ActiveProfileUserId != userId)
                 return;
             CitizenIdQrParser.CitizenIdData? qrData = null;
@@ -93,18 +95,22 @@ public partial class ProfilePage : ContentPage
         }
         catch (InvalidDataException)
         {
+            viewModel.IsProcessingIdentityImage = false;
             await DisplayAlertAsync("Image too large", "Each ID image must be no larger than 5 MiB.", "OK");
         }
         catch (PermissionException)
         {
+            viewModel.IsProcessingIdentityImage = false;
             await DisplayAlertAsync("Không có quyền camera", "Hãy cấp quyền camera hoặc chọn ảnh có mã QR.", "OK");
         }
         catch (Exception)
         {
+            viewModel.IsProcessingIdentityImage = false;
             await DisplayAlertAsync("Không đọc được ảnh", "Hãy thử ảnh khác hoặc nhập họ tên thủ công.", "OK");
         }
         finally
         {
+            viewModel.IsProcessingIdentityImage = false;
             _readingCitizenId = false;
             DeleteCapturedPhoto(capturedFile);
         }
@@ -112,20 +118,28 @@ public partial class ProfilePage : ContentPage
 
     private async void OnSelectCitizenIdSideClicked(object? sender, EventArgs e)
     {
-        if (sender is not Button { CommandParameter: string side })
+        if (_readingCitizenId || sender is not Button { CommandParameter: string side })
             return;
 
-        var isFront = string.Equals(side, "front", StringComparison.OrdinalIgnoreCase);
-        var option = await DisplayActionSheetAsync(
+        _readingCitizenId = true;
+        try
+        {
+            var isFront = string.Equals(side, "front", StringComparison.OrdinalIgnoreCase);
+            var option = await DisplayActionSheetAsync(
             isFront ? "ID card - front" : "ID card - back",
             "Cancel",
             null,
             "Take photo",
             "Choose photo");
-        if (option is null or "Cancel")
-            return;
+            if (option is null or "Cancel")
+                return;
 
-        await SelectCitizenIdSideAsync(isFront, option == "Take photo");
+            await SelectCitizenIdSideAsync(isFront, option == "Take photo");
+        }
+        finally
+        {
+            _readingCitizenId = false;
+        }
     }
 
     private async Task SelectCitizenIdSideAsync(bool isFront, bool capture)
@@ -149,26 +163,30 @@ public partial class ProfilePage : ContentPage
             if (file is null || viewModel.ActiveProfileUserId != userId)
                 return;
 
+            viewModel.IsProcessingIdentityImage = true;
             var imageContent = await ReadImageAsync(file);
             if (viewModel.ActiveProfileUserId != userId)
                 return;
             viewModel.SetKycDocument(isFront, imageContent.Content, imageContent.ContentType);
-            await DisplayAlertAsync("Image selected", isFront ? "The front of the ID card will be submitted when you save." : "The back of the ID card will be submitted when you save.", "OK");
         }
         catch (InvalidDataException)
         {
+            viewModel.IsProcessingIdentityImage = false;
             await DisplayAlertAsync("Image too large", "Each ID image must be no larger than 5 MiB.", "OK");
         }
         catch (PermissionException)
         {
+            viewModel.IsProcessingIdentityImage = false;
             await DisplayAlertAsync("Camera permission", "Allow camera access or choose an existing image.", "OK");
         }
         catch (Exception)
         {
+            viewModel.IsProcessingIdentityImage = false;
             await DisplayAlertAsync("Unable to use image", "Choose a JPEG or PNG image of the ID card.", "OK");
         }
         finally
         {
+            viewModel.IsProcessingIdentityImage = false;
             DeleteCapturedPhoto(capturedFile);
         }
     }
