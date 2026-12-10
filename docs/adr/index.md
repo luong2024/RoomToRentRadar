@@ -24,6 +24,6 @@ File naming: `adr-<NNN>-<kebab-case-title>.md` (the number is a permanent ID, no
 | [ADR-008](adr-008-media-storage-and-360-viewer.md) | Photo storage behind a port, SkiaSharp renditions, Pannellum 360° viewer | Accepted | 2026-11-11 |
 | [ADR-009](adr-009-in-app-chat.md) | In-app chat: HTTP send + SignalR receive + FCM offline | Accepted | 2026-11-11 |
 | [ADR-010](adr-010-push-notifications-and-alerts.md) | Firebase Cloud Messaging + in-process alert matcher | Accepted | 2026-11-11 |
-| [ADR-011](adr-011-listing-moderation-state-machine.md) | Listing lifecycle state machine and two-level verification | Accepted | 2026-11-11 |
+| [ADR-011](adr-011-listing-moderation-state-machine.md) | Listing lifecycle state machine, direct publication and post-publish moderation | Accepted (revised) | 2026-12-08 |
 | [ADR-012](adr-012-api-contract-and-error-model.md) | Design-first OpenAPI, ProblemDetails + errorCode, offset paging, ETag concurrency | Accepted | 2026-11-11 |
 | [ADR-013](adr-013-hosting-and-environments.md) | Environments and demo setup — course scope (laptop + Dev Tunnels, no public hosting) | Accepted (revised) | 2026-11-12 |
