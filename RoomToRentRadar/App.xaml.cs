@@ -8,6 +8,7 @@ namespace RoomToRentRadar
         private readonly IAuthenticationSessionService? _sessionService;
         private readonly IServiceProvider? _services;
         private Task<bool>? _startupRestoreTask;
+        private bool _startupAdminRedirectCompleted;
 
         public App(IAuthenticationSessionService sessionService, IServiceProvider services)
         {
@@ -29,10 +30,10 @@ namespace RoomToRentRadar
 
         protected override Window CreateWindow(IActivationState? activationState)
         {
-            _ = TriggerSessionRestoreSafeAsync();
             var appShell = _services != null
                 ? _services.GetRequiredService<AppShell>()
                 : new AppShell();
+            _ = TriggerSessionRestoreSafeAsync();
 #if WINDOWS
             return new MainWindow(appShell);
 #else
@@ -56,12 +57,44 @@ namespace RoomToRentRadar
             try
             {
                 _startupRestoreTask ??= _sessionService.TryRestoreSessionAsync();
-                await _startupRestoreTask;
+                var restored = await _startupRestoreTask;
+                if (restored)
+                {
+                    await RedirectRestoredAdminIfNeededAsync();
+                }
             }
             catch
             {
                 // Fail-safe suppression on startup restore
             }
+        }
+
+        private async Task RedirectRestoredAdminIfNeededAsync()
+        {
+            if (_startupAdminRedirectCompleted || _sessionService is null)
+            {
+                return;
+            }
+
+            if (!AppShell.ShouldRedirectRestoredAdminOnStartup(_sessionService.CurrentUser))
+            {
+                _startupAdminRedirectCompleted = true;
+                return;
+            }
+
+            await MainThread.InvokeOnMainThreadAsync(async () =>
+            {
+                if (_startupAdminRedirectCompleted || Shell.Current is null)
+                {
+                    return;
+                }
+
+                _startupAdminRedirectCompleted = true;
+                if (Shell.Current is AppShell appShell)
+                {
+                    await appShell.RedirectRestoredAdminFromDefaultRouteAsync(_sessionService.CurrentUser);
+                }
+            });
         }
     }
 }

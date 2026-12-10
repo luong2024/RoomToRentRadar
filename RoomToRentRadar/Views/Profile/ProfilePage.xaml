@@ -204,6 +204,16 @@
                             <VerticalStackLayout Spacing="5"><Label Style="{StaticResource MainScreenCaptionStrong}" Text="{loc:Translate G4_Profile_30}" /><Entry Placeholder="{loc:Translate G4_Profile_31}" Text="{Binding JobTitle}" /></VerticalStackLayout>
                         </VerticalStackLayout>
                     </Border>
+                    <Button
+                        BackgroundColor="{AppThemeBinding Light={StaticResource PrimaryBrandSoft}, Dark={StaticResource PrimaryBrandSoftDark}}"
+                        BorderColor="{AppThemeBinding Light={StaticResource PrimaryBrand}, Dark={StaticResource PrimaryBrandDark}}"
+                        BorderWidth="1"
+                        Command="{Binding OpenAdminModerationCommand}"
+                        CornerRadius="14"
+                        MinimumHeightRequest="48"
+                        Style="{StaticResource MainScreenActionText}"
+                        Text="{loc:Translate Nav_AdminModeration}"
+                        TextColor="{AppThemeBinding Light={StaticResource PrimaryBrand}, Dark={StaticResource PrimaryBrandDark}}" />
                 </VerticalStackLayout>
 
                 <Border
