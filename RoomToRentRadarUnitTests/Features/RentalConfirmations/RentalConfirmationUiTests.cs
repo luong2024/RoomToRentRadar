@@ -1,0 +1,285 @@
+using System.Net;
+using System.Net.Http.Headers;
+using System.Net.Http.Json;
+using Moq;
+using RoomToRentRadar.Core.Constants;
+using RoomToRentRadar.Core.Interfaces;
+using RoomToRentRadar.Core.Models.Authentication;
+using RoomToRentRadar.Infrastructure.Api;
+using RoomToRentRadar.Infrastructure.Services;
+using RoomToRentRadar.Models.RentalConfirmations;
+using RoomToRentRadar.Models.RoomDetails;
+using RoomToRentRadar.Services.RentalConfirmations;
+using RoomToRentRadar.Services.RoomDetails;
+using RoomToRentRadar.ViewModels.RentalConfirmations;
+
+namespace RoomToRentRadarUnitTests.Features.RentalConfirmations;
+
+[TestFixture]
+public sealed class RentalConfirmationUiTests
+{
+    private static readonly RentalUpload Contract = new("contract.pdf", "application/pdf", [1, 2, 3]);
+    private static readonly RentalRoom Room = new("room A", "Room A", "10 Main Street", null);
+
+    [TestCase(AppRoutes.RentalConfirmationForm + "?roomId=room%20A")]
+    [TestCase(AppRoutes.RentalConfirmationHistory)]
+    [TestCase(AppRoutes.RentalConfirmationDetail)]
+    public void RentalRoute_AllowsOnlyStudentAndKeepsLoginTarget(string route)
+    {
+        var guard = new RouteGuardService();
+        var student = new AuthUser(Guid.NewGuid(), "student@test.com", "STUDENT", "LOCAL", true);
+        Assert.That(guard.EvaluateRouteAccess(route, null), Is.EqualTo(RouteAccessStatus.RequiresAuthentication));
+        Assert.That(guard.EvaluateRouteAccess(route, student with { Role = "LANDLORD" }),
+            Is.EqualTo(RouteAccessStatus.AccessDeniedRoleMismatch));
+        Assert.That(guard.EvaluateRouteAccess(route, student), Is.EqualTo(RouteAccessStatus.Allowed));
+        Assert.That(guard.ResolvePostLoginRedirectRoute(route, student), Is.EqualTo(route));
+    }
+
+    [TestCase(false, TestName = "HistoryReturnWithoutQuery_KeepsDraftAndRetryKey")]
+    [TestCase(true, TestName = "HistoryReturnWithRepeatedRoomQuery_KeepsDraftAndRetryKey")]
+    public async Task CancelPickerAndTimeout_KeepFileAndReuseTheSameSubmissionKey(bool replayRoomQuery)
+    {
+        var service = new Mock<IRentalConfirmationService>();
+        var picker = new Mock<IRentalContractPicker>();
+        picker.SetupSequence(p => p.PickAsync(It.IsAny<CancellationToken>()))
+            .ReturnsAsync(Contract).ReturnsAsync((RentalUpload?)null);
+        var result = NewRequest();
+        var dispatched = new List<RentalSubmission>();
+        service.Setup(s => s.SubmitAsync(It.IsAny<RentalSubmission>(), It.IsAny<CancellationToken>()))
+            .Returns((RentalSubmission submission, CancellationToken _) =>
+            {
+                dispatched.Add(submission);
+                return dispatched.Count == 1
+                    ? Task.FromException<RentalConfirmation>(new TaskCanceledException())
+                    : Task.FromResult(result);
+            });
+        var navigation = new Mock<INavigationService>();
+        navigation.Setup(n => n.GoToAsync(AppRoutes.RentalConfirmationHistory)).Returns(Task.CompletedTask);
+        navigation.Setup(n => n.GoToAsync(It.IsAny<string>(), It.IsAny<IDictionary<string, object>>())).Returns(Task.CompletedTask);
+        var vm = await OpenFormAsync(service, picker, navigation);
+        Assert.That(vm.Room?.RoomId, Is.EqualTo(Room.RoomId));
+
+        await vm.ChooseFileCommand.ExecuteAsync(null);
+        var moveInDate = vm.Today.AddDays(-1);
+        vm.MoveInDate = moveInDate;
+        await vm.ChooseFileCommand.ExecuteAsync(null);
+        Assert.That(vm.Upload, Is.SameAs(Contract));
+        await vm.SubmitCommand.ExecuteAsync(null);
+
+        await vm.OpenHistoryCommand.ExecuteAsync(null);
+        vm.Deactivate();
+        vm.ApplyQueryAttributes(replayRoomQuery
+            ? new Dictionary<string, object> { ["roomId"] = Uri.EscapeDataString(Room.RoomId) }
+            : new Dictionary<string, object>());
+        vm.Activate();
+        await vm.LoadFormCommand.ExecuteAsync(null);
+
+        Assert.That(vm.Upload, Is.SameAs(Contract));
+        Assert.That(vm.MoveInDate, Is.EqualTo(moveInDate));
+        Assert.That(vm.CanChangeDraft, Is.False);
+        await vm.SubmitCommand.ExecuteAsync(null);
+
+        Assert.That(dispatched, Has.Count.EqualTo(2));
+        Assert.That(dispatched[0], Is.EqualTo(dispatched[1]));
+        Assert.That(dispatched[0].Key, Is.Not.EqualTo(Guid.Empty));
+        navigation.Verify(n => n.GoToAsync($"../{AppRoutes.RentalConfirmationDetail}?requestId={result.RequestId:D}",
+            It.IsAny<IDictionary<string, object>>()), Times.Once);
+    }
+
+    [Test]
+    public async Task FutureDateAndDoubleClick_OnlyDispatchOneValidSubmission()
+    {
+        var service = new Mock<IRentalConfirmationService>();
+        var picker = new Mock<IRentalContractPicker>();
+        picker.Setup(p => p.PickAsync(It.IsAny<CancellationToken>())).ReturnsAsync(Contract);
+        var pending = new TaskCompletionSource<RentalConfirmation>(TaskCreationOptions.RunContinuationsAsynchronously);
+        service.Setup(s => s.SubmitAsync(It.IsAny<RentalSubmission>(), It.IsAny<CancellationToken>())).Returns(pending.Task);
+        var navigation = new Mock<INavigationService>();
+        navigation.Setup(n => n.GoToAsync(It.IsAny<string>(), It.IsAny<IDictionary<string, object>>())).Returns(Task.CompletedTask);
+        var vm = await OpenFormAsync(service, picker, navigation);
+        await vm.ChooseFileCommand.ExecuteAsync(null);
+        vm.MoveInDate = vm.Today.AddDays(1);
+        await vm.SubmitCommand.ExecuteAsync(null);
+        Assert.That(vm.DateError, Is.Not.Null);
+        service.Verify(s => s.SubmitAsync(It.IsAny<RentalSubmission>(), It.IsAny<CancellationToken>()), Times.Never);
+
+        vm.MoveInDate = vm.Today.AddDays(-1);
+        var first = vm.SubmitCommand.ExecuteAsync(null);
+        await vm.SubmitCommand.ExecuteAsync(null);
+        Assert.That(vm.ShouldBlockNavigation(), Is.True);
+        pending.TrySetResult(NewRequest());
+        await first;
+        service.Verify(s => s.SubmitAsync(It.IsAny<RentalSubmission>(), It.IsAny<CancellationToken>()), Times.Once);
+    }
+
+    [TestCase(true, TestName = "ResubmitFromDetail_PopsToSameRequest")]
+    [TestCase(false, TestName = "ResubmitAfterLogin_ReplacesFormWithRequestDetail")]
+    public async Task ResubmitWithoutReplacement_UsesCurrentIdAndVersion(bool fromDetail)
+    {
+        var request = NewRequest() with { Status = "needsMoreInformation", SubmissionVersion = 3 };
+        var updated = request with { Status = "pendingConfirmation", SubmissionVersion = 4 };
+        var service = new Mock<IRentalConfirmationService>();
+        service.Setup(s => s.GetDetailAsync(request.RequestId, It.IsAny<CancellationToken>())).ReturnsAsync(request);
+        service.Setup(s => s.SubmitAsync(It.IsAny<RentalSubmission>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync(updated);
+        var navigation = new Mock<INavigationService>();
+        var formQuery = new Dictionary<string, object> { ["requestId"] = request.RequestId.ToString("D") };
+        if (fromDetail)
+        {
+            var formRoute = $"{AppRoutes.RentalConfirmationForm}?requestId={request.RequestId:D}";
+            navigation.Setup(n => n.GoToAsync(formRoute, It.IsAny<IDictionary<string, object>>()))
+                .Callback<string, IDictionary<string, object>>((_, parameters) =>
+                {
+                    foreach (var (key, value) in parameters)
+                        formQuery.Add(key, value);
+                }).Returns(Task.CompletedTask);
+            var detail = new RentalConfirmationDetailViewModel(service.Object, navigation.Object, StudentSession());
+            detail.ApplyQueryAttributes(formQuery);
+            detail.Activate();
+            await detail.RefreshCommand.ExecuteAsync(null);
+            await detail.OpenResubmitCommand.ExecuteAsync(null);
+        }
+
+        var destination = fromDetail ? ".." : $"../{AppRoutes.RentalConfirmationDetail}?requestId={request.RequestId:D}";
+        navigation.Setup(n => n.GoToAsync(destination, It.IsAny<IDictionary<string, object>>())).Returns(Task.CompletedTask);
+        var vm = await OpenFormAsync(service, new Mock<IRentalContractPicker>(), navigation, formQuery);
+
+        await vm.SubmitCommand.ExecuteAsync(null);
+
+        service.Verify(s => s.SubmitAsync(It.Is<RentalSubmission>(payload => payload.RequestId == request.RequestId &&
+            payload.ExpectedVersion == 3 && payload.Upload == null), It.IsAny<CancellationToken>()), Times.Once);
+        navigation.Verify(n => n.GoToAsync(destination, It.Is<IDictionary<string, object>>(parameters =>
+            Equals(parameters["rentalResult"], updated))), Times.Once);
+    }
+
+    [Test]
+    public void MultipartRateLimit_SendsKeyAndPreservesRetryAfter()
+    {
+        var key = Guid.NewGuid();
+        using var client = new HttpClient(new CallbackHandler(async request =>
+        {
+            Assert.That(request.Headers.GetValues("Idempotency-Key"), Is.EqualTo(new[] { key.ToString("D") }));
+            var fields = await request.Content!.ReadAsStringAsync();
+            Assert.That(fields, Does.Contain("moveInDate").And.Contain("2026-01-01").And.Contain("application/pdf"));
+            return new HttpResponseMessage(HttpStatusCode.TooManyRequests)
+            {
+                Headers = { RetryAfter = new RetryConditionHeaderValue(TimeSpan.FromSeconds(20)) },
+                Content = JsonContent.Create(new { status = 429 }, mediaType: new MediaTypeHeaderValue("application/problem+json"))
+            };
+        })) { BaseAddress = new Uri("https://example.test/") };
+        var service = new RentalConfirmationService(client);
+        var failure = Assert.ThrowsAsync<RentalRequestException>(() => service.SubmitAsync(
+            new RentalSubmission(key, null, Room.RoomId, new DateOnly(2026, 1, 1), null, Contract), CancellationToken.None));
+        Assert.That(failure!.StatusCode, Is.EqualTo(HttpStatusCode.TooManyRequests));
+        Assert.That(failure.RetryAfter, Is.EqualTo(TimeSpan.FromSeconds(20)));
+    }
+
+    [Test]
+    public void SessionBoundUpload_StopsBeforeSendingIfAccountChangesDuringTokenRead()
+    {
+        var owner = new AuthUser(Guid.NewGuid(), "first@test.com", "STUDENT", "LOCAL", true);
+        var other = new AuthUser(Guid.NewGuid(), "second@test.com", "STUDENT", "LOCAL", true);
+        var current = owner;
+        long epoch = 1;
+        var session = new Mock<IAuthenticationSessionService>();
+        session.SetupGet(s => s.IsAuthenticated).Returns(true);
+        session.SetupGet(s => s.CurrentUser).Returns(() => current);
+        session.SetupGet(s => s.SessionEpoch).Returns(() => epoch);
+        session.Setup(s => s.GetAccessTokenAsync(It.IsAny<CancellationToken>())).Returns(() =>
+        {
+            current = other;
+            epoch++;
+            return Task.FromResult<string?>("other-account-token");
+        });
+        var sends = 0;
+        using var client = new HttpClient(new AuthenticationHeaderHandler(session.Object,
+            new CallbackHandler(_ =>
+            {
+                sends++;
+                return Task.FromResult(new HttpResponseMessage(HttpStatusCode.Created));
+            }))) { BaseAddress = new Uri("https://example.test/") };
+        var service = new RentalConfirmationService(client);
+
+        Assert.CatchAsync<OperationCanceledException>(() => service.SubmitAsync(
+            new RentalSubmission(Guid.NewGuid(), null, Room.RoomId, new DateOnly(2026, 1, 1), null, Contract,
+                owner.Id, 1), CancellationToken.None));
+        Assert.That(sends, Is.Zero);
+    }
+
+    [Test]
+    public async Task History_WhenNextPageFails_RetryKeepsRowsAndReusesCursor()
+    {
+        var first = NewRequest();
+        var second = NewRequest();
+        var service = new Mock<IRentalConfirmationService>();
+        service.Setup(s => s.GetHistoryAsync(null, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new RentalConfirmationPage([first], "next"));
+        service.SetupSequence(s => s.GetHistoryAsync("next", It.IsAny<CancellationToken>()))
+            .ThrowsAsync(new HttpRequestException())
+            .ReturnsAsync(new RentalConfirmationPage([second], null));
+        var vm = new RentalConfirmationHistoryViewModel(service.Object, Mock.Of<INavigationService>(), StudentSession());
+        vm.Activate();
+
+        await vm.RefreshCommand.ExecuteAsync(null);
+        await vm.LoadMoreCommand.ExecuteAsync(null);
+        Assert.That(vm.Items.Select(item => item.RequestId), Is.EqualTo(new[] { first.RequestId }));
+        Assert.That(vm.HasLoadError, Is.True);
+        await vm.RetryCommand.ExecuteAsync(null);
+        Assert.That(vm.Items.Select(item => item.RequestId), Is.EqualTo(new[] { first.RequestId, second.RequestId }));
+        Assert.That(vm.HasMore, Is.False);
+    }
+
+    [Test]
+    public async Task Detail_DisplaysReasonAndAppliesConfirmedResubmissionWithoutRefetching()
+    {
+        var request = NewRequest() with
+        {
+            Status = "needsMoreInformation", NeedsMoreInformationReason = "Upload the signed page"
+        };
+        var updated = request with { Status = "pendingConfirmation", SubmissionVersion = 2 };
+        var service = new Mock<IRentalConfirmationService>();
+        service.Setup(s => s.GetDetailAsync(request.RequestId, It.IsAny<CancellationToken>())).ReturnsAsync(request);
+        var vm = new RentalConfirmationDetailViewModel(service.Object, Mock.Of<INavigationService>(), StudentSession());
+        vm.ApplyQueryAttributes(new Dictionary<string, object> { ["requestId"] = request.RequestId.ToString("D") });
+        vm.Activate();
+        await vm.RefreshCommand.ExecuteAsync(null);
+        Assert.That(vm.ReasonText, Is.EqualTo(request.NeedsMoreInformationReason));
+
+        vm.ApplyQueryAttributes(new Dictionary<string, object> { ["rentalResult"] = updated });
+        await vm.RefreshCommand.ExecuteAsync(null);
+        Assert.That(vm.Request, Is.EqualTo(updated));
+        Assert.That(vm.CanResubmit, Is.False);
+        service.Verify(s => s.GetDetailAsync(request.RequestId, It.IsAny<CancellationToken>()), Times.Once);
+    }
+
+    private static RentalConfirmation NewRequest() => new(Guid.NewGuid(), Room, new DateOnly(2026, 1, 1),
+        DateTimeOffset.UtcNow, DateTimeOffset.UtcNow, "pendingConfirmation", 1, new RentalContract("application/pdf", 3));
+
+    private static async Task<RentalConfirmationFormViewModel> OpenFormAsync(
+        Mock<IRentalConfirmationService> service, Mock<IRentalContractPicker> picker, Mock<INavigationService> navigation,
+        IDictionary<string, object>? query = null)
+    {
+        var rooms = new Mock<IRoomDetailService>();
+        rooms.Setup(s => s.GetRoomDetailAsync(Room.RoomId, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new RoomDetailModel { Id = Room.RoomId, Title = Room.Title });
+        var vm = new RentalConfirmationFormViewModel(service.Object, picker.Object, rooms.Object, navigation.Object, StudentSession());
+        vm.ApplyQueryAttributes(query ?? new Dictionary<string, object> { ["roomId"] = Uri.EscapeDataString(Room.RoomId) });
+        vm.Activate();
+        await vm.LoadFormCommand.ExecuteAsync(null);
+        return vm;
+    }
+
+    private static IAuthSessionState StudentSession()
+    {
+        var session = new Mock<IAuthSessionState>();
+        session.SetupGet(s => s.IsAuthenticated).Returns(true);
+        session.SetupGet(s => s.CurrentUser).Returns(new AuthUser(Guid.NewGuid(), "student@test.com", "STUDENT", "LOCAL", true));
+        return session.Object;
+    }
+
+    private sealed class CallbackHandler(Func<HttpRequestMessage, Task<HttpResponseMessage>> callback) : HttpMessageHandler
+    {
+        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken) =>
+            callback(request);
+    }
+}

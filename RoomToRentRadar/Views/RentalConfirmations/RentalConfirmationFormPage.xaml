@@ -1,0 +1,42 @@
+<?xml version="1.0" encoding="utf-8" ?>
+<ContentPage xmlns="http://schemas.microsoft.com/dotnet/2021/maui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2009/xaml"
+             xmlns:vm="clr-namespace:RoomToRentRadar.ViewModels.RentalConfirmations"
+             xmlns:loc="clr-namespace:RoomToRentRadar.Core.Localization"
+             x:Class="RoomToRentRadar.Views.RentalConfirmations.RentalConfirmationFormPage"
+             x:DataType="vm:RentalConfirmationFormViewModel" Title="{loc:Translate Rental_FormTitle}">
+    <ScrollView>
+        <VerticalStackLayout Padding="20" Spacing="12">
+            <ActivityIndicator IsRunning="{Binding IsLoading}" IsVisible="{Binding IsLoading}" />
+            <Label Text="{Binding LoadError}" />
+            <Button Text="{loc:Translate Rental_Retry}" Command="{Binding LoadFormCommand}" IsVisible="{Binding HasLoadError}" />
+            <VerticalStackLayout Spacing="10" IsVisible="{Binding HasRoom}">
+                <Label Text="{loc:Translate Rental_RoomLabel}" Style="{StaticResource MainScreenSectionTitle}" />
+                <Label Text="{Binding Room.Title}" />
+                <Label Text="{Binding Room.RoomId}" />
+                <Label Text="{Binding Room.DisplayAddress}" />
+                <Label Text="{Binding Room.UnitLabel}" />
+                <Label Text="{Binding RoomError}" />
+                <Label Text="{loc:Translate Rental_MoveInDate}" Style="{StaticResource MainScreenSectionTitle}" />
+                <DatePicker Date="{Binding MoveInDate, Mode=TwoWay}" MaximumDate="{Binding Today}"
+                            IsEnabled="{Binding CanChangeDraft}" SemanticProperties.Description="{loc:Translate Rental_MoveInDate}" />
+                <Label Text="{Binding DateError}" />
+                <Label Text="{loc:Translate Rental_ContractLabel}" Style="{StaticResource MainScreenSectionTitle}" />
+                <Label Text="{loc:Translate Rental_ContractLimits}" />
+                <Label Text="{loc:Translate Rental_RedactionHelp}" />
+                <Label Text="{Binding SelectedFileText}" LineBreakMode="WordWrap" />
+                <Grid ColumnDefinitions="*,*" ColumnSpacing="8" IsEnabled="{Binding CanChangeDraft}">
+                    <Button Text="{loc:Translate Rental_ChooseFile}" Command="{Binding ChooseFileCommand}" />
+                    <Button Grid.Column="1" Text="{loc:Translate Rental_RemoveFile}" Command="{Binding RemoveFileCommand}"
+                            IsVisible="{Binding HasReplacement}" />
+                </Grid>
+                <Label Text="{Binding FileError}" />
+                <ActivityIndicator IsRunning="{Binding IsSubmitting}" IsVisible="{Binding IsSubmitting}" />
+                <Button Text="{loc:Translate Rental_Submit}" Command="{Binding SubmitCommand}" IsEnabled="{Binding CanEdit}" />
+                <Button Text="{loc:Translate Rental_Cancel}" Command="{Binding CancelSubmitCommand}" IsVisible="{Binding IsSubmitting}" />
+                <Label Text="{Binding SubmissionMessage}" />
+                <Button Text="{loc:Translate Rental_HistoryTitle}" Command="{Binding OpenHistoryCommand}" />
+            </VerticalStackLayout>
+        </VerticalStackLayout>
+    </ScrollView>
+</ContentPage>

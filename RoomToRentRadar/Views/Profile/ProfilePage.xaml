@@ -158,6 +158,9 @@
                     </Border>
                 </VerticalStackLayout>
 
+                <Button Text="{loc:Translate Rental_HistoryTitle}" Style="{StaticResource SecondaryButton}"
+                        IsVisible="{Binding IsStudent}" Clicked="OnRentalHistoryClicked" />
+
                 <!-- Student fields -->
                 <VerticalStackLayout IsVisible="{Binding IsStudent}" Spacing="10">
                     <HorizontalStackLayout Spacing="8">

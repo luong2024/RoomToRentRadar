@@ -15,11 +15,14 @@ using RoomToRentRadar.Services.MapSearch;
 using RoomToRentRadar.ViewModels.RoomListings;
 using RoomToRentRadar.Views.RoomListings;
 using RoomToRentRadar.Services.Profile;
+using RoomToRentRadar.Services.RentalConfirmations;
 using RoomToRentRadar.Services.Moderation;
 using RoomToRentRadar.ViewModels.Moderation;
 using RoomToRentRadar.ViewModels.Profile;
+using RoomToRentRadar.ViewModels.RentalConfirmations;
 using RoomToRentRadar.Views.Moderation;
 using RoomToRentRadar.Views.Profile;
+using RoomToRentRadar.Views.RentalConfirmations;
 using RoomToRentRadar.Infrastructure.Adapters;
 using RoomToRentRadar.Infrastructure.Api;
 using RoomToRentRadar.Infrastructure.Services;
@@ -76,6 +79,13 @@ public static class ServiceCollectionExtensions
         services.AddSingleton<IProfileAvatarPicker, ProfileAvatarPicker>();
         services.AddSingleton<IProfileUiThreadDispatcher, MauiProfileUiThreadDispatcher>();
         services.AddSingleton<IRoomDetailService, RoomDetailService>();
+        services.AddSingleton<IRentalContractPicker, RentalContractPicker>();
+        services.AddSingleton<IRentalConfirmationService>(sp =>
+            new RentalConfirmationService(new HttpClient(sp.GetRequiredService<AuthenticationHeaderHandler>())
+            {
+                BaseAddress = ApiConfiguration.GetBaseAddress(),
+                Timeout = ApiClient.DefaultMultipartTimeout
+            }));
         services.AddSingleton<IRoomGalleryService, RoomGalleryService>();
         services.AddSingleton<IPanoramaViewerHtmlBuilder, PanoramaViewerHtmlBuilder>();
         services.AddSingleton<IRoomMediaFilePicker, MauiRoomMediaFilePicker>();
@@ -128,6 +138,12 @@ public static class ServiceCollectionExtensions
         services.AddTransient<RoomDetailsPage>();
         services.AddTransient<ProfileViewModel>();
         services.AddTransient<ProfilePage>();
+        services.AddTransient<RentalConfirmationFormViewModel>();
+        services.AddTransient<RentalConfirmationFormPage>();
+        services.AddTransient<RentalConfirmationHistoryViewModel>();
+        services.AddTransient<RentalConfirmationHistoryPage>();
+        services.AddTransient<RentalConfirmationDetailViewModel>();
+        services.AddTransient<RentalConfirmationDetailPage>();
 
         services.AddTransient<RoomGalleryViewModel>();
         services.AddTransient<RoomDetailViewModel>();

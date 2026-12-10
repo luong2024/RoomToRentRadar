@@ -8,6 +8,7 @@ public class RoomDetailApiDto
 {
     public string Id { get; set; } = string.Empty;
     public string Title { get; set; } = string.Empty;
+    public string? UnitLabel { get; set; }
     public string Description { get; set; } = string.Empty;
     public decimal Price { get; set; }
     public string FormattedPrice { get; set; } = string.Empty;
