@@ -14,6 +14,62 @@ namespace RoomToRentRadarUnitTests;
 public class ProfileSessionSafetyTests
 {
     [Test]
+    public async Task CurrentUserChanged_ClearsSavedIdentityPreviewsBeforeLoadingNewUser()
+    {
+        var userA = new AuthUser(Guid.NewGuid(), "a@example.com", "LANDLORD", "LOCAL", true);
+        var userB = new AuthUser(Guid.NewGuid(), "b@example.com", "LANDLORD", "LOCAL", true);
+        var session = new FakeSession(userA);
+        var profiles = new SwitchingProfileService(new ProfileApiDto
+        {
+            UserId = userA.Id, Role = "LANDLORD", FullName = "A",
+            Landlord = new LandlordProfileDto { CitizenIdNumber = "********1234", IdentityFrontPhotoUrl = "https://example.com/front?sig=abc" }
+        });
+        var vm = new ProfileViewModel(profiles, new NoOpErrorHandler(), session, new RecordingDispatcher());
+        await vm.LoadAsync();
+        Assert.That(vm.HasSavedIdentityFront, Is.True);
+        await session.SaveSessionAsync("access", "refresh", userB);
+        Assert.Multiple(() =>
+        {
+            Assert.That(vm.HasSavedIdentityFront, Is.False);
+            Assert.That(vm.SavedIdentityFrontPreview, Is.Null);
+            Assert.That(vm.SavedCitizenIdNumber, Is.Null);
+        });
+        profiles.CompleteNewProfile(new ProfileApiDto { UserId = userB.Id, Role = "LANDLORD", FullName = "B" });
+    }
+    [Test]
+    public async Task SavedIdentityDocuments_AreDisplayedSeparatelyAndNeverResubmittedAsDraft()
+    {
+        var user = new AuthUser(Guid.NewGuid(), "landlord@example.com", "LANDLORD", "LOCAL", true);
+        var response = new ProfileApiDto
+        {
+            UserId = user.Id, Role = "LANDLORD", FullName = "Landlord",
+            Landlord = new LandlordProfileDto
+            {
+                CitizenIdNumber = "********9999", IdentityFrontPhotoUrl = "https://example.com/front?sig=front",
+                IdentityBackPhotoUrl = "https://example.com/back?sig=back"
+            }
+        };
+        var service = new Mock<IProfileService>();
+        service.Setup(x => x.GetMyProfileAsync(It.IsAny<CancellationToken>())).ReturnsAsync(response);
+        service.Setup(x => x.UpdateAsync(It.IsAny<ProfileApiDto>(), It.IsAny<string?>(), It.IsAny<CancellationToken>())).ReturnsAsync(response);
+        var vm = new ProfileViewModel(service.Object, new NoOpErrorHandler(), new FakeSession(user), new RecordingDispatcher());
+        await vm.LoadAsync();
+        Assert.Multiple(() =>
+        {
+            Assert.That(vm.SavedCitizenIdNumber, Is.EqualTo("********9999"));
+            Assert.That(vm.HasSavedIdentityFront, Is.True);
+            Assert.That(vm.HasSavedIdentityBack, Is.True);
+            Assert.That(((Microsoft.Maui.Controls.UriImageSource)vm.SavedIdentityFrontPreview!).CachingEnabled, Is.False);
+            Assert.That(vm.CitizenIdNumber, Is.Null);
+        });
+        vm.SetKycDocument(true, [1], "image/jpeg");
+        vm.DiscardKycDraftCommand.Execute(null);
+        Assert.That(vm.HasSavedIdentityFront, Is.True);
+        await vm.SaveAsync();
+        service.Verify(x => x.UpdateAsync(It.Is<ProfileApiDto>(p => p.Landlord!.CitizenIdNumber == null && p.Landlord.IdentityFrontDocument == null && p.Landlord.IdentityBackDocument == null), It.IsAny<string?>(), It.IsAny<CancellationToken>()), Times.Once);
+        Assert.That(vm.HasSavedIdentityBack, Is.True);
+    }
+    [Test]
     public async Task CancelLoading_CancelsRequestAndDoesNotApplyLateResponse()
     {
         var user = new AuthUser(Guid.NewGuid(), "a@example.com", "STUDENT", "LOCAL", true);

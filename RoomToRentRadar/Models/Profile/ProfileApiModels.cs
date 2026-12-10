@@ -28,6 +28,8 @@ public sealed class LandlordProfileDto
     public string? Address { get; set; }
     public string? VerificationStatus { get; set; }
     public DateOnly? DateOfBirth { get; set; }
+    public string? IdentityFrontPhotoUrl { get; set; }
+    public string? IdentityBackPhotoUrl { get; set; }
 
     // These fields are populated only while the landlord is submitting a new KYC request.
     // The API deliberately does not return the unmasked values on later profile reads.

@@ -164,6 +164,7 @@ public sealed class UserProfile
             throw new ProfileRoleMismatchException("Only landlords can save identity documents.");
         if (string.IsNullOrWhiteSpace(citizenIdNumber) || string.IsNullOrWhiteSpace(frontBlobName) || string.IsNullOrWhiteSpace(backBlobName))
             throw new KycOperationInvalidException("Citizen ID and both identity photos are required.");
+        ValidateCitizenIdNumber(citizenIdNumber);
         if (issueDate > BusinessTime.ToBusinessDate(utcNow))
             throw new KycOperationInvalidException("Citizen ID issue date cannot be in the future.");
 
@@ -174,6 +175,13 @@ public sealed class UserProfile
             VerificationStatus = KycVerificationStatus.Unverified, VerificationNotes = null, VerifiedAt = null
         };
         UpdatedAt = utcNow;
+    }
+
+    public static void ValidateCitizenIdNumber(string citizenIdNumber)
+    {
+        var normalized = citizenIdNumber?.Trim();
+        if (normalized is null || normalized.Length != 12 || normalized.Any(c => c is < '0' or > '9'))
+            throw new KycOperationInvalidException("Citizen ID must contain exactly 12 digits.");
     }
 
     public void SubmitKycForVerification(

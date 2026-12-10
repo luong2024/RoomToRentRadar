@@ -78,6 +78,8 @@ public sealed class UpdateLandlordProfileUseCase : IUpdateLandlordProfileUseCase
                 throw new KycOperationInvalidException("Citizen ID issue date cannot be in the future.");
             }
 
+            UserProfile.ValidateCitizenIdNumber(command.CitizenIdNumber);
+
             try
             {
                 if (string.Equals(command.IdentityFrontBlobName, command.IdentityBackBlobName, StringComparison.OrdinalIgnoreCase))
@@ -135,9 +137,9 @@ public sealed class UpdateLandlordProfileUseCase : IUpdateLandlordProfileUseCase
             profile.Landlord?.CitizenIdIssueDate,
             profile.Landlord?.IdentityFrontBlobName,
             profile.Landlord?.IdentityBackBlobName,
-            KycVerificationStatus.Unverified,
-            null,
-            null,
+            profile.Landlord?.VerificationStatus ?? KycVerificationStatus.Unverified,
+            profile.Landlord?.VerificationNotes,
+            profile.Landlord?.VerifiedAt,
             command.BankName ?? profile.Landlord?.BankName,
             command.BankAccountNumber ?? profile.Landlord?.BankAccountNumber,
             command.BankAccountHolder ?? profile.Landlord?.BankAccountHolder,

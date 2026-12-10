@@ -16,6 +16,50 @@ public class UpdateLandlordProfileUseCaseTests
     private static readonly DateTimeOffset FixedNow = new(2026, 11, 12, 10, 0, 0, TimeSpan.Zero);
 
     [Test]
+    public async Task ExecuteAsync_WhenBasicDetailsChange_PreservesLegacyVerificationHistory()
+    {
+        var userId = Guid.NewGuid();
+        var profile = UserProfile.CreateDefault(userId, UserRole.Landlord, FixedNow);
+        var verifiedAt = FixedNow.AddDays(-1);
+        profile.UpdateLandlordDetails(new LandlordDetails("Business", "Address", "001202000001",
+            new DateOnly(2021, 1, 1), "front", "back", KycVerificationStatus.Verified,
+            "Previously approved", verifiedAt, null, null, null), FixedNow);
+        var repo = new TrackingUserProfileRepository(profile);
+        var useCase = new UpdateLandlordProfileUseCase(repo, new FakeKycDocumentStorageService(), new FixedTimeProvider(FixedNow));
+        var command = new UpdateLandlordCommand("Updated", "0911223344", null, null, "Business", "Address",
+            null, null, null, null, null, null, null);
+
+        var result = await useCase.ExecuteAsync(userId, command);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(repo.LastUpdatedProfile!.Landlord!.VerificationStatus, Is.EqualTo(KycVerificationStatus.Verified));
+            Assert.That(repo.LastUpdatedProfile.Landlord.VerificationNotes, Is.EqualTo("Previously approved"));
+            Assert.That(repo.LastUpdatedProfile.Landlord.VerifiedAt, Is.EqualTo(verifiedAt));
+            Assert.That(result.Landlord!.VerificationStatus, Is.EqualTo("Unverified"));
+        });
+    }
+
+    [TestCase("123")]
+    [TestCase("00120200000A")]
+    [TestCase("1234567890123456")]
+    [TestCase("１２３４５６７８９０１２")]
+    public void ExecuteAsync_WhenCitizenIdInvalid_RejectsBeforePromotingDocuments(string number)
+    {
+        var userId = Guid.NewGuid();
+        var repo = new TrackingUserProfileRepository();
+        var storage = new FakeKycDocumentStorageService();
+        var useCase = new UpdateLandlordProfileUseCase(repo, storage, new FixedTimeProvider(FixedNow));
+        var command = new UpdateLandlordCommand("Landlord", null, null, null, null, null, number,
+            new DateOnly(2021, 1, 1), $"{userId:D}/kyc/staging/front/front.jpg",
+            $"{userId:D}/kyc/staging/back/back.jpg", null, null, null);
+
+        Assert.ThrowsAsync<KycOperationInvalidException>(() => useCase.ExecuteAsync(userId, command));
+        Assert.That(storage.PromotedBlobs, Is.Empty);
+        Assert.That(repo.AddCallCount, Is.Zero);
+    }
+
+    [Test]
     public async Task ExecuteAsync_WhenProfileDoesNotExist_ShouldCallAddAsyncAndNotUpdateAsync()
     {
         var userId = Guid.NewGuid();

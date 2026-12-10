@@ -48,6 +48,11 @@ public partial class ProfileViewModel : ObservableObject
     [ObservableProperty] private bool _isProcessingIdentityImage;
     [ObservableProperty] private ImageSource? _identityFrontPreview;
     [ObservableProperty] private ImageSource? _identityBackPreview;
+    [ObservableProperty] private ImageSource? _savedIdentityFrontPreview;
+    [ObservableProperty] private ImageSource? _savedIdentityBackPreview;
+    [ObservableProperty] private string? _savedCitizenIdNumber;
+    [ObservableProperty] private bool _hasSavedIdentityFront;
+    [ObservableProperty] private bool _hasSavedIdentityBack;
     [ObservableProperty] private string? _staffCode;
     [ObservableProperty] private string? _department;
     [ObservableProperty] private string? _jobTitle;
@@ -478,6 +483,11 @@ public partial class ProfileViewModel : ObservableObject
             DateOfBirth = (profile.Tenant?.DateOfBirth ?? profile.Landlord?.DateOfBirth)?.ToDateTime(TimeOnly.MinValue);
             MaxBudgetText = profile.Tenant?.MaxBudget?.ToString(); BusinessName = profile.Landlord?.BusinessName;
             Address = profile.Landlord?.Address; VerificationStatus = profile.Landlord?.VerificationStatus;
+            SavedCitizenIdNumber = profile.Landlord?.CitizenIdNumber;
+            SavedIdentityFrontPreview = ToPrivateImageSource(profile.Landlord?.IdentityFrontPhotoUrl);
+            SavedIdentityBackPreview = ToPrivateImageSource(profile.Landlord?.IdentityBackPhotoUrl);
+            HasSavedIdentityFront = SavedIdentityFrontPreview is not null;
+            HasSavedIdentityBack = SavedIdentityBackPreview is not null;
             StaffCode = profile.Admin?.StaffCode; Department = profile.Admin?.Department; JobTitle = profile.Admin?.Title;
             AvatarPreview = ToImageSource(profile.AvatarUrl);
             _hasLoadedProfile = true;
@@ -512,6 +522,11 @@ public partial class ProfileViewModel : ObservableObject
             Address = null;
             DateOfBirth = null;
             VerificationStatus = null;
+            SavedCitizenIdNumber = null;
+            SavedIdentityFrontPreview = null;
+            SavedIdentityBackPreview = null;
+            HasSavedIdentityFront = false;
+            HasSavedIdentityBack = false;
             ClearPendingKyc();
             StaffCode = null;
             Department = null;
@@ -570,6 +585,11 @@ public partial class ProfileViewModel : ObservableObject
             ? ImageSource.FromUri(uri)
             : null;
     }
+
+    private static ImageSource? ToPrivateImageSource(string? value) =>
+        Uri.TryCreate(value, UriKind.Absolute, out var uri) && uri.Scheme == Uri.UriSchemeHttps
+            ? new UriImageSource { Uri = uri, CachingEnabled = false }
+            : null;
 
     private KycDocumentInput? _identityFrontDocument;
     private KycDocumentInput? _identityBackDocument;

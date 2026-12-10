@@ -371,6 +371,7 @@
                                     </Border>
                                     <VerticalStackLayout Grid.Column="1" Spacing="4" VerticalOptions="Center">
                                         <Label Style="{StaticResource ProfileRowLabel}" Text="Citizen ID number" />
+                                        <Label Text="{Binding SavedCitizenIdNumber, StringFormat='Số CCCD đã lưu: {0}'}" IsVisible="{Binding HasSavedIdentityFront}" FontSize="13" />
                                         <Entry Style="{StaticResource ProfileEntry}" Keyboard="Numeric" Placeholder="Enter citizen ID number" Text="{Binding CitizenIdNumber}" />
                                     </VerticalStackLayout>
                                 </Grid>
@@ -388,6 +389,16 @@
                                 <VerticalStackLayout Padding="0,11" Spacing="8">
                                     <Label Style="{StaticResource ProfileRowLabel}" Text="Citizen ID images" />
                                     <Grid ColumnDefinitions="*,*" ColumnSpacing="10">
+                                        <VerticalStackLayout IsVisible="{Binding HasSavedIdentityFront}" Spacing="4">
+                                            <Label Text="Mặt trước đã lưu" FontSize="12" />
+                                            <Image Source="{Binding SavedIdentityFrontPreview}" HeightRequest="150" Aspect="AspectFit" />
+                                        </VerticalStackLayout>
+                                        <VerticalStackLayout Grid.Column="1" IsVisible="{Binding HasSavedIdentityBack}" Spacing="4">
+                                            <Label Text="Mặt sau đã lưu" FontSize="12" />
+                                            <Image Source="{Binding SavedIdentityBackPreview}" HeightRequest="150" Aspect="AspectFit" />
+                                        </VerticalStackLayout>
+                                    </Grid>
+                                    <Grid ColumnDefinitions="*,*" ColumnSpacing="10">
                                         <Button
                                             Clicked="OnSelectCitizenIdSideClicked"
                                             CommandParameter="front"
@@ -401,8 +412,14 @@
                                             Text="{Binding IdentityBackDocumentStatus}" />
                                     </Grid>
                                     <Grid ColumnDefinitions="*,*" ColumnSpacing="10">
-                                        <Image Source="{Binding IdentityFrontPreview}" IsVisible="{Binding HasIdentityFrontDocument}" HeightRequest="150" Aspect="AspectFit" SemanticProperties.Description="Ảnh mặt trước căn cước đã chọn" />
-                                        <Image Grid.Column="1" Source="{Binding IdentityBackPreview}" IsVisible="{Binding HasIdentityBackDocument}" HeightRequest="150" Aspect="AspectFit" SemanticProperties.Description="Ảnh mặt sau căn cước đã chọn" />
+                                        <VerticalStackLayout IsVisible="{Binding HasIdentityFrontDocument}" Spacing="4">
+                                            <Label Text="Mặt trước mới chọn (chưa lưu)" FontSize="12" />
+                                            <Image Source="{Binding IdentityFrontPreview}" HeightRequest="150" Aspect="AspectFit" SemanticProperties.Description="Ảnh mặt trước căn cước đã chọn" />
+                                        </VerticalStackLayout>
+                                        <VerticalStackLayout Grid.Column="1" IsVisible="{Binding HasIdentityBackDocument}" Spacing="4">
+                                            <Label Text="Mặt sau mới chọn (chưa lưu)" FontSize="12" />
+                                            <Image Source="{Binding IdentityBackPreview}" HeightRequest="150" Aspect="AspectFit" SemanticProperties.Description="Ảnh mặt sau căn cước đã chọn" />
+                                        </VerticalStackLayout>
                                     </Grid>
                                     <Label
                                         FontSize="12"
