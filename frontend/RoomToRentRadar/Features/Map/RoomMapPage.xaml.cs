@@ -27,13 +27,16 @@ namespace RoomToRentRadar.Features.Map
 
         private void OnMapWebViewNavigating(object? sender, WebNavigatingEventArgs e)
         {
-            if (!e.Url.StartsWith(CampusMapService.PinScheme, StringComparison.Ordinal))
+            if (!Uri.TryCreate(e.Url, UriKind.Absolute, out var uri) || uri.Scheme != "rtr" || uri.Host != "pin")
                 return;
 
             e.Cancel = true;
+            const string queryPrefix = "?roomId=";
+            if (uri.AbsolutePath is not ("" or "/") || !uri.Query.StartsWith(queryPrefix, StringComparison.Ordinal))
+                return;
 
-            var roomIdStr = e.Url[CampusMapService.PinScheme.Length..];
-            if (int.TryParse(roomIdStr, NumberStyles.None, CultureInfo.InvariantCulture, out var roomId) && roomId > 0)
+            if (int.TryParse(uri.Query.AsSpan(queryPrefix.Length), NumberStyles.None, CultureInfo.InvariantCulture, out var roomId) &&
+                roomId > 0)
                 _viewModel.OnPinTapped(roomId);
         }
 

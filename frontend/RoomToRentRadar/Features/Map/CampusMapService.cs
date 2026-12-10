@@ -30,8 +30,12 @@ namespace RoomToRentRadar.Features.Map
         public const int DefaultZoom = 16;
         public const string PinScheme = "rtr://pin?roomId=";
 
-        private const string LeafletCss = "https://unpkg.com/leaflet@1.9.4/dist/leaflet.css";
-        private const string LeafletJs = "https://unpkg.com/leaflet@1.9.4/dist/leaflet.js";
+        private const string LeafletCss = "https://cdn.jsdelivr.net/npm/leaflet@1.9.4/dist/leaflet.css";
+        private const string BackupLeafletCss = "https://unpkg.com/leaflet@1.9.4/dist/leaflet.css";
+        private const string LeafletJs = "https://cdn.jsdelivr.net/npm/leaflet@1.9.4/dist/leaflet.js";
+        private const string BackupLeafletJs = "https://unpkg.com/leaflet@1.9.4/dist/leaflet.js";
+        private const string LeafletCssIntegrity = "sha256-p4NxAoJBhIIN+hmNHrzRCf9tD/miZyoHS5obTRR9BMY=";
+        private const string LeafletJsIntegrity = "sha256-20nQCchB9co0qIjJZRGuk2/Z9VM+kNiyxNV1lvTlZBo=";
 
         // UnicodeRanges.All keeps Vietnamese letters readable; markup characters (< > & ' ") are still encoded.
         private static readonly HtmlEncoder Html = HtmlEncoder.Create(UnicodeRanges.All);
@@ -64,7 +68,9 @@ namespace RoomToRentRadar.Features.Map
             var lat = Constants.IctuLatitude.ToString(CultureInfo.InvariantCulture);
             var lng = Constants.IctuLongitude.ToString(CultureInfo.InvariantCulture);
             var campusName = HtmlInJsString(Constants.IctuCampusName);
-            var pinsJs = BuildPinsJavaScript(rooms);
+            var mappableRooms = rooms.Where(IsMappable).ToArray();
+            var pinsJs = BuildPinsJavaScript(mappableRooms);
+            var fallbackList = BuildFallbackList(mappableRooms);
 
             return $$"""
 <!DOCTYPE html>
@@ -73,10 +79,21 @@ namespace RoomToRentRadar.Features.Map
   <meta charset="utf-8"/>
   <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no"/>
   <title>Bản đồ phòng trọ ICTU</title>
-  <link rel="stylesheet" href="{{LeafletCss}}" crossorigin=""/>
+  <link rel="stylesheet" href="{{LeafletCss}}" integrity="{{LeafletCssIntegrity}}" crossorigin="anonymous"
+        onerror="this.onerror=null;this.href='{{BackupLeafletCss}}';"/>
   <style>
     * { margin:0; padding:0; box-sizing:border-box; }
     html, body, #map { width:100%; height:100%; }
+    body { background:#eef5f7; color:#173950; font:14px system-ui,sans-serif; }
+    [hidden] { display:none !important; }
+    #map { background:#e9f1f0; }
+    #map-status {
+      position:fixed; z-index:1001; top:12px; left:50px; right:12px; width:fit-content; max-width:calc(100% - 62px);
+      padding:9px 12px; background:#fff; border:1px solid #b3c9cc; border-radius:10px;
+    }
+    #retry-map { margin-top:6px; color:#fff; background:#993300; border:0; border-radius:8px; padding:6px 10px; cursor:pointer; }
+    #room-fallback { position:fixed; inset:115px 12px 12px; overflow:auto; padding:12px; background:#fff; border-radius:10px; }
+    #room-fallback a { display:block; padding:9px 0; color:#173950; }
     .room-pin::after {
       content:attr(data-rent); position:absolute; bottom:0; left:50%; transform:translateX(-50%);
       padding:4px 8px; border:1px solid #a9c4d7; border-radius:20px; background:#fff;
@@ -88,67 +105,161 @@ namespace RoomToRentRadar.Features.Map
 </head>
 <body>
   <div id="map"></div>
-  <script src="{{LeafletJs}}" crossorigin=""></script>
+  <section id="map-status">
+    <p id="map-message" role="status">Đang tải bản đồ…</p>
+    <button id="retry-map" type="button" hidden>Thử tải lại</button>
+  </section>
+  <section id="room-fallback" aria-label="Phòng trọ trong bản đồ" hidden>{{fallbackList}}</section>
+  <script id="leaflet-primary" src="{{LeafletJs}}" integrity="{{LeafletJsIntegrity}}" crossorigin="anonymous" async></script>
   <script>
-    var map = L.map('map').setView([{{lat}}, {{lng}}], {{DefaultZoom}});
+    var map;
+    var tiles;
+    var loadingLeaflet = false;
+    var mapStatus = document.getElementById('map-status');
+    var mapMessage = document.getElementById('map-message');
+    var retryMap = document.getElementById('retry-map');
+    var fallbackRooms = document.getElementById('room-fallback');
 
-    L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
-      attribution: '© <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors',
-      maxZoom: 19
-    }).addTo(map);
-
-    var ictuIcon = L.divIcon({
-      html: '<div style="font-size:28px;line-height:1;">🏫</div>',
-      className: '',
-      iconAnchor: [14, 28],
-      popupAnchor: [0, -30]
-    });
-    L.marker([{{lat}}, {{lng}}], { icon: ictuIcon })
-      .addTo(map)
-      .bindPopup('<b>{{campusName}}</b>');
-
-    // iconSize must be given: without it Leaflet squeezes a divIcon into a 12x12 box.
-    var roomIcon = L.divIcon({
-      className: 'room-pin',
-      iconSize: [24, 24],
-      iconAnchor: [12, 24]
-    });
-
-    var roomIconSelected = L.divIcon({
-      className: 'room-pin room-pin-selected',
-      iconSize: [24, 24],
-      iconAnchor: [12, 24]
-    });
-
-    var roomMarkers = {};
-    var selectedRoomId = null;
-
-    function labelRoomPin(marker) {
-      var element = marker.getElement();
-      if (!element) return;
-      element.dataset.rent = marker.options.rentLabel;
-      element.setAttribute('aria-label', marker.options.title + ' · ' + marker.options.rentLabel);
+    function showMapStatus(message, canRetry) {
+      mapMessage.textContent = message;
+      mapStatus.hidden = !message;
+      retryMap.hidden = !canRetry;
     }
 
-    function rtrClearHighlight() {
-      if (selectedRoomId !== null && roomMarkers[selectedRoomId]) {
-        var marker = roomMarkers[selectedRoomId].setIcon(roomIcon).setZIndexOffset(0);
-        labelRoomPin(marker);
+    function showRoomFallback() {
+      showMapStatus('Chưa tải được bản đồ. Bạn vẫn có thể chọn phòng trong danh sách bên dưới.', true);
+      fallbackRooms.hidden = false;
+    }
+
+    function startMap() {
+      if (map || loadingLeaflet) return;
+      if (typeof L !== 'undefined') {
+        initializeMap();
+        return;
       }
-      selectedRoomId = null;
+
+      loadingLeaflet = true;
+      showMapStatus('Đang tải bản đồ…', false);
+      var script = document.createElement('script');
+      script.src = '{{BackupLeafletJs}}';
+      script.integrity = '{{LeafletJsIntegrity}}';
+      script.crossOrigin = 'anonymous';
+      var timeout = setTimeout(fail, 7000);
+      function fail() {
+        clearTimeout(timeout);
+        script.remove();
+        loadingLeaflet = false;
+        if (typeof L === 'undefined') showRoomFallback();
+        else initializeMap();
+      }
+      script.onerror = fail;
+      script.onload = function() {
+        clearTimeout(timeout);
+        loadingLeaflet = false;
+        if (typeof L === 'undefined') showRoomFallback();
+        else initializeMap();
+      };
+      document.head.append(script);
     }
 
-    function rtrSelectPin(roomId) {
-      rtrClearHighlight();
-      var marker = roomMarkers[roomId];
-      if (marker) {
-        marker.setIcon(roomIconSelected).setZIndexOffset(1000);
-        labelRoomPin(marker);
-        selectedRoomId = roomId;
+    retryMap.addEventListener('click', function() {
+      if (tiles) {
+        showMapStatus('Đang tải nền bản đồ…', false);
+        tiles.redraw();
+      } else {
+        startMap();
       }
-    }
+    });
+
+    function initializeMap() {
+      if (map) return;
+      fallbackRooms.hidden = true;
+      showMapStatus('', false);
+      map = L.map('map').setView([{{lat}}, {{lng}}], {{DefaultZoom}});
+
+      var ictuIcon = L.divIcon({
+        html: '<div style="font-size:28px;line-height:1;">🏫</div>',
+        className: '',
+        iconAnchor: [14, 28],
+        popupAnchor: [0, -30]
+      });
+      L.marker([{{lat}}, {{lng}}], { icon: ictuIcon })
+        .addTo(map)
+        .bindPopup('<b>{{campusName}}</b>');
+
+      // iconSize must be given: without it Leaflet squeezes a divIcon into a 12x12 box.
+      var roomIcon = L.divIcon({
+        className: 'room-pin',
+        iconSize: [24, 24],
+        iconAnchor: [12, 24]
+      });
+
+      var roomIconSelected = L.divIcon({
+        className: 'room-pin room-pin-selected',
+        iconSize: [24, 24],
+        iconAnchor: [12, 24]
+      });
+
+      var roomMarkers = {};
+      var selectedRoomId = null;
+
+      function labelRoomPin(marker) {
+        var element = marker.getElement();
+        if (!element) return;
+        element.dataset.rent = marker.options.rentLabel;
+        element.setAttribute('aria-label', marker.options.title + ' · ' + marker.options.rentLabel);
+      }
+
+      function rtrClearHighlight() {
+        if (selectedRoomId !== null && roomMarkers[selectedRoomId]) {
+          var marker = roomMarkers[selectedRoomId].setIcon(roomIcon).setZIndexOffset(0);
+          labelRoomPin(marker);
+        }
+        selectedRoomId = null;
+      }
+
+      function rtrSelectPin(roomId) {
+        rtrClearHighlight();
+        var marker = roomMarkers[roomId];
+        if (marker) {
+          marker.setIcon(roomIconSelected).setZIndexOffset(1000);
+          labelRoomPin(marker);
+          selectedRoomId = roomId;
+        }
+      }
 
 {{pinsJs}}
+
+      var tileFailed = false;
+      tiles = L.tileLayer('https://tile.openstreetmap.de/{z}/{x}/{y}.png', {
+        attribution: '© <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors · <a href="https://openstreetmap.de/germanstyle/">OSM Deutschland</a>',
+        maxNativeZoom: 18,
+        maxZoom: 19
+      });
+      tiles.on('loading', function() { tileFailed = false; });
+      tiles.on('tileerror', function(event) {
+        tileFailed = true;
+        event.tile.style.visibility = 'hidden';
+        showMapStatus('Một phần nền bản đồ chưa tải được. Bạn vẫn có thể chọn ghim phòng.', true);
+      });
+      tiles.on('load', function() {
+        if (!tileFailed) showMapStatus('', false);
+      });
+      tiles.addTo(map);
+      window.rtrClearHighlight = rtrClearHighlight;
+    }
+
+    if (typeof L !== 'undefined') startMap();
+    else {
+      var primary = document.getElementById('leaflet-primary');
+      var primaryTimeout = setTimeout(startMap, 4500);
+      function finishPrimary() {
+        clearTimeout(primaryTimeout);
+        startMap();
+      }
+      primary.addEventListener('load', finishPrimary);
+      primary.addEventListener('error', finishPrimary);
+    }
   </script>
 </body>
 </html>
@@ -163,10 +274,6 @@ namespace RoomToRentRadar.Features.Map
             var sb = new StringBuilder();
             foreach (var r in rooms)
             {
-                if ((r.Latitude == 0 && r.Longitude == 0) ||
-                    !double.IsFinite(r.Latitude) || Math.Abs(r.Latitude) > 90 ||
-                    !double.IsFinite(r.Longitude) || Math.Abs(r.Longitude) > 180)
-                    continue;
 
                 var lat = r.Latitude.ToString(CultureInfo.InvariantCulture);
                 var lng = r.Longitude.ToString(CultureInfo.InvariantCulture);
@@ -192,6 +299,26 @@ namespace RoomToRentRadar.Features.Map
             }
 
             return sb.ToString();
+        }
+
+        private static bool IsMappable(RoomListing room) =>
+            room.Id > 0 && (room.Latitude != 0 || room.Longitude != 0) &&
+            double.IsFinite(room.Latitude) && Math.Abs(room.Latitude) <= 90 &&
+            double.IsFinite(room.Longitude) && Math.Abs(room.Longitude) <= 180;
+
+        private static string BuildFallbackList(IReadOnlyList<RoomListing> rooms)
+        {
+            if (rooms.Count == 0) return "<p>Chưa có phòng trên bản đồ.</p>";
+
+            var list = new StringBuilder();
+            foreach (var room in rooms)
+            {
+                var id = room.Id.ToString(CultureInfo.InvariantCulture);
+                list.Append("<a href=\"").Append(PinScheme).Append(id).Append("\">")
+                    .Append(Html.Encode(room.Title ?? string.Empty)).Append(" · ")
+                    .Append(Html.Encode(FormatPinRent(room.MonthlyRent))).Append("</a>");
+            }
+            return list.ToString();
         }
 
         private static string FormatPinRent(decimal rent)
