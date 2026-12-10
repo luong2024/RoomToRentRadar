@@ -362,9 +362,13 @@ internal static class KycImageValidator
             throw new InvalidOperationException($"Unsupported PNG bit depth '{bitDepth}'.");
         }
 
-        var bpp = channels * bitDepth;
-        var bytesPerScanline = (width * bpp + 7) / 8;
-        var expectedDecompressedBytes = (long)height * (1 + bytesPerScanline);
+        var bitsPerPixel = channels * bitDepth;
+        var expectedDecompressedBytes = content[28] switch
+        {
+            0 => PngScanlineBytes(width, height, bitsPerPixel),
+            1 => Adam7ScanlineBytes(width, height, bitsPerPixel),
+            _ => throw new InvalidOperationException("KYC document PNG interlace method is invalid.")
+        };
 
         const long maxDecompressedBytesLimit = 100 * 1024 * 1024; // 100 MB max uncompressed limit
         if (expectedDecompressedBytes <= 0 || expectedDecompressedBytes > maxDecompressedBytesLimit)
@@ -435,5 +439,25 @@ internal static class KycImageValidator
             throw new InvalidOperationException($"KYC document PNG image data is corrupt or cannot be decompressed: {ex.Message}", ex);
         }
     }
+
+    private static long Adam7ScanlineBytes(int width, int height, int bitsPerPixel)
+    {
+        ReadOnlySpan<(int X, int Y, int StepX, int StepY)> passes =
+            [(0, 0, 8, 8), (4, 0, 8, 8), (0, 4, 4, 8), (2, 0, 4, 4),
+             (0, 2, 2, 4), (1, 0, 2, 2), (0, 1, 1, 2)];
+        long total = 0;
+        foreach (var (x, y, stepX, stepY) in passes)
+        {
+            if (width <= x || height <= y)
+                continue;
+            var passWidth = (width - x + stepX - 1) / stepX;
+            var passHeight = (height - y + stepY - 1) / stepY;
+            total += PngScanlineBytes(passWidth, passHeight, bitsPerPixel);
+        }
+        return total;
+    }
+
+    private static long PngScanlineBytes(int width, int height, int bitsPerPixel) =>
+        height * (1 + ((long)width * bitsPerPixel + 7) / 8);
 
 }
