@@ -2117,7 +2117,7 @@ components:
           items: { $ref: '#/components/schemas/DirectionStepDto' }
     CompareRoomDto:
       type: object
-      required: [id, title, status, monthlyRentVnd, depositVnd, areaM2, roomType, distanceKm, amenities, safetyScore, isSafetyVerified, estimatedMonthlyTotalVnd]
+      required: [id, title, status, monthlyRentVnd, depositVnd, areaM2, roomType, distanceKm, amenities, safetyScore, isSafetyVerified, estimatedMonthlyTotalVnd, valueMetrics]
       properties:
         id: { type: string }
         title: { type: string }
@@ -2134,6 +2134,41 @@ components:
         safetyScore: { type: integer, minimum: 0, maximum: 5 }
         isSafetyVerified: { type: boolean }
         estimatedMonthlyTotalVnd: { type: integer }
+        valueMetrics: { $ref: '#/components/schemas/CompareRoomValueMetricsDto' }
+    CompareRoomValueMetricsDto:
+      type: object
+      required: [rentPerM2Vnd, estimatedMonthlyCostPerM2Vnd, estimatedMoveInCostVnd, monthlyCostBreakdown]
+      properties:
+        rentPerM2Vnd:
+          type: [integer, 'null']
+          description: 'round(monthlyRentVnd / areaM2) in integer VND per m² per month; null when area ≤ 0 (BR-CPR-04)'
+        estimatedMonthlyCostPerM2Vnd:
+          type: [integer, 'null']
+          description: 'round(estimatedMonthlyTotalVnd / areaM2) in integer VND per m² per month, an estimate per BR-LST-03 (BR-CPR-04)'
+        estimatedMoveInCostVnd:
+          type: [integer, 'null']
+          description: 'monthlyRentVnd + depositVnd, upfront estimate excluding unpriced contract and moving fees (BR-CPR-04)'
+        monthlyCostBreakdown: { $ref: '#/components/schemas/MonthlyCostBreakdownDto' }
+    MonthlyCostBreakdownDto:
+      type: object
+      required: [monthlyRentVnd, assumedElectricityKwh, waterPriceUnit, assumedWaterCubicMeters, hasOtherFeesNote, isUtilityPricingComplete, estimatedMonthlyTotalVnd]
+      properties:
+        monthlyRentVnd: { type: integer }
+        electricityPriceVndPerKwh: { type: [integer, 'null'] }
+        assumedElectricityKwh: { type: integer }
+        estimatedElectricityVnd: { type: [integer, 'null'] }
+        waterPriceVnd: { type: [integer, 'null'] }
+        waterPriceUnit: { $ref: '#/components/schemas/WaterPriceUnit' }
+        assumedWaterCubicMeters: { type: integer }
+        estimatedWaterVnd:
+          type: [integer, 'null']
+          description: 'null when the water fee is undeclared, 0 when water is free or Included (BR-LST-03)'
+        internetFeeVnd: { type: [integer, 'null'] }
+        parkingFeeVnd: { type: [integer, 'null'] }
+        otherFeesNote: { type: [string, 'null'], maxLength: 200 }
+        hasOtherFeesNote: { type: boolean }
+        isUtilityPricingComplete: { type: boolean, description: 'true iff electricity, water (Included or priced), internet and parking are all declared (BR-CPR-04)' }
+        estimatedMonthlyTotalVnd: { type: integer, description: 'Single BR-LST-03 estimate formula: rent + 100 kWh electricity + water + internet + parking; undeclared fees are excluded (BR-CPR-04)' }
     ComparisonDto:
       type: object
       required: [campusId, rooms]
