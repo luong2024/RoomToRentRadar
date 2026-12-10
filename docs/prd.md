@@ -90,7 +90,7 @@ On 2026-11-29 the team also added to US05: user location on the map, a quick rad
 Listed in the Project Plan scope but **not** in the MVP backlog — do **not** implement, do not add data structures "for later":
 nearby-amenities map layer, area security data/crime map, online deposit payment, roommate matching, odd-job marketplace, rideshare matching, short-term rental, internet sharing, administrative-procedure assistant, contract-clause scanning, utility consumption prediction, in-app booking of viewings, voice or background navigation and live traffic, reviews/ratings of landlords, chat attachments (images/files), user blocking, web front-end, **password reset by e-mail** (pilot workaround: Admin resets via a support script), **in-app account deletion** (becomes mandatory only if published on Google Play — ADR-013), machine translation of user-written content (titles, descriptions, chat), languages other than English and Vietnamese.
 
-> Note: US10 AC2 requires a **"security score"**. Because area-security data is out of scope, the MVP defines it as a **listing-level Safety Score (0–5)** computed from landlord-declared safety features that the Admin verifies during moderation — see `BR-LST-08`.
+> Note: US10 AC2 requires a **"security score"**. Because area-security data is out of scope, the MVP defines it as a **listing-level Safety Score (0–5)** computed from landlord-declared safety features (shown as "Not verified" on direct-published listings until confirmed by Admin; a standalone Admin safety audit is post-MVP) — see `BR-LST-08`.
 
 ## 6. Functional requirements (by story)
 
@@ -107,6 +107,7 @@ Clarifications:
 - "Selected campus" = the user's campus (profile for signed-in users; device preference for guests); default **ICTU** (`BR-CMP-01..03`).
 - Distance on cards is **straight-line (Haversine)** distance to the selected campus, shown as e.g. "1,2 km" (`BR-SRCH-03`). Real travel time is US09 (detail screen only).
 - Infinite scroll, page size 20 (`BR-SRCH-05`). Card also shows the cover thumbnail (Rightmove pattern) and a favourite heart (US06).
+- A listing is **Verified** when published by an active verified landlord (`Users.IsVerified = true`, not locked by Admin, `VerifiedAtUtc` recorded on first publication — `BR-LST-06`). The listing verification badge reflects this verified-landlord trust gate and is distinct from Safety Score verification (`IsSafetyVerified`, `BR-LST-08`).
 
 ### US02 — View room details
 *As a student, I want to view the full details of a room so that I can decide whether it suits me.*
@@ -164,7 +165,7 @@ Clarifications: requires sign-in (`StudentPolicy`); guest tapping the heart icon
 - AC3: Users can pause or delete an alert at any time.
 - AC4: No more than 3 alerts are sent per saved search per day.
 
-Clarifications: "published" = the moment a listing first becomes `Available` *(updated: verified landlords publish directly; pre-publish Admin listing approval queue is retired — see US08 AC2 and ADR-011)*. Each alert also lands in the in-app **Notifications** inbox; when the daily cap is hit, matches are kept in the inbox only (`BR-ALR-01..06`).
+Clarifications: "published" = the moment a listing first becomes `Available`: `PublishedAtUtc` is assigned on the first successful publication (verified landlord `CreateListing`, or the first `Republish` of a migrated legacy listing); later `MarkAvailable`/`Republish` operations do not send a new alert (`BR-ALR-02..03`). *(Updated: verified landlords publish directly; pre-publish Admin listing approval queue is retired — see US08 AC2 and ADR-011)*. Each alert also lands in the in-app **Notifications** inbox; when the daily cap is hit, matches are kept in the inbox only (`BR-ALR-01..06`).
 
 ### US08 — Publish a room listing (landlord)
 - AC1: Required fields are title, address, rent, deposit, area, room type, and at least 3 photos.
@@ -172,7 +173,7 @@ Clarifications: "published" = the moment a listing first becomes `Available` *(u
 - AC3: The landlord can edit or unpublish the listing at any time.
 - AC4: Images must be JPG or PNG and at most 10 MB each.
 
-Clarifications: only **verified landlords** can publish (`BR-AUTH-03`). Location is set by dropping a pin on the map (no paid geocoding). Edits of an Available listing apply immediately; post-publish moderation is handled via the Admin *Reports* queue (`US12`, `BR-LST-05`).
+Clarifications: only **verified landlords** can publish (`BR-AUTH-03`); the server re-checks the account in the database at create/republish and returns `403` if verification was revoked or the account is locked (`BR-LST-06`, `BR-ADM-02`). A valid create publishes immediately as `Available` (no Admin pre-approval), records `PublishedAtUtc`/`VerifiedAtUtc` on first publication with `VerifiedByUserId = null` and `IsSafetyVerified = false`, and the success screen states the listing is published publicly, not submitted for review. First publication triggers US07 saved-search alerts; `MarkAvailable`/`Republish` later do not re-trigger them. The landlord can edit directly, switch `Available ⇄ Rented`, and `Unpublish`/`Republish`; material edits do not enter a pre-publish queue (`NeedsReReview` is deprecated and stays `false` — `BR-LST-05`). Post-publish moderation happens through user reports (`US12` → Admin Reports queue → `Suspended`; `BR-RPT-04..05`); a suspended listing is terminal for the landlord in US08 MVP (no Resubmit/self-restore; Admin unsuspend is deferred to US20). Location is set by dropping a pin on the map (no paid geocoding).
 
 ### US09 — Travel time to campus
 - AC1: The detail screen shows distance and estimated travel time by motorbike, bus, and walking.
