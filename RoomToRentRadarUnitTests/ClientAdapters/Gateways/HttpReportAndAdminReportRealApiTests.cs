@@ -174,6 +174,114 @@ public class HttpReportAndAdminReportRealApiTests
             ProblemCodes.RateLimited);
     }
 
+    [Test]
+    [CancelAfter(30000)]
+    public async Task UserReport_MyReports_AndAdminLockResolution_WorksEndToEndAgainstRealApi()
+    {
+        var targetLandlord = await RegisterAndSignInAsync("usr-rpt-landlord@example.com", "Landlord", "Chu Tro Vi Pham");
+        var student1 = await RegisterAndSignInAsync("usr-rpt-stu1@example.com", "Student", "Sinh Vien A");
+        var student2 = await RegisterAndSignInAsync("usr-rpt-stu2@example.com", "Student", "Sinh Vien B");
+        var student3 = await RegisterAndSignInAsync("usr-rpt-stu3@example.com", "Student", "Sinh Vien C");
+        var admin = await SignInAdminAsync();
+
+        var roomId = SeedAvailableRoom("room-usr-e2e-1", targetLandlord.UserId, "Phong tro e2e");
+
+        // 1. Self-report and Admin-target rejected with 400 VALIDATION_FAILED; missing user -> 404 NOT_FOUND.
+        await AssertApiErrorAsync(
+            () => student1.Reports.ReportUserAsync(student1.UserId, new CreateReportRequest(ReportReason.Harassment, null)),
+            HttpStatusCode.BadRequest,
+            ProblemCodes.ValidationFailed);
+        await AssertApiErrorAsync(
+            () => student1.Reports.ReportUserAsync("missing-user-404", new CreateReportRequest(ReportReason.Spam, null)),
+            HttpStatusCode.NotFound,
+            ProblemCodes.NotFound);
+        await AssertApiErrorAsync(
+            () => student1.Reports.ReportUserAsync(targetLandlord.UserId, new CreateReportRequest(ReportReason.AlreadyRented, null)),
+            HttpStatusCode.BadRequest,
+            ProblemCodes.ValidationFailed);
+
+        // 2. Student1 reports a listing + reports the landlord; Student2 & Student3 also report the landlord for Scam -> HighPriority.
+        var listingRpt = await student1.Reports.ReportRoomAsync(roomId, new CreateReportRequest(ReportReason.IncorrectInformation, "Wrong rent"));
+        var userRpt1 = await student1.Reports.ReportUserAsync(targetLandlord.UserId, new CreateReportRequest(ReportReason.Scam, "Asked for deposit"));
+        var userRpt2 = await student2.Reports.ReportUserAsync(targetLandlord.UserId, new CreateReportRequest(ReportReason.Scam, "Fake landlord"));
+        var userRpt3 = await student3.Reports.ReportUserAsync(targetLandlord.UserId, new CreateReportRequest(ReportReason.Scam, "Scam messages"));
+
+        // Duplicate open user report -> 409 ALREADY_REPORTED.
+        await AssertApiErrorAsync(
+            () => student1.Reports.ReportUserAsync(targetLandlord.UserId, new CreateReportRequest(ReportReason.Harassment, null)),
+            HttpStatusCode.Conflict,
+            ProblemCodes.AlreadyReported);
+
+        // 3. My Reports returns ONLY student1's 2 reports (anti-IDOR), newest first, with null resolutionNote while Open.
+        var stu1All = await student1.Reports.ListMyReportsAsync();
+        var stu1UsersOnly = await student1.Reports.ListMyReportsAsync(targetType: ReportTargetType.User);
+        var stu2All = await student2.Reports.ListMyReportsAsync();
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(stu1All.TotalCount, Is.EqualTo(2));
+            Assert.That(stu1All.Items[0].Id, Is.EqualTo(userRpt1.Id));
+            Assert.That(stu1All.Items[0].TargetType, Is.EqualTo(ReportTargetType.User));
+            Assert.That(stu1All.Items[0].TargetSummary, Is.EqualTo("Chu Tro Vi Pham"));
+            Assert.That(stu1All.Items[0].ResolutionNote, Is.Null);
+            Assert.That(stu1All.Items[1].Id, Is.EqualTo(listingRpt.Id));
+            Assert.That(stu1All.Items[1].TargetType, Is.EqualTo(ReportTargetType.Listing));
+            Assert.That(stu1All.Items[1].TargetSummary, Is.EqualTo("Phong tro e2e"));
+
+            Assert.That(stu1UsersOnly.TotalCount, Is.EqualTo(1));
+            Assert.That(stu2All.TotalCount, Is.EqualTo(1));
+            Assert.That(stu2All.Items[0].Id, Is.EqualTo(userRpt2.Id));
+        });
+
+        // 4. Admin filters queue by targetType=User -> sees all 3 Open user reports flagged High Priority.
+        var adminUserQueue = await admin.Admin.ListReportsAsync(ReportStatus.Open, pageNumber: 1, pageSize: 20, targetType: ReportTargetType.User);
+        Assert.Multiple(() =>
+        {
+            Assert.That(adminUserQueue.TotalCount, Is.EqualTo(3));
+            Assert.That(adminUserQueue.Items.All(r => r.TargetType == ReportTargetType.User && r.IsHighPriority), Is.True);
+            Assert.That(adminUserQueue.Items[0].TargetUserId, Is.EqualTo(targetLandlord.UserId));
+            Assert.That(adminUserQueue.Items[0].TargetUserName, Is.EqualTo("Chu Tro Vi Pham"));
+            Assert.That(adminUserQueue.Items[0].TargetUserRole, Is.EqualTo(UserRole.Landlord));
+            Assert.That(adminUserQueue.Items[0].RoomId, Is.Null);
+        });
+
+        // 5. Admin resolves userRpt1 with ActionTaken + LockUser = true.
+        var resolved = await admin.Admin.ResolveReportAsync(
+            userRpt1.Id,
+            new ResolveReportRequest(ReportResolution.ActionTaken, "Confirmed scammer, account locked.", SuspendListing: false, LockUser: true));
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(resolved.Status, Is.EqualTo(ReportStatus.ActionTaken));
+            Assert.That(resolved.TargetType, Is.EqualTo(ReportTargetType.User));
+            Assert.That(resolved.ResolutionNote, Is.EqualTo("Confirmed scammer, account locked."));
+            Assert.That(userRpt3.Id, Is.Not.Empty);
+        });
+
+        // 6. Locked landlord is now blocked from logging in (403 ACCOUNT_LOCKED).
+        var freshAuth = CreateClientBundle().Auth;
+        await AssertApiErrorAsync(
+            () => freshAuth.LoginAsync(new LoginRequest("usr-rpt-landlord@example.com", Password)),
+            HttpStatusCode.Forbidden,
+            ProblemCodes.AccountLocked);
+
+        // 7. Student1 sees ActionTaken + Admin resolutionNote in My Reports AND received inbox notification with TargetType=Report.
+        var stu1Resolved = await student1.Reports.ListMyReportsAsync(status: ReportStatus.ActionTaken);
+        var stu1Notifications = await student1.Notifications.ListMyNotificationsAsync();
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(stu1Resolved.TotalCount, Is.EqualTo(1));
+            Assert.That(stu1Resolved.Items[0].Id, Is.EqualTo(userRpt1.Id));
+            Assert.That(stu1Resolved.Items[0].ResolutionNote, Is.EqualTo("Confirmed scammer, account locked."));
+
+            var reportNotif = stu1Notifications.Items.FirstOrDefault(n => n.Type == NotificationType.ReportResolved);
+            Assert.That(reportNotif, Is.Not.Null);
+            Assert.That(reportNotif!.TargetType, Is.EqualTo(NotificationTargetType.Report));
+            Assert.That(reportNotif.TargetId, Is.EqualTo(userRpt1.Id));
+        });
+    }
+
     // ----------------------------------------------------------------- helpers
 
     private ClientBundle CreateClientBundle()
@@ -192,7 +300,8 @@ public class HttpReportAndAdminReportRealApiTests
             session,
             provider.GetRequiredService<IAuthGateway>(),
             provider.GetRequiredService<IReportGateway>(),
-            provider.GetRequiredService<IAdminGateway>());
+            provider.GetRequiredService<IAdminGateway>(),
+            provider.GetRequiredService<INotificationGateway>());
     }
 
     private async Task<SignedInBundle> RegisterAndSignInAsync(string email, string role, string fullName)
@@ -203,7 +312,7 @@ public class HttpReportAndAdminReportRealApiTests
             email, Password, fullName, role, phone, AcceptedTerms: true, TermsVersion: "1.0"));
         var tokens = await bundle.Auth.VerifyEmailAsync(new VerifyEmailRequest(email, _factory.EmailCapture.GetRequiredOtp(email)));
         await bundle.Session.SaveSessionAsync(tokens);
-        return new SignedInBundle(tokens.User.Id, bundle.Reports, bundle.Admin);
+        return new SignedInBundle(tokens.User.Id, bundle.Reports, bundle.Admin, bundle.Notifications);
     }
 
     private async Task<ClientBundle> SignInAdminAsync()
@@ -258,10 +367,12 @@ public class HttpReportAndAdminReportRealApiTests
         InMemorySessionStore Session,
         IAuthGateway Auth,
         IReportGateway Reports,
-        IAdminGateway Admin);
+        IAdminGateway Admin,
+        INotificationGateway Notifications);
 
     private sealed record SignedInBundle(
         string UserId,
         IReportGateway Reports,
-        IAdminGateway Admin);
+        IAdminGateway Admin,
+        INotificationGateway Notifications);
 }

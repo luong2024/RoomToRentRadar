@@ -166,8 +166,8 @@ public sealed partial class AdminReportQueueItemModel : ObservableObject
     {
         ArgumentNullException.ThrowIfNull(dto);
         Id = dto.Id;
-        RoomId = dto.RoomId;
-        RoomTitle = dto.RoomTitle;
+        RoomId = dto.RoomId ?? string.Empty;
+        RoomTitle = dto.RoomTitle ?? dto.TargetUserName ?? string.Empty;
         ReporterName = dto.ReporterName;
         Reason = dto.Reason;
         Note = dto.Note;
